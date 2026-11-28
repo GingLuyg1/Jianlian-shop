@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useCallback, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback, type MouseEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -47,7 +47,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useSlidingIndicator } from "@/components/ui/use-sliding-indicator";
-import { triggerWaterRippleTransition } from "@/lib/motion/water-ripple-transition";
 import { cn } from "@/lib/utils";
 import { safeLocalStorageGet, safeLocalStorageRemove } from "@/lib/browser/safe-storage";
 
@@ -116,6 +115,8 @@ export default function AccountApiPage() {
   const [apiStatus, setApiStatus] = useState<MerchantApiStatus>("unapplied");
   const [wasRevoked, setWasRevoked] = useState<boolean>(false);
   const [viewingDocsWhileUnapproved, setViewingDocsWhileUnapproved] = useState<boolean>(false);
+  const [panelLeaving, setPanelLeaving] = useState<boolean>(false);
+  const switchTimerRef = useRef<number | null>(null);
   const [appId, setAppId] = useState<string>("");
   const [apiKey, setApiKey] = useState<string>("");
   const [showKey, setShowKey] = useState<boolean>(false);
@@ -158,16 +159,51 @@ export default function AccountApiPage() {
     try {
       router.prefetch("/api-docs");
     } catch {}
+    return () => {
+      if (switchTimerRef.current !== null) {
+        window.clearTimeout(switchTimerRef.current);
+      }
+    };
   }, [router]);
 
-  const navigateWithRipple = useCallback(
+  const runPanelMorphSwitch = useCallback((applyNext: () => void) => {
+    if (typeof window === "undefined") {
+      applyNext();
+      return;
+    }
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
+      applyNext();
+      return;
+    }
+    if (switchTimerRef.current !== null) {
+      window.clearTimeout(switchTimerRef.current);
+    }
+    setPanelLeaving(true);
+    switchTimerRef.current = window.setTimeout(() => {
+      switchTimerRef.current = null;
+      applyNext();
+      setPanelLeaving(false);
+    }, 180);
+  }, []);
+
+  const navigateWithPanelMorph = useCallback(
     (event: MouseEvent<HTMLElement>, href: string) => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
         return;
       }
       event.preventDefault();
-      triggerWaterRippleTransition({ originEl: event.currentTarget });
-      router.push(href);
+      if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
+        router.push(href);
+        return;
+      }
+      if (switchTimerRef.current !== null) {
+        window.clearTimeout(switchTimerRef.current);
+      }
+      setPanelLeaving(true);
+      switchTimerRef.current = window.setTimeout(() => {
+        switchTimerRef.current = null;
+        router.push(href);
+      }, 170);
     },
     [router]
   );
@@ -528,13 +564,14 @@ export default function AccountApiPage() {
               variant="outline"
               data-testid="account-api-toggle-docs-btn"
               className="border-orange-200 bg-white/85 font-bold text-xs shadow-2xs transition-all hover:border-orange-300 hover:bg-orange-50 hover:text-primary active:scale-[0.98]"
-              onClick={(event) => {
-                triggerWaterRippleTransition({ originEl: event.currentTarget });
-                if (apiStatus === "approved") {
-                  setActiveTab("docs");
-                } else {
-                  setViewingDocsWhileUnapproved((prev) => !prev);
-                }
+              onClick={() => {
+                runPanelMorphSwitch(() => {
+                  if (apiStatus === "approved") {
+                    setActiveTab("docs");
+                  } else {
+                    setViewingDocsWhileUnapproved((prev) => !prev);
+                  }
+                });
               }}
             >
               <BookOpen className="mr-2 h-4 w-4 text-primary" aria-hidden="true" />
@@ -549,8 +586,12 @@ export default function AccountApiPage() {
       {/* 未开通状态：展示申请表单（高度与左侧个人中心等高，表单垂直水平居中） */}
       {apiStatus === "unapplied" && !viewingDocsWhileUnapproved ? (
         <section
+          key="api-apply-form"
           data-testid="account-api-apply-card"
-          className={`${glass.surface} ${styles.panel} page-turn-enter flex min-h-0 flex-1 flex-col items-center justify-center p-6 sm:p-8`}
+          className={cn(
+            `${glass.surface} ${styles.panel} flex min-h-0 flex-1 flex-col items-center justify-center p-6 sm:p-8`,
+            panelLeaving ? "auth-panel-leave" : "auth-panel-enter"
+          )}
         >
           <div className="mx-auto w-full max-w-xl space-y-6 text-left">
           {wasRevoked && (
@@ -584,7 +625,7 @@ export default function AccountApiPage() {
                 id="merchantName"
                 value={merchantName}
                 onChange={(e) => setMerchantName(e.target.value)}
-                placeholder="例如：极客数字科技有限公司 / 个人开发者"
+                placeholder="例如:个人开发者"
                 className="h-11 rounded-xl bg-white text-sm"
                 required
               />
@@ -598,7 +639,7 @@ export default function AccountApiPage() {
                 id="businessScenario"
                 value={businessScenario}
                 onChange={(e) => setBusinessScenario(e.target.value)}
-                placeholder="例如：自建电商系统对接、ERP批量代充、海外卡分销等"
+                placeholder="例如:分销"
                 className="h-11 rounded-xl bg-white text-sm"
                 required
               />
@@ -645,7 +686,13 @@ export default function AccountApiPage() {
         </section>
       ) : apiStatus === "pending" && !viewingDocsWhileUnapproved ? (
         /* 申请审核中状态（高度与左侧个人中心等高并居中展示） */
-        <section className={`${glass.surface} ${styles.panel} page-turn-enter flex min-h-0 flex-1 flex-col items-center justify-center p-8 text-center space-y-4`}>
+        <section
+          key="api-pending-card"
+          className={cn(
+            `${glass.surface} ${styles.panel} flex min-h-0 flex-1 flex-col items-center justify-center p-8 text-center space-y-4`,
+            panelLeaving ? "auth-panel-leave" : "auth-panel-enter"
+          )}
+        >
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-100 text-amber-600 shadow-xs">
             <Clock className="h-7 w-7 animate-pulse" />
           </div>
@@ -847,7 +894,10 @@ export default function AccountApiPage() {
             type="button"
             role="tab"
             aria-selected={activeTab === tab.value}
-            onClick={() => setActiveTab(tab.value)}
+            onClick={() => {
+              if (activeTab === tab.value) return;
+              runPanelMorphSwitch(() => setActiveTab(tab.value));
+            }}
             className={cn(
               "relative z-10 flex min-w-[92px] items-center justify-center px-4 py-2 text-xs sm:text-sm font-bold transition-colors duration-200 cursor-pointer rounded-xl whitespace-nowrap",
               activeTab === tab.value
@@ -863,7 +913,10 @@ export default function AccountApiPage() {
 
       {/* 选项卡内容区（仅在已开通或正在预览接口文档时渲染，避免未开通表单底部多出额外空白间距） */}
       {(apiStatus === "approved" || viewingDocsWhileUnapproved) ? (
-      <div key={apiStatus === "approved" ? activeTab : "docs-preview"} className="page-turn-enter space-y-6">
+      <div
+        key={apiStatus === "approved" ? activeTab : "docs-preview"}
+        className={cn("space-y-6", panelLeaving ? "auth-panel-leave" : "auth-panel-enter")}
+      >
         {/* 1. 概览：参考图 4 实现两栏（左：最近调用，右：最近 API 订单） */}
         {apiStatus === "approved" && activeTab === "overview" && (
           <div className="grid gap-6 lg:grid-cols-2">
@@ -1220,7 +1273,7 @@ export default function AccountApiPage() {
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <Link
                     href="/api-docs"
-                    onClick={(event) => navigateWithRipple(event, "/api-docs")}
+                    onClick={(event) => navigateWithPanelMorph(event, "/api-docs")}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-primary/90 active:scale-[0.98]"
                   >
                     <BookOpen className="h-3.5 w-3.5" />
@@ -1230,19 +1283,19 @@ export default function AccountApiPage() {
                 </div>
               </div>
               <div className="mt-4 flex flex-wrap gap-2 text-xs">
-                <Link href="/api-docs#generic" onClick={(event) => navigateWithRipple(event, "/api-docs#generic")} className="rounded-lg border border-slate-200 bg-white/80 px-2.5 py-1 font-medium text-slate-700 transition hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700">
+                <Link href="/api-docs#generic" onClick={(event) => navigateWithPanelMorph(event, "/api-docs#generic")} className="rounded-lg border border-slate-200 bg-white/80 px-2.5 py-1 font-medium text-slate-700 transition hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700">
                   通用 API →
                 </Link>
-                <Link href="/api-docs#dujiao" onClick={(event) => navigateWithRipple(event, "/api-docs#dujiao")} className="rounded-lg border border-slate-200 bg-white/80 px-2.5 py-1 font-medium text-slate-700 transition hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700">
+                <Link href="/api-docs#dujiao" onClick={(event) => navigateWithPanelMorph(event, "/api-docs#dujiao")} className="rounded-lg border border-slate-200 bg-white/80 px-2.5 py-1 font-medium text-slate-700 transition hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700">
                   独角兽 (Dujiao-Next) →
                 </Link>
-                <Link href="/api-docs#acg" onClick={(event) => navigateWithRipple(event, "/api-docs#acg")} className="rounded-lg border border-slate-200 bg-white/80 px-2.5 py-1 font-medium text-slate-700 transition hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700">
+                <Link href="/api-docs#acg" onClick={(event) => navigateWithPanelMorph(event, "/api-docs#acg")} className="rounded-lg border border-slate-200 bg-white/80 px-2.5 py-1 font-medium text-slate-700 transition hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700">
                   异次元 (AcgFaka) →
                 </Link>
-                <Link href="/api-docs#delivery" onClick={(event) => navigateWithRipple(event, "/api-docs#delivery")} className="rounded-lg border border-slate-200 bg-white/80 px-2.5 py-1 font-medium text-slate-700 transition hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700">
+                <Link href="/api-docs#delivery" onClick={(event) => navigateWithPanelMorph(event, "/api-docs#delivery")} className="rounded-lg border border-slate-200 bg-white/80 px-2.5 py-1 font-medium text-slate-700 transition hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700">
                   发货与回调验签 →
                 </Link>
-                <Link href="/api-docs#errors" onClick={(event) => navigateWithRipple(event, "/api-docs#errors")} className="rounded-lg border border-slate-200 bg-white/80 px-2.5 py-1 font-medium text-slate-700 transition hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700">
+                <Link href="/api-docs#errors" onClick={(event) => navigateWithPanelMorph(event, "/api-docs#errors")} className="rounded-lg border border-slate-200 bg-white/80 px-2.5 py-1 font-medium text-slate-700 transition hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700">
                   错误与重试规范 →
                 </Link>
               </div>
@@ -1442,9 +1495,8 @@ Accept: application/json
                 </div>
                 <button
                   type="button"
-                  onClick={(event) => {
-                    triggerWaterRippleTransition({ originEl: event.currentTarget });
-                    setActiveTab("docs");
+                  onClick={() => {
+                    runPanelMorphSwitch(() => setActiveTab("docs"));
                   }}
                   className="inline-flex items-center gap-1 text-primary hover:underline font-semibold shrink-0 ml-4 cursor-pointer"
                 >

@@ -24,7 +24,6 @@ import {
 } from "lucide-react";
 import { useIsomorphicLayoutEffect } from "@/hooks/use-isomorphic-layout-effect";
 import { useSlidingIndicator } from "@/components/ui/use-sliding-indicator";
-import { triggerWaterRippleTransition } from "@/lib/motion/water-ripple-transition";
 import { cn } from "@/lib/utils";
 
 const BASE_URL = "https://www.jianlian.shop";
@@ -124,6 +123,8 @@ function MethodBadge({ method }: { method: "GET" | "POST" }) {
 export default function ApiDocsClient() {
   const router = useRouter();
   const [activeId, setActiveId] = useState<(typeof TOC_ITEMS)[number]["id"]>("getting-started");
+  const [pageLeaving, setPageLeaving] = useState(false);
+  const leaveTimerRef = useRef<number | null>(null);
   const tocNavRef = useRef<HTMLElement>(null);
   const tocItemRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
   const scrollLockUntilRef = useRef<number>(0);
@@ -147,16 +148,31 @@ export default function ApiDocsClient() {
       router.prefetch("/");
       router.prefetch("/faq");
     } catch {}
+    return () => {
+      if (leaveTimerRef.current !== null) {
+        window.clearTimeout(leaveTimerRef.current);
+      }
+    };
   }, [router]);
 
-  const navigateWithRipple = useCallback(
+  const navigateWithPanelMorph = useCallback(
     (event: MouseEvent<HTMLElement>, href: string) => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
         return;
       }
       event.preventDefault();
-      triggerWaterRippleTransition({ originEl: event.currentTarget });
-      router.push(href);
+      if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
+        router.push(href);
+        return;
+      }
+      if (leaveTimerRef.current !== null) {
+        window.clearTimeout(leaveTimerRef.current);
+      }
+      setPageLeaving(true);
+      leaveTimerRef.current = window.setTimeout(() => {
+        leaveTimerRef.current = null;
+        router.push(href);
+      }, 170);
     },
     [router]
   );
@@ -247,12 +263,12 @@ export default function ApiDocsClient() {
   }, []);
 
   return (
-    <div id="top" className="min-h-screen bg-[#faf8f5] text-slate-900">
+    <div id="top" className={cn("min-h-screen bg-[#faf8f5] text-slate-900", pageLeaving ? "auth-panel-leave" : "auth-panel-enter")}>
       {/* 顶部粘性导航 */}
       <header className="sticky top-0 z-40 border-b border-orange-100/90 bg-white/90 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-3">
-            <Link href="/" onClick={(event) => navigateWithRipple(event, "/")} className="flex items-center gap-2.5">
+            <Link href="/" onClick={(event) => navigateWithPanelMorph(event, "/")} className="flex items-center gap-2.5">
               <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 text-xs font-extrabold text-white shadow-sm">
                 JL
               </span>
@@ -267,7 +283,7 @@ export default function ApiDocsClient() {
           <div className="flex items-center gap-2 sm:gap-3">
             <Link
               href="/account/api"
-              onClick={(event) => navigateWithRipple(event, "/account/api")}
+              onClick={(event) => navigateWithPanelMorph(event, "/account/api")}
               className="inline-flex items-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs font-semibold text-orange-700 transition hover:bg-orange-100 active:scale-[0.98]"
             >
               <KeyRound className="h-3.5 w-3.5" />
@@ -275,7 +291,7 @@ export default function ApiDocsClient() {
             </Link>
             <Link
               href="/"
-              onClick={(event) => navigateWithRipple(event, "/")}
+              onClick={(event) => navigateWithPanelMorph(event, "/")}
               className="inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 active:scale-[0.98]"
             >
               返回商城
@@ -286,7 +302,7 @@ export default function ApiDocsClient() {
       </header>
 
       {/* Hero 区 */}
-      <section className="page-turn-enter border-b border-orange-100/80 bg-gradient-to-b from-orange-50/70 via-[#faf8f5] to-[#faf8f5]">
+      <section className="border-b border-orange-100/80 bg-gradient-to-b from-orange-50/70 via-[#faf8f5] to-[#faf8f5]">
         <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:items-center lg:py-14">
           <div className="space-y-5">
             <div className="inline-flex items-center gap-2 rounded-full border border-orange-200/80 bg-white px-3 py-1 text-xs font-semibold text-orange-700 shadow-2xs">
@@ -323,7 +339,7 @@ export default function ApiDocsClient() {
               </a>
               <Link
                 href="/account/api"
-                onClick={(event) => navigateWithRipple(event, "/account/api")}
+                onClick={(event) => navigateWithPanelMorph(event, "/account/api")}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:border-orange-200 hover:bg-orange-50/40 hover:text-orange-700 active:scale-[0.98]"
               >
                 前往 API 控制台
@@ -470,7 +486,7 @@ export default function ApiDocsClient() {
               </p>
               <Link
                 href="/faq"
-                onClick={(event) => navigateWithRipple(event, "/faq")}
+                onClick={(event) => navigateWithPanelMorph(event, "/faq")}
                 className="mt-2.5 inline-flex items-center gap-1 font-semibold text-orange-700 hover:underline"
               >
                 前往工单与客服中心
@@ -481,7 +497,7 @@ export default function ApiDocsClient() {
         </aside>
 
         {/* 右侧各章节卡片 */}
-        <main className="page-turn-enter min-w-0 space-y-8">
+        <main className="min-w-0 space-y-8">
           {/* 1. 快速开始 */}
           <section
             id="getting-started"
@@ -501,7 +517,7 @@ export default function ApiDocsClient() {
                   注册并登录 <Pill>{BASE_URL}</Pill>，前往{" "}
                   <Link
                     href="/account/api"
-                    onClick={(event) => navigateWithRipple(event, "/account/api")}
+                    onClick={(event) => navigateWithPanelMorph(event, "/account/api")}
                     className="font-semibold text-orange-700 underline underline-offset-2"
                   >
                     「个人中心 → API 对接」
@@ -517,7 +533,7 @@ export default function ApiDocsClient() {
                   提交申请后请通过{" "}
                   <Link
                     href="/faq"
-                    onClick={(event) => navigateWithRipple(event, "/faq")}
+                    onClick={(event) => navigateWithPanelMorph(event, "/faq")}
                     className="font-semibold text-orange-700 underline underline-offset-2"
                   >
                     工单中心 / 在线客服

@@ -3975,13 +3975,13 @@ function ProductArtwork({ product }: { product: Product }) {
     if (typeof window === "undefined") return;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
 
-    // 加载完成后自动执行一次「左中下按压 -> 柔和回弹」入场示范动画
+    // 加载完成后自动执行一次「左侧中部靠右按压 -> 柔和回正」入场示范动画
     introStartTimerRef.current = window.setTimeout(() => {
       introStartTimerRef.current = null;
       if (userInteractingRef.current) return;
       setTilt({
-        rx: -5.8,
-        ry: -5.8,
+        rx: 0,
+        ry: -4.8,
         active: true,
         pressed: true,
         autoIntro: true,
@@ -3990,7 +3990,7 @@ function ProductArtwork({ product }: { product: Product }) {
         introEndTimerRef.current = null;
         if (userInteractingRef.current) return;
         setTilt({ rx: 0, ry: 0, active: false, pressed: false, autoIntro: false });
-      }, 460);
+      }, 440);
     }, 220);
 
     return () => {

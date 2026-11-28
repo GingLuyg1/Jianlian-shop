@@ -61,7 +61,7 @@ export default function CheckoutModalSkeleton({
             : "lg:h-full [--checkout-purchase-width:clamp(307px,calc(24vw-33px),339px)]"
         )}
       >
-        {/* 左侧商品详情 1:1 真实排版与位置预加载骨架 */}
+        {/* 左侧商品详情真实内容框（加载完成后由真实内容原地覆盖） */}
         <div
           className={cn(
             "relative h-full min-h-0 overflow-hidden",
@@ -79,9 +79,11 @@ export default function CheckoutModalSkeleton({
                 <div className="catalog-placeholder mb-3 h-4 w-24 shrink-0 rounded-md border border-orange-100/60 sm:mb-5" />
               ) : null}
 
-              {/* 顶部主图 + 标题 + 价格/库存/发货指标卡 */}
+              {/* 顶部主图框 + 标题摘要 + 真实白底三列指标框 */}
               <div className="grid shrink-0 gap-4 sm:gap-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:items-center">
-                <div className="catalog-placeholder mx-auto aspect-square w-full max-w-[160px] self-center rounded-[25%] border border-orange-100/75 sm:max-w-[220px]" />
+                <div className="relative mx-auto aspect-square w-full max-w-[160px] self-center overflow-hidden rounded-[25%] border border-white/90 bg-white/85 shadow-[0_14px_28px_-18px_rgba(15,23,42,0.22)] ring-1 ring-black/[0.04] sm:max-w-[220px]">
+                  <div className="catalog-placeholder h-full w-full" />
+                </div>
 
                 <div className="min-w-0">
                   <div
@@ -92,16 +94,16 @@ export default function CheckoutModalSkeleton({
                     className="catalog-placeholder mt-2.5 h-4 w-4/5 rounded-lg border border-orange-100/55 sm:mt-3"
                     style={{ animationDelay: "70ms" }}
                   />
-                  <div className="mt-3.5 grid w-full grid-cols-3 gap-3 rounded-xl border border-orange-100/75 bg-white/75 p-3.5 sm:mt-5 sm:gap-4 sm:p-5">
-                    {[0, 1, 2].map((i) => (
-                      <div key={i} className="space-y-2.5">
+                  <div
+                    data-testid="checkout-skeleton-metrics-frame"
+                    className="mt-3.5 grid w-full grid-cols-1 gap-3 rounded-xl border border-border bg-white p-3.5 sm:mt-5 sm:grid-cols-3 sm:gap-4 sm:p-5"
+                  >
+                    {["商品单价", "商品库存", "商品发货方式"].map((label, i) => (
+                      <div key={label}>
+                        <div className="text-sm text-muted-foreground/70">{label}</div>
                         <div
-                          className="catalog-placeholder h-3.5 w-14 rounded-md border border-orange-100/55"
-                          style={{ animationDelay: `${100 + i * 35}ms` }}
-                        />
-                        <div
-                          className="catalog-placeholder h-4 w-20 rounded-md border border-orange-100/70"
-                          style={{ animationDelay: `${130 + i * 35}ms` }}
+                          className="catalog-placeholder mt-2 h-5 w-24 rounded-md border border-orange-100/65"
+                          style={{ animationDelay: `${100 + i * 40}ms` }}
                         />
                       </div>
                     ))}
@@ -109,33 +111,21 @@ export default function CheckoutModalSkeleton({
                 </div>
               </div>
 
-              {/* 详情主视觉横幅 */}
+              {/* 真实商品详情内容框（空白预加载容器，加载完成后直接覆盖） */}
               <div
-                className="catalog-placeholder mt-6 h-[184px] w-full shrink-0 rounded-[18px] border border-orange-100/70 sm:mt-7 sm:h-[208px]"
-                style={{ animationDelay: "180ms" }}
-              />
-
-              {/* 三列特性说明卡片 */}
-              <div className="mt-4 grid shrink-0 grid-cols-1 gap-3.5 sm:grid-cols-3">
-                {[0, 1, 2].map((i) => (
-                  <div
-                    key={i}
-                    className="catalog-placeholder h-[128px] rounded-2xl border border-orange-100/70 sm:h-[140px]"
-                    style={{ animationDelay: `${220 + i * 40}ms` }}
-                  />
-                ))}
+                data-testid="checkout-skeleton-detail-frame"
+                className="mt-6 flex min-h-[260px] w-full flex-1 flex-col overflow-hidden rounded-2xl border border-border/80 bg-white/88 shadow-2xs sm:mt-8"
+              >
+                <div
+                  className="catalog-placeholder h-full w-full flex-1 opacity-75"
+                  style={{ animationDelay: "160ms" }}
+                />
               </div>
-
-              {/* 底部正文扩展区，自然填满弹窗下半部分 */}
-              <div
-                className="catalog-placeholder mt-4 min-h-[96px] w-full flex-1 rounded-2xl border border-orange-100/65"
-                style={{ animationDelay: "340ms" }}
-              />
             </div>
           </div>
         </div>
 
-        {/* 右侧操作栏（分享 + 关闭）与下方 1:1 下单表单卡片 */}
+        {/* 右侧操作栏（分享 + 关闭）与下方真实下单表单内容框 */}
         <div className={cn("hidden min-h-0 flex-col lg:flex", isModal ? "gap-2.5 lg:h-full" : "lg:h-full")}>
           {isModal ? <div className="flex w-full shrink-0">{actionRow}</div> : null}
 
@@ -146,15 +136,15 @@ export default function CheckoutModalSkeleton({
               isModal ? "flex-1" : "h-full"
             )}
           >
-            {/* 顶部规格与表单输入区 */}
+            {/* 顶部规格与表单输入内容框 */}
             <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
               <div className="shrink-0">
-                <div className="catalog-placeholder mb-1.5 h-3.5 w-16 rounded-md border border-orange-100/55" />
+                <div className="mb-1.5 text-xs font-medium text-muted-foreground/70">选择规格</div>
                 <div className="grid grid-cols-2 gap-2">
                   {[0, 1, 2, 3].map((i) => (
                     <div
                       key={i}
-                      className="catalog-placeholder h-11 rounded-xl border border-orange-100/70"
+                      className="catalog-placeholder h-11 rounded-xl border border-slate-200/80 bg-white/90"
                       style={{ animationDelay: `${60 + i * 35}ms` }}
                     />
                   ))}
@@ -163,44 +153,65 @@ export default function CheckoutModalSkeleton({
 
               <div className="flex shrink-0 flex-col gap-3">
                 <div>
-                  <div className="catalog-placeholder mb-1 h-3.5 w-16 rounded-md border border-orange-100/55" style={{ animationDelay: "180ms" }} />
-                  <div className="catalog-placeholder h-9 w-full rounded-xl border border-orange-100/70" style={{ animationDelay: "200ms" }} />
+                  <div className="mb-1 text-xs font-medium text-muted-foreground/70">联系邮箱</div>
+                  <div
+                    className="catalog-placeholder h-9 w-full rounded-xl border border-slate-200/90 bg-slate-50/90"
+                    style={{ animationDelay: "180ms" }}
+                  />
                 </div>
 
                 <div>
-                  <div className="catalog-placeholder mb-1 h-3.5 w-12 rounded-md border border-orange-100/55" style={{ animationDelay: "220ms" }} />
+                  <div className="mb-1 text-xs font-medium text-muted-foreground/70">优惠券</div>
                   <div className="flex items-center gap-1.5">
-                    <div className="catalog-placeholder h-9 flex-1 rounded-xl border border-orange-100/70" style={{ animationDelay: "240ms" }} />
-                    <div className="catalog-placeholder h-9 w-14 shrink-0 rounded-xl border border-orange-100/70" style={{ animationDelay: "260ms" }} />
+                    <div
+                      className="catalog-placeholder h-9 flex-1 rounded-xl border border-slate-200/90 bg-slate-50/90"
+                      style={{ animationDelay: "220ms" }}
+                    />
+                    <div
+                      className="catalog-placeholder h-9 w-14 shrink-0 rounded-xl border border-slate-200/90 bg-white/90"
+                      style={{ animationDelay: "245ms" }}
+                    />
                   </div>
                 </div>
 
                 <div>
-                  <div className="catalog-placeholder mb-1 h-3.5 w-24 rounded-md border border-orange-100/55" style={{ animationDelay: "280ms" }} />
-                  <div className="catalog-placeholder h-9 w-full rounded-xl border border-orange-100/70" style={{ animationDelay: "300ms" }} />
+                  <div className="mb-1 text-xs font-medium text-muted-foreground/70">提交信息或备注</div>
+                  <div
+                    className="catalog-placeholder h-9 w-full rounded-xl border border-slate-200/90 bg-slate-50/90"
+                    style={{ animationDelay: "270ms" }}
+                  />
                 </div>
               </div>
             </div>
 
             {/* 底部固定区：支付方式 + 数量与下单按钮 + 协议确认 */}
             <div className="mt-auto flex shrink-0 flex-col gap-2.5 pt-3">
-              <div className="border-t border-orange-100/70 pt-3">
-                <div className="catalog-placeholder mb-1 h-3.5 w-14 rounded-md border border-orange-100/55" style={{ animationDelay: "320ms" }} />
-                <div className="catalog-placeholder h-12 w-full rounded-2xl border border-orange-100/70" style={{ animationDelay: "340ms" }} />
+              <div className="border-t border-border pt-3">
+                <div className="mb-1 text-xs font-medium text-muted-foreground/70">支付方式</div>
+                <div
+                  className="catalog-placeholder h-12 w-full rounded-2xl border border-[#ead9cc]/85 bg-[#fffaf6]/90"
+                  style={{ animationDelay: "310ms" }}
+                />
               </div>
 
-              <div className="border-t border-orange-100/70 pt-2.5">
+              <div className="border-t border-border pt-2.5">
                 <div className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-2">
-                  <div className="catalog-placeholder h-10 rounded-full border border-orange-100/70" style={{ animationDelay: "360ms" }} />
-                  <div className="catalog-placeholder h-10 rounded-full border border-orange-100/70" style={{ animationDelay: "385ms" }} />
+                  <div
+                    className="catalog-placeholder h-10 rounded-full border border-border bg-white/90"
+                    style={{ animationDelay: "345ms" }}
+                  />
+                  <div
+                    className="catalog-placeholder h-10 rounded-full border border-orange-200/80"
+                    style={{ animationDelay: "375ms" }}
+                  />
                 </div>
               </div>
 
-              <div className="flex items-start gap-2 border-t border-orange-100/70 pt-2.5">
-                <div className="catalog-placeholder mt-0.5 h-4 w-4 shrink-0 rounded border border-orange-100/70" style={{ animationDelay: "400ms" }} />
+              <div className="flex items-start gap-2 border-t border-border pt-2.5">
+                <div className="catalog-placeholder mt-0.5 h-4 w-4 shrink-0 rounded border border-orange-100/80" />
                 <div className="min-w-0 flex-1 space-y-1.5">
-                  <div className="catalog-placeholder h-3 w-full rounded border border-orange-100/55" style={{ animationDelay: "415ms" }} />
-                  <div className="catalog-placeholder h-3 w-3/4 rounded border border-orange-100/55" style={{ animationDelay: "430ms" }} />
+                  <div className="catalog-placeholder h-3 w-full rounded" style={{ animationDelay: "400ms" }} />
+                  <div className="catalog-placeholder h-3 w-3/4 rounded" style={{ animationDelay: "420ms" }} />
                 </div>
               </div>
             </div>

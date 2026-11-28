@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Check,
@@ -98,6 +98,44 @@ function formatDateTime(iso: string | null | undefined) {
 export default function AccountSecurityPage() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<SecurityTab>("change-email");
+  const [displayedTab, setDisplayedTab] = useState<SecurityTab>("change-email");
+  const [tabLeaving, setTabLeaving] = useState(false);
+  const tabSwitchTimerRef = useRef<number | null>(null);
+
+  const handleSwitchSecurityTab = useCallback((nextTab: SecurityTab) => {
+    setActiveTab(nextTab);
+    if (nextTab === displayedTab) {
+      if (tabSwitchTimerRef.current !== null) {
+        window.clearTimeout(tabSwitchTimerRef.current);
+        tabSwitchTimerRef.current = null;
+      }
+      setTabLeaving(false);
+      return;
+    }
+    if (typeof window === "undefined" || window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
+      setDisplayedTab(nextTab);
+      setTabLeaving(false);
+      return;
+    }
+    if (tabSwitchTimerRef.current !== null) {
+      window.clearTimeout(tabSwitchTimerRef.current);
+    }
+    setTabLeaving(true);
+    tabSwitchTimerRef.current = window.setTimeout(() => {
+      tabSwitchTimerRef.current = null;
+      setDisplayedTab(nextTab);
+      setTabLeaving(false);
+    }, 165);
+  }, [displayedTab]);
+
+  useEffect(() => {
+    return () => {
+      if (tabSwitchTimerRef.current !== null) {
+        window.clearTimeout(tabSwitchTimerRef.current);
+      }
+    };
+  }, []);
+
   const {
     containerRef: securityTabsRef,
     setItemRef: setSecurityTabRef,
@@ -491,9 +529,9 @@ export default function AccountSecurityPage() {
   }
 
   const activePasswordChecks = useMemo(() => {
-    const pwd = activeTab === "email-password" ? emailPwdForm.newPassword : oldPwdForm.newPassword;
+    const pwd = displayedTab === "email-password" ? emailPwdForm.newPassword : oldPwdForm.newPassword;
     return evaluatePasswordChecks(pwd);
-  }, [activeTab, emailPwdForm.newPassword, oldPwdForm.newPassword]);
+  }, [displayedTab, emailPwdForm.newPassword, oldPwdForm.newPassword]);
 
   const primaryActionBtnClass =
     "bg-gradient-to-br from-[#df7c3f] to-[#d66b2c] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_6px_14px_-6px_rgba(181,118,66,0.55)] hover:from-[#e58549] hover:to-[#c96022] active:translate-y-[0.5px] disabled:opacity-60 border-0";
@@ -557,7 +595,7 @@ export default function AccountSecurityPage() {
                   type="button"
                   role="tab"
                   aria-selected={isSelected}
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => handleSwitchSecurityTab(tab.id)}
                   className={cn(
                     "relative z-10 inline-flex flex-1 items-center justify-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-bold transition-all duration-200 cursor-pointer active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:flex-initial sm:gap-1.5 sm:px-3.5 sm:py-2 sm:text-xs",
                     isSelected
@@ -671,8 +709,8 @@ export default function AccountSecurityPage() {
         {/* LEFT COLUMN: Active Security Operation Form */}
         <section className={`${glass.surface} ${styles.panel} flex min-h-0 flex-col p-5 sm:p-6 md:h-full md:overflow-hidden`}>
           {/* TAB 1: 更换绑定邮箱 (Ref 图2) */}
-          {activeTab === "change-email" && (
-            <div key="change-email" className="page-turn-enter flex min-h-0 flex-1 flex-col">
+          {displayedTab === "change-email" && (
+            <div key="change-email" className={cn("flex min-h-0 flex-1 flex-col", tabLeaving ? "auth-panel-leave" : "auth-panel-enter")}>
               <div className="mb-4 flex shrink-0 items-center justify-between gap-4 border-b border-[#efe3d5] pb-3.5">
                 <div>
                   <div className="flex items-center gap-2">
@@ -949,8 +987,8 @@ export default function AccountSecurityPage() {
           )}
 
           {/* TAB 2: 邮箱改密码 (Ref 图3) */}
-          {activeTab === "email-password" && (
-            <div key="email-password" className="page-turn-enter flex min-h-0 flex-1 flex-col">
+          {displayedTab === "email-password" && (
+            <div key="email-password" className={cn("flex min-h-0 flex-1 flex-col", tabLeaving ? "auth-panel-leave" : "auth-panel-enter")}>
               <div className="mb-4 flex shrink-0 items-center justify-between gap-4 border-b border-[#efe3d5] pb-3.5">
                 <div>
                   <div className="flex items-center gap-2">
@@ -1171,7 +1209,7 @@ export default function AccountSecurityPage() {
                   </Button>
                   <button
                     type="button"
-                    onClick={() => setActiveTab("old-password")}
+                    onClick={() => handleSwitchSecurityTab("old-password")}
                     className="text-xs font-medium text-[#b5672d] hover:underline"
                   >
                     记得原密码？改用原密码直接修改 →
@@ -1182,8 +1220,8 @@ export default function AccountSecurityPage() {
           )}
 
           {/* TAB 3: 原密码改密码 (Ref 图4) */}
-          {activeTab === "old-password" && (
-            <div key="old-password" className="page-turn-enter flex min-h-0 flex-1 flex-col">
+          {displayedTab === "old-password" && (
+            <div key="old-password" className={cn("flex min-h-0 flex-1 flex-col", tabLeaving ? "auth-panel-leave" : "auth-panel-enter")}>
               <div className="mb-4 flex shrink-0 items-center justify-between gap-4 border-b border-[#efe3d5] pb-3.5">
                 <div>
                   <div className="flex items-center gap-2">
@@ -1345,7 +1383,7 @@ export default function AccountSecurityPage() {
                   </Button>
                   <button
                     type="button"
-                    onClick={() => setActiveTab("email-password")}
+                    onClick={() => handleSwitchSecurityTab("email-password")}
                     className="text-xs font-medium text-[#b5672d] hover:underline"
                   >
                     忘记原密码？使用邮箱验证码重置 →
