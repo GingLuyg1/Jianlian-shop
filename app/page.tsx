@@ -11,6 +11,7 @@ import {
   Gift,
   Globe2,
   KeyRound,
+  LayoutGrid,
   MessageCircle,
   PackageCheck,
   ShieldCheck,
@@ -65,6 +66,12 @@ const categoryCards = [
     desc: "账户余额与账号增值服务",
     href: "/products/account-recharge",
     icon: Wallet,
+  },
+  {
+    title: "全部商品",
+    desc: "全站数字资源与现货一站检索",
+    href: "/products/all",
+    icon: LayoutGrid,
   },
 ];
 
@@ -673,16 +680,30 @@ export default function HomePage() {
   }, [mobileCategoryTree]);
 
   return (
-    <PublicLayout mobileNavigationUntilLg contentClassName={cn("mx-auto max-w-[1540px] px-4 py-3 md:px-5 md:pt-3 md:pb-0 pb-12", isMobile && "!px-3 !py-2.5 !pb-16")}>
-      <div className={cn("flex flex-col gap-3 md:gap-3.5", isMobile && "!gap-3")}>
+    <PublicLayout
+      mobileNavigationUntilLg
+      viewportLocked={!isMobile}
+      contentClassName={cn(
+        "mx-auto max-w-[1540px] px-4 py-3 md:px-5 md:pt-2.5 md:!pb-[20px] pb-12",
+        isMobile && "!px-3 !py-2.5 !pb-16"
+      )}
+    >
+      <div className={cn("flex flex-col gap-3 md:gap-3.5", !isMobile && "lg:h-full lg:min-h-0", isMobile && "!gap-3")}>
         <div className={cn(
-          "[&_h1]:text-xl [&_h1]:sm:text-2xl [&_h1]:lg:text-3xl [&_h1]:2xl:text-4xl [&_p]:mt-2 [&_p]:text-xs [&_p]:leading-5 [&_p]:sm:mt-2.5 [&_p]:sm:text-sm [&_p]:sm:leading-6 [&_p]:2xl:text-base [&_section>div:first-child>div]:px-5 [&_section>div:first-child>div]:py-4 [&_section>div:first-child>div]:pb-8 [&_section>div:first-child>div]:lg:px-7 [&_section>div:first-child>div]:lg:py-6 [&_section>div:last-child]:bottom-3 [&_section>div:last-child]:left-5 [&_section>div:last-child]:lg:bottom-4 [&_section>div:last-child]:lg:left-7",
+          "shrink-0 [&_h1]:text-xl [&_h1]:sm:text-2xl [&_h1]:lg:text-3xl [&_h1]:2xl:text-4xl [&_p]:mt-2 [&_p]:text-xs [&_p]:leading-5 [&_p]:sm:mt-2.5 [&_p]:sm:text-sm [&_p]:sm:leading-6 [&_p]:2xl:text-base [&_section>div:first-child>div]:px-5 [&_section>div:first-child>div]:py-4 [&_section>div:first-child>div]:pb-8 [&_section>div:first-child>div]:lg:px-7 [&_section>div:first-child>div]:lg:py-6 [&_section>div:last-child]:bottom-3 [&_section>div:last-child]:left-5 [&_section>div:last-child]:lg:bottom-4 [&_section>div:last-child]:lg:left-7",
           isMobile && "[&_h1]:!text-xl [&_h1]:!leading-7 [&_p]:!mt-2 [&_p]:!text-xs [&_p]:!leading-5 [&_section]:!min-h-0 [&_section>div:first-child]:!min-h-[168px] [&_section>div:first-child>div]:!px-4 [&_section>div:first-child>div]:!py-3.5 [&_section>div:first-child>div]:!pb-9 [&_section>div:last-child]:!bottom-2.5 [&_section>div:last-child]:!left-4 [&_.hero-visual-desktop]:!hidden"
         )}>
           <HeroCarousel />
         </div>
 
-        <section className={cn("grid gap-3 md:gap-4 xl:grid-cols-[1fr_330px]", isMobile && "!grid-cols-1")}>
+        <section
+          data-testid="home-lower-bento"
+          className={cn(
+            "grid items-stretch gap-3 md:gap-3.5 xl:grid-cols-[minmax(0,1fr)_348px]",
+            !isMobile && "lg:min-h-0 lg:flex-1",
+            isMobile && "!grid-cols-1"
+          )}
+        >
           {isMobile && mobileSecondaryItems.length > 0 ? (
             <div data-testid="mobile-secondary-direct-grid" className="rounded-2xl border border-orange-200/80 bg-white p-3.5 shadow-sm">
               <div className="mb-2.5 flex items-center justify-between gap-2">
@@ -727,44 +748,79 @@ export default function HomePage() {
             </div>
           ) : null}
 
-          <div className={cn("rounded-2xl border border-border bg-white p-4 shadow-sm md:p-4", isMobile && "!p-3.5")}>
-            <div className="mb-3 flex items-end justify-between gap-3 md:mb-3">
-              <div>
-                <h2 className="text-base font-bold text-slate-950 md:text-xl">
-                  {isMobile ? "核心服务专区" : "商品分类"}
-                </h2>
-                <p className="mt-0.5 text-xs text-muted-foreground md:mt-1 md:text-sm">
-                  选择类目后进入商品列表
-                </p>
+          {/* 左翼一体卡：商品分类（3×2 对称 6 格）+ 底部融合服务保障条 */}
+          <div
+            data-testid="home-categories-bento"
+            className={cn(
+              "flex min-h-0 flex-col justify-between rounded-2xl border border-orange-100/90 bg-white/95 p-4 shadow-sm md:px-5 md:py-4",
+              isMobile && "!p-3.5"
+            )}
+          >
+            <div className="mb-3 flex shrink-0 items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <h2 className="text-base font-bold text-slate-950 md:text-lg">
+                    {isMobile ? "核心服务专区" : "商品分类"}
+                  </h2>
+                  <span className="hidden rounded-full bg-orange-50 px-2.5 py-0.5 text-xs font-medium text-primary sm:inline-flex">
+                    选择类目直达商品列表
+                  </span>
+                </div>
               </div>
-              <span className="hidden text-sm text-muted-foreground xl:block">
-                库存和价格以详情页为准
-              </span>
+              <div className="flex shrink-0 items-center gap-3">
+                <span className="hidden text-xs text-muted-foreground xl:inline">
+                  库存和价格以详情页为准
+                </span>
+                <Link
+                  href="/products/all"
+                  className="inline-flex items-center gap-1 rounded-full border border-orange-200/80 bg-orange-50/70 px-3 py-1 text-xs font-semibold text-primary transition-colors hover:bg-orange-100/80"
+                >
+                  <span>查看全部</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
             </div>
-            <div className={cn("grid grid-cols-2 gap-2.5 md:gap-3 2xl:grid-cols-3", isMobile && "!grid-cols-2 !gap-2")}>
+
+            <div
+              className={cn(
+                "grid min-h-0 flex-1 grid-cols-2 gap-2.5 md:gap-3 2xl:grid-cols-3",
+                !isMobile && "lg:auto-rows-fr",
+                isMobile && "!grid-cols-2 !gap-2"
+              )}
+            >
               {visibleCategoryCards.map((category) => {
                 const Icon = category.icon;
                 return (
                   <Link
-                    key={category.title}
+                    key={category.href}
                     href={category.href}
                     className={cn(
-                      "group flex min-h-[72px] items-center gap-2.5 rounded-xl border p-3 transition-all hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-sm md:min-h-[82px] md:gap-3.5 md:p-3.5",
+                      "group flex min-h-[70px] items-center gap-3 rounded-xl border px-3.5 py-2.5 transition-all hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-sm md:px-4 md:py-3",
                       isMobile && "!min-h-[64px] !gap-2 !p-2.5",
                       category.active
-                        ? "border-primary/25 bg-primary/[0.04]"
-                        : "border-border bg-white"
+                        ? "border-primary/25 bg-gradient-to-br from-orange-50/75 via-[#fffaf4] to-white"
+                        : "border-orange-100/80 bg-gradient-to-br from-white to-[#fffcf8] hover:from-orange-50/40"
                     )}
                   >
-                    <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary md:h-11 md:w-11", isMobile && "!h-9 !w-9")}>
-                      <Icon className={cn("h-5 w-5 md:h-5 md:w-5", isMobile && "!h-4 !w-4")} />
+                    <span
+                      className={cn(
+                        "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary transition-transform duration-200 group-hover:scale-105 md:h-11 md:w-11",
+                        isMobile && "!h-9 !w-9"
+                      )}
+                    >
+                      <Icon className={cn("h-5 w-5", isMobile && "!h-4 !w-4")} />
                     </span>
-                    <span className="min-w-0">
-                      <span className={cn("flex items-center gap-1.5 text-sm font-semibold text-slate-950 md:gap-2 md:text-base", isMobile && "!text-[13px]")}>
+                    <span className="min-w-0 flex-1">
+                      <span
+                        className={cn(
+                          "flex items-center justify-between gap-1.5 text-sm font-bold text-slate-950 md:text-[15px]",
+                          isMobile && "!text-[13px]"
+                        )}
+                      >
                         <span className="truncate">{category.title}</span>
-                        <ArrowRight className="hidden h-4 w-4 shrink-0 text-primary opacity-0 transition-opacity group-hover:opacity-100 xl:inline" />
+                        <ArrowRight className="hidden h-4 w-4 shrink-0 text-primary opacity-0 transition-all duration-200 group-hover:translate-x-0.5 group-hover:opacity-100 xl:inline" />
                       </span>
-                      <span className="mt-0.5 block truncate text-xs text-muted-foreground md:mt-1 md:text-sm">
+                      <span className="mt-0.5 block truncate text-xs text-muted-foreground md:text-[13px]">
                         {category.desc}
                       </span>
                     </span>
@@ -772,71 +828,99 @@ export default function HomePage() {
                 );
               })}
             </div>
+
+            {/* 底部融合服务保障条（不再另起外框，严格控制总高度不超过左侧栏） */}
+            <div
+              className={cn(
+                "mt-3 grid shrink-0 gap-2.5 border-t border-orange-100/80 pt-3 sm:grid-cols-3",
+                isMobile && "!grid-cols-1 !gap-2"
+              )}
+            >
+              {highlights.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <div
+                    key={item.title}
+                    className="flex items-center gap-2.5 rounded-xl bg-orange-50/45 px-3 py-2 ring-1 ring-inset ring-orange-100/75"
+                  >
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-primary shadow-2xs ring-1 ring-orange-100">
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-[13px] font-semibold text-slate-950">
+                        {item.title}
+                      </span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {item.desc}
+                      </span>
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
-          <div className={cn("rounded-2xl border border-border bg-white p-4 shadow-sm md:p-4", isMobile && "!p-3.5")}>
-            <div className="mb-3 flex items-center justify-between md:mb-3">
-              <h2 className="text-base font-bold text-slate-950 md:text-xl">热门入口</h2>
-              <Sparkles className="h-5 w-5 text-primary" />
+          {/* 右翼一体卡：热门入口 + 底部融合合规声明条（与左翼严格等高对齐） */}
+          <div
+            data-testid="home-hot-bento"
+            className={cn(
+              "flex min-h-0 flex-col justify-between rounded-2xl border border-orange-100/90 bg-white/95 p-4 shadow-sm",
+              isMobile && "!p-3.5"
+            )}
+          >
+            <div className="mb-3 flex shrink-0 items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h2 className="text-base font-bold text-slate-950 md:text-lg">热门入口</h2>
+                <span className="rounded-full bg-orange-50 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                  现货直达
+                </span>
+              </div>
+              <Sparkles className="h-4.5 w-4.5 text-primary" />
             </div>
-            <div className={cn("grid grid-cols-2 gap-2.5 xl:grid-cols-1 xl:gap-0 xl:space-y-2.5", isMobile && "!grid-cols-2 !gap-2")}>
+
+            <div
+              className={cn(
+                "grid min-h-0 flex-1 grid-cols-2 gap-2 xl:grid-cols-1 xl:auto-rows-fr",
+                isMobile && "!grid-cols-2 !gap-2"
+              )}
+            >
               {visibleHotLinks.map((item) => {
                 const minPrice = hotMinPrices[item.key];
                 return (
                   <Link
                     key={item.title}
                     href={item.href}
-                    className={cn("flex items-center justify-between gap-2 rounded-xl border border-border bg-slate-50/70 px-3 py-2 font-semibold text-slate-950 transition-colors hover:border-primary/30 hover:bg-white md:px-3.5 md:py-2.5", isMobile && "!px-2.5 !py-2")}
+                    className={cn(
+                      "group flex items-center justify-between gap-2 rounded-xl border border-orange-100/80 bg-slate-50/70 px-3 py-2 font-semibold text-slate-950 transition-all hover:border-primary/35 hover:bg-white hover:shadow-2xs md:px-3.5",
+                      isMobile && "!px-2.5 !py-2"
+                    )}
                   >
-                    <span className="min-w-0 text-sm md:text-base">
+                    <span className="min-w-0 text-sm md:text-[15px]">
                       <span className="flex items-center gap-1.5">
                         <span className={cn("truncate", isMobile && "text-[13px]")}>{item.title}</span>
-                        <span className="shrink-0 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 ring-1 ring-emerald-200/70">
+                        <span className="shrink-0 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200/70">
                           {item.tag}
                         </span>
                       </span>
-                      <span className="mt-0.5 flex items-center gap-1.5 text-xs font-normal text-muted-foreground md:mt-1">
+                      <span className="mt-0.5 flex items-center gap-1.5 text-xs font-normal text-muted-foreground">
                         {minPrice !== undefined ? (
-                          <span className="shrink-0 font-semibold text-primary">
+                          <span className="shrink-0 font-bold text-primary">
                             ¥{minPrice % 1 === 0 ? minPrice.toFixed(0) : minPrice.toFixed(2)} 起
                           </span>
                         ) : null}
                         <span className="truncate">{item.desc}</span>
                       </span>
                     </span>
-                    <ArrowRight className="h-4 w-4 shrink-0 text-primary" />
+                    <ArrowRight className="h-4 w-4 shrink-0 text-primary transition-transform duration-200 group-hover:translate-x-0.5" />
                   </Link>
                 );
               })}
             </div>
-          </div>
-        </section>
 
-        <section className={cn("grid gap-3 md:gap-4 xl:grid-cols-[1fr_330px]", isMobile && "!grid-cols-1")}>
-          <div className={cn("grid gap-3 rounded-2xl border border-border bg-white p-3.5 shadow-sm sm:grid-cols-3 md:p-4", isMobile && "!grid-cols-1 !gap-2.5 !p-3")}>
-            {highlights.map((item) => {
-              const Icon = item.icon;
-              return (
-                <div key={item.title} className="flex items-center gap-3">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                    <Icon className="h-4 w-4" />
-                  </span>
-                  <span>
-                    <span className="block text-sm font-semibold text-slate-950">
-                      {item.title}
-                    </span>
-                    <span className="block text-xs text-muted-foreground">
-                      {item.desc}
-                    </span>
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="flex items-center gap-3 rounded-2xl border border-orange-100 bg-orange-50 px-4 py-3 text-xs leading-5 text-primary shadow-sm sm:text-sm sm:leading-6">
-            <ShieldCheck className="h-5 w-5 shrink-0" />
-            本站仅提供合法合规的数字商品及相关服务，拒绝任何违法用途。
+            <div className="mt-3 flex shrink-0 items-center gap-2.5 rounded-xl border border-orange-100 bg-orange-50/85 px-3 py-2 text-xs leading-5 text-primary">
+              <ShieldCheck className="h-4 w-4 shrink-0" />
+              <span>本站仅提供合法合规的数字商品及相关服务，拒绝任何违法用途。</span>
+            </div>
           </div>
         </section>
       </div>
