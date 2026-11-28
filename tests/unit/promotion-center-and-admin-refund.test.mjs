@@ -365,9 +365,9 @@ test("checkout guards topup/PIN products from SIM detail mismatch, protects dark
   assert.match(file("app/page.tsx"), /href:\s*"https:\/\/naifuair\.com"/);
   assert.match(file("app/page.tsx"), /NAIFUAIR_PROMO_VARIANTS/);
   for (const bannerName of [
-    "naifuair-hero-banner.webp",
-    "naifuair-hero-banner-2.webp",
-    "naifuair-hero-banner-3.webp",
+    "naifuair-hero-banner-v2-1.webp",
+    "naifuair-hero-banner-v2-2.webp",
+    "naifuair-hero-banner-v2-3.webp",
   ]) {
     assert.match(file("app/page.tsx"), new RegExp(bannerName.replace(".", "\\.")));
     assert.equal(existsSync(join(process.cwd(), "public", "assets", "banners", bannerName)), true);

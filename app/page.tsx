@@ -106,7 +106,7 @@ const highlights = [
 const NAIFUAIR_PROMO_VARIANTS = [
   {
     id: "sunset-balcony",
-    image: "/assets/banners/naifuair-hero-banner.webp",
+    image: "/assets/banners/naifuair-hero-banner-v2-1.webp",
     width: 2048,
     height: 682,
     objectClassName: "object-[68%_38%] sm:object-[center_38%]",
@@ -114,7 +114,7 @@ const NAIFUAIR_PROMO_VARIANTS = [
   },
   {
     id: "palace-steps",
-    image: "/assets/banners/naifuair-hero-banner-2.webp",
+    image: "/assets/banners/naifuair-hero-banner-v2-2.webp",
     width: 2048,
     height: 686,
     objectClassName: "object-[78%_28%] sm:object-[center_26%]",
@@ -122,7 +122,7 @@ const NAIFUAIR_PROMO_VARIANTS = [
   },
   {
     id: "rain-field",
-    image: "/assets/banners/naifuair-hero-banner-3.webp",
+    image: "/assets/banners/naifuair-hero-banner-v2-3.webp",
     width: 2048,
     height: 698,
     objectClassName: "object-[75%_28%] sm:object-[center_26%]",
