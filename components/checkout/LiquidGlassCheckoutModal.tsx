@@ -1,7 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import dynamic from "next/dynamic";
+import { type ComponentType, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
 
@@ -9,6 +8,20 @@ import { CheckoutModalProvider } from "./CheckoutModalContext";
 import CheckoutModalSkeleton from "./CheckoutModalSkeleton";
 import { cn } from "@/lib/utils";
 import styles from "./LiquidGlassCheckoutModal.module.css";
+
+let cachedCheckoutPageModule: ComponentType | null = null;
+let checkoutPageLoadPromise: Promise<ComponentType> | null = null;
+
+function loadCheckoutPageModule(): Promise<ComponentType> {
+  if (cachedCheckoutPageModule) return Promise.resolve(cachedCheckoutPageModule);
+  if (!checkoutPageLoadPromise) {
+    checkoutPageLoadPromise = import("@/app/checkout/page").then((mod) => {
+      cachedCheckoutPageModule = mod.default;
+      return mod.default;
+    });
+  }
+  return checkoutPageLoadPromise;
+}
 
 async function copyShareText(value: string): Promise<boolean> {
   try {
@@ -34,14 +47,27 @@ async function copyShareText(value: string): Promise<boolean> {
   }
 }
 
-function ModalCheckoutSkeleton() {
-  return <CheckoutModalSkeleton isModal testId="liquid-glass-checkout-loading" />;
-}
+function ModalCheckoutExperience({ onClose }: { onClose: () => void }) {
+  const [PageComponent, setPageComponent] = useState<ComponentType | null>(() => cachedCheckoutPageModule);
 
-const CheckoutExperience = dynamic(() => import("@/app/checkout/page"), {
-  ssr: false,
-  loading: () => <ModalCheckoutSkeleton />,
-});
+  useEffect(() => {
+    if (PageComponent) return;
+    let active = true;
+    void loadCheckoutPageModule()
+      .then((comp) => {
+        if (active) setPageComponent(() => comp);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [PageComponent]);
+
+  if (!PageComponent) {
+    return <CheckoutModalSkeleton isModal onClose={onClose} testId="liquid-glass-checkout-loading" />;
+  }
+  return <PageComponent />;
+}
 
 export interface LiquidGlassCheckoutModalProps {
   productId: string | null;
@@ -63,6 +89,7 @@ export default function LiquidGlassCheckoutModal({
 
   useEffect(() => {
     setMounted(true);
+    void loadCheckoutPageModule().catch(() => undefined);
     return () => {
       if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
       if (shareTimerRef.current !== null) window.clearTimeout(shareTimerRef.current);
@@ -184,7 +211,7 @@ export default function LiquidGlassCheckoutModal({
         <div className={styles.dragHandle} aria-hidden="true" />
         <div className={cn(styles.body, "sidebar-scroll")}>
           <CheckoutModalProvider value={contextValue}>
-            <CheckoutExperience key={productId} />
+            <ModalCheckoutExperience key={productId} onClose={() => requestClose(true)} />
           </CheckoutModalProvider>
         </div>
       </div>

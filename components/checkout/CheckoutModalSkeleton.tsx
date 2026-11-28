@@ -47,8 +47,7 @@ export default function CheckoutModalSkeleton({
       aria-label={productName ? `正在加载「${productName}」` : "正在加载商品详情"}
       className={cn(
         "flex min-h-0 w-full flex-col",
-        isModal ? "h-full" : "lg:h-[calc(100dvh-84px)]",
-        modalStyles.loadingBoxEnter
+        isModal ? "h-full" : "lg:h-[calc(100dvh-84px)]"
       )}
     >
       {isModal ? <div className="mb-2.5 flex w-full shrink-0 lg:hidden">{actionRow}</div> : null}
