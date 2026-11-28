@@ -447,6 +447,12 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
           return;
         }
       }
+      void fetch("/api/auth/record-ip", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ eventType: "register" }),
+        keepalive: true,
+      }).catch(() => undefined);
       toast.success("邮箱已验证，注册完成。");
       triggerSuccessWithButtonRipple();
       setRegistration(null);
@@ -722,6 +728,12 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
           setError(loginRestriction);
           return;
         }
+        void fetch("/api/auth/record-ip", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ eventType: "login" }),
+          keepalive: true,
+        }).catch(() => undefined);
       }
 
       triggerSuccessWithButtonRipple();

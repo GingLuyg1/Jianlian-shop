@@ -3,7 +3,10 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { deliverDigitalOrder, getDeliveryErrorMessage } from "@/lib/delivery/delivery-service";
-import { syncOrderReferralCommissionSafe } from "@/lib/promotion/referral-commission-service";
+import {
+  syncOrderReferralCommissionSafe,
+  syncRechargeReferralCommissionSafe,
+} from "@/lib/promotion/referral-commission-service";
 import type { PaymentCurrency } from "@/lib/payments/channel-types";
 import { getSafeErrorMessage } from "@/lib/payments/payment-errors";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -46,6 +49,9 @@ export async function completePayment(
   if (error) throw error;
 
   const result = normalizeResult(data);
+  if (result.businessType === "recharge") {
+    void syncRechargeReferralCommissionSafe(service, result.businessId);
+  }
   if (result.businessType === "order") {
     void syncOrderReferralCommissionSafe(service, result.businessId);
     try {

@@ -589,3 +589,77 @@ textarea:focus-visible,
 .relative > button.absolute {
   z-index: 2;
 }
+
+/* Promotion poster directional enter/leave transitions */
+@keyframes poster-enter-next {
+  0% {
+    opacity: 0;
+    transform: translate3d(28px, 0, 0) scale(0.975);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes poster-leave-next {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-28px, 0, 0) scale(0.975);
+  }
+}
+
+@keyframes poster-enter-prev {
+  0% {
+    opacity: 0;
+    transform: translate3d(-28px, 0, 0) scale(0.975);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes poster-leave-prev {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(28px, 0, 0) scale(0.975);
+  }
+}
+
+.poster-enter-next {
+  animation: poster-enter-next 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.poster-leave-next {
+  animation: poster-leave-next 340ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.poster-enter-prev {
+  animation: poster-enter-prev 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.poster-leave-prev {
+  animation: poster-leave-prev 340ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .poster-enter-next,
+  .poster-leave-next,
+  .poster-enter-prev,
+  .poster-leave-prev {
+    animation: none !important;
+  }
+}

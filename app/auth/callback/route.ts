@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSafeInternalRedirect } from "@/lib/auth/redirect";
+import { recordUserNetworkAndEvaluateReferralSafe } from "@/lib/promotion/referral-commission-service";
+import { getClientIp } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { GOOGLE_SIGNUP_COOKIE, readGoogleSignupIntent, isGoogleSignupAfterIntent } from "@/lib/auth/google-signup-intent";
 
@@ -63,7 +65,8 @@ export async function GET(request: NextRequest) {
     }
     const isGoogle = user.app_metadata?.provider === "google"
       || user.identities?.some(identity => identity.provider === "google");
-    if (intent && isGoogle && isGoogleSignupAfterIntent(user.created_at, intent)) {
+    const isFreshGoogleSignup = Boolean(intent && isGoogle && isGoogleSignupAfterIntent(user.created_at, intent));
+    if (isFreshGoogleSignup && intent) {
       const { error: bindError } = await supabase.rpc("bind_referrer_by_code", {
         input_invite_code: intent.invite,
       });
@@ -72,6 +75,12 @@ export async function GET(request: NextRequest) {
         return loginError(requestUrl, "invite");
       }
     }
+
+    await recordUserNetworkAndEvaluateReferralSafe({
+      userId: user.id,
+      clientIp: getClientIp(request),
+      eventType: isFreshGoogleSignup ? "register" : "login",
+    });
 
     return finish(NextResponse.redirect(new URL(next, requestUrl.origin)));
   } catch {

@@ -4,6 +4,7 @@ import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase
 import {
   PROMOTION_COMMISSION_RATE,
   PROMOTION_MIN_WITHDRAW_AMOUNT,
+  PROMOTION_RECHARGE_COMMISSION_RATE,
 } from "@/lib/promotion";
 import { getPromotionSettings } from "@/lib/settings/server";
 
@@ -151,33 +152,54 @@ export async function GET(request: Request) {
       });
     }
 
-    const [visits, registrations] = await Promise.all([safeCount(() =>
-      supabase
-        .from("promotion_visits")
-        .select("id", { count: "exact", head: true })
-        .eq("inviter_id", user.id)
-    ), safeCount(() =>
-      supabase
-        .from("referrals")
-        .select("id", { count: "exact", head: true })
+    const [visits, registrations, flaggedRegistrations] = await Promise.all([
+      safeCount(() =>
+        supabase
+          .from("promotion_visits")
+          .select("id", { count: "exact", head: true })
+          .eq("inviter_id", user.id)
+      ),
+      safeCount(() =>
+        supabase
+          .from("referrals")
+          .select("id", { count: "exact", head: true })
+          .eq("referrer_id", user.id)
+      ),
+      safeCount(() =>
+        supabase
+          .from("referrals")
+          .select("id", { count: "exact", head: true })
+          .eq("referrer_id", user.id)
+          .neq("risk_flag", "clean")
+      ),
+    ]);
+
+    const runCommissionQuery = (withSourceType: boolean) => {
+      const baseQuery = withSourceType
+        ? supabase
+            .from("referral_commissions")
+            .select(
+              "id,source_type,referred_user_label,order_no,order_amount,paid_at,commission_rate,commission_amount,status,created_at,available_at,withdrawn_at",
+              { count: "exact" }
+            )
+        : supabase
+            .from("referral_commissions")
+            .select(
+              "id,referred_user_label,order_no,order_amount,paid_at,commission_rate,commission_amount,status,created_at,available_at,withdrawn_at",
+              { count: "exact" }
+            );
+      let query = baseQuery
         .eq("referrer_id", user.id)
-    )]);
+        .order("created_at", { ascending: false });
 
-    let commissionQuery = supabase
-      .from("referral_commissions")
-      .select(
-        "id,referred_user_label,order_no,order_amount,paid_at,commission_rate,commission_amount,status,created_at,available_at,withdrawn_at",
-        { count: "exact" }
-      )
-      .eq("referrer_id", user.id)
-      .order("created_at", { ascending: false });
+      if (safeStatus !== "all") {
+        query = query.eq("status", safeStatus);
+      }
+      return query.range(from, to);
+    };
 
-    if (safeStatus !== "all") {
-      commissionQuery = commissionQuery.eq("status", safeStatus);
-    }
-
-    const [commissionResult, statsResult, transfersResult] = await Promise.all([
-      commissionQuery.range(from, to),
+    const [initialCommissionResult, statsResult, transfersResult] = await Promise.all([
+      runCommissionQuery(true),
       supabase
         .from("referral_commissions")
         .select("commission_amount,order_amount,status")
@@ -190,6 +212,13 @@ export async function GET(request: Request) {
         .order("created_at", { ascending: false })
         .limit(50),
     ]);
+    let commissionResult = initialCommissionResult;
+    if (
+      commissionResult.error &&
+      /source_type|42703|column/i.test(getErrorMessage(commissionResult.error, ""))
+    ) {
+      commissionResult = await runCommissionQuery(false);
+    }
     const { data: commissionRows, count: commissionCount, error: commissionError } = commissionResult;
     const { data: allCommissions, error: statsError } = statsResult;
     const { data: transferRows } = transfersResult;
@@ -244,13 +273,16 @@ export async function GET(request: Request) {
       inviteCode,
       userEmail: user.email ?? "",
       promotionEnabled: true,
+      rechargeCommissionEnabled: true,
       commissionRate: PROMOTION_COMMISSION_RATE,
+      rechargeCommissionRate: PROMOTION_RECHARGE_COMMISSION_RATE,
       minWithdrawAmount: effectiveMinTransfer,
       updatedAt: new Date().toISOString(),
       stats: {
         visits,
         registrations,
         referrals: registrations,
+        flaggedRegistrations: flaggedRegistrations.value ?? 0,
         registrationRate: {
           value: registrationRate,
           error: visits.value === null ? visits.error || "访问统计未接入" : "",
@@ -265,16 +297,21 @@ export async function GET(request: Request) {
       },
       records: commissionError
         ? []
-        : (commissionRows ?? []).map((row) => ({
-            id: String(row.id),
-            referredUser: maskUserLabel(row.referred_user_label),
-            orderNo: row.order_no ?? "-",
-            paidAt: row.paid_at ?? row.created_at ?? null,
-            orderAmount: Number(row.order_amount ?? 0),
-            commissionRate: Number(row.commission_rate ?? commissionRate),
-            commissionAmount: Number(row.commission_amount ?? 0),
-            status: normalizeCommissionStatus(row.status),
-          })),
+        : (commissionRows ?? []).map((row) => {
+            const recordRow = row as Record<string, unknown>;
+            const sourceType = recordRow.source_type === "recharge" ? "recharge" : "order";
+            return {
+              id: String(recordRow.id),
+              sourceType,
+              referredUser: maskUserLabel(typeof recordRow.referred_user_label === "string" ? recordRow.referred_user_label : null),
+              orderNo: typeof recordRow.order_no === "string" && recordRow.order_no ? recordRow.order_no : "-",
+              paidAt: (typeof recordRow.paid_at === "string" ? recordRow.paid_at : null) ?? (typeof recordRow.created_at === "string" ? recordRow.created_at : null),
+              orderAmount: Number(recordRow.order_amount ?? 0),
+              commissionRate: Number(recordRow.commission_rate ?? commissionRate),
+              commissionAmount: Number(recordRow.commission_amount ?? 0),
+              status: normalizeCommissionStatus(recordRow.status),
+            };
+          }),
       transfers: (transferRows ?? []).map((row) => ({
         id: String(row.id),
         transactionNo: String(row.transaction_no ?? "-"),

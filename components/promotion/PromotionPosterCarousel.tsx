@@ -134,6 +134,15 @@ export default function PromotionPosterCarousel({
   isPersonalized,
 }: PromotionPosterCarouselProps) {
   const [activeIndex, setActiveIndex] = useState(0);
+  const [transitionState, setTransitionState] = useState<{
+    exitingPosterId: string | null;
+    direction: "next" | "prev";
+    seq: number;
+  }>({
+    exitingPosterId: null,
+    direction: "next",
+    seq: 0,
+  });
   const [manualFlipTick, setManualFlipTick] = useState(0);
   const [compositedMap, setCompositedMap] = useState<Record<string, CompositedPosterAsset>>({});
   const [composeError, setComposeError] = useState<string | null>(null);
@@ -151,6 +160,7 @@ export default function PromotionPosterCarousel({
   const qrHiddenContainerRef = useRef<HTMLDivElement | null>(null);
   const activeIndexRef = useRef(activeIndex);
   activeIndexRef.current = activeIndex;
+  const exitClearTimerRef = useRef<number | null>(null);
 
   const poster: PromotionPosterSpec = PROMOTION_POSTERS[activeIndex] ?? PROMOTION_POSTERS[0];
   const effectiveUrl = inviteUrl || "https://www.jianlian.shop/register";
@@ -158,17 +168,58 @@ export default function PromotionPosterCarousel({
 
   const activeEntry = compositedMap[poster.id];
   const activeComposited = activeEntry?.urlKey === effectiveUrl ? activeEntry : null;
+  const exitingEntry = transitionState.exitingPosterId
+    ? compositedMap[transitionState.exitingPosterId]
+    : null;
+  const exitingComposited =
+    exitingEntry &&
+    exitingEntry.urlKey === effectiveUrl &&
+    transitionState.exitingPosterId !== poster.id
+      ? exitingEntry
+      : null;
   const isAutoplayPaused = isHovering || isContextMenuOpen || lightboxOpen || isDocumentHidden;
 
-  const handlePrev = useCallback(() => {
-    setActiveIndex((prev) => (prev - 1 + PROMOTION_POSTERS.length) % PROMOTION_POSTERS.length);
-    setManualFlipTick((v) => v + 1);
+  const transitionToIndex = useCallback(
+    (nextIdx: number, direction: "next" | "prev", isManual: boolean) => {
+      const currentPoster = PROMOTION_POSTERS[activeIndexRef.current] ?? PROMOTION_POSTERS[0];
+      if (nextIdx === activeIndexRef.current) return;
+      if (exitClearTimerRef.current !== null) {
+        window.clearTimeout(exitClearTimerRef.current);
+      }
+      setTransitionState((prev) => ({
+        exitingPosterId: currentPoster.id,
+        direction,
+        seq: prev.seq + 1,
+      }));
+      setActiveIndex(nextIdx);
+      if (isManual) {
+        setManualFlipTick((v) => v + 1);
+      }
+      exitClearTimerRef.current = window.setTimeout(() => {
+        setTransitionState((prev) => ({ ...prev, exitingPosterId: null }));
+        exitClearTimerRef.current = null;
+      }, 390);
+    },
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      if (exitClearTimerRef.current !== null) {
+        window.clearTimeout(exitClearTimerRef.current);
+      }
+    };
   }, []);
 
+  const handlePrev = useCallback(() => {
+    const prevIdx = (activeIndexRef.current - 1 + PROMOTION_POSTERS.length) % PROMOTION_POSTERS.length;
+    transitionToIndex(prevIdx, "prev", true);
+  }, [transitionToIndex]);
+
   const handleNext = useCallback(() => {
-    setActiveIndex((prev) => (prev + 1) % PROMOTION_POSTERS.length);
-    setManualFlipTick((v) => v + 1);
-  }, []);
+    const nextIdx = (activeIndexRef.current + 1) % PROMOTION_POSTERS.length;
+    transitionToIndex(nextIdx, "next", true);
+  }, [transitionToIndex]);
 
   // Track page visibility so background tabs do not spin timers unnecessarily
   useEffect(() => {
@@ -223,11 +274,12 @@ export default function PromotionPosterCarousel({
     if (isAutoplayPaused || PROMOTION_POSTERS.length <= 1) return;
 
     const timer = window.setInterval(() => {
-      setActiveIndex((prev) => (prev + 1) % PROMOTION_POSTERS.length);
+      const nextIdx = (activeIndexRef.current + 1) % PROMOTION_POSTERS.length;
+      transitionToIndex(nextIdx, "next", false);
     }, AUTOPLAY_INTERVAL_MS);
 
     return () => window.clearInterval(timer);
-  }, [isAutoplayPaused, manualFlipTick]);
+  }, [isAutoplayPaused, manualFlipTick, transitionToIndex]);
 
   // Pre-composite the active poster first, then warm all 4 posters into real PNG images
   // with the QR code baked directly into the bitmap so native right-click Copy/Save works.
@@ -387,7 +439,7 @@ export default function PromotionPosterCarousel({
             <ImageIcon className="h-4 w-4" />
           </span>
           <h2 className="text-base font-bold text-slate-950">专属二维码海报</h2>
-          <span className="rounded-full bg-orange-50 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-primary ring-1 ring-inset ring-orange-200/80">
+          <span className="rounded-full bg-orange-50 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-primary ring-1 ring-inset ring-orange-200/80">
             {activeIndex + 1} / {PROMOTION_POSTERS.length} · {poster.label}
           </span>
         </div>
@@ -396,7 +448,7 @@ export default function PromotionPosterCarousel({
           {activeComposited ? (
             <span
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ring-1 ring-inset",
+                "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset",
                 personalized
                   ? "bg-emerald-50 text-emerald-700 ring-emerald-200/80"
                   : "bg-amber-50 text-amber-700 ring-amber-200/80"
@@ -411,7 +463,7 @@ export default function PromotionPosterCarousel({
               {personalized ? "已嵌入专属码" : "示例预览"}
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-50 px-2.5 py-1 text-[11px] font-medium text-primary ring-1 ring-inset ring-orange-200/80">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-50 px-2.5 py-1 text-xs font-medium text-primary ring-1 ring-inset ring-orange-200/80">
               <Loader2 className="h-3 w-3 animate-spin" />
               合成中...
             </span>
@@ -434,10 +486,24 @@ export default function PromotionPosterCarousel({
         <div className="mx-auto relative w-full max-w-[440px] xl:max-w-none">
           <div
             data-testid="promotion-poster-preview"
+            data-transition-direction={transitionState.direction}
             className="relative aspect-[3/4] w-full overflow-hidden rounded-2xl bg-white shadow-[0_20px_44px_-22px_rgba(120,62,20,0.34)] ring-1 ring-slate-900/10"
           >
+            {exitingComposited ? (
+              <img
+                key={`exit-${transitionState.exitingPosterId}-${transitionState.seq}`}
+                src={exitingComposited.dataUrl}
+                alt=""
+                aria-hidden="true"
+                className={cn(
+                  "pointer-events-none absolute inset-0 z-[1] block h-full w-full object-contain",
+                  transitionState.direction === "next" ? "poster-leave-next" : "poster-leave-prev"
+                )}
+              />
+            ) : null}
             {activeComposited ? (
               <img
+                key={`active-${poster.id}-${transitionState.seq}`}
                 data-testid="promotion-poster-image"
                 data-composited="true"
                 data-poster-id={poster.id}
@@ -445,7 +511,11 @@ export default function PromotionPosterCarousel({
                 alt={`简联商城专属推广海报 - ${poster.label}${inviteCode ? ` (${inviteCode})` : ""}`}
                 onClick={() => setLightboxOpen(true)}
                 title="点击放大查看；右键可直接「复制图片」或「图片另存为」（已包含专属二维码）"
-                className="block h-full w-full cursor-zoom-in object-contain transition-transform duration-300 hover:scale-[1.006]"
+                className={cn(
+                  "relative z-[2] block h-full w-full cursor-zoom-in object-contain transition-transform duration-300 hover:scale-[1.006]",
+                  transitionState.seq > 0 &&
+                    (transitionState.direction === "next" ? "poster-enter-next" : "poster-enter-prev")
+                )}
               />
             ) : composeError ? (
               <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-orange-50/40 px-6 text-center">

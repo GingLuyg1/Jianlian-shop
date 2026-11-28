@@ -1,7 +1,15 @@
 export const PROMOTION_COMMISSION_RATE = 0.03;
+export const PROMOTION_RECHARGE_COMMISSION_RATE = 0.03;
 export const PROMOTION_MIN_WITHDRAW_AMOUNT = 10;
 export const PROMOTION_MIN_TRANSFER_AMOUNT = 10;
 export const PROMOTION_RECORDS_PER_PAGE = 10;
+export const PROMOTION_SHORT_ORIGIN = "https://www.jianlian.shop";
+
+export function buildPromotionShortUrl(inviteCode: string, origin = PROMOTION_SHORT_ORIGIN) {
+  const code = inviteCode.trim().toUpperCase();
+  if (!code) return "";
+  return `${origin.replace(/\/+$/, "")}/r/${encodeURIComponent(code)}`;
+}
 
 export const EXCLUDED_COMMISSION_SIM_SERVICE_CATEGORY_ID = "94319387-0291-4e58-b9fd-e25fbdfbfaf1";
 
