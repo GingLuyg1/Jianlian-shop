@@ -317,6 +317,9 @@ test("checkout guards topup/PIN products from SIM detail mismatch, protects dark
   assert.match(file("components/layout/PublicTopInfoBar.tsx"), /sm:h-\[52px\]/);
   assert.match(file("components/layout/PublicTopInfoBar.tsx"), /sm:h-\[62px\]/);
   assert.match(file("app/page.tsx"), /h-\[258px\] xl:h-\[270px\] 2xl:h-\[294px\]/);
+  assert.match(file("app/page.tsx"), /href:\s*"https:\/\/naifuair\.com"/);
+  assert.match(file("app/page.tsx"), /naifuair-hero-banner\.webp/);
+  assert.equal(existsSync(join(process.cwd(), "public", "assets", "banners", "naifuair-hero-banner.webp")), true);
   assert.match(mall, /activeModalProductId=\{quickCheckoutProduct\}/);
   assert.match(mall, /if \(!activeModalProductId\)[\s\S]{0,60}setSelectedProductId\(""\)/);
   assert.match(modalCss, /section:not\(\[class\*="text-white"\]\):not\(\[class\*="bg-gradient-"\]\)/);

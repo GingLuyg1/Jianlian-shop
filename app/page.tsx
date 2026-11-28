@@ -81,13 +81,41 @@ const highlights = [
   { title: "交付后核验", desc: "收到账号、卡密或充值结果后及时检查", icon: CheckCircle2 },
 ];
 
-const heroSlides = [
+const heroSlides: Array<
+  | {
+      id: string;
+      kind: "copy";
+      title: string;
+      desc: string;
+      visual: "globe" | "service";
+    }
+  | {
+      id: string;
+      kind: "banner";
+      title: string;
+      href: string;
+      image: string;
+      badgeLabel: string;
+    }
+> = [
   {
+    id: "global-digital",
+    kind: "copy",
     title: "轻松连接全球数字生活",
     desc: "提供 AI 会员、精选数字账号与全球礼品卡等优质数字服务。下单前请核对商品说明，收到账户和卡密后请第一时间检查。",
     visual: "globe",
   },
   {
+    id: "naifuair-promo",
+    kind: "banner",
+    title: "奶芙云 · NaifuAir — 超便宜低价高速机场",
+    href: "https://naifuair.com",
+    image: "/assets/banners/naifuair-hero-banner.webp",
+    badgeLabel: "访问 naifuair.com",
+  },
+  {
+    id: "delivery-service",
+    kind: "copy",
     title: "一站式数字商品交付服务",
     desc: "常用数字商品入口集中展示，按类目快速筛选。补货、批量购买或不确定商品是否适合时，请先联系在线客服确认。",
     visual: "service",
@@ -133,13 +161,16 @@ function HeroCarousel() {
   const { isMobile } = useMobileStorefront();
   const [activeIndex, setActiveIndex] = useState(0);
   const [isMoving, setIsMoving] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
   const heroOuterRef = useRef<HTMLDivElement | null>(null);
   const rafRef = useRef<number | null>(null);
   const nextIndex = (activeIndex + 1) % heroSlides.length;
   const orderedSlides = [heroSlides[activeIndex], heroSlides[nextIndex]];
   const visibleIndex = isMoving ? nextIndex : activeIndex;
+  const isBannerVisible = heroSlides[visibleIndex]?.kind === "banner";
 
   useEffect(() => {
+    if (isHovered) return;
     let moveTimer: number | null = null;
     const timer = window.setInterval(() => {
       setIsMoving(true);
@@ -147,13 +178,13 @@ function HeroCarousel() {
         setActiveIndex((current) => (current + 1) % heroSlides.length);
         setIsMoving(false);
       }, 720);
-    }, 4200);
+    }, 4500);
 
     return () => {
       window.clearInterval(timer);
       if (moveTimer !== null) window.clearTimeout(moveTimer);
     };
-  }, []);
+  }, [isHovered]);
 
   useEffect(() => {
     return () => {
@@ -183,6 +214,7 @@ function HeroCarousel() {
   );
 
   const handleMouseLeave = useCallback(() => {
+    setIsHovered(false);
     if (rafRef.current !== null) {
       window.cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
@@ -219,6 +251,7 @@ function HeroCarousel() {
     <div
       ref={heroOuterRef}
       data-testid="hero-carousel-outer"
+      onMouseEnter={() => setIsHovered(true)}
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
       style={parallaxRootStyle}
@@ -263,47 +296,75 @@ function HeroCarousel() {
           )}
           style={{ transform: isMoving ? "translateX(-50%)" : "translateX(0)" }}
         >
-          {orderedSlides.map((slide) => (
-            <div
-              key={slide.title}
-              className="relative h-full w-1/2 shrink-0 overflow-hidden px-6 py-5 2xl:px-8 2xl:py-7"
-            >
-              <div className="relative z-[15] flex h-full max-w-4xl flex-col justify-center pb-4 lg:max-w-[55%] lg:pb-0 lg:pt-2">
-                <h1 className="max-w-3xl text-xl font-bold leading-tight tracking-tight text-slate-950 sm:text-2xl lg:text-3xl 2xl:text-4xl">
-                  {slide.title}
-                </h1>
-                <p className="mt-2 max-w-2xl text-xs leading-5 text-muted-foreground sm:mt-2.5 sm:text-sm sm:leading-6 2xl:text-base">
-                  {slide.desc}
-                </p>
-                <div className="mt-3 2xl:mt-5 flex flex-wrap items-center gap-2 text-xs 2xl:text-sm font-medium text-primary">
-                  <Link
-                    href="/products/all"
-                    className="inline-flex items-center gap-1 rounded-full bg-primary px-3.5 py-1 2xl:px-4 2xl:py-1.5 font-semibold text-white shadow-sm transition-colors hover:bg-primary/90"
-                  >
-                    浏览全部商品
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
-                  <span className="rounded-full bg-white px-3 py-1 2xl:px-4 2xl:py-1.5 shadow-sm">
-                    安全合规
-                  </span>
-                  <span className="rounded-full bg-white px-3 py-1 2xl:px-4 2xl:py-1.5 shadow-sm">
-                    快速交付
-                  </span>
-                  <span className="rounded-full bg-white px-3 py-1 2xl:px-4 2xl:py-1.5 shadow-sm">
-                    专业售后
-                  </span>
+          {orderedSlides.map((slide) =>
+            slide.kind === "banner" ? (
+              <a
+                key={slide.id}
+                href={slide.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="hero-promo-banner-link"
+                aria-label={`${slide.title}（点击前往 ${slide.href}）`}
+                className="group relative block h-full w-1/2 shrink-0 overflow-hidden bg-[#11151d]"
+              >
+                <img
+                  src={slide.image}
+                  alt={slide.title}
+                  width={1024}
+                  height={254}
+                  loading="eager"
+                  decoding="async"
+                  draggable={false}
+                  className="h-full w-full object-cover object-left transition-transform duration-500 ease-out group-hover:scale-[1.02] sm:object-center"
+                />
+                <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent opacity-70 transition-opacity duration-300 group-hover:opacity-45" />
+                <span className="pointer-events-none absolute bottom-3 right-4 z-20 inline-flex items-center gap-1 rounded-full border border-white/25 bg-black/45 px-3 py-1 text-[11px] font-semibold text-white/95 backdrop-blur-md transition-all duration-300 group-hover:border-white/50 group-hover:bg-black/65 sm:bottom-4 sm:right-6 sm:text-xs">
+                  <span>{slide.badgeLabel}</span>
+                  <ArrowRight className="h-3 w-3 transition-transform duration-300 group-hover:translate-x-0.5" />
+                </span>
+              </a>
+            ) : (
+              <div
+                key={slide.id}
+                className="relative h-full w-1/2 shrink-0 overflow-hidden px-6 py-5 2xl:px-8 2xl:py-7"
+              >
+                <div className="relative z-[15] flex h-full max-w-4xl flex-col justify-center pb-4 lg:max-w-[55%] lg:pb-0 lg:pt-2">
+                  <h1 className="max-w-3xl text-xl font-bold leading-tight tracking-tight text-slate-950 sm:text-2xl lg:text-3xl 2xl:text-4xl">
+                    {slide.title}
+                  </h1>
+                  <p className="mt-2 max-w-2xl text-xs leading-5 text-muted-foreground sm:mt-2.5 sm:text-sm sm:leading-6 2xl:text-base">
+                    {slide.desc}
+                  </p>
+                  <div className="mt-3 2xl:mt-5 flex flex-wrap items-center gap-2 text-xs 2xl:text-sm font-medium text-primary">
+                    <Link
+                      href="/products/all"
+                      className="inline-flex items-center gap-1 rounded-full bg-primary px-3.5 py-1 2xl:px-4 2xl:py-1.5 font-semibold text-white shadow-sm transition-colors hover:bg-primary/90"
+                    >
+                      浏览全部商品
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                    <span className="rounded-full bg-white px-3 py-1 2xl:px-4 2xl:py-1.5 shadow-sm">
+                      安全合规
+                    </span>
+                    <span className="rounded-full bg-white px-3 py-1 2xl:px-4 2xl:py-1.5 shadow-sm">
+                      快速交付
+                    </span>
+                    <span className="rounded-full bg-white px-3 py-1 2xl:px-4 2xl:py-1.5 shadow-sm">
+                      专业售后
+                    </span>
+                  </div>
                 </div>
-              </div>
 
-              <HeroVisual type={slide.visual} />
-            </div>
-          ))}
+                <HeroVisual type={slide.visual} />
+              </div>
+            )
+          )}
         </div>
 
         <div className="absolute bottom-3.5 left-6 z-20 flex gap-2">
           {heroSlides.map((slide, index) => (
             <button
-              key={slide.title}
+              key={slide.id}
               type="button"
               aria-label={`切换到第 ${index + 1} 张首页图`}
               onClick={() => {
@@ -312,7 +373,13 @@ function HeroCarousel() {
               }}
               className={cn(
                 "h-2 rounded-full transition-all",
-                index === visibleIndex ? "w-8 bg-primary" : "w-2 bg-primary/25"
+                index === visibleIndex
+                  ? isBannerVisible
+                    ? "w-8 bg-white shadow-xs"
+                    : "w-8 bg-primary"
+                  : isBannerVisible
+                  ? "w-2 bg-white/45 hover:bg-white/75"
+                  : "w-2 bg-primary/25 hover:bg-primary/45"
               )}
             />
           ))}
