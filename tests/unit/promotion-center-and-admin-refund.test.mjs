@@ -41,6 +41,12 @@ test("promotion center is exposed in storefront navigation, excludes trend chart
   assert.match(posterCarousel, /poster-leave-next/);
   assert.match(posterCarousel, /poster-enter-prev/);
   assert.match(posterCarousel, /poster-leave-prev/);
+  assert.match(posterCarousel, /Math\.floor\(Math\.random\(\) \* PROMOTION_POSTERS\.length\)/);
+  assert.match(promotionPage, /usePublicAuthProfile/);
+  assert.match(promotionPage, /data-testid="promotion-status-header-filter"/);
+  assert.match(promotionPage, /data-testid="promotion-record-search-input"/);
+  assert.match(promotionPage, /pl-9 pr-8/);
+  assert.doesNotMatch(promotionPage, /pl-8\.5/);
   assert.match(file("app/globals.css"), /@keyframes poster-enter-next/);
   assert.match(file("app/globals.css"), /@keyframes poster-leave-next/);
   assert.doesNotMatch(posterCarousel, /promotion-poster-qr-slot/);

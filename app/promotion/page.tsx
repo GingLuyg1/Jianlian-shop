@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   ArrowRightLeft,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -22,6 +23,7 @@ import {
   Sparkles,
   Users,
   Wallet,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -29,13 +31,20 @@ import { toast } from "sonner";
 import PublicLayout from "@/components/layout/PublicLayout";
 import { publicMainPanelHeightClassName } from "@/components/layout/public-content";
 import PromotionPosterCarousel from "@/components/promotion/PromotionPosterCarousel";
+import { usePublicAuthProfile } from "@/components/auth/AuthProfileProvider";
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 import { setRouteDocumentTitle } from "@/lib/navigation/document-title";
-import { useAccountRecordIdentity } from "@/hooks/use-account-record-identity";
 import { useMobileStorefront } from "@/hooks/use-mobile-storefront";
 import { buildPromotionShortUrl, PROMOTION_MIN_TRANSFER_AMOUNT } from "@/lib/promotion";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useSlidingIndicator } from "@/components/ui/use-sliding-indicator";
 import {
   Dialog,
@@ -47,6 +56,9 @@ import {
 import glass from "@/components/account/AccountGlass.module.css";
 
 const PAGE_SIZE = 10;
+
+// Tab-memory snapshot cache keyed by signed-in userId so returning to /promotion renders immediately.
+const promotionSnapshotCache = new Map<string, ReferralResponse>();
 
 type ReferralStatus = "pending" | "available" | "withdrawn" | "cancelled";
 
@@ -194,14 +206,29 @@ function MetricTile({
 
 export default function PromotionPage() {
   const { isMobile } = useMobileStorefront();
-  const identity = useAccountRecordIdentity();
-  const [storedData, setData] = useState<ReferralResponse | null>(null);
-  const [loadedEpoch, setLoadedEpoch] = useState(identity.epoch);
+  const { user: rawUser, authReady } = usePublicAuthProfile();
+  const signedInUser = rawUser && !isGuestAuthUser(rawUser) ? rawUser : null;
+  const authStatus: "checking" | "anonymous" | "signed-in" = !authReady
+    ? "checking"
+    : signedInUser
+    ? "signed-in"
+    : "anonymous";
+  const currentUserId = signedInUser?.id ?? null;
+
+  const [storedState, setStoredState] = useState<{ userId: string | null; data: ReferralResponse | null }>(() => {
+    const initialUserId = rawUser && !isGuestAuthUser(rawUser) ? rawUser.id : null;
+    const cached = initialUserId ? promotionSnapshotCache.get(initialUserId) ?? null : null;
+    return { userId: initialUserId, data: cached };
+  });
   const [page, setPage] = useState(1);
-  const [requestLoading, setLoading] = useState(true);
-  const data = loadedEpoch === identity.epoch ? storedData : null;
-  const loading = requestLoading || loadedEpoch !== identity.epoch;
-  const activeRequest = useRef<{ page: number; epoch: number; controller: AbortController; promise?: Promise<void> } | null>(null);
+  const [requestLoading, setLoading] = useState(() => {
+    if (!authReady) return true;
+    const initialUserId = rawUser && !isGuestAuthUser(rawUser) ? rawUser.id : null;
+    return initialUserId ? !promotionSnapshotCache.has(initialUserId) : false;
+  });
+  const data = currentUserId && storedState.userId === currentUserId ? storedState.data : null;
+  const loading = authStatus === "checking" || (authStatus === "signed-in" && !data && requestLoading);
+  const activeRequest = useRef<{ page: number; userId: string; controller: AbortController; promise?: Promise<void> } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<"" | "link" | "code" | "pitch">("");
 
@@ -225,30 +252,38 @@ export default function PromotionPage() {
 
   const loadPromotionData = useCallback(
     async (targetPage = page, force = false) => {
-      const requestEpoch = identity.epoch;
-      if (identity.status === "anonymous") {
-        activeRequest.current?.controller.abort();
-        activeRequest.current = null;
-        setData(null);
-        setLoadedEpoch(requestEpoch);
-        setError("请先登录账户后查看您的专属推广链接、海报与返佣记录");
-        setLoading(false);
-        return;
-      }
-      if (identity.status === "checking") {
+      if (authStatus === "checking") {
         setLoading(true);
         return;
       }
+      if (authStatus === "anonymous" || !currentUserId) {
+        activeRequest.current?.controller.abort();
+        activeRequest.current = null;
+        setStoredState({ userId: null, data: null });
+        setError("请先登录账户后查看您的专属推广短链、海报与返佣记录");
+        setLoading(false);
+        return;
+      }
 
-      if (!force && activeRequest.current?.page === targetPage && activeRequest.current.epoch === requestEpoch && activeRequest.current.promise) {
+      if (
+        !force &&
+        activeRequest.current?.page === targetPage &&
+        activeRequest.current.userId === currentUserId &&
+        activeRequest.current.promise
+      ) {
         return activeRequest.current.promise;
+      }
+
+      const cached = targetPage === 1 ? promotionSnapshotCache.get(currentUserId) ?? null : null;
+      if (cached && storedState.userId !== currentUserId) {
+        setStoredState({ userId: currentUserId, data: cached });
       }
 
       activeRequest.current?.controller.abort();
       const controller = new AbortController();
-      const entry: { page: number; epoch: number; controller: AbortController; promise?: Promise<void> } = {
+      const entry: { page: number; userId: string; controller: AbortController; promise?: Promise<void> } = {
         page: targetPage,
-        epoch: requestEpoch,
+        userId: currentUserId,
         controller,
       };
       activeRequest.current = entry;
@@ -263,13 +298,14 @@ export default function PromotionPage() {
           });
           const res = await fetch(`/api/referrals?${params.toString()}`, {
             cache: "no-store",
+            credentials: "same-origin",
             signal: controller.signal,
           });
           const payload = (await res.json().catch(() => null)) as ReferralResponse | null;
           if (controller.signal.aborted || activeRequest.current !== entry) return;
           if (res.status === 401) {
-            setData(null);
-            setLoadedEpoch(requestEpoch);
+            promotionSnapshotCache.delete(currentUserId);
+            setStoredState({ userId: null, data: null });
             setError("请先登录账户后查看推广中心数据");
             return;
           }
@@ -277,8 +313,10 @@ export default function PromotionPage() {
             setError(payload?.error || "推广数据读取失败，请稍后重试");
             return;
           }
-          setData(payload);
-          setLoadedEpoch(requestEpoch);
+          if (targetPage === 1) {
+            promotionSnapshotCache.set(currentUserId, payload);
+          }
+          setStoredState({ userId: currentUserId, data: payload });
           setError(null);
         } catch (err) {
           if (controller.signal.aborted || activeRequest.current !== entry) return;
@@ -286,6 +324,7 @@ export default function PromotionPage() {
         } finally {
           if (activeRequest.current === entry) {
             setLoading(false);
+            entry.promise = undefined;
           }
         }
       })();
@@ -293,7 +332,7 @@ export default function PromotionPage() {
       entry.promise = promise;
       return promise;
     },
-    [identity.epoch, identity.status, identity.userId, page]
+    [authStatus, currentUserId, page, storedState.userId]
   );
 
   useEffect(() => {
@@ -466,7 +505,7 @@ export default function PromotionPage() {
                   type="button"
                   size="sm"
                   onClick={() => setTransferModalOpen(true)}
-                  disabled={identity.status !== "signed-in"}
+                  disabled={authStatus !== "signed-in"}
                   className="h-9 shrink-0 rounded-xl px-3.5 text-[13px] font-semibold shadow-sm"
                 >
                   <ArrowRightLeft className="mr-1.5 h-3.5 w-3.5" />
@@ -518,7 +557,7 @@ export default function PromotionPage() {
         </section>
 
         {/* 未登录提示 / 错误提示 */}
-        {identity.status === "anonymous" ? (
+        {authStatus === "anonymous" ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-200/80 bg-orange-50/85 px-4 py-3 text-sm text-slate-700 shadow-xs">
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 shrink-0 text-primary" />
@@ -546,7 +585,7 @@ export default function PromotionPage() {
         <section
           style={
             {
-              "--promo-poster-col": `clamp(368px, calc((100dvh - ${identity.status === "anonymous" ? 444 : 384}px) * 0.75 + 64px), 484px)`,
+              "--promo-poster-col": `clamp(368px, calc((100dvh - ${authStatus === "anonymous" ? 444 : 384}px) * 0.75 + 64px), 484px)`,
             } as CSSProperties
           }
           className="grid items-stretch gap-4 xl:grid-cols-[var(--promo-poster-col)_minmax(0,1fr)]"
@@ -559,7 +598,7 @@ export default function PromotionPage() {
             <PromotionPosterCarousel
               inviteUrl={inviteUrl}
               inviteCode={inviteCode}
-              isPersonalized={identity.status === "signed-in" && Boolean(inviteCode)}
+              isPersonalized={authStatus === "signed-in" && Boolean(inviteCode)}
             />
           </div>
 
@@ -863,25 +902,39 @@ export default function PromotionPage() {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="relative flex items-center">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-slate-400"
+                  aria-hidden="true"
+                />
                 <input
+                  data-testid="promotion-record-search-input"
                   value={searchKeyword}
                   onChange={(e) => setSearchKeyword(e.target.value)}
-                  placeholder={recordTab === "commissions" ? "搜索好友 / 订单号 / 充值单号 / 状态" : "搜索流水号 / 备注"}
-                  className="h-9 w-60 rounded-lg border border-orange-200/80 bg-white/90 pl-8.5 pr-3 text-[13px] text-slate-800 placeholder:text-slate-400 focus:border-primary focus:outline-none"
+                  placeholder={recordTab === "commissions" ? "搜索好友 / 订单号 / 充值单号" : "搜索流水号 / 备注"}
+                  className="h-9 w-64 rounded-xl border border-orange-200/85 bg-white/95 pl-9 pr-8 text-[13px] text-slate-800 shadow-2xs transition placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 sm:w-72"
                 />
+                {searchKeyword ? (
+                  <button
+                    type="button"
+                    onClick={() => setSearchKeyword("")}
+                    aria-label="清空搜索"
+                    className="absolute right-2.5 top-1/2 z-10 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 transition hover:bg-orange-50 hover:text-slate-700"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                ) : null}
               </div>
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
                 onClick={() => void loadPromotionData(page, true)}
-                disabled={loading}
-                className="h-9 rounded-lg border-orange-200/80 bg-white px-3 text-[13px]"
+                disabled={requestLoading}
+                className="h-9 rounded-xl border-orange-200/85 bg-white px-3.5 text-[13px] font-medium shadow-2xs hover:bg-orange-50/70"
               >
-                <RefreshCw className={cn("mr-1.5 h-3.5 w-3.5", loading && "animate-spin")} />
+                <RefreshCw className={cn("mr-1.5 h-3.5 w-3.5", requestLoading && "animate-spin")} />
                 刷新记录
               </Button>
             </div>
@@ -889,24 +942,6 @@ export default function PromotionPage() {
 
           {recordTab === "commissions" ? (
             <>
-              <div className="mt-3.5 flex flex-wrap items-center gap-2">
-                {(["all", "available", "pending", "withdrawn", "cancelled"] as const).map((key) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setStatusFilter(key)}
-                    className={cn(
-                      "rounded-full px-3.5 py-1 text-[13px] font-medium transition",
-                      statusFilter === key
-                        ? "bg-primary text-white shadow-xs"
-                        : "bg-white/80 text-slate-600 ring-1 ring-inset ring-orange-100 hover:bg-orange-50"
-                    )}
-                  >
-                    {key === "all" ? "全部" : statusLabels[key]}
-                  </button>
-                ))}
-              </div>
-
               <div
                 data-testid="promotion-commissions-table-box"
                 className={cn(glass.table, "mt-3.5 min-h-[468px] overflow-x-auto rounded-xl")}
@@ -920,7 +955,56 @@ export default function PromotionPage() {
                       <th className="py-3 px-3 text-right font-semibold">计佣金额</th>
                       <th className="py-3 px-3 text-center font-semibold">佣金率</th>
                       <th className="py-3 px-3 text-right font-semibold">返佣金额</th>
-                      <th className="py-3 px-3 text-center font-semibold">状态</th>
+                      <th className="py-2.5 px-3 text-center font-semibold">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <button
+                              type="button"
+                              data-testid="promotion-status-header-filter"
+                              className={cn(
+                                "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset transition",
+                                statusFilter === "all"
+                                  ? "bg-white/90 text-slate-700 ring-orange-200/80 hover:bg-orange-50 hover:text-primary"
+                                  : statusStyles[statusFilter]
+                              )}
+                            >
+                              <span>{statusFilter === "all" ? "状态 · 全部" : statusLabels[statusFilter]}</span>
+                              <ChevronDown className="h-3.5 w-3.5 opacity-80" />
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent
+                            align="center"
+                            sideOffset={6}
+                            className="min-w-[132px] rounded-xl border border-orange-100/90 bg-white/95 p-1.5 shadow-lg backdrop-blur-md"
+                          >
+                            {(["all", "available", "pending", "withdrawn", "cancelled"] as const).map((key) => {
+                              const active = statusFilter === key;
+                              return (
+                                <DropdownMenuItem
+                                  key={key}
+                                  onClick={() => setStatusFilter(key)}
+                                  className={cn(
+                                    "flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium",
+                                    active && "bg-orange-50/95 font-semibold text-primary"
+                                  )}
+                                >
+                                  <span
+                                    className={cn(
+                                      "inline-flex rounded-full px-2 py-0.5 text-xs ring-1 ring-inset",
+                                      key === "all"
+                                        ? "bg-slate-50 text-slate-700 ring-slate-200/80"
+                                        : statusStyles[key]
+                                    )}
+                                  >
+                                    {key === "all" ? "全部状态" : statusLabels[key]}
+                                  </span>
+                                  {active ? <Check className="h-3.5 w-3.5 text-primary" /> : null}
+                                </DropdownMenuItem>
+                              );
+                            })}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </th>
                       <th className="py-3 pl-3 pr-4 text-right font-semibold">时间</th>
                     </tr>
                   </thead>

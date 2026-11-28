@@ -161,6 +161,16 @@ export default function PromotionPosterCarousel({
   const activeIndexRef = useRef(activeIndex);
   activeIndexRef.current = activeIndex;
   const exitClearTimerRef = useRef<number | null>(null);
+  const randomizedStartRef = useRef(false);
+
+  // Randomly pick an initial poster on client mount before autoplay cycles through all posters
+  useEffect(() => {
+    if (randomizedStartRef.current || PROMOTION_POSTERS.length <= 1) return;
+    randomizedStartRef.current = true;
+    const randomStart = Math.floor(Math.random() * PROMOTION_POSTERS.length);
+    activeIndexRef.current = randomStart;
+    setActiveIndex(randomStart);
+  }, []);
 
   const poster: PromotionPosterSpec = PROMOTION_POSTERS[activeIndex] ?? PROMOTION_POSTERS[0];
   const effectiveUrl = inviteUrl || "https://www.jianlian.shop/register";
