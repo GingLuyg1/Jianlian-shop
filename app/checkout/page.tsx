@@ -112,6 +112,7 @@ import { submitPaymentForm } from "@/lib/payments/submit-payment-form.mjs";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 import ExternalCashierFeeSummary from "@/components/payments/ExternalCashierFeeSummary";
 import { useCheckoutModal } from "@/components/checkout/CheckoutModalContext";
+import CheckoutModalSkeleton from "@/components/checkout/CheckoutModalSkeleton";
 import modalStyles from "@/components/checkout/LiquidGlassCheckoutModal.module.css";
 import { Product } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -2218,80 +2219,12 @@ function CheckoutLoadingShell({
   onClose?: () => void;
 } = {}) {
   const inner = (
-    <div
-      data-testid="checkout-progressive-loading"
-      role="status"
-      aria-label={productName ? `正在加载「${productName}」` : "正在加载商品详情"}
-      className={cn(
-        "relative grid min-h-[380px] w-full grid-cols-1 gap-3.5 lg:gap-4",
-        isModal
-          ? "h-full lg:grid-cols-[minmax(0,1fr)_clamp(320px,calc(28%-20px),372px)]"
-          : "lg:h-[calc(100dvh-84px)] lg:grid-cols-[minmax(0,1fr)_clamp(307px,calc(24vw-33px),339px)]",
-        modalStyles.loadingBoxEnter
-      )}
-    >
-      {isModal && onClose ? (
-        <button
-          type="button"
-          onClick={onClose}
-          className={cn("absolute right-1 top-1 z-20", modalStyles.closeCircle)}
-          aria-label="关闭弹窗"
-          title="关闭并返回列表"
-        >
-          <X className="h-4 w-4" />
-        </button>
-      ) : null}
-
-      {/* 左侧详情预加载骨架占位框 */}
-      <div className="flex h-full min-h-0 flex-col gap-5 overflow-hidden rounded-[18px] p-2 sm:p-4">
-        <div className="grid gap-5 lg:grid-cols-[220px_minmax(0,1fr)] lg:items-center">
-          <div className="catalog-placeholder mx-auto aspect-square w-full max-w-[160px] rounded-[25%] border border-orange-100/70 sm:max-w-[220px]" />
-          <div className="space-y-3">
-            <div className="catalog-placeholder h-7 w-3/4 rounded-xl border border-orange-100/60" style={{ animationDelay: "40ms" }} />
-            <div className="catalog-placeholder h-4 w-full rounded-lg border border-orange-100/50" style={{ animationDelay: "80ms" }} />
-            <div className="catalog-placeholder h-4 w-2/3 rounded-lg border border-orange-100/50" style={{ animationDelay: "120ms" }} />
-            <div className="catalog-placeholder mt-4 h-20 w-full rounded-2xl border border-orange-100/70" style={{ animationDelay: "160ms" }} />
-          </div>
-        </div>
-        <div className="catalog-placeholder h-28 w-full rounded-2xl border border-orange-100/70" style={{ animationDelay: "200ms" }} />
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          {[0, 1, 2].map((i) => (
-            <div
-              key={i}
-              className="catalog-placeholder h-28 rounded-2xl border border-orange-100/70"
-              style={{ animationDelay: `${240 + i * 45}ms` }}
-            />
-          ))}
-        </div>
-      </div>
-
-      {/* 右侧下单表单预加载骨架占位框 */}
-      <div className="hidden h-full flex-col justify-between rounded-[26px] border border-white/85 bg-white/75 p-4 lg:flex">
-        <div className="space-y-3.5">
-          <div className="grid grid-cols-2 gap-2.5">
-            {[0, 1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className="catalog-placeholder h-14 rounded-xl border border-orange-100/70"
-                style={{ animationDelay: `${60 + i * 35}ms` }}
-              />
-            ))}
-          </div>
-          <div className="space-y-2.5 pt-1">
-            <div className="catalog-placeholder h-10 w-full rounded-xl border border-orange-100/70" style={{ animationDelay: "200ms" }} />
-            <div className="catalog-placeholder h-10 w-full rounded-xl border border-orange-100/70" style={{ animationDelay: "240ms" }} />
-            <div className="catalog-placeholder h-10 w-full rounded-xl border border-orange-100/70" style={{ animationDelay: "280ms" }} />
-          </div>
-        </div>
-        <div className="space-y-3 border-t border-orange-100/60 pt-3">
-          <div className="catalog-placeholder h-12 w-full rounded-2xl border border-orange-100/70" style={{ animationDelay: "320ms" }} />
-          <div className="grid grid-cols-[96px_minmax(0,1fr)] gap-2">
-            <div className="catalog-placeholder h-10 rounded-full border border-orange-100/70" style={{ animationDelay: "360ms" }} />
-            <div className="catalog-placeholder h-10 rounded-full border border-orange-100/70" style={{ animationDelay: "400ms" }} />
-          </div>
-        </div>
-      </div>
-    </div>
+    <CheckoutModalSkeleton
+      isModal={isModal}
+      productName={productName}
+      onClose={onClose}
+      testId="checkout-progressive-loading"
+    />
   );
   if (isModal) return inner;
   return (
@@ -2385,7 +2318,7 @@ function ProductDetailCard({
         className={cn(
           "h-auto p-4 sm:p-6 lg:h-full lg:overflow-y-auto lg:[scrollbar-gutter:stable_both-edges] sidebar-scroll",
           !isMobile && "detail-scroll-fade",
-          isModal && "!p-1 sm:!p-1.5 lg:!py-0 lg:!pl-1 lg:!pr-2",
+          isModal && "!p-2 sm:!p-3 lg:!pt-4 lg:!pb-3 lg:!pl-3.5 lg:!pr-3",
           isMobile && "!h-auto !overflow-visible !p-1",
           loading && "flex flex-col"
         )}
@@ -4019,18 +3952,61 @@ function ProductArtwork({ product }: { product: Product }) {
   const imageSrc = getProductImage(product);
   const stageRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef(0);
-  const [tilt, setTilt] = useState({ rx: 0, ry: 0, active: false, pressed: false });
+  const introStartTimerRef = useRef<number | null>(null);
+  const introEndTimerRef = useRef<number | null>(null);
+  const userInteractingRef = useRef(false);
+  const [tilt, setTilt] = useState({ rx: 0, ry: 0, active: false, pressed: false, autoIntro: false });
   const glowColor = resolveArtworkGlowColor(product);
 
-  useEffect(() => {
-    return () => {
-      if (frameRef.current) cancelAnimationFrame(frameRef.current);
-    };
+  const clearIntroTimers = useCallback(() => {
+    if (introStartTimerRef.current !== null) {
+      window.clearTimeout(introStartTimerRef.current);
+      introStartTimerRef.current = null;
+    }
+    if (introEndTimerRef.current !== null) {
+      window.clearTimeout(introEndTimerRef.current);
+      introEndTimerRef.current = null;
+    }
   }, []);
+
+  useEffect(() => {
+    userInteractingRef.current = false;
+    clearIntroTimers();
+    if (typeof window === "undefined") return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+
+    // 加载完成后自动执行一次「左中下按压 -> 柔和回弹」入场示范动画
+    introStartTimerRef.current = window.setTimeout(() => {
+      introStartTimerRef.current = null;
+      if (userInteractingRef.current) return;
+      setTilt({
+        rx: -5.8,
+        ry: -5.8,
+        active: true,
+        pressed: true,
+        autoIntro: true,
+      });
+      introEndTimerRef.current = window.setTimeout(() => {
+        introEndTimerRef.current = null;
+        if (userInteractingRef.current) return;
+        setTilt({ rx: 0, ry: 0, active: false, pressed: false, autoIntro: false });
+      }, 460);
+    }, 220);
+
+    return () => {
+      clearIntroTimers();
+      if (frameRef.current) {
+        cancelAnimationFrame(frameRef.current);
+        frameRef.current = 0;
+      }
+    };
+  }, [clearIntroTimers, product.id]);
 
   const updateTiltFromClient = (clientX: number, clientY: number, pressed?: boolean) => {
     const el = stageRef.current;
     if (!el) return;
+    userInteractingRef.current = true;
+    clearIntroTimers();
     const rect = el.getBoundingClientRect();
     const px = Math.min(1, Math.max(0, (clientX - rect.left) / Math.max(1, rect.width)));
     const py = Math.min(1, Math.max(0, (clientY - rect.top) / Math.max(1, rect.height)));
@@ -4044,6 +4020,7 @@ function ProductArtwork({ product }: { product: Product }) {
         ry,
         active: true,
         pressed: pressed !== undefined ? pressed : prev.pressed,
+        autoIntro: false,
       }));
     });
   };
@@ -4058,19 +4035,22 @@ function ProductArtwork({ product }: { product: Product }) {
   };
 
   const handlePointerUp = () => {
-    setTilt((prev) => (prev.active ? { ...prev, pressed: false } : { rx: 0, ry: 0, active: false, pressed: false }));
+    setTilt((prev) =>
+      prev.active ? { ...prev, pressed: false, autoIntro: false } : { rx: 0, ry: 0, active: false, pressed: false, autoIntro: false }
+    );
   };
 
   const handlePointerLeave = () => {
+    userInteractingRef.current = false;
     if (frameRef.current) {
       cancelAnimationFrame(frameRef.current);
       frameRef.current = 0;
     }
-    setTilt({ rx: 0, ry: 0, active: false, pressed: false });
+    setTilt({ rx: 0, ry: 0, active: false, pressed: false, autoIntro: false });
   };
 
   const Icon = getProductFallbackIcon(product);
-  const pressScale = tilt.pressed ? 0.955 : tilt.active ? 0.985 : 1;
+  const pressScale = tilt.pressed ? 0.958 : tilt.active ? 0.985 : 1;
   const pressGain = tilt.pressed ? 1.45 : 1.15;
   const effectiveRx = tilt.rx * pressGain;
   const effectiveRy = tilt.ry * pressGain;
@@ -4080,6 +4060,7 @@ function ProductArtwork({ product }: { product: Product }) {
       ref={stageRef}
       data-testid="product-artwork-stage"
       data-tilting={tilt.active ? "true" : undefined}
+      data-auto-intro={tilt.autoIntro ? "true" : undefined}
       onPointerMove={handlePointerMove}
       onPointerDown={handlePointerDown}
       onPointerUp={handlePointerUp}
@@ -4113,9 +4094,11 @@ function ProductArtwork({ product }: { product: Product }) {
             : tilt.active
               ? "0 13px 24px -12px rgba(15,23,42,0.34), 0 5px 12px -6px rgba(15,23,42,0.20)"
               : "0 20px 34px -18px rgba(15,23,42,0.30), 0 8px 16px -10px rgba(15,23,42,0.16)",
-          transition: tilt.active
-            ? "transform 130ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms ease-out"
-            : "transform 420ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 300ms ease-out",
+          transition: tilt.autoIntro
+            ? "transform 360ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 340ms ease-out"
+            : tilt.active
+              ? "transform 130ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms ease-out"
+              : "transform 520ms cubic-bezier(0.22, 1.08, 0.36, 1), box-shadow 340ms ease-out",
           willChange: "transform",
         }}
       >
@@ -4140,13 +4123,16 @@ function ProductArtwork({ product }: { product: Product }) {
         <span
           aria-hidden="true"
           data-testid="product-artwork-gloss-film"
-          className="pointer-events-none absolute -inset-[12%] z-20 transition-transform duration-150 ease-out"
+          className="pointer-events-none absolute -inset-[12%] z-20"
           style={{
             background:
               "linear-gradient(135deg, rgba(255,255,255,0.48) 0%, rgba(255,255,255,0.25) 22%, rgba(255,255,255,0.10) 41%, rgba(255,255,255,0.01) 49%, rgba(255,255,255,0) 62%, rgba(15,23,42,0.08) 100%)",
             transform: tilt.active
               ? `translate3d(${(-effectiveRy * 0.9).toFixed(1)}px, ${(effectiveRx * 0.9).toFixed(1)}px, 0)`
               : "translate3d(0px, 0px, 0)",
+            transition: tilt.autoIntro
+              ? "transform 360ms cubic-bezier(0.22, 1, 0.36, 1)"
+              : "transform 180ms ease-out",
           }}
         />
         {/* Crisp top-left glass film bevel rim */}

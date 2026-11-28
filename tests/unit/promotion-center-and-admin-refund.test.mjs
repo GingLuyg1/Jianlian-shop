@@ -266,6 +266,12 @@ test("checkout guards topup/PIN products from SIM detail mismatch, protects dark
   assert.match(checkout, /onPointerDown=\{handlePointerDown\}/);
   assert.match(checkout, /perspective\(580px\)/);
   assert.match(checkout, /data-testid="product-artwork-gloss-film"/);
+  assert.match(checkout, /data-auto-intro=\{tilt\.autoIntro \? "true" : undefined\}/);
+  assert.match(checkout, /lg:!pt-4 lg:!pb-3 lg:!pl-3\.5 lg:!pr-3/);
+  assert.match(checkout, /CheckoutModalSkeleton/);
+  assert.match(file("components/checkout/CheckoutModalSkeleton.tsx"), /data-testid="checkout-skeleton-right-actions"/);
+  assert.match(file("components/checkout/CheckoutModalSkeleton.tsx"), /max-w-\[1040px\]/);
+  assert.match(file("components/checkout/CheckoutModalSkeleton.tsx"), /lg:pt-4 lg:pb-3 lg:pl-3\.5 lg:pr-3/);
   assert.match(globalsCss, /product-artwork-pop 680ms[\s\S]*?backwards;/);
   assert.match(checkout, /--checkout-purchase-width:clamp\(320px,calc\(28%-20px\),372px\)/);
   assert.match(checkout, /catalog-placeholder/);
