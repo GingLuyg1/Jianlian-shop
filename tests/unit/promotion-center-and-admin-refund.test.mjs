@@ -353,6 +353,9 @@ test("checkout guards topup/PIN products from SIM detail mismatch, protects dark
   assert.match(file("app/page.tsx"), /data-testid="home-lower-bento"/);
   assert.match(file("app/page.tsx"), /data-testid="home-categories-bento"/);
   assert.match(file("app/page.tsx"), /data-testid="home-hot-bento"/);
+  assert.match(file("app/page.tsx"), /AccountGlass\.module\.css/);
+  assert.match(file("app/page.tsx"), /精选商品分类/);
+  assert.match(file("app/page.tsx"), /推广返 3%/);
   assert.match(file("app/page.tsx"), /href:\s*"https:\/\/naifuair\.com"/);
   assert.match(file("app/page.tsx"), /NAIFUAIR_PROMO_VARIANTS/);
   for (const bannerName of [
