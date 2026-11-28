@@ -536,8 +536,9 @@ export default function AccountSecurityPage() {
             {securityTabIndicator.visible && (
               <div
                 aria-hidden="true"
+                data-testid="security-tab-indicator"
                 className={cn(
-                  "pointer-events-none absolute top-1 bottom-1 rounded-xl bg-white shadow-xs ring-1 ring-orange-200/70",
+                  "pointer-events-none absolute top-1 bottom-1 rounded-xl bg-white shadow-[0_4px_12px_-4px_rgba(234,88,12,0.24)] ring-1 ring-orange-300/75",
                   securityTabIndicator.animated && "transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
                 )}
                 style={{
@@ -558,7 +559,7 @@ export default function AccountSecurityPage() {
                   aria-selected={isSelected}
                   onClick={() => setActiveTab(tab.id)}
                   className={cn(
-                    "relative z-10 inline-flex flex-1 items-center justify-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-bold transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:flex-initial sm:gap-1.5 sm:px-3.5 sm:py-2 sm:text-xs",
+                    "relative z-10 inline-flex flex-1 items-center justify-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-bold transition-all duration-200 cursor-pointer active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:flex-initial sm:gap-1.5 sm:px-3.5 sm:py-2 sm:text-xs",
                     isSelected
                       ? "text-primary font-black"
                       : "text-slate-600 hover:text-slate-900"
@@ -671,8 +672,8 @@ export default function AccountSecurityPage() {
         <section className={`${glass.surface} ${styles.panel} flex min-h-0 flex-col p-5 sm:p-6 md:h-full md:overflow-hidden`}>
           {/* TAB 1: 更换绑定邮箱 (Ref 图2) */}
           {activeTab === "change-email" && (
-            <div className="flex min-h-0 flex-1 flex-col">
-              <div className="mb-4 flex shrink-0 items-start justify-between gap-4 border-b border-[#efe3d5] pb-3.5">
+            <div key="change-email" className="page-turn-enter flex min-h-0 flex-1 flex-col">
+              <div className="mb-4 flex shrink-0 items-center justify-between gap-4 border-b border-[#efe3d5] pb-3.5">
                 <div>
                   <div className="flex items-center gap-2">
                     <h2 className="text-lg font-bold text-slate-900">更换绑定邮箱</h2>
@@ -688,7 +689,7 @@ export default function AccountSecurityPage() {
                 <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
                 {/* 1. 当前绑定邮箱 (点击可复制到剪贴板，匹配参考图2) */}
                 <div className={styles.field}>
-                  <div className="flex items-center justify-between">
+                  <div className="flex h-5 items-center justify-between">
                     <Label htmlFor="sec-current-email" className="text-xs font-semibold text-slate-700">
                       当前绑定邮箱
                     </Label>
@@ -949,8 +950,8 @@ export default function AccountSecurityPage() {
 
           {/* TAB 2: 邮箱改密码 (Ref 图3) */}
           {activeTab === "email-password" && (
-            <div className="flex min-h-0 flex-1 flex-col">
-              <div className="mb-4 flex shrink-0 items-start justify-between gap-4 border-b border-[#efe3d5] pb-3.5">
+            <div key="email-password" className="page-turn-enter flex min-h-0 flex-1 flex-col">
+              <div className="mb-4 flex shrink-0 items-center justify-between gap-4 border-b border-[#efe3d5] pb-3.5">
                 <div>
                   <div className="flex items-center gap-2">
                     <h2 className="text-lg font-bold text-slate-900">邮箱改密码</h2>
@@ -963,8 +964,7 @@ export default function AccountSecurityPage() {
               </div>
 
               <form onSubmit={handleSubmitEmailPwd} autoComplete="off" className="flex min-h-0 flex-1 flex-col">
-                <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
-                {/* Hidden username anchor to prevent browser password manager from autofilling the OTP input */}
+                {/* Hidden username anchor placed outside space-y-4 so it never injects extra top margin */}
                 <input
                   type="text"
                   name="username"
@@ -975,10 +975,10 @@ export default function AccountSecurityPage() {
                   autoComplete="username"
                   className="sr-only"
                 />
-
+                <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
                 {/* 1. 注册邮箱 */}
                 <div className={styles.field}>
-                  <div className="flex items-center justify-between">
+                  <div className="flex h-5 items-center justify-between">
                     <Label htmlFor="sec-reg-email" className="text-xs font-semibold text-slate-700">
                       注册邮箱
                     </Label>
@@ -1183,8 +1183,8 @@ export default function AccountSecurityPage() {
 
           {/* TAB 3: 原密码改密码 (Ref 图4) */}
           {activeTab === "old-password" && (
-            <div className="flex min-h-0 flex-1 flex-col">
-              <div className="mb-4 flex shrink-0 items-start justify-between gap-4 border-b border-[#efe3d5] pb-3.5">
+            <div key="old-password" className="page-turn-enter flex min-h-0 flex-1 flex-col">
+              <div className="mb-4 flex shrink-0 items-center justify-between gap-4 border-b border-[#efe3d5] pb-3.5">
                 <div>
                   <div className="flex items-center gap-2">
                     <h2 className="text-lg font-bold text-slate-900">原密码改密码</h2>
@@ -1197,7 +1197,6 @@ export default function AccountSecurityPage() {
               </div>
 
               <form onSubmit={handleSubmitOldPwd} autoComplete="off" className="flex min-h-0 flex-1 flex-col">
-                <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
                 <input
                   type="text"
                   name="username"
@@ -1208,12 +1207,14 @@ export default function AccountSecurityPage() {
                   autoComplete="username"
                   className="sr-only"
                 />
-
+                <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
                 {/* 1. 原密码 */}
                 <div className={styles.field}>
-                  <Label htmlFor="sec-old-pwd" className="text-xs font-semibold text-slate-700">
-                    原密码
-                  </Label>
+                  <div className="flex h-5 items-center justify-between">
+                    <Label htmlFor="sec-old-pwd" className="text-xs font-semibold text-slate-700">
+                      原密码
+                    </Label>
+                  </div>
                   <div className="relative mt-1.5">
                     <Input
                       id="sec-old-pwd"

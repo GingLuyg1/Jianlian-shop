@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowDown,
@@ -21,6 +22,9 @@ import {
   Terminal,
   Webhook,
 } from "lucide-react";
+import { useIsomorphicLayoutEffect } from "@/hooks/use-isomorphic-layout-effect";
+import { useSlidingIndicator } from "@/components/ui/use-sliding-indicator";
+import { triggerWaterRippleTransition } from "@/lib/motion/water-ripple-transition";
 import { cn } from "@/lib/utils";
 
 const BASE_URL = "https://www.jianlian.shop";
@@ -118,9 +122,107 @@ function MethodBadge({ method }: { method: "GET" | "POST" }) {
 }
 
 export default function ApiDocsClient() {
-  const [activeId, setActiveId] = useState<string>("getting-started");
+  const router = useRouter();
+  const [activeId, setActiveId] = useState<(typeof TOC_ITEMS)[number]["id"]>("getting-started");
+  const tocNavRef = useRef<HTMLElement>(null);
+  const tocItemRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
+  const scrollLockUntilRef = useRef<number>(0);
+  const tocPlacedRef = useRef<boolean>(false);
+  const [tocIndicator, setTocIndicator] = useState({
+    top: 0,
+    height: 0,
+    visible: false,
+    animated: false,
+  });
+
+  const {
+    containerRef: mobileTocRef,
+    setItemRef: setMobileTocRef,
+    indicator: mobileTocIndicator,
+  } = useSlidingIndicator<(typeof TOC_ITEMS)[number]["id"]>(activeId);
 
   useEffect(() => {
+    try {
+      router.prefetch("/account/api");
+      router.prefetch("/");
+      router.prefetch("/faq");
+    } catch {}
+  }, [router]);
+
+  const navigateWithRipple = useCallback(
+    (event: MouseEvent<HTMLElement>, href: string) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+        return;
+      }
+      event.preventDefault();
+      triggerWaterRippleTransition({ originEl: event.currentTarget });
+      router.push(href);
+    },
+    [router]
+  );
+
+  const handleSelectSection = useCallback(
+    (event: MouseEvent<HTMLAnchorElement>, id: (typeof TOC_ITEMS)[number]["id"]) => {
+      event.preventDefault();
+      scrollLockUntilRef.current = Date.now() + 700;
+      setActiveId(id);
+      const target = document.getElementById(id);
+      if (target) {
+        target.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      if (typeof window !== "undefined") {
+        window.history.replaceState(null, "", `#${id}`);
+      }
+    },
+    []
+  );
+
+  const measureTocIndicator = useCallback(() => {
+    const nav = tocNavRef.current;
+    const item = tocItemRefs.current[activeId];
+    if (!nav || !item || nav.getBoundingClientRect().width === 0) return;
+    const top = item.offsetTop;
+    const height = item.offsetHeight;
+    if (height <= 0) return;
+    const alreadyPlaced = tocPlacedRef.current;
+    tocPlacedRef.current = true;
+    setTocIndicator((prev) => {
+      if (
+        prev.visible &&
+        Math.abs(prev.top - top) < 0.5 &&
+        Math.abs(prev.height - height) < 0.5 &&
+        prev.animated === alreadyPlaced
+      ) {
+        return prev;
+      }
+      return { top, height, visible: true, animated: alreadyPlaced };
+    });
+  }, [activeId]);
+
+  useIsomorphicLayoutEffect(() => {
+    measureTocIndicator();
+    const nav = tocNavRef.current;
+    if (!nav) return;
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(measureTocIndicator);
+      ro.observe(nav);
+    }
+    window.addEventListener("resize", measureTocIndicator);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", measureTocIndicator);
+    };
+  }, [measureTocIndicator]);
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.location.hash) {
+      const hashId = window.location.hash.replace(/^#/, "");
+      if (TOC_ITEMS.some((item) => item.id === hashId)) {
+        setActiveId(hashId as (typeof TOC_ITEMS)[number]["id"]);
+      }
+    }
+
     const elements = TOC_ITEMS.map((item) => document.getElementById(item.id)).filter(
       (el): el is HTMLElement => Boolean(el)
     );
@@ -128,11 +230,13 @@ export default function ApiDocsClient() {
 
     const observer = new IntersectionObserver(
       (entries) => {
+        if (Date.now() < scrollLockUntilRef.current) return;
         const visible = entries
           .filter((entry) => entry.isIntersecting)
           .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        if (visible[0]?.target?.id) {
-          setActiveId(visible[0].target.id);
+        const matchedId = visible[0]?.target?.id;
+        if (matchedId && TOC_ITEMS.some((item) => item.id === matchedId)) {
+          setActiveId(matchedId as (typeof TOC_ITEMS)[number]["id"]);
         }
       },
       { rootMargin: "-18% 0px -65% 0px", threshold: 0.05 }
@@ -148,7 +252,7 @@ export default function ApiDocsClient() {
       <header className="sticky top-0 z-40 border-b border-orange-100/90 bg-white/90 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-3">
-            <Link href="/" className="flex items-center gap-2.5">
+            <Link href="/" onClick={(event) => navigateWithRipple(event, "/")} className="flex items-center gap-2.5">
               <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 text-xs font-extrabold text-white shadow-sm">
                 JL
               </span>
@@ -163,14 +267,16 @@ export default function ApiDocsClient() {
           <div className="flex items-center gap-2 sm:gap-3">
             <Link
               href="/account/api"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs font-semibold text-orange-700 transition hover:bg-orange-100"
+              onClick={(event) => navigateWithRipple(event, "/account/api")}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs font-semibold text-orange-700 transition hover:bg-orange-100 active:scale-[0.98]"
             >
               <KeyRound className="h-3.5 w-3.5" />
               申请 API 凭证
             </Link>
             <Link
               href="/"
-              className="inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+              onClick={(event) => navigateWithRipple(event, "/")}
+              className="inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 active:scale-[0.98]"
             >
               返回商城
               <ArrowUpRight className="h-3.5 w-3.5" />
@@ -180,7 +286,7 @@ export default function ApiDocsClient() {
       </header>
 
       {/* Hero 区 */}
-      <section className="border-b border-orange-100/80 bg-gradient-to-b from-orange-50/70 via-[#faf8f5] to-[#faf8f5]">
+      <section className="page-turn-enter border-b border-orange-100/80 bg-gradient-to-b from-orange-50/70 via-[#faf8f5] to-[#faf8f5]">
         <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:items-center lg:py-14">
           <div className="space-y-5">
             <div className="inline-flex items-center gap-2 rounded-full border border-orange-200/80 bg-white px-3 py-1 text-xs font-semibold text-orange-700 shadow-2xs">
@@ -197,20 +303,28 @@ export default function ApiDocsClient() {
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <a
                 href="#getting-started"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-orange-700"
+                onClick={(event) => handleSelectSection(event, "getting-started")}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-orange-700 active:scale-[0.98]"
               >
                 开始接入
                 <ArrowDown className="h-4 w-4" />
               </a>
               <a
                 href="#endpoints"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-orange-200 hover:text-orange-700"
+                onClick={(event) => handleSelectSection(event, "endpoints")}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-xl border px-4 py-2.5 text-sm font-semibold transition active:scale-[0.98]",
+                  activeId === "endpoints"
+                    ? "border-orange-300 bg-orange-50/90 text-orange-700 shadow-2xs ring-1 ring-orange-200/80"
+                    : "border-slate-200 bg-white text-slate-700 hover:border-orange-200 hover:text-orange-700"
+                )}
               >
                 接口一览
               </a>
               <Link
                 href="/account/api"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
+                onClick={(event) => navigateWithRipple(event, "/account/api")}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:border-orange-200 hover:bg-orange-50/40 hover:text-orange-700 active:scale-[0.98]"
               >
                 前往 API 控制台
                 <ArrowUpRight className="h-4 w-4" />
@@ -252,49 +366,101 @@ export default function ApiDocsClient() {
         </div>
       </section>
 
-      {/* 移动端横向目录条 */}
+      {/* 移动端横向目录条（带平滑动态滑块） */}
       <div className="sticky top-16 z-30 border-b border-slate-200/80 bg-white/95 px-4 py-2 backdrop-blur-sm lg:hidden">
-        <div className="flex items-center gap-1.5 overflow-x-auto">
-          {TOC_ITEMS.map((item) => (
-            <a
-              key={item.id}
-              href={`#${item.id}`}
+        <div
+          ref={mobileTocRef}
+          className="relative flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {mobileTocIndicator.visible ? (
+            <span
+              aria-hidden="true"
+              data-testid="api-docs-mobile-toc-indicator"
               className={cn(
-                "shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition",
-                activeId === item.id
-                  ? "bg-orange-100 text-orange-800"
-                  : "text-slate-600 hover:bg-slate-100"
+                "pointer-events-none absolute top-0 bottom-0 rounded-lg border border-[#f0d1b4] bg-gradient-to-r from-[#ffdec5]/75 to-[#fcf0e7]/95 shadow-[inset_0_1px_0_#fff]",
+                mobileTocIndicator.animated && "transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
               )}
-            >
-              {item.label}
-            </a>
-          ))}
+              style={{
+                left: `${mobileTocIndicator.left}px`,
+                width: `${mobileTocIndicator.width}px`,
+              }}
+            />
+          ) : null}
+          {TOC_ITEMS.map((item) => {
+            const isActive = activeId === item.id;
+            return (
+              <a
+                key={item.id}
+                ref={setMobileTocRef(item.id)}
+                href={`#${item.id}`}
+                aria-current={isActive ? "location" : undefined}
+                onClick={(event) => handleSelectSection(event, item.id)}
+                className={cn(
+                  "relative z-10 shrink-0 rounded-lg px-3 py-1.5 text-xs transition-colors duration-200",
+                  isActive
+                    ? "font-semibold text-orange-800"
+                    : "font-medium text-slate-600 hover:text-slate-900"
+                )}
+              >
+                {item.label}
+              </a>
+            );
+          })}
         </div>
       </div>
 
       {/* 主体：左侧粘性目录 + 右侧文档卡片 */}
       <div className="mx-auto grid max-w-6xl gap-8 px-4 py-8 sm:px-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:py-10">
-        {/* 左侧目录 */}
+        {/* 左侧目录（垂直平滑跟随滑块 + 左侧激活色条） */}
         <aside className="hidden lg:block">
           <div className="sticky top-24 space-y-2">
             <div className="px-3 text-xs font-semibold tracking-wide text-slate-400">
               文档目录
             </div>
-            <nav aria-label="开发文档目录" className="space-y-1">
-              {TOC_ITEMS.map((item) => (
-                <a
-                  key={item.id}
-                  href={`#${item.id}`}
+            <nav
+              ref={tocNavRef}
+              aria-label="开发文档目录"
+              className="relative space-y-1"
+            >
+              {tocIndicator.visible ? (
+                <span
+                  aria-hidden="true"
+                  data-testid="api-docs-toc-indicator"
                   className={cn(
-                    "block rounded-xl px-3 py-2 text-sm font-medium transition",
-                    activeId === item.id
-                      ? "bg-orange-100/90 text-orange-800 shadow-2xs"
-                      : "text-slate-600 hover:bg-white hover:text-slate-900"
+                    "pointer-events-none absolute left-0 right-0 top-0 rounded-xl border border-[#f0d1b4] bg-[linear-gradient(125deg,rgba(255,222,197,0.72),rgba(252,240,231,0.96))] shadow-[inset_0_1px_0_#fff,0_4px_12px_-3px_rgba(161,92,42,0.14)]",
+                    tocIndicator.animated &&
+                      "transition-[transform,height,opacity] duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]"
                   )}
+                  style={{
+                    transform: `translate3d(0, ${tocIndicator.top}px, 0)`,
+                    height: `${tocIndicator.height}px`,
+                  }}
                 >
-                  {item.label}
-                </a>
-              ))}
+                  <span className="absolute left-1.5 top-1/2 h-4 w-1 -translate-y-1/2 rounded-full bg-gradient-to-b from-orange-500 to-amber-500" />
+                </span>
+              ) : null}
+              {TOC_ITEMS.map((item) => {
+                const isActive = activeId === item.id;
+                return (
+                  <a
+                    key={item.id}
+                    ref={(el) => {
+                      tocItemRefs.current[item.id] = el;
+                    }}
+                    href={`#${item.id}`}
+                    aria-current={isActive ? "location" : undefined}
+                    onClick={(event) => handleSelectSection(event, item.id)}
+                    className={cn(
+                      "relative z-10 block rounded-xl py-2 pl-4 pr-3 text-sm transition-colors duration-200",
+                      isActive
+                        ? "font-semibold text-orange-800"
+                        : "font-medium text-slate-600 hover:bg-white/75 hover:text-slate-900"
+                    )}
+                  >
+                    {item.label}
+                  </a>
+                );
+              })}
             </nav>
 
             <div className="mt-6 rounded-2xl border border-orange-100 bg-white p-3.5 text-xs text-slate-600 shadow-2xs">
@@ -304,6 +470,7 @@ export default function ApiDocsClient() {
               </p>
               <Link
                 href="/faq"
+                onClick={(event) => navigateWithRipple(event, "/faq")}
                 className="mt-2.5 inline-flex items-center gap-1 font-semibold text-orange-700 hover:underline"
               >
                 前往工单与客服中心
@@ -314,7 +481,7 @@ export default function ApiDocsClient() {
         </aside>
 
         {/* 右侧各章节卡片 */}
-        <main className="min-w-0 space-y-8">
+        <main className="page-turn-enter min-w-0 space-y-8">
           {/* 1. 快速开始 */}
           <section
             id="getting-started"
@@ -332,7 +499,11 @@ export default function ApiDocsClient() {
                 </h3>
                 <p className="mt-1.5 text-sm leading-6 text-slate-600">
                   注册并登录 <Pill>{BASE_URL}</Pill>，前往{" "}
-                  <Link href="/account/api" className="font-semibold text-orange-700 underline underline-offset-2">
+                  <Link
+                    href="/account/api"
+                    onClick={(event) => navigateWithRipple(event, "/account/api")}
+                    className="font-semibold text-orange-700 underline underline-offset-2"
+                  >
                     「个人中心 → API 对接」
                   </Link>{" "}
                   填写商户名称、业务场景与服务器公网出口 IP，提交接入申请。
@@ -344,7 +515,11 @@ export default function ApiDocsClient() {
                 </h3>
                 <p className="mt-1.5 text-sm leading-6 text-slate-600">
                   提交申请后请通过{" "}
-                  <Link href="/faq" className="font-semibold text-orange-700 underline underline-offset-2">
+                  <Link
+                    href="/faq"
+                    onClick={(event) => navigateWithRipple(event, "/faq")}
+                    className="font-semibold text-orange-700 underline underline-offset-2"
+                  >
                     工单中心 / 在线客服
                   </Link>{" "}
                   告知注册邮箱、接入协议类型（通用 API / 独角兽 / 异次元）及服务器固定出口 IP。审核通过后，系统服务端将签发{" "}
@@ -370,44 +545,50 @@ export default function ApiDocsClient() {
               </div>
             </div>
 
-            {/* 3 张协议快跳卡 */}
+            {/* 3 张协议快跳卡（带选中高亮状态与丝滑跳转） */}
             <div className="mt-6 grid gap-3 sm:grid-cols-3">
-              <a
-                href="#generic"
-                className="group flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50/70 p-4 transition hover:border-orange-300 hover:bg-orange-50/50"
-              >
-                <div>
-                  <div className="text-sm font-bold text-slate-900 group-hover:text-orange-700">
-                    通用 API
-                  </div>
-                  <div className="mt-1 text-xs text-slate-500">自建商城与定制系统</div>
-                </div>
-                <ArrowRight className="h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-orange-600" />
-              </a>
-              <a
-                href="#dujiao"
-                className="group flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50/70 p-4 transition hover:border-orange-300 hover:bg-orange-50/50"
-              >
-                <div>
-                  <div className="text-sm font-bold text-slate-900 group-hover:text-orange-700">
-                    独角兽
-                  </div>
-                  <div className="mt-1 text-xs text-slate-500">Dujiao-Next 原生协议</div>
-                </div>
-                <ArrowRight className="h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-orange-600" />
-              </a>
-              <a
-                href="#acg"
-                className="group flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50/70 p-4 transition hover:border-orange-300 hover:bg-orange-50/50"
-              >
-                <div>
-                  <div className="text-sm font-bold text-slate-900 group-hover:text-orange-700">
-                    异次元
-                  </div>
-                  <div className="mt-1 text-xs text-slate-500">AcgFaka 自动发卡 / 增强异步</div>
-                </div>
-                <ArrowRight className="h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-orange-600" />
-              </a>
+              {(
+                [
+                  { id: "generic", title: "通用 API", desc: "自建商城与定制系统" },
+                  { id: "dujiao", title: "独角兽", desc: "Dujiao-Next 原生协议" },
+                  { id: "acg", title: "异次元", desc: "AcgFaka 自动发卡 / 增强异步" },
+                ] as const
+              ).map((card) => {
+                const selected = activeId === card.id;
+                return (
+                  <a
+                    key={card.id}
+                    href={`#${card.id}`}
+                    onClick={(event) => handleSelectSection(event, card.id)}
+                    className={cn(
+                      "group flex items-center justify-between rounded-2xl border p-4 transition-all duration-200 active:scale-[0.985]",
+                      selected
+                        ? "border-orange-300 bg-orange-50/85 shadow-xs ring-2 ring-orange-200/70"
+                        : "border-slate-200 bg-slate-50/70 hover:border-orange-300 hover:bg-orange-50/50"
+                    )}
+                  >
+                    <div>
+                      <div
+                        className={cn(
+                          "text-sm font-bold transition-colors",
+                          selected ? "text-orange-700" : "text-slate-900 group-hover:text-orange-700"
+                        )}
+                      >
+                        {card.title}
+                      </div>
+                      <div className="mt-1 text-xs text-slate-500">{card.desc}</div>
+                    </div>
+                    <ArrowRight
+                      className={cn(
+                        "h-4 w-4 transition-all",
+                        selected
+                          ? "translate-x-0.5 text-orange-600"
+                          : "text-slate-400 group-hover:translate-x-0.5 group-hover:text-orange-600"
+                      )}
+                    />
+                  </a>
+                );
+              })}
             </div>
           </section>
 

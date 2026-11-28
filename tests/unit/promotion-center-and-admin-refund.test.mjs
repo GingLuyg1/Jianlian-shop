@@ -296,4 +296,15 @@ test("checkout guards topup/PIN products from SIM detail mismatch, protects dark
   assert.match(globalsCss, /\.detail-scroll-fade/);
   assert.match(globalsCss, /@keyframes product-artwork-pop/);
   assert.match(tutorials, /scroll-fade-y/);
+
+  const accountApi = file("app/account/api/page.tsx");
+  const apiDocs = file("components/docs/ApiDocsClient.tsx");
+  const accountSecurity = file("app/account/security/page.tsx");
+  assert.match(accountApi, /data-testid="account-api-apply-card"[\s\S]{0,120}flex-1 flex-col items-center justify-center/);
+  assert.match(accountApi, /triggerWaterRippleTransition/);
+  assert.match(apiDocs, /data-testid="api-docs-toc-indicator"/);
+  assert.match(apiDocs, /data-testid="api-docs-mobile-toc-indicator"/);
+  assert.match(apiDocs, /triggerWaterRippleTransition/);
+  assert.match(accountSecurity, /data-testid="security-tab-indicator"/);
+  assert.doesNotMatch(accountSecurity, /space-y-4 overflow-y-auto pr-1">\s*(?:\/\*[\s\S]*?\*\/\s*)?<input[\s\S]{0,220}className="sr-only"/);
 });

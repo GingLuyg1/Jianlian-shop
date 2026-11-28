@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState, useCallback } from "react";
+import { useEffect, useMemo, useState, useCallback, type MouseEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Activity,
   AlertCircle,
@@ -46,6 +47,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useSlidingIndicator } from "@/components/ui/use-sliding-indicator";
+import { triggerWaterRippleTransition } from "@/lib/motion/water-ripple-transition";
 import { cn } from "@/lib/utils";
 import { safeLocalStorageGet, safeLocalStorageRemove } from "@/lib/browser/safe-storage";
 
@@ -108,6 +110,7 @@ function generateApiKey() {
 }
 
 export default function AccountApiPage() {
+  const router = useRouter();
   const email = useAccountEmail();
   const [activeTab, setActiveTab] = useState<ApiTab>("overview");
   const [apiStatus, setApiStatus] = useState<MerchantApiStatus>("unapplied");
@@ -150,6 +153,24 @@ export default function AccountApiPage() {
     typeof window !== "undefined"
       ? `${window.location.origin}/api/v1`
       : "https://www.jianlian.shop/api/v1";
+
+  useEffect(() => {
+    try {
+      router.prefetch("/api-docs");
+    } catch {}
+  }, [router]);
+
+  const navigateWithRipple = useCallback(
+    (event: MouseEvent<HTMLElement>, href: string) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+        return;
+      }
+      event.preventDefault();
+      triggerWaterRippleTransition({ originEl: event.currentTarget });
+      router.push(href);
+    },
+    [router]
+  );
 
   // 从服务端数据库同步真实商户 API 状态（彻底脱离 localStorage，确保与后台「代理与分销」实时一致）
   const syncMerchantApiState = useCallback(async () => {
@@ -505,8 +526,10 @@ export default function AccountApiPage() {
             <Button
               type="button"
               variant="outline"
-              className="border-orange-200 bg-white/80 hover:bg-orange-50 font-bold text-xs"
-              onClick={() => {
+              data-testid="account-api-toggle-docs-btn"
+              className="border-orange-200 bg-white/85 font-bold text-xs shadow-2xs transition-all hover:border-orange-300 hover:bg-orange-50 hover:text-primary active:scale-[0.98]"
+              onClick={(event) => {
+                triggerWaterRippleTransition({ originEl: event.currentTarget });
                 if (apiStatus === "approved") {
                   setActiveTab("docs");
                 } else {
@@ -523,9 +546,12 @@ export default function AccountApiPage() {
         </header>
       </section>
 
-      {/* 未开通状态：展示申请表单（若点击查看文档则预览文档） */}
+      {/* 未开通状态：展示申请表单（高度与左侧个人中心等高，表单垂直水平居中） */}
       {apiStatus === "unapplied" && !viewingDocsWhileUnapproved ? (
-        <section className={`${glass.surface} ${styles.panel} p-6 sm:p-8`}>
+        <section
+          data-testid="account-api-apply-card"
+          className={`${glass.surface} ${styles.panel} page-turn-enter flex min-h-0 flex-1 flex-col items-center justify-center p-6 sm:p-8`}
+        >
           <div className="mx-auto w-full max-w-xl space-y-6 text-left">
           {wasRevoked && (
             <div className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50/90 px-4 py-3 text-xs text-rose-800 shadow-2xs">
@@ -618,8 +644,8 @@ export default function AccountApiPage() {
           </div>
         </section>
       ) : apiStatus === "pending" && !viewingDocsWhileUnapproved ? (
-        /* 申请审核中状态 */
-        <section className={`${glass.surface} ${styles.panel} p-8 text-center space-y-4`}>
+        /* 申请审核中状态（高度与左侧个人中心等高并居中展示） */
+        <section className={`${glass.surface} ${styles.panel} page-turn-enter flex min-h-0 flex-1 flex-col items-center justify-center p-8 text-center space-y-4`}>
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-100 text-amber-600 shadow-xs">
             <Clock className="h-7 w-7 animate-pulse" />
           </div>
@@ -835,8 +861,9 @@ export default function AccountApiPage() {
       </div>
       )}
 
-      {/* 选项卡内容区 */}
-      <div className="space-y-6">
+      {/* 选项卡内容区（仅在已开通或正在预览接口文档时渲染，避免未开通表单底部多出额外空白间距） */}
+      {(apiStatus === "approved" || viewingDocsWhileUnapproved) ? (
+      <div key={apiStatus === "approved" ? activeTab : "docs-preview"} className="page-turn-enter space-y-6">
         {/* 1. 概览：参考图 4 实现两栏（左：最近调用，右：最近 API 订单） */}
         {apiStatus === "approved" && activeTab === "overview" && (
           <div className="grid gap-6 lg:grid-cols-2">
@@ -1193,8 +1220,8 @@ export default function AccountApiPage() {
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <Link
                     href="/api-docs"
-                    target="_blank"
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-primary/90"
+                    onClick={(event) => navigateWithRipple(event, "/api-docs")}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-primary/90 active:scale-[0.98]"
                   >
                     <BookOpen className="h-3.5 w-3.5" />
                     打开独立开发文档
@@ -1203,19 +1230,19 @@ export default function AccountApiPage() {
                 </div>
               </div>
               <div className="mt-4 flex flex-wrap gap-2 text-xs">
-                <Link href="/api-docs#generic" target="_blank" className="rounded-lg border border-slate-200 bg-white/80 px-2.5 py-1 font-medium text-slate-700 hover:border-orange-300 hover:text-orange-700">
+                <Link href="/api-docs#generic" onClick={(event) => navigateWithRipple(event, "/api-docs#generic")} className="rounded-lg border border-slate-200 bg-white/80 px-2.5 py-1 font-medium text-slate-700 transition hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700">
                   通用 API →
                 </Link>
-                <Link href="/api-docs#dujiao" target="_blank" className="rounded-lg border border-slate-200 bg-white/80 px-2.5 py-1 font-medium text-slate-700 hover:border-orange-300 hover:text-orange-700">
+                <Link href="/api-docs#dujiao" onClick={(event) => navigateWithRipple(event, "/api-docs#dujiao")} className="rounded-lg border border-slate-200 bg-white/80 px-2.5 py-1 font-medium text-slate-700 transition hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700">
                   独角兽 (Dujiao-Next) →
                 </Link>
-                <Link href="/api-docs#acg" target="_blank" className="rounded-lg border border-slate-200 bg-white/80 px-2.5 py-1 font-medium text-slate-700 hover:border-orange-300 hover:text-orange-700">
+                <Link href="/api-docs#acg" onClick={(event) => navigateWithRipple(event, "/api-docs#acg")} className="rounded-lg border border-slate-200 bg-white/80 px-2.5 py-1 font-medium text-slate-700 transition hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700">
                   异次元 (AcgFaka) →
                 </Link>
-                <Link href="/api-docs#delivery" target="_blank" className="rounded-lg border border-slate-200 bg-white/80 px-2.5 py-1 font-medium text-slate-700 hover:border-orange-300 hover:text-orange-700">
+                <Link href="/api-docs#delivery" onClick={(event) => navigateWithRipple(event, "/api-docs#delivery")} className="rounded-lg border border-slate-200 bg-white/80 px-2.5 py-1 font-medium text-slate-700 transition hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700">
                   发货与回调验签 →
                 </Link>
-                <Link href="/api-docs#errors" target="_blank" className="rounded-lg border border-slate-200 bg-white/80 px-2.5 py-1 font-medium text-slate-700 hover:border-orange-300 hover:text-orange-700">
+                <Link href="/api-docs#errors" onClick={(event) => navigateWithRipple(event, "/api-docs#errors")} className="rounded-lg border border-slate-200 bg-white/80 px-2.5 py-1 font-medium text-slate-700 transition hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700">
                   错误与重试规范 →
                 </Link>
               </div>
@@ -1415,7 +1442,10 @@ Accept: application/json
                 </div>
                 <button
                   type="button"
-                  onClick={() => setActiveTab("docs")}
+                  onClick={(event) => {
+                    triggerWaterRippleTransition({ originEl: event.currentTarget });
+                    setActiveTab("docs");
+                  }}
                   className="inline-flex items-center gap-1 text-primary hover:underline font-semibold shrink-0 ml-4 cursor-pointer"
                 >
                   <span>查看接口协议与文档</span>
@@ -1435,6 +1465,7 @@ Accept: application/json
           </div>
         )}
       </div>
+      ) : null}
     </div>
   );
 }
