@@ -503,53 +503,56 @@ export default function PromotionPage() {
             />
           </div>
 
-          {/* 右侧三合一集成工作台（专属推广入口 + 佣金结算 + 推广流程与返佣规则，与左侧海报高度精准对齐） */}
+          {/* 右侧三合一 Bento 旗舰工作台（推广入口 + 2×2 数据仪表 + 佣金结算 + 流程与规则，自然填满且与左侧海报等高） */}
           <div
             data-testid="promotion-integrated-workbench"
-            className={cn(glass.surface, "flex min-w-0 flex-col justify-between gap-3.5 rounded-2xl p-4 sm:p-5")}
+            className={cn(glass.surface, "flex min-w-0 flex-col gap-3.5 rounded-2xl p-4 sm:p-5")}
           >
-            {/* A. 专属推广入口（链接、话术与核心数据） */}
-            <div className="space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-orange-100/80 pb-2.5">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-orange-100/75 text-primary">
-                    <Link2 className="h-4 w-4" />
-                  </span>
-                  <div className="min-w-0">
-                    <h2 className="text-[15px] font-bold leading-tight text-slate-950">专属推广入口</h2>
-                    <p className="mt-0.5 truncate text-[11px] text-slate-500">每个账户固定唯一邀请码，链接与左侧 4 套海报实时同步</p>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {inviteCode ? (
-                    <button
-                      type="button"
-                      onClick={() => void copyText(inviteCode, "code", "专属邀请码")}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-orange-50/90 px-2.5 py-1 text-[11px] font-semibold text-primary transition hover:bg-orange-100"
-                    >
-                      <span>邀请码：{inviteCode}</span>
-                      {copiedKey === "code" ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    onClick={() => openPublicSupport()}
-                    className="inline-flex items-center gap-1 rounded-full border border-orange-200/80 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:border-orange-300 hover:bg-orange-50 hover:text-primary"
-                  >
-                    <Headphones className="h-3 w-3 text-primary" />
-                    <span>定制素材联系客服</span>
-                  </button>
+            {/* 1. 顶部工作台标题与专属邀请码 */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-orange-100/80 pb-3">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-orange-100 to-amber-50 text-primary ring-1 ring-orange-200/70">
+                  <Link2 className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-base font-bold leading-tight text-slate-950">专属推广工作台</h2>
+                  <p className="mt-0.5 truncate text-xs text-slate-500">固定唯一邀请码，链接与左侧 4 套二维码海报实时同步</p>
                 </div>
               </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {inviteCode ? (
+                  <button
+                    type="button"
+                    onClick={() => void copyText(inviteCode, "code", "专属邀请码")}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-orange-50/90 px-3 py-1.5 text-xs font-semibold text-primary shadow-2xs transition hover:bg-orange-100 active:scale-[0.98]"
+                  >
+                    <span>邀请码：{inviteCode}</span>
+                    {copiedKey === "code" ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => openPublicSupport()}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-orange-200/80 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-orange-300 hover:bg-orange-50 hover:text-primary active:scale-[0.98]"
+                >
+                  <Headphones className="h-3.5 w-3.5 text-primary" />
+                  <span>定制素材联系客服</span>
+                </button>
+              </div>
+            </div>
 
-              {/* 邀请链接 + 快捷话术 双列紧凑排版 */}
-              <div className="grid gap-2.5 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)]">
-                <div className="flex flex-col justify-between rounded-xl border border-orange-200/75 bg-white/90 px-3 py-2 shadow-2xs">
-                  <div className="mb-1 flex items-center justify-between text-[11px] font-semibold text-slate-700">
+            {/* 2. 双翼 Bento 核心区：左侧（邀请链接 + 完整推广话术）| 右侧（2×2 数据仪表盘） */}
+            <div className="grid gap-3 lg:grid-cols-[minmax(0,1.16fr)_minmax(0,0.84fr)]">
+              {/* 左翼：专属邀请链接 + 完整可读推广话术 */}
+              <div className="flex flex-col justify-between rounded-2xl border border-orange-200/75 bg-gradient-to-br from-white via-[#fffcf8] to-orange-50/45 p-3.5 shadow-2xs">
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-semibold text-slate-800">
                     <span>专属邀请链接</span>
-                    <span className="font-normal text-slate-400">永久绑定推荐关系</span>
+                    <span className="rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-medium text-primary/90">
+                      永久绑定推荐关系
+                    </span>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 rounded-xl border border-orange-200/80 bg-white p-1.5 pl-3 shadow-2xs">
                     <div className="min-w-0 flex-1 truncate font-mono text-xs text-slate-700" title={inviteUrl || "登录后生成专属推广链接"}>
                       {inviteUrl || "登录后自动生成您的专属推广链接"}
                     </div>
@@ -558,16 +561,16 @@ export default function PromotionPage() {
                       size="sm"
                       onClick={() => void copyText(inviteUrl, "link", "专属邀请链接")}
                       disabled={!inviteUrl}
-                      className="h-7 shrink-0 rounded-lg px-2.5 text-[11px] font-semibold"
+                      className="h-8 shrink-0 rounded-lg px-3.5 text-xs font-semibold"
                     >
                       {copiedKey === "link" ? (
                         <>
-                          <Check className="mr-1 h-3 w-3" />
+                          <Check className="mr-1 h-3.5 w-3.5" />
                           已复制
                         </>
                       ) : (
                         <>
-                          <Copy className="mr-1 h-3 w-3" />
+                          <Copy className="mr-1 h-3.5 w-3.5" />
                           复制链接
                         </>
                       )}
@@ -575,22 +578,22 @@ export default function PromotionPage() {
                   </div>
                 </div>
 
-                <div className="flex flex-col justify-between rounded-xl border border-orange-100/90 bg-orange-50/45 px-3 py-2">
+                <div className="mt-3 border-t border-dashed border-orange-200/75 pt-3">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1 text-[11px] font-semibold text-slate-700">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
                       <MessageSquareQuote className="h-3.5 w-3.5 text-primary" />
-                      <span>快捷推广话术</span>
+                      <span>快捷推广话术（搭配海报转发）</span>
                     </div>
                     <button
                       type="button"
                       onClick={() => void copyText(sharePitch, "pitch", "推广话术与链接")}
                       disabled={!sharePitch}
-                      className="inline-flex items-center gap-1 rounded-md border border-orange-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-primary shadow-2xs transition hover:bg-orange-50 disabled:opacity-50"
+                      className="inline-flex items-center gap-1 rounded-lg border border-orange-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-primary shadow-2xs transition hover:bg-orange-50 disabled:opacity-50"
                     >
                       {copiedKey === "pitch" ? (
                         <>
                           <Check className="h-3 w-3 text-emerald-600" />
-                          <span>已复制</span>
+                          <span>已复制话术</span>
                         </>
                       ) : (
                         <>
@@ -600,100 +603,144 @@ export default function PromotionPage() {
                       )}
                     </button>
                   </div>
-                  <p className="mt-1 line-clamp-1 text-[11px] leading-5 text-slate-600" title={sharePitch || undefined}>
-                    {sharePitch || "登录后自动生成含专属链接的推广话术，一键复制搭配海报转发。"}
+                  <p className="mt-1.5 line-clamp-2 text-xs leading-5 text-slate-600" title={sharePitch || undefined}>
+                    {sharePitch || "登录后将自动生成包含您专属注册链接的推广话术，一键复制即可搭配左侧二维码海报转发至微信群、朋友圈或社群。"}
                   </p>
                 </div>
               </div>
 
-              {/* 核心推广数据 4 联卡 */}
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <MetricTile
-                  label="邀请注册"
-                  value={loading ? "--" : (data?.stats?.registrations?.value ?? 0)}
-                  icon={Users}
-                />
-                <MetricTile
-                  label="有效返佣订单"
-                  value={loading ? "--" : (data?.stats?.qualifiedOrderCount ?? 0)}
-                  icon={ShoppingBag}
-                />
-                <MetricTile
-                  label="有效成交额"
-                  value={loading ? "--" : formatMoney(data?.stats?.qualifiedOrderAmount ?? 0)}
-                  icon={CreditCard}
-                />
-                <MetricTile
-                  label="固定返佣率"
-                  value="3.00%"
-                  icon={Percent}
-                  highlight
-                />
+              {/* 右翼：2×2 饱满核心数据仪表盘 */}
+              <div className="grid grid-cols-2 gap-2.5">
+                {[
+                  {
+                    label: "邀请注册",
+                    value: loading ? "--" : String(data?.stats?.registrations?.value ?? 0),
+                    suffix: "人",
+                    icon: Users,
+                    highlight: false,
+                  },
+                  {
+                    label: "有效返佣订单",
+                    value: loading ? "--" : String(data?.stats?.qualifiedOrderCount ?? 0),
+                    suffix: "笔",
+                    icon: ShoppingBag,
+                    highlight: false,
+                  },
+                  {
+                    label: "有效成交额",
+                    value: loading ? "--" : formatMoney(data?.stats?.qualifiedOrderAmount ?? 0),
+                    suffix: "",
+                    icon: CreditCard,
+                    highlight: false,
+                  },
+                  {
+                    label: "固定返佣率",
+                    value: "3.00%",
+                    suffix: "",
+                    icon: Percent,
+                    highlight: true,
+                  },
+                ].map(({ label, value, suffix, icon: Icon, highlight }) => (
+                  <div
+                    key={label}
+                    className={cn(
+                      "flex flex-col justify-between rounded-2xl border p-3.5 shadow-2xs transition-colors",
+                      highlight
+                        ? "border-orange-200/90 bg-gradient-to-br from-orange-50/90 via-[#fff7ed] to-white"
+                        : "border-orange-100/90 bg-white/90 hover:border-orange-200/80"
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-slate-500">{label}</span>
+                      <span
+                        className={cn(
+                          "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg",
+                          highlight ? "bg-orange-100/90 text-primary" : "bg-orange-50 text-primary/80"
+                        )}
+                      >
+                        <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                      </span>
+                    </div>
+                    <div className="mt-2 flex items-baseline gap-1">
+                      <span
+                        className={cn(
+                          "text-xl font-extrabold tracking-tight tabular-nums",
+                          highlight ? "text-primary" : "text-slate-950"
+                        )}
+                      >
+                        {value}
+                      </span>
+                      {suffix && !loading ? (
+                        <span className="text-[11px] font-medium text-slate-400">{suffix}</span>
+                      ) : null}
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
 
-            {/* B. 佣金结算与门槛进度 */}
-            <div className="space-y-2 border-t border-orange-100/80 pt-3">
+            {/* 3. 佣金结算与门槛进度条 */}
+            <div className="rounded-2xl border border-orange-200/75 bg-gradient-to-r from-[#fffaf3] via-white to-[#fff5e8] p-3.5 shadow-2xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-orange-100/75 text-primary">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-orange-100/85 text-primary">
                     <Wallet className="h-3.5 w-3.5" />
                   </span>
-                  <h2 className="text-sm font-bold text-slate-950">佣金结算</h2>
-                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200/70">
-                    仅转入本站余额
+                  <h3 className="text-sm font-bold text-slate-950">佣金结算与转入进度</h3>
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200/80">
+                    仅转入本站余额 · 0 手续费
                   </span>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-                  <span className="rounded-md bg-orange-50/80 px-2 py-0.5 font-medium text-slate-700">
+                <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                  <span className="rounded-lg border border-orange-100 bg-white/90 px-2.5 py-0.5 font-medium text-slate-600">
                     商品返佣 <strong className="text-primary">3%</strong>
                   </span>
-                  <span className="rounded-md bg-slate-100/80 px-2 py-0.5 text-slate-500">
+                  <span className="rounded-lg border border-slate-200/80 bg-slate-50/90 px-2.5 py-0.5 text-slate-500">
                     充值提佣 暂未开放
                   </span>
                 </div>
               </div>
 
-              <div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+              <div className="mt-3 grid gap-2.5 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:items-stretch">
                 <div className="grid grid-cols-3 gap-2">
-                  <div className={cn(glass.inset, "rounded-xl px-2.5 py-2")}>
-                    <div className="text-[11px] text-slate-500">待结算</div>
-                    <div className="mt-0.5 text-sm font-bold tabular-nums text-slate-900">
+                  <div className="flex flex-col justify-between rounded-xl border border-orange-100/85 bg-white/95 px-3 py-2.5">
+                    <div className="text-[11px] font-medium text-slate-500">待结算</div>
+                    <div className="mt-1 text-base font-extrabold tabular-nums text-slate-900">
                       {loading ? "--" : formatMoney(pendingCommission)}
                     </div>
                   </div>
-                  <div className={cn(glass.inset, "rounded-xl px-2.5 py-2")}>
-                    <div className="text-[11px] text-slate-500">累计已转入</div>
-                    <div className="mt-0.5 text-sm font-bold tabular-nums text-slate-900">
+                  <div className="flex flex-col justify-between rounded-xl border border-orange-100/85 bg-white/95 px-3 py-2.5">
+                    <div className="text-[11px] font-medium text-slate-500">累计已转入</div>
+                    <div className="mt-1 text-base font-extrabold tabular-nums text-slate-900">
                       {loading ? "--" : formatMoney(withdrawnCommission)}
                     </div>
                   </div>
-                  <div className={cn(glass.inset, "rounded-xl border-orange-200/80 bg-orange-50/55 px-2.5 py-2")}>
-                    <div className="text-[11px] font-medium text-primary">可转余额</div>
-                    <div className="mt-0.5 text-sm font-bold tabular-nums text-primary">
+                  <div className="flex flex-col justify-between rounded-xl border border-orange-200/90 bg-orange-50/75 px-3 py-2.5">
+                    <div className="text-[11px] font-semibold text-primary">可转余额</div>
+                    <div className="mt-1 text-base font-extrabold tabular-nums text-primary">
                       {loading ? "--" : formatMoney(availableCommission)}
                     </div>
                   </div>
                 </div>
 
-                <div className="flex flex-col justify-center rounded-xl border border-orange-100/90 bg-white/80 px-3 py-2">
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="font-medium text-slate-600">最低转入余额门槛进度</span>
-                    <span className="font-semibold tabular-nums text-primary">
+                <div className="flex flex-col justify-center rounded-xl border border-orange-100/90 bg-white/95 px-3.5 py-2.5">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-slate-700">最低转入余额门槛进度</span>
+                    <span className="font-bold tabular-nums text-primary">
                       {formatMoney(availableCommission)} / {formatMoney(minTransferAmount)} ({progressPct}%)
                     </span>
                   </div>
-                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-orange-100">
+                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-orange-100/90">
                     <div
                       className="h-full rounded-full bg-gradient-to-r from-[#ea580c] to-[#fb923c] transition-all duration-500"
                       style={{ width: `${progressPct}%` }}
                     />
                   </div>
-                  <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                  <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-slate-500">
                     <span className="truncate">
                       {canTransfer
-                        ? "已达门槛，可随时一键转入本站账户余额"
-                        : `还差 ${formatMoney(shortfallAmount)} 即可一键转入本站账户余额（即时到账）`}
+                        ? "已达到最低转入门槛，可随时一键转入本站账户余额"
+                        : `还差 ${formatMoney(shortfallAmount)} 即可一键转入本站账户余额（即时到账，无手续费）`}
                     </span>
                     {canTransfer ? (
                       <button
@@ -709,48 +756,57 @@ export default function PromotionPage() {
               </div>
             </div>
 
-            {/* C. 推广流程与返佣规则（紧凑集成在同框下半区） */}
-            <div className="space-y-2 border-t border-orange-100/80 pt-3">
+            {/* 4. 推广流程与返佣规则（flex-1 自然饱满撑开，零尴尬留白） */}
+            <div className="flex flex-1 flex-col justify-between gap-3 rounded-2xl border border-orange-100/90 bg-white/85 p-3.5 shadow-2xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-orange-100/75 text-primary">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-orange-100/80 text-primary">
                     <ShieldCheck className="h-3.5 w-3.5" />
                   </span>
-                  <h2 className="text-sm font-bold text-slate-950">推广流程与返佣规则</h2>
+                  <h3 className="text-sm font-bold text-slate-950">推广流程与返佣规则</h3>
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                  {[
-                    { step: "01", title: "分享海报或链接" },
-                    { step: "02", title: "好友扫码注册" },
-                    { step: "03", title: "有效下单返 3%" },
-                  ].map((item) => (
-                    <span
-                      key={item.step}
-                      className="inline-flex items-center gap-1 rounded-lg border border-orange-100/90 bg-orange-50/55 px-2 py-0.5 text-slate-700"
-                    >
-                      <span className="font-mono text-[10px] font-bold text-primary">{item.step}</span>
-                      <span className="font-medium">{item.title}</span>
-                    </span>
-                  ))}
-                </div>
+                <span className="text-[11px] text-slate-400">订单支付后自动核算</span>
               </div>
 
-              <ol className="grid gap-x-4 gap-y-1.5 text-[11px] leading-[18px] text-slate-600 lg:grid-cols-2">
-                <li className="flex items-start gap-1.5">
+              {/* 3 步流程卡片 */}
+              <div className="grid gap-2.5 sm:grid-cols-3">
+                {[
+                  { step: "01", title: "分享海报或链接", desc: "右键复制或下载含码高清海报" },
+                  { step: "02", title: "好友扫码注册", desc: "系统自动永久绑定推荐关系" },
+                  { step: "03", title: "有效下单返 3%", desc: "满额即可一键转入本站余额" },
+                ].map((item) => (
+                  <div
+                    key={item.step}
+                    className="rounded-xl border border-orange-100/90 bg-gradient-to-br from-orange-50/60 to-white px-3 py-2.5"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <span className="rounded-md bg-primary/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-primary">
+                        {item.step}
+                      </span>
+                      <span className="text-xs font-bold text-slate-800">{item.title}</span>
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-500">{item.desc}</p>
+                  </div>
+                ))}
+              </div>
+
+              {/* 2×2 规则明细微卡 */}
+              <ol className="grid gap-2 text-xs leading-5 text-slate-600 sm:grid-cols-2">
+                <li className="flex items-start gap-2 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2">
                   <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-orange-100 text-[10px] font-bold text-primary">1</span>
-                  <span>每个注册账户拥有唯一专属邀请码，好友通过链接或海报二维码注册后永久绑定推广关系。</span>
+                  <span>每个注册账户拥有唯一固定邀请码，好友通过链接或海报二维码注册后永久绑定推广关系。</span>
                 </li>
-                <li className="flex items-start gap-1.5">
+                <li className="flex items-start gap-2 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2">
                   <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-orange-100 text-[10px] font-bold text-primary">2</span>
-                  <span>返佣固定 <strong className="text-slate-900">3.00%</strong>，仅限 <strong className="text-slate-900">「数字 / 社媒账号」</strong> 与 <strong className="text-slate-900">「国际 SIM 卡（除 SIM 卡服务外）」</strong> 有效支付订单。</span>
+                  <span>返佣固定 <strong className="text-slate-900">3.00%</strong>，仅针对 <strong className="text-slate-900">「数字 / 社媒账号」</strong> 与 <strong className="text-slate-900">「国际 SIM 卡（除 SIM 卡服务外）」</strong> 有效支付订单。</span>
                 </li>
-                <li className="flex items-start gap-1.5">
+                <li className="flex items-start gap-2 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2">
                   <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-orange-100 text-[10px] font-bold text-primary">3</span>
                   <span>AI 会员充值、礼品卡 / 充值卡、账号充值及 SIM 卡服务不计入推广返佣。</span>
                 </li>
-                <li className="flex items-start gap-1.5">
+                <li className="flex items-start gap-2 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2">
                   <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-orange-100 text-[10px] font-bold text-primary">4</span>
-                  <span>返佣<strong className="text-slate-900">仅支持转入本站账户余额</strong>（满 {formatMoney(minTransferAmount)} 一键即时到账），订单退款、取消或刷佣将自动撤销返佣。</span>
+                  <span>推广返佣<strong className="text-slate-900">仅支持转入本站账户余额</strong>（满 {formatMoney(minTransferAmount)} 一键即时到账），退款、取消或刷佣将自动撤销返佣。</span>
                 </li>
               </ol>
             </div>
