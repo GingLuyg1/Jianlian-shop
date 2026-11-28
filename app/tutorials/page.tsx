@@ -56,6 +56,7 @@ const GeminiTutorial = dynamic(() => import("@/components/account/GeminiTutorial
 const GeminiStudentDiscountTutorial = dynamic(() => import("@/components/account/GeminiStudentDiscountTutorial"), { ssr: false, loading: tutorialLoading });
 const AppleIdTutorial = dynamic(() => import("@/components/account/AppleIdTutorial"), { ssr: false, loading: tutorialLoading });
 const AppleIdVerifyFailedTutorial = dynamic(() => import("@/components/account/AppleIdVerifyFailedTutorial"), { ssr: false, loading: tutorialLoading });
+const AppleIdGiftCardSubFailedTutorial = dynamic(() => import("@/components/account/AppleIdGiftCardSubFailedTutorial"), { ssr: false, loading: tutorialLoading });
 const GoogleRegionTutorial = dynamic(() => import("@/components/account/GoogleRegionTutorial"), { ssr: false, loading: tutorialLoading });
 const GoogleQrSmsTutorial = dynamic(() => import("@/components/account/GoogleQrSmsTutorial"), { ssr: false, loading: tutorialLoading });
 const GoogleAppealTutorial = dynamic(() => import("@/components/account/GoogleAppealTutorial"), { ssr: false, loading: tutorialLoading });
@@ -127,7 +128,7 @@ const serviceRules = [
 const tutorialTopics = [
   { id: "required", label: "使用必读", title: "使用必读", description: "", icon: BookOpen, keywords: ["购买与交付指南", "服务说明", ...steps.flatMap(item => [item.title, item.text]), ...notices, ...serviceRules.flatMap(item => [item.title, item.text])] },
   { id: "binance", label: "币安教程", title: "币安 · USDT 交易教程", description: "", icon: BinanceWireframeIcon, keywords: ["Binance", "BEP20", "安卓", "iPhone", "Apple", "注册", "邀请码", "JIANLIAN", "购买 USDT", "提现", "支付", "收款地址", "网络手续费"] },
-  { id: "apple-id", label: "Apple ID", title: "Apple ID 使用教程", description: "", icon: AppleWireframeIcon, keywords: ["苹果 ID", "苹果ID", "卡密", "密保", "生日", "格式 A", "格式 B", "格式 C", "iCloud", "验证失败", "发生未知错误", "未知错误", "双重认证", "2FA", "受信任电话号码", "账户已锁定", "App Store 登录失败", "登录验证失败解决", ...appleChapters.map(([, label]) => label)] },
+  { id: "apple-id", label: "Apple ID", title: "Apple ID 使用教程", description: "", icon: AppleWireframeIcon, keywords: ["苹果 ID", "苹果ID", "卡密", "密保", "生日", "格式 A", "格式 B", "格式 C", "iCloud", "验证失败", "发生未知错误", "未知错误", "双重认证", "2FA", "受信任电话号码", "账户已锁定", "App Store 登录失败", "登录验证失败解决", "礼品卡", "订阅失败", "礼品卡订阅失败解决", "你的购买无法完成", "Your Purchase Could Not Be Completed", "Live Chat", "苹果客服", "购买限制", "风控解锁", ...appleChapters.map(([, label]) => label)] },
   { id: "giffgaff", label: "Giffgaff", title: "Giffgaff 教程", description: "", icon: GiffgaffWireframeIcon, keywords: ["英国", "SIM", "激活", "保号", "移动数据", "漫游", "120KB", "流量", "余额", "eSIM", "实体卡"] },
   { id: "haha-sim", label: "Haha SIM", title: "Haha SIM 实体卡激活与保号教程", description: "首次插卡、漫游设置、官方 App、故障排查与实名登记。", icon: HahaSimWireframeIcon, keywords: ["Haha", "haha SIM", "haha Travel", "实体卡", "激活", "数据漫游", "ICCID", "短信", "APN", "实名", "保号", "香港", "中港澳"] },
   { id: "one-nz", label: "One NZ", title: "新西兰 One NZ SIM 卡教程", description: "0月租、免费收短信、国内5G漫游防扣费与保号指南", icon: OneNzWireframeIcon, keywords: ["One NZ", "OneNZ", "新西兰", "已激活使用与账户绑定教程", "SIM 卡使用指南与常见问题", "Vodafone", "沃达丰", "激活", "0月租", "短信免费", "mytype", "mynum", "521", "充值保号", "iMessage", "关闭数据漫游"] },
@@ -177,7 +178,7 @@ function getTutorialTitleMeta({
   twitterGuide,
   googleGuide,
 }: {
-  appleGuide: "usage" | "verify-failed";
+  appleGuide: "usage" | "verify-failed" | "giftcard-purchase-failed";
   googleGuide: "qr-sms" | "region" | "appeal" | "student-discount";
   topicId: string;
   giffgaffGuide: "activation" | "keeper";
@@ -290,6 +291,13 @@ function getTutorialTitleMeta({
           mainTitle: "Apple ID 使用教程",
           subTitle: "登录验证失败与双重认证解决",
           desc: "App Store 登录提示「验证失败 · 发生未知错误」的原因排查与官网绑定受信任手机号开启双重认证全步骤",
+        };
+      }
+      if (appleGuide === "giftcard-purchase-failed") {
+        return {
+          mainTitle: "Apple ID 使用教程",
+          subTitle: "礼品卡订阅失败解决",
+          desc: "Apple ID 充值礼品卡后订阅提示「你的购买无法完成」的风控原因、6 步英文 Live Chat 官方解锁流程与常见问答",
         };
       }
       return {
@@ -504,7 +512,7 @@ function TutorialsPageContent() {
   const [selected, setSelected] = useState<(typeof tutorialTopics)[number]["id"]>("required");
   const [expandAllOpen, setExpandAllOpen] = useState(false);
   const [appleTreeOpen, setAppleTreeOpen] = useState(false);
-  const [appleGuide, setAppleGuide] = useState<"usage" | "verify-failed">("usage");
+  const [appleGuide, setAppleGuide] = useState<"usage" | "verify-failed" | "giftcard-purchase-failed">("usage");
   const [giffgaffTreeOpen, setGiffgaffTreeOpen] = useState(false);
   const [giffgaffGuide, setGiffgaffGuide] = useState<"activation" | "keeper">("activation");
   const [oneNzTreeOpen, setOneNzTreeOpen] = useState(false);
@@ -541,6 +549,12 @@ function TutorialsPageContent() {
       setSelected("apple-id");
       setAppleTreeOpen(true);
       setAppleGuide("verify-failed");
+      return;
+    }
+    if (paramGuide === "giftcard-purchase-failed") {
+      setSelected("apple-id");
+      setAppleTreeOpen(true);
+      setAppleGuide("giftcard-purchase-failed");
       return;
     }
     if (paramGuide === "usage" && paramTopic === "apple-id") {
@@ -693,12 +707,13 @@ function TutorialsPageContent() {
                 {[
                   { guide: "usage", label: "使用与改密指南" },
                   { guide: "verify-failed", label: "登录验证失败解决" },
+                  { guide: "giftcard-purchase-failed", label: "礼品卡订阅失败解决" },
                 ].map((item) => (
                   <button
                     key={item.guide}
                     type="button"
                     onClick={() => {
-                      setAppleGuide(item.guide as "usage" | "verify-failed");
+                      setAppleGuide(item.guide as "usage" | "verify-failed" | "giftcard-purchase-failed");
                       resetScroll();
                     }}
                     className={`inline-flex shrink-0 items-center rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors ${
@@ -920,7 +935,7 @@ function TutorialsPageContent() {
                 {(id === "apple-id" || id === "giffgaff" || id === "one-nz" || id === "chatgpt-guide" || id === "twitter" || id === "google-region") && <span className={isMobile ? "inline" : "hidden md:inline"}><ChevronDown className={tutorial.chevron} aria-hidden="true" /></span>}
               </button>;
               if (id === "apple-id") {
-                return <Collapsible.Root key={id} asChild open={showApple && appleTreeOpen} onOpenChange={setAppleTreeOpen}><div className={`${tutorial.treeItem} min-w-0 ${isMobile ? "!col-span-2" : ""}`}><Collapsible.Trigger asChild>{button}</Collapsible.Trigger><Collapsible.Content className={tutorial.tree}><nav aria-label="Apple ID 教程目录" className={`${tutorial.appleContents} ${tutorial.subtopics}`} data-guide={appleGuide}><span aria-hidden="true" className={`${sidebar.indicator} ${tutorial.subtopicIndicator}`} data-ready="true" data-visible="true" />{renderSubGuideButton("apple-usage", "使用与改密指南", "使用与改密指南", appleGuide === "usage", () => setAppleGuide("usage"))}{renderSubGuideButton("apple-verify-failed", "登录验证失败解决", "登录验证失败与双重认证解决", appleGuide === "verify-failed", () => setAppleGuide("verify-failed"))}</nav></Collapsible.Content></div></Collapsible.Root>;
+                return <Collapsible.Root key={id} asChild open={showApple && appleTreeOpen} onOpenChange={setAppleTreeOpen}><div className={`${tutorial.treeItem} min-w-0 ${isMobile ? "!col-span-2" : ""}`}><Collapsible.Trigger asChild>{button}</Collapsible.Trigger><Collapsible.Content className={tutorial.tree}><nav aria-label="Apple ID 教程目录" className={`${tutorial.appleContents} ${tutorial.subtopics}`} data-guide={appleGuide}><span aria-hidden="true" className={`${sidebar.indicator} ${tutorial.subtopicIndicator}`} data-ready="true" data-visible="true" />{renderSubGuideButton("apple-usage", "使用与改密指南", "使用与改密指南", appleGuide === "usage", () => setAppleGuide("usage"))}{renderSubGuideButton("apple-verify-failed", "登录验证失败解决", "登录验证失败与双重认证解决", appleGuide === "verify-failed", () => setAppleGuide("verify-failed"))}{renderSubGuideButton("apple-giftcard-purchase-failed", "礼品卡订阅失败解决", "Apple ID 礼品卡订阅失败解决方案", appleGuide === "giftcard-purchase-failed", () => setAppleGuide("giftcard-purchase-failed"))}</nav></Collapsible.Content></div></Collapsible.Root>;
               }
               if (id === "giffgaff") {
                 return <Collapsible.Root key={id} asChild open={showGiffgaff && giffgaffTreeOpen} onOpenChange={setGiffgaffTreeOpen}><div className={`${tutorial.treeItem} min-w-0 ${isMobile ? "!col-span-2" : ""}`}><Collapsible.Trigger asChild>{button}</Collapsible.Trigger><Collapsible.Content className={tutorial.tree}><nav aria-label="Giffgaff 教程目录" className={`${tutorial.appleContents} ${tutorial.subtopics}`} data-guide={giffgaffGuide}><span aria-hidden="true" className={`${sidebar.indicator} ${tutorial.subtopicIndicator}`} data-ready="true" data-visible="true" />{renderSubGuideButton("giffgaff-activation", "实体卡激活与使用", "实体卡激活与使用", giffgaffGuide === "activation", () => setGiffgaffGuide("activation"))}{renderSubGuideButton("giffgaff-keeper", "保号助手", "保号助手", giffgaffGuide === "keeper", () => setGiffgaffGuide("keeper"))}</nav></Collapsible.Content></div></Collapsible.Root>;
@@ -1033,7 +1048,7 @@ function TutorialsPageContent() {
         >
           <div key={matchingTopics.length ? `${topic.id}-${showApple ? appleGuide : showGiffgaff ? giffgaffGuide : showOneNz ? oneNzGuide : topic.id === "chatgpt-guide" ? chatgptGuide : showGoogle ? googleGuide : showTwitter ? twitterGuide : ""}` : "empty"} className={tutorial.topicEnter}>
           <TutorialContentErrorBoundary resetKey={`${topic.id}-${appleGuide}-${giffgaffGuide}-${oneNzGuide}-${chatgptGuide}-${googleGuide}-${twitterGuide}`}>
-          {!matchingTopics.length ? <div className="flex h-full min-h-[220px] flex-col items-center justify-center gap-4 text-center"><p className="font-medium text-slate-700">暂无匹配教程</p><p className="max-w-full break-words text-sm text-slate-500">没有找到与“{search.trim()}”相关的内容。</p><Button variant="outline" onClick={() => { setSearch(""); resetScroll(); }}>清空搜索</Button></div> : topic.id === "binance" ? <BinanceTutorial /> : topic.id === "apple-id" ? (appleGuide === "verify-failed" ? <AppleIdVerifyFailedTutorial onSwitchToUsage={() => { setAppleGuide("usage"); resetScroll(); }} /> : <AppleIdTutorial onSwitchToVerifyFailed={() => { setAppleGuide("verify-failed"); resetScroll(); }} />) : topic.id === "giffgaff" ? giffgaffGuide === "activation" ? <GiffgaffActivationTutorial /> : <GiffgaffTutorial /> : topic.id === "haha-sim" ? <HahaSimTutorial /> : topic.id === "one-nz" ? <OneNzTutorial activeSection={oneNzGuide} onSelectSection={setOneNzGuide} /> : topic.id === "chatgpt-guide" ? <ChatGptAccountGuideTutorial activeSection={chatgptGuide} onSelectSection={setChatgptGuide} /> : topic.id === "gemini" ? <GeminiTutorial onGoToGoogleRegion={() => { setSelected("google-region"); setSearch(""); setGoogleTreeOpen(true); setGoogleGuide("region"); setAppleTreeOpen(false); setGiffgaffTreeOpen(false); setOneNzTreeOpen(false); setChatgptTreeOpen(false); setTwitterTreeOpen(false); resetScroll(); }} /> : topic.id === "google-region" ? (googleGuide === "qr-sms" ? <GoogleQrSmsTutorial /> : googleGuide === "appeal" ? <GoogleAppealTutorial onSwitchToQrSms={() => { setGoogleGuide("qr-sms"); resetScroll(); }} onSwitchToRegion={() => { setGoogleGuide("region"); resetScroll(); }} /> : googleGuide === "student-discount" ? <GeminiStudentDiscountTutorial onGoToGoogleRegion={() => { setGoogleGuide("region"); resetScroll(); }} /> : <GoogleRegionTutorial onSwitchToQrSms={() => { setGoogleGuide("qr-sms"); resetScroll(); }} />) : topic.id === "facebook" ? <FacebookTutorial /> : topic.id === "twitter" ? <TwitterTutorial activeSection={twitterGuide} onSelectSection={setTwitterGuide} /> : topic.id === "rakuten-mobile" ? <RakutenMobileTutorial /> : (
+          {!matchingTopics.length ? <div className="flex h-full min-h-[220px] flex-col items-center justify-center gap-4 text-center"><p className="font-medium text-slate-700">暂无匹配教程</p><p className="max-w-full break-words text-sm text-slate-500">没有找到与“{search.trim()}”相关的内容。</p><Button variant="outline" onClick={() => { setSearch(""); resetScroll(); }}>清空搜索</Button></div> : topic.id === "binance" ? <BinanceTutorial /> : topic.id === "apple-id" ? (appleGuide === "verify-failed" ? <AppleIdVerifyFailedTutorial onSwitchToUsage={() => { setAppleGuide("usage"); resetScroll(); }} /> : appleGuide === "giftcard-purchase-failed" ? <AppleIdGiftCardSubFailedTutorial onSwitchToUsage={() => { setAppleGuide("usage"); resetScroll(); }} onSwitchToVerifyFailed={() => { setAppleGuide("verify-failed"); resetScroll(); }} /> : <AppleIdTutorial onSwitchToVerifyFailed={() => { setAppleGuide("verify-failed"); resetScroll(); }} />) : topic.id === "giffgaff" ? giffgaffGuide === "activation" ? <GiffgaffActivationTutorial /> : <GiffgaffTutorial /> : topic.id === "haha-sim" ? <HahaSimTutorial /> : topic.id === "one-nz" ? <OneNzTutorial activeSection={oneNzGuide} onSelectSection={setOneNzGuide} /> : topic.id === "chatgpt-guide" ? <ChatGptAccountGuideTutorial activeSection={chatgptGuide} onSelectSection={setChatgptGuide} /> : topic.id === "gemini" ? <GeminiTutorial onGoToGoogleRegion={() => { setSelected("google-region"); setSearch(""); setGoogleTreeOpen(true); setGoogleGuide("region"); setAppleTreeOpen(false); setGiffgaffTreeOpen(false); setOneNzTreeOpen(false); setChatgptTreeOpen(false); setTwitterTreeOpen(false); resetScroll(); }} /> : topic.id === "google-region" ? (googleGuide === "qr-sms" ? <GoogleQrSmsTutorial /> : googleGuide === "appeal" ? <GoogleAppealTutorial onSwitchToQrSms={() => { setGoogleGuide("qr-sms"); resetScroll(); }} onSwitchToRegion={() => { setGoogleGuide("region"); resetScroll(); }} /> : googleGuide === "student-discount" ? <GeminiStudentDiscountTutorial onGoToGoogleRegion={() => { setGoogleGuide("region"); resetScroll(); }} /> : <GoogleRegionTutorial onSwitchToQrSms={() => { setGoogleGuide("qr-sms"); resetScroll(); }} />) : topic.id === "facebook" ? <FacebookTutorial /> : topic.id === "twitter" ? <TwitterTutorial activeSection={twitterGuide} onSelectSection={setTwitterGuide} /> : topic.id === "rakuten-mobile" ? <RakutenMobileTutorial /> : (
             <RequiredReadingTutorial
               onSelectTopic={(targetId) => {
                 setSelected(targetId);

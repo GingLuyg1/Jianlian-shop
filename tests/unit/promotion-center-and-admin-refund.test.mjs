@@ -209,6 +209,37 @@ test("Apple ID verify-failed guide is wired into tutorials with 5 clean local as
   assert.match(css, /data-guide=verify-failed/);
 });
 
+test("Apple ID giftcard subscription-failed guide is wired into tutorials with 11 watermark-free local assets and zero third-party branding", () => {
+  const guide = file("components/account/AppleIdGiftCardSubFailedTutorial.tsx");
+  const tutorialsPage = file("app/tutorials/page.tsx");
+  const css = file("components/account/TutorialsGlass.module.css");
+
+  const expectedAssets = [
+    "apple-giftcard-01-error.png",
+    "apple-giftcard-02-us-lang.png",
+    "apple-giftcard-03-region-switch.png",
+    "apple-giftcard-04-appstore.png",
+    "apple-giftcard-05-subs-purchases.png",
+    "apple-giftcard-06-unable-purchase.png",
+    "apple-giftcard-07-get-more-help.png",
+    "apple-giftcard-08-live-chat.png",
+    "apple-giftcard-09-contact-form.png",
+    "apple-giftcard-10-chat-1.png",
+    "apple-giftcard-11-chat-2.png",
+  ];
+  for (const name of expectedAssets) {
+    assert.equal(existsSync(join(process.cwd(), "public", "assets", "tutorials", "apple-id", name)), true, `Missing asset: ${name}`);
+    assert.match(guide, new RegExp(name.replace(".", "\\.")));
+  }
+  assert.doesNotMatch(guide, /掘金|code_Bo|juejin|zhihu|PockytShop|b23\.tv/i);
+  assert.match(guide, /https:\/\/getsupport\.apple\.com\/solutions/);
+  assert.match(guide, /https:\/\/support\.apple\.com\//);
+  assert.match(guide, /data-testid="copy-apple-support-template"/);
+  assert.match(tutorialsPage, /AppleIdGiftCardSubFailedTutorial/);
+  assert.match(tutorialsPage, /礼品卡订阅失败解决/);
+  assert.match(css, /data-guide=giftcard-purchase-failed/);
+});
+
 test("help center and my-account storefront pages share smooth enter/exit route transition", () => {
   const transitionMod = file("lib/motion/storefront-page-transition.ts");
   const layout = file("components/layout/PublicLayout.tsx");
