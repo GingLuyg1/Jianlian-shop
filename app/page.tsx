@@ -105,28 +105,28 @@ const highlights = [
 
 const NAIFUAIR_PROMO_VARIANTS = [
   {
-    id: "temple",
+    id: "sunset-balcony",
     image: "/assets/banners/naifuair-hero-banner.webp",
     width: 2048,
-    height: 508,
-    objectClassName: "object-[16%_center] sm:object-center",
-    alt: "奶芙云 · NaifuAir — 超便宜低价高速机场（神殿长阶版）",
+    height: 682,
+    objectClassName: "object-[68%_38%] sm:object-[center_38%]",
+    alt: "奶芙云 · NaifuAir — 高速机场 · Tk专线 · Claude环境（暮色露台版）",
   },
   {
-    id: "night-city",
+    id: "palace-steps",
     image: "/assets/banners/naifuair-hero-banner-2.webp",
     width: 2048,
-    height: 896,
-    objectClassName: "object-[18%_28%] sm:object-[center_30%]",
-    alt: "奶芙云 · NaifuAir — 超便宜低价高速机场（星空都市版）",
+    height: 686,
+    objectClassName: "object-[78%_28%] sm:object-[center_26%]",
+    alt: "奶芙云 · NaifuAir — 高速机场 · Tk专线 · Claude环境（圣殿长阶版）",
   },
   {
     id: "rain-field",
     image: "/assets/banners/naifuair-hero-banner-3.webp",
     width: 2048,
-    height: 418,
-    objectClassName: "object-[84%_center] sm:object-center",
-    alt: "奶芙云 · NaifuAir — 超便宜低价高速机场（雨境版）",
+    height: 698,
+    objectClassName: "object-[75%_28%] sm:object-[center_26%]",
+    alt: "奶芙云 · NaifuAir — 高速机场 · Tk专线 · Claude环境（雨境版）",
   },
 ] as const;
 
@@ -156,7 +156,7 @@ const heroSlides: Array<
   {
     id: "naifuair-promo",
     kind: "banner",
-    title: "奶芙云 · NaifuAir — 超便宜低价高速机场",
+    title: "奶芙云 · NaifuAir — 高速机场 · Tk专线 · Claude环境",
     href: "https://naifuair.com",
     badgeLabel: "访问 naifuair.com",
   },
