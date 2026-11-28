@@ -28,12 +28,11 @@ import ChatGptRechargeMethodComparison from "@/components/products/ChatGptRechar
 
 const resolvedDetailModules = new Map<string, ComponentType<any>>();
 
-function createPreloadableDetail<P extends object>(
+function wrapPreloadableDetail<P extends object>(
   key: string,
   loader: () => Promise<{ default: ComponentType<P> }>,
-  withLoadingCard = false
+  DynamicComp: ComponentType<P>
 ) {
-  const DynamicComp = dynamic(loader, withLoadingCard ? { loading: () => <InlineDetailLoadingCard /> } : undefined);
   const preload = () =>
     resolvedDetailModules.has(key)
       ? Promise.resolve()
@@ -50,25 +49,95 @@ function createPreloadableDetail<P extends object>(
   return Object.assign(DetailRenderer, { preload });
 }
 
-const AirMobileProductDetails = createPreloadableDetail("air-mobile", () => import("@/components/products/details/AirMobileProductDetails"));
-const EncMobileProductDetails = createPreloadableDetail("enc-mobile", () => import("@/components/products/details/EncMobileProductDetails"));
-const EuropeanSimProductDetails = createPreloadableDetail("european-sim", () => import("@/components/products/details/EuropeanSimProductDetails"));
-const OrangeSimProductDetails = createPreloadableDetail("orange-sim", () => import("@/components/products/details/OrangeSimProductDetails"));
-const VodafoneSimProductDetails = createPreloadableDetail("vodafone-sim", () => import("@/components/products/details/VodafoneSimProductDetails"));
-const MovistarSimProductDetails = createPreloadableDetail("movistar-sim", () => import("@/components/products/details/MovistarSimProductDetails"));
-const GiffgaffSimProductDetails = createPreloadableDetail("giffgaff-sim", () => import("@/components/products/details/GiffgaffSimProductDetails"));
-const HahaSimProductDetails = createPreloadableDetail("haha-sim", () => import("@/components/products/details/HahaSimProductDetails"));
-const Lucky2ProductDetails = createPreloadableDetail("lucky2", () => import("@/components/products/details/Lucky2ProductDetails"));
-const OneNzProductDetails = createPreloadableDetail("one-nz", () => import("@/components/products/details/OneNzProductDetails"));
-const RakutenMobileProductDetails = createPreloadableDetail("rakuten-mobile", () => import("@/components/products/details/RakutenMobileProductDetails"));
-const UltraMobileProductDetails = createPreloadableDetail("ultra-mobile", () => import("@/components/products/details/UltraMobileProductDetails"));
-const TMobileProductDetails = createPreloadableDetail("t-mobile", () => import("@/components/products/details/TMobileProductDetails"));
+const AirMobileProductDetails = wrapPreloadableDetail(
+  "air-mobile",
+  () => import("@/components/products/details/AirMobileProductDetails"),
+  dynamic(() => import("@/components/products/details/AirMobileProductDetails"))
+);
+const EncMobileProductDetails = wrapPreloadableDetail(
+  "enc-mobile",
+  () => import("@/components/products/details/EncMobileProductDetails"),
+  dynamic(() => import("@/components/products/details/EncMobileProductDetails"))
+);
+const EuropeanSimProductDetails = wrapPreloadableDetail(
+  "european-sim",
+  () => import("@/components/products/details/EuropeanSimProductDetails"),
+  dynamic(() => import("@/components/products/details/EuropeanSimProductDetails"))
+);
+const OrangeSimProductDetails = wrapPreloadableDetail(
+  "orange-sim",
+  () => import("@/components/products/details/OrangeSimProductDetails"),
+  dynamic(() => import("@/components/products/details/OrangeSimProductDetails"))
+);
+const VodafoneSimProductDetails = wrapPreloadableDetail(
+  "vodafone-sim",
+  () => import("@/components/products/details/VodafoneSimProductDetails"),
+  dynamic(() => import("@/components/products/details/VodafoneSimProductDetails"))
+);
+const MovistarSimProductDetails = wrapPreloadableDetail(
+  "movistar-sim",
+  () => import("@/components/products/details/MovistarSimProductDetails"),
+  dynamic(() => import("@/components/products/details/MovistarSimProductDetails"))
+);
+const GiffgaffSimProductDetails = wrapPreloadableDetail(
+  "giffgaff-sim",
+  () => import("@/components/products/details/GiffgaffSimProductDetails"),
+  dynamic(() => import("@/components/products/details/GiffgaffSimProductDetails"))
+);
+const HahaSimProductDetails = wrapPreloadableDetail(
+  "haha-sim",
+  () => import("@/components/products/details/HahaSimProductDetails"),
+  dynamic(() => import("@/components/products/details/HahaSimProductDetails"))
+);
+const Lucky2ProductDetails = wrapPreloadableDetail(
+  "lucky2",
+  () => import("@/components/products/details/Lucky2ProductDetails"),
+  dynamic(() => import("@/components/products/details/Lucky2ProductDetails"))
+);
+const OneNzProductDetails = wrapPreloadableDetail(
+  "one-nz",
+  () => import("@/components/products/details/OneNzProductDetails"),
+  dynamic(() => import("@/components/products/details/OneNzProductDetails"))
+);
+const RakutenMobileProductDetails = wrapPreloadableDetail(
+  "rakuten-mobile",
+  () => import("@/components/products/details/RakutenMobileProductDetails"),
+  dynamic(() => import("@/components/products/details/RakutenMobileProductDetails"))
+);
+const UltraMobileProductDetails = wrapPreloadableDetail(
+  "ultra-mobile",
+  () => import("@/components/products/details/UltraMobileProductDetails"),
+  dynamic(() => import("@/components/products/details/UltraMobileProductDetails"))
+);
+const TMobileProductDetails = wrapPreloadableDetail(
+  "t-mobile",
+  () => import("@/components/products/details/TMobileProductDetails"),
+  dynamic(() => import("@/components/products/details/TMobileProductDetails"))
+);
 import { isAppleGiftCardProduct } from "@/components/products/details/AppleGiftCardProductDetails";
-const AppleGiftCardProductDetails = createPreloadableDetail("apple-gift-card", () => import("@/components/products/details/AppleGiftCardProductDetails"), true);
+const AppleGiftCardProductDetails = wrapPreloadableDetail(
+  "apple-gift-card",
+  () => import("@/components/products/details/AppleGiftCardProductDetails"),
+  dynamic(() => import("@/components/products/details/AppleGiftCardProductDetails"), {
+    loading: () => <InlineDetailLoadingCard />,
+  })
+);
 import { resolveGiftCardBrand } from "@/components/products/details/gift-card-brand-catalog";
-const BrandGiftCardProductDetails = createPreloadableDetail("brand-gift-card", () => import("@/components/products/details/BrandGiftCardProductDetails"), true);
+const BrandGiftCardProductDetails = wrapPreloadableDetail(
+  "brand-gift-card",
+  () => import("@/components/products/details/BrandGiftCardProductDetails"),
+  dynamic(() => import("@/components/products/details/BrandGiftCardProductDetails"), {
+    loading: () => <InlineDetailLoadingCard />,
+  })
+);
 import { isSimTopupServiceProduct } from "@/components/products/details/SimTopupServiceProductDetails";
-const SimTopupServiceProductDetails = createPreloadableDetail("sim-topup-service", () => import("@/components/products/details/SimTopupServiceProductDetails"), true);
+const SimTopupServiceProductDetails = wrapPreloadableDetail(
+  "sim-topup-service",
+  () => import("@/components/products/details/SimTopupServiceProductDetails"),
+  dynamic(() => import("@/components/products/details/SimTopupServiceProductDetails"), {
+    loading: () => <InlineDetailLoadingCard />,
+  })
+);
 import Link from "next/link";
 import {
   ArrowLeft,
