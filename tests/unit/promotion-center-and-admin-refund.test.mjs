@@ -44,6 +44,8 @@ test("promotion center is exposed in storefront navigation, excludes trend chart
 
   assert.match(promotionPage, /推广中心/);
   assert.match(promotionPage, /PromotionPosterCarousel/);
+  assert.match(promotionPage, /data-testid="promotion-integrated-workbench"/);
+  assert.match(promotionPage, /data-testid="promotion-record-tab-indicator"/);
   assert.match(promotionPage, /\/api\/referrals\/transfer-to-balance/);
   assert.match(promotionPage, /转入本站账户余额/);
   assert.match(promotionPage, /数字\s*\/\s*社媒账号/);
@@ -279,6 +281,7 @@ test("checkout guards topup/PIN products from SIM detail mismatch, protects dark
   assert.doesNotMatch(checkout, /radial-gradient\(circle at/);
   assert.match(modalCss, /width:\s*min\(1520px,\s*calc\(100vw - 60px\)\)/);
   assert.match(file("components/products/AllProductsContent.tsx"), /catalog-placeholder/);
+  assert.match(file("components/products/AllProductsContent.tsx"), /data-testid="all-products-refresh-skeleton"/);
   assert.doesNotMatch(file("components/products/AllProductsContent.tsx"), /RefinedLoadingOrb/);
   assert.match(file("components/layout/PublicTopInfoBar.tsx"), /sm:h-\[52px\]/);
   assert.match(file("components/layout/PublicTopInfoBar.tsx"), /sm:h-\[62px\]/);

@@ -676,11 +676,11 @@ export default function AllProductsContent() {
             </div>
           ) : loading && products.length === 0 ? (
             <div className="mt-3.5 grid min-h-[320px] flex-1 grid-cols-1 content-start gap-2.5 overflow-hidden xl:grid-cols-2" role="status" aria-label="商品列表加载中">
-              {Array.from({ length: 12 }).map((_, idx) => (
+              {Array.from({ length: 20 }).map((_, idx) => (
                 <div
                   key={idx}
                   className="catalog-placeholder flex h-[74px] items-center gap-3 rounded-2xl border border-orange-100/70 px-4"
-                  style={{ animationDelay: `${idx * 45}ms` }}
+                  style={{ animationDelay: `${(idx % 10) * 45}ms` }}
                 >
                   <div className="h-11 w-11 shrink-0 rounded-xl bg-orange-100/55" />
                   <div className="flex-1 space-y-2">
@@ -741,12 +741,17 @@ export default function AllProductsContent() {
           ) : (
             <div className="relative mt-3.5 flex min-h-0 flex-1 flex-col">
               {showOverlayLoader ? (
-                <div className="pointer-events-none absolute inset-0 z-20 grid grid-cols-1 content-start gap-2.5 overflow-hidden rounded-2xl bg-[#fffdfa]/85 xl:grid-cols-2" role="status" aria-label="商品列表刷新中">
-                  {Array.from({ length: 12 }).map((_, idx) => (
+                <div
+                  data-testid="all-products-refresh-skeleton"
+                  className="pointer-events-none absolute inset-0 z-20 grid grid-cols-1 content-start gap-2.5 overflow-hidden rounded-2xl bg-[#fffdfa] xl:grid-cols-2"
+                  role="status"
+                  aria-label="商品列表刷新中"
+                >
+                  {Array.from({ length: 20 }).map((_, idx) => (
                     <div
                       key={idx}
                       className="catalog-placeholder flex h-[74px] items-center gap-3 rounded-2xl border border-orange-100/70 px-4"
-                      style={{ animationDelay: `${idx * 40}ms` }}
+                      style={{ animationDelay: `${(idx % 10) * 40}ms` }}
                     >
                       <div className="h-11 w-11 shrink-0 rounded-xl bg-orange-100/55" />
                       <div className="flex-1 space-y-2">
@@ -763,7 +768,7 @@ export default function AllProductsContent() {
               ref={scrollRef}
               className={cn(
                 "page-turn-enter grid min-h-0 flex-1 grid-cols-1 content-start gap-2.5 overflow-y-auto pr-1 sidebar-scroll scroll-fade-y xl:grid-cols-2",
-                showOverlayLoader && "opacity-45 transition-opacity duration-150",
+                showOverlayLoader && "pointer-events-none opacity-0 transition-opacity duration-100",
                 isMobile && "!overflow-visible !pr-0"
               )}
             >

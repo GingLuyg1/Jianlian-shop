@@ -78,11 +78,9 @@ export default function CheckoutModalSkeleton({
                 <div className="catalog-placeholder mb-3 h-4 w-24 shrink-0 rounded-md border border-orange-100/60 sm:mb-5" />
               ) : null}
 
-              {/* 顶部主图框 + 标题摘要 + 真实白底三列指标框 */}
+              {/* 顶部主图 + 标题 + 价格/库存/发货指标卡 */}
               <div className="grid shrink-0 gap-4 sm:gap-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:items-center">
-                <div className="relative mx-auto aspect-square w-full max-w-[160px] self-center overflow-hidden rounded-[25%] border border-white/90 bg-white/85 shadow-[0_14px_28px_-18px_rgba(15,23,42,0.22)] ring-1 ring-black/[0.04] sm:max-w-[220px]">
-                  <div className="catalog-placeholder h-full w-full" />
-                </div>
+                <div className="catalog-placeholder mx-auto aspect-square w-full max-w-[160px] self-center rounded-[25%] border border-orange-100/75 sm:max-w-[220px]" />
 
                 <div className="min-w-0">
                   <div
@@ -95,14 +93,17 @@ export default function CheckoutModalSkeleton({
                   />
                   <div
                     data-testid="checkout-skeleton-metrics-frame"
-                    className="mt-3.5 grid w-full grid-cols-1 gap-3 rounded-xl border border-border bg-white p-3.5 sm:mt-5 sm:grid-cols-3 sm:gap-4 sm:p-5"
+                    className="mt-3.5 grid w-full grid-cols-3 gap-3 rounded-xl border border-orange-100/75 bg-white/75 p-3.5 sm:mt-5 sm:gap-4 sm:p-5"
                   >
-                    {["商品单价", "商品库存", "商品发货方式"].map((label, i) => (
-                      <div key={label}>
-                        <div className="text-sm text-muted-foreground/70">{label}</div>
+                    {[0, 1, 2].map((i) => (
+                      <div key={i} className="space-y-2.5">
                         <div
-                          className="catalog-placeholder mt-2 h-5 w-24 rounded-md border border-orange-100/65"
-                          style={{ animationDelay: `${100 + i * 40}ms` }}
+                          className="catalog-placeholder h-3.5 w-14 rounded-md border border-orange-100/55"
+                          style={{ animationDelay: `${100 + i * 35}ms` }}
+                        />
+                        <div
+                          className="catalog-placeholder h-4 w-20 rounded-md border border-orange-100/70"
+                          style={{ animationDelay: `${130 + i * 35}ms` }}
                         />
                       </div>
                     ))}
@@ -110,16 +111,29 @@ export default function CheckoutModalSkeleton({
                 </div>
               </div>
 
-              {/* 真实商品详情内容框（空白预加载容器，加载完成后直接覆盖） */}
+              {/* 详情主视觉横幅 */}
               <div
                 data-testid="checkout-skeleton-detail-frame"
-                className="mt-6 flex min-h-[260px] w-full flex-1 flex-col overflow-hidden rounded-2xl border border-border/80 bg-white/88 shadow-2xs sm:mt-8"
-              >
-                <div
-                  className="catalog-placeholder h-full w-full flex-1 opacity-75"
-                  style={{ animationDelay: "160ms" }}
-                />
+                className="catalog-placeholder mt-6 h-[184px] w-full shrink-0 rounded-[18px] border border-orange-100/70 sm:mt-7 sm:h-[208px]"
+                style={{ animationDelay: "180ms" }}
+              />
+
+              {/* 三列特性说明卡片 */}
+              <div className="mt-4 grid shrink-0 grid-cols-1 gap-3.5 sm:grid-cols-3">
+                {[0, 1, 2].map((i) => (
+                  <div
+                    key={i}
+                    className="catalog-placeholder h-[128px] rounded-2xl border border-orange-100/70 sm:h-[140px]"
+                    style={{ animationDelay: `${220 + i * 40}ms` }}
+                  />
+                ))}
               </div>
+
+              {/* 底部正文扩展区，自然填满弹窗下半部分 */}
+              <div
+                className="catalog-placeholder mt-4 min-h-[96px] w-full flex-1 rounded-2xl border border-orange-100/65"
+                style={{ animationDelay: "340ms" }}
+              />
             </div>
           </div>
         </div>
