@@ -299,6 +299,9 @@ test("checkout guards topup/PIN products from SIM detail mismatch, protects dark
   assert.match(globalsCss, /\.detail-scroll-fade/);
   assert.match(globalsCss, /@keyframes product-artwork-pop/);
   assert.match(tutorials, /scroll-fade-y/);
+  assert.match(tutorials, /RequiredReadingTutorial/);
+  assert.match(file("components/account/RequiredReadingTutorial.tsx"), /data-testid="tutorial-required-reading"/);
+  assert.match(file("components/account/RequiredReadingTutorial.tsx"), /data-testid="required-guide-filter-indicator"/);
 
   const accountApi = file("app/account/api/page.tsx");
   const apiDocs = file("components/docs/ApiDocsClient.tsx");
