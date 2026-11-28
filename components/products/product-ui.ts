@@ -44,6 +44,12 @@ export function resolveProductImageSrc(url?: string | null): string {
   if (url === "/assets/giftcard-apple.svg" || url === "/assets/apple-gift-card-icon.svg") {
     return "/assets/apple-gift-card-icon.jpg";
   }
+  if (url === "/assets/giftcard-google-play.png" || url === "/assets/giftcard-google-play.svg") {
+    return "/assets/giftcard-google-play-v2.png";
+  }
+  if (url === "/assets/giftcard-netflix.png" || url === "/assets/giftcard-netflix.svg") {
+    return "/assets/giftcard-netflix-v2.png";
+  }
   if (url.includes("/storage/v1/object/public/product-images/")) {
     const filename = url.split("/").pop();
     if (filename) return `/assets/products/${filename}`;

@@ -18,8 +18,8 @@ export const fallbackCategoriesByPath: Record<string, StorefrontFallbackCategory
   "/products/gift-cards": [
     { slug: "apple-gift-card", name: "Apple 礼品卡", image: "/assets/apple-gift-card-icon.jpg", aliases: ["apple", "app-store", "itunes"] },
     { slug: "steam", name: "Steam 礼品卡", image: "/assets/digital-steam.png", aliases: ["steam-gift-card", "steam 礼品卡"] },
-    { slug: "google-play", name: "Google Play 礼品卡", image: "/assets/giftcard-google-play.png", aliases: ["google-play-gift-card", "google play", "google"] },
-    { slug: "netflix", name: "Netflix 礼品卡", image: "/assets/giftcard-netflix.png", aliases: ["netflix-gift-card", "netflix 礼品卡"] },
+    { slug: "google-play", name: "Google Play 礼品卡", image: "/assets/giftcard-google-play-v2.png", aliases: ["google-play-gift-card", "google play", "google"] },
+    { slug: "netflix", name: "Netflix 礼品卡", image: "/assets/giftcard-netflix-v2.png", aliases: ["netflix-gift-card", "netflix 礼品卡"] },
     { slug: "playstation-gift-card", name: "PlayStation (PSN) 礼品卡", image: "/assets/giftcard-playstation.svg", aliases: ["playstation", "psn", "psn-gift-card"] },
     { slug: "xbox-gift-card", name: "Xbox / Game Pass 礼品卡", image: "/assets/giftcard-xbox.svg", aliases: ["xbox", "xgp", "game-pass"] },
     { slug: "nintendo-gift-card", name: "Nintendo eShop 充值卡", image: "/assets/giftcard-nintendo.svg", aliases: ["nintendo", "eshop", "switch"] },

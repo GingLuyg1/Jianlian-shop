@@ -4375,8 +4375,8 @@ function getProductImage(product: Product) {
   if (name.includes("airbnb") || name.includes("爱彼迎")) return "/assets/giftcard-airbnb.svg";
   if (name.includes("minecraft") || name.includes("我的世界")) return "/assets/giftcard-minecraft.svg";
   if (name.includes("blizzard") || name.includes("战网") || name.includes("暴雪")) return "/assets/giftcard-blizzard.svg";
-  if (name.includes("google play")) return "/assets/giftcard-google-play.png";
-  if (name.includes("netflix") || name.includes("奈飞")) return "/assets/giftcard-netflix.png";
+  if (name.includes("google play")) return "/assets/giftcard-google-play-v2.png";
+  if (name.includes("netflix") || name.includes("奈飞")) return "/assets/giftcard-netflix-v2.png";
   if (product.category === "gift-cards") return "/assets/apple-gift-card-icon.jpg";
   if (name.includes("ultra")) return "/assets/ultra-mobile-icon.svg";
   if (name.includes("one nz") || name.includes("onenz") || product.id === "sim-nz-001") return "/assets/one-nz-card.png";
