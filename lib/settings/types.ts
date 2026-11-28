@@ -85,13 +85,13 @@ export type SiteSettingLog = {
 export const DEFAULT_ANNOUNCEMENT =
   "请牢记域名 www.jianlian.shop，本站不提供任何中国大陆业务。网站出售的商品仅限个人或团体合法电商拓客使用，严禁用于违法犯罪活动。";
 
-export const DEFAULT_SUPPORT_TELEGRAM = "https://t.me/Ezeasl";
+export const DEFAULT_SUPPORT_TELEGRAM = "https://t.me/Efiliil";
 export const DEFAULT_SUPPORT_EMAIL = "Yac0000189@gmail.com";
 export const DEFAULT_SUPPORT_HOURS = "12:00 - 24:00 (GMT+8)";
 export const DEFAULT_SUPPORT_NOTE = "有问题均可留言，客服会在24小时内处理并留言。";
 
 export const DEFAULT_SUPPORT_CONTACT =
-  "Telegram：https://t.me/Ezeasl\nEmail：Yac0000189@gmail.com\n工作时间：12:00 - 24:00 (GMT+8)\n有问题均可留言";
+  "Telegram：https://t.me/Efiliil\nEmail：Yac0000189@gmail.com\n工作时间：12:00 - 24:00 (GMT+8)\n有问题均可留言";
 
 export const DEFAULT_MAINTENANCE_MESSAGE =
   "网站正在维护升级，请稍后再访问。管理员后台和健康检查保持可用。";

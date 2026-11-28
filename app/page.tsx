@@ -81,6 +81,33 @@ const highlights = [
   { title: "交付后核验", desc: "收到账号、卡密或充值结果后及时检查", icon: CheckCircle2 },
 ];
 
+const NAIFUAIR_PROMO_VARIANTS = [
+  {
+    id: "temple",
+    image: "/assets/banners/naifuair-hero-banner.webp",
+    width: 2048,
+    height: 508,
+    objectClassName: "object-[16%_center] sm:object-center",
+    alt: "奶芙云 · NaifuAir — 超便宜低价高速机场（神殿长阶版）",
+  },
+  {
+    id: "night-city",
+    image: "/assets/banners/naifuair-hero-banner-2.webp",
+    width: 2048,
+    height: 896,
+    objectClassName: "object-[18%_28%] sm:object-[center_30%]",
+    alt: "奶芙云 · NaifuAir — 超便宜低价高速机场（星空都市版）",
+  },
+  {
+    id: "rain-field",
+    image: "/assets/banners/naifuair-hero-banner-3.webp",
+    width: 2048,
+    height: 418,
+    objectClassName: "object-[84%_center] sm:object-center",
+    alt: "奶芙云 · NaifuAir — 超便宜低价高速机场（雨境版）",
+  },
+] as const;
+
 const heroSlides: Array<
   | {
       id: string;
@@ -94,7 +121,6 @@ const heroSlides: Array<
       kind: "banner";
       title: string;
       href: string;
-      image: string;
       badgeLabel: string;
     }
 > = [
@@ -110,7 +136,6 @@ const heroSlides: Array<
     kind: "banner",
     title: "奶芙云 · NaifuAir — 超便宜低价高速机场",
     href: "https://naifuair.com",
-    image: "/assets/banners/naifuair-hero-banner.webp",
     badgeLabel: "访问 naifuair.com",
   },
   {
@@ -162,12 +187,32 @@ function HeroCarousel() {
   const [activeIndex, setActiveIndex] = useState(0);
   const [isMoving, setIsMoving] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
+  const [promoVariantIndex, setPromoVariantIndex] = useState(0);
+  const prevActiveIndexRef = useRef(0);
   const heroOuterRef = useRef<HTMLDivElement | null>(null);
   const rafRef = useRef<number | null>(null);
   const nextIndex = (activeIndex + 1) % heroSlides.length;
   const orderedSlides = [heroSlides[activeIndex], heroSlides[nextIndex]];
   const visibleIndex = isMoving ? nextIndex : activeIndex;
   const isBannerVisible = heroSlides[visibleIndex]?.kind === "banner";
+  const activePromoVariant = NAIFUAIR_PROMO_VARIANTS[promoVariantIndex] ?? NAIFUAIR_PROMO_VARIANTS[0];
+
+  useEffect(() => {
+    setPromoVariantIndex(Math.floor(Math.random() * NAIFUAIR_PROMO_VARIANTS.length));
+  }, []);
+
+  useEffect(() => {
+    const prevSlide = heroSlides[prevActiveIndexRef.current];
+    const currSlide = heroSlides[activeIndex];
+    prevActiveIndexRef.current = activeIndex;
+    if (prevSlide?.kind === "banner" && currSlide?.kind !== "banner") {
+      setPromoVariantIndex((current) => {
+        if (NAIFUAIR_PROMO_VARIANTS.length <= 1) return current;
+        const candidates = NAIFUAIR_PROMO_VARIANTS.map((_, idx) => idx).filter((idx) => idx !== current);
+        return candidates[Math.floor(Math.random() * candidates.length)] ?? 0;
+      });
+    }
+  }, [activeIndex]);
 
   useEffect(() => {
     if (isHovered) return;
@@ -308,14 +353,17 @@ function HeroCarousel() {
                 className="group relative block h-full w-1/2 shrink-0 overflow-hidden bg-[#11151d]"
               >
                 <img
-                  src={slide.image}
-                  alt={slide.title}
-                  width={1024}
-                  height={254}
+                  src={activePromoVariant.image}
+                  alt={activePromoVariant.alt}
+                  width={activePromoVariant.width}
+                  height={activePromoVariant.height}
                   loading="eager"
                   decoding="async"
                   draggable={false}
-                  className="h-full w-full object-cover object-left transition-transform duration-500 ease-out group-hover:scale-[1.02] sm:object-center"
+                  className={cn(
+                    "h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.02]",
+                    activePromoVariant.objectClassName
+                  )}
                 />
                 <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent opacity-70 transition-opacity duration-300 group-hover:opacity-45" />
                 <span className="pointer-events-none absolute bottom-3 right-4 z-20 inline-flex items-center gap-1 rounded-full border border-white/25 bg-black/45 px-3 py-1 text-[11px] font-semibold text-white/95 backdrop-blur-md transition-all duration-300 group-hover:border-white/50 group-hover:bg-black/65 sm:bottom-4 sm:right-6 sm:text-xs">

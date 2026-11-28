@@ -66,9 +66,14 @@ test("sidebar keeps all 12 items unclipped with overflow-hidden indicator frame,
   const promotion = file("app/promotion/page.tsx");
   const accountShell = file("components/account/AccountShell.tsx");
 
-  assert.match(sidebar, /h-\[40px\]/);
-  assert.match(sidebarGlass, /height:62px/);
+  assert.match(sidebar, /h-\[46px\]/);
+  assert.match(sidebar, /text-\[15px\]/);
+  assert.match(sidebarGlass, /height:74px/);
   assert.match(slidingCss, /overflow:\s*hidden;/);
+  assert.match(file("components/layout/PublicLayout.tsx"), /const SUPPORT_TELEGRAM_URL = "https:\/\/t\.me\/Efiliil"/);
+  assert.match(file("lib/settings/types.ts"), /export const DEFAULT_SUPPORT_TELEGRAM = "https:\/\/t\.me\/Efiliil"/);
+  assert.doesNotMatch(file("components/layout/PublicLayout.tsx"), /Ezeasl/);
+  assert.doesNotMatch(file("lib/settings/types.ts"), /Ezeasl/);
 
   for (const [name, src] of [
     ["AccountRechargeContent", recharge],
@@ -318,8 +323,15 @@ test("checkout guards topup/PIN products from SIM detail mismatch, protects dark
   assert.match(file("components/layout/PublicTopInfoBar.tsx"), /sm:h-\[62px\]/);
   assert.match(file("app/page.tsx"), /h-\[258px\] xl:h-\[270px\] 2xl:h-\[294px\]/);
   assert.match(file("app/page.tsx"), /href:\s*"https:\/\/naifuair\.com"/);
-  assert.match(file("app/page.tsx"), /naifuair-hero-banner\.webp/);
-  assert.equal(existsSync(join(process.cwd(), "public", "assets", "banners", "naifuair-hero-banner.webp")), true);
+  assert.match(file("app/page.tsx"), /NAIFUAIR_PROMO_VARIANTS/);
+  for (const bannerName of [
+    "naifuair-hero-banner.webp",
+    "naifuair-hero-banner-2.webp",
+    "naifuair-hero-banner-3.webp",
+  ]) {
+    assert.match(file("app/page.tsx"), new RegExp(bannerName.replace(".", "\\.")));
+    assert.equal(existsSync(join(process.cwd(), "public", "assets", "banners", bannerName)), true);
+  }
   assert.match(mall, /activeModalProductId=\{quickCheckoutProduct\}/);
   assert.match(mall, /if \(!activeModalProductId\)[\s\S]{0,60}setSelectedProductId\(""\)/);
   assert.match(modalCss, /section:not\(\[class\*="text-white"\]\):not\(\[class\*="bg-gradient-"\]\)/);

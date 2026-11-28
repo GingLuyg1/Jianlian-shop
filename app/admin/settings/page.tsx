@@ -499,9 +499,9 @@ function ContactSettings({ settings, saving, dirty, onChange, onSave }: Settings
           description="保存后实时同步到商城侧边栏、页脚及移动端右下角「在线客服」弹窗。"
           badge={<LiveBadge />}
         >
-          <Field label="Telegram 客服链接" hint="必须以 https:// 开头，例如 https://t.me/Ezeasl">
+          <Field label="Telegram 客服链接" hint="必须以 https:// 开头，例如 https://t.me/Efiliil">
             <Input
-              placeholder="https://t.me/Ezeasl"
+              placeholder="https://t.me/Efiliil"
               value={settings.support_telegram}
               onChange={(e) => onChange({ support_telegram: e.target.value })}
             />

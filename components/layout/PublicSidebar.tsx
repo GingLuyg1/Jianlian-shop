@@ -128,15 +128,15 @@ function formatCategoryNavLabel(rawName: string) {
         <li
           key={item.href}
           data-testid="sidebar-category-skeleton"
-          className="mx-auto flex h-[40px] w-[calc(100%-6px)] items-center gap-2.5 rounded-xl px-3 text-sm text-muted-foreground"
+          className="mx-auto flex h-[46px] w-[calc(100%-6px)] items-center gap-3 rounded-xl px-3.5 text-[15px] text-muted-foreground"
           aria-hidden={status !== "error"}
         >
           {status === "error" && item.href === "/products/sim-cards" ? (
             <button type="button" onClick={() => void refreshPublicCategories().catch(() => undefined)} className="text-left underline">分类读取失败，重试</button>
           ) : (
             <>
-              <span className="h-[18px] w-[18px] shrink-0 animate-pulse rounded-md bg-orange-200/55 motion-reduce:animate-none" />
-              <span className="h-3.5 flex-1 max-w-[112px] animate-pulse rounded-md bg-slate-200/75 motion-reduce:animate-none" />
+              <span className="h-5 w-5 shrink-0 animate-pulse rounded-md bg-orange-200/55 motion-reduce:animate-none" />
+              <span className="h-4 flex-1 max-w-[118px] animate-pulse rounded-md bg-slate-200/75 motion-reduce:animate-none" />
             </>
           )}
         </li>
@@ -175,11 +175,11 @@ function formatCategoryNavLabel(rawName: string) {
           }}
           className={cn(
             selectionMotion.item,
-            "relative mx-auto flex h-[40px] w-[calc(100%-6px)] items-center justify-start gap-2.5 whitespace-nowrap rounded-xl px-3 text-left text-sm transition-colors duration-150",
+            "relative mx-auto flex h-[46px] w-[calc(100%-6px)] items-center justify-start gap-3 whitespace-nowrap rounded-xl px-3.5 text-left text-[15px] transition-colors duration-150",
             "text-muted-foreground hover:bg-muted hover:text-foreground"
           )}
         >
-          <Icon className="h-[18px] w-[18px] shrink-0" />
+          <Icon className="h-5 w-5 shrink-0" />
           <span className="truncate">{item.label}</span>
           <OptionLoadingSpinner
             active={clickedHref === item.href || pendingCatalogRoute?.target.split("?")[0] === item.href}
@@ -224,23 +224,23 @@ function formatCategoryNavLabel(rawName: string) {
       </div>
 
       <SidebarSlidingList activeKey={pathname} layoutKey={`${confirmed}:${visibleMenuItems.map((item) => item.href).join(",")}`}>
-        <nav className="sidebar-scroll flex-1 overflow-y-auto px-2 pb-2.5 pt-0">
+        <nav className="sidebar-scroll flex-1 overflow-y-auto px-2 pb-4 pt-0">
           {navigationGroups.map((group) => group.items.length > 0 ? (
             <section key={group.title || "home"} aria-label={group.title || "首页"}>
               {group.title ? <h2 className={styles.groupTitle}>{group.title}</h2> : null}
-              <ul className="space-y-1">{group.items.map(renderLink)}</ul>
+              <ul className="space-y-1.5">{group.items.map(renderLink)}</ul>
             </section>
           ) : null)}
         </nav>
       </SidebarSlidingList>
 
-      <div className="shrink-0 border-t border-orange-100/70 px-3 py-3">
+      <div className="shrink-0 border-t border-orange-100/70 px-3 py-4">
         <button
           type="button"
           onClick={onSupportOpen}
-          className="mx-auto flex w-[calc(100%-6px)] select-none items-center justify-start gap-2.5 whitespace-nowrap rounded-md bg-primary/90 px-3 py-2.5 text-left text-sm font-medium text-primary-foreground transition-colors duration-150 hover:bg-primary"
+          className="mx-auto flex w-[calc(100%-6px)] select-none items-center justify-start gap-3 whitespace-nowrap rounded-lg bg-primary/90 px-3.5 py-2.5 text-left text-[15px] font-medium text-primary-foreground transition-colors duration-150 hover:bg-primary"
         >
-          <Headphones className="h-[18px] w-[18px] shrink-0" />
+          <Headphones className="h-5 w-5 shrink-0" />
           <span>在线客服</span>
         </button>
       </div>

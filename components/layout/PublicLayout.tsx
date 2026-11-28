@@ -62,7 +62,7 @@ export default function PublicLayout({
 
 // Approved storefront support card defaults. Live values are read from
 // public site_settings (/admin/settings -> contact) with safe fallback.
-const SUPPORT_TELEGRAM_URL = "https://t.me/Ezeasl";
+const SUPPORT_TELEGRAM_URL = "https://t.me/Efiliil";
 const SUPPORT_EMAIL = "Yac0000189@gmail.com";
 const SUPPORT_HOURS = "12:00 - 24:00 (GMT+8)";
 const SUPPORT_NOTE = "有问题均可留言，客服会在24小时内处理并留言。";

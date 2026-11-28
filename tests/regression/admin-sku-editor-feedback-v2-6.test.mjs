@@ -74,7 +74,7 @@ test("checkout action failures toast while load errors and retained order state 
 });
 test("customer support preserves the approved contact card and accessible Radix dialog", () => {
   const layout = file("components/layout/PublicLayout.tsx");
-  assert.match(layout, /const SUPPORT_TELEGRAM_URL = "https:\/\/t\.me\/Ezeasl"/);
+  assert.match(layout, /const SUPPORT_TELEGRAM_URL = "https:\/\/t\.me\/Efiliil"/);
   assert.match(layout, /const SUPPORT_EMAIL = "Yac0000189@gmail\.com"/);
   assert.match(layout, /href=\{supportTelegramUrl\}/);
   assert.match(layout, /writeText\(supportEmail\)/);
