@@ -108,22 +108,35 @@ function generateApiKey() {
   return `jl_live_${randomHex}`;
 }
 
+type CachedMerchantApiSnapshot = {
+  email: string;
+  status: MerchantApiStatus;
+  wasRevoked: boolean;
+  appId: string;
+  appSecretPrefix: string;
+  whitelistIps: string[];
+};
+
+let cachedMerchantApiSnapshot: CachedMerchantApiSnapshot | null = null;
+
 export default function AccountApiPage() {
   const router = useRouter();
   const email = useAccountEmail();
+  const initialSnapshot = email && cachedMerchantApiSnapshot?.email === email ? cachedMerchantApiSnapshot : null;
   const [activeTab, setActiveTab] = useState<ApiTab>("overview");
-  const [apiStatus, setApiStatus] = useState<MerchantApiStatus>("unapplied");
-  const [wasRevoked, setWasRevoked] = useState<boolean>(false);
+  const [apiStatus, setApiStatus] = useState<MerchantApiStatus>(() => initialSnapshot?.status ?? "unapplied");
+  const [statusLoading, setStatusLoading] = useState<boolean>(() => !initialSnapshot);
+  const [wasRevoked, setWasRevoked] = useState<boolean>(() => initialSnapshot?.wasRevoked ?? false);
   const [viewingDocsWhileUnapproved, setViewingDocsWhileUnapproved] = useState<boolean>(false);
   const [panelLeaving, setPanelLeaving] = useState<boolean>(false);
   const switchTimerRef = useRef<number | null>(null);
-  const [appId, setAppId] = useState<string>("");
-  const [apiKey, setApiKey] = useState<string>("");
+  const [appId, setAppId] = useState<string>(() => initialSnapshot?.appId ?? "");
+  const [apiKey, setApiKey] = useState<string>(() => initialSnapshot?.appSecretPrefix ?? "");
   const [showKey, setShowKey] = useState<boolean>(false);
   const [copiedKey, setCopiedKey] = useState<boolean>(false);
   const [copiedAppId, setCopiedAppId] = useState<boolean>(false);
   const [copiedUrl, setCopiedUrl] = useState<boolean>(false);
-  const [whitelistIps, setWhitelistIps] = useState<string[]>([]);
+  const [whitelistIps, setWhitelistIps] = useState<string[]>(() => initialSnapshot?.whitelistIps ?? []);
   const [merchantBalance, setMerchantBalance] = useState<number>(0);
   const [callLogs, setCallLogs] = useState<ApiCallLogItem[]>([]);
   const [apiOrders, setApiOrders] = useState<ApiOrderItem[]>([]);
@@ -242,21 +255,44 @@ export default function AccountApiPage() {
 
       const nextStatus = payload?.status ?? "unapplied";
       if (nextStatus === "approved") {
+        const nextAppId = payload?.application?.appId ?? "";
+        const nextPrefix = payload?.application?.appSecretPrefix ?? "";
+        const nextIps = Array.isArray(payload?.whitelistIps) ? payload!.whitelistIps! : [];
+        if (email) {
+          cachedMerchantApiSnapshot = {
+            email,
+            status: "approved",
+            wasRevoked: false,
+            appId: nextAppId,
+            appSecretPrefix: nextPrefix,
+            whitelistIps: nextIps,
+          };
+        }
         setApiStatus("approved");
         setWasRevoked(false);
         setViewingDocsWhileUnapproved(false);
-        setAppId(payload?.application?.appId ?? "");
+        setAppId(nextAppId);
         // 若刚重置过密钥保留本次明文，否则使用服务端脱敏前缀
         setApiKey((prev) =>
           prev && prev.startsWith("jl_live_") && !prev.includes("****")
             ? prev
-            : payload?.application?.appSecretPrefix ?? ""
+            : nextPrefix
         );
-        setWhitelistIps(Array.isArray(payload?.whitelistIps) ? payload!.whitelistIps! : []);
+        setWhitelistIps(nextIps);
         return;
       }
 
       if (nextStatus === "pending") {
+        if (email) {
+          cachedMerchantApiSnapshot = {
+            email,
+            status: "pending",
+            wasRevoked: false,
+            appId: "",
+            appSecretPrefix: "",
+            whitelistIps: [],
+          };
+        }
         setApiStatus("pending");
         setWasRevoked(false);
         setAppId("");
@@ -265,13 +301,26 @@ export default function AccountApiPage() {
         return;
       }
 
+      const nextRevoked = payload?.wasRevoked === true;
+      if (email) {
+        cachedMerchantApiSnapshot = {
+          email,
+          status: "unapplied",
+          wasRevoked: nextRevoked,
+          appId: "",
+          appSecretPrefix: "",
+          whitelistIps: [],
+        };
+      }
       setApiStatus("unapplied");
-      setWasRevoked(payload?.wasRevoked === true);
+      setWasRevoked(nextRevoked);
       setAppId("");
       setApiKey("");
       setWhitelistIps([]);
     } catch {
       // 网络波动时维持当前视图，等待下次同步
+    } finally {
+      setStatusLoading(false);
     }
   }, [email]);
 
@@ -541,8 +590,8 @@ export default function AccountApiPage() {
   return (
     <div
       data-account-page="/account/api"
-      data-account-ready={true}
-      aria-busy={false}
+      data-account-ready={!statusLoading}
+      aria-busy={statusLoading}
       className={`${styles.page} ${styles.apiPage} flex min-w-0 flex-col gap-5`}
       data-testid="account-api-page"
     >
@@ -583,8 +632,34 @@ export default function AccountApiPage() {
         </header>
       </section>
 
-      {/* 未开通状态：展示申请表单（高度与左侧个人中心等高，表单垂直水平居中） */}
-      {apiStatus === "unapplied" && !viewingDocsWhileUnapproved ? (
+      {/* 首次拉取真实 API 开通状态时先展示等高占位框，彻底避免已开通商户闪现申请表单 */}
+      {statusLoading && !viewingDocsWhileUnapproved ? (
+        <section
+          data-testid="account-api-status-loading"
+          role="status"
+          aria-label="正在同步 API 开放平台状态"
+          className={`${glass.surface} ${styles.panel} flex min-h-[380px] flex-1 flex-col gap-4 p-6`}
+        >
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(230px,0.36fr)]">
+            <div className="catalog-placeholder h-[176px] rounded-2xl border border-orange-100/70" />
+            <div className="catalog-placeholder h-[176px] rounded-2xl border border-orange-100/70" style={{ animationDelay: "60ms" }} />
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <div
+                key={i}
+                className="catalog-placeholder h-[88px] rounded-2xl border border-orange-100/70"
+                style={{ animationDelay: `${100 + i * 35}ms` }}
+              />
+            ))}
+          </div>
+          <div className="grid min-h-[180px] flex-1 gap-4 lg:grid-cols-2">
+            <div className="catalog-placeholder min-h-[180px] rounded-2xl border border-orange-100/70" style={{ animationDelay: "260ms" }} />
+            <div className="catalog-placeholder min-h-[180px] rounded-2xl border border-orange-100/70" style={{ animationDelay: "300ms" }} />
+          </div>
+        </section>
+      ) : apiStatus === "unapplied" && !viewingDocsWhileUnapproved ? (
+        /* 未开通状态：展示申请表单（高度与左侧个人中心等高，表单垂直水平居中） */
         <section
           key="api-apply-form"
           data-testid="account-api-apply-card"

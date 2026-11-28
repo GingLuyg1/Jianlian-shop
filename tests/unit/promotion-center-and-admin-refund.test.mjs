@@ -308,6 +308,8 @@ test("checkout guards topup/PIN products from SIM detail mismatch, protects dark
   assert.match(modalSkeleton, /data-testid="checkout-skeleton-metrics-frame"/);
   assert.match(modalSkeleton, /data-testid="checkout-skeleton-detail-frame"/);
   assert.match(accountApi, /data-testid="account-api-apply-card"/);
+  assert.match(accountApi, /data-testid="account-api-status-loading"/);
+  assert.match(accountApi, /data-account-ready=\{!statusLoading\}/);
   assert.match(accountApi, /flex min-h-0 flex-1 flex-col items-center justify-center/);
   assert.match(accountApi, /placeholder="例如:个人开发者"/);
   assert.match(accountApi, /placeholder="例如:分销"/);
