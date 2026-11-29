@@ -43,6 +43,8 @@ test("promotion center is exposed in storefront navigation, excludes trend chart
   assert.match(posterCarousel, /poster-leave-prev/);
   assert.match(posterCarousel, /Math\.floor\(Math\.random\(\) \* PROMOTION_POSTERS\.length\)/);
   assert.match(promotionPage, /usePublicAuthProfile/);
+  assert.match(promotionPage, /<PromotionPageContent \/>/);
+  assert.match(promotionPage, /function PromotionPageContent\(\)/);
   assert.match(promotionPage, /profile\?\.invite_code/);
   assert.match(promotionPage, /正在同步您的专属推广短链/);
   assert.match(promotionPage, /data-testid="promotion-status-header-filter"/);
@@ -360,6 +362,7 @@ test("checkout guards topup/PIN products from SIM detail mismatch, protects dark
   assert.match(file("app/page.tsx"), /h-\[220px\] sm:h-\[288px\] xl:h-\[300px\] 2xl:h-\[324px\]/);
   assert.match(file("app/page.tsx"), /lg:-mx-\[15px\]/);
   assert.match(file("app/page.tsx"), /h-\[126px\] xl:h-\[140px\]/);
+  assert.match(file("app/page.tsx"), /h-\[60px\] xl:h-\[66px\]/);
   assert.match(file("app/page.tsx"), /viewportLocked=\{lockDesktopViewport\}/);
   assert.doesNotMatch(file("app/page.tsx"), /\{item\.tag\}/);
   assert.match(file("app/page.tsx"), /data-testid="home-lower-bento"/);

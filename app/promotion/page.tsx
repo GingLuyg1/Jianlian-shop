@@ -238,6 +238,18 @@ function MetricTile({
 
 export default function PromotionPage() {
   const { isMobile } = useMobileStorefront();
+  return (
+    <PublicLayout
+      mobileNavigationUntilLg
+      contentClassName={cn("max-w-none px-4 py-3 md:px-6", isMobile && "!px-3 !py-2.5")}
+    >
+      <PromotionPageContent />
+    </PublicLayout>
+  );
+}
+
+function PromotionPageContent() {
+  const { isMobile } = useMobileStorefront();
   const { user: rawUser, profile, authReady } = usePublicAuthProfile();
   const signedInUser = rawUser && !isGuestAuthUser(rawUser) ? rawUser : null;
   const authStatus: "checking" | "anonymous" | "signed-in" = !authReady
@@ -479,10 +491,7 @@ export default function PromotionPage() {
   }, [data?.transfers, searchKeyword]);
 
   return (
-    <PublicLayout
-      mobileNavigationUntilLg
-      contentClassName={cn("max-w-none px-4 py-3 md:px-6", isMobile && "!px-3 !py-2.5")}
-    >
+      <>
       <div
         data-testid="promotion-center-page"
         className={cn(
@@ -1269,6 +1278,6 @@ export default function PromotionPage() {
           </div>
         </DialogContent>
       </Dialog>
-    </PublicLayout>
+      </>
   );
 }

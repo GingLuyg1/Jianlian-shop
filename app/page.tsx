@@ -383,7 +383,7 @@ function HeroCarousel() {
   const mascotAnchorClassName =
     "hidden lg:flex items-start pointer-events-none select-none absolute top-0 left-[25%] xl:left-[26%] -translate-x-1/2";
   const mascotGirlImgClassName = "h-[126px] xl:h-[140px] w-auto object-contain";
-  const mascotFishImgClassName = "h-[70px] xl:h-[78px] w-auto object-contain";
+  const mascotFishImgClassName = "h-[60px] xl:h-[66px] w-auto object-contain";
 
   const parallaxRootStyle: CSSProperties = {
     ["--mx" as string]: "0",
@@ -437,7 +437,7 @@ function HeroCarousel() {
               />
             </div>
             {/* 占位与前景大肥鱼宽度对齐，保证前后两层坐标严格同心 */}
-            <div className="ml-1 w-[101px] xl:w-[112px] shrink-0" aria-hidden="true" />
+            <div className="ml-1 w-[86px] xl:w-[95px] shrink-0" aria-hidden="true" />
           </div>
         </div>
       ) : null}
