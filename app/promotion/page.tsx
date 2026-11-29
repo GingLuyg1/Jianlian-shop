@@ -37,6 +37,7 @@ import { openPublicSupport } from "@/lib/support/open-public-support";
 import { setRouteDocumentTitle } from "@/lib/navigation/document-title";
 import { useMobileStorefront } from "@/hooks/use-mobile-storefront";
 import { buildPromotionShortUrl, PROMOTION_MIN_TRANSFER_AMOUNT } from "@/lib/promotion";
+import { safeSessionStorageGet, safeSessionStorageRemove, safeSessionStorageSet } from "@/lib/browser/safe-storage";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -57,8 +58,39 @@ import glass from "@/components/account/AccountGlass.module.css";
 
 const PAGE_SIZE = 10;
 
-// Tab-memory snapshot cache keyed by signed-in userId so returning to /promotion renders immediately.
+// Tab-memory + sessionStorage snapshot cache keyed by signed-in userId so entering/returning to /promotion renders immediately.
 const promotionSnapshotCache = new Map<string, ReferralResponse>();
+const PROMOTION_SNAPSHOT_STORAGE_PREFIX = "jianlian_promotion_snapshot_v1:";
+
+function readPromotionSnapshot(userId: string | null): ReferralResponse | null {
+  if (!userId) return null;
+  const mem = promotionSnapshotCache.get(userId);
+  if (mem) return mem;
+  try {
+    const raw = safeSessionStorageGet(`${PROMOTION_SNAPSHOT_STORAGE_PREFIX}${userId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as ReferralResponse | null;
+    if (!parsed || typeof parsed !== "object" || typeof parsed.inviteCode !== "string") return null;
+    promotionSnapshotCache.set(userId, parsed);
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writePromotionSnapshot(userId: string, payload: ReferralResponse) {
+  promotionSnapshotCache.set(userId, payload);
+  try {
+    safeSessionStorageSet(`${PROMOTION_SNAPSHOT_STORAGE_PREFIX}${userId}`, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota errors.
+  }
+}
+
+function clearPromotionSnapshot(userId: string) {
+  promotionSnapshotCache.delete(userId);
+  safeSessionStorageRemove(`${PROMOTION_SNAPSHOT_STORAGE_PREFIX}${userId}`);
+}
 
 type ReferralStatus = "pending" | "available" | "withdrawn" | "cancelled";
 
@@ -206,7 +238,7 @@ function MetricTile({
 
 export default function PromotionPage() {
   const { isMobile } = useMobileStorefront();
-  const { user: rawUser, authReady } = usePublicAuthProfile();
+  const { user: rawUser, profile, authReady } = usePublicAuthProfile();
   const signedInUser = rawUser && !isGuestAuthUser(rawUser) ? rawUser : null;
   const authStatus: "checking" | "anonymous" | "signed-in" = !authReady
     ? "checking"
@@ -217,14 +249,14 @@ export default function PromotionPage() {
 
   const [storedState, setStoredState] = useState<{ userId: string | null; data: ReferralResponse | null }>(() => {
     const initialUserId = rawUser && !isGuestAuthUser(rawUser) ? rawUser.id : null;
-    const cached = initialUserId ? promotionSnapshotCache.get(initialUserId) ?? null : null;
+    const cached = readPromotionSnapshot(initialUserId);
     return { userId: initialUserId, data: cached };
   });
   const [page, setPage] = useState(1);
   const [requestLoading, setLoading] = useState(() => {
     if (!authReady) return true;
     const initialUserId = rawUser && !isGuestAuthUser(rawUser) ? rawUser.id : null;
-    return initialUserId ? !promotionSnapshotCache.has(initialUserId) : false;
+    return initialUserId ? !readPromotionSnapshot(initialUserId) : false;
   });
   const data = currentUserId && storedState.userId === currentUserId ? storedState.data : null;
   const loading = authStatus === "checking" || (authStatus === "signed-in" && !data && requestLoading);
@@ -274,9 +306,9 @@ export default function PromotionPage() {
         return activeRequest.current.promise;
       }
 
-      const cached = targetPage === 1 ? promotionSnapshotCache.get(currentUserId) ?? null : null;
-      if (cached && storedState.userId !== currentUserId) {
-        setStoredState({ userId: currentUserId, data: cached });
+      const cached = targetPage === 1 ? readPromotionSnapshot(currentUserId) : null;
+      if (cached) {
+        setStoredState((prev) => (prev.userId === currentUserId && prev.data ? prev : { userId: currentUserId, data: cached }));
       }
 
       activeRequest.current?.controller.abort();
@@ -304,9 +336,9 @@ export default function PromotionPage() {
           const payload = (await res.json().catch(() => null)) as ReferralResponse | null;
           if (controller.signal.aborted || activeRequest.current !== entry) return;
           if (res.status === 401) {
-            promotionSnapshotCache.delete(currentUserId);
+            clearPromotionSnapshot(currentUserId);
             setStoredState({ userId: null, data: null });
-            setError("请先登录账户后查看推广中心数据");
+            setError("登录状态已过期，请刷新或重新登录后查看推广数据");
             return;
           }
           if (!res.ok || !payload) {
@@ -314,7 +346,7 @@ export default function PromotionPage() {
             return;
           }
           if (targetPage === 1) {
-            promotionSnapshotCache.set(currentUserId, payload);
+            writePromotionSnapshot(currentUserId, payload);
           }
           setStoredState({ userId: currentUserId, data: payload });
           setError(null);
@@ -332,18 +364,30 @@ export default function PromotionPage() {
       entry.promise = promise;
       return promise;
     },
-    [authStatus, currentUserId, page, storedState.userId]
+    [authStatus, currentUserId, page]
   );
 
   useEffect(() => {
     void loadPromotionData(page);
   }, [loadPromotionData, page]);
 
-  const inviteCode = data?.inviteCode?.trim() || "";
+  const inviteCode = data?.inviteCode?.trim() || (authStatus === "signed-in" ? profile?.invite_code?.trim() || "" : "");
   const inviteUrl = inviteCode ? buildPromotionShortUrl(inviteCode, getPromotionOrigin()) : "";
   const sharePitch = inviteUrl
     ? `「Jianlian.shop」跨境数字资源一站式平台，涵盖 AI 订阅、数字 / 社媒账号与国际 SIM 卡，我的专属链接注册：${inviteUrl}`
     : "";
+  const inviteUrlPlaceholder =
+    authStatus === "anonymous"
+      ? "登录后自动生成您的专属推广短链"
+      : error
+      ? "专属推广短链同步失败，请点击重试"
+      : "正在同步您的专属推广短链…";
+  const sharePitchPlaceholder =
+    authStatus === "anonymous"
+      ? "登录后将自动生成包含您专属短链的推广话术，一键复制即可搭配左侧二维码海报转发至微信群、朋友圈或社群。"
+      : error
+      ? "推广话术暂未同步完成，请点击上方重试按钮刷新。"
+      : "正在为您生成专属推广话术，请稍候…";
   const flaggedRegistrations = Number(data?.stats?.flaggedRegistrations ?? 0);
   const totalCommission = Number(data?.stats?.totalCommission ?? 0);
   const availableCommission = Number(data?.stats?.availableCommission ?? 0);
@@ -654,10 +698,20 @@ export default function PromotionPage() {
                   <div className="flex items-center gap-2 rounded-xl border border-orange-200/80 bg-white p-1.5 pl-3.5 shadow-2xs">
                     <div
                       data-testid="promotion-short-invite-url"
-                      className="min-w-0 flex-1 truncate font-mono text-[13px] font-medium text-slate-800"
-                      title={inviteUrl || "登录后生成专属推广短链"}
+                      className={cn(
+                        "min-w-0 flex-1 truncate font-mono text-[13px] font-medium",
+                        inviteUrl ? "text-slate-800" : "font-sans text-slate-400"
+                      )}
+                      title={inviteUrl || inviteUrlPlaceholder}
                     >
-                      {inviteUrl || "登录后自动生成您的专属推广短链"}
+                      {inviteUrl || (
+                        <span className="inline-flex items-center gap-1.5">
+                          {authStatus !== "anonymous" && !error ? (
+                            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-primary/70" />
+                          ) : null}
+                          <span>{inviteUrlPlaceholder}</span>
+                        </span>
+                      )}
                     </div>
                     <Button
                       type="button"
@@ -706,8 +760,8 @@ export default function PromotionPage() {
                       )}
                     </button>
                   </div>
-                  <p className="mt-2 text-[13px] leading-6 text-slate-600" title={sharePitch || undefined}>
-                    {sharePitch || "登录后将自动生成包含您专属短链的推广话术，一键复制即可搭配左侧二维码海报转发至微信群、朋友圈或社群。"}
+                  <p className={cn("mt-2 text-[13px] leading-6", sharePitch ? "text-slate-600" : "text-slate-400")} title={sharePitch || undefined}>
+                    {sharePitch || sharePitchPlaceholder}
                   </p>
                 </div>
               </div>

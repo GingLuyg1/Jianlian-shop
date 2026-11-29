@@ -43,6 +43,8 @@ test("promotion center is exposed in storefront navigation, excludes trend chart
   assert.match(posterCarousel, /poster-leave-prev/);
   assert.match(posterCarousel, /Math\.floor\(Math\.random\(\) \* PROMOTION_POSTERS\.length\)/);
   assert.match(promotionPage, /usePublicAuthProfile/);
+  assert.match(promotionPage, /profile\?\.invite_code/);
+  assert.match(promotionPage, /正在同步您的专属推广短链/);
   assert.match(promotionPage, /data-testid="promotion-status-header-filter"/);
   assert.match(promotionPage, /data-testid="promotion-record-search-input"/);
   assert.match(promotionPage, /pl-9 pr-8/);
