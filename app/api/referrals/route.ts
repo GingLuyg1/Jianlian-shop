@@ -14,6 +14,30 @@ const COMMISSION_STATUSES = ["all", "pending", "available", "withdrawn", "cancel
 const REFERRAL_SCHEMA_NOT_READY =
   "推广功能尚未完成数据库初始化，请管理员执行推广系统 migration。";
 
+// Process-level capability & settings micro-caches to avoid redundant cross-region RTTs on every request.
+const SETTINGS_CACHE_TTL_MS = 60_000;
+let cachedPromoSettings: {
+  expiresAt: number;
+  value: { enabled: boolean; commissionRate: number; minWithdrawAmount: number };
+} | null = null;
+let cachedHasSourceTypeCol: boolean | null = null;
+let cachedHasRiskFlagCol: boolean | null = null;
+let cachedHasVisitsTable: boolean | null = null;
+
+async function getCachedPromotionSettings(supabase: ReturnType<typeof getSupabaseServerClient>) {
+  const now = Date.now();
+  if (cachedPromoSettings && cachedPromoSettings.expiresAt > now) {
+    return cachedPromoSettings.value;
+  }
+  const value = await getPromotionSettings(supabase).catch(() => ({
+    enabled: true,
+    commissionRate: PROMOTION_COMMISSION_RATE,
+    minWithdrawAmount: PROMOTION_MIN_WITHDRAW_AMOUNT,
+  }));
+  cachedPromoSettings = { expiresAt: now + SETTINGS_CACHE_TTL_MS, value };
+  return value;
+}
+
 type CommissionStatus = (typeof COMMISSION_STATUSES)[number];
 
 function normalizeCommissionStatus(value: unknown): Exclude<CommissionStatus, "all"> {
@@ -105,27 +129,121 @@ export async function GET(request: Request) {
     const safeStatus = COMMISSION_STATUSES.includes(status) ? status : "all";
     const from = (page - 1) * pageSize;
     const to = from + pageSize - 1;
-    const promotionSettings = await getPromotionSettings(supabase).catch(() => ({
-      enabled: true,
-      commissionRate: PROMOTION_COMMISSION_RATE,
-      minWithdrawAmount: PROMOTION_MIN_WITHDRAW_AMOUNT,
-    }));
-    const commissionRate = promotionSettings.commissionRate;
 
-    let inviteCode = "";
-    const { data: ensuredCode, error: codeError } = await supabase.rpc(
-      "ensure_my_referral_code"
-    );
+    const runCommissionQuery = (withSourceType: boolean) => {
+      const baseQuery = withSourceType
+        ? supabase
+            .from("referral_commissions")
+            .select(
+              "id,source_type,referred_user_label,order_no,order_amount,paid_at,commission_rate,commission_amount,status,created_at,available_at,withdrawn_at",
+              { count: "exact" }
+            )
+        : supabase
+            .from("referral_commissions")
+            .select(
+              "id,referred_user_label,order_no,order_amount,paid_at,commission_rate,commission_amount,status,created_at,available_at,withdrawn_at",
+              { count: "exact" }
+            );
+      let query = baseQuery
+        .eq("referrer_id", user.id)
+        .order("created_at", { ascending: false });
 
-    if (codeError) {
-      const { data: profile } = await supabase
+      if (safeStatus !== "all") {
+        query = query.eq("status", safeStatus);
+      }
+      return query.range(from, to);
+    };
+
+    // Execute all independent reads in a single parallel round-trip instead of 5 sequential waterfalls.
+    const trySourceType = cachedHasSourceTypeCol !== false;
+    const [
+      promotionSettings,
+      profileRes,
+      visits,
+      registrations,
+      flaggedRegistrations,
+      initialCommissionResult,
+      statsResult,
+      transfersResult,
+    ] = await Promise.all([
+      getCachedPromotionSettings(supabase),
+      supabase
         .from("profiles")
         .select("invite_code")
         .eq("id", user.id)
-        .maybeSingle();
-      inviteCode = profile?.invite_code ?? "";
-    } else {
-      inviteCode = String(ensuredCode ?? "");
+        .maybeSingle(),
+      cachedHasVisitsTable === false
+        ? Promise.resolve({ value: null as number | null, error: "" })
+        : safeCount(() =>
+            supabase
+              .from("promotion_visits")
+              .select("id", { count: "exact", head: true })
+              .eq("inviter_id", user.id)
+          ).then((res) => {
+            if (res.value === null && res.error) cachedHasVisitsTable = false;
+            else if (res.value !== null) cachedHasVisitsTable = true;
+            return res;
+          }),
+      safeCount(() =>
+        supabase
+          .from("referrals")
+          .select("id", { count: "exact", head: true })
+          .eq("referrer_id", user.id)
+      ),
+      cachedHasRiskFlagCol === false
+        ? Promise.resolve({ value: 0 as number | null, error: "" })
+        : safeCount(() =>
+            supabase
+              .from("referrals")
+              .select("id", { count: "exact", head: true })
+              .eq("referrer_id", user.id)
+              .neq("risk_flag", "clean")
+          ).then((res) => {
+            if (res.value === null && res.error) cachedHasRiskFlagCol = false;
+            else if (res.value !== null) cachedHasRiskFlagCol = true;
+            return res;
+          }),
+      runCommissionQuery(trySourceType),
+      supabase
+        .from("referral_commissions")
+        .select("commission_amount,order_amount,status")
+        .eq("referrer_id", user.id),
+      supabase
+        .from("balance_transactions")
+        .select("id,transaction_no,amount,balance_after,status,remark,created_at")
+        .eq("user_id", user.id)
+        .eq("business_type", "promotion")
+        .order("created_at", { ascending: false })
+        .limit(50),
+    ]);
+
+    const commissionRate = promotionSettings.commissionRate;
+    let inviteCode = String(profileRes.data?.invite_code ?? "").trim();
+
+    let commissionResult = initialCommissionResult;
+    const needFallbackCommissionQuery =
+      trySourceType &&
+      Boolean(commissionResult.error) &&
+      /source_type|42703|column/i.test(getErrorMessage(commissionResult.error, ""));
+
+    if (needFallbackCommissionQuery) {
+      cachedHasSourceTypeCol = false;
+    } else if (trySourceType && !commissionResult.error) {
+      cachedHasSourceTypeCol = true;
+    }
+
+    // Only run secondary fallback round-trip if truly needed (first-time invite code generation or schema fallback).
+    if (!inviteCode || needFallbackCommissionQuery) {
+      const [ensuredRes, fallbackCommission] = await Promise.all([
+        !inviteCode ? supabase.rpc("ensure_my_referral_code") : Promise.resolve({ data: inviteCode, error: null }),
+        needFallbackCommissionQuery ? runCommissionQuery(false) : Promise.resolve(commissionResult),
+      ]);
+      if (!inviteCode && !ensuredRes.error && ensuredRes.data) {
+        inviteCode = String(ensuredRes.data).trim();
+      }
+      if (needFallbackCommissionQuery) {
+        commissionResult = fallbackCommission;
+      }
     }
 
     if (!promotionSettings.enabled) {
@@ -152,73 +270,6 @@ export async function GET(request: Request) {
       });
     }
 
-    const [visits, registrations, flaggedRegistrations] = await Promise.all([
-      safeCount(() =>
-        supabase
-          .from("promotion_visits")
-          .select("id", { count: "exact", head: true })
-          .eq("inviter_id", user.id)
-      ),
-      safeCount(() =>
-        supabase
-          .from("referrals")
-          .select("id", { count: "exact", head: true })
-          .eq("referrer_id", user.id)
-      ),
-      safeCount(() =>
-        supabase
-          .from("referrals")
-          .select("id", { count: "exact", head: true })
-          .eq("referrer_id", user.id)
-          .neq("risk_flag", "clean")
-      ),
-    ]);
-
-    const runCommissionQuery = (withSourceType: boolean) => {
-      const baseQuery = withSourceType
-        ? supabase
-            .from("referral_commissions")
-            .select(
-              "id,source_type,referred_user_label,order_no,order_amount,paid_at,commission_rate,commission_amount,status,created_at,available_at,withdrawn_at",
-              { count: "exact" }
-            )
-        : supabase
-            .from("referral_commissions")
-            .select(
-              "id,referred_user_label,order_no,order_amount,paid_at,commission_rate,commission_amount,status,created_at,available_at,withdrawn_at",
-              { count: "exact" }
-            );
-      let query = baseQuery
-        .eq("referrer_id", user.id)
-        .order("created_at", { ascending: false });
-
-      if (safeStatus !== "all") {
-        query = query.eq("status", safeStatus);
-      }
-      return query.range(from, to);
-    };
-
-    const [initialCommissionResult, statsResult, transfersResult] = await Promise.all([
-      runCommissionQuery(true),
-      supabase
-        .from("referral_commissions")
-        .select("commission_amount,order_amount,status")
-        .eq("referrer_id", user.id),
-      supabase
-        .from("balance_transactions")
-        .select("id,transaction_no,amount,balance_after,status,remark,created_at")
-        .eq("user_id", user.id)
-        .eq("business_type", "promotion")
-        .order("created_at", { ascending: false })
-        .limit(50),
-    ]);
-    let commissionResult = initialCommissionResult;
-    if (
-      commissionResult.error &&
-      /source_type|42703|column/i.test(getErrorMessage(commissionResult.error, ""))
-    ) {
-      commissionResult = await runCommissionQuery(false);
-    }
     const { data: commissionRows, count: commissionCount, error: commissionError } = commissionResult;
     const { data: allCommissions, error: statsError } = statsResult;
     const { data: transferRows } = transfersResult;

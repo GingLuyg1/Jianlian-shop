@@ -556,7 +556,7 @@ export default function AdminHeroCarouselManager({
                   min={160}
                   max={560}
                   value={config.desktopHeightLg}
-                  onChange={(e) => patchConfig({ desktopHeightLg: Number(e.target.value) || 258 })}
+                  onChange={(e) => patchConfig({ desktopHeightLg: Number(e.target.value) || 288 })}
                 />
               </label>
               <label className="block space-y-1.5">
@@ -566,7 +566,7 @@ export default function AdminHeroCarouselManager({
                   min={160}
                   max={560}
                   value={config.desktopHeightXl}
-                  onChange={(e) => patchConfig({ desktopHeightXl: Number(e.target.value) || 270 })}
+                  onChange={(e) => patchConfig({ desktopHeightXl: Number(e.target.value) || 300 })}
                 />
               </label>
               <label className="block space-y-1.5">
@@ -576,7 +576,7 @@ export default function AdminHeroCarouselManager({
                   min={160}
                   max={600}
                   value={config.desktopHeight2xl}
-                  onChange={(e) => patchConfig({ desktopHeight2xl: Number(e.target.value) || 294 })}
+                  onChange={(e) => patchConfig({ desktopHeight2xl: Number(e.target.value) || 324 })}
                 />
               </label>
               <label className="block space-y-1.5">

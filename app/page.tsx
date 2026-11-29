@@ -422,7 +422,7 @@ function HeroCarousel() {
         className={cn(
           "relative overflow-hidden rounded-2xl border border-orange-100 bg-[#fff6ed] shadow-sm",
           carouselConfig.sizingMode === "fixed_height" && !sectionSizeStyle
-            ? "h-[220px] sm:h-[258px] xl:h-[270px] 2xl:h-[294px]"
+            ? "h-[220px] sm:h-[288px] xl:h-[300px] 2xl:h-[324px]"
             : "w-full"
         )}
       >
@@ -726,6 +726,7 @@ export default function HomePage() {
       <div className={cn("flex flex-col gap-3 md:gap-3.5", !isMobile && "lg:h-full lg:min-h-0", isMobile && "!gap-3")}>
         <div className={cn(
           "shrink-0 [&_h1]:text-xl [&_h1]:sm:text-2xl [&_h1]:lg:text-3xl [&_h1]:2xl:text-4xl [&_p]:mt-2 [&_p]:text-xs [&_p]:leading-5 [&_p]:sm:mt-2.5 [&_p]:sm:text-sm [&_p]:sm:leading-6 [&_p]:2xl:text-base [&_section>div:first-child>div]:px-5 [&_section>div:first-child>div]:py-4 [&_section>div:first-child>div]:pb-8 [&_section>div:first-child>div]:lg:px-7 [&_section>div:first-child>div]:lg:py-6 [&_section>div:last-child]:bottom-3 [&_section>div:last-child]:left-5 [&_section>div:last-child]:lg:bottom-4 [&_section>div:last-child]:lg:left-7",
+          !isMobile && "lg:-mx-[15px]",
           isMobile && "[&_h1]:!text-xl [&_h1]:!leading-7 [&_p]:!mt-2 [&_p]:!text-xs [&_p]:!leading-5 [&_section]:!min-h-0 [&_section>div:first-child]:!min-h-[168px] [&_section>div:first-child>div]:!px-4 [&_section>div:first-child>div]:!py-3.5 [&_section>div:first-child>div]:!pb-9 [&_section>div:last-child]:!bottom-2.5 [&_section>div:last-child]:!left-4 [&_.hero-visual-desktop]:!hidden"
         )}>
           <HeroCarousel />
@@ -735,7 +736,7 @@ export default function HomePage() {
           data-testid="home-lower-bento"
           className={cn(
             "grid items-stretch gap-3.5 xl:grid-cols-[minmax(0,1fr)_368px]",
-            !isMobile && "lg:mx-auto lg:w-[calc(100%-50px)] lg:min-h-0 lg:flex-1",
+            !isMobile && "lg:mx-auto lg:w-[calc(100%-80px)] lg:min-h-0 lg:flex-1",
             isMobile && "!grid-cols-1"
           )}
         >

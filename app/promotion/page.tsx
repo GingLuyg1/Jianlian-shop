@@ -323,6 +323,7 @@ export default function PromotionPage() {
       setError(null);
 
       const promise = (async () => {
+        const timeoutId = window.setTimeout(() => controller.abort(), 12000);
         try {
           const params = new URLSearchParams({
             page: String(targetPage),
@@ -351,9 +352,14 @@ export default function PromotionPage() {
           setStoredState({ userId: currentUserId, data: payload });
           setError(null);
         } catch (err) {
-          if (controller.signal.aborted || activeRequest.current !== entry) return;
+          if (activeRequest.current !== entry) return;
+          if (controller.signal.aborted) {
+            setError("推广数据响应超时，请点击重试");
+            return;
+          }
           setError(getErrorMessage(err));
         } finally {
+          window.clearTimeout(timeoutId);
           if (activeRequest.current === entry) {
             setLoading(false);
             entry.promise = undefined;

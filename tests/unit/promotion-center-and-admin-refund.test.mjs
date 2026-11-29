@@ -356,8 +356,9 @@ test("checkout guards topup/PIN products from SIM detail mismatch, protects dark
   assert.doesNotMatch(file("components/products/AllProductsContent.tsx"), /RefinedLoadingOrb/);
   assert.match(file("components/layout/PublicTopInfoBar.tsx"), /sm:h-\[52px\]/);
   assert.match(file("components/layout/PublicTopInfoBar.tsx"), /sm:h-\[62px\]/);
-  assert.match(file("components/layout/PublicTopInfoBar.tsx"), /lg:w-\[calc\(100%-80px\)\] lg:max-w-\[1460px\]/);
-  assert.match(file("app/page.tsx"), /h-\[220px\] sm:h-\[258px\] xl:h-\[270px\] 2xl:h-\[294px\]/);
+  assert.match(file("components/layout/PublicTopInfoBar.tsx"), /lg:w-\[calc\(100%-50px\)\] lg:max-w-\[1490px\]/);
+  assert.match(file("app/page.tsx"), /h-\[220px\] sm:h-\[288px\] xl:h-\[300px\] 2xl:h-\[324px\]/);
+  assert.match(file("app/page.tsx"), /lg:-mx-\[15px\]/);
   assert.match(file("app/page.tsx"), /viewportLocked=\{!isMobile\}/);
   assert.match(file("app/page.tsx"), /data-testid="home-lower-bento"/);
   assert.match(file("app/page.tsx"), /data-testid="home-categories-bento"/);
@@ -366,7 +367,7 @@ test("checkout guards topup/PIN products from SIM detail mismatch, protects dark
   assert.match(file("app/page.tsx"), /精选商品分类/);
   assert.match(file("app/page.tsx"), /热门分类/);
   assert.doesNotMatch(file("app/page.tsx"), /7×24h 自动发/);
-  assert.match(file("app/page.tsx"), /lg:w-\[calc\(100%-50px\)\]/);
+  assert.match(file("app/page.tsx"), /lg:w-\[calc\(100%-80px\)\]/);
   assert.doesNotMatch(file("app/page.tsx"), /lg:mb-\[70px\]/);
   assert.match(file("app/page.tsx"), /HOT_RANK_BADGE_CLASSES/);
   assert.match(file("app/page.tsx"), /Gmail 邮箱/);
