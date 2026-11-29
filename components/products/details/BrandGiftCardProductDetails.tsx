@@ -127,7 +127,7 @@ export default function BrandGiftCardProductDetails({
               <div className="rounded-xl border border-white/15 bg-white/[0.08] px-3.5 py-2.5 backdrop-blur-sm">
                 <div className="text-[11px] text-white/65">发货模式</div>
                 <div className="mt-0.5 text-xs font-bold text-emerald-300 sm:text-sm">
-                  支付后秒级发码
+                  自动发货
                 </div>
               </div>
               <div className="rounded-xl border border-white/15 bg-white/[0.08] px-3.5 py-2.5 backdrop-blur-sm">
