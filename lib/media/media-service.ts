@@ -177,12 +177,20 @@ function publicUrlFor(client: SupabaseClient, bucket: string, path: string) {
   return data.publicUrl || null;
 }
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function normalizeUuidOrNull(value: string | null | undefined): string | null {
+  const raw = typeof value === "string" ? value.trim() : "";
+  return UUID_PATTERN.test(raw) ? raw : null;
+}
+
 export async function uploadMediaAsset(input: UploadMediaInput) {
   const service = getSupabaseServiceRoleClient();
   if (!service) throw new Error("服务端 Storage Key 未配置，暂不能上传媒体资源。");
 
   const purpose = assertSafePurpose(input.purpose);
   const ownerType = normalizeOwnerType(input.ownerType);
+  const safeOwnerId = normalizeUuidOrNull(input.ownerId);
   const validation = await validateImageFile(input.file);
   const bucket = PURPOSE_BUCKET[purpose];
   const storagePath = `${PURPOSE_PREFIX[purpose]}/${datePrefix()}/${randomUUID()}.${validation.extension}`;
@@ -197,7 +205,7 @@ export async function uploadMediaAsset(input: UploadMediaInput) {
   const publicUrl = publicUrlFor(service, bucket, storagePath);
   const row = {
     owner_type: ownerType,
-    owner_id: input.ownerId || null,
+    owner_id: safeOwnerId,
     bucket,
     storage_path: storagePath,
     public_url: publicUrl,
@@ -208,7 +216,7 @@ export async function uploadMediaAsset(input: UploadMediaInput) {
     height: validation.height,
     checksum: validation.checksum,
     alt_text: input.altText?.trim() || null,
-    status: input.ownerId ? "active" : "unused",
+    status: safeOwnerId ? "active" : "unused",
     uploaded_by: input.admin.id,
   };
 

@@ -229,7 +229,6 @@ export default function AdminHeroCarouselManager({
       formData.append("files", file);
       formData.append("purpose", "misc");
       formData.append("ownerType", "site_setting");
-      formData.append("ownerId", "home_hero_carousel_config");
       formData.append("altText", activeVariant?.label || activeSlide?.title || "首页轮播横幅");
 
       const response = await fetch("/api/admin/media", {
