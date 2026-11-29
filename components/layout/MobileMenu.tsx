@@ -21,6 +21,7 @@ import {
   BookOpen,
   HelpCircle,
   Headphones,
+  Wrench,
   UserCircle,
   ChevronRight,
 } from "lucide-react";
@@ -62,6 +63,7 @@ const menuItems = [
 const helpItems = [
   { label: "使用教程", href: "/tutorials", icon: BookOpen },
   { label: "工单中心", href: "/faq", icon: Headphones },
+  { label: "实用工具", href: "/tools", icon: Wrench },
 ];
 
 type MobileMenuProps = {
