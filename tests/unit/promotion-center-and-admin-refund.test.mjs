@@ -370,12 +370,12 @@ test("checkout guards topup/PIN products from SIM detail mismatch, protects dark
   assert.match(file("app/admin/settings/page.tsx"), /AdminHeroCarouselManager/);
   assert.match(file("components/admin/settings/AdminHeroCarouselManager.tsx"), /data-testid="admin-hero-live-preview"/);
   for (const bannerName of [
-    "brand-hero-set1-mobile-v1.webp",
-    "brand-hero-set1-desktop-v1.webp",
-    "brand-hero-set1-wide-v1.webp",
-    "brand-hero-set2-mobile-v1.webp",
-    "brand-hero-set2-desktop-v1.webp",
-    "brand-hero-set2-wide-v1.webp",
+    "brand-hero-set1-mobile-v2.webp",
+    "brand-hero-set1-desktop-v2.webp",
+    "brand-hero-set1-wide-v2.webp",
+    "brand-hero-set2-mobile-v2.webp",
+    "brand-hero-set2-desktop-v2.webp",
+    "brand-hero-set2-wide-v2.webp",
     "naifuair-hero-banner-v2-1.webp",
     "naifuair-hero-banner-v2-2.webp",
     "naifuair-hero-banner-v2-3.webp",
