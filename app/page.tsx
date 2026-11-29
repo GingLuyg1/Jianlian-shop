@@ -121,7 +121,16 @@ const highlights = [
 
 const DEFAULT_HERO_SLIDES = DEFAULT_HOME_HERO_CAROUSEL_CONFIG.slides;
 
-function getViewportTier(width: number | null, isMobile: boolean): HeroBannerViewportTier {
+function getViewportTier(
+  width: number | null,
+  isMobile: boolean,
+  boxRatio: number | null
+): HeroBannerViewportTier {
+  if (boxRatio !== null && Number.isFinite(boxRatio) && boxRatio > 0) {
+    if (boxRatio < 2.25) return "mobile";
+    if (boxRatio >= 4.55) return "wide";
+    return "desktop";
+  }
   if (width !== null) {
     if (width < 640) return "mobile";
     if (width >= 1536) return "wide";
@@ -186,12 +195,14 @@ function HeroCarousel() {
   const { isMobile } = useMobileStorefront();
   const [carouselConfig, setCarouselConfig] = useState<HomeHeroCarouselConfig>(DEFAULT_HOME_HERO_CAROUSEL_CONFIG);
   const [viewportWidth, setViewportWidth] = useState<number | null>(null);
+  const [boxRatio, setBoxRatio] = useState<number | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [isMoving, setIsMoving] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const [variantIndexBySlide, setVariantIndexBySlide] = useState<Record<string, number>>({});
   const prevSlideIdRef = useRef<string | null>(null);
   const heroOuterRef = useRef<HTMLDivElement | null>(null);
+  const heroSectionRef = useRef<HTMLElement | null>(null);
   const rafRef = useRef<number | null>(null);
 
   const activeSlides = useMemo(() => {
@@ -210,7 +221,7 @@ function HeroCarousel() {
   const visibleIndex = hasMultipleSlides && isMoving ? nextIndex : safeActiveIndex;
   const visibleSlide = activeSlides[visibleIndex] ?? activeSlides[0];
   const isDarkSlideVisible = Boolean(visibleSlide?.showBottomScrim);
-  const viewportTier = getViewportTier(viewportWidth, isMobile);
+  const viewportTier = getViewportTier(viewportWidth, isMobile, boxRatio);
 
   useEffect(() => {
     let cancelled = false;
@@ -231,6 +242,21 @@ function HeroCarousel() {
     syncWidth();
     window.addEventListener("resize", syncWidth, { passive: true });
     return () => window.removeEventListener("resize", syncWidth);
+  }, []);
+
+  useEffect(() => {
+    const el = heroSectionRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const syncRatio = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setBoxRatio(rect.width / rect.height);
+      }
+    };
+    syncRatio();
+    const observer = new ResizeObserver(syncRatio);
+    observer.observe(el);
+    return () => observer.disconnect();
   }, []);
 
   useEffect(() => {
@@ -356,8 +382,8 @@ function HeroCarousel() {
 
   const mascotAnchorClassName =
     "hidden lg:flex items-start pointer-events-none select-none absolute top-0 left-[25%] xl:left-[26%] -translate-x-1/2";
-  const mascotGirlImgClassName = "h-[108px] xl:h-[118px] w-auto object-contain";
-  const mascotFishImgClassName = "h-[60px] xl:h-[66px] w-auto object-contain";
+  const mascotGirlImgClassName = "h-[126px] xl:h-[140px] w-auto object-contain";
+  const mascotFishImgClassName = "h-[70px] xl:h-[78px] w-auto object-contain";
 
   const parallaxRootStyle: CSSProperties = {
     ["--mx" as string]: "0",
@@ -411,13 +437,14 @@ function HeroCarousel() {
               />
             </div>
             {/* 占位与前景大肥鱼宽度对齐，保证前后两层坐标严格同心 */}
-            <div className="ml-1 w-[86px] xl:w-[95px] shrink-0" aria-hidden="true" />
+            <div className="ml-1 w-[101px] xl:w-[112px] shrink-0" aria-hidden="true" />
           </div>
         </div>
       ) : null}
 
       {/* 2. 内层轮播轨道容器（圆角和轮播溢出裁剪只放在内层） */}
       <section
+        ref={heroSectionRef}
         style={sectionSizeStyle}
         className={cn(
           "relative overflow-hidden rounded-2xl border border-orange-100 bg-[#fff6ed] shadow-sm",
@@ -439,7 +466,17 @@ function HeroCarousel() {
             const variantIdx = (variantIndexBySlide[slide.id] ?? 0) % pool.length;
             const activeVariant = pool[variantIdx] ?? pool[0];
             const imgSrc = resolveVariantImageForViewport(activeVariant, viewportTier);
-            const focusX = viewportTier === "mobile" ? activeVariant.mobileFocusX : activeVariant.desktopFocusX;
+            const isNarrowDesktopBanner =
+              viewportTier === "desktop" &&
+              boxRatio !== null &&
+              boxRatio < 3.45 &&
+              slide.id === "jianlian-brand-showcase";
+            const focusX =
+              viewportTier === "mobile"
+                ? activeVariant.mobileFocusX
+                : isNarrowDesktopBanner
+                  ? Math.min(activeVariant.desktopFocusX, 22)
+                  : activeVariant.desktopFocusX;
             const focusY = viewportTier === "mobile" ? activeVariant.mobileFocusY : activeVariant.desktopFocusY;
             const useFeatherMask = activeVariant.objectFit === "contain" && Boolean(activeVariant.edgeFeather);
             const slideBoxStyle: CSSProperties = {
@@ -579,7 +616,7 @@ function HeroCarousel() {
         <>
           <div
             aria-hidden="true"
-            className="hidden lg:block pointer-events-none select-none absolute top-0 left-[25%] xl:left-[26%] -translate-x-1/2 -translate-y-1/2 z-20 h-2 w-52 bg-[#4a2e3e]/14 blur-[4px] rounded-full"
+            className="hidden lg:block pointer-events-none select-none absolute top-0 left-[25%] xl:left-[26%] -translate-x-1/2 -translate-y-1/2 z-20 h-2 w-60 bg-[#4a2e3e]/14 blur-[4px] rounded-full"
           />
           <div
             aria-hidden="true"
@@ -625,10 +662,18 @@ function HeroCarousel() {
 
 export default function HomePage() {
   const { isMobile } = useMobileStorefront();
+  const [isXlDesktop, setIsXlDesktop] = useState(true);
   const { visibleHrefs: visibleCategoryHrefs, confirmed: categoriesConfirmed, rows: categoryRows } = useVisibleStorefrontCategoryHrefs();
 
   useEffect(() => {
     setRouteDocumentTitle("Jianlian Shop | 精选数字商品与海外服务");
+  }, []);
+
+  useEffect(() => {
+    const syncXl = () => setIsXlDesktop(window.innerWidth >= 1280);
+    syncXl();
+    window.addEventListener("resize", syncXl, { passive: true });
+    return () => window.removeEventListener("resize", syncXl);
   }, []);
 
   const visibleCategoryCards = sortStorefrontCategoryItems(
@@ -714,16 +759,19 @@ export default function HomePage() {
     return mobileCategoryTree.flatMap((cat) => cat.items);
   }, [mobileCategoryTree]);
 
+  const lockDesktopViewport = !isMobile && isXlDesktop;
+
   return (
     <PublicLayout
       mobileNavigationUntilLg
-      viewportLocked={!isMobile}
+      viewportLocked={lockDesktopViewport}
       contentClassName={cn(
         "mx-auto max-w-[1540px] px-4 py-3 md:px-5 md:pt-2.5 md:!pb-[20px] pb-12",
+        !lockDesktopViewport && !isMobile && "!pb-12",
         isMobile && "!px-3 !py-2.5 !pb-16"
       )}
     >
-      <div className={cn("flex flex-col gap-3 md:gap-3.5", !isMobile && "lg:h-full lg:min-h-0", isMobile && "!gap-3")}>
+      <div className={cn("flex flex-col gap-3 md:gap-3.5", lockDesktopViewport && "xl:h-full xl:min-h-0", isMobile && "!gap-3")}>
         <div className={cn(
           "shrink-0 [&_h1]:text-xl [&_h1]:sm:text-2xl [&_h1]:lg:text-3xl [&_h1]:2xl:text-4xl [&_p]:mt-2 [&_p]:text-xs [&_p]:leading-5 [&_p]:sm:mt-2.5 [&_p]:sm:text-sm [&_p]:sm:leading-6 [&_p]:2xl:text-base [&_section>div:first-child>div]:px-5 [&_section>div:first-child>div]:py-4 [&_section>div:first-child>div]:pb-8 [&_section>div:first-child>div]:lg:px-7 [&_section>div:first-child>div]:lg:py-6 [&_section>div:last-child]:bottom-3 [&_section>div:last-child]:left-5 [&_section>div:last-child]:lg:bottom-4 [&_section>div:last-child]:lg:left-7",
           !isMobile && "lg:-mx-[15px]",
@@ -736,7 +784,8 @@ export default function HomePage() {
           data-testid="home-lower-bento"
           className={cn(
             "grid items-stretch gap-3.5 xl:grid-cols-[minmax(0,1fr)_368px]",
-            !isMobile && "lg:mx-auto lg:w-[calc(100%-80px)] lg:min-h-0 lg:flex-1",
+            !isMobile && "lg:mx-auto lg:w-[calc(100%-80px)]",
+            lockDesktopViewport && "xl:min-h-0 xl:flex-1",
             isMobile && "!grid-cols-1"
           )}
         >
@@ -1013,9 +1062,6 @@ export default function HomePage() {
                         <span className="flex items-center gap-1.5">
                           <span className={cn("truncate text-[14px] font-bold text-slate-950 transition-colors group-hover:text-primary lg:text-[15px]", isMobile && "!text-[13px]")}>
                             {item.title}
-                          </span>
-                          <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200/70">
-                            {item.tag}
                           </span>
                         </span>
                         <span className="mt-0.5 block truncate text-xs text-slate-500">

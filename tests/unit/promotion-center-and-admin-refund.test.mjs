@@ -359,7 +359,9 @@ test("checkout guards topup/PIN products from SIM detail mismatch, protects dark
   assert.match(file("components/layout/PublicTopInfoBar.tsx"), /lg:w-\[calc\(100%-50px\)\] lg:max-w-\[1490px\]/);
   assert.match(file("app/page.tsx"), /h-\[220px\] sm:h-\[288px\] xl:h-\[300px\] 2xl:h-\[324px\]/);
   assert.match(file("app/page.tsx"), /lg:-mx-\[15px\]/);
-  assert.match(file("app/page.tsx"), /viewportLocked=\{!isMobile\}/);
+  assert.match(file("app/page.tsx"), /h-\[126px\] xl:h-\[140px\]/);
+  assert.match(file("app/page.tsx"), /viewportLocked=\{lockDesktopViewport\}/);
+  assert.doesNotMatch(file("app/page.tsx"), /\{item\.tag\}/);
   assert.match(file("app/page.tsx"), /data-testid="home-lower-bento"/);
   assert.match(file("app/page.tsx"), /data-testid="home-categories-bento"/);
   assert.match(file("app/page.tsx"), /data-testid="home-hot-bento"/);
