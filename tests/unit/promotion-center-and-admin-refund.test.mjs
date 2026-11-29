@@ -362,7 +362,8 @@ test("checkout guards topup/PIN products from SIM detail mismatch, protects dark
   assert.match(file("app/page.tsx"), /AccountGlass\.module\.css/);
   assert.match(file("app/page.tsx"), /精选商品分类/);
   assert.match(file("app/page.tsx"), /热门分类/);
-  assert.match(file("app/page.tsx"), /lg:mb-\[70px\]/);
+  assert.match(file("app/page.tsx"), /lg:w-\[calc\(100%-70px\)\]/);
+  assert.doesNotMatch(file("app/page.tsx"), /lg:mb-\[70px\]/);
   assert.match(file("app/page.tsx"), /HOT_RANK_BADGE_CLASSES/);
   assert.match(file("app/page.tsx"), /Gmail 邮箱/);
   assert.match(file("app/page.tsx"), /Giffgaff 赠5英镑/);

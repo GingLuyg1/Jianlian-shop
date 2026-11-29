@@ -764,7 +764,7 @@ export default function HomePage() {
           data-testid="home-lower-bento"
           className={cn(
             "grid items-stretch gap-3.5 xl:grid-cols-[minmax(0,1fr)_368px]",
-            !isMobile && "lg:mb-[70px] lg:min-h-0 lg:flex-1",
+            !isMobile && "lg:mx-auto lg:w-[calc(100%-70px)] lg:min-h-0 lg:flex-1",
             isMobile && "!grid-cols-1"
           )}
         >
