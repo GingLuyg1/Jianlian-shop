@@ -122,12 +122,12 @@ const highlights = [
 const DEFAULT_HERO_SLIDES = DEFAULT_HOME_HERO_CAROUSEL_CONFIG.slides;
 
 function getViewportTier(width: number | null, isMobile: boolean): HeroBannerViewportTier {
-  if (isMobile) return "mobile";
   if (width !== null) {
     if (width < 640) return "mobile";
     if (width >= 1536) return "wide";
+    return "desktop";
   }
-  return "desktop";
+  return isMobile ? "mobile" : "desktop";
 }
 
 function getEnabledVariants(slide: HeroCarouselSlideConfig) {

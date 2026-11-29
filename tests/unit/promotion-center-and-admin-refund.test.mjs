@@ -379,7 +379,7 @@ test("checkout guards topup/PIN products from SIM detail mismatch, protects dark
     "brand-hero-set1-mobile-v2.webp",
     "brand-hero-set1-desktop-v2.webp",
     "brand-hero-set1-wide-v2.webp",
-    "brand-hero-set2-mobile-v2.webp",
+    "brand-hero-set2-mobile-v3.webp",
     "brand-hero-set2-desktop-v2.webp",
     "brand-hero-set2-wide-v2.webp",
     "naifuair-hero-banner-v2-1.webp",
