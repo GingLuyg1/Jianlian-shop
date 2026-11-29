@@ -735,7 +735,7 @@ export default function HomePage() {
           data-testid="home-lower-bento"
           className={cn(
             "grid items-stretch gap-3.5 xl:grid-cols-[minmax(0,1fr)_368px]",
-            !isMobile && "lg:mx-auto lg:w-[calc(100%-70px)] lg:min-h-0 lg:flex-1",
+            !isMobile && "lg:mx-auto lg:w-[calc(100%-50px)] lg:min-h-0 lg:flex-1",
             isMobile && "!grid-cols-1"
           )}
         >
@@ -977,9 +977,6 @@ export default function HomePage() {
                   <p className="mt-0.5 truncate text-xs text-slate-500">精选高频热门品类，点击极速直达</p>
                 </div>
               </div>
-              <span className="shrink-0 rounded-full border border-emerald-200/80 bg-emerald-50/90 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
-                7×24h 自动发
-              </span>
             </div>
 
             <div
