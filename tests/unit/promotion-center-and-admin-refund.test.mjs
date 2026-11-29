@@ -368,6 +368,7 @@ test("checkout guards topup/PIN products from SIM detail mismatch, protects dark
   assert.match(file("app/page.tsx"), /Gmail 邮箱/);
   assert.match(file("app/page.tsx"), /Giffgaff 赠5英镑/);
   assert.match(file("app/page.tsx"), /ChatGPT\/Claude\/Grok\/Gemini等订阅/);
+  assert.doesNotMatch(file("app/page.tsx"), /hotMinPrices/);
   assert.match(file("app/page.tsx"), /推广返 3%/);
   assert.match(file("app/page.tsx"), /normalizeHomeHeroCarouselConfig/);
   assert.match(file("app/page.tsx"), /resolveVariantImageForViewport/);

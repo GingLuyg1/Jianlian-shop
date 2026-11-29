@@ -653,35 +653,6 @@ export default function HomePage() {
     const categoryHref = item.href.split("?")[0];
     return !isCatalogCategoryHref(categoryHref) || visibleCategoryHrefs.has(categoryHref);
   });
-  const [hotMinPrices, setHotMinPrices] = useState<Record<string, number>>({});
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/catalog/products?page=1&pageSize=200&inStockOnly=1")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((payload: {
-        data?: { products?: Array<{ name?: string | null; min_price?: number | string | null; price?: number | string | null }> };
-        items?: Array<{ name?: string | null; min_price?: number | string | null; price?: number | string | null }>;
-      } | null) => {
-        const list = payload?.data?.products ?? payload?.items ?? [];
-        if (cancelled || !list.length) return;
-        const mins: Record<string, number> = {};
-        for (const p of list) {
-          const name = String(p.name ?? "");
-          const price = Number(p.min_price ?? p.price ?? 0);
-          if (!Number.isFinite(price) || price <= 0) continue;
-          for (const hot of hotLinks) {
-            if (hot.match.test(name) && (mins[hot.key] === undefined || price < mins[hot.key])) {
-              mins[hot.key] = price;
-            }
-          }
-        }
-        if (Object.keys(mins).length > 0) setHotMinPrices(mins);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
   const [activeMobilePrimaryIndex, setActiveMobilePrimaryIndex] = useState(0);
 
   const mobileCategoryTree = useMemo(() => {
@@ -1003,7 +974,7 @@ export default function HomePage() {
                 </span>
                 <div className="min-w-0">
                   <h2 className="text-base font-bold tracking-tight text-slate-950 md:text-lg">热门分类</h2>
-                  <p className="mt-0.5 truncate text-xs text-slate-500">实时同步热门品类最低现货价</p>
+                  <p className="mt-0.5 truncate text-xs text-slate-500">精选高频热门品类，点击极速直达</p>
                 </div>
               </div>
               <span className="shrink-0 rounded-full border border-emerald-200/80 bg-emerald-50/90 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
@@ -1018,7 +989,6 @@ export default function HomePage() {
               )}
             >
               {visibleHotLinks.map((item, idx) => {
-                const minPrice = hotMinPrices[item.key];
                 const rankLabel = String(idx + 1).padStart(2, "0");
                 const rankBadgeClass = HOT_RANK_BADGE_CLASSES[idx] ?? HOT_RANK_BADGE_CLASSES[HOT_RANK_BADGE_CLASSES.length - 1];
                 return (
@@ -1057,11 +1027,6 @@ export default function HomePage() {
                     </div>
 
                     <div className="flex shrink-0 items-center gap-1.5">
-                      {minPrice !== undefined ? (
-                        <span className="rounded-lg bg-orange-50/90 px-2 py-0.5 text-xs font-extrabold tabular-nums text-primary ring-1 ring-inset ring-orange-200/70">
-                          ¥{minPrice % 1 === 0 ? minPrice.toFixed(0) : minPrice.toFixed(2)} 起
-                        </span>
-                      ) : null}
                       <ArrowRight className="h-4 w-4 text-primary/75 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-primary" />
                     </div>
                   </Link>
