@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { normalizeHomeHeroCarouselConfig } from "@/lib/home-hero-carousel";
 import {
   DEFAULT_ADMIN_SETTINGS,
   DEFAULT_PUBLIC_SETTINGS,
@@ -153,6 +154,9 @@ export function validateSettingsPatch(values: Partial<AdminSiteSettings>) {
   }
   if ("checkout_notice" in normalized && String(normalized.checkout_notice ?? "").length > 1200) {
     return { ok: false as const, error: "购买提醒不能超过 1200 个字符" };
+  }
+  if ("home_hero_carousel_config" in normalized) {
+    normalized.home_hero_carousel_config = normalizeHomeHeroCarouselConfig(normalized.home_hero_carousel_config);
   }
 
   if ("maintenance_enabled" in normalized) {

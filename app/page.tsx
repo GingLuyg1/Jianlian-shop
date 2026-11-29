@@ -34,6 +34,15 @@ import {
   storefrontCategoryPaths,
 } from "@/lib/catalog/visible-storefront-category-routes";
 import { getChildCategories, normalizeText } from "@/lib/supabase/public-catalog";
+import {
+  DEFAULT_HOME_HERO_CAROUSEL_CONFIG,
+  normalizeHomeHeroCarouselConfig,
+  resolveVariantImageForViewport,
+  type HeroBannerViewportTier,
+  type HeroCarouselSlideConfig,
+  type HomeHeroCarouselConfig,
+} from "@/lib/home-hero-carousel";
+import { fetchPublicSettings } from "@/lib/settings/client";
 import { cn } from "@/lib/utils";
 import { setRouteDocumentTitle } from "@/lib/navigation/document-title";
 import { useVisibleStorefrontCategoryHrefs } from "@/hooks/use-visible-storefront-categories";
@@ -103,71 +112,33 @@ const highlights = [
   { title: "交付后核验", desc: "收到账号、卡密或充值结果后及时检查", icon: CheckCircle2 },
 ];
 
-const NAIFUAIR_PROMO_VARIANTS = [
-  {
-    id: "sunset-balcony",
-    image: "/assets/banners/naifuair-hero-banner-v2-1.webp",
-    width: 2048,
-    height: 682,
-    objectClassName: "object-[68%_38%] sm:object-[center_38%]",
-    alt: "奶芙云 · NaifuAir — 高速机场 · Tk专线 · Claude环境（暮色露台版）",
-  },
-  {
-    id: "palace-steps",
-    image: "/assets/banners/naifuair-hero-banner-v2-2.webp",
-    width: 2048,
-    height: 686,
-    objectClassName: "object-[78%_28%] sm:object-[center_26%]",
-    alt: "奶芙云 · NaifuAir — 高速机场 · Tk专线 · Claude环境（圣殿长阶版）",
-  },
-  {
-    id: "rain-field",
-    image: "/assets/banners/naifuair-hero-banner-v2-3.webp",
-    width: 2048,
-    height: 698,
-    objectClassName: "object-[75%_28%] sm:object-[center_26%]",
-    alt: "奶芙云 · NaifuAir — 高速机场 · Tk专线 · Claude环境（雨境版）",
-  },
-] as const;
+const DEFAULT_HERO_SLIDES = DEFAULT_HOME_HERO_CAROUSEL_CONFIG.slides;
 
-const heroSlides: Array<
-  | {
-      id: string;
-      kind: "copy";
-      title: string;
-      desc: string;
-      visual: "globe" | "service";
-    }
-  | {
-      id: string;
-      kind: "banner";
-      title: string;
-      href: string;
-      badgeLabel: string;
-    }
-> = [
-  {
-    id: "global-digital",
-    kind: "copy",
-    title: "轻松连接全球数字生活",
-    desc: "提供 AI 会员、精选数字账号与全球礼品卡等优质数字服务。下单前请核对商品说明，收到账户和卡密后请第一时间检查。",
-    visual: "globe",
-  },
-  {
-    id: "naifuair-promo",
-    kind: "banner",
-    title: "奶芙云 · NaifuAir — 高速机场 · Tk专线 · Claude环境",
-    href: "https://naifuair.com",
-    badgeLabel: "访问 naifuair.com",
-  },
-  {
-    id: "delivery-service",
-    kind: "copy",
-    title: "一站式数字商品交付服务",
-    desc: "常用数字商品入口集中展示，按类目快速筛选。补货、批量购买或不确定商品是否适合时，请先联系在线客服确认。",
-    visual: "service",
-  },
-];
+function getViewportTier(width: number | null, isMobile: boolean): HeroBannerViewportTier {
+  if (isMobile) return "mobile";
+  if (width !== null) {
+    if (width < 640) return "mobile";
+    if (width >= 1536) return "wide";
+  }
+  return "desktop";
+}
+
+function getEnabledVariants(slide: HeroCarouselSlideConfig) {
+  const enabled = slide.variants.filter((v) => v.enabled && Boolean(v.desktopImage));
+  return enabled.length > 0 ? enabled : slide.variants;
+}
+
+function pickInitialVariantMap(slides: HeroCarouselSlideConfig[]) {
+  const next: Record<string, number> = {};
+  for (const slide of slides) {
+    const pool = getEnabledVariants(slide);
+    next[slide.id] =
+      slide.randomizeVariant && pool.length > 1
+        ? Math.floor(Math.random() * pool.length)
+        : 0;
+  }
+  return next;
+}
 
 function MascotImage({
   src,
@@ -206,52 +177,104 @@ function MascotImage({
 
 function HeroCarousel() {
   const { isMobile } = useMobileStorefront();
+  const [carouselConfig, setCarouselConfig] = useState<HomeHeroCarouselConfig>(DEFAULT_HOME_HERO_CAROUSEL_CONFIG);
+  const [viewportWidth, setViewportWidth] = useState<number | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [isMoving, setIsMoving] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
-  const [promoVariantIndex, setPromoVariantIndex] = useState(0);
-  const prevActiveIndexRef = useRef(0);
+  const [variantIndexBySlide, setVariantIndexBySlide] = useState<Record<string, number>>({});
+  const prevSlideIdRef = useRef<string | null>(null);
   const heroOuterRef = useRef<HTMLDivElement | null>(null);
   const rafRef = useRef<number | null>(null);
-  const nextIndex = (activeIndex + 1) % heroSlides.length;
-  const orderedSlides = [heroSlides[activeIndex], heroSlides[nextIndex]];
-  const visibleIndex = isMoving ? nextIndex : activeIndex;
-  const isBannerVisible = heroSlides[visibleIndex]?.kind === "banner";
-  const activePromoVariant = NAIFUAIR_PROMO_VARIANTS[promoVariantIndex] ?? NAIFUAIR_PROMO_VARIANTS[0];
+
+  const activeSlides = useMemo(() => {
+    const enabled = carouselConfig.slides.filter(
+      (slide) => slide.enabled && getEnabledVariants(slide).length > 0
+    );
+    return enabled.length > 0 ? enabled : DEFAULT_HERO_SLIDES;
+  }, [carouselConfig.slides]);
+
+  const safeActiveIndex = activeIndex % activeSlides.length;
+  const nextIndex = (safeActiveIndex + 1) % activeSlides.length;
+  const hasMultipleSlides = activeSlides.length > 1;
+  const orderedSlides = hasMultipleSlides
+    ? [activeSlides[safeActiveIndex], activeSlides[nextIndex]]
+    : [activeSlides[0]];
+  const visibleIndex = hasMultipleSlides && isMoving ? nextIndex : safeActiveIndex;
+  const visibleSlide = activeSlides[visibleIndex] ?? activeSlides[0];
+  const isDarkSlideVisible = Boolean(visibleSlide?.showBottomScrim);
+  const viewportTier = getViewportTier(viewportWidth, isMobile);
 
   useEffect(() => {
-    setPromoVariantIndex(Math.floor(Math.random() * NAIFUAIR_PROMO_VARIANTS.length));
+    let cancelled = false;
+    fetchPublicSettings()
+      .then((settings) => {
+        if (cancelled) return;
+        const normalized = normalizeHomeHeroCarouselConfig(settings.home_hero_carousel_config);
+        setCarouselConfig(normalized);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
-    const prevSlide = heroSlides[prevActiveIndexRef.current];
-    const currSlide = heroSlides[activeIndex];
-    prevActiveIndexRef.current = activeIndex;
-    if (prevSlide?.kind === "banner" && currSlide?.kind !== "banner") {
-      setPromoVariantIndex((current) => {
-        if (NAIFUAIR_PROMO_VARIANTS.length <= 1) return current;
-        const candidates = NAIFUAIR_PROMO_VARIANTS.map((_, idx) => idx).filter((idx) => idx !== current);
-        return candidates[Math.floor(Math.random() * candidates.length)] ?? 0;
-      });
-    }
-  }, [activeIndex]);
+    const syncWidth = () => setViewportWidth(window.innerWidth);
+    syncWidth();
+    window.addEventListener("resize", syncWidth, { passive: true });
+    return () => window.removeEventListener("resize", syncWidth);
+  }, []);
 
   useEffect(() => {
-    if (isHovered) return;
+    setVariantIndexBySlide((current) => {
+      const next = { ...current };
+      const picked = pickInitialVariantMap(activeSlides);
+      for (const slide of activeSlides) {
+        if (typeof next[slide.id] !== "number") {
+          next[slide.id] = picked[slide.id] ?? 0;
+        }
+      }
+      return next;
+    });
+  }, [activeSlides]);
+
+  useEffect(() => {
+    const currentSlide = activeSlides[safeActiveIndex];
+    const prevId = prevSlideIdRef.current;
+    prevSlideIdRef.current = currentSlide?.id ?? null;
+    if (!prevId || !currentSlide || prevId === currentSlide.id) return;
+
+    const prevSlide = activeSlides.find((s) => s.id === prevId);
+    if (!prevSlide || !prevSlide.randomizeVariant) return;
+    const pool = getEnabledVariants(prevSlide);
+    if (pool.length <= 1) return;
+
+    setVariantIndexBySlide((current) => {
+      const currIdx = current[prevId] ?? 0;
+      const candidates = pool.map((_, idx) => idx).filter((idx) => idx !== currIdx);
+      const nextIdx = candidates[Math.floor(Math.random() * candidates.length)] ?? 0;
+      return { ...current, [prevId]: nextIdx };
+    });
+  }, [activeSlides, safeActiveIndex]);
+
+  useEffect(() => {
+    if (isHovered || !hasMultipleSlides) return;
     let moveTimer: number | null = null;
+    const intervalMs = Math.max(2000, carouselConfig.autoplayIntervalMs || 4500);
     const timer = window.setInterval(() => {
       setIsMoving(true);
       moveTimer = window.setTimeout(() => {
-        setActiveIndex((current) => (current + 1) % heroSlides.length);
+        setActiveIndex((current) => (current + 1) % activeSlides.length);
         setIsMoving(false);
       }, 720);
-    }, 4500);
+    }, intervalMs);
 
     return () => {
       window.clearInterval(timer);
       if (moveTimer !== null) window.clearTimeout(moveTimer);
     };
-  }, [isHovered]);
+  }, [isHovered, hasMultipleSlides, activeSlides.length, carouselConfig.autoplayIntervalMs]);
 
   useEffect(() => {
     return () => {
@@ -291,6 +314,38 @@ function HeroCarousel() {
     el.style.setProperty("--mx", "0");
     el.style.setProperty("--my", "0");
   }, []);
+
+  const sectionSizeStyle = useMemo<CSSProperties | undefined>(() => {
+    if (carouselConfig.sizingMode === "aspect_ratio") {
+      if (viewportTier === "mobile") {
+        return {
+          aspectRatio: String(carouselConfig.mobileAspectRatio),
+          maxHeight: "360px",
+        };
+      }
+      return {
+        aspectRatio: String(carouselConfig.desktopAspectRatio),
+        maxHeight: `${carouselConfig.maxDesktopHeight}px`,
+      };
+    }
+
+    const isDefaultFixedHeight =
+      carouselConfig.desktopHeightLg === DEFAULT_HOME_HERO_CAROUSEL_CONFIG.desktopHeightLg &&
+      carouselConfig.desktopHeightXl === DEFAULT_HOME_HERO_CAROUSEL_CONFIG.desktopHeightXl &&
+      carouselConfig.desktopHeight2xl === DEFAULT_HOME_HERO_CAROUSEL_CONFIG.desktopHeight2xl &&
+      carouselConfig.mobileHeight === DEFAULT_HOME_HERO_CAROUSEL_CONFIG.mobileHeight;
+
+    if (isDefaultFixedHeight) return undefined;
+
+    if (viewportTier === "mobile") {
+      return { height: `${carouselConfig.mobileHeight}px` };
+    }
+    if (viewportWidth !== null) {
+      if (viewportWidth >= 1536) return { height: `${carouselConfig.desktopHeight2xl}px` };
+      if (viewportWidth >= 1280) return { height: `${carouselConfig.desktopHeightXl}px` };
+    }
+    return { height: `${carouselConfig.desktopHeightLg}px` };
+  }, [carouselConfig, viewportTier, viewportWidth]);
 
   const mascotAnchorClassName =
     "hidden lg:flex items-start pointer-events-none select-none absolute top-0 left-[25%] xl:left-[26%] -translate-x-1/2";
@@ -355,105 +410,161 @@ function HeroCarousel() {
       ) : null}
 
       {/* 2. 内层轮播轨道容器（圆角和轮播溢出裁剪只放在内层） */}
-      <section className="relative overflow-hidden rounded-2xl border border-orange-100 bg-[#fff6ed] shadow-sm h-[258px] xl:h-[270px] 2xl:h-[294px]">
+      <section
+        style={sectionSizeStyle}
+        className={cn(
+          "relative overflow-hidden rounded-2xl border border-orange-100 bg-[#fff6ed] shadow-sm",
+          carouselConfig.sizingMode === "fixed_height" && !sectionSizeStyle
+            ? "h-[220px] sm:h-[258px] xl:h-[270px] 2xl:h-[294px]"
+            : "w-full"
+        )}
+      >
         <div
           className={cn(
-            "flex h-full w-[200%]",
+            "flex h-full",
+            hasMultipleSlides ? "w-[200%]" : "w-full",
             isMoving && "transition-transform duration-700 ease-out"
           )}
-          style={{ transform: isMoving ? "translateX(-50%)" : "translateX(0)" }}
+          style={{ transform: hasMultipleSlides && isMoving ? "translateX(-50%)" : "translateX(0)" }}
         >
-          {orderedSlides.map((slide) =>
-            slide.kind === "banner" ? (
-              <a
-                key={slide.id}
-                href={slide.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-testid="hero-promo-banner-link"
-                aria-label={`${slide.title}（点击前往 ${slide.href}）`}
-                className="group relative block h-full w-1/2 shrink-0 overflow-hidden bg-[#11151d]"
-              >
+          {orderedSlides.map((slide, slotIdx) => {
+            const pool = getEnabledVariants(slide);
+            const variantIdx = (variantIndexBySlide[slide.id] ?? 0) % pool.length;
+            const activeVariant = pool[variantIdx] ?? pool[0];
+            const imgSrc = resolveVariantImageForViewport(activeVariant, viewportTier);
+            const focusX = viewportTier === "mobile" ? activeVariant.mobileFocusX : activeVariant.desktopFocusX;
+            const focusY = viewportTier === "mobile" ? activeVariant.mobileFocusY : activeVariant.desktopFocusY;
+            const useFeatherMask = activeVariant.objectFit === "contain" && Boolean(activeVariant.edgeFeather);
+            const slideBoxStyle: CSSProperties = {
+              backgroundColor: activeVariant.backgroundColor || "#fff6ed",
+              backgroundImage: activeVariant.backgroundGradient || undefined,
+            };
+            const imgStyle: CSSProperties = {
+              objectFit: activeVariant.objectFit,
+              objectPosition: `${focusX}% ${focusY}%`,
+              transform:
+                activeVariant.scalePercent !== 100
+                  ? `scale(${activeVariant.scalePercent / 100})`
+                  : undefined,
+              maskImage: useFeatherMask
+                ? "linear-gradient(90deg, transparent 0%, black 4%, black 96%, transparent 100%)"
+                : undefined,
+              WebkitMaskImage: useFeatherMask
+                ? "linear-gradient(90deg, transparent 0%, black 4%, black 96%, transparent 100%)"
+                : undefined,
+            };
+
+            const innerContent = (
+              <>
                 <img
-                  src={activePromoVariant.image}
-                  alt={activePromoVariant.alt}
-                  width={activePromoVariant.width}
-                  height={activePromoVariant.height}
+                  src={imgSrc}
+                  alt={activeVariant.alt || slide.title}
                   loading="eager"
                   decoding="async"
                   draggable={false}
+                  style={imgStyle}
                   className={cn(
-                    "h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.02]",
-                    activePromoVariant.objectClassName
+                    "h-full w-full transition-transform duration-500 ease-out",
+                    activeVariant.scalePercent === 100 && "group-hover:scale-[1.015]"
                   )}
                 />
-                <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent opacity-70 transition-opacity duration-300 group-hover:opacity-45" />
-                <span className="pointer-events-none absolute bottom-3 right-4 z-20 inline-flex items-center gap-1 rounded-full border border-white/25 bg-black/45 px-3 py-1 text-[11px] font-semibold text-white/95 backdrop-blur-md transition-all duration-300 group-hover:border-white/50 group-hover:bg-black/65 sm:bottom-4 sm:right-6 sm:text-xs">
-                  <span>{slide.badgeLabel}</span>
-                  <ArrowRight className="h-3 w-3 transition-transform duration-300 group-hover:translate-x-0.5" />
-                </span>
-              </a>
-            ) : (
-              <div
-                key={slide.id}
-                className="relative h-full w-1/2 shrink-0 overflow-hidden px-6 py-5 2xl:px-8 2xl:py-7"
-              >
-                <div className="relative z-[15] flex h-full max-w-4xl flex-col justify-center pb-4 lg:max-w-[55%] lg:pb-0 lg:pt-2">
-                  <h1 className="max-w-3xl text-xl font-bold leading-tight tracking-tight text-slate-950 sm:text-2xl lg:text-3xl 2xl:text-4xl">
-                    {slide.title}
-                  </h1>
-                  <p className="mt-2 max-w-2xl text-xs leading-5 text-muted-foreground sm:mt-2.5 sm:text-sm sm:leading-6 2xl:text-base">
-                    {slide.desc}
-                  </p>
-                  <div className="mt-3 2xl:mt-5 flex flex-wrap items-center gap-2 text-xs 2xl:text-sm font-medium text-primary">
-                    <Link
-                      href="/products/all"
-                      className="inline-flex items-center gap-1 rounded-full bg-primary px-3.5 py-1 2xl:px-4 2xl:py-1.5 font-semibold text-white shadow-sm transition-colors hover:bg-primary/90"
-                    >
-                      浏览全部商品
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </Link>
-                    <span className="rounded-full bg-white px-3 py-1 2xl:px-4 2xl:py-1.5 shadow-sm">
-                      安全合规
-                    </span>
-                    <span className="rounded-full bg-white px-3 py-1 2xl:px-4 2xl:py-1.5 shadow-sm">
-                      快速交付
-                    </span>
-                    <span className="rounded-full bg-white px-3 py-1 2xl:px-4 2xl:py-1.5 shadow-sm">
-                      专业售后
-                    </span>
-                  </div>
+                {slide.showBottomScrim ? (
+                  <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent opacity-70 transition-opacity duration-300 group-hover:opacity-45" />
+                ) : null}
+                {slide.badgeLabel ? (
+                  <span
+                    className={cn(
+                      "pointer-events-none absolute bottom-3 right-4 z-20 inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-semibold backdrop-blur-md transition-all duration-300 sm:bottom-4 sm:right-6 sm:text-xs",
+                      slide.showBottomScrim
+                        ? "border-white/25 bg-black/45 text-white/95 group-hover:border-white/50 group-hover:bg-black/65"
+                        : "border-orange-200/80 bg-white/85 text-slate-800 shadow-sm group-hover:border-primary/40 group-hover:bg-white"
+                    )}
+                  >
+                    <span>{slide.badgeLabel}</span>
+                    <ArrowRight className="h-3 w-3 transition-transform duration-300 group-hover:translate-x-0.5" />
+                  </span>
+                ) : null}
+              </>
+            );
+
+            const slideClassName = cn(
+              "group relative block h-full shrink-0 overflow-hidden",
+              hasMultipleSlides ? "w-1/2" : "w-full"
+            );
+            const slideKey = `${slide.id}-${slotIdx}`;
+            const testId = slide.id === "naifuair-promo" ? "hero-promo-banner-link" : `hero-slide-${slide.id}`;
+
+            if (!slide.href) {
+              return (
+                <div
+                  key={slideKey}
+                  data-testid={testId}
+                  style={slideBoxStyle}
+                  className={slideClassName}
+                >
+                  {innerContent}
                 </div>
+              );
+            }
 
-                <HeroVisual type={slide.visual} />
-              </div>
-            )
-          )}
+            const isInternalLink = slide.href.startsWith("/") && !slide.openInNewTab;
+            if (isInternalLink) {
+              return (
+                <Link
+                  key={slideKey}
+                  href={slide.href}
+                  data-testid={testId}
+                  aria-label={`${slide.title}（点击前往 ${slide.href}）`}
+                  style={slideBoxStyle}
+                  className={slideClassName}
+                >
+                  {innerContent}
+                </Link>
+              );
+            }
+
+            return (
+              <a
+                key={slideKey}
+                href={slide.href}
+                target={slide.openInNewTab ? "_blank" : undefined}
+                rel={slide.openInNewTab ? "noopener noreferrer" : undefined}
+                data-testid={testId}
+                aria-label={`${slide.title}（点击前往 ${slide.href}）`}
+                style={slideBoxStyle}
+                className={slideClassName}
+              >
+                {innerContent}
+              </a>
+            );
+          })}
         </div>
 
-        <div className="absolute bottom-3.5 left-6 z-20 flex gap-2">
-          {heroSlides.map((slide, index) => (
-            <button
-              key={slide.id}
-              type="button"
-              aria-label={`切换到第 ${index + 1} 张首页图`}
-              onClick={() => {
-                if (index === activeIndex || isMoving) return;
-                setActiveIndex(index);
-              }}
-              className={cn(
-                "h-2 rounded-full transition-all",
-                index === visibleIndex
-                  ? isBannerVisible
-                    ? "w-8 bg-white shadow-xs"
-                    : "w-8 bg-primary"
-                  : isBannerVisible
-                  ? "w-2 bg-white/45 hover:bg-white/75"
-                  : "w-2 bg-primary/25 hover:bg-primary/45"
-              )}
-            />
-          ))}
-        </div>
+        {hasMultipleSlides ? (
+          <div className="absolute bottom-3.5 left-6 z-20 flex gap-2">
+            {activeSlides.map((slide, index) => (
+              <button
+                key={slide.id}
+                type="button"
+                aria-label={`切换到第 ${index + 1} 张首页图`}
+                onClick={() => {
+                  if (index === safeActiveIndex || isMoving) return;
+                  setActiveIndex(index);
+                }}
+                className={cn(
+                  "h-2 rounded-full transition-all",
+                  index === visibleIndex
+                    ? isDarkSlideVisible
+                      ? "w-8 bg-white shadow-xs"
+                      : "w-8 bg-primary shadow-xs"
+                    : isDarkSlideVisible
+                      ? "w-2 bg-white/45 hover:bg-white/75"
+                      : "w-2 bg-primary/25 hover:bg-primary/45"
+                )}
+              />
+            ))}
+          </div>
+        ) : null}
       </section>
 
       {/* 3. 上边框物理接触暗影（z-20）与前景 3D 盲盒手办天团层（z-30，仅桌面端渲染） */}
@@ -501,75 +612,6 @@ function HeroCarousel() {
           </div>
         </>
       ) : null}
-    </div>
-  );
-}
-
-function HeroVisual({ type }: { type: string }) {
-  if (type === "service") {
-    const steps = [
-      { title: "选择类目", desc: "按类目进入商品列表" },
-      { title: "核对说明", desc: "查看地区、库存和售后" },
-      { title: "提交订单", desc: "填写接收信息并提交" },
-      { title: "检查交付", desc: "发货后及时核验内容" },
-    ];
-
-    return (
-      <div className="hero-visual-desktop absolute inset-y-0 right-0 hidden w-[48%] lg:block">
-        <div className="absolute right-14 top-1/2 w-[390px] -translate-y-1/2 rounded-2xl border border-orange-100 bg-white/85 p-4 shadow-[0_28px_80px_rgba(214,106,44,0.16)] backdrop-blur">
-          <div className="flex items-center gap-3">
-            <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
-              <PackageCheck className="h-6 w-6" />
-            </span>
-            <div>
-              <div className="text-lg font-bold text-slate-950">
-                商品交付流程
-              </div>
-              <div className="text-sm text-muted-foreground">
-                先确认说明，再提交订单
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-4 grid grid-cols-2 gap-2.5">
-            {steps.map((item, index) => (
-              <div
-                key={item.title}
-                className="rounded-xl bg-orange-50 px-3 py-3 shadow-[inset_0_0_0_1px_rgba(221,113,47,0.06)]"
-              >
-                <div className="flex items-center gap-2">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-sm font-bold text-primary">
-                    {index + 1}
-                  </span>
-                  <span className="font-semibold text-slate-900">
-                    {item.title}
-                  </span>
-                </div>
-                <div className="mt-2 text-xs leading-5 text-muted-foreground">
-                  {item.desc}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-        <div className="absolute right-8 top-12 h-28 w-28 rounded-full bg-orange-200/30 blur-2xl" />
-        <div className="absolute bottom-10 right-80 h-24 w-24 rounded-full bg-primary/15 blur-2xl" />
-      </div>
-    );
-  }
-
-  return (
-    <div className="hero-visual-desktop absolute inset-y-0 right-0 hidden w-[50%] lg:block">
-      <div className="absolute right-16 top-1/2 h-72 w-72 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(255,255,255,0.92)_0%,rgba(255,208,161,0.7)_42%,rgba(255,255,255,0)_72%)]" />
-      <div className="absolute right-20 top-1/2 h-56 w-56 -translate-y-1/2 rounded-full border border-orange-200/70" />
-      <div className="absolute right-8 top-[43%] h-28 w-[390px] rotate-12 rounded-full border border-orange-300/50" />
-      <div className="absolute right-8 top-[51%] h-28 w-[390px] -rotate-12 rounded-full border border-orange-300/40" />
-      <Globe2
-        className="absolute right-[140px] top-1/2 h-28 w-28 -translate-y-1/2 text-orange-300/80"
-        strokeWidth={1.15}
-      />
-      <span className="absolute right-24 top-16 h-2 w-2 rounded-full bg-primary" />
-      <span className="absolute right-80 bottom-16 h-2 w-2 rounded-full bg-primary" />
     </div>
   );
 }

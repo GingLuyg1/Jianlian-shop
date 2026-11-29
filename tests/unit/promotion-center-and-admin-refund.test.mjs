@@ -354,7 +354,7 @@ test("checkout guards topup/PIN products from SIM detail mismatch, protects dark
   assert.doesNotMatch(file("components/products/AllProductsContent.tsx"), /RefinedLoadingOrb/);
   assert.match(file("components/layout/PublicTopInfoBar.tsx"), /sm:h-\[52px\]/);
   assert.match(file("components/layout/PublicTopInfoBar.tsx"), /sm:h-\[62px\]/);
-  assert.match(file("app/page.tsx"), /h-\[258px\] xl:h-\[270px\] 2xl:h-\[294px\]/);
+  assert.match(file("app/page.tsx"), /h-\[220px\] sm:h-\[258px\] xl:h-\[270px\] 2xl:h-\[294px\]/);
   assert.match(file("app/page.tsx"), /viewportLocked=\{!isMobile\}/);
   assert.match(file("app/page.tsx"), /data-testid="home-lower-bento"/);
   assert.match(file("app/page.tsx"), /data-testid="home-categories-bento"/);
@@ -362,14 +362,25 @@ test("checkout guards topup/PIN products from SIM detail mismatch, protects dark
   assert.match(file("app/page.tsx"), /AccountGlass\.module\.css/);
   assert.match(file("app/page.tsx"), /精选商品分类/);
   assert.match(file("app/page.tsx"), /推广返 3%/);
-  assert.match(file("app/page.tsx"), /href:\s*"https:\/\/naifuair\.com"/);
-  assert.match(file("app/page.tsx"), /NAIFUAIR_PROMO_VARIANTS/);
+  assert.match(file("app/page.tsx"), /normalizeHomeHeroCarouselConfig/);
+  assert.match(file("app/page.tsx"), /resolveVariantImageForViewport/);
+  assert.match(file("lib/home-hero-carousel.ts"), /href:\s*"https:\/\/naifuair\.com"/);
+  assert.match(file("lib/home-hero-carousel.ts"), /id:\s*"jianlian-brand-showcase"/);
+  assert.match(file("lib/settings/types.ts"), /home_hero_carousel_config/);
+  assert.match(file("app/admin/settings/page.tsx"), /AdminHeroCarouselManager/);
+  assert.match(file("components/admin/settings/AdminHeroCarouselManager.tsx"), /data-testid="admin-hero-live-preview"/);
   for (const bannerName of [
+    "brand-hero-set1-mobile-v1.webp",
+    "brand-hero-set1-desktop-v1.webp",
+    "brand-hero-set1-wide-v1.webp",
+    "brand-hero-set2-mobile-v1.webp",
+    "brand-hero-set2-desktop-v1.webp",
+    "brand-hero-set2-wide-v1.webp",
     "naifuair-hero-banner-v2-1.webp",
     "naifuair-hero-banner-v2-2.webp",
     "naifuair-hero-banner-v2-3.webp",
   ]) {
-    assert.match(file("app/page.tsx"), new RegExp(bannerName.replace(".", "\\.")));
+    assert.match(file("lib/home-hero-carousel.ts"), new RegExp(bannerName.replace(".", "\\.")));
     assert.equal(existsSync(join(process.cwd(), "public", "assets", "banners", bannerName)), true);
   }
   assert.match(mall, /activeModalProductId=\{quickCheckoutProduct\}/);

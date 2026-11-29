@@ -46,7 +46,7 @@ export async function POST(request: Request) {
   const admin = await requireSuperAdmin(request);
   if (!admin.ok) return admin.response;
 
-  const sizeError = checkRequestSize(request, 8 * 1024 * 1024);
+  const sizeError = checkRequestSize(request, 12 * 1024 * 1024);
   if (sizeError) return sizeError;
   const rateLimit = checkRateLimit("media_upload", getAdminRateLimitKey(admin.user.id, "media_upload"));
   if (!rateLimit.allowed) return rateLimit.response!;

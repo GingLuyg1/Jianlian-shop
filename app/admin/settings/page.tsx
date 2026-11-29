@@ -13,6 +13,7 @@ import {
   FileText,
   Globe,
   Headphones,
+  Image as ImageIcon,
   Loader2,
   Mail,
   Megaphone,
@@ -32,6 +33,7 @@ import { statusLabel } from "@/lib/admin/display-labels";
 import PaymentSettingsPanel from "@/components/admin/payments/PaymentSettingsPanel";
 import RechargeRateSettings from "@/components/admin/payments/RechargeRateSettings";
 import AdminAnnouncementsManager from "@/components/admin/settings/AdminAnnouncementsManager";
+import AdminHeroCarouselManager from "@/components/admin/settings/AdminHeroCarouselManager";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -50,12 +52,13 @@ import {
 import { cn } from "@/lib/utils";
 
 const groups: readonly {
-  id: "basic" | "order" | "contact" | "announcement" | "payments" | "legal" | "maintenance" | "security";
+  id: "basic" | "hero" | "order" | "contact" | "announcement" | "payments" | "legal" | "maintenance" | "security";
   label: string;
   subtitle: string;
   icon: LucideIcon;
 }[] = [
   { id: "basic", label: "站点与展示", subtitle: "品牌名称、库存与原价展示", icon: Store },
+  { id: "hero", label: "首页轮播", subtitle: "推广横幅、随机套图与比例", icon: ImageIcon },
   { id: "order", label: "订单与推广", subtitle: "取消权限、备注与分佣比例", icon: ClipboardList },
   { id: "contact", label: "在线客服", subtitle: "全站客服弹窗实时配置", icon: Headphones },
   { id: "announcement", label: "公告设置", subtitle: "结构化轮播与兜底公告", icon: Megaphone },
@@ -299,6 +302,15 @@ export default function AdminSettingsPage() {
             {loading ? <AdminTableSkeleton rows={6} className="p-0" /> : null}
             {!loading && activeGroup === "basic" ? (
               <BasicSettings settings={draft} saving={saving} dirty={dirty} onChange={updateDraft} onSave={saveSettings} />
+            ) : null}
+            {!loading && activeGroup === "hero" ? (
+              <AdminHeroCarouselManager
+                value={draft.home_hero_carousel_config}
+                saving={saving}
+                dirty={dirty}
+                onChange={(next) => updateDraft({ home_hero_carousel_config: next })}
+                onSave={(next) => saveSettings({ home_hero_carousel_config: next })}
+              />
             ) : null}
             {!loading && activeGroup === "order" ? (
               <OrderSettings settings={draft} saving={saving} dirty={dirty} onChange={updateDraft} onSave={saveSettings} />

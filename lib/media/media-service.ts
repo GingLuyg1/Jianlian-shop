@@ -53,7 +53,7 @@ const MIME_EXTENSION: Record<string, string> = {
 };
 
 const ALLOWED_MIME = new Set(Object.keys(MIME_EXTENSION));
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_BATCH_COUNT = 10;
 
 export function mediaInitError(error: unknown) {
@@ -143,7 +143,7 @@ function readImageSize(buffer: Buffer, mimeType: string) {
 export async function validateImageFile(file: File) {
   if (!file || typeof file.arrayBuffer !== "function") throw new Error("请选择要上传的图片文件。");
   if (file.size <= 0) throw new Error("不能上传空文件。");
-  if (file.size > MAX_IMAGE_BYTES) throw new Error("图片不能超过 5MB。");
+  if (file.size > MAX_IMAGE_BYTES) throw new Error("图片不能超过 10MB。");
   const buffer = Buffer.from(await file.arrayBuffer());
   const mimeType = detectMime(buffer, file.type);
   if (!mimeType || !ALLOWED_MIME.has(mimeType)) throw new Error("仅支持 JPEG、PNG、WebP、GIF 或 ICO 图片。");

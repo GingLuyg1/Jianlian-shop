@@ -1,3 +1,9 @@
+import {
+  DEFAULT_HOME_HERO_CAROUSEL_CONFIG,
+  normalizeHomeHeroCarouselConfig,
+  type HomeHeroCarouselConfig,
+} from "@/lib/home-hero-carousel";
+
 export type SettingType = "string" | "number" | "boolean" | "json";
 export type SettingGroup = "basic" | "store" | "order" | "promotion" | "security";
 
@@ -48,6 +54,7 @@ export type PublicSiteSettings = {
   promotion_enabled: boolean;
   promotion_commission_rate: number;
   promotion_min_withdraw_amount: number;
+  home_hero_carousel_config: HomeHeroCarouselConfig;
 };
 
 export type PublicSettingsResponse = PublicSiteSettings & {
@@ -128,6 +135,14 @@ export const SITE_SETTING_DEFINITIONS = {
   show_original_price: { key: "show_original_price", type: "boolean", group: "store", isPublic: true, description: "是否显示原价", defaultValue: true },
   show_stock: { key: "show_stock", type: "boolean", group: "store", isPublic: true, description: "是否显示库存", defaultValue: true },
   show_sold_out_products: { key: "show_sold_out_products", type: "boolean", group: "store", isPublic: true, description: "是否展示售罄商品", defaultValue: true },
+  home_hero_carousel_config: {
+    key: "home_hero_carousel_config",
+    type: "json",
+    group: "store",
+    isPublic: true,
+    description: "首页顶部轮播图与展示比例配置",
+    defaultValue: DEFAULT_HOME_HERO_CAROUSEL_CONFIG,
+  },
   order_expire_minutes: { key: "order_expire_minutes", type: "number", group: "order", isPublic: true, description: "订单支付有效期（分钟）", defaultValue: 30 },
   order_auto_cancel_minutes: { key: "order_auto_cancel_minutes", type: "number", group: "order", isPublic: false, description: "订单自动取消时间（分钟）", defaultValue: 30 },
   allow_user_cancel_pending_order: { key: "allow_user_cancel_pending_order", type: "boolean", group: "order", isPublic: false, description: "是否允许用户取消待支付订单", defaultValue: true },
@@ -188,6 +203,7 @@ function applyAliases(parsed: Record<string, SettingValue>) {
   parsed.order_expire_minutes = Number(parsed.order_expire_minutes || parsed.order_auto_cancel_minutes || 30);
   parsed.order_auto_cancel_minutes = Number(parsed.order_auto_cancel_minutes || parsed.order_expire_minutes || 30);
   parsed.maintenance_enabled = Boolean(parsed.maintenance_enabled) || parsed.site_status === "maintenance";
+  parsed.home_hero_carousel_config = normalizeHomeHeroCarouselConfig(parsed.home_hero_carousel_config);
   return parsed;
 }
 
