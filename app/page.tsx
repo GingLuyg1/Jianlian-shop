@@ -59,11 +59,11 @@ const categoryCards = [
   },
   {
     title: "AI 会员充值",
-    desc: "ChatGPT / Claude / Grok 等高阶订阅",
+    desc: "ChatGPT/Claude/Grok/Gemini等订阅",
     href: "/products/ai-membership",
     icon: Bot,
     badge: "秒发",
-    tags: ["ChatGPT", "Claude", "Grok"],
+    tags: ["ChatGPT", "Claude", "Grok", "Gemini"],
   },
   {
     title: "礼品卡 / 充值卡",
@@ -101,10 +101,17 @@ const categoryCards = [
 
 const hotLinks = [
   { key: "apple-id", title: "Apple ID", desc: "多地区 Apple ID 与成品账号", tag: "自动发货", match: /apple\s*id|苹果\s*id/i, href: "/products/digital-accounts?category=apple-id" },
-  { key: "steam", title: "Steam 账号", desc: "Steam 成品号与游戏账号", tag: "自动发货", match: /steam/i, href: "/products/digital-accounts?category=steam" },
-  { key: "chatgpt", title: "ChatGPT Plus", desc: "Plus / Pro 等会员服务", tag: "自动发货", match: /chatgpt|openai/i, href: "/products/ai-membership?search=ChatGPT" },
-  { key: "grok", title: "Grok Super", desc: "Grok 高阶会员服务", tag: "自动发货", match: /grok/i, href: "/products/ai-membership?search=Grok" },
+  { key: "gmail", title: "Gmail 邮箱", desc: "精选高质量 Gmail 成品邮箱账号", tag: "自动发货", match: /gmail|谷歌邮箱/i, href: "/products/digital-accounts?category=gmail" },
+  { key: "ai-sub", title: "AI 会员订阅", desc: "ChatGPT/Claude/Grok/Gemini等订阅", tag: "自动发货", match: /chatgpt|openai|claude|grok|gemini/i, href: "/products/ai-membership" },
+  { key: "giffgaff", title: "Giffgaff 赠5英镑", desc: "英国原生实体 SIM 卡 · 激活赠 £5 话费", tag: "现货直发", match: /giffgaff\s*赠\s*5\s*英镑|giffgaff-sim-5gbp/i, href: "/products/sim-cards?country=uk" },
 ];
+
+const HOT_RANK_BADGE_CLASSES = [
+  "bg-gradient-to-br from-[#c9470e] to-[#df5c1c] text-white shadow-xs",
+  "bg-gradient-to-br from-[#e6732d] to-[#f18c44] text-white shadow-2xs",
+  "bg-gradient-to-br from-[#f6a96c] to-[#f9bf8a] text-white",
+  "bg-gradient-to-br from-[#fde1c2] to-[#ffedd8] text-[#b45318] ring-1 ring-orange-200/80",
+] as const;
 
 const highlights = [
   { title: "购买前核对", desc: "地区、规格、库存与交付说明", icon: ShieldCheck },
@@ -757,7 +764,7 @@ export default function HomePage() {
           data-testid="home-lower-bento"
           className={cn(
             "grid items-stretch gap-3.5 xl:grid-cols-[minmax(0,1fr)_368px]",
-            !isMobile && "lg:min-h-0 lg:flex-1",
+            !isMobile && "lg:mb-[70px] lg:min-h-0 lg:flex-1",
             isMobile && "!grid-cols-1"
           )}
         >
@@ -810,15 +817,15 @@ export default function HomePage() {
             data-testid="home-categories-bento"
             className={cn(
               glass.surface,
-              "flex min-h-0 flex-col justify-between p-4 lg:p-5",
+              "flex min-h-0 flex-col justify-between p-3.5 lg:p-4",
               isMobile && "!rounded-2xl !p-3.5"
             )}
           >
             {/* 顶栏：玻璃图标 + 标题 + 高频快捷胶囊 */}
-            <div className="mb-3.5 flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-orange-100/80 pb-3">
-              <div className="flex min-w-0 items-center gap-3">
-                <span className={cn(glass.icon, "h-10 w-10")}>
-                  <LayoutGrid className="h-5 w-5" />
+            <div className="mb-2.5 flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-orange-100/80 pb-2.5">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className={cn(glass.icon, "h-9 w-9")}>
+                  <LayoutGrid className="h-[18px] w-[18px]" />
                 </span>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
@@ -869,7 +876,7 @@ export default function HomePage() {
             {/* 中部：3×2 暖玉玻璃分类矩阵，严格吃满且零空白缺角 */}
             <div
               className={cn(
-                "grid min-h-0 flex-1 grid-cols-2 gap-3 2xl:grid-cols-3",
+                "grid min-h-0 flex-1 grid-cols-2 gap-2.5 2xl:grid-cols-3",
                 !isMobile && "lg:auto-rows-fr",
                 isMobile && "!grid-cols-2 !gap-2"
               )}
@@ -881,7 +888,7 @@ export default function HomePage() {
                     key={category.href}
                     href={category.href}
                     className={cn(
-                      "group relative flex min-h-0 flex-col justify-between overflow-hidden rounded-2xl border p-3.5 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-[0_14px_28px_-18px_rgba(186,96,38,0.35)] lg:p-4",
+                      "group relative flex min-h-0 flex-col justify-between overflow-hidden rounded-2xl border p-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-[0_14px_28px_-18px_rgba(186,96,38,0.35)] lg:p-3.5",
                       isMobile && "!min-h-[68px] !flex-row !items-center !gap-2 !p-2.5",
                       category.active
                         ? "border-orange-200/95 bg-[radial-gradient(ellipse_at_top_right,rgba(255,221,182,0.42),transparent_58%),linear-gradient(145deg,#ffffff_0%,#fff8ef_100%)] shadow-[inset_0_1px_0_#fff]"
@@ -892,11 +899,11 @@ export default function HomePage() {
                       <span
                         className={cn(
                           glass.icon,
-                          "h-10 w-10 transition-transform duration-200 group-hover:scale-105 lg:h-11 lg:w-11",
+                          "h-9 w-9 transition-transform duration-200 group-hover:scale-105 lg:h-10 lg:w-10",
                           isMobile && "!h-9 !w-9"
                         )}
                       >
-                        <Icon className={cn("h-5 w-5", isMobile && "!h-4 !w-4")} />
+                        <Icon className={cn("h-[18px] w-[18px]", isMobile && "!h-4 !w-4")} />
                       </span>
                       {!isMobile && category.badge ? (
                         <span
@@ -912,7 +919,7 @@ export default function HomePage() {
                       ) : null}
                     </div>
 
-                    <div className={cn("mt-2.5 min-w-0", isMobile && "!mt-0 flex-1")}>
+                    <div className={cn("mt-2 min-w-0", isMobile && "!mt-0 flex-1")}>
                       <div className="flex items-center justify-between gap-1.5">
                         <span
                           className={cn(
@@ -924,11 +931,11 @@ export default function HomePage() {
                         </span>
                         <ArrowRight className="hidden h-4 w-4 shrink-0 text-primary opacity-0 transition-all duration-200 group-hover:translate-x-0.5 group-hover:opacity-100 lg:inline" />
                       </div>
-                      <p className="mt-1 truncate text-xs leading-5 text-slate-500 lg:text-[13px]">
+                      <p className="mt-0.5 truncate text-xs leading-5 text-slate-500 lg:text-[13px]">
                         {category.desc}
                       </p>
                       {!isMobile && category.tags?.length ? (
-                        <div className="mt-2 hidden flex-wrap items-center gap-1.5 2xl:flex">
+                        <div className="mt-1.5 hidden flex-wrap items-center gap-1.5 2xl:flex">
                           {category.tags.map((tag) => (
                             <span
                               key={tag}
@@ -949,7 +956,7 @@ export default function HomePage() {
             <div
               className={cn(
                 glass.inset,
-                "mt-3.5 grid shrink-0 gap-2 rounded-2xl px-3.5 py-2.5 sm:grid-cols-3",
+                "mt-2.5 grid shrink-0 gap-2 rounded-2xl px-3 py-2 sm:grid-cols-3",
                 isMobile && "!grid-cols-1 !gap-2"
               )}
             >
@@ -980,22 +987,22 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* 右翼旗舰暖光玻璃面板：热门爆款直达 + 底部推广返佣 & 合规声明 */}
+          {/* 右翼旗舰暖光玻璃面板：热门分类直达 + 底部推广返佣 & 合规声明 */}
           <div
             data-testid="home-hot-bento"
             className={cn(
               glass.surface,
-              "flex min-h-0 flex-col justify-between p-4 lg:p-5",
+              "flex min-h-0 flex-col justify-between p-3.5 lg:p-4",
               isMobile && "!rounded-2xl !p-3.5"
             )}
           >
-            <div className="mb-3.5 flex shrink-0 items-center justify-between gap-2 border-b border-orange-100/80 pb-3">
+            <div className="mb-2.5 flex shrink-0 items-center justify-between gap-2 border-b border-orange-100/80 pb-2.5">
               <div className="flex min-w-0 items-center gap-2.5">
-                <span className={cn(glass.icon, "h-10 w-10")}>
-                  <Sparkles className="h-5 w-5" />
+                <span className={cn(glass.icon, "h-9 w-9")}>
+                  <Sparkles className="h-[18px] w-[18px]" />
                 </span>
                 <div className="min-w-0">
-                  <h2 className="text-base font-bold tracking-tight text-slate-950 md:text-lg">热门入口</h2>
+                  <h2 className="text-base font-bold tracking-tight text-slate-950 md:text-lg">热门分类</h2>
                   <p className="mt-0.5 truncate text-xs text-slate-500">实时同步热门品类最低现货价</p>
                 </div>
               </div>
@@ -1006,37 +1013,37 @@ export default function HomePage() {
 
             <div
               className={cn(
-                "grid min-h-0 flex-1 grid-cols-2 gap-2.5 xl:grid-cols-1 xl:auto-rows-fr",
+                "grid min-h-0 flex-1 grid-cols-2 gap-2 xl:grid-cols-1 xl:auto-rows-fr",
                 isMobile && "!grid-cols-2 !gap-2"
               )}
             >
               {visibleHotLinks.map((item, idx) => {
                 const minPrice = hotMinPrices[item.key];
                 const rankLabel = String(idx + 1).padStart(2, "0");
+                const rankBadgeClass = HOT_RANK_BADGE_CLASSES[idx] ?? HOT_RANK_BADGE_CLASSES[HOT_RANK_BADGE_CLASSES.length - 1];
                 return (
                   <Link
                     key={item.title}
                     href={item.href}
                     className={cn(
                       glass.inset,
-                      "group flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:bg-white hover:shadow-[0_12px_24px_-18px_rgba(186,96,38,0.32)]",
+                      "group flex items-center justify-between gap-2.5 rounded-2xl px-3 py-2 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:bg-white hover:shadow-[0_12px_24px_-18px_rgba(186,96,38,0.32)]",
                       isMobile && "!px-2.5 !py-2"
                     )}
                   >
-                    <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex min-w-0 items-center gap-2.5">
                       <span
+                        data-testid={`hot-rank-badge-${rankLabel}`}
                         className={cn(
                           "hidden h-8 w-8 shrink-0 items-center justify-center rounded-xl font-mono text-xs font-extrabold sm:flex",
-                          idx < 2
-                            ? "bg-gradient-to-br from-orange-500 to-amber-500 text-white shadow-xs"
-                            : "bg-orange-100/85 text-primary ring-1 ring-orange-200/70"
+                          rankBadgeClass
                         )}
                       >
                         {rankLabel}
                       </span>
                       <span className="min-w-0">
                         <span className="flex items-center gap-1.5">
-                          <span className={cn("truncate text-[15px] font-bold text-slate-950 transition-colors group-hover:text-primary", isMobile && "!text-[13px]")}>
+                          <span className={cn("truncate text-[14px] font-bold text-slate-950 transition-colors group-hover:text-primary lg:text-[15px]", isMobile && "!text-[13px]")}>
                             {item.title}
                           </span>
                           <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200/70">
@@ -1051,7 +1058,7 @@ export default function HomePage() {
 
                     <div className="flex shrink-0 items-center gap-1.5">
                       {minPrice !== undefined ? (
-                        <span className="rounded-lg bg-orange-50/90 px-2 py-1 text-xs font-extrabold tabular-nums text-primary ring-1 ring-inset ring-orange-200/70">
+                        <span className="rounded-lg bg-orange-50/90 px-2 py-0.5 text-xs font-extrabold tabular-nums text-primary ring-1 ring-inset ring-orange-200/70">
                           ¥{minPrice % 1 === 0 ? minPrice.toFixed(0) : minPrice.toFixed(2)} 起
                         </span>
                       ) : null}
@@ -1063,7 +1070,7 @@ export default function HomePage() {
             </div>
 
             {/* 底部融合条：合规声明 + 推广返佣 3% 快捷入口（与左翼质保条底边齐平） */}
-            <div className="mt-3.5 flex shrink-0 items-center justify-between gap-2.5 rounded-2xl border border-orange-200/80 bg-gradient-to-r from-[#fff6eb] via-[#fffaf3] to-[#fff1e0] px-3.5 py-2.5 text-xs text-slate-700 shadow-[inset_0_1px_0_#fff]">
+            <div className="mt-2.5 flex shrink-0 items-center justify-between gap-2.5 rounded-2xl border border-orange-200/80 bg-gradient-to-r from-[#fff6eb] via-[#fffaf3] to-[#fff1e0] px-3 py-2 text-xs text-slate-700 shadow-[inset_0_1px_0_#fff]">
               <div className="flex min-w-0 items-center gap-2">
                 <ShieldCheck className="h-4 w-4 shrink-0 text-primary" />
                 <span className="truncate font-medium text-slate-700">
