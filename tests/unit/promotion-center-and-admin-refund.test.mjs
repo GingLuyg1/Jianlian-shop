@@ -382,8 +382,9 @@ test("checkout guards topup/PIN products from SIM detail mismatch, protects dark
     "brand-hero-set2-mobile-v3.webp",
     "brand-hero-set2-desktop-v2.webp",
     "brand-hero-set2-wide-v2.webp",
-    "naifuair-hero-banner-v2-1.webp",
-    "naifuair-hero-banner-v2-2.webp",
+    "naifuair-hero-banner-v3-1.webp",
+    "naifuair-hero-banner-v3-2.webp",
+    "naifuair-hero-banner-v3-2-mobile.webp",
     "naifuair-hero-banner-v2-3.webp",
   ]) {
     assert.match(file("lib/home-hero-carousel.ts"), new RegExp(bannerName.replace(".", "\\.")));
