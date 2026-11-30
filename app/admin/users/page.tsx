@@ -35,7 +35,7 @@ const ROLE_LABELS: Record<string, string> = { user: "用户", admin: "管理员"
 const SORT_VALUES = new Set(["newest", "oldest", "recent_activity", "balance_desc", "balance_asc"]);
 
 type AdminUserRow = {
-  id: string; email: string | null; displayName: string | null; role: string;
+  id: string; email: string | null; displayName: string | null; role: string; isGuest?: boolean;
   accountStatus: string; riskStatus: string; balance: number;
   createdAt: string | null; updatedAt: string | null;
   lastLoginAt: string | null; statusReason: string | null; riskReason: string | null;
@@ -190,7 +190,7 @@ export default function AdminUsersPage() {
               ].map(([heading, align]) => <th scope="col" key={heading} className={`h-10 whitespace-nowrap px-2.5 font-medium ${align}`}>{heading}</th>)}<th scope="col" className="sticky right-0 h-10 whitespace-nowrap bg-[var(--admin-v2-surface-muted)] px-2.5 text-center font-medium shadow-[-6px_0_10px_-6px_rgba(0,0,0,0.08)]">操作</th></tr></thead>
               <tbody>{users.map((user) => <tr key={user.id} className={adminListRowClass}>
                 <td className="px-2.5 py-2">
-                  <div className="truncate font-medium text-slate-900">{user.displayName || "未命名用户"}</div>
+                  <div className="truncate font-medium text-slate-900">{user.displayName || (user.isGuest ? "游客" : "未命名用户")}</div>
                   <div className="flex items-center gap-1">
                     <span className="min-w-0 truncate font-mono text-[11px] text-slate-400" title={user.id}>{user.id}</span>
                     <button type="button" onClick={() => void copyAdminText(user.id, "用户 ID")} title="复制用户 ID" className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><Copy className="h-3 w-3" /></button>
@@ -202,8 +202,8 @@ export default function AdminUsersPage() {
                       <span className="min-w-0 truncate" title={user.email}>{user.email}</span>
                       <button type="button" onClick={() => void copyAdminText(user.email, "邮箱")} title="复制邮箱" className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><Copy className="h-3 w-3" /></button>
                     </div>
-                  ) : "—"}
-                </td><td className="px-2.5 py-2 text-center">{ROLE_LABELS[user.role] ?? user.role}</td>
+                    ) : user.isGuest ? "收件邮箱不可用" : "—"}
+                </td><td className="px-2.5 py-2 text-center">{user.isGuest ? "游客" : ROLE_LABELS[user.role] ?? user.role}</td>
                 <td className="px-2.5 py-2 text-center"><StatusBadge value={user.accountStatus} labels={ACCOUNT_LABELS} kind="account" /></td><td className="px-2.5 py-2 text-center font-semibold tabular-nums">{money(user.balance)}</td>
                 <td className="whitespace-nowrap px-2.5 py-2 text-center text-xs tabular-nums text-slate-500">{formatDate(user.createdAt)}</td><td className="whitespace-nowrap px-2.5 py-2 text-center text-xs tabular-nums text-slate-500">{formatDate(user.lastLoginAt)}</td><td className="px-2.5 py-2 text-center"><StatusBadge value={user.riskStatus} labels={RISK_LABELS} kind="risk" /></td>
                 <td className="sticky right-0 bg-white px-2.5 py-2 text-center whitespace-nowrap shadow-[-6px_0_10px_-6px_rgba(0,0,0,0.08)]"><Button asChild variant="ghost" size="sm" className="min-h-11 sm:min-h-9"><Link href={`/admin/users/${user.id}`}><Eye className="mr-1 h-4 w-4" />查看</Link></Button></td>
