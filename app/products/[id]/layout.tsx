@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 
 import {
   buildPageMetadata,
@@ -10,6 +10,7 @@ import {
   type SeoCategory,
   SITE_NAME,
 } from "@/lib/seo";
+import { serializeJsonLd } from "@/lib/seo-json-ld.mjs";
 
 type ProductRouteProps = {
   children: React.ReactNode;
@@ -71,6 +72,9 @@ export default async function ProductDetailLayout(props: ProductRouteProps) {
     listSeoCategories().catch(() => []),
   ]);
   if (!product || !isIndexableProduct(product.status)) notFound();
+  if (product.slug && decodedId !== product.slug) {
+    permanentRedirect(`/products/${encodeURIComponent(product.slug)}`);
+  }
 
   let categoryPath = "";
   let primaryBreadcrumb: { name: string; path: string } | null = null;
@@ -105,7 +109,7 @@ export default async function ProductDetailLayout(props: ProductRouteProps) {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify([
+          __html: serializeJsonLd([
             productJsonLd(product, categoryPath),
             productBreadcrumbJsonLd(product, primaryBreadcrumb),
           ]),

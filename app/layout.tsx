@@ -11,6 +11,7 @@ import {
   SITE_NAME,
   websiteJsonLd,
 } from "@/lib/seo";
+import { serializeJsonLd } from "@/lib/seo-json-ld.mjs";
 
 export const metadata: Metadata = {
   ...buildPageMetadata({
@@ -49,7 +50,7 @@ export default function RootLayout({
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
-            __html: JSON.stringify([organizationJsonLd(), websiteJsonLd()]),
+            __html: serializeJsonLd([organizationJsonLd(), websiteJsonLd()]),
           }}
         />
         {children}

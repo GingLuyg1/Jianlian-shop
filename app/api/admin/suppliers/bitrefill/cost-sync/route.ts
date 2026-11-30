@@ -1,8 +1,9 @@
-import { randomUUID, timingSafeEqual } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 
 import { getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { syncBitrefillCostsAndRates } from "@/lib/providers/bitrefill/cost-sync-service";
+import { hasValidBitrefillSyncBearer } from "@/lib/providers/bitrefill/sync-auth.mjs";
 import { checkRateLimit, checkRequestSize, getUserRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
@@ -16,22 +17,7 @@ function json(body: unknown, status = 200) {
 }
 
 function hasValidInternalCronBearer(request: Request) {
-  const auth = String(request.headers.get("authorization") ?? "").trim();
-  if (!auth.startsWith("Bearer ")) return false;
-  const provided = auth.slice(7).trim();
-  if (!provided) return false;
-  const candidates = [
-    process.env.INTERNAL_CRON_SECRET,
-    process.env.INTERNAL_JOB_SECRET,
-    process.env.CRON_SECRET,
-  ]
-    .map((value) => String(value ?? "").trim())
-    .filter(Boolean);
-  const a = Buffer.from(provided);
-  return candidates.some((expected) => {
-    const b = Buffer.from(expected);
-    return a.length === b.length && timingSafeEqual(a, b);
-  });
+  return hasValidBitrefillSyncBearer(request.headers.get("authorization"));
 }
 
 export async function GET(request: Request) {
@@ -54,6 +40,7 @@ export async function GET(request: Request) {
   const simMarkupPercent = url.searchParams.get("simMarkupPercent") ? Number(url.searchParams.get("simMarkupPercent")) : undefined;
   const capBufferPercent = url.searchParams.get("capBufferPercent") ? Number(url.searchParams.get("capBufferPercent")) : undefined;
   const maxPriceDriftPercent = url.searchParams.get("maxPriceDriftPercent") ? Number(url.searchParams.get("maxPriceDriftPercent")) : undefined;
+  const scope = url.searchParams.get("scope") === "failed" ? "failed" : "all";
   try {
     const report = await syncBitrefillCostsAndRates(service, {
       mode: requestedMode,
@@ -63,6 +50,7 @@ export async function GET(request: Request) {
       capBufferPercent,
       maxPriceDriftPercent,
       notifyOnAnomaly: true,
+      scope,
     });
     return json({ ok: true, requestId, ...report });
   } catch (error) {
@@ -98,6 +86,7 @@ export async function POST(request: Request) {
     simMarkupPercent?: number;
     maxPriceDriftPercent?: number;
     notifyOnAnomaly?: boolean;
+    scope?: "all" | "failed";
   };
 
   try {
@@ -109,6 +98,7 @@ export async function POST(request: Request) {
       simMarkupPercent: body.simMarkupPercent,
       maxPriceDriftPercent: body.maxPriceDriftPercent,
       notifyOnAnomaly: body.notifyOnAnomaly !== false,
+      scope: body.scope === "failed" ? "failed" : "all",
     });
     return json({ ok: true, requestId, ...report });
   } catch (error) {

@@ -1,0 +1,13 @@
+[Unit]
+Description=Retry failed Bitrefill quotes every seven hours
+
+[Timer]
+OnBootSec=20min
+OnUnitActiveSec=7h
+AccuracySec=1min
+RandomizedDelaySec=5min
+Persistent=true
+Unit=jianlian-bitrefill-failed-sync.service
+
+[Install]
+WantedBy=timers.target
