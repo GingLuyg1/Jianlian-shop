@@ -17,6 +17,9 @@ const USER_COMPAT_CACHE_TTL_MS = 300_000;
 let userCompatCache: { expiresAt: number; value: ReturnType<typeof parseAdminUserManagementCompatibility> } | null = null;
 
 const PAGE_SIZE_DEFAULT = 20;
+const GUEST_LOOKUP_BATCH_SIZE = 8;
+const GUEST_ACCOUNT_EMAIL = /^guest_[0-9a-f]{16}@guest\.jianlian\.shop$/i;
+const CONTACT_EMAIL = /^[^\s@%\\]+@[^\s@%\\]+\.[^\s@%\\]+$/;
 const ACCOUNT_STATUSES = new Set(["active", "restricted", "suspended", "disabled"]);
 const RISK_STATUSES = new Set(["normal", "watch", "high_risk", "blocked"]);
 const ROLES = new Set(["user", "admin"]);
@@ -26,6 +29,7 @@ type ProfileRow = Record<string, unknown>;
 type NormalizedUser = {
   id: string;
   email: string | null;
+  isGuest?: boolean;
   displayName: string | null;
   role: string;
   accountStatus: string;
@@ -87,7 +91,7 @@ export async function GET(request: Request) {
       return json({ users: [], count: 0, page, pageSize, schemaReady: false, error: profileResult.error }, { status: 503 });
     }
 
-    const pageUsers = profileResult.rows.map(normalizeProfile);
+    const pageUsers = await resolveGuestContacts(profileResult.rows.map(normalizeProfile), serviceClient);
 
     return json({
       users: pageUsers,
@@ -104,6 +108,40 @@ export async function GET(request: Request) {
     console.error("[Admin Users] list failed", error);
     return json({ users: [], count: 0, page, pageSize, error: "用户列表加载失败，请稍后重试。" }, { status: 500 });
   }
+}
+
+async function resolveGuestContacts(
+  users: NormalizedUser[],
+  service: ReturnType<typeof getSupabaseServiceRoleClient>
+) {
+  const guests = users.flatMap((user, index) =>
+    user.role === "user" && user.email && GUEST_ACCOUNT_EMAIL.test(user.email)
+      ? [{ user, index }]
+      : []
+  );
+
+  for (let offset = 0; offset < guests.length; offset += GUEST_LOOKUP_BATCH_SIZE) {
+    const batch = guests.slice(offset, offset + GUEST_LOOKUP_BATCH_SIZE);
+    const results = service
+      ? await Promise.allSettled(batch.map(({ user }) => service.auth.admin.getUserById(user.id)))
+      : [];
+
+    batch.forEach(({ user, index }, position) => {
+      const result = results[position];
+      const authUser = result?.status === "fulfilled" && !result.value.error ? result.value.data.user : null;
+      const contact = authUser?.id === user.id &&
+        authUser.email?.toLowerCase() === user.email?.toLowerCase() &&
+        authUser.user_metadata?.is_guest === true
+        ? textOrNull(authUser.user_metadata.contact_email)
+        : null;
+      const email = contact && contact.length <= 160 &&
+        CONTACT_EMAIL.test(contact) && !contact.toLowerCase().endsWith("@guest.jianlian.shop")
+        ? contact
+        : null;
+      users[index] = { ...user, email, isGuest: true };
+    });
+  }
+  return users;
 }
 
 type ProfileQuery = {
