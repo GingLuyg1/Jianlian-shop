@@ -75,7 +75,7 @@ export const DEFAULT_HOME_HERO_CAROUSEL_CONFIG: HomeHeroCarouselConfig = {
       openInNewTab: false,
       badgeLabel: "浏览全部商品",
       showBottomScrim: false,
-      randomizeVariant: true,
+      randomizeVariant: false,
       variants: [
         {
           id: "brand-sunlit-desk",
@@ -92,23 +92,6 @@ export const DEFAULT_HOME_HERO_CAROUSEL_CONFIG: HomeHeroCarouselConfig = {
           desktopFocusY: 50,
           mobileFocusX: 50,
           mobileFocusY: 46,
-          scalePercent: 100,
-        },
-        {
-          id: "brand-valley-window",
-          label: "套图二 · 绿野窗畔女孩",
-          enabled: true,
-          desktopImage: "/assets/banners/brand-hero-set2-desktop-v2.webp",
-          wideImage: "/assets/banners/brand-hero-set2-wide-v2.webp",
-          mobileImage: "/assets/banners/brand-hero-set2-mobile-v3.webp",
-          alt: "Jianlian.shop 一站式数字商品服务 · AI会员 · 国际SIM卡 · 礼品卡（绿野窗畔版）",
-          objectFit: "cover",
-          backgroundColor: "#dce2c8",
-          edgeFeather: false,
-          desktopFocusX: 50,
-          desktopFocusY: 42,
-          mobileFocusX: 50,
-          mobileFocusY: 48,
           scalePercent: 100,
         },
       ],
@@ -234,6 +217,9 @@ function normalizeVariant(raw: unknown, index: number): HeroBannerVariant | null
   const id = String(item.id ?? `variant-${index + 1}`)
     .trim()
     .slice(0, 64) || `variant-${index + 1}`;
+  const retiredImage = /^\/assets\/banners\/brand-hero-set2-(?:desktop|wide|mobile)-v[123]\.webp(?:[?#].*)?$/i;
+  if (id === "brand-valley-window" ||
+    [desktopImage, wideImage, mobileImage].some((image) => image && retiredImage.test(image))) return null;
   const label = String(item.label ?? `素材 ${index + 1}`)
     .trim()
     .slice(0, 60) || `素材 ${index + 1}`;

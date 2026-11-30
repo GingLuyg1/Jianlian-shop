@@ -8,6 +8,8 @@ import {
   BookOpen,
   Bot,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   ClipboardList,
   CreditCard,
   Gift,
@@ -292,22 +294,25 @@ function HeroCarousel() {
   }, [activeSlides, safeActiveIndex]);
 
   useEffect(() => {
-    if (isHovered || !hasMultipleSlides) return;
-    let moveTimer: number | null = null;
+    if (isHovered || !hasMultipleSlides || isMoving) return;
     const intervalMs = Math.max(2000, carouselConfig.autoplayIntervalMs || 4500);
-    const timer = window.setInterval(() => {
-      setIsMoving(true);
-      moveTimer = window.setTimeout(() => {
-        setActiveIndex((current) => (current + 1) % activeSlides.length);
-        setIsMoving(false);
-      }, 720);
-    }, intervalMs);
+    const timer = window.setTimeout(() => setIsMoving(true), intervalMs);
+    return () => window.clearTimeout(timer);
+  }, [isHovered, hasMultipleSlides, isMoving, safeActiveIndex, carouselConfig.autoplayIntervalMs]);
 
-    return () => {
-      window.clearInterval(timer);
-      if (moveTimer !== null) window.clearTimeout(moveTimer);
-    };
-  }, [isHovered, hasMultipleSlides, activeSlides.length, carouselConfig.autoplayIntervalMs]);
+  useEffect(() => {
+    if (!isMoving) return;
+    const timer = window.setTimeout(() => {
+      setActiveIndex((current) => (current + 1) % activeSlides.length);
+      setIsMoving(false);
+    }, 720);
+    return () => window.clearTimeout(timer);
+  }, [isMoving, activeSlides.length]);
+
+  function goToSlide(index: number) {
+    setIsMoving(false);
+    setActiveIndex((index + activeSlides.length) % activeSlides.length);
+  }
 
   useEffect(() => {
     return () => {
@@ -466,28 +471,20 @@ function HeroCarousel() {
             const variantIdx = (variantIndexBySlide[slide.id] ?? 0) % pool.length;
             const activeVariant = pool[variantIdx] ?? pool[0];
             const imgSrc = resolveVariantImageForViewport(activeVariant, viewportTier);
-            const isNarrowDesktopBanner =
-              viewportTier === "desktop" &&
-              boxRatio !== null &&
-              boxRatio < 3.45 &&
-              slide.id === "jianlian-brand-showcase";
-            const focusX =
-              viewportTier === "mobile"
-                ? activeVariant.mobileFocusX
-                : isNarrowDesktopBanner
-                  ? Math.min(activeVariant.desktopFocusX, 22)
-                  : activeVariant.desktopFocusX;
+            const focusX = viewportTier === "mobile" ? activeVariant.mobileFocusX : activeVariant.desktopFocusX;
             const focusY = viewportTier === "mobile" ? activeVariant.mobileFocusY : activeVariant.desktopFocusY;
-            const useFeatherMask = activeVariant.objectFit === "contain" && Boolean(activeVariant.edgeFeather);
+            const isBrandBanner = slide.id === "jianlian-brand-showcase";
+            const objectFit = isBrandBanner ? "contain" : activeVariant.objectFit;
+            const useFeatherMask = objectFit === "contain" && Boolean(activeVariant.edgeFeather);
             const slideBoxStyle: CSSProperties = {
               backgroundColor: activeVariant.backgroundColor || "#fff6ed",
               backgroundImage: activeVariant.backgroundGradient || undefined,
             };
             const imgStyle: CSSProperties = {
-              objectFit: activeVariant.objectFit,
-              objectPosition: `${focusX}% ${focusY}%`,
+              objectFit,
+              objectPosition: isBrandBanner ? "center" : `${focusX}% ${focusY}%`,
               transform:
-                activeVariant.scalePercent !== 100
+                !isBrandBanner && activeVariant.scalePercent !== 100
                   ? `scale(${activeVariant.scalePercent / 100})`
                   : undefined,
               maskImage: useFeatherMask
@@ -509,7 +506,7 @@ function HeroCarousel() {
                   style={imgStyle}
                   className={cn(
                     "h-full w-full transition-transform duration-500 ease-out",
-                    activeVariant.scalePercent === 100 && "group-hover:scale-[1.015]"
+                    !isBrandBanner && activeVariant.scalePercent === 100 && "group-hover:scale-[1.015]"
                   )}
                 />
                 {slide.showBottomScrim ? (
@@ -559,6 +556,8 @@ function HeroCarousel() {
                   href={slide.href}
                   data-testid={testId}
                   aria-label={`${slide.title}（点击前往 ${slide.href}）`}
+                  tabIndex={slotIdx === (isMoving ? 1 : 0) ? undefined : -1}
+                  aria-hidden={slotIdx !== (isMoving ? 1 : 0)}
                   style={slideBoxStyle}
                   className={slideClassName}
                 >
@@ -575,6 +574,8 @@ function HeroCarousel() {
                 rel={slide.openInNewTab ? "noopener noreferrer" : undefined}
                 data-testid={testId}
                 aria-label={`${slide.title}（点击前往 ${slide.href}）`}
+                tabIndex={slotIdx === (isMoving ? 1 : 0) ? undefined : -1}
+                aria-hidden={slotIdx !== (isMoving ? 1 : 0)}
                 style={slideBoxStyle}
                 className={slideClassName}
               >
@@ -585,16 +586,21 @@ function HeroCarousel() {
         </div>
 
         {hasMultipleSlides ? (
-          <div className="absolute bottom-3.5 left-6 z-20 flex gap-2">
+          <>
+            <button type="button" aria-label="上一张首页图" onClick={() => goToSlide(visibleIndex - 1)} className="absolute left-2 top-1/2 z-20 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-slate-900 shadow-sm ring-1 ring-black/10 hover:bg-white focus-visible:outline-2 focus-visible:outline-orange-600 sm:left-4 sm:h-10 sm:w-10">
+              <ChevronLeft aria-hidden="true" className="h-5 w-5" />
+            </button>
+            <button type="button" aria-label="下一张首页图" onClick={() => goToSlide(visibleIndex + 1)} className="absolute right-2 top-1/2 z-20 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-slate-900 shadow-sm ring-1 ring-black/10 hover:bg-white focus-visible:outline-2 focus-visible:outline-orange-600 sm:right-4 sm:h-10 sm:w-10">
+              <ChevronRight aria-hidden="true" className="h-5 w-5" />
+            </button>
+            <div className="absolute bottom-3.5 left-6 z-20 flex gap-2">
             {activeSlides.map((slide, index) => (
               <button
                 key={slide.id}
                 type="button"
                 aria-label={`切换到第 ${index + 1} 张首页图`}
-                onClick={() => {
-                  if (index === safeActiveIndex || isMoving) return;
-                  setActiveIndex(index);
-                }}
+                aria-current={index === visibleIndex ? "true" : undefined}
+                onClick={() => goToSlide(index)}
                 className={cn(
                   "h-2 rounded-full transition-all",
                   index === visibleIndex
@@ -607,7 +613,8 @@ function HeroCarousel() {
                 )}
               />
             ))}
-          </div>
+            </div>
+          </>
         ) : null}
       </section>
 
@@ -851,7 +858,7 @@ export default function HomePage() {
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <h2 className="text-base font-bold tracking-tight text-slate-950 md:text-lg">
-                      {isMobile ? "核心服务专区" : "精选商品分类"}
+                      商品分类
                     </h2>
                     <span className="hidden rounded-full border border-orange-200/80 bg-orange-50/90 px-2.5 py-0.5 text-xs font-semibold text-primary sm:inline-flex">
                       免登极速下单
@@ -1023,7 +1030,7 @@ export default function HomePage() {
                   <Sparkles className="h-[18px] w-[18px]" />
                 </span>
                 <div className="min-w-0">
-                  <h2 className="text-base font-bold tracking-tight text-slate-950 md:text-lg">热门分类</h2>
+                  <h2 className="text-base font-bold tracking-tight text-slate-950 md:text-lg">热门精选</h2>
                   <p className="mt-0.5 truncate text-xs text-slate-500">精选高频热门品类，点击极速直达</p>
                 </div>
               </div>

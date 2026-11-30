@@ -2,8 +2,27 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import ts from "typescript";
 
 const file = (path) => readFileSync(join(process.cwd(), path), "utf8");
+
+test("homepage settings discard the retired valley banner and keep the remaining slides", () => {
+  const module = { exports: {} };
+  const compiled = ts.transpileModule(file("lib/home-hero-carousel.ts"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  new Function("exports", compiled)(module.exports);
+  const { DEFAULT_HOME_HERO_CAROUSEL_CONFIG: defaults, normalizeHomeHeroCarouselConfig: normalize } = module.exports;
+  const [brand, promotion] = defaults.slides;
+  const legacy = { ...brand, variants: [
+    ...brand.variants,
+    { ...brand.variants[0], id: "brand-valley-window" },
+    { ...brand.variants[0], id: "duplicate", wideImage: "/assets/banners/brand-hero-set2-wide-v2.webp?old=1" },
+  ] };
+  assert.deepEqual(normalize({ slides: [legacy, promotion] }).slides.map((slide) =>
+    [slide.id, slide.variants.map((variant) => variant.id)]
+  ), [brand, promotion].map((slide) => [slide.id, slide.variants.map((variant) => variant.id)]));
+});
 
 test("promotion center is exposed in storefront navigation, excludes trend chart, supports 4 QR posters and balance-only transfer", () => {
   const sidebar = file("components/layout/PublicSidebar.tsx");
@@ -369,8 +388,8 @@ test("checkout guards topup/PIN products from SIM detail mismatch, protects dark
   assert.match(file("app/page.tsx"), /data-testid="home-categories-bento"/);
   assert.match(file("app/page.tsx"), /data-testid="home-hot-bento"/);
   assert.match(file("app/page.tsx"), /AccountGlass\.module\.css/);
-  assert.match(file("app/page.tsx"), /精选商品分类/);
-  assert.match(file("app/page.tsx"), /热门分类/);
+  assert.match(file("app/page.tsx"), />\s*商品分类\s*<\/h2>/);
+  assert.match(file("app/page.tsx"), />热门精选<\/h2>/);
   assert.doesNotMatch(file("app/page.tsx"), /7×24h 自动发/);
   assert.match(file("app/page.tsx"), /lg:w-\[calc\(100%-80px\)\]/);
   assert.doesNotMatch(file("app/page.tsx"), /lg:mb-\[70px\]/);
@@ -391,9 +410,6 @@ test("checkout guards topup/PIN products from SIM detail mismatch, protects dark
     "brand-hero-set1-mobile-v2.webp",
     "brand-hero-set1-desktop-v2.webp",
     "brand-hero-set1-wide-v2.webp",
-    "brand-hero-set2-mobile-v3.webp",
-    "brand-hero-set2-desktop-v2.webp",
-    "brand-hero-set2-wide-v2.webp",
     "naifuair-hero-banner-v3-1.webp",
     "naifuair-hero-banner-v3-2.webp",
     "naifuair-hero-banner-v3-2-mobile.webp",
