@@ -21,13 +21,13 @@ test("P0-1: guest checkout session + CF email order lookup + signup redirectTo",
   assert.match(orderQueryRoute, /verifyTurnstileToken/);
   assert.match(orderQueryRoute, /lookupGuestOrdersByEmail/);
 
-  const orderQueryPage = read("app/order-query/page.tsx");
-  assert.match(orderQueryPage, /TurnstileWidget/);
-  assert.match(orderQueryPage, /游客邮箱查单/);
-  assert.match(orderQueryPage, /仅凭订单号无法查看订单/);
+  const orderQueryRedirect = read("app/order-query/page.tsx");
+  assert.match(orderQueryRedirect, /redirect\(.*\/account\/orders/);
 
   const ordersPage = read("app/account/orders/page.tsx");
   assert.match(ordersPage, /guest-orders-query-card[\s\S]*TurnstileWidget/);
+  assert.match(ordersPage, /游客邮箱查单/);
+  assert.match(ordersPage, /仅凭订单号无法查看订单/);
   const dialogIdx = ordersPage.indexOf("function OrderEmailQueryDialog");
   assert.ok(dialogIdx > 0);
   assert.doesNotMatch(ordersPage.slice(dialogIdx), /TurnstileWidget/);

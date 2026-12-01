@@ -264,6 +264,21 @@ export function normalizeMerchantProductName(rawName: string | null | undefined,
   return `${trimmed || result.trim()}…`;
 }
 
+const MERCHANT_SKU_MAX_LENGTH = 50;
+
+export function normalizeMerchantSku(slugOrId: string | null | undefined, fallbackId: string): string {
+  const raw = String(slugOrId || fallbackId || "").trim();
+  if (raw.length <= MERCHANT_SKU_MAX_LENGTH) return raw;
+  // Deterministic 50-char SKU (Google Merchant Center structured data caps sku at 50 chars)
+  let hash = 2166136261;
+  for (let i = 0; i < raw.length; i += 1) {
+    hash ^= raw.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const suffix = (hash >>> 0).toString(36).padStart(7, "0").slice(0, 7);
+  return `${raw.slice(0, MERCHANT_SKU_MAX_LENGTH - 8)}-${suffix}`;
+}
+
 export function productJsonLd(product: SeoProduct, categoryPath = "") {
   const stockCount = Number(product.effective_stock ?? product.stock ?? 0);
   const isPreorder = Boolean(product.is_preorder || isPreorderDeliveryMode(product.delivery_type, product.metadata));
@@ -297,7 +312,7 @@ export function productJsonLd(product: SeoProduct, categoryPath = "") {
       .replace(/\s+/g, " ")
       .slice(0, 300),
     image: [absoluteUrl(product.image_url || DEFAULT_OG_IMAGE)],
-    sku: product.slug || product.id,
+    sku: normalizeMerchantSku(product.slug, product.id),
     brand: {
       "@type": "Brand",
       name: SITE_NAME,

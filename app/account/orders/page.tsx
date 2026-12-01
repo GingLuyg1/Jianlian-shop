@@ -1,9 +1,9 @@
 "use client";
 
-import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type FormEvent, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { BookOpen, Clipboard, ClipboardList, Copy, Headphones, Loader2, LogIn, Mail, PackageCheck, Search, ShieldCheck, Truck, X } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { BookOpen, Check, Clipboard, ClipboardList, Copy, Eye, EyeOff, Headphones, KeyRound, Loader2, LogIn, Mail, PackageCheck, Search, ShieldCheck, Truck, X } from "lucide-react";
 import { toast } from "sonner";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 
@@ -35,6 +35,16 @@ import { useAccountRecordIdentity } from "@/hooks/use-account-record-identity";
 
 const PAGE_SIZE = 10;
 
+type GuestLookupDelivery = {
+  id: string;
+  orderItemId: string | null;
+  deliveryType: string | null;
+  deliveryStatus: string;
+  content: string | null;
+  deliveryNote: string | null;
+  deliveredAt: string | null;
+};
+
 type GuestLookupOrder = {
   orderNo: string;
   status: string;
@@ -52,6 +62,7 @@ type GuestLookupOrder = {
     unitPrice: number;
     lineTotal: number;
   }>;
+  deliveries?: GuestLookupDelivery[];
 };
 
 function formatMoney(value: number | string | null | undefined, currency = "CNY") {
@@ -105,7 +116,16 @@ function guestStatusBadgeClass(status: string) {
 }
 
 export default function MyOrdersPage() {
+  return (
+    <Suspense fallback={<div className="px-5 py-8 text-center text-sm text-muted-foreground">订单查询加载中...</div>}>
+      <MyOrdersContent />
+    </Suspense>
+  );
+}
+
+function MyOrdersContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const identity = useAccountRecordIdentity();
   const { user: authUser, authReady } = usePublicAuthProfile();
   const isSignedInMember = authReady && Boolean(authUser) && !isGuestAuthUser(authUser);
@@ -122,7 +142,8 @@ export default function MyOrdersPage() {
   const [selectedOrder, setSelectedOrder] = useState<OrderRecord | null>(null);
   const [selectedGuestOrder, setSelectedGuestOrder] = useState<GuestLookupOrder | null>(null);
 
-  // Inline guest email form state (when unauthenticated) — CF Turnstile morphs into 6-digit Email OTP
+  // Unified guest order lookup state (Email OTP tab + OrderNo+Token credential tab)
+  const [guestQueryTab, setGuestQueryTab] = useState<"email" | "token">("email");
   const [guestEmailInput, setGuestEmailInput] = useState("");
   const [turnstileSiteKey, setTurnstileSiteKey] = useState("");
   const [turnstileEnabled, setTurnstileEnabled] = useState(false);
@@ -137,6 +158,16 @@ export default function MyOrdersPage() {
   const [guestSearching, setGuestSearching] = useState(false);
   const [guestError, setGuestError] = useState("");
 
+  // OrderNo + Security Token credential lookup state (merged from /order-query)
+  const [tokenOrderNoInput, setTokenOrderNoInput] = useState("");
+  const [tokenInput, setTokenInput] = useState("");
+  const [tokenOrder, setTokenOrder] = useState<GuestLookupOrder | null>(null);
+  const [tokenSearching, setTokenSearching] = useState(false);
+  const [tokenError, setTokenError] = useState("");
+  const [revealedDeliveryIds, setRevealedDeliveryIds] = useState<Record<string, boolean>>({});
+  const [copiedDeliveryId, setCopiedDeliveryId] = useState<string | null>(null);
+  const autoTokenQueriedRef = useRef(false);
+
   const cfRequired = turnstileEnabled && Boolean(turnstileSiteKey);
   const showOtpInput = !cfRequired || cfVerified;
 
@@ -147,6 +178,83 @@ export default function MyOrdersPage() {
     }, 1000);
     return () => window.clearInterval(timer);
   }, [otpCountdown]);
+
+  const runTokenLookup = useCallback(async (targetOrderNo: string, targetToken: string, openModalForMember = false) => {
+    const cleanOrderNo = targetOrderNo.trim();
+    const cleanToken = targetToken.trim();
+    if (!cleanOrderNo || !cleanToken) {
+      setTokenError("请输入订单号和安全查询凭证。");
+      return;
+    }
+    setTokenError("");
+    setTokenSearching(true);
+    try {
+      const response = await fetchWithTimeout("/api/order-query", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ orderNo: cleanOrderNo, queryToken: cleanToken }),
+      });
+      const payload = (await response.json().catch(() => null)) as { order?: GuestLookupOrder; error?: string } | null;
+      if (!response.ok || !payload?.order) {
+        throw new Error(payload?.error || "订单信息或验证信息不正确");
+      }
+      setTokenOrder(payload.order);
+      if (openModalForMember) {
+        setSelectedGuestOrder(payload.order);
+      }
+    } catch (err) {
+      setTokenOrder(null);
+      setTokenError(err instanceof Error ? err.message : "订单查询失败，请稍后重试");
+    } finally {
+      setTokenSearching(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!authReady) return;
+    const initialOrderNo = (
+      searchParams.get("orderNo") ||
+      searchParams.get("order_no") ||
+      searchParams.get("order") ||
+      ""
+    ).trim();
+    const initialToken = (
+      searchParams.get("token") ||
+      searchParams.get("queryToken") ||
+      ""
+    ).trim();
+    const initialEmail = (searchParams.get("email") || "").trim();
+
+    if (initialOrderNo) {
+      setTokenOrderNoInput((prev) => prev || initialOrderNo);
+      if (initialToken) setTokenInput((prev) => prev || initialToken);
+      setGuestQueryTab("token");
+      if (initialToken && !autoTokenQueriedRef.current) {
+        autoTokenQueriedRef.current = true;
+        void runTokenLookup(initialOrderNo, initialToken, isSignedInMember);
+      }
+    } else if (initialEmail) {
+      setGuestEmailInput((prev) => prev || initialEmail);
+      setGuestQueryTab("email");
+    }
+  }, [authReady, isSignedInMember, runTokenLookup, searchParams]);
+
+  async function handleCopyDeliveryContent(id: string, text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedDeliveryId(id);
+      toast.success("卡密内容已复制");
+      window.setTimeout(() => setCopiedDeliveryId((prev) => (prev === id ? null : prev)), 2000);
+    } catch {
+      toast.error("复制失败，请手动选中复制");
+    }
+  }
+
+  async function handleTokenFormSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (tokenSearching) return;
+    await runTokenLookup(tokenOrderNoInput, tokenInput, isSignedInMember);
+  }
 
   const listRequest = useRef<{ page: number; epoch: number; controller: AbortController; promise?: Promise<void> } | null>(null);
   const ownerMatches = loadedEpoch === identity.epoch;
@@ -438,11 +546,60 @@ export default function MyOrdersPage() {
                 <div role="status" className="absolute inset-0 flex items-center justify-center bg-white/45 backdrop-blur-[2px]"><div className={cn(glass.inset, "flex items-center gap-3 rounded-full px-5 py-3 text-sm text-primary shadow-sm")}><span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-primary/20 border-t-primary motion-reduce:animate-none" />正在加载订单</div></div>
               </div>
             ) : !isSignedInMember ? (
-              <div className="flex min-h-0 flex-1 items-center justify-center py-6">
+              <div className={cn(
+                "flex min-h-0 flex-1 overflow-y-auto py-5",
+                tokenOrder ? "items-start justify-center" : "items-center justify-center"
+              )}>
+                <div className={cn(
+                  "w-full transition-all duration-300",
+                  tokenOrder
+                    ? "grid max-w-5xl grid-cols-1 items-start gap-5 lg:grid-cols-[410px_minmax(0,1fr)]"
+                    : "mx-auto max-w-lg"
+                )}>
                 <div
                   data-testid="guest-orders-query-card"
-                  className={cn(glass.inset, "w-full max-w-lg rounded-2xl border border-orange-100/90 bg-white/85 p-6 shadow-sm sm:p-7")}
+                  className={cn(glass.inset, "w-full rounded-2xl border border-orange-100/90 bg-white/85 p-6 shadow-sm sm:p-7")}
                 >
+                  {/* 统一双模式切换：游客邮箱查单 | 订单号+凭证查单 */}
+                  <div className="mb-5 grid grid-cols-2 gap-1.5 rounded-xl bg-orange-50/80 p-1 ring-1 ring-orange-100/80">
+                    <button
+                      type="button"
+                      data-testid="order-query-tab-email"
+                      onClick={() => {
+                        setGuestQueryTab("email");
+                        setTokenError("");
+                      }}
+                      className={cn(
+                        "inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition",
+                        guestQueryTab === "email"
+                          ? "bg-white text-primary shadow-xs"
+                          : "text-slate-600 hover:text-slate-900"
+                      )}
+                    >
+                      <Mail className="h-3.5 w-3.5" />
+                      游客邮箱查单
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="order-query-tab-token"
+                      onClick={() => {
+                        setGuestQueryTab("token");
+                        setGuestError("");
+                      }}
+                      className={cn(
+                        "inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition",
+                        guestQueryTab === "token"
+                          ? "bg-white text-primary shadow-xs"
+                          : "text-slate-600 hover:text-slate-900"
+                      )}
+                    >
+                      <KeyRound className="h-3.5 w-3.5" />
+                      订单号+凭证查单
+                    </button>
+                  </div>
+
+                  {guestQueryTab === "email" ? (
+                  <>
                   <div className="mb-5 flex items-center gap-3">
                     <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-orange-600 ring-1 ring-orange-100">
                       <Mail className="h-5 w-5" />
@@ -450,7 +607,7 @@ export default function MyOrdersPage() {
                     <div>
                       <h2 className="text-base font-bold text-slate-900">游客免登录邮箱查单</h2>
                       <p className="mt-0.5 text-xs text-slate-500">
-                        输入下单邮箱，通过安全验证并填写 6 位邮箱验证码，即可查询匹配订单与实时进度。
+                        输入下单邮箱，通过安全验证并填写 6 位邮箱验证码，即可查询匹配订单与实时进度。仅凭订单号无法查看订单。
                       </p>
                     </div>
                   </div>
@@ -607,12 +764,217 @@ export default function MyOrdersPage() {
                       </Button>
                     </div>
                   </form>
+                  </>
+                  ) : (
+                  <>
+                  <div className="mb-5 flex items-center gap-3">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-orange-600 ring-1 ring-orange-100">
+                      <ShieldCheck className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <h2 className="text-base font-bold text-slate-900">凭证精准查单与一键取卡</h2>
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        输入发货邮件中的订单号与 30 天安全凭证，免登录即可解锁查看与复制完整卡密。
+                      </p>
+                    </div>
+                  </div>
+                  <form onSubmit={handleTokenFormSubmit} className="space-y-4">
+                    <div>
+                      <label htmlFor="orders-token-order-no" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        订单号
+                      </label>
+                      <Input
+                        id="orders-token-order-no"
+                        value={tokenOrderNoInput}
+                        onChange={(e) => {
+                          setTokenOrderNoInput(e.target.value);
+                          if (tokenError) setTokenError("");
+                        }}
+                        placeholder="例如 JL202611..."
+                        className="h-11 bg-white font-mono"
+                        autoComplete="off"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="orders-token-secret" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        安全查询凭证
+                      </label>
+                      <Input
+                        id="orders-token-secret"
+                        type="password"
+                        value={tokenInput}
+                        onChange={(e) => {
+                          setTokenInput(e.target.value);
+                          if (tokenError) setTokenError("");
+                        }}
+                        placeholder="请粘贴发货邮件中的查单凭证"
+                        className="h-11 bg-white font-mono"
+                        autoComplete="off"
+                      />
+                      <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
+                        通过发货邮件里的蓝色按钮点开时会自动填入并解锁卡密；若无凭证请切回左侧「游客邮箱查单」。
+                      </p>
+                    </div>
+
+                    {tokenError ? (
+                      <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                        {tokenError}
+                      </div>
+                    ) : null}
+
+                    <div className="flex flex-col gap-2.5 sm:flex-row">
+                      <Button type="submit" className="h-11 flex-1 rounded-xl font-semibold" disabled={tokenSearching}>
+                        {tokenSearching ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Search className="mr-2 h-4 w-4" />}
+                        {tokenSearching ? "正在核验..." : "解锁查看订单与卡密"}
+                      </Button>
+                      <Button type="button" variant="outline" className="h-11 rounded-xl" onClick={openPublicSupport}>
+                        <Headphones className="mr-1.5 h-4 w-4" />
+                        联系客服
+                      </Button>
+                    </div>
+                  </form>
+                  </>
+                  )}
+
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-orange-100/80 pt-3 text-xs text-slate-500">
                     <span>已有账号？登录后可查看历史全部订单与站内卡密</span>
                     <Link href="/login?redirect=/account/orders" className="font-semibold text-primary hover:underline">
                       立即登录 →
                     </Link>
                   </div>
+                </div>
+
+                {/* 凭证精准查单结果面板（邮件短链直达或手动凭证查单后，在右侧液态玻璃卡片内直接展示已解锁卡密） */}
+                {tokenOrder ? (
+                  <div
+                    data-testid="guest-token-order-result"
+                    className={cn(glass.inset, "min-w-0 rounded-2xl border border-orange-100/90 bg-white/90 p-5 shadow-sm sm:p-6")}
+                  >
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-orange-100/80 pb-3.5">
+                      <div>
+                        <div className="text-[11px] font-medium text-slate-500">订单号</div>
+                        <button
+                          type="button"
+                          onClick={() => void copyOrderNo(tokenOrder.orderNo)}
+                          className="mt-0.5 inline-flex items-center gap-1.5 font-mono text-base font-bold text-slate-950 hover:text-primary"
+                        >
+                          <span>{tokenOrder.orderNo}</span>
+                          <Copy className="h-3.5 w-3.5 text-slate-400" />
+                        </button>
+                      </div>
+                      <div className="flex items-center gap-2.5">
+                        <span className={cn("inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold", guestStatusBadgeClass(tokenOrder.status))}>
+                          {guestStatusLabel(tokenOrder.status)}
+                        </span>
+                        <span className="text-lg font-bold tabular-nums text-primary">
+                          {formatMoney(tokenOrder.totalAmount, tokenOrder.currency)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="mb-4 grid grid-cols-3 gap-2.5 rounded-xl bg-orange-50/45 p-3 text-xs">
+                      <div>
+                        <div className="text-slate-500">支付状态</div>
+                        <div className="mt-0.5 font-semibold text-slate-900">{guestStatusLabel(tokenOrder.paymentStatus)}</div>
+                      </div>
+                      <div>
+                        <div className="text-slate-500">交付状态</div>
+                        <div className="mt-0.5 font-semibold text-slate-900">{guestStatusLabel(tokenOrder.deliveryStatus)}</div>
+                      </div>
+                      <div>
+                        <div className="text-slate-500">下单时间</div>
+                        <div className="mt-0.5 font-semibold text-slate-900">{formatDate(tokenOrder.createdAt)}</div>
+                      </div>
+                    </div>
+
+                    <div className="mb-4 space-y-2 rounded-xl border border-orange-100/80 bg-white/80 p-3.5">
+                      {tokenOrder.items.map((item, idx) => (
+                        <div key={`${tokenOrder.orderNo}-tok-${idx}`} className="flex items-start justify-between gap-3 text-sm">
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-900">{item.productName}</div>
+                            {item.skuTitle ? <div className="mt-0.5 text-xs text-slate-500">规格：{item.skuTitle}</div> : null}
+                            {item.skuCode ? <div className="mt-0.5 font-mono text-[11px] text-slate-400">SKU：{item.skuCode}</div> : null}
+                          </div>
+                          <div className="shrink-0 text-right">
+                            <div className="font-semibold text-slate-900">{formatMoney(item.lineTotal, tokenOrder.currency)}</div>
+                            <div className="text-xs text-slate-500">× {item.quantity}</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {Array.isArray(tokenOrder.deliveries) && tokenOrder.deliveries.length > 0 ? (
+                      <div className="mb-4 rounded-2xl border border-emerald-200/90 bg-emerald-50/55 p-4">
+                        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800">
+                            <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                            <span>已解锁数字交付内容（安全凭证校验通过）</span>
+                          </div>
+                          <span className="text-[11px] font-medium text-emerald-700">请妥善保存，切勿泄露</span>
+                        </div>
+                        <div className="space-y-2.5">
+                          {tokenOrder.deliveries.map((del, dIdx) => {
+                            const visible = revealedDeliveryIds[del.id] ?? true;
+                            const text = del.content || "";
+                            return (
+                              <div key={del.id || dIdx} className="rounded-xl border border-emerald-100 bg-white p-3 shadow-2xs">
+                                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                  <span className="text-xs font-medium text-slate-600">
+                                    交付凭证 #{dIdx + 1} · {formatDate(del.deliveredAt)}
+                                  </span>
+                                  <div className="flex items-center gap-1.5">
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      className="h-7 rounded-lg px-2.5 text-xs"
+                                      onClick={() => setRevealedDeliveryIds((prev) => ({ ...prev, [del.id]: !visible }))}
+                                    >
+                                      {visible ? <EyeOff className="mr-1 h-3.5 w-3.5" /> : <Eye className="mr-1 h-3.5 w-3.5" />}
+                                      {visible ? "隐藏" : "显示"}
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      className="h-7 rounded-lg px-2.5 text-xs font-semibold"
+                                      onClick={() => void handleCopyDeliveryContent(del.id, text)}
+                                    >
+                                      {copiedDeliveryId === del.id ? <Check className="mr-1 h-3.5 w-3.5" /> : <Copy className="mr-1 h-3.5 w-3.5" />}
+                                      {copiedDeliveryId === del.id ? "已复制" : "一键复制"}
+                                    </Button>
+                                  </div>
+                                </div>
+                                <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-xl bg-slate-950 px-3.5 py-3 font-mono text-xs leading-relaxed text-emerald-200 select-all">
+                                  {visible ? text : "••••••••••••••••••••••••••••••••"}
+                                </pre>
+                                {del.deliveryNote ? (
+                                  <p className="mt-2 text-xs text-slate-600">使用说明：{del.deliveryNote}</p>
+                                ) : null}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50/85 px-3.5 py-2.5 text-xs leading-5 text-amber-800">
+                        当前订单暂无可展示的数字交付内容（可能仍在自动发货处理中或属于人工交付），如有疑问请联系在线客服。
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-orange-100/80 pt-3 text-xs text-slate-500">
+                      <span>最近更新：{formatDate(tokenOrder.updatedAt)}</span>
+                      <div className="flex items-center gap-2">
+                        <Button type="button" variant="outline" size="sm" className="h-8 rounded-lg text-xs" onClick={openPublicSupport}>
+                          <Headphones className="mr-1.5 h-3.5 w-3.5" />
+                          联系客服
+                        </Button>
+                        <Button type="button" variant="ghost" size="sm" className="h-8 rounded-lg text-xs text-slate-500" onClick={() => setTokenOrder(null)}>
+                          收起结果
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
                 </div>
               </div>
             ) : error ? (
@@ -1326,9 +1688,54 @@ function GuestOrderDetailModal({
                 </div>
               </section>
 
-              <div className="rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs leading-5 text-amber-800">
-                为保护您的隐私与卡密安全，未登录查单仅展示订单基本信息；支付成功后的数字卡密已自动发往您的下单邮箱。如需协助重发或售后处理，请联系在线客服。
-              </div>
+              {Array.isArray(order.deliveries) && order.deliveries.length > 0 ? (
+                <section className="rounded-2xl border border-emerald-200/90 bg-emerald-50/55 p-4">
+                  <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                    <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800">
+                      <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                      <span>已解锁数字交付内容（安全凭证校验通过）</span>
+                    </div>
+                    <span className="text-[11px] font-medium text-emerald-700">请妥善保存，切勿泄露</span>
+                  </div>
+                  <div className="space-y-2.5">
+                    {order.deliveries.map((del, dIdx) => (
+                      <div key={del.id || dIdx} className="rounded-xl border border-emerald-100 bg-white p-3 shadow-2xs">
+                        <div className="mb-2 flex items-center justify-between gap-2">
+                          <span className="text-xs font-medium text-slate-600">
+                            交付凭证 #{dIdx + 1} · {formatDate(del.deliveredAt)}
+                          </span>
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="h-7 rounded-lg px-2.5 text-xs font-semibold"
+                            onClick={async () => {
+                              try {
+                                await navigator.clipboard.writeText(del.content || "");
+                                toast.success("卡密内容已复制");
+                              } catch {
+                                toast.error("复制失败，请手动选中复制");
+                              }
+                            }}
+                          >
+                            <Copy className="mr-1 h-3.5 w-3.5" />
+                            一键复制
+                          </Button>
+                        </div>
+                        <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-xl bg-slate-950 px-3.5 py-3 font-mono text-xs leading-relaxed text-emerald-200 select-all">
+                          {del.content || ""}
+                        </pre>
+                        {del.deliveryNote ? (
+                          <p className="mt-2 text-xs text-slate-600">使用说明：{del.deliveryNote}</p>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              ) : (
+                <div className="rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs leading-5 text-amber-800">
+                  为保护您的隐私与卡密安全，未登录查单仅展示订单基本信息；支付成功后的数字卡密已自动发往您的下单邮箱。如需协助重发或售后处理，请联系在线客服。
+                </div>
+              )}
 
               <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
                 <Button type="button" variant="outline" size="sm" onClick={openPublicSupport}>

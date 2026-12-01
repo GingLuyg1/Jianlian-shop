@@ -1238,7 +1238,8 @@ test("data consistency admin page does not expose direct data repair actions", (
 test("guest order lookup requires token hash and does not expose delivery secrets", () => {
   const service = file("lib/orders/order-query-service.ts");
   const route = file("app/api/order-query/route.ts");
-  const page = file("app/order-query/page.tsx");
+  const page = file("app/account/orders/page.tsx");
+  const redirectPage = file("app/order-query/page.tsx");
   assert.match(service, /hashOrderQueryToken/);
   assert.match(service, /timingSafeEqual/);
   assert.match(service, /order_query_token_hash/);
@@ -1247,6 +1248,7 @@ test("guest order lookup requires token hash and does not expose delivery secret
   assert.match(route, /GENERIC_ERROR/);
   assert.match(route, /order_lookup/);
   assert.match(page, /仅凭订单号无法查看订单/);
+  assert.match(redirectPage, /redirect\(.*\/account\/orders/);
 });
 
 test("order query token migration stores only hashed credentials", () => {

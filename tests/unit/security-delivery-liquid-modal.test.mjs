@@ -64,14 +64,17 @@ test("P1: coupon rollback RPC name, Bitrefill 429 retry throttle, preview prod b
   const deliveryEmail = read("lib/email/order-delivery-email.ts");
   assert.match(deliveryEmail, /issueOrderQueryShortLink/);
   assert.match(deliveryEmail, /sendOrderDeliveryEmail/);
-  assert.match(deliveryEmail, /order-query\?orderNo=/);
+  assert.match(deliveryEmail, /\/account\/orders\?orderNo=/);
 
   const deliverySvc = read("lib/delivery/delivery-service.ts");
   assert.match(deliverySvc, /sendOrderDeliveryEmail/);
 
-  const orderQueryPage = read("app/order-query/page.tsx");
-  assert.match(orderQueryPage, /runTokenLookup/);
-  assert.match(orderQueryPage, /已解锁数字交付内容/);
+  const orderQueryRedirect = read("app/order-query/page.tsx");
+  assert.match(orderQueryRedirect, /redirect\(.*\/account\/orders/);
+
+  const ordersPage = read("app/account/orders/page.tsx");
+  assert.match(ordersPage, /runTokenLookup/);
+  assert.match(ordersPage, /已解锁数字交付内容/);
 });
 
 test("Liquid Glass Checkout Modal integrates cleanly with checkout page and secondary category views", () => {
