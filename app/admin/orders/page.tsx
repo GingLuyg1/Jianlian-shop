@@ -688,7 +688,7 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
   const availableActions = useMemo(() => {
     const transitions: Record<OrderStatus, OrderStatus[]> = {
       pending_payment: ["cancelled", "failed"],
-      paid: ["processing", "cancelled"],
+      paid: ["processing", "delivered", "completed", "cancelled"],
       processing: ["delivered", "completed", "cancelled", "failed"],
       delivered: ["completed"],
       completed: [],

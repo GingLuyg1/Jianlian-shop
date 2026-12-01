@@ -3,7 +3,7 @@
 import { FormEvent, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Check, ClipboardList, Copy, Eye, EyeOff, Headphones, KeyRound, Mail, RefreshCw, Search, ShieldCheck } from "lucide-react";
+import { Check, ClipboardList, Copy, Eye, EyeOff, Headphones, KeyRound, Loader2, Mail, RefreshCw, Search, ShieldCheck } from "lucide-react";
 
 import PublicLayout from "@/components/layout/PublicLayout";
 import TurnstileWidget from "@/components/security/TurnstileWidget";
@@ -98,8 +98,25 @@ function OrderQueryContent() {
   const [email, setEmail] = useState("");
   const [turnstileSiteKey, setTurnstileSiteKey] = useState("");
   const [turnstileEnabled, setTurnstileEnabled] = useState(false);
-  const [turnstileToken, setTurnstileToken] = useState("");
+  const [cfVerified, setCfVerified] = useState(false);
+  const [cfVerifying, setCfVerifying] = useState(false);
+  const [turnstilePass, setTurnstilePass] = useState("");
   const [turnstileResetSignal, setTurnstileResetSignal] = useState(0);
+  const [verificationCode, setVerificationCode] = useState("");
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpCountdown, setOtpCountdown] = useState(0);
+  const [otpSentEmail, setOtpSentEmail] = useState("");
+
+  const cfRequired = turnstileEnabled && Boolean(turnstileSiteKey);
+  const showOtpInput = !cfRequired || cfVerified;
+
+  useEffect(() => {
+    if (otpCountdown <= 0) return;
+    const timer = window.setInterval(() => {
+      setOtpCountdown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [otpCountdown]);
 
   const [orderNo, setOrderNo] = useState("");
   const [queryToken, setQueryToken] = useState("");
@@ -181,6 +198,93 @@ function OrderQueryContent() {
     };
   }, []);
 
+  const handleTurnstileVerify = useCallback(async (token: string) => {
+    if (!token || cfVerifying) return;
+    setCfVerifying(true);
+    setError("");
+    try {
+      const response = await fetchWithTimeout("/api/order-query", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ mode: "verify_turnstile", turnstileToken: token }),
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        ok?: boolean;
+        turnstilePass?: string;
+        error?: string;
+      };
+      if (!response.ok || !data.ok) {
+        setCfVerified(false);
+        setTurnstilePass("");
+        setTurnstileResetSignal((v) => v + 1);
+        setError(data.error || "安全验证未通过，请重试");
+        return;
+      }
+      setTurnstilePass(String(data.turnstilePass ?? ""));
+      setCfVerified(true);
+    } catch {
+      setCfVerified(false);
+      setTurnstilePass("");
+      setTurnstileResetSignal((v) => v + 1);
+      setError("安全验证连接超时，请重试");
+    } finally {
+      setCfVerifying(false);
+    }
+  }, [cfVerifying]);
+
+  const resetTurnstile = useCallback(() => {
+    setCfVerified(false);
+    setTurnstilePass("");
+    setTurnstileResetSignal((v) => v + 1);
+  }, []);
+
+  async function handleSendOtp() {
+    if (otpSending || otpCountdown > 0) return;
+    setError("");
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      setError("请先输入下单时填写的有效联系邮箱。");
+      return;
+    }
+    if (cfRequired && !cfVerified) {
+      setError("请先完成 Cloudflare 人机验证后再获取邮箱验证码。");
+      return;
+    }
+    setOtpSending(true);
+    try {
+      const response = await fetchWithTimeout("/api/order-query", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          mode: "email_send_code",
+          email: normalizedEmail,
+          turnstilePass: turnstilePass || undefined,
+        }),
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        waitSeconds?: number;
+        code?: string;
+      };
+      if (!response.ok || !data.ok) {
+        if (data.waitSeconds && data.waitSeconds > 0) {
+          setOtpCountdown(data.waitSeconds);
+        }
+        if (data.code && data.code.startsWith("TURNSTILE_")) {
+          resetTurnstile();
+        }
+        throw new Error(data.error || "发送邮箱验证码失败，请稍后重试");
+      }
+      setOtpSentEmail(normalizedEmail);
+      setOtpCountdown(60);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "发送邮箱验证码失败，请稍后重试");
+    } finally {
+      setOtpSending(false);
+    }
+  }
+
   async function handleEmailSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (loading || submitLockRef.current) return;
@@ -188,13 +292,18 @@ function OrderQueryContent() {
     setOrders([]);
     setHasSearched(false);
 
-    const normalizedEmail = email.trim();
+    const normalizedEmail = email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
       setError("请输入下单时填写的有效联系邮箱。");
       return;
     }
-    if (turnstileEnabled && !turnstileToken) {
-      setError("请先完成下方 Cloudflare 人机验证后再查询。");
+    if (cfRequired && !cfVerified) {
+      setError("请先完成下方 Cloudflare 人机验证并获取邮箱验证码后再查询。");
+      return;
+    }
+    const cleanCode = verificationCode.trim();
+    if (!/^\d{6}$/.test(cleanCode)) {
+      setError("请先获取并输入邮箱收到的 6 位数字验证码。");
       return;
     }
 
@@ -207,7 +316,7 @@ function OrderQueryContent() {
         body: JSON.stringify({
           mode: "email",
           email: normalizedEmail,
-          turnstileToken: turnstileToken || undefined,
+          verificationCode: cleanCode,
         }),
       });
       const data = await response.json().catch(() => ({}));
@@ -215,14 +324,11 @@ function OrderQueryContent() {
         throw new Error(data.error || "订单查询失败，请稍后重试");
       }
       setOrders(Array.isArray(data.orders) ? data.orders : []);
+      setVerificationCode("");
       setHasSearched(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "订单查询失败，请稍后重试");
     } finally {
-      if (turnstileEnabled) {
-        setTurnstileToken("");
-        setTurnstileResetSignal((value) => value + 1);
-      }
       submitLockRef.current = false;
       setLoading(false);
     }
@@ -304,7 +410,7 @@ function OrderQueryContent() {
                   </div>
                   <div>
                     <div className="font-semibold text-slate-950">游客邮箱安全查单</div>
-                    <div className="text-xs text-slate-500">输入下单时绑定的收货/接收邮箱，通过人机验证即可查看订单进度。</div>
+                    <div className="text-xs text-slate-500">输入下单邮箱，通过人机验证并填写 6 位邮箱验证码后即可查看订单进度。</div>
                   </div>
                 </div>
 
@@ -316,31 +422,128 @@ function OrderQueryContent() {
                     id="guest-query-email"
                     type="email"
                     value={email}
-                    onChange={(event) => setEmail(event.target.value)}
+                    onChange={(event) => {
+                      const nextVal = event.target.value;
+                      setEmail(nextVal);
+                      if (otpSentEmail && nextVal.trim().toLowerCase() !== otpSentEmail) {
+                        setVerificationCode("");
+                        setOtpSentEmail("");
+                      }
+                      if (error) setError("");
+                    }}
                     placeholder="请输入下单时填写的邮箱地址"
                     autoComplete="email"
                   />
                 </div>
 
-                {turnstileSiteKey ? (
-                  <div className="rounded-xl border border-orange-100 bg-orange-50/30 p-3">
-                    <div className="mb-2 text-xs font-medium text-slate-600">Cloudflare 人机验证</div>
-                    <TurnstileWidget
-                      siteKey={turnstileSiteKey}
-                      onVerify={(token) => {
-                        setTurnstileToken(token);
-                        setError("");
-                      }}
-                      onExpire={() => setTurnstileToken("")}
-                      resetSignal={turnstileResetSignal}
-                    />
+                {/* 安全验证槽位：先展示 CF 人机验证，通过后平滑覆盖切入 6 位邮箱验证码 */}
+                <div className="relative min-h-[104px]">
+                  {cfRequired ? (
+                    <div
+                      aria-hidden={showOtpInput}
+                      className={cn(
+                        "transition-all duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                        showOtpInput
+                          ? "pointer-events-none absolute inset-0 -translate-y-1.5 scale-[0.985] opacity-0 blur-[1px]"
+                          : "relative translate-y-0 scale-100 opacity-100"
+                      )}
+                    >
+                      <div className="rounded-xl border border-orange-200/80 bg-orange-50/40 p-3">
+                        <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-medium text-slate-600">
+                          <span>Cloudflare 人机验证</span>
+                          <span className="text-[11px] text-slate-400">
+                            {cfVerifying ? "正在核验..." : "通过后自动覆盖切入邮箱验证码"}
+                          </span>
+                        </div>
+                        <TurnstileWidget
+                          siteKey={turnstileSiteKey}
+                          onVerify={(token) => void handleTurnstileVerify(token)}
+                          onExpire={() => {
+                            setCfVerified(false);
+                            setTurnstilePass("");
+                          }}
+                          resetSignal={turnstileResetSignal}
+                        />
+                      </div>
+                    </div>
+                  ) : null}
+
+                  <div
+                    aria-hidden={!showOtpInput}
+                    data-testid="order-query-otp-slot"
+                    className={cn(
+                      "transition-all duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                      showOtpInput
+                        ? "relative translate-y-0 scale-100 opacity-100"
+                        : "pointer-events-none absolute inset-0 translate-y-1.5 scale-[0.985] opacity-0 blur-[1px]"
+                    )}
+                  >
+                    <div className="rounded-xl border border-orange-100 bg-orange-50/35 p-3">
+                      <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <label htmlFor="guest-query-otp" className="text-xs font-semibold text-slate-700">
+                          邮箱验证码
+                        </label>
+                        {cfRequired && cfVerified ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                            <ShieldCheck className="h-3 w-3" />
+                            <span>人机验证已通过</span>
+                            <button
+                              type="button"
+                              onClick={resetTurnstile}
+                              className="ml-0.5 text-emerald-600 underline hover:text-emerald-800"
+                            >
+                              重验
+                            </button>
+                          </span>
+                        ) : (
+                          <span className="text-[11px] text-slate-500">需验证邮箱本人身份</span>
+                        )}
+                      </div>
+                      <div className="flex gap-2">
+                        <Input
+                          id="guest-query-otp"
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          maxLength={6}
+                          tabIndex={showOtpInput ? 0 : -1}
+                          value={verificationCode}
+                          onChange={(event) => {
+                            setVerificationCode(event.target.value.replace(/\D/g, "").slice(0, 6));
+                            if (error) setError("");
+                          }}
+                          placeholder="请输入 6 位邮箱验证码"
+                          className="h-10 bg-white font-mono tracking-[0.2em]"
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          tabIndex={showOtpInput ? 0 : -1}
+                          disabled={otpSending || otpCountdown > 0 || !showOtpInput}
+                          onClick={() => void handleSendOtp()}
+                          className="h-10 shrink-0 rounded-xl border-orange-200 bg-white px-3.5 text-xs font-semibold text-primary hover:bg-orange-50"
+                        >
+                          {otpSending ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : otpCountdown > 0 ? (
+                            `${otpCountdown}s 后重发`
+                          ) : (
+                            "获取验证码"
+                          )}
+                        </Button>
+                      </div>
+                      {otpSentEmail ? (
+                        <p className="mt-1.5 text-[11px] text-emerald-700">
+                          验证码已发送至 {otpSentEmail}（10 分钟内有效），未收到请检查垃圾邮件箱。
+                        </p>
+                      ) : (
+                        <p className="mt-1.5 text-[11px] text-slate-500">
+                          点击「获取验证码」向上述下单邮箱发送 6 位一次性安全码。
+                        </p>
+                      )}
+                    </div>
                   </div>
-                ) : (
-                  <div className="flex items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50/60 px-3 py-2 text-xs text-emerald-700">
-                    <ShieldCheck className="h-4 w-4 shrink-0" />
-                    <span>已启用安全频控保护（查询结果仅显示必要订单信息，不展示明文卡密）</span>
-                  </div>
-                )}
+                </div>
 
                 {error ? (
                   <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">

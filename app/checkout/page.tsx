@@ -25,6 +25,7 @@ import { pushModalDocumentTitle, setRouteDocumentTitle } from "@/lib/navigation/
 import { fetchWithTimeout } from "@/lib/network/fetch-with-timeout";
 import { fetchCurrentLegalDocuments } from "@/lib/legal/client-legal-cache";
 import ChatGptRechargeMethodComparison from "@/components/products/ChatGptRechargeMethodComparison";
+import TurnstileWidget from "@/components/security/TurnstileWidget";
 
 const resolvedDetailModules = new Map<string, ComponentType<any>>();
 
@@ -611,6 +612,32 @@ function CheckoutPageContent() {
   const [pendingBalanceOrder, setPendingBalanceOrder] = useState<PendingBalanceOrder | null>(null);
   const [balanceDialogOpen, setBalanceDialogOpen] = useState(false);
   const [amountLimitDialogOpen, setAmountLimitDialogOpen] = useState(false);
+  const [guestTurnstileEnabled, setGuestTurnstileEnabled] = useState(false);
+  const [guestTurnstileSiteKey, setGuestTurnstileSiteKey] = useState("");
+  const [guestTurnstileToken, setGuestTurnstileToken] = useState("");
+  const [guestTurnstileResetSignal, setGuestTurnstileResetSignal] = useState(0);
+  const needsGuestTurnstile =
+    publicAuthReady &&
+    !authUserId &&
+    paymentMethod !== "balance" &&
+    guestTurnstileEnabled &&
+    Boolean(guestTurnstileSiteKey);
+
+  useEffect(() => {
+    if (!publicAuthReady || authUserId) return;
+    let active = true;
+    void fetch("/api/auth/turnstile", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload: { turnstileEnabled?: boolean; turnstileSiteKey?: string } | null) => {
+        if (!active || !payload) return;
+        setGuestTurnstileEnabled(Boolean(payload.turnstileEnabled));
+        setGuestTurnstileSiteKey(String(payload.turnstileSiteKey ?? ""));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [publicAuthReady, authUserId]);
   const paymentDropdownRef = useRef<HTMLDivElement | null>(null);
   const clientRequestIdRef = useRef("");
   const lastConfigFingerprintRef = useRef("");
@@ -1315,6 +1342,11 @@ function CheckoutPageContent() {
       return;
     }
 
+    if (needsGuestTurnstile && !guestTurnstileToken) {
+      toast.warning("请先完成下方 Cloudflare 安全验证后再提交订单");
+      return;
+    }
+
     if (!submissionGuardRef.current.tryStart()) return;
     setSubmitLoading(true);
 
@@ -1323,10 +1355,17 @@ function CheckoutPageContent() {
         const guestRes = await fetchWithTimeout("/api/auth/guest-session", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email: email.trim() }),
+          body: JSON.stringify({
+            email: email.trim(),
+            turnstileToken: guestTurnstileToken || undefined,
+          }),
         });
         const guestPayload = (await guestRes.json().catch(() => null)) as { error?: string } | null;
         if (!guestRes.ok) {
+          if (needsGuestTurnstile) {
+            setGuestTurnstileToken("");
+            setGuestTurnstileResetSignal((v) => v + 1);
+          }
           throw new Error(guestPayload?.error || "游客下单通道初始化失败，请稍后重试或登录购买");
         }
       }
@@ -1750,6 +1789,38 @@ function CheckoutPageContent() {
                 {pendingBalanceOrder ? (
                   <div className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] leading-4 text-amber-800">
                     原订单 {pendingBalanceOrder.orderNo} 已保留；余额充足后将继续处理该订单，不会创建第二个订单。
+                  </div>
+                ) : null}
+                {needsGuestTurnstile ? (
+                  <div className="mt-1.5 rounded-xl border border-orange-100/90 bg-orange-50/40 px-2.5 py-2">
+                    <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-slate-600">
+                      <span>游客安全校验（Cloudflare）</span>
+                      {guestTurnstileToken ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200/80">
+                          ✓ 已通过
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setGuestTurnstileToken("");
+                              setGuestTurnstileResetSignal((v) => v + 1);
+                            }}
+                            className="ml-0.5 text-emerald-600 underline hover:text-emerald-800"
+                          >
+                            重验
+                          </button>
+                        </span>
+                      ) : (
+                        <span className="text-[10px] text-slate-400">自动核验中</span>
+                      )}
+                    </div>
+                    <div className={guestTurnstileToken ? "hidden" : "mt-1.5"}>
+                      <TurnstileWidget
+                        siteKey={guestTurnstileSiteKey}
+                        resetSignal={guestTurnstileResetSignal}
+                        onVerify={(token) => setGuestTurnstileToken(token)}
+                        onExpire={() => setGuestTurnstileToken("")}
+                      />
+                    </div>
                   </div>
                 ) : null}
               </div>
@@ -2981,6 +3052,14 @@ function GptPremadeAccountDetails({ product }: { product: Product }) {
             <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
             绝无二次销售或共享合租
           </span>
+          <a
+            href="/tools?tool=2fa"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="ml-auto inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-white px-2.5 py-0.5 font-semibold text-emerald-700 transition hover:border-emerald-300 hover:bg-emerald-50"
+          >
+            打开本站 2FA 解码工具 →
+          </a>
         </div>
       </section>
 

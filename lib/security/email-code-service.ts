@@ -1,7 +1,11 @@
 import { randomInt, timingSafeEqual } from "crypto";
 import { sendEmail } from "@/lib/email/provider";
 
-export type VerificationPurpose = "current_email_verify" | "new_email_verify" | "password_reset";
+export type VerificationPurpose =
+  | "current_email_verify"
+  | "new_email_verify"
+  | "password_reset"
+  | "order_query";
 
 interface CodeEntry {
   code: string;
@@ -51,6 +55,10 @@ const PURPOSE_LABELS: Record<VerificationPurpose, { title: string; desc: string 
   password_reset: {
     title: "重置登录密码验证",
     desc: "您正在申请通过邮箱验证码重置登录密码，请使用下方验证码完成操作：",
+  },
+  order_query: {
+    title: "游客邮箱订单查询验证",
+    desc: "您正在使用当前邮箱查询简联商城订单记录，请使用下方 6 位验证码完成安全核验：",
   },
 };
 
@@ -131,14 +139,21 @@ export async function generateAndSendEmailCode(
 
   const text = `【简联安全中心】${title}：您的验证码为 ${code}，有效期 10 分钟。如非本人操作请忽略。`;
 
+  const subjectLabel =
+    purpose === "password_reset"
+      ? "改密"
+      : purpose === "order_query"
+        ? "订单查询"
+        : "安全";
+
   try {
     const sendResult = await sendEmail({
       to: normalizedEmail,
-      subject: `【简联】${code} 是您的${title.includes("改密码") ? "改密" : "安全"}验证码`,
+      subject: `【简联】${code} 是您的${subjectLabel}验证码`,
       html,
       text,
       templateCode: purpose === "password_reset" ? "password_reset" : "email_verification",
-      businessType: "auth",
+      businessType: purpose === "order_query" ? "order" : "auth",
       idempotencyKey: `code-${purpose}-${normalizedEmail}-${now}`,
     });
 

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import {
+  PROMOTION_COMMISSION_FREEZE_HOURS,
   PROMOTION_COMMISSION_RATE,
   PROMOTION_MIN_WITHDRAW_AMOUNT,
   PROMOTION_RECHARGE_COMMISSION_RATE,
@@ -23,6 +24,7 @@ let cachedPromoSettings: {
 let cachedHasSourceTypeCol: boolean | null = null;
 let cachedHasRiskFlagCol: boolean | null = null;
 let cachedHasVisitsTable: boolean | null = null;
+let cachedHasMatureRpc: boolean | null = null;
 
 async function getCachedPromotionSettings(supabase: ReturnType<typeof getSupabaseServerClient>) {
   const now = Date.now();
@@ -120,6 +122,18 @@ export async function GET(request: Request) {
 
     if (userError || !user) {
       return NextResponse.json({ error: "请先登录" }, { status: 401 });
+    }
+
+    // Best-effort maturation of any pending commissions whose 72h freeze window has elapsed.
+    if (cachedHasMatureRpc !== false) {
+      const { error: matureErr } = await supabase.rpc("mature_my_referral_commissions");
+      if (matureErr) {
+        if (/mature_my_referral_commissions|42883|could not find the function/i.test(getErrorMessage(matureErr, ""))) {
+          cachedHasMatureRpc = false;
+        }
+      } else {
+        cachedHasMatureRpc = true;
+      }
     }
 
     const url = new URL(request.url);
@@ -327,6 +341,7 @@ export async function GET(request: Request) {
       rechargeCommissionEnabled: true,
       commissionRate: PROMOTION_COMMISSION_RATE,
       rechargeCommissionRate: PROMOTION_RECHARGE_COMMISSION_RATE,
+      freezeHours: PROMOTION_COMMISSION_FREEZE_HOURS,
       minWithdrawAmount: effectiveMinTransfer,
       updatedAt: new Date().toISOString(),
       stats: {
@@ -361,6 +376,7 @@ export async function GET(request: Request) {
               commissionRate: Number(recordRow.commission_rate ?? commissionRate),
               commissionAmount: Number(recordRow.commission_amount ?? 0),
               status: normalizeCommissionStatus(recordRow.status),
+              availableAt: typeof recordRow.available_at === "string" ? recordRow.available_at : null,
             };
           }),
       transfers: (transferRows ?? []).map((row) => ({

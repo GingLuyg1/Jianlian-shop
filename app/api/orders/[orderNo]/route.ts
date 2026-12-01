@@ -5,6 +5,8 @@ import { getOrderErrorMessage, getUserOrderByNo } from "@/lib/orders/order-queri
 import { canUserCancelOrder } from "@/lib/orders/order-status";
 import type { OrderRecord } from "@/lib/orders/order-types";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
+import { hasGuestOrderAccess } from "@/lib/security/guest-order-cookie";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getUserBep20UnderpaymentWalletCredit } from "@/lib/payments/bep20-underpayment-user";
 
@@ -30,8 +32,11 @@ const BEP20_CANCEL_BLOCKING_STATUSES = new Set([
   "paid",
 ]);
 
+const USDT_CHAIN_PAYMENT_METHODS = new Set(["usdt_bep20", "usdt_trc20"]);
+
 async function assertBep20OrderCancelable(order: OrderRecord) {
-  if (String(order.payment_method ?? "").toLowerCase() !== "usdt_bep20") {
+  const paymentMethod = String(order.payment_method ?? "").toLowerCase();
+  if (!USDT_CHAIN_PAYMENT_METHODS.has(paymentMethod)) {
     return { ok: true as const };
   }
 
@@ -49,7 +54,7 @@ async function assertBep20OrderCancelable(order: OrderRecord) {
     .from("chain_payment_sessions")
     .select("id,status,submitted_tx_hash,manual_review_decision")
     .eq("order_id", order.id)
-    .eq("payment_method", "usdt_bep20")
+    .in("payment_method", ["usdt_bep20", "usdt_trc20"])
     .order("created_at", { ascending: false })
     .limit(10);
 
@@ -103,7 +108,7 @@ async function assertBep20OrderCancelable(order: OrderRecord) {
   return { ok: true as const };
 }
 
-export async function GET(_request: Request, context: RouteContext) {
+export async function GET(request: Request, context: RouteContext) {
   try {
     if (!hasSupabaseServerConfig()) {
       return jsonError("Supabase server configuration is missing.", 500);
@@ -119,7 +124,12 @@ export async function GET(_request: Request, context: RouteContext) {
       return jsonError("Please sign in first.", 401);
     }
 
-    let order = await getUserOrderByNo(supabase, user.id, (await context.params).orderNo);
+    const requestedOrderNo = (await context.params).orderNo;
+    if (isGuestAuthUser(user) && !hasGuestOrderAccess(request, user.id, requestedOrderNo)) {
+      return jsonError("Order does not exist or you do not have permission to view it.", 404);
+    }
+
+    let order = await getUserOrderByNo(supabase, user.id, requestedOrderNo);
     if (!order) {
       return jsonError("Order does not exist or you do not have permission to view it.", 404);
     }
@@ -190,7 +200,12 @@ export async function PATCH(request: Request, context: RouteContext) {
       return jsonError("Please sign in first.", 401);
     }
 
-    const order = await getUserOrderByNo(supabase, user.id, (await context.params).orderNo);
+    const requestedOrderNo = (await context.params).orderNo;
+    if (isGuestAuthUser(user) && !hasGuestOrderAccess(request, user.id, requestedOrderNo)) {
+      return jsonError("Order does not exist or you do not have permission to view it.", 404);
+    }
+
+    const order = await getUserOrderByNo(supabase, user.id, requestedOrderNo);
     if (!order) {
       return jsonError("Order does not exist or you do not have permission to view it.", 404);
     }

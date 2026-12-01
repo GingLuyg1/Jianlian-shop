@@ -155,25 +155,16 @@ function LoginSection() {
       title: "在线获取 2FA 动态验证码",
       desc: (
         <>
-          复制交付格式中的【2FA 密钥】，打开在线双重身份验证器（如{" "}
+          复制交付格式中的【2FA 密钥】（或直接整行粘贴卡密），打开{" "}
           <a
-            href="https://2fa.live"
+            href="/tools?tool=2fa"
             target="_blank"
             rel="noopener noreferrer"
             className="font-bold text-primary underline underline-offset-2 hover:opacity-85"
           >
-            2fa.live
+            简联内置 2FA 在线解码器（纯本地零上传）
           </a>{" "}
-          或{" "}
-          <a
-            href="https://2fa.run"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-bold text-primary underline underline-offset-2 hover:opacity-85"
-          >
-            2fa.run
-          </a>{" "}
-          等网页版验证器，也可使用 Google Authenticator App），将 2FA 密钥粘贴到输入框中。
+          （也可使用手机 Google Authenticator App），将 2FA 密钥粘贴到输入框中即可自动生成 6 位动态码。
         </>
       ),
       image: "/assets/tutorials/chatgpt/gpt-2fa-input-key.jpg",

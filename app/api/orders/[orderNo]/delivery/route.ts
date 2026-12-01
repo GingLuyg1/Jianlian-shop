@@ -3,6 +3,8 @@ import { deliverDigitalOrder } from "@/lib/delivery/delivery-service";
 import { getOrderErrorMessage } from "@/lib/orders/order-queries";
 import { createKuajingZyProductionRuntime } from "@/lib/providers/kuajingzy/purchase-server";
 import { reconcileBitrefillOrder } from "@/lib/providers/bitrefill/live-fulfillment";
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
+import { hasGuestOrderAccess } from "@/lib/security/guest-order-cookie";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { checkRateLimit, getUserRateLimitKey } from "@/lib/security/rate-limit";
@@ -76,7 +78,7 @@ function logDeliveryDatabaseError(requestId: string, error: unknown) {
   });
 }
 
-export async function GET(_request: Request, context: RouteContext) {
+export async function GET(request: Request, context: RouteContext) {
   const requestId = crypto.randomUUID();
   try {
     if (!hasSupabaseServerConfig()) {
@@ -91,6 +93,11 @@ export async function GET(_request: Request, context: RouteContext) {
 
     if (userError || !user) {
       return json({ error: "请先登录" }, { status: 401 });
+    }
+
+    const requestedOrderNo = (await context.params).orderNo;
+    if (isGuestAuthUser(user) && !hasGuestOrderAccess(request, user.id, requestedOrderNo)) {
+      return json({ error: "订单不存在或无权查看" }, { status: 404 });
     }
 
     const deliveryRate = checkRateLimit("payment_status_query", getUserRateLimitKey(user.id, "order_delivery"));

@@ -62,6 +62,32 @@ const nextConfig = {
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
         ],
       },
+      // Prevent any proxy/CDN caching or search indexing on private, auth, admin, checkout, and internal routes.
+      ...[
+        "/admin/:path*",
+        "/account/:path*",
+        "/auth/:path*",
+        "/checkout",
+        "/payment",
+        "/order-query",
+        "/order-tracking",
+        "/order-success",
+        "/my-orders",
+        "/login",
+        "/register",
+        "/forgot-password",
+        "/reset-password",
+        "/preview",
+        "/maintenance",
+        "/r/:path*",
+      ].map((source) => ({
+        source,
+        headers: [
+          ...securityHeaders,
+          { key: "Cache-Control", value: "private, no-store, max-age=0" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ],
+      })),
       // Prevent static chunks and font files (.woff2) from appearing as
       // "Crawled - currently not indexed" in Google Search Console while
       // still allowing Googlebot to fetch them for page rendering.

@@ -21,6 +21,8 @@ import { derivePaymentClientDevice } from "@/lib/payments/request-client-device.
 import { createBep20PaymentSession, getBep20ErrorMessage } from "@/lib/payments/bep20-chain-service";
 import { createTrc20PaymentSession, getTrc20ErrorMessage } from "@/lib/payments/trc20-chain-service";
 import { getUserBep20UnderpaymentWalletCredits } from "@/lib/payments/bep20-underpayment-user";
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
+import { appendGuestOrderCookie } from "@/lib/security/guest-order-cookie";
 import { checkRateLimit, checkRequestSize, getUserRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -226,6 +228,11 @@ export async function GET(request: Request) {
 
     if (userError || !user) {
       return NextResponse.json({ error: "Please sign in first." }, { status: 401 });
+    }
+
+    // Prevent unverified guest sessions from listing historical orders tied to a reused guest contact email.
+    if (isGuestAuthUser(user)) {
+      return NextResponse.json({ orders: [], count: 0, page: 1, pageSize: 10 });
     }
 
     const url = new URL(request.url);
@@ -785,6 +792,14 @@ export async function POST(request: Request) {
       });
     }
 
+    const buildOrderResponse = (body: unknown, init?: ResponseInit) => {
+      const response = NextResponse.json(body, init);
+      if (isGuestAuthUser(user) && completedOrder?.orderNo) {
+        appendGuestOrderCookie(response, request, user.id, completedOrder.orderNo);
+      }
+      return response;
+    };
+
     if (paymentMethod === "balance") {
       const completedOrderNo = completedOrder.orderNo;
       logOrderPostProcess({ requestId: clientRequestId, stage: "BALANCE_PAYMENT_STARTED", orderId, orderNo: completedOrderNo });
@@ -808,7 +823,7 @@ export async function POST(request: Request) {
         });
 
         logOrderPostProcess({ requestId: clientRequestId, stage: "RESPONSE_BUILD_COMPLETED", orderId, orderNo: completedOrder.orderNo });
-        return NextResponse.json({
+        return buildOrderResponse({
           request_id: clientRequestId,
           warning_code: warningCode,
           order: {
@@ -826,7 +841,7 @@ export async function POST(request: Request) {
         const paymentFailure = classifyBalancePaymentFailure(paymentError);
         logOrderPostProcess({ level: "warn", requestId: clientRequestId, stage: "BALANCE_PAYMENT_FAILED", orderId, orderNo: completedOrder.orderNo, error: paymentError });
         logOrderPostProcess({ requestId: clientRequestId, stage: "RESPONSE_BUILD_COMPLETED", orderId, orderNo: completedOrder.orderNo });
-        return NextResponse.json(
+        return buildOrderResponse(
           {
             error: paymentFailure.message,
             code: paymentFailure.code,
@@ -845,7 +860,7 @@ export async function POST(request: Request) {
         const chainPayment = await createBep20PaymentSession(String(savedOrder.order_no), user.id);
         logOrderPostProcess({ requestId: clientRequestId, stage: "BEP20_SESSION_COMPLETED", orderId, orderNo: completedOrder.orderNo });
         logOrderPostProcess({ requestId: clientRequestId, stage: "RESPONSE_BUILD_COMPLETED", orderId, orderNo: completedOrder.orderNo });
-        return NextResponse.json({
+        return buildOrderResponse({
           request_id: clientRequestId,
           warning_code: warningCode,
           order: { ...(created as Record<string, unknown>), payment_method: paymentMethod },
@@ -854,7 +869,7 @@ export async function POST(request: Request) {
       } catch (chainError) {
         logOrderPostProcess({ level: "warn", requestId: clientRequestId, stage: "BEP20_SESSION_FAILED", orderId, orderNo: completedOrder.orderNo, error: chainError });
         logOrderPostProcess({ requestId: clientRequestId, stage: "RESPONSE_BUILD_COMPLETED", orderId, orderNo: completedOrder.orderNo });
-        return NextResponse.json(
+        return buildOrderResponse(
           {
             error: getBep20ErrorMessage(chainError),
             code: "BEP20_SESSION_FAILED",
@@ -873,7 +888,7 @@ export async function POST(request: Request) {
         const chainPayment = await createTrc20PaymentSession(String(savedOrder.order_no), user.id);
         logOrderPostProcess({ requestId: clientRequestId, stage: "TRC20_SESSION_COMPLETED", orderId, orderNo: completedOrder.orderNo });
         logOrderPostProcess({ requestId: clientRequestId, stage: "RESPONSE_BUILD_COMPLETED", orderId, orderNo: completedOrder.orderNo });
-        return NextResponse.json({
+        return buildOrderResponse({
           request_id: clientRequestId,
           warning_code: warningCode,
           order: { ...(created as Record<string, unknown>), payment_method: paymentMethod },
@@ -882,7 +897,7 @@ export async function POST(request: Request) {
       } catch (chainError) {
         logOrderPostProcess({ level: "warn", requestId: clientRequestId, stage: "TRC20_SESSION_FAILED", orderId, orderNo: completedOrder.orderNo, error: chainError });
         logOrderPostProcess({ requestId: clientRequestId, stage: "RESPONSE_BUILD_COMPLETED", orderId, orderNo: completedOrder.orderNo });
-        return NextResponse.json(
+        return buildOrderResponse(
           {
             error: getTrc20ErrorMessage(chainError),
             code: "TRC20_SESSION_FAILED",
@@ -907,7 +922,7 @@ export async function POST(request: Request) {
           clientDevice: derivePaymentClientDevice(request.headers.get("user-agent")),
         });
         logOrderPostProcess({ requestId: clientRequestId, stage: "LIUHAOYI_SESSION_COMPLETED", orderId, orderNo: completedOrder.orderNo });
-        return NextResponse.json({
+        return buildOrderResponse({
           request_id: clientRequestId,
           warning_code: warningCode,
           order: { ...(created as Record<string, unknown>), payment_method: paymentMethod },
@@ -916,7 +931,7 @@ export async function POST(request: Request) {
       } catch (providerError) {
         const code = providerError instanceof PaymentSessionError ? providerError.code : "LIUHAOYI_SESSION_FAILED";
         logOrderPostProcess({ level: "warn", requestId: clientRequestId, stage: "LIUHAOYI_SESSION_FAILED", orderId, orderNo: completedOrder.orderNo, error: providerError });
-        return NextResponse.json(
+        return buildOrderResponse(
           {
             error: getOrderErrorMessage(providerError, "支付宝/微信支付服务暂时不可用"),
             code,
@@ -930,7 +945,7 @@ export async function POST(request: Request) {
     }
 
     logOrderPostProcess({ requestId: clientRequestId, stage: "RESPONSE_BUILD_COMPLETED", orderId, orderNo: completedOrder.orderNo });
-    return NextResponse.json({
+    return buildOrderResponse({
       request_id: clientRequestId,
       warning_code: warningCode,
       order: { ...(created as Record<string, unknown>), payment_method: paymentMethod },

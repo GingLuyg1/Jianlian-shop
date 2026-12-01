@@ -31,12 +31,14 @@ interface TwitterTutorialProps {
   onSelectSection?: (section: TwitterSection) => void;
 }
 
-// 2FA 在线生成工具直达入口
+// 本站内置 2FA 在线解码工具直达入口（纯本地运算、隐私零上传）
 const twoFaTools = [
-  { name: "2FA TOTP 生成器", domain: "2fa.cn", url: "https://2fa.cn/" },
-  { name: "2FA TOTP 生成器", domain: "2fa.web-ai.top", url: "https://2fa.web-ai.top/" },
-  { name: "2FA TOTP 生成器", domain: "2fa.show", url: "https://2fa.show" },
-  { name: "2FA TOTP 生成器", domain: "2fa.live", url: "https://2fa.live" },
+  {
+    name: "简联内置 2FA 验证码解码器（推荐）",
+    domain: "jianlian.shop/tools?tool=2fa · 纯本地零上传 · 支持整行卡密自动提取",
+    url: "/tools?tool=2fa",
+    copyUrl: "https://www.jianlian.shop/tools?tool=2fa",
+  },
 ];
 
 export default function TwitterTutorial({
@@ -191,39 +193,39 @@ export default function TwitterTutorial({
             {/* 2FA 工具直达入口矩阵 */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-800">2FA TOTP 动态验证码生成工具直达入口（点击即开）：</span>
-                <span className="text-[11px] text-muted-foreground hidden sm:inline">任选其一即可</span>
+                <span className="text-xs font-bold text-slate-800">2FA TOTP 动态验证码在线解码器（本站内置 · 点击即开）：</span>
+                <span className="text-[11px] text-emerald-700 hidden sm:inline">纯本地计算 · 密钥零上传</span>
               </div>
-              <div className="grid gap-2.5 sm:grid-cols-2">
+              <div className="grid gap-2.5">
                 {twoFaTools.map((tool) => (
                   <div
-                    key={tool.domain}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-2xs hover:border-primary/40 transition-all"
+                    key={tool.url}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-orange-200/90 bg-gradient-to-r from-orange-50/60 via-white to-white p-3.5 shadow-2xs hover:border-primary/50 transition-all"
                   >
                     <a
                       href={tool.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="group flex min-w-0 flex-1 items-center gap-2"
+                      className="group flex min-w-0 flex-1 items-center gap-2.5"
                     >
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary group-hover:bg-primary group-hover:text-white transition-colors">
-                        <KeyRound className="h-3.5 w-3.5" />
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary group-hover:bg-primary group-hover:text-white transition-colors">
+                        <KeyRound className="h-4 w-4" />
                       </span>
                       <div className="min-w-0">
-                        <div className="flex items-center gap-1 font-bold text-slate-800 text-xs group-hover:text-primary transition-colors">
+                        <div className="flex items-center gap-1 font-bold text-slate-900 text-xs sm:text-sm group-hover:text-primary transition-colors">
                           <span>{tool.name}</span>
-                          <ExternalLink className="h-3 w-3 shrink-0 opacity-60 group-hover:opacity-100" />
+                          <ExternalLink className="h-3.5 w-3.5 shrink-0 opacity-60 group-hover:opacity-100" />
                         </div>
-                        <div className="font-mono text-[10px] text-slate-400">{tool.domain}</div>
+                        <div className="text-[11px] text-slate-500">{tool.domain}</div>
                       </div>
                     </a>
                     <button
                       type="button"
-                      onClick={() => handleCopy(tool.url, tool.domain)}
-                      className="shrink-0 rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50 hover:text-slate-800 transition-colors"
+                      onClick={() => handleCopy(tool.copyUrl, "2FA 工具链接")}
+                      className="shrink-0 rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 hover:bg-slate-50 hover:text-slate-800 transition-colors"
                       title="复制链接"
                     >
-                      <Copy className="h-3 w-3" />
+                      <Copy className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 ))}
@@ -266,7 +268,16 @@ export default function TwitterTutorial({
                   </h3>
                 </div>
                 <p className="mt-2 text-xs sm:text-sm text-slate-600 leading-relaxed">
-                  打开上方推荐的 2FA 生成器页面（或手机 Google Authenticator 身份验证器），将卡密中的 <strong>2FA 密钥</strong> 粘贴进输入框，点击“获取验证码 / Click for authentication code”，下方即刻计算出最新的 6 位纯数字验证码，点击复制。
+                  打开{" "}
+                  <a
+                    href="/tools?tool=2fa"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-bold text-primary underline underline-offset-2 hover:opacity-85"
+                  >
+                    简联内置 2FA 验证码解码器
+                  </a>
+                  （或手机 Google Authenticator 身份验证器），将卡密中的 <strong>2FA 密钥</strong>（或整行发货卡密）粘贴进输入框，即刻实时计算出最新的 6 位纯数字验证码，点击复制即可。
                 </p>
                 <div className="mt-4">
                   <TutorialImage

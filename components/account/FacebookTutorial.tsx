@@ -24,27 +24,13 @@ import TutorialImage from "@/components/account/TutorialImage";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 import tutorial from "@/components/account/TutorialsGlass.module.css";
 
-// 2FA 在线生成工具入口清单（直接提供超链接与多通道入口）
+// 本站内置 2FA 在线解码工具直达入口（纯本地运算、隐私零上传）
 const twoFaTools = [
   {
-    name: "2FA TOTP 生成器",
-    domain: "2fa.cn",
-    url: "https://2fa.cn/",
-  },
-  {
-    name: "2FA TOTP 生成器",
-    domain: "2fa.web-ai.top",
-    url: "https://2fa.web-ai.top/",
-  },
-  {
-    name: "2FA TOTP 生成器",
-    domain: "2fa.show",
-    url: "https://2fa.show",
-  },
-  {
-    name: "2FA TOTP 生成器",
-    domain: "2fa.live",
-    url: "https://2fa.live",
+    name: "简联内置 2FA 验证码解码器（推荐）",
+    domain: "jianlian.shop/tools?tool=2fa · 纯本地零上传 · 支持整行卡密自动提取",
+    url: "/tools?tool=2fa",
+    copyUrl: "https://www.jianlian.shop/tools?tool=2fa",
   },
 ];
 
@@ -124,27 +110,27 @@ export default function FacebookTutorial() {
           <h2 className="text-lg font-bold text-slate-900">2FA TOTP 动态验证码生成工具矩阵（多入口卡片）</h2>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3">
           {twoFaTools.map((tool) => (
             <div
-              key={tool.domain}
-              className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-2xs transition-all hover:border-primary/40 hover:shadow-sm"
+              key={tool.url}
+              className="flex items-center justify-between gap-3 rounded-2xl border border-orange-200/90 bg-gradient-to-r from-orange-50/60 via-white to-white p-4 shadow-2xs transition-all hover:border-primary/50 hover:shadow-sm"
             >
               <a
                 href={tool.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="group flex min-w-0 flex-1 items-center gap-2.5"
+                className="group flex min-w-0 flex-1 items-center gap-3"
               >
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-white">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-white">
                   <KeyRound className="h-4 w-4" />
                 </span>
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 text-sm font-bold text-slate-800 transition-colors group-hover:text-primary">
+                  <div className="flex items-center gap-1.5 text-sm font-bold text-slate-900 transition-colors group-hover:text-primary">
                     <span>{tool.name}</span>
                     <ExternalLink className="h-3.5 w-3.5 shrink-0 opacity-60 group-hover:opacity-100" />
                   </div>
-                  <div className="font-mono text-xs text-slate-400 group-hover:text-primary/70">
+                  <div className="mt-0.5 text-xs text-slate-500 group-hover:text-primary/80">
                     {tool.domain}
                   </div>
                 </div>
@@ -152,8 +138,8 @@ export default function FacebookTutorial() {
 
               <button
                 type="button"
-                onClick={() => handleCopy(tool.url, tool.domain)}
-                className="shrink-0 rounded-xl border border-slate-200 p-2 text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-800"
+                onClick={() => handleCopy(tool.copyUrl, "2FA 工具链接")}
+                className="shrink-0 rounded-xl border border-slate-200 bg-white p-2 text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-800"
                 title="复制链接"
               >
                 <Copy className="h-3.5 w-3.5" />
@@ -244,7 +230,16 @@ export default function FacebookTutorial() {
             <h3 className="font-bold text-slate-900 text-sm sm:text-base">使用 2FA 工具，生成 6 位纯数字验证码</h3>
           </div>
           <p className="mt-2 text-xs sm:text-sm text-slate-600 leading-relaxed">
-            打开上述推荐的任意 2FA 工具（如 <code>2fa.cn</code>、<code>2fa.show</code> 或 <code>2fa.web-ai.top</code>）。将卡密中的 <strong>2FA 密钥</strong> 填入输入框，点击「提交」，系统即刻生成 6 位红色纯数字验证码（如 <code>942890</code>）。单击数字即可复制。
+            打开{" "}
+            <a
+              href="/tools?tool=2fa"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-bold text-primary underline underline-offset-2 hover:opacity-85"
+            >
+              简联内置 2FA 验证码解码器
+            </a>
+            （纯浏览器本地计算，密钥绝不上传）。将卡密中的 <strong>2FA 密钥</strong>（或整行发货卡密）粘贴进输入框，系统即刻实时生成 6 位纯数字动态验证码（如 <code>942890</code>），一键点击即可复制。
           </p>
           <div className="mt-2 text-xs text-amber-700 bg-amber-50 rounded-lg p-2.5 border border-amber-200/80">
             <strong>倒计时提醒</strong>：验证码剩余有效时间通常为 30 秒。若剩余时间低于 5 秒，建议等待生成下一轮新验证码再填入，防止网络延迟导致验证失败。

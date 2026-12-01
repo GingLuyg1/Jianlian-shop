@@ -109,6 +109,7 @@ type ReferralRecord = {
   commissionRate: number;
   commissionAmount: number;
   status: ReferralStatus;
+  availableAt?: string | null;
 };
 
 type TransferRecord = {
@@ -154,7 +155,7 @@ type ReferralResponse = {
 };
 
 const statusLabels: Record<ReferralStatus, string> = {
-  pending: "待结算",
+  pending: "冻结待结算",
   available: "可转余额",
   withdrawn: "已转余额",
   cancelled: "已取消",
@@ -525,7 +526,7 @@ function PromotionPageContent() {
                     </span>
                   </div>
                   <p className="mt-1.5 text-[13px] leading-6 text-slate-600 sm:text-sm">
-                    分享专属短链或高清二维码海报邀请好友注册，好友充值账户余额或直接购买「数字 / 社媒账号」「国际 SIM 卡（不含 SIM 卡服务）」即享 3% 返佣，一键 0 手续费转入本站余额。
+                    分享专属短链或高清二维码海报邀请好友注册，好友充值账户余额或直接购买「数字 / 社媒账号」「国际 SIM 卡（不含 SIM 卡服务）」即享 3% 返佣；新产生佣金冻结 72 小时无退款后自动解冻，一键 0 手续费转入本站余额。
                   </p>
                 </div>
               </div>
@@ -540,7 +541,7 @@ function PromotionPageContent() {
               </div>
 
               <div className={cn(glass.inset, "hidden min-w-[108px] flex-col justify-center rounded-xl px-3.5 py-2.5 md:flex")}>
-                <span className="text-xs font-medium text-slate-500">待结算</span>
+                <span className="text-xs font-medium text-slate-500">冻结待结算 (72h)</span>
                 <span className="mt-1 text-lg font-bold tabular-nums text-slate-800 sm:text-xl">
                   {loading ? "--" : formatMoney(pendingCommission)}
                 </span>
@@ -1113,9 +1114,16 @@ function PromotionPageContent() {
                           <td className="py-3 px-3 text-center tabular-nums text-slate-600">{(row.commissionRate * 100).toFixed(0)}%</td>
                           <td className="py-3 px-3 text-right font-semibold tabular-nums text-primary">+{formatMoney(row.commissionAmount)}</td>
                           <td className="py-3 px-3 text-center">
-                            <span className={cn("inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset", statusStyles[row.status])}>
-                              {statusLabels[row.status]}
-                            </span>
+                            <div className="inline-flex flex-col items-center gap-0.5">
+                              <span className={cn("inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset", statusStyles[row.status])}>
+                                {statusLabels[row.status]}
+                              </span>
+                              {row.status === "pending" && row.availableAt ? (
+                                <span className="text-[11px] tabular-nums text-amber-700/85">
+                                  {formatDateTime(row.availableAt).slice(5)} 解冻
+                                </span>
+                              ) : null}
+                            </div>
                           </td>
                           <td className="py-3 pl-3 pr-4 text-right text-[13px] tabular-nums text-slate-500">{formatDateTime(row.paidAt)}</td>
                         </tr>

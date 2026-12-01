@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 
 import PublicLayout from "@/components/layout/PublicLayout";
+import TurnstileWidget from "@/components/security/TurnstileWidget";
 import { usePublicAuthProfile } from "@/components/auth/AuthProfileProvider";
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { fetchCurrentLegalDocuments } from "@/lib/legal/client-legal-cache";
@@ -193,6 +194,32 @@ export default function ProductDetailPage() {
   const [couponError, setCouponError] = useState("");
   const [agreementChecked, setAgreementChecked] = useState(true);
   const [legalDocuments, setLegalDocuments] = useState<LegalDocument[]>([]);
+  const [guestTurnstileEnabled, setGuestTurnstileEnabled] = useState(false);
+  const [guestTurnstileSiteKey, setGuestTurnstileSiteKey] = useState("");
+  const [guestTurnstileToken, setGuestTurnstileToken] = useState("");
+  const [guestTurnstileResetSignal, setGuestTurnstileResetSignal] = useState(0);
+  const needsGuestTurnstile =
+    publicAuthReady &&
+    !authUser?.id &&
+    paymentMethod !== "balance" &&
+    guestTurnstileEnabled &&
+    Boolean(guestTurnstileSiteKey);
+
+  useEffect(() => {
+    if (!publicAuthReady || authUser?.id) return;
+    let active = true;
+    void fetch("/api/auth/turnstile", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload: { turnstileEnabled?: boolean; turnstileSiteKey?: string } | null) => {
+        if (!active || !payload) return;
+        setGuestTurnstileEnabled(Boolean(payload.turnstileEnabled));
+        setGuestTurnstileSiteKey(String(payload.turnstileSiteKey ?? ""));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [publicAuthReady, authUser?.id]);
   const [legalLoading, setLegalLoading] = useState(true);
   const [legalError, setLegalError] = useState("");
   const [submitError, setSubmitError] = useState("");
@@ -501,6 +528,13 @@ export default function ProductDetailPage() {
     }
     if (!product) return;
 
+    if (needsGuestTurnstile && !guestTurnstileToken) {
+      const msg = "请先完成下方 Cloudflare 安全验证后再提交订单";
+      setSubmitError(msg);
+      toast.warning(msg);
+      return;
+    }
+
     submitLockRef.current = true;
     setSubmitError("");
     setSubmitting(true);
@@ -509,10 +543,17 @@ export default function ProductDetailPage() {
         const guestRes = await fetchWithTimeout("/api/auth/guest-session", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email: contactEmail.trim() }),
+          body: JSON.stringify({
+            email: contactEmail.trim(),
+            turnstileToken: guestTurnstileToken || undefined,
+          }),
         });
         const guestPayload = (await guestRes.json().catch(() => null)) as { error?: string } | null;
         if (!guestRes.ok) {
+          if (needsGuestTurnstile) {
+            setGuestTurnstileToken("");
+            setGuestTurnstileResetSignal((v) => v + 1);
+          }
           throw new Error(guestPayload?.error || "游客下单通道初始化失败，请稍后重试或登录购买");
         }
       }
@@ -1032,6 +1073,39 @@ export default function ProductDetailPage() {
                   {submitError ? (
                     <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
                       {submitError}
+                    </div>
+                  ) : null}
+
+                  {needsGuestTurnstile ? (
+                    <div className="rounded-xl border border-orange-100 bg-orange-50/40 p-3">
+                      <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-600">
+                        <span>游客安全校验（Cloudflare）</span>
+                        {guestTurnstileToken ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200/80">
+                            ✓ 已通过
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setGuestTurnstileToken("");
+                                setGuestTurnstileResetSignal((v) => v + 1);
+                              }}
+                              className="ml-0.5 text-emerald-600 underline hover:text-emerald-800"
+                            >
+                              重验
+                            </button>
+                          </span>
+                        ) : (
+                          <span className="text-[11px] text-slate-400">自动核验中</span>
+                        )}
+                      </div>
+                      <div className={guestTurnstileToken ? "hidden" : "mt-2"}>
+                        <TurnstileWidget
+                          siteKey={guestTurnstileSiteKey}
+                          resetSignal={guestTurnstileResetSignal}
+                          onVerify={(token) => setGuestTurnstileToken(token)}
+                          onExpire={() => setGuestTurnstileToken("")}
+                        />
+                      </div>
                     </div>
                   ) : null}
 

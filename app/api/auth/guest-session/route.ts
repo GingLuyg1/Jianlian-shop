@@ -1,7 +1,9 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 
-import { checkRateLimit, checkRequestSize, getRequestSourceKey } from "@/lib/security/rate-limit";
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
+import { checkRateLimit, checkRequestSize, getClientIp, getRequestSourceKey } from "@/lib/security/rate-limit";
+import { isTurnstileConfigured, verifyTurnstileToken } from "@/lib/security/turnstile";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
@@ -17,6 +19,11 @@ function hashEmailBucket(email: string) {
   return createHash("sha256").update(email).digest("hex").slice(0, 24);
 }
 
+function buildCanonicalGuestEmail(contactEmail: string) {
+  const hash16 = createHash("sha256").update(contactEmail).digest("hex").slice(0, 16);
+  return `guest_${hash16}@${GUEST_EMAIL_DOMAIN}`;
+}
+
 export async function POST(request: Request) {
   try {
     if (!hasSupabaseServerConfig()) {
@@ -29,7 +36,7 @@ export async function POST(request: Request) {
     const ipRateLimit = checkRateLimit("order_create", `guest_session:ip:${getRequestSourceKey(request)}`);
     if (!ipRateLimit.allowed) return ipRateLimit.response!;
 
-    const body = (await request.json().catch(() => null)) as { email?: string } | null;
+    const body = (await request.json().catch(() => null)) as { email?: string; turnstileToken?: string } | null;
     const contactEmail = String(body?.email ?? "").trim().toLowerCase();
     if (!contactEmail || !isValidEmail(contactEmail) || contactEmail.length > 160) {
       return NextResponse.json({ error: "请输入有效的接收邮箱后再下单" }, { status: 400 });
@@ -51,14 +58,25 @@ export async function POST(request: Request) {
       data: { user: existingUser },
     } = await supabase.auth.getUser();
 
-    if (existingUser) {
-      return NextResponse.json({
-        ok: true,
-        isGuest: Boolean(
-          existingUser.user_metadata?.is_guest ||
-            existingUser.email?.endsWith(`@${GUEST_EMAIL_DOMAIN}`)
-        ),
-      });
+    // Signed-in regular member: never overwrite their session.
+    if (existingUser && !isGuestAuthUser(existingUser)) {
+      return NextResponse.json({ ok: true, isGuest: false });
+    }
+
+    // Signed-in guest already matching this contact email: keep current session cleanly.
+    const existingGuestContact = String(existingUser?.user_metadata?.contact_email ?? "").trim().toLowerCase();
+    if (existingUser && existingGuestContact === contactEmail) {
+      return NextResponse.json({ ok: true, isGuest: true });
+    }
+
+    if (isTurnstileConfigured()) {
+      const turnstileResult = await verifyTurnstileToken(body?.turnstileToken, getClientIp(request));
+      if (!turnstileResult.ok) {
+        return NextResponse.json(
+          { error: turnstileResult.message || "请先完成安全验证后再提交订单", code: turnstileResult.code },
+          { status: turnstileResult.code === "TURNSTILE_UPSTREAM_ERROR" || turnstileResult.code === "TURNSTILE_TIMEOUT" ? 503 : 400 }
+        );
+      }
     }
 
     const service = getSupabaseServiceRoleClient();
@@ -66,13 +84,65 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "游客下单通道暂未就绪，请登录后购买" }, { status: 503 });
     }
 
-    const guestId = randomUUID().replace(/-/g, "").slice(0, 16);
-    const syntheticEmail = `guest_${guestId}@${GUEST_EMAIL_DOMAIN}`;
-    const syntheticPassword = `G!${randomBytes(24).toString("base64url")}9a`;
+    const canonicalEmail = buildCanonicalGuestEmail(contactEmail);
+    const guestDisplayName = `游客 (${contactEmail.slice(0, 48)})`;
+    const sessionPassword = `G!${randomBytes(24).toString("base64url")}9a`;
+
+    // Deduplicate: reuse existing guest account for the same contact email (canonical or legacy guest row).
+    let targetGuestId: string | null = null;
+    let targetGuestEmail: string | null = null;
+
+    const { data: canonicalProfile } = await service
+      .from("profiles")
+      .select("id,email")
+      .eq("email", canonicalEmail)
+      .maybeSingle();
+
+    if (canonicalProfile?.id && canonicalProfile.email) {
+      targetGuestId = String(canonicalProfile.id);
+      targetGuestEmail = String(canonicalProfile.email);
+    } else {
+      const { data: legacyProfiles } = await service
+        .from("profiles")
+        .select("id,email")
+        .eq("display_name", guestDisplayName)
+        .ilike("email", `%@${GUEST_EMAIL_DOMAIN}`)
+        .order("created_at", { ascending: true })
+        .limit(1);
+
+      const legacyMatch = Array.isArray(legacyProfiles) ? legacyProfiles[0] : null;
+      if (legacyMatch?.id && legacyMatch.email) {
+        targetGuestId = String(legacyMatch.id);
+        targetGuestEmail = String(legacyMatch.email);
+      }
+    }
+
+    if (targetGuestId && targetGuestEmail) {
+      const { error: updateError } = await service.auth.admin.updateUserById(targetGuestId, {
+        password: sessionPassword,
+        email_confirm: true,
+        user_metadata: {
+          is_guest: true,
+          contact_email: contactEmail,
+        },
+      });
+      if (!updateError) {
+        const { error: reuseSignInError } = await supabase.auth.signInWithPassword({
+          email: targetGuestEmail,
+          password: sessionPassword,
+        });
+        if (!reuseSignInError) {
+          return NextResponse.json({ ok: true, isGuest: true, reused: true });
+        }
+        console.warn("[GuestSession] reuse signInWithPassword failed, falling back", reuseSignInError.message);
+      } else {
+        console.warn("[GuestSession] updateUserById failed, falling back", updateError.message);
+      }
+    }
 
     const { data: created, error: createError } = await service.auth.admin.createUser({
-      email: syntheticEmail,
-      password: syntheticPassword,
+      email: canonicalEmail,
+      password: sessionPassword,
       email_confirm: true,
       user_metadata: {
         is_guest: true,
@@ -91,8 +161,8 @@ export async function POST(request: Request) {
       .upsert(
         {
           id: created.user.id,
-          email: syntheticEmail,
-          display_name: `游客 (${contactEmail.slice(0, 48)})`,
+          email: canonicalEmail,
+          display_name: guestDisplayName,
           role: "user",
         },
         { onConflict: "id" }
@@ -100,8 +170,8 @@ export async function POST(request: Request) {
       .then(() => undefined, () => undefined);
 
     const { error: signInError } = await supabase.auth.signInWithPassword({
-      email: syntheticEmail,
-      password: syntheticPassword,
+      email: canonicalEmail,
+      password: sessionPassword,
     });
 
     if (signInError) {
