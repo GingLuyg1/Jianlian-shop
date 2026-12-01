@@ -269,7 +269,7 @@ export async function sendOrderDeliveryEmail(
     const { data: order, error: orderErr } = await service
       .from("orders")
       .select(
-        "id,order_no,user_id,total_amount,currency,customer_email,payment_status,status,order_items(id,product_name,sku_title,quantity,line_total),order_deliveries(id,order_item_id,delivery_status,delivery_content,delivery_note,delivered_at)"
+        "id,order_no,user_id,total_amount,currency,customer_email,payment_status,status,order_items(id,product_name,sku_title,quantity,line_total),order_deliveries(id,order_item_id,delivery_status,delivery_note,delivered_at)"
       )
       .eq("id", orderId)
       .maybeSingle();
@@ -281,12 +281,25 @@ export async function sendOrderDeliveryEmail(
       id?: string;
       order_item_id?: string | null;
       delivery_status?: string | null;
-      delivery_content?: string | null;
       delivery_note?: string | null;
       delivered_at?: string | null;
     }>;
     const deliveredRows = deliveries.filter((d) => d.delivery_status === "delivered");
     if (!deliveredRows.length) return { sent: false, reason: "no_delivered_rows" };
+
+    const secretByDeliveryId = new Map<string, string>();
+    const deliveredIds = deliveredRows.map((d) => String(d.id ?? "").trim()).filter(Boolean);
+    if (deliveredIds.length > 0) {
+      const { data: secrets } = await service
+        .from("digital_delivery_secrets")
+        .select("delivery_id,content")
+        .in("delivery_id", deliveredIds);
+      for (const row of (secrets ?? []) as Array<{ delivery_id?: unknown; content?: unknown }>) {
+        const id = String(row.delivery_id ?? "").trim();
+        const content = typeof row.content === "string" ? row.content.trim() : "";
+        if (id && content) secretByDeliveryId.set(id, content);
+      }
+    }
 
     let recipient: string | null = isUsableEmail(order.customer_email)
       ? String(order.customer_email).trim().toLowerCase()
@@ -331,7 +344,7 @@ export async function sendOrderDeliveryEmail(
       })),
       deliveryPreviews: deliveredRows.slice(0, 6).map((d) => ({
         productName: d.order_item_id ? itemNameById.get(String(d.order_item_id)) ?? null : null,
-        maskedContent: maskDeliverySnippet(d.delivery_content),
+        maskedContent: maskDeliverySnippet(d.id ? secretByDeliveryId.get(String(d.id)) ?? null : null),
         deliveryNote: d.delivery_note ? String(d.delivery_note) : null,
       })),
       queryUrl: url,

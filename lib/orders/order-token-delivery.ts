@@ -24,20 +24,47 @@ export async function loadVerifiedTokenDeliveries(
 
   const { data: rows } = await service
     .from("order_deliveries")
-    .select("id,order_item_id,delivery_type,delivery_status,delivery_content,delivery_note,delivered_at")
+    .select("id,order_item_id,delivery_type,delivery_status,delivery_note,delivered_at")
     .eq("order_id", order.id)
     .eq("delivery_status", "delivered")
     .order("delivered_at", { ascending: true });
 
-  return ((rows ?? []) as Array<Record<string, unknown>>)
-    .filter((d) => Boolean(d.delivery_content))
-    .map((d) => ({
-      id: String(d.id ?? ""),
-      orderItemId: d.order_item_id ? String(d.order_item_id) : null,
-      deliveryType: d.delivery_type ? String(d.delivery_type) : null,
-      deliveryStatus: String(d.delivery_status ?? "delivered"),
-      content: d.delivery_content ? String(d.delivery_content) : null,
-      deliveryNote: d.delivery_note ? String(d.delivery_note) : null,
-      deliveredAt: d.delivered_at ? String(d.delivered_at) : null,
-    }));
+  const deliveryRows = (rows ?? []) as Array<Record<string, unknown>>;
+  if (deliveryRows.length === 0) return [];
+
+  const deliveryIds = deliveryRows
+    .map((d) => String(d.id ?? "").trim())
+    .filter(Boolean);
+
+  const secretByDeliveryId = new Map<string, string>();
+  if (deliveryIds.length > 0) {
+    const { data: secrets } = await service
+      .from("digital_delivery_secrets")
+      .select("delivery_id,content")
+      .in("delivery_id", deliveryIds);
+
+    for (const row of (secrets ?? []) as Array<{ delivery_id?: unknown; content?: unknown }>) {
+      const id = String(row.delivery_id ?? "").trim();
+      const content = typeof row.content === "string" ? row.content.trim() : "";
+      if (id && content) {
+        secretByDeliveryId.set(id, content);
+      }
+    }
+  }
+
+  return deliveryRows
+    .map((d) => {
+      const id = String(d.id ?? "");
+      const content = secretByDeliveryId.get(id) ?? null;
+      return {
+        id,
+        orderItemId: d.order_item_id ? String(d.order_item_id) : null,
+        deliveryType: d.delivery_type ? String(d.delivery_type) : null,
+        deliveryStatus: String(d.delivery_status ?? "delivered"),
+        content,
+        deliveryNote: d.delivery_note ? String(d.delivery_note) : null,
+        deliveredAt: d.delivered_at ? String(d.delivered_at) : null,
+      };
+    })
+    .filter((item) => Boolean(item.content));
 }
