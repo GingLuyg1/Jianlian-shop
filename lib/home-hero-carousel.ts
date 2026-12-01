@@ -69,13 +69,13 @@ export const DEFAULT_HOME_HERO_CAROUSEL_CONFIG: HomeHeroCarouselConfig = {
   slides: [
     {
       id: "jianlian-brand-showcase",
-      title: "Jianlian.shop 一站式数字商品服务 · 暗木光影",
+      title: "Jianlian.shop 一站式数字商品服务",
       enabled: true,
       href: "/products/all",
       openInNewTab: false,
       badgeLabel: "浏览全部商品",
-      showBottomScrim: true,
-      randomizeVariant: false,
+      showBottomScrim: false,
+      randomizeVariant: true,
       variants: [
         {
           id: "brand-wood-20261201",
@@ -94,18 +94,6 @@ export const DEFAULT_HOME_HERO_CAROUSEL_CONFIG: HomeHeroCarouselConfig = {
           mobileFocusY: 50,
           scalePercent: 100,
         },
-      ],
-    },
-    {
-      id: "jianlian-brand-paris",
-      title: "Jianlian.shop 一站式数字商品服务 · 晨光天际线",
-      enabled: true,
-      href: "/products/all",
-      openInNewTab: false,
-      badgeLabel: "浏览全部商品",
-      showBottomScrim: false,
-      randomizeVariant: false,
-      variants: [
         {
           id: "brand-paris-20261201",
           label: "巴黎晨光天际线",
@@ -123,18 +111,6 @@ export const DEFAULT_HOME_HERO_CAROUSEL_CONFIG: HomeHeroCarouselConfig = {
           mobileFocusY: 48,
           scalePercent: 100,
         },
-      ],
-    },
-    {
-      id: "jianlian-brand-minimal",
-      title: "Jianlian.shop 一站式数字商品服务 · 暖纸极简",
-      enabled: true,
-      href: "/products/all",
-      openInNewTab: false,
-      badgeLabel: "浏览全部商品",
-      showBottomScrim: false,
-      randomizeVariant: false,
-      variants: [
         {
           id: "brand-minimal-20261201",
           label: "暖纸几何极简风",

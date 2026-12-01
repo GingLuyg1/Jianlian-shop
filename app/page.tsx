@@ -454,7 +454,11 @@ function HeroCarousel() {
               viewportTier === "mobile"
                 ? activeVariant.mobileFocusX
                 : isNarrowDesktopBanner
-                  ? Math.min(activeVariant.desktopFocusX, 22)
+                  ? activeVariant.id === "brand-wood-20261201"
+                    ? 22
+                    : activeVariant.id === "brand-minimal-20261201"
+                      ? 78
+                      : activeVariant.desktopFocusX
                   : activeVariant.desktopFocusX;
             const focusY = viewportTier === "mobile" ? activeVariant.mobileFocusY : activeVariant.desktopFocusY;
             const useFeatherMask = activeVariant.objectFit === "contain" && Boolean(activeVariant.edgeFeather);
