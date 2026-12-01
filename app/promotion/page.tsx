@@ -701,9 +701,9 @@ function PromotionPageContent() {
             </div>
 
             {/* 2. 双翼 Bento 核心区：左侧（短链接 + 完整推广话术）| 右侧（2×2 数据仪表盘） */}
-            <div className="grid gap-3.5 lg:grid-cols-[minmax(0,1.16fr)_minmax(0,0.84fr)]">
+            <div className="grid gap-3 lg:grid-cols-[minmax(0,1.16fr)_minmax(0,0.84fr)]">
               {/* 左翼：专属短链接 + 完整可读推广话术 */}
-              <div className="flex flex-col justify-between rounded-2xl border border-orange-200/75 bg-gradient-to-br from-white via-[#fffcf8] to-orange-50/45 p-4 shadow-2xs">
+              <div className="flex flex-col justify-start gap-2.5 rounded-2xl border border-orange-200/75 bg-gradient-to-br from-white via-[#fffcf8] to-orange-50/45 p-3.5 shadow-2xs">
                 <div>
                   <div className="mb-2 flex items-center justify-between gap-2 text-sm font-semibold text-slate-800">
                     <span>专属推广短链</span>
@@ -751,7 +751,7 @@ function PromotionPageContent() {
                   </div>
                 </div>
 
-                <div className="mt-3.5 border-t border-dashed border-orange-200/75 pt-3.5">
+                <div className="mt-1 border-t border-dashed border-orange-200/75 pt-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-800">
                       <MessageSquareQuote className="h-4 w-4 text-primary" />
@@ -776,20 +776,19 @@ function PromotionPageContent() {
                       )}
                     </button>
                   </div>
-                  <p className={cn("mt-2 text-[13px] leading-6", sharePitch ? "text-slate-600" : "text-slate-400")} title={sharePitch || undefined}>
+                  <p className={cn("mt-1.5 text-[13px] leading-5", sharePitch ? "text-slate-600" : "text-slate-400")} title={sharePitch || undefined}>
                     {sharePitch || sharePitchPlaceholder}
                   </p>
                 </div>
               </div>
 
-              {/* 右翼：2×2 饱满核心数据仪表盘 */}
-              <div className="grid grid-cols-2 gap-3">
+              {/* 右翼：2×2 紧凑核心数据仪表盘 */}
+              <div className="grid grid-cols-2 gap-2.5">
                 {[
                   {
                     label: "邀请注册",
                     value: loading ? "--" : String(data?.stats?.registrations?.value ?? 0),
                     suffix: "人",
-                    subNote: flaggedRegistrations > 0 ? `含关联拦截 ${flaggedRegistrations} 人` : "同 IP 自动风控校验",
                     icon: Users,
                     highlight: false,
                   },
@@ -797,7 +796,6 @@ function PromotionPageContent() {
                     label: "有效返佣笔数",
                     value: loading ? "--" : String(data?.stats?.qualifiedOrderCount ?? 0),
                     suffix: "笔",
-                    subNote: "含有效商品与充值单",
                     icon: ShoppingBag,
                     highlight: false,
                   },
@@ -805,7 +803,6 @@ function PromotionPageContent() {
                     label: "有效计佣金额",
                     value: loading ? "--" : formatMoney(data?.stats?.qualifiedOrderAmount ?? 0),
                     suffix: "",
-                    subNote: "自动核算实付本金",
                     icon: CreditCard,
                     highlight: false,
                   },
@@ -813,15 +810,14 @@ function PromotionPageContent() {
                     label: "固定返佣率",
                     value: "3.00%",
                     suffix: "",
-                    subNote: "商品订单 + 账户充值",
                     icon: Percent,
                     highlight: true,
                   },
-                ].map(({ label, value, suffix, subNote, icon: Icon, highlight }) => (
+                ].map(({ label, value, suffix, icon: Icon, highlight }) => (
                   <div
                     key={label}
                     className={cn(
-                      "flex flex-col justify-between rounded-2xl border p-4 shadow-2xs transition-colors",
+                      "flex flex-col justify-between rounded-2xl border p-3.5 shadow-2xs transition-colors",
                       highlight
                         ? "border-orange-200/90 bg-gradient-to-br from-orange-50/90 via-[#fff7ed] to-white"
                         : "border-orange-100/90 bg-white/90 hover:border-orange-200/80"
@@ -831,14 +827,14 @@ function PromotionPageContent() {
                       <span className="text-[13px] font-semibold text-slate-600">{label}</span>
                       <span
                         className={cn(
-                          "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg",
+                          "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg",
                           highlight ? "bg-orange-100/90 text-primary" : "bg-orange-50 text-primary/80"
                         )}
                       >
-                        <Icon className="h-4 w-4" aria-hidden="true" />
+                        <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                       </span>
                     </div>
-                    <div className="mt-2.5 flex items-baseline gap-1">
+                    <div className="mt-2 flex items-baseline gap-1">
                       <span
                         className={cn(
                           "text-2xl font-extrabold tracking-tight tabular-nums",
@@ -851,7 +847,6 @@ function PromotionPageContent() {
                         <span className="text-xs font-medium text-slate-400">{suffix}</span>
                       ) : null}
                     </div>
-                    <div className="mt-1 truncate text-xs text-slate-500">{subNote}</div>
                   </div>
                 ))}
               </div>

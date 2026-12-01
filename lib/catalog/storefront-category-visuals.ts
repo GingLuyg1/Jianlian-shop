@@ -53,6 +53,7 @@ export const fallbackCategoriesByPath: Record<string, StorefrontFallbackCategory
     { slug: "claude", name: "Claude", image: "/assets/ai-claude-icon.jpg" },
     { slug: "gemini", name: "Gemini", image: "/assets/ai-gemini-icon.jpg", aliases: ["geimini", "google-one"] },
     { slug: "grok", name: "Grok", image: "/assets/ai-grok-icon.jpg" },
+    { slug: "muse", name: "Muse", image: "/assets/ai-muse-icon.png", aliases: ["muse-ai", "muse ai"] },
   ],
   "/products/sms-code": [
     { slug: "us", name: "美国", icon: "message" },

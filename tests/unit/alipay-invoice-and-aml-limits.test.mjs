@@ -172,9 +172,12 @@ test("UI & security source contracts: mobile dropdown pinned, admin dialog above
   assert.doesNotMatch(checkout, /orderAmount > 1000/);
 
   const recharge = read("components/account/AccountRechargeContent.tsx");
-  assert.match(recharge, /alipay_invoice/);
-  assert.match(recharge, /单笔上限 ¥500（含手续费）/);
+  assert.doesNotMatch(recharge, /code:\s*"alipay_invoice"/);
+  assert.doesNotMatch(recharge, /title="单笔限制"/);
   assert.doesNotMatch(recharge, /洗钱|高频拆单|一周累计|多号同 IP/);
+
+  const rechargeApi = read("app/api/recharges/route.ts");
+  assert.match(rechargeApi, /RECHARGE_INVOICE_UNSUPPORTED/);
 
   const drawer = read("components/admin/v2/AdminDetail.tsx");
   const dialog = read("components/ui/dialog.tsx");

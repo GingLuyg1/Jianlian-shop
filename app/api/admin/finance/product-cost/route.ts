@@ -82,7 +82,7 @@ export async function GET(request: Request) {
       .maybeSingle(),
     service
       .from("product_skus")
-      .select("id,product_id,title,price,status,sort_order,metadata")
+      .select("id,product_id,sku_title,sku_code,price,status,sort_order,metadata")
       .eq("product_id", productId)
       .order("sort_order", { ascending: true }),
   ]);
@@ -107,7 +107,8 @@ export async function GET(request: Request) {
   };
   const skuRows = (skus ?? []) as Array<{
     id: string;
-    title: string | null;
+    sku_title: string | null;
+    sku_code: string | null;
     price: number | string | null;
     status: string | null;
     metadata: unknown;
@@ -124,7 +125,7 @@ export async function GET(request: Request) {
     },
     skus: skuRows.map((sku) => ({
       id: sku.id,
-      title: sku.title ?? "默认规格",
+      title: sku.sku_title ?? sku.sku_code ?? "默认规格",
       price: toFiniteNumber(sku.price) ?? 0,
       status: sku.status ?? "active",
       costPriceCny: extractCurrentCostPrice(sku.metadata),
@@ -202,7 +203,7 @@ export async function POST(request: Request) {
       .maybeSingle(),
     service
       .from("product_skus")
-      .select("id,title,metadata")
+      .select("id,sku_title,metadata")
       .eq("product_id", productId),
   ]);
 
@@ -217,7 +218,7 @@ export async function POST(request: Request) {
   }
 
   const productRow = product as { id: string; name: string; metadata: unknown };
-  const skuRows = (existingSkus ?? []) as Array<{ id: string; title: string | null; metadata: unknown }>;
+  const skuRows = (existingSkus ?? []) as Array<{ id: string; sku_title: string | null; metadata: unknown }>;
   const skuMap = new Map(skuRows.map((row) => [row.id, row]));
 
   const beforeProductCost = extractCurrentCostPrice(productRow.metadata);

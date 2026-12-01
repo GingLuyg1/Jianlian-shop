@@ -25,6 +25,8 @@ import { pushModalDocumentTitle, setRouteDocumentTitle } from "@/lib/navigation/
 import { fetchWithTimeout } from "@/lib/network/fetch-with-timeout";
 import { fetchCurrentLegalDocuments } from "@/lib/legal/client-legal-cache";
 import ChatGptRechargeMethodComparison from "@/components/products/ChatGptRechargeMethodComparison";
+import MuseInviteCodeInput from "@/components/checkout/MuseInviteCodeInput";
+import { isMuseInviteBoostProduct } from "@/components/products/details/MuseProductDetails";
 import TurnstileWidget from "@/components/security/TurnstileWidget";
 import {
   expectedSiteFeeRateForChannel,
@@ -89,6 +91,11 @@ const GiffgaffSimProductDetails = wrapPreloadableDetail(
   "giffgaff-sim",
   () => import("@/components/products/details/GiffgaffSimProductDetails"),
   dynamic(() => import("@/components/products/details/GiffgaffSimProductDetails"))
+);
+const MuseProductDetails = wrapPreloadableDetail(
+  "muse-product",
+  () => import("@/components/products/details/MuseProductDetails"),
+  dynamic(() => import("@/components/products/details/MuseProductDetails"))
 );
 const HahaSimProductDetails = wrapPreloadableDetail(
   "haha-sim",
@@ -508,6 +515,9 @@ function preloadProductDetailChunk(product: Product): Promise<void> {
   if (family === "chatgpt" || family === "grok" || family === "claude" || family === "gemini") {
     return Promise.resolve();
   }
+  if (family === "muse") {
+    return MuseProductDetails.preload();
+  }
   if (product.id === GIFFGAFF_TOPUP_PRODUCT_ID || isSimTopupServiceProduct(product)) {
     return SimTopupServiceProductDetails.preload();
   }
@@ -560,6 +570,8 @@ function CheckoutPageContent() {
   const requestedSkuId = isModal ? "" : (searchParams.get("sku") ?? "");
 
   const [email, setEmail] = useState("");
+  const [museInviteCode, setMuseInviteCode] = useState("");
+  const [museInviteCodeTouched, setMuseInviteCodeTouched] = useState(false);
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [shippingRegion, setShippingRegion] = useState("");
@@ -1335,6 +1347,14 @@ function CheckoutPageContent() {
       return;
     }
 
+    const requiresMuseInviteCode = isMuseInviteBoostProduct(product);
+    const cleanedMuseCode = museInviteCode.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+    if (requiresMuseInviteCode && cleanedMuseCode.length !== 6) {
+      setMuseInviteCodeTouched(true);
+      toast.warning("请填写完整的 6 位 Muse 邀请码");
+      return;
+    }
+
     if (isGuestUser && paymentMethod === "balance") {
       toast.warning("余额支付需先登录；游客可直接选择支付宝 / 微信支付 / USDT 下单");
       return;
@@ -1423,6 +1443,7 @@ function CheckoutPageContent() {
           agreements: agreementPayload,
           customer_note: [
             hasSku ? `SKU：${selectedSku.label}` : "",
+            requiresMuseInviteCode ? `Muse 邀请码：${cleanedMuseCode}` : "",
             isShippingProduct
               ? `收货地址：${shippingRegion.trim() === shippingAddress.trim() ? shippingAddress.trim() : `${shippingRegion.trim()} ${shippingAddress.trim()}`.trim()}`
               : "",
@@ -1636,6 +1657,16 @@ function CheckoutPageContent() {
                     disabled={orderConfigurationLocked}
                   />
                 </div>
+
+                {isMuseInviteBoostProduct(product) ? (
+                  <MuseInviteCodeInput
+                    value={museInviteCode}
+                    onChange={(nextCode) => setMuseInviteCode(nextCode)}
+                    disabled={orderConfigurationLocked}
+                    error={museInviteCodeTouched}
+                    onBlurComplete={() => setMuseInviteCodeTouched(true)}
+                  />
+                ) : null}
 
                 <div className="shrink-0">
                   <label htmlFor="checkout-coupon" className="mb-1 block text-xs font-medium">优惠券</label>
@@ -2620,6 +2651,8 @@ function ProductDetailCard({
           <ClaudeRechargeDetails product={product} />
         ) : family === "gemini" ? (
           <GeminiRechargeDetails product={product} />
+        ) : family === "muse" ? (
+          <MuseProductDetails product={product} />
         ) : product.id === GIFFGAFF_TOPUP_PRODUCT_ID || isSimTopupServiceProduct(product) ? (
           <GiffgaffTopupDetails product={product} skuOptions={skuOptions} />
         ) : isAppleGiftCardProduct(product) ? (

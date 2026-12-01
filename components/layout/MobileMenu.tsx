@@ -162,19 +162,15 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
 
   // 手机端选项栏尺寸规格：
   // 1. iPhone 13（标屏，宽 < 412px）：
-  //    - 一二级选项栏均等比例缩放 10%（更加紧凑精致，彻底杜绝满屏拥挤感）
-  //    - 一级选项栏宽度：146px（原 162px * 0.9）
-  //    - 二级选项栏宽度：133px（原 148px * 0.9）
-  //    - 两栏展开总宽：279px（在 390px 视口保留 111px 宽裕遮罩空间，视觉极佳）
-  //    - 顶栏占位高度：精确统一为 58px（64px * 0.9）
+  //    - 一二级选项栏在原 146/133 基础上再等比例缩小 20%（更加小巧精致，视野更开阔）
+  //    - 一级选项栏宽度：117px（146px * 0.8）
+  //    - 二级选项栏宽度：106px（133px * 0.8）
+  //    - 两栏展开总宽：223px（390px 视口留白充足）
+  //    - 顶栏占位高度：46px（58px * 0.8）
   // 2. iPhone 13 Pro Max（大屏，宽 >= 412px）：
-  //    - 一二级选项栏均等比例放大 10%（大屏触控更加清晰舒展）
-  //    - 一级选项栏宽度：236px（原 215px * 1.1）
-  //    - 二级选项栏宽度：180px
-  //    - 两栏展开总宽：416px（在 428px/430px 屏幕完美契合，保留轻巧遮罩边界）
-  //    - 顶栏占位高度：精确统一为 74px（68px * 1.1）
-  const primaryWidth = isProMax ? 236 : 146;
-  const secondaryWidth = isProMax ? 180 : 133;
+  //    - 一级选项栏宽度：236px，二级选项栏宽度：180px，顶栏高度：74px
+  const primaryWidth = isProMax ? 236 : 117;
+  const secondaryWidth = isProMax ? 180 : 106;
   const totalWidth = isExpanded ? primaryWidth + secondaryWidth : primaryWidth;
 
   const isActive = (href: string) => {
@@ -226,30 +222,30 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
           }}
           className="flex h-full shrink-0 flex-col"
         >
-          <div className={cn("box-border flex shrink-0 items-center border-b border-border pr-8", isProMax ? "h-[74px] min-h-[74px] max-h-[74px] px-3.5" : "h-[58px] min-h-[58px] max-h-[58px] px-2")}>
-            <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+          <div className={cn("box-border flex shrink-0 items-center border-b border-border pr-6", isProMax ? "h-[74px] min-h-[74px] max-h-[74px] px-3.5 pr-8" : "h-[46px] min-h-[46px] max-h-[46px] px-1.5")}>
+            <div className="flex min-w-0 items-center gap-1 sm:gap-2">
               <img
                 src="/assets/jianlian-brand-logo-96.webp"
                 alt="Jianlian"
                 width={40}
                 height={40}
-                className={cn("shrink-0 rounded-lg object-cover", isProMax ? "h-10 w-10" : "h-[22px] w-[22px]")}
+                className={cn("shrink-0 rounded-lg object-cover", isProMax ? "h-10 w-10" : "h-[18px] w-[18px]")}
               />
               <div className="min-w-0">
-                <div className={cn("whitespace-nowrap font-bold leading-tight text-foreground", isProMax ? "text-[17px]" : "text-[12px]")}>
+                <div className={cn("whitespace-nowrap font-bold leading-tight text-foreground", isProMax ? "text-[17px]" : "text-[10px]")}>
                   Jianlian
                 </div>
-                <div className={cn("mt-0.5 whitespace-nowrap leading-tight text-muted-foreground", isProMax ? "text-[13px]" : "text-[9px]")}>
+                <div className={cn("mt-0.5 whitespace-nowrap leading-tight text-muted-foreground", isProMax ? "text-[13px]" : "text-[7.5px]")}>
                   数字商品服务
                 </div>
               </div>
             </div>
           </div>
 
-          <nav className={cn("flex-1 overflow-y-auto overscroll-contain", isProMax ? "px-3 py-3" : "px-1.5 py-1.5")}>
+          <nav className={cn("flex-1 overflow-y-auto overscroll-contain", isProMax ? "px-3 py-3" : "px-1 py-1")}>
             {navigationGroups.map((group) => group.items.length > 0 ? (
             <section key={group.title || "home"} aria-label={group.title || "首页"}>
-            {group.title ? <h2 className={cn("mb-1 mt-2 px-1.5 font-semibold text-muted-foreground", isProMax ? "text-[13px]" : "text-[9.5px]")}>{group.title}</h2> : null}
+            {group.title ? <h2 className={cn("mb-0.5 mt-1.5 px-1 font-semibold text-muted-foreground", isProMax ? "mb-1 mt-2 px-1.5 text-[13px]" : "text-[8px]")}>{group.title}</h2> : null}
             <ul className={cn(isProMax ? "space-y-1.5" : "space-y-0.5")}>
               {group.items.map((item) => {
                 const Icon = item.icon;
@@ -263,8 +259,8 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
                       key={item.href}
                       data-testid="mobile-category-skeleton"
                       className={cn(
-                        "flex items-center gap-1.5 rounded-xl",
-                        isProMax ? "h-[46px] px-3" : "h-[30px] px-2"
+                        "flex items-center gap-1 rounded-lg",
+                        isProMax ? "h-[46px] gap-1.5 rounded-xl px-3" : "h-[24px] px-1.5"
                       )}
                       aria-hidden={status !== "error"}
                     >
@@ -272,8 +268,8 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
                         <button type="button" onClick={() => void refreshPublicCategories().catch(() => undefined)} className="text-left text-xs text-muted-foreground underline">分类读取失败，重试</button>
                       ) : (
                         <>
-                          <span className={cn("shrink-0 animate-pulse rounded-md bg-orange-200/55 motion-reduce:animate-none", isProMax ? "h-[20px] w-[20px]" : "h-3.5 w-3.5")} />
-                          <span className={cn("animate-pulse rounded-md bg-slate-200/75 motion-reduce:animate-none", isProMax ? "h-3.5 w-24" : "h-3 w-16")} />
+                          <span className={cn("shrink-0 animate-pulse rounded-md bg-orange-200/55 motion-reduce:animate-none", isProMax ? "h-[20px] w-[20px]" : "h-[11px] w-[11px]")} />
+                          <span className={cn("animate-pulse rounded-md bg-slate-200/75 motion-reduce:animate-none", isProMax ? "h-3.5 w-24" : "h-2.5 w-14")} />
                         </>
                       )}
                     </li>
@@ -307,8 +303,8 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
                         setOpen(false);
                       }}
                       className={cn(
-                        "flex items-center justify-between gap-1 whitespace-nowrap rounded-xl transition-colors duration-100 [-webkit-tap-highlight-color:transparent]",
-                        isProMax ? "px-3 py-2.5 text-[16.5px]" : "px-2 py-1.5 text-[11.5px]",
+                        "flex items-center justify-between gap-1 whitespace-nowrap rounded-lg transition-colors duration-100 [-webkit-tap-highlight-color:transparent]",
+                        isProMax ? "rounded-xl px-3 py-2.5 text-[16.5px]" : "px-1.5 py-1 text-[9.5px]",
                         isItemExpanded
                           ? "border border-primary/30 bg-orange-50 font-bold text-primary"
                           : active
@@ -316,12 +312,12 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
                             : "font-medium text-slate-700 hover:bg-muted hover:text-foreground active:bg-orange-50/60"
                       )}
                     >
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        <Icon className={cn("shrink-0", isProMax ? "h-[20px] w-[20px]" : "h-3.5 w-3.5")} />
+                      <span className="flex min-w-0 items-center gap-1">
+                        <Icon className={cn("shrink-0", isProMax ? "h-[20px] w-[20px]" : "h-[11px] w-[11px]")} />
                         <span className="truncate">{item.label}</span>
                       </span>
                       {hasSubItems ? (
-                        <ChevronRight className={cn("shrink-0 text-muted-foreground transition-transform", isProMax ? "h-5 w-5" : "h-3 w-3", isItemExpanded && "translate-x-0.5 text-primary")} />
+                        <ChevronRight className={cn("shrink-0 text-muted-foreground transition-transform", isProMax ? "h-5 w-5" : "h-2.5 w-2.5", isItemExpanded && "translate-x-0.5 text-primary")} />
                       ) : null}
                     </Link>
                   </li>
@@ -332,7 +328,7 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
             ) : null)}
           </nav>
 
-          <div className={cn("border-t border-border", isProMax ? "p-3" : "p-1.5")}>
+          <div className={cn("border-t border-border", isProMax ? "p-3" : "p-1")}>
             <button
               type="button"
               onClick={() => {
@@ -341,11 +337,11 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
                 onSupportOpen();
               }}
               className={cn(
-                "flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-primary font-bold text-primary-foreground shadow-sm transition-colors duration-150 hover:bg-primary/90",
-                isProMax ? "py-3 text-[16px]" : "py-1.5 text-[11.5px]"
+                "flex w-full items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-primary font-bold text-primary-foreground shadow-sm transition-colors duration-150 hover:bg-primary/90",
+                isProMax ? "gap-1.5 rounded-xl py-3 text-[16px]" : "py-1 text-[9.5px]"
               )}
             >
-              <Headphones className={cn("shrink-0", isProMax ? "h-[19px] w-[19px]" : "h-3.5 w-3.5")} />
+              <Headphones className={cn("shrink-0", isProMax ? "h-[19px] w-[19px]" : "h-[11px] w-[11px]")} />
               <span>在线客服</span>
             </button>
           </div>
@@ -361,17 +357,17 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
             }}
             className="flex h-full shrink-0 flex-col border-l border-border bg-background animate-in fade-in-0 slide-in-from-left-2 duration-150"
           >
-            <div className={cn("box-border flex shrink-0 items-center justify-between border-b border-border pr-10", isProMax ? "h-[74px] min-h-[74px] max-h-[74px] px-3.5" : "h-[58px] min-h-[58px] max-h-[58px] px-2")}>
+            <div className={cn("box-border flex shrink-0 items-center justify-between border-b border-border pr-8", isProMax ? "h-[74px] min-h-[74px] max-h-[74px] px-3.5 pr-10" : "h-[46px] min-h-[46px] max-h-[46px] px-1.5")}>
               <div className="min-w-0">
-                <div className={cn("truncate font-bold leading-tight text-foreground", isProMax ? "text-[17px]" : "text-[12px]")}>
+                <div className={cn("truncate font-bold leading-tight text-foreground", isProMax ? "text-[17px]" : "text-[10px]")}>
                   {expandedPrimaryLabel}
                 </div>
-                <div className={cn("mt-0.5 text-muted-foreground leading-tight", isProMax ? "text-[13px]" : "text-[9px]")}>
+                <div className={cn("mt-0.5 text-muted-foreground leading-tight", isProMax ? "text-[13px]" : "text-[7.5px]")}>
                   选择分类 ({expandedSecondaries.length})
                 </div>
               </div>
             </div>
-            <div className={cn("flex-1 overflow-y-auto overscroll-contain", isProMax ? "px-3 py-3" : "px-1.5 py-1.5")}>
+            <div className={cn("flex-1 overflow-y-auto overscroll-contain", isProMax ? "px-3 py-3" : "px-1 py-1")}>
               <ul className={cn(isProMax ? "space-y-1.5" : "space-y-0.5")}>
                 {expandedSecondaries.map((sub) => {
                   const queryKey = expandedPrimaryHref === "/products/sim-cards" ? "country" : "category";
@@ -396,26 +392,26 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
                           setExpandedPrimaryHref("");
                         }}
                         className={cn(
-                          "flex items-center gap-1.5 rounded-xl transition-colors duration-100 [-webkit-tap-highlight-color:transparent]",
-                          isProMax ? "px-3 py-2.5 text-[16px]" : "px-1.5 py-1.5 text-[11.5px]",
+                          "flex items-center gap-1 rounded-lg transition-colors duration-100 [-webkit-tap-highlight-color:transparent]",
+                          isProMax ? "gap-1.5 rounded-xl px-3 py-2.5 text-[16px]" : "px-1 py-1 text-[9.5px]",
                           subActive
                             ? "border border-primary/20 bg-primary/10 font-semibold text-primary"
                             : "font-medium text-slate-700 hover:bg-muted hover:text-foreground active:bg-orange-50/60"
                         )}
                       >
                         {sub.code ? (
-                          <span className={cn("grid shrink-0 place-items-center rounded-lg bg-primary/10 font-bold text-primary", isProMax ? "h-7 w-7 text-xs" : "h-[18px] w-[18px] text-[8.5px]")}>
+                          <span className={cn("grid shrink-0 place-items-center rounded-md bg-primary/10 font-bold text-primary", isProMax ? "h-7 w-7 rounded-lg text-xs" : "h-[14px] w-[14px] text-[7px]")}>
                             {sub.code}
                           </span>
                         ) : sub.image ? (
                           <img
                             src={sub.image}
                             alt={sub.name}
-                            className={cn("shrink-0 rounded-lg bg-white object-cover ring-1 ring-slate-200/80", isProMax ? "h-7 w-7" : "h-[18px] w-[18px]")}
+                            className={cn("shrink-0 rounded-md bg-white object-cover ring-1 ring-slate-200/80", isProMax ? "h-7 w-7 rounded-lg" : "h-[14px] w-[14px]")}
                           />
                         ) : (
-                          <span className={cn("flex shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary", isProMax ? "h-7 w-7" : "h-[18px] w-[18px]")}>
-                            <KeyRound className={cn(isProMax ? "h-4 w-4" : "h-3 w-3")} />
+                          <span className={cn("flex shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary", isProMax ? "h-7 w-7 rounded-lg" : "h-[14px] w-[14px]")}>
+                            <KeyRound className={cn(isProMax ? "h-4 w-4" : "h-2.5 w-2.5")} />
                           </span>
                         )}
                         <span className="min-w-0 flex-1 truncate text-left leading-tight">{sub.name}</span>

@@ -25,7 +25,7 @@ export function checkoutHref(idOrSlug: string, source?: string): string {
 
 type Evidence = { id?: string; slug?: string | null; name: string; category?: string; metadata?: Record<string, unknown> | null };
 
-export function resolveRechargeProductFamily(product: Evidence): "chatgpt" | "claude" | "gemini" | "grok" | "other" {
+export function resolveRechargeProductFamily(product: Evidence): "chatgpt" | "claude" | "gemini" | "grok" | "muse" | "other" {
   if (product.category && product.category !== "ai-membership") return "other";
   const metadata = product.metadata ?? {};
   const evidence = [metadata.category_path, metadata.category_slug, metadata.subcategory_slug, product.slug, metadata.slug, product.id, product.name];
@@ -36,6 +36,7 @@ export function resolveRechargeProductFamily(product: Evidence): "chatgpt" | "cl
     if (/claude/.test(normalized)) return "claude";
     if (/gemini/.test(normalized)) return "gemini";
     if (/grok/.test(normalized)) return "grok";
+    if (/muse/.test(normalized)) return "muse";
   }
   return "other";
 }

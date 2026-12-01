@@ -1367,15 +1367,15 @@ function CategoryButton({
         onClick={onClick}
         className={cn(
           interactiveButtonClass,
-          "relative flex w-full flex-col items-center justify-center rounded-2xl px-2 py-2.5 text-center transition-colors [-webkit-tap-highlight-color:transparent]",
+          "relative flex w-full flex-col items-center justify-center rounded-xl px-1.5 py-2 text-center transition-colors [-webkit-tap-highlight-color:transparent]",
           active
             ? "border border-orange-300 bg-orange-50 font-bold text-primary shadow-xs"
             : "border border-orange-100/60 bg-white/85 text-slate-700 hover:bg-slate-50"
         )}
       >
-        <OptionLoadingSpinner active={loading} size="sm" className="absolute right-1.5 top-1.5" />
+        <OptionLoadingSpinner active={loading} size="sm" className="absolute right-1 top-1" />
         {category.displayCode ? (
-          <span aria-hidden="true" className={cn("grid h-11 w-11 shrink-0 place-items-center rounded-xl text-sm font-bold tracking-wide", active ? "bg-primary text-white shadow-xs" : "bg-primary/10 text-primary")}>
+          <span aria-hidden="true" className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-lg text-[11px] font-bold tracking-wide", active ? "bg-primary text-white shadow-xs" : "bg-primary/10 text-primary")}>
             {category.displayCode}
           </span>
         ) : category.displayImage ? (
@@ -1384,13 +1384,13 @@ function CategoryButton({
             alt={category.name}
             onError={(event) => setProductImageFallback(event.currentTarget)}
             className={cn(
-              "h-11 w-11 shrink-0 rounded-xl bg-white object-cover",
+              "h-9 w-9 shrink-0 rounded-lg bg-white object-cover",
               active ? "ring-2 ring-primary shadow-xs" : "ring-1 ring-slate-200"
             )}
           />
         ) : (
-          <div className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-xl", active ? "bg-primary text-white shadow-xs" : "bg-primary/10 text-primary")}>
-            <Icon className="h-5 w-5" />
+          <div className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", active ? "bg-primary text-white shadow-xs" : "bg-primary/10 text-primary")}>
+            <Icon className="h-4 w-4" />
           </div>
         )}
         <HoverMarqueeText
@@ -1398,7 +1398,7 @@ function CategoryButton({
           autoScroll
           enabled={isMobile}
           className={cn(
-            "mt-1.5 w-full text-center text-xs leading-snug",
+            "mt-1 w-full text-center text-[10px] leading-tight",
             active ? "font-bold text-primary" : "font-semibold text-slate-800"
           )}
         />

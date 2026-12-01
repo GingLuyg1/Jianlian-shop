@@ -402,12 +402,6 @@ test("checkout guards topup/PIN products from SIM detail mismatch, protects dark
     "brand-hero-20261201-s2-wide-v2.webp",
     "brand-hero-20261201-s2-desktop-v2.webp",
     "brand-hero-20261201-s2-mobile-v2.webp",
-    "brand-hero-20261201-s3-wide-v2.webp",
-    "brand-hero-20261201-s3-desktop-v2.webp",
-    "brand-hero-20261201-s3-mobile-v2.webp",
-    "brand-hero-20261201-s4-wide-v2.webp",
-    "brand-hero-20261201-s4-desktop-v2.webp",
-    "brand-hero-20261201-s4-mobile-v2.webp",
     "naifuair-hero-banner-v3-1.webp",
     "naifuair-hero-banner-v3-2.webp",
     "naifuair-hero-banner-v3-2-mobile.webp",
@@ -416,6 +410,10 @@ test("checkout guards topup/PIN products from SIM detail mismatch, protects dark
     assert.match(file("lib/home-hero-carousel.ts"), new RegExp(bannerName.replace(".", "\\.")));
     assert.equal(existsSync(join(process.cwd(), "public", "assets", "banners", bannerName)), true);
   }
+  assert.equal(existsSync(join(process.cwd(), "public", "assets", "ai-muse-icon.png")), true);
+  assert.match(file("app/checkout/page.tsx"), /MuseInviteCodeInput/);
+  assert.match(file("app/checkout/page.tsx"), /MuseProductDetails/);
+  assert.doesNotMatch(file("app/promotion/page.tsx"), /同 IP 自动风控校验/);
   assert.match(file("app/page.tsx"), /data-testid="hero-carousel-prev"/);
   assert.match(file("app/page.tsx"), /data-testid="hero-carousel-next"/);
   assert.match(file("app/page.tsx"), /\/mascots\/deepseek-sleep\.png/);

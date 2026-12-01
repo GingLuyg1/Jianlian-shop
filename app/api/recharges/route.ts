@@ -143,6 +143,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "充值金额必须为正数且最多两位小数", code: "RECHARGE_AMOUNT_INVALID" }, { status: 400 });
   }
   const clientRequestId = normalizeRequestId(body.client_request_id ?? body.clientRequestId);
+  if (channelCode === "alipay_invoice") {
+    return NextResponse.json(
+      {
+        error: "支付宝开票仅支持商品下单结算，账号充值不支持开票。",
+        code: "RECHARGE_INVOICE_UNSUPPORTED",
+      },
+      { status: 400 }
+    );
+  }
   if (!isKnownPaymentChannelCode(channelCode)) {
     return NextResponse.json(
       {

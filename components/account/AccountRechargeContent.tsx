@@ -79,11 +79,10 @@ function sanitizeRechargeReturnTo(raw: string | null | undefined): string {
 }
 
 const CHANNEL_PRESENTATION = [
-  { code: "alipay", name: "支付宝", description: "即时到账·单笔上限 ¥500", icon: "/assets/alipay-icon.jpg" },
-  { code: "alipay_invoice", name: "支付宝开票", description: "8%手续费·单笔上限 ¥500", icon: "/assets/alipay-icon.jpg" },
-  { code: "wechat", name: "微信支付", description: "即时到账·单笔上限 ¥500", icon: "/assets/wechat-pay-icon.jpg" },
-  { code: "usdt_bep20", name: "USDT BEP20", description: "即时到账·无上限", icon: "/assets/usdt-bep20-icon.jpg" },
-  { code: "usdt_trc20", name: "USDT TRC20", description: "即时到账·无上限", icon: "/assets/usdt-trc20-icon.jpg" },
+  { code: "alipay", name: "支付宝", description: "即时到账", icon: "/assets/alipay-icon.jpg" },
+  { code: "wechat", name: "微信支付", description: "即时到账", icon: "/assets/wechat-pay-icon.jpg" },
+  { code: "usdt_bep20", name: "USDT BEP20", description: "即时到账·免手续费", icon: "/assets/usdt-bep20-icon.jpg" },
+  { code: "usdt_trc20", name: "USDT TRC20", description: "即时到账·免手续费", icon: "/assets/usdt-trc20-icon.jpg" },
 ] as const;
 
 export default function AccountRechargeContent() {
@@ -389,8 +388,8 @@ export default function AccountRechargeContent() {
                 <div className="mt-3 grid grid-cols-2 gap-2.5 text-xs leading-5 text-slate-500 sm:mt-4 sm:gap-3 xl:grid-cols-4">
                   <Notice icon={FileText} title="付款说明"><span className="block">收款页无法显示，请关闭代理后重试。</span><span className="block">二维码超限，请关闭支付页重新获取。</span></Notice>
                   <Notice icon={WalletCards} title="到账与异常"><span className="block">支付成功后，等待1分钟再刷新页面。</span><span className="block">未到账，请发付款截图及用户名给客服。</span></Notice>
-                  <Notice icon={Coins} title="单笔限制"><span className="block">微信/支付宝/开票：单笔上限 ¥500（含手续费）。</span><span className="block">超额请拆笔充值或用 USDT（无上限）。</span></Notice>
-                  <Notice icon={Clock3} title="费用说明"><span className="block">支付宝/微信：3% · 支付宝开票：8%</span><span className="block">USDT (BEP20 / TRC20)：无手续费</span></Notice>
+                  <Notice icon={Coins} title="余额说明"><span className="block">余额仅限本站商品消费，不支持提现。</span><span className="block">充值前请核对当前登录邮箱与充值金额。</span></Notice>
+                  <Notice icon={Clock3} title="费用说明"><span className="block">支付宝 / 微信：通道手续费 3%</span><span className="block">USDT (BEP20 / TRC20)：免手续费</span></Notice>
                 </div>
               </CardContent>
             </Card>
@@ -505,18 +504,13 @@ export default function AccountRechargeContent() {
                     {isUsdtCnyRecharge ? `当前渠道最低充值金额需折合不少于 ${selectedChannel?.minimumAmount ?? 1} USDT。` : <>当前方式最低充值金额为 {selectedChannel ? formatPaymentAmount(selectedChannel.minimumAmount, selectedChannel.currency) : "—"}。</>}
                   </p>
                 ) : null}
-                {isFiatOnlineChannel && !channelOverLimit ? (
-                  <p className="mt-2 text-xs text-slate-500">
-                    单笔上限 ¥500（含手续费{isInvoiceChannel ? "，当前通道单笔最高可充约 ¥462.32 本金" : "，当前通道单笔最高可充约 ¥485.44 本金"}），大额建议切换 USDT（无上限、免手续费）。
-                  </p>
-                ) : null}
                 {channelOverLimit ? (
                   <button
                     type="button"
                     className="mt-2 text-left text-xs text-red-600 underline-offset-2 hover:underline"
                     onClick={() => setAmountLimitDialogOpen(true)}
                   >
-                    单笔含手续费金额已超过 ¥500 上限，请拆笔充值、降低金额或切换 USDT 渠道。
+                    当前金额已超过通道单笔上限，请拆笔充值、降低金额或切换 USDT 渠道。
                   </button>
                 ) : null}
 
@@ -588,7 +582,7 @@ export default function AccountRechargeContent() {
             <DialogTitle>单笔支付金额超过 ¥500</DialogTitle>
           </DialogHeader>
           <p className="text-sm leading-6 text-muted-foreground">
-            微信、支付宝及支付宝开票单笔充值上限为 ¥500（含手续费）。请拆笔充值、调整金额至单笔上限以内，或切换为 USDT（BEP20 / TRC20，无上限、免手续费）。
+            微信、支付宝单笔充值上限为 ¥500（含手续费）。请拆笔充值、调整金额至单笔上限以内，或切换为 USDT（BEP20 / TRC20，无上限、免手续费）。
           </p>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button variant="outline" onClick={() => setAmountLimitDialogOpen(false)}>取消</Button>

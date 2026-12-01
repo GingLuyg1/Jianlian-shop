@@ -1,0 +1,195 @@
+"use client";
+
+import {
+  CheckCircle2,
+  KeyRound,
+  ShieldCheck,
+  Sparkles,
+  Zap,
+  HelpCircle,
+  AlertTriangle,
+} from "lucide-react";
+
+import type { Product } from "@/lib/types";
+
+export function isMuseInviteBoostProduct(
+  product: { name?: string | null; slug?: string | null; detail?: string | null; description?: string | null } | null | undefined
+): boolean {
+  if (!product) return false;
+  const text = `${product.name ?? ""} ${product.slug ?? ""}`.toLowerCase();
+  return text.includes("muse") && (text.includes("邀请码") || text.includes("助力") || text.includes("invite") || text.includes("boost"));
+}
+
+export default function MuseProductDetails({ product }: { product: Product }) {
+  const isInviteBoost = isMuseInviteBoostProduct(product);
+
+  if (isInviteBoost) {
+    return (
+      <div className="mt-6 space-y-4">
+        <section className="rounded-2xl border border-blue-200/80 bg-gradient-to-br from-blue-50/85 via-white to-sky-50/50 p-4 sm:p-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1 rounded-full bg-blue-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+              <Zap className="h-3 w-3" />
+              全自动极速助力
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-white px-2.5 py-0.5 text-[11px] font-medium text-blue-700">
+              10 亿 Token 额度
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
+              免交账号密码
+            </span>
+          </div>
+          <h2 className="mt-3 text-base font-bold text-slate-900 sm:text-lg">
+            Muse 邀请码自动助力 · 10 亿 Token 极速到账
+          </h2>
+          <p className="mt-1.5 text-xs leading-6 text-slate-600 sm:text-sm">
+            只需在右侧下单表单的「联系邮箱」下方填入您自己的 <strong>6 位 Muse 邀请码</strong>，支付完成后系统即自动为您提交助力，全程无需提供账号或密码，安全零风险，助力完成即可获赠 10 亿 Token。
+          </p>
+
+          <div className="mt-4 grid gap-2.5 sm:grid-cols-3">
+            <div className="rounded-xl border border-blue-100 bg-white/90 p-3">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-800">
+                <Sparkles className="h-3.5 w-3.5 text-blue-600" />
+                <span>10 亿超高 Token</span>
+              </div>
+              <p className="mt-1 text-xs leading-5 text-slate-500">
+                助力成功后对应 10 亿 Token 额度直接进入您的 Muse 个人账户。
+              </p>
+            </div>
+            <div className="rounded-xl border border-blue-100 bg-white/90 p-3">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-800">
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+                <span>仅需邀请码更安全</span>
+              </div>
+              <p className="mt-1 text-xs leading-5 text-slate-500">
+                无需共享登录密码或 Cookie，不触碰您的账号隐私与历史会话。
+              </p>
+            </div>
+            <div className="rounded-xl border border-blue-100 bg-white/90 p-3">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-800">
+                <Zap className="h-3.5 w-3.5 text-amber-500" />
+                <span>自动队列快速处理</span>
+              </div>
+              <p className="mt-1 text-xs leading-5 text-slate-500">
+                下单自动核验 6 位邀请码格式并进入助力流程，完成后邮件通知。
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5">
+          <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+            <CheckCircle2 className="h-4 w-4 text-blue-600" />
+            下单与助力流程（3 步完成）
+          </h3>
+          <ol className="mt-3 space-y-2.5 text-xs leading-6 text-slate-600 sm:text-sm">
+            <li className="flex gap-2.5">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-100 text-[11px] font-bold text-blue-700">1</span>
+              <span>打开您的 Muse 账户「邀请好友 / 邀请有礼」页面，复制专属 <strong>6 位字母/数字邀请码</strong>。</span>
+            </li>
+            <li className="flex gap-2.5">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-100 text-[11px] font-bold text-blue-700">2</span>
+              <span>在右侧表单填写接收通知的<strong>联系邮箱</strong>，并在下方 6 格输入框填入或直接粘贴您的 6 位邀请码。</span>
+            </li>
+            <li className="flex gap-2.5">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-100 text-[11px] font-bold text-blue-700">3</span>
+              <span>完成支付后系统自动触发助力，完成后可在订单查询页及收货邮箱查看回执，刷新 Muse 余额即可看到到账 Token。</span>
+            </li>
+          </ol>
+        </section>
+
+        <section className="rounded-2xl border border-amber-200/80 bg-amber-50/50 p-4">
+          <h3 className="flex items-center gap-1.5 text-xs font-bold text-amber-900 sm:text-sm">
+            <AlertTriangle className="h-4 w-4 text-amber-600" />
+            重要注意事项
+          </h3>
+          <ul className="mt-2 space-y-1.5 text-xs leading-5 text-amber-950/80">
+            <li>• 请务必仔细核对 6 位邀请码（区分字符准确无误），因填写错误邀请码导致的助力偏差无法撤销或补发。</li>
+            <li>• 请先确认您的 Muse 账号当前仍可接收邀请助力且未超出平台单账号助力上限。</li>
+            <li>• 如遇高峰期队列排队或助力异常，请携带订单号联系右下角在线客服核实处理。</li>
+          </ul>
+        </section>
+      </div>
+    );
+  }
+
+  // Muse 成品号（10亿 Token · 质保首次登录）
+  return (
+    <div className="mt-6 space-y-4">
+      <section className="rounded-2xl border border-blue-200/80 bg-gradient-to-br from-blue-50/85 via-white to-indigo-50/50 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1 rounded-full bg-blue-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+            <Sparkles className="h-3 w-3" />
+            10 亿 Token 成品号
+          </span>
+          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
+            <ShieldCheck className="h-3 w-3" />
+            质保首次登录
+          </span>
+          <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-white px-2.5 py-0.5 text-[11px] font-medium text-blue-700">
+            独立账号 · 即买即用
+          </span>
+        </div>
+        <h2 className="mt-3 text-base font-bold text-slate-900 sm:text-lg">
+          Muse 成品号丨10 亿 Token丨质保首次登录
+        </h2>
+        <p className="mt-1.5 text-xs leading-6 text-slate-600 sm:text-sm">
+          精选已预置 <strong>10 亿 Token</strong> 额度的 Muse 独享成品账号，下单完成即交付完整登录信息与邮箱凭证，到手即可登录使用，省去自行注册与攒额度流程。
+        </p>
+
+        <div className="mt-4 grid gap-2.5 sm:grid-cols-3">
+          <div className="rounded-xl border border-blue-100 bg-white/90 p-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-800">
+              <Sparkles className="h-3.5 w-3.5 text-blue-600" />
+              <span>10 亿海量 Token</span>
+            </div>
+            <p className="mt-1 text-xs leading-5 text-slate-500">
+              账号自带 10 亿 Token 额度，满足高频对话、长文本与重度创作需求。
+            </p>
+          </div>
+          <div className="rounded-xl border border-blue-100 bg-white/90 p-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-800">
+              <KeyRound className="h-3.5 w-3.5 text-indigo-600" />
+              <span>独享纯净账号</span>
+            </div>
+            <p className="mt-1 text-xs leading-5 text-slate-500">
+              一单一号绝不复用，交付后账号归属您独享，支持登录后自行修改密码。
+            </p>
+          </div>
+          <div className="rounded-xl border border-blue-100 bg-white/90 p-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-800">
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+              <span>首登质保无忧</span>
+            </div>
+            <p className="mt-1 text-xs leading-5 text-slate-500">
+              质保首次正常登录及 10 亿 Token 初始额度核验，首登异常包换。
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5">
+        <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+          <HelpCircle className="h-4 w-4 text-blue-600" />
+          交付内容与使用建议
+        </h3>
+        <ol className="mt-3 space-y-2 text-xs leading-6 text-slate-600 sm:text-sm">
+          <li>1. 付款成功后，账号登录凭证将同步展示在「订单查询」页并发送至您填写的联系邮箱。</li>
+          <li>2. 请在收到账号后 <strong>24 小时内</strong> 完成首次登录，核对账号内 10 亿 Token 额度无误。</li>
+          <li>3. 首次登录确认正常后，建议及时修改登录密码并绑定您个人安全信息，妥善保管账号。</li>
+        </ol>
+      </section>
+
+      <section className="rounded-2xl border border-amber-200/80 bg-amber-50/50 p-4">
+        <h3 className="flex items-center gap-1.5 text-xs font-bold text-amber-900 sm:text-sm">
+          <AlertTriangle className="h-4 w-4 text-amber-600" />
+          质保说明（购买前请知悉）
+        </h3>
+        <ul className="mt-2 space-y-1.5 text-xs leading-5 text-amber-950/80">
+          <li>• 本商品承诺 <strong>质保首次登录</strong>：首登遇到密码错误、账号封禁或额度不符，请保留截图并携带订单号联系客服补换。</li>
+          <li>• 虚拟数字账号一经首次登录成功或密码已修改，不支持无理由退换；请勿使用违规脚本或高风险 IP 触发风控。</li>
+        </ul>
+      </section>
+    </div>
+  );
+}
