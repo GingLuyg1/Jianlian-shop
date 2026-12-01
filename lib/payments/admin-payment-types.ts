@@ -18,6 +18,7 @@ export type UnifiedPaymentStatus = (typeof PAYMENT_STATUS_VALUES)[number];
 
 export const PAYMENT_CHANNELS = [
   { id: "alipay", label: "支付宝", network: "" },
+  { id: "alipay_invoice", label: "支付宝开票", network: "" },
   { id: "wechat", label: "微信支付", network: "" },
   { id: "usdt_trc20", label: "USDT-TRC20", network: "TRC20" },
   { id: "usdt_bep20", label: "USDT-BEP20", network: "BEP20" },

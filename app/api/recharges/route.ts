@@ -11,7 +11,16 @@ import { assertLiuhaoyiPaymentAmount, isLiuhaoyiPaymentMethod } from "@/lib/paym
 import { createPaymentSession } from "@/lib/payments/payment-session-service";
 import { getPaymentProviderCapabilities } from "@/lib/payments/providers";
 import { providerAmountWithinLimits, providerSupportsChannel } from "@/lib/payments/provider-contracts.mjs";
-import { isOnlineCnyOverLimit, isStrictPositiveCny, ONLINE_PAYMENT_LIMIT_MESSAGE } from "@/lib/payments/online-payment-policy.mjs";
+import {
+  calculateSiteFeeBreakdown,
+  estimateExternalBuyerFee,
+  expectedSiteFeeRateForChannel,
+  isOnlineCnyGrossOverLimit,
+  isOnlineCnyOverLimit,
+  isStrictPositiveCny,
+  ONLINE_CNY_MAXIMUM,
+  ONLINE_PAYMENT_LIMIT_MESSAGE,
+} from "@/lib/payments/online-payment-policy.mjs";
 import { getPaymentClientIp } from "@/lib/payments/request-client-ip";
 import { derivePaymentClientDevice } from "@/lib/payments/request-client-device.mjs";
 import {
@@ -187,7 +196,7 @@ export async function POST(request: Request) {
       );
     }
     const isUsdtCnyRecharge = channel.code === "usdt_bep20" || channel.code === "usdt_trc20";
-    if (!isUsdtCnyRecharge && currency === "CNY" && isOnlineCnyOverLimit(body.amount)) {
+    if (!isUsdtCnyRecharge && currency === "CNY" && (isOnlineCnyOverLimit(body.amount) || isOnlineCnyGrossOverLimit(body.amount, channel.feeRate))) {
       return NextResponse.json({ error: ONLINE_PAYMENT_LIMIT_MESSAGE, code: "ONLINE_PAYMENT_LIMIT_EXCEEDED" }, { status: 400 });
     }
     if (isUsdtCnyRecharge && channel.reviewMode !== "manual") {
@@ -231,9 +240,19 @@ export async function POST(request: Request) {
     }
 
     const summary = isUsdtCnyRecharge ? null : calculateRechargeAmounts(channel, rawAmount);
-    if (channel.provider === "snpay" && summary
-      && (channel.feeRate !== 0 || summary.fee !== 0 || summary.payableAmount !== summary.amount)) {
-      return NextResponse.json({ error: "支付平台手续费由收银台收取，本站不得重复加费", code: "SNPAY_FEE_CONFIGURATION_INVALID" }, { status: 503 });
+    if (channel.provider === "snpay" && summary) {
+      const expectedFeeRate = expectedSiteFeeRateForChannel(channel.code);
+      const expectedBreakdown = calculateSiteFeeBreakdown(summary.amount, expectedFeeRate);
+      const feeMismatch = Math.abs(channel.feeRate - expectedFeeRate) > 0.000001
+        || !expectedBreakdown
+        || Math.abs(summary.fee - Number(expectedBreakdown.siteFee)) > 0.0001
+        || Math.abs(summary.payableAmount - Number(expectedBreakdown.apiPayable)) > 0.0001;
+      if (feeMismatch) {
+        return NextResponse.json(
+          { error: expectedFeeRate > 0 ? "支付宝开票渠道手续费配置异常" : "支付平台手续费由收银台收取，本站不得重复加费", code: "SNPAY_FEE_CONFIGURATION_INVALID" },
+          { status: 503 }
+        );
+      }
     }
     if (channel.provider === "liuhaoyi" && summary) {
       if (summary.fee !== 0 || summary.payableAmount !== summary.amount) {
@@ -246,7 +265,7 @@ export async function POST(request: Request) {
         assertLiuhaoyiPaymentAmount(summary.payableAmount);
       } catch (amountError) {
         return NextResponse.json(
-          { error: getPaymentErrorMessage(amountError, "支付宝/微信单笔支付最高支持 ¥2000"), code: "LIUHAOYI_AMOUNT_LIMIT_EXCEEDED" },
+          { error: getPaymentErrorMessage(amountError, ONLINE_PAYMENT_LIMIT_MESSAGE), code: "LIUHAOYI_AMOUNT_LIMIT_EXCEEDED" },
           { status: 400 }
         );
       }
@@ -256,17 +275,17 @@ export async function POST(request: Request) {
       ...channel,
       minimumAmount: channel.currency === "CNY" ? 0.01 : channel.minimumAmount,
       maximumAmount: channel.currency === "CNY"
-        ? Math.max(channel.maximumAmount ?? 1000000, capability.maximumAmount ?? 1000000)
+        ? ONLINE_CNY_MAXIMUM
         : channel.maximumAmount,
     };
     if (summary && (!providerSupportsChannel(capability, channel.code, channel.currency)
       || !providerAmountWithinLimits(capability, effectiveChannel, summary.payableAmount))) {
-      return NextResponse.json({ error: "支付渠道不支持该金额或币种", code: "PROVIDER_AMOUNT_OR_CHANNEL_UNSUPPORTED" }, { status: 400 });
+      return NextResponse.json({ error: ONLINE_PAYMENT_LIMIT_MESSAGE, code: "PROVIDER_AMOUNT_OR_CHANNEL_UNSUPPORTED" }, { status: 400 });
     }
     const amountRange = isUsdtCnyRecharge && theoreticalUsdtAmount
       ? classifyExactRange(theoreticalUsdtAmount, channel.minimumAmount, 0)
       : summary
-        ? classifyPublicRechargeAmountRange(summary.amount, effectiveChannel.minimumAmount, effectiveChannel.maximumAmount)
+        ? classifyPublicRechargeAmountRange(summary.payableAmount, effectiveChannel.minimumAmount, effectiveChannel.maximumAmount)
         : "invalid";
     if (amountRange === "invalid") {
       return NextResponse.json({ error: "充值金额格式无效", code: "RECHARGE_AMOUNT_INVALID" }, { status: 400 });
@@ -278,17 +297,20 @@ export async function POST(request: Request) {
       );
     }
     if (amountRange === "above_maximum") {
-      return NextResponse.json({ error: `Single recharge amount cannot exceed ${channel.maximumAmount} ${channel.currency}.` }, { status: 400 });
+      return NextResponse.json({ error: ONLINE_PAYMENT_LIMIT_MESSAGE, code: "ONLINE_PAYMENT_LIMIT_EXCEEDED" }, { status: 400 });
     }
 
     failureOperation = "risk";
+    const grossRechargeEstimate = !isUsdtCnyRecharge && summary
+      ? estimateExternalBuyerFee(summary.amount, channel.feeRate)
+      : null;
     const risk = await evaluateRechargeRisk({
-      supabase: context.supabase,
+      supabase: serviceClient,
       request,
       userId: context.user.id,
       businessId: clientRequestId,
       requestId: clientRequestId,
-      orderAmount: rawAmount,
+      orderAmount: Number(grossRechargeEstimate?.cashierTotalEstimate ?? summary?.payableAmount ?? rawAmount),
       currency: isUsdtCnyRecharge ? "CNY" : channel.currency,
       paymentChannel: channel.code,
       riskContext: {

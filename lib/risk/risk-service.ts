@@ -4,6 +4,7 @@ import { createHash, randomUUID } from "crypto";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { isOnlineFiatChannel } from "@/lib/payments/online-payment-policy.mjs";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export type RiskBusinessType = "account" | "login" | "order" | "inventory" | "payment" | "recharge" | "refund" | "delivery";
@@ -24,7 +25,22 @@ export type RiskRuleCode =
   | "REFUND_REQUEST_BURST"
   | "REFUND_RATIO_HIGH"
   | "REFUND_DELIVERED_DIGITAL"
-  | "SOURCE_SHARED_BY_ACCOUNTS";
+  | "SOURCE_SHARED_BY_ACCOUNTS"
+  | "AML_FIAT_STRUCTURING_BURST"
+  | "AML_FIAT_NEW_ACCOUNT_DAILY_LIMIT"
+  | "AML_FIAT_WEEKLY_CUMULATIVE_LIMIT"
+  | "AML_FIAT_SHARED_IP_MULTI_ACCOUNT"
+  | "AML_FIAT_UNPAID_BURST";
+
+export const AML_STRUCTURING_BLOCK_MESSAGE = "账号高频拆单充值，联系客服处理解决";
+export const AML_FIAT_30M_COUNT_THRESHOLD = 3;
+export const AML_FIAT_1H_AMOUNT_THRESHOLD = 1000;
+export const AML_FIAT_NEW_ACCOUNT_24H_LIMIT = 1000;
+export const AML_FIAT_7D_CUMULATIVE_LIMIT = 2000;
+export const AML_FIAT_SHARED_IP_ACCOUNTS_THRESHOLD = 3;
+export const AML_FIAT_15M_UNPAID_THRESHOLD = 5;
+const FIAT_ORDER_METHODS = ["alipay", "alipay_invoice", "wechat", "wechat_pay"];
+const FIAT_RECHARGE_CHANNELS = ["alipay", "alipay_invoice", "wechat"];
 
 export type RiskEvaluationInput = {
   supabase: SupabaseClient;
@@ -88,6 +104,11 @@ export const RISK_RULES: Record<RiskRuleCode, Omit<RiskRuleHit, "summary"> & { e
   REFUND_RATIO_HIGH: { rule_code: "REFUND_RATIO_HIGH", enabled: true, weight: 35, window_seconds: 2592000, threshold: 1 },
   REFUND_DELIVERED_DIGITAL: { rule_code: "REFUND_DELIVERED_DIGITAL", enabled: true, weight: 30, window_seconds: 2592000, threshold: 1 },
   SOURCE_SHARED_BY_ACCOUNTS: { rule_code: "SOURCE_SHARED_BY_ACCOUNTS", enabled: true, weight: 20, window_seconds: 86400, threshold: 3 },
+  AML_FIAT_STRUCTURING_BURST: { rule_code: "AML_FIAT_STRUCTURING_BURST", enabled: true, weight: 75, window_seconds: 1800, threshold: AML_FIAT_30M_COUNT_THRESHOLD },
+  AML_FIAT_NEW_ACCOUNT_DAILY_LIMIT: { rule_code: "AML_FIAT_NEW_ACCOUNT_DAILY_LIMIT", enabled: true, weight: 75, window_seconds: 86400, threshold: AML_FIAT_NEW_ACCOUNT_24H_LIMIT },
+  AML_FIAT_WEEKLY_CUMULATIVE_LIMIT: { rule_code: "AML_FIAT_WEEKLY_CUMULATIVE_LIMIT", enabled: true, weight: 75, window_seconds: 604800, threshold: AML_FIAT_7D_CUMULATIVE_LIMIT },
+  AML_FIAT_SHARED_IP_MULTI_ACCOUNT: { rule_code: "AML_FIAT_SHARED_IP_MULTI_ACCOUNT", enabled: true, weight: 90, window_seconds: 86400, threshold: AML_FIAT_SHARED_IP_ACCOUNTS_THRESHOLD },
+  AML_FIAT_UNPAID_BURST: { rule_code: "AML_FIAT_UNPAID_BURST", enabled: true, weight: 70, window_seconds: 900, threshold: AML_FIAT_15M_UNPAID_THRESHOLD },
 };
 
 export async function evaluateRisk(input: RiskEvaluationInput): Promise<RiskEvaluationResult> {
@@ -165,38 +186,58 @@ export function evaluateRefundRisk(input: Omit<RiskEvaluationInput, "businessTyp
 }
 
 export function shouldBlockRisk(result: RiskEvaluationResult) {
-  if (result.recommended_action === "deny") return "当前操作命中高风险规则，已被拒绝，请联系客服处理。";
+  if (result.recommended_action === "deny" || result.recommended_action === "temporarily_block") {
+    return riskResponseMessage(result);
+  }
 }
 
 export function riskResponseMessage(result: RiskEvaluationResult) {
+  if (result.matched_rules.some((rule) => rule.rule_code === "AML_FIAT_STRUCTURING_BURST")) {
+    return AML_STRUCTURING_BLOCK_MESSAGE;
+  }
   if (result.recommended_action === "deny") return "当前操作命中高风险规则，已被拒绝，请联系客服处理。";
-  if (result.recommended_action === "temporarily_block") return "当前操作过于频繁，已临时限制，请稍后再试或联系管理员审核。";
+  if (result.recommended_action === "temporarily_block") return "当前操作触发安全风控限制，请稍后再试或联系客服处理。";
   if (result.recommended_action === "require_review") return "当前操作需要管理员人工审核，请稍后查看处理结果。";
   return "风险检查已记录。";
 }
 
 async function matchRiskRules(input: RiskEvaluationInput): Promise<RiskRuleHit[]> {
   const hits: RiskRuleHit[] = [];
+  const reader = getSupabaseServiceRoleClient() ?? input.supabase;
   const quantity = finiteNumber(input.quantity);
   const amount = finiteNumber(input.orderAmount);
-  const accountAgeSeconds = input.accountCreatedAt
-    ? Math.max(0, (Date.now() - new Date(input.accountCreatedAt).getTime()) / 1000)
-    : null;
+  let profileCreatedAt = input.accountCreatedAt ?? null;
 
   if (input.userId) {
-    const profile = await loadProfile(input.supabase, input.userId);
+    const profile = await loadProfile(reader, input.userId);
+    if (profile?.created_at && !profileCreatedAt) {
+      profileCreatedAt = profile.created_at;
+    }
     if (profile?.risk_status && ["high_risk", "blocked"].includes(profile.risk_status)) {
       addHit(hits, "ACCOUNT_RESTRICTED_HIGH_RISK_ACTION", "受限账户继续调用高风险接口");
     }
   }
 
+  const accountAgeSeconds = profileCreatedAt
+    ? Math.max(0, (Date.now() - new Date(profileCreatedAt).getTime()) / 1000)
+    : null;
+
   if (amount >= 1000 && accountAgeSeconds != null && accountAgeSeconds < RISK_RULES.ACCOUNT_RECENTLY_CREATED_HIGH_VALUE.window_seconds) {
     addHit(hits, "ACCOUNT_RECENTLY_CREATED_HIGH_VALUE", "新账户立即发起高金额操作");
   }
 
+  // Anti-money-laundering (AML) rules for online CNY fiat channels (order + recharge).
+  const isFiatCheckoutOrRecharge =
+    ["order", "recharge", "payment"].includes(input.businessType)
+    && isOnlineFiatChannel(input.paymentChannel);
+
+  if (isFiatCheckoutOrRecharge) {
+    await matchFiatAmlRules(reader, input, amount, accountAgeSeconds, hits);
+  }
+
   if (input.businessType === "order") {
     if (quantity >= RISK_RULES.ORDER_LARGE_QUANTITY.threshold) addHit(hits, "ORDER_LARGE_QUANTITY", "异常大数量下单");
-    const unpaid = await boundedCount(input.supabase, {
+    const unpaid = await boundedCount(reader, {
       table: "orders",
       userId: input.userId,
       statuses: ["pending_payment"],
@@ -205,7 +246,7 @@ async function matchRiskRules(input: RiskEvaluationInput): Promise<RiskRuleHit[]
     if (unpaid >= RISK_RULES.ORDER_UNPAID_BURST.threshold) addHit(hits, "ORDER_UNPAID_BURST", "短时间创建大量未支付订单");
 
     if (input.skuId) {
-      const skuCount = await boundedCount(input.supabase, {
+      const skuCount = await boundedCount(reader, {
         table: "order_items",
         column: "sku_id",
         value: input.skuId,
@@ -216,7 +257,7 @@ async function matchRiskRules(input: RiskEvaluationInput): Promise<RiskRuleHit[]
   }
 
   if (input.businessType === "payment") {
-    const sessions = await boundedCount(input.supabase, {
+    const sessions = await boundedCount(reader, {
       table: "payment_sessions",
       userId: input.userId,
       windowSeconds: RISK_RULES.PAYMENT_SESSION_BURST.window_seconds,
@@ -225,7 +266,7 @@ async function matchRiskRules(input: RiskEvaluationInput): Promise<RiskRuleHit[]
   }
 
   if (input.businessType === "recharge") {
-    const recharges = await boundedCount(input.supabase, {
+    const recharges = await boundedCount(reader, {
       table: "account_recharges",
       userId: input.userId,
       statuses: ["pending", "processing"],
@@ -235,7 +276,7 @@ async function matchRiskRules(input: RiskEvaluationInput): Promise<RiskRuleHit[]
   }
 
   if (input.businessType === "refund") {
-    const refunds = await boundedCount(input.supabase, {
+    const refunds = await boundedCount(reader, {
       table: "refund_requests",
       userId: input.userId,
       windowSeconds: RISK_RULES.REFUND_REQUEST_BURST.window_seconds,
@@ -245,6 +286,196 @@ async function matchRiskRules(input: RiskEvaluationInput): Promise<RiskRuleHit[]
   }
 
   return hits;
+}
+
+function extractTrustedClientIp(request?: Request): string | null {
+  if (!request) return null;
+  const cf = request.headers.get("cf-connecting-ip")?.trim();
+  if (cf && cf.length <= 64) return cf;
+  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  if (forwarded && forwarded.length <= 64) return forwarded;
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  if (realIp && realIp.length <= 64) return realIp;
+  return null;
+}
+
+async function matchFiatAmlRules(
+  supabase: SupabaseClient,
+  input: RiskEvaluationInput,
+  currentAmount: number,
+  accountAgeSeconds: number | null,
+  hits: RiskRuleHit[]
+) {
+  const now = Date.now();
+  const since7d = new Date(now - 7 * 86400 * 1000).toISOString();
+  const since24h = now - 86400 * 1000;
+  const since1h = now - 3600 * 1000;
+  const since30m = now - 1800 * 1000;
+  const since15m = now - 900 * 1000;
+
+  // 1. Resolve IP-linked user IDs (for same-IP structuring & multi-account ring detection)
+  const clientIp = extractTrustedClientIp(input.request);
+  const ipLinkedUserIds = new Set<string>();
+  if (input.userId) ipLinkedUserIds.add(input.userId);
+  if (clientIp) {
+    try {
+      const [regRes, loginRes] = await Promise.all([
+        supabase.from("profiles").select("id").eq("registration_ip", clientIp).limit(50),
+        supabase.from("profiles").select("id").eq("last_login_ip", clientIp).limit(50),
+      ]);
+      for (const row of regRes.data ?? []) {
+        if (row && typeof row.id === "string") ipLinkedUserIds.add(row.id);
+      }
+      for (const row of loginRes.data ?? []) {
+        if (row && typeof row.id === "string") ipLinkedUserIds.add(row.id);
+      }
+    } catch {
+      // Fall back to user-scoped AML queries if IP columns are unavailable.
+    }
+  }
+
+  const scopedUserIds = Array.from(ipLinkedUserIds);
+  if (scopedUserIds.length === 0) return;
+
+  const [ordersRes, rechargesRes] = await Promise.all([
+    supabase
+      .from("orders")
+      .select("id,user_id,total_amount,status,payment_status,payment_method,created_at")
+      .in("user_id", scopedUserIds)
+      .in("payment_method", FIAT_ORDER_METHODS)
+      .gte("created_at", since7d)
+      .limit(500),
+    supabase
+      .from("account_recharges")
+      .select("id,user_id,amount,payable_amount,status,channel_code,created_at")
+      .in("user_id", scopedUserIds)
+      .in("channel_code", FIAT_RECHARGE_CHANNELS)
+      .gte("created_at", since7d)
+      .limit(500),
+  ]);
+
+  const orderRows = Array.isArray(ordersRes.data) ? ordersRes.data : [];
+  const rechargeRows = Array.isArray(rechargesRes.data) ? rechargesRes.data : [];
+
+  let user30mCount = 0;
+  let ip30mCount = 0;
+  let user1hAmount = 0;
+  let ip1hAmount = 0;
+  let user24hAmount = 0;
+  let user7dAmount = 0;
+  let user15mUnpaid = 0;
+  const ip24hActiveAccounts = new Set<string>();
+  if (input.userId) ip24hActiveAccounts.add(input.userId);
+
+  const isCountableOrder = (status: string) => !["cancelled", "closed", "failed", "refunded"].includes(status);
+  const isUnpaidOrder = (status: string, paymentStatus: string) =>
+    status === "pending_payment" || (paymentStatus === "unpaid" && !["cancelled", "expired", "closed", "failed"].includes(status));
+
+  for (const row of orderRows) {
+    const uid = String(row.user_id ?? "");
+    const status = String(row.status ?? "").toLowerCase();
+    const paymentStatus = String(row.payment_status ?? "").toLowerCase();
+    const ts = Date.parse(String(row.created_at ?? ""));
+    if (!Number.isFinite(ts)) continue;
+    const rowAmount = finiteNumber(row.total_amount);
+    const isSelf = Boolean(input.userId && uid === input.userId);
+
+    if (ts >= since24h && uid) ip24hActiveAccounts.add(uid);
+
+    if (isSelf && ts >= since15m && isUnpaidOrder(status, paymentStatus)) {
+      user15mUnpaid += 1;
+    }
+
+    if (!isCountableOrder(status)) continue;
+
+    if (ts >= since30m) {
+      ip30mCount += 1;
+      if (isSelf) user30mCount += 1;
+    }
+    if (ts >= since1h) {
+      ip1hAmount += rowAmount;
+      if (isSelf) user1hAmount += rowAmount;
+    }
+    if (isSelf && ts >= since24h) {
+      user24hAmount += rowAmount;
+    }
+    if (isSelf) {
+      user7dAmount += rowAmount;
+    }
+  }
+
+  const isCountableRecharge = (status: string) => !["cancelled", "closed", "failed", "rejected"].includes(status);
+  const isUnpaidRecharge = (status: string) => ["pending", "waiting_payment", "processing"].includes(status);
+
+  for (const row of rechargeRows) {
+    const uid = String(row.user_id ?? "");
+    const status = String(row.status ?? "").toLowerCase();
+    const ts = Date.parse(String(row.created_at ?? ""));
+    if (!Number.isFinite(ts)) continue;
+    const rowAmount = finiteNumber(row.payable_amount ?? row.amount);
+    const isSelf = Boolean(input.userId && uid === input.userId);
+
+    if (ts >= since24h && uid) ip24hActiveAccounts.add(uid);
+
+    if (isSelf && ts >= since15m && isUnpaidRecharge(status)) {
+      user15mUnpaid += 1;
+    }
+
+    if (!isCountableRecharge(status)) continue;
+
+    if (ts >= since30m) {
+      ip30mCount += 1;
+      if (isSelf) user30mCount += 1;
+    }
+    if (ts >= since1h) {
+      ip1hAmount += rowAmount;
+      if (isSelf) user1hAmount += rowAmount;
+    }
+    if (isSelf && ts >= since24h) {
+      user24hAmount += rowAmount;
+    }
+    if (isSelf) {
+      user7dAmount += rowAmount;
+    }
+  }
+
+  // Only count current attempt as +1 for order/recharge creation (payment session reuses existing order/recharge).
+  const attemptIncrement = input.businessType === "payment" ? 0 : 1;
+  const attemptAmount = input.businessType === "payment" ? 0 : currentAmount;
+
+  // Rule 1: Short-term structuring burst (30m >= 3 fiat tx OR 1h >= ¥1,000)
+  if (
+    user30mCount + attemptIncrement >= AML_FIAT_30M_COUNT_THRESHOLD
+    || ip30mCount + attemptIncrement >= AML_FIAT_30M_COUNT_THRESHOLD
+    || user1hAmount + attemptAmount >= AML_FIAT_1H_AMOUNT_THRESHOLD
+    || ip1hAmount + attemptAmount >= AML_FIAT_1H_AMOUNT_THRESHOLD
+  ) {
+    addHit(hits, "AML_FIAT_STRUCTURING_BURST", "短时高频法币拆单或 1 小时累计达到风控阈值");
+  }
+
+  // Rule 2: New account (< 24h) daily cumulative fiat cap ¥1,000
+  if (
+    accountAgeSeconds != null
+    && accountAgeSeconds < 86400
+    && user24hAmount + attemptAmount > AML_FIAT_NEW_ACCOUNT_24H_LIMIT
+  ) {
+    addHit(hits, "AML_FIAT_NEW_ACCOUNT_DAILY_LIMIT", "新注册账户 24 小时法币累计金额超限");
+  }
+
+  // Rule 3: Weekly (7d) & daily cumulative fiat cap ¥2,000
+  if (user7dAmount + attemptAmount > AML_FIAT_7D_CUMULATIVE_LIMIT) {
+    addHit(hits, "AML_FIAT_WEEKLY_CUMULATIVE_LIMIT", "账户一周法币累计支付金额超限");
+  }
+
+  // Rule 4: Shared IP multi-account fiat activity (>= 3 accounts in 24h)
+  if (clientIp && ip24hActiveAccounts.size >= AML_FIAT_SHARED_IP_ACCOUNTS_THRESHOLD) {
+    addHit(hits, "AML_FIAT_SHARED_IP_MULTI_ACCOUNT", "同 IP 24 小时内多账号发起法币支付");
+  }
+
+  // Rule 5: Unpaid fiat burst cooldown (>= 5 unpaid fiat orders/recharges in 15m)
+  if (user15mUnpaid >= AML_FIAT_15M_UNPAID_THRESHOLD) {
+    addHit(hits, "AML_FIAT_UNPAID_BURST", "15 分钟内未支付法币订单或充值单过多");
+  }
 }
 
 async function boundedCount(supabase: SupabaseClient, query: CountQuery) {

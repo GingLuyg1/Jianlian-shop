@@ -14,7 +14,14 @@ import type {
 import { getSafeErrorMessage } from "@/lib/payments/payment-errors";
 import { createPaymentExpiryWindow } from "@/lib/payments/payment-expiry.mjs";
 import { providerAmountWithinLimits, providerSupportsChannel } from "@/lib/payments/provider-contracts.mjs";
-import { isOnlineCnyOverLimit, ONLINE_PAYMENT_LIMIT_MESSAGE } from "@/lib/payments/online-payment-policy.mjs";
+import {
+  calculateSiteFeeBreakdown,
+  expectedSiteFeeRateForChannel,
+  isOnlineCnyGrossOverLimit,
+  isOnlineCnyOverLimit,
+  ONLINE_CNY_MAXIMUM,
+  ONLINE_PAYMENT_LIMIT_MESSAGE,
+} from "@/lib/payments/online-payment-policy.mjs";
 import { assertLiuhaoyiAmountBreakdown, isLiuhaoyiPaymentMethod } from "@/lib/payments/liuhaoyi-limits.mjs";
 import { getPaymentProviderCapabilities, resolveProviderForExistingSession, resolveProviderForNewPayment } from "@/lib/payments/providers";
 import { normalizeLiuhaoyiSessionPresentation } from "@/lib/payments/providers/liuhaoyi-core.mjs";
@@ -131,6 +138,13 @@ export async function createPaymentSession(input: CreatePaymentSessionInput): Pr
     if (businessType === "recharge" && existing.status === "failed") {
       throw new PaymentSessionError("SESSION_FAILED_REQUIRES_REVIEW", FAILED_SESSION_REVIEW_MESSAGE);
     }
+    if (businessType === "order" && business.currency === "CNY" && channelCode === "alipay_invoice") {
+      const breakdown = calculateSiteFeeBreakdown(business.requestedAmount, expectedSiteFeeRateForChannel(channelCode));
+      if (breakdown) {
+        business.feeAmount = Number(breakdown.siteFee);
+        business.payableAmount = Number(breakdown.apiPayable);
+      }
+    }
     assertReusableSessionMatches(existing, { businessType, business, channelCode });
     return toSessionResponse(existing);
   }
@@ -169,6 +183,16 @@ export async function createPaymentSession(input: CreatePaymentSessionInput): Pr
   if (!channel.configured) {
     throw new PaymentSessionError("PROVIDER_NOT_CONFIGURED", "支付渠道尚未配置，无法创建真实支付会话。");
   }
+  // Orders persist product principal in orders.total_amount; apply channel site fee
+  // (e.g. 5% for alipay_invoice) only to the payment_session payable breakdown.
+  if (businessType === "order" && business.currency === "CNY" && channel.feeRate > 0) {
+    const breakdown = calculateSiteFeeBreakdown(business.requestedAmount, channel.feeRate);
+    if (!breakdown) {
+      throw new PaymentSessionError("AMOUNT_INVALID", "支付金额格式无效");
+    }
+    business.feeAmount = Number(breakdown.siteFee);
+    business.payableAmount = Number(breakdown.apiPayable);
+  }
   if (channel.provider === "liuhaoyi") {
     if (business.currency !== "CNY") {
       throw new PaymentSessionError("LIUHAOYI_CURRENCY_INVALID", "支付宝/微信支付仅支持人民币订单");
@@ -191,18 +215,28 @@ export async function createPaymentSession(input: CreatePaymentSessionInput): Pr
     }
   }
   const capability = getPaymentProviderCapabilities(channel.provider);
-  if (business.currency === "CNY" && isOnlineCnyOverLimit(business.payableAmount)) {
+  if (business.currency === "CNY" && (isOnlineCnyOverLimit(business.payableAmount) || isOnlineCnyGrossOverLimit(business.requestedAmount, channel.feeRate))) {
     throw new PaymentSessionError("ONLINE_PAYMENT_LIMIT_EXCEEDED", ONLINE_PAYMENT_LIMIT_MESSAGE);
   }
-  if (channel.provider === "snpay" && (channel.feeRate !== 0
-    || business.feeAmount !== 0 || business.payableAmount !== business.requestedAmount)) {
-    throw new PaymentSessionError("SNPAY_FEE_CONFIGURATION_INVALID", "支付平台手续费由收银台收取，本站不得重复加费");
+  if (channel.provider === "snpay") {
+    const expectedFeeRate = expectedSiteFeeRateForChannel(channel.code);
+    const expectedBreakdown = calculateSiteFeeBreakdown(business.requestedAmount, expectedFeeRate);
+    const feeRateMismatch = Math.abs(channel.feeRate - expectedFeeRate) > 0.000001;
+    const amountMismatch = !expectedBreakdown
+      || Math.abs(business.feeAmount - Number(expectedBreakdown.siteFee)) > 0.0001
+      || Math.abs(business.payableAmount - Number(expectedBreakdown.apiPayable)) > 0.0001;
+    if (feeRateMismatch || amountMismatch) {
+      throw new PaymentSessionError(
+        "SNPAY_FEE_CONFIGURATION_INVALID",
+        expectedFeeRate > 0 ? "支付宝开票通道手续费配置与应付金额不匹配" : "支付平台手续费由收银台收取，本站不得重复加费"
+      );
+    }
   }
   const effectiveChannel = {
     ...channel,
     minimumAmount: channel.currency === "CNY" ? 0.01 : channel.minimumAmount,
     maximumAmount: channel.currency === "CNY"
-      ? Math.max(channel.maximumAmount ?? 1000000, capability.maximumAmount ?? 1000000)
+      ? ONLINE_CNY_MAXIMUM
       : channel.maximumAmount,
   };
   if (!providerSupportsChannel(capability, channel.code, business.currency)

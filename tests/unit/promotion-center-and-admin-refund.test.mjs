@@ -361,8 +361,12 @@ test("checkout guards topup/PIN products from SIM detail mismatch, protects dark
   assert.match(file("components/layout/PublicTopInfoBar.tsx"), /lg:w-\[calc\(100%-50px\)\] lg:max-w-\[1490px\]/);
   assert.match(file("app/page.tsx"), /h-\[220px\] sm:h-\[288px\] xl:h-\[300px\] 2xl:h-\[324px\]/);
   assert.match(file("app/page.tsx"), /lg:-mx-\[15px\]/);
-  assert.match(file("app/page.tsx"), /h-\[126px\] xl:h-\[140px\]/);
   assert.match(file("app/page.tsx"), /h-\[60px\] xl:h-\[66px\]/);
+  assert.doesNotMatch(file("app/page.tsx"), /hero-mascots-back/);
+  assert.match(file("app/admin/finance/page.tsx"), /写入成本/);
+  assert.match(file("app/admin/finance/page.tsx"), /\/api\/admin\/finance\/product-cost/);
+  assert.match(file("app/api/admin/finance/product-cost/route.ts"), /requireApiAdmin/);
+  assert.match(file("app/api/admin/finance/product-cost/route.ts"), /writeAdminAuditLog/);
   assert.match(file("app/page.tsx"), /viewportLocked=\{lockDesktopViewport\}/);
   assert.doesNotMatch(file("app/page.tsx"), /\{item\.tag\}/);
   assert.match(file("app/page.tsx"), /data-testid="home-lower-bento"/);
@@ -388,12 +392,9 @@ test("checkout guards topup/PIN products from SIM detail mismatch, protects dark
   assert.match(file("app/admin/settings/page.tsx"), /AdminHeroCarouselManager/);
   assert.match(file("components/admin/settings/AdminHeroCarouselManager.tsx"), /data-testid="admin-hero-live-preview"/);
   for (const bannerName of [
-    "brand-hero-set1-mobile-v2.webp",
-    "brand-hero-set1-desktop-v2.webp",
-    "brand-hero-set1-wide-v2.webp",
-    "brand-hero-set2-mobile-v3.webp",
-    "brand-hero-set2-desktop-v2.webp",
-    "brand-hero-set2-wide-v2.webp",
+    "brand-hero-20261201-wood-v1.webp",
+    "brand-hero-20261201-paris-v1.webp",
+    "brand-hero-20261201-minimal-v1.webp",
     "naifuair-hero-banner-v3-1.webp",
     "naifuair-hero-banner-v3-2.webp",
     "naifuair-hero-banner-v3-2-mobile.webp",
@@ -402,6 +403,11 @@ test("checkout guards topup/PIN products from SIM detail mismatch, protects dark
     assert.match(file("lib/home-hero-carousel.ts"), new RegExp(bannerName.replace(".", "\\.")));
     assert.equal(existsSync(join(process.cwd(), "public", "assets", "banners", bannerName)), true);
   }
+  assert.match(file("app/page.tsx"), /data-testid="hero-carousel-prev"/);
+  assert.match(file("app/page.tsx"), /data-testid="hero-carousel-next"/);
+  assert.match(file("app/page.tsx"), /\/mascots\/deepseek-sleep\.png/);
+  assert.doesNotMatch(file("app/page.tsx"), /\/mascots\/gemini-/);
+  assert.doesNotMatch(file("app/page.tsx"), /\/mascots\/chatgpt-/);
   assert.match(mall, /activeModalProductId=\{quickCheckoutProduct\}/);
   assert.match(mall, /if \(!activeModalProductId\)[\s\S]{0,60}setSelectedProductId\(""\)/);
   assert.match(modalCss, /section:not\(\[class\*="text-white"\]\):not\(\[class\*="bg-gradient-"\]\)/);

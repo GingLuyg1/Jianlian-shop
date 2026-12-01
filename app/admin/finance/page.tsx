@@ -15,13 +15,16 @@ import {
   Download,
   ExternalLink,
   Landmark,
+  Link2,
   Loader2,
+  PencilLine,
   Receipt,
   RefreshCcw,
   ShieldCheck,
   TrendingUp,
   WalletCards,
 } from "lucide-react";
+import { toast } from "sonner";
 
 import AdminEmptyState from "@/components/admin/AdminEmptyState";
 import AdminErrorState from "@/components/admin/AdminErrorState";
@@ -34,6 +37,16 @@ import {
 } from "@/components/admin/dashboard/AdminDateRangeFilter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Table,
@@ -49,6 +62,7 @@ import {
   computeFinanceCostSummary,
   isFiatOnlineGatewayMethod,
   type FinanceCostDataPayload,
+  type FinanceProductCostRow,
 } from "@/lib/admin/finance-cost";
 import { cn } from "@/lib/utils";
 
@@ -106,6 +120,7 @@ type ChannelConfig = {
 
 const CHANNELS: ChannelConfig[] = [
   { code: "alipay", label: "支付宝", feeRate: 0.03 },
+  { code: "alipay_invoice", label: "支付宝开票", feeRate: 0.03 },
   { code: "wechat", label: "微信支付", feeRate: 0.03 },
   { code: "usdt_trc20", label: "USDT-TRC20", feeRate: 0 },
   { code: "usdt_bep20", label: "USDT-BEP20", feeRate: 0 },
@@ -153,6 +168,23 @@ export default function AdminFinancePage() {
   const [sessions, setSessions] = useState<Array<{ channel_code?: string; status?: string; payable_amount?: number; created_at?: string }>>([]);
   const [productSortBy, setProductSortBy] = useState<"sales" | "profit" | "margin" | "cost">("sales");
   const fetchedSinceRef = useRef<number>(Number.POSITIVE_INFINITY);
+  const fetchedSinceIsoRef = useRef<string>("");
+
+  const [editingCostRow, setEditingCostRow] = useState<FinanceProductCostRow | null>(null);
+  const [costDialogLoading, setCostDialogLoading] = useState(false);
+  const [costDialogSaving, setCostDialogSaving] = useState(false);
+  const [costDialogError, setCostDialogError] = useState("");
+  const [unifiedCostInput, setUnifiedCostInput] = useState("");
+  const [skuCostDrafts, setSkuCostDrafts] = useState<
+    Array<{
+      id: string;
+      title: string;
+      price: number;
+      status: string;
+      costInput: string;
+      isSoldInPeriod: boolean;
+    }>
+  >([]);
 
   useEffect(() => {
     const tabParam = searchParams.get("tab");
@@ -179,6 +211,7 @@ export default function AdminFinancePage() {
           : ninetyDaysAgo;
       const sinceIso = effectiveSince.toISOString();
       fetchedSinceRef.current = effectiveSince.getTime();
+      fetchedSinceIsoRef.current = sinceIso;
 
       const [ordersRes, rechargesRes, productsRes, orderItemsRes, sessionsRes, costDataRes] = await Promise.allSettled([
         fetchAllClientRows<RawOrder>((from, to) =>
@@ -255,6 +288,173 @@ export default function AdminFinancePage() {
       void loadFinanceData(dateFilter.from);
     }
   }, [dateFilter.from, loadFinanceData]);
+
+  const openCostEditor = useCallback(async (row: FinanceProductCostRow) => {
+    if (!row.productId) {
+      toast.error("该历史订单未关联商品 ID，无法自动同步到商品管理");
+      return;
+    }
+    setEditingCostRow(row);
+    setCostDialogError("");
+    setCostDialogLoading(true);
+    setUnifiedCostInput(row.cost !== null ? String(Number(row.cost.toFixed(4))) : "");
+    setSkuCostDrafts([]);
+
+    try {
+      const res = await fetch(
+        `/api/admin/finance/product-cost?productId=${encodeURIComponent(row.productId)}`,
+        { cache: "no-store" }
+      );
+      const payload = (await res.json().catch(() => null)) as {
+        error?: string;
+        product?: { costPriceCny: number | null };
+        skus?: Array<{ id: string; title: string; price: number; status: string; costPriceCny: number | null }>;
+      } | null;
+
+      if (!res.ok || !payload) {
+        throw new Error(payload?.error || "读取商品成本信息失败");
+      }
+
+      const soldSkuSet = new Set(row.skuIds);
+      const skus = Array.isArray(payload.skus) ? payload.skus : [];
+      const fallbackProdCost = payload.product?.costPriceCny ?? null;
+
+      if (skus.length === 1) {
+        const current = skus[0].costPriceCny ?? fallbackProdCost;
+        setUnifiedCostInput(current !== null ? String(current) : "");
+      } else if (fallbackProdCost !== null) {
+        setUnifiedCostInput(String(fallbackProdCost));
+      } else if (skus.length > 1) {
+        const firstSoldCost = skus.find((s) => soldSkuSet.has(s.id) && s.costPriceCny !== null)?.costPriceCny;
+        if (firstSoldCost !== undefined && firstSoldCost !== null) {
+          setUnifiedCostInput(String(firstSoldCost));
+        }
+      }
+
+      setSkuCostDrafts(
+        skus.map((sku) => ({
+          id: sku.id,
+          title: sku.title,
+          price: sku.price,
+          status: sku.status,
+          costInput: sku.costPriceCny !== null ? String(sku.costPriceCny) : "",
+          isSoldInPeriod: soldSkuSet.has(sku.id),
+        }))
+      );
+    } catch (err) {
+      setCostDialogError(err instanceof Error ? err.message : "读取商品成本失败");
+    } finally {
+      setCostDialogLoading(false);
+    }
+  }, []);
+
+  const handleApplyUnifiedCostToAllSkus = useCallback(() => {
+    const trimmed = unifiedCostInput.trim();
+    if (trimmed !== "") {
+      const n = Number(trimmed);
+      if (!Number.isFinite(n) || n < 0) {
+        setCostDialogError("请输入大于等于 0 的有效成本金额");
+        return;
+      }
+    }
+    setCostDialogError("");
+    setSkuCostDrafts((prev) => prev.map((sku) => ({ ...sku, costInput: trimmed })));
+  }, [unifiedCostInput]);
+
+  const handleSaveProductCost = useCallback(async () => {
+    if (!editingCostRow?.productId) return;
+    setCostDialogError("");
+
+    const isMultiSku = skuCostDrafts.length > 1;
+    let payloadBody: Record<string, unknown>;
+
+    if (isMultiSku) {
+      const skuUpdates: Array<{ skuId: string; costPriceCny: number | null }> = [];
+      for (const sku of skuCostDrafts) {
+        const trimmed = sku.costInput.trim();
+        if (trimmed === "") {
+          skuUpdates.push({ skuId: sku.id, costPriceCny: null });
+        } else {
+          const parsed = Number(trimmed);
+          if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1_000_000) {
+            setCostDialogError(`规格「${sku.title}」的成本必须是 0 到 1,000,000 之间的有效数字`);
+            return;
+          }
+          skuUpdates.push({ skuId: sku.id, costPriceCny: Number(parsed.toFixed(4)) });
+        }
+      }
+
+      const trimmedUnified = unifiedCostInput.trim();
+      let productCost: number | null | undefined = undefined;
+      if (trimmedUnified !== "") {
+        const parsed = Number(trimmedUnified);
+        if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1_000_000) {
+          setCostDialogError("商品默认成本必须是 0 到 1,000,000 之间的有效数字");
+          return;
+        }
+        productCost = Number(parsed.toFixed(4));
+      }
+
+      payloadBody = {
+        productId: editingCostRow.productId,
+        ...(productCost !== undefined ? { costPriceCny: productCost } : {}),
+        skuUpdates,
+      };
+    } else {
+      const trimmed = unifiedCostInput.trim();
+      let costValue: number | null = null;
+      if (trimmed !== "") {
+        const parsed = Number(trimmed);
+        if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1_000_000) {
+          setCostDialogError("单位成本必须是 0 到 1,000,000 之间的有效数字");
+          return;
+        }
+        costValue = Number(parsed.toFixed(4));
+      }
+      payloadBody = {
+        productId: editingCostRow.productId,
+        costPriceCny: costValue,
+        applyToAllSkus: true,
+      };
+    }
+
+    setCostDialogSaving(true);
+    try {
+      const res = await fetch("/api/admin/finance/product-cost", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payloadBody),
+      });
+      const result = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        updatedSkuCount?: number;
+      } | null;
+
+      if (!res.ok || !result?.ok) {
+        throw new Error(result?.error || "成本保存失败，请重试");
+      }
+
+      const sinceIso = fetchedSinceIsoRef.current || new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString();
+      const refreshRes = await fetch(`/api/admin/finance/cost-data?since=${encodeURIComponent(sinceIso)}`, {
+        cache: "no-store",
+      });
+      if (refreshRes.ok) {
+        const freshCostData = (await refreshRes.json()) as FinanceCostDataPayload;
+        setCostData(freshCostData);
+      }
+
+      const skuSuffix = result.updatedSkuCount && result.updatedSkuCount > 0
+        ? `（已同步更新 ${result.updatedSkuCount} 个商品规格）`
+        : "";
+      toast.success(`「${editingCostRow.name}」成本已写入并关联商品管理${skuSuffix}`);
+      setEditingCostRow(null);
+    } catch (err) {
+      setCostDialogError(err instanceof Error ? err.message : "保存失败，请重试");
+    } finally {
+      setCostDialogSaving(false);
+    }
+  }, [editingCostRow, skuCostDrafts, unifiedCostInput]);
 
   const fromDateStr = formatBusinessDateKey(dateFilter.from);
   const toDateStr = formatBusinessDateKey(dateFilter.to);
@@ -556,18 +756,51 @@ export default function AdminFinancePage() {
                         <TableBody>
                           {metrics.productList.map((item) => (
                             <TableRow key={item.id} className="text-xs">
-                              <TableCell className="max-w-[220px] truncate font-medium text-slate-900" title={item.name}>
-                                {item.name}
+                              <TableCell className="max-w-[240px] font-medium text-slate-900" title={item.name}>
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span className="truncate">{item.name}</span>
+                                  {item.productId ? (
+                                    <Link
+                                      href={`/admin/products?search=${encodeURIComponent(item.name)}`}
+                                      title="在商品管理中查看该商品"
+                                      className="shrink-0 text-slate-400 transition-colors hover:text-orange-600"
+                                    >
+                                      <ExternalLink className="h-3 w-3" />
+                                    </Link>
+                                  ) : null}
+                                </div>
                               </TableCell>
                               <TableCell className="text-right tabular-nums text-slate-700">{formatMoney(item.price)}</TableCell>
                               <TableCell className="text-right tabular-nums text-slate-600">
                                 {item.cost !== null ? (
-                                  <span>
-                                    {formatMoney(item.cost)}
-                                    {item.costSource === "supplier_actual" ? (
-                                      <span className="ml-1 rounded bg-emerald-50 px-1 py-0.5 text-[10px] text-emerald-700">实采</span>
+                                  <div className="inline-flex items-center justify-end gap-1.5">
+                                    <span>
+                                      {formatMoney(item.cost)}
+                                      {item.costSource === "supplier_actual" ? (
+                                        <span className="ml-1 rounded bg-emerald-50 px-1 py-0.5 text-[10px] text-emerald-700">实采</span>
+                                      ) : null}
+                                    </span>
+                                    {item.productId ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => void openCostEditor(item)}
+                                        title="修改成本（同步至商品管理）"
+                                        className="inline-flex items-center gap-0.5 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-600 transition-colors hover:border-orange-300 hover:bg-orange-50 hover:text-orange-700"
+                                      >
+                                        <PencilLine className="h-2.5 w-2.5" />
+                                        修改
+                                      </button>
                                     ) : null}
-                                  </span>
+                                  </div>
+                                ) : item.productId ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => void openCostEditor(item)}
+                                    className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 transition-colors hover:border-orange-400 hover:bg-orange-100 hover:text-orange-900"
+                                  >
+                                    <PencilLine className="h-3 w-3" />
+                                    写入成本
+                                  </button>
                                 ) : (
                                   <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-700">未填成本</span>
                                 )}
@@ -674,6 +907,229 @@ export default function AdminFinancePage() {
           </Tabs>
         </div>
       )}
+
+      <Dialog
+        open={Boolean(editingCostRow)}
+        onOpenChange={(open) => {
+          if (!open && !costDialogSaving) {
+            setEditingCostRow(null);
+            setCostDialogError("");
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-[520px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <PencilLine className="h-4 w-4 text-orange-600" />
+              写入商品采购成本
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-500">
+              保存后会同步写入商品管理（商品与规格成本价），并立即重算本页毛利与净利润。
+            </DialogDescription>
+          </DialogHeader>
+
+          {editingCostRow ? (
+            <div className="space-y-4 py-1">
+              <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-semibold text-slate-900" title={editingCostRow.name}>
+                      {editingCostRow.name}
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                      <span>成交均价：{formatMoney(editingCostRow.price)}</span>
+                      <span>本期销量：{editingCostRow.quantity}</span>
+                      <span>
+                        当前成本：
+                        {editingCostRow.cost !== null ? formatMoney(editingCostRow.cost) : "未填成本"}
+                      </span>
+                    </div>
+                  </div>
+                  <Link
+                    href={`/admin/products?search=${encodeURIComponent(editingCostRow.name)}`}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:border-orange-300 hover:text-orange-700"
+                  >
+                    <Link2 className="h-3 w-3" />
+                    商品管理
+                  </Link>
+                </div>
+                {editingCostRow.costSource === "supplier_actual" ? (
+                  <p className="mt-2 rounded-md bg-emerald-50 px-2 py-1 text-[11px] text-emerald-700">
+                    提示：该商品当前已有上游实采成本，优先以实采价核算；此处写入的成本将同步保存至商品管理，并用于非实采订单兜底核算。
+                  </p>
+                ) : null}
+              </div>
+
+              {costDialogLoading ? (
+                <div className="flex items-center justify-center gap-2 py-6 text-xs text-slate-500">
+                  <Loader2 className="h-4 w-4 animate-spin text-orange-600" />
+                  正在读取商品管理最新规格与成本…
+                </div>
+              ) : skuCostDrafts.length > 1 ? (
+                <div className="space-y-3">
+                  <div className="flex items-end gap-2">
+                    <div className="flex-1 space-y-1.5">
+                      <Label htmlFor="finance-unified-cost" className="text-xs font-medium text-slate-700">
+                        统一成本价（¥ / 人民币，可一键应用到全部规格）
+                      </Label>
+                      <Input
+                        id="finance-unified-cost"
+                        type="number"
+                        inputMode="decimal"
+                        step="0.01"
+                        min="0"
+                        placeholder="例如：26.00"
+                        value={unifiedCostInput}
+                        onChange={(e) => setUnifiedCostInput(e.target.value)}
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-9 shrink-0 text-xs"
+                      onClick={handleApplyUnifiedCostToAllSkus}
+                    >
+                      批量填入下方规格
+                    </Button>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs text-slate-500">
+                      <span>按规格明细设置成本（与商品管理 SKU 成本双向同步）</span>
+                      <span>共 {skuCostDrafts.length} 个规格</span>
+                    </div>
+                    <div className="max-h-56 space-y-2 overflow-y-auto rounded-lg border border-slate-200 p-2">
+                      {skuCostDrafts.map((sku) => {
+                        const parsedCost = sku.costInput.trim() === "" ? null : Number(sku.costInput);
+                        const previewProfit =
+                          parsedCost !== null && Number.isFinite(parsedCost) ? sku.price - parsedCost : null;
+                        return (
+                          <div
+                            key={sku.id}
+                            className="flex items-center justify-between gap-3 rounded-md border border-slate-100 bg-slate-50/60 px-2.5 py-2"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5">
+                                <span className="truncate text-xs font-medium text-slate-900" title={sku.title}>
+                                  {sku.title}
+                                </span>
+                                {sku.isSoldInPeriod ? (
+                                  <span className="shrink-0 rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-medium text-orange-700">
+                                    本期成交
+                                  </span>
+                                ) : null}
+                              </div>
+                              <div className="mt-0.5 flex items-center gap-2 text-[11px] text-slate-500">
+                                <span>售价 {formatMoney(sku.price)}</span>
+                                {previewProfit !== null ? (
+                                  <span className={previewProfit < 0 ? "text-rose-600" : "text-emerald-700"}>
+                                    单件毛利 {formatMoney(previewProfit)}
+                                  </span>
+                                ) : null}
+                              </div>
+                            </div>
+                            <div className="w-28 shrink-0">
+                              <Input
+                                type="number"
+                                inputMode="decimal"
+                                step="0.01"
+                                min="0"
+                                placeholder="留空清除"
+                                value={sku.costInput}
+                                onChange={(e) => {
+                                  const nextVal = e.target.value;
+                                  setSkuCostDrafts((prev) =>
+                                    prev.map((item) =>
+                                      item.id === sku.id ? { ...item, costInput: nextVal } : item
+                                    )
+                                  );
+                                }}
+                                className="h-8 text-right text-xs tabular-nums"
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="finance-single-cost" className="text-xs font-medium text-slate-700">
+                      单位采购成本（¥ / 人民币，留空并保存可清除）
+                    </Label>
+                    <Input
+                      id="finance-single-cost"
+                      type="number"
+                      inputMode="decimal"
+                      step="0.01"
+                      min="0"
+                      autoFocus
+                      placeholder="例如：26.00"
+                      value={unifiedCostInput}
+                      onChange={(e) => setUnifiedCostInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && !costDialogSaving) {
+                          e.preventDefault();
+                          void handleSaveProductCost();
+                        }
+                      }}
+                    />
+                  </div>
+                  {unifiedCostInput.trim() !== "" && Number.isFinite(Number(unifiedCostInput)) ? (
+                    (() => {
+                      const c = Number(unifiedCostInput);
+                      const unitProfit = editingCostRow.price - c;
+                      const marginPct = editingCostRow.price > 0 ? (unitProfit / editingCostRow.price) * 100 : 0;
+                      return (
+                        <div className="flex items-center justify-between rounded-lg border border-emerald-200/80 bg-emerald-50/50 px-3 py-2 text-xs">
+                          <span className="text-slate-600">按成交均价实时测算</span>
+                          <span className={cn("font-semibold tabular-nums", unitProfit < 0 ? "text-rose-600" : "text-emerald-700")}>
+                            单件毛利 {formatMoney(unitProfit)}（毛利率 {marginPct.toFixed(1)}%）
+                          </span>
+                        </div>
+                      );
+                    })()
+                  ) : null}
+                </div>
+              )}
+
+              {costDialogError ? (
+                <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                  {costDialogError}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          <DialogFooter className="gap-2 sm:gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={costDialogSaving}
+              onClick={() => {
+                setEditingCostRow(null);
+                setCostDialogError("");
+              }}
+            >
+              取消
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={costDialogLoading || costDialogSaving}
+              onClick={() => void handleSaveProductCost()}
+              className="bg-orange-600 text-white hover:bg-orange-700"
+            >
+              {costDialogSaving ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
+              保存并同步商品管理
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </AdminPageShell>
   );
 }

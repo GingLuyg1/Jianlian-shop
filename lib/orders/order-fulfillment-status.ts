@@ -77,9 +77,9 @@ export function getOrderItemDeliveryTypeLabel(value: unknown) {
 
 export function getOrderItemDeliveryStatusLabel(value: unknown, deliveryType?: unknown) {
   const labels: Record<OrderItemDeliveryStatus, string> = {
-    pending: "待交付",
+    pending: "处理中",
     processing: "处理中",
-    delivered: "已交付",
+    delivered: "已完成",
     failed: "交付失败",
     not_required: "无需交付",
     cancelled: "已取消",
@@ -89,10 +89,10 @@ export function getOrderItemDeliveryStatusLabel(value: unknown, deliveryType?: u
 
 export function getOrderFulfillmentStatusLabel(value: unknown) {
   const labels: Record<OrderFulfillmentStatus, string> = {
-    pending: "待交付",
-    partially_delivered: "部分商品已交付",
-    processing: "交付处理中",
-    delivered: "全部已交付",
+    pending: "处理中",
+    partially_delivered: "部分已完成",
+    processing: "处理中",
+    delivered: "已完成",
     delivery_failed: "交付异常",
   };
   return labels[ORDER_FULFILLMENT_STATUSES.includes(value as OrderFulfillmentStatus) ? value as OrderFulfillmentStatus : "pending"];

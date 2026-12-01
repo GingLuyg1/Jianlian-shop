@@ -11,6 +11,7 @@ export type PaymentProviderConfigStatus =
 export type PaymentChannelStatus = "active" | "disabled";
 export type PaymentChannelCode =
   | "alipay"
+  | "alipay_invoice"
   | "wechat"
   | "binance_pay"
   | "usdt_trc20"

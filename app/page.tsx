@@ -8,6 +8,8 @@ import {
   BookOpen,
   Bot,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   ClipboardList,
   CreditCard,
   Gift,
@@ -197,7 +199,7 @@ function HeroCarousel() {
   const [viewportWidth, setViewportWidth] = useState<number | null>(null);
   const [boxRatio, setBoxRatio] = useState<number | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [isMoving, setIsMoving] = useState(false);
+  const [autoplayNonce, setAutoplayNonce] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
   const [variantIndexBySlide, setVariantIndexBySlide] = useState<Record<string, number>>({});
   const prevSlideIdRef = useRef<string | null>(null);
@@ -213,15 +215,38 @@ function HeroCarousel() {
   }, [carouselConfig.slides]);
 
   const safeActiveIndex = activeIndex % activeSlides.length;
-  const nextIndex = (safeActiveIndex + 1) % activeSlides.length;
   const hasMultipleSlides = activeSlides.length > 1;
-  const orderedSlides = hasMultipleSlides
-    ? [activeSlides[safeActiveIndex], activeSlides[nextIndex]]
-    : [activeSlides[0]];
-  const visibleIndex = hasMultipleSlides && isMoving ? nextIndex : safeActiveIndex;
-  const visibleSlide = activeSlides[visibleIndex] ?? activeSlides[0];
+  const visibleSlide = activeSlides[safeActiveIndex] ?? activeSlides[0];
   const isDarkSlideVisible = Boolean(visibleSlide?.showBottomScrim);
   const viewportTier = getViewportTier(viewportWidth, isMobile, boxRatio);
+
+  const goToSlide = useCallback(
+    (nextIdx: number) => {
+      if (activeSlides.length <= 1) return;
+      const normalized = ((nextIdx % activeSlides.length) + activeSlides.length) % activeSlides.length;
+      setActiveIndex(normalized);
+      setAutoplayNonce((n) => n + 1);
+    },
+    [activeSlides.length]
+  );
+
+  const handlePrevSlide = useCallback(
+    (event: MouseEvent<HTMLButtonElement>) => {
+      event.preventDefault();
+      event.stopPropagation();
+      goToSlide(safeActiveIndex - 1);
+    },
+    [goToSlide, safeActiveIndex]
+  );
+
+  const handleNextSlide = useCallback(
+    (event: MouseEvent<HTMLButtonElement>) => {
+      event.preventDefault();
+      event.stopPropagation();
+      goToSlide(safeActiveIndex + 1);
+    },
+    [goToSlide, safeActiveIndex]
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -293,21 +318,15 @@ function HeroCarousel() {
 
   useEffect(() => {
     if (isHovered || !hasMultipleSlides) return;
-    let moveTimer: number | null = null;
     const intervalMs = Math.max(2000, carouselConfig.autoplayIntervalMs || 4500);
     const timer = window.setInterval(() => {
-      setIsMoving(true);
-      moveTimer = window.setTimeout(() => {
-        setActiveIndex((current) => (current + 1) % activeSlides.length);
-        setIsMoving(false);
-      }, 720);
+      setActiveIndex((current) => (current + 1) % activeSlides.length);
     }, intervalMs);
 
     return () => {
       window.clearInterval(timer);
-      if (moveTimer !== null) window.clearTimeout(moveTimer);
     };
-  }, [isHovered, hasMultipleSlides, activeSlides.length, carouselConfig.autoplayIntervalMs]);
+  }, [isHovered, hasMultipleSlides, activeSlides.length, carouselConfig.autoplayIntervalMs, autoplayNonce]);
 
   useEffect(() => {
     return () => {
@@ -382,18 +401,12 @@ function HeroCarousel() {
 
   const mascotAnchorClassName =
     "hidden lg:flex items-start pointer-events-none select-none absolute top-0 left-[25%] xl:left-[26%] -translate-x-1/2";
-  const mascotGirlImgClassName = "h-[126px] xl:h-[140px] w-auto object-contain";
   const mascotFishImgClassName = "h-[60px] xl:h-[66px] w-auto object-contain";
 
   const parallaxRootStyle: CSSProperties = {
     ["--mx" as string]: "0",
     ["--my" as string]: "0",
     perspective: "900px",
-  };
-  const backParallaxStyle: CSSProperties = {
-    transform: "translate3d(calc(var(--mx) * -3px), calc(var(--my) * -1.5px), -14px)",
-    transition: "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)",
-    willChange: "transform",
   };
   const frontParallaxStyle: CSSProperties = {
     transform:
@@ -412,37 +425,7 @@ function HeroCarousel() {
       style={parallaxRootStyle}
       className="relative z-30 overflow-visible"
     >
-      {/* 1. 后景虚层（仅桌面端展示，模拟透过半透明玻璃看到的裙摆与尾巴景深） */}
-      {!isMobile ? (
-        <div
-          aria-hidden="true"
-          data-testid="hero-mascots-back"
-          className={cn(mascotAnchorClassName, "z-[12] opacity-35 blur-[2px] saturate-90")}
-        >
-          <div style={backParallaxStyle} className="flex items-start">
-            <div className="flex items-end -space-x-2 -translate-y-[58%]">
-              <MascotImage
-                src="/mascots/gemini-back.png"
-                alt=""
-                width={284}
-                height={380}
-                className={mascotGirlImgClassName}
-              />
-              <MascotImage
-                src="/mascots/chatgpt-back.png"
-                alt=""
-                width={278}
-                height={380}
-                className={mascotGirlImgClassName}
-              />
-            </div>
-            {/* 占位与前景大肥鱼宽度对齐，保证前后两层坐标严格同心 */}
-            <div className="ml-1 w-[86px] xl:w-[95px] shrink-0" aria-hidden="true" />
-          </div>
-        </div>
-      ) : null}
-
-      {/* 2. 内层轮播轨道容器（圆角和轮播溢出裁剪只放在内层） */}
+      {/* 1. 内层轮播轨道容器（圆角和轮播溢出裁剪只放在内层） */}
       <section
         ref={heroSectionRef}
         style={sectionSizeStyle}
@@ -454,14 +437,10 @@ function HeroCarousel() {
         )}
       >
         <div
-          className={cn(
-            "flex h-full",
-            hasMultipleSlides ? "w-[200%]" : "w-full",
-            isMoving && "transition-transform duration-700 ease-out"
-          )}
-          style={{ transform: hasMultipleSlides && isMoving ? "translateX(-50%)" : "translateX(0)" }}
+          className="flex h-full transition-transform duration-500 ease-out"
+          style={{ transform: `translate3d(-${safeActiveIndex * 100}%, 0, 0)` }}
         >
-          {orderedSlides.map((slide, slotIdx) => {
+          {activeSlides.map((slide, slotIdx) => {
             const pool = getEnabledVariants(slide);
             const variantIdx = (variantIndexBySlide[slide.id] ?? 0) % pool.length;
             const activeVariant = pool[variantIdx] ?? pool[0];
@@ -531,10 +510,7 @@ function HeroCarousel() {
               </>
             );
 
-            const slideClassName = cn(
-              "group relative block h-full shrink-0 overflow-hidden",
-              hasMultipleSlides ? "w-1/2" : "w-full"
-            );
+            const slideClassName = "group relative block h-full min-w-full w-full shrink-0 overflow-hidden";
             const slideKey = `${slide.id}-${slotIdx}`;
             const testId = slide.id === "naifuair-promo" ? "hero-promo-banner-link" : `hero-slide-${slide.id}`;
 
@@ -585,38 +561,71 @@ function HeroCarousel() {
         </div>
 
         {hasMultipleSlides ? (
-          <div className="absolute bottom-3.5 left-6 z-20 flex gap-2">
-            {activeSlides.map((slide, index) => (
-              <button
-                key={slide.id}
-                type="button"
-                aria-label={`切换到第 ${index + 1} 张首页图`}
-                onClick={() => {
-                  if (index === safeActiveIndex || isMoving) return;
-                  setActiveIndex(index);
-                }}
-                className={cn(
-                  "h-2 rounded-full transition-all",
-                  index === visibleIndex
-                    ? isDarkSlideVisible
-                      ? "w-8 bg-white shadow-xs"
-                      : "w-8 bg-primary shadow-xs"
-                    : isDarkSlideVisible
-                      ? "w-2 bg-white/45 hover:bg-white/75"
-                      : "w-2 bg-primary/25 hover:bg-primary/45"
-                )}
-              />
-            ))}
-          </div>
+          <>
+            <button
+              type="button"
+              data-testid="hero-carousel-prev"
+              aria-label="上一张宣传图"
+              onClick={handlePrevSlide}
+              className={cn(
+                "absolute left-2.5 top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border backdrop-blur-md transition-all duration-200 active:scale-95 sm:left-4 sm:h-10 sm:w-10",
+                isDarkSlideVisible
+                  ? "border-white/25 bg-black/35 text-white/95 hover:border-white/50 hover:bg-black/55"
+                  : "border-orange-200/80 bg-white/75 text-slate-800 shadow-sm hover:border-primary/40 hover:bg-white"
+              )}
+            >
+              <ChevronLeft className="h-4 w-4 sm:h-5 sm:w-5" />
+            </button>
+            <button
+              type="button"
+              data-testid="hero-carousel-next"
+              aria-label="下一张宣传图"
+              onClick={handleNextSlide}
+              className={cn(
+                "absolute right-2.5 top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border backdrop-blur-md transition-all duration-200 active:scale-95 sm:right-4 sm:h-10 sm:w-10",
+                isDarkSlideVisible
+                  ? "border-white/25 bg-black/35 text-white/95 hover:border-white/50 hover:bg-black/55"
+                  : "border-orange-200/80 bg-white/75 text-slate-800 shadow-sm hover:border-primary/40 hover:bg-white"
+              )}
+            >
+              <ChevronRight className="h-4 w-4 sm:h-5 sm:w-5" />
+            </button>
+
+            <div className="absolute bottom-3.5 left-6 z-20 flex gap-2">
+              {activeSlides.map((slide, index) => (
+                <button
+                  key={slide.id}
+                  type="button"
+                  aria-label={`切换到第 ${index + 1} 张首页图`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (index === safeActiveIndex) return;
+                    goToSlide(index);
+                  }}
+                  className={cn(
+                    "h-2 rounded-full transition-all",
+                    index === safeActiveIndex
+                      ? isDarkSlideVisible
+                        ? "w-8 bg-white shadow-xs"
+                        : "w-8 bg-primary shadow-xs"
+                      : isDarkSlideVisible
+                        ? "w-2 bg-white/45 hover:bg-white/75"
+                        : "w-2 bg-primary/25 hover:bg-primary/45"
+                  )}
+                />
+              ))}
+            </div>
+          </>
         ) : null}
       </section>
 
-      {/* 3. 上边框物理接触暗影（z-20）与前景 3D 盲盒手办天团层（z-30，仅桌面端渲染） */}
+      {/* 2. 上边框物理接触暗影（z-20）与 DeepSeek 大肥鱼手办层（z-30，仅桌面端渲染） */}
       {!isMobile ? (
         <>
           <div
             aria-hidden="true"
-            className="hidden lg:block pointer-events-none select-none absolute top-0 left-[25%] xl:left-[26%] -translate-x-1/2 -translate-y-1/2 z-20 h-2 w-60 bg-[#4a2e3e]/14 blur-[4px] rounded-full"
+            className="hidden lg:block pointer-events-none select-none absolute top-0 left-[25%] xl:left-[26%] -translate-x-1/2 -translate-y-1/2 z-20 h-2 w-24 bg-[#4a2e3e]/16 blur-[4px] rounded-full"
           />
           <div
             aria-hidden="true"
@@ -627,26 +636,10 @@ function HeroCarousel() {
               style={frontParallaxStyle}
               className="flex items-start drop-shadow-[2px_6px_9px_rgba(65,38,58,0.20)]"
             >
-              <div className="flex items-end -space-x-2 -translate-y-[58%]">
-                <MascotImage
-                  src="/mascots/gemini-front.png"
-                  alt="Gemini 娘 3D 手办"
-                  width={284}
-                  height={380}
-                  className={mascotGirlImgClassName}
-                />
-                <MascotImage
-                  src="/mascots/chatgpt-front.png"
-                  alt="GPT 娘 3D 手办"
-                  width={278}
-                  height={380}
-                  className={mascotGirlImgClassName}
-                />
-              </div>
-              <div className="ml-1 -translate-y-[88%]">
+              <div className="-translate-y-[88%]">
                 <MascotImage
                   src="/mascots/deepseek-sleep.png"
-                  alt="钢盆睡觉大肥鱼 3D 手办"
+                  alt="DeepSeek 大肥鱼 3D 手办"
                   width={375}
                   height={260}
                   className={mascotFishImgClassName}

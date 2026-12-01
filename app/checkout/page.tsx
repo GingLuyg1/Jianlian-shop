@@ -26,6 +26,11 @@ import { fetchWithTimeout } from "@/lib/network/fetch-with-timeout";
 import { fetchCurrentLegalDocuments } from "@/lib/legal/client-legal-cache";
 import ChatGptRechargeMethodComparison from "@/components/products/ChatGptRechargeMethodComparison";
 import TurnstileWidget from "@/components/security/TurnstileWidget";
+import {
+  expectedSiteFeeRateForChannel,
+  isOnlineCnyGrossOverLimit,
+  isOnlineFiatChannel,
+} from "@/lib/payments/online-payment-policy.mjs";
 
 const resolvedDetailModules = new Map<string, ComponentType<any>>();
 
@@ -261,7 +266,7 @@ function createCheckoutClientRequestId() {
 }
 
 const REQUIRED_AGREEMENT_TYPES = ["terms_of_service", "refund_policy", "digital_delivery_policy", "purchase_notice"];
-const ORDER_ENABLED_PAYMENT_METHODS = new Set<PaymentMethodCode>(["balance", "usdt_bep20", "usdt_trc20", "alipay", "wechat_pay"]);
+const ORDER_ENABLED_PAYMENT_METHODS = new Set<PaymentMethodCode>(["balance", "usdt_bep20", "usdt_trc20", "alipay", "alipay_invoice", "wechat_pay"]);
 const CHECKOUT_PAYMENT_OPTIONS = PAYMENT_METHOD_OPTIONS.filter((option) => option.code !== "binance_pay")
   .sort((a, b) => Number(a.code === "usdt_trc20") - Number(b.code === "usdt_trc20"));
 const AGREEMENT_LABELS: Record<string, string> = {
@@ -728,9 +733,9 @@ function CheckoutPageContent() {
   }, [authUserId, isGuestSession, publicAuthReady]);
 
   useEffect(() => {
-    if (!paymentDropdownOpen) return;
+    if (!paymentDropdownOpen || isMobile) return;
 
-    function handlePointerDown(event: MouseEvent | TouchEvent) {
+    function handlePointerDown(event: MouseEvent) {
       const target = event.target;
       if (target instanceof Node && !paymentDropdownRef.current?.contains(target)) {
         setPaymentDropdownOpen(false);
@@ -742,14 +747,12 @@ function CheckoutPageContent() {
     }
 
     document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("touchstart", handlePointerDown);
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("touchstart", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [paymentDropdownOpen]);
+  }, [paymentDropdownOpen, isMobile]);
 
   useEffect(() => {
     let active = true;
@@ -1071,10 +1074,15 @@ function CheckoutPageContent() {
   const orderAmount = unitPrice * quantity;
   const effectiveOrderAmount = appliedCoupon ? appliedCoupon.finalAmount : orderAmount;
   const paymentMaximum = selectedPaymentChannel?.maximumAmount;
-  const paymentOverLimit = selectedPaymentChannel?.currency === "CNY"
-    && typeof paymentMaximum === "number"
-    && Number.isFinite(paymentMaximum)
-    && effectiveOrderAmount > paymentMaximum;
+  const paymentOverLimit = isOnlineFiatChannel(paymentMethod)
+    ? isOnlineCnyGrossOverLimit(
+        effectiveOrderAmount,
+        selectedPaymentChannel?.feeRate ?? expectedSiteFeeRateForChannel(paymentMethod)
+      )
+    : selectedPaymentChannel?.currency === "CNY"
+      && typeof paymentMaximum === "number"
+      && Number.isFinite(paymentMaximum)
+      && effectiveOrderAmount > paymentMaximum;
   const priceLabel = product ? getPriceLabel(product, selectedSku) : "";
   const balanceSummary = useMemo(
     () => evaluateCheckoutBalance(effectiveOrderAmount, availableBalance),
@@ -1764,11 +1772,6 @@ function CheckoutPageContent() {
                     该支付方式暂未开放，不会生成二维码、钱包地址或假支付结果。
                   </p>
                 ) : null}
-                {orderAmount > 1000 && (paymentMethod === "alipay" || paymentMethod === "wechat_pay") ? (
-                  <div className="mt-1.5 rounded-lg border border-amber-200 bg-amber-50/90 px-2.5 py-1.5 text-[11px] leading-4 text-amber-800">
-                    单笔订单超过 ¥1000 建议分单购买，或切换为 <strong>余额支付 / USDT-BEP20</strong> 以免第三方收银台风控拦截。
-                  </div>
-                ) : null}
                 {selectedPaymentChannel?.providerExternalFeeDisclosure ? (
                   <div className="sr-only" aria-hidden="true">
                     {selectedPaymentChannel.providerExternalFeeDisclosure}
@@ -1917,10 +1920,10 @@ function CheckoutPageContent() {
       <Dialog open={amountLimitDialogOpen} onOpenChange={setAmountLimitDialogOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>支付宝/微信支付金额超限</DialogTitle>
+            <DialogTitle>单笔支付金额超过 ¥500</DialogTitle>
           </DialogHeader>
           <p className="text-sm leading-6 text-muted-foreground">
-            支付宝/微信单笔支付金额大于1000元，请联系人工客服处理。
+            微信、支付宝及支付宝开票单笔上限为 ¥500（含手续费）。当前订单金额已超出限额，请拆单支付，或切换为余额支付 / USDT 支付。
           </p>
           <div className="flex flex-wrap justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setAmountLimitDialogOpen(false)}>取消</Button>
@@ -1960,9 +1963,11 @@ const THIRD_PARTY_CARD_METHODS: Array<{
   shortLabel: string;
   feeTag: string;
   isFree: boolean;
+  fullRow?: boolean;
 }> = [
   { code: "wechat_pay", shortLabel: "微信支付", feeTag: "（3%手续费）", isFree: false },
   { code: "alipay", shortLabel: "支付宝", feeTag: "（3%手续费）", isFree: false },
+  { code: "alipay_invoice", shortLabel: "支付宝开票", feeTag: "（8%手续费）", isFree: false, fullRow: true },
   { code: "usdt_bep20", shortLabel: "USDT · BSC", feeTag: "（无手续费）", isFree: true },
   { code: "usdt_trc20", shortLabel: "USDT · TRC", feeTag: "（无手续费）", isFree: true },
 ];
@@ -2216,6 +2221,7 @@ function PaymentMethodSelect({
                     }}
                     className={cn(
                       "group relative flex flex-col justify-between rounded-xl border px-2.5 py-2 text-left transition-all duration-200 ease-out active:scale-[0.985]",
+                      card.fullRow && "col-span-2",
                       active
                         ? "border-primary bg-orange-50/90 shadow-xs ring-1 ring-primary/20"
                         : preselected
@@ -2295,12 +2301,17 @@ function PaymentMethodIcon({ method }: { method: PaymentMethodCode }) {
       </span>
     );
   }
-  if (method === "alipay") {
+  if (method === "alipay" || method === "alipay_invoice") {
     return (
-      <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#1677FF]/12 text-[#1677FF]">
+      <span className="relative inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#1677FF]/12 text-[#1677FF]">
         <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 fill-current" aria-hidden="true">
           <path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm7.85 4.2h-1.7v1.7H7.3v1.35h3.85v1.3H7.8v1.3h6.35c-.5 1.15-1.26 2.15-2.16 2.94-1.36-.56-2.76-.88-3.83-.68-1.15.22-1.91 1.02-1.83 1.97.08.97.97 1.69 2.28 1.69 1.62 0 3.16-.83 4.39-2.09 1.72.77 3.85 1.64 5.7 2.09V16.6c-1.48-.36-3.18-.97-4.5-1.52.89-1.08 1.62-2.36 2.1-3.53h-1.62v-1.3h2.97V8.9h-3.8V7.2Zm-3.85 9.1c.73-.1 1.56.11 2.34.43-.84.71-1.78 1.14-2.67 1.14-.7 0-1.13-.29-1.15-.69-.02-.43.47-.75 1.48-.88Z" />
         </svg>
+        {method === "alipay_invoice" ? (
+          <span className="absolute -bottom-1 -right-1 flex h-2.5 w-2.5 items-center justify-center rounded-full bg-orange-500 text-[7px] font-bold leading-none text-white ring-1 ring-white">
+            票
+          </span>
+        ) : null}
       </span>
     );
   }
@@ -2576,8 +2587,7 @@ function ProductDetailCard({
                   />
                   <DetailMetric
                     label="商品发货方式"
-                    value={product.deliveryLabel}
-                    badge={product.deliveryLabel === "物流发货" ? "下单24小时内发货" : undefined}
+                    value={product.deliveryLabel === "物流发货" ? "下单24小时内物流发货" : product.deliveryLabel}
                   />
                 </div>
               );

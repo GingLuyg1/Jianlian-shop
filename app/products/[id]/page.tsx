@@ -713,14 +713,9 @@ export default function ProductDetailPage() {
                           {getStockLabel(availableStock, productSoldOut)}：{availableStock}
                         </Badge>
                       ) : null}
-                      <Badge variant="outline" className="border-orange-200 bg-orange-50 text-primary">
-                        {getDeliveryLabel(deliveryType)}
+                      <Badge variant="outline" className="border-orange-200 bg-orange-50 font-semibold text-primary">
+                        {deliveryType === "shipping" ? "下单24小时内物流发货" : getDeliveryLabel(deliveryType)}
                       </Badge>
-                      {deliveryType === "shipping" ? (
-                        <Badge variant="outline" className="border-orange-200 bg-orange-50 font-semibold text-primary">
-                          下单24小时内发货
-                        </Badge>
-                      ) : null}
                       <Badge variant="outline" className="border-orange-200 bg-white text-primary">
                         {getStatusLabel(product, productSoldOut)}
                       </Badge>

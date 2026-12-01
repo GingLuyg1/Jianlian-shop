@@ -18,6 +18,7 @@ export type DeliveryEmailItem = {
 export type DeliveryEmailPreviewEntry = {
   productName?: string | null;
   maskedContent: string;
+  fullContent?: string | null;
   deliveryNote?: string | null;
 };
 
@@ -31,6 +32,7 @@ export type OrderDeliveryEmailPayload = {
   queryUrl: string;
   queryToken: string;
   isPreviewSample?: boolean;
+  includeFullContent?: boolean;
 };
 
 function escapeHtml(value: string) {
@@ -55,9 +57,12 @@ export function maskDeliverySnippet(raw: string | null | undefined): string {
 }
 
 export function buildOrderDeliveryEmailContent(input: OrderDeliveryEmailPayload) {
-  const badgeText = input.isPreviewSample ? "预览样例 · 订单已交付" : "订单已发货 · 交付完成";
+  const showFull = Boolean(input.includeFullContent);
+  const badgeText = input.isPreviewSample ? "预览样例 · 订单已完成" : "订单已完成 · 已发货";
   const subjectPrefix = input.isPreviewSample ? "【发卡邮件效果预览】" : "【简联 Jianlian】";
-  const subject = `${subjectPrefix}您的订单 ${input.orderNo} 已发货，点击安全短链查收卡密`;
+  const subject = showFull
+    ? `${subjectPrefix}您的订单 ${input.orderNo} 已发货，请查收发货内容`
+    : `${subjectPrefix}您的订单 ${input.orderNo} 已发货，点击安全短链查收卡密`;
 
   const itemsHtml = input.items
     .map((item) => {
@@ -79,15 +84,16 @@ export function buildOrderDeliveryEmailContent(input: OrderDeliveryEmailPayload)
   const previewHtml = input.deliveryPreviews
     .map((entry, idx) => {
       const noteHtml = entry.deliveryNote
-        ? `<div style="margin-top:6px;font-size:12px;color:#64748b;">使用说明：${escapeHtml(entry.deliveryNote)}</div>`
+        ? `<div style="margin-top:8px;padding-top:8px;border-top:1px dashed #e2e8f0;font-size:12px;color:#475569;line-height:1.6;"><strong>使用说明：</strong>${escapeHtml(entry.deliveryNote)}</div>`
         : "";
+      const displayText = showFull && entry.fullContent ? entry.fullContent : entry.maskedContent;
       return `
         <div style="margin-top:${idx === 0 ? "0" : "10px"};padding:12px 14px;border-radius:10px;background:#ffffff;border:1px solid #e2e8f0;">
           <div style="font-size:11px;font-weight:600;color:#64748b;letter-spacing:0.4px;text-transform:uppercase;">
-            交付凭证 #${idx + 1}${entry.productName ? ` · ${escapeHtml(entry.productName)}` : ""}
+            ${showFull ? "发货内容" : "交付凭证"} #${idx + 1}${entry.productName ? ` · ${escapeHtml(entry.productName)}` : ""}
           </div>
-          <div style="margin-top:6px;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:14px;font-weight:600;color:#0f172a;letter-spacing:0.6px;">
-            ${escapeHtml(entry.maskedContent)}
+          <div style="margin-top:6px;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:13.5px;font-weight:600;color:#0f172a;line-height:1.6;white-space:pre-wrap;word-break:break-all;">
+            ${escapeHtml(displayText)}
           </div>
           ${noteHtml}
         </div>`;
@@ -152,9 +158,9 @@ export function buildOrderDeliveryEmailContent(input: OrderDeliveryEmailPayload)
           <tr>
             <td style="padding:16px 28px;">
               <div style="padding:20px;border-radius:16px;background:linear-gradient(180deg,#eff6ff 0%,#f8fbff 100%);border:1px solid #bfdbfe;">
-                <div style="font-size:14px;font-weight:700;color:#1e3a8a;">🔐 安全卡密与查单直达通道</div>
+                <div style="font-size:14px;font-weight:700;color:#1e3a8a;">${showFull ? "📦 您的发货内容与查单通道" : "🔐 安全卡密与查单直达通道"}</div>
                 <div style="margin-top:6px;font-size:12.5px;color:#475569;line-height:1.6;">
-                  为防止邮件转发导致卡密泄露，正文仅展示脱敏摘要。点击下方专属加密短链即可在官网秒开完整卡密（有效期内免登录，支持一键复制）。
+                  ${showFull ? "以下为您本次订单的完整发货内容，请妥善保存；也可随时通过下方专属短链在官网免登录查单。" : "为防止邮件转发导致卡密泄露，正文仅展示脱敏摘要。点击下方专属加密短链即可在官网秒开完整卡密（有效期内免登录，支持一键复制）。"}
                 </div>
 
                 ${previewHtml ? `<div style="margin-top:14px;">${previewHtml}</div>` : ""}
@@ -211,6 +217,19 @@ export function buildOrderDeliveryEmailContent(input: OrderDeliveryEmailPayload)
 </body>
 </html>`;
 
+  const fullContentLines = showFull
+    ? [
+        "",
+        "发货内容：",
+        ...input.deliveryPreviews.map((entry, idx) => {
+          const header = `[#${idx + 1}${entry.productName ? ` ${entry.productName}` : ""}]`;
+          const bodyText = entry.fullContent || entry.maskedContent;
+          const noteLine = entry.deliveryNote ? `\n使用说明：${entry.deliveryNote}` : "";
+          return `${header}\n${bodyText}${noteLine}`;
+        }),
+      ]
+    : [];
+
   const text = [
     subject,
     "",
@@ -222,6 +241,7 @@ export function buildOrderDeliveryEmailContent(input: OrderDeliveryEmailPayload)
     ...input.items.map(
       (i) => `- ${i.productName}${i.skuTitle ? ` (${i.skuTitle})` : ""} x${i.quantity} ${formatMoney(i.lineTotal, input.currency)}`
     ),
+    ...fullContentLines,
     "",
     `一键查看完整卡密（30 天有效）：${input.queryUrl}`,
     `安全查单凭证：${input.queryToken}`,
@@ -263,8 +283,9 @@ function isUsableEmail(email: string | null | undefined): email is string {
 
 export async function sendOrderDeliveryEmail(
   service: SupabaseClient,
-  orderId: string
-): Promise<{ sent: boolean; reason?: string }> {
+  orderId: string,
+  options?: { includeFullContent?: boolean; deliveryId?: string }
+): Promise<{ sent: boolean; recipientEmail?: string | null; reason?: string }> {
   try {
     const { data: order, error: orderErr } = await service
       .from("orders")
@@ -274,8 +295,8 @@ export async function sendOrderDeliveryEmail(
       .eq("id", orderId)
       .maybeSingle();
 
-    if (orderErr || !order) return { sent: false, reason: "order_not_found" };
-    if (order.payment_status !== "paid") return { sent: false, reason: "order_not_paid" };
+    if (orderErr || !order) return { sent: false, recipientEmail: null, reason: "order_not_found" };
+    if (order.payment_status !== "paid") return { sent: false, recipientEmail: null, reason: "order_not_paid" };
 
     const deliveries = (Array.isArray(order.order_deliveries) ? order.order_deliveries : []) as Array<{
       id?: string;
@@ -285,7 +306,7 @@ export async function sendOrderDeliveryEmail(
       delivered_at?: string | null;
     }>;
     const deliveredRows = deliveries.filter((d) => d.delivery_status === "delivered");
-    if (!deliveredRows.length) return { sent: false, reason: "no_delivered_rows" };
+    if (!deliveredRows.length) return { sent: false, recipientEmail: null, reason: "no_delivered_rows" };
 
     const secretByDeliveryId = new Map<string, string>();
     const deliveredIds = deliveredRows.map((d) => String(d.id ?? "").trim()).filter(Boolean);
@@ -311,7 +332,7 @@ export async function sendOrderDeliveryEmail(
       if (isUsableEmail(authEmail)) recipient = authEmail.trim().toLowerCase();
     }
 
-    if (!recipient) return { sent: false, reason: "no_valid_recipient_email" };
+    if (!recipient) return { sent: false, recipientEmail: null, reason: "no_valid_recipient_email" };
 
     const items = (Array.isArray(order.order_items) ? order.order_items : []) as Array<{
       id?: string;
@@ -331,6 +352,7 @@ export async function sendOrderDeliveryEmail(
       hour12: false,
     });
 
+    const includeFullContent = Boolean(options?.includeFullContent);
     const content = buildOrderDeliveryEmailContent({
       orderNo: String(order.order_no),
       totalAmount: Number(order.total_amount ?? 0),
@@ -342,14 +364,23 @@ export async function sendOrderDeliveryEmail(
         quantity: Number(item.quantity ?? 1),
         lineTotal: Number(item.line_total ?? 0),
       })),
-      deliveryPreviews: deliveredRows.slice(0, 6).map((d) => ({
-        productName: d.order_item_id ? itemNameById.get(String(d.order_item_id)) ?? null : null,
-        maskedContent: maskDeliverySnippet(d.id ? secretByDeliveryId.get(String(d.id)) ?? null : null),
-        deliveryNote: d.delivery_note ? String(d.delivery_note) : null,
-      })),
+      deliveryPreviews: deliveredRows.slice(0, 6).map((d) => {
+        const rawSecret = d.id ? secretByDeliveryId.get(String(d.id)) ?? null : null;
+        return {
+          productName: d.order_item_id ? itemNameById.get(String(d.order_item_id)) ?? null : null,
+          maskedContent: maskDeliverySnippet(rawSecret),
+          fullContent: includeFullContent ? rawSecret : null,
+          deliveryNote: d.delivery_note ? String(d.delivery_note) : null,
+        };
+      }),
       queryUrl: url,
       queryToken: token,
+      includeFullContent,
     });
+
+    const idempotencyKey = options?.deliveryId
+      ? `order-delivered:${order.id}:manual:${options.deliveryId}`
+      : `order-delivered:${order.id}:${deliveredRows.length}`;
 
     const res = await sendEmail({
       to: recipient,
@@ -359,12 +390,12 @@ export async function sendOrderDeliveryEmail(
       templateCode: "order_delivered",
       businessType: "order",
       businessId: String(order.id),
-      idempotencyKey: `order-delivered:${order.id}:${deliveredRows.length}`,
+      idempotencyKey,
     });
 
-    return { sent: res.status === "sent", reason: res.errorCode ?? undefined };
+    return { sent: res.status === "sent", recipientEmail: recipient, reason: res.errorCode ?? undefined };
   } catch (err) {
     console.error("[OrderDeliveryEmail] send failed", err instanceof Error ? err.message : String(err));
-    return { sent: false, reason: "unexpected_error" };
+    return { sent: false, recipientEmail: null, reason: "unexpected_error" };
   }
 }

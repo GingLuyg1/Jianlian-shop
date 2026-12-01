@@ -32,7 +32,11 @@ import {
 } from "@/lib/payments/recharge-rate.mjs";
 import { cn } from "@/lib/utils";
 import { openPublicSupport } from "@/lib/support/open-public-support";
-import { estimateExternalBuyerFee } from "@/lib/payments/online-payment-policy.mjs";
+import {
+  estimateExternalBuyerFee,
+  isOnlineCnyGrossOverLimit,
+  ONLINE_CNY_MAXIMUM,
+} from "@/lib/payments/online-payment-policy.mjs";
 import { rechargeCreditedCny, rechargeDisplayNumber } from "@/lib/account/record-presentation";
 import RechargeEmptyState from "@/components/account/RechargeEmptyState";
 import RecordLoginState from "@/components/account/RecordLoginState";
@@ -75,10 +79,11 @@ function sanitizeRechargeReturnTo(raw: string | null | undefined): string {
 }
 
 const CHANNEL_PRESENTATION = [
-  { code: "alipay", name: "支付宝", description: "即时到账·无最低限额", icon: "/assets/alipay-icon.jpg" },
-  { code: "wechat", name: "微信支付", description: "即时到账·无最低限额", icon: "/assets/wechat-pay-icon.jpg" },
-  { code: "usdt_bep20", name: "USDT BEP20", description: "即时到账·无最低限额", icon: "/assets/usdt-bep20-icon.jpg" },
-  { code: "usdt_trc20", name: "USDT TRC20", description: "即时到账·无最低限额", icon: "/assets/usdt-trc20-icon.jpg" },
+  { code: "alipay", name: "支付宝", description: "即时到账·单笔上限 ¥500", icon: "/assets/alipay-icon.jpg" },
+  { code: "alipay_invoice", name: "支付宝开票", description: "8%手续费·单笔上限 ¥500", icon: "/assets/alipay-icon.jpg" },
+  { code: "wechat", name: "微信支付", description: "即时到账·单笔上限 ¥500", icon: "/assets/wechat-pay-icon.jpg" },
+  { code: "usdt_bep20", name: "USDT BEP20", description: "即时到账·无上限", icon: "/assets/usdt-bep20-icon.jpg" },
+  { code: "usdt_trc20", name: "USDT TRC20", description: "即时到账·无上限", icon: "/assets/usdt-trc20-icon.jpg" },
 ] as const;
 
 export default function AccountRechargeContent() {
@@ -132,18 +137,42 @@ export default function AccountRechargeContent() {
   const hasValidAmount = isUsdtCnyRecharge
     ? Boolean(requestedCnyAmount && expectedUsdtAmount && dailyRate && reachesMin)
     : Boolean(summary && summary.amount > 0 && reachesMin);
-  const maximumAmount = selectedChannel?.maximumAmount;
-  const channelOverLimit = Boolean(summary && typeof maximumAmount === "number"
-    && Number.isFinite(maximumAmount) && summary.payableAmount > maximumAmount);
+  const isFiatOnlineChannel = Boolean(
+    selectedChannel && !isUsdtCnyRecharge && selectedChannel.currency === "CNY"
+  );
+  const maximumAmount = isFiatOnlineChannel ? ONLINE_CNY_MAXIMUM : selectedChannel?.maximumAmount;
+  const maxPrincipalForGrossCap = selectedChannel?.code === "alipay_invoice" ? "462.32" : "485.44";
+  const externalBuyerFee = selectedChannel && !isUsdtCnyRecharge && selectedChannel.currency === "CNY"
+    && ["snpay", "liuhaoyi"].includes(selectedChannel.provider) && selectedChannel.providerExternalFeeDisclosure
+    ? estimateExternalBuyerFee(amountText, selectedChannel.feeRate) : null;
+  const channelOverLimit = Boolean(
+    isFiatOnlineChannel
+      ? (summary && summary.amount > 0 && isOnlineCnyGrossOverLimit(amountText, selectedChannel?.feeRate ?? 0))
+      : (summary && typeof maximumAmount === "number" && Number.isFinite(maximumAmount) && summary.payableAmount > maximumAmount)
+  );
   // Allow the primary button to explain the limit; createRecharge returns
   // before fetch when over-limit. Never silently leave an unusable button.
   const canSubmit = Boolean(selectedChannel?.enabled && hasValidAmount && !isSubmitting);
-  const externalBuyerFee = selectedChannel && !isUsdtCnyRecharge && selectedChannel.currency === "CNY"
-    && ["snpay", "liuhaoyi"].includes(selectedChannel.provider) && selectedChannel.providerExternalFeeDisclosure
-    ? estimateExternalBuyerFee(amountText) : null;
   const summaryReady = Boolean(selectedChannel && (isUsdtCnyRecharge ? requestedCnyAmount && expectedUsdtAmount && dailyRate : summary && summary.amount > 0));
-  const feeDisplay = !summaryReady ? "/" : isUsdtCnyRecharge ? "0" : externalBuyerFee && summary?.fee === 0 ? `¥${externalBuyerFee.buyerFeeEstimate}` : summary ? formatPaymentAmount(summary.fee, selectedChannel!.currency) : "/";
-  const payableDisplay = !summaryReady ? "/" : isUsdtCnyRecharge ? `${expectedUsdtAmount} USDT` : externalBuyerFee && summary?.fee === 0 ? `¥${externalBuyerFee.cashierTotalEstimate}` : summary ? formatPaymentAmount(summary.payableAmount, selectedChannel!.currency) : "/";
+  const isInvoiceChannel = selectedChannel?.code === "alipay_invoice";
+  const feeDisplay = !summaryReady
+    ? "/"
+    : isUsdtCnyRecharge
+      ? "0"
+      : externalBuyerFee
+        ? `¥${isInvoiceChannel ? externalBuyerFee.totalFeeEstimate : externalBuyerFee.buyerFeeEstimate}`
+        : summary
+          ? formatPaymentAmount(summary.fee, selectedChannel!.currency)
+          : "/";
+  const payableDisplay = !summaryReady
+    ? "/"
+    : isUsdtCnyRecharge
+      ? `${expectedUsdtAmount} USDT`
+      : externalBuyerFee
+        ? `¥${externalBuyerFee.cashierTotalEstimate}`
+        : summary
+          ? formatPaymentAmount(summary.payableAmount, selectedChannel!.currency)
+          : "/";
   const arrivalDisplay = !summaryReady ? "/" : isUsdtCnyRecharge ? formatPaymentAmount(Number(requestedCnyAmount), "CNY") : summary ? formatPaymentAmount(summary.arrivalAmount, selectedChannel!.currency) : "/";
 
   const loadRecords = useCallback(async (page: number, force = false) => {
@@ -360,8 +389,8 @@ export default function AccountRechargeContent() {
                 <div className="mt-3 grid grid-cols-2 gap-2.5 text-xs leading-5 text-slate-500 sm:mt-4 sm:gap-3 xl:grid-cols-4">
                   <Notice icon={FileText} title="付款说明"><span className="block">收款页无法显示，请关闭代理后重试。</span><span className="block">二维码超限，请关闭支付页重新获取。</span></Notice>
                   <Notice icon={WalletCards} title="到账与异常"><span className="block">支付成功后，等待1分钟再刷新页面。</span><span className="block">未到账，请发付款截图及用户名给客服。</span></Notice>
-                  <Notice icon={Coins} title="单笔限制"><span className="block">单笔超 ¥1000 建议分单或用 USDT。</span><span className="block">超额请联系客服，USDT无限制。</span></Notice>
-                  <Notice icon={Clock3} title="费用说明"><span className="block">支付宝 / 微信：手续费 3%</span><span className="block">USDT (BEP20 / TRC20)：无手续费</span></Notice>
+                  <Notice icon={Coins} title="单笔限制"><span className="block">微信/支付宝/开票：单笔上限 ¥500（含手续费）。</span><span className="block">超额请拆笔充值或用 USDT（无上限）。</span></Notice>
+                  <Notice icon={Clock3} title="费用说明"><span className="block">支付宝/微信：3% · 支付宝开票：8%</span><span className="block">USDT (BEP20 / TRC20)：无手续费</span></Notice>
                 </div>
               </CardContent>
             </Card>
@@ -441,7 +470,7 @@ export default function AccountRechargeContent() {
                             {item.name}
                           </span>
                           <span className="mt-1 block whitespace-nowrap text-[12px] leading-[18px] text-muted-foreground">
-                            即时到账·无最低限额{disabled ? " · 未开放" : ""}
+                            {item.description}{disabled ? " · 未开放" : ""}
                           </span>
                         </span>
                       </div>
@@ -476,9 +505,9 @@ export default function AccountRechargeContent() {
                     {isUsdtCnyRecharge ? `当前渠道最低充值金额需折合不少于 ${selectedChannel?.minimumAmount ?? 1} USDT。` : <>当前方式最低充值金额为 {selectedChannel ? formatPaymentAmount(selectedChannel.minimumAmount, selectedChannel.currency) : "—"}。</>}
                   </p>
                 ) : null}
-                {!isUsdtCnyRecharge && legacyChannelAmount > 1000 ? (
-                  <p className="mt-2 text-xs text-amber-700">
-                    单笔充值超过 ¥1000 建议分笔充值或切换为 USDT 渠道（BEP20 / TRC20，无上限、免手续费）。
+                {isFiatOnlineChannel && !channelOverLimit ? (
+                  <p className="mt-2 text-xs text-slate-500">
+                    单笔上限 ¥500（含手续费{isInvoiceChannel ? "，当前通道单笔最高可充约 ¥462.32 本金" : "，当前通道单笔最高可充约 ¥485.44 本金"}），大额建议切换 USDT（无上限、免手续费）。
                   </p>
                 ) : null}
                 {channelOverLimit ? (
@@ -487,7 +516,7 @@ export default function AccountRechargeContent() {
                     className="mt-2 text-left text-xs text-red-600 underline-offset-2 hover:underline"
                     onClick={() => setAmountLimitDialogOpen(true)}
                   >
-                    当前方式单笔最高支持 {selectedChannel && typeof maximumAmount === "number" ? formatPaymentAmount(maximumAmount, selectedChannel.currency) : "—"}，点击联系客服处理。
+                    单笔含手续费金额已超过 ¥500 上限，请拆笔充值、降低金额或切换 USDT 渠道。
                   </button>
                 ) : null}
 
@@ -504,7 +533,17 @@ export default function AccountRechargeContent() {
 
                 <div data-testid="recharge-summary" className="mt-4 flex flex-col gap-5 rounded-2xl bg-gradient-to-r from-orange-50/80 to-orange-50/40 p-4 xl:flex-row xl:items-center xl:justify-between">
                   <div className="grid min-w-0 flex-1 grid-cols-3 divide-x divide-orange-200/60 text-xs text-slate-500">
-                    <SummaryItem icon={FileText} label={externalBuyerFee && summary?.fee === 0 ? "平台手续费（3%）" : "手续费"} value={feeDisplay} />
+                    <SummaryItem
+                      icon={FileText}
+                      label={
+                        isInvoiceChannel
+                          ? "综合手续费（约 8%）"
+                          : externalBuyerFee && summary?.fee === 0
+                            ? "平台手续费（3%）"
+                            : "手续费"
+                      }
+                      value={feeDisplay}
+                    />
                     <SummaryItem icon={Clock3} label="预计应付" value={payableDisplay} />
                     <SummaryItem icon={WalletCards} label="预计到账金额" value={arrivalDisplay} />
                   </div>
@@ -546,15 +585,15 @@ export default function AccountRechargeContent() {
       <Dialog open={amountLimitDialogOpen} onOpenChange={setAmountLimitDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>单笔支付金额超限</DialogTitle>
+            <DialogTitle>单笔支付金额超过 ¥500</DialogTitle>
           </DialogHeader>
           <p className="text-sm leading-6 text-muted-foreground">
-            支付宝/微信单笔支付金额大于1000元，请联系人工客服处理。
+            微信、支付宝及支付宝开票单笔充值上限为 ¥500（含手续费）。请拆笔充值、调整金额至单笔上限以内，或切换为 USDT（BEP20 / TRC20，无上限、免手续费）。
           </p>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button variant="outline" onClick={() => setAmountLimitDialogOpen(false)}>取消</Button>
             <Button variant="outline" onClick={() => { setAmountLimitDialogOpen(false); openPublicSupport(); }}>联系客服</Button>
-            <Button onClick={() => { if (typeof maximumAmount === "number") setAmountText(String(maximumAmount)); clientRequestIdRef.current = null; setAmountLimitDialogOpen(false); }}>改为上限金额</Button>
+            <Button onClick={() => { setAmountText(isFiatOnlineChannel ? maxPrincipalForGrossCap : String(maximumAmount ?? 500)); clientRequestIdRef.current = null; setAmountLimitDialogOpen(false); }}>改为上限金额</Button>
           </div>
         </DialogContent>
       </Dialog>

@@ -308,7 +308,6 @@ export default function AdminOrdersPage() {
               <option value="pending_payment">待支付</option>
               <option value="paid">已支付</option>
               <option value="processing">处理中</option>
-              <option value="delivered">已交付</option>
               <option value="completed">已完成</option>
               <option value="cancelled">已取消</option>
               <option value="refunded">已退款</option>
@@ -688,9 +687,9 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
   const availableActions = useMemo(() => {
     const transitions: Record<OrderStatus, OrderStatus[]> = {
       pending_payment: ["cancelled", "failed"],
-      paid: ["processing", "delivered", "completed", "cancelled"],
-      processing: ["delivered", "completed", "cancelled", "failed"],
-      delivered: ["completed"],
+      paid: ["processing", "completed", "cancelled"],
+      processing: ["completed", "cancelled", "failed"],
+      delivered: [],
       completed: [],
       cancelled: [],
       expired: [],

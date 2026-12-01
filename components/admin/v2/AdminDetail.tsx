@@ -99,9 +99,9 @@ export function AdminDetailDrawer({
   return (
     <DialogPrimitive.Root open modal onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-slate-950/30" />
+        <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-slate-950/30" />
         <DialogPrimitive.Content
-          className={cn(v2Styles.scope, glass.detailDrawer, "fixed inset-y-0 right-0 z-[60] isolate flex h-[100dvh] w-full max-w-[820px] flex-col overflow-hidden border-l border-[var(--admin-v2-border)] bg-white shadow-xl focus:outline-none", className)}
+          className={cn(v2Styles.scope, glass.detailDrawer, "fixed inset-y-0 right-0 z-[45] isolate flex h-[100dvh] w-full max-w-[820px] flex-col overflow-hidden border-l border-[var(--admin-v2-border)] bg-white shadow-xl focus:outline-none", className)}
           onOpenAutoFocus={(event) => {
             event.preventDefault();
             closeButtonRef.current?.focus();

@@ -1,0 +1,197 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { generateKeyPairSync } from "node:crypto";
+
+import {
+  ALIPAY_INVOICE_SITE_FEE_RATE,
+  ONLINE_CNY_MAXIMUM,
+  calculateSiteFeeBreakdown,
+  estimateExternalBuyerFee,
+  expectedSiteFeeRateForChannel,
+  isOnlineCnyGrossOverLimit,
+  isOnlineFiatChannel,
+} from "../../lib/payments/online-payment-policy.mjs";
+import {
+  createSnpayClient,
+  createSnpaySignature,
+  snpayChannelForType,
+  snpayTypeForChannel,
+} from "../../lib/payments/providers/snpay-core.mjs";
+import {
+  snpayCandidateReason,
+  snpayOrderParentReason,
+} from "../../lib/payments/snpay-reconciliation-policy.mjs";
+import {
+  isKnownPaymentChannelCode,
+  PAYMENT_PROVIDER_CHANNEL_SUPPORT,
+} from "../../lib/payments/manual-channel-readiness.mjs";
+
+const read = (rel) => readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8");
+
+test("online CNY policy enforces ¥500 gross limit (including site 5% + SNPay 3%)", () => {
+  assert.equal(ONLINE_CNY_MAXIMUM, 500);
+  assert.equal(ALIPAY_INVOICE_SITE_FEE_RATE, 0.05);
+  assert.equal(isOnlineFiatChannel("alipay_invoice"), true);
+  assert.equal(isOnlineFiatChannel("alipay"), true);
+  assert.equal(isOnlineFiatChannel("wechat_pay"), true);
+  assert.equal(isOnlineFiatChannel("usdt_bep20"), false);
+  assert.equal(isOnlineFiatChannel("balance"), false);
+
+  assert.equal(expectedSiteFeeRateForChannel("alipay_invoice"), 0.05);
+  assert.equal(expectedSiteFeeRateForChannel("alipay"), 0);
+  assert.equal(expectedSiteFeeRateForChannel("wechat"), 0);
+
+  // ¥100 principal on alipay_invoice: site 5% = ¥5.00, apiPayable = ¥105.00, SNPay 3% = ¥3.15, gross = ¥108.15
+  const breakdown = calculateSiteFeeBreakdown("100.00", 0.05);
+  assert.equal(breakdown.siteFee, "5.00");
+  assert.equal(breakdown.apiPayable, "105.00");
+
+  const estimate = estimateExternalBuyerFee("100.00", 0.05);
+  assert.equal(estimate.principal, "100.00");
+  assert.equal(estimate.siteFee, "5.00");
+  assert.equal(estimate.apiPayable, "105.00");
+  assert.equal(estimate.buyerFeeEstimate, "3.15");
+  assert.equal(estimate.totalFeeEstimate, "8.15");
+  assert.equal(estimate.cashierTotalEstimate, "108.15");
+  assert.equal(estimate.creditPrincipal, "100.00");
+
+  // Gross cap boundary: alipay_invoice max principal is 462.32 (gross = 500.00); 462.33 -> 500.01 over limit
+  assert.equal(isOnlineCnyGrossOverLimit("462.32", 0.05), false);
+  assert.equal(isOnlineCnyGrossOverLimit("462.33", 0.05), true);
+
+  // Gross cap boundary: regular alipay/wechat max principal is 485.44 (gross = 500.00); 485.45 -> 500.01 over limit
+  assert.equal(isOnlineCnyGrossOverLimit("485.44", 0), false);
+  assert.equal(isOnlineCnyGrossOverLimit("485.45", 0), true);
+  assert.equal(isOnlineCnyGrossOverLimit("500.00", 0), true);
+});
+
+test("SNPay maps alipay_invoice to upstream type=alipay and verifies callbacks cleanly", () => {
+  assert.equal(isKnownPaymentChannelCode("alipay_invoice"), true);
+  assert.ok(PAYMENT_PROVIDER_CHANNEL_SUPPORT.snpay.includes("alipay_invoice"));
+  assert.equal(snpayTypeForChannel("alipay_invoice"), "alipay");
+  assert.equal(snpayChannelForType("alipay", "alipay_invoice"), "alipay_invoice");
+  assert.equal(snpayChannelForType("alipay", "alipay"), "alipay");
+  assert.equal(snpayChannelForType("wxpay", "alipay_invoice"), "wechat");
+
+  const merchantKeys = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const platformKeys = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const nowMs = 1_760_000_000_000;
+  const client = createSnpayClient({
+    merchantId: "1041",
+    apiBaseUrl: "https://api.snpay.cn",
+    merchantPrivateKey: merchantKeys.privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+    platformPublicKey: platformKeys.publicKey.export({ type: "spki", format: "pem" }).toString(),
+    now: () => nowMs,
+  });
+
+  const payload = {
+    pid: "1041",
+    type: "alipay",
+    out_trade_no: "PS20261201INV001",
+    trade_no: "SN20261201999",
+    money: "105.00",
+    trade_status: "TRADE_SUCCESS",
+    endtime: "2026-12-01 20:55:00",
+    timestamp: String(Math.floor(nowMs / 1000)),
+    sign_type: "RSA",
+  };
+  const sign = createSnpaySignature(
+    payload,
+    platformKeys.privateKey.export({ type: "pkcs8", format: "pem" }).toString()
+  );
+  const rawBody = new URLSearchParams({ ...payload, sign }).toString();
+
+  assert.equal(client.verifyCallback(rawBody, { channelCode: "alipay_invoice" }), true);
+  assert.equal(client.verifyCallback(rawBody, { channelCode: "wechat" }), false);
+
+  const parsed = client.parseCallback(rawBody, { channelCode: "alipay_invoice" });
+  assert.equal(parsed.channelCode, "alipay_invoice");
+  assert.equal(parsed.amount, 105);
+  assert.equal(parsed.paid, true);
+});
+
+test("SNPay reconciliation accepts alipay_invoice with exact 5% site fee and <= 500 cap", () => {
+  const nowMs = Date.parse("2026-12-01T13:00:00Z");
+  const session = {
+    provider: "snpay",
+    channel_code: "alipay_invoice",
+    business_type: "order",
+    business_id: "ord-1",
+    business_no: "JL20261201001",
+    user_id: "usr-1",
+    session_no: "PS001",
+    provider_order_no: "SN001",
+    status: "pending",
+    currency: "CNY",
+    fee_amount: 5,
+    payable_amount: 105,
+    created_at: "2026-12-01T12:55:00Z",
+    expires_at: "2026-12-01T13:10:00Z",
+    last_synced_at: null,
+  };
+  assert.equal(snpayCandidateReason(session, nowMs), null);
+
+  const order = {
+    id: "ord-1",
+    order_no: "JL20261201001",
+    user_id: "usr-1",
+    currency: "CNY",
+    payment_method: "alipay_invoice",
+    total_amount: 100,
+    status: "pending_payment",
+    payment_status: "unpaid",
+    reservation_released_at: null,
+    created_at: "2026-12-01T12:54:50Z",
+    payment_expires_at: "2026-12-01T13:10:00Z",
+  };
+  assert.equal(snpayOrderParentReason(session, order), null);
+
+  // Tampered fee_amount must fail closed
+  assert.equal(
+    snpayOrderParentReason({ ...session, fee_amount: 0, payable_amount: 100 }, order),
+    "order_frozen_context_invalid"
+  );
+  // Over ¥500 cap must fail closed
+  assert.equal(
+    snpayOrderParentReason(
+      { ...session, fee_amount: 25, payable_amount: 525 },
+      { ...order, total_amount: 500 }
+    ),
+    "order_frozen_context_invalid"
+  );
+});
+
+test("UI & security source contracts: mobile dropdown pinned, admin dialog above drawer, AML undisclosed on recharge", () => {
+  const checkout = read("app/checkout/page.tsx");
+  assert.match(checkout, /if \(!paymentDropdownOpen \|\| isMobile\) return;/);
+  assert.doesNotMatch(checkout, /document\.addEventListener\("touchstart", handlePointerDown\)/);
+  assert.match(checkout, /alipay_invoice/);
+  assert.match(checkout, /单笔支付金额超过 ¥500/);
+  assert.match(checkout, /请拆单支付/);
+  assert.doesNotMatch(checkout, /orderAmount > 1000/);
+
+  const recharge = read("components/account/AccountRechargeContent.tsx");
+  assert.match(recharge, /alipay_invoice/);
+  assert.match(recharge, /单笔上限 ¥500（含手续费）/);
+  assert.doesNotMatch(recharge, /洗钱|高频拆单|一周累计|多号同 IP/);
+
+  const drawer = read("components/admin/v2/AdminDetail.tsx");
+  const dialog = read("components/ui/dialog.tsx");
+  assert.match(drawer, /z-\[45\]/);
+  assert.match(dialog, /z-\[70\]/);
+
+  const risk = read("lib/risk/risk-service.ts");
+  assert.match(risk, /账号高频拆单充值，联系客服处理解决/);
+  assert.match(risk, /AML_FIAT_STRUCTURING_BURST/);
+  assert.match(risk, /AML_FIAT_NEW_ACCOUNT_DAILY_LIMIT/);
+  assert.match(risk, /AML_FIAT_WEEKLY_CUMULATIVE_LIMIT/);
+  assert.match(risk, /AML_FIAT_SHARED_IP_MULTI_ACCOUNT/);
+  assert.match(risk, /AML_FIAT_UNPAID_BURST/);
+
+  const payment = read("app/payment/page.tsx");
+  assert.match(payment, /实时监听链上转账中/);
+  assert.match(payment, /唯一识别尾数/);
+  assert.match(payment, /防丢币提醒/);
+  assert.match(payment, /我已完成转账，立即查账/);
+});

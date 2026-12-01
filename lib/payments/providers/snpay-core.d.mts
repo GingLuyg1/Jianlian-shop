@@ -23,7 +23,7 @@ export function verifySnpaySignedPayload(
   options?: { now?: number; maxClockSkewSeconds?: number },
 ): boolean;
 export function snpayTypeForChannel(channel: PaymentChannelCode): "alipay" | "wxpay";
-export function snpayChannelForType(value: unknown): "alipay" | "wechat" | null;
+export function snpayChannelForType(value: unknown, expectedChannel?: PaymentChannelCode): "alipay" | "alipay_invoice" | "wechat" | null;
 export function normalizeSnpayPaidAt(value: unknown): string | null;
 export function parseSnpayCallbackBody(rawBody: unknown): Record<string, unknown>;
 export function selectSnpayPaymentArtifact(payload: Record<string, unknown>): Record<string, unknown>;

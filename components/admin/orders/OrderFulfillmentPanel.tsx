@@ -1,17 +1,26 @@
 ﻿"use client";
 
 import { useMemo, useRef, useState } from "react";
+import { Loader2, Mail, Send } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import type { OrderRecord } from "@/lib/orders/order-types";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import type { OrderItemRecord, OrderRecord } from "@/lib/orders/order-types";
 import {
   computeOrderFulfillmentStatus,
   getOrderFulfillmentStatusLabel,
   getOrderItemDeliveryStatusLabel,
   getOrderItemDeliveryTypeLabel,
-  normalizeOrderItemDeliveryType,
   summarizeFulfillmentItems,
 } from "@/lib/orders/order-fulfillment-status";
 
@@ -34,9 +43,9 @@ export default function OrderFulfillmentPanel({
   order: OrderRecord;
   onReload: () => Promise<void>;
 }) {
-  const [activeItemId, setActiveItemId] = useState("");
-  const [contentByItem, setContentByItem] = useState<Record<string, string>>({});
-  const [noteByItem, setNoteByItem] = useState<Record<string, string>>({});
+  const [manualItem, setManualItem] = useState<OrderItemRecord | null>(null);
+  const [deliveryContent, setDeliveryContent] = useState("");
+  const [deliveryNote, setDeliveryNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [retryingAuto, setRetryingAuto] = useState(false);
   const submitLockRef = useRef(false);
@@ -47,18 +56,36 @@ export default function OrderFulfillmentPanel({
     [order.order_deliveries, order.order_items]
   );
   const aggregateStatus = computeOrderFulfillmentStatus(summaries);
+  const isOrderDeliverable =
+    order.payment_status === "paid" &&
+    !["cancelled", "expired", "refunded", "failed"].includes(order.status);
+
+  const pendingItems = useMemo(
+    () =>
+      (order.order_items ?? []).filter((item) => {
+        const summary = summaries.find((entry) => entry.itemId === item.id);
+        return summary && summary.deliveryStatus !== "delivered" && summary.deliveryStatus !== "not_required";
+      }),
+    [order.order_items, summaries]
+  );
+
   const hasPendingAutoDelivery = useMemo(
     () =>
-      order.payment_status === "paid" &&
-      !["cancelled", "expired", "refunded", "failed"].includes(order.status) &&
+      isOrderDeliverable &&
       summaries.some(
         (item) =>
           item.deliveryType === "auto_delivery" &&
           item.deliveryStatus !== "delivered" &&
           item.deliveryStatus !== "not_required"
       ),
-    [order.payment_status, order.status, summaries]
+    [isOrderDeliverable, summaries]
   );
+
+  function openManualDialog(item: OrderItemRecord) {
+    setManualItem(item);
+    setDeliveryContent("");
+    setDeliveryNote("");
+  }
 
   async function retryAutoDelivery() {
     if (retryingAuto || retryLockRef.current) return;
@@ -88,37 +115,49 @@ export default function OrderFulfillmentPanel({
     }
   }
 
-  async function submitManualDelivery(itemId: string) {
-    if (saving || submitLockRef.current) return;
-    const content = (contentByItem[itemId] ?? "").trim();
-    const note = (noteByItem[itemId] ?? "").trim();
+  async function submitManualDelivery() {
+    if (!manualItem || saving || submitLockRef.current) return;
+    const content = deliveryContent.trim();
+    const note = deliveryNote.trim();
     if (!content) {
-      toast.error("请填写交付内容");
+      toast.error("请填写发货内容");
       return;
     }
-    if (!window.confirm("确认提交该订单项的人工交付内容？提交后当前版本不支持重复提交。")) return;
 
     submitLockRef.current = true;
     setSaving(true);
-    setActiveItemId(itemId);
     try {
-      const response = await fetch(`/api/admin/orders/${order.id}/items/${itemId}/deliver`, {
+      const response = await fetch(`/api/admin/orders/${order.id}/items/${manualItem.id}/deliver`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ delivery_content: content, delivery_note: note || null }),
       });
-      const result = (await response.json().catch(() => null)) as { error?: string } | null;
-      if (!response.ok) throw new Error(result?.error ?? "人工交付失败");
-      toast.success("订单项已交付");
-      setContentByItem((value) => ({ ...value, [itemId]: "" }));
-      setNoteByItem((value) => ({ ...value, [itemId]: "" }));
+      const result = (await response.json().catch(() => null)) as {
+        error?: string;
+        orderCompleted?: boolean;
+        emailSent?: boolean;
+        recipientEmail?: string | null;
+        emailReason?: string | null;
+      } | null;
+      if (!response.ok) throw new Error(result?.error ?? "手动发货失败");
+
+      if (result?.emailSent && result.recipientEmail) {
+        toast.success(`手动发货成功，发货内容已发送至 ${result.recipientEmail}（订单已完成）`);
+      } else if (result?.recipientEmail) {
+        toast.warning(`手动发货成功（订单已完成），但收货邮箱发送未完成：${result.emailReason || "请检查邮件服务"}`);
+      } else {
+        toast.success("手动发货成功（该订单未填写有效收货邮箱，客户可在订单中心查看）");
+      }
+
+      setManualItem(null);
+      setDeliveryContent("");
+      setDeliveryNote("");
       await onReload();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "人工交付失败");
+      toast.error(error instanceof Error ? error.message : "手动发货失败");
     } finally {
       submitLockRef.current = false;
       setSaving(false);
-      setActiveItemId("");
     }
   }
 
@@ -127,6 +166,19 @@ export default function OrderFulfillmentPanel({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
         <div className="font-semibold">订单项交付状态</div>
         <div className="flex flex-wrap items-center gap-2">
+          {isOrderDeliverable && pendingItems.length > 0 ? (
+            <Button
+              type="button"
+              size="sm"
+              className="bg-orange-600 text-white hover:bg-orange-700"
+              disabled={saving || retryingAuto}
+              data-testid="admin-order-manual-deliver-btn"
+              onClick={() => openManualDialog(pendingItems[0])}
+            >
+              <Send className="mr-1.5 h-3.5 w-3.5" />
+              手动发货
+            </Button>
+          ) : null}
           {hasPendingAutoDelivery ? (
             <Button
               type="button"
@@ -144,7 +196,7 @@ export default function OrderFulfillmentPanel({
         </div>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[900px] text-sm">
+        <table className="w-full min-w-[820px] text-sm">
           <thead className="bg-slate-50 text-xs text-slate-500">
             <tr>
               <th className="px-4 py-2 text-left">商品名称</th>
@@ -152,72 +204,143 @@ export default function OrderFulfillmentPanel({
               <th className="px-3 py-2 text-left">交付类型</th>
               <th className="px-3 py-2 text-left">交付状态</th>
               <th className="px-3 py-2 text-left">已交付</th>
-              <th className="px-3 py-2 text-left">待交付</th>
+              <th className="px-3 py-2 text-left">处理中</th>
               <th className="px-3 py-2 text-left">交付时间</th>
               <th className="px-3 py-2 text-left">失败原因</th>
+              <th className="px-3 py-2 text-right">操作</th>
             </tr>
           </thead>
           <tbody>
-            {summaries.map((item) => (
-              <tr key={item.itemId} className="border-t align-top">
-                <td className="px-4 py-3 font-medium text-slate-900">{item.productName}</td>
-                <td className="px-3 py-3">{item.quantity}</td>
-                <td className="px-3 py-3">{getOrderItemDeliveryTypeLabel(item.deliveryType)}</td>
-                <td className="px-3 py-3">
-                  <Badge variant="outline" className={statusClass(item.deliveryStatus)}>
-                    {getOrderItemDeliveryStatusLabel(item.deliveryStatus, item.deliveryType)}
-                  </Badge>
-                </td>
-                <td className="px-3 py-3">{item.deliveredQuantity}</td>
-                <td className="px-3 py-3">{item.pendingQuantity}</td>
-                <td className="px-3 py-3">{formatDate(item.deliveredAt)}</td>
-                <td className="px-3 py-3 text-slate-500">{item.failureReason || "—"}</td>
-              </tr>
-            ))}
+            {summaries.map((item) => {
+              const rawItem = (order.order_items ?? []).find((entry) => entry.id === item.itemId);
+              const completed = item.deliveryStatus === "delivered" || item.deliveryStatus === "not_required";
+              return (
+                <tr key={item.itemId} className="border-t align-middle">
+                  <td className="px-4 py-3 font-medium text-slate-900">{item.productName}</td>
+                  <td className="px-3 py-3">{item.quantity}</td>
+                  <td className="px-3 py-3">{getOrderItemDeliveryTypeLabel(item.deliveryType)}</td>
+                  <td className="px-3 py-3">
+                    <Badge variant="outline" className={statusClass(item.deliveryStatus)}>
+                      {getOrderItemDeliveryStatusLabel(item.deliveryStatus, item.deliveryType)}
+                    </Badge>
+                  </td>
+                  <td className="px-3 py-3">{item.deliveredQuantity}</td>
+                  <td className="px-3 py-3">{item.pendingQuantity}</td>
+                  <td className="px-3 py-3">{formatDate(item.deliveredAt)}</td>
+                  <td className="px-3 py-3 text-slate-500">{item.failureReason || "—"}</td>
+                  <td className="px-3 py-3 text-right">
+                    {!completed && isOrderDeliverable && rawItem ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 border-orange-300 bg-orange-50 px-2.5 text-xs font-medium text-orange-700 hover:bg-orange-100"
+                        disabled={saving || retryingAuto}
+                        onClick={() => openManualDialog(rawItem)}
+                      >
+                        手动发货
+                      </Button>
+                    ) : (
+                      <span className="text-xs text-slate-400">{completed ? "已完成" : "—"}</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
-      <div className="space-y-3 border-t p-4">
-        {(order.order_items ?? [])
-          .filter((item) => normalizeOrderItemDeliveryType(item.delivery_type) === "manual_delivery")
-          .map((item) => {
-            const summary = summaries.find((entry) => entry.itemId === item.id);
-            const completed = summary?.deliveryStatus === "delivered" || summary?.deliveryStatus === "not_required";
-            return (
-              <div key={item.id} className="rounded-lg border bg-slate-50 p-3">
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="font-medium text-slate-900">{item.product_name}</div>
-                    {item.sku_title ? (
-                      <div className="mt-0.5 text-xs text-slate-500">商品规格: {item.sku_title}</div>
-                    ) : null}
-                  </div>
-                  <Badge variant="outline" className={statusClass(summary?.deliveryStatus ?? "pending")}>{getOrderItemDeliveryStatusLabel(summary?.deliveryStatus, item.delivery_type)}</Badge>
-                </div>
-                <textarea
-                  value={contentByItem[item.id] ?? ""}
-                  onChange={(event) => setContentByItem((value) => ({ ...value, [item.id]: event.target.value }))}
-                  disabled={completed || saving}
-                  rows={4}
-                  className="w-full rounded-md border bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/30 disabled:bg-slate-100"
-                  placeholder="填写交付内容，不要在备注或审计日志中粘贴完整卡密"
-                />
-                <input
-                  value={noteByItem[item.id] ?? ""}
-                  onChange={(event) => setNoteByItem((value) => ({ ...value, [item.id]: event.target.value }))}
-                  disabled={completed || saving}
-                  className="mt-2 h-9 w-full rounded-md border bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-primary/30 disabled:bg-slate-100"
-                  placeholder="使用说明，可选"
-                />
-                <div className="mt-2 flex justify-end">
-                  <Button size="sm" disabled={completed || saving} onClick={() => submitManualDelivery(item.id)}>
-                    {completed ? "已交付" : saving && activeItemId === item.id ? "提交中..." : "提交交付"}
-                  </Button>
+
+      <Dialog
+        open={Boolean(manualItem)}
+        onOpenChange={(open) => {
+          if (!open && !saving) {
+            setManualItem(null);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-[540px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <Send className="h-4 w-4 text-orange-600" />
+              手动发货并发送至客户收货邮箱
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-500">
+              提交后将写入订单交付凭证、自动把完整发货内容发送至客户收货邮箱，并将订单更新为「已完成」。
+            </DialogDescription>
+          </DialogHeader>
+
+          {manualItem ? (
+            <div className="space-y-4 py-1">
+              <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 text-xs">
+                <div className="font-semibold text-slate-900">{manualItem.product_name}</div>
+                {manualItem.sku_title ? (
+                  <div className="mt-1 text-slate-500">商品规格：{manualItem.sku_title}</div>
+                ) : null}
+                <div className="mt-2 flex items-center gap-1.5 text-slate-700">
+                  <Mail className="h-3.5 w-3.5 text-orange-600" />
+                  <span>客户收货邮箱：</span>
+                  <span className="font-medium text-slate-900">
+                    {order.customer_email || "（订单未填写接收邮箱，将尝试使用账号邮箱）"}
+                  </span>
                 </div>
               </div>
-            );
-          })}
-      </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="manual-delivery-content" className="text-xs font-medium text-slate-700">
+                  发货内容（必填，如账号密码 / 卡密 / 兑换码 / 激活链接）
+                </Label>
+                <textarea
+                  id="manual-delivery-content"
+                  value={deliveryContent}
+                  onChange={(event) => setDeliveryContent(event.target.value)}
+                  disabled={saving}
+                  rows={5}
+                  autoFocus
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100 disabled:bg-slate-100"
+                  placeholder="请输入要发给客户的完整发货内容（支持多行）..."
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="manual-delivery-note" className="text-xs font-medium text-slate-700">
+                  使用说明 / 备注（选填，将一并附在发货邮件中）
+                </Label>
+                <input
+                  id="manual-delivery-note"
+                  value={deliveryNote}
+                  onChange={(event) => setDeliveryNote(event.target.value)}
+                  disabled={saving}
+                  className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100 disabled:bg-slate-100"
+                  placeholder="例如：登录后请及时修改密码，如有问题联系在线客服"
+                />
+              </div>
+            </div>
+          ) : null}
+
+          <DialogFooter className="gap-2 sm:gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={saving}
+              onClick={() => setManualItem(null)}
+            >
+              取消
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={saving || !deliveryContent.trim()}
+              onClick={() => void submitManualDelivery()}
+              className="bg-orange-600 text-white hover:bg-orange-700"
+            >
+              {saving ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Send className="mr-1.5 h-3.5 w-3.5" />}
+              {saving ? "发货并发送邮件中..." : "确认发货并发送邮件"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

@@ -302,7 +302,9 @@ export async function listUserOrders(
     .select(orderSelect, { count: "exact" })
     .eq("user_id", userId);
 
-  if (options.status && options.status !== "all") query = query.eq("status", options.status);
+  if (options.status && options.status !== "all") {
+    query = options.status === "completed" ? query.in("status", ["completed", "delivered"]) : query.eq("status", options.status);
+  }
   if (options.paymentStatus && options.paymentStatus !== "all") {
     query = query.eq("payment_status", options.paymentStatus);
   }
@@ -409,7 +411,7 @@ export async function listAdminOrders(
     query = query.in("status", ["paid", "processing"]);
   }
   if (options.status && options.status !== "all") {
-    query = query.eq("status", options.status);
+    query = options.status === "completed" ? query.in("status", ["completed", "delivered"]) : query.eq("status", options.status);
   }
   if (options.paymentStatus && options.paymentStatus !== "all") {
     query = query.eq("payment_status", options.paymentStatus);

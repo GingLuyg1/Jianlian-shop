@@ -312,7 +312,7 @@ export function rechargeStatusLabel(status: string) {
 }
 
 function isKnownChannel(value: string): value is PaymentChannelCode {
-  return ["alipay", "wechat", "binance_pay", "usdt_trc20", "usdt_bep20"].includes(value);
+  return ["alipay", "alipay_invoice", "wechat", "binance_pay", "usdt_trc20", "usdt_bep20"].includes(value);
 }
 
 export function normalizeProvider(
@@ -334,6 +334,7 @@ function normalizeNetwork(value: unknown, code: PaymentChannelCode): PaymentNetw
 function channelIcon(code: PaymentChannelCode) {
   return {
     alipay: "/assets/alipay-icon.jpg",
+    alipay_invoice: "/assets/alipay-icon.jpg",
     wechat: "/assets/wechat-pay-icon.jpg",
     binance_pay: "/assets/binance-pay-icon.jpg",
     usdt_trc20: "/assets/usdt-trc20-icon.jpg",

@@ -3,6 +3,7 @@
 export const PAYMENT_METHODS = [
   "balance",
   "alipay",
+  "alipay_invoice",
   "wechat_pay",
   "binance_pay",
   "usdt_trc20",
@@ -33,6 +34,12 @@ export const PAYMENT_METHOD_OPTIONS: PaymentMethodOption[] = [
     label: "支付宝",
     description: "支付宝支付",
     channelCodes: ["alipay"],
+  },
+  {
+    code: "alipay_invoice",
+    label: "支付宝开票",
+    description: "支付宝开票通道（含 8% 综合手续费）",
+    channelCodes: ["alipay_invoice"],
   },
   {
     code: "wechat_pay",

@@ -14,7 +14,16 @@ import { assertLiuhaoyiPaymentAmount, isLiuhaoyiPaymentMethod } from "@/lib/paym
 import { createPaymentSession, PaymentSessionError } from "@/lib/payments/payment-session-service";
 import { getPaymentProviderCapabilities } from "@/lib/payments/providers";
 import { providerAmountWithinLimits, providerSupportsChannel } from "@/lib/payments/provider-contracts.mjs";
-import { isOnlineCnyOverLimit, onlineOrderPrincipal, ONLINE_PAYMENT_LIMIT_MESSAGE } from "@/lib/payments/online-payment-policy.mjs";
+import {
+  calculateSiteFeeBreakdown,
+  estimateExternalBuyerFee,
+  expectedSiteFeeRateForChannel,
+  isOnlineCnyGrossOverLimit,
+  isOnlineCnyOverLimit,
+  ONLINE_CNY_MAXIMUM,
+  onlineOrderPrincipal,
+  ONLINE_PAYMENT_LIMIT_MESSAGE,
+} from "@/lib/payments/online-payment-policy.mjs";
 import { normalizeChannelRow } from "@/lib/payments/recharge-utils";
 import { getPaymentClientIp } from "@/lib/payments/request-client-ip";
 import { derivePaymentClientDevice } from "@/lib/payments/request-client-device.mjs";
@@ -378,7 +387,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unsupported payment method." }, { status: 400 });
     }
 
-    if (!["balance", "usdt_bep20", "usdt_trc20", "alipay", "wechat_pay"].includes(paymentMethod)) {
+    if (!["balance", "usdt_bep20", "usdt_trc20", "alipay", "alipay_invoice", "wechat_pay"].includes(paymentMethod)) {
       return NextResponse.json({ error: "This payment method is not available yet." }, { status: 400 });
     }
 
@@ -448,8 +457,17 @@ export async function POST(request: Request) {
     }
 
     const isUsdtChainOrder = paymentMethod === "usdt_bep20" || paymentMethod === "usdt_trc20";
+    let riskOrderAmount: number | null = null;
+    let riskPaymentChannel: string = persistedPaymentMethod ?? "balance";
     if (isLiuhaoyiPaymentMethod(paymentMethod) || isUsdtChainOrder) {
-      const channelCode = isUsdtChainOrder ? paymentMethod : paymentMethod === "wechat_pay" ? "wechat" : "alipay";
+      const channelCode = isUsdtChainOrder
+        ? paymentMethod
+        : paymentMethod === "wechat_pay"
+          ? "wechat"
+          : paymentMethod === "alipay_invoice"
+            ? "alipay_invoice"
+            : "alipay";
+      riskPaymentChannel = channelCode;
       const { data: channelData, error: channelError } = await trustedReader
         .from("payment_channels")
         .select("channel,code,enabled,configured,display_name,currency,network,min_amount,minimum_amount,fee_rate,provider,provider_name,public_config,sort_order")
@@ -467,22 +485,37 @@ export async function POST(request: Request) {
       if (priceResult.error || !priceResult.data) {
         return NextResponse.json({ error: "无法确认商品支付金额，请刷新页面后重试", code: "LIUHAOYI_AMOUNT_UNAVAILABLE" }, { status: 503 });
       }
-      const payableAmount = onlineOrderPrincipal(priceResult.data.price, quantity);
-      if (!payableAmount) {
+      const principalAmount = onlineOrderPrincipal(priceResult.data.price, quantity);
+      if (!principalAmount) {
         return NextResponse.json({ error: "商品金额格式无效", code: "ORDER_AMOUNT_INVALID" }, { status: 400 });
       }
-      if (!isUsdtChainOrder && isOnlineCnyOverLimit(payableAmount)) {
+      const feeBreakdown = !isUsdtChainOrder
+        ? calculateSiteFeeBreakdown(principalAmount, channel.feeRate)
+        : null;
+      const apiPayableAmount = feeBreakdown ? feeBreakdown.apiPayable : principalAmount;
+      const grossEstimate = !isUsdtChainOrder
+        ? estimateExternalBuyerFee(principalAmount, channel.feeRate)
+        : null;
+      riskOrderAmount = Number(grossEstimate?.cashierTotalEstimate ?? apiPayableAmount);
+
+      if (!isUsdtChainOrder && (isOnlineCnyOverLimit(apiPayableAmount) || isOnlineCnyGrossOverLimit(principalAmount, channel.feeRate))) {
         return NextResponse.json({ error: ONLINE_PAYMENT_LIMIT_MESSAGE, code: "ONLINE_PAYMENT_LIMIT_EXCEEDED" }, { status: 400 });
       }
-      if (channel.provider === "snpay" && channel.feeRate !== 0) {
-        return NextResponse.json({ error: "支付平台手续费由收银台收取，本站不得重复加费", code: "SNPAY_FEE_CONFIGURATION_INVALID" }, { status: 503 });
+      if (channel.provider === "snpay") {
+        const expectedFeeRate = expectedSiteFeeRateForChannel(channel.code);
+        if (Math.abs(channel.feeRate - expectedFeeRate) > 0.000001) {
+          return NextResponse.json(
+            { error: expectedFeeRate > 0 ? "支付宝开票渠道手续费配置异常" : "支付平台手续费由收银台收取，本站不得重复加费", code: "SNPAY_FEE_CONFIGURATION_INVALID" },
+            { status: 503 }
+          );
+        }
       }
       if (channel.provider === "liuhaoyi") {
         try {
-          assertLiuhaoyiPaymentAmount(payableAmount);
+          assertLiuhaoyiPaymentAmount(apiPayableAmount);
         } catch (amountError) {
           return NextResponse.json(
-            { error: getOrderErrorMessage(amountError, "支付宝/微信单笔支付最高支持 ¥2000"), code: "LIUHAOYI_AMOUNT_LIMIT_EXCEEDED" },
+            { error: getOrderErrorMessage(amountError, ONLINE_PAYMENT_LIMIT_MESSAGE), code: "LIUHAOYI_AMOUNT_LIMIT_EXCEEDED" },
             { status: 400 }
           );
         }
@@ -491,26 +524,32 @@ export async function POST(request: Request) {
       const effectiveChannel = {
         ...channel,
         minimumAmount: 0.01,
-        maximumAmount: Math.max(channel.maximumAmount ?? 1000000, capability.maximumAmount ?? 1000000),
+        maximumAmount: !isUsdtChainOrder
+          ? ONLINE_CNY_MAXIMUM
+          : Math.max(channel.maximumAmount ?? 1000000, capability.maximumAmount ?? 1000000),
       };
       if (!isUsdtChainOrder && (!providerSupportsChannel(capability, channel.code, "CNY")
-        || !providerAmountWithinLimits(capability, effectiveChannel, Number(payableAmount)))) {
-        return NextResponse.json({ error: "支付渠道不支持该金额", code: "PROVIDER_AMOUNT_OR_CHANNEL_UNSUPPORTED" }, { status: 400 });
+        || !providerAmountWithinLimits(capability, effectiveChannel, Number(apiPayableAmount)))) {
+        return NextResponse.json({ error: ONLINE_PAYMENT_LIMIT_MESSAGE, code: "PROVIDER_AMOUNT_OR_CHANNEL_UNSUPPORTED" }, { status: 400 });
       }
     }
 
     const risk = await evaluateOrderRisk({
-      supabase,
+      supabase: trustedReader,
       request,
       userId: user.id,
       businessId: clientRequestId,
       requestId: clientRequestId,
+      orderAmount: riskOrderAmount,
+      currency: "CNY",
+      paymentChannel: riskPaymentChannel,
       productId,
       skuId: resolvedSkuId,
       quantity,
       riskContext: {
         has_sku: Boolean(resolvedSkuId),
         has_shipping_address: Boolean(body.shipping_address),
+        payment_method: riskPaymentChannel,
       },
     });
 
@@ -916,7 +955,7 @@ export async function POST(request: Request) {
         const paymentSession = await createPaymentSession({
           businessType: "order",
           businessNo: String(savedOrder.order_no),
-          channelCode: paymentMethod === "wechat_pay" ? "wechat" : "alipay",
+          channelCode: paymentMethod === "wechat_pay" ? "wechat" : paymentMethod === "alipay_invoice" ? "alipay_invoice" : "alipay",
           userId: user.id,
           clientIp: getPaymentClientIp(request),
           clientDevice: derivePaymentClientDevice(request.headers.get("user-agent")),

@@ -22,6 +22,9 @@ export type FinanceCostDataPayload = {
 
 export type FinanceProductCostRow = {
   id: string;
+  productId: string | null;
+  skuIds: string[];
+  skuTitles: string[];
   name: string;
   price: number;
   cost: number | null;
@@ -104,6 +107,7 @@ export function computeFinanceCostSummary({
     product_id?: string | null;
     sku_id?: string | null;
     product_name?: string | null;
+    sku_title?: string | null;
     quantity?: number | string | null;
     unit_price?: number | string | null;
     line_total?: number | string | null;
@@ -129,6 +133,9 @@ export function computeFinanceCostSummary({
     string,
     {
       id: string;
+      productId: string | null;
+      skuIdSet: Set<string>;
+      skuTitleSet: Set<string>;
       name: string;
       quantity: number;
       salesAmount: number;
@@ -170,6 +177,9 @@ export function computeFinanceCostSummary({
 
     const cur = rowMap.get(pid) ?? {
       id: pid,
+      productId: item.product_id ?? null,
+      skuIdSet: new Set<string>(),
+      skuTitleSet: new Set<string>(),
       name: p?.name ?? item.product_name ?? "未知商品",
       quantity: 0,
       salesAmount: 0,
@@ -177,6 +187,15 @@ export function computeFinanceCostSummary({
       knownCostQty: 0,
       costSource: source,
     };
+    if (!cur.productId && item.product_id) {
+      cur.productId = item.product_id;
+    }
+    if (item.sku_id) {
+      cur.skuIdSet.add(item.sku_id);
+    }
+    if (item.sku_title) {
+      cur.skuTitleSet.add(item.sku_title);
+    }
     cur.quantity += qty;
     cur.salesAmount += lineTotal;
     cur.totalCost += lineCost;
@@ -225,6 +244,9 @@ export function computeFinanceCostSummary({
       const marginNumber = row.salesAmount > 0 ? (profit / row.salesAmount) * 100 : 0;
       return {
         id: row.id,
+        productId: row.productId,
+        skuIds: Array.from(row.skuIdSet),
+        skuTitles: Array.from(row.skuTitleSet),
         name: row.name,
         price: avgPrice,
         cost: avgCost,
