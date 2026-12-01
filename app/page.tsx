@@ -445,21 +445,7 @@ function HeroCarousel() {
             const variantIdx = (variantIndexBySlide[slide.id] ?? 0) % pool.length;
             const activeVariant = pool[variantIdx] ?? pool[0];
             const imgSrc = resolveVariantImageForViewport(activeVariant, viewportTier);
-            const isNarrowDesktopBanner =
-              viewportTier === "desktop" &&
-              boxRatio !== null &&
-              boxRatio < 3.45 &&
-              slide.id === "jianlian-brand-showcase";
-            const focusX =
-              viewportTier === "mobile"
-                ? activeVariant.mobileFocusX
-                : isNarrowDesktopBanner
-                  ? activeVariant.id === "brand-wood-20261201"
-                    ? 22
-                    : activeVariant.id === "brand-minimal-20261201"
-                      ? 78
-                      : activeVariant.desktopFocusX
-                  : activeVariant.desktopFocusX;
+            const focusX = viewportTier === "mobile" ? activeVariant.mobileFocusX : activeVariant.desktopFocusX;
             const focusY = viewportTier === "mobile" ? activeVariant.mobileFocusY : activeVariant.desktopFocusY;
             const useFeatherMask = activeVariant.objectFit === "contain" && Boolean(activeVariant.edgeFeather);
             const slideBoxStyle: CSSProperties = {

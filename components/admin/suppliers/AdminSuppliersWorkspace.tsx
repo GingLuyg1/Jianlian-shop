@@ -114,7 +114,11 @@ function SupplierErrorDetails({ error }: { error: SupplierError }) {
         ? "请确认服务端已配置跨境资源网供应商密钥参数。"
         : error.code?.includes("BITREFILL")
           ? "请确认服务端已配置 Bitrefill 供应商密钥参数。"
-          : null;
+          : error.code?.includes("DIDIPIFA")
+            ? "请确认服务端已配置滴滴批发网 DIDIPIFA_API_TOKEN 密钥参数。"
+            : error.code?.includes("XINGXUAN")
+              ? "请确认服务端已配置星选AI XINGXUAN_API_KEY 与 XINGXUAN_API_SECRET 密钥参数。"
+              : null;
   return (
     <div className="space-y-1 text-xs">
       <div className="font-medium text-red-800">{error.message}</div>

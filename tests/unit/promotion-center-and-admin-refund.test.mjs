@@ -367,6 +367,10 @@ test("checkout guards topup/PIN products from SIM detail mismatch, protects dark
   assert.match(file("app/admin/finance/page.tsx"), /\/api\/admin\/finance\/product-cost/);
   assert.match(file("app/api/admin/finance/product-cost/route.ts"), /requireApiAdmin/);
   assert.match(file("app/api/admin/finance/product-cost/route.ts"), /writeAdminAuditLog/);
+  assert.match(file("components/admin/suppliers/supplier-ui-registry.ts"), /code:\s*"didipifa"/);
+  assert.match(file("app/api/admin/suppliers/didipifa/route.ts"), /getServerSuperAdminContext/);
+  assert.match(file("lib/providers/didipifa/client.ts"), /DIDIPIFA_AUTO_PURCHASE_ENABLED/);
+  assert.match(file("lib/providers/didipifa/client.ts"), /https:\/\/didipifa\.net\/api\/v1/);
   assert.match(file("app/page.tsx"), /viewportLocked=\{lockDesktopViewport\}/);
   assert.doesNotMatch(file("app/page.tsx"), /\{item\.tag\}/);
   assert.match(file("app/page.tsx"), /data-testid="home-lower-bento"/);
@@ -392,9 +396,18 @@ test("checkout guards topup/PIN products from SIM detail mismatch, protects dark
   assert.match(file("app/admin/settings/page.tsx"), /AdminHeroCarouselManager/);
   assert.match(file("components/admin/settings/AdminHeroCarouselManager.tsx"), /data-testid="admin-hero-live-preview"/);
   for (const bannerName of [
-    "brand-hero-20261201-wood-v1.webp",
-    "brand-hero-20261201-paris-v1.webp",
-    "brand-hero-20261201-minimal-v1.webp",
+    "brand-hero-20261201-s1-wide-v2.webp",
+    "brand-hero-20261201-s1-desktop-v2.webp",
+    "brand-hero-20261201-s1-mobile-v2.webp",
+    "brand-hero-20261201-s2-wide-v2.webp",
+    "brand-hero-20261201-s2-desktop-v2.webp",
+    "brand-hero-20261201-s2-mobile-v2.webp",
+    "brand-hero-20261201-s3-wide-v2.webp",
+    "brand-hero-20261201-s3-desktop-v2.webp",
+    "brand-hero-20261201-s3-mobile-v2.webp",
+    "brand-hero-20261201-s4-wide-v2.webp",
+    "brand-hero-20261201-s4-desktop-v2.webp",
+    "brand-hero-20261201-s4-mobile-v2.webp",
     "naifuair-hero-banner-v3-1.webp",
     "naifuair-hero-banner-v3-2.webp",
     "naifuair-hero-banner-v3-2-mobile.webp",
