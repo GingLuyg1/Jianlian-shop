@@ -15,18 +15,34 @@ test("Bitrefill dynamic pricing supports two-way repricing, ±15% circuit breake
   assert.match(service, /affectedProductIds/);
   assert.match(service, /\.from\("products"\)/);
   assert.match(service, /Math\.min\(\.\.\.prices\)/);
-  assert.match(service, /select\("id,product_id,sku_title,sku_code,price,status,metadata"\)/);
+  assert.match(service, /select\("id,product_id,sku_title,sku_code,price,status,updated_at,metadata"\)/);
+  assert.match(service, /UPSTREAM_PRODUCT_DELISTED/);
+  assert.match(service, /UPSTREAM_OUT_OF_STOCK/);
+  assert.match(service, /QUOTE_STALE_AUTO_UNLISTED/);
+  assert.match(service, /notifyBitrefillAvailabilityTransitions/);
+  assert.match(service, /action: "unlisted"/);
+  assert.match(service, /action: "relisted"/);
+  assert.match(service, /scope === "failed"/);
   assert.doesNotMatch(service, /cost_price:/);
 
   const route = read("app/api/admin/suppliers/bitrefill/cost-sync/route.ts");
-  assert.match(route, /INTERNAL_JOB_SECRET/);
+  assert.match(route, /hasValidBitrefillSyncBearer/);
   assert.match(route, /updateRetailPrice/);
   assert.match(route, /maxPriceDriftPercent/);
 
   const internalRoute = read("app/api/internal/bitrefill-cost-sync/route.ts");
-  assert.match(internalRoute, /timingSafeEqual/);
-  assert.match(internalRoute, /INTERNAL_JOB_SECRET/);
+  const syncAuth = read("lib/providers/bitrefill/sync-auth.mjs");
+  assert.match(internalRoute, /hasValidBitrefillSyncBearer/);
+  assert.match(syncAuth, /timingSafeEqual/);
+  assert.match(syncAuth, /BITREFILL_COST_SYNC_SECRET/);
   assert.match(internalRoute, /syncBitrefillCostsAndRates/);
+  assert.match(internalRoute, /scope/);
+
+  const retryTimer = read("ops/systemd/jianlian-bitrefill-failed-sync.timer");
+  const retryWorker = read("scripts/ops/bitrefill-failed-sync-worker.mjs");
+  assert.match(retryTimer, /OnUnitActiveSec=7h/);
+  assert.match(retryWorker, /scope", "failed"/);
+  assert.doesNotMatch(retryWorker, /console\.log\([^\n]*(?:SECRET|Authorization)/);
 
   const ui = read("components/admin/suppliers/AdminSuppliersWorkspace.tsx");
   assert.match(ui, /一键联动调价/);

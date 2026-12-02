@@ -32,7 +32,7 @@ export default function ProductCard({ product }: ProductCardProps) {
   return (
     <Card className="border-border transition-all duration-150 hover:scale-[1.01] hover:shadow-md active:scale-[1.02]">
       <CardContent className="p-4">
-        <Link href={`/products/${product.id}`} className="block">
+        <Link href={`/products/${product.slug || product.id}`} className="block">
           <div className="aspect-square overflow-hidden rounded-xl border bg-white">
             <img
               src={resolveProductImageSrc(product.imageUrl)}
