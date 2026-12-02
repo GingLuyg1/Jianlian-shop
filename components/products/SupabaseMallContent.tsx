@@ -754,6 +754,8 @@ function SupabaseMallContentInner({
   }, [resolvedCategory?.id, resolvedCategory?.metadata?.subcategories, discoveredSubcategoriesByCategory, products]);
 
   const filteredProducts = useMemo(() => {
+    const isPinnedAllSub = (prod: Product) =>
+      Boolean(prod.metadata?.pin_all_subcategories || prod.metadata?.pinned_top);
     const isOutOfStock = (prod: Product) => {
       const sd = getPublicStockDisplay(prod.stock, { metadata: prod.metadata });
       return !sd.available || (prod.stockStatus === "out-of-stock" && sd.code !== "preorder");
@@ -762,11 +764,17 @@ function SupabaseMallContentInner({
       const targetNorm = normalizeSubcategoryMatch(effectiveSubcategory);
       return products
         .filter((prod) => {
+          if (isPinnedAllSub(prod)) return true;
           const label = extractProductSubcategoryLabel(prod);
           return !label || normalizeSubcategoryMatch(label) === targetNorm;
         })
-        .map((prod, index) => ({ prod, index, out: isOutOfStock(prod) ? 1 : 0 }))
-        .sort((a, b) => a.out - b.out || a.index - b.index)
+        .map((prod, index) => ({
+          prod,
+          index,
+          pinned: isPinnedAllSub(prod) ? 0 : 1,
+          out: isOutOfStock(prod) ? 1 : 0,
+        }))
+        .sort((a, b) => a.pinned - b.pinned || a.out - b.out || a.index - b.index)
         .map((entry) => entry.prod);
     }
     const subOrder = new Map<string, number>();
@@ -778,10 +786,11 @@ function SupabaseMallContentInner({
       .map((prod, index) => ({
         prod,
         index,
+        pinned: isPinnedAllSub(prod) ? 0 : 1,
         out: isOutOfStock(prod) ? 1 : 0,
         rank: subOrder.get(normalizeSubcategoryMatch(extractProductSubcategoryLabel(prod))) ?? fallbackRank,
       }))
-      .sort((a, b) => a.out - b.out || a.rank - b.rank || a.index - b.index)
+      .sort((a, b) => a.pinned - b.pinned || a.out - b.out || a.rank - b.rank || a.index - b.index)
       .map((entry) => entry.prod);
   }, [products, effectiveSubcategory, availableSubcategories]);
 
@@ -875,7 +884,7 @@ function SupabaseMallContentInner({
   );
 
   return (
-    <PublicLayout contentClassName={cn(mallContentClassName, isMobile && "!px-3 !py-2.5 !overflow-visible")}>
+    <PublicLayout mobileViewportLocked contentClassName={cn(mallContentClassName, isMobile && "!px-3 !pt-2.5 !pb-1.5 !overflow-hidden")}>
       <CategoryContentBoundary>
         <CategoryPanel
           pageRoute={routePending?.target.split(/[?#]/)[0] ?? `/products/${productCategory}`}
@@ -1079,11 +1088,11 @@ function CategoryPanel({
     minScale: WHEEL_CONFIG.secondaryMinScale,
   });
   return (
-    <Card data-testid="storefront-secondary-categories" data-catalog-secondary-route={pageRoute} data-catalog-secondary-ready={!isLoading && !error && !showPlaceholder ? "true" : "false"} data-placeholder-phase={placeholderPhase} className={cn("relative min-h-0 overflow-hidden lg:h-full", isMobile && "!border-orange-100/80 !shadow-xs !rounded-2xl sticky top-[58px] self-start min-h-[calc(100dvh-72px)] overflow-y-auto")}>
-      <CardContent className={cn("h-full min-h-0 p-3", isMobile && "!p-1")}>
-        <div className={cn(categoryPanelInnerClassName, isMobile && "!bg-transparent")}>
+    <Card data-testid="storefront-secondary-categories" data-catalog-secondary-route={pageRoute} data-catalog-secondary-ready={!isLoading && !error && !showPlaceholder ? "true" : "false"} data-placeholder-phase={placeholderPhase} className={cn("relative min-h-0 overflow-hidden lg:h-full", isMobile && "!border-orange-100/80 !shadow-xs !rounded-2xl !h-full !max-h-full !self-stretch !overflow-hidden flex flex-col")}>
+      <CardContent className={cn("h-full min-h-0 p-3", isMobile && "!p-1 !h-full !min-h-0 !overflow-hidden flex flex-col")}>
+        <div className={cn(categoryPanelInnerClassName, isMobile && "!bg-transparent !h-full !min-h-0 !overflow-hidden")}>
           {isMobile && categories.length > 0 ? (
-            <div className="mb-2 flex items-center justify-center gap-1 border-b border-orange-100/80 pb-2 pt-0.5 text-center">
+            <div className="mb-1.5 flex shrink-0 items-center justify-center gap-1 border-b border-orange-100/80 pb-1.5 pt-0.5 text-center">
               <span className="text-xs font-bold text-slate-700">分类</span>
               <span className="rounded-full bg-orange-100/90 px-2 py-0.5 text-[11px] font-bold text-primary">
                 ({categories.length})
@@ -1096,7 +1105,7 @@ function CategoryPanel({
             className={cn(
               categoryListScrollClassName,
               "relative",
-              isMobile && "!flex !flex-col !gap-2 !overflow-y-auto !overflow-x-hidden !space-y-0 !p-1"
+              isMobile && "!flex !flex-1 !min-h-0 !flex-col !gap-2 !overflow-y-auto !overflow-x-hidden overscroll-y-contain touch-pan-y [-webkit-overflow-scrolling:touch] !space-y-0 !p-1 !pb-4"
             )}
           >
             {error ? (
@@ -1589,8 +1598,8 @@ function ProductPanel({
   const resultText = resultReady ? String(total) : products.length > 0 ? String(total) : "/";
 
   return (
-    <Card data-testid="storefront-product-list" data-catalog-route={pageRoute} data-catalog-page-ready={resultReady && !error ? "true" : "false"} aria-busy={isLoading} className={cn("min-h-0 overflow-hidden lg:h-full", isMobile && "min-h-[calc(100dvh-72px)] !rounded-2xl")}>
-      <CardContent className={cn(productPanelContentClassName, isMobile && "!p-2.5")}>
+    <Card data-testid="storefront-product-list" data-catalog-route={pageRoute} data-catalog-page-ready={resultReady && !error ? "true" : "false"} aria-busy={isLoading} className={cn("min-h-0 overflow-hidden lg:h-full", isMobile && "!h-full !max-h-full !overflow-hidden !rounded-2xl flex flex-col")}>
+      <CardContent className={cn(productPanelContentClassName, isMobile && "!p-2.5 !h-full !min-h-0 !overflow-hidden flex flex-col")}>
         <div ref={productListTopRef} className={cn("mb-2 flex flex-col justify-between gap-2 sm:mb-3 sm:gap-3", !isMobile && "xl:flex-row xl:items-start")}>
           <div className={cn("flex min-w-0 items-center justify-between gap-2", !isMobile && "xl:block xl:shrink-0")}>
             <div className="flex flex-wrap items-center gap-2">
@@ -1680,7 +1689,7 @@ function ProductPanel({
         ) : currentProducts.length === 0 ? (
           <ProductEmptyState search={appliedSearch} onResetFilters={onResetFilters} />
         ) : (
-          <div className={cn("relative min-h-[260px] flex-1 lg:min-h-0 lg:overflow-hidden", isMobile && "!overflow-visible")}>
+          <div className={cn("relative min-h-[260px] flex-1 lg:min-h-0 lg:overflow-hidden", isMobile && "!min-h-0 !flex-1 !overflow-hidden")}>
             {!isMobile ? (
               <div
                 aria-hidden="true"
@@ -1691,7 +1700,7 @@ function ProductPanel({
                 )}
               />
             ) : null}
-            <div ref={containerRef} data-wheel-container="products" className={cn("relative min-h-0 space-y-2.5 px-1 py-1 lg:scroll-fade-y lg:h-full lg:overflow-y-auto lg:px-1.5 lg:pr-2 lg:sidebar-scroll", isMobile && "!h-auto !overflow-visible !px-0 !space-y-1.5")}>
+            <div ref={containerRef} data-wheel-container="products" className={cn("relative min-h-0 space-y-2.5 px-1 py-1 lg:scroll-fade-y lg:h-full lg:overflow-y-auto lg:px-1.5 lg:pr-2 lg:sidebar-scroll", isMobile && "!h-full !overflow-y-auto overscroll-y-contain touch-pan-y [-webkit-overflow-scrolling:touch] !px-0 !space-y-1.5 !pb-6")}>
               {currentProducts.map((product, index) => (
                 <div key={`${loadedProductKey || activeCategory?.id || "list"}-${product.id}`} data-wheel-item={product.id} className="catalog-wheel-item">
                   <div className={isMobile ? undefined : "catalog-enter-item"} style={isMobile ? undefined : { animationDelay: `${Math.min(index * 26, 180)}ms` }}>

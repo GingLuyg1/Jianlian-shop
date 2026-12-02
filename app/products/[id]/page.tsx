@@ -799,7 +799,7 @@ export default function ProductDetailPage() {
                     </CardContent>
                   </Card>
 
-                  <Card>
+                  <Card className="rounded-b-none">
                     <CardHeader>
                       <CardTitle className="text-base">购买须知</CardTitle>
                     </CardHeader>

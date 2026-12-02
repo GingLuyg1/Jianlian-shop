@@ -2519,7 +2519,7 @@ function ProductDetailCard({
   }, [product.id, loading, isMobile, isModal]);
 
   return (
-    <Card data-testid="checkout-product-detail" className={cn("relative h-auto min-h-0 overflow-hidden lg:h-full", isModal && "!border-0 !bg-transparent !shadow-none !rounded-[18px]")}>
+    <Card data-testid="checkout-product-detail" className={cn("relative h-auto min-h-0 overflow-hidden rounded-b-none lg:h-full", isModal && "!border-0 !bg-transparent !shadow-none !rounded-t-[18px] !rounded-b-none")}>
       {!isModal ? (
         <button
           type="button"

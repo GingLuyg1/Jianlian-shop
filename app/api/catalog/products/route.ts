@@ -291,6 +291,7 @@ async function loadSkus(supabase: ReturnType<typeof getSupabaseServerClient>, pr
 type PublicProductMetadata = {
   deliveryMode: string | null;
   subcategory: string | null;
+  pinAllSubcategories: boolean;
 };
 
 async function loadPublicProductMetadata(productIds: string[]) {
@@ -310,8 +311,9 @@ async function loadPublicProductMetadata(productIds: string[]) {
           : null;
       const rawSub = typeof metaObj?.subcategory === "string" ? metaObj.subcategory.trim() : "";
       const subcategory = rawSub || null;
-      if (mode || subcategory) {
-        output.set(pid, { deliveryMode: mode ?? null, subcategory });
+      const pinAllSubcategories = Boolean(metaObj?.pin_all_subcategories || metaObj?.pinned_top);
+      if (mode || subcategory || pinAllSubcategories) {
+        output.set(pid, { deliveryMode: mode ?? null, subcategory, pinAllSubcategories });
       }
     }
   };
@@ -437,9 +439,11 @@ function enrichProduct(
   const deliveryType = activeSkus.find((sku) => sku.delivery_type)?.delivery_type ?? product.delivery_type ?? "manual";
   const deliveryMode = publicMeta?.deliveryMode ?? null;
   const subcategory = publicMeta?.subcategory ?? null;
+  const pinAllSubcategories = Boolean(publicMeta?.pinAllSubcategories);
   const metadata: Record<string, unknown> = {};
   if (deliveryMode) metadata.delivery_mode = deliveryMode;
   if (subcategory) metadata.subcategory = subcategory;
+  if (pinAllSubcategories) metadata.pin_all_subcategories = true;
 
   return {
     ...product,
@@ -646,6 +650,7 @@ function matchSubcategory(
   normalizedFilter: string
 ) {
   if (!normalizedFilter) return true;
+  if (publicMeta?.pinAllSubcategories) return true;
   const fromMeta = normalizeSubcategory(publicMeta?.subcategory);
   if (fromMeta && fromMeta === normalizedFilter) return true;
   const fromDesc = normalizeSubcategory(extractShortDescriptionSubcategory(product.short_description));

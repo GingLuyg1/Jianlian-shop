@@ -112,26 +112,15 @@ export default function MobileTopBarAuth() {
   }
 
   return (
-    <div className="flex shrink-0 items-center gap-1">
+    <div className="flex shrink-0 items-center">
       <Button
-        variant="ghost"
         size="sm"
-        className="h-7 px-2 text-[11px] font-medium text-slate-700 hover:bg-orange-50 hover:text-primary"
+        className="h-7 rounded-lg bg-primary px-2.5 text-[11px] font-semibold text-primary-foreground shadow-sm hover:bg-primary/90"
         asChild
       >
         <Link href="/login">
           <LogIn className="mr-1 h-3 w-3" />
-          登录
-        </Link>
-      </Button>
-      <Button
-        size="sm"
-        className="h-7 rounded-lg bg-primary px-2.5 text-[11px] font-medium text-primary-foreground shadow-sm hover:bg-primary/90"
-        asChild
-      >
-        <Link href="/register">
-          <UserPlus className="mr-1 h-3 w-3" />
-          注册
+          登录 / 注册
         </Link>
       </Button>
     </div>

@@ -34,6 +34,7 @@ interface PublicLayoutProps {
   children: ReactNode;
   contentClassName?: string;
   viewportLocked?: boolean;
+  mobileViewportLocked?: boolean;
   mobileNavigationUntilLg?: boolean;
 }
 
@@ -41,6 +42,7 @@ export default function PublicLayout({
   children,
   contentClassName,
   viewportLocked = false,
+  mobileViewportLocked = false,
   mobileNavigationUntilLg = false,
 }: PublicLayoutProps) {
   const resolvedContentClassName = contentClassName
@@ -51,6 +53,7 @@ export default function PublicLayout({
         <PublicLayoutContent
           contentClassName={resolvedContentClassName}
           viewportLocked={viewportLocked}
+          mobileViewportLocked={mobileViewportLocked}
           mobileNavigationUntilLg={mobileNavigationUntilLg}
         >
           {children}
@@ -129,7 +132,7 @@ function MobileSupportFab({
   );
 }
 
-function PublicLayoutContent({ children, contentClassName, viewportLocked = false, mobileNavigationUntilLg = false }: PublicLayoutProps) {
+function PublicLayoutContent({ children, contentClassName, viewportLocked = false, mobileViewportLocked = false, mobileNavigationUntilLg = false }: PublicLayoutProps) {
   const [supportOpen, setSupportOpen] = useState(false);
   const [copyrightYear, setCopyrightYear] = useState(FALLBACK_COPYRIGHT_YEAR);
   const supportTrigger = useRef<HTMLElement | null>(null);
@@ -293,7 +296,8 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
         viewportLocked && !isMobile ? "flex h-[calc(100dvh-57px)] min-w-0 flex-col overflow-hidden md:h-[100dvh]" : "flex min-h-[100dvh] min-w-0 flex-col",
         mobileNavigationUntilLg ? "lg:ml-[var(--storefront-main-offset)]" : "md:ml-[var(--storefront-main-offset)]",
         pathname === "/" && !isMobile && "lg:pt-[10px]",
-        isMobile && "!ml-0 !h-auto !overflow-visible pb-24",
+        isMobile && !mobileViewportLocked && "!ml-0 !h-auto !overflow-visible pb-24",
+        isMobile && mobileViewportLocked && "!ml-0 !h-[calc(100dvh-53px)] !max-h-[calc(100dvh-53px)] !min-h-0 !overflow-hidden !pb-0",
       )}>
         <PublicTopInfoBar announcementText={announcement || undefined} mobileNavigationUntilLg={mobileNavigationUntilLg} />
         <div
@@ -303,6 +307,8 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
             pathname === "/" && !isMobile && "relative z-30",
             viewportLocked && !isMobile ? "min-h-0 flex-1 md:!pb-[20px]" : "flex-1 md:!pb-0",
             contentClassName,
+            isMobile && "!pt-2.5",
+            isMobile && mobileViewportLocked && "flex min-h-0 flex-1 flex-col overflow-hidden !pb-1.5",
           )}
           style={{ paddingInline: "var(--storefront-content-padding-x)" }}
         >
@@ -314,7 +320,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
                   ? "storefront-page-enter-up"
                   : "storefront-page-enter-down",
                 "w-full",
-                viewportLocked && !isMobile && "flex h-full min-h-0 flex-col",
+                ((viewportLocked && !isMobile) || (isMobile && mobileViewportLocked)) && "flex h-full min-h-0 flex-col",
               )}
             >
               {children}
@@ -325,7 +331,10 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
         </div>
         <footer
           data-testid="public-site-footer"
-          className="mt-auto w-full shrink-0 bg-transparent px-[var(--storefront-content-padding-x)] py-1.5 text-[11px] leading-none text-[#8c7a6b] md:fixed md:bottom-0 md:left-0 md:right-0 md:z-20 md:mt-0 md:flex md:h-[20px] md:w-full md:items-center md:bg-[#fbf7f1]/95 md:px-[20px] md:py-0 lg:px-[calc(var(--storefront-main-offset)+var(--storefront-content-padding-x))]"
+          className={cn(
+            "mt-auto w-full shrink-0 bg-transparent px-[var(--storefront-content-padding-x)] py-1.5 text-[11px] leading-none text-[#8c7a6b] md:fixed md:bottom-0 md:left-0 md:right-0 md:z-20 md:mt-0 md:flex md:h-[20px] md:w-full md:items-center md:bg-[#fbf7f1]/95 md:px-[20px] md:py-0 lg:px-[calc(var(--storefront-main-offset)+var(--storefront-content-padding-x))]",
+            isMobile && mobileViewportLocked && "py-1 text-[10px]",
+          )}
         >
           <div className="flex w-full flex-wrap items-center justify-between gap-2">
             <span className="truncate">

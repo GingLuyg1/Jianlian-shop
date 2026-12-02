@@ -125,7 +125,7 @@ export default function PublicTopInfoBar({
     >
       <div className={cn(
         "mx-auto grid max-w-[1540px] grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-2 px-[var(--storefront-content-padding-x)]",
-        isMobile && "!flex !py-1.5",
+        isMobile && "!flex !pt-2.5 !pb-0",
         !isMobile && "lg:w-[calc(100%-50px)] lg:max-w-[1490px]",
         !isMobile && pathname === "/" && "sm:h-[62px] sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:gap-2.5 sm:py-0 xl:grid-cols-[minmax(0,1fr)_142px_150px]",
         !isMobile && pathname !== "/" && "sm:h-[52px] sm:items-start sm:pt-[13px] sm:pb-[3px] sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:gap-2.5 xl:grid-cols-[minmax(0,1fr)_142px_150px]"
@@ -140,16 +140,16 @@ export default function PublicTopInfoBar({
                 公告
               </span>
               <span className="h-3.5 w-px shrink-0 bg-orange-200" />
-              <div className="flex-1 overflow-hidden whitespace-nowrap [mask-image:linear-gradient(to_right,transparent_0%,black_12px,black_calc(100%-36px),transparent_100%)] [-webkit-mask-image:linear-gradient(to_right,transparent_0%,black_12px,black_calc(100%-36px),transparent_100%)]">
+              <div className="min-w-0 flex-1 overflow-hidden whitespace-nowrap [mask-image:linear-gradient(to_right,transparent_0%,black_8px,black_calc(100%-8px),transparent_100%)] [-webkit-mask-image:linear-gradient(to_right,transparent_0%,black_8px,black_calc(100%-8px),transparent_100%)]">
                 <div
-                  className="animate-marquee-track inline-flex min-w-max"
+                  className="animate-marquee-track inline-flex min-w-max items-center leading-normal"
                   style={{ animationDelay: `${announcementDelay}s` }}
                 >
-                  <span className="pr-10 text-[12px] text-orange-700/90 sm:text-[13px]">
+                  <span className="px-2 pr-12 text-[12px] leading-normal text-orange-700/90 sm:text-[13px]">
                     {renderAnnouncementText(announcementText)}
                   </span>
                   <span
-                    className="pr-10 text-[12px] text-orange-700/90 sm:text-[13px]"
+                    className="px-2 pr-12 text-[12px] leading-normal text-orange-700/90 sm:text-[13px]"
                     aria-hidden="true"
                   >
                     {renderAnnouncementText(announcementText)}
@@ -255,29 +255,16 @@ export default function PublicTopInfoBar({
               </DropdownMenu>
             </>
           ) : (
-            <>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 min-w-[64px] rounded-xl border-orange-100 bg-white px-2.5 text-[12px] font-semibold shadow-sm shadow-orange-100/60 hover:bg-orange-50 sm:h-9 sm:min-w-[72px] sm:px-3 sm:text-[13px]"
-                asChild
-              >
-                <Link href="/login">
-                  <LogIn className="mr-1 h-3 w-3" />
-                  登录
-                </Link>
-              </Button>
-              <Button
-                size="sm"
-                className="h-8 min-w-[64px] rounded-xl px-2.5 text-[12px] font-semibold shadow-sm shadow-orange-200/70 sm:h-9 sm:min-w-[72px] sm:px-3 sm:text-[13px]"
-                asChild
-              >
-                <Link href="/register">
-                  <UserPlus className="mr-1 h-3 w-3" />
-                  注册
-                </Link>
-              </Button>
-            </>
+            <Button
+              size="sm"
+              className="h-8 w-full min-w-[110px] rounded-xl px-3 text-[12px] font-semibold shadow-sm shadow-orange-200/70 sm:h-9 sm:text-[13px]"
+              asChild
+            >
+              <Link href="/login">
+                <LogIn className="mr-1.5 h-3.5 w-3.5" />
+                登录 / 注册
+              </Link>
+            </Button>
           )}
         </div>
       </div>
