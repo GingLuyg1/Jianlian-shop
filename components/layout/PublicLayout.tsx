@@ -89,6 +89,12 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
     if (nowYear > FALLBACK_COPYRIGHT_YEAR) setCopyrightYear(nowYear);
   }, []);
   useEffect(() => {
+    document.documentElement.dataset.storefrontActive = "true";
+    return () => {
+      delete document.documentElement.dataset.storefrontActive;
+    };
+  }, []);
+  useEffect(() => {
     if (!hasSupabaseConfig()) return;
     // Public listings contain no account data; still discard them across
     // account changes so one browser session cannot reuse another's snapshot.

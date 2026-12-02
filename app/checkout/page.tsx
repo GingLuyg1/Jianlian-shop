@@ -334,8 +334,24 @@ function isTopupOrPinCardProduct(product: ProductMatchTarget) {
   );
 }
 
-function isGiffgaffSimProduct(product: ProductMatchTarget) {
+function isPhysicalSimCardProduct(product: ProductMatchTarget) {
   if (isTopupOrPinCardProduct(product)) return false;
+  const cat = String(product.category ?? "").trim().toLowerCase();
+  if (cat && !["sim-cards", "sim", "phone-cards"].includes(cat)) return false;
+  const name = (product.name || "").toLowerCase();
+  const slug = (product.slug || "").toLowerCase();
+  if (
+    /outlook|hotmail|gmail|facebook|instagram|twitter|tiktok|telegram|apple\s*id|chatgpt|claude|gemini|grok|muse|邮箱|微软|社媒|账号|成品号|会员|礼品卡/i.test(
+      `${name} ${slug}`
+    )
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function isGiffgaffSimProduct(product: ProductMatchTarget) {
+  if (!isPhysicalSimCardProduct(product)) return false;
   const name = (product.name || "").toLowerCase();
   const slug = (product.slug || "").toLowerCase();
   const id = (product.id || "").toLowerCase();
@@ -352,14 +368,14 @@ function isGiffgaffSimProduct(product: ProductMatchTarget) {
 }
 
 function isHahaSimProduct(product: ProductMatchTarget) {
-  if (isTopupOrPinCardProduct(product)) return false;
+  if (!isPhysicalSimCardProduct(product)) return false;
   const name = (product.name || "").toLowerCase();
   const slug = (product.slug || "").toLowerCase();
   return name.includes("haha") || slug.includes("haha");
 }
 
 function isTMobileProduct(product: ProductMatchTarget) {
-  if (isTopupOrPinCardProduct(product)) return false;
+  if (!isPhysicalSimCardProduct(product)) return false;
   const name = (product.name || "").toLowerCase();
   const slug = (product.slug || "").toLowerCase();
   return (
@@ -370,56 +386,56 @@ function isTMobileProduct(product: ProductMatchTarget) {
 }
 
 function isUltraMobileProduct(product: ProductMatchTarget) {
-  if (isTopupOrPinCardProduct(product)) return false;
+  if (!isPhysicalSimCardProduct(product)) return false;
   const name = (product.name || "").toLowerCase();
   const slug = (product.slug || "").toLowerCase();
   return name.includes("ultra") || slug.includes("ultra");
 }
 
 function isLucky2Product(product: ProductMatchTarget) {
-  if (isTopupOrPinCardProduct(product)) return false;
+  if (!isPhysicalSimCardProduct(product)) return false;
   const name = (product.name || "").toLowerCase();
   const slug = (product.slug || "").toLowerCase();
   return name.includes("lucky") || slug.includes("lucky");
 }
 
 function isAirMobileProduct(product: ProductMatchTarget) {
-  if (isTopupOrPinCardProduct(product)) return false;
+  if (!isPhysicalSimCardProduct(product)) return false;
   const name = (product.name || "").toLowerCase();
   const slug = (product.slug || "").toLowerCase();
   return name.includes("air mobile") || slug.includes("air-mobile");
 }
 
 function isEncMobileProduct(product: ProductMatchTarget) {
-  if (isTopupOrPinCardProduct(product)) return false;
+  if (!isPhysicalSimCardProduct(product)) return false;
   const name = (product.name || "").toLowerCase();
   const slug = (product.slug || "").toLowerCase();
   return (name.includes("enc") || slug.includes("enc")) && !name.includes("air") && !slug.includes("air");
 }
 
 function isOrangeSimProduct(product: ProductMatchTarget) {
-  if (isTopupOrPinCardProduct(product)) return false;
+  if (!isPhysicalSimCardProduct(product)) return false;
   const name = (product.name || "").toLowerCase();
   const slug = (product.slug || "").toLowerCase();
   return name.includes("orange") || slug.includes("orange");
 }
 
 function isVodafoneSimProduct(product: ProductMatchTarget) {
-  if (isTopupOrPinCardProduct(product)) return false;
+  if (!isPhysicalSimCardProduct(product)) return false;
   const name = (product.name || "").toLowerCase();
   const slug = (product.slug || "").toLowerCase();
   return name.includes("vodafone") || slug.includes("vodafone");
 }
 
 function isMovistarSimProduct(product: ProductMatchTarget) {
-  if (isTopupOrPinCardProduct(product)) return false;
+  if (!isPhysicalSimCardProduct(product)) return false;
   const name = (product.name || "").toLowerCase();
   const slug = (product.slug || "").toLowerCase();
   return name.includes("movistar") || slug.includes("movistar");
 }
 
 function isEuropeanSimProduct(product: ProductMatchTarget) {
-  if (isTopupOrPinCardProduct(product)) return false;
+  if (!isPhysicalSimCardProduct(product)) return false;
   const name = (product.name || "").toLowerCase();
   const slug = (product.slug || "").toLowerCase();
   return (
@@ -436,7 +452,7 @@ function isEuropeanSimProduct(product: ProductMatchTarget) {
 }
 
 function isRakutenMobileProduct(product: ProductMatchTarget) {
-  if (isTopupOrPinCardProduct(product)) return false;
+  if (!isPhysicalSimCardProduct(product)) return false;
   const name = (product.name || "").toLowerCase();
   const slug = (product.slug || "").toLowerCase();
   return name.includes("rakuten") || slug.includes("rakuten") || name.includes("乐天");
@@ -592,6 +608,10 @@ function CheckoutPageContent() {
   const [quantity, setQuantity] = useState(() => {
     const rawQty = Number(searchParams.get("qty") || searchParams.get("quantity") || 1);
     return Number.isFinite(rawQty) && rawQty >= 1 ? Math.floor(rawQty) : 1;
+  });
+  const [quantityDraft, setQuantityDraft] = useState(() => {
+    const rawQty = Number(searchParams.get("qty") || searchParams.get("quantity") || 1);
+    return String(Number.isFinite(rawQty) && rawQty >= 1 ? Math.floor(rawQty) : 1);
   });
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodCode>("alipay");
   const [hasSelectedPaymentMethod, setHasSelectedPaymentMethod] = useState(true);
@@ -1025,12 +1045,34 @@ function CheckoutPageContent() {
       ? Number(selectedSku.stock ?? 0)
       : Number(product?.stock ?? 0);
 
+  const isMuseBoostOrder = isMuseInviteBoostProduct(product);
+  const maxOrderQuantity = Math.max(
+    1,
+    Math.min(Math.max(effectiveStock || 1, 1), isMuseBoostOrder ? 30 : 999)
+  );
+
   useEffect(() => {
     setQuantity((current) => {
-      const max = Math.max(effectiveStock || 1, 1);
-      return Math.max(1, Math.min(max, current));
+      const clamped = Math.max(1, Math.min(maxOrderQuantity, current));
+      setQuantityDraft(String(clamped));
+      return clamped;
     });
-  }, [effectiveStock]);
+  }, [maxOrderQuantity]);
+
+  const applyQuantityChange = useCallback(
+    (nextVal: number, notifyCap = false) => {
+      const safeInt = Number.isFinite(nextVal) ? Math.floor(nextVal) : 1;
+      if (notifyCap && isMuseBoostOrder && safeInt > 30) {
+        toast.warning("Muse 自动助力单笔上限 30 件，已自动调整为 30 件");
+      } else if (notifyCap && safeInt > maxOrderQuantity) {
+        toast.warning(`当前最多可购买 ${maxOrderQuantity} 件`);
+      }
+      const clamped = Math.max(1, Math.min(maxOrderQuantity, safeInt));
+      setQuantity(clamped);
+      setQuantityDraft(String(clamped));
+    },
+    [isMuseBoostOrder, maxOrderQuantity]
+  );
   const requiredAgreementDocs = REQUIRED_AGREEMENT_TYPES.map((type) => legalDocuments.find((doc) => doc.document_type === type));
   const agreementsReady = requiredAgreementDocs.every(Boolean);
   const agreementPayload = requiredAgreementDocs.filter(Boolean).map((doc) => ({ document_type: doc!.document_type, document_version_id: doc!.id, content_hash: doc!.content_hash }));
@@ -1364,6 +1406,10 @@ function CheckoutPageContent() {
     if (requiresMuseInviteCode && cleanedMuseCode.length !== 6) {
       setMuseInviteCodeTouched(true);
       toast.warning("请填写完整的 6 位 Muse 邀请码");
+      return;
+    }
+    if (requiresMuseInviteCode && quantity > 30) {
+      applyQuantityChange(30, true);
       return;
     }
 
@@ -1857,28 +1903,62 @@ function CheckoutPageContent() {
               </div>
 
               <div className="shrink-0 border-t border-border pt-2.5">
-                <div data-testid="checkout-submit-controls" className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-2">
+                {isMuseBoostOrder ? (
+                  <div className="mb-1.5 flex items-center justify-between text-[11px] text-slate-500">
+                    <span>支持点击数字手动输入件数</span>
+                    <span className="font-medium text-orange-600">单笔上限 30 件</span>
+                  </div>
+                ) : null}
+                <div data-testid="checkout-submit-controls" className="grid grid-cols-[110px_minmax(0,1fr)] items-center gap-2">
                   <div className="flex h-10 items-center rounded-full border border-border bg-white">
                     <button
                       type="button"
-                      className="flex h-10 w-8 items-center justify-center text-muted-foreground hover:text-foreground"
-                      onClick={() => setQuantity((value) => Math.max(1, value - 1))}
-                      disabled={orderConfigurationLocked}
+                      className="flex h-10 w-8 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-40"
+                      onClick={() => applyQuantityChange(quantity - 1)}
+                      disabled={orderConfigurationLocked || quantity <= 1}
+                      aria-label="减少购买数量"
                     >
                       <Minus className="h-4 w-4" />
                     </button>
-                    <div className="w-8 text-center text-sm font-semibold">
-                      {quantity}
-                    </div>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      aria-label="购买数量"
+                      data-testid="checkout-quantity-input"
+                      value={quantityDraft}
+                      disabled={orderConfigurationLocked}
+                      onFocus={(event) => event.currentTarget.select()}
+                      onChange={(event) => {
+                        const digits = event.target.value.replace(/[^0-9]/g, "").slice(0, 3);
+                        setQuantityDraft(digits);
+                        if (digits) {
+                          const parsed = Number(digits);
+                          if (Number.isFinite(parsed) && parsed >= 1) {
+                            setQuantity(Math.min(maxOrderQuantity, Math.floor(parsed)));
+                          }
+                        }
+                      }}
+                      onBlur={() => {
+                        const parsed = Number(quantityDraft);
+                        applyQuantityChange(Number.isFinite(parsed) && parsed >= 1 ? parsed : 1, true);
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") {
+                          event.preventDefault();
+                          const parsed = Number(quantityDraft);
+                          applyQuantityChange(Number.isFinite(parsed) && parsed >= 1 ? parsed : 1, true);
+                          event.currentTarget.blur();
+                        }
+                      }}
+                      className="h-8 w-[46px] min-w-0 border-0 bg-transparent text-center text-sm font-semibold tabular-nums text-foreground outline-none focus:rounded-md focus:bg-orange-50/70"
+                    />
                     <button
                       type="button"
-                      className="flex h-10 w-8 items-center justify-center text-muted-foreground hover:text-foreground"
-                      onClick={() =>
-                        setQuantity((value) =>
-                          Math.min(Math.max(effectiveStock, 1), value + 1)
-                        )
-                      }
-                      disabled={orderConfigurationLocked || effectiveStock <= quantity}
+                      className="flex h-10 w-8 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-40"
+                      onClick={() => applyQuantityChange(quantity + 1, true)}
+                      disabled={orderConfigurationLocked || quantity >= maxOrderQuantity}
+                      aria-label="增加购买数量"
                     >
                       <Plus className="h-4 w-4" />
                     </button>
@@ -2820,8 +2900,22 @@ function ProductDetailCard({
         ) : (
           <div className="mt-8 w-full">
             <h2 className="mb-3 text-base font-semibold">商品详情</h2>
+            {product.deliveryMethod === "hybrid" ? (
+              <div className="mb-3 rounded-xl border border-amber-200/80 bg-amber-50/80 px-3.5 py-2.5 text-xs font-medium leading-5 text-amber-900">
+                本商品为【人工发货】商品，支付成功后客服将在工作时段内按说明为您人工处理并交付，无需等待自动发卡。
+              </div>
+            ) : null}
             <p className="whitespace-pre-line text-sm leading-7 text-muted-foreground">
-              {product.detail || product.description}
+              {(() => {
+                const rawDetail = product.detail || product.description || "";
+                if (product.deliveryMethod === "hybrid") {
+                  return rawDetail
+                    .replace(/自动发货/g, "人工发货")
+                    .replace(/自动交付/g, "人工交付")
+                    .replace(/下单即得账号密码信息/g, "下单支付后由客服人工处理并交付账号信息");
+                }
+                return rawDetail;
+              })()}
             </p>
             <div className="mt-4 space-y-2 text-sm font-medium text-red-500">
               <p>请仔细阅读商品说明后再下单。</p>
@@ -3148,7 +3242,9 @@ function GptPremadeAccountDetails({ product }: { product: Product }) {
             <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
             官方独享 · 独立成品
           </span>
-          <span className="text-xs font-semibold text-emerald-700">自动发货 · 质保 24 小时</span>
+          <span className="text-xs font-semibold text-emerald-700">
+            {product.deliveryMethod === "hybrid" ? "人工发货" : "自动发货"} · 质保 24 小时
+          </span>
         </div>
         <h2 className="mt-3 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
           {product.name}

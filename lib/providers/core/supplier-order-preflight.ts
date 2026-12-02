@@ -77,6 +77,20 @@ export async function verifySupplierOrderFulfillmentReadiness(
   const supplierSku = String(
     skuMeta.supplier_sku ?? skuMeta.supplier_sku_id ?? prodMeta.supplier_sku ?? prodMeta.supplier_sku_id ?? "",
   ).trim();
+  const inputsMapping = asRecord(skuMeta.supplier_inputs_mapping ?? prodMeta.supplier_inputs_mapping);
+
+  // Muse invite boost has an upstream hard cap of 30 units per order.
+  const isMuseInviteBoost =
+    supplier === "xingxuan" &&
+    (supplierProductId === "1537" || supplierSku === "2422" || "invite_code" in inputsMapping);
+  if (isMuseInviteBoost && input.quantity > 30) {
+    return {
+      ok: false,
+      code: "MUSE_BOOST_QUANTITY_LIMIT_EXCEEDED",
+      message: "Muse 自动助力单笔上限 30 件，请调整数量或分批下单",
+      status: 400,
+    };
+  }
 
   let supplierChannelReady = false;
   if (supplier === "xingxuan") {
