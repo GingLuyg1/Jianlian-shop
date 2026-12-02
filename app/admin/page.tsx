@@ -458,6 +458,7 @@ async function loadDashboardData(sinceDate?: Date, options?: { skipReadiness?: b
     visitsResult,
     readinessResult,
     lowStockResult,
+    activeProductsResult,
     financeCostResult,
     orderItemsResult,
     recentOrdersResult,
@@ -508,6 +509,7 @@ async function loadDashboardData(sinceDate?: Date, options?: { skipReadiness?: b
         })
       : Promise.resolve(cachedDashboardReadiness),
     listProducts({ page: 1, pageSize: 1, stockLevel: "low", sortBy: "updated_at" }),
+    listProducts({ page: 1, pageSize: 1, status: "active", sortBy: "updated_at", lite: true }),
     fetch(`/api/admin/finance/cost-data?since=${encodeURIComponent(queryStart.toISOString())}`, { cache: "no-store" }).then(
       async (response) => {
         if (!response.ok) throw new Error("finance cost unavailable");
@@ -538,7 +540,9 @@ async function loadDashboardData(sinceDate?: Date, options?: { skipReadiness?: b
     ? ((rechargesResult.value.data ?? []) as DashboardRecharge[])
     : null;
   const products = productsResult.status === "fulfilled" ? productsResult.value.products : null;
+  const productCount = productsResult.status === "fulfilled" ? productsResult.value.count : null;
   const lowStockCount = lowStockResult.status === "fulfilled" ? lowStockResult.value.count : null;
+  const activeProductCount = activeProductsResult.status === "fulfilled" ? activeProductsResult.value.count : null;
   const users = usersResult.status === "fulfilled" && !usersResult.value.error
     ? ((usersResult.value.data ?? []) as Array<{ id: string; role?: string | null; created_at?: string | null }>)
     : null;
@@ -807,7 +811,7 @@ async function loadDashboardData(sinceDate?: Date, options?: { skipReadiness?: b
       },
       {
         label: "低库存商品",
-        value: products ? products.filter((product) => product.stock > 0 && product.stock <= 5).length : FAILED,
+        value: lowStockCount ?? FAILED,
         description: "库存 1-5",
         href: "/admin/products",
         tone: "orange",
@@ -815,11 +819,11 @@ async function loadDashboardData(sinceDate?: Date, options?: { skipReadiness?: b
       },
       {
         label: "商品总数",
-        value: products ? products.length : FAILED,
+        value: productCount ?? FAILED,
         description: "products 总量",
         href: "/admin/products",
         tone: "slate",
-        change: products ? `${products.filter((product) => product.status === "active").length} 已上架` : "—",
+        change: activeProductCount === null ? "—" : `${activeProductCount} 已上架`,
       },
     ],
     channels: channelStats,
