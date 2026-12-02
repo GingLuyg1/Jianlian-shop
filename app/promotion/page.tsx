@@ -616,23 +616,8 @@ function PromotionPageContent() {
           </div>
         </section>
 
-        {/* 未登录提示 / 错误提示 */}
-        {authStatus === "anonymous" ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-200/80 bg-orange-50/85 px-4 py-3 text-sm text-slate-700 shadow-xs">
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 shrink-0 text-primary" />
-              <span>当前展示为示例预览海报，登录后将自动把您的专属邀请码嵌入 4 套高清海报并同步实时返佣明细。</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button asChild size="sm" variant="outline" className="h-8 rounded-lg bg-white text-xs">
-                <Link href="/register?redirect=/promotion">立即注册</Link>
-              </Button>
-              <Button asChild size="sm" className="h-8 rounded-lg text-xs">
-                <Link href="/login?redirect=/promotion">立即登录</Link>
-              </Button>
-            </div>
-          </div>
-        ) : error ? (
+        {/* 错误提示 */}
+        {error ? (
           <div className="flex items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
             <span>{error}</span>
             <Button size="sm" variant="outline" className="h-7 bg-white text-xs" onClick={() => void loadPromotionData(page, true)}>
@@ -641,19 +626,19 @@ function PromotionPageContent() {
           </div>
         ) : null}
 
-        {/* 2. 主工作区：左侧按视口高度等比例自适应的「专属二维码海报工作台」 | 右侧集成式「推广入口 + 佣金结算 + 流程规则」等高一体卡 */}
+        {/* 2. 主工作区：左侧「专属二维码海报工作台」 | 右侧紧凑扁平「专属推广工作台」（无三层嵌套，左右各省 ≥10px 空间、高度更紧凑） */}
         <section
           style={
             {
-              "--promo-poster-col": `clamp(368px, calc((100dvh - ${authStatus === "anonymous" ? 444 : 384}px) * 0.75 + 64px), 484px)`,
+              "--promo-poster-col": `clamp(352px, calc((100dvh - 384px) * 0.72 + 48px), 456px)`,
             } as CSSProperties
           }
-          className="grid items-stretch gap-4 xl:grid-cols-[var(--promo-poster-col)_minmax(0,1fr)]"
+          className="grid items-stretch gap-3 xl:grid-cols-[var(--promo-poster-col)_minmax(0,1fr)]"
         >
           {/* 左侧旗舰海报工作台 */}
           <div
             data-testid="promotion-poster-card"
-            className={cn(glass.surface, "flex flex-col justify-between rounded-2xl p-3.5 sm:p-4")}
+            className={cn(glass.surface, "flex flex-col justify-between rounded-2xl p-2.5 sm:p-3")}
           >
             <PromotionPosterCarousel
               inviteUrl={inviteUrl}
@@ -662,28 +647,28 @@ function PromotionPageContent() {
             />
           </div>
 
-          {/* 右侧集成式旗舰工作台（推广短链 + 2×2 数据仪表 + 流程与规则，佣金进度已上移至顶栏融合区，布局更舒展） */}
+          {/* 右侧集成式旗舰工作台（扁平两层结构，省去冗余外框与内框） */}
           <div
             data-testid="promotion-integrated-workbench"
-            className={cn(glass.surface, "flex min-w-0 flex-col gap-4 rounded-2xl p-4 sm:p-5")}
+            className={cn(glass.surface, "flex min-w-0 flex-col gap-3 rounded-2xl p-3 sm:p-3.5")}
           >
             {/* 1. 顶部工作台标题与专属邀请码 */}
-            <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-orange-100/80 pb-3.5">
-              <div className="flex min-w-0 items-center gap-2.5">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-orange-100 to-amber-50 text-primary ring-1 ring-orange-200/70">
-                  <Link2 className="h-4.5 w-4.5" />
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-orange-100/80 pb-2.5">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-orange-100 to-amber-50 text-primary ring-1 ring-orange-200/70">
+                  <Link2 className="h-4 w-4" />
                 </span>
                 <div className="min-w-0">
-                  <h2 className="text-lg font-bold leading-tight text-slate-950">专属推广工作台</h2>
-                  <p className="mt-0.5 truncate text-[13px] text-slate-600">固定唯一邀请码，短链与左侧 4 套二维码海报实时同步</p>
+                  <h2 className="text-base font-bold leading-tight text-slate-950">专属推广工作台</h2>
+                  <p className="mt-0.5 truncate text-xs text-slate-600">固定唯一邀请码，短链与左侧 4 套二维码海报实时同步</p>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {inviteCode ? (
                   <button
                     type="button"
                     onClick={() => void copyText(inviteCode, "code", "专属邀请码")}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-orange-50/90 px-3.5 py-1.5 text-[13px] font-semibold text-primary shadow-2xs transition hover:bg-orange-100 active:scale-[0.98]"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-orange-50/90 px-3 py-1 text-xs font-semibold text-primary shadow-2xs transition hover:bg-orange-100 active:scale-[0.98]"
                   >
                     <span>邀请码：{inviteCode}</span>
                     {copiedKey === "code" ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
@@ -692,7 +677,7 @@ function PromotionPageContent() {
                 <button
                   type="button"
                   onClick={() => openPublicSupport()}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-orange-200/80 bg-white px-3.5 py-1.5 text-[13px] font-semibold text-slate-700 shadow-2xs transition hover:border-orange-300 hover:bg-orange-50 hover:text-primary active:scale-[0.98]"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-orange-200/80 bg-white px-3 py-1 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-orange-300 hover:bg-orange-50 hover:text-primary active:scale-[0.98]"
                 >
                   <Headphones className="h-3.5 w-3.5 text-primary" />
                   <span>定制素材联系客服</span>
@@ -700,22 +685,22 @@ function PromotionPageContent() {
               </div>
             </div>
 
-            {/* 2. 双翼 Bento 核心区：左侧（短链接 + 完整推广话术）| 右侧（2×2 数据仪表盘） */}
-            <div className="grid gap-3 lg:grid-cols-[minmax(0,1.16fr)_minmax(0,0.84fr)]">
-              {/* 左翼：专属短链接 + 完整可读推广话术 */}
-              <div className="flex flex-col justify-start gap-2.5 rounded-2xl border border-orange-200/75 bg-gradient-to-br from-white via-[#fffcf8] to-orange-50/45 p-3.5 shadow-2xs">
+            {/* 2. 双翼核心区（无三层套框）：左侧（短链接 + 推广话术）| 右侧（2×2 数据仪表盘） */}
+            <div className="grid gap-2.5 lg:grid-cols-[minmax(0,1.16fr)_minmax(0,0.84fr)]">
+              {/* 左翼：直接扁平展示短链与话术，不再多套一层卡片 */}
+              <div className="flex flex-col justify-start gap-2 rounded-xl bg-orange-50/35 px-3 py-2.5">
                 <div>
-                  <div className="mb-2 flex items-center justify-between gap-2 text-sm font-semibold text-slate-800">
+                  <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-semibold text-slate-800">
                     <span>专属推广短链</span>
-                    <span className="rounded-full bg-orange-50 px-2.5 py-0.5 text-xs font-medium text-primary/90">
+                    <span className="rounded-full bg-orange-100/70 px-2 py-0.5 text-[11px] font-medium text-primary/90">
                       永久绑定推荐关系
                     </span>
                   </div>
-                  <div className="flex items-center gap-2 rounded-xl border border-orange-200/80 bg-white p-1.5 pl-3.5 shadow-2xs">
+                  <div className="flex items-center gap-1.5 rounded-xl border border-orange-200/80 bg-white p-1 pl-2.5">
                     <div
                       data-testid="promotion-short-invite-url"
                       className={cn(
-                        "min-w-0 flex-1 truncate font-mono text-[13px] font-medium",
+                        "min-w-0 flex-1 truncate font-mono text-xs font-medium",
                         inviteUrl ? "text-slate-800" : "font-sans text-slate-400"
                       )}
                       title={inviteUrl || inviteUrlPlaceholder}
@@ -734,7 +719,7 @@ function PromotionPageContent() {
                       size="sm"
                       onClick={() => void copyText(inviteUrl, "link", "专属推广短链")}
                       disabled={!inviteUrl}
-                      className="h-9 shrink-0 rounded-lg px-4 text-[13px] font-semibold"
+                      className="h-8 shrink-0 rounded-lg px-3 text-xs font-semibold"
                     >
                       {copiedKey === "link" ? (
                         <>
@@ -751,39 +736,39 @@ function PromotionPageContent() {
                   </div>
                 </div>
 
-                <div className="mt-1 border-t border-dashed border-orange-200/75 pt-2.5">
+                <div className="border-t border-dashed border-orange-200/75 pt-2">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-800">
-                      <MessageSquareQuote className="h-4 w-4 text-primary" />
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+                      <MessageSquareQuote className="h-3.5 w-3.5 text-primary" />
                       <span>快捷推广话术（搭配海报转发）</span>
                     </div>
                     <button
                       type="button"
                       onClick={() => void copyText(sharePitch, "pitch", "推广话术与短链")}
                       disabled={!sharePitch}
-                      className="inline-flex items-center gap-1 rounded-lg border border-orange-200 bg-white px-3 py-1.5 text-xs font-semibold text-primary shadow-2xs transition hover:bg-orange-50 disabled:opacity-50"
+                      className="inline-flex items-center gap-1 rounded-lg border border-orange-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-primary transition hover:bg-orange-50 disabled:opacity-50"
                     >
                       {copiedKey === "pitch" ? (
                         <>
-                          <Check className="h-3.5 w-3.5 text-emerald-600" />
+                          <Check className="h-3 w-3 text-emerald-600" />
                           <span>已复制话术</span>
                         </>
                       ) : (
                         <>
-                          <Copy className="h-3.5 w-3.5" />
+                          <Copy className="h-3 w-3" />
                           <span>复制话术</span>
                         </>
                       )}
                     </button>
                   </div>
-                  <p className={cn("mt-1.5 text-[13px] leading-5", sharePitch ? "text-slate-600" : "text-slate-400")} title={sharePitch || undefined}>
+                  <p className={cn("mt-1 text-xs leading-5", sharePitch ? "text-slate-600" : "text-slate-400")} title={sharePitch || undefined}>
                     {sharePitch || sharePitchPlaceholder}
                   </p>
                 </div>
               </div>
 
               {/* 右翼：2×2 紧凑核心数据仪表盘 */}
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-2 gap-2">
                 {[
                   {
                     label: "邀请注册",
@@ -817,34 +802,34 @@ function PromotionPageContent() {
                   <div
                     key={label}
                     className={cn(
-                      "flex flex-col justify-between rounded-2xl border p-3.5 shadow-2xs transition-colors",
+                      "flex flex-col justify-between rounded-xl border p-2.5 transition-colors",
                       highlight
                         ? "border-orange-200/90 bg-gradient-to-br from-orange-50/90 via-[#fff7ed] to-white"
                         : "border-orange-100/90 bg-white/90 hover:border-orange-200/80"
                     )}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[13px] font-semibold text-slate-600">{label}</span>
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="text-xs font-semibold text-slate-600">{label}</span>
                       <span
                         className={cn(
-                          "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg",
+                          "flex h-6 w-6 shrink-0 items-center justify-center rounded-lg",
                           highlight ? "bg-orange-100/90 text-primary" : "bg-orange-50 text-primary/80"
                         )}
                       >
-                        <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                        <Icon className="h-3 w-3" aria-hidden="true" />
                       </span>
                     </div>
-                    <div className="mt-2 flex items-baseline gap-1">
+                    <div className="mt-1.5 flex items-baseline gap-1">
                       <span
                         className={cn(
-                          "text-2xl font-extrabold tracking-tight tabular-nums",
+                          "text-xl font-extrabold tracking-tight tabular-nums",
                           highlight ? "text-primary" : "text-slate-950"
                         )}
                       >
                         {value}
                       </span>
                       {suffix && !loading ? (
-                        <span className="text-xs font-medium text-slate-400">{suffix}</span>
+                        <span className="text-[11px] font-medium text-slate-400">{suffix}</span>
                       ) : null}
                     </div>
                   </div>
@@ -852,27 +837,27 @@ function PromotionPageContent() {
               </div>
             </div>
 
-            {/* 3. 推广流程与返佣规则（字体放大、结构舒展，与左侧海报自然等高） */}
-            <div className="flex flex-1 flex-col justify-between gap-3.5 rounded-2xl border border-orange-100/90 bg-white/90 p-4 shadow-2xs">
+            {/* 3. 推广流程与返佣规则（扁平直接排布，取消冗余第三层套框，整体更矮更利落） */}
+            <div className="flex flex-1 flex-col justify-between gap-2.5 border-t border-orange-100/80 pt-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-orange-100/80 text-primary">
-                    <ShieldCheck className="h-4 w-4" />
+                <div className="flex items-center gap-1.5">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-orange-100/80 text-primary">
+                    <ShieldCheck className="h-3.5 w-3.5" />
                   </span>
-                  <h3 className="text-base font-bold text-slate-950">推广流程与返佣规则</h3>
+                  <h3 className="text-sm font-bold text-slate-950">推广流程与返佣规则</h3>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="rounded-lg border border-orange-200/80 bg-orange-50/75 px-2.5 py-0.5 font-semibold text-primary">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="rounded-full border border-orange-200/80 bg-orange-50/75 px-2.5 py-0.5 font-semibold text-primary">
                     商品返佣 3%
                   </span>
-                  <span className="rounded-lg border border-emerald-200/80 bg-emerald-50/85 px-2.5 py-0.5 font-semibold text-emerald-700">
+                  <span className="rounded-full border border-emerald-200/80 bg-emerald-50/85 px-2.5 py-0.5 font-semibold text-emerald-700">
                     充值提佣 3% · 已开放
                   </span>
                 </div>
               </div>
 
               {/* 3 步流程卡片 */}
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid gap-2 sm:grid-cols-3">
                 {[
                   { step: "01", title: "分享海报或短链", desc: "右键复制含码海报或转发专属短链" },
                   { step: "02", title: "好友独立注册", desc: "系统自动绑定推广关系并校验 IP" },
@@ -880,23 +865,23 @@ function PromotionPageContent() {
                 ].map((item) => (
                   <div
                     key={item.step}
-                    className="rounded-xl border border-orange-100/90 bg-gradient-to-br from-orange-50/60 to-white px-3.5 py-3"
+                    className="rounded-xl border border-orange-100/80 bg-orange-50/35 px-2.5 py-2"
                   >
-                    <div className="flex items-center gap-2">
-                      <span className="rounded-md bg-primary/15 px-2 py-0.5 font-mono text-xs font-bold text-primary">
+                    <div className="flex items-center gap-1.5">
+                      <span className="rounded-md bg-primary/15 px-1.5 py-0.5 font-mono text-[11px] font-bold text-primary">
                         {item.step}
                       </span>
-                      <span className="text-sm font-bold text-slate-900">{item.title}</span>
+                      <span className="text-xs font-bold text-slate-900">{item.title}</span>
                     </div>
-                    <p className="mt-1.5 text-xs leading-5 text-slate-600">{item.desc}</p>
+                    <p className="mt-1 text-[11px] leading-4 text-slate-600">{item.desc}</p>
                   </div>
                 ))}
               </div>
 
-              {/* 2×2 规则明细卡片 */}
-              <ol className="grid gap-2.5 text-[13px] leading-6 text-slate-700 sm:grid-cols-2">
-                <li className="flex items-start gap-2.5 rounded-xl border border-slate-100 bg-slate-50/75 px-3.5 py-2.5">
-                  <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-orange-100 text-xs font-bold text-primary">1</span>
+              {/* 2×2 规则明细 */}
+              <ol className="grid gap-1.5 text-xs leading-5 text-slate-700 sm:grid-cols-2">
+                <li className="flex items-start gap-2 rounded-xl bg-slate-50/80 px-2.5 py-2">
+                  <span className="mt-0.5 inline-flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-orange-100 text-[11px] font-bold text-primary">1</span>
                   <span>每个注册账户拥有唯一固定邀请码与短链，好友通过短链或海报二维码注册后永久绑定推广关系。</span>
                 </li>
                 <li className="flex items-start gap-2.5 rounded-xl border border-slate-100 bg-slate-50/75 px-3.5 py-2.5">

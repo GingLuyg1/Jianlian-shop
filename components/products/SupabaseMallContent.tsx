@@ -33,6 +33,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import HoverMarqueeText from "@/components/ui/HoverMarqueeText";
 import { Input } from "@/components/ui/input";
+import { MarqueePlaceholderInput } from "@/components/ui/MarqueePlaceholderInput";
 import type { Product, ProductCategory } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { refreshPublicCategories, usePublicCategorySnapshot } from "@/lib/catalog/public-category-snapshot";
@@ -884,7 +885,7 @@ function SupabaseMallContentInner({
   );
 
   return (
-    <PublicLayout mobileViewportLocked contentClassName={cn(mallContentClassName, isMobile && "!px-3 !pt-2.5 !pb-1.5 !overflow-hidden")}>
+    <PublicLayout mobileViewportLocked contentClassName={cn(mallContentClassName, isMobile && "!px-1.5 !pt-2 !pb-1 !overflow-hidden")}>
       <CategoryContentBoundary>
         <CategoryPanel
           pageRoute={routePending?.target.split(/[?#]/)[0] ?? `/products/${productCategory}`}
@@ -1599,7 +1600,7 @@ function ProductPanel({
 
   return (
     <Card data-testid="storefront-product-list" data-catalog-route={pageRoute} data-catalog-page-ready={resultReady && !error ? "true" : "false"} aria-busy={isLoading} className={cn("min-h-0 overflow-hidden lg:h-full", isMobile && "!h-full !max-h-full !overflow-hidden !rounded-2xl flex flex-col")}>
-      <CardContent className={cn(productPanelContentClassName, isMobile && "!p-2.5 !h-full !min-h-0 !overflow-hidden flex flex-col")}>
+      <CardContent className={cn(productPanelContentClassName, isMobile && "!p-2 !h-full !min-h-0 !overflow-hidden flex flex-col")}>
         <div ref={productListTopRef} className={cn("mb-2 flex flex-col justify-between gap-2 sm:mb-3 sm:gap-3", !isMobile && "xl:flex-row xl:items-start")}>
           <div className={cn("flex min-w-0 items-center justify-between gap-2", !isMobile && "xl:block xl:shrink-0")}>
             <div className="flex flex-wrap items-center gap-2">
@@ -1619,8 +1620,8 @@ function ProductPanel({
           </div>
           <div className={cn("flex w-full gap-2", !isMobile && "xl:min-w-[300px] xl:max-w-[680px] xl:flex-1")}>
             <div className="relative min-w-0 flex-1">
-              <Search className={cn("pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#7d6355]", isMobile ? "h-3.5 w-3.5" : "left-3.5 sm:left-4 h-4 w-4")} />
-              <Input
+              <Search className={cn("pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-[#7d6355]", isMobile ? "h-3.5 w-3.5" : "left-3.5 sm:left-4 h-4 w-4")} />
+              <MarqueePlaceholderInput
                 disabled={Boolean(routePendingTarget)}
                 value={draftSearch}
                 onChange={(event) => onDraftSearchChange(event.target.value)}
@@ -1631,6 +1632,10 @@ function ProductPanel({
                 className={cn(
                   "rounded-lg border-[#ead9cc] bg-[#fffaf6] text-base text-[#6f5a4d] placeholder:text-[#8a6f60] focus-visible:ring-primary/25 md:text-sm",
                   isMobile ? "h-[34px] pl-9" : "h-10 pl-10 sm:pl-11"
+                )}
+                overlayClassName={cn(
+                  "text-[#8a6f60]",
+                  isMobile ? "pl-9 pr-2 text-xs" : "pl-10 pr-3 sm:pl-11 text-sm"
                 )}
               />
             </div>

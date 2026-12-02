@@ -13,7 +13,7 @@ export default function CategoryContentBoundary({ children }: { children: ReactN
       data-testid="storefront-category-layout"
       className={cn(
         mallShellClassName,
-        isMobile && "!grid-cols-[clamp(86px,21vw,116px)_minmax(0,1fr)] !items-stretch !h-full !max-h-full !flex-1 !min-h-0 !overflow-hidden !gap-2"
+        isMobile && "!grid-cols-[clamp(82px,20.5vw,112px)_minmax(0,1fr)] !items-stretch !h-full !max-h-full !flex-1 !min-h-0 !overflow-hidden !gap-1.5"
       )}
     >
       {children}

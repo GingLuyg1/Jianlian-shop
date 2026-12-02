@@ -560,8 +560,15 @@ function MyOrdersContent() {
                   data-testid="guest-orders-query-card"
                   className={cn(glass.inset, "w-full rounded-2xl border border-orange-100/90 bg-white/85 p-6 shadow-sm sm:p-7")}
                 >
-                  {/* 统一双模式切换：游客邮箱查单 | 订单号+凭证查单 */}
-                  <div className="mb-5 grid grid-cols-2 gap-1.5 rounded-xl bg-orange-50/80 p-1 ring-1 ring-orange-100/80">
+                  {/* 统一双模式切换：游客邮箱查单 | 订单号+凭证查单（带丝滑滑块指示器） */}
+                  <div className="relative mb-5 grid grid-cols-2 rounded-xl bg-orange-50/85 p-1 ring-1 ring-orange-100/80">
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "pointer-events-none absolute bottom-1 top-1 left-1 w-[calc(50%-4px)] rounded-lg bg-white shadow-xs transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                        guestQueryTab === "token" ? "translate-x-full" : "translate-x-0"
+                      )}
+                    />
                     <button
                       type="button"
                       data-testid="order-query-tab-email"
@@ -570,9 +577,9 @@ function MyOrdersContent() {
                         setTokenError("");
                       }}
                       className={cn(
-                        "inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition",
+                        "relative z-10 inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors duration-200",
                         guestQueryTab === "email"
-                          ? "bg-white text-primary shadow-xs"
+                          ? "text-primary"
                           : "text-slate-600 hover:text-slate-900"
                       )}
                     >
@@ -587,9 +594,9 @@ function MyOrdersContent() {
                         setGuestError("");
                       }}
                       className={cn(
-                        "inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition",
+                        "relative z-10 inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors duration-200",
                         guestQueryTab === "token"
-                          ? "bg-white text-primary shadow-xs"
+                          ? "text-primary"
                           : "text-slate-600 hover:text-slate-900"
                       )}
                     >
@@ -738,11 +745,7 @@ function MyOrdersContent() {
                             <p className="mt-1.5 text-[11px] text-emerald-700">
                               验证码已发送至 {otpSentEmail}（10 分钟内有效），未收到请检查垃圾邮件箱。
                             </p>
-                          ) : (
-                            <p className="mt-1.5 text-[11px] text-slate-500">
-                              点击「获取验证码」向上述下单邮箱发送 6 位一次性安全码。
-                            </p>
-                          )}
+                          ) : null}
                         </div>
                       </div>
                     </div>

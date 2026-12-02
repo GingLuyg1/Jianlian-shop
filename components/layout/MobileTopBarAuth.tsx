@@ -49,7 +49,7 @@ export default function MobileTopBarAuth() {
       <div className="flex shrink-0 items-center gap-1">
         <Link
           href="/products/account-recharge"
-          className="inline-flex h-7 items-center gap-0.5 rounded-lg border border-orange-200/80 bg-orange-50/70 px-1.5 text-[11px] font-semibold text-primary transition-colors hover:bg-orange-100/70"
+          className="inline-flex h-7 items-center gap-0.5 rounded-full border border-orange-200/80 bg-orange-50/70 px-2 text-[11px] font-semibold text-primary transition-colors hover:bg-orange-100/70"
           title="账户余额"
         >
           <CreditCard className="h-3 w-3 shrink-0" />
@@ -61,7 +61,7 @@ export default function MobileTopBarAuth() {
             <Button
               variant="outline"
               size="sm"
-              className="group h-7 max-w-[85px] sm:max-w-[110px] justify-between rounded-lg border-orange-100 bg-white px-1.5 text-[11px] font-medium text-slate-700 shadow-none hover:bg-orange-50/70"
+              className="group h-7 max-w-[85px] sm:max-w-[110px] justify-between rounded-full border-orange-100 bg-white px-2 text-[11px] font-medium text-slate-700 shadow-none hover:bg-orange-50/70"
             >
               <span className="truncate">{getDisplayName(user)}</span>
               <ChevronDown className="ml-0.5 h-3 w-3 shrink-0 text-slate-400 transition-transform duration-200 group-data-[state=open]:rotate-180" />
@@ -115,7 +115,7 @@ export default function MobileTopBarAuth() {
     <div className="flex shrink-0 items-center">
       <Button
         size="sm"
-        className="h-7 rounded-lg bg-primary px-2.5 text-[11px] font-semibold text-primary-foreground shadow-sm hover:bg-primary/90"
+        className="h-7 rounded-full bg-primary px-3 text-[11px] font-semibold text-primary-foreground shadow-sm hover:bg-primary/90"
         asChild
       >
         <Link href="/login">

@@ -135,21 +135,14 @@
 
 .grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.625rem;
-  margin-top: 0.75rem;
-}
-
-/* Use the form's available width so enlarged labels also fit beside the
-   records panel on smaller desktops and tablets. */
-@container recharge-form (min-width: 360px) {
-  .grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.625rem;
 }
 
 @container recharge-form (min-width: 730px) {
   .grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.625rem;
   }
 }

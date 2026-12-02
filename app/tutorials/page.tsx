@@ -28,6 +28,7 @@ import { useMobileStorefront } from "@/hooks/use-mobile-storefront";
 import { Button } from "@/components/ui/button";
 import HoverMarqueeText from "@/components/ui/HoverMarqueeText";
 import { Input } from "@/components/ui/input";
+import { MarqueePlaceholderInput } from "@/components/ui/MarqueePlaceholderInput";
 import { cn } from "@/lib/utils";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 import RequiredReadingTutorial from "@/components/account/RequiredReadingTutorial";
@@ -875,7 +876,7 @@ function TutorialsPageContent() {
         )}
         <div className={isMobile ? "hidden" : "mt-3 border-t border-orange-100/70 pt-3 lg:border-0 lg:pt-0"}>
           {isMobile ? <label htmlFor="tutorial-search" className="sr-only">搜索商品教程</label> : null}
-          <div className="relative"><Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-slate-400" aria-hidden="true" /><Input id="tutorial-search" value={search} onChange={event => { setSearch(event.target.value); resetScroll(); }} placeholder="输入商品 / 教程关键词" className="h-11 rounded-xl border-orange-100 bg-white/80 pl-9" /></div>
+          <div className="relative"><Search className="pointer-events-none absolute left-3 top-3.5 z-10 h-4 w-4 text-slate-400" aria-hidden="true" /><MarqueePlaceholderInput id="tutorial-search" value={search} onChange={event => { setSearch(event.target.value); resetScroll(); }} placeholder="输入商品 / 教程关键词" className="h-11 rounded-xl border-orange-100 bg-white/80 pl-9" overlayClassName="pl-9 text-sm text-slate-400" /></div>
           <nav aria-label="使用教程分类" className={`${tutorial.topicList} ${isMobile ? "!grid !grid-cols-2 !gap-2 !mt-2.5" : ""}`} data-topic={topic.id}>
             {!isMobile ? <span aria-hidden="true" className={`${sidebar.indicator} ${tutorial.topicIndicator}`} data-ready="true" data-visible={matchingTopics.length > 0} /> : null}
             {tutorialTopics.map(({ id, label, icon: Icon }) => {

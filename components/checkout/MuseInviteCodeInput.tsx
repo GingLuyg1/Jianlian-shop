@@ -125,7 +125,7 @@ export default function MuseInviteCodeInput({
               }
             }}
             className={cn(
-              "h-10 w-full rounded-xl border bg-slate-50 text-center font-mono text-sm font-bold uppercase tracking-wider text-slate-900 outline-none transition-all focus:bg-white focus:ring-2 disabled:cursor-not-allowed disabled:opacity-60",
+              "h-10 w-full rounded-xl border bg-slate-50 text-center font-mono text-base md:text-sm font-bold uppercase tracking-wider text-slate-900 outline-none transition-all focus:bg-white focus:ring-2 disabled:cursor-not-allowed disabled:opacity-60",
               showError
                 ? "border-rose-400 bg-rose-50/40 focus:border-rose-500 focus:ring-rose-200"
                 : char

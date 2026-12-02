@@ -92,30 +92,21 @@ function getAnnouncementAnimationDelay() {
 }
 
 export function InlineMobileAnnouncementPill({ announcementText }: { announcementText: string }) {
-  const [announcementDelay, setAnnouncementDelay] = useState(0);
-
-  useEffect(() => {
-    setAnnouncementDelay(getAnnouncementAnimationDelay());
-  }, []);
-
   return (
     <div
       data-testid="mobile-header-inline-announcement"
-      className="flex h-8 min-w-0 flex-1 items-center gap-1.5 overflow-hidden rounded-xl border border-orange-100/90 bg-[#fffaf4] px-2 shadow-xs shadow-orange-100/50"
+      className="flex h-8 min-w-0 flex-1 items-center gap-1.5 overflow-hidden rounded-full border border-orange-100/90 bg-[#fffaf4] px-2.5 shadow-xs shadow-orange-100/50"
     >
       <span className="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-orange-100 text-primary">
         <Megaphone className="h-3 w-3" />
       </span>
-      <div className="min-w-0 flex-1 overflow-hidden whitespace-nowrap [mask-image:linear-gradient(to_right,transparent_0%,black_8px,black_calc(100%-8px),transparent_100%)] [-webkit-mask-image:linear-gradient(to_right,transparent_0%,black_8px,black_calc(100%-8px),transparent_100%)]">
-        <div
-          className="animate-marquee-track inline-flex min-w-max items-center leading-normal"
-          style={{ animationDelay: `${announcementDelay}s` }}
-        >
-          <span className="px-1.5 pr-10 text-[11.5px] leading-normal text-orange-700/90">
+      <div className="min-w-0 flex-1 overflow-hidden whitespace-nowrap [mask-image:linear-gradient(to_right,black_0%,black_calc(100%-8px),transparent_100%)] [-webkit-mask-image:linear-gradient(to_right,black_0%,black_calc(100%-8px),transparent_100%)]">
+        <div className="animate-marquee-track inline-flex min-w-max items-center leading-normal">
+          <span className="pl-1 pr-10 text-[11.5px] leading-normal text-orange-700/90">
             {renderAnnouncementText(announcementText)}
           </span>
           <span
-            className="px-1.5 pr-10 text-[11.5px] leading-normal text-orange-700/90"
+            className="pl-1 pr-10 text-[11.5px] leading-normal text-orange-700/90"
             aria-hidden="true"
           >
             {renderAnnouncementText(announcementText)}
@@ -173,7 +164,7 @@ export default function PublicTopInfoBar({
       )}>
         {announcementText ? (
           <div className={cn("relative z-10 col-span-2 min-w-0 flex-1 overflow-hidden", !isMobile && "sm:col-span-1")}>
-            <div className="flex h-8 items-center gap-2 rounded-xl border border-orange-100 bg-white px-2.5 shadow-sm shadow-orange-100/60 sm:h-9 sm:px-3">
+            <div className="flex h-8 items-center gap-2 rounded-full border border-orange-100 bg-white px-3 shadow-sm shadow-orange-100/60 sm:h-9 sm:px-3.5">
               <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-orange-100 text-primary">
                 <Megaphone className="h-3.5 w-3.5" />
               </span>
@@ -181,16 +172,23 @@ export default function PublicTopInfoBar({
                 公告
               </span>
               <span className="h-3.5 w-px shrink-0 bg-orange-200" />
-              <div className="min-w-0 flex-1 overflow-hidden whitespace-nowrap [mask-image:linear-gradient(to_right,transparent_0%,black_8px,black_calc(100%-8px),transparent_100%)] [-webkit-mask-image:linear-gradient(to_right,transparent_0%,black_8px,black_calc(100%-8px),transparent_100%)]">
+              <div
+                className={cn(
+                  "min-w-0 flex-1 overflow-hidden whitespace-nowrap",
+                  isMobile
+                    ? "[mask-image:linear-gradient(to_right,black_0%,black_calc(100%-8px),transparent_100%)] [-webkit-mask-image:linear-gradient(to_right,black_0%,black_calc(100%-8px),transparent_100%)]"
+                    : "[mask-image:linear-gradient(to_right,transparent_0%,black_6px,black_calc(100%-8px),transparent_100%)] [-webkit-mask-image:linear-gradient(to_right,transparent_0%,black_6px,black_calc(100%-8px),transparent_100%)]"
+                )}
+              >
                 <div
                   className="animate-marquee-track inline-flex min-w-max items-center leading-normal"
-                  style={{ animationDelay: `${announcementDelay}s` }}
+                  style={isMobile ? undefined : { animationDelay: `${announcementDelay}s` }}
                 >
-                  <span className="px-2 pr-12 text-[12px] leading-normal text-orange-700/90 sm:text-[13px]">
+                  <span className={cn("pr-12 text-[12px] leading-normal text-orange-700/90 sm:text-[13px]", isMobile ? "pl-1" : "px-2")}>
                     {renderAnnouncementText(announcementText)}
                   </span>
                   <span
-                    className="px-2 pr-12 text-[12px] leading-normal text-orange-700/90 sm:text-[13px]"
+                    className={cn("pr-12 text-[12px] leading-normal text-orange-700/90 sm:text-[13px]", isMobile ? "pl-1" : "px-2")}
                     aria-hidden="true"
                   >
                     {renderAnnouncementText(announcementText)}
@@ -203,8 +201,8 @@ export default function PublicTopInfoBar({
           <div className="hidden sm:block" aria-hidden="true" />
         )}
 
-        <div className={cn("hidden h-8 min-w-0 items-center justify-start gap-1.5 justify-self-start rounded-xl border border-orange-100 bg-white px-2.5 shadow-sm shadow-orange-100/60 sm:flex sm:h-9 sm:min-w-[132px] sm:justify-center sm:justify-self-center sm:px-3 xl:w-[142px]", isMobile && "!hidden")}>
-          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-lg bg-orange-100 text-primary sm:h-6 sm:w-6">
+        <div className={cn("hidden h-8 min-w-0 items-center justify-start gap-1.5 justify-self-start rounded-full border border-orange-100 bg-white px-3 shadow-sm shadow-orange-100/60 sm:flex sm:h-9 sm:min-w-[132px] sm:justify-center sm:justify-self-center sm:px-3.5 xl:w-[142px]", isMobile && "!hidden")}>
+          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-orange-100 text-primary sm:h-6 sm:w-6">
             <CreditCard className="h-3.5 w-3.5" />
           </span>
           <span className="whitespace-nowrap text-[12px] font-semibold text-muted-foreground">
@@ -222,8 +220,7 @@ export default function PublicTopInfoBar({
         <div className={cn("hidden h-8 min-w-0 items-center justify-end gap-1.5 justify-self-end sm:flex sm:h-9 sm:w-[150px]", isMobile && "!hidden")}>
           {!authReady ? (
             <div className="flex h-8 w-full items-center justify-end gap-1.5 sm:h-9" aria-hidden="true">
-              <div className="h-8 w-[68px] animate-pulse rounded-xl bg-orange-100/70 sm:h-9 sm:w-[70px]" />
-              <div className="h-8 w-[68px] animate-pulse rounded-xl bg-orange-100/70 sm:h-9 sm:w-[70px]" />
+              <div className="h-8 w-[110px] animate-pulse rounded-full bg-orange-100/70 sm:h-9" />
             </div>
           ) : user ? (
             <>
@@ -232,7 +229,7 @@ export default function PublicTopInfoBar({
                   <Button
                     variant="outline"
                     size="sm"
-                    className="group h-8 max-w-[180px] min-w-0 justify-between rounded-xl border-orange-100 bg-white px-2.5 text-[12px] font-semibold shadow-sm shadow-orange-100/60 transition-all hover:border-orange-200 hover:bg-orange-50/70 data-[state=open]:border-orange-300 data-[state=open]:bg-orange-50/80 sm:h-9 sm:w-full sm:max-w-none sm:px-3 sm:text-[13px]"
+                    className="group h-8 max-w-[180px] min-w-0 justify-between rounded-full border-orange-100 bg-white px-3 text-[12px] font-semibold shadow-sm shadow-orange-100/60 transition-all hover:border-orange-200 hover:bg-orange-50/70 data-[state=open]:border-orange-300 data-[state=open]:bg-orange-50/80 sm:h-9 sm:w-full sm:max-w-none sm:px-3.5 sm:text-[13px]"
                   >
                     <span className="min-w-0 flex-1 truncate text-left text-slate-800">
                       {getDisplayName(user)}
@@ -298,7 +295,7 @@ export default function PublicTopInfoBar({
           ) : (
             <Button
               size="sm"
-              className="h-8 w-full min-w-[110px] rounded-xl px-3 text-[12px] font-semibold shadow-sm shadow-orange-200/70 sm:h-9 sm:text-[13px]"
+              className="h-8 w-full min-w-[110px] rounded-full px-3.5 text-[12px] font-semibold shadow-sm shadow-orange-200/70 sm:h-9 sm:text-[13px]"
               asChild
             >
               <Link href="/login">

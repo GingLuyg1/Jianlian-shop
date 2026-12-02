@@ -78,8 +78,18 @@
 [data-storefront-ui] :where(div, section, article, aside, form, nav, a, button).rounded-xl {
   border-radius: var(--storefront-card-radius);
 }
-[data-storefront-ui] [data-storefront-topbar] .rounded-xl {
-  border-radius: 8px;
+[data-storefront-ui] [data-storefront-topbar] .rounded-xl,
+[data-storefront-ui] [data-storefront-topbar] .rounded-full {
+  border-radius: 9999px;
+}
+
+/* Prevent iOS Safari automatic zoom when focusing form fields on all iPhone sizes */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
 }
 [data-storefront-ui] :where(div, section, article, aside, form).rounded-2xl,
 [data-storefront-ui] :where(div, section, article, aside, form).rounded-\[20px\],

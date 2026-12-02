@@ -196,6 +196,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { MarqueePlaceholderInput } from "@/components/ui/MarqueePlaceholderInput";
 import {
   computeProductSalesCount,
   getErrorText,
@@ -1637,7 +1638,7 @@ function CheckoutPageContent() {
                       </span>
                     )}
                   </label>
-                  <Input
+                  <MarqueePlaceholderInput
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
                     placeholder={
@@ -1646,6 +1647,7 @@ function CheckoutPageContent() {
                         : "请输入接收卡密的邮箱"
                     }
                     className="h-9 rounded-xl border-slate-200/90 bg-slate-50 text-base md:text-sm"
+                    overlayClassName="text-xs md:text-sm"
                     disabled={orderConfigurationLocked}
                   />
                 </div>
@@ -1663,7 +1665,7 @@ function CheckoutPageContent() {
                 <div className="shrink-0">
                   <label htmlFor="checkout-coupon" className="mb-1 block text-xs font-medium">优惠券</label>
                   <div className="flex items-center gap-1.5">
-                    <Input
+                    <MarqueePlaceholderInput
                       id="checkout-coupon"
                       value={couponCode}
                       onChange={(event) => {
@@ -1675,7 +1677,9 @@ function CheckoutPageContent() {
                       autoComplete="off"
                       placeholder="请输入优惠券码"
                       disabled={orderConfigurationLocked || couponLoading}
-                      className="h-9 flex-1 rounded-xl border-slate-200/90 bg-slate-50 text-base md:text-sm"
+                      wrapperClassName="flex-1"
+                      className="h-9 rounded-xl border-slate-200/90 bg-slate-50 text-base md:text-sm"
+                      overlayClassName="text-xs md:text-sm"
                     />
                     {appliedCoupon ? (
                       <Button
@@ -1718,11 +1722,12 @@ function CheckoutPageContent() {
                   <label className="mb-1 block text-xs font-medium">
                     提交信息或备注
                   </label>
-                  <Input
+                  <MarqueePlaceholderInput
                     value={customerNote}
                     onChange={(event) => setCustomerNote(event.target.value)}
                     placeholder={settings.default_order_note_hint}
                     className="h-9 rounded-xl border-slate-200/90 bg-slate-50 text-base md:text-sm"
+                    overlayClassName="text-xs md:text-sm"
                   />
                 </div>
 
@@ -1953,7 +1958,7 @@ function CheckoutPageContent() {
         ) : null}
       </div>
 
-      {isMobile && portalMounted
+      {isMobile && typeof document !== "undefined"
         ? createPortal(
             <>
               <div
@@ -2726,8 +2731,12 @@ function ProductDetailCard({
               return (
                 <div
                   className={cn(
-                    "mt-3.5 grid w-full gap-3 rounded-xl border border-border bg-white p-3.5 sm:mt-5 sm:gap-4 sm:p-5",
-                    hideProductSales ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2"
+                    "mt-3.5 grid w-full rounded-xl border border-border bg-white sm:mt-5 sm:gap-4 sm:p-5",
+                    hideProductSales
+                      ? "grid-cols-3 gap-2 p-2.5 sm:p-5"
+                      : isMobile
+                        ? "grid-cols-2 gap-2.5 p-3"
+                        : "grid-cols-2 gap-3 p-3.5"
                   )}
                 >
                   {!hideProductSales ? (
@@ -4535,17 +4544,17 @@ function DetailMetric({
   danger?: boolean;
 }) {
   return (
-    <div>
-      <div className="text-sm text-muted-foreground">{label}</div>
+    <div className="min-w-0">
+      <div className="truncate text-[11px] text-muted-foreground sm:text-sm">{label}</div>
       <div
         className={[
-          "mt-2 flex flex-wrap items-center gap-1.5 text-sm font-semibold",
+          "mt-1 flex flex-wrap items-center gap-1 text-xs font-semibold leading-tight sm:mt-2 sm:gap-1.5 sm:text-sm",
           highlight ? "font-bold text-slate-950" : "",
           success ? "text-green-600" : "",
           danger ? "text-red-500" : "",
         ].join(" ")}
       >
-        <span>{value}</span>
+        <span className="truncate">{value}</span>
         {badge ? (
           <span className="inline-flex items-center rounded-full border border-orange-200 bg-orange-50 px-2 py-0.5 text-[11px] font-semibold text-primary">
             {badge}

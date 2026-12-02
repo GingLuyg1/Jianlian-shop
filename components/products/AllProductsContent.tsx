@@ -33,6 +33,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import HoverMarqueeText from "@/components/ui/HoverMarqueeText";
 import { Input } from "@/components/ui/input";
+import { MarqueePlaceholderInput } from "@/components/ui/MarqueePlaceholderInput";
 import {
   mallContentClassName,
   resolveProductImageSrc,
@@ -446,8 +447,8 @@ export default function AllProductsContent() {
 
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative w-full sm:w-80">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7d6355]" />
-                  <Input
+                  <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-[#7d6355]" />
+                  <MarqueePlaceholderInput
                     value={draftSearch}
                     onChange={(event) => setDraftSearch(event.target.value)}
                     placeholder={
@@ -455,7 +456,8 @@ export default function AllProductsContent() {
                         ? `在「${formatPrimaryLabel(selectedPrimaryCategory.name)}」中搜索（支持多词空格）...`
                         : "搜索全站商品、国家、平台或规格（支持多词空格）..."
                     }
-                    className="h-9 rounded-xl border-[#ead9cc] bg-[#fffaf6] pl-9 pr-8 text-sm text-[#6f5a4d] placeholder:text-[#8a6f60] focus-visible:ring-primary/25 sm:h-10"
+                    className="h-9 rounded-xl border-[#ead9cc] bg-[#fffaf6] pl-9 pr-8 text-base md:text-sm text-[#6f5a4d] placeholder:text-[#8a6f60] focus-visible:ring-primary/25 sm:h-10"
+                    overlayClassName="pl-9 pr-8 text-xs sm:text-sm text-[#8a6f60]"
                   />
                   {draftSearch ? (
                     <button

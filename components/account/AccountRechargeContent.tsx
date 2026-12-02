@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { MarqueePlaceholderInput } from "@/components/ui/MarqueePlaceholderInput";
 import {
   calculateRechargeAmounts,
   formatPaymentAmount,
@@ -377,10 +378,10 @@ export default function AccountRechargeContent() {
   };
 
   return (
-    <PublicLayout mobileNavigationUntilLg contentClassName={cn("max-w-none px-4 py-3 md:px-6", isMobile && "!px-3")}>
-      <div data-testid="recharge-layout" className={cn("mx-auto flex w-full max-w-[1540px] flex-col gap-4 overflow-visible md:min-h-0 md:overflow-hidden", publicMainPanelHeightClassName, isMobile && "!h-auto !min-h-0 !overflow-visible !gap-3")}>
-            <Card data-testid="recharge-notice-glass" className={cn(channelGridStyles.noticeGlass, "order-2 shrink-0 rounded-2xl md:order-1")}>
-              <CardContent className="p-3.5 sm:p-5">
+    <PublicLayout mobileNavigationUntilLg contentClassName={cn("max-w-none px-4 py-3 md:px-6", isMobile && "!px-2")}>
+      <div data-testid="recharge-layout" className={cn("mx-auto flex w-full max-w-[1540px] flex-col gap-4 overflow-visible md:min-h-0 md:overflow-hidden", publicMainPanelHeightClassName, isMobile && "!h-auto !min-h-0 !overflow-visible !gap-2.5")}>
+            <Card data-testid="recharge-notice-glass" className={cn(channelGridStyles.noticeGlass, "order-2 shrink-0 overflow-hidden rounded-2xl md:order-1")}>
+              <CardContent className="p-3 sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2"><Info className="h-4 w-4 text-primary" /><h2 className="text-base font-semibold leading-6 whitespace-nowrap sm:text-[18px]">充值须知</h2></div>
                   <button type="button" onClick={openPublicSupport} className="inline-flex min-h-8 items-center gap-1.5 rounded-xl border border-orange-200/70 bg-white/80 px-3 py-1.5 text-xs font-medium text-primary shadow-sm transition-colors hover:border-orange-300 hover:bg-orange-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"><Headphones className="h-3.5 w-3.5" /> 在线客服 <ArrowUpRight className="h-3 w-3" /></button>
@@ -393,15 +394,15 @@ export default function AccountRechargeContent() {
                 </div>
               </CardContent>
             </Card>
-        <div className={cn("order-1 grid min-w-0 flex-1 gap-4 md:order-2 md:min-h-0 md:grid-cols-[minmax(0,1fr)_minmax(0,calc((100%_-_1rem)/3.1_-_38px))] md:overflow-hidden", isMobile && "!grid-cols-1 !h-auto !overflow-visible !gap-3")}>
-          <div data-testid="recharge-form-panel" className={cn("min-w-0 md:min-h-0 md:overflow-hidden", isMobile && "!h-auto !overflow-visible")}>
-            <Card className={cn(channelGridStyles.formGlass, "flex h-full min-w-0 flex-col overflow-hidden rounded-2xl md:overflow-y-auto", isMobile && "!h-auto !overflow-visible")}>
-              <div className={cn(channelGridStyles.hero, "relative flex min-h-[88px] shrink-0 items-center gap-3.5 px-4 py-4 sm:min-h-[112px] sm:gap-4 sm:px-6 sm:py-6", isMobile && "!min-h-0 !px-3.5 !py-3.5")}>
+        <div className={cn("order-1 grid min-w-0 flex-1 gap-4 md:order-2 md:min-h-0 md:grid-cols-[minmax(0,1fr)_minmax(0,calc((100%_-_1rem)/3.1_-_38px))] md:overflow-hidden", isMobile && "!grid-cols-1 !h-auto !overflow-visible !gap-2.5")}>
+          <div data-testid="recharge-form-panel" className={cn("min-w-0 md:min-h-0 md:overflow-hidden", isMobile && "!h-auto")}>
+            <Card className={cn(channelGridStyles.formGlass, "flex h-full min-w-0 flex-col overflow-hidden rounded-2xl md:overflow-y-auto", isMobile && "!h-auto !overflow-hidden")}>
+              <div className={cn(channelGridStyles.hero, "relative flex min-h-[88px] shrink-0 items-center gap-3.5 px-4 py-4 sm:min-h-[112px] sm:gap-4 sm:px-6 sm:py-6", isMobile && "!min-h-0 !px-3 !py-3")}>
                 <span data-testid="recharge-header-icon" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-orange-600 ring-1 ring-inset ring-orange-100 sm:h-12 sm:w-12"><Wallet className="h-5 w-5 sm:h-6 sm:w-6" strokeWidth={1.7} /></span>
                 <div className={cn("relative z-10 min-w-0", !isMobile && "sm:pr-32")}><h1 className="text-lg font-bold tracking-tight sm:text-2xl">账户充值</h1><p className="mt-1 text-xs leading-5 text-slate-500">请选择可用渠道，填写充值金额，付款信息以创建后的充值单为准。</p></div>
                 {!isMobile ? <RechargeWalletIllustration /> : null}
               </div>
-              <CardContent className={cn(channelGridStyles.container, "flex min-w-0 flex-1 flex-col p-4 sm:p-6")}>
+              <CardContent className={cn(channelGridStyles.container, "flex min-w-0 flex-1 flex-col p-4 sm:p-6", isMobile && "!p-3")}>
 
               {returnTo ? (
                 <div
@@ -440,7 +441,7 @@ export default function AccountRechargeContent() {
                     ? `手续费 ${Number((channel.feeRate * 100).toFixed(2))}%` : item.description;
 
                   return (
-                    <div key={item.code} data-payment-tilt-frame className="h-[84px] min-w-0">
+                    <div key={item.code} data-payment-tilt-frame className={cn("min-w-0", isMobile ? "h-[64px]" : "h-[84px]")}>
                     <button
                       {...channelTilt}
                       data-payment-channel={item.code}
@@ -450,25 +451,26 @@ export default function AccountRechargeContent() {
                       onClick={() => { if (channel) selectChannel(channel.code); }}
                       className={cn(
                         channelGridStyles.channelCard,
-                        "relative flex h-[84px] w-full min-w-0 items-center rounded-xl border border-slate-200/80 bg-white pl-[13px] pr-2.5 text-left hover:border-primary/35 disabled:cursor-not-allowed disabled:bg-slate-50/70 disabled:opacity-60",
+                        "relative flex w-full min-w-0 items-center rounded-xl border border-slate-200/80 bg-white text-left hover:border-primary/35 disabled:cursor-not-allowed disabled:bg-slate-50/70 disabled:opacity-60",
+                        isMobile ? "h-[64px] pl-2 pr-5" : "h-[84px] pl-[13px] pr-2.5",
                         selected &&
                           "border-primary bg-orange-50 ring-1 ring-primary/15"
                       )}
                     >
                       <span className={cn("absolute right-2 top-2 flex h-3.5 w-3.5 items-center justify-center rounded-full border", selected ? "border-orange-500 bg-orange-500 text-white" : "border-slate-300")}>{selected ? <Check className="h-2.5 w-2.5" /> : null}</span>
-                      <div className="flex w-full items-center gap-2">
-                        <span data-channel-icon className="flex h-[46px] w-[46px] shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white shadow-sm">
+                      <div className={cn("flex w-full min-w-0 items-center", isMobile ? "gap-1.5" : "gap-2")}>
+                        <span data-channel-icon className={cn("flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white shadow-sm", isMobile ? "h-8 w-8 rounded-lg" : "h-[46px] w-[46px]")}>
                             <img
                               src={channel?.iconSrc ?? item.icon}
                               alt=""
                               className="h-full w-full rounded-lg object-cover"
                             />
                         </span>
-                        <span className="min-w-0">
-                          <span className="block whitespace-nowrap text-[14px] font-semibold leading-5 sm:text-[16px] sm:leading-[22px]">
+                        <span className="min-w-0 flex-1">
+                          <span className={cn("block truncate font-semibold", isMobile ? "text-[12px] leading-4" : "whitespace-nowrap text-[14px] leading-5 sm:text-[16px] sm:leading-[22px]")}>
                             {item.name}
                           </span>
-                          <span className="mt-1 block whitespace-nowrap text-[12px] leading-[18px] text-muted-foreground">
+                          <span className={cn("block truncate text-muted-foreground", isMobile ? "mt-0.5 text-[10px] leading-3.5" : "mt-1 whitespace-nowrap text-[12px] leading-[18px]")}>
                             {item.description}{disabled ? " · 未开放" : ""}
                           </span>
                         </span>
@@ -487,13 +489,14 @@ export default function AccountRechargeContent() {
                   <span className="pointer-events-none absolute left-4 top-1/2 z-20 -translate-y-1/2 text-sm font-semibold text-muted-foreground">
                     {amountSymbol}
                   </span>
-                  <Input
+                  <MarqueePlaceholderInput
                     value={amountText}
                     inputMode="decimal"
                     onChange={(event) => updateAmount(event.target.value)}
                     disabled={!selectedChannel}
                     placeholder={isUsdtCnyRecharge ? "请输入充值金额（CNY）" : selectedChannel ? `请输入充值金额（${selectedChannel.currency}）` : "请先选择支付渠道"}
                     className={cn("h-11", !isUsdtCnyRecharge && selectedChannel?.currency === "USDT" ? "pl-20" : "pl-16", (isUsdtCnyRecharge || selectedChannel?.currency === "CNY") && "pr-16")}
+                    overlayClassName={cn(!isUsdtCnyRecharge && selectedChannel?.currency === "USDT" ? "pl-20" : "pl-16", (isUsdtCnyRecharge || selectedChannel?.currency === "CNY") && "pr-16")}
                   />
                   {isUsdtCnyRecharge || selectedChannel?.currency === "CNY" ? (
                     <span className="pointer-events-none absolute right-4 top-1/2 z-20 -translate-y-1/2 text-xs font-medium text-muted-foreground">CNY</span>
@@ -523,7 +526,7 @@ export default function AccountRechargeContent() {
                 ) : null}
 
                 <label className="mt-3 block text-sm font-medium">充值备注（可选）</label>
-                <div className="relative mt-1.5"><Input value={customerNote} maxLength={100} onChange={(event) => { setCustomerNote(event.target.value.slice(0, 100)); clientRequestIdRef.current = null; }} placeholder="填写必要的付款说明，最多 100 字" className="h-11 pr-16" /><span className="pointer-events-none absolute right-3 top-1/2 z-20 -translate-y-1/2 text-xs text-slate-400">{customerNote.length}/100</span></div>
+                <div className="relative mt-1.5"><MarqueePlaceholderInput value={customerNote} maxLength={100} onChange={(event) => { setCustomerNote(event.target.value.slice(0, 100)); clientRequestIdRef.current = null; }} placeholder="填写必要的付款说明，最多 100 字" className="h-11 pr-16" overlayClassName="pr-16" /><span className="pointer-events-none absolute right-3 top-1/2 z-20 -translate-y-1/2 text-xs text-slate-400">{customerNote.length}/100</span></div>
 
                 <div data-testid="recharge-summary" className="mt-4 flex flex-col gap-5 rounded-2xl bg-gradient-to-r from-orange-50/80 to-orange-50/40 p-4 xl:flex-row xl:items-center xl:justify-between">
                   <div className="grid min-w-0 flex-1 grid-cols-3 divide-x divide-orange-200/60 text-xs text-slate-500">
@@ -554,7 +557,7 @@ export default function AccountRechargeContent() {
             </Card>
           </div>
 
-          <Card data-testid="recharge-history-panel" className={cn("flex min-w-0 flex-col rounded-[20px] border-[#eaded2] bg-[#fffdfb] shadow-[0_6px_24px_-20px_rgba(91,62,38,0.35)] md:min-h-0 md:overflow-hidden", isMobile && "!h-auto !overflow-visible")}>
+          <Card data-testid="recharge-history-panel" className={cn("flex min-w-0 flex-col overflow-hidden rounded-[20px] border-[#eaded2] bg-[#fffdfb] shadow-[0_6px_24px_-20px_rgba(91,62,38,0.35)] md:min-h-0", isMobile && "!h-auto !overflow-hidden")}>
           <CardContent className={cn("flex min-w-0 flex-1 flex-col p-3.5 md:min-h-0 md:overflow-hidden", isMobile && "!h-auto !overflow-visible")}>
             <RechargeRecordTabs value={historyTab} onChange={setHistoryTab} />
             <div id="recharge-history-content" role="tabpanel" aria-labelledby="recharge-history-tab" hidden={historyTab !== "recharges"} className={cn("min-w-0 flex-1 flex-col md:min-h-0", historyTab === "recharges" ? "flex" : "hidden")}>

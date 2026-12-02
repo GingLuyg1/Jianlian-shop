@@ -1,6 +1,13 @@
 import "./globals.css";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
+  viewportFit: "cover",
+};
 
 import PageViewTracker from "@/components/analytics/PageViewTracker";
 import { Toaster } from "@/components/ui/sonner";

@@ -1145,7 +1145,7 @@ export default function ProductDetailPage() {
           </div>
         )}
       </div>
-      {isMobile && portalMounted && product
+      {isMobile && typeof document !== "undefined" && product
         ? createPortal(
             <>
               <div

@@ -231,6 +231,18 @@ export default function CheckoutModalSkeleton({
           </div>
         </div>
       </div>
+
+      {/* 手机端首帧同步骨架吸底购买条，与真实底部购买条无缝衔接 */}
+      <div
+        aria-hidden="true"
+        className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-orange-100/85 bg-white/90 px-3.5 py-2.5 lg:hidden"
+      >
+        <div className="space-y-1.5">
+          <div className="catalog-placeholder h-5 w-20 rounded-md border border-orange-100/70" />
+          <div className="catalog-placeholder h-3 w-28 rounded-md border border-orange-100/55" />
+        </div>
+        <div className="catalog-placeholder h-10 w-28 shrink-0 rounded-full border border-orange-200/80" />
+      </div>
     </div>
   );
 }
