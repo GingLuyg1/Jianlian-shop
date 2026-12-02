@@ -56,7 +56,7 @@ export const HERO_ASPECT_PRESETS = [
 ] as const;
 
 export const DEFAULT_HOME_HERO_CAROUSEL_CONFIG: HomeHeroCarouselConfig = {
-  version: 4,
+  version: 5,
   autoplayIntervalMs: 4500,
   sizingMode: "fixed_height",
   desktopHeightLg: 288,
@@ -124,54 +124,54 @@ export const DEFAULT_HOME_HERO_CAROUSEL_CONFIG: HomeHeroCarouselConfig = {
       randomizeVariant: true,
       variants: [
         {
-          id: "sunset-balcony",
-          label: "暮色露台版",
+          id: "naifuair-set-11",
+          label: "套图 11 · 圣殿银发白鸽版",
           enabled: true,
-          desktopImage: "/assets/banners/naifuair-hero-banner-v3-1.webp",
-          wideImage: "/assets/banners/naifuair-hero-banner-v3-1.webp",
-          mobileImage: "/assets/banners/naifuair-hero-banner-v3-1.webp",
-          alt: "奶芙云 · NaifuAir — 高速机场 · Tk专线 · Claude环境（暮色露台版）",
+          desktopImage: "/assets/banners/naifuair-20261202-s1-desktop.webp",
+          wideImage: "/assets/banners/naifuair-20261202-s1-wide.webp",
+          mobileImage: "/assets/banners/naifuair-20261202-s1-mobile.webp",
+          alt: "奶芙云 · NaifuAir — 高速机场 · Tk专线 · Claude环境（圣殿白鸽版）",
           objectFit: "cover",
           backgroundColor: "#11151d",
           edgeFeather: false,
           desktopFocusX: 50,
-          desktopFocusY: 38,
-          mobileFocusX: 58,
-          mobileFocusY: 38,
-          scalePercent: 100,
-        },
-        {
-          id: "palace-steps",
-          label: "圣殿长阶版",
-          enabled: true,
-          desktopImage: "/assets/banners/naifuair-hero-banner-v3-2.webp",
-          wideImage: "/assets/banners/naifuair-hero-banner-v3-2.webp",
-          mobileImage: "/assets/banners/naifuair-hero-banner-v3-2-mobile.webp",
-          alt: "奶芙云 · NaifuAir — 高速机场 · Tk专线 · Claude环境（圣殿长阶版）",
-          objectFit: "cover",
-          backgroundColor: "#11151d",
-          edgeFeather: false,
-          desktopFocusX: 50,
-          desktopFocusY: 32,
+          desktopFocusY: 45,
           mobileFocusX: 50,
-          mobileFocusY: 46,
+          mobileFocusY: 45,
           scalePercent: 100,
         },
         {
-          id: "rain-field",
-          label: "雨境古战场版",
+          id: "naifuair-set-22",
+          label: "套图 22 · 暮色荒原黑裙版",
           enabled: true,
-          desktopImage: "/assets/banners/naifuair-hero-banner-v2-3.webp",
-          wideImage: "/assets/banners/naifuair-hero-banner-v2-3.webp",
-          mobileImage: "/assets/banners/naifuair-hero-banner-v2-3.webp",
-          alt: "奶芙云 · NaifuAir — 高速机场 · Tk专线 · Claude环境（雨境版）",
+          desktopImage: "/assets/banners/naifuair-20261202-s2-desktop.webp",
+          wideImage: "/assets/banners/naifuair-20261202-s2-wide.webp",
+          mobileImage: "/assets/banners/naifuair-20261202-s2-mobile.webp",
+          alt: "奶芙云 · NaifuAir — 高速机场 · Tk专线 · Claude环境（暮色荒原版）",
           objectFit: "cover",
-          backgroundColor: "#11151d",
+          backgroundColor: "#141621",
           edgeFeather: false,
           desktopFocusX: 50,
-          desktopFocusY: 26,
-          mobileFocusX: 75,
-          mobileFocusY: 28,
+          desktopFocusY: 45,
+          mobileFocusX: 50,
+          mobileFocusY: 45,
+          scalePercent: 100,
+        },
+        {
+          id: "naifuair-set-33",
+          label: "套图 33 · 暗夜花冠白百合版",
+          enabled: true,
+          desktopImage: "/assets/banners/naifuair-20261202-s3-desktop.webp",
+          wideImage: "/assets/banners/naifuair-20261202-s3-wide.webp",
+          mobileImage: "/assets/banners/naifuair-20261202-s3-mobile.webp",
+          alt: "奶芙云 · NaifuAir — 高速机场 · Tk专线 · Claude环境（暗夜白百合版）",
+          objectFit: "cover",
+          backgroundColor: "#0e0d0d",
+          edgeFeather: false,
+          desktopFocusX: 50,
+          desktopFocusY: 45,
+          mobileFocusX: 50,
+          mobileFocusY: 45,
           scalePercent: 100,
         },
       ],
@@ -294,15 +294,33 @@ function normalizeSlide(raw: unknown, index: number): HeroCarouselSlideConfig | 
   };
 }
 
+const LEGACY_REMOVED_NAIFUAIR_IMAGE_RE = /\/assets\/banners\/naifuair-hero-banner-v[23]-/i;
+
 export function normalizeHomeHeroCarouselConfig(raw: unknown): HomeHeroCarouselConfig {
   if (!raw || typeof raw !== "object") return DEFAULT_HOME_HERO_CAROUSEL_CONFIG;
   const obj = raw as Record<string, unknown>;
   const rawSlides = Array.isArray(obj.slides) ? obj.slides : null;
+  const defaultNaifuairSlide = DEFAULT_HOME_HERO_CAROUSEL_CONFIG.slides.find((s) => s.id === "naifuair-promo");
   const normalizedSlides = rawSlides
     ? rawSlides
         .slice(0, 8)
         .map((s, idx) => normalizeSlide(s, idx))
         .filter((s): s is HeroCarouselSlideConfig => s !== null)
+        .map((slide) => {
+          const usesRemovedLegacyNaifuair = slide.variants.some((v) =>
+            [v.desktopImage, v.wideImage ?? "", v.mobileImage ?? ""].some((url) =>
+              LEGACY_REMOVED_NAIFUAIR_IMAGE_RE.test(url)
+            )
+          );
+          if (usesRemovedLegacyNaifuair && defaultNaifuairSlide) {
+            return {
+              ...slide,
+              randomizeVariant: true,
+              variants: defaultNaifuairSlide.variants,
+            };
+          }
+          return slide;
+        })
     : [];
 
   const slides = normalizedSlides.length > 0 ? normalizedSlides : DEFAULT_HOME_HERO_CAROUSEL_CONFIG.slides;

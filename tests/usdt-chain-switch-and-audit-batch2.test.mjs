@@ -23,11 +23,12 @@ test("order USDT chain switch route enforces ownership, unpaid state, no txHash,
   assert.doesNotMatch(src, /payment_expires_at:\s*/);
 });
 
-test("recharge USDT chain switch route enforces non-guest ownership, unpaid unsubmitted checks, and closes old session", () => {
+test("recharge USDT chain switch route enforces non-guest ownership, unpaid unmatched checks, and closes old session", () => {
   const src = read("app/api/recharges/[rechargeNo]/switch-usdt-chain/route.ts");
   assert.match(src, /isGuestAuthUser\(authData\.user\)/);
   assert.match(src, /\.eq\("user_id",\s*authData\.user\.id\)/);
-  assert.match(src, /recharge\.tx_hash/);
+  assert.match(src, /recharge\.matched_at \|\| recharge\.paid_at/);
+  assert.doesNotMatch(src, /tx_hash/);
   assert.match(src, /recharge\.expires_at/);
   assert.match(src, /provider_transaction_id/);
   assert.match(src, /status:\s*"closed"/);

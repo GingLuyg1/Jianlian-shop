@@ -14,7 +14,7 @@ function isUsdtChainCode(value: unknown): value is UsdtChainCode {
 }
 
 /**
- * Safely closes an unpaid, unsubmitted USDT recharge session so the client
+ * Safely closes an unpaid, unmatched USDT recharge session so the client
  * can immediately create a fresh recharge on the target chain using the
  * canonical POST /api/recharges pipeline (preserving AML risk checks,
  * daily rate locking, and immutable payment_sessions pinning).
@@ -61,21 +61,30 @@ export async function POST(
 
   const { data: recharge, error: recErr } = await service
     .from("account_recharges")
-    .select("id,recharge_no,user_id,channel_code,status,amount,requested_amount,requested_cny_amount,customer_note,expires_at,tx_hash")
+    .select(
+      "id,recharge_no,user_id,channel,channel_code,status,amount,requested_amount,requested_cny_amount,expires_at,matched_at,match_method,paid_at"
+    )
     .eq("recharge_no", rechargeNo)
     .eq("user_id", authData.user.id)
     .maybeSingle();
 
   if (recErr) {
+    console.error("[RechargeSwitchChain] recharge lookup failed", {
+      rechargeNo,
+      code: recErr.code ?? null,
+      message: recErr.message ?? "",
+    });
     return NextResponse.json({ error: "充值单查询失败，请稍后重试" }, { status: 500 });
   }
   if (!recharge) {
     return NextResponse.json({ error: "充值单不存在或无权操作" }, { status: 404 });
   }
-  if (!isUsdtChainCode(recharge.channel_code)) {
+
+  const currentChain = String(recharge.channel_code ?? recharge.channel ?? "").trim();
+  if (!isUsdtChainCode(currentChain)) {
     return NextResponse.json({ error: "仅 USDT 充值单支持切换链网络" }, { status: 409 });
   }
-  if (recharge.channel_code === targetChain) {
+  if (currentChain === targetChain) {
     return NextResponse.json({
       ok: true,
       alreadyOnTarget: true,
@@ -88,8 +97,8 @@ export async function POST(
   if (!["pending", "waiting_payment"].includes(statusLower)) {
     return NextResponse.json({ error: "当前充值单状态不可切换网络" }, { status: 409 });
   }
-  if (recharge.tx_hash && String(recharge.tx_hash).trim()) {
-    return NextResponse.json({ error: "该充值单已提交交易哈希，不支持切换网络" }, { status: 409 });
+  if (recharge.matched_at || recharge.paid_at) {
+    return NextResponse.json({ error: "该充值单已匹配链上交易，不支持切换网络" }, { status: 409 });
   }
   if (recharge.expires_at && new Date(recharge.expires_at).getTime() <= Date.now()) {
     return NextResponse.json({ error: "充值单已超时，请重新发起充值" }, { status: 409 });
@@ -130,14 +139,25 @@ export async function POST(
   }
 
   const nowIso = new Date().toISOString();
-  await service
+  const { error: closeRechargeErr } = await service
     .from("account_recharges")
     .update({
       status: "expired",
       updated_at: nowIso,
     })
     .eq("id", recharge.id)
-    .in("status", ["pending", "waiting_payment"]);
+    .in("status", ["pending", "waiting_payment"])
+    .is("matched_at", null)
+    .is("paid_at", null);
+
+  if (closeRechargeErr) {
+    console.error("[RechargeSwitchChain] failed to close old recharge", {
+      rechargeNo,
+      code: closeRechargeErr.code ?? null,
+      message: closeRechargeErr.message ?? "",
+    });
+    return NextResponse.json({ error: "释放原充值单失败，请重试" }, { status: 500 });
+  }
 
   if (sessions.length > 0) {
     const closeableIds = sessions
@@ -161,6 +181,6 @@ export async function POST(
     closedRechargeNo: rechargeNo,
     targetChain,
     requestedCnyAmount: Number.isFinite(cnyAmount) && cnyAmount > 0 ? String(cnyAmount) : null,
-    customerNote: typeof recharge.customer_note === "string" ? recharge.customer_note : "",
+    customerNote: "",
   });
 }

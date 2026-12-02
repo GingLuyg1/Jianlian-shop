@@ -52,7 +52,7 @@ export default function ToolGlassModalShell({
   badge = "纯浏览器本地运算 · 零上传",
   icon,
   iconGradient = "from-[#df7334] to-[#ea580c]",
-  maxWidthClass = "max-w-[1160px]",
+  maxWidthClass = "max-w-[960px]",
   shareToolId,
   testId,
   children,
@@ -154,7 +154,11 @@ export default function ToolGlassModalShell({
         aria-label={title}
         data-testid={testId}
         className={cn(styles.shell, closing && styles.shellClosing, maxWidthClass)}
-        style={{ width: "min(1180px, calc(100vw - 32px))", height: "min(88dvh, 800px)" }}
+        style={{
+          width: "min(960px, calc(100vw - 32px))",
+          height: "auto",
+          maxHeight: "min(88dvh, 840px)",
+        }}
       >
         <div className={styles.dragHandle} aria-hidden="true" />
 

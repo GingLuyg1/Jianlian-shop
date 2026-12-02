@@ -484,10 +484,19 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
   const rechargeCountdownPct = Math.max(0, Math.min(100, (remainingSeconds / rechargeCountdownTotal) * 100));
   const rechargeCountdownText = `${String(Math.floor(remainingSeconds / 60)).padStart(2, "0")}:${String(remainingSeconds % 60).padStart(2, "0")}`;
 
+  const isUsdtRechargeStage = Boolean(!isCnyGatewayRecharge && recharge);
+
   return (
     <PublicLayout mobileNavigationUntilLg>
-      <div className="mx-auto max-w-5xl space-y-5">
-        {!isCnyGatewayRecharge && recharge ? (
+      <div
+        className={cn(
+          "mx-auto w-full",
+          isUsdtRechargeStage
+            ? "flex min-h-[calc(100dvh-112px)] max-w-[1100px] flex-col justify-center space-y-4 xl:scale-[1.08] 2xl:scale-[1.10] xl:origin-center"
+            : "max-w-5xl space-y-5"
+        )}
+      >
+        {isUsdtRechargeStage ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#e67b39] to-[#c85e22] text-sm font-black text-white shadow-sm">
@@ -622,7 +631,7 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
             </Card>
           </div>
         ) : (
-          <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
+          <div className="grid gap-5 lg:grid-cols-[1fr_350px]">
             {/* 左侧核心支付玻璃卡片（对齐优化版 USDT 收银台） */}
             <div className="rounded-3xl border border-[#f0e4d8] bg-white/95 p-5 shadow-[0_20px_50px_-24px_rgba(133,82,43,0.18)] sm:p-6">
               {/* 1. 转账网络确认区（支持实时切换 BEP20 / TRC20） */}
@@ -1762,9 +1771,18 @@ function OrderPaymentPage({ orderNo }: { orderNo: string }) {
     return { detailHref, tutorial };
   }, [firstItem]);
 
+  const isUsdtOrderStage = Boolean(!isPaidSuccessView && isChainOrder && order);
+
   return (
     <PublicLayout mobileNavigationUntilLg>
-      <div className="mx-auto max-w-5xl space-y-4">
+      <div
+        className={cn(
+          "mx-auto w-full",
+          isUsdtOrderStage
+            ? "flex min-h-[calc(100dvh-112px)] max-w-[1100px] flex-col justify-center space-y-4 xl:scale-[1.08] 2xl:scale-[1.10] xl:origin-center"
+            : "max-w-5xl space-y-4"
+        )}
+      >
         {!isPaidSuccessView ? (
           isChainOrder && order ? (
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -2021,7 +2039,7 @@ function OrderPaymentPage({ orderNo }: { orderNo: string }) {
             </div>
           </div>
         ) : isChainOrder ? (
-          <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
+          <div className="grid gap-5 lg:grid-cols-[1fr_350px]">
             <div className="rounded-3xl border border-[#f0e4d8] bg-white/95 p-5 shadow-[0_20px_50px_-24px_rgba(133,82,43,0.18)] sm:p-6">
               <Bep20PaymentPanel
                 session={bep20Session}
