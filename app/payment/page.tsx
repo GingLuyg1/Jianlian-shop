@@ -212,6 +212,7 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
   const [error, setError] = useState("");
   const [txHash, setTxHash] = useState("");
   const [verifying, setVerifying] = useState(false);
+  const [switchingChain, setSwitchingChain] = useState(false);
   const [verifyMessage, setVerifyMessage] = useState("");
   const [nowTick, setNowTick] = useState(0);
   const pollTimer = useRef<number | null>(null);
@@ -219,6 +220,7 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
   const pollInFlight = useRef(false);
   const statusRef = useRef("");
   const verifyRechargeInFlight = useRef(false);
+  const switchRechargeInFlight = useRef(false);
   const balanceNotificationRechargeRef = useRef("");
 
   const loadRecharge = useCallback(async (options: { silent?: boolean } = {}) => {
@@ -345,6 +347,95 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
 
   async function copyRechargeText(value: string) {
     await copyWithFeedback(value);
+  }
+
+  async function handleSwitchRechargeChain(targetChain: "usdt_bep20" | "usdt_trc20") {
+    if (
+      !recharge ||
+      !canTransfer ||
+      verifying ||
+      switchingChain ||
+      switchRechargeInFlight.current ||
+      recharge.channelCode === targetChain
+    ) {
+      return;
+    }
+    switchRechargeInFlight.current = true;
+    setSwitchingChain(true);
+    setError("");
+    setVerifyMessage("");
+    try {
+      const switchRes = await fetchWithTimeout(
+        `/api/recharges/${encodeURIComponent(rechargeNo)}/switch-usdt-chain`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ targetChain }),
+        }
+      );
+      const switchPayload = (await switchRes.json().catch(() => null)) as
+        | {
+            ok?: boolean;
+            alreadyOnTarget?: boolean;
+            requestedCnyAmount?: string | null;
+            customerNote?: string;
+            error?: string;
+          }
+        | null;
+      if (switchRes.status === 401) {
+        router.push(`/login?redirect=${encodeURIComponent(`/payment?recharge=${rechargeNo}`)}`);
+        return;
+      }
+      if (!switchRes.ok || !switchPayload?.ok) {
+        throw new Error(switchPayload?.error ?? "切换支付网络失败，请稍后重试");
+      }
+      if (switchPayload.alreadyOnTarget) {
+        return;
+      }
+
+      const cnyAmount =
+        switchPayload.requestedCnyAmount ??
+        String(recharge.requestedCnyAmount ?? recharge.requestedAmount ?? "");
+      const clientRequestId =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `switch_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+
+      const createRes = await fetchWithTimeout("/api/recharges", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          channel: targetChain,
+          currency: "CNY",
+          amount: cnyAmount,
+          customer_note: switchPayload.customerNote ?? "",
+          client_request_id: clientRequestId,
+        }),
+      });
+      const createPayload = (await createRes.json().catch(() => null)) as
+        | { data?: { rechargeNo?: string }; rechargeNo?: string; error?: string }
+        | null;
+      const newRechargeNo = createPayload?.data?.rechargeNo ?? createPayload?.rechargeNo ?? "";
+      if (!createRes.ok || !newRechargeNo) {
+        throw new Error(createPayload?.error ?? "新网络充值单创建失败，请返回充值页重试");
+      }
+
+      setTxHash("");
+      setVerifyMessage("");
+      toast.success(
+        targetChain === "usdt_trc20"
+          ? "已切换为 TRON Network (TRC20)，请核对新收款地址与金额"
+          : "已切换为 BNB Smart Chain (BEP20)，请核对新收款地址与金额"
+      );
+      const nextParams = new URLSearchParams({ recharge: newRechargeNo });
+      if (returnTo) nextParams.set("returnTo", returnTo);
+      router.replace(`/payment?${nextParams.toString()}`);
+    } catch (switchError) {
+      toast.error(getOrderErrorMessage(switchError, "切换支付网络失败，请稍后重试"));
+    } finally {
+      switchRechargeInFlight.current = false;
+      setSwitchingChain(false);
+    }
   }
 
   async function verifyRechargeTxHash() {
@@ -534,21 +625,27 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
           <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
             {/* 左侧核心支付玻璃卡片（对齐优化版 USDT 收银台） */}
             <div className="rounded-3xl border border-[#f0e4d8] bg-white/95 p-5 shadow-[0_20px_50px_-24px_rgba(133,82,43,0.18)] sm:p-6">
-              {/* 1. 转账网络确认区 */}
+              {/* 1. 转账网络确认区（支持实时切换 BEP20 / TRC20） */}
               <div className="mb-5">
-                <div className="mb-2 flex items-center justify-between">
+                <div className="mb-2 flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold tracking-wider text-slate-500">
-                    1. 转账网络确认（务必与提币网络一致）
+                    1. 选择 / 核对转账网络（支持切换 BEP20 / TRC20，务必与提币网络一致）
                   </span>
-                  <span className="text-xs text-slate-400">币种：USDT</span>
+                  <span className="shrink-0 text-xs text-slate-400">币种：USDT</span>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
-                  <div
+                  <button
+                    type="button"
+                    data-testid="recharge-chain-bep20"
+                    disabled={!isTrc20Recharge || !canTransfer || verifying || switchingChain}
+                    onClick={() => void handleSwitchRechargeChain("usdt_bep20")}
                     className={cn(
                       "flex flex-col rounded-2xl border-2 p-3.5 text-left transition",
                       !isTrc20Recharge
                         ? "border-[#df7334] bg-orange-50/60"
-                        : "border-slate-200/80 bg-slate-50/60 opacity-55"
+                        : canTransfer && !verifying && !switchingChain
+                          ? "cursor-pointer border-slate-200 bg-white hover:border-[#df7334]/70 hover:bg-orange-50/30"
+                          : "cursor-not-allowed border-slate-200/80 bg-slate-50/60 opacity-55"
                     )}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -558,21 +655,42 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
                       </div>
                       <span
                         className={cn(
-                          "shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold",
-                          !isTrc20Recharge ? "bg-[#df7334] text-white" : "bg-slate-200 text-slate-500"
+                          "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold",
+                          !isTrc20Recharge
+                            ? "bg-[#df7334] text-white"
+                            : canTransfer && !verifying
+                              ? "bg-orange-100 text-[#c85e22]"
+                              : "bg-slate-200 text-slate-500"
                         )}
                       >
-                        {!isTrc20Recharge ? "当前网络" : "非本单网络"}
+                        {!isTrc20Recharge ? (
+                          "当前网络"
+                        ) : switchingChain ? (
+                          <>
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                            切换中
+                          </>
+                        ) : canTransfer ? (
+                          "点击切换"
+                        ) : (
+                          "非本单网络"
+                        )}
                       </span>
                     </div>
                     <div className="mt-1 text-xs text-slate-500">BEP20 · 手续费低 · 约 10 秒到账</div>
-                  </div>
-                  <div
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="recharge-chain-trc20"
+                    disabled={isTrc20Recharge || !canTransfer || verifying || switchingChain}
+                    onClick={() => void handleSwitchRechargeChain("usdt_trc20")}
                     className={cn(
                       "flex flex-col rounded-2xl border-2 p-3.5 text-left transition",
                       isTrc20Recharge
                         ? "border-[#df7334] bg-orange-50/60"
-                        : "border-slate-200/80 bg-slate-50/60 opacity-55"
+                        : canTransfer && !verifying && !switchingChain
+                          ? "cursor-pointer border-slate-200 bg-white hover:border-[#df7334]/70 hover:bg-orange-50/30"
+                          : "cursor-not-allowed border-slate-200/80 bg-slate-50/60 opacity-55"
                     )}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -582,15 +700,30 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
                       </div>
                       <span
                         className={cn(
-                          "shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold",
-                          isTrc20Recharge ? "bg-[#df7334] text-white" : "bg-slate-200 text-slate-500"
+                          "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold",
+                          isTrc20Recharge
+                            ? "bg-[#df7334] text-white"
+                            : canTransfer && !verifying
+                              ? "bg-orange-100 text-[#c85e22]"
+                              : "bg-slate-200 text-slate-500"
                         )}
                       >
-                        {isTrc20Recharge ? "当前网络" : "非本单网络"}
+                        {isTrc20Recharge ? (
+                          "当前网络"
+                        ) : switchingChain ? (
+                          <>
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                            切换中
+                          </>
+                        ) : canTransfer ? (
+                          "点击切换"
+                        ) : (
+                          "非本单网络"
+                        )}
                       </span>
                     </div>
                     <div className="mt-1 text-xs text-slate-500">TRC20 · 交易所通用 · 约 30 秒到账</div>
-                  </div>
+                  </button>
                 </div>
               </div>
 
@@ -1131,6 +1264,7 @@ function OrderPaymentPage({ orderNo }: { orderNo: string }) {
   const [bep20Session, setBep20Session] = useState<Bep20ChainSession | null>(null);
   const [txHash, setTxHash] = useState("");
   const [verifyingTx, setVerifyingTx] = useState(false);
+  const [switchingChain, setSwitchingChain] = useState(false);
   const [loading, setLoading] = useState(true);
   const [creatingSession, setCreatingSession] = useState(false);
   const [error, setError] = useState("");
@@ -1140,6 +1274,7 @@ function OrderPaymentPage({ orderNo }: { orderNo: string }) {
   const bep20PollStartedAt = useRef(0);
   const bep20PollInFlight = useRef(false);
   const bep20VerifyInFlight = useRef(false);
+  const switchChainInFlight = useRef(false);
   const refreshedOverpaymentCredit = useRef<string | null>(null);
   const externalSessionStarted = useRef("");
 
@@ -1361,6 +1496,56 @@ function OrderPaymentPage({ orderNo }: { orderNo: string }) {
       if (!options.silent) setVerifyingTx(false);
     }
   }, [loadOrder, order?.order_no, order?.payment_method, txHash]);
+
+  const handleSwitchOrderChain = useCallback(async (targetChain: "usdt_bep20" | "usdt_trc20") => {
+    if (
+      !order?.order_no ||
+      order.payment_method === targetChain ||
+      switchingChain ||
+      switchChainInFlight.current ||
+      verifyingTx ||
+      creatingSession
+    ) {
+      return;
+    }
+    switchChainInFlight.current = true;
+    setSwitchingChain(true);
+    setError("");
+    try {
+      const response = await fetchWithTimeout(
+        `/api/orders/${encodeURIComponent(order.order_no)}/switch-usdt-chain`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ targetChain }),
+        }
+      );
+      const payload = (await response.json().catch(() => null)) as
+        | { ok?: boolean; paymentMethod?: string; session?: Bep20ChainSession; error?: string }
+        | null;
+      if (response.status === 401) {
+        router.push(`/login?redirect=${encodeURIComponent(`/payment?order=${order.order_no}`)}`);
+        return;
+      }
+      if (!response.ok || !payload?.ok || !payload.session) {
+        throw new Error(payload?.error ?? "切换支付网络失败，请稍后重试");
+      }
+      setOrder((prev) => (prev ? { ...prev, payment_method: targetChain } : prev));
+      setSelectedChannel(targetChain);
+      setBep20Session(payload.session);
+      setTxHash("");
+      toast.success(
+        targetChain === "usdt_trc20"
+          ? "已切换为 TRON Network (TRC20)，请核对新的收款地址与金额"
+          : "已切换为 BNB Smart Chain (BEP20)，请核对新的收款地址与金额"
+      );
+    } catch (switchError) {
+      toast.error(getOrderErrorMessage(switchError, "切换支付网络失败，请稍后重试"));
+    } finally {
+      switchChainInFlight.current = false;
+      setSwitchingChain(false);
+    }
+  }, [creatingSession, order?.order_no, order?.payment_method, router, switchingChain, verifyingTx]);
 
   async function queryStatus(sessionNo: string) {
     const response = await fetchWithTimeout(`/api/payments/status/${encodeURIComponent(sessionNo)}`, { cache: "no-store" });
@@ -1846,8 +2031,10 @@ function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                 loading={creatingSession}
                 txHash={txHash}
                 verifying={verifyingTx}
+                switchingChain={switchingChain}
                 remainingSeconds={bep20RemainingSeconds}
                 onCreate={() => loadBep20Session({ create: true })}
+                onSwitchChain={(chain) => void handleSwitchOrderChain(chain)}
                 onTxHashChange={setTxHash}
                 onVerify={() => void verifyBep20TxHash()}
                 onCopy={copyText}
@@ -2157,8 +2344,10 @@ function Bep20PaymentPanel({
   loading,
   txHash,
   verifying,
+  switchingChain = false,
   remainingSeconds,
   onCreate,
+  onSwitchChain,
   onTxHashChange,
   onVerify,
   onCopy,
@@ -2170,8 +2359,10 @@ function Bep20PaymentPanel({
   loading: boolean;
   txHash: string;
   verifying: boolean;
+  switchingChain?: boolean;
   remainingSeconds: number;
   onCreate: () => void;
+  onSwitchChain?: (chain: "usdt_bep20" | "usdt_trc20") => void;
   onTxHashChange: (value: string) => void;
   onVerify: () => void;
   onCopy: (value: string) => void;
@@ -2248,24 +2439,37 @@ function Bep20PaymentPanel({
 
   const countdownPct = Math.max(0, Math.min(100, (remainingSeconds / (15 * 60)) * 100));
   const countdownText = `${String(Math.floor(remainingSeconds / 60)).padStart(2, "0")}:${String(remainingSeconds % 60).padStart(2, "0")}`;
+  const canSwitchChain =
+    Boolean(onSwitchChain) &&
+    showTransferInstructions &&
+    !session.submittedTxHash &&
+    !loading &&
+    !verifying &&
+    !switchingChain;
 
   return (
     <div className="space-y-4">
-      {/* 1. 转账网络确认区 */}
+      {/* 1. 转账网络确认区（支持实时切换 BEP20 / TRC20） */}
       <div>
-        <div className="mb-2 flex items-center justify-between">
+        <div className="mb-2 flex items-center justify-between gap-2">
           <span className="text-xs font-semibold tracking-wider text-slate-500">
-            1. 转账网络确认（务必与提币网络一致）
+            1. 选择 / 核对转账网络（支持切换 BEP20 / TRC20，务必与提币网络一致）
           </span>
-          <span className="text-xs text-slate-400">币种：{session.asset || "USDT"}</span>
+          <span className="shrink-0 text-xs text-slate-400">币种：{session.asset || "USDT"}</span>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <div
+          <button
+            type="button"
+            data-testid="order-chain-bep20"
+            disabled={!isTrc20 || !canSwitchChain}
+            onClick={() => onSwitchChain?.("usdt_bep20")}
             className={cn(
               "flex flex-col rounded-2xl border-2 p-3.5 text-left transition",
               !isTrc20
                 ? "border-[#df7334] bg-orange-50/60"
-                : "border-slate-200/80 bg-slate-50/60 opacity-55"
+                : canSwitchChain
+                  ? "cursor-pointer border-slate-200 bg-white hover:border-[#df7334]/70 hover:bg-orange-50/30"
+                  : "cursor-not-allowed border-slate-200/80 bg-slate-50/60 opacity-55"
             )}
           >
             <div className="flex items-center justify-between gap-2">
@@ -2275,21 +2479,42 @@ function Bep20PaymentPanel({
               </div>
               <span
                 className={cn(
-                  "shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold",
-                  !isTrc20 ? "bg-[#df7334] text-white" : "bg-slate-200 text-slate-500"
+                  "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold",
+                  !isTrc20
+                    ? "bg-[#df7334] text-white"
+                    : canSwitchChain
+                      ? "bg-orange-100 text-[#c85e22]"
+                      : "bg-slate-200 text-slate-500"
                 )}
               >
-                {!isTrc20 ? "当前网络" : "非本单网络"}
+                {!isTrc20 ? (
+                  "当前网络"
+                ) : switchingChain ? (
+                  <>
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                    切换中
+                  </>
+                ) : canSwitchChain ? (
+                  "点击切换"
+                ) : (
+                  "非本单网络"
+                )}
               </span>
             </div>
             <div className="mt-1 text-xs text-slate-500">BEP20 · 手续费低 · 约 10 秒到账</div>
-          </div>
-          <div
+          </button>
+          <button
+            type="button"
+            data-testid="order-chain-trc20"
+            disabled={isTrc20 || !canSwitchChain}
+            onClick={() => onSwitchChain?.("usdt_trc20")}
             className={cn(
               "flex flex-col rounded-2xl border-2 p-3.5 text-left transition",
               isTrc20
                 ? "border-[#df7334] bg-orange-50/60"
-                : "border-slate-200/80 bg-slate-50/60 opacity-55"
+                : canSwitchChain
+                  ? "cursor-pointer border-slate-200 bg-white hover:border-[#df7334]/70 hover:bg-orange-50/30"
+                  : "cursor-not-allowed border-slate-200/80 bg-slate-50/60 opacity-55"
             )}
           >
             <div className="flex items-center justify-between gap-2">
@@ -2299,15 +2524,30 @@ function Bep20PaymentPanel({
               </div>
               <span
                 className={cn(
-                  "shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold",
-                  isTrc20 ? "bg-[#df7334] text-white" : "bg-slate-200 text-slate-500"
+                  "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold",
+                  isTrc20
+                    ? "bg-[#df7334] text-white"
+                    : canSwitchChain
+                      ? "bg-orange-100 text-[#c85e22]"
+                      : "bg-slate-200 text-slate-500"
                 )}
               >
-                {isTrc20 ? "当前网络" : "非本单网络"}
+                {isTrc20 ? (
+                  "当前网络"
+                ) : switchingChain ? (
+                  <>
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                    切换中
+                  </>
+                ) : canSwitchChain ? (
+                  "点击切换"
+                ) : (
+                  "非本单网络"
+                )}
               </span>
             </div>
             <div className="mt-1 text-xs text-slate-500">TRC20 · 交易所通用 · 约 30 秒到账</div>
-          </div>
+          </button>
         </div>
       </div>
 

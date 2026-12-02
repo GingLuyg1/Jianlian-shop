@@ -1,0 +1,357 @@
+import { NextResponse } from "next/server";
+
+import { requireApiAdmin } from "@/lib/admin/api-auth";
+import {
+  computeFinanceCostSummary,
+  isFiatOnlineGatewayMethod,
+  type FinanceCostDataPayload,
+} from "@/lib/admin/finance-cost";
+import {
+  chunkArray,
+  formatShanghaiDateKey,
+  getShanghaiDayBoundsIso,
+  POSTGREST_PAGE_SIZE,
+  selectAllPaginated,
+} from "@/lib/supabase/paginated-select";
+import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
+
+export const dynamic = "force-dynamic";
+
+const DEFAULT_USD_CNY_RATE = Number(process.env.CNY_USDT_FIXED_RATE || "7.2") || 7.2;
+const SUMMARY_MAX_ROWS = 100000;
+
+const CHANNELS = [
+  { code: "alipay", label: "支付宝", feeRate: 0.03 },
+  { code: "alipay_invoice", label: "支付宝开票", feeRate: 0.03 },
+  { code: "wechat", label: "微信支付", feeRate: 0.03 },
+  { code: "usdt_trc20", label: "USDT-TRC20", feeRate: 0 },
+  { code: "usdt_bep20", label: "USDT-BEP20", feeRate: 0 },
+] as const;
+
+const PAID_RECHARGE_STATUSES = new Set(["paid", "succeeded", "success", "completed"]);
+
+function toFiniteNumber(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function safeNumber(value: unknown): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function extractExplicitCostCny(metadata: unknown): { costCny: number; source: string } | null {
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return null;
+  const meta = metadata as Record<string, unknown>;
+
+  const directCny =
+    toFiniteNumber(meta.cost_price_cny) ??
+    toFiniteNumber(meta.supplier_cost_cny) ??
+    toFiniteNumber(meta.cost_price);
+  if (directCny !== null && directCny > 0) {
+    return { costCny: directCny, source: "metadata_cost" };
+  }
+
+  const supplierCost = toFiniteNumber(meta.supplier_cost) ?? toFiniteNumber(meta.supplier_unit_cost);
+  if (supplierCost !== null && supplierCost > 0) {
+    const currency = String(
+      meta.supplier_cost_currency ?? meta.supplier_currency ?? "CNY"
+    )
+      .trim()
+      .toUpperCase();
+    const costCny =
+      currency === "USD" || currency === "USDT" ? supplierCost * DEFAULT_USD_CNY_RATE : supplierCost;
+    return { costCny, source: "supplier_sku_cost" };
+  }
+
+  return null;
+}
+
+export async function GET(request: Request) {
+  const admin = await requireApiAdmin();
+  if (!admin.ok) return admin.response;
+
+  const url = new URL(request.url);
+  const todayKey = formatShanghaiDateKey(new Date());
+  const rawFrom = (url.searchParams.get("from") || todayKey).trim();
+  const rawTo = (url.searchParams.get("to") || rawFrom).trim();
+
+  const fromBounds = getShanghaiDayBoundsIso(rawFrom);
+  const toBounds = getShanghaiDayBoundsIso(rawTo);
+  if (!fromBounds || !toBounds) {
+    return NextResponse.json({ error: "日期参数格式无效，应为 YYYY-MM-DD" }, { status: 400 });
+  }
+  if (rawFrom > rawTo) {
+    return NextResponse.json({ error: "开始日期不能晚于结束日期" }, { status: 400 });
+  }
+
+  const startIso = fromBounds.startIso;
+  const endIso = toBounds.endIso;
+  const service = getSupabaseServiceRoleClient() ?? admin.supabase;
+  const warnings: string[] = [];
+
+  const [ordersRes, rechargesRes, sessionsRes] = await Promise.all([
+    selectAllPaginated<{
+      id: string;
+      total_amount: number | string | null;
+      payment_method: string | null;
+      payment_status: string | null;
+      created_at: string;
+    }>(
+      (from, to) =>
+        service
+          .from("orders")
+          .select("id,total_amount,payment_method,payment_status,created_at")
+          .eq("payment_status", "paid")
+          .gte("created_at", startIso)
+          .lte("created_at", endIso)
+          .order("created_at", { ascending: false })
+          .range(from, to),
+      { pageSize: POSTGREST_PAGE_SIZE, maxRows: SUMMARY_MAX_ROWS }
+    ),
+    selectAllPaginated<{
+      id: string;
+      amount: number | string | null;
+      credited_amount: number | string | null;
+      channel_code: string | null;
+      status: string | null;
+      created_at: string;
+    }>(
+      (from, to) =>
+        service
+          .from("account_recharges")
+          .select("id,amount,credited_amount,channel_code,status,created_at")
+          .gte("created_at", startIso)
+          .lte("created_at", endIso)
+          .order("created_at", { ascending: false })
+          .range(from, to),
+      { pageSize: POSTGREST_PAGE_SIZE, maxRows: SUMMARY_MAX_ROWS }
+    ),
+    selectAllPaginated<{
+      channel_code: string | null;
+      status: string | null;
+      payable_amount: number | string | null;
+      created_at: string;
+    }>(
+      (from, to) =>
+        service
+          .from("payment_sessions")
+          .select("channel_code,status,payable_amount,created_at")
+          .eq("status", "paid")
+          .gte("created_at", startIso)
+          .lte("created_at", endIso)
+          .order("created_at", { ascending: false })
+          .range(from, to),
+      { pageSize: POSTGREST_PAGE_SIZE, maxRows: SUMMARY_MAX_ROWS }
+    ),
+  ]);
+
+  if (ordersRes.error) warnings.push("已支付订单读取失败");
+  if (rechargesRes.error) warnings.push("充值流水读取失败");
+  if (sessionsRes.error) warnings.push("支付渠道会话读取失败");
+
+  const paidOrders = ordersRes.error ? [] : ordersRes.rows;
+  const paidRecharges = (rechargesRes.error ? [] : rechargesRes.rows).filter((row) =>
+    PAID_RECHARGE_STATUSES.has(String(row.status ?? "").trim().toLowerCase())
+  );
+  const paidSessions = sessionsRes.error ? [] : sessionsRes.rows;
+
+  const paidOrderIds = paidOrders.map((row) => row.id);
+  const orderIdChunks = chunkArray(paidOrderIds, 200);
+
+  const orderItems: FinanceCostDataPayload["orderItems"] = [];
+  const fulfillmentRows: Array<{
+    order_item_id?: string | null;
+    supplier?: string | null;
+    status?: string | null;
+    supplier_unit_price?: number | string | null;
+    supplier_total_price?: number | string | null;
+  }> = [];
+
+  if (orderIdChunks.length > 0) {
+    const [itemChunkResults, sfrChunkResults] = await Promise.all([
+      Promise.all(
+        orderIdChunks.map((ids) =>
+          service
+            .from("order_items")
+            .select("id,order_id,product_id,sku_id,product_name,sku_title,quantity,unit_price,line_total,created_at")
+            .in("order_id", ids)
+        )
+      ),
+      Promise.all(
+        orderIdChunks.map((ids) =>
+          service
+            .from("supplier_fulfillment_requests")
+            .select("order_item_id,supplier,status,supplier_unit_price,supplier_total_price")
+            .in("order_id", ids)
+        )
+      ),
+    ]);
+
+    for (const res of itemChunkResults) {
+      if (res.error) {
+        warnings.push("订单商品明细部分读取失败");
+        continue;
+      }
+      if (Array.isArray(res.data)) {
+        orderItems.push(...(res.data as FinanceCostDataPayload["orderItems"]));
+      }
+    }
+
+    for (const res of sfrChunkResults) {
+      if (res.error) {
+        warnings.push("供应商采购成本部分读取失败");
+        continue;
+      }
+      if (Array.isArray(res.data)) {
+        fulfillmentRows.push(...(res.data as typeof fulfillmentRows));
+      }
+    }
+  }
+
+  const skuIds = Array.from(new Set(orderItems.map((i) => i.sku_id).filter((v): v is string => Boolean(v))));
+  const productIds = Array.from(new Set(orderItems.map((i) => i.product_id).filter((v): v is string => Boolean(v))));
+
+  const skuChunks = chunkArray(skuIds, 200);
+  const productChunks = chunkArray(productIds, 200);
+
+  const [skuChunkResults, productChunkResults] = await Promise.all([
+    Promise.all(
+      skuChunks.map((ids) =>
+        service.from("product_skus").select("id,product_id,price,metadata").in("id", ids)
+      )
+    ),
+    Promise.all(
+      productChunks.map((ids) =>
+        service.from("products").select("id,name,price,metadata").in("id", ids)
+      )
+    ),
+  ]);
+
+  const orderPaymentMethodById: Record<string, string> = {};
+  for (const row of paidOrders) {
+    orderPaymentMethodById[row.id] = String(row.payment_method ?? "").trim().toLowerCase();
+  }
+
+  const fulfillmentCostByItemId: FinanceCostDataPayload["fulfillmentCostByItemId"] = {};
+  for (const row of fulfillmentRows) {
+    if (!row.order_item_id) continue;
+    const unitPrice = toFiniteNumber(row.supplier_unit_price);
+    const totalPrice = toFiniteNumber(row.supplier_total_price);
+    if ((totalPrice !== null && totalPrice > 0) || (unitPrice !== null && unitPrice > 0)) {
+      const existing = fulfillmentCostByItemId[row.order_item_id];
+      const statusUpper = String(row.status ?? "").toUpperCase();
+      if (!existing || statusUpper === "FULFILLED" || statusUpper === "COMPLETED") {
+        fulfillmentCostByItemId[row.order_item_id] = {
+          unitCostCny: unitPrice ?? totalPrice ?? 0,
+          totalCostCny: totalPrice ?? unitPrice ?? 0,
+          supplier: String(row.supplier ?? ""),
+          status: String(row.status ?? ""),
+        };
+      }
+    }
+  }
+
+  const skuCostBySkuId: FinanceCostDataPayload["skuCostBySkuId"] = {};
+  for (const res of skuChunkResults) {
+    if (!res.error && Array.isArray(res.data)) {
+      for (const row of res.data as Array<{ id: string; metadata: unknown }>) {
+        const extracted = extractExplicitCostCny(row.metadata);
+        if (extracted) {
+          skuCostBySkuId[row.id] = extracted;
+        }
+      }
+    }
+  }
+
+  const productCostByProductId: FinanceCostDataPayload["productCostByProductId"] = {};
+  const products: Array<{ id: string; name: string; price?: number | string | null; metadata?: Record<string, unknown> | null }> = [];
+  for (const res of productChunkResults) {
+    if (!res.error && Array.isArray(res.data)) {
+      for (const row of res.data as Array<{
+        id: string;
+        name?: string | null;
+        price?: number | string | null;
+        metadata?: Record<string, unknown> | null;
+      }>) {
+        products.push({
+          id: row.id,
+          name: String(row.name ?? ""),
+          price: row.price ?? null,
+          metadata: row.metadata ?? null,
+        });
+        const extracted = extractExplicitCostCny(row.metadata);
+        if (extracted) {
+          productCostByProductId[row.id] = extracted;
+        }
+      }
+    }
+  }
+
+  const rangeGmv = paidOrders.reduce((sum, o) => sum + safeNumber(o.total_amount), 0);
+  const rangeRechargeAmount = paidRecharges.reduce(
+    (sum, r) => sum + safeNumber(r.credited_amount ?? r.amount),
+    0
+  );
+  const rangeFiatRechargeAmount = paidRecharges
+    .filter((r) => isFiatOnlineGatewayMethod(r.channel_code))
+    .reduce((sum, r) => sum + safeNumber(r.credited_amount ?? r.amount), 0);
+
+  const costData: FinanceCostDataPayload = {
+    fulfillmentCostByItemId,
+    skuCostBySkuId,
+    productCostByProductId,
+    orderPaymentMethodById,
+    orderItems,
+  };
+
+  const summary = computeFinanceCostSummary({
+    gmv: rangeGmv,
+    recharge: rangeRechargeAmount,
+    fiatRecharge: rangeFiatRechargeAmount,
+    paidOrders,
+    orderItems,
+    products,
+    costData,
+  });
+
+  const channelStats = CHANNELS.map((ch) => {
+    const matched = paidSessions.filter((row) => row.channel_code === ch.code);
+    const count = matched.length;
+    const amount = matched.reduce((sum, row) => sum + safeNumber(row.payable_amount), 0);
+    const fee = Number((amount * ch.feeRate).toFixed(2));
+    const net = amount - fee;
+    return {
+      code: ch.code,
+      label: ch.label,
+      feeRate: ch.feeRate,
+      count,
+      amount,
+      fee,
+      net,
+    };
+  });
+
+  return NextResponse.json({
+    range: { from: rawFrom, to: rawTo },
+    metrics: {
+      rangeGmv: summary.gmv,
+      rangeRechargeAmount: summary.recharge,
+      totalRevenue: summary.revenue,
+      balancePaidAmount: summary.balancePaidAmount,
+      paidOrderCount: paidOrders.length,
+      paidRechargeCount: paidRecharges.length,
+      totalCost: summary.totalCost,
+      grossProfit: summary.grossProfit,
+      grossMargin: summary.grossMargin,
+      gatewayFee: summary.gatewayFee,
+      netProfit: summary.netProfit,
+      unconfiguredCostItemCount: summary.unconfiguredCostItemCount,
+      productCostRows: summary.productCostRows,
+      channelStats,
+    },
+    truncated: Boolean(ordersRes.truncated || rechargesRes.truncated || sessionsRes.truncated),
+    warnings: Array.from(new Set(warnings)),
+  });
+}

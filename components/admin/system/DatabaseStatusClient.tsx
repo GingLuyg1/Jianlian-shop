@@ -100,11 +100,22 @@ export default function DatabaseStatusClient() {
     );
   }, [data]);
 
+  const registeredCount = useMemo(() => {
+    const expected = data?.expectedMigrations ?? [];
+    const historyRows = data?.migrationHistory?.rows ?? [];
+    return expected.filter((m) =>
+      historyRows.some((item) => item.migration_name === m.name && item.status === "success")
+    ).length;
+  }, [data]);
+  const totalExpectedCount = data?.expectedMigrations?.length ?? 0;
+  const unregisteredCount = Math.max(0, totalExpectedCount - registeredCount);
+  const failedCount = data?.failedMigrations?.length ?? 0;
+
   return (
     <AdminPageShell
       variant="v2"
       title="数据库状态"
-      description="只读检查数据库连通、关键结构、数据库事务处理 和 数据库结构升级 登记；不会执行 SQL 或修改数据。"
+      description="只读检查数据库实时结构完整性（表/字段/函数/约束）与应用升级登记表；不会执行 SQL 或修改数据。"
       actions={
         <Button type="button" variant="outline" onClick={() => void loadStatus()} disabled={loading}>
           <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
@@ -122,14 +133,48 @@ export default function DatabaseStatusClient() {
         {!error && data ? (
           <div className="space-y-4">
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-              <StatusCard label="数据库连通" value="已连接" tone="green" />
-              <StatusCard label="结构检查" value={data.ok && issueCount === 0 ? "通过" : "需关注"} tone={data.ok && issueCount === 0 ? "green" : "amber"} />
-              <StatusCard label="数据库事务处理 可用性" value={data.source === "rpc" ? "可用" : "使用降级探测"} tone={data.source === "rpc" ? "green" : "amber"} />
-              <StatusCard label="结构问题" value={`${issueCount}`} tone={issueCount > 0 ? "red" : "green"} />
+              <StatusCard
+                label="数据库连通"
+                value="已连接"
+                hint="生产/当前库只读探测正常"
+                tone="green"
+              />
+              <StatusCard
+                label="实时结构完整性检查"
+                value={data.ok && issueCount === 0 ? "通过（0 缺失）" : `发现 ${issueCount} 项异常`}
+                hint="直接核验线上核心表、字段、函数与约束"
+                tone={data.ok && issueCount === 0 ? "green" : "red"}
+              />
+              <StatusCard
+                label="数据库 RPC 探测"
+                value={data.source === "rpc" ? "可用" : "降级探测"}
+                hint={data.source === "rpc" ? "通过结构体检函数实时获取" : "通过只读查询降级获取"}
+                tone={data.source === "rpc" ? "green" : "amber"}
+              />
+              <StatusCard
+                label="应用升级登记表（仅供参考）"
+                value={`${registeredCount} / ${totalExpectedCount} 已登记`}
+                hint={
+                  failedCount > 0
+                    ? `存在 ${failedCount} 条失败登记记录`
+                    : "SQL Editor 手工执行不写登记表，未登记 ≠ 未执行"
+                }
+                tone={failedCount > 0 ? "red" : "slate"}
+              />
             </div>
 
-            <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
-              数据库结构升级 区域仅展示应用登记表中的记录；“未登记”不代表 数据库结构升级 未执行，不能据此直接操作数据库。
+            <div className="rounded-lg border border-blue-200/80 bg-blue-50/50 px-4 py-3 text-sm leading-6 text-slate-700">
+              <div className="font-semibold text-slate-900">两类检查口径说明</div>
+              <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-slate-600">
+                <li>
+                  <span className="font-medium text-slate-800">实时结构完整性检查（真实运行状态）</span>
+                  ：下方“缺失表 / 缺失字段 / 缺失函数 / 缺失约束”均直接实时探测数据库对象；只要全为“未发现问题”，即说明核心结构已完整就绪。
+                </li>
+                <li>
+                  <span className="font-medium text-slate-800">应用升级登记表（手工审计台账，仅供参考）</span>
+                  ：仅展示写入 <code className="rounded bg-white px-1 py-0.5 text-[11px]">app_migration_history</code> 的登记记录；在 Supabase SQL Editor 手工执行的 SQL 不会写入该表，显示“未登记”<strong>不代表未执行</strong>，请勿据此重复执行迁移。
+                </li>
+              </ul>
             </div>
 
             <Panel title="发布信息">
@@ -158,7 +203,9 @@ export default function DatabaseStatusClient() {
               <IssueList title="缺失约束" items={data.schema?.missing_constraints ?? []} />
             </div>
 
-            <Panel title={`数据库结构升级 登记（未登记 ${data.pendingMigrations?.length ?? 0} 项）`}>
+            <Panel
+              title={`应用升级登记表记录（仅供参考 · 已登记 ${registeredCount} 项 / 未登记 ${unregisteredCount} 项）`}
+            >
               {!data.migrationHistory?.ready ? (
                 <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
                   {data.migrationHistory?.error ?? "迁移登记表尚未初始化。"}
@@ -168,10 +215,10 @@ export default function DatabaseStatusClient() {
                 <table className="w-full min-w-[760px] text-left text-sm">
                   <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                     <tr>
-                      <th className="px-3 py-2">数据库结构升级</th>
+                      <th className="px-3 py-2">迁移文件</th>
                       <th className="px-3 py-2">所属功能</th>
-                      <th className="px-3 py-2">状态</th>
-                      <th className="px-3 py-2">登记状态</th>
+                      <th className="px-3 py-2">仓库状态</th>
+                      <th className="px-3 py-2">登记表状态（仅供参考）</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -183,9 +230,19 @@ export default function DatabaseStatusClient() {
                           <td className="px-3 py-2 text-slate-600">{migration.area}</td>
                           <td className="px-3 py-2 text-slate-600">{statusLabel(migration.status)}</td>
                           <td className="px-3 py-2">
-                            <span className={row?.status === "success" ? "text-emerald-700" : "text-amber-700"}>
-                              {row?.status === "success" ? "已登记" : "未登记"}
-                            </span>
+                            {row?.status === "success" ? (
+                              <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
+                                已登记
+                              </span>
+                            ) : row?.status === "failed" ? (
+                              <span className="inline-flex items-center rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700">
+                                登记失败
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
+                                未登记（手工 SQL 不写此表）
+                              </span>
+                            )}
                           </td>
                         </tr>
                       );
@@ -211,7 +268,17 @@ export default function DatabaseStatusClient() {
   );
 }
 
-function StatusCard({ label, value, tone = "slate" }: { label: string; value: string; tone?: "slate" | "green" | "amber" | "red" }) {
+function StatusCard({
+  label,
+  value,
+  hint,
+  tone = "slate",
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  tone?: "slate" | "green" | "amber" | "red";
+}) {
   const color =
     tone === "green"
       ? "text-emerald-700"
@@ -223,7 +290,8 @@ function StatusCard({ label, value, tone = "slate" }: { label: string; value: st
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-4">
       <p className="text-xs text-slate-500">{label}</p>
-      <p className={`mt-2 text-2xl font-semibold ${color}`}>{value}</p>
+      <p className={`mt-2 text-xl font-semibold ${color}`}>{value}</p>
+      {hint ? <p className="mt-1 text-[11px] text-slate-400">{hint}</p> : null}
     </div>
   );
 }
