@@ -362,8 +362,8 @@ export function createDidipifaClient() {
         goodsId: (orderSource.goods_id as number | string | undefined) ?? input.goodsId,
         quantity: Math.trunc(toFiniteNumber(orderSource.quantity) ?? input.quantity),
         totalAmount:
-          orderSource.total_amount !== undefined || orderSource.actual_price !== undefined
-            ? formatMoneyString(orderSource.total_amount ?? orderSource.actual_price)
+          orderSource.amount !== undefined || orderSource.total_amount !== undefined || orderSource.actual_price !== undefined
+            ? formatMoneyString(orderSource.amount ?? orderSource.total_amount ?? orderSource.actual_price)
             : null,
         cards: extractCards(orderSource),
         upstreamRequestId,
@@ -385,8 +385,8 @@ export function createDidipifaClient() {
         goodsId: (orderSource.goods_id as number | string | undefined) ?? null,
         quantity: Math.trunc(toFiniteNumber(orderSource.quantity) ?? 1),
         totalAmount:
-          orderSource.total_amount !== undefined || orderSource.actual_price !== undefined
-            ? formatMoneyString(orderSource.total_amount ?? orderSource.actual_price)
+          orderSource.amount !== undefined || orderSource.total_amount !== undefined || orderSource.actual_price !== undefined
+            ? formatMoneyString(orderSource.amount ?? orderSource.total_amount ?? orderSource.actual_price)
             : null,
         cards: extractCards(orderSource),
         upstreamRequestId,

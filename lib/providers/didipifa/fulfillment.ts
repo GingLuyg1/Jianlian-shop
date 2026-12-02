@@ -1,0 +1,250 @@
+import "server-only";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import {
+  createDidipifaClient,
+  DidipifaError,
+  isDidipifaAutoPurchaseEnabled,
+  type DidipifaOrderResult,
+} from "./client";
+import { zeroSupplierSummary } from "../core/supplier-router-core.mjs";
+import {
+  isSupplierInsufficientBalanceError,
+  notifySupplierInsufficientBalance,
+} from "../core/supplier-balance-alert";
+import type { SupplierClaim, SupplierFulfillmentSummary } from "../core/types";
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function parseClaim(value: unknown): SupplierClaim {
+  const row = Array.isArray(value) ? value[0] : value;
+  if (!row || typeof row !== "object" || Array.isArray(row)) {
+    throw new Error("SUPPLIER_CLAIM_INVALID");
+  }
+  const data = row as Record<string, unknown>;
+  if (!["PURCHASE", "QUERY", "NONE"].includes(String(data.action))) {
+    throw new Error("SUPPLIER_CLAIM_INVALID");
+  }
+  if (typeof data.request_id !== "string" || typeof data.status !== "string") {
+    throw new Error("SUPPLIER_CLAIM_INVALID");
+  }
+  return {
+    action: data.action as SupplierClaim["action"],
+    requestId: data.request_id,
+    attemptToken: typeof data.attempt_token === "string" ? data.attempt_token : null,
+    status: data.status,
+    orderCode: typeof data.provider_order_code === "string" ? data.provider_order_code : null,
+  };
+}
+
+function formatDidipifaCards(result: DidipifaOrderResult): string | null {
+  const cleaned = result.cards.map((c) => c.trim()).filter(Boolean);
+  if (cleaned.length === 0) return null;
+  return cleaned.join("\n");
+}
+
+function parseNumericMoney(value: string | null): number | null {
+  if (!value) return null;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+export async function fulfillDidipifaOrderWithSupabase(
+  service: SupabaseClient,
+  orderId: string,
+  triggerSource: string,
+): Promise<SupplierFulfillmentSummary> {
+  const summary = zeroSupplierSummary();
+  if (process.env.SUPPLIER_AUTO_PURCHASE_ENABLED !== "true" || !isDidipifaAutoPurchaseEnabled()) {
+    return summary;
+  }
+
+  const { data: order, error: orderError } = await service
+    .from("orders")
+    .select("id,payment_status,status,customer_email")
+    .eq("id", orderId)
+    .maybeSingle();
+  if (orderError || !order) throw new Error("SUPPLIER_ORDER_READ_FAILED");
+  if (
+    order.payment_status !== "paid" ||
+    ["cancelled", "expired", "refunded", "failed"].includes(String(order.status))
+  ) {
+    return summary;
+  }
+
+  const { data: items, error: itemError } = await service
+    .from("order_items")
+    .select("id,order_id,quantity,delivery_type,delivery_status,product_snapshot")
+    .eq("order_id", orderId);
+  if (itemError) throw new Error("SUPPLIER_ITEMS_READ_FAILED");
+
+  const didipifaItems = (items ?? []).filter((item) => {
+    if (item.delivery_status === "delivered") return false;
+    const snap = asRecord(item.product_snapshot);
+    const binding = asRecord(snap.supplier_binding);
+    return (
+      binding.fulfillment_source === "supplier" &&
+      String(binding.supplier ?? "").trim() === "didipifa"
+    );
+  });
+
+  if (didipifaItems.length === 0) return summary;
+
+  const client = createDidipifaClient();
+
+  for (const item of didipifaItems) {
+    summary.handled += 1;
+    const orderItemId = String(item.id);
+    const quantity = Number(item.quantity);
+    const snap = asRecord(item.product_snapshot);
+    const binding = asRecord(snap.supplier_binding);
+    const rawGoodsId = binding.product_id ?? binding.supplier_product_id ?? binding.goods_id;
+    const goodsId = Number(rawGoodsId);
+    const requestId = `jianlian:${orderId}:${orderItemId}`;
+
+    if (!Number.isSafeInteger(goodsId) || goodsId < 1 || !Number.isSafeInteger(quantity) || quantity < 1) {
+      summary.failed += 1;
+      continue;
+    }
+
+    let claim: SupplierClaim;
+    try {
+      const { data: claimData, error: claimError } = await service.rpc("claim_supplier_fulfillment", {
+        p_supplier: "didipifa",
+        p_order_id: orderId,
+        p_order_item_id: orderItemId,
+        p_request_id: requestId,
+        p_supplier_product_id: String(goodsId),
+        p_supplier_sku: binding.sku ? String(binding.sku) : null,
+        p_trigger_source: triggerSource,
+      });
+      if (claimError) throw new Error("SUPPLIER_CLAIM_FAILED");
+      claim = parseClaim(claimData);
+    } catch {
+      summary.failed += 1;
+      continue;
+    }
+
+    if (claim.action === "NONE") {
+      if (claim.status === "delivered" || claim.status === "fulfilled") {
+        summary.fulfilled += 1;
+      } else {
+        summary.uncertain += 1;
+      }
+      continue;
+    }
+
+    const recordOutcome = async (input: {
+      state: "delivered" | "failed" | "uncertain";
+      retryable: boolean;
+      code: string | null;
+      orderCode: string | null;
+      deliveredContent: string | null;
+      supplierTotalPrice: number | null;
+      supplierUnitPrice: number | null;
+    }) => {
+      const { error } = await service.rpc("record_supplier_fulfillment_outcome", {
+        p_supplier: "didipifa",
+        p_order_id: orderId,
+        p_order_item_id: orderItemId,
+        p_request_id: requestId,
+        p_attempt_token: claim.attemptToken,
+        p_status: input.state,
+        p_retryable: input.retryable,
+        p_error_code: input.code,
+        p_provider_order_code: input.orderCode,
+        p_delivery_content: input.deliveredContent,
+        p_supplier_unit_price: input.supplierUnitPrice,
+        p_supplier_total_price: input.supplierTotalPrice,
+        p_trigger_source: triggerSource,
+      });
+      if (error) throw new Error("SUPPLIER_OUTCOME_WRITE_FAILED");
+    };
+
+    try {
+      let result: DidipifaOrderResult;
+      if (claim.action === "QUERY" && claim.orderCode) {
+        result = await client.getOrder(claim.orderCode);
+      } else {
+        // Didipifa POST /orders is strictly idempotent on request_id, so re-submitting
+        // with the exact same request_id safely replays the existing order without double-charging.
+        result = await client.createOrder({
+          goodsId,
+          quantity,
+          requestId,
+        });
+      }
+
+      const content = formatDidipifaCards(result);
+      const totalPrice = parseNumericMoney(result.totalAmount);
+      const unitPrice = totalPrice !== null && quantity > 0 ? Number((totalPrice / quantity).toFixed(4)) : null;
+
+      if (result.status === "completed" && content) {
+        await recordOutcome({
+          state: "delivered",
+          retryable: false,
+          code: null,
+          orderCode: result.orderSn || claim.orderCode || null,
+          deliveredContent: content,
+          supplierTotalPrice: totalPrice,
+          supplierUnitPrice: unitPrice,
+        });
+        summary.fulfilled += 1;
+      } else {
+        await recordOutcome({
+          state: "uncertain",
+          retryable: true,
+          code: content ? "DIDIPIFA_ORDER_PENDING" : "DIDIPIFA_CARDS_EMPTY",
+          orderCode: result.orderSn || claim.orderCode || null,
+          deliveredContent: null,
+          supplierTotalPrice: totalPrice,
+          supplierUnitPrice: unitPrice,
+        });
+        summary.uncertain += 1;
+      }
+    } catch (error) {
+      const isDidipifaErr = error instanceof DidipifaError;
+      const code = isDidipifaErr ? error.code : "DIDIPIFA_PURCHASE_ERROR";
+      const retryable = isDidipifaErr
+        ? ["DIDIPIFA_TIMEOUT", "DIDIPIFA_NETWORK_ERROR", "DIDIPIFA_RATE_LIMITED"].includes(error.code) ||
+          error.status >= 500
+        : true;
+      const state = retryable ? "uncertain" : "failed";
+
+      try {
+        await recordOutcome({
+          state,
+          retryable,
+          code,
+          orderCode: claim.orderCode || null,
+          deliveredContent: null,
+          supplierTotalPrice: null,
+          supplierUnitPrice: null,
+        });
+      } catch {
+        // Preserve summary accounting even if outcome write fails
+      }
+
+      if (state === "uncertain") summary.uncertain += 1;
+      else summary.failed += 1;
+
+      if (isSupplierInsufficientBalanceError(error) || code === "DIDIPIFA_PURCHASE_FAILED") {
+        void notifySupplierInsufficientBalance({
+          supplierCode: "didipifa",
+          supplierName: "滴滴批发网",
+          orderId,
+          orderItemId,
+          productId: String(goodsId),
+          reason: code,
+        });
+      }
+    }
+  }
+
+  return summary;
+}

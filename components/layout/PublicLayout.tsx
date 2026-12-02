@@ -76,62 +76,6 @@ function resolveSupportTelegramUrl(value: string | undefined) {
   return /^https:\/\/[^\s]+$/i.test(trimmed) ? trimmed : SUPPORT_TELEGRAM_URL;
 }
 
-function MobileSupportFab({
-  isMobile,
-  mobilePreview,
-  previewWidth,
-  mobileNavigationUntilLg,
-  onSupportOpen,
-}: {
-  isMobile: boolean;
-  mobilePreview: boolean;
-  previewWidth: number | null;
-  mobileNavigationUntilLg: boolean;
-  onSupportOpen: () => void;
-}) {
-  const [isScrolling, setIsScrolling] = useState(false);
-
-  useEffect(() => {
-    if (!isMobile) return;
-    let scrollTimer: number | null = null;
-    const handleScroll = () => {
-      setIsScrolling(true);
-      if (scrollTimer) window.clearTimeout(scrollTimer);
-      scrollTimer = window.setTimeout(() => {
-        setIsScrolling(false);
-      }, 360);
-    };
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", handleScroll);
-      if (scrollTimer) window.clearTimeout(scrollTimer);
-    };
-  }, [isMobile]);
-
-  return (
-    <button
-      type="button"
-      onClick={onSupportOpen}
-      data-testid="floating-support-btn"
-      style={
-        mobilePreview && previewWidth
-          ? { right: `calc(50% - ${previewWidth / 2}px + 10px)`, bottom: "14px" }
-          : { right: "10px", bottom: "14px" }
-      }
-      className={cn(
-        "fixed z-40 flex h-9 w-9 items-center justify-center rounded-full bg-primary/90 text-primary-foreground shadow-md shadow-orange-500/25 backdrop-blur-xs transition-all duration-200 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
-        isScrolling ? "translate-x-5 opacity-45" : "translate-x-0 opacity-90 hover:opacity-100",
-        mobileNavigationUntilLg ? "lg:hidden" : "md:hidden",
-        isMobile && "!flex",
-      )}
-      aria-label="在线客服"
-      title="在线客服"
-    >
-      <Headphones className="h-4 w-4" />
-    </button>
-  );
-}
-
 function PublicLayoutContent({ children, contentClassName, viewportLocked = false, mobileViewportLocked = false, mobileNavigationUntilLg = false }: PublicLayoutProps) {
   const [supportOpen, setSupportOpen] = useState(false);
   const [copyrightYear, setCopyrightYear] = useState(FALLBACK_COPYRIGHT_YEAR);
@@ -217,11 +161,6 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
   const supportEmail = settings.support_email?.trim() || SUPPORT_EMAIL;
   const supportHours = settings.support_hours?.trim() || SUPPORT_HOURS;
   const supportNote = settings.support_note?.trim() || SUPPORT_NOTE;
-  const hideMobileSupportFab =
-    pathname.startsWith("/tutorials") ||
-    pathname.startsWith("/checkout") ||
-    pathname.startsWith("/payment") ||
-    pathname.startsWith("/products/account-recharge");
 
   return (
     <div
@@ -446,17 +385,6 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
             <span>多端模拟器</span>
           </Link>
         </div>
-      ) : null}
-
-      {/* Floating customer service FAB for mobile: 右下角轻量圆形图标，结算/支付/充值/教程页隐藏，滚动时向右侧缩进半隐藏 */}
-      {!hideMobileSupportFab ? (
-        <MobileSupportFab
-          isMobile={isMobile}
-          mobilePreview={mobilePreview}
-          previewWidth={previewWidth}
-          mobileNavigationUntilLg={mobileNavigationUntilLg}
-          onSupportOpen={openSupport}
-        />
       ) : null}
 
       <Dialog open={supportOpen} onOpenChange={setSupportOpen}>

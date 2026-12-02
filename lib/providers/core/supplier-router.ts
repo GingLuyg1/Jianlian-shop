@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { fulfillDajuOrderWithSupabase } from "../daju/fulfillment";
+import { fulfillDidipifaOrderWithSupabase } from "../didipifa/fulfillment";
 import { fulfillKuajingZyOrderWithSupabase } from "../kuajingzy/fulfillment";
 import { fulfillBitrefillLiveOrderWithSupabase } from "../bitrefill/live-fulfillment";
 import { getBitrefillPinHandler } from "../bitrefill/pin-runtime.mjs";
@@ -20,6 +21,7 @@ type SupplierFulfillmentHandler = (
 
 const SUPPLIER_REGISTRY: Readonly<Record<string, SupplierFulfillmentHandler>> = {
   daju: fulfillDajuOrderWithSupabase,
+  didipifa: fulfillDidipifaOrderWithSupabase,
   kuajingzy: fulfillKuajingZyOrderWithSupabase,
 };
 

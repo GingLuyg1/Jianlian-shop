@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -15,9 +16,11 @@ import {
   Plus,
   RefreshCw,
   ShieldCheck,
+  X,
 } from "lucide-react";
 
 import PublicLayout from "@/components/layout/PublicLayout";
+import { useMobileStorefront } from "@/hooks/use-mobile-storefront";
 import TurnstileWidget from "@/components/security/TurnstileWidget";
 import { usePublicAuthProfile } from "@/components/auth/AuthProfileProvider";
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
@@ -250,6 +253,13 @@ export default function ProductDetailPage() {
   }, [product?.id, status]);
   const clientRequestIdRef = useRef("");
   const loadSeqRef = useRef(0);
+  const { isMobile, previewWidth } = useMobileStorefront();
+  const [mobileOrderDrawerOpen, setMobileOrderDrawerOpen] = useState(false);
+  const [portalMounted, setPortalMounted] = useState(false);
+
+  useEffect(() => {
+    setPortalMounted(true);
+  }, []);
 
   const selectedSku = useMemo(
     () => skus.find((sku) => sku.id === selectedSkuId) ?? null,
@@ -822,7 +832,12 @@ export default function ProductDetailPage() {
               />
             </div>
 
-            <aside className="flex min-h-0 min-w-0 overflow-visible md:h-full md:overflow-hidden">
+            <aside
+              className={cn(
+                "flex min-h-0 min-w-0 overflow-visible md:h-full md:overflow-hidden",
+                isMobile && "hidden"
+              )}
+            >
               <Card
                 data-testid="product-detail-purchase-card"
                 className="flex min-h-0 min-w-0 w-full max-w-full flex-col overflow-hidden md:h-full md:max-h-full"
@@ -1130,6 +1145,172 @@ export default function ProductDetailPage() {
           </div>
         )}
       </div>
+      {isMobile && portalMounted && product
+        ? createPortal(
+            <>
+              <div
+                data-testid="mobile-product-sticky-bar"
+                style={{ maxWidth: previewWidth ? `${previewWidth}px` : undefined }}
+                className="fixed bottom-0 left-0 right-0 z-[84] mx-auto border-t border-orange-200/85 bg-white/95 px-3.5 py-2.5 pb-[max(10px,env(safe-area-inset-bottom))] shadow-[0_-10px_28px_rgba(92,50,18,0.12)] backdrop-blur-md"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="text-[19px] font-extrabold leading-none tabular-nums text-primary">
+                        {formatPrice(settings.currency_symbol, effectiveTotal)}
+                      </span>
+                      {quantity > 1 ? (
+                        <span className="text-[11px] font-semibold text-muted-foreground">×{quantity}</span>
+                      ) : null}
+                    </div>
+                    <div className="mt-1 truncate text-[11px] font-medium text-slate-500">
+                      {selectedSku ? `已选：${selectedSku.sku_title}` : getDeliveryLabel(deliveryType)}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="mobile-product-open-drawer-btn"
+                    onClick={() => setMobileOrderDrawerOpen(true)}
+                    disabled={productInactive || productSoldOut || selectedSkuUnavailable}
+                    className={cn(
+                      "inline-flex h-10 shrink-0 items-center justify-center rounded-full px-5 text-sm font-bold text-white shadow-[0_6px_16px_rgba(216,88,20,0.28)] transition-all active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-55",
+                      productInactive || productSoldOut || selectedSkuUnavailable
+                        ? "bg-slate-400 shadow-none"
+                        : "bg-gradient-to-r from-[#eb6f24] to-[#d85814]"
+                    )}
+                  >
+                    {productInactive
+                      ? "商品已下架"
+                      : productSoldOut || selectedSkuUnavailable
+                        ? "暂无库存"
+                        : hasSkus && skus.length >= 2
+                          ? "选规格 / 下单"
+                          : "立即下单"}
+                  </button>
+                </div>
+              </div>
+
+              <div
+                aria-hidden={!mobileOrderDrawerOpen}
+                onClick={() => {
+                  if (!submitting) setMobileOrderDrawerOpen(false);
+                }}
+                className={cn(
+                  "fixed inset-0 z-[86] bg-slate-950/45 backdrop-blur-[3px] transition-opacity duration-200",
+                  mobileOrderDrawerOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
+                )}
+              />
+
+              <div
+                data-testid="mobile-product-order-drawer"
+                role="dialog"
+                aria-modal={mobileOrderDrawerOpen}
+                aria-label="选择规格与下单"
+                style={{ maxWidth: previewWidth ? `${previewWidth}px` : undefined }}
+                className={cn(
+                  "fixed bottom-0 left-0 right-0 z-[87] mx-auto flex max-h-[82dvh] flex-col overflow-hidden rounded-t-[24px] border-t border-orange-200/80 bg-[#fffdfa] shadow-[0_-18px_48px_rgba(15,23,42,0.24)] transition-transform duration-240 ease-out",
+                  mobileOrderDrawerOpen ? "pointer-events-auto translate-y-0" : "pointer-events-none translate-y-full"
+                )}
+              >
+                <div className="flex shrink-0 flex-col border-b border-orange-100/90 bg-gradient-to-r from-[#fff8ef] via-white to-[#fffaf4] px-4 pb-2.5 pt-2">
+                  <div className="mx-auto mb-2 h-1 w-9 rounded-full bg-orange-200/90" aria-hidden="true" />
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-bold text-slate-900">{product.name}</div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                        <span className="text-base font-extrabold tabular-nums text-primary">
+                          {formatPrice(settings.currency_symbol, effectiveTotal)}
+                        </span>
+                        {selectedSku ? (
+                          <span className="max-w-[200px] truncate rounded-full border border-orange-200/80 bg-orange-50 px-2 py-0.5 text-[11px] font-semibold text-orange-800">
+                            {selectedSku.sku_title}
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setMobileOrderDrawerOpen(false)}
+                      aria-label="收起下单抽屉"
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-orange-200/75 bg-white text-slate-600 shadow-xs transition-colors active:scale-95"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+                <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-y-contain touch-pan-y px-4 pb-[max(20px,env(safe-area-inset-bottom))] pt-3 [-webkit-overflow-scrolling:touch]">
+                  {hasSkus && skus.length >= 2 ? (
+                    <div>
+                      <div className="mb-2 text-xs font-semibold text-slate-600">选择规格</div>
+                      <div className="grid gap-2">
+                        {skus.map((sku) => {
+                          const disabled = sku.status !== FRONTEND_ACTIVE_PRODUCT_STATUS || Number(sku.stock ?? 0) <= 0;
+                          const active = sku.id === selectedSkuId;
+                          return (
+                            <button
+                              key={sku.id}
+                              type="button"
+                              disabled={disabled || submitting}
+                              onClick={() => {
+                                setSelectedSkuId(sku.id);
+                                setAppliedCoupon(null);
+                                setCouponError("");
+                              }}
+                              className={cn(
+                                "flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs transition-colors",
+                                active
+                                  ? "border-primary bg-orange-50/90 font-semibold text-primary ring-1 ring-primary/20"
+                                  : "border-slate-200 bg-white text-slate-700",
+                                disabled && "cursor-not-allowed opacity-50"
+                              )}
+                            >
+                              <span className="min-w-0 truncate">{sku.sku_title}</span>
+                              <span className="shrink-0 font-bold tabular-nums">
+                                {formatPrice(settings.currency_symbol, Number(sku.price ?? 0))}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  <div className="flex items-center justify-between rounded-xl border border-orange-100 bg-white px-3 py-2">
+                    <span className="text-xs font-semibold text-slate-700">购买数量</span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                        disabled={quantity <= 1 || submitting}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 disabled:opacity-40"
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                      </button>
+                      <span className="w-7 text-center text-sm font-bold tabular-nums">{quantity}</span>
+                      <button
+                        type="button"
+                        onClick={() => setQuantity((q) => Math.min(Math.max(1, availableStock), q + 1))}
+                        disabled={quantity >= availableStock || submitting}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 disabled:opacity-40"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <Button asChild className="h-11 w-full rounded-full bg-gradient-to-r from-[#eb6f24] to-[#d85814] font-bold text-white shadow-[0_6px_16px_rgba(216,88,20,0.28)]">
+                    <Link
+                      href={`/checkout?p=${encodeURIComponent(product.slug || product.id)}${selectedSku ? `&sku=${encodeURIComponent(selectedSku.id)}` : ""}&qty=${quantity}${appliedCoupon ? `&coupon=${encodeURIComponent(appliedCoupon.code)}` : ""}`}
+                    >
+                      去确认并支付 · {formatPrice(settings.currency_symbol, effectiveTotal)}
+                    </Link>
+                  </Button>
+                </div>
+              </div>
+            </>,
+            document.body
+          )
+        : null}
       <Dialog open={liuhaoyiLimitDialogOpen} onOpenChange={setLiuhaoyiLimitDialogOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader><DialogTitle>支付宝/微信支付金额超限</DialogTitle></DialogHeader>
