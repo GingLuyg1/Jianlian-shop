@@ -16,6 +16,7 @@ export type HeroBannerVariant = {
   edgeFeather?: boolean;
   desktopFocusX: number;
   desktopFocusY: number;
+  desktopOffsetX?: number;
   mobileFocusX: number;
   mobileFocusY: number;
   scalePercent: number;
@@ -56,7 +57,7 @@ export const HERO_ASPECT_PRESETS = [
 ] as const;
 
 export const DEFAULT_HOME_HERO_CAROUSEL_CONFIG: HomeHeroCarouselConfig = {
-  version: 5,
+  version: 6,
   autoplayIntervalMs: 4500,
   sizingMode: "fixed_height",
   desktopHeightLg: 288,
@@ -136,23 +137,7 @@ export const DEFAULT_HOME_HERO_CAROUSEL_CONFIG: HomeHeroCarouselConfig = {
           edgeFeather: false,
           desktopFocusX: 50,
           desktopFocusY: 10,
-          mobileFocusX: 50,
-          mobileFocusY: 45,
-          scalePercent: 100,
-        },
-        {
-          id: "naifuair-set-22",
-          label: "套图 22 · 暮色荒原黑裙版",
-          enabled: true,
-          desktopImage: "/assets/banners/naifuair-20261202-s2-desktop.webp",
-          wideImage: "/assets/banners/naifuair-20261202-s2-wide.webp",
-          mobileImage: "/assets/banners/naifuair-20261202-s2-mobile.webp",
-          alt: "奶芙云 · NaifuAir — 高速机场 · Tk专线 · Claude环境（暮色荒原版）",
-          objectFit: "cover",
-          backgroundColor: "#141621",
-          edgeFeather: false,
-          desktopFocusX: 50,
-          desktopFocusY: 18,
+          desktopOffsetX: 50,
           mobileFocusX: 50,
           mobileFocusY: 45,
           scalePercent: 100,
@@ -170,6 +155,7 @@ export const DEFAULT_HOME_HERO_CAROUSEL_CONFIG: HomeHeroCarouselConfig = {
           edgeFeather: false,
           desktopFocusX: 50,
           desktopFocusY: 45,
+          desktopOffsetX: 50,
           mobileFocusX: 50,
           mobileFocusY: 45,
           scalePercent: 100,
@@ -255,6 +241,7 @@ function normalizeVariant(raw: unknown, index: number): HeroBannerVariant | null
     edgeFeather: Boolean(item.edgeFeather),
     desktopFocusX: clampRound(item.desktopFocusX, 0, 100, 50),
     desktopFocusY: clampRound(item.desktopFocusY, 0, 100, 50),
+    desktopOffsetX: clampRound(item.desktopOffsetX, -200, 200, 0),
     mobileFocusX: clampRound(item.mobileFocusX, 0, 100, 50),
     mobileFocusY: clampRound(item.mobileFocusY, 0, 100, 50),
     scalePercent: clampRound(item.scalePercent, 70, 150, 100),
@@ -294,7 +281,7 @@ function normalizeSlide(raw: unknown, index: number): HeroCarouselSlideConfig | 
   };
 }
 
-const LEGACY_REMOVED_NAIFUAIR_IMAGE_RE = /\/assets\/banners\/naifuair-hero-banner-v[23]-/i;
+const LEGACY_REMOVED_NAIFUAIR_IMAGE_RE = /\/assets\/banners\/(?:naifuair-hero-banner-v[23]-|naifuair-20261202-s2-)/i;
 
 export function normalizeHomeHeroCarouselConfig(raw: unknown): HomeHeroCarouselConfig {
   if (!raw || typeof raw !== "object") return DEFAULT_HOME_HERO_CAROUSEL_CONFIG;

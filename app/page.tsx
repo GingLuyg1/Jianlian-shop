@@ -452,13 +452,23 @@ function HeroCarousel() {
               backgroundColor: activeVariant.backgroundColor || "#fff6ed",
               backgroundImage: activeVariant.backgroundGradient || undefined,
             };
+            const desktopOffsetX = viewportTier !== "mobile" ? Number(activeVariant.desktopOffsetX ?? 0) : 0;
+            const baseScale = activeVariant.scalePercent / 100;
+            // Ensure enough horizontal bleed when shifting image right/left so edges never expose blank gaps
+            const safeOffsetScale =
+              desktopOffsetX !== 0
+                ? Math.max(baseScale, Number((1 + (Math.abs(desktopOffsetX) * 2.2) / 1100).toFixed(3)))
+                : baseScale;
+            const computedTransform =
+              desktopOffsetX !== 0
+                ? `translateX(${desktopOffsetX}px) scale(${safeOffsetScale})`
+                : activeVariant.scalePercent !== 100
+                  ? `scale(${baseScale})`
+                  : undefined;
             const imgStyle: CSSProperties = {
               objectFit: activeVariant.objectFit,
               objectPosition: `${focusX}% ${focusY}%`,
-              transform:
-                activeVariant.scalePercent !== 100
-                  ? `scale(${activeVariant.scalePercent / 100})`
-                  : undefined,
+              transform: computedTransform,
               maskImage: useFeatherMask
                 ? "linear-gradient(90deg, transparent 0%, black 4%, black 96%, transparent 100%)"
                 : undefined,
@@ -478,7 +488,7 @@ function HeroCarousel() {
                   style={imgStyle}
                   className={cn(
                     "h-full w-full transition-transform duration-500 ease-out",
-                    activeVariant.scalePercent === 100 && "group-hover:scale-[1.015]"
+                    activeVariant.scalePercent === 100 && desktopOffsetX === 0 && "group-hover:scale-[1.015]"
                   )}
                 />
                 {slide.showBottomScrim ? (
