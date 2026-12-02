@@ -4,7 +4,7 @@ import {getVerifiedMerchantCostsForOrderCore} from "./verified-merchant-costs-co
 
 export type VerifiedBalanceMerchantCosts=Readonly<{
   source:"verified_payment_costs";orderId:string;settlementKind:"balance_ledger"|"payment_session"|"bep20_chain"|"trc20_chain";
-  settlementId:string;transactionNo:string;provider:"internal_balance"|"alipay"|"wechat"|"usdt_bep20"|"usdt_trc20";currency:"CNY";
+  settlementId:string;transactionNo:string;provider:"internal_balance"|"alipay"|"alipay_invoice"|"wechat"|"usdt_bep20"|"usdt_trc20";currency:"CNY";
   paymentFee:"0.000000";otherFees:"0.000000";costScope:"order_settlement_only";checkedAt:string;
 }>;
 export async function getVerifiedMerchantCostsForOrder(

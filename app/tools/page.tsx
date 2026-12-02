@@ -1,10 +1,14 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRight,
+  Columns3,
+  Globe,
   Lock,
+  Mail,
+  MapPin,
   QrCode,
   ShieldCheck,
   Sparkles,
@@ -14,19 +18,38 @@ import {
 import PublicLayout from "@/components/layout/PublicLayout";
 import { publicMainPanelHeightClassName } from "@/components/layout/public-content";
 import TwoFactorToolModal from "@/components/tools/TwoFactorToolModal";
+import TaxFreeAddressToolModal from "@/components/tools/TaxFreeAddressToolModal";
+import EsimLpaToolModal from "@/components/tools/EsimLpaToolModal";
+import AccountFormatterToolModal from "@/components/tools/AccountFormatterToolModal";
+import GmailAliasToolModal from "@/components/tools/GmailAliasToolModal";
+import NetworkCheckToolModal from "@/components/tools/NetworkCheckToolModal";
 import { useMobileStorefront } from "@/hooks/use-mobile-storefront";
 import { setRouteDocumentTitle } from "@/lib/navigation/document-title";
 import { cn } from "@/lib/utils";
 import glass from "@/components/account/AccountGlass.module.css";
 
+type ToolId = "2fa" | "address" | "esim-lpa" | "account-formatter" | "gmail-alias" | "ip-check";
+
+const VALID_TOOL_IDS = new Set<string>([
+  "2fa",
+  "address",
+  "esim-lpa",
+  "account-formatter",
+  "gmail-alias",
+  "ip-check",
+]);
+
 type ToolCardItem = {
-  id: "2fa";
+  id: ToolId;
   title: string;
   subtitle: string;
   badge: string;
   description: string;
   tags: string[];
+  footerHint: string;
   actionLabel: string;
+  icon: ReactNode;
+  iconGradient: string;
 };
 
 const TOOL_CARDS: ToolCardItem[] = [
@@ -36,18 +59,90 @@ const TOOL_CARDS: ToolCardItem[] = [
     subtitle: "全协议两步验证动态口令工具",
     badge: "纯本地零上传",
     description:
-      "粘贴任意 Base32 密钥、otpauth:// 链接、Google Authenticator 迁移导出码、Steam 令牌或整行账号发货文本，即可在浏览器本地实时解码 6/7/8 位动态验证码，并支持转手机扫码备份。",
-    tags: ["TOTP / HOTP", "SHA-1 / 256 / 512", "Google 迁移码", "Steam 5位令牌", "发货行智能提取", "多行批量"],
-    actionLabel: "打开 2FA 解码器",
+      "粘贴任意 Base32 密钥、otpauth:// 链接、Google Authenticator 迁移码、Steam 令牌或整行账号发货文本，浏览器本地实时解码 6/7/8 位验证码，支持转手机扫码备份。",
+    tags: ["TOTP / HOTP", "Google 迁移码", "Steam 令牌", "发货行提取", "多行批量"],
+    footerHint: "支持一键复制与手机扫码导入",
+    actionLabel: "打开解码器",
+    icon: <ShieldCheck className="h-6 w-6" />,
+    iconGradient: "from-[#df7334] to-[#ea580c]",
+  },
+  {
+    id: "address",
+    title: "海外免税州账单地址生成",
+    subtitle: "美区五大免税州 · 日 / 英 / 港 / 土",
+    badge: "纯本地零上传",
+    description:
+      "一键生成符合当地邮编与区号格式的海外账单地址与英文姓名，覆盖俄勒冈、特拉华、蒙大拿、新罕布什尔、阿拉斯加等免税州，适配 Apple ID、AI 订阅与礼品卡兑换。",
+    tags: ["美国5大免税州", "日 / 英 / 港 / 土", "真实格式邮编", "单项一键复制"],
+    footerHint: "点击任意字段即可单独复制",
+    actionLabel: "生成地址",
+    icon: <MapPin className="h-6 w-6" />,
+    iconGradient: "from-amber-500 to-orange-600",
+  },
+  {
+    id: "esim-lpa",
+    title: "eSIM / LPA 二维码解析生成",
+    subtitle: "GSMA 标准 eSIM 扫码安装助手",
+    badge: "纯本地零上传",
+    description:
+      "粘贴 LPA:1$SM-DP+$激活码 字符串或整段发货文本，自动拆分 SM-DP+ 服务器地址与激活码，并本地实时生成高清可扫二维码，支持下载 PNG 给 iPhone / Android 直接扫描安装。",
+    tags: ["LPA 自动提取", "SM-DP+ 解析", "高清二维码", "PNG 下载"],
+    footerHint: "适配 iOS 17+ 与 Android eSIM",
+    actionLabel: "生成二维码",
+    icon: <QrCode className="h-6 w-6" />,
+    iconGradient: "from-sky-500 to-blue-600",
+  },
+  {
+    id: "account-formatter",
+    title: "卡密 / 账号批量分列清洗",
+    subtitle: "多格式发货文本一键整理与导出",
+    badge: "纯本地零上传",
+    description:
+      "批量整理账号----密码----密保----2FA 等任意分隔符文本，自动识别分隔符，支持按列勾选提取、批量替换分隔符、自动去重与导出 TXT / CSV，账号密码全程不离开本地浏览器。",
+    tags: ["自动识别分隔符", "按列提取", "一键去重", "导出 CSV / TXT"],
+    footerHint: "内存本地处理，敏感账号零上传",
+    actionLabel: "打开清洗器",
+    icon: <Columns3 className="h-6 w-6" />,
+    iconGradient: "from-violet-500 to-indigo-600",
+  },
+  {
+    id: "gmail-alias",
+    title: "Gmail 无限别名生成器",
+    subtitle: "点号变体（.）与业务标签（+）批量派生",
+    badge: "纯本地零上传",
+    description:
+      "使用 1 个主力 Gmail 邮箱一键批量生成几十至上百个点号分身（a.b.c@gmail.com）或业务标签别名（name+ai01@gmail.com），支持切换 @googlemail.com，全部邮件直达原收件箱。",
+    tags: ["点号变体", "加号标签", "googlemail.com", "批量导出 TXT"],
+    footerHint: "官方等效收信，无需额外注册",
+    actionLabel: "生成别名",
+    icon: <Mail className="h-6 w-6" />,
+    iconGradient: "from-rose-500 to-orange-500",
+  },
+  {
+    id: "ip-check",
+    title: "跨境网络 & IP 风控自检",
+    subtitle: "出口归属 · 时区语言匹配 · WebRTC 检测",
+    badge: "无日志实时检测",
+    description:
+      "一键检测当前出口 IP 归属国、ISP 与 ASN 机房特征，对比本地浏览器时区、语言是否与代理节点冲突，并执行 WebRTC 泄漏自检，快速排查 AI / 海外账号登录风控原因。",
+    tags: ["IP 归属与 ASN", "时区冲突诊断", "WebRTC 自检", "风控排查"],
+    footerHint: "实时检测不留存任何访问日志",
+    actionLabel: "开始检测",
+    icon: <Globe className="h-6 w-6" />,
+    iconGradient: "from-emerald-500 to-teal-600",
   },
 ];
+
+function parseToolParam(value: string | null): ToolId | null {
+  return value && VALID_TOOL_IDS.has(value) ? (value as ToolId) : null;
+}
 
 function ToolsPageContent() {
   const { isMobile } = useMobileStorefront();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [activeTool, setActiveTool] = useState<"2fa" | null>(() =>
-    searchParams.get("tool") === "2fa" ? "2fa" : null
+  const [activeTool, setActiveTool] = useState<ToolId | null>(() =>
+    parseToolParam(searchParams.get("tool")),
   );
 
   useEffect(() => {
@@ -55,20 +150,18 @@ function ToolsPageContent() {
   }, []);
 
   useEffect(() => {
-    if (searchParams.get("tool") === "2fa") {
-      setActiveTool("2fa");
+    const paramTool = parseToolParam(searchParams.get("tool"));
+    if (paramTool) {
+      setActiveTool(paramTool);
     }
   }, [searchParams]);
 
-  const openTool = useCallback(
-    (toolId: "2fa") => {
-      setActiveTool(toolId);
-      const url = new URL(window.location.href);
-      url.searchParams.set("tool", toolId);
-      window.history.replaceState(null, "", `${url.pathname}${url.search}`);
-    },
-    []
-  );
+  const openTool = useCallback((toolId: ToolId) => {
+    setActiveTool(toolId);
+    const url = new URL(window.location.href);
+    url.searchParams.set("tool", toolId);
+    window.history.replaceState(null, "", `${url.pathname}${url.search}`);
+  }, []);
 
   const closeTool = useCallback(() => {
     setActiveTool(null);
@@ -88,7 +181,7 @@ function ToolsPageContent() {
       className={cn(
         "mx-auto flex w-full max-w-[1540px] flex-col gap-4 overflow-y-auto pb-8 sidebar-scroll",
         publicMainPanelHeightClassName,
-        isMobile && "!h-auto !overflow-visible"
+        isMobile && "!h-auto !overflow-visible",
       )}
     >
       {/* 顶部标题横幅 */}
@@ -103,18 +196,21 @@ function ToolsPageContent() {
                 <h1 className="text-xl font-bold text-slate-950 sm:text-2xl">实用工具</h1>
                 <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
                   <Lock className="h-3 w-3" />
-                  纯浏览器本地运算 · 隐私零上传
+                  纯浏览器本地优先 · 隐私零留存
+                </span>
+                <span className="rounded-full border border-orange-200/80 bg-orange-50 px-2.5 py-0.5 text-xs font-semibold text-orange-700">
+                  共 {TOOL_CARDS.length} 款跨境常用工具
                 </span>
               </div>
               <p className="mt-1 text-[13px] leading-6 text-slate-600 sm:text-sm">
-                专为数字账号与跨境服务打造的轻量级本地工具箱，点击任意工具卡片即可在液态玻璃弹窗中快速使用。
+                专为数字账号、海外订阅与国际 eSIM 打造的轻量级工具箱，点击任意卡片即可在液态玻璃弹窗中即时使用。
               </p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 工具卡片矩阵 */}
+      {/* 工具卡片矩阵（3×2 完美对称） */}
       <section
         data-testid="tools-card-grid"
         className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
@@ -127,13 +223,18 @@ function ToolsPageContent() {
             onClick={() => openTool(tool.id)}
             className={cn(
               glass.surface,
-              "group relative flex flex-col justify-between rounded-2xl p-5 text-left transition-all duration-200 hover:-translate-y-1 hover:border-primary/45 hover:shadow-[0_20px_42px_-20px_rgba(186,96,38,0.34)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+              "group relative flex flex-col justify-between rounded-2xl p-5 text-left transition-all duration-200 hover:-translate-y-1 hover:border-primary/45 hover:shadow-[0_20px_42px_-20px_rgba(186,96,38,0.34)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
             )}
           >
             <div>
               <div className="flex items-start justify-between gap-3">
-                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#df7334] to-[#ea580c] text-white shadow-md shadow-orange-600/20 transition-transform duration-200 group-hover:scale-105">
-                  <ShieldCheck className="h-6 w-6" />
+                <span
+                  className={cn(
+                    "flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-md transition-transform duration-200 group-hover:scale-105",
+                    tool.iconGradient,
+                  )}
+                >
+                  {tool.icon}
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200/90 bg-emerald-50/90 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
                   <Sparkles className="h-3 w-3" />
@@ -162,11 +263,8 @@ function ToolsPageContent() {
             </div>
 
             <div className="mt-5 flex items-center justify-between border-t border-orange-100/80 pt-3.5">
-              <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
-                <QrCode className="h-3.5 w-3.5 text-primary/80" />
-                支持一键复制与手机扫码导入
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#df7334] to-[#ea580c] px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition-transform duration-200 group-hover:translate-x-0.5">
+              <span className="truncate pr-2 text-xs text-slate-500">{tool.footerHint}</span>
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-gradient-to-r from-[#df7334] to-[#ea580c] px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition-transform duration-200 group-hover:translate-x-0.5">
                 <span>{tool.actionLabel}</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </span>
@@ -176,6 +274,11 @@ function ToolsPageContent() {
       </section>
 
       <TwoFactorToolModal open={activeTool === "2fa"} onClose={closeTool} />
+      <TaxFreeAddressToolModal open={activeTool === "address"} onClose={closeTool} />
+      <EsimLpaToolModal open={activeTool === "esim-lpa"} onClose={closeTool} />
+      <AccountFormatterToolModal open={activeTool === "account-formatter"} onClose={closeTool} />
+      <GmailAliasToolModal open={activeTool === "gmail-alias"} onClose={closeTool} />
+      <NetworkCheckToolModal open={activeTool === "ip-check"} onClose={closeTool} />
     </div>
   );
 }
