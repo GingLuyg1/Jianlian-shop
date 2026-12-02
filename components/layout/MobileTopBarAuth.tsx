@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronDown, CreditCard, LogIn, LogOut, UserPlus } from "lucide-react";
+import { ChevronDown, CreditCard, LogIn, LogOut } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 
 import { accountNavigation } from "@/components/account/account-navigation";

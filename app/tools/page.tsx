@@ -5,7 +5,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRight,
   Columns3,
+  Cpu,
   Globe,
+  Link2,
   Lock,
   Mail,
   MapPin,
@@ -23,12 +25,22 @@ import EsimLpaToolModal from "@/components/tools/EsimLpaToolModal";
 import AccountFormatterToolModal from "@/components/tools/AccountFormatterToolModal";
 import GmailAliasToolModal from "@/components/tools/GmailAliasToolModal";
 import NetworkCheckToolModal from "@/components/tools/NetworkCheckToolModal";
+import AiKeyCheckToolModal from "@/components/tools/AiKeyCheckToolModal";
+import UsdtChainCheckToolModal from "@/components/tools/UsdtChainCheckToolModal";
 import { useMobileStorefront } from "@/hooks/use-mobile-storefront";
 import { setRouteDocumentTitle } from "@/lib/navigation/document-title";
 import { cn } from "@/lib/utils";
 import glass from "@/components/account/AccountGlass.module.css";
 
-type ToolId = "2fa" | "address" | "esim-lpa" | "account-formatter" | "gmail-alias" | "ip-check";
+type ToolId =
+  | "2fa"
+  | "address"
+  | "esim-lpa"
+  | "account-formatter"
+  | "gmail-alias"
+  | "ip-check"
+  | "ai-key-check"
+  | "usdt-check";
 
 const VALID_TOOL_IDS = new Set<string>([
   "2fa",
@@ -37,6 +49,8 @@ const VALID_TOOL_IDS = new Set<string>([
   "account-formatter",
   "gmail-alias",
   "ip-check",
+  "ai-key-check",
+  "usdt-check",
 ]);
 
 type ToolCardItem = {
@@ -130,6 +144,32 @@ const TOOL_CARDS: ToolCardItem[] = [
     actionLabel: "开始检测",
     icon: <Globe className="h-6 w-6" />,
     iconGradient: "from-emerald-500 to-teal-600",
+  },
+  {
+    id: "ai-key-check",
+    title: "AI API Key 在线测活 & 余额/模型",
+    subtitle: "OpenAI / DeepSeek / OpenRouter / Gemini / 中转站",
+    badge: "浏览器直连 · Key 不经本站",
+    description:
+      "支持批量粘贴 API Key 浏览器直连目标接口测活，实时检测有效状态、响应延迟、可用模型列表与账户余额（DeepSeek / OpenRouter / 兼容中转站），Key 绝不经过本站服务器。",
+    tags: ["批量测活", "模型列表搜索", "余额探测", "支持任意中转站"],
+    footerHint: "一键复制可用 Key 与脱敏测活报告",
+    actionLabel: "开始测活",
+    icon: <Cpu className="h-6 w-6" />,
+    iconGradient: "from-violet-500 to-fuchsia-600",
+  },
+  {
+    id: "usdt-check",
+    title: "USDT 链上地址校验 & TxHash 查账",
+    subtitle: "BEP20 / TRC20 真校验和识别 · 区块浏览器直达",
+    badge: "纯本地真校验",
+    description:
+      "自动识别 BEP20 (0x) 与 TRC20 (T) 收款地址及 64 位交易哈希，内置 TRON Base58Check 双重 SHA-256 真校验和防打错字母丢币，并支持一键直达 BscScan / TronScan 核对到账。",
+    tags: ["TRC20 真校验和", "BEP20 识别", "TxHash 判链", "浏览器一键查账"],
+    footerHint: "转账前核对链类型，彻底防跨链丢币",
+    actionLabel: "校验查账",
+    icon: <Link2 className="h-6 w-6" />,
+    iconGradient: "from-amber-500 to-orange-600",
   },
 ];
 
@@ -279,6 +319,8 @@ function ToolsPageContent() {
       <AccountFormatterToolModal open={activeTool === "account-formatter"} onClose={closeTool} />
       <GmailAliasToolModal open={activeTool === "gmail-alias"} onClose={closeTool} />
       <NetworkCheckToolModal open={activeTool === "ip-check"} onClose={closeTool} />
+      <AiKeyCheckToolModal open={activeTool === "ai-key-check"} onClose={closeTool} />
+      <UsdtChainCheckToolModal open={activeTool === "usdt-check"} onClose={closeTool} />
     </div>
   );
 }

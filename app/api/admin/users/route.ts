@@ -1,6 +1,7 @@
 ﻿import { NextResponse } from "next/server";
 
 import { requireApiSuperAdmin } from "@/lib/admin/api-auth";
+import { mergeSameEmailUsers, type DedupableAdminUser } from "@/lib/admin/user-dedup";
 import {
   ADMIN_USER_PROFILE_CORE_SELECT,
   ADMIN_USER_PROFILE_EXTENDED_SELECT,
@@ -8,8 +9,8 @@ import {
   classifyAdminUserProfileSchemaError,
   parseAdminUserManagementCompatibility,
 } from "@/lib/admin/user-management-compatibility.mjs";
+import { POSTGREST_PAGE_SIZE, selectAllPaginated } from "@/lib/supabase/paginated-select";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
-import { sanitizePostgrestFilterTerm } from "@/lib/security/postgrest-sanitize";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +18,8 @@ const USER_COMPAT_CACHE_TTL_MS = 300_000;
 let userCompatCache: { expiresAt: number; value: ReturnType<typeof parseAdminUserManagementCompatibility> } | null = null;
 
 const PAGE_SIZE_DEFAULT = 20;
-const GUEST_LOOKUP_BATCH_SIZE = 8;
+const MAX_PROFILE_ROWS = 20_000;
+const GUEST_LOOKUP_BATCH_SIZE = 12;
 const GUEST_ACCOUNT_EMAIL = /^guest_[0-9a-f]{16}@guest\.jianlian\.shop$/i;
 const CONTACT_EMAIL = /^[^\s@%\\]+@[^\s@%\\]+\.[^\s@%\\]+$/;
 const ACCOUNT_STATUSES = new Set(["active", "restricted", "suspended", "disabled"]);
@@ -25,22 +27,7 @@ const RISK_STATUSES = new Set(["normal", "watch", "high_risk", "blocked"]);
 const ROLES = new Set(["user", "admin"]);
 const SORTS = new Set(["newest", "oldest", "recent_activity", "balance_desc", "balance_asc"]);
 type ProfileRow = Record<string, unknown>;
-
-type NormalizedUser = {
-  id: string;
-  email: string | null;
-  isGuest?: boolean;
-  displayName: string | null;
-  role: string;
-  accountStatus: string;
-  riskStatus: string;
-  balance: number;
-  createdAt: string | null;
-  updatedAt: string | null;
-  lastLoginAt: string | null;
-  statusReason: string | null;
-  riskReason: string | null;
-};
+type NormalizedUser = DedupableAdminUser;
 
 function json(body: unknown, init?: ResponseInit) {
   return NextResponse.json(body, init);
@@ -74,15 +61,9 @@ export async function GET(request: Request) {
 
   try {
     const [profileResult, compatibility] = await Promise.all([
-      loadProfiles(supabase, {
-        page,
-        pageSize,
-        search,
+      loadAllProfiles(supabase, {
         accountStatus,
         riskStatus,
-        role,
-        registeredFrom,
-        registeredTo,
         sort,
       }),
       loadUserManagementCompatibility(admin.supabase),
@@ -91,11 +72,26 @@ export async function GET(request: Request) {
       return json({ users: [], count: 0, page, pageSize, schemaReady: false, error: profileResult.error }, { status: 503 });
     }
 
-    const pageUsers = await resolveGuestContacts(profileResult.rows.map(normalizeProfile), serviceClient);
+    const resolvedUsers = await resolveGuestContacts(profileResult.rows.map(normalizeProfile), serviceClient);
+    const deduplicatedUsers = mergeSameEmailUsers(resolvedUsers);
+
+    const filteredUsers = filterAndSortUsers(deduplicatedUsers, {
+      search,
+      accountStatus,
+      riskStatus,
+      role,
+      registeredFrom,
+      registeredTo,
+      sort,
+    });
+
+    const totalCount = filteredUsers.length;
+    const from = (page - 1) * pageSize;
+    const pageUsers = filteredUsers.slice(from, from + pageSize);
 
     return json({
       users: pageUsers,
-      count: profileResult.count,
+      count: totalCount,
       page,
       pageSize,
       filters: { accountStatus, riskStatus, role, sort },
@@ -144,63 +140,112 @@ async function resolveGuestContacts(
   return users;
 }
 
-type ProfileQuery = {
-  page: number;
-  pageSize: number;
-  search: string;
+function filterAndSortUsers(
+  users: NormalizedUser[],
+  input: {
+    search: string;
+    accountStatus: string;
+    riskStatus: string;
+    role: string;
+    registeredFrom: string | null;
+    registeredTo: string | null;
+    sort: string;
+  }
+) {
+  const searchLower = input.search.trim().toLowerCase();
+  const fromMs = input.registeredFrom ? Date.parse(input.registeredFrom) : null;
+  const toMs = input.registeredTo ? Date.parse(input.registeredTo) : null;
+
+  const filtered = users.filter((user) => {
+    if (input.accountStatus !== "all" && user.accountStatus !== input.accountStatus) return false;
+    if (input.riskStatus !== "all" && user.riskStatus !== input.riskStatus) return false;
+    if (input.role !== "all" && user.role !== input.role) return false;
+
+    if (fromMs !== null || toMs !== null) {
+      const createdMs = user.createdAt ? Date.parse(user.createdAt) : Number.NaN;
+      if (!Number.isFinite(createdMs)) return false;
+      if (fromMs !== null && createdMs < fromMs) return false;
+      if (toMs !== null && createdMs > toMs) return false;
+    }
+
+    if (searchLower) {
+      const idMatch = user.id.toLowerCase().includes(searchLower) ||
+        Boolean(user.mergedGuestIds?.some((gid) => gid.toLowerCase().includes(searchLower)));
+      const emailMatch = (user.email ?? "").toLowerCase().includes(searchLower);
+      const nameMatch = (user.displayName ?? "").toLowerCase().includes(searchLower);
+      if (!idMatch && !emailMatch && !nameMatch) return false;
+    }
+
+    return true;
+  });
+
+  const ts = (iso: string | null | undefined) => {
+    if (!iso) return 0;
+    const ms = Date.parse(iso);
+    return Number.isFinite(ms) ? ms : 0;
+  };
+
+  filtered.sort((a, b) => {
+    if (input.sort === "oldest") {
+      return ts(a.createdAt) - ts(b.createdAt);
+    }
+    if (input.sort === "recent_activity") {
+      const loginDiff = ts(b.lastLoginAt) - ts(a.lastLoginAt);
+      return loginDiff !== 0 ? loginDiff : ts(b.createdAt) - ts(a.createdAt);
+    }
+    if (input.sort === "balance_desc") {
+      const diff = (Number(b.balance) || 0) - (Number(a.balance) || 0);
+      return diff !== 0 ? diff : ts(b.createdAt) - ts(a.createdAt);
+    }
+    if (input.sort === "balance_asc") {
+      const diff = (Number(a.balance) || 0) - (Number(b.balance) || 0);
+      return diff !== 0 ? diff : ts(b.createdAt) - ts(a.createdAt);
+    }
+    return ts(b.createdAt) - ts(a.createdAt);
+  });
+
+  return filtered;
+}
+
+type ProfileLoadInput = {
   accountStatus: string;
   riskStatus: string;
-  role: string;
-  registeredFrom: string | null;
-  registeredTo: string | null;
   sort: string;
 };
 
-async function loadProfiles(supabase: any, input: ProfileQuery) {
-  const extended = await runProfileQuery(supabase, ADMIN_USER_PROFILE_EXTENDED_SELECT, input, true);
-  if (!extended.error) return { ok: true as const, rows: extended.rows, count: extended.count, schemaReady: true };
+async function loadAllProfiles(supabase: any, input: ProfileLoadInput) {
+  const extended = await runAllProfileQuery(supabase, ADMIN_USER_PROFILE_EXTENDED_SELECT);
+  if (!extended.error) return { ok: true as const, rows: extended.rows, schemaReady: true };
 
   if (classifyAdminUserProfileSchemaError(extended.error) === "optional_identity_missing") {
-    const core = await runProfileQuery(supabase, ADMIN_USER_PROFILE_CORE_SELECT, input, false);
-    if (!core.error) return { ok: true as const, rows: core.rows, count: core.count, schemaReady: true };
+    const core = await runAllProfileQuery(supabase, ADMIN_USER_PROFILE_CORE_SELECT);
+    if (!core.error) return { ok: true as const, rows: core.rows, schemaReady: true };
     if (classifyAdminUserProfileSchemaError(core.error) !== "required_management_missing") {
-      return { ok: false as const, rows: [], count: 0, schemaReady: false, error: "用户资料读取失败，请稍后重试。" };
+      return { ok: false as const, rows: [], schemaReady: false, error: "用户资料读取失败，请稍后重试。" };
     }
   } else if (classifyAdminUserProfileSchemaError(extended.error) !== "required_management_missing") {
-    return { ok: false as const, rows: [], count: 0, schemaReady: false, error: "用户资料读取失败，请稍后重试。" };
+    return { ok: false as const, rows: [], schemaReady: false, error: "用户资料读取失败，请稍后重试。" };
   }
 
-  const legacyInput = { ...input, accountStatus: "all", riskStatus: "all", sort: input.sort === "recent_activity" ? "newest" : input.sort };
   if (input.accountStatus !== "all" || input.riskStatus !== "all" || input.sort === "recent_activity") {
-    return { ok: false as const, rows: [], count: 0, schemaReady: false, error: "当前数据库缺少所选筛选或排序需要的用户管理字段。" };
+    return { ok: false as const, rows: [], schemaReady: false, error: "当前数据库缺少所选筛选或排序需要的用户管理字段。" };
   }
-  const legacy = await runProfileQuery(supabase, ADMIN_USER_PROFILE_LEGACY_SELECT, legacyInput, false);
-  if (!legacy.error) return { ok: true as const, rows: legacy.rows, count: legacy.count, schemaReady: false };
-  return { ok: false as const, rows: [], count: 0, schemaReady: false, error: "用户资料读取失败，请稍后重试。" };
+  const legacy = await runAllProfileQuery(supabase, ADMIN_USER_PROFILE_LEGACY_SELECT);
+  if (!legacy.error) return { ok: true as const, rows: legacy.rows, schemaReady: false };
+  return { ok: false as const, rows: [], schemaReady: false, error: "用户资料读取失败，请稍后重试。" };
 }
 
-async function runProfileQuery(supabase: any, select: string, input: ProfileQuery, includeNames: boolean) {
-  let query = supabase.from("profiles").select(select, { count: "exact" });
-  const safeSearch = sanitizePostgrestFilterTerm(input.search);
-  if (safeSearch) {
-    const filters = [`email.ilike.%${safeSearch}%`];
-    if (isUuid(input.search)) filters.unshift(`id.eq.${input.search}`);
-    if (includeNames) filters.push(`display_name.ilike.%${safeSearch}%`, `full_name.ilike.%${safeSearch}%`, `nickname.ilike.%${safeSearch}%`, `name.ilike.%${safeSearch}%`);
-    query = query.or(filters.join(","));
-  }
-  if (input.accountStatus !== "all") query = query.eq("account_status", input.accountStatus);
-  if (input.riskStatus !== "all") query = query.eq("risk_status", input.riskStatus);
-  if (input.role !== "all") query = query.eq("role", input.role);
-  if (input.registeredFrom) query = query.gte("created_at", input.registeredFrom);
-  if (input.registeredTo) query = query.lte("created_at", input.registeredTo);
-  if (input.sort === "oldest") query = query.order("created_at", { ascending: true });
-  else if (input.sort === "recent_activity") query = query.order("last_login_at", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false });
-  else if (input.sort === "balance_desc") query = query.order("balance", { ascending: false }).order("created_at", { ascending: false });
-  else if (input.sort === "balance_asc") query = query.order("balance", { ascending: true }).order("created_at", { ascending: false });
-  else query = query.order("created_at", { ascending: false });
-  const from = (input.page - 1) * input.pageSize;
-  const { data, error, count } = await query.range(from, from + input.pageSize - 1);
-  return { rows: (data ?? []) as ProfileRow[], count: count ?? 0, error };
+async function runAllProfileQuery(supabase: any, select: string) {
+  const result = await selectAllPaginated<ProfileRow>(
+    (from, to) =>
+      supabase
+        .from("profiles")
+        .select(select)
+        .order("created_at", { ascending: false })
+        .range(from, to),
+    { pageSize: POSTGREST_PAGE_SIZE, maxRows: MAX_PROFILE_ROWS }
+  );
+  return { rows: result.rows, error: result.error };
 }
 
 async function loadUserManagementCompatibility(supabase: any) {
@@ -249,10 +294,6 @@ function validDate(value: string | null, endOfDay: boolean) {
   if (!value) return null;
   const date = new Date(`${value}T${endOfDay ? "23:59:59.999" : "00:00:00.000"}`);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
-}
-
-function isUuid(value: string) {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
 function textOrNull(value: unknown) {

@@ -2103,7 +2103,7 @@ function CheckoutPageContent() {
                 aria-label="选择规格与下单"
                 style={{ maxWidth: previewWidth ? `${previewWidth >= 412 && previewWidth < 1024 ? Math.round(previewWidth / 1.2) : previewWidth}px` : undefined }}
                 className={cn(
-                  "fixed bottom-0 left-0 right-0 z-[87] mx-auto flex max-h-[calc(84dvh/var(--mobile-zoom,1))] flex-col overflow-hidden rounded-t-[24px] border-t border-orange-200/80 bg-[#fffdfa] shadow-[0_-18px_48px_rgba(15,23,42,0.24)] transition-transform duration-240 ease-out",
+                  "fixed bottom-0 left-0 right-0 z-[87] mx-auto flex max-h-[84dvh] flex-col overflow-hidden rounded-t-[24px] border-t border-orange-200/80 bg-[#fffdfa] shadow-[0_-18px_48px_rgba(15,23,42,0.24)] transition-transform duration-240 ease-out",
                   mobileOrderDrawerOpen ? "pointer-events-auto translate-y-0" : "pointer-events-none translate-y-full"
                 )}
               >
