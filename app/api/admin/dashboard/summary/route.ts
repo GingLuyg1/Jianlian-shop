@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 
 import { requireApiAdmin } from "@/lib/admin/api-auth";
+import {
+  isAutoDeliveryFailed,
+  isInventoryShortageDelivery,
+  isManualPendingDelivery,
+} from "@/lib/orders/delivery-attention";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { requiresRechargeAdminAttention } from "@/lib/recharges/admin-attention";
 import { getAdminTicketCountsFast } from "@/lib/tickets/server";
@@ -9,6 +14,18 @@ import { POSTGREST_PAGE_SIZE, selectAllPaginated } from "@/lib/supabase/paginate
 export const dynamic = "force-dynamic";
 
 const CACHE_TTL_MS = 30_000;
+
+type DashboardCatalogItem = {
+  id: string;
+  name: string;
+  slug: string;
+  price: number;
+  stock: number;
+  status: string;
+  delivery_type: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+};
 
 type DashboardFastSummaryPayload = {
   cachedAt: string;
@@ -40,8 +57,20 @@ type DashboardFastSummaryPayload = {
     pendingRecharges: number;
     lowStockProducts: number;
     activeProducts: number;
+    totalProducts: number;
+    soldOutProducts: number;
     pendingTickets: number;
     resolvedTickets: number;
+  };
+  catalog: {
+    totalProducts: number;
+    activeProducts: number;
+    lowStockProducts: number;
+    soldOutProducts: number;
+    lowStock: DashboardCatalogItem[];
+    soldOut: DashboardCatalogItem[];
+    recentProducts: DashboardCatalogItem[];
+    staleProducts: DashboardCatalogItem[];
   };
 };
 
@@ -99,6 +128,12 @@ export async function GET(request: Request) {
     pendingRechargesRes,
     lowStockSingleRes,
     activeProductsRes,
+    totalProductsRes,
+    soldOutProductsRes,
+    lowStockListRes,
+    soldOutListRes,
+    recentProductsListRes,
+    staleProductsListRes,
     ticketCounts,
   ] = await Promise.all([
     selectAllPaginated<Record<string, unknown>>(
@@ -206,6 +241,36 @@ export async function GET(request: Request) {
       .from("products")
       .select("id", { count: "exact", head: true })
       .eq("status", "active"),
+    service
+      .from("products")
+      .select("id", { count: "exact", head: true }),
+    service
+      .from("products")
+      .select("id", { count: "exact", head: true })
+      .or("status.eq.sold_out,stock.lte.0"),
+    service
+      .from("products")
+      .select("id,name,slug,price,stock,status,delivery_type,created_at,updated_at")
+      .gt("stock", 0)
+      .lte("stock", 5)
+      .order("stock", { ascending: true })
+      .limit(8),
+    service
+      .from("products")
+      .select("id,name,slug,price,stock,status,delivery_type,created_at,updated_at")
+      .or("status.eq.sold_out,stock.lte.0")
+      .order("updated_at", { ascending: false })
+      .limit(8),
+    service
+      .from("products")
+      .select("id,name,slug,price,stock,status,delivery_type,created_at,updated_at")
+      .order("created_at", { ascending: false })
+      .limit(8),
+    service
+      .from("products")
+      .select("id,name,slug,price,stock,status,delivery_type,created_at,updated_at")
+      .order("updated_at", { ascending: true })
+      .limit(8),
     getAdminTicketCountsFast().catch(() => ({ total: 0, processing: 0, completed: 0, flagged: 0, unread: 0 })),
   ]);
 
@@ -276,9 +341,9 @@ export async function GET(request: Request) {
   }
 
   const deliveries = deliveriesRes.rows;
-  const manualDelivery = deliveries.filter((r) => r.delivery_status === "pending" && r.delivery_type !== "automatic").length;
-  const autoDeliveryFailed = deliveries.filter((r) => r.delivery_status === "failed" && r.delivery_type === "automatic").length;
-  const inventoryShortage = deliveries.filter((r) => String(r.failure_reason ?? "").includes("库存")).length;
+  const manualDelivery = deliveries.filter(isManualPendingDelivery).length;
+  const autoDeliveryFailed = deliveries.filter(isAutoDeliveryFailed).length;
+  const inventoryShortage = deliveries.filter(isInventoryShortageDelivery).length;
 
   const callbackFailed = callbacksRes.rows.filter((r) => {
     const sig = String(r.signature_result ?? "").toLowerCase();
@@ -298,6 +363,11 @@ export async function GET(request: Request) {
 
   const pendingTickets = ticketCounts.processing;
   const resolvedTickets = ticketCounts.completed;
+
+  const lowStockProducts = lowStockSingleRes.count ?? 0;
+  const activeProducts = activeProductsRes.count ?? 0;
+  const totalProducts = totalProductsRes.count ?? 0;
+  const soldOutProducts = soldOutProductsRes.count ?? 0;
 
   const payload: DashboardFastSummaryPayload = {
     cachedAt: new Date().toISOString(),
@@ -327,10 +397,22 @@ export async function GET(request: Request) {
       callbackFailed,
       reconciliationFailed,
       pendingRecharges,
-      lowStockProducts: lowStockSingleRes.count ?? 0,
-      activeProducts: activeProductsRes.count ?? 0,
+      lowStockProducts,
+      activeProducts,
+      totalProducts,
+      soldOutProducts,
       pendingTickets,
       resolvedTickets,
+    },
+    catalog: {
+      totalProducts,
+      activeProducts,
+      lowStockProducts,
+      soldOutProducts,
+      lowStock: ((lowStockListRes.data ?? []) as DashboardCatalogItem[]),
+      soldOut: ((soldOutListRes.data ?? []) as DashboardCatalogItem[]),
+      recentProducts: ((recentProductsListRes.data ?? []) as DashboardCatalogItem[]),
+      staleProducts: ((staleProductsListRes.data ?? []) as DashboardCatalogItem[]),
     },
   };
 

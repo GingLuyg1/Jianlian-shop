@@ -1,5 +1,10 @@
 ﻿import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  AUTO_DELIVERY_TYPES,
+  INVENTORY_SHORTAGE_POSTGREST_OR,
+  MANUAL_DELIVERY_POSTGREST_OR,
+} from "@/lib/orders/delivery-attention";
+import {
   normalizeOrderStatus,
   normalizePaymentStatus,
   type OrderStatus,
@@ -425,15 +430,15 @@ export async function listAdminOrders(
   if (options.attention === "manual_delivery") {
     query = query
       .eq("attention_deliveries.delivery_status", "pending")
-      .or("delivery_type.neq.automatic,delivery_type.is.null", { foreignTable: "attention_deliveries" });
+      .or(MANUAL_DELIVERY_POSTGREST_OR, { foreignTable: "attention_deliveries" });
   }
   if (options.attention === "auto_delivery_failed") {
     query = query
       .eq("attention_deliveries.delivery_status", "failed")
-      .eq("attention_deliveries.delivery_type", "automatic");
+      .in("attention_deliveries.delivery_type", [...AUTO_DELIVERY_TYPES]);
   }
   if (options.attention === "inventory_shortage") {
-    query = query.ilike("attention_deliveries.failure_reason", "%库存%");
+    query = query.or(INVENTORY_SHORTAGE_POSTGREST_OR, { foreignTable: "attention_deliveries" });
   }
 
   const rawSearch = options.search?.trim() ?? "";

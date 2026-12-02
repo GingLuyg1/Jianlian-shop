@@ -310,6 +310,7 @@ export default function AdminOrdersPage() {
               <option value="processing">处理中</option>
               <option value="completed">已完成</option>
               <option value="cancelled">已取消</option>
+              <option value="expired">已过期</option>
               <option value="refunded">已退款</option>
               <option value="failed">失败</option>
             </NativeSelect>

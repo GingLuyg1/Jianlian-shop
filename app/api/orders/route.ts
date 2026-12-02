@@ -1,4 +1,5 @@
 import { authorizeKuajingZyStorefrontOrder } from "@/lib/providers/kuajingzy/storefront";
+import { verifySupplierOrderFulfillmentReadiness } from "@/lib/providers/core/supplier-order-preflight";
 import { NextResponse } from "next/server";
 import { authorizeBitrefillStorefrontOrder } from "@/lib/providers/bitrefill/production-server";
 import { freezeBitrefillOrderBinding } from "@/lib/providers/bitrefill/live-fulfillment";
@@ -633,6 +634,19 @@ export async function POST(request: Request) {
     } catch {
       return NextResponse.json({ error:"This PIN product is not currently available for purchase.", code:"BITREFILL_PIN_ORDER_UNAVAILABLE" }, { status:503 });
     }
+
+    const supplierPreflight = await verifySupplierOrderFulfillmentReadiness(trustedReader, {
+      productId,
+      skuId: resolvedSkuId,
+      quantity,
+    });
+    if (!supplierPreflight.ok) {
+      return NextResponse.json(
+        { error: supplierPreflight.message, code: supplierPreflight.code },
+        { status: supplierPreflight.status }
+      );
+    }
+
     let { data, error } = await supabase.rpc("create_order_with_item", orderPayload);
 
     if (error?.message === "KUAJINGZY_SELLABLE_CAP_EXHAUSTED") {

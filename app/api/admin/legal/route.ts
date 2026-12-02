@@ -1,14 +1,34 @@
 ﻿import { NextResponse } from "next/server";
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
-import { getServerAdminContext } from "@/lib/auth/require-admin";
+import { getServerAdminContext, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { revalidateLegalDocumentsCache } from "@/lib/cache/cache-tags";
 import { classifyLegalDatabaseError, getLegalConstraintSummary } from "@/lib/legal/legal-error.mjs";
 import { hashLegalContent } from "@/lib/legal/legal-service";
+import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
 
 const DOCUMENT_TYPES = new Set(["terms_of_service", "privacy_policy", "refund_policy", "digital_delivery_policy", "purchase_notice"]);
+const VERSION_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{1,39}$/;
+
+const FORBIDDEN_TITLE_KEYWORDS_BY_TYPE: Record<string, string[]> = {
+  terms_of_service: ["隐私政策", "退款政策"],
+  privacy_policy: ["用户协议", "退款政策", "购买须知"],
+  refund_policy: ["用户协议", "隐私政策"],
+  digital_delivery_policy: ["隐私政策"],
+  purchase_notice: ["隐私政策"],
+};
+
+function validateTitleMatchesType(documentType: string, title: string): string | null {
+  const forbidden = FORBIDDEN_TITLE_KEYWORDS_BY_TYPE[documentType] ?? [];
+  for (const keyword of forbidden) {
+    if (title.includes(keyword)) {
+      return `协议标题包含与类型不符的关键词「${keyword}」，请核对后再提交`;
+    }
+  }
+  return null;
+}
 function json(body: unknown, status = 200) {
   const response = NextResponse.json(body, { status });
   response.headers.set("Cache-Control", "no-store");
@@ -79,7 +99,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const admin = await getServerAdminContext();
+  const admin = await getServerSuperAdminContext();
   if (!admin.ok) return json({ error: admin.message }, admin.status);
 
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
@@ -93,6 +113,13 @@ export async function POST(request: Request) {
       const content = text(body?.content);
       if (!DOCUMENT_TYPES.has(documentType) || !version || !title || !content) {
         return json({ error: "请填写完整协议草稿信息" }, 400);
+      }
+      if (!VERSION_PATTERN.test(version)) {
+        return json({ error: "协议版本号格式无效（建议使用如 2026.12.02-01 的格式）" }, 400);
+      }
+      const titleMismatch = validateTitleMatchesType(documentType, title);
+      if (titleMismatch) {
+        return json({ error: titleMismatch }, 400);
       }
       const row = {
         document_type: documentType,
@@ -117,6 +144,10 @@ export async function POST(request: Request) {
       if (before.status !== "draft") return json({ error: "已发布或已归档协议不能直接编辑" }, 409);
       const title = text(body?.title) || String(before.title ?? "");
       const content = text(body?.content) || String(before.content ?? "");
+      const titleMismatch = validateTitleMatchesType(String(before.document_type ?? ""), title);
+      if (titleMismatch) {
+        return json({ error: titleMismatch }, 400);
+      }
       const patch = {
         title,
         content,
@@ -138,18 +169,35 @@ export async function POST(request: Request) {
       if (readError) throw readError;
       if (!doc) return json({ error: "协议不存在" }, 404);
       if (doc.status !== "draft") return json({ error: "只有草稿可以发布为新版本" }, 409);
+      const titleMismatch = validateTitleMatchesType(String(doc.document_type ?? ""), String(doc.title ?? ""));
+      if (titleMismatch) {
+        return json({ error: titleMismatch }, 400);
+      }
 
-      // These remain two writes. A fully atomic publish requires a separately reviewed transaction RPC.
-      const { error: archivePreviousError } = await admin.supabase
-        .from("legal_documents")
-        .update({ status: "archived", updated_at: new Date().toISOString() })
-        .eq("document_type", doc.document_type)
-        .eq("status", "published");
-      if (archivePreviousError) throw archivePreviousError;
-
-      const { data, error } = await admin.supabase.from("legal_documents").update({ status: "published", published_at: new Date().toISOString(), published_by: admin.user.id, publish_reason: reason, effective_at: doc.effective_at ?? new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", id).eq("status", "draft").select("*").single();
-      if (error) throw error;
-      await writeAdminAuditLog({ request, admin: { id: admin.user.id, email: admin.user.email ?? null }, module: "settings", action: "legal_publish", targetType: "legal_document", targetId: id, targetLabel: data.title, result: "success", afterSummary: { document_type: data.document_type, version: data.version, reason } });
+      const service = getSupabaseServiceRoleClient();
+      if (!service) {
+        return json({ error: "服务端配置缺失，无法执行原子发布" }, 503);
+      }
+      const { data: published, error: rpcError } = await service.rpc("publish_legal_document_atomic", {
+        p_document_id: id,
+        p_published_by: admin.user.id,
+        p_reason: reason,
+      });
+      if (rpcError) {
+        const msg = String(rpcError.message ?? "");
+        if (rpcError.code === "PGRST202" || /publish_legal_document_atomic/i.test(msg)) {
+          return json({ error: "原子发布协议函数尚未落库，请先执行对应数据库迁移" }, 503);
+        }
+        if (/LEGAL_DOCUMENT_NOT_DRAFT|LEGAL_PUBLISH_CONFLICT/i.test(msg)) {
+          return json({ error: "只有草稿可以发布为新版本，请刷新后重试" }, 409);
+        }
+        if (/LEGAL_DOCUMENT_NOT_FOUND/i.test(msg)) {
+          return json({ error: "协议不存在" }, 404);
+        }
+        throw rpcError;
+      }
+      const data = published as Record<string, unknown>;
+      await writeAdminAuditLog({ request, admin: { id: admin.user.id, email: admin.user.email ?? null }, module: "settings", action: "legal_publish", targetType: "legal_document", targetId: id, targetLabel: String(data.title ?? ""), result: "success", afterSummary: { document_type: data.document_type, version: data.version, reason } });
       revalidateLegalCacheSafely("publish", data);
       return json({ document: data });
     }

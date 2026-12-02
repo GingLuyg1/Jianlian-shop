@@ -2,6 +2,11 @@
 import "./dashboard-v21.css";
 import { statusLabel } from '@/lib/admin/display-labels';
 import { fetchAdminTicketSummary, invalidateAdminTicketSummaryCache } from "@/lib/admin/ticket-summary-client";
+import {
+  isAutoDeliveryFailed,
+  isInventoryShortageDelivery,
+  isManualPendingDelivery,
+} from "@/lib/orders/delivery-attention";
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -527,6 +532,7 @@ async function loadDashboardData(sinceDate?: Date, options?: { skipReadiness?: b
     ? ((rechargesResult.value.data ?? []) as DashboardRecharge[])
     : null;
   const products = productsResult.status === "fulfilled" ? productsResult.value.products : null;
+  const productsTotalCount = productsResult.status === "fulfilled" ? productsResult.value.count : null;
   const lowStockCount = lowStockResult.status === "fulfilled" ? lowStockResult.value.count : null;
   const users = usersResult.status === "fulfilled" && !usersResult.value.error
     ? ((usersResult.value.data ?? []) as Array<{ id: string; role?: string | null; created_at?: string | null }>)
@@ -780,9 +786,9 @@ async function loadDashboardData(sinceDate?: Date, options?: { skipReadiness?: b
       },
       {
         label: "待人工交付",
-        value: deliveries ? deliveries.filter((row) => row.delivery_status === "pending" && row.delivery_type !== "automatic").length : NOT_CONNECTED,
+        value: deliveries ? deliveries.filter(isManualPendingDelivery).length : NOT_CONNECTED,
         description: "人工处理交付",
-        href: "/admin/orders",
+        href: "/admin/orders?attention=manual_delivery",
         tone: "orange",
         change: "—",
       },
@@ -796,19 +802,19 @@ async function loadDashboardData(sinceDate?: Date, options?: { skipReadiness?: b
       },
       {
         label: "低库存商品",
-        value: products ? products.filter((product) => product.stock > 0 && product.stock <= 5).length : FAILED,
+        value: lowStockCount ?? (products ? products.filter((product) => product.stock > 0 && product.stock <= 5).length : FAILED),
         description: "库存 1-5",
-        href: "/admin/products",
+        href: "/admin/products?stockLevel=low",
         tone: "orange",
         change: "—",
       },
       {
         label: "商品总数",
-        value: products ? products.length : FAILED,
+        value: productsTotalCount ?? (products ? products.length : FAILED),
         description: "products 总量",
         href: "/admin/products",
         tone: "slate",
-        change: products ? `${products.filter((product) => product.status === "active").length} 已上架` : "—",
+        change: products ? `${products.filter((product) => product.status === "active").length}+ 已上架` : "—",
       },
     ],
     channels: channelStats,
@@ -816,9 +822,9 @@ async function loadDashboardData(sinceDate?: Date, options?: { skipReadiness?: b
     trend30,
     todos: [
       { label: "待处理订单", value: orders ? orders.filter((order) => ["paid", "processing"].includes(order.status)).length : null, href: "/admin/orders?attention=pending_orders" },
-      { label: "待人工交付", value: deliveries ? deliveries.filter((row) => row.delivery_status === "pending" && row.delivery_type !== "automatic").length : null, href: "/admin/orders?attention=manual_delivery" },
-      { label: "自动发货失败", value: deliveries ? deliveries.filter((row) => row.delivery_status === "failed" && row.delivery_type === "automatic").length : null, href: "/admin/orders?attention=auto_delivery_failed" },
-      { label: "库存不足订单", value: deliveries ? deliveries.filter((row) => String(row.failure_reason ?? "").includes("库存")).length : null, href: "/admin/orders?attention=inventory_shortage" },
+      { label: "待人工交付", value: deliveries ? deliveries.filter(isManualPendingDelivery).length : null, href: "/admin/orders?attention=manual_delivery" },
+      { label: "自动发货失败", value: deliveries ? deliveries.filter(isAutoDeliveryFailed).length : null, href: "/admin/orders?attention=auto_delivery_failed" },
+      { label: "库存不足订单", value: deliveries ? deliveries.filter(isInventoryShortageDelivery).length : null, href: "/admin/orders?attention=inventory_shortage" },
       { label: "支付回调失败", value: callbacks ? callbacks.filter(isDashboardPaymentCallbackException).length : null, href: "/admin/payments?view=callbacks&attention=failed" },
       { label: "对账异常", value: reconciliations ? reconciliations.filter(isDashboardPaymentReconciliationException).length : null, href: "/admin/payments?view=reconciliations&attention=failed" },
       { label: "待处理充值", value: recharges ? recharges.filter((row) => requiresRechargeAdminAttention(row as Record<string, unknown>)).length : null, href: "/admin/recharges?view=review" },
@@ -892,8 +898,20 @@ type DashboardFastSummary = {
     pendingRecharges: number;
     lowStockProducts: number;
     activeProducts?: number;
+    totalProducts?: number;
+    soldOutProducts?: number;
     pendingTickets: number;
     resolvedTickets: number;
+  };
+  catalog?: {
+    totalProducts: number;
+    activeProducts: number;
+    lowStockProducts: number;
+    soldOutProducts: number;
+    lowStock: AdminProduct[];
+    soldOut: AdminProduct[];
+    recentProducts: AdminProduct[];
+    staleProducts: AdminProduct[];
   };
 };
 
@@ -1666,18 +1684,32 @@ export default function AdminDashboardPage() {
               ))}
             </div>
             <div className="grid-cols-2 gap-px bg-[var(--admin-v2-border)] md:grid-cols-3 xl:grid-cols-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-              {data?.statusMetrics.map((metric) => (
-                <AdminMetricValueCard
-                  key={metric.label}
-                  label={metric.label}
-                  value={formatNumber(metric.value)}
-                  description={metric.description}
-                  comparison={metric.change === "—" ? null : metric.change}
-                  href={metric.href}
-                  loading={loading}
-                  compact
-                />
-              ))}
+              {data?.statusMetrics.map((metric) => {
+                const resolvedValue =
+                  metric.label === "商品总数" && typeof fastSummary?.todos.totalProducts === "number"
+                    ? fastSummary.todos.totalProducts
+                    : metric.label === "低库存商品" && typeof fastSummary?.todos.lowStockProducts === "number"
+                      ? fastSummary.todos.lowStockProducts
+                      : metric.value;
+                const resolvedComparison =
+                  metric.label === "商品总数" && typeof fastSummary?.todos.activeProducts === "number"
+                    ? `${fastSummary.todos.activeProducts} 已上架`
+                    : metric.change === "—"
+                      ? null
+                      : metric.change;
+                return (
+                  <AdminMetricValueCard
+                    key={metric.label}
+                    label={metric.label}
+                    value={formatNumber(resolvedValue)}
+                    description={metric.description}
+                    comparison={resolvedComparison}
+                    href={metric.href}
+                    loading={loading}
+                    compact
+                  />
+                );
+              })}
             </div>
             <svg aria-label="支付、充值、订单与访问综合趋势折线图 各指标独立量程">
               <path strokeLinecap="round" d="M0 0" data-contract="buildNormalizedLine" />
@@ -2255,11 +2287,11 @@ export default function AdminDashboardPage() {
 
             <div className="space-y-4 xl:col-span-1">
               <InventoryFocusCard
-                lowStock={data?.lowStock ?? []}
-                soldOut={data?.soldOut ?? []}
-                recentProducts={data?.recentProducts ?? []}
-                staleProducts={data?.staleProducts ?? []}
-                loading={loading}
+                lowStock={fastSummary?.catalog?.lowStock ?? data?.lowStock ?? []}
+                soldOut={fastSummary?.catalog?.soldOut ?? data?.soldOut ?? []}
+                recentProducts={fastSummary?.catalog?.recentProducts ?? data?.recentProducts ?? []}
+                staleProducts={fastSummary?.catalog?.staleProducts ?? data?.staleProducts ?? []}
+                loading={loading && !fastSummary?.catalog}
               />
               <RecentOrdersCard rows={data?.recentOrders ?? []} loading={loading} />
               <RecentRechargesCard rows={data?.recentRecharges ?? []} loading={loading} />
