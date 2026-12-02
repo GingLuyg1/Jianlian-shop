@@ -29,6 +29,7 @@ import { useMobileStorefront } from "@/hooks/use-mobile-storefront";
 interface PublicTopInfoBarProps {
   announcementText?: string;
   mobileNavigationUntilLg?: boolean;
+  hideMobileAnnouncement?: boolean;
 }
 
 const ANNOUNCEMENT_DURATION_MS = 35000;
@@ -90,9 +91,45 @@ function getAnnouncementAnimationDelay() {
   }
 }
 
+export function InlineMobileAnnouncementPill({ announcementText }: { announcementText: string }) {
+  const [announcementDelay, setAnnouncementDelay] = useState(0);
+
+  useEffect(() => {
+    setAnnouncementDelay(getAnnouncementAnimationDelay());
+  }, []);
+
+  return (
+    <div
+      data-testid="mobile-header-inline-announcement"
+      className="flex h-8 min-w-0 flex-1 items-center gap-1.5 overflow-hidden rounded-xl border border-orange-100/90 bg-[#fffaf4] px-2 shadow-xs shadow-orange-100/50"
+    >
+      <span className="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-orange-100 text-primary">
+        <Megaphone className="h-3 w-3" />
+      </span>
+      <div className="min-w-0 flex-1 overflow-hidden whitespace-nowrap [mask-image:linear-gradient(to_right,transparent_0%,black_8px,black_calc(100%-8px),transparent_100%)] [-webkit-mask-image:linear-gradient(to_right,transparent_0%,black_8px,black_calc(100%-8px),transparent_100%)]">
+        <div
+          className="animate-marquee-track inline-flex min-w-max items-center leading-normal"
+          style={{ animationDelay: `${announcementDelay}s` }}
+        >
+          <span className="px-1.5 pr-10 text-[11.5px] leading-normal text-orange-700/90">
+            {renderAnnouncementText(announcementText)}
+          </span>
+          <span
+            className="px-1.5 pr-10 text-[11.5px] leading-normal text-orange-700/90"
+            aria-hidden="true"
+          >
+            {renderAnnouncementText(announcementText)}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function PublicTopInfoBar({
   announcementText,
   mobileNavigationUntilLg = false,
+  hideMobileAnnouncement = false,
 }: PublicTopInfoBarProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -105,6 +142,10 @@ export default function PublicTopInfoBar({
   useEffect(() => {
     setAnnouncementDelay(getAnnouncementAnimationDelay());
   }, []);
+
+  if (isMobile && hideMobileAnnouncement) {
+    return null;
+  }
 
   const handleSignOut = async () => {
     await signOut();

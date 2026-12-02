@@ -15,6 +15,8 @@ type MobilePreviewState = {
   showToggle: boolean;
   /** Whether the actual browser window is narrower than desktop (< 1024px) */
   compactViewport: boolean;
+  /** Current actual browser window innerWidth */
+  windowWidth: number;
 };
 
 const SERVER_STATE: MobilePreviewState = {
@@ -22,6 +24,7 @@ const SERVER_STATE: MobilePreviewState = {
   mobilePreview: false,
   showToggle: false,
   compactViewport: false,
+  windowWidth: 1280,
 };
 
 let clientState: MobilePreviewState = SERVER_STATE;
@@ -117,12 +120,14 @@ function initClientState() {
     mobilePreview: isSimulatedMobile,
     showToggle,
     compactViewport,
+    windowWidth: window.innerWidth,
   };
 
   const handleResize = () => {
-    const nextCompact = window.innerWidth < 1024;
-    if (nextCompact !== clientState.compactViewport) {
-      clientState = { ...clientState, compactViewport: nextCompact };
+    const nextWidth = window.innerWidth;
+    const nextCompact = nextWidth < 1024;
+    if (nextCompact !== clientState.compactViewport || nextWidth !== clientState.windowWidth) {
+      clientState = { ...clientState, compactViewport: nextCompact, windowWidth: nextWidth };
       emit();
     }
   };
@@ -203,10 +208,16 @@ export function useMobileStorefront() {
   const isSimulatedMobile = previewWidth !== null && previewWidth < 1024;
   const compactViewport = hydrated ? snapshot.compactViewport : false;
   const showToggle = hydrated ? snapshot.showToggle : false;
+  const windowWidth = hydrated ? snapshot.windowWidth : 1280;
+  const isMobile = isSimulatedMobile || (previewWidth === null && compactViewport);
+  const effectiveMobileWidth = (windowWidth >= 1024 && previewWidth !== null) ? previewWidth : windowWidth;
+  const isProMax = isMobile && effectiveMobileWidth >= 412;
 
   return {
     /** True when either a mobile preview frame (< 1024) is active or the screen width is < 1024px */
-    isMobile: isSimulatedMobile || (previewWidth === null && compactViewport),
+    isMobile,
+    /** True when on large mobile viewport (e.g. iPhone 13 Pro Max, effective width >= 412px) */
+    isProMax,
     /** Current simulated device width (375, 390, 430, 1366, 1440, 1920, 2560) or null */
     previewWidth,
     /** True specifically when a mobile phone frame preview (< 1024px) is active */

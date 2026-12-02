@@ -14,7 +14,7 @@ import { useMobileStorefront } from "@/hooks/use-mobile-storefront";
 import MobileMenu from "./MobileMenu";
 import MobileTopBarAuth from "./MobileTopBarAuth";
 import PublicSidebar from "./PublicSidebar";
-import PublicTopInfoBar from "./PublicTopInfoBar";
+import PublicTopInfoBar, { InlineMobileAnnouncementPill } from "./PublicTopInfoBar";
 import RouteLoadingIndicator from "./RouteLoadingIndicator";
 import { OPEN_PUBLIC_SUPPORT_EVENT } from "@/lib/support/open-public-support";
 import { clearCatalogRoutePending, getCatalogRoutePending, rebaseCatalogRoutePending, startCatalogPopstate } from "@/lib/motion/catalog-route-exit";
@@ -201,7 +201,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
     return () => window.removeEventListener("popstate", onPopstate);
   }, [pathname]);
   const { settings } = usePublicSettings();
-  const { isMobile, previewWidth, mobilePreview, showToggle, setMobilePreviewSize, cycleMobilePreviewSize } = useMobileStorefront();
+  const { isMobile, isProMax, previewWidth, mobilePreview, showToggle, setMobilePreviewSize, cycleMobilePreviewSize } = useMobileStorefront();
   const pagePlacement = pathname === "/" ? "home" : pathname.startsWith("/checkout") ? "checkout" : pathname.startsWith("/account") ? "account" : null;
   const pageAnnouncement = pagePlacement ? settings.announcements?.find((item) => item.placement === pagePlacement) : undefined;
   const globalAnnouncement = settings.announcements?.find((item) => item.placement === "global_top");
@@ -211,6 +211,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
     globalAnnouncement?.content.trim() ||
     homeAnnouncement?.content.trim() ||
     settings.top_announcement.trim();
+  const showInlineProMaxAnnouncement = isProMax && Boolean(announcement);
   const subtitle = settings.site_description || settings.site_subtitle || "数字商品服务";
   const supportTelegramUrl = resolveSupportTelegramUrl(settings.support_telegram);
   const supportEmail = settings.support_email?.trim() || SUPPORT_EMAIL;
@@ -267,6 +268,10 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
           </Link>
         </div>
 
+        {showInlineProMaxAnnouncement ? (
+          <InlineMobileAnnouncementPill announcementText={announcement} />
+        ) : null}
+
         <div className="flex shrink-0 items-center gap-1">
           {showToggle ? (
             <button
@@ -286,7 +291,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
       <div
         aria-hidden="true"
         className={cn(
-          "h-[53px] shrink-0",
+          isProMax ? "h-[61px] shrink-0" : "h-[53px] shrink-0",
           mobileNavigationUntilLg ? "lg:hidden" : "md:hidden",
           isMobile && "!block",
         )}
@@ -297,9 +302,14 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
         mobileNavigationUntilLg ? "lg:ml-[var(--storefront-main-offset)]" : "md:ml-[var(--storefront-main-offset)]",
         pathname === "/" && !isMobile && "lg:pt-[10px]",
         isMobile && !mobileViewportLocked && "!ml-0 !h-auto !overflow-visible pb-24",
-        isMobile && mobileViewportLocked && "!ml-0 !h-[calc(100dvh-53px)] !max-h-[calc(100dvh-53px)] !min-h-0 !overflow-hidden !pb-0",
+        isMobile && mobileViewportLocked && !isProMax && "!ml-0 !h-[calc(100dvh-53px)] !max-h-[calc(100dvh-53px)] !min-h-0 !overflow-hidden !pb-0",
+        isMobile && mobileViewportLocked && isProMax && "!ml-0 !h-[calc(100dvh-61px)] !max-h-[calc(100dvh-61px)] !min-h-0 !overflow-hidden !pb-0",
       )}>
-        <PublicTopInfoBar announcementText={announcement || undefined} mobileNavigationUntilLg={mobileNavigationUntilLg} />
+        <PublicTopInfoBar
+          announcementText={announcement || undefined}
+          mobileNavigationUntilLg={mobileNavigationUntilLg}
+          hideMobileAnnouncement={showInlineProMaxAnnouncement}
+        />
         <div
           data-storefront-page-stage="true"
           className={cn(
