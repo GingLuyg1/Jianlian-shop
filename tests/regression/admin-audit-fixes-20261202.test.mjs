@@ -26,6 +26,15 @@ test("admin orders expose expired status filtering", () => {
   assert.match(page, /<option value="expired">已过期<\/option>/);
 });
 
+test("dashboard product metrics use full result counts instead of the loaded page length", () => {
+  const dashboard = file("app/admin/page.tsx");
+  assert.match(dashboard, /const productCount = productsResult\.status === "fulfilled" \? productsResult\.value\.count : null/);
+  assert.match(dashboard, /const activeProductCount = activeProductsResult\.status === "fulfilled" \? activeProductsResult\.value\.count : null/);
+  assert.match(dashboard, /value: productCount \?\? FAILED/);
+  assert.match(dashboard, /value: lowStockCount \?\? FAILED/);
+  assert.doesNotMatch(dashboard, /label: "商品总数"[\s\S]{0,160}value: products \? products\.length/);
+});
+
 test("legal writes require super admin and publishing is a single transaction RPC", () => {
   const route = file("app/api/admin/legal/route.ts");
   const migration = file("supabase/migrations/20261202160000_legal_document_atomic_publish.sql");
