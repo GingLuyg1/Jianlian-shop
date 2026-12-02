@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { checkRateLimit, getRequestSourceKey } from "@/lib/security/rate-limit";
 
@@ -19,6 +20,12 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         { code: 401, message: "Unauthorized. Please provide a valid Bearer token or login session." },
         { status: 401 }
+      );
+    }
+    if (isGuestAuthUser(user)) {
+      return NextResponse.json(
+        { code: 403, message: "Guest sessions are not allowed on v1 API" },
+        { status: 403 }
       );
     }
 

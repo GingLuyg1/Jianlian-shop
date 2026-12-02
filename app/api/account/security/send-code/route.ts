@@ -4,6 +4,7 @@ import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import {
   checkRateLimit,
   checkRequestSize,
+  getClientIp,
   getRequestSourceKey,
   getUserRateLimitKey,
 } from "@/lib/security/rate-limit";
@@ -11,6 +12,8 @@ import {
   generateAndSendEmailCode,
   type VerificationPurpose,
 } from "@/lib/security/email-code-service";
+import { isTurnstileConfigured, verifyTurnstileToken } from "@/lib/security/turnstile";
+import { hasValidTurnstilePassCookie } from "@/lib/security/turnstile-pass";
 
 export const dynamic = "force-dynamic";
 
@@ -49,6 +52,20 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => ({}));
     const email = String(body.email || "").trim().toLowerCase();
     const purpose = body.purpose as VerificationPurpose;
+
+    if (isTurnstileConfigured()) {
+      const clientIp = getClientIp(request);
+      if (!hasValidTurnstilePassCookie(request, clientIp)) {
+        const directToken = typeof body.turnstileToken === "string" ? body.turnstileToken : "";
+        const turnstileResult = await verifyTurnstileToken(directToken, clientIp);
+        if (!turnstileResult.ok) {
+          return NextResponse.json(
+            { error: "请先完成安全验证后再获取验证码", code: turnstileResult.code },
+            { status: 400 }
+          );
+        }
+      }
+    }
 
     if (!email || email.length > 254 || !/^[^\s@%\\]+@[^\s@%\\]+\.[^\s@%\\]+$/.test(email)) {
       return NextResponse.json({ error: "请输入有效的邮箱地址" }, { status: 400 });

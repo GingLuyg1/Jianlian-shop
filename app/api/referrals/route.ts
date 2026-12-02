@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import {
   PROMOTION_COMMISSION_FREEZE_HOURS,
@@ -122,6 +123,9 @@ export async function GET(request: Request) {
 
     if (userError || !user) {
       return NextResponse.json({ error: "请先登录" }, { status: 401 });
+    }
+    if (isGuestAuthUser(user)) {
+      return NextResponse.json({ error: "游客账号不支持推广中心功能，请先登录正式账号" }, { status: 403 });
     }
 
     // Best-effort maturation of any pending commissions whose 72h freeze window has elapsed.

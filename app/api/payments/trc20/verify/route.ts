@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { getTrc20ErrorMessage, verifyTrc20TxHash } from "@/lib/payments/trc20-chain-service";
+import { hasGuestOrderAccess } from "@/lib/security/guest-order-cookie";
 import { checkRateLimit, checkRequestSize, getBusinessRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 
@@ -23,6 +25,9 @@ export async function POST(request: Request) {
   const txHash = String(body?.tx_hash ?? body?.txHash ?? "").trim();
   if (!orderNo) return NextResponse.json({ error: "缺少订单编号" }, { status: 400 });
   if (!txHash) return NextResponse.json({ error: "请输入交易哈希" }, { status: 400 });
+  if (isGuestAuthUser(userContext.user) && !hasGuestOrderAccess(request, userContext.user.id, orderNo)) {
+    return NextResponse.json({ error: "订单不存在或无权核验" }, { status: 404 });
+  }
 
   const rateLimit = checkRateLimit("payment_session_create", getBusinessRateLimitKey(userContext.user.id, orderNo, "trc20_verify"));
   if (!rateLimit.allowed) return rateLimit.response!;

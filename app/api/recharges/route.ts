@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { calculateRechargeAmounts } from "@/lib/payments/channels";
 import {
   buildRechargePublicFailure,
@@ -485,6 +486,9 @@ async function requireUser() {
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) {
     return { ok: false as const, response: NextResponse.json({ error: "Please sign in before continuing.", code: "RECHARGE_AUTH_REQUIRED" }, { status: 401 }) };
+  }
+  if (isGuestAuthUser(data.user)) {
+    return { ok: false as const, response: NextResponse.json({ error: "游客账号不支持账户充值，请先登录正式账号。", code: "GUEST_FORBIDDEN" }, { status: 403 }) };
   }
   return { ok: true as const, supabase, user: data.user };
 }

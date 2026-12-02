@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { checkRateLimit, getUserRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -18,7 +19,8 @@ async function getUserContext() {
   if (!hasSupabaseServerConfig()) return null;
   const supabase = getSupabaseServerClient();
   const { data } = await supabase.auth.getUser();
-  return data.user ? { supabase, user: data.user } : null;
+  if (!data.user || isGuestAuthUser(data.user)) return null;
+  return { supabase, user: data.user };
 }
 
 export async function GET(_request: Request, props: { params: Promise<{ rechargeNo: string }> }) {

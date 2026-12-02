@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { getUserBep20UnderpaymentBalanceDispositions } from "@/lib/payments/bep20-underpayment-user";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 
@@ -14,6 +15,10 @@ export async function GET(request: Request) {
   const { data: authData, error: authError } = await supabase.auth.getUser();
   if (authError || !authData.user) {
     return NextResponse.json({ error: "请先登录后再查看余额流水" }, { status: 401 });
+  }
+
+  if (isGuestAuthUser(authData.user)) {
+    return NextResponse.json({ error: "游客账号不支持查看余额流水，请先登录正式账号" }, { status: 403 });
   }
 
   const { searchParams } = new URL(request.url);

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { getPaymentErrorMessage, isPaymentSchemaUnavailable, normalizeRechargeRow } from "@/lib/payments/recharge-utils";
 import { expireOverdueLiuhaoyiRecharges } from "@/lib/payments/recharge-expiry-service";
 import { tryAutoVerifyAccountRechargeTrc20 } from "@/lib/payments/trc20-chain-service";
@@ -32,6 +33,12 @@ export async function GET(_request: Request, props: RouteContext) {
     return NextResponse.json(
       { error: "Please sign in before viewing recharge records.", code: "RECHARGE_AUTH_REQUIRED" },
       { status: 401 }
+    );
+  }
+  if (isGuestAuthUser(authData.user)) {
+    return NextResponse.json(
+      { error: "游客账号不支持账户充值功能，请先登录正式账号。", code: "GUEST_FORBIDDEN" },
+      { status: 403 }
     );
   }
 

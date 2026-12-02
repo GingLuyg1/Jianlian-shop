@@ -1,5 +1,6 @@
 ﻿import { NextResponse } from "next/server";
 
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { hashOrderQueryToken, verifyOrderQueryToken } from "@/lib/orders/order-query-service";
 import { checkRateLimit, checkRequestSize, getUserRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
@@ -19,6 +20,9 @@ export async function POST(request: Request) {
   const { data: { user }, error: userError } = await supabase.auth.getUser();
   if (userError || !user) {
     return NextResponse.json({ error: "请先登录" }, { status: 401 });
+  }
+  if (isGuestAuthUser(user)) {
+    return NextResponse.json({ error: "游客账号不支持绑定历史订单，请先登录正式账号" }, { status: 403 });
   }
 
   const limit = checkRateLimit("order_lookup", getUserRateLimitKey(user.id, "order_bind"));

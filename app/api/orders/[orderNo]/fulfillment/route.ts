@@ -1,6 +1,10 @@
 ﻿import { NextResponse } from "next/server";
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
+import { loadVerifiedGuestFulfillment } from "@/lib/orders/guest-verified-delivery";
 import { assertUserBusinessAllowed, isAccountRestrictionError } from "@/lib/users/account-guard";
 import { getOrderErrorMessage } from "@/lib/orders/order-queries";
+import { hasGuestOrderAccess } from "@/lib/security/guest-order-cookie";
+import { checkRateLimit, getUserRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -38,13 +42,22 @@ function sanitizeFulfillmentError(error: unknown) {
   return message || "交付信息读取失败";
 }
 
-export async function GET(_request: Request, context: RouteContext) {
+export async function GET(request: Request, context: RouteContext) {
   try {
     if (!hasSupabaseServerConfig()) return json({ error: "Supabase 环境变量未配置" }, { status: 500 });
 
     const supabase = getSupabaseServerClient();
     const { data: { user }, error: userError } = await supabase.auth.getUser();
     if (userError || !user) return json({ error: "请先登录" }, { status: 401 });
+
+    const requestedOrderNo = (await context.params).orderNo;
+    const isGuest = isGuestAuthUser(user);
+    if (isGuest && !hasGuestOrderAccess(request, user.id, requestedOrderNo)) {
+      return json({ error: "订单不存在或无权查看" }, { status: 404 });
+    }
+
+    const rateLimit = checkRateLimit("payment_status_query", getUserRateLimitKey(user.id, "order_fulfillment"));
+    if (!rateLimit.allowed) return rateLimit.response!;
 
     try {
       await assertUserBusinessAllowed(supabase, user.id, "view_delivery");
@@ -55,15 +68,23 @@ export async function GET(_request: Request, context: RouteContext) {
       throw guardError;
     }
 
-    const { data, error } = await supabase.rpc("get_order_fulfillment_for_user", {
-      p_order_no: (await context.params).orderNo,
-    });
-    if (error) {
-      const message = sanitizeFulfillmentError(error);
-      return json({ error: message }, { status: message.includes("未支付") ? 403 : 400 });
+    let rows: FulfillmentRow[] = [];
+    if (isGuest) {
+      const guestResult = await loadVerifiedGuestFulfillment(user.id, requestedOrderNo);
+      if (!guestResult.ok) {
+        return json({ error: guestResult.error }, { status: guestResult.status });
+      }
+      rows = guestResult.rows;
+    } else {
+      const { data, error } = await supabase.rpc("get_order_fulfillment_for_user", {
+        p_order_no: requestedOrderNo,
+      });
+      if (error) {
+        const message = sanitizeFulfillmentError(error);
+        return json({ error: message }, { status: message.includes("未支付") ? 403 : 400 });
+      }
+      rows = (data ?? []) as FulfillmentRow[];
     }
-
-    const rows = (data ?? []) as FulfillmentRow[];
     return json({
       deliveries: rows.map((row) => ({
         order_item_id: row.order_item_id,

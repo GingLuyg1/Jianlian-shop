@@ -6,6 +6,7 @@ import {
   isTurnstileConfigured,
   verifyTurnstileToken,
 } from "@/lib/security/turnstile";
+import { setTurnstilePassCookie } from "@/lib/security/turnstile-pass";
 
 export const dynamic = "force-dynamic";
 
@@ -31,9 +32,10 @@ export async function POST(request: Request) {
   const rate = checkRateLimit("order_lookup", `auth_turnstile:${getRequestSourceKey(request)}`);
   if (!rate.allowed) return rate.response!;
 
+  const clientIp = getClientIp(request);
   const body = (await request.json().catch(() => null)) as { token?: unknown } | null;
   const token = typeof body?.token === "string" ? body.token : "";
-  const result = await verifyTurnstileToken(token, getClientIp(request));
+  const result = await verifyTurnstileToken(token, clientIp);
 
   if (!result.ok) {
     return json(
@@ -42,5 +44,5 @@ export async function POST(request: Request) {
     );
   }
 
-  return json({ ok: true, skipped: Boolean(result.skipped) });
+  return setTurnstilePassCookie(json({ ok: true, skipped: Boolean(result.skipped) }), clientIp);
 }

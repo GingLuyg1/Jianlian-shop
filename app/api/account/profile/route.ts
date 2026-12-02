@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { getAuditErrorMessage } from "@/lib/admin/audit-log-service";
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { assertUserBusinessAllowed, isAccountRestrictionError } from "@/lib/users/account-guard";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -68,6 +69,10 @@ async function getCurrentUser() {
 
   if (error || !user) {
     return { ok: false as const, response: json({ error: "Please sign in first." }, { status: 401 }) };
+  }
+
+  if (isGuestAuthUser(user)) {
+    return { ok: false as const, response: json({ error: "游客账号不支持查看或修改个人资料，请先登录正式账号。" }, { status: 403 }) };
   }
 
   return { ok: true as const, supabase, user };

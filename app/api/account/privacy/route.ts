@@ -1,6 +1,7 @@
 ﻿import { NextResponse } from "next/server";
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { buildPersonalDataExport, createPrivacyRequest, getCurrentUserPrivacySummary, getDeletionBlockers, privacyInitError } from "@/lib/privacy/privacy-service";
 import { checkRateLimit, checkRequestSize, getUserRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
@@ -26,6 +27,9 @@ async function requireUser() {
   const supabase = getSupabaseServerClient();
   const { data: { user }, error } = await supabase.auth.getUser();
   if (error || !user) return { ok: false as const, response: json({ error: "请先登录。" }, { status: 401 }) };
+  if (isGuestAuthUser(user)) {
+    return { ok: false as const, response: json({ error: "游客账号不支持个人数据导出或账号注销操作，请先注册正式账号。" }, { status: 403 }) };
+  }
   return { ok: true as const, supabase, user };
 }
 

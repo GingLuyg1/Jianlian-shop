@@ -1,5 +1,6 @@
 ﻿import { NextResponse } from "next/server";
 
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { normalizeRefundError } from "@/lib/refunds/refund-utils";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 
@@ -18,6 +19,7 @@ export async function GET(request: Request) {
     const supabase = getSupabaseServerClient();
     const { data: { user }, error: userError } = await supabase.auth.getUser();
     if (userError || !user) return json({ error: "请先登录。" }, { status: 401 });
+    if (isGuestAuthUser(user)) return json({ error: "游客账号不支持查看退款记录，请先登录正式账号。" }, { status: 403 });
 
     const { searchParams } = new URL(request.url);
     const orderNo = searchParams.get("orderNo")?.trim();

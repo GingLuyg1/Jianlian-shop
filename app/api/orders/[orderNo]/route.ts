@@ -7,6 +7,7 @@ import type { OrderRecord } from "@/lib/orders/order-types";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { hasGuestOrderAccess } from "@/lib/security/guest-order-cookie";
+import { checkRateLimit, getUserRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getUserBep20UnderpaymentWalletCredit } from "@/lib/payments/bep20-underpayment-user";
 
@@ -125,11 +126,13 @@ export async function GET(request: Request, context: RouteContext) {
     }
 
     const requestedOrderNo = (await context.params).orderNo;
-    if (isGuestAuthUser(user) && !hasGuestOrderAccess(request, user.id, requestedOrderNo)) {
+    const isGuest = isGuestAuthUser(user);
+    if (isGuest && !hasGuestOrderAccess(request, user.id, requestedOrderNo)) {
       return jsonError("Order does not exist or you do not have permission to view it.", 404);
     }
 
-    let order = await getUserOrderByNo(supabase, user.id, requestedOrderNo);
+    const orderReader = (isGuest ? getSupabaseServiceRoleClient() : null) ?? supabase;
+    let order = await getUserOrderByNo(orderReader, user.id, requestedOrderNo);
     if (!order) {
       return jsonError("Order does not exist or you do not have permission to view it.", 404);
     }
@@ -161,7 +164,7 @@ export async function GET(request: Request, context: RouteContext) {
               interactive: true,
             });
             if (rec.completed || rec.paid) {
-              const refreshed = await getUserOrderByNo(supabase, user.id, order.order_no);
+              const refreshed = await getUserOrderByNo(orderReader, user.id, order.order_no);
               if (refreshed) order = refreshed;
             }
           }
@@ -201,11 +204,16 @@ export async function PATCH(request: Request, context: RouteContext) {
     }
 
     const requestedOrderNo = (await context.params).orderNo;
-    if (isGuestAuthUser(user) && !hasGuestOrderAccess(request, user.id, requestedOrderNo)) {
+    const isGuest = isGuestAuthUser(user);
+    if (isGuest && !hasGuestOrderAccess(request, user.id, requestedOrderNo)) {
       return jsonError("Order does not exist or you do not have permission to view it.", 404);
     }
 
-    const order = await getUserOrderByNo(supabase, user.id, requestedOrderNo);
+    const cancelLimit = checkRateLimit("order_create", getUserRateLimitKey(user.id, "order_cancel"));
+    if (!cancelLimit.allowed) return cancelLimit.response!;
+
+    const orderReader = (isGuest ? getSupabaseServiceRoleClient() : null) ?? supabase;
+    const order = await getUserOrderByNo(orderReader, user.id, requestedOrderNo);
     if (!order) {
       return jsonError("Order does not exist or you do not have permission to view it.", 404);
     }

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -8,6 +9,15 @@ import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 export const dynamic = "force-dynamic";
 
 const IP_OR_CIDR_REGEX = /^[0-9a-fA-F.:/]{3,64}$/;
+const SAFE_FILTER_TOKEN_REGEX = /^[a-zA-Z0-9._+@:-]{1,160}$/;
+
+function buildAgentAppFilter(userId: string, email: string): string {
+  const cleanEmail = email.trim();
+  if (cleanEmail && SAFE_FILTER_TOKEN_REGEX.test(cleanEmail)) {
+    return `user_id.eq.${userId},email.ilike.${cleanEmail}`;
+  }
+  return `user_id.eq.${userId}`;
+}
 
 function isMissingAgentTableError(error: { code?: string; message?: string } | null | undefined) {
   if (!error) return false;
@@ -33,6 +43,9 @@ async function getAuthenticatedUser() {
   if (error || !user || !user.email) {
     return { ok: false as const, status: 401, error: "请先登录账户" };
   }
+  if (isGuestAuthUser(user)) {
+    return { ok: false as const, status: 403, error: "游客账号不支持 API 商户管理，请先登录正式账号" };
+  }
   return { ok: true as const, user };
 }
 
@@ -53,7 +66,7 @@ export async function GET() {
   const { data: appRows, error: appErr } = await service
     .from("agent_applications")
     .select("id,user_id,email,merchant_name,business_scenario,server_ips,contact,status,app_id,app_secret_prefix,reviewed_at,created_at,updated_at")
-    .or(`user_id.eq.${userId},email.ilike.${email}`)
+    .or(buildAgentAppFilter(userId, email))
     .order("created_at", { ascending: false })
     .limit(5);
 
@@ -97,8 +110,9 @@ export async function GET() {
       .order("created_at", { ascending: false })
       .limit(100);
 
-    const { data: wlRows, error: wlErr } = appId
-      ? await wlQuery.or(`application_id.eq.${String(latest.id)},app_id.eq.${appId}`)
+    const safeAppId = SAFE_FILTER_TOKEN_REGEX.test(appId) ? appId : "";
+    const { data: wlRows, error: wlErr } = safeAppId
+      ? await wlQuery.or(`application_id.eq.${String(latest.id)},app_id.eq.${safeAppId}`)
       : await wlQuery.eq("application_id", String(latest.id));
 
     if (!wlErr && Array.isArray(wlRows)) {
@@ -156,7 +170,7 @@ export async function POST(request: Request) {
     const { data: approvedApp, error: findErr } = await service
       .from("agent_applications")
       .select("id,app_id,status")
-      .or(`user_id.eq.${userId},email.ilike.${email}`)
+      .or(buildAgentAppFilter(userId, email))
       .eq("status", "approved")
       .order("created_at", { ascending: false })
       .limit(1)
@@ -215,7 +229,7 @@ export async function POST(request: Request) {
   const { data: existingRows, error: checkErr } = await service
     .from("agent_applications")
     .select("id,status")
-    .or(`user_id.eq.${userId},email.ilike.${email}`)
+    .or(buildAgentAppFilter(userId, email))
     .in("status", ["pending", "approved"])
     .limit(1);
 

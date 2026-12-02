@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import {
   ACCOUNT_ASSETS_CORE_PROFILE_SELECT,
   ACCOUNT_ASSETS_PROFILE_SELECT,
@@ -29,6 +30,23 @@ export async function GET(request: Request) {
 
   const user = authData.user;
   const liteMode = request ? new URL(request.url).searchParams.get("lite") === "1" : false;
+  if (isGuestAuthUser(user)) {
+    if (liteMode) {
+      return NextResponse.json({
+        profile: null,
+        summary: {
+          availableBalance: 0,
+        },
+        diagnostics: {
+          profileError: null,
+        },
+      });
+    }
+    return NextResponse.json(
+      { error: "游客账号不支持查看账户资产与历史记录，请登录正式账号" },
+      { status: 403 }
+    );
+  }
   if (liteMode) {
     const profileResult = await loadProfile(supabase, user.id, user.email ?? null, user.created_at ?? null);
     return NextResponse.json({

@@ -1,21 +1,50 @@
 import { NextResponse } from "next/server";
 
 import { requireApiUser } from "@/lib/admin/api-auth";
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { getSafeErrorMessage, isPaymentSchemaMissing } from "@/lib/payments/payment-errors";
 import {
   closePaymentSession,
   PaymentSessionError,
 } from "@/lib/payments/payment-session-service";
+import { hasGuestOrderAccess } from "@/lib/security/guest-order-cookie";
+import { checkRateLimit, checkRequestSize, getBusinessRateLimitKey } from "@/lib/security/rate-limit";
+import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   const context = await requireApiUser();
   if (!context.ok) return context.response;
+  const sizeError = checkRequestSize(request, 4 * 1024);
+  if (sizeError) return sizeError;
+
   const body = (await request.json().catch(() => null)) as { sessionNo?: string } | null;
   const sessionNo = body?.sessionNo?.trim();
   if (!sessionNo) {
     return NextResponse.json({ code: "SESSION_NO_REQUIRED", error: "缺少支付会话编号" }, { status: 400 });
+  }
+
+  const rateLimit = checkRateLimit(
+    "payment_session_create",
+    getBusinessRateLimitKey(context.user.id, sessionNo, "payment_close")
+  );
+  if (!rateLimit.allowed) return rateLimit.response!;
+
+  if (isGuestAuthUser(context.user)) {
+    const service = getSupabaseServiceRoleClient();
+    if (!service) {
+      return NextResponse.json({ code: "SERVICE_UNAVAILABLE", error: "支付会话服务暂不可用" }, { status: 503 });
+    }
+    const { data: sessionRow } = await service
+      .from("payment_sessions")
+      .select("business_type,business_no,user_id")
+      .eq("session_no", sessionNo)
+      .maybeSingle();
+    const orderNo = sessionRow?.business_type === "order" ? String(sessionRow.business_no ?? "") : "";
+    if (!sessionRow || sessionRow.user_id !== context.user.id || !orderNo || !hasGuestOrderAccess(request, context.user.id, orderNo)) {
+      return NextResponse.json({ code: "SESSION_FORBIDDEN", error: "支付会话不存在或无权关闭" }, { status: 404 });
+    }
   }
 
   try {

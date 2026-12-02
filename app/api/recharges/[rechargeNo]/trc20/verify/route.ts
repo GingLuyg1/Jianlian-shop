@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import {
   Trc20PaymentError,
   inspectAccountRechargeTrc20Transfer,
@@ -19,6 +20,7 @@ export async function POST(request: Request, props: { params: Promise<{ recharge
   const supabase = getSupabaseServerClient();
   const { data: authData } = await supabase.auth.getUser();
   if (!authData.user) return safeFailure("请先登录", "RECHARGE_AUTH_REQUIRED", requestId, 401);
+  if (isGuestAuthUser(authData.user)) return safeFailure("游客账号不支持账户充值核验，请登录正式账号", "GUEST_FORBIDDEN", requestId, 403);
   const sizeError = checkRequestSize(request, 4096);
   if (sizeError) return sizeError;
   const rateLimit = checkRateLimit("recharge_create", getUserRateLimitKey(authData.user.id, `recharge_trc20:${params.rechargeNo}`));

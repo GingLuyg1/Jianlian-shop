@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { checkRateLimit, getRequestSourceKey } from "@/lib/security/rate-limit";
 
@@ -34,6 +35,12 @@ export async function GET(
       return NextResponse.json(
         { code: 401, message: "Unauthorized" },
         { status: 401 }
+      );
+    }
+    if (isGuestAuthUser(user)) {
+      return NextResponse.json(
+        { code: 403, message: "Guest sessions are not allowed on v1 API" },
+        { status: 403 }
       );
     }
 

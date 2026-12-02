@@ -1,6 +1,8 @@
 ﻿import { NextResponse } from "next/server";
 
 import { requireApiUser } from "@/lib/admin/api-auth";
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
+import { hasGuestOrderAccess } from "@/lib/security/guest-order-cookie";
 import { assertUserBusinessAllowed, isAccountRestrictionError } from "@/lib/users/account-guard";
 import type { PaymentBusinessType } from "@/lib/payments/channel-types";
 import { getSafeErrorMessage, isPaymentSchemaMissing } from "@/lib/payments/payment-errors";
@@ -52,6 +54,15 @@ export async function POST(request: Request) {
   }
   if (!channel) {
     return NextResponse.json({ code: "CHANNEL_REQUIRED", error: "请选择支付渠道" }, { status: 400 });
+  }
+
+  if (isGuestAuthUser(context.user)) {
+    if (businessType !== "order") {
+      return NextResponse.json({ code: "GUEST_RECHARGE_FORBIDDEN", error: "游客账号不支持充值，请先注册正式账号" }, { status: 403 });
+    }
+    if (!hasGuestOrderAccess(request, context.user.id, businessNo)) {
+      return NextResponse.json({ code: "BUSINESS_NOT_FOUND", error: "订单不存在或无权支付" }, { status: 404 });
+    }
   }
 
   const businessLimit = checkRateLimit(

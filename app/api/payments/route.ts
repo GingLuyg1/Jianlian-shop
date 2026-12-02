@@ -1,10 +1,13 @@
 ﻿import { NextResponse } from "next/server";
 
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { assertUserBusinessAllowed, isAccountRestrictionError } from "@/lib/users/account-guard";
 import { getPaymentErrorMessage, getManualPaymentMethod } from "@/lib/payments/payment-status";
 import { normalizePaymentRecord, normalizePaymentRows, paymentSelect } from "@/lib/payments/payment-queries";
+import { hasGuestOrderAccess } from "@/lib/security/guest-order-cookie";
 import { checkRateLimit, checkRequestSize, getUserRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
+import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 function isSafeProofUrl(url: string): boolean {
   const trimmed = url.trim();
@@ -40,9 +43,17 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const orderNo = searchParams.get("order_no") || searchParams.get("orderNo");
 
+  const isGuest = isGuestAuthUser(user);
+  if (isGuest) {
+    if (!orderNo || !hasGuestOrderAccess(request, user.id, orderNo)) {
+      return NextResponse.json({ payments: [] });
+    }
+  }
+
   try {
+    const reader = (isGuest ? getSupabaseServiceRoleClient() : null) ?? supabase;
     const selectStr = orderNo ? paymentSelect.replace("orders(", "orders!inner(") : paymentSelect;
-    let query = supabase
+    let query = reader
       .from("order_payments")
       .select(selectStr)
       .eq("user_id", user.id)
@@ -111,6 +122,10 @@ export async function POST(request: Request) {
 
   if (!orderNo) {
     return NextResponse.json({ error: "缺少订单编号" }, { status: 400 });
+  }
+
+  if (isGuestAuthUser(user) && !hasGuestOrderAccess(request, user.id, orderNo)) {
+    return NextResponse.json({ error: "订单不存在或无权提交支付凭证" }, { status: 404 });
   }
 
   if (!paymentMethod || !methodConfig || !methodConfig.enabled) {

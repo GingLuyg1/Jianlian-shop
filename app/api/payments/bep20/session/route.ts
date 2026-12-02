@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { createBep20PaymentSession, getBep20ErrorMessage, getBep20PaymentSession } from "@/lib/payments/bep20-chain-service";
+import { hasGuestOrderAccess } from "@/lib/security/guest-order-cookie";
 import { checkRateLimit, getBusinessRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 
@@ -9,8 +11,11 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const userContext = await requireUser();
   if (!userContext.ok) return userContext.response;
-  const orderNo = new URL(request.url).searchParams.get("order") ?? "";
-  if (!orderNo.trim()) return NextResponse.json({ error: "缺少订单编号" }, { status: 400 });
+  const orderNo = (new URL(request.url).searchParams.get("order") ?? "").trim();
+  if (!orderNo) return NextResponse.json({ error: "缺少订单编号" }, { status: 400 });
+  if (isGuestAuthUser(userContext.user) && !hasGuestOrderAccess(request, userContext.user.id, orderNo)) {
+    return NextResponse.json({ error: "订单不存在或无权查看" }, { status: 404 });
+  }
 
   const rateLimit = checkRateLimit("payment_status_query", getBusinessRateLimitKey(userContext.user.id, orderNo, "bep20_session"));
   if (!rateLimit.allowed) return rateLimit.response!;
@@ -29,6 +34,9 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as { order?: string; orderNo?: string } | null;
   const orderNo = String(body?.order ?? body?.orderNo ?? "").trim();
   if (!orderNo) return NextResponse.json({ error: "缺少订单编号" }, { status: 400 });
+  if (isGuestAuthUser(userContext.user) && !hasGuestOrderAccess(request, userContext.user.id, orderNo)) {
+    return NextResponse.json({ error: "订单不存在或无权操作" }, { status: 404 });
+  }
 
   const rateLimit = checkRateLimit("payment_session_create", getBusinessRateLimitKey(userContext.user.id, orderNo, "bep20_session_create"));
   if (!rateLimit.allowed) return rateLimit.response!;

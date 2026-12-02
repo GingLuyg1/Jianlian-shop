@@ -4,6 +4,7 @@ import { getOrderErrorMessage } from "@/lib/orders/order-queries";
 import { createKuajingZyProductionRuntime } from "@/lib/providers/kuajingzy/purchase-server";
 import { reconcileBitrefillOrder } from "@/lib/providers/bitrefill/live-fulfillment";
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
+import { loadVerifiedGuestDelivery } from "@/lib/orders/guest-verified-delivery";
 import { hasGuestOrderAccess } from "@/lib/security/guest-order-cookie";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -96,7 +97,8 @@ export async function GET(request: Request, context: RouteContext) {
     }
 
     const requestedOrderNo = (await context.params).orderNo;
-    if (isGuestAuthUser(user) && !hasGuestOrderAccess(request, user.id, requestedOrderNo)) {
+    const isGuest = isGuestAuthUser(user);
+    if (isGuest && !hasGuestOrderAccess(request, user.id, requestedOrderNo)) {
       return json({ error: "订单不存在或无权查看" }, { status: 404 });
     }
 
@@ -114,18 +116,26 @@ export async function GET(request: Request, context: RouteContext) {
       throw guardError;
     }
 
-    const { orderNo } = await context.params;
-    const { data, error } = await supabase.rpc("get_order_delivery_for_user", {
-      p_order_no: orderNo,
-    });
+    const orderNo = requestedOrderNo;
+    let rows: DeliveryRow[] = [];
+    if (isGuest) {
+      const guestResult = await loadVerifiedGuestDelivery(user.id, orderNo);
+      if (!guestResult.ok) {
+        return json({ error: guestResult.error, request_id: requestId }, { status: guestResult.status });
+      }
+      rows = guestResult.rows.filter((row) => row.delivery_id !== null);
+    } else {
+      const { data, error } = await supabase.rpc("get_order_delivery_for_user", {
+        p_order_no: orderNo,
+      });
 
-    if (error) {
-      logDeliveryDatabaseError(requestId, error);
-      const classified = classifyDeliveryError(error);
-      return json({ error: classified.message, request_id: requestId }, { status: classified.status });
+      if (error) {
+        logDeliveryDatabaseError(requestId, error);
+        const classified = classifyDeliveryError(error);
+        return json({ error: classified.message, request_id: requestId }, { status: classified.status });
+      }
+      rows = (data ?? []) as DeliveryRow[];
     }
-
-    let rows = (data ?? []) as DeliveryRow[];
     let needsManualSupport = false;
     let manualSupportMessage = "";
     if (rows.length === 0) {
@@ -177,11 +187,18 @@ export async function GET(request: Request, context: RouteContext) {
             }
 
             if (kSummary.fulfilled > 0 || bSummary.fulfilled > 0 || compensated) {
-              const refreshed = await supabase.rpc("get_order_delivery_for_user", {
-                p_order_no: orderNo,
-              });
-              if (!refreshed.error && Array.isArray(refreshed.data)) {
-                rows = refreshed.data as DeliveryRow[];
+              if (isGuest) {
+                const guestRefreshed = await loadVerifiedGuestDelivery(user.id, orderNo);
+                if (guestRefreshed.ok) {
+                  rows = guestRefreshed.rows.filter((row) => row.delivery_id !== null);
+                }
+              } else {
+                const refreshed = await supabase.rpc("get_order_delivery_for_user", {
+                  p_order_no: orderNo,
+                });
+                if (!refreshed.error && Array.isArray(refreshed.data)) {
+                  rows = refreshed.data as DeliveryRow[];
+                }
               }
             }
 

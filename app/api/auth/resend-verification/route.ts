@@ -1,25 +1,25 @@
 ﻿import { NextResponse } from "next/server";
 
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { checkRateLimit, getUserRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
+
+const TRUSTED_REDIRECT_HOSTS = new Set(["www.jianlian.shop", "jianlian.shop"]);
 
 function getEmailRedirectTo(request: Request) {
   const configured = (process.env.NEXT_PUBLIC_SITE_URL || "").trim().replace(/\/+$/, "");
   if (configured && /^https?:\/\//i.test(configured)) {
     return `${configured}/auth/callback?next=${encodeURIComponent("/account")}`;
   }
-  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
-  const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() || "https";
-  if (forwardedHost && !/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(forwardedHost)) {
-    return `${forwardedProto}://${forwardedHost}/auth/callback?next=${encodeURIComponent("/account")}`;
+  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim().toLowerCase() ?? "";
+  const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+  const safeProto = forwardedProto === "http" || forwardedProto === "https" ? forwardedProto : "https";
+  if (forwardedHost && TRUSTED_REDIRECT_HOSTS.has(forwardedHost.split(":")[0])) {
+    return `${safeProto}://${forwardedHost}/auth/callback?next=${encodeURIComponent("/account")}`;
   }
-  const reqOrigin = new URL(request.url).origin;
-  const origin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(reqOrigin)
-    ? "https://www.jianlian.shop"
-    : reqOrigin;
-  return `${origin}/auth/callback?next=${encodeURIComponent("/account")}`;
+  return `https://www.jianlian.shop/auth/callback?next=${encodeURIComponent("/account")}`;
 }
 
 export async function POST(request: Request) {
@@ -35,6 +35,10 @@ export async function POST(request: Request) {
 
   if (userError || !user) {
     return NextResponse.json({ error: "请先登录。" }, { status: 401 });
+  }
+
+  if (isGuestAuthUser(user)) {
+    return NextResponse.json({ error: "游客账号不支持发送注册验证邮件，请先注册正式账号。" }, { status: 403 });
   }
 
   const rateLimit = checkRateLimit("auth_resend", getUserRateLimitKey(user.id, "auth_resend"));

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { checkRateLimit, checkRequestSize, getUserRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import {
@@ -22,6 +23,9 @@ async function getAuthenticatedUser() {
   } = await supabase.auth.getUser();
   if (error || !user) {
     return { ok: false as const, status: 401, error: "请先登录账号后再查看或提交工单" };
+  }
+  if (isGuestAuthUser(user)) {
+    return { ok: false as const, status: 403, error: "游客账号不支持工单功能，请先登录正式账号或联系在线客服" };
   }
   return { ok: true as const, user };
 }

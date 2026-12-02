@@ -644,7 +644,7 @@ function HeroCarousel() {
 }
 
 export default function HomePage() {
-  const { isMobile } = useMobileStorefront();
+  const { isMobile, mobilePreview } = useMobileStorefront();
   const [isXlDesktop, setIsXlDesktop] = useState(true);
   const { visibleHrefs: visibleCategoryHrefs, confirmed: categoriesConfirmed, rows: categoryRows } = useVisibleStorefrontCategoryHrefs();
 
@@ -960,8 +960,8 @@ export default function HomePage() {
             <div
               className={cn(
                 glass.inset,
-                "mt-2.5 grid shrink-0 gap-2 rounded-2xl px-3 py-2 sm:grid-cols-3",
-                isMobile && "!grid-cols-1 !gap-2"
+                "mt-2.5 grid shrink-0 grid-cols-1 gap-2 rounded-2xl px-3.5 py-2.5",
+                mobilePreview ? "grid-cols-1 gap-2" : "sm:grid-cols-3 sm:gap-3"
               )}
             >
               {highlights.map((item, idx) => {
@@ -971,7 +971,10 @@ export default function HomePage() {
                     key={item.title}
                     className={cn(
                       "flex items-center gap-2.5 min-w-0",
-                      idx > 0 && "sm:border-l sm:border-orange-200/60 sm:pl-3"
+                      idx > 0 &&
+                        (mobilePreview
+                          ? "border-t border-orange-200/50 pt-2"
+                          : "border-t border-orange-200/50 pt-2 sm:border-t-0 sm:border-l sm:border-orange-200/60 sm:pt-0 sm:pl-3")
                     )}
                   >
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white text-primary shadow-2xs ring-1 ring-orange-100/90">

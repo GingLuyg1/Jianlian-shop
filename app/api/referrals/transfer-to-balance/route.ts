@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { PROMOTION_MIN_TRANSFER_AMOUNT } from "@/lib/promotion";
 import { checkRateLimit, getUserRateLimitKey } from "@/lib/security/rate-limit";
 import { getPromotionSettings } from "@/lib/settings/server";
@@ -33,6 +34,9 @@ export async function POST(request: Request) {
 
   if (userError || !user) {
     return NextResponse.json({ error: "请先登录" }, { status: 401 });
+  }
+  if (isGuestAuthUser(user)) {
+    return NextResponse.json({ error: "游客账号不支持推广返佣转入余额，请先登录正式账号" }, { status: 403 });
   }
 
   const limit = checkRateLimit("order_create", getUserRateLimitKey(user.id, "promotion_transfer"));

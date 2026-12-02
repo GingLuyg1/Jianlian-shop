@@ -391,6 +391,13 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "This payment method is not available yet." }, { status: 400 });
     }
 
+    if (isGuestAuthUser(user) && paymentMethod === "balance") {
+      return NextResponse.json(
+        { error: "游客下单暂不支持账户余额支付，请先登录正式账号或选择在线支付。", code: "GUEST_BALANCE_PAYMENT_FORBIDDEN" },
+        { status: 403 }
+      );
+    }
+
     const availability = await checkOrderProductAvailability(supabase, productId);
     if (!availability.available) {
       if (availability.reason === "check_failed") {
@@ -763,7 +770,7 @@ export async function POST(request: Request) {
     // UPDATE would require a broad orders UPDATE policy and can leave a hidden
     // order behind when RLS rejects the redundant write.
     logOrderPostProcess({ requestId: clientRequestId, stage: "ORDER_READ_STARTED", orderId, orderNo: rpcOrderNo });
-    const { data: savedOrder, error: orderReadError } = await supabase
+    const { data: savedOrder, error: orderReadError } = await trustedReader
       .from("orders")
       .select("id,order_no,status,payment_status,total_amount,payment_method")
       .eq("id", orderId)
