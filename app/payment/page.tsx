@@ -1529,6 +1529,54 @@ function OrderPaymentPage({ orderNo }: { orderNo: string }) {
     return method || "在线支付";
   }, [order?.payment_method]);
 
+  const orderProductLinks = useMemo(() => {
+    const snap =
+      firstItem?.product_snapshot && typeof firstItem.product_snapshot === "object"
+        ? (firstItem.product_snapshot as Record<string, unknown>)
+        : null;
+    const slugOrId =
+      String(firstItem?.product_slug ?? snap?.slug ?? firstItem?.product_id ?? snap?.id ?? "").trim();
+    const detailHref = slugOrId ? `/products/${encodeURIComponent(slugOrId)}` : null;
+
+    const haystack = [
+      firstItem?.product_name,
+      firstItem?.sku_title,
+      firstItem?.product_slug,
+      firstItem?.category_name,
+      typeof snap?.slug === "string" ? snap.slug : "",
+      typeof snap?.category_name === "string" ? snap.category_name : "",
+      typeof snap?.subcategory_slug === "string" ? snap.subcategory_slug : "",
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+
+    let tutorial: { href: string; label: string } | null = null;
+    if (/apple[\s-]?id|苹果[\s-]?id|小火箭|shadowrocket|quantumult|itunes|app\s*store/.test(haystack)) {
+      tutorial = { href: "/tutorials?topic=apple-id", label: "Apple ID 使用教程" };
+    } else if (/giffgaff/.test(haystack)) {
+      tutorial = { href: "/tutorials?topic=giffgaff", label: "Giffgaff 使用教程" };
+    } else if (/haha/.test(haystack)) {
+      tutorial = { href: "/tutorials?topic=haha-sim", label: "Haha SIM 使用教程" };
+    } else if (/one[\s-]?nz|新西兰/.test(haystack)) {
+      tutorial = { href: "/tutorials?topic=one-nz", label: "One NZ 使用教程" };
+    } else if (/rakuten|乐天/.test(haystack)) {
+      tutorial = { href: "/tutorials?topic=rakuten-mobile", label: "日本乐天 SIM 教程" };
+    } else if (/chatgpt|openai|codex/.test(haystack)) {
+      tutorial = { href: "/tutorials?topic=chatgpt-guide", label: "ChatGPT 使用教程" };
+    } else if (/gemini/.test(haystack)) {
+      tutorial = { href: "/tutorials?topic=gemini", label: "Gemini 使用教程" };
+    } else if (/gmail|google|谷歌/.test(haystack)) {
+      tutorial = { href: "/tutorials?topic=google-region", label: "Google / Gmail 使用教程" };
+    } else if (/facebook|\bfb\b|脸书/.test(haystack)) {
+      tutorial = { href: "/tutorials?topic=facebook", label: "Facebook 使用教程" };
+    } else if (/twitter|x-twitter|推特/.test(haystack)) {
+      tutorial = { href: "/tutorials?topic=twitter", label: "X (Twitter) 使用教程" };
+    }
+
+    return { detailHref, tutorial };
+  }, [firstItem]);
+
   return (
     <PublicLayout mobileNavigationUntilLg>
       <div className="mx-auto max-w-5xl space-y-4">
@@ -1683,6 +1731,42 @@ function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                   </div>
                 ) : null}
 
+                <div className="rounded-[22px] border border-orange-100/90 bg-[#fffaf5] px-4 py-3.5 text-xs leading-6 text-slate-600">
+                  <div className="flex items-center gap-1.5 font-bold text-[#9a552b]">
+                    <ShieldCheck className="h-4 w-4 text-primary" />
+                    交付与售后核验提醒
+                  </div>
+                  <ul className="mt-1.5 list-disc space-y-1 pl-4">
+                    <li>数字卡密与账号属于一次性商品，收到后请第一时间登录或兑换核验。</li>
+                    <li>所有历史已购交付内容均可在左侧「订单查询」随时回查，无需担心关闭页面丢失。</li>
+                    <li>如交付内容超过 1 分钟未刷新，请点击下方「刷新交付信息」，或携带订单编号联系在线客服。</li>
+                    {orderProductLinks.detailHref || orderProductLinks.tutorial ? (
+                      <li>
+                        使用前建议先核对本商品说明与指引：
+                        <span className="ml-1 inline-flex flex-wrap items-center gap-2.5 align-middle">
+                          {orderProductLinks.detailHref ? (
+                            <Link
+                              href={orderProductLinks.detailHref}
+                              className="inline-flex items-center gap-1 font-semibold text-[#c85e22] underline-offset-2 hover:underline"
+                            >
+                              查看商品详情页 →
+                            </Link>
+                          ) : null}
+                          {orderProductLinks.tutorial ? (
+                            <Link
+                              href={orderProductLinks.tutorial.href}
+                              className="inline-flex items-center gap-1 font-semibold text-[#c85e22] underline-offset-2 hover:underline"
+                            >
+                              <BookOpen className="h-3.5 w-3.5" />
+                              {orderProductLinks.tutorial.label} →
+                            </Link>
+                          ) : null}
+                        </span>
+                      </li>
+                    ) : null}
+                  </ul>
+                </div>
+
                 <SecureOrderDelivery
                   className="!rounded-[26px] border-[#f0e4d8] p-5 shadow-[0_12px_34px_-22px_rgba(133,82,43,0.2)] sm:p-6"
                   orderNo={order.order_no}
@@ -1694,18 +1778,6 @@ function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                   pollUntilDelivered
                   onDelivered={() => loadOrder({ silent: true })}
                 />
-
-                <div className="rounded-[22px] border border-orange-100/90 bg-[#fffaf5] px-4 py-3.5 text-xs leading-6 text-slate-600">
-                  <div className="flex items-center gap-1.5 font-bold text-[#9a552b]">
-                    <ShieldCheck className="h-4 w-4 text-primary" />
-                    交付与售后核验提醒
-                  </div>
-                  <ul className="mt-1.5 list-disc space-y-1 pl-4">
-                    <li>数字卡密与账号属于一次性商品，收到后请第一时间登录或兑换核验。</li>
-                    <li>所有历史已购交付内容均可在左侧「订单查询」随时回查，无需担心关闭页面丢失。</li>
-                    <li>如交付内容超过 1 分钟未刷新，请点击上方「刷新交付信息」，或携带订单编号联系在线客服。</li>
-                  </ul>
-                </div>
               </div>
 
               <Card className="h-fit !rounded-[26px] border-[#f0e4d8] bg-white/95 shadow-[0_12px_34px_-22px_rgba(133,82,43,0.2)]">
