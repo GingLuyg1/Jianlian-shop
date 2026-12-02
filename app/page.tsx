@@ -400,7 +400,7 @@ function HeroCarousel() {
   }, [carouselConfig, viewportTier, viewportWidth]);
 
   const mascotAnchorClassName =
-    "hidden lg:flex items-start pointer-events-none select-none absolute top-0 left-[25%] xl:left-[26%] -translate-x-1/2";
+    "hidden lg:flex items-start pointer-events-none select-none absolute top-0 left-[calc(25%+30px)] xl:left-[calc(26%+30px)] -translate-x-1/2";
   const mascotFishImgClassName = "h-[60px] xl:h-[66px] w-auto object-contain";
 
   const parallaxRootStyle: CSSProperties = {
@@ -615,7 +615,7 @@ function HeroCarousel() {
         <>
           <div
             aria-hidden="true"
-            className="hidden lg:block pointer-events-none select-none absolute top-0 left-[25%] xl:left-[26%] -translate-x-1/2 -translate-y-1/2 z-20 h-2 w-24 bg-[#4a2e3e]/16 blur-[4px] rounded-full"
+            className="hidden lg:block pointer-events-none select-none absolute top-0 left-[calc(25%+30px)] xl:left-[calc(26%+30px)] -translate-x-1/2 -translate-y-1/2 z-20 h-2 w-24 bg-[#4a2e3e]/16 blur-[4px] rounded-full"
           />
           <div
             aria-hidden="true"

@@ -221,6 +221,7 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
   const statusRef = useRef("");
   const verifyRechargeInFlight = useRef(false);
   const switchRechargeInFlight = useRef(false);
+  const seamlessSwitchRechargeNoRef = useRef("");
   const balanceNotificationRechargeRef = useRef("");
 
   const loadRecharge = useCallback(async (options: { silent?: boolean } = {}) => {
@@ -283,13 +284,17 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
     };
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
-    void tick(false);
+    const isSeamlessSwitch = seamlessSwitchRechargeNoRef.current === rechargeNo;
+    if (isSeamlessSwitch) {
+      seamlessSwitchRechargeNoRef.current = "";
+    }
+    void tick(isSeamlessSwitch);
     return () => {
       stopped = true;
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       if (pollTimer.current !== null) window.clearTimeout(pollTimer.current);
     };
-  }, [loadRecharge]);
+  }, [loadRecharge, rechargeNo]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowTick((value) => value + 1), 1000);
@@ -420,6 +425,19 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
         throw new Error(createPayload?.error ?? "新网络充值单创建失败，请返回充值页重试");
       }
 
+      // Preload fresh recharge record in-place before replacing URL to avoid any loading flash
+      const freshRes = await fetchWithTimeout(`/api/recharges/${encodeURIComponent(newRechargeNo)}`, {
+        cache: "no-store",
+      }).catch(() => null);
+      const freshPayload = freshRes
+        ? ((await freshRes.json().catch(() => null)) as { data?: RechargeRecord } | null)
+        : null;
+      if (freshRes?.ok && freshPayload?.data) {
+        statusRef.current = String(freshPayload.data.status);
+        setRecharge(freshPayload.data);
+      }
+      seamlessSwitchRechargeNoRef.current = newRechargeNo;
+
       setTxHash("");
       setVerifyMessage("");
       toast.success(
@@ -429,7 +447,7 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
       );
       const nextParams = new URLSearchParams({ recharge: newRechargeNo });
       if (returnTo) nextParams.set("returnTo", returnTo);
-      router.replace(`/payment?${nextParams.toString()}`);
+      router.replace(`/payment?${nextParams.toString()}`, { scroll: false });
     } catch (switchError) {
       toast.error(getOrderErrorMessage(switchError, "切换支付网络失败，请稍后重试"));
     } finally {
@@ -492,7 +510,7 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
         className={cn(
           "mx-auto w-full",
           isUsdtRechargeStage
-            ? "flex min-h-[calc(100dvh-112px)] max-w-[1100px] flex-col justify-center space-y-4 xl:scale-[1.08] 2xl:scale-[1.10] xl:origin-center"
+            ? "flex min-h-[calc(100dvh-108px)] max-w-[1060px] flex-col justify-center space-y-3 xl:scale-[1.03] 2xl:scale-[1.05] xl:origin-center"
             : "max-w-5xl space-y-5"
         )}
       >
@@ -631,11 +649,11 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
             </Card>
           </div>
         ) : (
-          <div className="grid gap-5 lg:grid-cols-[1fr_350px]">
+          <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
             {/* 左侧核心支付玻璃卡片（对齐优化版 USDT 收银台） */}
-            <div className="rounded-3xl border border-[#f0e4d8] bg-white/95 p-5 shadow-[0_20px_50px_-24px_rgba(133,82,43,0.18)] sm:p-6">
+            <div className="rounded-3xl border border-[#f0e4d8] bg-white/95 p-4 shadow-[0_20px_50px_-24px_rgba(133,82,43,0.18)] sm:p-5">
               {/* 1. 转账网络确认区（支持实时切换 BEP20 / TRC20） */}
-              <div className="mb-5">
+              <div className="mb-3.5">
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold tracking-wider text-slate-500">
                     1. 选择 / 核对转账网络（支持切换 BEP20 / TRC20，务必与提币网络一致）
@@ -764,11 +782,11 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
               ) : null}
 
               {canTransfer && recharge.paymentAddress ? (
-                <>
+                <div className={cn("transition-opacity duration-200", switchingChain && "pointer-events-none opacity-60")}>
                   {/* 2. 倒计时进度条 */}
                   <div
                     className={cn(
-                      "mb-5 rounded-2xl border px-4 py-3",
+                      "mb-3.5 rounded-2xl border px-4 py-2.5",
                       remainingSeconds <= 180
                         ? "border-rose-200 bg-rose-50/70"
                         : "border-orange-100 bg-[#fffaf5]"
@@ -874,15 +892,15 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
                   </div>
 
                   {/* 4. 三步极简指引 */}
-                  <div className="mt-5 grid grid-cols-3 gap-2.5 rounded-2xl bg-slate-50 p-3 text-center text-xs">
-                    <div className="rounded-xl bg-white p-2.5 shadow-2xs">
+                  <div className="mt-3.5 grid grid-cols-3 gap-2 rounded-2xl bg-slate-50 p-2 text-center text-xs">
+                    <div className="rounded-xl bg-white p-2 shadow-2xs">
                       <div className="mx-auto mb-1 flex h-5 w-5 items-center justify-center rounded-full bg-orange-100 text-[11px] font-bold text-[#c85e22]">
                         1
                       </div>
                       <div className="font-semibold text-slate-800">扫码 / 复制地址</div>
                       <div className="mt-0.5 text-[11px] text-slate-500">打开币安 / 欧易 / 钱包</div>
                     </div>
-                    <div className="rounded-xl bg-white p-2.5 shadow-2xs">
+                    <div className="rounded-xl bg-white p-2 shadow-2xs">
                       <div className="mx-auto mb-1 flex h-5 w-5 items-center justify-center rounded-full bg-orange-100 text-[11px] font-bold text-[#c85e22]">
                         2
                       </div>
@@ -891,7 +909,7 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
                         网络选 {isTrc20Recharge ? "TRC20" : "BEP20"}，填精确金额
                       </div>
                     </div>
-                    <div className="rounded-xl bg-white p-2.5 shadow-2xs">
+                    <div className="rounded-xl bg-white p-2 shadow-2xs">
                       <div className="mx-auto mb-1 flex h-5 w-5 items-center justify-center rounded-full bg-orange-100 text-[11px] font-bold text-[#c85e22]">
                         3
                       </div>
@@ -900,7 +918,7 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
                     </div>
                   </div>
 
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/70 bg-amber-50/50 px-3.5 py-2 text-[11px] text-amber-900">
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/70 bg-amber-50/50 px-3.5 py-1.5 text-[11px] text-amber-900">
                     <span className="inline-flex items-center gap-1.5 font-medium">
                       <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
                       首次使用 USDT 转账？
@@ -910,33 +928,28 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
                       查看币安买币与提现教程 →
                     </Link>
                   </div>
-                </>
+                </div>
               ) : null}
 
-              {/* 5. 折叠的高级补单入口 */}
+              {/* 5. 折叠的高级补单入口（紧凑单行，展开仍保持一页屏） */}
               {canSubmitRechargeTxHash ? (
-                <details className="mt-4 rounded-2xl border border-slate-200/80 bg-white px-4 py-3 text-xs">
+                <details className="mt-2.5 rounded-2xl border border-slate-200/80 bg-white px-3.5 py-2.5 text-xs">
                   <summary className="cursor-pointer select-none font-semibold text-slate-600">
                     已转账超过 3 分钟未自动识别？点击展开 TxHash fallback（可选）加速核验
                   </summary>
-                  <div className="mt-3 space-y-2.5">
-                    <p className="text-[11px] text-slate-500">
-                      {isTrc20Recharge
-                        ? "正常转账无需填写，系统会自动识别入账；如确认延迟或客服要求，可粘贴 64 位 TRON TxHash（不含 0x）手动核验。"
-                        : "仅在自动识别延迟或客服要求时提交，正常充值无需填写。"}
-                    </p>
+                  <div className="mt-2 space-y-1.5">
                     <div className="flex flex-col gap-2 sm:flex-row">
                       <input
                         value={txHash}
                         onChange={(event) => setTxHash(event.target.value)}
-                        placeholder={isTrc20Recharge ? "粘贴 64 位 TRON 交易哈希（不含 0x）" : "粘贴 0x 开头的 66 位 BSC 交易哈希"}
-                        className="h-9 min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 font-mono text-xs outline-none focus:border-[#df7334]"
+                        placeholder={isTrc20Recharge ? "粘贴 64 位 TRON 交易哈希（不含 0x，正常转账无需填写）" : "粘贴 0x 开头的 66 位 BSC 交易哈希（正常充值无需填写）"}
+                        className="h-8 min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 font-mono text-xs outline-none focus:border-[#df7334]"
                       />
-                      <div className="flex gap-2">
+                      <div className="flex gap-1.5">
                         <Button
                           type="button"
                           variant="outline"
-                          className="h-9 shrink-0 rounded-xl px-3 text-xs"
+                          className="h-8 shrink-0 rounded-xl px-2.5 text-xs"
                           onClick={async () => {
                             try {
                               const text = (await navigator.clipboard.readText()).trim();
@@ -953,7 +966,7 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
                           type="button"
                           onClick={() => void verifyRechargeTxHash()}
                           disabled={!txHashValid || verifying}
-                          className="h-9 shrink-0 rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800"
+                          className="h-8 shrink-0 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800"
                         >
                           {verifying ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
                           提交核验
@@ -1779,7 +1792,7 @@ function OrderPaymentPage({ orderNo }: { orderNo: string }) {
         className={cn(
           "mx-auto w-full",
           isUsdtOrderStage
-            ? "flex min-h-[calc(100dvh-112px)] max-w-[1100px] flex-col justify-center space-y-4 xl:scale-[1.08] 2xl:scale-[1.10] xl:origin-center"
+            ? "flex min-h-[calc(100dvh-108px)] max-w-[1060px] flex-col justify-center space-y-3 xl:scale-[1.03] 2xl:scale-[1.05] xl:origin-center"
             : "max-w-5xl space-y-4"
         )}
       >
@@ -2039,8 +2052,8 @@ function OrderPaymentPage({ orderNo }: { orderNo: string }) {
             </div>
           </div>
         ) : isChainOrder ? (
-          <div className="grid gap-5 lg:grid-cols-[1fr_350px]">
-            <div className="rounded-3xl border border-[#f0e4d8] bg-white/95 p-5 shadow-[0_20px_50px_-24px_rgba(133,82,43,0.18)] sm:p-6">
+          <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
+            <div className="rounded-3xl border border-[#f0e4d8] bg-white/95 p-4 shadow-[0_20px_50px_-24px_rgba(133,82,43,0.18)] sm:p-5">
               <Bep20PaymentPanel
                 session={bep20Session}
                 isTrc20={isTrc20Order}
@@ -2612,12 +2625,12 @@ function Bep20PaymentPanel({
       ) : null}
 
       {showTransferInstructions ? (
-        <div className="space-y-4">
+        <div className={cn("space-y-3 transition-opacity duration-200", switchingChain && "pointer-events-none opacity-60")}>
           {/* 2. 倒计时进度条 */}
           {timingVisibility.showCountdown ? (
             <div
               className={cn(
-                "rounded-2xl border px-4 py-3",
+                "rounded-2xl border px-4 py-2.5",
                 remainingSeconds <= 180
                   ? "border-rose-200 bg-rose-50/70"
                   : "border-orange-100 bg-[#fffaf5]"
@@ -2722,15 +2735,15 @@ function Bep20PaymentPanel({
           </div>
 
           {/* 4. 三步极简指引 */}
-          <div className="grid grid-cols-3 gap-2.5 rounded-2xl bg-slate-50 p-3 text-center text-xs">
-            <div className="rounded-xl bg-white p-2.5 shadow-2xs">
+          <div className="grid grid-cols-3 gap-2 rounded-2xl bg-slate-50 p-2 text-center text-xs">
+            <div className="rounded-xl bg-white p-2 shadow-2xs">
               <div className="mx-auto mb-1 flex h-5 w-5 items-center justify-center rounded-full bg-orange-100 text-[11px] font-bold text-[#c85e22]">
                 1
               </div>
               <div className="font-semibold text-slate-800">扫码 / 复制地址</div>
               <div className="mt-0.5 text-[11px] text-slate-500">打开币安 / 欧易 / 钱包</div>
             </div>
-            <div className="rounded-xl bg-white p-2.5 shadow-2xs">
+            <div className="rounded-xl bg-white p-2 shadow-2xs">
               <div className="mx-auto mb-1 flex h-5 w-5 items-center justify-center rounded-full bg-orange-100 text-[11px] font-bold text-[#c85e22]">
                 2
               </div>
@@ -2739,7 +2752,7 @@ function Bep20PaymentPanel({
                 网络选 {isTrc20 ? "TRC20" : "BEP20"}，填精确金额
               </div>
             </div>
-            <div className="rounded-xl bg-white p-2.5 shadow-2xs">
+            <div className="rounded-xl bg-white p-2 shadow-2xs">
               <div className="mx-auto mb-1 flex h-5 w-5 items-center justify-center rounded-full bg-orange-100 text-[11px] font-bold text-[#c85e22]">
                 3
               </div>
@@ -2750,7 +2763,7 @@ function Bep20PaymentPanel({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/70 bg-amber-50/50 px-3.5 py-2 text-[11px] text-amber-900">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/70 bg-amber-50/50 px-3.5 py-1.5 text-[11px] text-amber-900">
             <span className="inline-flex items-center gap-1.5 font-medium">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
               首次使用 USDT 付款？
@@ -2763,27 +2776,27 @@ function Bep20PaymentPanel({
         </div>
       ) : null}
 
-      {/* 5. 高级补单 / TxHash 核验区 */}
+      {/* 5. 高级补单 / TxHash 核验区（紧凑单行，展开仍保持一页屏） */}
       {canSubmitTxHash ? (
-        <details open={!isTrc20} className="rounded-2xl border border-slate-200/80 bg-white px-4 py-3 text-xs">
+        <details open={!isTrc20} className="rounded-2xl border border-slate-200/80 bg-white px-3.5 py-2.5 text-xs">
           <summary className="cursor-pointer select-none font-semibold text-slate-600">
             {isTrc20
               ? "已转账超过 3 分钟未自动识别？点击展开手动提交 TxHash 加速核验"
               : "转账完成后请粘贴交易哈希（TxHash）提交链上核验"}
           </summary>
-          <div className="mt-3 space-y-2.5">
+          <div className="mt-2 space-y-1.5">
             <div className="flex flex-col gap-2 sm:flex-row">
               <input
                 value={txHash}
                 onChange={(event) => onTxHashChange(event.target.value)}
                 placeholder={isTrc20 ? "粘贴 64 位 TRON 交易哈希（不含 0x）" : "粘贴 0x 开头的 66 位 BSC 交易哈希"}
-                className="h-9 min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 font-mono text-xs outline-none focus:border-[#df7334]"
+                className="h-8 min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 font-mono text-xs outline-none focus:border-[#df7334]"
               />
-              <div className="flex gap-2">
+              <div className="flex gap-1.5">
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-9 shrink-0 rounded-xl px-3 text-xs"
+                  className="h-8 shrink-0 rounded-xl px-2.5 text-xs"
                   onClick={async () => {
                     try {
                       const text = (await navigator.clipboard.readText()).trim();
