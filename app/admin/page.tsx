@@ -96,6 +96,17 @@ import {
   type FinanceCostSummary,
 } from "@/lib/admin/finance-cost";
 
+const AUTOMATIC_DELIVERY_TYPES = new Set(["automatic", "auto_delivery"]);
+
+function isAutomaticDeliveryType(value: unknown) {
+  return AUTOMATIC_DELIVERY_TYPES.has(String(value ?? "").trim().toLowerCase());
+}
+
+function isInventoryShortageFailure(value: unknown) {
+  const message = String(value ?? "").trim().toLowerCase();
+  return message.includes("库存") || message.includes("inventory");
+}
+
 type MetricValue = number | string | null;
 
 type MetricCard = {
@@ -780,7 +791,7 @@ async function loadDashboardData(sinceDate?: Date, options?: { skipReadiness?: b
       },
       {
         label: "待人工交付",
-        value: deliveries ? deliveries.filter((row) => row.delivery_status === "pending" && row.delivery_type !== "automatic").length : NOT_CONNECTED,
+        value: deliveries ? deliveries.filter((row) => row.delivery_status === "pending" && !isAutomaticDeliveryType(row.delivery_type)).length : NOT_CONNECTED,
         description: "人工处理交付",
         href: "/admin/orders",
         tone: "orange",
@@ -816,9 +827,9 @@ async function loadDashboardData(sinceDate?: Date, options?: { skipReadiness?: b
     trend30,
     todos: [
       { label: "待处理订单", value: orders ? orders.filter((order) => ["paid", "processing"].includes(order.status)).length : null, href: "/admin/orders?attention=pending_orders" },
-      { label: "待人工交付", value: deliveries ? deliveries.filter((row) => row.delivery_status === "pending" && row.delivery_type !== "automatic").length : null, href: "/admin/orders?attention=manual_delivery" },
-      { label: "自动发货失败", value: deliveries ? deliveries.filter((row) => row.delivery_status === "failed" && row.delivery_type === "automatic").length : null, href: "/admin/orders?attention=auto_delivery_failed" },
-      { label: "库存不足订单", value: deliveries ? deliveries.filter((row) => String(row.failure_reason ?? "").includes("库存")).length : null, href: "/admin/orders?attention=inventory_shortage" },
+      { label: "待人工交付", value: deliveries ? deliveries.filter((row) => row.delivery_status === "pending" && !isAutomaticDeliveryType(row.delivery_type)).length : null, href: "/admin/orders?attention=manual_delivery" },
+      { label: "自动发货失败", value: deliveries ? deliveries.filter((row) => row.delivery_status === "failed" && isAutomaticDeliveryType(row.delivery_type)).length : null, href: "/admin/orders?attention=auto_delivery_failed" },
+      { label: "库存不足订单", value: deliveries ? deliveries.filter((row) => isInventoryShortageFailure(row.failure_reason)).length : null, href: "/admin/orders?attention=inventory_shortage" },
       { label: "支付回调失败", value: callbacks ? callbacks.filter(isDashboardPaymentCallbackException).length : null, href: "/admin/payments?view=callbacks&attention=failed" },
       { label: "对账异常", value: reconciliations ? reconciliations.filter(isDashboardPaymentReconciliationException).length : null, href: "/admin/payments?view=reconciliations&attention=failed" },
       { label: "待处理充值", value: recharges ? recharges.filter((row) => requiresRechargeAdminAttention(row as Record<string, unknown>)).length : null, href: "/admin/recharges?view=review" },
