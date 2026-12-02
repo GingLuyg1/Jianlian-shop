@@ -91,6 +91,32 @@
     font-size: 16px !important;
   }
 }
+
+/* Uniform +20% storefront scale on large mobile phones (e.g. iPhone 13 Pro Max, 412px–767px)
+   and when previewing 430px Pro Max in desktop simulator. Pure CSS @media avoids any JS resize loop. */
+:root {
+  --mobile-zoom: 1;
+}
+
+@media (min-width: 412px) and (max-width: 767px) {
+  html:has([data-storefront-ui]) {
+    --mobile-zoom: 1.2;
+    zoom: 1.2;
+  }
+}
+
+html[data-mobile-preview="true"][data-promax-preview="true"] {
+  --mobile-zoom: 1.2;
+}
+
+html[data-mobile-preview="true"][data-promax-preview="true"] [data-storefront-ui],
+html[data-mobile-preview="true"][data-promax-preview="true"] [data-testid="mobile-checkout-sticky-bar"],
+html[data-mobile-preview="true"][data-promax-preview="true"] [data-testid="mobile-checkout-drawer"],
+html[data-mobile-preview="true"][data-promax-preview="true"] [data-testid="mobile-product-sticky-bar"],
+html[data-mobile-preview="true"][data-promax-preview="true"] [data-testid="mobile-product-order-drawer"],
+html[data-mobile-preview="true"][data-promax-preview="true"] [data-testid="liquid-glass-checkout-modal"] {
+  zoom: 1.2;
+}
 [data-storefront-ui] :where(div, section, article, aside, form).rounded-2xl,
 [data-storefront-ui] :where(div, section, article, aside, form).rounded-\[20px\],
 [data-storefront-ui] :where(div, section, article, aside, form).border.rounded-lg {

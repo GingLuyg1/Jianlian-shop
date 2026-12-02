@@ -305,7 +305,7 @@ function PromotionPageContent() {
         activeRequest.current?.controller.abort();
         activeRequest.current = null;
         setStoredState({ userId: null, data: null });
-        setError("请先登录账户后查看您的专属推广短链、海报与返佣记录");
+        setError(null);
         setLoading(false);
         return;
       }
@@ -616,8 +616,8 @@ function PromotionPageContent() {
           </div>
         </section>
 
-        {/* 错误提示 */}
-        {error ? (
+        {/* 错误提示（仅登录态异常时显示） */}
+        {authStatus === "signed-in" && error ? (
           <div className="flex items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
             <span>{error}</span>
             <Button size="sm" variant="outline" className="h-7 bg-white text-xs" onClick={() => void loadPromotionData(page, true)}>
@@ -626,11 +626,11 @@ function PromotionPageContent() {
           </div>
         ) : null}
 
-        {/* 2. 主工作区：左侧「专属二维码海报工作台」 | 右侧紧凑扁平「专属推广工作台」（无三层嵌套，左右各省 ≥10px 空间、高度更紧凑） */}
+        {/* 2. 主工作区：左侧海报按右侧工作台自然高度等比收缩，整体更矮更紧凑且左右严格等高 */}
         <section
           style={
             {
-              "--promo-poster-col": `clamp(352px, calc((100dvh - 384px) * 0.72 + 48px), 456px)`,
+              "--promo-poster-col": `clamp(288px, calc((100dvh - 460px) * 0.66 + 32px), 348px)`,
             } as CSSProperties
           }
           className="grid items-stretch gap-3 xl:grid-cols-[var(--promo-poster-col)_minmax(0,1fr)]"
@@ -638,7 +638,7 @@ function PromotionPageContent() {
           {/* 左侧旗舰海报工作台 */}
           <div
             data-testid="promotion-poster-card"
-            className={cn(glass.surface, "flex flex-col justify-between rounded-2xl p-2.5 sm:p-3")}
+            className={cn(glass.surface, "flex flex-col justify-between rounded-2xl p-2.5")}
           >
             <PromotionPosterCarousel
               inviteUrl={inviteUrl}
@@ -647,10 +647,10 @@ function PromotionPageContent() {
             />
           </div>
 
-          {/* 右侧集成式旗舰工作台（扁平两层结构，省去冗余外框与内框） */}
+          {/* 右侧集成式旗舰工作台（紧凑两层结构，无冗余留白，与左侧海报自然等高） */}
           <div
             data-testid="promotion-integrated-workbench"
-            className={cn(glass.surface, "flex min-w-0 flex-col gap-3 rounded-2xl p-3 sm:p-3.5")}
+            className={cn(glass.surface, "flex min-w-0 flex-col justify-between gap-2.5 rounded-2xl p-3")}
           >
             {/* 1. 顶部工作台标题与专属邀请码 */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-orange-100/80 pb-2.5">
@@ -837,8 +837,8 @@ function PromotionPageContent() {
               </div>
             </div>
 
-            {/* 3. 推广流程与返佣规则（扁平直接排布，取消冗余第三层套框，整体更矮更利落） */}
-            <div className="flex flex-1 flex-col justify-between gap-2.5 border-t border-orange-100/80 pt-2.5">
+            {/* 3. 推广流程与返佣规则（紧凑贴合排布，消除大块垂直空白，高度更低） */}
+            <div className="flex flex-col gap-2 border-t border-orange-100/80 pt-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                   <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-orange-100/80 text-primary">

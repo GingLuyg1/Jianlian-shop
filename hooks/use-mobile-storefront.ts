@@ -41,13 +41,20 @@ function syncDocumentAttribute(width: MobilePreviewSize) {
     if (width < 1024) {
       document.documentElement.dataset.mobilePreview = "true";
       delete document.documentElement.dataset.laptopPreview;
+      if (width >= 412) {
+        document.documentElement.dataset.promaxPreview = "true";
+      } else {
+        delete document.documentElement.dataset.promaxPreview;
+      }
     } else {
       delete document.documentElement.dataset.mobilePreview;
+      delete document.documentElement.dataset.promaxPreview;
       document.documentElement.dataset.laptopPreview = "true";
     }
     document.documentElement.style.setProperty("--mobile-preview-width", `${width}px`);
   } else {
     delete document.documentElement.dataset.mobilePreview;
+    delete document.documentElement.dataset.promaxPreview;
     delete document.documentElement.dataset.laptopPreview;
     document.documentElement.style.removeProperty("--mobile-preview-width");
   }

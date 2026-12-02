@@ -162,11 +162,18 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
   const supportHours = settings.support_hours?.trim() || SUPPORT_HOURS;
   const supportNote = settings.support_note?.trim() || SUPPORT_NOTE;
 
+  const effectivePreviewMaxWidth =
+    previewWidth && previewWidth >= 412 && previewWidth < 1024
+      ? `${Math.round(previewWidth / 1.2)}px`
+      : previewWidth
+        ? `${previewWidth}px`
+        : undefined;
+
   return (
     <div
       data-storefront-ui
       data-mobile-active={isMobile ? "true" : undefined}
-      style={{ maxWidth: previewWidth ? `${previewWidth}px` : undefined }}
+      style={{ maxWidth: effectivePreviewMaxWidth }}
       className={cn(
         viewportLocked && !isMobile ? "h-[100dvh] overflow-hidden" : isMobile ? "min-h-screen overflow-x-clip" : "min-h-screen overflow-x-hidden",
         "bg-background [--storefront-content-padding-x:16px] [--storefront-main-offset:0px] [--storefront-sidebar-width:160px] lg:[--storefront-main-offset:252px] lg:[--storefront-sidebar-width:232px]",
@@ -182,7 +189,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
 
       <div
         data-testid="mobile-top-brand-bar"
-        style={{ maxWidth: previewWidth ? `${previewWidth}px` : undefined }}
+        style={{ maxWidth: effectivePreviewMaxWidth }}
         className={cn(
           "fixed top-0 left-0 right-0 z-50 flex items-center justify-between gap-1.5 border-b border-border bg-white/95 px-2.5 py-2 shadow-sm backdrop-blur-sm",
           mobileNavigationUntilLg ? "lg:hidden" : "md:hidden",
@@ -240,7 +247,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
         viewportLocked && !isMobile ? "flex h-[calc(100dvh-57px)] min-w-0 flex-col overflow-hidden md:h-[100dvh]" : "flex min-h-[100dvh] min-w-0 flex-col",
         mobileNavigationUntilLg ? "lg:ml-[var(--storefront-main-offset)]" : "md:ml-[var(--storefront-main-offset)]",
         pathname === "/" && !isMobile && "lg:pt-[10px]",
-        isMobile && "!ml-0 !h-auto !min-h-[calc(100dvh-53px)] !overflow-visible !pb-3",
+        isMobile && "!ml-0 !h-auto !min-h-[calc(100dvh/var(--mobile-zoom,1)-53px)] !overflow-visible !pb-3",
       )}>
         <PublicTopInfoBar
           announcementText={announcement || undefined}
@@ -255,10 +262,10 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
             viewportLocked && !isMobile ? "min-h-0 flex-1 md:!pb-[20px]" : "flex-1 md:!pb-0",
             contentClassName,
             isMobile && "!pt-2.5",
-            isMobile && !mobileViewportLocked && (showInlineProMaxAnnouncement ? "min-h-[calc(100dvh-53px)]" : "min-h-[calc(100dvh-95px)]"),
+            isMobile && !mobileViewportLocked && (showInlineProMaxAnnouncement ? "min-h-[calc(100dvh/var(--mobile-zoom,1)-53px)]" : "min-h-[calc(100dvh/var(--mobile-zoom,1)-95px)]"),
             isMobile && mobileViewportLocked && (showInlineProMaxAnnouncement
-              ? "flex !h-[calc(100dvh-53px)] !max-h-[calc(100dvh-53px)] !min-h-[calc(100dvh-53px)] shrink-0 flex-col overflow-hidden !pb-2"
-              : "flex !h-[calc(100dvh-95px)] !max-h-[calc(100dvh-95px)] !min-h-[calc(100dvh-95px)] shrink-0 flex-col overflow-hidden !pb-2"),
+              ? "flex !h-[calc(100dvh/var(--mobile-zoom,1)-53px)] !max-h-[calc(100dvh/var(--mobile-zoom,1)-53px)] !min-h-[calc(100dvh/var(--mobile-zoom,1)-53px)] shrink-0 flex-col overflow-hidden !pb-2"
+              : "flex !h-[calc(100dvh/var(--mobile-zoom,1)-95px)] !max-h-[calc(100dvh/var(--mobile-zoom,1)-95px)] !min-h-[calc(100dvh/var(--mobile-zoom,1)-95px)] shrink-0 flex-col overflow-hidden !pb-2"),
           )}
           style={{ paddingInline: "var(--storefront-content-padding-x)" }}
         >

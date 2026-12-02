@@ -167,10 +167,10 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
   const expandedPrimaryLabel = visibleMenuItems.find((item) => item.href === expandedPrimaryHref)?.label ?? "全部分类";
   const isExpanded = expandedSecondaries.length > 0;
 
-  // Harmonized proportions across standard mobile (390px) and large mobile (430px):
-  // natural ~8% extra room on Pro Max instead of an abrupt 2x jump.
-  const primaryWidth = isProMax ? 174 : 160;
-  const secondaryWidth = isProMax ? 172 : 158;
+  // Under Pro Max global 1.2x zoom, effective CSS layout width is ~358px;
+  // 148/146 * 1.2 renders at crisp 178px/175px on screen (~82% width, matching iPhone 13 proportions).
+  const primaryWidth = isProMax ? 148 : 160;
+  const secondaryWidth = isProMax ? 146 : 158;
   const totalWidth = isExpanded ? primaryWidth + secondaryWidth : primaryWidth;
 
   const isActive = (href: string) => {
