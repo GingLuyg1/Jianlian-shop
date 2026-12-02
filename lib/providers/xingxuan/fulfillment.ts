@@ -100,6 +100,32 @@ function extractXingxuanDeliveryContent(raw: Record<string, unknown>): string | 
   return null;
 }
 
+function sanitizeCustomerDeliveryContent(raw: string): string {
+  return raw
+    .replace(/<[^>]+>/g, " ")
+    .replace(/https?:\/\/[^\s]*xingxuan\.[^\s]*/gi, "")
+    .replace(/星选\s*AI|星选/gi, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function buildMuseBoostCustomerReceipt(input: {
+  inviteCode: string;
+  quantity: number;
+  completed: boolean;
+}): string {
+  const headline = input.completed
+    ? "自动助力任务已提交执行"
+    : "自动助力任务已进入自动队列执行";
+  return [
+    headline,
+    `邀请码：${input.inviteCode}`,
+    `助力次数：${input.quantity} 次（${input.quantity * 10} 亿 Token）`,
+    "说明：助力将按队列陆续自动到账，无需额外兑换操作，请留意 Muse 账户 Token 余额变化。",
+  ].join("\n");
+}
+
 function extractXingxuanOrderMeta(raw: Record<string, unknown>) {
   const order = Object.keys(asRecord(raw.order)).length > 0 ? asRecord(raw.order) : raw;
   const orderId =
@@ -320,29 +346,35 @@ export async function fulfillXingxuanOrderWithSupabase(
           supplierUnitPrice: unitPrice,
         });
         summary.failed += 1;
-      } else if (meta.content || (isCompletedStatus && isQueuedBoost)) {
-        const finalContent =
-          meta.content ||
-          `星选AI 自动助力任务已提交执行\n邀请码：${String(manualFormData?.invite_code ?? "")}\n助力次数：${quantity} 次（${quantity * 10} 亿 Token）\n上游单号：${resolvedOrderCode}`;
+      } else if (
+        isQueuedBoost &&
+        (isCompletedStatus || ["paid", "processing", "delivering", "queued", "pending", ""].includes(meta.status))
+      ) {
+        // Always return clean white-label customer receipt for Muse invite boost;
+        // never expose supplier brand, domain, raw upstream HTML, or upstream order IDs to buyers.
+        const boostReceipt = buildMuseBoostCustomerReceipt({
+          inviteCode: String(manualFormData?.invite_code ?? ""),
+          quantity,
+          completed: isCompletedStatus,
+        });
         await recordOutcome({
           state: "FULFILLED",
           retryable: false,
           code: null,
           orderCode: resolvedOrderCode,
-          deliveredContent: finalContent,
+          deliveredContent: boostReceipt,
           supplierTotalPrice: meta.totalPrice,
           supplierUnitPrice: unitPrice,
         });
         summary.fulfilled += 1;
-      } else if (isQueuedBoost && ["paid", "processing", "delivering", "queued", "pending", ""].includes(meta.status)) {
-        const trackingContent =
-          `星选AI 自动助力任务已进入自动队列执行\n邀请码：${String(manualFormData?.invite_code ?? "")}\n助力次数：${quantity} 次（${quantity * 10} 亿 Token）\n上游单号：${resolvedOrderCode}\n说明：助力将按官方队列陆续到账，无需额外兑换操作。`;
+      } else if (meta.content) {
+        const sanitizedContent = sanitizeCustomerDeliveryContent(meta.content) || meta.content;
         await recordOutcome({
           state: "FULFILLED",
           retryable: false,
           code: null,
           orderCode: resolvedOrderCode,
-          deliveredContent: trackingContent,
+          deliveredContent: sanitizedContent,
           supplierTotalPrice: meta.totalPrice,
           supplierUnitPrice: unitPrice,
         });
