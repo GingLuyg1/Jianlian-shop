@@ -306,6 +306,7 @@ export default function AdminOrdersPage() {
             <NativeSelect value={status} onChange={(value) => { setStatus(value); setPage(1); }} label="订单状态">
               <option value={ALL_VALUE}>全部订单状态</option>
               <option value="pending_payment">待支付</option>
+              <option value="expired">已过期</option>
               <option value="paid">已支付</option>
               <option value="processing">处理中</option>
               <option value="completed">已完成</option>
