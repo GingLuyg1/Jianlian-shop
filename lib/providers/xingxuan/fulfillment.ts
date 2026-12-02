@@ -102,7 +102,13 @@ function extractXingxuanDeliveryContent(raw: Record<string, unknown>): string | 
 
 function extractXingxuanOrderMeta(raw: Record<string, unknown>) {
   const order = Object.keys(asRecord(raw.order)).length > 0 ? asRecord(raw.order) : raw;
-  const orderId = order.order_id ?? order.id ?? raw.order_id ?? null;
+  const orderId =
+    order.order_id ??
+    order.id ??
+    order.order_no ??
+    raw.order_id ??
+    raw.order_no ??
+    null;
   const status = String(order.status ?? raw.status ?? "").trim().toLowerCase();
   const totalRaw = order.total_amount ?? order.amount ?? raw.total_amount ?? raw.amount;
   const totalNum = Number(totalRaw);
@@ -171,8 +177,8 @@ export async function fulfillXingxuanOrderWithSupabase(
     const quantity = Number(item.quantity);
     const snap = asRecord(item.product_snapshot);
     const binding = asRecord(snap.supplier_binding);
-    const rawProductId = binding.product_id ?? binding.supplier_product_id;
-    const rawSkuId = binding.supplier_sku_id ?? binding.sku ?? binding.supplier_sku;
+    const rawProductId = binding.supplier_product_id ?? binding.product_id;
+    const rawSkuId = binding.supplier_sku ?? binding.supplier_sku_id ?? binding.sku;
     const skuId = Number(rawSkuId);
     const requestId = `jianlian:${orderId}:${orderItemId}`;
 
@@ -199,11 +205,18 @@ export async function fulfillXingxuanOrderWithSupabase(
         p_order_id: orderId,
         p_order_item_id: orderItemId,
         p_request_id: requestId,
-        p_supplier_product_id: String(rawProductId ?? skuId),
-        p_supplier_sku: String(skuId),
+        p_supplier_product_id: String(rawProductId ?? skuId).trim(),
+        p_supplier_sku: String(rawSkuId ?? skuId).trim(),
         p_trigger_source: triggerSource,
       });
-      if (claimError) throw new Error("SUPPLIER_CLAIM_FAILED");
+      if (claimError) {
+        console.error("[Xingxuan] claim_supplier_fulfillment failed", {
+          orderId,
+          orderItemId,
+          message: claimError.message,
+        });
+        throw new Error("SUPPLIER_CLAIM_FAILED");
+      }
       claim = parseClaim(claimData);
     } catch {
       summary.failed += 1;
@@ -211,7 +224,7 @@ export async function fulfillXingxuanOrderWithSupabase(
     }
 
     if (claim.action === "NONE") {
-      if (claim.status === "delivered" || claim.status === "fulfilled") {
+      if (["FULFILLED", "DELIVERED"].includes(claim.status.toUpperCase())) {
         summary.fulfilled += 1;
       } else {
         summary.uncertain += 1;
@@ -220,7 +233,7 @@ export async function fulfillXingxuanOrderWithSupabase(
     }
 
     const recordOutcome = async (input: {
-      state: "delivered" | "failed" | "uncertain";
+      state: "FULFILLED" | "FAILED" | "UNCERTAIN";
       retryable: boolean;
       code: string | null;
       orderCode: string | null;
@@ -243,7 +256,15 @@ export async function fulfillXingxuanOrderWithSupabase(
         p_supplier_total_price: input.supplierTotalPrice,
         p_trigger_source: triggerSource,
       });
-      if (error) throw new Error("SUPPLIER_OUTCOME_WRITE_FAILED");
+      if (error) {
+        console.error("[Xingxuan] record_supplier_fulfillment_outcome failed", {
+          orderId,
+          orderItemId,
+          state: input.state,
+          message: error.message,
+        });
+        throw new Error("SUPPLIER_OUTCOME_WRITE_FAILED");
+      }
     };
 
     try {
@@ -281,41 +302,16 @@ export async function fulfillXingxuanOrderWithSupabase(
           : null;
 
       // For queued services like Muse invite boost (manualFormData), upstream may return
-      // status=paid/processing/queued with an order_id and no card key; mark delivered with tracking summary
-      // when upstream confirms completion, or uncertain for queued tracking when still processing.
+      // status=paid/processing/queued with an order_id and no card key; mark FULFILLED with tracking summary
+      // once upstream accepts the order.
+      const isFailedStatus = ["failed", "cancelled", "refunded"].includes(meta.status);
       const isCompletedStatus = ["completed", "delivered", "finished", "success"].includes(meta.status);
       const isQueuedBoost = Boolean(manualFormData?.invite_code) && Boolean(meta.upstreamOrderId);
+      const resolvedOrderCode = meta.upstreamOrderId || claim.orderCode || buildDownstreamOrderNo(orderId, orderItemId);
 
-      if ((isCompletedStatus && meta.content) || (isCompletedStatus && isQueuedBoost)) {
-        const finalContent =
-          meta.content ||
-          `星选AI 自动助力任务已提交执行\n邀请码：${String(manualFormData?.invite_code ?? "")}\n助力次数：${quantity} 次（${quantity * 10} 亿 Token）\n上游单号：${meta.upstreamOrderId ?? ""}`;
+      if (isFailedStatus) {
         await recordOutcome({
-          state: "delivered",
-          retryable: false,
-          code: null,
-          orderCode: meta.upstreamOrderId || claim.orderCode || null,
-          deliveredContent: finalContent,
-          supplierTotalPrice: meta.totalPrice,
-          supplierUnitPrice: unitPrice,
-        });
-        summary.fulfilled += 1;
-      } else if (isQueuedBoost && ["paid", "processing", "delivering", "queued", "pending"].includes(meta.status)) {
-        const trackingContent =
-          `星选AI 自动助力任务已进入自动队列执行\n邀请码：${String(manualFormData?.invite_code ?? "")}\n助力次数：${quantity} 次（${quantity * 10} 亿 Token）\n上游单号：${meta.upstreamOrderId ?? ""}\n说明：助力将按官方队列陆续到账，无需额外兑换操作。`;
-        await recordOutcome({
-          state: "delivered",
-          retryable: false,
-          code: null,
-          orderCode: meta.upstreamOrderId || claim.orderCode || null,
-          deliveredContent: trackingContent,
-          supplierTotalPrice: meta.totalPrice,
-          supplierUnitPrice: unitPrice,
-        });
-        summary.fulfilled += 1;
-      } else if (["failed", "cancelled", "refunded"].includes(meta.status)) {
-        await recordOutcome({
-          state: "failed",
+          state: "FAILED",
           retryable: false,
           code: `XINGXUAN_ORDER_${meta.status.toUpperCase()}`,
           orderCode: meta.upstreamOrderId || claim.orderCode || null,
@@ -324,9 +320,36 @@ export async function fulfillXingxuanOrderWithSupabase(
           supplierUnitPrice: unitPrice,
         });
         summary.failed += 1;
+      } else if (meta.content || (isCompletedStatus && isQueuedBoost)) {
+        const finalContent =
+          meta.content ||
+          `星选AI 自动助力任务已提交执行\n邀请码：${String(manualFormData?.invite_code ?? "")}\n助力次数：${quantity} 次（${quantity * 10} 亿 Token）\n上游单号：${resolvedOrderCode}`;
+        await recordOutcome({
+          state: "FULFILLED",
+          retryable: false,
+          code: null,
+          orderCode: resolvedOrderCode,
+          deliveredContent: finalContent,
+          supplierTotalPrice: meta.totalPrice,
+          supplierUnitPrice: unitPrice,
+        });
+        summary.fulfilled += 1;
+      } else if (isQueuedBoost && ["paid", "processing", "delivering", "queued", "pending", ""].includes(meta.status)) {
+        const trackingContent =
+          `星选AI 自动助力任务已进入自动队列执行\n邀请码：${String(manualFormData?.invite_code ?? "")}\n助力次数：${quantity} 次（${quantity * 10} 亿 Token）\n上游单号：${resolvedOrderCode}\n说明：助力将按官方队列陆续到账，无需额外兑换操作。`;
+        await recordOutcome({
+          state: "FULFILLED",
+          retryable: false,
+          code: null,
+          orderCode: resolvedOrderCode,
+          deliveredContent: trackingContent,
+          supplierTotalPrice: meta.totalPrice,
+          supplierUnitPrice: unitPrice,
+        });
+        summary.fulfilled += 1;
       } else {
         await recordOutcome({
-          state: "uncertain",
+          state: "UNCERTAIN",
           retryable: true,
           code: meta.content ? "XINGXUAN_ORDER_PENDING" : "XINGXUAN_DELIVERY_PENDING",
           orderCode: meta.upstreamOrderId || claim.orderCode || null,
@@ -346,7 +369,7 @@ export async function fulfillXingxuanOrderWithSupabase(
             "XINGXUAN_PAYMENT_OUTCOME_UNKNOWN",
           ].includes(error.code) || error.status >= 500
         : true;
-      const state = retryable ? "uncertain" : "failed";
+      const state: "UNCERTAIN" | "FAILED" = retryable ? "UNCERTAIN" : "FAILED";
 
       try {
         await recordOutcome({
@@ -362,7 +385,7 @@ export async function fulfillXingxuanOrderWithSupabase(
         // Preserve summary accounting
       }
 
-      if (state === "uncertain") summary.uncertain += 1;
+      if (state === "UNCERTAIN") summary.uncertain += 1;
       else summary.failed += 1;
 
       if (isSupplierInsufficientBalanceError(error) || /BALANCE|INSUFFICIENT/i.test(code)) {

@@ -103,7 +103,8 @@ export async function fulfillDidipifaOrderWithSupabase(
     const quantity = Number(item.quantity);
     const snap = asRecord(item.product_snapshot);
     const binding = asRecord(snap.supplier_binding);
-    const rawGoodsId = binding.product_id ?? binding.supplier_product_id ?? binding.goods_id;
+    const rawGoodsId = binding.supplier_product_id ?? binding.product_id ?? binding.goods_id;
+    const rawSku = binding.supplier_sku ?? binding.sku ?? null;
     const goodsId = Number(rawGoodsId);
     const requestId = `jianlian:${orderId}:${orderItemId}`;
 
@@ -120,10 +121,17 @@ export async function fulfillDidipifaOrderWithSupabase(
         p_order_item_id: orderItemId,
         p_request_id: requestId,
         p_supplier_product_id: String(goodsId),
-        p_supplier_sku: binding.sku ? String(binding.sku) : null,
+        p_supplier_sku: rawSku ? String(rawSku).trim() || null : null,
         p_trigger_source: triggerSource,
       });
-      if (claimError) throw new Error("SUPPLIER_CLAIM_FAILED");
+      if (claimError) {
+        console.error("[Didipifa] claim_supplier_fulfillment failed", {
+          orderId,
+          orderItemId,
+          message: claimError.message,
+        });
+        throw new Error("SUPPLIER_CLAIM_FAILED");
+      }
       claim = parseClaim(claimData);
     } catch {
       summary.failed += 1;
@@ -131,7 +139,7 @@ export async function fulfillDidipifaOrderWithSupabase(
     }
 
     if (claim.action === "NONE") {
-      if (claim.status === "delivered" || claim.status === "fulfilled") {
+      if (["FULFILLED", "DELIVERED"].includes(claim.status.toUpperCase())) {
         summary.fulfilled += 1;
       } else {
         summary.uncertain += 1;
@@ -140,7 +148,7 @@ export async function fulfillDidipifaOrderWithSupabase(
     }
 
     const recordOutcome = async (input: {
-      state: "delivered" | "failed" | "uncertain";
+      state: "FULFILLED" | "FAILED" | "UNCERTAIN";
       retryable: boolean;
       code: string | null;
       orderCode: string | null;
@@ -163,7 +171,15 @@ export async function fulfillDidipifaOrderWithSupabase(
         p_supplier_total_price: input.supplierTotalPrice,
         p_trigger_source: triggerSource,
       });
-      if (error) throw new Error("SUPPLIER_OUTCOME_WRITE_FAILED");
+      if (error) {
+        console.error("[Didipifa] record_supplier_fulfillment_outcome failed", {
+          orderId,
+          orderItemId,
+          state: input.state,
+          message: error.message,
+        });
+        throw new Error("SUPPLIER_OUTCOME_WRITE_FAILED");
+      }
     };
 
     try {
@@ -186,10 +202,10 @@ export async function fulfillDidipifaOrderWithSupabase(
 
       if (result.status === "completed" && content) {
         await recordOutcome({
-          state: "delivered",
+          state: "FULFILLED",
           retryable: false,
           code: null,
-          orderCode: result.orderSn || claim.orderCode || null,
+          orderCode: result.orderSn || claim.orderCode || requestId,
           deliveredContent: content,
           supplierTotalPrice: totalPrice,
           supplierUnitPrice: unitPrice,
@@ -197,7 +213,7 @@ export async function fulfillDidipifaOrderWithSupabase(
         summary.fulfilled += 1;
       } else {
         await recordOutcome({
-          state: "uncertain",
+          state: "UNCERTAIN",
           retryable: true,
           code: content ? "DIDIPIFA_ORDER_PENDING" : "DIDIPIFA_CARDS_EMPTY",
           orderCode: result.orderSn || claim.orderCode || null,
@@ -214,7 +230,7 @@ export async function fulfillDidipifaOrderWithSupabase(
         ? ["DIDIPIFA_TIMEOUT", "DIDIPIFA_NETWORK_ERROR", "DIDIPIFA_RATE_LIMITED"].includes(error.code) ||
           error.status >= 500
         : true;
-      const state = retryable ? "uncertain" : "failed";
+      const state: "UNCERTAIN" | "FAILED" = retryable ? "UNCERTAIN" : "FAILED";
 
       try {
         await recordOutcome({
@@ -230,7 +246,7 @@ export async function fulfillDidipifaOrderWithSupabase(
         // Preserve summary accounting even if outcome write fails
       }
 
-      if (state === "uncertain") summary.uncertain += 1;
+      if (state === "UNCERTAIN") summary.uncertain += 1;
       else summary.failed += 1;
 
       if (isSupplierInsufficientBalanceError(error) || code === "DIDIPIFA_PURCHASE_FAILED") {
