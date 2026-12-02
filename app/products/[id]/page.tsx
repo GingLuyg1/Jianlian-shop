@@ -523,9 +523,20 @@ export default function ProductDetailPage() {
   }
 
   const submitLockRef = useRef(false);
+  const lastSubmitFingerprintRef = useRef<string>("");
 
   async function handleSubmit() {
     if (submitting || submitLockRef.current) return;
+    if (product) {
+      const effectiveDelivery = String(selectedSku?.delivery_type ?? product.delivery_type ?? "").trim().toLowerCase();
+      const isMuseBoost = String(product.slug ?? "").trim().toLowerCase().includes("muse-invite-boost");
+      if (effectiveDelivery === "shipping" || isMuseBoost) {
+        const params = new URLSearchParams({ product: product.id, qty: String(quantity) });
+        if (selectedSku?.id) params.set("sku", selectedSku.id);
+        router.push(`/checkout?${params.toString()}`);
+        return;
+      }
+    }
     if (isLiuhaoyiPaymentMethod(paymentMethod) && isLiuhaoyiAmountOverLimit(effectiveTotal)) {
       setLiuhaoyiLimitDialogOpen(true);
       return;
@@ -568,11 +579,20 @@ export default function ProductDetailPage() {
         }
       }
 
-      if (!clientRequestIdRef.current) {
+      const activeCouponCode = appliedCoupon?.code ?? (couponCode.trim() ? couponCode.trim().toUpperCase() : "");
+      const submitFingerprint = JSON.stringify({
+        productId: product.id,
+        skuId: selectedSku?.id ?? null,
+        quantity,
+        paymentMethod,
+        coupon: activeCouponCode,
+        email: contactEmail.trim().toLowerCase(),
+      });
+      if (!clientRequestIdRef.current || lastSubmitFingerprintRef.current !== submitFingerprint) {
         clientRequestIdRef.current = createSafeUuid();
+        lastSubmitFingerprintRef.current = submitFingerprint;
       }
 
-      const activeCouponCode = appliedCoupon?.code ?? (couponCode.trim() ? couponCode.trim().toUpperCase() : "");
       const response = await fetchWithTimeout("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

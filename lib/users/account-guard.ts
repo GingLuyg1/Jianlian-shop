@@ -42,7 +42,10 @@ export async function assertUserBusinessAllowed(
   });
 
   if (error) {
-    if (/check_user_business_allowed|schema cache|PGRST|42883/i.test(getErrorMessage(error, ""))) {
+    if (
+      process.env.NODE_ENV !== "production" &&
+      /check_user_business_allowed|schema cache|PGRST|42883/i.test(getErrorMessage(error, ""))
+    ) {
       return;
     }
     throw new AccountRestrictionError(getErrorMessage(error), "ACCOUNT_CHECK_FAILED", 500);

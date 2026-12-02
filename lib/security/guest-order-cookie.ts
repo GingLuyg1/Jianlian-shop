@@ -1,22 +1,26 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { NextResponse } from "next/server";
 
 const COOKIE_NAME = "jl_guest_orders";
 const MAX_STORED_ORDERS = 15;
 const COOKIE_TTL_SECONDS = 48 * 60 * 60;
+const DEV_EPHEMERAL_SECRET = process.env.NODE_ENV === "production" ? "" : randomBytes(32).toString("hex");
 
-function getCookieSecret() {
-  return (
+function getCookieSecret(): string | null {
+  const secret =
+    process.env.APP_SESSION_SIGNING_SECRET ||
     process.env.SUPABASE_SECRET_KEY ||
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
     process.env.TURNSTILE_SECRET_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-    "jianlian-guest-order-scope-fallback"
-  );
+    "";
+  if (secret) return secret;
+  return DEV_EPHEMERAL_SECRET || null;
 }
 
-function signPayload(payloadB64: string) {
-  return createHmac("sha256", getCookieSecret()).update(payloadB64).digest("base64url");
+function signPayload(payloadB64: string): string | null {
+  const secret = getCookieSecret();
+  if (!secret) return null;
+  return createHmac("sha256", secret).update(payloadB64).digest("base64url");
 }
 
 function parseCookieHeader(header: string | null): string | null {
@@ -49,6 +53,7 @@ function readVerifiedGuestOrders(request: Request, userId: string): string[] {
     if (!payloadB64 || !sig) return [];
 
     const expected = signPayload(payloadB64);
+    if (!expected) return [];
     const a = Buffer.from(sig, "utf8");
     const b = Buffer.from(expected, "utf8");
     if (a.length !== b.length || !timingSafeEqual(a, b)) return [];
@@ -89,7 +94,9 @@ export function appendGuestOrderCookie(
     exp: Date.now() + COOKIE_TTL_SECONDS * 1000,
   };
   const payloadB64 = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
-  const token = `${payloadB64}.${signPayload(payloadB64)}`;
+  const sig = signPayload(payloadB64);
+  if (!sig) return response;
+  const token = `${payloadB64}.${sig}`;
 
   response.cookies.set(COOKIE_NAME, token, {
     httpOnly: true,

@@ -41,6 +41,12 @@ function parseClaim(value: unknown): SupplierClaim {
   };
 }
 
+function parseNumericMoney(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
 function extractMuseInviteCode(note: unknown): string | null {
   if (typeof note !== "string") return null;
   const trimmed = note.trim();
@@ -298,6 +304,28 @@ export async function fulfillXingxuanOrderWithSupabase(
       if (claim.action === "QUERY" && claim.orderCode && /^[0-9]+$/.test(claim.orderCode)) {
         rawResponse = await client.getOrder(claim.orderCode);
       } else {
+        // Cost-drift circuit breaker: verify real-time upstream unit price against frozen supplier_max_unit_cost
+        const maxUnitCost = parseNumericMoney(binding.supplier_max_unit_cost ?? binding.max_unit_cost);
+        if (maxUnitCost !== null && maxUnitCost > 0) {
+          const detail = await client.getProduct(String(rawProductId ?? skuId).trim());
+          const matchedVariant = Array.isArray(detail.skuVariants)
+            ? detail.skuVariants.find((v) => String(v.id ?? "") === String(skuId))
+            : null;
+          const realtimeUnitCost = parseNumericMoney(matchedVariant?.price ?? detail.price);
+          if (realtimeUnitCost === null || realtimeUnitCost > maxUnitCost + 0.0001) {
+            await recordOutcome({
+              state: "FAILED",
+              retryable: false,
+              code: realtimeUnitCost === null ? "XINGXUAN_REALTIME_PRICE_MISSING" : "XINGXUAN_UNIT_COST_EXCEEDED",
+              orderCode: null,
+              deliveredContent: null,
+              supplierTotalPrice: null,
+              supplierUnitPrice: realtimeUnitCost,
+            });
+            summary.failed += 1;
+            continue;
+          }
+        }
         rawResponse = await client.createOrder({
           skuId,
           quantity,
@@ -399,6 +427,7 @@ export async function fulfillXingxuanOrderWithSupabase(
             "XINGXUAN_TIMEOUT",
             "XINGXUAN_NETWORK_ERROR",
             "XINGXUAN_PAYMENT_OUTCOME_UNKNOWN",
+            "XINGXUAN_IDEMPOTENCY_CONFLICT",
           ].includes(error.code) || error.status >= 500
         : true;
       const state: "UNCERTAIN" | "FAILED" = retryable ? "UNCERTAIN" : "FAILED";

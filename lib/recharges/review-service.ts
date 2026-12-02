@@ -738,7 +738,13 @@ async function processCredit(
   const transactionReference = requireTransactionReference(recharge);
   const isUsdtSettlement = recharge.settlement_currency === "USDT"
     || recharge.channel === "usdt_bep20"
-    || recharge.channel_code === "usdt_bep20";
+    || recharge.channel_code === "usdt_bep20"
+    || recharge.channel === "usdt_trc20"
+    || recharge.channel_code === "usdt_trc20";
+  const usdtNetworkLabel =
+    recharge.channel === "usdt_trc20" || recharge.channel_code === "usdt_trc20"
+      ? "USDT-TRC20"
+      : "USDT-BEP20";
   if (isUsdtSettlement && (
     recharge.currency !== "CNY"
     || recharge.settlement_currency !== "USDT"
@@ -746,7 +752,7 @@ async function processCredit(
     || recharge.locked_settlement_rate === null
   )) {
     throw new RechargeReviewValidationError(
-      "USDT-BEP20 充值缺少已核验的实际到账金额或锁定汇率，禁止入账。",
+      `${usdtNetworkLabel} 充值缺少已核验的实际到账金额或锁定汇率，禁止入账。`,
     );
   }
 

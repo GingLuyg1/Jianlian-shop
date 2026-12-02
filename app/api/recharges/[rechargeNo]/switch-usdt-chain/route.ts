@@ -4,6 +4,7 @@ import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { checkRateLimit, getBusinessRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
+import { assertUserBusinessAllowed, isAccountRestrictionError } from "@/lib/users/account-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +41,18 @@ export async function POST(
   const rechargeNo = String(rawNo ?? "").trim();
   if (!rechargeNo) {
     return NextResponse.json({ error: "缺少充值单号" }, { status: 400 });
+  }
+
+  try {
+    await assertUserBusinessAllowed(supabase, authData.user.id, "create_recharge");
+  } catch (guardErr) {
+    if (isAccountRestrictionError(guardErr)) {
+      return NextResponse.json(
+        { error: guardErr.message || "当前账号状态暂不支持切换充值网络", code: guardErr.code },
+        { status: guardErr.status }
+      );
+    }
+    return NextResponse.json({ error: "账户状态校验失败，请稍后重试", code: "ACCOUNT_CHECK_FAILED" }, { status: 500 });
   }
 
   const rateLimit = checkRateLimit(

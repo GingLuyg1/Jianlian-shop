@@ -363,12 +363,20 @@ async function attemptAutomaticCompletion(
   provider: ProviderSummary,
   comparison: ReconciliationComparison,
 ) {
+  if (provider.amount == null || !Number.isFinite(provider.amount)) {
+    comparison.result = "manual_review";
+    comparison.errorCode = "provider_amount_missing";
+    comparison.errorMessage = "渠道未返回有效实付金额，已转入人工复核。";
+    comparison.recoveryStatus = "failed";
+    comparison.recoveryError = "provider_amount_missing";
+    return;
+  }
   try {
     const completed = await completePayment(
       {
         paymentSessionId: session.id,
         providerTransactionId: provider.tradeNo ?? "",
-        amount: provider.amount ?? session.localAmount,
+        amount: provider.amount,
         currency: provider.currency ?? session.currency,
         paidAt: provider.paidAt,
         source: "reconciliation",
@@ -781,7 +789,8 @@ function reconciliationNo() {
 }
 
 function amountEqual(local: number, provider: number | null, currency: string) {
-  return provider == null || round(local, currency) === round(provider, currency);
+  if (provider == null || !Number.isFinite(provider)) return false;
+  return round(local, currency) === round(provider, currency);
 }
 
 function round(value: number, currency: string) {

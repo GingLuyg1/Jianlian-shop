@@ -19,9 +19,10 @@ function hashEmailBucket(email: string) {
   return createHash("sha256").update(email).digest("hex").slice(0, 24);
 }
 
-function buildCanonicalGuestEmail(contactEmail: string) {
+function buildIsolatedGuestEmail(contactEmail: string) {
   const hash16 = createHash("sha256").update(contactEmail).digest("hex").slice(0, 16);
-  return `guest_${hash16}@${GUEST_EMAIL_DOMAIN}`;
+  const nonce = randomBytes(6).toString("hex");
+  return `guest_${hash16}_${nonce}@${GUEST_EMAIL_DOMAIN}`;
 }
 
 export async function POST(request: Request) {
@@ -84,64 +85,15 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "游客下单通道暂未就绪，请登录后购买" }, { status: 503 });
     }
 
-    const canonicalEmail = buildCanonicalGuestEmail(contactEmail);
+    // Create a fresh isolated guest account per session (never overwrite or reset
+    // passwords on an existing guest account belonging to another browser/user).
+    // Admin user management merges same-contact-email guest/member records at display time.
+    const isolatedGuestEmail = buildIsolatedGuestEmail(contactEmail);
     const guestDisplayName = `游客 (${contactEmail.slice(0, 48)})`;
     const sessionPassword = `G!${randomBytes(24).toString("base64url")}9a`;
 
-    // Deduplicate: reuse existing guest account for the same contact email (canonical or legacy guest row).
-    let targetGuestId: string | null = null;
-    let targetGuestEmail: string | null = null;
-
-    const { data: canonicalProfile } = await service
-      .from("profiles")
-      .select("id,email")
-      .eq("email", canonicalEmail)
-      .maybeSingle();
-
-    if (canonicalProfile?.id && canonicalProfile.email) {
-      targetGuestId = String(canonicalProfile.id);
-      targetGuestEmail = String(canonicalProfile.email);
-    } else {
-      const { data: legacyProfiles } = await service
-        .from("profiles")
-        .select("id,email")
-        .eq("display_name", guestDisplayName)
-        .ilike("email", `%@${GUEST_EMAIL_DOMAIN}`)
-        .order("created_at", { ascending: true })
-        .limit(1);
-
-      const legacyMatch = Array.isArray(legacyProfiles) ? legacyProfiles[0] : null;
-      if (legacyMatch?.id && legacyMatch.email) {
-        targetGuestId = String(legacyMatch.id);
-        targetGuestEmail = String(legacyMatch.email);
-      }
-    }
-
-    if (targetGuestId && targetGuestEmail) {
-      const { error: updateError } = await service.auth.admin.updateUserById(targetGuestId, {
-        password: sessionPassword,
-        email_confirm: true,
-        user_metadata: {
-          is_guest: true,
-          contact_email: contactEmail,
-        },
-      });
-      if (!updateError) {
-        const { error: reuseSignInError } = await supabase.auth.signInWithPassword({
-          email: targetGuestEmail,
-          password: sessionPassword,
-        });
-        if (!reuseSignInError) {
-          return NextResponse.json({ ok: true, isGuest: true, reused: true });
-        }
-        console.warn("[GuestSession] reuse signInWithPassword failed, falling back", reuseSignInError.message);
-      } else {
-        console.warn("[GuestSession] updateUserById failed, falling back", updateError.message);
-      }
-    }
-
     const { data: created, error: createError } = await service.auth.admin.createUser({
-      email: canonicalEmail,
+      email: isolatedGuestEmail,
       password: sessionPassword,
       email_confirm: true,
       user_metadata: {
@@ -161,7 +113,7 @@ export async function POST(request: Request) {
       .upsert(
         {
           id: created.user.id,
-          email: canonicalEmail,
+          email: isolatedGuestEmail,
           display_name: guestDisplayName,
           role: "user",
         },
@@ -170,7 +122,7 @@ export async function POST(request: Request) {
       .then(() => undefined, () => undefined);
 
     const { error: signInError } = await supabase.auth.signInWithPassword({
-      email: canonicalEmail,
+      email: isolatedGuestEmail,
       password: sessionPassword,
     });
 

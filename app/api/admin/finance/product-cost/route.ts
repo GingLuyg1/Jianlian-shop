@@ -226,26 +226,7 @@ export async function POST(request: Request) {
     skuRows.map((row) => [row.id, extractCurrentCostPrice(row.metadata)])
   );
 
-  // Determine product-level cost fallback
-  let nextProductCost: number | null;
-  if (unifiedCostPrice !== undefined) {
-    nextProductCost = unifiedCostPrice;
-  } else {
-    const firstNonNull = parsedSkuUpdates.find((item) => item.costPriceCny !== null)?.costPriceCny ?? null;
-    nextProductCost = firstNonNull;
-  }
-
-  const nextProductMetadata = applyCostToMetadata(productRow.metadata, nextProductCost);
-  const { error: updateProdErr } = await service
-    .from("products")
-    .update({ metadata: nextProductMetadata })
-    .eq("id", productId);
-
-  if (updateProdErr) {
-    return jsonResponse({ error: "商品主成本写入失败，请重试" }, 500);
-  }
-
-  // Determine SKU metadata updates
+  // Validate and prepare SKU metadata updates BEFORE mutating products so invalid SKU IDs never leave partial writes.
   const targetSkuMutations: Array<{ id: string; nextMeta: Record<string, unknown>; costPriceCny: number | null }> = [];
   if (hasSkuUpdates) {
     for (const patch of parsedSkuUpdates) {
@@ -273,13 +254,32 @@ export async function POST(request: Request) {
           ? skuRows
           : [];
 
-    for (const sku of skusToUpdate) {
+    for (const row of skusToUpdate) {
       targetSkuMutations.push({
-        id: sku.id,
-        nextMeta: applyCostToMetadata(sku.metadata, unifiedCostPrice),
+        id: row.id,
+        nextMeta: applyCostToMetadata(row.metadata, unifiedCostPrice),
         costPriceCny: unifiedCostPrice,
       });
     }
+  }
+
+  // Determine product-level cost fallback
+  let nextProductCost: number | null;
+  if (unifiedCostPrice !== undefined) {
+    nextProductCost = unifiedCostPrice;
+  } else {
+    const firstNonNull = parsedSkuUpdates.find((item) => item.costPriceCny !== null)?.costPriceCny ?? null;
+    nextProductCost = firstNonNull;
+  }
+
+  const nextProductMetadata = applyCostToMetadata(productRow.metadata, nextProductCost);
+  const { error: updateProdErr } = await service
+    .from("products")
+    .update({ metadata: nextProductMetadata })
+    .eq("id", productId);
+
+  if (updateProdErr) {
+    return jsonResponse({ error: "商品主成本写入失败，请重试" }, 500);
   }
 
   let updatedSkuCount = 0;

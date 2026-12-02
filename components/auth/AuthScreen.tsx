@@ -36,10 +36,12 @@ import {
 import { cn } from "@/lib/utils";
 import { createSafeUuid, safeLocalStorageGet, safeLocalStorageSet } from "@/lib/browser/safe-storage";
 import { triggerWaterRippleTransition } from "@/lib/motion/water-ripple-transition";
+import dynamic from "next/dynamic";
 import AlternateLoginMethods from "@/components/auth/AlternateLoginMethods";
 import EmailVerificationForm from "@/components/auth/EmailVerificationForm";
-import AnimatedCharacters from "@/components/auth/AnimatedCharacters";
 import TurnstileWidget from "@/components/security/TurnstileWidget";
+
+const AnimatedCharacters = dynamic(() => import("@/components/auth/AnimatedCharacters"), { ssr: false });
 import {
   getOrCreateProfile,
   getSupabaseBrowserClient,

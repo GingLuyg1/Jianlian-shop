@@ -1,4 +1,4 @@
-﻿import { createHmac, timingSafeEqual } from "node:crypto";
+﻿import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 
 import { lookupGuestOrder, lookupGuestOrdersByEmail } from "@/lib/orders/order-query-service";
@@ -12,24 +12,31 @@ export const dynamic = "force-dynamic";
 const GENERIC_ERROR = "订单信息或验证信息不正确";
 const SIMPLE_EMAIL_REGEX = /^[^\s@%\\]+@[^\s@%\\]+\.[^\s@%\\]+$/;
 const TURNSTILE_PASS_TTL_MS = 10 * 60 * 1000;
+const DEV_EPHEMERAL_SECRET = process.env.NODE_ENV === "production" ? "" : randomBytes(32).toString("hex");
 
-function getPassSecret() {
-  return (
+function getPassSecret(): string | null {
+  const secret =
+    process.env.APP_SESSION_SIGNING_SECRET ||
     process.env.TURNSTILE_SECRET_KEY ||
+    process.env.SUPABASE_SECRET_KEY ||
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-    "jianlian-order-query-pass-fallback"
-  );
+    "";
+  if (secret) return secret;
+  return DEV_EPHEMERAL_SECRET || null;
 }
 
-function createTurnstilePass(clientIp: string) {
+function createTurnstilePass(clientIp: string): string | null {
+  const secret = getPassSecret();
+  if (!secret) return null;
   const expiresAt = Date.now() + TURNSTILE_PASS_TTL_MS;
   const payload = `order_query:${clientIp || "unknown"}:${expiresAt}`;
-  const sig = createHmac("sha256", getPassSecret()).update(payload).digest("base64url");
+  const sig = createHmac("sha256", secret).update(payload).digest("base64url");
   return `${expiresAt}.${sig}`;
 }
 
 function verifyTurnstilePass(pass: string | undefined, clientIp: string): boolean {
+  const secret = getPassSecret();
+  if (!secret) return false;
   const raw = String(pass ?? "").trim();
   const dotIdx = raw.indexOf(".");
   if (dotIdx <= 0) return false;
@@ -37,7 +44,7 @@ function verifyTurnstilePass(pass: string | undefined, clientIp: string): boolea
   const sig = raw.slice(dotIdx + 1);
   if (!Number.isFinite(expiresAt) || expiresAt < Date.now() || !sig) return false;
   const payload = `order_query:${clientIp || "unknown"}:${expiresAt}`;
-  const expected = createHmac("sha256", getPassSecret()).update(payload).digest("base64url");
+  const expected = createHmac("sha256", secret).update(payload).digest("base64url");
   const a = Buffer.from(sig, "utf8");
   const b = Buffer.from(expected, "utf8");
   if (a.length !== b.length) return false;

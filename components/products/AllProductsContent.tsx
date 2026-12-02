@@ -341,12 +341,13 @@ export default function AllProductsContent() {
     }
   });
 
+  // Prewarm only lightweight metadata in the background; avoid eagerly downloading the
+  // heavy checkout bundle on list mount (LiquidGlassCheckoutModal loads it on demand).
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      void import("@/app/checkout/page").catch(() => undefined);
       void fetchCurrentLegalDocuments().catch(() => undefined);
       void loadPublicRechargeChannels().catch(() => undefined);
-    }, 450);
+    }, 1200);
     return () => window.clearTimeout(timer);
   }, []);
 

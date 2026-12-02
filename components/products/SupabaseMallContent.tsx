@@ -819,13 +819,13 @@ function SupabaseMallContentInner({
     return initial.trim() || null;
   });
 
-  // Prewarm checkout bundle, legal docs, and payment channels in the background so clicking any product opens instantly.
+  // Prewarm only lightweight metadata in the background; avoid eagerly downloading the
+  // heavy checkout bundle on list mount (LiquidGlassCheckoutModal loads it on demand).
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      void import("@/app/checkout/page").catch(() => undefined);
       void fetchCurrentLegalDocuments().catch(() => undefined);
       void loadPublicRechargeChannels().catch(() => undefined);
-    }, 450);
+    }, 1200);
     return () => window.clearTimeout(timer);
   }, []);
 

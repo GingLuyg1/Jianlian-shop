@@ -85,19 +85,6 @@ export interface AgentOrder {
   createdAt: string;
 }
 
-// 历史演示假数据 ID 集合：自动识别并清理，确保页面仅展示真实业务数据
-const LEGACY_FAKE_APP_IDS = new Set([
-  "APP_1732204801",
-  "APP_1732203920",
-  "APP_1732198000",
-]);
-const LEGACY_FAKE_WL_IDS = new Set(["WL_01", "WL_02", "WL_03"]);
-const LEGACY_FAKE_ORDER_IDS = new Set([
-  "ORD_AG_1001",
-  "ORD_AG_1002",
-  "ORD_AG_1003",
-]);
-
 const PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
 
 /**
@@ -173,6 +160,11 @@ export default function AdminAgentsPage() {
   const [addMchName, setAddMchName] = useState("");
   const [addIp, setAddIp] = useState("");
   const [addRemark, setAddRemark] = useState("");
+  const [issuedCredential, setIssuedCredential] = useState<{
+    merchantName: string;
+    appId: string;
+    appSecret: string;
+  } | null>(null);
 
   // 切换 Tab 时重置页码
   useEffect(() => {
@@ -217,8 +209,15 @@ export default function AdminAgentsPage() {
       });
       const payload = await res.json().catch(() => null);
       if (!res.ok) throw new Error(payload?.error || "审批通过失败");
+      if (payload?.issuedSecret && payload?.appId) {
+        setIssuedCredential({
+          merchantName: app.merchantName,
+          appId: String(payload.appId),
+          appSecret: String(payload.issuedSecret),
+        });
+      }
       toast.success(
-        `商户 ${app.merchantName} API 申请已批准！AppID: ${payload.appId}（密钥仅本次展示，请妥善保存）`
+        `商户 ${app.merchantName} API 申请已批准！AppID: ${payload.appId}（一次性密钥已显示在页面顶部，请立即复制保存）`
       );
       await loadRealAgentData();
     } catch (err) {
@@ -472,6 +471,48 @@ export default function AdminAgentsPage() {
     >
       {/* 使用 flex-1 min-h-0 overflow-hidden 且无多余 pb-6，使底部内容框与左侧导航栏 100% 精准持平 */}
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+        {issuedCredential ? (
+          <div className="shrink-0 rounded-2xl border border-amber-300 bg-amber-50/95 px-4 py-3 text-xs text-amber-950 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="font-semibold">
+                一次性 API 凭证已签发（商户：{issuedCredential.merchantName}）— 关闭后将无法再次查看明文密钥
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 text-xs bg-white"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(
+                      `AppID: ${issuedCredential.appId}\nAppSecret: ${issuedCredential.appSecret}`
+                    );
+                    toast.success("已复制 AppID 与 AppSecret");
+                  }}
+                >
+                  复制凭证
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 text-xs"
+                  onClick={() => setIssuedCredential(null)}
+                >
+                  我已保存，关闭
+                </Button>
+              </div>
+            </div>
+            <div className="mt-2 grid gap-1 font-mono text-[11px] sm:grid-cols-2">
+              <div className="rounded bg-white/90 px-2.5 py-1.5 border border-amber-200 break-all">
+                AppID: {issuedCredential.appId}
+              </div>
+              <div className="rounded bg-white/90 px-2.5 py-1.5 border border-amber-200 break-all">
+                AppSecret: {issuedCredential.appSecret}
+              </div>
+            </div>
+          </div>
+        ) : null}
         {/* 顶部统计面板 */}
         <div className="grid shrink-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-2xl border border-orange-100 bg-white/90 px-4 py-3 shadow-xs">

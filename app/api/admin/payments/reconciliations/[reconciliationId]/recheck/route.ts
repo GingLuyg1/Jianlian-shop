@@ -5,6 +5,7 @@ import { getServerAdminContext } from "@/lib/auth/require-admin";
 import { isUuid } from "@/lib/business/business-ids";
 import { sanitizePaymentError } from "@/lib/payments/admin-payment-queries";
 import { runPaymentReconciliation } from "@/lib/payments/reconciliation-service";
+import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
 
@@ -68,7 +69,13 @@ export async function POST(request: Request, props: RouteContext) {
       return NextResponse.json({ error: message }, { status: 400 });
     }
 
-    const result = await runPaymentReconciliation({ paymentSessionId: row.payment_session_id, businessType: row.business_type, batchSize: 1, reason: "admin_recheck" }, admin.supabase);
+    const service = getSupabaseServiceRoleClient();
+    if (!service) {
+      const message = "服务端对账权限未配置";
+      await writeAdminAuditLog({ request, admin: auditAdmin, action: "recheck_payment_reconciliation", module: "payments", targetType: "payment_reconciliation", targetId: params.reconciliationId, targetLabel: row.reconciliation_no, result: "failed", errorCode: "service_role_missing", errorMessage: message });
+      return NextResponse.json({ error: message }, { status: 503 });
+    }
+    const result = await runPaymentReconciliation({ paymentSessionId: row.payment_session_id, businessType: row.business_type, batchSize: 1, reason: "admin_recheck" }, service);
     const safeResult = safeRecheckResult(result);
     await writeAdminAuditLog({
       request,

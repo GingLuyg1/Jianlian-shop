@@ -15,7 +15,11 @@ export async function GET(request: Request) {
     const range = normalizeReportRange(url.searchParams.get("start"), url.searchParams.get("end"));
     const reader = getSupabaseServiceRoleClient() ?? admin.supabase;
     const report = await loadBusinessReport(reader, range);
-    return NextResponse.json(report);
+    // Strip bulk raw table dumps (profiles/refunds/balance_transactions) from the
+    // summary endpoint; raw CSV exports remain gated behind super-admin export routes.
+    const { raw: _omittedRaw, ...safeReport } = report;
+    void _omittedRaw;
+    return NextResponse.json(safeReport);
   } catch (error) {
     return NextResponse.json({ error: normalizeReportError(error, "经营报表加载失败") }, { status: 400 });
   }

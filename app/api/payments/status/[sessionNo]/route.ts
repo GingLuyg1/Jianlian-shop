@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { requireApiUser } from "@/lib/admin/api-auth";
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
+import { getServerAdminContext } from "@/lib/auth/require-admin";
 import { getSafeErrorMessage, isPaymentSchemaMissing } from "@/lib/payments/payment-errors";
 import {
   getPaymentSessionStatus,
@@ -43,15 +44,11 @@ export async function GET(request: Request, context: { params: Promise<{ session
   }
 
   try {
-    const { data: profile } = await userContext.supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", userContext.user.id)
-      .maybeSingle();
+    const adminContext = await getServerAdminContext();
     const status = await getPaymentSessionStatus(
       sessionNo,
       userContext.user.id,
-      profile?.role === "admin"
+      adminContext.ok
     );
     return NextResponse.json(status);
   } catch (error) {

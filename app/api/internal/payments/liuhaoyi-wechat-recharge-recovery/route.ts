@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 
 import { isExplicitLiuhaoyiRecoveryExecution } from "@/lib/payments/liuhaoyi-recovery-policy.mjs";
@@ -15,7 +16,14 @@ function configuredSecret() {
 export async function POST(request: Request) {
   const expected = configuredSecret();
   const supplied = request.headers.get("x-payment-reconciliation-secret") ?? "";
-  if (!expected || supplied !== expected) {
+  if (
+    !expected ||
+    !supplied ||
+    !timingSafeEqual(
+      createHash("sha256").update(supplied).digest(),
+      createHash("sha256").update(expected).digest()
+    )
+  ) {
     return NextResponse.json({ error: "无权执行六号易微信充值恢复任务" }, { status: 403 });
   }
   const sizeError = checkRequestSize(request, 4 * 1024);

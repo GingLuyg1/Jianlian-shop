@@ -17,20 +17,22 @@ import {
   Wrench,
 } from "lucide-react";
 
+import dynamic from "next/dynamic";
 import PublicLayout from "@/components/layout/PublicLayout";
 import { publicMainPanelHeightClassName } from "@/components/layout/public-content";
-import TwoFactorToolModal from "@/components/tools/TwoFactorToolModal";
-import TaxFreeAddressToolModal from "@/components/tools/TaxFreeAddressToolModal";
-import EsimLpaToolModal from "@/components/tools/EsimLpaToolModal";
-import AccountFormatterToolModal from "@/components/tools/AccountFormatterToolModal";
-import GmailAliasToolModal from "@/components/tools/GmailAliasToolModal";
-import NetworkCheckToolModal from "@/components/tools/NetworkCheckToolModal";
-import AiKeyCheckToolModal from "@/components/tools/AiKeyCheckToolModal";
-import UsdtChainCheckToolModal from "@/components/tools/UsdtChainCheckToolModal";
 import { useMobileStorefront } from "@/hooks/use-mobile-storefront";
 import { setRouteDocumentTitle } from "@/lib/navigation/document-title";
 import { cn } from "@/lib/utils";
 import glass from "@/components/account/AccountGlass.module.css";
+
+const TwoFactorToolModal = dynamic(() => import("@/components/tools/TwoFactorToolModal"), { ssr: false });
+const TaxFreeAddressToolModal = dynamic(() => import("@/components/tools/TaxFreeAddressToolModal"), { ssr: false });
+const EsimLpaToolModal = dynamic(() => import("@/components/tools/EsimLpaToolModal"), { ssr: false });
+const AccountFormatterToolModal = dynamic(() => import("@/components/tools/AccountFormatterToolModal"), { ssr: false });
+const GmailAliasToolModal = dynamic(() => import("@/components/tools/GmailAliasToolModal"), { ssr: false });
+const NetworkCheckToolModal = dynamic(() => import("@/components/tools/NetworkCheckToolModal"), { ssr: false });
+const AiKeyCheckToolModal = dynamic(() => import("@/components/tools/AiKeyCheckToolModal"), { ssr: false });
+const UsdtChainCheckToolModal = dynamic(() => import("@/components/tools/UsdtChainCheckToolModal"), { ssr: false });
 
 type ToolId =
   | "2fa"
@@ -313,14 +315,14 @@ function ToolsPageContent() {
         ))}
       </section>
 
-      <TwoFactorToolModal open={activeTool === "2fa"} onClose={closeTool} />
-      <TaxFreeAddressToolModal open={activeTool === "address"} onClose={closeTool} />
-      <EsimLpaToolModal open={activeTool === "esim-lpa"} onClose={closeTool} />
-      <AccountFormatterToolModal open={activeTool === "account-formatter"} onClose={closeTool} />
-      <GmailAliasToolModal open={activeTool === "gmail-alias"} onClose={closeTool} />
-      <NetworkCheckToolModal open={activeTool === "ip-check"} onClose={closeTool} />
-      <AiKeyCheckToolModal open={activeTool === "ai-key-check"} onClose={closeTool} />
-      <UsdtChainCheckToolModal open={activeTool === "usdt-check"} onClose={closeTool} />
+      {activeTool === "2fa" ? <TwoFactorToolModal open onClose={closeTool} /> : null}
+      {activeTool === "address" ? <TaxFreeAddressToolModal open onClose={closeTool} /> : null}
+      {activeTool === "esim-lpa" ? <EsimLpaToolModal open onClose={closeTool} /> : null}
+      {activeTool === "account-formatter" ? <AccountFormatterToolModal open onClose={closeTool} /> : null}
+      {activeTool === "gmail-alias" ? <GmailAliasToolModal open onClose={closeTool} /> : null}
+      {activeTool === "ip-check" ? <NetworkCheckToolModal open onClose={closeTool} /> : null}
+      {activeTool === "ai-key-check" ? <AiKeyCheckToolModal open onClose={closeTool} /> : null}
+      {activeTool === "usdt-check" ? <UsdtChainCheckToolModal open onClose={closeTool} /> : null}
     </div>
   );
 }

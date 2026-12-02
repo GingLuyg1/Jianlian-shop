@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 
 import { getSafeErrorMessage } from "@/lib/payments/payment-errors";
@@ -30,7 +31,14 @@ export async function POST(request: Request) {
   const configuredSecret = getInternalSecret();
   const requestSecret = request.headers.get("x-internal-secret") ?? request.headers.get("x-payment-reconciliation-secret") ?? "";
 
-  if (!configuredSecret || requestSecret !== configuredSecret) {
+  if (
+    !configuredSecret ||
+    !requestSecret ||
+    !timingSafeEqual(
+      createHash("sha256").update(requestSecret).digest(),
+      createHash("sha256").update(configuredSecret).digest()
+    )
+  ) {
     return NextResponse.json({ error: "无权执行支付对账任务" }, { status: 403 });
   }
 

@@ -89,7 +89,6 @@ export default function LiquidGlassCheckoutModal({
 
   useEffect(() => {
     setMounted(true);
-    void loadCheckoutPageModule().catch(() => undefined);
     return () => {
       if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
       if (shareTimerRef.current !== null) window.clearTimeout(shareTimerRef.current);
@@ -103,6 +102,7 @@ export default function LiquidGlassCheckoutModal({
       setShareCopied(false);
       return;
     }
+    void loadCheckoutPageModule().catch(() => undefined);
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {

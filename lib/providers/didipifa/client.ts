@@ -183,6 +183,7 @@ export function createDidipifaClient() {
         method,
         headers,
         body: bodyText,
+        redirect: "manual",
         cache: "no-store",
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
@@ -193,6 +194,10 @@ export function createDidipifaClient() {
         isTimeout ? "滴滴批发网接口请求超时" : "滴滴批发网接口网络请求失败",
         504
       );
+    }
+
+    if (response.status >= 300 && response.status < 400) {
+      throw new DidipifaError("DIDIPIFA_REDIRECT_REJECTED", "滴滴批发网接口返回了异常重定向", 502);
     }
 
     const upstreamRequestId =

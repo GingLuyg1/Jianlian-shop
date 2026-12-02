@@ -443,10 +443,14 @@ export async function POST(request: Request) {
       );
     }
 
-    const {data: skuMode,error: skuModeError}=await trustedReader.from("products").select("has_skus").eq("id",productId).maybeSingle();
-    if(skuModeError) return NextResponse.json({error:"商品规格校验失败"},{status:503});
+    const { data: skuMode, error: skuModeError } = await trustedReader
+      .from("products")
+      .select("has_skus,delivery_type,slug,metadata")
+      .eq("id", productId)
+      .maybeSingle();
+    if (skuModeError) return NextResponse.json({ error: "商品规格校验失败" }, { status: 503 });
     let resolvedSkuId = skuId;
-    if (((activeSkuCount ?? 0) > 0 || skuMode?.has_skus===true) && !resolvedSkuId) {
+    if (((activeSkuCount ?? 0) > 0 || skuMode?.has_skus === true) && !resolvedSkuId) {
       if ((activeSkuCount ?? 0) === 1) {
         const { data: onlyActiveSku } = await trustedReader
           .from("product_skus")
@@ -461,6 +465,79 @@ export async function POST(request: Request) {
       }
       if (!resolvedSkuId) {
         return NextResponse.json({ error: "请选择商品规格后再提交订单" }, { status: 400 });
+      }
+    }
+
+    // Server-side enforcement for physical shipping address and Muse invite boost inputs (P0-07).
+    const selectedSkuMeta = resolvedSkuId
+      ? (
+          await trustedReader
+            .from("product_skus")
+            .select("delivery_type,metadata")
+            .eq("id", resolvedSkuId)
+            .eq("product_id", productId)
+            .maybeSingle()
+        ).data
+      : null;
+    const effectiveDeliveryType = String(selectedSkuMeta?.delivery_type ?? skuMode?.delivery_type ?? "").trim().toLowerCase();
+    if (effectiveDeliveryType === "shipping") {
+      const addr =
+        body.shipping_address && typeof body.shipping_address === "object" && !Array.isArray(body.shipping_address)
+          ? (body.shipping_address as Record<string, unknown>)
+          : null;
+      const recipientName = String(addr?.recipient_name ?? addr?.name ?? customerName ?? "").trim();
+      const recipientPhone = String(addr?.phone ?? customerPhone ?? "").trim();
+      const addressLine = String(addr?.address_line1 ?? addr?.address ?? addr?.detail ?? addr?.street ?? "").trim();
+      if (!addr || !recipientName || !recipientPhone || !addressLine) {
+        return NextResponse.json(
+          { error: "实物配送商品必须填写完整的收件人、联系电话与收货地址", code: "SHIPPING_ADDRESS_REQUIRED" },
+          { status: 400 }
+        );
+      }
+    }
+
+    const productMetaRec =
+      skuMode?.metadata && typeof skuMode.metadata === "object" && !Array.isArray(skuMode.metadata)
+        ? (skuMode.metadata as Record<string, unknown>)
+        : {};
+    const skuMetaRec =
+      selectedSkuMeta?.metadata && typeof selectedSkuMeta.metadata === "object" && !Array.isArray(selectedSkuMeta.metadata)
+        ? (selectedSkuMeta.metadata as Record<string, unknown>)
+        : {};
+    const bindingRec = (
+      (skuMetaRec.supplier_binding && typeof skuMetaRec.supplier_binding === "object" ? skuMetaRec.supplier_binding : null) ??
+      (productMetaRec.supplier_binding && typeof productMetaRec.supplier_binding === "object" ? productMetaRec.supplier_binding : null) ??
+      {}
+    ) as Record<string, unknown>;
+    const inputsMappingRec = (
+      bindingRec.inputs_mapping && typeof bindingRec.inputs_mapping === "object"
+        ? bindingRec.inputs_mapping
+        : bindingRec.supplier_inputs_mapping && typeof bindingRec.supplier_inputs_mapping === "object"
+          ? bindingRec.supplier_inputs_mapping
+          : {}
+    ) as Record<string, unknown>;
+    const bindingSkuStr = String(bindingRec.supplier_sku ?? bindingRec.supplier_sku_id ?? bindingRec.sku ?? "").trim();
+    const productSlugLower = String(skuMode?.slug ?? "").trim().toLowerCase();
+    const requiresMuseInviteCode =
+      "invite_code" in inputsMappingRec ||
+      bindingSkuStr === "2422" ||
+      productSlugLower.includes("muse-invite-boost");
+    if (requiresMuseInviteCode) {
+      const noteStr = String(customerNote ?? "").trim();
+      const matchedInvite =
+        noteStr.match(/(?:邀请码|invite[_\s-]?code)\s*[:：=]?\s*([A-Za-z0-9]{6})\b/i)?.[1] ??
+        (/^[A-Za-z0-9]{6}$/.test(noteStr) ? noteStr : null);
+      if (!matchedInvite) {
+        return NextResponse.json(
+          { error: "该助力商品需要填写正确的 6 位字母/数字 Muse 邀请码后才能下单", code: "MUSE_INVITE_CODE_REQUIRED" },
+          { status: 400 }
+        );
+      }
+      if (quantity > 30) {
+        return NextResponse.json(
+          { error: "单次最多支持 30 次助力，请调整购买数量", code: "MUSE_INVITE_QUANTITY_EXCEEDED" },
+          { status: 400 }
+        );
       }
     }
 
@@ -743,6 +820,14 @@ export async function POST(request: Request) {
     if (normalizedCouponCode) {
       const couponService = getSupabaseServiceRoleClient();
       if (!couponService) {
+        try {
+          await supabase.rpc("cancel_unpaid_order", {
+            p_order_id: orderId,
+            p_reason: "coupon_service_unavailable",
+          });
+        } catch {
+          // Best-effort rollback when service role is unavailable
+        }
         return NextResponse.json({ error: "优惠券核销服务暂不可用", code: "COUPON_SERVICE_UNAVAILABLE" }, { status: 503 });
       }
       const { data: couponApplyRaw, error: couponApplyErr } = await couponService.rpc("apply_coupon_to_order", {
@@ -763,6 +848,8 @@ export async function POST(request: Request) {
               orderId,
               message: cancelErr.message,
             });
+          } else if (resolvedSkuId) {
+            await syncSharedSkuCodeInventory(couponService, [resolvedSkuId]);
           }
         } catch (cancelErr) {
           console.error("[Orders] coupon rollback cancel_unpaid_order threw", {

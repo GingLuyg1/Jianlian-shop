@@ -126,6 +126,17 @@ export async function createPaymentSession(input: CreatePaymentSessionInput): Pr
   }
 
   const channelCode = normalizeChannelCode(input.channelCode || business.channelCode);
+  if (businessType === "order") {
+    if (business.expiresAt && isExpiredAt(business.expiresAt)) {
+      throw new PaymentSessionError("BUSINESS_STATUS_INVALID", "订单支付已超时，请返回重新下单");
+    }
+    if (business.channelCode && business.channelCode !== channelCode) {
+      throw new PaymentSessionError(
+        "ORDER_CHANNEL_MISMATCH",
+        "该订单已绑定原支付方式，不支持切换至其他外部支付渠道，请返回重新下单"
+      );
+    }
+  }
   const reusable = await getReusableSession(service, {
     businessType,
     business,
@@ -593,7 +604,7 @@ async function loadBusinessRecord(
   if (businessType === "order") {
     const { data, error } = await service
       .from("orders")
-      .select("id,order_no,user_id,status,payment_status,total_amount,currency")
+      .select("id,order_no,user_id,status,payment_status,payment_method,payment_expires_at,total_amount,currency")
       .eq("order_no", normalizedNo)
       .maybeSingle();
     if (error) throw error;
@@ -610,6 +621,8 @@ async function loadBusinessRecord(
       feeAmount: 0,
       payableAmount: finiteNumber(data.total_amount),
       currency: data.currency === "USDT" ? "USDT" : "CNY",
+      channelCode: textOrNull(data.payment_method),
+      expiresAt: textOrNull(data.payment_expires_at),
     };
   }
 

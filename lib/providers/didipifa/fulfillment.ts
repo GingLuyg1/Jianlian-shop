@@ -187,6 +187,28 @@ export async function fulfillDidipifaOrderWithSupabase(
       if (claim.action === "QUERY" && claim.orderCode) {
         result = await client.getOrder(claim.orderCode);
       } else {
+        // Cost-drift circuit breaker: verify real-time upstream unit price against frozen supplier_max_unit_cost
+        const rawMaxCost = binding.supplier_max_unit_cost ?? binding.max_unit_cost;
+        const maxUnitCost = parseNumericMoney(
+          typeof rawMaxCost === "number" || typeof rawMaxCost === "string" ? String(rawMaxCost) : null
+        );
+        if (maxUnitCost !== null && maxUnitCost > 0) {
+          const detail = await client.getProduct(goodsId);
+          const realtimeUnitCost = parseNumericMoney(detail.price);
+          if (realtimeUnitCost === null || realtimeUnitCost > maxUnitCost + 0.0001) {
+            await recordOutcome({
+              state: "FAILED",
+              retryable: false,
+              code: realtimeUnitCost === null ? "DIDIPIFA_REALTIME_PRICE_MISSING" : "DIDIPIFA_UNIT_COST_EXCEEDED",
+              orderCode: null,
+              deliveredContent: null,
+              supplierTotalPrice: null,
+              supplierUnitPrice: realtimeUnitCost,
+            });
+            summary.failed += 1;
+            continue;
+          }
+        }
         // Didipifa POST /orders is strictly idempotent on request_id, so re-submitting
         // with the exact same request_id safely replays the existing order without double-charging.
         result = await client.createOrder({
@@ -199,8 +221,20 @@ export async function fulfillDidipifaOrderWithSupabase(
       const content = formatDidipifaCards(result);
       const totalPrice = parseNumericMoney(result.totalAmount);
       const unitPrice = totalPrice !== null && quantity > 0 ? Number((totalPrice / quantity).toFixed(4)) : null;
+      const statusLower = String(result.status ?? "").trim().toLowerCase();
 
-      if (result.status === "completed" && content) {
+      if (["failed", "cancelled", "canceled", "refunded", "closed"].includes(statusLower)) {
+        await recordOutcome({
+          state: "FAILED",
+          retryable: false,
+          code: `DIDIPIFA_ORDER_${statusLower.toUpperCase()}`,
+          orderCode: result.orderSn || claim.orderCode || null,
+          deliveredContent: null,
+          supplierTotalPrice: totalPrice,
+          supplierUnitPrice: unitPrice,
+        });
+        summary.failed += 1;
+      } else if (statusLower === "completed" && content) {
         await recordOutcome({
           state: "FULFILLED",
           retryable: false,
@@ -227,8 +261,12 @@ export async function fulfillDidipifaOrderWithSupabase(
       const isDidipifaErr = error instanceof DidipifaError;
       const code = isDidipifaErr ? error.code : "DIDIPIFA_PURCHASE_ERROR";
       const retryable = isDidipifaErr
-        ? ["DIDIPIFA_TIMEOUT", "DIDIPIFA_NETWORK_ERROR", "DIDIPIFA_RATE_LIMITED"].includes(error.code) ||
-          error.status >= 500
+        ? [
+            "DIDIPIFA_TIMEOUT",
+            "DIDIPIFA_NETWORK_ERROR",
+            "DIDIPIFA_RATE_LIMITED",
+            "DIDIPIFA_IDEMPOTENCY_CONFLICT",
+          ].includes(error.code) || error.status >= 500
         : true;
       const state: "UNCERTAIN" | "FAILED" = retryable ? "UNCERTAIN" : "FAILED";
 

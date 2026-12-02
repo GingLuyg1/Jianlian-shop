@@ -482,7 +482,8 @@ function HeroCarousel() {
                 <img
                   src={imgSrc}
                   alt={activeVariant.alt || slide.title}
-                  loading="eager"
+                  loading={slotIdx === 0 ? "eager" : "lazy"}
+                  fetchPriority={slotIdx === 0 ? "high" : "auto"}
                   decoding="async"
                   draggable={false}
                   style={imgStyle}

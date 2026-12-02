@@ -7,6 +7,7 @@ import { hasGuestOrderAccess } from "@/lib/security/guest-order-cookie";
 import { checkRateLimit, getBusinessRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
+import { assertUserBusinessAllowed, isAccountRestrictionError } from "@/lib/users/account-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +39,18 @@ export async function POST(
 
   if (isGuestAuthUser(authData.user) && !hasGuestOrderAccess(request, authData.user.id, orderNo)) {
     return NextResponse.json({ error: "订单不存在或无权操作" }, { status: 404 });
+  }
+
+  try {
+    await assertUserBusinessAllowed(supabase, authData.user.id, "create_payment");
+  } catch (guardErr) {
+    if (isAccountRestrictionError(guardErr)) {
+      return NextResponse.json(
+        { error: guardErr.message || "当前账号状态暂不支持切换支付网络", code: guardErr.code },
+        { status: guardErr.status }
+      );
+    }
+    return NextResponse.json({ error: "账户状态校验失败，请稍后重试", code: "ACCOUNT_CHECK_FAILED" }, { status: 500 });
   }
 
   const rateLimit = checkRateLimit(
@@ -125,7 +138,11 @@ export async function POST(
     );
   }
 
-  if (order.payment_method !== targetChain) {
+  const previousChain = order.payment_method as UsdtChainCode;
+  let switchedOrderMethod = false;
+  let expiredOldChainSessionIds: string[] = [];
+
+  if (previousChain !== targetChain) {
     const nowIso = new Date().toISOString();
     const waitingIds = sessions
       .filter((s) => s.status === "waiting_payment" && !s.submitted_tx_hash)
@@ -146,7 +163,32 @@ export async function POST(
       if (expireErr) {
         return NextResponse.json({ error: "释放原链上支付单失败，请重试" }, { status: 500 });
       }
+      expiredOldChainSessionIds = waitingIds;
     }
+
+    // Also close legacy active payment_sessions / order_payments for the old chain so switching back never reuses stale snapshots.
+    await service
+      .from("payment_sessions")
+      .update({
+        status: "closed",
+        closed_at: nowIso,
+        last_error: `switched_to_${targetChain}`,
+        updated_at: nowIso,
+      })
+      .eq("business_type", "order")
+      .eq("business_id", order.id)
+      .eq("channel_code", previousChain)
+      .in("status", ["pending", "waiting_payment", "created"]);
+
+    await service
+      .from("order_payments")
+      .update({
+        status: "cancelled",
+        updated_at: nowIso,
+      })
+      .eq("order_id", order.id)
+      .eq("payment_method", previousChain)
+      .in("status", ["pending", "waiting_payment", "created"]);
 
     const { data: updatedOrder, error: updOrderErr } = await service
       .from("orders")
@@ -157,12 +199,14 @@ export async function POST(
       .eq("id", order.id)
       .eq("status", "pending_payment")
       .eq("payment_status", "unpaid")
+      .eq("payment_method", previousChain)
       .select("id,payment_method")
       .maybeSingle();
 
     if (updOrderErr || !updatedOrder) {
       return NextResponse.json({ error: "订单支付网络更新失败，请刷新后重试" }, { status: 409 });
     }
+    switchedOrderMethod = true;
   }
 
   try {
@@ -171,6 +215,31 @@ export async function POST(
         ? await createTrc20PaymentSession(orderNo, authData.user.id)
         : await createBep20PaymentSession(orderNo, authData.user.id);
 
+    // Never extend the original order payment deadline when switching chains.
+    const orderExpiresMs = order.payment_expires_at ? Date.parse(String(order.payment_expires_at)) : Number.NaN;
+    const sessionExpiresMs = session?.expiresAt ? Date.parse(String(session.expiresAt)) : Number.NaN;
+    if (
+      Number.isFinite(orderExpiresMs) &&
+      Number.isFinite(sessionExpiresMs) &&
+      sessionExpiresMs > orderExpiresMs
+    ) {
+      const clampedIso = new Date(orderExpiresMs).toISOString();
+      await service
+        .from("chain_payment_sessions")
+        .update({ expires_at: clampedIso, updated_at: new Date().toISOString() })
+        .eq("order_id", order.id)
+        .eq("payment_method", targetChain)
+        .eq("status", "waiting_payment");
+      await service
+        .from("payment_sessions")
+        .update({ expires_at: clampedIso, updated_at: new Date().toISOString() })
+        .eq("business_type", "order")
+        .eq("business_id", order.id)
+        .eq("channel_code", targetChain)
+        .in("status", ["pending", "waiting_payment", "created"]);
+      session.expiresAt = clampedIso;
+    }
+
     return NextResponse.json({
       ok: true,
       orderNo,
@@ -178,6 +247,25 @@ export async function POST(
       session,
     });
   } catch (error) {
+    // Compensate on target-chain creation failure (e.g. 503 amount slot exhausted) so the order stays usable on previousChain.
+    if (switchedOrderMethod) {
+      const rollbackIso = new Date().toISOString();
+      await service
+        .from("orders")
+        .update({ payment_method: previousChain, updated_at: rollbackIso })
+        .eq("id", order.id)
+        .eq("status", "pending_payment")
+        .eq("payment_status", "unpaid")
+        .eq("payment_method", targetChain);
+      if (expiredOldChainSessionIds.length > 0) {
+        await service
+          .from("chain_payment_sessions")
+          .update({ status: "waiting_payment", failure_reason: null, updated_at: rollbackIso })
+          .in("id", expiredOldChainSessionIds)
+          .eq("status", "expired")
+          .eq("failure_reason", `switched_to_${targetChain}`);
+      }
+    }
     const msg =
       targetChain === "usdt_trc20" ? getTrc20ErrorMessage(error) : getBep20ErrorMessage(error);
     const status =
