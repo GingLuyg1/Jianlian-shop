@@ -4,7 +4,7 @@
 .shell [data-storefront-topbar] { flex-shrink:0; }
 .workspace { display:grid; width:100%; height:100%; min-height:0; max-width:1600px; margin-inline:auto; grid-template-columns:248px minmax(0,1fr); gap:20px; }
 .navigation { min-width:0; min-height:0; overflow-y:auto; padding:22px 16px; }
-.topicList { --topic-height:48px; --topic-gap:8px; --topic-index:0; position:relative; isolation:isolate; display:grid; gap:var(--topic-gap); margin-top:16px; }
+.topicList { --topic-height:53px; --topic-gap:8px; --topic-index:0; position:relative; isolation:isolate; display:grid; gap:var(--topic-gap); margin-top:16px; }
 .topicList[data-topic=binance] { --topic-index:1; }
 .topicList[data-topic=apple-id] { --topic-index:2; }
 .topicList[data-topic=giffgaff] { --topic-index:3; }
@@ -35,10 +35,10 @@
 .appleContents { margin:8px 2px 4px 14px; padding-left:9px; border-left:1px solid #ead7c5; }
 .contentsLink { display:flex; align-items:center; width:100%; min-width:0; padding:6px 8px; border-radius:8px; text-align:left; font-size:13px; line-height:1.5; color:#665749; overflow:hidden; white-space:nowrap; }
 .subtopics { position:relative; isolation:isolate; }
-.subtopics .contentsLink { position:relative; display:flex; align-items:center; height:36px; min-width:0; padding:0 12px; border-radius:12px; overflow:hidden; white-space:nowrap; transition:background-color 220ms cubic-bezier(.22,1,.36,1), color 220ms cubic-bezier(.22,1,.36,1), transform 220ms cubic-bezier(.22,1,.36,1); }
+.subtopics .contentsLink { position:relative; display:flex; align-items:center; height:41px; min-width:0; padding:0 12px; border-radius:12px; overflow:hidden; white-space:nowrap; transition:background-color 220ms cubic-bezier(.22,1,.36,1), color 220ms cubic-bezier(.22,1,.36,1), transform 220ms cubic-bezier(.22,1,.36,1); }
 .subtopics .contentsLink:hover { background:rgba(255, 245, 235, 0.55); color:#332920; transform:translateX(2px); }
 .subtopics .contentsLink[aria-current=page] { background:linear-gradient(90deg, rgba(255, 235, 215, 0.95) 0%, rgba(255, 247, 239, 0.75) 100%); color:#ac5624; font-weight:700; border-left:3px solid #f97316; box-shadow:0 1px 4px rgba(249, 115, 22, 0.1); }
-.subtopicIndicator { left:9px; width:calc(100% - 9px); height:36px; border-radius:12px; transform:translateY(0); transition:transform 320ms cubic-bezier(.22,1,.36,1); }
+.subtopicIndicator { left:9px; width:calc(100% - 9px); height:41px; border-radius:12px; transform:translateY(0); transition:transform 320ms cubic-bezier(.22,1,.36,1); }
 .subtopics[data-guide=keeper] .subtopicIndicator,
 .subtopics[data-guide=guide] .subtopicIndicator,
 .subtopics[data-guide=security] .subtopicIndicator,
@@ -46,21 +46,21 @@
 .subtopics[data-guide=region] .subtopicIndicator,
 .subtopics[data-guide=verify-failed] .subtopicIndicator,
 .subtopics[data-guide=x-2fa] .subtopicIndicator {
-  transform: translateY(36px);
+  transform: translateY(41px);
 }
 .subtopics[data-guide=rebind] .subtopicIndicator,
 .subtopics[data-guide=rates] .subtopicIndicator,
 .subtopics[data-guide=appeal] .subtopicIndicator,
 .subtopics[data-guide=giftcard-purchase-failed] .subtopicIndicator,
 .subtopics[data-guide=x-renew-token] .subtopicIndicator {
-  transform: translateY(72px);
+  transform: translateY(82px);
 }
 .subtopics[data-guide=anti-ban] .subtopicIndicator,
 .subtopics[data-guide=student-discount] .subtopicIndicator {
-  transform: translateY(108px);
+  transform: translateY(123px);
 }
 .subtopics[data-guide=unban] .subtopicIndicator {
-  transform: translateY(144px);
+  transform: translateY(164px);
 }
 .chevron { width:15px; height:15px; transition:transform 320ms cubic-bezier(.34,1.56,.64,1); }
 [aria-expanded=true] > span > .chevron { transform:rotate(180deg); }
@@ -92,7 +92,7 @@
   .topicList { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; min-width:0; max-width:100%; margin-top:10px; overflow:visible; padding-bottom:0; }
   .treeItem { grid-column:1/-1; }
   .topicIndicator { display:none; }
-  .navItem { height:40px; gap:6px; padding:6px 10px; border-radius:12px; font-size:12px; }
+  .navItem { height:45px; gap:6px; padding:6px 10px; border-radius:12px; font-size:12px; }
   .header { padding:14px 16px; }
   .scroll { padding:14px 16px; }
 }

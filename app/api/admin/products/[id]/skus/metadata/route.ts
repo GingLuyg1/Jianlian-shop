@@ -3,10 +3,44 @@ import { NextResponse } from "next/server";
 
 import { auditCatalogAction, requireCatalogAdmin } from "../../../../catalog/_shared";
 import { withDeliveryModeMetadata, type ExtendedDeliveryMode } from "@/lib/products/delivery-and-stock";
-import { syncProductDeliveryModeFromSkus } from "@/lib/products/sku-summary";
+import { syncProductDeliveryModeFromSkus, syncSkuProductSummary } from "@/lib/products/sku-summary";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
+
+const STALE_SUPPLIER_METADATA_KEYS = [
+  "supplier",
+  "provider_key",
+  "supplier_sku",
+  "supplier_sku_id",
+  "supplier_cost",
+  "supplier_country",
+  "supplier_currency",
+  "supplier_face_value",
+  "supplier_package_id",
+  "supplier_product_id",
+  "supplier_cost_currency",
+  "supplier_cost_verified",
+  "supplier_max_unit_cost",
+  "supplier_binding_status",
+  "supplier_inputs_mapping",
+  "supplier_price_verified",
+  "supplier_stock_snapshot",
+  "supplier_binding_version",
+  "supplier_stock_synced_at",
+  "supplier_stock_sync_error",
+  "supplier_stock_sync_status",
+  "supplier_auto_purchase_enabled",
+  "supplier_stock_last_success_at",
+] as const;
+
+function stripStaleSupplierMetadata(meta: Record<string, unknown>) {
+  const cleaned = { ...meta };
+  for (const key of STALE_SUPPLIER_METADATA_KEYS) {
+    delete cleaned[key];
+  }
+  return cleaned;
+}
 
 const ALLOWED_DELIVERY_MODES = new Set<string>([
   "manual",
@@ -177,9 +211,18 @@ export async function PATCH(
       if ("delivery_mode" in patch) {
         nextMeta = withDeliveryModeMetadata(nextMeta, patch.delivery_mode ?? "");
         if (patch.delivery_mode === "automatic_digital_inventory") {
+          nextMeta = stripStaleSupplierMetadata(nextMeta);
           nextMeta.fulfillment_source = "local_inventory";
         } else if (patch.delivery_mode === "automatic" && nextMeta.supplier) {
           nextMeta.fulfillment_source = "supplier";
+        } else if (
+          patch.delivery_mode === "manual" ||
+          patch.delivery_mode === "shipping" ||
+          patch.delivery_mode === "preorder_address" ||
+          patch.delivery_mode === "preorder_email"
+        ) {
+          nextMeta = stripStaleSupplierMetadata(nextMeta);
+          nextMeta.fulfillment_source = "manual";
         }
       }
 
@@ -254,6 +297,28 @@ export async function PATCH(
 
         if (typeof availCount === "number" && Number.isFinite(availCount)) {
           localAvailableCount = availCount;
+          // Keep SKU stock & sold_out status automatically synchronized with bound local inventory
+          const { data: currentSkuRow } = await service
+            .from("product_skus")
+            .select("stock,status")
+            .eq("id", patch.sku_id)
+            .maybeSingle();
+          if (currentSkuRow) {
+            const skuPatch: Record<string, unknown> = {};
+            if (Number(currentSkuRow.stock ?? -1) !== availCount) {
+              skuPatch.stock = availCount;
+            }
+            if (availCount > 0 && currentSkuRow.status === "sold_out") {
+              skuPatch.status = "active";
+            }
+            if (Object.keys(skuPatch).length > 0) {
+              await service
+                .from("product_skus")
+                .update(skuPatch)
+                .eq("id", patch.sku_id)
+                .eq("product_id", params.id);
+            }
+          }
         }
       }
 
@@ -266,7 +331,9 @@ export async function PATCH(
     })
   );
 
-  await syncProductDeliveryModeFromSkus(service, params.id).catch(() => null);
+  await syncSkuProductSummary(service, params.id).catch(async () => {
+    await syncProductDeliveryModeFromSkus(service, params.id).catch(() => null);
+  });
 
   if (failedUpdates.length > 0) {
     const hasStale = failedUpdates.some((item) => item.code === "SKU_WORKSPACE_STALE");

@@ -1938,7 +1938,6 @@ function CheckoutPageContent() {
           loading={productLoading}
           priceLabel={priceLabel}
           isModal={isModal}
-          onOpenMobileOrder={isMobile ? () => setMobileOrderDrawerOpen(true) : undefined}
           closeHref={
             safeProductReturnTo(isModal ? modalCtx?.returnTo : searchParams.get("returnTo")) ??
             storedReturnTo ??
@@ -2614,7 +2613,6 @@ function ProductDetailCard({
   priceLabel,
   closeHref,
   isModal = false,
-  onOpenMobileOrder,
 }: {
   product: Product;
   skuOptions?: SkuOption[];
@@ -2622,7 +2620,6 @@ function ProductDetailCard({
   priceLabel: string;
   closeHref: string;
   isModal?: boolean;
-  onOpenMobileOrder?: () => void;
 }) {
   const router = useRouter();
   const { isMobile } = useMobileStorefront();
@@ -2758,23 +2755,6 @@ function ProductDetailCard({
                 </div>
               );
             })()}
-
-            <div className={cn("mt-3.5 lg:hidden", isMobile && "!block")}>
-              <button
-                type="button"
-                onClick={() => {
-                  if (onOpenMobileOrder) {
-                    onOpenMobileOrder();
-                  } else {
-                    document.getElementById("checkout-purchase-card")?.scrollIntoView({ behavior: "smooth", block: "start" });
-                  }
-                }}
-                className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-primary/25 bg-orange-50/80 px-4 text-sm font-semibold text-primary shadow-sm transition-colors active:bg-orange-100"
-              >
-                <span>选择规格 / 填写订单</span>
-                <ChevronDown className="h-4 w-4" />
-              </button>
-            </div>
           </div>
         </div>
 

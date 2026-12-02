@@ -230,7 +230,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
       <div
         aria-hidden="true"
         className={cn(
-          isProMax ? "h-[61px] shrink-0" : "h-[53px] shrink-0",
+          "h-[53px] shrink-0",
           mobileNavigationUntilLg ? "lg:hidden" : "md:hidden",
           isMobile && "!block",
         )}
@@ -240,9 +240,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
         viewportLocked && !isMobile ? "flex h-[calc(100dvh-57px)] min-w-0 flex-col overflow-hidden md:h-[100dvh]" : "flex min-h-[100dvh] min-w-0 flex-col",
         mobileNavigationUntilLg ? "lg:ml-[var(--storefront-main-offset)]" : "md:ml-[var(--storefront-main-offset)]",
         pathname === "/" && !isMobile && "lg:pt-[10px]",
-        isMobile && !mobileViewportLocked && "!ml-0 !h-auto !overflow-visible pb-24",
-        isMobile && mobileViewportLocked && !isProMax && "!ml-0 !h-[calc(100dvh-53px)] !max-h-[calc(100dvh-53px)] !min-h-0 !overflow-hidden !pb-0",
-        isMobile && mobileViewportLocked && isProMax && "!ml-0 !h-[calc(100dvh-61px)] !max-h-[calc(100dvh-61px)] !min-h-0 !overflow-hidden !pb-0",
+        isMobile && "!ml-0 !h-auto !min-h-[calc(100dvh-53px)] !overflow-visible !pb-3",
       )}>
         <PublicTopInfoBar
           announcementText={announcement || undefined}
@@ -257,7 +255,10 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
             viewportLocked && !isMobile ? "min-h-0 flex-1 md:!pb-[20px]" : "flex-1 md:!pb-0",
             contentClassName,
             isMobile && "!pt-2.5",
-            isMobile && mobileViewportLocked && "flex min-h-0 flex-1 flex-col overflow-hidden !pb-1.5",
+            isMobile && !mobileViewportLocked && (showInlineProMaxAnnouncement ? "min-h-[calc(100dvh-53px)]" : "min-h-[calc(100dvh-95px)]"),
+            isMobile && mobileViewportLocked && (showInlineProMaxAnnouncement
+              ? "flex !h-[calc(100dvh-53px)] !max-h-[calc(100dvh-53px)] !min-h-[calc(100dvh-53px)] shrink-0 flex-col overflow-hidden !pb-2"
+              : "flex !h-[calc(100dvh-95px)] !max-h-[calc(100dvh-95px)] !min-h-[calc(100dvh-95px)] shrink-0 flex-col overflow-hidden !pb-2"),
           )}
           style={{ paddingInline: "var(--storefront-content-padding-x)" }}
         >
@@ -281,8 +282,8 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
         <footer
           data-testid="public-site-footer"
           className={cn(
-            "mt-auto w-full shrink-0 bg-transparent px-[var(--storefront-content-padding-x)] py-1.5 text-[11px] leading-none text-[#8c7a6b] md:fixed md:bottom-0 md:left-0 md:right-0 md:z-20 md:mt-0 md:flex md:h-[20px] md:w-full md:items-center md:bg-[#fbf7f1]/95 md:px-[20px] md:py-0 lg:px-[calc(var(--storefront-main-offset)+var(--storefront-content-padding-x))]",
-            isMobile && mobileViewportLocked && "py-1 text-[10px]",
+            "mt-auto w-full shrink-0 bg-transparent px-[var(--storefront-content-padding-x)] py-3 text-[11px] leading-none text-[#8c7a6b] md:fixed md:bottom-0 md:left-0 md:right-0 md:z-20 md:mt-0 md:flex md:h-[20px] md:w-full md:items-center md:bg-[#fbf7f1]/95 md:px-[20px] md:py-0 lg:px-[calc(var(--storefront-main-offset)+var(--storefront-content-padding-x))]",
+            isMobile && "mt-4 border-t border-orange-100/80 py-4 text-[11px]",
           )}
         >
           <div className="flex w-full flex-wrap items-center justify-between gap-2">

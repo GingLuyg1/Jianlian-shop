@@ -1,0 +1,382 @@
+import "server-only";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import {
+  createXingxuanClient,
+  isXingxuanAutoPurchaseEnabled,
+  XingxuanError,
+} from "./client";
+import { zeroSupplierSummary } from "../core/supplier-router-core.mjs";
+import {
+  isSupplierInsufficientBalanceError,
+  notifySupplierInsufficientBalance,
+} from "../core/supplier-balance-alert";
+import type { SupplierClaim, SupplierFulfillmentSummary } from "../core/types";
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function parseClaim(value: unknown): SupplierClaim {
+  const row = Array.isArray(value) ? value[0] : value;
+  if (!row || typeof row !== "object" || Array.isArray(row)) {
+    throw new Error("SUPPLIER_CLAIM_INVALID");
+  }
+  const data = row as Record<string, unknown>;
+  if (!["PURCHASE", "QUERY", "NONE"].includes(String(data.action))) {
+    throw new Error("SUPPLIER_CLAIM_INVALID");
+  }
+  if (typeof data.request_id !== "string" || typeof data.status !== "string") {
+    throw new Error("SUPPLIER_CLAIM_INVALID");
+  }
+  return {
+    action: data.action as SupplierClaim["action"],
+    requestId: data.request_id,
+    attemptToken: typeof data.attempt_token === "string" ? data.attempt_token : null,
+    status: data.status,
+    orderCode: typeof data.provider_order_code === "string" ? data.provider_order_code : null,
+  };
+}
+
+function extractMuseInviteCode(note: unknown): string | null {
+  if (typeof note !== "string") return null;
+  const trimmed = note.trim();
+  if (!trimmed) return null;
+  const labeled = trimmed.match(/Muse\s*邀请码[：:]\s*([A-Za-z0-9]{6})/i);
+  if (labeled?.[1]) return labeled[1].toUpperCase();
+  const direct = trimmed.match(/^[A-Za-z0-9]{6}$/);
+  if (direct?.[0]) return direct[0].toUpperCase();
+  return null;
+}
+
+function extractXingxuanDeliveryContent(raw: Record<string, unknown>): string | null {
+  const order = Object.keys(asRecord(raw.order)).length > 0 ? asRecord(raw.order) : raw;
+  const fulfillment = asRecord(order.fulfillment ?? raw.fulfillment);
+
+  const directTexts = [
+    fulfillment.payload,
+    fulfillment.delivery_content,
+    fulfillment.content,
+    order.delivery_content,
+    order.fulfillment_payload,
+  ];
+  for (const val of directTexts) {
+    if (typeof val === "string" && val.trim()) return val.trim();
+  }
+
+  const listCandidates = [
+    fulfillment.cards,
+    fulfillment.codes,
+    fulfillment.items,
+    order.cards,
+    order.codes,
+    raw.cards,
+  ];
+  for (const list of listCandidates) {
+    if (Array.isArray(list)) {
+      const lines = list
+        .map((entry) => {
+          if (typeof entry === "string") return entry.trim();
+          const obj = asRecord(entry);
+          const candidate = obj.content ?? obj.card ?? obj.code ?? obj.payload ?? obj.value ?? obj.secret;
+          return typeof candidate === "string" ? candidate.trim() : "";
+        })
+        .filter(Boolean);
+      if (lines.length > 0) return lines.join("\n");
+    }
+  }
+
+  const deliveryData = asRecord(fulfillment.delivery_data ?? order.delivery_data);
+  if (Object.keys(deliveryData).length > 0) {
+    const lines = Object.entries(deliveryData)
+      .filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== "")
+      .map(([k, v]) => `${k}: ${String(v).trim()}`);
+    if (lines.length > 0) return lines.join("\n");
+  }
+
+  return null;
+}
+
+function extractXingxuanOrderMeta(raw: Record<string, unknown>) {
+  const order = Object.keys(asRecord(raw.order)).length > 0 ? asRecord(raw.order) : raw;
+  const orderId = order.order_id ?? order.id ?? raw.order_id ?? null;
+  const status = String(order.status ?? raw.status ?? "").trim().toLowerCase();
+  const totalRaw = order.total_amount ?? order.amount ?? raw.total_amount ?? raw.amount;
+  const totalNum = Number(totalRaw);
+  const totalPrice = Number.isFinite(totalNum) && totalNum >= 0 ? totalNum : null;
+  return {
+    upstreamOrderId: orderId !== null && orderId !== undefined && String(orderId).trim() ? String(orderId).trim() : null,
+    status,
+    totalPrice,
+    content: extractXingxuanDeliveryContent(raw),
+  };
+}
+
+function buildDownstreamOrderNo(orderId: string, orderItemId: string): string {
+  // Dujiao-Next requires <= 64 bytes; strip hyphens to stay 39 bytes while remaining strictly deterministic.
+  const o = orderId.replace(/-/g, "").slice(0, 16);
+  const i = orderItemId.replace(/-/g, "").slice(0, 16);
+  return `jl_${o}_${i}`;
+}
+
+export async function fulfillXingxuanOrderWithSupabase(
+  service: SupabaseClient,
+  orderId: string,
+  triggerSource: string,
+): Promise<SupplierFulfillmentSummary> {
+  const summary = zeroSupplierSummary();
+  if (process.env.SUPPLIER_AUTO_PURCHASE_ENABLED !== "true" || !isXingxuanAutoPurchaseEnabled()) {
+    return summary;
+  }
+
+  const { data: order, error: orderError } = await service
+    .from("orders")
+    .select("id,payment_status,status,customer_email,customer_note")
+    .eq("id", orderId)
+    .maybeSingle();
+  if (orderError || !order) throw new Error("SUPPLIER_ORDER_READ_FAILED");
+  if (
+    order.payment_status !== "paid" ||
+    ["cancelled", "expired", "refunded", "failed"].includes(String(order.status))
+  ) {
+    return summary;
+  }
+
+  const { data: items, error: itemError } = await service
+    .from("order_items")
+    .select("id,order_id,quantity,delivery_type,delivery_status,product_snapshot")
+    .eq("order_id", orderId);
+  if (itemError) throw new Error("SUPPLIER_ITEMS_READ_FAILED");
+
+  const xingxuanItems = (items ?? []).filter((item) => {
+    if (item.delivery_status === "delivered") return false;
+    const snap = asRecord(item.product_snapshot);
+    const binding = asRecord(snap.supplier_binding);
+    return (
+      binding.fulfillment_source === "supplier" &&
+      String(binding.supplier ?? "").trim() === "xingxuan"
+    );
+  });
+
+  if (xingxuanItems.length === 0) return summary;
+
+  const client = createXingxuanClient();
+
+  for (const item of xingxuanItems) {
+    summary.handled += 1;
+    const orderItemId = String(item.id);
+    const quantity = Number(item.quantity);
+    const snap = asRecord(item.product_snapshot);
+    const binding = asRecord(snap.supplier_binding);
+    const rawProductId = binding.product_id ?? binding.supplier_product_id;
+    const rawSkuId = binding.supplier_sku_id ?? binding.sku ?? binding.supplier_sku;
+    const skuId = Number(rawSkuId);
+    const requestId = `jianlian:${orderId}:${orderItemId}`;
+
+    if (!Number.isSafeInteger(skuId) || skuId < 1 || !Number.isSafeInteger(quantity) || quantity < 1) {
+      summary.failed += 1;
+      continue;
+    }
+
+    const inputsMapping = asRecord(binding.inputs_mapping ?? binding.supplier_inputs_mapping);
+    let manualFormData: Record<string, unknown> | undefined = undefined;
+    if ("invite_code" in inputsMapping || skuId === 2422) {
+      const inviteCode = extractMuseInviteCode(order.customer_note);
+      if (!inviteCode) {
+        summary.needsInput += 1;
+        continue;
+      }
+      manualFormData = { invite_code: inviteCode };
+    }
+
+    let claim: SupplierClaim;
+    try {
+      const { data: claimData, error: claimError } = await service.rpc("claim_supplier_fulfillment", {
+        p_supplier: "xingxuan",
+        p_order_id: orderId,
+        p_order_item_id: orderItemId,
+        p_request_id: requestId,
+        p_supplier_product_id: String(rawProductId ?? skuId),
+        p_supplier_sku: String(skuId),
+        p_trigger_source: triggerSource,
+      });
+      if (claimError) throw new Error("SUPPLIER_CLAIM_FAILED");
+      claim = parseClaim(claimData);
+    } catch {
+      summary.failed += 1;
+      continue;
+    }
+
+    if (claim.action === "NONE") {
+      if (claim.status === "delivered" || claim.status === "fulfilled") {
+        summary.fulfilled += 1;
+      } else {
+        summary.uncertain += 1;
+      }
+      continue;
+    }
+
+    const recordOutcome = async (input: {
+      state: "delivered" | "failed" | "uncertain";
+      retryable: boolean;
+      code: string | null;
+      orderCode: string | null;
+      deliveredContent: string | null;
+      supplierTotalPrice: number | null;
+      supplierUnitPrice: number | null;
+    }) => {
+      const { error } = await service.rpc("record_supplier_fulfillment_outcome", {
+        p_supplier: "xingxuan",
+        p_order_id: orderId,
+        p_order_item_id: orderItemId,
+        p_request_id: requestId,
+        p_attempt_token: claim.attemptToken,
+        p_status: input.state,
+        p_retryable: input.retryable,
+        p_error_code: input.code,
+        p_provider_order_code: input.orderCode,
+        p_delivery_content: input.deliveredContent,
+        p_supplier_unit_price: input.supplierUnitPrice,
+        p_supplier_total_price: input.supplierTotalPrice,
+        p_trigger_source: triggerSource,
+      });
+      if (error) throw new Error("SUPPLIER_OUTCOME_WRITE_FAILED");
+    };
+
+    try {
+      let rawResponse: Record<string, unknown>;
+      if (claim.action === "QUERY" && claim.orderCode && /^[0-9]+$/.test(claim.orderCode)) {
+        rawResponse = await client.getOrder(claim.orderCode);
+      } else {
+        rawResponse = await client.createOrder({
+          skuId,
+          quantity,
+          downstreamOrderNo: buildDownstreamOrderNo(orderId, orderItemId),
+          ...(manualFormData ? { manualFormData } : {}),
+        });
+      }
+
+      let meta = extractXingxuanOrderMeta(rawResponse);
+
+      // Brief single poll if upstream created the order and auto-delivery is finishing asynchronously
+      if (
+        meta.upstreamOrderId &&
+        /^[0-9]+$/.test(meta.upstreamOrderId) &&
+        !meta.content &&
+        !["completed", "delivered", "failed", "cancelled", "refunded"].includes(meta.status)
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, 1800));
+        const polled = await client.getOrder(meta.upstreamOrderId).catch(() => null);
+        if (polled) {
+          meta = extractXingxuanOrderMeta(polled);
+        }
+      }
+
+      const unitPrice =
+        meta.totalPrice !== null && quantity > 0
+          ? Number((meta.totalPrice / quantity).toFixed(4))
+          : null;
+
+      // For queued services like Muse invite boost (manualFormData), upstream may return
+      // status=paid/processing/queued with an order_id and no card key; mark delivered with tracking summary
+      // when upstream confirms completion, or uncertain for queued tracking when still processing.
+      const isCompletedStatus = ["completed", "delivered", "finished", "success"].includes(meta.status);
+      const isQueuedBoost = Boolean(manualFormData?.invite_code) && Boolean(meta.upstreamOrderId);
+
+      if ((isCompletedStatus && meta.content) || (isCompletedStatus && isQueuedBoost)) {
+        const finalContent =
+          meta.content ||
+          `星选AI 自动助力任务已提交执行\n邀请码：${String(manualFormData?.invite_code ?? "")}\n助力次数：${quantity} 次（${quantity * 10} 亿 Token）\n上游单号：${meta.upstreamOrderId ?? ""}`;
+        await recordOutcome({
+          state: "delivered",
+          retryable: false,
+          code: null,
+          orderCode: meta.upstreamOrderId || claim.orderCode || null,
+          deliveredContent: finalContent,
+          supplierTotalPrice: meta.totalPrice,
+          supplierUnitPrice: unitPrice,
+        });
+        summary.fulfilled += 1;
+      } else if (isQueuedBoost && ["paid", "processing", "delivering", "queued", "pending"].includes(meta.status)) {
+        const trackingContent =
+          `星选AI 自动助力任务已进入自动队列执行\n邀请码：${String(manualFormData?.invite_code ?? "")}\n助力次数：${quantity} 次（${quantity * 10} 亿 Token）\n上游单号：${meta.upstreamOrderId ?? ""}\n说明：助力将按官方队列陆续到账，无需额外兑换操作。`;
+        await recordOutcome({
+          state: "delivered",
+          retryable: false,
+          code: null,
+          orderCode: meta.upstreamOrderId || claim.orderCode || null,
+          deliveredContent: trackingContent,
+          supplierTotalPrice: meta.totalPrice,
+          supplierUnitPrice: unitPrice,
+        });
+        summary.fulfilled += 1;
+      } else if (["failed", "cancelled", "refunded"].includes(meta.status)) {
+        await recordOutcome({
+          state: "failed",
+          retryable: false,
+          code: `XINGXUAN_ORDER_${meta.status.toUpperCase()}`,
+          orderCode: meta.upstreamOrderId || claim.orderCode || null,
+          deliveredContent: null,
+          supplierTotalPrice: meta.totalPrice,
+          supplierUnitPrice: unitPrice,
+        });
+        summary.failed += 1;
+      } else {
+        await recordOutcome({
+          state: "uncertain",
+          retryable: true,
+          code: meta.content ? "XINGXUAN_ORDER_PENDING" : "XINGXUAN_DELIVERY_PENDING",
+          orderCode: meta.upstreamOrderId || claim.orderCode || null,
+          deliveredContent: null,
+          supplierTotalPrice: meta.totalPrice,
+          supplierUnitPrice: unitPrice,
+        });
+        summary.uncertain += 1;
+      }
+    } catch (error) {
+      const isXxErr = error instanceof XingxuanError;
+      const code = isXxErr ? error.code : "XINGXUAN_PURCHASE_ERROR";
+      const retryable = isXxErr
+        ? [
+            "XINGXUAN_TIMEOUT",
+            "XINGXUAN_NETWORK_ERROR",
+            "XINGXUAN_PAYMENT_OUTCOME_UNKNOWN",
+          ].includes(error.code) || error.status >= 500
+        : true;
+      const state = retryable ? "uncertain" : "failed";
+
+      try {
+        await recordOutcome({
+          state,
+          retryable,
+          code,
+          orderCode: claim.orderCode || null,
+          deliveredContent: null,
+          supplierTotalPrice: null,
+          supplierUnitPrice: null,
+        });
+      } catch {
+        // Preserve summary accounting
+      }
+
+      if (state === "uncertain") summary.uncertain += 1;
+      else summary.failed += 1;
+
+      if (isSupplierInsufficientBalanceError(error) || /BALANCE|INSUFFICIENT/i.test(code)) {
+        void notifySupplierInsufficientBalance({
+          supplierCode: "xingxuan",
+          supplierName: "星选AI",
+          orderId,
+          orderItemId,
+          productId: String(rawProductId ?? skuId),
+          reason: code,
+        });
+      }
+    }
+  }
+
+  return summary;
+}

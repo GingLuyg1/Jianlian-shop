@@ -807,81 +807,145 @@ export default function AllProductsContent() {
                     className={isMobile ? undefined : "catalog-enter-item"}
                     style={isMobile ? undefined : { animationDelay: `${Math.min(index * 28, 280)}ms` }}
                   >
-                    <button
-                      type="button"
-                      onMouseEnter={() => {
-                        setHoveredProductId(product.id);
-                        rememberProductCardPreview(product);
-                      }}
-                      onMouseLeave={() => setHoveredProductId((prev) => (prev === product.id ? "" : prev))}
-                      onFocus={() => {
-                        setHoveredProductId(product.id);
-                        rememberProductCardPreview(product);
-                      }}
-                      onBlur={() => setHoveredProductId((prev) => (prev === product.id ? "" : prev))}
-                      onClick={() => handleOpenProduct(product)}
-                      className="group flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-white px-3.5 py-3 text-left transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-[1px] hover:border-orange-300/80 hover:shadow-[0_10px_24px_-14px_rgba(169,103,52,0.28)]"
-                    >
-                      <div className="flex min-w-0 flex-1 items-center gap-3">
-                        <img
-                          src={imageSrc}
-                          alt={product.name}
-                          width={44}
-                          height={44}
-                          loading={index < 10 ? "eager" : "lazy"}
-                          decoding="async"
-                          onError={(event) => setProductImageFallback(event.currentTarget)}
-                          className="h-11 w-11 shrink-0 rounded-xl border border-orange-100/80 bg-white object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
-                            <span className="shrink-0 rounded-md bg-orange-50 px-1.5 py-0.5 text-[10px] font-bold text-[#c85e22]">
+                    {isMobile ? (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenProduct(product)}
+                        className="group flex w-full flex-col rounded-xl border border-[#efe2d5] bg-white px-2.5 py-2 text-left shadow-[0_1px_6px_-2px_rgba(91,62,38,0.12)] transition-all active:scale-[0.99]"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <img
+                            src={imageSrc}
+                            alt={product.name}
+                            width={38}
+                            height={38}
+                            loading={index < 10 ? "eager" : "lazy"}
+                            decoding="async"
+                            onError={(event) => setProductImageFallback(event.currentTarget)}
+                            className="h-[38px] w-[38px] shrink-0 rounded-xl border border-orange-100/80 bg-white object-cover"
+                          />
+                          <div className="min-w-0 flex-1 text-left">
+                            <div className="min-w-0 text-[13.5px] font-bold leading-tight text-slate-900">
+                              <HoverMarqueeText text={product.name} autoScroll enabled={isMobile} />
+                            </div>
+                            {cleanDesc ? (
+                              <HoverMarqueeText
+                                text={cleanDesc}
+                                autoScroll
+                                enabled={isMobile}
+                                className="mt-0.5 text-[11px] leading-tight text-slate-500"
+                              />
+                            ) : null}
+                          </div>
+                        </div>
+                        <div className="mt-1.5 flex items-center justify-between gap-1.5 border-t border-orange-100/70 pt-1.5">
+                          <div className="flex flex-wrap items-center gap-1">
+                            <span className="inline-flex items-center rounded-md bg-orange-50 px-1.5 py-0.5 text-[10px] font-bold text-[#c85e22]">
                               {badge}
                             </span>
-                            <HoverMarqueeText
-                              text={product.name}
-                              hovered={hoveredProductId === product.id}
-                              autoScroll={isMobile}
-                              className="text-sm font-bold text-slate-900"
-                            />
+                            {settings.show_stock ? (
+                              <span
+                                className={cn(
+                                  "inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10.5px] font-semibold",
+                                  stockDisplay.badgeClassName
+                                )}
+                              >
+                                {stockDisplay.label}
+                              </span>
+                            ) : null}
+                            {!hideSalesBadge ? (
+                              <span className="inline-flex items-center rounded-full bg-orange-50/90 px-1.5 py-0.5 text-[10.5px] font-semibold text-[#9a552b] ring-1 ring-inset ring-orange-200/60">
+                                销量 {salesCount}
+                              </span>
+                            ) : null}
                           </div>
-                          {cleanDesc ? (
-                            <HoverMarqueeText
-                              text={cleanDesc}
-                              hovered={hoveredProductId === product.id}
-                              autoScroll={isMobile}
-                              className="mt-1 text-xs text-slate-500"
-                            />
-                          ) : null}
-                        </div>
-                      </div>
-
-                      <div className="flex shrink-0 items-center gap-2">
-                        {settings.show_stock ? (
                           <span
                             className={cn(
-                              "hidden rounded-full border px-2 py-0.5 text-[11px] font-semibold sm:inline-flex",
-                              stockDisplay.badgeClassName
+                              "shrink-0 text-[14px] font-extrabold tracking-tight",
+                              hasStock ? "text-slate-950" : "text-slate-400"
                             )}
                           >
-                            {stockDisplay.label}
+                            {hasStock ? priceText : "暂无库存"}
                           </span>
-                        ) : null}
-                        {!hideSalesBadge ? (
-                          <span className="hidden rounded-full bg-orange-50 px-2 py-0.5 text-[11px] font-semibold text-[#9a552b] md:inline-flex">
-                            销量 {salesCount}
+                        </div>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onMouseEnter={() => {
+                          setHoveredProductId(product.id);
+                          rememberProductCardPreview(product);
+                        }}
+                        onMouseLeave={() => setHoveredProductId((prev) => (prev === product.id ? "" : prev))}
+                        onFocus={() => {
+                          setHoveredProductId(product.id);
+                          rememberProductCardPreview(product);
+                        }}
+                        onBlur={() => setHoveredProductId((prev) => (prev === product.id ? "" : prev))}
+                        onClick={() => handleOpenProduct(product)}
+                        className="group flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-white px-3.5 py-3 text-left transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-[1px] hover:border-orange-300/80 hover:shadow-[0_10px_24px_-14px_rgba(169,103,52,0.28)]"
+                      >
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                          <img
+                            src={imageSrc}
+                            alt={product.name}
+                            width={44}
+                            height={44}
+                            loading={index < 10 ? "eager" : "lazy"}
+                            decoding="async"
+                            onError={(event) => setProductImageFallback(event.currentTarget)}
+                            className="h-11 w-11 shrink-0 rounded-xl border border-orange-100/80 bg-white object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="shrink-0 rounded-md bg-orange-50 px-1.5 py-0.5 text-[10px] font-bold text-[#c85e22]">
+                                {badge}
+                              </span>
+                              <HoverMarqueeText
+                                text={product.name}
+                                hovered={hoveredProductId === product.id}
+                                autoScroll={false}
+                                className="text-sm font-bold text-slate-900"
+                              />
+                            </div>
+                            {cleanDesc ? (
+                              <HoverMarqueeText
+                                text={cleanDesc}
+                                hovered={hoveredProductId === product.id}
+                                autoScroll={false}
+                                className="mt-1 text-xs text-slate-500"
+                              />
+                            ) : null}
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-2">
+                          {settings.show_stock ? (
+                            <span
+                              className={cn(
+                                "hidden rounded-full border px-2 py-0.5 text-[11px] font-semibold sm:inline-flex",
+                                stockDisplay.badgeClassName
+                              )}
+                            >
+                              {stockDisplay.label}
+                            </span>
+                          ) : null}
+                          {!hideSalesBadge ? (
+                            <span className="hidden rounded-full bg-orange-50 px-2 py-0.5 text-[11px] font-semibold text-[#9a552b] md:inline-flex">
+                              销量 {salesCount}
+                            </span>
+                          ) : null}
+                          <span
+                            className={cn(
+                              "min-w-[80px] text-right text-sm font-extrabold",
+                              hasStock ? "text-slate-950" : "text-slate-400"
+                            )}
+                          >
+                            {hasStock ? priceText : "暂无库存"}
                           </span>
-                        ) : null}
-                        <span
-                          className={cn(
-                            "min-w-[80px] text-right text-sm font-extrabold",
-                            hasStock ? "text-slate-950" : "text-slate-400"
-                          )}
-                        >
-                          {hasStock ? priceText : "暂无库存"}
-                        </span>
-                      </div>
-                    </button>
+                        </div>
+                      </button>
+                    )}
                   </div>
                 );
               })}

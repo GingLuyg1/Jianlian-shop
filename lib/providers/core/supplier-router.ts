@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { fulfillDajuOrderWithSupabase } from "../daju/fulfillment";
 import { fulfillDidipifaOrderWithSupabase } from "../didipifa/fulfillment";
 import { fulfillKuajingZyOrderWithSupabase } from "../kuajingzy/fulfillment";
+import { fulfillXingxuanOrderWithSupabase } from "../xingxuan/fulfillment";
 import { fulfillBitrefillLiveOrderWithSupabase } from "../bitrefill/live-fulfillment";
 import { getBitrefillPinHandler } from "../bitrefill/pin-runtime.mjs";
 import { ensureBitrefillProductionRuntime } from "../bitrefill/production-server";
@@ -23,6 +24,7 @@ const SUPPLIER_REGISTRY: Readonly<Record<string, SupplierFulfillmentHandler>> = 
   daju: fulfillDajuOrderWithSupabase,
   didipifa: fulfillDidipifaOrderWithSupabase,
   kuajingzy: fulfillKuajingZyOrderWithSupabase,
+  xingxuan: fulfillXingxuanOrderWithSupabase,
 };
 
 export { collectFrozenSupplierCodes } from "./supplier-router-core.mjs";
