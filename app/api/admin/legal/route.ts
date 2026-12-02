@@ -1,10 +1,11 @@
 ﻿import { NextResponse } from "next/server";
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
-import { getServerAdminContext } from "@/lib/auth/require-admin";
+import { getServerAdminContext, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { revalidateLegalDocumentsCache } from "@/lib/cache/cache-tags";
 import { classifyLegalDatabaseError, getLegalConstraintSummary } from "@/lib/legal/legal-error.mjs";
 import { hashLegalContent } from "@/lib/legal/legal-service";
+import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
 
@@ -79,7 +80,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const admin = await getServerAdminContext();
+  const admin = await getServerSuperAdminContext();
   if (!admin.ok) return json({ error: admin.message }, admin.status);
 
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
@@ -133,24 +134,23 @@ export async function POST(request: Request) {
     if (action === "publish") {
       const id = text(body?.id);
       const reason = text(body?.reason);
+      if (!id) return json({ error: "协议不存在" }, 404);
       if (!reason) return json({ error: "发布原因必须填写" }, 400);
-      const { data: doc, error: readError } = await admin.supabase.from("legal_documents").select("*").eq("id", id).maybeSingle();
-      if (readError) throw readError;
-      if (!doc) return json({ error: "协议不存在" }, 404);
-      if (doc.status !== "draft") return json({ error: "只有草稿可以发布为新版本" }, 409);
 
-      // These remain two writes. A fully atomic publish requires a separately reviewed transaction RPC.
-      const { error: archivePreviousError } = await admin.supabase
-        .from("legal_documents")
-        .update({ status: "archived", updated_at: new Date().toISOString() })
-        .eq("document_type", doc.document_type)
-        .eq("status", "published");
-      if (archivePreviousError) throw archivePreviousError;
+      const service = getSupabaseServiceRoleClient();
+      if (!service) return json({ error: "后台服务未配置协议发布权限" }, 503);
 
-      const { data, error } = await admin.supabase.from("legal_documents").update({ status: "published", published_at: new Date().toISOString(), published_by: admin.user.id, publish_reason: reason, effective_at: doc.effective_at ?? new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", id).eq("status", "draft").select("*").single();
+      const { data: publishedRows, error } = await service.rpc("publish_legal_document_atomic", {
+        p_document_id: id,
+        p_admin_id: admin.user.id,
+        p_reason: reason,
+      });
       if (error) throw error;
-      await writeAdminAuditLog({ request, admin: { id: admin.user.id, email: admin.user.email ?? null }, module: "settings", action: "legal_publish", targetType: "legal_document", targetId: id, targetLabel: data.title, result: "success", afterSummary: { document_type: data.document_type, version: data.version, reason } });
-      revalidateLegalCacheSafely("publish", data);
+      const data = Array.isArray(publishedRows) ? publishedRows[0] : publishedRows;
+      if (!data || typeof data !== "object") throw new Error("协议发布事务未返回结果");
+
+      await writeAdminAuditLog({ request, admin: { id: admin.user.id, email: admin.user.email ?? null }, module: "settings", action: "legal_publish", targetType: "legal_document", targetId: id, targetLabel: String(data.title ?? ""), result: "success", afterSummary: { document_type: data.document_type, version: data.version, reason } });
+      revalidateLegalCacheSafely("publish", data as Record<string, unknown>);
       return json({ document: data });
     }
 
