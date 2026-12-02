@@ -430,10 +430,13 @@ export async function listAdminOrders(
   if (options.attention === "auto_delivery_failed") {
     query = query
       .eq("attention_deliveries.delivery_status", "failed")
-      .eq("attention_deliveries.delivery_type", "automatic");
+      .in("attention_deliveries.delivery_type", ["automatic", "auto_delivery"]);
   }
   if (options.attention === "inventory_shortage") {
-    query = query.ilike("attention_deliveries.failure_reason", "%库存%");
+    query = query.or(
+      "failure_reason.ilike.%库存%,failure_reason.ilike.%inventory%",
+      { foreignTable: "attention_deliveries" }
+    );
   }
 
   const rawSearch = options.search?.trim() ?? "";
