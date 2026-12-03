@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { estimateExternalBuyerFee, onlineOrderPrincipal, isStrictPositiveCny, isOnlineCnyOverLimit } from "../../lib/payments/online-payment-policy.mjs";
+import { estimateExternalBuyerFee, onlineOrderPrincipal, isStrictPositiveCny, isOnlineCnyGrossOverLimit, isOnlineCnyOverLimit } from "../../lib/payments/online-payment-policy.mjs";
 import { providerAmountWithinLimits } from "../../lib/payments/provider-contracts.mjs";
 import { fixture, harness, loadTs } from "../helpers/payment-session-guard-harness.mjs";
 import * as crypto from "node:crypto";
@@ -28,6 +28,7 @@ for (const reason of ["disabled", "unconfigured"]) {
       crypto, "@/lib/payments/bep20-chain-logic.mjs": chainLogic,
       "@/lib/delivery/delivery-service": {}, "@/lib/payments/complete-payment-service": {},
       "@/lib/payments/payment-expiry.mjs": expiry,
+      "@/lib/payments/recharge-rate-service": {loadLatestRechargeDailyRate:async()=>null,deriveOrderUsdtRateFromMarket:()=>null},
       "@/lib/supabase/service-role": {getSupabaseServiceRoleClient:()=>service},
     }, undefined, {fetch:()=>{network++;throw Error("NETWORK_FORBIDDEN");}});
     await assert.rejects(() => module.createBep20PaymentSession("test-order", "test-user"), error =>
@@ -51,6 +52,7 @@ test("BEP20 large amount bypasses the fiat ceiling and reaches BEP20 config vali
     crypto, "@/lib/payments/bep20-chain-logic.mjs": chainLogic,
     "@/lib/delivery/delivery-service": {}, "@/lib/payments/complete-payment-service": {},
     "@/lib/payments/payment-expiry.mjs": expiry,
+    "@/lib/payments/recharge-rate-service": {loadLatestRechargeDailyRate:async()=>null,deriveOrderUsdtRateFromMarket:()=>null},
     "@/lib/supabase/service-role": {getSupabaseServiceRoleClient:()=>service},
   }, undefined, {fetch:()=>{network++;throw Error("NETWORK_FORBIDDEN");}});
   await assert.rejects(() => module.createBep20PaymentSession("test-order", "test-user"), error =>
@@ -96,9 +98,11 @@ for (const value of [-1, 0, NaN, Infinity, "-1", "1.001", 1.001, "1e3", {}, ""])
     assert.equal(estimateExternalBuyerFee(value), null);
   });
 }
-test("principal limit: 2000 allowed even when external cashier estimate exceeds 2000", () => {
-  assert.equal(isOnlineCnyOverLimit("2000.00"), false);
-  assert.equal(providerAmountWithinLimits(capability, {}, "2000.00"), true);
+test("gross online limit allows 485.44 principal but rejects a cashier total above 500", () => {
+  assert.equal(isOnlineCnyOverLimit("485.44"), false);
+  assert.equal(isOnlineCnyGrossOverLimit("485.44"), false);
+  assert.equal(providerAmountWithinLimits(capability, {}, "485.44"), true);
+  assert.equal(isOnlineCnyGrossOverLimit("485.45"), true);
   assert.equal(isOnlineCnyOverLimit("1000000.01"), true);
   assert.equal(providerAmountWithinLimits(capability, {}, "1000000.01"), false);
 });
@@ -135,16 +139,16 @@ for (const channel of ["alipay", "wechat"]) {
 test("both existing styled dialogs show exact customer-service copy; limit precedes create", () => {
   for (const path of ["components/account/AccountRechargeContent.tsx", "app/checkout/page.tsx"]) {
     const code = source(path);
-    assert.match(code, /2000/);
+    assert.match(code, /500/);
     assert.match(code, /联系客服/);
     assert.match(code, /<Dialog open=\{amountLimitDialogOpen\}/);
     assert.match(code, /openPublicSupport/);
     assert.doesNotMatch(code, /\b(?:alert|confirm)\(/);
   }
   const recharge = source("components/account/AccountRechargeContent.tsx");
-  assert.ok(recharge.indexOf("if (channelOverLimit)") < recharge.indexOf('fetch("/api/recharges",'));
+  assert.ok(recharge.indexOf("if (channelOverLimit)") < recharge.indexOf('fetchWithTimeout("/api/recharges",'));
   const checkout = source("app/checkout/page.tsx");
-  assert.ok(checkout.indexOf("if (paymentOverLimit)") < checkout.indexOf('fetch("/api/orders"'));
+  assert.ok(checkout.indexOf("if (paymentOverLimit)") < checkout.indexOf('fetchWithTimeout("/api/orders"'));
 });
 
 test("actual checkout submit handler opens the limit dialog with zero create calls", async () => {
@@ -165,6 +169,7 @@ test("actual checkout submit handler opens the limit dialog with zero create cal
     const productRow = {}, submitLoading=false, submissionGuardRef={current:{isActive:()=>false}},
       hasSku=false, selectedSku=null, isPurchasable=true, legalLoading=false,
       legalError=null, agreementsReady=true, confirmed=true, selectedPaymentUnavailable=false,
+      hasSelectedPaymentMethod=true, pendingBalanceOrder=null,
       paymentOverLimit=true;
     ${body}
     return submit;

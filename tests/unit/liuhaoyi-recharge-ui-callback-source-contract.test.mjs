@@ -17,7 +17,7 @@ test("UI explains the provider 3 percent charge without adding it to local amoun
   assert.match(paymentPage, /session\.providerExternalFeeDisclosure/);
   assert.match(checkout, /selectedPaymentChannel\.providerExternalFeeDisclosure/);
   assert.match(checkout, /<ExternalCashierFeeSummary principal=\{orderAmount\}/);
-  assert.match(checkout, /channel\.maximumAmount/);
+  assert.match(checkout, /isOnlineCnyGrossOverLimit/);
   assert.match(rechargeRoute, /summary\.fee !== 0 \|\| summary\.payableAmount !== summary\.amount/);
   assert.match(provider, /assertLiuhaoyiAmountBreakdown\(input\.requestedAmount, input\.feeAmount, input\.payableAmount\)/);
   assert.doesNotMatch(provider, /\*\s*1\.03|1\.03\s*\*/);
@@ -102,7 +102,9 @@ test("legacy Liuhaoyi QR field is normalized only for presentation and never wri
   assert.doesNotMatch(sessionService, /qr_code_url:\s*artifact\.qrCodeUrl/);
 });
 
-test("recharge TxHash fallback is restricted to USDT-BEP20", () => {
-  assert.match(paymentPage, /recharge\?\.channelCode === "usdt_bep20" && canTransfer/);
-  assert.match(paymentPage, /\{canSubmitRechargeTxHash \? \([\s\S]{0,220}TxHash fallback（可选）/);
+test("recharge TxHash fallback is restricted to supported USDT chain channels", () => {
+  assert.match(paymentPage, /const isUsdtChainRecharge = recharge\?\.channelCode === "usdt_bep20" \|\| isTrc20Recharge/);
+  assert.match(paymentPage, /const canSubmitRechargeTxHash = isUsdtChainRecharge && canTransfer/);
+  assert.match(paymentPage, /\{canSubmitRechargeTxHash \? \(/);
+  assert.match(paymentPage, /TxHash fallback（可选）/);
 });

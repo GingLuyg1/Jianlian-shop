@@ -130,11 +130,12 @@ test("¥100 的网站本金、零手续费、应付金额和 API money 均精确
   assert.match(getPaymentChannelValidationError({ channel: "alipay", provider: "liuhaoyi", currency: "CNY", feeRate: 0.03, minimumAmount: 1, maximumAmount: 2000, network: null }), /must not add a local Liuhaoyi fee/);
 });
 
-test("¥2000 及大额可以创建，超过开放上限在后端公共校验中拒绝", () => {
-  assert.equal(assertLiuhaoyiPaymentAmount("2000"), "2000.00");
-  assert.equal(assertLiuhaoyiPaymentAmount(2000), "2000.00");
-  assert.equal(isLiuhaoyiAmountOverLimit("1000000.01"), true);
-  assert.throws(() => assertLiuhaoyiPaymentAmount("1000000.01"), /最高支持|金额超限/);
+test("Liuhaoyi enforces the shared 500 CNY ceiling without rounding over-precision input", () => {
+  assert.equal(assertLiuhaoyiPaymentAmount("500"), "500.00");
+  assert.equal(assertLiuhaoyiPaymentAmount(500), "500.00");
+  assert.equal(isLiuhaoyiAmountOverLimit("500.01"), true);
+  assert.throws(() => assertLiuhaoyiPaymentAmount("500.01"), /最高支持|金额超限/);
+  assert.throws(() => assertLiuhaoyiPaymentAmount(1.001), /最多两位小数/);
 });
 
 test("金额不一致进入 reconciliation，验签失败和 Provider 失败不会标记 paid", () => {
@@ -189,9 +190,11 @@ test("已签名但 type 或 trade_status 不合法的回调不能进入完成流
 
 test("订单与充值均有服务端上限校验且复用统一 payment session", () => {
   const orders = source("app/api/orders/route.ts");
+  const paymentMethods = source("lib/payments/payment-methods.ts");
   const recharges = source("app/api/recharges/route.ts");
   const sessions = source("lib/payments/payment-session-service.ts");
-  assert.match(orders, /\["balance", "usdt_bep20", "alipay", "wechat_pay"\]/);
+  assert.match(paymentMethods, /"balance"[\s\S]*"alipay"[\s\S]*"alipay_invoice"[\s\S]*"wechat_pay"[\s\S]*"usdt_trc20"[\s\S]*"usdt_bep20"/);
+  assert.match(orders, /normalizePaymentMethod\(body\.payment_method \?\? body\.paymentMethod \?\? "balance"\)/);
   assert.match(orders, /paymentMethod === "wechat_pay" \? "wechat" : paymentMethod/);
   assert.match(orders, /assertLiuhaoyiPaymentAmount/);
   assert.match(recharges, /assertLiuhaoyiPaymentAmount/);
@@ -331,14 +334,13 @@ test("独立 liuhaoyi Provider 保留 generic_api 占位，并由兼容 Migratio
   assert.match(migration, /'\{maximum_amount\}'[\s\S]*'2000'/);
 });
 
-test("前端以渠道能力限制法币金额，balance 和 usdt_bep20 不套用法币上限", () => {
+test("前端以共享毛额政策限制法币金额，balance 和 USDT 不套用法币上限", () => {
   const checkout = source("app/checkout/page.tsx");
   const recharge = source("components/account/AccountRechargeContent.tsx");
   assert.match(checkout, /selectedPaymentChannel\?\.maximumAmount/);
-  assert.match(checkout, /orderAmount > paymentMaximum/);
+  assert.match(checkout, /isOnlineCnyGrossOverLimit/);
   assert.match(recharge, /selectedChannel\?\.maximumAmount/);
-  assert.match(recharge, /summary\.payableAmount > maximumAmount/);
-  assert.match(recharge, /Boolean\(summary && typeof maximumAmount/);
+  assert.match(recharge, /isOnlineCnyGrossOverLimit\(amountText, selectedChannel\?\.feeRate \?\? 0\)/);
   assert.equal(isLiuhaoyiPaymentMethod("balance") && isLiuhaoyiAmountOverLimit(5000), false);
   assert.equal(isLiuhaoyiPaymentMethod("usdt_bep20") && isLiuhaoyiAmountOverLimit(5000), false);
 });

@@ -12,6 +12,7 @@ import {
 } from "@/lib/payments/recharge-utils";
 import { getPaymentProviderCapabilities } from "@/lib/payments/providers";
 import { providerSupportsChannel } from "@/lib/payments/provider-contracts.mjs";
+import { ONLINE_CNY_MAXIMUM } from "@/lib/payments/online-payment-policy.mjs";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -73,7 +74,11 @@ export async function GET() {
         : Math.min(0.01, Math.max(channel.minimumAmount, capability.minimumAmount ?? 0));
       const normalizedMax = isUsdtChainChannel
         ? undefined
-        : Math.max(1000000, Math.min(channel.maximumAmount ?? capability.maximumAmount ?? Number.POSITIVE_INFINITY, capability.maximumAmount ?? Number.POSITIVE_INFINITY));
+        : Math.min(
+            ONLINE_CNY_MAXIMUM,
+            channel.maximumAmount ?? Number.POSITIVE_INFINITY,
+            capability.maximumAmount ?? Number.POSITIVE_INFINITY,
+          );
       return {
         ...channel,
         minimum_amount: normalizedMin,

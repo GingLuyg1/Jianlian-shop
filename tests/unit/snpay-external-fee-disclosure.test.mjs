@@ -73,6 +73,7 @@ async function publicChannels(rows) {
     "@/lib/payments/recharge-utils": utils,
     "@/lib/payments/providers": registry,
     "@/lib/payments/provider-contracts.mjs": contracts,
+    "@/lib/payments/online-payment-policy.mjs": onlinePolicy,
     "@/lib/supabase/server": {
       hasSupabaseServerConfig: () => true,
       getSupabaseServerClient: () => ({ from: (table) => {
@@ -153,6 +154,7 @@ function renderRecharge(channel, options = {}) {
     "@/components/ui/dialog": { Dialog: ({ open, children }) => open ? children : null,
       DialogContent: box, DialogHeader: box, DialogTitle: box },
     "@/components/ui/input": { Input: input },
+    "@/components/ui/MarqueePlaceholderInput": { MarqueePlaceholderInput: input },
     "@/lib/payments/channels": channels,
     "@/lib/payments/submit-payment-form.mjs": { submitPaymentForm: noNetwork },
     "@/lib/payments/recharge-expiry.mjs": expiry,

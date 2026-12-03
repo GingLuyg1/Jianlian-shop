@@ -28,6 +28,7 @@ test("order attention filters are enforced by the authenticated read API", () =>
   const page = file("app/admin/orders/page.tsx");
   const route = file("app/api/admin/orders/route.ts");
   const query = file("lib/orders/order-queries.ts");
+  const deliveryAttention = file("lib/orders/delivery-attention.ts");
   const adminQuery = query.slice(query.indexOf("export async function listAdminOrders"));
   for (const attention of ["pending_orders", "manual_delivery", "auto_delivery_failed", "inventory_shortage"]) {
     assert.match(page, new RegExp(attention));
@@ -38,10 +39,14 @@ test("order attention filters are enforced by the authenticated read API", () =>
   assert.match(adminQuery, /\.in\("status", \["paid", "processing"\]\)/);
   assert.match(adminQuery, /order_deliveries!inner/);
   assert.match(adminQuery, /attention_deliveries\.delivery_status", "pending"/);
-  assert.match(adminQuery, /delivery_type\.neq\.automatic,delivery_type\.is\.null/);
+  assert.match(adminQuery, /MANUAL_DELIVERY_POSTGREST_OR/);
+  assert.match(deliveryAttention, /delivery_type\.is\.null,delivery_type\.not\.in/);
   assert.match(adminQuery, /attention_deliveries\.delivery_status", "failed"/);
-  assert.match(adminQuery, /attention_deliveries\.delivery_type", "automatic"/);
-  assert.match(adminQuery, /attention_deliveries\.failure_reason", "%库存%"/);
+  assert.match(adminQuery, /AUTO_DELIVERY_TYPES/);
+  assert.match(deliveryAttention, /"automatic"[\s\S]*"auto_delivery"[\s\S]*"supplier_delivery"/);
+  assert.match(adminQuery, /INVENTORY_SHORTAGE_POSTGREST_OR/);
+  assert.match(deliveryAttention, /failure_reason\.ilike\.%库存%/);
+  assert.match(deliveryAttention, /failure_reason\.ilike\.%insufficient%/);
   assert.doesNotMatch(adminQuery, /\.limit\(5000\)/);
   assert.match(route, /未知的运营待办筛选条件/);
   assert.match(route, /status: 400/);
