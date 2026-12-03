@@ -3,6 +3,7 @@ import "./dashboard-v21.css";
 import { statusLabel } from '@/lib/admin/display-labels';
 import { fetchAdminTicketSummary, invalidateAdminTicketSummaryCache } from "@/lib/admin/ticket-summary-client";
 import {
+  countDistinctDeliveryAttentionOrders,
   isAutoDeliveryFailed,
   isInventoryShortageDelivery,
   isManualPendingDelivery,
@@ -756,15 +757,15 @@ async function loadDashboardData(sinceDate?: Date, options?: { skipReadiness?: b
     statusMetrics: [
       {
         label: "待处理订单",
-        value: orders ? orders.filter((order) => ["paid", "processing"].includes(order.status)).length : FAILED,
+        value: orders ? orders.filter((order) => order.payment_status === "paid" && ["paid", "processing"].includes(order.status)).length : FAILED,
         description: "已支付待处理",
-        href: "/admin/orders?status=paid",
+        href: "/admin/orders?attention=pending_orders",
         tone: "orange",
         change: "—",
       },
       {
         label: "待人工交付",
-        value: deliveries ? deliveries.filter(isManualPendingDelivery).length : NOT_CONNECTED,
+        value: deliveries ? countDistinctDeliveryAttentionOrders(deliveries, isManualPendingDelivery) : NOT_CONNECTED,
         description: "人工处理交付",
         href: "/admin/orders?attention=manual_delivery",
         tone: "orange",
@@ -799,10 +800,10 @@ async function loadDashboardData(sinceDate?: Date, options?: { skipReadiness?: b
     trend7,
     trend30,
     todos: [
-      { label: "待处理订单", value: orders ? orders.filter((order) => ["paid", "processing"].includes(order.status)).length : null, href: "/admin/orders?attention=pending_orders" },
-      { label: "待人工交付", value: deliveries ? deliveries.filter(isManualPendingDelivery).length : null, href: "/admin/orders?attention=manual_delivery" },
-      { label: "自动发货失败", value: deliveries ? deliveries.filter(isAutoDeliveryFailed).length : null, href: "/admin/orders?attention=auto_delivery_failed" },
-      { label: "库存不足订单", value: deliveries ? deliveries.filter(isInventoryShortageDelivery).length : null, href: "/admin/orders?attention=inventory_shortage" },
+      { label: "待处理订单", value: orders ? orders.filter((order) => order.payment_status === "paid" && ["paid", "processing"].includes(order.status)).length : null, href: "/admin/orders?attention=pending_orders" },
+      { label: "待人工交付", value: deliveries ? countDistinctDeliveryAttentionOrders(deliveries, isManualPendingDelivery) : null, href: "/admin/orders?attention=manual_delivery" },
+      { label: "自动发货失败", value: deliveries ? countDistinctDeliveryAttentionOrders(deliveries, isAutoDeliveryFailed) : null, href: "/admin/orders?attention=auto_delivery_failed" },
+      { label: "库存不足订单", value: deliveries ? countDistinctDeliveryAttentionOrders(deliveries, isInventoryShortageDelivery) : null, href: "/admin/orders?attention=inventory_shortage" },
       { label: "支付回调失败", value: callbacks ? callbacks.filter(isDashboardPaymentCallbackException).length : null, href: "/admin/payments?view=callbacks&attention=failed" },
       { label: "对账异常", value: reconciliations ? reconciliations.filter(isDashboardPaymentReconciliationException).length : null, href: "/admin/payments?view=reconciliations&attention=failed" },
       { label: "待处理充值", value: recharges ? recharges.filter((row) => requiresRechargeAdminAttention(row as Record<string, unknown>)).length : null, href: "/admin/recharges?view=review" },

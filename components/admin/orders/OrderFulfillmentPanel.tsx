@@ -31,6 +31,8 @@ function formatDate(value: string | null | undefined) {
 
 function statusClass(status: string) {
   if (status === "delivered" || status === "not_required") return "border-emerald-200 bg-emerald-50 text-emerald-700";
+  if (status === "refunded_closed") return "border-violet-200 bg-violet-50 text-violet-700";
+  if (status === "closed" || status === "cancelled") return "border-slate-200 bg-slate-100 text-slate-600";
   if (status === "failed") return "border-red-200 bg-red-50 text-red-700";
   if (status === "processing") return "border-blue-200 bg-blue-50 text-blue-700";
   return "border-amber-200 bg-amber-50 text-amber-700";
@@ -56,6 +58,27 @@ export default function OrderFulfillmentPanel({
     [order.order_deliveries, order.order_items]
   );
   const aggregateStatus = computeOrderFulfillmentStatus(summaries);
+  const isRefundedOrder = order.status === "refunded" || order.payment_status === "refunded";
+  const isCancelledOrder = order.status === "cancelled";
+  const isExpiredOrder = order.status === "expired";
+  const isTerminalClosedOrder = isRefundedOrder || isCancelledOrder || isExpiredOrder;
+  const closedBadgeTone = isRefundedOrder ? "refunded_closed" : "closed";
+  const closedAggregateLabel = isRefundedOrder
+    ? aggregateStatus === "delivered"
+      ? "已完成（已退款）"
+      : "已退款关闭"
+    : isCancelledOrder
+      ? "已取消关闭"
+      : isExpiredOrder
+        ? "已过期关闭"
+        : null;
+  const closedItemLabel = isRefundedOrder
+    ? "已退款关闭"
+    : isCancelledOrder
+      ? "已取消"
+      : isExpiredOrder
+        ? "已过期关闭"
+        : null;
   const isOrderDeliverable =
     order.payment_status === "paid" &&
     !["cancelled", "expired", "refunded", "failed"].includes(order.status);
@@ -190,8 +213,11 @@ export default function OrderFulfillmentPanel({
               {retryingAuto ? "自动发货重试中..." : "重试自动发货"}
             </Button>
           ) : null}
-          <Badge variant="outline" className={statusClass(aggregateStatus)}>
-            {getOrderFulfillmentStatusLabel(aggregateStatus)}
+          <Badge
+            variant="outline"
+            className={statusClass(isTerminalClosedOrder ? closedBadgeTone : aggregateStatus)}
+          >
+            {closedAggregateLabel ?? getOrderFulfillmentStatusLabel(aggregateStatus)}
           </Badge>
         </div>
       </div>
@@ -214,20 +240,32 @@ export default function OrderFulfillmentPanel({
             {summaries.map((item) => {
               const rawItem = (order.order_items ?? []).find((entry) => entry.id === item.itemId);
               const completed = item.deliveryStatus === "delivered" || item.deliveryStatus === "not_required";
+              const itemClosed = !completed && isTerminalClosedOrder;
               return (
                 <tr key={item.itemId} className="border-t align-middle">
                   <td className="px-4 py-3 font-medium text-slate-900">{item.productName}</td>
                   <td className="px-3 py-3">{item.quantity}</td>
                   <td className="px-3 py-3">{getOrderItemDeliveryTypeLabel(item.deliveryType)}</td>
                   <td className="px-3 py-3">
-                    <Badge variant="outline" className={statusClass(item.deliveryStatus)}>
-                      {getOrderItemDeliveryStatusLabel(item.deliveryStatus, item.deliveryType)}
+                    <Badge
+                      variant="outline"
+                      className={statusClass(itemClosed ? closedBadgeTone : item.deliveryStatus)}
+                    >
+                      {itemClosed && closedItemLabel
+                        ? closedItemLabel
+                        : getOrderItemDeliveryStatusLabel(item.deliveryStatus, item.deliveryType)}
                     </Badge>
                   </td>
                   <td className="px-3 py-3">{item.deliveredQuantity}</td>
-                  <td className="px-3 py-3">{item.pendingQuantity}</td>
+                  <td className="px-3 py-3">{itemClosed ? 0 : item.pendingQuantity}</td>
                   <td className="px-3 py-3">{formatDate(item.deliveredAt)}</td>
-                  <td className="px-3 py-3 text-slate-500">{item.failureReason || "—"}</td>
+                  <td className="px-3 py-3 text-slate-500">
+                    {item.failureReason
+                      ? itemClosed
+                        ? `关闭前记录：${item.failureReason}`
+                        : item.failureReason
+                      : "—"}
+                  </td>
                   <td className="px-3 py-3 text-right">
                     {!completed && isOrderDeliverable && rawItem ? (
                       <Button
@@ -241,7 +279,9 @@ export default function OrderFulfillmentPanel({
                         手动发货
                       </Button>
                     ) : (
-                      <span className="text-xs text-slate-400">{completed ? "已完成" : "—"}</span>
+                      <span className="text-xs text-slate-400">
+                        {completed ? "已完成" : itemClosed ? "无需处理" : "—"}
+                      </span>
                     )}
                   </td>
                 </tr>

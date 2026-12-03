@@ -1,5 +1,6 @@
 ﻿import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  ACTIVE_DELIVERY_ATTENTION_ORDER_STATUSES,
   AUTO_DELIVERY_TYPES,
   INVENTORY_SHORTAGE_POSTGREST_OR,
   MANUAL_DELIVERY_POSTGREST_OR,
@@ -413,7 +414,7 @@ export async function listAdminOrders(
   let query = supabase.from("orders").select(select, { count: "exact" });
 
   if (options.attention === "pending_orders") {
-    query = query.in("status", ["paid", "processing"]);
+    query = query.eq("payment_status", "paid").in("status", ["paid", "processing"]);
   }
   if (options.status && options.status !== "all") {
     query = options.status === "completed" ? query.in("status", ["completed", "delivered"]) : query.eq("status", options.status);
@@ -429,16 +430,24 @@ export async function listAdminOrders(
 
   if (options.attention === "manual_delivery") {
     query = query
+      .eq("payment_status", "paid")
+      .in("status", [...ACTIVE_DELIVERY_ATTENTION_ORDER_STATUSES])
       .eq("attention_deliveries.delivery_status", "pending")
       .or(MANUAL_DELIVERY_POSTGREST_OR, { foreignTable: "attention_deliveries" });
   }
   if (options.attention === "auto_delivery_failed") {
     query = query
+      .eq("payment_status", "paid")
+      .in("status", [...ACTIVE_DELIVERY_ATTENTION_ORDER_STATUSES])
       .eq("attention_deliveries.delivery_status", "failed")
       .in("attention_deliveries.delivery_type", [...AUTO_DELIVERY_TYPES]);
   }
   if (options.attention === "inventory_shortage") {
-    query = query.or(INVENTORY_SHORTAGE_POSTGREST_OR, { foreignTable: "attention_deliveries" });
+    query = query
+      .eq("payment_status", "paid")
+      .in("status", [...ACTIVE_DELIVERY_ATTENTION_ORDER_STATUSES])
+      .eq("attention_deliveries.delivery_status", "failed")
+      .or(INVENTORY_SHORTAGE_POSTGREST_OR, { foreignTable: "attention_deliveries" });
   }
 
   const rawSearch = options.search?.trim() ?? "";

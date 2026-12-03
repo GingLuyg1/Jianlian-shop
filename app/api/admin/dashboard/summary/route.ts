@@ -2,6 +2,12 @@ import { NextResponse } from "next/server";
 
 import { requireApiAdmin } from "@/lib/admin/api-auth";
 import {
+  getDashboardSummaryCache,
+  setDashboardSummaryCache,
+} from "@/lib/admin/dashboard-summary-cache";
+import {
+  ACTIVE_DELIVERY_ATTENTION_ORDER_STATUSES,
+  countDistinctDeliveryAttentionOrders,
   isAutoDeliveryFailed,
   isInventoryShortageDelivery,
   isManualPendingDelivery,
@@ -12,8 +18,6 @@ import { getAdminTicketCountsFast } from "@/lib/tickets/server";
 import { POSTGREST_PAGE_SIZE, selectAllPaginated } from "@/lib/supabase/paginated-select";
 
 export const dynamic = "force-dynamic";
-
-const CACHE_TTL_MS = 30_000;
 
 type DashboardCatalogItem = {
   id: string;
@@ -74,8 +78,6 @@ type DashboardFastSummaryPayload = {
   };
 };
 
-let summaryCache: { expiresAt: number; payload: DashboardFastSummaryPayload } | null = null;
-
 function shanghaiDayStartIso(offsetDays = 0): string {
   const now = new Date();
   const shanghaiStr = new Intl.DateTimeFormat("en-CA", {
@@ -103,8 +105,11 @@ export async function GET(request: Request) {
   if (!admin.ok) return admin.response;
 
   const forceRefresh = new URL(request.url).searchParams.get("refresh") === "1";
-  if (!forceRefresh && summaryCache && summaryCache.expiresAt > Date.now()) {
-    return NextResponse.json(summaryCache.payload, {
+  const cachedPayload = !forceRefresh
+    ? getDashboardSummaryCache<DashboardFastSummaryPayload>()
+    : null;
+  if (cachedPayload) {
+    return NextResponse.json(cachedPayload, {
       headers: { "Cache-Control": "no-store", "X-Dashboard-Cache": "HIT" },
     });
   }
@@ -184,15 +189,18 @@ export async function GET(request: Request) {
     service
       .from("orders")
       .select("id", { count: "exact", head: true })
+      .eq("payment_status", "paid")
       .in("status", ["paid", "processing"])
       .gte("created_at", thirtyDaysAgoIso),
     selectAllPaginated<Record<string, unknown>>(
       (from, to) =>
         service
           .from("order_deliveries")
-          .select("delivery_status,delivery_type,failure_reason")
+          .select("order_id,delivery_status,delivery_type,failure_reason,orders!inner(status,payment_status)")
           .gte("created_at", thirtyDaysAgoIso)
           .in("delivery_status", ["pending", "failed"])
+          .eq("orders.payment_status", "paid")
+          .in("orders.status", [...ACTIVE_DELIVERY_ATTENTION_ORDER_STATUSES])
           .order("created_at", { ascending: false })
           .range(from, to) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: { message?: string } | null }>,
       { pageSize: POSTGREST_PAGE_SIZE, maxRows: 10000 }
@@ -341,9 +349,9 @@ export async function GET(request: Request) {
   }
 
   const deliveries = deliveriesRes.rows;
-  const manualDelivery = deliveries.filter(isManualPendingDelivery).length;
-  const autoDeliveryFailed = deliveries.filter(isAutoDeliveryFailed).length;
-  const inventoryShortage = deliveries.filter(isInventoryShortageDelivery).length;
+  const manualDelivery = countDistinctDeliveryAttentionOrders(deliveries, isManualPendingDelivery);
+  const autoDeliveryFailed = countDistinctDeliveryAttentionOrders(deliveries, isAutoDeliveryFailed);
+  const inventoryShortage = countDistinctDeliveryAttentionOrders(deliveries, isInventoryShortageDelivery);
 
   const callbackFailed = callbacksRes.rows.filter((r) => {
     const sig = String(r.signature_result ?? "").toLowerCase();
@@ -416,7 +424,7 @@ export async function GET(request: Request) {
     },
   };
 
-  summaryCache = { expiresAt: Date.now() + CACHE_TTL_MS, payload };
+  setDashboardSummaryCache(payload);
 
   return NextResponse.json(payload, {
     headers: { "Cache-Control": "no-store", "X-Dashboard-Cache": "MISS" },

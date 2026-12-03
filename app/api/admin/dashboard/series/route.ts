@@ -6,6 +6,7 @@ import {
   DASHBOARD_PAYMENT_CHANNELS_SELECT,
   DASHBOARD_PAYMENT_RECONCILIATIONS_SELECT,
 } from "@/lib/admin/dashboard-payment-schema.mjs";
+import { ACTIVE_DELIVERY_ATTENTION_ORDER_STATUSES } from "@/lib/orders/delivery-attention";
 import { POSTGREST_PAGE_SIZE, selectAllPaginated } from "@/lib/supabase/paginated-select";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
@@ -127,8 +128,11 @@ export async function GET(request: Request) {
       (from, to) =>
         service
           .from("order_deliveries")
-          .select("id,delivery_status,delivery_type,failure_reason,created_at")
+          .select("id,order_id,delivery_status,delivery_type,failure_reason,created_at,orders!inner(status,payment_status)")
           .gte("created_at", thirtyDaysAgoIso)
+          .in("delivery_status", ["pending", "failed"])
+          .eq("orders.payment_status", "paid")
+          .in("orders.status", [...ACTIVE_DELIVERY_ATTENTION_ORDER_STATUSES])
           .order("created_at", { ascending: false })
           .range(from, to) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: { message?: string } | null }>,
       { pageSize: POSTGREST_PAGE_SIZE, maxRows: MAX_SERIES_ROWS }

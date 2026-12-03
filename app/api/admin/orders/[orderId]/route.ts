@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
+import { invalidateDashboardSummaryCache } from "@/lib/admin/dashboard-summary-cache";
 import { getServerAdminContext } from "@/lib/auth/require-admin";
 import { deliverDigitalOrder, getDeliveryErrorMessage } from "@/lib/delivery/delivery-service";
 import { sendEmail } from "@/lib/email/provider";
@@ -247,6 +248,8 @@ export async function PATCH(request: Request, context: RouteContext) {
       },
     });
 
+    invalidateDashboardSummaryCache();
+
     return NextResponse.json({
       order: data,
       warning_code: audit.ok ? null : "GENERAL_AUDIT_WRITE_FAILED",
@@ -468,6 +471,8 @@ export async function POST(request: Request, context: RouteContext) {
         },
       });
 
+      invalidateDashboardSummaryCache();
+
       return NextResponse.json({
         ok: true,
         order: refreshedOrder ?? {
@@ -518,6 +523,7 @@ export async function POST(request: Request, context: RouteContext) {
           request_id: result.requestId,
         },
       });
+      invalidateDashboardSummaryCache();
       return NextResponse.json({ result });
     }
     if (body?.action === "reconcile_daju_order") {
@@ -548,6 +554,7 @@ export async function POST(request: Request, context: RouteContext) {
           result: "success",
           afterSummary: { provider_order_code: result.orderCode, delivered_count: result.deliveredCount, request_id: result.requestId },
         });
+        invalidateDashboardSummaryCache();
         return NextResponse.json({
           ok: true,
           code: "DAJU_RECONCILIATION_COMPLETED",
@@ -612,6 +619,7 @@ export async function POST(request: Request, context: RouteContext) {
           result: "success",
           afterSummary: { delivered_count: result.delivered_count ?? 0 },
         });
+        invalidateDashboardSummaryCache();
         return NextResponse.json({ deliveredCount: result.delivered_count ?? 0, result });
       } catch (deliveryError) {
         const message = getDeliveryErrorMessage(deliveryError, "自动发货重试失败");
@@ -679,6 +687,7 @@ export async function POST(request: Request, context: RouteContext) {
         result: "success",
         metadata: { has_note: Boolean(body.note) },
       });
+      invalidateDashboardSummaryCache();
       return NextResponse.json({ ok: true });
     }
 
@@ -772,6 +781,7 @@ export async function POST(request: Request, context: RouteContext) {
         has_delivery_content: true,
       },
     });
+    invalidateDashboardSummaryCache();
     return NextResponse.json({ delivery: data });
   } catch (error) {
     console.error("[Admin Orders] delivery update failed", error);

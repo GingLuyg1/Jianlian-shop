@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 
 import { requireApiSuperAdmin } from "@/lib/admin/api-auth";
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
+import { invalidateDashboardSummaryCache } from "@/lib/admin/dashboard-summary-cache";
+import { closeUndeliveredRecordsForRefundedOrder } from "@/lib/orders/refund-closure";
 import { checkRateLimit, getAdminRateLimitKey } from "@/lib/security/rate-limit";
+import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
 
@@ -89,6 +92,19 @@ export async function POST(request: Request, context: RouteContext) {
     }
 
     const resultObj = (data ?? {}) as Record<string, unknown>;
+    const fullyRefunded =
+      resultObj.fully_refunded === true ||
+      resultObj.full_refund === true ||
+      resultObj.order_status === "refunded";
+    if (fullyRefunded) {
+      await closeUndeliveredRecordsForRefundedOrder(getSupabaseServiceRoleClient(), {
+        orderId,
+        operatorId: admin.user.id,
+        reason,
+      });
+    }
+    invalidateDashboardSummaryCache();
+
     const audit = await writeAdminAuditLog({
       request,
       admin: { id: admin.user.id, email: admin.user.email },

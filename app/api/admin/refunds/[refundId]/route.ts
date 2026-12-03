@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 
 import { requireApiSuperAdmin } from "@/lib/admin/api-auth";
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
+import { invalidateDashboardSummaryCache } from "@/lib/admin/dashboard-summary-cache";
+import { closeUndeliveredRecordsForRefundedOrder } from "@/lib/orders/refund-closure";
 import { REFUND_ACTION_LABELS, normalizeRefundError } from "@/lib/refunds/refund-utils";
 import { checkRateLimit, getAdminRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -120,6 +122,24 @@ export async function PATCH(request: Request, context: RouteContext) {
       });
       return json({ error: message }, { status: 400 });
     }
+
+    const serviceClient = getSupabaseServiceRoleClient();
+    const orderIdForRefund = typeof beforeRow.order_id === "string" ? beforeRow.order_id : "";
+    if (serviceClient && orderIdForRefund && (action === "approve_balance" || action === "complete_external")) {
+      const { data: refreshedOrder } = await serviceClient
+        .from("orders")
+        .select("status,payment_status")
+        .eq("id", orderIdForRefund)
+        .maybeSingle();
+      if (refreshedOrder?.status === "refunded" || refreshedOrder?.payment_status === "refunded") {
+        await closeUndeliveredRecordsForRefundedOrder(serviceClient, {
+          orderId: orderIdForRefund,
+          operatorId: admin.user.id,
+          reason: reviewNote,
+        });
+      }
+    }
+    invalidateDashboardSummaryCache();
 
     const audit = await writeAdminAuditLog({
       request,

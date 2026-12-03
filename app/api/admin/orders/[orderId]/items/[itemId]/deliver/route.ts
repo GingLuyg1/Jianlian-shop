@@ -1,6 +1,7 @@
 ﻿import { NextResponse } from "next/server";
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
+import { invalidateDashboardSummaryCache } from "@/lib/admin/dashboard-summary-cache";
 import { getServerAdminContext } from "@/lib/auth/require-admin";
 import { sendOrderDeliveryEmail } from "@/lib/email/order-delivery-email";
 import { normalizeOrderItemDeliveryType } from "@/lib/orders/order-fulfillment-status";
@@ -187,6 +188,8 @@ export async function POST(request: Request, context: RouteContext) {
         email_reason: emailResult.reason ?? null,
       },
     });
+
+    invalidateDashboardSummaryCache();
 
     return json({
       delivery: deliveryRecord,
