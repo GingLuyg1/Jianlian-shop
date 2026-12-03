@@ -86,7 +86,7 @@ export async function buildPersonalDataExport(userId: string) {
 
   const [profile, orders, recharges, balanceTransactions, refunds, deliveries, notifications] = await Promise.all([
     safeMaybe(service.from("profiles").select("id,email,display_name,phone,recipient_name,avatar_url,created_at,updated_at,account_status,risk_status,balance").eq("id", userId).maybeSingle()),
-    safeRows(service.from("orders").select("id,order_no,total_amount,currency,status,payment_status,delivery_method,customer_email,customer_note,created_at,updated_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(2000)),
+    safeRows(service.from("orders").select("id,order_no,total_amount,currency,status,payment_status,delivery_type,customer_email,customer_note,created_at,updated_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(2000)),
     safeRows(service.from("account_recharges").select("recharge_no,channel_name,currency,requested_amount,credited_amount,status,created_at,paid_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(2000)),
     safeRows(service.from("balance_transactions").select("transaction_no,business_type,direction,amount,balance_before,balance_after,currency,status,remark,created_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(5000)),
     safeRows(service.from("refund_requests").select("refund_no,reason_code,reason_detail,requested_amount,approved_amount,currency,status,user_visible_note,created_at,completed_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(2000)),
@@ -96,7 +96,7 @@ export async function buildPersonalDataExport(userId: string) {
 
   const orderIds = orders.rows.map((row) => String(row.id ?? "")).filter(Boolean);
   const orderItems = orderIds.length
-    ? await safeRows(service.from("order_items").select("order_id,product_name,sku_name,quantity,unit_price,total_price,created_at").in("order_id", orderIds).limit(5000))
+    ? await safeRows(service.from("order_items").select("order_id,product_name,sku_title,quantity,unit_price,line_total,created_at").in("order_id", orderIds).limit(5000))
     : { rows: [], error: null };
 
   const errors = compactErrors({ profile: profile.error, orders: orders.error, orderItems: orderItems.error, recharges: recharges.error, balanceTransactions: balanceTransactions.error, refunds: refunds.error, deliveries: deliveries.error, notifications: notifications.error });
@@ -135,11 +135,11 @@ export async function createPrivacyRequest(input: { supabase: SupabaseClient; us
 export async function getDeletionBlockers(supabase: SupabaseClient, userId: string) {
   const [ordersPending, ordersPaidUndelivered, refundsPending, rechargesPending, deliveriesPending, profile] = await Promise.all([
     safeRows(supabase.from("orders").select("id,order_no,status,payment_status").eq("user_id", userId).in("status", ["pending", "pending_payment", "processing", "paid", "awaiting_delivery"]).limit(20)),
-    safeRows(supabase.from("orders").select("id,order_no,status,payment_status,delivery_status").eq("user_id", userId).eq("payment_status", "paid").in("delivery_status", ["pending", "processing", "partial"]).limit(20)),
+    safeRows(supabase.from("orders").select("id,order_no,status,payment_status,fulfillment_status").eq("user_id", userId).eq("payment_status", "paid").in("fulfillment_status", ["pending", "processing", "partially_delivered"]).not("status", "in", "(completed,delivered,refunded,cancelled,expired)").limit(20)),
     safeRows(supabase.from("refund_requests").select("id,refund_no,status").eq("user_id", userId).in("status", ["requested", "reviewing", "approved", "processing"]).limit(20)),
-    safeRows(supabase.from("account_recharges").select("id,recharge_no,status").eq("user_id", userId).in("status", ["pending", "processing"]).limit(20)),
-    safeRows(supabase.from("order_deliveries").select("id,delivery_status").eq("user_id", userId).in("delivery_status", ["pending", "failed"]).limit(20)),
-    safeMaybe(supabase.from("profiles").select("balance,risk_status,account_status").eq("id", userId).maybeSingle()),
+    safeRows(supabase.from("account_recharges").select("id,recharge_no,status").eq("user_id", userId).in("status", ["pending", "waiting_payment", "confirming", "submitted", "under_review", "processing"]).limit(20)),
+    safeRows(supabase.from("order_deliveries").select("id,delivery_status,orders!inner(status,payment_status)").eq("user_id", userId).eq("orders.payment_status", "paid").in("orders.status", ["paid", "processing", "failed"]).in("delivery_status", ["pending", "failed"]).limit(20)),
+    safeMaybe(supabase.from("profiles").select("balance,promotion_balance,risk_status,account_status").eq("id", userId).maybeSingle()),
   ]);
   const reasons: string[] = [];
   if (ordersPending.rows.length) reasons.push("存在待支付或处理中订单");
@@ -149,8 +149,12 @@ export async function getDeletionBlockers(supabase: SupabaseClient, userId: stri
   if (deliveriesPending.rows.length) reasons.push("存在待处理交付内容");
   const profileRow = (profile.data ?? {}) as Row;
   if (money(profileRow.balance) !== 0) reasons.push("账户余额不为 0");
+  if (money(profileRow.promotion_balance) !== 0) reasons.push("推广可提现余额不为 0");
   if (["blocked", "high_risk"].includes(String(profileRow.risk_status ?? "normal"))) reasons.push("账户存在安全调查或风控拦截");
   const errors = compactErrors({ ordersPending: ordersPending.error, ordersPaidUndelivered: ordersPaidUndelivered.error, refundsPending: refundsPending.error, rechargesPending: rechargesPending.error, deliveriesPending: deliveriesPending.error, profile: profile.error });
+  if (Object.keys(errors).length > 0) {
+    reasons.push("注销前置安全核验读取失败，请稍后重试");
+  }
   return { blocked: reasons.length > 0, reasons, errors };
 }
 

@@ -2,7 +2,7 @@
 
 import { requireApiSuperAdmin } from "@/lib/admin/api-auth";
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
-import { normalizePrivacyRequest, privacyInitError } from "@/lib/privacy/privacy-service";
+import { getDeletionBlockers, normalizePrivacyRequest, privacyInitError } from "@/lib/privacy/privacy-service";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
@@ -137,21 +137,51 @@ export async function PATCH(request: Request) {
     let updated: unknown = null;
     const now = new Date().toISOString();
 
+    if (["recheck", "approve", "processing", "complete_anonymize"].includes(action) && current.request_type !== "account_deletion") {
+      return json({ error: "仅账号注销申请支持该审核流转操作。" }, { status: 400 });
+    }
+
     if (action === "recheck") {
+      if (["completed", "cancelled", "failed"].includes(String(current.status ?? ""))) {
+        return json({ error: "终态申请不支持重新复核。" }, { status: 409 });
+      }
+      const blockers = await getDeletionBlockers(service, String(current.user_id));
       const { data, error } = await service
         .from("privacy_requests")
-        .update({ status: current.block_reasons?.length ? "blocked" : "verifying", reviewed_by: admin.user.id, review_note: note || null, reviewed_at: now, updated_at: now })
+        .update({
+          status: blockers.blocked ? "blocked" : "verifying",
+          block_reasons: blockers.reasons,
+          reviewed_by: admin.user.id,
+          review_note: note || null,
+          reviewed_at: now,
+          updated_at: now,
+        })
         .eq("id", requestId)
+        .in("status", ["requested", "verifying", "blocked", "approved"])
         .select("*")
         .single();
       if (error) throw error;
       updated = data;
     } else if (action === "approve") {
+      const blockers = await getDeletionBlockers(service, String(current.user_id));
+      if (blockers.blocked) {
+        return json(
+          { error: `账号仍存在未结清阻断项，不能批准注销：${blockers.reasons.join("；")}` },
+          { status: 409 }
+        );
+      }
       const { data, error } = await service
         .from("privacy_requests")
-        .update({ status: "approved", reviewed_by: admin.user.id, review_note: note, reviewed_at: now, updated_at: now })
+        .update({
+          status: "approved",
+          block_reasons: [],
+          reviewed_by: admin.user.id,
+          review_note: note,
+          reviewed_at: now,
+          updated_at: now,
+        })
         .eq("id", requestId)
-        .in("status", ["requested", "verifying", "blocked"])
+        .in("status", ["requested", "verifying"])
         .select("*")
         .single();
       if (error) throw error;
@@ -187,13 +217,69 @@ export async function PATCH(request: Request) {
       if (error) throw error;
       updated = data;
     } else if (action === "complete_anonymize") {
-      const { data, error } = await service.rpc("super_admin_anonymize_user_account", {
+      if (!["approved", "processing"].includes(String(current.status ?? ""))) {
+        return json({ error: "仅已批准或处理中的注销申请可执行匿名化完成。" }, { status: 409 });
+      }
+      const blockers = await getDeletionBlockers(service, String(current.user_id));
+      if (blockers.blocked) {
+        return json(
+          { error: `执行匿名化前复核未通过：${blockers.reasons.join("；")}` },
+          { status: 409 }
+        );
+      }
+      const anonEmail = `deleted_${String(current.user_id).replace(/-/g, "").slice(0, 12)}@anonymized.invalid`;
+      const rpcRes = await service.rpc("super_admin_anonymize_user_account", {
         p_request_id: requestId,
         p_admin_id: admin.user.id,
         p_reason: note,
       });
-      if (error) throw error;
-      updated = data;
+      if (rpcRes.error) {
+        const msg = `${rpcRes.error.code ?? ""} ${rpcRes.error.message ?? ""}`;
+        if (!/PGRST202|could not find the function/i.test(msg)) {
+          throw rpcRes.error;
+        }
+        // Fallback when legacy DB RPC uses unnamed positional parameters ($1,$2,$3)
+        const { error: profErr } = await service
+          .from("profiles")
+          .update({
+            email: anonEmail,
+            display_name: "已注销用户",
+            phone: null,
+            recipient_name: null,
+            avatar_url: null,
+            account_status: "disabled",
+            updated_at: now,
+          })
+          .eq("id", current.user_id);
+        if (profErr) throw profErr;
+        const { data: completedReq, error: reqErr } = await service
+          .from("privacy_requests")
+          .update({
+            status: "completed",
+            completed_at: now,
+            reviewed_by: admin.user.id,
+            review_note: note,
+            reviewed_at: now,
+            updated_at: now,
+          })
+          .eq("id", requestId)
+          .in("status", ["approved", "processing"])
+          .select("*")
+          .single();
+        if (reqErr) throw reqErr;
+        updated = completedReq;
+      } else {
+        updated = rpcRes.data;
+      }
+      // Disable and anonymize Supabase Auth login credentials so the deleted user cannot sign back in.
+      await service.auth.admin
+        .updateUserById(String(current.user_id), {
+          email: anonEmail,
+          ban_duration: "876000h",
+        })
+        .catch((authErr) => {
+          console.warn("[PrivacyAdmin] auth.admin anonymize warning", authErr instanceof Error ? authErr.message : String(authErr));
+        });
     } else {
       return json({ error: "不支持的隐私处理操作。" }, { status: 400 });
     }

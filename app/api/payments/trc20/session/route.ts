@@ -6,6 +6,7 @@ import {
   getTrc20ErrorMessage,
   getTrc20PaymentSession,
 } from "@/lib/payments/trc20-chain-service";
+import { assertUserBusinessAllowed, isAccountRestrictionError } from "@/lib/users/account-guard";
 import { hasGuestOrderAccess } from "@/lib/security/guest-order-cookie";
 import { checkRateLimit, getBusinessRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
@@ -44,6 +45,15 @@ export async function POST(request: Request) {
 
   const rateLimit = checkRateLimit("payment_session_create", getBusinessRateLimitKey(userContext.user.id, orderNo, "trc20_session_create"));
   if (!rateLimit.allowed) return rateLimit.response!;
+
+  try {
+    await assertUserBusinessAllowed(getSupabaseServerClient(), userContext.user.id, "create_payment");
+  } catch (guardErr) {
+    if (isAccountRestrictionError(guardErr)) {
+      return NextResponse.json({ error: guardErr.message, code: guardErr.code }, { status: guardErr.status });
+    }
+    return NextResponse.json({ error: "账户状态校验失败，请稍后重试" }, { status: 500 });
+  }
 
   try {
     const session = await createTrc20PaymentSession(orderNo, userContext.user.id);

@@ -245,14 +245,20 @@ async function matchRiskRules(input: RiskEvaluationInput): Promise<RiskRuleHit[]
     });
     if (unpaid >= RISK_RULES.ORDER_UNPAID_BURST.threshold) addHit(hits, "ORDER_UNPAID_BURST", "短时间创建大量未支付订单");
 
-    if (input.skuId) {
-      const skuCount = await boundedCount(reader, {
-        table: "order_items",
-        column: "sku_id",
-        value: input.skuId,
-        windowSeconds: RISK_RULES.ORDER_SKU_REPEATED_RESERVATION.window_seconds,
-      });
-      if (skuCount >= RISK_RULES.ORDER_SKU_REPEATED_RESERVATION.threshold) addHit(hits, "ORDER_SKU_REPEATED_RESERVATION", "同一 SKU 被重复预留");
+    if (input.skuId && input.userId) {
+      const skuSince = new Date(
+        Date.now() - RISK_RULES.ORDER_SKU_REPEATED_RESERVATION.window_seconds * 1000
+      ).toISOString();
+      const { count: skuCount } = await reader
+        .from("order_items")
+        .select("id,orders!inner(user_id,status)", { count: "exact", head: true })
+        .eq("sku_id", input.skuId)
+        .eq("orders.user_id", input.userId)
+        .eq("orders.status", "pending_payment")
+        .gte("created_at", skuSince);
+      if (Number(skuCount ?? 0) >= RISK_RULES.ORDER_SKU_REPEATED_RESERVATION.threshold) {
+        addHit(hits, "ORDER_SKU_REPEATED_RESERVATION", "同一 SKU 被重复预留");
+      }
     }
   }
 
@@ -367,7 +373,8 @@ async function matchFiatAmlRules(
   const ip24hActiveAccounts = new Set<string>();
   if (input.userId) ip24hActiveAccounts.add(input.userId);
 
-  const isCountableOrder = (status: string) => !["cancelled", "closed", "failed", "refunded"].includes(status);
+  const isCountableOrder = (status: string) =>
+    !["cancelled", "expired", "closed", "failed", "refunded"].includes(status);
   const isUnpaidOrder = (status: string, paymentStatus: string) =>
     status === "pending_payment" || (paymentStatus === "unpaid" && !["cancelled", "expired", "closed", "failed"].includes(status));
 
@@ -380,13 +387,13 @@ async function matchFiatAmlRules(
     const rowAmount = finiteNumber(row.total_amount);
     const isSelf = Boolean(input.userId && uid === input.userId);
 
-    if (ts >= since24h && uid) ip24hActiveAccounts.add(uid);
-
     if (isSelf && ts >= since15m && isUnpaidOrder(status, paymentStatus)) {
       user15mUnpaid += 1;
     }
 
     if (!isCountableOrder(status)) continue;
+
+    if (ts >= since24h && uid) ip24hActiveAccounts.add(uid);
 
     if (ts >= since30m) {
       ip30mCount += 1;
@@ -404,7 +411,8 @@ async function matchFiatAmlRules(
     }
   }
 
-  const isCountableRecharge = (status: string) => !["cancelled", "closed", "failed", "rejected"].includes(status);
+  const isCountableRecharge = (status: string) =>
+    !["cancelled", "expired", "closed", "failed", "rejected"].includes(status);
   const isUnpaidRecharge = (status: string) => ["pending", "waiting_payment", "processing"].includes(status);
 
   for (const row of rechargeRows) {
@@ -415,13 +423,13 @@ async function matchFiatAmlRules(
     const rowAmount = finiteNumber(row.payable_amount ?? row.amount);
     const isSelf = Boolean(input.userId && uid === input.userId);
 
-    if (ts >= since24h && uid) ip24hActiveAccounts.add(uid);
-
     if (isSelf && ts >= since15m && isUnpaidRecharge(status)) {
       user15mUnpaid += 1;
     }
 
     if (!isCountableRecharge(status)) continue;
+
+    if (ts >= since24h && uid) ip24hActiveAccounts.add(uid);
 
     if (ts >= since30m) {
       ip30mCount += 1;

@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
+import { assertUserBusinessAllowed, isAccountRestrictionError } from "@/lib/users/account-guard";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -151,6 +152,15 @@ export async function POST(request: Request) {
   const service = getSupabaseServiceRoleClient();
   if (!service) {
     return NextResponse.json({ error: "服务端数据库写入未配置" }, { status: 503 });
+  }
+
+  try {
+    await assertUserBusinessAllowed(service, auth.user.id, "create_order");
+  } catch (guardErr) {
+    if (isAccountRestrictionError(guardErr)) {
+      return NextResponse.json({ error: guardErr.message, code: guardErr.code }, { status: guardErr.status });
+    }
+    return NextResponse.json({ error: "账户状态校验失败，请稍后重试" }, { status: 500 });
   }
 
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;

@@ -238,6 +238,31 @@ export async function processEmailDeliveryJobWithClient(
       if (!updated.data) return { ok: false as const, error: "邮件任务最终状态写入发生并发冲突。" };
       return { ok: true as const, job: updated.data as EmailDeliveryJobRecord };
     },
+    failJobPermanently: async ({
+      job,
+      errorCode,
+      errorMessage,
+      completedAt,
+    }: {
+      job: EmailWorkerJob;
+      errorCode: string;
+      errorMessage: string;
+      completedAt: Date;
+    }) => {
+      await supabase
+        .from("email_delivery_jobs")
+        .update({
+          status: "failed",
+          next_retry_at: null,
+          last_error_code: errorCode,
+          last_error_message: errorMessage,
+          locked_at: null,
+          locked_by: null,
+          updated_at: completedAt.toISOString(),
+        })
+        .eq("id", job.id)
+        .in("status", ["pending", "retrying", "processing"]);
+    },
     recordAttempt: async ({ job, attempts, result, triggerSource: source }: EmailAttemptInput) => {
       const recorded = await supabase.from("email_delivery_attempts").insert({
         job_id: job.id,

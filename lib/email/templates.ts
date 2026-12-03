@@ -65,6 +65,17 @@ export function renderTemplateString(template: string, variables: Record<string,
   return template.replace(TOKEN_PATTERN, (_match, key: string) => escapeHtml(variables[key]));
 }
 
+function renderPlainTemplateString(
+  template: string,
+  variables: Record<string, unknown>,
+  singleLine = false
+) {
+  const rendered = template.replace(TOKEN_PATTERN, (_match, key: string) =>
+    String(variables[key] ?? "")
+  );
+  return singleLine ? rendered.replace(/[\r\n]+/g, " ").trim() : rendered;
+}
+
 export function renderEmailTemplate(template: EmailTemplateRecord, variables: Record<string, unknown>) {
   const htmlValidation = validateSafeEmailHtml(template.html_template);
   if (!htmlValidation.ok) return htmlValidation;
@@ -73,9 +84,9 @@ export function renderEmailTemplate(template: EmailTemplateRecord, variables: Re
 
   return {
     ok: true as const,
-    subject: renderTemplateString(template.subject_template, variables),
+    subject: renderPlainTemplateString(template.subject_template, variables, true),
     html: renderTemplateString(template.html_template, variables),
-    text: renderTemplateString(template.text_template ?? template.subject_template, variables),
+    text: renderPlainTemplateString(template.text_template ?? template.subject_template, variables, false),
   };
 }
 

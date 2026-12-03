@@ -55,8 +55,9 @@ test("member-only account, wallet, privacy, recharge, referral, ticket, refund, 
 
   for (const rel of memberOnlyRoutes) {
     const src = read(rel);
-    assert.match(src, /isGuestAuthUser/, `${rel} must explicitly reject guest sessions`);
+    assert.match(src, /isGuestAuthUser|authenticateAgentV1Request/, `${rel} must explicitly reject guest sessions`);
   }
+  assert.match(read("lib/auth/agent-v1-auth.ts"), /isGuestAuthUser/);
 });
 
 test("guest sessions cannot use wallet balance payment on order creation", () => {

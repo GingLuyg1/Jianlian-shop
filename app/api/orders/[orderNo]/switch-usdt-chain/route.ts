@@ -166,30 +166,6 @@ export async function POST(
       expiredOldChainSessionIds = waitingIds;
     }
 
-    // Also close legacy active payment_sessions / order_payments for the old chain so switching back never reuses stale snapshots.
-    await service
-      .from("payment_sessions")
-      .update({
-        status: "closed",
-        closed_at: nowIso,
-        last_error: `switched_to_${targetChain}`,
-        updated_at: nowIso,
-      })
-      .eq("business_type", "order")
-      .eq("business_id", order.id)
-      .eq("channel_code", previousChain)
-      .in("status", ["pending", "waiting_payment", "created"]);
-
-    await service
-      .from("order_payments")
-      .update({
-        status: "cancelled",
-        updated_at: nowIso,
-      })
-      .eq("order_id", order.id)
-      .eq("payment_method", previousChain)
-      .in("status", ["pending", "waiting_payment", "created"]);
-
     const { data: updatedOrder, error: updOrderErr } = await service
       .from("orders")
       .update({
@@ -204,6 +180,14 @@ export async function POST(
       .maybeSingle();
 
     if (updOrderErr || !updatedOrder) {
+      if (expiredOldChainSessionIds.length > 0) {
+        await service
+          .from("chain_payment_sessions")
+          .update({ status: "waiting_payment", failure_reason: null, updated_at: new Date().toISOString() })
+          .in("id", expiredOldChainSessionIds)
+          .eq("status", "expired")
+          .eq("failure_reason", `switched_to_${targetChain}`);
+      }
       return NextResponse.json({ error: "订单支付网络更新失败，请刷新后重试" }, { status: 409 });
     }
     switchedOrderMethod = true;
@@ -214,6 +198,33 @@ export async function POST(
       targetChain === "usdt_trc20"
         ? await createTrc20PaymentSession(orderNo, authData.user.id)
         : await createBep20PaymentSession(orderNo, authData.user.id);
+
+    // Close legacy active payment_sessions / order_payments for the old chain ONLY after the target session succeeds.
+    if (previousChain !== targetChain) {
+      const cleanupIso = new Date().toISOString();
+      await service
+        .from("payment_sessions")
+        .update({
+          status: "closed",
+          closed_at: cleanupIso,
+          last_error: `switched_to_${targetChain}`,
+          updated_at: cleanupIso,
+        })
+        .eq("business_type", "order")
+        .eq("business_id", order.id)
+        .eq("channel_code", previousChain)
+        .in("status", ["pending", "waiting_payment", "created"]);
+
+      await service
+        .from("order_payments")
+        .update({
+          status: "cancelled",
+          updated_at: cleanupIso,
+        })
+        .eq("order_id", order.id)
+        .eq("payment_method", previousChain)
+        .in("status", ["pending", "waiting_payment", "created"]);
+    }
 
     // Never extend the original order payment deadline when switching chains.
     const orderExpiresMs = order.payment_expires_at ? Date.parse(String(order.payment_expires_at)) : Number.NaN;

@@ -35,8 +35,10 @@ test("P0-2/P0-3/P0-4/P0-6: user order sanitization, security email code limits, 
   assert.match(emailCodeSvc, /peekEmailCode/);
 
   const v1Order = read("app/api/v1/orders/[orderNo]/route.ts");
-  assert.match(v1Order, /if \(authError \|\| !user\)/);
+  assert.match(v1Order, /authenticateAgentV1Request/);
   assert.match(v1Order, /checkRateLimit\("order_lookup"/);
+  const v1Auth = read("lib/auth/agent-v1-auth.ts");
+  assert.match(v1Auth, /if \(authError \|\| !user\)/);
 
   const v1Product = read("app/api/v1/products/[identifier]/route.ts");
   assert.doesNotMatch(v1Product, /\.or\(`id\.eq\./);

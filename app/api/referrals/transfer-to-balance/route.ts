@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { PROMOTION_MIN_TRANSFER_AMOUNT } from "@/lib/promotion";
+import { assertUserBusinessAllowed, isAccountRestrictionError } from "@/lib/users/account-guard";
 import { checkRateLimit, getUserRateLimitKey } from "@/lib/security/rate-limit";
 import { getPromotionSettings } from "@/lib/settings/server";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
@@ -41,6 +42,15 @@ export async function POST(request: Request) {
 
   const limit = checkRateLimit("order_create", getUserRateLimitKey(user.id, "promotion_transfer"));
   if (!limit.allowed) return limit.response!;
+
+  try {
+    await assertUserBusinessAllowed(supabase, user.id, "create_payment");
+  } catch (guardErr) {
+    if (isAccountRestrictionError(guardErr)) {
+      return NextResponse.json({ error: guardErr.message, code: guardErr.code }, { status: guardErr.status });
+    }
+    return NextResponse.json({ error: "账户状态校验失败，请稍后重试" }, { status: 500 });
+  }
 
   const body = (await request.json().catch(() => null)) as { requestId?: string } | null;
   const requestId =

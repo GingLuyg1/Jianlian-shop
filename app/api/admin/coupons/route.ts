@@ -189,7 +189,11 @@ export async function POST(request: Request) {
   const batchLabel = String(body.batchLabel ?? body.batch_label ?? "").trim().slice(0, 80) || null;
   const note = String(body.note ?? "").trim().slice(0, 240) || null;
   const expiresAtRaw = typeof body.expiresAt === "string" ? body.expiresAt.trim() : typeof body.expires_at === "string" ? body.expires_at.trim() : "";
-  const expiresAt = expiresAtRaw ? new Date(expiresAtRaw).toISOString() : null;
+  const expiresAtMs = expiresAtRaw ? Date.parse(expiresAtRaw) : Number.NaN;
+  if (expiresAtRaw && !Number.isFinite(expiresAtMs)) {
+    return jsonError("过期时间格式无效");
+  }
+  const expiresAt = expiresAtRaw ? new Date(expiresAtMs).toISOString() : null;
 
   if (!Number.isFinite(count) || count < 1 || count > 500) {
     return jsonError("单次生成数量必须在 1 到 500 张之间");

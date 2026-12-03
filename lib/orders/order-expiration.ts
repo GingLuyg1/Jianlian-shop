@@ -76,7 +76,10 @@ export async function expireUnpaidOrder(orderId: string, reason = "payment_timeo
     } satisfies ExpireOrderResult;
   }
   const normalized = normalizeRpcResult(data, requestId);
-  if (normalized.ok && (normalized.releasedSku ?? 0) > 0) {
+  if (
+    normalized.ok &&
+    (normalized.code === "EXPIRED" || (normalized.releasedSku ?? 0) > 0 || (normalized.releasedDigital ?? 0) > 0)
+  ) {
     const { data: items } = await service
       .from("order_items")
       .select("sku_id")

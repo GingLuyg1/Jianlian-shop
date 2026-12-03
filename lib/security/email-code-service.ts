@@ -157,13 +157,21 @@ export async function generateAndSendEmailCode(
       idempotencyKey: `code-${purpose}-${normalizedEmail}-${now}`,
     });
 
-    if (sendResult.status === "failed") {
-      console.error("[EmailCodeService] Failed to send email via provider:", sendResult.errorMessage);
-      return { ok: false, message: `邮件发送失败：${sendResult.errorMessage || "请稍后重试"}` };
+    if (sendResult.status !== "sent") {
+      codeStore.delete(key);
+      console.error("[EmailCodeService] Failed to send email via provider:", sendResult.status, sendResult.errorMessage);
+      return {
+        ok: false,
+        message:
+          sendResult.status === "not_configured"
+            ? "邮件服务尚未配置，暂时无法发送验证码"
+            : `邮件发送失败：${sendResult.errorMessage || "请稍后重试"}`,
+      };
     }
 
     return { ok: true, message: "验证码已成功发送至邮箱，请查收" };
   } catch (err: any) {
+    codeStore.delete(key);
     console.error("[EmailCodeService] Error sending email:", err);
     return { ok: false, message: "发送邮件验证码异常，请稍后重试" };
   }

@@ -356,7 +356,8 @@ export async function POST(request: Request) {
     const clientRequestId = String(body.client_request_id ?? body.clientRequestId ?? "").trim();
     const quantityValue = Number(body.quantity ?? 1);
     const quantity = Math.floor(quantityValue);
-    const customerEmail = body.customer_email?.trim() || body.contact_email?.trim() || user.email || null;
+    const rawCustomerEmail = body.customer_email?.trim() || body.contact_email?.trim() || user.email || null;
+    const customerEmail = rawCustomerEmail ? rawCustomerEmail.toLowerCase() : null;
     const customerName = body.customer_name?.trim() || null;
     const customerPhone = body.customer_phone?.trim() || null;
     const customerNote = body.customer_note?.trim() || null;
@@ -541,9 +542,87 @@ export async function POST(request: Request) {
       }
     }
 
+    const normalizedCouponCode = normalizeCouponCode(body.coupon_code ?? body.couponCode);
+    let precheckedCouponDiscount = 0;
+    let precheckedCouponMinOrder = 0;
+    let couponAlreadyAppliedOnExistingOrder = false;
+
+    if (normalizedCouponCode) {
+      if (!isValidCouponCodeFormat(normalizedCouponCode)) {
+        return NextResponse.json({ error: "优惠券码格式无效", code: "COUPON_INVALID_FORMAT" }, { status: 400 });
+      }
+      const precheckService = getSupabaseServiceRoleClient();
+      if (!precheckService) {
+        return NextResponse.json({ error: "优惠券服务暂不可用", code: "COUPON_SERVICE_UNAVAILABLE" }, { status: 503 });
+      }
+
+      // If retrying an existing unpaid order with the same client_request_id + same coupon,
+      // do not block with COUPON_EXHAUSTED (e.g. balance insufficient retry on a single-use coupon).
+      const { data: existingOrderByReq } = await precheckService
+        .from("orders")
+        .select("id,coupon_code,discount_amount")
+        .eq("user_id", user.id)
+        .eq("client_request_id", clientRequestId)
+        .maybeSingle();
+
+      if (
+        existingOrderByReq &&
+        String(existingOrderByReq.coupon_code ?? "").trim().toUpperCase() === normalizedCouponCode
+      ) {
+        couponAlreadyAppliedOnExistingOrder = true;
+        precheckedCouponDiscount = Math.max(0, Number(existingOrderByReq.discount_amount ?? 0));
+      } else {
+        const { data: couponRow, error: couponErr } = await precheckService
+          .from("coupons")
+          .select("id,status,used_count,max_uses,starts_at,expires_at,discount_amount,min_order_amount")
+          .eq("code", normalizedCouponCode)
+          .maybeSingle();
+        if (couponErr) {
+          return NextResponse.json({ error: "优惠券服务暂不可用，请稍后重试", code: "COUPON_CHECK_FAILED" }, { status: 503 });
+        }
+        if (!couponRow) {
+          return NextResponse.json({ error: "优惠券不存在或无效", code: "COUPON_NOT_FOUND" }, { status: 400 });
+        }
+        if (couponRow.status === "disabled") {
+          return NextResponse.json({ error: "该优惠券已停用", code: "COUPON_DISABLED" }, { status: 400 });
+        }
+        if (couponRow.status === "exhausted" || Number(couponRow.used_count ?? 0) >= Number(couponRow.max_uses ?? 1)) {
+          return NextResponse.json({ error: "该优惠券已被使用完", code: "COUPON_EXHAUSTED" }, { status: 400 });
+        }
+        const nowMs = Date.now();
+        if (couponRow.starts_at && Date.parse(String(couponRow.starts_at)) > nowMs) {
+          return NextResponse.json({ error: "该优惠券尚未到生效时间", code: "COUPON_NOT_STARTED" }, { status: 400 });
+        }
+        if (couponRow.expires_at && Date.parse(String(couponRow.expires_at)) < nowMs) {
+          return NextResponse.json({ error: "该优惠券已过期", code: "COUPON_EXPIRED" }, { status: 400 });
+        }
+        precheckedCouponDiscount = Math.max(0, Number(couponRow.discount_amount ?? 0));
+        precheckedCouponMinOrder = Math.max(0, Number(couponRow.min_order_amount ?? 0));
+      }
+    }
+
     const isUsdtChainOrder = paymentMethod === "usdt_bep20" || paymentMethod === "usdt_trc20";
     let riskOrderAmount: number | null = null;
     let riskPaymentChannel: string = persistedPaymentMethod ?? "balance";
+
+    const priceResultForPreflight = resolvedSkuId
+      ? await trustedReader.from("product_skus").select("price").eq("id", resolvedSkuId).eq("product_id", productId).eq("status", "active").maybeSingle()
+      : await trustedReader.from("products").select("price").eq("id", productId).eq("status", "active").maybeSingle();
+
+    const eligiblePreflightDiscount = (rawPrincipal: number) =>
+      rawPrincipal >= precheckedCouponMinOrder ? precheckedCouponDiscount : 0;
+
+    if (priceResultForPreflight.data) {
+      const rawPrincipal = Number(onlineOrderPrincipal(priceResultForPreflight.data.price, quantity));
+      if (Number.isFinite(rawPrincipal) && rawPrincipal > 0) {
+        const effectivePrincipal = Math.max(
+          0.01,
+          Number((rawPrincipal - eligiblePreflightDiscount(rawPrincipal)).toFixed(2))
+        );
+        riskOrderAmount = effectivePrincipal;
+      }
+    }
+
     if (isLiuhaoyiPaymentMethod(paymentMethod) || isUsdtChainOrder) {
       const channelCode = isUsdtChainOrder
         ? paymentMethod
@@ -564,16 +643,18 @@ export async function POST(request: Request) {
       if (channelError || !channel?.enabled) {
         return NextResponse.json({ error: "支付渠道当前不可用", code: "CHANNEL_UNAVAILABLE" }, { status: 503 });
       }
-      const priceResult = resolvedSkuId
-        ? await trustedReader.from("product_skus").select("price").eq("id", resolvedSkuId).eq("product_id", productId).eq("status", "active").maybeSingle()
-        : await trustedReader.from("products").select("price").eq("id", productId).eq("status", "active").maybeSingle();
-      if (priceResult.error || !priceResult.data) {
+      if (priceResultForPreflight.error || !priceResultForPreflight.data) {
         return NextResponse.json({ error: "无法确认商品支付金额，请刷新页面后重试", code: "LIUHAOYI_AMOUNT_UNAVAILABLE" }, { status: 503 });
       }
-      const principalAmount = onlineOrderPrincipal(priceResult.data.price, quantity);
-      if (!principalAmount) {
+      const rawPrincipalStr = onlineOrderPrincipal(priceResultForPreflight.data.price, quantity);
+      const rawPrincipalNum = Number(rawPrincipalStr);
+      if (!rawPrincipalStr || !Number.isFinite(rawPrincipalNum) || rawPrincipalNum <= 0) {
         return NextResponse.json({ error: "商品金额格式无效", code: "ORDER_AMOUNT_INVALID" }, { status: 400 });
       }
+      const principalAmount = Math.max(
+        0.01,
+        Number((rawPrincipalNum - eligiblePreflightDiscount(rawPrincipalNum)).toFixed(2))
+      ).toFixed(2);
       const feeBreakdown = !isUsdtChainOrder
         ? calculateSiteFeeBreakdown(principalAmount, channel.feeRate)
         : null;
@@ -652,41 +733,6 @@ export async function POST(request: Request) {
         },
         { status: 403 }
       );
-    }
-
-    const normalizedCouponCode = normalizeCouponCode(body.coupon_code ?? body.couponCode);
-    if (normalizedCouponCode) {
-      if (!isValidCouponCodeFormat(normalizedCouponCode)) {
-        return NextResponse.json({ error: "优惠券码格式无效", code: "COUPON_INVALID_FORMAT" }, { status: 400 });
-      }
-      const precheckService = getSupabaseServiceRoleClient();
-      if (!precheckService) {
-        return NextResponse.json({ error: "优惠券服务暂不可用", code: "COUPON_SERVICE_UNAVAILABLE" }, { status: 503 });
-      }
-      const { data: couponRow, error: couponErr } = await precheckService
-        .from("coupons")
-        .select("id,status,used_count,max_uses,starts_at,expires_at")
-        .eq("code", normalizedCouponCode)
-        .maybeSingle();
-      if (couponErr) {
-        return NextResponse.json({ error: "优惠券服务暂不可用，请稍后重试", code: "COUPON_CHECK_FAILED" }, { status: 503 });
-      }
-      if (!couponRow) {
-        return NextResponse.json({ error: "优惠券不存在或无效", code: "COUPON_NOT_FOUND" }, { status: 400 });
-      }
-      if (couponRow.status === "disabled") {
-        return NextResponse.json({ error: "该优惠券已停用", code: "COUPON_DISABLED" }, { status: 400 });
-      }
-      if (couponRow.status === "exhausted" || Number(couponRow.used_count ?? 0) >= Number(couponRow.max_uses ?? 1)) {
-        return NextResponse.json({ error: "该优惠券已被使用完", code: "COUPON_EXHAUSTED" }, { status: 400 });
-      }
-      const nowMs = Date.now();
-      if (couponRow.starts_at && Date.parse(String(couponRow.starts_at)) > nowMs) {
-        return NextResponse.json({ error: "该优惠券尚未到生效时间", code: "COUPON_NOT_STARTED" }, { status: 400 });
-      }
-      if (couponRow.expires_at && Date.parse(String(couponRow.expires_at)) < nowMs) {
-        return NextResponse.json({ error: "该优惠券已过期", code: "COUPON_EXPIRED" }, { status: 400 });
-      }
     }
 
     const orderPayload: Record<string, unknown> = {
@@ -817,7 +863,7 @@ export async function POST(request: Request) {
       }
     }
 
-    if (normalizedCouponCode) {
+    if (normalizedCouponCode && !couponAlreadyAppliedOnExistingOrder) {
       const couponService = getSupabaseServiceRoleClient();
       if (!couponService) {
         try {
@@ -837,25 +883,27 @@ export async function POST(request: Request) {
       });
       const couponApply = (couponApplyRaw ?? null) as { ok?: boolean; code?: string; error?: string; final_amount?: number } | null;
       if (couponApplyErr || !couponApply?.ok) {
-        // Best-effort cancel the newly created unpaid order so stock is released and user is never overcharged.
-        try {
-          const { error: cancelErr } = await supabase.rpc("cancel_unpaid_order", {
-            p_order_id: orderId,
-            p_reason: "coupon_apply_failed",
-          });
-          if (cancelErr) {
-            console.error("[Orders] coupon rollback cancel_unpaid_order failed", {
-              orderId,
-              message: cancelErr.message,
+        // Never cancel an already-existing order when a retry submits a different coupon code.
+        if (couponApply?.code !== "ORDER_COUPON_ALREADY_APPLIED") {
+          try {
+            const { error: cancelErr } = await supabase.rpc("cancel_unpaid_order", {
+              p_order_id: orderId,
+              p_reason: "coupon_apply_failed",
             });
-          } else if (resolvedSkuId) {
-            await syncSharedSkuCodeInventory(couponService, [resolvedSkuId]);
+            if (cancelErr) {
+              console.error("[Orders] coupon rollback cancel_unpaid_order failed", {
+                orderId,
+                message: cancelErr.message,
+              });
+            } else if (resolvedSkuId) {
+              await syncSharedSkuCodeInventory(couponService, [resolvedSkuId]);
+            }
+          } catch (cancelErr) {
+            console.error("[Orders] coupon rollback cancel_unpaid_order threw", {
+              orderId,
+              message: cancelErr instanceof Error ? cancelErr.message : String(cancelErr),
+            });
           }
-        } catch (cancelErr) {
-          console.error("[Orders] coupon rollback cancel_unpaid_order threw", {
-            orderId,
-            message: cancelErr instanceof Error ? cancelErr.message : String(cancelErr),
-          });
         }
         return NextResponse.json(
           {
@@ -873,7 +921,7 @@ export async function POST(request: Request) {
     logOrderPostProcess({ requestId: clientRequestId, stage: "ORDER_READ_STARTED", orderId, orderNo: rpcOrderNo });
     const { data: savedOrder, error: orderReadError } = await trustedReader
       .from("orders")
-      .select("id,order_no,status,payment_status,total_amount,payment_method")
+      .select("id,order_no,status,payment_status,total_amount,discount_amount,original_total_amount,coupon_code,payment_method")
       .eq("id", orderId)
       .eq("user_id", user.id)
       .maybeSingle();
@@ -975,8 +1023,9 @@ export async function POST(request: Request) {
           warning_code: warningCode,
           order: {
             ...(created as Record<string, unknown>),
+            ...(savedOrder as Record<string, unknown>),
             id: orderId,
-            order_no: paymentResult.orderNo ?? (created as Record<string, unknown>).order_no,
+            order_no: paymentResult.orderNo ?? (savedOrder as Record<string, unknown>).order_no,
             status: paymentResult.status,
             payment_status: paymentResult.paymentStatus,
             payment_method: paymentMethod,
@@ -1010,7 +1059,7 @@ export async function POST(request: Request) {
         return buildOrderResponse({
           request_id: clientRequestId,
           warning_code: warningCode,
-          order: { ...(created as Record<string, unknown>), payment_method: paymentMethod },
+          order: { ...(created as Record<string, unknown>), ...(savedOrder as Record<string, unknown>), payment_method: paymentMethod },
           chainPayment,
         });
       } catch (chainError) {
@@ -1038,7 +1087,7 @@ export async function POST(request: Request) {
         return buildOrderResponse({
           request_id: clientRequestId,
           warning_code: warningCode,
-          order: { ...(created as Record<string, unknown>), payment_method: paymentMethod },
+          order: { ...(created as Record<string, unknown>), ...(savedOrder as Record<string, unknown>), payment_method: paymentMethod },
           chainPayment,
         });
       } catch (chainError) {
@@ -1072,7 +1121,7 @@ export async function POST(request: Request) {
         return buildOrderResponse({
           request_id: clientRequestId,
           warning_code: warningCode,
-          order: { ...(created as Record<string, unknown>), payment_method: paymentMethod },
+          order: { ...(created as Record<string, unknown>), ...(savedOrder as Record<string, unknown>), payment_method: paymentMethod },
           paymentSession,
         });
       } catch (providerError) {
