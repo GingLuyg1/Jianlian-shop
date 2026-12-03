@@ -1,6 +1,7 @@
 import "server-only";
 
 import { revalidateTag } from "next/cache";
+import { invalidateDashboardSummaryCache } from "@/lib/admin/dashboard-summary-cache";
 
 export const CACHE_REVALIDATE_SECONDS = {
   publicLowFrequency: 300,
@@ -41,6 +42,7 @@ export function revalidateProductCache(input: {
   previousSlug?: string | null;
   previousCategoryId?: string | null;
 }) {
+  invalidateDashboardSummaryCache();
   safeRevalidateTag(CACHE_TAGS.products);
   if (input.id) {
     safeRevalidateTag(CACHE_TAGS.product(input.id));

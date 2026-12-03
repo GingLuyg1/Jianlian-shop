@@ -2,6 +2,14 @@ import { NextResponse } from "next/server";
 
 import { requireApiAdmin } from "@/lib/admin/api-auth";
 import {
+  DASHBOARD_PAYMENT_CALLBACKS_SELECT,
+  DASHBOARD_PAYMENT_RECONCILIATIONS_SELECT,
+  isDashboardPaymentCallbackException,
+  isDashboardPaymentReconciliationException,
+  normalizeDashboardPaymentCallback,
+  normalizeDashboardPaymentReconciliation,
+} from "@/lib/admin/dashboard-payment-schema.mjs";
+import {
   getDashboardSummaryCache,
   setDashboardSummaryCache,
 } from "@/lib/admin/dashboard-summary-cache";
@@ -127,18 +135,13 @@ export async function GET(request: Request) {
     newUsersRes,
     pendingOrdersCountRes,
     deliveriesRes,
-    exceptionSessionsCountRes,
+    orderPaymentExceptionsRes,
+    rechargeExceptionsRes,
     callbacksRes,
     reconciliationsRes,
     pendingRechargesRes,
-    lowStockSingleRes,
-    activeProductsRes,
-    totalProductsRes,
-    soldOutProductsRes,
-    lowStockListRes,
-    soldOutListRes,
-    recentProductsListRes,
-    staleProductsListRes,
+    allProductsRes,
+    activeSkusRes,
     ticketCounts,
   ] = await Promise.all([
     selectAllPaginated<Record<string, unknown>>(
@@ -206,15 +209,18 @@ export async function GET(request: Request) {
       { pageSize: POSTGREST_PAGE_SIZE, maxRows: 10000 }
     ),
     service
-      .from("payment_sessions")
+      .from("order_payments")
       .select("id", { count: "exact", head: true })
-      .in("status", ["failed", "expired"])
-      .gte("created_at", thirtyDaysAgoIso),
+      .not("exception_type", "is", null),
+    service
+      .from("account_recharges")
+      .select("id", { count: "exact", head: true })
+      .not("exception_type", "is", null),
     selectAllPaginated<Record<string, unknown>>(
       (from, to) =>
         service
           .from("payment_callback_logs")
-          .select("signature_result,process_result")
+          .select(DASHBOARD_PAYMENT_CALLBACKS_SELECT)
           .gte("received_at", thirtyDaysAgoIso)
           .order("received_at", { ascending: false })
           .range(from, to) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: { message?: string } | null }>,
@@ -224,7 +230,7 @@ export async function GET(request: Request) {
       (from, to) =>
         service
           .from("payment_reconciliations")
-          .select("result,recovery_status")
+          .select(DASHBOARD_PAYMENT_RECONCILIATIONS_SELECT)
           .gte("created_at", thirtyDaysAgoIso)
           .order("created_at", { ascending: false })
           .range(from, to) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: { message?: string } | null }>,
@@ -240,45 +246,24 @@ export async function GET(request: Request) {
           .range(from, to) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: { message?: string } | null }>,
       { pageSize: POSTGREST_PAGE_SIZE, maxRows: 10000 }
     ),
-    service
-      .from("products")
-      .select("id", { count: "exact", head: true })
-      .gt("stock", 0)
-      .lte("stock", 5),
-    service
-      .from("products")
-      .select("id", { count: "exact", head: true })
-      .eq("status", "active"),
-    service
-      .from("products")
-      .select("id", { count: "exact", head: true }),
-    service
-      .from("products")
-      .select("id", { count: "exact", head: true })
-      .or("status.eq.sold_out,stock.lte.0"),
-    service
-      .from("products")
-      .select("id,name,slug,price,stock,status,delivery_type,created_at,updated_at")
-      .gt("stock", 0)
-      .lte("stock", 5)
-      .order("stock", { ascending: true })
-      .limit(8),
-    service
-      .from("products")
-      .select("id,name,slug,price,stock,status,delivery_type,created_at,updated_at")
-      .or("status.eq.sold_out,stock.lte.0")
-      .order("updated_at", { ascending: false })
-      .limit(8),
-    service
-      .from("products")
-      .select("id,name,slug,price,stock,status,delivery_type,created_at,updated_at")
-      .order("created_at", { ascending: false })
-      .limit(8),
-    service
-      .from("products")
-      .select("id,name,slug,price,stock,status,delivery_type,created_at,updated_at")
-      .order("updated_at", { ascending: true })
-      .limit(8),
+    selectAllPaginated<Record<string, unknown>>(
+      (from, to) =>
+        service
+          .from("products")
+          .select("id,name,slug,price,stock,status,has_skus,delivery_type,created_at,updated_at")
+          .order("created_at", { ascending: false })
+          .range(from, to) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: { message?: string } | null }>,
+      { pageSize: POSTGREST_PAGE_SIZE, maxRows: 10000 }
+    ),
+    selectAllPaginated<Record<string, unknown>>(
+      (from, to) =>
+        service
+          .from("product_skus")
+          .select("product_id,stock,status")
+          .eq("status", "active")
+          .range(from, to) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: { message?: string } | null }>,
+      { pageSize: POSTGREST_PAGE_SIZE, maxRows: 20000 }
+    ),
     getAdminTicketCountsFast().catch(() => ({ total: 0, processing: 0, completed: 0, flagged: 0, unread: 0 })),
   ]);
 
@@ -353,17 +338,16 @@ export async function GET(request: Request) {
   const autoDeliveryFailed = countDistinctDeliveryAttentionOrders(deliveries, isAutoDeliveryFailed);
   const inventoryShortage = countDistinctDeliveryAttentionOrders(deliveries, isInventoryShortageDelivery);
 
-  const callbackFailed = callbacksRes.rows.filter((r) => {
-    const sig = String(r.signature_result ?? "").toLowerCase();
-    const proc = String(r.process_result ?? "").toLowerCase();
-    return sig === "invalid" || sig === "failed" || proc === "failed" || proc === "error";
-  }).length;
+  const callbackFailed = callbacksRes.rows
+    .map(normalizeDashboardPaymentCallback)
+    .filter(isDashboardPaymentCallbackException).length;
 
-  const reconciliationFailed = reconciliationsRes.rows.filter((r) => {
-    const res = String(r.result ?? "").toLowerCase();
-    const rec = String(r.recovery_status ?? "").toLowerCase();
-    return res === "mismatched" || res === "query_failed" || rec === "failed";
-  }).length;
+  const reconciliationFailed = reconciliationsRes.rows
+    .map(normalizeDashboardPaymentReconciliation)
+    .filter(isDashboardPaymentReconciliationException).length;
+
+  const paymentExceptionSessions =
+    Number(orderPaymentExceptionsRes.count ?? 0) + Number(rechargeExceptionsRes.count ?? 0);
 
   const pendingRecharges = pendingRechargesRes.rows.filter((r) =>
     requiresRechargeAdminAttention(r)
@@ -372,10 +356,50 @@ export async function GET(request: Request) {
   const pendingTickets = ticketCounts.processing;
   const resolvedTickets = ticketCounts.completed;
 
-  const lowStockProducts = lowStockSingleRes.count ?? 0;
-  const activeProducts = activeProductsRes.count ?? 0;
-  const totalProducts = totalProductsRes.count ?? 0;
-  const soldOutProducts = soldOutProductsRes.count ?? 0;
+  const activeSkuStockByProduct = new Map<string, number>();
+  for (const sku of activeSkusRes.rows) {
+    const pid = String(sku.product_id ?? "").trim();
+    if (!pid) continue;
+    const skuStock = Math.max(0, Math.trunc(safeNum(sku.stock)));
+    activeSkuStockByProduct.set(pid, (activeSkuStockByProduct.get(pid) ?? 0) + skuStock);
+  }
+
+  const catalogProducts: DashboardCatalogItem[] = allProductsRes.rows.map((p) => {
+    const id = String(p.id ?? "");
+    const hasSkus = p.has_skus === true;
+    const effectiveStock = hasSkus
+      ? (activeSkuStockByProduct.get(id) ?? 0)
+      : Math.max(0, Math.trunc(safeNum(p.stock)));
+    return {
+      id,
+      name: String(p.name ?? ""),
+      slug: String(p.slug ?? ""),
+      price: safeNum(p.price),
+      stock: effectiveStock,
+      status: String(p.status ?? ""),
+      delivery_type: typeof p.delivery_type === "string" ? p.delivery_type : null,
+      created_at: typeof p.created_at === "string" ? p.created_at : null,
+      updated_at: typeof p.updated_at === "string" ? p.updated_at : null,
+    };
+  });
+
+  const lowStockItems = catalogProducts.filter((p) => p.stock > 0 && p.stock <= 5);
+  const soldOutItems = catalogProducts.filter((p) => p.status === "sold_out" || p.stock <= 0);
+  const lowStockProducts = lowStockItems.length;
+  const activeProducts = catalogProducts.filter((p) => p.status === "active").length;
+  const totalProducts = catalogProducts.length;
+  const soldOutProducts = soldOutItems.length;
+
+  const lowStockTop8 = [...lowStockItems].sort((a, b) => a.stock - b.stock).slice(0, 8);
+  const soldOutTop8 = [...soldOutItems]
+    .sort((a, b) => Date.parse(b.updated_at ?? "") - Date.parse(a.updated_at ?? ""))
+    .slice(0, 8);
+  const recentProductsTop8 = [...catalogProducts]
+    .sort((a, b) => Date.parse(b.created_at ?? "") - Date.parse(a.created_at ?? ""))
+    .slice(0, 8);
+  const staleProductsTop8 = [...catalogProducts]
+    .sort((a, b) => Date.parse(a.updated_at ?? "") - Date.parse(b.updated_at ?? ""))
+    .slice(0, 8);
 
   const payload: DashboardFastSummaryPayload = {
     cachedAt: new Date().toISOString(),
@@ -401,7 +425,7 @@ export async function GET(request: Request) {
       manualDelivery,
       autoDeliveryFailed,
       inventoryShortage,
-      paymentExceptionSessions: exceptionSessionsCountRes.count ?? 0,
+      paymentExceptionSessions,
       callbackFailed,
       reconciliationFailed,
       pendingRecharges,
@@ -417,10 +441,10 @@ export async function GET(request: Request) {
       activeProducts,
       lowStockProducts,
       soldOutProducts,
-      lowStock: ((lowStockListRes.data ?? []) as DashboardCatalogItem[]),
-      soldOut: ((soldOutListRes.data ?? []) as DashboardCatalogItem[]),
-      recentProducts: ((recentProductsListRes.data ?? []) as DashboardCatalogItem[]),
-      staleProducts: ((staleProductsListRes.data ?? []) as DashboardCatalogItem[]),
+      lowStock: lowStockTop8,
+      soldOut: soldOutTop8,
+      recentProducts: recentProductsTop8,
+      staleProducts: staleProductsTop8,
     },
   };
 

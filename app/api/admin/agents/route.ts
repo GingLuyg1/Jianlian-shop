@@ -150,6 +150,8 @@ export async function GET(request: Request) {
               .from("orders")
               .select("id,order_no,customer_email,total_amount,subtotal,status,payment_status,created_at,order_items(id,product_id,sku_id,product_name,quantity,line_total)")
               .in("customer_email", emailChunk)
+              .eq("payment_status", "paid")
+              .not("status", "in", "(cancelled,expired,refunded)")
               .order("created_at", { ascending: false })
               .range(from, to) as unknown as PromiseLike<{
               data: Record<string, unknown>[] | null;
@@ -257,7 +259,11 @@ export async function GET(request: Request) {
           ? "auto_delivered"
           : statusStr === "pending_payment"
             ? "pending"
-            : "processing";
+            : statusStr === "failed"
+              ? "failed"
+              : statusStr === "refunded" || statusStr === "cancelled" || statusStr === "expired"
+                ? statusStr
+                : "processing";
 
       return {
         id: String(row.id),

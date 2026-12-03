@@ -225,6 +225,8 @@ async function writeAllServerTickets(tickets: TicketItem[], updatedBy?: string |
   return clean;
 }
 
+const TICKET_COUNTS_CACHE_MAX_AGE_MS = 60 * 60 * 1000;
+
 export async function getAdminTicketCountsFast(): Promise<TicketCounts> {
   const service = getServiceClientOrThrow();
   const { data, error } = await service
@@ -240,7 +242,9 @@ export async function getAdminTicketCountsFast(): Promise<TicketCounts> {
     const total = Number(raw.total);
     const flagged = Number(raw.flagged ?? 0);
     const unread = Number(raw.unread ?? 0);
-    if (Number.isFinite(processing) && Number.isFinite(completed) && Number.isFinite(total)) {
+    const updatedAtMs = Date.parse(String(raw.updatedAt ?? ""));
+    const isFresh = Number.isFinite(updatedAtMs) && Date.now() - updatedAtMs < TICKET_COUNTS_CACHE_MAX_AGE_MS;
+    if (isFresh && Number.isFinite(processing) && Number.isFinite(completed) && Number.isFinite(total)) {
       return {
         processing,
         completed,
@@ -296,9 +300,27 @@ export async function listAdminServerTickets(): Promise<{
   counts: TicketCounts;
 }> {
   const all = await readAllServerTickets();
+  const counts = computeTicketCounts(all);
+  const service = getSupabaseServiceRoleClient();
+  if (service) {
+    void service
+      .from("site_settings")
+      .upsert(
+        {
+          setting_key: TICKETS_COUNTS_SETTING_KEY,
+          setting_value: { ...counts, updatedAt: new Date().toISOString() },
+          setting_type: "json",
+          setting_group: "order",
+          is_public: false,
+          description: "Lightweight ticket counts summary for admin sidebar",
+        },
+        { onConflict: "setting_key" }
+      )
+      .then(() => undefined, () => undefined);
+  }
   return {
     tickets: all,
-    counts: computeTicketCounts(all),
+    counts,
   };
 }
 

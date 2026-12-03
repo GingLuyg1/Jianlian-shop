@@ -16,11 +16,17 @@ export async function loadVerifiedTokenDeliveries(
 
   const { data: order } = await service
     .from("orders")
-    .select("id,payment_status")
+    .select("id,status,payment_status")
     .eq("order_no", orderNo.trim())
     .maybeSingle();
 
-  if (!order || order.payment_status !== "paid") return [];
+  if (
+    !order ||
+    order.status === "refunded" ||
+    (order.payment_status !== "paid" && order.payment_status !== "partially_refunded")
+  ) {
+    return [];
+  }
 
   const { data: rows } = await service
     .from("order_deliveries")

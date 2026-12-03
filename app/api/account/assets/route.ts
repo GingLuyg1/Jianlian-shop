@@ -18,7 +18,7 @@ const ACCOUNT_RECENT_LIST_LIMIT = 100;
 const ACCOUNT_AGGREGATE_MAX_ROWS = 50000;
 const paidRechargeStatuses = new Set(["paid", "succeeded"]);
 const spendOrderStatuses = new Set(["paid", "processing", "delivered", "completed"]);
-const unfinishedOrderStatuses = new Set(["pending_payment", "paid", "processing", "delivered"]);
+const unfinishedOrderStatuses = new Set(["pending_payment", "paid", "processing"]);
 
 export async function GET(request: Request) {
   if (!hasSupabaseServerConfig()) {

@@ -108,7 +108,14 @@ export function SecureOrderDelivery({
   const normalizedPaymentStatus = normalizePaymentStatus(paymentStatus);
   const normalizedOrderStatus = normalizeOrderStatus(orderStatus);
   const cancelled = normalizedOrderStatus === "cancelled";
-  const failed = normalizedOrderStatus === "failed" || deliveryStatus === "failed";
+  const expired = normalizedOrderStatus === "expired";
+  const refunded = normalizedOrderStatus === "refunded" || normalizedPaymentStatus === "refunded";
+  const canLoadPaidDelivery =
+    !refunded &&
+    !cancelled &&
+    !expired &&
+    (normalizedPaymentStatus === "paid" || normalizedPaymentStatus === "partially_refunded");
+  const failed = !refunded && !cancelled && !expired && (normalizedOrderStatus === "failed" || deliveryStatus === "failed");
   const deliveredHint = fulfillmentStatus === "delivered"
     || normalizedOrderStatus === "delivered"
     || deliveryStatus === "delivered";
@@ -119,7 +126,7 @@ export function SecureOrderDelivery({
   const delivered = deliveredRows.length > 0;
 
   const loadDelivery = useCallback(async () => {
-    if (!orderNo || normalizedPaymentStatus !== "paid") return "pending" as const;
+    if (!orderNo || !canLoadPaidDelivery) return "pending" as const;
     const active = activeRequestRef.current;
     if (active?.orderNo === orderNo && !active.controller.signal.aborted) return "pending" as const;
     active?.controller.abort();
@@ -157,7 +164,7 @@ export function SecureOrderDelivery({
         setLoading(false);
       }
     }
-  }, [normalizedPaymentStatus, orderNo]);
+  }, [canLoadPaidDelivery, orderNo]);
 
   useEffect(() => {
     setDeliveryResult({ orderNo, rows: [] });
@@ -168,12 +175,12 @@ export function SecureOrderDelivery({
     setVisibleIds({});
     setPollOutcome("idle");
     deliveredNotifiedRef.current = false;
-    if (normalizedPaymentStatus === "paid" && !pollUntilDelivered) void loadDelivery();
+    if (canLoadPaidDelivery && !pollUntilDelivered) void loadDelivery();
     return () => {
       activeRequestRef.current?.controller.abort();
       activeRequestRef.current = null;
     };
-  }, [loadDelivery, normalizedPaymentStatus, orderNo, pollUntilDelivered]);
+  }, [canLoadPaidDelivery, loadDelivery, orderNo, pollUntilDelivered]);
 
   useEffect(() => {
     if (!delivered || deliveredNotifiedRef.current) return;
@@ -182,7 +189,7 @@ export function SecureOrderDelivery({
   }, [delivered, onDelivered]);
 
   useEffect(() => {
-    if (!pollUntilDelivered || normalizedPaymentStatus !== "paid" || delivered || cancelled || failed) return;
+    if (!pollUntilDelivered || !canLoadPaidDelivery || delivered || cancelled || expired || refunded || failed) return;
     const controller = new AbortController();
     setPollOutcome("polling");
     void pollForPaymentDelivery({ load: loadDelivery, signal: controller.signal }).then((result) => {
@@ -194,7 +201,7 @@ export function SecureOrderDelivery({
     return () => {
       controller.abort();
     };
-  }, [cancelled, delivered, failed, loadDelivery, normalizedPaymentStatus, pollUntilDelivered]);
+  }, [canLoadPaidDelivery, cancelled, delivered, expired, failed, loadDelivery, pollUntilDelivered, refunded]);
 
   async function copyContent(content: string | null) {
     if (!content) return;
@@ -210,7 +217,7 @@ export function SecureOrderDelivery({
     <section data-testid="card-secret-panel" className={cn("rounded-xl border border-orange-100 bg-white p-4 text-sm", className)}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div className="font-semibold text-slate-950">卡密信息</div>
-        {normalizedPaymentStatus === "paid" ? (
+        {canLoadPaidDelivery ? (
           <Button type="button" size="sm" variant="outline" onClick={() => void loadDelivery()} disabled={loading}>
             {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
             {error ? "重新加载交付信息" : "刷新交付信息"}
@@ -218,11 +225,15 @@ export function SecureOrderDelivery({
         ) : null}
       </div>
 
-      {cancelled ? (
+      {refunded ? (
+        <div className="rounded-lg bg-violet-50 p-3 text-violet-700">订单已完成退款，交付流程已关闭。</div>
+      ) : cancelled ? (
         <div className="rounded-lg bg-slate-50 p-3 text-muted-foreground">订单已取消，不显示交付内容。</div>
+      ) : expired ? (
+        <div className="rounded-lg bg-slate-50 p-3 text-muted-foreground">订单已超时过期，未完成支付，无交付内容。</div>
       ) : failed ? (
         <div className="rounded-lg bg-amber-50 p-3 text-amber-700">交付失败，请联系客服处理。</div>
-      ) : normalizedPaymentStatus !== "paid" ? (
+      ) : !canLoadPaidDelivery ? (
         <div className="rounded-lg bg-slate-50 p-3 text-muted-foreground">订单支付完成后可查看交付内容。</div>
       ) : error ? (
         <div className="rounded-lg border border-red-100 bg-red-50 p-3 text-red-700">

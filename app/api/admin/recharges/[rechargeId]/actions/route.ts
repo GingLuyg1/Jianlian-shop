@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
+import { invalidateDashboardSummaryCache } from "@/lib/admin/dashboard-summary-cache";
 import { getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { handleSnpayLatePaymentApproval } from "@/lib/recharges/snpay-late-payment-admin";
 import { checkRateLimit, getAdminRateLimitKey } from "@/lib/security/rate-limit";
@@ -47,7 +48,9 @@ export async function POST(request: Request, props: { params: Promise<{ recharge
   const action = String(body?.action ?? "") as RechargeReviewAction;
   if (action === ("approve_late_payment" as string)) {
     // Dedicated exception; never add expired to the normal review state machine.
-    return handleSnpayLatePaymentApproval(request, params.rechargeId, admin.user, body?.reason);
+    const lateResponse = await handleSnpayLatePaymentApproval(request, params.rechargeId, admin.user, body?.reason);
+    if (lateResponse.ok) invalidateDashboardSummaryCache();
+    return lateResponse;
   }
   const reason = typeof body?.reason === "string"
     ? body.reason.trim().slice(0, 500)
@@ -108,6 +111,7 @@ export async function POST(request: Request, props: { params: Promise<{ recharge
       );
       return NextResponse.json(classified.body, { status: classified.status });
     }
+    invalidateDashboardSummaryCache();
     return NextResponse.json({
       code: result.code,
       safeMessage: result.safeMessage,

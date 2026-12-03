@@ -146,7 +146,7 @@ function OrderSuccessPageContent() {
                     ? "订单已过期"
                     : orderStatus === "failed"
                       ? "订单处理异常"
-                      : paymentStatus === "paid"
+                      : paymentStatus === "paid" || paymentStatus === "partially_refunded"
                         ? orderStatus === "delivered" || orderStatus === "completed"
                           ? "支付成功，商品已发货"
                           : "支付成功"
@@ -159,7 +159,7 @@ function OrderSuccessPageContent() {
                   ? "该订单未在有效期内完成支付，已自动关闭；如需购买请返回重新下单。"
                   : orderStatus === "failed"
                     ? "该订单支付或履约遇到异常，请携带订单编号联系在线客服核查。"
-                    : paymentStatus === "paid"
+                    : paymentStatus === "paid" || paymentStatus === "partially_refunded"
                       ? isShippingOrder
                         ? "支付已确认，我们将尽快为您安排物流发货，您可在「订单查询」随时追踪进度。"
                         : "支付已确认，卡密 / 账号内容将直接显示在下方并同步发送至您的接收邮箱，请及时复制保存并核验。"
@@ -180,7 +180,9 @@ function OrderSuccessPageContent() {
               </div>
             ) : order ? (
               <>
-                {paymentStatus === "paid" && !isShippingOrder ? (
+                {(paymentStatus === "paid" || paymentStatus === "partially_refunded") &&
+                orderStatus !== "refunded" &&
+                !isShippingOrder ? (
                   <SecureOrderDelivery
                     orderNo={order.order_no}
                     paymentStatus={order.payment_status}

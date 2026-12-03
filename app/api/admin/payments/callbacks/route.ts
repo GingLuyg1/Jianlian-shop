@@ -23,11 +23,11 @@ export async function GET(request: Request) {
   const page = boundedInteger(searchParams.get("page"), 1, 1, 100000);
   const pageSize = boundedInteger(searchParams.get("pageSize"), 20, 10, 100);
   const search = sanitizePostgrestFilterTerm(searchParams.get("search") ?? "", 120);
-  const rawAttention = searchParams.get("attention") ?? "";
-  if (rawAttention && rawAttention !== "failed") {
+  const rawAttention = (searchParams.get("attention") ?? "").trim();
+  if (rawAttention && rawAttention !== "all" && rawAttention !== "failed") {
     return NextResponse.json({ error: "未知的回调筛选条件" }, { status: 400 });
   }
-  const attention = rawAttention || "all";
+  const attention = rawAttention === "failed" ? "failed" : "all";
   const from = (page - 1) * pageSize;
 
   try {

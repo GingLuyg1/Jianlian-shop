@@ -37,7 +37,8 @@ export default function AdminPaymentCallbackPanel({ attention, onAttentionChange
     setLoading(true);
     setError("");
     try {
-      const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE), search: debouncedSearch, attention });
+      const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE), search: debouncedSearch });
+      if (attention === "failed") params.set("attention", "failed");
       const response = await fetch(`/api/admin/payments/callbacks?${params.toString()}`, { cache: "no-store" });
       const payload = (await response.json().catch(() => null)) as Payload | null;
       if (!response.ok) throw new Error(payload?.error ?? "支付回调记录加载失败");

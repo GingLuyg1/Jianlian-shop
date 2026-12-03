@@ -97,6 +97,7 @@ function guestStatusLabel(value: string) {
     cancelled: "已取消",
     expired: "已过期",
     refunded: "已退款",
+    partially_refunded: "部分退款",
     failed: "处理失败",
     unpaid: "未支付",
     pending: "待处理",
@@ -962,7 +963,13 @@ function MyOrdersContent() {
                       </div>
                     ) : (
                       <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50/85 px-3.5 py-2.5 text-xs leading-5 text-amber-800">
-                        当前订单暂无可展示的数字交付内容（可能仍在自动发货处理中或属于人工交付），如有疑问请联系在线客服。
+                        {tokenOrder.status === "refunded" || tokenOrder.paymentStatus === "refunded"
+                          ? "该订单已完成退款处理，无数字交付内容；如有疑问请联系在线客服。"
+                          : tokenOrder.status === "cancelled" || tokenOrder.status === "expired"
+                            ? "该订单已关闭或超时过期，未完成支付，无数字交付内容。"
+                            : tokenOrder.status === "pending_payment" || tokenOrder.paymentStatus === "unpaid"
+                              ? "该订单尚未完成支付，支付成功后系统将自动发货并展示交付内容。"
+                              : "当前订单暂无可展示的数字交付内容（可能仍在自动发货处理中或属于人工交付），如有疑问请联系在线客服。"}
                       </div>
                     )}
 

@@ -197,6 +197,7 @@ export default function AdminRefundsPage() {
       setConfirmRefundOpen(false);
       toast.success("退款状态已更新");
       setSelected(null);
+      window.dispatchEvent(new Event("jianlian-admin-badges-updated"));
       await loadRefunds();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "退款操作失败");

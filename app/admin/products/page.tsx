@@ -520,7 +520,8 @@ export default function AdminProductsPage() {
     }
     const nextStock = searchParams.get("stockLevel");
     if (nextStock) {
-      setStockFilter(nextStock as AdminCatalogStockLevel);
+      const normalizedStock = nextStock === "low" ? "low_stock" : nextStock;
+      setStockFilter(normalizedStock as AdminCatalogStockLevel);
       setProductPage(1);
     }
     const nextStatus = searchParams.get("status") ?? searchParams.get("productStatus");

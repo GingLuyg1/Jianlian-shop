@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
+import { invalidateDashboardSummaryCache } from "@/lib/admin/dashboard-summary-cache";
 import { getServerAdminContext } from "@/lib/auth/require-admin";
 import { isUuid } from "@/lib/business/business-ids";
 import { getReconciliationErrorMessage, isReconciliationSchemaMissing, normalizeReconciliationRows } from "@/lib/payments/reconciliation-service";
@@ -102,6 +103,7 @@ export async function PATCH(request: Request, props: RouteContext) {
       afterSummary: { result: "resolved", action, resolution: formattedResolution },
     });
 
+    invalidateDashboardSummaryCache();
     return NextResponse.json({ reconciliation });
   } catch (error) {
     const message = getReconciliationErrorMessage(error);

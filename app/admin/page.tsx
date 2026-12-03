@@ -1315,14 +1315,18 @@ export default function AdminDashboardPage() {
         ? costData.orderItems.filter((item) => item.order_id && paidOrderIdSet.has(item.order_id))
         : (data.rawSeries.orderItems ?? []).filter((item) => item.order_id && paidOrderIdSet.has(item.order_id));
 
-    const rangeFiatRecharge = (data.rawSeries.recharges ?? [])
-      .filter((r) => isRechargeSucceeded(r.status) && inDateFilterRange(r.created_at) && isFiatOnlineGatewayMethod(r.channel_code))
+    const rangePaidRecharges = (data.rawSeries.recharges ?? []).filter(
+      (r) => isRechargeSucceeded(r.status) && inDateFilterRange(r.created_at)
+    );
+    const rangeFiatRecharge = rangePaidRecharges
+      .filter((r) => isFiatOnlineGatewayMethod(r.channel_code))
       .reduce((sum, r) => sum + safeNumber(r.credited_amount ?? r.amount ?? r.requested_amount), 0);
 
     return computeFinanceCostSummary({
       gmv: rangeGmv,
       recharge: rangeRecharge,
       fiatRecharge: rangeFiatRecharge,
+      paidRecharges: rangePaidRecharges,
       paidOrders,
       orderItems: rawItems,
       products: data.rawSeries.products ?? [],
@@ -1800,9 +1804,9 @@ export default function AdminDashboardPage() {
                 <div className="flex-1 space-y-1.5">
                   {[
                     {
-                      label: "支付异常会话",
-                      desc: "近30天超时/关闭会话（只读追踪）",
-                      value: fastSummary?.todos.paymentExceptionSessions ?? data?.statusMetrics.find((m) => m.label === "支付异常")?.value ?? 0,
+                      label: "支付异常记录",
+                      desc: "存在异常标记的支付/充值单",
+                      value: fastSummary?.todos.paymentExceptionSessions ?? 0,
                       href: "/admin/payments?view=exceptions",
                       tone: "slate" as const,
                       actionText: "查看记录",
@@ -1893,7 +1897,7 @@ export default function AdminDashboardPage() {
                       label: "待处理售后工单",
                       desc: "客户新提交，需12小时内答复",
                       value: ticketCounts.processing,
-                      href: "/admin/tickets",
+                      href: "/admin/tickets?tab=processing",
                       tone: "orange" as const,
                       actionText: "去回复",
                     },
@@ -1901,11 +1905,11 @@ export default function AdminDashboardPage() {
                       label: "预警低库存商品",
                       desc: "可用库存 1~5 件",
                       value:
-                        data?.todos.find((t) => t.label === "低库存商品")?.value ??
                         fastSummary?.todos.lowStockProducts ??
+                        data?.todos.find((t) => t.label === "低库存商品")?.value ??
                         data?.lowStock.length ??
                         0,
-                      href: "/admin/products?stockLevel=low",
+                      href: "/admin/products?stockLevel=low_stock",
                       tone: "orange" as const,
                       actionText: "去补货",
                     },

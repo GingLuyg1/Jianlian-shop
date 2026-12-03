@@ -202,7 +202,8 @@ export async function POST(request: Request) {
     }
 
     const deliveries =
-      result.order.paymentStatus === "paid"
+      (result.order.paymentStatus === "paid" || result.order.paymentStatus === "partially_refunded") &&
+      result.order.status !== "refunded"
         ? await loadVerifiedTokenDeliveries(result.order.orderNo).catch(() => [])
         : [];
 

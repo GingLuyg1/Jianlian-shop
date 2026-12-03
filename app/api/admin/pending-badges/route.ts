@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { requireApiAdmin } from "@/lib/admin/api-auth";
+import { REFUND_ACTIVE_STATUSES } from "@/lib/refunds/refund-utils";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { getAdminTicketCountsFast } from "@/lib/tickets/server";
 
@@ -42,7 +43,7 @@ export async function GET() {
       service
         .from("refund_requests")
         .select("id", { count: "exact", head: true })
-        .in("status", ["pending", "reviewing", "approved", "processing"])
+        .in("status", [...REFUND_ACTIVE_STATUSES])
     ),
   ]);
 
