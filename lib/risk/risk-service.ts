@@ -41,14 +41,17 @@ export const AML_FIAT_1H_AMOUNT_THRESHOLD = 1000;
 export const AML_FIAT_NEW_ACCOUNT_24H_LIMIT = 1000;
 export const AML_FIAT_7D_CUMULATIVE_LIMIT = 2000;
 export const AML_FIAT_SHARED_IP_ACCOUNTS_THRESHOLD = 3;
-export const AML_FIAT_15M_UNPAID_THRESHOLD = 3;
-export const AML_FIAT_ACTIVE_UNPAID_SESSIONS_LIMIT = 2;
-export const AML_FIAT_1H_UNPAID_SESSIONS_LIMIT = 5;
+export const AML_FIAT_15M_UNPAID_THRESHOLD = 5;
+export const AML_FIAT_15M_IP_UNPAID_THRESHOLD = 8;
+export const AML_FIAT_ACTIVE_UNPAID_SESSIONS_LIMIT = 3;
+export const AML_FIAT_ACTIVE_IP_UNPAID_SESSIONS_LIMIT = 5;
+export const AML_FIAT_1H_UNPAID_SESSIONS_LIMIT = 8;
+export const AML_FIAT_1H_IP_UNPAID_SESSIONS_LIMIT = 12;
 export const AML_FIAT_GLOBAL_5M_COUNT_THRESHOLD = 25;
 export const AML_FIAT_GLOBAL_5M_ACCOUNTS_THRESHOLD = 15;
 export const AML_FIAT_GLOBAL_5M_EXTREME_THRESHOLD = 50;
-export const AML_FIAT_GLOBAL_15M_UNPAID_MIN_SESSIONS = 15;
-export const AML_FIAT_GLOBAL_15M_UNPAID_RATIO = 0.85;
+export const AML_FIAT_GLOBAL_15M_UNPAID_MIN_SESSIONS = 25;
+export const AML_FIAT_GLOBAL_15M_UNPAID_RATIO = 0.9;
 const FIAT_ORDER_METHODS = ["alipay", "alipay_invoice", "wechat", "wechat_pay"];
 const FIAT_RECHARGE_CHANNELS = ["alipay", "alipay_invoice", "wechat"];
 const EXTERNAL_FIAT_PROVIDERS = ["snpay", "liuhaoyi"];
@@ -104,13 +107,13 @@ type CountQuery = {
 export const RISK_RULES: Record<RiskRuleCode, Omit<RiskRuleHit, "summary"> & { enabled: boolean }> = {
   ACCOUNT_RECENTLY_CREATED_HIGH_VALUE: { rule_code: "ACCOUNT_RECENTLY_CREATED_HIGH_VALUE", enabled: true, weight: 35, window_seconds: 86400, threshold: 1 },
   ACCOUNT_RESTRICTED_HIGH_RISK_ACTION: { rule_code: "ACCOUNT_RESTRICTED_HIGH_RISK_ACTION", enabled: true, weight: 70, window_seconds: 300, threshold: 1 },
-  ORDER_UNPAID_BURST: { rule_code: "ORDER_UNPAID_BURST", enabled: true, weight: 60, window_seconds: 900, threshold: 3 },
+  ORDER_UNPAID_BURST: { rule_code: "ORDER_UNPAID_BURST", enabled: true, weight: 60, window_seconds: 900, threshold: 5 },
   ORDER_LARGE_QUANTITY: { rule_code: "ORDER_LARGE_QUANTITY", enabled: true, weight: 30, window_seconds: 300, threshold: 50 },
   ORDER_SKU_REPEATED_RESERVATION: { rule_code: "ORDER_SKU_REPEATED_RESERVATION", enabled: true, weight: 30, window_seconds: 1800, threshold: 3 },
-  PAYMENT_SESSION_BURST: { rule_code: "PAYMENT_SESSION_BURST", enabled: true, weight: 60, window_seconds: 900, threshold: 4 },
-  PAYMENT_CHANNEL_SWITCHING: { rule_code: "PAYMENT_CHANNEL_SWITCHING", enabled: true, weight: 55, window_seconds: 1800, threshold: 3 },
+  PAYMENT_SESSION_BURST: { rule_code: "PAYMENT_SESSION_BURST", enabled: true, weight: 60, window_seconds: 900, threshold: 6 },
+  PAYMENT_CHANNEL_SWITCHING: { rule_code: "PAYMENT_CHANNEL_SWITCHING", enabled: true, weight: 35, window_seconds: 1800, threshold: 4 },
   PAYMENT_DUPLICATE_PROVIDER_TRADE: { rule_code: "PAYMENT_DUPLICATE_PROVIDER_TRADE", enabled: true, weight: 95, window_seconds: 86400, threshold: 1 },
-  RECHARGE_REQUEST_BURST: { rule_code: "RECHARGE_REQUEST_BURST", enabled: true, weight: 60, window_seconds: 1800, threshold: 3 },
+  RECHARGE_REQUEST_BURST: { rule_code: "RECHARGE_REQUEST_BURST", enabled: true, weight: 60, window_seconds: 1800, threshold: 5 },
   RECHARGE_DUPLICATE_CLIENT_REQUEST: { rule_code: "RECHARGE_DUPLICATE_CLIENT_REQUEST", enabled: true, weight: 45, window_seconds: 86400, threshold: 1 },
   REFUND_REQUEST_BURST: { rule_code: "REFUND_REQUEST_BURST", enabled: true, weight: 40, window_seconds: 86400, threshold: 3 },
   REFUND_RATIO_HIGH: { rule_code: "REFUND_RATIO_HIGH", enabled: true, weight: 35, window_seconds: 2592000, threshold: 1 },
@@ -459,21 +462,31 @@ async function matchFiatAmlRules(
   let user7dAmount = 0;
   let user15mUnpaid = 0;
   let ip15mUnpaid = 0;
-  let activeUnpaidFiatSessions = 0;
-  let unpaidFiatSessions15m = 0;
-  let unpaidFiatSessions1h = 0;
+  let activeUnpaidFiatSessionsSelf = 0;
+  let activeUnpaidFiatSessionsIp = 0;
+  let unpaidFiatSessions15mSelf = 0;
+  let unpaidFiatSessions15mIp = 0;
+  let unpaidFiatSessions1hSelf = 0;
+  let unpaidFiatSessions1hIp = 0;
   const ip24hActiveAccounts = new Set<string>();
   if (input.userId) ip24hActiveAccounts.add(input.userId);
 
   for (const row of unpaidFiatSessionRows) {
+    const uid = String(row.user_id ?? "");
+    const isSelf = Boolean(input.userId && uid === input.userId);
     const st = String(row.status ?? "").toLowerCase();
     const ts = Date.parse(String(row.created_at ?? ""));
     const exp = row.expires_at ? Date.parse(String(row.expires_at)) : Number.NaN;
     if (!Number.isFinite(ts)) continue;
-    unpaidFiatSessions1h += 1;
-    if (ts >= since15m) unpaidFiatSessions15m += 1;
+    unpaidFiatSessions1hIp += 1;
+    if (isSelf) unpaidFiatSessions1hSelf += 1;
+    if (ts >= since15m) {
+      unpaidFiatSessions15mIp += 1;
+      if (isSelf) unpaidFiatSessions15mSelf += 1;
+    }
     if (["pending", "processing"].includes(st) && (!Number.isFinite(exp) || exp > now)) {
-      activeUnpaidFiatSessions += 1;
+      activeUnpaidFiatSessionsIp += 1;
+      if (isSelf) activeUnpaidFiatSessionsSelf += 1;
     }
   }
 
@@ -586,18 +599,21 @@ async function matchFiatAmlRules(
     addHit(hits, "AML_FIAT_SHARED_IP_MULTI_ACCOUNT", "同 IP 24 小时内多账号发起法币支付");
   }
 
-  // Rule 5: Anti-channel-death unpaid fiat burst cooldown (counts ALL unpaid/closed/expired/cancelled external fiat sessions across user + IP + email)
+  // Rule 5: Anti-channel-death unpaid fiat burst cooldown (separate per-user and shared-IP limits to avoid false positives on office/campus NAT)
   if (
     user15mUnpaid >= AML_FIAT_15M_UNPAID_THRESHOLD
-    || ip15mUnpaid >= AML_FIAT_15M_UNPAID_THRESHOLD
-    || activeUnpaidFiatSessions >= AML_FIAT_ACTIVE_UNPAID_SESSIONS_LIMIT
-    || unpaidFiatSessions15m >= AML_FIAT_15M_UNPAID_THRESHOLD
-    || unpaidFiatSessions1h >= AML_FIAT_1H_UNPAID_SESSIONS_LIMIT
+    || ip15mUnpaid >= AML_FIAT_15M_IP_UNPAID_THRESHOLD
+    || activeUnpaidFiatSessionsSelf >= AML_FIAT_ACTIVE_UNPAID_SESSIONS_LIMIT
+    || activeUnpaidFiatSessionsIp >= AML_FIAT_ACTIVE_IP_UNPAID_SESSIONS_LIMIT
+    || unpaidFiatSessions15mSelf >= AML_FIAT_15M_UNPAID_THRESHOLD
+    || unpaidFiatSessions15mIp >= AML_FIAT_15M_IP_UNPAID_THRESHOLD
+    || unpaidFiatSessions1hSelf >= AML_FIAT_1H_UNPAID_SESSIONS_LIMIT
+    || unpaidFiatSessions1hIp >= AML_FIAT_1H_IP_UNPAID_SESSIONS_LIMIT
   ) {
     addHit(
       hits,
       "AML_FIAT_UNPAID_BURST",
-      `法币通道防刷拦截（活跃未付会话 ${activeUnpaidFiatSessions} / 15m未付会话 ${unpaidFiatSessions15m} / 1h未付会话 ${unpaidFiatSessions1h}）`
+      `法币通道防刷拦截（本人活跃未付 ${activeUnpaidFiatSessionsSelf} / 15m未付 ${unpaidFiatSessions15mSelf} / 1h未付 ${unpaidFiatSessions1hSelf}；同IP 15m未付 ${unpaidFiatSessions15mIp}）`
     );
   }
 

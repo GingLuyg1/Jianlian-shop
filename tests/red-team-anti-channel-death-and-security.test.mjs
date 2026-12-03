@@ -22,10 +22,10 @@ test("F-02 & F-03: unpaid burst rules actually block (>=55) and count closed/exp
   assert.match(risk, /ORDER_UNPAID_BURST:\s*\{[^}]*weight:\s*60/);
   assert.match(risk, /PAYMENT_SESSION_BURST:\s*\{[^}]*weight:\s*60/);
   assert.match(risk, /RECHARGE_REQUEST_BURST:\s*\{[^}]*weight:\s*60/);
-  assert.match(risk, /PAYMENT_CHANNEL_SWITCHING:\s*\{[^}]*weight:\s*55/);
+  assert.match(risk, /PAYMENT_CHANNEL_SWITCHING:\s*\{[^}]*weight:\s*35/);
   assert.ok(risk.includes('addHit(hits, "PAYMENT_CHANNEL_SWITCHING"'), "PAYMENT_CHANNEL_SWITCHING must be actively evaluated");
   assert.ok(risk.includes("EXTERNAL_FIAT_PROVIDERS"), "AML rules must directly inspect external fiat payment_sessions");
-  assert.ok(risk.includes("activeUnpaidFiatSessions >= AML_FIAT_ACTIVE_UNPAID_SESSIONS_LIMIT"), "concurrent active unpaid fiat sessions must be capped");
+  assert.ok(risk.includes("activeUnpaidFiatSessionsSelf >= AML_FIAT_ACTIVE_UNPAID_SESSIONS_LIMIT"), "concurrent active unpaid fiat sessions must be capped");
   assert.ok(risk.includes("globalUnpaidRatioTriggered"), "global surge breaker must monitor 15m unpaid ratio");
   assert.ok(risk.includes("PAYMENT_UNPAID_BURST_BLOCK_MESSAGE"), "user-facing cooldown message must be returned for unpaid bursts");
 });

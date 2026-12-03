@@ -125,7 +125,7 @@ export async function POST(
     .in("channel_code", ["usdt_bep20", "usdt_trc20"])
     .eq("status", "expired")
     .gte("created_at", since15mIso);
-  if (Number(recentExpiredUsdtCount ?? 0) >= 3) {
+  if (Number(recentExpiredUsdtCount ?? 0) >= 5) {
     return NextResponse.json(
       { error: "15 分钟内切换充值网络次数已达上限，请直接完成当前充值或稍后再试" },
       { status: 429 }

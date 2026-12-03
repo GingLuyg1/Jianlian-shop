@@ -124,7 +124,7 @@ export async function POST(
     payment_method: string;
   }>;
 
-  if (sessions.length >= 4 && order.payment_method !== targetChain) {
+  if (sessions.length >= 6 && order.payment_method !== targetChain) {
     return NextResponse.json(
       { error: "该订单切换支付网络次数已达上限，请直接完成支付或重新下单" },
       { status: 429 }

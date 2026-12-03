@@ -71,7 +71,7 @@ begin
   end if;
 
   if coalesce(v_profile.account_status, 'active') <> 'active'
-     or coalesce(v_profile.risk_status, 'normal') in ('blocked', 'high_risk') then
+     or coalesce(v_profile.risk_status, 'normal') = 'blocked' then
     raise exception 'ACCOUNT_RESTRICTED';
   end if;
 
@@ -227,8 +227,8 @@ begin
     return false;
   end if;
 
-  -- Only allow binding a referrer within 24 hours of account registration and before placing orders/recharges.
-  if v_user_created_at is not null and v_user_created_at < now() - interval '24 hours' then
+  -- Only allow binding a referrer within 7 days of account registration and before placing orders/recharges.
+  if v_user_created_at is not null and v_user_created_at < now() - interval '7 days' then
     raise exception 'REFERRAL_BIND_WINDOW_EXPIRED';
   end if;
 
