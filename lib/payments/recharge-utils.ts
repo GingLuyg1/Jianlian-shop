@@ -282,7 +282,9 @@ export function channelLabel(code: string) {
   return (
     {
       alipay: "支付宝",
+      alipay_invoice: "支付宝开票",
       wechat: "微信支付",
+      wechat_pay: "微信支付",
       binance: "币安转账",
       binance_pay: "币安转账",
       usdt_trc20: "USDT-TRC20",

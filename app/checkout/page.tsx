@@ -31,6 +31,7 @@ import {
   isAppleGiftCardProduct,
   isMuseInviteBoostProduct,
   isSimTopupServiceProduct,
+  resolveGiftCardBrand,
 } from "@/lib/products/detail-matchers";
 import TurnstileWidget from "@/components/security/TurnstileWidget";
 import {
@@ -139,7 +140,6 @@ const AppleGiftCardProductDetails = wrapPreloadableDetail(
     loading: () => <InlineDetailLoadingCard />,
   })
 );
-import { resolveGiftCardBrand } from "@/components/products/details/gift-card-brand-catalog";
 const BrandGiftCardProductDetails = wrapPreloadableDetail(
   "brand-gift-card",
   () => import("@/components/products/details/BrandGiftCardProductDetails"),
@@ -1851,7 +1851,12 @@ function CheckoutPageContent() {
                 {selectedPaymentChannel?.providerExternalFeeDisclosure ? (
                   <div className="sr-only" aria-hidden="true">
                     {selectedPaymentChannel.providerExternalFeeDisclosure}
-                    <ExternalCashierFeeSummary principal={orderAmount} provider={selectedPaymentChannel.provider} currency={selectedPaymentChannel.currency} />
+                    <ExternalCashierFeeSummary
+                      principal={effectiveOrderAmount}
+                      provider={selectedPaymentChannel.provider}
+                      currency={selectedPaymentChannel.currency}
+                      siteFeeRate={expectedSiteFeeRateForChannel(paymentMethod)}
+                    />
                   </div>
                 ) : null}
                 {paymentMethod === "balance" && balanceStatus === "error" ? (
@@ -2156,7 +2161,7 @@ function CheckoutPageContent() {
           {balanceSummary.kind === "ready" ? (
             <div className="space-y-2 rounded-xl border border-orange-100 bg-orange-50/60 p-4 text-sm">
               <div className="flex justify-between gap-4"><span className="text-muted-foreground">当前余额</span><strong>¥{formatCnyFromCents(balanceSummary.balanceCents)}</strong></div>
-              <div className="flex justify-between gap-4"><span className="text-muted-foreground">本次支付</span><strong>¥{orderAmount.toFixed(2)}</strong></div>
+              <div className="flex justify-between gap-4"><span className="text-muted-foreground">本次支付</span><strong>¥{effectiveOrderAmount.toFixed(2)}</strong></div>
               <div className="flex justify-between gap-4 border-t border-orange-100 pt-2 text-orange-700"><span>还需充值</span><strong>¥{formatCnyFromCents(balanceSummary.shortfallCents)}</strong></div>
             </div>
           ) : null}

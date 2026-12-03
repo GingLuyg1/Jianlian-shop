@@ -108,7 +108,7 @@ export default async function ProductDetailLayout(props: ProductRouteProps) {
           __html: JSON.stringify([
             productJsonLd(product, categoryPath),
             productBreadcrumbJsonLd(product, primaryBreadcrumb),
-          ]),
+          ]).replace(/</g, "\\u003c"),
         }}
       />
       {children}

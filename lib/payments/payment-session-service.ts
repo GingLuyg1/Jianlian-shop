@@ -13,6 +13,7 @@ import type {
 } from "@/lib/payments/channel-types";
 import { getSafeErrorMessage } from "@/lib/payments/payment-errors";
 import { createPaymentExpiryWindow } from "@/lib/payments/payment-expiry.mjs";
+import { isKnownPaymentChannelCode } from "@/lib/payments/manual-channel-readiness.mjs";
 import { providerAmountWithinLimits, providerSupportsChannel } from "@/lib/payments/provider-contracts.mjs";
 import {
   calculateSiteFeeBreakdown,
@@ -136,6 +137,11 @@ export async function createPaymentSession(input: CreatePaymentSessionInput): Pr
         "该订单已绑定原支付方式，不支持切换至其他外部支付渠道，请返回重新下单"
       );
     }
+  } else if (businessType === "recharge" && business.channelCode && business.channelCode !== channelCode) {
+    throw new PaymentSessionError(
+      "RECHARGE_CHANNEL_MISMATCH",
+      "该充值单已绑定原支付渠道，不支持跨渠道发起支付"
+    );
   }
   const reusable = await getReusableSession(service, {
     businessType,
@@ -737,8 +743,11 @@ function assertReusableSessionMatches(row: Record<string, unknown>, identity: Re
 }
 
 function normalizeChannelCode(value: string | null | undefined) {
-  const channelCode = String(value ?? "").trim();
+  const channelCode = String(value ?? "").trim().toLowerCase();
   if (!channelCode) throw new PaymentSessionError("CHANNEL_REQUIRED", "缺少支付渠道");
+  if (!isKnownPaymentChannelCode(channelCode)) {
+    throw new PaymentSessionError("CHANNEL_INVALID", "支付渠道不支持");
+  }
   return channelCode;
 }
 

@@ -1,17 +1,32 @@
 /** @type {import('next').NextConfig} */
-const contentSecurityPolicy = [
-  "default-src 'self'",
-  "base-uri 'self'",
-  "object-src 'none'",
-  "frame-ancestors 'self'",
-  "form-action 'self' https:",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https:",
-  "font-src 'self' data:",
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com https://cloudflareinsights.com",
-  "frame-src 'self' https://challenges.cloudflare.com",
-].join("; ");
+const isProd = process.env.NODE_ENV === "production";
+const scriptSrc = isProd
+  ? "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://static.cloudflareinsights.com"
+  : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com";
+
+const buildCsp = (connectSrc) =>
+  [
+    "default-src 'self'",
+    "base-uri 'self'",
+    "object-src 'none'",
+    "frame-ancestors 'self'",
+    "form-action 'self' https:",
+    scriptSrc,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: https:",
+    "font-src 'self' data:",
+    `connect-src ${connectSrc}`,
+    "frame-src 'self' https://challenges.cloudflare.com",
+  ].join("; ");
+
+const contentSecurityPolicy = buildCsp(
+  "'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com https://cloudflareinsights.com"
+);
+
+// /tools runs client-side direct AI API Key checks against OpenAI/DeepSeek/Gemini/custom HTTPS endpoints
+const toolsContentSecurityPolicy = buildCsp(
+  "'self' https: wss://*.supabase.co"
+);
 
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -53,6 +68,12 @@ const nextConfig = {
       {
         source: "/:path*",
         headers: securityHeaders,
+      },
+      {
+        source: "/tools",
+        headers: securityHeaders.map((h) =>
+          h.key === "Content-Security-Policy" ? { key: h.key, value: toolsContentSecurityPolicy } : h
+        ),
       },
       {
         source: "/api/:path*",

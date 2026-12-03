@@ -45,9 +45,8 @@ export async function GET() {
       email: auth.user.email,
     });
     return NextResponse.json(result);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "读取工单失败";
-    return NextResponse.json({ error: message }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: "读取工单失败，请稍后重试" }, { status: 500 });
   }
 }
 
@@ -98,10 +97,10 @@ export async function POST(request: Request) {
     });
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "提交失败，请稍后重试";
-    const status = message.startsWith("READ_") || message.startsWith("WRITE_") || message.startsWith("TICKET_SERVICE_")
-      ? 500
-      : 400;
-    return NextResponse.json({ error: message }, { status });
+    const raw = err instanceof Error ? err.message : "";
+    const isInternal = raw.startsWith("READ_") || raw.startsWith("WRITE_") || raw.startsWith("TICKET_SERVICE_");
+    const status = isInternal ? 500 : 400;
+    const safeMessage = isInternal ? "工单服务暂时不可用，请稍后重试" : (raw || "提交失败，请稍后重试");
+    return NextResponse.json({ error: safeMessage }, { status });
   }
 }

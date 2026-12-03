@@ -2,7 +2,8 @@ import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 
 import { auditCatalogAction, requireCatalogAdmin } from "../../../../catalog/_shared";
-import { withDeliveryModeMetadata, type ExtendedDeliveryMode } from "@/lib/products/delivery-and-stock";
+import { revalidateProductCache } from "@/lib/cache/cache-tags";
+import { toBaseDeliveryType, withDeliveryModeMetadata, type ExtendedDeliveryMode } from "@/lib/products/delivery-and-stock";
 import { syncProductDeliveryModeFromSkus, syncSkuProductSummary } from "@/lib/products/sku-summary";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
@@ -246,9 +247,14 @@ export async function PATCH(
         }
       }
 
+      const skuUpdatePayload: Record<string, unknown> = { metadata: nextMeta };
+      if ("delivery_mode" in patch && patch.delivery_mode) {
+        skuUpdatePayload.delivery_type = toBaseDeliveryType(patch.delivery_mode);
+      }
+
       let updateQuery = service
         .from("product_skus")
-        .update({ metadata: nextMeta })
+        .update(skuUpdatePayload)
         .eq("id", patch.sku_id)
         .eq("product_id", params.id);
       if (patch.expected_updated_at) {
@@ -333,6 +339,17 @@ export async function PATCH(
 
   await syncSkuProductSummary(service, params.id).catch(async () => {
     await syncProductDeliveryModeFromSkus(service, params.id).catch(() => null);
+  });
+
+  const { data: productForCache } = await service
+    .from("products")
+    .select("id,slug,category_id")
+    .eq("id", params.id)
+    .maybeSingle();
+  revalidateProductCache({
+    id: params.id,
+    slug: String(productForCache?.slug ?? ""),
+    categoryId: String(productForCache?.category_id ?? ""),
   });
 
   if (failedUpdates.length > 0) {

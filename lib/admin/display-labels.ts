@@ -48,7 +48,7 @@ const statusLabels: Record<string, string> = {
   purchase_notice: '购买须知',
   global_top: '全站顶部公告栏', home: '首页横幅', account: '个人中心',
   kuajingzy: '跨境资源网', bitrefill: 'Bitrefill', daju: '大橘供应商',
-  alipay: '支付宝', wechat: '微信支付', balance: '余额支付',
+  alipay: '支付宝', alipay_invoice: '支付宝开票', wechat: '微信支付', wechat_pay: '微信支付', balance: '余额支付',
   usdt_bep20: 'USDT (BEP20)', usdt_trc20: 'USDT (TRC20)',
   snpay: 'SNPAY 聚合支付', liuhaoyi: '六合一支付',
   resend: 'Resend 邮件服务', postmark: 'Postmark 邮件服务', custom: '自定义邮件服务',

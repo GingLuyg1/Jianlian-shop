@@ -220,7 +220,7 @@ function logOrderPostProcess(input: {
     console.error("[Orders] create post-processing", payload);
   } else if (input.level === "warn") {
     console.warn("[Orders] create post-processing", payload);
-  } else {
+  } else if (process.env.NODE_ENV !== "production") {
     console.info("[Orders] create post-processing", payload);
   }
 }
@@ -485,7 +485,7 @@ export async function POST(request: Request) {
         body.shipping_address && typeof body.shipping_address === "object" && !Array.isArray(body.shipping_address)
           ? (body.shipping_address as Record<string, unknown>)
           : null;
-      const recipientName = String(addr?.recipient_name ?? addr?.name ?? customerName ?? "").trim();
+      const recipientName = String(addr?.recipient ?? addr?.recipient_name ?? addr?.name ?? customerName ?? "").trim();
       const recipientPhone = String(addr?.phone ?? customerPhone ?? "").trim();
       const addressLine = String(addr?.address_line1 ?? addr?.address ?? addr?.detail ?? addr?.street ?? "").trim();
       if (!addr || !recipientName || !recipientPhone || !addressLine) {

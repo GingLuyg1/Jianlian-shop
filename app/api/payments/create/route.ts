@@ -5,6 +5,7 @@ import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { hasGuestOrderAccess } from "@/lib/security/guest-order-cookie";
 import { assertUserBusinessAllowed, isAccountRestrictionError } from "@/lib/users/account-guard";
 import type { PaymentBusinessType } from "@/lib/payments/channel-types";
+import { isKnownPaymentChannelCode } from "@/lib/payments/manual-channel-readiness.mjs";
 import { getSafeErrorMessage, isPaymentSchemaMissing } from "@/lib/payments/payment-errors";
 import {
   createPaymentSession,
@@ -54,6 +55,9 @@ export async function POST(request: Request) {
   }
   if (!channel) {
     return NextResponse.json({ code: "CHANNEL_REQUIRED", error: "请选择支付渠道" }, { status: 400 });
+  }
+  if (!isKnownPaymentChannelCode(channel)) {
+    return NextResponse.json({ code: "CHANNEL_INVALID", error: "支付渠道不支持" }, { status: 400 });
   }
 
   if (isGuestAuthUser(context.user)) {

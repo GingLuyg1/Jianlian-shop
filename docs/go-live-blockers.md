@@ -1,6 +1,11 @@
 # Jianlian Shop Go-Live Blockers
 
-Date: 2026-06-30
+> **[SUPERSEDED · 2026-12-03]**
+> This historical 2026-06-30 pre-launch blocker table is **retired** and retained only for audit history.
+> Jianlian Shop is live in production (`https://www.jianlian.shop`) with verified real payment providers (SNPay / Liuhaoyi Alipay, Alipay Invoice, WeChat Pay, direct USDT-BEP20 & USDT-TRC20), multi-SKU catalog & fulfillment, supplier auto-fulfillment (KuajingZY / Bitrefill / Xingxuan / Didipifa), ticket system, and Phase A/B/C security hardening.
+> For current live production status and remaining operational items, see [`docs/HANDOFF_20261203.md`](./HANDOFF_20261203.md).
+
+Date: 2026-06-30 (Archived Snapshot)
 
 Severity scale:
 

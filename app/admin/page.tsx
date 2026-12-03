@@ -231,6 +231,7 @@ type DashboardData = {
 
 const CHANNELS = [
   { code: "alipay", label: "支付宝" },
+  { code: "alipay_invoice", label: "支付宝开票" },
   { code: "wechat", label: "微信支付" },
   { code: "usdt_trc20", label: "USDT-TRC20" },
   { code: "usdt_bep20", label: "USDT-BEP20" },

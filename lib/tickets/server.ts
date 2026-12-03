@@ -35,10 +35,28 @@ function parseTicketTimeMs(raw: string | undefined): number {
   return Number.isFinite(ms) ? ms : 0;
 }
 
+const SAFE_TICKET_IMAGE_DATA_URL = /^data:image\/(png|jpe?g|webp|gif);base64,[a-zA-Z0-9+/=]+$/i;
+const SAFE_TICKET_HTTPS_URL = /^https:\/\/[^\s<>"'`]+$/i;
+const SAFE_TICKET_ATTACHMENT_DATA_URL = /^data:(image\/(png|jpe?g|webp|gif)|application\/pdf|text\/plain);base64,[a-zA-Z0-9+/=]+$/i;
+
+function isSafeTicketImageUrl(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > MAX_DATA_URL_LENGTH) return false;
+  return SAFE_TICKET_IMAGE_DATA_URL.test(trimmed) || SAFE_TICKET_HTTPS_URL.test(trimmed);
+}
+
+function isSafeTicketAttachmentUrl(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > MAX_DATA_URL_LENGTH) return false;
+  if (/^(javascript|vbscript|data:text\/html|data:image\/svg\+xml)/i.test(trimmed)) return false;
+  return SAFE_TICKET_ATTACHMENT_DATA_URL.test(trimmed) || SAFE_TICKET_HTTPS_URL.test(trimmed);
+}
+
 function sanitizeImages(raw: unknown): string[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const cleaned = raw
-    .filter((item): item is string => typeof item === "string" && item.trim().length > 0 && item.length <= MAX_DATA_URL_LENGTH)
+    .filter((item): item is string => typeof item === "string" && isSafeTicketImageUrl(item))
+    .map((item) => item.trim())
     .slice(0, MAX_IMAGES_PER_ENTRY);
   return cleaned.length > 0 ? cleaned : undefined;
 }
@@ -53,7 +71,7 @@ function sanitizeAttachments(raw: unknown): TicketAttachment[] | undefined {
     const url = typeof rec.url === "string" ? rec.url.trim() : "";
     const mimeType = typeof rec.mimeType === "string" ? rec.mimeType.trim().slice(0, 120) : "application/octet-stream";
     const size = typeof rec.size === "number" && Number.isFinite(rec.size) ? Math.max(0, Math.floor(rec.size)) : undefined;
-    if (!name || !url || url.length > MAX_DATA_URL_LENGTH) continue;
+    if (!name || !url || !isSafeTicketAttachmentUrl(url)) continue;
     cleaned.push({ name, url, mimeType, size });
     if (cleaned.length >= MAX_ATTACHMENTS_PER_ENTRY) break;
   }

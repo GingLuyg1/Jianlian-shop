@@ -333,17 +333,23 @@ export async function GET(request: Request) {
           ? `${((registrations.value / visits.value) * 100).toFixed(2)}%`
           : "0.00%";
 
-    const effectiveMinTransfer = Math.min(
-      PROMOTION_MIN_WITHDRAW_AMOUNT,
-      Number(promotionSettings.minWithdrawAmount || PROMOTION_MIN_WITHDRAW_AMOUNT)
-    );
+    const configuredMinTransfer = Number(promotionSettings.minWithdrawAmount);
+    const effectiveMinTransfer =
+      Number.isFinite(configuredMinTransfer) && configuredMinTransfer > 0
+        ? configuredMinTransfer
+        : PROMOTION_MIN_WITHDRAW_AMOUNT;
+    const configuredCommissionRate = Number(promotionSettings.commissionRate);
+    const effectiveCommissionRate =
+      Number.isFinite(configuredCommissionRate) && configuredCommissionRate > 0 && configuredCommissionRate <= 1
+        ? configuredCommissionRate
+        : PROMOTION_COMMISSION_RATE;
 
     return NextResponse.json({
       inviteCode,
       userEmail: user.email ?? "",
-      promotionEnabled: true,
-      rechargeCommissionEnabled: true,
-      commissionRate: PROMOTION_COMMISSION_RATE,
+      promotionEnabled: Boolean(promotionSettings.enabled),
+      rechargeCommissionEnabled: Boolean(promotionSettings.enabled),
+      commissionRate: effectiveCommissionRate,
       rechargeCommissionRate: PROMOTION_RECHARGE_COMMISSION_RATE,
       freezeHours: PROMOTION_COMMISSION_FREEZE_HOURS,
       minWithdrawAmount: effectiveMinTransfer,

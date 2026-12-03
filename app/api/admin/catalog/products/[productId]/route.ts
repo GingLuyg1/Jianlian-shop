@@ -205,14 +205,16 @@ export async function PATCH(request: Request, props: RouteContext) {
     }
   }
 
-  console.info("[AdminProductUpdate] update payload", {
-    requestId,
-    productId,
-    fields: Object.keys(payload).sort(),
-    fieldTypes: Object.fromEntries(
-      Object.entries(payload).map(([key, value]) => [key, value === null ? "null" : typeof value])
-    ),
-  });
+  if (process.env.NODE_ENV !== "production") {
+    console.info("[AdminProductUpdate] update payload", {
+      requestId,
+      productId,
+      fields: Object.keys(payload).sort(),
+      fieldTypes: Object.fromEntries(
+        Object.entries(payload).map(([key, value]) => [key, value === null ? "null" : typeof value])
+      ),
+    });
+  }
 
   const { data, error } = await service
     .from("products")

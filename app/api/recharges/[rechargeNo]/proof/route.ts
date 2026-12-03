@@ -95,6 +95,8 @@ export async function POST(request: Request, props: { params: Promise<{ recharge
     return NextResponse.json(data);
   } catch (error) {
     if (uploaded.length) await service.storage.from("payment-proofs").remove(uploaded);
-    return NextResponse.json({ error: error instanceof Error ? error.message : "凭证提交失败，请稍后重试。" }, { status: 409 });
+    const raw = error instanceof Error ? error.message : "";
+    const safeMessage = raw === "充值状态已变化，请刷新后重试。" ? raw : "凭证提交失败，请稍后重试。";
+    return NextResponse.json({ error: safeMessage }, { status: 409 });
   }
 }

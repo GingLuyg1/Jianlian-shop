@@ -84,7 +84,7 @@ export async function GET(
     const categoryRead = hasFreshCategoryVisibility
       ? Promise.resolve({ data: null, error: null, cachedMap: cachedCategoryVisibility!.map })
       : Promise.resolve()
-          .then(() => supabase.from("categories").select("id,parent_id,level,is_active"))
+          .then(() => supabase.from("categories").select("id,parent_id,level,is_active,name,slug"))
           .then((res) => ({ ...res, cachedMap: null as Map<string, boolean> | null }))
           .catch((error: unknown) => ({ data: null, error, cachedMap: null as Map<string, boolean> | null }));
     const SLUG_ALIASES: Record<string, string> = {

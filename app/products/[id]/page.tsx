@@ -47,9 +47,10 @@ const UltraMobileProductDetails = dynamic(() => import("@/components/products/de
 const VodafoneSimProductDetails = dynamic(() => import("@/components/products/details/VodafoneSimProductDetails"));
 import {
   isAppleGiftCardProduct,
+  isMuseInviteBoostProduct,
   isSimTopupServiceProduct,
+  resolveGiftCardBrand,
 } from "@/lib/products/detail-matchers";
-import { resolveGiftCardBrand } from "@/components/products/details/gift-card-brand-catalog";
 import OptionLoadingSpinner from "@/components/ui/OptionLoadingSpinner";
 import { publicMainPanelHeightClassName } from "@/components/layout/public-content";
 import { getPublicStockDisplay } from "@/lib/products/delivery-and-stock";
@@ -75,7 +76,8 @@ import {
   PAYMENT_METHOD_OPTIONS,
   type PaymentMethodCode,
 } from "@/lib/payments/payment-methods";
-import { isLiuhaoyiAmountOverLimit, isLiuhaoyiPaymentMethod } from "@/lib/payments/liuhaoyi-limits.mjs";
+import { isLiuhaoyiPaymentMethod } from "@/lib/payments/liuhaoyi-limits.mjs";
+import { expectedSiteFeeRateForChannel, isOnlineCnyGrossOverLimit } from "@/lib/payments/online-payment-policy.mjs";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 import { getSupabaseBrowserClient, hasSupabaseConfig } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
@@ -87,7 +89,7 @@ const REQUIRED_AGREEMENT_TYPES = [
   "digital_delivery_policy",
   "purchase_notice",
 ] as const;
-const ORDER_ENABLED_PAYMENT_METHODS = new Set<PaymentMethodCode>(["balance", "usdt_bep20", "usdt_trc20", "alipay", "wechat_pay"]);
+const ORDER_ENABLED_PAYMENT_METHODS = new Set<PaymentMethodCode>(["balance", "usdt_bep20", "usdt_trc20", "alipay", "alipay_invoice", "wechat_pay"]);
 const AVAILABLE_PAYMENT_OPTIONS = PAYMENT_METHOD_OPTIONS.filter((option) =>
   ORDER_ENABLED_PAYMENT_METHODS.has(option.code)
 );
@@ -503,7 +505,8 @@ export default function ProductDetailPage() {
   }
 
   function changeQuantity(next: number) {
-    const max = Math.max(1, availableStock || 1);
+    const cap = product && isMuseInviteBoostProduct(product) ? 30 : 999;
+    const max = Math.max(1, Math.min(availableStock || 1, cap));
     setQuantity(Math.max(1, Math.min(max, Math.floor(next))));
   }
 
@@ -531,7 +534,7 @@ export default function ProductDetailPage() {
     if (submitting || submitLockRef.current) return;
     if (product) {
       const effectiveDelivery = String(selectedSku?.delivery_type ?? product.delivery_type ?? "").trim().toLowerCase();
-      const isMuseBoost = String(product.slug ?? "").trim().toLowerCase().includes("muse-invite-boost");
+      const isMuseBoost = isMuseInviteBoostProduct(product);
       if (effectiveDelivery === "shipping" || isMuseBoost) {
         const params = new URLSearchParams({ product: product.id, qty: String(quantity) });
         if (selectedSku?.id) params.set("sku", selectedSku.id);
@@ -539,7 +542,10 @@ export default function ProductDetailPage() {
         return;
       }
     }
-    if (isLiuhaoyiPaymentMethod(paymentMethod) && isLiuhaoyiAmountOverLimit(effectiveTotal)) {
+    if (
+      isLiuhaoyiPaymentMethod(paymentMethod) &&
+      isOnlineCnyGrossOverLimit(effectiveTotal, expectedSiteFeeRateForChannel(paymentMethod))
+    ) {
       setLiuhaoyiLimitDialogOpen(true);
       return;
     }
@@ -742,7 +748,7 @@ export default function ProductDetailPage() {
                               : "border-green-200 bg-green-50 text-green-700"
                           )}
                         >
-                          {getStockLabel(availableStock, productSoldOut)}：{availableStock}
+                          {getStockLabel(availableStock, productSoldOut, selectedSku?.metadata ?? product.metadata, deliveryType)}：{availableStock}
                         </Badge>
                       ) : null}
                       <Badge variant="outline" className="border-orange-200 bg-orange-50 font-semibold text-primary">
@@ -1311,8 +1317,8 @@ export default function ProductDetailPage() {
                       <span className="w-7 text-center text-sm font-bold tabular-nums">{quantity}</span>
                       <button
                         type="button"
-                        onClick={() => setQuantity((q) => Math.min(Math.max(1, availableStock), q + 1))}
-                        disabled={quantity >= availableStock || submitting}
+                        onClick={() => changeQuantity(quantity + 1)}
+                        disabled={quantity >= Math.min(Math.max(1, availableStock), product && isMuseInviteBoostProduct(product) ? 30 : 999) || submitting}
                         className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 disabled:opacity-40"
                       >
                         <Plus className="h-3.5 w-3.5" />
@@ -1335,8 +1341,8 @@ export default function ProductDetailPage() {
         : null}
       <Dialog open={liuhaoyiLimitDialogOpen} onOpenChange={setLiuhaoyiLimitDialogOpen}>
         <DialogContent className="max-w-md">
-          <DialogHeader><DialogTitle>支付宝/微信支付金额超限</DialogTitle></DialogHeader>
-          <p className="text-sm leading-6 text-muted-foreground">支付金额大于2000联系人工客服处理。支付宝/微信单笔支付最高支持 ¥2000。金额较大时建议分次充值后使用余额支付，如需协助请联系客服。</p>
+          <DialogHeader><DialogTitle>单笔支付金额超过 ¥500</DialogTitle></DialogHeader>
+          <p className="text-sm leading-6 text-muted-foreground">支付宝/微信单笔在线支付最高支持 ¥500（含渠道手续费）。金额较大时建议分次充值后使用余额支付，或直接选择 USDT 支付；如需协助请联系客服。</p>
           <div className="flex flex-wrap justify-end gap-2">
             <Button variant="outline" onClick={() => setLiuhaoyiLimitDialogOpen(false)}>取消</Button>
             <Button variant="outline" onClick={() => { setLiuhaoyiLimitDialogOpen(false); openPublicSupport(); }}>联系客服</Button>

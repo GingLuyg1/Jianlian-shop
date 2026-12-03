@@ -23,6 +23,8 @@ import {
   getBep20PaymentAction,
   getBep20PaymentNotice,
   getUserOrderDisplayStatus,
+  normalizeOrderStatus,
+  normalizePaymentStatus,
 } from "@/lib/orders/order-status";
 import type { OrderRecord } from "@/lib/orders/order-types";
 import { isShippingOrderRecord, parseOrderShippingInfo } from "@/lib/orders/shipping-info";
@@ -1036,6 +1038,11 @@ function MyOrdersContent() {
                     {rows.map((order) => {
                       const displayStatus = getUserOrderDisplayStatus(order);
                       const paymentAction = getBep20PaymentAction(order);
+                      const isChainMethod = ["usdt_bep20", "usdt_trc20"].includes(String(order.payment_method ?? "").toLowerCase());
+                      const canResumeNonChainPay =
+                        !isChainMethod &&
+                        normalizeOrderStatus(order.status) === "pending_payment" &&
+                        normalizePaymentStatus(order.payment_status) === "unpaid";
                       const firstItem = order.order_items?.[0];
                       const productName = firstItem?.product_name ?? "订单商品";
                       const quantity = (order.order_items ?? []).reduce(
@@ -1078,6 +1085,10 @@ function MyOrdersContent() {
                               {paymentAction && paymentAction.kind !== "renew" ? (
                                 <Button asChild size="sm">
                                   <Link href={`/payment?order=${encodeURIComponent(order.order_no)}`}>{paymentAction.label}</Link>
+                                </Button>
+                              ) : canResumeNonChainPay ? (
+                                <Button asChild size="sm">
+                                  <Link href={`/payment?order=${encodeURIComponent(order.order_no)}`}>继续支付</Link>
                                 </Button>
                               ) : null}
                               <Button variant="ghost" size="sm" onClick={() => setSelectedOrder(order)}>
@@ -1780,7 +1791,11 @@ function UserOrderDrawer({
 
   const paymentAction = getBep20PaymentAction(order);
   const paymentNotice = getBep20PaymentNotice(order);
-  const isBep20Order = String(order.payment_method ?? "").toLowerCase() === "usdt_bep20";
+  const isBep20Order = ["usdt_bep20", "usdt_trc20"].includes(String(order.payment_method ?? "").toLowerCase());
+  const canResumeNonChainPay =
+    !isBep20Order &&
+    normalizeOrderStatus(order.status) === "pending_payment" &&
+    normalizePaymentStatus(order.payment_status) === "unpaid";
   const displayStatus = getUserOrderDisplayStatus(order);
   const firstItem = order.order_items?.[0];
   const isShippingOrder =
@@ -1844,6 +1859,10 @@ function UserOrderDrawer({
           {paymentAction && !isBep20Order ? (
             <Button asChild className="w-full">
               <Link href={`/payment?order=${encodeURIComponent(order.order_no)}`}>{paymentAction.label}</Link>
+            </Button>
+          ) : canResumeNonChainPay ? (
+            <Button asChild className="w-full">
+              <Link href={`/payment?order=${encodeURIComponent(order.order_no)}`}>继续支付</Link>
             </Button>
           ) : null}
           {!paymentAction && !isBep20Order && paymentNotice ? (

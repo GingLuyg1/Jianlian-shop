@@ -483,11 +483,15 @@ export default function AdminAgentsPage() {
                   size="sm"
                   variant="outline"
                   className="h-7 text-xs bg-white"
-                  onClick={() => {
-                    void navigator.clipboard.writeText(
-                      `AppID: ${issuedCredential.appId}\nAppSecret: ${issuedCredential.appSecret}`
-                    );
-                    toast.success("已复制 AppID 与 AppSecret");
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(
+                        `AppID: ${issuedCredential.appId}\nAppSecret: ${issuedCredential.appSecret}`
+                      );
+                      toast.success("已复制 AppID 与 AppSecret");
+                    } catch {
+                      toast.error("复制失败，请手动选中复制 AppID 与 AppSecret");
+                    }
                   }}
                 >
                   复制凭证

@@ -53,10 +53,13 @@ export async function POST(request: Request) {
     commissionRate: 0.03,
     minWithdrawAmount: PROMOTION_MIN_TRANSFER_AMOUNT,
   }));
+  if (settings.enabled === false) {
+    return NextResponse.json({ error: "推广返佣功能暂未开放" }, { status: 403 });
+  }
   const minAmount = Math.max(
     1,
     Number.isFinite(settings.minWithdrawAmount) && settings.minWithdrawAmount > 0
-      ? Math.min(settings.minWithdrawAmount, PROMOTION_MIN_TRANSFER_AMOUNT)
+      ? settings.minWithdrawAmount
       : PROMOTION_MIN_TRANSFER_AMOUNT
   );
 

@@ -32,6 +32,7 @@ import PublicLayout from "@/components/layout/PublicLayout";
 import { publicMainPanelHeightClassName } from "@/components/layout/public-content";
 import PromotionPosterCarousel from "@/components/promotion/PromotionPosterCarousel";
 import { usePublicAuthProfile } from "@/components/auth/AuthProfileProvider";
+import { notifyAccountBalanceUpdated } from "@/lib/account/balance-events";
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 import { setRouteDocumentTitle } from "@/lib/navigation/document-title";
@@ -457,6 +458,7 @@ function PromotionPageContent() {
 
       const transferred = Number(payload.result?.transferred_amount ?? availableCommission);
       toast.success(`已成功转入 ¥${transferred.toFixed(2)} 至您的本站账户余额`);
+      notifyAccountBalanceUpdated();
       setTransferModalOpen(false);
       await loadPromotionData(1, true);
     } catch {

@@ -61,7 +61,7 @@ export default function OrderSuccessPage() {
 function OrderSuccessPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const orderNo = searchParams.get("order_no") || searchParams.get("orderNo") || "";
+  const orderNo = searchParams.get("order_no") || searchParams.get("orderNo") || searchParams.get("order") || "";
   const [order, setOrder] = useState<OrderRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -121,23 +121,49 @@ function OrderSuccessPageContent() {
       <div className="mx-auto max-w-2xl">
         <Card>
           <CardContent className="p-6 text-center">
-            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-green-50">
-              <CheckCircle2 className="h-8 w-8 text-green-600" />
+            <div
+              className={`mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full ${
+                ["cancelled", "expired", "failed", "refunded"].includes(orderStatus)
+                  ? "bg-amber-50"
+                  : "bg-green-50"
+              }`}
+            >
+              <CheckCircle2
+                className={`h-8 w-8 ${
+                  ["cancelled", "expired", "failed", "refunded"].includes(orderStatus)
+                    ? "text-amber-600"
+                    : "text-green-600"
+                }`}
+              />
             </div>
 
             <h1 className="mb-3 text-xl font-bold text-foreground">
-              {paymentStatus === "paid"
-                ? orderStatus === "delivered"
-                  ? "支付成功，商品已发货"
-                  : "支付成功"
-                : "订单创建成功"}
+              {orderStatus === "refunded"
+                ? "订单已退款"
+                : orderStatus === "cancelled"
+                  ? "订单已取消"
+                  : orderStatus === "expired"
+                    ? "订单已过期"
+                    : orderStatus === "failed"
+                      ? "订单处理异常"
+                      : paymentStatus === "paid"
+                        ? orderStatus === "delivered" || orderStatus === "completed"
+                          ? "支付成功，商品已发货"
+                          : "支付成功"
+                        : "订单创建成功"}
             </h1>
             <p className="mb-6 text-sm leading-6 text-muted-foreground">
-              {paymentStatus === "paid"
-                ? isShippingOrder
-                  ? "支付已确认，我们将尽快为您安排物流发货，您可在「订单查询」随时追踪进度。"
-                  : "支付已确认，卡密 / 账号内容将直接显示在下方并同步发送至您的接收邮箱，请及时复制保存并核验。"
-                : "订单已创建，请尽快完成支付；支付完成后系统将自动发货并展示交付内容。"}
+              {orderStatus === "refunded"
+                ? "该订单已完成退款处理，如需帮助请联系在线客服。"
+                : orderStatus === "cancelled" || orderStatus === "expired"
+                  ? "该订单未在有效期内完成支付，已自动关闭；如需购买请返回重新下单。"
+                  : orderStatus === "failed"
+                    ? "该订单支付或履约遇到异常，请携带订单编号联系在线客服核查。"
+                    : paymentStatus === "paid"
+                      ? isShippingOrder
+                        ? "支付已确认，我们将尽快为您安排物流发货，您可在「订单查询」随时追踪进度。"
+                        : "支付已确认，卡密 / 账号内容将直接显示在下方并同步发送至您的接收邮箱，请及时复制保存并核验。"
+                      : "订单已创建，请尽快完成支付；支付完成后系统将自动发货并展示交付内容。"}
             </p>
 
             {loading ? (

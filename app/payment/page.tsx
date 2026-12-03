@@ -1268,9 +1268,8 @@ function OrderPaymentPage({ orderNo }: { orderNo: string }) {
   const normalizedPaymentStatus = normalizePaymentStatus(order?.payment_status);
   const canPay =
     Boolean(order) &&
-    normalizedPaymentStatus !== "paid" &&
-    orderStatus !== "cancelled" &&
-    !["closed", "expired", "failed"].includes(String(order?.status ?? ""));
+    orderStatus === "pending_payment" &&
+    normalizedPaymentStatus === "unpaid";
   const currentStatus = normalizedPaymentStatus === "paid"
     ? "paid"
     : paymentStatus?.status ?? order?.payment_status ?? "unpaid";
@@ -1685,6 +1684,9 @@ function OrderPaymentPage({ orderNo }: { orderNo: string }) {
   const isManualDeliveryOrder = Boolean(
     order && ["manual", "manual_delivery"].includes(String(order.delivery_type ?? firstItem?.delivery_type ?? ""))
   );
+  const isShippingDeliveryOrder = Boolean(
+    order && ["shipping", "physical"].includes(String(order.delivery_type ?? firstItem?.delivery_type ?? "").toLowerCase())
+  );
   const paymentMethodLabel = useMemo(() => {
     const method = String(order?.payment_method ?? "").trim().toLowerCase();
     if (method === "balance") return "站内余额支付";
@@ -1847,9 +1849,11 @@ function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                       <h1 className="text-xl font-black tracking-tight text-slate-900 sm:text-2xl">
                         {isDeliveredOrder
                           ? "支付成功 · 已完成交付"
-                          : isManualDeliveryOrder
-                            ? "支付成功 · 等待人工处理"
-                            : "支付成功 · 正在为您交付"}
+                          : isShippingDeliveryOrder
+                            ? "支付成功 · 待安排物流发货"
+                            : isManualDeliveryOrder
+                              ? "支付成功 · 等待人工处理"
+                              : "支付成功 · 正在为您交付"}
                       </h1>
                       <span className="inline-flex items-center rounded-full bg-emerald-100/90 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
                         {paymentMethodLabel}
@@ -1858,9 +1862,11 @@ function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                     <p className="mt-1 text-xs leading-5 text-slate-600 sm:text-sm">
                       {isDeliveredOrder
                         ? "交付内容已在下方就绪，请点击显示或一键复制并妥善保存。"
-                        : isManualDeliveryOrder
-                          ? "您的订单已确认收款，将由客服按顺序为您人工交付，请留意站内订单状态与预留邮箱。"
-                          : "系统已确认收款，正在自动提取并校验商品交付内容，通常几秒内完成。"}
+                        : isShippingDeliveryOrder
+                          ? "您的实物订单已确认收款，我们将尽快安排物流发出，发货后可在订单详情查看快递单号。"
+                          : isManualDeliveryOrder
+                            ? "您的订单已确认收款，将由客服按顺序为您人工交付，请留意站内订单状态与预留邮箱。"
+                            : "系统已确认收款，正在自动提取并校验商品交付内容，通常几秒内完成。"}
                     </p>
                   </div>
                 </div>
@@ -1891,7 +1897,7 @@ function OrderPaymentPage({ orderNo }: { orderNo: string }) {
             {/* 通用双栏主区：左侧核心交付区 + 右侧订单凭证摘要 */}
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1.45fr)_370px]">
               <div className="min-w-0 space-y-4">
-                {isBep20Order && bep20Session?.overpaymentCredit ? (
+                {isChainOrder && bep20Session?.overpaymentCredit ? (
                   <div className="rounded-[22px] border border-emerald-200 bg-emerald-50/90 p-4 text-sm leading-6 text-emerald-900 shadow-xs">
                     <div className="flex items-center gap-2 font-bold">
                       <Sparkles className="h-4 w-4 text-emerald-600" />

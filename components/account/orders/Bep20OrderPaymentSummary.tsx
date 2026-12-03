@@ -282,10 +282,12 @@ export function Bep20OrderPaymentSummary({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isBep20Order, order.order_no]);
 
+  const shouldTickCountdown = Boolean(isBep20Order && timingVisibility.showCountdown && remainingSeconds > 0);
   useEffect(() => {
+    if (!shouldTickCountdown) return;
     const timer = window.setInterval(() => setNowTick((value) => value + 1), 1000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [shouldTickCountdown]);
 
   async function verifyTxHash() {
     if (!session || verifying || verifyInFlightRef.current || !canSubmitTxHash) return;

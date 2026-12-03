@@ -207,10 +207,14 @@ export default function ResponsiveStudioPage() {
     setIframeKey((k) => k + 1);
   };
 
-  const handleCopyLink = () => {
+  const handleCopyLink = async () => {
     const fullUrl = `${window.location.origin}${currentPath}`;
-    navigator.clipboard.writeText(fullUrl);
-    toast.success("已复制当前页面链接：" + fullUrl);
+    try {
+      await navigator.clipboard.writeText(fullUrl);
+      toast.success("已复制当前页面链接：" + fullUrl);
+    } catch {
+      toast.error("复制失败，请手动复制地址栏链接");
+    }
   };
 
   return (

@@ -11,14 +11,6 @@ export const dynamic = "force-dynamic";
 const IP_OR_CIDR_REGEX = /^[0-9a-fA-F.:/]{3,64}$/;
 const SAFE_FILTER_TOKEN_REGEX = /^[a-zA-Z0-9._+@:-]{1,160}$/;
 
-function buildAgentAppFilter(userId: string, email: string): string {
-  const cleanEmail = email.trim();
-  if (cleanEmail && SAFE_FILTER_TOKEN_REGEX.test(cleanEmail)) {
-    return `user_id.eq.${userId},email.ilike.${cleanEmail}`;
-  }
-  return `user_id.eq.${userId}`;
-}
-
 function isMissingAgentTableError(error: { code?: string; message?: string } | null | undefined) {
   if (!error) return false;
   const code = String(error.code ?? "").toUpperCase();
@@ -66,7 +58,7 @@ export async function GET() {
   const { data: appRows, error: appErr } = await service
     .from("agent_applications")
     .select("id,user_id,email,merchant_name,business_scenario,server_ips,contact,status,app_id,app_secret_prefix,reviewed_at,created_at,updated_at")
-    .or(buildAgentAppFilter(userId, email))
+    .eq("user_id", userId)
     .order("created_at", { ascending: false })
     .limit(5);
 
@@ -170,7 +162,7 @@ export async function POST(request: Request) {
     const { data: approvedApp, error: findErr } = await service
       .from("agent_applications")
       .select("id,app_id,status")
-      .or(buildAgentAppFilter(userId, email))
+      .eq("user_id", userId)
       .eq("status", "approved")
       .order("created_at", { ascending: false })
       .limit(1)
@@ -229,7 +221,7 @@ export async function POST(request: Request) {
   const { data: existingRows, error: checkErr } = await service
     .from("agent_applications")
     .select("id,status")
-    .or(buildAgentAppFilter(userId, email))
+    .eq("user_id", userId)
     .in("status", ["pending", "approved"])
     .limit(1);
 

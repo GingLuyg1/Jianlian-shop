@@ -31,7 +31,7 @@ type SupabaseErrorLike = {
 const SAFE_PRODUCT_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
 const ALLOWED_STATUSES = ["draft", "active", "inactive", "sold_out"] as const;
 const PRODUCT_STATUSES = new Set<string>(ALLOWED_STATUSES);
-const STATUS_PRODUCT_FIELDS = "id,status,slug,category_id,delivery_type";
+const STATUS_PRODUCT_FIELDS = "id,name,status,slug,category_id,delivery_type,has_skus,metadata";
 
 function getRequestId(request: Request) {
   return request.headers.get("x-request-id") || request.headers.get("x-correlation-id") || randomUUID();
@@ -203,7 +203,7 @@ export async function POST(request: Request, props: RouteContext) {
       .from("products")
       .update({ status })
       .eq("id", existingId)
-      .select("id,status,slug")
+      .select("id,name,status,slug,category_id")
       .maybeSingle();
 
     if (updateError || !updated) {

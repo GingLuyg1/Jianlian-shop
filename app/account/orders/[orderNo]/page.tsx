@@ -16,7 +16,9 @@ import {
   canUserCancelOrder,
   getBep20PaymentAction,
   getBep20PaymentNotice,
+  getOrderStatusLabel,
   getUserOrderDisplayStatus,
+  normalizeOrderStatus,
   normalizePaymentStatus,
 } from "@/lib/orders/order-status";
 import type { OrderRecord } from "@/lib/orders/order-types";
@@ -95,7 +97,13 @@ export default function AccountOrderDetailPage() {
   const canCancel = order ? canUserCancelOrder(order.status) && paymentStatus === "unpaid" : false;
   const paymentAction = order ? getBep20PaymentAction(order) : null;
   const paymentNotice = order ? getBep20PaymentNotice(order) : null;
-  const isBep20Order = String(order?.payment_method ?? "").toLowerCase() === "usdt_bep20";
+  const isBep20Order = ["usdt_bep20", "usdt_trc20"].includes(String(order?.payment_method ?? "").toLowerCase());
+  const canResumeNonChainPay = Boolean(
+    order &&
+    !isBep20Order &&
+    normalizeOrderStatus(order.status) === "pending_payment" &&
+    paymentStatus === "unpaid"
+  );
   const displayStatus = order ? getUserOrderDisplayStatus(order) : null;
 
   async function cancelOrder() {
@@ -248,6 +256,10 @@ export default function AccountOrderDetailPage() {
                     <Button asChild className="w-full">
                       <Link href={`/payment?order=${encodeURIComponent(order.order_no)}`}>{paymentAction.label}</Link>
                     </Button>
+                  ) : canResumeNonChainPay ? (
+                    <Button asChild className="w-full">
+                      <Link href={`/payment?order=${encodeURIComponent(order.order_no)}`}>继续支付</Link>
+                    </Button>
                   ) : null}
                   {!paymentAction && !isBep20Order && paymentNotice ? (
                     <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
@@ -277,7 +289,7 @@ export default function AccountOrderDetailPage() {
                     order.order_status_logs!.map((log) => (
                       <div key={log.id} className="rounded-lg border border-orange-100 p-3 text-sm">
                         <div className="font-medium text-slate-900">
-                          {log.from_status || "—"} → {log.to_status || "—"}
+                          {log.from_status ? getOrderStatusLabel(log.from_status) : "—"} → {log.to_status ? getOrderStatusLabel(log.to_status) : "—"}
                         </div>
                         <div className="mt-1 text-xs text-muted-foreground">{formatDate(log.created_at)}</div>
                         {log.note ? <div className="mt-2 text-muted-foreground">{log.note}</div> : null}

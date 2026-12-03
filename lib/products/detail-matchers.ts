@@ -113,3 +113,119 @@ export function resolveSimTopupCarrier(product: SimTopupDetailProduct): SimTopup
 export function isSimTopupServiceProduct(product: SimTopupDetailProduct): boolean {
   return resolveSimTopupCarrier(product) !== null;
 }
+
+export type GiftCardBrandKey =
+  | "playstation"
+  | "xbox"
+  | "nintendo"
+  | "amazon"
+  | "airbnb"
+  | "minecraft"
+  | "blizzard"
+  | "twitch"
+  | "google_play"
+  | "steam"
+  | "netflix";
+
+export interface GiftCardDetailProduct {
+  id?: string;
+  slug?: string | null;
+  name: string;
+  category?: string | null;
+  category_id?: string | null;
+  price?: number | null;
+  short_description?: string | null;
+  description?: string | null;
+  detail?: string | null;
+  metadata?: Record<string, unknown> | null;
+}
+
+const GIFT_CARD_BRAND_KEYS = new Set<GiftCardBrandKey>([
+  "playstation",
+  "xbox",
+  "nintendo",
+  "amazon",
+  "airbnb",
+  "minecraft",
+  "blizzard",
+  "twitch",
+  "google_play",
+  "steam",
+  "netflix",
+]);
+
+const CATEGORY_ID_TO_BRAND: Record<string, GiftCardBrandKey> = {
+  "c99751ab-677e-4f53-8277-5b2f807c35bf": "playstation",
+  "1f4a27c2-40fa-4090-8b4d-b5a9ec1d2ccf": "xbox",
+  "f0a87d10-889e-4116-aa45-eb2474925b54": "nintendo",
+  "76e2c369-05f9-4abb-a29e-3051bed4e0d1": "amazon",
+  "235a5c4e-1ea3-47c8-bb07-b1875228b17e": "airbnb",
+  "f6e3e7ee-ea6d-4b4d-836b-700c929ac237": "minecraft",
+  "dbbcdce7-0101-4310-a860-757c546ce5d9": "blizzard",
+  "824c1839-a308-4e3b-8772-fa9f1d9c4f63": "twitch",
+  "39ff244a-f2d8-42fe-9a97-2e23f5c4dbf4": "google_play",
+  "9efd0f37-28e5-4ba3-8c4e-31c890f51283": "steam",
+  "bf057f3c-45ef-4c3a-9c71-1f3cfe313d14": "netflix",
+};
+
+const CATEGORY_SLUG_TO_BRAND: Record<string, GiftCardBrandKey> = {
+  "playstation-gift-card": "playstation",
+  "xbox-gift-card": "xbox",
+  "nintendo-gift-card": "nintendo",
+  "amazon-gift-card": "amazon",
+  "airbnb-gift-card": "airbnb",
+  "minecraft-gift-card": "minecraft",
+  "blizzard-gift-card": "blizzard",
+  "twitch-gift-card": "twitch",
+  "google-play-gift-card": "google_play",
+  "steam-gift-card": "steam",
+  "netflix-gift-card": "netflix",
+};
+
+export function resolveGiftCardBrand(
+  product: GiftCardDetailProduct | null | undefined,
+): GiftCardBrandKey | null {
+  if (!product) return null;
+  const catId = String(product.category_id ?? product.metadata?.categoryId ?? "").trim();
+  if (catId && CATEGORY_ID_TO_BRAND[catId]) return CATEGORY_ID_TO_BRAND[catId];
+
+  const catSlug = String(product.metadata?.categorySlug ?? product.metadata?.category_slug ?? "").toLowerCase();
+  if (catSlug && CATEGORY_SLUG_TO_BRAND[catSlug]) return CATEGORY_SLUG_TO_BRAND[catSlug];
+
+  const metaBrand = String(product.metadata?.brand_family ?? "").toLowerCase() as GiftCardBrandKey;
+  if (metaBrand && GIFT_CARD_BRAND_KEYS.has(metaBrand)) return metaBrand;
+
+  const id = String(product.id ?? "").toLowerCase();
+  const slug = String(product.slug ?? "").toLowerCase();
+  const spid = String(product.metadata?.supplier_product_id ?? "").toLowerCase();
+  const name = String(product.name ?? "");
+  const nameLower = name.toLowerCase();
+  const joined = `${id} ${slug} ${spid}`;
+
+  const catPath = String(product.metadata?.category_path ?? "").toLowerCase();
+  const looksLikeGiftCard =
+    slug.startsWith("bitrefill-") ||
+    id.startsWith("bitrefill-") ||
+    Boolean(spid) ||
+    /礼品卡|充值卡|点卡|激活码|会员卡|游戏时间卡|gift\s*card/i.test(name);
+  const isAccountProduct =
+    id.startsWith("dig-") ||
+    slug.startsWith("dig-") ||
+    catPath.startsWith("digital-accounts") ||
+    (!looksLikeGiftCard && (product.category === "digital-accounts" || /账号|成品号|白号|老号/.test(name)));
+  if (isAccountProduct) return null;
+
+  if (/playstation|sony-playstation|\bpsn\b/.test(joined) || /playstation|psn/i.test(nameLower)) return "playstation";
+  if (/\bxbox\b|xboxlive|xboxhu|xboxsk/.test(joined) || /\bxbox\b|game\s*pass/i.test(nameLower)) return "xbox";
+  if (/nintendo/.test(joined) || /nintendo|任天堂|eshop/i.test(nameLower)) return "nintendo";
+  if (/amazon/.test(joined) || /amazon|亚马逊/i.test(nameLower)) return "amazon";
+  if (/airbnb/.test(joined) || /airbnb|爱彼迎/i.test(nameLower)) return "airbnb";
+  if (/minecraft/.test(joined) || /minecraft|我的世界|minecoin/i.test(nameLower)) return "minecraft";
+  if (/blizzard|battle_net|battlenet/.test(joined) || /blizzard|battle\.net|暴雪|战网/i.test(nameLower)) return "blizzard";
+  if (/bitrefill-twitch|\btwitch-/.test(joined) || (nameLower.includes("twitch") && /礼品卡|充值卡|gift/i.test(name))) return "twitch";
+  if (/google-play/.test(joined) || /google\s*play/i.test(nameLower)) return "google_play";
+  if (/bitrefill-steam|\bsteam-/.test(joined) || (nameLower.includes("steam") && /礼品卡|充值卡|钱包|gift/i.test(name))) return "steam";
+  if (/netflix/.test(joined) || /netflix|奈飞/i.test(nameLower)) return "netflix";
+
+  return null;
+}

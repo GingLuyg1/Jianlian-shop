@@ -1,11 +1,26 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 
+import { getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { getRequestIdFromRequest, withRequestIdHeader } from "@/lib/monitoring/request-id";
 import { getReleaseInfo } from "@/lib/system/release-info";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { hasSupabaseServerConfig } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
+
+function isAuthorizedHealthDetailCaller(request: Request): boolean {
+  const expected = process.env.INTERNAL_JOB_SECRET || process.env.CRON_SECRET || "";
+  if (!expected) return false;
+  const provided =
+    request.headers.get("x-internal-job-secret") ||
+    request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ||
+    "";
+  if (!provided) return false;
+  const a = Buffer.from(provided, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 type CheckStatus = "ok" | "degraded" | "unhealthy" | "not_configured";
 
@@ -49,6 +64,30 @@ export async function GET(request: Request) {
   const criticalFailed = checks.some((check) => check.critical && check.status === "unhealthy");
   const degraded = checks.some((check) => ["degraded", "unhealthy", "not_configured"].includes(check.status));
   const status = criticalFailed ? "unhealthy" : degraded ? "degraded" : "healthy";
+  const httpStatus = status === "unhealthy" ? 503 : 200;
+
+  let includeDetails = isAuthorizedHealthDetailCaller(request);
+  if (!includeDetails) {
+    const admin = await getServerSuperAdminContext().catch(() => ({ ok: false as const }));
+    includeDetails = admin.ok;
+  }
+
+  if (!includeDetails) {
+    return withRequestIdHeader(
+      NextResponse.json(
+        {
+          status: status === "unhealthy" ? "unhealthy" : "ok",
+          timestamp: new Date().toISOString(),
+        },
+        {
+          status: httpStatus,
+          headers: { "Cache-Control": "no-store" },
+        }
+      ),
+      requestId
+    );
+  }
+
   const release = getReleaseInfo(status);
 
   return withRequestIdHeader(NextResponse.json(
@@ -65,7 +104,7 @@ export async function GET(request: Request) {
       checks,
     },
     {
-      status: status === "unhealthy" ? 503 : 200,
+      status: httpStatus,
       headers: {
         "Cache-Control": "no-store",
       },
