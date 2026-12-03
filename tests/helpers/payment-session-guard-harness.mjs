@@ -151,6 +151,8 @@ export function harness({ data = fixture(), backend, beforeReserve = async () =>
   const response={NextResponse:{json:(body,options)=>Response.json(body,options)}};
   const route=loadTs("app/api/payments/create/route.ts", {
     "next/server":response,"@/lib/admin/api-auth":{requireApiUser:async()=>auth},
+    "@/lib/auth/guest-user":{isGuestAuthUser:()=>false},
+    "@/lib/security/guest-order-cookie":{hasGuestOrderAccess:()=>false},
     "@/lib/users/account-guard":guard,"@/lib/payments/payment-errors":{getSafeErrorMessage:(e,f)=>e?.message??f,isPaymentSchemaMissing:()=>false},
     "@/lib/payments/payment-session-service":service,"@/lib/payments/request-client-ip":{getPaymentClientIp:()=>"127.0.0.1"},
     "@/lib/payments/request-client-device.mjs":{derivePaymentClientDevice:()=>"pc"},
@@ -170,6 +172,7 @@ export function harness({ data = fixture(), backend, beforeReserve = async () =>
   };
   const rechargeRoute=loadTs("app/api/recharges/route.ts", {
     "node:crypto":{randomUUID},"next/server":response,"@/lib/payments/channels":amounts,
+    "@/lib/auth/guest-user":{isGuestAuthUser:()=>false},
     "@/lib/payments/recharge-api-failure.mjs":rechargeFailure,"@/lib/payments/liuhaoyi-limits.mjs":limits,
     "@/lib/payments/payment-session-service":service,"@/lib/payments/providers":registry,
     "@/lib/payments/provider-contracts.mjs":contracts,"@/lib/payments/request-client-ip":{getPaymentClientIp:()=>"127.0.0.1"},
