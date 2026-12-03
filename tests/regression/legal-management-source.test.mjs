@@ -25,17 +25,24 @@ test("draft updates are state-guarded and never change the record id", () => {
   assert.doesNotMatch(updateBlock, /update\([^)]*\bid\b/);
 });
 
-test("publish stops when archiving the previous published version fails", () => {
+test("publish is super-admin gated and delegated to one atomic database RPC", () => {
   const route = file("app/api/admin/legal/route.ts");
-  const archiveResult = route.indexOf("archivePreviousError");
-  const archiveGuard = route.indexOf("if (archivePreviousError) throw archivePreviousError");
-  const publishTarget = route.indexOf('status: "published", published_at');
+  const migration = file("supabase/migrations/20261203080000_legal_publish_super_admin_guard.sql");
+  const publishStart = route.indexOf('if (action === "publish")');
+  const archiveStart = route.indexOf('if (action === "archive")');
+  const publishBlock = route.slice(publishStart, archiveStart);
 
-  assert.ok(archiveResult > 0);
-  assert.ok(archiveGuard > archiveResult);
-  assert.ok(publishTarget > archiveGuard);
-  assert.match(route, /doc\.status !== "draft"/);
-  assert.match(route, /fully atomic publish requires a separately reviewed transaction RPC/);
+  assert.match(route, /export async function POST[\s\S]*getServerSuperAdminContext\(\)/);
+  assert.match(publishBlock, /getSupabaseServiceRoleClient\(\)/);
+  assert.match(publishBlock, /\.rpc\("publish_legal_document_atomic"/);
+  assert.doesNotMatch(publishBlock, /\.update\(/);
+  assert.match(publishBlock, /LEGAL_PUBLISH_SUPER_ADMIN_REQUIRED/);
+  assert.match(migration, /auth\.role\(\)[\s\S]*service_role/);
+  assert.match(migration, /not public\.is_super_admin\(p_published_by\)/);
+  assert.match(migration, /pg_advisory_xact_lock/);
+  assert.ok(migration.indexOf("status = 'archived'") < migration.indexOf("status = 'published'"));
+  assert.match(migration, /revoke all[\s\S]*public, anon, authenticated/);
+  assert.match(migration, /grant execute[\s\S]*service_role/);
 });
 
 test("archive re-reads and rejects records that are not published", () => {

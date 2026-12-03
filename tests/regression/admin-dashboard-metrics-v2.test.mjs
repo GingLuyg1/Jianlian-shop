@@ -14,7 +14,7 @@ test("dashboard separates seven real trend metrics from numeric status metrics",
     "今日充值金额",
     "今日订单数",
     "今日支付成功率",
-    "今日访客数",
+    "今日访客数量（去重）",
     "今日访问量",
     "今日新增用户",
   ];
