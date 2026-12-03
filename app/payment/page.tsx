@@ -218,6 +218,7 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
   const [txHash, setTxHash] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [switchingChain, setSwitchingChain] = useState(false);
+  const [switchingTargetChain, setSwitchingTargetChain] = useState<"usdt_bep20" | "usdt_trc20" | null>(null);
   const [verifyMessage, setVerifyMessage] = useState("");
   const pollTimer = useRef<number | null>(null);
   const pollStartedAt = useRef(0);
@@ -225,22 +226,42 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
   const statusRef = useRef("");
   const verifyRechargeInFlight = useRef(false);
   const switchRechargeInFlight = useRef(false);
+  const switchEpochRef = useRef(0);
+  const activeRechargeNoRef = useRef(rechargeNo);
   const seamlessSwitchRechargeNoRef = useRef("");
   const balanceNotificationRechargeRef = useRef("");
 
+  useEffect(() => {
+    activeRechargeNoRef.current = rechargeNo;
+  }, [rechargeNo]);
+
   const loadRecharge = useCallback(async (options: { silent?: boolean } = {}) => {
+    if (options.silent && switchRechargeInFlight.current) {
+      return null;
+    }
+    const requestedRechargeNo = rechargeNo;
+    const requestEpoch = switchEpochRef.current;
     if (!options.silent) {
       setLoading(true);
       setError("");
     }
     try {
-      const response = await fetch(`/api/recharges/${encodeURIComponent(rechargeNo)}`, { cache: "no-store" });
+      const response = await fetch(`/api/recharges/${encodeURIComponent(requestedRechargeNo)}`, { cache: "no-store" });
       const payload = (await response.json().catch(() => null)) as
         | { data?: RechargeRecord; error?: string; requestId?: string }
         | null;
 
+      // Ignore stale responses from an old rechargeNo while/after switching USDT chains
+      if (
+        switchRechargeInFlight.current ||
+        requestEpoch !== switchEpochRef.current ||
+        activeRechargeNoRef.current !== requestedRechargeNo
+      ) {
+        return null;
+      }
+
       if (response.status === 401) {
-        router.push(`/login?redirect=${encodeURIComponent(`/payment?recharge=${rechargeNo}`)}`);
+        router.push(`/login?redirect=${encodeURIComponent(`/payment?recharge=${requestedRechargeNo}`)}`);
         return null;
       }
       if (!response.ok || !payload?.data) {
@@ -251,10 +272,17 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
       setRecharge(payload.data);
       return payload.data;
     } catch (loadError) {
-      if (!options.silent) setError(getOrderErrorMessage(loadError, "充值单读取失败"));
+      if (
+        !options.silent &&
+        !switchRechargeInFlight.current &&
+        requestEpoch === switchEpochRef.current &&
+        activeRechargeNoRef.current === requestedRechargeNo
+      ) {
+        setError(getOrderErrorMessage(loadError, "充值单读取失败"));
+      }
       return null;
     } finally {
-      if (!options.silent) setLoading(false);
+      if (!options.silent && requestEpoch === switchEpochRef.current) setLoading(false);
     }
   }, [rechargeNo, router]);
 
@@ -263,17 +291,18 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
     pollStartedAt.current = Date.now();
 
     const schedule = () => {
-      if (stopped || RECHARGE_TERMINAL_STATUSES.has(statusRef.current)) return;
+      if (stopped || switchRechargeInFlight.current || RECHARGE_TERMINAL_STATUSES.has(statusRef.current)) return;
       if (pollTimer.current !== null) window.clearTimeout(pollTimer.current);
       const elapsed = Date.now() - pollStartedAt.current;
       const delay = document.hidden ? 30000 : elapsed < 120000 ? 4000 : 10000;
       pollTimer.current = window.setTimeout(() => void tick(true), delay);
     };
     const tick = async (silent: boolean) => {
-      if (stopped || pollInFlight.current) return;
+      if (stopped || pollInFlight.current || switchRechargeInFlight.current) return;
       pollInFlight.current = true;
       try {
         const latest = await loadRecharge({ silent });
+        if (stopped || switchRechargeInFlight.current) return;
         if (latest && RECHARGE_TERMINAL_STATUSES.has(String(latest.status))) return;
       } finally {
         pollInFlight.current = false;
@@ -281,7 +310,7 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
       schedule();
     };
     const handleVisibilityChange = () => {
-      if (stopped || RECHARGE_TERMINAL_STATUSES.has(statusRef.current)) return;
+      if (stopped || switchRechargeInFlight.current || RECHARGE_TERMINAL_STATUSES.has(statusRef.current)) return;
       if (pollTimer.current !== null) window.clearTimeout(pollTimer.current);
       if (document.hidden) schedule();
       else void tick(true);
@@ -365,9 +394,17 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
       return;
     }
     switchRechargeInFlight.current = true;
+    switchEpochRef.current += 1;
+    if (pollTimer.current !== null) {
+      window.clearTimeout(pollTimer.current);
+      pollTimer.current = null;
+    }
     setSwitchingChain(true);
+    setSwitchingTargetChain(targetChain);
     setError("");
     setVerifyMessage("");
+    let oldRechargeClosed = false;
+    let switchedSuccessfully = false;
     try {
       const switchRes = await fetchWithTimeout(
         `/api/recharges/${encodeURIComponent(rechargeNo)}/switch-usdt-chain`,
@@ -396,6 +433,7 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
       if (switchPayload.alreadyOnTarget) {
         return;
       }
+      oldRechargeClosed = true;
 
       const cnyAmount =
         switchPayload.requestedCnyAmount ??
@@ -424,18 +462,20 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
         throw new Error(createPayload?.error ?? "新网络充值单创建失败，请返回充值页重试");
       }
 
-      // Preload fresh recharge record in-place before replacing URL to avoid any loading flash
+      // Preload fresh recharge record in-place before replacing URL so the user jumps straight into the new network
       const freshRes = await fetchWithTimeout(`/api/recharges/${encodeURIComponent(newRechargeNo)}`, {
         cache: "no-store",
       }).catch(() => null);
       const freshPayload = freshRes
         ? ((await freshRes.json().catch(() => null)) as { data?: RechargeRecord } | null)
         : null;
+      activeRechargeNoRef.current = newRechargeNo;
+      seamlessSwitchRechargeNoRef.current = newRechargeNo;
       if (freshRes?.ok && freshPayload?.data) {
         statusRef.current = String(freshPayload.data.status);
         setRecharge(freshPayload.data);
       }
-      seamlessSwitchRechargeNoRef.current = newRechargeNo;
+      switchedSuccessfully = true;
 
       setTxHash("");
       setVerifyMessage("");
@@ -449,9 +489,17 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
       router.replace(`/payment?${nextParams.toString()}`, { scroll: false });
     } catch (switchError) {
       toast.error(getOrderErrorMessage(switchError, "切换支付网络失败，请稍后重试"));
+      if (oldRechargeClosed) {
+        switchRechargeInFlight.current = false;
+        await loadRecharge({ silent: true });
+      }
     } finally {
       switchRechargeInFlight.current = false;
       setSwitchingChain(false);
+      setSwitchingTargetChain(null);
+      if (!switchedSuccessfully && !oldRechargeClosed) {
+        void loadRecharge({ silent: true });
+      }
     }
   }
 
@@ -751,7 +799,19 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
                 </div>
               </div>
 
-              {succeeded ? (
+              {switchingChain ? (
+                <div className="mb-5 flex items-center gap-3 rounded-2xl border border-orange-200 bg-orange-50/70 p-4 text-sm text-[#9a4618]">
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#df7334]" />
+                  <div>
+                    <div className="font-semibold">
+                      正在切换至 {switchingTargetChain === "usdt_trc20" ? "TRON Network (TRC20)" : "BNB Smart Chain (BEP20)"}…
+                    </div>
+                    <div className="mt-0.5 text-xs text-[#9a4618]/80">
+                      正在生成新网络收款地址与精确金额，加载完成后将自动跳转，请勿关闭页面。
+                    </div>
+                  </div>
+                </div>
+              ) : succeeded ? (
                 <div className="mb-5 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
                   <div className="font-semibold">充值成功</div>
                   <div className="mt-1">已入账 {recharge.creditedCnyAmount ?? recharge.requestedCnyAmount ?? "—"} CNY。</div>
@@ -1009,7 +1069,7 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-slate-500">当前状态</span>
                     <span className="rounded-full bg-orange-50 px-2.5 py-0.5 font-semibold text-[#c85e22]">
-                      {rechargeStatusLabel(recharge.status)}
+                      {switchingChain ? "切换网络中…" : rechargeStatusLabel(recharge.status)}
                     </span>
                   </div>
                 </div>
@@ -1260,6 +1320,7 @@ function OrderPaymentPage({ orderNo }: { orderNo: string }) {
   const bep20PollInFlight = useRef(false);
   const bep20VerifyInFlight = useRef(false);
   const switchChainInFlight = useRef(false);
+  const orderSwitchEpochRef = useRef(0);
   const refreshedOverpaymentCredit = useRef<string | null>(null);
   const externalSessionStarted = useRef("");
 
@@ -1298,6 +1359,8 @@ function OrderPaymentPage({ orderNo }: { orderNo: string }) {
       setLoading(false);
       return;
     }
+    if (options.silent && switchChainInFlight.current) return;
+    const requestEpoch = orderSwitchEpochRef.current;
 
     if (!options.silent) {
       setLoading(true);
@@ -1308,6 +1371,8 @@ function OrderPaymentPage({ orderNo }: { orderNo: string }) {
       const result = (await response.json().catch(() => null)) as
         | { order?: OrderRecord; error?: string }
         | null;
+
+      if (switchChainInFlight.current || requestEpoch !== orderSwitchEpochRef.current) return;
 
       if (response.status === 401) {
         router.push(`/login?redirect=${encodeURIComponent(`/payment?order=${orderNo}`)}`);
@@ -1399,6 +1464,8 @@ function OrderPaymentPage({ orderNo }: { orderNo: string }) {
 
   const loadBep20Session = useCallback(async (options: { create?: boolean; silent?: boolean } = {}) => {
     if (!order?.order_no || creatingSession) return false;
+    if (options.silent && switchChainInFlight.current) return false;
+    const requestEpoch = orderSwitchEpochRef.current;
     const trc20 = order.payment_method === "usdt_trc20";
     const sessionEndpoint = trc20 ? "/api/payments/trc20/session" : "/api/payments/bep20/session";
     const defaultErr = trc20 ? "USDT-TRC20 支付单创建失败" : "USDT-BEP20 支付单创建失败";
@@ -1415,6 +1482,7 @@ function OrderPaymentPage({ orderNo }: { orderNo: string }) {
           })
         : await fetch(`${sessionEndpoint}?order=${encodeURIComponent(order.order_no)}`, { cache: "no-store" });
       const result = (await response.json().catch(() => null)) as (Bep20ChainSession & { error?: string }) | null;
+      if (switchChainInFlight.current || requestEpoch !== orderSwitchEpochRef.current) return false;
       if (!response.ok) throw new Error(result?.error ?? defaultErr);
       setBep20Session(result);
       if (result?.status === "paid") {
@@ -1490,6 +1558,11 @@ function OrderPaymentPage({ orderNo }: { orderNo: string }) {
       return;
     }
     switchChainInFlight.current = true;
+    orderSwitchEpochRef.current += 1;
+    if (bep20PollTimer.current !== null) {
+      window.clearTimeout(bep20PollTimer.current);
+      bep20PollTimer.current = null;
+    }
     setSwitchingChain(true);
     setError("");
     try {
@@ -2546,7 +2619,15 @@ function Bep20PaymentPanel({
         </div>
       </div>
 
-      {isRenewable ? (
+      {switchingChain ? (
+        <div className="flex items-center gap-3 rounded-2xl border border-orange-200 bg-orange-50/70 p-3.5 text-sm text-[#9a4618]">
+          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#df7334]" />
+          <div>
+            <div className="font-semibold">正在切换转账网络并生成新的收款地址与金额…</div>
+            <div className="mt-0.5 text-xs text-[#9a4618]/80">加载完成后会自动刷新收银台，请稍候。</div>
+          </div>
+        </div>
+      ) : isRenewable ? (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-sm leading-6 text-amber-900">
           当前没有有效的支付会话。你可以重新生成支付单；如果已按旧支付单完成转账，请勿重复付款，并联系在线客服人工核验。
         </div>

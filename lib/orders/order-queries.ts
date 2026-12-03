@@ -21,7 +21,19 @@ import type {
   OrderRecord,
 } from "./order-types";
 
-const orderSelect = `
+// Authenticated users only have column-level SELECT grants on safe order_deliveries columns
+// (explicitly excluding delivery_note per 20260720_digital_delivery_security_hardening.sql).
+// Keep user and admin selects strictly separated so user APIs never hit permission denied.
+const userOrderSelect = `
+  id,order_no,user_id,status,payment_status,payment_method,subtotal,discount_amount,total_amount,currency,
+  customer_email,customer_name,customer_phone,shipping_address,customer_note,admin_note,delivery_type,
+  fulfillment_status,paid_at,processed_at,completed_at,cancelled_at,created_at,updated_at,
+  order_items(*),
+  order_status_logs(*),
+  order_deliveries(id,order_id,order_item_id,delivery_type,delivery_status,delivered_at,created_at,updated_at)
+`;
+
+const adminOrderSelect = `
   id,order_no,user_id,status,payment_status,payment_method,subtotal,discount_amount,total_amount,currency,
   customer_email,customer_name,customer_phone,shipping_address,customer_note,admin_note,delivery_type,
   fulfillment_status,paid_at,processed_at,completed_at,cancelled_at,created_at,updated_at,
@@ -308,7 +320,7 @@ export async function listUserOrders(
 
   let query = supabase
     .from("orders")
-    .select(orderSelect, { count: "exact" })
+    .select(userOrderSelect, { count: "exact" })
     .eq("user_id", userId);
 
   if (options.status && options.status !== "all") {
@@ -398,7 +410,7 @@ export async function getUserOrderByNo(
 ) {
   const { data, error } = await supabase
     .from("orders")
-    .select(orderSelect)
+    .select(userOrderSelect)
     .eq("user_id", userId)
     .eq("order_no", orderNo)
     .maybeSingle();
@@ -434,8 +446,8 @@ export async function listAdminOrders(
 
   const hasDeliveryAttention = Boolean(options.attention && options.attention !== "pending_orders");
   const select = hasDeliveryAttention
-    ? `${orderSelect},attention_deliveries:order_deliveries!inner(order_id,delivery_status,delivery_type,failure_reason)`
-    : orderSelect;
+    ? `${adminOrderSelect},attention_deliveries:order_deliveries!inner(order_id,delivery_status,delivery_type,failure_reason)`
+    : adminOrderSelect;
   let query = supabase.from("orders").select(select, { count: "exact" });
 
   if (options.attention === "pending_orders") {
