@@ -39,16 +39,45 @@ function extractClientIp(request: NextRequest): string {
   return raw.trim();
 }
 
+function parseIpv4ToUint32(ip: string): number | null {
+  const parts = ip.split(".");
+  if (parts.length !== 4) return null;
+  let result = 0;
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part)) return null;
+    const n = Number(part);
+    if (!Number.isInteger(n) || n < 0 || n > 255) return null;
+    result = (result << 8) | n;
+  }
+  return result >>> 0;
+}
+
+function ipMatchesCidr(clientIp: string, entry: string): boolean {
+  const slashIdx = entry.indexOf("/");
+  if (slashIdx === -1) return entry === clientIp;
+  const baseIp = entry.slice(0, slashIdx).trim();
+  const prefixRaw = entry.slice(slashIdx + 1).trim();
+  if (!/^\d{1,2}$/.test(prefixRaw)) return false;
+  const prefix = Number(prefixRaw);
+  const clientNum = parseIpv4ToUint32(clientIp);
+  const baseNum = parseIpv4ToUint32(baseIp);
+  if (clientNum === null || baseNum === null || prefix < 0 || prefix > 32) {
+    return prefix === 128 && baseIp.toLowerCase() === clientIp.toLowerCase();
+  }
+  if (prefix === 0) return true;
+  const mask = (0xffffffff << (32 - prefix)) >>> 0;
+  return (clientNum & mask) === (baseNum & mask);
+}
+
 function ipMatchesWhitelist(clientIp: string, entries: string[]): boolean {
   if (!entries.length) return true;
   if (!clientIp) return false;
+  const normalizedClient = clientIp.replace(/^::ffff:/i, "").trim();
   return entries.some((entry) => {
     const clean = entry.trim();
     if (!clean) return false;
-    if (clean === clientIp) return true;
-    // Basic IPv4 /24 or /32 prefix support without extra dependencies
-    if (clean.endsWith("/32") && clean.slice(0, -3) === clientIp) return true;
-    return false;
+    if (clean === clientIp || clean === normalizedClient) return true;
+    return ipMatchesCidr(normalizedClient, clean);
   });
 }
 
@@ -98,15 +127,26 @@ export async function authenticateAgentV1Request(request: NextRequest): Promise<
       };
     }
 
-    // Enforce IP whitelist if the merchant has configured whitelist entries
-    const { data: wlRows } = await service
+    // Enforce IP whitelist if the merchant has configured whitelist entries (fail closed on DB errors).
+    const safeAppId = String(appRow.app_id ?? "").replace(/[^a-zA-Z0-9_-]/g, "");
+    const wlFilter = safeAppId
+      ? `application_id.eq.${appRow.id},app_id.eq.${safeAppId}`
+      : `application_id.eq.${appRow.id}`;
+    const { data: wlRows, error: wlErr } = await service
       .from("agent_ip_whitelists")
-      .select("ip_address,status")
-      .eq("application_id", appRow.id);
+      .select("ip,status")
+      .or(wlFilter);
 
-    const activeIps = ((wlRows ?? []) as Array<{ ip_address?: string; status?: string }>)
+    if (wlErr) {
+      return {
+        ok: false,
+        response: NextResponse.json({ code: 503, message: "Merchant IP whitelist verification unavailable" }, { status: 503 }),
+      };
+    }
+
+    const activeIps = ((wlRows ?? []) as Array<{ ip?: string; status?: string }>)
       .filter((r) => !r.status || r.status === "active")
-      .map((r) => String(r.ip_address ?? "").trim())
+      .map((r) => String(r.ip ?? "").trim())
       .filter(Boolean);
 
     if (activeIps.length > 0 && !ipMatchesWhitelist(extractClientIp(request), activeIps)) {

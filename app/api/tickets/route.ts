@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
-import { checkRateLimit, checkRequestSize, getUserRateLimitKey } from "@/lib/security/rate-limit";
+import { checkRateLimit, getUserRateLimitKey, readBoundedJsonBody } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
+import { assertUserBusinessAllowed, isAccountRestrictionError } from "@/lib/users/account-guard";
 import {
   appendUserServerTicketReply,
   createUserServerTicket,
@@ -27,7 +28,7 @@ async function getAuthenticatedUser() {
   if (isGuestAuthUser(user)) {
     return { ok: false as const, status: 403, error: "游客账号不支持工单功能，请先登录正式账号或联系在线客服" };
   }
-  return { ok: true as const, user };
+  return { ok: true as const, user, supabase };
 }
 
 export async function GET() {
@@ -51,18 +52,26 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const sizeError = checkRequestSize(request, 2 * 1024 * 1024);
-  if (sizeError) return sizeError;
-
   const auth = await getAuthenticatedUser();
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
+  try {
+    await assertUserBusinessAllowed(auth.supabase, auth.user.id, "generic");
+  } catch (guardError) {
+    if (isAccountRestrictionError(guardError)) {
+      return NextResponse.json({ error: guardError.message, code: guardError.code }, { status: guardError.status });
+    }
+    return NextResponse.json({ error: "账户状态校验失败，请稍后重试" }, { status: 500 });
+  }
+
   const rateLimit = checkRateLimit("ticket_write", getUserRateLimitKey(auth.user.id, "ticket_write"));
   if (!rateLimit.allowed) return rateLimit.response!;
 
-  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  const parsed = await readBoundedJsonBody<Record<string, unknown>>(request, 2 * 1024 * 1024);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
   if (!body || typeof body !== "object") {
     return NextResponse.json({ error: "请求参数无效" }, { status: 400 });
   }

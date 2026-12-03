@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSafeInternalRedirect } from "@/lib/auth/redirect";
+import { getAuthSiteOrigin } from "@/lib/auth/site-origin";
 import { recordUserNetworkAndEvaluateReferralSafe } from "@/lib/promotion/referral-commission-service";
 import { getClientIp } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
@@ -11,14 +12,15 @@ function finish(response: NextResponse) {
   return response;
 }
 
-function loginError(requestUrl: URL, reason: "config" | "invalid_link" | "restricted" | "invite") {
-  const target = new URL("/login", requestUrl.origin);
+function loginError(siteOrigin: string, reason: "config" | "invalid_link" | "restricted" | "invite") {
+  const target = new URL("/login", siteOrigin);
   target.searchParams.set("auth_error", reason);
   return finish(NextResponse.redirect(target));
 }
 
 export async function GET(request: NextRequest) {
   const requestUrl = new URL(request.url);
+  const siteOrigin = getAuthSiteOrigin(requestUrl.origin);
   const code = requestUrl.searchParams.get("code");
   const next = getSafeInternalRedirect(
     requestUrl.searchParams.get("next") ??
@@ -27,22 +29,22 @@ export async function GET(request: NextRequest) {
     "/account"
   );
 
-  if (!hasSupabaseServerConfig()) return loginError(requestUrl, "config");
-  if (!code) return loginError(requestUrl, "invalid_link");
+  if (!hasSupabaseServerConfig()) return loginError(siteOrigin, "config");
+  if (!code) return loginError(siteOrigin, "invalid_link");
 
   const supabase = getSupabaseServerClient();
   try {
     const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
     if (exchangeError) {
       await supabase.auth.signOut({ scope: "local" });
-      return loginError(requestUrl, "invalid_link");
+      return loginError(siteOrigin, "invalid_link");
     }
 
     // OTP, Google and password login must respect the same real account locks.
     const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (authError || !user) {
       await supabase.auth.signOut({ scope: "local" });
-      return loginError(requestUrl, "restricted");
+      return loginError(siteOrigin, "restricted");
     }
     const { data: profile, error: profileError } = await supabase
       .from("profiles")
@@ -52,7 +54,7 @@ export async function GET(request: NextRequest) {
 
     if (profileError || !profile || profile.account_status === "disabled" || profile.risk_status === "blocked") {
       await supabase.auth.signOut({ scope: "local" });
-      return loginError(requestUrl, "restricted");
+      return loginError(siteOrigin, "restricted");
     }
 
     // A recently created returning account is NOT a new signup. Only a signed,
@@ -61,7 +63,7 @@ export async function GET(request: NextRequest) {
     const intent = value ? readGoogleSignupIntent(value, process.env.AUTH_OAUTH_INTENT_SECRET) : null;
     if (value && (!intent || requestUrl.searchParams.get("signup_nonce") !== intent.nonce)) {
       await supabase.auth.signOut({ scope: "local" });
-      return loginError(requestUrl, "invite");
+      return loginError(siteOrigin, "invite");
     }
     const isGoogle = user.app_metadata?.provider === "google"
       || user.identities?.some(identity => identity.provider === "google");
@@ -72,7 +74,7 @@ export async function GET(request: NextRequest) {
       });
       if (bindError) {
         await supabase.auth.signOut({ scope: "local" });
-        return loginError(requestUrl, "invite");
+        return loginError(siteOrigin, "invite");
       }
     }
 
@@ -82,9 +84,9 @@ export async function GET(request: NextRequest) {
       eventType: isFreshGoogleSignup ? "register" : "login",
     });
 
-    return finish(NextResponse.redirect(new URL(next, requestUrl.origin)));
+    return finish(NextResponse.redirect(new URL(next, siteOrigin)));
   } catch {
     await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
-    return loginError(requestUrl, "restricted");
+    return loginError(siteOrigin, "restricted");
   }
 }

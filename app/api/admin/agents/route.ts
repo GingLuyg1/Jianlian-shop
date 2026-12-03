@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { getServerAdminContext, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { enforceAdminWriteGuard } from "@/lib/security/rate-limit";
+import { escapeIlikePattern } from "@/lib/security/postgrest-sanitize";
 import { chunkArray, POSTGREST_PAGE_SIZE, selectAllPaginated } from "@/lib/supabase/paginated-select";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
@@ -449,16 +450,20 @@ export async function POST(request: Request) {
 
       const { data: matchedApp } = await service
         .from("agent_applications")
-        .select("id,app_id")
-        .ilike("email", email)
+        .select("id,app_id,email")
+        .ilike("email", escapeIlikePattern(email))
         .eq("status", "approved")
         .maybeSingle();
+      const verifiedMatchedApp =
+        matchedApp && String(matchedApp.email ?? "").trim().toLowerCase() === email.toLowerCase()
+          ? matchedApp
+          : null;
 
-      const appId = matchedApp?.app_id ? String(matchedApp.app_id) : generateMerchantAppId();
+      const appId = verifiedMatchedApp?.app_id ? String(verifiedMatchedApp.app_id) : generateMerchantAppId();
       const { data: inserted, error: insErr } = await service
         .from("agent_ip_whitelists")
         .insert({
-          application_id: matchedApp?.id ?? null,
+          application_id: verifiedMatchedApp?.id ?? null,
           email,
           merchant_name: merchantName,
           app_id: appId,

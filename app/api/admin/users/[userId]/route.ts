@@ -10,6 +10,7 @@ import {
   parseAdminUserManagementCompatibility,
 } from "@/lib/admin/user-management-compatibility.mjs";
 import { POSTGREST_PAGE_SIZE, selectAllPaginated } from "@/lib/supabase/paginated-select";
+import { escapeIlikePattern } from "@/lib/security/postgrest-sanitize";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
@@ -238,13 +239,16 @@ async function resolveSameEmailUserScope(
   let extraBalance = 0;
 
   try {
-    // 1. Same-email profiles (case-insensitive)
+    const escapedEmail = escapeIlikePattern(email);
+    // 1. Same-email profiles (case-insensitive, escaped & verified for exact equality)
     const { data: siblingProfiles } = await supabase
       .from("profiles")
       .select("id,email,balance")
-      .ilike("email", email)
+      .ilike("email", escapedEmail)
       .limit(20);
     for (const row of (siblingProfiles ?? []) as Array<{ id?: string; email?: string | null; balance?: unknown }>) {
+      const rowEmail = String(row.email ?? "").trim().toLowerCase();
+      if (rowEmail !== email) continue;
       if (row.id && row.id !== profile.id && !linkedIds.has(row.id)) {
         linkedIds.add(row.id);
         mergedGuestIds.push(row.id);
@@ -255,13 +259,14 @@ async function resolveSameEmailUserScope(
     // 2. Guest accounts that checked out using this contact email
     const { data: emailOrders } = await supabase
       .from("orders")
-      .select("user_id")
-      .ilike("customer_email", email)
+      .select("user_id,customer_email")
+      .ilike("customer_email", escapedEmail)
       .not("user_id", "is", null)
       .limit(100);
     const candidateIds = Array.from(
       new Set(
-        ((emailOrders ?? []) as Array<{ user_id?: string | null }>)
+        ((emailOrders ?? []) as Array<{ user_id?: string | null; customer_email?: string | null }>)
+          .filter((row) => String(row.customer_email ?? "").trim().toLowerCase() === email)
           .map((row) => String(row.user_id ?? "").trim())
           .filter((id) => Boolean(id) && !linkedIds.has(id))
       )

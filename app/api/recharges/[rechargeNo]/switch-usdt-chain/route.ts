@@ -117,6 +117,21 @@ export async function POST(
     return NextResponse.json({ error: "充值单已超时，请重新发起充值" }, { status: 409 });
   }
 
+  const since15mIso = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+  const { count: recentExpiredUsdtCount } = await service
+    .from("account_recharges")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", authData.user.id)
+    .in("channel_code", ["usdt_bep20", "usdt_trc20"])
+    .eq("status", "expired")
+    .gte("created_at", since15mIso);
+  if (Number(recentExpiredUsdtCount ?? 0) >= 3) {
+    return NextResponse.json(
+      { error: "15 分钟内切换充值网络次数已达上限，请直接完成当前充值或稍后再试" },
+      { status: 429 }
+    );
+  }
+
   const { data: channelRow } = await service
     .from("payment_channels")
     .select("code,channel,enabled,configured")

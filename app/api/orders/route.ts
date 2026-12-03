@@ -33,7 +33,8 @@ import { createTrc20PaymentSession, getTrc20ErrorMessage } from "@/lib/payments/
 import { getUserBep20UnderpaymentWalletCredits } from "@/lib/payments/bep20-underpayment-user";
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { appendGuestOrderCookie } from "@/lib/security/guest-order-cookie";
-import { checkRateLimit, checkRequestSize, getUserRateLimitKey } from "@/lib/security/rate-limit";
+import { boundedListInteger } from "@/lib/security/postgrest-sanitize";
+import { checkRateLimit, checkRequestSize, getRequestSourceKey, getUserRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { assertUserBusinessAllowed, isAccountRestrictionError } from "@/lib/users/account-guard";
@@ -247,8 +248,8 @@ export async function GET(request: Request) {
     }
 
     const url = new URL(request.url);
-    const page = Number(url.searchParams.get("page") ?? 1);
-    const pageSize = Number(url.searchParams.get("pageSize") ?? 20);
+    const page = boundedListInteger(url.searchParams.get("page"), 1, 1, 10000);
+    const pageSize = boundedListInteger(url.searchParams.get("pageSize"), 20, 1, 100);
     const status = url.searchParams.get("status") ?? "all";
     const paymentStatus = url.searchParams.get("paymentStatus") ?? "all";
     const search = url.searchParams.get("search") ?? "";
@@ -314,6 +315,8 @@ export async function POST(request: Request) {
     if (sizeError) return sizeError;
     const rateLimit = checkRateLimit("order_create", getUserRateLimitKey(user.id, "order_create"));
     if (!rateLimit.allowed) return rateLimit.response!;
+    const ipRateLimit = checkRateLimit("order_create_ip", `order_create:${getRequestSourceKey(request)}`);
+    if (!ipRateLimit.allowed) return ipRateLimit.response!;
 
     try {
       await assertUserBusinessAllowed(supabase, user.id, "create_order");
@@ -547,6 +550,7 @@ export async function POST(request: Request) {
     let precheckedCouponDiscount = 0;
     let precheckedCouponMinOrder = 0;
     let couponAlreadyAppliedOnExistingOrder = false;
+    let existingOrderIdForReq: string | null = null;
 
     if (normalizedCouponCode) {
       if (!isValidCouponCodeFormat(normalizedCouponCode)) {
@@ -566,6 +570,10 @@ export async function POST(request: Request) {
         .eq("client_request_id", clientRequestId)
         .maybeSingle();
 
+      if (existingOrderByReq?.id) {
+        existingOrderIdForReq = String(existingOrderByReq.id);
+      }
+
       if (
         existingOrderByReq &&
         String(existingOrderByReq.coupon_code ?? "").trim().toUpperCase() === normalizedCouponCode
@@ -573,6 +581,18 @@ export async function POST(request: Request) {
         couponAlreadyAppliedOnExistingOrder = true;
         precheckedCouponDiscount = Math.max(0, Number(existingOrderByReq.discount_amount ?? 0));
       } else {
+        if (existingOrderIdForReq) {
+          const [psRes, chainRes] = await Promise.all([
+            precheckService.from("payment_sessions").select("id").eq("business_type", "order").eq("business_id", existingOrderIdForReq).limit(1),
+            precheckService.from("chain_payment_sessions").select("id").eq("order_id", existingOrderIdForReq).limit(1),
+          ]);
+          if ((psRes.data?.length ?? 0) > 0 || (chainRes.data?.length ?? 0) > 0) {
+            return NextResponse.json(
+              { error: "该订单已创建支付会话，不支持追加或修改优惠券，请重新下单", code: "ORDER_PAYMENT_SESSION_ALREADY_CREATED" },
+              { status: 409 }
+            );
+          }
+        }
         const { data: couponRow, error: couponErr } = await precheckService
           .from("coupons")
           .select("id,status,used_count,max_uses,starts_at,expires_at,discount_amount,min_order_amount")
@@ -885,8 +905,8 @@ export async function POST(request: Request) {
       });
       const couponApply = (couponApplyRaw ?? null) as { ok?: boolean; code?: string; error?: string; final_amount?: number } | null;
       if (couponApplyErr || !couponApply?.ok) {
-        // Never cancel an already-existing order when a retry submits a different coupon code.
-        if (couponApply?.code !== "ORDER_COUPON_ALREADY_APPLIED") {
+        // Never cancel an already-existing order on an idempotent retry or when another coupon was already applied.
+        if (!existingOrderIdForReq && couponApply?.code !== "ORDER_COUPON_ALREADY_APPLIED") {
           try {
             const { error: cancelErr } = await supabase.rpc("cancel_unpaid_order", {
               p_order_id: orderId,

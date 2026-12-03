@@ -2,6 +2,7 @@
 
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { normalizeRefundError } from "@/lib/refunds/refund-utils";
+import { boundedListInteger } from "@/lib/security/postgrest-sanitize";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -24,8 +25,8 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const orderNo = searchParams.get("orderNo")?.trim();
     const status = searchParams.get("status")?.trim();
-    const page = Math.max(Number(searchParams.get("page") ?? 1), 1);
-    const pageSize = Math.min(Math.max(Number(searchParams.get("pageSize") ?? 10), 1), 50);
+    const page = boundedListInteger(searchParams.get("page"), 1, 1, 10000);
+    const pageSize = boundedListInteger(searchParams.get("pageSize"), 10, 1, 50);
     const from = (page - 1) * pageSize;
     const to = from + pageSize - 1;
 

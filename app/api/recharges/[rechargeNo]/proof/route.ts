@@ -2,13 +2,45 @@ import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
-import { checkRateLimit, getUserRateLimitKey } from "@/lib/security/rate-limit";
+import { checkRateLimit, checkRequestSize, getUserRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
+import { assertUserBusinessAllowed, isAccountRestrictionError } from "@/lib/users/account-guard";
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
+const MAX_REQUEST_BYTES = 16 * 1024 * 1024;
 const MAX_FILES = 3;
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
+
+function detectProofMimeFromMagicBytes(buffer: Buffer): string | null {
+  if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return "image/jpeg";
+  }
+  if (
+    buffer.length >= 8 &&
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47 &&
+    buffer[4] === 0x0d &&
+    buffer[5] === 0x0a &&
+    buffer[6] === 0x1a &&
+    buffer[7] === 0x0a
+  ) {
+    return "image/png";
+  }
+  if (
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
+    buffer.subarray(8, 12).toString("ascii") === "WEBP"
+  ) {
+    return "image/webp";
+  }
+  if (buffer.length >= 5 && buffer.subarray(0, 5).toString("ascii") === "%PDF-") {
+    return "application/pdf";
+  }
+  return null;
+}
 
 function safeFileName(name: string) {
   const extension = name.toLowerCase().match(/\.(jpg|jpeg|png|webp|pdf)$/)?.[0] ?? "";
@@ -40,9 +72,19 @@ export async function GET(_request: Request, props: { params: Promise<{ recharge
 }
 
 export async function POST(request: Request, props: { params: Promise<{ rechargeNo: string }> }) {
+  const sizeError = checkRequestSize(request, MAX_REQUEST_BYTES);
+  if (sizeError) return sizeError;
   const params = await props.params;
   const context = await getUserContext();
   if (!context) return NextResponse.json({ error: "请先登录后再提交充值凭证。" }, { status: 401 });
+  try {
+    await assertUserBusinessAllowed(context.supabase, context.user.id, "create_recharge");
+  } catch (guardError) {
+    if (isAccountRestrictionError(guardError)) {
+      return NextResponse.json({ error: guardError.message, code: guardError.code }, { status: guardError.status });
+    }
+    return NextResponse.json({ error: "账户状态校验失败，请稍后重试。" }, { status: 500 });
+  }
   const rateLimit = checkRateLimit("media_upload", getUserRateLimitKey(context.user.id, `recharge_proof:${params.rechargeNo}`));
   if (!rateLimit.allowed) return rateLimit.response!;
   const { data: recharge, error: readError } = await context.supabase.from("account_recharges").select("id,recharge_no,user_id,status,proof_paths,review_mode,payable_amount,settlement_currency").eq("recharge_no", params.rechargeNo).eq("user_id", context.user.id).maybeSingle();
@@ -78,14 +120,26 @@ export async function POST(request: Request, props: { params: Promise<{ recharge
   const service = getSupabaseServiceRoleClient();
   if (!service) return NextResponse.json({ error: "凭证存储服务暂不可用。" }, { status: 503 });
 
+  const preparedFiles: Array<{ path: string; buffer: Buffer; mime: string }> = [];
+  for (const file of files) {
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const detectedMime = detectProofMimeFromMagicBytes(buffer);
+    if (!detectedMime || !ALLOWED_TYPES.has(detectedMime)) {
+      return NextResponse.json({ error: "凭证文件内容格式不受支持，请上传真实 JPG、PNG、WEBP 或 PDF 文件。" }, { status: 400 });
+    }
+    preparedFiles.push({
+      path: `${context.user.id}/recharges/${recharge.id}/${safeFileName(file.name)}`,
+      buffer,
+      mime: detectedMime,
+    });
+  }
+
   const uploaded: string[] = [];
   try {
-    for (const file of files) {
-      const path = `${context.user.id}/recharges/${recharge.id}/${safeFileName(file.name)}`;
-      const buffer = Buffer.from(await file.arrayBuffer());
-      const { error } = await service.storage.from("payment-proofs").upload(path, buffer, { contentType: file.type, upsert: false });
+    for (const item of preparedFiles) {
+      const { error } = await service.storage.from("payment-proofs").upload(item.path, item.buffer, { contentType: item.mime, upsert: false });
       if (error) throw error;
-      uploaded.push(path);
+      uploaded.push(item.path);
     }
     const now = new Date().toISOString();
     const { data, error } = await service.from("account_recharges").update({ status: "submitted", proof_paths: [...existingPaths, ...uploaded], payment_time: paymentTime?.toISOString() ?? null, transaction_reference: transactionReference || null, payer_account_summary: payerAccountSummary || null, user_note: userNote || null, submitted_at: now, rejected_at: null, review_reason: null }).eq("id", recharge.id).eq("user_id", context.user.id).in("status", ["pending", "waiting_payment", "submitted", "rejected"]).select("recharge_no,status,submitted_at").maybeSingle();

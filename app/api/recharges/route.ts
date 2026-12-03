@@ -48,7 +48,7 @@ import {
   normalizeRechargeRow,
 } from "@/lib/payments/recharge-utils";
 import { evaluateRechargeRisk, riskResponseMessage, shouldBlockRisk } from "@/lib/risk/risk-service";
-import { checkRateLimit, checkRequestSize, getUserRateLimitKey } from "@/lib/security/rate-limit";
+import { checkRateLimit, checkRequestSize, getRequestSourceKey, getUserRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { assertUserBusinessAllowed, isAccountRestrictionError } from "@/lib/users/account-guard";
@@ -119,6 +119,8 @@ export async function POST(request: Request) {
   if (sizeError) return sizeError;
   const rateLimit = checkRateLimit("recharge_create", getUserRateLimitKey(context.user.id, "recharge_create"));
   if (!rateLimit.allowed) return rateLimit.response!;
+  const ipRateLimit = checkRateLimit("recharge_create_ip", `recharge_create:${getRequestSourceKey(request)}`);
+  if (!ipRateLimit.allowed) return ipRateLimit.response!;
 
   try {
     await assertUserBusinessAllowed(context.supabase, context.user.id, "create_recharge");

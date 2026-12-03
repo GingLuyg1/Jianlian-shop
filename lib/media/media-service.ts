@@ -4,7 +4,7 @@ import { createHash, randomUUID } from "crypto";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
-import { escapeIlikePattern } from "@/lib/security/postgrest-sanitize";
+import { boundedListInteger, escapeIlikePattern } from "@/lib/security/postgrest-sanitize";
 
 type MediaPurpose = "product" | "sku" | "category" | "logo" | "favicon" | "announcement" | "avatar" | "misc";
 type MediaOwnerType = "product" | "sku" | "category" | "site_setting" | "profile" | "announcement" | "unassigned";
@@ -81,13 +81,13 @@ export function normalizeOwnerType(value: unknown): MediaOwnerType {
   return "unassigned";
 }
 
-function detectMime(buffer: Buffer, declaredType?: string) {
+function detectMime(buffer: Buffer) {
   if (buffer.length >= 12 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return "image/jpeg";
   if (buffer.length >= 24 && buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png";
   if (buffer.length >= 12 && buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP") return "image/webp";
   if (buffer.length >= 10 && ["GIF87a", "GIF89a"].includes(buffer.toString("ascii", 0, 6))) return "image/gif";
   if (buffer.length >= 4 && buffer[0] === 0x00 && buffer[1] === 0x00 && buffer[2] === 0x01 && buffer[3] === 0x00) return "image/x-icon";
-  return declaredType && ALLOWED_MIME.has(declaredType) ? declaredType : null;
+  return null;
 }
 
 function readPngSize(buffer: Buffer) {
@@ -145,7 +145,7 @@ export async function validateImageFile(file: File) {
   if (file.size <= 0) throw new Error("不能上传空文件。");
   if (file.size > MAX_IMAGE_BYTES) throw new Error("图片不能超过 10MB。");
   const buffer = Buffer.from(await file.arrayBuffer());
-  const mimeType = detectMime(buffer, file.type);
+  const mimeType = detectMime(buffer);
   if (!mimeType || !ALLOWED_MIME.has(mimeType)) throw new Error("仅支持 JPEG、PNG、WebP、GIF 或 ICO 图片。");
   const dimensions = readImageSize(buffer, mimeType);
   if (!dimensions) throw new Error("图片尺寸读取失败，请更换标准图片文件。");
@@ -233,8 +233,8 @@ function sanitizeOriginalName(name: string) {
 }
 
 export async function listMediaAssets(client: SupabaseClient, params: URLSearchParams) {
-  const page = Math.max(Number(params.get("page") ?? 1), 1);
-  const pageSize = Math.min(Math.max(Number(params.get("pageSize") ?? 30), 1), 100);
+  const page = boundedListInteger(params.get("page"), 1, 1, 10000);
+  const pageSize = boundedListInteger(params.get("pageSize"), 30, 1, 100);
   const from = (page - 1) * pageSize;
   const to = from + pageSize - 1;
   let query = client

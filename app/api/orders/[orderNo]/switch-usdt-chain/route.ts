@@ -124,6 +124,13 @@ export async function POST(
     payment_method: string;
   }>;
 
+  if (sessions.length >= 4 && order.payment_method !== targetChain) {
+    return NextResponse.json(
+      { error: "该订单切换支付网络次数已达上限，请直接完成支付或重新下单" },
+      { status: 429 }
+    );
+  }
+
   const hasSubmittedOrProcessing = sessions.some(
     (s) =>
       Boolean(s.submitted_tx_hash) ||
@@ -213,7 +220,7 @@ export async function POST(
         .eq("business_type", "order")
         .eq("business_id", order.id)
         .eq("channel_code", previousChain)
-        .in("status", ["pending", "waiting_payment", "created"]);
+        .in("status", ["pending", "processing", "waiting_payment", "created"]);
 
       await service
         .from("order_payments")

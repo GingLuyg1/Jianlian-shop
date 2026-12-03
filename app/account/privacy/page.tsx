@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Download, FileLock2, ShieldAlert, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
+import { useAccountEmail } from "@/components/account/AccountEmailContext";
 import glass from "@/components/account/AccountGlass.module.css";
 import styles from "@/components/account/AccountCenter.module.css";
 import OptionLoadingSpinner from "@/components/ui/OptionLoadingSpinner";
@@ -30,15 +31,17 @@ const STATUS_LABELS: Record<string, string> = {
   failed: "失败",
 };
 
-let cachedPrivacySummary: PrivacySummary | null = null;
+let cachedPrivacySummary: { email: string; data: PrivacySummary } | null = null;
 
 function makeClientRequestId(prefix: string) {
   return `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
 export default function AccountPrivacyPage() {
-  const [summary, setSummary] = useState<PrivacySummary | null>(() => cachedPrivacySummary);
-  const [loading, setLoading] = useState(() => !cachedPrivacySummary);
+  const email = useAccountEmail();
+  const initialSummary = email && cachedPrivacySummary?.email === email ? cachedPrivacySummary.data : null;
+  const [summary, setSummary] = useState<PrivacySummary | null>(() => initialSummary);
+  const [loading, setLoading] = useState(() => !initialSummary);
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -48,14 +51,31 @@ export default function AccountPrivacyPage() {
   const [confirmText, setConfirmText] = useState("");
   const [reason, setReason] = useState("");
 
+  useEffect(() => {
+    if (!email) {
+      cachedPrivacySummary = null;
+      setSummary(null);
+      return;
+    }
+    if (cachedPrivacySummary && cachedPrivacySummary.email !== email) {
+      cachedPrivacySummary = null;
+      setSummary(null);
+      setLoading(true);
+    }
+  }, [email]);
+
   async function loadSummary() {
-    if (!cachedPrivacySummary) setLoading(true);
+    const hasFreshCache = Boolean(email && cachedPrivacySummary?.email === email);
+    if (!hasFreshCache) setLoading(true);
     setError(null);
     try {
       const response = await fetch("/api/account/privacy", { cache: "no-store" });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || "隐私设置读取失败");
-      cachedPrivacySummary = payload;
+      const ownerEmail = payload?.profile?.email || email || "";
+      if (ownerEmail) {
+        cachedPrivacySummary = { email: ownerEmail, data: payload };
+      }
       setSummary(payload);
     } catch (err) {
       setError(err instanceof Error ? err.message : "隐私设置读取失败");
@@ -65,8 +85,9 @@ export default function AccountPrivacyPage() {
   }
 
   useEffect(() => {
-    loadSummary();
-  }, []);
+    void loadSummary();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [email]);
 
   const counts = summary?.counts ?? {};
   const hasActiveDeletion = useMemo(

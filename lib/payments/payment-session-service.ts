@@ -186,8 +186,14 @@ export async function createPaymentSession(input: CreatePaymentSessionInput): Pr
     channelCode,
     provider: businessType === "recharge" ? business.provider ?? undefined : undefined,
   });
-  if (latest && (normalizeSessionStatus(latest.status) === "expired" || isExpiredAt(latest.expires_at))) {
-    throw new PaymentSessionError("SESSION_EXPIRED", "原支付会话已过期，不能创建替代支付单");
+  if (latest) {
+    const latestStatus = normalizeSessionStatus(latest.status);
+    if (latestStatus === "expired" || isExpiredAt(latest.expires_at)) {
+      throw new PaymentSessionError("SESSION_EXPIRED", "原支付会话已过期，不能创建替代支付单");
+    }
+    if (latestStatus === "closed") {
+      throw new PaymentSessionError("SESSION_CLOSED", "原支付会话已关闭，不能在同一笔业务单上重复拉起支付");
+    }
   }
 
   const channel = await loadEnabledChannel(service, channelCode, mode === "internal_canary");
@@ -446,11 +452,14 @@ export async function closePaymentSession(sessionNo: string, userId: string) {
   }
 
   if (data.provider && data.provider_order_no) {
-    try {
-      await resolveProviderForExistingSession(data).closePayment(data.provider_order_no);
-    } catch {
-      // Local close remains authoritative when a provider does not support close.
+    const capabilities = getPaymentProviderCapabilities(data.provider);
+    if (!capabilities.supportsClose) {
+      throw new PaymentSessionError(
+        "SESSION_CLOSE_UNSUPPORTED",
+        "当前支付通道不支持单独关闭支付会话，请直接完成支付或取消原订单"
+      );
     }
+    await resolveProviderForExistingSession(data).closePayment(data.provider_order_no);
   }
 
   const { error: updateError } = await service

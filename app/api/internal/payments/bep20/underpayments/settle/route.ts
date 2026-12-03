@@ -6,7 +6,7 @@ import {
   listExpirableBep20UnderpaymentsDryRun,
   processExpiredBep20Underpayments,
 } from "@/lib/payments/bep20-underpayment-service";
-import { checkRateLimit, checkRequestSize } from "@/lib/security/rate-limit";
+import { checkRateLimit, checkRequestSize, getRequestSourceKey } from "@/lib/security/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +16,9 @@ function parseLimit(value: unknown, fallback: number) {
 }
 
 function authorize(request: Request) {
+  const preAuthLimit = checkRateLimit("internal_task_ip", `internal:bep20_underpay:${getRequestSourceKey(request)}`);
+  if (!preAuthLimit.allowed) return { ok: false as const, response: preAuthLimit.response! };
+
   const auth = assertBep20UnderpaymentJobAuthorized(request);
   if (!auth.ok) {
     return {

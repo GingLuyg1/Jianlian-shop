@@ -4,6 +4,7 @@ import { randomUUID } from "crypto";
 
 import { getSafeErrorMessage } from "@/lib/payments/payment-errors";
 import { syncSharedSkuCodeInventory } from "@/lib/products/sku-summary";
+import { verifyInternalSecret } from "@/lib/security/internal-secret";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { normalizeOrderExpirationRpcResult } from "@/lib/orders/order-expiration-result.mjs";
 
@@ -177,6 +178,6 @@ export function assertOrderExpirationJobAuthorized(request: Request) {
     process.env.INTERNAL_JOB_SECRET;
   if (!expected) return { ok: false, status: 503, message: "订单超时任务密钥未配置" } as const;
   const provided = request.headers.get("x-internal-job-secret") || request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-  if (!provided || provided !== expected) return { ok: false, status: 401, message: "无权执行订单超时任务" } as const;
+  if (!verifyInternalSecret(provided, expected)) return { ok: false, status: 401, message: "无权执行订单超时任务" } as const;
   return { ok: true } as const;
 }

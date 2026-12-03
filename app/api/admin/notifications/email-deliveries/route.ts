@@ -5,6 +5,7 @@ import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { auditEmailAdminAction, summarizeEmailError } from "@/lib/email/jobs";
 import { getEmailProviderStatus } from "@/lib/email/provider";
 import { getAdminRateLimitKey, checkRateLimit } from "@/lib/security/rate-limit";
+import { escapeIlikePattern } from "@/lib/security/postgrest-sanitize";
 
 const VALID_STATUSES = new Set(["pending", "processing", "sent", "retrying", "failed", "cancelled"]);
 
@@ -41,7 +42,7 @@ export async function GET(request: NextRequest) {
 
   if (status && VALID_STATUSES.has(status)) query = query.eq("status", status);
   if (templateCode) query = query.eq("template_code", templateCode);
-  if (businessNo) query = query.ilike("business_no", `%${businessNo}%`);
+  if (businessNo) query = query.ilike("business_no", `%${escapeIlikePattern(businessNo)}%`);
 
   const { data, error, count } = await query;
   if (error) return json({ error: summarizeEmailError(error) }, { status: 500 });

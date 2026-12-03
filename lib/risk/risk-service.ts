@@ -34,17 +34,24 @@ export type RiskRuleCode =
   | "AML_FIAT_GLOBAL_SURGE";
 
 export const AML_STRUCTURING_BLOCK_MESSAGE = "账号高频拆单充值，联系客服处理解决";
+export const PAYMENT_UNPAID_BURST_BLOCK_MESSAGE =
+  "检测到短时间内多次拉起支付但未完成付款，为保护支付通道稳定已临时限制，请先完成已有待支付订单或 15 分钟后再试。";
 export const AML_FIAT_30M_COUNT_THRESHOLD = 3;
 export const AML_FIAT_1H_AMOUNT_THRESHOLD = 1000;
 export const AML_FIAT_NEW_ACCOUNT_24H_LIMIT = 1000;
 export const AML_FIAT_7D_CUMULATIVE_LIMIT = 2000;
 export const AML_FIAT_SHARED_IP_ACCOUNTS_THRESHOLD = 3;
-export const AML_FIAT_15M_UNPAID_THRESHOLD = 5;
+export const AML_FIAT_15M_UNPAID_THRESHOLD = 3;
+export const AML_FIAT_ACTIVE_UNPAID_SESSIONS_LIMIT = 2;
+export const AML_FIAT_1H_UNPAID_SESSIONS_LIMIT = 5;
 export const AML_FIAT_GLOBAL_5M_COUNT_THRESHOLD = 25;
 export const AML_FIAT_GLOBAL_5M_ACCOUNTS_THRESHOLD = 15;
 export const AML_FIAT_GLOBAL_5M_EXTREME_THRESHOLD = 50;
+export const AML_FIAT_GLOBAL_15M_UNPAID_MIN_SESSIONS = 15;
+export const AML_FIAT_GLOBAL_15M_UNPAID_RATIO = 0.85;
 const FIAT_ORDER_METHODS = ["alipay", "alipay_invoice", "wechat", "wechat_pay"];
 const FIAT_RECHARGE_CHANNELS = ["alipay", "alipay_invoice", "wechat"];
+const EXTERNAL_FIAT_PROVIDERS = ["snpay", "liuhaoyi"];
 
 export type RiskEvaluationInput = {
   supabase: SupabaseClient;
@@ -97,13 +104,13 @@ type CountQuery = {
 export const RISK_RULES: Record<RiskRuleCode, Omit<RiskRuleHit, "summary"> & { enabled: boolean }> = {
   ACCOUNT_RECENTLY_CREATED_HIGH_VALUE: { rule_code: "ACCOUNT_RECENTLY_CREATED_HIGH_VALUE", enabled: true, weight: 35, window_seconds: 86400, threshold: 1 },
   ACCOUNT_RESTRICTED_HIGH_RISK_ACTION: { rule_code: "ACCOUNT_RESTRICTED_HIGH_RISK_ACTION", enabled: true, weight: 70, window_seconds: 300, threshold: 1 },
-  ORDER_UNPAID_BURST: { rule_code: "ORDER_UNPAID_BURST", enabled: true, weight: 35, window_seconds: 900, threshold: 5 },
+  ORDER_UNPAID_BURST: { rule_code: "ORDER_UNPAID_BURST", enabled: true, weight: 60, window_seconds: 900, threshold: 3 },
   ORDER_LARGE_QUANTITY: { rule_code: "ORDER_LARGE_QUANTITY", enabled: true, weight: 30, window_seconds: 300, threshold: 50 },
   ORDER_SKU_REPEATED_RESERVATION: { rule_code: "ORDER_SKU_REPEATED_RESERVATION", enabled: true, weight: 30, window_seconds: 1800, threshold: 3 },
-  PAYMENT_SESSION_BURST: { rule_code: "PAYMENT_SESSION_BURST", enabled: true, weight: 35, window_seconds: 900, threshold: 6 },
-  PAYMENT_CHANNEL_SWITCHING: { rule_code: "PAYMENT_CHANNEL_SWITCHING", enabled: true, weight: 25, window_seconds: 1800, threshold: 3 },
+  PAYMENT_SESSION_BURST: { rule_code: "PAYMENT_SESSION_BURST", enabled: true, weight: 60, window_seconds: 900, threshold: 4 },
+  PAYMENT_CHANNEL_SWITCHING: { rule_code: "PAYMENT_CHANNEL_SWITCHING", enabled: true, weight: 55, window_seconds: 1800, threshold: 3 },
   PAYMENT_DUPLICATE_PROVIDER_TRADE: { rule_code: "PAYMENT_DUPLICATE_PROVIDER_TRADE", enabled: true, weight: 95, window_seconds: 86400, threshold: 1 },
-  RECHARGE_REQUEST_BURST: { rule_code: "RECHARGE_REQUEST_BURST", enabled: true, weight: 35, window_seconds: 1800, threshold: 5 },
+  RECHARGE_REQUEST_BURST: { rule_code: "RECHARGE_REQUEST_BURST", enabled: true, weight: 60, window_seconds: 1800, threshold: 3 },
   RECHARGE_DUPLICATE_CLIENT_REQUEST: { rule_code: "RECHARGE_DUPLICATE_CLIENT_REQUEST", enabled: true, weight: 45, window_seconds: 86400, threshold: 1 },
   REFUND_REQUEST_BURST: { rule_code: "REFUND_REQUEST_BURST", enabled: true, weight: 40, window_seconds: 86400, threshold: 3 },
   REFUND_RATIO_HIGH: { rule_code: "REFUND_RATIO_HIGH", enabled: true, weight: 35, window_seconds: 2592000, threshold: 1 },
@@ -204,6 +211,15 @@ export function riskResponseMessage(result: RiskEvaluationResult) {
   if (result.matched_rules.some((rule) => rule.rule_code === "AML_FIAT_GLOBAL_SURGE")) {
     return "当前法币下单高峰触发系统临时安全限流，请 5 分钟后再试或联系客服处理。";
   }
+  if (
+    result.matched_rules.some((rule) =>
+      ["AML_FIAT_UNPAID_BURST", "PAYMENT_SESSION_BURST", "ORDER_UNPAID_BURST", "PAYMENT_CHANNEL_SWITCHING", "RECHARGE_REQUEST_BURST"].includes(
+        rule.rule_code
+      )
+    )
+  ) {
+    return PAYMENT_UNPAID_BURST_BLOCK_MESSAGE;
+  }
   if (result.recommended_action === "deny") return "当前操作命中高风险规则，已被拒绝，请联系客服处理。";
   if (result.recommended_action === "temporarily_block") return "当前操作触发安全风控限制，请稍后再试或联系客服处理。";
   if (result.recommended_action === "require_review") return "当前操作需要管理员人工审核，请稍后查看处理结果。";
@@ -272,12 +288,46 @@ async function matchRiskRules(input: RiskEvaluationInput): Promise<RiskRuleHit[]
   }
 
   if (input.businessType === "payment") {
-    const sessions = await boundedCount(reader, {
-      table: "payment_sessions",
-      userId: input.userId,
-      windowSeconds: RISK_RULES.PAYMENT_SESSION_BURST.window_seconds,
-    });
-    if (sessions >= RISK_RULES.PAYMENT_SESSION_BURST.threshold) addHit(hits, "PAYMENT_SESSION_BURST", "频繁创建支付会话");
+    const unpaidSince = new Date(Date.now() - RISK_RULES.PAYMENT_SESSION_BURST.window_seconds * 1000).toISOString();
+    let sessionQuery = reader
+      .from("payment_sessions")
+      .select("id", { count: "exact", head: true })
+      .neq("status", "paid")
+      .gte("created_at", unpaidSince);
+    if (input.userId) sessionQuery = sessionQuery.eq("user_id", input.userId);
+    const { count: unpaidSessionCount } = await sessionQuery.limit(500);
+    if (Number(unpaidSessionCount ?? 0) >= RISK_RULES.PAYMENT_SESSION_BURST.threshold) {
+      addHit(hits, "PAYMENT_SESSION_BURST", "短时间频繁拉起未支付会话");
+    }
+  }
+
+  if ((input.businessType === "payment" || input.businessType === "order") && input.userId) {
+    try {
+      const switchSince = new Date(Date.now() - RISK_RULES.PAYMENT_CHANNEL_SWITCHING.window_seconds * 1000).toISOString();
+      const { data: recentUnpaidSessions } = await reader
+        .from("payment_sessions")
+        .select("channel_code")
+        .eq("user_id", input.userId)
+        .neq("status", "paid")
+        .gte("created_at", switchSince)
+        .limit(50);
+      const distinctChannels = new Set<string>();
+      for (const row of recentUnpaidSessions ?? []) {
+        const ch = typeof (row as { channel_code?: unknown }).channel_code === "string"
+          ? String((row as { channel_code: string }).channel_code).trim().toLowerCase()
+          : "";
+        if (ch) distinctChannels.add(ch);
+      }
+      if (input.paymentChannel) {
+        const currentCh = String(input.paymentChannel).trim().toLowerCase();
+        if (currentCh && currentCh !== "balance") distinctChannels.add(currentCh);
+      }
+      if (distinctChannels.size >= RISK_RULES.PAYMENT_CHANNEL_SWITCHING.threshold) {
+        addHit(hits, "PAYMENT_CHANNEL_SWITCHING", "短时间频繁切换多个支付渠道且未付款");
+      }
+    } catch {
+      // Non-fatal fallback if payment_sessions query is unavailable.
+    }
   }
 
   if (input.businessType === "recharge") {
@@ -371,7 +421,8 @@ async function matchFiatAmlRules(
   const scopedUserIds = Array.from(ipLinkedUserIds);
   if (scopedUserIds.length === 0) return;
 
-  const [ordersRes, rechargesRes] = await Promise.all([
+  const since1hIso = new Date(since1h).toISOString();
+  const [ordersRes, rechargesRes, unpaidFiatSessionsRes] = await Promise.all([
     supabase
       .from("orders")
       .select("id,user_id,total_amount,status,payment_status,payment_method,created_at")
@@ -386,10 +437,19 @@ async function matchFiatAmlRules(
       .in("channel_code", FIAT_RECHARGE_CHANNELS)
       .gte("created_at", since7d)
       .limit(500),
+    supabase
+      .from("payment_sessions")
+      .select("id,user_id,status,expires_at,created_at")
+      .in("user_id", scopedUserIds)
+      .in("provider", EXTERNAL_FIAT_PROVIDERS)
+      .neq("status", "paid")
+      .gte("created_at", since1hIso)
+      .limit(200),
   ]);
 
   const orderRows = Array.isArray(ordersRes.data) ? ordersRes.data : [];
   const rechargeRows = Array.isArray(rechargesRes.data) ? rechargesRes.data : [];
+  const unpaidFiatSessionRows = Array.isArray(unpaidFiatSessionsRes.data) ? unpaidFiatSessionsRes.data : [];
 
   let user30mCount = 0;
   let ip30mCount = 0;
@@ -398,8 +458,24 @@ async function matchFiatAmlRules(
   let user24hAmount = 0;
   let user7dAmount = 0;
   let user15mUnpaid = 0;
+  let ip15mUnpaid = 0;
+  let activeUnpaidFiatSessions = 0;
+  let unpaidFiatSessions15m = 0;
+  let unpaidFiatSessions1h = 0;
   const ip24hActiveAccounts = new Set<string>();
   if (input.userId) ip24hActiveAccounts.add(input.userId);
+
+  for (const row of unpaidFiatSessionRows) {
+    const st = String(row.status ?? "").toLowerCase();
+    const ts = Date.parse(String(row.created_at ?? ""));
+    const exp = row.expires_at ? Date.parse(String(row.expires_at)) : Number.NaN;
+    if (!Number.isFinite(ts)) continue;
+    unpaidFiatSessions1h += 1;
+    if (ts >= since15m) unpaidFiatSessions15m += 1;
+    if (["pending", "processing"].includes(st) && (!Number.isFinite(exp) || exp > now)) {
+      activeUnpaidFiatSessions += 1;
+    }
+  }
 
   const isCountableOrder = (status: string) =>
     !["cancelled", "expired", "closed", "failed", "refunded"].includes(status);
@@ -415,8 +491,9 @@ async function matchFiatAmlRules(
     const rowAmount = finiteNumber(row.total_amount);
     const isSelf = Boolean(input.userId && uid === input.userId);
 
-    if (isSelf && ts >= since15m && isUnpaidOrder(status, paymentStatus)) {
-      user15mUnpaid += 1;
+    if (ts >= since15m && isUnpaidOrder(status, paymentStatus)) {
+      ip15mUnpaid += 1;
+      if (isSelf) user15mUnpaid += 1;
     }
 
     if (!isCountableOrder(status)) continue;
@@ -451,8 +528,9 @@ async function matchFiatAmlRules(
     const rowAmount = finiteNumber(row.payable_amount ?? row.amount);
     const isSelf = Boolean(input.userId && uid === input.userId);
 
-    if (isSelf && ts >= since15m && isUnpaidRecharge(status)) {
-      user15mUnpaid += 1;
+    if (ts >= since15m && isUnpaidRecharge(status)) {
+      ip15mUnpaid += 1;
+      if (isSelf) user15mUnpaid += 1;
     }
 
     if (!isCountableRecharge(status)) continue;
@@ -508,82 +586,120 @@ async function matchFiatAmlRules(
     addHit(hits, "AML_FIAT_SHARED_IP_MULTI_ACCOUNT", "同 IP 24 小时内多账号发起法币支付");
   }
 
-  // Rule 5: Unpaid fiat burst cooldown (>= 5 unpaid fiat orders/recharges in 15m)
-  if (user15mUnpaid >= AML_FIAT_15M_UNPAID_THRESHOLD) {
-    addHit(hits, "AML_FIAT_UNPAID_BURST", "15 分钟内未支付法币订单或充值单过多");
+  // Rule 5: Anti-channel-death unpaid fiat burst cooldown (counts ALL unpaid/closed/expired/cancelled external fiat sessions across user + IP + email)
+  if (
+    user15mUnpaid >= AML_FIAT_15M_UNPAID_THRESHOLD
+    || ip15mUnpaid >= AML_FIAT_15M_UNPAID_THRESHOLD
+    || activeUnpaidFiatSessions >= AML_FIAT_ACTIVE_UNPAID_SESSIONS_LIMIT
+    || unpaidFiatSessions15m >= AML_FIAT_15M_UNPAID_THRESHOLD
+    || unpaidFiatSessions1h >= AML_FIAT_1H_UNPAID_SESSIONS_LIMIT
+  ) {
+    addHit(
+      hits,
+      "AML_FIAT_UNPAID_BURST",
+      `法币通道防刷拦截（活跃未付会话 ${activeUnpaidFiatSessions} / 15m未付会话 ${unpaidFiatSessions15m} / 1h未付会话 ${unpaidFiatSessions1h}）`
+    );
   }
 
-  // Rule 6: Site-wide 5-minute fiat burst surge guard (defends against 100 distributed bot accounts / proxy pools)
-  if (input.businessType !== "payment") {
-    try {
-      const since5mIso = new Date(now - 5 * 60 * 1000).toISOString();
-      const [globalOrdersRes, globalRechargesRes] = await Promise.all([
-        supabase
-          .from("orders")
-          .select("id,user_id,status")
-          .in("payment_method", FIAT_ORDER_METHODS)
-          .gte("created_at", since5mIso)
-          .limit(120),
-        supabase
-          .from("account_recharges")
-          .select("id,user_id,status")
-          .in("channel_code", FIAT_RECHARGE_CHANNELS)
-          .gte("created_at", since5mIso)
-          .limit(120),
-      ]);
+  // Rule 6: Site-wide 5-minute fiat burst surge & 15-minute unpaid-ratio circuit breaker
+  try {
+    const since5mIso = new Date(now - 5 * 60 * 1000).toISOString();
+    const since15mIso = new Date(since15m).toISOString();
+    const [globalOrdersRes, globalRechargesRes, globalSessionsRes] = await Promise.all([
+      supabase
+        .from("orders")
+        .select("id,user_id,status")
+        .in("payment_method", FIAT_ORDER_METHODS)
+        .gte("created_at", since5mIso)
+        .limit(120),
+      supabase
+        .from("account_recharges")
+        .select("id,user_id,status")
+        .in("channel_code", FIAT_RECHARGE_CHANNELS)
+        .gte("created_at", since5mIso)
+        .limit(120),
+      supabase
+        .from("payment_sessions")
+        .select("id,user_id,status,created_at")
+        .in("provider", EXTERNAL_FIAT_PROVIDERS)
+        .gte("created_at", since15mIso)
+        .limit(200),
+    ]);
 
-      let global5mCount = 0;
-      const global5mAccounts = new Set<string>();
-      for (const row of globalOrdersRes.data ?? []) {
-        const status = String(row.status ?? "").toLowerCase();
-        if (!isCountableOrder(status)) continue;
-        global5mCount += 1;
-        if (typeof row.user_id === "string" && row.user_id) global5mAccounts.add(row.user_id);
-      }
-      for (const row of globalRechargesRes.data ?? []) {
-        const status = String(row.status ?? "").toLowerCase();
-        if (!isCountableRecharge(status)) continue;
-        global5mCount += 1;
-        if (typeof row.user_id === "string" && row.user_id) global5mAccounts.add(row.user_id);
-      }
-
-      const countLimit = envPositiveInt("AML_FIAT_GLOBAL_5M_COUNT_THRESHOLD", AML_FIAT_GLOBAL_5M_COUNT_THRESHOLD);
-      const accountLimit = envPositiveInt("AML_FIAT_GLOBAL_5M_ACCOUNTS_THRESHOLD", AML_FIAT_GLOBAL_5M_ACCOUNTS_THRESHOLD);
-      const extremeLimit = envPositiveInt("AML_FIAT_GLOBAL_5M_EXTREME_THRESHOLD", AML_FIAT_GLOBAL_5M_EXTREME_THRESHOLD);
-      const isNewOrGuestAccount = accountAgeSeconds == null || accountAgeSeconds < 86400;
-      const surgeDetected =
-        global5mCount + attemptIncrement >= countLimit ||
-        global5mAccounts.size >= accountLimit;
-
-      if (surgeDetected) {
-        if (isNewOrGuestAccount || global5mCount + attemptIncrement >= extremeLimit) {
-          addHit(
-            hits,
-            "AML_FIAT_GLOBAL_SURGE",
-            `全站 5 分钟法币下单突增（${global5mCount} 笔 / ${global5mAccounts.size} 账号），已对新号/高频流量触发全局限流`
-          );
-        }
-        void import("@/lib/security/payment-security-alert")
-          .then((mod) =>
-            mod.notifyPaymentSecurityAlert({
-              type: "GLOBAL_FIAT_SURGE",
-              dedupeKey: "fiat_5m_surge",
-              title: "全站法币下单突增预警（疑似并发批量攻击）",
-              summary: `过去 5 分钟全站法币下单/充值达到 ${global5mCount} 笔（涉及 ${global5mAccounts.size} 个独立账号），系统已对新注册/游客账号触发临时限流，请立即核查支付通道与订单列表。`,
-              businessId: input.businessId ?? null,
-              details: {
-                "5分钟全站法币笔数": global5mCount,
-                "5分钟独立账号数": global5mAccounts.size,
-                触发阈值: `${countLimit} 笔 或 ${accountLimit} 账号`,
-                本次是否拦截: isNewOrGuestAccount || global5mCount + attemptIncrement >= extremeLimit ? "已拦截" : "老号放行并监控",
-              },
-            })
-          )
-          .catch(() => undefined);
-      }
-    } catch {
-      // Do not break single-user AML evaluation if global surge query fails.
+    let global5mCount = 0;
+    const global5mAccounts = new Set<string>();
+    for (const row of globalOrdersRes.data ?? []) {
+      const status = String(row.status ?? "").toLowerCase();
+      if (!isCountableOrder(status)) continue;
+      global5mCount += 1;
+      if (typeof row.user_id === "string" && row.user_id) global5mAccounts.add(row.user_id);
     }
+    for (const row of globalRechargesRes.data ?? []) {
+      const status = String(row.status ?? "").toLowerCase();
+      if (!isCountableRecharge(status)) continue;
+      global5mCount += 1;
+      if (typeof row.user_id === "string" && row.user_id) global5mAccounts.add(row.user_id);
+    }
+
+    let global5mSessionCount = 0;
+    let global15mSessionsTotal = 0;
+    let global15mSessionsUnpaid = 0;
+    const since5mMs = now - 5 * 60 * 1000;
+    for (const row of globalSessionsRes.data ?? []) {
+      const status = String(row.status ?? "").toLowerCase();
+      const ts = Date.parse(String(row.created_at ?? ""));
+      global15mSessionsTotal += 1;
+      if (status !== "paid") global15mSessionsUnpaid += 1;
+      if (Number.isFinite(ts) && ts >= since5mMs) {
+        global5mSessionCount += 1;
+        if (typeof row.user_id === "string" && row.user_id) global5mAccounts.add(row.user_id);
+      }
+    }
+    const effectiveGlobal5mCount = Math.max(global5mCount, global5mSessionCount);
+    const globalUnpaidRatioTriggered =
+      global15mSessionsTotal >= AML_FIAT_GLOBAL_15M_UNPAID_MIN_SESSIONS
+      && global15mSessionsUnpaid / global15mSessionsTotal >= AML_FIAT_GLOBAL_15M_UNPAID_RATIO;
+
+    const countLimit = envPositiveInt("AML_FIAT_GLOBAL_5M_COUNT_THRESHOLD", AML_FIAT_GLOBAL_5M_COUNT_THRESHOLD);
+    const accountLimit = envPositiveInt("AML_FIAT_GLOBAL_5M_ACCOUNTS_THRESHOLD", AML_FIAT_GLOBAL_5M_ACCOUNTS_THRESHOLD);
+    const extremeLimit = envPositiveInt("AML_FIAT_GLOBAL_5M_EXTREME_THRESHOLD", AML_FIAT_GLOBAL_5M_EXTREME_THRESHOLD);
+    const isNewOrGuestAccount = accountAgeSeconds == null || accountAgeSeconds < 86400;
+    const surgeDetected =
+      effectiveGlobal5mCount + attemptIncrement >= countLimit ||
+      global5mAccounts.size >= accountLimit ||
+      globalUnpaidRatioTriggered;
+
+    if (surgeDetected) {
+      if (isNewOrGuestAccount || effectiveGlobal5mCount + attemptIncrement >= extremeLimit) {
+        addHit(
+          hits,
+          "AML_FIAT_GLOBAL_SURGE",
+          globalUnpaidRatioTriggered
+            ? `全站 15 分钟法币未支付占比过高（${global15mSessionsUnpaid}/${global15mSessionsTotal}），已触发通道保护限流`
+            : `全站 5 分钟法币下单突增（${effectiveGlobal5mCount} 笔 / ${global5mAccounts.size} 账号），已对新号/高频流量触发全局限流`
+        );
+      }
+      void import("@/lib/security/payment-security-alert")
+        .then((mod) =>
+          mod.notifyPaymentSecurityAlert({
+            type: "GLOBAL_FIAT_SURGE",
+            dedupeKey: "fiat_5m_surge",
+            title: globalUnpaidRatioTriggered ? "全站法币未支付率异常飙升（防死通道告警）" : "全站法币下单突增预警（疑似并发批量攻击）",
+            summary: `过去 5 分钟全站法币拉起达到 ${effectiveGlobal5mCount} 笔（15 分钟未付 ${global15mSessionsUnpaid}/${global15mSessionsTotal}，涉及 ${global5mAccounts.size} 个账号），系统已对新注册/游客账号触发临时限流，请立即核查支付通道。`,
+            businessId: input.businessId ?? null,
+            details: {
+              "5分钟全站法币笔数": effectiveGlobal5mCount,
+              "15分钟未支付占比": `${global15mSessionsUnpaid}/${global15mSessionsTotal}`,
+              "5分钟独立账号数": global5mAccounts.size,
+              触发阈值: `${countLimit} 笔 或 ${accountLimit} 账号 或 15m未付率>=85%`,
+              本次是否拦截: isNewOrGuestAccount || effectiveGlobal5mCount + attemptIncrement >= extremeLimit ? "已拦截" : "老号放行并监控",
+            },
+          })
+        )
+        .catch(() => undefined);
+    }
+  } catch {
+    // Do not break single-user AML evaluation if global surge query fails.
   }
 }
 

@@ -20,17 +20,22 @@ function extractClientIp(request: Request): string {
   return "";
 }
 
-function isPrivateIp(ip: string): boolean {
+function isPrivateIp(rawIp: string): boolean {
+  const ip = rawIp.trim().toLowerCase().replace(/^::ffff:/, "");
   return (
     !ip ||
+    ip === "::" ||
     ip === "::1" ||
+    ip.startsWith("0.") ||
     ip.startsWith("127.") ||
     ip.startsWith("10.") ||
+    ip.startsWith("169.254.") ||
     ip.startsWith("192.168.") ||
+    /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(ip) ||
     /^172\.(1[6-9]|2\d|3[01])\./.test(ip) ||
-    ip.toLowerCase().startsWith("fc") ||
-    ip.toLowerCase().startsWith("fd") ||
-    ip.toLowerCase().startsWith("fe80:")
+    ip.startsWith("fc") ||
+    ip.startsWith("fd") ||
+    ip.startsWith("fe80:")
   );
 }
 

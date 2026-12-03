@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useAccountEmail } from "@/components/account/AccountEmailContext";
 import AccountMembership from "@/components/account/AccountMembership";
 import glass from "@/components/account/AccountGlass.module.css";
 import styles from "@/components/account/AccountCenter.module.css";
@@ -106,28 +107,47 @@ function formatMoney(value: number, currency = "CNY") {
   return currency === "USDT" ? `${amount} USDT` : `¥${amount}`;
 }
 
-let cachedAccountAssets: AccountAssetsResponse | null = null;
+let cachedAccountAssets: { email: string; data: AccountAssetsResponse } | null = null;
 
 export default function AccountOverviewPage() {
-  const [data, setData] = useState<AccountAssetsResponse | null>(() => cachedAccountAssets);
+  const email = useAccountEmail();
+  const initialCached = email && cachedAccountAssets?.email === email ? cachedAccountAssets.data : null;
+  const [data, setData] = useState<AccountAssetsResponse | null>(() => initialCached);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(() => !cachedAccountAssets);
+  const [loading, setLoading] = useState(() => !initialCached);
+
+  useEffect(() => {
+    if (!email) {
+      cachedAccountAssets = null;
+      setData(null);
+      return;
+    }
+    if (cachedAccountAssets && cachedAccountAssets.email !== email) {
+      cachedAccountAssets = null;
+      setData(null);
+      setLoading(true);
+    }
+  }, [email]);
 
   const loadOverview = useCallback(async () => {
-    if (!cachedAccountAssets) setLoading(true);
+    const hasFreshCache = Boolean(email && cachedAccountAssets?.email === email);
+    if (!hasFreshCache) setLoading(true);
     setError(null);
     try {
       const response = await fetch("/api/account/assets", { cache: "no-store" });
       const result = (await response.json().catch(() => null)) as AccountAssetsResponse & { error?: string };
       if (!response.ok) throw new Error(result?.error ?? "账户资产加载失败，请稍后重试");
-      cachedAccountAssets = result;
+      const ownerEmail = result?.profile?.email || email || "";
+      if (ownerEmail) {
+        cachedAccountAssets = { email: ownerEmail, data: result };
+      }
       setData(result);
     } catch (loadError) {
       setError(getClientErrorMessage(loadError, "账户资产加载失败，请稍后重试"));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [email]);
 
   useEffect(() => {
     void loadOverview();

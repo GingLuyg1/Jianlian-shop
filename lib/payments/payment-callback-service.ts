@@ -27,6 +27,37 @@ import {
 } from "@/lib/payments/providers";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
+const MAX_CALLBACK_STREAM_BYTES = 32 * 1024;
+
+async function readBoundedCallbackBody(
+  request: Request,
+  maxBytes = MAX_CALLBACK_STREAM_BYTES
+): Promise<{ ok: true; text: string } | { ok: false }> {
+  const reader = request.body?.getReader?.();
+  if (!reader) {
+    const text = await request.text();
+    if (Buffer.byteLength(text, "utf8") > maxBytes) return { ok: false };
+    return { ok: true, text };
+  }
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        void reader.cancel().catch(() => {});
+        return { ok: false };
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return { ok: true, text: Buffer.concat(chunks).toString("utf8") };
+}
+
 export const UNIFIED_CALLBACK_IMPLEMENTED = true;
 
 type CallbackStatus =
@@ -54,7 +85,17 @@ export async function handlePaymentCallback(request: Request, routeChannel?: str
     httpStatus: 503,
   });
 
-  const requestBody = await request.text();
+  let requestBody = "";
+  if (request.method !== "GET") {
+    const bodyRead = await readBoundedCallbackBody(request, MAX_CALLBACK_STREAM_BYTES);
+    if (!bodyRead.ok) {
+      return observedResponse(response({ error: "回调请求体过大" }, 413), observation, {
+        processResult: "processing_failed",
+        httpStatus: 413,
+      });
+    }
+    requestBody = bodyRead.text;
+  }
   // SNPAY sends browser-style GET notifications. Verify the exact query-string
   // form for GET; POST callbacks continue to use the untouched HTTP body.
   const providerRawInput = request.method === "GET" ? url.searchParams.toString() : requestBody;
@@ -64,12 +105,9 @@ export async function handlePaymentCallback(request: Request, routeChannel?: str
 
   try {
     if (!isPaymentChannelCode(channelCode)) {
-      logId = await createCallbackLog(service, {
-        channel: channelCode || null,
-        status: "received",
-        payloadSummary: callbackPayloadSummary(observation, summarizePayload(payload)),
+      console.warn("[PaymentCallback] rejected unsupported channel without DB log write", {
+        channel: channelCode || "empty",
       });
-      await updateCallbackLog(service, logId, "processing_failed", "支付渠道不在允许列表");
       return observedResponse(response({ error: "支付渠道不支持" }, 400), observation, {
         processResult: "processing_failed",
         httpStatus: 400,

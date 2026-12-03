@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
+import { boundedListInteger } from "@/lib/security/postgrest-sanitize";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import {
   PROMOTION_COMMISSION_FREEZE_HOURS,
@@ -141,8 +142,8 @@ export async function GET(request: Request) {
     }
 
     const url = new URL(request.url);
-    const page = Math.max(1, Number(url.searchParams.get("page") ?? 1));
-    const pageSize = Math.min(50, Math.max(5, Number(url.searchParams.get("pageSize") ?? 10)));
+    const page = boundedListInteger(url.searchParams.get("page"), 1, 1, 10000);
+    const pageSize = boundedListInteger(url.searchParams.get("pageSize"), 10, 5, 50);
     const status = (url.searchParams.get("status") ?? "all") as CommissionStatus;
     const safeStatus = COMMISSION_STATUSES.includes(status) ? status : "all";
     const from = (page - 1) * pageSize;

@@ -158,13 +158,13 @@ function secondsLeft(expiresAt?: string | null) {
   return Math.max(0, Math.floor((target - Date.now()) / 1000));
 }
 
-function LocalAddressQr({ value }: { value: string }) {
+function LocalAddressQr({ value, networkLabel = "USDT-BEP20" }: { value: string; networkLabel?: string }) {
   const safeValue = String(value ?? "").trim();
   if (!safeValue) return null;
   return (
     <div
       role="img"
-      aria-label="USDT-BEP20 收款地址本地二维码"
+      aria-label={`${networkLabel} 收款地址本地二维码`}
       className="mx-auto flex h-[180px] w-[180px] items-center justify-center rounded-lg bg-white p-2"
     >
       <QRCodeSVG value={safeValue} size={164} level="M" bgColor="#ffffff" fgColor="#111827" />
@@ -790,7 +790,7 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
                   {/* 3. 二维码 + 精确金额与地址区 */}
                   <div className="grid items-center gap-5 sm:grid-cols-[200px_1fr]">
                     <div className="flex flex-col items-center rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs">
-                      <LocalAddressQr value={recharge.paymentAddress} />
+                      <LocalAddressQr value={recharge.paymentAddress} networkLabel={isTrc20Recharge ? "USDT-TRC20" : "USDT-BEP20"} />
                       <span className="mt-2.5 text-center text-[11px] font-medium leading-4 text-slate-500">
                         纯 {isTrc20Recharge ? "TRC20" : "BEP20"} 收款地址二维码
                         <br />
@@ -2598,7 +2598,7 @@ function Bep20PaymentPanel({
           {/* 3. 二维码 + 精确金额与地址区 */}
           <div className="grid items-center gap-5 sm:grid-cols-[200px_1fr]">
             <div className="flex flex-col items-center rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs">
-              <LocalAddressQr value={session.receiveAddress} />
+              <LocalAddressQr value={session.receiveAddress} networkLabel={isTrc20 ? "USDT-TRC20" : "USDT-BEP20"} />
               <span className="mt-2.5 text-center text-[11px] font-medium leading-4 text-slate-500">
                 纯 {isTrc20 ? "TRC20" : "BEP20"} 收款地址二维码
                 <br />

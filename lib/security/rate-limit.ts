@@ -6,19 +6,24 @@ import { NextResponse } from "next/server";
 export type RateLimitPolicyName =
   | "catalog_read"
   | "order_create"
+  | "order_create_ip"
   | "order_lookup"
   | "auth_resend"
   | "auth_ip_record"
   | "payment_session_create"
+  | "payment_session_create_ip"
+  | "payment_close"
   | "payment_status_query"
   | "payment_callback"
   | "recharge_create"
+  | "recharge_create_ip"
   | "refund_create"
   | "admin_write"
   | "ticket_write"
   | "inventory_import"
   | "media_upload"
   | "internal_task"
+  | "internal_task_ip"
   | "coupon_validate"
   | "snpay_reconciliation_execute"
   | "snpay_reconciliation_readiness";
@@ -46,19 +51,24 @@ export type RateLimitResult = {
 const RATE_LIMIT_POLICIES: Record<RateLimitPolicyName, RateLimitPolicy> = {
   catalog_read: { windowMs: 60_000, max: 120, message: "请求过于频繁，请稍后再试。" },
   order_create: { windowMs: 60_000, max: 8, message: "下单请求过于频繁，请稍后再试。" },
+  order_create_ip: { windowMs: 60_000, max: 12, message: "当前网络下单请求过于频繁，请稍后再试。" },
   order_lookup: { windowMs: 300_000, max: 8, message: "订单查询尝试过于频繁，请稍后再试。" },
   auth_resend: { windowMs: 300_000, max: 3, message: "验证邮件发送过于频繁，请稍后再试。" },
   auth_ip_record: { windowMs: 60_000, max: 30, message: "请求过于频繁，请稍后再试。" },
   payment_session_create: { windowMs: 60_000, max: 10, message: "支付请求过于频繁，请稍后再试。" },
+  payment_session_create_ip: { windowMs: 60_000, max: 8, message: "当前网络拉起支付过于频繁，请稍后再试。" },
+  payment_close: { windowMs: 300_000, max: 5, message: "关闭支付会话过于频繁，请稍后再试。" },
   payment_status_query: { windowMs: 30_000, max: 30, message: "支付状态查询过于频繁，请稍后再试。" },
   payment_callback: { windowMs: 60_000, max: 120, message: "回调请求过于频繁，请稍后重试。" },
   recharge_create: { windowMs: 60_000, max: 6, message: "充值请求过于频繁，请稍后再试。" },
+  recharge_create_ip: { windowMs: 60_000, max: 6, message: "当前网络充值请求过于频繁，请稍后再试。" },
   refund_create: { windowMs: 300_000, max: 5, message: "退款申请过于频繁，请稍后再试。" },
   admin_write: { windowMs: 60_000, max: 30, message: "后台操作过于频繁，请稍后再试。" },
   ticket_write: { windowMs: 300_000, max: 10, message: "工单操作过于频繁，请 5 分钟后再试。" },
   inventory_import: { windowMs: 300_000, max: 6, message: "库存导入过于频繁，请稍后再试。" },
   media_upload: { windowMs: 300_000, max: 10, message: "媒体上传过于频繁，请稍后再试。" },
   internal_task: { windowMs: 300_000, max: 3, message: "内部任务触发过于频繁，请稍后再试。" },
+  internal_task_ip: { windowMs: 300_000, max: 15, message: "内部接口请求过于频繁，请稍后再试。" },
   coupon_validate: { windowMs: 300_000, max: 12, message: "优惠券验证尝试过于频繁，请 5 分钟后再试。" },
   // Separate authenticated, non-mutating admission from the four-candidate
   // worker budget. Do not weaken other internal jobs' 3-per-5-minute policy.
@@ -212,6 +222,48 @@ export async function readBoundedJsonBody<T = Record<string, unknown>>(
       response: NextResponse.json({ error: "请求 JSON 格式无效。", code: "INVALID_JSON" }, { status: 400 }),
     };
   }
+}
+
+/**
+ * Streaming text body reader that counts actual bytes read so Transfer-Encoding: chunked
+ * requests without Content-Length cannot bypass size limits.
+ */
+export async function readBoundedTextBody(
+  request: Request,
+  maxBytes = 32 * 1024
+): Promise<{ ok: true; text: string } | { ok: false; response: NextResponse }> {
+  const headerSizeError = checkRequestSize(request, maxBytes);
+  if (headerSizeError) return { ok: false, response: headerSizeError };
+
+  const reader = request.body?.getReader();
+  if (!reader) {
+    return { ok: true, text: "" };
+  }
+
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        void reader.cancel().catch(() => {});
+        return {
+          ok: false,
+          response: NextResponse.json(
+            { error: "请求内容过大，请减少单次提交的数据量。", code: "REQUEST_TOO_LARGE" },
+            { status: 413 }
+          ),
+        };
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  return { ok: true, text: Buffer.concat(chunks).toString("utf8") };
 }
 
 export function enforceAdminWriteGuard(

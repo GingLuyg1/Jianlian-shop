@@ -1,4 +1,5 @@
 ﻿import type { SupabaseClient } from "@supabase/supabase-js";
+import { escapeIlikePattern } from "@/lib/security/postgrest-sanitize";
 import {
   ACTIVE_DELIVERY_ATTENTION_ORDER_STATUSES,
   AUTO_DELIVERY_TYPES,
@@ -298,8 +299,10 @@ export async function listUserOrders(
     skuSearch?: string;
   } = {}
 ): Promise<OrderListResult> {
-  const page = Math.max(1, options.page ?? 1);
-  const pageSize = Math.min(Math.max(options.pageSize ?? 20, 1), 100);
+  const rawPage = Number(options.page ?? 1);
+  const rawPageSize = Number(options.pageSize ?? 20);
+  const page = Number.isFinite(rawPage) ? Math.max(1, Math.trunc(rawPage)) : 1;
+  const pageSize = Number.isFinite(rawPageSize) ? Math.min(Math.max(Math.trunc(rawPageSize), 1), 100) : 20;
   const from = (page - 1) * pageSize;
   const to = from + pageSize - 1;
 
@@ -316,7 +319,7 @@ export async function listUserOrders(
   }
 
   const search = options.search?.trim();
-  if (search) query = query.ilike("order_no", `%${search}%`);
+  if (search) query = query.ilike("order_no", `%${escapeIlikePattern(search)}%`);
 
   if (options.startDate) query = query.gte("created_at", options.startDate);
   if (options.endDate) query = query.lte("created_at", options.endDate);
@@ -336,19 +339,41 @@ export async function listUserOrders(
     query = orderIds.length ? query.in("id", orderIds) : query.eq("id", "00000000-0000-0000-0000-000000000000");
   }
 
-  const itemKeyword = (options.productSearch || options.skuSearch || "").trim();
-  if (itemKeyword) {
-    const escaped = itemKeyword.slice(0, 100).replace(/[\\%*(),]/g, " ").replace(/\s+/g, " ").trim();
-    if (escaped) {
+  const productKeyword = (options.productSearch || "").trim();
+  const skuKeyword = (options.skuSearch || "").trim();
+  if (productKeyword || skuKeyword) {
+    const sanitizeTerm = (term: string) =>
+      escapeIlikePattern(term.slice(0, 100).replace(/[(),*]/g, " ").replace(/\s+/g, " ").trim());
+    const cleanProduct = productKeyword ? sanitizeTerm(productKeyword) : "";
+    const cleanSku = skuKeyword ? sanitizeTerm(skuKeyword) : "";
+
+    let intersectedOrderIds: Set<string> | null = null;
+    if (cleanProduct) {
       const { data: itemRows } = await supabase
         .from("order_items")
         .select("order_id")
-        .or(`product_name.ilike.%${escaped}%,sku_code.ilike.%${escaped}%,sku_title.ilike.%${escaped}%`)
+        .or(`product_name.ilike.%${cleanProduct}%,sku_code.ilike.%${cleanProduct}%,sku_title.ilike.%${cleanProduct}%`)
         .limit(5000);
-      const orderIds = Array.from(
-        new Set(((itemRows ?? []) as Array<{ order_id?: string }>).map((row) => row.order_id).filter(Boolean))
-      ) as string[];
-      query = orderIds.length ? query.in("id", orderIds) : query.eq("id", "00000000-0000-0000-0000-000000000000");
+      intersectedOrderIds = new Set(
+        ((itemRows ?? []) as Array<{ order_id?: string }>).map((row) => row.order_id).filter(Boolean) as string[]
+      );
+    }
+    if (cleanSku) {
+      const { data: skuRows } = await supabase
+        .from("order_items")
+        .select("order_id")
+        .or(`sku_code.ilike.%${cleanSku}%,sku_title.ilike.%${cleanSku}%`)
+        .limit(5000);
+      const skuSet = new Set(
+        ((skuRows ?? []) as Array<{ order_id?: string }>).map((row) => row.order_id).filter(Boolean) as string[]
+      );
+      intersectedOrderIds = intersectedOrderIds
+        ? new Set(Array.from(intersectedOrderIds).filter((id) => skuSet.has(id)))
+        : skuSet;
+    }
+    if (intersectedOrderIds !== null) {
+      const matchedIds = Array.from(intersectedOrderIds);
+      query = matchedIds.length ? query.in("id", matchedIds) : query.eq("id", "00000000-0000-0000-0000-000000000000");
     }
   }
 

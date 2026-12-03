@@ -1,5 +1,6 @@
 import "server-only";
 
+import { verifyInternalSecret } from "@/lib/security/internal-secret";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { queueRechargeSuccessEmailBestEffort } from "@/lib/email/recharge-success";
 import { syncRechargeReferralCommissionSafe } from "@/lib/promotion/referral-commission-service";
@@ -90,7 +91,7 @@ export function assertRechargeBep20ScannerAuthorized(request: Request) {
   const provided =
     request.headers.get("x-internal-job-secret")
     || request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-  if (!provided || provided !== expected) {
+  if (!verifyInternalSecret(provided, expected)) {
     return { ok: false, status: 401, message: "无权执行充值链上扫描任务" } as const;
   }
   return { ok: true } as const;

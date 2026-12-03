@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, RefreshCcw } from "lucide-react";
 
-import PublicLayout from "@/components/layout/PublicLayout";
 import { REFUND_STATUS_LABELS, formatMoney } from "@/lib/refunds/refund-utils";
 
 type RefundRow = {
@@ -50,8 +49,7 @@ export default function AccountRefundsPage() {
   }, [loadRefunds]);
 
   return (
-    <PublicLayout>
-      <div className="mx-auto flex min-h-[calc(100vh-80px)] w-full max-w-6xl flex-col gap-4 px-6 py-6">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 py-2">
         <div className="flex items-center justify-between gap-3">
           <div>
             <Link href="/account/orders" className="inline-flex items-center gap-2 text-sm text-slate-500 hover:text-orange-600">
@@ -111,7 +109,6 @@ export default function AccountRefundsPage() {
           )}
         </section>
       </div>
-    </PublicLayout>
   );
 }
 

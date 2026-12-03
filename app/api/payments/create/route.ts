@@ -14,7 +14,7 @@ import {
 import { getPaymentClientIp } from "@/lib/payments/request-client-ip";
 import { derivePaymentClientDevice } from "@/lib/payments/request-client-device.mjs";
 import { evaluatePaymentRisk, riskResponseMessage, shouldBlockRisk } from "@/lib/risk/risk-service";
-import { checkRateLimit, checkRequestSize, getBusinessRateLimitKey, getUserRateLimitKey } from "@/lib/security/rate-limit";
+import { checkRateLimit, checkRequestSize, getBusinessRateLimitKey, getRequestSourceKey, getUserRateLimitKey } from "@/lib/security/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +29,8 @@ export async function POST(request: Request) {
   if (sizeError) return sizeError;
   const userLimit = checkRateLimit("payment_session_create", getUserRateLimitKey(context.user.id, "payment_create"));
   if (!userLimit.allowed) return userLimit.response!;
+  const ipLimit = checkRateLimit("payment_session_create_ip", `payment_create:${getRequestSourceKey(request)}`);
+  if (!ipLimit.allowed) return ipLimit.response!;
 
   try {
     await assertUserBusinessAllowed(context.supabase, context.user.id, "create_payment");

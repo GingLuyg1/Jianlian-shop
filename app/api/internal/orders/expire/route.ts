@@ -5,7 +5,7 @@ import {
   listExpirableUnpaidOrdersDryRun,
   processExpiredOrders,
 } from "@/lib/orders/order-expiration";
-import { checkRateLimit } from "@/lib/security/rate-limit";
+import { checkRateLimit, getRequestSourceKey } from "@/lib/security/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +29,9 @@ function parseDryRun(value: unknown) {
 }
 
 async function handleOrderExpirationRequest(request: Request, options: ExpirationRequestOptions) {
+  const preAuthLimit = checkRateLimit("internal_task_ip", `internal:order_expire:${getRequestSourceKey(request)}`);
+  if (!preAuthLimit.allowed) return preAuthLimit.response!;
+
   const auth = assertOrderExpirationJobAuthorized(request);
   if (!auth.ok) {
     return NextResponse.json({ error: auth.message }, { status: auth.status });

@@ -53,7 +53,8 @@ import {
 } from "@/lib/products/detail-matchers";
 import OptionLoadingSpinner from "@/components/ui/OptionLoadingSpinner";
 import { publicMainPanelHeightClassName } from "@/components/layout/public-content";
-import { getPublicStockDisplay } from "@/lib/products/delivery-and-stock";
+import { notifyAccountBalanceUpdated } from "@/lib/account/balance-events";
+import { getPublicStockDisplay, isPreorderDeliveryMode } from "@/lib/products/delivery-and-stock";
 import { usePublicSettings } from "@/components/settings/SettingsProvider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -282,15 +283,19 @@ export default function ProductDetailPage() {
   const originalPrice = selectedSku ? selectedSku.original_price : product?.original_price ?? null;
   const availableStock = selectedSku ? Number(selectedSku.stock ?? 0) : Number(product?.stock ?? 0);
   const deliveryType = selectedSku?.delivery_type || product?.delivery_type || "manual";
+  const isPreorderItem = isPreorderDeliveryMode(deliveryType, selectedSku?.metadata ?? product?.metadata);
   const productInactive = Boolean(
     product && product.status !== FRONTEND_ACTIVE_PRODUCT_STATUS && product.status !== "sold_out"
   );
-  const productSoldOut = Boolean(product && (product.status === "sold_out" || availableStock <= 0));
+  const productSoldOut = Boolean(
+    product && (product.status === "sold_out" || (!isPreorderItem && availableStock <= 0))
+  );
   const selectedSkuUnavailable = Boolean(
     hasSkus &&
       (!selectedSku ||
         selectedSku.status !== FRONTEND_ACTIVE_PRODUCT_STATUS ||
-        Number(selectedSku.stock ?? 0) <= 0)
+        (!isPreorderDeliveryMode(selectedSku.delivery_type || product?.delivery_type, selectedSku.metadata ?? product?.metadata) &&
+          Number(selectedSku.stock ?? 0) <= 0))
   );
   const requiredAgreementDocs = REQUIRED_AGREEMENT_TYPES.map((type) =>
     legalDocuments.find((doc) => doc.document_type === type)
@@ -303,7 +308,8 @@ export default function ProductDetailPage() {
   }));
   const selectedPaymentOption = PAYMENT_METHOD_OPTIONS.find((option) => option.code === paymentMethod);
   const paymentUnavailable = !ORDER_ENABLED_PAYMENT_METHODS.has(paymentMethod);
-  const quantityInvalid = quantity < 1 || quantity > Math.max(availableStock, 0);
+  const maxAllowedQuantity = isPreorderItem ? Math.max(availableStock, 99) : Math.max(availableStock, 0);
+  const quantityInvalid = quantity < 1 || quantity > maxAllowedQuantity;
 
   const canSubmit = Boolean(
     product &&
@@ -619,7 +625,7 @@ export default function ProductDetailPage() {
       });
       const payload = (await response.json().catch(() => null)) as
         | {
-            order?: { order_no?: string };
+            order?: { order_no?: string; payment_status?: string; status?: string };
             error?: string;
             paymentSession?: { paymentType?: string; paymentUrl?: string; submitForm?: PaymentSubmitForm };
           }
@@ -635,6 +641,15 @@ export default function ProductDetailPage() {
 
       const orderNo = payload?.order?.order_no;
       if (!orderNo) throw new Error("订单创建失败，请稍后重试");
+      if (
+        paymentMethod === "balance" &&
+        (payload?.order?.payment_status === "paid" ||
+          ["paid", "processing", "delivered", "completed"].includes(String(payload?.order?.status ?? "")))
+      ) {
+        notifyAccountBalanceUpdated();
+        router.push(`/order-success?order_no=${encodeURIComponent(orderNo)}`);
+        return;
+      }
       if (payload?.paymentSession?.submitForm && submitPaymentForm(payload.paymentSession.submitForm)) return;
       if (payload?.paymentSession?.paymentType === "redirect" && payload.paymentSession.paymentUrl) {
         window.location.assign(payload.paymentSession.paymentUrl);
@@ -895,8 +910,13 @@ export default function ProductDetailPage() {
                         <div className="mb-2 text-sm font-medium">商品规格</div>
                         <div className="grid gap-2">
                           {skus.map((sku, index) => {
+                            const skuIsPreorder = isPreorderDeliveryMode(
+                              sku.delivery_type || product?.delivery_type,
+                              sku.metadata ?? product?.metadata
+                            );
                             const disabled =
-                              sku.status !== FRONTEND_ACTIVE_PRODUCT_STATUS || Number(sku.stock ?? 0) <= 0;
+                              sku.status !== FRONTEND_ACTIVE_PRODUCT_STATUS ||
+                              (!skuIsPreorder && Number(sku.stock ?? 0) <= 0);
                             const active = sku.id === selectedSkuId;
 
                             return (
@@ -1272,7 +1292,13 @@ export default function ProductDetailPage() {
                       <div className="mb-2 text-xs font-semibold text-slate-600">选择规格</div>
                       <div className="grid gap-2">
                         {skus.map((sku) => {
-                          const disabled = sku.status !== FRONTEND_ACTIVE_PRODUCT_STATUS || Number(sku.stock ?? 0) <= 0;
+                          const skuIsPreorder = isPreorderDeliveryMode(
+                            sku.delivery_type || product?.delivery_type,
+                            sku.metadata ?? product?.metadata
+                          );
+                          const disabled =
+                            sku.status !== FRONTEND_ACTIVE_PRODUCT_STATUS ||
+                            (!skuIsPreorder && Number(sku.stock ?? 0) <= 0);
                           const active = sku.id === selectedSkuId;
                           return (
                             <button

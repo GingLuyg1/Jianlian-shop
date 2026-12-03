@@ -5,11 +5,14 @@ import {
   assertRechargeBep20ScannerAuthorized,
   scanRechargeBep20Transfers,
 } from "@/lib/recharges/bep20-recharge-scanner";
-import { checkRateLimit } from "@/lib/security/rate-limit";
+import { checkRateLimit, getRequestSourceKey } from "@/lib/security/rate-limit";
 
 export const dynamic = "force-dynamic";
 
 async function authorize(request: Request) {
+  const preAuthLimit = checkRateLimit("internal_task_ip", `internal:recharge_bep20_scan:${getRequestSourceKey(request)}`);
+  if (!preAuthLimit.allowed) return preAuthLimit.response!;
+
   const auth = assertRechargeBep20ScannerAuthorized(request);
   if (!auth.ok) {
     return NextResponse.json({ error: auth.message }, { status: auth.status });
