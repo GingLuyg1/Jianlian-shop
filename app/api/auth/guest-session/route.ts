@@ -65,8 +65,20 @@ export async function POST(request: Request) {
     }
 
     // Signed-in guest already matching this contact email: keep current session cleanly.
+    const rawClientIp = getClientIp(request);
+    const normalizedClientIp = rawClientIp && rawClientIp !== "unknown" ? rawClientIp.slice(0, 64) : null;
     const existingGuestContact = String(existingUser?.user_metadata?.contact_email ?? "").trim().toLowerCase();
     if (existingUser && existingGuestContact === contactEmail) {
+      if (normalizedClientIp) {
+        const ipWriter = getSupabaseServiceRoleClient();
+        if (ipWriter) {
+          await ipWriter
+            .from("profiles")
+            .update({ last_login_ip: normalizedClientIp })
+            .eq("id", existingUser.id)
+            .then(() => undefined, () => undefined);
+        }
+      }
       return NextResponse.json({ ok: true, isGuest: true });
     }
 
@@ -107,7 +119,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "创建游客会话失败，请稍后重试或登录购买" }, { status: 500 });
     }
 
-    // Best-effort profile bootstrap so all downstream profile checks work smoothly.
+    // Best-effort profile bootstrap so all downstream profile & IP-based AML checks work smoothly.
     await service
       .from("profiles")
       .upsert(
@@ -116,6 +128,8 @@ export async function POST(request: Request) {
           email: isolatedGuestEmail,
           display_name: guestDisplayName,
           role: "user",
+          registration_ip: normalizedClientIp,
+          last_login_ip: normalizedClientIp,
         },
         { onConflict: "id" }
       )

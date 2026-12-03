@@ -34,7 +34,32 @@ async function harness(_scenario, work) {
   Object.assign(process.env, {SNPAY_MERCHANT_ID: "900001", SNPAY_PRIVATE_KEY_FILE: "test-private.pem", SNPAY_PLATFORM_PUBLIC_KEY_FILE: "test-platform.pem", SNPAY_SITE_URL: "https://site.example.invalid", SNPAY_API_BASE: "https://api.snpay.cn"});
   const provider = load("lib/payments/providers/snpay.ts", {
     "node:fs": {readFileSync(file) {if (file === "test-private.pem") return keys.privateKey; if (file === "test-platform.pem") return keys.publicKey; throw Error("UNEXPECTED_FILE");}},
-    "@/lib/payments/providers/snpay-core.mjs": core,
+    "@/lib/payments/providers/snpay-core.mjs": {
+      ...core,
+      createSnpayClient: (opts) => core.createSnpayClient({
+        ...opts,
+        fetchImpl: async (url, init) => {
+          assert.equal(new URL(url).pathname, "/api/pay/query");
+          const form = new URLSearchParams(String(init?.body ?? ""));
+          const body = {
+            code: 0,
+            pid: "900001",
+            trade_no: form.get("trade_no") || "SN_TEST_123",
+            out_trade_no: "PS_TEST_12345678",
+            type: "alipay",
+            money: "1.00",
+            status: "1",
+            endtime: new Date(Date.now() - 30000).toISOString().replace(/\.\d{3}Z$/, "Z"),
+            timestamp: String(Math.floor(Date.now() / 1000)),
+          };
+          return Response.json({
+            ...body,
+            sign: core.createSnpaySignature(body, keys.privateKey),
+            sign_type: "RSA",
+          });
+        },
+      }),
+    },
   }).snpayProvider;
   try { return await work({data, provider}); }
   finally {for (const k of names) {if (prior[k] === undefined) delete process.env[k]; else process.env[k] = prior[k];}}

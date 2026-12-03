@@ -4,10 +4,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type {
   PaymentChannelCode,
+  PaymentCurrency,
   PaymentProvider,
   PaymentProviderCode,
   ProviderCallbackContext,
   ProviderParsedCallback,
+  ProviderQueryPaymentResult,
 } from "@/lib/payments/channel-types";
 import { callbackSessionIdentityMatches, callbackSessionNoCandidate } from "@/lib/payments/callback-session-bootstrap.mjs";
 import {
@@ -134,6 +136,36 @@ export async function handlePaymentCallback(request: Request, routeChannel?: str
       return observedResponse(providerResponse(callbackProvider, { ok: false, message: "支付会话身份不匹配" }, { error: "支付会话身份不匹配" }, 400), observation, { processResult: "processing_failed", httpStatus: 400 });
     }
 
+    const persistedProviderOrderNo = typeof session.provider_order_no === "string" ? session.provider_order_no.trim() : "";
+    const callbackTransactionId = typeof parsed.providerTransactionId === "string" ? parsed.providerTransactionId.trim() : "";
+    if (persistedProviderOrderNo && callbackTransactionId && persistedProviderOrderNo !== callbackTransactionId) {
+      const conflictMessage = "回调渠道交易号与建单时绑定的渠道单号不一致，已拒绝入账";
+      await updateCallbackLog(service, logId, "processing_failed", conflictMessage);
+      await recordCallbackReconciliationIssue(service, {
+        session,
+        parsed,
+        result: "manual_review",
+        differenceType: "transaction_id_conflict",
+        errorCode: "CALLBACK_PROVIDER_ORDER_MISMATCH",
+        errorMessage: conflictMessage,
+      });
+      notifyCallbackSecurityAlertBestEffort({
+        type: "CALLBACK_PROVIDER_ORDER_CONFLICT",
+        dedupeKey: `${session.provider}:${session.session_no}`,
+        title: "检测到支付回调渠道单号冲突",
+        summary: "收到的支付回调交易号与建单时上游返回的渠道单号不一致，疑似篡改或串单，系统已自动拒绝完成订单。",
+        businessId: String(session.business_id ?? session.id),
+        details: {
+          支付通道: String(session.provider),
+          支付方式: channelCode,
+          支付会话号: String(session.session_no),
+          建单绑定单号: persistedProviderOrderNo,
+          回调传入单号: callbackTransactionId,
+        },
+      });
+      return observedResponse(providerResponse(callbackProvider, { ok: false, message: conflictMessage }, { error: conflictMessage }, 400), observation, { processResult: "processing_failed", httpStatus: 400 });
+    }
+
     const expiredRechargePayment = parsed.status === "paid"
       && String(session.business_type) === "recharge"
       && await expiredRechargePaymentRequiresManualReview(service, session, parsed.paidAt);
@@ -232,6 +264,47 @@ export async function handlePaymentCallback(request: Request, routeChannel?: str
       return observedResponse(providerResponse(callbackProvider, { ok: false, message: transition.message }, { error: transition.message }, 409), observation, { processResult: "processing_failed", httpStatus: 409 });
     }
 
+    const requeryCheck = await verifyCallbackViaProviderRequery(
+      callbackProvider,
+      session,
+      parsed,
+      channelCode
+    );
+    if (!requeryCheck.ok) {
+      await updateCallbackLog(service, logId, "processing_failed", requeryCheck.message);
+      await recordCallbackReconciliationIssue(service, {
+        session,
+        parsed,
+        result: requeryCheck.reconciliationResult,
+        differenceType: requeryCheck.differenceType,
+        errorCode: requeryCheck.errorCode,
+        errorMessage: requeryCheck.message,
+      });
+      if (requeryCheck.alertAdmin) {
+        notifyCallbackSecurityAlertBestEffort({
+          type: "CALLBACK_REQUERY_MISMATCH",
+          dedupeKey: `${session.provider}:${requeryCheck.errorCode}`,
+          title: "异步支付回调反查不一致（已拦截未放款）",
+          summary: `${requeryCheck.message}。系统已阻断该笔订单的自动入账与自动发货，请核查上游支付通道密钥安全及真实收款账单。`,
+          businessId: String(session.business_id ?? session.id),
+          details: {
+            错误码: requeryCheck.errorCode,
+            支付通道: String(session.provider),
+            支付方式: channelCode,
+            支付会话号: String(session.session_no),
+            回调金额: `${parsed.amount} ${parsed.currency}`,
+            回调单号: parsed.providerTransactionId || "缺失",
+            反查结果: requeryCheck.querySummary,
+          },
+        });
+      }
+      return observedResponse(
+        providerResponse(callbackProvider, { ok: false, message: requeryCheck.message }, { error: requeryCheck.message }, requeryCheck.httpStatus),
+        observation,
+        { processResult: "processing_failed", httpStatus: requeryCheck.httpStatus }
+      );
+    }
+
     const completion = await completePayment(
       {
         paymentSessionId: session.id,
@@ -287,11 +360,187 @@ async function findCallbackSession(
 ) {
   const { data, error } = await service
     .from("payment_sessions")
-    .select("id,session_no,business_type,business_id,business_no,status,payable_amount,currency,channel_code,provider,provider_transaction_id,expires_at,created_at")
+    .select("id,session_no,business_type,business_id,business_no,status,payable_amount,currency,channel_code,provider,provider_order_no,provider_transaction_id,expires_at,created_at")
     .eq("session_no", sessionNo)
     .maybeSingle();
   if (error) throw error;
   return data;
+}
+
+type CallbackRequeryCheckResult =
+  | { ok: true }
+  | {
+      ok: false;
+      httpStatus: number;
+      errorCode: string;
+      message: string;
+      reconciliationResult: "mismatched" | "manual_review" | "query_failed";
+      differenceType:
+        | "provider_paid_local_unpaid"
+        | "local_paid_provider_unpaid"
+        | "amount_mismatch"
+        | "currency_mismatch"
+        | "transaction_id_conflict"
+        | "status_mismatch"
+        | "provider_not_found";
+      alertAdmin: boolean;
+      querySummary: string;
+    };
+
+function channelMatchesRequery(expectedChannel: PaymentChannelCode, providerChannel: string) {
+  const normalized = providerChannel.trim().toLowerCase();
+  if (expectedChannel === "alipay_invoice") {
+    return normalized === "alipay" || normalized === "alipay_invoice";
+  }
+  return normalized === expectedChannel;
+}
+
+async function verifyCallbackViaProviderRequery(
+  callbackProvider: PaymentProvider,
+  session: Record<string, unknown>,
+  parsed: ProviderParsedCallback,
+  channelCode: PaymentChannelCode
+): Promise<CallbackRequeryCheckResult> {
+  const providerCode = String(session.provider ?? "");
+  if (!["liuhaoyi", "snpay"].includes(providerCode)) {
+    return { ok: true };
+  }
+  if (process.env.PAYMENT_CALLBACK_REQUIRE_REQUERY === "false") {
+    return { ok: true };
+  }
+  if (typeof callbackProvider.queryPayment !== "function") {
+    return { ok: true };
+  }
+
+  const sessionNo = String(session.session_no ?? "").trim();
+  const persistedProviderOrderNo = typeof session.provider_order_no === "string" ? session.provider_order_no.trim() : "";
+  const callbackTradeNo = String(parsed.providerTransactionId ?? "").trim();
+  const queryLookupNo =
+    providerCode === "snpay"
+      ? persistedProviderOrderNo || callbackTradeNo || sessionNo
+      : sessionNo;
+
+  let rawQuery: { status: string } | ProviderQueryPaymentResult;
+  try {
+    rawQuery = await callbackProvider.queryPayment(queryLookupNo, {
+      expectedSessionNo: sessionNo,
+      expectedChannel: channelCode,
+      expectedAmount: Number(session.payable_amount),
+      expectedCurrency: String(session.currency).toUpperCase() as PaymentCurrency,
+      expectedProviderOrderNo: persistedProviderOrderNo || callbackTradeNo || undefined,
+      timeoutMs: 8_000,
+    });
+  } catch (error) {
+    const safeMsg = getSafeErrorMessage(error, "支付回调服务端反查通道失败");
+    return {
+      ok: false,
+      httpStatus: 503,
+      errorCode: "CALLBACK_REQUERY_FAILED",
+      message: `支付回调服务端反查失败，暂不放款：${safeMsg}`,
+      reconciliationResult: "query_failed",
+      differenceType: "status_mismatch",
+      alertAdmin: false,
+      querySummary: safeMsg,
+    };
+  }
+
+  const query = rawQuery as ProviderQueryPaymentResult;
+  const queryStatus = normalizeProviderPaymentStatus(String(query.status ?? "pending"));
+  const isPaid = query.paid === true || queryStatus === "paid";
+
+  if (query.found === false) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      errorCode: "CALLBACK_REQUERY_NOT_FOUND",
+      message: "服务端主动反查支付通道未找到该笔订单，疑似伪造回调，已拒绝入账",
+      reconciliationResult: "mismatched",
+      differenceType: "provider_not_found",
+      alertAdmin: true,
+      querySummary: "found=false",
+    };
+  }
+
+  if (!isPaid) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      errorCode: "CALLBACK_REQUERY_UNPAID",
+      message: "服务端主动反查支付通道显示尚未付款，与回调状态矛盾，已拒绝入账",
+      reconciliationResult: "mismatched",
+      differenceType: "status_mismatch",
+      alertAdmin: true,
+      querySummary: `found=${String(query.found ?? true)},paid=false,status=${queryStatus}`,
+    };
+  }
+
+  if (query.amount !== undefined && !amountEqual(session.payable_amount, query.amount, session.currency)) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      errorCode: "CALLBACK_REQUERY_AMOUNT_MISMATCH",
+      message: "服务端主动反查支付金额与订单应付金额不一致，已拒绝入账",
+      reconciliationResult: "mismatched",
+      differenceType: "amount_mismatch",
+      alertAdmin: true,
+      querySummary: `query_amount=${String(query.amount)},expected=${String(session.payable_amount)}`,
+    };
+  }
+
+  if (query.currency && String(query.currency).toUpperCase() !== String(session.currency).toUpperCase()) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      errorCode: "CALLBACK_REQUERY_CURRENCY_MISMATCH",
+      message: "服务端主动反查支付币种与订单币种不一致，已拒绝入账",
+      reconciliationResult: "mismatched",
+      differenceType: "currency_mismatch",
+      alertAdmin: true,
+      querySummary: `query_currency=${String(query.currency)},expected=${String(session.currency)}`,
+    };
+  }
+
+  const queryTradeNo = typeof query.providerTransactionId === "string" ? query.providerTransactionId.trim() : "";
+  if (queryTradeNo && callbackTradeNo && queryTradeNo !== callbackTradeNo) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      errorCode: "CALLBACK_REQUERY_TRADE_NO_MISMATCH",
+      message: "服务端主动反查渠道交易号与回调不一致，已拒绝入账",
+      reconciliationResult: "mismatched",
+      differenceType: "transaction_id_conflict",
+      alertAdmin: true,
+      querySummary: `query_trade_no=${queryTradeNo},callback_trade_no=${callbackTradeNo}`,
+    };
+  }
+
+  if (query.providerChannel && !channelMatchesRequery(channelCode, String(query.providerChannel))) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      errorCode: "CALLBACK_REQUERY_CHANNEL_MISMATCH",
+      message: "服务端主动反查支付方式与订单支付渠道不一致，已拒绝入账",
+      reconciliationResult: "mismatched",
+      differenceType: "status_mismatch",
+      alertAdmin: true,
+      querySummary: `query_channel=${String(query.providerChannel)},expected=${channelCode}`,
+    };
+  }
+
+  return { ok: true };
+}
+
+function notifyCallbackSecurityAlertBestEffort(input: {
+  type: "CALLBACK_REQUERY_MISMATCH" | "CALLBACK_PROVIDER_ORDER_CONFLICT";
+  dedupeKey: string;
+  title: string;
+  summary: string;
+  businessId: string;
+  details: Record<string, string | number | boolean | null | undefined>;
+}) {
+  void import("@/lib/security/payment-security-alert")
+    .then((mod) => mod.notifyPaymentSecurityAlert(input))
+    .catch(() => undefined);
 }
 
 async function expiredRechargePaymentRequiresManualReview(

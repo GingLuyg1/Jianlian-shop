@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { fulfillSupplierOrderWithSupabase } from "@/lib/providers/core/supplier-router";
 import { sendOrderDeliveryEmail } from "@/lib/email/order-delivery-email";
+import { enforceAutoDeliveryCircuitBreaker } from "@/lib/security/auto-delivery-circuit-breaker";
 import { runLocalStockPriorityDelivery } from "./local-stock-priority.mjs";
 
 export type DeliveryServiceResult = {
@@ -24,7 +25,8 @@ export type DeliveryInternalStage =
   | "LOCAL_DELIVERY_RPC_FAILED"
   | "DAJU_FALLBACK_STARTED"
   | "DAJU_FALLBACK_COMPLETED"
-  | "DAJU_FALLBACK_FAILED";
+  | "DAJU_FALLBACK_FAILED"
+  | "AUTO_DELIVERY_CIRCUIT_BREAKER";
 
 export type DeliveryInternalEvent = {
   stage: DeliveryInternalStage;
@@ -96,6 +98,14 @@ export async function deliverDigitalOrder(
   onStage?: (event: DeliveryInternalEvent) => void,
   localBitrefill?: Parameters<typeof fulfillSupplierOrderWithSupabase>[3]
 ): Promise<DeliveryServiceResult> {
+  const breaker = await enforceAutoDeliveryCircuitBreaker(supabase, orderId, triggerSource);
+  if (!breaker.allowed) {
+    const breakerError = new Error(breaker.message) as Error & { code?: string };
+    breakerError.code = breaker.code;
+    notifyStage(onStage, "AUTO_DELIVERY_CIRCUIT_BREAKER", breakerError);
+    throw breakerError;
+  }
+
   const priority = await runLocalStockPriorityDelivery({
     reserveLocal: async () => {
       notifyStage(onStage, "LOCAL_RESERVATION_STARTED");

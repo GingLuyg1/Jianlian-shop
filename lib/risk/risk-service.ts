@@ -30,7 +30,8 @@ export type RiskRuleCode =
   | "AML_FIAT_NEW_ACCOUNT_DAILY_LIMIT"
   | "AML_FIAT_WEEKLY_CUMULATIVE_LIMIT"
   | "AML_FIAT_SHARED_IP_MULTI_ACCOUNT"
-  | "AML_FIAT_UNPAID_BURST";
+  | "AML_FIAT_UNPAID_BURST"
+  | "AML_FIAT_GLOBAL_SURGE";
 
 export const AML_STRUCTURING_BLOCK_MESSAGE = "账号高频拆单充值，联系客服处理解决";
 export const AML_FIAT_30M_COUNT_THRESHOLD = 3;
@@ -39,6 +40,9 @@ export const AML_FIAT_NEW_ACCOUNT_24H_LIMIT = 1000;
 export const AML_FIAT_7D_CUMULATIVE_LIMIT = 2000;
 export const AML_FIAT_SHARED_IP_ACCOUNTS_THRESHOLD = 3;
 export const AML_FIAT_15M_UNPAID_THRESHOLD = 5;
+export const AML_FIAT_GLOBAL_5M_COUNT_THRESHOLD = 25;
+export const AML_FIAT_GLOBAL_5M_ACCOUNTS_THRESHOLD = 15;
+export const AML_FIAT_GLOBAL_5M_EXTREME_THRESHOLD = 50;
 const FIAT_ORDER_METHODS = ["alipay", "alipay_invoice", "wechat", "wechat_pay"];
 const FIAT_RECHARGE_CHANNELS = ["alipay", "alipay_invoice", "wechat"];
 
@@ -56,6 +60,7 @@ export type RiskEvaluationInput = {
   productId?: string | null;
   skuId?: string | null;
   quantity?: number | null;
+  customerEmail?: string | null;
   riskContext?: Record<string, unknown>;
   failClosed?: boolean;
 };
@@ -109,6 +114,7 @@ export const RISK_RULES: Record<RiskRuleCode, Omit<RiskRuleHit, "summary"> & { e
   AML_FIAT_WEEKLY_CUMULATIVE_LIMIT: { rule_code: "AML_FIAT_WEEKLY_CUMULATIVE_LIMIT", enabled: true, weight: 75, window_seconds: 604800, threshold: AML_FIAT_7D_CUMULATIVE_LIMIT },
   AML_FIAT_SHARED_IP_MULTI_ACCOUNT: { rule_code: "AML_FIAT_SHARED_IP_MULTI_ACCOUNT", enabled: true, weight: 90, window_seconds: 86400, threshold: AML_FIAT_SHARED_IP_ACCOUNTS_THRESHOLD },
   AML_FIAT_UNPAID_BURST: { rule_code: "AML_FIAT_UNPAID_BURST", enabled: true, weight: 70, window_seconds: 900, threshold: AML_FIAT_15M_UNPAID_THRESHOLD },
+  AML_FIAT_GLOBAL_SURGE: { rule_code: "AML_FIAT_GLOBAL_SURGE", enabled: true, weight: 75, window_seconds: 300, threshold: AML_FIAT_GLOBAL_5M_COUNT_THRESHOLD },
 };
 
 export async function evaluateRisk(input: RiskEvaluationInput): Promise<RiskEvaluationResult> {
@@ -194,6 +200,9 @@ export function shouldBlockRisk(result: RiskEvaluationResult) {
 export function riskResponseMessage(result: RiskEvaluationResult) {
   if (result.matched_rules.some((rule) => rule.rule_code === "AML_FIAT_STRUCTURING_BURST")) {
     return AML_STRUCTURING_BLOCK_MESSAGE;
+  }
+  if (result.matched_rules.some((rule) => rule.rule_code === "AML_FIAT_GLOBAL_SURGE")) {
+    return "当前法币下单高峰触发系统临时安全限流，请 5 分钟后再试或联系客服处理。";
   }
   if (result.recommended_action === "deny") return "当前操作命中高风险规则，已被拒绝，请联系客服处理。";
   if (result.recommended_action === "temporarily_block") return "当前操作触发安全风控限制，请稍后再试或联系客服处理。";
@@ -319,8 +328,11 @@ async function matchFiatAmlRules(
   const since30m = now - 1800 * 1000;
   const since15m = now - 900 * 1000;
 
-  // 1. Resolve IP-linked user IDs (for same-IP structuring & multi-account ring detection)
+  // 1. Resolve IP-linked & customer-email-linked user IDs (catches same-IP rings & rotating-IP same-email guest bots)
   const clientIp = extractTrustedClientIp(input.request);
+  const normalizedCustomerEmail = typeof input.customerEmail === "string"
+    ? input.customerEmail.trim().toLowerCase()
+    : "";
   const ipLinkedUserIds = new Set<string>();
   if (input.userId) ipLinkedUserIds.add(input.userId);
   if (clientIp) {
@@ -337,6 +349,22 @@ async function matchFiatAmlRules(
       }
     } catch {
       // Fall back to user-scoped AML queries if IP columns are unavailable.
+    }
+  }
+  if (normalizedCustomerEmail) {
+    try {
+      const emailOrdersRes = await supabase
+        .from("orders")
+        .select("user_id")
+        .eq("customer_email", normalizedCustomerEmail)
+        .in("payment_method", FIAT_ORDER_METHODS)
+        .gte("created_at", since7d)
+        .limit(100);
+      for (const row of emailOrdersRes.data ?? []) {
+        if (row && typeof row.user_id === "string") ipLinkedUserIds.add(row.user_id);
+      }
+    } catch {
+      // Fall back cleanly if email query fails.
     }
   }
 
@@ -484,6 +512,86 @@ async function matchFiatAmlRules(
   if (user15mUnpaid >= AML_FIAT_15M_UNPAID_THRESHOLD) {
     addHit(hits, "AML_FIAT_UNPAID_BURST", "15 分钟内未支付法币订单或充值单过多");
   }
+
+  // Rule 6: Site-wide 5-minute fiat burst surge guard (defends against 100 distributed bot accounts / proxy pools)
+  if (input.businessType !== "payment") {
+    try {
+      const since5mIso = new Date(now - 5 * 60 * 1000).toISOString();
+      const [globalOrdersRes, globalRechargesRes] = await Promise.all([
+        supabase
+          .from("orders")
+          .select("id,user_id,status")
+          .in("payment_method", FIAT_ORDER_METHODS)
+          .gte("created_at", since5mIso)
+          .limit(120),
+        supabase
+          .from("account_recharges")
+          .select("id,user_id,status")
+          .in("channel_code", FIAT_RECHARGE_CHANNELS)
+          .gte("created_at", since5mIso)
+          .limit(120),
+      ]);
+
+      let global5mCount = 0;
+      const global5mAccounts = new Set<string>();
+      for (const row of globalOrdersRes.data ?? []) {
+        const status = String(row.status ?? "").toLowerCase();
+        if (!isCountableOrder(status)) continue;
+        global5mCount += 1;
+        if (typeof row.user_id === "string" && row.user_id) global5mAccounts.add(row.user_id);
+      }
+      for (const row of globalRechargesRes.data ?? []) {
+        const status = String(row.status ?? "").toLowerCase();
+        if (!isCountableRecharge(status)) continue;
+        global5mCount += 1;
+        if (typeof row.user_id === "string" && row.user_id) global5mAccounts.add(row.user_id);
+      }
+
+      const countLimit = envPositiveInt("AML_FIAT_GLOBAL_5M_COUNT_THRESHOLD", AML_FIAT_GLOBAL_5M_COUNT_THRESHOLD);
+      const accountLimit = envPositiveInt("AML_FIAT_GLOBAL_5M_ACCOUNTS_THRESHOLD", AML_FIAT_GLOBAL_5M_ACCOUNTS_THRESHOLD);
+      const extremeLimit = envPositiveInt("AML_FIAT_GLOBAL_5M_EXTREME_THRESHOLD", AML_FIAT_GLOBAL_5M_EXTREME_THRESHOLD);
+      const isNewOrGuestAccount = accountAgeSeconds == null || accountAgeSeconds < 86400;
+      const surgeDetected =
+        global5mCount + attemptIncrement >= countLimit ||
+        global5mAccounts.size >= accountLimit;
+
+      if (surgeDetected) {
+        if (isNewOrGuestAccount || global5mCount + attemptIncrement >= extremeLimit) {
+          addHit(
+            hits,
+            "AML_FIAT_GLOBAL_SURGE",
+            `全站 5 分钟法币下单突增（${global5mCount} 笔 / ${global5mAccounts.size} 账号），已对新号/高频流量触发全局限流`
+          );
+        }
+        void import("@/lib/security/payment-security-alert")
+          .then((mod) =>
+            mod.notifyPaymentSecurityAlert({
+              type: "GLOBAL_FIAT_SURGE",
+              dedupeKey: "fiat_5m_surge",
+              title: "全站法币下单突增预警（疑似并发批量攻击）",
+              summary: `过去 5 分钟全站法币下单/充值达到 ${global5mCount} 笔（涉及 ${global5mAccounts.size} 个独立账号），系统已对新注册/游客账号触发临时限流，请立即核查支付通道与订单列表。`,
+              businessId: input.businessId ?? null,
+              details: {
+                "5分钟全站法币笔数": global5mCount,
+                "5分钟独立账号数": global5mAccounts.size,
+                触发阈值: `${countLimit} 笔 或 ${accountLimit} 账号`,
+                本次是否拦截: isNewOrGuestAccount || global5mCount + attemptIncrement >= extremeLimit ? "已拦截" : "老号放行并监控",
+              },
+            })
+          )
+          .catch(() => undefined);
+      }
+    } catch {
+      // Do not break single-user AML evaluation if global surge query fails.
+    }
+  }
+}
+
+function envPositiveInt(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (!raw || !raw.trim()) return fallback;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
 async function boundedCount(supabase: SupabaseClient, query: CountQuery) {
@@ -581,9 +689,9 @@ export async function recordRiskEvent(
 
 export function buildSourceHash(request?: Request) {
   if (!request) return null;
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
+  const ip = extractTrustedClientIp(request) ?? "";
   const ua = request.headers.get("user-agent") ?? "";
-  const seed = `${forwarded.slice(0, 64)}|${summarizeUserAgent(ua)}`;
+  const seed = `${ip.slice(0, 64)}|${summarizeUserAgent(ua)}`;
   return createHash("sha256").update(seed).digest("hex");
 }
 

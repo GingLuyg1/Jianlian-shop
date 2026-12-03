@@ -181,6 +181,7 @@ type OrderPostProcessStage =
   | "DAJU_FALLBACK_STARTED"
   | "DAJU_FALLBACK_COMPLETED"
   | "DAJU_FALLBACK_FAILED"
+  | "AUTO_DELIVERY_CIRCUIT_BREAKER"
   | "BEP20_SESSION_STARTED"
   | "BEP20_SESSION_COMPLETED"
   | "BEP20_SESSION_FAILED"
@@ -712,6 +713,7 @@ export async function POST(request: Request) {
       productId,
       skuId: resolvedSkuId,
       quantity,
+      customerEmail,
       riskContext: {
         has_sku: Boolean(resolvedSkuId),
         has_shipping_address: Boolean(body.shipping_address),
@@ -1005,7 +1007,7 @@ export async function POST(request: Request) {
           clientRequestId,
           onLifecycleStage: ({ stage, error }) => {
             logOrderPostProcess({
-              level: stage.endsWith("_FAILED") || stage === "LOCAL_RESERVATION_RESULT_INVALID" || stage === "LOCAL_PRIORITY_BLOCKED"
+              level: stage.endsWith("_FAILED") || stage === "LOCAL_RESERVATION_RESULT_INVALID" || stage === "LOCAL_PRIORITY_BLOCKED" || stage === "AUTO_DELIVERY_CIRCUIT_BREAKER"
                 ? "warn"
                 : "info",
               requestId: clientRequestId,
