@@ -10,11 +10,13 @@ const staticRoutes: Array<{
   priority: number;
 }> = [
   { path: "/", changeFrequency: "daily", priority: 1 },
+  { path: "/products/all", changeFrequency: "daily", priority: 0.9 },
   { path: "/products/digital-accounts", changeFrequency: "daily", priority: 0.9 },
   { path: "/products/ai-membership", changeFrequency: "daily", priority: 0.9 },
   { path: "/products/gift-cards", changeFrequency: "daily", priority: 0.85 },
   { path: "/products/sim-cards", changeFrequency: "weekly", priority: 0.8 },
   { path: "/products/account-recharge", changeFrequency: "weekly", priority: 0.75 },
+  { path: "/tools", changeFrequency: "weekly", priority: 0.8 },
   { path: "/tutorials", changeFrequency: "weekly", priority: 0.8 },
   { path: "/terms", changeFrequency: "weekly", priority: 0.4 },
   { path: "/privacy", changeFrequency: "weekly", priority: 0.4 },

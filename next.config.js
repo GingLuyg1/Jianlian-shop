@@ -55,6 +55,15 @@ const nextConfig = {
     optimizePackageImports: ["lucide-react", "date-fns"],
   },
   images: { unoptimized: true },
+  async redirects() {
+    return [
+      {
+        source: "/products/sms-code",
+        destination: "/products/digital-accounts",
+        permanent: true,
+      },
+    ];
+  },
   async rewrites() {
     return [
       {
@@ -109,16 +118,6 @@ const nextConfig = {
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
         ],
       })),
-      // Prevent static chunks and font files (.woff2) from appearing as
-      // "Crawled - currently not indexed" in Google Search Console while
-      // still allowing Googlebot to fetch them for page rendering.
-      {
-        source: "/_next/static/:path*",
-        headers: [
-          ...securityHeaders,
-          { key: "X-Robots-Tag", value: "noindex, nofollow" },
-        ],
-      },
       // Never long-cache the /tutorials page HTML or RSC payload: every
       // deployment rotates _next/static/chunks/* hashes, and caching HTML
       // causes stale chunk 404 / blank-content hydration failures.

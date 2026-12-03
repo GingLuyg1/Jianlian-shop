@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 
 import PublicLayout from "@/components/layout/PublicLayout";
+import { useInitialSeoProduct } from "@/components/products/InitialProductContext";
 import { useMobileStorefront } from "@/hooks/use-mobile-storefront";
 import TurnstileWidget from "@/components/security/TurnstileWidget";
 import { usePublicAuthProfile } from "@/components/auth/AuthProfileProvider";
@@ -180,12 +181,13 @@ export default function ProductDetailPage() {
   const isGuestUser = !authUser || isGuestSession;
   const routeId = params?.id;
   const productIdentifier = Array.isArray(routeId) ? routeId[0] : routeId;
+  const initialSeo = useInitialSeoProduct();
 
-  const [status, setStatus] = useState<PageStatus>("loading");
-  const [product, setProduct] = useState<PublicProductRow | null>(null);
+  const [status, setStatus] = useState<PageStatus>(() => (initialSeo.product ? "ready" : "loading"));
+  const [product, setProduct] = useState<PublicProductRow | null>(() => initialSeo.product);
   const [skus, setSkus] = useState<PublicProductSkuRow[]>([]);
   const [skuError, setSkuError] = useState("");
-  const [categories, setCategories] = useState<PublicCategory[]>([]);
+  const [categories, setCategories] = useState<PublicCategory[]>(() => initialSeo.categories);
   const [readError, setReadError] = useState("");
   const [selectedSkuId, setSelectedSkuId] = useState("");
   const [quantity, setQuantity] = useState(1);
@@ -348,7 +350,15 @@ export default function ProductDetailPage() {
       return;
     }
 
-    setStatus("loading");
+    const hasHydratedProduct = Boolean(
+      product &&
+        (product.slug === productIdentifier ||
+          product.id === productIdentifier ||
+          encodeURIComponent(product.slug) === productIdentifier)
+    );
+    if (!hasHydratedProduct) {
+      setStatus("loading");
+    }
     setReadError("");
     setSkuError("");
     setSubmitError("");
@@ -383,9 +393,11 @@ export default function ProductDetailPage() {
       setStatus("ready");
     } catch (error) {
       if (loadSeqRef.current !== seq) return;
-      setProduct(null);
-      setSkus([]);
-      setStatus("read_failed");
+      if (!hasHydratedProduct) {
+        setProduct(null);
+        setSkus([]);
+        setStatus("read_failed");
+      }
       setReadError(getErrorText(error, "商品读取失败，请重试"));
     }
   }
