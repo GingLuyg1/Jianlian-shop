@@ -27,7 +27,11 @@ import { fetchWithTimeout } from "@/lib/network/fetch-with-timeout";
 import { fetchCurrentLegalDocuments } from "@/lib/legal/client-legal-cache";
 import ChatGptRechargeMethodComparison from "@/components/products/ChatGptRechargeMethodComparison";
 import MuseInviteCodeInput from "@/components/checkout/MuseInviteCodeInput";
-import { isMuseInviteBoostProduct } from "@/components/products/details/MuseProductDetails";
+import {
+  isAppleGiftCardProduct,
+  isMuseInviteBoostProduct,
+  isSimTopupServiceProduct,
+} from "@/lib/products/detail-matchers";
 import TurnstileWidget from "@/components/security/TurnstileWidget";
 import {
   expectedSiteFeeRateForChannel,
@@ -128,7 +132,6 @@ const TMobileProductDetails = wrapPreloadableDetail(
   () => import("@/components/products/details/TMobileProductDetails"),
   dynamic(() => import("@/components/products/details/TMobileProductDetails"))
 );
-import { isAppleGiftCardProduct } from "@/components/products/details/AppleGiftCardProductDetails";
 const AppleGiftCardProductDetails = wrapPreloadableDetail(
   "apple-gift-card",
   () => import("@/components/products/details/AppleGiftCardProductDetails"),
@@ -144,7 +147,6 @@ const BrandGiftCardProductDetails = wrapPreloadableDetail(
     loading: () => <InlineDetailLoadingCard />,
   })
 );
-import { isSimTopupServiceProduct } from "@/components/products/details/SimTopupServiceProductDetails";
 const SimTopupServiceProductDetails = wrapPreloadableDetail(
   "sim-topup-service",
   () => import("@/components/products/details/SimTopupServiceProductDetails"),

@@ -29,14 +29,14 @@ test("recharge success service resolves recipient from Auth and only queues comp
 test("manual recharge review queues recharge_success only from its completed result path", () => {
   assert.match(
     reviewSource,
-    /async function completedResult\([\s\S]*?queueRechargeSuccessEmailBestEffort\(recharge\.id, "recharge_review"\)\.catch\(\(\) => undefined\);[\s\S]*?return \{/,
+    /async function completedResult\([\s\S]*?queueRechargeSuccessEmailBestEffort\(recharge\.id, "recharge_review"\)[\s\S]*?return \{/,
   );
 });
 
 test("BEP20 scanner repairs notification on credited or already-credited replay before cursor advance", () => {
   assert.match(
     scannerSource,
-    /if \(\(match\.credited \|\| match\.alreadyCredited\) && match\.rechargeId\) \{[\s\S]*?queueRechargeSuccessEmailBestEffort\(match\.rechargeId, "bep20_scanner"\)\.catch\(\(\) => undefined\);/,
+    /if \(\(match\.credited \|\| match\.alreadyCredited\) && match\.rechargeId\) \{[\s\S]*?queueRechargeSuccessEmailBestEffort\(match\.rechargeId, "bep20_scanner"\)/,
   );
   assert.match(
     scannerSource,

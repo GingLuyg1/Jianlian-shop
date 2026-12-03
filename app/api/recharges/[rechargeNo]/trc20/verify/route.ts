@@ -2,11 +2,13 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
+import { queueRechargeSuccessEmailBestEffort } from "@/lib/email/recharge-success";
 import {
   Trc20PaymentError,
   inspectAccountRechargeTrc20Transfer,
 } from "@/lib/payments/trc20-chain-service";
 import { compareRechargeDecimals } from "@/lib/payments/recharge-rate.mjs";
+import { syncRechargeReferralCommissionSafe } from "@/lib/promotion/referral-commission-service";
 import { checkRateLimit, checkRequestSize, getUserRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -123,6 +125,11 @@ export async function POST(request: Request, props: { params: Promise<{ recharge
       p_provider_transaction_id: evidence.txHash,
     });
     if (completeError) throw completeError;
+
+    await Promise.allSettled([
+      queueRechargeSuccessEmailBestEffort(recharge.id, "trc20_verify"),
+      syncRechargeReferralCommissionSafe(service, recharge.id),
+    ]);
 
     const completeResult = completeData && typeof completeData === "object" ? (completeData as Record<string, unknown>) : {};
     return NextResponse.json({

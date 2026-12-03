@@ -9,9 +9,14 @@ import {
   classifyAdminUserProfileSchemaError,
   parseAdminUserManagementCompatibility,
 } from "@/lib/admin/user-management-compatibility.mjs";
+import { POSTGREST_PAGE_SIZE, selectAllPaginated } from "@/lib/supabase/paginated-select";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
+
+const GUEST_ACCOUNT_EMAIL = /^guest_[0-9a-f]{16}@guest\.jianlian\.shop$/i;
+const DETAIL_AGGREGATION_MAX_ROWS = 5_000;
+const DETAIL_DISPLAY_LIMIT = 50;
 
 type RouteContext = { params: Promise<{ userId: string }> };
 type Row = Record<string, unknown>;
@@ -50,17 +55,29 @@ export async function GET(request: Request, context: RouteContext) {
       return json({ error: profileResult.error ?? "用户不存在" }, { status: profileResult.schemaReady ? 404 : 503 });
     }
 
+    const linkedScope = await resolveSameEmailUserScope(supabase, serviceClient, profileResult.profile);
+    const targetUserIds = linkedScope.userIds;
+    const effectiveProfile = {
+      ...profileResult.profile,
+      balance: Number((profileResult.profile.balance + linkedScope.extraBalance).toFixed(6)),
+    };
+
     const [compatibility, orders, recharges, transactions, deliveries, statusHistory, riskRecords, riskEvents, auditLogs] = await Promise.all([
       loadUserManagementCompatibility(admin.supabase),
-      loadRows(supabase, "orders", "id,order_no,status,payment_status,total_amount,currency,delivery_type,created_at,updated_at", userId, "created_at"),
-      loadRows(supabase, "account_recharges", "id,recharge_no,channel_name,channel_code,currency,amount,requested_amount,credited_amount,status,created_at,paid_at", userId, "created_at"),
-      loadRows(supabase, "balance_transactions", "id,transaction_no,business_type,business_id,direction,amount,balance_before,balance_after,currency,status,remark,created_at", userId, "created_at"),
-      loadRows(supabase, "order_deliveries", "id,order_id,order_item_id,product_id,delivery_type,delivery_status,delivered_at,viewed_at,created_at,updated_at", userId, "created_at"),
-      loadRowsByColumn(supabase, "user_account_status_history", "id,old_status,new_status,reason,admin_email,request_id,created_at", "user_id", userId, "created_at"),
-      loadRowsByColumn(supabase, "user_risk_records", "id,old_risk_status,new_risk_status,reason,admin_email,request_id,created_at", "user_id", userId, "created_at"),
-      loadRowsByColumn(supabase, "risk_events", "id,rule_code,risk_level,risk_score,recommended_action,business_type,business_id,summary,status,occurrences,last_seen_at,created_at", "user_id", userId, "last_seen_at"),
-      loadAuditLogs(supabase, userId),
+      loadPaginatedRowsForUsers(supabase, "orders", "id,order_no,status,payment_status,total_amount,currency,delivery_type,created_at,updated_at", targetUserIds, "created_at"),
+      loadPaginatedRowsForUsers(supabase, "account_recharges", "id,recharge_no,channel_name,channel_code,currency,amount,requested_amount,credited_amount,status,created_at,paid_at", targetUserIds, "created_at"),
+      loadPaginatedRowsForUsers(supabase, "balance_transactions", "id,transaction_no,business_type,business_id,direction,amount,balance_before,balance_after,currency,status,remark,created_at", targetUserIds, "created_at"),
+      loadRowsByColumnIn(supabase, "order_deliveries", "id,order_id,order_item_id,product_id,delivery_type,delivery_status,delivered_at,viewed_at,created_at,updated_at", "user_id", targetUserIds, "created_at"),
+      loadRowsByColumnIn(supabase, "user_account_status_history", "id,old_status,new_status,reason,admin_email,request_id,created_at", "user_id", targetUserIds, "created_at"),
+      loadRowsByColumnIn(supabase, "user_risk_records", "id,old_risk_status,new_risk_status,reason,admin_email,request_id,created_at", "user_id", targetUserIds, "created_at"),
+      loadRowsByColumnIn(supabase, "risk_events", "id,rule_code,risk_level,risk_score,recommended_action,business_type,business_id,summary,status,occurrences,last_seen_at,created_at", "user_id", targetUserIds, "last_seen_at"),
+      loadAuditLogs(supabase, targetUserIds),
     ]);
+
+    const truncated = Boolean(orders.truncated || recharges.truncated || transactions.truncated);
+    const warnings = truncated
+      ? [`该用户历史明细已超过单次统计上限（${DETAIL_AGGREGATION_MAX_ROWS} 条），累计汇总可能不完整。`]
+      : [];
 
     await writeAdminAuditLog({
       request,
@@ -69,23 +86,29 @@ export async function GET(request: Request, context: RouteContext) {
       module: "users",
       targetType: "user",
       targetId: userId,
-      targetLabel: profileResult.profile.email,
+      targetLabel: effectiveProfile.email,
       result: "success",
-      metadata: { modules: ["profile", "orders", "recharges", "balance", "deliveries", "audit"] },
+      metadata: {
+        modules: ["profile", "orders", "recharges", "balance", "deliveries", "audit"],
+        merged_user_count: targetUserIds.length,
+      },
     });
 
     return json({
-      profile: profileResult.profile,
-      summary: buildSummary(profileResult.profile, orders.rows, recharges.rows, transactions.rows),
-      orders: orders.rows.map(normalizeOrder),
-      recharges: recharges.rows.map(normalizeRecharge),
-      balanceTransactions: transactions.rows.map(normalizeBalanceTransaction),
+      profile: effectiveProfile,
+      mergedUserIds: linkedScope.mergedGuestIds,
+      summary: buildSummary(effectiveProfile, orders.rows, recharges.rows, transactions.rows),
+      orders: orders.rows.slice(0, DETAIL_DISPLAY_LIMIT).map(normalizeOrder),
+      recharges: recharges.rows.slice(0, DETAIL_DISPLAY_LIMIT).map(normalizeRecharge),
+      balanceTransactions: transactions.rows.slice(0, DETAIL_DISPLAY_LIMIT).map(normalizeBalanceTransaction),
       deliveries: deliveries.rows.map(normalizeDelivery),
       notifications: [],
       statusHistory: statusHistory.rows,
       riskRecords: riskRecords.rows,
       riskEvents: riskEvents.rows.map(normalizeRiskEvent),
       auditLogs: auditLogs.rows,
+      truncated,
+      warnings,
       errors: compactErrors({
         userManagement: compatibility.error,
         profile: profileResult.error,
@@ -139,25 +162,127 @@ async function loadUserManagementCompatibility(supabase: any) {
   return parseAdminUserManagementCompatibility(data, error);
 }
 
-async function loadRows(supabase: any, table: string, select: string, userId: string, orderColumn: string) {
-  return loadRowsByColumn(supabase, table, select, "user_id", userId, orderColumn);
+async function resolveSameEmailUserScope(
+  supabase: any,
+  serviceClient: ReturnType<typeof getSupabaseServiceRoleClient>,
+  profile: NonNullable<ReturnType<typeof normalizeProfile>>
+) {
+  const email = profile.email?.trim().toLowerCase() ?? "";
+  if (!email || GUEST_ACCOUNT_EMAIL.test(email)) {
+    return { userIds: [profile.id], mergedGuestIds: [] as string[], extraBalance: 0 };
+  }
+
+  const linkedIds = new Set<string>([profile.id]);
+  const mergedGuestIds: string[] = [];
+  let extraBalance = 0;
+
+  try {
+    // 1. Same-email profiles (case-insensitive)
+    const { data: siblingProfiles } = await supabase
+      .from("profiles")
+      .select("id,email,balance")
+      .ilike("email", email)
+      .limit(20);
+    for (const row of (siblingProfiles ?? []) as Array<{ id?: string; email?: string | null; balance?: unknown }>) {
+      if (row.id && row.id !== profile.id && !linkedIds.has(row.id)) {
+        linkedIds.add(row.id);
+        mergedGuestIds.push(row.id);
+        extraBalance += finiteNumber(row.balance);
+      }
+    }
+
+    // 2. Guest accounts that checked out using this contact email
+    const { data: emailOrders } = await supabase
+      .from("orders")
+      .select("user_id")
+      .ilike("customer_email", email)
+      .not("user_id", "is", null)
+      .limit(100);
+    const candidateIds = Array.from(
+      new Set(
+        ((emailOrders ?? []) as Array<{ user_id?: string | null }>)
+          .map((row) => String(row.user_id ?? "").trim())
+          .filter((id) => Boolean(id) && !linkedIds.has(id))
+      )
+    );
+
+    if (candidateIds.length > 0) {
+      const { data: candidateProfiles } = await supabase
+        .from("profiles")
+        .select("id,email,balance")
+        .in("id", candidateIds);
+      for (const row of (candidateProfiles ?? []) as Array<{ id?: string; email?: string | null; balance?: unknown }>) {
+        if (!row.id || linkedIds.has(row.id)) continue;
+        const candidateEmail = String(row.email ?? "").trim().toLowerCase();
+        if (!GUEST_ACCOUNT_EMAIL.test(candidateEmail)) continue;
+        // Verify guest auth contact_email matches when serviceClient is available
+        if (serviceClient) {
+          const authRes = await serviceClient.auth.admin.getUserById(row.id).catch(() => null);
+          const contact = String(authRes?.data?.user?.user_metadata?.contact_email ?? "").trim().toLowerCase();
+          if (contact && contact !== email) continue;
+        }
+        linkedIds.add(row.id);
+        mergedGuestIds.push(row.id);
+        extraBalance += finiteNumber(row.balance);
+      }
+    }
+  } catch {
+    // Non-fatal: fall back to primary userId scope
+  }
+
+  return {
+    userIds: Array.from(linkedIds),
+    mergedGuestIds,
+    extraBalance,
+  };
 }
 
-async function loadRowsByColumn(supabase: any, table: string, select: string, column: string, userId: string, orderColumn: string) {
+async function loadPaginatedRowsForUsers(
+  supabase: any,
+  table: string,
+  select: string,
+  userIds: string[],
+  orderColumn: string
+) {
+  const result = await selectAllPaginated<Row>(
+    (from, to) =>
+      supabase
+        .from(table)
+        .select(select)
+        .in("user_id", userIds)
+        .order(orderColumn, { ascending: false })
+        .range(from, to),
+    { pageSize: POSTGREST_PAGE_SIZE, maxRows: DETAIL_AGGREGATION_MAX_ROWS }
+  );
+  return {
+    rows: result.rows,
+    truncated: result.truncated,
+    error: result.error ? `${table} 读取失败` : null,
+  };
+}
+
+async function loadRowsByColumnIn(
+  supabase: any,
+  table: string,
+  select: string,
+  column: string,
+  userIds: string[],
+  orderColumn: string
+) {
   const { data, error } = await supabase
     .from(table)
     .select(select)
-    .eq(column, userId)
+    .in(column, userIds)
     .order(orderColumn, { ascending: false })
-    .limit(50);
+    .limit(DETAIL_DISPLAY_LIMIT);
   return { rows: (data ?? []) as Row[], error: error ? `${table} 读取失败` : null };
 }
 
-async function loadAuditLogs(supabase: any, userId: string) {
+async function loadAuditLogs(supabase: any, userIds: string[]) {
   const { data, error } = await supabase
     .from("admin_audit_logs")
     .select("id,admin_email,action,module,target_type,target_id,target_label,result,created_at,request_id")
-    .eq("target_id", userId)
+    .in("target_id", userIds)
     .eq("target_type", "user")
     .order("created_at", { ascending: false })
     .limit(30);

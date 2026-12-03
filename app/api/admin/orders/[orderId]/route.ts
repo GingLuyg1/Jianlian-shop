@@ -346,68 +346,47 @@ export async function POST(request: Request, context: RouteContext) {
         orderRow.shipping_address && typeof orderRow.shipping_address === "object" && !Array.isArray(orderRow.shipping_address)
           ? (orderRow.shipping_address as Record<string, unknown>)
           : {};
-      const nextShippingAddress = {
+
+      const { data: shipRpcData, error: shipRpcError } = await serviceClient.rpc(
+        "admin_ship_logistics_order",
+        {
+          p_order_id: orderId,
+          p_carrier: carrier,
+          p_tracking_no: trackingNo,
+          p_shipping_note: shippingNote || null,
+          p_operator_id: admin.user.id,
+          p_operator_label: admin.user.email ?? admin.user.id,
+        }
+      );
+
+      if (shipRpcError) {
+        const msg = getOrderErrorMessage(shipRpcError, "保存物流单号失败");
+        const isConflict = /UNPAID|TERMINAL/i.test(String(shipRpcError.message ?? ""));
+        return NextResponse.json({ error: msg }, { status: isConflict ? 409 : 500 });
+      }
+
+      const shipResult =
+        shipRpcData && typeof shipRpcData === "object"
+          ? (shipRpcData as {
+              shipping_address?: Record<string, unknown>;
+              admin_note?: string;
+              new_status?: string;
+            })
+          : {};
+      const nextShippingAddress = shipResult.shipping_address ?? {
         ...prevAddr,
-        recipient: String(prevAddr.recipient ?? orderRow.customer_name ?? "").trim() || undefined,
-        phone: String(prevAddr.phone ?? orderRow.customer_phone ?? "").trim() || undefined,
         carrier,
         tracking_no: trackingNo,
         shipping_note: shippingNote || null,
-        shipped_at: typeof prevAddr.shipped_at === "string" && prevAddr.shipped_at ? prevAddr.shipped_at : nowIso,
-        updated_at: nowIso,
-        updated_by: admin.user.email ?? admin.user.id,
       };
-
-      const structuredAdminNote = `物流发货：${carrier} ${trackingNo}${shippingNote ? `（${shippingNote}）` : ""}`;
+      const structuredAdminNote =
+        shipResult.admin_note ??
+        `物流发货：${carrier} ${trackingNo}${shippingNote ? `（${shippingNote}）` : ""}`;
       const currentStatus = String(orderRow.status ?? "");
-
-      if (["paid", "processing"].includes(currentStatus)) {
-        const { error: statusErr } = await admin.supabase.rpc("admin_update_order_status", {
-          p_order_id: orderId,
-          p_to_status: "delivered",
-          p_payment_status: null,
-          p_admin_note: structuredAdminNote,
-        });
-        if (statusErr) {
-          return NextResponse.json(
-            { error: getOrderErrorMessage(statusErr, "更新发货状态失败") },
-            { status: 400 }
-          );
-        }
-      }
-
-      const { error: orderPatchError } = await serviceClient
-        .from("orders")
-        .update({
-          shipping_address: nextShippingAddress,
-          admin_note: structuredAdminNote,
-          fulfillment_status: "delivered",
-          updated_at: nowIso,
-        })
-        .eq("id", orderId);
-
-      if (orderPatchError) {
-        return NextResponse.json(
-          { error: getOrderErrorMessage(orderPatchError, "保存物流单号失败") },
-          { status: 500 }
-        );
-      }
 
       const orderItems = Array.isArray(orderRow.order_items)
         ? (orderRow.order_items as Array<{ id: string; product_name?: string; sku_title?: string; quantity?: number; delivery_type?: string }>)
         : [];
-      for (const item of orderItems) {
-        if (String(item.delivery_type ?? orderRow.delivery_type ?? "").toLowerCase() === "shipping") {
-          await serviceClient
-            .from("order_items")
-            .update({
-              delivery_status: "delivered",
-              delivered_quantity: Number(item.quantity ?? 1),
-              delivery_completed_at: nowIso,
-            })
-            .eq("id", item.id);
-        }
-      }
 
       let emailSent = false;
       const recipientEmail = String(orderRow.customer_email ?? "").trim();

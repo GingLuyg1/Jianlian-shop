@@ -121,169 +121,48 @@ export async function POST(request: Request, context: RouteContext) {
     }
 
     const normalizedType = normalizeOrderItemDeliveryType(itemRow.delivery_type);
-    let deliveryRecord: { id?: string } | null = null;
-
-    if (normalizedType === "manual_delivery") {
-      const { data, error } = await serviceClient.rpc("admin_deliver_order_item_manual", {
+    const { data: atomicResult, error: atomicError } = await serviceClient.rpc(
+      "admin_deliver_order_item_override",
+      {
         p_order_id: orderId,
         p_order_item_id: itemId,
         p_delivery_content: deliveryContent,
         p_delivery_note: deliveryNote,
-      });
-
-      if (error) {
-        const message = sanitizeDeliverError(error);
-        await writeAdminAuditLog({
-          request,
-          admin: auditAdmin,
-          action: "deliver_order_item",
-          module: "delivery",
-          targetType: "order_item",
-          targetId: itemId,
-          result: "failed",
-          errorCode: typeof error.code === "string" ? error.code : null,
-          errorMessage: message,
-          metadata: { order_id: orderId, has_delivery_content: true },
-        });
-        return json({ error: message }, { status: 400 });
+        p_operator_id: admin.user.id,
       }
-      deliveryRecord = (data as { id?: string } | null) ?? null;
-    } else {
-      // Allow admin manual fulfillment override for auto_delivery / physical items that are still pending or failed
-      const currentDeliveryStatus = String(itemRow.delivery_status ?? "");
-      const { data: existingDelivered } = await serviceClient
-        .from("order_deliveries")
-        .select("id")
-        .eq("order_item_id", itemId)
-        .eq("delivery_status", "delivered")
-        .limit(1);
+    );
 
-      if (
-        ["delivered", "not_required"].includes(currentDeliveryStatus) ||
-        (Array.isArray(existingDelivered) && existingDelivered.length > 0)
-      ) {
-        return json({ error: "该订单项已发货完成，不支持重复提交" }, { status: 409 });
-      }
-
-      const nowIso = new Date().toISOString();
-      const { data: insertedDelivery, error: insertDeliveryErr } = await serviceClient
-        .from("order_deliveries")
-        .insert({
+    if (atomicError) {
+      const message = sanitizeDeliverError(atomicError);
+      const isDuplicate =
+        atomicError.code === "23505" ||
+        message.includes("重复") ||
+        message.includes("已发货完成");
+      await writeAdminAuditLog({
+        request,
+        admin: auditAdmin,
+        action: "deliver_order_item",
+        module: "delivery",
+        targetType: "order_item",
+        targetId: itemId,
+        result: "failed",
+        errorCode: typeof atomicError.code === "string" ? atomicError.code : null,
+        errorMessage: message,
+        metadata: {
           order_id: orderId,
-          order_item_id: itemId,
-          user_id: orderRow.user_id,
-          product_id: itemRow.product_id,
-          sku_id: itemRow.sku_id,
-          delivery_type: "manual_delivery",
-          encrypted_content: "stored_in_private_table",
-          delivery_status: "delivered",
-          delivered_at: nowIso,
-          delivery_note: deliveryNote,
-          created_at: nowIso,
-          updated_at: nowIso,
-        })
-        .select("id,order_id,order_item_id,delivery_type,delivery_status,delivered_at,delivery_note")
-        .single();
-
-      if (insertDeliveryErr || !insertedDelivery?.id) {
-        const message = sanitizeDeliverError(insertDeliveryErr);
-        await writeAdminAuditLog({
-          request,
-          admin: auditAdmin,
-          action: "deliver_order_item",
-          module: "delivery",
-          targetType: "order_item",
-          targetId: itemId,
-          result: "failed",
-          errorMessage: message,
-          metadata: { order_id: orderId, override_from: normalizedType },
-        });
-        return json({ error: message }, { status: 500 });
-      }
-
-      const { error: secretErr } = await serviceClient.from("digital_delivery_secrets").insert({
-        delivery_id: insertedDelivery.id,
-        content: deliveryContent,
+          override_from: normalizedType !== "manual_delivery" ? normalizedType : undefined,
+          has_delivery_content: true,
+        },
       });
-
-      if (secretErr) {
-        await serviceClient.from("order_deliveries").delete().eq("id", insertedDelivery.id);
-        const message = sanitizeDeliverError(secretErr);
-        await writeAdminAuditLog({
-          request,
-          admin: auditAdmin,
-          action: "deliver_order_item",
-          module: "delivery",
-          targetType: "order_item",
-          targetId: itemId,
-          result: "failed",
-          errorMessage: message,
-          metadata: { order_id: orderId, override_from: normalizedType },
-        });
-        return json({ error: "发货内容写入失败，请重试" }, { status: 500 });
-      }
-
-      await serviceClient
-        .from("order_items")
-        .update({
-          delivery_status: "delivered",
-          delivered_quantity: Number(itemRow.quantity ?? 1) || 1,
-          delivery_completed_at: nowIso,
-          delivery_status_updated_at: nowIso,
-          delivery_failure_reason: null,
-        })
-        .eq("id", itemId)
-        .eq("order_id", orderId);
-
-      try {
-        await serviceClient.rpc("refresh_order_fulfillment_status", { p_order_id: orderId });
-      } catch {
-        // Non-fatal: order status consolidation below guarantees final status consistency
-      }
-
-      deliveryRecord = insertedDelivery;
+      return json({ error: message }, { status: isDuplicate ? 409 : 400 });
     }
 
-    // Consolidate "delivered" + "completed" into "completed" once all order items are fulfilled
-    let orderCompleted = false;
-    const { data: allItems } = await serviceClient
-      .from("order_items")
-      .select("id,delivery_status")
-      .eq("order_id", orderId);
-
-    const allFulfilled =
-      Array.isArray(allItems) &&
-      allItems.length > 0 &&
-      allItems.every((entry) => ["delivered", "not_required"].includes(String(entry.delivery_status ?? "")));
-
-    if (allFulfilled) {
-      const nowIso = new Date().toISOString();
-      const { error: completeErr } = await serviceClient
-        .from("orders")
-        .update({
-          status: "completed",
-          fulfillment_status: "delivered",
-          completed_at: nowIso,
-          processed_at: nowIso,
-          updated_at: nowIso,
-        })
-        .eq("id", orderId)
-        .eq("payment_status", "paid");
-
-      if (!completeErr) {
-        orderCompleted = true;
-        if (String(orderRow.status ?? "") !== "completed") {
-          await serviceClient.from("order_status_logs").insert({
-            order_id: orderId,
-            from_status: String(orderRow.status ?? "paid"),
-            to_status: "completed",
-            operator_id: admin.user.id,
-            operator_type: "admin",
-            note: "管理员手动发货完成，订单自动更新为已完成",
-          });
-        }
-      }
-    }
+    const parsedAtomic =
+      atomicResult && typeof atomicResult === "object"
+        ? (atomicResult as { delivery?: { id?: string } | null; order_completed?: boolean })
+        : {};
+    const deliveryRecord = parsedAtomic.delivery ?? null;
+    const orderCompleted = parsedAtomic.order_completed === true;
 
     const emailResult = await sendOrderDeliveryEmail(serviceClient, orderId, {
       includeFullContent: true,

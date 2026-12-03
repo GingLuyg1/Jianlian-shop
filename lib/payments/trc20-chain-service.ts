@@ -4,6 +4,8 @@ import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { deliverDigitalOrder, getDeliveryErrorMessage } from "@/lib/delivery/delivery-service";
+import { queueRechargeSuccessEmailBestEffort } from "@/lib/email/recharge-success";
+import { syncRechargeReferralCommissionSafe } from "@/lib/promotion/referral-commission-service";
 import {
   createBep20CompletionInput,
   decideBep20TransferStatus,
@@ -551,6 +553,10 @@ export async function tryAutoVerifyAccountRechargeTrc20(
         p_provider_transaction_id: evidence.txHash,
       });
       if (completeError) throw completeError;
+      await Promise.allSettled([
+        queueRechargeSuccessEmailBestEffort(rechargeId, "trc20_auto_scan"),
+        syncRechargeReferralCommissionSafe(service, rechargeId),
+      ]);
       return true;
     }
     return false;

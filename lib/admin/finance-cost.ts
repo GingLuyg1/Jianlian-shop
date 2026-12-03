@@ -77,10 +77,21 @@ export function isFiatOnlineGatewayMethod(method: string | null | undefined): bo
   return true;
 }
 
+export function getFiatGatewayFeeRate(
+  method: string | null | undefined,
+  defaultFiatRate = 0.03
+): number {
+  const normalized = String(method ?? "").trim().toLowerCase();
+  if (!isFiatOnlineGatewayMethod(normalized)) return 0;
+  if (normalized === "alipay_invoice") return 0.05;
+  return defaultFiatRate;
+}
+
 export function computeFinanceCostSummary({
   gmv,
   recharge,
   fiatRecharge,
+  paidRecharges,
   paidOrders,
   orderItems,
   products,
@@ -90,6 +101,11 @@ export function computeFinanceCostSummary({
   gmv: number;
   recharge: number;
   fiatRecharge?: number;
+  paidRecharges?: Array<{
+    channel_code?: string | null;
+    credited_amount?: number | string | null;
+    amount?: number | string | null;
+  }>;
   paidOrders: Array<{
     id: string;
     total_amount?: number | string | null;
@@ -211,6 +227,7 @@ export function computeFinanceCostSummary({
   let apiOrdersGmv = 0;
   let apiOrdersCost = 0;
   let gatewayEligibleAmount = 0;
+  let orderGatewayFee = 0;
   let balancePaidAmount = 0;
 
   for (const ord of paidOrders) {
@@ -220,6 +237,7 @@ export function computeFinanceCostSummary({
       balancePaidAmount += amt;
     } else if (isFiatOnlineGatewayMethod(method)) {
       gatewayEligibleAmount += amt;
+      orderGatewayFee += amt * getFiatGatewayFeeRate(method, gatewayFeeRate);
     }
 
     const isApi =
@@ -268,9 +286,15 @@ export function computeFinanceCostSummary({
   const grossProfit = gmv - totalCost;
   const grossMarginNumber = gmv > 0 ? (grossProfit / gmv) * 100 : 0;
   const grossMargin = gmv > 0 ? `${grossMarginNumber.toFixed(1)}%` : "—";
-  // Gateway fee applies only to third-party fiat payment gateways (Alipay/WeChat); balance & USDT/crypto are 0%
-  const taxableRecharge = fiatRecharge !== undefined ? fiatRecharge : 0;
-  const gatewayFee = Number(((gatewayEligibleAmount + taxableRecharge) * gatewayFeeRate).toFixed(2));
+  // Gateway fee applies only to third-party fiat payment gateways (Alipay/WeChat 3%, Alipay Invoice 5%); balance & USDT/crypto are 0%
+  const rechargeGatewayFee = Array.isArray(paidRecharges)
+    ? paidRecharges.reduce((sum, row) => {
+        const rate = getFiatGatewayFeeRate(row.channel_code, gatewayFeeRate);
+        if (rate <= 0) return sum;
+        return sum + num(row.credited_amount ?? row.amount) * rate;
+      }, 0)
+    : (fiatRecharge !== undefined ? fiatRecharge : 0) * gatewayFeeRate;
+  const gatewayFee = Number((orderGatewayFee + rechargeGatewayFee).toFixed(2));
   const netProfit = grossProfit - gatewayFee;
 
   return {

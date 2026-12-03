@@ -32,12 +32,36 @@ export default function HoverMarqueeText({
 }: HoverMarqueeTextProps) {
   const containerRef = useRef<HTMLSpanElement>(null);
   const measureRef = useRef<HTMLSpanElement>(null);
+  const [inViewport, setInViewport] = useState(false);
   const [overflowPx, setOverflowPx] = useState(0);
   const [offsetPx, setOffsetPx] = useState(0);
   const [durationMs, setDurationMs] = useState(0);
   const [scrolling, setScrolling] = useState(false);
 
-  const shouldRun = enabled && (hovered || autoScroll);
+  const needsViewportGate = enabled && autoScroll && !hovered;
+
+  useEffect(() => {
+    if (!needsViewportGate) {
+      setInViewport(false);
+      return;
+    }
+    const el = containerRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setInViewport(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = Boolean(entries[0]?.isIntersecting);
+        setInViewport(visible);
+      },
+      { rootMargin: "40px 0px" }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [needsViewportGate]);
+
+  const shouldRun = enabled && (hovered || (autoScroll && inViewport));
   const effectiveSpeed = speedPxPerSec ?? (autoScroll && !hovered ? 24 : 38);
 
   useEffect(() => {
@@ -57,6 +81,7 @@ export default function HoverMarqueeText({
     }
 
     let cancelled = false;
+    let rafId = 0;
     const timers: Array<ReturnType<typeof setTimeout>> = [];
 
     const startMeasurementAndCycle = () => {
@@ -111,11 +136,21 @@ export default function HoverMarqueeText({
       runCycle(initialDelay);
     };
 
-    const rafId = window.requestAnimationFrame(startMeasurementAndCycle);
+    // Defer mobile autoScroll measurement slightly so initial paint/scroll never hits forced synchronous layout
+    if (autoScroll && !hovered) {
+      const deferTimer = setTimeout(() => {
+        if (!cancelled) {
+          rafId = window.requestAnimationFrame(startMeasurementAndCycle);
+        }
+      }, 180);
+      timers.push(deferTimer);
+    } else {
+      rafId = window.requestAnimationFrame(startMeasurementAndCycle);
+    }
 
     return () => {
       cancelled = true;
-      window.cancelAnimationFrame(rafId);
+      if (rafId) window.cancelAnimationFrame(rafId);
       timers.forEach((id) => clearTimeout(id));
     };
   }, [autoScroll, effectiveSpeed, hovered, shouldRun, text]);
@@ -138,7 +173,7 @@ export default function HoverMarqueeText({
     >
       <span
         ref={measureRef}
-        className="inline-block will-change-transform"
+        className={cn("inline-block", scrolling && "will-change-transform")}
         style={{
           transform: offsetPx > 0 ? `translate3d(-${offsetPx}px, 0, 0)` : "translate3d(0, 0, 0)",
           transitionProperty: "transform",

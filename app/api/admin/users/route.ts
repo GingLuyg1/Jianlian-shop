@@ -95,6 +95,10 @@ export async function GET(request: Request) {
       page,
       pageSize,
       filters: { accountStatus, riskStatus, role, sort },
+      truncated: profileResult.truncated,
+      warnings: profileResult.truncated
+        ? [`用户总数已达到单次聚合上限（${MAX_PROFILE_ROWS} 条），统计与搜索结果可能不完整。`]
+        : [],
       schemaReady: profileResult.schemaReady && compatibility.schemaReady,
       errors: compactErrors({
         userManagement: compatibility.error,
@@ -215,24 +219,24 @@ type ProfileLoadInput = {
 
 async function loadAllProfiles(supabase: any, input: ProfileLoadInput) {
   const extended = await runAllProfileQuery(supabase, ADMIN_USER_PROFILE_EXTENDED_SELECT);
-  if (!extended.error) return { ok: true as const, rows: extended.rows, schemaReady: true };
+  if (!extended.error) return { ok: true as const, rows: extended.rows, truncated: extended.truncated, schemaReady: true };
 
   if (classifyAdminUserProfileSchemaError(extended.error) === "optional_identity_missing") {
     const core = await runAllProfileQuery(supabase, ADMIN_USER_PROFILE_CORE_SELECT);
-    if (!core.error) return { ok: true as const, rows: core.rows, schemaReady: true };
+    if (!core.error) return { ok: true as const, rows: core.rows, truncated: core.truncated, schemaReady: true };
     if (classifyAdminUserProfileSchemaError(core.error) !== "required_management_missing") {
-      return { ok: false as const, rows: [], schemaReady: false, error: "用户资料读取失败，请稍后重试。" };
+      return { ok: false as const, rows: [], truncated: false, schemaReady: false, error: "用户资料读取失败，请稍后重试。" };
     }
   } else if (classifyAdminUserProfileSchemaError(extended.error) !== "required_management_missing") {
-    return { ok: false as const, rows: [], schemaReady: false, error: "用户资料读取失败，请稍后重试。" };
+    return { ok: false as const, rows: [], truncated: false, schemaReady: false, error: "用户资料读取失败，请稍后重试。" };
   }
 
   if (input.accountStatus !== "all" || input.riskStatus !== "all" || input.sort === "recent_activity") {
-    return { ok: false as const, rows: [], schemaReady: false, error: "当前数据库缺少所选筛选或排序需要的用户管理字段。" };
+    return { ok: false as const, rows: [], truncated: false, schemaReady: false, error: "当前数据库缺少所选筛选或排序需要的用户管理字段。" };
   }
   const legacy = await runAllProfileQuery(supabase, ADMIN_USER_PROFILE_LEGACY_SELECT);
-  if (!legacy.error) return { ok: true as const, rows: legacy.rows, schemaReady: false };
-  return { ok: false as const, rows: [], schemaReady: false, error: "用户资料读取失败，请稍后重试。" };
+  if (!legacy.error) return { ok: true as const, rows: legacy.rows, truncated: legacy.truncated, schemaReady: false };
+  return { ok: false as const, rows: [], truncated: false, schemaReady: false, error: "用户资料读取失败，请稍后重试。" };
 }
 
 async function runAllProfileQuery(supabase: any, select: string) {
@@ -245,7 +249,7 @@ async function runAllProfileQuery(supabase: any, select: string) {
         .range(from, to),
     { pageSize: POSTGREST_PAGE_SIZE, maxRows: MAX_PROFILE_ROWS }
   );
-  return { rows: result.rows, error: result.error };
+  return { rows: result.rows, truncated: result.truncated, error: result.error };
 }
 
 async function loadUserManagementCompatibility(supabase: any) {

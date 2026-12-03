@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { copyWithFeedback } from "@/lib/ui/copy-feedback";
@@ -10,6 +10,11 @@ import { QRCodeSVG } from "qrcode.react";
 
 import { SecureOrderDelivery } from "@/components/account/orders/SecureOrderDelivery";
 import PublicLayout from "@/components/layout/PublicLayout";
+import {
+  PaymentRemainingText,
+  UsdtCountdownProgressBar,
+  useExpiryFlag,
+} from "@/components/payment/PaymentCountdown";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -214,7 +219,6 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
   const [verifying, setVerifying] = useState(false);
   const [switchingChain, setSwitchingChain] = useState(false);
   const [verifyMessage, setVerifyMessage] = useState("");
-  const [nowTick, setNowTick] = useState(0);
   const pollTimer = useRef<number | null>(null);
   const pollStartedAt = useRef(0);
   const pollInFlight = useRef(false);
@@ -296,18 +300,13 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
     };
   }, [loadRecharge, rechargeNo]);
 
-  useEffect(() => {
-    const timer = window.setInterval(() => setNowTick((value) => value + 1), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-
   const rechargeStatus = String(recharge?.status ?? "");
   const terminal = RECHARGE_TERMINAL_STATUSES.has(rechargeStatus);
   const succeeded = rechargeStatus === "succeeded";
   const isCnyGatewayRecharge = ["alipay", "alipay_invoice", "wechat", "wechat_pay"].includes(recharge?.channelCode ?? "");
-  const remainingSeconds = secondsLeft(recharge?.expiresAt) + nowTick * 0;
-  const expiredByTime = Boolean(isCnyGatewayRecharge && recharge?.expiresAt && isRechargePastDue(recharge.expiresAt));
-  const canTransfer = ["pending", "waiting_payment"].includes(rechargeStatus) && remainingSeconds > 0;
+  const rechargeExpiredByClock = useExpiryFlag(recharge?.expiresAt);
+  const expiredByTime = Boolean(isCnyGatewayRecharge && recharge?.expiresAt && (rechargeExpiredByClock || isRechargePastDue(recharge.expiresAt)));
+  const canTransfer = ["pending", "waiting_payment"].includes(rechargeStatus) && !rechargeExpiredByClock && secondsLeft(recharge?.expiresAt) > 0;
   const isTrc20Recharge = recharge?.channelCode === "usdt_trc20";
   const isUsdtChainRecharge = recharge?.channelCode === "usdt_bep20" || isTrc20Recharge;
   const canSubmitRechargeTxHash = isUsdtChainRecharge && canTransfer;
@@ -499,8 +498,6 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
     const diff = Math.round((new Date(recharge.expiresAt).getTime() - new Date(recharge.createdAt).getTime()) / 1000);
     return diff > 0 ? diff : 15 * 60;
   }, [recharge?.createdAt, recharge?.expiresAt]);
-  const rechargeCountdownPct = Math.max(0, Math.min(100, (remainingSeconds / rechargeCountdownTotal) * 100));
-  const rechargeCountdownText = `${String(Math.floor(remainingSeconds / 60)).padStart(2, "0")}:${String(remainingSeconds % 60).padStart(2, "0")}`;
 
   const isUsdtRechargeStage = Boolean(!isCnyGatewayRecharge && recharge);
 
@@ -783,40 +780,12 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
 
               {canTransfer && recharge.paymentAddress ? (
                 <div className={cn("transition-opacity duration-200", switchingChain && "pointer-events-none opacity-60")}>
-                  {/* 2. 倒计时进度条 */}
-                  <div
-                    className={cn(
-                      "mb-3.5 rounded-2xl border px-4 py-2.5",
-                      remainingSeconds <= 180
-                        ? "border-rose-200 bg-rose-50/70"
-                        : "border-orange-100 bg-[#fffaf5]"
-                    )}
-                  >
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-medium text-slate-600">
-                        请在倒计时结束前完成链上转账（汇率已锁定）
-                      </span>
-                      <span
-                        className={cn(
-                          "font-mono text-sm font-bold",
-                          remainingSeconds <= 180 ? "text-rose-600" : "text-[#c85e22]"
-                        )}
-                      >
-                        {rechargeCountdownText}
-                      </span>
-                    </div>
-                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-orange-100">
-                      <div
-                        className={cn(
-                          "h-full rounded-full transition-all duration-1000",
-                          remainingSeconds <= 180
-                            ? "bg-gradient-to-r from-rose-500 to-rose-400"
-                            : "bg-gradient-to-r from-[#df7334] to-amber-400"
-                        )}
-                        style={{ width: `${rechargeCountdownPct}%` }}
-                      />
-                    </div>
-                  </div>
+                  {/* 2. 倒计时进度条（独立下沉组件，避免每秒重渲染整页与二维码） */}
+                  <UsdtCountdownProgressBar
+                    expiresAt={recharge.expiresAt}
+                    totalSeconds={rechargeCountdownTotal}
+                    className="mb-3.5"
+                  />
 
                   {/* 3. 二维码 + 精确金额与地址区 */}
                   <div className="grid items-center gap-5 sm:grid-cols-[200px_1fr]">
@@ -1092,18 +1061,13 @@ function LiuhaoyiRechargePaymentPanel({
   const [sessionStatus, setSessionStatus] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [nowTick, setNowTick] = useState(0);
   const createStarted = useRef(false);
   const channel = recharge.channelCode === "wechat_pay" ? "wechat" : recharge.channelCode;
   const completed = String(recharge.status) === "succeeded";
   const providerPaid = sessionStatus === "paid";
-  const expired = sessionStatus === "expired" || isRechargePastDue(session?.expiresAt ?? recharge.expiresAt);
-  const remainingSeconds = secondsLeft(session?.expiresAt ?? recharge.expiresAt) + nowTick * 0;
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setNowTick((value) => value + 1), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
+  const effectiveExpiresAt = session?.expiresAt ?? recharge.expiresAt;
+  const expiredByClock = useExpiryFlag(effectiveExpiresAt);
+  const expired = sessionStatus === "expired" || expiredByClock || isRechargePastDue(effectiveExpiresAt);
 
   useEffect(() => {
     if (completed || expired) {
@@ -1205,7 +1169,7 @@ function LiuhaoyiRechargePaymentPanel({
         <Info label="应付金额" value={`${session.payableAmount.toFixed(2)} CNY`} strong />
         <Info label="支付状态" value={getStatusText(sessionStatus || session.status)} />
         <Info label="支付截止时间" value={formatDate(session.expiresAt)} />
-        <Info label="待支付剩余时间" value={`${Math.floor(remainingSeconds / 60)} 分 ${remainingSeconds % 60} 秒`} />
+        <Info label="待支付剩余时间" value={<PaymentRemainingText expiresAt={effectiveExpiresAt} />} />
       </div>
       {session.paymentUrl ? <Button asChild className="w-full"><a href={session.paymentUrl} target="_blank" rel="noreferrer">打开付款页面<ExternalLink className="ml-2 h-4 w-4" /></a></Button> : null}
       {!providerPaid && session.submitForm ? <Button type="button" className="w-full" onClick={() => submitPaymentForm(session.submitForm)}>打开付款页面<ExternalLink className="ml-2 h-4 w-4" /></Button> : null}
@@ -1290,7 +1254,6 @@ function OrderPaymentPage({ orderNo }: { orderNo: string }) {
   const [loading, setLoading] = useState(true);
   const [creatingSession, setCreatingSession] = useState(false);
   const [error, setError] = useState("");
-  const [nowTick, setNowTick] = useState(0);
   const pollTimer = useRef<number | null>(null);
   const bep20PollTimer = useRef<number | null>(null);
   const bep20PollStartedAt = useRef(0);
@@ -1311,10 +1274,11 @@ function OrderPaymentPage({ orderNo }: { orderNo: string }) {
   const currentStatus = normalizedPaymentStatus === "paid"
     ? "paid"
     : paymentStatus?.status ?? order?.payment_status ?? "unpaid";
-  const remainingSeconds = secondsLeft(session?.expiresAt) + nowTick * 0;
+  const sessionExpiredByClock = useExpiryFlag(session?.expiresAt);
   const sessionPaymentBlocked = Boolean(session) && (
     ["expired", "closed", "failed"].includes(String(paymentStatus?.status ?? ""))
-    || remainingSeconds <= 0
+    || sessionExpiredByClock
+    || secondsLeft(session?.expiresAt) <= 0
   );
   const isBep20Order = order?.payment_method === "usdt_bep20";
   const isTrc20Order = order?.payment_method === "usdt_trc20";
@@ -1326,7 +1290,8 @@ function OrderPaymentPage({ orderNo }: { orderNo: string }) {
       : order?.payment_method === "alipay"
         ? "alipay"
         : "";
-  const bep20RemainingSeconds = secondsLeft(bep20Session?.expiresAt) + nowTick * 0;
+  const bep20ExpiredByClock = useExpiryFlag(bep20Session?.expiresAt);
+  const bep20Active = Boolean(bep20Session) && !bep20ExpiredByClock && secondsLeft(bep20Session?.expiresAt) > 0;
 
   const loadOrder = useCallback(async (options: { silent?: boolean } = {}) => {
     if (!orderNo) {
@@ -1384,11 +1349,6 @@ function OrderPaymentPage({ orderNo }: { orderNo: string }) {
     loadOrder();
     loadChannels();
   }, [loadChannels, loadOrder]);
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setNowTick((value) => value + 1), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
 
   const selectedChannelInfo = useMemo(
     () => channels.find((channel) => (channel.code || channel.channel_code) === selectedChannel) ?? null,
@@ -1818,7 +1778,7 @@ function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                {bep20Session && bep20RemainingSeconds > 0 && normalizedPaymentStatus !== "paid" ? (
+                {bep20Active && normalizedPaymentStatus !== "paid" ? (
                   <div className="flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold text-emerald-700">
                     <span className="relative flex h-2 w-2">
                       <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
@@ -2063,7 +2023,7 @@ function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                 txHash={txHash}
                 verifying={verifyingTx}
                 switchingChain={switchingChain}
-                remainingSeconds={bep20RemainingSeconds}
+                expiredByClock={bep20ExpiredByClock}
                 onCreate={() => loadBep20Session({ create: true })}
                 onSwitchChain={(chain) => void handleSwitchOrderChain(chain)}
                 onTxHashChange={setTxHash}
@@ -2241,7 +2201,7 @@ function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                     <Info label="有效时间" value={formatDate(session.expiresAt)} />
                     <div className="flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-sm text-muted-foreground">
                       <Clock3 className="h-4 w-4" />
-                      剩余 {Math.floor(remainingSeconds / 60)} 分 {remainingSeconds % 60} 秒
+                      <PaymentRemainingText expiresAt={session.expiresAt} prefix="剩余 " />
                     </div>
 
                     {!sessionPaymentBlocked && session.qrCodeValue ? (
@@ -2376,7 +2336,7 @@ function Bep20PaymentPanel({
   txHash,
   verifying,
   switchingChain = false,
-  remainingSeconds,
+  expiredByClock = false,
   onCreate,
   onSwitchChain,
   onTxHashChange,
@@ -2391,7 +2351,7 @@ function Bep20PaymentPanel({
   txHash: string;
   verifying: boolean;
   switchingChain?: boolean;
-  remainingSeconds: number;
+  expiredByClock?: boolean;
   onCreate: () => void;
   onSwitchChain?: (chain: "usdt_bep20" | "usdt_trc20") => void;
   onTxHashChange: (value: string) => void;
@@ -2453,7 +2413,7 @@ function Bep20PaymentPanel({
     orderStatus,
     paymentStatus,
   });
-  const countdownExpired = Boolean(timingVisibility.showCountdown && remainingSeconds <= 0);
+  const countdownExpired = Boolean(timingVisibility.showCountdown && (expiredByClock || secondsLeft(session.expiresAt) <= 0));
   const canSubmitTxHash = session.paymentAction === "continue_active_payment" && !countdownExpired;
   const showTransferInstructions = !timingVisibility.terminal
     && !timingVisibility.manualReview
@@ -2468,8 +2428,6 @@ function Bep20PaymentPanel({
         ? "支付处理失败，请联系客服核查。"
         : normalizedPaymentStatus === "paid" ? null : null;
 
-  const countdownPct = Math.max(0, Math.min(100, (remainingSeconds / (15 * 60)) * 100));
-  const countdownText = `${String(Math.floor(remainingSeconds / 60)).padStart(2, "0")}:${String(remainingSeconds % 60).padStart(2, "0")}`;
   const canSwitchChain =
     Boolean(onSwitchChain) &&
     showTransferInstructions &&
@@ -2626,41 +2584,9 @@ function Bep20PaymentPanel({
 
       {showTransferInstructions ? (
         <div className={cn("space-y-3 transition-opacity duration-200", switchingChain && "pointer-events-none opacity-60")}>
-          {/* 2. 倒计时进度条 */}
+          {/* 2. 倒计时进度条（独立下沉组件，避免每秒重渲染父级页面与二维码） */}
           {timingVisibility.showCountdown ? (
-            <div
-              className={cn(
-                "rounded-2xl border px-4 py-2.5",
-                remainingSeconds <= 180
-                  ? "border-rose-200 bg-rose-50/70"
-                  : "border-orange-100 bg-[#fffaf5]"
-              )}
-            >
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-medium text-slate-600">
-                  请在倒计时结束前完成链上转账（汇率已锁定）
-                </span>
-                <span
-                  className={cn(
-                    "font-mono text-sm font-bold",
-                    remainingSeconds <= 180 ? "text-rose-600" : "text-[#c85e22]"
-                  )}
-                >
-                  {countdownText}
-                </span>
-              </div>
-              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-orange-100">
-                <div
-                  className={cn(
-                    "h-full rounded-full transition-all duration-1000",
-                    remainingSeconds <= 180
-                      ? "bg-gradient-to-r from-rose-500 to-rose-400"
-                      : "bg-gradient-to-r from-[#df7334] to-amber-400"
-                  )}
-                  style={{ width: `${countdownPct}%` }}
-                />
-              </div>
-            </div>
+            <UsdtCountdownProgressBar expiresAt={session.expiresAt} totalSeconds={15 * 60} />
           ) : null}
 
           {/* 3. 二维码 + 精确金额与地址区 */}
@@ -2905,7 +2831,7 @@ function Info({
   onCopy,
 }: {
   label: string;
-  value: string;
+  value: ReactNode;
   strong?: boolean;
   copyable?: boolean;
   onCopy?: () => void;

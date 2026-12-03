@@ -2,6 +2,7 @@ import "server-only";
 
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { queueRechargeSuccessEmailBestEffort } from "@/lib/email/recharge-success";
+import { syncRechargeReferralCommissionSafe } from "@/lib/promotion/referral-commission-service";
 import { requestScannerRpc, scannerRpcOptions, ScannerRpcError } from "@/lib/recharges/bep20-scanner-rpc";
 import { planOrderScanRanges, type OrderScanWindow } from "@/lib/recharges/bep20-order-scan-planner";
 
@@ -225,7 +226,10 @@ export async function scanRechargeBep20Transfers(options: { dryRun?: boolean } =
       if (match.credited) counters.credited += 1;
       if (match.alreadyCredited) counters.alreadyCredited += 1;
       if ((match.credited || match.alreadyCredited) && match.rechargeId) {
-        await queueRechargeSuccessEmailBestEffort(match.rechargeId, "bep20_scanner").catch(() => undefined);
+        await Promise.allSettled([
+          queueRechargeSuccessEmailBestEffort(match.rechargeId, "bep20_scanner"),
+          syncRechargeReferralCommissionSafe(service, match.rechargeId),
+        ]);
       }
     }
 
@@ -577,7 +581,10 @@ async function scanOrderDrivenTransfers(
                 else if (match.result === "terminal_recharge") result.terminal++;
                 else result.unmatched++;
                 if ((match.credited || match.alreadyCredited) && match.rechargeId) {
-                  await queueRechargeSuccessEmailBestEffort(match.rechargeId, "bep20_scanner").catch(() => undefined);
+                  await Promise.allSettled([
+                    queueRechargeSuccessEmailBestEffort(match.rechargeId, "bep20_scanner"),
+                    syncRechargeReferralCommissionSafe(service, match.rechargeId),
+                  ]);
                 }
               }
               committedChunks++;

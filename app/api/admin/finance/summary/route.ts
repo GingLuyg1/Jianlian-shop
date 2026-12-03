@@ -22,7 +22,7 @@ const SUMMARY_MAX_ROWS = 100000;
 
 const CHANNELS = [
   { code: "alipay", label: "支付宝", feeRate: 0.03 },
-  { code: "alipay_invoice", label: "支付宝开票", feeRate: 0.03 },
+  { code: "alipay_invoice", label: "支付宝开票", feeRate: 0.05 },
   { code: "wechat", label: "微信支付", feeRate: 0.03 },
   { code: "usdt_trc20", label: "USDT-TRC20", feeRate: 0 },
   { code: "usdt_bep20", label: "USDT-BEP20", feeRate: 0 },
@@ -129,6 +129,8 @@ export async function GET(request: Request) {
       { pageSize: POSTGREST_PAGE_SIZE, maxRows: SUMMARY_MAX_ROWS }
     ),
     selectAllPaginated<{
+      business_type: string | null;
+      business_id: string | null;
       channel_code: string | null;
       status: string | null;
       payable_amount: number | string | null;
@@ -137,7 +139,7 @@ export async function GET(request: Request) {
       (from, to) =>
         service
           .from("payment_sessions")
-          .select("channel_code,status,payable_amount,created_at")
+          .select("business_type,business_id,channel_code,status,payable_amount,created_at")
           .eq("status", "paid")
           .gte("created_at", startIso)
           .lte("created_at", endIso)
@@ -310,18 +312,42 @@ export async function GET(request: Request) {
     gmv: rangeGmv,
     recharge: rangeRechargeAmount,
     fiatRecharge: rangeFiatRechargeAmount,
+    paidRecharges,
     paidOrders,
     orderItems,
     products,
     costData,
   });
 
+  // Normalize channel codes (e.g. wechat_pay -> wechat) and include paid account_recharges that do not create a payment_sessions row (such as USDT-BEP20 / USDT-TRC20 recharges).
+  const normalizeChannelCode = (raw: string | null | undefined) => {
+    const code = String(raw ?? "").trim().toLowerCase();
+    if (code === "wechat_pay") return "wechat";
+    return code;
+  };
+  const paidSessionRechargeIds = new Set(
+    paidSessions
+      .filter((row) => String(row.business_type ?? "").trim().toLowerCase() === "recharge" && row.business_id)
+      .map((row) => String(row.business_id))
+  );
+  const directRechargesWithoutSession = paidRecharges.filter(
+    (row) => !paidSessionRechargeIds.has(String(row.id))
+  );
+
   const channelStats = CHANNELS.map((ch) => {
-    const matched = paidSessions.filter((row) => row.channel_code === ch.code);
-    const count = matched.length;
-    const amount = matched.reduce((sum, row) => sum + safeNumber(row.payable_amount), 0);
+    const matchedSessions = paidSessions.filter((row) => normalizeChannelCode(row.channel_code) === ch.code);
+    const matchedDirectRecharges = directRechargesWithoutSession.filter(
+      (row) => normalizeChannelCode(row.channel_code) === ch.code
+    );
+    const count = matchedSessions.length + matchedDirectRecharges.length;
+    const sessionAmount = matchedSessions.reduce((sum, row) => sum + safeNumber(row.payable_amount), 0);
+    const directRechargeAmount = matchedDirectRecharges.reduce(
+      (sum, row) => sum + safeNumber(row.credited_amount ?? row.amount),
+      0
+    );
+    const amount = Number((sessionAmount + directRechargeAmount).toFixed(2));
     const fee = Number((amount * ch.feeRate).toFixed(2));
-    const net = amount - fee;
+    const net = Number((amount - fee).toFixed(2));
     return {
       code: ch.code,
       label: ch.label,

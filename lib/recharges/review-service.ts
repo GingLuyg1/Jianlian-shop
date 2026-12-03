@@ -18,6 +18,7 @@ import { executeRechargeWriteCas } from "@/lib/recharges/review-adapter.mjs";
 import { parseRechargeStatusStrict } from "@/lib/recharges/status-machine";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { queueRechargeSuccessEmailBestEffort } from "@/lib/email/recharge-success";
+import { syncRechargeReferralCommissionSafe } from "@/lib/promotion/referral-commission-service";
 
 export type RechargeReviewAction =
   | "start_review"
@@ -429,10 +430,14 @@ async function updateRechargeExact(
 }
 
 async function completedResult(
+  service: SupabaseClient,
   recharge: RechargeReviewRow,
   requestId: string,
 ): Promise<RechargeReviewResult> {
-  await queueRechargeSuccessEmailBestEffort(recharge.id, "recharge_review").catch(() => undefined);
+  await Promise.allSettled([
+    queueRechargeSuccessEmailBestEffort(recharge.id, "recharge_review"),
+    syncRechargeReferralCommissionSafe(service, recharge.id),
+  ]);
   return {
     recharge,
     code: "RECHARGE_REVIEW_COMPLETED",
@@ -858,10 +863,10 @@ export async function processRechargeReview(
       input,
       requestId,
     );
-    return completedResult(repaired, requestId);
+    return completedResult(service, repaired, requestId);
   }
   if (rawStatus === "succeeded") {
-    return completedResult(recharge, requestId);
+    return completedResult(service, recharge, requestId);
   }
 
   requireReason(input);
@@ -911,7 +916,7 @@ export async function processRechargeReview(
     progress.approvalStateChanged = approved.status === "approved";
 
     if (approved.status === "paid" || approved.status === "succeeded") {
-      return completedResult(approved, requestId);
+      return completedResult(service, approved, requestId);
     }
 
     let processing: RechargeReviewRow;
@@ -937,13 +942,13 @@ export async function processRechargeReview(
         : new RechargeReviewUncertainOutcomeError(interruption.knownStatus);
     }
     if (processing.status === "paid" || processing.status === "succeeded") {
-      return completedResult(processing, requestId);
+      return completedResult(service, processing, requestId);
     }
     progress.processingClaimed = processing.status === "processing";
     progress.rpcAttempted = true;
     progress.rpcMayHaveSucceeded = true;
     const completed = await processCredit(service, processing, input, requestId);
-    return completedResult(completed, requestId);
+    return completedResult(service, completed, requestId);
   }
 
   if (input.action === "retry_credit") {
@@ -966,10 +971,10 @@ export async function processRechargeReview(
       "credit",
     );
     if (processing.status === "paid" || processing.status === "succeeded") {
-      return completedResult(processing, requestId);
+      return completedResult(service, processing, requestId);
     }
     const completed = await processCredit(service, processing, input, requestId);
-    return completedResult(completed, requestId);
+    return completedResult(service, completed, requestId);
   }
 
   const patch: Record<string, unknown> = {
@@ -993,7 +998,7 @@ export async function processRechargeReview(
     "review",
   );
   if (updated.status === "paid" || updated.status === "succeeded") {
-    return completedResult(updated, requestId);
+    return completedResult(service, updated, requestId);
   }
   return updatedResult(updated, requestId);
 }

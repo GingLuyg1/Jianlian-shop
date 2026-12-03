@@ -427,10 +427,8 @@ let cachedDashboardReadinessAt = 0;
 const READINESS_CLIENT_CACHE_MS = 120_000;
 
 async function loadDashboardData(sinceDate?: Date, options?: { skipReadiness?: boolean }): Promise<DashboardData> {
-  const supabase = getSupabaseBrowserClient();
   const today = startOfToday();
   const yesterday = addDays(today, -1);
-  const tomorrow = addDays(today, 1);
   const thirtyDaysAgo = addDays(today, -29);
   const queryStart = sinceDate && sinceDate < thirtyDaysAgo ? sinceDate : thirtyDaysAgo;
   const weekAgo = addDays(today, -6);
@@ -440,58 +438,33 @@ async function loadDashboardData(sinceDate?: Date, options?: { skipReadiness?: b
     (!cachedDashboardReadiness || Date.now() - cachedDashboardReadinessAt > READINESS_CLIENT_CACHE_MS);
 
   const [
-    ordersResult,
-    rechargesResult,
+    seriesResult,
     productsResult,
-    usersResult,
-    paymentSessionsResult,
-    channelsResult,
-    callbackResult,
-    reconciliationResult,
-    deliveriesResult,
-    visitsResult,
     readinessResult,
     lowStockResult,
     financeCostResult,
-    orderItemsResult,
     recentOrdersResult,
-    recentRechargesResult,
   ] = await Promise.allSettled([
-    supabase
-      .from("orders")
-      .select("id,order_no,customer_email,total_amount,status,payment_status,delivery_type,paid_at,created_at,updated_at")
-      .gte("created_at", queryStart.toISOString())
-      .order("created_at", { ascending: false }),
-    supabase
-      .from("account_recharges")
-      .select("id,recharge_no,user_email,amount,requested_amount,credited_amount,channel_name,channel_code,status,review_mode,exception_type,error_summary,paid_at,created_at")
-      .gte("created_at", queryStart.toISOString())
-      .order("created_at", { ascending: false }),
+    fetch(`/api/admin/dashboard/series?since=${encodeURIComponent(queryStart.toISOString())}`, { cache: "no-store" }).then(
+      async (response) => {
+        if (!response.ok) throw new Error("DASHBOARD_SERIES_UNAVAILABLE");
+        return (await response.json()) as {
+          orders: { data: DashboardOrder[] | null; error: unknown };
+          recharges: { data: DashboardRecharge[] | null; error: unknown };
+          users: { data: Array<{ id: string; role?: string | null; created_at?: string | null }> | null; error: unknown };
+          sessions: { data: Array<Record<string, unknown>> | null; error: unknown };
+          channels: { data: Array<Record<string, unknown>> | null; error: unknown };
+          callbacks: { data: Array<Record<string, unknown>> | null; error: unknown };
+          reconciliations: { data: Array<Record<string, unknown>> | null; error: unknown };
+          deliveries: { data: Array<Record<string, unknown>> | null; error: unknown };
+          visits: { data: Array<{ visit_date: string; visitor_key?: string | null; page_path?: string | null }> | null; error: unknown };
+          orderItems: { data: Array<Record<string, unknown>> | null; error: unknown };
+          recentRecharges: { data: DashboardRecharge[] | null; error: unknown };
+          truncated?: boolean;
+        };
+      }
+    ),
     listProducts({ page: 1, pageSize: 500, sortBy: "updated_at", lite: true }),
-    supabase.from("profiles").select("id,email,role,created_at", { count: "exact" }),
-    supabase
-      .from("payment_sessions")
-      .select("id,channel_code,status,payable_amount,currency,provider_order_no,provider_transaction_id,created_at,paid_at,expires_at")
-      .gte("created_at", thirtyDaysAgo.toISOString()),
-    supabase.from("payment_channels").select(DASHBOARD_PAYMENT_CHANNELS_SELECT),
-    supabase
-      .from("payment_callback_logs")
-      .select(DASHBOARD_PAYMENT_CALLBACKS_SELECT)
-      .gte("received_at", thirtyDaysAgo.toISOString()),
-    supabase
-      .from("payment_reconciliations")
-      .select(DASHBOARD_PAYMENT_RECONCILIATIONS_SELECT)
-      .gte("created_at", thirtyDaysAgo.toISOString()),
-    supabase
-      .from("order_deliveries")
-      .select("id,delivery_status,delivery_type,failure_reason,created_at")
-      .gte("created_at", thirtyDaysAgo.toISOString()),
-    supabase
-      .from("page_visit_events")
-      .select("visit_date,visitor_key,page_path")
-      .gte("visit_date", queryStart.toISOString())
-      .lt("visit_date", tomorrow.toISOString())
-      .not("page_path", "like", "/admin%"),
     shouldFetchReadiness
       ? fetch("/api/admin/payments/readiness", { cache: "no-store" }).then(async (response) => {
           if (!response.ok) throw new Error("readiness unavailable");
@@ -508,22 +481,26 @@ async function loadDashboardData(sinceDate?: Date, options?: { skipReadiness?: b
         return (await response.json()) as FinanceCostDataPayload;
       }
     ),
-    supabase
-      .from("order_items")
-      .select("order_id,product_id,product_name,quantity,line_total,created_at")
-      .gte("created_at", queryStart.toISOString()),
     fetch("/api/admin/orders?page=1&pageSize=7&sortBy=created_at&sortDirection=desc", { cache: "no-store" }).then(
       async (response) => {
         if (!response.ok) throw new Error("RECENT_ORDERS_UNAVAILABLE");
         return (await response.json()) as { orders?: Array<DashboardOrder & { items?: Array<{ product_name?: string }> }> };
       }
     ),
-    supabase
-      .from("account_recharges")
-      .select("id,recharge_no,user_email,amount,channel_name,channel_code,status,created_at")
-      .order("created_at", { ascending: false })
-      .limit(7),
   ]);
+
+  const series = seriesResult.status === "fulfilled" ? seriesResult.value : null;
+  const ordersResult = series ? { status: "fulfilled" as const, value: series.orders } : { status: "rejected" as const, reason: new Error("series failed") };
+  const rechargesResult = series ? { status: "fulfilled" as const, value: series.recharges } : { status: "rejected" as const, reason: new Error("series failed") };
+  const usersResult = series ? { status: "fulfilled" as const, value: series.users } : { status: "rejected" as const, reason: new Error("series failed") };
+  const paymentSessionsResult = series ? { status: "fulfilled" as const, value: series.sessions } : { status: "rejected" as const, reason: new Error("series failed") };
+  const channelsResult = series ? { status: "fulfilled" as const, value: series.channels } : { status: "rejected" as const, reason: new Error("series failed") };
+  const callbackResult = series ? { status: "fulfilled" as const, value: series.callbacks } : { status: "rejected" as const, reason: new Error("series failed") };
+  const reconciliationResult = series ? { status: "fulfilled" as const, value: series.reconciliations } : { status: "rejected" as const, reason: new Error("series failed") };
+  const deliveriesResult = series ? { status: "fulfilled" as const, value: series.deliveries } : { status: "rejected" as const, reason: new Error("series failed") };
+  const visitsResult = series ? { status: "fulfilled" as const, value: series.visits } : { status: "rejected" as const, reason: new Error("series failed") };
+  const orderItemsResult = series ? { status: "fulfilled" as const, value: series.orderItems } : { status: "rejected" as const, reason: new Error("series failed") };
+  const recentRechargesResult = series ? { status: "fulfilled" as const, value: series.recentRecharges } : { status: "rejected" as const, reason: new Error("series failed") };
 
   const orders = ordersResult.status === "fulfilled" && !ordersResult.value.error
     ? ((ordersResult.value.data ?? []) as DashboardOrder[])
@@ -1746,28 +1723,28 @@ export default function AdminDashboardPage() {
                     {
                       label: "待处理订单",
                       desc: "已支付等待交付",
-                      value: data?.todos.find((t) => t.label === "待处理订单")?.value ?? fastSummary?.todos.pendingOrders ?? 0,
+                      value: fastSummary?.todos.pendingOrders ?? data?.todos.find((t) => t.label === "待处理订单")?.value ?? 0,
                       href: "/admin/orders?attention=pending_orders",
                       tone: "orange" as const,
                     },
                     {
                       label: "待人工交付",
                       desc: "需管理员人工充值/发货",
-                      value: data?.todos.find((t) => t.label === "待人工交付")?.value ?? fastSummary?.todos.manualDelivery ?? 0,
+                      value: fastSummary?.todos.manualDelivery ?? data?.todos.find((t) => t.label === "待人工交付")?.value ?? 0,
                       href: "/admin/orders?attention=manual_delivery",
                       tone: "orange" as const,
                     },
                     {
                       label: "自动发货失败",
                       desc: "卡密提取/API交付失败",
-                      value: data?.todos.find((t) => t.label === "自动发货失败")?.value ?? fastSummary?.todos.autoDeliveryFailed ?? 0,
+                      value: fastSummary?.todos.autoDeliveryFailed ?? data?.todos.find((t) => t.label === "自动发货失败")?.value ?? 0,
                       href: "/admin/orders?attention=auto_delivery_failed",
                       tone: "red" as const,
                     },
                     {
                       label: "交付库存不足",
                       desc: "订单缺货阻断履约",
-                      value: data?.todos.find((t) => t.label === "库存不足订单")?.value ?? fastSummary?.todos.inventoryShortage ?? 0,
+                      value: fastSummary?.todos.inventoryShortage ?? data?.todos.find((t) => t.label === "库存不足订单")?.value ?? 0,
                       href: "/admin/orders?attention=inventory_shortage",
                       tone: "red" as const,
                     },
@@ -1823,7 +1800,7 @@ export default function AdminDashboardPage() {
                     {
                       label: "支付异常会话",
                       desc: "近30天超时/关闭会话（只读追踪）",
-                      value: data?.statusMetrics.find((m) => m.label === "支付异常")?.value ?? fastSummary?.todos.paymentExceptionSessions ?? 0,
+                      value: fastSummary?.todos.paymentExceptionSessions ?? data?.statusMetrics.find((m) => m.label === "支付异常")?.value ?? 0,
                       href: "/admin/payments?view=exceptions",
                       tone: "slate" as const,
                       actionText: "查看记录",
@@ -1831,7 +1808,7 @@ export default function AdminDashboardPage() {
                     {
                       label: "支付回调失败",
                       desc: "近30天异步通知失败日志（只读追踪）",
-                      value: data?.todos.find((t) => t.label === "支付回调失败")?.value ?? fastSummary?.todos.callbackFailed ?? 0,
+                      value: fastSummary?.todos.callbackFailed ?? data?.todos.find((t) => t.label === "支付回调失败")?.value ?? 0,
                       href: "/admin/payments?view=callbacks&attention=failed",
                       tone: "slate" as const,
                       actionText: "查看日志",
@@ -1839,7 +1816,7 @@ export default function AdminDashboardPage() {
                     {
                       label: "支付对账异常",
                       desc: "金额不一致或掉单，支持一键重查",
-                      value: data?.todos.find((t) => t.label === "对账异常")?.value ?? fastSummary?.todos.reconciliationFailed ?? 0,
+                      value: fastSummary?.todos.reconciliationFailed ?? data?.todos.find((t) => t.label === "对账异常")?.value ?? 0,
                       href: "/admin/payments?view=reconciliations&attention=failed",
                       tone: "orange" as const,
                       actionText: "去重查",
@@ -1847,7 +1824,7 @@ export default function AdminDashboardPage() {
                     {
                       label: "待处理充值",
                       desc: "需管理员人工审核入账",
-                      value: data?.todos.find((t) => t.label === "待处理充值")?.value ?? fastSummary?.todos.pendingRecharges ?? 0,
+                      value: fastSummary?.todos.pendingRecharges ?? data?.todos.find((t) => t.label === "待处理充值")?.value ?? 0,
                       href: "/admin/recharges?view=review",
                       tone: "orange" as const,
                       actionText: "去审核",

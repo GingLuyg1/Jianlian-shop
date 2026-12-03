@@ -1,7 +1,9 @@
 import "server-only";
 
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
+import { queueRechargeSuccessEmailBestEffort } from "@/lib/email/recharge-success";
 import { snpayProvider } from "@/lib/payments/providers/snpay";
+import { syncRechargeReferralCommissionSafe } from "@/lib/promotion/referral-commission-service";
 import {
   latePaymentFailure, pinLatePaymentContext, validateLatePaymentEvidence, validateLatePaymentReason,
 } from "@/lib/recharges/snpay-late-payment-policy.mjs";
@@ -52,5 +54,9 @@ export async function approveSnpayLatePayment(input: Input) {
   if (rpcError || data?.ok !== true || ![true, false].includes(data?.idempotent)) {
     throw latePaymentFailure("LATE_PAYMENT_RPC_OUTCOME_REQUIRES_RECONCILIATION");
   }
+  await Promise.allSettled([
+    queueRechargeSuccessEmailBestEffort(recharge.id, "snpay_late_payment"),
+    syncRechargeReferralCommissionSafe(service, recharge.id),
+  ]);
   return { idempotent: data.idempotent as boolean, evidence, reason };
 }

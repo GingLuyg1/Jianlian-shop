@@ -45,9 +45,11 @@ const RakutenMobileProductDetails = dynamic(() => import("@/components/products/
 const TMobileProductDetails = dynamic(() => import("@/components/products/details/TMobileProductDetails"));
 const UltraMobileProductDetails = dynamic(() => import("@/components/products/details/UltraMobileProductDetails"));
 const VodafoneSimProductDetails = dynamic(() => import("@/components/products/details/VodafoneSimProductDetails"));
-import { isAppleGiftCardProduct } from "@/components/products/details/AppleGiftCardProductDetails";
+import {
+  isAppleGiftCardProduct,
+  isSimTopupServiceProduct,
+} from "@/lib/products/detail-matchers";
 import { resolveGiftCardBrand } from "@/components/products/details/gift-card-brand-catalog";
-import { isSimTopupServiceProduct } from "@/components/products/details/SimTopupServiceProductDetails";
 import OptionLoadingSpinner from "@/components/ui/OptionLoadingSpinner";
 import { publicMainPanelHeightClassName } from "@/components/layout/public-content";
 import { getPublicStockDisplay } from "@/lib/products/delivery-and-stock";
