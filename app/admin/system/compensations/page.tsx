@@ -177,7 +177,7 @@ export default function AdminCompensationsPage() {
                 <tr>
                   <th className="px-3 py-2">业务</th>
                   <th className="px-3 py-2">编号</th>
-                  <th className="px-3 py-2">操作</th>
+                  <th className="px-3 py-2">补偿动作</th>
                   <th className="px-3 py-2">失败步骤</th>
                   <th className="px-3 py-2">状态</th>
                   <th className="px-3 py-2">错误</th>

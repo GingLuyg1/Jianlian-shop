@@ -1,5 +1,5 @@
 "use client";
-import { statusLabel as adminUnknownStatusLabel } from '@/lib/admin/display-labels';
+import { detailLabel, statusLabel as adminUnknownStatusLabel } from '@/lib/admin/display-labels';
 
 
 import Link from "next/link";
@@ -135,13 +135,25 @@ function RecordList({ rows, columns }: { rows: Row[]; columns: [string, string][
 }
 function Timeline({ rows }: { rows: Row[] }) {
   if (!rows.length) return <AdminEmptyState title="暂无记录" className="min-h-[160px]" />;
-  return <ol className="mx-5 mb-5 list-none p-0">{rows.map((row, index) => <li key={String(row.id ?? index)} className="relative border-l border-[var(--admin-v2-border)] pb-6 pl-5 last:border-transparent last:pb-0"><span className="absolute -left-1 top-1.5 h-2 w-2 rounded-full bg-[var(--admin-v2-primary)]" aria-hidden="true" /><h3 className="text-sm font-semibold leading-[22px]">{safeText(row.eventType)}</h3><time className="text-xs leading-[18px] text-[var(--admin-v2-text-muted)]">{formatDate(typeof row.createdAt === "string" ? row.createdAt : null)}</time><p className="mt-2 text-sm text-[var(--admin-v2-text-secondary)]">{safeText(row.actorType)}</p>{row.message ? <p className="mt-0.5 text-xs leading-[18px] text-[var(--admin-v2-text-muted)]">{safeText(row.message)}</p> : null}</li>)}</ol>;
+  return <ol className="mx-5 mb-5 list-none p-0">{rows.map((row, index) => <li key={String(row.id ?? index)} className="relative border-l border-[var(--admin-v2-border)] pb-6 pl-5 last:border-transparent last:pb-0"><span className="absolute -left-1 top-1.5 h-2 w-2 rounded-full bg-[var(--admin-v2-primary)]" aria-hidden="true" /><h3 className="text-sm font-semibold leading-[22px]">{privacyEventLabel(row.eventType)}</h3><time className="text-xs leading-[18px] text-[var(--admin-v2-text-muted)]">{formatDate(typeof row.createdAt === "string" ? row.createdAt : null)}</time><p className="mt-2 text-sm text-[var(--admin-v2-text-secondary)]">{detailLabel(row.actorType)}</p>{row.message ? <p className="mt-0.5 text-xs leading-[18px] text-[var(--admin-v2-text-muted)]">{safeText(row.message)}</p> : null}</li>)}</ol>;
 }
 function Notice({ children }: { children: React.ReactNode }) {
   return <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-800">{children}</div>;
 }
+function privacyEventLabel(value: unknown) {
+  const raw = safeText(value);
+  if (raw === "—") return raw;
+  const fromDetail = detailLabel(raw);
+  if (!fromDetail.endsWith("（系统类型）")) return fromDetail;
+  const fromStatus = adminUnknownStatusLabel(raw);
+  if (!fromStatus.endsWith("（未识别状态）")) return fromStatus;
+  return raw;
+}
 function renderValue(key: string, value: unknown) {
-  return /(?:At|_at)$/.test(key) ? formatDate(typeof value === "string" ? value : null) : safeText(value);
+  if (/(?:At|_at)$/.test(key)) return formatDate(typeof value === "string" ? value : null);
+  if (key === "action") return detailLabel(value);
+  if (key === "result") return adminUnknownStatusLabel(value);
+  return safeText(value);
 }
 function safeText(value: unknown) {
   if (value === null || value === undefined || value === "") return "—";

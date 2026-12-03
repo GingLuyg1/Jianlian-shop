@@ -1,5 +1,6 @@
 ﻿import { NextResponse } from "next/server";
 
+import { isSyntheticGuestEmail, resolveGuestContactEmailsByUserIds, sanitizeAdminEmail } from "@/lib/admin/guest-email";
 import { normalizeRiskError, number, requireRiskAdmin, text } from "@/lib/risk/admin-risk";
 import { sanitizePostgrestFilterTerm } from "@/lib/security/postgrest-sanitize";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -122,14 +123,27 @@ async function loadProfilesByIds(supabase: any, userIds: string[]): Promise<Map<
       .from("profiles")
       .select("id,email,display_name")
       .in("id", uniqueIds);
+    const guestUserIds: string[] = [];
     for (const row of (data ?? []) as Record<string, unknown>[]) {
       const id = text(row.id);
-      if (id) {
-        map.set(id, {
-          email: text(row.email),
-          displayName: text(row.display_name),
-        });
+      if (!id) continue;
+      const rawEmail = text(row.email);
+      if (isSyntheticGuestEmail(rawEmail)) {
+        guestUserIds.push(id);
       }
+      map.set(id, {
+        email: sanitizeAdminEmail(rawEmail),
+        displayName: text(row.display_name),
+      });
+    }
+    if (guestUserIds.length > 0) {
+      const resolvedGuests = await resolveGuestContactEmailsByUserIds(supabase, guestUserIds);
+      resolvedGuests.forEach((contactEmail, uid) => {
+        const existing = map.get(uid);
+        if (existing && !existing.email) {
+          existing.email = contactEmail;
+        }
+      });
     }
   } catch {
     // Non-blocking enrichment: still return risk events even if profile lookup fails.

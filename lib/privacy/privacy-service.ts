@@ -4,6 +4,7 @@ import { randomUUID } from "crypto";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 
 import { getAuditErrorMessage } from "@/lib/admin/audit-log-service";
+import { isSyntheticGuestEmail, sanitizeAdminEmail } from "@/lib/admin/guest-email";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const PRIVACY_REQUEST_STATUSES = ["requested", "verifying", "blocked", "approved", "processing", "completed", "cancelled", "failed"] as const;
@@ -160,12 +161,14 @@ export async function getDeletionBlockers(supabase: SupabaseClient, userId: stri
 
 export function normalizePrivacyRequest(row: Row) {
   const profile = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
+  const cleanEmail = sanitizeAdminEmail(profile?.email);
+  const isGuest = isSyntheticGuestEmail(profile?.email);
   return {
     id: String(row.id ?? ""),
     requestNo: String(row.request_no ?? ""),
     userId: String(row.user_id ?? ""),
-    userEmail: text(profile?.email),
-    userLabel: text(profile?.display_name) ?? maskEmail(profile?.email),
+    userEmail: cleanEmail,
+    userLabel: text(profile?.display_name) ?? (cleanEmail ? maskEmail(cleanEmail) : isGuest ? "游客（未绑定邮箱）" : "—"),
     requestType: String(row.request_type ?? ""),
     status: String(row.status ?? "requested"),
     blockReasons: Array.isArray(row.block_reasons) ? row.block_reasons : [],

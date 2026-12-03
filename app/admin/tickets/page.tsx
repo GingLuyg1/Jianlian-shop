@@ -247,26 +247,36 @@ export default function AdminTicketsPage() {
     }
   };
 
-  // 上传图片或文件附件
+  // 上传图片或文件附件（与服务端允许类型保持一致：PNG/JPG/WEBP/GIF/PDF/TXT）
   const handleAttachmentFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files) return;
+    const allowedImageMimes = new Set(["image/png", "image/jpeg", "image/jpg", "image/webp", "image/gif"]);
+    const allowedFileMimes = new Set(["application/pdf", "text/plain"]);
     Array.from(files).forEach((file) => {
       if (file.size > 5 * 1024 * 1024) {
         toast.error(`附件 ${file.name} 超过 5MB 限制`);
+        return;
+      }
+      const mime = (file.type || "").toLowerCase();
+      const lowerName = file.name.toLowerCase();
+      const isAllowedImage = allowedImageMimes.has(mime);
+      const isAllowedDoc = allowedFileMimes.has(mime) || (!mime && (lowerName.endsWith(".pdf") || lowerName.endsWith(".txt")));
+      if (!isAllowedImage && !isAllowedDoc) {
+        toast.error(`不支持的附件类型：${file.name}（仅支持 PNG/JPG/WEBP/GIF 图片及 PDF、TXT 文件）`);
         return;
       }
       const reader = new FileReader();
       reader.onload = (event) => {
         const base64 = event.target?.result as string;
         if (!base64) return;
-        if (file.type.startsWith("image/")) {
+        if (isAllowedImage) {
           setReplyImages((prev) => (prev.length < 6 ? [...prev, base64] : prev));
           toast.success(`已添加图片：${file.name}`);
         } else {
           setReplyAttachments((prev) =>
             prev.length < 6
-              ? [...prev, { name: file.name, url: base64, mimeType: file.type || "application/octet-stream", size: file.size }]
+              ? [...prev, { name: file.name, url: base64, mimeType: mime || (lowerName.endsWith(".pdf") ? "application/pdf" : "text/plain"), size: file.size }]
               : prev
           );
           toast.success(`已添加文件附件：${file.name}`);
@@ -842,7 +852,7 @@ export default function AdminTicketsPage() {
                           <input
                             type="file"
                             multiple
-                            accept="image/*,.pdf,.txt,.csv,.zip,.json,.doc,.docx,.xls,.xlsx"
+                            accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.txt"
                             onChange={handleAttachmentFiles}
                             className="hidden"
                           />

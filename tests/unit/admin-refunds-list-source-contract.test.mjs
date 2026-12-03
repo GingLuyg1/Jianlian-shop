@@ -8,7 +8,7 @@ const route = readFileSync(join(process.cwd(), "app/api/admin/refunds/route.ts")
 test("admin refund list embeds only the valid order relation", () => {
   const mainSelect = route.match(/\.from\("refund_requests"\)\s*\.select\("\*,orders\([^\n]+/)?.[0] ?? "";
 
-  assert.match(mainSelect, /orders\(order_no,total_amount,currency,status,payment_status,payment_method,delivery_type,created_at\)/);
+  assert.match(mainSelect, /orders\(order_no,customer_email,total_amount,currency,status,payment_status,payment_method,delivery_type,created_at\)/);
   assert.doesNotMatch(mainSelect, /profiles\(/);
 });
 
@@ -20,8 +20,9 @@ test("admin refund list loads current-page profiles by user id", () => {
 
 test("refund normalization tolerates a missing public profile", () => {
   assert.match(route, /function normalizeAdminRefund\(row: Row, profile: Row \| null\)/);
-  assert.match(route, /userEmail: String\(profile\?\.email \?\? ""\)/);
-  assert.match(route, /userLabel: maskEmail\(profile\?\.email\)/);
+  assert.match(route, /const resolvedEmail = pickPreferredEmail\(order\?\.customer_email, profile\?\.email\) \?\? "";/);
+  assert.match(route, /userEmail: resolvedEmail,/);
+  assert.match(route, /userLabel: resolvedEmail \? maskEmail\(resolvedEmail\) : "游客（未绑定邮箱）"/);
   assert.doesNotMatch(route, /row\.profiles/);
 });
 

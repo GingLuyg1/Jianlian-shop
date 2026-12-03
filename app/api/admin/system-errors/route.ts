@@ -12,6 +12,7 @@ export const dynamic = "force-dynamic";
 
 const validLevels = new Set(["debug", "info", "warn", "error", "critical"]);
 const validStatuses = new Set(["open", "investigating", "resolved", "ignored"]);
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function GET(request: Request) {
   const requestId = getRequestIdFromRequest(request, "errors");
@@ -36,8 +37,32 @@ export async function GET(request: Request) {
     if (status && validStatuses.has(status)) query = query.eq("status", status);
     if (category) query = query.eq("category", category.slice(0, 40));
     if (traceId) query = query.ilike("request_id", `%${escapeIlikePattern(traceId.slice(0, 120))}%`);
-    if (orderId) query = query.eq("order_id", orderId);
-    if (paymentId) query = query.eq("payment_id", paymentId);
+    if (orderId) {
+      if (UUID_PATTERN.test(orderId)) {
+        query = query.eq("order_id", orderId);
+      } else {
+        const { data: matchedOrders, error: orderLookupError } = await client
+          .from("orders")
+          .select("id")
+          .ilike("order_no", `%${escapeIlikePattern(orderId.slice(0, 120))}%`)
+          .limit(50);
+        if (orderLookupError) throw orderLookupError;
+        const matchedIds = (matchedOrders ?? [])
+          .map((row) => (typeof (row as { id?: unknown }).id === "string" ? String((row as { id: string }).id) : ""))
+          .filter(Boolean);
+        if (matchedIds.length === 0) {
+          return withRequestIdHeader(NextResponse.json({ success: true, events: [], count: 0, page, pageSize, request_id: requestId }, { headers: { "Cache-Control": "no-store" } }), requestId);
+        }
+        query = query.in("order_id", matchedIds);
+      }
+    }
+    if (paymentId) {
+      if (UUID_PATTERN.test(paymentId)) {
+        query = query.eq("payment_id", paymentId);
+      } else {
+        return withRequestIdHeader(NextResponse.json({ success: true, events: [], count: 0, page, pageSize, request_id: requestId }, { headers: { "Cache-Control": "no-store" } }), requestId);
+      }
+    }
     if (startAt) query = query.gte("last_seen_at", startAt);
     if (endAt) query = query.lte("last_seen_at", endAt);
     const { data, error, count } = await query;

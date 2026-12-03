@@ -235,7 +235,7 @@ export default function AdminReconciliationPanel({ attention, onAttentionChange 
                   <Td mono>{row.reconciliation_no}</Td>
                   <Td mono>{row.payment_session_id ?? "—"}</Td>
                   <Td mono>{row.business_id ?? "—"}</Td>
-                  <Td>{row.channel_code ?? "—"}</Td>
+                  <Td>{row.channel_code ? statusLabel(row.channel_code) : "—"}</Td>
                   <Td>{statusLabel(row.local_status)}</Td>
                   <Td>{statusLabel(row.provider_status)}</Td>
                   <Td>{formatMoney(row.local_amount, row.currency)}</Td>
@@ -423,10 +423,10 @@ function ReconciliationDrawer({
                 </div>
               ) : null}
               <DetailGroup title="本地支付信息" rows={[["业务类型", item.business_type === "recharge" ? "账户充值" : "商品订单"], ["支付会话", item.payment_session_id ?? "—"], ["业务单号", item.business_id ?? "—"], ["本地状态", statusLabel(item.local_status)], ["本地金额", formatMoney(item.local_amount, item.currency)]]} />
-              <DetailGroup title="渠道查询摘要" rows={[["渠道", item.channel_code ?? "—"], ["支付平台", item.provider ?? "—"], ["渠道状态", statusLabel(item.provider_status)], ["渠道交易号", item.provider_trade_no ? "已脱敏保存" : "—"]]} />
+              <DetailGroup title="渠道查询摘要" rows={[["渠道", item.channel_code ? statusLabel(item.channel_code) : "—"], ["支付平台", item.provider ? statusLabel(item.provider) : "—"], ["渠道状态", statusLabel(item.provider_status)], ["渠道交易号", item.provider_trade_no ? "已脱敏保存" : "—"]]} />
               <DetailGroup title="状态对比" rows={[["结果", getReconciliationResultLabel(item.result)], ["差异类型", getDifferenceTypeLabel(item.difference_type)], ["风险等级", getRiskLevelLabel(item.risk_level)]]} />
               <DetailGroup title="金额对比" rows={[["本地金额", formatMoney(item.local_amount, item.currency)], ["渠道金额", item.provider_amount === null ? "—" : formatMoney(item.provider_amount, item.currency)], ["币种", item.currency]]} />
-              <DetailGroup title="恢复动作" rows={[["动作", item.recovery_action ?? "—"], ["状态", item.recovery_status ? statusLabel(item.recovery_status) : "—"], ["说明", item.recovery_error ?? "—"]]} />
+              <DetailGroup title="恢复动作" rows={[["动作", item.recovery_action ? statusLabel(item.recovery_action) : "—"], ["状态", item.recovery_status ? statusLabel(item.recovery_status) : "—"], ["说明", item.recovery_error ?? "—"]]} />
               <DetailGroup title="错误信息" rows={[["错误代码", item.error_code ?? "—"], ["错误摘要", item.error_message ?? "—"]]} />
               <DetailGroup title="处理时间线" rows={[["检查时间", formatDate(item.checked_at)], ["解决时间", formatDate(item.resolved_at)], ["解决说明", item.resolution ?? "—"]]} />
             </div>

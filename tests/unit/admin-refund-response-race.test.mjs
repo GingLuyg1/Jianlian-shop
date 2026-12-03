@@ -23,10 +23,11 @@ test('actual refund loader ignores a slow old response after a fast filter switc
 test('actual global inventory search returns import_status and no card content',async()=>{
   const search=loadTs('lib/admin/global-search.ts',{
     '@/lib/admin/display-labels':loadTs('lib/admin/display-labels.ts',{}),
+    '@/lib/admin/guest-email':loadTs('lib/admin/guest-email.ts',{}),
     '@/lib/business/business-ids':{normalizeBusinessKeyword:v=>v,isUuid:()=>false,isLikelyBusinessNo:()=>false},
     '@/lib/security/postgrest-sanitize':loadTs('lib/security/postgrest-sanitize.ts',{}),
   });
-  const c={from(table){const q={select(columns){if(table==='digital_inventory_batches')assert.equal(columns,'id,batch_no,batch_name,import_status,total_count,available_count,created_at');return q;},or(){return q;},order(){return q;},limit(){return q;},in(){return q;},
+  const c={from(table){const q={select(columns){if(table==='digital_inventory_batches')assert.equal(columns,'id,batch_no,batch_name,import_status,total_count,available_count,created_at');return q;},or(){return q;},not(){return q;},order(){return q;},limit(){return q;},in(){return q;},
     then(ok,bad){return Promise.resolve({data:table==='digital_inventory_batches'?[{id:'x',batch_no:'B_TEST',import_status:'completed',available_count:0,total_count:2}]:[],error:null}).then(ok,bad);}};return q;}};
   const result=await search.runAdminGlobalSearch(c,'B_TEST');const inventory=result.groups.find(g=>g.group==='inventory');
   assert.equal(inventory.results[0].status,'completed');assert.equal(inventory.results[0].subtitle,'可用 0 / 总计 2');assert.equal(inventory.error,undefined);

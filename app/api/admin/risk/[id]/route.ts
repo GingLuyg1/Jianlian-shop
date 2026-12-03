@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
+import { isSyntheticGuestEmail, resolveGuestContactEmailsByUserIds, sanitizeAdminEmail } from "@/lib/admin/guest-email";
 import { isValidRiskEventId, normalizeRiskError, number, requireRiskAdmin, text } from "@/lib/risk/admin-risk";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
@@ -21,8 +22,14 @@ async function loadUserProfile(supabase: any, userId: string | null): Promise<Pr
       .eq("id", userId)
       .maybeSingle();
     if (!data) return null;
+    const rawEmail = text((data as Record<string, unknown>).email);
+    let cleanEmail = sanitizeAdminEmail(rawEmail);
+    if (!cleanEmail && isSyntheticGuestEmail(rawEmail)) {
+      const resolved = await resolveGuestContactEmailsByUserIds(reader, [userId]);
+      cleanEmail = resolved.get(userId) ?? null;
+    }
     return {
-      email: text((data as Record<string, unknown>).email),
+      email: cleanEmail,
       displayName: text((data as Record<string, unknown>).display_name),
     };
   } catch {

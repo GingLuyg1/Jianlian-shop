@@ -102,11 +102,18 @@ export default function AdminRefundsPage() {
 
   useEffect(() => {
     const paramQ = searchParams.get("search") ?? searchParams.get("q");
+    const paramStatus = searchParams.get("status");
+    let changed = false;
     if (paramQ !== null && paramQ !== query) {
       setQuery(paramQ);
       setDebouncedQuery(paramQ);
-      setPage(1);
+      changed = true;
     }
+    if (paramStatus !== null && paramStatus !== status) {
+      setStatus(paramStatus);
+      changed = true;
+    }
+    if (changed) setPage(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
 
@@ -290,8 +297,8 @@ export default function AdminRefundsPage() {
                   <Td>{row.userLabel || row.userEmail || "-"}</Td>
                   <Td>{formatMoney(row.requestedAmount, row.currency)}</Td>
                   <Td>{row.approvedAmount == null ? "-" : formatMoney(row.approvedAmount, row.currency)}</Td>
-                  <Td>{REFUND_METHOD_LABELS[row.refundMethod as keyof typeof REFUND_METHOD_LABELS] ?? row.refundMethod}</Td>
-                  <Td className="max-w-[180px] truncate" title={row.reasonDetail ?? row.reasonCode}>{row.reasonCode}</Td>
+                  <Td>{REFUND_METHOD_LABELS[row.refundMethod as keyof typeof REFUND_METHOD_LABELS] ?? adminUnknownStatusLabel(row.refundMethod)}</Td>
+                  <Td className="max-w-[180px] truncate" title={row.reasonDetail ?? adminUnknownStatusLabel(row.reasonCode)}>{adminUnknownStatusLabel(row.reasonCode)}</Td>
                   <Td>{row.deliveryDelivered ? "已交付" : "未交付"}</Td>
                   <Td><StatusBadge status={row.status} /></Td>
                   <Td>{formatDate(row.createdAt)}</Td>
@@ -331,8 +338,8 @@ export default function AdminRefundsPage() {
                   <Info label="原订单" value={selected.orderNo || "-"} />
                   <Info label="用户" value={selected.userEmail || selected.userLabel} />
                   <Info label="联系方式" value={selected.contactInfo ?? "-"} />
-                  <Info label="支付方式" value={selected.paymentMethod || "-"} />
-                  <Info label="退款方式" value={REFUND_METHOD_LABELS[selected.refundMethod as keyof typeof REFUND_METHOD_LABELS] ?? selected.refundMethod} />
+                  <Info label="支付方式" value={selected.paymentMethod && selected.paymentMethod !== "-" ? adminUnknownStatusLabel(selected.paymentMethod) : "-"} />
+                  <Info label="退款方式" value={REFUND_METHOD_LABELS[selected.refundMethod as keyof typeof REFUND_METHOD_LABELS] ?? adminUnknownStatusLabel(selected.refundMethod)} />
                   <Info label="申请金额" value={formatMoney(selected.requestedAmount, selected.currency)} />
                   <Info label="批准金额" value={selected.approvedAmount == null ? "-" : formatMoney(selected.approvedAmount, selected.currency)} />
                 </div>
@@ -340,7 +347,7 @@ export default function AdminRefundsPage() {
 
               <DetailSection title="原因与交付">
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <Info label="申请原因" value={selected.reasonCode} />
+                  <Info label="申请原因" value={adminUnknownStatusLabel(selected.reasonCode)} />
                   <Info label="交付状态" value={selected.deliveryDelivered ? "已有数字交付，禁止恢复库存" : "未交付或无交付记录"} />
                 </div>
                 <div className="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
@@ -352,7 +359,7 @@ export default function AdminRefundsPage() {
               <DetailSection title="状态与时间">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Info label="退款状态" value={<StatusBadge status={selected.status} />} />
-                  <Info label="渠道状态" value={selected.providerStatus ?? "-"} />
+                  <Info label="渠道状态" value={selected.providerStatus ? adminUnknownStatusLabel(selected.providerStatus) : "-"} />
                   <Info label="渠道退款参考号" value={selected.providerRefundId ?? "-"} />
                   <Info label="申请时间" value={formatDate(selected.createdAt)} />
                   <Info label="审核时间" value={formatDate(selected.reviewedAt)} />

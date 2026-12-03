@@ -44,6 +44,22 @@ const COPYABLE_QUEUE_KEYS = new Set(['order_item_id', 'request_id', 'provider_or
 const SUPPLIER_BADGE_CLASS: Record<string, string> = {
   bitrefill: 'bg-indigo-50 text-indigo-700 border-indigo-200',
   kuajingzy: 'bg-sky-50 text-sky-700 border-sky-200',
+  daju: 'bg-amber-50 text-amber-700 border-amber-200',
+  didipifa: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  xingxuan: 'bg-violet-50 text-violet-700 border-violet-200',
+};
+const SUPPLIER_ERROR_CODE_LABELS: Record<string, string> = {
+  REDACTED_ERROR: '上游错误（已脱敏）',
+  INSUFFICIENT_BALANCE: '上游账户余额不足',
+  OUT_OF_STOCK: '上游商品缺货',
+  INSUFFICIENT_STOCK: '上游库存不足',
+  SUPPLIER_TIMEOUT: '上游接口超时',
+  SUPPLIER_NETWORK_ERROR: '上游网络连接失败',
+  SUPPLIER_HTTP_ERROR: '上游接口返回错误',
+  SUPPLIER_AUTH_FAILED: '上游鉴权失败',
+  INVALID_BINDING: '上游绑定配置无效',
+  MISSING_INPUT: '缺少下单必填参数',
+  ORDER_NOT_FOUND: '上游未找到对应订单',
 };
 
 function value(v: unknown) { return v == null || v === '' ? '—' : typeof v === 'boolean' ? booleanLabel(v) : String(v); }
@@ -151,15 +167,13 @@ function displayValue(kind: Kind, key: string, row: Row) {
         </span>
       );
     }
-    if (key === 'attempt_count') {
-      return <span className="font-mono text-xs font-medium tabular-nums text-slate-700">{value(v)}</span>;
-    }
     if (key === 'last_error_code') {
       const s = String(v ?? '').trim();
       if (!s) return <span className="text-slate-400">—</span>;
+      const localized = SUPPLIER_ERROR_CODE_LABELS[s.toUpperCase()] ?? s;
       return (
-        <span title={s} className="inline-block max-w-[180px] truncate rounded bg-rose-50 px-1.5 py-0.5 font-mono text-[11px] text-rose-700">
-          {s}
+        <span title={s} className="inline-block max-w-[200px] truncate rounded bg-rose-50 px-1.5 py-0.5 text-[11px] text-rose-700">
+          {localized}
         </span>
       );
     }

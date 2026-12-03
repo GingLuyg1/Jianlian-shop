@@ -190,12 +190,43 @@ export default function AdminAuditLogsPage() {
     }
   }, [queryString]);
 
+  const didMountRef = useRef(false);
+  const lastReplacedQueryRef = useRef("");
+
   useEffect(() => {
+    const incoming = searchParams.toString();
+    if (!incoming || incoming === lastReplacedQueryRef.current) return;
+    const nextAdminEmail = searchParams.get("adminEmail") ?? "";
+    const nextAction = searchParams.get("action") ?? "";
+    const nextTargetId = searchParams.get("targetId") ?? "";
+    const nextRequestId = searchParams.get("requestId") ?? "";
+    const nextModule = searchParams.get("module") ?? "";
+    const nextResult = searchParams.get("result") ?? "";
+    const nextStartAt = searchParams.get("startAt") ?? "";
+    const nextEndAt = searchParams.get("endAt") ?? "";
+    const nextPage = Math.max(1, Number(searchParams.get("page") ?? "1") || 1);
+    setAdminEmail(nextAdminEmail);
+    setAction(nextAction);
+    setTargetId(nextTargetId);
+    setRequestId(nextRequestId);
+    setModuleFilter(nextModule);
+    setResultFilter(nextResult);
+    setStartAt(nextStartAt);
+    setEndAt(nextEndAt);
+    setPage(nextPage);
+  }, [searchParams]);
+
+  useEffect(() => {
+    lastReplacedQueryRef.current = queryString;
     router.replace(`${pathname}?${queryString}`, { scroll: false });
     loadLogs();
   }, [loadLogs, pathname, queryString, router]);
 
   useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
     setPage(1);
   }, [
     debouncedAction,

@@ -248,14 +248,15 @@ export default function AdminInventoryPage() {
     void loadData();
   }, [loadData]);
 
-  const openProductItems = useCallback(async (row: InventorySummary) => {
+  const openProductItems = useCallback(async (row: InventorySummary, statusOverride?: string) => {
+    const nextStatus = statusOverride ?? itemStatus;
     setSelectedProduct(row);
     setSelectedBatch(null);
     setDetailOpen(true);
     setItemsLoading(true);
     setItemRows([]);
     try {
-      const params = new URLSearchParams({ mode: "items", productId: row.product_id, status: itemStatus, page: "1", pageSize: "50" });
+      const params = new URLSearchParams({ mode: "items", productId: row.product_id, status: nextStatus, page: "1", pageSize: "50" });
       if (row.batch_no) params.set("batchNo", row.batch_no);
       const response = await fetch(`/api/admin/inventory?${params.toString()}`, { cache: "no-store" });
       const payload = await readJson<{ data: InventoryItem[] }>(response, "库存明细加载失败");
@@ -267,7 +268,8 @@ export default function AdminInventoryPage() {
     }
   }, [itemStatus]);
 
-  const openBatchItems = useCallback(async (row: InventoryBatch) => {
+  const openBatchItems = useCallback(async (row: InventoryBatch, statusOverride?: string) => {
+    const nextStatus = statusOverride ?? itemStatus;
     setSelectedBatch(row);
     setSelectedProduct({
       product_id: row.product_id,
@@ -285,7 +287,7 @@ export default function AdminInventoryPage() {
     setItemsLoading(true);
     setItemRows([]);
     try {
-      const params = new URLSearchParams({ mode: "items", productId: row.product_id, batchNo: row.batch_no, status: itemStatus, page: "1", pageSize: "50" });
+      const params = new URLSearchParams({ mode: "items", productId: row.product_id, batchNo: row.batch_no, status: nextStatus, page: "1", pageSize: "50" });
       const response = await fetch(`/api/admin/inventory?${params.toString()}`, { cache: "no-store" });
       const payload = await readJson<{ data: InventoryItem[] }>(response, "库存明细加载失败");
       setItemRows(payload.data ?? []);
@@ -623,7 +625,17 @@ export default function AdminInventoryPage() {
               </div>
             ) : null}
             <div className="flex items-center justify-between gap-3">
-              <Select value={itemStatus} onValueChange={setItemStatus}>
+              <Select
+                value={itemStatus}
+                onValueChange={(nextStatus) => {
+                  setItemStatus(nextStatus);
+                  if (selectedBatch) {
+                    void openBatchItems(selectedBatch, nextStatus);
+                  } else if (selectedProduct) {
+                    void openProductItems(selectedProduct, nextStatus);
+                  }
+                }}
+              >
                 <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {Object.entries(STATUS_LABELS).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}

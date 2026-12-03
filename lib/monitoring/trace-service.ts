@@ -24,10 +24,26 @@ export type RequestTracePayload = {
   moduleErrors: Record<string, string>;
 };
 
-async function safeTraceQuery<T>(label: string, fn: () => PromiseLike<{ data: T[] | null; error: unknown }>) {
+function isOptionalTableMissing(error: unknown) {
+  const err = error as { code?: unknown; message?: unknown } | null;
+  const code = String(err?.code ?? "");
+  const message = String(err?.message ?? "");
+  return ["PGRST205", "42P01"].includes(code) || /Could not find the table|does not exist|schema cache/i.test(message);
+}
+
+async function safeTraceQuery<T>(
+  label: string,
+  fn: () => PromiseLike<{ data: T[] | null; error: unknown }>,
+  options?: { optional?: boolean },
+) {
   try {
     const { data, error } = await fn();
-    if (error) return { rows: [] as T[], error: `${label} 读取失败` };
+    if (error) {
+      if (options?.optional && isOptionalTableMissing(error)) {
+        return { rows: [] as T[] };
+      }
+      return { rows: [] as T[], error: `${label} 读取失败` };
+    }
     return { rows: data ?? [] };
   } catch {
     return { rows: [] as T[], error: `${label} 读取失败` };
@@ -90,14 +106,21 @@ export async function loadRequestTrace(client: SupabaseClient, requestId: string
     });
   }
 
-  const optionalTables: Array<TraceEvent["source"]> = ["payment_events", "order_events", "inventory_events"];
-  for (const table of optionalTables) {
-    const result = await safeTraceQuery<Record<string, unknown>>(table, () =>
-      client
-        .from(table)
-        .select("id,event_type,status,summary,request_id,metadata,created_at")
-        .eq("request_id", requestId)
-        .order("created_at", { ascending: true })
+  const optionalTables: Array<{ table: TraceEvent["source"]; label: string }> = [
+    { table: "payment_events", label: "支付事件" },
+    { table: "order_events", label: "订单事件" },
+    { table: "inventory_events", label: "库存事件" },
+  ];
+  for (const { table, label } of optionalTables) {
+    const result = await safeTraceQuery<Record<string, unknown>>(
+      label,
+      () =>
+        client
+          .from(table)
+          .select("id,event_type,status,summary,request_id,metadata,created_at")
+          .eq("request_id", requestId)
+          .order("created_at", { ascending: true }),
+      { optional: true },
     );
     if (result.error) moduleErrors[table] = result.error;
     for (const row of result.rows) {

@@ -26,7 +26,7 @@ const orderSelect = `
   fulfillment_status,paid_at,processed_at,completed_at,cancelled_at,created_at,updated_at,
   order_items(*),
   order_status_logs(*),
-  order_deliveries(id,order_id,order_item_id,delivery_type,delivery_status,delivered_at,created_at,updated_at)
+  order_deliveries(id,order_id,order_item_id,delivery_type,delivery_status,failure_reason,delivery_note,delivered_at,created_at,updated_at)
 `;
 
 type Bep20SessionSummary = {

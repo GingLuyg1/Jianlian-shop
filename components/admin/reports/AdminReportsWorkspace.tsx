@@ -63,7 +63,9 @@ const EXPORT_GROUPS = [
 
 const CHANNEL_LABELS: Record<string, string> = {
   alipay: "支付宝",
+  alipay_invoice: "支付宝开票",
   wechat: "微信支付",
+  wechat_pay: "微信支付",
   usdt_bep20: "USDT-BEP20",
   usdt_trc20: "USDT-TRC20",
   balance: "余额支付",

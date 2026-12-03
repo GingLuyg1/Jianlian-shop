@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { businessTypeLabel, detailLabel, directionLabel, statusLabel } from "@/lib/admin/display-labels";
+import { isSyntheticGuestEmail, sanitizeAdminEmail } from "@/lib/admin/guest-email";
 import { isLikelyBusinessNo, isUuid, normalizeBusinessKeyword } from "@/lib/business/business-ids";
 import { sanitizePostgrestFilterTerm } from "@/lib/security/postgrest-sanitize";
 
@@ -63,7 +64,7 @@ function money(amount: unknown, currency: unknown = "CNY") {
 }
 
 function emailLabel(value: unknown) {
-  const email = text(value);
+  const email = sanitizeAdminEmail(value);
   if (!email) return null;
   const [name, domain] = email.split("@");
   if (!domain) return email.length > 8 ? `${email.slice(0, 4)}***${email.slice(-3)}` : email;
@@ -184,14 +185,18 @@ export async function runAdminGlobalSearch(
         .limit(8)
     ),
     isSuperAdmin
-      ? safeQuery<Record<string, unknown>>(() =>
-          supabase
+      ? safeQuery<Record<string, unknown>>(() => {
+          let query = supabase
             .from("profiles")
             .select("id,email,display_name,role,account_status,risk_status,created_at")
             .or(userQuery)
             .order("created_at", { ascending: false })
-            .limit(8)
-        )
+            .limit(8);
+          if (!isUuid(keyword)) {
+            query = query.not("email", "ilike", "%@guest.jianlian.shop");
+          }
+          return query;
+        })
       : Promise.resolve({ rows: [] as Record<string, unknown>[], error: undefined as string | undefined }),
     safeQuery<Record<string, unknown>>(() =>
       supabase
@@ -246,7 +251,7 @@ export async function runAdminGlobalSearch(
             amountLabel: money(row.payable_amount, row.currency),
             status: text(row.status),
             createdAt: text(row.created_at),
-            href: `/admin/payments?search=${encodeURIComponent(text(row.business_no) ?? no)}`,
+            href: `/admin/payments?search=${encodeURIComponent(text(row.business_no) ?? text(row.provider_order_no) ?? no)}`,
             exact: exactCandidate ? [row.session_no, row.provider_order_no, row.provider_transaction_id].some((v) => text(v)?.toLowerCase() === exactCandidate) : false,
           };
         }),
@@ -282,7 +287,7 @@ export async function runAdminGlobalSearch(
             typeLabel: "充值",
             businessNo: no,
             title: `充值 ${no}`,
-            subtitle: text(row.channel_name) ?? text(row.channel_code),
+            subtitle: text(row.channel_name) ?? (row.channel_code ? statusLabel(row.channel_code) : null),
             userLabel: emailLabel(row.user_email) ?? text(row.user_id),
             amountLabel: money(row.payable_amount ?? row.amount, row.currency),
             status: text(row.status),
@@ -392,20 +397,23 @@ export async function runAdminGlobalSearch(
             results: sortResults(
               userRows.rows.map((row) => {
                 const userId = String(row.id);
-                const email = text(row.email) ?? userId;
+                const rawEmail = text(row.email);
+                const isGuest = isSyntheticGuestEmail(rawEmail);
+                const cleanEmail = sanitizeAdminEmail(rawEmail);
+                const maskedEmail = emailLabel(cleanEmail);
                 return {
                   id: userId,
                   group: "users" as const,
                   typeLabel: "用户",
-                  businessNo: emailLabel(email) ?? userId,
-                  title: text(row.display_name) ?? emailLabel(email) ?? "用户",
+                  businessNo: maskedEmail ?? (isGuest ? "游客用户" : userId),
+                  title: text(row.display_name) ?? maskedEmail ?? (isGuest ? "游客用户" : "用户"),
                   subtitle: row.account_status ? statusLabel(row.account_status) : row.role ? detailLabel(row.role) : null,
-                  userLabel: emailLabel(email),
+                  userLabel: maskedEmail,
                   amountLabel: null,
                   status: text(row.risk_status),
                   createdAt: text(row.created_at),
                   href: `/admin/users/${encodeURIComponent(userId)}`,
-                  exact: keyword.includes("@") ? email.toLowerCase() === keyword.toLowerCase() : userId === keyword,
+                  exact: keyword.includes("@") ? (cleanEmail?.toLowerCase() === keyword.toLowerCase()) : userId === keyword,
                 };
               })
             ),

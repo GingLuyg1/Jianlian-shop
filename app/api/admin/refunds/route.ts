@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { requireApiSuperAdmin } from "@/lib/admin/api-auth";
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
+import { pickPreferredEmail } from "@/lib/admin/guest-email";
 import { boundedListInteger } from "@/lib/admin/list-pagination.mjs";
 import { maskEmail, normalizeRefundError } from "@/lib/refunds/refund-utils";
 import { escapeIlikePattern } from "@/lib/security/postgrest-sanitize";
@@ -52,20 +53,36 @@ function refundReadError(error: unknown) {
   return json({ error: message }, { status: 503 });
 }
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 async function findRefundIdsForSearch(supabase: SupabaseClient, q: string) {
   const pattern = `%${escapeIlikePattern(q)}%`;
-  const [refundMatches, orderMatches, profileMatches] = await Promise.all([
+  const isUuid = UUID_PATTERN.test(q);
+  const [refundMatches, orderMatches, orderEmailMatches, profileMatches, uuidRefundMatches] = await Promise.all([
     supabase.from("refund_requests").select("id").ilike("refund_no", pattern).limit(SEARCH_MATCH_LIMIT + 1),
     supabase.from("orders").select("id").ilike("order_no", pattern).limit(SEARCH_MATCH_LIMIT + 1),
+    supabase.from("orders").select("id").ilike("customer_email", pattern).limit(SEARCH_MATCH_LIMIT + 1),
     supabase.from("profiles").select("id").ilike("email", pattern).limit(SEARCH_MATCH_LIMIT + 1),
+    isUuid
+      ? supabase.from("refund_requests").select("id").or(`id.eq.${q},order_id.eq.${q},user_id.eq.${q}`).limit(SEARCH_MATCH_LIMIT + 1)
+      : Promise.resolve({ data: [] as Row[], error: null }),
   ]);
 
   if (refundMatches.error) throw refundMatches.error;
   if (orderMatches.error) throw orderMatches.error;
+  if (orderEmailMatches.error) throw orderEmailMatches.error;
   if (profileMatches.error) throw profileMatches.error;
+  if (uuidRefundMatches.error) throw uuidRefundMatches.error;
 
-  const directRefundIds = boundedRowIds(refundMatches.data as Row[] | null);
-  const orderIds = boundedRowIds(orderMatches.data as Row[] | null);
+  const directRefundIds = Array.from(new Set([
+    ...boundedRowIds(refundMatches.data as Row[] | null),
+    ...boundedRowIds(uuidRefundMatches.data as Row[] | null),
+  ]));
+  const orderIds = Array.from(new Set([
+    ...boundedRowIds(orderMatches.data as Row[] | null),
+    ...boundedRowIds(orderEmailMatches.data as Row[] | null),
+  ]));
+  if (orderIds.length > SEARCH_MATCH_LIMIT) throw new RefundSearchTooBroadError();
   const userIds = boundedRowIds(profileMatches.data as Row[] | null);
   const [orderRefundMatches, userRefundMatches] = await Promise.all([
     orderIds.length
@@ -129,7 +146,7 @@ export async function GET(request: Request) {
 
     let query = supabase
       .from("refund_requests")
-      .select("*,orders(order_no,total_amount,currency,status,payment_status,payment_method,delivery_type,created_at)", { count: "exact" })
+      .select("*,orders(order_no,customer_email,total_amount,currency,status,payment_status,payment_method,delivery_type,created_at)", { count: "exact" })
       .order("created_at", { ascending: false })
       .range(from, to);
 
@@ -170,13 +187,14 @@ function normalizeAdminRefund(row: Row, profile: Row | null) {
   const requested = money(row.requested_amount);
   const approved = row.approved_amount == null ? null : money(row.approved_amount);
   const createdAt = text(row.created_at);
+  const resolvedEmail = pickPreferredEmail(order?.customer_email, profile?.email) ?? "";
   return {
     id: String(row.id ?? ""),
     refundNo: String(row.refund_no ?? ""),
     orderNo: String(order?.order_no ?? ""),
     userId: String(row.user_id ?? ""),
-    userEmail: String(profile?.email ?? ""),
-    userLabel: maskEmail(profile?.email),
+    userEmail: resolvedEmail,
+    userLabel: resolvedEmail ? maskEmail(resolvedEmail) : "游客（未绑定邮箱）",
     requestedAmount: requested,
     approvedAmount: approved,
     currency: String(row.currency ?? order?.currency ?? "CNY"),

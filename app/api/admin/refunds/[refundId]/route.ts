@@ -14,7 +14,7 @@ type RouteContext = { params: Promise<{ refundId: string }> };
 type Row = Record<string, unknown>;
 
 const ADMIN_REFUND_DETAIL_SELECT = [
-  "id,refund_no,order_id,user_id,status,reason_code,reason_detail,requested_amount,approved_amount,currency,refund_method,review_note,user_visible_note,provider_refund_id,reviewed_by,reviewed_at,refunded_at,created_at,updated_at",
+  "id,refund_no,order_id,user_id,status,reason_code,reason_detail,requested_amount,approved_amount,currency,refund_method,review_note,user_visible_note,provider_refund_id,reviewed_by,reviewed_at,completed_at,failed_at,created_at,updated_at",
   "orders(id,order_no,status,payment_status,fulfillment_status,payment_method,total_amount,currency,customer_email,created_at,paid_at,order_items(id,product_id,product_name,sku_title,sku_code,quantity,unit_price,line_total,delivery_type,delivery_status))",
   "profiles(email,display_name)",
   "refund_status_logs(id,from_status,to_status,action,note,operator_id,created_at)",

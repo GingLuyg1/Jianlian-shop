@@ -1,5 +1,5 @@
 "use client";
-import { statusLabel, businessTypeLabel } from '@/lib/admin/display-labels';
+import { statusLabel, businessTypeLabel, detailLabel } from '@/lib/admin/display-labels';
 
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -50,13 +50,32 @@ export default function AdminRequestTracePage() {
         {error ? <AdminErrorState description={error} onRetry={() => void load()} /> : loading ? <AdminTableSkeleton rows={6} /> : payload ? <div className="space-y-4 pb-4">
           <AdminSection title="请求摘要" description="跨异常、审计与业务事件的只读链路"><AdminInfoGrid columns={3}><AdminInfoItem label="请求追踪编号" value={payload.requestId} mono /><AdminInfoItem label="事件数量" value={String(payload.events.length)} className="tabular-nums" /><AdminInfoItem label="数据源告警" value={String(Object.keys(payload.moduleErrors).length)} className="tabular-nums" /></AdminInfoGrid></AdminSection>
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
-            <AdminSection title="链路事件" description="按现有数据源返回顺序展示">{payload.events.length ? <AdminTimeline items={payload.events.map((event) => ({ id: event.id, title: event.title, time: `${formatDate(event.occurredAt)} · ${event.source}`, actor: <span className="flex flex-wrap items-center gap-2"><AdminStatusBadge tone={statusTone(event.status)}>{statusLabel(event.status)}</AdminStatusBadge><span>{businessTypeLabel(event.businessType)}{event.businessId ? ` · ${event.businessId}` : ""}</span></span>, message: <span className="block space-y-1"><span className="block">{event.summary}</span><span className="block font-mono">{event.route || "—"} · {event.errorCode || "无错误代码"}</span><span className="block font-mono">{compactJson(event.metadata)}</span></span> }))} /> : <AdminEmptyState title="暂无链路记录" description="该请求追踪编号在现有异常、审计和业务事件数据源中没有记录。" />}</AdminSection>
-            <aside><AdminSection title="数据源读取状态" description="部分模块不可用时仍保留其余链路结果">{Object.keys(payload.moduleErrors).length ? <div className="space-y-2 px-4 pb-4 text-sm text-[var(--admin-v2-warning-foreground)] sm:px-5 sm:pb-5">{Object.entries(payload.moduleErrors).map(([module, message]) => <div key={module} className="break-words rounded-[var(--admin-v2-control-radius)] bg-[var(--admin-v2-warning-background)] p-3"><span className="font-medium">{module}</span><span className="mt-1 block text-xs">{message}</span></div>)}</div> : <AdminEmptyState title="全部数据源读取正常" className="min-h-[140px]" />}</AdminSection></aside>
+            <AdminSection title="链路事件" description="按现有数据源返回顺序展示">{payload.events.length ? <AdminTimeline items={payload.events.map((event) => ({ id: event.id, title: event.source === "admin_audit_logs" ? detailLabel(event.title) : event.title, time: `${formatDate(event.occurredAt)} · ${traceSourceLabel(event.source)}`, actor: <span className="flex flex-wrap items-center gap-2"><AdminStatusBadge tone={statusTone(event.status)}>{statusLabel(event.status)}</AdminStatusBadge><span>{traceBusinessLabel(event.businessType)}{event.businessId ? ` · ${event.businessId}` : ""}</span></span>, message: <span className="block space-y-1"><span className="block">{event.summary}</span><span className="block font-mono">{event.route || "—"} · {event.errorCode || "无错误代码"}</span><span className="block font-mono">{compactJson(event.metadata)}</span></span> }))} /> : <AdminEmptyState title="暂无链路记录" description="该请求追踪编号在现有异常、审计和业务事件数据源中没有记录。" />}</AdminSection>
+            <aside><AdminSection title="数据源读取状态" description="部分模块不可用时仍保留其余链路结果">{Object.keys(payload.moduleErrors).length ? <div className="space-y-2 px-4 pb-4 text-sm text-[var(--admin-v2-warning-foreground)] sm:px-5 sm:pb-5">{Object.entries(payload.moduleErrors).map(([module, message]) => <div key={module} className="break-words rounded-[var(--admin-v2-control-radius)] bg-[var(--admin-v2-warning-background)] p-3"><span className="font-medium">{traceSourceLabel(module)}</span><span className="mt-1 block text-xs">{message}</span></div>)}</div> : <AdminEmptyState title="全部数据源读取正常" className="min-h-[140px]" />}</AdminSection></aside>
           </div>
         </div> : <AdminEmptyState title="暂无链路记录" />}
       </div>
     </AdminPageShell>
   );
+}
+
+const TRACE_SOURCE_LABELS: Record<string, string> = {
+  system_error_events: "异常事件",
+  admin_audit_logs: "管理员审计日志",
+  payment_events: "支付事件",
+  order_events: "订单事件",
+  inventory_events: "库存事件",
+};
+
+function traceSourceLabel(source: string) {
+  return TRACE_SOURCE_LABELS[source] ?? statusLabel(source);
+}
+
+function traceBusinessLabel(value: string | null) {
+  if (!value) return "—";
+  const mapped = statusLabel(value);
+  if (!mapped.endsWith("（未识别状态）")) return mapped;
+  return businessTypeLabel(value);
 }
 
 function formatDate(value: string | null) { if (!value) return "—"; const date = new Date(value); return Number.isNaN(date.getTime()) ? value : date.toLocaleString("zh-CN", { hour12: false }); }

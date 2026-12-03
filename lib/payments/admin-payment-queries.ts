@@ -1,4 +1,5 @@
-﻿import type { AdminPaymentRecord, PaymentBusinessType, UnifiedPaymentStatus } from "./admin-payment-types";
+﻿import { sanitizeAdminEmail } from "@/lib/admin/guest-email";
+import type { AdminPaymentRecord, PaymentBusinessType, UnifiedPaymentStatus } from "./admin-payment-types";
 import { normalizeUnifiedPaymentStatus } from "./admin-payment-types";
 
 export type PaymentListFilters = {
@@ -74,6 +75,7 @@ export const adminRechargeSelect = `
   review_mode,
   status,
   provider_trade_no,
+  transaction_reference,
   paid_at,
   callback_status,
   exception_type,
@@ -116,11 +118,13 @@ export function normalizeOrderPaymentRow(row: AnyRow): AdminPaymentRecord {
   return {
     id: String(row.id ?? ""),
     source: "order_payments",
+    user_id: stringOrNull(row.user_id),
+    order_id: stringOrNull(row.order_id),
     fulfillment_status: stringOrNull(order?.fulfillment_status),
     payment_no: String(row.payment_no ?? ""),
     business_type: "order",
     business_no: stringOrNull(order?.order_no),
-    user_email: stringOrNull(order?.customer_email),
+    user_email: sanitizeAdminEmail(order?.customer_email),
     channel,
     network: stringOrNull(row.network),
     business_amount: businessAmount,
@@ -132,6 +136,7 @@ export function normalizeOrderPaymentRow(row: AnyRow): AdminPaymentRecord {
     received_currency: receivedCurrency,
     platform_net_amount: Math.max(receivedAmount - feeAmount, 0),
     status: normalizeUnifiedPaymentStatus(row.status === "submitted" || row.status === "under_review" ? "processing" : row.status),
+    raw_status: stringOrNull(row.status),
     provider_trade_no: stringOrNull(row.provider_trade_no),
     payment_session_no: stringOrNull(row.payment_session_no ?? row.session_no),
     transaction_reference: stringOrNull(row.transaction_reference),
@@ -163,11 +168,12 @@ export function normalizeRechargeRow(row: AnyRow): AdminPaymentRecord {
   return {
     id: String(row.id ?? ""),
     source: "account_recharges",
+    user_id: stringOrNull(row.user_id),
     provider: stringOrNull(row.provider),
     payment_no: String(row.recharge_no ?? ""),
     business_type: "recharge",
     business_no: String(row.recharge_no ?? ""),
-    user_email: stringOrNull(row.user_email),
+    user_email: sanitizeAdminEmail(row.user_email),
     channel: stringOrNull(row.channel_code ?? row.channel),
     network: stringOrNull(row.network),
     business_amount: businessAmount,
@@ -179,6 +185,7 @@ export function normalizeRechargeRow(row: AnyRow): AdminPaymentRecord {
     received_currency: receivedCurrency,
     platform_net_amount: Math.max(receivedAmount - feeAmount, 0),
     status: normalizeUnifiedPaymentStatus(row.status),
+    raw_status: stringOrNull(row.status),
     provider_trade_no: stringOrNull(row.provider_trade_no),
     payment_session_no: stringOrNull(row.payment_session_no ?? row.session_no),
     transaction_reference: stringOrNull(row.transaction_reference ?? row.submitted_tx_hash ?? row.tx_hash),
@@ -214,7 +221,7 @@ export function filterPaymentRecords(rows: AdminPaymentRecord[], filters: Paymen
     if (start !== null && new Date(row.created_at).getTime() < start) return false;
     if (end !== null && new Date(row.created_at).getTime() > end) return false;
     if (!search) return true;
-    return [row.id, row.payment_no, row.business_no, row.user_email, row.provider_trade_no, row.payment_session_no, row.transaction_reference]
+    return [row.id, row.user_id, row.order_id, row.payment_no, row.business_no, row.user_email, row.provider_trade_no, row.payment_session_no, row.transaction_reference]
       .filter(Boolean)
       .some((value) => String(value).toLowerCase().includes(search));
   });

@@ -296,9 +296,11 @@ export default function AdminSuppliersWorkspace() {
     if (!nextCursor || loadingMore) return;
     setLoadingMore(true);
     try {
+      const countryParam = activeSupplier.code === "bitrefill" ? `&country=${encodeURIComponent(country)}` : "";
       const url =
         `${activeSupplier.adminEndpoint}?resource=products` +
         (query.trim() ? `&q=${encodeURIComponent(query.trim())}` : "") +
+        countryParam +
         `&cursor=${encodeURIComponent(nextCursor)}`;
       const response = await fetch(url, { cache: "no-store" });
       const payload = await response.json().catch(() => ({}));
@@ -320,7 +322,7 @@ export default function AdminSuppliersWorkspace() {
     } finally {
       setLoadingMore(false);
     }
-  }, [activeSupplier.adminEndpoint, loadingMore, nextCursor, query]);
+  }, [activeSupplier.adminEndpoint, activeSupplier.code, country, loadingMore, nextCursor, query]);
 
   useEffect(() => {
     void checkConnection();

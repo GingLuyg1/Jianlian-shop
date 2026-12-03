@@ -151,7 +151,7 @@ export async function loadAdminOrderRelations(
     id: String(order.id),
     label: "订单",
     businessNo: orderNo,
-    summary: `订单状态 ${text(order.status) ?? "—"} / 支付 ${text(order.payment_status) ?? "—"}`,
+    summary: `订单状态 ${statusLabel(order.status)} / 支付 ${statusLabel(order.payment_status)}`,
     status: text(order.status),
     amount: money(order.total_amount, order.currency),
     createdAt: text(order.created_at),
@@ -417,7 +417,7 @@ export async function loadAdminOrderRelations(
     href: null,
   })), notificationResult.error));
   for (const notice of notificationResult.rows) {
-    addEvent(events, { source: "通知", title: "站内通知", summary: text(notice.title) ?? "站内通知", status: text(notice.status), occurredAt: text(notice.created_at) ?? "", href: null });
+    addEvent(events, { source: "通知", title: "站内通知", summary: text(notice.title) ?? "站内通知", status: text(notice.status) ?? (text(notice.read_at) ? "read" : "unread"), occurredAt: text(notice.created_at) ?? "", href: null });
   }
 
   const agreementRows = asArray<Record<string, unknown>>(evidenceResult.agreements);
@@ -478,14 +478,14 @@ export async function loadAdminOrderRelations(
       id: String(log.id),
       label: "审计记录",
       businessNo: text(log.request_id),
-      summary: `${text(log.module) ?? "system"} / ${text(log.action) ?? "操作"}`,
+      summary: `${statusLabel(text(log.module) ?? "system")} / ${detailLabel(text(log.action) ?? "操作")}`,
       status: text(log.result),
       amount: null,
       createdAt: text(log.created_at),
       href: text(log.request_id) ? `/admin/audit-logs?requestId=${encodeURIComponent(text(log.request_id)!)}` : "/admin/audit-logs",
     })), auditResult.error));
     for (const log of auditResult.rows) {
-      addEvent(events, { source: "管理员操作", title: text(log.action) ?? "管理员操作", summary: text(log.admin_email) ? `操作人 ${text(log.admin_email)}` : "管理员操作", status: text(log.result), occurredAt: text(log.created_at) ?? "", href: text(log.request_id) ? `/admin/audit-logs?requestId=${encodeURIComponent(text(log.request_id)!)}` : "/admin/audit-logs" });
+      addEvent(events, { source: "管理员操作", title: log.action ? detailLabel(log.action) : "管理员操作", summary: text(log.admin_email) ? `操作人 ${text(log.admin_email)}` : "管理员操作", status: text(log.result), occurredAt: text(log.created_at) ?? "", href: text(log.request_id) ? `/admin/audit-logs?requestId=${encodeURIComponent(text(log.request_id)!)}` : "/admin/audit-logs" });
     }
   }
 

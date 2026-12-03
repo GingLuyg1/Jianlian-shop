@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, RefreshCcw, Search, ShieldAlert, ShieldCheck } from "lucide-react";
 
 import AdminEmptyState from "@/components/admin/AdminEmptyState";
@@ -195,7 +195,13 @@ export default function AdminRiskPage() {
     void loadRisk();
   }, [loadRisk, pathname, queryString, router]);
 
+  const didMountRef = useRef(false);
+
   useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
     setPage(1);
   }, [businessType, debouncedSearch, endAt, level, sort, startAt, status]);
 
@@ -522,9 +528,10 @@ function shortId(value: string) {
 
 function businessHref(event: RiskEvent) {
   const search = encodeURIComponent(event.businessId ?? "");
-  if (event.businessType === "order") return `/admin/orders?search=${search}`;
+  if (event.businessType === "order" || event.businessType === "delivery") return `/admin/orders?search=${search}`;
   if (event.businessType === "payment") return `/admin/payments?search=${search}`;
   if (event.businessType === "recharge") return `/admin/recharges?search=${search}`;
+  if (event.businessType === "refund") return `/admin/refunds?search=${search}`;
   if (event.businessType === "account" || event.businessType === "login") {
     return event.userId ? `/admin/users/${encodeURIComponent(event.userId)}` : `/admin/users?search=${encodeURIComponent(event.businessId ?? "")}`;
   }

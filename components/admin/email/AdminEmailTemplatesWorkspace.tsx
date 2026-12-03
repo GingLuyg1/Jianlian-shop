@@ -281,7 +281,7 @@ export default function AdminEmailTemplatesWorkspace() {
         <AdminFilterBar className="flex flex-wrap">
           <select aria-label="模板代码" value={templateCode} onChange={(event) => { setTemplateCode(event.target.value); setPage(1); }} className="h-11 min-w-[220px] rounded-[var(--admin-v2-control-radius)] border border-[var(--admin-v2-border)] bg-[var(--admin-v2-surface)] px-3 text-sm sm:h-9">
             <option value="">全部模板代码</option>
-            {EMAIL_TEMPLATE_CODES.map((code) => <option key={code} value={code}>{code}</option>)}
+            {EMAIL_TEMPLATE_CODES.map((code) => <option key={code} value={code}>{adminUnknownStatusLabel(code)} ({code})</option>)}
           </select>
           <select aria-label="模板状态" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }} className="h-11 rounded-[var(--admin-v2-control-radius)] border border-[var(--admin-v2-border)] bg-[var(--admin-v2-surface)] px-3 text-sm sm:h-9">
             <option value="">全部状态</option>
@@ -307,7 +307,10 @@ export default function AdminEmailTemplatesWorkspace() {
                 <tbody className="divide-y divide-[var(--admin-v2-border)]">
                   {templates.map((template) => (
                     <tr key={template.id} className={adminListRowClass}>
-                      <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-950">{template.template_code}</td>
+                      <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-950">
+                        <div>{adminUnknownStatusLabel(template.template_code)}</div>
+                        <div className="font-mono text-xs font-normal text-slate-400">{template.template_code}</div>
+                      </td>
                       <td className="px-4 py-3">v{template.version}</td>
                       <td className="max-w-[220px] truncate px-4 py-3">{template.name || "—"}</td>
                       <td className="max-w-[320px] truncate px-4 py-3" title={template.subject_template}>{template.subject_template}</td>
@@ -330,14 +333,14 @@ export default function AdminEmailTemplatesWorkspace() {
       <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
         <SheetContent className="w-full overflow-y-auto sm:max-w-3xl">
           <SheetHeader>
-            <SheetTitle>{mode === "create" ? "新建模板版本" : selected ? `${selected.template_code} v${selected.version}` : "模板详情"}</SheetTitle>
+            <SheetTitle>{mode === "create" ? "新建模板版本" : selected ? `${adminUnknownStatusLabel(selected.template_code)} (${selected.template_code}) v${selected.version}` : "模板详情"}</SheetTitle>
             <SheetDescription>{mode === "create" ? "创建新的草稿版本，不会直接发布或发送邮件。" : selected?.status === "draft" ? "草稿可以编辑、保存后再发布。" : "已发布或归档模板仅供查看。"}</SheetDescription>
           </SheetHeader>
 
           {detailLoading ? <AdminTableSkeleton rows={6} className="mt-4" /> : (
             <div className="mt-5 space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2"><Label htmlFor="email-template-code">模板代码</Label>{mode === "create" ? <select id="email-template-code" value={editor.templateCode} onChange={(event) => setEditor((current) => ({ ...current, templateCode: event.target.value }))} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">{EMAIL_TEMPLATE_CODES.map((code) => <option key={code} value={code}>{code}</option>)}</select> : <Input id="email-template-code" value={editor.templateCode} disabled />}</div>
+                <div className="space-y-2"><Label htmlFor="email-template-code">模板代码</Label>{mode === "create" ? <select id="email-template-code" value={editor.templateCode} onChange={(event) => setEditor((current) => ({ ...current, templateCode: event.target.value }))} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">{EMAIL_TEMPLATE_CODES.map((code) => <option key={code} value={code}>{adminUnknownStatusLabel(code)} ({code})</option>)}</select> : <Input id="email-template-code" value={`${adminUnknownStatusLabel(editor.templateCode)} (${editor.templateCode})`} disabled />}</div>
                 <div className="space-y-2"><Label htmlFor="email-template-name">名称</Label><Input id="email-template-name" value={editor.name} disabled={!editable} onChange={(event) => setEditor((current) => ({ ...current, name: event.target.value }))} /></div>
               </div>
               {selected ? <div className="flex flex-wrap items-center gap-2"><TemplateStatusBadge status={selected.status} />{selected.is_current ? <Badge variant="secondary">当前发布版本</Badge> : null}<span className="text-xs text-slate-500">更新于 {formatTime(selected.updated_at ?? selected.published_at)}</span></div> : null}
@@ -348,12 +351,18 @@ export default function AdminEmailTemplatesWorkspace() {
 
               {mode === "detail" && selected?.status !== "archived" ? (
                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
-                  <Label htmlFor="email-action-reason">发布 / 归档原因</Label>
-                  <Textarea id="email-action-reason" rows={3} className="mt-2 bg-white" value={actionReason} onChange={(event) => setActionReason(event.target.value)} placeholder="必填；该原因会写入审计记录" />
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {selected?.status === "draft" ? <Button onClick={() => changeStatus("publish")} disabled={submitting || !actionReason.trim()}><Send className="mr-2 h-4 w-4" />发布模板</Button> : null}
-                    <Button variant="destructive" onClick={() => changeStatus("archive")} disabled={submitting || !actionReason.trim()}><Archive className="mr-2 h-4 w-4" />归档模板</Button>
-                  </div>
+                  {selected?.is_current ? (
+                    <p className="text-xs text-amber-800">当前正在生效的发布版本无法直接归档，请先新建并发布新版本替代后再归档此版本。</p>
+                  ) : (
+                    <>
+                      <Label htmlFor="email-action-reason">发布 / 归档原因</Label>
+                      <Textarea id="email-action-reason" rows={3} className="mt-2 bg-white" value={actionReason} onChange={(event) => setActionReason(event.target.value)} placeholder="必填；该原因会写入审计记录" />
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {selected?.status === "draft" ? <Button onClick={() => changeStatus("publish")} disabled={submitting || !actionReason.trim()}><Send className="mr-2 h-4 w-4" />发布模板</Button> : null}
+                        <Button variant="destructive" onClick={() => changeStatus("archive")} disabled={submitting || !actionReason.trim()}><Archive className="mr-2 h-4 w-4" />归档模板</Button>
+                      </div>
+                    </>
+                  )}
                 </div>
               ) : null}
             </div>

@@ -425,9 +425,10 @@ function shortId(value: string) {
 function businessHref(event: RiskDetail) {
   if (!event.businessId) return undefined;
   const search = encodeURIComponent(event.businessId);
-  if (event.businessType === "order") return `/admin/orders?search=${search}`;
+  if (event.businessType === "order" || event.businessType === "delivery") return `/admin/orders?search=${search}`;
   if (event.businessType === "payment") return `/admin/payments?search=${search}`;
   if (event.businessType === "recharge") return `/admin/recharges?search=${search}`;
+  if (event.businessType === "refund") return `/admin/refunds?search=${search}`;
   if ((event.businessType === "account" || event.businessType === "login") && event.userId) {
     return `/admin/users/${encodeURIComponent(event.userId)}`;
   }

@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { AlertTriangle, CheckCircle2, RefreshCw, ShieldAlert } from "lucide-react";
 
 import { AdminDetailDrawer } from "@/components/admin/v2/AdminDetail";
+import { AdminListPagination } from "@/components/admin/v2/AdminList";
 import { Button } from "@/components/ui/button";
 import { businessTypeLabel, statusLabel } from "@/lib/admin/display-labels";
 
@@ -64,14 +65,16 @@ export default function DataConsistencyClient() {
   const [severity, setSeverity] = useState("all");
   const [ruleCode, setRuleCode] = useState("all");
   const [status, setStatus] = useState("all");
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
   const [selected, setSelected] = useState<Issue | null>(null);
   const [note, setNote] = useState("");
   const [savingStatus, setSavingStatus] = useState(false);
 
   const query = useMemo(() => {
-    const params = new URLSearchParams({ severity, ruleCode, status, page: "1", pageSize: "20" });
+    const params = new URLSearchParams({ severity, ruleCode, status, page: String(page), pageSize: String(pageSize) });
     return params.toString();
-  }, [severity, ruleCode, status]);
+  }, [severity, ruleCode, status, page]);
 
   async function load() {
     setLoading(true);
@@ -166,18 +169,18 @@ export default function DataConsistencyClient() {
             <div className="font-semibold text-slate-900">异常列表</div>
             <div className="text-xs text-slate-500">当前结果 {state?.count ?? 0} 条</div>
           </div>
-          <select value={severity} onChange={(event) => setSeverity(event.target.value)} className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm">
+          <select value={severity} onChange={(event) => { setSeverity(event.target.value); setPage(1); }} className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm">
             <option value="all">全部等级</option>
             <option value="P0">P0</option>
             <option value="P1">P1</option>
             <option value="P2">P2</option>
             <option value="P3">P3</option>
           </select>
-          <select value={ruleCode} onChange={(event) => setRuleCode(event.target.value)} className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm">
+          <select value={ruleCode} onChange={(event) => { setRuleCode(event.target.value); setPage(1); }} className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm">
             <option value="all">全部规则</option>
-            {(state?.rules ?? []).map((rule) => <option key={rule.code} value={rule.code}>{rule.code}</option>)}
+            {(state?.rules ?? []).map((rule) => <option key={rule.code} value={rule.code}>{rule.code} · {rule.title}</option>)}
           </select>
-          <select value={status} onChange={(event) => setStatus(event.target.value)} className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm">
+          <select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }} className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm">
             <option value="all">全部状态</option>
             <option value="open">待处理</option>
             <option value="investigating">处理中</option>
@@ -249,10 +252,14 @@ export default function DataConsistencyClient() {
           </table>
         </div>
 
-        <div className="flex h-12 shrink-0 items-center justify-between border-t border-slate-200 px-4 text-sm text-slate-500">
-          <span>共 {state?.count ?? 0} 条</span>
-          <span>巡检只读，不会自动修改资金、支付、退款或库存数据。</span>
-        </div>
+        <AdminListPagination
+          summary={`共 ${state?.count ?? 0} 条 · 第 ${page} / ${Math.max(1, Math.ceil((state?.count ?? 0) / pageSize))} 页（巡检只读，不自动修改数据）`}
+          page={page}
+          totalPages={Math.max(1, Math.ceil((state?.count ?? 0) / pageSize))}
+          loading={loading}
+          onPrevious={() => setPage((value) => Math.max(1, value - 1))}
+          onNext={() => setPage((value) => Math.min(Math.max(1, Math.ceil((state?.count ?? 0) / pageSize)), value + 1))}
+        />
       </div>
 
       {selected ? (

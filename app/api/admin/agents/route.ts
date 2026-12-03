@@ -113,6 +113,7 @@ export async function GET(request: Request) {
       contact: String(row.contact ?? ""),
       status: String(row.status ?? "pending"),
       appliedAt: formatDateTime(row.created_at),
+      reviewedAt: row.reviewed_at ? formatDateTime(row.reviewed_at) : undefined,
       appId: row.app_id ? String(row.app_id) : undefined,
       appSecret: row.app_secret_prefix ? String(row.app_secret_prefix) : undefined,
     }));

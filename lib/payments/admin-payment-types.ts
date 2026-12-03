@@ -46,6 +46,8 @@ export const CALLBACK_RESULT_VALUES = [
 export type AdminPaymentRecord = {
   id: string;
   source: "order_payments" | "account_recharges";
+  user_id?: string | null;
+  order_id?: string | null;
   payment_no: string;
   business_type: PaymentBusinessType;
   business_no: string | null;
@@ -68,6 +70,7 @@ export type AdminPaymentRecord = {
   received_currency: string | null;
   platform_net_amount: number;
   status: UnifiedPaymentStatus;
+  raw_status?: string | null;
   provider_trade_no: string | null;
   transaction_reference: string | null;
   callback_status: string | null;

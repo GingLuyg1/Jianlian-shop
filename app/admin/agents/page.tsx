@@ -51,6 +51,7 @@ export interface ApiApplication {
   contact: string;
   status: "pending" | "approved" | "rejected" | "revoked";
   appliedAt: string;
+  reviewedAt?: string;
   appId?: string;
   appSecret?: string;
 }
@@ -81,7 +82,7 @@ export interface AgentOrder {
   /** 平台净利润 */
   profitAmount?: number;
   channel?: string;
-  deliveryStatus: "auto_delivered" | "processing" | "pending";
+  deliveryStatus: "auto_delivered" | "processing" | "pending" | "failed";
   createdAt: string;
 }
 
@@ -853,7 +854,7 @@ export default function AdminAgentsPage() {
                             )}
                           </td>
                           <td className="px-4 py-3.5 font-mono text-slate-500 text-[11px]">
-                            {app.appliedAt}
+                            {app.reviewedAt || app.appliedAt}
                           </td>
                           <td className="px-4 py-3.5">
                             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 border border-emerald-200">
@@ -934,9 +935,15 @@ export default function AdminAgentsPage() {
                             {wl.addedAt}
                           </td>
                           <td className="px-4 py-3.5">
-                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 border border-emerald-200">
-                              <CheckCircle2 className="h-3 w-3" /> 生效运行中
-                            </span>
+                            {wl.status === "disabled" ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600 border border-slate-200">
+                                <XCircle className="h-3 w-3" /> 已停用
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 border border-emerald-200">
+                                <CheckCircle2 className="h-3 w-3" /> 生效运行中
+                              </span>
+                            )}
                           </td>
                           <td className="px-4 py-3.5 text-center">
                             <Button
@@ -1045,6 +1052,10 @@ export default function AdminAgentsPage() {
                             {ord.deliveryStatus === "auto_delivered" ? (
                               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 border border-emerald-200">
                                 <CheckCircle2 className="h-3 w-3" /> 已交付完成
+                              </span>
+                            ) : ord.deliveryStatus === "failed" ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700 border border-rose-200">
+                                <XCircle className="h-3 w-3" /> 交付失败
                               </span>
                             ) : (
                               <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700 border border-amber-200">

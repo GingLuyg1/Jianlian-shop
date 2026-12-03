@@ -162,6 +162,7 @@ export async function loadBusinessReport(supabase: SupabaseClient, range: Report
         supabase
           .from("profiles")
           .select("id,email,role,balance,account_status,risk_status,created_at,last_login_at")
+          .not("email", "ilike", "%@guest.jianlian.shop")
           .order("created_at", { ascending: false })
           .range(from, to),
       errors,

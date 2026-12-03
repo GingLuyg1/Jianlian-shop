@@ -793,7 +793,6 @@ function AdminCategoriesPageInner() {
       setProductInitialForm(savedForm);
       setProductForm(savedForm);
       setNotice(productForm.id ? "商品已保存" : "商品已新增");
-      toast.success(productForm.id ? "商品已保存" : "商品已新增");
       closeProductEditorAfterSave();
       productsCacheRef.current.clear();
       await Promise.all([loadProducts({ forceRefresh: true }), loadCategories({ silent: true })]);
