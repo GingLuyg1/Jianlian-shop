@@ -15,6 +15,8 @@ import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 export const dynamic = "force-dynamic";
 
 const GUEST_ACCOUNT_EMAIL = /^guest_[0-9a-f]{16}@guest\.jianlian\.shop$/i;
+const CONTACT_EMAIL = /^[^\s@%\\]+@[^\s@%\\]+\.[^\s@%\\]+$/;
+const PAID_SPEND_ORDER_STATUSES = new Set(["paid", "processing", "delivered", "completed"]);
 const DETAIL_AGGREGATION_MAX_ROWS = 5_000;
 const DETAIL_DISPLAY_LIMIT = 50;
 
@@ -55,11 +57,18 @@ export async function GET(request: Request, context: RouteContext) {
       return json({ error: profileResult.error ?? "用户不存在" }, { status: profileResult.schemaReady ? 404 : 503 });
     }
 
-    const linkedScope = await resolveSameEmailUserScope(supabase, serviceClient, profileResult.profile);
+    const resolvedGuest = await resolveSingleGuestIdentity(supabase, serviceClient, profileResult.profile);
+    const baseProfile = {
+      ...profileResult.profile,
+      email: resolvedGuest.contactEmail,
+      isGuest: resolvedGuest.isGuest,
+    };
+
+    const linkedScope = await resolveSameEmailUserScope(supabase, serviceClient, baseProfile);
     const targetUserIds = linkedScope.userIds;
     const effectiveProfile = {
-      ...profileResult.profile,
-      balance: Number((profileResult.profile.balance + linkedScope.extraBalance).toFixed(6)),
+      ...baseProfile,
+      balance: Number((baseProfile.balance + linkedScope.extraBalance).toFixed(6)),
     };
 
     const [compatibility, orders, recharges, transactions, deliveries, statusHistory, riskRecords, riskEvents, auditLogs] = await Promise.all([
@@ -97,7 +106,7 @@ export async function GET(request: Request, context: RouteContext) {
     return json({
       profile: effectiveProfile,
       mergedUserIds: linkedScope.mergedGuestIds,
-      summary: buildSummary(effectiveProfile, orders.rows, recharges.rows, transactions.rows),
+      summary: buildSummary(effectiveProfile, orders.rows, recharges.rows, riskEvents.rows),
       orders: orders.rows.slice(0, DETAIL_DISPLAY_LIMIT).map(normalizeOrder),
       recharges: recharges.rows.slice(0, DETAIL_DISPLAY_LIMIT).map(normalizeRecharge),
       balanceTransactions: transactions.rows.slice(0, DETAIL_DISPLAY_LIMIT).map(normalizeBalanceTransaction),
@@ -160,6 +169,58 @@ async function loadProfile(supabase: any, userId: string) {
 async function loadUserManagementCompatibility(supabase: any) {
   const { data, error } = await supabase.rpc("get_admin_user_management_compatibility");
   return parseAdminUserManagementCompatibility(data, error);
+}
+
+async function resolveSingleGuestIdentity(
+  supabase: any,
+  serviceClient: ReturnType<typeof getSupabaseServiceRoleClient>,
+  profile: NonNullable<ReturnType<typeof normalizeProfile>>
+) {
+  const rawEmail = profile.email?.trim() ?? "";
+  const isGuest = Boolean(rawEmail && GUEST_ACCOUNT_EMAIL.test(rawEmail));
+  if (!isGuest) {
+    return { isGuest: false, contactEmail: profile.email };
+  }
+
+  let candidate: string | null = null;
+  if (serviceClient) {
+    try {
+      const authRes = await serviceClient.auth.admin.getUserById(profile.id);
+      const authUser = !authRes.error ? authRes.data.user : null;
+      const metaContact = textOrNull(authUser?.user_metadata?.contact_email);
+      if (metaContact && CONTACT_EMAIL.test(metaContact) && !GUEST_ACCOUNT_EMAIL.test(metaContact)) {
+        candidate = metaContact;
+      }
+    } catch {
+      // Fallback to orders table below
+    }
+  }
+
+  if (!candidate) {
+    try {
+      const { data: orderRows } = await supabase
+        .from("orders")
+        .select("customer_email")
+        .eq("user_id", profile.id)
+        .not("customer_email", "is", null)
+        .order("created_at", { ascending: false })
+        .limit(5);
+      for (const row of (orderRows ?? []) as Array<{ customer_email?: string | null }>) {
+        const em = textOrNull(row.customer_email);
+        if (em && CONTACT_EMAIL.test(em) && !GUEST_ACCOUNT_EMAIL.test(em)) {
+          candidate = em;
+          break;
+        }
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  return {
+    isGuest: true,
+    contactEmail: candidate,
+  };
 }
 
 async function resolveSameEmailUserScope(
@@ -307,20 +368,31 @@ function normalizeProfile(row: Row | null) {
   };
 }
 
-function buildSummary(profile: NonNullable<ReturnType<typeof normalizeProfile>>, orders: Row[], recharges: Row[], transactions: Row[]) {
-  const totalRecharge = recharges
-    .filter((row) => ["paid", "succeeded"].includes(String(row.status ?? "")))
-    .reduce((sum, row) => sum + finiteNumber(row.credited_amount ?? row.requested_amount ?? row.amount), 0);
-  const totalSpendFromLedger = transactions
-    .filter((row) => row.direction === "debit" && row.status === "completed" && row.business_type === "order_payment")
-    .reduce((sum, row) => sum + finiteNumber(row.amount), 0);
-  const totalSpendFromOrders = orders
-    .filter((row) => ["paid", "processing", "delivered", "completed"].includes(String(row.status ?? "")))
-    .reduce((sum, row) => sum + finiteNumber(row.total_amount), 0);
+function buildSummary(
+  profile: NonNullable<ReturnType<typeof normalizeProfile>>,
+  orders: Row[],
+  recharges: Row[],
+  riskEvents: Row[]
+) {
+  const paidRecharges = recharges.filter((row) => ["paid", "succeeded"].includes(String(row.status ?? "")));
+  const totalRecharge = paidRecharges.reduce(
+    (sum, row) => sum + finiteNumber(row.credited_amount ?? row.requested_amount ?? row.amount),
+    0
+  );
+  const paidOrders = orders.filter(
+    (row) =>
+      String(row.payment_status ?? "").toLowerCase() === "paid" &&
+      PAID_SPEND_ORDER_STATUSES.has(String(row.status ?? "").toLowerCase())
+  );
+  const totalSpend = paidOrders.reduce((sum, row) => sum + finiteNumber(row.total_amount), 0);
   return {
     balance: profile.balance,
-    totalRecharge,
-    totalSpend: totalSpendFromLedger > 0 ? totalSpendFromLedger : totalSpendFromOrders,
+    totalRecharge: Number(totalRecharge.toFixed(2)),
+    totalSpend: Number(totalSpend.toFixed(2)),
+    orderCount: orders.length,
+    paidOrderCount: paidOrders.length,
+    rechargeCount: recharges.length,
+    riskEventCount: riskEvents.length,
   };
 }
 

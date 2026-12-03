@@ -31,12 +31,13 @@ import { cn } from "@/lib/utils";
 const PAGE_SIZE = 20;
 const ACCOUNT_LABELS: Record<string, string> = { active: "正常", restricted: "受限", suspended: "暂停", disabled: "禁用" };
 const RISK_LABELS: Record<string, string> = { normal: "正常", watch: "关注", high_risk: "高风险", blocked: "拦截" };
-const ROLE_LABELS: Record<string, string> = { user: "用户", admin: "管理员" };
-const SORT_VALUES = new Set(["newest", "oldest", "recent_activity", "balance_desc", "balance_asc"]);
+const ROLE_LABELS: Record<string, string> = { user: "注册用户", admin: "管理员" };
+const SORT_VALUES = new Set(["newest", "oldest", "spend_desc", "spend_asc", "balance_desc", "balance_asc"]);
 
 type AdminUserRow = {
   id: string; email: string | null; displayName: string | null; role: string; isGuest?: boolean;
   accountStatus: string; riskStatus: string; balance: number;
+  totalSpend?: number; paidOrderCount?: number;
   createdAt: string | null; updatedAt: string | null;
   lastLoginAt: string | null; statusReason: string | null; riskReason: string | null;
 };
@@ -125,7 +126,15 @@ export default function AdminUsersPage() {
 
   const totalPages = Math.max(1, Math.ceil(count / PAGE_SIZE));
   const hasFilters = Boolean(debouncedSearch || status !== "all" || role !== "all" || risk !== "all" || registeredFrom || registeredTo || sort !== "newest");
-  const pageSummary = useMemo(() => ({ active: users.filter((user) => user.accountStatus === "active").length, risk: users.filter((user) => user.riskStatus !== "normal").length, balance: users.reduce((sum, user) => sum + Number(user.balance || 0), 0) }), [users]);
+  const pageSummary = useMemo(
+    () => ({
+      active: users.filter((user) => user.accountStatus === "active").length,
+      risk: users.filter((user) => user.riskStatus !== "normal").length,
+      balance: users.reduce((sum, user) => sum + Number(user.balance || 0), 0),
+      spend: users.reduce((sum, user) => sum + Number(user.totalSpend || 0), 0),
+    }),
+    [users]
+  );
   const resetFilters = () => { setSearch(""); setStatus("all"); setRole("all"); setRisk("all"); setRegisteredFrom(""); setRegisteredTo(""); setSort("newest"); setPage(1); };
 
   return (
@@ -150,9 +159,9 @@ export default function AdminUsersPage() {
     >
       <AdminListStats>
         <AdminListStat label="当前结果" value={count} />
-        <AdminListStat label="本页正常账户" value={pageSummary.active} />
-        <AdminListStat label="本页风险账户" value={pageSummary.risk} tone={pageSummary.risk ? "warning" : "neutral"} />
+        <AdminListStat label="本页累计消费" value={money(pageSummary.spend)} />
         <AdminListStat label="本页余额合计" value={money(pageSummary.balance)} />
+        <AdminListStat label="本页风险账户" value={pageSummary.risk} tone={pageSummary.risk ? "warning" : "neutral"} />
       </AdminListStats>
       {!schemaReady ? <Notice>用户管理关键字段或 数据库事务处理 兼容合同尚未就绪；当前仅显示可以安全读取的资料。</Notice> : null}
       {Object.keys(partialErrors).length ? <Notice>部分用户管理能力检查失败：{Object.values(partialErrors).join("、")}</Notice> : null}
@@ -161,7 +170,7 @@ export default function AdminUsersPage() {
         <AdminFilterBar
           className="sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-5"
           primary={<>
-            <label className="relative sm:col-span-2 lg:col-span-2 2xl:col-span-1"><span className="sr-only">搜索用户</span><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="邮箱、昵称或用户 ID" className={cn(adminListControlClass, "pl-9")} /></label>
+            <label className="relative sm:col-span-2 lg:col-span-2 2xl:col-span-1"><span className="sr-only">搜索用户</span><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜索用户邮箱或 ID" className={cn(adminListControlClass, "pl-9")} /></label>
             <Select label="账户状态" value={status} onChange={setStatus}><option value="all">全部账户状态</option>{Object.entries(ACCOUNT_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select>
             <Select label="角色" value={role} onChange={setRole}><option value="all">全部角色</option>{Object.entries(ROLE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select>
           </>}
@@ -175,39 +184,63 @@ export default function AdminUsersPage() {
               <span className="shrink-0">止</span>
               <input aria-label="注册结束日期" title="注册结束日期" type="date" value={registeredTo} onChange={(event) => setRegisteredTo(event.target.value)} className="h-10 min-w-0 flex-1 bg-transparent text-sm text-slate-800 focus:outline-none sm:h-8" />
             </label>
-            <Select label="排序" value={sort} onChange={setSort}><option value="newest">最新注册</option><option value="oldest">最早注册</option><option value="recent_activity">最近登录</option><option value="balance_desc">余额从高到低</option><option value="balance_asc">余额从低到高</option></Select>
+            <Select label="排序" value={sort} onChange={setSort}><option value="newest">最新注册</option><option value="oldest">最早注册</option><option value="spend_desc">累计消费从高到低</option><option value="spend_asc">累计消费从低到高</option><option value="balance_desc">余额从高到低</option><option value="balance_asc">余额从低到高</option></Select>
             <Button variant="outline" className="h-11 sm:h-9" onClick={resetFilters}>重置</Button>
           </>}
         />
 
         <AdminTableViewport>
           {error ? <AdminErrorState title="用户列表加载失败" description={error} onRetry={() => void loadUsers()} /> : loading ? <AdminTableSkeleton rows={10} /> : users.length === 0 ? <AdminEmptyState title={hasFilters ? "没有符合条件的用户" : "暂无用户"} description={hasFilters ? "请调整筛选条件后再试。" : "新用户注册后会显示在这里。"} /> : (
-            <table className="w-full min-w-[980px] table-fixed text-sm">
-              <colgroup><col className="w-[155px]" /><col className="w-[190px]" /><col className="w-[74px]" /><col className="w-[86px]" /><col className="w-[92px]" /><col className="w-[132px]" /><col className="w-[132px]" /><col className="w-[82px]" /><col className="w-[72px]" /></colgroup>
+            <table className="w-full min-w-[920px] table-fixed text-sm">
+              <colgroup><col className="w-[270px]" /><col className="w-[88px]" /><col className="w-[116px]" /><col className="w-[96px]" /><col className="w-[86px]" /><col className="w-[86px]" /><col className="w-[144px]" /><col className="w-[74px]" /></colgroup>
               <thead className={adminListTableHeadClass}><tr className="border-b">{[
-                ["用户", "text-left"], ["邮箱", "text-left"], ["角色", "text-center"], ["账户状态", "text-center"],
-                ["当前余额", "text-center"], ["注册时间", "text-center"], ["最近活动", "text-center"], ["风险状态", "text-center"],
+                ["用户邮箱 / 账号", "text-left"], ["身份", "text-center"], ["累计消费", "text-center"], ["当前余额", "text-center"],
+                ["账户状态", "text-center"], ["风险状态", "text-center"], ["注册时间", "text-center"],
               ].map(([heading, align]) => <th scope="col" key={heading} className={`h-10 whitespace-nowrap px-2.5 font-medium ${align}`}>{heading}</th>)}<th scope="col" className="sticky right-0 h-10 whitespace-nowrap bg-[var(--admin-v2-surface-muted)] px-2.5 text-center font-medium shadow-[-6px_0_10px_-6px_rgba(0,0,0,0.08)]">操作</th></tr></thead>
-              <tbody>{users.map((user) => <tr key={user.id} className={adminListRowClass}>
-                <td className="px-2.5 py-2">
-                  <div className="truncate font-medium text-slate-900">{user.displayName || (user.isGuest ? "游客" : "未命名用户")}</div>
-                  <div className="flex items-center gap-1">
-                    <span className="min-w-0 truncate font-mono text-[11px] text-slate-400" title={user.id}>{user.id}</span>
-                    <button type="button" onClick={() => void copyAdminText(user.id, "用户 ID")} title="复制用户 ID" className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><Copy className="h-3 w-3" /></button>
-                  </div>
-                </td>
-                <td className="px-2.5 py-2">
-                  {user.email ? (
-                    <div className="flex items-center gap-1">
-                      <span className="min-w-0 truncate" title={user.email}>{user.email}</span>
-                      <button type="button" onClick={() => void copyAdminText(user.email, "邮箱")} title="复制邮箱" className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><Copy className="h-3 w-3" /></button>
+              <tbody>{users.map((user) => {
+                const spend = Number(user.totalSpend ?? 0);
+                const paidCount = Number(user.paidOrderCount ?? 0);
+                return (
+                <tr key={user.id} className={adminListRowClass}>
+                  <td className="px-2.5 py-2">
+                    {user.email ? (
+                      <div className="flex items-center gap-1">
+                        <span className="min-w-0 truncate font-medium text-slate-900" title={user.email}>{user.email}</span>
+                        <button type="button" onClick={() => void copyAdminText(user.email, "邮箱")} title="复制邮箱" className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><Copy className="h-3 w-3" /></button>
+                      </div>
+                    ) : (
+                      <div className="truncate font-medium text-slate-500">{user.isGuest ? "游客（无收件邮箱）" : "未绑定邮箱"}</div>
+                    )}
+                    <div className="mt-0.5 flex items-center gap-1">
+                      <span className="min-w-0 truncate font-mono text-[11px] text-slate-400" title={user.id}>ID: {user.id.slice(0, 8)}…</span>
+                      <button type="button" onClick={() => void copyAdminText(user.id, "用户 ID")} title="复制完整用户 ID" className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><Copy className="h-3 w-3" /></button>
+                      {user.displayName ? <span className="truncate text-[11px] text-slate-400">· {user.displayName}</span> : null}
                     </div>
-                    ) : user.isGuest ? "收件邮箱不可用" : "—"}
-                </td><td className="px-2.5 py-2 text-center">{user.isGuest ? "游客" : ROLE_LABELS[user.role] ?? user.role}</td>
-                <td className="px-2.5 py-2 text-center"><StatusBadge value={user.accountStatus} labels={ACCOUNT_LABELS} kind="account" /></td><td className="px-2.5 py-2 text-center font-semibold tabular-nums">{money(user.balance)}</td>
-                <td className="whitespace-nowrap px-2.5 py-2 text-center text-xs tabular-nums text-slate-500">{formatDate(user.createdAt)}</td><td className="whitespace-nowrap px-2.5 py-2 text-center text-xs tabular-nums text-slate-500">{formatDate(user.lastLoginAt)}</td><td className="px-2.5 py-2 text-center"><StatusBadge value={user.riskStatus} labels={RISK_LABELS} kind="risk" /></td>
-                <td className="sticky right-0 bg-white px-2.5 py-2 text-center whitespace-nowrap shadow-[-6px_0_10px_-6px_rgba(0,0,0,0.08)]"><Button asChild variant="ghost" size="sm" className="min-h-11 sm:min-h-9"><Link href={`/admin/users/${user.id}`}><Eye className="mr-1 h-4 w-4" />查看</Link></Button></td>
-              </tr>)}</tbody>
+                  </td>
+                  <td className="px-2.5 py-2 text-center">
+                    <span className={cn(
+                      "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium",
+                      user.role === "admin"
+                        ? "bg-violet-50 text-violet-700"
+                        : user.isGuest
+                          ? "bg-slate-100 text-slate-600"
+                          : "bg-blue-50 text-blue-700"
+                    )}>
+                      {user.isGuest ? "游客" : ROLE_LABELS[user.role] ?? user.role}
+                    </span>
+                  </td>
+                  <td className="px-2.5 py-2 text-center tabular-nums">
+                    <div className={cn("font-semibold", spend > 0 ? "text-slate-950" : "text-slate-400")}>{money(spend)}</div>
+                    {paidCount > 0 ? <div className="text-[11px] text-slate-400">{paidCount} 笔已付</div> : null}
+                  </td>
+                  <td className="px-2.5 py-2 text-center font-semibold tabular-nums">{money(user.balance)}</td>
+                  <td className="px-2.5 py-2 text-center"><StatusBadge value={user.accountStatus} labels={ACCOUNT_LABELS} kind="account" /></td>
+                  <td className="px-2.5 py-2 text-center"><StatusBadge value={user.riskStatus} labels={RISK_LABELS} kind="risk" /></td>
+                  <td className="whitespace-nowrap px-2.5 py-2 text-center text-xs tabular-nums text-slate-500">{formatDate(user.createdAt)}</td>
+                  <td className="sticky right-0 bg-white px-2.5 py-2 text-center whitespace-nowrap shadow-[-6px_0_10px_-6px_rgba(0,0,0,0.08)]"><Button asChild variant="ghost" size="sm" className="min-h-11 sm:min-h-9"><Link href={`/admin/users/${user.id}`}><Eye className="mr-1 h-4 w-4" />查看</Link></Button></td>
+                </tr>
+                );
+              })}</tbody>
             </table>
           )}
         </AdminTableViewport>

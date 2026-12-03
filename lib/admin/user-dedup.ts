@@ -7,12 +7,15 @@ export type DedupableAdminUser = {
   accountStatus: string;
   riskStatus: string;
   balance: number;
+  totalSpend?: number;
+  paidOrderCount?: number;
   createdAt: string | null;
   updatedAt: string | null;
   lastLoginAt: string | null;
   statusReason: string | null;
   riskReason: string | null;
   mergedGuestIds?: string[];
+  mergedUserIds?: string[];
 };
 
 function getRolePriority(user: DedupableAdminUser): number {
@@ -108,6 +111,7 @@ export function mergeSameEmailUsers<T extends DedupableAdminUser>(users: T[]): T
       others.find((u) => !u.isGuest && u.displayName)?.displayName ??
       null;
     const mergedGuestIds = others.filter((u) => u.isGuest).map((u) => u.id);
+    const mergedUserIds = others.map((u) => u.id);
 
     merged.push({
       ...primary,
@@ -118,6 +122,7 @@ export function mergeSameEmailUsers<T extends DedupableAdminUser>(users: T[]): T
       updatedAt: latestUpdatedAt,
       lastLoginAt: latestLastLoginAt,
       ...(mergedGuestIds.length > 0 ? { mergedGuestIds } : {}),
+      ...(mergedUserIds.length > 0 ? { mergedUserIds } : {}),
     });
   }
 

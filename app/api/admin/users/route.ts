@@ -25,7 +25,16 @@ const CONTACT_EMAIL = /^[^\s@%\\]+@[^\s@%\\]+\.[^\s@%\\]+$/;
 const ACCOUNT_STATUSES = new Set(["active", "restricted", "suspended", "disabled"]);
 const RISK_STATUSES = new Set(["normal", "watch", "high_risk", "blocked"]);
 const ROLES = new Set(["user", "admin"]);
-const SORTS = new Set(["newest", "oldest", "recent_activity", "balance_desc", "balance_asc"]);
+const SORTS = new Set([
+  "newest",
+  "oldest",
+  "recent_activity",
+  "balance_desc",
+  "balance_asc",
+  "spend_desc",
+  "spend_asc",
+]);
+const PAID_SPEND_ORDER_STATUSES = new Set(["paid", "processing", "delivered", "completed"]);
 type ProfileRow = Record<string, unknown>;
 type NormalizedUser = DedupableAdminUser;
 
@@ -60,22 +69,24 @@ export async function GET(request: Request) {
   const sort = SORTS.has(requestedSort) ? requestedSort : "newest";
 
   try {
-    const [profileResult, compatibility] = await Promise.all([
+    const [profileResult, compatibility, paidOrdersResult] = await Promise.all([
       loadAllProfiles(supabase, {
         accountStatus,
         riskStatus,
         sort,
       }),
       loadUserManagementCompatibility(admin.supabase),
+      loadAllPaidOrdersForSpend(supabase),
     ]);
     if (!profileResult.ok) {
       return json({ users: [], count: 0, page, pageSize, schemaReady: false, error: profileResult.error }, { status: 503 });
     }
 
-    const resolvedUsers = await resolveGuestContacts(profileResult.rows.map(normalizeProfile), serviceClient);
+    const resolvedUsers = await resolveGuestContacts(profileResult.rows.map(normalizeProfile), serviceClient, paidOrdersResult.rows);
     const deduplicatedUsers = mergeSameEmailUsers(resolvedUsers);
+    const enrichedUsers = attachUserSpendMetrics(deduplicatedUsers, paidOrdersResult.rows);
 
-    const filteredUsers = filterAndSortUsers(deduplicatedUsers, {
+    const filteredUsers = filterAndSortUsers(enrichedUsers, {
       search,
       accountStatus,
       riskStatus,
@@ -110,10 +121,104 @@ export async function GET(request: Request) {
   }
 }
 
+type PaidOrderSpendRow = {
+  id: string;
+  user_id: string | null;
+  customer_email: string | null;
+  total_amount: number;
+  status: string;
+  payment_status: string;
+};
+
+async function loadAllPaidOrdersForSpend(supabase: any): Promise<{ rows: PaidOrderSpendRow[] }> {
+  try {
+    const result = await selectAllPaginated<Record<string, unknown>>(
+      (from, to) =>
+        supabase
+          .from("orders")
+          .select("id,user_id,customer_email,total_amount,status,payment_status")
+          .eq("payment_status", "paid")
+          .order("created_at", { ascending: false })
+          .range(from, to),
+      { pageSize: POSTGREST_PAGE_SIZE, maxRows: 50_000 }
+    );
+    if (result.error) return { rows: [] };
+    const rows: PaidOrderSpendRow[] = result.rows.map((r) => ({
+      id: String(r.id ?? ""),
+      user_id: textOrNull(r.user_id),
+      customer_email: textOrNull(r.customer_email)?.toLowerCase() ?? null,
+      total_amount: finiteNumber(r.total_amount),
+      status: String(r.status ?? "").toLowerCase(),
+      payment_status: String(r.payment_status ?? "").toLowerCase(),
+    }));
+    return { rows };
+  } catch {
+    return { rows: [] };
+  }
+}
+
+function attachUserSpendMetrics(users: NormalizedUser[], paidOrders: PaidOrderSpendRow[]): NormalizedUser[] {
+  const ordersByUserId = new Map<string, PaidOrderSpendRow[]>();
+  const ordersByEmail = new Map<string, PaidOrderSpendRow[]>();
+
+  for (const order of paidOrders) {
+    if (order.payment_status !== "paid" || !PAID_SPEND_ORDER_STATUSES.has(order.status)) continue;
+    if (order.user_id) {
+      const list = ordersByUserId.get(order.user_id);
+      if (list) list.push(order);
+      else ordersByUserId.set(order.user_id, [order]);
+    }
+    if (order.customer_email && !GUEST_ACCOUNT_EMAIL.test(order.customer_email)) {
+      const list = ordersByEmail.get(order.customer_email);
+      if (list) list.push(order);
+      else ordersByEmail.set(order.customer_email, [order]);
+    }
+  }
+
+  return users.map((user) => {
+    const seenOrderIds = new Set<string>();
+    let totalSpend = 0;
+    let paidOrderCount = 0;
+
+    const addOrders = (list?: PaidOrderSpendRow[]) => {
+      if (!list) return;
+      for (const ord of list) {
+        if (!ord.id || seenOrderIds.has(ord.id)) continue;
+        seenOrderIds.add(ord.id);
+        totalSpend += ord.total_amount;
+        paidOrderCount += 1;
+      }
+    };
+
+    addOrders(ordersByUserId.get(user.id));
+    for (const gid of user.mergedUserIds ?? user.mergedGuestIds ?? []) {
+      addOrders(ordersByUserId.get(gid));
+    }
+    const emailKey = user.email?.trim().toLowerCase() ?? "";
+    if (emailKey && !GUEST_ACCOUNT_EMAIL.test(emailKey)) {
+      addOrders(ordersByEmail.get(emailKey));
+    }
+
+    return {
+      ...user,
+      totalSpend: Number(totalSpend.toFixed(2)),
+      paidOrderCount,
+    };
+  });
+}
+
 async function resolveGuestContacts(
   users: NormalizedUser[],
-  service: ReturnType<typeof getSupabaseServiceRoleClient>
+  service: ReturnType<typeof getSupabaseServiceRoleClient>,
+  paidOrders: PaidOrderSpendRow[] = []
 ) {
+  const orderEmailByUserId = new Map<string, string>();
+  for (const ord of paidOrders) {
+    if (ord.user_id && ord.customer_email && CONTACT_EMAIL.test(ord.customer_email) && !GUEST_ACCOUNT_EMAIL.test(ord.customer_email)) {
+      if (!orderEmailByUserId.has(ord.user_id)) orderEmailByUserId.set(ord.user_id, ord.customer_email);
+    }
+  }
+
   const guests = users.flatMap((user, index) =>
     user.role === "user" && user.email && GUEST_ACCOUNT_EMAIL.test(user.email)
       ? [{ user, index }]
@@ -134,9 +239,11 @@ async function resolveGuestContacts(
         authUser.user_metadata?.is_guest === true
         ? textOrNull(authUser.user_metadata.contact_email)
         : null;
-      const email = contact && contact.length <= 160 &&
-        CONTACT_EMAIL.test(contact) && !contact.toLowerCase().endsWith("@guest.jianlian.shop")
-        ? contact
+      const fallbackOrderEmail = orderEmailByUserId.get(user.id) ?? null;
+      const candidate = contact || fallbackOrderEmail;
+      const email = candidate && candidate.length <= 160 &&
+        CONTACT_EMAIL.test(candidate) && !candidate.toLowerCase().endsWith("@guest.jianlian.shop")
+        ? candidate
         : null;
       users[index] = { ...user, email, isGuest: true };
     });
@@ -203,6 +310,14 @@ function filterAndSortUsers(
     }
     if (input.sort === "balance_asc") {
       const diff = (Number(a.balance) || 0) - (Number(b.balance) || 0);
+      return diff !== 0 ? diff : ts(b.createdAt) - ts(a.createdAt);
+    }
+    if (input.sort === "spend_desc") {
+      const diff = (Number(b.totalSpend) || 0) - (Number(a.totalSpend) || 0);
+      return diff !== 0 ? diff : ts(b.createdAt) - ts(a.createdAt);
+    }
+    if (input.sort === "spend_asc") {
+      const diff = (Number(a.totalSpend) || 0) - (Number(b.totalSpend) || 0);
       return diff !== 0 ? diff : ts(b.createdAt) - ts(a.createdAt);
     }
     return ts(b.createdAt) - ts(a.createdAt);
