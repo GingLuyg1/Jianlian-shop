@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServerAdminContext } from "@/lib/auth/require-admin";
 import { getOrderErrorMessage, listAdminOrders } from "@/lib/orders/order-queries";
+import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +31,12 @@ export async function GET(request: Request) {
     }
     const attention = rawAttention || undefined;
 
-    const result = await listAdminOrders(admin.supabase, {
+    // order_deliveries.delivery_note is restricted to service_role by
+    // 20260720_digital_delivery_security_hardening.sql. Always read via
+    // service role after admin verification; if unavailable, drop restricted
+    // delivery columns so /admin/orders never fails with permission denied.
+    const serviceClient = getSupabaseServiceRoleClient();
+    const result = await listAdminOrders(serviceClient ?? admin.supabase, {
       page,
       pageSize,
       status: status as never,
@@ -42,6 +48,7 @@ export async function GET(request: Request) {
       sortDirection: sortDirection as never,
       search,
       attention: attention as never,
+      includeRestrictedDeliveryColumns: Boolean(serviceClient),
     });
 
     return NextResponse.json(result);

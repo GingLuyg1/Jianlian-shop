@@ -193,6 +193,7 @@ function PaymentPageContent() {
 }
 
 const RECHARGE_RETURN_TO_STORAGE_KEY = "jianlian_recharge_return_to";
+const USDT_SWITCH_TOAST_ID = "usdt-chain-switch";
 
 function sanitizePaymentReturnTo(raw: string | null | undefined): string {
   const value = String(raw ?? "").trim();
@@ -239,14 +240,13 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
     if (options.silent && switchRechargeInFlight.current) {
       return null;
     }
-    const requestedRechargeNo = rechargeNo;
     const requestEpoch = switchEpochRef.current;
     if (!options.silent) {
       setLoading(true);
       setError("");
     }
     try {
-      const response = await fetch(`/api/recharges/${encodeURIComponent(requestedRechargeNo)}`, { cache: "no-store" });
+      const response = await fetch(`/api/recharges/${encodeURIComponent(rechargeNo)}`, { cache: "no-store" });
       const payload = (await response.json().catch(() => null)) as
         | { data?: RechargeRecord; error?: string; requestId?: string }
         | null;
@@ -255,13 +255,13 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
       if (
         switchRechargeInFlight.current ||
         requestEpoch !== switchEpochRef.current ||
-        activeRechargeNoRef.current !== requestedRechargeNo
+        activeRechargeNoRef.current !== rechargeNo
       ) {
         return null;
       }
 
       if (response.status === 401) {
-        router.push(`/login?redirect=${encodeURIComponent(`/payment?recharge=${requestedRechargeNo}`)}`);
+        router.push(`/login?redirect=${encodeURIComponent(`/payment?recharge=${rechargeNo}`)}`);
         return null;
       }
       if (!response.ok || !payload?.data) {
@@ -276,7 +276,7 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
         !options.silent &&
         !switchRechargeInFlight.current &&
         requestEpoch === switchEpochRef.current &&
-        activeRechargeNoRef.current === requestedRechargeNo
+        activeRechargeNoRef.current === rechargeNo
       ) {
         setError(getOrderErrorMessage(loadError, "充值单读取失败"));
       }
@@ -395,6 +395,7 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
     }
     switchRechargeInFlight.current = true;
     switchEpochRef.current += 1;
+    toast.dismiss(USDT_SWITCH_TOAST_ID);
     if (pollTimer.current !== null) {
       window.clearTimeout(pollTimer.current);
       pollTimer.current = null;
@@ -482,13 +483,16 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
       toast.success(
         targetChain === "usdt_trc20"
           ? "已切换为 TRON Network (TRC20)，请核对新收款地址与金额"
-          : "已切换为 BNB Smart Chain (BEP20)，请核对新收款地址与金额"
+          : "已切换为 BNB Smart Chain (BEP20)，请核对新收款地址与金额",
+        { id: USDT_SWITCH_TOAST_ID }
       );
       const nextParams = new URLSearchParams({ recharge: newRechargeNo });
       if (returnTo) nextParams.set("returnTo", returnTo);
       router.replace(`/payment?${nextParams.toString()}`, { scroll: false });
     } catch (switchError) {
-      toast.error(getOrderErrorMessage(switchError, "切换支付网络失败，请稍后重试"));
+      toast.error(getOrderErrorMessage(switchError, "切换支付网络失败，请稍后重试"), {
+        id: USDT_SWITCH_TOAST_ID,
+      });
       if (oldRechargeClosed) {
         switchRechargeInFlight.current = false;
         await loadRecharge({ silent: true });
@@ -555,7 +559,7 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
         className={cn(
           "mx-auto w-full",
           isUsdtRechargeStage
-            ? "flex min-h-[calc(100dvh-108px)] max-w-[1060px] flex-col justify-center space-y-3 xl:scale-[1.03] 2xl:scale-[1.05] xl:origin-center"
+            ? "flex min-h-[calc(100dvh-108px)] max-w-[1100px] flex-col justify-center space-y-3"
             : "max-w-5xl space-y-5"
         )}
       >
@@ -799,19 +803,7 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
                 </div>
               </div>
 
-              {switchingChain ? (
-                <div className="mb-5 flex items-center gap-3 rounded-2xl border border-orange-200 bg-orange-50/70 p-4 text-sm text-[#9a4618]">
-                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#df7334]" />
-                  <div>
-                    <div className="font-semibold">
-                      正在切换至 {switchingTargetChain === "usdt_trc20" ? "TRON Network (TRC20)" : "BNB Smart Chain (BEP20)"}…
-                    </div>
-                    <div className="mt-0.5 text-xs text-[#9a4618]/80">
-                      正在生成新网络收款地址与精确金额，加载完成后将自动跳转，请勿关闭页面。
-                    </div>
-                  </div>
-                </div>
-              ) : succeeded ? (
+              {!switchingChain && succeeded ? (
                 <div className="mb-5 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
                   <div className="font-semibold">充值成功</div>
                   <div className="mt-1">已入账 {recharge.creditedCnyAmount ?? recharge.requestedCnyAmount ?? "—"} CNY。</div>
@@ -828,18 +820,38 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
                     </div>
                   ) : null}
                 </div>
-              ) : terminal ? (
+              ) : !switchingChain && terminal ? (
                 <div className="mb-5 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
                   当前充值单已结束：{rechargeStatusLabel(recharge.status)}。请勿继续转账，如已付款请联系客服。
                 </div>
-              ) : !canTransfer ? (
+              ) : !switchingChain && !canTransfer ? (
                 <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
                   当前充值正在处理或等待人工复核，请勿重复付款。页面会继续自动刷新状态。
                 </div>
               ) : null}
 
               {canTransfer && recharge.paymentAddress ? (
-                <div className={cn("transition-opacity duration-200", switchingChain && "pointer-events-none opacity-60")}>
+                <div className="relative">
+                  {switchingChain ? (
+                    <div
+                      role="status"
+                      aria-live="polite"
+                      className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-white/75 p-4 backdrop-blur-[2px]"
+                    >
+                      <div className="flex max-w-md items-center gap-3 rounded-2xl border border-orange-200 bg-orange-50/95 px-4 py-3.5 text-sm text-[#9a4618] shadow-lg shadow-orange-900/10">
+                        <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#df7334]" />
+                        <div>
+                          <div className="font-semibold">
+                            正在切换至 {switchingTargetChain === "usdt_trc20" ? "TRON Network (TRC20)" : "BNB Smart Chain (BEP20)"}…
+                          </div>
+                          <div className="mt-0.5 text-xs text-[#9a4618]/80">
+                            正在生成新网络收款地址与精确金额，加载完成后将自动刷新，请勿关闭页面。
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
+                <div className={cn("transition-opacity duration-200", switchingChain && "pointer-events-none opacity-45")}>
                   {/* 2. 倒计时进度条（独立下沉组件，避免每秒重渲染整页与二维码） */}
                   <UsdtCountdownProgressBar
                     expiresAt={recharge.expiresAt}
@@ -957,6 +969,7 @@ function RechargePaymentPage({ rechargeNo, returnToParam = "" }: { rechargeNo: s
                       查看币安买币与提现教程 →
                     </Link>
                   </div>
+                </div>
                 </div>
               ) : null}
 
@@ -1559,6 +1572,7 @@ function OrderPaymentPage({ orderNo }: { orderNo: string }) {
     }
     switchChainInFlight.current = true;
     orderSwitchEpochRef.current += 1;
+    toast.dismiss(USDT_SWITCH_TOAST_ID);
     if (bep20PollTimer.current !== null) {
       window.clearTimeout(bep20PollTimer.current);
       bep20PollTimer.current = null;
@@ -1591,10 +1605,13 @@ function OrderPaymentPage({ orderNo }: { orderNo: string }) {
       toast.success(
         targetChain === "usdt_trc20"
           ? "已切换为 TRON Network (TRC20)，请核对新的收款地址与金额"
-          : "已切换为 BNB Smart Chain (BEP20)，请核对新的收款地址与金额"
+          : "已切换为 BNB Smart Chain (BEP20)，请核对新的收款地址与金额",
+        { id: USDT_SWITCH_TOAST_ID }
       );
     } catch (switchError) {
-      toast.error(getOrderErrorMessage(switchError, "切换支付网络失败，请稍后重试"));
+      toast.error(getOrderErrorMessage(switchError, "切换支付网络失败，请稍后重试"), {
+        id: USDT_SWITCH_TOAST_ID,
+      });
     } finally {
       switchChainInFlight.current = false;
       setSwitchingChain(false);
@@ -1827,7 +1844,7 @@ function OrderPaymentPage({ orderNo }: { orderNo: string }) {
         className={cn(
           "mx-auto w-full",
           isUsdtOrderStage
-            ? "flex min-h-[calc(100dvh-108px)] max-w-[1060px] flex-col justify-center space-y-3 xl:scale-[1.03] 2xl:scale-[1.05] xl:origin-center"
+            ? "flex min-h-[calc(100dvh-108px)] max-w-[1100px] flex-col justify-center space-y-3"
             : "max-w-5xl space-y-4"
         )}
       >
@@ -2619,27 +2636,19 @@ function Bep20PaymentPanel({
         </div>
       </div>
 
-      {switchingChain ? (
-        <div className="flex items-center gap-3 rounded-2xl border border-orange-200 bg-orange-50/70 p-3.5 text-sm text-[#9a4618]">
-          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#df7334]" />
-          <div>
-            <div className="font-semibold">正在切换转账网络并生成新的收款地址与金额…</div>
-            <div className="mt-0.5 text-xs text-[#9a4618]/80">加载完成后会自动刷新收银台，请稍候。</div>
-          </div>
-        </div>
-      ) : isRenewable ? (
+      {!switchingChain && isRenewable ? (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-sm leading-6 text-amber-900">
           当前没有有效的支付会话。你可以重新生成支付单；如果已按旧支付单完成转账，请勿重复付款，并联系在线客服人工核验。
         </div>
-      ) : isReviewPending ? (
+      ) : !switchingChain && isReviewPending ? (
         <div className="rounded-2xl border border-blue-200 bg-blue-50 p-3.5 text-sm leading-6 text-blue-900">
           交易已收到，正在人工核验，请勿重复付款。
         </div>
-      ) : isRejected ? (
+      ) : !switchingChain && isRejected ? (
         <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-sm leading-6 text-slate-700">
           该支付审核已结束，如有疑问请联系客服。
         </div>
-      ) : terminalNotice ? (
+      ) : !switchingChain && terminalNotice ? (
         <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-sm leading-6 text-slate-700">
           <div>{terminalNotice}</div>
           {normalizedOrderStatus === "expired" || session.status === "expired" || session.paymentAction === "closed" || countdownExpired ? (
@@ -2670,7 +2679,23 @@ function Bep20PaymentPanel({
       ) : null}
 
       {showTransferInstructions ? (
-        <div className={cn("space-y-3 transition-opacity duration-200", switchingChain && "pointer-events-none opacity-60")}>
+        <div className="relative">
+          {switchingChain ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-white/75 p-4 backdrop-blur-[2px]"
+            >
+              <div className="flex max-w-md items-center gap-3 rounded-2xl border border-orange-200 bg-orange-50/95 px-4 py-3.5 text-sm text-[#9a4618] shadow-lg shadow-orange-900/10">
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#df7334]" />
+                <div>
+                  <div className="font-semibold">正在切换转账网络并生成新的收款地址与金额…</div>
+                  <div className="mt-0.5 text-xs text-[#9a4618]/80">加载完成后会自动刷新收银台，请稍候。</div>
+                </div>
+              </div>
+            </div>
+          ) : null}
+        <div className={cn("space-y-3 transition-opacity duration-200", switchingChain && "pointer-events-none opacity-45")}>
           {/* 2. 倒计时进度条（独立下沉组件，避免每秒重渲染父级页面与二维码） */}
           {timingVisibility.showCountdown ? (
             <UsdtCountdownProgressBar expiresAt={session.expiresAt} totalSeconds={15 * 60} />
@@ -2786,6 +2811,7 @@ function Bep20PaymentPanel({
               查看币安买币与提现教程 →
             </Link>
           </div>
+        </div>
         </div>
       ) : null}
 

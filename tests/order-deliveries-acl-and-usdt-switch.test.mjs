@@ -50,4 +50,32 @@ test("USDT recharge & order chain-switching suppresses stale poll expired flashe
   assert.match(src, /orderSwitchEpochRef/);
   assert.match(src, /if\s*\(\s*options\.silent\s*&&\s*switchChainInFlight\.current\s*\)/);
   assert.match(src, /正在切换转账网络并生成新的收款地址与金额/);
+
+  // No CSS transform scale zoom jump on USDT payment container
+  assert.doesNotMatch(src, /xl:scale-\[|2xl:scale-\[/, "USDT payment container must not apply CSS scale magnification");
+  // Dismiss stale previous chain-switch toast before starting a new switch
+  assert.match(src, /toast\.dismiss\(USDT_SWITCH_TOAST_ID\)/);
+});
+
+test("admin orders API uses service-role client so order_deliveries.delivery_note never hits permission denied", () => {
+  const routeSrc = read("app/api/admin/orders/route.ts");
+  assert.match(routeSrc, /getSupabaseServiceRoleClient/);
+  assert.match(routeSrc, /listAdminOrders\(serviceClient \?\? admin\.supabase/);
+  assert.match(routeSrc, /includeRestrictedDeliveryColumns:\s*Boolean\(serviceClient\)/);
+
+  const queriesSrc = read("lib/orders/order-queries.ts");
+  assert.match(queriesSrc, /const\s+adminAuthenticatedOrderSelect\s*=/);
+  const authSelectMatch = queriesSrc.match(/const\s+adminAuthenticatedOrderSelect\s*=\s*`([\s\S]*?)`;/);
+  assert.ok(authSelectMatch);
+  assert.doesNotMatch(authSelectMatch[1], /delivery_note/, "fallback authenticated admin select must omit delivery_note");
+});
+
+test("homepage visibleHotLinks stays populated before categories snapshot confirms", () => {
+  const homeSrc = read("app/page.tsx");
+  const hotLinksBlock = homeSrc.slice(homeSrc.indexOf("const visibleHotLinks ="), homeSrc.indexOf("const [activeMobilePrimaryIndex"));
+  assert.match(
+    hotLinksBlock,
+    /!categoriesConfirmed\s*\|\|\s*visibleCategoryHrefs\.has\(categoryHref\)/,
+    "visibleHotLinks must keep default links visible while categoriesConfirmed is false"
+  );
 });

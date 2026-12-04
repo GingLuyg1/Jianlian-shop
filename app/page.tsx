@@ -690,7 +690,7 @@ export default function HomePage() {
   );
   const visibleHotLinks = hotLinks.filter((item) => {
     const categoryHref = item.href.split("?")[0];
-    return !isCatalogCategoryHref(categoryHref) || visibleCategoryHrefs.has(categoryHref);
+    return !isCatalogCategoryHref(categoryHref) || !categoriesConfirmed || visibleCategoryHrefs.has(categoryHref);
   });
   const [activeMobilePrimaryIndex, setActiveMobilePrimaryIndex] = useState(0);
 

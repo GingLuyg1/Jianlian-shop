@@ -42,6 +42,15 @@ const adminOrderSelect = `
   order_deliveries(id,order_id,order_item_id,delivery_type,delivery_status,failure_reason,delivery_note,delivered_at,created_at,updated_at)
 `;
 
+const adminAuthenticatedOrderSelect = `
+  id,order_no,user_id,status,payment_status,payment_method,subtotal,discount_amount,total_amount,currency,
+  customer_email,customer_name,customer_phone,shipping_address,customer_note,admin_note,delivery_type,
+  fulfillment_status,paid_at,processed_at,completed_at,cancelled_at,created_at,updated_at,
+  order_items(*),
+  order_status_logs(*),
+  order_deliveries(id,order_id,order_item_id,delivery_type,delivery_status,failure_reason,delivered_at,created_at,updated_at)
+`;
+
 type Bep20SessionSummary = {
   order_id?: string | null;
   status?: string | null;
@@ -437,6 +446,7 @@ export async function listAdminOrders(
     sortDirection?: "asc" | "desc";
     search?: string;
     attention?: "pending_orders" | "manual_delivery" | "auto_delivery_failed" | "inventory_shortage";
+    includeRestrictedDeliveryColumns?: boolean;
   } = {}
 ): Promise<OrderListResult> {
   const page = Math.max(1, options.page ?? 1);
@@ -444,10 +454,14 @@ export async function listAdminOrders(
   const from = (page - 1) * pageSize;
   const to = from + pageSize - 1;
 
+  const baseSelect =
+    options.includeRestrictedDeliveryColumns === false
+      ? adminAuthenticatedOrderSelect
+      : adminOrderSelect;
   const hasDeliveryAttention = Boolean(options.attention && options.attention !== "pending_orders");
   const select = hasDeliveryAttention
-    ? `${adminOrderSelect},attention_deliveries:order_deliveries!inner(order_id,delivery_status,delivery_type,failure_reason)`
-    : adminOrderSelect;
+    ? `${baseSelect},attention_deliveries:order_deliveries!inner(order_id,delivery_status,delivery_type,failure_reason)`
+    : baseSelect;
   let query = supabase.from("orders").select(select, { count: "exact" });
 
   if (options.attention === "pending_orders") {
