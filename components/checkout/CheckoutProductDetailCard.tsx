@@ -6,6 +6,7 @@ import { ArrowLeft } from "lucide-react";
 import { resolveRechargeProductFamily } from "@/lib/products/checkout-navigation";
 import {
   isAppleGiftCardProduct,
+  isAppleIdProduct,
   isSimTopupServiceProduct,
   resolveGiftCardBrand,
 } from "@/lib/products/detail-matchers";
@@ -265,7 +266,7 @@ export function ProductDetailCard({
           <AppleGiftCardDetails product={product} skuOptions={skuOptions} />
         ) : resolveGiftCardBrand(product) ? (
           <BrandGiftCardDetails product={product} skuOptions={skuOptions} />
-        ) : product.id.startsWith("dig-apple-id-") ? (
+        ) : isAppleIdProduct(product) ? (
           <AppleIdDetails product={product} />
         ) : product.id === "sim-nz-001" || product.name.toLowerCase().includes("one nz") ? (
           <OneNzProductDetails product={product} />

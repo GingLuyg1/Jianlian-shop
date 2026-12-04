@@ -11,6 +11,7 @@ import {
 import { derivePublicCatalogSkuSummary } from "@/lib/products/public-catalog-sku-summary.mjs";
 import { extractDeliveryModeFromMetadata, isPreorderDeliveryMode } from "@/lib/products/delivery-and-stock";
 import { scoreProductSearch } from "@/lib/catalog/catalog-search";
+import { getProductCtrScoreMap, resolveProductCtrScore } from "@/lib/catalog/product-click-score";
 
 export const dynamic = "force-dynamic";
 
@@ -188,7 +189,9 @@ export async function GET(request: Request) {
       }));
     }
 
-    visible.sort((a, b) => compareProducts(a, b, categoryMap, sortMode, keyword ? searchScoreByProduct : null));
+    const ctrByToken = sortMode === "recommended" ? await getProductCtrScoreMap() : null;
+
+    visible.sort((a, b) => compareProducts(a, b, categoryMap, sortMode, keyword ? searchScoreByProduct : null, ctrByToken));
 
     const total = visible.length;
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -520,11 +523,11 @@ function matchSearchScore(product: ProductView, skus: SkuRow[], keyword: string)
   );
 }
 
-type CatalogSortMode = "recommended" | "sales" | "stock";
+type CatalogSortMode = "recommended" | "sales" | "price_asc" | "price_desc" | "stock";
 
 function normalizeSortMode(value: string | null): CatalogSortMode {
   const raw = String(value ?? "").trim().toLowerCase();
-  if (raw === "sales" || raw === "stock") return raw;
+  if (raw === "sales" || raw === "price_asc" || raw === "price_desc" || raw === "stock") return raw;
   return "recommended";
 }
 
@@ -540,7 +543,8 @@ function compareProducts(
   b: ProductView,
   categories: Map<string, CategoryRow>,
   sortMode: CatalogSortMode = "recommended",
-  searchScores: Map<string, number> | null = null
+  searchScores: Map<string, number> | null = null,
+  ctrByToken: Map<string, number> | null = null
 ) {
   const aOutOfStock = isProductOutOfStock(a);
   const bOutOfStock = isProductOutOfStock(b);
@@ -550,9 +554,22 @@ function compareProducts(
     const scoreDiff = (searchScores.get(b.id) ?? 0) - (searchScores.get(a.id) ?? 0);
     if (scoreDiff !== 0) return scoreDiff;
   }
-  if (sortMode === "sales") {
+  if (sortMode === "recommended" && ctrByToken && ctrByToken.size > 0) {
+    const ctrDiff = resolveProductCtrScore(b, ctrByToken) - resolveProductCtrScore(a, ctrByToken);
+    if (ctrDiff !== 0) return ctrDiff;
+  } else if (sortMode === "sales") {
     const salesDiff = (b.sales_count ?? 0) - (a.sales_count ?? 0);
     if (salesDiff !== 0) return salesDiff;
+  } else if (sortMode === "price_asc") {
+    const aPrice = Number.isFinite(a.min_price) ? a.min_price : a.price;
+    const bPrice = Number.isFinite(b.min_price) ? b.min_price : b.price;
+    const priceDiff = aPrice - bPrice;
+    if (priceDiff !== 0) return priceDiff;
+  } else if (sortMode === "price_desc") {
+    const aPrice = Number.isFinite(a.min_price) ? a.min_price : a.price;
+    const bPrice = Number.isFinite(b.min_price) ? b.min_price : b.price;
+    const priceDiff = bPrice - aPrice;
+    if (priceDiff !== 0) return priceDiff;
   } else if (sortMode === "stock") {
     const aStock = Math.max(0, Number(a.effective_stock ?? 0));
     const bStock = Math.max(0, Number(b.effective_stock ?? 0));

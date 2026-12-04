@@ -41,14 +41,15 @@ import {
 } from "./product-ui";
 import { stripProductSubcategoryPrefix } from "./SupabaseMallContent";
 
-type SortMode = "recommended" | "sales" | "stock";
+type SortMode = "recommended" | "sales" | "price_asc" | "price_desc";
 
 const PAGE_SIZE = 48;
 
 const SORT_OPTIONS: Array<{ value: SortMode; label: string; desc: string }> = [
-  { value: "recommended", label: "推荐排序", desc: "按类目权重与置顶优先" },
+  { value: "recommended", label: "推荐排序", desc: "按近 30 天曝光点击率推荐" },
   { value: "sales", label: "按销量排序", desc: "全站热销商品优先展示" },
-  { value: "stock", label: "按库存排序", desc: "库存最充足的商品优先" },
+  { value: "price_asc", label: "价格从低到高", desc: "按起售价由低到高排列" },
+  { value: "price_desc", label: "价格从高到低", desc: "按起售价由高到低排列" },
 ];
 
 const HOT_SEARCH_TAGS = [
@@ -817,16 +818,22 @@ export default function AllProductsContent() {
                         className="group flex w-full flex-col rounded-xl border border-[#efe2d5] bg-white px-2.5 py-2 text-left shadow-[0_1px_6px_-2px_rgba(91,62,38,0.12)] transition-all active:scale-[0.99]"
                       >
                         <div className="flex min-w-0 items-center gap-2.5">
-                          <img
-                            src={imageSrc}
-                            alt={product.name}
-                            width={38}
-                            height={38}
-                            loading={index < 10 ? "eager" : "lazy"}
-                            decoding="async"
-                            onError={(event) => setProductImageFallback(event.currentTarget)}
-                            className="h-[38px] w-[38px] shrink-0 rounded-xl border border-orange-100/80 bg-white object-cover"
-                          />
+                          <span className="relative grid h-[38px] w-[38px] shrink-0 place-items-center overflow-hidden rounded-[24%] bg-transparent ring-1 ring-inset ring-black/[0.07] shadow-[0_5px_10px_-6px_rgba(15,23,42,0.22),0_2px_4px_-2px_rgba(15,23,42,0.12)]">
+                            <img
+                              src={imageSrc}
+                              alt={product.name}
+                              width={38}
+                              height={38}
+                              loading={index < 10 ? "eager" : "lazy"}
+                              decoding="async"
+                              onError={(event) => setProductImageFallback(event.currentTarget)}
+                              className="h-full w-full scale-[1.04] object-cover"
+                            />
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-0 rounded-[24%] bg-gradient-to-br from-white/25 via-transparent to-black/[0.07] ring-1 ring-inset ring-white/20"
+                            />
+                          </span>
                           <div className="min-w-0 flex-1 text-left">
                             <div className="min-w-0 text-[13.5px] font-bold leading-tight text-slate-900">
                               <HoverMarqueeText text={product.name} autoScroll enabled={isMobile} />
@@ -889,16 +896,22 @@ export default function AllProductsContent() {
                         className="group flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-white px-3.5 py-3 text-left transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-[1px] hover:border-orange-300/80 hover:shadow-[0_10px_24px_-14px_rgba(169,103,52,0.28)]"
                       >
                         <div className="flex min-w-0 flex-1 items-center gap-3">
-                          <img
-                            src={imageSrc}
-                            alt={product.name}
-                            width={44}
-                            height={44}
-                            loading={index < 10 ? "eager" : "lazy"}
-                            decoding="async"
-                            onError={(event) => setProductImageFallback(event.currentTarget)}
-                            className="h-11 w-11 shrink-0 rounded-xl border border-orange-100/80 bg-white object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105"
-                          />
+                          <span className="relative grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-[24%] bg-transparent ring-1 ring-inset ring-black/[0.07] shadow-[0_6px_12px_-6px_rgba(15,23,42,0.22),0_2px_4px_-2px_rgba(15,23,42,0.12)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.04]">
+                            <img
+                              src={imageSrc}
+                              alt={product.name}
+                              width={44}
+                              height={44}
+                              loading={index < 10 ? "eager" : "lazy"}
+                              decoding="async"
+                              onError={(event) => setProductImageFallback(event.currentTarget)}
+                              className="h-full w-full scale-[1.04] object-cover"
+                            />
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-0 rounded-[24%] bg-gradient-to-br from-white/25 via-transparent to-black/[0.07] ring-1 ring-inset ring-white/20"
+                            />
+                          </span>
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5">
                               <span className="shrink-0 rounded-md bg-orange-50 px-1.5 py-0.5 text-[10px] font-bold text-[#c85e22]">

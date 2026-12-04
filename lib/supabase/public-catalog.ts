@@ -92,7 +92,7 @@ export type CatalogProductQuery = {
   primaryCategoryId?: string;
   secondaryCategoryId?: string;
   subcategory?: string;
-  sort?: "recommended" | "sales" | "stock";
+  sort?: "recommended" | "sales" | "price_asc" | "price_desc" | "stock";
   inStockOnly?: boolean;
   keyword?: string;
   page?: number;

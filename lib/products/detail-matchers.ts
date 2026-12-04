@@ -54,6 +54,22 @@ export function isMuseInviteBoostProduct(
   return text.includes("muse") && (text.includes("邀请码") || text.includes("助力") || text.includes("invite") || text.includes("boost"));
 }
 
+export function isAppleIdProduct(product: AppleGiftCardDetailProduct | null | undefined): boolean {
+  if (!product) return false;
+  if (isAppleGiftCardProduct(product)) return false;
+  const id = String(product.id ?? "").toLowerCase();
+  const slug = String(product.slug ?? "").toLowerCase();
+  const name = String(product.name ?? "");
+  const nameLower = name.toLowerCase();
+  const catSlug = String(product.metadata?.categorySlug ?? product.metadata?.category_slug ?? "").toLowerCase();
+  const catLabel = String((product as { categoryLabel?: string | null }).categoryLabel ?? product.category ?? "").toLowerCase();
+
+  if (id.startsWith("dig-apple-id-") || slug.startsWith("dig-apple-id-") || slug.includes("apple-id")) return true;
+  if (catSlug === "apple-id" || /apple\s*id|苹果\s*id/i.test(catLabel)) return true;
+  if (/apple\s*id|苹果\s*id/i.test(name) && !/礼品卡|gift\s*card|充值卡/i.test(nameLower)) return true;
+  return false;
+}
+
 export function isAppleGiftCardProduct(product: AppleGiftCardDetailProduct | null | undefined): boolean {
   if (!product) return false;
   const id = String(product.id ?? "").toLowerCase();

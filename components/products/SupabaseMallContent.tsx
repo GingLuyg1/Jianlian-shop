@@ -130,14 +130,7 @@ function normalizeSubcategoryMatch(value: string | null | undefined): string {
     .toLowerCase();
 }
 
-function getDefaultSubcategoryForCategory(category: DisplayCategory | null | undefined): string {
-  if (!category) return "";
-  const slug = normalizeText(category.slug);
-  const name = normalizeText(category.name);
-  const configured = category.metadata?.subcategories ?? [];
-  if ((slug === "telegram" || name === "telegram") && configured.length >= 2) {
-    return configured[0]?.name?.trim() ?? "";
-  }
+function getDefaultSubcategoryForCategory(_category: DisplayCategory | null | undefined): string {
   return "";
 }
 
@@ -1150,14 +1143,16 @@ function CategoryPanel({
                     onClick={() => {
                       if (hasSubcategories && !isMobile) {
                         if (isSelected) {
+                          if (selectedSubcategory) {
+                            setExpandedCategoryIds([category.id]);
+                            onSelectCategory(category);
+                            return;
+                          }
                           setExpandedCategoryIds((prev) =>
                             prev.includes(category.id)
                               ? prev.filter((id) => id !== category.id)
                               : [category.id]
                           );
-                          if (selectedSubcategory && !getDefaultSubcategoryForCategory(category)) {
-                            onSelectCategory(category);
-                          }
                           return;
                         }
                         setExpandedCategoryIds([category.id]);
@@ -1416,8 +1411,8 @@ function CategoryButton({
             className={cn(
               "relative grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-[24%] bg-transparent ring-1 ring-inset ring-black/[0.08] transition-all duration-200",
               active
-                ? "scale-[1.03] shadow-[0_10px_18px_-8px_rgba(216,90,22,0.52),0_4px_8px_-4px_rgba(15,23,42,0.22)] ring-orange-400/50"
-                : "shadow-[0_8px_14px_-8px_rgba(15,23,42,0.32),0_3px_6px_-4px_rgba(15,23,42,0.18)]"
+                ? "scale-[1.03] shadow-[0_7px_13px_-7px_rgba(216,90,22,0.36),0_2px_5px_-2px_rgba(15,23,42,0.14)] ring-orange-400/45"
+                : "shadow-[0_5px_10px_-6px_rgba(15,23,42,0.22),0_2px_4px_-2px_rgba(15,23,42,0.12)]"
             )}
           >
             <img
@@ -1499,8 +1494,8 @@ function CategoryButton({
             className={cn(
               "relative grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-[24%] bg-transparent ring-1 ring-inset ring-black/[0.08] transition-all duration-200 lg:h-11 lg:w-11",
               active
-                ? "scale-[1.04] shadow-[0_12px_20px_-9px_rgba(216,90,22,0.52),0_5px_10px_-5px_rgba(15,23,42,0.22)] ring-orange-400/50"
-                : "shadow-[0_10px_18px_-10px_rgba(15,23,42,0.34),0_4px_8px_-5px_rgba(15,23,42,0.18)] group-hover:scale-[1.03]"
+                ? "scale-[1.03] shadow-[0_7px_14px_-7px_rgba(216,90,22,0.36),0_3px_6px_-3px_rgba(15,23,42,0.14)] ring-orange-400/45"
+                : "shadow-[0_6px_12px_-6px_rgba(15,23,42,0.22),0_2px_4px_-2px_rgba(15,23,42,0.12)] group-hover:scale-[1.03]"
             )}
           >
             <img
@@ -1659,7 +1654,7 @@ function ProductPanel({
     };
   }, [containerRef, products.length, isMobile, loadedProductKey]);
   const [inStockOnly, setInStockOnly] = useState(false);
-  const [sortMode, setSortMode] = useState<"recommended" | "sales" | "stock">("recommended");
+  const [sortMode, setSortMode] = useState<"recommended" | "sales" | "price_asc" | "price_desc">("recommended");
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const sortDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -1675,10 +1670,11 @@ function ProductPanel({
   }, [sortMenuOpen]);
 
   const sortOptions = useMemo(() => {
-    const base: Array<{ value: "recommended" | "sales" | "stock"; label: string; desc: string }> = [
-      { value: "recommended", label: "推荐排序", desc: "按类目权重与置顶优先" },
+    const base: Array<{ value: "recommended" | "sales" | "price_asc" | "price_desc"; label: string; desc: string }> = [
+      { value: "recommended", label: "推荐排序", desc: "按近 30 天曝光点击率推荐" },
       { value: "sales", label: "按销量排序", desc: "热销商品优先展示" },
-      { value: "stock", label: "按库存排序", desc: "库存最充足的商品优先" },
+      { value: "price_asc", label: "价格从低到高", desc: "按起售价由低到高排列" },
+      { value: "price_desc", label: "价格从高到低", desc: "按起售价由高到低排列" },
     ];
     return hideSales ? base.filter((o) => o.value !== "sales") : base;
   }, [hideSales]);
@@ -1692,16 +1688,37 @@ function ProductPanel({
 
   const currentProducts = useMemo(() => {
     if (products.length === 0) return [];
-    let list = inStockOnly
+    const list = inStockOnly
       ? products.filter((p) => p.stockStatus !== "out-of-stock")
       : products;
-    if (sortMode === "sales") {
-      list = [...list].sort((a, b) => computeProductSalesCount(b) - computeProductSalesCount(a));
-    } else if (sortMode === "stock") {
-      list = [...list].sort((a, b) => Number(b.stock ?? 0) - Number(a.stock ?? 0));
+    if (sortMode === "recommended") {
+      return list;
     }
-    return list;
-  }, [products, inStockOnly, sortMode]);
+    const effectivePrice = (p: Product) => {
+      const minPrice = Number(p.metadata?.minPrice ?? p.price);
+      return Number.isFinite(minPrice) ? minPrice : Number(p.price ?? 0);
+    };
+    const effectiveSales = (p: Product) => {
+      const rawSales = Number(p.metadata?.salesCount ?? 0);
+      return computeProductSalesCount({
+        id: p.id,
+        slug: typeof p.metadata?.slug === "string" ? p.metadata.slug : p.id,
+        name: p.name,
+        category: `${activeCategory?.name ?? ""} ${p.categoryLabel ?? ""}`,
+        price: p.price,
+        explicitSales: rawSales > 0 ? rawSales : null,
+      });
+    };
+    return [...list].sort((a, b) => {
+      const aOut = a.stockStatus === "out-of-stock" ? 1 : 0;
+      const bOut = b.stockStatus === "out-of-stock" ? 1 : 0;
+      if (aOut !== bOut) return aOut - bOut;
+      if (sortMode === "sales") return effectiveSales(b) - effectiveSales(a);
+      if (sortMode === "price_asc") return effectivePrice(a) - effectivePrice(b);
+      if (sortMode === "price_desc") return effectivePrice(b) - effectivePrice(a);
+      return 0;
+    });
+  }, [products, inStockOnly, sortMode, activeCategory?.name]);
 
   const resultText = resultReady
     ? String(inStockOnly ? currentProducts.length : total)
@@ -2060,7 +2077,7 @@ function CatalogProductIcon({ product, category, isMobile, priority = false }: {
       data-selection-icon
       className={cn(
         sizeClass,
-        "relative grid place-items-center overflow-hidden bg-transparent ring-1 ring-inset ring-black/[0.08] shadow-[0_10px_18px_-10px_rgba(15,23,42,0.34),0_4px_8px_-5px_rgba(15,23,42,0.18)] transition-transform duration-200 group-hover:scale-[1.04]"
+        "relative grid place-items-center overflow-hidden bg-transparent ring-1 ring-inset ring-black/[0.07] shadow-[0_6px_12px_-6px_rgba(15,23,42,0.22),0_2px_4px_-2px_rgba(15,23,42,0.12)] transition-transform duration-200 group-hover:scale-[1.04]"
       )}
     >
       <img

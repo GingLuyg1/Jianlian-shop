@@ -22,6 +22,7 @@ import { useCheckoutState } from "@/hooks/checkout/useCheckoutState";
 
 const AirMobileProductDetails = dynamic(() => import("@/components/products/details/AirMobileProductDetails"));
 const AppleGiftCardProductDetails = dynamic(() => import("@/components/products/details/AppleGiftCardProductDetails"));
+const AppleIdDetails = dynamic(() => import("@/components/checkout/CheckoutInlineProductDetails").then((m) => m.AppleIdDetails));
 const BrandGiftCardProductDetails = dynamic(() => import("@/components/products/details/BrandGiftCardProductDetails"));
 const SimTopupServiceProductDetails = dynamic(() => import("@/components/products/details/SimTopupServiceProductDetails"));
 const EncMobileProductDetails = dynamic(() => import("@/components/products/details/EncMobileProductDetails"));
@@ -36,8 +37,10 @@ const TMobileProductDetails = dynamic(() => import("@/components/products/detail
 const UltraMobileProductDetails = dynamic(() => import("@/components/products/details/UltraMobileProductDetails"));
 const VodafoneSimProductDetails = dynamic(() => import("@/components/products/details/VodafoneSimProductDetails"));
 
+import type { Product } from "@/lib/types";
 import {
   isAppleGiftCardProduct,
+  isAppleIdProduct,
   isSimTopupServiceProduct,
   resolveGiftCardBrand,
 } from "@/lib/products/detail-matchers";
@@ -400,6 +403,8 @@ function ProductDetailContent() {
                   <RakutenMobileProductDetails product={product} />
                 ) : isAppleGiftCardProduct(product) ? (
                   <AppleGiftCardProductDetails product={product} skus={skus} />
+                ) : isAppleIdProduct(product) ? (
+                  <AppleIdDetails product={product as unknown as Product} />
                 ) : resolveGiftCardBrand(product) ? (
                   <BrandGiftCardProductDetails product={product} skus={skus} />
                 ) : (
