@@ -12,6 +12,8 @@ import {
   Clock,
   Clock3,
   Copy,
+  Download,
+  FileSpreadsheet,
   FileText,
   Headphones,
   HelpCircle,
@@ -51,6 +53,7 @@ import glass from "@/components/account/AccountGlass.module.css";
 import styles from "@/components/account/AccountCenter.module.css";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
+  type TicketAttachment,
   type TicketType,
   type TicketPriority,
   type TicketStatus,
@@ -60,6 +63,12 @@ import {
   TICKET_PRIORITIES,
   TICKET_STATUSES,
   TICKET_RETENTION_DAYS,
+  TICKET_ALLOWED_ATTACHMENT_ACCEPT,
+  TICKET_MAX_FILE_BYTES,
+  classifyTicketFile,
+  normalizeTicketDataUrl,
+  isExcelAttachment,
+  formatAttachmentSize,
   clearLegacyLocalTickets,
 } from "@/lib/tickets/types";
 
@@ -87,12 +96,14 @@ export default function FAQPage() {
     title: "",
     description: "",
     images: [] as string[],
+    attachments: [] as TicketAttachment[],
   });
   const [submitting, setSubmitting] = useState(false);
 
   // 追加回复表单
   const [replyText, setReplyText] = useState("");
   const [replyImages, setReplyImages] = useState<string[]>([]);
+  const [replyAttachments, setReplyAttachments] = useState<TicketAttachment[]>([]);
   const [sendingReply, setSendingReply] = useState(false);
 
   // 下拉与大图预览
@@ -289,23 +300,40 @@ export default function FAQPage() {
     }
   };
 
-  // 本地文件上传
-  const handleFileInput = (
+  // 本地图片或文件上传（支持图片 / Excel(.xlsx/.xls/.csv) / TXT / PDF）
+  const handleAttachmentUpload = (
     e: React.ChangeEvent<HTMLInputElement>,
-    setter: React.Dispatch<React.SetStateAction<string[]>>
+    onImage: (url: string) => void,
+    onAttachment: (att: TicketAttachment) => void
   ) => {
     const files = e.target.files;
     if (!files) return;
     Array.from(files).forEach((file) => {
-      if (file.size > 2 * 1024 * 1024) {
-        toast.error(`图片 ${file.name} 超过 2MB 限制`);
+      if (file.size > TICKET_MAX_FILE_BYTES) {
+        toast.error(`附件 ${file.name} 超过 5MB 限制`);
+        return;
+      }
+      const classified = classifyTicketFile(file.name, file.type);
+      if (!classified) {
+        toast.error(`不支持的附件类型：${file.name}（支持图片及 Excel(.xlsx/.xls/.csv)、TXT、PDF）`);
         return;
       }
       const reader = new FileReader();
       reader.onload = (event) => {
-        const base64 = event.target?.result as string;
-        if (base64) {
-          setter((prev) => (prev.length < 6 ? [...prev, base64] : prev));
+        const rawBase64 = event.target?.result as string;
+        if (!rawBase64) return;
+        const normalizedUrl = normalizeTicketDataUrl(rawBase64, classified.mimeType);
+        if (classified.kind === "image") {
+          onImage(normalizedUrl);
+          toast.success(`已添加图片：${file.name}`);
+        } else {
+          onAttachment({
+            name: file.name,
+            url: normalizedUrl,
+            mimeType: classified.mimeType,
+            size: file.size,
+          });
+          toast.success(`已添加文件附件：${file.name}`);
         }
       };
       reader.readAsDataURL(file);
@@ -341,6 +369,7 @@ export default function FAQPage() {
           title: formData.title.trim() || undefined,
           description: trimmedDesc,
           images: formData.images.length > 0 ? formData.images : undefined,
+          attachments: formData.attachments.length > 0 ? formData.attachments : undefined,
         }),
       });
       const payload = (await response.json().catch(() => ({}))) as {
@@ -367,6 +396,7 @@ export default function FAQPage() {
         title: "",
         description: "",
         images: [],
+        attachments: [],
       });
 
       toast.success("工单提交成功！客服团队将在 12 小时内为您回复。");
@@ -382,8 +412,8 @@ export default function FAQPage() {
     e.preventDefault();
     if (!currentTicket || sendingReply) return;
     const text = replyText.trim();
-    if (!text && replyImages.length === 0) {
-      toast.error("请输入回复内容或添加截图");
+    if (!text && replyImages.length === 0 && replyAttachments.length === 0) {
+      toast.error("请输入回复内容或添加图片/文件附件");
       return;
     }
 
@@ -397,6 +427,7 @@ export default function FAQPage() {
           ticketId: currentTicket.id,
           content: text,
           images: replyImages.length > 0 ? replyImages : undefined,
+          attachments: replyAttachments.length > 0 ? replyAttachments : undefined,
         }),
       });
       const payload = (await response.json().catch(() => ({}))) as {
@@ -412,6 +443,7 @@ export default function FAQPage() {
       window.dispatchEvent(new Event("jianlian-admin-badges-updated"));
       setReplyText("");
       setReplyImages([]);
+      setReplyAttachments([]);
       toast.success("回复已发送");
     } catch {
       toast.error("网络异常，回复发送失败");
@@ -876,9 +908,9 @@ export default function FAQPage() {
                         />
                       </div>
 
-                      {/* 粘贴/上传截图区域 */}
+                      {/* 粘贴/上传截图或文档附件区域 */}
                       <div className="space-y-1.5">
-                        <Label className="text-xs font-bold text-slate-800">截图附件（支持 Ctrl+V 粘贴）</Label>
+                        <Label className="text-xs font-bold text-slate-800">图片 / 文件附件（支持 Ctrl+V 粘贴截图，或上传 Excel / TXT / PDF）</Label>
                         <div className="flex flex-wrap items-center gap-2">
                           {formData.images.map((img, i) => (
                             <div key={i} className="group relative h-16 w-16 overflow-hidden rounded-xl border border-orange-200">
@@ -903,16 +935,57 @@ export default function FAQPage() {
                             </div>
                           ))}
 
-                          {formData.images.length < 6 && (
-                            <label className="flex h-16 w-28 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-orange-300 bg-orange-50/40 p-2 text-center transition-colors hover:bg-orange-100/50">
+                          {formData.attachments.map((att, i) => (
+                            <div
+                              key={`form-att-${i}`}
+                              className="flex items-center gap-1.5 rounded-xl border border-orange-200/80 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700"
+                            >
+                              {isExcelAttachment(att) ? (
+                                <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                              ) : (
+                                <FileText className="h-3.5 w-3.5 shrink-0 text-orange-500" />
+                              )}
+                              <span className="max-w-[140px] truncate">{att.name}</span>
+                              {att.size ? <span className="text-[10px] text-slate-400">{formatAttachmentSize(att.size)}</span> : null}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setFormData((p) => ({
+                                    ...p,
+                                    attachments: p.attachments.filter((_, idx) => idx !== i),
+                                  }))
+                                }
+                                className="ml-0.5 text-slate-400 hover:text-rose-600"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            </div>
+                          ))}
+
+                          {(formData.images.length < 6 || formData.attachments.length < 6) && (
+                            <label className="flex h-16 w-32 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-orange-300 bg-orange-50/40 p-2 text-center transition-colors hover:bg-orange-100/50">
                               <Upload className="h-4 w-4 text-orange-500 mb-0.5" />
-                              <span className="text-[10px] font-bold text-orange-700">点击上传/粘贴</span>
-                              <span className="text-[9px] text-orange-400">最多6张 &lt;2MB</span>
+                              <span className="text-[10px] font-bold text-orange-700">上传图片/文件</span>
+                              <span className="text-[9px] text-orange-400">Excel/TXT/PDF &lt;5MB</span>
                               <input
                                 type="file"
-                                accept="image/*"
+                                accept={TICKET_ALLOWED_ATTACHMENT_ACCEPT}
                                 multiple
-                                onChange={(e) => handleFileInput(e, (imgs) => setFormData((p) => ({ ...p, images: imgs as any })))}
+                                onChange={(e) =>
+                                  handleAttachmentUpload(
+                                    e,
+                                    (url) =>
+                                      setFormData((p) => ({
+                                        ...p,
+                                        images: p.images.length < 6 ? [...p.images, url] : p.images,
+                                      })),
+                                    (att) =>
+                                      setFormData((p) => ({
+                                        ...p,
+                                        attachments: p.attachments.length < 6 ? [...p.attachments, att] : p.attachments,
+                                      }))
+                                  )
+                                }
                                 className="hidden"
                               />
                             </label>
@@ -1028,6 +1101,41 @@ export default function FAQPage() {
                                   ))}
                                 </div>
                               )}
+
+                              {msg.attachments && msg.attachments.length > 0 && (
+                                <div className="mt-2 space-y-1.5">
+                                  {msg.attachments.map((att, i) => {
+                                    const excel = isExcelAttachment(att);
+                                    const sizeLabel = formatAttachmentSize(att.size);
+                                    return (
+                                      <a
+                                        key={i}
+                                        href={att.url}
+                                        download={att.name}
+                                        className={cn(
+                                          "flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-[11px] font-medium transition-colors",
+                                          isUser
+                                            ? "border-white/30 bg-white/15 text-white hover:bg-white/25"
+                                            : "border-orange-200/80 bg-orange-50/50 text-slate-700 hover:bg-orange-100/60"
+                                        )}
+                                      >
+                                        {excel ? (
+                                          <FileSpreadsheet className={cn("h-3.5 w-3.5 shrink-0", isUser ? "text-emerald-100" : "text-emerald-600")} />
+                                        ) : (
+                                          <FileText className={cn("h-3.5 w-3.5 shrink-0", isUser ? "text-white" : "text-orange-600")} />
+                                        )}
+                                        <span className="max-w-[200px] truncate">{att.name}</span>
+                                        {sizeLabel && (
+                                          <span className={cn("shrink-0 text-[10px]", isUser ? "text-white/75" : "text-slate-400")}>
+                                            {sizeLabel}
+                                          </span>
+                                        )}
+                                        <Download className="ml-auto h-3 w-3 shrink-0 opacity-80" />
+                                      </a>
+                                    );
+                                  })}
+                                </div>
+                              )}
                             </div>
                           </div>
                         );
@@ -1046,12 +1154,12 @@ export default function FAQPage() {
                           rows={2}
                           value={replyText}
                           onChange={(e) => setReplyText(e.target.value)}
-                          placeholder="补充描述、反馈新情况... 可直接 Ctrl+V 粘贴截图"
+                          placeholder="补充描述、反馈新情况... 可直接 Ctrl+V 粘贴截图，或左下角上传 Excel / TXT / PDF"
                           className="rounded-xl border-slate-200/90 bg-white text-xs shadow-none resize-none"
                         />
 
-                        {replyImages.length > 0 && (
-                          <div className="flex flex-wrap gap-2 pt-0.5">
+                        {(replyImages.length > 0 || replyAttachments.length > 0) && (
+                          <div className="flex flex-wrap items-center gap-2 pt-0.5">
                             {replyImages.map((img, i) => (
                               <div
                                 key={i}
@@ -1074,20 +1182,51 @@ export default function FAQPage() {
                                 </button>
                               </div>
                             ))}
+                            {replyAttachments.map((att, i) => (
+                              <div
+                                key={`reply-att-${i}`}
+                                className="flex items-center gap-1.5 rounded-lg border border-orange-200/80 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700"
+                              >
+                                {isExcelAttachment(att) ? (
+                                  <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                                ) : (
+                                  <FileText className="h-3.5 w-3.5 shrink-0 text-orange-500" />
+                                )}
+                                <span className="max-w-[140px] truncate">{att.name}</span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setReplyAttachments((prev) => prev.filter((_, idx) => idx !== i))
+                                  }
+                                  className="ml-0.5 text-slate-400 hover:text-rose-600"
+                                >
+                                  <X className="h-3 w-3" />
+                                </button>
+                              </div>
+                            ))}
                           </div>
                         )}
 
                         <div className="flex items-center justify-between pt-0.5">
-                          <label className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-slate-600 hover:text-orange-600 transition-colors">
+                          <label
+                            title="支持图片及 Excel(.xlsx/.xls/.csv)、TXT、PDF 文件（单文件 ≤ 5MB）"
+                            className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-slate-600 hover:text-orange-600 transition-colors"
+                          >
                             <input
                               type="file"
-                              accept="image/*"
+                              accept={TICKET_ALLOWED_ATTACHMENT_ACCEPT}
                               multiple
-                              onChange={(e) => handleFileInput(e, setReplyImages)}
+                              onChange={(e) =>
+                                handleAttachmentUpload(
+                                  e,
+                                  (url) => setReplyImages((prev) => (prev.length < 6 ? [...prev, url] : prev)),
+                                  (att) => setReplyAttachments((prev) => (prev.length < 6 ? [...prev, att] : prev))
+                                )
+                              }
                               className="hidden"
                             />
                             <Paperclip className="h-3.5 w-3.5" />
-                            <span>上传截图</span>
+                            <span>上传图片/Excel/TXT/PDF</span>
                           </label>
 
                           <Button

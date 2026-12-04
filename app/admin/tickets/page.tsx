@@ -16,6 +16,7 @@ import {
   Copy,
   Download,
   ExternalLink,
+  FileSpreadsheet,
   FileText,
   Headphones,
   Image as ImageIcon,
@@ -47,6 +48,12 @@ import {
   TICKET_TYPES,
   TICKET_PRIORITIES,
   TICKET_STATUSES,
+  TICKET_ALLOWED_ATTACHMENT_ACCEPT,
+  TICKET_MAX_FILE_BYTES,
+  classifyTicketFile,
+  normalizeTicketDataUrl,
+  isExcelAttachment,
+  formatAttachmentSize,
   clearLegacyLocalTickets,
   type TicketAttachment,
   type TicketItem,
@@ -247,36 +254,32 @@ export default function AdminTicketsPage() {
     }
   };
 
-  // 上传图片或文件附件（与服务端允许类型保持一致：PNG/JPG/WEBP/GIF/PDF/TXT）
+  // 上传图片或文件附件（支持 PNG/JPG/WEBP/GIF 图片及 Excel(.xlsx/.xls/.csv)、TXT、PDF 文件）
   const handleAttachmentFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files) return;
-    const allowedImageMimes = new Set(["image/png", "image/jpeg", "image/jpg", "image/webp", "image/gif"]);
-    const allowedFileMimes = new Set(["application/pdf", "text/plain"]);
     Array.from(files).forEach((file) => {
-      if (file.size > 5 * 1024 * 1024) {
+      if (file.size > TICKET_MAX_FILE_BYTES) {
         toast.error(`附件 ${file.name} 超过 5MB 限制`);
         return;
       }
-      const mime = (file.type || "").toLowerCase();
-      const lowerName = file.name.toLowerCase();
-      const isAllowedImage = allowedImageMimes.has(mime);
-      const isAllowedDoc = allowedFileMimes.has(mime) || (!mime && (lowerName.endsWith(".pdf") || lowerName.endsWith(".txt")));
-      if (!isAllowedImage && !isAllowedDoc) {
-        toast.error(`不支持的附件类型：${file.name}（仅支持 PNG/JPG/WEBP/GIF 图片及 PDF、TXT 文件）`);
+      const classified = classifyTicketFile(file.name, file.type);
+      if (!classified) {
+        toast.error(`不支持的附件类型：${file.name}（支持图片及 Excel(.xlsx/.xls/.csv)、TXT、PDF）`);
         return;
       }
       const reader = new FileReader();
       reader.onload = (event) => {
-        const base64 = event.target?.result as string;
-        if (!base64) return;
-        if (isAllowedImage) {
-          setReplyImages((prev) => (prev.length < 6 ? [...prev, base64] : prev));
+        const rawBase64 = event.target?.result as string;
+        if (!rawBase64) return;
+        const normalizedUrl = normalizeTicketDataUrl(rawBase64, classified.mimeType);
+        if (classified.kind === "image") {
+          setReplyImages((prev) => (prev.length < 6 ? [...prev, normalizedUrl] : prev));
           toast.success(`已添加图片：${file.name}`);
         } else {
           setReplyAttachments((prev) =>
             prev.length < 6
-              ? [...prev, { name: file.name, url: base64, mimeType: mime || (lowerName.endsWith(".pdf") ? "application/pdf" : "text/plain"), size: file.size }]
+              ? [...prev, { name: file.name, url: normalizedUrl, mimeType: classified.mimeType, size: file.size }]
               : prev
           );
           toast.success(`已添加文件附件：${file.name}`);
@@ -719,6 +722,31 @@ export default function AdminTicketsPage() {
                           ))}
                         </div>
                       )}
+                      {currentTicket.attachments && currentTicket.attachments.length > 0 && (
+                        <div className="mt-2.5 flex flex-wrap gap-2">
+                          {currentTicket.attachments.map((att, i) => {
+                            const excel = isExcelAttachment(att);
+                            const sizeLabel = formatAttachmentSize(att.size);
+                            return (
+                              <a
+                                key={i}
+                                href={att.url}
+                                download={att.name}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-orange-200/80 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-orange-50 transition-colors"
+                              >
+                                {excel ? (
+                                  <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                                ) : (
+                                  <FileText className="h-3.5 w-3.5 shrink-0 text-primary" />
+                                )}
+                                <span className="max-w-[180px] truncate">{att.name}</span>
+                                {sizeLabel && <span className="text-[10px] text-slate-400">{sizeLabel}</span>}
+                                <Download className="h-3 w-3 shrink-0 text-slate-400" />
+                              </a>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
 
                     {/* 对话沟通历史 */}
@@ -762,23 +790,36 @@ export default function AdminTicketsPage() {
                               )}
                               {msg.attachments && msg.attachments.length > 0 && (
                                 <div className="mt-2 space-y-1.5">
-                                  {msg.attachments.map((att, i) => (
-                                    <a
-                                      key={i}
-                                      href={att.url}
-                                      download={att.name}
-                                      className={cn(
-                                        "flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors",
-                                        isSupport
-                                          ? "border-white/20 bg-white/10 text-white hover:bg-white/20"
-                                          : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
-                                      )}
-                                    >
-                                      <FileText className="h-3.5 w-3.5 shrink-0" />
-                                      <span className="truncate max-w-[200px]">{att.name}</span>
-                                      <Download className="ml-auto h-3 w-3 shrink-0 opacity-75" />
-                                    </a>
-                                  ))}
+                                  {msg.attachments.map((att, i) => {
+                                    const excel = isExcelAttachment(att);
+                                    const sizeLabel = formatAttachmentSize(att.size);
+                                    return (
+                                      <a
+                                        key={i}
+                                        href={att.url}
+                                        download={att.name}
+                                        className={cn(
+                                          "flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors",
+                                          isSupport
+                                            ? "border-white/20 bg-white/10 text-white hover:bg-white/20"
+                                            : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                                        )}
+                                      >
+                                        {excel ? (
+                                          <FileSpreadsheet className={cn("h-3.5 w-3.5 shrink-0", isSupport ? "text-emerald-300" : "text-emerald-600")} />
+                                        ) : (
+                                          <FileText className="h-3.5 w-3.5 shrink-0" />
+                                        )}
+                                        <span className="truncate max-w-[200px]">{att.name}</span>
+                                        {sizeLabel && (
+                                          <span className={cn("text-[10px] shrink-0", isSupport ? "text-white/60" : "text-slate-400")}>
+                                            {sizeLabel}
+                                          </span>
+                                        )}
+                                        <Download className="ml-auto h-3 w-3 shrink-0 opacity-75" />
+                                      </a>
+                                    );
+                                  })}
                                 </div>
                               )}
                             </div>
@@ -830,8 +871,13 @@ export default function AdminTicketsPage() {
                             key={`att-${i}`}
                             className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700"
                           >
-                            <FileText className="h-3.5 w-3.5 text-primary shrink-0" />
+                            {isExcelAttachment(att) ? (
+                              <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                            ) : (
+                              <FileText className="h-3.5 w-3.5 text-primary shrink-0" />
+                            )}
                             <span className="max-w-[160px] truncate">{att.name}</span>
+                            {att.size ? <span className="text-[10px] text-slate-400">{formatAttachmentSize(att.size)}</span> : null}
                             <button
                               type="button"
                               onClick={() => setReplyAttachments((prev) => prev.filter((_, idx) => idx !== i))}
@@ -846,13 +892,16 @@ export default function AdminTicketsPage() {
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-3">
-                        <label className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-slate-600 hover:text-primary transition-colors">
+                        <label
+                          title="支持 PNG/JPG/WEBP/GIF 图片及 Excel(.xlsx/.xls/.csv)、TXT、PDF 文件（单文件 ≤ 5MB）"
+                          className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-slate-600 hover:text-primary transition-colors"
+                        >
                           <Paperclip className="h-3.5 w-3.5" />
-                          <span>添加图片/文件</span>
+                          <span>添加图片/Excel/TXT/PDF</span>
                           <input
                             type="file"
                             multiple
-                            accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.txt"
+                            accept={TICKET_ALLOWED_ATTACHMENT_ACCEPT}
                             onChange={handleAttachmentFiles}
                             className="hidden"
                           />

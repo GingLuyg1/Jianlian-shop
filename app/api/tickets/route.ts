@@ -69,7 +69,7 @@ export async function POST(request: Request) {
   const rateLimit = checkRateLimit("ticket_write", getUserRateLimitKey(auth.user.id, "ticket_write"));
   if (!rateLimit.allowed) return rateLimit.response!;
 
-  const parsed = await readBoundedJsonBody<Record<string, unknown>>(request, 2 * 1024 * 1024);
+  const parsed = await readBoundedJsonBody<Record<string, unknown>>(request, 8 * 1024 * 1024);
   if (!parsed.ok) return parsed.response;
   const body = parsed.data;
   if (!body || typeof body !== "object") {
@@ -85,6 +85,7 @@ export async function POST(request: Request) {
         ticketId: body.ticketId,
         content: body.content,
         images: body.images,
+        attachments: body.attachments,
       });
       return NextResponse.json(result);
     }
@@ -103,6 +104,7 @@ export async function POST(request: Request) {
       title: body.title,
       description: body.description,
       images: body.images,
+      attachments: body.attachments,
     });
     return NextResponse.json(result, { status: 201 });
   } catch (err) {

@@ -37,7 +37,8 @@ function parseTicketTimeMs(raw: string | undefined): number {
 
 const SAFE_TICKET_IMAGE_DATA_URL = /^data:image\/(png|jpe?g|webp|gif);base64,[a-zA-Z0-9+/=]+$/i;
 const SAFE_TICKET_HTTPS_URL = /^https:\/\/[^\s<>"'`]+$/i;
-const SAFE_TICKET_ATTACHMENT_DATA_URL = /^data:(image\/(png|jpe?g|webp|gif)|application\/pdf|text\/plain);base64,[a-zA-Z0-9+/=]+$/i;
+const SAFE_TICKET_ATTACHMENT_DATA_URL =
+  /^data:(image\/(png|jpe?g|webp|gif)|application\/pdf|text\/plain|text\/csv|application\/csv|application\/vnd\.ms-excel|application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet)(?:;charset=[a-z0-9._-]+)?;base64,[a-zA-Z0-9+/=]+$/i;
 
 function isSafeTicketImageUrl(value: string): boolean {
   const trimmed = value.trim();
@@ -334,6 +335,7 @@ export async function createUserServerTicket(
     title?: unknown;
     description?: unknown;
     images?: unknown;
+    attachments?: unknown;
   }
 ): Promise<{ ticket: TicketItem; tickets: TicketItem[]; counts: TicketCounts }> {
   const description = typeof input.description === "string" ? input.description.trim() : "";
@@ -354,6 +356,7 @@ export async function createUserServerTicket(
   const rawTitle = typeof input.title === "string" ? input.title.trim().slice(0, 120) : "";
   const title = rawTitle || (firstLine.length > 28 ? `${firstLine.slice(0, 28)}...` : firstLine);
   const images = sanitizeImages(input.images);
+  const attachments = sanitizeAttachments(input.attachments);
 
   const now = formatTicketTimestamp();
   const id = generateTicketId();
@@ -370,6 +373,7 @@ export async function createUserServerTicket(
     email,
     description,
     images,
+    attachments,
     createdAt: now,
     updatedAt: now,
     hasUnreadReply: false,
@@ -381,6 +385,7 @@ export async function createUserServerTicket(
         senderName: email || "我",
         content: description,
         images,
+        attachments,
         createdAt: now,
       },
       {
@@ -409,14 +414,16 @@ export async function appendUserServerTicketReply(
     ticketId?: unknown;
     content?: unknown;
     images?: unknown;
+    attachments?: unknown;
   }
 ): Promise<{ ticket: TicketItem; tickets: TicketItem[]; counts: TicketCounts }> {
   const ticketId = typeof input.ticketId === "string" ? input.ticketId.trim() : "";
   const content = typeof input.content === "string" ? input.content.trim().slice(0, 5000) : "";
   const images = sanitizeImages(input.images);
+  const attachments = sanitizeAttachments(input.attachments);
 
   if (!ticketId) throw new Error("缺少工单编号");
-  if (!content && !images?.length) throw new Error("请输入回复内容或添加截图");
+  if (!content && !images?.length && !attachments?.length) throw new Error("请输入回复内容或添加图片/文件附件");
 
   const existing = await readAllServerTickets();
   const target = existing.find((t) => t.id === ticketId);
@@ -429,8 +436,9 @@ export async function appendUserServerTicketReply(
     id: `msg-${Date.now()}`,
     sender: "user",
     senderName: target.email || user.email || "我",
-    content: content || "（补充附件截图）",
+    content: content || (images?.length ? "（补充附件截图）" : "（补充文件附件）"),
     images,
+    attachments,
     createdAt: now,
   };
 

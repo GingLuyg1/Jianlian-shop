@@ -28,6 +28,99 @@ export interface TicketAttachment {
   size?: number;
 }
 
+export const TICKET_MAX_FILE_BYTES = 5 * 1024 * 1024;
+export const TICKET_ALLOWED_ATTACHMENT_ACCEPT =
+  "image/png,image/jpeg,image/webp,image/gif,.pdf,.txt,.csv,.xlsx,.xls,application/pdf,text/plain,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+const TICKET_IMAGE_MIME_BY_EXT: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+};
+
+const TICKET_DOC_MIME_BY_EXT: Record<string, string> = {
+  ".pdf": "application/pdf",
+  ".txt": "text/plain",
+  ".csv": "text/csv",
+  ".xls": "application/vnd.ms-excel",
+  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+};
+
+const ALLOWED_IMAGE_MIMES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/jpg",
+  "image/webp",
+  "image/gif",
+]);
+
+const ALLOWED_DOC_MIMES = new Set([
+  "application/pdf",
+  "text/plain",
+  "text/csv",
+  "application/csv",
+  "application/vnd.ms-excel",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+]);
+
+export function classifyTicketFile(
+  fileName: string,
+  rawMime?: string
+): { kind: "image" | "document"; mimeType: string } | null {
+  const mime = String(rawMime ?? "").split(";")[0].trim().toLowerCase();
+  const lowerName = String(fileName ?? "").trim().toLowerCase();
+  const dotIdx = lowerName.lastIndexOf(".");
+  const ext = dotIdx >= 0 ? lowerName.slice(dotIdx) : "";
+
+  if (ALLOWED_IMAGE_MIMES.has(mime)) {
+    return { kind: "image", mimeType: mime === "image/jpg" ? "image/jpeg" : mime };
+  }
+  if (ALLOWED_DOC_MIMES.has(mime)) {
+    return { kind: "document", mimeType: mime === "application/csv" ? "text/csv" : mime };
+  }
+  // Windows / WPS browsers frequently report empty MIME, application/octet-stream,
+  // or vendor-specific WPS MIME strings for .xlsx / .xls / .csv / .txt files.
+  if (ext && Object.prototype.hasOwnProperty.call(TICKET_DOC_MIME_BY_EXT, ext)) {
+    return { kind: "document", mimeType: TICKET_DOC_MIME_BY_EXT[ext] };
+  }
+  if (ext && Object.prototype.hasOwnProperty.call(TICKET_IMAGE_MIME_BY_EXT, ext)) {
+    return { kind: "image", mimeType: TICKET_IMAGE_MIME_BY_EXT[ext] };
+  }
+  return null;
+}
+
+export function normalizeTicketDataUrl(dataUrl: string, canonicalMime: string): string {
+  const trimmed = String(dataUrl ?? "").trim();
+  const commaIdx = trimmed.indexOf(",");
+  if (!trimmed.startsWith("data:") || commaIdx === -1) return trimmed;
+  const header = trimmed.slice(0, commaIdx);
+  if (!header.toLowerCase().includes(";base64")) return trimmed;
+  const payload = trimmed.slice(commaIdx + 1);
+  return `data:${canonicalMime};base64,${payload}`;
+}
+
+export function isExcelAttachment(att: Pick<TicketAttachment, "name" | "mimeType">): boolean {
+  const name = String(att.name ?? "").toLowerCase();
+  const mime = String(att.mimeType ?? "").toLowerCase();
+  return (
+    name.endsWith(".xlsx") ||
+    name.endsWith(".xls") ||
+    name.endsWith(".csv") ||
+    mime.includes("spreadsheetml") ||
+    mime.includes("ms-excel") ||
+    mime.includes("csv")
+  );
+}
+
+export function formatAttachmentSize(size?: number): string {
+  if (typeof size !== "number" || !Number.isFinite(size) || size <= 0) return "";
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+  return `${(size / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 export interface TicketMessage {
   id: string;
   sender: "user" | "support";
