@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 
 import { requireApiAdmin } from "@/lib/admin/api-auth";
+import type { LockedFeeRecord } from "@/lib/admin/finance-cost";
+import {
+  extractLockedFeeSnapshot,
+  FINANCE_CHANNEL_ORDER,
+  loadFinanceChannelFeeConfig,
+} from "@/lib/finance/channel-fee-config";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { chunkArray, POSTGREST_PAGE_SIZE, selectAllPaginated } from "@/lib/supabase/paginated-select";
 
@@ -55,7 +61,7 @@ export async function GET(request: Request) {
 
   const warnings: string[] = [];
 
-  const [ordersRes, orderItemsRes, sfrRes] = await Promise.all([
+  const [ordersRes, orderItemsRes, sfrRes, sessionsRes, feeConfig] = await Promise.all([
     selectAllPaginated<{ id: string; payment_method?: string | null; payment_status?: string | null; total_amount?: number | string | null; created_at?: string | null }>(
       (from, to) =>
         service
@@ -103,6 +109,22 @@ export async function GET(request: Request) {
           .range(from, to),
       { pageSize: POSTGREST_PAGE_SIZE, maxRows: 20000 }
     ),
+    selectAllPaginated<{
+      business_type?: string | null;
+      business_id?: string | null;
+      metadata?: Record<string, unknown> | null;
+    }>(
+      (from, to) =>
+        service
+          .from("payment_sessions")
+          .select("business_type,business_id,metadata")
+          .eq("status", "paid")
+          .gte("created_at", sinceIso)
+          .order("created_at", { ascending: false })
+          .range(from, to),
+      { pageSize: POSTGREST_PAGE_SIZE, maxRows: 20000 }
+    ),
+    loadFinanceChannelFeeConfig(service),
   ]);
 
   if (ordersRes.error) warnings.push("订单支付方式读取部分失败");
@@ -186,11 +208,35 @@ export async function GET(request: Request) {
     }
   }
 
+  const lockedFeeByOrderId: Record<string, LockedFeeRecord> = {};
+  const lockedFeeByRechargeId: Record<string, LockedFeeRecord> = {};
+  if (!sessionsRes.error) {
+    for (const row of sessionsRes.rows) {
+      const snap = extractLockedFeeSnapshot(row.metadata);
+      if (!snap || !row.business_id) continue;
+      const rec: LockedFeeRecord = {
+        rate: snap.effective_loss_rate,
+        feeAmount: snap.locked_fee_amount,
+        locked: true,
+      };
+      const bType = String(row.business_type ?? "").trim().toLowerCase();
+      if (bType === "order") lockedFeeByOrderId[String(row.business_id)] = rec;
+      else if (bType === "recharge" || bType === "account_recharge") lockedFeeByRechargeId[String(row.business_id)] = rec;
+    }
+  }
+  const defaultChannelFeeRates: Record<string, number> = {};
+  for (const code of FINANCE_CHANNEL_ORDER) {
+    defaultChannelFeeRates[code] = feeConfig.channels[code].effectiveLossRate;
+  }
+
   return NextResponse.json({
     fulfillmentCostByItemId,
     skuCostBySkuId,
     productCostByProductId,
     orderPaymentMethodById,
+    lockedFeeByOrderId,
+    lockedFeeByRechargeId,
+    defaultChannelFeeRates,
     orderItems,
     warnings,
   });

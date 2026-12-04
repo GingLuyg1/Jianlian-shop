@@ -9,8 +9,10 @@ import {
   Landmark,
   Link2,
   Loader2,
+  Lock,
   PencilLine,
   RefreshCcw,
+  SlidersHorizontal,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -45,6 +47,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type { FinanceProductCostRow } from "@/lib/admin/finance-cost";
+import {
+  FINANCE_CHANNEL_ORDER,
+  type FinanceChannelCode,
+  type FinanceChannelFeeConfig,
+} from "@/lib/finance/channel-fee-config";
 import { cn } from "@/lib/utils";
 
 const BUSINESS_TIME_ZONE = "Asia/Shanghai";
@@ -68,10 +75,29 @@ type ChannelStatRow = {
   code: string;
   label: string;
   feeRate: number;
+  weightedRate?: number;
+  gatewayRate?: number;
+  invoiceRate?: number;
+  withdrawalRate?: number;
+  buyerRate?: number;
+  merchantSubsidyRate?: number;
+  note?: string;
   count: number;
+  lockedCount?: number;
   amount: number;
   fee: number;
   net: number;
+};
+
+type FeeDraftEntry = {
+  code: FinanceChannelCode;
+  label: string;
+  gatewayPct: string;
+  invoicePct: string;
+  withdrawalPct: string;
+  buyerPct: string;
+  subsidyPct: string;
+  effectiveLossPct: string;
 };
 
 type FinanceSummaryMetrics = {
@@ -106,13 +132,18 @@ const EMPTY_SUMMARY_METRICS: FinanceSummaryMetrics = {
   unconfiguredCostItemCount: 0,
   productCostRows: [],
   channelStats: [
-    { code: "alipay", label: "支付宝", feeRate: 0.03, count: 0, amount: 0, fee: 0, net: 0 },
-    { code: "alipay_invoice", label: "支付宝开票", feeRate: 0.03, count: 0, amount: 0, fee: 0, net: 0 },
-    { code: "wechat", label: "微信支付", feeRate: 0.03, count: 0, amount: 0, fee: 0, net: 0 },
-    { code: "usdt_trc20", label: "USDT-TRC20", feeRate: 0, count: 0, amount: 0, fee: 0, net: 0 },
-    { code: "usdt_bep20", label: "USDT-BEP20", feeRate: 0, count: 0, amount: 0, fee: 0, net: 0 },
+    { code: "alipay", label: "支付宝", feeRate: 0.06, gatewayRate: 0.05, invoiceRate: 0, withdrawalRate: 0.01, buyerRate: 0.03, merchantSubsidyRate: 0.02, count: 0, lockedCount: 0, amount: 0, fee: 0, net: 0 },
+    { code: "alipay_invoice", label: "支付宝开票", feeRate: 0.06, gatewayRate: 0.05, invoiceRate: 0.05, withdrawalRate: 0.01, buyerRate: 0.08, merchantSubsidyRate: 0.02, count: 0, lockedCount: 0, amount: 0, fee: 0, net: 0 },
+    { code: "wechat", label: "微信支付", feeRate: 0.06, gatewayRate: 0.05, invoiceRate: 0, withdrawalRate: 0.01, buyerRate: 0.03, merchantSubsidyRate: 0.02, count: 0, lockedCount: 0, amount: 0, fee: 0, net: 0 },
+    { code: "usdt_trc20", label: "USDT-TRC20", feeRate: 0, gatewayRate: 0, invoiceRate: 0, withdrawalRate: 0, buyerRate: 0, merchantSubsidyRate: 0, count: 0, lockedCount: 0, amount: 0, fee: 0, net: 0 },
+    { code: "usdt_bep20", label: "USDT-BEP20", feeRate: 0, gatewayRate: 0, invoiceRate: 0, withdrawalRate: 0, buyerRate: 0, merchantSubsidyRate: 0, count: 0, lockedCount: 0, amount: 0, fee: 0, net: 0 },
   ],
 };
+
+function formatPct(rate: number | undefined): string {
+  const n = Number(rate ?? 0) * 100;
+  return `${Number.isFinite(n) ? Number(n.toFixed(2)) : 0}%`;
+}
 
 function formatMoney(amount: number) {
   return `¥${amount.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -129,6 +160,12 @@ export default function AdminFinancePage() {
   const [summaryTruncated, setSummaryTruncated] = useState(false);
   const [dateFilter, setDateFilter] = useState<DashboardDateFilterValue>(() => getPresetDateRange("today"));
   const [summaryData, setSummaryData] = useState<FinanceSummaryMetrics>(EMPTY_SUMMARY_METRICS);
+  const [feeConfig, setFeeConfig] = useState<FinanceChannelFeeConfig | null>(null);
+  const [feeDialogOpen, setFeeDialogOpen] = useState(false);
+  const [feeDialogSaving, setFeeDialogSaving] = useState(false);
+  const [feeDialogError, setFeeDialogError] = useState("");
+  const [feeDrafts, setFeeDrafts] = useState<FeeDraftEntry[]>([]);
+  const [feeNoteDraft, setFeeNoteDraft] = useState("");
   const [productSortBy, setProductSortBy] = useState<"sales" | "profit" | "margin" | "cost">("sales");
   const summaryAbortRef = useRef<AbortController | null>(null);
 
@@ -177,6 +214,7 @@ export default function AdminFinancePage() {
       const payload = (await res.json().catch(() => null)) as
         | {
             metrics?: FinanceSummaryMetrics;
+            feeConfig?: FinanceChannelFeeConfig;
             truncated?: boolean;
             warnings?: string[];
             error?: string;
@@ -189,6 +227,7 @@ export default function AdminFinancePage() {
 
       if (controller.signal.aborted) return;
       setSummaryData(payload.metrics);
+      if (payload.feeConfig) setFeeConfig(payload.feeConfig);
       setSummaryTruncated(Boolean(payload.truncated));
       setSummaryWarnings(Array.isArray(payload.warnings) ? payload.warnings : []);
     } catch (err) {
@@ -369,6 +408,85 @@ export default function AdminFinancePage() {
     }
   }, [editingCostRow, fromDateStr, loadFinanceData, skuCostDrafts, toDateStr, unifiedCostInput]);
 
+  const openFeeConfigEditor = useCallback(() => {
+    const drafts: FeeDraftEntry[] = FINANCE_CHANNEL_ORDER.map((code) => {
+      const cfg = feeConfig?.channels?.[code];
+      const stat = summaryData.channelStats.find((s) => s.code === code);
+      const toPct = (v: number | undefined) => String(Number(((v ?? 0) * 100).toFixed(2)));
+      return {
+        code,
+        label: cfg?.label ?? stat?.label ?? code,
+        gatewayPct: toPct(cfg?.gatewayRate ?? stat?.gatewayRate ?? 0),
+        invoicePct: toPct(cfg?.invoiceRate ?? stat?.invoiceRate ?? 0),
+        withdrawalPct: toPct(cfg?.withdrawalRate ?? stat?.withdrawalRate ?? 0),
+        buyerPct: toPct(cfg?.buyerRate ?? stat?.buyerRate ?? 0),
+        subsidyPct: toPct(cfg?.merchantSubsidyRate ?? stat?.merchantSubsidyRate ?? 0),
+        effectiveLossPct: toPct(cfg?.effectiveLossRate ?? stat?.feeRate ?? 0),
+      };
+    });
+    setFeeDrafts(drafts);
+    setFeeNoteDraft("");
+    setFeeDialogError("");
+    setFeeDialogOpen(true);
+  }, [feeConfig, summaryData.channelStats]);
+
+  const handleSaveFeeConfig = useCallback(async () => {
+    if (feeDialogSaving) return;
+    const channelsPayload: Record<string, Record<string, number>> = {};
+    for (const row of feeDrafts) {
+      const parsePct = (raw: string, fieldName: string) => {
+        const n = Number(raw);
+        if (!Number.isFinite(n) || n < 0 || n > 50) {
+          throw new Error(`${row.label} 的「${fieldName}」必须在 0 ~ 50 之间`);
+        }
+        return Number((n / 100).toFixed(6));
+      };
+      try {
+        channelsPayload[row.code] = {
+          gatewayRate: parsePct(row.gatewayPct, "通道费率"),
+          invoiceRate: parsePct(row.invoicePct, "发票税费"),
+          withdrawalRate: parsePct(row.withdrawalPct, "提现费率"),
+          buyerRate: parsePct(row.buyerPct, "客户承担"),
+          merchantSubsidyRate: parsePct(row.subsidyPct, "商户补贴"),
+          effectiveLossRate: parsePct(row.effectiveLossPct, "核算损耗率"),
+        };
+      } catch (err) {
+        setFeeDialogError(err instanceof Error ? err.message : "费率格式无效");
+        return;
+      }
+    }
+
+    setFeeDialogSaving(true);
+    setFeeDialogError("");
+    try {
+      const res = await fetch("/api/admin/finance/fee-config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          channels: channelsPayload,
+          note: feeNoteDraft.trim() || undefined,
+        }),
+      });
+      const payload = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        config?: FinanceChannelFeeConfig;
+        message?: string;
+        error?: string;
+      } | null;
+      if (!res.ok || !payload?.ok) {
+        throw new Error(payload?.error || "保存费率配置失败，请确认具备超级管理员权限");
+      }
+      if (payload.config) setFeeConfig(payload.config);
+      toast.success(payload.message || "费率配置已保存，仅对后续新单生效");
+      setFeeDialogOpen(false);
+      await loadFinanceData(fromDateStr, toDateStr);
+    } catch (err) {
+      setFeeDialogError(err instanceof Error ? err.message : "保存失败，请稍后重试");
+    } finally {
+      setFeeDialogSaving(false);
+    }
+  }, [feeDialogSaving, feeDrafts, feeNoteDraft, fromDateStr, loadFinanceData, toDateStr]);
+
   const periodLabel =
     dateFilter.preset === "today"
       ? "今日"
@@ -510,12 +628,18 @@ export default function AdminFinancePage() {
             </div>
 
             <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3 shadow-sm">
-              <div className="text-xs font-medium text-amber-800">法币通道手续费 (约 3%)</div>
+              <div className="flex items-center justify-between gap-1 text-xs font-medium text-amber-800">
+                <span>通道与提现损耗</span>
+                <span className="inline-flex items-center gap-0.5 rounded bg-amber-100/80 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                  <Lock className="h-2.5 w-2.5" />
+                  按单锁价
+                </span>
+              </div>
               <div className="mt-1 text-lg font-bold tabular-nums text-amber-700">
                 {loading ? "…" : formatMoney(metrics.gatewayFee)}
               </div>
               <div className="mt-0.5 text-[10px] text-amber-600/80">
-                仅计支付宝/微信（余额与 USDT ¥0）
+                总损耗 {formatPct((feeConfig?.channels?.alipay?.gatewayRate ?? 0.05) + (feeConfig?.channels?.alipay?.withdrawalRate ?? 0.01))}（客{formatPct(feeConfig?.channels?.alipay?.buyerRate ?? 0.03)}/我出{formatPct(feeConfig?.channels?.alipay?.effectiveLossRate ?? 0.03)}），余额/USDT ¥0
               </div>
             </div>
 
@@ -676,38 +800,85 @@ export default function AdminFinancePage() {
 
             <TabsContent value="channels" className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden mt-0">
               <Card className="flex min-h-0 flex-1 flex-col overflow-hidden border border-slate-200 shadow-none">
-                <CardHeader className="px-4 py-2.5">
-                  <CardTitle className="text-base">支付渠道交易与通道成本</CardTitle>
-                  <p className="text-xs text-slate-500">{periodLabel}真实支付渠道会话与资金到账测算</p>
+                <CardHeader className="flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <CardTitle className="text-base">支付渠道交易与通道损耗</CardTitle>
+                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                        <Lock className="h-3 w-3" />
+                        费率 v{feeConfig?.version ?? 1} · 历史单已锁定
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      {periodLabel}各渠道真实成交与按单锁定损耗测算；调整费率仅作用于后续新单，绝不回溯影响历史对账
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={openFeeConfigEditor}
+                    className="h-8 gap-1.5 border-orange-200 bg-orange-50/60 text-xs font-semibold text-orange-800 hover:bg-orange-100/70"
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5" />
+                    配置当前费率（仅对新单生效）
+                  </Button>
                 </CardHeader>
                 <CardContent className="min-h-0 flex-1 overflow-y-auto px-4 pb-3 pt-0">
                   <div className="overflow-x-auto">
                     <Table>
                       <TableHeader>
                         <TableRow className="text-xs">
-                          <TableHead>支付渠道</TableHead>
-                          <TableHead className="text-center">成交笔数</TableHead>
-                          <TableHead className="text-right">交易总额</TableHead>
-                          <TableHead className="text-right">预估通道费 (~3%)</TableHead>
-                          <TableHead className="text-right">净结算入账</TableHead>
-                          <TableHead className="text-center">操作</TableHead>
+                          <TableHead className="min-w-[200px]">支付渠道与当前费率构成</TableHead>
+                          <TableHead className="text-center whitespace-nowrap">新单我方实出</TableHead>
+                          <TableHead className="text-center whitespace-nowrap">成交笔数</TableHead>
+                          <TableHead className="text-right whitespace-nowrap">交易本金总额</TableHead>
+                          <TableHead className="text-right whitespace-nowrap">按单锁定我方损耗</TableHead>
+                          <TableHead className="text-right whitespace-nowrap">扣除损耗后净额</TableHead>
+                          <TableHead className="text-center whitespace-nowrap">操作</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {metrics.channelStats.map((ch) => (
-                          <TableRow key={ch.code} className="text-xs">
-                            <TableCell className="font-medium text-slate-900">{ch.label}</TableCell>
-                            <TableCell className="text-center tabular-nums text-slate-700">{ch.count} 笔</TableCell>
-                            <TableCell className="text-right tabular-nums font-semibold text-slate-900">{formatMoney(ch.amount)}</TableCell>
-                            <TableCell className="text-right tabular-nums text-amber-700">{formatMoney(ch.fee)}</TableCell>
-                            <TableCell className="text-right tabular-nums font-semibold text-emerald-700">{formatMoney(ch.net)}</TableCell>
-                            <TableCell className="text-center">
-                              <Button asChild variant="outline" size="sm" className="h-7 text-xs">
-                                <Link href="/admin/payments">对账明细</Link>
-                              </Button>
-                            </TableCell>
-                          </TableRow>
-                        ))}
+                        {metrics.channelStats.map((ch) => {
+                          const hasFiatBreakdown = (ch.gatewayRate ?? 0) > 0 || (ch.withdrawalRate ?? 0) > 0;
+                          const totalLossRate = (ch.gatewayRate ?? 0) + (ch.withdrawalRate ?? 0);
+                          return (
+                            <TableRow key={ch.code} className="text-xs">
+                              <TableCell>
+                                <div className="font-medium text-slate-900">{ch.label}</div>
+                                <div className="mt-0.5 text-[11px] text-slate-500">
+                                  {hasFiatBreakdown
+                                    ? `总损耗 ${formatPct(totalLossRate)}（通道 ${formatPct(ch.gatewayRate)}${(ch.invoiceRate ?? 0) > 0 ? ` + 发票 ${formatPct(ch.invoiceRate)}` : ""} + 提现 ${formatPct(ch.withdrawalRate)}）· 客出 ${formatPct(ch.buyerRate)} · 我出 ${formatPct(ch.feeRate)}`
+                                    : "链上直收 · 0% 损耗"}
+                                </div>
+                              </TableCell>
+                              <TableCell className="text-center tabular-nums">
+                                <span className="inline-flex rounded-md bg-amber-50 px-2 py-0.5 font-semibold text-amber-800">
+                                  {formatPct(ch.feeRate)}
+                                </span>
+                                {ch.count > 0 && ch.weightedRate !== undefined && Math.abs(ch.weightedRate - ch.feeRate) > 0.0005 ? (
+                                  <div className="mt-0.5 text-[10px] text-slate-400">
+                                    本期均率 {formatPct(ch.weightedRate)}
+                                  </div>
+                                ) : null}
+                              </TableCell>
+                              <TableCell className="text-center tabular-nums text-slate-700">
+                                <div>{ch.count} 笔</div>
+                                {ch.count > 0 && (ch.lockedCount ?? 0) > 0 ? (
+                                  <div className="text-[10px] text-emerald-600">已锁 {ch.lockedCount} 笔</div>
+                                ) : null}
+                              </TableCell>
+                              <TableCell className="text-right tabular-nums font-semibold text-slate-900">{formatMoney(ch.amount)}</TableCell>
+                              <TableCell className="text-right tabular-nums text-amber-700">{formatMoney(ch.fee)}</TableCell>
+                              <TableCell className="text-right tabular-nums font-semibold text-emerald-700">{formatMoney(ch.net)}</TableCell>
+                              <TableCell className="text-center">
+                                <Button asChild variant="outline" size="sm" className="h-7 text-xs">
+                                  <Link href="/admin/payments">对账明细</Link>
+                                </Button>
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
                       </TableBody>
                     </Table>
                   </div>
@@ -755,6 +926,201 @@ export default function AdminFinancePage() {
           </Tabs>
         </div>
       )}
+
+      <Dialog
+        open={feeDialogOpen}
+        onOpenChange={(open) => {
+          if (!open && !feeDialogSaving) {
+            setFeeDialogOpen(false);
+            setFeeDialogError("");
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-[740px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <SlidersHorizontal className="h-4 w-4 text-orange-600" />
+              支付渠道费率配置（版本 v{feeConfig?.version ?? 1}）
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-500">
+              所有数值按百分比填写（例如 5 表示 5%）。保存后自动生成新版本费率，并记录管理员审计日志。
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3 py-1">
+            <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900">
+              <Lock className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+              <div className="leading-relaxed">
+                <strong>历史订单锁价保护已开启：</strong>每笔订单/充值支付成功时都会将当时生效的费率永久锁入交易快照。修改此处费率<strong>仅影响保存之后的新单</strong>，不会回溯变动历史利润与已出账单。
+                <div className="mt-1 text-[11px] text-emerald-800/90">
+                  自动测算公式：<code>我方实出(扣利润) = 通道费 + 发票税 + 提现费 - 客承担</code>（例如 5%通道 + 1%提现 - 3%客出 = 3%我方实出；也可直接手改最后一列）。
+                </div>
+              </div>
+            </div>
+
+            <div className="max-h-[340px] overflow-x-auto overflow-y-auto rounded-xl border border-slate-200">
+              <Table>
+                <TableHeader>
+                  <TableRow className="bg-slate-50 text-[11px]">
+                    <TableHead className="min-w-[96px]">渠道</TableHead>
+                    <TableHead className="text-center">通道费(%)</TableHead>
+                    <TableHead className="text-center">发票税(%)</TableHead>
+                    <TableHead className="text-center">提现费(%)</TableHead>
+                    <TableHead className="text-center">客承担(%)</TableHead>
+                    <TableHead className="text-center">商补贴(%)</TableHead>
+                    <TableHead className="text-center font-semibold text-amber-800">我方实出(%)</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {feeDrafts.map((row) => {
+                    const updateField = (field: keyof FeeDraftEntry, val: string) => {
+                      setFeeDrafts((prev) =>
+                        prev.map((item) => {
+                          if (item.code !== row.code) return item;
+                          const next = { ...item, [field]: val };
+                          if (
+                            field === "gatewayPct" ||
+                            field === "invoicePct" ||
+                            field === "withdrawalPct" ||
+                            field === "buyerPct"
+                          ) {
+                            const g = Number(next.gatewayPct);
+                            const inv = Number(next.invoicePct);
+                            const w = Number(next.withdrawalPct);
+                            const b = Number(next.buyerPct);
+                            if ([g, inv, w, b].every((n) => Number.isFinite(n))) {
+                              const subsidy = Math.max(0, Number((g + inv - b).toFixed(2)));
+                              const effective = Math.max(0, Number((g + inv + w - b).toFixed(2)));
+                              next.subsidyPct = String(subsidy);
+                              next.effectiveLossPct = String(effective);
+                            }
+                          }
+                          return next;
+                        })
+                      );
+                    };
+                    return (
+                      <TableRow key={row.code} className="text-xs">
+                        <TableCell className="font-semibold text-slate-900 whitespace-nowrap">{row.label}</TableCell>
+                        <TableCell className="p-1.5">
+                          <Input
+                            type="number"
+                            step="0.1"
+                            min="0"
+                            max="50"
+                            value={row.gatewayPct}
+                            onChange={(e) => updateField("gatewayPct", e.target.value)}
+                            className="h-8 w-16 text-right text-xs tabular-nums"
+                          />
+                        </TableCell>
+                        <TableCell className="p-1.5">
+                          <Input
+                            type="number"
+                            step="0.1"
+                            min="0"
+                            max="50"
+                            value={row.invoicePct}
+                            onChange={(e) => updateField("invoicePct", e.target.value)}
+                            className="h-8 w-16 text-right text-xs tabular-nums"
+                          />
+                        </TableCell>
+                        <TableCell className="p-1.5">
+                          <Input
+                            type="number"
+                            step="0.1"
+                            min="0"
+                            max="50"
+                            value={row.withdrawalPct}
+                            onChange={(e) => updateField("withdrawalPct", e.target.value)}
+                            className="h-8 w-16 text-right text-xs tabular-nums"
+                          />
+                        </TableCell>
+                        <TableCell className="p-1.5">
+                          <Input
+                            type="number"
+                            step="0.1"
+                            min="0"
+                            max="50"
+                            value={row.buyerPct}
+                            onChange={(e) => updateField("buyerPct", e.target.value)}
+                            className="h-8 w-16 text-right text-xs tabular-nums"
+                          />
+                        </TableCell>
+                        <TableCell className="p-1.5">
+                          <Input
+                            type="number"
+                            step="0.1"
+                            min="0"
+                            max="50"
+                            value={row.subsidyPct}
+                            onChange={(e) => updateField("subsidyPct", e.target.value)}
+                            className="h-8 w-16 text-right text-xs tabular-nums"
+                          />
+                        </TableCell>
+                        <TableCell className="p-1.5">
+                          <Input
+                            type="number"
+                            step="0.1"
+                            min="0"
+                            max="50"
+                            value={row.effectiveLossPct}
+                            onChange={(e) => updateField("effectiveLossPct", e.target.value)}
+                            className="h-8 w-20 border-amber-300 bg-amber-50/50 text-right text-xs font-semibold text-amber-900 tabular-nums"
+                          />
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+
+            <div className="space-y-1">
+              <Label htmlFor="fee-config-note" className="text-xs font-medium text-slate-700">
+                本次费率调整备注（选填，留档备查）
+              </Label>
+              <Input
+                id="fee-config-note"
+                placeholder="例如：12月通道费由 5% 调整为 4%，提现维持 1%"
+                value={feeNoteDraft}
+                onChange={(e) => setFeeNoteDraft(e.target.value)}
+                className="h-8 text-xs"
+              />
+            </div>
+
+            {feeDialogError ? (
+              <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                {feeDialogError}
+              </div>
+            ) : null}
+          </div>
+
+          <DialogFooter className="gap-2 sm:gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={feeDialogSaving}
+              onClick={() => {
+                setFeeDialogOpen(false);
+                setFeeDialogError("");
+              }}
+            >
+              取消
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={feeDialogSaving}
+              onClick={() => void handleSaveFeeConfig()}
+              className="bg-orange-600 text-white hover:bg-orange-700"
+            >
+              {feeDialogSaving ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
+              保存新单生效费率
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={Boolean(editingCostRow)}

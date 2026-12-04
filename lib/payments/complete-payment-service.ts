@@ -49,6 +49,13 @@ export async function completePayment(
   if (error) throw error;
 
   const result = normalizeResult(data);
+  if (!result.idempotent) {
+    // Lock the effective channel fee schedule onto payment_sessions.metadata.fee_snapshot
+    // (write-once) so future fee rate adjustments never retroactively distort historical profit.
+    void import("@/lib/finance/channel-fee-config")
+      .then((mod) => mod.lockPaymentSessionFeeSnapshot(service, input.paymentSessionId, "payment_completed"))
+      .catch(() => undefined);
+  }
   if (result.businessType === "recharge") {
     void syncRechargeReferralCommissionSafe(service, result.businessId);
   }

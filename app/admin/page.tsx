@@ -2836,12 +2836,12 @@ function FinanceOverviewCard({
             </div>
 
             <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3">
-              <div className="text-xs font-medium text-amber-800">支付通道费 (约 3%)</div>
+              <div className="text-xs font-medium text-amber-800">通道与提现损耗</div>
               <div className="mt-1 text-lg font-bold tabular-nums text-amber-700">
                 {formatMoney(stats.gatewayFee)}
               </div>
               <div className="mt-1 text-[10px] text-amber-600/80">
-                仅计在线通道（余额支付 ¥0）
+                按单锁价（总损耗6%，客3%/我出3%，余额/USDT ¥0）
               </div>
             </div>
 

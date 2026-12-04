@@ -5,7 +5,13 @@ import {
   computeFinanceCostSummary,
   isFiatOnlineGatewayMethod,
   type FinanceCostDataPayload,
+  type LockedFeeRecord,
 } from "@/lib/admin/finance-cost";
+import {
+  extractLockedFeeSnapshot,
+  FINANCE_CHANNEL_ORDER,
+  loadFinanceChannelFeeConfig,
+} from "@/lib/finance/channel-fee-config";
 import {
   chunkArray,
   formatShanghaiDateKey,
@@ -19,14 +25,6 @@ export const dynamic = "force-dynamic";
 
 const DEFAULT_USD_CNY_RATE = Number(process.env.CNY_USDT_FIXED_RATE || "7.2") || 7.2;
 const SUMMARY_MAX_ROWS = 100000;
-
-const CHANNELS = [
-  { code: "alipay", label: "支付宝", feeRate: 0.03 },
-  { code: "alipay_invoice", label: "支付宝开票", feeRate: 0.05 },
-  { code: "wechat", label: "微信支付", feeRate: 0.03 },
-  { code: "usdt_trc20", label: "USDT-TRC20", feeRate: 0 },
-  { code: "usdt_bep20", label: "USDT-BEP20", feeRate: 0 },
-] as const;
 
 const PAID_RECHARGE_STATUSES = new Set(["paid", "succeeded", "success", "completed"]);
 
@@ -91,7 +89,7 @@ export async function GET(request: Request) {
   const service = getSupabaseServiceRoleClient() ?? admin.supabase;
   const warnings: string[] = [];
 
-  const [ordersRes, rechargesRes, sessionsRes] = await Promise.all([
+  const [ordersRes, rechargesRes, sessionsRes, feeConfig] = await Promise.all([
     selectAllPaginated<{
       id: string;
       total_amount: number | string | null;
@@ -133,13 +131,15 @@ export async function GET(request: Request) {
       business_id: string | null;
       channel_code: string | null;
       status: string | null;
+      requested_amount: number | string | null;
       payable_amount: number | string | null;
+      metadata: Record<string, unknown> | null;
       created_at: string;
     }>(
       (from, to) =>
         service
           .from("payment_sessions")
-          .select("business_type,business_id,channel_code,status,payable_amount,created_at")
+          .select("business_type,business_id,channel_code,status,requested_amount,payable_amount,metadata,created_at")
           .eq("status", "paid")
           .gte("created_at", startIso)
           .lte("created_at", endIso)
@@ -147,6 +147,7 @@ export async function GET(request: Request) {
           .range(from, to),
       { pageSize: POSTGREST_PAGE_SIZE, maxRows: SUMMARY_MAX_ROWS }
     ),
+    loadFinanceChannelFeeConfig(service),
   ]);
 
   if (ordersRes.error) warnings.push("已支付订单读取失败");
@@ -300,11 +301,37 @@ export async function GET(request: Request) {
     .filter((r) => isFiatOnlineGatewayMethod(r.channel_code))
     .reduce((sum, r) => sum + safeNumber(r.credited_amount ?? r.amount), 0);
 
+  const defaultChannelFeeRates: Record<string, number> = {};
+  for (const code of FINANCE_CHANNEL_ORDER) {
+    defaultChannelFeeRates[code] = feeConfig.channels[code].effectiveLossRate;
+  }
+
+  const lockedFeeByOrderId: Record<string, LockedFeeRecord> = {};
+  const lockedFeeByRechargeId: Record<string, LockedFeeRecord> = {};
+  for (const session of paidSessions) {
+    const snap = extractLockedFeeSnapshot(session.metadata);
+    if (!snap || !session.business_id) continue;
+    const rec: LockedFeeRecord = {
+      rate: snap.effective_loss_rate,
+      feeAmount: snap.locked_fee_amount,
+      locked: true,
+    };
+    const bType = String(session.business_type ?? "").trim().toLowerCase();
+    if (bType === "order") {
+      lockedFeeByOrderId[String(session.business_id)] = rec;
+    } else if (bType === "recharge" || bType === "account_recharge") {
+      lockedFeeByRechargeId[String(session.business_id)] = rec;
+    }
+  }
+
   const costData: FinanceCostDataPayload = {
     fulfillmentCostByItemId,
     skuCostBySkuId,
     productCostByProductId,
     orderPaymentMethodById,
+    lockedFeeByOrderId,
+    lockedFeeByRechargeId,
+    defaultChannelFeeRates,
     orderItems,
   };
 
@@ -317,6 +344,7 @@ export async function GET(request: Request) {
     orderItems,
     products,
     costData,
+    gatewayFeeRate: feeConfig.channels.alipay.effectiveLossRate,
   });
 
   // Normalize channel codes (e.g. wechat_pay -> wechat) and include paid account_recharges that do not create a payment_sessions row (such as USDT-BEP20 / USDT-TRC20 recharges).
@@ -327,32 +355,60 @@ export async function GET(request: Request) {
   };
   const paidSessionRechargeIds = new Set(
     paidSessions
-      .filter((row) => String(row.business_type ?? "").trim().toLowerCase() === "recharge" && row.business_id)
+      .filter((row) => ["recharge", "account_recharge"].includes(String(row.business_type ?? "").trim().toLowerCase()) && row.business_id)
       .map((row) => String(row.business_id))
   );
   const directRechargesWithoutSession = paidRecharges.filter(
     (row) => !paidSessionRechargeIds.has(String(row.id))
   );
 
-  const channelStats = CHANNELS.map((ch) => {
+  const channelStats = FINANCE_CHANNEL_ORDER.map((code) => {
+    const ch = feeConfig.channels[code];
     const matchedSessions = paidSessions.filter((row) => normalizeChannelCode(row.channel_code) === ch.code);
     const matchedDirectRecharges = directRechargesWithoutSession.filter(
       (row) => normalizeChannelCode(row.channel_code) === ch.code
     );
     const count = matchedSessions.length + matchedDirectRecharges.length;
-    const sessionAmount = matchedSessions.reduce((sum, row) => sum + safeNumber(row.payable_amount), 0);
+
+    let sessionAmount = 0;
+    let sessionFee = 0;
+    let lockedCount = 0;
+    for (const row of matchedSessions) {
+      const baseAmt = safeNumber(row.requested_amount ?? row.payable_amount);
+      sessionAmount += baseAmt;
+      const snap = extractLockedFeeSnapshot(row.metadata);
+      if (snap) {
+        sessionFee += snap.locked_fee_amount;
+        lockedCount += 1;
+      } else {
+        sessionFee += baseAmt * ch.effectiveLossRate;
+      }
+    }
+
     const directRechargeAmount = matchedDirectRecharges.reduce(
       (sum, row) => sum + safeNumber(row.credited_amount ?? row.amount),
       0
     );
+    const directRechargeFee = directRechargeAmount * ch.effectiveLossRate;
+
     const amount = Number((sessionAmount + directRechargeAmount).toFixed(2));
-    const fee = Number((amount * ch.feeRate).toFixed(2));
+    const fee = Number((sessionFee + directRechargeFee).toFixed(2));
     const net = Number((amount - fee).toFixed(2));
+    const weightedRate = amount > 0 ? Number((fee / amount).toFixed(4)) : ch.effectiveLossRate;
+
     return {
       code: ch.code,
       label: ch.label,
-      feeRate: ch.feeRate,
+      feeRate: ch.effectiveLossRate,
+      weightedRate,
+      gatewayRate: ch.gatewayRate,
+      invoiceRate: ch.invoiceRate,
+      withdrawalRate: ch.withdrawalRate,
+      buyerRate: ch.buyerRate,
+      merchantSubsidyRate: ch.merchantSubsidyRate,
+      note: ch.note ?? "",
       count,
+      lockedCount,
       amount,
       fee,
       net,
@@ -361,6 +417,7 @@ export async function GET(request: Request) {
 
   return NextResponse.json({
     range: { from: rawFrom, to: rawTo },
+    feeConfig,
     metrics: {
       rangeGmv: summary.gmv,
       rangeRechargeAmount: summary.recharge,

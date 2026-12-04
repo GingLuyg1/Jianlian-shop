@@ -1,3 +1,9 @@
+export type LockedFeeRecord = {
+  rate: number;
+  feeAmount: number;
+  locked: boolean;
+};
+
 export type FinanceCostDataPayload = {
   fulfillmentCostByItemId: Record<
     string,
@@ -6,6 +12,9 @@ export type FinanceCostDataPayload = {
   skuCostBySkuId: Record<string, { costCny: number; source: string }>;
   productCostByProductId: Record<string, { costCny: number; source: string }>;
   orderPaymentMethodById: Record<string, string>;
+  lockedFeeByOrderId?: Record<string, LockedFeeRecord>;
+  lockedFeeByRechargeId?: Record<string, LockedFeeRecord>;
+  defaultChannelFeeRates?: Record<string, number>;
   orderItems: Array<{
     id: string;
     order_id: string;
@@ -77,13 +86,20 @@ export function isFiatOnlineGatewayMethod(method: string | null | undefined): bo
   return true;
 }
 
+export const DEFAULT_FIAT_EFFECTIVE_LOSS_RATE = 0.03; // 总损耗 6% (5%通道 + 1%提现)，客户出 3%，商户实出 3% (2%通道补贴 + 1%提现)
+
 export function getFiatGatewayFeeRate(
   method: string | null | undefined,
-  defaultFiatRate = 0.03
+  defaultFiatRate = DEFAULT_FIAT_EFFECTIVE_LOSS_RATE,
+  channelRates?: Record<string, number> | null
 ): number {
   const normalized = String(method ?? "").trim().toLowerCase();
   if (!isFiatOnlineGatewayMethod(normalized)) return 0;
-  if (normalized === "alipay_invoice") return 0.05;
+  const canonical = normalized === "wechat_pay" ? "wechat" : normalized;
+  if (channelRates && typeof channelRates[canonical] === "number" && Number.isFinite(channelRates[canonical])) {
+    return Math.max(0, channelRates[canonical]);
+  }
+  if (canonical === "alipay_invoice") return defaultFiatRate;
   return defaultFiatRate;
 }
 
@@ -96,12 +112,13 @@ export function computeFinanceCostSummary({
   orderItems,
   products,
   costData,
-  gatewayFeeRate = 0.03,
+  gatewayFeeRate = DEFAULT_FIAT_EFFECTIVE_LOSS_RATE,
 }: {
   gmv: number;
   recharge: number;
   fiatRecharge?: number;
   paidRecharges?: Array<{
+    id?: string | null;
     channel_code?: string | null;
     credited_amount?: number | string | null;
     amount?: number | string | null;
@@ -143,6 +160,9 @@ export function computeFinanceCostSummary({
   const skuCostMap = costData?.skuCostBySkuId ?? {};
   const prodCostMap = costData?.productCostByProductId ?? {};
   const paymentMethodMap = costData?.orderPaymentMethodById ?? {};
+  const lockedOrderFeeMap = costData?.lockedFeeByOrderId ?? {};
+  const lockedRechargeFeeMap = costData?.lockedFeeByRechargeId ?? {};
+  const channelRates = costData?.defaultChannelFeeRates ?? null;
 
   let totalCost = 0;
   const rowMap = new Map<
@@ -235,9 +255,17 @@ export function computeFinanceCostSummary({
     const method = String(ord.payment_method ?? paymentMethodMap[ord.id] ?? "").trim().toLowerCase();
     if (method === "balance") {
       balancePaidAmount += amt;
-    } else if (isFiatOnlineGatewayMethod(method)) {
-      gatewayEligibleAmount += amt;
-      orderGatewayFee += amt * getFiatGatewayFeeRate(method, gatewayFeeRate);
+    } else {
+      const locked = lockedOrderFeeMap[ord.id];
+      if (locked && Number.isFinite(locked.feeAmount)) {
+        if (locked.rate > 0 || isFiatOnlineGatewayMethod(method)) {
+          gatewayEligibleAmount += amt;
+        }
+        orderGatewayFee += locked.feeAmount;
+      } else if (isFiatOnlineGatewayMethod(method)) {
+        gatewayEligibleAmount += amt;
+        orderGatewayFee += amt * getFiatGatewayFeeRate(method, gatewayFeeRate, channelRates);
+      }
     }
 
     const isApi =
@@ -286,10 +314,14 @@ export function computeFinanceCostSummary({
   const grossProfit = gmv - totalCost;
   const grossMarginNumber = gmv > 0 ? (grossProfit / gmv) * 100 : 0;
   const grossMargin = gmv > 0 ? `${grossMarginNumber.toFixed(1)}%` : "—";
-  // Gateway fee applies only to third-party fiat payment gateways (Alipay/WeChat 3%, Alipay Invoice 5%); balance & USDT/crypto are 0%
+  // Gateway fee uses each transaction's immutable locked fee_snapshot first; falls back to current channel rate (default 6% = 5% channel + 1% withdrawal) for legacy rows. Balance & USDT are 0%.
   const rechargeGatewayFee = Array.isArray(paidRecharges)
     ? paidRecharges.reduce((sum, row) => {
-        const rate = getFiatGatewayFeeRate(row.channel_code, gatewayFeeRate);
+        const locked = row.id ? lockedRechargeFeeMap[row.id] : undefined;
+        if (locked && Number.isFinite(locked.feeAmount)) {
+          return sum + locked.feeAmount;
+        }
+        const rate = getFiatGatewayFeeRate(row.channel_code, gatewayFeeRate, channelRates);
         if (rate <= 0) return sum;
         return sum + num(row.credited_amount ?? row.amount) * rate;
       }, 0)

@@ -26,13 +26,15 @@ test("P1-04: referral commission sync wired across all USDT, manual review, and 
   assert.match(lateService, /syncRechargeReferralCommissionSafe\(service,\s*recharge\.id\)/);
 });
 
-test("P1-06: finance summary applies 5% fee to alipay_invoice and includes direct USDT recharges without double-counting", () => {
+test("P1-06: finance summary uses immutable per-session fee snapshots and includes direct USDT recharges without double-counting", () => {
   const financeCost = read("lib/admin/finance-cost.ts");
   assert.match(financeCost, /export function getFiatGatewayFeeRate/);
-  assert.match(financeCost, /normalized === "alipay_invoice"\) return 0\.05/);
+  assert.match(financeCost, /DEFAULT_FIAT_EFFECTIVE_LOSS_RATE = 0\.03/);
+  assert.match(financeCost, /lockedFeeByOrderId/);
 
   const summaryRoute = read("app/api/admin/finance/summary/route.ts");
-  assert.match(summaryRoute, /\{\s*code:\s*"alipay_invoice",\s*label:\s*"支付宝开票",\s*feeRate:\s*0\.05\s*\}/);
+  assert.match(summaryRoute, /extractLockedFeeSnapshot/);
+  assert.match(summaryRoute, /loadFinanceChannelFeeConfig/);
   assert.match(summaryRoute, /paidSessionRechargeIds/);
   assert.match(summaryRoute, /directRechargesWithoutSession/);
   assert.match(summaryRoute, /paidRecharges,/);
