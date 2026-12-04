@@ -213,16 +213,28 @@ export function AppleIdDetails({ product }: { product: Product }) {
           商品说明、质保与交付规则
         </h3>
         <div className="mt-4 space-y-3">
-          {rules.map(([label, text]) => (
-            <div
-              key={String(label)}
-              className="rounded-xl border border-sky-100 bg-sky-50/30 px-4 py-3 text-sm leading-6"
-            >
-              <span className="font-semibold text-slate-950">{label}：</span>
-              <span className="text-slate-600">{text}</span>
-            </div>
-          ))}
-          <div className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium leading-6 text-amber-800">
+          {rules.map(([label, text]) => {
+            const isWarningRule = /限制|严禁|禁止|风险|警告|切勿/.test(`${label}${text}`);
+            return (
+              <div
+                key={String(label)}
+                className={cn(
+                  "rounded-xl border px-4 py-3 text-sm leading-6",
+                  isWarningRule
+                    ? "border-red-200 bg-red-50/75"
+                    : "border-sky-100 bg-sky-50/30"
+                )}
+              >
+                <span className={cn("font-semibold", isWarningRule ? "text-red-700" : "text-slate-950")}>
+                  {label}：
+                </span>
+                <span className={cn(isWarningRule ? "font-medium text-red-600" : "text-slate-600")}>
+                  {text}
+                </span>
+              </div>
+            );
+          })}
+          <div className="rounded-xl border border-red-200 bg-red-50/80 px-4 py-3 text-sm font-medium leading-6 text-red-600">
             重要提醒：质保首次登录；密码、密保问题等建议稳定使用 7 天后再修改。如遇异常，请第一时间联系在线客服协助处理。
           </div>
         </div>
@@ -248,18 +260,21 @@ export function AppleIdDetails({ product }: { product: Product }) {
         </div>
       </section>
 
-      <section className="rounded-2xl border border-rose-200 bg-rose-50/60 p-5">
-        <h3 className="flex items-center gap-2 text-base font-bold text-rose-700">
-          <ShieldAlert className="h-5 w-5" />
+      <section className="rounded-2xl border border-red-200 bg-red-50/65 p-5">
+        <h3 className="flex items-center gap-2 text-base font-bold text-red-700">
+          <ShieldAlert className="h-5 w-5 text-red-600" />
           售后与风控注意事项
         </h3>
-        <ul className="mt-3 space-y-2 text-sm leading-6 text-slate-700">
-          {notices.map((item) => (
-            <li key={item} className="flex gap-2">
-              <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" />
-              <span>{item}</span>
-            </li>
-          ))}
+        <ul className="mt-3 space-y-2 text-sm leading-6">
+          {notices.map((item) => {
+            const isDanger = /切勿|严禁|禁止|锁机|风险/.test(item);
+            return (
+              <li key={item} className="flex gap-2">
+                <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" />
+                <span className={isDanger ? "font-medium text-red-600" : "text-red-900/85"}>{item}</span>
+              </li>
+            );
+          })}
         </ul>
       </section>
 
@@ -470,37 +485,37 @@ export function GptPremadeAccountDetails({ product }: { product: Product }) {
       <ChatGptGuideHeroBanner actionText="查阅教程" />
 
       {/* 6. 第六栏：注意事项 */}
-      <section className="rounded-2xl border border-amber-200/80 bg-amber-50/40 p-5 shadow-sm sm:p-6">
+      <section className="rounded-2xl border border-red-200/85 bg-red-50/55 p-5 shadow-sm sm:p-6">
         <div className="flex items-center gap-2">
-          <ShieldAlert className="h-5 w-5 text-amber-600" />
-          <h3 className="text-base font-bold text-slate-900">注意事项</h3>
+          <ShieldAlert className="h-5 w-5 text-red-600" />
+          <h3 className="text-base font-bold text-red-700">注意事项</h3>
         </div>
-        <p className="mt-1 text-xs text-slate-600 sm:text-sm">
+        <p className="mt-1 text-xs font-medium text-red-600 sm:text-sm">
           OpenAI 封号 99% 源于「黑名单节点 IP 污染」与「多账号同一浏览器指纹混用」，请严格遵守以下防封规范：
         </p>
 
         <div className="mt-4 space-y-3">
-          <div className="rounded-xl border border-amber-100 bg-white/90 p-3.5 text-xs sm:text-sm">
-            <strong className="text-amber-900">1. 节点纯净度是生命线：</strong>
-            <span className="text-slate-600">
+          <div className="rounded-xl border border-red-100 bg-white/95 p-3.5 text-xs sm:text-sm">
+            <strong className="text-red-700">1. 节点纯净度是生命线：</strong>
+            <span className="font-medium text-red-600">
               绝不使用公共免费节点或高风险共享数据中心节点。推荐美、日、新等合规优质住宅或正规独享节点，切忌短时间内在不同国家地区频繁跳跃漂移！
             </span>
           </div>
-          <div className="rounded-xl border border-amber-100 bg-white/90 p-3.5 text-xs sm:text-sm">
-            <strong className="text-amber-900">2. 指纹浏览器独立环境隔离：</strong>
-            <span className="text-slate-600">
+          <div className="rounded-xl border border-red-100 bg-white/95 p-3.5 text-xs sm:text-sm">
+            <strong className="text-red-700">2. 指纹浏览器独立环境隔离：</strong>
+            <span className="font-medium text-red-600">
               严禁在同一普通浏览器窗口下同时登录多个账号！推荐使用防关联指纹浏览器（如 AdsPower、Hubstudio）或 Chrome 独立 Profile 专属配置独立使用。
             </span>
           </div>
-          <div className="rounded-xl border border-amber-100 bg-white/90 p-3.5 text-xs sm:text-sm">
-            <strong className="text-amber-900">3. 新号前 24 小时平稳过渡：</strong>
-            <span className="text-slate-600">
+          <div className="rounded-xl border border-red-100 bg-white/95 p-3.5 text-xs sm:text-sm">
+            <strong className="text-red-700">3. 新号前 24 小时平稳过渡：</strong>
+            <span className="text-red-700/90">
               首次登录后建议先进行常规轻量提问（正常对话 2-3 轮），切忌刚拿到就立即挂载高并发批量自动化脚本或尝试极端敏感提问。
             </span>
           </div>
-          <div className="rounded-xl border border-amber-100 bg-white/90 p-3.5 text-xs sm:text-sm">
-            <strong className="text-amber-900">4. 遇抽检接码使用实体 SIM 卡：</strong>
-            <span className="text-slate-600">
+          <div className="rounded-xl border border-red-100 bg-white/95 p-3.5 text-xs sm:text-sm">
+            <strong className="text-red-700">4. 遇抽检接码使用实体 SIM 卡：</strong>
+            <span className="font-medium text-red-600">
               若遇到 OpenAI 官方抽检短信验证，切勿使用公共免费临时虚拟接码平台。可搭配本站真实海外实体 SIM 卡（如英国 giffgaff、新西兰 One NZ）0 月租高信誉接码。
             </span>
             <div className="mt-2.5 flex flex-wrap items-center gap-2 pt-1">

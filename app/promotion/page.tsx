@@ -1,6 +1,6 @@
 "use client";
 
-import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRightLeft,
@@ -29,7 +29,6 @@ import {
 import { toast } from "sonner";
 
 import PublicLayout from "@/components/layout/PublicLayout";
-import { publicMainPanelHeightClassName } from "@/components/layout/public-content";
 import PromotionPosterCarousel from "@/components/promotion/PromotionPosterCarousel";
 import { usePublicAuthProfile } from "@/components/auth/AuthProfileProvider";
 import { notifyAccountBalanceUpdated } from "@/lib/account/balance-events";
@@ -243,7 +242,10 @@ export default function PromotionPage() {
   return (
     <PublicLayout
       mobileNavigationUntilLg
-      contentClassName={cn("max-w-none px-4 py-3 md:px-6", isMobile && "!px-3 !py-2.5")}
+      contentClassName={cn(
+        "mx-auto w-full max-w-[1540px] px-[var(--storefront-content-padding-x)] py-3 lg:w-[calc(100%-50px)] lg:max-w-[1490px]",
+        isMobile && "!w-full !px-3 !py-2.5"
+      )}
     >
       <PromotionPageContent />
     </PublicLayout>
@@ -498,37 +500,33 @@ function PromotionPageContent() {
       <div
         data-testid="promotion-center-page"
         className={cn(
-          "mx-auto flex w-full max-w-[1540px] flex-col gap-4 overflow-y-auto pb-8 sidebar-scroll",
-          publicMainPanelHeightClassName,
+          "mx-auto flex w-full max-w-[1490px] flex-col gap-4 pb-10",
           isMobile && "!h-auto !overflow-visible"
         )}
       >
-        {/* 1. 顶部横幅与融合式佣金钱包 + 最低转入进度条（与图 1 区域合一，省出主区空间） */}
+        {/* 1. 顶部横幅与融合式佣金钱包 + 最低转入进度条 */}
         <section
           data-testid="promotion-header-wallet-bar"
-          className={cn(glass.surface, "flex flex-col gap-3.5 rounded-2xl p-4 sm:p-5")}
+          className={cn(glass.surface, "flex flex-col gap-4 rounded-2xl p-4 sm:p-5")}
         >
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div className="min-w-0">
-              <div className="flex items-start gap-3 sm:items-center">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 text-white shadow-sm">
+          <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-start gap-3">
+                <span className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 text-white shadow-sm">
                   <Gift className="h-5 w-5" />
                 </span>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <h1 className="text-xl font-bold text-slate-950 sm:text-2xl">推广中心</h1>
                     <span className="rounded-full border border-orange-200 bg-orange-50 px-2.5 py-0.5 text-xs font-semibold text-primary">
-                      商品 3% + 充值 3% 返佣
+                      商品 / 充值均返 3%
                     </span>
                     <span className="inline-flex rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
-                      充值提佣已开放
-                    </span>
-                    <span className="hidden rounded-full border border-slate-200/80 bg-white/90 px-2.5 py-0.5 text-xs font-medium text-slate-600 xl:inline-flex">
-                      海报原生含码 · 支持右键复制
+                      0 手续费转入余额
                     </span>
                   </div>
-                  <p className="mt-1.5 text-[13px] leading-6 text-slate-600 sm:text-sm">
-                    分享专属短链或高清二维码海报邀请好友注册，好友充值账户余额或直接购买「数字 / 社媒账号」「国际 SIM 卡（不含 SIM 卡服务）」即享 3% 返佣；新产生佣金冻结 72 小时无退款后自动解冻，一键 0 手续费转入本站余额。
+                  <p className="mt-1.5 max-w-3xl text-[13px] leading-6 text-slate-600">
+                    分享专属短链或二维码海报邀请好友注册，好友充值余额或购买「数字 / 社媒账号」「国际 SIM 卡（不含 SIM 卡服务）」即享 3% 返佣，冻结 72 小时无退款后自动解冻。
                   </p>
                 </div>
               </div>
@@ -628,19 +626,14 @@ function PromotionPageContent() {
           </div>
         ) : null}
 
-        {/* 2. 主工作区：左侧海报按右侧工作台自然高度等比收缩，整体更矮更紧凑且左右严格等高 */}
+        {/* 2. 主工作区：左侧海报 + 右侧工作台自然对齐，无拉伸白缝 */}
         <section
-          style={
-            {
-              "--promo-poster-col": `clamp(288px, calc((100dvh - 460px) * 0.66 + 32px), 348px)`,
-            } as CSSProperties
-          }
-          className="grid items-stretch gap-3 xl:grid-cols-[var(--promo-poster-col)_minmax(0,1fr)]"
+          className="grid items-start gap-4 xl:grid-cols-[316px_minmax(0,1fr)] 2xl:grid-cols-[336px_minmax(0,1fr)]"
         >
           {/* 左侧旗舰海报工作台 */}
           <div
             data-testid="promotion-poster-card"
-            className={cn(glass.surface, "flex flex-col justify-between rounded-2xl p-2.5")}
+            className={cn(glass.surface, "flex flex-col rounded-2xl p-3.5")}
           >
             <PromotionPosterCarousel
               inviteUrl={inviteUrl}
@@ -649,10 +642,10 @@ function PromotionPageContent() {
             />
           </div>
 
-          {/* 右侧集成式旗舰工作台（紧凑两层结构，无冗余留白，与左侧海报自然等高） */}
+          {/* 右侧集成式旗舰工作台 */}
           <div
             data-testid="promotion-integrated-workbench"
-            className={cn(glass.surface, "flex min-w-0 flex-col justify-between gap-2.5 rounded-2xl p-3")}
+            className={cn(glass.surface, "flex min-w-0 flex-col gap-4 rounded-2xl p-4 sm:p-5")}
           >
             {/* 1. 顶部工作台标题与专属邀请码 */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-orange-100/80 pb-2.5">
@@ -881,22 +874,22 @@ function PromotionPageContent() {
               </div>
 
               {/* 2×2 规则明细 */}
-              <ol className="grid gap-1.5 text-xs leading-5 text-slate-700 sm:grid-cols-2">
-                <li className="flex items-start gap-2 rounded-xl bg-slate-50/80 px-2.5 py-2">
-                  <span className="mt-0.5 inline-flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-orange-100 text-[11px] font-bold text-primary">1</span>
+              <ol className="grid gap-2.5 text-xs leading-5 text-slate-700 sm:grid-cols-2">
+                <li className="flex items-start gap-2.5 rounded-xl border border-orange-100/80 bg-white/85 px-3.5 py-2.5">
+                  <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-orange-100 text-xs font-bold text-primary">1</span>
                   <span>每个注册账户拥有唯一固定邀请码与短链，好友通过短链或海报二维码注册后永久绑定推广关系。</span>
                 </li>
-                <li className="flex items-start gap-2.5 rounded-xl border border-slate-100 bg-slate-50/75 px-3.5 py-2.5">
+                <li className="flex items-start gap-2.5 rounded-xl border border-orange-100/80 bg-white/85 px-3.5 py-2.5">
                   <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-orange-100 text-xs font-bold text-primary">2</span>
                   <span>返佣固定 <strong className="text-slate-950">3.00%</strong>，覆盖好友通过第三方渠道完成的<strong className="text-slate-950">「账户余额充值」</strong>，以及<strong className="text-slate-950">「数字 / 社媒账号」「国际 SIM 卡（不含 SIM 卡服务）」</strong>实付订单。</span>
                 </li>
-                <li className="flex items-start gap-2.5 rounded-xl border border-slate-100 bg-slate-50/75 px-3.5 py-2.5">
+                <li className="flex items-start gap-2.5 rounded-xl border border-orange-100/80 bg-white/85 px-3.5 py-2.5">
                   <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-orange-100 text-xs font-bold text-primary">3</span>
                   <span>为避免重复套佣，好友使用<strong className="text-slate-950">「账户余额」</strong>支付的商品订单不再二次返佣；AI 会员直购、礼品卡 / 充值卡及 SIM 卡服务不计入商品返佣。</span>
                 </li>
-                <li className="flex items-start gap-2.5 rounded-xl border border-slate-100 bg-slate-50/75 px-3.5 py-2.5">
+                <li className="flex items-start gap-2.5 rounded-xl border border-orange-100/80 bg-white/85 px-3.5 py-2.5">
                   <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-orange-100 text-xs font-bold text-primary">4</span>
-                  <span>返佣<strong className="text-slate-950">仅支持转入本站账户余额</strong>（满 {formatMoney(minTransferAmount)} 即时到账）。系统自动核查注册与登录 IP，<strong className="text-slate-950">同 IP 关联注册（自刷）将标记关联且不计佣金</strong>，退款或取消订单自动撤销返佣。</span>
+                  <span>返佣<strong className="text-slate-950">仅支持转入本站账户余额</strong>（满 {formatMoney(minTransferAmount)} 即时到账）。系统自动核查注册与登录 IP，<strong className="text-red-600">同 IP 关联注册（自刷）将标记关联且不计佣金</strong>，退款或取消订单自动撤销返佣。</span>
                 </li>
               </ol>
             </div>

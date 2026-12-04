@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { Space_Grotesk } from "next/font/google";
 import { cn } from "@/lib/utils";
@@ -11,6 +11,26 @@ const spaceGrotesk = Space_Grotesk({
   weight: ["600"],
   display: "swap",
 });
+
+const BRAND_ANIM_DURATION_MS = 5400;
+const BRAND_ANIM_START_KEY = "jianlian_brand_anim_started_at";
+let fallbackBrandAnimStart = Date.now();
+
+function getBrandAnimationDelaySeconds(): number {
+  if (typeof window === "undefined") return 0;
+  try {
+    const raw = Number(window.sessionStorage.getItem(BRAND_ANIM_START_KEY));
+    const start = Number.isFinite(raw) && raw > 0 ? raw : Date.now();
+    if (!raw) {
+      window.sessionStorage.setItem(BRAND_ANIM_START_KEY, String(start));
+    }
+    const elapsed = (Date.now() - start) % BRAND_ANIM_DURATION_MS;
+    return -(elapsed / 1000);
+  } catch {
+    const elapsed = (Date.now() - fallbackBrandAnimStart) % BRAND_ANIM_DURATION_MS;
+    return -(elapsed / 1000);
+  }
+}
 
 export interface JianlianBrandLockupProps {
   /** 图标尺寸 (px)，默认 32 */
@@ -36,6 +56,14 @@ export const JianlianBrandLockup: React.FC<JianlianBrandLockupProps> = ({
 }) => {
   const primaryColor = dark ? "#F8FAFC" : "#161D2F";
   const accentColor = dark ? "#3B82F6" : "#1D56D8";
+  const [animDelay, setAnimDelay] = useState<number>(0);
+
+  useEffect(() => {
+    if (!animated) return;
+    setAnimDelay(getBrandAnimationDelaySeconds());
+  }, [animated]);
+
+  const animStyle = animated ? { animationDelay: `${animDelay}s` } : undefined;
 
   return (
     <Link
@@ -56,6 +84,7 @@ export const JianlianBrandLockup: React.FC<JianlianBrandLockupProps> = ({
       >
         <path
           className={animated ? styles.frame : undefined}
+          style={animStyle}
           pathLength={100}
           d="M 58 16 H 34 A 18 18 0 0 0 16 34 V 66 A 18 18 0 0 0 34 84 H 66 A 18 18 0 0 0 84 66 V 42"
           fill="none"
@@ -66,6 +95,7 @@ export const JianlianBrandLockup: React.FC<JianlianBrandLockupProps> = ({
         />
         <path
           className={animated ? styles.j : undefined}
+          style={animStyle}
           pathLength={100}
           d="M 32 33 H 44 V 58 A 7.5 7.5 0 0 1 29 58 V 54"
           fill="none"
@@ -76,6 +106,7 @@ export const JianlianBrandLockup: React.FC<JianlianBrandLockupProps> = ({
         />
         <path
           className={animated ? styles.l : undefined}
+          style={animStyle}
           pathLength={100}
           d="M 57 33 V 65.5 H 69"
           fill="none"
@@ -86,6 +117,7 @@ export const JianlianBrandLockup: React.FC<JianlianBrandLockupProps> = ({
         />
         <rect
           className={animated ? styles.node : undefined}
+          style={animStyle}
           x={71}
           y={15}
           width={13}
