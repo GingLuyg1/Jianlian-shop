@@ -13,6 +13,14 @@ import {
   loadFinanceChannelFeeConfig,
 } from "@/lib/finance/channel-fee-config";
 import {
+  EFFECTIVE_PAID_PAYMENT_STATUSES,
+  getEffectiveOrderNetAmount,
+  getEffectiveOrderRefundedAmount,
+  isEffectivePaidOrder,
+  POSTGREST_CLOSED_ORDER_STATUS_LIST,
+  summarizeSucceededRefundsByOrder,
+} from "@/lib/reports/order-revenue-metrics";
+import {
   chunkArray,
   formatShanghaiDateKey,
   getShanghaiDayBoundsIso,
@@ -93,16 +101,18 @@ export async function GET(request: Request) {
     selectAllPaginated<{
       id: string;
       total_amount: number | string | null;
+      refunded_amount: number | string | null;
       payment_method: string | null;
       payment_status: string | null;
+      status: string | null;
       created_at: string;
     }>(
       (from, to) =>
         service
           .from("orders")
-          .select("id,total_amount,payment_method,payment_status,status,created_at")
-          .eq("payment_status", "paid")
-          .not("status", "in", "(cancelled,refunded)")
+          .select("id,total_amount,refunded_amount,payment_method,payment_status,status,created_at")
+          .in("payment_status", [...EFFECTIVE_PAID_PAYMENT_STATUSES])
+          .not("status", "in", POSTGREST_CLOSED_ORDER_STATUS_LIST)
           .gte("created_at", startIso)
           .lte("created_at", endIso)
           .order("created_at", { ascending: false })
@@ -155,11 +165,45 @@ export async function GET(request: Request) {
   if (rechargesRes.error) warnings.push("充值流水读取失败");
   if (sessionsRes.error) warnings.push("支付渠道会话读取失败");
 
-  const paidOrders = ordersRes.error ? [] : ordersRes.rows;
+  const rawPaidOrders = ordersRes.error ? [] : ordersRes.rows;
   const paidRecharges = (rechargesRes.error ? [] : rechargesRes.rows).filter((row) =>
     PAID_RECHARGE_STATUSES.has(String(row.status ?? "").trim().toLowerCase())
   );
   const paidSessions = sessionsRes.error ? [] : sessionsRes.rows;
+
+  const rawPaidOrderIds = rawPaidOrders.map((row) => row.id);
+  const rawOrderIdChunks = chunkArray(rawPaidOrderIds, 200);
+  const refundRows: Array<{
+    order_id?: string | null;
+    status?: string | null;
+    approved_amount?: number | string | null;
+    requested_amount?: number | string | null;
+  }> = [];
+
+  if (rawOrderIdChunks.length > 0) {
+    const refundChunkResults = await Promise.all(
+      rawOrderIdChunks.map((ids) =>
+        service
+          .from("refund_requests")
+          .select("order_id,status,approved_amount,requested_amount")
+          .eq("status", "succeeded")
+          .in("order_id", ids)
+      )
+    );
+    for (const res of refundChunkResults) {
+      if (!res.error && Array.isArray(res.data)) {
+        refundRows.push(...(res.data as typeof refundRows));
+      }
+    }
+  }
+  const approvedRefundByOrderId = summarizeSucceededRefundsByOrder(refundRows);
+
+  const paidOrders = rawPaidOrders
+    .filter((row) => isEffectivePaidOrder(row, approvedRefundByOrderId.get(row.id)))
+    .map((row) => ({
+      ...row,
+      refunded_amount: getEffectiveOrderRefundedAmount(row, approvedRefundByOrderId.get(row.id)),
+    }));
 
   const paidOrderIds = paidOrders.map((row) => row.id);
   const orderIdChunks = chunkArray(paidOrderIds, 200);
@@ -293,7 +337,9 @@ export async function GET(request: Request) {
     }
   }
 
-  const rangeGmv = paidOrders.reduce((sum, o) => sum + safeNumber(o.total_amount), 0);
+  const rangeGmv = Number(
+    paidOrders.reduce((sum, o) => sum + getEffectiveOrderNetAmount(o), 0).toFixed(2)
+  );
   const rangeRechargeAmount = paidRecharges.reduce(
     (sum, r) => sum + safeNumber(r.credited_amount ?? r.amount),
     0

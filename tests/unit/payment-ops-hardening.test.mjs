@@ -149,11 +149,14 @@ test("operational hardening contracts: auto-expiry wiring, cancelled-order reven
   assert.match(adminRecharges, /expireOverduePaymentsAndRecharges/);
 
   const financeSummary = read("app/api/admin/finance/summary/route.ts");
-  assert.match(financeSummary, /\.not\("status",\s*"in",\s*"\(cancelled,refunded\)"\)/);
+  const revenueMetrics = read("lib/reports/order-revenue-metrics.mjs");
+  assert.match(financeSummary, /\.not\("status",\s*"in",\s*POSTGREST_CLOSED_ORDER_STATUS_LIST\)/);
+  assert.match(revenueMetrics, /"cancelled",\s*"expired",\s*"failed",\s*"refunded"/);
 
   const dashboardSummary = read("app/api/admin/dashboard/summary/route.ts");
   assert.match(dashboardSummary, /countLatestReconciliationExceptions/);
-  assert.match(dashboardSummary, /ordStatus !== "cancelled" && ordStatus !== "refunded"/);
+  assert.match(dashboardSummary, /isEffectivePaidOrder/);
+  assert.match(dashboardSummary, /getEffectiveOrderNetAmount/);
   assert.match(dashboardSummary, /\.not\("status",\s*"in",\s*"\(paid,closed,cancelled,expired,refunded\)"\)/);
 
   const orderPatch = read("app/api/admin/orders/[orderId]/route.ts");

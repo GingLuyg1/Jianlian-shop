@@ -6,6 +6,12 @@ import {
   normalizeDateRange,
 } from "@/lib/i18n/datetime";
 import { formatAmountWithCurrency, normalizeAmount } from "@/lib/i18n/money";
+import {
+  getEffectiveOrderNetAmount,
+  isClosedOrderStatus,
+  isEffectivePaidOrder,
+  summarizeSucceededRefundsByOrder,
+} from "@/lib/reports/order-revenue-metrics";
 
 export type ReportRange = { start: string; end: string };
 export type ReportErrorMap = Record<string, string>;
@@ -14,10 +20,10 @@ type Row = Record<string, any>;
 
 export const REPORT_METRICS = {
   totalOrders: "订单总数：按订单 created_at 落在筛选时间内统计。",
-  paidOrders: "已支付订单数：payment_status=paid 或订单状态已进入 paid/processing/delivered/completed。",
+  paidOrders: "已支付订单数：有效已支付/部分退款订单（排除 cancelled/expired/failed/refunded）。",
   cancelledOrders: "已取消订单数：status=cancelled。",
-  closedOrders: "已关闭订单数：status in cancelled/failed/refunded。",
-  salesAmount: "销售金额：有效已支付商品订单 total_amount 汇总，不包含充值。",
+  closedOrders: "已关闭订单数：status in cancelled/expired/failed/refunded。",
+  salesAmount: "销售金额：有效已支付与部分退款商品订单扣除已批准退款后的净额汇总，不包含充值。",
   paidAmount: "实付金额：成功订单支付记录 received_amount/payable_amount 汇总。",
   rechargeAmount: "充值金额：成功 account_recharges credited_amount/requested_amount 汇总。",
   refundAmount: "退款金额：refund_requests status=succeeded 的 approved_amount 汇总。",
@@ -33,8 +39,6 @@ export const REPORT_METRICS = {
   pageViews: "访问量：尚未接入访问统计时显示未接入。",
 } as const;
 
-const PAID_ORDER_STATUSES = new Set(["paid", "processing", "delivered", "completed"]);
-const CLOSED_ORDER_STATUSES = new Set(["cancelled", "failed", "refunded"]);
 const SUCCESS_PAYMENT_STATUSES = new Set(["paid", "succeeded", "success", "completed"]);
 const FAILED_PAYMENT_STATUSES = new Set(["failed", "expired", "closed", "cancelled"]);
 const ACTIVE_REFUND_STATUSES = new Set(["requested", "reviewing", "approved", "processing"]);
@@ -109,7 +113,7 @@ export async function loadBusinessReport(supabase: SupabaseClient, range: Report
       (from, to) =>
         supabase
           .from("orders")
-          .select("id,order_no,user_id,status,payment_status,payment_method,total_amount,subtotal,currency,created_at,paid_at,delivery_type,customer_email,order_items(id,product_id,sku_id,sku_title,product_name,quantity,unit_price,line_total,delivery_status,delivery_type,created_at)")
+          .select("id,order_no,user_id,status,payment_status,payment_method,total_amount,refunded_amount,subtotal,currency,created_at,paid_at,delivery_type,customer_email,order_items(id,product_id,sku_id,sku_title,product_name,quantity,unit_price,line_total,delivery_status,delivery_type,created_at)")
           .gte("created_at", range.start)
           .lte("created_at", range.end)
           .order("created_at", { ascending: false })
@@ -242,10 +246,13 @@ export async function loadBusinessReport(supabase: SupabaseClient, range: Report
     ),
   ]);
 
-  const paidOrders = orders.filter((order) => order.payment_status === "paid" || PAID_ORDER_STATUSES.has(String(order.status ?? "")));
+  const succeededRefundsByOrder = summarizeSucceededRefundsByOrder(refunds);
+  const paidOrders = orders.filter((order) =>
+    isEffectivePaidOrder(order, succeededRefundsByOrder.get(String(order.id)))
+  );
   const paidOrderIds = new Set(paidOrders.map((order) => String(order.id)));
   const cancelledOrders = orders.filter((order) => order.status === "cancelled");
-  const closedOrders = orders.filter((order) => CLOSED_ORDER_STATUSES.has(String(order.status ?? "")));
+  const closedOrders = orders.filter((order) => isClosedOrderStatus(String(order.status ?? "")));
   const successfulPayments = payments.filter((payment) => SUCCESS_PAYMENT_STATUSES.has(String(payment.status ?? "")));
   const successfulRecharges = recharges.filter((recharge) => SUCCESS_PAYMENT_STATUSES.has(String(recharge.status ?? "")));
   const succeededRefunds = refunds.filter((refund) => refund.status === "succeeded");
@@ -261,7 +268,10 @@ export async function loadBusinessReport(supabase: SupabaseClient, range: Report
     orderTrend[key].orders += 1;
     if (paidOrderIds.has(String(order.id))) {
       orderTrend[key].paidOrders += 1;
-      orderTrend[key].amount += numberValue(order.total_amount);
+      orderTrend[key].amount += getEffectiveOrderNetAmount(
+        order,
+        succeededRefundsByOrder.get(String(order.id))
+      );
     }
   });
 
@@ -332,7 +342,14 @@ export async function loadBusinessReport(supabase: SupabaseClient, range: Report
   const adminAdjustment = balanceTransactions.filter((row) => String(row.business_type ?? "").includes("adjust")).reduce((sum, row) => sum + numberValue(row.amount), 0);
 
   const summary = {
-    salesAmount: paidOrders.reduce((sum, order) => sum + numberValue(order.total_amount), 0),
+    salesAmount: Number(
+      paidOrders
+        .reduce(
+          (sum, order) => sum + getEffectiveOrderNetAmount(order, succeededRefundsByOrder.get(String(order.id))),
+          0
+        )
+        .toFixed(2)
+    ),
     paidAmount: successfulPayments.reduce((sum, payment) => sum + numberValue(payment.received_amount ?? payment.payable_amount ?? payment.amount), 0),
     totalOrders: orders.length,
     paidOrders: paidOrders.length,

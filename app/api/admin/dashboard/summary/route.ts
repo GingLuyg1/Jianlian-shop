@@ -20,6 +20,10 @@ import {
   isInventoryShortageDelivery,
   isManualPendingDelivery,
 } from "@/lib/orders/delivery-attention";
+import {
+  getEffectiveOrderNetAmount,
+  isEffectivePaidOrder,
+} from "@/lib/reports/order-revenue-metrics";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { requiresRechargeAdminAttention } from "@/lib/recharges/admin-attention";
 import { getAdminTicketCountsFast } from "@/lib/tickets/server";
@@ -149,7 +153,7 @@ export async function GET(request: Request) {
       (from, to) =>
         service
           .from("orders")
-          .select("id,customer_email,total_amount,status,payment_status,created_at,paid_at")
+          .select("id,customer_email,total_amount,refunded_amount,status,payment_status,created_at,paid_at")
           .gte("created_at", yesterdayIso)
           .lt("created_at", tomorrowIso)
           .order("created_at", { ascending: false })
@@ -288,17 +292,23 @@ export async function GET(request: Request) {
     if (isToday) orderCount += 1;
     else if (isYesterday) yesterdayOrderCount += 1;
 
-    const ordStatus = String(row.status ?? "").trim().toLowerCase();
-    if (row.payment_status === "paid" && ordStatus !== "cancelled" && ordStatus !== "refunded") {
+    const orderRevenueRow = {
+      status: typeof row.status === "string" ? row.status : null,
+      payment_status: typeof row.payment_status === "string" ? row.payment_status : null,
+      total_amount: typeof row.total_amount === "number" || typeof row.total_amount === "string" ? row.total_amount : 0,
+      refunded_amount: typeof row.refunded_amount === "number" || typeof row.refunded_amount === "string" ? row.refunded_amount : 0,
+    };
+    if (isEffectivePaidOrder(orderRevenueRow)) {
+      const netAmount = getEffectiveOrderNetAmount(orderRevenueRow);
       if (isToday) {
         paidOrderCount += 1;
-        payAmount += safeNum(row.total_amount);
+        payAmount += netAmount;
         if (typeof row.customer_email === "string" && row.customer_email) {
           todayBuyers.add(row.customer_email);
         }
       } else if (isYesterday) {
         yesterdayPaidOrderCount += 1;
-        yesterdayPayAmount += safeNum(row.total_amount);
+        yesterdayPayAmount += netAmount;
       }
     }
   }

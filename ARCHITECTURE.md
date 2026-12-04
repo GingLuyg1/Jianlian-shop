@@ -7,7 +7,7 @@
 
 | 业务域 / 核心表 | 读写 API (`app/api/`) | 核心服务 (`lib/`) | 前台 & 后台页面 | 回调中继 & 运维 (`infra/` `scripts/ops/`) |
 | :--- | :--- | :--- | :--- | :--- |
-| **订单与履约**<br>`orders`, `order_items`, `order_deliveries`, `digital_delivery_secrets` | `orders`, `orders/[orderNo]`, `order-query`, `admin/orders`, `admin/orders/[orderId]` (+`deliver`/`relations`) | `orders/order-queries.ts`, `delivery-attention.ts`, `refund-closure.ts`, `delivery/delivery-service.ts` | 前台：`checkout`, `payment`, `order-success`, `account/orders*`<br>后台：`admin/orders`, `admin/page` | `scripts/ops/supplier-reconciliation-worker.mjs`, `recharge-order-scan-monitor*.mjs` |
+| **订单与履约**<br>`orders`, `order_items`, `order_deliveries`, `digital_delivery_secrets` | `orders`, `orders/[orderNo]`, `order-query`, `admin/orders`, `admin/orders/[orderId]` (+`deliver`/`relations`) | `orders/order-queries.ts`, `delivery-attention.ts`, `refund-closure.ts`, `delivery/delivery-service.ts`, `reports/order-revenue-metrics.{mjs,d.mts,ts}` | 前台：`checkout`, `products/[id]`, `payment`, `order-success`, `account/orders*`<br>后台：`admin/orders`, `admin/page`, `admin/finance`, `admin/reports`, `admin/agents` | `scripts/ops/supplier-reconciliation-worker.mjs`, `recharge-order-scan-monitor*.mjs` |
 | **商品与库存**<br>`categories`, `products`, `product_skus`, `digital_inventory` | `catalog/products`, `products/[id]`, `v1/products*`, `admin/catalog/categories`, `admin/products*`, `admin/inventory*` | `supabase/public-catalog.ts`, `products/detail-matchers.ts`, `admin-catalog-operations.mjs`, `delivery/local-stock-priority.mjs` | 前台：`/`, `products/all`, `products/[id]`, `SupabaseMallContent`<br>后台：`admin/products`, `admin/categories`, `admin/inventory` | `scripts/ops/sync-didipifa-stock-snapshots.mjs`, `sync-kuajingzy-stock-snapshots.mjs` |
 | **支付、充值与余额**<br>`payment_sessions`, `order_payments`, `chain_payment_sessions`, `account_recharges`, `balance_transactions` | `payments/{create,close,status}`, `payments/callback/[channel]`, `payments/{bep20,trc20}/{session,verify}`, `recharges*`, `admin/{payments,recharges,finance}*` | `payments/payment-{session,callback}-service.ts`, `{bep20,trc20}-chain-service.ts`, `recharges/bep20-recharge-scanner.ts`, `admin/finance-cost.ts` | 前台：`payment`, `products/account-recharge`<br>后台：`admin/payments`, `admin/recharges`, `admin/finance`, `admin/balance-ledger` | `infra/payment-callback-relay/src/{server,relay}.mjs`, `scripts/ops/snpay-reconciliation-watcher.mjs`, `liuhaoyi-*-recharge-*.mjs`, `bep20-underpayment-*.mjs` |
 | **上游供应商**<br>`supplier_bindings`, `supplier_purchase_orders`, `supplier_stock_snapshots` | `admin/suppliers*`, `webhooks/bitrefill`, `admin/orders/[orderId]` (`reconcile_daju_order`) | `providers/core/*`, `providers/{daju,didipifa,kuajingzy,xingxuan,bitrefill}/*` | 前台：由 `delivery-service.ts` 自动履约<br>后台：`admin/suppliers` | `scripts/ops/supplier-reconciliation-worker.mjs`, `sync-{didipifa,kuajingzy}-stock-snapshots.mjs` |
@@ -22,12 +22,16 @@
 
 ## 3. 已完成拆分的模块索引
 
-- **结账页 (`app/checkout/page.tsx`, 226 行 — 纯编排层)**
-  - 状态/风控/价格/优惠券/下单提交：`hooks/checkout/useCheckoutState.ts`
+- **结账页与商品直购详情页 (`app/checkout/page.tsx`, 226 行 & `app/products/[id]/page.tsx`, 418 行 — 统一结账桥梁)**
+  - 唯一结账状态/风控/价格/优惠券/预订 0 库存/下单提交：`hooks/checkout/useCheckoutState.ts`（支持 `productId` / `initialProduct` / `initialCategories` / `checkoutPath`）
   - 纯辅助常量与商品匹配：`components/checkout/checkout-helpers.ts`
   - 动态懒加载详情注册表 (`next/dynamic`)：`components/checkout/checkout-detail-registry.tsx`
   - 详情展示与通用控件：`CheckoutProductDetailCard.tsx`、`CheckoutInlineProductDetails.tsx`、`CheckoutProductWidgets.tsx`
   - 购买表单、支付选择、移动端抽屉与弹窗：`CheckoutPurchasePanel.tsx`、`CheckoutPaymentMethodSelect.tsx`、`CheckoutMobileDrawer.tsx`、`CheckoutDialogs.tsx`
+
+- **管理后台订单实收净额与状态归类唯一桥梁 (`lib/reports/order-revenue-metrics.{mjs,d.mts,ts}`)**
+  - 统一 `paid` + `partially_refunded`（扣除 `orders.refunded_amount` 与 `refund_requests(status='succeeded').approved_amount` 较大值后的净额）与关闭状态（`cancelled`、`expired`、`failed`、`refunded`）口径
+  - 全部消费端：`app/api/admin/dashboard/{summary,series}/route.ts`、`components/admin/dashboard/{admin-dashboard-types,admin-dashboard-loader}.ts`、`hooks/admin/useAdminDashboard.ts`、`app/api/admin/finance/summary/route.ts`、`lib/admin/finance-cost.ts`、`lib/reports/business-reports.ts`、`app/api/admin/agents/route.ts`
 
 - **管理后台总览 (`app/admin/page.tsx`, 156 行 — 纯编排层)**
   - 状态/筛选/指标聚合 Hook：`hooks/admin/useAdminDashboard.ts`
@@ -45,6 +49,7 @@
   - 辅助类型与交付模式工具：`components/admin/products/admin-products-helpers.ts`
   - 筛选栏、商品表格与商品/分类弹窗：`AdminProductFilterBar.tsx`、`AdminProductTable.tsx`、`AdminProductDialogs.tsx`
 
-## 4. 拆分进度
+## 4. 拆分与收敛进度
 
-前 4 个核心超大单文件（`app/checkout/page.tsx`、`app/admin/page.tsx`、`app/payment/page.tsx`、`app/admin/products/page.tsx`）已全部无损拆分至 500 行以内。
+- 前 4 个核心超大单文件（`app/checkout/page.tsx`、`app/admin/page.tsx`、`app/payment/page.tsx`、`app/admin/products/page.tsx`）已全部无损拆分至 500 行以内。
+- **第 1 批 P0 断桥重构已完成**：`app/products/[id]/page.tsx`（1,429 行 → 418 行）已收敛复用统一结账桥梁；管理后台 4 处统计口径（看板/财务/报表/代理商）已统一接入 `lib/reports/order-revenue-metrics.{mjs,d.mts,ts}`。

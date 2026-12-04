@@ -68,7 +68,7 @@ export async function GET(request: Request) {
       (from, to) =>
         service
           .from("orders")
-          .select("id,order_no,customer_email,total_amount,status,payment_status,delivery_type,paid_at,created_at,updated_at")
+          .select("id,order_no,customer_email,total_amount,refunded_amount,status,payment_status,delivery_type,paid_at,created_at,updated_at")
           .gte("created_at", queryStartIso)
           .order("created_at", { ascending: false })
           .range(from, to) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: { message?: string } | null }>,

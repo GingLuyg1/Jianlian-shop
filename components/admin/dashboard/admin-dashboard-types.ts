@@ -2,7 +2,13 @@ import type { AdminProduct } from "@/lib/supabase/admin-catalog";
 import type { FinanceCostDataPayload } from "@/lib/admin/finance-cost";
 import type { RawOrderItemForDetail } from "@/components/admin/dashboard/AdminProductDetailDialog";
 import { normalizeDashboardPaymentChannel } from "@/lib/admin/dashboard-payment-schema.mjs";
+import {
+  getEffectiveOrderNetAmount,
+  isEffectivePaidOrder,
+} from "@/lib/reports/order-revenue-metrics";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+
+export { getEffectiveOrderNetAmount, isEffectivePaidOrder };
 
 export type MetricValue = number | string | null;
 
@@ -26,6 +32,7 @@ export type DashboardOrder = {
   customer_email: string | null;
   product_name?: string | null;
   total_amount: number;
+  refunded_amount?: number | string | null;
   status: string;
   payment_status: string;
   delivery_type: string | null;
@@ -269,12 +276,6 @@ export function isRechargeSucceeded(status: string | null | undefined) {
   return normalized === "paid" || normalized === "succeeded" || normalized === "success" || normalized === "completed";
 }
 
-export function isEffectivePaidOrder(order: { payment_status?: string | null; status?: string | null }): boolean {
-  if (order.payment_status !== "paid") return false;
-  const st = String(order.status ?? "").trim().toLowerCase();
-  return st !== "cancelled" && st !== "refunded";
-}
-
 export function makeTrend(
   days: number,
   orders: DashboardOrder[] | null,
@@ -283,9 +284,9 @@ export function makeTrend(
   users: Array<{ created_at?: string | null }> | null,
 ) {
   const base = createEmptyTrend(days);
-  const paidOrders = orders ? orders.filter(isEffectivePaidOrder) : null;
+  const paidOrders = orders ? orders.filter((row) => isEffectivePaidOrder(row)) : null;
   const paidRecharges = recharges ? recharges.filter((row) => isRechargeSucceeded(row.status)) : null;
-  const orderAmount = aggregateByDate(paidOrders, days, (row) => row.paid_at as string | undefined, (row) => safeNumber(row.total_amount));
+  const orderAmount = aggregateByDate(paidOrders, days, (row) => row.paid_at as string | undefined, (row) => getEffectiveOrderNetAmount(row));
   const orderCount = aggregateByDate(orders, days, (row) => row.created_at, () => 1);
   const paidCount = aggregateByDate(paidOrders, days, (row) => row.paid_at as string | undefined, () => 1);
   const rechargeAmount = aggregateByDate(paidRecharges, days, (row) => row.paid_at ?? row.created_at, (row) => safeNumber(row.credited_amount ?? row.amount ?? row.requested_amount));

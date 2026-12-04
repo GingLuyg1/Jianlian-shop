@@ -27,6 +27,7 @@ import {
   formatNumber,
   formatPercent,
   INITIALIZING,
+  getEffectiveOrderNetAmount,
   isEffectivePaidOrder,
   isMissingTable,
   isRechargeSucceeded,
@@ -179,8 +180,8 @@ export async function loadDashboardData(sinceDate?: Date, options?: { skipReadin
   const yesterdayUsers = users ? users.filter((row) => row.created_at && new Date(row.created_at) >= yesterday && new Date(row.created_at) < today) : null;
   const weekUsers = users ? users.filter((row) => row.created_at && new Date(row.created_at) >= weekAgo) : null;
 
-  const todayPayAmount = sumRows(todayOrders, isEffectivePaidOrder, (order) => safeNumber(order.total_amount));
-  const yesterdayPayAmount = sumRows(yesterdayOrders, isEffectivePaidOrder, (order) => safeNumber(order.total_amount));
+  const todayPayAmount = sumRows(todayOrders, isEffectivePaidOrder, (order) => getEffectiveOrderNetAmount(order));
+  const yesterdayPayAmount = sumRows(yesterdayOrders, isEffectivePaidOrder, (order) => getEffectiveOrderNetAmount(order));
   const todayRechargeAmount = sumRows(todayRecharges, (row) => isRechargeSucceeded(row.status), (row) => safeNumber(row.credited_amount ?? row.amount ?? row.requested_amount));
   const yesterdayRechargeAmount = sumRows(yesterdayRecharges, (row) => isRechargeSucceeded(row.status), (row) => safeNumber(row.credited_amount ?? row.amount ?? row.requested_amount));
   const todayPaidOrders = countRows(todayOrders, isEffectivePaidOrder);
@@ -448,8 +449,8 @@ export async function loadDashboardData(sinceDate?: Date, options?: { skipReadin
       { label: "总用户", value: users ? users.length : FAILED },
       { label: "今日新增", value: todayUsers ? todayUsers.length : FAILED },
       { label: "本周新增", value: weekUsers ? weekUsers.length : FAILED },
-      { label: "有消费用户", value: orders ? new Set(orders.filter((order) => order.payment_status === "paid").map((order) => order.customer_email).filter(Boolean)).size : FAILED },
-      { label: "零消费用户", value: users && orders ? Math.max(users.length - new Set(orders.filter((order) => order.payment_status === "paid").map((order) => order.customer_email).filter(Boolean)).size, 0) : FAILED },
+      { label: "有消费用户", value: orders ? new Set(orders.filter((order) => isEffectivePaidOrder(order)).map((order) => order.customer_email).filter(Boolean)).size : FAILED },
+      { label: "零消费用户", value: users && orders ? Math.max(users.length - new Set(orders.filter((order) => isEffectivePaidOrder(order)).map((order) => order.customer_email).filter(Boolean)).size, 0) : FAILED },
       { label: "管理员数量", value: users ? users.filter((row) => row.role === "admin").length : FAILED },
     ],
     visitorStats: [

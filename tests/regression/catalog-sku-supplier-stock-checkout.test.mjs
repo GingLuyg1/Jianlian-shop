@@ -75,7 +75,7 @@ test("checkout prioritizes database SKU above email and disables unavailable var
   assert.match(checkout, /mergeCheckoutSkuOptions\(\s*databaseSkuOptions/);
   assert.match(checkout, /productHasSkus: productRow\?\.has_skus === true/);
   assert.match(checkout, /isCompatibilityPlaceholder/);
-  assert.match(checkout, /sku\.status !== "active" \|\| Number\(sku\.stock \?\? 0\) <= 0/);
+  assert.match(checkout, /sku\.status !== "active" \|\| \(!sku\.isPreorder && Number\(sku\.stock \?\? 0\) <= 0\)/);
   assert.match(checkout, /sku_id: selectedDatabaseSkuId/);
   assert.match(checkout, /unitPrice = product \? \(hasSku \? selectedSku\?\.rmb/);
 });

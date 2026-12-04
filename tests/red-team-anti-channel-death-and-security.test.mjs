@@ -105,8 +105,9 @@ test("P2 cross-account caches, ILIKE wildcards, network-check private IP, coupon
   assert.ok(read("app/api/tools/network-check/route.ts").includes('ip.startsWith("169.254.")'), "network-check must block link-local & CGNAT ranges");
   assert.ok(read("lib/coupons/coupon-service.ts").includes('"COUPON_UNAVAILABLE"'), "coupon validation must not leak existence via distinct status/codes");
   assert.ok(!read("app/account/refunds/page.tsx").includes("PublicLayout"), "/account/refunds must not double-wrap PublicLayout");
-  assert.ok(read("app/products/[id]/page.tsx").includes("isPreorderDeliveryMode("), "product page must allow purchasing preorder items with 0 stock");
-  assert.ok(read("app/products/[id]/page.tsx").includes("notifyAccountBalanceUpdated()"), "product page balance checkout must refresh balance and route to order-success");
+  assert.ok(read("app/products/[id]/page.tsx").includes("useCheckoutState("), "product page must reuse unified checkout state hook");
+  assert.ok(read("hooks/checkout/useCheckoutState.ts").includes("isPreorderDeliveryMode("), "unified checkout hook must allow purchasing preorder items with 0 stock");
+  assert.ok(read("hooks/checkout/useCheckoutState.ts").includes("notifyAccountBalanceUpdated()"), "unified checkout hook balance checkout must refresh balance and route to order-success");
   assert.ok([read("app/payment/page.tsx"), read("components/payment/Bep20PaymentPanel.tsx")].join("\n").includes('networkLabel={isTrc20 ? "USDT-TRC20" : "USDT-BEP20"}'), "payment QR must label TRC20 vs BEP20 dynamically");
   assert.ok(read("supabase/migrations/20261203154500_payment_anti_abuse_and_rpc_hardening.sql").includes("REFERRAL_CYCLE_NOT_ALLOWED"), "SQL migration must prevent referral cycles");
 });

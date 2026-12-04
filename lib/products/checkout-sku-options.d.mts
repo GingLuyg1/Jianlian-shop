@@ -7,6 +7,7 @@ export type CheckoutSkuOption = {
   status?: string;
   isDatabaseSku?: boolean;
   isCompatibilityPlaceholder?: boolean;
+  isPreorder?: boolean;
 };
 export function mergeCheckoutSkuOptions(
   databaseOptions: CheckoutSkuOption[],

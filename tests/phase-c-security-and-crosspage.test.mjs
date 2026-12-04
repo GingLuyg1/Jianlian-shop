@@ -62,8 +62,11 @@ test("[CROSS-PAGE] order resume, payment guards, order-success statuses, promoti
   const detail = read("app/products/[id]/page.tsx");
   assert.doesNotMatch(checkout, /from "@\/components\/products\/details\/gift-card-brand-catalog"/);
   assert.doesNotMatch(detail, /from "@\/components\/products\/details\/gift-card-brand-catalog"/);
-  assert.match(detail, /"alipay_invoice"/);
-  assert.match(detail, /isOnlineCnyGrossOverLimit/);
+  // 商品详情页已收敛复用统一结账桥梁（useCheckoutState + CheckoutPurchasePanel），共享支付方式与 ¥500 限额防线
+  assert.match(detail, /useCheckoutState\(/);
+  assert.match(detail, /CheckoutPurchasePanel/);
+  assert.match(checkout, /"alipay_invoice"/);
+  assert.match(checkout, /isOnlineCnyGrossOverLimit/);
   assert.doesNotMatch(detail, /大于2000/);
 
   const payment = [

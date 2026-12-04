@@ -31,13 +31,14 @@ export function SkuSelector({
       <div className="grid grid-cols-2 gap-2.5">
         {options.map((sku) => {
           const selected = selectedSkuId === sku.id;
+          const skuUnavailable = sku.status !== "active" || (!sku.isPreorder && Number(sku.stock ?? 0) <= 0);
 
           return (
             <button
               type="button"
               key={sku.id}
               onClick={() => onSelectSku(sku.id)}
-              disabled={disabled || sku.status !== "active" || Number(sku.stock ?? 0) <= 0}
+              disabled={disabled || skuUnavailable}
               className={cn(
                 "min-w-0 rounded-xl border bg-white px-2.5 py-2 text-center transition-colors disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400 disabled:opacity-70",
                 selected
@@ -51,7 +52,7 @@ export function SkuSelector({
               <div className="mt-0.5 break-words text-xs font-bold leading-tight text-slate-950">
                 ¥{sku.rmb.toFixed(2)}
               </div>
-              {sku.status !== "active" || Number(sku.stock ?? 0) <= 0 ? <div className="mt-0.5 text-[11px] text-slate-500">已售罄</div> : null}
+              {skuUnavailable ? <div className="mt-0.5 text-[11px] text-slate-500">已售罄</div> : null}
             </button>
           );
         })}

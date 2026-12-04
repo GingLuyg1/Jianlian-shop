@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -19,9 +20,17 @@ import { SkuSelector } from "@/components/checkout/CheckoutProductWidgets";
 export function CheckoutPurchasePanel({
   checkout,
   product,
+  headerSlot,
+  noticeSlot,
+  footerSlot,
+  testId = "checkout-purchase-panel",
 }: {
   checkout: CheckoutState;
   product: Product;
+  headerSlot?: ReactNode;
+  noticeSlot?: ReactNode;
+  footerSlot?: ReactNode;
+  testId?: string;
 }) {
   const {
     isModal,
@@ -104,7 +113,7 @@ export function CheckoutPurchasePanel({
   return (
     <Card
       id="checkout-purchase-card"
-      data-testid="checkout-purchase-panel"
+      data-testid={testId}
       className={cn(
         "scroll-mt-32 h-auto min-h-0 overflow-hidden !rounded-[26px]",
         isModal ? "lg:flex-1" : "lg:h-full",
@@ -113,6 +122,8 @@ export function CheckoutPurchasePanel({
     >
       <CardContent className={cn("flex h-full min-h-0 flex-col bg-white p-4", isMobile && "!bg-transparent !p-1")}>
         <div className="flex min-h-0 flex-1 flex-col gap-3 lg:overflow-hidden">
+          {headerSlot ? <div className="shrink-0">{headerSlot}</div> : null}
+          {noticeSlot ? <div className="shrink-0">{noticeSlot}</div> : null}
           {hasSku && skuOptions.length > 1 ? (
             <div
               data-testid="checkout-sku-scroll"
@@ -457,6 +468,7 @@ export function CheckoutPurchasePanel({
               </button>
             </div>
           </div>
+          {footerSlot ? <div className="shrink-0">{footerSlot}</div> : null}
         </div>
       </CardContent>
     </Card>

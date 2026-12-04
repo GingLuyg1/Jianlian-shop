@@ -21,6 +21,7 @@ import {
   formatBusinessDateKey,
   formatMoney,
   formatPercent,
+  getEffectiveOrderNetAmount,
   isEffectivePaidOrder,
   isRechargeSucceeded,
   safeNumber,
@@ -217,7 +218,7 @@ export function useAdminDashboard() {
     const visits = data.rawSeries.visits?.filter((row) => inDateFilterRange(row.visit_date)) ?? null;
     const users = data.rawSeries.users?.filter((row) => inDateFilterRange(row.created_at)) ?? null;
 
-    const payAmount = sumRows(orders, isEffectivePaidOrder, (o) => safeNumber(o.total_amount));
+    const payAmount = sumRows(orders, isEffectivePaidOrder, (o) => getEffectiveOrderNetAmount(o));
     const paidOrderRows = orders ? orders.filter(isEffectivePaidOrder) : null;
     const paidOrders = paidOrderRows ? paidOrderRows.length : null;
     const payingUsers = paidOrderRows
@@ -506,10 +507,10 @@ export function useAdminDashboard() {
       for (const order of data.rawSeries.orders ?? []) {
         const h = hourOf(order.created_at);
         if (h >= 0) hourBuckets[h].orderCount += 1;
-        if (order.payment_status === "paid") {
+        if (isEffectivePaidOrder(order)) {
           const ph = hourOf(order.paid_at ?? order.created_at);
           if (ph >= 0) {
-            hourBuckets[ph].payAmount += safeNumber(order.total_amount);
+            hourBuckets[ph].payAmount += getEffectiveOrderNetAmount(order);
             if (order.customer_email) hourBuckets[ph]._buyerSet.add(order.customer_email);
           }
         }
@@ -581,11 +582,11 @@ export function useAdminDashboard() {
       const key = dateKeyOf(order.created_at);
       const bucket = dayBuckets.get(key);
       if (bucket) bucket.orderCount += 1;
-      if (order.payment_status === "paid") {
+      if (isEffectivePaidOrder(order)) {
         const payKey = dateKeyOf(order.paid_at ?? order.created_at);
         const payBucket = dayBuckets.get(payKey);
         if (payBucket) {
-          payBucket.payAmount += safeNumber(order.total_amount);
+          payBucket.payAmount += getEffectiveOrderNetAmount(order);
           if (order.customer_email) payBucket._buyerSet.add(order.customer_email);
         }
       }

@@ -3,6 +3,13 @@ import { NextResponse } from "next/server";
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { getServerAdminContext, getServerSuperAdminContext } from "@/lib/auth/require-admin";
+import {
+  EFFECTIVE_PAID_PAYMENT_STATUSES,
+  getEffectiveOrderNetAmount,
+  isEffectivePaidOrder,
+  POSTGREST_CLOSED_ORDER_STATUS_LIST,
+  summarizeSucceededRefundsByOrder,
+} from "@/lib/reports/order-revenue-metrics";
 import { enforceAdminWriteGuard } from "@/lib/security/rate-limit";
 import { escapeIlikePattern } from "@/lib/security/postgrest-sanitize";
 import { chunkArray, POSTGREST_PAGE_SIZE, selectAllPaginated } from "@/lib/supabase/paginated-select";
@@ -150,10 +157,10 @@ export async function GET(request: Request) {
           (from, to) =>
             service
               .from("orders")
-              .select("id,order_no,customer_email,total_amount,subtotal,status,payment_status,created_at,order_items(id,product_id,sku_id,product_name,quantity,line_total)")
+              .select("id,order_no,customer_email,total_amount,refunded_amount,subtotal,status,payment_status,created_at,order_items(id,product_id,sku_id,product_name,quantity,line_total)")
               .in("customer_email", emailChunk)
-              .eq("payment_status", "paid")
-              .not("status", "in", "(cancelled,expired,refunded)")
+              .in("payment_status", [...EFFECTIVE_PAID_PAYMENT_STATUSES])
+              .not("status", "in", POSTGREST_CLOSED_ORDER_STATUS_LIST)
               .order("created_at", { ascending: false })
               .range(from, to) as unknown as PromiseLike<{
               data: Record<string, unknown>[] | null;
@@ -167,10 +174,46 @@ export async function GET(request: Request) {
       }
     }
 
+    const agentOrderIds = agentRawOrders.map((row) => String(row.id ?? "")).filter(Boolean);
+    const agentRefundRows: Array<{
+      order_id?: string | null;
+      status?: string | null;
+      approved_amount?: number | string | null;
+      requested_amount?: number | string | null;
+    }> = [];
+    if (agentOrderIds.length > 0) {
+      const refundChunks = await Promise.all(
+        chunkArray(agentOrderIds, 200).map((ids) =>
+          service
+            .from("refund_requests")
+            .select("order_id,status,approved_amount,requested_amount")
+            .eq("status", "succeeded")
+            .in("order_id", ids)
+        )
+      );
+      for (const res of refundChunks) {
+        if (!res.error && Array.isArray(res.data)) {
+          agentRefundRows.push(...(res.data as typeof agentRefundRows));
+        }
+      }
+    }
+    const agentRefundByOrderId = summarizeSucceededRefundsByOrder(agentRefundRows);
+    const effectiveAgentOrders = agentRawOrders.filter((row) =>
+      isEffectivePaidOrder(
+        {
+          status: typeof row.status === "string" ? row.status : null,
+          payment_status: typeof row.payment_status === "string" ? row.payment_status : null,
+          total_amount: typeof row.total_amount === "number" || typeof row.total_amount === "string" ? row.total_amount : 0,
+          refunded_amount: typeof row.refunded_amount === "number" || typeof row.refunded_amount === "string" ? row.refunded_amount : 0,
+        },
+        agentRefundByOrderId.get(String(row.id ?? ""))
+      )
+    );
+
     const itemIds: string[] = [];
     const skuIds = new Set<string>();
     const productIds = new Set<string>();
-    for (const ord of agentRawOrders) {
+    for (const ord of effectiveAgentOrders) {
       const items = Array.isArray(ord.order_items) ? (ord.order_items as Array<Record<string, unknown>>) : [];
       for (const it of items) {
         if (it.id) itemIds.push(String(it.id));
@@ -223,7 +266,7 @@ export async function GET(request: Request) {
       }
     }
 
-    const orders = agentRawOrders.map((row) => {
+    const orders = effectiveAgentOrders.map((row) => {
       const email = String(row.customer_email ?? "").trim();
       const agentInfo = approvedByEmail.get(email.toLowerCase());
       const items = Array.isArray(row.order_items) ? (row.order_items as Array<Record<string, unknown>>) : [];
@@ -251,8 +294,16 @@ export async function GET(request: Request) {
         }
       }
 
-      const paidAmount = Math.max(0, Number(row.total_amount ?? 0));
-      const orderAmount = Math.max(paidAmount, Number(row.subtotal ?? paidAmount));
+      const paidAmount = getEffectiveOrderNetAmount(
+        {
+          status: typeof row.status === "string" ? row.status : null,
+          payment_status: typeof row.payment_status === "string" ? row.payment_status : null,
+          total_amount: typeof row.total_amount === "number" || typeof row.total_amount === "string" ? row.total_amount : 0,
+          refunded_amount: typeof row.refunded_amount === "number" || typeof row.refunded_amount === "string" ? row.refunded_amount : 0,
+        },
+        agentRefundByOrderId.get(String(row.id ?? ""))
+      );
+      const orderAmount = Math.max(paidAmount, Number(row.subtotal ?? row.total_amount ?? paidAmount));
       const costAmount = hasConfiguredCost ? Number(totalCost.toFixed(2)) : 0;
       const profitAmount = Number((paidAmount - costAmount).toFixed(2));
       const statusStr = String(row.status ?? "").toLowerCase();

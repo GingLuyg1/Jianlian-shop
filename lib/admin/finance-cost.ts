@@ -1,3 +1,5 @@
+import { getEffectiveOrderNetAmount } from "../reports/order-revenue-metrics.mjs";
+
 export type LockedFeeRecord = {
   rate: number;
   feeAmount: number;
@@ -126,6 +128,9 @@ export function computeFinanceCostSummary({
   paidOrders: Array<{
     id: string;
     total_amount?: number | string | null;
+    refunded_amount?: number | string | null;
+    status?: string | null;
+    payment_status?: string | null;
     payment_method?: string | null;
     source?: string | null;
     channel?: string | null;
@@ -251,7 +256,15 @@ export function computeFinanceCostSummary({
   let balancePaidAmount = 0;
 
   for (const ord of paidOrders) {
-    const amt = num(ord.total_amount);
+    const amt =
+      ord.payment_status || ord.status || ord.refunded_amount !== undefined
+        ? getEffectiveOrderNetAmount({
+            status: ord.status ?? "paid",
+            payment_status: ord.payment_status ?? "paid",
+            total_amount: ord.total_amount,
+            refunded_amount: ord.refunded_amount,
+          })
+        : num(ord.total_amount);
     const method = String(ord.payment_method ?? paymentMethodMap[ord.id] ?? "").trim().toLowerCase();
     if (method === "balance") {
       balancePaidAmount += amt;

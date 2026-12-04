@@ -32,6 +32,7 @@ export type SkuOption = {
   status?: string;
   isDatabaseSku?: boolean;
   isCompatibilityPlaceholder?: boolean;
+  isPreorder?: boolean;
 };
 
 export type LegalDocument = {

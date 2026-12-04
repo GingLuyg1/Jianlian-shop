@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { safeProductReturnTo } from "@/lib/products/checkout-navigation";
-import { getPublicDeliveryLabel, getPublicStockDisplay } from "@/lib/products/delivery-and-stock";
+import { getPublicDeliveryLabel, getPublicStockDisplay, isPreorderDeliveryMode } from "@/lib/products/delivery-and-stock";
 import { findCheckoutSkuOption, mergeCheckoutSkuOptions } from "@/lib/products/checkout-sku-options.mjs";
 import { usePublicAuthProfile } from "@/components/auth/AuthProfileProvider";
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
@@ -23,6 +23,7 @@ import { usePublicSettings } from "@/components/settings/SettingsProvider";
 import {
   getErrorText,
   getPublicProductDetail,
+  type PublicCategory,
   type PublicProductRow,
   type PublicProductSkuRow,
 } from "@/lib/supabase/public-catalog";
@@ -34,7 +35,7 @@ import type { PaymentChannel, PaymentSubmitForm } from "@/lib/payments/channel-t
 import { submitPaymentForm } from "@/lib/payments/submit-payment-form.mjs";
 import { useCheckoutModal } from "@/components/checkout/CheckoutModalContext";
 import type { Product } from "@/lib/types";
-import { ACCOUNT_BALANCE_UPDATED_EVENT } from "@/lib/account/balance-events";
+import { ACCOUNT_BALANCE_UPDATED_EVENT, notifyAccountBalanceUpdated } from "@/lib/account/balance-events";
 import { peekPublicProductPreview, peekPublicProductPreviewFromStorage } from "@/lib/catalog/public-product-preview";
 import { loadPublicRechargeChannels, peekPublicRechargeChannels } from "@/lib/catalog/public-recharge-channels";
 import { refreshPublicCategories } from "@/lib/catalog/public-category-snapshot";
@@ -64,7 +65,33 @@ import {
 } from "@/components/checkout/checkout-helpers";
 import { preloadProductDetailChunk } from "@/components/checkout/checkout-detail-registry";
 
-export function useCheckoutState() {
+export type ProductReadStatus = "loading" | "ready" | "not_found" | "read_failed";
+
+export type UseCheckoutStateOptions = {
+  /** 显式传入商品标识（id 或 slug），优先于 URL searchParams，供 `/products/[id]` 复用 */
+  productId?: string;
+  /** 服务端 SSR 预取的商品行，避免首屏回退到 loading */
+  initialProduct?: PublicProductRow | null;
+  /** 服务端 SSR 预取的分类列表，供面包屑即时渲染 */
+  initialCategories?: PublicCategory[];
+  /** 若提供自定义页面路径（例如 `/products/${slug}`），余额不足去充值回跳将保留在此路径 */
+  checkoutPath?: string;
+};
+
+function matchesProductIdentifier(row: PublicProductRow | null | undefined, identifier: string): boolean {
+  if (!row || !identifier) return false;
+  const normalizedPid = identifier.toLowerCase();
+  return (
+    row.id === identifier ||
+    row.slug === identifier ||
+    encodeURIComponent(row.slug) === identifier ||
+    (normalizedPid === "sim-001" && row.slug === "giffgaff-sim-blank") ||
+    (normalizedPid === "sim-002" && row.slug === "giffgaff-sim-5gbp") ||
+    (normalizedPid === "sim-003" && row.slug === "giffgaff-sim-active-15gbp")
+  );
+}
+
+export function useCheckoutState(options?: UseCheckoutStateOptions) {
   const modalCtx = useCheckoutModal();
   const isModal = Boolean(modalCtx?.isModal);
   const { isMobile, previewWidth } = useMobileStorefront();
@@ -73,10 +100,15 @@ export function useCheckoutState() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { settings } = usePublicSettings();
-  const productId = isModal
-    ? (modalCtx?.productId ?? "")
-    : (searchParams.get("p") || searchParams.get("product") || "");
+  const productId =
+    options?.productId !== undefined
+      ? options.productId
+      : isModal
+        ? (modalCtx?.productId ?? "")
+        : (searchParams.get("p") || searchParams.get("product") || "");
   const requestedSkuId = isModal ? "" : (searchParams.get("sku") ?? "");
+  const initialProduct = options?.initialProduct ?? null;
+  const hasMatchedInitialProduct = matchesProductIdentifier(initialProduct, productId);
 
   useEffect(() => {
     setPortalMounted(true);
@@ -119,10 +151,23 @@ export function useCheckoutState() {
   const [legalError, setLegalError] = useState("");
   const { user: authUser, authReady: publicAuthReady, balance: publicAuthBalance } = usePublicAuthProfile();
   const [selectedSkuId, setSelectedSkuId] = useState("");
-  const [productRow, setProductRow] = useState<PublicProductRow | null>(null);
+  const [productRow, setProductRow] = useState<PublicProductRow | null>(() =>
+    hasMatchedInitialProduct ? initialProduct : null
+  );
   const [productSkus, setProductSkus] = useState<PublicProductSkuRow[]>([]);
+  const [skuError, setSkuError] = useState("");
+  const [categories, setCategories] = useState<PublicCategory[]>(() => options?.initialCategories ?? []);
   const [productLoading, setProductLoading] = useState(true);
+  const [productReadStatus, setProductReadStatus] = useState<ProductReadStatus>(() =>
+    hasMatchedInitialProduct ? "ready" : "loading"
+  );
+  const [productReloadNonce, setProductReloadNonce] = useState(0);
   const [detailReady, setDetailReady] = useState(false);
+  const productRowRef = useRef<PublicProductRow | null>(productRow);
+  productRowRef.current = productRow;
+  const reloadProduct = useCallback(() => {
+    setProductReloadNonce((n) => n + 1);
+  }, []);
   const [storedReturnTo, setStoredReturnTo] = useState<string | null>(null);
   const [submitLoading, setSubmitLoading] = useState(false);
   const [error, setError] = useState("");
@@ -360,11 +405,16 @@ export function useCheckoutState() {
 
     async function loadProduct() {
       const cachedPreview = peekPublicProductPreview(productId) || peekPublicProductPreviewFromStorage(productId);
+      const hasHydratedProduct = matchesProductIdentifier(productRowRef.current, productId);
       setDetailReady(false);
       setProductLoading(true);
+      if (!hasHydratedProduct) {
+        setProductReadStatus("loading");
+      }
       setError("");
+      setSkuError("");
       if (cachedPreview) {
-        setProductRow(cachedPreview);
+        setProductRow((current) => (matchesProductIdentifier(current, productId) ? current : cachedPreview));
       }
       setProductSkus([]);
 
@@ -372,6 +422,7 @@ export function useCheckoutState() {
         if (!productId.trim()) {
           setProductRow(null);
           setProductSkus([]);
+          setProductReadStatus("read_failed");
           setError("缺少商品参数，请返回商品列表重新选择。");
           return;
         }
@@ -379,27 +430,40 @@ export function useCheckoutState() {
         const categoriesRead = refreshPublicCategories().catch(() => []);
         const detail = await getPublicProductDetail(productId);
         if (!active) return;
-        if (detail?.product) {
-          // 同步预加载对应详情子组件 chunk，避免弹窗先显示一次再二次闪出内联加载框
-          await Promise.race([
-            preloadProductDetailChunk(mapCheckoutProduct(detail.product)),
-            new Promise<void>((resolve) => window.setTimeout(resolve, 1200)),
-          ]);
-          if (!active) return;
+        if (!detail?.product) {
+          setProductRow(null);
+          setProductSkus([]);
+          setProductReadStatus("not_found");
+          void categoriesRead.then((cats) => {
+            if (active && cats.length > 0) setCategories(cats);
+          });
+          return;
         }
-        setProductRow(detail?.product ?? null);
-        setProductSkus(detail?.skus ?? []);
+        // 同步预加载对应详情子组件 chunk，避免弹窗先显示一次再二次闪出内联加载框
+        await Promise.race([
+          preloadProductDetailChunk(mapCheckoutProduct(detail.product)),
+          new Promise<void>((resolve) => window.setTimeout(resolve, 1200)),
+        ]);
+        if (!active) return;
+        setProductRow(detail.product);
+        setProductSkus(detail.skus ?? []);
+        setSkuError(detail.sku_error ?? "");
         setSelectedSkuId((current) => requestedSkuId || current);
+        setProductReadStatus("ready");
         // Breadcrumb enrichment cannot hold the validated product/form hostage.
-        void categoriesRead.then((categories) => {
-          if (!active || !detail?.product.category_id) return;
+        void categoriesRead.then((fetchedCategories) => {
+          if (!active) return;
+          if (fetchedCategories.length > 0) {
+            setCategories(fetchedCategories);
+          }
+          if (!detail.product.category_id) return;
           const path: string[] = [];
           const visited = new Set<string>();
-          let category = categories.find((item) => item.id === detail.product.category_id);
+          let category = fetchedCategories.find((item) => item.id === detail.product.category_id);
           while (category && !visited.has(category.id)) {
             visited.add(category.id);
             path.unshift(category.slug);
-            category = categories.find((item) => item.id === category?.parent_id);
+            category = fetchedCategories.find((item) => item.id === category?.parent_id);
           }
           if (path.length) {
             setProductRow((current) => {
@@ -414,8 +478,11 @@ export function useCheckoutState() {
       } catch (loadError) {
         if (!active) return;
         setError(getErrorText(loadError, "商品读取失败，请返回商品列表重试"));
-        setProductRow(null);
-        setProductSkus([]);
+        if (!hasHydratedProduct) {
+          setProductRow(null);
+          setProductSkus([]);
+          setProductReadStatus("read_failed");
+        }
       } finally {
         if (active) {
           setProductLoading(false);
@@ -429,7 +496,7 @@ export function useCheckoutState() {
     return () => {
       active = false;
     };
-  }, [productId, requestedSkuId]);
+  }, [productId, requestedSkuId, productReloadNonce]);
 
   useEffect(() => {
     let active = true;
@@ -471,17 +538,7 @@ export function useCheckoutState() {
   }, []);
 
   const product = useMemo(
-    () => {
-      if (!productRow) return null;
-      const normalizedPid = productId.toLowerCase();
-      const isMatched =
-        productRow.id === productId ||
-        productRow.slug === productId ||
-        (normalizedPid === "sim-001" && productRow.slug === "giffgaff-sim-blank") ||
-        (normalizedPid === "sim-002" && productRow.slug === "giffgaff-sim-5gbp") ||
-        (normalizedPid === "sim-003" && productRow.slug === "giffgaff-sim-active-15gbp");
-      return isMatched ? mapCheckoutProduct(productRow) : null;
-    },
+    () => (matchesProductIdentifier(productRow, productId) && productRow ? mapCheckoutProduct(productRow) : null),
     [productRow, productId]
   );
 
@@ -502,6 +559,10 @@ export function useCheckoutState() {
     stock: Number(sku.stock ?? 0),
     status: sku.status,
     isDatabaseSku: true,
+    isPreorder: isPreorderDeliveryMode(
+      sku.delivery_type || productRow?.delivery_type,
+      sku.metadata ?? productRow?.metadata
+    ),
   }));
   const skuOptions = product
     ? mergeCheckoutSkuOptions(
@@ -515,11 +576,11 @@ export function useCheckoutState() {
     skuOptions.find(
       (sku) =>
         sku.status === "active" &&
-        Number(sku.stock ?? 0) > 0 &&
+        (Number(sku.stock ?? 0) > 0 || sku.isPreorder) &&
         productRow?.slug &&
         String(sku.code ?? "").trim().toLowerCase() === productRow.slug.trim().toLowerCase()
     ) ??
-    skuOptions.find((sku) => sku.status === "active" && Number(sku.stock ?? 0) > 0) ??
+    skuOptions.find((sku) => sku.status === "active" && (Number(sku.stock ?? 0) > 0 || sku.isPreorder)) ??
     skuOptions[0];
   const hasSku = skuOptions.length > 0;
   const selectedDatabaseSkuId = selectedSku?.isDatabaseSku ? selectedSku.id : null;
@@ -529,10 +590,24 @@ export function useCheckoutState() {
       ? Number(selectedSku.stock ?? 0)
       : Number(product?.stock ?? 0);
 
+  const selectedDatabaseSkuRow = selectedDatabaseSkuId
+    ? productSkus.find((sku) => sku.id === selectedDatabaseSkuId) ?? null
+    : productSkus[0] ?? null;
+  const rawEffectiveDeliveryType = String(
+    selectedDatabaseSkuRow?.delivery_type || productRow?.delivery_type || ""
+  ).trim().toLowerCase();
+  const isPreorderItem = isPreorderDeliveryMode(
+    rawEffectiveDeliveryType,
+    selectedDatabaseSkuRow?.metadata ?? productRow?.metadata ?? product?.metadata
+  );
+
   const isMuseBoostOrder = isMuseInviteBoostProduct(product);
   const maxOrderQuantity = Math.max(
     1,
-    Math.min(Math.max(effectiveStock || 1, 1), isMuseBoostOrder ? 30 : 999)
+    Math.min(
+      isPreorderItem ? Math.max(effectiveStock, 99) : Math.max(effectiveStock || 1, 1),
+      isMuseBoostOrder ? 30 : 999
+    )
   );
 
   useEffect(() => {
@@ -560,12 +635,6 @@ export function useCheckoutState() {
   const requiredAgreementDocs = REQUIRED_AGREEMENT_TYPES.map((type) => legalDocuments.find((doc) => doc.document_type === type));
   const agreementsReady = requiredAgreementDocs.every(Boolean);
   const agreementPayload = requiredAgreementDocs.filter(Boolean).map((doc) => ({ document_type: doc!.document_type, document_version_id: doc!.id, content_hash: doc!.content_hash }));
-  const selectedDatabaseSkuRow = selectedDatabaseSkuId
-    ? productSkus.find((sku) => sku.id === selectedDatabaseSkuId) ?? null
-    : productSkus[0] ?? null;
-  const rawEffectiveDeliveryType = String(
-    selectedDatabaseSkuRow?.delivery_type || productRow?.delivery_type || ""
-  ).trim().toLowerCase();
   const isExplicitNonShippingDelivery = ["automatic", "manual", "card", "account", "digital"].includes(rawEffectiveDeliveryType);
   const isExplicitShippingDelivery = ["shipping", "physical"].includes(String(productRow?.delivery_type ?? "").trim().toLowerCase())
     || ["shipping", "physical"].includes(rawEffectiveDeliveryType);
@@ -613,9 +682,9 @@ export function useCheckoutState() {
     getPaymentMethodOption(paymentMethod)?.channelCodes.includes(channel.code)) ?? null;
   const selectedPaymentUnavailable = !ORDER_ENABLED_PAYMENT_METHODS.has(paymentMethod)
     || (paymentMethod !== "balance" && selectedPaymentChannel?.enabled !== true);
-  const isPurchasable = !productLoading && Boolean(product) && productRow?.status === "active" && (!hasSku || Boolean(selectedSku)) && (!selectedSku?.status || selectedSku.status === "active") && effectiveStock > 0;
+  const isPurchasable = !productLoading && Boolean(product) && productRow?.status === "active" && (!hasSku || Boolean(selectedSku)) && (!selectedSku?.status || selectedSku.status === "active") && (isPreorderItem || effectiveStock > 0);
   const unavailableMessage =
-    productRow?.status === "sold_out" || effectiveStock <= 0
+    productRow?.status === "sold_out" || (!isPreorderItem && effectiveStock <= 0)
       ? "该商品已售罄"
       : productRow?.status && productRow.status !== "active"
         ? "该商品目前不可购买"
@@ -752,17 +821,24 @@ export function useCheckoutState() {
     if (!product) return "";
     return `¥${effectiveOrderAmount.toFixed(2)}`;
   }, [effectiveOrderAmount, product]);
+  const checkoutPath = options?.checkoutPath;
   const currentCheckoutUrl = useMemo(() => {
     const params = new URLSearchParams();
-    params.set("product", productId);
-    const originalReturnTo = isModal ? (modalCtx?.returnTo ?? null) : searchParams.get("returnTo");
-    if (originalReturnTo) params.set("returnTo", originalReturnTo);
+    if (!checkoutPath) {
+      params.set("product", productId);
+      const originalReturnTo = isModal ? (modalCtx?.returnTo ?? null) : searchParams.get("returnTo");
+      if (originalReturnTo) params.set("returnTo", originalReturnTo);
+    }
     if (selectedSku?.id) params.set("sku", selectedSku.id);
     if (quantity > 1) params.set("qty", String(quantity));
     const activeCoupon = appliedCoupon?.code || couponCode.trim().toUpperCase();
     if (activeCoupon) params.set("coupon", activeCoupon);
-    return `/checkout?${params.toString()}`;
-  }, [appliedCoupon?.code, couponCode, isModal, modalCtx?.returnTo, productId, quantity, searchParams, selectedSku?.id]);
+    const qs = params.toString();
+    if (checkoutPath) {
+      return qs ? `${checkoutPath}?${qs}` : checkoutPath;
+    }
+    return `/checkout?${qs}`;
+  }, [appliedCoupon?.code, checkoutPath, couponCode, isModal, modalCtx?.returnTo, productId, quantity, searchParams, selectedSku?.id]);
   const rechargeReturnTo = useMemo(() => {
     const shortfallAmount =
       balanceSummary.kind === "ready" && balanceSummary.shortfallCents > 0
@@ -969,7 +1045,7 @@ export function useCheckoutState() {
 
       const result = (await response.json().catch(() => null)) as
         | {
-            order?: { order_no?: string };
+            order?: { order_no?: string; payment_status?: string; status?: string };
             order_no?: string | null;
             error?: string;
             code?: string;
@@ -1039,6 +1115,15 @@ export function useCheckoutState() {
       safeSessionStorageRemove(checkoutSessionKey);
       setPendingBalanceOrder(null);
       navigatingOutRef.current = true;
+      if (
+        paymentMethod === "balance" &&
+        (result?.order?.payment_status === "paid" ||
+          ["paid", "processing", "delivered", "completed"].includes(String(result?.order?.status ?? "")))
+      ) {
+        notifyAccountBalanceUpdated();
+        router.push(`/order-success?order_no=${encodeURIComponent(orderNo)}`);
+        return;
+      }
       if (result?.paymentSession?.submitForm
         && submitPaymentForm(result.paymentSession.submitForm)) return;
       if (
@@ -1118,7 +1203,13 @@ export function useCheckoutState() {
     legalError,
     setSelectedSkuId,
     productRow,
+    productSkus,
+    selectedDatabaseSkuRow,
+    skuError,
+    categories,
     productLoading,
+    productReadStatus,
+    reloadProduct,
     detailReady,
     storedReturnTo,
     submitLoading,
@@ -1144,6 +1235,11 @@ export function useCheckoutState() {
     skuOptions,
     selectedSku,
     hasSku,
+    isPreorderItem,
+    isPurchasable,
+    effectiveStock,
+    rawEffectiveDeliveryType,
+    unitPrice,
     isMuseBoostOrder,
     maxOrderQuantity,
     applyQuantityChange,

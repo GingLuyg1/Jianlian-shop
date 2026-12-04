@@ -69,8 +69,12 @@ test("[Linkage-6] storefront order views handle refunded, expired, and partially
 
 test("[Linkage-7/8/9/10/11/12] agents revenue, ticket cache/link, supplier queue, dashboard finance, assets, and cache busting", () => {
   const agents = readText("app/api/admin/agents/route.ts");
-  assert.match(agents, /\.eq\("payment_status", "paid"\)/);
-  assert.match(agents, /\.not\("status", "in", "\(cancelled,expired,refunded\)"\)/);
+  const revenueMetrics = readText("lib/reports/order-revenue-metrics.mjs");
+  assert.match(agents, /EFFECTIVE_PAID_PAYMENT_STATUSES/);
+  assert.match(agents, /POSTGREST_CLOSED_ORDER_STATUS_LIST/);
+  assert.match(agents, /getEffectiveOrderNetAmount/);
+  assert.match(revenueMetrics, /"paid",\s*"partially_refunded"/);
+  assert.match(revenueMetrics, /"cancelled",\s*"expired",\s*"failed",\s*"refunded"/);
 
   const tickets = readText("lib/tickets/server.ts");
   assert.match(tickets, /TICKET_COUNTS_CACHE_MAX_AGE_MS/);
