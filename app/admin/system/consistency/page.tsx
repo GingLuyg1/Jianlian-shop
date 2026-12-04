@@ -1,5 +1,5 @@
-import DataConsistencyClient from "@/components/admin/system/DataConsistencyClient";
+import { redirect } from "next/navigation";
 
 export default function AdminSystemConsistencyAliasPage() {
-  return <DataConsistencyClient />;
+  redirect("/admin/system/data-consistency");
 }

@@ -54,3 +54,4 @@
 - 前 4 个核心超大单文件（`app/checkout/page.tsx`、`app/admin/page.tsx`、`app/payment/page.tsx`、`app/admin/products/page.tsx`）已全部无损拆分至 500 行以内。
 - **第 1 批 P0 断桥重构已完成**：`app/products/[id]/page.tsx`（1,429 行 → 418 行）已收敛复用统一结账桥梁；管理后台 4 处统计口径（看板/财务/报表/代理商）已统一接入 `lib/reports/order-revenue-metrics.{mjs,d.mts,ts}`。
 - **第 2 批 P1 重构（P1-3 & P1-5）已完成**：补齐 `/api/internal/recharges/trc20/scan`（`lib/recharges/trc20-recharge-scanner.ts`）并接入 `scripts/ops/recharge-order-scan-monitor*.mjs`；`infra/payment-callback-relay/src/relay.mjs` 显式映射 `alipay_invoice`；修复 5 处 `.mjs` ↔ `.d.mts` 导出漂移并清零 4 个高密度 `.d.mts` 中的所有 `any`。
+- **第 3 批 P2 清理（P2-6）已完成**：`/preview` 叠加服务端管理员门禁（`getServerAdminContext()`）；`/admin/system/consistency` 收敛为服务端 `redirect("/admin/system/data-consistency")`；废弃 `binance_pay` 过滤统一收口至 `lib/payments/payment-methods.ts`（`DEPRECATED_PAYMENT_METHOD_CODES` / `ACTIVE_PAYMENT_METHOD_OPTIONS` / `filterActivePaymentChannels`）；清理零线上引用的 `lib/providers/humkt/` 与 `scripts/probe-humkt-readonly.mjs`。

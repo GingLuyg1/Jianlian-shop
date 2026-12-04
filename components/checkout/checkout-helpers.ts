@@ -6,7 +6,7 @@ import {
   type PublicProductRow,
 } from "@/lib/supabase/public-catalog";
 import {
-  PAYMENT_METHOD_OPTIONS,
+  ACTIVE_PAYMENT_METHOD_OPTIONS,
   type PaymentMethodCode,
 } from "@/lib/payments/payment-methods";
 import type { Product } from "@/lib/types";
@@ -61,7 +61,7 @@ export function createCheckoutClientRequestId() {
 
 export const REQUIRED_AGREEMENT_TYPES = ["terms_of_service", "refund_policy", "digital_delivery_policy", "purchase_notice"];
 export const ORDER_ENABLED_PAYMENT_METHODS = new Set<PaymentMethodCode>(["balance", "usdt_bep20", "usdt_trc20", "alipay", "alipay_invoice", "wechat_pay"]);
-export const CHECKOUT_PAYMENT_OPTIONS = PAYMENT_METHOD_OPTIONS.filter((option) => option.code !== "binance_pay")
+export const CHECKOUT_PAYMENT_OPTIONS = [...ACTIVE_PAYMENT_METHOD_OPTIONS]
   .sort((a, b) => Number(a.code === "usdt_trc20") - Number(b.code === "usdt_trc20"));
 export const AGREEMENT_LABELS: Record<string, string> = {
   terms_of_service: "用户协议",

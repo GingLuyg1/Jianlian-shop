@@ -4,6 +4,7 @@ import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { getServerAdminContext, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { checkRateLimit, getAdminRateLimitKey } from "@/lib/security/rate-limit";
 import { isPaymentSchemaMissing } from "@/lib/payments/admin-payment-queries";
+import { filterActivePaymentChannels } from "@/lib/payments/payment-methods";
 import {
   PAYMENT_CHANNELS,
   maskSensitiveValue,
@@ -545,9 +546,7 @@ export async function GET() {
 
     if (error) throw error;
 
-    const managedData = ((data ?? []) as Record<string, unknown>[]).filter(
-      (row) => !(row.channel === "binance_pay" && row.code === "binance_pay"),
-    );
+    const managedData = filterActivePaymentChannels((data ?? []) as Record<string, unknown>[]);
 
     const rows = normalizeConfigs(managedData);
 

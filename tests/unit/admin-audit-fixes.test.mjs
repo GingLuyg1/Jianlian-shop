@@ -8,7 +8,8 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
 test("P0 dead admin system routes exist and render real workspaces", () => {
   assert.match(read("app/admin/system/page.tsx"), /ProductionReadinessClient/);
-  assert.match(read("app/admin/system/consistency/page.tsx"), /DataConsistencyClient/);
+  assert.match(read("app/admin/system/data-consistency/page.tsx"), /DataConsistencyClient/);
+  assert.match(read("app/admin/system/consistency/page.tsx"), /redirect\("\/admin\/system\/data-consistency"\)/);
   assert.match(read("next.config.js"), /digital-steam\.jpg/);
 });
 

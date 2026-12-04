@@ -121,7 +121,7 @@ export const adminNavigationItems: readonly AdminNavigationItem[] = [
       { label: "生产看板", href: "/admin/system" },
       { label: "异常中心", href: "/admin/system-errors" },
       { label: "风险审核", href: "/admin/risk" },
-      { label: "数据一致性巡检", href: "/admin/system/consistency" },
+      { label: "数据一致性巡检", href: "/admin/system/data-consistency" },
       { label: "事务补偿", href: "/admin/system/compensations" },
       { label: "定时任务状态", href: "/admin/system/workers" },
       { label: "数据库状态", href: "/admin/system/database" },

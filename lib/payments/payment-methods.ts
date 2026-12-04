@@ -22,6 +22,30 @@ export type PaymentMethodOption = {
 
 export const DEFAULT_PAYMENT_METHOD: PaymentMethodCode = "balance";
 
+/**
+ * 唯一废弃支付渠道清单：
+ * - 不再在前端支付选择器或后台渠道管理列表中展示为可配置/可选渠道；
+ * - 历史订单、充值记录、财务报表等只读场景仍保留 `PAYMENT_METHOD_OPTIONS` 与中文名称映射。
+ */
+export const DEPRECATED_PAYMENT_METHOD_CODES = ["binance_pay"] as const;
+const DEPRECATED_PAYMENT_METHOD_SET: ReadonlySet<string> = new Set(DEPRECATED_PAYMENT_METHOD_CODES);
+
+export function isDeprecatedPaymentMethod(value: unknown): boolean {
+  const raw = String(value ?? "").trim().toLowerCase();
+  return raw.length > 0 && DEPRECATED_PAYMENT_METHOD_SET.has(raw);
+}
+
+export function filterActivePaymentChannels<
+  T extends { code?: unknown; channel?: unknown; channel_code?: unknown }
+>(channels: readonly T[]): T[] {
+  return channels.filter(
+    (item) =>
+      !isDeprecatedPaymentMethod(item.code) &&
+      !isDeprecatedPaymentMethod(item.channel) &&
+      !isDeprecatedPaymentMethod(item.channel_code)
+  );
+}
+
 export const PAYMENT_METHOD_OPTIONS: PaymentMethodOption[] = [
   {
     code: "balance",
@@ -68,6 +92,10 @@ export const PAYMENT_METHOD_OPTIONS: PaymentMethodOption[] = [
     channelCodes: ["usdt_bep20"],
   },
 ];
+
+export const ACTIVE_PAYMENT_METHOD_OPTIONS: PaymentMethodOption[] = PAYMENT_METHOD_OPTIONS.filter(
+  (option) => !isDeprecatedPaymentMethod(option.code)
+);
 
 export function normalizePaymentMethod(value: unknown): PaymentMethodCode | null {
   const raw = String(value ?? "").trim();
