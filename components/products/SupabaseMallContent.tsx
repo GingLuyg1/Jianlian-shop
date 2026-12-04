@@ -6,7 +6,9 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { checkoutHref } from "@/lib/products/checkout-navigation";
 import { getPublicStockDisplay } from "@/lib/products/delivery-and-stock";
 import {
+  ArrowUpDown,
   Bot,
+  Check,
   ChevronDown,
   ChevronRight,
   CreditCard,
@@ -19,6 +21,7 @@ import {
   Search,
   Sparkles,
   Wallet,
+  X,
 } from "lucide-react";
 
 import PublicLayout from "@/components/layout/PublicLayout";
@@ -1655,12 +1658,56 @@ function ProductPanel({
       ro.disconnect();
     };
   }, [containerRef, products.length, isMobile, loadedProductKey]);
+  const [inStockOnly, setInStockOnly] = useState(false);
+  const [sortMode, setSortMode] = useState<"recommended" | "sales" | "stock">("recommended");
+  const [sortMenuOpen, setSortMenuOpen] = useState(false);
+  const sortDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!sortMenuOpen) return;
+    const handleOutside = (event: MouseEvent) => {
+      if (sortDropdownRef.current && !sortDropdownRef.current.contains(event.target as Node)) {
+        setSortMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, [sortMenuOpen]);
+
+  const sortOptions = useMemo(() => {
+    const base: Array<{ value: "recommended" | "sales" | "stock"; label: string; desc: string }> = [
+      { value: "recommended", label: "推荐排序", desc: "按类目权重与置顶优先" },
+      { value: "sales", label: "按销量排序", desc: "热销商品优先展示" },
+      { value: "stock", label: "按库存排序", desc: "库存最充足的商品优先" },
+    ];
+    return hideSales ? base.filter((o) => o.value !== "sales") : base;
+  }, [hideSales]);
+
+  const currentSortOption = sortOptions.find((o) => o.value === sortMode) ?? sortOptions[0];
+
   const routeMatchesCategory = !routeCategoryKey || activeCategory?.slug === routeCategoryKey || activeCategory?.id === routeCategoryKey;
   const resultReady = !isLoading && !routePendingTarget && !!activeCategory &&
     selectedCategoryId === activeCategory.id && loadedCategoryId === activeCategory.id &&
     loadedProductKey === currentProductKey && routeMatchesCategory;
-  const currentProducts = products.length > 0 ? products : [];
-  const resultText = resultReady ? String(total) : products.length > 0 ? String(total) : "/";
+
+  const currentProducts = useMemo(() => {
+    if (products.length === 0) return [];
+    let list = inStockOnly
+      ? products.filter((p) => p.stockStatus !== "out-of-stock")
+      : products;
+    if (sortMode === "sales") {
+      list = [...list].sort((a, b) => computeProductSalesCount(b) - computeProductSalesCount(a));
+    } else if (sortMode === "stock") {
+      list = [...list].sort((a, b) => Number(b.stock ?? 0) - Number(a.stock ?? 0));
+    }
+    return list;
+  }, [products, inStockOnly, sortMode]);
+
+  const resultText = resultReady
+    ? String(inStockOnly ? currentProducts.length : total)
+    : products.length > 0
+      ? String(inStockOnly ? currentProducts.length : total)
+      : "/";
 
   return (
     <Card data-testid="storefront-product-list" data-catalog-route={pageRoute} data-catalog-page-ready={resultReady && !error ? "true" : "false"} aria-busy={isLoading} className={cn("min-h-0 overflow-hidden lg:h-full", isMobile && "!h-full !max-h-full !overflow-hidden !rounded-2xl flex flex-col")}>
@@ -1682,8 +1729,8 @@ function ProductPanel({
               </span>
             </div>
           </div>
-          <div className={cn("flex w-full gap-2", !isMobile && "xl:min-w-[300px] xl:max-w-[680px] xl:flex-1")}>
-            <div className="relative min-w-0 flex-1">
+          <div className={cn("flex w-full flex-wrap items-center gap-2 sm:flex-nowrap", !isMobile && "xl:min-w-[380px] xl:max-w-[760px] xl:flex-1")}>
+            <div className="relative min-w-[160px] flex-1">
               <Search className={cn("pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-[#7d6355]", isMobile ? "h-3.5 w-3.5" : "left-3.5 sm:left-4 h-4 w-4")} />
               <MarqueePlaceholderInput
                 disabled={Boolean(routePendingTarget)}
@@ -1695,13 +1742,23 @@ function ProductPanel({
                 placeholder="搜索商品、SKU、规格或分类"
                 className={cn(
                   "rounded-lg border-[#ead9cc] bg-[#fffaf6] text-base text-[#6f5a4d] placeholder:text-[#8a6f60] focus-visible:ring-primary/25 md:text-sm",
-                  isMobile ? "h-[34px] pl-9" : "h-10 pl-10 sm:pl-11"
+                  isMobile ? "h-[34px] pl-9 pr-7" : "h-10 pl-10 pr-8 sm:pl-11"
                 )}
                 overlayClassName={cn(
                   "text-[#8a6f60]",
-                  isMobile ? "pl-9 pr-2 text-xs" : "pl-10 pr-3 sm:pl-11 text-sm"
+                  isMobile ? "pl-9 pr-7 text-xs" : "pl-10 pr-8 sm:pl-11 text-sm"
                 )}
               />
+              {draftSearch ? (
+                <button
+                  type="button"
+                  aria-label="清空搜索关键词"
+                  onClick={() => onDraftSearchChange("")}
+                  className="absolute right-2.5 top-1/2 z-10 -translate-y-1/2 rounded-full p-0.5 text-[#9a7d6c] transition hover:bg-orange-100/70 hover:text-[#c85e22]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              ) : null}
             </div>
             <Button
               type="button"
@@ -1709,11 +1766,98 @@ function ProductPanel({
               onClick={onSearchSubmit}
               className={cn(
                 "shrink-0 rounded-lg bg-[#df7334] font-medium hover:bg-[#d7672a]",
-                isMobile ? "h-[34px] w-14 text-xs" : "h-10 w-[76px] text-sm sm:w-[92px]"
+                isMobile ? "h-[34px] w-14 text-xs" : "h-10 w-[72px] text-sm sm:w-[82px]"
               )}
             >
               搜索
             </Button>
+
+            <label
+              className={cn(
+                "flex shrink-0 cursor-pointer select-none items-center gap-1.5 rounded-xl border border-[#ead9cc] bg-white px-2.5 text-xs font-semibold text-slate-700 transition hover:border-orange-300 hover:bg-orange-50/40",
+                isMobile ? "h-[34px]" : "h-10 px-3"
+              )}
+            >
+              <input
+                type="checkbox"
+                checked={inStockOnly}
+                onChange={(event) => setInStockOnly(event.target.checked)}
+                className="h-3.5 w-3.5 accent-[#df7334]"
+              />
+              <span>仅看有货</span>
+            </label>
+
+            <div ref={sortDropdownRef} className="relative z-30 shrink-0">
+              <button
+                type="button"
+                aria-haspopup="listbox"
+                aria-expanded={sortMenuOpen}
+                aria-label="排序方式"
+                onClick={() => setSortMenuOpen((open) => !open)}
+                className={cn(
+                  "flex items-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition-all duration-200",
+                  isMobile ? "h-[34px]" : "h-10 px-3",
+                  sortMenuOpen
+                    ? "border-[#df7334] bg-[#fff3e8] text-[#c85e22] shadow-sm ring-2 ring-[#df7334]/15"
+                    : "border-orange-200/90 bg-gradient-to-b from-[#fffaf5] to-[#fff2e6] text-[#c85e22] hover:border-[#df7334]/70 hover:shadow-xs"
+                )}
+              >
+                <ArrowUpDown className="h-3.5 w-3.5 shrink-0 text-[#df7334]" />
+                <span className="hidden text-[#9a552b] sm:inline">排序：</span>
+                <span className="font-bold">{currentSortOption.label}</span>
+                <ChevronDown
+                  className={cn(
+                    "ml-0.5 h-3.5 w-3.5 shrink-0 text-[#c85e22]/80 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                    sortMenuOpen && "rotate-180"
+                  )}
+                />
+              </button>
+
+              <div
+                role="listbox"
+                aria-label="排序选项"
+                className={cn(
+                  "absolute right-0 top-[calc(100%+8px)] w-52 origin-top-right rounded-2xl border border-orange-100/90 bg-white/95 p-1.5 shadow-[0_18px_42px_-12px_rgba(124,72,32,0.22),0_4px_12px_-4px_rgba(15,23,42,0.06)] ring-1 ring-white/90 backdrop-blur-xl transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                  sortMenuOpen
+                    ? "pointer-events-auto translate-y-0 scale-100 opacity-100"
+                    : "pointer-events-none -translate-y-1.5 scale-95 opacity-0"
+                )}
+              >
+                {sortOptions.map((option) => {
+                  const active = sortMode === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      onClick={() => {
+                        setSortMode(option.value);
+                        setSortMenuOpen(false);
+                      }}
+                      className={cn(
+                        "flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left transition-all duration-150",
+                        active
+                          ? "bg-gradient-to-r from-[#fde8d7] to-[#fff5ec] text-[#c85e22] shadow-2xs"
+                          : "text-slate-700 hover:bg-orange-50/70 hover:text-[#b4531a]"
+                      )}
+                    >
+                      <span className="min-w-0">
+                        <span className="block text-xs font-bold leading-snug">{option.label}</span>
+                        <span className="mt-0.5 block text-[10.5px] leading-tight text-slate-400">
+                          {option.desc}
+                        </span>
+                      </span>
+                      {active ? (
+                        <span className="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-[#df7334] text-white">
+                          <Check className="h-3 w-3" />
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </div>
 
