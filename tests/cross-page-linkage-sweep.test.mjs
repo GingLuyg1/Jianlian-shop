@@ -68,7 +68,11 @@ test("[Linkage-7/8/9/10/11/12] agents revenue, ticket cache/link, supplier queue
   assert.match(tickets, /TICKET_COUNTS_CACHE_MAX_AGE_MS/);
   assert.match(tickets, /listAdminServerTickets[\s\S]*?TICKETS_COUNTS_SETTING_KEY/);
 
-  const dashboard = readText("app/admin/page.tsx");
+  const dashboard = [
+    readText("app/admin/page.tsx"),
+    readText("hooks/admin/useAdminDashboard.ts"),
+    readText("components/admin/dashboard/AdminDashboardSections.tsx"),
+  ].join("\n");
   assert.match(dashboard, /href: "\/admin\/tickets\?tab=processing"/);
   assert.match(dashboard, /href: "\/admin\/products\?stockLevel=low_stock"/);
   assert.match(dashboard, /paidRecharges:\s*rangePaidRecharges/);

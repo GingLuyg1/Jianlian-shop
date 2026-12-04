@@ -92,7 +92,12 @@ test("P1-30 & P1-31: admin users exposes truncation & merged detail scope, and a
   assert.match(userDetail, /loadPaginatedRowsForUsers/);
   assert.match(userDetail, /mergedUserIds:/);
 
-  const dashboard = read("app/admin/page.tsx");
+  const dashboard = [
+    read("app/admin/page.tsx"),
+    read("components/admin/dashboard/admin-dashboard-loader.ts"),
+    read("components/admin/dashboard/AdminDashboardSections.tsx"),
+    read("hooks/admin/useAdminDashboard.ts"),
+  ].join("\n");
   assert.match(dashboard, /\/api\/admin\/dashboard\/series\?since=/);
   assert.match(dashboard, /fastSummary\?\.todos\.pendingOrders \?\?/);
   assert.doesNotMatch(dashboard, /getSupabaseBrowserClient\(\);\s*const today = startOfToday/);

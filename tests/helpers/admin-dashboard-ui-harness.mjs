@@ -17,16 +17,20 @@ export function loadDashboardUi(initialStates, onStateChange = () => {}) {
   function load(file) {
     if (cache.has(file)) return cache.get(file);
     let text = readFileSync(file, 'utf8');
-    const isDashboard = file.replaceAll('\\', '/').endsWith('app/admin/page.tsx');
+    const normFile = file.replaceAll('\\', '/');
+    const isDashboard = normFile.endsWith('app/admin/page.tsx');
+    const isDashboardHook = normFile.endsWith('hooks/admin/useAdminDashboard.ts');
     if (isDashboard) text += '\nexport { TrendChart, ChannelRow, CompactTableCard, RecentRechargesCard, buildNormalizedLine };';
     const code = ts.transpileModule(text, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
     const module = { exports: {} };
     const imports = name => {
       if (name.endsWith('.module.css')) return { __esModule: true, default: new Proxy({}, { get: (_, key) => String(key) }) };
+      if (name.endsWith('.css')) return {};
+      if (name === 'next/dynamic') return { __esModule: true, default: () => () => null };
       if (name === 'next/link') return { __esModule: true, default: ({ href, children, ...props }) => React.createElement('a', { href, ...props }, children) };
       if (name.startsWith('@/lib/supabase/')) return fakeClient;
       if (name.endsWith('dashboard-payment-schema.mjs')) return {};
-      if (isDashboard && name === 'react') return { ...React, useEffect: () => {}, useCallback: fn => fn, useMemo: factory => factory(), useState: value => {
+      if ((isDashboard || isDashboardHook) && name === 'react') return { ...React, useEffect: () => {}, useCallback: fn => fn, useMemo: factory => factory(), useState: value => {
         if (stateIndex >= initialStates.length) {
           const index = stateIndex++;
           return [value, update => onStateChange(index, typeof update === 'function' ? update(value) : update)];

@@ -29,6 +29,12 @@
   - 详情展示与通用控件：`CheckoutProductDetailCard.tsx`、`CheckoutInlineProductDetails.tsx`、`CheckoutProductWidgets.tsx`
   - 购买表单、支付选择、移动端抽屉与弹窗：`CheckoutPurchasePanel.tsx`、`CheckoutPaymentMethodSelect.tsx`、`CheckoutMobileDrawer.tsx`、`CheckoutDialogs.tsx`
 
+- **管理后台总览 (`app/admin/page.tsx`, 156 行 — 纯编排层)**
+  - 状态/筛选/指标聚合 Hook：`hooks/admin/useAdminDashboard.ts`
+  - 数据拉取与类型工具：`components/admin/dashboard/admin-dashboard-loader.ts`、`admin-dashboard-types.ts`
+  - 核心指标、待办与商品销售明细区块：`components/admin/dashboard/AdminDashboardSections.tsx`
+  - 趋势图、渠道、财务与系统状态组件：`components/admin/dashboard/AdminDashboardWidgets.tsx`
+
 ## 4. 剩余待拆分的超大单文件
 
-`app/admin/page.tsx`（2,836 行） · `app/payment/page.tsx`（2,815 行） · `app/admin/products/page.tsx`（2,488 行）
+`app/payment/page.tsx`（2,815 行） · `app/admin/products/page.tsx`（2,488 行）

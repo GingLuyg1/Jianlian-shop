@@ -62,7 +62,11 @@ test("dashboard summary and series APIs inner-join orders and exclude terminal/n
   assert.match(seriesSrc, /\.eq\("orders\.payment_status", "paid"\)/);
   assert.match(seriesSrc, /\.in\("orders\.status", \[\.\.\.ACTIVE_DELIVERY_ATTENTION_ORDER_STATUSES\]\)/);
 
-  const dashboardPage = readText("app/admin/page.tsx");
+  const dashboardPage = [
+    readText("app/admin/page.tsx"),
+    readText("components/admin/dashboard/admin-dashboard-loader.ts"),
+    readText("hooks/admin/useAdminDashboard.ts"),
+  ].join("\n");
   assert.match(dashboardPage, /countDistinctDeliveryAttentionOrders\(deliveries, isManualPendingDelivery\)/);
   assert.match(dashboardPage, /countDistinctDeliveryAttentionOrders\(deliveries, isAutoDeliveryFailed\)/);
   assert.match(dashboardPage, /countDistinctDeliveryAttentionOrders\(deliveries, isInventoryShortageDelivery\)/);
