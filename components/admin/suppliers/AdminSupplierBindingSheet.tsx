@@ -507,7 +507,7 @@ export default function AdminSupplierBindingSheet({ open, product, sku = null, o
         <SheetFooter className={glass.supplierFooter}>
           <div className="flex w-full items-center justify-between gap-2">
             <div>
-              {currentSupplier ? (
+              {currentSupplier && provider === "daju" ? (
                 <Button
                   type="button"
                   variant="destructive"

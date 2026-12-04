@@ -22,19 +22,19 @@ export const supplierUiRegistry: readonly SupplierUiDefinition[] = [
   {
     code: "kuajingzy",
     name: "跨境资源网",
-    capabilities: ["余额读取", "有界商品搜索", "商品详情", "SKU 候选映射", "真实采购未启用"],
+    capabilities: ["余额读取", "有界商品搜索", "商品详情", "SKU 绑定", "自动采购履约（已启用）"],
     adminEndpoint: "/api/admin/suppliers/kuajingzy",
   },
   {
     code: "didipifa",
     name: "滴滴批发网",
-    capabilities: ["余额读取", "商品目录", "商品详情", "幂等余额提卡客户端已接入（默认门禁关闭）"],
+    capabilities: ["余额读取（< ¥20 邮件预警）", "商品目录", "商品详情", "自动采购履约（已启用 · 方案C成本熔断）", "商品与 SKU 绑定"],
     adminEndpoint: "/api/admin/suppliers/didipifa",
   },
   {
     code: "xingxuan",
     name: "星选AI",
-    capabilities: ["Dujiao-Next 1.0 签名", "Ping 余额读取", "商品与 SKU 目录", "幂等采购与回调验签（默认门禁关闭）"],
+    capabilities: ["Dujiao-Next 1.0 签名", "余额读取", "商品与 SKU 目录", "自动采购履约（已启用）"],
     adminEndpoint: "/api/admin/suppliers/xingxuan",
   },
 ];

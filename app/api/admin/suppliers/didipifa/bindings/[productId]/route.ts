@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { syncProductDeliveryModeFromSkus } from "@/lib/products/sku-summary";
+import { createDidipifaClient } from "@/lib/providers/didipifa/client";
 import { checkRateLimit, getAdminRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
@@ -92,13 +93,31 @@ export async function POST(request: Request, context: Context) {
     .maybeSingle();
   if (readError || !product) return json({ error: "网站商品不存在", code: "PRODUCT_NOT_FOUND", requestId }, 404);
 
+  // Best-effort live stock snapshot fetch so newly bound SKUs pass readiness immediately
+  let liveStockSnapshot: number | null = null;
+  let livePriceStr: string | null = null;
+  const syncedAt = new Date().toISOString();
+  try {
+    const client = createDidipifaClient();
+    const detail = await client.getProduct(supplierProductId);
+    if (Number.isSafeInteger(detail.stock) && detail.stock >= 0) {
+      liveStockSnapshot = detail.stock;
+    }
+    if (detail.price && Number(detail.price) > 0) {
+      livePriceStr = detail.price;
+    }
+  } catch {
+    // Non-fatal: cron sync will refresh stock on the next cycle
+  }
+
+  const effectiveCost = supplierCost || livePriceStr;
   const bindingPatch: Record<string, unknown> = {
     fulfillment_source: "supplier",
     supplier: "didipifa",
     supplier_product_id: supplierProductId,
     supplier_sku: null,
     supplier_currency: "CNY",
-    ...(supplierCost ? { supplier_cost: supplierCost, supplier_cost_currency: "CNY", primary_supplier_cost: supplierCost } : {}),
+    ...(effectiveCost ? { supplier_cost: effectiveCost, supplier_cost_currency: "CNY", primary_supplier_cost: effectiveCost } : {}),
     supplier_max_unit_cost: maxUnitCost,
     supplier_binding_status: "configured",
     supplier_auto_purchase_enabled: autoPurchaseEnabled,
@@ -106,6 +125,15 @@ export async function POST(request: Request, context: Context) {
     primary_supplier_product_id: supplierProductId,
     primary_supplier_max_unit_cost: maxUnitCost,
     failover_policy: "plan_c_cost_circuit_breaker",
+    failover_active: false,
+    ...(liveStockSnapshot !== null
+      ? {
+          supplier_stock_snapshot: liveStockSnapshot,
+          supplier_stock_stale: false,
+          supplier_stock_sync_status: "synced",
+          supplier_stock_last_success_at: syncedAt,
+        }
+      : {}),
   };
 
   const currentMetadata =
@@ -133,7 +161,11 @@ export async function POST(request: Request, context: Context) {
     const nextSkuMeta = { ...skuMeta, ...bindingPatch, website_product_id: productId, website_sku_id: websiteSkuId };
     const skuUpdate = await service
       .from("product_skus")
-      .update({ metadata: nextSkuMeta, delivery_type: "automatic" })
+      .update({
+        metadata: nextSkuMeta,
+        delivery_type: "automatic",
+        ...(liveStockSnapshot !== null ? { stock: liveStockSnapshot } : {}),
+      })
       .eq("id", websiteSkuId)
       .eq("product_id", productId)
       .select("id,product_id,sku_code,sku_title,price,original_price,stock,status,delivery_type,image_url,sort_order,metadata,updated_at")
@@ -153,7 +185,11 @@ export async function POST(request: Request, context: Context) {
     const nextProductMeta = { ...currentMetadata, ...bindingPatch, website_product_id: productId };
     const prodUpdate = await service
       .from("products")
-      .update({ metadata: nextProductMeta, delivery_type: "automatic" })
+      .update({
+        metadata: nextProductMeta,
+        delivery_type: "automatic",
+        ...(liveStockSnapshot !== null ? { stock: liveStockSnapshot } : {}),
+      })
       .eq("id", productId)
       .select("id,name,stock,metadata,delivery_type")
       .single();

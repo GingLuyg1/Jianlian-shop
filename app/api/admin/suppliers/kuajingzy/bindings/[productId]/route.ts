@@ -109,6 +109,22 @@ export async function POST(request: Request, context: Context) {
       ? (sku.metadata as Record<string, unknown>)
       : {};
     const nextSkuMeta = { ...skuMeta, ...bindingPatch };
+    for (const k of [
+      "primary_supplier",
+      "primary_supplier_product_id",
+      "primary_supplier_cost",
+      "primary_supplier_max_unit_cost",
+      "failover_policy",
+      "failover_active",
+      "failover_reason",
+      "backup_supplier",
+      "backup_supplier_product_id",
+      "backup_supplier_sku",
+      "backup_supplier_cost",
+      "backup_circuit_breaker_tripped",
+    ]) {
+      delete nextSkuMeta[k];
+    }
     const skuUpdate = await service
       .from("product_skus")
       .update({ metadata: nextSkuMeta, delivery_type: "automatic" })
@@ -129,6 +145,22 @@ export async function POST(request: Request, context: Context) {
     savedProduct = (refreshedProd.data as Record<string, unknown>) ?? (product as Record<string, unknown>);
   } else {
     const nextProductMeta = { ...currentMetadata, ...bindingPatch };
+    for (const k of [
+      "primary_supplier",
+      "primary_supplier_product_id",
+      "primary_supplier_cost",
+      "primary_supplier_max_unit_cost",
+      "failover_policy",
+      "failover_active",
+      "failover_reason",
+      "backup_supplier",
+      "backup_supplier_product_id",
+      "backup_supplier_sku",
+      "backup_supplier_cost",
+      "backup_circuit_breaker_tripped",
+    ]) {
+      delete nextProductMeta[k];
+    }
     const prodUpdate = await service
       .from("products")
       .update({ metadata: nextProductMeta, delivery_type: "automatic" })
@@ -198,6 +230,18 @@ export async function DELETE(request: Request, context: Context) {
     "supplier_binding_status",
     "supplier_auto_purchase_enabled",
     "supplier_binding_candidate",
+    "primary_supplier",
+    "primary_supplier_product_id",
+    "primary_supplier_cost",
+    "primary_supplier_max_unit_cost",
+    "failover_policy",
+    "failover_active",
+    "failover_reason",
+    "backup_supplier",
+    "backup_supplier_product_id",
+    "backup_supplier_sku",
+    "backup_supplier_cost",
+    "backup_circuit_breaker_tripped",
   ];
 
   let savedSku: Record<string, unknown> | null = null;

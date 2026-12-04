@@ -9,6 +9,11 @@ import {
   evaluatePlanCFailover,
   shouldTriggerLowBalanceAlert,
 } from "../../lib/providers/didipifa/plan-c-policy.mjs";
+import {
+  evaluateSkuActivationReadiness,
+  getSupplierStockEvidence,
+} from "../../lib/products/sku-activation-readiness.mjs";
+import { buildSkuOperationalDiagnostic } from "../../lib/products/fulfillment-inventory-diagnostics.mjs";
 
 test("Plan C routes to primary didipifa when in stock and auto-recovers from failover", () => {
   const res = evaluatePlanCFailover({
@@ -113,4 +118,76 @@ test("Didipifa admin route and fulfillment enforce 20 CNY default low-balance th
   assert.match(routeSrc, /DIDIPIFA_LOW_BALANCE_THRESHOLD_CNY.*20/);
   assert.match(fulfillSrc, /DIDIPIFA_LOW_BALANCE_THRESHOLD_CNY.*20/);
   assert.match(fulfillSrc, /notifySupplierInsufficientBalance/);
+});
+
+test("Didipifa and Xingxuan SKUs pass activation readiness and operational diagnostics even after stock decrements", () => {
+  const nowIso = new Date().toISOString();
+  const didiSku = {
+    id: "sku-didi-1",
+    sku_code: "appleid-old-jp",
+    sku_title: "老号（注册时间半年以上 · 已开iCloud）",
+    stock: 245,
+    status: "active",
+    delivery_type: "automatic",
+    metadata: {
+      fulfillment_source: "supplier",
+      supplier: "didipifa",
+      supplier_product_id: "554",
+      supplier_max_unit_cost: "4.485",
+      supplier_auto_purchase_enabled: true,
+      supplier_stock_snapshot: 246,
+      supplier_stock_sync_status: "synced",
+      supplier_stock_last_success_at: nowIso,
+      supplier_stock_stale: false,
+    },
+  };
+  const prod = { id: "prod-1", delivery_type: "automatic", metadata: didiSku.metadata };
+
+  const ev = getSupplierStockEvidence(didiSku.metadata);
+  assert.equal(ev.binding_complete, true);
+  assert.equal(ev.ready, true);
+
+  const readiness = evaluateSkuActivationReadiness({ product: prod, sku: didiSku });
+  assert.equal(readiness.ready, true);
+  assert.deepEqual(readiness.reasons, []);
+
+  const diag = buildSkuOperationalDiagnostic({ product: prod, sku: didiSku });
+  assert.equal(diag.health, "ready");
+  assert.equal(diag.supplier.bound, true);
+  assert.equal(diag.fulfillment_source, "supplier");
+
+  const xingxuanSku = {
+    id: "sku-xx-1",
+    sku_code: "muse-boost",
+    sku_title: "自动助力",
+    stock: 998,
+    status: "active",
+    delivery_type: "automatic",
+    metadata: {
+      fulfillment_source: "supplier",
+      supplier: "xingxuan",
+      supplier_product_id: 1537,
+      supplier_sku: "2422",
+      supplier_max_unit_cost: "0.70",
+      supplier_auto_purchase_enabled: true,
+      supplier_stock_snapshot: 3200,
+      supplier_stock_sync_status: "synced",
+      supplier_stock_last_success_at: nowIso,
+      supplier_stock_stale: false,
+    },
+  };
+  const xxReadiness = evaluateSkuActivationReadiness({ product: { id: "prod-2", delivery_type: "automatic" }, sku: xingxuanSku });
+  assert.equal(xxReadiness.ready, true);
+  assert.deepEqual(xxReadiness.reasons, []);
+});
+
+test("Local inventory switch and KuajingZY rebind clear Didipifa primary/failover keys to prevent cron hijack", () => {
+  const metaSrc = readFileSync(join(process.cwd(), "app/api/admin/products/[id]/skus/metadata/route.ts"), "utf8");
+  const kjSrc = readFileSync(join(process.cwd(), "app/api/admin/suppliers/kuajingzy/bindings/[productId]/route.ts"), "utf8");
+  const syncSrc = readFileSync(join(process.cwd(), "scripts/ops/sync-didipifa-stock-snapshots.mjs"), "utf8");
+  assert.match(metaSrc, /"primary_supplier"/);
+  assert.match(metaSrc, /"failover_policy"/);
+  assert.match(kjSrc, /"primary_supplier"/);
+  assert.match(syncSrc, /meta\.fulfillment_source !== "supplier"/);
+  assert.match(syncSrc, /supplier_min_margin_bps: 0/);
 });

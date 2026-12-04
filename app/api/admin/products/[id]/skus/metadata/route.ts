@@ -33,6 +33,18 @@ const STALE_SUPPLIER_METADATA_KEYS = [
   "supplier_stock_sync_status",
   "supplier_auto_purchase_enabled",
   "supplier_stock_last_success_at",
+  "primary_supplier",
+  "primary_supplier_product_id",
+  "primary_supplier_cost",
+  "primary_supplier_max_unit_cost",
+  "failover_policy",
+  "failover_active",
+  "failover_reason",
+  "backup_supplier",
+  "backup_supplier_product_id",
+  "backup_supplier_sku",
+  "backup_supplier_cost",
+  "backup_circuit_breaker_tripped",
 ] as const;
 
 function stripStaleSupplierMetadata(meta: Record<string, unknown>) {

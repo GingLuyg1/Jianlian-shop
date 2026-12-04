@@ -310,6 +310,8 @@ async function main() {
     await Promise.all(
       chunk.map(async (sku) => {
         const meta = sku.metadata || {};
+        // Never hijack a SKU that was explicitly switched back to local inventory / manual fulfillment
+        if (meta.fulfillment_source !== "supplier") return;
         const primaryId = String(meta.primary_supplier_product_id ?? meta.supplier_product_id ?? "").trim();
         if (!primaryId) return;
         const didiItem = didiGoods.get(primaryId);
@@ -368,6 +370,9 @@ async function main() {
           failover_active: decision.failoverActive,
           failover_reason: decision.reason,
           backup_circuit_breaker_tripped: decision.circuitBreakerTripped,
+          ...(decision.failoverActive && decision.activeSupplier === "kuajingzy"
+            ? { supplier_min_unit_profit: "0.01", supplier_min_margin_bps: 0 }
+            : {}),
           ...(backupCost !== null ? { backup_supplier_cost: String(backupCost) } : {}),
         };
 
