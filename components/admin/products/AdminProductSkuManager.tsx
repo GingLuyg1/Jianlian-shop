@@ -124,6 +124,27 @@ function getSupplierBindingDisplay(metadata?: Record<string, unknown> | null) {
       sublabel: `#${productId}${supplierSku ? ` · ${supplierSku}` : ""}`,
     };
   }
+  if (supplier === "didipifa" && productId) {
+    return {
+      bound: true,
+      label: "已绑定 · 滴滴批发",
+      sublabel: [supplierSku ? `规格 ${supplierSku}` : `#${productId}`, costText ? `成本 ${costText}` : ""].filter(Boolean).join(" · "),
+    };
+  }
+  if (supplier === "xingxuan" && productId) {
+    return {
+      bound: true,
+      label: "已绑定 · 星选AI",
+      sublabel: [supplierSku ? `规格 ${supplierSku}` : `#${productId}`, costText ? `成本 ${costText}` : ""].filter(Boolean).join(" · "),
+    };
+  }
+  if (supplier && productId) {
+    return {
+      bound: true,
+      label: `已绑定 · ${supplier}`,
+      sublabel: [supplierSku || `#${productId}`, costText ? `成本 ${costText}` : ""].filter(Boolean).join(" · "),
+    };
+  }
   if (metadata.supplier_binding_candidate) {
     return { bound: false, label: "Bitrefill 候选待审", sublabel: "点击配置绑定" };
   }
@@ -194,7 +215,7 @@ function SkuOperationalDiagnostics({ diagnostic }: { diagnostic?: SkuOperational
                 {diagnostic.effective_delivery_type !== "automatic" || diagnostic.fulfillment_source === "local_inventory"
                   ? "不适用"
                   : diagnostic.supplier.bound
-                    ? `已绑定${diagnostic.supplier.provider ? `（${diagnostic.supplier.provider === "kuajingzy" ? "跨境资源网" : diagnostic.supplier.provider === "daju" ? "大橘" : diagnostic.supplier.provider === "bitrefill" ? "Bitrefill" : diagnostic.supplier.provider}）` : ""}`
+                    ? `已绑定${diagnostic.supplier.provider ? `（${diagnostic.supplier.provider === "kuajingzy" ? "跨境资源网" : diagnostic.supplier.provider === "daju" ? "大橘" : diagnostic.supplier.provider === "bitrefill" ? "Bitrefill" : diagnostic.supplier.provider === "didipifa" ? "滴滴批发网" : diagnostic.supplier.provider === "xingxuan" ? "星选AI" : diagnostic.supplier.provider}）` : ""}`
                     : "未绑定"}
               </span>
             </div>

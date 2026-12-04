@@ -318,7 +318,7 @@ export default function AdminProductsPage() {
               current && current.id === boundId ? { ...current, metadata_base: saved.metadata ?? current.metadata_base } : current
             );
           }
-          if (saved.sku) setSkuRefreshKey((current) => current + 1);
+          setSkuRefreshKey((current) => current + 1);
           setBindingProduct(null);
           setBindingSku(null);
           void loadProducts();

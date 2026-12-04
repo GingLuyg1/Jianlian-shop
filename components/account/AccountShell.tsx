@@ -357,9 +357,14 @@ function AccountNav({ compact, pathname }: { compact?: boolean; pathname: string
                 setPulseHref((curr) => (curr === item.href ? "" : curr));
               }, 140);
             }}
-            className={cn("group flex items-center gap-2.5 rounded-2xl px-3 py-2.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary", center.navLink, compact && "shrink-0", active ? cn(center.navActive, "font-semibold text-[#b84c12]") : "text-slate-600 hover:text-slate-900")}
+            className={cn(
+              "group flex items-center gap-3 rounded-xl px-3.5 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+              compact ? "h-10 shrink-0 px-3 text-sm" : "h-[46px] text-[15px]",
+              center.navLink,
+              active ? cn(center.navActive, "font-bold text-[#ac5624]") : "text-muted-foreground hover:bg-muted hover:text-foreground"
+            )}
           >
-            <span className={cn(center.navIcon, active && center.navIconActive)}><Icon className="h-4 w-4" strokeWidth={1.9} aria-hidden="true" /></span>
+            <Icon className={cn("shrink-0", compact ? "h-4 w-4" : "h-5 w-5")} aria-hidden="true" />
             <span className="truncate">{item.label}</span>
             <OptionLoadingSpinner active={isItemLoading} size="sm" className="ml-auto" />
           </Link>
