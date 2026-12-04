@@ -9,7 +9,7 @@ import {
 export const DEFAULT_PRODUCT_PAGE_SIZE = 20;
 export const PRODUCT_PAGE_SIZE_OPTIONS = [20, 50, 100];
 export const SLUG_PATTERN = /^[a-z0-9-]+$/;
-export const PRODUCT_FALLBACK_IMAGE = "/assets/jianlian-brand-logo.png";
+export const PRODUCT_FALLBACK_IMAGE = "/assets/jianlian-brand-logo-v2.png";
 export const NON_PRODUCT_CATEGORY_SLUGS = new Set(["account-recharge", "account-balance", "promotion"]);
 export const HORIZONTAL_TEXT_CLASS =
   "whitespace-nowrap break-keep [writing-mode:horizontal-tb] [word-orientation:mixed]";

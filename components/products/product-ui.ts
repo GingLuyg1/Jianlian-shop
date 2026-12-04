@@ -37,7 +37,7 @@ export const compactProductRowClassName =
 export const productSupportTextClassName =
   "mt-3 shrink-0 text-sm text-muted-foreground";
 
-export const productImageFallbackSrc = "/assets/jianlian-brand-logo.png";
+export const productImageFallbackSrc = "/assets/jianlian-brand-logo-v2.png";
 
 export function resolveProductImageSrc(url?: string | null): string {
   if (!url) return productImageFallbackSrc;

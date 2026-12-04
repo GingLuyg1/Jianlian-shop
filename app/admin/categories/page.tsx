@@ -39,7 +39,7 @@ import AdminProductSkuManager, { type ProductSkuManagerHandle } from "@/componen
 import AdminSupplierBindingSheet from "@/components/admin/suppliers/AdminSupplierBindingSheet";
 import { cn } from "@/lib/utils";
 
-const PRODUCT_FALLBACK_IMAGE = "/assets/jianlian-brand-logo.png";
+const PRODUCT_FALLBACK_IMAGE = "/assets/jianlian-brand-logo-v2.png";
 
 const productStatusLabel: Record<ProductStatus, string> = {
   draft: "草稿",

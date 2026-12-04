@@ -59,7 +59,7 @@ import {
 } from "@/lib/supabase/public-catalog";
 import { cn } from "@/lib/utils";
 
-const PRODUCT_IMAGE_FALLBACK = "/assets/jianlian-brand-logo.png";
+const PRODUCT_IMAGE_FALLBACK = "/assets/jianlian-brand-logo-v2.png";
 
 function setProductImageFallback(image: HTMLImageElement) {
   if (image.src.endsWith(PRODUCT_IMAGE_FALLBACK)) return;

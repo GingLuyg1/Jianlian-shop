@@ -134,11 +134,11 @@ export function ProductFormDialog({
                       媒体库
                     </Button>
                     <img
-                      src={selectedImage || "/assets/jianlian-brand-logo.png"}
+                      src={selectedImage || "/assets/jianlian-brand-logo-v2.png"}
                       alt=""
                       className="h-9 w-9 shrink-0 rounded-lg border object-cover"
                       onError={(event) => {
-                        event.currentTarget.src = "/assets/jianlian-brand-logo.png";
+                        event.currentTarget.src = "/assets/jianlian-brand-logo-v2.png";
                       }}
                     />
                   </div>

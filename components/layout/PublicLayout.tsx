@@ -207,7 +207,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
           <MobileMenu onSupportOpen={openSupport} mobileNavigationUntilLg={mobileNavigationUntilLg} />
           <Link href="/" className="flex shrink-0 items-center gap-1.5">
             <img
-              src="/assets/jianlian-brand-logo-96.webp"
+              src="/assets/jianlian-brand-logo-96-v2.webp"
               alt="Jianlian"
               width={26}
               height={26}

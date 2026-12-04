@@ -36,11 +36,11 @@ export const metadata: Metadata = {
   applicationName: SITE_NAME,
   icons: {
     icon: [
-      { url: "/favicon.ico", sizes: "any" },
-      { url: "/assets/jianlian-brand-logo-96.webp", type: "image/webp" },
+      { url: "/favicon-v2.ico?v=20261205", sizes: "any" },
+      { url: "/assets/jianlian-brand-logo-96-v2.webp?v=20261205", type: "image/webp" },
     ],
-    shortcut: "/favicon.ico",
-    apple: "/apple-touch-icon.png",
+    shortcut: "/favicon-v2.ico?v=20261205",
+    apple: "/apple-touch-icon-v2.png?v=20261205",
   },
 };
 

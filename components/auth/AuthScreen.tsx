@@ -852,7 +852,7 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
               <div className="rounded-[26px] border border-orange-50 bg-white/90 p-6 sm:p-7">
                 <div className="mb-6 flex items-center gap-3">
                   <img
-                    src="/assets/jianlian-brand-logo-96.webp"
+                    src="/assets/jianlian-brand-logo-96-v2.webp"
                     alt="Jianlian"
                     width={44}
                     height={44}

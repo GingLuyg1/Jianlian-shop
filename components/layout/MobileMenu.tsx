@@ -227,7 +227,7 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
         >
           <div className="box-border flex h-[56px] shrink-0 items-center gap-2.5 border-b border-orange-100/90 bg-white/80 px-3.5 backdrop-blur-xs">
             <img
-              src="/assets/jianlian-brand-logo-96.webp"
+              src="/assets/jianlian-brand-logo-96-v2.webp"
               alt="Jianlian"
               width={32}
               height={32}
