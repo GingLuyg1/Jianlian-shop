@@ -49,13 +49,14 @@ export async function GET(request: Request) {
       const balance = await client.getBalance();
       didipifaBalanceCache = { expiresAt: Date.now() + DIDIPIFA_BALANCE_CACHE_TTL_MS, balance };
       const numericBalance = Number(balance.balance);
-      if (Number.isFinite(numericBalance) && numericBalance < 10) {
+      const lowBalanceThreshold = Number(process.env.DIDIPIFA_LOW_BALANCE_THRESHOLD_CNY) || 20;
+      if (Number.isFinite(numericBalance) && numericBalance < lowBalanceThreshold) {
         void notifySupplierInsufficientBalance({
           supplierCode: "didipifa",
           supplierName: "滴滴批发网",
           availableBalance: balance.balance,
           currency: balance.currency || "CNY",
-          reason: "LOW_BALANCE_THRESHOLD (< 10 CNY)",
+          reason: `LOW_BALANCE_THRESHOLD (< ${lowBalanceThreshold} CNY)`,
         });
       }
 

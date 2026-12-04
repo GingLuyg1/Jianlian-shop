@@ -245,6 +245,29 @@ export async function fulfillDidipifaOrderWithSupabase(
           supplierUnitPrice: unitPrice,
         });
         summary.fulfilled += 1;
+
+        // Post-purchase low-balance alert (< ¥20 default), non-blocking so delivery never stalls
+        const lowBalanceThreshold = Number(process.env.DIDIPIFA_LOW_BALANCE_THRESHOLD_CNY) || 20;
+        void client
+          .getBalance()
+          .then((bal) => {
+            const numericBalance = Number(bal.balance);
+            if (Number.isFinite(numericBalance) && numericBalance < lowBalanceThreshold) {
+              return notifySupplierInsufficientBalance({
+                supplierCode: "didipifa",
+                supplierName: "滴滴批发网",
+                availableBalance: bal.balance,
+                currency: bal.currency || "CNY",
+                orderId,
+                orderItemId,
+                productId: String(goodsId),
+                reason: `LOW_BALANCE_THRESHOLD (< ${lowBalanceThreshold} CNY)`,
+              });
+            }
+          })
+          .catch(() => {
+            // Non-fatal: balance alert check must never impact fulfilled delivery
+          });
       } else {
         await recordOutcome({
           state: "UNCERTAIN",

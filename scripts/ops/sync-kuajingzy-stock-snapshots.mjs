@@ -198,19 +198,58 @@ async function main() {
     );
   }
 
-  // Also refresh parent products.stock to match summed SKU stocks
-  const prodEntries = Array.from(productStockAgg.entries());
+  // Also refresh parent products.stock & active/sold_out status across ALL non-inactive SKUs
+  const touchedProductIds = Array.from(productStockAgg.keys());
   let prodUpdated = 0;
-  for (let i = 0; i < prodEntries.length; i += concurrency) {
-    const chunk = prodEntries.slice(i, i + concurrency);
+  let prodRestoredActive = 0;
+  let prodMarkedSoldOut = 0;
+  for (let i = 0; i < touchedProductIds.length; i += concurrency) {
+    const chunk = touchedProductIds.slice(i, i + concurrency);
     await Promise.all(
-      chunk.map(async ([productId, totalStock]) => {
+      chunk.map(async (productId) => {
+        const skuRes = await fetch(
+          `${SUPABASE_URL}/rest/v1/product_skus?product_id=eq.${productId}&select=stock,status`,
+          { headers: sbHeaders }
+        );
+        if (!skuRes.ok) return;
+        const prodSkus = await skuRes.json();
+        const totalStock = (Array.isArray(prodSkus) ? prodSkus : []).reduce((acc, row) => {
+          if (row.status === "inactive" || row.status === "draft") return acc;
+          return acc + (Number.isFinite(Number(row.stock)) ? Math.max(0, Math.trunc(Number(row.stock))) : 0);
+        }, 0);
         const res = await fetch(`${SUPABASE_URL}/rest/v1/products?id=eq.${productId}`, {
           method: "PATCH",
           headers: sbHeaders,
           body: JSON.stringify({ stock: totalStock }),
         });
         if (res.ok) prodUpdated++;
+        if (totalStock > 0) {
+          const r2 = await fetch(
+            `${SUPABASE_URL}/rest/v1/products?id=eq.${productId}&status=eq.sold_out`,
+            {
+              method: "PATCH",
+              headers: { ...sbHeaders, Prefer: "return=representation" },
+              body: JSON.stringify({ status: "active" }),
+            }
+          );
+          if (r2.ok) {
+            const arr = await r2.json().catch(() => []);
+            if (Array.isArray(arr) && arr.length > 0) prodRestoredActive += arr.length;
+          }
+        } else {
+          const r3 = await fetch(
+            `${SUPABASE_URL}/rest/v1/products?id=eq.${productId}&status=eq.active`,
+            {
+              method: "PATCH",
+              headers: { ...sbHeaders, Prefer: "return=representation" },
+              body: JSON.stringify({ status: "sold_out" }),
+            }
+          );
+          if (r3.ok) {
+            const arr = await r3.json().catch(() => []);
+            if (Array.isArray(arr) && arr.length > 0) prodMarkedSoldOut += arr.length;
+          }
+        }
       })
     );
   }
@@ -228,6 +267,8 @@ async function main() {
         OUT_OF_STOCK: outOfStockCount,
         MISSING_IN_CATALOG: missingInCatalog,
         PRODUCTS_STOCK_UPDATED: prodUpdated,
+        PRODUCTS_RESTORED_ACTIVE: prodRestoredActive,
+        PRODUCTS_MARKED_SOLD_OUT: prodMarkedSoldOut,
         SYNCED_AT: syncedAt,
         ELAPSED_MS: Date.now() - startedAt,
       },
