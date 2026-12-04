@@ -12,7 +12,12 @@ test("supplier operations UI uses existing admin APIs without changing fulfillme
   const supplierPage = file("app/admin/suppliers/page.tsx");
   const supplierWorkspace = file("components/admin/suppliers/AdminSuppliersWorkspace.tsx");
   const bindingSheet = file("components/admin/suppliers/AdminSupplierBindingSheet.tsx");
-  const products = file("app/admin/products/page.tsx");
+  const products = [
+    file("app/admin/products/page.tsx"),
+    file("hooks/admin/useAdminProducts.ts"),
+    file("components/admin/products/AdminProductTable.tsx"),
+    file("components/admin/products/AdminProductDialogs.tsx"),
+  ].join("\n");
   const uiRegistry = file("components/admin/suppliers/supplier-ui-registry.ts");
   const bindingRoute = file("app/api/admin/suppliers/daju/bindings/[productId]/route.ts");
   const browserSources = [supplierPage, supplierWorkspace, bindingSheet, uiRegistry].join("\n");

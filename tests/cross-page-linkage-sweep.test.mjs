@@ -34,7 +34,10 @@ test("[Linkage-3/4/5] dashboard summary aligns payment exceptions, callback/reco
   assert.match(summary, /from\("product_skus"\)[\s\S]*?\.eq\("status", "active"\)/);
   assert.match(summary, /activeSkuStockByProduct/);
 
-  const productsPage = readText("app/admin/products/page.tsx");
+  const productsPage = [
+    readText("app/admin/products/page.tsx"),
+    readText("hooks/admin/useAdminProducts.ts"),
+  ].join("\n");
   assert.match(productsPage, /nextStock === "low" \? "low_stock" : nextStock/);
 });
 

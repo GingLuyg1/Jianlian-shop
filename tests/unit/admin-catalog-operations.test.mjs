@@ -220,7 +220,13 @@ test("fulfillment health filter is server-side, filter-before-pagination and use
 
 test("API uses bounded batch SKU reads and the UI keeps filters in URL state", () => {
   const route = file("app/api/admin/catalog/products/route.ts");
-  const page = file("app/admin/products/page.tsx");
+  const page = [
+    file("app/admin/products/page.tsx"),
+    file("hooks/admin/useAdminProducts.ts"),
+    file("components/admin/products/AdminProductFilterBar.tsx"),
+    file("components/admin/products/AdminProductTable.tsx"),
+    file("components/admin/products/AdminProductDialogs.tsx"),
+  ].join("\n");
   assert.match(route, /SKU_PRODUCT_BATCH_SIZE/);
   assert.match(route, /\.from\("product_skus"\)/);
   assert.match(route, /Promise\.all\(\s*batches\.map/);

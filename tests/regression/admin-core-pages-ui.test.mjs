@@ -8,7 +8,13 @@ function file(path) {
 }
 
 test("admin core operations pages share shell and state components without changing data contracts", () => {
-  const products = file("app/admin/products/page.tsx");
+  const products = [
+    file("app/admin/products/page.tsx"),
+    file("hooks/admin/useAdminProducts.ts"),
+    file("components/admin/products/AdminProductFilterBar.tsx"),
+    file("components/admin/products/AdminProductTable.tsx"),
+    file("components/admin/products/AdminProductDialogs.tsx"),
+  ].join("\n");
   const inventory = file("app/admin/inventory/page.tsx");
   const orders = file("app/admin/orders/page.tsx");
 

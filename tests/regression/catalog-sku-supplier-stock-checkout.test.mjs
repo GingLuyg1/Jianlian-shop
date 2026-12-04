@@ -7,7 +7,12 @@ const root = process.cwd();
 const file = (name) => fs.readFileSync(path.join(root, name), "utf8");
 
 test("admin product edit exposes database SKU management and existing supplier binding", () => {
-  const page = file("app/admin/products/page.tsx");
+  const page = [
+    file("app/admin/products/page.tsx"),
+    file("hooks/admin/useAdminProducts.ts"),
+    file("components/admin/products/AdminProductTable.tsx"),
+    file("components/admin/products/AdminProductDialogs.tsx"),
+  ].join("\n");
   const manager = file("components/admin/products/AdminProductSkuManager.tsx");
   assert.match(page, /AdminProductSkuManager/);
   assert.match(manager, /ensureTrailingEmptySkuRow/);

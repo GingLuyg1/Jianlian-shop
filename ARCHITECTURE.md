@@ -40,6 +40,11 @@
   - 充值收银台与订单收银台页面：`components/payment/RechargePaymentPage.tsx`、`components/payment/OrderPaymentPage.tsx`
   - 链上支付面板、二维码与辅助函数：`components/payment/Bep20PaymentPanel.tsx`、`PaymentQrWidgets.tsx`、`payment-helpers.ts`
 
-## 4. 剩余待拆分的超大单文件
+- **管理后台商品管理 (`app/admin/products/page.tsx`, 361 行 — 纯编排层)**
+  - 商品/分类列表筛选、表单校验、保存与供应商同步 Hook：`hooks/admin/useAdminProducts.ts`
+  - 辅助类型与交付模式工具：`components/admin/products/admin-products-helpers.ts`
+  - 筛选栏、商品表格与商品/分类弹窗：`AdminProductFilterBar.tsx`、`AdminProductTable.tsx`、`AdminProductDialogs.tsx`
 
-`app/admin/products/page.tsx`（2,488 行）
+## 4. 拆分进度
+
+前 4 个核心超大单文件（`app/checkout/page.tsx`、`app/admin/page.tsx`、`app/payment/page.tsx`、`app/admin/products/page.tsx`）已全部无损拆分至 500 行以内。
