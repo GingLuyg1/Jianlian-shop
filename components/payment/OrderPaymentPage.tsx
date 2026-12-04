@@ -435,7 +435,7 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-slate-500">当前状态</span>
                     <span className="rounded-full bg-orange-50 px-2.5 py-0.5 font-semibold text-[#c85e22]">
-                      {getPaymentStatusLabel(order.payment_status)}
+                      {switchingChain ? "切换网络中…" : getPaymentStatusLabel(order.payment_status)}
                     </span>
                   </div>
                 </div>

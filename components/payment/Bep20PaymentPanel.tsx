@@ -430,94 +430,98 @@ export function Bep20PaymentPanel({
               查看币安买币与提现教程 →
             </Link>
           </div>
-        </div>
-        </div>
-      ) : null}
 
-      {/* 5. 高级补单 / TxHash 核验区（紧凑单行，展开仍保持一页屏） */}
-      {canSubmitTxHash ? (
-        <details open={!isTrc20} className="rounded-2xl border border-slate-200/80 bg-white px-3.5 py-2.5 text-xs">
-          <summary className="cursor-pointer select-none font-semibold text-slate-600">
-            {isTrc20
-              ? "已转账超过 3 分钟未自动识别？点击展开手动提交 TxHash 加速核验"
-              : "转账完成后请粘贴交易哈希（TxHash）提交链上核验"}
-          </summary>
-          <div className="mt-2 space-y-1.5">
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <input
-                value={txHash}
-                onChange={(event) => onTxHashChange(event.target.value)}
-                placeholder={isTrc20 ? "粘贴 64 位 TRON 交易哈希（不含 0x）" : "粘贴 0x 开头的 66 位 BSC 交易哈希"}
-                className="h-8 min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 font-mono text-xs outline-none focus:border-[#df7334]"
-              />
-              <div className="flex gap-1.5">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-8 shrink-0 rounded-xl px-2.5 text-xs"
-                  onClick={async () => {
-                    try {
-                      const text = (await navigator.clipboard.readText()).trim();
-                      if (text) { onTxHashChange(text); toast.success("已粘贴交易哈希"); }
-                    } catch {
-                      toast.error("无法读取剪贴板，请手动粘贴");
-                    }
-                  }}
-                >
-                  <ClipboardPaste className="mr-1 h-3.5 w-3.5" />
-                  粘贴
-                </Button>
-                <Button
-                  type="button"
-                  onClick={onVerify}
-                  disabled={!txHashValid || verifying}
-                  className="h-9 shrink-0 rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800"
-                >
-                  {verifying ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
-                  提交链上校验
-                </Button>
-              </div>
-            </div>
-            {txHash && !txHashValid ? (
-              <div className="text-xs text-red-600">
+          {/* 5. 高级补单 / TxHash 核验区（紧凑单行，展开仍保持一页屏） */}
+          {canSubmitTxHash ? (
+            <details open={!isTrc20} className="rounded-2xl border border-slate-200/80 bg-white px-3.5 py-2.5 text-xs">
+              <summary className="cursor-pointer select-none font-semibold text-slate-600">
                 {isTrc20
-                  ? "请输入合法的 64 位十六进制 TRON TxHash（不含 0x 前缀）。"
-                  : "请输入合法的 0x 开头 64 位十六进制 TxHash。"}
+                  ? "已转账超过 3 分钟未自动识别？点击展开手动提交 TxHash 加速核验"
+                  : "转账完成后请粘贴交易哈希（TxHash）提交链上核验"}
+              </summary>
+              <div className="mt-2 space-y-1.5">
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    value={txHash}
+                    onChange={(event) => onTxHashChange(event.target.value)}
+                    placeholder={isTrc20 ? "粘贴 64 位 TRON 交易哈希（不含 0x）" : "粘贴 0x 开头的 66 位 BSC 交易哈希"}
+                    className="h-8 min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 font-mono text-xs outline-none focus:border-[#df7334]"
+                  />
+                  <div className="flex gap-1.5">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-8 shrink-0 rounded-xl px-2.5 text-xs"
+                      onClick={async () => {
+                        try {
+                          const text = (await navigator.clipboard.readText()).trim();
+                          if (text) { onTxHashChange(text); toast.success("已粘贴交易哈希"); }
+                        } catch {
+                          toast.error("无法读取剪贴板，请手动粘贴");
+                        }
+                      }}
+                    >
+                      <ClipboardPaste className="mr-1 h-3.5 w-3.5" />
+                      粘贴
+                    </Button>
+                    <Button
+                      type="button"
+                      onClick={onVerify}
+                      disabled={!txHashValid || verifying}
+                      className="h-9 shrink-0 rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800"
+                    >
+                      {verifying ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
+                      提交链上校验
+                    </Button>
+                  </div>
+                </div>
+                {txHash && !txHashValid ? (
+                  <div className="text-xs text-red-600">
+                    {isTrc20
+                      ? "请输入合法的 64 位十六进制 TRON TxHash（不含 0x 前缀）。"
+                      : "请输入合法的 0x 开头 64 位十六进制 TxHash。"}
+                  </div>
+                ) : null}
               </div>
-            ) : null}
-          </div>
-        </details>
+            </details>
+          ) : null}
+        </div>
+        </div>
       ) : null}
 
       {session.message && !isReviewPending && normalizedPaymentStatus !== "paid" ? (
         <div className="rounded-xl border border-slate-200/80 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">{session.message}</div>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-2">
-        {session.canRenewPaymentSession ? (
-          <Button type="button" size="sm" variant="outline" className="rounded-xl text-xs" onClick={onCreate} disabled={loading}>
-            <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
-            重新生成支付单
-          </Button>
-        ) : null}
-        {timingVisibility.hasSubmittedTxHash ? (
-          <Button asChild type="button" size="sm" variant="outline" className="rounded-xl text-xs">
-            <a
-              href={
-                isTrc20
-                  ? `https://tronscan.org/#/transaction/${session.submittedTxHash}`
-                  : `https://bscscan.com/tx/${session.submittedTxHash}`
-              }
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
-              查看链上交易
-            </a>
-          </Button>
-        ) : null}
-        <Badge variant="outline" className="rounded-full text-[11px]">{getBep20SessionStatusText(session)}</Badge>
-      </div>
+      {session.canRenewPaymentSession || timingVisibility.hasSubmittedTxHash || session.status !== "waiting_payment" ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {session.canRenewPaymentSession ? (
+            <Button type="button" size="sm" variant="outline" className="rounded-xl text-xs" onClick={onCreate} disabled={loading}>
+              <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+              重新生成支付单
+            </Button>
+          ) : null}
+          {timingVisibility.hasSubmittedTxHash ? (
+            <Button asChild type="button" size="sm" variant="outline" className="rounded-xl text-xs">
+              <a
+                href={
+                  isTrc20
+                    ? `https://tronscan.org/#/transaction/${session.submittedTxHash}`
+                    : `https://bscscan.com/tx/${session.submittedTxHash}`
+                }
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
+                查看链上交易
+              </a>
+            </Button>
+          ) : null}
+          {session.status !== "waiting_payment" ? (
+            <Badge variant="outline" className="rounded-full text-[11px]">{getBep20SessionStatusText(session)}</Badge>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

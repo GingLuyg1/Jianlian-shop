@@ -64,6 +64,14 @@ test("USDT recharge & order chain-switching suppresses stale poll expired flashe
   assert.match(src, /toast\.dismiss\(USDT_SWITCH_TOAST_ID\)/);
 });
 
+test("order switch-usdt-chain closes previous payment_sessions before target creation and rolls back on failure", () => {
+  const routeSrc = read("app/api/orders/[orderNo]/switch-usdt-chain/route.ts");
+  const closePos = routeSrc.indexOf("closedOldPaymentSessionIds =");
+  const createPos = routeSrc.indexOf("createTrc20PaymentSession(orderNo");
+  assert.ok(closePos > 0 && createPos > closePos, "previous payment_sessions must be closed BEFORE creating target chain session to satisfy payment_sessions_active_business_unique");
+  assert.match(routeSrc, /closedOldPaymentSessionIds\.length > 0[\s\S]*status:\s*"pending",\s*closed_at:\s*null/);
+});
+
 test("admin orders API uses service-role client so order_deliveries.delivery_note never hits permission denied", () => {
   const routeSrc = read("app/api/admin/orders/route.ts");
   assert.match(routeSrc, /getSupabaseServiceRoleClient/);

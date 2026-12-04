@@ -148,6 +148,7 @@ export async function POST(
   const previousChain = order.payment_method as UsdtChainCode;
   let switchedOrderMethod = false;
   let expiredOldChainSessionIds: string[] = [];
+  let closedOldPaymentSessionIds: string[] = [];
 
   if (previousChain !== targetChain) {
     const nowIso = new Date().toISOString();
@@ -173,6 +174,38 @@ export async function POST(
       expiredOldChainSessionIds = waitingIds;
     }
 
+    // Must close active payment_sessions for previousChain BEFORE creating the target session,
+    // because payment_sessions_active_business_unique enforces at most one pending/processing
+    // session per (business_type, business_id) across all channels.
+    const { data: closedPsRows, error: closePsErr } = await service
+      .from("payment_sessions")
+      .update({
+        status: "closed",
+        closed_at: nowIso,
+        last_error: `switched_to_${targetChain}`,
+        updated_at: nowIso,
+      })
+      .eq("business_type", "order")
+      .eq("business_id", order.id)
+      .eq("channel_code", previousChain)
+      .in("status", ["pending", "processing"])
+      .select("id");
+
+    if (closePsErr) {
+      if (expiredOldChainSessionIds.length > 0) {
+        await service
+          .from("chain_payment_sessions")
+          .update({ status: "waiting_payment", failure_reason: null, updated_at: new Date().toISOString() })
+          .in("id", expiredOldChainSessionIds)
+          .eq("status", "expired")
+          .eq("failure_reason", `switched_to_${targetChain}`);
+      }
+      return NextResponse.json({ error: "释放原支付会话失败，请重试" }, { status: 500 });
+    }
+    closedOldPaymentSessionIds = (closedPsRows ?? [])
+      .map((row: { id?: string }) => String(row.id ?? ""))
+      .filter(Boolean);
+
     const { data: updatedOrder, error: updOrderErr } = await service
       .from("orders")
       .update({
@@ -187,13 +220,22 @@ export async function POST(
       .maybeSingle();
 
     if (updOrderErr || !updatedOrder) {
+      const revertIso = new Date().toISOString();
       if (expiredOldChainSessionIds.length > 0) {
         await service
           .from("chain_payment_sessions")
-          .update({ status: "waiting_payment", failure_reason: null, updated_at: new Date().toISOString() })
+          .update({ status: "waiting_payment", failure_reason: null, updated_at: revertIso })
           .in("id", expiredOldChainSessionIds)
           .eq("status", "expired")
           .eq("failure_reason", `switched_to_${targetChain}`);
+      }
+      if (closedOldPaymentSessionIds.length > 0) {
+        await service
+          .from("payment_sessions")
+          .update({ status: "pending", closed_at: null, last_error: null, updated_at: revertIso })
+          .in("id", closedOldPaymentSessionIds)
+          .eq("status", "closed")
+          .eq("last_error", `switched_to_${targetChain}`);
       }
       return NextResponse.json({ error: "订单支付网络更新失败，请刷新后重试" }, { status: 409 });
     }
@@ -206,22 +248,9 @@ export async function POST(
         ? await createTrc20PaymentSession(orderNo, authData.user.id)
         : await createBep20PaymentSession(orderNo, authData.user.id);
 
-    // Close legacy active payment_sessions / order_payments for the old chain ONLY after the target session succeeds.
+    // Cancel legacy pending order_payments for the old chain ONLY after the target session succeeds.
     if (previousChain !== targetChain) {
       const cleanupIso = new Date().toISOString();
-      await service
-        .from("payment_sessions")
-        .update({
-          status: "closed",
-          closed_at: cleanupIso,
-          last_error: `switched_to_${targetChain}`,
-          updated_at: cleanupIso,
-        })
-        .eq("business_type", "order")
-        .eq("business_id", order.id)
-        .eq("channel_code", previousChain)
-        .in("status", ["pending", "processing", "waiting_payment", "created"]);
-
       await service
         .from("order_payments")
         .update({
@@ -265,6 +294,12 @@ export async function POST(
       session,
     });
   } catch (error) {
+    console.error("[Orders switch-usdt-chain] failed:", {
+      orderNo,
+      previousChain,
+      targetChain,
+      error: error instanceof Error ? error.message : String(error),
+    });
     // Compensate on target-chain creation failure (e.g. 503 amount slot exhausted) so the order stays usable on previousChain.
     if (switchedOrderMethod) {
       const rollbackIso = new Date().toISOString();
@@ -282,6 +317,14 @@ export async function POST(
           .in("id", expiredOldChainSessionIds)
           .eq("status", "expired")
           .eq("failure_reason", `switched_to_${targetChain}`);
+      }
+      if (closedOldPaymentSessionIds.length > 0) {
+        await service
+          .from("payment_sessions")
+          .update({ status: "pending", closed_at: null, last_error: null, updated_at: rollbackIso })
+          .in("id", closedOldPaymentSessionIds)
+          .eq("status", "closed")
+          .eq("last_error", `switched_to_${targetChain}`);
       }
     }
     const msg =
