@@ -27,8 +27,13 @@ test("[Linkage-2] sidebar pending-badges uses REFUND_ACTIVE_STATUSES (requested)
 
 test("[Linkage-3/4/5] dashboard summary aligns payment exceptions, callback/reconciliation predicates, and SKU effective_stock", () => {
   const summary = readText("app/api/admin/dashboard/summary/route.ts");
+  const schema = readText("lib/admin/dashboard-payment-schema.mjs");
+  const dashboardLoader = readText("components/admin/dashboard/admin-dashboard-loader.ts");
   assert.match(summary, /isDashboardPaymentCallbackException/);
-  assert.match(summary, /isDashboardPaymentReconciliationException/);
+  assert.match(summary, /countLatestReconciliationExceptions/);
+  assert.match(dashboardLoader, /countLatestReconciliationExceptions/);
+  assert.match(schema, /export function isDashboardPaymentReconciliationException[\s\S]*?RECONCILIATION_EXCEPTION_RESULTS/);
+  assert.match(schema, /export function countLatestReconciliationExceptions[\s\S]*?RECONCILIATION_EXCEPTION_RESULTS/);
   assert.match(summary, /from\("order_payments"\)[\s\S]*?\.not\("exception_type", "is", null\)/);
   assert.match(summary, /from\("account_recharges"\)[\s\S]*?\.not\("exception_type", "is", null\)/);
   assert.match(summary, /from\("product_skus"\)[\s\S]*?\.eq\("status", "active"\)/);
