@@ -100,8 +100,9 @@ export async function GET(request: Request) {
       (from, to) =>
         service
           .from("orders")
-          .select("id,total_amount,payment_method,payment_status,created_at")
+          .select("id,total_amount,payment_method,payment_status,status,created_at")
           .eq("payment_status", "paid")
+          .not("status", "in", "(cancelled,refunded)")
           .gte("created_at", startIso)
           .lte("created_at", endIso)
           .order("created_at", { ascending: false })

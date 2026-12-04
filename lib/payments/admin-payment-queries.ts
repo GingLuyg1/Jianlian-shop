@@ -82,6 +82,7 @@ export const adminRechargeSelect = `
   error_summary,
   user_note,
   admin_note,
+  expires_at,
   created_at,
   updated_at
 `;
@@ -165,6 +166,17 @@ export function normalizeRechargeRow(row: AnyRow): AdminPaymentRecord {
   const receivedAmount = numberValue(row.credited_amount ?? row.received_amount);
   const receivedCurrency = stringOrNull(row.currency);
 
+  const rawStatus = stringOrNull(row.status);
+  const expiresAtMs = typeof row.expires_at === "string" && row.expires_at ? Date.parse(row.expires_at) : NaN;
+  const isOverdueUnpaid =
+    (rawStatus === "pending" || rawStatus === "waiting_payment" || rawStatus === "created") &&
+    !row.paid_at &&
+    receivedAmount === 0 &&
+    !stringOrNull(row.transaction_reference ?? row.submitted_tx_hash ?? row.tx_hash) &&
+    Number.isFinite(expiresAtMs) &&
+    expiresAtMs + 60_000 < Date.now();
+  const effectiveStatus = isOverdueUnpaid ? "expired" : rawStatus;
+
   return {
     id: String(row.id ?? ""),
     source: "account_recharges",
@@ -184,8 +196,8 @@ export function normalizeRechargeRow(row: AnyRow): AdminPaymentRecord {
     received_amount: receivedAmount,
     received_currency: receivedCurrency,
     platform_net_amount: Math.max(receivedAmount - feeAmount, 0),
-    status: normalizeUnifiedPaymentStatus(row.status),
-    raw_status: stringOrNull(row.status),
+    status: normalizeUnifiedPaymentStatus(effectiveStatus),
+    raw_status: effectiveStatus,
     provider_trade_no: stringOrNull(row.provider_trade_no),
     payment_session_no: stringOrNull(row.payment_session_no ?? row.session_no),
     transaction_reference: stringOrNull(row.transaction_reference ?? row.submitted_tx_hash ?? row.tx_hash),

@@ -1,6 +1,7 @@
 ﻿import { NextResponse } from "next/server";
 
 import { getServerAdminContext } from "@/lib/auth/require-admin";
+import { expireOverduePaymentsAndRecharges } from "@/lib/payments/expire-stale-records";
 import {
   adminRechargeSelect,
   filterPaymentRecords,
@@ -11,6 +12,7 @@ import {
 } from "@/lib/payments/admin-payment-queries";
 import { requiresRechargeAdminAttention } from "@/lib/recharges/admin-attention";
 import { getShanghaiDayBoundsIso, POSTGREST_PAGE_SIZE, selectAllPaginated } from "@/lib/supabase/paginated-select";
+import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +45,10 @@ export async function GET(request: Request) {
   const ascending = filters.sort === "created_asc";
 
   try {
+    const service = getSupabaseServiceRoleClient();
+    if (service) {
+      await expireOverduePaymentsAndRecharges(service).catch(() => null);
+    }
     const result = await selectAllPaginated<Record<string, unknown>>(
       (from, to) => {
         let q = admin.supabase

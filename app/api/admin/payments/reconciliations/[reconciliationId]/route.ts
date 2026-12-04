@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 type RouteContext = { params: Promise<{ reconciliationId: string }> };
 
 const SELECT = "id,reconciliation_no,payment_session_id,business_type,business_id,channel_code,provider,local_status,provider_status,local_amount,provider_amount,currency,result,difference_type,error_code,error_message,checked_at,resolved_at,resolution,risk_level,provider_trade_no,local_trade_no,provider_summary,recovery_action,recovery_status,recovery_error,created_at,updated_at";
-const RESOLVABLE_RESULTS = new Set(["mismatched", "query_failed", "manual_review"]);
+const RESOLVABLE_RESULTS = new Set(["mismatched", "query_failed", "manual_review", "pending"]);
 
 export async function GET(request: Request, props: RouteContext) {
   const params = await props.params;
@@ -56,7 +56,7 @@ export async function PATCH(request: Request, props: RouteContext) {
 
     const { data: existing, error: readError } = await admin.supabase
       .from("payment_reconciliations")
-      .select("id,reconciliation_no,result,resolution")
+      .select("id,reconciliation_no,payment_session_id,result,resolution")
       .eq("id", params.reconciliationId)
       .maybeSingle();
     if (readError) throw readError;
@@ -65,6 +65,7 @@ export async function PATCH(request: Request, props: RouteContext) {
     }
 
     const currentResult = String((existing as { result?: string | null }).result ?? "");
+    const sessionId = (existing as { payment_session_id?: string | null }).payment_session_id ?? null;
     if (!RESOLVABLE_RESULTS.has(currentResult)) {
       return NextResponse.json({ error: "当前对账记录已处理或无需人工复核" }, { status: 409 });
     }
@@ -86,6 +87,23 @@ export async function PATCH(request: Request, props: RouteContext) {
       .maybeSingle();
 
     if (updateError) throw updateError;
+
+    // Also archive any older unresolved check attempts belonging to the same payment_session so they don't resurface in raw logs.
+    if (sessionId) {
+      await admin.supabase
+        .from("payment_reconciliations")
+        .update({
+          result: "resolved",
+          resolved_at: nowIso,
+          resolution: `[随最新对账归档] ${formattedResolution}`,
+          recovery_action: action === "ignore" ? "manual_ignore" : "manual_resolve",
+          recovery_status: "completed",
+          updated_at: nowIso,
+        })
+        .eq("payment_session_id", sessionId)
+        .neq("id", params.reconciliationId)
+        .in("result", ["mismatched", "query_failed", "manual_review", "pending"]);
+    }
     const reconciliation = updated
       ? normalizeReconciliationRows([updated as Record<string, unknown>])[0]
       : null;

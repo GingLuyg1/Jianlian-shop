@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 type RouteContext = { params: Promise<{ reconciliationId: string }> };
 
-const RECHECKABLE_RESULTS = new Set(["mismatched", "query_failed", "manual_review"]);
+const RECHECKABLE_RESULTS = new Set(["mismatched", "query_failed", "manual_review", "pending"]);
 
 function safeRecheckResult(result: Awaited<ReturnType<typeof runPaymentReconciliation>>) {
   return {

@@ -2,7 +2,7 @@
 import { statusLabel } from '@/lib/admin/display-labels';
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, ChevronDown, Eye, RefreshCcw, Search, Slash } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, Eye, Info, RefreshCcw, Search, Slash } from "lucide-react";
 import { toast } from "sonner";
 
 import AdminEmptyState from "@/components/admin/AdminEmptyState";
@@ -35,12 +35,12 @@ import { formatDateTime } from "@/lib/i18n/datetime";
 import { formatCurrency } from "@/lib/i18n/money";
 import { cn } from "@/lib/utils";
 
-type ListPayload = { reconciliations?: AdminPaymentReconciliation[]; count?: number; error?: string };
+type ListPayload = { reconciliations?: AdminPaymentReconciliation[]; count?: number; totalRawCount?: number; deduped?: boolean; error?: string };
 type DetailPayload = { reconciliation?: AdminPaymentReconciliation; error?: string };
 type Props = { attention: "all" | "failed"; onAttentionChange: (attention: "all" | "failed") => void };
 
 const PAGE_SIZE = 20;
-const ACTIONABLE_RESULTS = new Set(["mismatched", "query_failed", "manual_review"]);
+const ACTIONABLE_RESULTS = new Set(["mismatched", "query_failed", "manual_review", "pending"]);
 
 function formatMoney(value: number | null | undefined, currency = "CNY") {
   return formatCurrency(value, currency);
@@ -66,8 +66,10 @@ export default function AdminReconciliationPanel({ attention, onAttentionChange 
   const [count, setCount] = useState(0);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
-  const [result, setResult] = useState("all");
+  const [result, setResult] = useState(attention === "failed" ? "attention" : "all");
   const [differenceType, setDifferenceType] = useState("all");
+  const [dedupeMode, setDedupeMode] = useState<"latest" | "all">("latest");
+  const [totalRawCount, setTotalRawCount] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<AdminPaymentReconciliation | null>(null);
@@ -100,12 +102,14 @@ export default function AdminReconciliationPanel({ attention, onAttentionChange 
         search: debouncedSearch,
         result,
         differenceType,
+        dedupe: dedupeMode,
       });
       const response = await fetch(`/api/admin/payments/reconciliations?${params.toString()}`, { cache: "no-store" });
       const payload = (await response.json().catch(() => null)) as ListPayload | null;
       if (!response.ok) throw new Error(payload?.error ?? "对账记录加载失败");
       setRows(payload?.reconciliations ?? []);
       setCount(Number(payload?.count ?? 0));
+      setTotalRawCount(typeof payload?.totalRawCount === "number" ? payload.totalRawCount : null);
     } catch (loadError) {
       setRows([]);
       setCount(0);
@@ -113,7 +117,7 @@ export default function AdminReconciliationPanel({ attention, onAttentionChange 
     } finally {
       setLoading(false);
     }
-  }, [debouncedSearch, differenceType, page, result]);
+  }, [debouncedSearch, dedupeMode, differenceType, page, result]);
 
   useEffect(() => { loadRows(); }, [loadRows]);
 
@@ -192,57 +196,92 @@ export default function AdminReconciliationPanel({ attention, onAttentionChange 
 
   return (
     <>
-      <div className="grid shrink-0 gap-2 border-b px-4 py-3 min-[1200px]:grid-cols-[minmax(220px,1fr)_160px_190px_86px]">
+      <div className="flex shrink-0 items-start gap-2 border-b border-blue-100 bg-blue-50/60 px-4 py-2.5 text-xs text-slate-700">
+        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600" />
+        <div className="leading-relaxed">
+          <strong className="font-semibold text-slate-900">掉单排查专用工具：</strong>
+          仅当客户反馈「已付款但订单未发货 / 充值未到账」时，搜业务单号点「重新查询渠道」自动补单；平时无需操作。
+          {dedupeMode === "latest"
+            ? "当前已按业务单号合并，仅展示每单最新结果（已一致/已解决的早期失败记录已自动折叠）。"
+            : "当前正在查看全部原始历史检查流水。"}
+        </div>
+      </div>
+      <div className="grid shrink-0 gap-2 border-b px-4 py-3 min-[1200px]:grid-cols-[minmax(200px,1fr)_150px_150px_170px_80px]">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <Input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="对账编号 / 业务单号 / 渠道" className="h-9 pl-9" />
+          <Input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="业务单号（订单号/充值号） / 渠道" className="h-9 pl-9" />
         </div>
+        <select value={dedupeMode} onChange={(event) => { setDedupeMode(event.target.value === "all" ? "all" : "latest"); setPage(1); }} className="h-9 rounded-md border bg-white px-3 text-sm">
+          <option value="latest">每单最新状态</option>
+          <option value="all">全部历史流水</option>
+        </select>
         <select value={result} onChange={(event) => { const next = event.target.value; setResult(next); onAttentionChange(next === "attention" ? "failed" : "all"); setPage(1); }} className="h-9 rounded-md border bg-white px-3 text-sm">
           <option value="all">全部结果</option>
-          <option value="attention">仅异常结果</option>
+          <option value="attention">仅待处理异常</option>
           {RECONCILIATION_RESULTS.map((item) => <option key={item} value={item}>{getReconciliationResultLabel(item)}</option>)}
         </select>
         <select value={differenceType} onChange={(event) => { setDifferenceType(event.target.value); setPage(1); }} className="h-9 rounded-md border bg-white px-3 text-sm">
           <option value="all">全部差异类型</option>
           {RECONCILIATION_DIFFERENCE_TYPES.map((item) => <option key={item} value={item}>{getDifferenceTypeLabel(item)}</option>)}
         </select>
-        <Button variant="outline" size="sm" onClick={() => { setSearch(""); setResult("all"); onAttentionChange("all"); setDifferenceType("all"); setPage(1); }}>重置</Button>
+        <Button variant="outline" size="sm" onClick={() => { setSearch(""); setDedupeMode("latest"); setResult("all"); onAttentionChange("all"); setDifferenceType("all"); setPage(1); }}>重置</Button>
       </div>
       {error ? (
         <div className="min-h-0 flex-1 p-4"><AdminErrorState description={error} onRetry={loadRows} /></div>
       ) : (
         <div className="min-h-0 flex-1 overflow-auto">
-          <table className="w-full min-w-[1440px] table-fixed text-sm">
+          <table className="w-full min-w-[1160px] table-fixed text-sm">
             <colgroup>
-              <col className="w-[180px]" /><col className="w-[150px]" /><col className="w-[160px]" />
-              <col className="w-[110px]" /><col className="w-[110px]" /><col className="w-[110px]" />
-              <col className="w-[120px]" /><col className="w-[120px]" /><col className="w-[180px]" />
-              <col className="w-[115px]" /><col className="w-[150px]" /><col className="w-[110px]" />
+              <col className="w-[230px]" /><col className="w-[110px]" /><col className="w-[180px]" />
+              <col className="w-[150px]" /><col className="w-[155px]" /><col className="w-[110px]" />
+              <col className="w-[155px]" /><col className="w-[105px]" />
             </colgroup>
             <thead className="sticky top-0 z-10 bg-slate-50 text-xs text-slate-500">
               <tr className="border-b">
-                <Th>对账编号</Th><Th>支付会话</Th><Th>业务单号</Th><Th>渠道</Th><Th>本地状态</Th><Th>渠道状态</Th>
-                <Th>本地金额</Th><Th>渠道金额</Th><Th>差异类型</Th><Th>结果</Th><Th>检查时间</Th><Th className="text-right">操作</Th>
+                <Th>业务单号（订单 / 充值）</Th><Th>支付渠道</Th><Th>状态对比（本地 → 渠道）</Th>
+                <Th>金额（本地 / 渠道）</Th><Th>差异类型</Th><Th>最新结果</Th><Th>最近检查时间</Th><Th className="text-right">操作</Th>
               </tr>
             </thead>
             <tbody>
-              {loading ? Array.from({ length: 8 }).map((_, index) => <tr key={index} className="border-b"><td colSpan={12} className="px-4 py-3 text-slate-400">正在加载对账记录...</td></tr>) : null}
+              {loading ? Array.from({ length: 8 }).map((_, index) => <tr key={index} className="border-b"><td colSpan={8} className="px-4 py-3 text-slate-400">正在加载对账记录...</td></tr>) : null}
               {!loading && rows.length ? rows.map((row) => {
                 const canRecheck = Boolean(row.provider) && recheckingId !== row.id && ACTIONABLE_RESULTS.has(row.result);
                 const canResolve = ACTIONABLE_RESULTS.has(row.result);
+                const displayBizNo = row.business_no || row.business_id || "—";
                 return (
                 <tr key={row.id} className="border-b hover:bg-slate-50">
-                  <Td mono>{row.reconciliation_no}</Td>
-                  <Td mono>{row.payment_session_id ?? "—"}</Td>
-                  <Td mono>{row.business_id ?? "—"}</Td>
-                  <Td>{row.channel_code ? statusLabel(row.channel_code) : "—"}</Td>
-                  <Td>{statusLabel(row.local_status)}</Td>
-                  <Td>{statusLabel(row.provider_status)}</Td>
-                  <Td>{formatMoney(row.local_amount, row.currency)}</Td>
-                  <Td>{row.provider_amount === null ? "—" : formatMoney(row.provider_amount, row.currency)}</Td>
-                  <Td><span className={cn(row.risk_level === "high" && "text-red-600")}>{getDifferenceTypeLabel(row.difference_type)}</span></Td>
+                  <Td>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className={cn("shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium", row.business_type === "recharge" ? "bg-indigo-50 text-indigo-700" : "bg-slate-100 text-slate-700")}>
+                        {row.business_type === "recharge" ? "充值" : "订单"}
+                      </span>
+                      <span className="truncate font-mono text-xs text-slate-900" title={displayBizNo}>{displayBizNo}</span>
+                    </div>
+                    <div className="mt-0.5 flex items-center gap-2 text-[11px] text-slate-400">
+                      {row.attempt_count && row.attempt_count > 1 ? <span>共检查 {row.attempt_count} 次</span> : null}
+                      {row.session_status ? <span>实时会话：{statusLabel(row.session_status)}</span> : null}
+                    </div>
+                  </Td>
+                  <Td>
+                    <div>{row.channel_code ? statusLabel(row.channel_code) : "—"}</div>
+                    {row.provider ? <div className="text-[11px] text-slate-400">{statusLabel(row.provider)}</div> : null}
+                  </Td>
+                  <Td>
+                    <div className="text-xs">
+                      <span>{statusLabel(row.local_status)}</span>
+                      <span className="mx-1 text-slate-400">→</span>
+                      <span className="font-medium text-slate-900">{statusLabel(row.provider_status)}</span>
+                    </div>
+                  </Td>
+                  <Td>
+                    <div className="tabular-nums text-xs font-medium text-slate-900">{formatMoney(row.local_amount, row.currency)}</div>
+                    <div className="tabular-nums text-[11px] text-slate-400">
+                      渠道：{row.provider_amount === null ? "—" : formatMoney(row.provider_amount, row.currency)}
+                    </div>
+                  </Td>
+                  <Td><span className={cn("text-xs", row.risk_level === "high" && "font-medium text-red-600")}>{getDifferenceTypeLabel(row.difference_type)}</span></Td>
                   <Td><Badge variant="outline" className={getReconciliationResultClass(row.result)}>{getReconciliationResultLabel(row.result)}</Badge></Td>
-                  <Td>{formatDate(row.checked_at)}</Td>
+                  <Td className="text-xs text-slate-500">{formatDate(row.checked_at)}</Td>
                   <Td className="text-right">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
@@ -256,13 +295,12 @@ export default function AdminReconciliationPanel({ attention, onAttentionChange 
                           <Eye className="mr-2 h-3.5 w-3.5" />
                           查看详情
                         </DropdownMenuItem>
-                        <DropdownMenuItem
-                          disabled={!canRecheck}
-                          onClick={() => setPendingRecheck(row)}
-                        >
-                          <RefreshCcw className="mr-2 h-3.5 w-3.5" />
-                          {recheckingId === row.id ? "重查中..." : "重新查询渠道"}
-                        </DropdownMenuItem>
+                        {canRecheck ? (
+                          <DropdownMenuItem onClick={() => setPendingRecheck(row)}>
+                            <RefreshCcw className="mr-2 h-3.5 w-3.5" />
+                            {recheckingId === row.id ? "重查中..." : "重新查询渠道"}
+                          </DropdownMenuItem>
+                        ) : null}
                         {canResolve ? (
                           <>
                             <DropdownMenuSeparator />
@@ -288,13 +326,15 @@ export default function AdminReconciliationPanel({ attention, onAttentionChange 
                 </tr>
                 );
               }) : null}
-              {!loading && !rows.length ? <tr><td colSpan={12} className="h-[360px] px-4"><AdminEmptyState title="暂无对账记录" description="尚未执行支付对账任务，或当前筛选条件下没有记录。" className="min-h-full" /></td></tr> : null}
+              {!loading && !rows.length ? <tr><td colSpan={8} className="h-[320px] px-4"><AdminEmptyState title={result === "attention" ? "当前没有待处理异常" : "暂无对账记录"} description={result === "attention" ? "所有已核查订单均已一致或完成处理，无需人工干预。" : "尚未执行支付对账任务，或当前筛选条件下没有记录。"} className="min-h-full" /></td></tr> : null}
             </tbody>
           </table>
         </div>
       )}
       <div className="flex h-12 shrink-0 items-center justify-between border-t px-4 text-sm text-slate-500">
-        <span>共 {count} 条记录，每页 {PAGE_SIZE} 条</span>
+        <span>
+          共 {count} 笔{dedupeMode === "latest" && totalRawCount && totalRawCount > count ? `（已合并 ${totalRawCount} 条原始检查日志）` : ""}，每页 {PAGE_SIZE} 条
+        </span>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>上一页</Button>
           <span>第 {page} / {totalPages} 页</span>

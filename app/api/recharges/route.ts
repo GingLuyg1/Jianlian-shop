@@ -31,6 +31,7 @@ import {
 } from "@/lib/payments/recharge-rate.mjs";
 import { loadCurrentRechargeDailyRate } from "@/lib/payments/recharge-rate-service";
 import { createAccountRechargeExpiryWindow } from "@/lib/payments/account-recharge-expiry.mjs";
+import { expireOverduePaymentsAndRecharges } from "@/lib/payments/expire-stale-records";
 import { expireOverdueLiuhaoyiRecharges } from "@/lib/payments/recharge-expiry-service";
 import {
   classifyPublicRechargeAmountRange,
@@ -81,7 +82,10 @@ export async function GET(request: Request) {
 
   try {
     const service = getSupabaseServiceRoleClient();
-    if (service) await expireOverdueLiuhaoyiRecharges(service, { userId: context.user.id });
+    if (service) {
+      await expireOverdueLiuhaoyiRecharges(service, { userId: context.user.id });
+      await expireOverduePaymentsAndRecharges(service, { userId: context.user.id }).catch(() => null);
+    }
     let query = context.supabase
       .from("account_recharges")
       .select(rechargeSelect, { count: "exact" })

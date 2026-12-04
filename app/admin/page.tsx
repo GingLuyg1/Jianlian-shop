@@ -79,6 +79,7 @@ import {
   DASHBOARD_PAYMENT_CALLBACKS_SELECT,
   DASHBOARD_PAYMENT_CHANNELS_SELECT,
   DASHBOARD_PAYMENT_RECONCILIATIONS_SELECT,
+  countLatestReconciliationExceptions,
   isDashboardPaymentCallbackException,
   isDashboardPaymentReconciliationException,
   normalizeDashboardPaymentCallback,
@@ -367,6 +368,12 @@ function isRechargeSucceeded(status: string | null | undefined) {
   return normalized === "paid" || normalized === "succeeded" || normalized === "success" || normalized === "completed";
 }
 
+function isEffectivePaidOrder(order: { payment_status?: string | null; status?: string | null }): boolean {
+  if (order.payment_status !== "paid") return false;
+  const st = String(order.status ?? "").trim().toLowerCase();
+  return st !== "cancelled" && st !== "refunded";
+}
+
 function makeTrend(
   days: number,
   orders: DashboardOrder[] | null,
@@ -375,7 +382,7 @@ function makeTrend(
   users: Array<{ created_at?: string | null }> | null,
 ) {
   const base = createEmptyTrend(days);
-  const paidOrders = orders ? orders.filter((order) => order.payment_status === "paid") : null;
+  const paidOrders = orders ? orders.filter(isEffectivePaidOrder) : null;
   const paidRecharges = recharges ? recharges.filter((row) => isRechargeSucceeded(row.status)) : null;
   const orderAmount = aggregateByDate(paidOrders, days, (row) => row.paid_at as string | undefined, (row) => safeNumber(row.total_amount));
   const orderCount = aggregateByDate(orders, days, (row) => row.created_at, () => 1);
@@ -525,8 +532,11 @@ async function loadDashboardData(sinceDate?: Date, options?: { skipReadiness?: b
   const callbacks = callbackResult.status === "fulfilled" && !callbackResult.value.error
     ? ((callbackResult.value.data ?? []) as unknown as Array<Record<string, unknown>>).map(normalizeDashboardPaymentCallback)
     : null;
-  const reconciliations = reconciliationResult.status === "fulfilled" && !reconciliationResult.value.error
-    ? ((reconciliationResult.value.data ?? []) as unknown as Array<Record<string, unknown>>).map(normalizeDashboardPaymentReconciliation)
+  const rawReconciliations = reconciliationResult.status === "fulfilled" && !reconciliationResult.value.error
+    ? ((reconciliationResult.value.data ?? []) as Array<Record<string, unknown>>)
+    : null;
+  const reconciliations = rawReconciliations
+    ? rawReconciliations.map(normalizeDashboardPaymentReconciliation)
     : null;
   const deliveries = deliveriesResult.status === "fulfilled" && !deliveriesResult.value.error
     ? ((deliveriesResult.value.data ?? []) as Array<Record<string, unknown>>)
@@ -552,12 +562,12 @@ async function loadDashboardData(sinceDate?: Date, options?: { skipReadiness?: b
   const yesterdayUsers = users ? users.filter((row) => row.created_at && new Date(row.created_at) >= yesterday && new Date(row.created_at) < today) : null;
   const weekUsers = users ? users.filter((row) => row.created_at && new Date(row.created_at) >= weekAgo) : null;
 
-  const todayPayAmount = sumRows(todayOrders, (order) => order.payment_status === "paid", (order) => safeNumber(order.total_amount));
-  const yesterdayPayAmount = sumRows(yesterdayOrders, (order) => order.payment_status === "paid", (order) => safeNumber(order.total_amount));
+  const todayPayAmount = sumRows(todayOrders, isEffectivePaidOrder, (order) => safeNumber(order.total_amount));
+  const yesterdayPayAmount = sumRows(yesterdayOrders, isEffectivePaidOrder, (order) => safeNumber(order.total_amount));
   const todayRechargeAmount = sumRows(todayRecharges, (row) => isRechargeSucceeded(row.status), (row) => safeNumber(row.credited_amount ?? row.amount ?? row.requested_amount));
   const yesterdayRechargeAmount = sumRows(yesterdayRecharges, (row) => isRechargeSucceeded(row.status), (row) => safeNumber(row.credited_amount ?? row.amount ?? row.requested_amount));
-  const todayPaidOrders = countRows(todayOrders, (order) => order.payment_status === "paid");
-  const yesterdayPaidOrders = countRows(yesterdayOrders, (order) => order.payment_status === "paid");
+  const todayPaidOrders = countRows(todayOrders, isEffectivePaidOrder);
+  const yesterdayPaidOrders = countRows(yesterdayOrders, isEffectivePaidOrder);
 
   const todayVisitKey = formatBusinessDateKey(today);
   const yesterdayVisitKey = formatBusinessDateKey(yesterday);
@@ -592,7 +602,7 @@ async function loadDashboardData(sinceDate?: Date, options?: { skipReadiness?: b
     };
   });
 
-  const paidOrderIds = new Set((orders ?? []).filter((order) => order.payment_status === "paid").map((order) => order.id));
+  const paidOrderIds = new Set((orders ?? []).filter(isEffectivePaidOrder).map((order) => order.id));
   const orderItemRowsResult =
     orderItemsResult.status === "fulfilled"
       ? orderItemsResult.value
@@ -805,7 +815,7 @@ async function loadDashboardData(sinceDate?: Date, options?: { skipReadiness?: b
       { label: "自动发货失败", value: deliveries ? countDistinctDeliveryAttentionOrders(deliveries, isAutoDeliveryFailed) : null, href: "/admin/orders?attention=auto_delivery_failed" },
       { label: "库存不足订单", value: deliveries ? countDistinctDeliveryAttentionOrders(deliveries, isInventoryShortageDelivery) : null, href: "/admin/orders?attention=inventory_shortage" },
       { label: "支付回调失败", value: callbacks ? callbacks.filter(isDashboardPaymentCallbackException).length : null, href: "/admin/payments?view=callbacks&attention=failed" },
-      { label: "对账异常", value: reconciliations ? reconciliations.filter(isDashboardPaymentReconciliationException).length : null, href: "/admin/payments?view=reconciliations&attention=failed" },
+      { label: "对账异常", value: rawReconciliations ? countLatestReconciliationExceptions(rawReconciliations) : (reconciliations ? reconciliations.filter(isDashboardPaymentReconciliationException).length : null), href: "/admin/payments?view=reconciliations&attention=failed" },
       { label: "待处理充值", value: recharges ? recharges.filter((row) => requiresRechargeAdminAttention(row as Record<string, unknown>)).length : null, href: "/admin/recharges?view=review" },
       { label: "低库存商品", value: lowStockCount, href: "/admin/products?stockLevel=low" },
     ],
@@ -1079,8 +1089,8 @@ export default function AdminDashboardPage() {
     const visits = data.rawSeries.visits?.filter((row) => inDateFilterRange(row.visit_date)) ?? null;
     const users = data.rawSeries.users?.filter((row) => inDateFilterRange(row.created_at)) ?? null;
 
-    const payAmount = sumRows(orders, (o) => o.payment_status === "paid", (o) => safeNumber(o.total_amount));
-    const paidOrderRows = orders ? orders.filter((o) => o.payment_status === "paid") : null;
+    const payAmount = sumRows(orders, isEffectivePaidOrder, (o) => safeNumber(o.total_amount));
+    const paidOrderRows = orders ? orders.filter(isEffectivePaidOrder) : null;
     const paidOrders = paidOrderRows ? paidOrderRows.length : null;
     const payingUsers = paidOrderRows
       ? new Set(paidOrderRows.map((o) => o.customer_email).filter(Boolean)).size
@@ -1306,7 +1316,7 @@ export default function AdminDashboardPage() {
     }
 
     const paidOrders = (data.rawSeries.orders ?? []).filter(
-      (o) => o.payment_status === "paid" && inDateFilterRange(o.created_at)
+      (o) => isEffectivePaidOrder(o) && inDateFilterRange(o.created_at)
     );
     const paidOrderIdSet = new Set(paidOrders.map((o) => o.id));
     const costData = data.rawSeries.financeCostData;

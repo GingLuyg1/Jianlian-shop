@@ -5,7 +5,9 @@ import {
   listExpirableUnpaidOrdersDryRun,
   processExpiredOrders,
 } from "@/lib/orders/order-expiration";
+import { expireOverduePaymentsAndRecharges } from "@/lib/payments/expire-stale-records";
 import { checkRateLimit, getRequestSourceKey } from "@/lib/security/rate-limit";
+import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
 
@@ -77,11 +79,16 @@ async function handleOrderExpirationRequest(request: Request, options: Expiratio
   }
 
   const result = await processExpiredOrders(limit, reason);
+  const service = getSupabaseServiceRoleClient();
+  const staleSweep = service
+    ? await expireOverduePaymentsAndRecharges(service, { force: true, limit }).catch(() => null)
+    : null;
   return NextResponse.json({
     requestId: result.requestId,
     processed: result.processed,
     skipped: result.skipped,
     failed: result.failed,
+    staleSweep,
     results: result.results.map((item) => ({
       ok: item.ok,
       code: item.code,

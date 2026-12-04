@@ -325,6 +325,9 @@ export type AdminPaymentReconciliation = {
   recovery_error: string | null;
   created_at: string;
   updated_at: string;
+  attempt_count?: number;
+  session_status?: string | null;
+  business_no?: string | null;
 };
 
 export function getReconciliationResultLabel(value: string | null | undefined) {

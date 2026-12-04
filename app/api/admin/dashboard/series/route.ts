@@ -4,7 +4,7 @@ import { requireApiAdmin } from "@/lib/admin/api-auth";
 import {
   DASHBOARD_PAYMENT_CALLBACKS_SELECT,
   DASHBOARD_PAYMENT_CHANNELS_SELECT,
-  DASHBOARD_PAYMENT_RECONCILIATIONS_SELECT,
+  DASHBOARD_PAYMENT_RECONCILIATIONS_DEDUPED_SELECT,
 } from "@/lib/admin/dashboard-payment-schema.mjs";
 import { ACTIVE_DELIVERY_ATTENTION_ORDER_STATUSES } from "@/lib/orders/delivery-attention";
 import { POSTGREST_PAGE_SIZE, selectAllPaginated } from "@/lib/supabase/paginated-select";
@@ -118,7 +118,7 @@ export async function GET(request: Request) {
       (from, to) =>
         service
           .from("payment_reconciliations")
-          .select(DASHBOARD_PAYMENT_RECONCILIATIONS_SELECT)
+          .select(DASHBOARD_PAYMENT_RECONCILIATIONS_DEDUPED_SELECT)
           .gte("created_at", thirtyDaysAgoIso)
           .order("created_at", { ascending: false })
           .range(from, to) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: { message?: string } | null }>,

@@ -215,6 +215,23 @@ export async function PATCH(request: Request, context: RouteContext) {
       return NextResponse.json({ error: message }, { status: 400 });
     }
 
+    if (toStatus === "cancelled" || toStatus === "refunded") {
+      const serviceClient = getSupabaseServiceRoleClient();
+      if (serviceClient) {
+        const nowIso = new Date().toISOString();
+        await serviceClient
+          .from("supplier_fulfillment_requests")
+          .update({
+            status: "FAILED",
+            retryable: false,
+            last_error_code: toStatus === "refunded" ? "ORDER_REFUNDED" : "ORDER_CANCELLED",
+            updated_at: nowIso,
+          })
+          .eq("order_id", orderId)
+          .in("status", ["PENDING", "PURCHASING"]);
+      }
+    }
+
     const promotionSettings = await getPromotionSettings(admin.supabase).catch(() => ({
       enabled: true,
       commissionRate: PROMOTION_COMMISSION_RATE,

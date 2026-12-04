@@ -3,12 +3,12 @@ import { NextResponse } from "next/server";
 import { requireApiAdmin } from "@/lib/admin/api-auth";
 import {
   DASHBOARD_PAYMENT_CALLBACKS_SELECT,
-  DASHBOARD_PAYMENT_RECONCILIATIONS_SELECT,
+  DASHBOARD_PAYMENT_RECONCILIATIONS_DEDUPED_SELECT,
+  countLatestReconciliationExceptions,
   isDashboardPaymentCallbackException,
-  isDashboardPaymentReconciliationException,
   normalizeDashboardPaymentCallback,
-  normalizeDashboardPaymentReconciliation,
 } from "@/lib/admin/dashboard-payment-schema.mjs";
+import { expireOverduePaymentsAndRecharges } from "@/lib/payments/expire-stale-records";
 import {
   getDashboardSummaryCache,
   setDashboardSummaryCache,
@@ -123,6 +123,7 @@ export async function GET(request: Request) {
   }
 
   const service = getSupabaseServiceRoleClient() ?? admin.supabase;
+  await expireOverduePaymentsAndRecharges(getSupabaseServiceRoleClient()).catch(() => null);
   const todayIso = shanghaiDayStartIso(0);
   const yesterdayIso = shanghaiDayStartIso(-1);
   const tomorrowIso = shanghaiDayStartIso(1);
@@ -211,11 +212,13 @@ export async function GET(request: Request) {
     service
       .from("order_payments")
       .select("id", { count: "exact", head: true })
-      .not("exception_type", "is", null),
+      .not("exception_type", "is", null)
+      .not("status", "in", "(paid,closed,cancelled,expired,refunded)"),
     service
       .from("account_recharges")
       .select("id", { count: "exact", head: true })
-      .not("exception_type", "is", null),
+      .not("exception_type", "is", null)
+      .not("status", "in", "(succeeded,paid,completed,closed,cancelled,expired,rejected)"),
     selectAllPaginated<Record<string, unknown>>(
       (from, to) =>
         service
@@ -230,7 +233,7 @@ export async function GET(request: Request) {
       (from, to) =>
         service
           .from("payment_reconciliations")
-          .select(DASHBOARD_PAYMENT_RECONCILIATIONS_SELECT)
+          .select(DASHBOARD_PAYMENT_RECONCILIATIONS_DEDUPED_SELECT)
           .gte("created_at", thirtyDaysAgoIso)
           .order("created_at", { ascending: false })
           .range(from, to) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: { message?: string } | null }>,
@@ -285,7 +288,8 @@ export async function GET(request: Request) {
     if (isToday) orderCount += 1;
     else if (isYesterday) yesterdayOrderCount += 1;
 
-    if (row.payment_status === "paid") {
+    const ordStatus = String(row.status ?? "").trim().toLowerCase();
+    if (row.payment_status === "paid" && ordStatus !== "cancelled" && ordStatus !== "refunded") {
       if (isToday) {
         paidOrderCount += 1;
         payAmount += safeNum(row.total_amount);
@@ -342,9 +346,7 @@ export async function GET(request: Request) {
     .map(normalizeDashboardPaymentCallback)
     .filter(isDashboardPaymentCallbackException).length;
 
-  const reconciliationFailed = reconciliationsRes.rows
-    .map(normalizeDashboardPaymentReconciliation)
-    .filter(isDashboardPaymentReconciliationException).length;
+  const reconciliationFailed = countLatestReconciliationExceptions(reconciliationsRes.rows);
 
   const paymentExceptionSessions =
     Number(orderPaymentExceptionsRes.count ?? 0) + Number(rechargeExceptionsRes.count ?? 0);
