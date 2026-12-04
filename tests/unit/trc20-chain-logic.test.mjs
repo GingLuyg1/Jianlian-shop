@@ -213,10 +213,15 @@ test("TRC20 candidate migration enforces security boundaries and does not auto-e
     new URL("../../components/account/AccountRechargeContent.tsx", import.meta.url),
     "utf8",
   );
-  const paymentPage = readFileSync(
-    new URL("../../app/payment/page.tsx", import.meta.url),
-    "utf8",
-  );
+  const paymentPage = [
+    readFileSync(new URL("../../app/payment/page.tsx", import.meta.url), "utf8"),
+    readFileSync(new URL("../../hooks/payment/useRechargePayment.ts", import.meta.url), "utf8"),
+    readFileSync(new URL("../../hooks/payment/useOrderPayment.ts", import.meta.url), "utf8"),
+    readFileSync(new URL("../../components/payment/RechargePaymentPage.tsx", import.meta.url), "utf8"),
+    readFileSync(new URL("../../components/payment/OrderPaymentPage.tsx", import.meta.url), "utf8"),
+    readFileSync(new URL("../../components/payment/Bep20PaymentPanel.tsx", import.meta.url), "utf8"),
+    readFileSync(new URL("../../components/payment/PaymentQrWidgets.tsx", import.meta.url), "utf8"),
+  ].join("\n");
 
   // Migration security & safety invariants
   assert.match(migration, /set local lock_timeout = '5s'/i);
@@ -319,10 +324,15 @@ test("TRC20 order closed-loop migration, auto-scan routes, and checkout UI enfor
     readFileSync(new URL("../../components/checkout/CheckoutPaymentMethodSelect.tsx", import.meta.url), "utf8"),
     readFileSync(new URL("../../hooks/checkout/useCheckoutState.ts", import.meta.url), "utf8"),
   ].join("\n");
-  const paymentPage = readFileSync(
-    new URL("../../app/payment/page.tsx", import.meta.url),
-    "utf8",
-  );
+  const paymentPage = [
+    readFileSync(new URL("../../app/payment/page.tsx", import.meta.url), "utf8"),
+    readFileSync(new URL("../../hooks/payment/useRechargePayment.ts", import.meta.url), "utf8"),
+    readFileSync(new URL("../../hooks/payment/useOrderPayment.ts", import.meta.url), "utf8"),
+    readFileSync(new URL("../../components/payment/RechargePaymentPage.tsx", import.meta.url), "utf8"),
+    readFileSync(new URL("../../components/payment/OrderPaymentPage.tsx", import.meta.url), "utf8"),
+    readFileSync(new URL("../../components/payment/Bep20PaymentPanel.tsx", import.meta.url), "utf8"),
+    readFileSync(new URL("../../components/payment/PaymentQrWidgets.tsx", import.meta.url), "utf8"),
+  ].join("\n");
 
   // Order migration security & safety invariants
   assert.match(orderMigration, /set local lock_timeout = '5s'/i);

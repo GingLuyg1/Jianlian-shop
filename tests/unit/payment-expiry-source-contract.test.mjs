@@ -9,7 +9,15 @@ const sessionService = file("lib/payments/payment-session-service.ts");
 const bep20Service = file("lib/payments/bep20-chain-service.ts");
 const watcher = file("lib/payments/liuhaoyi-wechat-watcher.mjs");
 const recovery = file("lib/payments/liuhaoyi-wechat-recovery-service.ts");
-const paymentPage = file("app/payment/page.tsx");
+const paymentPage = [
+  file("app/payment/page.tsx"),
+  file("hooks/payment/useRechargePayment.ts"),
+  file("hooks/payment/useOrderPayment.ts"),
+  file("components/payment/RechargePaymentPage.tsx"),
+  file("components/payment/OrderPaymentPage.tsx"),
+  file("components/payment/Bep20PaymentPanel.tsx"),
+  file("components/payment/PaymentQrWidgets.tsx"),
+].join("\n");
 const bep20Summary = file("components/account/orders/Bep20OrderPaymentSummary.tsx");
 const migration = file("supabase/migrations/20260918120000_payment_expiry_15_minutes.sql");
 const createOrderMigration = file("supabase/migrations/20260710_create_order_with_item_compatibility.sql");

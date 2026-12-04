@@ -198,7 +198,13 @@ test("UI & security source contracts: mobile dropdown pinned, admin dialog above
   assert.match(risk, /AML_FIAT_SHARED_IP_MULTI_ACCOUNT/);
   assert.match(risk, /AML_FIAT_UNPAID_BURST/);
 
-  const payment = read("app/payment/page.tsx");
+  const payment = [
+    read("app/payment/page.tsx"),
+    read("components/payment/RechargePaymentPage.tsx"),
+    read("components/payment/OrderPaymentPage.tsx"),
+    read("components/payment/Bep20PaymentPanel.tsx"),
+    read("components/payment/PaymentQrWidgets.tsx"),
+  ].join("\n");
   assert.match(payment, /实时监听链上转账中/);
   assert.match(payment, /唯一识别尾数/);
   assert.match(payment, /防丢币提醒/);

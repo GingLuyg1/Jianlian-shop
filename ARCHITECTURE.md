@@ -35,6 +35,11 @@
   - 核心指标、待办与商品销售明细区块：`components/admin/dashboard/AdminDashboardSections.tsx`
   - 趋势图、渠道、财务与系统状态组件：`components/admin/dashboard/AdminDashboardWidgets.tsx`
 
+- **支付收银台 (`app/payment/page.tsx`, 26 行 — 纯模式路由)**
+  - 充值与订单支付状态机/轮询/链切换 Hooks：`hooks/payment/useRechargePayment.ts`、`hooks/payment/useOrderPayment.ts`
+  - 充值收银台与订单收银台页面：`components/payment/RechargePaymentPage.tsx`、`components/payment/OrderPaymentPage.tsx`
+  - 链上支付面板、二维码与辅助函数：`components/payment/Bep20PaymentPanel.tsx`、`PaymentQrWidgets.tsx`、`payment-helpers.ts`
+
 ## 4. 剩余待拆分的超大单文件
 
-`app/payment/page.tsx`（2,815 行） · `app/admin/products/page.tsx`（2,488 行）
+`app/admin/products/page.tsx`（2,488 行）

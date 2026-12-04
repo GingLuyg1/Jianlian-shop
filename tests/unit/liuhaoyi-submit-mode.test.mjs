@@ -71,7 +71,7 @@ test("submit form preserves async notify and status-only return URLs", () => {
   assert.match(source("lib/payments/providers/liuhaoyi.ts"), /const notifyUrl = new URL\(`\/api\/payments\/callback\/\$\{input\.channel\.code\}`/);
   assert.match(source("lib/payments/providers/liuhaoyi.ts"), /`\/payment\?order=\$\{encodeURIComponent\(input\.businessNo\)\}`/);
   assert.match(source("lib/payments/providers/liuhaoyi.ts"), /`\/payment\?recharge=\$\{encodeURIComponent\(input\.businessNo\)\}`/);
-  assert.doesNotMatch(source("app/payment/page.tsx"), /window\.location\.assign/);
+  assert.doesNotMatch([source("app/payment/page.tsx"), source("hooks/payment/useRechargePayment.ts"), source("hooks/payment/useOrderPayment.ts"), source("components/payment/RechargePaymentPage.tsx"), source("components/payment/OrderPaymentPage.tsx")].join("\n"), /window\.location\.assign/);
 });
 
 test("submit form is normalized and never adds merchant key or arbitrary fields", () => {
@@ -137,7 +137,12 @@ test("submit strategy is server-only, opt-in, session-pinned and preserves mapi 
     source("app/checkout/page.tsx"),
     source("hooks/checkout/useCheckoutState.ts"),
   ].join("\n");
-  const paymentPage = source("app/payment/page.tsx");
+  const paymentPage = [
+    source("app/payment/page.tsx"),
+    source("hooks/payment/useOrderPayment.ts"),
+    source("components/payment/OrderPaymentPage.tsx"),
+    source("components/payment/PaymentQrWidgets.tsx"),
+  ].join("\n");
   assert.match(provider, /LIUHAOYI_CHECKOUT_MODE \?\? "mapi"/);
   assert.match(provider, /if \(config\.checkoutMode === "submit"\)/);
   assert.match(provider, /new URL\("mapi\.php", config\.apiBaseUrl\)/);
@@ -166,7 +171,7 @@ test("expired sessions are not reused or reopened; callback and financial servic
   const callbackRoute = source("app/api/payments/callback/[channel]/route.ts");
   const callbackService = source("lib/payments/payment-callback-service.ts");
   assert.match(service, /SESSION_EXPIRED/);
-  assert.match(source("app/payment/page.tsx"), /sessionPaymentBlocked/);
+  assert.match([source("app/payment/page.tsx"), source("hooks/payment/useOrderPayment.ts"), source("components/payment/OrderPaymentPage.tsx")].join("\n"), /sessionPaymentBlocked/);
   assert.match(callbackRoute, /export async function GET/);
   assert.match(provider, /async function verifyCallback/);
   assert.match(provider, /async function parseCallback/);

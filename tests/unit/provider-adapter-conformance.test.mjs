@@ -192,7 +192,13 @@ test("presentation branches on artifact contract and never redirects QR or retur
     readFileSync(new URL("../../app/checkout/page.tsx", import.meta.url), "utf8"),
     readFileSync(new URL("../../hooks/checkout/useCheckoutState.ts", import.meta.url), "utf8"),
   ].join("\n");
-  const paymentPage = readFileSync(new URL("../../app/payment/page.tsx", import.meta.url), "utf8");
+  const paymentPage = [
+    readFileSync(new URL("../../app/payment/page.tsx", import.meta.url), "utf8"),
+    readFileSync(new URL("../../hooks/payment/useRechargePayment.ts", import.meta.url), "utf8"),
+    readFileSync(new URL("../../hooks/payment/useOrderPayment.ts", import.meta.url), "utf8"),
+    readFileSync(new URL("../../components/payment/PaymentQrWidgets.tsx", import.meta.url), "utf8"),
+    readFileSync(new URL("../../components/payment/OrderPaymentPage.tsx", import.meta.url), "utf8"),
+  ].join("\n");
   assert.match(rechargeUi, /result\.paymentType === "redirect" && result\.paymentUrl/);
   assert.match(checkout, /paymentType === "redirect"/);
   assert.doesNotMatch(rechargeUi, /window\.location\.assign\(result\.qrCode/);

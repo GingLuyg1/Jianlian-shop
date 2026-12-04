@@ -36,7 +36,14 @@ test("recharge USDT chain switch route enforces non-guest ownership, unpaid unma
 });
 
 test("payment page renders interactive BEP20 <-> TRC20 switch buttons for both order and recharge flows", () => {
-  const src = read("app/payment/page.tsx");
+  const src = [
+    read("app/payment/page.tsx"),
+    read("hooks/payment/useRechargePayment.ts"),
+    read("hooks/payment/useOrderPayment.ts"),
+    read("components/payment/RechargePaymentPage.tsx"),
+    read("components/payment/OrderPaymentPage.tsx"),
+    read("components/payment/Bep20PaymentPanel.tsx"),
+  ].join("\n");
   assert.match(src, /handleSwitchRechargeChain/);
   assert.match(src, /\/api\/recharges\/\$\{encodeURIComponent\(rechargeNo\)\}\/switch-usdt-chain/);
   assert.match(src, /data-testid="recharge-chain-bep20"/);

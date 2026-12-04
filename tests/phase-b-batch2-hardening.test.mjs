@@ -76,7 +76,15 @@ test("P1-24 & P1-26: HoverMarqueeText gates mobile autoScroll by IntersectionObs
   assert.match(marquee, /IntersectionObserver/);
   assert.match(marquee, /scrolling && "will-change-transform"/);
 
-  const payment = read("app/payment/page.tsx");
+  const payment = [
+    read("app/payment/page.tsx"),
+    read("hooks/payment/useRechargePayment.ts"),
+    read("hooks/payment/useOrderPayment.ts"),
+    read("components/payment/RechargePaymentPage.tsx"),
+    read("components/payment/OrderPaymentPage.tsx"),
+    read("components/payment/Bep20PaymentPanel.tsx"),
+    read("components/payment/PaymentQrWidgets.tsx"),
+  ].join("\n");
   assert.match(payment, /UsdtCountdownProgressBar/);
   assert.match(payment, /PaymentRemainingText/);
   assert.match(payment, /useExpiryFlag/);

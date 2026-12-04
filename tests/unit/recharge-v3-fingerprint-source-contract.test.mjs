@@ -6,7 +6,18 @@ const migration = fs.readFileSync("supabase/migrations/20260814171000_account_re
 const createRoute = fs.readFileSync("app/api/recharges/route.ts", "utf8");
 const verifyRoute = fs.readFileSync("app/api/recharges/[rechargeNo]/bep20/verify/route.ts", "utf8");
 const ui = fs.readFileSync("components/account/AccountRechargeContent.tsx", "utf8");
-const paymentPage = fs.readFileSync("app/payment/page.tsx", "utf8");
+const paymentEntry = fs.readFileSync("app/payment/page.tsx", "utf8");
+const paymentHelpers = fs.readFileSync("components/payment/payment-helpers.ts", "utf8");
+const rechargeHook = fs.readFileSync("hooks/payment/useRechargePayment.ts", "utf8");
+const rechargePage = fs.readFileSync("components/payment/RechargePaymentPage.tsx", "utf8");
+const paymentWidgets = fs.readFileSync("components/payment/PaymentQrWidgets.tsx", "utf8");
+const paymentPage = [
+  paymentEntry,
+  paymentHelpers,
+  rechargeHook,
+  rechargePage,
+  paymentWidgets,
+].join("\n");
 const bep20ChainService = fs.readFileSync("lib/payments/bep20-chain-service.ts", "utf8");
 const bep20RechargeScanner = fs.readFileSync("lib/recharges/bep20-recharge-scanner.ts", "utf8");
 
@@ -88,17 +99,13 @@ test("recharge creation enters an isolated payment recharge mode", () => {
   assert.match(paymentPage, /const paymentMode = rechargeNo \? "recharge" : "order"/);
   assert.match(paymentPage, /paymentMode === "recharge"[\s\S]{0,100}<RechargePaymentPage/);
 
-  const terminalStatuses = paymentPage.slice(
-    paymentPage.indexOf("const RECHARGE_TERMINAL_STATUSES"),
-    paymentPage.indexOf("function RechargePaymentPage"),
+  const terminalStatuses = paymentHelpers.slice(
+    paymentHelpers.indexOf("const RECHARGE_TERMINAL_STATUSES"),
   );
   assert.match(terminalStatuses, /"succeeded"[\s\S]*"rejected"[\s\S]*"cancelled"[\s\S]*"expired"/);
   assert.doesNotMatch(terminalStatuses, /"failed"|"paid"|"closed"/);
 
-  const rechargeMode = paymentPage.slice(
-    paymentPage.indexOf("function RechargePaymentPage"),
-    paymentPage.indexOf("function OrderPaymentPage"),
-  );
+  const rechargeMode = [rechargeHook, rechargePage].join("\n");
   assert.match(rechargeMode, /fetch\(`\/api\/recharges\/\$\{encodeURIComponent\(rechargeNo\)\}`/);
   assert.match(rechargeMode, /\/api\/recharges\/\$\{encodeURIComponent\(rechargeNo\)\}\/bep20\/verify/);
   assert.match(rechargeMode, /\/api\/recharges\/\$\{encodeURIComponent\(rechargeNo\)\}\/trc20\/verify/);

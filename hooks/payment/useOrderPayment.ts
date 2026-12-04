@@ -1,0 +1,603 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { copyWithFeedback } from "@/lib/ui/copy-feedback";
+import { useExpiryFlag } from "@/components/payment/PaymentCountdown";
+import { notifyAccountBalanceUpdated } from "@/lib/account/balance-events";
+import { getOrderErrorMessage } from "@/lib/orders/order-queries";
+import {
+  normalizeOrderStatus,
+  normalizePaymentStatus,
+} from "@/lib/orders/order-status";
+import type { OrderRecord } from "@/lib/orders/order-types";
+import { submitPaymentForm } from "@/lib/payments/submit-payment-form.mjs";
+import { fetchWithTimeout } from "@/lib/network/fetch-with-timeout";
+import {
+  secondsLeft,
+  USDT_SWITCH_TOAST_ID,
+  type Bep20ChainSession,
+  type PaymentChannel,
+  type PaymentSession,
+  type PaymentStatus,
+} from "@/components/payment/payment-helpers";
+
+export function useOrderPayment({ orderNo }: { orderNo: string }) {
+  const router = useRouter();
+  const [order, setOrder] = useState<OrderRecord | null>(null);
+  const [channels, setChannels] = useState<PaymentChannel[]>([]);
+  const [selectedChannel, setSelectedChannel] = useState("");
+  const [session, setSession] = useState<PaymentSession | null>(null);
+  const [paymentStatus, setPaymentStatus] = useState<PaymentStatus | null>(null);
+  const [bep20Session, setBep20Session] = useState<Bep20ChainSession | null>(null);
+  const [txHash, setTxHash] = useState("");
+  const [verifyingTx, setVerifyingTx] = useState(false);
+  const [switchingChain, setSwitchingChain] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [creatingSession, setCreatingSession] = useState(false);
+  const [error, setError] = useState("");
+  const pollTimer = useRef<number | null>(null);
+  const bep20PollTimer = useRef<number | null>(null);
+  const bep20PollStartedAt = useRef(0);
+  const bep20PollInFlight = useRef(false);
+  const bep20VerifyInFlight = useRef(false);
+  const switchChainInFlight = useRef(false);
+  const orderSwitchEpochRef = useRef(0);
+  const refreshedOverpaymentCredit = useRef<string | null>(null);
+  const externalSessionStarted = useRef("");
+
+  const firstItem = order?.order_items?.[0] ?? null;
+  const orderStatus = normalizeOrderStatus(order?.status);
+  const normalizedPaymentStatus = normalizePaymentStatus(order?.payment_status);
+  const canPay =
+    Boolean(order) &&
+    orderStatus === "pending_payment" &&
+    normalizedPaymentStatus === "unpaid";
+  const currentStatus = normalizedPaymentStatus === "paid"
+    ? "paid"
+    : paymentStatus?.status ?? order?.payment_status ?? "unpaid";
+  const sessionExpiredByClock = useExpiryFlag(session?.expiresAt);
+  const sessionPaymentBlocked = Boolean(session) && (
+    ["expired", "closed", "failed"].includes(String(paymentStatus?.status ?? ""))
+    || sessionExpiredByClock
+    || secondsLeft(session?.expiresAt) <= 0
+  );
+  const isBep20Order = order?.payment_method === "usdt_bep20";
+  const isTrc20Order = order?.payment_method === "usdt_trc20";
+  const isChainOrder = isBep20Order || isTrc20Order;
+  const preferredExternalChannel = order?.payment_method === "wechat_pay" || order?.payment_method === "wechat"
+    ? "wechat"
+    : order?.payment_method === "alipay_invoice"
+      ? "alipay_invoice"
+      : order?.payment_method === "alipay"
+        ? "alipay"
+        : "";
+  const bep20ExpiredByClock = useExpiryFlag(bep20Session?.expiresAt);
+  const bep20Active = Boolean(bep20Session) && !bep20ExpiredByClock && secondsLeft(bep20Session?.expiresAt) > 0;
+
+  const loadOrder = useCallback(async (options: { silent?: boolean } = {}) => {
+    if (!orderNo) {
+      setError("缺少订单编号");
+      setLoading(false);
+      return;
+    }
+    if (options.silent && switchChainInFlight.current) return;
+    const requestEpoch = orderSwitchEpochRef.current;
+
+    if (!options.silent) {
+      setLoading(true);
+      setError("");
+    }
+    try {
+      const response = await fetch(`/api/orders/${encodeURIComponent(orderNo)}`, { cache: "no-store" });
+      const result = (await response.json().catch(() => null)) as
+        | { order?: OrderRecord; error?: string }
+        | null;
+
+      if (switchChainInFlight.current || requestEpoch !== orderSwitchEpochRef.current) return;
+
+      if (response.status === 401) {
+        router.push(`/login?redirect=${encodeURIComponent(`/payment?order=${orderNo}`)}`);
+        return;
+      }
+
+      if (!response.ok) throw new Error(result?.error ?? "订单读取失败");
+      setOrder(result?.order ?? null);
+      const orderPaymentMethod = result?.order?.payment_method;
+      if (orderPaymentMethod === "usdt_bep20") setSelectedChannel("usdt_bep20");
+      else if (orderPaymentMethod === "usdt_trc20") setSelectedChannel("usdt_trc20");
+      else if (orderPaymentMethod === "wechat_pay" || orderPaymentMethod === "wechat") setSelectedChannel("wechat");
+      else if (orderPaymentMethod === "alipay_invoice") setSelectedChannel("alipay_invoice");
+      else if (orderPaymentMethod === "alipay") setSelectedChannel("alipay");
+    } catch (loadError) {
+      if (!options.silent) setError(getOrderErrorMessage(loadError, "订单读取失败"));
+    } finally {
+      if (!options.silent) setLoading(false);
+    }
+  }, [orderNo, router]);
+
+  const loadChannels = useCallback(async () => {
+    try {
+      const response = await fetch("/api/recharges/channels", { cache: "no-store" });
+      const result = (await response.json().catch(() => null)) as
+        | { channels?: PaymentChannel[]; error?: string }
+        | null;
+      if (!response.ok) throw new Error(result?.error ?? "支付渠道读取失败");
+      const enabled = (result?.channels ?? []).filter((channel) => channel.enabled !== false);
+      setChannels(enabled);
+      setSelectedChannel((current) => current || enabled[0]?.code || enabled[0]?.channel_code || "");
+    } catch (channelError) {
+      setError(getOrderErrorMessage(channelError, "支付渠道读取失败"));
+    }
+  }, []);
+
+  useEffect(() => {
+    loadOrder();
+    loadChannels();
+  }, [loadChannels, loadOrder]);
+
+  const selectedChannelInfo = useMemo(
+    () => channels.find((channel) => (channel.code || channel.channel_code) === selectedChannel) ?? null,
+    [channels, selectedChannel]
+  );
+
+  const createSessionInFlight = useRef(false);
+  const [refreshingStatus, setRefreshingStatus] = useState(false);
+
+  async function createSession(channelCode = selectedChannel) {
+    if (!order || !channelCode || creatingSession || createSessionInFlight.current) return;
+    createSessionInFlight.current = true;
+    setCreatingSession(true);
+    setError("");
+    setSession(null);
+    setPaymentStatus(null);
+    try {
+      const response = await fetchWithTimeout("/api/payments/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          businessType: "order",
+          businessNo: order.order_no,
+          channel: channelCode,
+        }),
+      });
+      if (response.status === 401) {
+        router.push(`/login?redirect=${encodeURIComponent(`/payment?order=${order.order_no}`)}`);
+        return;
+      }
+      const result = (await response.json().catch(() => null)) as (PaymentSession & { error?: string }) | null;
+      if (!response.ok) throw new Error(result?.error ?? "支付会话创建失败");
+      setSession(result);
+    } catch (sessionError) {
+      externalSessionStarted.current = "";
+      toast.error(getOrderErrorMessage(sessionError, "支付会话创建失败"));
+    } finally {
+      createSessionInFlight.current = false;
+      setCreatingSession(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!order?.order_no || !preferredExternalChannel || !canPay || session || creatingSession) return;
+    if (externalSessionStarted.current === order.order_no) return;
+    externalSessionStarted.current = order.order_no;
+    void createSession(preferredExternalChannel);
+  }, [canPay, creatingSession, order?.order_no, preferredExternalChannel, session]);
+
+  const loadBep20Session = useCallback(async (options: { create?: boolean; silent?: boolean } = {}) => {
+    if (!order?.order_no || creatingSession) return false;
+    if (options.silent && switchChainInFlight.current) return false;
+    const requestEpoch = orderSwitchEpochRef.current;
+    const trc20 = order.payment_method === "usdt_trc20";
+    const sessionEndpoint = trc20 ? "/api/payments/trc20/session" : "/api/payments/bep20/session";
+    const defaultErr = trc20 ? "USDT-TRC20 支付单创建失败" : "USDT-BEP20 支付单创建失败";
+    if (!options.silent) {
+      setCreatingSession(true);
+      setError("");
+    }
+    try {
+      const response = options.create
+        ? await fetch(sessionEndpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ order: order.order_no }),
+          })
+        : await fetch(`${sessionEndpoint}?order=${encodeURIComponent(order.order_no)}`, { cache: "no-store" });
+      const result = (await response.json().catch(() => null)) as (Bep20ChainSession & { error?: string }) | null;
+      if (switchChainInFlight.current || requestEpoch !== orderSwitchEpochRef.current) return false;
+      if (!response.ok) throw new Error(result?.error ?? defaultErr);
+      setBep20Session(result);
+      if (result?.status === "paid") {
+        void loadOrder({ silent: true });
+      }
+      if (options.silent) {
+        if (result?.prefillSubmittedTxHash && result.submittedTxHash) {
+          setTxHash((current) => current || result.submittedTxHash || "");
+        }
+      } else {
+        setTxHash(result?.prefillSubmittedTxHash ? result.submittedTxHash ?? "" : "");
+      }
+      return true;
+    } catch (sessionError) {
+      if (!options.silent) {
+        const message = getOrderErrorMessage(sessionError, defaultErr);
+        if (options.create) toast.error(message);
+        else setError(message);
+      }
+      return false;
+    } finally {
+      if (!options.silent) setCreatingSession(false);
+    }
+  }, [creatingSession, loadOrder, order?.order_no, order?.payment_method]);
+
+  const verifyBep20TxHash = useCallback(async (options: { txHash?: string; silent?: boolean } = {}) => {
+    const candidateTxHash = String(options.txHash ?? txHash).trim();
+    const trc20 = order?.payment_method === "usdt_trc20";
+    const hashValid = trc20
+      ? /^[0-9a-fA-F]{64}$/.test(candidateTxHash)
+      : /^0x[0-9a-fA-F]{64}$/.test(candidateTxHash);
+    if (!order?.order_no || bep20VerifyInFlight.current || !hashValid) return false;
+    bep20VerifyInFlight.current = true;
+    if (!options.silent) {
+      setVerifyingTx(true);
+      setError("");
+    }
+    try {
+      const verifyEndpoint = trc20 ? "/api/payments/trc20/verify" : "/api/payments/bep20/verify";
+      const response = await fetch(verifyEndpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          order: order.order_no,
+          tx_hash: candidateTxHash,
+        }),
+      });
+      const result = (await response.json().catch(() => null)) as (Bep20ChainSession & { error?: string }) | null;
+      if (!response.ok) throw new Error(result?.error ?? "链上交易校验失败");
+      setBep20Session(result);
+      if (result?.status === "paid") {
+        await loadOrder({ silent: true });
+      }
+      return true;
+    } catch (verifyError) {
+      if (!options.silent) toast.error(getOrderErrorMessage(verifyError, "链上交易校验失败"));
+      return false;
+    } finally {
+      bep20VerifyInFlight.current = false;
+      if (!options.silent) setVerifyingTx(false);
+    }
+  }, [loadOrder, order?.order_no, order?.payment_method, txHash]);
+
+  const handleSwitchOrderChain = useCallback(async (targetChain: "usdt_bep20" | "usdt_trc20") => {
+    if (
+      !order?.order_no ||
+      order.payment_method === targetChain ||
+      switchingChain ||
+      switchChainInFlight.current ||
+      verifyingTx ||
+      creatingSession
+    ) {
+      return;
+    }
+    switchChainInFlight.current = true;
+    orderSwitchEpochRef.current += 1;
+    toast.dismiss(USDT_SWITCH_TOAST_ID);
+    if (bep20PollTimer.current !== null) {
+      window.clearTimeout(bep20PollTimer.current);
+      bep20PollTimer.current = null;
+    }
+    setSwitchingChain(true);
+    setError("");
+    try {
+      const response = await fetchWithTimeout(
+        `/api/orders/${encodeURIComponent(order.order_no)}/switch-usdt-chain`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ targetChain }),
+        }
+      );
+      const payload = (await response.json().catch(() => null)) as
+        | { ok?: boolean; paymentMethod?: string; session?: Bep20ChainSession; error?: string }
+        | null;
+      if (response.status === 401) {
+        router.push(`/login?redirect=${encodeURIComponent(`/payment?order=${order.order_no}`)}`);
+        return;
+      }
+      if (!response.ok || !payload?.ok || !payload.session) {
+        throw new Error(payload?.error ?? "切换支付网络失败，请稍后重试");
+      }
+      setOrder((prev) => (prev ? { ...prev, payment_method: targetChain } : prev));
+      setSelectedChannel(targetChain);
+      setBep20Session(payload.session);
+      setTxHash("");
+      toast.success(
+        targetChain === "usdt_trc20"
+          ? "已切换为 TRON Network (TRC20)，请核对新的收款地址与金额"
+          : "已切换为 BNB Smart Chain (BEP20)，请核对新的收款地址与金额",
+        { id: USDT_SWITCH_TOAST_ID }
+      );
+    } catch (switchError) {
+      toast.error(getOrderErrorMessage(switchError, "切换支付网络失败，请稍后重试"), {
+        id: USDT_SWITCH_TOAST_ID,
+      });
+    } finally {
+      switchChainInFlight.current = false;
+      setSwitchingChain(false);
+    }
+  }, [creatingSession, order?.order_no, order?.payment_method, router, switchingChain, verifyingTx]);
+
+  async function queryStatus(sessionNo: string) {
+    const response = await fetchWithTimeout(`/api/payments/status/${encodeURIComponent(sessionNo)}`, { cache: "no-store" });
+    if (response.status === 401 && order?.order_no) {
+      router.push(`/login?redirect=${encodeURIComponent(`/payment?order=${order.order_no}`)}`);
+      return null;
+    }
+    const result = (await response.json().catch(() => null)) as (PaymentStatus & { error?: string }) | null;
+    if (!response.ok) throw new Error(result?.error ?? "支付状态查询失败");
+    setPaymentStatus(result);
+    if (result?.status === "paid") {
+      await loadOrder();
+    }
+    return result;
+  }
+
+  async function handleManualRefreshStatus(sessionNo: string) {
+    if (refreshingStatus) return;
+    setRefreshingStatus(true);
+    try {
+      await queryStatus(sessionNo);
+    } catch (refreshError) {
+      toast.error(getOrderErrorMessage(refreshError, "支付状态查询失败，请稍后重试"));
+    } finally {
+      setRefreshingStatus(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!session?.sessionNo) return;
+    if (pollTimer.current) window.clearTimeout(pollTimer.current);
+
+    let stopped = false;
+    const tick = async () => {
+      if (stopped) return;
+      if (document.hidden) {
+        pollTimer.current = window.setTimeout(tick, 8000);
+        return;
+      }
+
+      try {
+        const status = await queryStatus(session.sessionNo);
+        if (stopped) return;
+        if (["paid", "failed", "expired", "closed"].includes(String(status?.status))) return;
+      } catch {
+        // 单次状态查询失败不打断收银台，下一轮继续。
+      }
+      if (stopped) return;
+      pollTimer.current = window.setTimeout(tick, 5000);
+    };
+
+    pollTimer.current = window.setTimeout(tick, 1000);
+    return () => {
+      stopped = true;
+      if (pollTimer.current) window.clearTimeout(pollTimer.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.sessionNo]);
+
+  useEffect(() => {
+    if (isChainOrder && order?.order_no && !bep20Session && !loading) {
+      void loadBep20Session();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isChainOrder, order?.order_no, loading]);
+
+  useEffect(() => {
+    if (!isChainOrder || !order?.order_no || !bep20Session) return;
+    const liveOrderStatus = normalizeOrderStatus(order.status);
+    const livePaymentStatus = normalizePaymentStatus(order.payment_status);
+    if (["delivered", "completed", "expired", "failed", "cancelled"].includes(liveOrderStatus)) return;
+
+    let stopped = false;
+    bep20PollStartedAt.current = Date.now();
+
+    const schedule = () => {
+      if (stopped) return;
+      if (bep20PollTimer.current !== null) window.clearTimeout(bep20PollTimer.current);
+      const elapsed = Date.now() - bep20PollStartedAt.current;
+      const delay = document.hidden ? 15000 : elapsed < 120000 ? 4000 : 10000;
+      bep20PollTimer.current = window.setTimeout(tick, delay);
+    };
+    const tick = async () => {
+      if (stopped) return;
+      if (!document.hidden && !bep20PollInFlight.current) {
+        bep20PollInFlight.current = true;
+        try {
+          const submittedTxHash = String(bep20Session.submittedTxHash ?? "").trim();
+          const validHash = isTrc20Order
+            ? /^[0-9a-fA-F]{64}$/.test(submittedTxHash)
+            : /^0x[0-9a-fA-F]{64}$/.test(submittedTxHash);
+          const shouldRecheckSubmittedTransaction = !isTrc20Order
+            && ["submitted", "confirming"].includes(bep20Session.status)
+            && validHash;
+          if (shouldRecheckSubmittedTransaction) {
+            await verifyBep20TxHash({ txHash: submittedTxHash, silent: true });
+          }
+          await Promise.all([loadOrder({ silent: true }), loadBep20Session({ silent: true })]);
+        } finally {
+          bep20PollInFlight.current = false;
+        }
+      }
+      schedule();
+    };
+
+    const handleVisibilityChange = () => {
+      if (stopped || document.hidden) return;
+      if (bep20PollTimer.current !== null) window.clearTimeout(bep20PollTimer.current);
+      void tick();
+    };
+
+    // Keep polling through waiting, confirmation, manual review, and paid-but-not-delivered states.
+    if (livePaymentStatus !== "paid" || liveOrderStatus !== "delivered") {
+      document.addEventListener("visibilitychange", handleVisibilityChange);
+      schedule();
+    }
+    return () => {
+      stopped = true;
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      if (bep20PollTimer.current !== null) window.clearTimeout(bep20PollTimer.current);
+    };
+  }, [
+    bep20Session?.chainSessionId,
+    bep20Session?.paymentAction,
+    bep20Session?.status,
+    isChainOrder,
+    isTrc20Order,
+    loadBep20Session,
+    loadOrder,
+    order?.order_no,
+    order?.payment_status,
+    order?.status,
+    verifyBep20TxHash,
+  ]);
+
+  useEffect(() => {
+    const processedAt = bep20Session?.overpaymentCredit?.processedAt ?? null;
+    if (!processedAt || refreshedOverpaymentCredit.current === processedAt) return;
+    refreshedOverpaymentCredit.current = processedAt;
+    notifyAccountBalanceUpdated();
+  }, [bep20Session?.overpaymentCredit?.processedAt]);
+
+  async function copyText(value: string) {
+    await copyWithFeedback(value);
+  }
+
+  const isPaidSuccessView = Boolean(order && normalizedPaymentStatus === "paid");
+  const isDeliveredOrder = Boolean(
+    order && (
+      orderStatus === "delivered" ||
+      order.fulfillment_status === "delivered" ||
+      order.order_deliveries?.[0]?.delivery_status === "delivered"
+    )
+  );
+  const isManualDeliveryOrder = Boolean(
+    order && ["manual", "manual_delivery"].includes(String(order.delivery_type ?? firstItem?.delivery_type ?? ""))
+  );
+  const isShippingDeliveryOrder = Boolean(
+    order && ["shipping", "physical"].includes(String(order.delivery_type ?? firstItem?.delivery_type ?? "").toLowerCase())
+  );
+  const paymentMethodLabel = useMemo(() => {
+    const method = String(order?.payment_method ?? "").trim().toLowerCase();
+    if (method === "balance") return "站内余额支付";
+    if (method === "alipay") return "支付宝";
+    if (method === "alipay_invoice") return "支付宝开票";
+    if (method === "wechat" || method === "wechat_pay") return "微信支付";
+    if (method === "usdt_bep20") return "USDT (BEP20)";
+    if (method === "usdt_trc20") return "USDT (TRC20)";
+    return method || "在线支付";
+  }, [order?.payment_method]);
+
+  const orderProductLinks = useMemo(() => {
+    const snap =
+      firstItem?.product_snapshot && typeof firstItem.product_snapshot === "object"
+        ? (firstItem.product_snapshot as Record<string, unknown>)
+        : null;
+    const slugOrId =
+      String(firstItem?.product_slug ?? snap?.slug ?? firstItem?.product_id ?? snap?.id ?? "").trim();
+    const detailHref = slugOrId ? `/products/${encodeURIComponent(slugOrId)}` : null;
+
+    const haystack = [
+      firstItem?.product_name,
+      firstItem?.sku_title,
+      firstItem?.product_slug,
+      firstItem?.category_name,
+      typeof snap?.slug === "string" ? snap.slug : "",
+      typeof snap?.category_name === "string" ? snap.category_name : "",
+      typeof snap?.subcategory_slug === "string" ? snap.subcategory_slug : "",
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+
+    let tutorial: { href: string; label: string } | null = null;
+    if (/apple[\s-]?id|苹果[\s-]?id|小火箭|shadowrocket|quantumult|itunes|app\s*store/.test(haystack)) {
+      tutorial = { href: "/tutorials?topic=apple-id", label: "Apple ID 使用教程" };
+    } else if (/giffgaff/.test(haystack)) {
+      tutorial = { href: "/tutorials?topic=giffgaff", label: "Giffgaff 使用教程" };
+    } else if (/haha/.test(haystack)) {
+      tutorial = { href: "/tutorials?topic=haha-sim", label: "Haha SIM 使用教程" };
+    } else if (/one[\s-]?nz|新西兰/.test(haystack)) {
+      tutorial = { href: "/tutorials?topic=one-nz", label: "One NZ 使用教程" };
+    } else if (/rakuten|乐天/.test(haystack)) {
+      tutorial = { href: "/tutorials?topic=rakuten-mobile", label: "日本乐天 SIM 教程" };
+    } else if (/chatgpt|openai|codex/.test(haystack)) {
+      tutorial = { href: "/tutorials?topic=chatgpt-guide", label: "ChatGPT 使用教程" };
+    } else if (/gemini/.test(haystack)) {
+      tutorial = { href: "/tutorials?topic=gemini", label: "Gemini 使用教程" };
+    } else if (/gmail|google|谷歌/.test(haystack)) {
+      tutorial = { href: "/tutorials?topic=google-region", label: "Google / Gmail 使用教程" };
+    } else if (/facebook|\bfb\b|脸书/.test(haystack)) {
+      tutorial = { href: "/tutorials?topic=facebook", label: "Facebook 使用教程" };
+    } else if (/twitter|x-twitter|推特/.test(haystack)) {
+      tutorial = { href: "/tutorials?topic=twitter", label: "X (Twitter) 使用教程" };
+    }
+
+    return { detailHref, tutorial };
+  }, [firstItem]);
+
+  const isUsdtOrderStage = Boolean(!isPaidSuccessView && isChainOrder && order);
+
+
+
+  return {
+    router,
+    order,
+    channels,
+    selectedChannel,
+    setSelectedChannel,
+    session,
+    setSession,
+    paymentStatus,
+    setPaymentStatus,
+    bep20Session,
+    txHash,
+    setTxHash,
+    verifyingTx,
+    switchingChain,
+    loading,
+    creatingSession,
+    error,
+    firstItem,
+    orderStatus,
+    normalizedPaymentStatus,
+    canPay,
+    currentStatus,
+    sessionExpiredByClock,
+    sessionPaymentBlocked,
+    isBep20Order,
+    isTrc20Order,
+    isChainOrder,
+    preferredExternalChannel,
+    bep20ExpiredByClock,
+    bep20Active,
+    loadOrder,
+    loadChannels,
+    selectedChannelInfo,
+    refreshingStatus,
+    createSession,
+    loadBep20Session,
+    verifyBep20TxHash,
+    handleSwitchOrderChain,
+    queryStatus,
+    handleManualRefreshStatus,
+    copyText,
+    isPaidSuccessView,
+    isDeliveredOrder,
+    isManualDeliveryOrder,
+    isShippingDeliveryOrder,
+    paymentMethodLabel,
+    orderProductLinks,
+    isUsdtOrderStage,
+  };
+}

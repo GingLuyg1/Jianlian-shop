@@ -107,6 +107,6 @@ test("P2 cross-account caches, ILIKE wildcards, network-check private IP, coupon
   assert.ok(!read("app/account/refunds/page.tsx").includes("PublicLayout"), "/account/refunds must not double-wrap PublicLayout");
   assert.ok(read("app/products/[id]/page.tsx").includes("isPreorderDeliveryMode("), "product page must allow purchasing preorder items with 0 stock");
   assert.ok(read("app/products/[id]/page.tsx").includes("notifyAccountBalanceUpdated()"), "product page balance checkout must refresh balance and route to order-success");
-  assert.ok(read("app/payment/page.tsx").includes('networkLabel={isTrc20 ? "USDT-TRC20" : "USDT-BEP20"}'), "payment QR must label TRC20 vs BEP20 dynamically");
+  assert.ok([read("app/payment/page.tsx"), read("components/payment/Bep20PaymentPanel.tsx")].join("\n").includes('networkLabel={isTrc20 ? "USDT-TRC20" : "USDT-BEP20"}'), "payment QR must label TRC20 vs BEP20 dynamically");
   assert.ok(read("supabase/migrations/20261203154500_payment_anti_abuse_and_rpc_hardening.sql").includes("REFERRAL_CYCLE_NOT_ALLOWED"), "SQL migration must prevent referral cycles");
 });

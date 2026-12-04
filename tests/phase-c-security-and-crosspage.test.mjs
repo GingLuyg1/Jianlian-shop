@@ -66,7 +66,11 @@ test("[CROSS-PAGE] order resume, payment guards, order-success statuses, promoti
   assert.match(detail, /isOnlineCnyGrossOverLimit/);
   assert.doesNotMatch(detail, /大于2000/);
 
-  const payment = read("app/payment/page.tsx");
+  const payment = [
+    read("app/payment/page.tsx"),
+    read("hooks/payment/useOrderPayment.ts"),
+    read("components/payment/OrderPaymentPage.tsx"),
+  ].join("\n");
   assert.match(payment, /orderStatus === "pending_payment" &&\s*normalizedPaymentStatus === "unpaid"/);
   assert.match(payment, /isShippingDeliveryOrder/);
 

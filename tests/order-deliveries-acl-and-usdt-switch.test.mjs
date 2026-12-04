@@ -37,7 +37,14 @@ test("order-queries separates authenticated userOrderSelect from adminOrderSelec
 });
 
 test("USDT recharge & order chain-switching suppresses stale poll expired flashes and transitions cleanly", () => {
-  const src = read("app/payment/page.tsx");
+  const src = [
+    read("app/payment/page.tsx"),
+    read("hooks/payment/useRechargePayment.ts"),
+    read("hooks/payment/useOrderPayment.ts"),
+    read("components/payment/RechargePaymentPage.tsx"),
+    read("components/payment/OrderPaymentPage.tsx"),
+    read("components/payment/Bep20PaymentPanel.tsx"),
+  ].join("\n");
 
   // Recharge chain switch guards
   assert.match(src, /switchEpochRef/);
