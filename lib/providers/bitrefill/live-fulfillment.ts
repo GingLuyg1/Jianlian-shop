@@ -11,7 +11,8 @@ import { notifySupplierInsufficientBalance } from "../core/supplier-balance-aler
 import { notifyBitrefillCostAnomaly } from "./cost-sync-service";
 
 const AUTO_DELIVERY_TYPES = new Set(["automatic", "auto", "card", "account", "auto_delivery"]);
-const DEFAULT_POLL_DELAYS_MS = [1500, 2000, 2500, 3000];
+const DEFAULT_POLL_DELAYS_MS = [2000, 2500, 3000, 3000, 3500, 3500, 4000, 4000, 4500];
+const BITREFILL_MAX_CART_ITEMS = 15;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -195,6 +196,48 @@ async function commitBitrefillDelivery(input: {
     throw new Error(`BITREFILL_DELIVERY_COMMIT_FAILED:${rpcErr?.message ?? "UNKNOWN"}`);
   }
 
+  // Multi-quantity Bitrefill orders pack all codes into one consolidated supplier_delivery row.
+  // refresh_order_fulfillment_status counts order_deliveries rows (1 < quantity), which would
+  // incorrectly revert order_items & orders back to "processing". Reconcile them explicitly.
+  if (input.quantity > 1) {
+    const nowIso = new Date().toISOString();
+    try {
+      await input.service
+        .from("order_items")
+        .update({
+          delivery_status: "delivered",
+          delivered_quantity: input.quantity,
+          delivery_completed_at: nowIso,
+          delivery_status_updated_at: nowIso,
+          delivery_failure_reason: null,
+        })
+        .eq("id", input.orderItemId);
+
+      const { data: allItems } = await input.service
+        .from("order_items")
+        .select("delivery_status")
+        .eq("order_id", input.orderId);
+      const everyDelivered =
+        Array.isArray(allItems)
+        && allItems.length > 0
+        && allItems.every((row) => ["delivered", "not_required"].includes(String(row.delivery_status ?? "")));
+      if (everyDelivered) {
+        await input.service
+          .from("orders")
+          .update({
+            status: "completed",
+            fulfillment_status: "delivered",
+            completed_at: nowIso,
+            updated_at: nowIso,
+          })
+          .eq("id", input.orderId)
+          .eq("payment_status", "paid");
+      }
+    } catch {
+      // Delivery secret is already atomically committed above.
+    }
+  }
+
   // Best-effort finalize attempt status (direct UPDATE may be ACL-restricted in some profiles)
   try {
     await input.service
@@ -325,7 +368,29 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
         continue;
       }
 
-      // 2. Fresh pre-submit checks: product stock, USD price, cost cap, USD wallet balance
+      // 2. Fresh pre-submit checks: cart size cap, product stock, USD price, cost cap, USD wallet balance
+      if (!Number.isSafeInteger(candidate.quantity) || candidate.quantity < 1 || candidate.quantity > BITREFILL_MAX_CART_ITEMS) {
+        try {
+          await service.rpc("write_delivery_log", {
+            p_order_id: candidate.orderId,
+            p_order_item_id: candidate.orderItemId,
+            p_inventory_id: null,
+            p_trigger_source: triggerSource,
+            p_event_type: "delivery_failed",
+            p_message: `Bitrefill 单次自动采购上限 ${BITREFILL_MAX_CART_ITEMS} 张（本单 ${candidate.quantity} 张），已暂挂待人工分批交付`,
+            p_detail: {
+              supplier: "bitrefill",
+              reason: "BITREFILL_QUANTITY_OUT_OF_RANGE",
+              quantity: candidate.quantity,
+              max_cart_items: BITREFILL_MAX_CART_ITEMS,
+            },
+          });
+        } catch {
+          // Best-effort delivery log
+        }
+        throw new Error(`BITREFILL_QUANTITY_OUT_OF_RANGE:${candidate.quantity}>${BITREFILL_MAX_CART_ITEMS}`);
+      }
+
       const detail = await client.getProductDetail(candidate.supplierProductId);
       const unitUsdCost = resolveBitrefillPackageUsdCost(detail, candidate.supplierSku);
       const totalUsdCost = Number((unitUsdCost * candidate.quantity).toFixed(2));
