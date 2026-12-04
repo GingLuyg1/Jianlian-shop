@@ -8,7 +8,19 @@ description: >-
 
 # Full-Stack Impact Sync Checklist
 
-Whenever you add a feature, change an API contract, alter a database column/status, or modify order / payment / recharge / supplier logic, you MUST inspect `ARCHITECTURE.md` first and verify whether each of the **6 layers below** needs synchronized updates.
+Whenever you add a feature, change an API contract, alter a database column/status, or modify order / payment / recharge / supplier logic, you MUST inspect `ARCHITECTURE.md` first and enforce the **「A → 桥梁（Bridge）→ B 全链路对齐铁律」** across all 6 layers below.
+
+## Mandatory Pre-Edit Gate: A → 桥梁（Bridge）→ B 映射表
+
+Before editing ANY code that changes a data schema, status enum, API response shape, or core business rule (**A**), you MUST globally search all references and write out a 3-column **《A → 桥梁 → B 映射表》**:
+
+| 源头（A） | 中间桥梁（Bridge） | 下游消费端（B） |
+| :--- | :--- | :--- |
+| 被修改的表字段 / 接口契约 / 状态枚举 / 业务规则 | 所有转换器、校验器、重导出、SQL 映射、TypeScript 类型与伴生 `.d.mts` 声明、`infra/payment-callback-relay/` 中继适配函数 | 所有读取该数据的用户前台（`app/` `components/` `hooks/`）、管理后台（`app/admin/` `app/api/admin/`）、`scripts/ops/` 运维脚本与 `tests/` 契约测试 |
+
+**桥梁对齐硬铁律：**
+1. **严禁平行双桥**：绝不允许保留两套口径不一致的转换函数、状态映射或页面副本；修改源头 A 时必须同步收敛或更新所有桥梁。
+2. **禁止隐式弱类型逃避**：更新桥梁或伴生 `.d.mts` 时，**严禁使用 `any`、`as unknown as any` 或放宽 `.d.mts` 签名来掩盖类型不匹配**；必须先收紧桥梁类型，让 `tsc --noEmit` 暴露出所有受影响的 B 端调用点并逐一同步修复。
 
 ## Mandatory 6-Layer Linkage Check
 

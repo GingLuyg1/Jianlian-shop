@@ -30,8 +30,9 @@
 
 - **默认忽略 `docs/` 目录**：检索或阅读代码时，**默认跳过 `docs/` 下的 342 个历史文档**（除非用户明确要求查阅历史文档或更新指定交接文档），避免历史文档污染上下文与浪费额度。
 - **修改前先读 `ARCHITECTURE.md`**：新增功能、排查跨页 Bug 或修改任意业务模块前，**必须先查阅根目录 [`ARCHITECTURE.md`](./ARCHITECTURE.md)** 定位精确文件路径，禁止盲目全仓通读 16.5 万行代码。
+- **A → 桥梁（Bridge）→ B 全链路对齐铁律**：凡涉及修改数据结构、状态枚举、API 返回格式或核心业务规则（A），**动刀前必须先全局检索并输出《A → 桥梁 → B 映射表》**（源头 A / 中间转换、校验、SQL 映射、TS 类型与 `.d.mts`、`infra/payment-callback-relay/` 桥梁 / 前台、后台、`scripts/ops/`、`tests/` 下游消费端 B）；严禁保留两套口径不一致的平行桥梁，严禁用 `any` 或强改 `.d.mts` 掩盖类型不匹配，必须让 `tsc --noEmit` 暴露并逐一同步所有受影响的 B 端调用点。
 - 按任务类型读取 `.agents/skills/` 对应 Skill 再定向读取目标文件切片：
-  - 新增功能 / 改 API / 改库表 / 改订单支付供应商 → **`fullstack-impact-sync`**（强制 6 处全链路联动排查）
+  - 新增功能 / 改 API / 改库表 / 改订单支付供应商 → **`fullstack-impact-sync`**（强制 A→桥梁→B 映射表 + 6 处全链路联动排查）
   - 找文件 / 跨页排查 → `jianlian-architecture-map`
   - 瘦身 / 拆大文件 / 跑 Knip → `jianlian-refactor-slimming`
   - 改订单 / 交付 / 支付 / 风控 / 后台接口 / SQL → `jianlian-security-and-db-invariants`
