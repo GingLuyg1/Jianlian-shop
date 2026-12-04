@@ -63,6 +63,7 @@ export async function GET(request: Request) {
     visitsRes,
     orderItemsRes,
     recentRechargesRes,
+    bookmarksRes,
   ] = await Promise.all([
     selectAllPaginated<Record<string, unknown>>(
       (from, to) =>
@@ -145,6 +146,7 @@ export async function GET(request: Request) {
           .gte("visit_date", queryStartIso)
           .lt("visit_date", tomorrowIso)
           .not("page_path", "like", "/admin%")
+          .not("page_path", "like", "/__event/%")
           .order("visit_date", { ascending: false })
           .range(from, to) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: { message?: string } | null }>,
       { pageSize: POSTGREST_PAGE_SIZE, maxRows: MAX_VISITS_ROWS }
@@ -164,6 +166,16 @@ export async function GET(request: Request) {
       .select("id,recharge_no,user_email,amount,channel_name,channel_code,status,created_at")
       .order("created_at", { ascending: false })
       .limit(7),
+    selectAllPaginated<Record<string, unknown>>(
+      (from, to) =>
+        service
+          .from("page_visit_events")
+          .select("visit_date,visitor_key")
+          .eq("page_path", "/__event/bookmark")
+          .order("visit_date", { ascending: false })
+          .range(from, to) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: { message?: string } | null }>,
+      { pageSize: POSTGREST_PAGE_SIZE, maxRows: MAX_SERIES_ROWS }
+    ),
   ]);
 
   const truncated = Boolean(
@@ -190,6 +202,7 @@ export async function GET(request: Request) {
       reconciliations: { data: reconciliationsRes.error ? null : reconciliationsRes.rows, error: reconciliationsRes.error ?? null },
       deliveries: { data: deliveriesRes.error ? null : deliveriesRes.rows, error: deliveriesRes.error ?? null },
       visits: { data: visitsRes.error ? null : visitsRes.rows, error: visitsRes.error ?? null },
+      bookmarks: { data: bookmarksRes.error ? null : bookmarksRes.rows, error: bookmarksRes.error ?? null },
       orderItems: { data: orderItemsRes.error ? null : orderItemsRes.rows, error: orderItemsRes.error ?? null },
       recentRecharges: {
         data: recentRechargesRes.error ? null : (recentRechargesRes.data ?? []),

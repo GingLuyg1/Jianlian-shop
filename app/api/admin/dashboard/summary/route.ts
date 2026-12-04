@@ -61,6 +61,8 @@ type DashboardFastSummaryPayload = {
     yesterdayPv: number;
     newUsers: number;
     yesterdayNewUsers: number;
+    bookmarks: number;
+    totalBookmarks: number;
   };
   todos: {
     pendingOrders: number;
@@ -137,6 +139,7 @@ export async function GET(request: Request) {
     recentOrdersRes,
     recentRechargesRes,
     recentVisitsRes,
+    bookmarksRes,
     newUsersRes,
     pendingOrdersCountRes,
     deliveriesRes,
@@ -179,6 +182,17 @@ export async function GET(request: Request) {
           .gte("visit_date", yesterdayIso)
           .lt("visit_date", tomorrowIso)
           .not("page_path", "like", "/admin%")
+          .not("page_path", "like", "/__event/%")
+          .order("visit_date", { ascending: false })
+          .range(from, to) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: { message?: string } | null }>,
+      { pageSize: POSTGREST_PAGE_SIZE, maxRows: 20000 }
+    ),
+    selectAllPaginated<Record<string, unknown>>(
+      (from, to) =>
+        service
+          .from("page_visit_events")
+          .select("visit_date,visitor_key")
+          .eq("page_path", "/__event/bookmark")
           .order("visit_date", { ascending: false })
           .range(from, to) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: { message?: string } | null }>,
       { pageSize: POSTGREST_PAGE_SIZE, maxRows: 20000 }
@@ -347,6 +361,23 @@ export async function GET(request: Request) {
     else if (Number.isFinite(ms) && ms >= yesterdayMs && ms < todayMs) yesterdayNewUsers += 1;
   }
 
+  const todayBookmarkSet = new Set<string>();
+  const totalBookmarkSet = new Set<string>();
+  let todayBookmarkFallback = 0;
+  let totalBookmarkFallback = 0;
+  for (const row of bookmarksRes.rows) {
+    const visitMs = Date.parse(String(row.visit_date ?? ""));
+    const key = typeof row.visitor_key === "string" ? row.visitor_key.trim() : "";
+    if (key) totalBookmarkSet.add(key);
+    else totalBookmarkFallback += 1;
+    if (Number.isFinite(visitMs) && visitMs >= todayMs) {
+      if (key) todayBookmarkSet.add(key);
+      else todayBookmarkFallback += 1;
+    }
+  }
+  const bookmarks = todayBookmarkSet.size + todayBookmarkFallback;
+  const totalBookmarks = totalBookmarkSet.size + totalBookmarkFallback;
+
   const deliveries = deliveriesRes.rows;
   const manualDelivery = countDistinctDeliveryAttentionOrders(deliveries, isManualPendingDelivery);
   const autoDeliveryFailed = countDistinctDeliveryAttentionOrders(deliveries, isAutoDeliveryFailed);
@@ -431,6 +462,8 @@ export async function GET(request: Request) {
       yesterdayPv,
       newUsers,
       yesterdayNewUsers,
+      bookmarks,
+      totalBookmarks,
     },
     todos: {
       pendingOrders: pendingOrdersCountRes.count ?? 0,

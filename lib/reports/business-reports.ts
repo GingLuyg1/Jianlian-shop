@@ -240,6 +240,7 @@ export async function loadBusinessReport(supabase: SupabaseClient, range: Report
           .gte("visit_date", range.start)
           .lte("visit_date", range.end)
           .not("page_path", "like", "/admin%")
+          .not("page_path", "like", "/__event/%")
           .range(from, to),
       errors,
       20000

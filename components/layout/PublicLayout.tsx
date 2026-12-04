@@ -29,6 +29,7 @@ import { getSupabaseBrowserClient, hasSupabaseConfig } from "@/lib/supabase/clie
 import { clearPublicProductPages } from "@/lib/catalog/public-product-query-cache";
 import { invalidatePublicRechargeChannels, schedulePublicRechargeChannelsPrefetch } from "@/lib/catalog/public-recharge-channels";
 import { ensureAccountRecordPreload } from "@/lib/account/record-auth";
+import { applyStorefrontLocale, getSavedStorefrontLocale } from "@/lib/i18n/storefront-translator";
 
 interface PublicLayoutProps {
   children: ReactNode;
@@ -90,6 +91,10 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
   }, []);
   useEffect(() => {
     document.documentElement.dataset.storefrontActive = "true";
+    const savedLocale = getSavedStorefrontLocale();
+    if (savedLocale !== "zh-CN") {
+      applyStorefrontLocale(savedLocale);
+    }
     return () => {
       delete document.documentElement.dataset.storefrontActive;
     };

@@ -7,6 +7,7 @@ import {
   Headphones,
   Landmark,
   PackageCheck,
+  Star,
   TrendingUp,
 } from "lucide-react";
 import AdminEmptyState from "@/components/admin/AdminEmptyState";
@@ -56,8 +57,8 @@ export function DashboardHeroMetricsSection({ dashboard }: { dashboard: AdminDas
     activePvValue,
     activeNewUserValue,
     avgOrderValue,
-    rangeGmv,
-    rangeOrders,
+    rangeBookmarks,
+    totalBookmarks,
   } = dashboard;
 
   return (
@@ -76,17 +77,20 @@ export function DashboardHeroMetricsSection({ dashboard }: { dashboard: AdminDas
                   {periodLabel} · 实时对齐
                 </span>
               </div>
-              <div className="flex items-center gap-2 text-xs text-slate-600">
-                <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1">
-                  {periodLabel} GMV：<strong className="font-semibold text-slate-900 tabular-nums">{formatMoney(rangeGmv)}</strong>
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200/80 bg-amber-50/70 px-2.5 py-1 text-amber-900">
+                  <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
+                  <span>{periodLabel}网站收藏量：</span>
+                  <strong className="font-semibold text-amber-950 tabular-nums">
+                    {rangeBookmarks.toLocaleString("zh-CN")}
+                  </strong>
                 </span>
-                <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1">
-                  {periodLabel}订单：<strong className="font-semibold text-slate-900 tabular-nums">{rangeOrders.toLocaleString("zh-CN")} 单</strong>
-                  {activePaidOrderValue !== null ? (
-                    <span className="ml-1.5 text-emerald-700">
-                      (成功 <strong className="font-semibold tabular-nums">{activePaidOrderValue.toLocaleString("zh-CN")}</strong>)
-                    </span>
-                  ) : null}
+                <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1">
+                  <Star className="h-3.5 w-3.5 text-amber-500" />
+                  <span>累计收藏量：</span>
+                  <strong className="font-semibold text-slate-900 tabular-nums">
+                    {totalBookmarks.toLocaleString("zh-CN")}
+                  </strong>
                 </span>
               </div>
             </div>

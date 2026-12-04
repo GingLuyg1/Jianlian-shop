@@ -34,6 +34,7 @@ import { prefetchPublicProductCounts } from "@/lib/catalog/public-product-count-
 import { getCatalogRoutePending, getServerCatalogRoutePending, startCatalogRouteExit, subscribeCatalogRoutePending } from "@/lib/motion/catalog-route-exit";
 import { startStorefrontPageExit } from "@/lib/motion/storefront-page-transition";
 import OptionLoadingSpinner from "@/components/ui/OptionLoadingSpinner";
+import { JianlianBrandLockup } from "@/components/brand/JianlianBrandLockup";
 import SidebarSlidingList from "./SidebarSlidingList";
 import styles from "./PublicSidebarGlass.module.css";
 import selectionMotion from "@/components/ui/SelectionMotion.module.css";
@@ -201,28 +202,7 @@ function formatCategoryNavLabel(rawName: string) {
       isMobile && "!hidden",
     )}>
       <div className={styles.brand}>
-        <Link
-          href="/"
-          className="flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white lg:h-10 lg:w-10">
-            <img
-              src="/assets/jianlian-brand-logo-96.webp"
-              alt="Jianlian"
-              width={48}
-              height={48}
-              className="h-9 w-9 object-cover lg:h-10 lg:w-10"
-            />
-          </div>
-          <div className="min-w-0">
-            <div className="whitespace-nowrap text-base font-semibold leading-tight text-foreground lg:text-lg">
-              Jianlian
-            </div>
-            <div className="mt-0.5 whitespace-nowrap text-[11px] leading-tight text-muted-foreground lg:text-xs">
-              数字商品服务
-            </div>
-          </div>
-        </Link>
+        <JianlianBrandLockup iconSize={34} fontSize={22} animated={true} />
       </div>
 
       <SidebarSlidingList activeKey={pathname} layoutKey={`${confirmed}:${visibleMenuItems.map((item) => item.href).join(",")}`}>
