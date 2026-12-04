@@ -15,6 +15,7 @@ import AdminTableSkeleton from "@/components/admin/AdminTableSkeleton";
 import { AdminDetailDrawer } from "@/components/admin/v2/AdminDetail";
 import { AdminInfoGrid, AdminInfoItem } from "@/components/admin/v2/AdminInfoGrid";
 import { AdminFilterBar, AdminListPagination, AdminListSurface, AdminTableViewport, adminListRowClass, adminListTableHeadClass } from "@/components/admin/v2/AdminList";
+import glass from "@/components/admin/v2/AdminPremiumGlass.module.css";
 import AdminSection from "@/components/admin/v2/AdminSection";
 import AdminStatusBadge, { type AdminStatusTone } from "@/components/admin/v2/AdminStatusBadge";
 import { Button } from "@/components/ui/button";
@@ -108,7 +109,7 @@ export default function AdminSystemErrorsPage() {
 
   return (
     <AdminPageShell variant="v2" title="异常中心" description="查看经过脱敏聚合的系统异常，并使用现有接口记录调查、解决或忽略状态。" actions={<Button className="h-11 sm:h-9" variant="outline" onClick={() => void load()} disabled={loading}><RefreshCw className={cn("mr-2 h-4 w-4", loading && "animate-spin")} />{loading ? "刷新中..." : "刷新"}</Button>}>
-      <AdminListSurface>
+      <AdminListSurface className={cn(glass.liquidTableShell, "rounded-2xl")}>
         <AdminFilterBar className="grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-8">
           <FilterSelect value={level} onChange={(value) => { setLevel(value); setPage(1); }} label="全部级别" options={levels} />
           <FilterSelect value={category} onChange={(value) => { setCategory(value); setPage(1); }} label="全部分类" options={categories} />

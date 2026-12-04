@@ -5,7 +5,7 @@ import { statusLabel as adminUnknownStatusLabel } from '@/lib/admin/display-labe
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Eye, RefreshCw, Search } from "lucide-react";
+import { ExternalLink, Eye, RefreshCw, Search, X } from "lucide-react";
 
 import AdminEmptyState from "@/components/admin/AdminEmptyState";
 import AdminErrorState from "@/components/admin/AdminErrorState";
@@ -22,6 +22,7 @@ import {
   adminListRowClass,
   adminListTableHeadClass,
 } from "@/components/admin/v2/AdminList";
+import glass from "@/components/admin/v2/AdminPremiumGlass.module.css";
 import AdminStatusBadge, { type AdminStatusTone } from "@/components/admin/v2/AdminStatusBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -92,23 +93,32 @@ export default function AdminPrivacyRequestsPage() {
     return next.toString();
   }, [debouncedSearch, endAt, page, sort, startAt, status, type]);
 
+  const loadAbortRef = useRef<AbortController | null>(null);
+  const loadSeqRef = useRef(0);
+
   const loadRows = useCallback(async () => {
+    loadAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadAbortRef.current = controller;
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setError("");
     try {
-      const response = await fetch("/api/admin/privacy-requests?" + queryString, { cache: "no-store" });
+      const response = await fetch("/api/admin/privacy-requests?" + queryString, { cache: "no-store", signal: controller.signal });
       const payload = (await response.json().catch(() => ({}))) as PrivacyResponse;
+      if (seq !== loadSeqRef.current || controller.signal.aborted) return;
       if (!response.ok) throw new Error(payload.error || "隐私请求读取失败。");
       setRows(payload.requests ?? []);
       setTotal(payload.total ?? 0);
       setStats(payload.stats ?? { pending: 0, processing: 0, completed: 0, closed: 0 });
     } catch (loadError) {
+      if (seq !== loadSeqRef.current || controller.signal.aborted) return;
       setRows([]);
       setTotal(0);
       setStats({ pending: 0, processing: 0, completed: 0, closed: 0 });
       setError(loadError instanceof Error ? loadError.message : "隐私请求读取失败。");
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current && !controller.signal.aborted) setLoading(false);
     }
   }, [queryString]);
 
@@ -151,11 +161,11 @@ export default function AdminPrivacyRequestsPage() {
       description="只读查询数据导出与账号注销请求、处理时间线和审计记录。"
       actions={(
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg border border-[var(--admin-v2-border)] bg-[var(--admin-v2-surface-muted)] p-0.5 text-xs">
-            <Link href="/admin/users" className="rounded-md px-2.5 py-1.5 font-medium text-slate-600 transition-colors hover:text-slate-900">
+          <div className={cn(glass.liquidPillGroup, "inline-flex rounded-xl p-1 text-xs")}>
+            <Link href="/admin/users" className={cn(glass.liquidPill, "rounded-lg px-2.5 py-1 font-medium")}>
               用户列表
             </Link>
-            <span className="rounded-md bg-white px-2.5 py-1.5 font-medium text-slate-900 shadow-sm">隐私请求</span>
+            <span className={cn(glass.liquidPill, glass.liquidPillActive, "rounded-lg px-2.5 py-1 font-medium")}>隐私请求</span>
           </div>
           <Button className="h-11 sm:h-9" variant="outline" onClick={() => void loadRows()} disabled={loading}>
             <RefreshCw className={cn("mr-2 h-4 w-4", loading && "animate-spin")} />
@@ -164,18 +174,32 @@ export default function AdminPrivacyRequestsPage() {
         </div>
       )}
     >
-      <AdminListStats>
+      <AdminListStats className={cn(glass.liquidCard, "rounded-2xl")}>
         <AdminListStat label="当前待处理" value={stats.pending} tone={stats.pending > 0 ? "warning" : "neutral"} />
         <AdminListStat label="处理中" value={stats.processing} />
         <AdminListStat label="已完成" value={stats.completed} />
         <AdminListStat label="已拒绝 / 取消" value={stats.closed} />
       </AdminListStats>
 
-      <AdminListSurface>
+      <AdminListSurface className={cn(glass.liquidTableShell, "rounded-2xl")}>
         <AdminFilterBar
           className="sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-[minmax(220px,1fr)_150px_150px_150px_150px_170px_76px]"
           primary={<>
-            <label className="relative sm:col-span-2 lg:col-span-2 2xl:col-span-1"><span className="sr-only">搜索隐私请求</span><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><Input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="申请编号、说明或 UUID" className={cn(adminListControlClass, "pl-9")} /></label>
+            <label className="relative sm:col-span-2 lg:col-span-2 2xl:col-span-1">
+              <span className="sr-only">搜索隐私请求</span>
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="申请编号、说明或 UUID" className={cn(adminListControlClass, "pl-9 pr-8")} />
+              {search ? (
+                <button
+                  type="button"
+                  aria-label="清空搜索"
+                  onClick={() => { setSearch(""); setPage(1); }}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              ) : null}
+            </label>
             <Select label="状态" value={status} onChange={(value) => { setStatus(value); setPage(1); }}><option value="all">全部状态</option>{Object.entries(STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select>
             <Select label="类型" value={type} onChange={(value) => { setType(value); setPage(1); }}><option value="all">全部类型</option>{Object.entries(TYPE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select>
           </>}
@@ -194,7 +218,21 @@ export default function AdminPrivacyRequestsPage() {
               <thead className={adminListTableHeadClass}><tr className="border-b">{["请求编号", "用户", "类型", "状态", "阻塞原因", "提交时间", "最近更新"].map((heading) => <th scope="col" key={heading} className={`h-10 whitespace-nowrap px-3 font-medium ${["类型", "状态", "提交时间", "最近更新"].includes(heading) ? "text-center" : "text-left"}`}>{heading}</th>)}<th scope="col" className="sticky right-0 h-10 whitespace-nowrap bg-[var(--admin-v2-surface-muted)] px-3 text-center font-medium shadow-[-6px_0_10px_-6px_rgba(0,0,0,0.08)]">操作</th></tr></thead>
               <tbody>{rows.map((row) => <tr key={row.id} className={adminListRowClass}>
                 <td className="px-3 py-2"><div className="truncate font-medium text-slate-900">{row.requestNo || "—"}</div><div className="truncate font-mono text-[11px] text-slate-400" title={row.id}>{row.id}</div></td>
-                <td className="px-3 py-2"><div className="truncate" title={row.userEmail ?? ""}>{row.userEmail || row.userLabel || "—"}</div><div className="truncate font-mono text-[11px] text-slate-400">{row.userId || "—"}</div></td>
+                <td className="px-3 py-2">
+                  {row.userId ? (
+                    <Link
+                      href={`/admin/users/${encodeURIComponent(row.userId)}`}
+                      className="group inline-flex max-w-full items-center gap-1 font-medium text-orange-700 hover:text-orange-800 hover:underline"
+                      title="查看用户详情"
+                    >
+                      <span className="truncate">{row.userEmail || row.userLabel || "—"}</span>
+                      <ExternalLink className="h-3 w-3 shrink-0 opacity-70" />
+                    </Link>
+                  ) : (
+                    <div className="truncate" title={row.userEmail ?? ""}>{row.userEmail || row.userLabel || "—"}</div>
+                  )}
+                  <div className="truncate font-mono text-[11px] text-slate-400">{row.userId || "—"}</div>
+                </td>
                 <td className="px-3 py-2 text-center">{TYPE_LABELS[row.requestType] ?? row.requestType}</td>
                 <td className="px-3 py-2 text-center"><StatusBadge value={row.status} /></td>
                 <td className="truncate px-3 py-2 text-slate-500" title={row.blockReasons.join("；")}>{row.blockReasons.length ? row.blockReasons.join("；") : "—"}</td>

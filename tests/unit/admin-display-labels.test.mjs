@@ -74,11 +74,13 @@ function renderWorkspace(kind, row, worker = {}) {
     'next/link': ({children,href})=>createElement('a',{href},children),
     'next/navigation': {useSearchParams:()=>new URLSearchParams()},
     'date-fns': {format:()=>'2026-01-01'},
-    'lucide-react': {Check:()=>null,Copy:()=>null,RefreshCw:()=>null},
+    'lucide-react': {Check:()=>null,Copy:()=>null,ExternalLink:()=>null,RefreshCw:()=>null,Search:()=>null,X:()=>null},
     '@/components/admin/AdminPageShell': ({children,title,description})=>createElement('section',null,createElement('h1',null,title),createElement('p',null,description),children),
     '@/components/admin/dashboard/AdminDateRangeFilter': {AdminDateRangeFilter:wrap,getPresetDateRange:()=>({from:new Date(),to:new Date(),preset:'30d'})},
     '@/components/admin/v2/AdminList': {AdminListSurface:wrap,AdminTableViewport:wrap,AdminListPagination:wrap},
+    '@/components/admin/v2/AdminPremiumGlass.module.css': new Proxy({}, { get: (_, key) => String(key) }),
     '@/components/ui/button': {Button:wrap}, '@/components/ui/input':{Input:props=>createElement('input',props)},
+    '@/lib/utils': { cn: (...args) => args.filter(Boolean).join(' ') },
     '@/lib/admin/list-pagination.mjs': {listPagination}, '@/lib/admin/display-labels':labels,
   }).default;
   return renderToStaticMarkup(component({kind}));

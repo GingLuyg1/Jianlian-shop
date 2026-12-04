@@ -1,12 +1,13 @@
 import { businessTypeLabel, statusLabel } from "@/lib/admin/display-labels";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AlertCircle, CheckCircle2, MailCheck } from "lucide-react";
+import { AlertCircle, CheckCircle2, ExternalLink, MailCheck } from "lucide-react";
 
 import AdminEmptyState from "@/components/admin/AdminEmptyState";
 import AdminErrorState from "@/components/admin/AdminErrorState";
 import AdminPageShell from "@/components/admin/AdminPageShell";
 import { AdminListSurface, AdminTableViewport, adminListRowClass, adminListTableHeadClass } from "@/components/admin/v2/AdminList";
+import glass from "@/components/admin/v2/AdminPremiumGlass.module.css";
 import AdminStatusBadge, { type AdminStatusTone } from "@/components/admin/v2/AdminStatusBadge";
 import { getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -99,7 +100,7 @@ export default async function EmailDeliveriesPage(props: { searchParams?: Promis
       actions={<Button asChild variant="outline"><Link href="/admin/notifications/email-templates">邮件模板</Link></Button>}
     >
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
-        <div className={cn("shrink-0 rounded-[var(--admin-v2-control-radius)] border px-3 py-2 shadow-none", provider.configured ? "border-[var(--admin-v2-success-foreground)]/20 bg-[var(--admin-v2-success-background)]" : "border-[var(--admin-v2-warning-foreground)]/20 bg-[var(--admin-v2-warning-background)]")}>
+        <div className={cn(glass.liquidCard, "shrink-0 rounded-2xl px-4 py-3", provider.configured ? "border-emerald-200/70" : "border-amber-200/80")}>
           <div className="flex items-center gap-2.5">
             {provider.configured ? <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" /> : <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />}
             <div className="min-w-0">
@@ -115,12 +116,25 @@ export default async function EmailDeliveriesPage(props: { searchParams?: Promis
           </div>
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+        <div className={cn(glass.liquidFilterDock, "flex shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-2xl p-2.5")}>
           <nav aria-label="邮件状态筛选" className="shrink-0 overflow-x-auto">
-            <div className="inline-flex min-w-max items-center gap-1 rounded-[var(--admin-v2-control-radius)] border border-[var(--admin-v2-border)] bg-[var(--admin-v2-surface)] p-1">
+            <div className={cn(glass.liquidPillGroup, "inline-flex min-w-max items-center gap-1 rounded-xl p-1")}>
               {STATUS_OPTIONS.map(([value, label]) => {
                 const active = statusFilter === value;
-                return <Link key={value || "all"} href={buildHref({ status: value, page: 1 })} aria-current={active ? "page" : undefined} className={cn("inline-flex h-8 items-center rounded-[var(--admin-v2-control-radius)] border border-transparent px-3 text-sm transition-colors", active ? "border-blue-200 bg-[var(--admin-v2-selected)] font-medium text-[var(--admin-v2-primary)]" : "text-[var(--admin-v2-text-secondary)] hover:bg-[var(--admin-v2-surface-muted)]")}>{label}</Link>;
+                return (
+                  <Link
+                    key={value || "all"}
+                    href={buildHref({ status: value, page: 1 })}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      glass.liquidPill,
+                      active && glass.liquidPillActive,
+                      "inline-flex h-8 items-center rounded-lg px-3 text-xs font-medium transition-all"
+                    )}
+                  >
+                    {label}
+                  </Link>
+                );
               })}
             </div>
           </nav>
@@ -130,18 +144,18 @@ export default async function EmailDeliveriesPage(props: { searchParams?: Promis
               name="q"
               defaultValue={keyword}
               placeholder="搜单号 / 收件人摘要 / 模板"
-              className="h-9 w-56 rounded-[var(--admin-v2-control-radius)] border border-[var(--admin-v2-border)] bg-white px-3 text-sm text-slate-800 focus:border-primary focus:outline-none"
+              className="h-9 w-56 rounded-xl border border-white/80 bg-white/80 px-3 text-sm text-slate-800 shadow-sm backdrop-blur-sm focus:border-orange-300 focus:outline-none"
             />
-            <Button type="submit" size="sm" variant="outline">搜索</Button>
+            <Button type="submit" size="sm" variant="outline" className="rounded-xl">搜索</Button>
             {keyword ? (
-              <Button asChild size="sm" variant="ghost">
+              <Button asChild size="sm" variant="ghost" className="rounded-xl">
                 <Link href={buildHref({ q: "", page: 1 })}>清除</Link>
               </Button>
             ) : null}
           </form>
         </div>
 
-        <AdminListSurface>
+        <AdminListSurface className={cn(glass.liquidTableShell, "rounded-2xl")}>
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--admin-v2-border)] px-4 py-3 text-sm font-medium text-[var(--admin-v2-text-primary)]">
           <div className="flex items-center gap-2">
             <MailCheck className="h-4 w-4 text-[var(--admin-v2-primary)]" />
@@ -185,7 +199,30 @@ export default async function EmailDeliveriesPage(props: { searchParams?: Promis
                     <td className="whitespace-nowrap px-3 py-2.5 font-medium text-[var(--admin-v2-text-primary)]" title={row.template_code}>
                       {statusLabel(row.template_code)}{row.template_version ? <span className="ml-1 text-xs font-normal text-slate-400">v{row.template_version}</span> : null}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2.5">{businessTypeLabel(row.business_type)}<div className="font-mono text-xs text-[var(--admin-v2-text-muted)]">{row.business_no || "—"}</div></td>
+                    <td className="whitespace-nowrap px-3 py-2.5">
+                      <div>{businessTypeLabel(row.business_type)}</div>
+                      {row.business_no && row.business_type && ["order", "delivery", "orders", "shipping"].includes(row.business_type.toLowerCase()) ? (
+                        <Link
+                          href={`/admin/orders?search=${encodeURIComponent(row.business_no)}`}
+                          className="inline-flex items-center gap-1 font-mono text-xs text-orange-700 hover:text-orange-800 hover:underline"
+                          title="在订单管理中查看"
+                        >
+                          <span>{row.business_no}</span>
+                          <ExternalLink className="h-3 w-3 opacity-70" />
+                        </Link>
+                      ) : row.business_no && row.business_type && row.business_type.toLowerCase().includes("refund") ? (
+                        <Link
+                          href={`/admin/refunds?search=${encodeURIComponent(row.business_no)}`}
+                          className="inline-flex items-center gap-1 font-mono text-xs text-orange-700 hover:text-orange-800 hover:underline"
+                          title="在售后退款中查看"
+                        >
+                          <span>{row.business_no}</span>
+                          <ExternalLink className="h-3 w-3 opacity-70" />
+                        </Link>
+                      ) : (
+                        <div className="font-mono text-xs text-[var(--admin-v2-text-muted)]">{row.business_no || "—"}</div>
+                      )}
+                    </td>
                     <td className="whitespace-nowrap px-3 py-2.5">{row.recipient_summary}</td>
                     <td className="whitespace-nowrap px-3 py-2.5 text-center">{renderStatus(row.status)}</td>
                     <td className="whitespace-nowrap px-3 py-2.5 text-center tabular-nums">{row.attempts}/{row.max_attempts}</td>

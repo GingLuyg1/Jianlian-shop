@@ -5,7 +5,7 @@ import { statusLabel as adminUnknownStatusLabel } from '@/lib/admin/display-labe
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Copy, Eye, RefreshCw, Search } from "lucide-react";
+import { Copy, Eye, RefreshCw, Search, X } from "lucide-react";
 import { copyAdminText } from "@/lib/admin/clipboard";
 
 import AdminEmptyState from "@/components/admin/AdminEmptyState";
@@ -23,6 +23,7 @@ import {
   adminListRowClass,
   adminListTableHeadClass,
 } from "@/components/admin/v2/AdminList";
+import glass from "@/components/admin/v2/AdminPremiumGlass.module.css";
 import AdminStatusBadge, { type AdminStatusTone } from "@/components/admin/v2/AdminStatusBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -144,9 +145,9 @@ export default function AdminUsersPage() {
       description="只读查询用户资料、账户摘要、关联业务、风险记录和后台审计历史。"
       actions={(
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg border border-[var(--admin-v2-border)] bg-[var(--admin-v2-surface-muted)] p-0.5 text-xs">
-            <span className="rounded-md bg-white px-2.5 py-1.5 font-medium text-slate-900 shadow-sm">用户列表</span>
-            <Link href="/admin/privacy-requests" className="rounded-md px-2.5 py-1.5 font-medium text-slate-600 transition-colors hover:text-slate-900">
+          <div className={cn(glass.liquidPillGroup, "inline-flex rounded-xl p-1 text-xs")}>
+            <span className={cn(glass.liquidPill, glass.liquidPillActive, "rounded-lg px-2.5 py-1 font-medium")}>用户列表</span>
+            <Link href="/admin/privacy-requests" className={cn(glass.liquidPill, "rounded-lg px-2.5 py-1 font-medium")}>
               隐私请求
             </Link>
           </div>
@@ -157,7 +158,7 @@ export default function AdminUsersPage() {
         </div>
       )}
     >
-      <AdminListStats>
+      <AdminListStats className={cn(glass.liquidCard, "rounded-2xl")}>
         <AdminListStat label="当前结果" value={count} />
         <AdminListStat label="本页累计消费" value={money(pageSummary.spend)} />
         <AdminListStat label="本页余额合计" value={money(pageSummary.balance)} />
@@ -166,11 +167,25 @@ export default function AdminUsersPage() {
       {!schemaReady ? <Notice>用户管理关键字段或 数据库事务处理 兼容合同尚未就绪；当前仅显示可以安全读取的资料。</Notice> : null}
       {Object.keys(partialErrors).length ? <Notice>部分用户管理能力检查失败：{Object.values(partialErrors).join("、")}</Notice> : null}
 
-      <AdminListSurface>
+      <AdminListSurface className={cn(glass.liquidTableShell, "rounded-2xl")}>
         <AdminFilterBar
           className="sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-5"
           primary={<>
-            <label className="relative sm:col-span-2 lg:col-span-2 2xl:col-span-1"><span className="sr-only">搜索用户</span><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜索用户邮箱或 ID" className={cn(adminListControlClass, "pl-9")} /></label>
+            <label className="relative sm:col-span-2 lg:col-span-2 2xl:col-span-1">
+              <span className="sr-only">搜索用户</span>
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜索用户邮箱或 ID" className={cn(adminListControlClass, "pl-9 pr-8")} />
+              {search ? (
+                <button
+                  type="button"
+                  aria-label="清空搜索"
+                  onClick={() => setSearch("")}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              ) : null}
+            </label>
             <Select label="账户状态" value={status} onChange={setStatus}><option value="all">全部账户状态</option>{Object.entries(ACCOUNT_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select>
             <Select label="角色" value={role} onChange={setRole}><option value="all">全部角色</option>{Object.entries(ROLE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select>
           </>}
@@ -230,8 +245,21 @@ export default function AdminUsersPage() {
                     </span>
                   </td>
                   <td className="px-2.5 py-2 text-center tabular-nums">
-                    <div className={cn("font-semibold", spend > 0 ? "text-slate-950" : "text-slate-400")}>{money(spend)}</div>
-                    {paidCount > 0 ? <div className="text-[11px] text-slate-400">{paidCount} 笔已付</div> : null}
+                    {paidCount > 0 && user.email ? (
+                      <Link
+                        href={`/admin/orders?search=${encodeURIComponent(user.email)}`}
+                        className="group inline-flex flex-col items-center hover:text-orange-700"
+                        title="在订单管理中查看该用户订单"
+                      >
+                        <div className={cn("font-semibold group-hover:underline", spend > 0 ? "text-slate-950" : "text-slate-400")}>{money(spend)}</div>
+                        <div className="text-[11px] text-orange-600/80">{paidCount} 笔已付</div>
+                      </Link>
+                    ) : (
+                      <>
+                        <div className={cn("font-semibold", spend > 0 ? "text-slate-950" : "text-slate-400")}>{money(spend)}</div>
+                        {paidCount > 0 ? <div className="text-[11px] text-slate-400">{paidCount} 笔已付</div> : null}
+                      </>
+                    )}
                   </td>
                   <td className="px-2.5 py-2 text-center font-semibold tabular-nums">{money(user.balance)}</td>
                   <td className="px-2.5 py-2 text-center"><StatusBadge value={user.accountStatus} labels={ACCOUNT_LABELS} kind="account" /></td>

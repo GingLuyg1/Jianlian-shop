@@ -6,8 +6,10 @@ import { AlertTriangle, CheckCircle2, RefreshCw, ShieldAlert } from "lucide-reac
 
 import { AdminDetailDrawer } from "@/components/admin/v2/AdminDetail";
 import { AdminListPagination } from "@/components/admin/v2/AdminList";
+import glass from "@/components/admin/v2/AdminPremiumGlass.module.css";
 import { Button } from "@/components/ui/button";
 import { businessTypeLabel, statusLabel } from "@/lib/admin/display-labels";
+import { cn } from "@/lib/utils";
 
 type Rule = { code: string; title: string; severity: string; suggestion: string };
 type Issue = {
@@ -163,31 +165,31 @@ export default function DataConsistencyClient() {
         <SummaryCard label="待处理" value={String(state?.stats?.open ?? 0)} accent="blue" />
       </div>
 
-      <div className="mt-3 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
-        <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-slate-200 px-4 py-3">
+      <div className={cn(glass.liquidTableShell, "mt-3 flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl")}>
+        <div className={cn(glass.liquidFilterDock, "flex shrink-0 flex-wrap items-center gap-3 border-b border-white/70 px-4 py-3")}>
           <div className="mr-auto">
             <div className="font-semibold text-slate-900">异常列表</div>
             <div className="text-xs text-slate-500">当前结果 {state?.count ?? 0} 条</div>
           </div>
-          <select value={severity} onChange={(event) => { setSeverity(event.target.value); setPage(1); }} className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm">
+          <select value={severity} onChange={(event) => { setSeverity(event.target.value); setPage(1); }} className="h-9 rounded-xl border border-white/80 bg-white/80 px-3 text-sm shadow-sm backdrop-blur-sm">
             <option value="all">全部等级</option>
             <option value="P0">P0</option>
             <option value="P1">P1</option>
             <option value="P2">P2</option>
             <option value="P3">P3</option>
           </select>
-          <select value={ruleCode} onChange={(event) => { setRuleCode(event.target.value); setPage(1); }} className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm">
+          <select value={ruleCode} onChange={(event) => { setRuleCode(event.target.value); setPage(1); }} className="h-9 rounded-xl border border-white/80 bg-white/80 px-3 text-sm shadow-sm backdrop-blur-sm">
             <option value="all">全部规则</option>
             {(state?.rules ?? []).map((rule) => <option key={rule.code} value={rule.code}>{rule.code} · {rule.title}</option>)}
           </select>
-          <select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }} className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm">
+          <select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }} className="h-9 rounded-xl border border-white/80 bg-white/80 px-3 text-sm shadow-sm backdrop-blur-sm">
             <option value="all">全部状态</option>
             <option value="open">待处理</option>
             <option value="investigating">处理中</option>
             <option value="resolved">已解决</option>
             <option value="ignored">已忽略</option>
           </select>
-          <Button variant="outline" onClick={load} disabled={loading}>刷新</Button>
+          <Button variant="outline" className="rounded-xl" onClick={load} disabled={loading}>刷新</Button>
         </div>
 
         <div className="min-h-0 flex-1 overflow-auto">
@@ -307,9 +309,9 @@ export default function DataConsistencyClient() {
 function SummaryCard({ label, value, accent }: { label: string; value: string; accent?: "red" | "orange" | "green" | "blue" }) {
   const accentClass = accent === "red" ? "text-red-600" : accent === "orange" ? "text-orange-600" : accent === "green" ? "text-green-600" : accent === "blue" ? "text-blue-600" : "text-slate-950";
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-3">
+    <div className={cn(glass.liquidCard, "rounded-2xl p-3")}>
       <div className="text-xs text-slate-500">{label}</div>
-      <div className={`mt-1 truncate text-lg font-bold ${accentClass}`} title={value}>{value}</div>
+      <div className={`mt-1 truncate text-lg font-bold tabular-nums ${accentClass}`} title={value}>{value}</div>
     </div>
   );
 }
@@ -318,7 +320,7 @@ function Info({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <div className="mb-1 text-xs font-medium text-slate-500">{label}</div>
-      <div className="rounded-lg bg-slate-50 p-3 text-slate-700">{value}</div>
+      <div className={cn(glass.metricTile, "rounded-xl p-3 text-slate-700")}>{value}</div>
     </div>
   );
 }

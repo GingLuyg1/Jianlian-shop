@@ -9,7 +9,9 @@ import AdminEmptyState from "@/components/admin/AdminEmptyState";
 import AdminErrorState from "@/components/admin/AdminErrorState";
 import AdminPageShell from "@/components/admin/AdminPageShell";
 import AdminTableSkeleton from "@/components/admin/AdminTableSkeleton";
+import glass from "@/components/admin/v2/AdminPremiumGlass.module.css";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 type DatabaseStatusResponse = {
   ok: boolean;
@@ -124,7 +126,7 @@ export default function DatabaseStatusClient() {
       }
     >
 
-      <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-slate-200 bg-white p-4">
+      <div className={cn(glass.liquidTableShell, "min-h-0 flex-1 overflow-auto rounded-2xl p-4")}>
         {loading && !data ? <AdminTableSkeleton rows={6} /> : null}
         {error ? <AdminErrorState title="数据库状态读取失败" description={error} onRetry={() => void loadStatus()} /> : null}
         {!loading && !error && !data ? (
@@ -288,7 +290,7 @@ function StatusCard({
       ? "text-red-700"
       : "text-slate-950";
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4">
+    <div className={cn(glass.liquidCard, "rounded-2xl p-4")}>
       <p className="text-xs text-slate-500">{label}</p>
       <p className={`mt-2 text-xl font-semibold ${color}`}>{value}</p>
       {hint ? <p className="mt-1 text-[11px] text-slate-400">{hint}</p> : null}
@@ -298,7 +300,7 @@ function StatusCard({
 
 function Panel({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-4">
+    <section className={cn(glass.liquidCard, "rounded-2xl p-4")}>
       <h2 className="text-sm font-semibold text-slate-950">{title}</h2>
       <div className="mt-3">{children}</div>
     </section>

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { format } from 'date-fns';
-import { Check, Copy, RefreshCw } from 'lucide-react';
+import { Check, Copy, ExternalLink, RefreshCw, Search, X } from 'lucide-react';
 import AdminPageShell from '@/components/admin/AdminPageShell';
 import {
   AdminDateRangeFilter,
@@ -12,8 +12,10 @@ import {
   type DashboardDateFilterValue,
 } from '@/components/admin/dashboard/AdminDateRangeFilter';
 import { AdminListPagination, AdminListSurface, AdminTableViewport } from '@/components/admin/v2/AdminList';
+import glass from '@/components/admin/v2/AdminPremiumGlass.module.css';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { cn } from '@/lib/utils';
 import { listPagination } from '@/lib/admin/list-pagination.mjs';
 import { businessTypeLabel, directionLabel, statusLabel, supplierStatusLabel, workerStatusLabel, booleanLabel, currencyLabel, ledgerBusinessOptions, workerHelpText, operationsDateFilterHelp } from '@/lib/admin/display-labels';
 
@@ -304,17 +306,45 @@ export default function OperationsReadonlyWorkspace({ kind }: { kind: Kind }) {
         </Button>
       </div>
     }>
-    <AdminListSurface>
-      {kind !== 'worker' && <div className={kind === 'supplier-queue' ? 'flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b p-3' : 'grid shrink-0 grid-cols-1 gap-2 border-b p-3 sm:grid-cols-2 lg:grid-cols-4'}>
+    <AdminListSurface className={cn(glass.liquidTableShell, 'rounded-2xl')}>
+      {kind !== 'worker' && (
+        <div
+          className={cn(
+            glass.liquidFilterDock,
+            kind === 'supplier-queue'
+              ? 'flex shrink-0 flex-col gap-2.5 border-b border-white/70 p-3'
+              : 'grid shrink-0 grid-cols-1 gap-2 border-b border-white/70 p-3 sm:grid-cols-2 lg:grid-cols-4'
+          )}
+        >
         {kind === 'supplier-queue' ? (
           <>
-            <div className="flex flex-wrap items-center gap-2">
-              <Input aria-label="搜索" className="h-8 w-72 sm:w-80 text-xs" placeholder="订单号 / 采购任务号 / 上游平台订单号" value={filters.q ?? ''} onChange={e => change('q', e.target.value)} />
-              <select aria-label="状态" className="h-8 w-36 rounded-md border bg-white px-2.5 text-xs" value={filters.status ?? ''} onChange={e => change('status', e.target.value)}>
-                <option value="">全部状态</option>{['pending','processing','retryable_failed','permanent_failed','completed','uncertain','needs_input'].map(s => <option key={s} value={s}>{supplierStatusLabel(s)}</option>)}
-              </select>
-            </div>
-            <div className="ml-auto">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className={cn(glass.liquidPillGroup, 'flex flex-wrap items-center gap-1 rounded-xl p-1')}>
+                {[
+                  { value: '', label: '全部' },
+                  { value: 'pending', label: supplierStatusLabel('pending') },
+                  { value: 'processing', label: supplierStatusLabel('processing') },
+                  { value: 'completed', label: supplierStatusLabel('completed') },
+                  { value: 'retryable_failed', label: supplierStatusLabel('retryable_failed') },
+                  { value: 'permanent_failed', label: supplierStatusLabel('permanent_failed') },
+                ].map((item) => {
+                  const active = (filters.status ?? '') === item.value;
+                  return (
+                    <button
+                      key={item.value || 'all'}
+                      type="button"
+                      onClick={() => change('status', item.value)}
+                      className={cn(
+                        glass.liquidPill,
+                        active && glass.liquidPillActive,
+                        'rounded-lg px-2.5 py-1 text-xs font-medium transition-all'
+                      )}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
               <AdminDateRangeFilter
                 size="sm"
                 allowAll
@@ -323,6 +353,36 @@ export default function OperationsReadonlyWorkspace({ kind }: { kind: Kind }) {
                 value={dateRangeFilter}
                 onChange={handleSupplierDateChange}
               />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <Input
+                  aria-label="搜索"
+                  className="h-8 w-72 rounded-xl border-white/80 bg-white/80 pl-8 pr-7 text-xs shadow-sm backdrop-blur-sm sm:w-80"
+                  placeholder="订单号 / 采购任务号 / 上游平台订单号"
+                  value={filters.q ?? ''}
+                  onChange={e => change('q', e.target.value)}
+                />
+                {filters.q ? (
+                  <button
+                    type="button"
+                    aria-label="清空搜索"
+                    onClick={() => change('q', '')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                ) : null}
+              </div>
+              <select
+                aria-label="状态"
+                className="h-8 w-36 rounded-xl border border-white/80 bg-white/80 px-2.5 text-xs shadow-sm backdrop-blur-sm focus:border-orange-300 focus:outline-none"
+                value={filters.status ?? ''}
+                onChange={e => change('status', e.target.value)}
+              >
+                <option value="">全部状态</option>{['pending','processing','retryable_failed','permanent_failed','completed','uncertain','needs_input'].map(s => <option key={s} value={s}>{supplierStatusLabel(s)}</option>)}
+              </select>
             </div>
           </>
         ) : (
@@ -348,14 +408,15 @@ export default function OperationsReadonlyWorkspace({ kind }: { kind: Kind }) {
           <div className="flex gap-2"><Input aria-label="最小金额" placeholder="最小金额" value={filters.min_amount ?? ''} onChange={e => change('min_amount', e.target.value)} /><Input aria-label="最大金额" placeholder="最大金额" value={filters.max_amount ?? ''} onChange={e => change('max_amount', e.target.value)} /></div>
         </>}
         <p className="w-full text-xs text-slate-500 sm:col-span-2 lg:col-span-4">{operationsDateFilterHelp}</p>
-      </div>}
+        </div>
+      )}
       <AdminTableViewport>
         {loading ? <p role="status" className="p-6 text-sm text-slate-500">正在读取…</p> : error ? <div role="alert" className="p-6 text-red-700">{error}<Button variant="outline" className="ml-3" onClick={() => setRevision(v => v + 1)}>重试读取</Button></div>
-          : kind === 'worker' ? <dl className="grid gap-3 p-4 sm:grid-cols-2">{Object.entries(workerLabels).map(([key,label]) => <div key={key} className="min-w-0 rounded border p-3"><dt className="text-sm text-slate-500">{label}</dt><dd className="break-words">{displayValue(kind, key, worker ?? {})}</dd></div>)}</dl>
+          : kind === 'worker' ? <dl className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">{Object.entries(workerLabels).map(([key,label]) => <div key={key} className={cn(glass.liquidCard, 'min-w-0 rounded-2xl p-3.5')}><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className="mt-1.5 break-words text-sm font-medium text-slate-900">{displayValue(kind, key, worker ?? {})}</dd></div>)}</dl>
           : !rows.length ? <p role="status" className="p-6 text-slate-500 text-sm">{kind === 'supplier-queue' ? '当前筛选暂无上游供应商采购订单（本地库存自动发货订单请在「订单管理」查看）。' : '当前筛选暂无记录。'}</p>
           : (
             <table className="w-max min-w-full border-collapse text-sm">
-              <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50/95 text-left backdrop-blur-xs">
+              <thead className="sticky top-0 z-10 border-b border-slate-200/70 bg-white/80 text-left backdrop-blur-md">
                 <tr>
                   {columns.map(([key, label]) => (
                     <th
@@ -367,9 +428,9 @@ export default function OperationsReadonlyWorkspace({ kind }: { kind: Kind }) {
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 bg-white">
+              <tbody className="divide-y divide-slate-200/50 bg-transparent">
                 {rows.map(row => (
-                  <tr key={String(row.id)} className="transition-colors hover:bg-slate-50/80">
+                  <tr key={String(row.id)} className="transition-colors hover:bg-orange-50/40">
                     {columns.map(([key]) => (
                       <td
                         key={key}
@@ -377,10 +438,11 @@ export default function OperationsReadonlyWorkspace({ kind }: { kind: Kind }) {
                       >
                         {key === 'order_no' && row.order_id ? (
                           <Link
-                            className="font-mono font-medium text-blue-700 hover:text-blue-800 hover:underline"
+                            className="inline-flex items-center gap-1 font-mono font-medium text-orange-700 hover:text-orange-800 hover:underline"
                             href={`/admin/orders?search=${encodeURIComponent(String(row.order_no || row.order_id))}`}
                           >
-                            {value(row[key])}
+                            <span>{value(row[key])}</span>
+                            <ExternalLink className="h-3 w-3 opacity-70" />
                           </Link>
                         ) : (
                           displayValue(kind, key, row)

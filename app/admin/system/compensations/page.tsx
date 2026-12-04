@@ -10,10 +10,12 @@ import AdminEmptyState from "@/components/admin/AdminEmptyState";
 import AdminErrorState from "@/components/admin/AdminErrorState";
 import AdminPageShell from "@/components/admin/AdminPageShell";
 import AdminTableSkeleton from "@/components/admin/AdminTableSkeleton";
+import glass from "@/components/admin/v2/AdminPremiumGlass.module.css";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 
 type CompensationTask = {
   id: string;
@@ -134,9 +136,9 @@ export default function AdminCompensationsPage() {
         </Button>
       }
     >
-      <Card className="min-h-0 flex-1 overflow-hidden">
+      <Card className={cn(glass.liquidTableShell, "min-h-0 flex-1 overflow-hidden rounded-2xl border-white/75")}>
         <CardContent className="flex h-full min-h-0 flex-col gap-3 p-4">
-          <div className="grid gap-3 md:grid-cols-3">
+          <div className={cn(glass.liquidFilterDock, "grid gap-3 rounded-2xl p-3 md:grid-cols-3")}>
             <Select value={businessType} onValueChange={(value) => { setBusinessType(value); setPage(1); }}>
               <SelectTrigger><SelectValue placeholder="业务类型" /></SelectTrigger>
               <SelectContent>
