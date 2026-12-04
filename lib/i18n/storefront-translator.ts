@@ -1,6 +1,6 @@
 "use client";
 
-export type StorefrontLocale = "zh-CN" | "zh-TW" | "en";
+export type StorefrontLocale = "zh-CN" | "en";
 
 export const STOREFRONT_LOCALE_STORAGE_KEY = "jianlian_storefront_locale";
 export const STOREFRONT_LOCALE_CHANGE_EVENT = "jianlian:storefront-locale-change";
@@ -10,8 +10,7 @@ export const STOREFRONT_LOCALE_OPTIONS: ReadonlyArray<{
   shortLabel: string;
   label: string;
 }> = [
-  { code: "zh-CN", shortLabel: "简体", label: "简体中文" },
-  { code: "zh-TW", shortLabel: "繁體", label: "繁體中文" },
+  { code: "zh-CN", shortLabel: "中文", label: "简体中文" },
   { code: "en", shortLabel: "EN", label: "English" },
 ];
 
@@ -182,17 +181,6 @@ function translateString(original: string, locale: StorefrontLocale): string {
     return original;
   }
 
-  if (locale === "zh-TW") {
-    if (EXACT_TW_MAP[trimmed]) {
-      return original.replace(trimmed, EXACT_TW_MAP[trimmed]);
-    }
-    let out = "";
-    for (const ch of original) {
-      out += ZH_TW_CHAR_MAP[ch] ?? ch;
-    }
-    return out;
-  }
-
   return original;
 }
 
@@ -239,7 +227,7 @@ export function getSavedStorefrontLocale(): StorefrontLocale {
   if (typeof window === "undefined") return "zh-CN";
   try {
     const raw = window.localStorage.getItem(STOREFRONT_LOCALE_STORAGE_KEY);
-    if (raw === "zh-TW" || raw === "en" || raw === "zh-CN") return raw;
+    if (raw === "en" || raw === "zh-CN") return raw;
   } catch {
     // ignore
   }

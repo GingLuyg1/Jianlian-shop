@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  Check,
   ChevronDown,
   CreditCard,
   Globe,
@@ -20,7 +19,6 @@ import { accountNavigation } from "@/components/account/account-navigation";
 import { usePublicAuthProfile } from "@/components/auth/AuthProfileProvider";
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import {
-  STOREFRONT_LOCALE_OPTIONS,
   applyStorefrontLocale,
   getSavedStorefrontLocale,
   type StorefrontLocale,
@@ -203,13 +201,11 @@ export default function PublicTopInfoBar({
     toast.success(`已收藏本站！按 ${shortcut} 可将本站添加到浏览器书签栏`);
   };
 
-  const handleLocaleChange = (next: StorefrontLocale) => {
+  const handleToggleLocale = () => {
+    const next: StorefrontLocale = locale === "zh-CN" ? "en" : "zh-CN";
     setLocale(next);
     applyStorefrontLocale(next);
   };
-
-  const currentLocaleOption =
-    STOREFRONT_LOCALE_OPTIONS.find((item) => item.code === locale) ?? STOREFRONT_LOCALE_OPTIONS[0];
 
   if (isMobile && hideMobileAnnouncement) {
     return null;
@@ -299,44 +295,20 @@ export default function PublicTopInfoBar({
           <span className="whitespace-nowrap">{bookmarked ? "已收藏" : "收藏本站"}</span>
         </button>
 
-        <div className={cn("hidden shrink-0 sm:flex", isMobile && "!hidden")} data-no-translate="true">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                aria-label="切换语言"
-                className="group inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-full border border-orange-100 bg-white px-3 text-[12px] font-semibold text-slate-700 shadow-sm shadow-orange-100/60 transition-all hover:border-orange-200 hover:bg-orange-50/70 hover:text-primary data-[state=open]:border-orange-300 data-[state=open]:bg-orange-50/80 sm:h-9 sm:px-3 sm:text-[12.5px]"
-              >
-                <Globe className="h-3.5 w-3.5 shrink-0 text-orange-500" />
-                <span className="whitespace-nowrap">{currentLocaleOption.shortLabel}</span>
-                <ChevronDown className="h-3 w-3 shrink-0 text-slate-400 transition-transform duration-200 group-data-[state=open]:rotate-180 group-data-[state=open]:text-primary" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="end"
-              sideOffset={8}
-              data-no-translate="true"
-              className="min-w-[136px] rounded-2xl border border-orange-100/90 bg-white/95 p-1.5 shadow-[0_18px_42px_-12px_rgba(124,72,32,0.18),0_4px_12px_-4px_rgba(15,23,42,0.06)] ring-1 ring-white/90 backdrop-blur-xl"
-            >
-              {STOREFRONT_LOCALE_OPTIONS.map((option) => {
-                const active = option.code === locale;
-                return (
-                  <DropdownMenuItem
-                    key={option.code}
-                    onClick={() => handleLocaleChange(option.code)}
-                    className={cn(
-                      "flex cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-[13px] font-medium transition-all focus:bg-orange-50/90 focus:text-primary",
-                      active ? "bg-orange-50/95 font-semibold text-primary" : "text-slate-700"
-                    )}
-                  >
-                    <span>{option.label}</span>
-                    {active ? <Check className="h-3.5 w-3.5 shrink-0 text-primary" /> : null}
-                  </DropdownMenuItem>
-                );
-              })}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+        <button
+          type="button"
+          onClick={handleToggleLocale}
+          data-no-translate="true"
+          aria-label={locale === "zh-CN" ? "Switch to English" : "切换为简体中文"}
+          title={locale === "zh-CN" ? "点击切换为 English" : "Click to switch to 简体中文"}
+          className={cn(
+            "hidden h-8 shrink-0 items-center justify-center gap-1.5 rounded-full border border-orange-100 bg-white px-3 text-[12px] font-semibold text-slate-700 shadow-sm shadow-orange-100/60 transition-all hover:border-orange-200 hover:bg-orange-50/70 hover:text-primary sm:inline-flex sm:h-9 sm:px-3.5 sm:text-[12.5px]",
+            isMobile && "!hidden"
+          )}
+        >
+          <Globe className="h-3.5 w-3.5 shrink-0 text-orange-500" />
+          <span className="whitespace-nowrap">{locale === "zh-CN" ? "中文" : "EN"}</span>
+        </button>
 
         <div className={cn("hidden h-8 min-w-0 items-center justify-start gap-1.5 justify-self-start rounded-full border border-orange-100 bg-white px-3 shadow-sm shadow-orange-100/60 sm:flex sm:h-9 sm:min-w-[132px] sm:justify-center sm:justify-self-center sm:px-3.5 xl:w-[142px]", isMobile && "!hidden")}>
           <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-orange-100 text-primary sm:h-6 sm:w-6">
