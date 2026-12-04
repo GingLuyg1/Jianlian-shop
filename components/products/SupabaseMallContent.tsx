@@ -1713,6 +1713,9 @@ function ProductPanel({
       const aOut = a.stockStatus === "out-of-stock" ? 1 : 0;
       const bOut = b.stockStatus === "out-of-stock" ? 1 : 0;
       if (aOut !== bOut) return aOut - bOut;
+      const aPinned = Boolean(a.metadata?.pin_all_subcategories || a.metadata?.pinned_top);
+      const bPinned = Boolean(b.metadata?.pin_all_subcategories || b.metadata?.pinned_top);
+      if (aPinned !== bPinned) return Number(bPinned) - Number(aPinned);
       if (sortMode === "sales") return effectiveSales(b) - effectiveSales(a);
       if (sortMode === "price_asc") return effectivePrice(a) - effectivePrice(b);
       if (sortMode === "price_desc") return effectivePrice(b) - effectivePrice(a);

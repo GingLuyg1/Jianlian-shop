@@ -550,6 +550,16 @@ function compareProducts(
   const bOutOfStock = isProductOutOfStock(b);
   const stockWeight = Number(aOutOfStock) - Number(bOutOfStock);
   if (stockWeight !== 0) return stockWeight;
+  if (!searchScores) {
+    const aPinned = Boolean(a.metadata?.pin_all_subcategories || a.metadata?.pinned_top);
+    const bPinned = Boolean(b.metadata?.pin_all_subcategories || b.metadata?.pinned_top);
+    const pinWeight = Number(bPinned) - Number(aPinned);
+    if (pinWeight !== 0) return pinWeight;
+    if (aPinned && bPinned) {
+      const pinnedOrder = (a.sort_order ?? 0) - (b.sort_order ?? 0);
+      if (pinnedOrder !== 0) return pinnedOrder;
+    }
+  }
   if (searchScores && sortMode === "recommended") {
     const scoreDiff = (searchScores.get(b.id) ?? 0) - (searchScores.get(a.id) ?? 0);
     if (scoreDiff !== 0) return scoreDiff;

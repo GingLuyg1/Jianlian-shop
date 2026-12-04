@@ -25,6 +25,246 @@ import { cn } from "@/lib/utils";
 import { GEMINI_RECHARGE_PRODUCT_IDS } from "@/components/checkout/checkout-helpers";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 
+export function AppleIdCustomDetails({ product }: { product: Product }) {
+  const highlights = [
+    {
+      icon: Sparkles,
+      title: "一对一按需定制",
+      text: "支持指定目标国家/地区（美/日/港/台/英/新等）与基础注册资料，纯手工独立注册，不复用任何历史账号。",
+    },
+    {
+      icon: Clock3,
+      title: "人工发货 · 24 小时内",
+      text: "下单后请联系在线客服告知定制地区与需求，将在 24 小时内完成注册并交付完整账号资料。",
+    },
+    {
+      icon: ShieldCheck,
+      title: "质保首次登录",
+      text: "质保首次登录可用；如遇登录异常或验证提示，请保留截图并联系在线客服协助处理。",
+    },
+    {
+      icon: KeyRound,
+      title: "建议 7 天后再改密",
+      text: "交付完整密保答案与出生日期，支持自主改密改密保；为避免触发苹果风控，建议稳定使用 7 天后再修改。",
+    },
+    {
+      icon: Smartphone,
+      title: "仅限 App Store 登录",
+      text: "仅限在桌面「App Store」商店内登录下载应用，严禁登录系统“设置 / iCloud / 查找我的 iPhone”。",
+    },
+    {
+      icon: BookOpen,
+      title: "配套图文教程",
+      text: "站内附完整登录改密指南、验证失败排障与礼品卡风控解锁教程，新手也能轻松上手。",
+    },
+  ];
+
+  const rules = [
+    ["定制内容", `${product.name}，按您指定的国家/地区及基础要求人工注册的全新独享 Apple ID，附完整密保答案与出生日期。`],
+    ["发货方式与时效", "人工发货，下单后 24 小时内交付。付款成功后请点击页面「在线客服」发送订单号及您的定制要求（如目标地区、偏好邮箱前缀等）。"],
+    ["交付资料格式", "账号（邮箱） ---- 密码 ---- 3 组密保问题与答案 ---- 出生日期（全部资料仅交付您本人，100% 独享）。"],
+    ["质保政策", "质保首次登录可用。收到账号后请第一时间在 App Store 测试首次登录；如遇首次登录异常、锁定或验证报错，请联系在线客服协助核实处理。"],
+    ["改密与养号建议", "支持登录 appleid.apple.com 自主修改密码、密保及绑定信息。由于新环境立即修改敏感资料易触发苹果风控，强烈建议正常使用满 7 天后再修改密码与密保问题。"],
+    ["重要使用限制", "严禁在系统“设置 / iCloud / 查找我的 iPhone”中登录，以免触发设备锁或个人隐私同步风险；请勿用于违规用途或多人共享。"],
+  ];
+
+  const steps = [
+    ["第一步：下单并联系客服提交定制要求", "完成支付后，点击右侧或左下角「在线客服」，发送您的订单号及定制需求（目标国家/地区、期望邮箱前缀等）。"],
+    ["第二步：24 小时内人工注册并交付", "客服将在 24 小时内通过纯净海外环境为您手工注册全新独享 Apple ID，并通过订单交付或客服通道发送完整账号、密码、密保与生日。"],
+    ["第三步：仅在 App Store 内完成首次登录", "打开手机桌面「App Store」→ 点击右上角头像 → 下拉退出原账号 → 输入新账号密码登录（遇到「Apple ID 安全」弹窗请选择「其他选项 → 不升级」）。"],
+    ["第四步：稳定使用 7 天后再自主改密", "正常下载使用海外 App 满 7 天后，再前往 appleid.apple.com 修改密码、密保或开启双重认证，安全性更高、不易风控。"],
+  ];
+
+  const notices = [
+    "人工发货时效：定制服务为人工一对一注册，下单后 24 小时内交付；提交订单后请及时联系在线客服确认定制地区与细节。",
+    "质保范围：质保首次登录。收到账号后请尽快在 App Store 核验，如遇异常请保留截图第一时间联系在线客服协助处理。",
+    "切勿登录系统设置与 iCloud：严禁在手机“设置 / iCloud / 查找我的 iPhone”中登录，由此引发的锁机或隐私同步风险需自行承担。",
+    "改密建议：为降低风控停用概率，账号密码、密保问题等强烈建议先稳定使用 7 天后再修改。",
+  ];
+
+  const tutorialLinks = [
+    {
+      href: "/tutorials?topic=apple-id&guide=usage",
+      title: "Apple ID 使用与 7 天后改密指南",
+      desc: "App Store 正确登录步骤、卡密格式解读及密保/改密完整图文教程",
+    },
+    {
+      href: "/tutorials?topic=apple-id&guide=verify-failed",
+      title: "登录验证失败 / 未知错误解决",
+      desc: "遇到「验证失败」「发生未知错误」或双重认证弹窗时的快速排障方案",
+    },
+    {
+      href: "/tutorials?topic=apple-id&guide=giftcard-purchase-failed",
+      title: "礼品卡充值后订阅失败解决攻略",
+      desc: "解决「你的购买无法完成 / Your Purchase Could Not Be Completed」风控限制",
+    },
+  ];
+
+  return (
+    <div className="mt-8 w-full space-y-5">
+      <section className="overflow-hidden rounded-2xl border border-indigo-200 bg-white">
+        <div className="relative bg-gradient-to-br from-slate-900 via-blue-900 to-indigo-900 px-6 py-8 text-white">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex rounded-full border border-white/30 bg-white/15 px-3 py-1 text-xs font-semibold">
+              专属定制 · 纯净手工注册
+            </span>
+            <span className="inline-flex rounded-full border border-amber-300/45 bg-amber-400/20 px-3 py-1 text-xs font-semibold text-amber-50">
+              人工发货 · 24 小时内交付
+            </span>
+            <span className="inline-flex rounded-full border border-emerald-300/40 bg-emerald-400/20 px-3 py-1 text-xs font-semibold text-emerald-50">
+              质保首次登录 · 建议 7 天后改密
+            </span>
+          </div>
+          <h2 className="mt-4 text-3xl font-black tracking-tight">
+            {product.name || "【定制】Apple ID 专属成品账号"}
+          </h2>
+          <p className="mt-2 text-base font-semibold text-sky-100">
+            按需指定地区 · 100% 独立全新注册 · 全套密保与生日资料
+          </p>
+          <p className="mt-4 max-w-3xl text-sm leading-7 text-sky-50/90">
+            为有专属地区、自定义前缀或高纯净度需求的用户打造。下单后由专人 24 小时内人工注册交付，质保首次登录，遇异常可随时联系在线客服协助处理。
+          </p>
+          <div className="mt-5">
+            <button
+              type="button"
+              onClick={() => openPublicSupport()}
+              className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-slate-900 shadow-sm transition hover:bg-sky-50"
+            >
+              下单后点此联系客服提交定制要求
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+
+        <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
+          {highlights.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={item.title}
+                className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-4 text-center"
+              >
+                <Icon className="mx-auto h-7 w-7 text-indigo-700" />
+                <div className="mt-2 text-sm font-semibold text-slate-950">
+                  {item.title}
+                </div>
+                <p className="mt-1 text-xs leading-5 text-slate-500">
+                  {item.text}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-orange-200/80 bg-gradient-to-br from-orange-50/70 via-white to-amber-50/50 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
+            <BookOpen className="h-5 w-5 text-orange-600" />
+            Apple ID 配套图文教程（新手必看）
+          </h3>
+          <Link
+            href="/tutorials?topic=apple-id&guide=usage"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-orange-700 hover:underline"
+          >
+            前往教程中心
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+        <div className="mt-3.5 grid gap-3 sm:grid-cols-3">
+          {tutorialLinks.map((tut) => (
+            <Link
+              key={tut.href}
+              href={tut.href}
+              className="group flex flex-col justify-between rounded-xl border border-orange-200/70 bg-white/90 p-3.5 transition-all hover:-translate-y-0.5 hover:border-orange-300 hover:shadow-sm"
+            >
+              <div>
+                <div className="text-sm font-bold text-slate-900 group-hover:text-orange-700">
+                  {tut.title}
+                </div>
+                <p className="mt-1 text-xs leading-5 text-slate-500">{tut.desc}</p>
+              </div>
+              <span className="mt-2.5 inline-flex items-center gap-1 text-xs font-semibold text-orange-600">
+                立即查看
+                <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+              </span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-indigo-200 bg-white p-5">
+        <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
+          <ShieldCheck className="h-5 w-5 text-indigo-700" />
+          定制说明、交付时效与质保规则
+        </h3>
+        <div className="mt-4 space-y-3">
+          {rules.map(([label, text]) => {
+            const isWarningRule = /限制|严禁|禁止|风险|警告|切勿/.test(`${label}${text}`);
+            return (
+              <div
+                key={String(label)}
+                className={cn(
+                  "rounded-xl border px-4 py-3 text-sm leading-6",
+                  isWarningRule
+                    ? "border-red-200 bg-red-50/75"
+                    : "border-indigo-100 bg-indigo-50/30"
+                )}
+              >
+                <span className={cn("font-semibold", isWarningRule ? "text-red-700" : "text-slate-950")}>
+                  {label}：
+                </span>
+                <span className={cn(isWarningRule ? "font-medium text-red-600" : "text-slate-600")}>
+                  {text}
+                </span>
+              </div>
+            );
+          })}
+          <div className="rounded-xl border border-red-200 bg-red-50/80 px-4 py-3 text-sm font-medium leading-6 text-red-600">
+            重要提醒：本商品为人工定制发货（24 小时内交付），质保首次登录；密码、密保问题等建议稳定使用 7 天后再修改。
+          </div>
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-indigo-200 bg-white p-5">
+        <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
+          <CheckCircle2 className="h-5 w-5 text-indigo-700" />
+          定制与使用流程
+        </h3>
+        <div className="mt-4 space-y-3">
+          {steps.map(([title, text]) => (
+            <div
+              key={String(title)}
+              className="rounded-xl border border-indigo-100 bg-indigo-50/30 px-4 py-3"
+            >
+              <div className="text-sm font-semibold text-slate-950">{title}</div>
+              <p className="mt-1 text-sm leading-6 text-slate-600">{text}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-red-200 bg-red-50/65 p-5">
+        <h3 className="flex items-center gap-2 text-base font-bold text-red-700">
+          <ShieldAlert className="h-5 w-5 text-red-600" />
+          售后与风控注意事项
+        </h3>
+        <ul className="mt-3 space-y-2 text-sm leading-6">
+          {notices.map((item) => {
+            const isDanger = /切勿|严禁|禁止|锁机|风险/.test(item);
+            return (
+              <li key={item} className="flex gap-2">
+                <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" />
+                <span className={isDanger ? "font-medium text-red-600" : "text-red-900/85"}>{item}</span>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    </div>
+  );
+}
+
 export function AppleIdDetails({ product }: { product: Product }) {
   const highlights = [
     {

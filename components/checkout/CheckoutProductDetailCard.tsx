@@ -54,6 +54,7 @@ import {
   VodafoneSimProductDetails,
 } from "@/components/checkout/checkout-detail-registry";
 import {
+  AppleIdCustomDetails,
   AppleIdDetails,
   ClaudeRechargeDetails,
   GeminiRechargeDetails,
@@ -267,7 +268,11 @@ export function ProductDetailCard({
         ) : resolveGiftCardBrand(product) ? (
           <BrandGiftCardDetails product={product} skuOptions={skuOptions} />
         ) : isAppleIdProduct(product) ? (
-          <AppleIdDetails product={product} />
+          product.name.includes("定制") || String(product.metadata?.slug ?? "").includes("apple-id-custom") ? (
+            <AppleIdCustomDetails product={product} />
+          ) : (
+            <AppleIdDetails product={product} />
+          )
         ) : product.id === "sim-nz-001" || product.name.toLowerCase().includes("one nz") ? (
           <OneNzProductDetails product={product} />
         ) : isGiffgaffSimProduct(product) ? (

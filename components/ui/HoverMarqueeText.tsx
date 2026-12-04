@@ -33,10 +33,27 @@ export default function HoverMarqueeText({
   const containerRef = useRef<HTMLSpanElement>(null);
   const measureRef = useRef<HTMLSpanElement>(null);
   const [inViewport, setInViewport] = useState(false);
+  const [isOverflowing, setIsOverflowing] = useState(false);
   const [overflowPx, setOverflowPx] = useState(0);
   const [offsetPx, setOffsetPx] = useState(0);
   const [durationMs, setDurationMs] = useState(0);
   const [scrolling, setScrolling] = useState(false);
+
+  useEffect(() => {
+    const box = containerRef.current;
+    const inner = measureRef.current;
+    if (!box || !inner) return;
+    const measure = () => {
+      const delta = Math.ceil(inner.scrollWidth - box.clientWidth);
+      setIsOverflowing(delta > 1);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(box);
+    ro.observe(inner);
+    return () => ro.disconnect();
+  }, [text]);
 
   const needsViewportGate = enabled && autoScroll && !hovered;
 
@@ -155,18 +172,24 @@ export default function HoverMarqueeText({
     };
   }, [autoScroll, effectiveSpeed, hovered, shouldRun, text]);
 
-  const showMask = scrolling && overflowPx > 0;
+  const showScrollMask = scrolling && overflowPx > 0;
+  const showStaticFadeMask = !showScrollMask && isOverflowing;
+  const maskGradient = showScrollMask
+    ? "linear-gradient(90deg, transparent 0%, #000 8px, #000 calc(100% - 10px), transparent 100%)"
+    : showStaticFadeMask
+      ? "linear-gradient(90deg, #000 0%, #000 calc(100% - 14px), transparent 100%)"
+      : undefined;
 
   return (
     <span
       ref={containerRef}
       title={text}
-      className={cn("block min-w-0 flex-1 overflow-hidden whitespace-nowrap", !showMask && "truncate", className)}
+      className={cn("block min-w-0 flex-1 overflow-hidden whitespace-nowrap", className)}
       style={
-        showMask
+        maskGradient
           ? {
-              maskImage: "linear-gradient(90deg, transparent 0%, #000 7%, #000 91%, transparent 100%)",
-              WebkitMaskImage: "linear-gradient(90deg, transparent 0%, #000 7%, #000 91%, transparent 100%)",
+              maskImage: maskGradient,
+              WebkitMaskImage: maskGradient,
             }
           : undefined
       }
