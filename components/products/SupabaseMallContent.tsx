@@ -1304,11 +1304,23 @@ function SubcategorySlidingList({
             )}
           >
             <span
+              aria-hidden="true"
               className={cn(
-                "h-1.5 w-1.5 shrink-0 rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
-                subActive ? "scale-125 bg-[#f97316]" : "bg-slate-300 group-hover:scale-110 group-hover:bg-[#e59866]"
+                "relative grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                subActive
+                  ? "bg-orange-500/18 shadow-[0_0_0_2px_rgba(249,115,22,0.14)]"
+                  : "bg-slate-200/55 group-hover:bg-orange-400/18"
               )}
-            />
+            >
+              <span
+                className={cn(
+                  "h-1.5 w-1.5 rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                  subActive
+                    ? "scale-110 bg-gradient-to-br from-[#fb923c] to-[#ea580c] shadow-[0_1px_4px_rgba(234,88,12,0.55)]"
+                    : "bg-slate-400/80 group-hover:scale-110 group-hover:bg-[#f08338]"
+                )}
+              />
+            </span>
             <HoverMarqueeText
               text={sub.name}
               hovered={hoveredSubKey === subKey}
@@ -1385,22 +1397,43 @@ function CategoryButton({
       >
         <OptionLoadingSpinner active={loading} size="sm" className="absolute right-1 top-1" />
         {category.displayCode ? (
-          <span aria-hidden="true" className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-lg text-[11px] font-bold tracking-wide", active ? "bg-primary text-white shadow-xs" : "bg-primary/10 text-primary")}>
+          <span
+            aria-hidden="true"
+            className={cn(
+              "grid h-9 w-9 shrink-0 place-items-center rounded-xl text-[11px] font-bold tracking-wide transition-all duration-200",
+              active
+                ? "bg-gradient-to-br from-[#f38d42] to-[#d85a16] text-white shadow-[0_6px_14px_-5px_rgba(216,90,22,0.55),inset_0_1px_0_rgba(255,255,255,0.38)]"
+                : "border border-orange-200/75 bg-gradient-to-br from-white to-orange-50/90 text-[#c9581a] shadow-[inset_0_1px_0_#fff,0_4px_10px_-6px_rgba(125,78,38,0.28)]"
+            )}
+          >
             {category.displayCode}
           </span>
         ) : category.displayImage ? (
-          <img
-            src={category.displayImage}
-            alt={category.name}
-            onError={(event) => setProductImageFallback(event.currentTarget)}
+          <span
             className={cn(
-              "h-9 w-9 shrink-0 rounded-lg bg-white object-cover",
-              active ? "ring-2 ring-primary shadow-xs" : "ring-1 ring-slate-200"
+              "relative grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-xl bg-white p-[1.5px] transition-all duration-200",
+              active
+                ? "ring-2 ring-orange-400/80 shadow-[0_6px_14px_-5px_rgba(216,90,22,0.48)]"
+                : "ring-1 ring-orange-200/70 shadow-[0_4px_10px_-6px_rgba(120,74,36,0.28)]"
             )}
-          />
+          >
+            <img
+              src={category.displayImage}
+              alt={category.name}
+              onError={(event) => setProductImageFallback(event.currentTarget)}
+              className="h-full w-full rounded-[10px] object-cover"
+            />
+          </span>
         ) : (
-          <div className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", active ? "bg-primary text-white shadow-xs" : "bg-primary/10 text-primary")}>
-            <Icon className="h-4 w-4" />
+          <div
+            className={cn(
+              "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-all duration-200",
+              active
+                ? "bg-gradient-to-br from-[#f38d42] to-[#d85a16] text-white shadow-[0_6px_14px_-5px_rgba(216,90,22,0.55),inset_0_1px_0_rgba(255,255,255,0.38)]"
+                : "border border-orange-200/75 bg-gradient-to-br from-white to-orange-50/90 text-[#c9581a] shadow-[inset_0_1px_0_#fff,0_4px_10px_-6px_rgba(125,78,38,0.28)]"
+            )}
+          >
+            <Icon className="h-4 w-4" strokeWidth={2} />
           </div>
         )}
         <HoverMarqueeText
@@ -1443,20 +1476,43 @@ function CategoryButton({
     >
       <div className="flex min-w-0 flex-1 items-center gap-2 lg:gap-3">
         {category.displayCode ? (
-          <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-xs font-bold tracking-wide text-primary lg:h-11 lg:w-11 lg:rounded-xl lg:text-sm">{category.displayCode}</span>
-        ) : category.displayImage ? (
-          <img
-            src={category.displayImage}
-            alt={category.name}
-            onError={(event) => setProductImageFallback(event.currentTarget)}
+          <span
+            aria-hidden="true"
             className={cn(
-              "h-8 w-8 shrink-0 rounded-lg bg-white object-cover lg:h-11 lg:w-11 lg:rounded-xl",
-              active ? "ring-2 ring-primary/25" : "ring-1 ring-slate-200"
+              "grid h-8 w-8 shrink-0 place-items-center rounded-xl text-xs font-bold tracking-wide transition-all duration-200 lg:h-11 lg:w-11 lg:rounded-[14px] lg:text-sm",
+              active
+                ? "bg-gradient-to-br from-[#f38d42] to-[#d85a16] text-white shadow-[0_8px_18px_-7px_rgba(216,90,22,0.58),inset_0_1px_0_rgba(255,255,255,0.4)]"
+                : "border border-orange-200/75 bg-gradient-to-br from-white via-[#fffcf8] to-[#ffefe0]/85 text-[#c9581a] shadow-[inset_0_1px_0_#fff,0_5px_12px_-7px_rgba(125,78,38,0.3)] group-hover:scale-[1.03]"
             )}
-          />
+          >
+            {category.displayCode}
+          </span>
+        ) : category.displayImage ? (
+          <span
+            className={cn(
+              "relative grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-xl bg-gradient-to-br from-white to-orange-50/70 p-[2px] transition-all duration-200 lg:h-11 lg:w-11 lg:rounded-[14px]",
+              active
+                ? "ring-2 ring-orange-400/75 shadow-[0_8px_18px_-7px_rgba(216,90,22,0.48),inset_0_1px_0_#fff]"
+                : "ring-1 ring-orange-200/70 shadow-[0_5px_12px_-7px_rgba(120,74,36,0.32),inset_0_1px_0_#fff]"
+            )}
+          >
+            <img
+              src={category.displayImage}
+              alt={category.name}
+              onError={(event) => setProductImageFallback(event.currentTarget)}
+              className="h-full w-full rounded-[9px] object-cover lg:rounded-[11px]"
+            />
+          </span>
         ) : (
-          <div className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg lg:h-11 lg:w-11 lg:rounded-xl", active ? "bg-primary/15" : "bg-primary/10")}>
-            <Icon className="h-4 w-4 text-primary lg:h-6 lg:w-6" />
+          <div
+            className={cn(
+              "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-all duration-200 lg:h-11 lg:w-11 lg:rounded-[14px]",
+              active
+                ? "bg-gradient-to-br from-[#f38d42] to-[#d85a16] text-white shadow-[0_8px_18px_-7px_rgba(216,90,22,0.58),inset_0_1px_0_rgba(255,255,255,0.4)]"
+                : "border border-orange-200/75 bg-gradient-to-br from-white via-[#fffcf8] to-[#ffefe0]/85 text-[#c9581a] shadow-[inset_0_1px_0_#fff,0_5px_12px_-7px_rgba(125,78,38,0.3)]"
+            )}
+          >
+            <Icon className="h-4 w-4 lg:h-5 lg:w-5" strokeWidth={1.95} />
           </div>
         )}
         <HoverMarqueeText

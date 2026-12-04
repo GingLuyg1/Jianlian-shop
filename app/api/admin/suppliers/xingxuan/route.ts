@@ -78,12 +78,25 @@ export async function GET(request: Request) {
       });
     }
 
-    if (resource === "product") {
+    if (resource === "product" || resource === "stock") {
       const id = url.searchParams.get("id")?.trim() ?? "";
       if (!id) {
         return json({ error: "供应商商品 ID 无效", code: "XINGXUAN_PRODUCT_ID_INVALID", requestId }, 400);
       }
       const product = await client.getProduct(id);
+      if (resource === "stock") {
+        return json({
+          supplier: "星选AI",
+          productId: String(product.id),
+          stock: product.stock,
+          price: product.price,
+          currency: product.currency,
+          isAuto: product.isAuto,
+          checkedAt: new Date().toISOString(),
+          purchaseEnabled: isXingxuanAutoPurchaseEnabled(),
+          requestId,
+        });
+      }
       return json({
         supplier: "星选AI",
         product,

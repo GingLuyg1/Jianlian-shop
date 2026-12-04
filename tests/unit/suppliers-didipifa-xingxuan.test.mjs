@@ -104,4 +104,14 @@ test("didipifa and xingxuan suppliers are registered with super-admin guards and
   assert.match(xingxuanClient, /import "server-only"/);
   assert.match(xingxuanClient, /XINGXUAN_AUTO_PURCHASE_ENABLED/);
   assert.match(xingxuanClient, /Dujiao-Next-Signature/);
+
+  // P1-4: 星选AI 绑定路由、单品库存查询与定时只读库存同步脚本均已对齐
+  assert.match(xingxuanRoute, /resource === "stock"/);
+  const xingxuanBindingRoute = read("app/api/admin/suppliers/xingxuan/bindings/[productId]/route.ts");
+  assert.match(xingxuanBindingRoute, /getServerSuperAdminContext/);
+  assert.match(xingxuanBindingRoute, /bind_xingxuan_supplier/);
+  assert.match(xingxuanBindingRoute, /unbind_xingxuan_supplier/);
+  const xingxuanSync = read("scripts/ops/sync-xingxuan-stock-snapshots.mjs");
+  assert.match(xingxuanSync, /signDujiaoNextRequest/);
+  assert.match(xingxuanSync, /supplier_stock_snapshot/);
 });
