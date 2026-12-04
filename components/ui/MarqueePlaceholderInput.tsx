@@ -51,7 +51,7 @@ export const MarqueePlaceholderInput = React.forwardRef<HTMLInputElement, Marque
           <div
             aria-hidden="true"
             className={cn(
-              "pointer-events-none absolute inset-y-0 left-0 right-0 flex items-center overflow-hidden px-3 text-sm text-muted-foreground/85",
+              "pointer-events-none absolute inset-y-0 left-0 right-0 flex items-center overflow-hidden px-3 text-sm text-muted-foreground",
               overlayClassName
             )}
           >

@@ -288,6 +288,7 @@ function AccountIdentity({ compact = false }: { compact?: boolean }) {
 }
 
 function AccountNav({ compact, pathname }: { compact?: boolean; pathname: string }) {
+  const router = useRouter();
   const listRef = useRef<HTMLDivElement>(null);
   const indicatorRef = useRef<HTMLSpanElement>(null);
   const pendingRef = useRef<string | null>(null);
@@ -343,7 +344,9 @@ function AccountNav({ compact, pathname }: { compact?: boolean; pathname: string
         const active = selected === item.href;
         const isItemLoading = loadingHref === item.href || pulseHref === item.href;
         return (
-          <Link key={item.href} href={item.href} data-account-nav={item.href} aria-current={active ? "page" : undefined}
+          <Link key={item.href} href={item.href} prefetch={true} data-account-nav={item.href} data-active={active ? "true" : undefined} aria-current={active ? "page" : undefined}
+            onMouseEnter={() => router.prefetch(item.href)}
+            onFocus={() => router.prefetch(item.href)}
             onClick={(event) => {
               if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.defaultPrevented) return;
               pendingRef.current = item.href;
@@ -354,9 +357,9 @@ function AccountNav({ compact, pathname }: { compact?: boolean; pathname: string
                 setPulseHref((curr) => (curr === item.href ? "" : curr));
               }, 140);
             }}
-            className={cn("flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary", center.navLink, compact && "shrink-0", active ? "font-medium text-primary" : "text-slate-500")}
+            className={cn("group flex items-center gap-2.5 rounded-2xl px-3 py-2.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary", center.navLink, compact && "shrink-0", active ? cn(center.navActive, "font-semibold text-[#b84c12]") : "text-slate-600 hover:text-slate-900")}
           >
-            <span className={center.navIcon}><Icon className="h-4 w-4" aria-hidden="true" /></span>
+            <span className={cn(center.navIcon, active && center.navIconActive)}><Icon className="h-4 w-4" strokeWidth={1.9} aria-hidden="true" /></span>
             <span className="truncate">{item.label}</span>
             <OptionLoadingSpinner active={isItemLoading} size="sm" className="ml-auto" />
           </Link>

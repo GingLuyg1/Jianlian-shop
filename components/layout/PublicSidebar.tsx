@@ -177,11 +177,13 @@ function formatCategoryNavLabel(rawName: string) {
           }}
           className={cn(
             selectionMotion.item,
-            "relative mx-auto flex h-[46px] w-[calc(100%-6px)] items-center justify-start gap-3 whitespace-nowrap rounded-xl px-3.5 text-left text-[15px] transition-colors duration-150",
-            "text-muted-foreground hover:bg-muted hover:text-foreground"
+            "relative mx-auto flex h-[46px] w-[calc(100%-6px)] items-center justify-start gap-2.5 whitespace-nowrap rounded-xl px-3 text-left text-[15px] transition-colors duration-150",
+            active ? "font-semibold text-[#b84c12]" : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
           )}
         >
-          <Icon className="h-5 w-5 shrink-0" />
+          <span className={cn(styles.navIcon, active && styles.navIconActive)}>
+            <Icon className="h-[16px] w-[16px]" strokeWidth={1.95} />
+          </span>
           <span className="truncate">{item.label}</span>
           <OptionLoadingSpinner
             active={clickedHref === item.href || pendingCatalogRoute?.target.split("?")[0] === item.href}
@@ -240,9 +242,11 @@ function formatCategoryNavLabel(rawName: string) {
         <button
           type="button"
           onClick={onSupportOpen}
-          className="mx-auto flex w-[calc(100%-6px)] select-none items-center justify-start gap-3 whitespace-nowrap rounded-lg bg-primary/90 px-3.5 py-2.5 text-left text-[15px] font-medium text-primary-foreground transition-colors duration-150 hover:bg-primary"
+          className="mx-auto flex w-[calc(100%-6px)] select-none items-center justify-start gap-2.5 whitespace-nowrap rounded-xl bg-gradient-to-r from-[#eb752b] to-[#d85814] px-3 py-2.5 text-left text-[15px] font-medium text-white shadow-[0_8px_18px_-10px_rgba(216,88,20,0.65),inset_0_1px_0_rgba(255,255,255,0.3)] transition-all duration-150 hover:brightness-105 active:scale-[0.99]"
         >
-          <Headphones className="h-5 w-5 shrink-0" />
+          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-white/18 ring-1 ring-white/25">
+            <Headphones className="h-4 w-4 shrink-0" strokeWidth={2} />
+          </span>
           <span>在线客服</span>
         </button>
       </div>
