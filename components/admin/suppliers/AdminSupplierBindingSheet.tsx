@@ -20,7 +20,17 @@ import type { AdminProductSku } from "@/lib/supabase/admin-catalog";
 import type { DajuProduct, DajuProductDetail } from "@/lib/providers/daju/types";
 import { listDajuSkuStockOptions } from "@/lib/providers/daju/stock.mjs";
 import BitrefillSkuBindingFields from "./BitrefillSkuBindingFields";
+import DidipifaSkuBindingFields from "./DidipifaSkuBindingFields";
 import KuajingZySkuBindingFields from "./KuajingZySkuBindingFields";
+
+function formatSupplierDisplayName(code: string) {
+  if (code === "daju") return "大橘 AI";
+  if (code === "didipifa") return "滴滴批发网";
+  if (code === "kuajingzy") return "跨境资源网";
+  if (code === "xingxuan") return "星选 AI";
+  if (code === "bitrefill") return "Bitrefill";
+  return code;
+}
 
 type SupplierError = { message: string; code: string | null; requestId: string | null };
 type BindingSavedProduct = { metadata?: Record<string, unknown> | null; delivery_type?: AdminProduct["delivery_type"]; stock?: number; sku?: AdminProductSku | null };
@@ -86,11 +96,13 @@ export default function AdminSupplierBindingSheet({ open, product, sku = null, o
     const metadata = sourceMetadata && typeof sourceMetadata === "object" && !Array.isArray(sourceMetadata) ? sourceMetadata : {};
     const existingProductId = Number(metadata.supplier_product_id);
     setProvider(
-      metadata.supplier === "kuajingzy"
-        ? "kuajingzy"
-        : metadata.supplier === "bitrefill" || metadata.supplier_binding_candidate
-          ? "bitrefill"
-          : "daju"
+      metadata.supplier === "didipifa" || metadata.primary_supplier === "didipifa"
+        ? "didipifa"
+        : metadata.supplier === "kuajingzy"
+          ? "kuajingzy"
+          : metadata.supplier === "bitrefill" || metadata.supplier_binding_candidate
+            ? "bitrefill"
+            : "daju"
     );
     setQuery("");
     setProducts([]);
@@ -212,7 +224,12 @@ export default function AdminSupplierBindingSheet({ open, product, sku = null, o
     if (!window.confirm(`确认解除 ${label} 的供应商绑定？解绑后将恢复为手动交付，不再自动调用供应商下单与扣费。`)) return;
     setSaving(true);
     try {
-      const targetSupplier = currentSupplier === "kuajingzy" ? "kuajingzy" : "daju";
+      const targetSupplier =
+        currentSupplier === "didipifa"
+          ? "didipifa"
+          : currentSupplier === "kuajingzy"
+            ? "kuajingzy"
+            : "daju";
       const url = `/api/admin/suppliers/${targetSupplier}/bindings/${product.id}${sku ? `?website_sku_id=${sku.id}` : ""}`;
       const response = await fetch(url, { method: "DELETE" });
       const payload = await response.json().catch(() => ({}));
@@ -255,20 +272,21 @@ export default function AdminSupplierBindingSheet({ open, product, sku = null, o
                       {sku ? `${sku.sku_title ?? sku.sku_code} · ${sku.id}` : product.id}
                     </p>
                   </div>
-                  <Badge variant="outline">{currentSupplier === "daju" ? "已绑定：大橘AI" : currentSupplier ? `已绑定：${currentSupplier}` : "未绑定"}</Badge>
+                  <Badge variant="outline">{currentSupplier ? `已绑定：${formatSupplierDisplayName(currentSupplier)}` : "未绑定"}</Badge>
                 </div>
                 <dl className="mt-4 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
                   <div><dt className="text-slate-500">当前售价</dt><dd className="mt-1 font-semibold text-slate-900">¥{(sku?.price ?? product.price).toFixed(2)}</dd></div>
                   <div><dt className="text-slate-500">绑定层级</dt><dd className="mt-1">{sku ? "网站商品规格" : "商品"}</dd></div>
-                  <div><dt className="text-slate-500">当前供应商</dt><dd className="mt-1">{currentSupplier || "尚未绑定"}</dd></div>
+                  <div><dt className="text-slate-500">当前供应商</dt><dd className="mt-1">{currentSupplier ? formatSupplierDisplayName(currentSupplier) : "尚未绑定"}</dd></div>
                   <div><dt className="text-slate-500">当前供应商商品 ID</dt><dd className="mt-1 break-all">{currentSupplierProductId || "—"}</dd></div>
                 </dl>
               </section>
 
               <div className={glass.providerTabs} role="group" aria-label="选择供应商">
                 {[
-                  { value: "daju", name: "大橘 AI", note: "Daju · 商品与规格绑定" },
+                  { value: "didipifa", name: "滴滴批发网", note: "Didipifa · 自动发货与方案C熔断" },
                   { value: "kuajingzy", name: "跨境资源网", note: "KuajingZY · 商品与规格绑定" },
+                  { value: "daju", name: "大橘 AI", note: "Daju · 商品与规格绑定" },
                   { value: "bitrefill", name: "Bitrefill", note: "礼品卡与话费卡规格绑定" },
                 ].map(option => (
                   <button key={option.value} type="button" aria-pressed={provider === option.value} disabled={saving} onClick={() => setProvider(option.value)}>
@@ -278,7 +296,20 @@ export default function AdminSupplierBindingSheet({ open, product, sku = null, o
                 ))}
               </div>
 
-              {provider === "kuajingzy" ? (
+              {provider === "didipifa" ? (
+                <DidipifaSkuBindingFields
+                  key={`didi:${product.id}:${sku?.id ?? "root"}`}
+                  product={product}
+                  sku={sku}
+                  onSaved={saved => {
+                    onSaved({
+                      ...(saved.product && typeof saved.product === "object" ? saved.product : {}),
+                      sku: saved.sku ?? null,
+                    });
+                    onOpenChange(false);
+                  }}
+                />
+              ) : provider === "kuajingzy" ? (
                 <KuajingZySkuBindingFields
                   key={`kj:${product.id}:${sku?.id ?? "root"}`}
                   product={product}
