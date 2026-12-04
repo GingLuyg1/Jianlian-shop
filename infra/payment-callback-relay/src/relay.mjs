@@ -2,10 +2,32 @@ import http from "node:http";
 import https from "node:https";
 import { randomUUID } from "node:crypto";
 
-/** @type {Readonly<Record<string, string>>} */
+/**
+ * Fixed allowlist mapping public relay paths to Jianlian origin callback routes.
+ *
+ * `alipay_invoice` mapping policy:
+ * - Payment creation (`lib/payments/providers/{snpay,liuhaoyi}.ts`) sends
+ *   `notify_url = /api/payments/callback/${channel.code}`, so `alipay_invoice`
+ *   sessions receive callbacks at `/callback/alipay_invoice` -> `/api/payments/callback/alipay_invoice`.
+ * - Upstream gateways may report provider type `alipay` for invoice orders; origin
+ *   callback verification (`lib/payments/payment-callback-service.ts#channelMatchesRequery`)
+ *   explicitly accepts both `alipay` and `alipay_invoice` for `alipay_invoice` sessions.
+ * - Relay strictly forwards raw query bytes without mutation and rejects any path
+ *   outside this allowlist.
+ *
+ * @type {Readonly<Record<string, string>>}
+ */
 export const CHANNEL_PATHS = Object.freeze({
   "/callback/wechat": "/api/payments/callback/wechat",
   "/callback/alipay": "/api/payments/callback/alipay",
+  "/callback/alipay_invoice": "/api/payments/callback/alipay_invoice",
+});
+
+/** @type {Readonly<Record<string, "wechat" | "alipay" | "alipay_invoice">>} */
+const CHANNEL_NAMES = Object.freeze({
+  "/callback/wechat": "wechat",
+  "/callback/alipay": "alipay",
+  "/callback/alipay_invoice": "alipay_invoice",
 });
 
 export const DEFAULT_TIMEOUTS = Object.freeze({
@@ -41,7 +63,7 @@ export function parseRelayTarget(rawTarget) {
   if (!originPath) return null;
 
   return {
-    channel: path === "/callback/wechat" ? "wechat" : "alipay",
+    channel: CHANNEL_NAMES[path],
     originPath,
     queryPresent: queryIndex !== -1 && rawQuery.length > 0,
     rawQuery,

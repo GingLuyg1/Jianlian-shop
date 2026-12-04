@@ -37,7 +37,7 @@ export function evaluateLiuhaoyiAlipayRechargeRecovery(input: {
     localTradeNo?: unknown;
   } | null;
   recharge?: {
-    id?: unknown; rechargeNo?: unknown; userId?: unknown; status?: unknown; expiresAt?: unknown;
+    id?: unknown; rechargeNo?: unknown; userId?: unknown; status?: unknown; createdAt?: unknown; expiresAt?: unknown;
     creditedAmount?: unknown; completedAt?: unknown;
   } | null;
   provider?: {
@@ -64,7 +64,7 @@ export function evaluateLiuhaoyiWechatRechargeRecovery(input: {
     providerOrderNo?: unknown; localTradeNo?: unknown;
   } | null;
   recharge?: {
-    id?: unknown; rechargeNo?: unknown; userId?: unknown; status?: unknown; expiresAt?: unknown;
+    id?: unknown; rechargeNo?: unknown; userId?: unknown; status?: unknown; createdAt?: unknown; expiresAt?: unknown;
     creditedAmount?: unknown; completedAt?: unknown;
   } | null;
   provider?: {

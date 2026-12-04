@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { durableProgressAdvanced, recordMonitorCycle } from './recharge-order-scan-alert-state.mjs';
 
 const SCANNER_URL = 'http://127.0.0.1:3001/api/internal/recharges/bep20/scan';
+export const TRC20_SCANNER_URL = 'http://127.0.0.1:3001/api/internal/recharges/trc20/scan';
 const need = ok => { if (!ok) throw Error('ORDER_MONITOR_READ_INVALID'); };
 const address = value => {
   const normalized = String(value ?? '').trim().toLowerCase();
@@ -83,10 +84,31 @@ async function safeResponse(response) {
   } finally { void reader.cancel().catch(() => {}); }
 }
 
+export async function runTrc20RechargeScan({
+  fetchImpl = fetch,
+  headers,
+  url = TRC20_SCANNER_URL,
+  write = line => console.log(line),
+} = {}) {
+  try {
+    const response = await fetchImpl(url, { method: 'POST', headers });
+    const text = await response.text().catch(() => '');
+    let parsed = null;
+    try { parsed = text ? JSON.parse(text) : null; } catch { parsed = null; }
+    const ok = Boolean(response.ok && parsed && parsed.success === true);
+    write(`TRC20_RECHARGE_SCAN=${ok ? 'OK' : 'FAILED'} HTTP=${response.status} CREDITED=${Number(parsed?.credited ?? 0)}`);
+    return { ok, httpStatus: response.status, credited: Number(parsed?.credited ?? 0) };
+  } catch {
+    write('TRC20_RECHARGE_SCAN=FAILED HTTP=0 CREDITED=0');
+    return { ok: false, httpStatus: 0, credited: 0 };
+  }
+}
+
 // Decorates the EXISTING runner's one HTTP call. Tests inject fetch/snapshots/
 // store/Resend; importing this module never executes a scanner or sends email.
 export function createOrderDrivenMonitor({ mode, providerHost, readSnapshot, store, send,
-  fetchImpl = fetch, now = Date.now, cycleId = randomUUID(), write = line => console.log(line) }) {
+  fetchImpl = fetch, now = Date.now, cycleId = randomUUID(), write = line => console.log(line),
+  trc20Scan = false, trc20ScannerUrl = TRC20_SCANNER_URL }) {
   let observed = false;
   const isOrderDriven = () => mode === 'order_driven';
   async function record(fields) {
@@ -104,7 +126,13 @@ export function createOrderDrivenMonitor({ mode, providerHost, readSnapshot, sto
       if (isOrderDriven() && !observed) await record({ success: false });
     },
     async fetchScanner(url, options) {
-      if (!isOrderDriven()) return fetchImpl(url, options);
+      if (!isOrderDriven()) {
+        const response = await fetchImpl(url, options);
+        if (trc20Scan) {
+          await runTrc20RechargeScan({ fetchImpl, headers: options?.headers, url: trc20ScannerUrl, write });
+        }
+        return response;
+      }
       need(url === SCANNER_URL && options?.method === 'POST');
       let before = null;
       try { before = await readSnapshot.before(); } catch { /* Report monitoring failure, still run the original scanner once. */ }
@@ -121,6 +149,9 @@ export function createOrderDrivenMonitor({ mode, providerHost, readSnapshot, sto
         await record({ ...after, eligibleCount: before?.windows.length ?? 0,
           success: Boolean(before && after && result.success), httpStatus: response.status, code: result.code });
       } catch { await record({ success: false, httpStatus: response.status }); }
+      if (trc20Scan) {
+        await runTrc20RechargeScan({ fetchImpl, headers: options?.headers, url: trc20ScannerUrl, write });
+      }
       // Return the untouched response: preserve existing result validation,
       // counters, unmatched/conflict alerts, exit status and timer semantics.
       return response;

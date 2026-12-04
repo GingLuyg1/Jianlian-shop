@@ -79,6 +79,7 @@ export function createProductionOrderScanMonitor({ loadRuntime = loadMonitorRunt
     if (!monitor) {
       const runtime = loadRuntime();
       monitor = createOrderDrivenMonitor({ ...runtime, store: createMonitorStore(STATE_FILE),
+        trc20Scan: process.env.RECHARGE_TRC20_SCAN_DISABLED !== '1',
         send: runtime.mode === 'order_driven' ? createMonitorResendSender(runtime.email) : async () => {} });
     }
     return monitor;

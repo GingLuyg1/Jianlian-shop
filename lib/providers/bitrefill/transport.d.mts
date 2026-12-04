@@ -18,15 +18,23 @@ export class BitrefillHttpTransport {
   createInvoice(input: unknown): Promise<never>;
 }
 
+export type BitrefillFakeTransportFixtures = {
+  catalog?: unknown;
+  products?: Record<string, unknown>;
+  invoices?: Record<string, unknown>;
+  orders?: Record<string, unknown>;
+  createInvoice?: (input: unknown) => unknown;
+} & Record<string, unknown>;
+
 export class BitrefillFakeTransport {
   readonly kind: "fake";
   readonly readOnlyMode: false;
   invoiceSubmissions: number;
   orderReads: number;
-  constructor(fixtures?: Record<string, any>);
-  readCatalog(input?: Record<string, unknown>): Promise<any>;
-  readProduct(productId: string): Promise<any>;
-  createInvoice(input: unknown): Promise<any>;
-  readInvoice(invoiceId: string): Promise<any>;
-  readOrder(orderId: string): Promise<any>;
+  constructor(fixtures?: BitrefillFakeTransportFixtures);
+  readCatalog(input?: Record<string, unknown>): Promise<unknown>;
+  readProduct(productId: string): Promise<unknown>;
+  createInvoice(input: unknown): Promise<unknown>;
+  readInvoice(invoiceId: string): Promise<unknown>;
+  readOrder(orderId: string): Promise<unknown>;
 }

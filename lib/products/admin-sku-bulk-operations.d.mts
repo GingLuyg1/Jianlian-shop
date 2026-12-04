@@ -1,5 +1,19 @@
 export type SkuBulkAction = "set_draft" | "set_sold_out" | "activate";
 export type SkuBulkDisposition = "will_change" | "no_change" | "blocked";
+
+export type SkuBulkReadiness = {
+  ready?: boolean;
+  reasons?: string[];
+  [key: string]: unknown;
+};
+
+export type SkuBulkInputSku = {
+  id: string;
+  sku_code?: string | null;
+  status?: string | null;
+  [key: string]: unknown;
+};
+
 export type SkuBulkPreviewItem = {
   sku_id: string;
   sku_code: string | null;
@@ -8,8 +22,9 @@ export type SkuBulkPreviewItem = {
   disposition: SkuBulkDisposition;
   can_execute: boolean;
   reasons: string[];
-  readiness: Record<string, any> | null;
+  readiness: SkuBulkReadiness | null;
 };
+
 export type SkuBulkPreview = {
   action: SkuBulkAction;
   target_status: string;
@@ -22,30 +37,57 @@ export type SkuBulkPreview = {
   execution_supported: boolean;
   items: SkuBulkPreviewItem[];
 };
+
+export type SkuBulkExecutionSuccess = {
+  ok: true;
+  code: string;
+  updated_count: number;
+  no_change_count: number;
+  [key: string]: unknown;
+};
+
+export type SkuBulkExecutionFailure = {
+  ok: false;
+  code: string;
+  updated_count: number;
+  no_change_count: number;
+  [key: string]: unknown;
+};
+
+export type SkuBulkExecutionResult = SkuBulkExecutionSuccess | SkuBulkExecutionFailure;
+
 export const SKU_BULK_BATCH_LIMIT: 100;
 export const SKU_BULK_ACTIONS: readonly SkuBulkAction[];
 export const SKU_BULK_TARGET_STATUS: Readonly<Record<SkuBulkAction, string>>;
+
 export function parseSkuBulkOperationRequest(value: unknown):
   | { ok: true; action: SkuBulkAction; skuIds: string[] }
   | { ok: false; code: string; message: string };
+
 export function buildSkuBulkPreview(input: {
   action: SkuBulkAction;
-  skus: Array<Record<string, any>>;
-  readinessBySku?: Record<string, any>;
+  skus: ReadonlyArray<SkuBulkInputSku>;
+  readinessBySku?: Record<string, SkuBulkReadiness>;
   activationGuardBySku?: Record<string, boolean>;
 }): SkuBulkPreview;
+
 export function executeSkuBulkStatusUpdate(input: {
   preview: SkuBulkPreview;
   productId?: string;
   skuIds?: string[];
-  runTransaction?: (input: { productId?: string; skuIds: string[]; targetStatus: string }) => Promise<Record<string, any>>;
-}): Promise<
-  | ({ ok: true; code: string; updated_count: number; no_change_count: number } & Record<string, any>)
-  | { ok: false; code: string; updated_count: number; no_change_count: number }
->;
+  runTransaction?: (input: {
+    productId?: string;
+    skuIds: string[];
+    targetStatus: string;
+  }) => Promise<Record<string, unknown>>;
+}): Promise<SkuBulkExecutionResult>;
+
 export function executeSkuBulkActivation(input: {
   preview: SkuBulkPreview;
   productId?: string;
   skuIds?: string[];
-  runTransaction?: (input: { productId?: string; skuIds: string[] }) => Promise<Record<string, any>>;
-}): Promise<Record<string, any>>;
+  runTransaction?: (input: {
+    productId?: string;
+    skuIds: string[];
+  }) => Promise<Record<string, unknown>>;
+}): Promise<SkuBulkExecutionResult>;

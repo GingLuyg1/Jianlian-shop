@@ -11,9 +11,12 @@ test("relay paths map only to fixed Jianlian callback paths", () => {
   assert.deepEqual(CHANNEL_PATHS, {
     "/callback/wechat": "/api/payments/callback/wechat",
     "/callback/alipay": "/api/payments/callback/alipay",
+    "/callback/alipay_invoice": "/api/payments/callback/alipay_invoice",
   });
   assert.equal(parseRelayTarget("/callback/wechat?x=1")?.channel, "wechat");
   assert.equal(parseRelayTarget("/callback/alipay?x=1")?.channel, "alipay");
+  assert.equal(parseRelayTarget("/callback/alipay_invoice?x=1")?.channel, "alipay_invoice");
+  assert.equal(parseRelayTarget("/callback/alipay_invoice?x=1")?.originPath, "/api/payments/callback/alipay_invoice");
   assert.equal(parseRelayTarget("/callback/other?url=https://evil.example"), null);
 });
 
