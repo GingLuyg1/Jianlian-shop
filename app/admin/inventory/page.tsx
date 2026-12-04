@@ -3,6 +3,7 @@ import { statusLabel as adminUnknownStatusLabel } from '@/lib/admin/display-labe
 
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AlertCircle, Ban, Eye, FileText, Loader2, PackageCheck, RefreshCw, RotateCcw, Upload, X } from "lucide-react";
 import { toast } from "sonner";
@@ -11,6 +12,7 @@ import AdminEmptyState from "@/components/admin/AdminEmptyState";
 import AdminErrorState from "@/components/admin/AdminErrorState";
 import AdminPageShell from "@/components/admin/AdminPageShell";
 import AdminTableSkeleton from "@/components/admin/AdminTableSkeleton";
+import glass from "@/components/admin/v2/AdminPremiumGlass.module.css";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -393,24 +395,32 @@ export default function AdminInventoryPage() {
         </Button>
       )}
     >
-      <div className="grid min-h-0 flex-1 gap-3 2xl:grid-cols-[minmax(0,1fr)_340px]">
-        <Card className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          <CardHeader className="shrink-0 border-b px-4 py-3">
+      <div className="grid min-h-0 flex-1 gap-4 2xl:grid-cols-[minmax(0,1fr)_350px]">
+        <Card className={cn(glass.liquidTableShell, "flex min-h-0 flex-1 flex-col overflow-hidden")}>
+          <CardHeader className="shrink-0 border-b border-slate-200/70 bg-white/50 px-4 py-3.5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <CardTitle className="text-base">库存数据</CardTitle>
-                <p className="mt-1 text-xs text-slate-500">支持库存汇总、批次筛选和脱敏明细查看。</p>
+                <CardTitle className="text-base text-slate-900">库存数据</CardTitle>
+                <p className="mt-0.5 text-xs text-slate-500">支持库存汇总、批次筛选和脱敏明细查看。</p>
               </div>
-              <div className="flex items-center gap-2">
-                <Button variant={view === "summary" ? "default" : "outline"} size="sm" onClick={() => { setView("summary"); setStatus("all"); }}>
+              <div className={glass.liquidPillGroup}>
+                <button
+                  type="button"
+                  onClick={() => { setView("summary"); setStatus("all"); }}
+                  className={cn(glass.liquidPill, view === "summary" && glass.liquidPillActive)}
+                >
                   库存汇总
-                </Button>
-                <Button variant={view === "batches" ? "default" : "outline"} size="sm" onClick={() => { setView("batches"); setStatus("all"); }}>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setView("batches"); setStatus("all"); }}
+                  className={cn(glass.liquidPill, view === "batches" && glass.liquidPillActive)}
+                >
                   批次管理
-                </Button>
+                </button>
               </div>
             </div>
-            <div className="mt-3 grid gap-2 md:grid-cols-[minmax(220px,1fr)_180px_96px]">
+            <div className={cn(glass.liquidFilterDock, "mt-3 grid gap-2 p-2 md:grid-cols-[minmax(220px,1fr)_180px_96px]")}>
               <Input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); setBatchPage(1); }} placeholder="搜索商品、批次号或文件名" />
               <Select value={status} onValueChange={(value) => { setStatus(value); setPage(1); setBatchPage(1); }}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
@@ -539,9 +549,9 @@ export default function AdminInventoryPage() {
           )}
         </Card>
 
-        <Card className="flex min-h-0 flex-col overflow-hidden">
-          <CardHeader className="border-b px-4 py-3">
-            <CardTitle className="flex items-center gap-2 text-base"><Upload className="h-4 w-4" />批量导入</CardTitle>
+        <Card className={cn(glass.liquidCard, "flex min-h-0 flex-col overflow-hidden")}>
+          <CardHeader className="border-b border-slate-200/70 bg-white/45 px-4 py-3.5">
+            <CardTitle className="flex items-center gap-2 text-base text-slate-900"><Upload className="h-4 w-4 text-blue-600" />批量导入</CardTitle>
             <p className="text-xs text-slate-500">支持 TXT / CSV，先预览脱敏内容，再确认写入。</p>
           </CardHeader>
           <CardContent className="min-h-0 flex-1 space-y-3 overflow-auto p-4">
@@ -594,13 +604,13 @@ export default function AdminInventoryPage() {
       </div>
 
       <Sheet open={detailOpen} onOpenChange={setDetailOpen}>
-        <SheetContent className="flex w-full flex-col sm:max-w-3xl">
+        <SheetContent className={cn(glass.detailDrawer, "flex w-full flex-col sm:max-w-3xl")}>
           <SheetHeader>
             <SheetTitle>{selectedBatch ? "批次详情" : "库存明细"}</SheetTitle>
           </SheetHeader>
           <div className="min-h-0 flex-1 space-y-4 overflow-auto py-4">
             {selectedProduct ? (
-              <div className="rounded-xl border bg-slate-50 p-4">
+              <div className={cn(glass.liquidCard, "p-4")}>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div className="font-semibold text-slate-950">{selectedBatch?.batch_name || selectedProduct.product_name}</div>
@@ -670,7 +680,16 @@ export default function AdminInventoryPage() {
                         <TableCell className="font-mono text-xs">{item.masked_content}</TableCell>
                         <TableCell className="text-center"><InventoryStatusBadge status={item.status} /></TableCell>
                         <TableCell>{item.batch_no ?? "—"}</TableCell>
-                        <TableCell>{item.order_id ?? "—"}</TableCell>
+                        <TableCell>
+                          {item.order_id ? (
+                            <Link
+                              href={`/admin/orders?search=${encodeURIComponent(item.order_id)}`}
+                              className="font-mono text-xs text-blue-600 underline-offset-2 hover:underline"
+                            >
+                              {item.order_id.slice(0, 8)}…
+                            </Link>
+                          ) : "—"}
+                        </TableCell>
                         <TableCell className="text-center">
                           <div className="flex justify-center gap-2 whitespace-nowrap">
                             {item.status === "available" ? (
@@ -739,7 +758,7 @@ function ImportPreviewCard({ preview }: { preview: ImportPreview }) {
 
 function Stat({ label, value }: { label: string; value: number | string }) {
   return (
-    <div className="rounded-lg bg-white p-3">
+    <div className={cn(glass.metricTile, "p-3")}>
       <div className="text-xs text-slate-500">{label}</div>
       <div className="mt-1 text-lg font-semibold tabular-nums text-slate-950">{value}</div>
     </div>

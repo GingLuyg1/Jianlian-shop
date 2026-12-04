@@ -151,7 +151,7 @@ export default function AdminProductsPage() {
       )}
 
       {activeView === "products" ? (
-          <Card className={cn(glass.surface, "flex min-h-0 flex-1 flex-col overflow-hidden")}>
+          <Card className={cn(glass.surface, glass.liquidTableShell, "flex min-h-0 flex-1 flex-col overflow-hidden")}>
             <CardHeader className="shrink-0 px-4 py-2.5">
               <div className="flex min-h-10 flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
                 <CardTitle className="text-base">商品列表</CardTitle>
@@ -340,7 +340,7 @@ export default function AdminProductsPage() {
       />
 
       <AlertDialog open={Boolean(confirmAction)} onOpenChange={(open) => !open && setConfirmAction(null)}>
-        <AlertDialogContent>
+        <AlertDialogContent className={glass.liquidDialog}>
           <AlertDialogHeader>
             <AlertDialogTitle>确认操作</AlertDialogTitle>
             <AlertDialogDescription>

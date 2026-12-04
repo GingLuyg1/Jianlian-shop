@@ -2,9 +2,10 @@
 import { statusLabel as adminUnknownStatusLabel } from '@/lib/admin/display-labels';
 
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { RefreshCcw, Search, X } from "lucide-react";
+import { ExternalLink, RefreshCcw, Search, X } from "lucide-react";
 import { toast } from "sonner";
 
 import AdminEmptyState from "@/components/admin/AdminEmptyState";
@@ -13,6 +14,7 @@ import AdminPageShell from "@/components/admin/AdminPageShell";
 import AdminTableSkeleton from "@/components/admin/AdminTableSkeleton";
 import { AdminConfirmDialog } from "@/components/admin/v2/AdminConfirmDialog";
 import { AdminListPagination } from "@/components/admin/v2/AdminList";
+import glass from "@/components/admin/v2/AdminPremiumGlass.module.css";
 import { listPagination } from "@/lib/admin/list-pagination.mjs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -256,22 +258,91 @@ export default function AdminRefundsPage() {
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
 
       <div className="grid shrink-0 grid-cols-1 gap-3 sm:grid-cols-3">
-        <StatCard label="本页记录" value={counts.total} />
-        <StatCard label="本页待审核" value={counts.pending} />
-        <StatCard label="本页处理中" value={counts.processing} />
+        <StatCard
+          label="本页记录"
+          value={counts.total}
+          active={status === "all"}
+          onClick={() => { setStatus("all"); setPage(1); }}
+        />
+        <StatCard
+          label="本页待审核"
+          value={counts.pending}
+          tone="amber"
+          active={status === "requested"}
+          onClick={() => { setStatus("requested"); setPage(1); }}
+        />
+        <StatCard
+          label="本页处理中"
+          value={counts.processing}
+          tone="orange"
+          active={status === "processing"}
+          onClick={() => { setStatus("processing"); setPage(1); }}
+        />
       </div>
 
-      <div className="grid shrink-0 gap-3 rounded-xl border bg-white p-3 shadow-sm md:grid-cols-[minmax(280px,1fr)_180px]">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <Input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="搜索退款单号、订单号、用户邮箱" className="h-9 pl-9" />
+      <div className={cn(glass.liquidFilterDock, "flex shrink-0 flex-col gap-3 rounded-2xl p-3")}>
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className={cn(glass.liquidPillGroup, "flex flex-wrap items-center gap-1 rounded-xl p-1")}>
+            {STATUS_OPTIONS.slice(0, 6).map((item) => {
+              const active = status === item.value;
+              return (
+                <button
+                  key={item.value}
+                  type="button"
+                  onClick={() => { setStatus(item.value); setPage(1); }}
+                  className={cn(
+                    glass.liquidPill,
+                    active && glass.liquidPillActive,
+                    "rounded-lg px-2.5 py-1.5 text-xs font-medium transition-all"
+                  )}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+          {hasFilters ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8 rounded-lg px-2.5 text-xs text-slate-600 hover:bg-white/70"
+              onClick={() => { setQuery(""); setStatus("all"); setPage(1); }}
+            >
+              重置筛选
+            </Button>
+          ) : null}
         </div>
-        <select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }} className="h-9 rounded-md border bg-white px-3 text-sm">
-          {STATUS_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-        </select>
+        <div className="grid gap-3 md:grid-cols-[minmax(280px,1fr)_180px]">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Input
+              value={query}
+              onChange={(event) => { setQuery(event.target.value); setPage(1); }}
+              placeholder="搜索退款单号、订单号、用户邮箱"
+              className="h-9 rounded-xl border-white/80 bg-white/75 pl-9 pr-8 shadow-sm backdrop-blur-sm"
+            />
+            {query ? (
+              <button
+                type="button"
+                aria-label="清空搜索"
+                onClick={() => { setQuery(""); setPage(1); }}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            ) : null}
+          </div>
+          <select
+            value={status}
+            onChange={(event) => { setStatus(event.target.value); setPage(1); }}
+            className="h-9 rounded-xl border border-white/80 bg-white/75 px-3 text-sm text-slate-800 shadow-sm backdrop-blur-sm focus:border-orange-300 focus:outline-none"
+          >
+            {STATUS_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+          </select>
+        </div>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border bg-white shadow-sm">
+      <div className={cn(glass.liquidTableShell, "flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl")}>
         {loading ? (
           <AdminTableSkeleton rows={8} />
         ) : error ? (
@@ -284,26 +355,41 @@ export default function AdminRefundsPage() {
         ) : (
           <div className="min-h-0 flex-1 overflow-auto">
           <table className="min-w-[1180px] w-full text-left text-sm">
-            <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600">
+            <thead className="sticky top-0 z-10 border-b border-slate-200/70 bg-white/80 text-slate-600 backdrop-blur-md">
               <tr>
                 <Th>退款单号</Th><Th>订单号</Th><Th>用户</Th><Th>申请金额</Th><Th>批准金额</Th><Th>渠道</Th><Th>原因</Th><Th>交付</Th><Th>状态</Th><Th>申请时间</Th><Th>等待</Th><Th>操作</Th>
               </tr>
             </thead>
             <tbody>
               {refunds.map((row) => (
-                <tr key={row.id} className="border-t hover:bg-slate-50">
-                  <Td className="font-medium text-slate-900">{row.refundNo}</Td>
-                  <Td>{row.orderNo || "-"}</Td>
+                <tr key={row.id} className="border-t border-slate-200/50 transition-colors hover:bg-orange-50/40">
+                  <Td className="font-mono text-xs font-semibold text-slate-900">{row.refundNo}</Td>
+                  <Td>
+                    {row.orderNo ? (
+                      <Link
+                        href={`/admin/orders?search=${encodeURIComponent(row.orderNo)}`}
+                        className="inline-flex items-center gap-1 font-mono text-xs font-medium text-orange-700 hover:text-orange-800 hover:underline"
+                        title="在订单管理中查看原订单"
+                      >
+                        <span>{row.orderNo}</span>
+                        <ExternalLink className="h-3 w-3 opacity-70" />
+                      </Link>
+                    ) : "-"}
+                  </Td>
                   <Td>{row.userLabel || row.userEmail || "-"}</Td>
-                  <Td>{formatMoney(row.requestedAmount, row.currency)}</Td>
-                  <Td>{row.approvedAmount == null ? "-" : formatMoney(row.approvedAmount, row.currency)}</Td>
+                  <Td className="tabular-nums font-medium">{formatMoney(row.requestedAmount, row.currency)}</Td>
+                  <Td className="tabular-nums">{row.approvedAmount == null ? "-" : formatMoney(row.approvedAmount, row.currency)}</Td>
                   <Td>{REFUND_METHOD_LABELS[row.refundMethod as keyof typeof REFUND_METHOD_LABELS] ?? adminUnknownStatusLabel(row.refundMethod)}</Td>
                   <Td className="max-w-[180px] truncate" title={row.reasonDetail ?? adminUnknownStatusLabel(row.reasonCode)}>{adminUnknownStatusLabel(row.reasonCode)}</Td>
                   <Td>{row.deliveryDelivered ? "已交付" : "未交付"}</Td>
                   <Td><StatusBadge status={row.status} /></Td>
-                  <Td>{formatDate(row.createdAt)}</Td>
-                  <Td>{row.waitHours == null ? "-" : `${row.waitHours}h`}</Td>
-                  <Td className="sticky right-0 bg-white text-right"><Button variant="outline" size="sm" onClick={() => openDrawer(row)}>查看</Button></Td>
+                  <Td className="text-xs text-slate-500">{formatDate(row.createdAt)}</Td>
+                  <Td className="tabular-nums text-xs">{row.waitHours == null ? "-" : `${row.waitHours}h`}</Td>
+                  <Td className="sticky right-0 border-l border-slate-200/60 bg-white/85 text-right backdrop-blur-md">
+                    <Button variant="outline" size="sm" className="rounded-lg bg-white/80 hover:bg-orange-50/80 hover:text-orange-700" onClick={() => openDrawer(row)}>
+                      查看
+                    </Button>
+                  </Td>
                 </tr>
               ))}
             </tbody>
@@ -321,12 +407,24 @@ export default function AdminRefundsPage() {
       </div>
 
       {selected ? (
-        <div className="fixed inset-0 z-50 bg-slate-950/35" onClick={() => !submitting && setSelected(null)}>
-          <aside className="ml-auto flex h-full w-full max-w-[780px] flex-col bg-white shadow-2xl" onClick={(event) => event.stopPropagation()}>
-            <div className="flex shrink-0 items-start justify-between gap-4 border-b px-6 py-4">
+        <div className="fixed inset-0 z-50 bg-slate-950/30 backdrop-blur-[3px] transition-opacity" onClick={() => !submitting && setSelected(null)}>
+          <aside className={cn(glass.detailDrawer, "ml-auto flex h-full w-full max-w-[780px] flex-col")} onClick={(event) => event.stopPropagation()}>
+            <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200/70 bg-white/70 px-6 py-4 backdrop-blur-md">
               <div>
                 <h2 className="text-lg font-semibold text-slate-950">退款详情</h2>
-                <p className="mt-1 text-sm text-slate-500">{selected.refundNo} / {selected.orderNo}</p>
+                <p className="mt-1 flex items-center gap-2 text-sm text-slate-500">
+                  <span className="font-mono">{selected.refundNo}</span>
+                  <span>/</span>
+                  {selected.orderNo ? (
+                    <Link
+                      href={`/admin/orders?search=${encodeURIComponent(selected.orderNo)}`}
+                      className="inline-flex items-center gap-1 font-mono text-orange-700 hover:underline"
+                    >
+                      <span>{selected.orderNo}</span>
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </Link>
+                  ) : "-"}
+                </p>
               </div>
               <Button variant="ghost" size="icon" disabled={submitting} onClick={() => setSelected(null)}><X className="h-5 w-5" /></Button>
             </div>
@@ -429,13 +527,49 @@ export default function AdminRefundsPage() {
   );
 }
 
-function StatCard({ label, value }: { label: string; value: number }) {
-  return <div className="rounded-xl border bg-white p-4 shadow-sm"><div className="text-sm text-slate-500">{label}</div><div className="mt-2 text-2xl font-semibold text-slate-950">{value}</div></div>;
+function StatCard({
+  label,
+  value,
+  tone = "neutral",
+  active = false,
+  onClick,
+}: {
+  label: string;
+  value: number;
+  tone?: "neutral" | "amber" | "orange";
+  active?: boolean;
+  onClick?: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        glass.liquidCard,
+        glass.liquidCardInteractive,
+        "rounded-2xl p-4 text-left transition-all",
+        active && "ring-2 ring-orange-400/70"
+      )}
+    >
+      <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500">
+        <span>{label}</span>
+        {active ? <span className="h-2 w-2 rounded-full bg-orange-500" /> : null}
+      </div>
+      <div
+        className={cn(
+          "mt-2 text-2xl font-semibold tabular-nums",
+          tone === "amber" ? "text-amber-700" : tone === "orange" ? "text-orange-700" : "text-slate-950"
+        )}
+      >
+        {value}
+      </div>
+    </button>
+  );
 }
 function Th({ children }: { children: React.ReactNode }) { return <th className="whitespace-nowrap px-4 py-3 font-semibold">{children}</th>; }
 function Td({ children, className = "", title }: { children: React.ReactNode; className?: string; title?: string }) { return <td className={`whitespace-nowrap px-4 py-3 ${className}`} title={title}>{children}</td>; }
-function Info({ label, value }: { label: string; value: React.ReactNode }) { return <div className="rounded-lg bg-slate-50 p-3"><div className="text-xs text-slate-500">{label}</div><div className="mt-1 font-medium text-slate-900">{value}</div></div>; }
-function DetailSection({ children, title }: { children: React.ReactNode; title: string }) { return <section className="rounded-xl border bg-white p-4"><h3 className="mb-3 font-semibold text-slate-950">{title}</h3>{children}</section>; }
+function Info({ label, value }: { label: string; value: React.ReactNode }) { return <div className={cn(glass.metricTile, "rounded-xl p-3")}><div className="text-xs text-slate-500">{label}</div><div className="mt-1 font-medium text-slate-900">{value}</div></div>; }
+function DetailSection({ children, title }: { children: React.ReactNode; title: string }) { return <section className={cn(glass.liquidCard, "rounded-2xl p-4")}><h3 className="mb-3 font-semibold text-slate-950">{title}</h3>{children}</section>; }
 function StatusBadge({ status }: { status: string }) { return <Badge variant="outline" className={cn("whitespace-nowrap", statusClass(status))}>{REFUND_STATUS_LABELS[status as keyof typeof REFUND_STATUS_LABELS] ?? adminUnknownStatusLabel(status)}</Badge>; }
 function statusClass(status: string) {
   if (status === "succeeded") return "border-emerald-200 bg-emerald-50 text-emerald-700";

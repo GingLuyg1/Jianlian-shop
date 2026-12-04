@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { AlertCircle, CheckCircle2, Copy, Eye, Loader2, MapPin, Phone, RefreshCcw, RotateCcw, Search, Send, Truck, User } from "lucide-react";
+import { AlertCircle, CheckCircle2, Copy, Eye, Loader2, MapPin, Phone, RefreshCcw, RotateCcw, Search, Send, Truck, User, X } from "lucide-react";
 import { toast } from "sonner";
 
 import AdminEmptyState from "@/components/admin/AdminEmptyState";
@@ -25,6 +25,7 @@ import {
   adminListRowClass,
   adminListTableHeadClass,
 } from "@/components/admin/v2/AdminList";
+import glass from "@/components/admin/v2/AdminPremiumGlass.module.css";
 import AdminStatusBadge, { type AdminStatusTone } from "@/components/admin/v2/AdminStatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -258,27 +259,41 @@ export default function AdminOrdersPage() {
       )}
     >
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <AdminListSurface>
-        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[var(--admin-v2-border)] px-4 py-2">
-          {[
-            { value: ALL_VALUE, label: "全部订单" },
-            { value: "pending_orders", label: "待处理订单" },
-            { value: "manual_delivery", label: "待人工交付" },
-            { value: "auto_delivery_failed", label: "自动发货失败" },
-            { value: "inventory_shortage", label: "库存不足订单" },
-          ].map((tab) => (
-            <Button
-              key={tab.value}
-              size="sm"
-              variant={attention === tab.value ? "default" : "ghost"}
-              onClick={() => {
-                setAttention(tab.value as typeof initialAttention);
-                setPage(1);
-              }}
-            >
-              {tab.label}
+      <AdminListSurface className={cn(glass.liquidTableShell, "rounded-2xl")}>
+        <div className={cn(glass.liquidFilterDock, "flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/70 px-4 py-2.5")}>
+          <div className={cn(glass.liquidPillGroup, "flex flex-wrap items-center gap-1 rounded-xl p-1")}>
+            {[
+              { value: ALL_VALUE, label: "全部订单" },
+              { value: "pending_orders", label: "待处理订单" },
+              { value: "manual_delivery", label: "待人工交付" },
+              { value: "auto_delivery_failed", label: "自动发货失败" },
+              { value: "inventory_shortage", label: "库存不足订单" },
+            ].map((tab) => {
+              const active = attention === tab.value;
+              return (
+                <button
+                  key={tab.value}
+                  type="button"
+                  onClick={() => {
+                    setAttention(tab.value as typeof initialAttention);
+                    setPage(1);
+                  }}
+                  className={cn(
+                    glass.liquidPill,
+                    active && glass.liquidPillActive,
+                    "rounded-lg px-3 py-1.5 text-xs font-medium transition-all"
+                  )}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+          {hasFilters ? (
+            <Button variant="ghost" size="sm" className="h-8 rounded-lg px-2.5 text-xs text-slate-600 hover:bg-white/70" onClick={resetFilters}>
+              清空筛选
             </Button>
-          ))}
+          ) : null}
         </div>
         <AdminFilterBar
           className="sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-[minmax(240px,1fr)_170px_170px_170px_180px_180px_auto]"
@@ -293,8 +308,21 @@ export default function AdminOrdersPage() {
                   setPage(1);
                 }}
                 placeholder="搜索订单编号或用户邮箱"
-                className={cn(adminListControlClass, "pl-9")}
+                className={cn(adminListControlClass, "pl-9 pr-8")}
               />
+              {search ? (
+                <button
+                  type="button"
+                  aria-label="清空搜索"
+                  onClick={() => {
+                    setSearch("");
+                    setPage(1);
+                  }}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              ) : null}
             </label>
             <NativeSelect value={attention} onChange={(value) => { setAttention(value as typeof initialAttention); setPage(1); }} label="运营待办">
               <option value={ALL_VALUE}>全部运营待办</option>
@@ -1040,7 +1068,7 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
             </InfoCard>
           </div>
 
-          <Card className="mt-4">
+          <Card className={cn(glass.liquidCard, "mt-4 rounded-2xl border-white/75")}>
             <CardHeader className="px-4 py-3"><CardTitle className="text-base">订单商品</CardTitle></CardHeader>
             <CardContent className="px-4 pb-4">
               <div className="space-y-3">
@@ -1073,7 +1101,7 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
             />
           </div>
 
-          <Card className="mt-4">
+          <Card className={cn(glass.liquidCard, "mt-4 rounded-2xl border-white/75")}>
             <CardHeader className="px-4 py-3"><CardTitle className="text-base">状态操作</CardTitle></CardHeader>
             <CardContent className="px-4 pb-4">
               {isShippingOrder ? (
@@ -1172,7 +1200,7 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
               if (!refundSubmitting) setRefundDialogOpen(next);
             }}
           >
-            <DialogContent className="sm:max-w-[480px]">
+            <DialogContent className={cn(glass.liquidDialog, "sm:max-w-[480px] rounded-2xl")}>
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2 text-slate-950">
                   <RotateCcw className="h-4 w-4 text-rose-600" />
@@ -1288,7 +1316,7 @@ function RelationSection({
 }) {
   return (
     <div className="mt-4 space-y-4">
-      <Card>
+      <Card className={cn(glass.liquidCard, "rounded-2xl border-white/75")}>
         <CardHeader className="flex flex-row items-center justify-between px-4 py-3">
           <CardTitle className="text-base">关联业务</CardTitle>
           <Button variant="ghost" size="sm" onClick={onRetry} disabled={loading}>
@@ -1346,7 +1374,7 @@ function RelationSection({
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className={cn(glass.liquidCard, "rounded-2xl border-white/75")}>
         <CardHeader className="px-4 py-3"><CardTitle className="text-base">业务时间线</CardTitle></CardHeader>
         <CardContent className="px-4 pb-4">
           {relations?.timeline?.length ? (
@@ -1384,7 +1412,7 @@ function RelationSection({
 
 function InfoCard({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <Card>
+    <Card className={cn(glass.liquidCard, "rounded-2xl border-white/75")}>
       <CardHeader className="px-4 py-3"><CardTitle className="text-base">{title}</CardTitle></CardHeader>
       <CardContent className="space-y-2 px-4 pb-4 text-sm">{children}</CardContent>
     </Card>

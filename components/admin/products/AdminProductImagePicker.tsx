@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import glass from "@/components/admin/v2/AdminPremiumGlass.module.css";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
 
 type Asset = { id: string; public_url: string | null; original_name: string | null; mime_type: string | null; status: string };
 const pageSize = 24;
@@ -31,7 +33,7 @@ export default function AdminProductImagePicker({ onClose, onSelect }: { onClose
   }, [page, retry]);
 
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-    <DialogContent className="flex max-h-[85dvh] w-[calc(100%-1.5rem)] max-w-3xl flex-col overflow-hidden rounded-2xl">
+    <DialogContent className={cn(glass.liquidDialog, "flex max-h-[85dvh] w-[calc(100%-1.5rem)] max-w-3xl flex-col overflow-hidden")}>
       <DialogHeader>
         <DialogTitle>选择已上传的图片</DialogTitle>
         <DialogDescription>点选图片即可用作商品主图。</DialogDescription>

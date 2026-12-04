@@ -1,11 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
   BarChart3,
   Boxes,
-  CalendarDays,
   CheckCircle2,
   CreditCard,
   Download,
@@ -24,9 +23,10 @@ import {
 import { toast } from "sonner";
 
 import AdminPageShell from "@/components/admin/AdminPageShell";
+import AdminDateRangePicker from "@/components/admin/reports/AdminDateRangePicker";
+import glass from "@/components/admin/v2/AdminPremiumGlass.module.css";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
 const PRESETS = [
@@ -137,31 +137,43 @@ export default function AdminReportsWorkspace({ embedded = false }: { embedded?:
   const [exporting, setExporting] = useState<string | null>(null);
   const [rankTab, setRankTab] = useState<"product" | "sku" | "lowStock">("product");
 
+  const abortRef = useRef<AbortController | null>(null);
+
   const loadReport = useCallback(async () => {
     if (!range.start || !range.end || new Date(range.start) > new Date(range.end)) {
       setError("开始日期不能晚于结束日期，请重新选择时间范围。");
       return;
     }
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     setLoading(true);
     setError(null);
     try {
       const response = await fetch(
         `/api/admin/reports?start=${encodeURIComponent(range.start)}&end=${encodeURIComponent(range.end)}`,
-        { cache: "no-store" }
+        { cache: "no-store", signal: controller.signal }
       );
       const data = await response.json().catch(() => ({}));
+      if (controller.signal.aborted) return;
       if (!response.ok) throw new Error(data.error || "经营报表加载失败");
       setReport(data);
     } catch (err) {
+      if (controller.signal.aborted) return;
       setError(err instanceof Error ? err.message : "经营报表加载失败");
       setReport(null);
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
   }, [range]);
 
   useEffect(() => {
     void loadReport();
+    return () => {
+      abortRef.current?.abort();
+    };
   }, [loadReport]);
 
   function applyPreset(key: string) {
@@ -233,20 +245,18 @@ export default function AdminReportsWorkspace({ embedded = false }: { embedded?:
 
   const content = (
     <div className={embedded ? "flex min-h-0 flex-1 flex-col gap-4" : "flex h-full min-h-0 flex-col gap-4"}>
-      {/* 顶部时间筛选栏 */}
-      <div className="shrink-0 rounded-xl border border-slate-200/90 bg-white p-3.5 sm:p-4">
+      {/* 顶部液态玻璃时间筛选栏 */}
+      <div className={cn(glass.liquidFilterDock, "shrink-0 p-3.5 sm:p-4")}>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5 rounded-lg bg-slate-100/80 p-1">
+          <div className={glass.liquidPillGroup}>
             {PRESETS.map((item) => (
               <button
                 key={item.key}
                 type="button"
                 onClick={() => applyPreset(item.key)}
                 className={cn(
-                  "rounded-md px-3 py-1.5 text-xs font-medium transition-all",
-                  preset === item.key
-                    ? "bg-white text-slate-950 shadow-2xs"
-                    : "text-slate-600 hover:text-slate-900"
+                  glass.liquidPill,
+                  preset === item.key && glass.liquidPillActive
                 )}
               >
                 {item.label}
@@ -255,41 +265,34 @@ export default function AdminReportsWorkspace({ embedded = false }: { embedded?:
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50/60 px-2.5 py-1">
-              <CalendarDays className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-              <Input
-                aria-label="开始日期"
-                className="h-7 w-[124px] border-0 bg-transparent p-0 text-xs shadow-none focus-visible:ring-0"
-                type="date"
-                value={range.start}
-                onChange={(event) => {
-                  setPreset("custom");
-                  setRange((prev) => ({ ...prev, start: event.target.value }));
-                }}
-              />
-              <span className="text-xs text-slate-400">至</span>
-              <Input
-                aria-label="结束日期"
-                className="h-7 w-[124px] border-0 bg-transparent p-0 text-xs shadow-none focus-visible:ring-0"
-                type="date"
-                value={range.end}
-                onChange={(event) => {
-                  setPreset("custom");
-                  setRange((prev) => ({ ...prev, end: event.target.value }));
-                }}
-              />
-            </div>
+            <AdminDateRangePicker
+              start={range.start}
+              end={range.end}
+              activePreset={preset}
+              presets={PRESETS}
+              onSelectPreset={applyPreset}
+              onApplyRange={(next) => {
+                setPreset("custom");
+                setRange(next);
+              }}
+            />
 
-            <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={loadReport} disabled={loading}>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9 gap-1.5 rounded-xl border-white/90 bg-white/85 shadow-[inset_0_1px_0_#fff,0_4px_12px_-6px_rgba(38,54,92,0.2)] hover:bg-white"
+              onClick={loadReport}
+              disabled={loading}
+            >
               <RefreshCcw className={cn("h-3.5 w-3.5", loading && "animate-spin")} />
               {loading ? "加载中..." : "刷新"}
             </Button>
           </div>
         </div>
 
-        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs text-slate-500">
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/60 pt-2.5 text-xs text-slate-500">
           <span>统计口径：北京时间（UTC+8），覆盖全站交易、复购转化、库存交付与 10 类脱敏 CSV 导出。</span>
-          <Badge variant="outline" className="font-mono text-[11px] font-normal text-slate-600">
+          <Badge variant="outline" className="rounded-lg border-white/90 bg-white/80 font-mono text-[11px] font-normal text-slate-600 shadow-2xs">
             {range.start} ~ {range.end}
           </Badge>
         </div>
@@ -694,10 +697,10 @@ function KpiCard({
   accent: keyof typeof ACCENT_MAP;
 }) {
   return (
-    <div className="rounded-xl border border-slate-200/90 bg-white p-4">
+    <div className={cn(glass.liquidCard, glass.liquidCardInteractive, "p-4")}>
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-medium text-slate-500">{title}</span>
-        <span className={cn("inline-flex h-7 w-7 items-center justify-center rounded-lg border", ACCENT_MAP[accent])}>
+        <span className={cn("inline-flex h-8 w-8 items-center justify-center rounded-xl border shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]", ACCENT_MAP[accent])}>
           {icon}
         </span>
       </div>
@@ -709,7 +712,7 @@ function KpiCard({
 
 function CompactStat({ icon, label, value }: { icon: ReactNode; label: string; value: ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+    <div className={cn(glass.liquidCard, "flex items-center justify-between gap-3 !rounded-2xl px-3.5 py-2.5")}>
       <div className="flex items-center gap-2 text-xs text-slate-500">
         {icon}
         <span>{label}</span>
@@ -733,10 +736,10 @@ function ReportPanel({
   children: ReactNode;
 }) {
   return (
-    <section className="flex flex-col rounded-xl border border-slate-200/90 bg-white">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3.5">
+    <section className={cn(glass.liquidCard, "flex flex-col")}>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/60 px-4 py-3.5">
         <div className="flex items-center gap-2.5">
-          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-50 border border-slate-200/70">
+          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/90 bg-white/85 shadow-[inset_0_1px_0_#fff,0_3px_8px_-4px_rgba(38,54,92,0.2)]">
             {icon}
           </span>
           <div>

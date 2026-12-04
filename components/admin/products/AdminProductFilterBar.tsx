@@ -1,6 +1,6 @@
 "use client";
 
-import { Search } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import glass from "@/components/admin/v2/AdminPremiumGlass.module.css";
 import type { ProductStatus } from "@/lib/supabase/admin-catalog";
@@ -57,11 +57,11 @@ export function AdminProductFilterBar({ state }: { state: AdminProductsState }) 
 
   return (
     <>
-      <div className={cn(glass.filters, glass.filterBar, "w-full shrink-0")}>
+      <div className={cn(glass.filters, glass.filterBar, glass.liquidFilterDock, "w-full shrink-0 px-3 py-2.5")}>
         <div className="relative">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
           <Input
-            className="pl-9"
+            className="pl-9 pr-7"
             aria-label="搜索标题或网址标识(Slug)"
             placeholder="搜索标题或网址标识(Slug)"
             value={productSearch}
@@ -70,6 +70,19 @@ export function AdminProductFilterBar({ state }: { state: AdminProductsState }) 
               setProductPage(1);
             }}
           />
+          {productSearch ? (
+            <button
+              type="button"
+              aria-label="清除搜索关键词"
+              onClick={() => {
+                setProductSearch("");
+                setProductPage(1);
+              }}
+              className="absolute right-2 top-2 grid h-5 w-5 place-items-center rounded-md text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          ) : null}
         </div>
         <NativeSelect
           value={primaryFilter}
