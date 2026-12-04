@@ -1004,6 +1004,76 @@ export default function AppleGiftCardProductDetails({
         </div>
       </section>
 
+      {/* 7.5 关联苹果礼品卡与 Apple ID 配套教程 */}
+      <section className="rounded-2xl border border-orange-200/80 bg-gradient-to-br from-orange-50/65 via-white to-amber-50/45 p-5 shadow-sm sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="flex items-center gap-2 text-base font-bold text-slate-950 sm:text-lg">
+            <Gift className="h-5 w-5 text-orange-600" />
+            配套使用与防风控教程
+          </h3>
+          <Link
+            href="/tutorials?topic=apple-id&guide=giftcard-purchase-failed"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-orange-700 hover:underline"
+          >
+            查看全部 Apple 教程
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+        <div className="mt-3.5 grid gap-3 sm:grid-cols-3">
+          <Link
+            href="/tutorials?topic=apple-id&guide=giftcard-purchase-failed"
+            className="group flex flex-col justify-between rounded-xl border border-orange-200/75 bg-white/95 p-3.5 transition-all hover:-translate-y-0.5 hover:border-orange-300 hover:shadow-sm"
+          >
+            <div>
+              <div className="text-sm font-bold text-slate-900 group-hover:text-orange-700">
+                礼品卡充值后订阅失败解决攻略
+              </div>
+              <p className="mt-1 text-xs leading-5 text-slate-500">
+                遇到「你的购买无法完成 / Your Purchase Could Not Be Completed」时 6 步联系苹果客服解除风控。
+              </p>
+            </div>
+            <span className="mt-2.5 inline-flex items-center gap-1 text-xs font-semibold text-orange-600">
+              立即查看
+              <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+            </span>
+          </Link>
+          <Link
+            href="/tutorials?topic=apple-id&guide=usage"
+            className="group flex flex-col justify-between rounded-xl border border-orange-200/75 bg-white/95 p-3.5 transition-all hover:-translate-y-0.5 hover:border-orange-300 hover:shadow-sm"
+          >
+            <div>
+              <div className="text-sm font-bold text-slate-900 group-hover:text-orange-700">
+                Apple ID 使用与改密指南
+              </div>
+              <p className="mt-1 text-xs leading-5 text-slate-500">
+                外区 Apple ID 正确登录方式、地区匹配说明与安全改密注意事项。
+              </p>
+            </div>
+            <span className="mt-2.5 inline-flex items-center gap-1 text-xs font-semibold text-orange-600">
+              立即查看
+              <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+            </span>
+          </Link>
+          <Link
+            href="/tutorials?topic=apple-id&guide=verify-failed"
+            className="group flex flex-col justify-between rounded-xl border border-orange-200/75 bg-white/95 p-3.5 transition-all hover:-translate-y-0.5 hover:border-orange-300 hover:shadow-sm"
+          >
+            <div>
+              <div className="text-sm font-bold text-slate-900 group-hover:text-orange-700">
+                App Store 登录验证失败解决
+              </div>
+              <p className="mt-1 text-xs leading-5 text-slate-500">
+                登录外区 ID 时出现验证失败、未知错误或双重认证提示的处理方法。
+              </p>
+            </div>
+            <span className="mt-2.5 inline-flex items-center gap-1 text-xs font-semibold text-orange-600">
+              立即查看
+              <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+            </span>
+          </Link>
+        </div>
+      </section>
+
       {/* 8. 底部客服与更多国家入口横幅 */}
       <div className="flex flex-col gap-4 rounded-2xl border border-orange-200/90 bg-gradient-to-r from-orange-50 via-amber-50/80 to-orange-50 p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-6">
         <div className="space-y-1">

@@ -2052,11 +2052,43 @@ function CatalogProductIcon({ product, category, isMobile, priority = false }: {
   const ownImage = resolveProductImageSrc(product.imageUrl?.trim());
   const source = [ownImage, category?.displayImage].find(value => value && !failed.includes(value));
   const Icon = category?.displayIcon ? iconMap[category.displayIcon] : KeyRound;
-  const sizeClass = isMobile ? "h-9 w-9 shrink-0 rounded-lg" : "h-12 w-12 shrink-0 rounded-xl";
+  const sizeClass = isMobile ? "h-9 w-9 shrink-0 rounded-[24%]" : "h-12 w-12 shrink-0 rounded-[24%]";
   const pxSize = isMobile ? 36 : 48;
   const iconSizeClass = isMobile ? "h-4.5 w-4.5 text-primary" : "h-6 w-6 text-primary";
-  return source ? <img data-selection-icon src={source} alt={product.name} width={pxSize} height={pxSize} loading={priority ? "eager" : "lazy"} decoding="async" className={cn(sizeClass, "bg-white object-cover")} onError={() => setFailed(values => [...values, source])} />
-    : <span data-selection-icon className={cn("flex items-center justify-center bg-primary/10", sizeClass)}><Icon className={iconSizeClass} aria-label={category?.name || "商品"} /></span>;
+  return source ? (
+    <span
+      data-selection-icon
+      className={cn(
+        sizeClass,
+        "relative grid place-items-center overflow-hidden bg-transparent ring-1 ring-inset ring-black/[0.08] shadow-[0_10px_18px_-10px_rgba(15,23,42,0.34),0_4px_8px_-5px_rgba(15,23,42,0.18)] transition-transform duration-200 group-hover:scale-[1.04]"
+      )}
+    >
+      <img
+        src={source}
+        alt={product.name}
+        width={pxSize}
+        height={pxSize}
+        loading={priority ? "eager" : "lazy"}
+        decoding="async"
+        className="h-full w-full scale-[1.04] object-cover"
+        onError={() => setFailed(values => [...values, source])}
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 rounded-[24%] bg-gradient-to-br from-white/25 via-transparent to-black/[0.08] ring-1 ring-inset ring-white/20"
+      />
+    </span>
+  ) : (
+    <span
+      data-selection-icon
+      className={cn(
+        "flex items-center justify-center border border-orange-200/75 bg-gradient-to-br from-white via-[#fffcf8] to-[#ffefe0]/85 shadow-[inset_0_1px_0_#fff,0_6px_12px_-7px_rgba(125,78,38,0.28)]",
+        sizeClass
+      )}
+    >
+      <Icon className={iconSizeClass} aria-label={category?.name || "商品"} />
+    </span>
+  );
 }
 
 function ProductRowCompact({ currencySymbol, product, category, showStock, hideSales = false, disabled, selected, isMobile = false, priority = false, onSelect, onOpenProduct }: { currencySymbol: string; product: Product; category: DisplayCategory | null; showStock: boolean; hideSales?: boolean; disabled: boolean; selected: boolean; isMobile?: boolean; priority?: boolean; onSelect: () => void; onOpenProduct?: (slugOrId: string, product?: Product) => void }) {

@@ -23,56 +23,60 @@ import ChatGptRechargeMethodComparison from "@/components/products/ChatGptRechar
 import type { Product } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { GEMINI_RECHARGE_PRODUCT_IDS } from "@/components/checkout/checkout-helpers";
+import { openPublicSupport } from "@/lib/support/open-public-support";
 
 export function AppleIdDetails({ product }: { product: Product }) {
   const highlights = [
     {
       icon: ShieldCheck,
       title: "独享成品账号",
-      text: "账号独立交付，适合 App Store 海外区应用和游戏下载使用。",
-    },
-    {
-      icon: RefreshCcw,
-      title: "带密保可改密",
-      text: "交付后可通过密保信息验证身份，建议第一时间修改密码。",
-    },
-    {
-      icon: Smartphone,
-      title: "App Store 使用",
-      text: "仅建议在 App Store 登录下载，不要登录 iCloud 或设备设置。",
-    },
-    {
-      icon: CheckCircle2,
-      title: "账号信息齐全",
-      text: "按商品交付账号、密码、密保答案等必要登录信息。",
+      text: "一人一号独立交付，可长期稳定用于对应地区 App Store 应用与游戏下载。",
     },
     {
       icon: Clock3,
-      title: "24 小时售后",
-      text: "收到账号后请第一时间检查，售后期为商品发货后 24 小时内。",
+      title: "质保首次登录",
+      text: "质保首次登录可用；如遇登录异常、验证提示等问题，可随时联系在线客服协助处理。",
     },
     {
-      icon: Target,
-      title: "合规用途",
-      text: "仅限合法电商拓客和正常应用下载场景，不提供违法用途支持。",
+      icon: KeyRound,
+      title: "建议 7 天后再改密",
+      text: "带完整密保与生日信息支持改密；为降低风控锁定概率，建议稳定使用 7 天后再修改密码与密保。",
+    },
+    {
+      icon: Smartphone,
+      title: "仅限 App Store 登录",
+      text: "强烈建议仅在 App Store 商店内登录下载，请勿登录系统“设置 / iCloud / 查找”。",
+    },
+    {
+      icon: CheckCircle2,
+      title: "全套信息秒级发货",
+      text: "支付后自动发放账号、密码、3 组密保答案与出生日期，支持全天候自助查询。",
+    },
+    {
+      icon: BookOpen,
+      title: "配套图文教程",
+      text: "站内提供完整登录改密指南、验证失败排查与礼品卡订阅风控解锁教程，新手零门槛上手。",
     },
   ];
 
   const rules = [
-    ["商品内容", `${product.name}，带密保可改密，独享账号。`],
-    ["适用场景", "用于 App Store 下载对应地区上架的海外 App 或游戏。"],
-    ["交付信息", "发货后请核对账号、密码、密保答案、生日等信息是否完整可用。"],
-    ["重要限制", "不要在“设置 / iCloud / 查找”中登录，避免触发设备锁或账号异常。"],
-    ["售后期限", "账号类商品售后期为商品发货后 24 小时内，超时请按页面说明处理。"],
+    ["商品内容", `${product.name}，独享成品账号，附完整密保问题答案与生日信息。`],
+    ["适用场景", "用于 App Store 下载对应国家/地区上架的海外 App、AI 应用（如 ChatGPT / Claude / TikTok）或游戏。"],
+    ["发货格式", "账号（邮箱） ---- 密码 ---- 密保问题与答案（3 组） ---- 出生日期（具体以订单卡密回执为准）。"],
+    ["质保政策", "质保首次登录可用。收到账号后请先在 App Store 验证登录；如遇首次登录异常、停用或提示验证失败，请联系在线客服协助核实处理。"],
+    ["改密与安全建议", "账号支持通过 appleid.apple.com 修改密码、密保与绑定手机号。为避免刚拿到新环境立即修改敏感信息触发苹果风控，强烈建议先正常登录使用 7 天后再修改密码、密保等问题。"],
+    ["重要使用限制", "严禁在系统“设置 / iCloud / 查找我的 iPhone”中登录，以免触发设备锁或个人隐私同步风险；请勿用于违规用途或多人共享。"],
   ];
 
   const steps = [
-    ["第一步：下单并接收账号", "选择对应地区 Apple ID 商品，完成下单后获取账号交付信息。"],
-    ["第二步：先检查账号信息", "收到后第一时间核对账号、密码、密保答案和生日信息，确认能正常验证。"],
+    ["第一步：下单获取完整卡密", "选择目标国家/地区 Apple ID 完成下单，在订单详情或收件邮箱中查看账号、密码、密保与生日信息。"],
+    ["第二步：仅在 App Store 登录", "打开手机桌面「App Store」→ 点击右上角头像 → 下拉退出原账号 → 输入新账号与密码登录（切勿在系统设置/iCloud 登录）。"],
+    ["第三步：跳过双重认证弹窗", "如弹出「Apple ID 安全」提示，请点击「其他选项」→「不升级」，避免强行绑定他人或异常手机号。"],
+    ["第四步：正常下载应用并养号 7 天", "登录成功后即可直接搜索下载海外 App；建议保持当前设备稳定使用 7 天，让苹果信任当前设备环境。"],
     [
-      "第三步：建议先修改密码",
+      "第五步：7 天后自主修改密码与密保",
       <>
-        打开{" "}
+        稳定使用满 7 天后，可访问{" "}
         <a
           href="https://appleid.apple.com/"
           target="_blank"
@@ -81,43 +85,67 @@ export function AppleIdDetails({ product }: { product: Product }) {
         >
           appleid.apple.com
         </a>
-        ，使用密保问题、答案和生日验证后修改为自己的新密码。
+        ，使用交付的密保问题与生日验证身份后，修改为您自己的密码、密保问题或开启双重认证。
       </>,
     ],
-    ["第四步：只在 App Store 登录", "打开 App Store，点击右上角头像登录账号；不要在系统设置或 iCloud 登录。"],
-    ["第五步：下载目标 App", "搜索并下载需要的海外 App 或游戏。付费或订阅类 App 需自行充值或绑定支付方式。"],
   ];
 
   const notices = [
-    "登录时如出现“升级账号安全性”等提示，请选择其他选项或暂不升级，避免绑定到非本人设备。",
-    "已安装 App 若提示需要原 ID 更新，可卸载后使用当前账号重新下载。",
-    "搜索不到 App 时，请先确认该 App 是否在当前账号地区上架。",
-    "账号或密码错误时，请确认是在 App Store 内登录，并检查复制内容是否包含空格。",
-    "用户登录 iCloud、频繁切换地区/设备、批量改密或违规使用导致的异常，不在售后范围内。",
+    "质保范围：质保首次登录。首次登录如遇密码错误、账号锁定或异常验证，请保留截图并第一时间联系在线客服协助处理。",
+    "关于修改密码/密保：账号完全独享，但刚切换新设备/新 IP 立刻修改密码或密保极易触发苹果自动风控，建议先正常使用 7 天后再修改。",
+    "切勿登录系统设置与 iCloud：仅在 App Store 内登录下载应用；登录 iCloud 导致的锁机或数据同步风险需自行承担。",
+    "登录弹窗处理：遇到“升级账号安全性”提示时请选择「其他选项 → 不升级」；若遇到“登录验证失败 / 发生未知错误”，请查看下方配套排障教程。",
+    "更新老 App 提示：手机里原先用其他 ID 下载的 App 无法直接用新 ID 更新，卸载后使用当前 ID 重新下载即可。",
   ];
 
   const faqs = [
-    ["可以登录 iCloud 吗？", "不可以。该商品仅建议用于 App Store 下载，登录 iCloud 或“查找”可能导致设备锁或账号异常。"],
-    ["可以修改密码吗？", "可以，建议收到账号后第一时间通过 appleid.apple.com 使用密保信息修改密码。"],
-    ["是否独享？", "Apple ID 商品为独享账号，交付后请尽快检查并按说明修改密码。"],
-    ["为什么老 App 要原 ID 更新？", "App 会绑定首次下载时使用的 Apple ID，遇到这种情况可卸载后用当前账号重新下载。"],
+    ["质保多久？遇到登录异常怎么办？", "本商品质保首次登录。拿到账号后请尽快在 App Store 测试首次登录，若出现无法登录、停用或异常报错，直接联系在线客服协助排查或处理。"],
+    ["拿到手可以立刻改密码和密保吗？", "账号归您独享且支持改密/改密保，但苹果对新设备立即变更安全资料非常敏感，容易触发风控停用。强烈建议稳定使用 7 天后再登录 appleid.apple.com 修改密码、密保问题。"],
+    ["可以登录系统设置里的 iCloud 吗？", "不可以！请务必只在 App Store 商店中登录，千万不要在手机“设置 → iCloud”中登录，防止引发激活锁或通讯录/相册混串。"],
+    ["充值礼品卡后订阅提示“你的购买无法完成”怎么办？", "这属于苹果对新号/无绑卡礼品卡余额订阅的常见风控提示，余额不会丢失。可点击下方《礼品卡充值后订阅失败解决攻略》按步骤联系苹果客服一键解除限制。"],
+  ];
+
+  const tutorialLinks = [
+    {
+      href: "/tutorials?topic=apple-id&guide=usage",
+      title: "Apple ID 使用与 7 天后改密指南",
+      desc: "App Store 正确登录步骤、卡密格式解读及密保/改密完整图文教程",
+    },
+    {
+      href: "/tutorials?topic=apple-id&guide=verify-failed",
+      title: "登录验证失败 / 未知错误解决",
+      desc: "遇到「验证失败」「发生未知错误」或双重认证弹窗时的快速排障方案",
+    },
+    {
+      href: "/tutorials?topic=apple-id&guide=giftcard-purchase-failed",
+      title: "礼品卡充值后订阅失败解决攻略",
+      desc: "解决「你的购买无法完成 / Your Purchase Could Not Be Completed」风控限制",
+    },
   ];
 
   return (
     <div className="mt-8 w-full space-y-5">
       <section className="overflow-hidden rounded-2xl border border-sky-200 bg-white">
         <div className="relative bg-gradient-to-br from-sky-500 via-blue-600 to-blue-900 px-6 py-8 text-white">
-          <div className="inline-flex rounded-full border border-white/30 bg-white/15 px-3 py-1 text-xs font-semibold">
-            海外 App Store | 即买即用
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex rounded-full border border-white/30 bg-white/15 px-3 py-1 text-xs font-semibold">
+              海外 App Store · 独享成品号
+            </span>
+            <span className="inline-flex rounded-full border border-emerald-300/40 bg-emerald-400/20 px-3 py-1 text-xs font-semibold text-emerald-50">
+              质保首次登录 · 客服协助
+            </span>
+            <span className="inline-flex rounded-full border border-amber-300/40 bg-amber-400/20 px-3 py-1 text-xs font-semibold text-amber-50">
+              建议 7 天后改密/密保
+            </span>
           </div>
           <h2 className="mt-4 text-3xl font-black tracking-tight">
-            Apple ID 独享成品账号
+            {product.name || "Apple ID 独享成品账号"}
           </h2>
           <p className="mt-2 text-base font-semibold text-sky-100">
-            带密保可改密，适合海外 App / 游戏下载
+            带完整密保与生日 · 仅限 App Store 下载使用 · 自动秒发
           </p>
           <p className="mt-4 max-w-3xl text-sm leading-7 text-sky-50/90">
-            本商品面向 App Store 下载使用场景。下单前请确认目标 App 在对应地区上架，收到账号后请第一时间检查并按说明使用。
+            专为海外 App Store 应用与游戏下载打造。质保首次登录，遇异常可联系在线客服协助处理；为保障账号长期稳定，建议先正常使用 7 天后再修改密码与密保问题。
           </p>
         </div>
 
@@ -142,10 +170,47 @@ export function AppleIdDetails({ product }: { product: Product }) {
         </div>
       </section>
 
+      {/* 关联站内 Apple ID 配套教程 */}
+      <section className="rounded-2xl border border-orange-200/80 bg-gradient-to-br from-orange-50/70 via-white to-amber-50/50 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
+            <BookOpen className="h-5 w-5 text-orange-600" />
+            Apple ID 配套图文教程（新手必看）
+          </h3>
+          <Link
+            href="/tutorials?topic=apple-id&guide=usage"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-orange-700 hover:underline"
+          >
+            前往教程中心
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+        <div className="mt-3.5 grid gap-3 sm:grid-cols-3">
+          {tutorialLinks.map((tut) => (
+            <Link
+              key={tut.href}
+              href={tut.href}
+              className="group flex flex-col justify-between rounded-xl border border-orange-200/70 bg-white/90 p-3.5 transition-all hover:-translate-y-0.5 hover:border-orange-300 hover:shadow-sm"
+            >
+              <div>
+                <div className="text-sm font-bold text-slate-900 group-hover:text-orange-700">
+                  {tut.title}
+                </div>
+                <p className="mt-1 text-xs leading-5 text-slate-500">{tut.desc}</p>
+              </div>
+              <span className="mt-2.5 inline-flex items-center gap-1 text-xs font-semibold text-orange-600">
+                立即查看
+                <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+              </span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
       <section className="rounded-2xl border border-sky-200 bg-white p-5">
         <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
           <ShieldCheck className="h-5 w-5 text-sky-700" />
-          商品说明与交付规则
+          商品说明、质保与交付规则
         </h3>
         <div className="mt-4 space-y-3">
           {rules.map(([label, text]) => (
@@ -158,7 +223,7 @@ export function AppleIdDetails({ product }: { product: Product }) {
             </div>
           ))}
           <div className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium leading-6 text-amber-800">
-            温馨提示：请勿用于共享账号、二次转售、违规注册或任何违法用途。
+            重要提醒：质保首次登录；密码、密保问题等建议稳定使用 7 天后再修改。如遇异常，请第一时间联系在线客服协助处理。
           </div>
         </div>
       </section>
@@ -166,7 +231,7 @@ export function AppleIdDetails({ product }: { product: Product }) {
       <section className="rounded-2xl border border-sky-200 bg-white p-5">
         <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
           <CheckCircle2 className="h-5 w-5 text-sky-700" />
-          使用方法
+          使用步骤
         </h3>
         <div className="mt-4 space-y-3">
           {steps.map(([title, text]) => (
@@ -185,8 +250,8 @@ export function AppleIdDetails({ product }: { product: Product }) {
 
       <section className="rounded-2xl border border-rose-200 bg-rose-50/60 p-5">
         <h3 className="flex items-center gap-2 text-base font-bold text-rose-700">
-          <Clock3 className="h-5 w-5" />
-          售后与风险提示
+          <ShieldAlert className="h-5 w-5" />
+          售后与风控注意事项
         </h3>
         <ul className="mt-3 space-y-2 text-sm leading-6 text-slate-700">
           {notices.map((item) => (
@@ -200,8 +265,8 @@ export function AppleIdDetails({ product }: { product: Product }) {
 
       <section className="rounded-2xl border border-sky-200 bg-white p-5">
         <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
-          <Target className="h-5 w-5 text-sky-700" />
-          快速 FAQ
+          <HelpCircle className="h-5 w-5 text-sky-700" />
+          常见问题（FAQ）
         </h3>
         <div className="mt-4 space-y-3">
           {faqs.map(([question, answer]) => (
@@ -217,6 +282,22 @@ export function AppleIdDetails({ product }: { product: Product }) {
           ))}
         </div>
       </section>
+
+      <div className="flex flex-col gap-3 rounded-2xl border border-sky-200 bg-gradient-to-r from-sky-50 via-blue-50/70 to-sky-50 p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <div className="text-sm font-bold text-slate-950">首次登录遇到异常或有地区选择疑问？</div>
+          <p className="mt-1 text-xs text-slate-600">
+            质保首次登录，遇到任何验证或异常提示请保留截图并联系在线客服协助处理。
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={openPublicSupport}
+          className="inline-flex shrink-0 items-center justify-center rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-sky-700 sm:text-sm"
+        >
+          联系在线客服
+        </button>
+      </div>
     </div>
   );
 }
