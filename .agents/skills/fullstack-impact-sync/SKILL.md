@@ -1,0 +1,49 @@
+---
+name: fullstack-impact-sync
+description: >-
+  Full-stack cross-layer impact checklist for Jianlian Shop. Activate whenever adding
+  features, modifying APIs, changing Supabase tables/columns, or editing order, payment,
+  recharge, or upstream supplier logic so storefront, admin, relay, and ops scripts stay in sync.
+---
+
+# Full-Stack Impact Sync Checklist
+
+Whenever you add a feature, change an API contract, alter a database column/status, or modify order / payment / recharge / supplier logic, you MUST inspect `ARCHITECTURE.md` first and verify whether each of the **6 layers below** needs synchronized updates.
+
+## Mandatory 6-Layer Linkage Check
+
+1. **Supabase Schema & TypeScript Definitions (incl. companion `.d.mts`)**
+   - Check `supabase/migrations/` (never assume disk files are executed on prod; never run `supabase db push`).
+   - Check `lib/**/*.ts` types and every companion `*.d.mts` next to modified `.mjs` modules.
+   - Respect `order_deliveries` column-level ACL (`delivery_note` is `service_role`-only).
+
+2. **Customer Storefront Pages**
+   - `app/checkout/page.tsx` (order creation, coupons, balance/channel selection)
+   - `app/payment/page.tsx` (CNY gateway + USDT BEP20/TRC20 order & recharge cashier)
+   - `app/account/orders/page.tsx`, `app/account/orders/[orderNo]/page.tsx`, `app/order-success/page.tsx`, `app/products/*`
+
+3. **Admin Console Pages & APIs**
+   - `app/admin/page.tsx` (dashboard KPIs, series, attention queues — remember `invalidateDashboardSummaryCache()`)
+   - `app/admin/orders/page.tsx`, `app/admin/products/page.tsx`, `app/admin/categories/page.tsx`, `app/admin/payments/page.tsx`, `app/admin/recharges/page.tsx`, `app/admin/refunds/page.tsx`, `app/admin/finance/page.tsx`, `app/admin/suppliers/page.tsx`, `app/admin/users/*`
+   - Corresponding handlers under `app/api/admin/**` (never leak `guest_*@guest.jianlian.shop`).
+
+4. **Payment & Upstream Supplier Modules**
+   - `lib/payments/*` (`payment-callback-service.ts`, `payment-session-service.ts`, `bep20-chain-service.ts`, `trc20-chain-service.ts`, `providers/*`)
+   - `lib/providers/*` (`core/`, `daju/`, `didipifa/`, `kuajingzy/`, `xingxuan/`, `bitrefill/`)
+
+5. **Payment Callback Relay Service**
+   - `infra/payment-callback-relay/src/relay.mjs` and `src/server.mjs` (check callback paths, signature/query forwarding, retry & timeout rules whenever payment callback contracts change).
+
+6. **Ops, Stock-Sync & Reconciliation Scripts**
+   - `scripts/ops/snpay-reconciliation-watcher.mjs`, `liuhaoyi-*-recharge-watcher.mjs` / `*-recovery.mjs`
+   - `scripts/ops/supplier-reconciliation-worker.mjs`, `sync-didipifa-stock-snapshots.mjs`, `sync-kuajingzy-stock-snapshots.mjs`
+   - `scripts/ops/recharge-order-scan-monitor*.mjs`, `bep20-underpayment-*.mjs`
+
+## Hard Prohibitions & Closure Gate
+
+- **No bypass duplicates**: Strictly forbid creating `-new`, `-v2`, `-copy`, or parallel shadow files to bypass existing logic — refactor or fix in place.
+- **Ignore `docs/` by default**: Do not scan `docs/` during code search unless explicitly asked.
+- **Mandatory verification before finishing**:
+  1. Run `node .\node_modules\typescript\bin\tsc --noEmit` (must be 0 errors).
+  2. Run all relevant `tests/**/*.test.mjs` cases (must be 100% pass).
+- **Mandatory final report section**: Always end your response with a concise **「联动检查清单」** listing every layer/file you checked and whether it required changes.

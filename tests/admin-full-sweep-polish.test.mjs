@@ -156,6 +156,6 @@ test("remaining UI regressions stay fixed (inventory status reload, data consist
   assert.ok(read("components/admin/suppliers/AdminSuppliersWorkspace.tsx").includes("countryParam"), "suppliers loadMoreProducts must preserve country filter");
   assert.ok(read("app/admin/system/compensations/page.tsx").includes("补偿动作"), "compensations table must not duplicate 操作 header");
   assert.ok(!read("app/admin/categories/page.tsx").includes('setNotice(productForm.id ? "商品已保存" : "商品已新增");\r\n      toast.success'), "categories must not emit duplicate toast on product save");
-  assert.ok(read("app/admin/tickets/page.tsx").includes('accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.txt"'), "tickets file accept must match server whitelist");
+  assert.ok(read("app/admin/tickets/page.tsx").includes("accept={TICKET_ALLOWED_ATTACHMENT_ACCEPT}"), "tickets file accept must use shared server whitelist constant");
   assert.ok(read("components/admin/email/AdminEmailTemplatesWorkspace.tsx").includes("当前正在生效的发布版本无法直接归档"), "email template workspace must block archiving active current version");
 });

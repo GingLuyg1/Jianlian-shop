@@ -1,0 +1,25 @@
+# Jianlian Shop 全局架构与关联地图
+
+> 生产代码约 16.5 万行（Next.js 15.5 + React 18 + Supabase + PM2/Nginx/Cloudflare）。
+> **修改任何功能前先查本表直接跳转目标文件；检索代码时默认忽略 `docs/`。**
+
+## 1. 核心数据表 × API × 前后台 × 回调与运维映射
+
+| 业务域 / 核心表 | 读写 API (`app/api/`) | 核心服务 (`lib/`) | 前台 & 后台页面 | 回调中继 & 运维 (`infra/` `scripts/ops/`) |
+| :--- | :--- | :--- | :--- | :--- |
+| **订单与履约**<br>`orders`, `order_items`, `order_deliveries`, `digital_delivery_secrets` | `orders`, `orders/[orderNo]`, `order-query`, `admin/orders`, `admin/orders/[orderId]` (+`deliver`/`relations`) | `orders/order-queries.ts`, `delivery-attention.ts`, `refund-closure.ts`, `delivery/delivery-service.ts` | 前台：`checkout`, `payment`, `order-success`, `account/orders*`<br>后台：`admin/orders`, `admin/page` | `scripts/ops/supplier-reconciliation-worker.mjs`, `recharge-order-scan-monitor*.mjs` |
+| **商品与库存**<br>`categories`, `products`, `product_skus`, `digital_inventory` | `catalog/products`, `products/[id]`, `v1/products*`, `admin/catalog/categories`, `admin/products*`, `admin/inventory*` | `supabase/public-catalog.ts`, `products/detail-matchers.ts`, `admin-catalog-operations.mjs`, `delivery/local-stock-priority.mjs` | 前台：`/`, `products/all`, `products/[id]`, `SupabaseMallContent`<br>后台：`admin/products`, `admin/categories`, `admin/inventory` | `scripts/ops/sync-didipifa-stock-snapshots.mjs`, `sync-kuajingzy-stock-snapshots.mjs` |
+| **支付、充值与余额**<br>`payment_sessions`, `order_payments`, `chain_payment_sessions`, `account_recharges`, `balance_transactions` | `payments/{create,close,status}`, `payments/callback/[channel]`, `payments/{bep20,trc20}/{session,verify}`, `recharges*`, `admin/{payments,recharges,finance}*` | `payments/payment-{session,callback}-service.ts`, `{bep20,trc20}-chain-service.ts`, `recharges/bep20-recharge-scanner.ts`, `admin/finance-cost.ts` | 前台：`payment`, `products/account-recharge`<br>后台：`admin/payments`, `admin/recharges`, `admin/finance`, `admin/balance-ledger` | `infra/payment-callback-relay/src/{server,relay}.mjs`, `scripts/ops/snpay-reconciliation-watcher.mjs`, `liuhaoyi-*-recharge-*.mjs`, `bep20-underpayment-*.mjs` |
+| **上游供应商**<br>`supplier_bindings`, `supplier_purchase_orders`, `supplier_stock_snapshots` | `admin/suppliers*`, `webhooks/bitrefill`, `admin/orders/[orderId]` (`reconcile_daju_order`) | `providers/core/*`, `providers/{daju,didipifa,kuajingzy,xingxuan,bitrefill}/*` | 前台：由 `delivery-service.ts` 自动履约<br>后台：`admin/suppliers` | `scripts/ops/supplier-reconciliation-worker.mjs`, `sync-{didipifa,kuajingzy}-stock-snapshots.mjs` |
+| **用户、风控与代理**<br>`profiles`, `refund_requests`, `risk_events`, `tickets`, `agent_api_keys` | `account/*`, `refunds`, `tickets`, `v1/*`, `admin/{users,refunds,risk,tickets,agents}*` | `auth/{require-admin,agent-v1-auth}.ts`, `admin/guest-email.ts`, `risk/risk-service.ts`, `security/{rate-limit,auto-delivery-circuit-breaker}.ts` | 前台：`account/*`, `faq`, `promotion`<br>后台：`admin/{users,refunds,risk,tickets,agents}` | `scripts/cleanup-orphan-guests.mjs`, `scripts/ops/publish-operations-worker-status.mjs` |
+
+## 2. 高危红线（必守）
+
+1. **列级 ACL**：`order_deliveries.delivery_note` 仅 `service_role` 可读；用户端用 `userOrderSelect`，后台必须先 `getServerAdminContext()` 再用 `getSupabaseServiceRoleClient()`。
+2. **游客脱敏**：禁止暴露 `guest_*@guest.jianlian.shop`，统一经 `lib/admin/guest-email.ts` 解析真实邮箱。
+3. **契约与单测**：`tests/**/*.test.mjs` 含源码正则契约测试，拆大文件前先搜 `tests/`；`payment-callback-service.ts` 勿随意新增 `@/lib/security/*` 顶层导入。
+4. **干净发布**：线上严禁原地覆盖 `.next`，必须走 `scripts/production-release.sh` 并校验 `/api/health` 与首页静态资源 `200`。
+
+## 3. 优先拆分的超大单文件
+
+`app/checkout/page.tsx`（4,523 行） · `app/admin/page.tsx`（2,836 行） · `app/payment/page.tsx`（2,815 行） · `app/admin/products/page.tsx`（2,488 行）

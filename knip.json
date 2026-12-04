@@ -1,0 +1,30 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "entry": [
+    "ecosystem*.cjs",
+    "infra/**/*.{js,mjs,ts}",
+    "scripts/**/*.{js,mjs,cjs,ts}"
+  ],
+  "project": [
+    "app/**/*.{ts,tsx,js,mjs,css}",
+    "components/**/*.{ts,tsx,js,mjs,css}",
+    "hooks/**/*.{ts,tsx}",
+    "lib/**/*.{ts,tsx,js,mjs}"
+  ],
+  "ignore": [
+    ".storybook/**"
+  ],
+  "ignoreDependencies": [
+    "@netlify/plugin-nextjs",
+    "@types/*",
+    "eslint*",
+    "autoprefixer",
+    "postcss",
+    "tailwindcss-animate",
+    "storybook",
+    "@storybook/*",
+    "@vitejs/*",
+    "vite",
+    "esbuild"
+  ]
+}

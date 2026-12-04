@@ -16,25 +16,40 @@
 
 ## 项目结构与技术栈
 
-- `app/`：Next.js 13 App Router 页面与 Route Handlers。
+- `app/`：Next.js 15 App Router 页面与 Route Handlers。
 - `components/`、`hooks/`：React 18 UI 与交互逻辑。
-- `lib/`：订单、支付、Supabase、权限及其他服务端/共享逻辑。
+- `lib/`：订单、支付、Supabase、风控、供应商与服务端共享逻辑。
 - `supabase/migrations/`：PostgreSQL / Supabase Migration；文件存在不代表任何环境已经执行。
-- `scripts/`：发布前与功能就绪检查脚本。
-- `tests/`：Node 单元/回归测试与 Playwright E2E 测试。
+- `scripts/`：发布（`production-release.sh`）、运维守护进程与就绪检查脚本。
+- `tests/`：Node 单元/契约回归测试（`*.test.mjs`）与 Playwright E2E 测试。
 - `docs/`：架构、验证、运维和项目交接文档。
-- 主要技术：TypeScript、Next.js 13、React 18、Supabase/PostgreSQL、Tailwind CSS、Playwright。
+- `.agents/skills/`：本项目按需加载的工程 Skills（架构导航、安全与 DB 红线、重构瘦身、生产发布）。
+- 主要技术：TypeScript、Next.js 15.5、React 18、Supabase/PostgreSQL、Tailwind CSS、PM2 + Nginx + Cloudflare。
+
+## 省额度协作与按需技能（Skills）
+
+- **默认忽略 `docs/` 目录**：检索或阅读代码时，**默认跳过 `docs/` 下的 342 个历史文档**（除非用户明确要求查阅历史文档或更新指定交接文档），避免历史文档污染上下文与浪费额度。
+- **修改前先读 `ARCHITECTURE.md`**：新增功能、排查跨页 Bug 或修改任意业务模块前，**必须先查阅根目录 [`ARCHITECTURE.md`](./ARCHITECTURE.md)** 定位精确文件路径，禁止盲目全仓通读 16.5 万行代码。
+- 按任务类型读取 `.agents/skills/` 对应 Skill 再定向读取目标文件切片：
+  - 新增功能 / 改 API / 改库表 / 改订单支付供应商 → **`fullstack-impact-sync`**（强制 6 处全链路联动排查）
+  - 找文件 / 跨页排查 → `jianlian-architecture-map`
+  - 瘦身 / 拆大文件 / 跑 Knip → `jianlian-refactor-slimming`
+  - 改订单 / 交付 / 支付 / 风控 / 后台接口 / SQL → `jianlian-security-and-db-invariants`
+  - 线上发布 / 回滚 / 排查 404 静态资源 → `jianlian-production-release`
+- 高频硬红线摘要：
+  - `order_deliveries.delivery_note` 仅 `service_role` 可读；用户态用 `userOrderSelect`，后台用 `getSupabaseServiceRoleClient()`。
+  - 严禁在后台或搜索中泄露 `guest_*@guest.jianlian.shop`（统一经 `lib/admin/guest-email.ts` 解析）。
+  - 拆分超大文件前必须先查 `tests/` 源码契约测试；发布必须走 `scripts/production-release.sh` 干净工作树。
 
 ## 常用只读检查与测试命令
 
 ```powershell
 git status --short --branch
 git log --oneline -15
-npm run typecheck
-npm run build
-npm run test:e2e
-npm run check:bep20-test-readiness
-npm run check:order-expiration-readiness
+node .\node_modules\typescript\bin\tsc --noEmit
+node --test tests\*.test.mjs tests\unit\*.test.mjs tests\integration\*.test.mjs
+node .\node_modules\next\dist\bin\next build
+npx.cmd knip --no-progress
 ```
 
 - 修改任何文件前，必须先执行 `git status --short --branch`，确认分支、基线和已有未提交修改。
