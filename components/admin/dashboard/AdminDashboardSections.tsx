@@ -47,6 +47,8 @@ export function DashboardHeroMetricsSection({ dashboard }: { dashboard: AdminDas
     todayNewUserMetric,
     periodStats,
     activeOrderValue,
+    activePaidOrderValue,
+    todayPaidOrderTrend,
     activePayingUsersValue,
     activeVisitorConversionValue,
     activeSuccessRateValue,
@@ -80,19 +82,24 @@ export function DashboardHeroMetricsSection({ dashboard }: { dashboard: AdminDas
                 </span>
                 <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1">
                   {periodLabel}订单：<strong className="font-semibold text-slate-900 tabular-nums">{rangeOrders.toLocaleString("zh-CN")} 单</strong>
+                  {activePaidOrderValue !== null ? (
+                    <span className="ml-1.5 text-emerald-700">
+                      (成功 <strong className="font-semibold tabular-nums">{activePaidOrderValue.toLocaleString("zh-CN")}</strong>)
+                    </span>
+                  ) : null}
                 </span>
               </div>
             </div>
 
             {loading && !data && !fastSummary ? (
-              <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-                {Array.from({ length: 10 }).map((_, index) => (
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+                {Array.from({ length: 11 }).map((_, index) => (
                   <div key={index} className="h-[116px] animate-pulse rounded-xl border border-slate-200 bg-slate-100" />
                 ))}
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
                   <AdminMetricTrendCard
                     label={`${periodLabel}支付金额`}
                     value={periodStats ? (periodStats.payAmount === null ? "—" : formatMoney(periodStats.payAmount)) : formatNumber(todayPayMetric?.value ?? null)}
@@ -119,6 +126,19 @@ export function DashboardHeroMetricsSection({ dashboard }: { dashboard: AdminDas
                     href={todayOrderMetric?.href ?? "/admin/orders"}
                     loading={loading}
                     trend={todayOrderMetric?.trend ?? []}
+                  />
+                  <AdminMetricTrendCard
+                    label={`${periodLabel}成功订单数`}
+                    value={formatNumber(activePaidOrderValue)}
+                    description={`${periodLabel}已支付有效订单`}
+                    comparison={
+                      dateFilter.preset === "today" && fastSummary
+                        ? `昨日 ${fastSummary.today.yesterdayPaidOrderCount} 单`
+                        : `${periodLabel}成交单数`
+                    }
+                    href="/admin/orders?paymentStatus=paid"
+                    loading={loading}
+                    trend={todayPaidOrderTrend}
                   />
                   <AdminMetricTrendCard
                     label={`${periodLabel}有消费用户`}

@@ -158,7 +158,7 @@ export default function AdminSidebar() {
 
   const getChildBadgeCount = (href: string) => {
     if (href === "/admin/agents" || href === "/admin/agents?tab=applications") return pendingBadges.apiApplications;
-    if (href === "/admin/privacy-requests") return pendingBadges.privacyRequests;
+    if (href === "/admin/users" || href === "/admin/privacy-requests") return pendingBadges.privacyRequests;
     if (href === "/admin/tickets") return pendingBadges.tickets;
     if (href === "/admin/refunds") return pendingBadges.refunds;
     return 0;

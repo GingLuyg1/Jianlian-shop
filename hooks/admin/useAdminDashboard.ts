@@ -205,6 +205,7 @@ export function useAdminDashboard() {
         payAmount: t.payAmount,
         rechargeAmount: t.rechargeAmount,
         orderCount: t.orderCount,
+        paidOrderCount: t.paidOrderCount,
         payingUsers: t.buyersCount,
         visitorConversionRate,
         successRate,
@@ -238,6 +239,7 @@ export function useAdminDashboard() {
       payAmount,
       rechargeAmount,
       orderCount,
+      paidOrderCount: paidOrders,
       payingUsers,
       visitorConversionRate,
       successRate,
@@ -249,6 +251,11 @@ export function useAdminDashboard() {
 
   const activePayValue = periodStats?.payAmount ?? null;
   const activeOrderValue = periodStats?.orderCount ?? null;
+  const activePaidOrderValue = periodStats?.paidOrderCount ?? null;
+  const todayPaidOrderTrend = useMemo(
+    () => (data?.trend7 ?? []).map((point) => point.paidCount ?? null),
+    [data?.trend7]
+  );
   const activeRechargeValue = periodStats?.rechargeAmount ?? null;
   const activePayingUsersValue = periodStats?.payingUsers ?? null;
   const activeVisitorConversionValue = periodStats?.visitorConversionRate ?? "—";
@@ -483,6 +490,7 @@ export function useAdminDashboard() {
         payAmount: 0,
         rechargeAmount: 0,
         orderCount: 0,
+        paidOrderCount: 0,
         views: 0,
         visitors: 0,
         newUsers: 0,
@@ -510,6 +518,7 @@ export function useAdminDashboard() {
         if (isEffectivePaidOrder(order)) {
           const ph = hourOf(order.paid_at ?? order.created_at);
           if (ph >= 0) {
+            hourBuckets[ph].paidOrderCount += 1;
             hourBuckets[ph].payAmount += getEffectiveOrderNetAmount(order);
             if (order.customer_email) hourBuckets[ph]._buyerSet.add(order.customer_email);
           }
@@ -551,6 +560,7 @@ export function useAdminDashboard() {
       payAmount: number;
       rechargeAmount: number;
       orderCount: number;
+      paidOrderCount: number;
       views: number;
       visitors: number;
       newUsers: number;
@@ -568,6 +578,7 @@ export function useAdminDashboard() {
         payAmount: 0,
         rechargeAmount: 0,
         orderCount: 0,
+        paidOrderCount: 0,
         views: 0,
         visitors: 0,
         newUsers: 0,
@@ -586,6 +597,7 @@ export function useAdminDashboard() {
         const payKey = dateKeyOf(order.paid_at ?? order.created_at);
         const payBucket = dayBuckets.get(payKey);
         if (payBucket) {
+          payBucket.paidOrderCount += 1;
           payBucket.payAmount += getEffectiveOrderNetAmount(order);
           if (order.customer_email) payBucket._buyerSet.add(order.customer_email);
         }
@@ -658,6 +670,8 @@ export function useAdminDashboard() {
     todayNewUserMetric,
     periodStats,
     activeOrderValue,
+    activePaidOrderValue,
+    todayPaidOrderTrend,
     activePayingUsersValue,
     activeVisitorConversionValue,
     activeSuccessRateValue,

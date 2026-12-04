@@ -20,7 +20,7 @@ let userCompatCache: { expiresAt: number; value: ReturnType<typeof parseAdminUse
 const PAGE_SIZE_DEFAULT = 20;
 const MAX_PROFILE_ROWS = 20_000;
 const GUEST_LOOKUP_BATCH_SIZE = 12;
-const GUEST_ACCOUNT_EMAIL = /^guest_[0-9a-f]{16}@guest\.jianlian\.shop$/i;
+const GUEST_ACCOUNT_EMAIL = /^guest_[0-9a-f_]+@guest\.jianlian\.shop$|@guest\.jianlian\.shop$/i;
 const CONTACT_EMAIL = /^[^\s@%\\]+@[^\s@%\\]+\.[^\s@%\\]+$/;
 const ACCOUNT_STATUSES = new Set(["active", "restricted", "suspended", "disabled"]);
 const RISK_STATUSES = new Set(["normal", "watch", "high_risk", "blocked"]);

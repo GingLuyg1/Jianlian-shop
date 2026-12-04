@@ -75,19 +75,6 @@ export const adminNavigationItems: readonly AdminNavigationItem[] = [
   },
   {
     type: "group",
-    key: "finance",
-    label: "财务与报表",
-    icon: Landmark,
-    routePrefixes: ["/admin/finance", "/admin/reports", "/admin/payments", "/admin/recharges", "/admin/balance-ledger"],
-    children: [
-      { label: "财务与报表", href: "/admin/finance" },
-      { label: "支付管理", href: "/admin/payments" },
-      { label: "充值管理", href: "/admin/recharges" },
-      { label: "余额流水", href: "/admin/balance-ledger" },
-    ],
-  },
-  {
-    type: "group",
     key: "suppliers",
     label: "供应链管理",
     icon: Factory,
@@ -106,8 +93,20 @@ export const adminNavigationItems: readonly AdminNavigationItem[] = [
     children: [
       { label: "用户管理", href: "/admin/users" },
       { label: "代理与分销", href: "/admin/agents" },
-      { label: "隐私与导出", href: "/admin/privacy-requests" },
       { label: "邮件通知", href: "/admin/notifications/email-deliveries" },
+    ],
+  },
+  {
+    type: "group",
+    key: "finance",
+    label: "财务与报表",
+    icon: Landmark,
+    routePrefixes: ["/admin/finance", "/admin/reports", "/admin/payments", "/admin/recharges", "/admin/balance-ledger"],
+    children: [
+      { label: "财务与报表", href: "/admin/finance" },
+      { label: "支付管理", href: "/admin/payments" },
+      { label: "充值管理", href: "/admin/recharges" },
+      { label: "余额流水", href: "/admin/balance-ledger" },
     ],
   },
   { type: "link", label: "系统设置", href: "/admin/settings", icon: Settings },
@@ -151,7 +150,7 @@ export function isAdminNavigationLinkActive(
     return isPathActive(pathname, "/admin/finance") || isPathActive(pathname, "/admin/reports");
   }
   if (href === "/admin/users") {
-    return isPathActive(pathname, "/admin/users");
+    return isPathActive(pathname, "/admin/users") || isPathActive(pathname, "/admin/privacy-requests");
   }
   if (href === "/admin/privacy-requests") {
     return isPathActive(pathname, "/admin/privacy-requests");

@@ -1411,17 +1411,21 @@ function CategoryButton({
         ) : category.displayImage ? (
           <span
             className={cn(
-              "relative grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-xl bg-white p-[1.5px] transition-all duration-200",
+              "relative grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-[24%] bg-transparent ring-1 ring-inset ring-black/[0.08] transition-all duration-200",
               active
-                ? "ring-2 ring-orange-400/80 shadow-[0_6px_14px_-5px_rgba(216,90,22,0.48)]"
-                : "ring-1 ring-orange-200/70 shadow-[0_4px_10px_-6px_rgba(120,74,36,0.28)]"
+                ? "scale-[1.03] shadow-[0_10px_18px_-8px_rgba(216,90,22,0.52),0_4px_8px_-4px_rgba(15,23,42,0.22)] ring-orange-400/50"
+                : "shadow-[0_8px_14px_-8px_rgba(15,23,42,0.32),0_3px_6px_-4px_rgba(15,23,42,0.18)]"
             )}
           >
             <img
               src={category.displayImage}
               alt={category.name}
               onError={(event) => setProductImageFallback(event.currentTarget)}
-              className="h-full w-full rounded-[10px] object-cover"
+              className="h-full w-full scale-[1.04] object-cover"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 rounded-[24%] bg-gradient-to-br from-white/25 via-transparent to-black/[0.08] ring-1 ring-inset ring-white/20"
             />
           </span>
         ) : (
@@ -1490,17 +1494,21 @@ function CategoryButton({
         ) : category.displayImage ? (
           <span
             className={cn(
-              "relative grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-xl bg-gradient-to-br from-white to-orange-50/70 p-[2px] transition-all duration-200 lg:h-11 lg:w-11 lg:rounded-[14px]",
+              "relative grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-[24%] bg-transparent ring-1 ring-inset ring-black/[0.08] transition-all duration-200 lg:h-11 lg:w-11",
               active
-                ? "ring-2 ring-orange-400/75 shadow-[0_8px_18px_-7px_rgba(216,90,22,0.48),inset_0_1px_0_#fff]"
-                : "ring-1 ring-orange-200/70 shadow-[0_5px_12px_-7px_rgba(120,74,36,0.32),inset_0_1px_0_#fff]"
+                ? "scale-[1.04] shadow-[0_12px_20px_-9px_rgba(216,90,22,0.52),0_5px_10px_-5px_rgba(15,23,42,0.22)] ring-orange-400/50"
+                : "shadow-[0_10px_18px_-10px_rgba(15,23,42,0.34),0_4px_8px_-5px_rgba(15,23,42,0.18)] group-hover:scale-[1.03]"
             )}
           >
             <img
               src={category.displayImage}
               alt={category.name}
               onError={(event) => setProductImageFallback(event.currentTarget)}
-              className="h-full w-full rounded-[9px] object-cover lg:rounded-[11px]"
+              className="h-full w-full scale-[1.04] object-cover"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 rounded-[24%] bg-gradient-to-br from-white/25 via-transparent to-black/[0.08] ring-1 ring-inset ring-white/20"
             />
           </span>
         ) : (

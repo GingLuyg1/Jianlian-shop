@@ -300,7 +300,17 @@ export default function OperationsReadonlyWorkspace({ kind }: { kind: Kind }) {
   return <AdminPageShell variant="v2" title={title} description={description}
     actions={
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size={kind === 'supplier-queue' ? 'sm' : 'default'} className={kind === 'supplier-queue' ? 'h-8' : undefined} onClick={() => setRevision(v => v + 1)} disabled={loading}>
+        {kind === 'ledger' ? (
+          <AdminDateRangeFilter
+            size="sm"
+            allowAll
+            isAllSelected={isAllDates}
+            onSelectAll={handleSelectAllDates}
+            value={dateRangeFilter}
+            onChange={handleSupplierDateChange}
+          />
+        ) : null}
+        <Button variant="outline" size={kind === 'supplier-queue' || kind === 'ledger' ? 'sm' : 'default'} className={kind === 'supplier-queue' || kind === 'ledger' ? 'h-8' : undefined} onClick={() => setRevision(v => v + 1)} disabled={loading}>
           <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
           刷新
         </Button>
@@ -313,7 +323,7 @@ export default function OperationsReadonlyWorkspace({ kind }: { kind: Kind }) {
             glass.liquidFilterDock,
             kind === 'supplier-queue'
               ? 'flex shrink-0 flex-col gap-2.5 border-b border-white/70 p-3'
-              : 'grid shrink-0 grid-cols-1 gap-2 border-b border-white/70 p-3 sm:grid-cols-2 lg:grid-cols-4'
+              : 'flex shrink-0 flex-col gap-2 border-b border-white/70 p-3'
           )}
         >
         {kind === 'supplier-queue' ? (
@@ -386,28 +396,41 @@ export default function OperationsReadonlyWorkspace({ kind }: { kind: Kind }) {
             </div>
           </>
         ) : (
-          <>
-            <Input aria-label="搜索" placeholder="邮箱 / 用户名 / 用户ID / 流水号" value={filters.q ?? ''} onChange={e => change('q', e.target.value)} />
-            <select aria-label="状态" className="min-h-11 rounded-md border px-3" value={filters.status ?? ''} onChange={e => change('status', e.target.value)}>
+          <div className="flex flex-wrap items-center gap-2 xl:flex-nowrap">
+            <div className="relative min-w-[200px] flex-[1.5]">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <Input
+                aria-label="搜索"
+                className="h-9 rounded-xl border-white/80 bg-white/80 pl-8 pr-7 text-xs shadow-sm backdrop-blur-sm"
+                placeholder="邮箱 / 用户名 / 用户ID / 流水号"
+                value={filters.q ?? ''}
+                onChange={e => change('q', e.target.value)}
+              />
+              {filters.q ? (
+                <button
+                  type="button"
+                  aria-label="清空搜索"
+                  onClick={() => change('q', '')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              ) : null}
+            </div>
+            <select aria-label="状态" className="h-9 min-w-[110px] rounded-xl border border-white/80 bg-white/80 px-2.5 text-xs shadow-sm backdrop-blur-sm focus:border-orange-300 focus:outline-none" value={filters.status ?? ''} onChange={e => change('status', e.target.value)}>
               <option value="">全部状态</option>{['pending','completed','failed','cancelled'].map(s => <option key={s} value={s}>{statusLabel(s)}</option>)}
             </select>
-            <label className="flex items-center gap-1.5 rounded-md border bg-white px-2.5 text-xs text-slate-500">
-              <span className="shrink-0">起</span>
-              <input aria-label="开始日期（范围见说明）" title="开始日期" type="date" className="h-10 min-w-0 flex-1 bg-transparent text-sm text-slate-800 focus:outline-none" value={filters.start ?? ''} onChange={e => change('start', e.target.value)} />
-            </label>
-            <label className="flex items-center gap-1.5 rounded-md border bg-white px-2.5 text-xs text-slate-500">
-              <span className="shrink-0">止</span>
-              <input aria-label="结束日期（范围见说明）" title="结束日期" type="date" className="h-10 min-w-0 flex-1 bg-transparent text-sm text-slate-800 focus:outline-none" value={filters.end ?? ''} onChange={e => change('end', e.target.value)} />
-            </label>
-          </>
+            <select aria-label="业务类型" className="h-9 min-w-[120px] rounded-xl border border-white/80 bg-white/80 px-2.5 text-xs shadow-sm backdrop-blur-sm focus:border-orange-300 focus:outline-none" value={filters.business_type ?? ''} onChange={e => change('business_type', e.target.value)}><option value="">全部业务类型</option>{ledgerBusinessOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
+            <select aria-label="方向" className="h-9 min-w-[106px] rounded-xl border border-white/80 bg-white/80 px-2.5 text-xs shadow-sm backdrop-blur-sm focus:border-orange-300 focus:outline-none" value={filters.direction ?? ''} onChange={e => change('direction', e.target.value)}><option value="">全部方向</option><option value="credit">余额增加</option><option value="debit">余额扣减</option></select>
+            <select aria-label="币种" className="h-9 min-w-[106px] rounded-xl border border-white/80 bg-white/80 px-2.5 text-xs shadow-sm backdrop-blur-sm focus:border-orange-300 focus:outline-none" value={filters.currency ?? ''} onChange={e => change('currency', e.target.value)}><option value="">全部币种</option><option value="CNY">人民币（CNY）</option><option value="USDT">USDT</option></select>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <Input aria-label="最小金额" placeholder="最小金额" className="h-9 w-24 rounded-xl border-white/80 bg-white/80 text-xs shadow-sm backdrop-blur-sm" value={filters.min_amount ?? ''} onChange={e => change('min_amount', e.target.value)} />
+              <span className="text-xs text-slate-400">-</span>
+              <Input aria-label="最大金额" placeholder="最大金额" className="h-9 w-24 rounded-xl border-white/80 bg-white/80 text-xs shadow-sm backdrop-blur-sm" value={filters.max_amount ?? ''} onChange={e => change('max_amount', e.target.value)} />
+            </div>
+          </div>
         )}
-        {kind === 'ledger' && <>
-          <select aria-label="业务类型" className="min-h-11 rounded-md border px-3" value={filters.business_type ?? ''} onChange={e => change('business_type', e.target.value)}><option value="">全部业务类型</option>{ledgerBusinessOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
-          <select aria-label="方向" className="min-h-11 rounded-md border px-3" value={filters.direction ?? ''} onChange={e => change('direction', e.target.value)}><option value="">全部方向</option><option value="credit">余额增加</option><option value="debit">余额扣减</option></select>
-          <select aria-label="币种" className="min-h-11 rounded-md border px-3" value={filters.currency ?? ''} onChange={e => change('currency', e.target.value)}><option value="">全部币种</option><option value="CNY">人民币（CNY）</option><option value="USDT">USDT</option></select>
-          <div className="flex gap-2"><Input aria-label="最小金额" placeholder="最小金额" value={filters.min_amount ?? ''} onChange={e => change('min_amount', e.target.value)} /><Input aria-label="最大金额" placeholder="最大金额" value={filters.max_amount ?? ''} onChange={e => change('max_amount', e.target.value)} /></div>
-        </>}
-        <p className="w-full text-xs text-slate-500 sm:col-span-2 lg:col-span-4">{operationsDateFilterHelp}</p>
+        <p className="w-full text-xs text-slate-500">{operationsDateFilterHelp}</p>
         </div>
       )}
       <AdminTableViewport>

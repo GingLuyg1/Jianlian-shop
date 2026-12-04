@@ -17,6 +17,7 @@ export type DashboardTrendPoint = {
   payAmount: number | null;
   rechargeAmount: number | null;
   orderCount: number | null;
+  paidOrderCount?: number | null;
   views: number | null;
   visitors?: number | null;
   newUsers?: number | null;
@@ -29,6 +30,7 @@ export type TrendMetricKey =
   | "payAmount"
   | "rechargeAmount"
   | "orderCount"
+  | "paidOrderCount"
   | "views"
   | "visitors"
   | "newUsers"
@@ -46,6 +48,7 @@ const SERIES: ReadonlyArray<{
   { key: "payAmount", label: "支付金额", color: "#2563eb", unit: "money", yAxisId: "money" },
   { key: "rechargeAmount", label: "充值金额", color: "#0ea5e9", unit: "money", yAxisId: "money" },
   { key: "orderCount", label: "订单数量", color: "#6366f1", unit: "count", yAxisId: "count" },
+  { key: "paidOrderCount", label: "成功订单数", color: "#16a34a", unit: "count", yAxisId: "count" },
   { key: "visitors", label: "访客数量", color: "#0d9488", unit: "count", yAxisId: "count" },
   { key: "views", label: "访问量", color: "#10b981", unit: "count", yAxisId: "count" },
   { key: "newUsers", label: "新增用户", color: "#8b5cf6", unit: "count", yAxisId: "count" },
@@ -61,6 +64,7 @@ export function AdminTrendRechart({ points, loading }: { points: DashboardTrendP
   const [selected, setSelected] = useState<TrendMetricKey[]>([
     "payAmount",
     "orderCount",
+    "paidOrderCount",
     "visitors",
     "views",
   ]);
