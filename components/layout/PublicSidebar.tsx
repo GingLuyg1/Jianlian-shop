@@ -202,7 +202,7 @@ function formatCategoryNavLabel(rawName: string) {
       isMobile && "!hidden",
     )}>
       <div className={styles.brand}>
-        <JianlianBrandLockup iconSize={34} fontSize={22} animated={true} />
+        <JianlianBrandLockup iconSize={41} fontSize={26} animated={true} />
       </div>
 
       <SidebarSlidingList activeKey={pathname} layoutKey={`${confirmed}:${visibleMenuItems.map((item) => item.href).join(",")}`}>
