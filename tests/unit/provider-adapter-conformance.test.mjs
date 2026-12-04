@@ -188,7 +188,10 @@ test("effective limit and optional fee disclosure are provider capability data",
 
 test("presentation branches on artifact contract and never redirects QR or return page", () => {
   const rechargeUi = readFileSync(new URL("../../components/account/AccountRechargeContent.tsx", import.meta.url), "utf8");
-  const checkout = readFileSync(new URL("../../app/checkout/page.tsx", import.meta.url), "utf8");
+  const checkout = [
+    readFileSync(new URL("../../app/checkout/page.tsx", import.meta.url), "utf8"),
+    readFileSync(new URL("../../hooks/checkout/useCheckoutState.ts", import.meta.url), "utf8"),
+  ].join("\n");
   const paymentPage = readFileSync(new URL("../../app/payment/page.tsx", import.meta.url), "utf8");
   assert.match(rechargeUi, /result\.paymentType === "redirect" && result\.paymentUrl/);
   assert.match(checkout, /paymentType === "redirect"/);

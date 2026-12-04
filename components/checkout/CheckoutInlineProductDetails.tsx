@@ -1,0 +1,1385 @@
+"use client";
+
+import Link from "next/link";
+import {
+  ArrowRight,
+  BookOpen,
+  CheckCircle2,
+  Clock3,
+  Download,
+  ExternalLink,
+  HelpCircle,
+  KeyRound,
+  Plus,
+  RefreshCcw,
+  ShieldAlert,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
+  Target,
+  Zap,
+} from "lucide-react";
+import ChatGptRechargeMethodComparison from "@/components/products/ChatGptRechargeMethodComparison";
+import type { Product } from "@/lib/types";
+import { cn } from "@/lib/utils";
+import { GEMINI_RECHARGE_PRODUCT_IDS } from "@/components/checkout/checkout-helpers";
+
+export function AppleIdDetails({ product }: { product: Product }) {
+  const highlights = [
+    {
+      icon: ShieldCheck,
+      title: "独享成品账号",
+      text: "账号独立交付，适合 App Store 海外区应用和游戏下载使用。",
+    },
+    {
+      icon: RefreshCcw,
+      title: "带密保可改密",
+      text: "交付后可通过密保信息验证身份，建议第一时间修改密码。",
+    },
+    {
+      icon: Smartphone,
+      title: "App Store 使用",
+      text: "仅建议在 App Store 登录下载，不要登录 iCloud 或设备设置。",
+    },
+    {
+      icon: CheckCircle2,
+      title: "账号信息齐全",
+      text: "按商品交付账号、密码、密保答案等必要登录信息。",
+    },
+    {
+      icon: Clock3,
+      title: "24 小时售后",
+      text: "收到账号后请第一时间检查，售后期为商品发货后 24 小时内。",
+    },
+    {
+      icon: Target,
+      title: "合规用途",
+      text: "仅限合法电商拓客和正常应用下载场景，不提供违法用途支持。",
+    },
+  ];
+
+  const rules = [
+    ["商品内容", `${product.name}，带密保可改密，独享账号。`],
+    ["适用场景", "用于 App Store 下载对应地区上架的海外 App 或游戏。"],
+    ["交付信息", "发货后请核对账号、密码、密保答案、生日等信息是否完整可用。"],
+    ["重要限制", "不要在“设置 / iCloud / 查找”中登录，避免触发设备锁或账号异常。"],
+    ["售后期限", "账号类商品售后期为商品发货后 24 小时内，超时请按页面说明处理。"],
+  ];
+
+  const steps = [
+    ["第一步：下单并接收账号", "选择对应地区 Apple ID 商品，完成下单后获取账号交付信息。"],
+    ["第二步：先检查账号信息", "收到后第一时间核对账号、密码、密保答案和生日信息，确认能正常验证。"],
+    [
+      "第三步：建议先修改密码",
+      <>
+        打开{" "}
+        <a
+          href="https://appleid.apple.com/"
+          target="_blank"
+          rel="noreferrer"
+          className="font-semibold text-sky-700 underline underline-offset-4 hover:text-sky-600"
+        >
+          appleid.apple.com
+        </a>
+        ，使用密保问题、答案和生日验证后修改为自己的新密码。
+      </>,
+    ],
+    ["第四步：只在 App Store 登录", "打开 App Store，点击右上角头像登录账号；不要在系统设置或 iCloud 登录。"],
+    ["第五步：下载目标 App", "搜索并下载需要的海外 App 或游戏。付费或订阅类 App 需自行充值或绑定支付方式。"],
+  ];
+
+  const notices = [
+    "登录时如出现“升级账号安全性”等提示，请选择其他选项或暂不升级，避免绑定到非本人设备。",
+    "已安装 App 若提示需要原 ID 更新，可卸载后使用当前账号重新下载。",
+    "搜索不到 App 时，请先确认该 App 是否在当前账号地区上架。",
+    "账号或密码错误时，请确认是在 App Store 内登录，并检查复制内容是否包含空格。",
+    "用户登录 iCloud、频繁切换地区/设备、批量改密或违规使用导致的异常，不在售后范围内。",
+  ];
+
+  const faqs = [
+    ["可以登录 iCloud 吗？", "不可以。该商品仅建议用于 App Store 下载，登录 iCloud 或“查找”可能导致设备锁或账号异常。"],
+    ["可以修改密码吗？", "可以，建议收到账号后第一时间通过 appleid.apple.com 使用密保信息修改密码。"],
+    ["是否独享？", "Apple ID 商品为独享账号，交付后请尽快检查并按说明修改密码。"],
+    ["为什么老 App 要原 ID 更新？", "App 会绑定首次下载时使用的 Apple ID，遇到这种情况可卸载后用当前账号重新下载。"],
+  ];
+
+  return (
+    <div className="mt-8 w-full space-y-5">
+      <section className="overflow-hidden rounded-2xl border border-sky-200 bg-white">
+        <div className="relative bg-gradient-to-br from-sky-500 via-blue-600 to-blue-900 px-6 py-8 text-white">
+          <div className="inline-flex rounded-full border border-white/30 bg-white/15 px-3 py-1 text-xs font-semibold">
+            海外 App Store | 即买即用
+          </div>
+          <h2 className="mt-4 text-3xl font-black tracking-tight">
+            Apple ID 独享成品账号
+          </h2>
+          <p className="mt-2 text-base font-semibold text-sky-100">
+            带密保可改密，适合海外 App / 游戏下载
+          </p>
+          <p className="mt-4 max-w-3xl text-sm leading-7 text-sky-50/90">
+            本商品面向 App Store 下载使用场景。下单前请确认目标 App 在对应地区上架，收到账号后请第一时间检查并按说明使用。
+          </p>
+        </div>
+
+        <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
+          {highlights.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={item.title}
+                className="rounded-xl border border-sky-100 bg-sky-50/50 p-4 text-center"
+              >
+                <Icon className="mx-auto h-7 w-7 text-sky-700" />
+                <div className="mt-2 text-sm font-semibold text-slate-950">
+                  {item.title}
+                </div>
+                <p className="mt-1 text-xs leading-5 text-slate-500">
+                  {item.text}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-sky-200 bg-white p-5">
+        <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
+          <ShieldCheck className="h-5 w-5 text-sky-700" />
+          商品说明与交付规则
+        </h3>
+        <div className="mt-4 space-y-3">
+          {rules.map(([label, text]) => (
+            <div
+              key={String(label)}
+              className="rounded-xl border border-sky-100 bg-sky-50/30 px-4 py-3 text-sm leading-6"
+            >
+              <span className="font-semibold text-slate-950">{label}：</span>
+              <span className="text-slate-600">{text}</span>
+            </div>
+          ))}
+          <div className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium leading-6 text-amber-800">
+            温馨提示：请勿用于共享账号、二次转售、违规注册或任何违法用途。
+          </div>
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-sky-200 bg-white p-5">
+        <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
+          <CheckCircle2 className="h-5 w-5 text-sky-700" />
+          使用方法
+        </h3>
+        <div className="mt-4 space-y-3">
+          {steps.map(([title, text]) => (
+            <div
+              key={String(title)}
+              className="rounded-xl border border-sky-100 bg-sky-50/30 px-4 py-3"
+            >
+              <div className="text-sm font-semibold text-slate-950">
+                {title}
+              </div>
+              <p className="mt-1 text-sm leading-6 text-slate-600">{text}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-rose-200 bg-rose-50/60 p-5">
+        <h3 className="flex items-center gap-2 text-base font-bold text-rose-700">
+          <Clock3 className="h-5 w-5" />
+          售后与风险提示
+        </h3>
+        <ul className="mt-3 space-y-2 text-sm leading-6 text-slate-700">
+          {notices.map((item) => (
+            <li key={item} className="flex gap-2">
+              <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" />
+              <span>{item}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="rounded-2xl border border-sky-200 bg-white p-5">
+        <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
+          <Target className="h-5 w-5 text-sky-700" />
+          快速 FAQ
+        </h3>
+        <div className="mt-4 space-y-3">
+          {faqs.map(([question, answer]) => (
+            <details
+              key={question}
+              className="rounded-xl border border-sky-100 bg-sky-50/30 px-4 py-3"
+            >
+              <summary className="cursor-pointer text-sm font-semibold text-slate-950">
+                {question}
+              </summary>
+              <p className="mt-2 text-sm leading-6 text-slate-600">{answer}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+export function GptPremadeAccountDetails({ product }: { product: Product }) {
+  const accountHighlights = [
+    {
+      icon: Sparkles,
+      title: "Plus 尊享权益",
+      desc: "包含 GPT-4o / GPT-4 / o1 全模型使用权，DALL-E 3 绘图、高级数据分析及联网搜索能力。",
+    },
+    {
+      icon: ShieldCheck,
+      title: "官方纯正成品号",
+      desc: "质保 1 天（稳定批次部分已存活 20 天+），纯正一手海外家宽独享注册，发货即用。",
+    },
+    {
+      icon: Zap,
+      title: "独立独享交付",
+      desc: "交付独享账号、密码以及配套邮箱，一人一号，可自行绑定手机号与修改密码。",
+    },
+    {
+      icon: Clock3,
+      title: "自动秒级发货",
+      desc: "下单后系统自动分配卡密账号并展示在订单页面，无需繁琐等待人工发货。",
+    },
+  ];
+
+  const specs = [
+    ["商品名称", product.name],
+    ["账号规格", "ChatGPT Plus 官方订阅独享成品号（含配套邮箱及初始登录凭证）"],
+    ["质保服务", "首发激活质保 24 小时（部分批次已稳定存活 20 天以上；正常使用不滥用 API 可长久续费）"],
+    ["交付格式", "账号/邮箱 ---- 密码 ---- 2FA 动态密钥 ---- 辅助邮箱密码"],
+    ["网络环境要求", "必须使用正规、纯净的海外节点（如美区、新加坡、日本等住宅或正规代理），切忌香港/大陆/频繁变动节点"],
+    ["推荐配置", "配合指纹浏览器独立环境或无痕浏览器窗口使用，杜绝多账号共用同一浏览器缓存导致风控关联"],
+  ];
+
+  return (
+    <div className="mt-8 w-full space-y-6">
+      {/* 1. 第一栏：产品介绍和特点 */}
+      <section className="relative overflow-hidden rounded-2xl border border-emerald-200/80 bg-gradient-to-br from-emerald-500/10 via-emerald-500/5 to-teal-500/10 p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-100/80 px-3 py-1 text-xs font-semibold text-emerald-800">
+            <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
+            官方独享 · 独立成品
+          </span>
+          <span className="text-xs font-semibold text-emerald-700">
+            {product.deliveryMethod === "hybrid" ? "人工发货" : "自动发货"} · 质保 24 小时
+          </span>
+        </div>
+        <h2 className="mt-3 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+          {product.name}
+        </h2>
+        <p className="mt-2 text-sm leading-6 text-slate-600">
+          已开通 ChatGPT Plus 会员服务，独享账号直接上手使用。纯手工家宽环境注册，无共享风险，支持修改密码与长期保号。
+        </p>
+
+        {/* 亮点卡片网格 */}
+        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {accountHighlights.map((item, idx) => {
+            const Icon = item.icon;
+            return (
+              <div key={idx} className="flex items-start gap-3 rounded-xl border border-white/80 bg-white/70 p-3.5 shadow-sm backdrop-blur-sm">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-600">
+                  <Icon className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-slate-900">{item.title}</div>
+                  <div className="mt-0.5 text-xs leading-5 text-slate-500">{item.desc}</div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 2. 第二栏：商品详细规格与交付标准 */}
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
+        <h3 className="text-base font-bold text-slate-900">商品详细规格与交付标准</h3>
+        <div className="mt-4 divide-y divide-slate-100 rounded-xl border border-slate-100 text-xs sm:text-sm">
+          {specs.map(([label, value], i) => (
+            <div key={i} className="flex flex-col gap-1 p-3.5 sm:flex-row sm:items-center sm:gap-4">
+              <span className="w-28 shrink-0 font-semibold text-slate-500">{label}</span>
+              <span className="font-medium text-slate-800">{value}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 3. 第三栏：发货格式说明 */}
+      <section className="rounded-2xl border border-emerald-200/90 bg-gradient-to-br from-emerald-50 via-teal-50/40 to-white p-5 shadow-sm sm:p-6">
+        <div className="flex items-center gap-2 text-emerald-800">
+          <KeyRound className="h-5 w-5 text-emerald-600" />
+          <h3 className="text-base font-bold text-slate-900">独享交付标准与发货格式说明</h3>
+        </div>
+        <p className="mt-1 text-xs text-slate-600 sm:text-sm">
+          下单完成后，系统自动生成卡密。标准发货内容包含 4 段关键信息（以四个横杠 ---- 分隔）：
+        </p>
+
+        <div className="mt-3 overflow-x-auto rounded-xl border border-emerald-200 bg-white/95 p-3.5 font-mono text-xs text-slate-800 shadow-inner">
+          <div className="text-slate-400">// 独享成品号标准交付格式</div>
+          <div className="mt-1 font-semibold text-emerald-700">
+            user_example@gmail.com ---- Passwd1234 ---- 3H5HRIM7SZHRFSJ22YMHO ---- EmailPasswd
+          </div>
+          <div className="mt-2.5 grid grid-cols-2 gap-2 border-t border-slate-100 pt-2.5 text-[11px] text-slate-500 sm:grid-cols-4">
+            <div>① 账号/登录邮箱</div>
+            <div>② 登录初始密码</div>
+            <div>③ 2FA 动态安全密钥</div>
+            <div>④ 辅助邮箱初始密码</div>
+          </div>
+        </div>
+
+        <div className="mt-3.5 flex flex-wrap items-center gap-3 text-xs text-emerald-800">
+          <span className="inline-flex items-center gap-1 font-medium">
+            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+            一人一号独立独享
+          </span>
+          <span className="inline-flex items-center gap-1 font-medium">
+            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+            支持修改密码与改绑 2FA
+          </span>
+          <span className="inline-flex items-center gap-1 font-medium">
+            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+            绝无二次销售或共享合租
+          </span>
+          <a
+            href="/tools?tool=2fa"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="ml-auto inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-white px-2.5 py-0.5 font-semibold text-emerald-700 transition hover:border-emerald-300 hover:bg-emerald-50"
+          >
+            打开本站 2FA 解码工具 →
+          </a>
+        </div>
+      </section>
+
+      {/* 4. 第四栏：质保服务 */}
+      <section className="rounded-2xl border border-sky-200/90 bg-gradient-to-br from-sky-50 via-blue-50/40 to-white p-5 shadow-sm sm:p-6">
+        <div className="flex items-center gap-2">
+          <ShieldCheck className="h-5 w-5 text-sky-600" />
+          <h3 className="text-base font-bold text-slate-900">24 小时首发包换服务承诺</h3>
+        </div>
+        <p className="mt-1 text-xs text-slate-600 sm:text-sm">
+          本站所售成品号均为正规纯净一手注册，为您提供放心的售后质保保障：
+        </p>
+
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-xl border border-sky-100 bg-white/90 p-3.5 shadow-2xs">
+            <div className="text-xs font-bold text-sky-900">密码/账号异常包换</div>
+            <div className="mt-1 text-xs leading-5 text-slate-500">
+              收号 24 小时内首次登录若提示密码错误或邮箱不存在，联系客服即刻换新。
+            </div>
+          </div>
+          <div className="rounded-xl border border-sky-100 bg-white/90 p-3.5 shadow-2xs">
+            <div className="text-xs font-bold text-sky-900">2FA 验证码异常包换</div>
+            <div className="mt-1 text-xs leading-5 text-slate-500">
+              若提供的 2FA 密钥计算验证码无法通过系统校验，质保期内无条件更换新凭证。
+            </div>
+          </div>
+          <div className="rounded-xl border border-sky-100 bg-white/90 p-3.5 shadow-2xs">
+            <div className="text-xs font-bold text-sky-900">首次登录风控包换</div>
+            <div className="mt-1 text-xs leading-5 text-slate-500">
+              在合规海外网络环境下，若首登发现账号在交付前已被官方注销，补发全新账号。
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 5. 第五栏：教程直达引导横幅 (简单清爽，查阅教程) */}
+      <ChatGptGuideHeroBanner actionText="查阅教程" />
+
+      {/* 6. 第六栏：注意事项 */}
+      <section className="rounded-2xl border border-amber-200/80 bg-amber-50/40 p-5 shadow-sm sm:p-6">
+        <div className="flex items-center gap-2">
+          <ShieldAlert className="h-5 w-5 text-amber-600" />
+          <h3 className="text-base font-bold text-slate-900">注意事项</h3>
+        </div>
+        <p className="mt-1 text-xs text-slate-600 sm:text-sm">
+          OpenAI 封号 99% 源于「黑名单节点 IP 污染」与「多账号同一浏览器指纹混用」，请严格遵守以下防封规范：
+        </p>
+
+        <div className="mt-4 space-y-3">
+          <div className="rounded-xl border border-amber-100 bg-white/90 p-3.5 text-xs sm:text-sm">
+            <strong className="text-amber-900">1. 节点纯净度是生命线：</strong>
+            <span className="text-slate-600">
+              绝不使用公共免费节点或高风险共享数据中心节点。推荐美、日、新等合规优质住宅或正规独享节点，切忌短时间内在不同国家地区频繁跳跃漂移！
+            </span>
+          </div>
+          <div className="rounded-xl border border-amber-100 bg-white/90 p-3.5 text-xs sm:text-sm">
+            <strong className="text-amber-900">2. 指纹浏览器独立环境隔离：</strong>
+            <span className="text-slate-600">
+              严禁在同一普通浏览器窗口下同时登录多个账号！推荐使用防关联指纹浏览器（如 AdsPower、Hubstudio）或 Chrome 独立 Profile 专属配置独立使用。
+            </span>
+          </div>
+          <div className="rounded-xl border border-amber-100 bg-white/90 p-3.5 text-xs sm:text-sm">
+            <strong className="text-amber-900">3. 新号前 24 小时平稳过渡：</strong>
+            <span className="text-slate-600">
+              首次登录后建议先进行常规轻量提问（正常对话 2-3 轮），切忌刚拿到就立即挂载高并发批量自动化脚本或尝试极端敏感提问。
+            </span>
+          </div>
+          <div className="rounded-xl border border-amber-100 bg-white/90 p-3.5 text-xs sm:text-sm">
+            <strong className="text-amber-900">4. 遇抽检接码使用实体 SIM 卡：</strong>
+            <span className="text-slate-600">
+              若遇到 OpenAI 官方抽检短信验证，切勿使用公共免费临时虚拟接码平台。可搭配本站真实海外实体 SIM 卡（如英国 giffgaff、新西兰 One NZ）0 月租高信誉接码。
+            </span>
+            <div className="mt-2.5 flex flex-wrap items-center gap-2 pt-1">
+              <a
+                href="https://chatgpt.com/zh-Hans-CN/download/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-slate-800"
+              >
+                <Download className="h-3 w-3" />
+                <span>官方客户端下载</span>
+              </a>
+              <Link
+                href="/products/sim-cards"
+                className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-amber-600"
+              >
+                <Smartphone className="h-3 w-3" />
+                <span>选购国际 SIM 卡接码</span>
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 7. 第七栏：成品号常见疑问与售后速查 (FAQ) */}
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
+        <h3 className="text-base font-bold text-slate-900">成品号常见疑问与售后速查 (FAQ)</h3>
+        <div className="mt-4 space-y-3 text-xs leading-6 text-slate-600 sm:text-sm">
+          <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3.5">
+            <div className="font-bold text-slate-900">Q: 账号是永久的吗？能改成我自己的邮箱吗？</div>
+            <div className="mt-1 text-slate-600">
+              交付的是独立独享账号与配套邮箱。OpenAI 官方目前不支持直接更改主登录邮箱，但您可以完全修改登录密码、绑定个人独享 2FA 密钥以及绑定您自己的手机号，实现 100% 独享安全控制权。
+            </div>
+          </div>
+          <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3.5">
+            <div className="font-bold text-slate-900">Q: 为什么有时打开页面提示 "Access denied" (403)？</div>
+            <div className="mt-1 text-slate-600">
+              这是 OpenAI 安全防护系统对您当前网络出口 IP 的临时拦截，与账号本身无关。请切换至纯净稳定的海外网络环境，或开启浏览器无痕窗口重新刷新即可正常访问。
+            </div>
+          </div>
+          <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3.5">
+            <div className="font-bold text-slate-900">Q: Plus 质保到期后，下个月还能继续充值续费吗？</div>
+            <div className="mt-1 text-slate-600">
+              完全可以！到期后可在本站选购「ChatGPT 会员充值」卡密或使用正规海外卡直接续费，所有历史会话、自定义 GPTs 及配置均完整保留。
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function ChatGptGuideHeroBanner({
+  title = "需要 ChatGPT 详细图文操作与保号指引？",
+  subtitle = "含首登验码、修改密码、2FA 密钥换绑、剔除陌生设备及全套防封养号核心指南",
+  actionText = "查阅教程",
+}: {
+  title?: string;
+  subtitle?: string;
+  actionText?: string;
+}) {
+  return (
+    <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-slate-950 via-slate-900 to-slate-900 p-5 text-white shadow-md sm:p-6 border border-slate-800">
+      <div className="absolute -right-12 -top-12 h-44 w-44 rounded-full bg-primary/20 blur-3xl pointer-events-none" />
+      <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/20 border border-primary/30 text-primary">
+            <BookOpen className="h-5 w-5" />
+          </div>
+          <div>
+            <h4 className="text-base font-bold text-white sm:text-lg">{title}</h4>
+            <p className="mt-1 text-xs text-slate-300 sm:text-sm">{subtitle}</p>
+          </div>
+        </div>
+        <Link
+          href="/tutorials?topic=chatgpt-guide"
+          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-primary/90 sm:text-sm"
+        >
+          <span>{actionText}</span>
+          <ArrowRight className="h-4 w-4" />
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+export function GptRechargeDetails({ product }: { product: Product }) {
+  const steps = [
+    {
+      num: "1",
+      title: "提取专属 CDK 卡密",
+      desc: "下单完成后，在订单详情页面或您填写的接收邮箱中复制专属充值兑换卡密。",
+    },
+    {
+      num: "2",
+      title: "打开兑换站验证卡密",
+      desc: "访问自助兑换系统，在「充值提交」输入框粘贴卡密，先点击【验证 CDK】确认卡密状态。",
+      link: {
+        text: "访问卡密兑换站",
+        url: "https://cdk-card.dajuai.us/",
+      },
+    },
+    {
+      num: "3",
+      title: "获取 Session 提交充值",
+      desc: (
+        <>
+          网页端登录你的免费版 ChatGPT 账号后，打开{" "}
+          <a
+            href="https://chatgpt.com/api/auth/session"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-bold text-primary underline underline-offset-2 hover:opacity-85"
+          >
+            获取 Session
+          </a>
+          ，复制页面返回的全部 JSON（也可只复制 accessToken），粘贴到兑换站并确认提交。
+        </>
+      ),
+    },
+    {
+      num: "4",
+      title: "处理开通会员",
+      desc: "系统全自动充值处理，一般 1-3 分钟内即刻生效，登录 Chat GPT 刷新即可点亮会员权益。",
+    },
+  ];
+
+  return (
+    <div className="mt-8 w-full space-y-5">
+      {/* 头部品牌横幅：服务亮点与商品说明与交付规则 */}
+      <section className="relative overflow-hidden rounded-2xl border border-orange-200/90 bg-gradient-to-br from-orange-500/10 via-amber-500/5 to-orange-500/10 p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-orange-300 bg-orange-100/80 px-3 py-1 text-xs font-semibold text-orange-800">
+            <Zap className="h-3.5 w-3.5 text-orange-600" />
+            服务亮点 · 官方直充自动开通
+          </span>
+          <span className="text-xs font-semibold text-orange-700">商品说明与交付规则 · 极速兑换</span>
+        </div>
+        <h2 className="mt-3 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+          {product.name}
+        </h2>
+        <p className="mt-2 text-sm leading-6 text-slate-600">
+          {product.description || "全自动卡密充值，支持个人免费号升级续费。正规官方渠道结算，畅享 GPT-4o / o1 全模型高速算力与高级数据分析。"}
+        </p>
+      </section>
+
+      {/* 充值方式对比 */}
+      <ChatGptRechargeMethodComparison />
+
+      {/* 兑换流程 4 步（使用方法） */}
+      <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm sm:p-6">
+        <div className="flex items-center gap-2">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-orange-500 text-white">
+            <Zap className="h-4 w-4" />
+          </div>
+          <div>
+            <h3 className="text-base font-bold text-slate-900">🧾 4 步极简自助充值兑换流程（使用方法）</h3>
+            <p className="text-xs text-slate-500">直连自动兑换站，卡密验证后 1-3 分钟全自动开通</p>
+          </div>
+        </div>
+
+        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {steps.map((st) => (
+            <div key={st.num} className="flex items-start gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-4">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-xs font-bold text-white shadow-2xs">
+                {st.num}
+              </span>
+              <div className="min-w-0 flex-1">
+                <h4 className="text-xs font-bold text-slate-900 sm:text-sm">{st.title}</h4>
+                <div className="mt-1 text-xs leading-5 text-slate-600">{st.desc}</div>
+                {st.link ? (
+                  <a
+                    href={st.link.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-primary underline underline-offset-2 hover:opacity-80"
+                  >
+                    <span>{st.link.text}</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                ) : null}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 下单前自检清单（适用场景） */}
+      <section className="rounded-2xl border border-amber-200/90 bg-gradient-to-br from-amber-50/60 via-orange-50/30 to-white p-5 shadow-sm sm:p-6">
+        <div className="flex items-center gap-2">
+          <CheckCircle2 className="h-5 w-5 text-amber-600" />
+          <h3 className="text-base font-bold text-slate-900">✅ 使用范围与适用场景（下单前请自检）</h3>
+        </div>
+        <p className="mt-1 text-xs text-rose-600 font-semibold sm:text-sm">
+          不满足条件请不要提交，本商品不可覆盖已有订阅：
+        </p>
+
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="rounded-xl border border-emerald-200/80 bg-white/95 p-4 shadow-2xs">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800 sm:text-sm">
+              <span className="text-emerald-600 font-black">✔</span>
+              <span>仅限免费版账号</span>
+            </div>
+            <p className="mt-1.5 text-xs leading-5 text-slate-600">
+              当前必须是没有任何订阅的免费版 ChatGPT 账号，或卡付充值到期的账号（免费账号均可正常开通；iOS 全区充值可覆盖，卡付不可覆盖）。
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-rose-200/80 bg-white/95 p-4 shadow-2xs">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-rose-800 sm:text-sm">
+              <span className="text-rose-600 font-black">✘</span>
+              <span>不可覆盖已有订阅</span>
+            </div>
+            <p className="mt-1.5 text-xs leading-5 text-slate-600">
+              账号当前已有 Go、Plus、Pro 或其他有效订阅，不能用本商品覆盖或升级。提交了也不会按覆盖处理。
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* 教程直达横幅 */}
+      <ChatGptGuideHeroBanner
+        title="需要账户保号与使用环境配置指导？"
+        subtitle="查阅 ChatGPT 账号安全防封、海外节点选择、多设备登录与保号指南"
+        actionText="查阅教程"
+      />
+
+      {/* 常见问题 FAQ */}
+      <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm sm:p-6">
+        <div className="flex items-center gap-2">
+          <HelpCircle className="h-5 w-5 text-orange-500" />
+          <h3 className="text-base font-bold text-slate-900">❓ 常见问题 FAQ</h3>
+        </div>
+        <div className="mt-4 space-y-3">
+          <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
+            <h4 className="text-xs font-bold text-slate-900 sm:text-sm">▼ Q1：怎么完成充值？</h4>
+            <p className="mt-1.5 text-xs leading-5 text-slate-600 sm:text-sm">
+              打开兑换站{" "}
+              <a
+                href="https://cdk-card.dajuai.us/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-bold text-primary underline underline-offset-2 hover:opacity-85"
+              >
+                https://cdk-card.dajuai.us/
+              </a>
+              ，先验证 CDK，再提交 Session。Session 获取方式：网页登录 ChatGPT 后访问{" "}
+              <a
+                href="https://chatgpt.com/api/auth/session"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-bold text-primary underline underline-offset-2 hover:opacity-85"
+              >
+                https://chatgpt.com/api/auth/session
+              </a>
+              ，复制返回的全部 JSON 或 accessToken。
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
+            <h4 className="text-xs font-bold text-slate-900 sm:text-sm">▼ Q2：有账单可以查吗？</h4>
+            <p className="mt-1.5 text-xs leading-5 text-slate-600 sm:text-sm">
+              有。正规卡充，带官方账单。可在 GPT 官网下载：左下角头像 → 设置 → 账单 → 查看。
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
+            <h4 className="text-xs font-bold text-slate-900 sm:text-sm">▼ Q3：质保多久？掉订阅怎么处理？</h4>
+            <p className="mt-1.5 text-xs leading-5 text-slate-600 sm:text-sm">
+              充值成功后质保30日订阅。质保期内掉订阅，按剩余天数退赔。
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
+            <h4 className="text-xs font-bold text-slate-900 sm:text-sm">▼ Q4：充值未到账怎么办？</h4>
+            <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-xs leading-5 text-slate-600 sm:text-sm">
+              <li>网页版刷新网页，查看右下角头像下方有没有出现相应权益</li>
+              <li>在 Jianlian.shop 我的订单里查询充值订单卡密，到兑换站查询充值账号是否有误</li>
+              <li>自查左下角头像 → 设置 → 账单 → 查看。有没有相对应的充值记录</li>
+              <li>自查后没有请联系人工客服，协助查询</li>
+            </ol>
+          </div>
+        </div>
+      </section>
+
+      {/* 售后与注意事项 */}
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
+        <h3 className="text-base font-bold text-slate-900">售后与注意事项（售后保障与温馨提示）</h3>
+        <ul className="mt-3 list-disc space-y-2 pl-5 text-xs leading-6 text-slate-600 sm:text-sm">
+          <li>卡密为一次性官方兑换凭证，发货后请尽快前往兑换站完成充值。</li>
+          <li>充值前请仔细核对兑换站输入的账号邮箱，避免误充至其他账号。</li>
+          <li>如遇兑换站提示卡密异常或账号充值超时，请保留订单详情随时联系在线客服优先排查处理。</li>
+        </ul>
+      </section>
+    </div>
+  );
+}
+
+export function GrokRechargeDetails({ product }: { product: Product }) {
+  const highlights = [
+    {
+      icon: Zap,
+      title: "自动充值，稳定到账",
+      text: "下单后进入 Grok 充值地址自助兑换，系统自动完成 Grok Super 充值。",
+    },
+    {
+      icon: Sparkles,
+      title: "Grok Super 充值",
+      text: "印度区 iOS Grok Super 充值 30 刀，支持安卓、iOS 和网页端使用。",
+    },
+    {
+      icon: Smartphone,
+      title: "安卓 / iOS 通用",
+      text: "同一账号可在安卓、iOS、网页端登录查看 Super 状态。",
+    },
+    {
+      icon: CheckCircle2,
+      title: "卡密永久有效",
+      text: "未使用卡密永久有效，不会过期；兑换成功后按 Grok Super 规则生效。",
+    },
+    {
+      icon: RefreshCcw,
+      title: "支持提前续费",
+      text: "无需等会员到期，可提前续费，会覆盖剩余时间并继续累计。",
+    },
+    {
+      icon: Target,
+      title: "30 天保障",
+      text: "质保 30 天不掉订阅，掉订阅按天退差价。",
+    },
+  ];
+
+  const rules = [
+    ["商品内容", `${product.name}，印度区 iOS 充值，安卓 / iOS 通用。`],
+    [
+      "充值地址",
+      <RechargeLink key="grok-recharge-link" href="https://aikkcc.com/" />,
+    ],
+    ["发货模式", "购买后获得充值卡密，未使用卡密永久有效，不会过期。"],
+    ["到账说明", "充值完成后通常会自动到账；如长时间未到账，请先核对账号信息，再联系在线客服处理。"],
+  ];
+
+  const steps = [
+    ["第一步：下单购买", `选择 ${product.name} 商品并完成下单。`],
+    [
+      "第二步：打开充值页面",
+      <>
+        访问充值地址{" "}
+        <RechargeLink href="https://aikkcc.com/" /> 进入 Grok 兑换页面。
+      </>,
+    ],
+    ["第三步：自助兑换", "在兑换页面填写卡密和 Grok 账号充值信息，确认无误后提交。"],
+    ["第四步：等待到账", "提交后系统自动完成充值，到 Grok 官网或 App 查看 Super 状态。"],
+  ];
+
+  const troubleshooting = [
+    "如未到账，请先核对 Grok 账号信息是否填写正确。",
+    "必要时退出账号后重新登录，再查看 Grok Super 状态。",
+    "常见封号原因包括：批量注册的 3.5 账号、账号共享、频繁更换 IP、敏感问题、翻译敏感话术等，封号通常不是充值本身导致。",
+  ];
+
+  return (
+    <div className="mt-8 w-full space-y-5">
+      <section className="rounded-2xl border border-sky-200 bg-sky-50/70 p-5">
+        <div className="inline-flex rounded-full border border-sky-200 bg-white px-3 py-1 text-xs font-semibold text-sky-700">
+          Grok Super | CDK 自动充值
+        </div>
+        <h2 className="mt-3 text-2xl font-bold text-slate-950">
+          {product.name}
+        </h2>
+        <p className="mt-2 max-w-3xl text-sm leading-7 text-slate-600">
+          面向已有账号的 Grok Super 自动充值服务。下单后在 Grok 充值页面自助兑换即可自动到账，支持安卓、iOS 和网页端使用。
+        </p>
+      </section>
+
+      <section className="overflow-hidden rounded-2xl border border-sky-200 bg-white">
+        <div className="bg-sky-700 px-5 py-4 text-center text-white">
+          <div className="text-xs font-semibold uppercase tracking-wide text-sky-100">
+            Service Highlights
+          </div>
+          <div className="mt-1 text-lg font-bold">自动充值，稳定到账</div>
+        </div>
+        <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
+          {highlights.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={item.title}
+                className="rounded-xl border border-sky-100 bg-sky-50/40 p-4 text-center"
+              >
+                <Icon className="mx-auto h-7 w-7 text-sky-700" />
+                <div className="mt-2 text-sm font-semibold text-slate-950">
+                  {item.title}
+                </div>
+                <p className="mt-1 text-xs leading-5 text-slate-500">
+                  {item.text}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-sky-200 bg-white p-5">
+        <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
+          <ShieldCheck className="h-5 w-5 text-sky-700" />
+          商品说明与交付规则
+        </h3>
+        <div className="mt-4 space-y-3">
+          {rules.map(([label, text]) => (
+            <div
+              key={String(label)}
+              className="rounded-xl border border-sky-100 bg-sky-50/30 px-4 py-3 text-sm leading-6"
+            >
+              <span className="font-semibold text-slate-950">{label}：</span>
+              <span className="text-slate-600">{text}</span>
+            </div>
+          ))}
+          <div className="rounded-xl bg-sky-50 px-4 py-3 text-sm font-medium leading-6 text-sky-800">
+            温馨提示：充值成功后请及时登录账号查看 Grok Super 状态。
+          </div>
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-sky-200 bg-white p-5">
+        <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
+          <CheckCircle2 className="h-5 w-5 text-sky-700" />
+          使用方法
+        </h3>
+        <div className="mt-4 space-y-3">
+          {steps.map(([title, text]) => (
+            <div
+              key={String(title)}
+              className="rounded-xl border border-sky-100 bg-sky-50/30 px-4 py-3"
+            >
+              <div className="text-sm font-semibold text-slate-950">
+                {title}
+              </div>
+              <p className="mt-1 text-sm leading-6 text-slate-600">{text}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-rose-200 bg-rose-50/60 p-5">
+        <h3 className="flex items-center gap-2 text-base font-bold text-rose-700">
+          <Clock3 className="h-5 w-5" />
+          售后与注意事项
+        </h3>
+        <ul className="mt-3 space-y-2 text-sm leading-6 text-slate-700">
+          {troubleshooting.map((item) => (
+            <li key={item} className="flex gap-2">
+              <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" />
+              <span>{item}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}
+
+export function ClaudeRechargeDetails({ product }: { product: Product }) {
+  const isMaxPlan = product.id.includes("max");
+  const planLabel = product.id.includes("20x")
+    ? "Claude Max X20"
+    : product.id.includes("5x")
+      ? "Claude Max X5"
+      : "Claude Pro";
+
+  const highlights = [
+    {
+      icon: Zap,
+      title: "CDK 自助兑换",
+      text: "下单后获得充值卡密，进入 Claude 充值页面按提示自助兑换。",
+    },
+    {
+      icon: Sparkles,
+      title: `${planLabel} 套餐`,
+      text: isMaxPlan
+        ? "适合高频使用和更高额度需求，按所选 Max 套餐开通。"
+        : "适合日常 Claude Pro 使用，支持常规对话、写作和办公场景。",
+    },
+    {
+      icon: Smartphone,
+      title: "安卓 / iOS 通用",
+      text: "安卓、iOS、网页端账号均可使用，兑换成功后登录账号查看会员状态。",
+    },
+    {
+      icon: CheckCircle2,
+      title: "卡密永久有效",
+      text: "未使用卡密永久有效，不会过期；兑换成功后按会员周期生效。",
+    },
+    {
+      icon: RefreshCcw,
+      title: "支持提前续费",
+      text: "无需等会员到期，可提前续费，剩余时间按平台规则覆盖或累计。",
+    },
+    {
+      icon: Target,
+      title: "30 天保障",
+      text: "质保 30 天不掉订阅，掉订阅按天退差价。",
+    },
+  ];
+
+  const rules = [
+    ["商品内容", `${product.name}，适用于 Claude 会员充值。`],
+    [
+      "充值地址",
+      <RechargeLink key="claude-recharge-link" href="https://aikkcc.com/" />,
+    ],
+    ["发货模式", "购买后获得充值卡密，未使用卡密永久有效，不会过期。"],
+    ["到账说明", "兑换提交后通常会自动处理到账；如长时间未到账，请先核对账号信息，再联系在线客服。"],
+    ["适用说明", `${planLabel} 为一次性 CDK 充值商品，售出后不支持无理由退换。`],
+  ];
+
+  const steps = [
+    ["第一步：下单购买", `选择 ${product.name} 商品并完成下单。`],
+    [
+      "第二步：打开充值页面",
+      <>
+        访问充值地址{" "}
+        <RechargeLink href="https://aikkcc.com/" /> 进入 Claude 兑换页面。
+      </>,
+    ],
+    ["第三步：自助兑换", "在兑换页面填写卡密和 Claude 账号充值信息，确认无误后提交。"],
+    ["第四步：等待到账", `提交后系统自动处理充值，到 Claude 官网或 App 查看 ${planLabel} 状态。`],
+  ];
+
+  const troubleshooting = [
+    "如未到账，请先核对 Claude 账号信息是否填写正确。",
+    "必要时退出账号后重新登录，再查看 Claude 会员状态。",
+    "账号共享、频繁更换 IP、敏感问题、异常注册或违规使用导致的账号限制，通常不属于充值本身问题。",
+  ];
+
+  return (
+    <div className="mt-8 w-full space-y-5">
+      <section className="rounded-2xl border border-orange-200 bg-orange-50/70 p-5">
+        <div className="inline-flex rounded-full border border-orange-200 bg-white px-3 py-1 text-xs font-semibold text-orange-700">
+          Claude | CDK 自动充值
+        </div>
+        <h2 className="mt-3 text-2xl font-bold text-slate-950">
+          {product.name}
+        </h2>
+        <p className="mt-2 max-w-3xl text-sm leading-7 text-slate-600">
+          面向已有账号的 Claude 会员 CDK 充值服务。下单后在充值页面自助兑换，支持安卓、iOS 和网页端使用。
+          请按页面提示填写账号信息，提交前仔细核对。
+        </p>
+      </section>
+
+      <section className="overflow-hidden rounded-2xl border border-orange-200 bg-white">
+        <div className="bg-orange-600 px-5 py-4 text-center text-white">
+          <div className="text-xs font-semibold uppercase tracking-wide text-orange-100">
+            Service Highlights
+          </div>
+          <div className="mt-1 text-lg font-bold">自助兑换，稳定到账</div>
+        </div>
+        <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
+          {highlights.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={item.title}
+                className="rounded-xl border border-orange-100 bg-orange-50/40 p-4 text-center"
+              >
+                <Icon className="mx-auto h-7 w-7 text-orange-700" />
+                <div className="mt-2 text-sm font-semibold text-slate-950">
+                  {item.title}
+                </div>
+                <p className="mt-1 text-xs leading-5 text-slate-500">
+                  {item.text}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-orange-200 bg-white p-5">
+        <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
+          <ShieldCheck className="h-5 w-5 text-orange-700" />
+          商品说明与交付规则
+        </h3>
+        <div className="mt-4 space-y-3">
+          {rules.map(([label, text]) => (
+            <div
+              key={String(label)}
+              className="rounded-xl border border-orange-100 bg-orange-50/30 px-4 py-3 text-sm leading-6"
+            >
+              <span className="font-semibold text-slate-950">{label}：</span>
+              <span className="text-slate-600">{text}</span>
+            </div>
+          ))}
+          <div className="rounded-xl bg-orange-50 px-4 py-3 text-sm font-medium leading-6 text-orange-800">
+            温馨提示：充值成功后请及时登录账号查看 Claude 会员状态和订阅到期时间。
+          </div>
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-orange-200 bg-white p-5">
+        <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
+          <CheckCircle2 className="h-5 w-5 text-orange-700" />
+          使用方法
+        </h3>
+        <div className="mt-4 space-y-3">
+          {steps.map(([title, text]) => (
+            <div
+              key={String(title)}
+              className="rounded-xl border border-orange-100 bg-orange-50/30 px-4 py-3"
+            >
+              <div className="text-sm font-semibold text-slate-950">
+                {title}
+              </div>
+              <p className="mt-1 text-sm leading-6 text-slate-600">{text}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-rose-200 bg-rose-50/60 p-5">
+        <h3 className="flex items-center gap-2 text-base font-bold text-rose-700">
+          <Clock3 className="h-5 w-5" />
+          售后与注意事项
+        </h3>
+        <ul className="mt-3 space-y-2 text-sm leading-6 text-slate-700">
+          {troubleshooting.map((item) => (
+            <li key={item} className="flex gap-2">
+              <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" />
+              <span>{item}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}
+
+function renderTextWithLinks(text: string) {
+  const parts = text.split(/(https?:\/\/[^\s，。、）)]+)/g);
+  return parts.map((part, idx) =>
+    /^https?:\/\//.test(part) ? (
+      <a
+        key={idx}
+        href={part}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="font-semibold text-primary underline underline-offset-4 break-all hover:text-primary/80"
+      >
+        {part}
+      </a>
+    ) : (
+      <span key={idx}>{part}</span>
+    )
+  );
+}
+
+function GeminiCustomDetailSections({ detailText }: { detailText: string }) {
+  const blocks = detailText
+    .split(/\n{2,}/)
+    .map((block) => block.trim())
+    .filter(Boolean);
+
+  return (
+    <div className="space-y-4">
+      {blocks.map((block, index) => {
+        const lines = block.split("\n").map((line) => line.trim()).filter(Boolean);
+        const firstLine = lines[0] ?? "";
+        const headingMatch = firstLine.match(/^【(.+?)】$/);
+        const heading = headingMatch ? headingMatch[1] : null;
+        const bodyLines = heading ? lines.slice(1) : lines;
+        const isHighlightBox = heading && /兑换|使用地址|教程/.test(heading);
+        const isWarningBox = heading && /必读|须知|售后|注意/.test(heading);
+
+        return (
+          <section
+            key={index}
+            className={cn(
+              "rounded-2xl border p-5",
+              isHighlightBox
+                ? "border-orange-200 bg-orange-50/60"
+                : isWarningBox
+                  ? "border-rose-200/80 bg-rose-50/40"
+                  : "border-slate-200/90 bg-white"
+            )}
+          >
+            {heading ? (
+              <h3
+                className={cn(
+                  "mb-3 flex items-center gap-2 text-base font-bold",
+                  isHighlightBox
+                    ? "text-orange-900"
+                    : isWarningBox
+                      ? "text-rose-700"
+                      : "text-slate-900"
+                )}
+              >
+                {isHighlightBox ? (
+                  <Zap className="h-4 w-4 text-primary" />
+                ) : isWarningBox ? (
+                  <ShieldAlert className="h-4 w-4 text-rose-600" />
+                ) : (
+                  <ShieldCheck className="h-4 w-4 text-indigo-600" />
+                )}
+                {heading}
+              </h3>
+            ) : null}
+            <div className="space-y-2 text-sm leading-7 text-slate-700">
+              {bodyLines.map((line, lineIdx) => (
+                <p key={lineIdx}>{renderTextWithLinks(line)}</p>
+              ))}
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+function GeminiGoogleTutorialFooter() {
+  return (
+    <section className="mt-6 rounded-2xl border border-blue-200/90 bg-gradient-to-r from-blue-50/90 via-indigo-50/55 to-blue-50/90 p-4 sm:p-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-xs">
+            <BookOpen className="h-4.5 w-4.5" />
+          </div>
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">
+              需要 Google 账号改区、绑卡或扫码降级短信教程？
+            </h3>
+            <p className="mt-0.5 text-xs text-slate-600">
+              点击前往站内 Google 使用教程中心查看完整图文指引。
+            </p>
+          </div>
+        </div>
+        <Link
+          href="/tutorials?topic=google-region"
+          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-blue-700"
+        >
+          <span>查看 Google 教程</span>
+          <ArrowRight className="h-3.5 w-3.5" />
+        </Link>
+      </div>
+    </section>
+  );
+}
+
+export function GeminiRechargeDetails({ product }: { product: Product }) {
+  const isLegacyPixelTemplate = GEMINI_RECHARGE_PRODUCT_IDS.includes(product.id);
+  const customDetail = (product.detail || "").trim();
+
+  if (!isLegacyPixelTemplate && customDetail) {
+    return (
+      <div className="mt-8 w-full space-y-5">
+        <GeminiCustomDetailSections detailText={customDetail} />
+        <GeminiGoogleTutorialFooter />
+      </div>
+    );
+  }
+
+  const isYearAccount = product.id.includes("1y");
+  const planLabel = isYearAccount
+    ? "Google One Pro 一年高权重成品号"
+    : "Google One Pro Pixel 开通";
+
+  const highlights = [
+    {
+      icon: Zap,
+      title: "自助激活",
+      text: "下单后按商品交付信息进入激活网站，自助完成 Google One Pro 激活。",
+    },
+    {
+      icon: Sparkles,
+      title: planLabel,
+      text: isYearAccount
+        ? "适合需要一年期账号权益的用户，按成品号信息交付使用。"
+        : "适合 Google One Pro / Gemini 相关权益使用，按 Pixel 开通规则处理。",
+    },
+    {
+      icon: Smartphone,
+      title: "多端使用",
+      text: "激活后按 Google 账号规则在网页端、安卓和 iOS 端查看对应权益。",
+    },
+    {
+      icon: CheckCircle2,
+      title: "按库存发货",
+      text: "库存以页面显示为准，库存为 0 或不确定时请先联系在线客服确认。",
+    },
+    {
+      icon: RefreshCcw,
+      title: "下单前核对",
+      text: "购买前请确认商品类型、账号要求和使用地区，避免买错规格。",
+    },
+    {
+      icon: Target,
+      title: "售后核验",
+      text: "收到交付信息后请第一时间检查，售后期按商品说明处理。",
+    },
+  ];
+
+  const rules = [
+    ["商品内容", `${product.name}，适用于 Gemini / Google One Pro 相关权益。`],
+    [
+      "激活网站",
+      <RechargeLink key="gemini-recharge-link" href="https://aikkcc.com/" />,
+    ],
+    [
+      "发货模式",
+      isYearAccount
+        ? "购买后按成品号信息交付，请收到后第一时间核验账号状态。"
+        : "购买后按商品说明交付激活信息，请进入激活网站自助处理。",
+    ],
+    [
+      "使用说明",
+      "激活前请仔细核对 Google 账号、地区和商品规格；提交错误信息可能影响到账或使用。",
+    ],
+    [
+      "售后说明",
+      "数字权益/账号类商品属于一次性商品，非商品问题售出后不支持无理由退换。",
+    ],
+  ];
+
+  const steps = [
+    ["第一步：下单购买", `选择 ${product.name} 商品并完成下单。`],
+    [
+      "第二步：打开激活网站",
+      <>
+        访问激活网站{" "}
+        <RechargeLink href="https://aikkcc.com/" /> 进入自助激活页面。
+      </>,
+    ],
+    [
+      "第三步：填写信息",
+      "按页面提示填写交付信息、账号信息或卡密信息，提交前确认无误。",
+    ],
+    [
+      "第四步：核验权益",
+      "激活完成后登录对应 Google / Gemini 页面查看 Google One Pro 或 Gemini 权益状态。",
+    ],
+  ];
+
+  const troubleshooting = [
+    "如未生效，请先核对账号、地区和提交信息是否正确。",
+    "必要时退出账号后重新登录，再查看 Google One Pro / Gemini 权益状态。",
+    "账号异常、频繁更换 IP、地区不匹配、共享账号或违规使用导致的限制，通常不属于商品本身问题。",
+  ];
+
+  return (
+    <div className="mt-8 w-full space-y-5">
+      <section className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-5">
+        <div className="inline-flex rounded-full border border-indigo-200 bg-white px-3 py-1 text-xs font-semibold text-indigo-700">
+          Gemini | Google One Pro 自助激活
+        </div>
+        <h2 className="mt-3 text-2xl font-bold text-slate-950">
+          {product.name}
+        </h2>
+        <p className="mt-2 max-w-3xl text-sm leading-7 text-slate-600">
+          面向 Gemini / Google One Pro 相关权益的自助激活商品。下单后根据交付信息进入激活网站处理，
+          请在提交前仔细核对账号、地区和商品规格。
+        </p>
+      </section>
+
+      <section className="overflow-hidden rounded-2xl border border-indigo-200 bg-white">
+        <div className="bg-indigo-700 px-5 py-4 text-center text-white">
+          <div className="text-xs font-semibold uppercase tracking-wide text-indigo-100">
+            Service Highlights
+          </div>
+          <div className="mt-1 text-lg font-bold">自助激活，按说明交付</div>
+        </div>
+        <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
+          {highlights.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={item.title}
+                className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-4 text-center"
+              >
+                <Icon className="mx-auto h-7 w-7 text-indigo-700" />
+                <div className="mt-2 text-sm font-semibold text-slate-950">
+                  {item.title}
+                </div>
+                <p className="mt-1 text-xs leading-5 text-slate-500">
+                  {item.text}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-indigo-200 bg-white p-5">
+        <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
+          <ShieldCheck className="h-5 w-5 text-indigo-700" />
+          商品说明与交付规则
+        </h3>
+        <div className="mt-4 space-y-3">
+          {rules.map(([label, text]) => (
+            <div
+              key={String(label)}
+              className="rounded-xl border border-indigo-100 bg-indigo-50/30 px-4 py-3 text-sm leading-6"
+            >
+              <span className="font-semibold text-slate-950">{label}：</span>
+              <span className="text-slate-600">{text}</span>
+            </div>
+          ))}
+          <div className="rounded-xl bg-indigo-50 px-4 py-3 text-sm font-medium leading-6 text-indigo-800">
+            温馨提示：激活完成后请及时登录账号查看 Gemini / Google One Pro 权益状态。
+          </div>
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-indigo-200 bg-white p-5">
+        <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
+          <CheckCircle2 className="h-5 w-5 text-indigo-700" />
+          使用方法
+        </h3>
+        <div className="mt-4 space-y-3">
+          {steps.map(([title, text]) => (
+            <div
+              key={String(title)}
+              className="rounded-xl border border-indigo-100 bg-indigo-50/30 px-4 py-3"
+            >
+              <div className="text-sm font-semibold text-slate-950">
+                {title}
+              </div>
+              <p className="mt-1 text-sm leading-6 text-slate-600">{text}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-rose-200 bg-rose-50/60 p-5">
+        <h3 className="flex items-center gap-2 text-base font-bold text-rose-700">
+          <Clock3 className="h-5 w-5" />
+          售后与注意事项
+        </h3>
+        <ul className="mt-3 space-y-2 text-sm leading-6 text-slate-700">
+          {troubleshooting.map((item) => (
+            <li key={item} className="flex gap-2">
+              <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" />
+              <span>{item}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <GeminiGoogleTutorialFooter />
+    </div>
+  );
+}
+
+function RechargeLink({ href }: { href: string }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="font-semibold text-primary underline underline-offset-4 transition-colors hover:text-primary/80"
+    >
+      aikkcc.com
+    </a>
+  );
+}

@@ -57,7 +57,13 @@ test("P1-09 & P1-34: manual delivery override and logistics shipment use atomic 
 });
 
 test("P1-22: checkout and product detail pages import matchers from lightweight detail-matchers without bypassing dynamic()", () => {
-  const checkout = read("app/checkout/page.tsx");
+  const checkout = [
+    read("app/checkout/page.tsx"),
+    read("components/checkout/checkout-detail-registry.tsx"),
+    read("components/checkout/CheckoutProductDetailCard.tsx"),
+    read("components/checkout/CheckoutPurchasePanel.tsx"),
+    read("hooks/checkout/useCheckoutState.ts"),
+  ].join("\n");
   const detail = read("app/products/[id]/page.tsx");
   for (const src of [checkout, detail]) {
     assert.match(src, /@\/lib\/products\/detail-matchers/);

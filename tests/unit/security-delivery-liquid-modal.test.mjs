@@ -94,7 +94,11 @@ test("Liquid Glass Checkout Modal integrates cleanly with checkout page and seco
   assert.match(css, /rgba\(255,\s*250,\s*245,\s*0\.74\)/);
   assert.match(css, /rgba\(255,\s*255,\s*255,\s*0\.78\)/);
 
-  const checkout = read("app/checkout/page.tsx");
+  const checkout = [
+    read("app/checkout/page.tsx"),
+    read("hooks/checkout/useCheckoutState.ts"),
+    read("components/checkout/CheckoutProductDetailCard.tsx"),
+  ].join("\n");
   assert.match(checkout, /useCheckoutModal/);
   assert.match(checkout, /ModalAwareCheckoutLoadingShell/);
   assert.match(checkout, /onLockBackdropChange/);

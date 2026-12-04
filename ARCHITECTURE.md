@@ -20,6 +20,15 @@
 3. **契约与单测**：`tests/**/*.test.mjs` 含源码正则契约测试，拆大文件前先搜 `tests/`；`payment-callback-service.ts` 勿随意新增 `@/lib/security/*` 顶层导入。
 4. **干净发布**：线上严禁原地覆盖 `.next`，必须走 `scripts/production-release.sh` 并校验 `/api/health` 与首页静态资源 `200`。
 
-## 3. 优先拆分的超大单文件
+## 3. 已完成拆分的模块索引
 
-`app/checkout/page.tsx`（4,523 行） · `app/admin/page.tsx`（2,836 行） · `app/payment/page.tsx`（2,815 行） · `app/admin/products/page.tsx`（2,488 行）
+- **结账页 (`app/checkout/page.tsx`, 226 行 — 纯编排层)**
+  - 状态/风控/价格/优惠券/下单提交：`hooks/checkout/useCheckoutState.ts`
+  - 纯辅助常量与商品匹配：`components/checkout/checkout-helpers.ts`
+  - 动态懒加载详情注册表 (`next/dynamic`)：`components/checkout/checkout-detail-registry.tsx`
+  - 详情展示与通用控件：`CheckoutProductDetailCard.tsx`、`CheckoutInlineProductDetails.tsx`、`CheckoutProductWidgets.tsx`
+  - 购买表单、支付选择、移动端抽屉与弹窗：`CheckoutPurchasePanel.tsx`、`CheckoutPaymentMethodSelect.tsx`、`CheckoutMobileDrawer.tsx`、`CheckoutDialogs.tsx`
+
+## 4. 剩余待拆分的超大单文件
+
+`app/admin/page.tsx`（2,836 行） · `app/payment/page.tsx`（2,815 行） · `app/admin/products/page.tsx`（2,488 行）

@@ -1,0 +1,321 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Bot,
+  CreditCard,
+  Gift,
+  KeyRound,
+  MessageCircle,
+  Wallet,
+} from "lucide-react";
+import type { Product } from "@/lib/types";
+import { cn } from "@/lib/utils";
+import { getProductImage, type SkuOption } from "@/components/checkout/checkout-helpers";
+
+export function SkuSelector({
+  options,
+  selectedSkuId,
+  onSelectSku,
+  disabled,
+}: {
+  options: SkuOption[];
+  selectedSkuId: string;
+  onSelectSku: (skuId: string) => void;
+  disabled?: boolean;
+}) {
+  if (options.length <= 1) return null;
+
+  return (
+    <div>
+      <div className="grid grid-cols-2 gap-2.5">
+        {options.map((sku) => {
+          const selected = selectedSkuId === sku.id;
+
+          return (
+            <button
+              type="button"
+              key={sku.id}
+              onClick={() => onSelectSku(sku.id)}
+              disabled={disabled || sku.status !== "active" || Number(sku.stock ?? 0) <= 0}
+              className={cn(
+                "min-w-0 rounded-xl border bg-white px-2.5 py-2 text-center transition-colors disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400 disabled:opacity-70",
+                selected
+                  ? "border-primary bg-primary/5"
+                  : "border-border hover:border-primary/30"
+              )}
+            >
+              <div className="truncate text-sm font-bold text-foreground">
+                {sku.label}
+              </div>
+              <div className="mt-0.5 break-words text-xs font-bold leading-tight text-slate-950">
+                ¥{sku.rmb.toFixed(2)}
+              </div>
+              {sku.status !== "active" || Number(sku.stock ?? 0) <= 0 ? <div className="mt-0.5 text-[11px] text-slate-500">已售罄</div> : null}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export function resolveArtworkGlowColor(product: Product): string {
+  const token = `${product.name ?? ""} ${product.id ?? ""} ${String(product.metadata?.slug ?? "")}`.toLowerCase();
+  if (token.includes("t-mobile") || token.includes("tmobile")) return "rgba(226, 0, 116, 0.34)";
+  if (token.includes("vodafone") || token.includes("rakuten") || token.includes("verizon")) return "rgba(230, 0, 0, 0.30)";
+  if (token.includes("gpt") || token.includes("openai") || token.includes("giffgaff")) return "rgba(16, 163, 127, 0.30)";
+  if (token.includes("claude")) return "rgba(217, 119, 87, 0.34)";
+  if (token.includes("gemini") || token.includes("telegram") || token.includes("apple") || token.includes("itunes") || token.includes("movistar")) {
+    return "rgba(37, 99, 235, 0.30)";
+  }
+  if (token.includes("ultra") || token.includes("grok")) return "rgba(124, 58, 237, 0.32)";
+  return "rgba(234, 88, 12, 0.28)";
+}
+
+export function ProductArtwork({ product }: { product: Product }) {
+  const imageSrc = getProductImage(product);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef(0);
+  const introStartTimerRef = useRef<number | null>(null);
+  const introEndTimerRef = useRef<number | null>(null);
+  const userInteractingRef = useRef(false);
+  const [tilt, setTilt] = useState({ rx: 0, ry: 0, active: false, pressed: false, autoIntro: false });
+  const glowColor = resolveArtworkGlowColor(product);
+
+  const clearIntroTimers = useCallback(() => {
+    if (introStartTimerRef.current !== null) {
+      window.clearTimeout(introStartTimerRef.current);
+      introStartTimerRef.current = null;
+    }
+    if (introEndTimerRef.current !== null) {
+      window.clearTimeout(introEndTimerRef.current);
+      introEndTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    userInteractingRef.current = false;
+    clearIntroTimers();
+    if (typeof window === "undefined") return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+
+    // 加载完成后自动执行一次「左侧中部靠右按压 -> 柔和回正」入场示范动画
+    introStartTimerRef.current = window.setTimeout(() => {
+      introStartTimerRef.current = null;
+      if (userInteractingRef.current) return;
+      setTilt({
+        rx: 0,
+        ry: -4.8,
+        active: true,
+        pressed: true,
+        autoIntro: true,
+      });
+      introEndTimerRef.current = window.setTimeout(() => {
+        introEndTimerRef.current = null;
+        if (userInteractingRef.current) return;
+        setTilt({ rx: 0, ry: 0, active: false, pressed: false, autoIntro: false });
+      }, 440);
+    }, 220);
+
+    return () => {
+      clearIntroTimers();
+      if (frameRef.current) {
+        cancelAnimationFrame(frameRef.current);
+        frameRef.current = 0;
+      }
+    };
+  }, [clearIntroTimers, product.id]);
+
+  const updateTiltFromClient = (clientX: number, clientY: number, pressed?: boolean) => {
+    const el = stageRef.current;
+    if (!el) return;
+    userInteractingRef.current = true;
+    clearIntroTimers();
+    const rect = el.getBoundingClientRect();
+    const px = Math.min(1, Math.max(0, (clientX - rect.left) / Math.max(1, rect.width)));
+    const py = Math.min(1, Math.max(0, (clientY - rect.top) / Math.max(1, rect.height)));
+    const ry = (px - 0.5) * 20;
+    const rx = (0.5 - py) * 20;
+    if (frameRef.current) cancelAnimationFrame(frameRef.current);
+    frameRef.current = requestAnimationFrame(() => {
+      frameRef.current = 0;
+      setTilt((prev) => ({
+        rx,
+        ry,
+        active: true,
+        pressed: pressed !== undefined ? pressed : prev.pressed,
+        autoIntro: false,
+      }));
+    });
+  };
+
+  const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "mouse" && !tilt.pressed) return;
+    updateTiltFromClient(event.clientX, event.clientY);
+  };
+
+  const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    updateTiltFromClient(event.clientX, event.clientY, true);
+  };
+
+  const handlePointerUp = () => {
+    setTilt((prev) =>
+      prev.active ? { ...prev, pressed: false, autoIntro: false } : { rx: 0, ry: 0, active: false, pressed: false, autoIntro: false }
+    );
+  };
+
+  const handlePointerLeave = () => {
+    userInteractingRef.current = false;
+    if (frameRef.current) {
+      cancelAnimationFrame(frameRef.current);
+      frameRef.current = 0;
+    }
+    setTilt({ rx: 0, ry: 0, active: false, pressed: false, autoIntro: false });
+  };
+
+  const Icon = getProductFallbackIcon(product);
+  const pressScale = tilt.pressed ? 0.958 : tilt.active ? 0.985 : 1;
+  const pressGain = tilt.pressed ? 1.45 : 1.15;
+  const effectiveRx = tilt.rx * pressGain;
+  const effectiveRy = tilt.ry * pressGain;
+
+  return (
+    <div
+      ref={stageRef}
+      data-testid="product-artwork-stage"
+      data-tilting={tilt.active ? "true" : undefined}
+      data-auto-intro={tilt.autoIntro ? "true" : undefined}
+      onPointerMove={handlePointerMove}
+      onPointerDown={handlePointerDown}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerLeave}
+      onPointerLeave={handlePointerLeave}
+      onDragStart={(event) => event.preventDefault()}
+      onContextMenu={(event) => event.preventDefault()}
+      className="product-artwork-pop group/art relative h-full w-full cursor-pointer select-none [-webkit-touch-callout:none] [perspective:580px]"
+    >
+      {/* Subtle ambient glow backdrop */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-[12%] -z-0 rounded-full blur-2xl transition-all duration-300 ease-out"
+        style={{
+          background: `radial-gradient(closest-side, ${glowColor}, transparent 75%)`,
+          opacity: tilt.pressed ? 0.38 : tilt.active ? 0.72 : 0.52,
+          transform: tilt.pressed ? "scale(0.92)" : tilt.active ? "scale(1.02)" : "scale(1)",
+        }}
+      />
+
+      {/* Recharge-card-style 4-edge depressible 3D icon badge (decoupled from entrance keyframes so transform is never locked) */}
+      <div
+        className="relative z-10 h-full w-full overflow-hidden rounded-[25%] bg-transparent ring-1 ring-inset ring-black/[0.08]"
+        style={{
+          transformOrigin: "center",
+          transform: tilt.active
+            ? `perspective(580px) rotateX(${effectiveRx.toFixed(2)}deg) rotateY(${effectiveRy.toFixed(2)}deg) scale(${pressScale})`
+            : "perspective(580px) rotateX(0deg) rotateY(0deg) scale(1)",
+          boxShadow: tilt.pressed
+            ? "0 5px 12px -6px rgba(15,23,42,0.32), 0 2px 5px -3px rgba(15,23,42,0.20)"
+            : tilt.active
+              ? "0 13px 24px -12px rgba(15,23,42,0.34), 0 5px 12px -6px rgba(15,23,42,0.20)"
+              : "0 20px 34px -18px rgba(15,23,42,0.30), 0 8px 16px -10px rgba(15,23,42,0.16)",
+          transition: tilt.autoIntro
+            ? "transform 360ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 340ms ease-out"
+            : tilt.active
+              ? "transform 130ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms ease-out"
+              : "transform 520ms cubic-bezier(0.22, 1.08, 0.36, 1), box-shadow 340ms ease-out",
+          willChange: "transform",
+        }}
+      >
+        {imageSrc ? (
+          <img
+            src={imageSrc}
+            alt={product.name}
+            draggable={false}
+            fetchPriority="high"
+            decoding="async"
+            onDragStart={(event) => event.preventDefault()}
+            onContextMenu={(event) => event.preventDefault()}
+            className="pointer-events-none h-full w-full scale-[1.03] select-none object-cover [-webkit-touch-callout:none] [-webkit-user-drag:none]"
+          />
+        ) : (
+          <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-orange-50 via-white to-amber-50">
+            <Icon className="h-20 w-20 text-primary drop-shadow-sm" />
+          </div>
+        )}
+
+        {/* Top-left glossy film reflection overlay */}
+        <span
+          aria-hidden="true"
+          data-testid="product-artwork-gloss-film"
+          className="pointer-events-none absolute -inset-[12%] z-20"
+          style={{
+            background:
+              "linear-gradient(135deg, rgba(255,255,255,0.48) 0%, rgba(255,255,255,0.25) 22%, rgba(255,255,255,0.10) 41%, rgba(255,255,255,0.01) 49%, rgba(255,255,255,0) 62%, rgba(15,23,42,0.08) 100%)",
+            transform: tilt.active
+              ? `translate3d(${(-effectiveRy * 0.9).toFixed(1)}px, ${(effectiveRx * 0.9).toFixed(1)}px, 0)`
+              : "translate3d(0px, 0px, 0)",
+            transition: tilt.autoIntro
+              ? "transform 360ms cubic-bezier(0.22, 1, 0.36, 1)"
+              : "transform 180ms ease-out",
+          }}
+        />
+        {/* Crisp top-left glass film bevel rim */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-30 rounded-[25%]"
+          style={{
+            boxShadow:
+              "inset 1.5px 1.5px 1px rgba(255,255,255,0.62), inset -1px -1px 2px rgba(15,23,42,0.12)",
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+export function DetailMetric({
+  label,
+  value,
+  badge,
+  highlight,
+  success,
+  danger,
+}: {
+  label: string;
+  value: string;
+  badge?: string;
+  highlight?: boolean;
+  success?: boolean;
+  danger?: boolean;
+}) {
+  return (
+    <div className="min-w-0">
+      <div className="truncate text-[11px] text-muted-foreground sm:text-sm">{label}</div>
+      <div
+        className={[
+          "mt-1 flex flex-wrap items-center gap-1 text-xs font-semibold leading-tight sm:mt-2 sm:gap-1.5 sm:text-sm",
+          highlight ? "font-bold text-slate-950" : "",
+          success ? "text-green-600" : "",
+          danger ? "text-red-500" : "",
+        ].join(" ")}
+      >
+        <span className="truncate">{value}</span>
+        {badge ? (
+          <span className="inline-flex items-center rounded-full border border-orange-200 bg-orange-50 px-2 py-0.5 text-[11px] font-semibold text-primary">
+            {badge}
+          </span>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+export function getProductFallbackIcon(product: Product) {
+  if (product.category === "gift-cards") return Gift;
+  if (product.category === "digital-accounts") return KeyRound;
+  if (product.category === "ai-membership") return Bot;
+  if (product.category === "sms-code") return MessageCircle;
+  if (product.category === "account-recharge") return Wallet;
+  return CreditCard;
+}

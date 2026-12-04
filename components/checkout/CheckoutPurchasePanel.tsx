@@ -1,0 +1,464 @@
+"use client";
+
+import { Minus, Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { MarqueePlaceholderInput } from "@/components/ui/MarqueePlaceholderInput";
+import MuseInviteCodeInput from "@/components/checkout/MuseInviteCodeInput";
+import TurnstileWidget from "@/components/security/TurnstileWidget";
+import ExternalCashierFeeSummary from "@/components/payments/ExternalCashierFeeSummary";
+import { isMuseInviteBoostProduct } from "@/lib/products/detail-matchers";
+import { expectedSiteFeeRateForChannel } from "@/lib/payments/online-payment-policy.mjs";
+import type { Product } from "@/lib/types";
+import { cn } from "@/lib/utils";
+import type { CheckoutState } from "@/hooks/checkout/useCheckoutState";
+import { PaymentMethodSelect } from "@/components/checkout/CheckoutPaymentMethodSelect";
+import { SkuSelector } from "@/components/checkout/CheckoutProductWidgets";
+
+export function CheckoutPurchasePanel({
+  checkout,
+  product,
+}: {
+  checkout: CheckoutState;
+  product: Product;
+}) {
+  const {
+    isModal,
+    isMobile,
+    router,
+    settings,
+    email,
+    setEmail,
+    museInviteCode,
+    setMuseInviteCode,
+    museInviteCodeTouched,
+    setMuseInviteCodeTouched,
+    customerName,
+    setCustomerName,
+    customerPhone,
+    setCustomerPhone,
+    shippingAddress,
+    setShippingAddress,
+    setShippingRegion,
+    customerNote,
+    setCustomerNote,
+    quantity,
+    setQuantity,
+    quantityDraft,
+    setQuantityDraft,
+    paymentMethod,
+    paymentChannels,
+    paymentDropdownOpen,
+    setPaymentDropdownOpen,
+    paymentDropdownRef,
+    confirmed,
+    setConfirmed,
+    couponCode,
+    setCouponCode,
+    appliedCoupon,
+    setAppliedCoupon,
+    couponLoading,
+    couponError,
+    setCouponError,
+    setTermsOpen,
+    setSelectedSkuId,
+    productLoading,
+    submitLoading,
+    balanceStatus,
+    availableBalance,
+    isGuestUser,
+    balanceError,
+    balanceRequiresLogin,
+    pendingBalanceOrder,
+    guestTurnstileSiteKey,
+    guestTurnstileToken,
+    setGuestTurnstileToken,
+    setGuestTurnstileResetSignal,
+    guestTurnstileResetSignal,
+    needsGuestTurnstile,
+    loadAccountBalance,
+    skuOptions,
+    selectedSku,
+    hasSku,
+    isMuseBoostOrder,
+    maxOrderQuantity,
+    applyQuantityChange,
+    isShippingProduct,
+    selectedPaymentChannel,
+    selectedPaymentUnavailable,
+    orderAmount,
+    effectiveOrderAmount,
+    balanceSummary,
+    handleApplyCoupon,
+    balanceSubmissionBlockReason,
+    orderConfigurationLocked,
+    submitButtonLabel,
+    amountLabel,
+    currentCheckoutUrl,
+    rechargeReturnTo,
+    handleSelectPaymentMethod,
+    handleSubmit,
+  } = checkout;
+
+  return (
+    <Card
+      id="checkout-purchase-card"
+      data-testid="checkout-purchase-panel"
+      className={cn(
+        "scroll-mt-32 h-auto min-h-0 overflow-hidden !rounded-[26px]",
+        isModal ? "lg:flex-1" : "lg:h-full",
+        isMobile && "!rounded-none !border-0 !bg-transparent !shadow-none"
+      )}
+    >
+      <CardContent className={cn("flex h-full min-h-0 flex-col bg-white p-4", isMobile && "!bg-transparent !p-1")}>
+        <div className="flex min-h-0 flex-1 flex-col gap-3 lg:overflow-hidden">
+          {hasSku && skuOptions.length > 1 ? (
+            <div
+              data-testid="checkout-sku-scroll"
+              className="min-h-0 flex-initial overflow-y-auto pr-1 sidebar-scroll"
+            >
+              <SkuSelector
+                options={skuOptions}
+                selectedSkuId={selectedSku.id}
+                onSelectSku={setSelectedSkuId}
+                disabled={orderConfigurationLocked}
+              />
+            </div>
+          ) : null}
+
+          <div className={cn("flex shrink-0 flex-col gap-3", !(hasSku && skuOptions.length > 1) && "min-h-0 lg:overflow-y-auto sidebar-scroll")}>
+            <div className="shrink-0">
+              <label className="mb-1 block text-xs font-medium">
+                <span className="text-red-500">*</span>联系邮箱
+                {isShippingProduct && (
+                  <span className="ml-1 text-[11px] font-normal text-muted-foreground">
+                    （用于接收订单及物流发货单号）
+                  </span>
+                )}
+              </label>
+              <MarqueePlaceholderInput
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder={
+                  isShippingProduct
+                    ? "请输入接收物流通知的邮箱"
+                    : "请输入接收卡密的邮箱"
+                }
+                className="h-9 rounded-xl border-slate-200/90 bg-slate-50 text-base md:text-sm"
+                overlayClassName="text-xs md:text-sm"
+                disabled={orderConfigurationLocked}
+              />
+            </div>
+
+            {isMuseInviteBoostProduct(product) ? (
+              <MuseInviteCodeInput
+                value={museInviteCode}
+                onChange={(nextCode) => setMuseInviteCode(nextCode)}
+                disabled={orderConfigurationLocked}
+                error={museInviteCodeTouched}
+                onBlurComplete={() => setMuseInviteCodeTouched(true)}
+              />
+            ) : null}
+
+            <div className="shrink-0">
+              <label htmlFor="checkout-coupon" className="mb-1 block text-xs font-medium">优惠券</label>
+              <div className="flex items-center gap-1.5">
+                <MarqueePlaceholderInput
+                  id="checkout-coupon"
+                  value={couponCode}
+                  onChange={(event) => {
+                    setCouponCode(event.target.value);
+                    if (appliedCoupon) setAppliedCoupon(null);
+                    if (couponError) setCouponError("");
+                  }}
+                  maxLength={40}
+                  autoComplete="off"
+                  placeholder="请输入优惠券码"
+                  disabled={orderConfigurationLocked || couponLoading}
+                  wrapperClassName="flex-1"
+                  className="h-9 rounded-xl border-slate-200/90 bg-slate-50 text-base md:text-sm"
+                  overlayClassName="text-xs md:text-sm"
+                />
+                {appliedCoupon ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-9 shrink-0 rounded-xl px-2.5 text-xs"
+                    disabled={orderConfigurationLocked}
+                    onClick={() => {
+                      setAppliedCoupon(null);
+                      setCouponCode("");
+                      setCouponError("");
+                    }}
+                  >
+                    取消
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-9 shrink-0 rounded-xl px-3 text-xs"
+                    disabled={orderConfigurationLocked || couponLoading || !couponCode.trim()}
+                    onClick={() => void handleApplyCoupon()}
+                  >
+                    {couponLoading ? "核验中" : "使用"}
+                  </Button>
+                )}
+              </div>
+              {appliedCoupon ? (
+                <p className="mt-1 text-[11px] font-medium text-emerald-700">
+                  已使用 {appliedCoupon.name}，立减 ¥{appliedCoupon.appliedDiscount.toFixed(2)}（原价 ¥{orderAmount.toFixed(2)} → 实付 ¥{appliedCoupon.finalAmount.toFixed(2)}）
+                </p>
+              ) : couponError ? (
+                <p className="mt-1 text-[11px] text-red-600">{couponError}</p>
+              ) : null}
+            </div>
+
+            <div className="shrink-0">
+              <label className="mb-1 block text-xs font-medium">
+                提交信息或备注
+              </label>
+              <MarqueePlaceholderInput
+                value={customerNote}
+                onChange={(event) => setCustomerNote(event.target.value)}
+                placeholder={settings.default_order_note_hint}
+                className="h-9 rounded-xl border-slate-200/90 bg-slate-50 text-base md:text-sm"
+                overlayClassName="text-xs md:text-sm"
+              />
+            </div>
+
+            {isShippingProduct ? (
+              <div className="grid shrink-0 grid-cols-1 gap-2 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium">
+                    <span className="text-red-500">*</span>收件人姓名
+                  </label>
+                  <Input
+                    value={customerName}
+                    onChange={(event) => setCustomerName(event.target.value)}
+                    placeholder="收件人姓名"
+                    className="h-9 w-full rounded-xl border-slate-200/90 bg-slate-50 px-2.5 text-base md:text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium">
+                    <span className="text-red-500">*</span>联系电话
+                  </label>
+                  <Input
+                    value={customerPhone}
+                    onChange={(event) => setCustomerPhone(event.target.value)}
+                    placeholder="联系电话"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    className="h-9 w-full rounded-xl border-slate-200/90 bg-slate-50 px-2.5 text-base md:text-sm"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-xs font-medium">
+                    <span className="text-red-500">*</span>详细地址
+                  </label>
+                  <Input
+                    value={shippingAddress}
+                    onChange={(event) => {
+                      const nextAddress = event.target.value;
+                      setShippingAddress(nextAddress);
+                      setShippingRegion(nextAddress);
+                    }}
+                    placeholder="请输入省市区街道门牌等详细收货地址"
+                    className="h-9 w-full rounded-xl border-slate-200/90 bg-slate-50 text-base md:text-sm"
+                  />
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="mt-auto flex shrink-0 flex-col gap-2.5 pt-3">
+          <div className="shrink-0 border-t border-border pt-3">
+            <div className="mb-1 text-xs font-medium text-muted-foreground">
+              支付方式
+            </div>
+            <PaymentMethodSelect
+              open={paymentDropdownOpen}
+              selected={paymentMethod}
+              rootRef={paymentDropdownRef}
+              onOpenChange={setPaymentDropdownOpen}
+              onSelect={handleSelectPaymentMethod}
+              channels={paymentChannels}
+              rechargeHref={rechargeReturnTo}
+              isGuestUser={isGuestUser}
+              availableBalance={availableBalance}
+              balanceInsufficient={!isGuestUser && balanceSummary.kind === "ready" && !balanceSummary.sufficient}
+              disabled={productLoading || submitLoading}
+            />
+            {selectedPaymentUnavailable ? (
+              <p className="mt-1.5 text-xs text-amber-700">
+                该支付方式暂未开放，不会生成二维码、钱包地址或假支付结果。
+              </p>
+            ) : null}
+            {selectedPaymentChannel?.providerExternalFeeDisclosure ? (
+              <div className="sr-only" aria-hidden="true">
+                {selectedPaymentChannel.providerExternalFeeDisclosure}
+                <ExternalCashierFeeSummary
+                  principal={effectiveOrderAmount}
+                  provider={selectedPaymentChannel.provider}
+                  currency={selectedPaymentChannel.currency}
+                  siteFeeRate={expectedSiteFeeRateForChannel(paymentMethod)}
+                />
+              </div>
+            ) : null}
+            {paymentMethod === "balance" && balanceStatus === "error" ? (
+              <div className="mt-1.5 flex items-center justify-between gap-3 text-xs text-red-700">
+                <span>{balanceError}</span>
+                <button type="button" className="shrink-0 font-medium underline" onClick={() => balanceRequiresLogin ? router.push(`/login?redirect=${encodeURIComponent(currentCheckoutUrl)}`) : void loadAccountBalance()}>
+                  {balanceRequiresLogin ? "去登录" : "重新加载"}
+                </button>
+              </div>
+            ) : null}
+          </div>
+
+          <div id="checkout-submit-feedback" aria-live="polite" className="shrink-0">
+            {pendingBalanceOrder ? (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] leading-4 text-amber-800">
+                原订单 {pendingBalanceOrder.orderNo} 已保留；余额充足后将继续处理该订单，不会创建第二个订单。
+              </div>
+            ) : null}
+            {needsGuestTurnstile ? (
+              <div className="mt-1.5 rounded-xl border border-orange-100/90 bg-orange-50/40 px-2.5 py-2">
+                <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-slate-600">
+                  <span>游客安全校验（Cloudflare）</span>
+                  {guestTurnstileToken ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200/80">
+                      ✓ 已通过
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setGuestTurnstileToken("");
+                          setGuestTurnstileResetSignal((v) => v + 1);
+                        }}
+                        className="ml-0.5 text-emerald-600 underline hover:text-emerald-800"
+                      >
+                        重验
+                      </button>
+                    </span>
+                  ) : (
+                    <span className="text-[10px] text-slate-400">自动核验中</span>
+                  )}
+                </div>
+                <div className={guestTurnstileToken ? "hidden" : "mt-1.5"}>
+                  <TurnstileWidget
+                    siteKey={guestTurnstileSiteKey}
+                    resetSignal={guestTurnstileResetSignal}
+                    onVerify={(token) => setGuestTurnstileToken(token)}
+                    onExpire={() => setGuestTurnstileToken("")}
+                  />
+                </div>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="shrink-0 border-t border-border pt-2.5">
+            {isMuseBoostOrder ? (
+              <div className="mb-1.5 flex items-center justify-between text-[11px] text-slate-500">
+                <span>支持点击数字手动输入件数</span>
+                <span className="font-medium text-orange-600">单笔上限 30 件</span>
+              </div>
+            ) : null}
+            <div data-testid="checkout-submit-controls" className="grid grid-cols-[110px_minmax(0,1fr)] items-center gap-2">
+              <div className="flex h-10 items-center rounded-full border border-border bg-white">
+                <button
+                  type="button"
+                  className="flex h-10 w-8 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-40"
+                  onClick={() => applyQuantityChange(quantity - 1)}
+                  disabled={orderConfigurationLocked || quantity <= 1}
+                  aria-label="减少购买数量"
+                >
+                  <Minus className="h-4 w-4" />
+                </button>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  aria-label="购买数量"
+                  data-testid="checkout-quantity-input"
+                  value={quantityDraft}
+                  disabled={orderConfigurationLocked}
+                  onFocus={(event) => event.currentTarget.select()}
+                  onChange={(event) => {
+                    const digits = event.target.value.replace(/[^0-9]/g, "").slice(0, 3);
+                    setQuantityDraft(digits);
+                    if (digits) {
+                      const parsed = Number(digits);
+                      if (Number.isFinite(parsed) && parsed >= 1) {
+                        setQuantity(Math.min(maxOrderQuantity, Math.floor(parsed)));
+                      }
+                    }
+                  }}
+                  onBlur={() => {
+                    const parsed = Number(quantityDraft);
+                    applyQuantityChange(Number.isFinite(parsed) && parsed >= 1 ? parsed : 1, true);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      const parsed = Number(quantityDraft);
+                      applyQuantityChange(Number.isFinite(parsed) && parsed >= 1 ? parsed : 1, true);
+                      event.currentTarget.blur();
+                    }
+                  }}
+                  className="h-8 w-[46px] min-w-0 border-0 bg-transparent text-center text-sm font-semibold tabular-nums text-foreground outline-none focus:rounded-md focus:bg-orange-50/70"
+                />
+                <button
+                  type="button"
+                  className="flex h-10 w-8 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-40"
+                  onClick={() => applyQuantityChange(quantity + 1, true)}
+                  disabled={orderConfigurationLocked || quantity >= maxOrderQuantity}
+                  aria-label="增加购买数量"
+                >
+                  <Plus className="h-4 w-4" />
+                </button>
+              </div>
+
+              <Button
+                type="button"
+                className="h-10 min-w-0 rounded-full px-3 text-sm font-semibold"
+                onClick={handleSubmit}
+                disabled={productLoading || submitLoading || (Boolean(balanceSubmissionBlockReason) && balanceSubmissionBlockReason !== "BALANCE_INSUFFICIENT")}
+                aria-describedby="checkout-submit-feedback"
+              >
+                <span className="min-w-0 truncate">{submitButtonLabel}</span>
+                <span className="mx-2 h-4 w-px shrink-0 bg-white/50" />
+                <span className="shrink-0 text-base font-semibold tabular-nums">{amountLabel}</span>
+              </Button>
+            </div>
+          </div>
+
+          <div className="flex min-w-0 shrink-0 items-start gap-2 border-t border-border pt-2.5 text-[11px] leading-4">
+            <input
+              id="checkout-agreement-confirmation"
+              type="checkbox"
+              checked={confirmed}
+              onChange={(event) => setConfirmed(event.target.checked)}
+              aria-label="确认已阅读并同意当前订单协议"
+              className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+            />
+            <div className="min-w-0">
+              <span className="block">我已阅读并同意用户协议、退款政策、</span>
+              <span>交付规则与购买须知，确认订单无误。</span>{" "}
+              <button
+                type="button"
+                className="inline whitespace-nowrap font-medium text-primary underline-offset-4 transition-colors hover:text-primary/80 hover:underline"
+                onClick={() => setTermsOpen(true)}
+              >
+                查看协议
+              </button>
+            </div>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

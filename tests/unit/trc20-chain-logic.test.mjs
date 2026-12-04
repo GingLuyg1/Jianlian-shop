@@ -313,10 +313,12 @@ test("TRC20 order closed-loop migration, auto-scan routes, and checkout UI enfor
     new URL("../../app/api/orders/route.ts", import.meta.url),
     "utf8",
   );
-  const checkoutPage = readFileSync(
-    new URL("../../app/checkout/page.tsx", import.meta.url),
-    "utf8",
-  );
+  const checkoutPage = [
+    readFileSync(new URL("../../app/checkout/page.tsx", import.meta.url), "utf8"),
+    readFileSync(new URL("../../components/checkout/checkout-helpers.ts", import.meta.url), "utf8"),
+    readFileSync(new URL("../../components/checkout/CheckoutPaymentMethodSelect.tsx", import.meta.url), "utf8"),
+    readFileSync(new URL("../../hooks/checkout/useCheckoutState.ts", import.meta.url), "utf8"),
+  ].join("\n");
   const paymentPage = readFileSync(
     new URL("../../app/payment/page.tsx", import.meta.url),
     "utf8",

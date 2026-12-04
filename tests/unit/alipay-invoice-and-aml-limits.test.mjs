@@ -163,7 +163,13 @@ test("SNPay reconciliation accepts alipay_invoice with exact 5% site fee and <= 
 });
 
 test("UI & security source contracts: mobile dropdown pinned, admin dialog above drawer, AML undisclosed on recharge", () => {
-  const checkout = read("app/checkout/page.tsx");
+  const checkout = [
+    read("app/checkout/page.tsx"),
+    read("hooks/checkout/useCheckoutState.ts"),
+    read("components/checkout/checkout-helpers.ts"),
+    read("components/checkout/CheckoutPaymentMethodSelect.tsx"),
+    read("components/checkout/CheckoutDialogs.tsx"),
+  ].join("\n");
   assert.match(checkout, /if \(!paymentDropdownOpen \|\| isMobile\) return;/);
   assert.doesNotMatch(checkout, /document\.addEventListener\("touchstart", handlePointerDown\)/);
   assert.match(checkout, /alipay_invoice/);

@@ -52,7 +52,13 @@ test("[SEC-P2-7/8/9] JSON-LD escapes <, prod CSP drops unsafe-eval, readiness tr
 });
 
 test("[CROSS-PAGE] order resume, payment guards, order-success statuses, promotion settings, and catalog sync are consistent", () => {
-  const checkout = read("app/checkout/page.tsx");
+  const checkout = [
+    read("app/checkout/page.tsx"),
+    read("components/checkout/checkout-helpers.ts"),
+    read("components/checkout/checkout-detail-registry.tsx"),
+    read("components/checkout/CheckoutProductDetailCard.tsx"),
+    read("hooks/checkout/useCheckoutState.ts"),
+  ].join("\n");
   const detail = read("app/products/[id]/page.tsx");
   assert.doesNotMatch(checkout, /from "@\/components\/products\/details\/gift-card-brand-catalog"/);
   assert.doesNotMatch(detail, /from "@\/components\/products\/details\/gift-card-brand-catalog"/);

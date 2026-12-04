@@ -74,7 +74,13 @@ test("admin categories full-count fetch, two-line modal hint, centered icon, sha
   const apiRoute = file("app/api/admin/catalog/products/route.ts");
   const categoriesPage = file("app/admin/categories/page.tsx");
   const modal = file("components/checkout/LiquidGlassCheckoutModal.tsx");
-  const checkout = file("app/checkout/page.tsx");
+  const checkout = [
+    file("app/checkout/page.tsx"),
+    file("hooks/checkout/useCheckoutState.ts"),
+    file("components/checkout/CheckoutProductDetailCard.tsx"),
+    file("components/checkout/CheckoutPaymentMethodSelect.tsx"),
+    file("components/checkout/CheckoutPurchasePanel.tsx"),
+  ].join("\n");
   const sidebar = file("components/layout/PublicSidebar.tsx");
   const mobileMenu = file("components/layout/MobileMenu.tsx");
   const titleMgr = file("lib/navigation/document-title.ts");

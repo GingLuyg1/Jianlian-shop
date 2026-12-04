@@ -1,0 +1,1172 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { toast } from "sonner";
+import { safeProductReturnTo } from "@/lib/products/checkout-navigation";
+import { getPublicDeliveryLabel, getPublicStockDisplay } from "@/lib/products/delivery-and-stock";
+import { findCheckoutSkuOption, mergeCheckoutSkuOptions } from "@/lib/products/checkout-sku-options.mjs";
+import { usePublicAuthProfile } from "@/components/auth/AuthProfileProvider";
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
+import { createSafeUuid, safeSessionStorageGet, safeSessionStorageRemove, safeSessionStorageSet } from "@/lib/browser/safe-storage";
+import { pushModalDocumentTitle, setRouteDocumentTitle } from "@/lib/navigation/document-title";
+import { fetchWithTimeout } from "@/lib/network/fetch-with-timeout";
+import { fetchCurrentLegalDocuments } from "@/lib/legal/client-legal-cache";
+import { isMuseInviteBoostProduct } from "@/lib/products/detail-matchers";
+import {
+  expectedSiteFeeRateForChannel,
+  isOnlineCnyGrossOverLimit,
+  isOnlineFiatChannel,
+} from "@/lib/payments/online-payment-policy.mjs";
+import { useMobileStorefront } from "@/hooks/use-mobile-storefront";
+import { usePublicSettings } from "@/components/settings/SettingsProvider";
+import {
+  getErrorText,
+  getPublicProductDetail,
+  type PublicProductRow,
+  type PublicProductSkuRow,
+} from "@/lib/supabase/public-catalog";
+import {
+  getPaymentMethodOption,
+  type PaymentMethodCode,
+} from "@/lib/payments/payment-methods";
+import type { PaymentChannel, PaymentSubmitForm } from "@/lib/payments/channel-types";
+import { submitPaymentForm } from "@/lib/payments/submit-payment-form.mjs";
+import { useCheckoutModal } from "@/components/checkout/CheckoutModalContext";
+import type { Product } from "@/lib/types";
+import { ACCOUNT_BALANCE_UPDATED_EVENT } from "@/lib/account/balance-events";
+import { peekPublicProductPreview, peekPublicProductPreviewFromStorage } from "@/lib/catalog/public-product-preview";
+import { loadPublicRechargeChannels, peekPublicRechargeChannels } from "@/lib/catalog/public-recharge-channels";
+import { refreshPublicCategories } from "@/lib/catalog/public-category-snapshot";
+import {
+  classifyCheckoutOrderResponse,
+  classifyRetainedCheckoutOrder,
+  createCheckoutSubmissionGuard,
+  evaluateCheckoutBalance,
+  formatCnyFromCents,
+  getBalanceSubmissionBlockReason,
+  parseAccountAssetsBalance,
+  parseRetainedCheckoutOrder,
+} from "@/lib/checkout/balance-flow.mjs";
+import {
+  createCheckoutClientRequestId,
+  getPriceLabel,
+  isValidContactPhone,
+  mapCheckoutProduct,
+  ORDER_ENABLED_PAYMENT_METHODS,
+  REQUIRED_AGREEMENT_TYPES,
+  SKU_OPTIONS_BY_PRODUCT_ID,
+  type AppliedCoupon,
+  type BalanceLoadStatus,
+  type LegalDocument,
+  type PendingBalanceOrder,
+  type SkuOption,
+} from "@/components/checkout/checkout-helpers";
+import { preloadProductDetailChunk } from "@/components/checkout/checkout-detail-registry";
+
+export function useCheckoutState() {
+  const modalCtx = useCheckoutModal();
+  const isModal = Boolean(modalCtx?.isModal);
+  const { isMobile, previewWidth } = useMobileStorefront();
+  const [mobileOrderDrawerOpen, setMobileOrderDrawerOpen] = useState(false);
+  const [portalMounted, setPortalMounted] = useState(false);
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const { settings } = usePublicSettings();
+  const productId = isModal
+    ? (modalCtx?.productId ?? "")
+    : (searchParams.get("p") || searchParams.get("product") || "");
+  const requestedSkuId = isModal ? "" : (searchParams.get("sku") ?? "");
+
+  useEffect(() => {
+    setPortalMounted(true);
+  }, []);
+
+  useEffect(() => {
+    setMobileOrderDrawerOpen(false);
+  }, [productId]);
+
+  const [email, setEmail] = useState("");
+  const [museInviteCode, setMuseInviteCode] = useState("");
+  const [museInviteCodeTouched, setMuseInviteCodeTouched] = useState(false);
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [shippingRegion, setShippingRegion] = useState("");
+  const [shippingAddress, setShippingAddress] = useState("");
+  const [customerNote, setCustomerNote] = useState("");
+  const [quantity, setQuantity] = useState(() => {
+    const rawQty = Number(searchParams.get("qty") || searchParams.get("quantity") || 1);
+    return Number.isFinite(rawQty) && rawQty >= 1 ? Math.floor(rawQty) : 1;
+  });
+  const [quantityDraft, setQuantityDraft] = useState(() => {
+    const rawQty = Number(searchParams.get("qty") || searchParams.get("quantity") || 1);
+    return String(Number.isFinite(rawQty) && rawQty >= 1 ? Math.floor(rawQty) : 1);
+  });
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodCode>("alipay");
+  const [hasSelectedPaymentMethod, setHasSelectedPaymentMethod] = useState(true);
+  const userPickedPaymentRef = useRef(false);
+  const [balanceShortfallNotice, setBalanceShortfallNotice] = useState(false);
+  const [paymentChannels, setPaymentChannels] = useState<PaymentChannel[]>(() => peekPublicRechargeChannels() ?? []);
+  const [paymentDropdownOpen, setPaymentDropdownOpen] = useState(false);
+  const [confirmed, setConfirmed] = useState(true);
+  const [couponCode, setCouponCode] = useState(() => (searchParams.get("coupon") || "").trim().toUpperCase());
+  const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(null);
+  const [couponLoading, setCouponLoading] = useState(false);
+  const [couponError, setCouponError] = useState("");
+  const [termsOpen, setTermsOpen] = useState(false);
+  const [legalDocuments, setLegalDocuments] = useState<LegalDocument[]>([]);
+  const [legalLoading, setLegalLoading] = useState(true);
+  const [legalError, setLegalError] = useState("");
+  const { user: authUser, authReady: publicAuthReady, balance: publicAuthBalance } = usePublicAuthProfile();
+  const [selectedSkuId, setSelectedSkuId] = useState("");
+  const [productRow, setProductRow] = useState<PublicProductRow | null>(null);
+  const [productSkus, setProductSkus] = useState<PublicProductSkuRow[]>([]);
+  const [productLoading, setProductLoading] = useState(true);
+  const [detailReady, setDetailReady] = useState(false);
+  const [storedReturnTo, setStoredReturnTo] = useState<string | null>(null);
+  const [submitLoading, setSubmitLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [balanceStatus, setBalanceStatus] = useState<BalanceLoadStatus>("loading");
+  const [availableBalance, setAvailableBalance] = useState<number | null>(null);
+  const availableBalanceRef = useRef<number | null>(null);
+  availableBalanceRef.current = availableBalance;
+  const publicAuthBalanceRef = useRef<number>(publicAuthBalance);
+  publicAuthBalanceRef.current = publicAuthBalance;
+  const authUserId = authUser?.id ?? null;
+  const isGuestSession = isGuestAuthUser(authUser);
+  const isGuestUser = !authUser || isGuestSession;
+  const authUserEmail = !isGuestSession
+    ? (authUser?.email ?? null)
+    : (typeof authUser?.user_metadata?.contact_email === "string"
+        ? authUser.user_metadata.contact_email
+        : null);
+  const [balanceError, setBalanceError] = useState("");
+  const [balanceRequiresLogin, setBalanceRequiresLogin] = useState(false);
+  const [pendingBalanceOrder, setPendingBalanceOrder] = useState<PendingBalanceOrder | null>(null);
+  const [balanceDialogOpen, setBalanceDialogOpen] = useState(false);
+  const [amountLimitDialogOpen, setAmountLimitDialogOpen] = useState(false);
+  const [guestTurnstileEnabled, setGuestTurnstileEnabled] = useState(false);
+  const [guestTurnstileSiteKey, setGuestTurnstileSiteKey] = useState("");
+  const [guestTurnstileToken, setGuestTurnstileToken] = useState("");
+  const [guestTurnstileResetSignal, setGuestTurnstileResetSignal] = useState(0);
+  const needsGuestTurnstile =
+    publicAuthReady &&
+    !authUserId &&
+    paymentMethod !== "balance" &&
+    guestTurnstileEnabled &&
+    Boolean(guestTurnstileSiteKey);
+
+  useEffect(() => {
+    if (!publicAuthReady || authUserId) return;
+    let active = true;
+    void fetch("/api/auth/turnstile", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload: { turnstileEnabled?: boolean; turnstileSiteKey?: string } | null) => {
+        if (!active || !payload) return;
+        setGuestTurnstileEnabled(Boolean(payload.turnstileEnabled));
+        setGuestTurnstileSiteKey(String(payload.turnstileSiteKey ?? ""));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [publicAuthReady, authUserId]);
+  const paymentDropdownRef = useRef<HTMLDivElement | null>(null);
+  const clientRequestIdRef = useRef("");
+  const lastConfigFingerprintRef = useRef("");
+  const balanceRequestVersionRef = useRef(0);
+  const lastBalanceFetchAtRef = useRef(0);
+  const navigatingOutRef = useRef(false);
+  const submissionGuardRef = useRef(createCheckoutSubmissionGuard());
+
+  const checkoutSessionKey = useMemo(
+    () => `jianlian:checkout-balance:${productId || "unknown"}`,
+    [productId]
+  );
+
+  useEffect(() => {
+    setStoredReturnTo(safeProductReturnTo(safeSessionStorageGet("checkout_return_to")));
+    const cached = peekPublicProductPreview(productId);
+    if (cached) setProductRow((current) => current ?? cached);
+  }, [productId]);
+
+  useEffect(() => {
+    const onPageShow = () => {
+      if (navigatingOutRef.current) {
+        navigatingOutRef.current = false;
+        submissionGuardRef.current.finish();
+        setSubmitLoading(false);
+      }
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
+
+  const loadAccountBalance = useCallback(async (force = false) => {
+    if (publicAuthReady && (!authUserId || isGuestSession)) {
+      setAvailableBalance(null);
+      setBalanceStatus("error");
+      setBalanceRequiresLogin(true);
+      setBalanceError("余额支付需先登录；游客可直接选支付宝/微信/USDT下单");
+      return;
+    }
+    const now = Date.now();
+    if (!force && now - lastBalanceFetchAtRef.current < 15_000 && availableBalanceRef.current !== null) {
+      return;
+    }
+    lastBalanceFetchAtRef.current = now;
+    const requestVersion = balanceRequestVersionRef.current + 1;
+    balanceRequestVersionRef.current = requestVersion;
+    if (availableBalanceRef.current === null) {
+      setBalanceStatus("loading");
+    }
+    setBalanceError("");
+    setBalanceRequiresLogin(false);
+
+    try {
+      const response = await fetchWithTimeout("/api/account/assets?lite=1", { cache: "no-store" });
+      const payload = await response.json().catch(() => null) as unknown;
+      if (requestVersion !== balanceRequestVersionRef.current) return;
+      if (!response.ok) {
+        setAvailableBalance(null);
+        setBalanceStatus("error");
+        setBalanceRequiresLogin(response.status === 401);
+        setBalanceError(response.status === 401 ? "请先登录后查看账户余额" : "账户余额读取失败，请重新加载");
+        return;
+      }
+
+      const parsed = parseAccountAssetsBalance(payload);
+      const profileEmail =
+        payload && typeof payload === "object" && "profile" in payload && payload.profile && typeof payload.profile === "object" && "email" in payload.profile
+          ? String((payload.profile as { email?: unknown }).email ?? "").trim()
+          : "";
+      if (profileEmail) {
+        setEmail((current) => current.trim() ? current : profileEmail);
+      }
+      if (parsed.kind !== "ready") {
+        setAvailableBalance(null);
+        setBalanceStatus("error");
+        setBalanceError("账户余额暂时无法确认，请重新加载");
+        return;
+      }
+      setAvailableBalance(parsed.balance);
+      setBalanceStatus("ready");
+    } catch {
+      if (requestVersion !== balanceRequestVersionRef.current) return;
+      setAvailableBalance(null);
+      setBalanceStatus("error");
+      setBalanceRequiresLogin(false);
+      setBalanceError("账户余额读取失败，请重新加载");
+    }
+  }, [authUserId, isGuestSession, publicAuthReady]);
+
+  useEffect(() => {
+    if (!paymentDropdownOpen || isMobile) return;
+
+    function handlePointerDown(event: MouseEvent) {
+      const target = event.target;
+      if (target instanceof Node && !paymentDropdownRef.current?.contains(target)) {
+        setPaymentDropdownOpen(false);
+      }
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setPaymentDropdownOpen(false);
+    }
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [paymentDropdownOpen, isMobile]);
+
+  useEffect(() => {
+    let active = true;
+    clientRequestIdRef.current = createCheckoutClientRequestId();
+    setPendingBalanceOrder(null);
+    try {
+      const raw = safeSessionStorageGet(checkoutSessionKey);
+      const stored = raw ? parseRetainedCheckoutOrder(JSON.parse(raw)) : null;
+      if (!stored) return;
+      clientRequestIdRef.current = stored.requestId;
+      setPendingBalanceOrder(stored);
+      if (stored.skuId) setSelectedSkuId(stored.skuId);
+      if (stored.customerEmail) setEmail(stored.customerEmail);
+      setPaymentMethod("balance");
+
+      void (async () => {
+        try {
+          const response = await fetchWithTimeout(`/api/orders/${encodeURIComponent(stored.orderNo)}`, { cache: "no-store" });
+          const payload = await response.json().catch(() => null) as unknown;
+          if (!active || !response.ok) return;
+          const retained = classifyRetainedCheckoutOrder(payload, stored.orderNo);
+          if (retained.kind === "terminal") {
+            safeSessionStorageRemove(checkoutSessionKey);
+            setPendingBalanceOrder(null);
+            clientRequestIdRef.current = createCheckoutClientRequestId();
+            return;
+          }
+          if (retained.kind !== "payable") return;
+          const restoredOrder = { ...stored, customerEmail: retained.customerEmail ?? stored.customerEmail };
+          if (restoredOrder.customerEmail) setEmail(restoredOrder.customerEmail);
+          setPendingBalanceOrder(restoredOrder);
+          safeSessionStorageSet(checkoutSessionKey, JSON.stringify(restoredOrder));
+        } catch {
+          // Keep the retained order locked to its original request identity. A failed
+          // read must not create a replacement order or overwrite its contact data.
+        }
+      })();
+    } catch {
+      safeSessionStorageRemove(checkoutSessionKey);
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [checkoutSessionKey]);
+
+  useEffect(() => {
+    if (!publicAuthReady) return;
+    if (authUserEmail) {
+      setEmail((current) => (current.trim() ? current : authUserEmail));
+    }
+    if (!authUserId || isGuestSession) {
+      setAvailableBalance(null);
+      setBalanceStatus("error");
+      setBalanceRequiresLogin(true);
+      setBalanceError("余额支付需先登录；游客可直接选支付宝/微信/USDT下单");
+      return;
+    }
+    if (Number.isFinite(publicAuthBalanceRef.current)) {
+      setAvailableBalance((prev) => (prev === null ? publicAuthBalanceRef.current : prev));
+      setBalanceStatus("ready");
+    }
+    void loadAccountBalance(true);
+    const refreshBalanceOnFocus = () => void loadAccountBalance(false);
+    const refreshBalanceForce = () => void loadAccountBalance(true);
+    window.addEventListener("focus", refreshBalanceOnFocus);
+    window.addEventListener(ACCOUNT_BALANCE_UPDATED_EVENT, refreshBalanceForce);
+    return () => {
+      window.removeEventListener("focus", refreshBalanceOnFocus);
+      window.removeEventListener(ACCOUNT_BALANCE_UPDATED_EVENT, refreshBalanceForce);
+      balanceRequestVersionRef.current += 1;
+    };
+  }, [authUserEmail, authUserId, isGuestSession, loadAccountBalance, publicAuthReady]);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadProduct() {
+      const cachedPreview = peekPublicProductPreview(productId) || peekPublicProductPreviewFromStorage(productId);
+      setDetailReady(false);
+      setProductLoading(true);
+      setError("");
+      if (cachedPreview) {
+        setProductRow(cachedPreview);
+      }
+      setProductSkus([]);
+
+      try {
+        if (!productId.trim()) {
+          setProductRow(null);
+          setProductSkus([]);
+          setError("缺少商品参数，请返回商品列表重新选择。");
+          return;
+        }
+
+        const categoriesRead = refreshPublicCategories().catch(() => []);
+        const detail = await getPublicProductDetail(productId);
+        if (!active) return;
+        if (detail?.product) {
+          // 同步预加载对应详情子组件 chunk，避免弹窗先显示一次再二次闪出内联加载框
+          await Promise.race([
+            preloadProductDetailChunk(mapCheckoutProduct(detail.product)),
+            new Promise<void>((resolve) => window.setTimeout(resolve, 1200)),
+          ]);
+          if (!active) return;
+        }
+        setProductRow(detail?.product ?? null);
+        setProductSkus(detail?.skus ?? []);
+        setSelectedSkuId((current) => requestedSkuId || current);
+        // Breadcrumb enrichment cannot hold the validated product/form hostage.
+        void categoriesRead.then((categories) => {
+          if (!active || !detail?.product.category_id) return;
+          const path: string[] = [];
+          const visited = new Set<string>();
+          let category = categories.find((item) => item.id === detail.product.category_id);
+          while (category && !visited.has(category.id)) {
+            visited.add(category.id);
+            path.unshift(category.slug);
+            category = categories.find((item) => item.id === category?.parent_id);
+          }
+          if (path.length) {
+            setProductRow((current) => {
+              if (!current || current.id !== detail.product.id) return current;
+              if (current.metadata?.category_slug === path[0] && current.metadata?.category_path === path.join("/")) {
+                return current;
+              }
+              return { ...current, metadata: { ...current.metadata, category_slug: path[0], category_path: path.join("/") } };
+            });
+          }
+        });
+      } catch (loadError) {
+        if (!active) return;
+        setError(getErrorText(loadError, "商品读取失败，请返回商品列表重试"));
+        setProductRow(null);
+        setProductSkus([]);
+      } finally {
+        if (active) {
+          setProductLoading(false);
+          setDetailReady(true);
+        }
+      }
+    }
+
+    loadProduct();
+
+    return () => {
+      active = false;
+    };
+  }, [productId, requestedSkuId]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadLegalDocuments() {
+      setLegalLoading(true);
+      setLegalError("");
+      try {
+        const docs = await fetchCurrentLegalDocuments();
+        if (!active) return;
+        setLegalDocuments(docs as LegalDocument[]);
+      } catch (loadError) {
+        if (!active) return;
+        setLegalError(getErrorText(loadError, "协议读取失败，请稍后重试"));
+        setLegalDocuments([]);
+      } finally {
+        if (active) setLegalLoading(false);
+      }
+    }
+    void loadLegalDocuments();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const load = () => void loadPublicRechargeChannels()
+      .then((channels) => { if (active) setPaymentChannels(channels); })
+      .catch(() => { if (active) setPaymentChannels([]); });
+    const revalidate = () => { if (document.visibilityState === "visible") load(); };
+    load();
+    window.addEventListener("focus", revalidate);
+    document.addEventListener("visibilitychange", revalidate);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", revalidate);
+      document.removeEventListener("visibilitychange", revalidate);
+    };
+  }, []);
+
+  const product = useMemo(
+    () => {
+      if (!productRow) return null;
+      const normalizedPid = productId.toLowerCase();
+      const isMatched =
+        productRow.id === productId ||
+        productRow.slug === productId ||
+        (normalizedPid === "sim-001" && productRow.slug === "giffgaff-sim-blank") ||
+        (normalizedPid === "sim-002" && productRow.slug === "giffgaff-sim-5gbp") ||
+        (normalizedPid === "sim-003" && productRow.slug === "giffgaff-sim-active-15gbp");
+      return isMatched ? mapCheckoutProduct(productRow) : null;
+    },
+    [productRow, productId]
+  );
+
+  useEffect(() => {
+    if (typeof document === "undefined" || !product?.name) return;
+    const nextTitle = `${product.name} | Jianlian Shop`;
+    if (isModal) {
+      return pushModalDocumentTitle(nextTitle);
+    }
+    setRouteDocumentTitle(nextTitle);
+  }, [isModal, product?.name]);
+
+  const databaseSkuOptions: SkuOption[] = productSkus.map((sku) => ({
+    id: sku.id,
+    code: sku.sku_code,
+    label: sku.sku_title || sku.sku_code || sku.id,
+    rmb: Number(sku.price ?? productRow?.price ?? 0),
+    stock: Number(sku.stock ?? 0),
+    status: sku.status,
+    isDatabaseSku: true,
+  }));
+  const skuOptions = product
+    ? mergeCheckoutSkuOptions(
+        databaseSkuOptions,
+        SKU_OPTIONS_BY_PRODUCT_ID[product.id] ?? [],
+        { productHasSkus: productRow?.has_skus === true },
+      )
+    : [];
+  const selectedSku =
+    findCheckoutSkuOption(skuOptions, selectedSkuId) ??
+    skuOptions.find(
+      (sku) =>
+        sku.status === "active" &&
+        Number(sku.stock ?? 0) > 0 &&
+        productRow?.slug &&
+        String(sku.code ?? "").trim().toLowerCase() === productRow.slug.trim().toLowerCase()
+    ) ??
+    skuOptions.find((sku) => sku.status === "active" && Number(sku.stock ?? 0) > 0) ??
+    skuOptions[0];
+  const hasSku = skuOptions.length > 0;
+  const selectedDatabaseSkuId = selectedSku?.isDatabaseSku ? selectedSku.id : null;
+  const effectiveStock = selectedSku?.isCompatibilityPlaceholder
+    ? 0
+    : selectedSku?.isDatabaseSku
+      ? Number(selectedSku.stock ?? 0)
+      : Number(product?.stock ?? 0);
+
+  const isMuseBoostOrder = isMuseInviteBoostProduct(product);
+  const maxOrderQuantity = Math.max(
+    1,
+    Math.min(Math.max(effectiveStock || 1, 1), isMuseBoostOrder ? 30 : 999)
+  );
+
+  useEffect(() => {
+    setQuantity((current) => {
+      const clamped = Math.max(1, Math.min(maxOrderQuantity, current));
+      setQuantityDraft(String(clamped));
+      return clamped;
+    });
+  }, [maxOrderQuantity]);
+
+  const applyQuantityChange = useCallback(
+    (nextVal: number, notifyCap = false) => {
+      const safeInt = Number.isFinite(nextVal) ? Math.floor(nextVal) : 1;
+      if (notifyCap && isMuseBoostOrder && safeInt > 30) {
+        toast.warning("Muse 自动助力单笔上限 30 件，已自动调整为 30 件");
+      } else if (notifyCap && safeInt > maxOrderQuantity) {
+        toast.warning(`当前最多可购买 ${maxOrderQuantity} 件`);
+      }
+      const clamped = Math.max(1, Math.min(maxOrderQuantity, safeInt));
+      setQuantity(clamped);
+      setQuantityDraft(String(clamped));
+    },
+    [isMuseBoostOrder, maxOrderQuantity]
+  );
+  const requiredAgreementDocs = REQUIRED_AGREEMENT_TYPES.map((type) => legalDocuments.find((doc) => doc.document_type === type));
+  const agreementsReady = requiredAgreementDocs.every(Boolean);
+  const agreementPayload = requiredAgreementDocs.filter(Boolean).map((doc) => ({ document_type: doc!.document_type, document_version_id: doc!.id, content_hash: doc!.content_hash }));
+  const selectedDatabaseSkuRow = selectedDatabaseSkuId
+    ? productSkus.find((sku) => sku.id === selectedDatabaseSkuId) ?? null
+    : productSkus[0] ?? null;
+  const rawEffectiveDeliveryType = String(
+    selectedDatabaseSkuRow?.delivery_type || productRow?.delivery_type || ""
+  ).trim().toLowerCase();
+  const isExplicitNonShippingDelivery = ["automatic", "manual", "card", "account", "digital"].includes(rawEffectiveDeliveryType);
+  const isExplicitShippingDelivery = ["shipping", "physical"].includes(String(productRow?.delivery_type ?? "").trim().toLowerCase())
+    || ["shipping", "physical"].includes(rawEffectiveDeliveryType);
+  const isAutomaticDelivery = rawEffectiveDeliveryType === "automatic";
+  const isSimProduct = Boolean(
+    !isExplicitNonShippingDelivery &&
+    (
+      (product?.category && ["sim-cards", "sim", "phone-cards"].includes(String(product.category))) ||
+      (product?.slug &&
+        !product.slug.includes("virtual") &&
+        !product.slug.includes("gift") &&
+        !product.slug.includes("topup") &&
+        (product.slug.includes("sim") || product.slug.includes("mobile") || product.slug.includes("giffgaff") || product.slug.includes("lucky2") || product.slug.includes("t-mobile") || product.slug.includes("one-nz") || product.slug.includes("haha") || product.slug.includes("european"))) ||
+      (product?.name && (product.name.toLowerCase().includes("sim") || product.name.toLowerCase().includes("mobile")))
+    )
+  );
+  const isShippingProduct = isExplicitShippingDelivery || (!isExplicitNonShippingDelivery && isSimProduct);
+  const effectiveDeliveryLabel = getPublicDeliveryLabel(
+    rawEffectiveDeliveryType,
+    productRow?.metadata ?? product?.metadata
+  );
+  const effectiveStockDisplay = getPublicStockDisplay(effectiveStock, {
+    deliveryType: rawEffectiveDeliveryType,
+    metadata: productRow?.metadata ?? product?.metadata,
+  });
+  const displayProduct = useMemo(
+    (): Product | null =>
+      product
+        ? {
+            ...product,
+            deliveryLabel: effectiveDeliveryLabel,
+            stock: effectiveStock,
+            stockLabel: effectiveStockDisplay.label,
+            stockStatus:
+              effectiveStockDisplay.code === "out"
+                ? "out-of-stock"
+                : effectiveStockDisplay.code === "tight"
+                  ? "low-stock"
+                  : "in-stock",
+          }
+        : null,
+    [product, effectiveDeliveryLabel, effectiveStock, effectiveStockDisplay]
+  );
+  const selectedPaymentChannel = paymentChannels.find((channel) =>
+    getPaymentMethodOption(paymentMethod)?.channelCodes.includes(channel.code)) ?? null;
+  const selectedPaymentUnavailable = !ORDER_ENABLED_PAYMENT_METHODS.has(paymentMethod)
+    || (paymentMethod !== "balance" && selectedPaymentChannel?.enabled !== true);
+  const isPurchasable = !productLoading && Boolean(product) && productRow?.status === "active" && (!hasSku || Boolean(selectedSku)) && (!selectedSku?.status || selectedSku.status === "active") && effectiveStock > 0;
+  const unavailableMessage =
+    productRow?.status === "sold_out" || effectiveStock <= 0
+      ? "该商品已售罄"
+      : productRow?.status && productRow.status !== "active"
+        ? "该商品目前不可购买"
+        : "";
+  const unitPrice = product ? (hasSku ? selectedSku?.rmb ?? product.price : product.price) : 0;
+  const orderAmount = unitPrice * quantity;
+  const effectiveOrderAmount = appliedCoupon ? appliedCoupon.finalAmount : orderAmount;
+  const paymentMaximum = selectedPaymentChannel?.maximumAmount;
+  const paymentOverLimit = isOnlineFiatChannel(paymentMethod)
+    ? isOnlineCnyGrossOverLimit(
+        effectiveOrderAmount,
+        selectedPaymentChannel?.feeRate ?? expectedSiteFeeRateForChannel(paymentMethod)
+      )
+    : selectedPaymentChannel?.currency === "CNY"
+      && typeof paymentMaximum === "number"
+      && Number.isFinite(paymentMaximum)
+      && effectiveOrderAmount > paymentMaximum;
+  const priceLabel = product ? getPriceLabel(product, selectedSku) : "";
+  const balanceSummary = useMemo(
+    () => evaluateCheckoutBalance(effectiveOrderAmount, availableBalance),
+    [availableBalance, effectiveOrderAmount]
+  );
+
+  const pickDefaultThirdPartyMethod = useCallback((): PaymentMethodCode => {
+    const preference: PaymentMethodCode[] = ["wechat_pay", "alipay", "usdt_bep20", "usdt_trc20"];
+    for (const code of preference) {
+      if (!ORDER_ENABLED_PAYMENT_METHODS.has(code)) continue;
+      const option = getPaymentMethodOption(code);
+      if (option && paymentChannels.some((ch) => option.channelCodes.includes(ch.code) && ch.enabled)) {
+        return code;
+      }
+    }
+    return "alipay";
+  }, [paymentChannels]);
+
+  useEffect(() => {
+    if (userPickedPaymentRef.current || pendingBalanceOrder) return;
+    if (!publicAuthReady) return;
+
+    if (isGuestUser) {
+      const nextThirdParty = pickDefaultThirdPartyMethod();
+      setPaymentMethod(nextThirdParty);
+      setHasSelectedPaymentMethod(true);
+      setBalanceShortfallNotice(false);
+      return;
+    }
+
+    if (balanceStatus === "ready" && balanceSummary.kind === "ready") {
+      if (balanceSummary.sufficient) {
+        setPaymentMethod("balance");
+        setHasSelectedPaymentMethod(true);
+        setBalanceShortfallNotice(false);
+      } else {
+        const nextThirdParty = pickDefaultThirdPartyMethod();
+        setPaymentMethod(nextThirdParty);
+        setHasSelectedPaymentMethod(true);
+        setBalanceShortfallNotice(true);
+      }
+    }
+  }, [
+    balanceStatus,
+    balanceSummary,
+    isGuestUser,
+    pendingBalanceOrder,
+    pickDefaultThirdPartyMethod,
+    publicAuthReady,
+  ]);
+
+  useEffect(() => {
+    setAppliedCoupon(null);
+    setCouponError("");
+  }, [productId, selectedSku?.id, quantity]);
+
+  const handleApplyCoupon = async () => {
+    const trimmed = couponCode.trim().toUpperCase();
+    if (!trimmed) {
+      setCouponError("请输入优惠券码");
+      return;
+    }
+    if (orderAmount <= 0) return;
+    setCouponLoading(true);
+    setCouponError("");
+    try {
+      const response = await fetchWithTimeout("/api/coupons/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: trimmed, orderAmount }),
+      });
+      const payload = (await response.json().catch(() => null)) as {
+        valid?: boolean;
+        error?: string;
+        coupon?: { code: string; name: string; appliedDiscount: number; finalAmount: number };
+      } | null;
+      if (!response.ok || !payload?.valid || !payload.coupon) {
+        setAppliedCoupon(null);
+        setCouponError(payload?.error || "优惠券不可用");
+        return;
+      }
+      setCouponCode(payload.coupon.code);
+      setAppliedCoupon(payload.coupon);
+      setCouponError("");
+      toast.success(`已使用优惠券，立减 ¥${payload.coupon.appliedDiscount.toFixed(2)}`);
+    } catch {
+      setAppliedCoupon(null);
+      setCouponError("优惠券校验失败，请稍后重试");
+    } finally {
+      setCouponLoading(false);
+    }
+  };
+  const balanceSubmissionBlockReason = hasSelectedPaymentMethod
+    ? getBalanceSubmissionBlockReason({
+        paymentMethod,
+        balanceStatus,
+        balanceSummary,
+      })
+    : null;
+  const orderConfigurationLocked = productLoading || submitLoading || Boolean(pendingBalanceOrder);
+  const submitButtonLabel = submitLoading
+    ? "正在提交订单..."
+    : pendingBalanceOrder
+      ? "继续支付原订单"
+      : !isPurchasable
+        ? "暂无库存"
+        : !hasSelectedPaymentMethod
+          ? "提交订单"
+          : balanceSubmissionBlockReason === "BALANCE_INSUFFICIENT"
+            ? "余额不足"
+            : balanceSubmissionBlockReason === "BALANCE_LOADING"
+              ? "正在核对余额..."
+              : balanceSubmissionBlockReason
+                ? "余额未确认"
+                : "提交订单";
+  const amountLabel = useMemo(() => {
+    if (!product) return "";
+    return `¥${effectiveOrderAmount.toFixed(2)}`;
+  }, [effectiveOrderAmount, product]);
+  const currentCheckoutUrl = useMemo(() => {
+    const params = new URLSearchParams();
+    params.set("product", productId);
+    const originalReturnTo = isModal ? (modalCtx?.returnTo ?? null) : searchParams.get("returnTo");
+    if (originalReturnTo) params.set("returnTo", originalReturnTo);
+    if (selectedSku?.id) params.set("sku", selectedSku.id);
+    if (quantity > 1) params.set("qty", String(quantity));
+    const activeCoupon = appliedCoupon?.code || couponCode.trim().toUpperCase();
+    if (activeCoupon) params.set("coupon", activeCoupon);
+    return `/checkout?${params.toString()}`;
+  }, [appliedCoupon?.code, couponCode, isModal, modalCtx?.returnTo, productId, quantity, searchParams, selectedSku?.id]);
+  const rechargeReturnTo = useMemo(() => {
+    const shortfallAmount =
+      balanceSummary.kind === "ready" && balanceSummary.shortfallCents > 0
+        ? formatCnyFromCents(balanceSummary.shortfallCents)
+        : effectiveOrderAmount > 0
+          ? effectiveOrderAmount.toFixed(2)
+          : "";
+    return `/products/account-recharge?returnTo=${encodeURIComponent(currentCheckoutUrl)}${
+      shortfallAmount ? `&amount=${encodeURIComponent(shortfallAmount)}` : ""
+    }`;
+  }, [balanceSummary, currentCheckoutUrl, effectiveOrderAmount]);
+
+  const modalBackdropLocked = submitLoading || Boolean(pendingBalanceOrder);
+  useEffect(() => {
+    if (!isModal || !modalCtx?.onLockBackdropChange) return;
+    modalCtx.onLockBackdropChange(modalBackdropLocked);
+  }, [isModal, modalBackdropLocked, modalCtx]);
+
+  const handleSelectPaymentMethod = (nextMethod: PaymentMethodCode) => {
+    userPickedPaymentRef.current = true;
+    setHasSelectedPaymentMethod(true);
+    setPaymentMethod(nextMethod);
+    if (nextMethod === "balance") {
+      void loadAccountBalance(false);
+    }
+    if (pendingBalanceOrder && nextMethod !== "balance") {
+      window.sessionStorage.removeItem(checkoutSessionKey);
+      setPendingBalanceOrder(null);
+      clientRequestIdRef.current = createCheckoutClientRequestId();
+    }
+  };
+
+  const handleSubmit = async () => {
+    if (productLoading) return;
+    if (!productRow || !product || submitLoading || submissionGuardRef.current.isActive()) return;
+
+    if (hasSku && !selectedSku) {
+      toast.warning("请选择 SKU");
+      return;
+    }
+
+    if (!isPurchasable) {
+      toast.error("该商品暂无库存");
+      return;
+    }
+
+    if (!hasSelectedPaymentMethod && !pendingBalanceOrder) {
+      toast.warning("请先选择支付方式");
+      setPaymentDropdownOpen(true);
+      return;
+    }
+
+    if (legalLoading || legalError || !agreementsReady) {
+      toast.error(legalError || "协议版本未准备好，请刷新后重试");
+      return;
+    }
+
+    if (!confirmed) {
+      toast.warning("请先阅读并确认订单协议");
+      return;
+    }
+
+    if (selectedPaymentUnavailable) {
+      toast.warning("该支付方式暂未开放，请选择余额支付。");
+      return;
+    }
+
+    if (paymentOverLimit) {
+      setAmountLimitDialogOpen(true);
+      return;
+    }
+
+    if (balanceSubmissionBlockReason) {
+      if (balanceSubmissionBlockReason === "BALANCE_INSUFFICIENT" && balanceSummary.kind === "ready") {
+        setBalanceDialogOpen(true);
+      } else if (balanceSubmissionBlockReason === "BALANCE_LOADING") {
+        toast.info("正在读取账户余额，请稍候");
+      } else {
+        toast.error(balanceError || "账户余额暂时无法确认，请重新加载");
+      }
+      return;
+    }
+
+    if (!email.trim()) {
+      toast.warning("请填写联系邮箱");
+      return;
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      toast.warning("请填写有效的联系邮箱");
+      return;
+    }
+
+    const requiresMuseInviteCode = isMuseInviteBoostProduct(product);
+    const cleanedMuseCode = museInviteCode.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+    if (requiresMuseInviteCode && cleanedMuseCode.length !== 6) {
+      setMuseInviteCodeTouched(true);
+      toast.warning("请填写完整的 6 位 Muse 邀请码");
+      return;
+    }
+    if (requiresMuseInviteCode && quantity > 30) {
+      applyQuantityChange(30, true);
+      return;
+    }
+
+    if (isGuestUser && paymentMethod === "balance") {
+      toast.warning("余额支付需先登录；游客可直接选择支付宝 / 微信支付 / USDT 下单");
+      return;
+    }
+
+    if (isShippingProduct && (!customerName.trim() || !customerPhone.trim() || !shippingRegion.trim() || !shippingAddress.trim())) {
+      toast.warning("请完整填写收件人、联系电话、省市区和详细地址");
+      return;
+    }
+
+    if (isShippingProduct && !isValidContactPhone(customerPhone)) {
+      toast.warning("请输入有效的联系电话");
+      return;
+    }
+
+    if (needsGuestTurnstile && !guestTurnstileToken) {
+      toast.warning("请先完成下方 Cloudflare 安全验证后再提交订单");
+      return;
+    }
+
+    if (!submissionGuardRef.current.tryStart()) return;
+    setSubmitLoading(true);
+
+    try {
+      if (!authUserId && paymentMethod !== "balance") {
+        const guestRes = await fetchWithTimeout("/api/auth/guest-session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: email.trim(),
+            turnstileToken: guestTurnstileToken || undefined,
+          }),
+        });
+        const guestPayload = (await guestRes.json().catch(() => null)) as { error?: string } | null;
+        if (!guestRes.ok) {
+          if (needsGuestTurnstile) {
+            setGuestTurnstileToken("");
+            setGuestTurnstileResetSignal((v) => v + 1);
+          }
+          throw new Error(guestPayload?.error || "游客下单通道初始化失败，请稍后重试或登录购买");
+        }
+      }
+      const activeCouponCode = appliedCoupon?.code ?? (couponCode.trim() ? couponCode.trim().toUpperCase() : "");
+      const configFingerprint = `${productRow.id}:${selectedDatabaseSkuId ?? ""}:${quantity}:${paymentMethod}:${activeCouponCode}`;
+      if (!pendingBalanceOrder && lastConfigFingerprintRef.current && lastConfigFingerprintRef.current !== configFingerprint) {
+        clientRequestIdRef.current = createCheckoutClientRequestId();
+      }
+      lastConfigFingerprintRef.current = configFingerprint;
+      if (!clientRequestIdRef.current) {
+        clientRequestIdRef.current = createSafeUuid();
+      }
+      safeSessionStorageSet(
+        checkoutSessionKey,
+        JSON.stringify({
+          requestId: clientRequestIdRef.current,
+          orderNo: pendingBalanceOrder?.orderNo ?? null,
+          customerEmail: (pendingBalanceOrder?.customerEmail ?? email.trim()) || null,
+          skuId: pendingBalanceOrder?.skuId ?? selectedDatabaseSkuId,
+        })
+      );
+
+      const response = await fetchWithTimeout("/api/orders", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          product_id: productRow.id,
+          quantity,
+          sku_id: selectedDatabaseSkuId,
+          payment_method: paymentMethod,
+          ...(activeCouponCode ? { coupon_code: activeCouponCode } : {}),
+          client_request_id: clientRequestIdRef.current,
+          customer_email: email,
+          customer_name: customerName,
+          ...(isShippingProduct ? { customer_phone: customerPhone.trim() } : {}),
+          shipping_address: isShippingProduct
+            ? {
+                recipient: customerName.trim(),
+                phone: customerPhone.trim(),
+                region: shippingRegion.trim(),
+                address: shippingAddress.trim(),
+              }
+            : null,
+          agreement_version_ids: agreementPayload,
+          agreements: agreementPayload,
+          customer_note: [
+            hasSku ? `SKU：${selectedSku.label}` : "",
+            requiresMuseInviteCode ? `Muse 邀请码：${cleanedMuseCode}` : "",
+            isShippingProduct
+              ? `收货地址：${shippingRegion.trim() === shippingAddress.trim() ? shippingAddress.trim() : `${shippingRegion.trim()} ${shippingAddress.trim()}`.trim()}`
+              : "",
+            customerNote,
+          ]
+            .filter(Boolean)
+            .join("\n"),
+        }),
+      });
+
+      const result = (await response.json().catch(() => null)) as
+        | {
+            order?: { order_no?: string };
+            order_no?: string | null;
+            error?: string;
+            code?: string;
+            request_id?: string;
+            warning_code?: string;
+            paymentSession?: { paymentType?: string; paymentUrl?: string; submitForm?: PaymentSubmitForm };
+          }
+        | null;
+
+      const orderNo = result?.order?.order_no ?? result?.order_no ?? null;
+      const responseClassification = classifyCheckoutOrderResponse(response.status, result);
+
+      if (!response.ok) {
+        const message = result?.error ?? "订单创建失败，请稍后重试";
+        if (response.status === 401) {
+          navigatingOutRef.current = true;
+          router.push(`/login?redirect=${encodeURIComponent(currentCheckoutUrl)}`);
+          return;
+        }
+        if (responseClassification.kind === "balance_insufficient_existing_order") {
+          const requestId = responseClassification.requestId ?? clientRequestIdRef.current;
+          const existingOrder = {
+            orderNo: responseClassification.orderNo,
+            requestId,
+            customerEmail: email.trim() || null,
+            skuId: selectedDatabaseSkuId,
+          };
+          clientRequestIdRef.current = requestId;
+          setPendingBalanceOrder(existingOrder);
+          setPaymentDropdownOpen(false);
+          setPaymentMethod("balance");
+          safeSessionStorageSet(checkoutSessionKey, JSON.stringify(existingOrder));
+          setBalanceDialogOpen(true);
+          void loadAccountBalance(true);
+          return;
+        }
+        if (responseClassification.kind === "existing_order_payment_error" && paymentMethod === "balance") {
+          const requestId = responseClassification.requestId ?? clientRequestIdRef.current;
+          const existingOrder = {
+            orderNo: responseClassification.orderNo,
+            requestId,
+            customerEmail: email.trim() || null,
+            skuId: selectedDatabaseSkuId,
+          };
+          clientRequestIdRef.current = requestId;
+          setPendingBalanceOrder(existingOrder);
+          setPaymentDropdownOpen(false);
+          setPaymentMethod("balance");
+          safeSessionStorageSet(checkoutSessionKey, JSON.stringify(existingOrder));
+          toast.error(message);
+          return;
+        }
+        // Once the API confirms an order number, the idempotent order exists.
+        // Continue with that order instead of inviting a second submission.
+        if (orderNo) {
+          navigatingOutRef.current = true;
+          router.push(`/payment?order=${encodeURIComponent(orderNo)}`);
+          safeSessionStorageRemove(checkoutSessionKey);
+          setPendingBalanceOrder(null);
+          return;
+        }
+        throw new Error(message);
+      }
+
+      if (!orderNo) throw new Error("订单创建失败，请稍后重试");
+
+      safeSessionStorageRemove(checkoutSessionKey);
+      setPendingBalanceOrder(null);
+      navigatingOutRef.current = true;
+      if (result?.paymentSession?.submitForm
+        && submitPaymentForm(result.paymentSession.submitForm)) return;
+      if (
+        result?.paymentSession?.paymentType === "redirect"
+        && result.paymentSession.paymentUrl
+      ) {
+        window.location.assign(result.paymentSession.paymentUrl);
+        return;
+      }
+      router.push(`/payment?order=${encodeURIComponent(orderNo)}`);
+    } catch (submitError) {
+      navigatingOutRef.current = false;
+      const submitMessage =
+        submitError instanceof Error && submitError.message.trim()
+          ? submitError.message.trim()
+          : getErrorText(submitError, "订单创建失败，请稍后重试");
+      toast.error(submitMessage);
+    } finally {
+      if (!navigatingOutRef.current) {
+        submissionGuardRef.current.finish();
+        setSubmitLoading(false);
+      }
+    }
+  };
+
+  return {
+    modalCtx,
+    isModal,
+    isMobile,
+    previewWidth,
+    mobileOrderDrawerOpen,
+    setMobileOrderDrawerOpen,
+    portalMounted,
+    searchParams,
+    router,
+    settings,
+    email,
+    setEmail,
+    museInviteCode,
+    setMuseInviteCode,
+    museInviteCodeTouched,
+    setMuseInviteCodeTouched,
+    customerName,
+    setCustomerName,
+    customerPhone,
+    setCustomerPhone,
+    shippingRegion,
+    setShippingRegion,
+    shippingAddress,
+    setShippingAddress,
+    customerNote,
+    setCustomerNote,
+    quantity,
+    setQuantity,
+    quantityDraft,
+    setQuantityDraft,
+    paymentMethod,
+    setPaymentMethod,
+    balanceShortfallNotice,
+    paymentChannels,
+    paymentDropdownOpen,
+    setPaymentDropdownOpen,
+    paymentDropdownRef,
+    confirmed,
+    setConfirmed,
+    couponCode,
+    setCouponCode,
+    appliedCoupon,
+    setAppliedCoupon,
+    couponLoading,
+    couponError,
+    setCouponError,
+    termsOpen,
+    setTermsOpen,
+    legalDocuments,
+    legalLoading,
+    legalError,
+    setSelectedSkuId,
+    productRow,
+    productLoading,
+    detailReady,
+    storedReturnTo,
+    submitLoading,
+    error,
+    balanceStatus,
+    availableBalance,
+    isGuestUser,
+    balanceError,
+    balanceRequiresLogin,
+    pendingBalanceOrder,
+    balanceDialogOpen,
+    setBalanceDialogOpen,
+    amountLimitDialogOpen,
+    setAmountLimitDialogOpen,
+    guestTurnstileSiteKey,
+    guestTurnstileToken,
+    setGuestTurnstileToken,
+    guestTurnstileResetSignal,
+    setGuestTurnstileResetSignal,
+    needsGuestTurnstile,
+    loadAccountBalance,
+    product,
+    skuOptions,
+    selectedSku,
+    hasSku,
+    isMuseBoostOrder,
+    maxOrderQuantity,
+    applyQuantityChange,
+    isAutomaticDelivery,
+    isShippingProduct,
+    displayProduct,
+    selectedPaymentChannel,
+    selectedPaymentUnavailable,
+    unavailableMessage,
+    orderAmount,
+    effectiveOrderAmount,
+    priceLabel,
+    balanceSummary,
+    handleApplyCoupon,
+    balanceSubmissionBlockReason,
+    orderConfigurationLocked,
+    submitButtonLabel,
+    amountLabel,
+    currentCheckoutUrl,
+    rechargeReturnTo,
+    handleSelectPaymentMethod,
+    handleSubmit,
+  };
+}
+
+export type CheckoutState = ReturnType<typeof useCheckoutState>;

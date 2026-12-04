@@ -10,7 +10,12 @@ import {
 const migration = readFileSync(new URL("../../supabase/migrations/20260809120000_account_recharge_usdt_cny_v1.sql", import.meta.url), "utf8");
 const rechargeRoute = readFileSync(new URL("../../app/api/recharges/route.ts", import.meta.url), "utf8");
 const reviewService = readFileSync(new URL("../../lib/recharges/review-service.ts", import.meta.url), "utf8");
-const checkout = readFileSync(new URL("../../app/checkout/page.tsx", import.meta.url), "utf8");
+const checkout = [
+  readFileSync(new URL("../../app/checkout/page.tsx", import.meta.url), "utf8"),
+  readFileSync(new URL("../../hooks/checkout/useCheckoutState.ts", import.meta.url), "utf8"),
+  readFileSync(new URL("../../components/checkout/CheckoutPurchasePanel.tsx", import.meta.url), "utf8"),
+  readFileSync(new URL("../../components/checkout/CheckoutDialogs.tsx", import.meta.url), "utf8"),
+].join("\n");
 
 test("underpayment and overpayment credit the actual received USDT", () => {
   assert.equal(calculateExpectedUsdtAmount("100", "6.7"), "14.9254");

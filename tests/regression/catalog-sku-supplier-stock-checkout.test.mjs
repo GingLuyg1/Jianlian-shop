@@ -57,9 +57,15 @@ test("stock sync preserves snapshots and never performs supplier purchase", () =
 });
 
 test("checkout prioritizes database SKU above email and disables unavailable variants", () => {
-  const checkout = file("app/checkout/page.tsx");
-  const selector = checkout.indexOf("<SkuSelector");
-  const email = checkout.indexOf("联系邮箱", selector);
+  const purchasePanel = file("components/checkout/CheckoutPurchasePanel.tsx");
+  const checkout = [
+    file("app/checkout/page.tsx"),
+    file("hooks/checkout/useCheckoutState.ts"),
+    purchasePanel,
+    file("components/checkout/CheckoutProductWidgets.tsx"),
+  ].join("\n");
+  const selector = purchasePanel.indexOf("<SkuSelector");
+  const email = purchasePanel.indexOf("联系邮箱", selector);
   assert.ok(selector > 0 && selector < email);
   assert.match(checkout, /mergeCheckoutSkuOptions\(\s*databaseSkuOptions/);
   assert.match(checkout, /productHasSkus: productRow\?\.has_skus === true/);
@@ -80,7 +86,12 @@ test("public catalog preserves the has_skus migration boundary without exposing 
 });
 
 test("legacy balance summary is removed and insufficient balance uses retained-order dialog", () => {
-  const checkout = file("app/checkout/page.tsx");
+  const checkout = [
+    file("app/checkout/page.tsx"),
+    file("hooks/checkout/useCheckoutState.ts"),
+    file("components/checkout/CheckoutPurchasePanel.tsx"),
+    file("components/checkout/CheckoutDialogs.tsx"),
+  ].join("\n");
   assert.doesNotMatch(checkout, /className="space-y-2 rounded-xl border border\[#ead9cc\]/);
   assert.match(checkout, /<Dialog open=\{balanceDialogOpen\}/);
   assert.match(checkout, /账户余额不足/);

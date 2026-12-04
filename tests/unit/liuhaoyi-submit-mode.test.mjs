@@ -133,7 +133,10 @@ test("submit strategy is server-only, opt-in, session-pinned and preserves mapi 
   const provider = source("lib/payments/providers/liuhaoyi.ts");
   const service = source("lib/payments/payment-session-service.ts");
   const rechargeUi = source("components/account/AccountRechargeContent.tsx");
-  const checkout = source("app/checkout/page.tsx");
+  const checkout = [
+    source("app/checkout/page.tsx"),
+    source("hooks/checkout/useCheckoutState.ts"),
+  ].join("\n");
   const paymentPage = source("app/payment/page.tsx");
   assert.match(provider, /LIUHAOYI_CHECKOUT_MODE \?\? "mapi"/);
   assert.match(provider, /if \(config\.checkoutMode === "submit"\)/);

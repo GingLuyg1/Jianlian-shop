@@ -64,6 +64,9 @@ test("Mobile layout removes stale --mobile-zoom division leftover after switchin
     "app/globals.css",
     "components/layout/PublicLayout.tsx",
     "app/checkout/page.tsx",
+    "hooks/checkout/useCheckoutState.ts",
+    "components/checkout/CheckoutPurchasePanel.tsx",
+    "components/checkout/CheckoutMobileDrawer.tsx",
     "app/products/[id]/page.tsx",
     "components/checkout/LiquidGlassCheckoutModal.module.css",
   ];
