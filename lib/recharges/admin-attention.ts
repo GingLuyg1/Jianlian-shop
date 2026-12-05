@@ -1,6 +1,6 @@
 const ACTIVE_REVIEW_STATUSES = new Set(["submitted", "reviewing", "approved", "failed"]);
 const COMPLETED_RECHARGE_STATUSES = new Set(["paid", "succeeded"]);
-const ROUTINE_EXPIRY_SUMMARY = /^(充值订单已过期|支付已过期|已超时过期)$/;
+const ROUTINE_EXPIRY_SUMMARY = /^(充值订单已过期|支付已过期|已超时过期|支付已超时自动过期|充值已超时自动过期)$/;
 
 function hasText(value: unknown) {
   return typeof value === "string" && value.trim().length > 0;

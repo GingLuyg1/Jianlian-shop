@@ -403,7 +403,7 @@ export default function AdminPaymentRecordsPage({ mode }: Props) {
             <Button variant="outline" size="sm" className="h-11 sm:h-9" onClick={resetFilters}>重置</Button>
           </>}
         />
-        {error ? <div className="min-h-0 flex-1 p-4"><AdminErrorState description={error} onRetry={loadPayments} /></div> : loading ? <AdminTableSkeleton rows={8} /> : <AdminTableViewport><PaymentTable isRechargePage={isRechargePage} payments={payments} copyText={copyText} loadDetail={loadDetail} hasFilters={hasFilters} /></AdminTableViewport>}
+        {error ? <div className="min-h-0 flex-1 p-4"><AdminErrorState description={error} onRetry={loadPayments} /></div> : loading ? <AdminTableSkeleton rows={8} /> : <AdminTableViewport><PaymentTable isRechargePage={isRechargePage} isReviewTab={isRechargePage && view === "review"} payments={payments} copyText={copyText} loadDetail={loadDetail} hasFilters={hasFilters} /></AdminTableViewport>}
         <AdminListPagination summary={`共 ${count} 条记录，每页 ${PAGE_SIZE} 条`} page={page} totalPages={totalPages} loading={loading} onPrevious={() => setPage((value) => Math.max(1, value - 1))} onNext={() => setPage((value) => Math.min(totalPages, value + 1))} /></>}
       </AdminListSurface>
       {selected ? <PaymentDrawer isRechargePage={isRechargePage} selected={selected} detail={detail} callbacks={callbacks} callbackError={callbackError} chainPayment={chainPayment} chainPaymentError={chainPaymentError} overpaymentWallet={overpaymentWallet} detailLoading={detailLoading} detailError={detailError} onClose={() => setSelected(null)} onRetry={() => loadDetail(selected)} onChanged={async () => { await loadPayments(); await loadDetail(selected); }} copyText={copyText} /> : null}
@@ -411,7 +411,7 @@ export default function AdminPaymentRecordsPage({ mode }: Props) {
   );
 }
 
-function PaymentTable({ isRechargePage, payments, copyText, loadDetail, hasFilters }: { isRechargePage: boolean; payments: AdminPaymentRecord[]; copyText: (value: string | null | undefined) => void; loadDetail: (payment: AdminPaymentRecord) => void; hasFilters: boolean }) {
+function PaymentTable({ isRechargePage, isReviewTab, payments, copyText, loadDetail, hasFilters }: { isRechargePage: boolean; isReviewTab?: boolean; payments: AdminPaymentRecord[]; copyText: (value: string | null | undefined) => void; loadDetail: (payment: AdminPaymentRecord) => void; hasFilters: boolean }) {
   const colSpan = isRechargePage ? 9 : 11;
   return (
     <table className="w-full min-w-[1000px] table-fixed text-sm">
@@ -477,7 +477,10 @@ function PaymentTable({ isRechargePage, payments, copyText, loadDetail, hasFilte
             <Td><AdminStatusBadge tone={paymentStatusTone(payment.status)}>{getUnifiedPaymentStatusLabel(payment.status)}</AdminStatusBadge></Td>
             <Td>{formatDate(payment.created_at)}</Td>
             <Td className="sticky right-0 bg-white text-right shadow-[-6px_0_10px_-6px_rgba(0,0,0,0.08)]">
-              {isRechargePage && ["submitted", "reviewing", "approved", "failed"].includes(payment.raw_status ?? payment.status) ? (
+              {isRechargePage && (
+                ["submitted", "reviewing", "approved", "failed"].includes(payment.raw_status ?? payment.status) ||
+                ((payment.raw_status ?? payment.status) === "expired" && Boolean(payment.exception_type))
+              ) ? (
                 <Button variant="outline" className="min-h-11 border-orange-200 bg-orange-50/70 text-orange-700 hover:bg-orange-100 hover:text-orange-800 sm:min-h-9" size="sm" onClick={() => loadDetail(payment)}>
                   去审核
                 </Button>
@@ -489,7 +492,7 @@ function PaymentTable({ isRechargePage, payments, copyText, loadDetail, hasFilte
             </Td>
           </tr>
         )) : (
-          <tr><td colSpan={colSpan} className="h-[360px] px-4"><AdminEmptyState title={hasFilters ? (isRechargePage ? "没有符合条件的充值记录" : "没有符合条件的支付记录") : (isRechargePage ? "暂无充值记录" : "暂无支付记录")} description={hasFilters ? "请调整筛选条件后再试。" : "有新记录后会显示在这里。"} className="min-h-full" /></td></tr>
+          <tr><td colSpan={colSpan} className="h-[360px] px-4"><AdminEmptyState title={isReviewTab ? "暂无待人工审核的充值记录" : hasFilters ? (isRechargePage ? "没有符合条件的充值记录" : "没有符合条件的支付记录") : (isRechargePage ? "暂无充值记录" : "暂无支付记录")} description={isReviewTab ? "用户提交人工充值凭证，或出现晚到账 / 入账失败等异常时会自动显示在这里；普通超时过期单请在「全部充值」查看。" : hasFilters ? "请调整筛选条件后再试。" : "有新记录后会显示在这里。"} className="min-h-full" /></td></tr>
         )}
       </tbody>
     </table>
@@ -667,6 +670,69 @@ function Bep20ChainPaymentPanel({ detail, chainPayment, chainPaymentError, overp
   );
 }
 
+type PendingRechargeReviewAction = {
+  action: "approve_late_payment" | "approve" | "request_more_proof" | "reject" | "retry_credit" | "cancel";
+  title: string;
+  description: string;
+  confirmLabel: string;
+  destructive?: boolean;
+  reasonPlaceholder: string;
+};
+
+function getRechargeReviewGuidance(status: string, recharge: any): { tone: "info" | "warning" | "muted"; title: string; detail: string } {
+  if (status === "submitted") {
+    return {
+      tone: "warning",
+      title: "待开始审核（步骤 1 / 2）",
+      detail: "用户已提交付款凭证。请先点击下方「开始审核」锁定该充值单，再核对实到金额与凭证。",
+    };
+  }
+  if (status === "reviewing") {
+    return {
+      tone: "warning",
+      title: "人工审核中（步骤 2 / 2）",
+      detail: "核对上方付款凭证与渠道实到金额无误后点击「审核通过并入账」；凭证不全可「要求补充凭证」，确认未付款请「驳回」。",
+    };
+  }
+  if (status === "approved" || status === "failed") {
+    return {
+      tone: "warning",
+      title: "待补入账处理",
+      detail: "单据已审核通过或自动入账失败。请先核对用户余额与余额流水确认尚未入账，再点击「重新处理入账」。",
+    };
+  }
+  if (status === "expired" && recharge?.provider === "snpay" && recharge?.latePaymentProviderOrderPresent && Number(recharge?.credited_amount) === 0) {
+    return {
+      tone: "warning",
+      title: "检测到渠道晚到账（支持人工核验入账）",
+      detail: "该笔订单在过期后收到支付渠道确认。点击「核验过期付款并入账」将重新向渠道查单并仅入账本金。",
+    };
+  }
+  if (status === "expired" && recharge?.exception_type) {
+    return {
+      tone: "warning",
+      title: "过期异常记录（需线下核对）",
+      detail: "该笔充值记录带有渠道晚到账或异常标记，系统已禁止自动入账。请登录对应支付渠道后台核对实收款项，确认需补发请走工单或财务人工处理。",
+    };
+  }
+  if (status === "pending" || status === "waiting_payment") {
+    return {
+      tone: "info",
+      title: "等待用户付款 / 提交凭证",
+      detail: "用户尚未完成支付或未提交审核凭证；若确认作废可点击「取消充值」。",
+    };
+  }
+  return {
+    tone: "muted",
+    title: "当前为终态，无需人工审核",
+    detail: status === "expired"
+      ? "普通支付超时未付款已自动过期关闭，无需人工操作。"
+      : ["paid", "succeeded"].includes(status)
+        ? "该笔充值已入账完成，仅作只读留档。"
+        : "该笔充值已关闭，无待执行审核动作。",
+  };
+}
+
 function RechargeReviewPanel({ rechargeId, onChanged, embedded = false }: { rechargeId: string; onChanged: () => Promise<void>; embedded?: boolean }) {
   const [data, setData] = useState<any>(null);
   const [error, setError] = useState("");
@@ -675,6 +741,7 @@ function RechargeReviewPanel({ rechargeId, onChanged, embedded = false }: { rech
   const [reconciliationRequired, setReconciliationRequired] = useState(false);
   const [lastDiagnosticRequestId, setLastDiagnosticRequestId] = useState("");
   const [actionOutcome, setActionOutcome] = useState("");
+  const [pendingAction, setPendingAction] = useState<PendingRechargeReviewAction | null>(null);
   const actionInFlightRef = useRef(false);
   const load = useCallback(async () => {
     setLoading(true); setError("");
@@ -690,18 +757,8 @@ function RechargeReviewPanel({ rechargeId, onChanged, embedded = false }: { rech
     } finally { setLoading(false); }
   }, [rechargeId]);
   useEffect(() => { void load(); }, [load]);
-  async function action(name: string, needsReason = true) {
+  async function executeAction(name: string, reason = "") {
     if (actionInFlightRef.current) return;
-    const reason = needsReason ? window.prompt("请输入本次操作原因：")?.trim() ?? "" : "";
-    if (needsReason && !reason) return;
-    const confirmations: Record<string, string> = {
-      approve_late_payment: "系统将重新查询支付平台；只有确认该订单已真实支付且付款时间晚于有效期后，才会人工入账本金。此操作不退还支付平台手续费。确认继续？",
-      approve: "确认真实款项已经到账，并执行原子余额入账？",
-      reject: "确认驳回该笔充值？请确保审核证据和原因已经核对。",
-      cancel: "确认取消该笔充值？取消后不能继续当前审核流程。",
-      retry_credit: "确认重新处理该笔充值入账？请先核对当前余额、流水和最近一次处理结果。",
-    };
-    if (confirmations[name] && !window.confirm(confirmations[name])) return;
     actionInFlightRef.current = true;
     setActing(true);
     try {
@@ -727,6 +784,7 @@ function RechargeReviewPanel({ rechargeId, onChanged, embedded = false }: { rech
         toast.error(decision.message);
       }
       if (decision.shouldReload) {
+        setPendingAction(null);
         const refreshed = await load();
         if (!refreshed) {
           setReconciliationRequired(true);
@@ -749,7 +807,221 @@ function RechargeReviewPanel({ rechargeId, onChanged, embedded = false }: { rech
   const parsedStatus = parseRechargeStatusStrict(status);
   const statusIsUnknown = Boolean(status) && parsedStatus === null;
   const writesDisabled = acting || reconciliationRequired || statusIsUnknown;
-  return <div className={cn(embedded ? "rounded-xl border bg-white p-4" : "fixed bottom-4 right-5 z-[60] max-h-[48vh] w-[min(640px,calc(100vw-2rem))] overflow-auto rounded-xl border bg-white p-4 shadow-2xl")}> <div className="mb-3 flex items-center justify-between"><div><div className="font-semibold text-slate-950">充值审核</div><div className="text-xs text-slate-500">{recharge?.recharge_no ?? rechargeId}</div></div><Button size="sm" variant="ghost" onClick={() => void load()} disabled={loading}>刷新</Button></div>{reconciliationRequired ? <div role="alert" className="mb-3 rounded-lg border-2 border-amber-400 bg-amber-50 p-3 text-sm text-amber-950"><div className="font-semibold">处理结果需要人工核对，禁止重复操作。</div><div className="mt-1">已刷新最新记录；请核对充值状态、余额流水和账户余额。</div><div className="mt-1 font-mono text-xs">诊断编号：{lastDiagnosticRequestId || "未返回"}</div>{actionOutcome ? <div className="mt-1 text-xs">结果：{statusLabel(actionOutcome)}</div> : null}</div> : null}{statusIsUnknown ? <div className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">充值状态异常，写操作已禁用，请人工核对。</div> : null}{error ? <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</div> : loading ? <div className="py-6 text-center text-sm text-slate-500">正在读取审核信息...</div> : <div className="space-y-3"><div className="grid grid-cols-2 gap-2 text-xs text-slate-600"><div>状态：{statusLabel(status)}</div><div>历史充值：{data?.historyCount ?? 0} 笔</div><div>交易流水号：{recharge?.transaction_reference ?? "—"}</div><div>付款时间：{formatDate(recharge?.payment_time)}</div><div className="col-span-2">付款账号摘要：{recharge?.payer_account_summary ?? "—"}</div><div>审核模式：{detailLabel(recharge?.review_mode)}</div><div>异常类型：{recharge?.exception_type ? getExceptionTypeLabel(recharge.exception_type) : "—"}</div><div className="col-span-2">审核原因：{recharge?.review_reason ?? "—"}</div><div className="col-span-2">错误摘要：{recharge?.error_summary ?? "—"}</div></div>{recharge?.requested_cny_amount && recharge?.expected_usdt_amount ? <section className="rounded-lg border bg-slate-50 p-3"><div className="mb-2 text-sm font-semibold text-slate-900">V3 金额与锁定汇率</div><div className="grid grid-cols-2 gap-2 text-xs text-slate-600"><div>申请充值：{formatStoredDecimal(recharge.requested_cny_amount, "CNY")}</div><div>应付：{formatStoredDecimal(recharge.expected_usdt_amount, "USDT")}</div><div>实际到账：{formatStoredDecimal(recharge.actual_received_usdt, "USDT")}</div><div>入账：{formatStoredDecimal(recharge.credited_cny_amount, "CNY")}</div><div>市场汇率：{formatStoredDecimal(recharge.locked_market_rate, "CNY/USDT")}</div><div>结算汇率：{formatStoredDecimal(recharge.locked_settlement_rate, "CNY/USDT")}</div><div>汇率日期：{recharge.rate_effective_date ?? "—"}</div><div>支付截止：{formatDate(recharge.expires_at)}</div></div></section> : null}<div className="flex flex-wrap gap-2">{(data?.proofs ?? []).map((proof: any) => <Button key={proof.url} asChild size="sm" variant="outline"><a href={proof.url} target="_blank" rel="noreferrer">{proof.name}</a></Button>)}</div><section className="rounded-lg border"><div className="border-b px-3 py-2 text-sm font-semibold text-slate-900">审核记录</div>{events.length ? <div className="divide-y">{events.map((event: any, index: number) => <div key={event.id ?? `${event.request_id ?? "event"}-${index}`} className="space-y-1 px-3 py-2 text-xs text-slate-600"><div className="flex flex-wrap items-center justify-between gap-2"><span>{formatDate(event.created_at)}</span><span>{detailLabel(event.actor_type)} · {detailLabel(event.action)}</span></div><div>{statusLabel(event.from_status)} → {statusLabel(event.to_status)}</div><div>原因：{event.reason ?? "—"}</div><div className="font-mono text-[11px] text-slate-500">请求追踪编号： {event.request_id ?? "—"}</div></div>)}</div> : <div className="px-3 py-5 text-center text-xs text-slate-500">暂无审核记录</div>}</section><div className="flex flex-wrap gap-2">{status === "expired" && recharge?.provider === "snpay" && recharge?.latePaymentProviderOrderPresent && Number(recharge?.credited_amount) === 0 ? <Button size="sm" disabled={writesDisabled} onClick={() => void action("approve_late_payment")}>核验过期付款并入账</Button> : null}{status === "submitted" ? <Button size="sm" disabled={writesDisabled} onClick={() => void action("start_review", false)}>开始审核</Button> : null}{status === "reviewing" ? <><Button size="sm" disabled={writesDisabled} onClick={() => void action("approve")}>审核通过并入账</Button><Button size="sm" variant="outline" disabled={writesDisabled} onClick={() => void action("request_more_proof")}>要求补充凭证</Button><Button size="sm" variant="destructive" disabled={writesDisabled} onClick={() => void action("reject")}>驳回</Button></> : null}{["approved", "failed"].includes(status) ? <Button size="sm" disabled={writesDisabled} onClick={() => void action("retry_credit")}>重新处理入账</Button> : null}{["pending", "waiting_payment", "submitted", "reviewing", "rejected", "failed"].includes(status) ? <Button size="sm" variant="outline" disabled={writesDisabled} onClick={() => void action("cancel")}>取消充值</Button> : null}</div></div>}</div>;
+  const guidance = getRechargeReviewGuidance(status, recharge);
+  return (
+    <div className={cn(embedded ? "rounded-xl border bg-white p-4" : "fixed bottom-4 right-5 z-[60] max-h-[48vh] w-[min(640px,calc(100vw-2rem))] overflow-auto rounded-xl border bg-white p-4 shadow-2xl")}>
+      <div className="mb-3 flex items-center justify-between">
+        <div>
+          <div className="font-semibold text-slate-950">充值审核</div>
+          <div className="text-xs text-slate-500">{recharge?.recharge_no ?? rechargeId}</div>
+        </div>
+        <Button size="sm" variant="ghost" onClick={() => void load()} disabled={loading}>刷新</Button>
+      </div>
+      {reconciliationRequired ? (
+        <div role="alert" className="mb-3 rounded-lg border-2 border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">
+          <div className="font-semibold">处理结果需要人工核对，禁止重复操作。</div>
+          <div className="mt-1">已刷新最新记录；请核对充值状态、余额流水和账户余额。</div>
+          <div className="mt-1 font-mono text-xs">诊断编号：{lastDiagnosticRequestId || "未返回"}</div>
+          {actionOutcome ? <div className="mt-1 text-xs">结果：{statusLabel(actionOutcome)}</div> : null}
+        </div>
+      ) : null}
+      {statusIsUnknown ? <div className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">充值状态异常，写操作已禁用，请人工核对。</div> : null}
+      {error ? (
+        <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</div>
+      ) : loading ? (
+        <div className="py-6 text-center text-sm text-slate-500">正在读取审核信息...</div>
+      ) : (
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-2 text-xs text-slate-600">
+            <div>状态：{statusLabel(status)}</div>
+            <div>历史充值：{data?.historyCount ?? 0} 笔</div>
+            <div>交易流水号：{recharge?.transaction_reference ?? "—"}</div>
+            <div>付款时间：{formatDate(recharge?.payment_time)}</div>
+            <div className="col-span-2">付款账号摘要：{recharge?.payer_account_summary ?? "—"}</div>
+            <div>审核模式：{detailLabel(recharge?.review_mode)}</div>
+            <div>异常类型：{recharge?.exception_type ? getExceptionTypeLabel(recharge.exception_type) : "—"}</div>
+            <div className="col-span-2">审核原因：{recharge?.review_reason ?? "—"}</div>
+            <div className="col-span-2">错误摘要：{recharge?.error_summary ?? "—"}</div>
+          </div>
+          {recharge?.requested_cny_amount && recharge?.expected_usdt_amount ? (
+            <section className="rounded-lg border bg-slate-50 p-3">
+              <div className="mb-2 text-sm font-semibold text-slate-900">V3 金额与锁定汇率</div>
+              <div className="grid grid-cols-2 gap-2 text-xs text-slate-600">
+                <div>申请充值：{formatStoredDecimal(recharge.requested_cny_amount, "CNY")}</div>
+                <div>应付：{formatStoredDecimal(recharge.expected_usdt_amount, "USDT")}</div>
+                <div>实际到账：{formatStoredDecimal(recharge.actual_received_usdt, "USDT")}</div>
+                <div>入账：{formatStoredDecimal(recharge.credited_cny_amount, "CNY")}</div>
+                <div>市场汇率：{formatStoredDecimal(recharge.locked_market_rate, "CNY/USDT")}</div>
+                <div>结算汇率：{formatStoredDecimal(recharge.locked_settlement_rate, "CNY/USDT")}</div>
+                <div>汇率日期：{recharge.rate_effective_date ?? "—"}</div>
+                <div>支付截止：{formatDate(recharge.expires_at)}</div>
+              </div>
+            </section>
+          ) : null}
+          <div className="flex flex-wrap gap-2">
+            {(data?.proofs ?? []).map((proof: any) => (
+              <Button key={proof.url} asChild size="sm" variant="outline">
+                <a href={proof.url} target="_blank" rel="noreferrer">{proof.name}</a>
+              </Button>
+            ))}
+          </div>
+          <section className="rounded-lg border">
+            <div className="border-b px-3 py-2 text-sm font-semibold text-slate-900">审核记录</div>
+            {events.length ? (
+              <div className="divide-y">
+                {events.map((event: any, index: number) => (
+                  <div key={event.id ?? `${event.request_id ?? "event"}-${index}`} className="space-y-1 px-3 py-2 text-xs text-slate-600">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span>{formatDate(event.created_at)}</span>
+                      <span>{detailLabel(event.actor_type)} · {detailLabel(event.action)}</span>
+                    </div>
+                    <div>{statusLabel(event.from_status)} → {statusLabel(event.to_status)}</div>
+                    <div>原因：{event.reason ?? "—"}</div>
+                    <div className="font-mono text-[11px] text-slate-500">请求追踪编号： {event.request_id ?? "—"}</div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="px-3 py-5 text-center text-xs text-slate-500">暂无审核记录</div>
+            )}
+          </section>
+          <div
+            data-testid="recharge-review-guidance"
+            className={cn(
+              "rounded-lg border px-3 py-2.5 text-xs",
+              guidance.tone === "warning"
+                ? "border-amber-200 bg-amber-50/80 text-amber-900"
+                : guidance.tone === "info"
+                  ? "border-sky-200 bg-sky-50/75 text-sky-900"
+                  : "border-slate-200 bg-slate-50 text-slate-600"
+            )}
+          >
+            <div className="font-semibold">{guidance.title}</div>
+            <div className="mt-0.5 leading-5">{guidance.detail}</div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {status === "expired" && recharge?.provider === "snpay" && recharge?.latePaymentProviderOrderPresent && Number(recharge?.credited_amount) === 0 ? (
+              <Button
+                size="sm"
+                disabled={writesDisabled}
+                onClick={() => setPendingAction({
+                  action: "approve_late_payment",
+                  title: "核验过期付款并人工入账",
+                  description: "系统将重新查询支付平台；仅在确认订单已真实支付且付款晚于有效期时人工入账本金（不退还支付通道手续费）。",
+                  confirmLabel: "确认核验并入账",
+                  reasonPlaceholder: "请填写晚到账核验依据（必填）",
+                })}
+              >
+                核验过期付款并入账
+              </Button>
+            ) : null}
+            {status === "submitted" ? (
+              <Button size="sm" disabled={writesDisabled} onClick={() => void executeAction("start_review")}>开始审核</Button>
+            ) : null}
+            {status === "reviewing" ? (
+              <>
+                <Button
+                  size="sm"
+                  disabled={writesDisabled}
+                  onClick={() => setPendingAction({
+                    action: "approve",
+                    title: "确认审核通过并入账",
+                    description: "确认真实款项已经到账，并执行原子余额入账？该操作将立即增加用户余额并写入审计日志。",
+                    confirmLabel: "确认通过并入账",
+                    reasonPlaceholder: "请填写核对通过说明（如实收流水号/到账金额）",
+                  })}
+                >
+                  审核通过并入账
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={writesDisabled}
+                  onClick={() => setPendingAction({
+                    action: "request_more_proof",
+                    title: "要求用户补充凭证",
+                    description: "提交后将退回待补充状态，请说明需要用户补充的具体凭证信息。",
+                    confirmLabel: "确认要求补充",
+                    reasonPlaceholder: "例如：请补充清晰付款回单截图及完整交易单号",
+                  })}
+                >
+                  要求补充凭证
+                </Button>
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  disabled={writesDisabled}
+                  onClick={() => setPendingAction({
+                    action: "reject",
+                    title: "确认驳回该笔充值",
+                    description: "驳回后不会入账，请确保审核证据和驳回原因已经核对准确。",
+                    confirmLabel: "确认驳回",
+                    destructive: true,
+                    reasonPlaceholder: "请填写驳回原因（必填）",
+                  })}
+                >
+                  驳回
+                </Button>
+              </>
+            ) : null}
+            {["approved", "failed"].includes(status) ? (
+              <Button
+                size="sm"
+                disabled={writesDisabled}
+                onClick={() => setPendingAction({
+                  action: "retry_credit",
+                  title: "确认重新处理入账",
+                  description: "请先核对用户当前余额、余额流水和最近一次处理结果，确认未重复入账后再继续。",
+                  confirmLabel: "确认重试入账",
+                  reasonPlaceholder: "请填写核对结论及重试原因（必填）",
+                })}
+              >
+                重新处理入账
+              </Button>
+            ) : null}
+            {["pending", "waiting_payment", "submitted", "reviewing", "rejected", "failed"].includes(status) ? (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={writesDisabled}
+                onClick={() => setPendingAction({
+                  action: "cancel",
+                  title: "确认取消该笔充值",
+                  description: "取消后不能继续当前审核流程，请填写取消原因。",
+                  confirmLabel: "确认取消充值",
+                  destructive: true,
+                  reasonPlaceholder: "请填写取消原因（必填）",
+                })}
+              >
+                取消充值
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      )}
+      <AdminConfirmDialog
+        open={Boolean(pendingAction)}
+        onOpenChange={(next) => { if (!next) setPendingAction(null); }}
+        title={pendingAction?.title ?? "确认审核操作"}
+        description={pendingAction?.description}
+        summaryLines={[
+          { label: "充值单号", value: String(recharge?.recharge_no ?? rechargeId) },
+          { label: "当前状态", value: statusLabel(status) },
+          { label: "申请充值", value: recharge?.requested_cny_amount ? formatStoredDecimal(recharge.requested_cny_amount, "CNY") : formatPaymentMoney(recharge?.amount, recharge?.currency) },
+        ]}
+        destructive={Boolean(pendingAction?.destructive)}
+        confirmLabel={pendingAction?.confirmLabel ?? "确认执行"}
+        reasonLabel="操作原因"
+        reasonRequired
+        reasonPlaceholder={pendingAction?.reasonPlaceholder ?? "请输入审核说明（必填）"}
+        loading={acting}
+        onConfirm={async (reason) => {
+          if (!pendingAction) return;
+          await executeAction(pendingAction.action, reason);
+        }}
+      />
+    </div>
+  );
 }
 
 function CallbackRecords({ callbacks, callbackError }: { callbacks: AdminPaymentCallback[]; callbackError: string }) {
