@@ -54,6 +54,7 @@ import {
   VodafoneSimProductDetails,
 } from "@/components/checkout/checkout-detail-registry";
 import {
+  AntigravityVerifyPassDetails,
   AppleIdCustomDetails,
   AppleIdDetails,
   GeminiGmailFixGuideDetails,
@@ -248,6 +249,10 @@ export function ProductDetailCard({
 
         {loading && !product.description && !product.detail ? (
           <ProductDetailSkeleton />
+        ) : product.name.includes("反重力") || product.name.toLowerCase().includes("antigravity") || String(product.metadata?.slug ?? "").includes("antigravity-24h-qr-pass") ? (
+          <AntigravityVerifyPassDetails product={product} />
+        ) : product.name.includes("无法使用Gemini") || String(product.metadata?.slug ?? "").includes("gemini-gmail-fix-guide") ? (
+          <GeminiGmailFixGuideDetails product={product} />
         ) : family === "chatgpt" ? (
           product.name.includes("成品") || product.id === "946a345e-c0a1-4a6b-a172-f994c6af2194" ? (
             <GptPremadeAccountDetails product={product} />
@@ -259,11 +264,7 @@ export function ProductDetailCard({
         ) : family === "claude" ? (
           <ClaudeRechargeDetails product={product} />
         ) : family === "gemini" ? (
-          product.name.includes("无法使用Gemini") || String(product.metadata?.slug ?? "").includes("gemini-gmail-fix-guide") ? (
-            <GeminiGmailFixGuideDetails product={product} />
-          ) : (
-            <GeminiRechargeDetails product={product} />
-          )
+          <GeminiRechargeDetails product={product} />
         ) : family === "muse" ? (
           <MuseProductDetails product={product} />
         ) : product.id === GIFFGAFF_TOPUP_PRODUCT_ID || isSimTopupServiceProduct(product) ? (

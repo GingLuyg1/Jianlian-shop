@@ -25,6 +25,178 @@ import { cn } from "@/lib/utils";
 import { GEMINI_RECHARGE_PRODUCT_IDS } from "@/components/checkout/checkout-helpers";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 
+export function AntigravityVerifyPassDetails({ product }: { product: Product }) {
+  const highlights = [
+    {
+      icon: Zap,
+      title: "24 小时全自动代过",
+      text: "全天候自助兑换处理，无需等待人工排队，提交资料后系统自动完成设备扫码或短信验证。",
+    },
+    {
+      icon: ShieldCheck,
+      title: "专解反重力登录验证",
+      text: "针对 Antigravity 登录阶段触发的「手机扫码验证 / 短信接码验证」卡死问题专项处理。",
+    },
+    {
+      icon: KeyRound,
+      title: "仅需账号密码 + 2FA/备用码",
+      text: "在兑换网站提交谷歌账号、密码以及备用码或 2FA 密钥即可自动跑通验证流程。",
+    },
+  ];
+
+  const steps = [
+    [
+      "第一步：拍前务必自查账号状态（极重要）",
+      "下单前请先用您的 Google 账号登录反重力（Antigravity）页面，确认页面确实提示「手机扫码验证」或「短信验证」。若页面提示「云服务封禁」，说明该账号无法激活反重力，请直接换号、切勿下单。",
+    ],
+    [
+      "第二步：下单获取兑换卡密",
+      "完成支付后系统自动发放兑换卡密（可在订单详情页或收货邮箱中一键复制）。",
+    ],
+    [
+      "第三步：前往 86AI.one 提交自助代过",
+      <>
+        打开自助代过兑换网站{" "}
+        <a
+          href="https://86ai.one"
+          target="_blank"
+          rel="noreferrer"
+          className="font-bold text-indigo-700 underline underline-offset-4 hover:text-indigo-600"
+        >
+          86AI.one
+        </a>
+        ，输入兑换卡密，并按页面要求提交您的「Google 账号 + 密码 + 备用码或 2FA」即可自动执行代过。
+      </>,
+    ],
+    [
+      "第四步：代过完成后重新登录",
+      "等待系统自动完成扫码/短信验证后，重新登录反重力（Antigravity）客户端或网页即可正常进入。",
+    ],
+  ];
+
+  return (
+    <div className="mt-8 w-full space-y-5">
+      {/* 顶部醒目红字拍前必读 */}
+      <section className="rounded-2xl border-2 border-red-300 bg-red-50/85 p-5 shadow-xs">
+        <div className="flex items-center gap-2 text-base font-bold text-red-700">
+          <ShieldAlert className="h-5 w-5 shrink-0 text-red-600" />
+          拍前必读 · 重要使用限制与退款说明（请务必确认）
+        </div>
+        <ul className="mt-3 space-y-2 text-sm leading-6 text-red-700">
+          <li className="flex gap-2">
+            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-600" />
+            <span>
+              <strong>只过反重力手机扫码 / 短信验证，不是帮你开通会员或权限！</strong>
+              本服务仅帮助无法登录 Antigravity 的账号恢复可登录状态，登录后能使用哪些模型完全取决于您账号本身。
+            </span>
+          </li>
+          <li className="flex gap-2">
+            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-600" />
+            <span>
+              <strong>163 / QQ 邮箱不支持！</strong>
+              仅支持可正常登录 Google 的海外 Gmail 账号。
+            </span>
+          </li>
+          <li className="flex gap-2">
+            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-600" />
+            <span>
+              <strong>拍前请务必先登录确认是否需要验证：</strong>
+              必须确认您的反重力账户确实弹出「手机扫码」或「短信验证」才能代过；
+              <strong>如果页面显示「云服务封禁」，证明该账号无法激活反重力，请直接换号，切勿拍单！</strong>
+            </span>
+          </li>
+          <li className="flex gap-2">
+            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-600" />
+            <span>
+              <strong>下单后不退不换</strong>（除非代过兑换通道官方关闭）。
+            </span>
+          </li>
+        </ul>
+      </section>
+
+      {/* 主头图 + 兑换地址直达 */}
+      <section className="overflow-hidden rounded-2xl border border-indigo-200 bg-white">
+        <div className="bg-gradient-to-br from-slate-900 via-indigo-900 to-blue-900 px-6 py-7 text-white">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex rounded-full border border-white/30 bg-white/15 px-3 py-1 text-xs font-semibold">
+              24 小时自助代过 · 自动发卡
+            </span>
+            <span className="inline-flex rounded-full border border-amber-300/45 bg-amber-400/20 px-3 py-1 text-xs font-semibold text-amber-50">
+              只过反重力扫码 / 短信验证
+            </span>
+          </div>
+          <h2 className="mt-3.5 text-2xl font-black tracking-tight sm:text-3xl">
+            {product.name || "反重力Antigravity 24小时自助代过"}
+          </h2>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-sky-50/95">
+            专为 Antigravity 登录时被卡设备扫码或接码验证的 Google 账号打造。提交账号密码与备用码 / 2FA 至兑换站即可全自动过验。
+          </p>
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            <a
+              href="https://86ai.one"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-slate-900 shadow-sm transition hover:bg-sky-50"
+            >
+              自助兑换地址：86AI.one
+              <ExternalLink className="h-3.5 w-3.5 text-indigo-600" />
+            </a>
+            <Link
+              href="/tools?tool=2fa"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/20"
+            >
+              站内 2FA 验证码工具
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </div>
+
+        <div className="grid gap-3 p-4 sm:grid-cols-3">
+          {highlights.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={item.title}
+                className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-4 text-center"
+              >
+                <Icon className="mx-auto h-7 w-7 text-indigo-700" />
+                <div className="mt-2 text-sm font-semibold text-slate-950">{item.title}</div>
+                <p className="mt-1 text-xs leading-5 text-slate-500">{item.text}</p>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 自助代过流程 */}
+      <section className="rounded-2xl border border-indigo-200 bg-white p-5">
+        <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
+          <CheckCircle2 className="h-5 w-5 text-indigo-700" />
+          拍前核对与 24 小时自助代过步骤
+        </h3>
+        <div className="mt-4 space-y-3">
+          {steps.map(([title, text], idx) => (
+            <div
+              key={String(title)}
+              className={cn(
+                "rounded-xl border px-4 py-3",
+                idx === 0 ? "border-red-200 bg-red-50/70" : "border-indigo-100 bg-indigo-50/30"
+              )}
+            >
+              <div className={cn("text-sm font-semibold", idx === 0 ? "text-red-700" : "text-slate-950")}>
+                {title}
+              </div>
+              <p className={cn("mt-1 text-sm leading-6", idx === 0 ? "font-medium text-red-600" : "text-slate-600")}>
+                {text}
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export function GeminiGmailFixGuideDetails({ product }: { product: Product }) {
   const methods = [
     {
