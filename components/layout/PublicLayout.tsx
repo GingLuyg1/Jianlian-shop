@@ -16,6 +16,7 @@ import MobileTopBarAuth from "./MobileTopBarAuth";
 import PublicSidebar from "./PublicSidebar";
 import PublicTopInfoBar, { InlineMobileAnnouncementPill } from "./PublicTopInfoBar";
 import RouteLoadingIndicator from "./RouteLoadingIndicator";
+import StorefrontCeramicReliefBg from "./StorefrontCeramicReliefBg";
 import { OPEN_PUBLIC_SUPPORT_EVENT } from "@/lib/support/open-public-support";
 import { clearCatalogRoutePending, getCatalogRoutePending, rebaseCatalogRoutePending, startCatalogPopstate } from "@/lib/motion/catalog-route-exit";
 import {
@@ -23,6 +24,7 @@ import {
   getLastStorefrontPageDirection,
   getStorefrontPageTransitionGroup,
   isAnimatedStorefrontPagePath,
+  isHomeStorefrontPath,
 } from "@/lib/motion/storefront-page-transition";
 import { cn } from "@/lib/utils";
 import { getSupabaseBrowserClient, hasSupabaseConfig } from "@/lib/supabase/client";
@@ -182,12 +184,13 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
       style={{ maxWidth: effectivePreviewMaxWidth }}
       className={cn(
         viewportLocked && !isMobile ? "h-[100dvh] overflow-hidden" : isMobile ? "min-h-screen overflow-x-clip" : "min-h-screen overflow-x-hidden",
-        "bg-background [--storefront-content-padding-x:16px] [--storefront-main-offset:0px] [--storefront-sidebar-width:160px] lg:[--storefront-main-offset:252px] lg:[--storefront-sidebar-width:232px]",
+        "relative bg-transparent [--storefront-content-padding-x:16px] [--storefront-main-offset:0px] [--storefront-sidebar-width:160px] lg:[--storefront-main-offset:252px] lg:[--storefront-sidebar-width:232px]",
         !mobileNavigationUntilLg && !isMobile && "md:[--storefront-main-offset:252px] md:[--storefront-sidebar-width:232px]",
         isMobile && "[--storefront-content-padding-x:12px] lg:[--storefront-main-offset:0px]",
         mobilePreview && "mx-auto w-full border-x border-orange-200/80 shadow-[0_0_0_1px_rgba(214,180,148,0.45),0_20px_50px_-12px_rgba(89,56,30,0.28)]",
       )}
     >
+      <StorefrontCeramicReliefBg />
       <Suspense fallback={null}>
         <RouteLoadingIndicator />
       </Suspense>
@@ -250,7 +253,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
       />
 
       <main className={cn(
-        viewportLocked && !isMobile ? "flex h-[calc(100dvh-57px)] min-w-0 flex-col overflow-hidden md:h-[100dvh]" : "flex min-h-[100dvh] min-w-0 flex-col",
+        viewportLocked && !isMobile ? "relative z-10 flex h-[calc(100dvh-57px)] min-w-0 flex-col overflow-hidden md:h-[100dvh]" : "relative z-10 flex min-h-[100dvh] min-w-0 flex-col",
         mobileNavigationUntilLg ? "lg:ml-[var(--storefront-main-offset)]" : "md:ml-[var(--storefront-main-offset)]",
         pathname === "/" && !isMobile && "lg:pt-[10px]",
         isMobile && "!ml-0 !h-auto !min-h-[calc(100dvh-53px)] !overflow-visible !pb-3",
@@ -275,7 +278,17 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
           )}
           style={{ paddingInline: "var(--storefront-content-padding-x)" }}
         >
-          {isAnimatedStorefrontPagePath(pathname) ? (
+          {isHomeStorefrontPath(pathname) ? (
+            <div
+              key="storefront-home"
+              className={cn(
+                "storefront-home-enter w-full",
+                ((viewportLocked && !isMobile) || (isMobile && mobileViewportLocked)) && "flex h-full min-h-0 flex-col",
+              )}
+            >
+              {children}
+            </div>
+          ) : isAnimatedStorefrontPagePath(pathname) ? (
             <div
               key={getStorefrontPageTransitionGroup(pathname)}
               className={cn(
@@ -295,7 +308,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
         <footer
           data-testid="public-site-footer"
           className={cn(
-            "mt-auto w-full shrink-0 bg-transparent px-[var(--storefront-content-padding-x)] py-3 text-[11px] leading-none text-[#8c7a6b] md:fixed md:bottom-0 md:left-0 md:right-0 md:z-20 md:mt-0 md:flex md:h-[20px] md:w-full md:items-center md:bg-[#fbf7f1]/95 md:px-[20px] md:py-0 lg:px-[calc(var(--storefront-main-offset)+var(--storefront-content-padding-x))]",
+            "mt-auto w-full shrink-0 bg-transparent px-[var(--storefront-content-padding-x)] py-3 text-[11px] leading-none text-[#8c7a6b] md:fixed md:bottom-0 md:left-0 md:right-0 md:z-20 md:mt-0 md:flex md:h-[20px] md:w-full md:items-center md:bg-[#fbf7f1]/70 md:backdrop-blur-md md:px-[20px] md:py-0 lg:px-[calc(var(--storefront-main-offset)+var(--storefront-content-padding-x))]",
             isMobile && "mt-4 border-t border-orange-100/80 py-4 text-[11px]",
           )}
         >

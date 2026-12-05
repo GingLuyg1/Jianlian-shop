@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+
+import {
+  HOME_PAGE_EXIT_DURATION_MS,
+  STOREFRONT_PAGE_EXIT_DURATION_MS,
+  isAnimatedStorefrontPagePath,
+  isHomeStorefrontPath,
+} from "../../lib/motion/storefront-page-transition.ts";
+
+const root = process.cwd();
+const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
+
+test("B1 light ceramic relief background mounts inside PublicLayout with randomized route presets and reduced-motion support", () => {
+  const layout = read("components/layout/PublicLayout.tsx");
+  const bgTsx = read("components/layout/StorefrontCeramicReliefBg.tsx");
+  const bgCss = read("components/layout/StorefrontCeramicReliefBg.module.css");
+
+  assert.match(layout, /import StorefrontCeramicReliefBg from "\.\/StorefrontCeramicReliefBg";/);
+  assert.match(layout, /<StorefrontCeramicReliefBg \/>/);
+  assert.match(bgTsx, /data-relief-preset="b1-light"/);
+  assert.match(bgTsx, /RELIEF_PRESETS/);
+  assert.match(bgTsx, /Math\.random\(\)/);
+  assert.match(bgCss, /--relief-opacity:\s*0\.74/);
+  assert.match(bgCss, /@media \(prefers-reduced-motion: reduce\)/);
+});
+
+test("Homepage C2 fade-up enter/exit choreography is wired cleanly without altering help/account page transition timing", () => {
+  assert.equal(HOME_PAGE_EXIT_DURATION_MS, 170);
+  assert.equal(STOREFRONT_PAGE_EXIT_DURATION_MS, 400);
+  assert.equal(isHomeStorefrontPath("/"), true);
+  assert.equal(isHomeStorefrontPath("/?from=nav"), true);
+  assert.equal(isHomeStorefrontPath("/products/all"), false);
+  assert.equal(isAnimatedStorefrontPagePath("/tutorials"), true);
+  assert.equal(isAnimatedStorefrontPagePath("/"), false);
+
+  const globals = read("app/globals.css");
+  const layout = read("components/layout/PublicLayout.tsx");
+  const homePage = read("app/page.tsx");
+
+  assert.match(globals, /@keyframes storefront-home-enter/);
+  assert.match(globals, /\.storefront-home-enter\s*\{/);
+  assert.match(globals, /\[data-home-exiting="true"\]/);
+  assert.match(layout, /isHomeStorefrontPath\(pathname\)/);
+  assert.match(layout, /storefront-home-enter/);
+  assert.match(homePage, /startStorefrontPageExit/);
+  assert.match(homePage, /handleHomeLinkClick/);
+});
+
+test("Storefront outermost content containers use 70% translucent glass surfaces", () => {
+  const accountGlass = read("components/account/AccountGlass.module.css");
+  const accountCenter = read("components/account/AccountCenter.module.css");
+  const sidebarGlass = read("components/layout/PublicSidebarGlass.module.css");
+  const allProducts = read("components/products/AllProductsContent.tsx");
+  const mallContent = read("components/products/SupabaseMallContent.tsx");
+  const topBar = read("components/layout/PublicTopInfoBar.tsx");
+
+  assert.match(accountGlass, /rgb\(255 255 255 \/ 70%\)/);
+  assert.match(accountCenter, /rgb\(255 255 255 \/ 70%\)/);
+  assert.match(sidebarGlass, /rgb\(255 255 255 \/ 70%\)/);
+  assert.match(allProducts, /bg-white\/70 backdrop-blur-\[18px\]/);
+  assert.match(mallContent, /storefront-secondary-categories[\s\S]*?bg-white\/70 backdrop-blur-\[18px\]/);
+  assert.match(mallContent, /storefront-product-list[\s\S]*?bg-white\/70 backdrop-blur-\[18px\]/);
+  assert.match(topBar, /bg-white\/70/);
+});

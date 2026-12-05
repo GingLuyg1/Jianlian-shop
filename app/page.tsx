@@ -3,6 +3,7 @@
 import { type CSSProperties, type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   BookOpen,
@@ -47,6 +48,7 @@ import {
 import { fetchPublicSettings } from "@/lib/settings/client";
 import { cn } from "@/lib/utils";
 import { setRouteDocumentTitle } from "@/lib/navigation/document-title";
+import { startStorefrontPageExit } from "@/lib/motion/storefront-page-transition";
 import { useVisibleStorefrontCategoryHrefs } from "@/hooks/use-visible-storefront-categories";
 
 const categoryCards = [
@@ -655,9 +657,23 @@ function HeroCarousel() {
 }
 
 export default function HomePage() {
+  const router = useRouter();
   const { isMobile, mobilePreview } = useMobileStorefront();
   const [isXlDesktop, setIsXlDesktop] = useState(true);
   const { visibleHrefs: visibleCategoryHrefs, confirmed: categoriesConfirmed, rows: categoryRows } = useVisibleStorefrontCategoryHrefs();
+
+  const handleHomeLinkClick = useCallback(
+    (event: MouseEvent<HTMLAnchorElement>, href: string) => {
+      startStorefrontPageExit(
+        event,
+        "/",
+        href,
+        () => router.push(href),
+        () => router.prefetch(href)
+      );
+    },
+    [router]
+  );
 
   useEffect(() => {
     setRouteDocumentTitle("Jianlian Shop | 精选数字商品与海外服务");
@@ -801,6 +817,7 @@ export default function HomePage() {
                   <Link
                     key={item.id}
                     href={item.targetUrl}
+                    onClick={(event) => handleHomeLinkClick(event, item.targetUrl)}
                     className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-slate-100 bg-orange-50/25 px-2 py-2.5 text-center transition-colors hover:border-primary/30 hover:bg-orange-50/60"
                   >
                     {item.code ? (
@@ -860,6 +877,7 @@ export default function HomePage() {
               <div className="hidden shrink-0 items-center gap-2 sm:flex">
                 <Link
                   href="/account/orders"
+                  onClick={(event) => handleHomeLinkClick(event, "/account/orders")}
                   className={cn(
                     glass.button,
                     "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold text-slate-700 transition-all hover:border-orange-300 hover:bg-orange-50/80 hover:text-primary"
@@ -870,6 +888,7 @@ export default function HomePage() {
                 </Link>
                 <Link
                   href="/tutorials"
+                  onClick={(event) => handleHomeLinkClick(event, "/tutorials")}
                   className={cn(
                     glass.button,
                     "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold text-slate-700 transition-all hover:border-orange-300 hover:bg-orange-50/80 hover:text-primary"
@@ -880,6 +899,7 @@ export default function HomePage() {
                 </Link>
                 <Link
                   href="/products/all"
+                  onClick={(event) => handleHomeLinkClick(event, "/products/all")}
                   className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#df7334] to-[#ea580c] px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm shadow-orange-900/15 transition-all hover:brightness-105"
                 >
                   <span>全部商品</span>
@@ -902,6 +922,7 @@ export default function HomePage() {
                   <Link
                     key={category.href}
                     href={category.href}
+                    onClick={(event) => handleHomeLinkClick(event, category.href)}
                     className={cn(
                       "group relative flex min-h-0 flex-col justify-between overflow-hidden rounded-2xl border p-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-[0_14px_28px_-18px_rgba(186,96,38,0.35)] lg:p-3.5",
                       isMobile && "!min-h-[68px] !flex-row !items-center !gap-2 !p-2.5",
@@ -1039,6 +1060,7 @@ export default function HomePage() {
                   <Link
                     key={item.title}
                     href={item.href}
+                    onClick={(event) => handleHomeLinkClick(event, item.href)}
                     className={cn(
                       glass.inset,
                       "group flex items-center justify-between gap-2.5 rounded-2xl px-3 py-2 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:bg-white hover:shadow-[0_12px_24px_-18px_rgba(186,96,38,0.32)]",

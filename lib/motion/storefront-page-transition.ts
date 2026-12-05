@@ -13,6 +13,12 @@ type PlainNavClickEvent = {
  * - 入场 760ms cubic-bezier(0.16, 1, 0.3, 1)，根据侧边栏菜单上下顺序智能决定上滑/下滑方向。
  */
 export const STOREFRONT_PAGE_EXIT_DURATION_MS = 400;
+/**
+ * 首页专属 C2 · 经典轻浮淡入（Standard Fade Up / Down）：
+ * - 离开首页 170ms 轻柔上推 10px 淡出，同时并发 prefetch 抢跑目标页；
+ * - 进入首页 300ms 下方 14px 轻浮淡入（globals.css `.storefront-home-enter`）。
+ */
+export const HOME_PAGE_EXIT_DURATION_MS = 170;
 
 export type StorefrontPageDirection = "down" | "up";
 
@@ -25,6 +31,11 @@ const ANIMATED_PAGE_PREFIXES = [
   "/account/orders",
   "/account",
 ] as const;
+
+export function isHomeStorefrontPath(pathname: string | null | undefined): boolean {
+  if (!pathname) return false;
+  return pathname.split("?")[0] === "/";
+}
 
 export function isAnimatedStorefrontPagePath(pathname: string | null | undefined): boolean {
   if (!pathname) return false;
@@ -75,16 +86,28 @@ export function getLastStorefrontPageDirection(): StorefrontPageDirection {
   return lastTransitionDirection;
 }
 
-function setStageExiting(exiting: boolean, direction?: StorefrontPageDirection) {
+function setStageExiting(
+  exiting: boolean,
+  direction?: StorefrontPageDirection,
+  mode: "page" | "home" = "page"
+) {
   if (typeof document === "undefined") return;
   const stage = document.querySelector<HTMLElement>('[data-storefront-page-stage="true"]');
   if (!stage) return;
   if (exiting) {
-    stage.setAttribute("data-page-exiting", "true");
-    stage.setAttribute("data-page-direction", direction ?? lastTransitionDirection);
+    if (mode === "home") {
+      stage.removeAttribute("data-page-exiting");
+      stage.removeAttribute("data-page-direction");
+      stage.setAttribute("data-home-exiting", "true");
+    } else {
+      stage.removeAttribute("data-home-exiting");
+      stage.setAttribute("data-page-exiting", "true");
+      stage.setAttribute("data-page-direction", direction ?? lastTransitionDirection);
+    }
   } else {
     stage.removeAttribute("data-page-exiting");
     stage.removeAttribute("data-page-direction");
+    stage.removeAttribute("data-home-exiting");
   }
 }
 
@@ -115,8 +138,10 @@ export function startStorefrontPageExit(
   // 同页面或同一导航模块内不做退场延迟
   if (currentPath === targetPath || currentGroup === targetGroup) return false;
 
-  // 仅当离开或进入「帮助中心 / 我的」目标页面时触发方向感联动滑移
-  if (!isAnimatedStorefrontPagePath(currentPath) && !isAnimatedStorefrontPagePath(targetPath)) {
+  // 离开首页 `/` 走 C2 经典轻浮淡出（170ms）；帮助中心/我的页面走方案 D 方向感联动滑移（400ms）
+  const leavingHome = isHomeStorefrontPath(currentPath);
+  const animatedPage = isAnimatedStorefrontPagePath(currentPath) || isAnimatedStorefrontPagePath(targetPath);
+  if (!leavingHome && !animatedPage) {
     return false;
   }
 
@@ -137,25 +162,26 @@ export function startStorefrontPageExit(
   const direction: StorefrontPageDirection = targetRank >= currentRank ? "down" : "up";
   lastTransitionDirection = direction;
 
-  // 在 400ms 退场缓冲期间提前抢跑预加载目标页面资源
+  // 在退场缓冲期间提前抢跑预加载目标页面资源
   try {
     prefetch?.();
   } catch {
     // ignore prefetch failures
   }
 
-  setStageExiting(true, direction);
+  const exitDuration = leavingHome ? HOME_PAGE_EXIT_DURATION_MS : STOREFRONT_PAGE_EXIT_DURATION_MS;
+  setStageExiting(true, direction, leavingHome ? "home" : "page");
 
   exitNavigateTimer = setTimeout(() => {
     exitNavigateTimer = null;
     navigate();
-  }, STOREFRONT_PAGE_EXIT_DURATION_MS);
+  }, exitDuration);
 
   // 兜底清除，防止偶发网络取消导致内容区停留在透明状态
   exitSafetyResetTimer = setTimeout(() => {
     exitSafetyResetTimer = null;
     setStageExiting(false);
-  }, 2400);
+  }, leavingHome ? 1800 : 2400);
 
   return true;
 }

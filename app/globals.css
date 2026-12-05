@@ -466,6 +466,29 @@ body:has([data-storefront-ui]) [role="dialog"]:not([class*="inset-y-0"]) {
   pointer-events: none;
 }
 
+/* Homepage C2 · 经典轻浮淡入 / 淡出 */
+@keyframes storefront-home-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.storefront-home-enter {
+  animation: storefront-home-enter 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+[data-storefront-page-stage="true"][data-home-exiting="true"] {
+  transition: opacity 170ms cubic-bezier(0.4, 0, 1, 1), transform 170ms cubic-bezier(0.4, 0, 1, 1);
+  opacity: 0;
+  transform: translate3d(0, -10px, 0);
+  pointer-events: none;
+}
+
 .catalog-placeholder {
   background-image: linear-gradient(90deg, rgba(255, 247, 237, 0.55) 25%, rgba(255, 237, 213, 0.85) 50%, rgba(255, 247, 237, 0.55) 75%);
   background-size: 200% 100%;
@@ -479,9 +502,10 @@ body:has([data-storefront-ui]) [role="dialog"]:not([class*="inset-y-0"]) {
 
 @media (prefers-reduced-motion: reduce) {
   .catalog-wheel-item { transform: none !important; opacity: 1 !important; will-change: auto; }
-  .catalog-enter-item, .catalog-title-enter, .page-turn-enter, .auth-panel-enter, .auth-panel-leave, .catalog-exiting, .catalog-placeholder, .storefront-page-enter, .storefront-page-enter-down, .storefront-page-enter-up, .product-artwork-pop { animation: none !important; }
+  .catalog-enter-item, .catalog-title-enter, .page-turn-enter, .auth-panel-enter, .auth-panel-leave, .catalog-exiting, .catalog-placeholder, .storefront-page-enter, .storefront-page-enter-down, .storefront-page-enter-up, .storefront-home-enter, .product-artwork-pop { animation: none !important; }
   .catalog-placeholder-leaving, [data-storefront-page-stage="true"] { transition: none !important; }
-  [data-storefront-page-stage="true"][data-page-exiting="true"] { opacity: 1 !important; transform: none !important; }
+  [data-storefront-page-stage="true"][data-page-exiting="true"],
+  [data-storefront-page-stage="true"][data-home-exiting="true"] { opacity: 1 !important; transform: none !important; }
 }
 
 /* Mobile performance & 390px preview studio frame */
