@@ -12,6 +12,18 @@ export type PublicCategorySnapshot = {
 
 const REFRESH_AFTER_MS = 30_000;
 const SNAPSHOT_STORAGE_KEY = "jianlian_public_category_snapshot_v1";
+const INVALIDATED_AT_STORAGE_KEY = "jianlian_public_category_invalidated_at_v1";
+
+function readCrossTabInvalidatedAt(): number {
+  if (typeof window === "undefined") return 0;
+  try {
+    const raw = window.localStorage.getItem(INVALIDATED_AT_STORAGE_KEY);
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  } catch {
+    return 0;
+  }
+}
 
 function loadPersistedSnapshot(): { rows: PublicCategory[]; savedAt: number } | null {
   if (typeof window === "undefined") return null;
@@ -20,6 +32,8 @@ function loadPersistedSnapshot(): { rows: PublicCategory[]; savedAt: number } | 
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (parsed && Array.isArray(parsed.rows) && parsed.rows.length > 0) {
+      const invalidatedAt = readCrossTabInvalidatedAt();
+      if (invalidatedAt > Number(parsed.savedAt ?? 0)) return null;
       return parsed;
     }
     return null;
@@ -107,9 +121,11 @@ export function refreshPublicCategories(force = false): Promise<PublicCategory[]
 
 export function invalidatePublicCategories() {
   fetchedAt = 0;
+  clearPublicProductPages();
   if (typeof window !== "undefined") {
     try {
       window.sessionStorage.removeItem(SNAPSHOT_STORAGE_KEY);
+      window.localStorage.setItem(INVALIDATED_AT_STORAGE_KEY, String(Date.now()));
     } catch {
       /* ignore */
     }
@@ -117,10 +133,23 @@ export function invalidatePublicCategories() {
   return refreshPublicCategories(true);
 }
 
+function onStorage(event: StorageEvent) {
+  if (event.key !== INVALIDATED_AT_STORAGE_KEY) return;
+  fetchedAt = 0;
+  clearPublicProductPages();
+  try {
+    window.sessionStorage.removeItem(SNAPSHOT_STORAGE_KEY);
+  } catch {
+    /* ignore */
+  }
+  void refreshPublicCategories(true).catch(() => undefined);
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
   if (listeners.size === 1 && typeof window !== "undefined") {
     window.addEventListener("focus", onFocus);
+    window.addEventListener("storage", onStorage);
     document.addEventListener("visibilitychange", onVisible);
     scheduleRefresh();
   }
@@ -128,6 +157,7 @@ function subscribe(listener: () => void) {
     listeners.delete(listener);
     if (!listeners.size && typeof window !== "undefined") {
       window.removeEventListener("focus", onFocus);
+      window.removeEventListener("storage", onStorage);
       document.removeEventListener("visibilitychange", onVisible);
       if (refreshTimer) clearTimeout(refreshTimer);
       refreshTimer = null;
@@ -136,7 +166,8 @@ function subscribe(listener: () => void) {
 }
 
 function onFocus() {
-  void refreshPublicCategories().catch(() => undefined);
+  const force = readCrossTabInvalidatedAt() > fetchedAt;
+  void refreshPublicCategories(force).catch(() => undefined);
 }
 
 function onVisible() {

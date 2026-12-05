@@ -66,3 +66,14 @@ test("admin categories page invalidates storefront category snapshot on toggle a
   assert.match(categoriesPageSource, /parentCategory && !isCategoryEnabled\(parentCategory\)/);
   assert.match(categoriesPageSource, /当前一级分类下的二级分类均已停用/);
 });
+
+test("home page hides disabled secondary categories and public snapshot propagates invalidation across tabs", () => {
+  const homeSource = fs.readFileSync(path.join(repoRoot, "app/page.tsx"), "utf8");
+  const snapshotSource = fs.readFileSync(path.join(repoRoot, "lib/catalog/public-category-snapshot.ts"), "utf8");
+
+  assert.match(homeSource, /const activeChildren = getChildCategories\(categoryRows, primary\.id\)/);
+  assert.match(homeSource, /tags:\s*activeNames/);
+  assert.match(snapshotSource, /INVALIDATED_AT_STORAGE_KEY/);
+  assert.match(snapshotSource, /window\.addEventListener\("storage", onStorage\)/);
+  assert.match(snapshotSource, /window\.localStorage\.setItem\(INVALIDATED_AT_STORAGE_KEY/);
+});

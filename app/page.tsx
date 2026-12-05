@@ -63,11 +63,11 @@ const categoryCards = [
   },
   {
     title: "AI 会员充值",
-    desc: "ChatGPT/Claude/Grok/Gemini等订阅",
+    desc: "ChatGPT / Gemini 等 AI 会员订阅",
     href: "/products/ai-membership",
     icon: Bot,
     badge: "秒发",
-    tags: ["ChatGPT", "Claude", "Grok", "Gemini"],
+    tags: ["ChatGPT", "Gemini"],
   },
   {
     title: "礼品卡 / 充值卡",
@@ -106,7 +106,7 @@ const categoryCards = [
 const hotLinks = [
   { key: "apple-id", title: "Apple ID", desc: "多地区 Apple ID 与成品账号", tag: "自动发货", match: /apple\s*id|苹果\s*id/i, href: "/products/digital-accounts?category=apple-id" },
   { key: "gmail", title: "Gmail 邮箱", desc: "精选高质量 Gmail 成品邮箱账号", tag: "自动发货", match: /gmail|谷歌邮箱/i, href: "/products/digital-accounts?category=gmail" },
-  { key: "ai-sub", title: "AI 会员订阅", desc: "ChatGPT/Claude/Grok/Gemini等订阅", tag: "自动发货", match: /chatgpt|openai|claude|grok|gemini/i, href: "/products/ai-membership" },
+  { key: "ai-sub", title: "AI 会员订阅", desc: "ChatGPT / Gemini 等 AI 会员订阅", tag: "自动发货", match: /chatgpt|openai|claude|grok|gemini/i, href: "/products/ai-membership" },
   { key: "giffgaff", title: "Giffgaff 赠5英镑", desc: "英国原生实体 SIM 卡 · 激活赠 £5 话费", tag: "现货直发", match: /giffgaff\s*赠\s*5\s*英镑|giffgaff-sim-5gbp/i, href: "/products/sim-cards?country=uk" },
 ];
 
@@ -697,11 +697,23 @@ export default function HomePage() {
       .map((item) => {
         if (categoryRows && isCatalogCategoryHref(item.href)) {
           const primary = findVisibleStorefrontPrimaryCategory(item.href, categoryRows);
-          if (primary?.name) {
+          if (primary) {
             const normalizedTitle = primary.name
-              .replace(/国际\s*sim\s*卡|国际电话卡/gi, "国际 SIM 卡")
-              .replace(/数字\s*\/\s*社媒账号/g, "数字 / 社媒账号")
-              .replace(/礼品卡\s*\/\s*充值卡/g, "礼品卡 / 充值卡");
+              ? primary.name
+                  .replace(/国际\s*sim\s*卡|国际电话卡/gi, "国际 SIM 卡")
+                  .replace(/数字\s*\/\s*社媒账号/g, "数字 / 社媒账号")
+                  .replace(/礼品卡\s*\/\s*充值卡/g, "礼品卡 / 充值卡")
+              : item.title;
+            const activeChildren = getChildCategories(categoryRows, primary.id);
+            if (item.href === "/products/ai-membership" && activeChildren.length > 0) {
+              const activeNames = activeChildren.slice(0, 4).map((child) => child.name);
+              return {
+                ...item,
+                title: normalizedTitle,
+                tags: activeNames,
+                desc: `${activeNames.join("/")}等订阅`,
+              };
+            }
             return { ...item, title: normalizedTitle };
           }
         }
@@ -709,10 +721,46 @@ export default function HomePage() {
       }),
     categoryRows
   );
-  const visibleHotLinks = hotLinks.filter((item) => {
-    const categoryHref = item.href.split("?")[0];
-    return !isCatalogCategoryHref(categoryHref) || !categoriesConfirmed || visibleCategoryHrefs.has(categoryHref);
-  });
+  const visibleHotLinks = hotLinks
+    .filter((item) => {
+      const [categoryHref, rawQuery] = item.href.split("?");
+      if (isCatalogCategoryHref(categoryHref) && !(!categoriesConfirmed || visibleCategoryHrefs.has(categoryHref))) {
+        return false;
+      }
+      if (categoryRows && isCatalogCategoryHref(categoryHref) && rawQuery) {
+        const params = new URLSearchParams(rawQuery);
+        const childSlug = params.get("category") ?? params.get("country");
+        if (childSlug) {
+          const primary = findVisibleStorefrontPrimaryCategory(categoryHref, categoryRows);
+          if (!primary) return false;
+          const activeChildren = getChildCategories(categoryRows, primary.id);
+          if (activeChildren.length > 0) {
+            const normalizedTarget = normalizeText(childSlug);
+            const matchedChild = activeChildren.some(
+              (child) =>
+                normalizeText(child.slug) === normalizedTarget ||
+                normalizeText(child.name) === normalizedTarget
+            );
+            if (!matchedChild) return false;
+          }
+        }
+      }
+      return true;
+    })
+    .map((item) => {
+      if (item.key === "ai-sub" && categoryRows) {
+        const primary = findVisibleStorefrontPrimaryCategory("/products/ai-membership", categoryRows);
+        if (primary) {
+          const activeNames = getChildCategories(categoryRows, primary.id)
+            .slice(0, 4)
+            .map((child) => child.name);
+          if (activeNames.length > 0) {
+            return { ...item, desc: `${activeNames.join("/")}等订阅` };
+          }
+        }
+      }
+      return item;
+    });
   const [activeMobilePrimaryIndex, setActiveMobilePrimaryIndex] = useState(0);
 
   const mobileCategoryTree = useMemo(() => {

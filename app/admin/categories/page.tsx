@@ -1530,6 +1530,7 @@ function CategoryCard({
               </div>
               <Badge
                 variant="outline"
+                title={enabled ? "已启用，前台正常展示" : "已停用，前台已隐藏"}
                 className={cn(
                   "shrink-0 px-1.5 py-0 text-[10px] leading-4",
                   enabled
@@ -1537,7 +1538,7 @@ function CategoryCard({
                     : "border-slate-200 bg-slate-100 text-slate-500"
                 )}
               >
-                {enabled ? "启用" : "停用"}
+                {enabled ? "启用" : "已停用"}
               </Badge>
             </div>
           </button>
