@@ -117,18 +117,19 @@ body:has([data-storefront-ui]) [role="dialog"]:not([class*="inset-y-0"]) {
   border-radius: 26px;
 }
 
-/* Seamless marquee scrolling animation for announcements */
+/* Seamless marquee scrolling animation for announcements (GPU-promoted) */
 @keyframes marquee-scroll {
   0% {
-    transform: translateX(0);
+    transform: translate3d(0, 0, 0);
   }
   100% {
-    transform: translateX(-50%);
+    transform: translate3d(-50%, 0, 0);
   }
 }
 
 .animate-marquee-track {
   animation: marquee-scroll 35s linear infinite;
+  will-change: transform;
 }
 
 @keyframes route-loading-sweep {

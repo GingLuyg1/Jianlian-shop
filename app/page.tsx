@@ -207,6 +207,7 @@ function HeroCarousel() {
   const prevSlideIdRef = useRef<string | null>(null);
   const heroOuterRef = useRef<HTMLDivElement | null>(null);
   const heroSectionRef = useRef<HTMLElement | null>(null);
+  const heroRectRef = useRef<DOMRect | null>(null);
   const rafRef = useRef<number | null>(null);
 
   const activeSlides = useMemo(() => {
@@ -265,7 +266,10 @@ function HeroCarousel() {
   }, []);
 
   useEffect(() => {
-    const syncWidth = () => setViewportWidth(window.innerWidth);
+    const syncWidth = () => {
+      setViewportWidth(window.innerWidth);
+      heroRectRef.current = null;
+    };
     syncWidth();
     window.addEventListener("resize", syncWidth, { passive: true });
     return () => window.removeEventListener("resize", syncWidth);
@@ -343,10 +347,10 @@ function HeroCarousel() {
       if (!el) return;
       const clientX = event.clientX;
       const clientY = event.clientY;
-      if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
+      if (rafRef.current !== null) return;
       rafRef.current = window.requestAnimationFrame(() => {
         rafRef.current = null;
-        const rect = el.getBoundingClientRect();
+        const rect = heroRectRef.current ?? (heroRectRef.current = el.getBoundingClientRect());
         if (rect.width <= 0 || rect.height <= 0) return;
         const mx = Math.max(-1, Math.min(1, ((clientX - rect.left) / rect.width) * 2 - 1));
         const my = Math.max(-1, Math.min(1, ((clientY - rect.top) / rect.height) * 2 - 1));
@@ -359,6 +363,7 @@ function HeroCarousel() {
 
   const handleMouseLeave = useCallback(() => {
     setIsHovered(false);
+    heroRectRef.current = null;
     if (rafRef.current !== null) {
       window.cancelAnimationFrame(rafRef.current);
       rafRef.current = null;

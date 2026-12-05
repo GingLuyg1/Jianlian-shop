@@ -114,8 +114,6 @@ export default function StorefrontCeramicReliefBg() {
         <div className={`${styles.node} ${styles.pieceLens}`} style={{ transform: transforms[3] }}>
           <div className={styles.glassLens} />
         </div>
-
-        <div className={styles.porcelainGrain} />
       </div>
     </div>
   );

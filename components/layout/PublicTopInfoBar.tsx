@@ -250,7 +250,7 @@ export default function PublicTopInfoBar({
       )}>
         {announcementText ? (
           <div className={cn("relative z-10 col-span-2 min-w-0 flex-1 overflow-hidden", !isMobile && "sm:col-span-1")}>
-            <div className="flex h-8 items-center gap-2 rounded-full border border-orange-100/90 bg-white/70 px-3 shadow-sm shadow-orange-100/60 backdrop-blur-md sm:h-9 sm:px-3.5">
+            <div className="flex h-8 items-center gap-2 rounded-full border border-orange-100/90 bg-white/65 px-3 shadow-sm shadow-orange-100/60 [contain:layout_paint] sm:h-9 sm:px-3.5">
               <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-orange-100 text-primary">
                 <Megaphone className="h-3.5 w-3.5" />
               </span>
@@ -294,8 +294,8 @@ export default function PublicTopInfoBar({
           className={cn(
             "hidden h-8 shrink-0 items-center justify-center gap-1.5 rounded-full border px-3 text-[12px] font-semibold shadow-sm transition-all sm:inline-flex sm:h-9 sm:px-3.5 sm:text-[12.5px]",
             bookmarked
-              ? "border-amber-200/90 bg-amber-50/75 text-amber-800 shadow-amber-100/70 backdrop-blur-md hover:bg-amber-100/80"
-              : "border-orange-100/90 bg-white/70 text-slate-700 shadow-orange-100/60 backdrop-blur-md hover:border-orange-200 hover:bg-orange-50/70 hover:text-primary",
+              ? "border-amber-200/90 bg-amber-50/70 text-amber-800 shadow-amber-100/70 hover:bg-amber-100/80"
+              : "border-orange-100/90 bg-white/65 text-slate-700 shadow-orange-100/60 hover:border-orange-200 hover:bg-orange-50/70 hover:text-primary",
             isMobile && "!hidden"
           )}
         >
@@ -315,7 +315,7 @@ export default function PublicTopInfoBar({
           aria-label={locale === "zh-CN" ? "Switch to English" : "切换为简体中文"}
           title={locale === "zh-CN" ? "点击切换为 English" : "Click to switch to 简体中文"}
           className={cn(
-            "hidden h-8 shrink-0 items-center justify-center gap-1.5 rounded-full border border-orange-100/90 bg-white/70 px-3 text-[12px] font-semibold text-slate-700 shadow-sm shadow-orange-100/60 backdrop-blur-md transition-all hover:border-orange-200 hover:bg-orange-50/70 hover:text-primary sm:inline-flex sm:h-9 sm:px-3.5 sm:text-[12.5px]",
+            "hidden h-8 shrink-0 items-center justify-center gap-1.5 rounded-full border border-orange-100/90 bg-white/65 px-3 text-[12px] font-semibold text-slate-700 shadow-sm shadow-orange-100/60 transition-all hover:border-orange-200 hover:bg-orange-50/70 hover:text-primary sm:inline-flex sm:h-9 sm:px-3.5 sm:text-[12.5px]",
             isMobile && "!hidden"
           )}
         >
@@ -323,7 +323,7 @@ export default function PublicTopInfoBar({
           <span className="whitespace-nowrap">{locale === "zh-CN" ? "中文" : "EN"}</span>
         </button>
 
-        <div className={cn("hidden h-8 min-w-0 items-center justify-start gap-1.5 justify-self-start rounded-full border border-orange-100/90 bg-white/70 px-3 shadow-sm shadow-orange-100/60 backdrop-blur-md sm:flex sm:h-9 sm:min-w-[132px] sm:justify-center sm:justify-self-center sm:px-3.5 xl:w-[142px]", isMobile && "!hidden")}>
+        <div className={cn("hidden h-8 min-w-0 items-center justify-start gap-1.5 justify-self-start rounded-full border border-orange-100/90 bg-white/65 px-3 shadow-sm shadow-orange-100/60 sm:flex sm:h-9 sm:min-w-[132px] sm:justify-center sm:justify-self-center sm:px-3.5 xl:w-[142px]", isMobile && "!hidden")}>
           <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-orange-100 text-primary sm:h-6 sm:w-6">
             <CreditCard className="h-3.5 w-3.5" />
           </span>
@@ -351,7 +351,7 @@ export default function PublicTopInfoBar({
                   <Button
                     variant="outline"
                     size="sm"
-                    className="group h-8 max-w-[180px] min-w-0 justify-between rounded-full border-orange-100/90 bg-white/70 px-3 text-[12px] font-semibold shadow-sm shadow-orange-100/60 backdrop-blur-md transition-all hover:border-orange-200 hover:bg-orange-50/70 data-[state=open]:border-orange-300 data-[state=open]:bg-orange-50/80 sm:h-9 sm:w-full sm:max-w-none sm:px-3.5 sm:text-[13px]"
+                    className="group h-8 max-w-[180px] min-w-0 justify-between rounded-full border-orange-100/90 bg-white/65 px-3 text-[12px] font-semibold shadow-sm shadow-orange-100/60 transition-all hover:border-orange-200 hover:bg-orange-50/70 data-[state=open]:border-orange-300 data-[state=open]:bg-orange-50/80 sm:h-9 sm:w-full sm:max-w-none sm:px-3.5 sm:text-[13px]"
                   >
                     <span className="min-w-0 flex-1 truncate text-left text-slate-800">
                       {getDisplayName(user)}
