@@ -40,6 +40,7 @@ import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { assertUserBusinessAllowed, isAccountRestrictionError } from "@/lib/users/account-guard";
 import { evaluateOrderRisk, riskResponseMessage, shouldBlockRisk } from "@/lib/risk/risk-service";
 import { normalizeCouponCode, isValidCouponCodeFormat } from "@/lib/coupons/coupon-service";
+import { notifyTelegramNewOrder } from "@/lib/notifications/telegram";
 
 export const dynamic = "force-dynamic";
 
@@ -975,6 +976,22 @@ export async function POST(request: Request) {
       orderId,
       orderNo: completedOrder.orderNo,
     });
+
+    if (!existingOrderIdForReq && completedOrder.orderNo) {
+      void notifyTelegramNewOrder(
+        {
+          orderId,
+          orderNo: completedOrder.orderNo,
+          quantity,
+          amount: savedOrder.total_amount as number | string | null,
+          currency: "CNY",
+          paymentMethod,
+          customerEmail,
+          couponCode: typeof savedOrder.coupon_code === "string" ? savedOrder.coupon_code : null,
+        },
+        getSupabaseServiceRoleClient()
+      ).catch(() => undefined);
+    }
 
     let warningCode: "ORDER_AGREEMENT_EVIDENCE_PENDING" | undefined;
 

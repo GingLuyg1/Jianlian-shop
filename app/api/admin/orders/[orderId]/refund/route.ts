@@ -4,6 +4,7 @@ import { requireApiSuperAdmin } from "@/lib/admin/api-auth";
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { invalidateDashboardSummaryCache } from "@/lib/admin/dashboard-summary-cache";
 import { closeUndeliveredRecordsForRefundedOrder } from "@/lib/orders/refund-closure";
+import { notifyTelegramRefund } from "@/lib/notifications/telegram";
 import { checkRateLimit, getAdminRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
@@ -104,6 +105,20 @@ export async function POST(request: Request, context: RouteContext) {
       });
     }
     invalidateDashboardSummaryCache();
+
+    void notifyTelegramRefund(
+      {
+        refundNo: typeof resultObj.refund_no === "string" ? resultObj.refund_no : null,
+        orderNo: typeof resultObj.order_no === "string" ? resultObj.order_no : orderId,
+        actionLabel: fullyRefunded ? "管理员直退（全额退款）" : "管理员直退（部分退款）",
+        amount: (resultObj.refund_amount ?? parsedAmount ?? null) as number | string | null,
+        currency: typeof resultObj.currency === "string" ? resultObj.currency : "CNY",
+        refundMethod: "balance",
+        reason,
+        operatorEmail: admin.user.email ?? null,
+      },
+      getSupabaseServiceRoleClient()
+    ).catch(() => undefined);
 
     const audit = await writeAdminAuditLog({
       request,

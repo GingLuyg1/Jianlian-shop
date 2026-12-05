@@ -69,6 +69,14 @@ export type AdminSiteSettings = PublicSiteSettings & {
   require_email_verification: boolean;
   admin_action_confirm: boolean;
   login_failure_hint_strategy: string;
+  telegram_notifications_enabled: boolean;
+  telegram_chat_id: string;
+  telegram_low_stock_threshold: number;
+  telegram_notify_new_order: boolean;
+  telegram_notify_payment_success: boolean;
+  telegram_notify_low_stock: boolean;
+  telegram_notify_new_ticket: boolean;
+  telegram_notify_refund: boolean;
 };
 
 export type SiteSettingDefinition = {
@@ -155,6 +163,14 @@ export const SITE_SETTING_DEFINITIONS = {
   require_email_verification: { key: "require_email_verification", type: "boolean", group: "security", isPublic: false, description: "是否要求邮箱验证", defaultValue: false },
   admin_action_confirm: { key: "admin_action_confirm", type: "boolean", group: "security", isPublic: false, description: "管理员危险操作二次确认", defaultValue: true },
   login_failure_hint_strategy: { key: "login_failure_hint_strategy", type: "string", group: "security", isPublic: false, description: "登录失败提示策略", defaultValue: "generic" },
+  telegram_notifications_enabled: { key: "telegram_notifications_enabled", type: "boolean", group: "security", isPublic: false, description: "Telegram 机器人通知总开关", defaultValue: false },
+  telegram_chat_id: { key: "telegram_chat_id", type: "string", group: "security", isPublic: false, description: "Telegram 通知接收群/用户 Chat ID", defaultValue: "" },
+  telegram_low_stock_threshold: { key: "telegram_low_stock_threshold", type: "number", group: "security", isPublic: false, description: "Telegram 库存不足告警阈值", defaultValue: 5 },
+  telegram_notify_new_order: { key: "telegram_notify_new_order", type: "boolean", group: "security", isPublic: false, description: "Telegram 推送：新订单提醒", defaultValue: true },
+  telegram_notify_payment_success: { key: "telegram_notify_payment_success", type: "boolean", group: "security", isPublic: false, description: "Telegram 推送：支付成功提醒", defaultValue: true },
+  telegram_notify_low_stock: { key: "telegram_notify_low_stock", type: "boolean", group: "security", isPublic: false, description: "Telegram 推送：库存不足告警", defaultValue: true },
+  telegram_notify_new_ticket: { key: "telegram_notify_new_ticket", type: "boolean", group: "security", isPublic: false, description: "Telegram 推送：新工单提醒", defaultValue: true },
+  telegram_notify_refund: { key: "telegram_notify_refund", type: "boolean", group: "security", isPublic: false, description: "Telegram 推送：退款动态通知", defaultValue: true },
 } as const satisfies Record<keyof AdminSiteSettings, SiteSettingDefinition>;
 
 export const SITE_SETTING_KEYS = Object.keys(SITE_SETTING_DEFINITIONS) as Array<keyof AdminSiteSettings>;

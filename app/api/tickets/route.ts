@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
+import { notifyTelegramNewTicket } from "@/lib/notifications/telegram";
 import { checkRateLimit, getUserRateLimitKey, readBoundedJsonBody } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { assertUserBusinessAllowed, isAccountRestrictionError } from "@/lib/users/account-guard";
@@ -106,6 +107,15 @@ export async function POST(request: Request) {
       images: body.images,
       attachments: body.attachments,
     });
+    void notifyTelegramNewTicket({
+      ticketId: result.ticket.id,
+      title: result.ticket.title,
+      ticketType: result.ticket.type,
+      priority: result.ticket.priority,
+      orderNo: result.ticket.orderNo ?? null,
+      customerEmail: result.ticket.email,
+      description: result.ticket.description,
+    }).catch(() => undefined);
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
     const raw = err instanceof Error ? err.message : "";

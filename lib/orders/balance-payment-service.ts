@@ -10,6 +10,7 @@ import {
 import { getOrderErrorMessage } from "@/lib/orders/order-queries";
 import { runPostPaymentDelivery, type PostPaymentDeliveryStage } from "@/lib/orders/post-payment-delivery.mjs";
 import { syncOrderReferralCommissionSafe } from "@/lib/promotion/referral-commission-service";
+import { notifyTelegramPaymentSuccessByBusiness } from "@/lib/notifications/telegram";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 type BalancePaymentRow = {
@@ -72,10 +73,37 @@ export async function payOrderWithBalance(
   });
 
   if (delivery.deliveryError) {
+    const deliveryMessage = getDeliveryErrorMessage(delivery.deliveryError, "自动发货失败，等待人工处理");
+    if (!result.idempotent) {
+      void notifyTelegramPaymentSuccessByBusiness(
+        {
+          businessType: "order",
+          businessId: result.orderId,
+          businessNo: result.orderNo,
+          paymentMethod: "balance",
+          source: "balance_payment",
+          deliveryError: deliveryMessage,
+        },
+        service
+      ).catch(() => undefined);
+    }
     return {
       ...result,
-      deliveryError: getDeliveryErrorMessage(delivery.deliveryError, "自动发货失败，等待人工处理"),
+      deliveryError: deliveryMessage,
     };
+  }
+
+  if (!result.idempotent) {
+    void notifyTelegramPaymentSuccessByBusiness(
+      {
+        businessType: "order",
+        businessId: result.orderId,
+        businessNo: result.orderNo,
+        paymentMethod: "balance",
+        source: "balance_payment",
+      },
+      service
+    ).catch(() => undefined);
   }
 
   return result;

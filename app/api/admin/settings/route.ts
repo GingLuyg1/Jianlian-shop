@@ -9,6 +9,10 @@ import {
 } from "@/lib/settings/server";
 import type { AdminSiteSettings } from "@/lib/settings/types";
 import { revalidateSiteSettingsCache } from "@/lib/cache/cache-tags";
+import {
+  getTelegramBotRuntimeStatus,
+  invalidateTelegramNotificationConfigCache,
+} from "@/lib/notifications/telegram";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +23,10 @@ export async function GET() {
   }
 
   const result = await readAdminSettings(admin.supabase);
-  return NextResponse.json(result);
+  return NextResponse.json({
+    ...result,
+    telegramRuntime: getTelegramBotRuntimeStatus(),
+  });
 }
 
 export async function PATCH(request: Request) {
@@ -76,6 +83,7 @@ export async function PATCH(request: Request) {
 
   const result = await readAdminSettings(admin.supabase);
   revalidateSiteSettingsCache();
+  invalidateTelegramNotificationConfigCache();
   const audit = await writeAdminAuditLog({
     request,
     admin: { id: admin.user.id, email: admin.user.email },
@@ -93,6 +101,7 @@ export async function PATCH(request: Request) {
 
   return NextResponse.json({
     ...result,
+    telegramRuntime: getTelegramBotRuntimeStatus(),
     message: "系统设置已保存",
     ...(audit.ok ? {} : { auditWarning: "设置已保存，但审计日志写入失败。" }),
   });

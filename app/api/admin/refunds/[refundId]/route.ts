@@ -4,6 +4,7 @@ import { requireApiSuperAdmin } from "@/lib/admin/api-auth";
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { invalidateDashboardSummaryCache } from "@/lib/admin/dashboard-summary-cache";
 import { closeUndeliveredRecordsForRefundedOrder } from "@/lib/orders/refund-closure";
+import { notifyTelegramRefund } from "@/lib/notifications/telegram";
 import { REFUND_ACTION_LABELS, normalizeRefundError } from "@/lib/refunds/refund-utils";
 import { checkRateLimit, getAdminRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -140,6 +141,20 @@ export async function PATCH(request: Request, context: RouteContext) {
       }
     }
     invalidateDashboardSummaryCache();
+
+    void notifyTelegramRefund(
+      {
+        refundNo: beforeRow.refund_no ? String(beforeRow.refund_no) : refundId,
+        orderNo: orderIdForRefund || null,
+        actionLabel: REFUND_ACTION_LABELS[action] || action,
+        amount: (body?.approvedAmount ?? beforeRow.approved_amount ?? beforeRow.requested_amount ?? null) as number | string | null,
+        currency: "CNY",
+        refundMethod: refundMethod || null,
+        reason: reviewNote,
+        operatorEmail: admin.user.email ?? null,
+      },
+      serviceClient
+    ).catch(() => undefined);
 
     const audit = await writeAdminAuditLog({
       request,

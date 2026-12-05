@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { fulfillSupplierOrderWithSupabase } from "@/lib/providers/core/supplier-router";
 import { sendOrderDeliveryEmail } from "@/lib/email/order-delivery-email";
+import { checkAndNotifyTelegramLowStockForOrder } from "@/lib/notifications/telegram";
 import { enforceAutoDeliveryCircuitBreaker } from "@/lib/security/auto-delivery-circuit-breaker";
 import { runLocalStockPriorityDelivery } from "./local-stock-priority.mjs";
 
@@ -143,6 +144,10 @@ export async function deliverDigitalOrder(
         }
         const safeError = stageError("LOCAL_DELIVERY_RPC_FAILED");
         notifyStage(onStage, "LOCAL_DELIVERY_RPC_FAILED", safeError);
+        const rawErrMsg = rawMessage(error);
+        if (rawErrMsg.includes("reserved inventory is insufficient") || rawErrMsg.includes("库存不足")) {
+          void checkAndNotifyTelegramLowStockForOrder(supabase, orderId, getDeliveryErrorMessage(error)).catch(() => undefined);
+        }
         throw safeError;
       }
       notifyStage(onStage, "LOCAL_DELIVERY_COMPLETED");
@@ -192,6 +197,7 @@ export async function deliverDigitalOrder(
   const totalDelivered = Number(result.delivered_count ?? 0) + supplier.fulfilled;
   if (totalDelivered > 0) {
     void sendOrderDeliveryEmail(supabase, orderId).catch(() => undefined);
+    void checkAndNotifyTelegramLowStockForOrder(supabase, orderId).catch(() => undefined);
   }
 
   return {

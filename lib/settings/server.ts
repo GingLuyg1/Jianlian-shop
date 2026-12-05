@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { normalizeHomeHeroCarouselConfig } from "@/lib/home-hero-carousel";
+import { isValidTelegramChatId } from "@/lib/notifications/telegram-core.mjs";
 import {
   DEFAULT_ADMIN_SETTINGS,
   DEFAULT_PUBLIC_SETTINGS,
@@ -157,6 +158,20 @@ export function validateSettingsPatch(values: Partial<AdminSiteSettings>) {
   }
   if ("home_hero_carousel_config" in normalized) {
     normalized.home_hero_carousel_config = normalizeHomeHeroCarouselConfig(normalized.home_hero_carousel_config);
+  }
+  if ("telegram_chat_id" in normalized) {
+    const chatId = String(normalized.telegram_chat_id ?? "").trim();
+    if (!isValidTelegramChatId(chatId)) {
+      return { ok: false as const, error: "Telegram Chat ID 格式不正确（应为纯数字/负数群组 ID 或 @频道用户名）" };
+    }
+    normalized.telegram_chat_id = chatId;
+  }
+  if ("telegram_low_stock_threshold" in normalized) {
+    const threshold = Number(normalized.telegram_low_stock_threshold);
+    if (!Number.isFinite(threshold) || threshold < 0 || threshold > 9999) {
+      return { ok: false as const, error: "Telegram 库存不足告警阈值必须在 0 到 9999 之间" };
+    }
+    normalized.telegram_low_stock_threshold = Math.floor(threshold);
   }
 
   if ("maintenance_enabled" in normalized) {

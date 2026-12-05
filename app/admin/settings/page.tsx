@@ -34,6 +34,7 @@ import PaymentSettingsPanel from "@/components/admin/payments/PaymentSettingsPan
 import RechargeRateSettings from "@/components/admin/payments/RechargeRateSettings";
 import AdminAnnouncementsManager from "@/components/admin/settings/AdminAnnouncementsManager";
 import AdminHeroCarouselManager from "@/components/admin/settings/AdminHeroCarouselManager";
+import AdminTelegramSettings, { type TelegramRuntimeInfo } from "@/components/admin/settings/AdminTelegramSettings";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -52,7 +53,7 @@ import {
 import { cn } from "@/lib/utils";
 
 const groups: readonly {
-  id: "basic" | "hero" | "order" | "contact" | "announcement" | "payments" | "legal" | "maintenance" | "security";
+  id: "basic" | "hero" | "order" | "contact" | "telegram" | "announcement" | "payments" | "legal" | "maintenance" | "security";
   label: string;
   subtitle: string;
   icon: LucideIcon;
@@ -61,6 +62,7 @@ const groups: readonly {
   { id: "hero", label: "首页轮播", subtitle: "推广横幅、随机套图与比例", icon: ImageIcon },
   { id: "order", label: "订单与推广", subtitle: "取消权限、备注与分佣比例", icon: ClipboardList },
   { id: "contact", label: "在线客服", subtitle: "全站客服弹窗实时配置", icon: Headphones },
+  { id: "telegram", label: "TG 机器人通知", subtitle: "订单、支付、库存、工单与退款推送", icon: Send },
   { id: "announcement", label: "公告设置", subtitle: "结构化轮播与兜底公告", icon: Megaphone },
   { id: "payments", label: "支付与汇率", subtitle: "每日汇率与收款渠道", icon: CreditCard },
   { id: "legal", label: "协议与政策", subtitle: "线上生效协议版本总览", icon: FileText },
@@ -73,6 +75,7 @@ type GroupId = (typeof groups)[number]["id"];
 type SettingsPayload = {
   settings: AdminSiteSettings;
   logs?: SiteSettingLog[];
+  telegramRuntime?: TelegramRuntimeInfo;
   needsMigration?: boolean;
   error?: string;
   message?: string;
@@ -100,6 +103,7 @@ export default function AdminSettingsPage() {
   const [settings, setSettings] = useState<AdminSiteSettings>(DEFAULT_ADMIN_SETTINGS);
   const [draft, setDraft] = useState<AdminSiteSettings>(DEFAULT_ADMIN_SETTINGS);
   const [logs, setLogs] = useState<SiteSettingLog[]>([]);
+  const [telegramRuntime, setTelegramRuntime] = useState<TelegramRuntimeInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
@@ -122,6 +126,7 @@ export default function AdminSettingsPage() {
         setSettings(nextSettings);
         setDraft(nextSettings);
         setLogs(payload?.logs ?? []);
+        if (payload?.telegramRuntime) setTelegramRuntime(payload.telegramRuntime);
         if (payload?.needsMigration) setMessage("系统设置数据表尚未初始化，请先执行 settings 数据库结构升级。");
         else if (payload?.error) setMessage(payload.error);
       })
@@ -183,6 +188,7 @@ export default function AdminSettingsPage() {
       }
       const nextSettings = payload?.settings ?? draft;
       setSettings(nextSettings);
+      if (payload?.telegramRuntime) setTelegramRuntime(payload.telegramRuntime);
       setDraft(nextSettings);
       setLogs(payload?.logs ?? []);
       toast.success(payload?.message ?? "系统设置已保存并同步至前台");
@@ -317,6 +323,16 @@ export default function AdminSettingsPage() {
             ) : null}
             {!loading && activeGroup === "contact" ? (
               <ContactSettings settings={draft} saving={saving} dirty={dirty} onChange={updateDraft} onSave={saveSettings} />
+            ) : null}
+            {!loading && activeGroup === "telegram" ? (
+              <AdminTelegramSettings
+                settings={draft}
+                runtime={telegramRuntime}
+                saving={saving}
+                dirty={dirty}
+                onChange={updateDraft}
+                onSave={saveSettings}
+              />
             ) : null}
             {!loading && activeGroup === "announcement" ? (
               <AnnouncementSettings settings={draft} saving={saving} dirty={dirty} onChange={updateDraft} onSave={saveSettings} />

@@ -1,0 +1,129 @@
+export type TelegramEventType =
+  | "new_order"
+  | "payment_success"
+  | "low_stock"
+  | "new_ticket"
+  | "refund"
+  | "test";
+
+export type TelegramBusinessEventType = Exclude<TelegramEventType, "test">;
+
+export type TelegramEventSwitches = Record<TelegramBusinessEventType, boolean>;
+
+export type ResolvedTelegramNotificationConfig = {
+  enabled: boolean;
+  botToken: string;
+  chatId: string;
+  apiBaseUrl: string;
+  relayUrl: string;
+  relaySecret: string;
+  lowStockThreshold: number;
+  events: TelegramEventSwitches;
+  transportMode: "relay" | "direct";
+};
+
+export type TelegramNotificationEvent =
+  | {
+      type: "new_order";
+      siteName?: string;
+      timestamp?: string | Date;
+      orderNo: string;
+      productName?: string | null;
+      skuTitle?: string | null;
+      quantity?: number | null;
+      amount?: number | string | null;
+      currency?: string;
+      paymentMethod?: string | null;
+      customerEmail?: string | null;
+      couponCode?: string | null;
+    }
+  | {
+      type: "payment_success";
+      siteName?: string;
+      timestamp?: string | Date;
+      businessType: "order" | "recharge";
+      businessNo?: string | null;
+      orderNo?: string | null;
+      amount?: number | string | null;
+      currency?: string;
+      paymentMethod?: string | null;
+      source?: string | null;
+      customerEmail?: string | null;
+      productName?: string | null;
+      deliveryError?: string | null;
+    }
+  | {
+      type: "low_stock";
+      siteName?: string;
+      timestamp?: string | Date;
+      productName: string;
+      skuTitle?: string | null;
+      remainingStock: number;
+      threshold: number;
+      orderNo?: string | null;
+      reason?: string | null;
+    }
+  | {
+      type: "new_ticket";
+      siteName?: string;
+      timestamp?: string | Date;
+      ticketId: string;
+      title: string;
+      ticketType?: string | null;
+      priority?: string | null;
+      orderNo?: string | null;
+      customerEmail?: string | null;
+      description?: string | null;
+    }
+  | {
+      type: "refund";
+      siteName?: string;
+      timestamp?: string | Date;
+      refundNo?: string | null;
+      orderNo?: string | null;
+      actionLabel: string;
+      amount?: number | string | null;
+      currency?: string;
+      refundMethod?: string | null;
+      reason?: string | null;
+      operatorEmail?: string | null;
+    }
+  | {
+      type: "test";
+      siteName?: string;
+      timestamp?: string | Date;
+      operatorEmail?: string | null;
+    };
+
+export type TelegramSendResult = {
+  ok: boolean;
+  skipped: boolean;
+  status?: number;
+  mode?: "relay" | "direct";
+  error?: string;
+};
+
+export const TELEGRAM_EVENT_TYPES: readonly TelegramEventType[];
+
+export function escapeTelegramHtml(value: unknown): string;
+export function truncateTelegramText(value: unknown, maxLen?: number): string;
+export function sanitizeTelegramCustomerEmail(value: unknown): string;
+export function isValidTelegramChatId(value: unknown): boolean;
+export function maskTelegramChatId(chatId: string): string;
+export function normalizeLowStockThreshold(value: unknown, fallback?: number): number;
+export function resolveTelegramNotificationConfig(input?: {
+  settings?: Record<string, unknown> | null;
+  env?: Record<string, string | undefined> | null;
+}): ResolvedTelegramNotificationConfig;
+export function formatTelegramNotificationMessage(event: TelegramNotificationEvent): string;
+export function redactTelegramError(error: unknown, botToken?: string): string;
+export function sendTelegramHtmlMessage(params: {
+  botToken?: string;
+  chatId: string;
+  html: string;
+  apiBaseUrl?: string;
+  relayUrl?: string;
+  relaySecret?: string;
+  timeoutMs?: number;
+  fetchImpl?: typeof fetch;
+}): Promise<TelegramSendResult>;

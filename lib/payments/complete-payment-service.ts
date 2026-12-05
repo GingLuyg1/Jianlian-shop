@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { deliverDigitalOrder, getDeliveryErrorMessage } from "@/lib/delivery/delivery-service";
+import { notifyTelegramPaymentSuccessByBusiness } from "@/lib/notifications/telegram";
 import {
   syncOrderReferralCommissionSafe,
   syncRechargeReferralCommissionSafe,
@@ -58,18 +59,60 @@ export async function completePayment(
   }
   if (result.businessType === "recharge") {
     void syncRechargeReferralCommissionSafe(service, result.businessId);
+    if (!result.idempotent) {
+      void notifyTelegramPaymentSuccessByBusiness(
+        {
+          businessType: "recharge",
+          businessId: result.businessId,
+          businessNo: result.businessNo,
+          amount: input.amount,
+          currency: String(input.currency ?? "CNY"),
+          source: input.source,
+        },
+        service
+      ).catch(() => undefined);
+    }
   }
   if (result.businessType === "order") {
     void syncOrderReferralCommissionSafe(service, result.businessId);
+    let deliveryErrorMessage: string | null = null;
     try {
       await deliverDigitalOrder(service, result.businessId, input.source);
     } catch (deliveryError) {
       const deliveryMessage = getDeliveryErrorMessage(deliveryError, "自动发货失败，等待人工处理");
+      deliveryErrorMessage = deliveryMessage;
       await service
         .from("payment_sessions")
         .update({ last_error: deliveryMessage })
         .eq("id", input.paymentSessionId);
+      if (!result.idempotent) {
+        void notifyTelegramPaymentSuccessByBusiness(
+          {
+            businessType: "order",
+            businessId: result.businessId,
+            businessNo: result.businessNo,
+            amount: input.amount,
+            currency: String(input.currency ?? "CNY"),
+            source: input.source,
+            deliveryError: deliveryErrorMessage,
+          },
+          service
+        ).catch(() => undefined);
+      }
       return { ...result, deliveryError: deliveryMessage };
+    }
+    if (!result.idempotent) {
+      void notifyTelegramPaymentSuccessByBusiness(
+        {
+          businessType: "order",
+          businessId: result.businessId,
+          businessNo: result.businessNo,
+          amount: input.amount,
+          currency: String(input.currency ?? "CNY"),
+          source: input.source,
+        },
+        service
+      ).catch(() => undefined);
     }
   }
   return result;
