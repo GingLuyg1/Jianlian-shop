@@ -28,8 +28,8 @@ test("B1 light ceramic relief background mounts inside PublicLayout with randomi
 });
 
 test("Homepage C2 fade-up enter/exit choreography is wired cleanly without altering help/account page transition timing", () => {
-  assert.equal(HOME_PAGE_EXIT_DURATION_MS, 170);
-  assert.equal(STOREFRONT_PAGE_EXIT_DURATION_MS, 400);
+  assert.equal(HOME_PAGE_EXIT_DURATION_MS, 180);
+  assert.equal(STOREFRONT_PAGE_EXIT_DURATION_MS, 220);
   assert.equal(isHomeStorefrontPath("/"), true);
   assert.equal(isHomeStorefrontPath("/?from=nav"), true);
   assert.equal(isHomeStorefrontPath("/products/all"), false);
@@ -49,7 +49,7 @@ test("Homepage C2 fade-up enter/exit choreography is wired cleanly without alter
   assert.match(homePage, /handleHomeLinkClick/);
 });
 
-test("Storefront outermost content containers use 65% translucent GPU-friendly glass surfaces without nested background blur", () => {
+test("Storefront outermost content containers use valid 60% opacity surfaces without heavy full-screen backdrop blur or white scroll overlays", () => {
   const accountGlass = read("components/account/AccountGlass.module.css");
   const accountCenter = read("components/account/AccountCenter.module.css");
   const sidebarGlass = read("components/layout/PublicSidebarGlass.module.css");
@@ -57,15 +57,25 @@ test("Storefront outermost content containers use 65% translucent GPU-friendly g
   const allProducts = read("components/products/AllProductsContent.tsx");
   const mallContent = read("components/products/SupabaseMallContent.tsx");
   const topBar = read("components/layout/PublicTopInfoBar.tsx");
+  const wheelHook = read("hooks/use-progressive-wheel-motion.ts");
 
-  assert.match(accountGlass, /rgb\(255 255 255 \/ 65%\)/);
-  assert.match(accountGlass, /backdrop-filter:\s*blur\(8px\)/);
-  assert.match(accountCenter, /rgb\(255 255 255 \/ 65%\)/);
-  assert.match(sidebarGlass, /rgb\(255 255 255 \/ 65%\)/);
+  assert.match(accountGlass, /rgb\(255 255 255 \/ 60%\)/);
+  assert.doesNotMatch(accountGlass, /backdrop-filter:\s*blur/);
+  assert.match(accountCenter, /rgb\(255 255 255 \/ 60%\)/);
+  assert.match(sidebarGlass, /rgb\(255 255 255 \/ 60%\)/);
+  assert.doesNotMatch(sidebarGlass, /backdrop-filter:\s*blur/);
   assert.doesNotMatch(reliefCss, /backdrop-filter:/);
   assert.doesNotMatch(reliefCss, /feTurbulence/);
-  assert.match(allProducts, /bg-white\/65 backdrop-blur-\[8px\]/);
-  assert.match(mallContent, /storefront-secondary-categories[\s\S]*?bg-white\/65 backdrop-blur-\[8px\]/);
-  assert.match(mallContent, /storefront-product-list[\s\S]*?bg-white\/65 backdrop-blur-\[8px\]/);
-  assert.match(topBar, /bg-white\/65/);
+  assert.match(allProducts, /bg-white\/60/);
+  assert.doesNotMatch(allProducts, /bg-white\/65/);
+  assert.match(mallContent, /storefront-secondary-categories[\s\S]*?bg-white\/60/);
+  assert.match(mallContent, /storefront-product-list[\s\S]*?bg-white\/60/);
+  assert.doesNotMatch(mallContent, /products-scroll-fade-top/);
+  assert.doesNotMatch(mallContent, /products-scroll-fade-bottom/);
+  assert.match(topBar, /mobile-header-inline-announcement[\s\S]*?bg-white\/60/);
+  assert.match(topBar, /animate-marquee-track/);
+  assert.match(topBar, /rounded-full border border-orange-100\/90 bg-white\/60 px-3 shadow-sm/);
+  assert.doesNotMatch(topBar, /bg-white\/65/);
+  assert.doesNotMatch(topBar, /bg-\[#fffaf4\]/);
+  assert.doesNotMatch(wheelHook, /addEventListener\("scroll"/);
 });

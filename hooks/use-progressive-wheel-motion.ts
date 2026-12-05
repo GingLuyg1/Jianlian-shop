@@ -3,7 +3,7 @@
 import { useCallback, useRef } from "react";
 import { useIsomorphicLayoutEffect } from "@/hooks/use-isomorphic-layout-effect";
 
-import { centeredScrollTop, wheelVisual, WHEEL_CONFIG } from "@/lib/motion/progressive-wheel";
+import { centeredScrollTop, WHEEL_CONFIG } from "@/lib/motion/progressive-wheel";
 
 type WheelMotionOptions = {
   activeId?: string;
@@ -12,10 +12,13 @@ type WheelMotionOptions = {
   minScale?: number;
 };
 
-/** One DOM-only animation loop shared by the secondary rail and product list. */
-export function useProgressiveWheelMotion({ activeId, contentKey, resetKey, minScale = WHEEL_CONFIG.minScale }: WheelMotionOptions) {
+/**
+ * Lightweight scroll container controller for secondary rail and product list.
+ * Progressive per-item scaling is intentionally disabled so scrolling runs
+ * purely on the browser compositor without per-frame DOM style mutations.
+ */
+export function useProgressiveWheelMotion({ resetKey }: WheelMotionOptions) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const scheduleRef = useRef<() => void>(() => undefined);
   const previousResetKey = useRef(resetKey);
 
   useIsomorphicLayoutEffect(() => {
@@ -25,44 +28,7 @@ export function useProgressiveWheelMotion({ activeId, contentKey, resetKey, minS
       container.scrollTop = 0;
       previousResetKey.current = resetKey;
     }
-
-    const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const desktop = window.matchMedia("(min-width: 1024px)");
-    let frame = 0;
-    const render = () => {
-      frame = 0;
-      const isMobilePreview = document.documentElement.dataset.mobilePreview === "true";
-      if (!desktop.matches || isMobilePreview || motionPreference.matches) {
-        return;
-      }
-      const items = Array.from(container.querySelectorAll<HTMLElement>("[data-wheel-item]"));
-      const animate = container.scrollHeight > container.clientHeight + 1;
-      const viewportHeight = container.clientHeight;
-      const progress = (container.scrollTop / Math.max(1, container.scrollHeight - viewportHeight));
-      // Wheel progressive scaling disabled as requested - keep constant scale and opacity
-      const values = items.map(() => ({ scale: 1, opacity: 1 }));
-      items.forEach((item, index) => {
-        item.style.setProperty("--wheel-scale", "1");
-        item.style.setProperty("--wheel-opacity", "1");
-      });
-    };
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(render); };
-    scheduleRef.current = schedule;
-    const observer = new ResizeObserver(schedule);
-    observer.observe(container);
-    container.addEventListener("scroll", schedule, { passive: true });
-    motionPreference.addEventListener("change", schedule);
-    desktop.addEventListener("change", schedule);
-    schedule();
-    return () => {
-      container.removeEventListener("scroll", schedule);
-      motionPreference.removeEventListener("change", schedule);
-      desktop.removeEventListener("change", schedule);
-      observer.disconnect();
-      cancelAnimationFrame(frame);
-      scheduleRef.current = () => undefined;
-    };
-  }, [activeId, contentKey, resetKey, minScale]);
+  }, [resetKey]);
 
   const centerItem = useCallback((id: string) => {
     const container = containerRef.current;
@@ -72,8 +38,6 @@ export function useProgressiveWheelMotion({ activeId, contentKey, resetKey, minS
     if (index < 0) return;
     const item = items[index];
     const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
-    item.style.setProperty("--wheel-scale", "1");
-    item.style.setProperty("--wheel-opacity", "1");
     if (container.scrollWidth > container.clientWidth + 1 && container.scrollHeight <= container.clientHeight + 1) {
       const left = centeredScrollTop(
         item.offsetLeft,
@@ -95,13 +59,9 @@ export function useProgressiveWheelMotion({ activeId, contentKey, resetKey, minS
       );
       container.scrollTo({ top, behavior });
     }
-    scheduleRef.current();
   }, []);
 
-  const resetScroll = useCallback(() => {
-    if (containerRef.current) containerRef.current.scrollTop = 0;
-    scheduleRef.current();
-  }, []);
-
-  return { containerRef, centerItem, resetScroll };
+  return { containerRef, centerItem };
 }
+
+export { WHEEL_CONFIG };

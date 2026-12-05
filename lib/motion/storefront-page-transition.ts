@@ -8,17 +8,17 @@ type PlainNavClickEvent = {
 };
 
 /**
- * 方案 D · 方向感联动滑移（Directional Slide）：
- * - 退场缓冲 400ms（与演示台滑块 400ms 及侧边栏滑块同频），同时并发 prefetch 抢跑加载目标页面；
- * - 入场 760ms cubic-bezier(0.16, 1, 0.3, 1)，根据侧边栏菜单上下顺序智能决定上滑/下滑方向。
+ * 方案 D · 方向感联动滑移（Directional Slide，细腻轻量版）：
+ * - 退场缓冲 220ms（轻柔顺滑收尾，减少切换等待感），同时并发 prefetch 抢跑加载目标页面；
+ * - 入场 460ms cubic-bezier(0.19, 1, 0.22, 1)，根据侧边栏菜单上下顺序智能决定上滑/下滑方向。
  */
-export const STOREFRONT_PAGE_EXIT_DURATION_MS = 400;
+export const STOREFRONT_PAGE_EXIT_DURATION_MS = 220;
 /**
- * 首页专属 C2 · 经典轻浮淡入（Standard Fade Up / Down）：
- * - 离开首页 170ms 轻柔上推 10px 淡出，同时并发 prefetch 抢跑目标页；
- * - 进入首页 300ms 下方 14px 轻浮淡入（globals.css `.storefront-home-enter`）。
+ * 首页专属 C2 · 经典轻浮淡入（细腻微缩放版）：
+ * - 离开首页 180ms 轻柔上推 8px + 0.996 微缩淡出，同时并发 prefetch 抢跑目标页；
+ * - 进入首页 400ms 下方 10px + 0.994→1 丝滑落位（globals.css `.storefront-home-enter`）。
  */
-export const HOME_PAGE_EXIT_DURATION_MS = 170;
+export const HOME_PAGE_EXIT_DURATION_MS = 180;
 
 export type StorefrontPageDirection = "down" | "up";
 

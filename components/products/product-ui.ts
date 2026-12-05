@@ -11,7 +11,7 @@ export const categoryListScrollClassName =
   "min-h-0 flex-1 flex gap-2 overflow-x-auto px-1 py-1 sidebar-scroll lg:scroll-fade-y lg:block lg:space-y-2.5 lg:overflow-x-hidden lg:overflow-y-auto";
 
 export const categoryPanelInnerClassName =
-  "flex h-full min-h-0 flex-col rounded-xl bg-gradient-to-b from-orange-50/30 to-white/25";
+  "flex h-full min-h-0 flex-col rounded-xl bg-transparent";
 
 export const productPanelContentClassName =
   "flex h-full min-h-0 flex-col lg:overflow-hidden p-3 sm:p-4";

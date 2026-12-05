@@ -263,18 +263,20 @@ body:has([data-storefront-ui]) [role="dialog"]:not([class*="inset-y-0"]) {
 
 .scroll-fade-y {
   --scroll-fade-size: 28px;
+  --scroll-fade-top: var(--scroll-fade-size);
+  --scroll-fade-bottom: var(--scroll-fade-size);
   -webkit-mask-image: linear-gradient(
     to bottom,
     transparent 0,
-    #000 var(--scroll-fade-size),
-    #000 calc(100% - var(--scroll-fade-size)),
+    #000 var(--scroll-fade-top),
+    #000 calc(100% - var(--scroll-fade-bottom)),
     transparent 100%
   );
   mask-image: linear-gradient(
     to bottom,
     transparent 0,
-    #000 var(--scroll-fade-size),
-    #000 calc(100% - var(--scroll-fade-size)),
+    #000 var(--scroll-fade-top),
+    #000 calc(100% - var(--scroll-fade-bottom)),
     transparent 100%
   );
 }
@@ -326,30 +328,28 @@ body:has([data-storefront-ui]) [role="dialog"]:not([class*="inset-y-0"]) {
 }
 
 @keyframes catalog-item-enter {
-  0% { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.994); }
+  0% { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.996); }
   100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
 @keyframes catalog-content-exit {
   from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-  to { opacity: 0; transform: translate3d(0, -6px, 0) scale(0.99); }
+  to { opacity: 0; transform: translate3d(0, -4px, 0) scale(0.996); }
 }
 
 @keyframes page-turn-enter {
-  0% { opacity: 0; transform: translate3d(0, 6px, 0); }
-  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+  0% { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.997); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
 @keyframes auth-panel-enter {
   0% {
     opacity: 0;
-    transform: translate3d(0, 10px, 0) scale(0.985);
-    filter: blur(2px);
+    transform: translate3d(0, 8px, 0) scale(0.992);
   }
   100% {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
-    filter: blur(0px);
   }
 }
 
@@ -357,12 +357,10 @@ body:has([data-storefront-ui]) [role="dialog"]:not([class*="inset-y-0"]) {
   0% {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
-    filter: blur(0px);
   }
   100% {
     opacity: 0;
-    transform: translate3d(0, -8px, 0) scale(0.985);
-    filter: blur(2px);
+    transform: translate3d(0, -6px, 0) scale(0.994);
   }
 }
 
@@ -372,41 +370,41 @@ body:has([data-storefront-ui]) [role="dialog"]:not([class*="inset-y-0"]) {
 }
 
 .catalog-enter-item {
-  animation: catalog-item-enter 420ms cubic-bezier(.16, 1, .3, 1) both;
+  animation: catalog-item-enter 340ms cubic-bezier(0.19, 1, 0.22, 1) both;
 }
 
 .catalog-title-enter {
-  animation: catalog-item-enter 360ms cubic-bezier(.16, 1, .3, 1) both;
+  animation: catalog-item-enter 300ms cubic-bezier(0.19, 1, 0.22, 1) both;
 }
 
 .page-turn-enter {
-  animation: page-turn-enter 320ms cubic-bezier(.16, 1, .3, 1) both;
+  animation: page-turn-enter 320ms cubic-bezier(0.19, 1, 0.22, 1) both;
 }
 
 .auth-panel-enter {
-  animation: auth-panel-enter 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: auth-panel-enter 340ms cubic-bezier(0.19, 1, 0.22, 1) both;
 }
 
 .auth-panel-leave {
-  animation: auth-panel-leave 190ms cubic-bezier(0.4, 0, 1, 1) both;
+  animation: auth-panel-leave 170ms cubic-bezier(0.32, 0, 0.67, 0) both;
   pointer-events: none;
 }
 
 .catalog-exiting {
-  animation: catalog-content-exit 160ms ease-in both;
+  animation: catalog-content-exit 150ms cubic-bezier(0.32, 0, 0.67, 0) both;
   pointer-events: none;
 }
 
 [data-route-exiting="true"] [data-wheel-container="products"] [data-wheel-item] {
-  opacity: 0.4;
+  opacity: 0.48;
   pointer-events: none;
-  transition: opacity 160ms ease-out;
+  transition: opacity 150ms ease-out;
 }
 
 @keyframes product-artwork-pop {
   0% {
     opacity: 0;
-    transform: translate3d(0, 14px, 0) scale(0.88);
+    transform: translate3d(0, 10px, 0) scale(0.94);
   }
   100% {
     opacity: 1;
@@ -415,78 +413,78 @@ body:has([data-storefront-ui]) [role="dialog"]:not([class*="inset-y-0"]) {
 }
 
 .product-artwork-pop {
-  animation: product-artwork-pop 680ms cubic-bezier(0.2, 0.9, 0.25, 1.02) backwards;
+  animation: product-artwork-pop 460ms cubic-bezier(0.19, 1, 0.22, 1) backwards;
 }
 
 @keyframes storefront-page-enter-down {
   0% {
     opacity: 0;
-    transform: translate3d(0, 30px, 0);
+    transform: translate3d(0, 16px, 0) scale(0.993);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 @keyframes storefront-page-enter-up {
   0% {
     opacity: 0;
-    transform: translate3d(0, -30px, 0);
+    transform: translate3d(0, -16px, 0) scale(0.993);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 .storefront-page-enter,
 .storefront-page-enter-down {
-  animation: storefront-page-enter-down 760ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: storefront-page-enter-down 460ms cubic-bezier(0.19, 1, 0.22, 1) both;
 }
 
 .storefront-page-enter-up {
-  animation: storefront-page-enter-up 760ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: storefront-page-enter-up 460ms cubic-bezier(0.19, 1, 0.22, 1) both;
 }
 
 [data-storefront-page-stage="true"] {
-  transition: opacity 400ms cubic-bezier(0.4, 0, 1, 1), transform 400ms cubic-bezier(0.4, 0, 1, 1);
+  transition: opacity 220ms cubic-bezier(0.32, 0, 0.67, 0), transform 220ms cubic-bezier(0.32, 0, 0.67, 0);
   will-change: transform, opacity;
 }
 
 [data-storefront-page-stage="true"][data-page-exiting="true"],
 [data-storefront-page-stage="true"][data-page-exiting="true"][data-page-direction="down"] {
   opacity: 0;
-  transform: translate3d(0, -26px, 0);
+  transform: translate3d(0, -14px, 0) scale(0.995);
   pointer-events: none;
 }
 
 [data-storefront-page-stage="true"][data-page-exiting="true"][data-page-direction="up"] {
   opacity: 0;
-  transform: translate3d(0, 26px, 0);
+  transform: translate3d(0, 14px, 0) scale(0.995);
   pointer-events: none;
 }
 
-/* Homepage C2 · 经典轻浮淡入 / 淡出 */
+/* Homepage C2 · 细腻轻浮淡入 / 淡出 */
 @keyframes storefront-home-enter {
   0% {
     opacity: 0;
-    transform: translate3d(0, 14px, 0);
+    transform: translate3d(0, 10px, 0) scale(0.994);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 .storefront-home-enter {
-  animation: storefront-home-enter 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: storefront-home-enter 400ms cubic-bezier(0.19, 1, 0.22, 1) both;
 }
 
 [data-storefront-page-stage="true"][data-home-exiting="true"] {
-  transition: opacity 170ms cubic-bezier(0.4, 0, 1, 1), transform 170ms cubic-bezier(0.4, 0, 1, 1);
+  transition: opacity 180ms cubic-bezier(0.32, 0, 0.67, 0), transform 180ms cubic-bezier(0.32, 0, 0.67, 0);
   opacity: 0;
-  transform: translate3d(0, -10px, 0);
+  transform: translate3d(0, -8px, 0) scale(0.996);
   pointer-events: none;
 }
 

@@ -308,7 +308,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
         <footer
           data-testid="public-site-footer"
           className={cn(
-            "mt-auto w-full shrink-0 bg-transparent px-[var(--storefront-content-padding-x)] py-3 text-[11px] leading-none text-[#8c7a6b] md:fixed md:bottom-0 md:left-0 md:right-0 md:z-20 md:mt-0 md:flex md:h-[20px] md:w-full md:items-center md:bg-[#fbf7f1]/65 md:px-[20px] md:py-0 lg:px-[calc(var(--storefront-main-offset)+var(--storefront-content-padding-x))]",
+            "mt-auto w-full shrink-0 bg-transparent px-[var(--storefront-content-padding-x)] py-3 text-[11px] leading-none text-[#8c7a6b] md:fixed md:bottom-0 md:left-0 md:right-0 md:z-20 md:mt-0 md:flex md:h-[20px] md:w-full md:items-center md:bg-[#fbf7f1]/60 md:px-[20px] md:py-0 lg:px-[calc(var(--storefront-main-offset)+var(--storefront-content-padding-x))]",
             isMobile && "mt-4 border-t border-orange-100/80 py-4 text-[11px]",
           )}
         >

@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, type RefObject, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, type CSSProperties, type RefObject, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useIsomorphicLayoutEffect } from "@/hooks/use-isomorphic-layout-effect";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { checkoutHref } from "@/lib/products/checkout-navigation";
@@ -1218,7 +1218,7 @@ function CategoryPanel({
     minScale: WHEEL_CONFIG.secondaryMinScale,
   });
   return (
-    <Card data-testid="storefront-secondary-categories" data-catalog-secondary-route={pageRoute} data-catalog-secondary-ready={!isLoading && !error && !showPlaceholder ? "true" : "false"} data-placeholder-phase={placeholderPhase} className={cn("relative min-h-0 overflow-hidden bg-white/65 backdrop-blur-[8px] [contain:layout_style] lg:h-full", isMobile && "!border-orange-100/80 !shadow-xs !rounded-2xl !h-full !max-h-full !self-stretch !overflow-hidden flex flex-col")}>
+    <Card data-testid="storefront-secondary-categories" data-catalog-secondary-route={pageRoute} data-catalog-secondary-ready={!isLoading && !error && !showPlaceholder ? "true" : "false"} data-placeholder-phase={placeholderPhase} className={cn("relative min-h-0 overflow-hidden bg-white/60 [contain:layout_style] lg:h-full", isMobile && "!border-orange-100/80 !shadow-xs !rounded-2xl !h-full !max-h-full !self-stretch !overflow-hidden flex flex-col")}>
       <CardContent className={cn("h-full min-h-0 p-3", isMobile && "!p-1 !h-full !min-h-0 !overflow-hidden flex flex-col")}>
         <div className={cn(categoryPanelInnerClassName, isMobile && "!bg-transparent !h-full !min-h-0 !overflow-hidden")}>
           {isMobile && categories.length > 0 ? (
@@ -1257,7 +1257,7 @@ function CategoryPanel({
               const isExpanded = hasSubcategories && expandedCategoryIds.includes(category.id);
               return (
               <div key={`${pageRoute}-${category.id}`} data-wheel-item={category.id} className={cn("catalog-wheel-item relative z-10 shrink-0 lg:shrink", isMobile && "!w-full")}>
-                <div className={isMobile || skipEnterAnimation ? undefined : "catalog-enter-item"} style={isMobile || skipEnterAnimation ? undefined : { animationDelay: `${Math.min(index * 24, 160)}ms` }}>
+                <div className={isMobile || skipEnterAnimation ? undefined : "catalog-enter-item"} style={isMobile || skipEnterAnimation ? undefined : { animationDelay: `${Math.min(index * 16, 112)}ms` }}>
                   <CategoryButton
                     category={category}
                     active={isSelected}
@@ -1863,7 +1863,7 @@ function ProductPanel({
       : "/";
 
   return (
-    <Card data-testid="storefront-product-list" data-catalog-route={pageRoute} data-catalog-page-ready={resultReady && !error ? "true" : "false"} aria-busy={isLoading} className={cn("min-h-0 overflow-hidden bg-white/65 backdrop-blur-[8px] [contain:layout_style] lg:h-full", isMobile && "!h-full !max-h-full !overflow-hidden !rounded-2xl flex flex-col")}>
+    <Card data-testid="storefront-product-list" data-catalog-route={pageRoute} data-catalog-page-ready={resultReady && !error ? "true" : "false"} aria-busy={isLoading} className={cn("min-h-0 overflow-hidden bg-white/60 [contain:layout_style] lg:h-full", isMobile && "!h-full !max-h-full !overflow-hidden !rounded-2xl flex flex-col")}>
       <CardContent className={cn(productPanelContentClassName, isMobile && "!p-2 !h-full !min-h-0 !overflow-hidden flex flex-col")}>
         <div ref={productListTopRef} className={cn("mb-2 flex flex-col justify-between gap-2 sm:mb-3 sm:gap-3", !isMobile && "xl:flex-row xl:items-start")}>
           <div className={cn("flex min-w-0 items-center justify-between gap-2", !isMobile && "xl:block xl:shrink-0")}>
@@ -2056,20 +2056,22 @@ function ProductPanel({
           <ProductEmptyState search={appliedSearch} onResetFilters={onResetFilters} />
         ) : (
           <div className={cn("relative min-h-[260px] flex-1 lg:min-h-0 lg:overflow-hidden", isMobile && "!min-h-0 !flex-1 !overflow-hidden")}>
-            {!isMobile ? (
-              <div
-                aria-hidden="true"
-                data-testid="products-scroll-fade-top"
-                className={cn(
-                  "pointer-events-none absolute inset-x-0 top-0 z-20 h-10 bg-gradient-to-b from-[#fffdfa] via-[#fffdfa]/85 to-transparent transition-opacity duration-300 ease-out",
-                  scrollEdges.top ? "opacity-100" : "opacity-0"
-                )}
-              />
-            ) : null}
-            <div ref={containerRef} data-wheel-container="products" className={cn("relative min-h-0 space-y-2.5 px-1 py-1 lg:scroll-fade-y lg:h-full lg:overflow-y-auto lg:px-1.5 lg:pr-2 lg:sidebar-scroll", isMobile && "!h-full !overflow-y-auto overscroll-y-contain touch-pan-y [-webkit-overflow-scrolling:touch] !px-0 !space-y-1.5 !pb-6")}>
+            <div
+              ref={containerRef}
+              data-wheel-container="products"
+              style={
+                !isMobile
+                  ? ({
+                      "--scroll-fade-top": scrollEdges.top ? "26px" : "0px",
+                      "--scroll-fade-bottom": scrollEdges.bottom ? "32px" : "0px",
+                    } as CSSProperties)
+                  : undefined
+              }
+              className={cn("relative min-h-0 space-y-2.5 px-1 py-1 lg:scroll-fade-y lg:h-full lg:overflow-y-auto lg:px-1.5 lg:pr-2 lg:sidebar-scroll", isMobile && "!h-full !overflow-y-auto overscroll-y-contain touch-pan-y [-webkit-overflow-scrolling:touch] !px-0 !space-y-1.5 !pb-6")}
+            >
               {currentProducts.map((product, index) => (
                 <div key={`${loadedProductKey || activeCategory?.id || "list"}-${product.id}`} data-wheel-item={product.id} className="catalog-wheel-item">
-                  <div className={isMobile ? undefined : "catalog-enter-item"} style={isMobile ? undefined : { animationDelay: `${Math.min(index * 26, 180)}ms` }}>
+                  <div className={isMobile ? undefined : "catalog-enter-item"} style={isMobile ? undefined : { animationDelay: `${Math.min(index * 18, 126)}ms` }}>
                     <ProductRowCompact
                       product={product}
                       category={activeCategory}
@@ -2090,16 +2092,6 @@ function ProductPanel({
                 </div>
               ))}
             </div>
-            {!isMobile ? (
-              <div
-                aria-hidden="true"
-                data-testid="products-scroll-fade-bottom"
-                className={cn(
-                  "pointer-events-none absolute inset-x-0 bottom-0 z-20 h-12 bg-gradient-to-t from-[#fffdfa] via-[#fffdfa]/88 to-transparent transition-opacity duration-300 ease-out",
-                  scrollEdges.bottom ? "opacity-100" : "opacity-0"
-                )}
-              />
-            ) : null}
           </div>
         )}
 
