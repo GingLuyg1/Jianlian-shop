@@ -11,10 +11,12 @@ import {
   createSnpayClient,
   createSnpaySignature,
   normalizeSnpayPaidAt,
+  normalizeSnpaySessionPresentation,
   parseSnpayCallbackBody,
   selectSnpayPaymentArtifact,
   snpayCanonicalString,
   snpayChannelForType,
+  snpayDeviceForClient,
   snpayTypeForChannel,
   verifySnpaySignedPayload,
 } from "../../lib/payments/providers/snpay-core.mjs";
@@ -221,9 +223,83 @@ test("minimal official create response returns a signed entry and captured provi
 
 test("WeChat create maps channel to wxpay", async () => {
   const { value, mock } = client({ overrides: (request) => ({ type: request.type, pay_type: "urlscheme", pay_info: "weixin://wxpay/test" }) });
-  const result = await value.createPayment({ ...createInput, channelCode: "wechat", notifyUrl: "https://jianlian.shop/api/payments/callback/wechat" });
-  assert.equal(Object.fromEntries(new URLSearchParams(mock.calls[0].init.body)).type, "wxpay");
+  const result = await value.createPayment({ ...createInput, channelCode: "wechat", clientDevice: "mobile", notifyUrl: "https://jianlian.shop/api/payments/callback/wechat" });
+  const sent = Object.fromEntries(new URLSearchParams(mock.calls[0].init.body));
+  assert.equal(sent.type, "wxpay");
+  assert.equal(sent.device, "mobile");
   assert.equal(result.paymentType, "deeplink");
+});
+
+test("SNPAY explicit qrcode pay_type with https pay_info stays qrcode instead of redirect", async () => {
+  assert.equal(
+    selectSnpayPaymentArtifact({ pay_type: "qrcode", pay_info: "https://api.snpay.cn/pay/wxpay/qr123" }).paymentType,
+    "qrcode"
+  );
+  const { value } = client({
+    overrides: (request) => ({ type: request.type, pay_type: "qrcode", pay_info: "https://api.snpay.cn/pay/wxpay/qr123" }),
+  });
+  const result = await value.createPayment({ ...createInput, channelCode: "wechat", clientDevice: "mobile", notifyUrl: "https://jianlian.shop/api/payments/callback/wechat" });
+  assert.equal(result.paymentType, "qrcode");
+  assert.equal(result.qrCodeValue, "https://api.snpay.cn/pay/wxpay/qr123");
+  assert.equal(result.paymentUrl, undefined);
+});
+
+test("SNPAY WeChat jump to api.snpay.cn outside WeChat client downgrades to local qrcode, while inside WeChat keeps redirect", async () => {
+  const { value: mobileClient } = client({
+    overrides: (request) => ({ type: request.type, pay_type: "jump", pay_info: "https://api.snpay.cn/pay/wxpay/jsapi123" }),
+  });
+  const mobileResult = await mobileClient.createPayment({
+    ...createInput,
+    channelCode: "wechat",
+    clientDevice: "mobile",
+    notifyUrl: "https://jianlian.shop/api/payments/callback/wechat",
+  });
+  assert.equal(mobileResult.paymentType, "qrcode");
+  assert.equal(mobileResult.qrCodeValue, "https://api.snpay.cn/pay/wxpay/jsapi123");
+  assert.equal(mobileResult.paymentUrl, undefined);
+
+  const { value: wechatClient } = client({
+    overrides: (request) => ({ type: request.type, pay_type: "jump", pay_info: "https://api.snpay.cn/pay/wxpay/jsapi123" }),
+  });
+  const wechatResult = await wechatClient.createPayment({
+    ...createInput,
+    channelCode: "wechat",
+    clientDevice: "wechat",
+    notifyUrl: "https://jianlian.shop/api/payments/callback/wechat",
+  });
+  assert.equal(wechatResult.paymentType, "redirect");
+  assert.equal(wechatResult.paymentUrl, "https://api.snpay.cn/pay/wxpay/jsapi123");
+});
+
+test("normalizeSnpaySessionPresentation restores qrcode and deeplink fields for frontend rendering", () => {
+  assert.equal(snpayDeviceForClient("mobile"), "mobile");
+  assert.equal(snpayDeviceForClient("unknown"), "pc");
+  assert.deepEqual(
+    normalizeSnpaySessionPresentation({
+      paymentType: "qrcode",
+      qrCodeUrl: "https://api.snpay.cn/pay/wxpay/qr123",
+    }),
+    {
+      paymentType: "qrcode",
+      paymentUrl: undefined,
+      qrCodeUrl: undefined,
+      qrCodeValue: "https://api.snpay.cn/pay/wxpay/qr123",
+      deepLinkUrl: undefined,
+    }
+  );
+  assert.deepEqual(
+    normalizeSnpaySessionPresentation({
+      paymentType: "deeplink",
+      paymentUrl: "weixin://dl/business/?t=abc",
+    }),
+    {
+      paymentType: "deeplink",
+      paymentUrl: undefined,
+      qrCodeUrl: undefined,
+      qrCodeValue: undefined,
+      deepLinkUrl: "weixin://dl/business/?t=abc",
+    }
+  );
 });
 
 test("create uses form encoding, ten-digit seconds and normal fetch TLS", async () => {

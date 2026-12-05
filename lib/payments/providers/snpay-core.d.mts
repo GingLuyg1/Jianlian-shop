@@ -1,4 +1,4 @@
-import type { PaymentChannelCode, PaymentSessionStatus } from "../channel-types";
+import type { PaymentChannelCode, PaymentClientDevice, PaymentSessionStatus } from "../channel-types";
 
 export class SnpayCoreError extends Error {
   code: string;
@@ -26,7 +26,20 @@ export function snpayTypeForChannel(channel: PaymentChannelCode): "alipay" | "wx
 export function snpayChannelForType(value: unknown, expectedChannel?: PaymentChannelCode): "alipay" | "alipay_invoice" | "wechat" | null;
 export function normalizeSnpayPaidAt(value: unknown): string | null;
 export function parseSnpayCallbackBody(rawBody: unknown): Record<string, unknown>;
+export function snpayDeviceForClient(value: unknown): PaymentClientDevice;
 export function selectSnpayPaymentArtifact(payload: Record<string, unknown>): Record<string, unknown>;
+export function normalizeSnpaySessionPresentation(input: {
+  paymentType?: "redirect" | "qrcode" | "address" | "deeplink";
+  paymentUrl?: string;
+  qrCodeUrl?: string;
+  qrCodeValue?: string;
+}): {
+  paymentType: "redirect" | "qrcode" | "address" | "deeplink";
+  paymentUrl?: string;
+  qrCodeUrl?: string;
+  qrCodeValue?: string;
+  deepLinkUrl?: string;
+};
 
 export function createSnpayClient(configuration: {
   merchantId: string;
@@ -45,6 +58,7 @@ export function createSnpayClient(configuration: {
     subject: string;
     amount: number;
     clientIp: string;
+    clientDevice?: PaymentClientDevice;
     options?: { timeoutMs?: number };
   }): Promise<Record<string, unknown> & { providerOrderNo: string; paymentType: string }>;
   queryPayment(input: {

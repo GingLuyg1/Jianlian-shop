@@ -27,7 +27,7 @@ import { assertLiuhaoyiAmountBreakdown, isLiuhaoyiPaymentMethod } from "@/lib/pa
 import { getPaymentProviderCapabilities, resolveProviderForExistingSession, resolveProviderForNewPayment } from "@/lib/payments/providers";
 import { normalizeLiuhaoyiSessionPresentation } from "@/lib/payments/providers/liuhaoyi-core.mjs";
 import { normalizeLiuhaoyiSubmitForm } from "@/lib/payments/providers/liuhaoyi-submit.mjs";
-import { getSnpayBusinessErrorDiagnostics } from "@/lib/payments/providers/snpay-core.mjs";
+import { getSnpayBusinessErrorDiagnostics, normalizeSnpaySessionPresentation } from "@/lib/payments/providers/snpay-core.mjs";
 import { FAILED_SESSION_REVIEW_MESSAGE, isReusablePaymentSession } from "@/lib/payments/payment-session-reuse.mjs";
 import { normalizeChannelRow } from "@/lib/payments/recharge-utils";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -793,13 +793,20 @@ function toSessionResponse(row: Record<string, unknown>): PaymentSessionResponse
   const metadata = row.metadata && typeof row.metadata === "object"
     ? row.metadata as Record<string, unknown>
     : {};
-  const artifact = normalizeLiuhaoyiSessionPresentation({
-    provider: textOrUndefined(row.provider),
-    channelCode: textOrUndefined(row.channel_code),
-    paymentType: normalizePaymentType(row.payment_type),
-    paymentUrl: textOrUndefined(row.payment_url),
-    qrCodeUrl: textOrUndefined(row.qr_code_url),
-  });
+  const providerName = textOrUndefined(row.provider);
+  const artifact = providerName === "snpay"
+    ? normalizeSnpaySessionPresentation({
+        paymentType: normalizePaymentType(row.payment_type),
+        paymentUrl: textOrUndefined(row.payment_url),
+        qrCodeUrl: textOrUndefined(row.qr_code_url),
+      })
+    : normalizeLiuhaoyiSessionPresentation({
+        provider: providerName,
+        channelCode: textOrUndefined(row.channel_code),
+        paymentType: normalizePaymentType(row.payment_type),
+        paymentUrl: textOrUndefined(row.payment_url),
+        qrCodeUrl: textOrUndefined(row.qr_code_url),
+      });
   const submitForm = row.provider === "liuhaoyi" && metadata.checkoutMode === "submit"
     ? normalizeLiuhaoyiSubmitForm(metadata.submitForm)
     : null;

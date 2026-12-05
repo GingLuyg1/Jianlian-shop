@@ -18,6 +18,9 @@ test("mobile WeChat and Alipay qrcode actions require an explicit safe channel-c
     },
   );
   assert.equal(getQrPayloadOpenAction({ value: "weixin://wxpay/1", channelCode: "wechat", clientDevice: "wechat" })?.label, "打开微信支付");
+  assert.equal(getQrPayloadOpenAction({ value: "https://api.snpay.cn/pay/wxpay/123", channelCode: "wechat", clientDevice: "mobile" }), null);
+  assert.equal(getQrPayloadOpenAction({ value: "https://open.weixin.qq.com/connect/oauth2/authorize?appid=1", channelCode: "wechat", clientDevice: "mobile" }), null);
+  assert.equal(getQrPayloadOpenAction({ value: "https://api.snpay.cn/pay/wxpay/123", channelCode: "wechat", clientDevice: "wechat" })?.label, "打开微信支付");
   assert.equal(getQrPayloadOpenAction({ value: "alipays://platformapi/startapp", channelCode: "alipay", clientDevice: "alipay" })?.label, "打开支付宝支付");
   assert.equal(getQrPayloadOpenAction({ value: "javascript:alert(1)", channelCode: "wechat", clientDevice: "mobile" }), null);
   assert.equal(getQrPayloadOpenAction({ value: "alipays://platformapi/startapp", channelCode: "wechat", clientDevice: "mobile" }), null);

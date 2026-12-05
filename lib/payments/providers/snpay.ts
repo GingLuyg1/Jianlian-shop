@@ -17,6 +17,7 @@ import type {
 import {
   createSnpayClient,
   getSnpayBusinessErrorDiagnostics,
+  snpayDeviceForClient,
   SnpayCoreError,
 } from "@/lib/payments/providers/snpay-core.mjs";
 
@@ -78,6 +79,7 @@ async function createPayment(
   if (input.currency !== "CNY") throw new SnpayProviderError("SNPAY_CURRENCY_INVALID", "SNPAY 仅支持人民币支付");
   if (!input.clientIp) throw new SnpayProviderError("SNPAY_CLIENT_IP_REQUIRED", "无法确认付款客户端 IP");
   const config = configuration();
+  const clientDevice = snpayDeviceForClient(input.clientDevice);
   const notifyUrl = new URL(`/api/payments/callback/${input.channel.code}`, config.siteUrl).toString();
   const returnPath = input.businessType === "order"
     ? `/payment?order=${encodeURIComponent(input.businessNo)}`
@@ -91,6 +93,7 @@ async function createPayment(
       subject: input.subject || `Jianlian ${input.businessType} ${input.businessNo}`,
       amount: input.payableAmount,
       clientIp: input.clientIp,
+      clientDevice,
     });
     return {
       status: "pending",
@@ -101,7 +104,7 @@ async function createPayment(
       deepLinkUrl: typeof result.deepLinkUrl === "string" ? result.deepLinkUrl : undefined,
       providerOrderNo: result.providerOrderNo,
       expiresAt: input.expiresAt,
-      metadata: { provider: "snpay", signatureVerified: true },
+      metadata: { provider: "snpay", clientDevice, signatureVerified: true },
     };
   } catch (error) {
     throw providerError(error);

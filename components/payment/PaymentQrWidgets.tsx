@@ -178,10 +178,17 @@ export function LocalPaymentQr({
 }) {
   const mobileContext = clientDevice !== undefined && clientDevice !== "pc";
   const openAction = getQrPayloadOpenAction({ value, channelCode, clientDevice });
-  const instruction = channelCode === "wechat"
-    ? mobileContext
-      ? "请使用微信打开支付"
-      : "请使用微信扫一扫完成支付"
+  const isExternalMobileWechatQr =
+    (channelCode === "wechat" || channelCode === "wechat_pay") &&
+    mobileContext &&
+    clientDevice !== "wechat" &&
+    !openAction;
+  const instruction = channelCode === "wechat" || channelCode === "wechat_pay"
+    ? isExternalMobileWechatQr
+      ? "请截图保存二维码，打开微信「扫一扫」从相册识别完成支付"
+      : mobileContext
+        ? "请使用微信打开支付"
+        : "请使用微信扫一扫完成支付"
     : channelCode === "alipay" || channelCode === "alipay_invoice"
       ? mobileContext
         ? "请使用支付宝打开支付"
@@ -206,6 +213,27 @@ export function LocalPaymentQr({
         />
       </div>
       <p className="mt-2 text-xs text-muted-foreground">{instruction}</p>
+      {isExternalMobileWechatQr && /^https:\/\//i.test(value) ? (
+        <div className="mt-3 space-y-1.5">
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-10 w-full"
+            onClick={() =>
+              void copyWithFeedback(
+                value,
+                "已复制支付链接，请粘贴到微信聊天中点击打开完成支付"
+              )
+            }
+          >
+            <Copy className="mr-2 h-4 w-4" />
+            复制支付链接（粘贴到微信打开）
+          </Button>
+          <p className="text-[11px] text-muted-foreground">
+            微信支付链接需在微信客户端内打开，复制后发到「文件传输助手」点击即可直接拉起支付。
+          </p>
+        </div>
+      ) : null}
       {openAction ? <p className="mt-1 text-xs text-muted-foreground">{openAction.fallbackText}</p> : null}
     </div>
   );
