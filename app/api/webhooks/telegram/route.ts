@@ -1,6 +1,15 @@
 import { NextResponse } from "next/server";
 
 import {
+  clearAdminAiHistory,
+  maybeReplyGroupCustomerSupportAi,
+  replyAdminPrivateAi,
+} from "@/lib/notifications/telegram-ai";
+import {
+  isClearAiHistoryCommand,
+  resolveTelegramAiConfig,
+} from "@/lib/notifications/telegram-ai-core.mjs";
+import {
   buildTelegramMenuHtml,
   queryAllSupplierBalancesForTelegram,
   queryPendingTicketsForTelegram,
@@ -29,8 +38,12 @@ type TelegramUpdateMessage = {
   text?: string;
   caption?: string;
   chat?: { id?: number | string; type?: string };
-  from?: { id?: number | string; is_bot?: boolean };
-  reply_to_message?: { text?: string; caption?: string };
+  from?: { id?: number | string; is_bot?: boolean; first_name?: string; last_name?: string; username?: string };
+  reply_to_message?: {
+    text?: string;
+    caption?: string;
+    from?: { id?: number | string; is_bot?: boolean; username?: string };
+  };
 };
 
 export async function POST(request: Request) {
@@ -62,20 +75,61 @@ export async function POST(request: Request) {
   const fromId = msg.from?.id !== undefined && msg.from?.id !== null ? String(msg.from.id) : "";
   const chatType = typeof msg.chat?.type === "string" ? msg.chat.type : "";
   const messageId = typeof msg.message_id === "number" ? msg.message_id : undefined;
+  const text = typeof msg.text === "string" ? msg.text : typeof msg.caption === "string" ? msg.caption : "";
 
+  // Branch 1: Allowed customer group smart support (10-minute cooldown + keyword capture)
+  if (chatType === "group" || chatType === "supergroup") {
+    const aiCfg = resolveTelegramAiConfig(process.env);
+    const replyFrom = msg.reply_to_message?.from;
+    const replyToBot = Boolean(
+      replyFrom?.is_bot &&
+      aiCfg.botUsername &&
+      String(replyFrom?.username ?? "").toLowerCase() === aiCfg.botUsername.toLowerCase()
+    );
+    const senderName = [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(" ").trim() || msg.from?.username || "";
+
+    const groupResult = await maybeReplyGroupCustomerSupportAi({
+      chatType,
+      chatId,
+      text,
+      senderName,
+      replyToBot,
+    });
+
+    if (groupResult.handled && groupResult.reply) {
+      await sendTelegramDirectReply({
+        chatId,
+        replyToMessageId: messageId,
+        html: escapeTelegramHtml(groupResult.reply),
+      }).catch(() => undefined);
+      return NextResponse.json({ ok: true, handled: "group_ai_support", reason: groupResult.reason });
+    }
+    return NextResponse.json({ ok: true, ignored: true, reason: groupResult.reason });
+  }
+
+  // Branch 2: Admin private DM (business buttons, two-way tickets, and private AI assistant)
   const allowedAdminIds = await getAuthorizedTelegramAdminIds();
   if (!isAuthorizedTelegramAdmin({ chatType, chatId, fromId, allowedAdminIds })) {
-    // Silently ignore non-admin or non-private messages so Telegram never retries and leaks nothing.
     return NextResponse.json({ ok: true, ignored: true });
   }
 
-  const text = typeof msg.text === "string" ? msg.text : typeof msg.caption === "string" ? msg.caption : "";
   const replyToText =
     typeof msg.reply_to_message?.text === "string"
       ? msg.reply_to_message.text
       : typeof msg.reply_to_message?.caption === "string"
         ? msg.reply_to_message.caption
         : "";
+
+  if (isClearAiHistoryCommand(text)) {
+    clearAdminAiHistory(chatId);
+    await sendTelegramDirectReply({
+      chatId,
+      replyToMessageId: messageId,
+      replyMarkup: TELEGRAM_ADMIN_KEYBOARD,
+      html: "🧹 已清空私聊 AI 对话记忆，现在可以开始新的话题。",
+    });
+    return NextResponse.json({ ok: true, handled: "ai_clear" });
+  }
 
   const command = parseAdminTelegramCommand({ text, replyToText });
 
@@ -160,6 +214,19 @@ export async function POST(request: Request) {
         html: `✅ 工单 <code>${escapeTelegramHtml(result.ticket.id)}</code> 已标记为「已完成」。`,
       });
       return NextResponse.json({ ok: true, handled: "ticket_close", ticketId: result.ticket.id });
+    }
+
+    // Fallback for admin private messages: route to private AI assistant if enabled
+    const aiCfg = resolveTelegramAiConfig(process.env);
+    if (aiCfg.enabled && text.trim()) {
+      const aiResult = await replyAdminPrivateAi(chatId, text.trim());
+      await sendTelegramDirectReply({
+        chatId,
+        replyToMessageId: messageId,
+        replyMarkup: TELEGRAM_ADMIN_KEYBOARD,
+        html: escapeTelegramHtml(aiResult.reply),
+      });
+      return NextResponse.json({ ok: true, handled: "admin_private_ai", aiOk: aiResult.ok });
     }
 
     await sendTelegramDirectReply({

@@ -1,0 +1,46 @@
+export const DEFAULT_GROUP_AI_COOLDOWN_MINUTES: number;
+export const DEFAULT_DAILY_AI_MAX_CALLS: number;
+export const DEFAULT_AI_MODEL: string;
+export const DEFAULT_AI_API_BASE_URL: string;
+export const GROUP_SUPPORT_KEYWORD_REGEX: RegExp;
+
+export type ResolvedTelegramAiConfig = {
+  enabled: boolean;
+  apiKey: string;
+  apiBaseUrl: string;
+  model: string;
+  allowedGroupIds: string[];
+  groupCooldownMinutes: number;
+  groupCooldownMs: number;
+  dailyMaxCalls: number;
+  botUsername: string;
+};
+
+export type GroupAiTriggerDecision = {
+  shouldReply: boolean;
+  reason:
+    | "not_group"
+    | "group_not_allowed"
+    | "empty_text"
+    | "cooldown_active"
+    | "no_keyword"
+    | "matched_mention"
+    | "matched_reply"
+    | "matched_keyword";
+  cleanedPrompt?: string;
+};
+
+export function resolveTelegramAiConfig(env?: Record<string, string | undefined>): ResolvedTelegramAiConfig;
+export function isClearAiHistoryCommand(text: unknown): boolean;
+export function matchesGroupSupportKeyword(text: unknown): boolean;
+export function evaluateGroupAiTrigger(input: {
+  chatType?: string | null;
+  chatId?: string | number | null;
+  allowedGroupIds: Iterable<string>;
+  text?: string | null;
+  botUsername?: string | null;
+  replyToBot?: boolean;
+  lastRepliedAtMs?: number;
+  cooldownMs: number;
+  nowMs?: number;
+}): GroupAiTriggerDecision;

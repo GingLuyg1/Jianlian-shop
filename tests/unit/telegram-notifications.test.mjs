@@ -21,6 +21,12 @@ import {
   parseAdminTelegramCommand,
   verifyTelegramWebhookSecret,
 } from "../../lib/notifications/telegram-webhook-core.mjs";
+import {
+  evaluateGroupAiTrigger,
+  isClearAiHistoryCommand,
+  matchesGroupSupportKeyword,
+  resolveTelegramAiConfig,
+} from "../../lib/notifications/telegram-ai-core.mjs";
 
 function readSource(relPath) {
   return readFileSync(join(process.cwd(), relPath), "utf8");
@@ -273,6 +279,9 @@ test("A-Bridge-B full-stack contract: all 5 events wired, private settings enfor
   assert.match(webhookSrc, /adminReplyServerTicket/);
   assert.match(webhookSrc, /adminUpdateServerTicket/);
   assert.match(webhookSrc, /TELEGRAM_ADMIN_KEYBOARD/);
+  assert.match(webhookSrc, /maybeReplyGroupCustomerSupportAi/);
+  assert.match(webhookSrc, /replyAdminPrivateAi/);
+  assert.match(webhookSrc, /clearAdminAiHistory/);
 
   // Verify admin test route requires super admin + rate limit + audit log
   const testRoute = readSource("app/api/admin/notifications/telegram-test/route.ts");
@@ -285,6 +294,8 @@ test("A-Bridge-B full-stack contract: all 5 events wired, private settings enfor
   for (const filePath of [
     "lib/notifications/telegram-core.mjs",
     "lib/notifications/telegram-webhook-core.mjs",
+    "lib/notifications/telegram-ai-core.mjs",
+    "lib/notifications/telegram-ai.ts",
     "lib/notifications/telegram-bot-ops.ts",
     "lib/notifications/telegram.ts",
     "app/api/webhooks/telegram/route.ts",
@@ -296,6 +307,7 @@ test("A-Bridge-B full-stack contract: all 5 events wired, private settings enfor
     ".env.example",
   ]) {
     assert.doesNotMatch(readSource(filePath), tokenRegex, `Found raw Telegram token in ${filePath}`);
+    assert.doesNotMatch(readSource(filePath), /\bsk-[A-Za-z0-9]{24,}\b/, `Found raw API key in ${filePath}`);
   }
 });
 
@@ -352,4 +364,87 @@ test("Telegram webhook core: secret auth, admin DM whitelist, Chinese prompts, a
     parseAdminTelegramCommand({ text: "回复 GD-20261205-103955-AB12 已经处理好了" }),
     { kind: "ticket_reply", ticketId: "GD-20261205-103955-AB12", content: "已经处理好了" }
   );
+});
+
+test("Telegram AI group customer support enforces 10-minute cooldown, keyword capture, and group whitelist", () => {
+  const cfg = resolveTelegramAiConfig({
+    TELEGRAM_AI_ENABLED: "true",
+    TELEGRAM_AI_API_KEY: "test-placeholder",
+    TELEGRAM_AI_API_BASE_URL: "https://api.zzshu.cc/v1/",
+    TELEGRAM_AI_MODEL: "gpt-5.6-sol",
+    TELEGRAM_AI_GROUP_CHAT_IDS: "-1005711044159",
+    TELEGRAM_AI_GROUP_COOLDOWN_MINUTES: "10",
+  });
+  assert.equal(cfg.enabled, true);
+  assert.equal(cfg.apiBaseUrl, "https://api.zzshu.cc/v1");
+  assert.equal(cfg.model, "gpt-5.6-sol");
+  assert.equal(cfg.groupCooldownMs, 600_000);
+  assert.deepEqual(cfg.allowedGroupIds, ["-1005711044159"]);
+
+  assert.equal(isClearAiHistoryCommand("清空记忆"), true);
+  assert.equal(isClearAiHistoryCommand("/clear"), true);
+  assert.equal(isClearAiHistoryCommand("普通消息"), false);
+
+  assert.equal(matchesGroupSupportKeyword("请问 ChatGPT 账号怎么买？"), true);
+  assert.equal(matchesGroupSupportKeyword("USDT BEP20 充值多久到账"), true);
+  assert.equal(matchesGroupSupportKeyword("哈哈今天天气真不错"), false);
+
+  const now = 1_700_000_000_000;
+  // Unlisted group is strictly rejected
+  assert.equal(
+    evaluateGroupAiTrigger({
+      chatType: "supergroup",
+      chatId: "-1009999999999",
+      allowedGroupIds: cfg.allowedGroupIds,
+      text: "怎么买 ChatGPT",
+      botUsername: "Jianlian_AI",
+      lastRepliedAtMs: 0,
+      cooldownMs: cfg.groupCooldownMs,
+      nowMs: now,
+    }).reason,
+    "group_not_allowed"
+  );
+
+  // Within 10-minute cooldown -> strictly blocked even if keyword or @mention is present
+  assert.equal(
+    evaluateGroupAiTrigger({
+      chatType: "supergroup",
+      chatId: "-1005711044159",
+      allowedGroupIds: cfg.allowedGroupIds,
+      text: "@Jianlian_AI 怎么买 ChatGPT 多少钱",
+      botUsername: "Jianlian_AI",
+      lastRepliedAtMs: now - 9 * 60_000,
+      cooldownMs: cfg.groupCooldownMs,
+      nowMs: now,
+    }).reason,
+    "cooldown_active"
+  );
+
+  // After 10-minute cooldown elapsed -> casual chat ignored, support keyword captured
+  assert.equal(
+    evaluateGroupAiTrigger({
+      chatType: "supergroup",
+      chatId: "-1005711044159",
+      allowedGroupIds: cfg.allowedGroupIds,
+      text: "大家中午吃的啥",
+      botUsername: "Jianlian_AI",
+      lastRepliedAtMs: now - 11 * 60_000,
+      cooldownMs: cfg.groupCooldownMs,
+      nowMs: now,
+    }).reason,
+    "no_keyword"
+  );
+
+  const matched = evaluateGroupAiTrigger({
+    chatType: "supergroup",
+    chatId: "-1005711044159",
+    allowedGroupIds: cfg.allowedGroupIds,
+    text: "请问美区 Apple ID 还有货吗，怎么付款？",
+    botUsername: "Jianlian_AI",
+    lastRepliedAtMs: now - 10 * 60_000,
+    cooldownMs: cfg.groupCooldownMs,
+    nowMs: now,
+  });
+  assert.equal(matched.shouldReply, true);
+  assert.equal(matched.reason, "matched_keyword");
 });
