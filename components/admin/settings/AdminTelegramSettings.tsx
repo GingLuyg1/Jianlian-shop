@@ -449,7 +449,7 @@ export default function AdminTelegramSettings({
             </p>
           </div>
           <Badge variant="outline" className="gap-1 border-emerald-200 bg-emerald-50 text-[11px] font-medium text-emerald-700">
-            资金安全 · 人工确认执行
+            纯只读监控 · 零资金写权限
           </Badge>
         </div>
 
@@ -463,7 +463,7 @@ export default function AdminTelegramSettings({
             />
             <EventToggle
               title="网站异常定时巡检 + AI 诊断"
-              description="每 15 分钟静默体检；正常时不打扰且 0 消耗，发现异常时推送原因诊断与安全重试发货按钮"
+              description="每 15 分钟静默体检；正常时不打扰且 0 消耗，发现异常时推送原因诊断提醒（纯只读不自动发货）"
               checked={settings.telegram_anomaly_monitor_enabled}
               onCheckedChange={(checked) => onChange({ telegram_anomaly_monitor_enabled: checked })}
             />
@@ -482,7 +482,7 @@ export default function AdminTelegramSettings({
               </span>
             </label>
             <div className="rounded-xl border border-amber-200/80 bg-amber-50/50 p-3.5 text-xs leading-5 text-amber-900">
-              <b>资金安全红线：</b>AI 仅负责发现异常与给出中文诊断建议，绝不会绕过支付核验自动补单或退款。你可在 TG 私聊直接发订单号（如 <code>JL2026...</code>）核对后，点击受服务端严格校验的「🔄 重试自动发货」按钮安全放行。
+              <b>资金安全红线：</b>TG 机器人对订单与资金严格保持<b>纯只读监控与查单</b>（支持发订单号 <code>JL2026...</code> 秒查状态与异常告警），绝不在 TG 内执行发货、补单、改余额或退款；所有订单与资金操作一律在网页后台安全完成。
             </div>
           </div>
         </div>

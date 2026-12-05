@@ -44,6 +44,7 @@ export type GroupAiTriggerDecision = {
 };
 
 export const SAFE_GROUP_AI_FALLBACK_REPLY: string;
+export const DOUBAO_STYLE_MODEL_DEFLECTION_REPLY: string;
 
 export type PromptInjectionCheckResult = {
   blocked: boolean;
@@ -62,6 +63,7 @@ export function resolveTelegramAiConfig(
 ): ResolvedTelegramAiConfig;
 export function parseFixedKeywordReplies(raw: unknown): FixedKeywordReplyRule[];
 export function matchFixedKeywordReply(text: unknown, rawRules: unknown): FixedKeywordReplyMatch;
+export function isModelIdentityQuestion(text: unknown): boolean;
 export function detectPromptInjection(text: unknown): PromptInjectionCheckResult;
 export function sanitizeGroupAiReply(reply: unknown): GroupAiOutputGuardResult;
 export function isClearAiHistoryCommand(text: unknown): boolean;

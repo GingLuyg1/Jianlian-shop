@@ -6,7 +6,6 @@ import { getAuthorizedTelegramAdminIds, sendTelegramDirectReply } from "@/lib/no
 import { loadTelegramAiAndModSettings } from "@/lib/notifications/telegram-ai";
 import {
   buildDailyBusinessReportForTelegram,
-  buildRetryInlineKeyboard,
   runSiteAnomalyCheckForTelegram,
 } from "@/lib/notifications/telegram-ops-monitor";
 import { verifyInternalSecret } from "@/lib/security/internal-secret";
@@ -151,7 +150,6 @@ export async function POST(request: Request) {
           const sent = await sendTelegramDirectReply({
             chatId: adminChatId,
             html: check.html,
-            replyMarkup: buildRetryInlineKeyboard(check.retryCandidates),
           });
           if (sent.ok) {
             state.lastAlertFingerprint = check.fingerprint;
