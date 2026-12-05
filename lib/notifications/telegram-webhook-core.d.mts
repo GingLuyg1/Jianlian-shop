@@ -13,6 +13,9 @@ export type ParsedAdminTelegramCommand =
   | { kind: "today" }
   | { kind: "ai_quota" }
   | { kind: "export_logs" }
+  | { kind: "anomaly_check" }
+  | { kind: "controls" }
+  | { kind: "order_lookup"; orderNo: string }
   | { kind: "menu" }
   | { kind: "ticket_reply"; ticketId: string; content: string }
   | { kind: "ticket_close"; ticketId: string }

@@ -8,7 +8,7 @@ description: >-
 
 # Full-Stack Impact Sync Checklist
 
-Whenever you add a feature, change an API contract, alter a database column/status, or modify order / payment / recharge / supplier logic, you MUST inspect `ARCHITECTURE.md` first and enforce the **「A → 桥梁（Bridge）→ B 全链路对齐铁律」** across all 6 layers below.
+Whenever you add a feature, change an API contract, alter a database column/status, or modify order / payment / recharge / supplier / Telegram Bot logic, you MUST inspect `ARCHITECTURE.md` first and enforce the **「A → 桥梁（Bridge）→ B 全链路对齐铁律」** across all 7 layers below.
 
 ## Mandatory Pre-Edit Gate: A → 桥梁（Bridge）→ B 映射表
 
@@ -22,7 +22,7 @@ Before editing ANY code that changes a data schema, status enum, API response sh
 1. **严禁平行双桥**：绝不允许保留两套口径不一致的转换函数、状态映射或页面副本；修改源头 A 时必须同步收敛或更新所有桥梁。
 2. **禁止隐式弱类型逃避**：更新桥梁或伴生 `.d.mts` 时，**严禁使用 `any`、`as unknown as any` 或放宽 `.d.mts` 签名来掩盖类型不匹配**；必须先收紧桥梁类型，让 `tsc --noEmit` 暴露出所有受影响的 B 端调用点并逐一同步修复。
 
-## Mandatory 6-Layer Linkage Check
+## Mandatory 7-Layer Linkage Check
 
 1. **Supabase Schema & TypeScript Definitions (incl. companion `.d.mts`)**
    - Check `supabase/migrations/` (never assume disk files are executed on prod; never run `supabase db push`).
@@ -50,6 +50,11 @@ Before editing ANY code that changes a data schema, status enum, API response sh
    - `scripts/ops/snpay-reconciliation-watcher.mjs`, `liuhaoyi-*-recharge-watcher.mjs` / `*-recovery.mjs`
    - `scripts/ops/supplier-reconciliation-worker.mjs`, `sync-didipifa-stock-snapshots.mjs`, `sync-kuajingzy-stock-snapshots.mjs`
    - `scripts/ops/recharge-order-scan-monitor*.mjs`, `bep20-underpayment-*.mjs`
+
+7. **Telegram Bot Control Center, Settings Bridge, Scheduled Jobs & VPS Poller**
+   - **Settings A → Bridge → B**: Any new Bot/AI/Moderation/Daily-Report/Monitor switch MUST be registered in `lib/settings/types.ts` (`group: "security"`, `isPublic: false`, never in `PublicSiteSettings`), validated in `lib/settings/server.ts`, consumed by `lib/notifications/telegram-{core,ai-core,group-mod-core,webhook-core}.{mjs,d.mts}` & `lib/notifications/telegram-{ai,bot-ops,ops-monitor,group-mod,}.ts`, and exposed in BOTH `components/admin/settings/AdminTelegramSettings.tsx` AND the TG mobile inline panel (`⚙️ 功能开关`).
+   - **Routes & Poller**: `app/api/webhooks/telegram/route.ts` (served via VPS PM2 `jianlian-telegram-poller` -> `127.0.0.1:3001` to avoid Cloudflare 403) and `app/api/internal/telegram/scheduled/route.ts` (`INTERNAL_JOB_SECRET` `timingSafeEqual` daily report + silent anomaly patrol).
+   - **Financial Safety Invariant**: Telegram Bot / AI may diagnose anomalies and offer a human-approved `🔄 重试自动发货` button, which MUST re-verify `payment_status === "paid"` and non-terminal status server-side via `deliverDigitalOrder` — NEVER let AI auto-credit, refund, or deliver unpaid orders, and NEVER leak `guest_*@guest.jianlian.shop`, `delivery_note`, `delivery_content`, `cost_price`, or raw secrets.
 
 ## Hard Prohibitions & Closure Gate
 

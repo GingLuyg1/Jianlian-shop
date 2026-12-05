@@ -19,9 +19,18 @@ const groupLastRepliedAt = new Map<string, number>();
 let dailyQuotaState = { dateKey: "", count: 0 };
 let cachedKnowledge: {
   expiresAt: number;
+  rawDbSettings: Record<string, unknown>;
+  notificationsEnabled: boolean;
   customKnowledgeBase: string;
   groupCaptchaEnabled: boolean;
   groupAntiSpamEnabled: boolean;
+  groupCallAdminEnabled: boolean;
+  groupCleanServiceMsgEnabled: boolean;
+  groupSpamKeywords: string;
+  groupFixedReplies: string;
+  dailyReportEnabled: boolean;
+  dailyReportTime: string;
+  anomalyMonitorEnabled: boolean;
   products: Array<{
     name: string;
     slug: string;
@@ -57,8 +66,8 @@ function getBeijingDateKey() {
   return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Shanghai" });
 }
 
-export function getTelegramAiDailyUsageStats() {
-  const cfg = resolveTelegramAiConfig(process.env);
+export function getTelegramAiDailyUsageStats(overrideCfg?: ReturnType<typeof resolveTelegramAiConfig>) {
+  const cfg = overrideCfg ?? resolveTelegramAiConfig(process.env, cachedKnowledge?.rawDbSettings ?? null);
   const today = getBeijingDateKey();
   const count = dailyQuotaState.dateKey === today ? dailyQuotaState.count : 0;
   return {
@@ -68,6 +77,11 @@ export function getTelegramAiDailyUsageStats() {
     apiBaseUrl: cfg.apiBaseUrl,
     enabled: cfg.enabled,
   };
+}
+
+export async function getResolvedTelegramAiConfig() {
+  const kb = await loadTelegramAiAndModSettings();
+  return resolveTelegramAiConfig(process.env, kb.rawDbSettings);
 }
 
 function consumeDailyQuota(maxCalls: number): boolean {
@@ -93,15 +107,24 @@ function unwrapSetting(raw: unknown): unknown {
   return raw;
 }
 
-export async function loadTelegramAiAndModSettings() {
+export async function loadTelegramAiAndModSettings(bypassCache = false) {
   const now = Date.now();
-  if (cachedKnowledge && cachedKnowledge.expiresAt > now) {
+  if (!bypassCache && cachedKnowledge && cachedKnowledge.expiresAt > now) {
     return cachedKnowledge;
   }
 
+  const rawDbSettings: Record<string, unknown> = {};
+  let notificationsEnabled = String(process.env.TELEGRAM_NOTIFICATIONS_ENABLED ?? "").trim().toLowerCase() === "true";
   let customKnowledgeBase = "";
   let groupCaptchaEnabled = true;
   let groupAntiSpamEnabled = true;
+  let groupCallAdminEnabled = true;
+  let groupCleanServiceMsgEnabled = true;
+  let groupSpamKeywords = "";
+  let groupFixedReplies = "";
+  let dailyReportEnabled = true;
+  let dailyReportTime = "23:55";
+  let anomalyMonitorEnabled = true;
   const products: NonNullable<typeof cachedKnowledge>["products"] = [];
 
   const service = getSupabaseServiceRoleClient();
@@ -112,9 +135,24 @@ export async function loadTelegramAiAndModSettings() {
           .from("site_settings")
           .select("setting_key,setting_value")
           .in("setting_key", [
+            "telegram_notifications_enabled",
             "telegram_ai_knowledge_base",
             "telegram_group_captcha_enabled",
             "telegram_group_anti_spam_enabled",
+            "telegram_ai_enabled",
+            "telegram_ai_private_enabled",
+            "telegram_ai_group_enabled",
+            "telegram_ai_model",
+            "telegram_ai_group_chat_ids",
+            "telegram_ai_group_cooldown_minutes",
+            "telegram_ai_daily_max_calls",
+            "telegram_group_call_admin_enabled",
+            "telegram_group_clean_service_msg_enabled",
+            "telegram_group_spam_keywords",
+            "telegram_group_fixed_replies",
+            "telegram_daily_report_enabled",
+            "telegram_daily_report_time",
+            "telegram_anomaly_monitor_enabled",
           ]),
         // Strictly select public storefront columns only (never cost_price or supplier metadata)
         service
@@ -127,13 +165,33 @@ export async function loadTelegramAiAndModSettings() {
 
       if (!settingsRes.error && Array.isArray(settingsRes.data)) {
         for (const row of settingsRes.data as Array<{ setting_key?: string; setting_value?: unknown }>) {
+          const key = typeof row.setting_key === "string" ? row.setting_key : "";
+          if (!key) continue;
           const val = unwrapSetting(row.setting_value);
-          if (row.setting_key === "telegram_ai_knowledge_base" && typeof val === "string") {
+          rawDbSettings[key] = val;
+
+          if (key === "telegram_notifications_enabled" && typeof val === "boolean") {
+            notificationsEnabled = val;
+          } else if (key === "telegram_ai_knowledge_base" && typeof val === "string") {
             customKnowledgeBase = val.trim().slice(0, 6000);
-          } else if (row.setting_key === "telegram_group_captcha_enabled" && typeof val === "boolean") {
+          } else if (key === "telegram_group_captcha_enabled" && typeof val === "boolean") {
             groupCaptchaEnabled = val;
-          } else if (row.setting_key === "telegram_group_anti_spam_enabled" && typeof val === "boolean") {
+          } else if (key === "telegram_group_anti_spam_enabled" && typeof val === "boolean") {
             groupAntiSpamEnabled = val;
+          } else if (key === "telegram_group_call_admin_enabled" && typeof val === "boolean") {
+            groupCallAdminEnabled = val;
+          } else if (key === "telegram_group_clean_service_msg_enabled" && typeof val === "boolean") {
+            groupCleanServiceMsgEnabled = val;
+          } else if (key === "telegram_group_spam_keywords" && typeof val === "string") {
+            groupSpamKeywords = val.trim().slice(0, 2000);
+          } else if (key === "telegram_group_fixed_replies" && typeof val === "string") {
+            groupFixedReplies = val.trim().slice(0, 6000);
+          } else if (key === "telegram_daily_report_enabled" && typeof val === "boolean") {
+            dailyReportEnabled = val;
+          } else if (key === "telegram_daily_report_time" && typeof val === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(val.trim())) {
+            dailyReportTime = val.trim();
+          } else if (key === "telegram_anomaly_monitor_enabled" && typeof val === "boolean") {
+            anomalyMonitorEnabled = val;
           }
         }
       }
@@ -172,9 +230,18 @@ export async function loadTelegramAiAndModSettings() {
 
   cachedKnowledge = {
     expiresAt: now + KNOWLEDGE_CACHE_TTL_MS,
+    rawDbSettings,
+    notificationsEnabled,
     customKnowledgeBase,
     groupCaptchaEnabled,
     groupAntiSpamEnabled,
+    groupCallAdminEnabled,
+    groupCleanServiceMsgEnabled,
+    groupSpamKeywords,
+    groupFixedReplies,
+    dailyReportEnabled,
+    dailyReportTime,
+    anomalyMonitorEnabled,
     products,
   };
   return cachedKnowledge;
@@ -268,15 +335,15 @@ async function callOpenAiCompatible(params: {
 }
 
 export async function replyAdminPrivateAi(chatId: string, prompt: string): Promise<{ ok: boolean; reply: string }> {
-  const cfg = resolveTelegramAiConfig(process.env);
-  if (!cfg.enabled) {
-    return { ok: false, reply: "AI 助理暂未开启，请检查服务端 TELEGRAM_AI_ENABLED 与 TELEGRAM_AI_API_KEY 配置。" };
+  const kb = await loadTelegramAiAndModSettings();
+  const cfg = resolveTelegramAiConfig(process.env, kb.rawDbSettings);
+  if (!cfg.privateEnabled) {
+    return { ok: false, reply: "私聊 AI 助理当前已关闭，可点击底部「⚙️ 功能开关」或前往后台开启。" };
   }
   if (!consumeDailyQuota(cfg.dailyMaxCalls)) {
     return { ok: false, reply: `今日 AI 调用次数已达到安全上限（${cfg.dailyMaxCalls} 次），明天自动重置。` };
   }
 
-  const kb = await loadTelegramAiAndModSettings();
   const systemParts = [ADMIN_PRIVATE_SYSTEM_PROMPT];
   if (kb.customKnowledgeBase) {
     systemParts.push(`\n【站长自定义商店知识库】\n${kb.customKnowledgeBase}`);
@@ -331,8 +398,9 @@ export async function maybeReplyGroupCustomerSupportAi(input: {
   senderName?: string;
   replyToBot?: boolean;
 }): Promise<{ handled: boolean; reason: string; reply?: string }> {
-  const cfg = resolveTelegramAiConfig(process.env);
-  if (!cfg.enabled || cfg.allowedGroupIds.length === 0) {
+  const kb = await loadTelegramAiAndModSettings();
+  const cfg = resolveTelegramAiConfig(process.env, kb.rawDbSettings);
+  if (!cfg.groupEnabled || cfg.allowedGroupIds.length === 0) {
     return { handled: false, reason: "ai_group_disabled" };
   }
 
@@ -360,7 +428,6 @@ export async function maybeReplyGroupCustomerSupportAi(input: {
 
   groupLastRepliedAt.set(input.chatId, nowMs);
 
-  const kb = await loadTelegramAiAndModSettings();
   const systemParts = [GROUP_CUSTOMER_SUPPORT_BASE_PROMPT];
   const productSnippet = selectRelevantProductsSnippet(decision.cleanedPrompt, kb.products);
   if (productSnippet) {
@@ -406,4 +473,55 @@ export async function maybeReplyGroupCustomerSupportAi(input: {
   });
 
   return { handled: true, reason: decision.reason, reply: result.text };
+}
+
+/**
+ * Generates a concise plain-Chinese root-cause & action recommendation for real site anomalies.
+ * Only called when anomalies are detected (0 AI cost during healthy checks).
+ */
+export async function diagnoseAnomalyWithAi(anomalySummary: string): Promise<string | null> {
+  const kb = await loadTelegramAiAndModSettings();
+  const cfg = resolveTelegramAiConfig(process.env, kb.rawDbSettings);
+  if (!cfg.enabled || !anomalySummary.trim()) return null;
+  if (!consumeDailyQuota(cfg.dailyMaxCalls)) return null;
+
+  const result = await callOpenAiCompatible({
+    apiBaseUrl: cfg.apiBaseUrl,
+    apiKey: cfg.apiKey,
+    model: cfg.model,
+    messages: [
+      {
+        role: "system",
+        content: [
+          "你是 Jianlian Shop（数字商品自动发货网站）的运维诊断助手。",
+          "请根据下面检测到的异常摘要，用通俗易懂的中文给站长输出简短诊断（控制在 4 行以内）：",
+          "1. 列出最优先需要处理的 1-2 项原因；",
+          "2. 给出具体下一步操作建议（例如：已支付发货失败的订单可点下方「重试自动发货」或先去上游充值/补库存；USDT 欠额/复核单需去后台核对链上哈希后再手动处理，切勿盲目补单）。",
+          "不要输出 Markdown 标题或多余客套话。",
+        ].join("\n"),
+      },
+      {
+        role: "user",
+        content: anomalySummary.slice(0, 2000),
+      },
+    ],
+    maxTokens: 320,
+  });
+
+  if (!result.ok) return null;
+
+  appendTelegramAiLog({
+    timestamp: new Date().toISOString(),
+    channel: "admin_private",
+    chatId: "anomaly_monitor",
+    senderName: "异常巡检诊断",
+    prompt: anomalySummary.slice(0, 1200),
+    reply: result.text,
+    model: cfg.model,
+    promptTokens: result.usage?.prompt_tokens ?? null,
+    completionTokens: result.usage?.completion_tokens ?? null,
+    totalTokens: result.usage?.total_tokens ?? null,
+  });
+
+  return result.text;
 }

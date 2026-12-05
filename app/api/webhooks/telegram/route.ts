@@ -2,13 +2,14 @@ import { NextResponse } from "next/server";
 
 import {
   clearAdminAiHistory,
+  getResolvedTelegramAiConfig,
   loadTelegramAiAndModSettings,
   maybeReplyGroupCustomerSupportAi,
   replyAdminPrivateAi,
 } from "@/lib/notifications/telegram-ai";
 import {
   isClearAiHistoryCommand,
-  resolveTelegramAiConfig,
+  matchFixedKeywordReply,
 } from "@/lib/notifications/telegram-ai-core.mjs";
 import {
   buildTelegramMenuHtml,
@@ -19,6 +20,14 @@ import {
   queryTodaySummaryForTelegram,
   queryUsdtStatusForTelegram,
 } from "@/lib/notifications/telegram-bot-ops";
+import {
+  buildRetryInlineKeyboard,
+  buildTelegramControlPanelPayload,
+  queryOrderDetailForTelegram,
+  runSiteAnomalyCheckForTelegram,
+  safeRetryOrderDeliveryFromTelegram,
+  toggleTelegramBooleanSetting,
+} from "@/lib/notifications/telegram-ops-monitor";
 import {
   callTelegramBotMethod,
   deleteTelegramMessageSafe,
@@ -31,6 +40,8 @@ import {
   detectGroupSpam,
   isCallAdminMessage,
   parseAdminModCommand,
+  parseControlToggleCallbackData,
+  parseRetryDeliveryCallbackData,
 } from "@/lib/notifications/telegram-group-mod-core.mjs";
 import {
   getAuthorizedTelegramAdminIds,
@@ -45,6 +56,9 @@ import {
 } from "@/lib/notifications/telegram-webhook-core.mjs";
 import { checkRateLimit, getRequestSourceKey, readBoundedJsonBody } from "@/lib/security/rate-limit";
 import { adminReplyServerTicket, adminUpdateServerTicket } from "@/lib/tickets/server";
+
+const FIXED_REPLY_COOLDOWN_MS = 60_000;
+const fixedReplyCooldowns = new Map<string, number>();
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -112,14 +126,77 @@ export async function POST(request: Request) {
   }>(request, 256 * 1024);
   if (!parsed.ok) return parsed.response;
 
-  // Branch 0: Inline keyboard button clicks (e.g. join verification captcha)
+  // Branch 0: Inline keyboard button clicks (admin controls, safe order retry, join verification captcha)
   const cb = parsed.data?.callback_query;
   if (cb && typeof cb === "object" && cb.id && cb.from?.id !== undefined) {
     const cbChatId = cb.message?.chat?.id !== undefined ? String(cb.message.chat.id) : "";
+    const cbChatType = typeof cb.message?.chat?.type === "string" ? cb.message.chat.type : "";
+    const cbFromId = String(cb.from.id);
+
+    // 0a. Admin mobile control panel toggle (`tgctl:<settingKey>`)
+    const toggleCb = parseControlToggleCallbackData(cb.data);
+    if (toggleCb) {
+      const allowedAdminIds = await getAuthorizedTelegramAdminIds();
+      if (!isAuthorizedTelegramAdmin({ chatType: cbChatType, chatId: cbChatId, fromId: cbFromId, allowedAdminIds })) {
+        await callTelegramBotMethod("answerCallbackQuery", {
+          callback_query_id: String(cb.id),
+          text: "仅限管理员私聊操作",
+          show_alert: true,
+        });
+        return NextResponse.json({ ok: true, handled: "tgctl_denied" });
+      }
+      const toggled = await toggleTelegramBooleanSetting(toggleCb.settingKey);
+      await callTelegramBotMethod("answerCallbackQuery", {
+        callback_query_id: String(cb.id),
+        text: toggled.ok
+          ? `${toggled.label} 已${toggled.nextValue ? "开启 ✅" : "关闭 ⭕"}`
+          : (toggled.error || "切换失败"),
+        show_alert: false,
+      });
+      if (toggled.ok && cb.message?.message_id) {
+        const refreshed = await buildTelegramControlPanelPayload(true);
+        await callTelegramBotMethod("editMessageText", {
+          chat_id: cbChatId,
+          message_id: cb.message.message_id,
+          parse_mode: "HTML",
+          text: refreshed.html,
+          reply_markup: refreshed.replyMarkup,
+        });
+      }
+      return NextResponse.json({ ok: true, handled: "tgctl_toggled", key: toggleCb.settingKey });
+    }
+
+    // 0b. Admin safe retry delivery button (`tgretry:<orderId>`)
+    const retryCb = parseRetryDeliveryCallbackData(cb.data);
+    if (retryCb) {
+      const allowedAdminIds = await getAuthorizedTelegramAdminIds();
+      if (!isAuthorizedTelegramAdmin({ chatType: cbChatType, chatId: cbChatId, fromId: cbFromId, allowedAdminIds })) {
+        await callTelegramBotMethod("answerCallbackQuery", {
+          callback_query_id: String(cb.id),
+          text: "仅限管理员私聊操作",
+          show_alert: true,
+        });
+        return NextResponse.json({ ok: true, handled: "tgretry_denied" });
+      }
+      await callTelegramBotMethod("answerCallbackQuery", {
+        callback_query_id: String(cb.id),
+        text: "正在核验支付状态并重试自动发货...",
+        show_alert: false,
+      });
+      const retryResult = await safeRetryOrderDeliveryFromTelegram(retryCb.orderId);
+      await sendTelegramDirectReply({
+        chatId: cbChatId,
+        replyMarkup: TELEGRAM_ADMIN_KEYBOARD,
+        html: escapeTelegramHtml(retryResult.message),
+      });
+      return NextResponse.json({ ok: true, handled: "tgretry_executed", retryOk: retryResult.ok });
+    }
+
+    // 0c. Group join verification captcha
     const cbResult = await handleJoinCaptchaCallback({
       callbackQueryId: String(cb.id),
       chatId: cbChatId,
-      fromUserId: String(cb.from.id),
+      fromUserId: cbFromId,
       messageId: cb.message?.message_id,
       data: cb.data,
     });
@@ -139,15 +216,16 @@ export async function POST(request: Request) {
 
   const allowedAdminIds = await getAuthorizedTelegramAdminIds();
 
-  // Branch 1: Allowed customer group moderation + smart customer support AI
+  // Branch 1: Allowed customer group moderation + 0-cost fixed keyword replies + smart customer support AI
   if (chatType === "group" || chatType === "supergroup") {
-    const aiCfg = resolveTelegramAiConfig(process.env);
+    const [aiCfg, modSettings] = await Promise.all([
+      getResolvedTelegramAiConfig(),
+      loadTelegramAiAndModSettings(),
+    ]);
     const isAllowedGroup = aiCfg.allowedGroupIds.includes(chatId);
     if (!isAllowedGroup) {
       return NextResponse.json({ ok: true, ignored: true, reason: "group_not_allowed" });
     }
-
-    const modSettings = await loadTelegramAiAndModSettings();
 
     // 1a. New member join verification captcha
     if (Array.isArray(msg.new_chat_members) && msg.new_chat_members.length > 0) {
@@ -159,12 +237,17 @@ export async function POST(request: Request) {
         });
         return NextResponse.json({ ok: true, handled: "group_join_captcha" });
       }
+      if (modSettings.groupCleanServiceMsgEnabled) {
+        void deleteTelegramMessageSafe(chatId, messageId);
+      }
       return NextResponse.json({ ok: true, ignored: true, reason: "captcha_disabled" });
     }
 
     // 1b. Clean up noisy "user left the group" system notices
     if (msg.left_chat_member) {
-      void deleteTelegramMessageSafe(chatId, messageId);
+      if (modSettings.groupCleanServiceMsgEnabled) {
+        void deleteTelegramMessageSafe(chatId, messageId);
+      }
       return NextResponse.json({ ok: true, handled: "group_left_cleaned" });
     }
 
@@ -191,7 +274,7 @@ export async function POST(request: Request) {
 
     // 1d. Anti-spam external link / spam ad deletion (never delete group admins' messages)
     if (modSettings.groupAntiSpamEnabled && text.trim()) {
-      const spam = detectGroupSpam(text);
+      const spam = detectGroupSpam(text, modSettings.groupSpamKeywords);
       if (spam.isSpam) {
         const senderIsAdmin =
           allowedAdminIds.includes(fromId) || (fromId ? await isTelegramGroupAdmin(chatId, fromId) : false);
@@ -212,7 +295,12 @@ export async function POST(request: Request) {
     }
 
     // 1e. Call group admin notification -> privately ping the site owner
-    if (isCallAdminMessage(text) && allowedAdminIds.length > 0 && !allowedAdminIds.includes(fromId)) {
+    if (
+      modSettings.groupCallAdminEnabled &&
+      isCallAdminMessage(text) &&
+      allowedAdminIds.length > 0 &&
+      !allowedAdminIds.includes(fromId)
+    ) {
       const groupTitle = msg.chat?.title || "客户交流群";
       await sendTelegramDirectReply({
         chatId: allowedAdminIds[0],
@@ -224,7 +312,26 @@ export async function POST(request: Request) {
       }).catch(() => undefined);
     }
 
-    // 1f. 10-minute cooldown keyword customer support AI
+    // 1f. 0-cost fixed keyword auto-reply (runs BEFORE AI, consumes zero API quota)
+    if (modSettings.groupFixedReplies && text.trim()) {
+      const fixedMatch = matchFixedKeywordReply(text, modSettings.groupFixedReplies);
+      if (fixedMatch.matched && fixedMatch.reply) {
+        const cooldownKey = `${chatId}:${fixedMatch.keyword ?? ""}`;
+        const lastSent = fixedReplyCooldowns.get(cooldownKey) ?? 0;
+        const nowMs = Date.now();
+        if (nowMs - lastSent >= FIXED_REPLY_COOLDOWN_MS) {
+          fixedReplyCooldowns.set(cooldownKey, nowMs);
+          await sendTelegramDirectReply({
+            chatId,
+            replyToMessageId: messageId,
+            html: escapeTelegramHtml(fixedMatch.reply),
+          }).catch(() => undefined);
+          return NextResponse.json({ ok: true, handled: "group_fixed_keyword_reply", keyword: fixedMatch.keyword });
+        }
+      }
+    }
+
+    // 1g. Cooldown-controlled AI customer support
     const replyFrom = msg.reply_to_message?.from;
     const replyToBot = Boolean(
       replyFrom?.is_bot &&
@@ -349,6 +456,41 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, handled: "export_logs" });
     }
 
+    if (command.kind === "anomaly_check") {
+      const check = await runSiteAnomalyCheckForTelegram({ withAiDiagnosis: true });
+      await sendTelegramDirectReply({
+        chatId,
+        html: check.html,
+        replyMarkup: buildRetryInlineKeyboard(check.retryCandidates) ?? TELEGRAM_ADMIN_KEYBOARD,
+      });
+      return NextResponse.json({ ok: true, handled: "anomaly_check", hasAnomaly: check.hasAnomaly });
+    }
+
+    if (command.kind === "controls") {
+      const panel = await buildTelegramControlPanelPayload(true);
+      await sendTelegramDirectReply({
+        chatId,
+        html: panel.html,
+        replyMarkup: panel.replyMarkup,
+      });
+      return NextResponse.json({ ok: true, handled: "controls" });
+    }
+
+    if (command.kind === "order_lookup") {
+      const detail = await queryOrderDetailForTelegram(command.orderNo);
+      const inlineRetry =
+        detail.retryOrderId && detail.retryOrderNo
+          ? buildRetryInlineKeyboard([{ orderId: detail.retryOrderId, orderNo: detail.retryOrderNo }])
+          : undefined;
+      await sendTelegramDirectReply({
+        chatId,
+        replyToMessageId: messageId,
+        html: detail.html,
+        replyMarkup: inlineRetry ?? TELEGRAM_ADMIN_KEYBOARD,
+      });
+      return NextResponse.json({ ok: true, handled: "order_lookup", orderNo: command.orderNo });
+    }
+
     if (command.kind === "ticket_reply") {
       const result = await adminReplyServerTicket("", {
         ticketId: command.ticketId,
@@ -383,8 +525,8 @@ export async function POST(request: Request) {
     }
 
     // Fallback for admin private messages: route to private AI assistant if enabled
-    const aiCfg = resolveTelegramAiConfig(process.env);
-    if (aiCfg.enabled && text.trim()) {
+    const aiCfg = await getResolvedTelegramAiConfig();
+    if (aiCfg.privateEnabled && text.trim()) {
       const aiResult = await replyAdminPrivateAi(chatId, text.trim());
       await sendTelegramDirectReply({
         chatId,
@@ -400,8 +542,9 @@ export async function POST(request: Request) {
       replyToMessageId: messageId,
       replyMarkup: TELEGRAM_ADMIN_KEYBOARD,
       html: [
-        "🤔 没识别到这个指令，你可以：",
-        "• 直接点下方快捷按钮（待处理工单 / 上游余额 / USDT 检查 / AI 额度 / 今日概况 / 导出记录）",
+        "🤔 没识别到这个指令（当前私聊 AI 助理已关闭），你可以：",
+        "• 直接点下方快捷按钮（待处理工单 / 上游余额 / USDT 检查 / 异常体检 / 今日概况 / AI 额度 / 功能开关 / 导出记录）",
+        "• 直接发订单号（如 <code>JL202612050001</code>）查单并重试发货",
         "• 或 <b>回复（Reply）</b> 任意一条客户工单消息直接答复客户",
       ].join("\n"),
     });

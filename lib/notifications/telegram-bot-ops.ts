@@ -12,13 +12,20 @@ import {
   sanitizeTelegramCustomerEmail,
   truncateTelegramText,
 } from "@/lib/notifications/telegram-core.mjs";
-import { getTelegramAiDailyUsageStats } from "@/lib/notifications/telegram-ai";
+import {
+  getResolvedTelegramAiConfig,
+  getTelegramAiDailyUsageStats,
+} from "@/lib/notifications/telegram-ai";
 import {
   buildTelegramAiLogsCsv,
   readRecentTelegramAiLogs,
   sendTelegramDocumentBuffer,
 } from "@/lib/notifications/telegram-ai-log";
-import { resolveTelegramAiConfig } from "@/lib/notifications/telegram-ai-core.mjs";
+import {
+  getEffectiveOrderNetAmount,
+  isEffectivePaidOrder,
+  summarizeSucceededRefundsByOrder,
+} from "@/lib/reports/order-revenue-metrics.mjs";
 
 const SUPPLIER_TIMEOUT_MS = 8000;
 const RPC_TIMEOUT_MS = 6000;
@@ -56,20 +63,17 @@ export function buildTelegramMenuHtml() {
   return [
     "🤖 <b>Jianlian 运营管家已就绪</b>",
     "",
-    "直接点底部快捷按钮，或发中文关键词即可：",
-    "• <b>待处理工单</b>（或发「工单」「查工单」）",
-    "• <b>上游余额</b>（或发「余额」「查余额」）",
-    "• <b>USDT 检查</b>（或发「USDT」「链上状态」）",
-    "• <b>AI 额度</b>（或发「查额度」「AI额度」）",
-    "• <b>今日概况</b>（或发「今日」「概况」）",
-    "• <b>导出记录</b>（一键导出 AI 聊天与群客服 CSV 表格）",
+    "直接点底部 8 个快捷按钮，或发中文关键词即可：",
+    "• <b>📋 待处理工单</b>（发「工单」）| <b>💰 上游余额</b>（发「余额」）",
+    "• <b>⛓️ USDT 检查</b>（发「USDT」）| <b>🩺 异常体检</b>（发「体检」「巡检」）",
+    "• <b>📊 今日概况</b>（发「今日」）| <b>⚡ AI 额度</b>（发「查额度」）",
+    "• <b>⚙️ 功能开关</b>（手机一键开关 AI/群管/日报/巡检）| <b>📥 导出记录</b>",
     "",
-    "💬 <b>回复客户工单（超简单）：</b>",
-    "1️⃣ 客户发工单或追问时，我会立刻推送给你",
-    "2️⃣ 长按/右键那条工单消息 → 点 <b>回复</b> → 直接打字发出去，客户在网站立刻能看到！",
-    "3️⃣ 对工单消息回复 <b>结单</b>，可直接标记为已完成",
+    "🔎 <b>秒查订单 &amp; 一键重试发货：</b>",
+    "直接发订单号（如 <code>JL202612050001</code>）或「查单 订单号」，即可查看状态；若已付款未发货会附带「🔄 重试自动发货」按钮。",
     "",
-    "🤖 <b>AI 助理：</b>直接打字提问/写公告/翻译即可调用 AI（发「清空记忆」开启新对话）",
+    "💬 <b>回复客户工单：</b>长按工单推送消息 → 点「回复」直接打字即可直达网站；回复 <b>结单</b> 标记完成。",
+    "🤖 <b>AI 助理：</b>直接打字提问/写公告/翻译即可（发「清空记忆」开启新对话）。",
   ].join("\n");
 }
 
@@ -110,7 +114,7 @@ export async function queryPendingTicketsForTelegram(): Promise<string> {
   }
 }
 
-type SupplierBalanceRow = {
+export type SupplierBalanceRow = {
   name: string;
   ok: boolean;
   display: string;
@@ -149,10 +153,10 @@ async function fetchOneSupplierBalance(
   }
 }
 
-export async function queryAllSupplierBalancesForTelegram(): Promise<string> {
+export async function collectSupplierBalancesData(): Promise<SupplierBalanceRow[]> {
   const didipifaThreshold = Number(process.env.DIDIPIFA_LOW_BALANCE_THRESHOLD_CNY) || 20;
 
-  const rows = await Promise.all([
+  return Promise.all([
     fetchOneSupplierBalance("大橘AI", async () => {
       const bal = await createDajuClient().getBalance();
       return { amount: bal?.balance ?? null, currency: "CNY", lowThreshold: 10 };
@@ -185,6 +189,10 @@ export async function queryAllSupplierBalancesForTelegram(): Promise<string> {
       return { amount: wallet?.availableAmount ?? null, currency: wallet?.currency || "USD", lowThreshold: 20 };
     }),
   ]);
+}
+
+export async function queryAllSupplierBalancesForTelegram(): Promise<string> {
+  const rows = await collectSupplierBalancesData();
 
   const lines = ["💰 <b>上游供应商实时余额</b>", ""];
   for (const row of rows) {
@@ -196,9 +204,9 @@ export async function queryAllSupplierBalancesForTelegram(): Promise<string> {
   return lines.join("\n");
 }
 
-async function checkBscRpcHeight(): Promise<string> {
+export async function checkBscRpcStatus(): Promise<{ ok: boolean; label: string }> {
   const rpcUrl = (process.env.RECHARGE_BEP20_RPC_URL || process.env.BSC_RPC_URL || "").trim();
-  if (!rpcUrl) return "未配置 BSC_RPC_URL";
+  if (!rpcUrl) return { ok: true, label: "未配置 BSC_RPC_URL" };
   try {
     const res = await fetch(rpcUrl, {
       method: "POST",
@@ -206,19 +214,19 @@ async function checkBscRpcHeight(): Promise<string> {
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_blockNumber", params: [] }),
       signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
     });
-    if (!res.ok) return `HTTP ${res.status} ⚠️`;
+    if (!res.ok) return { ok: false, label: `HTTP ${res.status} ⚠️` };
     const data = (await res.json().catch(() => null)) as { result?: string } | null;
-    if (!data?.result) return "返回异常 ⚠️";
+    if (!data?.result) return { ok: false, label: "返回异常 ⚠️" };
     const height = BigInt(data.result).toString();
-    return `正常（区块 #${height}）✅`;
+    return { ok: true, label: `正常（区块 #${height}）✅` };
   } catch {
-    return "连接超时/异常 ⚠️";
+    return { ok: false, label: "连接超时/异常 ⚠️" };
   }
 }
 
-async function checkTronRpcHeight(): Promise<string> {
+export async function checkTronRpcStatus(): Promise<{ ok: boolean; label: string }> {
   const rpcUrl = (process.env.TRON_RPC_URL || "").trim().replace(/\/+$/, "");
-  if (!rpcUrl) return "未配置 TRON_RPC_URL";
+  if (!rpcUrl) return { ok: true, label: "未配置 TRON_RPC_URL" };
   try {
     const headers: Record<string, string> = { "content-type": "application/json" };
     if (process.env.TRON_GRID_API_KEY?.trim()) {
@@ -230,24 +238,24 @@ async function checkTronRpcHeight(): Promise<string> {
       body: "{}",
       signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
     });
-    if (!res.ok) return `HTTP ${res.status} ⚠️`;
+    if (!res.ok) return { ok: false, label: `HTTP ${res.status} ⚠️` };
     const data = (await res.json().catch(() => null)) as { block_header?: { raw_data?: { number?: number } } } | null;
     const num = data?.block_header?.raw_data?.number;
-    return num ? `正常（区块 #${num}）✅` : "连通正常 ✅";
+    return { ok: true, label: num ? `正常（区块 #${num}）✅` : "连通正常 ✅" };
   } catch {
-    return "连接超时/异常 ⚠️";
+    return { ok: false, label: "连接超时/异常 ⚠️" };
   }
 }
 
 export async function queryUsdtStatusForTelegram(): Promise<string> {
   const service = getSupabaseServiceRoleClient();
-  const [bscStatus, tronStatus] = await Promise.all([checkBscRpcHeight(), checkTronRpcHeight()]);
+  const [bscStatus, tronStatus] = await Promise.all([checkBscRpcStatus(), checkTronRpcStatus()]);
 
   const lines = [
     "⛓️ <b>USDT 链上收款与扫描状态检查</b>",
     "",
-    `• <b>BSC (BEP20) 节点</b>：${escapeTelegramHtml(bscStatus)}`,
-    `• <b>TRON (TRC20) 节点</b>：${escapeTelegramHtml(tronStatus)}`,
+    `• <b>BSC (BEP20) 节点</b>：${escapeTelegramHtml(bscStatus.label)}`,
+    `• <b>TRON (TRC20) 节点</b>：${escapeTelegramHtml(tronStatus.label)}`,
     `• <b>扫描模式</b>：<code>${escapeTelegramHtml(process.env.RECHARGE_BEP20_SCANNER_MODE || "order_driven")}</code>`,
   ];
 
@@ -311,65 +319,106 @@ export async function queryUsdtStatusForTelegram(): Promise<string> {
   return lines.join("\n");
 }
 
-export async function queryTodaySummaryForTelegram(): Promise<string> {
+export async function collectTodayBusinessMetrics(targetDateBeijing?: string) {
   const service = getSupabaseServiceRoleClient();
-  const beijingDate = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Shanghai" });
+  const beijingDate = targetDateBeijing || new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Shanghai" });
   const dayStartIso = `${beijingDate}T00:00:00+08:00`;
+  const dayEndIso = `${beijingDate}T23:59:59.999+08:00`;
 
-  const lines = [`📊 <b>今日经营概况（${beijingDate}）</b>`, ""];
+  let totalOrders = 0;
+  let paidCount = 0;
+  let paidNetRevenue = 0;
+  let pendingRefunds = 0;
+  let pendingTickets = 0;
+  let partialError = false;
 
   try {
     const ticketRes = await listAdminServerTickets().catch(() => null);
+    if (ticketRes) {
+      pendingTickets = ticketRes.counts.processing;
+    }
+
     if (service) {
-      const [todayOrdersRes, pendingRefundsRes] = await Promise.all([
+      const [todayOrdersRes, pendingRefundsRes, succeededRefundsRes] = await Promise.all([
         service
           .from("orders")
-          .select("id,status,payment_status,total_amount")
+          .select("id,status,payment_status,total_amount,refunded_amount")
           .gte("created_at", dayStartIso)
+          .lte("created_at", dayEndIso)
           .limit(2000),
         service
           .from("refund_requests")
           .select("id", { count: "exact", head: true })
           .eq("status", "requested"),
+        service
+          .from("refund_requests")
+          .select("order_id,status,approved_amount,requested_amount")
+          .eq("status", "succeeded")
+          .gte("created_at", dayStartIso)
+          .limit(1000),
       ]);
 
+      const refundMap = summarizeSucceededRefundsByOrder(succeededRefundsRes.data ?? []);
       const orders = (todayOrdersRes.data ?? []) as Array<{
+        id?: string;
         status?: string;
         payment_status?: string;
         total_amount?: number | string;
+        refunded_amount?: number | string;
       }>;
-      const paidOrders = orders.filter((o) => o.payment_status === "paid" || o.status === "paid" || o.status === "completed");
-      const paidRevenue = paidOrders.reduce((sum, o) => {
-        const n = Number(o.total_amount ?? 0);
-        return sum + (Number.isFinite(n) ? n : 0);
-      }, 0);
 
-      lines.push(`• 今日总下单：<b>${orders.length}</b> 笔`);
-      lines.push(`• 今日已支付：<b>${paidOrders.length}</b> 笔`);
-      lines.push(`• 今日已支付金额：<b>¥${paidRevenue.toFixed(2)}</b>`);
-      lines.push(`• 待审核退款申请：<b>${pendingRefundsRes.count ?? 0}</b> 笔`);
-    }
-    if (ticketRes) {
-      lines.push(`• 待处理客户工单：<b>${ticketRes.counts.processing}</b> 条`);
+      totalOrders = orders.length;
+      for (const order of orders) {
+        const approvedRefund = order.id ? refundMap.get(order.id) ?? 0 : 0;
+        if (isEffectivePaidOrder(order, approvedRefund)) {
+          paidCount += 1;
+          paidNetRevenue += getEffectiveOrderNetAmount(order, approvedRefund);
+        }
+      }
+      pendingRefunds = pendingRefundsRes.count ?? 0;
     }
   } catch {
-    lines.push("⚠️ 部分统计数据读取失败，请稍后重试。");
+    partialError = true;
   }
 
+  return {
+    beijingDate,
+    totalOrders,
+    paidCount,
+    paidNetRevenue: Math.round(paidNetRevenue * 100) / 100,
+    pendingRefunds,
+    pendingTickets,
+    partialError,
+  };
+}
+
+export async function queryTodaySummaryForTelegram(): Promise<string> {
+  const metrics = await collectTodayBusinessMetrics();
+  const lines = [`📊 <b>今日经营概况（${metrics.beijingDate}）</b>`, ""];
+
+  if (metrics.partialError) {
+    lines.push("⚠️ 部分统计数据读取失败，以下为已获取数据：");
+  }
+  lines.push(`• 今日总下单：<b>${metrics.totalOrders}</b> 笔`);
+  lines.push(`• 今日有效已支付：<b>${metrics.paidCount}</b> 笔`);
+  lines.push(`• 今日实收净额：<b>¥${metrics.paidNetRevenue.toFixed(2)}</b>`);
+  lines.push(`• 待审核退款申请：<b>${metrics.pendingRefunds}</b> 笔`);
+  lines.push(`• 待处理客户工单：<b>${metrics.pendingTickets}</b> 条`);
   lines.push("");
   lines.push(`• 统计时间：${nowBeijingStr()} (GMT+8)`);
   return lines.join("\n");
 }
 
 export async function queryAiQuotaForTelegram(): Promise<string> {
-  const cfg = resolveTelegramAiConfig(process.env);
-  const stats = getTelegramAiDailyUsageStats();
+  const cfg = await getResolvedTelegramAiConfig();
+  const stats = getTelegramAiDailyUsageStats(cfg);
   const logs = readRecentTelegramAiLogs(1000);
 
   const lines = [
     "⚡ <b>AI API 额度与使用统计</b>",
     "",
     `• <b>当前模型</b>：<code>${escapeTelegramHtml(cfg.model)}</code>`,
+    `• <b>开关状态</b>：私聊 ${cfg.privateEnabled ? "✅" : "⏸"} ｜ 交流群 ${cfg.groupEnabled ? "✅" : "⏸"}`,
     `• <b>今日调用次数</b>：<b>${stats.todayCalls}</b> / ${stats.dailyMaxCalls} 次`,
     `• <b>群客服冷却</b>：每 ${cfg.groupCooldownMinutes} 分钟最多回复 1 次`,
     `• <b>已存档 AI 回复</b>：<b>${logs.length}</b> 条（点「📥 导出记录」可下载表格）`,

@@ -83,6 +83,20 @@ export type AdminSiteSettings = PublicSiteSettings & {
   telegram_ai_knowledge_base: string;
   telegram_group_captcha_enabled: boolean;
   telegram_group_anti_spam_enabled: boolean;
+  telegram_ai_enabled: boolean;
+  telegram_ai_private_enabled: boolean;
+  telegram_ai_group_enabled: boolean;
+  telegram_ai_model: string;
+  telegram_ai_group_chat_ids: string;
+  telegram_ai_group_cooldown_minutes: number;
+  telegram_ai_daily_max_calls: number;
+  telegram_group_call_admin_enabled: boolean;
+  telegram_group_clean_service_msg_enabled: boolean;
+  telegram_group_spam_keywords: string;
+  telegram_group_fixed_replies: string;
+  telegram_daily_report_enabled: boolean;
+  telegram_daily_report_time: string;
+  telegram_anomaly_monitor_enabled: boolean;
 };
 
 export type SiteSettingDefinition = {
@@ -183,6 +197,20 @@ export const SITE_SETTING_DEFINITIONS = {
   telegram_ai_knowledge_base: { key: "telegram_ai_knowledge_base", type: "string", group: "security", isPublic: false, description: "Telegram AI 智能客服知识库与话术规则", defaultValue: "" },
   telegram_group_captcha_enabled: { key: "telegram_group_captcha_enabled", type: "boolean", group: "security", isPublic: false, description: "Telegram 交流群入群算术验证开关", defaultValue: true },
   telegram_group_anti_spam_enabled: { key: "telegram_group_anti_spam_enabled", type: "boolean", group: "security", isPublic: false, description: "Telegram 交流群防外链与垃圾广告拦截开关", defaultValue: true },
+  telegram_ai_enabled: { key: "telegram_ai_enabled", type: "boolean", group: "security", isPublic: false, description: "Telegram AI 总开关", defaultValue: true },
+  telegram_ai_private_enabled: { key: "telegram_ai_private_enabled", type: "boolean", group: "security", isPublic: false, description: "Telegram 站长私聊 AI 助理开关", defaultValue: true },
+  telegram_ai_group_enabled: { key: "telegram_ai_group_enabled", type: "boolean", group: "security", isPublic: false, description: "Telegram 交流群智能客服开关", defaultValue: true },
+  telegram_ai_model: { key: "telegram_ai_model", type: "string", group: "security", isPublic: false, description: "Telegram AI 使用模型名称", defaultValue: "gpt-5.6-sol" },
+  telegram_ai_group_chat_ids: { key: "telegram_ai_group_chat_ids", type: "string", group: "security", isPublic: false, description: "Telegram 交流群启用智能客服与群管的群 ID 列表", defaultValue: "" },
+  telegram_ai_group_cooldown_minutes: { key: "telegram_ai_group_cooldown_minutes", type: "number", group: "security", isPublic: false, description: "Telegram 交流群 AI 客服回复冷却时间（分钟）", defaultValue: 10 },
+  telegram_ai_daily_max_calls: { key: "telegram_ai_daily_max_calls", type: "number", group: "security", isPublic: false, description: "Telegram AI 每日最大调用次数上限", defaultValue: 200 },
+  telegram_group_call_admin_enabled: { key: "telegram_group_call_admin_enabled", type: "boolean", group: "security", isPublic: false, description: "Telegram 交流群呼叫管理员私信提醒开关", defaultValue: true },
+  telegram_group_clean_service_msg_enabled: { key: "telegram_group_clean_service_msg_enabled", type: "boolean", group: "security", isPublic: false, description: "Telegram 交流群自动清理进退群系统提示开关", defaultValue: true },
+  telegram_group_spam_keywords: { key: "telegram_group_spam_keywords", type: "string", group: "security", isPublic: false, description: "Telegram 交流群自定义广告违禁词（换行或逗号分隔）", defaultValue: "" },
+  telegram_group_fixed_replies: { key: "telegram_group_fixed_replies", type: "string", group: "security", isPublic: false, description: "Telegram 交流群 0 消耗固定关键词自动回复规则", defaultValue: "" },
+  telegram_daily_report_enabled: { key: "telegram_daily_report_enabled", type: "boolean", group: "security", isPublic: false, description: "Telegram 每日经营日报自动推送开关（0 AI 消耗）", defaultValue: true },
+  telegram_daily_report_time: { key: "telegram_daily_report_time", type: "string", group: "security", isPublic: false, description: "Telegram 每日经营日报推送时间（北京时间 HH:mm）", defaultValue: "23:55" },
+  telegram_anomaly_monitor_enabled: { key: "telegram_anomaly_monitor_enabled", type: "boolean", group: "security", isPublic: false, description: "Telegram 网站异常定时巡检与 AI 诊断提醒开关", defaultValue: true },
 } as const satisfies Record<keyof AdminSiteSettings, SiteSettingDefinition>;
 
 export const SITE_SETTING_KEYS = Object.keys(SITE_SETTING_DEFINITIONS) as Array<keyof AdminSiteSettings>;

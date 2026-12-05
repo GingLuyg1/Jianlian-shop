@@ -193,6 +193,56 @@ export function validateSettingsPatch(values: Partial<AdminSiteSettings>) {
     }
     normalized.telegram_ai_knowledge_base = kb;
   }
+  if ("telegram_ai_model" in normalized) {
+    const model = String(normalized.telegram_ai_model ?? "").trim();
+    if (model && !/^[a-zA-Z0-9._:/-]{1,80}$/.test(model)) {
+      return { ok: false as const, error: "AI 模型名称只能包含字母、数字与 . _ : / - 且不超过 80 个字符" };
+    }
+    normalized.telegram_ai_model = model || "gpt-5.6-sol";
+  }
+  if ("telegram_ai_group_chat_ids" in normalized) {
+    const rawGroupIds = String(normalized.telegram_ai_group_chat_ids ?? "").trim();
+    if (!isValidTelegramChatIdList(rawGroupIds)) {
+      return { ok: false as const, error: "交流群 AI/群管 ID 列表格式不正确（请填写 -100... 数字 ID，支持逗号或换行分隔）" };
+    }
+    normalized.telegram_ai_group_chat_ids = parseTelegramChatIdList(rawGroupIds).join(", ");
+  }
+  if ("telegram_ai_group_cooldown_minutes" in normalized) {
+    const cooldown = Number(normalized.telegram_ai_group_cooldown_minutes);
+    if (!Number.isFinite(cooldown) || cooldown < 1 || cooldown > 1440) {
+      return { ok: false as const, error: "交流群 AI 冷却时间必须在 1 到 1440 分钟之间" };
+    }
+    normalized.telegram_ai_group_cooldown_minutes = Math.floor(cooldown);
+  }
+  if ("telegram_ai_daily_max_calls" in normalized) {
+    const maxCalls = Number(normalized.telegram_ai_daily_max_calls);
+    if (!Number.isFinite(maxCalls) || maxCalls < 10 || maxCalls > 5000) {
+      return { ok: false as const, error: "AI 每日最大调用次数上限必须在 10 到 5000 之间" };
+    }
+    normalized.telegram_ai_daily_max_calls = Math.floor(maxCalls);
+  }
+  if ("telegram_group_spam_keywords" in normalized) {
+    const spamWords = String(normalized.telegram_group_spam_keywords ?? "").trim();
+    if (spamWords.length > 2000) {
+      return { ok: false as const, error: "自定义广告违禁词总长度不能超过 2000 个字符" };
+    }
+    normalized.telegram_group_spam_keywords = spamWords;
+  }
+  if ("telegram_group_fixed_replies" in normalized) {
+    const fixedReplies = String(normalized.telegram_group_fixed_replies ?? "").trim();
+    if (fixedReplies.length > 6000) {
+      return { ok: false as const, error: "0 消耗固定关键词回复规则不能超过 6000 个字符" };
+    }
+    normalized.telegram_group_fixed_replies = fixedReplies;
+  }
+  if ("telegram_daily_report_time" in normalized) {
+    let timeStr = String(normalized.telegram_daily_report_time ?? "").trim();
+    if (timeStr === "24:00") timeStr = "00:00";
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(timeStr)) {
+      return { ok: false as const, error: "每日经营日报时间格式必须为 HH:mm（例如 23:55 或 00:00，北京时间）" };
+    }
+    normalized.telegram_daily_report_time = timeStr;
+  }
 
   if ("maintenance_enabled" in normalized) {
     normalized.site_status = normalized.maintenance_enabled ? "maintenance" : "open";

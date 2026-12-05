@@ -6,6 +6,8 @@ export const GROUP_SUPPORT_KEYWORD_REGEX: RegExp;
 
 export type ResolvedTelegramAiConfig = {
   enabled: boolean;
+  privateEnabled: boolean;
+  groupEnabled: boolean;
   apiKey: string;
   apiBaseUrl: string;
   model: string;
@@ -14,6 +16,17 @@ export type ResolvedTelegramAiConfig = {
   groupCooldownMs: number;
   dailyMaxCalls: number;
   botUsername: string;
+};
+
+export type FixedKeywordReplyRule = {
+  keywords: string[];
+  reply: string;
+};
+
+export type FixedKeywordReplyMatch = {
+  matched: boolean;
+  keyword?: string;
+  reply?: string;
 };
 
 export type GroupAiTriggerDecision = {
@@ -30,7 +43,12 @@ export type GroupAiTriggerDecision = {
   cleanedPrompt?: string;
 };
 
-export function resolveTelegramAiConfig(env?: Record<string, string | undefined>): ResolvedTelegramAiConfig;
+export function resolveTelegramAiConfig(
+  env?: Record<string, string | undefined>,
+  dbSettings?: Record<string, unknown> | null
+): ResolvedTelegramAiConfig;
+export function parseFixedKeywordReplies(raw: unknown): FixedKeywordReplyRule[];
+export function matchFixedKeywordReply(text: unknown, rawRules: unknown): FixedKeywordReplyMatch;
 export function isClearAiHistoryCommand(text: unknown): boolean;
 export function matchesGroupSupportKeyword(text: unknown): boolean;
 export function evaluateGroupAiTrigger(input: {

@@ -24,16 +24,22 @@ import {
 import {
   evaluateGroupAiTrigger,
   isClearAiHistoryCommand,
+  matchFixedKeywordReply,
   matchesGroupSupportKeyword,
+  parseFixedKeywordReplies,
   resolveTelegramAiConfig,
 } from "../../lib/notifications/telegram-ai-core.mjs";
 import {
   buildCaptchaCallbackData,
+  buildControlToggleCallbackData,
+  buildRetryDeliveryCallbackData,
   detectGroupSpam,
   generateJoinCaptcha,
   isCallAdminMessage,
   parseAdminModCommand,
   parseCaptchaCallbackData,
+  parseControlToggleCallbackData,
+  parseRetryDeliveryCallbackData,
 } from "../../lib/notifications/telegram-group-mod-core.mjs";
 
 function readSource(relPath) {
@@ -240,6 +246,20 @@ test("A-Bridge-B full-stack contract: all 5 events wired, private settings enfor
     "telegram_ai_knowledge_base",
     "telegram_group_captcha_enabled",
     "telegram_group_anti_spam_enabled",
+    "telegram_ai_enabled",
+    "telegram_ai_private_enabled",
+    "telegram_ai_group_enabled",
+    "telegram_ai_model",
+    "telegram_ai_group_chat_ids",
+    "telegram_ai_group_cooldown_minutes",
+    "telegram_ai_daily_max_calls",
+    "telegram_group_call_admin_enabled",
+    "telegram_group_clean_service_msg_enabled",
+    "telegram_group_spam_keywords",
+    "telegram_group_fixed_replies",
+    "telegram_daily_report_enabled",
+    "telegram_daily_report_time",
+    "telegram_anomaly_monitor_enabled",
   ]) {
     assert.match(settingsTypes, new RegExp(`${key}:\\s*\\{[^}]*group:\\s*"security"[^}]*isPublic:\\s*false`));
   }
@@ -297,6 +317,26 @@ test("A-Bridge-B full-stack contract: all 5 events wired, private settings enfor
   assert.match(webhookSrc, /handleJoinCaptchaCallback/);
   assert.match(webhookSrc, /queryAiQuotaForTelegram/);
   assert.match(webhookSrc, /exportTelegramAiLogsToAdmin/);
+  assert.match(webhookSrc, /runSiteAnomalyCheckForTelegram/);
+  assert.match(webhookSrc, /buildTelegramControlPanelPayload/);
+  assert.match(webhookSrc, /toggleTelegramBooleanSetting/);
+  assert.match(webhookSrc, /queryOrderDetailForTelegram/);
+  assert.match(webhookSrc, /safeRetryOrderDeliveryFromTelegram/);
+  assert.match(webhookSrc, /matchFixedKeywordReply/);
+
+  // Verify scheduled job route enforces timingSafeEqual internal secret & fail-closed
+  const scheduledSrc = readSource("app/api/internal/telegram/scheduled/route.ts");
+  assert.match(scheduledSrc, /INTERNAL_JOB_SECRET/);
+  assert.match(scheduledSrc, /verifyInternalSecret/);
+  assert.match(scheduledSrc, /buildDailyBusinessReportForTelegram/);
+  assert.match(scheduledSrc, /runSiteAnomalyCheckForTelegram/);
+
+  // Verify safe retry strictly checks payment_status === paid and never exposes delivery_content
+  const monitorSrc = readSource("lib/notifications/telegram-ops-monitor.ts");
+  assert.match(monitorSrc, /paymentStatus !== "paid"/);
+  assert.match(monitorSrc, /isClosedOrderStatus/);
+  assert.match(monitorSrc, /deliverDigitalOrder/);
+  assert.doesNotMatch(monitorSrc, /delivery_content|delivery_note/);
 
   // Verify admin test route requires super admin + rate limit + audit log
   const testRoute = readSource("app/api/admin/notifications/telegram-test/route.ts");
@@ -312,8 +352,10 @@ test("A-Bridge-B full-stack contract: all 5 events wired, private settings enfor
     "lib/notifications/telegram-ai-core.mjs",
     "lib/notifications/telegram-ai.ts",
     "lib/notifications/telegram-bot-ops.ts",
+    "lib/notifications/telegram-ops-monitor.ts",
     "lib/notifications/telegram.ts",
     "app/api/webhooks/telegram/route.ts",
+    "app/api/internal/telegram/scheduled/route.ts",
     "components/admin/settings/AdminTelegramSettings.tsx",
     "infra/telegram-bot/src/bot.mjs",
     "infra/telegram-bot/src/server.mjs",
@@ -493,4 +535,72 @@ test("Telegram group moderation core: join captcha, anti-spam whitelist, call-ad
   assert.deepEqual(parseAdminModCommand("/dmute"), { action: "dmute", reason: "" });
   assert.deepEqual(parseAdminModCommand("/dwarn 请勿刷屏"), { action: "dwarn", reason: "请勿刷屏" });
   assert.equal(parseAdminModCommand("普通聊天"), null);
+});
+
+test("Self-service Bot control center: DB overrides, 0-cost fixed replies, custom spam, order lookup & callbacks", () => {
+  // DB settings override ENV non-secret fields while API key stays ENV-only
+  const cfg = resolveTelegramAiConfig(
+    {
+      TELEGRAM_AI_API_KEY: "env-secret-only",
+      TELEGRAM_AI_MODEL: "old-model",
+      TELEGRAM_AI_GROUP_CHAT_IDS: "-1001111111111",
+      TELEGRAM_AI_GROUP_COOLDOWN_MINUTES: "10",
+    },
+    {
+      telegram_ai_enabled: true,
+      telegram_ai_private_enabled: true,
+      telegram_ai_group_enabled: false,
+      telegram_ai_model: "gpt-5.6-sol",
+      telegram_ai_group_chat_ids: "-1005711044159",
+      telegram_ai_group_cooldown_minutes: 15,
+      telegram_ai_daily_max_calls: 300,
+    }
+  );
+  assert.equal(cfg.enabled, true);
+  assert.equal(cfg.privateEnabled, true);
+  assert.equal(cfg.groupEnabled, false);
+  assert.equal(cfg.model, "gpt-5.6-sol");
+  assert.equal(cfg.groupCooldownMinutes, 15);
+  assert.equal(cfg.dailyMaxCalls, 300);
+  assert.deepEqual(cfg.allowedGroupIds, ["-1005711044159"]);
+
+  // 0-cost fixed keyword replies
+  const rawRules = [
+    "# comment",
+    "官网|网址 => 官方地址：https://www.jianlian.shop\\n付款自动发货",
+    "人工客服 -> 请联系 @Efiliil",
+  ].join("\n");
+  assert.equal(parseFixedKeywordReplies(rawRules).length, 2);
+  const hit = matchFixedKeywordReply("请问官网链接是多少？", rawRules);
+  assert.equal(hit.matched, true);
+  assert.equal(hit.keyword, "官网");
+  assert.match(hit.reply ?? "", /https:\/\/www\.jianlian\.shop\n付款自动发货/);
+  assert.equal(matchFixedKeywordReply("今天天气不错", rawRules).matched, false);
+
+  // Custom spam keywords
+  assert.equal(detectGroupSpam("特价代充频道来找我", "特价代充, 免费撸货").isSpam, true);
+  assert.equal(detectGroupSpam("正常买卡密", "特价代充, 免费撸货").isSpam, false);
+
+  // Admin commands: anomaly check, controls, order lookup
+  assert.deepEqual(parseAdminTelegramCommand({ text: "🩺 异常体检" }), { kind: "anomaly_check" });
+  assert.deepEqual(parseAdminTelegramCommand({ text: "巡检" }), { kind: "anomaly_check" });
+  assert.deepEqual(parseAdminTelegramCommand({ text: "⚙️ 功能开关" }), { kind: "controls" });
+  assert.deepEqual(parseAdminTelegramCommand({ text: "JL202612050001" }), {
+    kind: "order_lookup",
+    orderNo: "JL202612050001",
+  });
+  assert.deepEqual(parseAdminTelegramCommand({ text: "查单 jl202612050002" }), {
+    kind: "order_lookup",
+    orderNo: "JL202612050002",
+  });
+
+  // Callback builders & parsers
+  const ctlData = buildControlToggleCallbackData("telegram_daily_report_enabled");
+  assert.deepEqual(parseControlToggleCallbackData(ctlData), { settingKey: "telegram_daily_report_enabled" });
+  assert.equal(parseControlToggleCallbackData("tgctl:bad!key"), null);
+
+  const uuid = "123e4567-e89b-12d3-a456-426614174000";
+  const retryData = buildRetryDeliveryCallbackData(uuid);
+  assert.deepEqual(parseRetryDeliveryCallbackData(retryData), { orderId: uuid });
+  assert.equal(parseRetryDeliveryCallbackData("tgretry:not-a-uuid"), null);
 });

@@ -295,25 +295,43 @@ export default function AdminTelegramSettings({
         </div>
       </div>
 
-      {/* 通道三：AI 智能客服知识库与交流群群管 */}
+      {/* 通道三：AI 智能客服、0 消耗关键词回复与交流群群管 */}
       <div className="rounded-xl border border-slate-200/90 bg-white">
         <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 px-4 py-3.5 sm:px-5">
           <div>
-            <h3 className="text-sm font-semibold text-slate-900">通道三：AI 客服知识库与群管保护</h3>
+            <h3 className="text-sm font-semibold text-slate-900">通道三：AI 控制中心、0 消耗固定词回复与群管保护</h3>
             <p className="mt-0.5 text-xs leading-5 text-slate-500">
-              AI 会自动读取网站实时在售商品价格与链接；在这里补充你的常见问答、售后口径与发货说明，保存后立刻生效。
+              所有开关保存后立即生效（无需重启服务器）；同时支持在 TG 私聊点击「⚙️ 功能开关」用手机一键切换。
             </p>
           </div>
           <Badge variant="outline" className="gap-1 border-violet-200 bg-violet-50 text-[11px] font-medium text-violet-700">
-            实时训练生效
+            自助控制 · 实时生效
           </Badge>
         </div>
 
         <div className="space-y-4 p-4 sm:p-5">
           <div className="grid gap-2.5 sm:grid-cols-2">
             <EventToggle
+              title="AI 能力总开关"
+              description="总控站长私聊 AI、交流群 AI 客服及异常 AI 诊断；关闭后 0 API 消耗"
+              checked={settings.telegram_ai_enabled}
+              onCheckedChange={(checked) => onChange({ telegram_ai_enabled: checked })}
+            />
+            <EventToggle
+              title="站长私聊 AI 助理"
+              description="在和机器人的私聊中直接打字提问、写公告、翻译工单或润色话术"
+              checked={settings.telegram_ai_private_enabled}
+              onCheckedChange={(checked) => onChange({ telegram_ai_private_enabled: checked })}
+            />
+            <EventToggle
+              title="交流群智能客服（按冷却触发）"
+              description="仅在冷却期过后捕捉买货/支付/售后关键词，自动引用网站实时在售价格与链接"
+              checked={settings.telegram_ai_group_enabled}
+              onCheckedChange={(checked) => onChange({ telegram_ai_group_enabled: checked })}
+            />
+            <EventToggle
               title="交流群入群算术验证"
-              description="新成员进群先自动禁言并弹出算术按钮验证，答对解禁并清理验证消息，2 分钟超时移出"
+              description="新成员进群先自动禁言并弹出算术按钮验证，答对解禁，2 分钟超时移出"
               checked={settings.telegram_group_captcha_enabled}
               onCheckedChange={(checked) => onChange({ telegram_group_captcha_enabled: checked })}
             />
@@ -323,7 +341,86 @@ export default function AdminTelegramSettings({
               checked={settings.telegram_group_anti_spam_enabled}
               onCheckedChange={(checked) => onChange({ telegram_group_anti_spam_enabled: checked })}
             />
+            <EventToggle
+              title="交流群呼叫管理员私信提醒"
+              description="群友发「找管理员 / 转人工 / 呼叫管理」时立刻私聊提醒你"
+              checked={settings.telegram_group_call_admin_enabled}
+              onCheckedChange={(checked) => onChange({ telegram_group_call_admin_enabled: checked })}
+            />
+            <EventToggle
+              title="自动清理进退群系统提示"
+              description="自动删掉「某某加入/退出群聊」等系统消息，保持交流群整洁"
+              checked={settings.telegram_group_clean_service_msg_enabled}
+              onCheckedChange={(checked) => onChange({ telegram_group_clean_service_msg_enabled: checked })}
+            />
           </div>
+
+          <div className="grid gap-4 md:grid-cols-3">
+            <label className="block space-y-1.5">
+              <span className="text-xs font-medium text-slate-700">AI 模型名称</span>
+              <Input
+                placeholder="gpt-5.6-sol"
+                value={settings.telegram_ai_model}
+                onChange={(e) => onChange({ telegram_ai_model: e.target.value })}
+              />
+              <span className="block text-[11px] text-slate-400">API Key 仅保存在服务器安全环境变量中。</span>
+            </label>
+
+            <label className="block space-y-1.5">
+              <span className="text-xs font-medium text-slate-700">交流群 AI 冷却（分钟）</span>
+              <Input
+                type="number"
+                min={1}
+                max={1440}
+                value={settings.telegram_ai_group_cooldown_minutes}
+                onChange={(e) => onChange({ telegram_ai_group_cooldown_minutes: Number(e.target.value || 10) })}
+              />
+              <span className="block text-[11px] text-slate-400">距离上次 AI 回复满该分钟后再抓取关键词。</span>
+            </label>
+
+            <label className="block space-y-1.5">
+              <span className="text-xs font-medium text-slate-700">每日 AI 调用上限（次）</span>
+              <Input
+                type="number"
+                min={10}
+                max={5000}
+                value={settings.telegram_ai_daily_max_calls}
+                onChange={(e) => onChange({ telegram_ai_daily_max_calls: Number(e.target.value || 200) })}
+              />
+              <span className="block text-[11px] text-slate-400">防刷预算保险丝，北京时间零点自动清零。</span>
+            </label>
+          </div>
+
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium text-slate-700">启用 AI 客服与群管的交流群 ID（留空则沿用服务端默认值）</span>
+            <Input
+              placeholder="例如：-1005711044159（多个群用逗号分隔）"
+              value={settings.telegram_ai_group_chat_ids}
+              onChange={(e) => onChange({ telegram_ai_group_chat_ids: e.target.value })}
+            />
+          </label>
+
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium text-slate-700">0 消耗固定关键词自动回复（每行一条，优先于 AI，完全不扣 API 额度）</span>
+            <Textarea
+              rows={4}
+              placeholder={
+                "格式：关键词1|关键词2 => 固定回复内容（用 \\n 换行）\n示例：\n官网|网址|买货链接 => 官方唯一购买地址：https://www.jianlian.shop\\n付款后自动发货！\n客服|人工|售后 => 官方客服 @Efiliil，工作时间 12:00-24:00 (GMT+8)"
+              }
+              value={settings.telegram_group_fixed_replies}
+              onChange={(e) => onChange({ telegram_group_fixed_replies: e.target.value })}
+            />
+          </label>
+
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium text-slate-700">自定义群管广告违禁词（可选，逗号或换行分隔）</span>
+            <Textarea
+              rows={2}
+              placeholder="例如：低价代充, 免费撸货, 跑分渠道"
+              value={settings.telegram_group_spam_keywords}
+              onChange={(e) => onChange({ telegram_group_spam_keywords: e.target.value })}
+            />
+          </label>
 
           <label className="block space-y-1.5">
             <span className="text-xs font-medium text-slate-700">AI 客服自定义知识库（FAQ / 售前话术 / 售后规则）</span>
@@ -339,6 +436,55 @@ export default function AdminTelegramSettings({
               最多支持 12000 字；同时你可在 TG 里点「📥 导出记录」复盘历史回答，随时来这里补强口径。
             </span>
           </label>
+        </div>
+      </div>
+
+      {/* 通道四：每日经营日报与网站异常自动巡检 */}
+      <div className="rounded-xl border border-slate-200/90 bg-white">
+        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 px-4 py-3.5 sm:px-5">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900">通道四：每日经营日报与网站异常自动巡检</h3>
+            <p className="mt-0.5 text-xs leading-5 text-slate-500">
+              每日日报纯程序汇总（0 AI 消耗）；异常巡检每 15 分钟静默排查发货失败、USDT 异常、节点断连与上游低余额，仅在发现异常时呼叫 AI 诊断。
+            </p>
+          </div>
+          <Badge variant="outline" className="gap-1 border-emerald-200 bg-emerald-50 text-[11px] font-medium text-emerald-700">
+            资金安全 · 人工确认执行
+          </Badge>
+        </div>
+
+        <div className="space-y-4 p-4 sm:p-5">
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <EventToggle
+              title="每日经营日报自动推送（0 消耗）"
+              description="按下方北京时间自动私聊发送：当日实收净额、订单数、待处理工单、5 家上游余额与 AI 调用次数"
+              checked={settings.telegram_daily_report_enabled}
+              onCheckedChange={(checked) => onChange({ telegram_daily_report_enabled: checked })}
+            />
+            <EventToggle
+              title="网站异常定时巡检 + AI 诊断"
+              description="每 15 分钟静默体检；正常时不打扰且 0 消耗，发现异常时推送原因诊断与安全重试发货按钮"
+              checked={settings.telegram_anomaly_monitor_enabled}
+              onCheckedChange={(checked) => onChange({ telegram_anomaly_monitor_enabled: checked })}
+            />
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <label className="block space-y-1.5">
+              <span className="text-xs font-medium text-slate-700">每日经营日报推送时间（北京时间 HH:mm）</span>
+              <Input
+                placeholder="23:55 或 00:00"
+                value={settings.telegram_daily_report_time}
+                onChange={(e) => onChange({ telegram_daily_report_time: e.target.value })}
+              />
+              <span className="block text-[11px] text-slate-400">
+                支持填写 00:00（也可写 24:00 会自动归整为 00:00，零点推送时会自动汇总前一天完整数据）。
+              </span>
+            </label>
+            <div className="rounded-xl border border-amber-200/80 bg-amber-50/50 p-3.5 text-xs leading-5 text-amber-900">
+              <b>资金安全红线：</b>AI 仅负责发现异常与给出中文诊断建议，绝不会绕过支付核验自动补单或退款。你可在 TG 私聊直接发订单号（如 <code>JL2026...</code>）核对后，点击受服务端严格校验的「🔄 重试自动发货」按钮安全放行。
+            </div>
+          </div>
         </div>
       </div>
 
@@ -365,6 +511,20 @@ export default function AdminTelegramSettings({
               telegram_ai_knowledge_base: settings.telegram_ai_knowledge_base,
               telegram_group_captcha_enabled: settings.telegram_group_captcha_enabled,
               telegram_group_anti_spam_enabled: settings.telegram_group_anti_spam_enabled,
+              telegram_ai_enabled: settings.telegram_ai_enabled,
+              telegram_ai_private_enabled: settings.telegram_ai_private_enabled,
+              telegram_ai_group_enabled: settings.telegram_ai_group_enabled,
+              telegram_ai_model: settings.telegram_ai_model.trim(),
+              telegram_ai_group_chat_ids: settings.telegram_ai_group_chat_ids.trim(),
+              telegram_ai_group_cooldown_minutes: settings.telegram_ai_group_cooldown_minutes,
+              telegram_ai_daily_max_calls: settings.telegram_ai_daily_max_calls,
+              telegram_group_call_admin_enabled: settings.telegram_group_call_admin_enabled,
+              telegram_group_clean_service_msg_enabled: settings.telegram_group_clean_service_msg_enabled,
+              telegram_group_spam_keywords: settings.telegram_group_spam_keywords,
+              telegram_group_fixed_replies: settings.telegram_group_fixed_replies,
+              telegram_daily_report_enabled: settings.telegram_daily_report_enabled,
+              telegram_daily_report_time: settings.telegram_daily_report_time.trim(),
+              telegram_anomaly_monitor_enabled: settings.telegram_anomaly_monitor_enabled,
             })
           }
         >
