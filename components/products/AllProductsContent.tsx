@@ -465,7 +465,7 @@ export default function AllProductsContent() {
       <Card
         data-testid="storefront-all-products"
         className={cn(
-          "min-h-0 overflow-hidden !rounded-[26px] border-[#f0e4d8] bg-white/60 [contain:layout_style] shadow-[0_14px_40px_-22px_rgba(133,82,43,0.22)] lg:h-[calc(100dvh-84px)]",
+          "min-h-0 overflow-hidden !rounded-[26px] border-[#f0e4d8] bg-white/[0.45] [contain:layout_style] shadow-[0_14px_40px_-22px_rgba(133,82,43,0.22)] lg:h-[calc(100dvh-84px)]",
           isMobile && "min-h-[calc(100dvh-72px)] !rounded-2xl"
         )}
       >

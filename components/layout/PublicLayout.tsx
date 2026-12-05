@@ -268,7 +268,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
           className={cn(
             "w-full",
             pathname === "/" && !isMobile && "relative z-30",
-            viewportLocked && !isMobile ? "min-h-0 flex-1 md:!pb-[20px]" : "flex-1 md:!pb-0",
+            viewportLocked && !isMobile ? "min-h-0 flex-1 md:!pb-[24px]" : "flex-1 md:!pb-0",
             contentClassName,
             isMobile && "!pt-2.5",
             isMobile && !mobileViewportLocked && (showInlineProMaxAnnouncement ? "min-h-[calc(100dvh-53px)]" : "min-h-[calc(100dvh-95px)]"),
@@ -308,11 +308,17 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
         <footer
           data-testid="public-site-footer"
           className={cn(
-            "mt-auto w-full shrink-0 bg-transparent px-[var(--storefront-content-padding-x)] py-3 text-[11px] leading-none text-[#8c7a6b] md:fixed md:bottom-0 md:left-0 md:right-0 md:z-20 md:mt-0 md:flex md:h-[20px] md:w-full md:items-center md:bg-[#fbf7f1]/60 md:px-[20px] md:py-0 lg:px-[calc(var(--storefront-main-offset)+var(--storefront-content-padding-x))]",
+            "mt-auto w-full shrink-0 bg-transparent px-[var(--storefront-content-padding-x)] py-3 text-[11px] leading-none text-[#7d6c5e]/90 md:pointer-events-none md:fixed md:bottom-0 md:left-0 md:right-0 md:z-20 md:mt-0 md:flex md:h-[24px] md:w-auto md:items-center md:bg-transparent md:px-[var(--storefront-content-padding-x)] md:py-0",
+            mobileNavigationUntilLg ? "lg:left-[var(--storefront-main-offset)]" : "md:left-[var(--storefront-main-offset)]",
             isMobile && "mt-4 border-t border-orange-100/80 py-4 text-[11px]",
           )}
         >
-          <div className="flex w-full flex-wrap items-center justify-between gap-2">
+          <div
+            className={cn(
+              "mx-auto flex w-full max-w-[1540px] flex-wrap items-center justify-between gap-2 md:pointer-events-auto",
+              !isMobile && "lg:w-[calc(100%-50px)] lg:max-w-[1490px]",
+            )}
+          >
             <span className="truncate">
               © {copyrightYear} {settings.site_name || "Jianlian"} · 7×24h 自动发货与售后质保
             </span>

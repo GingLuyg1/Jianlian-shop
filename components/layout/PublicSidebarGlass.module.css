@@ -1,4 +1,4 @@
-.panel { left:20px; top:13px; bottom:16px; height:calc(100dvh - 29px); contain:layout style; border:1px solid rgb(255 255 255 / 88%); border-radius:26px; background:linear-gradient(155deg,rgb(255 255 255 / 60%),rgb(255 250 245 / 60%)); box-shadow:0 14px 40px -20px rgb(133 82 43 / 26%),inset 0 1px 0 rgb(255 255 255 / 92%); overflow:hidden; }
+.panel { left:20px; top:13px; bottom:16px; height:calc(100dvh - 29px); contain:layout style; border:1px solid rgb(255 255 255 / 88%); border-radius:26px; background:linear-gradient(155deg,rgb(255 255 255 / 45%),rgb(255 250 245 / 45%)); box-shadow:0 14px 40px -20px rgb(133 82 43 / 26%),inset 0 1px 0 rgb(255 255 255 / 92%); overflow:hidden; }
 .brand { display:flex; align-items:center; justify-content:center; flex-shrink:0; height:72px; padding:0 12px; margin-bottom:6px; }
 .panel nav { padding-inline:12px; }
 .groupTitle { margin:20px 15px 8px; font-size:12px; font-weight:500; line-height:18px; color:#9b938d; }
