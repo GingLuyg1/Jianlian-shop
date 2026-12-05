@@ -56,6 +56,7 @@ import {
 import {
   AppleIdCustomDetails,
   AppleIdDetails,
+  GeminiGmailFixGuideDetails,
   ClaudeRechargeDetails,
   GeminiRechargeDetails,
   GptPremadeAccountDetails,
@@ -258,7 +259,11 @@ export function ProductDetailCard({
         ) : family === "claude" ? (
           <ClaudeRechargeDetails product={product} />
         ) : family === "gemini" ? (
-          <GeminiRechargeDetails product={product} />
+          product.name.includes("无法使用Gemini") || String(product.metadata?.slug ?? "").includes("gemini-gmail-fix-guide") ? (
+            <GeminiGmailFixGuideDetails product={product} />
+          ) : (
+            <GeminiRechargeDetails product={product} />
+          )
         ) : family === "muse" ? (
           <MuseProductDetails product={product} />
         ) : product.id === GIFFGAFF_TOPUP_PRODUCT_ID || isSimTopupServiceProduct(product) ? (

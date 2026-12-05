@@ -950,7 +950,7 @@ function MyOrdersContent() {
                                     </Button>
                                   </div>
                                 </div>
-                                <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-xl bg-slate-950 px-3.5 py-3 font-mono text-xs leading-relaxed text-emerald-200 select-all">
+                                <pre className="min-h-[84px] max-h-[680px] resize-y overflow-auto whitespace-pre-wrap break-all rounded-xl bg-slate-950 px-3.5 py-3 font-mono text-xs leading-relaxed text-emerald-200 select-all">
                                   {visible ? text : "••••••••••••••••••••••••••••••••"}
                                 </pre>
                                 {del.deliveryNote ? (
@@ -1742,7 +1742,7 @@ function GuestOrderDetailModal({
                             一键复制
                           </Button>
                         </div>
-                        <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-xl bg-slate-950 px-3.5 py-3 font-mono text-xs leading-relaxed text-emerald-200 select-all">
+                        <pre className="min-h-[84px] max-h-[680px] resize-y overflow-auto whitespace-pre-wrap break-all rounded-xl bg-slate-950 px-3.5 py-3 font-mono text-xs leading-relaxed text-emerald-200 select-all">
                           {del.content || ""}
                         </pre>
                         {del.deliveryNote ? (

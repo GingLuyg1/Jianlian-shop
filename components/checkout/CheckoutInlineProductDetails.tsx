@@ -25,6 +25,168 @@ import { cn } from "@/lib/utils";
 import { GEMINI_RECHARGE_PRODUCT_IDS } from "@/components/checkout/checkout-helpers";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 
+export function GeminiGmailFixGuideDetails({ product }: { product: Product }) {
+  const methods = [
+    {
+      badge: "方案一 · 最简单",
+      title: "YouTube 客户端扫码过验法",
+      desc: "利用手机端 YouTube 跳转触发官方确认页，适合首次卡二维码的场景，4 步快速解锁。",
+    },
+    {
+      badge: "方案二 · 最常用",
+      title: "Google Cloud Shell 终端唤出短信验证",
+      desc: "通过谷歌云控制台终端命令唤出手机号短信验证入口，附控制台直达与图文参考链接。",
+    },
+    {
+      badge: "方案三 · 成功率最高",
+      title: "手机 Gmail App 挂载正常号接码法",
+      desc: "借助无风控正常号在 Gmail App 内挂载受限账号，稳定弹出注册手机号短信验证页。",
+    },
+    {
+      badge: "方案四 · 电脑端专用",
+      title: "Chrome 扩展强制切回 6 位短信验证码",
+      desc: "将强制扫码验证降级为熟悉的 6 位短信码（实测支持 +86），含避坑顺序与两套开源项目直链。",
+    },
+  ];
+
+  return (
+    <div className="mt-8 w-full space-y-5">
+      {/* 顶部醒目红字免责声明 */}
+      <section className="rounded-2xl border-2 border-red-300 bg-red-50/85 p-5 shadow-xs">
+        <div className="flex items-center gap-2 text-base font-bold text-red-700">
+          <ShieldAlert className="h-5 w-5 shrink-0 text-red-600" />
+          拍前必读 · 重要免责声明（请务必逐字确认）
+        </div>
+        <ul className="mt-3 space-y-2 text-sm leading-6 text-red-700">
+          <li className="flex gap-2">
+            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-600" />
+            <span>
+              <strong>本商品为纯文字教程，不提供人工协助或一对一答疑！</strong>
+              可解决大部分 Gmail 谷歌邮箱无法使用 Gemini / 卡手机扫码验证的问题，为本人亲测多种方法后整理的最有效方案汇总。
+            </span>
+          </li>
+          <li className="flex gap-2">
+            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-600" />
+            <span>
+              <strong>因人而异，不承诺 100% 有效：</strong>
+              操作过程、账号风控历史、节点纯净度与网络环境等变量较多，无法保证对每一位买家都有效。
+            </span>
+          </li>
+          <li className="flex gap-2">
+            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-600" />
+            <span>
+              <strong>一经售出，不接受任何形式的退款，介意勿拍！</strong>
+              请先查看下方 4 套方案方向与自查项，确认自己尚未尝试过再决定是否购买。
+            </span>
+          </li>
+        </ul>
+      </section>
+
+      {/* 主头图介绍 */}
+      <section className="overflow-hidden rounded-2xl border border-indigo-200 bg-white">
+        <div className="bg-gradient-to-br from-indigo-600 via-blue-600 to-sky-700 px-6 py-7 text-white">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex rounded-full border border-white/30 bg-white/15 px-3 py-1 text-xs font-semibold">
+              文字图文方案汇总 · 支付后秒发
+            </span>
+            <span className="inline-flex rounded-full border border-amber-300/45 bg-amber-400/20 px-3 py-1 text-xs font-semibold text-amber-50">
+              4 套亲测过验方案 · 附开源工具直链
+            </span>
+          </div>
+          <h2 className="mt-3.5 text-2xl font-black tracking-tight sm:text-3xl">
+            {product.name || "解决Gmail谷歌邮箱无法使用Gemini"}
+          </h2>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-sky-50/95">
+            专治谷歌号登录卡手机二维码验证（扫码无反应）、收不到短信验证码、无法正常进入 Gemini 等高频风控卡死问题。下单自动发送完整文字教程，支持一键复制。
+          </p>
+        </div>
+
+        {/* 4 套方案预告（拍前对照是否已试过） */}
+        <div className="p-5">
+          <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+            <Sparkles className="h-4 w-4 text-indigo-600" />
+            拍前对照：本教程包含以下 4 套实测方案（请确认未全部尝试过再下单）
+          </div>
+          <div className="mt-3.5 grid gap-3 sm:grid-cols-2">
+            {methods.map((item) => (
+              <div
+                key={item.title}
+                className="rounded-xl border border-indigo-100 bg-indigo-50/35 p-4"
+              >
+                <span className="inline-flex rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
+                  {item.badge}
+                </span>
+                <div className="mt-2 text-sm font-bold text-slate-950">{item.title}</div>
+                <p className="mt-1 text-xs leading-5 text-slate-600">{item.desc}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 改区参考与地区/设备环境自查 */}
+      <section className="rounded-2xl border border-orange-200/80 bg-gradient-to-br from-orange-50/70 via-white to-amber-50/50 p-5">
+        <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
+          <BookOpen className="h-5 w-5 text-orange-600" />
+          拍前自查：改区方法参考教程 & 账号地区/设备环境自查
+        </h3>
+        <div className="mt-3.5 grid gap-3 sm:grid-cols-2">
+          <Link
+            href="/tutorials"
+            className="group flex flex-col justify-between rounded-xl border border-orange-200/70 bg-white/90 p-4 transition-all hover:-translate-y-0.5 hover:border-orange-300 hover:shadow-sm"
+          >
+            <div>
+              <div className="text-sm font-bold text-slate-900 group-hover:text-orange-700">
+                改区方法参考教程
+              </div>
+              <p className="mt-1 text-xs leading-5 text-slate-600">
+                先确认您的 Google 账号归属地区是否在 Gemini 支持区域内（如美/日/新/英等），可前往站内教程中心查看改区与使用说明。
+              </p>
+            </div>
+            <span className="mt-2.5 inline-flex items-center gap-1 text-xs font-semibold text-orange-600">
+              查看站内教程
+              <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+            </span>
+          </Link>
+
+          <Link
+            href="/tools?tool=ip-check"
+            className="group flex flex-col justify-between rounded-xl border border-orange-200/70 bg-white/90 p-4 transition-all hover:-translate-y-0.5 hover:border-orange-300 hover:shadow-sm"
+          >
+            <div>
+              <div className="text-sm font-bold text-slate-900 group-hover:text-orange-700">
+                自查账号地区和设备环境
+              </div>
+              <p className="mt-1 text-xs leading-5 text-slate-600">
+                使用站内「跨境网络 & IP 风控自检」一键检测出口 IP 归属国、机房特征、浏览器时区与语言是否冲突，排除基础网络环境问题。
+              </p>
+            </div>
+            <span className="mt-2.5 inline-flex items-center gap-1 text-xs font-semibold text-orange-600">
+              立即免费自检
+              <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+            </span>
+          </Link>
+        </div>
+      </section>
+
+      {/* 发货说明 */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-5">
+        <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
+          <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+          发货与阅读说明
+        </h3>
+        <div className="mt-3 space-y-2 text-sm leading-6 text-slate-600">
+          <p>1. 下单支付 ¥1.00 后系统自动秒发完整文字版教程（同步展示在订单详情页并发送至您的收货邮箱）。</p>
+          <p>2. 订单详情页发货内容框支持右下角拖拽拉高与一键复制，方便边看边操作。</p>
+          <p className="font-medium text-red-600">
+            3. 再次提醒：本商品仅做方案汇总，不提供人工远程或答疑服务；操作中若有细节不理解，可直接把对应步骤发给 AI 辅助解决。
+          </p>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export function AppleIdCustomDetails({ product }: { product: Product }) {
   const highlights = [
     {
