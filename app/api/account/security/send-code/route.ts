@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { validateRegistrationEmailServer } from "@/lib/auth/disposable-email-server";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import {
@@ -82,8 +83,15 @@ export async function POST(request: Request) {
       }
     }
 
-    // For new_email_verify, ensure it's different from current email and not already in use
+    // For new_email_verify, ensure it's not a disposable email, different from current email, and not already in use
     if (purpose === "new_email_verify") {
+      const emailCheck = await validateRegistrationEmailServer(email);
+      if (!emailCheck.allowed) {
+        return NextResponse.json(
+          { error: emailCheck.message, code: emailCheck.code },
+          { status: 400 }
+        );
+      }
       if (email === user.email?.toLowerCase()) {
         return NextResponse.json({ error: "新邮箱不能与当前绑定邮箱相同" }, { status: 400 });
       }

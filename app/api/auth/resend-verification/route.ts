@@ -1,5 +1,6 @@
 ﻿import { NextResponse } from "next/server";
 
+import { validateRegistrationEmailServer } from "@/lib/auth/disposable-email-server";
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { checkRateLimit, getUserRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
@@ -51,6 +52,14 @@ export async function POST(request: Request) {
   const email = user.email?.trim().toLowerCase();
   if (!email) {
     return NextResponse.json({ error: "当前账号缺少可验证邮箱。" }, { status: 400 });
+  }
+
+  const emailCheck = await validateRegistrationEmailServer(email);
+  if (!emailCheck.allowed) {
+    return NextResponse.json(
+      { error: emailCheck.message, code: emailCheck.code },
+      { status: 400 }
+    );
   }
 
   const { error } = await supabase.auth.resend({

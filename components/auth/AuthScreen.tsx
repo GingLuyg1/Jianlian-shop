@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
+  AlertTriangle,
   ArrowLeft,
   Eye,
   EyeOff,
@@ -16,8 +17,20 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  DISPOSABLE_EMAIL_BLOCK_MESSAGE,
+  validateRegistrationEmail,
+} from "@/lib/auth/disposable-email-policy";
 import { getSafeInternalRedirect } from "@/lib/auth/redirect";
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { getAuthSiteOrigin } from "@/lib/auth/site-origin";
@@ -130,6 +143,12 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
   const [loading, setLoading] = useState(false);
   const [registration, setRegistration] = useState<PendingSignup | null>(null);
   const [inlinePendingSignup, setInlinePendingSignup] = useState<PendingSignup | null>(null);
+  const [blockedEmailDialog, setBlockedEmailDialog] = useState<{
+    open: boolean;
+    email: string;
+    message: string;
+  }>({ open: false, email: "", message: "" });
+  const emailInputRef = useRef<HTMLInputElement>(null);
   const pendingDesiredPasswordRef = useRef<string>("");
   const submitLockRef = useRef(false);
   const otpLockRef = useRef(false);
@@ -242,15 +261,62 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
     setTurnstileResetSignal((value) => value + 1);
   };
 
+  const openBlockedEmailPopup = (blockedEmail: string, detailMessage?: string) => {
+    const resolvedMessage = detailMessage || DISPOSABLE_EMAIL_BLOCK_MESSAGE;
+    setError(resolvedMessage);
+    setMessage("");
+    setBlockedEmailDialog({
+      open: true,
+      email: blockedEmail,
+      message: resolvedMessage,
+    });
+  };
+
+  const checkRegistrationEmailAllowed = async (normalizedEmail: string): Promise<boolean> => {
+    const localVerdict = validateRegistrationEmail(normalizedEmail);
+    if (!localVerdict.allowed) {
+      openBlockedEmailPopup(normalizedEmail, localVerdict.message);
+      return false;
+    }
+
+    try {
+      const response = await fetch("/api/auth/check-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: normalizedEmail }),
+      });
+      const payload = (await response.json().catch(() => null)) as
+        | { allowed?: boolean; code?: string; error?: string }
+        | null;
+      if (payload && payload.allowed === false) {
+        if (payload.code === "DISPOSABLE_EMAIL_BLOCKED") {
+          openBlockedEmailPopup(normalizedEmail, payload.error || DISPOSABLE_EMAIL_BLOCK_MESSAGE);
+        } else {
+          setError(payload.error || "请输入正确的邮箱地址。");
+        }
+        return false;
+      }
+    } catch {
+      // Static local disposable blocklist already ran synchronously above; keep UX resilient on transient network hiccup.
+    }
+
+    return true;
+  };
+
   const handleSendRegisterOtp = async () => {
     if (otpLockRef.current || otpSending || otpCountdown > 0) return;
-    if (cfRequiredForRegister && !turnstileVerified) {
-      setError("请先完成下方安全验证后再获取邮箱验证码。");
-      return;
-    }
     const normalizedEmail = email.trim().toLowerCase();
     if (!isEmailFormatValid(normalizedEmail)) {
       setError("请输入正确的邮箱地址后再获取验证码。");
+      return;
+    }
+    const localEmailCheck = validateRegistrationEmail(normalizedEmail);
+    if (!localEmailCheck.allowed) {
+      openBlockedEmailPopup(normalizedEmail, localEmailCheck.message);
+      return;
+    }
+    if (cfRequiredForRegister && !turnstileVerified) {
+      setError("请先完成下方安全验证后再获取邮箱验证码。");
       return;
     }
     const config = getSupabaseConfigStatus();
@@ -263,6 +329,10 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
     setMessage("");
     setOtpSending(true);
     try {
+      const emailAllowed = await checkRegistrationEmailAllowed(normalizedEmail);
+      if (!emailAllowed) {
+        return;
+      }
       const supabase = getSupabaseBrowserClient();
       const normalizedInviteCode = inviteCode.trim().toUpperCase();
 
@@ -482,6 +552,10 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
     submitLockRef.current = true;
     setLoading(true);
     try {
+      const emailAllowed = await checkRegistrationEmailAllowed(registration.email);
+      if (!emailAllowed) {
+        return;
+      }
       const { error: resendError } = await getSupabaseBrowserClient().auth.resend({
         type: "signup",
         email: registration.email,
@@ -601,6 +675,11 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
     }
 
     if (isRegister) {
+      const localEmailCheck = validateRegistrationEmail(normalizedEmail);
+      if (!localEmailCheck.allowed) {
+        openBlockedEmailPopup(normalizedEmail, localEmailCheck.message);
+        return;
+      }
       if (cfRequiredForRegister && !turnstileVerified) {
         setError("请先完成安全验证后再注册。");
         return;
@@ -618,6 +697,10 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
       const supabase = getSupabaseBrowserClient();
 
       if (isRegister) {
+        const emailAllowed = await checkRegistrationEmailAllowed(normalizedEmail);
+        if (!emailAllowed) {
+          return;
+        }
         const normalizedInviteCode = inviteCode.trim().toUpperCase();
 
         // 若用户已点击「获取验证码」完成了 signUp，则直接校验验证码并将用户输入的密码同步写入账户
@@ -952,6 +1035,7 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
                         <div className="group flex h-11 w-full items-center rounded-xl border border-slate-200/90 bg-white/95 px-3.5 shadow-xs transition-all focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
                           <Mail className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-focus-within:text-primary mr-3" />
                           <input
+                            ref={emailInputRef}
                             id="email"
                             type="email"
                             value={email}
@@ -1263,6 +1347,59 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
           </section>
         </div>
       </div>
+
+      <Dialog
+        open={blockedEmailDialog.open}
+        onOpenChange={(open) =>
+          setBlockedEmailDialog((prev) => ({ ...prev, open }))
+        }
+      >
+        <DialogContent className="sm:max-w-[420px] rounded-2xl border border-orange-200/90 bg-white p-6 shadow-2xl">
+          <DialogHeader className="space-y-3">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 ring-1 ring-amber-200/80">
+              <AlertTriangle className="h-6 w-6" />
+            </div>
+            <DialogTitle className="text-center text-lg font-bold text-slate-900">
+              此邮箱不可用
+            </DialogTitle>
+            <DialogDescription className="text-center text-sm leading-6 text-slate-600">
+              {blockedEmailDialog.message || DISPOSABLE_EMAIL_BLOCK_MESSAGE}
+            </DialogDescription>
+          </DialogHeader>
+
+          {blockedEmailDialog.email ? (
+            <div className="rounded-xl border border-red-100 bg-red-50/70 px-3.5 py-2.5 text-center text-xs text-red-700 break-all">
+              已拦截临时/一次性邮箱：
+              <span className="ml-1 font-mono font-semibold">
+                {blockedEmailDialog.email}
+              </span>
+            </div>
+          ) : null}
+
+          <p className="text-center text-xs leading-5 text-slate-500">
+            为保障账号安全与自动发货通知正常送达，系统不支持临时或一次性邮箱获取验证码及注册。
+          </p>
+
+          <DialogFooter className="sm:justify-center">
+            <Button
+              type="button"
+              className="h-10 w-full rounded-xl font-semibold"
+              onClick={() => {
+                setBlockedEmailDialog((prev) => ({ ...prev, open: false }));
+                setEmail("");
+                setEmailOtp("");
+                setInlinePendingSignup(null);
+                setError("");
+                window.setTimeout(() => {
+                  emailInputRef.current?.focus();
+                }, 40);
+              }}
+            >
+              更换常用邮箱
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </main>
   );
 }
