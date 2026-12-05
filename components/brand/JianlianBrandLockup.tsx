@@ -15,6 +15,7 @@ const spaceGrotesk = Space_Grotesk({
 const BRAND_ANIM_DURATION_MS = 5400;
 const BRAND_ANIM_START_KEY = "jianlian_brand_anim_started_at";
 let fallbackBrandAnimStart = Date.now();
+let brandLockupHydrated = false;
 
 function getBrandAnimationDelaySeconds(): number {
   if (typeof window === "undefined") return 0;
@@ -56,9 +57,12 @@ export const JianlianBrandLockup: React.FC<JianlianBrandLockupProps> = ({
 }) => {
   const primaryColor = dark ? "#F8FAFC" : "#161D2F";
   const accentColor = dark ? "#3B82F6" : "#1D56D8";
-  const [animDelay, setAnimDelay] = useState<number>(0);
+  const [animDelay, setAnimDelay] = useState<number>(() =>
+    animated && brandLockupHydrated ? getBrandAnimationDelaySeconds() : 0
+  );
 
   useEffect(() => {
+    brandLockupHydrated = true;
     if (!animated) return;
     setAnimDelay(getBrandAnimationDelaySeconds());
   }, [animated]);

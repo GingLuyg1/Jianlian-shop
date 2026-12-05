@@ -47,11 +47,49 @@ export function prefetchPublicProductCounts(): Promise<boolean> {
   return request;
 }
 
+export function buildPublicProductCountKey(
+  route: string,
+  categoryId: string,
+  subcategory: string,
+  search: string,
+  page: number,
+  pageSize: number
+) {
+  return JSON.stringify([route, categoryId, subcategory, search, page, pageSize]);
+}
+
 function prefetchedPageCount(queryKey: string, now: number) {
   try {
-    const [route, categoryId, search, page, pageSize] = JSON.parse(queryKey);
-    if (typeof route !== "string" || typeof categoryId !== "string" || search !== "" ||
-      !Number.isInteger(page) || page < 1 || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 60) return undefined;
+    const parsed = JSON.parse(queryKey);
+    if (!Array.isArray(parsed)) return undefined;
+    let route: unknown;
+    let categoryId: unknown;
+    let subcategory: unknown = "";
+    let search: unknown;
+    let page: unknown;
+    let pageSize: unknown;
+    if (parsed.length === 5) {
+      [route, categoryId, search, page, pageSize] = parsed;
+    } else if (parsed.length === 6) {
+      [route, categoryId, subcategory, search, page, pageSize] = parsed;
+    } else {
+      return undefined;
+    }
+    if (
+      typeof route !== "string" ||
+      typeof categoryId !== "string" ||
+      subcategory !== "" ||
+      search !== "" ||
+      typeof page !== "number" ||
+      !Number.isInteger(page) ||
+      page < 1 ||
+      typeof pageSize !== "number" ||
+      !Number.isInteger(pageSize) ||
+      pageSize < 1 ||
+      pageSize > 1000
+    ) {
+      return undefined;
+    }
     const row = categoryTotals.get(categoryId);
     if (!row || now - row.savedAt >= CATEGORY_TOTAL_TTL_MS) return undefined;
     // Listing clamps out-of-range pages to its last page; mirror that contract.

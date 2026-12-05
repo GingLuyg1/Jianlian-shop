@@ -2,7 +2,7 @@
 
 import { getChildCategories, searchPublicCatalogProducts, type CatalogProductQuery, type CatalogProductResult, type PublicCategory } from "@/lib/supabase/public-catalog";
 import { findVisibleStorefrontPrimaryCategory } from "@/lib/catalog/visible-storefront-category-routes";
-import { rememberPublicProductCount } from "@/lib/catalog/public-product-count-cache";
+import { buildPublicProductCountKey, rememberPublicProductCount } from "@/lib/catalog/public-product-count-cache";
 import { rememberPublicProductPreview, clearPublicProductPreviews } from "@/lib/catalog/public-product-preview";
 
 // Public listing data only. Neither prices nor stock in this cache authorize a purchase.
@@ -129,7 +129,12 @@ export function prefetchDefaultPublicProductPage(href: string, rows: PublicCateg
   return request.then((result) => {
     if (entries.get(key) !== requestedEntry) return false;
     // Count hints use the exact same filters and route identity as the page.
-    rememberPublicProductCount(JSON.stringify([productCategory, selected.id, "", 1, 500]), href, selected.id, result.products.length);
+    rememberPublicProductCount(
+      buildPublicProductCountKey(productCategory, selected.id, "", "", 1, 500),
+      href,
+      selected.id,
+      result.products.length
+    );
     return true;
   }).catch(() => false).finally(() => { if (background) backgroundInFlight -= 1; });
 }

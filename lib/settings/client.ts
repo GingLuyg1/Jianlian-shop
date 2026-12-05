@@ -32,6 +32,10 @@ export async function fetchPublicSettings() {
   return inflightPublicSettings;
 }
 
+export function getCachedPublicSettings(): PublicSettingsResponse | null {
+  return cachedPublicSettings;
+}
+
 export function clearPublicSettingsCache() {
   cachedPublicSettings = null;
 }

@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { fetchPublicSettings } from "@/lib/settings/client";
+import { fetchPublicSettings, getCachedPublicSettings } from "@/lib/settings/client";
 import {
   DEFAULT_PUBLIC_SETTINGS,
   type PublicSettingsResponse,
@@ -25,11 +25,22 @@ const SettingsContext = createContext<SettingsContextValue>({
   loading: true,
 });
 
+const SettingsProviderMountedContext = createContext(false);
+
 export function SettingsProvider({ children }: { children: ReactNode }) {
+  const alreadyMounted = useContext(SettingsProviderMountedContext);
+  if (alreadyMounted) {
+    return <>{children}</>;
+  }
+  return <SettingsProviderInner>{children}</SettingsProviderInner>;
+}
+
+function SettingsProviderInner({ children }: { children: ReactNode }) {
+  const initialCached = getCachedPublicSettings();
   const [settings, setSettings] = useState<PublicSettingsResponse>(
-    DEFAULT_PUBLIC_SETTINGS
+    () => initialCached ?? DEFAULT_PUBLIC_SETTINGS
   );
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !initialCached);
 
   useEffect(() => {
     let mounted = true;
@@ -50,9 +61,11 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const value = useMemo(() => ({ settings, loading }), [settings, loading]);
 
   return (
-    <SettingsContext.Provider value={value}>
-      {children}
-    </SettingsContext.Provider>
+    <SettingsProviderMountedContext.Provider value={true}>
+      <SettingsContext.Provider value={value}>
+        {children}
+      </SettingsContext.Provider>
+    </SettingsProviderMountedContext.Provider>
   );
 }
 

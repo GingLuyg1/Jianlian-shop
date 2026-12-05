@@ -50,6 +50,7 @@ const defaultContextValue: PublicAuthProfileContextValue = {
 };
 
 const PublicAuthProfileContext = createContext<PublicAuthProfileContextValue>(defaultContextValue);
+const AuthProfileProviderMountedContext = createContext(false);
 
 function loadPersistedAuthCache(): { user: User | null; profile: UserProfile | null } | null {
   try {
@@ -81,6 +82,14 @@ function persistAuthCache(user: User | null, profile: UserProfile | null) {
 }
 
 export function AuthProfileProvider({ children }: { children: ReactNode }) {
+  const alreadyMounted = useContext(AuthProfileProviderMountedContext);
+  if (alreadyMounted) {
+    return <>{children}</>;
+  }
+  return <AuthProfileProviderInner>{children}</AuthProfileProviderInner>;
+}
+
+function AuthProfileProviderInner({ children }: { children: ReactNode }) {
   // Always initialize identically on SSR and first client render to prevent Hydration Mismatch.
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -233,9 +242,11 @@ export function AuthProfileProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <PublicAuthProfileContext.Provider value={value}>
-      {children}
-    </PublicAuthProfileContext.Provider>
+    <AuthProfileProviderMountedContext.Provider value={true}>
+      <PublicAuthProfileContext.Provider value={value}>
+        {children}
+      </PublicAuthProfileContext.Provider>
+    </AuthProfileProviderMountedContext.Provider>
   );
 }
 

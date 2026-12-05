@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import ProductsPersistentProviders from "@/components/products/ProductsPersistentProviders";
 import { buildPageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = buildPageMetadata({
@@ -13,5 +14,5 @@ export default function ProductsLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return children;
+  return <ProductsPersistentProviders>{children}</ProductsPersistentProviders>;
 }

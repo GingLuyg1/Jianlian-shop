@@ -21,10 +21,23 @@ export function isCatalogCategoryPath(pathname: string) {
   return catalogCategoryPaths.has(pathname);
 }
 
+const HARD_NAVIGATION_FALLBACK_MS = 5000;
+const ROUTE_HANDOFF_WINDOW_MS = 2500;
+
 let pendingNavigation: ReturnType<typeof setTimeout> | null = null;
 let pendingRoute: CatalogRoutePending | null = null;
+let lastHandedOffRoute: { source: string; target: string; at: number } | null = null;
 let intendedCategorySelection: { path: string; slug: string; id: string; queryParam: string; at: number } | null = null;
 const listeners = new Set<() => void>();
+
+export function isRecentCatalogRouteHandoff(pathname: string, now = Date.now()) {
+  if (!lastHandedOffRoute) return false;
+  if (now - lastHandedOffRoute.at >= ROUTE_HANDOFF_WINDOW_MS) {
+    lastHandedOffRoute = null;
+    return false;
+  }
+  return lastHandedOffRoute.target === pathname && lastHandedOffRoute.source !== pathname;
+}
 
 export function subscribeCatalogRoutePending(listener: () => void) {
   listeners.add(listener);
@@ -44,6 +57,11 @@ function publishPendingRoute(route: CatalogRoutePending | null) {
   const shell = document.querySelector<HTMLElement>('[data-testid="storefront-category-layout"]');
   const productRail = shell?.querySelector<HTMLElement>('[data-wheel-container="products"]');
   if (route && route.source !== route.target) {
+    lastHandedOffRoute = {
+      source: route.source.split(/[?#]/)[0],
+      target: route.target.split(/[?#]/)[0],
+      at: Date.now(),
+    };
     shell?.setAttribute("data-route-exiting", "true");
     productRail?.setAttribute("inert", "");
     productRail?.setAttribute("aria-busy", "true");
@@ -148,6 +166,6 @@ export function startCatalogRouteExit(event: PlainNavigationClick, currentPath: 
     if (typeof window !== "undefined" && window.location.pathname !== targetPath) {
       window.location.assign(targetPath);
     }
-  }, 1200);
+  }, HARD_NAVIGATION_FALLBACK_MS);
   return true;
 }

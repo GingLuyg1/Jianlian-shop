@@ -44,6 +44,7 @@ const ANNOUNCEMENT_START_KEY = "jianlian_announcement_started_at";
 const VISITOR_STORAGE_KEY = "jianlian_analytics_visitor";
 const BOOKMARKED_STORAGE_KEY = "jianlian_site_bookmarked";
 let fallbackAnnouncementStart = Date.now();
+let topBarHydrated = false;
 
 function getOrCreateBookmarkVisitorKey(): string {
   if (typeof window === "undefined") return "server";
@@ -153,12 +154,24 @@ export default function PublicTopInfoBar({
   const { user: rawUser, profile, authReady, balance, signOut } = usePublicAuthProfile();
   const user = rawUser && !isGuestAuthUser(rawUser) ? rawUser : null;
   const displayBalance = user ? balance : 0;
-  const [announcementDelay, setAnnouncementDelay] = useState(0);
-  const [bookmarked, setBookmarked] = useState(false);
+  const [announcementDelay, setAnnouncementDelay] = useState(() =>
+    topBarHydrated ? getAnnouncementAnimationDelay() : 0
+  );
+  const [bookmarked, setBookmarked] = useState(() => {
+    if (!topBarHydrated) return false;
+    try {
+      return window.localStorage.getItem(BOOKMARKED_STORAGE_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
   const [bookmarkPending, setBookmarkPending] = useState(false);
-  const [locale, setLocale] = useState<StorefrontLocale>("zh-CN");
+  const [locale, setLocale] = useState<StorefrontLocale>(() =>
+    topBarHydrated ? getSavedStorefrontLocale() : "zh-CN"
+  );
 
   useEffect(() => {
+    topBarHydrated = true;
     setAnnouncementDelay(getAnnouncementAnimationDelay());
     try {
       setBookmarked(window.localStorage.getItem(BOOKMARKED_STORAGE_KEY) === "1");

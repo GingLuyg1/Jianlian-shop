@@ -154,16 +154,40 @@ export default function AllProductsContent() {
   const [appliedSearch, setAppliedSearch] = useState("");
   const [page, setPage] = useState(1);
 
-  const [products, setProducts] = useState<Product[]>([]);
-  const [total, setTotal] = useState(0);
-  const [totalPages, setTotalPages] = useState(1);
-  const [loading, setLoading] = useState(true);
+  const initialQuery = {
+    primaryCategoryId: undefined,
+    sort: "recommended" as SortMode,
+    inStockOnly: false,
+    keyword: "",
+    page: 1,
+    pageSize: PAGE_SIZE,
+  };
+  const initialCachedRef = useRef<ReturnType<typeof peekPublicProductPage> | undefined>(undefined);
+  if (initialCachedRef.current === undefined) {
+    initialCachedRef.current = peekPublicProductPage(initialQuery);
+  }
+  const initialCached = initialCachedRef.current;
+  const initialRenderKey = "all-recommended-0--1";
+
+  const [products, setProducts] = useState<Product[]>(() =>
+    initialCached
+      ? initialCached.products.map((row) =>
+          mapPublicProductToProduct(row, inferProductCategoryFromRow(row), row.category_path || "全部商品")
+        )
+      : []
+  );
+  const [total, setTotal] = useState(() => initialCached?.total ?? 0);
+  const [totalPages, setTotalPages] = useState(() => initialCached?.totalPages ?? 1);
+  const [loading, setLoading] = useState(() => !initialCached);
   const [showOverlayLoader, setShowOverlayLoader] = useState(false);
-  const [loadedRenderKey, setLoadedRenderKey] = useState("");
+  const [loadedRenderKey, setLoadedRenderKey] = useState(() => (initialCached ? initialRenderKey : ""));
   const [error, setError] = useState("");
   const [retryNonce, setRetryNonce] = useState(0);
 
   const requestIdRef = useRef(0);
+  const lastCommittedRef = useRef<{ key: string; result: unknown } | null>(
+    initialCached ? { key: initialRenderKey, result: initialCached } : null
+  );
   const appliedSearchRef = useRef("");
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const sortDropdownRef = useRef<HTMLDivElement | null>(null);
@@ -282,17 +306,24 @@ export default function AllProductsContent() {
 
     const cached = peekPublicProductPage(query);
     if (cached) {
-      setProducts(
-        cached.products.map((row) =>
-          mapPublicProductToProduct(row, inferProductCategoryFromRow(row), row.category_path || "全部商品")
-        )
-      );
-      setTotal(cached.total);
-      setTotalPages(cached.totalPages);
-      setLoadedRenderKey(currentKey);
-      setLoading(false);
-      setError("");
+      const alreadyCommitted =
+        lastCommittedRef.current?.key === currentKey &&
+        lastCommittedRef.current?.result === cached;
+      if (!alreadyCommitted) {
+        setProducts(
+          cached.products.map((row) =>
+            mapPublicProductToProduct(row, inferProductCategoryFromRow(row), row.category_path || "全部商品")
+          )
+        );
+        setTotal(cached.total);
+        setTotalPages(cached.totalPages);
+        setLoadedRenderKey(currentKey);
+        setLoading(false);
+        setError("");
+        lastCommittedRef.current = { key: currentKey, result: cached };
+      }
     } else {
+      lastCommittedRef.current = null;
       setLoading(true);
       setError("");
     }
@@ -300,6 +331,12 @@ export default function AllProductsContent() {
     void getPublicProductPage(query)
       .then((result) => {
         if (!mounted || reqId !== requestIdRef.current) return;
+        if (
+          lastCommittedRef.current?.key === currentKey &&
+          lastCommittedRef.current?.result === result
+        ) {
+          return;
+        }
         setProducts(
           result.products.map((row) =>
             mapPublicProductToProduct(row, inferProductCategoryFromRow(row), row.category_path || "全部商品")
@@ -312,9 +349,11 @@ export default function AllProductsContent() {
         }
         setLoadedRenderKey(currentKey);
         setError("");
+        lastCommittedRef.current = { key: currentKey, result };
       })
       .catch((loadError) => {
         if (!mounted || reqId !== requestIdRef.current) return;
+        lastCommittedRef.current = null;
         setProducts([]);
         setTotal(0);
         setTotalPages(1);
