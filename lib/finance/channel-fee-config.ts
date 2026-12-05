@@ -12,7 +12,7 @@ export type FinanceChannelCode =
 export type ChannelFeeRule = {
   code: FinanceChannelCode;
   label: string;
-  /** 通道总费率，如 0.05 = 5% */
+  /** 通道总费率，如 0.03 = 3% */
   gatewayRate: number;
   /** 开票税费率，如支付宝开票 0.05 = 5% */
   invoiceRate: number;
@@ -20,9 +20,9 @@ export type ChannelFeeRule = {
   withdrawalRate: number;
   /** 客户承担费率，如普通通道 0.03 = 3%，发票通道 0.08 = 8% */
   buyerRate: number;
-  /** 商户补贴通道费率，如 0.02 = 2% */
+  /** 商户补贴通道费率，如 0 = 0%（通道 3% 已由客户全额承担） */
   merchantSubsidyRate: number;
-  /** 财务净利润与对账核算的商户净承担损耗率（当前法币 0.03 = 总损耗6%[5%通道+1%提现] - 客出3%，即2%通道补贴+1%提现；USDT 为 0） */
+  /** 财务净利润与对账核算的商户净承担损耗率（当前法币 0.01 = 总损耗4%[3%通道+1%提现] - 客出3%，即仅承担1%提现费；USDT 为 0） */
   effectiveLossRate: number;
   note?: string;
 };
@@ -73,35 +73,35 @@ export const DEFAULT_FINANCE_CHANNEL_RULES: Record<FinanceChannelCode, ChannelFe
   alipay: {
     code: "alipay",
     label: "支付宝",
-    gatewayRate: 0.05,
+    gatewayRate: 0.03,
     invoiceRate: 0,
     withdrawalRate: 0.01,
     buyerRate: 0.03,
-    merchantSubsidyRate: 0.02,
-    effectiveLossRate: 0.03,
-    note: "总损耗6%(通道5%+提现1%)，客出3%，商户实出3%(补贴2%+提现1%)",
+    merchantSubsidyRate: 0,
+    effectiveLossRate: 0.01,
+    note: "总损耗4%(通道3%+提现1%)，客出3%，商户实出1%(仅提现1%)",
   },
   alipay_invoice: {
     code: "alipay_invoice",
     label: "支付宝开票",
-    gatewayRate: 0.05,
+    gatewayRate: 0.03,
     invoiceRate: 0.05,
     withdrawalRate: 0.01,
     buyerRate: 0.08,
-    merchantSubsidyRate: 0.02,
-    effectiveLossRate: 0.03,
-    note: "通道5%+发票5%+提现1%=11%，客出8%(含发票5%)，商户实出3%(补贴2%+提现1%)",
+    merchantSubsidyRate: 0,
+    effectiveLossRate: 0.01,
+    note: "通道3%+发票5%+提现1%=9%，客出8%(含发票5%)，商户实出1%(仅提现1%)",
   },
   wechat: {
     code: "wechat",
     label: "微信支付",
-    gatewayRate: 0.05,
+    gatewayRate: 0.03,
     invoiceRate: 0,
     withdrawalRate: 0.01,
     buyerRate: 0.03,
-    merchantSubsidyRate: 0.02,
-    effectiveLossRate: 0.03,
-    note: "总损耗6%(通道5%+提现1%)，客出3%，商户实出3%(补贴2%+提现1%)",
+    merchantSubsidyRate: 0,
+    effectiveLossRate: 0.01,
+    note: "总损耗4%(通道3%+提现1%)，客出3%，商户实出1%(仅提现1%)",
   },
   usdt_trc20: {
     code: "usdt_trc20",
@@ -130,9 +130,9 @@ export const DEFAULT_FINANCE_CHANNEL_RULES: Record<FinanceChannelCode, ChannelFe
 export function createDefaultFinanceChannelFeeConfig(): FinanceChannelFeeConfig {
   return {
     version: 1,
-    updatedAt: "2026-12-04T03:00:00.000Z",
+    updatedAt: "2026-12-05T02:20:00.000Z",
     updatedBy: null,
-    note: "初始费率：法币总损耗 6%（5%通道 + 1%提现），普通客出3%/发票客出8%，商户实出3%（2%通道补贴+1%提现），USDT 0%",
+    note: "默认费率：法币总损耗 4%（3%通道 + 1%提现），普通客出3%/发票客出8%，商户实出1%（仅提现1%），USDT 0%",
     channels: structuredClone(DEFAULT_FINANCE_CHANNEL_RULES),
     history: [],
   };
@@ -217,7 +217,7 @@ export function buildLockedChannelFeeSnapshot(input: {
   const base = Math.max(0, roundMoney(Number(input.feeBaseAmount ?? 0)));
   const lockedFee = roundMoney(base * rule.effectiveLossRate);
   const net = roundMoney(Math.max(0, base - lockedFee));
-  const totalLossRate = Number((rule.gatewayRate + rule.withdrawalRate).toFixed(6));
+  const totalLossRate = Number((rule.gatewayRate + rule.invoiceRate + rule.withdrawalRate).toFixed(6));
   return {
     version: input.config.version,
     locked_at: input.lockedAt ?? new Date().toISOString(),
@@ -248,17 +248,18 @@ export function extractLockedFeeSnapshot(metadata: unknown): LockedChannelFeeSna
     return null;
   }
   const gatewayRate = Number.isFinite(Number(snap.gateway_rate)) ? Number(snap.gateway_rate) : 0;
+  const invoiceRate = Number.isFinite(Number(snap.invoice_rate)) ? Number(snap.invoice_rate) : 0;
   const withdrawalRate = Number.isFinite(Number(snap.withdrawal_rate)) ? Number(snap.withdrawal_rate) : 0;
   return {
     version: Number.isFinite(Number(snap.version)) ? Number(snap.version) : 1,
     locked_at: typeof snap.locked_at === "string" ? snap.locked_at : "",
     channel_code: typeof snap.channel_code === "string" ? snap.channel_code : "",
     gateway_rate: gatewayRate,
-    invoice_rate: Number.isFinite(Number(snap.invoice_rate)) ? Number(snap.invoice_rate) : 0,
+    invoice_rate: invoiceRate,
     withdrawal_rate: withdrawalRate,
     total_loss_rate: Number.isFinite(Number(snap.total_loss_rate))
       ? Number(snap.total_loss_rate)
-      : Number((gatewayRate + withdrawalRate).toFixed(6)),
+      : Number((gatewayRate + invoiceRate + withdrawalRate).toFixed(6)),
     buyer_rate: Number.isFinite(Number(snap.buyer_rate)) ? Number(snap.buyer_rate) : 0,
     merchant_subsidy_rate: Number.isFinite(Number(snap.merchant_subsidy_rate)) ? Number(snap.merchant_subsidy_rate) : 0,
     effective_loss_rate: rate,

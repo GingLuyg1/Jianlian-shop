@@ -132,9 +132,9 @@ const EMPTY_SUMMARY_METRICS: FinanceSummaryMetrics = {
   unconfiguredCostItemCount: 0,
   productCostRows: [],
   channelStats: [
-    { code: "alipay", label: "支付宝", feeRate: 0.06, gatewayRate: 0.05, invoiceRate: 0, withdrawalRate: 0.01, buyerRate: 0.03, merchantSubsidyRate: 0.02, count: 0, lockedCount: 0, amount: 0, fee: 0, net: 0 },
-    { code: "alipay_invoice", label: "支付宝开票", feeRate: 0.06, gatewayRate: 0.05, invoiceRate: 0.05, withdrawalRate: 0.01, buyerRate: 0.08, merchantSubsidyRate: 0.02, count: 0, lockedCount: 0, amount: 0, fee: 0, net: 0 },
-    { code: "wechat", label: "微信支付", feeRate: 0.06, gatewayRate: 0.05, invoiceRate: 0, withdrawalRate: 0.01, buyerRate: 0.03, merchantSubsidyRate: 0.02, count: 0, lockedCount: 0, amount: 0, fee: 0, net: 0 },
+    { code: "alipay", label: "支付宝", feeRate: 0.01, gatewayRate: 0.03, invoiceRate: 0, withdrawalRate: 0.01, buyerRate: 0.03, merchantSubsidyRate: 0, count: 0, lockedCount: 0, amount: 0, fee: 0, net: 0 },
+    { code: "alipay_invoice", label: "支付宝开票", feeRate: 0.01, gatewayRate: 0.03, invoiceRate: 0.05, withdrawalRate: 0.01, buyerRate: 0.08, merchantSubsidyRate: 0, count: 0, lockedCount: 0, amount: 0, fee: 0, net: 0 },
+    { code: "wechat", label: "微信支付", feeRate: 0.01, gatewayRate: 0.03, invoiceRate: 0, withdrawalRate: 0.01, buyerRate: 0.03, merchantSubsidyRate: 0, count: 0, lockedCount: 0, amount: 0, fee: 0, net: 0 },
     { code: "usdt_trc20", label: "USDT-TRC20", feeRate: 0, gatewayRate: 0, invoiceRate: 0, withdrawalRate: 0, buyerRate: 0, merchantSubsidyRate: 0, count: 0, lockedCount: 0, amount: 0, fee: 0, net: 0 },
     { code: "usdt_bep20", label: "USDT-BEP20", feeRate: 0, gatewayRate: 0, invoiceRate: 0, withdrawalRate: 0, buyerRate: 0, merchantSubsidyRate: 0, count: 0, lockedCount: 0, amount: 0, fee: 0, net: 0 },
   ],
@@ -639,7 +639,7 @@ export default function AdminFinancePage() {
                 {loading ? "…" : formatMoney(metrics.gatewayFee)}
               </div>
               <div className="mt-0.5 text-[10px] text-amber-600/80">
-                总损耗 {formatPct((feeConfig?.channels?.alipay?.gatewayRate ?? 0.05) + (feeConfig?.channels?.alipay?.withdrawalRate ?? 0.01))}（客{formatPct(feeConfig?.channels?.alipay?.buyerRate ?? 0.03)}/我出{formatPct(feeConfig?.channels?.alipay?.effectiveLossRate ?? 0.03)}），余额/USDT ¥0
+                总损耗 {formatPct((feeConfig?.channels?.alipay?.gatewayRate ?? 0.03) + (feeConfig?.channels?.alipay?.withdrawalRate ?? 0.01))}（客{formatPct(feeConfig?.channels?.alipay?.buyerRate ?? 0.03)}/我出{formatPct(feeConfig?.channels?.alipay?.effectiveLossRate ?? 0.01)}），余额/USDT ¥0
               </div>
             </div>
 
@@ -841,7 +841,7 @@ export default function AdminFinancePage() {
                       <TableBody>
                         {metrics.channelStats.map((ch) => {
                           const hasFiatBreakdown = (ch.gatewayRate ?? 0) > 0 || (ch.withdrawalRate ?? 0) > 0;
-                          const totalLossRate = (ch.gatewayRate ?? 0) + (ch.withdrawalRate ?? 0);
+                          const totalLossRate = (ch.gatewayRate ?? 0) + (ch.invoiceRate ?? 0) + (ch.withdrawalRate ?? 0);
                           return (
                             <TableRow key={ch.code} className="text-xs">
                               <TableCell>
@@ -953,7 +953,7 @@ export default function AdminFinancePage() {
               <div className="leading-relaxed">
                 <strong>历史订单锁价保护已开启：</strong>每笔订单/充值支付成功时都会将当时生效的费率永久锁入交易快照。修改此处费率<strong>仅影响保存之后的新单</strong>，不会回溯变动历史利润与已出账单。
                 <div className="mt-1 text-[11px] text-emerald-800/90">
-                  自动测算公式：<code>我方实出(扣利润) = 通道费 + 发票税 + 提现费 - 客承担</code>（例如 5%通道 + 1%提现 - 3%客出 = 3%我方实出；也可直接手改最后一列）。
+                  自动测算公式：<code>我方实出(扣利润) = 通道费 + 发票税 + 提现费 - 客承担</code>（例如 3%通道 + 1%提现 - 3%客出 = 1%我方实出；也可直接手改最后一列）。
                 </div>
               </div>
             </div>
@@ -1081,7 +1081,7 @@ export default function AdminFinancePage() {
               </Label>
               <Input
                 id="fee-config-note"
-                placeholder="例如：12月通道费由 5% 调整为 4%，提现维持 1%"
+                placeholder="例如：12月通道费确认调整为 3%（客户承担），提现维持 1%，商户实出 1%"
                 value={feeNoteDraft}
                 onChange={(e) => setFeeNoteDraft(e.target.value)}
                 className="h-8 text-xs"

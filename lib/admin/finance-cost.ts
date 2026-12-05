@@ -88,7 +88,7 @@ export function isFiatOnlineGatewayMethod(method: string | null | undefined): bo
   return true;
 }
 
-export const DEFAULT_FIAT_EFFECTIVE_LOSS_RATE = 0.03; // 总损耗 6% (5%通道 + 1%提现)，客户出 3%，商户实出 3% (2%通道补贴 + 1%提现)
+export const DEFAULT_FIAT_EFFECTIVE_LOSS_RATE = 0.01; // 总损耗 4% (3%通道 + 1%提现)，客户出 3%，商户实出 1% (仅提现 1%，0% 通道补贴)
 
 export function getFiatGatewayFeeRate(
   method: string | null | undefined,
@@ -327,7 +327,7 @@ export function computeFinanceCostSummary({
   const grossProfit = gmv - totalCost;
   const grossMarginNumber = gmv > 0 ? (grossProfit / gmv) * 100 : 0;
   const grossMargin = gmv > 0 ? `${grossMarginNumber.toFixed(1)}%` : "—";
-  // Gateway fee uses each transaction's immutable locked fee_snapshot first; falls back to current channel rate (default 6% = 5% channel + 1% withdrawal) for legacy rows. Balance & USDT are 0%.
+  // Gateway fee uses each transaction's immutable locked fee_snapshot first; falls back to current channel rate (default 1% net merchant loss = 3% channel + 1% withdrawal - 3% buyer) for legacy rows. Balance & USDT are 0%.
   const rechargeGatewayFee = Array.isArray(paidRecharges)
     ? paidRecharges.reduce((sum, row) => {
         const locked = row.id ? lockedRechargeFeeMap[row.id] : undefined;

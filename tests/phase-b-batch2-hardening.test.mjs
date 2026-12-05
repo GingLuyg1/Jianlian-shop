@@ -29,7 +29,7 @@ test("P1-04: referral commission sync wired across all USDT, manual review, and 
 test("P1-06: finance summary uses immutable per-session fee snapshots and includes direct USDT recharges without double-counting", () => {
   const financeCost = read("lib/admin/finance-cost.ts");
   assert.match(financeCost, /export function getFiatGatewayFeeRate/);
-  assert.match(financeCost, /DEFAULT_FIAT_EFFECTIVE_LOSS_RATE = 0\.03/);
+  assert.match(financeCost, /DEFAULT_FIAT_EFFECTIVE_LOSS_RATE = 0\.01/);
   assert.match(financeCost, /lockedFeeByOrderId/);
 
   const summaryRoute = read("app/api/admin/finance/summary/route.ts");
