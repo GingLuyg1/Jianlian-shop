@@ -86,7 +86,7 @@ test("registration UI popup and all server email-code endpoints enforce disposab
   assert.match(authScreen, /fetch\("\/api\/auth\/check-email"/);
   assert.match(authScreen, /openBlockedEmailPopup/);
   assert.match(authScreen, /此邮箱不可用/);
-  assert.match(authScreen, /更换常用邮箱/);
+  assert.doesNotMatch(authScreen, /更换常用邮箱/);
 
   // Ensure handleSendRegisterOtp runs local disposable check BEFORE signUp/resend
   const sendOtpIdx = authScreen.indexOf("const handleSendRegisterOtp");

@@ -21,7 +21,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -148,7 +147,6 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
     email: string;
     message: string;
   }>({ open: false, email: "", message: "" });
-  const emailInputRef = useRef<HTMLInputElement>(null);
   const pendingDesiredPasswordRef = useRef<string>("");
   const submitLockRef = useRef(false);
   const otpLockRef = useRef(false);
@@ -1035,7 +1033,6 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
                         <div className="group flex h-11 w-full items-center rounded-xl border border-slate-200/90 bg-white/95 px-3.5 shadow-xs transition-all focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
                           <Mail className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-focus-within:text-primary mr-3" />
                           <input
-                            ref={emailInputRef}
                             id="email"
                             type="email"
                             value={email}
@@ -1379,25 +1376,6 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
           <p className="text-center text-xs leading-5 text-slate-500">
             为保障账号安全与自动发货通知正常送达，系统不支持临时或一次性邮箱获取验证码及注册。
           </p>
-
-          <DialogFooter className="sm:justify-center">
-            <Button
-              type="button"
-              className="h-10 w-full rounded-xl font-semibold"
-              onClick={() => {
-                setBlockedEmailDialog((prev) => ({ ...prev, open: false }));
-                setEmail("");
-                setEmailOtp("");
-                setInlinePendingSignup(null);
-                setError("");
-                window.setTimeout(() => {
-                  emailInputRef.current?.focus();
-                }, 40);
-              }}
-            >
-              更换常用邮箱
-            </Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
     </main>
