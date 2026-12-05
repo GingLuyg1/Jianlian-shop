@@ -238,7 +238,11 @@ export function normalizeCategoryPayload(body: Record<string, unknown>, partial 
     if (sortOrder === null) errors.sort_order = "排序必须是有效整数";
     else payload.sort_order = sortOrder;
   }
-  if (!partial || "is_active" in body) payload.is_active = Boolean(body.is_active);
+  if (!partial || "is_active" in body) {
+    payload.is_active = Boolean(body.is_active);
+  } else if ("status" in body && (body.status === "active" || body.status === "inactive")) {
+    payload.is_active = body.status === "active";
+  }
   if ("metadata" in body && isPlainObject(body.metadata) && Array.isArray(body.metadata.subcategories)) {
     const subNames = body.metadata.subcategories
       .map((item: unknown) => {
@@ -263,6 +267,21 @@ export function normalizeCategoryPayload(body: Record<string, unknown>, partial 
 
 export async function assertProductCategory(supabase: SupabaseClient, categoryId: string, nextStatus = "active") {
   return readProductCategoryError(supabase, categoryId, nextStatus);
+}
+
+export function resolveCategoryParentForPatch(
+  before: { level?: 1 | 2 | 3 | null; parent_id?: string | null },
+  payload: Partial<CategoryPayload>
+): { level: 1 | 2; parent_id: string | null } {
+  const beforeLevel: 1 | 2 = before.level === 2 ? 2 : 1;
+  const nextLevel: 1 | 2 = payload.level === 2 ? 2 : payload.level === 1 ? 1 : beforeLevel;
+  const nextParentId =
+    nextLevel === 1
+      ? null
+      : "parent_id" in payload
+        ? (payload.parent_id ?? null)
+        : (before.parent_id ?? null);
+  return { level: nextLevel, parent_id: nextParentId };
 }
 
 export async function assertCategoryParent(

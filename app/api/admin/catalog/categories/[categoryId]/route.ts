@@ -6,6 +6,7 @@
   normalizeCategoryPayload,
   parseBody,
   requireCatalogAdmin,
+  resolveCategoryParentForPatch,
 } from "../../_shared";
 
 import { markMediaReferenceByUrl } from "@/lib/media/media-service";
@@ -36,8 +37,24 @@ export async function PATCH(request: Request, props: RouteContext) {
     return jsonResponse({ error: "没有需要保存的分类变更" }, 400);
   }
 
-  const nextLevel = payload.level ?? ((before as { level?: 1 | 2 }).level ?? 1);
-  const parentError = await assertCategoryParent(admin.supabase, { ...payload, level: nextLevel }, params.categoryId);
+  const beforeRecord = before as { level?: 1 | 2 | null; parent_id?: string | null };
+  const resolvedHierarchy = resolveCategoryParentForPatch(beforeRecord, payload);
+  if ((beforeRecord.level ?? 1) === 1 && resolvedHierarchy.level === 2) {
+    const { count: childCount, error: childError } = await admin.supabase
+      .from("categories")
+      .select("id", { count: "exact", head: true })
+      .eq("parent_id", params.categoryId);
+    if (childError) return jsonResponse({ error: "分类层级校验失败，请稍后重试" }, 400);
+    if ((childCount ?? 0) > 0) {
+      return jsonResponse({ error: "该一级分类下还有子分类，不能改为二级分类" }, 400);
+    }
+  }
+
+  const parentError = await assertCategoryParent(
+    admin.supabase,
+    { ...payload, level: resolvedHierarchy.level, parent_id: resolvedHierarchy.parent_id },
+    params.categoryId
+  );
   if (parentError) return jsonResponse({ error: parentError }, 400);
 
   const { data, error } = await admin.supabase
@@ -64,10 +81,18 @@ export async function PATCH(request: Request, props: RouteContext) {
   }
 
   await markMediaReferenceByUrl(admin.supabase, (data as { icon?: string | null }).icon, "category", params.categoryId);
+  const beforeParentId = String((before as { parent_id?: unknown }).parent_id ?? "");
+  const nextParentId = String((data as { parent_id?: unknown }).parent_id ?? "");
   revalidateCategoryCache({
     id: params.categoryId,
-    parentId: String((data as { parent_id?: unknown }).parent_id ?? (before as { parent_id?: unknown }).parent_id ?? ""),
+    parentId: nextParentId || beforeParentId,
   });
+  if (beforeParentId && nextParentId && beforeParentId !== nextParentId) {
+    revalidateCategoryCache({
+      id: params.categoryId,
+      parentId: beforeParentId,
+    });
+  }
 
   await auditCatalogAction({
     request,

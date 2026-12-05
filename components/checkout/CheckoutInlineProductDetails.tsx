@@ -25,6 +25,279 @@ import { cn } from "@/lib/utils";
 import { GEMINI_RECHARGE_PRODUCT_IDS } from "@/components/checkout/checkout-helpers";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 
+export function GeminiIosOfficialDetails({ product }: { product: Product }) {
+  const lowerName = product.name.toLowerCase();
+  const slug = String(product.metadata?.slug ?? "").toLowerCase();
+
+  const tierKey: "plus" | "pro" | "ultra_x5" | "ultra_x20" =
+    lowerName.includes("x20") || slug.includes("ultra-x20")
+      ? "ultra_x20"
+      : lowerName.includes("x5") || slug.includes("ultra-x5")
+        ? "ultra_x5"
+        : lowerName.includes("plus") || slug.includes("gemini-plus")
+          ? "plus"
+          : "pro";
+
+  const tiers = [
+    {
+      key: "plus" as const,
+      name: "Gemini Plus",
+      badge: "轻享日常",
+      summary: "适合高频日常问答、写作润色、学习辅助与基础多模态体验，高性价比入门正价订阅。",
+      audience: "个人日常办公与轻中度使用者",
+    },
+    {
+      key: "pro" as const,
+      name: "Gemini Pro",
+      badge: "主力进阶",
+      summary: "官方主力 Pro 订阅档位，适合长上下文阅读、深度研究、代码辅助与办公效率提升。",
+      audience: "高频办公、内容创作与开发者",
+    },
+    {
+      key: "ultra_x5" as const,
+      name: "Gemini Ultra X5",
+      badge: "旗舰高配",
+      summary: "高配 Ultra X5 档位，提供更高额度的旗舰模型与多模态能力，应对高强度任务更从容。",
+      audience: "重度 AI 生产力用户与专业创作者",
+    },
+    {
+      key: "ultra_x20" as const,
+      name: "Gemini Ultra X20",
+      badge: "顶配天花板",
+      summary: "顶配 Ultra X20 超大额度档位，满足全天候高并发、重度科研与极高强度多模态推理需求。",
+      audience: "核心研发、工作室与重度高频用户",
+    },
+  ];
+
+  const activeTier = tiers.find((item) => item.key === tierKey) ?? tiers[1];
+
+  const highlights = [
+    {
+      icon: ShieldCheck,
+      title: "iOS 正价官方渠道",
+      text: "走正规 Apple iOS 正价订阅渠道充值，非黑卡、非漏洞低价区，账号更稳、风控更低。",
+    },
+    {
+      icon: Target,
+      title: "30 天质保保障",
+      text: "充值成功后提供 30 天质保，质保期内若出现非个人违规导致的掉订阅，按剩余天数退赔或补足。",
+    },
+    {
+      icon: Clock3,
+      title: "48 小时内人工发货",
+      text: "人工专员按订单顺序排期处理，48 小时内完成充值发货并在订单页更新结果。",
+    },
+    {
+      icon: KeyRound,
+      title: "无兑换站 · 人工直办",
+      text: "本商品无第三方自助兑换站，下单后由客服一对一核对并协助完成，避免自助操作填错资料。",
+    },
+    {
+      icon: Sparkles,
+      title: `${activeTier.name} 独立开通`,
+      text: "直接开通至您个人 Google / Gemini 账号，非共享拼车号，对话记录与隐私完全独立。",
+    },
+    {
+      icon: Smartphone,
+      title: "全端同步通用",
+      text: "iOS 正价渠道生效后，网页端、iOS、Android 登录同一 Google 账号即可同步享受对应权益。",
+    },
+  ];
+
+  const rules = [
+    ["当前套餐", `${activeTier.name}（iOS 正价渠道订阅卡密充值）—— ${activeTier.summary}`],
+    ["发货方式", "人工发货（无第三方兑换站），下单后 48 小时内由人工专员按单顺序完成处理。"],
+    ["质保政策", "30 天完整质保。质保期内如发生非个人违规导致的掉订阅，支持按剩余天数退赔或补齐。"],
+    ["适用范围", "支持个人 Google / Gemini 账号开通或续费；开通后网页端、iOS、Android 通用。"],
+    ["拍前提醒", "本商品无自助兑换站、非秒到自动发卡；如有紧急使用需求，请先联系在线客服确认当前排单时长。"],
+  ];
+
+  const steps = [
+    ["第一步：核对档位并下单", `确认所选套餐为 ${activeTier.name}，完成订单支付并保留订单号。`],
+    [
+      "第二步：联系客服对接发货",
+      "由于本商品没有第三方自助兑换站，支付后请点击页面「在线客服」出示订单号，按客服指引核对充值所需信息。",
+    ],
+    ["第三步：48 小时内人工完成充值", "人工专员通过 iOS 正价渠道按单排期完成订阅充值，处理完毕后及时通知并更新订单状态。"],
+    ["第四步：登录核验会员权益", `收到发货完成通知后，重新登录 Gemini 网页端或 App 核验 ${activeTier.name} 订阅状态与有效期。`],
+  ];
+
+  const notices = [
+    "本商品为 iOS 正价渠道人工发货服务，承诺 48 小时内完成处理，无第三方自助兑换站。",
+    "30 天质保覆盖渠道侧异常掉订阅；若因账号共享、频繁切换高风险节点、违规使用等个人原因导致 Google 账号受限或封禁，不在质保范围内。",
+    "能否使用 Antigravity 等其他衍生工具取决于您自身 Google 账号的风控与地区状态，本商品仅保证所选 Gemini 对应档位订阅生效。",
+    "虚拟订阅服务一旦开始充值或开通成功，非商品/渠道原因不支持无理由退换；如遇到账延迟或状态异常，请第一时间联系在线客服排查。",
+  ];
+
+  return (
+    <div className="mt-8 w-full space-y-5">
+      {/* 顶部主头图 */}
+      <section className="overflow-hidden rounded-2xl border border-indigo-200 bg-white shadow-sm">
+        <div className="bg-gradient-to-br from-slate-900 via-indigo-900 to-blue-800 px-6 py-7 text-white">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex rounded-full border border-white/25 bg-white/15 px-3 py-1 text-xs font-semibold">
+              iOS 正价官方渠道
+            </span>
+            <span className="inline-flex rounded-full border border-emerald-300/45 bg-emerald-400/20 px-3 py-1 text-xs font-semibold text-emerald-50">
+              30 天质保
+            </span>
+            <span className="inline-flex rounded-full border border-amber-300/45 bg-amber-400/20 px-3 py-1 text-xs font-semibold text-amber-50">
+              48 小时内人工发货
+            </span>
+            <span className="inline-flex rounded-full border border-sky-300/40 bg-sky-400/15 px-3 py-1 text-xs font-semibold text-sky-100">
+              无兑换站 · 客服协助
+            </span>
+          </div>
+          <h2 className="mt-3.5 text-2xl font-black tracking-tight sm:text-3xl">
+            {product.name}
+          </h2>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-100/90">
+            通过正规 Apple iOS 正价渠道为您的个人 Google 账号开通 <strong>{activeTier.name}</strong> 订阅。
+            全程不经过第三方自助兑换站，下单后由人工专员在 <strong>48 小时内</strong> 一对一完成充值发货，并享有 <strong>30 天完整质保</strong>。
+          </p>
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => openPublicSupport()}
+              className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-slate-900 shadow-sm transition hover:bg-indigo-50"
+            >
+              下单后联系在线客服对接发货
+              <ArrowRight className="h-3.5 w-3.5 text-indigo-600" />
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* 核心优势 */}
+      <section className="overflow-hidden rounded-2xl border border-indigo-200 bg-white">
+        <div className="bg-indigo-700 px-5 py-4 text-center text-white">
+          <div className="text-xs font-semibold uppercase tracking-wide text-indigo-100">
+            iOS Official Channel Highlights
+          </div>
+          <div className="mt-1 text-lg font-bold">正价渠道更稳定 · 30 天质保更安心</div>
+        </div>
+        <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
+          {highlights.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={item.title}
+                className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-4 text-center"
+              >
+                <Icon className="mx-auto h-7 w-7 text-indigo-700" />
+                <div className="mt-2 text-sm font-semibold text-slate-950">
+                  {item.title}
+                </div>
+                <p className="mt-1 text-xs leading-5 text-slate-500">
+                  {item.text}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 四档套餐对比 */}
+      <section className="rounded-2xl border border-indigo-200 bg-white p-5">
+        <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
+          <Sparkles className="h-5 w-5 text-indigo-700" />
+          iOS 正价渠道全系档位说明（当前已选：{activeTier.name}）
+        </h3>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          {tiers.map((tier) => {
+            const isCurrent = tier.key === tierKey;
+            return (
+              <div
+                key={tier.key}
+                className={cn(
+                  "rounded-xl border p-4 transition-colors",
+                  isCurrent
+                    ? "border-indigo-500 bg-indigo-50/70 ring-1 ring-indigo-300"
+                    : "border-slate-200/80 bg-slate-50/40"
+                )}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-slate-950">{tier.name}</span>
+                  <span
+                    className={cn(
+                      "rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
+                      isCurrent
+                        ? "bg-indigo-600 text-white"
+                        : "bg-slate-200/80 text-slate-700"
+                    )}
+                  >
+                    {isCurrent ? `当前所选 · ${tier.badge}` : tier.badge}
+                  </span>
+                </div>
+                <p className="mt-2 text-xs leading-5 text-slate-600">{tier.summary}</p>
+                <div className="mt-2 text-[11px] font-medium text-slate-500">
+                  推荐人群：{tier.audience}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 商品说明与交付规则 */}
+      <section className="rounded-2xl border border-indigo-200 bg-white p-5">
+        <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
+          <ShieldCheck className="h-5 w-5 text-indigo-700" />
+          商品说明与交付规则
+        </h3>
+        <div className="mt-4 space-y-3">
+          {rules.map(([label, text]) => (
+            <div
+              key={label}
+              className="rounded-xl border border-indigo-100 bg-indigo-50/30 px-4 py-3 text-sm leading-6"
+            >
+              <span className="font-semibold text-slate-950">{label}：</span>
+              <span className="text-slate-600">{text}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 人工发货流程 */}
+      <section className="rounded-2xl border border-indigo-200 bg-white p-5">
+        <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
+          <CheckCircle2 className="h-5 w-5 text-indigo-700" />
+          下单与人工发货流程（无兑换站）
+        </h3>
+        <div className="mt-4 space-y-3">
+          {steps.map(([title, text]) => (
+            <div
+              key={title}
+              className="rounded-xl border border-indigo-100 bg-indigo-50/30 px-4 py-3"
+            >
+              <div className="text-sm font-semibold text-slate-950">{title}</div>
+              <p className="mt-1 text-sm leading-6 text-slate-600">{text}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 售后与注意事项 */}
+      <section className="rounded-2xl border border-amber-200 bg-amber-50/60 p-5">
+        <h3 className="flex items-center gap-2 text-base font-bold text-amber-800">
+          <ShieldAlert className="h-5 w-5 text-amber-600" />
+          售后质保与拍前须知
+        </h3>
+        <ul className="mt-3 space-y-2 text-sm leading-6 text-slate-700">
+          {notices.map((item) => (
+            <li key={item} className="flex gap-2">
+              <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
+              <span>{item}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <GeminiGoogleTutorialFooter />
+    </div>
+  );
+}
+
 export function GeminiPro3mWesubDetails({ product }: { product: Product }) {
   const steps = [
     [

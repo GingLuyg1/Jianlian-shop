@@ -58,6 +58,7 @@ import {
   AppleIdCustomDetails,
   AppleIdDetails,
   GeminiGmailFixGuideDetails,
+  GeminiIosOfficialDetails,
   GeminiPro3mWesubDetails,
   ClaudeRechargeDetails,
   GeminiRechargeDetails,
@@ -250,6 +251,10 @@ export function ProductDetailCard({
 
         {loading && !product.description && !product.detail ? (
           <ProductDetailSkeleton />
+        ) : (product.name.toLowerCase().includes("gemini") &&
+            (product.name.includes("正价渠道") || product.name.includes("48小时内人工发货"))) ||
+          /^gemini-(plus|pro|ultra-x5|ultra-x20)-ios-official$/.test(String(product.metadata?.slug ?? "")) ? (
+          <GeminiIosOfficialDetails product={product} />
         ) : product.name.includes("3个月") && product.name.toLowerCase().includes("gemini") || String(product.metadata?.slug ?? "").includes("gemini-ai-pro-3m-wesub") ? (
           <GeminiPro3mWesubDetails product={product} />
         ) : product.name.includes("反重力") || product.name.toLowerCase().includes("antigravity") || String(product.metadata?.slug ?? "").includes("antigravity-24h-qr-pass") ? (

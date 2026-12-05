@@ -515,16 +515,11 @@ export async function deleteCategory(id: string) {
 }
 
 export async function setCategoryStatus(category: AdminCategory, enabled: boolean) {
-  const payload =
-    typeof category.is_active === "boolean"
-      ? { is_active: enabled }
-      : { status: enabled ? "active" : "inactive" };
-
   await adminCatalogRequest<{ category: Record<string, unknown> }>(
     `/api/admin/catalog/categories/${category.id}`,
     {
       method: "PATCH",
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ is_active: enabled }),
     }
   );
 }

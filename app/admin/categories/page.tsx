@@ -195,12 +195,6 @@ function getErrorText(error: unknown, fallback = "操作失败，请稍后重试
   return (error as { message?: string } | null | undefined)?.message ?? fallback;
 }
 
-function getEnabledChildren(categories: AdminCategory[], parentId: string) {
-  return categories
-    .filter((category) => category.parent_id === parentId && isCategoryEnabled(category))
-    .sort(sortCategories);
-}
-
 function getCategoryPath(categoryId: string | null, categoryMap: Map<string, AdminCategory>) {
   if (!categoryId) return "未设置";
   const category = categoryMap.get(categoryId);
@@ -633,6 +627,7 @@ function AdminCategoriesPageInner() {
       setNotice("分类已删除");
       if (selectedChildId === category.id) setSelectedChildId("");
       if (selectedRootId === category.id) setSelectedRootId("");
+      void invalidatePublicCategories().catch(() => undefined);
       await loadCategories();
     } catch (deleteError) {
       toast.error(getErrorText(deleteError, "分类删除失败"));
@@ -649,6 +644,7 @@ function AdminCategoriesPageInner() {
     try {
       await setCategoryStatus(category, !isCategoryEnabled(category));
       setNotice("分类状态已更新");
+      void invalidatePublicCategories().catch(() => undefined);
       await loadCategories();
     } catch (statusError) {
       toast.error(getErrorText(statusError, "分类状态更新失败"));
@@ -677,8 +673,10 @@ function AdminCategoriesPageInner() {
   }
 
   function resolveProductCategoryId(form: ProductForm) {
-    const secondaries = form.primaryCategoryId ? getEnabledChildren(categories, form.primaryCategoryId) : [];
-    return secondaries.length === 0 ? form.primaryCategoryId : form.category_id;
+    const allChildren = form.primaryCategoryId
+      ? categories.filter((category) => category.parent_id === form.primaryCategoryId)
+      : [];
+    return allChildren.length === 0 ? form.primaryCategoryId : form.category_id;
   }
 
   function mergeSavedProductIntoPanel(savedProduct: AdminProduct) {
@@ -722,7 +720,13 @@ function AdminCategoriesPageInner() {
     if (!/^[a-z0-9-]+$/.test(form.slug.trim())) errors.slug = "商品标识只能包含小写字母、数字和短横线";
     if (!form.primaryCategoryId) errors.primaryCategoryId = "请选择一级分类";
     if (!categoryId || !category) errors.category_id = "请选择有效分类";
-    if (category && !isCategoryEnabled(category)) errors.category_id = "不能绑定已停用分类";
+    const parentCategory = category?.parent_id ? categoryMap.get(category.parent_id) : null;
+    if (
+      form.status !== "draft" &&
+      ((category && !isCategoryEnabled(category)) || (parentCategory && !isCategoryEnabled(parentCategory)))
+    ) {
+      errors.category_id = "不能在已停用分类下发布商品（草稿除外）";
+    }
     if (!form.price.trim() || !Number.isFinite(price) || price < 0) errors.price = "售价必须大于或等于 0";
     if (!form.id && originalPrice !== null && (!Number.isFinite(originalPrice) || originalPrice < price)) errors.original_price = "原价不能小于售价";
     if (!isIntegerText(form.stock) || Number(form.stock) < 0) errors.stock = "库存必须是大于或等于 0 的整数";
@@ -1676,11 +1680,13 @@ function CategoryDialog({
                 className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
               >
                 <option value="">请选择一级分类</option>
-                {categories.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.name}
-                  </option>
-                ))}
+                {categories
+                  .filter((category) => category.id !== form.id)
+                  .map((category) => (
+                    <option key={category.id} value={category.id}>
+                      {category.name}
+                    </option>
+                  ))}
               </select>
             </Field>
           ) : null}
@@ -1739,8 +1745,15 @@ function ProductDialog({
   product: AdminProduct | null;
   skuRefreshKey: number;
 }) {
-  const rootCategories = categories.filter((category) => category.level === 1 && isCategoryEnabled(category)).sort(sortCategories);
-  const secondaries = form?.primaryCategoryId ? getEnabledChildren(categories, form.primaryCategoryId) : [];
+  const rootCategories = categories
+    .filter((category) => category.level === 1 && (isCategoryEnabled(category) || category.id === form?.primaryCategoryId))
+    .sort(sortCategories);
+  const allChildrenForPrimary = form?.primaryCategoryId
+    ? categories.filter((category) => category.parent_id === form.primaryCategoryId).sort(sortCategories)
+    : [];
+  const secondaries = allChildrenForPrimary.filter(
+    (category) => isCategoryEnabled(category) || category.id === form?.category_id
+  );
   const skuManagerRef = useRef<ProductSkuManagerHandle>(null);
   const [isSkuDirty, setIsSkuDirty] = useState(false);
   const [bindingSku, setBindingSku] = useState<AdminProductSku | null>(null);
@@ -1787,23 +1800,31 @@ function ProductDialog({
                 {rootCategories.map((category) => (
                   <option key={category.id} value={category.id}>
                     {category.name}
+                    {!isCategoryEnabled(category) ? "（已停用）" : ""}
                   </option>
                 ))}
               </select>
             </Field>
-            <Field label="二级分类" error={errors.category_id} required={secondaries.length > 0}>
+            <Field label="二级分类" error={errors.category_id} required={allChildrenForPrimary.length > 0}>
               <select
                 value={form.category_id}
-                disabled={!form.primaryCategoryId || secondaries.length === 0}
+                disabled={!form.primaryCategoryId || allChildrenForPrimary.length === 0}
                 onChange={(event) => onUpdate({ ...form, category_id: event.target.value, subcategory: "" })}
                 className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm disabled:bg-slate-50"
               >
                 <option value="">
-                  {!form.primaryCategoryId ? "请先选择一级分类" : secondaries.length === 0 ? "无二级分类，直接绑定一级分类" : "请选择二级分类"}
+                  {!form.primaryCategoryId
+                    ? "请先选择一级分类"
+                    : allChildrenForPrimary.length === 0
+                      ? "无二级分类，直接绑定一级分类"
+                      : secondaries.length === 0
+                        ? "当前一级分类下的二级分类均已停用"
+                        : "请选择二级分类"}
                 </option>
                 {secondaries.map((category) => (
                   <option key={category.id} value={category.id}>
                     {category.name}
+                    {!isCategoryEnabled(category) ? "（已停用）" : ""}
                   </option>
                 ))}
               </select>
