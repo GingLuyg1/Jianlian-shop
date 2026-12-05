@@ -1,19 +1,22 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, Loader2, Send, ShieldCheck } from "lucide-react";
+import { CheckCircle2, Loader2, Megaphone, Send, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import type { AdminSiteSettings } from "@/lib/settings/types";
 
 export type TelegramRuntimeInfo = {
   hasBotToken: boolean;
   hasEnvChatId: boolean;
   envChatIdMasked: string;
+  hasEnvBroadcastChatIds?: boolean;
+  envBroadcastCount?: number;
   hasRelayUrl: boolean;
   hasRelaySecret: boolean;
   transportMode: "relay" | "direct";
@@ -37,16 +40,20 @@ export default function AdminTelegramSettings({
   onChange,
   onSave,
 }: Props) {
-  const [testing, setTesting] = useState(false);
+  const [testingTarget, setTestingTarget] = useState<"admin" | "broadcast" | null>(null);
 
-  async function handleSendTest() {
-    if (testing) return;
-    setTesting(true);
+  async function handleSendTest(target: "admin" | "broadcast") {
+    if (testingTarget) return;
+    setTestingTarget(target);
     try {
       const response = await fetch("/api/admin/notifications/telegram-test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chatId: settings.telegram_chat_id.trim() || undefined }),
+        body: JSON.stringify(
+          target === "broadcast"
+            ? { target: "broadcast", broadcastChatIds: settings.telegram_broadcast_chat_ids.trim() || undefined }
+            : { target: "admin", chatId: settings.telegram_chat_id.trim() || undefined }
+        ),
       });
       const payload = (await response.json().catch(() => null)) as { ok?: boolean; message?: string; error?: string } | null;
       if (!response.ok || !payload?.ok) {
@@ -57,7 +64,7 @@ export default function AdminTelegramSettings({
     } catch {
       toast.error("测试消息发送请求失败，请检查网络连接");
     } finally {
-      setTesting(false);
+      setTestingTarget(null);
     }
   }
 
@@ -66,9 +73,9 @@ export default function AdminTelegramSettings({
       <div className="rounded-xl border border-slate-200/90 bg-white">
         <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 px-4 py-3.5 sm:px-5">
           <div>
-            <h3 className="text-sm font-semibold text-slate-900">服务端凭据与通道状态</h3>
+            <h3 className="text-sm font-semibold text-slate-900">服务端凭据与总开关</h3>
             <p className="mt-0.5 text-xs leading-5 text-slate-500">
-              Bot Token 仅通过服务端环境变量读取，绝不入库、不返回前端，也不会写入 Git 仓库。
+              同一个机器人支持双通道隔离：私密业务/告警只发给你个人，公开公告变动才广播到客户群组与频道。
             </p>
           </div>
           <Badge variant="outline" className="gap-1 border-emerald-200 bg-emerald-50 text-[11px] text-emerald-700">
@@ -76,61 +83,47 @@ export default function AdminTelegramSettings({
             仅服务端持有 Token
           </Badge>
         </div>
-        <div className="grid gap-2.5 p-4 sm:grid-cols-2 sm:p-5">
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 px-3.5 py-3">
-            <span className="text-xs font-medium text-slate-700">TELEGRAM_BOT_TOKEN</span>
-            <Badge
-              variant="outline"
-              className={
-                runtime?.hasBotToken
-                  ? "border-emerald-200 bg-emerald-50 text-[11px] text-emerald-700"
-                  : "border-amber-200 bg-amber-50 text-[11px] text-amber-700"
-              }
-            >
-              {runtime?.hasBotToken ? "已配置（不展示、不编辑）" : "未配置环境变量"}
-            </Badge>
-          </div>
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 px-3.5 py-3">
-            <span className="text-xs font-medium text-slate-700">推送传输模式</span>
-            <Badge variant="outline" className="bg-white text-[11px] font-normal text-slate-600">
-              {runtime?.transportMode === "relay" ? "经 infra/telegram-bot 中继" : "直连 Telegram Bot API"}
-            </Badge>
-          </div>
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 px-3.5 py-3">
-            <span className="text-xs font-medium text-slate-700">环境变量兜底 Chat ID</span>
-            <Badge variant="outline" className="bg-white text-[11px] font-normal text-slate-600">
-              {runtime?.hasEnvChatId ? `已配置（${runtime.envChatIdMasked}）` : "未设置（由下方后台项指定）"}
-            </Badge>
-          </div>
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 px-3.5 py-3">
-            <span className="text-xs font-medium text-slate-700">群聊 AI 扩展服务</span>
-            <Badge variant="outline" className="bg-white text-[11px] font-normal text-slate-600">
-              infra/telegram-bot 独立子项目
-            </Badge>
-          </div>
-        </div>
-      </div>
-
-      <div className="rounded-xl border border-slate-200/90 bg-white">
-        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 px-4 py-3.5 sm:px-5">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-900">业务消息推送开关</h3>
-            <p className="mt-0.5 text-xs leading-5 text-slate-500">
-              支持把新订单、支付成功、库存不足、新工单、退款动态实时推送到你的 Telegram 个人号或管理群。
-            </p>
-          </div>
-          <Badge variant="outline" className="gap-1 border-emerald-200 bg-emerald-50 text-[11px] font-medium text-emerald-700">
-            <CheckCircle2 className="h-3 w-3" />
-            保存即生效
-          </Badge>
-        </div>
 
         <div className="space-y-4 p-4 sm:p-5">
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 px-3.5 py-3">
+              <span className="text-xs font-medium text-slate-700">TELEGRAM_BOT_TOKEN</span>
+              <Badge
+                variant="outline"
+                className={
+                  runtime?.hasBotToken
+                    ? "border-emerald-200 bg-emerald-50 text-[11px] text-emerald-700"
+                    : "border-amber-200 bg-amber-50 text-[11px] text-amber-700"
+                }
+              >
+                {runtime?.hasBotToken ? "已配置（不展示、不编辑）" : "未配置环境变量"}
+              </Badge>
+            </div>
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 px-3.5 py-3">
+              <span className="text-xs font-medium text-slate-700">推送传输模式</span>
+              <Badge variant="outline" className="bg-white text-[11px] font-normal text-slate-600">
+                {runtime?.transportMode === "relay" ? "经 infra/telegram-bot 中继" : "直连 Telegram Bot API"}
+              </Badge>
+            </div>
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 px-3.5 py-3">
+              <span className="text-xs font-medium text-slate-700">环境变量管理员 ID</span>
+              <Badge variant="outline" className="bg-white text-[11px] font-normal text-slate-600">
+                {runtime?.hasEnvChatId ? `已配置（${runtime.envChatIdMasked}）` : "未设置（由下方后台项指定）"}
+              </Badge>
+            </div>
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 px-3.5 py-3">
+              <span className="text-xs font-medium text-slate-700">环境变量客户广播目标</span>
+              <Badge variant="outline" className="bg-white text-[11px] font-normal text-slate-600">
+                {runtime?.hasEnvBroadcastChatIds ? `已配置 ${runtime.envBroadcastCount} 个目标` : "未设置（由下方后台项指定）"}
+              </Badge>
+            </div>
+          </div>
+
           <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5">
             <div>
-              <div className="text-sm font-medium text-slate-950">启用 Telegram 业务通知</div>
+              <div className="text-sm font-medium text-slate-950">启用 Telegram 机器人通知与广播</div>
               <div className="mt-0.5 text-xs text-slate-500">
-                关闭后所有 5 类自动推送将暂停，不影响网站下单、支付与自动发货主流程。
+                关闭后所有自动推送与公告广播将暂停，不影响网站下单、支付与自动发货主流程。
               </div>
             </div>
             <Switch
@@ -138,17 +131,35 @@ export default function AdminTelegramSettings({
               onCheckedChange={(checked) => onChange({ telegram_notifications_enabled: checked })}
             />
           </div>
+        </div>
+      </div>
 
+      {/* 通道一：管理员私密通知 */}
+      <div className="rounded-xl border border-slate-200/90 bg-white">
+        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 px-4 py-3.5 sm:px-5">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900">通道一：管理员私密通知（发给你个人）</h3>
+            <p className="mt-0.5 text-xs leading-5 text-slate-500">
+              接收订单、收款、低库存、工单、退款、支付安全风控与上游余额预警。请勿填写公开客户群 ID。
+            </p>
+          </div>
+          <Badge variant="outline" className="gap-1 border-emerald-200 bg-emerald-50 text-[11px] font-medium text-emerald-700">
+            <CheckCircle2 className="h-3 w-3" />
+            仅内部可见
+          </Badge>
+        </div>
+
+        <div className="space-y-4 p-4 sm:p-5">
           <div className="grid gap-4 md:grid-cols-2">
             <label className="block space-y-1.5">
-              <span className="text-xs font-medium text-slate-700">接收通知的 Chat ID（个人号或管理群）</span>
+              <span className="text-xs font-medium text-slate-700">管理员个人 Chat ID（纯数字）</span>
               <Input
-                placeholder="例如 @Jianlianshop、-1001234567890 或数字个人 ID"
+                placeholder="例如 123456789（先给机器人点 Start，再用 @userinfobot 获取）"
                 value={settings.telegram_chat_id}
                 onChange={(e) => onChange({ telegram_chat_id: e.target.value })}
               />
               <span className="block text-[11px] text-slate-400">
-                支持 @公开频道/群名（粘贴 https://t.me/xxx 会自动转为 @xxx，需先将机器人设为管理员）或数字 ID；留空则读取 TELEGRAM_ADMIN_CHAT_ID。
+                留空则读取服务端 TELEGRAM_ADMIN_CHAT_ID；只建议填你的个人数字 ID 或私密内部群 ID。
               </span>
             </label>
 
@@ -170,7 +181,7 @@ export default function AdminTelegramSettings({
           <div className="grid gap-2.5 sm:grid-cols-2">
             <EventToggle
               title="新订单提醒"
-              description="买家创建新订单后立即通知（幂等重试不重复推送）"
+              description="买家创建新订单后立即私聊通知你"
               checked={settings.telegram_notify_new_order}
               onCheckedChange={(checked) => onChange({ telegram_notify_new_order: checked })}
             />
@@ -200,7 +211,7 @@ export default function AdminTelegramSettings({
             />
             <EventToggle
               title="管理员系统与安全告警（替代原管理员邮件）"
-              description="支付安全熔断/回调异常、上游供应商余额预警、Bitrefill 成本与调价简报改走 TG 机器人"
+              description="支付安全熔断/回调异常、上游供应商余额预警、Bitrefill 成本与调价简报"
               checked={settings.telegram_notify_admin_alerts}
               onCheckedChange={(checked) => onChange({ telegram_notify_admin_alerts: checked })}
             />
@@ -208,10 +219,10 @@ export default function AdminTelegramSettings({
 
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-100 bg-blue-50/60 px-4 py-3">
             <div className="text-xs text-slate-600">
-              配置好服务端 <code className="rounded bg-white px-1 py-0.5 text-[11px]">TELEGRAM_BOT_TOKEN</code> 和上方 Chat ID 后，可点击右侧按钮验证推送链路。
+              验证机器人是否能给你发私聊消息（需先在 Telegram 打开机器人点过一次 Start）。
             </div>
-            <Button type="button" variant="outline" size="sm" disabled={testing} onClick={handleSendTest}>
-              {testing ? (
+            <Button type="button" variant="outline" size="sm" disabled={testingTarget !== null} onClick={() => handleSendTest("admin")}>
+              {testingTarget === "admin" ? (
                 <>
                   <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
                   发送中...
@@ -219,7 +230,64 @@ export default function AdminTelegramSettings({
               ) : (
                 <>
                   <Send className="mr-1.5 h-3.5 w-3.5" />
-                  发送测试消息
+                  测试私聊通知
+                </>
+              )}
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {/* 通道二：客户群组 / 频道公开公告广播 */}
+      <div className="rounded-xl border border-slate-200/90 bg-white">
+        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 px-4 py-3.5 sm:px-5">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900">通道二：客户群组 / 频道公告广播（对外公开）</h3>
+            <p className="mt-0.5 text-xs leading-5 text-slate-500">
+              仅当你在「公告设置」发布、修改、启用公告或更新顶部公告时同步广播，绝不发送任何订单或后台敏感数据。
+            </p>
+          </div>
+          <Badge variant="outline" className="gap-1 border-blue-200 bg-blue-50 text-[11px] font-medium text-blue-700">
+            <Megaphone className="h-3 w-3" />
+            仅发公开公告
+          </Badge>
+        </div>
+
+        <div className="space-y-4 p-4 sm:p-5">
+          <EventToggle
+            title="公告变动自动同步到客户群组 / 频道"
+            description="开启后，每次在后台发布或更新启用状态的站点公告，机器人会自动广播到下方全部群组与频道"
+            checked={settings.telegram_broadcast_announcements}
+            onCheckedChange={(checked) => onChange({ telegram_broadcast_announcements: checked })}
+          />
+
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium text-slate-700">客户群组 / 频道 Chat ID（支持多个，用逗号或换行分隔）</span>
+            <Textarea
+              rows={3}
+              placeholder={"例如：\n-1005711044159\n@Jianlianshop"}
+              value={settings.telegram_broadcast_chat_ids}
+              onChange={(e) => onChange({ telegram_broadcast_chat_ids: e.target.value })}
+            />
+            <span className="block text-[11px] text-slate-400">
+              支持 -100 开头的群组/频道数字 ID、@公开名或 https://t.me/公开名（需先把机器人加为该群/频道管理员）。留空则读取 TELEGRAM_PUBLIC_BROADCAST_CHAT_IDS。
+            </span>
+          </label>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-100 bg-blue-50/60 px-4 py-3">
+            <div className="text-xs text-slate-600">
+              向上述客户群组/频道发送一条公开测试公告，验证机器人管理员发消息权限是否正常。
+            </div>
+            <Button type="button" variant="outline" size="sm" disabled={testingTarget !== null} onClick={() => handleSendTest("broadcast")}>
+              {testingTarget === "broadcast" ? (
+                <>
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                  发送中...
+                </>
+              ) : (
+                <>
+                  <Megaphone className="mr-1.5 h-3.5 w-3.5" />
+                  测试公告广播
                 </>
               )}
             </Button>
@@ -229,7 +297,7 @@ export default function AdminTelegramSettings({
 
       <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 px-4 py-3">
         <span className="text-xs text-slate-500">
-          {dirty ? "检测到未保存更改，点击保存后立即刷新 Telegram 推送配置并记录审计日志。" : "当前分组配置与线上保持一致。"}
+          {dirty ? "检测到未保存更改，点击保存后立即刷新双通道 Telegram 配置并记录审计日志。" : "当前分组配置与线上保持一致。"}
         </span>
         <Button
           disabled={saving}
@@ -238,6 +306,7 @@ export default function AdminTelegramSettings({
             onSave({
               telegram_notifications_enabled: settings.telegram_notifications_enabled,
               telegram_chat_id: settings.telegram_chat_id.trim(),
+              telegram_broadcast_chat_ids: settings.telegram_broadcast_chat_ids.trim(),
               telegram_low_stock_threshold: settings.telegram_low_stock_threshold,
               telegram_notify_new_order: settings.telegram_notify_new_order,
               telegram_notify_payment_success: settings.telegram_notify_payment_success,
@@ -245,6 +314,7 @@ export default function AdminTelegramSettings({
               telegram_notify_new_ticket: settings.telegram_notify_new_ticket,
               telegram_notify_refund: settings.telegram_notify_refund,
               telegram_notify_admin_alerts: settings.telegram_notify_admin_alerts,
+              telegram_broadcast_announcements: settings.telegram_broadcast_announcements,
             })
           }
         >

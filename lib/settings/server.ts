@@ -1,7 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { normalizeHomeHeroCarouselConfig } from "@/lib/home-hero-carousel";
-import { isValidTelegramChatId, normalizeTelegramChatId } from "@/lib/notifications/telegram-core.mjs";
+import {
+  isValidTelegramChatId,
+  isValidTelegramChatIdList,
+  normalizeTelegramChatId,
+  parseTelegramChatIdList,
+} from "@/lib/notifications/telegram-core.mjs";
 import {
   DEFAULT_ADMIN_SETTINGS,
   DEFAULT_PUBLIC_SETTINGS,
@@ -166,6 +171,13 @@ export function validateSettingsPatch(values: Partial<AdminSiteSettings>) {
       return { ok: false as const, error: "Telegram Chat ID 格式不正确（请填写数字 ID、@公开群/频道名，或 https://t.me/公开名；私密群邀请链接需改填 -100 开头的数字 ID）" };
     }
     normalized.telegram_chat_id = chatId;
+  }
+  if ("telegram_broadcast_chat_ids" in normalized) {
+    const rawBroadcast = String(normalized.telegram_broadcast_chat_ids ?? "").trim();
+    if (!isValidTelegramChatIdList(rawBroadcast)) {
+      return { ok: false as const, error: "客户群组/频道广播 ID 列表格式不正确（请用逗号或换行分隔多个 -100... 数字 ID 或 @公开群/频道名）" };
+    }
+    normalized.telegram_broadcast_chat_ids = parseTelegramChatIdList(rawBroadcast).join(", ");
   }
   if ("telegram_low_stock_threshold" in normalized) {
     const threshold = Number(normalized.telegram_low_stock_threshold);

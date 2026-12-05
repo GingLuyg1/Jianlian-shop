@@ -10,6 +10,7 @@ import {
 import type { AdminSiteSettings } from "@/lib/settings/types";
 import { revalidateSiteSettingsCache } from "@/lib/cache/cache-tags";
 import {
+  broadcastTelegramAnnouncement,
   getTelegramBotRuntimeStatus,
   invalidateTelegramNotificationConfigCache,
 } from "@/lib/notifications/telegram";
@@ -84,6 +85,13 @@ export async function PATCH(request: Request) {
   const result = await readAdminSettings(admin.supabase);
   revalidateSiteSettingsCache();
   invalidateTelegramNotificationConfigCache();
+  if (typeof body.settings.top_announcement === "string" && body.settings.top_announcement.trim()) {
+    void broadcastTelegramAnnouncement({
+      title: "站点公告更新",
+      content: body.settings.top_announcement.trim(),
+      announcementType: "important",
+    }).catch(() => undefined);
+  }
   const audit = await writeAdminAuditLog({
     request,
     admin: { id: admin.user.id, email: admin.user.email },

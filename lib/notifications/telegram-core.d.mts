@@ -5,6 +5,7 @@ export type TelegramEventType =
   | "new_ticket"
   | "refund"
   | "admin_alert"
+  | "announcement_broadcast"
   | "test";
 
 export type TelegramBusinessEventType = Exclude<TelegramEventType, "test">;
@@ -15,6 +16,7 @@ export type ResolvedTelegramNotificationConfig = {
   enabled: boolean;
   botToken: string;
   chatId: string;
+  broadcastChatIds: string[];
   apiBaseUrl: string;
   relayUrl: string;
   relaySecret: string;
@@ -101,6 +103,15 @@ export type TelegramNotificationEvent =
       actionHint?: string | null;
     }
   | {
+      type: "announcement_broadcast";
+      siteName?: string;
+      timestamp?: string | Date;
+      title: string;
+      content: string;
+      announcementType?: string | null;
+      siteUrl?: string | null;
+    }
+  | {
       type: "test";
       siteName?: string;
       timestamp?: string | Date;
@@ -122,6 +133,8 @@ export function truncateTelegramText(value: unknown, maxLen?: number): string;
 export function sanitizeTelegramCustomerEmail(value: unknown): string;
 export function normalizeTelegramChatId(value: unknown): string;
 export function isValidTelegramChatId(value: unknown): boolean;
+export function parseTelegramChatIdList(value: unknown): string[];
+export function isValidTelegramChatIdList(value: unknown): boolean;
 export function maskTelegramChatId(chatId: string): string;
 export function normalizeLowStockThreshold(value: unknown, fallback?: number): number;
 export function resolveTelegramNotificationConfig(input?: {

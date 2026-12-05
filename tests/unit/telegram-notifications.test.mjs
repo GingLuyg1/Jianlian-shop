@@ -7,7 +7,9 @@ import {
   escapeTelegramHtml,
   formatTelegramNotificationMessage,
   isValidTelegramChatId,
+  isValidTelegramChatIdList,
   normalizeTelegramChatId,
+  parseTelegramChatIdList,
   redactTelegramError,
   resolveTelegramNotificationConfig,
   sanitizeTelegramCustomerEmail,
@@ -37,6 +39,12 @@ test("isValidTelegramChatId and normalizeTelegramChatId handle numeric IDs, @han
   assert.equal(isValidTelegramChatId("https://t.me/+privateInviteHash"), false);
   assert.equal(isValidTelegramChatId("not-valid chat"), false);
   assert.equal(isValidTelegramChatId("123"), false);
+  assert.deepEqual(
+    parseTelegramChatIdList("-1005711044159, https://t.me/Jianlianshop\n@Jianlianshop"),
+    ["-1005711044159", "@Jianlianshop"]
+  );
+  assert.equal(isValidTelegramChatIdList("-1005711044159, @Jianlianshop"), true);
+  assert.equal(isValidTelegramChatIdList("-1005711044159, https://t.me/+privateInvite"), false);
 });
 
 test("resolveTelegramNotificationConfig enforces env-only secrets and DB-first operational switches", () => {
@@ -144,6 +152,17 @@ test("formatTelegramNotificationMessage formats all 5 business events with HTML 
   });
   assert.match(adminAlertMsg, /自动发货熔断触发/);
   assert.match(adminAlertMsg, /支付安全高危告警/);
+
+  const broadcastMsg = formatTelegramNotificationMessage({
+    type: "announcement_broadcast",
+    siteName: "Jianlian",
+    title: "春节维护通知",
+    content: "今晚 23:00 例行升级，预计 10 分钟。",
+    announcementType: "important",
+    siteUrl: "https://www.jianlian.shop",
+  });
+  assert.match(broadcastMsg, /春节维护通知/);
+  assert.match(broadcastMsg, /https:\/\/www\.jianlian\.shop/);
 });
 
 test("sendTelegramHtmlMessage supports direct and relay modes and redacts bot token from errors", async () => {
@@ -196,6 +215,8 @@ test("A-Bridge-B full-stack contract: all 5 events wired, private settings enfor
     "telegram_notify_new_ticket",
     "telegram_notify_refund",
     "telegram_notify_admin_alerts",
+    "telegram_broadcast_chat_ids",
+    "telegram_broadcast_announcements",
   ]) {
     assert.match(settingsTypes, new RegExp(`${key}:\\s*\\{[^}]*group:\\s*"security"[^}]*isPublic:\\s*false`));
   }
@@ -235,6 +256,8 @@ test("A-Bridge-B full-stack contract: all 5 events wired, private settings enfor
 
   assert.match(readSource("scripts/ops/bep20-underpayment-email-alert.mjs"), /sendTelegramHtmlMessage/);
   assert.match(readSource("scripts/ops/recharge-order-scan-monitor-production.mjs"), /createMonitorTelegramSender/);
+  assert.match(readSource("app/api/admin/announcements/route.ts"), /broadcastTelegramAnnouncement/);
+  assert.match(readSource("app/api/admin/settings/route.ts"), /broadcastTelegramAnnouncement/);
 
   // Verify admin test route requires super admin + rate limit + audit log
   const testRoute = readSource("app/api/admin/notifications/telegram-test/route.ts");

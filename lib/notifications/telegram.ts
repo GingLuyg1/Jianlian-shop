@@ -7,6 +7,7 @@ import {
   formatTelegramNotificationMessage,
   maskTelegramChatId,
   normalizeTelegramChatId,
+  parseTelegramChatIdList,
   resolveTelegramNotificationConfig,
   sendTelegramHtmlMessage,
   type ResolvedTelegramNotificationConfig,
@@ -19,6 +20,7 @@ const TELEGRAM_SETTING_KEYS = [
   "site_name",
   "telegram_notifications_enabled",
   "telegram_chat_id",
+  "telegram_broadcast_chat_ids",
   "telegram_low_stock_threshold",
   "telegram_notify_new_order",
   "telegram_notify_payment_success",
@@ -26,6 +28,7 @@ const TELEGRAM_SETTING_KEYS = [
   "telegram_notify_new_ticket",
   "telegram_notify_refund",
   "telegram_notify_admin_alerts",
+  "telegram_broadcast_announcements",
 ] as const;
 
 const CONFIG_CACHE_TTL_MS = 15_000;
@@ -46,6 +49,8 @@ export type TelegramBotRuntimeStatus = {
   hasBotToken: boolean;
   hasEnvChatId: boolean;
   envChatIdMasked: string;
+  hasEnvBroadcastChatIds: boolean;
+  envBroadcastCount: number;
   hasRelayUrl: boolean;
   hasRelaySecret: boolean;
   transportMode: "relay" | "direct";
@@ -54,12 +59,15 @@ export type TelegramBotRuntimeStatus = {
 
 export function getTelegramBotRuntimeStatus(): TelegramBotRuntimeStatus {
   const envChatId = normalizeTelegramChatId(String(process.env.TELEGRAM_ADMIN_CHAT_ID ?? ""));
+  const envBroadcastIds = parseTelegramChatIdList(String(process.env.TELEGRAM_PUBLIC_BROADCAST_CHAT_IDS ?? ""));
   const relayUrl = String(process.env.TELEGRAM_BOT_RELAY_URL ?? "").trim();
   const apiBase = String(process.env.TELEGRAM_API_BASE_URL ?? "").trim();
   return {
     hasBotToken: Boolean(String(process.env.TELEGRAM_BOT_TOKEN ?? "").trim()),
     hasEnvChatId: Boolean(envChatId),
     envChatIdMasked: maskTelegramChatId(envChatId),
+    hasEnvBroadcastChatIds: envBroadcastIds.length > 0,
+    envBroadcastCount: envBroadcastIds.length,
     hasRelayUrl: Boolean(relayUrl),
     hasRelaySecret: Boolean(String(process.env.TELEGRAM_BOT_RELAY_SECRET ?? "").trim()),
     transportMode: relayUrl ? "relay" : "direct",
@@ -403,12 +411,110 @@ export async function notifyTelegramAdminAlert(
   return dispatchBusinessEvent("admin_alert", { type: "admin_alert", ...input }, client);
 }
 
+/**
+ * Broadcasts a public site announcement to configured customer Telegram groups/channels.
+ * Strictly isolated from private admin alerts/order details.
+ */
+export async function broadcastTelegramAnnouncement(
+  input: Omit<Extract<TelegramNotificationEvent, { type: "announcement_broadcast" }>, "type">,
+  client?: SupabaseClient | null
+) {
+  try {
+    const { siteName, config } = await loadTelegramRuntimeConfig(client);
+    if (!config.enabled || !config.events.announcement_broadcast) {
+      return { ok: false, skipped: true, sentCount: 0, totalTargets: 0 };
+    }
+    const targets = config.broadcastChatIds;
+    if (!targets.length || (!config.botToken && !config.relayUrl)) {
+      return { ok: false, skipped: true, sentCount: 0, totalTargets: targets.length };
+    }
+
+    const html = formatTelegramNotificationMessage({
+      type: "announcement_broadcast",
+      siteName: input.siteName || siteName,
+      title: input.title,
+      content: input.content,
+      announcementType: input.announcementType ?? "info",
+      siteUrl: input.siteUrl ?? (process.env.NEXT_PUBLIC_SITE_URL || "https://www.jianlian.shop"),
+      timestamp: input.timestamp,
+    });
+
+    const results = await Promise.all(
+      targets.map((targetChatId) =>
+        sendTelegramHtmlMessage({
+          botToken: config.botToken,
+          chatId: targetChatId,
+          html,
+          apiBaseUrl: config.apiBaseUrl,
+          relayUrl: config.relayUrl,
+          relaySecret: config.relaySecret,
+        })
+      )
+    );
+    const sentCount = results.filter((r) => r.ok).length;
+    if (sentCount < targets.length) {
+      console.warn(`[Telegram Broadcast] sent ${sentCount}/${targets.length} announcement targets`);
+    }
+    return { ok: sentCount > 0, skipped: false, sentCount, totalTargets: targets.length };
+  } catch (error) {
+    console.warn("[Telegram Broadcast] unexpected error:", error instanceof Error ? error.message : String(error));
+    return { ok: false, skipped: false, sentCount: 0, totalTargets: 0 };
+  }
+}
+
 export async function sendTelegramTestNotification(params: {
+  target?: "admin" | "broadcast";
   chatIdOverride?: string | null;
+  broadcastChatIdsOverride?: string | null;
   operatorEmail?: string | null;
   client?: SupabaseClient | null;
 }) {
   const { siteName, config } = await loadTelegramRuntimeConfig(params.client, true);
+  const target = params.target === "broadcast" ? "broadcast" : "admin";
+
+  if (target === "broadcast") {
+    const overrideTargets = parseTelegramChatIdList(String(params.broadcastChatIdsOverride ?? ""));
+    const targets = overrideTargets.length > 0 ? overrideTargets : config.broadcastChatIds;
+    if (!targets.length) {
+      return {
+        ok: false,
+        skipped: true,
+        error: "未配置客户群组/频道 Chat ID（请填写至少一个群组或频道 ID）",
+        chatIdMasked: "",
+        transportMode: config.transportMode,
+      };
+    }
+    const html = formatTelegramNotificationMessage({
+      type: "announcement_broadcast",
+      siteName,
+      title: "公告广播通道测试",
+      content: "这是一条公开公告广播测试消息。后续网站公告有新增或更新时，将自动同步到此群组/频道。",
+      announcementType: "info",
+      siteUrl: process.env.NEXT_PUBLIC_SITE_URL || "https://www.jianlian.shop",
+    });
+    const results = await Promise.all(
+      targets.map((id) =>
+        sendTelegramHtmlMessage({
+          botToken: config.botToken,
+          chatId: id,
+          html,
+          apiBaseUrl: config.apiBaseUrl,
+          relayUrl: config.relayUrl,
+          relaySecret: config.relaySecret,
+        })
+      )
+    );
+    const okCount = results.filter((r) => r.ok).length;
+    const firstErr = results.find((r) => !r.ok)?.error;
+    return {
+      ok: okCount === targets.length,
+      skipped: false,
+      error: okCount === targets.length ? undefined : (firstErr || `部分目标发送失败（成功 ${okCount}/${targets.length}）`),
+      chatIdMasked: targets.map((id) => maskTelegramChatId(id)).join(", "),
+      transportMode: config.transportMode,
+    };
+  }
+
   const targetChatId = normalizeTelegramChatId(String(params.chatIdOverride ?? "")) || config.chatId;
   const html = formatTelegramNotificationMessage({
     type: "test",
