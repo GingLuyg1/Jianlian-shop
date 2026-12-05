@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRight,
@@ -186,6 +186,31 @@ function ToolsPageContent() {
   const [activeTool, setActiveTool] = useState<ToolId | null>(() =>
     parseToolParam(searchParams.get("tool")),
   );
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [scrollEdges, setScrollEdges] = useState({ top: false, bottom: false });
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || isMobile) {
+      setScrollEdges({ top: false, bottom: false });
+      return;
+    }
+    const updateEdges = () => {
+      const top = el.scrollTop > 6;
+      const bottom = el.scrollTop + el.clientHeight < el.scrollHeight - 6;
+      setScrollEdges((prev) => (prev.top === top && prev.bottom === bottom ? prev : { top, bottom }));
+    };
+    updateEdges();
+    const rafId = window.requestAnimationFrame(updateEdges);
+    el.addEventListener("scroll", updateEdges, { passive: true });
+    const ro = new ResizeObserver(updateEdges);
+    ro.observe(el);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      el.removeEventListener("scroll", updateEdges);
+      ro.disconnect();
+    };
+  }, [isMobile]);
 
   useEffect(() => {
     setRouteDocumentTitle("实用工具 | Jianlian Shop");
@@ -219,13 +244,29 @@ function ToolsPageContent() {
 
   return (
     <div
+      ref={scrollRef}
       data-testid="tools-center-page"
+      style={
+        !isMobile
+          ? ({
+              "--scroll-fade-top": scrollEdges.top ? "26px" : "0px",
+              "--scroll-fade-bottom": scrollEdges.bottom ? "32px" : "0px",
+            } as CSSProperties)
+          : undefined
+      }
       className={cn(
-        "mx-auto flex w-full max-w-[1540px] flex-col gap-4 overflow-y-auto pb-8 sidebar-scroll",
+        "w-full overflow-y-auto sidebar-scroll",
+        !isMobile && "scroll-fade-y",
         publicMainPanelHeightClassName,
         isMobile && "!h-auto !overflow-visible",
       )}
     >
+      <div
+        className={cn(
+          "mx-auto flex w-full max-w-[1540px] flex-col gap-4 px-[var(--storefront-content-padding-x)] py-3 pb-10 lg:w-[calc(100%-50px)] lg:max-w-[1490px]",
+          isMobile && "!w-full !px-0 !py-0 !pb-6",
+        )}
+      >
       {/* 顶部标题横幅 */}
       <section className={cn(glass.surface, "rounded-2xl p-4 sm:p-5")}>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -323,6 +364,7 @@ function ToolsPageContent() {
       {activeTool === "ip-check" ? <NetworkCheckToolModal open onClose={closeTool} /> : null}
       {activeTool === "ai-key-check" ? <AiKeyCheckToolModal open onClose={closeTool} /> : null}
       {activeTool === "usdt-check" ? <UsdtChainCheckToolModal open onClose={closeTool} /> : null}
+      </div>
     </div>
   );
 }
@@ -332,7 +374,7 @@ export default function ToolsPage() {
   return (
     <PublicLayout
       mobileNavigationUntilLg
-      contentClassName={cn("max-w-none px-4 py-3 md:px-6", isMobile && "!px-3 !py-2.5")}
+      contentClassName={cn("max-w-none p-0", isMobile && "!px-3 !py-2.5")}
     >
       <Suspense fallback={null}>
         <ToolsPageContent />
