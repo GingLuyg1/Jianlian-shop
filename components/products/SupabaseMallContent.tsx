@@ -1217,6 +1217,31 @@ function CategoryPanel({
     contentKey: categories.map((category) => category.id).join(","),
     minScale: WHEEL_CONFIG.secondaryMinScale,
   });
+  const [secondaryScrollEdges, setSecondaryScrollEdges] = useState({ top: false, bottom: false });
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || isMobile) {
+      setSecondaryScrollEdges({ top: false, bottom: false });
+      return;
+    }
+    const updateEdges = () => {
+      const top = el.scrollTop > 6;
+      const bottom = el.scrollTop + el.clientHeight < el.scrollHeight - 6;
+      setSecondaryScrollEdges((prev) => (prev.top === top && prev.bottom === bottom ? prev : { top, bottom }));
+    };
+    updateEdges();
+    const rafId = window.requestAnimationFrame(updateEdges);
+    const timer = window.setTimeout(updateEdges, 400);
+    el.addEventListener("scroll", updateEdges, { passive: true });
+    const ro = new ResizeObserver(updateEdges);
+    ro.observe(el);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timer);
+      el.removeEventListener("scroll", updateEdges);
+      ro.disconnect();
+    };
+  }, [containerRef, isMobile, categories.length, expandedCategoryIds]);
   return (
     <Card data-testid="storefront-secondary-categories" data-catalog-secondary-route={pageRoute} data-catalog-secondary-ready={!isLoading && !error && !showPlaceholder ? "true" : "false"} data-placeholder-phase={placeholderPhase} className={cn("relative min-h-0 overflow-hidden bg-white/[0.45] [contain:layout_style] lg:h-full", isMobile && "!border-orange-100/80 !shadow-xs !rounded-2xl !h-full !max-h-full !self-stretch !overflow-hidden flex flex-col")}>
       <CardContent className={cn("h-full min-h-0 p-3", isMobile && "!p-1 !h-full !min-h-0 !overflow-hidden flex flex-col")}>
@@ -1232,9 +1257,18 @@ function CategoryPanel({
           <div
             ref={containerRef}
             data-wheel-container="secondary"
+            style={
+              !isMobile
+                ? ({
+                    "--scroll-fade-top": secondaryScrollEdges.top ? "26px" : "0px",
+                    "--scroll-fade-bottom": secondaryScrollEdges.bottom ? "32px" : "0px",
+                  } as CSSProperties)
+                : undefined
+            }
             className={cn(
               categoryListScrollClassName,
               "relative",
+              !isMobile && "scroll-fade-y",
               isMobile && "!flex !flex-1 !min-h-0 !flex-col !gap-2 !overflow-y-auto !overflow-x-hidden overscroll-y-contain touch-pan-y [-webkit-overflow-scrolling:touch] !space-y-0 !p-1 !pb-4"
             )}
           >
@@ -2067,7 +2101,7 @@ function ProductPanel({
                     } as CSSProperties)
                   : undefined
               }
-              className={cn("relative min-h-0 space-y-2.5 px-1 py-1 lg:scroll-fade-y lg:h-full lg:overflow-y-auto lg:px-1.5 lg:pr-2 lg:sidebar-scroll", isMobile && "!h-full !overflow-y-auto overscroll-y-contain touch-pan-y [-webkit-overflow-scrolling:touch] !px-0 !space-y-1.5 !pb-6")}
+              className={cn("relative min-h-0 space-y-2.5 px-1 py-1 lg:h-full lg:overflow-y-auto lg:px-1.5 lg:pr-2 lg:sidebar-scroll", !isMobile && "scroll-fade-y", isMobile && "!h-full !overflow-y-auto overscroll-y-contain touch-pan-y [-webkit-overflow-scrolling:touch] !px-0 !space-y-1.5 !pb-6")}
             >
               {currentProducts.map((product, index) => (
                 <div key={`${loadedProductKey || activeCategory?.id || "list"}-${product.id}`} data-wheel-item={product.id} className="catalog-wheel-item">

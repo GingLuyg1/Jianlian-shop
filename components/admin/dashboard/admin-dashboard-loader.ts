@@ -85,7 +85,6 @@ export async function loadDashboardData(sinceDate?: Date, options?: { skipReadin
           reconciliations: { data: Array<Record<string, unknown>> | null; error: unknown };
           deliveries: { data: Array<Record<string, unknown>> | null; error: unknown };
           visits: { data: Array<{ visit_date: string; visitor_key?: string | null; page_path?: string | null }> | null; error: unknown };
-          bookmarks?: { data: Array<{ visit_date: string; visitor_key?: string | null }> | null; error: unknown };
           orderItems: { data: Array<Record<string, unknown>> | null; error: unknown };
           recentRecharges: { data: DashboardRecharge[] | null; error: unknown };
           truncated?: boolean;
@@ -127,7 +126,6 @@ export async function loadDashboardData(sinceDate?: Date, options?: { skipReadin
   const reconciliationResult = series ? { status: "fulfilled" as const, value: series.reconciliations } : { status: "rejected" as const, reason: new Error("series failed") };
   const deliveriesResult = series ? { status: "fulfilled" as const, value: series.deliveries } : { status: "rejected" as const, reason: new Error("series failed") };
   const visitsResult = series ? { status: "fulfilled" as const, value: series.visits } : { status: "rejected" as const, reason: new Error("series failed") };
-  const bookmarksResult = series?.bookmarks ? { status: "fulfilled" as const, value: series.bookmarks } : { status: "rejected" as const, reason: new Error("series failed") };
   const orderItemsResult = series ? { status: "fulfilled" as const, value: series.orderItems } : { status: "rejected" as const, reason: new Error("series failed") };
   const recentRechargesResult = series ? { status: "fulfilled" as const, value: series.recentRecharges } : { status: "rejected" as const, reason: new Error("series failed") };
 
@@ -465,10 +463,6 @@ export async function loadDashboardData(sinceDate?: Date, options?: { skipReadin
       orders,
       recharges,
       visits,
-      bookmarks:
-        bookmarksResult.status === "fulfilled" && !bookmarksResult.value.error
-          ? ((bookmarksResult.value.data ?? []) as Array<{ visit_date: string; visitor_key?: string | null }>)
-          : null,
       users,
       sessions,
       channelConfigs: channels,

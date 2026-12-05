@@ -128,7 +128,6 @@ export type DashboardData = {
     orders: DashboardOrder[] | null;
     recharges: DashboardRecharge[] | null;
     visits: Array<{ visit_date: string; visitor_key?: string | null; page_path?: string | null }> | null;
-    bookmarks: Array<{ visit_date: string; visitor_key?: string | null }> | null;
     users: Array<{ id: string; role?: string | null; created_at?: string | null }> | null;
     sessions: Array<Record<string, unknown>> | null;
     channelConfigs: ReturnType<typeof normalizeDashboardPaymentChannel>[] | null;
@@ -352,8 +351,6 @@ export type DashboardFastSummary = {
     yesterdayPv: number;
     newUsers: number;
     yesterdayNewUsers: number;
-    bookmarks?: number;
-    totalBookmarks?: number;
   };
   todos: {
     pendingOrders: number;

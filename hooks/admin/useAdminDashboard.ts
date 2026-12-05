@@ -274,34 +274,6 @@ export function useAdminDashboard() {
   const rangeRecharge = activeRechargeValue ?? 0;
   const rangeOrders = activeOrderValue ?? 0;
 
-  const { rangeBookmarks, totalBookmarks } = useMemo(() => {
-    const rows = data?.rawSeries?.bookmarks;
-    if (!rows) {
-      return {
-        rangeBookmarks:
-          dateFilter.preset === "today" ? (fastSummary?.today?.bookmarks ?? 0) : 0,
-        totalBookmarks: fastSummary?.today?.totalBookmarks ?? 0,
-      };
-    }
-    const rangeSet = new Set<string>();
-    const totalSet = new Set<string>();
-    let rangeFallback = 0;
-    let totalFallback = 0;
-    for (const row of rows) {
-      const key = typeof row.visitor_key === "string" ? row.visitor_key.trim() : "";
-      if (key) totalSet.add(key);
-      else totalFallback += 1;
-      if (inDateFilterRange(row.visit_date)) {
-        if (key) rangeSet.add(key);
-        else rangeFallback += 1;
-      }
-    }
-    return {
-      rangeBookmarks: rangeSet.size + rangeFallback,
-      totalBookmarks: totalSet.size + totalFallback,
-    };
-  }, [data?.rawSeries?.bookmarks, dateFilter.preset, fastSummary?.today?.bookmarks, fastSummary?.today?.totalBookmarks, inDateFilterRange]);
-
   const filteredChannels = useMemo<ChannelStat[]>(() => {
     if (!data) return [];
     const configs = data.rawSeries.channelConfigs;
@@ -710,8 +682,6 @@ export function useAdminDashboard() {
     rangeGmv,
     rangeRecharge,
     rangeOrders,
-    rangeBookmarks,
-    totalBookmarks,
     filteredChannels,
     allSortedProductRows,
     totalProductPages,
