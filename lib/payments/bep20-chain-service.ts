@@ -12,6 +12,7 @@ import {
   shouldPrefillBep20TxHash,
 } from "@/lib/payments/bep20-chain-logic.mjs";
 import { deliverDigitalOrder, getDeliveryErrorMessage } from "@/lib/delivery/delivery-service";
+import { notifyTelegramPaymentSuccessByBusiness } from "@/lib/notifications/telegram";
 import { completePayment } from "@/lib/payments/complete-payment-service";
 import { createPaymentExpiryWindow } from "@/lib/payments/payment-expiry.mjs";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -896,15 +897,30 @@ async function verifyBep20TxHashForOrder(input: {
       updated = await getChainSessionById(service, session.id);
     } else {
       overpaymentCredit = settlement.overpaymentCredit;
+      let deliveryErrorMsg: string | null = null;
       try {
         await deliverDigitalOrder(service, settlement.businessId, "callback");
       } catch (deliveryError) {
         const deliveryMessage = getDeliveryErrorMessage(deliveryError, "自动发货失败，等待安全重试");
+        deliveryErrorMsg = deliveryMessage;
         await service
           .from("payment_sessions")
           .update({ last_error: deliveryMessage })
           .eq("id", session.payment_session_id);
       }
+      void notifyTelegramPaymentSuccessByBusiness(
+        {
+          businessType: "order",
+          businessId: settlement.businessId,
+          businessNo: order.order_no,
+          amount: transfer.normalizedAmount,
+          currency: "USDT",
+          paymentMethod: "usdt_bep20",
+          source: "bep20_overpayment_settlement",
+          deliveryError: deliveryErrorMsg,
+        },
+        service
+      ).catch(() => undefined);
       // A post-settlement read failure must never downgrade a paid and credited session.
       updated = await getChainSessionById(service, session.id);
     }

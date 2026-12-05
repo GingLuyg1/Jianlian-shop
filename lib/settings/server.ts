@@ -2,6 +2,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { normalizeHomeHeroCarouselConfig } from "@/lib/home-hero-carousel";
 import {
+  isValidTelegramChatId,
+  isValidTelegramChatIdList,
+  normalizeTelegramChatId,
+  parseTelegramChatIdList,
+} from "@/lib/notifications/telegram-core.mjs";
+import {
   DEFAULT_ADMIN_SETTINGS,
   DEFAULT_PUBLIC_SETTINGS,
   SITE_SETTING_DEFINITIONS,
@@ -157,6 +163,28 @@ export function validateSettingsPatch(values: Partial<AdminSiteSettings>) {
   }
   if ("home_hero_carousel_config" in normalized) {
     normalized.home_hero_carousel_config = normalizeHomeHeroCarouselConfig(normalized.home_hero_carousel_config);
+  }
+  if ("telegram_chat_id" in normalized) {
+    const rawChatId = String(normalized.telegram_chat_id ?? "").trim();
+    const chatId = normalizeTelegramChatId(rawChatId);
+    if (!isValidTelegramChatId(chatId)) {
+      return { ok: false as const, error: "Telegram Chat ID 格式不正确（请填写数字 ID、@公开群/频道名，或 https://t.me/公开名；私密群邀请链接需改填 -100 开头的数字 ID）" };
+    }
+    normalized.telegram_chat_id = chatId;
+  }
+  if ("telegram_broadcast_chat_ids" in normalized) {
+    const rawBroadcast = String(normalized.telegram_broadcast_chat_ids ?? "").trim();
+    if (!isValidTelegramChatIdList(rawBroadcast)) {
+      return { ok: false as const, error: "客户群组/频道广播 ID 列表格式不正确（请用逗号或换行分隔多个 -100... 数字 ID 或 @公开群/频道名）" };
+    }
+    normalized.telegram_broadcast_chat_ids = parseTelegramChatIdList(rawBroadcast).join(", ");
+  }
+  if ("telegram_low_stock_threshold" in normalized) {
+    const threshold = Number(normalized.telegram_low_stock_threshold);
+    if (!Number.isFinite(threshold) || threshold < 0 || threshold > 9999) {
+      return { ok: false as const, error: "Telegram 库存不足告警阈值必须在 0 到 9999 之间" };
+    }
+    normalized.telegram_low_stock_threshold = Math.floor(threshold);
   }
 
   if ("maintenance_enabled" in normalized) {

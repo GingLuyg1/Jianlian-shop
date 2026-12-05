@@ -1,0 +1,282 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import {
+  escapeTelegramHtml,
+  formatTelegramNotificationMessage,
+  isValidTelegramChatId,
+  isValidTelegramChatIdList,
+  normalizeTelegramChatId,
+  parseTelegramChatIdList,
+  redactTelegramError,
+  resolveTelegramNotificationConfig,
+  sanitizeTelegramCustomerEmail,
+  sendTelegramHtmlMessage,
+} from "../../lib/notifications/telegram-core.mjs";
+
+function readSource(relPath) {
+  return readFileSync(join(process.cwd(), relPath), "utf8");
+}
+
+test("sanitizeTelegramCustomerEmail blocks synthetic guest emails", () => {
+  assert.equal(sanitizeTelegramCustomerEmail("guest_0123456789abcdef@guest.jianlian.shop"), "游客/未登记邮箱");
+  assert.equal(sanitizeTelegramCustomerEmail("foo@guest.jianlian.shop"), "游客/未登记邮箱");
+  assert.equal(sanitizeTelegramCustomerEmail("buyer@example.com"), "buyer@example.com");
+  assert.equal(sanitizeTelegramCustomerEmail(""), "游客/未登记邮箱");
+});
+
+test("isValidTelegramChatId and normalizeTelegramChatId handle numeric IDs, @handles, and public t.me links", () => {
+  assert.equal(normalizeTelegramChatId("https://t.me/Jianlianshop"), "@Jianlianshop");
+  assert.equal(normalizeTelegramChatId("t.me/Jianlianshop/"), "@Jianlianshop");
+  assert.equal(normalizeTelegramChatId(" -1001234567890 "), "-1001234567890");
+  assert.equal(isValidTelegramChatId(""), true);
+  assert.equal(isValidTelegramChatId("123456789"), true);
+  assert.equal(isValidTelegramChatId("-1001234567890"), true);
+  assert.equal(isValidTelegramChatId("@jianlian_alerts"), true);
+  assert.equal(isValidTelegramChatId("https://t.me/Jianlianshop"), true);
+  assert.equal(isValidTelegramChatId("https://t.me/+privateInviteHash"), false);
+  assert.equal(isValidTelegramChatId("not-valid chat"), false);
+  assert.equal(isValidTelegramChatId("123"), false);
+  assert.deepEqual(
+    parseTelegramChatIdList("-1005711044159, https://t.me/Jianlianshop\n@Jianlianshop"),
+    ["-1005711044159", "@Jianlianshop"]
+  );
+  assert.equal(isValidTelegramChatIdList("-1005711044159, @Jianlianshop"), true);
+  assert.equal(isValidTelegramChatIdList("-1005711044159, https://t.me/+privateInvite"), false);
+});
+
+test("resolveTelegramNotificationConfig enforces env-only secrets and DB-first operational switches", () => {
+  const cfg = resolveTelegramNotificationConfig({
+    settings: {
+      telegram_notifications_enabled: true,
+      telegram_chat_id: "-100999888777",
+      telegram_low_stock_threshold: 8,
+      telegram_notify_new_order: true,
+      telegram_notify_low_stock: false,
+      telegram_bot_token: "SHOULD_BE_IGNORED",
+    },
+    env: {
+      TELEGRAM_BOT_TOKEN: "123456:ENV_ONLY_TOKEN",
+      TELEGRAM_ADMIN_CHAT_ID: "111222333",
+    },
+  });
+
+  assert.equal(cfg.enabled, true);
+  assert.equal(cfg.botToken, "123456:ENV_ONLY_TOKEN");
+  assert.equal(cfg.chatId, "-100999888777");
+  assert.equal(cfg.lowStockThreshold, 8);
+  assert.equal(cfg.events.new_order, true);
+  assert.equal(cfg.events.low_stock, false);
+  assert.equal(cfg.events.payment_success, true);
+  assert.equal(cfg.transportMode, "direct");
+});
+
+test("formatTelegramNotificationMessage formats all 5 business events with HTML escaping and guest isolation", () => {
+  const orderMsg = formatTelegramNotificationMessage({
+    type: "new_order",
+    siteName: "Jianlian",
+    orderNo: "JL202612040001",
+    productName: "ChatGPT <Plus>",
+    skuTitle: "月卡 & 独享",
+    quantity: 2,
+    amount: 99.5,
+    currency: "CNY",
+    paymentMethod: "usdt_bep20",
+    customerEmail: "guest_a1b2c3d4e5f60708@guest.jianlian.shop",
+  });
+  assert.match(orderMsg, /新订单提醒/);
+  assert.match(orderMsg, /JL202612040001/);
+  assert.match(orderMsg, /ChatGPT &lt;Plus&gt; \/ 月卡 &amp; 独享/);
+  assert.doesNotMatch(orderMsg, /guest\.jianlian\.shop/i);
+
+  const payMsg = formatTelegramNotificationMessage({
+    type: "payment_success",
+    businessType: "order",
+    businessNo: "JL202612040001",
+    amount: 15.25,
+    currency: "USDT",
+    paymentMethod: "usdt_trc20",
+    source: "callback",
+  });
+  assert.match(payMsg, /支付成功/);
+  assert.match(payMsg, /15\.25 USDT/);
+
+  const stockMsg = formatTelegramNotificationMessage({
+    type: "low_stock",
+    productName: "Apple ID 美区",
+    skuTitle: "标准版",
+    remainingStock: 2,
+    threshold: 5,
+    orderNo: "JL202612040001",
+  });
+  assert.match(stockMsg, /库存不足告警/);
+  assert.match(stockMsg, /剩余可用库存：<b>2<\/b>/);
+
+  const ticketMsg = formatTelegramNotificationMessage({
+    type: "new_ticket",
+    ticketId: "TK-20261204-001",
+    title: "卡密无法兑换",
+    ticketType: "order",
+    priority: "urgent",
+    orderNo: "JL202612040001",
+    customerEmail: "user@example.com",
+    description: "兑换提示已使用，请协助排查",
+  });
+  assert.match(ticketMsg, /新工单提醒/);
+  assert.match(ticketMsg, /TK-20261204-001/);
+  assert.match(ticketMsg, /紧急/);
+
+  const refundMsg = formatTelegramNotificationMessage({
+    type: "refund",
+    refundNo: "RF-20261204-001",
+    orderNo: "JL202612040001",
+    actionLabel: "管理员直退（全额退款）",
+    amount: 99.5,
+    currency: "CNY",
+    refundMethod: "balance",
+    reason: "库存异常协商退款",
+  });
+  assert.match(refundMsg, /退款动态通知/);
+  assert.match(refundMsg, /RF-20261204-001/);
+
+  const adminAlertMsg = formatTelegramNotificationMessage({
+    type: "admin_alert",
+    severity: "critical",
+    category: "支付安全高危告警",
+    title: "自动发货熔断触发",
+    summary: "1 小时法币自动发货激增，已临时暂停自动发卡",
+    details: [{ label: "触发订单", value: "JL202612040001" }],
+    actionHint: "请登录后台核对",
+  });
+  assert.match(adminAlertMsg, /自动发货熔断触发/);
+  assert.match(adminAlertMsg, /支付安全高危告警/);
+
+  const broadcastMsg = formatTelegramNotificationMessage({
+    type: "announcement_broadcast",
+    siteName: "Jianlian",
+    title: "春节维护通知",
+    content: "今晚 23:00 例行升级，预计 10 分钟。",
+    announcementType: "important",
+    siteUrl: "https://www.jianlian.shop",
+  });
+  assert.match(broadcastMsg, /春节维护通知/);
+  assert.match(broadcastMsg, /https:\/\/www\.jianlian\.shop/);
+});
+
+test("sendTelegramHtmlMessage supports direct and relay modes and redacts bot token from errors", async () => {
+  const token = "999999:SECRET_TEST_TOKEN_ABC";
+  assert.equal(
+    redactTelegramError(new Error(`failed calling https://api.telegram.org/bot${token}/sendMessage`), token),
+    "failed calling https://api.telegram.org/bot<redacted>/sendMessage"
+  );
+
+  const directCalls = [];
+  const directRes = await sendTelegramHtmlMessage({
+    botToken: token,
+    chatId: "-1001234567890",
+    html: escapeTelegramHtml("hello <world>"),
+    fetchImpl: async (url, init) => {
+      directCalls.push({ url: String(url), body: JSON.parse(String(init?.body ?? "{}")) });
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    },
+  });
+  assert.equal(directRes.ok, true);
+  assert.equal(directRes.mode, "direct");
+  assert.equal(directCalls.length, 1);
+  assert.equal(directCalls[0].body.chat_id, "-1001234567890");
+
+  const relayCalls = [];
+  const relayRes = await sendTelegramHtmlMessage({
+    chatId: "-1001234567890",
+    html: "<b>relay</b>",
+    relayUrl: "http://127.0.0.1:8788",
+    relaySecret: "my-relay-secret",
+    fetchImpl: async (url, init) => {
+      relayCalls.push({ url: String(url), headers: init?.headers });
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    },
+  });
+  assert.equal(relayRes.ok, true);
+  assert.equal(relayRes.mode, "relay");
+  assert.equal(relayCalls[0].url, "http://127.0.0.1:8788/notify");
+});
+
+test("A-Bridge-B full-stack contract: all 5 events wired, private settings enforced, no hardcoded bot token", () => {
+  const settingsTypes = readSource("lib/settings/types.ts");
+  for (const key of [
+    "telegram_notifications_enabled",
+    "telegram_chat_id",
+    "telegram_low_stock_threshold",
+    "telegram_notify_new_order",
+    "telegram_notify_payment_success",
+    "telegram_notify_low_stock",
+    "telegram_notify_new_ticket",
+    "telegram_notify_refund",
+    "telegram_notify_admin_alerts",
+    "telegram_broadcast_chat_ids",
+    "telegram_broadcast_announcements",
+  ]) {
+    assert.match(settingsTypes, new RegExp(`${key}:\\s*\\{[^}]*group:\\s*"security"[^}]*isPublic:\\s*false`));
+  }
+  // Ensure no telegram notification setting leaked into PublicSiteSettings
+  const publicSettingsBlock = settingsTypes.slice(
+    settingsTypes.indexOf("export type PublicSiteSettings = {"),
+    settingsTypes.indexOf("export type PublicSettingsResponse")
+  );
+  assert.doesNotMatch(publicSettingsBlock, /telegram_notifications_enabled|telegram_chat_id/);
+
+  // Verify all 5 business event triggers
+  assert.match(readSource("app/api/orders/route.ts"), /notifyTelegramNewOrder/);
+  assert.match(readSource("lib/payments/complete-payment-service.ts"), /notifyTelegramPaymentSuccessByBusiness/);
+  assert.match(readSource("lib/orders/balance-payment-service.ts"), /notifyTelegramPaymentSuccessByBusiness/);
+  assert.match(readSource("lib/payments/bep20-chain-service.ts"), /notifyTelegramPaymentSuccessByBusiness/);
+  assert.match(readSource("lib/delivery/delivery-service.ts"), /checkAndNotifyTelegramLowStockForOrder/);
+  assert.match(readSource("app/api/tickets/route.ts"), /notifyTelegramNewTicket/);
+  assert.match(readSource("app/api/admin/orders/[orderId]/refund/route.ts"), /notifyTelegramRefund/);
+  assert.match(readSource("app/api/admin/refunds/[refundId]/route.ts"), /notifyTelegramRefund/);
+
+  // Verify all previous admin email alerts have been switched to Telegram Bot
+  const payAlertSrc = readSource("lib/security/payment-security-alert.ts");
+  assert.match(payAlertSrc, /notifyTelegramAdminAlert/);
+  assert.doesNotMatch(payAlertSrc, /sendEmail/);
+
+  const supplierAlertSrc = readSource("lib/providers/core/supplier-balance-alert.ts");
+  assert.match(supplierAlertSrc, /notifyTelegramAdminAlert/);
+  assert.doesNotMatch(supplierAlertSrc, /sendEmail/);
+
+  const bitrefillCostSrc = readSource("lib/providers/bitrefill/cost-sync-service.ts");
+  assert.match(bitrefillCostSrc, /notifyTelegramAdminAlert/);
+  assert.doesNotMatch(bitrefillCostSrc, /sendEmail/);
+
+  const didipifaSyncSrc = readSource("scripts/ops/sync-didipifa-stock-snapshots.mjs");
+  assert.match(didipifaSyncSrc, /sendTelegramHtmlMessage/);
+  assert.doesNotMatch(didipifaSyncSrc, /api\.resend\.com/);
+
+  assert.match(readSource("scripts/ops/bep20-underpayment-email-alert.mjs"), /sendTelegramHtmlMessage/);
+  assert.match(readSource("scripts/ops/recharge-order-scan-monitor-production.mjs"), /createMonitorTelegramSender/);
+  assert.match(readSource("app/api/admin/announcements/route.ts"), /broadcastTelegramAnnouncement/);
+  assert.match(readSource("app/api/admin/settings/route.ts"), /broadcastTelegramAnnouncement/);
+
+  // Verify admin test route requires super admin + rate limit + audit log
+  const testRoute = readSource("app/api/admin/notifications/telegram-test/route.ts");
+  assert.match(testRoute, /getServerSuperAdminContext\(\)/);
+  assert.match(testRoute, /checkRateLimit\("admin_write"/);
+  assert.match(testRoute, /writeAdminAuditLog/);
+
+  // Ensure no real Telegram bot token pattern is committed in any new files
+  const tokenRegex = /\b\d{8,12}:AA[A-Za-z0-9_-]{25,}\b/;
+  for (const filePath of [
+    "lib/notifications/telegram-core.mjs",
+    "lib/notifications/telegram.ts",
+    "components/admin/settings/AdminTelegramSettings.tsx",
+    "infra/telegram-bot/src/bot.mjs",
+    "infra/telegram-bot/src/server.mjs",
+    "infra/telegram-bot/src/ai-chat.mjs",
+    "infra/telegram-bot/.env.example",
+    ".env.example",
+  ]) {
+    assert.doesNotMatch(readSource(filePath), tokenRegex, `Found raw Telegram token in ${filePath}`);
+  }
+});

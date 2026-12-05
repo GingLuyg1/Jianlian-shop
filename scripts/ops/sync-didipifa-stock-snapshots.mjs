@@ -15,6 +15,11 @@ import {
   shouldTriggerLowBalanceAlert,
   toPositiveNumber,
 } from "../../lib/providers/didipifa/plan-c-policy.mjs";
+import {
+  formatTelegramNotificationMessage,
+  normalizeTelegramChatId,
+  sendTelegramHtmlMessage,
+} from "../../lib/notifications/telegram-core.mjs";
 
 function loadEnvFile(filePath) {
   if (!fs.existsSync(filePath)) return {};
@@ -50,9 +55,11 @@ const SUPABASE_KEY =
 const DIDIPIFA_API_TOKEN = (env.DIDIPIFA_API_TOKEN || "").trim();
 const DIDIPIFA_API_BASE_URL = (env.DIDIPIFA_API_BASE_URL || "https://didipifa.net/api/v1").replace(/\/+$/, "");
 const KUAJINGZY_API_KEY = (env.KUAJINGZY_API_KEY || "").trim();
-const RESEND_API_KEY = (env.RESEND_API_KEY || "").trim();
-const EMAIL_FROM = (env.EMAIL_FROM || "Jianlian Shop <no-reply@jianlian.shop>").trim();
-const ALERT_RECIPIENT = (env.SUPPLIER_BALANCE_ALERT_EMAIL || "Gac000189@gmail.com").trim();
+const TELEGRAM_BOT_TOKEN = (env.TELEGRAM_BOT_TOKEN || "").trim();
+const TELEGRAM_ADMIN_CHAT_ID = normalizeTelegramChatId(env.TELEGRAM_ADMIN_CHAT_ID || "");
+const TELEGRAM_API_BASE_URL = (env.TELEGRAM_API_BASE_URL || "").trim();
+const TELEGRAM_BOT_RELAY_URL = (env.TELEGRAM_BOT_RELAY_URL || "").trim();
+const TELEGRAM_BOT_RELAY_SECRET = (env.TELEGRAM_BOT_RELAY_SECRET || "").trim();
 const LOW_BALANCE_THRESHOLD =
   Number(env.DIDIPIFA_LOW_BALANCE_THRESHOLD_CNY) || DEFAULT_DIDIPIFA_LOW_BALANCE_THRESHOLD_CNY;
 const ALERT_COOLDOWN_MS = 2 * 60 * 60 * 1000; // 2 hours
@@ -215,63 +222,43 @@ async function maybeSendLowBalanceEmail(account) {
     // ignore corrupt cooldown state
   }
 
-  if (!RESEND_API_KEY) {
-    return { alerted: false, reason: "RESEND_NOT_CONFIGURED" };
+  if (!TELEGRAM_ADMIN_CHAT_ID || (!TELEGRAM_BOT_TOKEN && !TELEGRAM_BOT_RELAY_URL)) {
+    return { alerted: false, reason: "TELEGRAM_NOT_CONFIGURED" };
   }
 
-  const timeDisplay = new Date(now).toLocaleString("zh-CN", {
-    timeZone: "Asia/Shanghai",
-    hour12: false,
+  const html = formatTelegramNotificationMessage({
+    type: "admin_alert",
+    severity: "warning",
+    category: "滴滴批发网余额预警",
+    title: `滴滴批发网余额低于 ¥${LOW_BALANCE_THRESHOLD}（当前 ¥${account.balance.toFixed(2)}）`,
+    summary: `系统巡检检测到 滴滴批发网（didipifa）当前可用余额已低于预警阈值 ¥${LOW_BALANCE_THRESHOLD}，请及时充值以避免影响自动采购发货。`,
+    details: [
+      { label: "上游账号", value: account.username },
+      { label: "当前余额", value: `¥${account.balance.toFixed(2)} ${account.currency}` },
+      { label: "预警阈值", value: `¥${LOW_BALANCE_THRESHOLD} ${account.currency}` },
+    ],
+    actionHint: "请及时前往滴滴批发网充值，以免影响自动发货。",
+    timestamp: new Date(now),
   });
-  const subject = `【Jianlian Shop 余额预警】滴滴批发网余额低于 ¥${LOW_BALANCE_THRESHOLD}（当前 ¥${account.balance.toFixed(2)}）`;
-  const html = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #f0e4d7; border-radius: 14px; background: #fffcf8; color: #1f2329;">
-      <h2 style="margin: 0 0 12px; font-size: 18px; color: #c2571a;">⚠️ 滴滴批发网账户余额预警</h2>
-      <p style="margin: 0 0 16px; font-size: 14px; line-height: 1.6; color: #4e5969;">
-        系统巡检检测到 <strong>滴滴批发网（didipifa）</strong> 当前可用余额已低于预警阈值 <strong>¥${LOW_BALANCE_THRESHOLD}</strong>，请及时充值以避免影响自动采购发货。
-      </p>
-      <div style="background: #ffffff; border: 1px solid #f2e8dc; border-radius: 10px; padding: 14px 16px; font-size: 13px; line-height: 1.8;">
-        <div><strong>上游账号：</strong>${account.username}</div>
-        <div><strong>当前余额：</strong><span style="color: #d93026; font-weight: 600;">¥${account.balance.toFixed(2)} ${account.currency}</span></div>
-        <div><strong>预警阈值：</strong>¥${LOW_BALANCE_THRESHOLD} ${account.currency}</div>
-        <div><strong>检测时间：</strong>${timeDisplay} (北京时间)</div>
-      </div>
-    </div>
-  `;
-  const text = [
-    subject,
-    `上游账号：${account.username}`,
-    `当前余额：¥${account.balance.toFixed(2)} ${account.currency}`,
-    `预警阈值：¥${LOW_BALANCE_THRESHOLD} ${account.currency}`,
-    `检测时间：${timeDisplay} (北京时间)`,
-    `请及时前往滴滴批发网充值，以免影响自动发货。`,
-  ].join("\n");
 
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${RESEND_API_KEY}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      from: EMAIL_FROM,
-      to: [ALERT_RECIPIENT],
-      subject,
-      html,
-      text,
-    }),
+  const sent = await sendTelegramHtmlMessage({
+    botToken: TELEGRAM_BOT_TOKEN,
+    chatId: TELEGRAM_ADMIN_CHAT_ID,
+    html,
+    apiBaseUrl: TELEGRAM_API_BASE_URL,
+    relayUrl: TELEGRAM_BOT_RELAY_URL,
+    relaySecret: TELEGRAM_BOT_RELAY_SECRET,
   });
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    console.error("[didipifa-sync] Resend alert failed:", res.status, errText.slice(0, 200));
-    return { alerted: false, reason: `RESEND_HTTP_${res.status}` };
+  if (!sent.ok) {
+    console.error("[didipifa-sync] Telegram alert failed:", sent.error || "unknown");
+    return { alerted: false, reason: `TELEGRAM_SEND_FAILED` };
   }
   try {
     fs.writeFileSync(ALERT_STATE_FILE, JSON.stringify({ lastSentAt: now, balance: account.balance }));
   } catch {
     // non-fatal
   }
-  return { alerted: true, reason: "SENT" };
+  return { alerted: true, reason: "SENT_TELEGRAM" };
 }
 
 async function main() {

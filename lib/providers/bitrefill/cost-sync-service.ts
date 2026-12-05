@@ -1,16 +1,13 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { sendEmail } from "@/lib/email/provider";
+import { notifyTelegramAdminAlert } from "@/lib/notifications/telegram";
 import {
   createBitrefillLiveClient,
   resolveBitrefillPackageUsdCost,
 } from "./live-client.mjs";
 import { loadLatestRechargeDailyRate } from "@/lib/payments/recharge-rate-service";
 
-const ALERT_RECIPIENT =
-  process.env.SUPPLIER_BALANCE_ALERT_EMAIL ||
-  ["Gac000189", "gmail.com"].join("@");
 const ALERT_COOLDOWN_MS = 30 * 60 * 1000;
 const SIM_SERVICE_CATEGORY_ID = "94319387-0291-4e58-b9fd-e25fbdfbfaf1";
 const lastCostAlertAt = new Map<string, number>();
@@ -96,68 +93,26 @@ export async function notifyBitrefillCostAnomaly(input: {
     if (now - prev < ALERT_COOLDOWN_MS) return false;
     lastCostAlertAt.set(key, now);
 
-    const timeDisplay = new Date(now).toLocaleString("zh-CN", {
-      timeZone: "Asia/Shanghai",
-      hour12: false,
-    });
-    const rowsHtml = input.anomalies
-      .slice(0, 25)
-      .map(
-        (item) =>
-          `<tr>
-            <td style="padding:6px 8px;border-bottom:1px solid #f0e4d7;">${escapeHtml(item.skuTitle)}</td>
-            <td style="padding:6px 8px;border-bottom:1px solid #f0e4d7;"><code>${escapeHtml(item.kind)}</code></td>
-            <td style="padding:6px 8px;border-bottom:1px solid #f0e4d7;">${item.liveUsdCost != null ? `$${item.liveUsdCost.toFixed(2)}` : "—"} / 上限 ${item.currentMaxUnitCostUsd != null ? `$${item.currentMaxUnitCostUsd.toFixed(2)}` : "未设"}</td>
-            <td style="padding:6px 8px;border-bottom:1px solid #f0e4d7;">¥${item.currentRetailCny.toFixed(2)}</td>
-          </tr>`
-      )
-      .join("");
+    const details = input.anomalies.slice(0, 15).map((item) => ({
+      label: item.skuTitle,
+      value: `[${item.kind}] 成本 ${item.liveUsdCost != null ? `$${item.liveUsdCost.toFixed(2)}` : "N/A"} / 上限 ${item.currentMaxUnitCostUsd != null ? `$${item.currentMaxUnitCostUsd.toFixed(2)}` : "未设"} / 售价 ¥${item.currentRetailCny.toFixed(2)}`,
+    }));
+    if (input.anomalies.length > 15) {
+      details.push({ label: "其余异常", value: `另有 ${input.anomalies.length - 15} 项未展开，请在后台查看` });
+    }
 
-    const subject = `【Jianlian Shop 成本风控告警】Bitrefill 发现 ${input.anomalies.length} 项成本/汇率异常`;
-    const html = `
-      <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:660px;margin:0 auto;padding:24px;border:1px solid #f0e4d7;border-radius:14px;background:#fffcf8;color:#1f2329;">
-        <h2 style="margin:0 0 12px;font-size:18px;color:#c2571a;">⚠️ Bitrefill 实时汇率 / 成本风控告警</h2>
-        <p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#4e5969;">
-          触发原因：<strong>${escapeHtml(input.reason)}</strong>${input.usdCnyRate ? ` · 参考汇率：1 USD = ¥${input.usdCnyRate.toFixed(2)}` : ""}${input.orderId ? ` · 订单：<code>${escapeHtml(input.orderId)}</code>` : ""}
-        </p>
-        <table style="width:100%;border-collapse:collapse;background:#fff;border:1px solid #f2e8dc;font-size:12px;">
-          <thead>
-            <tr style="background:#fff5eb;text-align:left;">
-              <th style="padding:8px;">SKU</th>
-              <th style="padding:8px;">异常类型</th>
-              <th style="padding:8px;">实时成本 / 风控上限</th>
-              <th style="padding:8px;">当前售价</th>
-            </tr>
-          </thead>
-          <tbody>${rowsHtml}</tbody>
-        </table>
-        <p style="margin:14px 0 0;font-size:12px;color:#86909c;">
-          检测时间：${timeDisplay}（北京时间）。可在后台「供应商管理 → Bitrefill」一键同步最新成本上限与售价，防止自动发卡被 <code>supplier_max_unit_cost</code> 拦截。
-        </p>
-      </div>
-    `;
-    const text = [
-      subject,
-      `触发原因：${input.reason}`,
-      ...input.anomalies.slice(0, 25).map(
-        (item) => `- ${item.skuTitle} [${item.kind}] liveUsd=${item.liveUsdCost ?? "N/A"} capUsd=${item.currentMaxUnitCostUsd ?? "N/A"} retailCny=¥${item.currentRetailCny.toFixed(2)} (${item.detail})`
-      ),
-      `检测时间：${timeDisplay}`,
-    ].join("\n");
-
-    await sendEmail({
-      to: ALERT_RECIPIENT,
-      subject,
-      html,
-      text,
-      templateCode: "admin_system_alert",
-      businessType: "admin",
-      businessId: input.orderId ?? null,
-      idempotencyKey: `bitrefill-cost-alert:${Math.floor(now / ALERT_COOLDOWN_MS)}:${input.anomalies.length}`,
+    const res = await notifyTelegramAdminAlert({
+      severity: "warning",
+      category: "Bitrefill 成本风控",
+      title: `Bitrefill 发现 ${input.anomalies.length} 项成本/汇率异常`,
+      summary: `触发原因：${input.reason}${input.usdCnyRate ? ` · 参考汇率 1 USD = ¥${input.usdCnyRate.toFixed(2)}` : ""}${input.orderId ? ` · 订单 ${input.orderId}` : ""}`,
+      details,
+      actionHint: "请在后台「供应商管理 → Bitrefill」一键同步最新成本上限与售价。",
+      timestamp: new Date(now),
     });
-    return true;
+    return res.ok;
   } catch (err) {
-    console.error("[BitrefillCostSync] alert email failed", err);
+    console.error("[BitrefillCostSync] Telegram alert failed", err);
     return false;
   }
 }
@@ -173,67 +128,28 @@ export async function notifyBitrefillPriceSyncSummary(input: {
   if (!input.adjustments.length) return false;
   try {
     const now = Date.now();
-    const timeDisplay = new Date(now).toLocaleString("zh-CN", {
-      timeZone: "Asia/Shanghai",
-      hour12: false,
+    const details = input.adjustments.slice(0, 15).map((item) => {
+      const direction = item.nextRetailCny > item.previousRetailCny ? "↑" : "↓";
+      return {
+        label: item.skuTitle,
+        value: `¥${item.previousRetailCny.toFixed(2)} → ¥${item.nextRetailCny.toFixed(2)} (${direction}${Math.abs(item.driftPercent).toFixed(1)}%, $${item.liveUsdCost.toFixed(2)})`,
+      };
     });
-    const rowsHtml = input.adjustments
-      .slice(0, 40)
-      .map((item) => {
-        const direction = item.nextRetailCny > item.previousRetailCny ? "↑ 上浮" : "↓ 下调";
-        const color = item.nextRetailCny > item.previousRetailCny ? "#c2571a" : "#15803d";
-        return `<tr>
-          <td style="padding:6px 8px;border-bottom:1px solid #f0e4d7;">${escapeHtml(item.skuTitle)}</td>
-          <td style="padding:6px 8px;border-bottom:1px solid #f0e4d7;">$${item.liveUsdCost.toFixed(2)}</td>
-          <td style="padding:6px 8px;border-bottom:1px solid #f0e4d7;">¥${item.previousRetailCny.toFixed(2)} → <strong style="color:${color};">¥${item.nextRetailCny.toFixed(2)}</strong></td>
-          <td style="padding:6px 8px;border-bottom:1px solid #f0e4d7;color:${color};">${direction} ${Math.abs(item.driftPercent).toFixed(1)}%</td>
-        </tr>`;
-      })
-      .join("");
+    if (input.adjustments.length > 15) {
+      details.push({ label: "其余调价", value: `另有 ${input.adjustments.length - 15} 个 SKU 已同步` });
+    }
 
-    const subject = `【Jianlian Shop 售价联动简报】Bitrefill 本次自动联动调价 ${input.adjustments.length} 个 SKU`;
-    const html = `
-      <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:680px;margin:0 auto;padding:24px;border:1px solid #e7edf5;border-radius:14px;background:#fafcff;color:#1f2329;">
-        <h2 style="margin:0 0 12px;font-size:18px;color:#0f4c81;">Bitrefill 价格自动联动调价简报</h2>
-        <p style="margin:0 0 12px;font-size:13px;line-height:1.6;color:#4e5969;">
-          参考汇率：<strong>1 USD = ¥${input.usdCnyRate.toFixed(4)}</strong> · 加价规则：<strong>礼品卡 +${input.markupPercent}% / SIM 卡服务 +${input.simMarkupPercent ?? 12}%</strong> · 单次熔断阈值：<strong>±${input.maxPriceDriftPercent}%</strong>${input.anomalyCount > 0 ? ` · 另有 <strong>${input.anomalyCount}</strong> 项异常已拦截跳过` : ""}
-        </p>
-        <table style="width:100%;border-collapse:collapse;background:#fff;border:1px solid #e5ebf3;font-size:12px;">
-          <thead>
-            <tr style="background:#f3f7fc;text-align:left;">
-              <th style="padding:8px;">SKU</th>
-              <th style="padding:8px;">实时成本</th>
-              <th style="padding:8px;">售价变更</th>
-              <th style="padding:8px;">变动幅度</th>
-            </tr>
-          </thead>
-          <tbody>${rowsHtml}</tbody>
-        </table>
-        <p style="margin:14px 0 0;font-size:12px;color:#86909c;">执行时间：${timeDisplay}（北京时间）。</p>
-      </div>
-    `;
-    const text = [
-      subject,
-      `汇率：1 USD = ¥${input.usdCnyRate.toFixed(2)}，加价率：+${input.markupPercent}%，熔断：±${input.maxPriceDriftPercent}%`,
-      ...input.adjustments.slice(0, 40).map(
-        (item) => `- ${item.skuTitle}: ¥${item.previousRetailCny.toFixed(2)} -> ¥${item.nextRetailCny.toFixed(2)} (${item.driftPercent >= 0 ? "+" : ""}${item.driftPercent.toFixed(1)}%, live $${item.liveUsdCost.toFixed(2)})`
-      ),
-      `执行时间：${timeDisplay}`,
-    ].join("\n");
-
-    await sendEmail({
-      to: ALERT_RECIPIENT,
-      subject,
-      html,
-      text,
-      templateCode: "admin_system_alert",
-      businessType: "admin",
-      businessId: null,
-      idempotencyKey: `bitrefill-price-sync:${Math.floor(now / (10 * 60 * 1000))}:${input.adjustments.length}`,
+    const res = await notifyTelegramAdminAlert({
+      severity: "info",
+      category: "Bitrefill 联动调价简报",
+      title: `Bitrefill 自动联动调价 ${input.adjustments.length} 个 SKU`,
+      summary: `参考汇率 1 USD = ¥${input.usdCnyRate.toFixed(4)} · 加价 +${input.markupPercent}% / SIM +${input.simMarkupPercent ?? 12}% · 熔断 ±${input.maxPriceDriftPercent}%${input.anomalyCount > 0 ? ` · 另有 ${input.anomalyCount} 项异常已拦截` : ""}`,
+      details,
+      timestamp: new Date(now),
     });
-    return true;
+    return res.ok;
   } catch (err) {
-    console.error("[BitrefillCostSync] price summary email failed", err);
+    console.error("[BitrefillCostSync] price summary Telegram alert failed", err);
     return false;
   }
 }

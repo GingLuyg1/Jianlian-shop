@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { getServerAdminContext } from "@/lib/auth/require-admin";
 import { revalidateSiteSettingsCache } from "@/lib/cache/cache-tags";
+import { broadcastTelegramAnnouncement } from "@/lib/notifications/telegram";
 
 export const dynamic = "force-dynamic";
 
@@ -66,6 +67,13 @@ export async function POST(request: Request) {
       if (error) throw error;
       await writeAdminAuditLog({ request, admin: { id: admin.user.id, email: admin.user.email ?? null }, module: "settings", action: action === "create" ? "announcement_create" : "announcement_update", targetType: "announcement", targetId: data.id, targetLabel: title, result: "success", afterSummary: { title, announcementType, placement, isEnabled: row.is_enabled, startsAt, endsAt, sortOrder } });
       revalidateSiteSettingsCache();
+      if (row.is_enabled) {
+        void broadcastTelegramAnnouncement({
+          title,
+          content,
+          announcementType,
+        }).catch(() => undefined);
+      }
       return json({ announcement: data });
     }
     if (action === "toggle") {
@@ -76,6 +84,13 @@ export async function POST(request: Request) {
       if (error) throw error;
       await writeAdminAuditLog({ request, admin: { id: admin.user.id, email: admin.user.email ?? null }, module: "settings", action: isEnabled ? "announcement_enable" : "announcement_disable", targetType: "announcement", targetId: id, targetLabel: data.title, result: "success" });
       revalidateSiteSettingsCache();
+      if (isEnabled && data?.title && data?.content) {
+        void broadcastTelegramAnnouncement({
+          title: String(data.title),
+          content: String(data.content),
+          announcementType: typeof data.announcement_type === "string" ? data.announcement_type : "info",
+        }).catch(() => undefined);
+      }
       return json({ announcement: data });
     }
     return json({ error: "不支持的公告操作。" }, 400);

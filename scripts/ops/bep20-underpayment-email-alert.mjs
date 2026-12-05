@@ -9,6 +9,11 @@ import {
   parseMonitorArguments,
   runMonitor,
 } from "./bep20-underpayment-dry-run-monitor.mjs";
+import {
+  formatTelegramNotificationMessage,
+  normalizeTelegramChatId,
+  sendTelegramHtmlMessage,
+} from "../../lib/notifications/telegram-core.mjs";
 
 const DEFAULT_COOLDOWN_MINUTES = 360;
 const DEFAULT_STATE_FILE =
@@ -73,16 +78,22 @@ function validateConfiguration({
   resendApiKey,
   emailFrom,
   recipient,
+  telegramBotToken,
+  telegramChatId,
+  telegramRelayUrl,
   stateFile,
 }) {
-  for (const value of [
-    baseUrl,
-    secret,
-    resendApiKey,
-    emailFrom,
-    recipient,
-    stateFile,
-  ]) {
+  for (const value of [baseUrl, secret, stateFile]) {
+    if (typeof value !== "string" || !value.trim()) {
+      throw new Error("BEP20_ALERT_CONFIGURATION_MISSING");
+    }
+  }
+  const normalizedChatId = normalizeTelegramChatId(telegramChatId || "");
+  const hasTelegram = Boolean(
+    normalizedChatId && ((telegramBotToken && telegramBotToken.trim()) || (telegramRelayUrl && telegramRelayUrl.trim()))
+  );
+  if (hasTelegram) return;
+  for (const value of [resendApiKey, emailFrom, recipient]) {
     if (typeof value !== "string" || !value.trim()) {
       throw new Error("BEP20_ALERT_CONFIGURATION_MISSING");
     }
@@ -185,6 +196,11 @@ export async function runEmailAlert({
   resendApiKey,
   emailFrom,
   recipient,
+  telegramBotToken,
+  telegramChatId,
+  telegramApiBaseUrl,
+  telegramRelayUrl,
+  telegramRelaySecret,
   stateFile = DEFAULT_STATE_FILE,
   cooldownMinutes,
   limit = 10,
@@ -229,6 +245,9 @@ export async function runEmailAlert({
       resendApiKey,
       emailFrom,
       recipient,
+      telegramBotToken,
+      telegramChatId,
+      telegramRelayUrl,
       stateFile,
     });
     const parsedCooldownMinutes = parseCooldownMinutes(cooldownMinutes);
@@ -282,28 +301,57 @@ export async function runEmailAlert({
     }
 
     const email = buildEmail({ alertType, timestamp, monitorSummary });
-    const response = await resendFetchImpl(resendEndpoint, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${resendApiKey}`,
-        "content-type": "application/json",
-        "idempotency-key": createIdempotencyKey(
-          fingerprint,
-          currentTime,
-          cooldownMs,
-        ),
-      },
-      body: JSON.stringify({
-        from: emailFrom,
-        to: [recipient],
-        subject: email.subject,
-        text: email.text,
-      }),
-      signal: AbortSignal.timeout(resendTimeoutMs),
-    });
-    resendHttpStatus = response.status;
-    if (!response.ok) {
-      return finish({ exitCode: 1, success: false });
+    const normalizedChatId = normalizeTelegramChatId(telegramChatId || "");
+    const useTelegram = Boolean(
+      normalizedChatId && ((telegramBotToken && telegramBotToken.trim()) || (telegramRelayUrl && telegramRelayUrl.trim()))
+    );
+    if (useTelegram) {
+      const html = formatTelegramNotificationMessage({
+        type: "admin_alert",
+        severity: alertType === "monitor_failure" ? "critical" : "warning",
+        category: "BEP20 欠额监控",
+        title: email.subject,
+        summary: email.text,
+        timestamp,
+      });
+      const sent = await sendTelegramHtmlMessage({
+        botToken: telegramBotToken,
+        chatId: normalizedChatId,
+        html,
+        apiBaseUrl: telegramApiBaseUrl,
+        relayUrl: telegramRelayUrl,
+        relaySecret: telegramRelaySecret,
+        timeoutMs: resendTimeoutMs,
+        fetchImpl: resendFetchImpl,
+      });
+      resendHttpStatus = sent.status ?? (sent.ok ? 200 : 502);
+      if (!sent.ok) {
+        return finish({ exitCode: 1, success: false });
+      }
+    } else {
+      const response = await resendFetchImpl(resendEndpoint, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${resendApiKey}`,
+          "content-type": "application/json",
+          "idempotency-key": createIdempotencyKey(
+            fingerprint,
+            currentTime,
+            cooldownMs,
+          ),
+        },
+        body: JSON.stringify({
+          from: emailFrom,
+          to: [recipient],
+          subject: email.subject,
+          text: email.text,
+        }),
+        signal: AbortSignal.timeout(resendTimeoutMs),
+      });
+      resendHttpStatus = response.status;
+      if (!response.ok) {
+        return finish({ exitCode: 1, success: false });
+      }
     }
 
     await writeAlertState(stateFile, {
@@ -329,6 +377,11 @@ async function main() {
     resendApiKey: process.env.RESEND_API_KEY,
     emailFrom: process.env.EMAIL_FROM,
     recipient: process.env.BEP20_ALERT_RECIPIENT,
+    telegramBotToken: process.env.TELEGRAM_BOT_TOKEN,
+    telegramChatId: process.env.TELEGRAM_ADMIN_CHAT_ID,
+    telegramApiBaseUrl: process.env.TELEGRAM_API_BASE_URL,
+    telegramRelayUrl: process.env.TELEGRAM_BOT_RELAY_URL,
+    telegramRelaySecret: process.env.TELEGRAM_BOT_RELAY_SECRET,
     stateFile: process.env.BEP20_ALERT_STATE_FILE || DEFAULT_STATE_FILE,
     cooldownMinutes: process.env.BEP20_ALERT_COOLDOWN_MINUTES,
     limit,
