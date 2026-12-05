@@ -22,29 +22,21 @@ import {
   sendTelegramDocumentBuffer,
 } from "@/lib/notifications/telegram-ai-log";
 import {
+  DEFAULT_SUPPLIER_MAX_ATTEMPTS,
+  DEFAULT_SUPPLIER_RETRY_DELAY_MS,
+  DEFAULT_SUPPLIER_TIMEOUT_MS,
+  runSupplierBalanceCheck,
+} from "@/lib/notifications/supplier-balance-retry.mjs";
+import {
   getEffectiveOrderNetAmount,
   isEffectivePaidOrder,
   summarizeSucceededRefundsByOrder,
 } from "@/lib/reports/order-revenue-metrics.mjs";
 
-const SUPPLIER_TIMEOUT_MS = 8000;
+const SUPPLIER_TIMEOUT_MS = DEFAULT_SUPPLIER_TIMEOUT_MS;
+const SUPPLIER_MAX_ATTEMPTS = DEFAULT_SUPPLIER_MAX_ATTEMPTS;
+const SUPPLIER_RETRY_DELAY_MS = DEFAULT_SUPPLIER_RETRY_DELAY_MS;
 const RPC_TIMEOUT_MS = 6000;
-
-function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`${label}_TIMEOUT`)), ms);
-    promise.then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (error) => {
-        clearTimeout(timer);
-        reject(error);
-      }
-    );
-  });
-}
 
 function nowBeijingStr() {
   return new Date().toLocaleString("zh-CN", {
@@ -125,32 +117,13 @@ async function fetchOneSupplierBalance(
   name: string,
   fn: () => Promise<{ amount: number | string | null; currency: string; lowThreshold?: number }>
 ): Promise<SupplierBalanceRow> {
-  try {
-    const res = await withTimeout(fn(), SUPPLIER_TIMEOUT_MS, name);
-    const num = Number(res.amount);
-    const currency = (res.currency || "CNY").toUpperCase();
-    if (!Number.isFinite(num)) {
-      return { name, ok: true, display: `${res.amount ?? "-"} ${currency}` };
-    }
-    const low = typeof res.lowThreshold === "number" && num < res.lowThreshold;
-    const prefix = currency === "CNY" ? "¥" : currency === "USD" ? "$" : "";
-    const suffix = prefix ? "" : ` ${currency}`;
-    return {
-      name,
-      ok: true,
-      low,
-      display: `${prefix}${num.toFixed(2)}${suffix}${low ? " ⚠️ 偏低" : ""}`,
-    };
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : "查询失败";
-    if (msg.includes("NOT_CONFIGURED") || msg.includes("MISSING") || msg.includes("未配置")) {
-      return { name, ok: false, display: "未配置密钥" };
-    }
-    if (msg.includes("TIMEOUT")) {
-      return { name, ok: false, display: "接口超时" };
-    }
-    return { name, ok: false, display: "暂不可达" };
-  }
+  return runSupplierBalanceCheck({
+    name,
+    fn,
+    timeoutMs: SUPPLIER_TIMEOUT_MS,
+    maxAttempts: SUPPLIER_MAX_ATTEMPTS,
+    retryDelayMs: SUPPLIER_RETRY_DELAY_MS,
+  });
 }
 
 export async function collectSupplierBalancesData(): Promise<SupplierBalanceRow[]> {
