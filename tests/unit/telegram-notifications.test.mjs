@@ -15,6 +15,12 @@ import {
   sanitizeTelegramCustomerEmail,
   sendTelegramHtmlMessage,
 } from "../../lib/notifications/telegram-core.mjs";
+import {
+  extractTicketIdFromText,
+  isAuthorizedTelegramAdmin,
+  parseAdminTelegramCommand,
+  verifyTelegramWebhookSecret,
+} from "../../lib/notifications/telegram-webhook-core.mjs";
 
 function readSource(relPath) {
   return readFileSync(join(process.cwd(), relPath), "utf8");
@@ -258,6 +264,15 @@ test("A-Bridge-B full-stack contract: all 5 events wired, private settings enfor
   assert.match(readSource("scripts/ops/recharge-order-scan-monitor-production.mjs"), /createMonitorTelegramSender/);
   assert.match(readSource("app/api/admin/announcements/route.ts"), /broadcastTelegramAnnouncement/);
   assert.match(readSource("app/api/admin/settings/route.ts"), /broadcastTelegramAnnouncement/);
+  assert.match(readSource("app/api/tickets/route.ts"), /notifyTelegramTicketReply/);
+
+  // Verify Telegram webhook route enforces secret + admin whitelist + server ticket bridge
+  const webhookSrc = readSource("app/api/webhooks/telegram/route.ts");
+  assert.match(webhookSrc, /verifyTelegramWebhookSecret/);
+  assert.match(webhookSrc, /isAuthorizedTelegramAdmin/);
+  assert.match(webhookSrc, /adminReplyServerTicket/);
+  assert.match(webhookSrc, /adminUpdateServerTicket/);
+  assert.match(webhookSrc, /TELEGRAM_ADMIN_KEYBOARD/);
 
   // Verify admin test route requires super admin + rate limit + audit log
   const testRoute = readSource("app/api/admin/notifications/telegram-test/route.ts");
@@ -269,7 +284,10 @@ test("A-Bridge-B full-stack contract: all 5 events wired, private settings enfor
   const tokenRegex = /\b\d{8,12}:AA[A-Za-z0-9_-]{25,}\b/;
   for (const filePath of [
     "lib/notifications/telegram-core.mjs",
+    "lib/notifications/telegram-webhook-core.mjs",
+    "lib/notifications/telegram-bot-ops.ts",
     "lib/notifications/telegram.ts",
+    "app/api/webhooks/telegram/route.ts",
     "components/admin/settings/AdminTelegramSettings.tsx",
     "infra/telegram-bot/src/bot.mjs",
     "infra/telegram-bot/src/server.mjs",
@@ -279,4 +297,59 @@ test("A-Bridge-B full-stack contract: all 5 events wired, private settings enfor
   ]) {
     assert.doesNotMatch(readSource(filePath), tokenRegex, `Found raw Telegram token in ${filePath}`);
   }
+});
+
+test("Telegram webhook core: secret auth, admin DM whitelist, Chinese prompts, and reply-to-ticket parsing", () => {
+  assert.equal(verifyTelegramWebhookSecret("", ""), false);
+  assert.equal(verifyTelegramWebhookSecret("abc", ""), false);
+  assert.equal(verifyTelegramWebhookSecret("abc", "xyz"), false);
+  assert.equal(verifyTelegramWebhookSecret("wh-sec-123", "wh-sec-123"), true);
+
+  assert.equal(
+    isAuthorizedTelegramAdmin({ chatType: "private", chatId: 8269601350, fromId: 8269601350, allowedAdminIds: ["8269601350"] }),
+    true
+  );
+  assert.equal(
+    isAuthorizedTelegramAdmin({ chatType: "supergroup", chatId: -1005711044159, fromId: 8269601350, allowedAdminIds: ["8269601350"] }),
+    false
+  );
+  assert.equal(
+    isAuthorizedTelegramAdmin({ chatType: "private", chatId: 99999999, fromId: 99999999, allowedAdminIds: ["8269601350"] }),
+    false
+  );
+
+  assert.equal(
+    extractTicketIdFromText("🎫 新工单提醒\n• 工单号：GD-20261205-103955-AB12\n• 客户：a@b.com"),
+    "GD-20261205-103955-AB12"
+  );
+
+  assert.deepEqual(parseAdminTelegramCommand({ text: "📋 待处理工单" }), { kind: "tickets" });
+  assert.deepEqual(parseAdminTelegramCommand({ text: "查工单" }), { kind: "tickets" });
+  assert.deepEqual(parseAdminTelegramCommand({ text: "💰 上游余额" }), { kind: "balances" });
+  assert.deepEqual(parseAdminTelegramCommand({ text: "查余额" }), { kind: "balances" });
+  assert.deepEqual(parseAdminTelegramCommand({ text: "⛓️ USDT 检查" }), { kind: "usdt" });
+  assert.deepEqual(parseAdminTelegramCommand({ text: "usdt状态" }), { kind: "usdt" });
+  assert.deepEqual(parseAdminTelegramCommand({ text: "📊 今日概况" }), { kind: "today" });
+  assert.deepEqual(parseAdminTelegramCommand({ text: "菜单" }), { kind: "menu" });
+
+  assert.deepEqual(
+    parseAdminTelegramCommand({
+      text: "您好，已为您补发新卡密，请刷新查看！",
+      replyToText: "🎫 【Jianlian】新工单提醒\n• 工单号：GD-20261205-103955-AB12",
+    }),
+    { kind: "ticket_reply", ticketId: "GD-20261205-103955-AB12", content: "您好，已为您补发新卡密，请刷新查看！" }
+  );
+
+  assert.deepEqual(
+    parseAdminTelegramCommand({
+      text: "结单",
+      replyToText: "💬 客户工单新留言\n• 工单号：GD-20261205-103955-AB12",
+    }),
+    { kind: "ticket_close", ticketId: "GD-20261205-103955-AB12" }
+  );
+
+  assert.deepEqual(
+    parseAdminTelegramCommand({ text: "回复 GD-20261205-103955-AB12 已经处理好了" }),
+    { kind: "ticket_reply", ticketId: "GD-20261205-103955-AB12", content: "已经处理好了" }
+  );
 });

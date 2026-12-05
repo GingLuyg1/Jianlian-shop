@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
-import { notifyTelegramNewTicket } from "@/lib/notifications/telegram";
+import { notifyTelegramNewTicket, notifyTelegramTicketReply } from "@/lib/notifications/telegram";
 import { checkRateLimit, getUserRateLimitKey, readBoundedJsonBody } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { assertUserBusinessAllowed, isAccountRestrictionError } from "@/lib/users/account-guard";
@@ -88,6 +88,14 @@ export async function POST(request: Request) {
         images: body.images,
         attachments: body.attachments,
       });
+      const latestMsg = result.ticket.messages[result.ticket.messages.length - 1];
+      void notifyTelegramTicketReply({
+        ticketId: result.ticket.id,
+        title: result.ticket.title,
+        orderNo: result.ticket.orderNo ?? null,
+        customerEmail: result.ticket.email,
+        content: latestMsg?.content || (typeof body.content === "string" ? body.content : "（客户发送了附件）"),
+      }).catch(() => undefined);
       return NextResponse.json(result);
     }
 

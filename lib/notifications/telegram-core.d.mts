@@ -3,12 +3,13 @@ export type TelegramEventType =
   | "payment_success"
   | "low_stock"
   | "new_ticket"
+  | "ticket_reply"
   | "refund"
   | "admin_alert"
   | "announcement_broadcast"
   | "test";
 
-export type TelegramBusinessEventType = Exclude<TelegramEventType, "test">;
+export type TelegramBusinessEventType = Exclude<TelegramEventType, "test" | "ticket_reply">;
 
 export type TelegramEventSwitches = Record<TelegramBusinessEventType, boolean>;
 
@@ -77,6 +78,16 @@ export type TelegramNotificationEvent =
       orderNo?: string | null;
       customerEmail?: string | null;
       description?: string | null;
+    }
+  | {
+      type: "ticket_reply";
+      siteName?: string;
+      timestamp?: string | Date;
+      ticketId: string;
+      title?: string | null;
+      orderNo?: string | null;
+      customerEmail?: string | null;
+      content?: string | null;
     }
   | {
       type: "refund";
@@ -151,5 +162,7 @@ export function sendTelegramHtmlMessage(params: {
   relayUrl?: string;
   relaySecret?: string;
   timeoutMs?: number;
+  replyMarkup?: Record<string, unknown>;
+  replyToMessageId?: number;
   fetchImpl?: typeof fetch;
 }): Promise<TelegramSendResult>;

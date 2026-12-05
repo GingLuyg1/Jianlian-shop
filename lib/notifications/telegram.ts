@@ -397,6 +397,44 @@ export async function notifyTelegramNewTicket(
   return dispatchBusinessEvent("new_ticket", { type: "new_ticket", ...input }, client);
 }
 
+export async function notifyTelegramTicketReply(
+  input: Omit<Extract<TelegramNotificationEvent, { type: "ticket_reply" }>, "type">,
+  client?: SupabaseClient | null
+) {
+  return dispatchBusinessEvent("new_ticket", { type: "ticket_reply", ...input }, client);
+}
+
+export async function getAuthorizedTelegramAdminIds(client?: SupabaseClient | null): Promise<string[]> {
+  const ids = new Set<string>();
+  const envChat = normalizeTelegramChatId(String(process.env.TELEGRAM_ADMIN_CHAT_ID ?? ""));
+  if (/^\d{5,20}$/.test(envChat)) ids.add(envChat);
+  for (const extra of parseTelegramChatIdList(String(process.env.TELEGRAM_ADMIN_USER_IDS ?? ""))) {
+    if (/^\d{5,20}$/.test(extra)) ids.add(extra);
+  }
+  const { config } = await loadTelegramRuntimeConfig(client);
+  if (/^\d{5,20}$/.test(config.chatId)) ids.add(config.chatId);
+  return Array.from(ids);
+}
+
+export async function sendTelegramDirectReply(params: {
+  chatId: string;
+  html: string;
+  replyMarkup?: Record<string, unknown>;
+  replyToMessageId?: number;
+  client?: SupabaseClient | null;
+}) {
+  const { config } = await loadTelegramRuntimeConfig(params.client);
+  return sendTelegramHtmlMessage({
+    botToken: config.botToken,
+    chatId: params.chatId,
+    html: params.html,
+    apiBaseUrl: config.apiBaseUrl,
+    replyMarkup: params.replyMarkup,
+    replyToMessageId: params.replyToMessageId,
+    timeoutMs: 10000,
+  });
+}
+
 export async function notifyTelegramRefund(
   input: Omit<Extract<TelegramNotificationEvent, { type: "refund" }>, "type">,
   client?: SupabaseClient | null
