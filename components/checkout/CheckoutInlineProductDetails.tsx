@@ -25,6 +25,163 @@ import { cn } from "@/lib/utils";
 import { GEMINI_RECHARGE_PRODUCT_IDS } from "@/components/checkout/checkout-helpers";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 
+export function GeminiPro3mWesubDetails({ product }: { product: Product }) {
+  const steps = [
+    [
+      "第一步：支付获取 CDK 并打开订阅网站",
+      <>
+        下单支付后系统自动发放兑换 CDK，打开自助订阅网站{" "}
+        <a
+          href="https://go.wesub.cc/"
+          target="_blank"
+          rel="noreferrer"
+          className="font-bold text-indigo-700 underline underline-offset-4 hover:text-indigo-600"
+        >
+          https://go.wesub.cc/
+        </a>
+        ，在卡密处输入 CDK 并点击验证。
+      </>,
+    ],
+    [
+      "第二步：先看「新手必读」配置账号",
+      "点击订阅网站右上角「新手必读」，按图文说明完成账号基础设置后再提交，避免因配置遗漏导致失败。",
+    ],
+    [
+      "第三步：填入账号信息并提交任务",
+      "按「新手必读」教程设置好后，将您自己要订阅的 Gemini（Google）账号输入到「任务」中并点击提交任务。",
+    ],
+    [
+      "第四步：历史任务监控等待完成",
+      "提交后请耐心等待 3～8 分钟，系统全自动完成绑卡与订阅，订阅成功后会自动更新历史任务状态。",
+    ],
+  ];
+
+  return (
+    <div className="mt-8 w-full space-y-5">
+      {/* 顶部醒目红字风控与免责警示 */}
+      <section className="rounded-2xl border-2 border-red-300 bg-red-50/85 p-5 shadow-xs">
+        <div className="flex items-center gap-2 text-base font-bold text-red-700">
+          <ShieldAlert className="h-5 w-5 shrink-0 text-red-600" />
+          拍前必读 · 谷歌风控与无质保重要提醒
+        </div>
+        <ul className="mt-3 space-y-2 text-sm leading-6 text-red-700">
+          <li className="flex gap-2">
+            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-600" />
+            <span>
+              <strong>注意：现在谷歌风控严格，订阅随时可能掉落，能用多久随缘，不质保订阅，介意的请不要下单！</strong>
+            </span>
+          </li>
+          <li className="flex gap-2">
+            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-600" />
+            <span>
+              <strong>本服务仅帮您的谷歌账号开通 Google AI Pro 会员权限</strong>，能不能使用反重力（Antigravity）取决于您自己的谷歌账户本身。
+            </span>
+          </li>
+          <li className="flex gap-2">
+            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-600" />
+            <span>
+              <strong>订阅成功即服务完成：</strong>
+              本平台仅提供认证与订阅服务，对后续谷歌官方活动变动与调整不做任何保证与担保。购买成功后请尽快使用！
+            </span>
+          </li>
+        </ul>
+      </section>
+
+      {/* 主头图 + 订阅站直达 */}
+      <section className="overflow-hidden rounded-2xl border border-indigo-200 bg-white">
+        <div className="bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-700 px-6 py-7 text-white">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex rounded-full border border-white/30 bg-white/15 px-3 py-1 text-xs font-semibold">
+              自动发 CDK · 自助操作订阅
+            </span>
+            <span className="inline-flex rounded-full border border-emerald-300/45 bg-emerald-400/20 px-3 py-1 text-xs font-semibold text-emerald-50">
+              个人账号独立订阅 · 非家庭组 · 含绑卡
+            </span>
+            <span className="inline-flex rounded-full border border-amber-300/45 bg-amber-400/20 px-3 py-1 text-xs font-semibold text-amber-50">
+              3～8 分钟自动完成
+            </span>
+          </div>
+          <h2 className="mt-3.5 text-2xl font-black tracking-tight sm:text-3xl">
+            {product.name || "3个月 Gemini AI Pro 会员代订阅（含订阅绑卡）"}
+          </h2>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-sky-50/95">
+            下单后自动发放 CDK，给自己名下的 Gemini 账号单独订阅 3 个月 Google AI Pro 会员（包含订阅绑卡，非家庭组），全程网站自助提交。
+          </p>
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            <a
+              href="https://go.wesub.cc/"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-slate-900 shadow-sm transition hover:bg-sky-50"
+            >
+              前往自助订阅网站：go.wesub.cc
+              <ExternalLink className="h-3.5 w-3.5 text-indigo-600" />
+            </a>
+            <button
+              type="button"
+              onClick={() => openPublicSupport()}
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/20"
+            >
+              遇到售后联系客服
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* 操作流程 */}
+      <section className="rounded-2xl border border-indigo-200 bg-white p-5">
+        <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
+          <CheckCircle2 className="h-5 w-5 text-indigo-700" />
+          操作流程（3～8 分钟自动订阅完成）
+        </h3>
+        <div className="mt-4 space-y-3">
+          {steps.map(([title, text]) => (
+            <div
+              key={String(title)}
+              className="rounded-xl border border-indigo-100 bg-indigo-50/30 px-4 py-3"
+            >
+              <div className="text-sm font-semibold text-slate-950">{title}</div>
+              <p className="mt-1 text-sm leading-6 text-slate-600">{text}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 售后政策 */}
+      <section className="rounded-2xl border border-orange-200/80 bg-orange-50/55 p-5">
+        <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
+          <Clock3 className="h-5 w-5 text-orange-600" />
+          售后政策与异常说明
+        </h3>
+        <ul className="mt-3 space-y-2 text-sm leading-6 text-slate-700">
+          <li className="flex gap-2">
+            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-orange-500" />
+            <span>
+              <strong>订阅成功即服务完成：</strong>
+              仅提供认证与订阅服务，后续因谷歌风控或官方活动政策变动导致的掉订阅不做担保，请购买后尽快使用。
+            </span>
+          </li>
+          <li className="flex gap-2">
+            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-orange-500" />
+            <span>
+              <strong>卡图形人机验证处理方式：</strong>
+              遇到卡图形人机验证可再重试一次；若仍不行只能更换其他谷歌账号尝试。没有备用账号且重试不行的，可联系在线客服或提交工单发起售后，<strong>24 小时内处理退款至本站余额</strong>。
+            </span>
+          </li>
+          <li className="flex gap-2">
+            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-orange-500" />
+            <span>
+              <strong>温馨提示：</strong>
+              发起售后都会认真处理，售后人员也需要休息，请耐心等待，24 小时内都会处理好。
+            </span>
+          </li>
+        </ul>
+      </section>
+    </div>
+  );
+}
+
 export function AntigravityVerifyPassDetails({ product }: { product: Product }) {
   const highlights = [
     {
