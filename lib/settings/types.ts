@@ -80,6 +80,9 @@ export type AdminSiteSettings = PublicSiteSettings & {
   telegram_notify_refund: boolean;
   telegram_notify_admin_alerts: boolean;
   telegram_broadcast_announcements: boolean;
+  telegram_ai_knowledge_base: string;
+  telegram_group_captcha_enabled: boolean;
+  telegram_group_anti_spam_enabled: boolean;
 };
 
 export type SiteSettingDefinition = {
@@ -177,6 +180,9 @@ export const SITE_SETTING_DEFINITIONS = {
   telegram_notify_refund: { key: "telegram_notify_refund", type: "boolean", group: "security", isPublic: false, description: "Telegram 推送：退款动态通知", defaultValue: true },
   telegram_notify_admin_alerts: { key: "telegram_notify_admin_alerts", type: "boolean", group: "security", isPublic: false, description: "Telegram 推送：管理员系统与安全告警（替代原管理员邮件）", defaultValue: true },
   telegram_broadcast_announcements: { key: "telegram_broadcast_announcements", type: "boolean", group: "security", isPublic: false, description: "Telegram 广播：公告变动自动发到客户群组/频道", defaultValue: true },
+  telegram_ai_knowledge_base: { key: "telegram_ai_knowledge_base", type: "string", group: "security", isPublic: false, description: "Telegram AI 智能客服知识库与话术规则", defaultValue: "" },
+  telegram_group_captcha_enabled: { key: "telegram_group_captcha_enabled", type: "boolean", group: "security", isPublic: false, description: "Telegram 交流群入群算术验证开关", defaultValue: true },
+  telegram_group_anti_spam_enabled: { key: "telegram_group_anti_spam_enabled", type: "boolean", group: "security", isPublic: false, description: "Telegram 交流群防外链与垃圾广告拦截开关", defaultValue: true },
 } as const satisfies Record<keyof AdminSiteSettings, SiteSettingDefinition>;
 
 export const SITE_SETTING_KEYS = Object.keys(SITE_SETTING_DEFINITIONS) as Array<keyof AdminSiteSettings>;

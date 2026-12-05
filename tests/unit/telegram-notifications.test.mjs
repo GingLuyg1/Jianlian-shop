@@ -27,6 +27,14 @@ import {
   matchesGroupSupportKeyword,
   resolveTelegramAiConfig,
 } from "../../lib/notifications/telegram-ai-core.mjs";
+import {
+  buildCaptchaCallbackData,
+  detectGroupSpam,
+  generateJoinCaptcha,
+  isCallAdminMessage,
+  parseAdminModCommand,
+  parseCaptchaCallbackData,
+} from "../../lib/notifications/telegram-group-mod-core.mjs";
 
 function readSource(relPath) {
   return readFileSync(join(process.cwd(), relPath), "utf8");
@@ -229,6 +237,9 @@ test("A-Bridge-B full-stack contract: all 5 events wired, private settings enfor
     "telegram_notify_admin_alerts",
     "telegram_broadcast_chat_ids",
     "telegram_broadcast_announcements",
+    "telegram_ai_knowledge_base",
+    "telegram_group_captcha_enabled",
+    "telegram_group_anti_spam_enabled",
   ]) {
     assert.match(settingsTypes, new RegExp(`${key}:\\s*\\{[^}]*group:\\s*"security"[^}]*isPublic:\\s*false`));
   }
@@ -282,6 +293,10 @@ test("A-Bridge-B full-stack contract: all 5 events wired, private settings enfor
   assert.match(webhookSrc, /maybeReplyGroupCustomerSupportAi/);
   assert.match(webhookSrc, /replyAdminPrivateAi/);
   assert.match(webhookSrc, /clearAdminAiHistory/);
+  assert.match(webhookSrc, /handleNewGroupMembers/);
+  assert.match(webhookSrc, /handleJoinCaptchaCallback/);
+  assert.match(webhookSrc, /queryAiQuotaForTelegram/);
+  assert.match(webhookSrc, /exportTelegramAiLogsToAdmin/);
 
   // Verify admin test route requires super admin + rate limit + audit log
   const testRoute = readSource("app/api/admin/notifications/telegram-test/route.ts");
@@ -342,6 +357,10 @@ test("Telegram webhook core: secret auth, admin DM whitelist, Chinese prompts, a
   assert.deepEqual(parseAdminTelegramCommand({ text: "⛓️ USDT 检查" }), { kind: "usdt" });
   assert.deepEqual(parseAdminTelegramCommand({ text: "usdt状态" }), { kind: "usdt" });
   assert.deepEqual(parseAdminTelegramCommand({ text: "📊 今日概况" }), { kind: "today" });
+  assert.deepEqual(parseAdminTelegramCommand({ text: "⚡ AI 额度" }), { kind: "ai_quota" });
+  assert.deepEqual(parseAdminTelegramCommand({ text: "查额度" }), { kind: "ai_quota" });
+  assert.deepEqual(parseAdminTelegramCommand({ text: "📥 导出记录" }), { kind: "export_logs" });
+  assert.deepEqual(parseAdminTelegramCommand({ text: "导出记录" }), { kind: "export_logs" });
   assert.deepEqual(parseAdminTelegramCommand({ text: "菜单" }), { kind: "menu" });
 
   assert.deepEqual(
@@ -447,4 +466,31 @@ test("Telegram AI group customer support enforces 10-minute cooldown, keyword ca
   });
   assert.equal(matched.shouldReply, true);
   assert.equal(matched.reason, "matched_keyword");
+});
+
+test("Telegram group moderation core: join captcha, anti-spam whitelist, call-admin, and /dban /dmute /dwarn", () => {
+  const challenge = generateJoinCaptcha();
+  assert.equal(challenge.options.length, 4);
+  assert.ok(challenge.options.includes(challenge.answer));
+
+  const cb = buildCaptchaCallbackData("8269601350", challenge.answer);
+  assert.deepEqual(parseCaptchaCallbackData(cb), { userId: "8269601350", choice: challenge.answer });
+  assert.equal(parseCaptchaCallbackData("invalid"), null);
+
+  // Official site & handles are whitelisted
+  assert.equal(detectGroupSpam("官网下单 https://www.jianlian.shop 很快").isSpam, false);
+  assert.equal(detectGroupSpam("找客服 https://t.me/Efiliil").isSpam, false);
+  // External promo links & spam ads are caught
+  assert.equal(detectGroupSpam("加这个频道领免费U https://t.me/random_scam_channel").isSpam, true);
+  assert.equal(detectGroupSpam("点这里 https://evil-promo.example.com 领取").isSpam, true);
+  assert.equal(detectGroupSpam("招聘兼职日结刷单日赚500").isSpam, true);
+
+  assert.equal(isCallAdminMessage("请问有人吗 找管理员处理一下"), true);
+  assert.equal(isCallAdminMessage("呼叫管理"), true);
+  assert.equal(isCallAdminMessage("今天买了个卡密很好用"), false);
+
+  assert.deepEqual(parseAdminModCommand("/dban 发广告"), { action: "dban", reason: "发广告" });
+  assert.deepEqual(parseAdminModCommand("/dmute"), { action: "dmute", reason: "" });
+  assert.deepEqual(parseAdminModCommand("/dwarn 请勿刷屏"), { action: "dwarn", reason: "请勿刷屏" });
+  assert.equal(parseAdminModCommand("普通聊天"), null);
 });

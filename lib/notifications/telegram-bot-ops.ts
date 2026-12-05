@@ -12,6 +12,13 @@ import {
   sanitizeTelegramCustomerEmail,
   truncateTelegramText,
 } from "@/lib/notifications/telegram-core.mjs";
+import { getTelegramAiDailyUsageStats } from "@/lib/notifications/telegram-ai";
+import {
+  buildTelegramAiLogsCsv,
+  readRecentTelegramAiLogs,
+  sendTelegramDocumentBuffer,
+} from "@/lib/notifications/telegram-ai-log";
+import { resolveTelegramAiConfig } from "@/lib/notifications/telegram-ai-core.mjs";
 
 const SUPPLIER_TIMEOUT_MS = 8000;
 const RPC_TIMEOUT_MS = 6000;
@@ -53,7 +60,9 @@ export function buildTelegramMenuHtml() {
     "• <b>待处理工单</b>（或发「工单」「查工单」）",
     "• <b>上游余额</b>（或发「余额」「查余额」）",
     "• <b>USDT 检查</b>（或发「USDT」「链上状态」）",
+    "• <b>AI 额度</b>（或发「查额度」「AI额度」）",
     "• <b>今日概况</b>（或发「今日」「概况」）",
+    "• <b>导出记录</b>（一键导出 AI 聊天与群客服 CSV 表格）",
     "",
     "💬 <b>回复客户工单（超简单）：</b>",
     "1️⃣ 客户发工单或追问时，我会立刻推送给你",
@@ -350,4 +359,84 @@ export async function queryTodaySummaryForTelegram(): Promise<string> {
   lines.push("");
   lines.push(`• 统计时间：${nowBeijingStr()} (GMT+8)`);
   return lines.join("\n");
+}
+
+export async function queryAiQuotaForTelegram(): Promise<string> {
+  const cfg = resolveTelegramAiConfig(process.env);
+  const stats = getTelegramAiDailyUsageStats();
+  const logs = readRecentTelegramAiLogs(1000);
+
+  const lines = [
+    "⚡ <b>AI API 额度与使用统计</b>",
+    "",
+    `• <b>当前模型</b>：<code>${escapeTelegramHtml(cfg.model)}</code>`,
+    `• <b>今日调用次数</b>：<b>${stats.todayCalls}</b> / ${stats.dailyMaxCalls} 次`,
+    `• <b>群客服冷却</b>：每 ${cfg.groupCooldownMinutes} 分钟最多回复 1 次`,
+    `• <b>已存档 AI 回复</b>：<b>${logs.length}</b> 条（点「📥 导出记录」可下载表格）`,
+  ];
+
+  if (cfg.apiKey && cfg.apiBaseUrl) {
+    const origin = cfg.apiBaseUrl.replace(/\/v1$/i, "");
+    try {
+      const [subRes, usageRes] = await Promise.all([
+        fetch(`${origin}/v1/dashboard/billing/subscription`, {
+          headers: { authorization: `Bearer ${cfg.apiKey}` },
+          signal: AbortSignal.timeout(8000),
+        }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        fetch(`${origin}/v1/dashboard/billing/usage`, {
+          headers: { authorization: `Bearer ${cfg.apiKey}` },
+          signal: AbortSignal.timeout(8000),
+        }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      ]);
+
+      const hardLimit = Number((subRes as { hard_limit_usd?: unknown } | null)?.hard_limit_usd);
+      const totalUsageCents = Number((usageRes as { total_usage?: unknown } | null)?.total_usage);
+      const usedUsd = Number.isFinite(totalUsageCents) ? totalUsageCents / 100 : null;
+
+      lines.push("");
+      lines.push("<b>API 中转账单状态：</b>");
+      if (usedUsd !== null) {
+        lines.push(`• <b>密钥累计消耗</b>：<b>$${usedUsd.toFixed(4)}</b>`);
+      }
+      if (Number.isFinite(hardLimit)) {
+        if (hardLimit >= 10_000_000) {
+          lines.push("• <b>密钥单卡限额</b>：无限制（以中转账户实际余额为准）");
+        } else {
+          const remain = usedUsd !== null ? Math.max(0, hardLimit - usedUsd) : hardLimit;
+          lines.push(`• <b>密钥限额 / 剩余</b>：$${hardLimit.toFixed(2)} / <b>$${remain.toFixed(4)}</b>`);
+        }
+      }
+    } catch {
+      lines.push("• 中转账单接口查询超时，请稍后再试。");
+    }
+  } else {
+    lines.push("• 未配置 TELEGRAM_AI_API_KEY。");
+  }
+
+  lines.push("");
+  lines.push(`• 查询时间：${nowBeijingStr()} (GMT+8)`);
+  return lines.join("\n");
+}
+
+export async function exportTelegramAiLogsToAdmin(chatId: string): Promise<{ ok: boolean; message: string }> {
+  const logs = readRecentTelegramAiLogs(1000);
+  if (logs.length === 0) {
+    return {
+      ok: true,
+      message: "📭 目前还没有存档的 AI 对话记录（有新对话后会自动记录，届时可一键导出 Excel/CSV）。",
+    };
+  }
+  const csv = buildTelegramAiLogsCsv(logs);
+  const dateTag = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Shanghai" });
+  const fileName = `jianlian-ai-logs-${dateTag}.csv`;
+  const sent = await sendTelegramDocumentBuffer({
+    chatId,
+    fileName,
+    content: csv,
+    caption: `📥 Jianlian AI 回复记录导出（共 ${logs.length} 条，UTF-8 CSV，Excel 可直接打开）`,
+  });
+  if (!sent.ok) {
+    return { ok: false, message: `⚠️ 导出文件发送失败：${sent.error || "未知错误"}` };
+  }
+  return { ok: true, message: "" };
 }

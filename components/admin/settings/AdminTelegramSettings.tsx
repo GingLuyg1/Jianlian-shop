@@ -295,6 +295,53 @@ export default function AdminTelegramSettings({
         </div>
       </div>
 
+      {/* 通道三：AI 智能客服知识库与交流群群管 */}
+      <div className="rounded-xl border border-slate-200/90 bg-white">
+        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 px-4 py-3.5 sm:px-5">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900">通道三：AI 客服知识库与群管保护</h3>
+            <p className="mt-0.5 text-xs leading-5 text-slate-500">
+              AI 会自动读取网站实时在售商品价格与链接；在这里补充你的常见问答、售后口径与发货说明，保存后立刻生效。
+            </p>
+          </div>
+          <Badge variant="outline" className="gap-1 border-violet-200 bg-violet-50 text-[11px] font-medium text-violet-700">
+            实时训练生效
+          </Badge>
+        </div>
+
+        <div className="space-y-4 p-4 sm:p-5">
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <EventToggle
+              title="交流群入群算术验证"
+              description="新成员进群先自动禁言并弹出算术按钮验证，答对解禁并清理验证消息，2 分钟超时移出"
+              checked={settings.telegram_group_captcha_enabled}
+              onCheckedChange={(checked) => onChange({ telegram_group_captcha_enabled: checked })}
+            />
+            <EventToggle
+              title="交流群防外链与垃圾广告拦截"
+              description="自动删除普通群友发送的非本站外链与垃圾广告词（放行 jianlian.shop 及群管理员）"
+              checked={settings.telegram_group_anti_spam_enabled}
+              onCheckedChange={(checked) => onChange({ telegram_group_anti_spam_enabled: checked })}
+            />
+          </div>
+
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium text-slate-700">AI 客服自定义知识库（FAQ / 售前话术 / 售后规则）</span>
+            <Textarea
+              rows={6}
+              placeholder={
+                "示例：\n1. 美区 Apple ID 仅支持在 App Store 登录下载，切勿在系统设置登录 iCloud。\n2. 礼品卡售出后 24 小时内有效，兑换问题请在官网「我的工单」提交订单号与截图。\n3. 批量拿货或 API 对接请联系站长 @Efiliil。"
+              }
+              value={settings.telegram_ai_knowledge_base}
+              onChange={(e) => onChange({ telegram_ai_knowledge_base: e.target.value })}
+            />
+            <span className="block text-[11px] text-slate-400">
+              最多支持 12000 字；同时你可在 TG 里点「📥 导出记录」复盘历史回答，随时来这里补强口径。
+            </span>
+          </label>
+        </div>
+      </div>
+
       <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 px-4 py-3">
         <span className="text-xs text-slate-500">
           {dirty ? "检测到未保存更改，点击保存后立即刷新双通道 Telegram 配置并记录审计日志。" : "当前分组配置与线上保持一致。"}
@@ -315,6 +362,9 @@ export default function AdminTelegramSettings({
               telegram_notify_refund: settings.telegram_notify_refund,
               telegram_notify_admin_alerts: settings.telegram_notify_admin_alerts,
               telegram_broadcast_announcements: settings.telegram_broadcast_announcements,
+              telegram_ai_knowledge_base: settings.telegram_ai_knowledge_base,
+              telegram_group_captcha_enabled: settings.telegram_group_captcha_enabled,
+              telegram_group_anti_spam_enabled: settings.telegram_group_anti_spam_enabled,
             })
           }
         >

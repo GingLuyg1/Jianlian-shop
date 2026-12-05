@@ -186,6 +186,13 @@ export function validateSettingsPatch(values: Partial<AdminSiteSettings>) {
     }
     normalized.telegram_low_stock_threshold = Math.floor(threshold);
   }
+  if ("telegram_ai_knowledge_base" in normalized) {
+    const kb = String(normalized.telegram_ai_knowledge_base ?? "").trim();
+    if (kb.length > 12000) {
+      return { ok: false as const, error: "AI 客服知识库长度不能超过 12000 个字符" };
+    }
+    normalized.telegram_ai_knowledge_base = kb;
+  }
 
   if ("maintenance_enabled" in normalized) {
     normalized.site_status = normalized.maintenance_enabled ? "maintenance" : "open";

@@ -14,6 +14,7 @@ import {
   getTelegramBotRuntimeStatus,
   invalidateTelegramNotificationConfigCache,
 } from "@/lib/notifications/telegram";
+import { invalidateTelegramAiKnowledgeCache } from "@/lib/notifications/telegram-ai";
 
 export const dynamic = "force-dynamic";
 
@@ -85,6 +86,7 @@ export async function PATCH(request: Request) {
   const result = await readAdminSettings(admin.supabase);
   revalidateSiteSettingsCache();
   invalidateTelegramNotificationConfigCache();
+  invalidateTelegramAiKnowledgeCache();
   if (typeof body.settings.top_announcement === "string" && body.settings.top_announcement.trim()) {
     void broadcastTelegramAnnouncement({
       title: "站点公告更新",
