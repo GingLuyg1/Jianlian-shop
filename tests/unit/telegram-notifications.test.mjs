@@ -7,6 +7,7 @@ import {
   escapeTelegramHtml,
   formatTelegramNotificationMessage,
   isValidTelegramChatId,
+  normalizeTelegramChatId,
   redactTelegramError,
   resolveTelegramNotificationConfig,
   sanitizeTelegramCustomerEmail,
@@ -24,11 +25,16 @@ test("sanitizeTelegramCustomerEmail blocks synthetic guest emails", () => {
   assert.equal(sanitizeTelegramCustomerEmail(""), "游客/未登记邮箱");
 });
 
-test("isValidTelegramChatId validates numeric IDs and channel handles", () => {
+test("isValidTelegramChatId and normalizeTelegramChatId handle numeric IDs, @handles, and public t.me links", () => {
+  assert.equal(normalizeTelegramChatId("https://t.me/Jianlianshop"), "@Jianlianshop");
+  assert.equal(normalizeTelegramChatId("t.me/Jianlianshop/"), "@Jianlianshop");
+  assert.equal(normalizeTelegramChatId(" -1001234567890 "), "-1001234567890");
   assert.equal(isValidTelegramChatId(""), true);
   assert.equal(isValidTelegramChatId("123456789"), true);
   assert.equal(isValidTelegramChatId("-1001234567890"), true);
   assert.equal(isValidTelegramChatId("@jianlian_alerts"), true);
+  assert.equal(isValidTelegramChatId("https://t.me/Jianlianshop"), true);
+  assert.equal(isValidTelegramChatId("https://t.me/+privateInviteHash"), false);
   assert.equal(isValidTelegramChatId("not-valid chat"), false);
   assert.equal(isValidTelegramChatId("123"), false);
 });
@@ -126,6 +132,18 @@ test("formatTelegramNotificationMessage formats all 5 business events with HTML 
   });
   assert.match(refundMsg, /退款动态通知/);
   assert.match(refundMsg, /RF-20261204-001/);
+
+  const adminAlertMsg = formatTelegramNotificationMessage({
+    type: "admin_alert",
+    severity: "critical",
+    category: "支付安全高危告警",
+    title: "自动发货熔断触发",
+    summary: "1 小时法币自动发货激增，已临时暂停自动发卡",
+    details: [{ label: "触发订单", value: "JL202612040001" }],
+    actionHint: "请登录后台核对",
+  });
+  assert.match(adminAlertMsg, /自动发货熔断触发/);
+  assert.match(adminAlertMsg, /支付安全高危告警/);
 });
 
 test("sendTelegramHtmlMessage supports direct and relay modes and redacts bot token from errors", async () => {
@@ -177,6 +195,7 @@ test("A-Bridge-B full-stack contract: all 5 events wired, private settings enfor
     "telegram_notify_low_stock",
     "telegram_notify_new_ticket",
     "telegram_notify_refund",
+    "telegram_notify_admin_alerts",
   ]) {
     assert.match(settingsTypes, new RegExp(`${key}:\\s*\\{[^}]*group:\\s*"security"[^}]*isPublic:\\s*false`));
   }
@@ -196,6 +215,26 @@ test("A-Bridge-B full-stack contract: all 5 events wired, private settings enfor
   assert.match(readSource("app/api/tickets/route.ts"), /notifyTelegramNewTicket/);
   assert.match(readSource("app/api/admin/orders/[orderId]/refund/route.ts"), /notifyTelegramRefund/);
   assert.match(readSource("app/api/admin/refunds/[refundId]/route.ts"), /notifyTelegramRefund/);
+
+  // Verify all previous admin email alerts have been switched to Telegram Bot
+  const payAlertSrc = readSource("lib/security/payment-security-alert.ts");
+  assert.match(payAlertSrc, /notifyTelegramAdminAlert/);
+  assert.doesNotMatch(payAlertSrc, /sendEmail/);
+
+  const supplierAlertSrc = readSource("lib/providers/core/supplier-balance-alert.ts");
+  assert.match(supplierAlertSrc, /notifyTelegramAdminAlert/);
+  assert.doesNotMatch(supplierAlertSrc, /sendEmail/);
+
+  const bitrefillCostSrc = readSource("lib/providers/bitrefill/cost-sync-service.ts");
+  assert.match(bitrefillCostSrc, /notifyTelegramAdminAlert/);
+  assert.doesNotMatch(bitrefillCostSrc, /sendEmail/);
+
+  const didipifaSyncSrc = readSource("scripts/ops/sync-didipifa-stock-snapshots.mjs");
+  assert.match(didipifaSyncSrc, /sendTelegramHtmlMessage/);
+  assert.doesNotMatch(didipifaSyncSrc, /api\.resend\.com/);
+
+  assert.match(readSource("scripts/ops/bep20-underpayment-email-alert.mjs"), /sendTelegramHtmlMessage/);
+  assert.match(readSource("scripts/ops/recharge-order-scan-monitor-production.mjs"), /createMonitorTelegramSender/);
 
   // Verify admin test route requires super admin + rate limit + audit log
   const testRoute = readSource("app/api/admin/notifications/telegram-test/route.ts");

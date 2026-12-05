@@ -143,12 +143,12 @@ export default function AdminTelegramSettings({
             <label className="block space-y-1.5">
               <span className="text-xs font-medium text-slate-700">接收通知的 Chat ID（个人号或管理群）</span>
               <Input
-                placeholder="例如 -1001234567890 或 123456789"
+                placeholder="例如 @Jianlianshop、-1001234567890 或数字个人 ID"
                 value={settings.telegram_chat_id}
                 onChange={(e) => onChange({ telegram_chat_id: e.target.value })}
               />
               <span className="block text-[11px] text-slate-400">
-                把机器人拉进群后发送 /chatid 即可获取群组 ID；留空则回退读取 TELEGRAM_ADMIN_CHAT_ID。
+                支持 @公开频道/群名（粘贴 https://t.me/xxx 会自动转为 @xxx，需先将机器人设为管理员）或数字 ID；留空则读取 TELEGRAM_ADMIN_CHAT_ID。
               </span>
             </label>
 
@@ -198,6 +198,12 @@ export default function AdminTelegramSettings({
               checked={settings.telegram_notify_refund}
               onCheckedChange={(checked) => onChange({ telegram_notify_refund: checked })}
             />
+            <EventToggle
+              title="管理员系统与安全告警（替代原管理员邮件）"
+              description="支付安全熔断/回调异常、上游供应商余额预警、Bitrefill 成本与调价简报改走 TG 机器人"
+              checked={settings.telegram_notify_admin_alerts}
+              onCheckedChange={(checked) => onChange({ telegram_notify_admin_alerts: checked })}
+            />
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-100 bg-blue-50/60 px-4 py-3">
@@ -238,6 +244,7 @@ export default function AdminTelegramSettings({
               telegram_notify_low_stock: settings.telegram_notify_low_stock,
               telegram_notify_new_ticket: settings.telegram_notify_new_ticket,
               telegram_notify_refund: settings.telegram_notify_refund,
+              telegram_notify_admin_alerts: settings.telegram_notify_admin_alerts,
             })
           }
         >

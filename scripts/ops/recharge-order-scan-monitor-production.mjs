@@ -4,6 +4,11 @@ import os from 'node:os';
 import { createRequire } from 'node:module';
 import { createMonitorStore } from './recharge-order-scan-monitor-store.mjs';
 import { createOrderDrivenMonitor, createOrderScanSnapshotReader } from './recharge-order-scan-monitor.mjs';
+import {
+  formatTelegramNotificationMessage,
+  normalizeTelegramChatId,
+  sendTelegramHtmlMessage,
+} from '../../lib/notifications/telegram-core.mjs';
 
 const need = ok => { if (!ok) throw Error('ORDER_MONITOR_RUNTIME_INVALID'); };
 const PROJECT_HOST = 'qvbovrvybirscaurwuov.supabase.co';
@@ -49,16 +54,48 @@ export function loadMonitorRuntime() {
     realtime: { transport: wsTransport },
     global: { fetch: (input, options) => fetch(input, { ...options, redirect: 'error', signal: AbortSignal.timeout(10_000) }) },
   });
-  // Preserve the existing systemd email configuration. Fallback only for the
-  // same app's existing Resend/from keys, never a new recipient or credential.
+  // Prefer Telegram Bot notifications when configured; preserve Resend email fallback if Telegram is not set.
+  const telegram = {
+    botToken: (prior.TELEGRAM_BOT_TOKEN || environment.TELEGRAM_BOT_TOKEN || '').trim(),
+    chatId: normalizeTelegramChatId(prior.TELEGRAM_ADMIN_CHAT_ID || environment.TELEGRAM_ADMIN_CHAT_ID || ''),
+    apiBaseUrl: (prior.TELEGRAM_API_BASE_URL || environment.TELEGRAM_API_BASE_URL || '').trim(),
+    relayUrl: (prior.TELEGRAM_BOT_RELAY_URL || environment.TELEGRAM_BOT_RELAY_URL || '').trim(),
+    relaySecret: (prior.TELEGRAM_BOT_RELAY_SECRET || environment.TELEGRAM_BOT_RELAY_SECRET || '').trim(),
+  };
+  const hasTelegram = Boolean(telegram.chatId && (telegram.botToken || telegram.relayUrl));
   const email = {
     apiKey: prior.RESEND_API_KEY || environment.RESEND_API_KEY,
     from: prior.EMAIL_FROM || environment.EMAIL_FROM,
     recipient: prior.BEP20_ALERT_RECIPIENT || environment.BEP20_ALERT_RECIPIENT,
   };
-  for (const value of Object.values(email)) need(typeof value === 'string' && value.trim() && value.length <= 1024 && !/[\r\n]/.test(value));
-  return { mode, providerHost: rpc.hostname, email,
+  if (!hasTelegram) {
+    for (const value of Object.values(email)) need(typeof value === 'string' && value.trim() && value.length <= 1024 && !/[\r\n]/.test(value));
+  }
+  return { mode, providerHost: rpc.hostname, email, telegram: hasTelegram ? telegram : null,
     readSnapshot: createOrderScanSnapshotReader(service, environment.BSC_USDT_CONTRACT) };
+}
+
+export function createMonitorTelegramSender(telegram, fetchImpl = fetch) {
+  return async ({ subject, text }) => {
+    const html = formatTelegramNotificationMessage({
+      type: 'admin_alert',
+      severity: 'critical',
+      category: '链上扫描监控',
+      title: subject,
+      summary: text,
+    });
+    const sent = await sendTelegramHtmlMessage({
+      botToken: telegram.botToken,
+      chatId: telegram.chatId,
+      html,
+      apiBaseUrl: telegram.apiBaseUrl,
+      relayUrl: telegram.relayUrl,
+      relaySecret: telegram.relaySecret,
+      timeoutMs: 15_000,
+      fetchImpl,
+    });
+    if (!sent.ok) throw Error('ORDER_MONITOR_TELEGRAM_FAILED');
+  };
 }
 
 export function createMonitorResendSender(email, fetchImpl = fetch) {
@@ -78,8 +115,13 @@ export function createProductionOrderScanMonitor({ loadRuntime = loadMonitorRunt
   const get = () => {
     if (!monitor) {
       const runtime = loadRuntime();
+      const sender = runtime.mode !== 'order_driven'
+        ? async () => {}
+        : runtime.telegram
+          ? createMonitorTelegramSender(runtime.telegram)
+          : createMonitorResendSender(runtime.email);
       monitor = createOrderDrivenMonitor({ ...runtime, store: createMonitorStore(STATE_FILE),
-        send: runtime.mode === 'order_driven' ? createMonitorResendSender(runtime.email) : async () => {} });
+        send: sender });
     }
     return monitor;
   };

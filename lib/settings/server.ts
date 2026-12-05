@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { normalizeHomeHeroCarouselConfig } from "@/lib/home-hero-carousel";
-import { isValidTelegramChatId } from "@/lib/notifications/telegram-core.mjs";
+import { isValidTelegramChatId, normalizeTelegramChatId } from "@/lib/notifications/telegram-core.mjs";
 import {
   DEFAULT_ADMIN_SETTINGS,
   DEFAULT_PUBLIC_SETTINGS,
@@ -160,9 +160,10 @@ export function validateSettingsPatch(values: Partial<AdminSiteSettings>) {
     normalized.home_hero_carousel_config = normalizeHomeHeroCarouselConfig(normalized.home_hero_carousel_config);
   }
   if ("telegram_chat_id" in normalized) {
-    const chatId = String(normalized.telegram_chat_id ?? "").trim();
+    const rawChatId = String(normalized.telegram_chat_id ?? "").trim();
+    const chatId = normalizeTelegramChatId(rawChatId);
     if (!isValidTelegramChatId(chatId)) {
-      return { ok: false as const, error: "Telegram Chat ID 格式不正确（应为纯数字/负数群组 ID 或 @频道用户名）" };
+      return { ok: false as const, error: "Telegram Chat ID 格式不正确（请填写数字 ID、@公开群/频道名，或 https://t.me/公开名；私密群邀请链接需改填 -100 开头的数字 ID）" };
     }
     normalized.telegram_chat_id = chatId;
   }

@@ -6,6 +6,7 @@ import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import {
   formatTelegramNotificationMessage,
   maskTelegramChatId,
+  normalizeTelegramChatId,
   resolveTelegramNotificationConfig,
   sendTelegramHtmlMessage,
   type ResolvedTelegramNotificationConfig,
@@ -24,6 +25,7 @@ const TELEGRAM_SETTING_KEYS = [
   "telegram_notify_low_stock",
   "telegram_notify_new_ticket",
   "telegram_notify_refund",
+  "telegram_notify_admin_alerts",
 ] as const;
 
 const CONFIG_CACHE_TTL_MS = 15_000;
@@ -51,7 +53,7 @@ export type TelegramBotRuntimeStatus = {
 };
 
 export function getTelegramBotRuntimeStatus(): TelegramBotRuntimeStatus {
-  const envChatId = String(process.env.TELEGRAM_ADMIN_CHAT_ID ?? "").trim();
+  const envChatId = normalizeTelegramChatId(String(process.env.TELEGRAM_ADMIN_CHAT_ID ?? ""));
   const relayUrl = String(process.env.TELEGRAM_BOT_RELAY_URL ?? "").trim();
   const apiBase = String(process.env.TELEGRAM_API_BASE_URL ?? "").trim();
   return {
@@ -394,13 +396,20 @@ export async function notifyTelegramRefund(
   return dispatchBusinessEvent("refund", { type: "refund", ...input }, client);
 }
 
+export async function notifyTelegramAdminAlert(
+  input: Omit<Extract<TelegramNotificationEvent, { type: "admin_alert" }>, "type">,
+  client?: SupabaseClient | null
+) {
+  return dispatchBusinessEvent("admin_alert", { type: "admin_alert", ...input }, client);
+}
+
 export async function sendTelegramTestNotification(params: {
   chatIdOverride?: string | null;
   operatorEmail?: string | null;
   client?: SupabaseClient | null;
 }) {
   const { siteName, config } = await loadTelegramRuntimeConfig(params.client, true);
-  const targetChatId = String(params.chatIdOverride ?? "").trim() || config.chatId;
+  const targetChatId = normalizeTelegramChatId(String(params.chatIdOverride ?? "")) || config.chatId;
   const html = formatTelegramNotificationMessage({
     type: "test",
     siteName,

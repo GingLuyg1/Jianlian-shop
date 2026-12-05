@@ -77,6 +77,7 @@ export type AdminSiteSettings = PublicSiteSettings & {
   telegram_notify_low_stock: boolean;
   telegram_notify_new_ticket: boolean;
   telegram_notify_refund: boolean;
+  telegram_notify_admin_alerts: boolean;
 };
 
 export type SiteSettingDefinition = {
@@ -171,6 +172,7 @@ export const SITE_SETTING_DEFINITIONS = {
   telegram_notify_low_stock: { key: "telegram_notify_low_stock", type: "boolean", group: "security", isPublic: false, description: "Telegram 推送：库存不足告警", defaultValue: true },
   telegram_notify_new_ticket: { key: "telegram_notify_new_ticket", type: "boolean", group: "security", isPublic: false, description: "Telegram 推送：新工单提醒", defaultValue: true },
   telegram_notify_refund: { key: "telegram_notify_refund", type: "boolean", group: "security", isPublic: false, description: "Telegram 推送：退款动态通知", defaultValue: true },
+  telegram_notify_admin_alerts: { key: "telegram_notify_admin_alerts", type: "boolean", group: "security", isPublic: false, description: "Telegram 推送：管理员系统与安全告警（替代原管理员邮件）", defaultValue: true },
 } as const satisfies Record<keyof AdminSiteSettings, SiteSettingDefinition>;
 
 export const SITE_SETTING_KEYS = Object.keys(SITE_SETTING_DEFINITIONS) as Array<keyof AdminSiteSettings>;

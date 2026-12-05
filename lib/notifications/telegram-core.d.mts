@@ -4,6 +4,7 @@ export type TelegramEventType =
   | "low_stock"
   | "new_ticket"
   | "refund"
+  | "admin_alert"
   | "test";
 
 export type TelegramBusinessEventType = Exclude<TelegramEventType, "test">;
@@ -89,6 +90,17 @@ export type TelegramNotificationEvent =
       operatorEmail?: string | null;
     }
   | {
+      type: "admin_alert";
+      siteName?: string;
+      timestamp?: string | Date;
+      severity?: "critical" | "warning" | "info";
+      category?: string | null;
+      title: string;
+      summary?: string | null;
+      details?: Array<{ label?: string | null; value: string | number | boolean | null | undefined }>;
+      actionHint?: string | null;
+    }
+  | {
       type: "test";
       siteName?: string;
       timestamp?: string | Date;
@@ -108,6 +120,7 @@ export const TELEGRAM_EVENT_TYPES: readonly TelegramEventType[];
 export function escapeTelegramHtml(value: unknown): string;
 export function truncateTelegramText(value: unknown, maxLen?: number): string;
 export function sanitizeTelegramCustomerEmail(value: unknown): string;
+export function normalizeTelegramChatId(value: unknown): string;
 export function isValidTelegramChatId(value: unknown): boolean;
 export function maskTelegramChatId(chatId: string): string;
 export function normalizeLowStockThreshold(value: unknown, fallback?: number): number;

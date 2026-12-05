@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { sendTelegramTestNotification } from "@/lib/notifications/telegram";
-import { isValidTelegramChatId } from "@/lib/notifications/telegram-core.mjs";
+import { isValidTelegramChatId, normalizeTelegramChatId } from "@/lib/notifications/telegram-core.mjs";
 import { checkRateLimit, getAdminRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
@@ -19,10 +19,10 @@ export async function POST(request: Request) {
   if (!limit.allowed) return limit.response!;
 
   const body = (await request.json().catch(() => null)) as { chatId?: unknown } | null;
-  const chatIdOverride = typeof body?.chatId === "string" ? body.chatId.trim() : "";
+  const chatIdOverride = normalizeTelegramChatId(typeof body?.chatId === "string" ? body.chatId : "");
   if (chatIdOverride && !isValidTelegramChatId(chatIdOverride)) {
     return NextResponse.json(
-      { error: "Telegram Chat ID 格式不正确（应为数字/负数群组 ID 或 @频道用户名）" },
+      { error: "Telegram Chat ID 格式不正确（请填写数字 ID、@公开群/频道名或 https://t.me/公开名）" },
       { status: 400 }
     );
   }
