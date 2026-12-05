@@ -1,5 +1,9 @@
 import "server-only";
 
+import { randomBytes } from "node:crypto";
+
+import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
+import { invalidateDashboardSummaryCache } from "@/lib/admin/dashboard-summary-cache";
 import { deliverDigitalOrder, getDeliveryErrorMessage } from "@/lib/delivery/delivery-service";
 import { invalidateTelegramNotificationConfigCache } from "@/lib/notifications/telegram";
 import {
@@ -22,6 +26,8 @@ import {
 } from "@/lib/notifications/telegram-core.mjs";
 import {
   buildControlToggleCallbackData,
+  buildRetryCancelCallbackData,
+  buildRetryConfirmCallbackData,
   buildRetryDeliveryCallbackData,
 } from "@/lib/notifications/telegram-group-mod-core.mjs";
 import {
@@ -404,70 +410,348 @@ export async function queryOrderDetailForTelegram(orderNo: string): Promise<{
   };
 }
 
-/**
- * Strictly server-verified safe delivery retry triggered by the admin clicking
- * the inline `🔄 重试自动发货` button in Telegram DM.
- * NEVER bypasses payment verification: refuses unpaid / closed / refunded / completed orders.
- */
-export async function safeRetryOrderDeliveryFromTelegram(orderId: string): Promise<{
-  ok: boolean;
-  message: string;
-}> {
+const RETRY_CONFIRM_TTL_MS = 60_000;
+const DEFAULT_TELEGRAM_RETRY_MAX_CNY = 500;
+
+const pendingRetryConfirmations = new Map<string, { nonce: string; expiresAt: number }>();
+const inFlightRetryOrders = new Set<string>();
+
+function getTelegramRetryMaxCny(): number {
+  const raw = Number(process.env.TELEGRAM_RETRY_MAX_CNY ?? DEFAULT_TELEGRAM_RETRY_MAX_CNY);
+  return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_TELEGRAM_RETRY_MAX_CNY;
+}
+
+function toCnyEquivalent(amount: number, currency: string): number {
+  const cur = currency.trim().toUpperCase();
+  if (cur === "USDT" || cur === "USD") return Math.round(amount * 7.2 * 100) / 100;
+  return Math.round(amount * 100) / 100;
+}
+
+type OrderRetryPrecheckResult =
+  | {
+      allowed: true;
+      order: {
+        id: string;
+        orderNo: string;
+        totalAmount: number;
+        currency: string;
+        paymentMethod: string;
+        safeEmail: string;
+      };
+    }
+  | {
+      allowed: false;
+      alreadyCompleted?: boolean;
+      reasonCode: string;
+      message: string;
+      orderNo?: string;
+    };
+
+async function runOrderRetrySafetyPrecheck(orderId: string): Promise<OrderRetryPrecheckResult> {
+  // Guard 1: Respect global emergency pause switch
+  if (process.env.AUTO_DELIVERY_EMERGENCY_PAUSE === "true") {
+    return {
+      allowed: false,
+      reasonCode: "emergency_paused",
+      message: "🛡 安全拦截：当前已开启全局自动发货紧急熔断（AUTO_DELIVERY_EMERGENCY_PAUSE），手机端禁止重试，请登录后台核查。",
+    };
+  }
+
   const service = getSupabaseServiceRoleClient();
   if (!service) {
-    return { ok: false, message: "数据库服务不可用，请稍后重试。" };
+    return { allowed: false, reasonCode: "db_unavailable", message: "数据库服务不可用，请稍后重试。" };
   }
 
   const { data: order, error } = await service
     .from("orders")
-    .select("id,order_no,status,payment_status")
+    .select("id,order_no,status,payment_status,total_amount,currency,refunded_amount,payment_method,customer_email")
     .eq("id", orderId)
     .maybeSingle();
 
   if (error || !order) {
-    return { ok: false, message: "未找到对应订单。" };
+    return { allowed: false, reasonCode: "order_not_found", message: "未找到对应订单。" };
   }
 
-  const rec = order as { id: string; order_no: string; status?: string; payment_status?: string };
+  const rec = order as {
+    id: string;
+    order_no: string;
+    status?: string;
+    payment_status?: string;
+    total_amount?: number | string;
+    currency?: string;
+    refunded_amount?: number | string;
+    payment_method?: string;
+    customer_email?: string;
+  };
+  const orderNo = String(rec.order_no ?? "").trim() || orderId.slice(0, 8);
   const status = String(rec.status ?? "").trim().toLowerCase();
   const paymentStatus = String(rec.payment_status ?? "").trim().toLowerCase();
+  const totalAmount = Number(rec.total_amount ?? 0);
+  const currency = String(rec.currency ?? "CNY").trim() || "CNY";
+  const refundedAmount = Number(rec.refunded_amount ?? 0);
 
+  // Guard 2: Strict payment & lifecycle verification
   if (paymentStatus !== "paid") {
     return {
-      ok: false,
-      message: `🛡 安全拦截：订单 ${rec.order_no} 支付状态为「${paymentStatus || "未支付"}」，严禁未支付发货！`,
+      allowed: false,
+      orderNo,
+      reasonCode: "not_paid",
+      message: `🛡 安全拦截：订单 ${orderNo} 支付状态为「${paymentStatus || "未支付"}」，严禁未全额支付发货！`,
     };
   }
   if (isClosedOrderStatus(status)) {
     return {
-      ok: false,
-      message: `🛡 安全拦截：订单 ${rec.order_no} 已关闭/退款（状态：${status}），无法发货。`,
+      allowed: false,
+      orderNo,
+      reasonCode: "order_closed",
+      message: `🛡 安全拦截：订单 ${orderNo} 已关闭或退款（状态：${status}），无法发货。`,
     };
   }
   if (status === "completed" || status === "delivered") {
     return {
-      ok: true,
-      message: `✅ 订单 ${rec.order_no} 已经完成发货，无需重复操作。`,
+      allowed: false,
+      alreadyCompleted: true,
+      orderNo,
+      reasonCode: "already_delivered",
+      message: `✅ 订单 ${orderNo} 已经完成发货，无需重复操作。`,
+    };
+  }
+  if (Number.isFinite(refundedAmount) && refundedAmount > 0) {
+    return {
+      allowed: false,
+      orderNo,
+      reasonCode: "has_refunded_amount",
+      message: `🛡 安全拦截：订单 ${orderNo} 已有退款金额（¥${refundedAmount.toFixed(2)}），禁止重试发货！`,
     };
   }
 
+  // Guard 3: High-value order cap on mobile Telegram (must use web admin console for large orders)
+  const maxCny = getTelegramRetryMaxCny();
+  const cnyEq = toCnyEquivalent(Number.isFinite(totalAmount) ? totalAmount : 0, currency);
+  if (cnyEq > maxCny) {
+    return {
+      allowed: false,
+      orderNo,
+      reasonCode: "high_value_requires_web_admin",
+      message: `🛡 高额订单保护：订单 ${orderNo} 约 ¥${cnyEq.toFixed(2)}，超过手机端快捷重试上限（¥${maxCny}），请登录网页后台仔细核对后再发货。`,
+    };
+  }
+
+  // Guard 4: Block if any active/approved/succeeded refund request exists
+  const [refundRes, supplierPoRes] = await Promise.all([
+    service
+      .from("refund_requests")
+      .select("id", { count: "exact", head: true })
+      .eq("order_id", rec.id)
+      .in("status", ["requested", "approved", "processing", "succeeded"]),
+    service
+      .from("supplier_purchase_orders")
+      .select("id,status", { count: "exact" })
+      .eq("order_id", rec.id)
+      .in("status", ["pending", "processing", "uncertain", "submitted"])
+      .limit(1),
+  ]);
+
+  if ((refundRes.count ?? 0) > 0) {
+    return {
+      allowed: false,
+      orderNo,
+      reasonCode: "active_refund_request",
+      message: `🛡 安全拦截：订单 ${orderNo} 存在待审核或已通过的退款申请，禁止在退款流程中重试发货！`,
+    };
+  }
+
+  // Guard 5: Block if an in-flight or uncertain upstream supplier purchase already exists (prevents double upstream charge)
+  if ((supplierPoRes.count ?? 0) > 0) {
+    return {
+      allowed: false,
+      orderNo,
+      reasonCode: "supplier_order_uncertain_or_inflight",
+      message: `🛡 防重复扣款拦截：订单 ${orderNo} 存在进行中或结果不明的上游采购单，请先在网页后台「供应商对账」核实后再操作。`,
+    };
+  }
+
+  return {
+    allowed: true,
+    order: {
+      id: rec.id,
+      orderNo,
+      totalAmount: Number.isFinite(totalAmount) ? totalAmount : 0,
+      currency,
+      paymentMethod: String(rec.payment_method ?? "-"),
+      safeEmail: sanitizeTelegramCustomerEmail(String(rec.customer_email ?? "")),
+    },
+  };
+}
+
+/**
+ * Step 1 of Two-Step Safe Retry: runs full pre-checks and returns a 60-second confirmation card.
+ * Never executes delivery on the first click (prevents accidental mobile taps).
+ */
+export async function prepareRetryOrderConfirmationForTelegram(orderId: string): Promise<{
+  ok: boolean;
+  html: string;
+  replyMarkup?: Record<string, unknown>;
+}> {
+  if (inFlightRetryOrders.has(orderId)) {
+    return { ok: false, html: "⏳ 该订单正在执行发货中，请勿重复点击。" };
+  }
+
+  const check = await runOrderRetrySafetyPrecheck(orderId);
+  if (!check.allowed) {
+    return { ok: false, html: escapeTelegramHtml(check.message) };
+  }
+
+  const nonce = randomBytes(6).toString("hex");
+  pendingRetryConfirmations.set(orderId, {
+    nonce,
+    expiresAt: Date.now() + RETRY_CONFIRM_TTL_MS,
+  });
+
+  const o = check.order;
+  const amountDisplay = o.currency === "CNY" ? `¥${o.totalAmount.toFixed(2)}` : `${o.totalAmount.toFixed(2)} ${o.currency}`;
+  const html = [
+    "⚠️ <b>二次确认：重试自动发货</b>",
+    "",
+    `• <b>订单号</b>：<code>${escapeTelegramHtml(o.orderNo)}</code>`,
+    `• <b>已核验实付金额</b>：<b>${escapeTelegramHtml(amountDisplay)}</b>（${escapeTelegramHtml(o.paymentMethod)}）`,
+    `• <b>买家邮箱</b>：${escapeTelegramHtml(o.safeEmail)}`,
+    "• <b>安全预检</b>：已支付 ✅ ｜ 无退款申请 ✅ ｜ 无重复上游采购 ✅",
+    "",
+    "请在 <b>60 秒内</b> 点击下方「✅ 确认重试发货」执行，或点取消：",
+  ].join("\n");
+
+  return {
+    ok: true,
+    html,
+    replyMarkup: {
+      inline_keyboard: [
+        [
+          {
+            text: `✅ 确认重试发货 (${o.orderNo})`,
+            callback_data: buildRetryConfirmCallbackData(o.id, nonce),
+          },
+          {
+            text: "❌ 取消",
+            callback_data: buildRetryCancelCallbackData(o.id),
+          },
+        ],
+      ],
+    },
+  };
+}
+
+export function cancelPendingRetryConfirmation(orderId: string) {
+  pendingRetryConfirmations.delete(orderId);
+}
+
+/**
+ * Step 2 of Two-Step Safe Retry: validates the single-use 60s confirmation nonce,
+ * acquires an in-flight concurrency lock, re-runs all 5 server-side safety guards,
+ * calls `deliverDigitalOrder`, cleans payment_sessions.last_error, invalidates dashboard cache,
+ * and writes a permanent high-risk record to `admin_audit_logs`.
+ */
+export async function safeRetryOrderDeliveryFromTelegram(
+  orderId: string,
+  options: { nonce: string; adminTelegramId?: string }
+): Promise<{
+  ok: boolean;
+  message: string;
+}> {
+  const pending = pendingRetryConfirmations.get(orderId);
+  if (!pending || pending.nonce !== options.nonce || Date.now() > pending.expiresAt) {
+    pendingRetryConfirmations.delete(orderId);
+    return {
+      ok: false,
+      message: "⏱ 确认已过期或已被使用，请重新查询订单再发起重试。",
+    };
+  }
+  // Consume single-use nonce immediately
+  pendingRetryConfirmations.delete(orderId);
+
+  if (inFlightRetryOrders.has(orderId)) {
+    return { ok: false, message: "⏳ 该订单正在执行发货中，请勿重复操作。" };
+  }
+  inFlightRetryOrders.add(orderId);
+
   try {
-    const result = await deliverDigitalOrder(service, rec.id, "admin_telegram_retry");
-    if (result.ok) {
+    const check = await runOrderRetrySafetyPrecheck(orderId);
+    if (!check.allowed) {
+      await writeAdminAuditLog({
+        action: "retry_digital_delivery",
+        module: "delivery",
+        targetType: "order",
+        targetId: orderId,
+        targetLabel: check.orderNo ?? null,
+        result: check.alreadyCompleted ? "success" : "denied",
+        errorCode: check.reasonCode,
+        errorMessage: check.message,
+        metadata: { channel: "telegram_dm", adminTelegramId: options.adminTelegramId ?? null },
+      });
+      return { ok: Boolean(check.alreadyCompleted), message: check.message };
+    }
+
+    const service = getSupabaseServiceRoleClient();
+    if (!service) {
+      return { ok: false, message: "数据库服务不可用，请稍后重试。" };
+    }
+
+    try {
+      const result = await deliverDigitalOrder(service, check.order.id, "admin_telegram_retry");
+      if (result.ok) {
+        await service
+          .from("payment_sessions")
+          .update({ last_error: null })
+          .eq("business_type", "order")
+          .eq("business_id", check.order.id)
+          .eq("status", "paid");
+        invalidateDashboardSummaryCache();
+        await writeAdminAuditLog({
+          action: "retry_digital_delivery",
+          module: "delivery",
+          targetType: "order",
+          targetId: check.order.id,
+          targetLabel: check.order.orderNo,
+          result: "success",
+          afterSummary: { delivered_count: result.delivered_count ?? 1 },
+          metadata: { channel: "telegram_dm", adminTelegramId: options.adminTelegramId ?? null },
+        });
+        return {
+          ok: true,
+          message: `✅ 订单 ${check.order.orderNo} 自动发货重试成功（已交付 ${result.delivered_count ?? 1} 项），并已写入后台审计日志！`,
+        };
+      }
+      const failMsg = `⚠️ 订单 ${check.order.orderNo} 重试发货未成功：${result.message || "请检查库存或登录后台处理"}`;
+      await writeAdminAuditLog({
+        action: "retry_digital_delivery",
+        module: "delivery",
+        targetType: "order",
+        targetId: check.order.id,
+        targetLabel: check.order.orderNo,
+        result: "failed",
+        errorMessage: failMsg,
+        metadata: { channel: "telegram_dm", adminTelegramId: options.adminTelegramId ?? null },
+      });
+      return { ok: false, message: failMsg };
+    } catch (err) {
+      const errText = getDeliveryErrorMessage(err);
+      await writeAdminAuditLog({
+        action: "retry_digital_delivery",
+        module: "delivery",
+        targetType: "order",
+        targetId: check.order.id,
+        targetLabel: check.order.orderNo,
+        result: "failed",
+        errorMessage: errText,
+        metadata: { channel: "telegram_dm", adminTelegramId: options.adminTelegramId ?? null },
+      });
       return {
-        ok: true,
-        message: `✅ 订单 ${rec.order_no} 自动发货重试成功（已交付 ${result.delivered_count ?? 1} 项）！`,
+        ok: false,
+        message: `⚠️ 订单 ${check.order.orderNo} 重试发货失败：${errText}`,
       };
     }
-    return {
-      ok: false,
-      message: `⚠️ 订单 ${rec.order_no} 重试发货未成功：${result.message || "请检查库存或登录后台处理"}`,
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      message: `⚠️ 订单 ${rec.order_no} 重试发货失败：${getDeliveryErrorMessage(err)}`,
-    };
+  } finally {
+    inFlightRetryOrders.delete(orderId);
   }
 }
 

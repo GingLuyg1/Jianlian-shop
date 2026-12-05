@@ -23,6 +23,8 @@ import {
 import {
   buildRetryInlineKeyboard,
   buildTelegramControlPanelPayload,
+  cancelPendingRetryConfirmation,
+  prepareRetryOrderConfirmationForTelegram,
   queryOrderDetailForTelegram,
   runSiteAnomalyCheckForTelegram,
   safeRetryOrderDeliveryFromTelegram,
@@ -41,6 +43,8 @@ import {
   isCallAdminMessage,
   parseAdminModCommand,
   parseControlToggleCallbackData,
+  parseRetryCancelCallbackData,
+  parseRetryConfirmCallbackData,
   parseRetryDeliveryCallbackData,
 } from "@/lib/notifications/telegram-group-mod-core.mjs";
 import {
@@ -58,7 +62,9 @@ import { checkRateLimit, getRequestSourceKey, readBoundedJsonBody } from "@/lib/
 import { adminReplyServerTicket, adminUpdateServerTicket } from "@/lib/tickets/server";
 
 const FIXED_REPLY_COOLDOWN_MS = 60_000;
+const SECURITY_ALERT_COOLDOWN_MS = 10 * 60_000;
 const fixedReplyCooldowns = new Map<string, number>();
+const securityAlertCooldowns = new Map<string, number>();
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -166,7 +172,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, handled: "tgctl_toggled", key: toggleCb.settingKey });
     }
 
-    // 0b. Admin safe retry delivery button (`tgretry:<orderId>`)
+    // 0b. Admin safe retry delivery Step 1 -> opens 60s two-step confirmation card (never delivers on first tap!)
     const retryCb = parseRetryDeliveryCallbackData(cb.data);
     if (retryCb) {
       const allowedAdminIds = await getAuthorizedTelegramAdminIds();
@@ -180,19 +186,86 @@ export async function POST(request: Request) {
       }
       await callTelegramBotMethod("answerCallbackQuery", {
         callback_query_id: String(cb.id),
-        text: "正在核验支付状态并重试自动发货...",
+        text: "正在进行安全预检...",
         show_alert: false,
       });
-      const retryResult = await safeRetryOrderDeliveryFromTelegram(retryCb.orderId);
+      const confirmCard = await prepareRetryOrderConfirmationForTelegram(retryCb.orderId);
       await sendTelegramDirectReply({
         chatId: cbChatId,
-        replyMarkup: TELEGRAM_ADMIN_KEYBOARD,
-        html: escapeTelegramHtml(retryResult.message),
+        html: confirmCard.html,
+        replyMarkup: confirmCard.replyMarkup ?? TELEGRAM_ADMIN_KEYBOARD,
       });
+      return NextResponse.json({ ok: true, handled: "tgretry_confirm_prompted", precheckOk: confirmCard.ok });
+    }
+
+    // 0c. Admin safe retry delivery Step 2 -> executes only with valid single-use 60s nonce
+    const retryOkCb = parseRetryConfirmCallbackData(cb.data);
+    if (retryOkCb) {
+      const allowedAdminIds = await getAuthorizedTelegramAdminIds();
+      if (!isAuthorizedTelegramAdmin({ chatType: cbChatType, chatId: cbChatId, fromId: cbFromId, allowedAdminIds })) {
+        await callTelegramBotMethod("answerCallbackQuery", {
+          callback_query_id: String(cb.id),
+          text: "仅限管理员私聊操作",
+          show_alert: true,
+        });
+        return NextResponse.json({ ok: true, handled: "tgretry_ok_denied" });
+      }
+      await callTelegramBotMethod("answerCallbackQuery", {
+        callback_query_id: String(cb.id),
+        text: "正在严格复核并执行发货...",
+        show_alert: false,
+      });
+      const retryResult = await safeRetryOrderDeliveryFromTelegram(retryOkCb.orderId, {
+        nonce: retryOkCb.nonce,
+        adminTelegramId: cbFromId,
+      });
+      if (cb.message?.message_id) {
+        await callTelegramBotMethod("editMessageText", {
+          chat_id: cbChatId,
+          message_id: cb.message.message_id,
+          parse_mode: "HTML",
+          text: escapeTelegramHtml(retryResult.message),
+        });
+      } else {
+        await sendTelegramDirectReply({
+          chatId: cbChatId,
+          replyMarkup: TELEGRAM_ADMIN_KEYBOARD,
+          html: escapeTelegramHtml(retryResult.message),
+        });
+      }
       return NextResponse.json({ ok: true, handled: "tgretry_executed", retryOk: retryResult.ok });
     }
 
-    // 0c. Group join verification captcha
+    // 0d. Admin safe retry delivery Cancel button
+    const retryNoCb = parseRetryCancelCallbackData(cb.data);
+    if (retryNoCb) {
+      const allowedAdminIds = await getAuthorizedTelegramAdminIds();
+      if (!isAuthorizedTelegramAdmin({ chatType: cbChatType, chatId: cbChatId, fromId: cbFromId, allowedAdminIds })) {
+        await callTelegramBotMethod("answerCallbackQuery", {
+          callback_query_id: String(cb.id),
+          text: "仅限管理员私聊操作",
+          show_alert: true,
+        });
+        return NextResponse.json({ ok: true, handled: "tgretry_no_denied" });
+      }
+      cancelPendingRetryConfirmation(retryNoCb.orderId);
+      await callTelegramBotMethod("answerCallbackQuery", {
+        callback_query_id: String(cb.id),
+        text: "已取消本次重试发货",
+        show_alert: false,
+      });
+      if (cb.message?.message_id) {
+        await callTelegramBotMethod("editMessageText", {
+          chat_id: cbChatId,
+          message_id: cb.message.message_id,
+          parse_mode: "HTML",
+          text: "❎ 已取消本次重试自动发货操作。",
+        });
+      }
+      return NextResponse.json({ ok: true, handled: "tgretry_cancelled" });
+    }
+
+    // 0e. Group join verification captcha
     const cbResult = await handleJoinCaptchaCallback({
       callbackQueryId: String(cb.id),
       chatId: cbChatId,
@@ -346,6 +419,31 @@ export async function POST(request: Request) {
       senderName,
       replyToBot,
     });
+
+    // Notify admin privately (with 10m per-user cooldown) when prompt-injection or unsafe AI output is intercepted
+    if (groupResult.securityAlert && allowedAdminIds.length > 0 && !allowedAdminIds.includes(fromId)) {
+      const alertKey = `${chatId}:${fromId}:${groupResult.securityAlert.kind}`;
+      const nowMs = Date.now();
+      const lastAlert = securityAlertCooldowns.get(alertKey) ?? 0;
+      if (nowMs - lastAlert >= SECURITY_ALERT_COOLDOWN_MS) {
+        securityAlertCooldowns.set(alertKey, nowMs);
+        const groupTitle = msg.chat?.title || "客户交流群";
+        const alertTitle =
+          groupResult.securityAlert.kind === "prompt_injection"
+            ? "🛡 拦截到群内疑似「破甲/提示词注入」攻击（0 AI 消耗）"
+            : "🛡 拦截到异常 AI 输出并已替换为官方安全话术";
+        void sendTelegramDirectReply({
+          chatId: allowedAdminIds[0],
+          html: [
+            `<b>${alertTitle}</b>`,
+            `• 群组：${escapeTelegramHtml(groupTitle)}`,
+            `• 触发人：${escapeTelegramHtml(senderName)}${msg.from?.username ? ` (@${escapeTelegramHtml(msg.from.username)})` : ""}`,
+            `• 命中规则：<code>${escapeTelegramHtml(groupResult.securityAlert.detail)}</code>`,
+            `• 原消息：${escapeTelegramHtml(truncateTelegramText(text, 240))}`,
+          ].join("\n"),
+        }).catch(() => undefined);
+      }
+    }
 
     if (groupResult.handled && groupResult.reply) {
       await sendTelegramDirectReply({

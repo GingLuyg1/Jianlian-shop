@@ -43,12 +43,27 @@ export type GroupAiTriggerDecision = {
   cleanedPrompt?: string;
 };
 
+export const SAFE_GROUP_AI_FALLBACK_REPLY: string;
+
+export type PromptInjectionCheckResult = {
+  blocked: boolean;
+  reason?: string;
+};
+
+export type GroupAiOutputGuardResult = {
+  safe: boolean;
+  text: string;
+  blockedReason?: string;
+};
+
 export function resolveTelegramAiConfig(
   env?: Record<string, string | undefined>,
   dbSettings?: Record<string, unknown> | null
 ): ResolvedTelegramAiConfig;
 export function parseFixedKeywordReplies(raw: unknown): FixedKeywordReplyRule[];
 export function matchFixedKeywordReply(text: unknown, rawRules: unknown): FixedKeywordReplyMatch;
+export function detectPromptInjection(text: unknown): PromptInjectionCheckResult;
+export function sanitizeGroupAiReply(reply: unknown): GroupAiOutputGuardResult;
 export function isClearAiHistoryCommand(text: unknown): boolean;
 export function matchesGroupSupportKeyword(text: unknown): boolean;
 export function evaluateGroupAiTrigger(input: {

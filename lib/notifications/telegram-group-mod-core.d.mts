@@ -29,3 +29,7 @@ export function buildControlToggleCallbackData(settingKey: string): string;
 export function parseControlToggleCallbackData(data: unknown): { settingKey: string } | null;
 export function buildRetryDeliveryCallbackData(orderId: string): string;
 export function parseRetryDeliveryCallbackData(data: unknown): { orderId: string } | null;
+export function buildRetryConfirmCallbackData(orderId: string, nonce: string): string;
+export function parseRetryConfirmCallbackData(data: unknown): { orderId: string; nonce: string } | null;
+export function buildRetryCancelCallbackData(orderId: string): string;
+export function parseRetryCancelCallbackData(data: unknown): { orderId: string } | null;
