@@ -398,4 +398,9 @@ Didi、Xingxuan、KuajingZY、SNPay、Bitrefill 均可能依赖 API base、回�
 
 **本指南完成时的明确结论：**当前新服务器应用和支付/充值基础服务已经有可核验运行基线；生产 migration 存在历史手工漂移，测试 history 本轮未核验，TRC20/Bitrefill 自动采购/Cloudflare/IP 白名单/邮件 DNS 仍有未闭环证据。任何接任工程师在补齐这些证据之前，都不应补跑迁移、打开自动采购、修改支付渠道或删除历史目录。
 
+### 2026-12-07 · CI 基线遗留修复
+
+- 独立 PR #176：修复 Node 20 直接加载 `.ts` 测试、风险测试硬编码 Windows 路径、支付工作流引用已删除历史测试，以及 Bitrefill 离线 fixture 的 `data:` URL alias 解析问题。
+- PR #176 当前 HEAD `4d9d60c05dbcf8817cf8653901b684fe205ace38`，本地 `npm test` 1738/1738、typecheck/build PASS；未合并、未部署。
+
 
