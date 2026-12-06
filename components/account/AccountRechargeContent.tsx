@@ -55,6 +55,7 @@ import channelGridStyles from "./RechargeChannelGrid.module.css";
 import { usePaymentCardTilt } from "@/hooks/use-payment-card-tilt";
 import { createSafeUuid, safeSessionStorageGet, safeSessionStorageSet } from "@/lib/browser/safe-storage";
 import { fetchWithTimeout } from "@/lib/network/fetch-with-timeout";
+import { formatPromptMessageLines } from "@/lib/ui/format-prompt-lines.mjs";
 
 type RechargeListError = {
   message: string;
@@ -373,7 +374,7 @@ export default function AccountRechargeContent() {
 
       setSubmitMessage("充值单已创建，等待支付渠道返回。");
     } catch (error) {
-      toast.error(getClientErrorMessage(error));
+      toast.error(formatPromptMessageLines(getClientErrorMessage(error)));
     } finally {
       createRechargeLockRef.current = false;
       setIsSubmitting(false);
@@ -513,10 +514,11 @@ export default function AccountRechargeContent() {
                 {channelOverLimit ? (
                   <button
                     type="button"
-                    className="mt-2 text-left text-xs text-red-600 underline-offset-2 hover:underline"
+                    className="mt-2 text-left text-xs leading-5 text-red-600 underline-offset-2 hover:underline"
                     onClick={() => setAmountLimitDialogOpen(true)}
                   >
-                    当前金额已超过通道单笔上限，请拆笔充值、降低金额或切换 USDT 渠道。
+                    <span className="block">单笔充值金额上限为 ¥500（不含手续费）</span>
+                    <span className="block">请拆笔充值、降低金额或切换 USDT 渠道</span>
                   </button>
                 ) : null}
 
@@ -587,9 +589,10 @@ export default function AccountRechargeContent() {
           <DialogHeader>
             <DialogTitle>单笔支付金额超过 ¥500</DialogTitle>
           </DialogHeader>
-          <p className="text-sm leading-6 text-muted-foreground">
-            微信、支付宝单笔充值上限为 ¥500（不含手续费）。请拆笔充值、调整金额至单笔上限以内，或切换为 USDT（BEP20 / TRC20，无上限、免手续费）。
-          </p>
+          <div className="space-y-1 text-sm leading-6 text-muted-foreground">
+            <p>微信、支付宝单笔充值上限为 ¥500（不含手续费）</p>
+            <p>请拆笔充值、降低金额，或切换 USDT（无上限、免手续费）</p>
+          </div>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button variant="outline" onClick={() => setAmountLimitDialogOpen(false)}>取消</Button>
             <Button variant="outline" onClick={() => { setAmountLimitDialogOpen(false); openPublicSupport(); }}>联系客服</Button>

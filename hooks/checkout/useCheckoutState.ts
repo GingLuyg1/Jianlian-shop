@@ -11,6 +11,7 @@ import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { createSafeUuid, safeSessionStorageGet, safeSessionStorageRemove, safeSessionStorageSet } from "@/lib/browser/safe-storage";
 import { pushModalDocumentTitle, setRouteDocumentTitle } from "@/lib/navigation/document-title";
 import { fetchWithTimeout } from "@/lib/network/fetch-with-timeout";
+import { formatPromptMessageLines } from "@/lib/ui/format-prompt-lines.mjs";
 import { fetchCurrentLegalDocuments } from "@/lib/legal/client-legal-cache";
 import { isMuseInviteBoostProduct } from "@/lib/products/detail-matchers";
 import {
@@ -621,7 +622,7 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
     (nextVal: number, notifyCap = false) => {
       const safeInt = Number.isFinite(nextVal) ? Math.floor(nextVal) : 1;
       if (notifyCap && isMuseBoostOrder && safeInt > 30) {
-        toast.warning("Muse 自动助力单笔上限 30 件，已自动调整为 30 件");
+        toast.warning("Muse 自动助力单笔上限 30 件\n已自动调整为 30 件");
       } else if (notifyCap && safeInt > maxOrderQuantity) {
         toast.warning(`当前最多可购买 ${maxOrderQuantity} 件`);
       }
@@ -941,7 +942,7 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
     }
 
     if (isGuestUser && paymentMethod === "balance") {
-      toast.warning("余额支付需先登录；游客可直接选择支付宝 / 微信支付 / USDT 下单");
+      toast.warning("余额支付需先登录\n游客可直接选择支付宝 / 微信支付 / USDT 下单");
       return;
     }
 
@@ -1091,7 +1092,7 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
           setPaymentDropdownOpen(false);
           setPaymentMethod("balance");
           safeSessionStorageSet(checkoutSessionKey, JSON.stringify(existingOrder));
-          toast.error(message);
+          toast.error(formatPromptMessageLines(message));
           return;
         }
         // Once the API confirms an order number, the idempotent order exists.
@@ -1136,7 +1137,7 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
         submitError instanceof Error && submitError.message.trim()
           ? submitError.message.trim()
           : getErrorText(submitError, "订单创建失败，请稍后重试");
-      toast.error(submitMessage);
+      toast.error(formatPromptMessageLines(submitMessage));
     } finally {
       if (!navigatingOutRef.current) {
         submissionGuardRef.current.finish();

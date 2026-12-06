@@ -41,9 +41,10 @@ export function TermsDialog({
             <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary/10 text-base">⚠️</span>
             当前下单协议版本
           </DialogTitle>
-          <p className="mt-2 text-sm leading-6 text-muted-foreground">
-            请在下单前阅读当前生效的协议版本。订单创建后会保存本次确认的协议版本和内容摘要。
-          </p>
+          <div className="mt-2 space-y-0.5 text-sm leading-6 text-muted-foreground">
+            <p>请在下单前阅读当前生效的协议版本</p>
+            <p>订单创建后会保存本次确认的协议版本和内容摘要</p>
+          </div>
         </DialogHeader>
 
         <div className="max-h-[calc(86vh-120px)] space-y-5 overflow-y-auto px-6 py-5 text-sm leading-7">
@@ -119,7 +120,12 @@ export function CheckoutDialogs({
               <div className="flex justify-between gap-4 border-t border-orange-100 pt-2 text-orange-700"><span>还需充值</span><strong>¥{formatCnyFromCents(balanceSummary.shortfallCents)}</strong></div>
             </div>
           ) : null}
-          {pendingBalanceOrder ? <p className="text-xs leading-5 text-amber-800">订单 {pendingBalanceOrder.orderNo} 已保留，充值返回后将继续使用原订单。</p> : null}
+          {pendingBalanceOrder ? (
+            <div className="space-y-0.5 text-xs leading-5 text-amber-800">
+              <p>订单 {pendingBalanceOrder.orderNo} 已保留</p>
+              <p>充值返回后将继续使用原订单</p>
+            </div>
+          ) : null}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setBalanceDialogOpen(false)}>取消</Button>
             <Button type="button" onClick={() => router.push(rechargeReturnTo)}>去充值</Button>
@@ -131,9 +137,10 @@ export function CheckoutDialogs({
           <DialogHeader>
             <DialogTitle>单笔支付金额超过 ¥500</DialogTitle>
           </DialogHeader>
-          <p className="text-sm leading-6 text-muted-foreground">
-            微信、支付宝及支付宝开票单笔上限为 ¥500（不含手续费）。当前订单金额已超出限额，请拆单支付，或切换为余额支付 / USDT 支付。
-          </p>
+          <div className="space-y-1 text-sm leading-6 text-muted-foreground">
+            <p>单笔支付金额上限为 ¥500（不含手续费）</p>
+            <p>请拆单支付，或切换为余额 / USDT 支付</p>
+          </div>
           <div className="flex flex-wrap justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setAmountLimitDialogOpen(false)}>取消</Button>
             <Button type="button" variant="outline" onClick={() => { setAmountLimitDialogOpen(false); openPublicSupport(); }}>联系客服</Button>
