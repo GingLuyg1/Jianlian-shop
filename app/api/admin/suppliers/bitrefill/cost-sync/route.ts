@@ -48,8 +48,11 @@ export async function GET(request: Request) {
     return json({ error: "数据库服务未就绪", code: "SERVICE_UNAVAILABLE", requestId }, 503);
   }
   const url = new URL(request.url);
-  const requestedMode = url.searchParams.get("mode") === "apply" && isCron ? "apply" : "dry_run";
-  const updateRetailPrice = isCron && url.searchParams.get("updateRetailPrice") === "1";
+  if (url.searchParams.get("mode") === "apply" || url.searchParams.get("updateRetailPrice") === "1") {
+    return json({ error: "写入操作必须使用 POST", code: "BITREFILL_WRITE_REQUIRES_POST", requestId }, 405);
+  }
+  const requestedMode = "dry_run" as const;
+  const updateRetailPrice = false;
   const markupPercent = url.searchParams.get("markupPercent") ? Number(url.searchParams.get("markupPercent")) : undefined;
   const simMarkupPercent = url.searchParams.get("simMarkupPercent") ? Number(url.searchParams.get("simMarkupPercent")) : undefined;
   const capBufferPercent = url.searchParams.get("capBufferPercent") ? Number(url.searchParams.get("capBufferPercent")) : undefined;
