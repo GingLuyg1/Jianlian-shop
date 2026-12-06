@@ -2,6 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
+import {
+  isRetiredStorefrontCategory,
+  isRetiredStorefrontProduct,
+} from "../../lib/catalog/effective-category-visibility.mjs";
+
 const file = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 
 test("SKU workspace route performs fast optimistic-lock preflight before RPC and revalidates cache", () => {
@@ -45,12 +50,42 @@ test("forward-only migration replaces 40001 with P0001 and supports all 5 suppli
   assert.match(lower, /grant execute on function public\.admin_save_product_sku_workspace\(uuid, jsonb\) to service_role/);
 });
 
-test("isRetiredSmsProduct does not hide normal account products whose title mentions 接码", () => {
+test("retired SMS filtering uses strict slug/metadata single source of truth and never hides titles mentioning 接码", () => {
+  // Normal account products mentioning 接码 must remain visible
+  assert.equal(
+    isRetiredStorefrontProduct({
+      slug: "gpt-new-mail",
+      name: "Chatgpt 微软邮箱 / 2FA（Codex已接码）",
+      metadata: { supplier: "didipifa" },
+    }),
+    false
+  );
+  assert.equal(
+    isRetiredStorefrontCategory({ slug: "codex-accounts", name: "Codex已接码账号" }),
+    false
+  );
+
+  // Retired sms-code service slugs and metadata categories stay hidden
+  assert.equal(isRetiredStorefrontCategory({ slug: "sms-code", name: "短信接码" }), true);
+  assert.equal(isRetiredStorefrontCategory({ slug: "sms-codes", name: "SMS" }), true);
+  assert.equal(isRetiredStorefrontProduct({ slug: "sms-code", name: "SMS" }), true);
+  assert.equal(isRetiredStorefrontProduct({ slug: "sms-code-us", name: "US SMS" }), true);
+  assert.equal(
+    isRetiredStorefrontProduct({ slug: "legacy-item", name: "Legacy", metadata: { category_slug: "sms-code" } }),
+    true
+  );
+
+  // Source contracts: single source of truth, no fuzzy name.includes("接码"), server-side exclusion, no dead 404 link
+  const visibility = file("lib/catalog/effective-category-visibility.mjs");
   const catalog = file("lib/supabase/admin-catalog.ts");
-  const fnStart = catalog.indexOf("export function isRetiredSmsProduct");
-  const fnEnd = catalog.indexOf("export async function listCategories", fnStart);
-  const fnBody = catalog.slice(fnStart, fnEnd);
-  assert.match(fnBody, /slug === "sms-code"/);
-  assert.match(fnBody, /slug\.startsWith\("sms-code-"\)/);
-  assert.doesNotMatch(fnBody, /name\.includes\("接码"\)/);
+  const adminProductsApi = file("app/api/admin/catalog/products/route.ts");
+  const checkoutHelpers = file("components/checkout/checkout-helpers.ts");
+
+  assert.doesNotMatch(visibility, /includes\("接码"\)/);
+  assert.doesNotMatch(catalog, /includes\("接码"\)/);
+  assert.match(catalog, /isRetiredStorefrontCategory/);
+  assert.match(catalog, /isRetiredStorefrontProduct/);
+  assert.match(adminProductsApi, /\.neq\("slug", "sms-code"\)/);
+  assert.match(adminProductsApi, /\.not\("slug", "ilike", "sms-code-%"\)/);
+  assert.doesNotMatch(checkoutHelpers, /\/products\/sms-code\?country=/);
 });

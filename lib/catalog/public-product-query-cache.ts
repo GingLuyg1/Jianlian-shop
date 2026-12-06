@@ -18,7 +18,6 @@ const categoryToRoute = new Map([
   ["/products/gift-cards", "gift-cards"],
   ["/products/digital-accounts", "digital-accounts"],
   ["/products/ai-membership", "ai-membership"],
-  ["/products/sms-code", "sms-code"],
 ]);
 
 export function publicProductQueryKey(query: CatalogProductQuery) {

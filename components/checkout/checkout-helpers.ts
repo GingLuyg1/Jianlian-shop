@@ -413,7 +413,7 @@ export function getProductListHref(product: Product) {
     return family === "other" ? "/products/ai-membership" : `/products/ai-membership?category=${family}`;
   }
   if (product.category === "sms-code") {
-    return `/products/sms-code?country=${getSmsCountryByProductId(product.id)}`;
+    return "/products/all";
   }
   if (product.category === "sim-cards") return "/products/sim-cards";
   return `/products/${product.category}`;

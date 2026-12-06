@@ -1,5 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import {
+  isRetiredStorefrontCategory,
+  isRetiredStorefrontProduct,
+} from "@/lib/catalog/effective-category-visibility.mjs";
 import type { CatalogSkuDiagnostics } from "@/lib/products/catalog-readiness.mjs";
 import type {
   AdminCatalogDeliveryFilter,
@@ -421,11 +425,7 @@ export function isCategoryEnabled(category: AdminCategory) {
 function filterOutRetiredAdminCategories(categories: AdminCategory[]) {
   const retiredIds = new Set(
     categories
-      .filter((category) => {
-        const slug = category.slug.trim().toLowerCase();
-        const name = category.name.trim().toLowerCase();
-        return slug === "sms-code" || slug === "sms-codes" || name.includes("接码");
-      })
+      .filter((category) => isRetiredStorefrontCategory(category))
       .map((category) => category.id)
   );
   if (retiredIds.size === 0) return categories;
@@ -443,14 +443,7 @@ function filterOutRetiredAdminCategories(categories: AdminCategory[]) {
 }
 
 export function isRetiredSmsProduct(product: Pick<AdminProduct, "slug" | "name" | "metadata">) {
-  const slug = product.slug.trim().toLowerCase();
-  const metaCategory = String(product.metadata?.category ?? product.metadata?.category_slug ?? "").trim().toLowerCase();
-  return (
-    slug === "sms-code" ||
-    slug.startsWith("sms-code-") ||
-    metaCategory === "sms-code" ||
-    metaCategory === "sms-codes"
-  );
+  return isRetiredStorefrontProduct(product);
 }
 
 export async function listCategories(client?: SupabaseClient) {

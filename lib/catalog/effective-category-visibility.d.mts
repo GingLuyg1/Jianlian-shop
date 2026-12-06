@@ -8,8 +8,13 @@ export type CategoryVisibilityNode = {
   is_active?: boolean | null;
 };
 
+export declare const RETIRED_CATEGORY_SLUGS: readonly ["sms-code", "sms-codes"];
+
 export declare function isRetiredStorefrontCategory(
   category: { slug?: string | null; name?: string | null } | null | undefined
+): boolean;
+export declare function isRetiredStorefrontProduct(
+  product: { slug?: string | null; name?: string | null; metadata?: Record<string, unknown> | null } | null | undefined
 ): boolean;
 export declare function isCategoryIndividuallyEnabled(category: CategoryVisibilityNode): boolean;
 export declare function buildEffectiveCategoryVisibility<T extends CategoryVisibilityNode>(categories: T[]): Map<string, boolean>;

@@ -160,7 +160,11 @@ export async function GET(request: Request) {
   }
 
   const buildProductsQuery = () => {
-    let q = service.from("products").select(selectFields, { count: "exact" });
+    let q = service
+      .from("products")
+      .select(selectFields, { count: "exact" })
+      .neq("slug", "sms-code")
+      .not("slug", "ilike", "sms-code-%");
     if (search) {
       const escaped = search.replace(/[%,()\\]/g, "").trim();
       if (escaped) {

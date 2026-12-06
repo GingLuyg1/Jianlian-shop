@@ -55,15 +55,6 @@ export const fallbackCategoriesByPath: Record<string, StorefrontFallbackCategory
     { slug: "grok", name: "Grok", image: "/assets/ai-grok-icon.jpg" },
     { slug: "muse", name: "Muse", image: "/assets/ai-muse-icon.png", aliases: ["muse-ai", "muse ai"] },
   ],
-  "/products/sms-code": [
-    { slug: "us", name: "美国", icon: "message" },
-    { slug: "uk", name: "英国", icon: "message" },
-    { slug: "ca", name: "加拿大", icon: "message" },
-    { slug: "au", name: "澳大利亚", icon: "message" },
-    { slug: "jp", name: "日本", icon: "message" },
-    { slug: "sg", name: "新加坡", icon: "message" },
-    { slug: "hk", name: "香港", icon: "message" },
-  ],
 };
 
 const simRegionCodes: Record<string, string> = {

@@ -14,7 +14,6 @@ const catalogCategoryPaths = new Set([
   "/products/gift-cards",
   "/products/digital-accounts",
   "/products/ai-membership",
-  "/products/sms-code",
 ]);
 
 export function isCatalogCategoryPath(pathname: string) {
