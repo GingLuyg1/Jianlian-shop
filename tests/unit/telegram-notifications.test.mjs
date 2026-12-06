@@ -21,8 +21,15 @@ import {
   isTelegramGroupServiceMessage,
   parseAdminTelegramCommand,
   shouldIgnoreTelegramBotMessage,
+  TELEGRAM_ADMIN_KEYBOARD,
   verifyTelegramWebhookSecret,
 } from "../../lib/notifications/telegram-webhook-core.mjs";
+import {
+  formatUptimeZh,
+  formatVpsMonitorAlertHtml,
+  formatVpsMonitorRecoveryHtml,
+  formatVpsMonitorStatusHtml,
+} from "../../lib/notifications/telegram-vps-monitor-core.mjs";
 import {
   detectPromptInjection,
   DOUBAO_STYLE_MODEL_DEFLECTION_REPLY,
@@ -710,4 +717,82 @@ test("Bot-triggered group removal/join service messages are allowed through for 
   assert.match(webhookSource, /shouldIgnoreTelegramBotMessage\(msg\)/);
   assert.match(webhookSource, /await deleteTelegramMessageSafe\(chatId, messageId\)/);
   assert.match(webhookSource, /if \(msg\.from\?\.is_bot === true\)\s*\{\s*return NextResponse\.json\(\{ ok: true, ignored: true \}\);/);
+});
+
+test("VPS & VPN monitor command, admin keyboard button, and structured HTML card formatting", () => {
+  // Admin keyboard includes the quick entry button
+  const allButtons = TELEGRAM_ADMIN_KEYBOARD.keyboard.flat().map((b) => b.text);
+  assert.ok(allButtons.includes("🖥️ 服务器监控"));
+
+  // Command parsing covers button, slash commands, and natural Chinese triggers
+  for (const text of ["🖥️ 服务器监控", "服务器监控", "服务器", "/vps", "/vpn", "机场状态", "VPN状态"]) {
+    assert.deepEqual(parseAdminTelegramCommand({ text }), { kind: "vps_status" });
+  }
+
+  assert.equal(formatUptimeZh(16 * 86400 + 4 * 3600), "16天 4小时");
+  assert.equal(formatUptimeZh(3 * 3600 + 15 * 60), "3小时 15分");
+
+  const card = formatVpsMonitorStatusHtml({
+    checks: [
+      { id: "svc_docker", label: "Docker", ok: true, detail: "active" },
+      { id: "vpn_xboard_container", label: "Xboard", ok: true, detail: "running" },
+      { id: "vpn_xboard_http", label: "7001", ok: true, detail: "HTTP 200" },
+      { id: "vpn_media_service", label: "Media", ok: true, detail: "active" },
+      { id: "vpn_media_http", label: "7002", ok: true, detail: "HTTP 403" },
+      { id: "svc_nginx", label: "Nginx", ok: true, detail: "active" },
+      { id: "svc_fail2ban", label: "Fail2ban", ok: true, detail: "active" },
+      { id: "shop_health", label: "Shop", ok: true, detail: "HTTP 200" },
+      { id: "vps_memory", label: "Mem", ok: true, detail: "ok" },
+      { id: "vps_swap", label: "Swap", ok: true, detail: "ok" },
+      { id: "vps_load", label: "Load", ok: true, detail: "ok" },
+      { id: "vps_disk", label: "Disk", ok: true, detail: "ok" },
+    ],
+    metrics: {
+      uptimeSeconds: 16 * 86400 + 4 * 3600,
+      cpuCores: 2,
+      load5: 0.19,
+      loadLimit: 4,
+      memAvailMb: 2375,
+      memTotalMb: 3623,
+      memMinMb: 350,
+      swapUsedMb: 940,
+      swapTotalMb: 2048,
+      swapPct: 46,
+      swapMaxPct: 85,
+      diskUsedPct: 38,
+      diskAvailGb: "31 GB",
+      diskTotalGb: "49 GB",
+      diskMaxPct: 85,
+      fail2banBanned: 2,
+    },
+    checkedAt: "2026-12-06T09:50:00.000Z",
+  });
+
+  // 3 structured blockquote sections, clean port labels (no clickable 127.0.0.1:PORT links)
+  assert.equal((card.match(/<blockquote>/g) || []).length, 3);
+  assert.doesNotMatch(card, /127\.0\.0\.1:/);
+  assert.match(card, /全部正常（12\/12）/);
+  assert.match(card, /端口 7001/);
+  assert.match(card, /已封 <code>2<\/code> 个IP/);
+  assert.match(card, /2\.32 \/ 3\.54 GB/);
+
+  const alertHtml = formatVpsMonitorAlertHtml({
+    items: [{ label: "机场主容器 (naifuair-xboard)", detail: "exited", consecutiveFails: 2 }],
+    uptimeSeconds: 3600,
+    checkedAt: "2026-12-06T09:50:00.000Z",
+  });
+  assert.match(alertHtml, /异常告警/);
+  assert.match(alertHtml, /<blockquote>/);
+  assert.match(alertHtml, /服务器监控/);
+
+  const recoveryHtml = formatVpsMonitorRecoveryHtml({
+    items: [{ label: "机场主容器 (naifuair-xboard)", detail: "running", downMinutes: 4 }],
+    checkedAt: "2026-12-06T09:54:00.000Z",
+  });
+  assert.match(recoveryHtml, /已恢复/);
+  assert.match(recoveryHtml, /4 分钟/);
+
+  const webhookSource = readSource("app/api/webhooks/telegram/route.ts");
+  assert.match(webhookSource, /command\.kind === "vps_status"/);
+  assert.match(webhookSource, /queryVpsStatusForTelegram/);
 });

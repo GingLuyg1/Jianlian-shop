@@ -26,6 +26,7 @@ import {
   runSiteAnomalyCheckForTelegram,
   toggleTelegramBooleanSetting,
 } from "@/lib/notifications/telegram-ops-monitor";
+import { queryVpsStatusForTelegram } from "@/lib/notifications/telegram-vps-monitor";
 import {
   callTelegramBotMethod,
   deleteTelegramMessageSafe,
@@ -478,6 +479,16 @@ export async function POST(request: Request) {
         replyMarkup: panel.replyMarkup,
       });
       return NextResponse.json({ ok: true, handled: "controls" });
+    }
+
+    if (command.kind === "vps_status") {
+      const vps = await queryVpsStatusForTelegram();
+      await sendTelegramDirectReply({
+        chatId,
+        html: vps.html,
+        replyMarkup: TELEGRAM_ADMIN_KEYBOARD,
+      });
+      return NextResponse.json({ ok: true, handled: "vps_status", allHealthy: vps.allHealthy });
     }
 
     if (command.kind === "order_lookup") {
