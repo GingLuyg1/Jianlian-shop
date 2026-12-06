@@ -111,7 +111,7 @@ export const providerCapabilities: Record<PaymentProviderCode, PaymentProviderCa
     supportedChannels: ["alipay", "wechat"],
     minimumAmount: 0.01,
     maximumAmount: 1000000,
-    providerExternalFeeDisclosure: "支付平台可能额外收取通道手续费（支付宝约 3%、微信支付约 4.5%）；实际付款金额以支付页面为准，本站本金不增加该费用。",
+    providerExternalFeeDisclosure: "支付渠道将按方式收取相应手续费（支付宝约 3%、微信支付约 4.5%）；实际付款金额以支付页面为准，手续费不增加商品或到账本金。",
   },
   snpay: {
     supportsCreate: true,
@@ -129,7 +129,7 @@ export const providerCapabilities: Record<PaymentProviderCode, PaymentProviderCa
     supportedChannels: ["alipay", "alipay_invoice", "wechat"],
     minimumAmount: 0.01,
     maximumAmount: 500,
-    providerExternalFeeDisclosure: "本站手续费与支付平台额外费用分别计算。支付平台可能额外收取通道手续费（支付宝约 3%、微信支付约 4.5%）；实际付款金额以支付页面为准，额外费用不增加充值本金或到账金额。",
+    providerExternalFeeDisclosure: "支付渠道将按方式收取相应手续费（支付宝约 3%、微信支付约 4.5%、支付宝开票约 8%）；实际付款金额以支付页面为准，手续费不增加充值本金或到账金额。",
   },
   generic_api: {
     supportsCreate: false,

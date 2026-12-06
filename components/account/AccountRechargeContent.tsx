@@ -143,12 +143,12 @@ export default function AccountRechargeContent() {
   );
   const maximumAmount = isFiatOnlineChannel ? ONLINE_CNY_MAXIMUM : selectedChannel?.maximumAmount;
   const externalFeeRate = expectedExternalCashierFeeRateForChannel(selectedChannel?.code);
-  const externalFeePercent = Number((externalFeeRate * 100).toFixed(2));
+  const totalFeePercent = Number((((selectedChannel?.feeRate ?? 0) + externalFeeRate) * 100).toFixed(2));
   const maxPrincipalForGrossCap =
     selectedChannel?.code === "alipay_invoice"
       ? "462.32"
       : selectedChannel?.code === "wechat"
-        ? "478.47"
+        ? "478.27"
         : "485.44";
   const externalBuyerFee = selectedChannel && !isUsdtCnyRecharge && selectedChannel.currency === "CNY"
     && ["snpay", "liuhaoyi"].includes(selectedChannel.provider) && selectedChannel.providerExternalFeeDisclosure
@@ -168,7 +168,7 @@ export default function AccountRechargeContent() {
     : isUsdtCnyRecharge
       ? "0"
       : externalBuyerFee
-        ? `¥${isInvoiceChannel ? externalBuyerFee.totalFeeEstimate : externalBuyerFee.buyerFeeEstimate}`
+        ? `¥${externalBuyerFee.totalFeeEstimate}`
         : summary
           ? formatPaymentAmount(summary.fee, selectedChannel!.currency)
           : "/";
@@ -542,9 +542,9 @@ export default function AccountRechargeContent() {
                       icon={FileText}
                       label={
                         isInvoiceChannel
-                          ? "综合手续费（约 8%）"
-                          : externalBuyerFee && summary?.fee === 0
-                            ? `平台手续费（${externalFeePercent}%）`
+                          ? "手续费（约 8%）"
+                          : externalBuyerFee
+                            ? `手续费（约 ${totalFeePercent}%）`
                             : "手续费"
                       }
                       value={feeDisplay}

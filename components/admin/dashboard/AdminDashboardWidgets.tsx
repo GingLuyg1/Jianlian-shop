@@ -574,11 +574,11 @@ export function FinanceOverviewCard({
 
             <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3">
               <div className="text-xs font-medium text-amber-800">通道与提现损耗</div>
-              <div className="mt-1 text-lg font-bold tabular-nums text-amber-700">
-                {formatMoney(stats.gatewayFee)}
+              <div className={cn("mt-1 text-lg font-bold tabular-nums", stats.gatewayFee < 0 ? "text-emerald-700" : "text-amber-700")}>
+                {stats.gatewayFee < 0 ? `盈余 +${formatMoney(Math.abs(stats.gatewayFee))}` : formatMoney(stats.gatewayFee)}
               </div>
               <div className="mt-1 text-[10px] text-amber-600/80">
-                按单锁价（支付宝客3%·微信客4.5%，我出1%提现，余额/USDT ¥0）
+                按单锁价（支付宝3%/开票8%我出1% · 微信4.5%我吃0.5%，余额/USDT ¥0）
               </div>
             </div>
 

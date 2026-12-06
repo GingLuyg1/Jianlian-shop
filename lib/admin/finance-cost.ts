@@ -100,7 +100,7 @@ export function getFiatGatewayFeeRate(
   if (!isFiatOnlineGatewayMethod(normalized)) return 0;
   const canonical = normalized === "wechat_pay" ? "wechat" : normalized;
   if (channelRates && typeof channelRates[canonical] === "number" && Number.isFinite(channelRates[canonical])) {
-    return Math.max(0, channelRates[canonical]);
+    return channelRates[canonical];
   }
   if (canonical === "alipay_invoice") return defaultFiatRate;
   return defaultFiatRate;
@@ -274,7 +274,7 @@ export function computeFinanceCostSummary({
       if (amt <= 0) {
         // Fully refunded / zero-net orders contribute 0 effective gateway loss
       } else if (locked && Number.isFinite(locked.feeAmount)) {
-        if (locked.rate > 0 || isFiatOnlineGatewayMethod(method)) {
+        if (locked.rate !== 0 || isFiatOnlineGatewayMethod(method)) {
           gatewayEligibleAmount += amt;
         }
         // Preserve the order's locked historical effective loss rate, but scale the fee base
@@ -349,7 +349,7 @@ export function computeFinanceCostSummary({
           return sum + locked.feeAmount;
         }
         const rate = getFiatGatewayFeeRate(row.channel_code, gatewayFeeRate, channelRates);
-        if (rate <= 0) return sum;
+        if (rate === 0) return sum;
         return sum + num(row.credited_amount ?? row.amount) * rate;
       }, 0)
     : (fiatRecharge !== undefined ? fiatRecharge : 0) * gatewayFeeRate;

@@ -267,7 +267,7 @@ export async function POST(request: Request) {
         || Math.abs(summary.payableAmount - Number(expectedBreakdown.apiPayable)) > 0.0001;
       if (feeMismatch) {
         return NextResponse.json(
-          { error: expectedFeeRate > 0 ? "支付宝开票渠道手续费配置异常" : "支付平台手续费由收银台收取，本站不得重复加费", code: "SNPAY_FEE_CONFIGURATION_INVALID" },
+          { error: expectedFeeRate > 0 ? "支付渠道手续费配置异常" : "支付平台手续费由收银台收取，本站不得重复加费", code: "SNPAY_FEE_CONFIGURATION_INVALID" },
           { status: 503 }
         );
       }

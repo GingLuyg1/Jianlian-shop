@@ -95,13 +95,13 @@ export const DEFAULT_FINANCE_CHANNEL_RULES: Record<FinanceChannelCode, ChannelFe
   wechat: {
     code: "wechat",
     label: "微信支付",
-    gatewayRate: 0.045,
+    gatewayRate: 0.03,
     invoiceRate: 0,
     withdrawalRate: 0.01,
     buyerRate: 0.045,
     merchantSubsidyRate: 0,
-    effectiveLossRate: 0.01,
-    note: "总损耗5.5%(通道4.5%+提现1%)，客出4.5%，商户实出1%(仅提现1%)",
+    effectiveLossRate: -0.005,
+    note: "总损耗4%(通道3%+提现1%)，客出4.5%，我方净吃0.5%(-0.5%计入利润)",
   },
   usdt_trc20: {
     code: "usdt_trc20",
@@ -132,7 +132,7 @@ export function createDefaultFinanceChannelFeeConfig(): FinanceChannelFeeConfig 
     version: 1,
     updatedAt: "2026-12-06T11:30:00.000Z",
     updatedBy: null,
-    note: "默认费率：支付宝总损耗4%(通道3%+提现1%，客3%/我1%)，微信总损耗5.5%(通道4.5%+提现1%，客4.5%/我1%)，支付宝开票客8%/我1%，USDT 0%",
+    note: "默认费率：支付宝总损耗4%(客3%/我1%)，支付宝开票客8%/我1%，微信总损耗4%(客4.5%/我吃0.5%)，USDT 0%",
     channels: structuredClone(DEFAULT_FINANCE_CHANNEL_RULES),
     history: [],
   };
@@ -151,6 +151,12 @@ export function normalizeFinanceChannelCode(raw: string | null | undefined): Fin
 function clampRate(raw: unknown, fallback: number): number {
   const n = Number(raw);
   if (!Number.isFinite(n) || n < 0 || n > 0.5) return fallback;
+  return Number(n.toFixed(6));
+}
+
+function clampSignedRate(raw: unknown, fallback: number): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < -0.5 || n > 0.5) return fallback;
   return Number(n.toFixed(6));
 }
 
@@ -184,7 +190,7 @@ export function normalizeFinanceChannelFeeConfig(raw: unknown): FinanceChannelFe
       withdrawalRate: clampRate(item.withdrawalRate, def.withdrawalRate),
       buyerRate: clampRate(item.buyerRate, def.buyerRate),
       merchantSubsidyRate: clampRate(item.merchantSubsidyRate, def.merchantSubsidyRate),
-      effectiveLossRate: clampRate(item.effectiveLossRate, def.effectiveLossRate),
+      effectiveLossRate: clampSignedRate(item.effectiveLossRate, def.effectiveLossRate),
       note: typeof item.note === "string" ? item.note.trim().slice(0, 160) : def.note,
     };
   }
@@ -244,7 +250,7 @@ export function extractLockedFeeSnapshot(metadata: unknown): LockedChannelFeeSna
   const rate = Number(snap.effective_loss_rate);
   const feeAmount = Number(snap.locked_fee_amount);
   const baseAmount = Number(snap.fee_base_amount);
-  if (!Number.isFinite(rate) || rate < 0 || !Number.isFinite(feeAmount) || feeAmount < 0) {
+  if (!Number.isFinite(rate) || rate < -0.5 || rate > 0.5 || !Number.isFinite(feeAmount)) {
     return null;
   }
   const gatewayRate = Number.isFinite(Number(snap.gateway_rate)) ? Number(snap.gateway_rate) : 0;
@@ -334,7 +340,7 @@ export async function saveFinanceChannelFeeConfig(
       withdrawalRate: clampRate(patch.withdrawalRate ?? prev.withdrawalRate, prev.withdrawalRate),
       buyerRate: clampRate(patch.buyerRate ?? prev.buyerRate, prev.buyerRate),
       merchantSubsidyRate: clampRate(patch.merchantSubsidyRate ?? prev.merchantSubsidyRate, prev.merchantSubsidyRate),
-      effectiveLossRate: clampRate(patch.effectiveLossRate ?? prev.effectiveLossRate, prev.effectiveLossRate),
+      effectiveLossRate: clampSignedRate(patch.effectiveLossRate ?? prev.effectiveLossRate, prev.effectiveLossRate),
       note: typeof patch.note === "string" ? patch.note.trim().slice(0, 160) : prev.note,
     };
   }

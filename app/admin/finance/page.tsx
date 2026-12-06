@@ -134,7 +134,7 @@ const EMPTY_SUMMARY_METRICS: FinanceSummaryMetrics = {
   channelStats: [
     { code: "alipay", label: "支付宝", feeRate: 0.01, gatewayRate: 0.03, invoiceRate: 0, withdrawalRate: 0.01, buyerRate: 0.03, merchantSubsidyRate: 0, count: 0, lockedCount: 0, amount: 0, fee: 0, net: 0 },
     { code: "alipay_invoice", label: "支付宝开票", feeRate: 0.01, gatewayRate: 0.03, invoiceRate: 0.05, withdrawalRate: 0.01, buyerRate: 0.08, merchantSubsidyRate: 0, count: 0, lockedCount: 0, amount: 0, fee: 0, net: 0 },
-    { code: "wechat", label: "微信支付", feeRate: 0.01, gatewayRate: 0.045, invoiceRate: 0, withdrawalRate: 0.01, buyerRate: 0.045, merchantSubsidyRate: 0, count: 0, lockedCount: 0, amount: 0, fee: 0, net: 0 },
+    { code: "wechat", label: "微信支付", feeRate: -0.005, gatewayRate: 0.03, invoiceRate: 0, withdrawalRate: 0.01, buyerRate: 0.045, merchantSubsidyRate: 0, count: 0, lockedCount: 0, amount: 0, fee: 0, net: 0 },
     { code: "usdt_trc20", label: "USDT-TRC20", feeRate: 0, gatewayRate: 0, invoiceRate: 0, withdrawalRate: 0, buyerRate: 0, merchantSubsidyRate: 0, count: 0, lockedCount: 0, amount: 0, fee: 0, net: 0 },
     { code: "usdt_bep20", label: "USDT-BEP20", feeRate: 0, gatewayRate: 0, invoiceRate: 0, withdrawalRate: 0, buyerRate: 0, merchantSubsidyRate: 0, count: 0, lockedCount: 0, amount: 0, fee: 0, net: 0 },
   ],
@@ -434,10 +434,11 @@ export default function AdminFinancePage() {
     if (feeDialogSaving) return;
     const channelsPayload: Record<string, Record<string, number>> = {};
     for (const row of feeDrafts) {
-      const parsePct = (raw: string, fieldName: string) => {
+      const parsePct = (raw: string, fieldName: string, allowNegative = false) => {
         const n = Number(raw);
-        if (!Number.isFinite(n) || n < 0 || n > 50) {
-          throw new Error(`${row.label} 的「${fieldName}」必须在 0 ~ 50 之间`);
+        const minPct = allowNegative ? -50 : 0;
+        if (!Number.isFinite(n) || n < minPct || n > 50) {
+          throw new Error(`${row.label} 的「${fieldName}」必须在 ${minPct} ~ 50 之间`);
         }
         return Number((n / 100).toFixed(6));
       };
@@ -448,7 +449,7 @@ export default function AdminFinancePage() {
           withdrawalRate: parsePct(row.withdrawalPct, "提现费率"),
           buyerRate: parsePct(row.buyerPct, "客户承担"),
           merchantSubsidyRate: parsePct(row.subsidyPct, "商户补贴"),
-          effectiveLossRate: parsePct(row.effectiveLossPct, "核算损耗率"),
+          effectiveLossRate: parsePct(row.effectiveLossPct, "核算损耗率", true),
         };
       } catch (err) {
         setFeeDialogError(err instanceof Error ? err.message : "费率格式无效");
@@ -635,11 +636,17 @@ export default function AdminFinancePage() {
                   按单锁价
                 </span>
               </div>
-              <div className="mt-1 text-lg font-bold tabular-nums text-amber-700">
-                {loading ? "…" : formatMoney(metrics.gatewayFee)}
+              <div className={cn("mt-1 text-lg font-bold tabular-nums", metrics.gatewayFee < 0 ? "text-emerald-700" : "text-amber-700")}>
+                {loading ? "…" : metrics.gatewayFee < 0 ? `盈余 +${formatMoney(Math.abs(metrics.gatewayFee))}` : formatMoney(metrics.gatewayFee)}
               </div>
               <div className="mt-0.5 text-[10px] text-amber-600/80">
-                支付宝{formatPct((feeConfig?.channels?.alipay?.gatewayRate ?? 0.03) + (feeConfig?.channels?.alipay?.withdrawalRate ?? 0.01))}(客{formatPct(feeConfig?.channels?.alipay?.buyerRate ?? 0.03)}/我{formatPct(feeConfig?.channels?.alipay?.effectiveLossRate ?? 0.01)}) · 微信{formatPct((feeConfig?.channels?.wechat?.gatewayRate ?? 0.045) + (feeConfig?.channels?.wechat?.withdrawalRate ?? 0.01))}(客{formatPct(feeConfig?.channels?.wechat?.buyerRate ?? 0.045)}/我{formatPct(feeConfig?.channels?.wechat?.effectiveLossRate ?? 0.01)})，余额/USDT ¥0
+                {(() => {
+                  const aliEff = feeConfig?.channels?.alipay?.effectiveLossRate ?? 0.01;
+                  const wxEff = feeConfig?.channels?.wechat?.effectiveLossRate ?? -0.005;
+                  const aliLabel = aliEff < 0 ? `我吃${formatPct(Math.abs(aliEff))}` : `我出${formatPct(aliEff)}`;
+                  const wxLabel = wxEff < 0 ? `我吃${formatPct(Math.abs(wxEff))}` : `我出${formatPct(wxEff)}`;
+                  return `支付宝${formatPct(feeConfig?.channels?.alipay?.buyerRate ?? 0.03)}/开票${formatPct(feeConfig?.channels?.alipay_invoice?.buyerRate ?? 0.08)}(${aliLabel}) · 微信${formatPct(feeConfig?.channels?.wechat?.buyerRate ?? 0.045)}(${wxLabel})，余额/USDT ¥0`;
+                })()}
               </div>
             </div>
 
@@ -848,17 +855,22 @@ export default function AdminFinancePage() {
                                 <div className="font-medium text-slate-900">{ch.label}</div>
                                 <div className="mt-0.5 text-[11px] text-slate-500">
                                   {hasFiatBreakdown
-                                    ? `总损耗 ${formatPct(totalLossRate)}（通道 ${formatPct(ch.gatewayRate)}${(ch.invoiceRate ?? 0) > 0 ? ` + 发票 ${formatPct(ch.invoiceRate)}` : ""} + 提现 ${formatPct(ch.withdrawalRate)}）· 客出 ${formatPct(ch.buyerRate)} · 我出 ${formatPct(ch.feeRate)}`
+                                    ? `总损耗 ${formatPct(totalLossRate)}（通道 ${formatPct(ch.gatewayRate)}${(ch.invoiceRate ?? 0) > 0 ? ` + 发票 ${formatPct(ch.invoiceRate)}` : ""} + 提现 ${formatPct(ch.withdrawalRate)}）· 客出 ${formatPct(ch.buyerRate)} · ${ch.feeRate < 0 ? `我吃 ${formatPct(Math.abs(ch.feeRate))}` : `我出 ${formatPct(ch.feeRate)}`}`
                                     : "链上直收 · 0% 损耗"}
                                 </div>
                               </TableCell>
                               <TableCell className="text-center tabular-nums">
-                                <span className="inline-flex rounded-md bg-amber-50 px-2 py-0.5 font-semibold text-amber-800">
-                                  {formatPct(ch.feeRate)}
+                                <span
+                                  className={cn(
+                                    "inline-flex rounded-md px-2 py-0.5 font-semibold",
+                                    ch.feeRate < 0 ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"
+                                  )}
+                                >
+                                  {ch.feeRate < 0 ? `净赚 +${formatPct(Math.abs(ch.feeRate))}` : formatPct(ch.feeRate)}
                                 </span>
                                 {ch.count > 0 && ch.weightedRate !== undefined && Math.abs(ch.weightedRate - ch.feeRate) > 0.0005 ? (
                                   <div className="mt-0.5 text-[10px] text-slate-400">
-                                    本期均率 {formatPct(ch.weightedRate)}
+                                    本期均率 {ch.weightedRate < 0 ? `净赚 +${formatPct(Math.abs(ch.weightedRate))}` : formatPct(ch.weightedRate)}
                                   </div>
                                 ) : null}
                               </TableCell>
@@ -869,7 +881,9 @@ export default function AdminFinancePage() {
                                 ) : null}
                               </TableCell>
                               <TableCell className="text-right tabular-nums font-semibold text-slate-900">{formatMoney(ch.amount)}</TableCell>
-                              <TableCell className="text-right tabular-nums text-amber-700">{formatMoney(ch.fee)}</TableCell>
+                              <TableCell className={cn("text-right tabular-nums", ch.fee < 0 ? "font-medium text-emerald-700" : "text-amber-700")}>
+                                {ch.fee < 0 ? `+${formatMoney(Math.abs(ch.fee))}` : formatMoney(ch.fee)}
+                              </TableCell>
                               <TableCell className="text-right tabular-nums font-semibold text-emerald-700">{formatMoney(ch.net)}</TableCell>
                               <TableCell className="text-center">
                                 <Button asChild variant="outline" size="sm" className="h-7 text-xs">
@@ -953,7 +967,7 @@ export default function AdminFinancePage() {
               <div className="leading-relaxed">
                 <strong>历史订单锁价保护已开启：</strong>每笔订单/充值支付成功时都会将当时生效的费率永久锁入交易快照。修改此处费率<strong>仅影响保存之后的新单</strong>，不会回溯变动历史利润与已出账单。
                 <div className="mt-1 text-[11px] text-emerald-800/90">
-                  自动测算公式：<code>我方实出(扣利润) = 通道费 + 发票税 + 提现费 - 客承担</code>（例如 3%通道 + 1%提现 - 3%客出 = 1%我方实出；也可直接手改最后一列）。
+                  自动测算公式：<code>我方实出(扣利润) = 通道费 + 发票税 + 提现费 - 客承担</code>（正数为损耗，负数为我方净吃盈余，如 3%通道 + 1%提现 - 4.5%客出 = -0.5%）。
                 </div>
               </div>
             </div>
@@ -990,7 +1004,7 @@ export default function AdminFinancePage() {
                             const b = Number(next.buyerPct);
                             if ([g, inv, w, b].every((n) => Number.isFinite(n))) {
                               const subsidy = Math.max(0, Number((g + inv - b).toFixed(2)));
-                              const effective = Math.max(0, Number((g + inv + w - b).toFixed(2)));
+                              const effective = Number((g + inv + w - b).toFixed(2));
                               next.subsidyPct = String(subsidy);
                               next.effectiveLossPct = String(effective);
                             }
@@ -1061,7 +1075,7 @@ export default function AdminFinancePage() {
                           <Input
                             type="number"
                             step="0.1"
-                            min="0"
+                            min="-50"
                             max="50"
                             value={row.effectiveLossPct}
                             onChange={(e) => updateField("effectiveLossPct", e.target.value)}

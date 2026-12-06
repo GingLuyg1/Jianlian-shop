@@ -58,11 +58,16 @@ export async function POST(request: Request) {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
     const rec = entry as Record<string, unknown>;
 
-    const parseRateField = (key: string): number | undefined => {
+    const parseRateField = (key: string, allowNegative = false): number | undefined => {
       if (rec[key] === undefined || rec[key] === null || rec[key] === "") return undefined;
       const n = Number(rec[key]);
-      if (!Number.isFinite(n) || n < 0 || n > 0.5) {
-        throw new Error(`渠道 ${code} 的费率字段 ${key} 无效（必须在 0% ~ 50% 之间）`);
+      const minRate = allowNegative ? -0.5 : 0;
+      if (!Number.isFinite(n) || n < minRate || n > 0.5) {
+        throw new Error(
+          allowNegative
+            ? `渠道 ${code} 的费率字段 ${key} 无效（必须在 -50% ~ 50% 之间）`
+            : `渠道 ${code} 的费率字段 ${key} 无效（必须在 0% ~ 50% 之间）`
+        );
       }
       return Number(n.toFixed(6));
     };
@@ -74,7 +79,7 @@ export async function POST(request: Request) {
         withdrawalRate: parseRateField("withdrawalRate"),
         buyerRate: parseRateField("buyerRate"),
         merchantSubsidyRate: parseRateField("merchantSubsidyRate"),
-        effectiveLossRate: parseRateField("effectiveLossRate"),
+        effectiveLossRate: parseRateField("effectiveLossRate", true),
         note: typeof rec.note === "string" ? rec.note.trim().slice(0, 160) : undefined,
       };
     } catch (err) {

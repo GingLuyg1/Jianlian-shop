@@ -7,7 +7,7 @@ import {
   ALIPAY_INVOICE_SITE_FEE_RATE,
   EXTERNAL_CASHIER_FEE_RATE,
   ONLINE_CNY_MAXIMUM,
-  WECHAT_EXTERNAL_CASHIER_FEE_RATE,
+  WECHAT_SITE_FEE_RATE,
   calculateSiteFeeBreakdown,
   estimateExternalBuyerFee,
   expectedExternalCashierFeeRateForChannel,
@@ -43,7 +43,8 @@ test("online CNY policy enforces ¥500 gross limit (including site 5% + SNPay 3%
 
   assert.equal(expectedSiteFeeRateForChannel("alipay_invoice"), 0.05);
   assert.equal(expectedSiteFeeRateForChannel("alipay"), 0);
-  assert.equal(expectedSiteFeeRateForChannel("wechat"), 0);
+  assert.equal(expectedSiteFeeRateForChannel("wechat"), 0.015);
+  assert.equal(expectedSiteFeeRateForChannel("wechat_pay"), 0.015);
 
   // ¥100 principal on alipay_invoice: site 5% = ¥5.00, apiPayable = ¥105.00, SNPay 3% = ¥3.15, gross = ¥108.15
   const breakdown = calculateSiteFeeBreakdown("100.00", 0.05);
@@ -68,27 +69,31 @@ test("online CNY policy enforces ¥500 gross limit (including site 5% + SNPay 3%
   assert.equal(isOnlineCnyGrossOverLimit("485.45", 0), true);
   assert.equal(isOnlineCnyGrossOverLimit("500.00", 0), true);
 
-  // WeChat Pay 4.5% external cashier fee (site fee remains 0%)
+  // WeChat Pay: 1.5% site fee + 3% SNPay external cashier fee (~4.5% customer-facing total)
   assert.equal(EXTERNAL_CASHIER_FEE_RATE, 0.03);
-  assert.equal(WECHAT_EXTERNAL_CASHIER_FEE_RATE, 0.045);
-  assert.equal(expectedExternalCashierFeeRateForChannel("wechat"), 0.045);
-  assert.equal(expectedExternalCashierFeeRateForChannel("wechat_pay"), 0.045);
+  assert.equal(WECHAT_SITE_FEE_RATE, 0.015);
+  assert.equal(expectedExternalCashierFeeRateForChannel("wechat"), 0.03);
+  assert.equal(expectedExternalCashierFeeRateForChannel("wechat_pay"), 0.03);
   assert.equal(expectedExternalCashierFeeRateForChannel("alipay"), 0.03);
   assert.equal(expectedExternalCashierFeeRateForChannel("alipay_invoice"), 0.03);
   assert.equal(expectedExternalCashierFeeRateForChannel("usdt_bep20"), 0);
 
-  const wechatEstimate = estimateExternalBuyerFee("100.00", 0, expectedExternalCashierFeeRateForChannel("wechat"));
+  const wechatEstimate = estimateExternalBuyerFee(
+    "100.00",
+    expectedSiteFeeRateForChannel("wechat"),
+    expectedExternalCashierFeeRateForChannel("wechat")
+  );
   assert.equal(wechatEstimate.principal, "100.00");
-  assert.equal(wechatEstimate.siteFee, "0.00");
-  assert.equal(wechatEstimate.apiPayable, "100.00");
-  assert.equal(wechatEstimate.buyerFeeEstimate, "4.50");
-  assert.equal(wechatEstimate.totalFeeEstimate, "4.50");
-  assert.equal(wechatEstimate.cashierTotalEstimate, "104.50");
+  assert.equal(wechatEstimate.siteFee, "1.50");
+  assert.equal(wechatEstimate.apiPayable, "101.50");
+  assert.equal(wechatEstimate.buyerFeeEstimate, "3.05");
+  assert.equal(wechatEstimate.totalFeeEstimate, "4.55");
+  assert.equal(wechatEstimate.cashierTotalEstimate, "104.55");
   assert.equal(wechatEstimate.creditPrincipal, "100.00");
 
-  // Gross cap boundary: wechat 4.5% max principal is 478.47 (478.47 + 21.53 = 500.00); 478.48 -> 500.01 over limit
-  assert.equal(isOnlineCnyGrossOverLimit("478.47", 0, WECHAT_EXTERNAL_CASHIER_FEE_RATE), false);
-  assert.equal(isOnlineCnyGrossOverLimit("478.48", 0, WECHAT_EXTERNAL_CASHIER_FEE_RATE), true);
+  // Gross cap boundary: wechat (1.5% site + 3% SNPay) max principal is 478.27 (478.27 + 7.17 = 485.44; + 14.56 = 500.00); 478.28 -> 500.01 over limit
+  assert.equal(isOnlineCnyGrossOverLimit("478.27", WECHAT_SITE_FEE_RATE, EXTERNAL_CASHIER_FEE_RATE), false);
+  assert.equal(isOnlineCnyGrossOverLimit("478.28", WECHAT_SITE_FEE_RATE, EXTERNAL_CASHIER_FEE_RATE), true);
 });
 
 test("SNPay maps alipay_invoice to upstream type=alipay and verifies callbacks cleanly", () => {
@@ -183,6 +188,17 @@ test("SNPay reconciliation accepts alipay_invoice with exact 5% site fee and <= 
       { ...session, fee_amount: 25, payable_amount: 525 },
       { ...order, total_amount: 500 }
     ),
+    "order_frozen_context_invalid"
+  );
+
+  // WeChat accepts both new 1.5% site fee and legacy 0% sessions, rejecting tampered amounts
+  const wxOrder = { ...order, payment_method: "wechat" };
+  const wxSessionNew = { ...session, channel_code: "wechat", fee_amount: 1.5, payable_amount: 101.5 };
+  const wxSessionLegacy = { ...session, channel_code: "wechat", fee_amount: 0, payable_amount: 100 };
+  assert.equal(snpayOrderParentReason(wxSessionNew, wxOrder), null);
+  assert.equal(snpayOrderParentReason(wxSessionLegacy, wxOrder), null);
+  assert.equal(
+    snpayOrderParentReason({ ...wxSessionNew, fee_amount: 2, payable_amount: 102 }, wxOrder),
     "order_frozen_context_invalid"
   );
 });

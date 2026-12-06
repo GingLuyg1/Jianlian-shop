@@ -19,7 +19,7 @@ import {
 const root = process.cwd();
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
-test("default channel fee schedule: alipay 3%+1%=4% (buyer 3%/merchant 1%), wechat 4.5%+1%=5.5% (buyer 4.5%/merchant 1%), invoice 3%+5%+1%=9%, USDT 0%", () => {
+test("default channel fee schedule: alipay 3%+1%=4% (buyer 3%/merchant 1%), invoice 3%+5%+1%=9% (buyer 8%/merchant 1%), wechat 3%+1%=4% (buyer 4.5%/merchant -0.5% surplus), USDT 0%", () => {
   assert.equal(DEFAULT_FIAT_EFFECTIVE_LOSS_RATE, 0.01);
 
   const alipay = DEFAULT_FINANCE_CHANNEL_RULES.alipay;
@@ -31,12 +31,12 @@ test("default channel fee schedule: alipay 3%+1%=4% (buyer 3%/merchant 1%), wech
   assert.equal(alipay.effectiveLossRate, 0.01);
 
   const wechat = DEFAULT_FINANCE_CHANNEL_RULES.wechat;
-  assert.equal(wechat.gatewayRate, 0.045);
+  assert.equal(wechat.gatewayRate, 0.03);
   assert.equal(wechat.invoiceRate, 0);
   assert.equal(wechat.withdrawalRate, 0.01);
   assert.equal(wechat.buyerRate, 0.045);
   assert.equal(wechat.merchantSubsidyRate, 0);
-  assert.equal(wechat.effectiveLossRate, 0.01);
+  assert.equal(wechat.effectiveLossRate, -0.005);
 
   const inv = DEFAULT_FINANCE_CHANNEL_RULES.alipay_invoice;
   assert.equal(inv.gatewayRate, 0.03);
@@ -63,10 +63,15 @@ test("historical orders with locked fee snapshots never change profit when curre
     lockedAt: "2026-12-05T02:00:00.000Z",
   });
   assert.ok(snapV1);
-  assert.equal(snapV1.total_loss_rate, 0.055);
-  assert.equal(snapV1.effective_loss_rate, 0.01);
-  assert.equal(snapV1.locked_fee_amount, 2);
-  assert.equal(snapV1.net_settlement_amount, 198);
+  assert.equal(snapV1.total_loss_rate, 0.04);
+  assert.equal(snapV1.effective_loss_rate, -0.005);
+  assert.equal(snapV1.locked_fee_amount, -1);
+  assert.equal(snapV1.net_settlement_amount, 201);
+  // Negative loss (merchant surplus) snapshots must round-trip cleanly via extractLockedFeeSnapshot
+  const extractedSurplus = extractLockedFeeSnapshot({ fee_snapshot: snapV1 });
+  assert.equal(extractedSurplus?.effective_loss_rate, -0.005);
+  assert.equal(extractedSurplus?.locked_fee_amount, -1);
+  assert.equal(extractedSurplus?.net_settlement_amount, 201);
 
   const snapInv = buildLockedChannelFeeSnapshot({
     channelCode: "alipay_invoice",
@@ -147,9 +152,9 @@ test("historical orders with locked fee snapshots never change profit when curre
     gatewayFeeRate: 0.03,
   });
 
-  // ord-old (locked ¥2) + rc-old (locked ¥1) + ord-new (un-locked: 1% -> ¥1 vs 3% -> ¥3)
-  assert.equal(summaryWithV1Rate.gatewayFee, 4);
-  assert.equal(summaryAfterRateHike.gatewayFee, 6);
+  // ord-old (locked -¥1 surplus) + rc-old (locked ¥1) + ord-new (un-locked: 1% -> ¥1 vs 3% -> ¥3)
+  assert.equal(summaryWithV1Rate.gatewayFee, 1);
+  assert.equal(summaryAfterRateHike.gatewayFee, 3);
   // Only the unlocked ¥100 order changed by ¥2; locked ¥200 order & ¥100 recharge stayed untouched!
   assert.equal(summaryWithV1Rate.netProfit - summaryAfterRateHike.netProfit, 2);
 });
@@ -194,8 +199,8 @@ test("lockPaymentSessionFeeSnapshot is strictly write-once and preserves existin
 
   const first = await lockPaymentSessionFeeSnapshot(mockSupabase, "sess-1", "payment_completed");
   assert.ok(first);
-  assert.equal(first.effective_loss_rate, 0.01);
-  assert.equal(first.locked_fee_amount, 1);
+  assert.equal(first.effective_loss_rate, -0.005);
+  assert.equal(first.locked_fee_amount, -0.5);
   assert.equal(updateCalls, 1);
   assert.equal(storedRow.metadata.callback_trade_no, "SN123456");
 
@@ -203,7 +208,7 @@ test("lockPaymentSessionFeeSnapshot is strictly write-once and preserves existin
   const second = await lockPaymentSessionFeeSnapshot(mockSupabase, "sess-1", "historical_backfill");
   assert.equal(updateCalls, 1, "already locked session must not be updated again");
   assert.equal(second?.source, "payment_completed");
-  assert.equal(extractLockedFeeSnapshot(storedRow.metadata)?.locked_fee_amount, 1);
+  assert.equal(extractLockedFeeSnapshot(storedRow.metadata)?.locked_fee_amount, -0.5);
 });
 
 test("amended and partially/fully refunded orders scale locked gateway fee by effective net amount using locked historical rate", () => {

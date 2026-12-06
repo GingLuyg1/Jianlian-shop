@@ -156,11 +156,21 @@ export async function createPaymentSession(input: CreatePaymentSessionInput): Pr
     if (businessType === "recharge" && existing.status === "failed") {
       throw new PaymentSessionError("SESSION_FAILED_REQUIRES_REVIEW", FAILED_SESSION_REVIEW_MESSAGE);
     }
-    if (businessType === "order" && business.currency === "CNY" && channelCode === "alipay_invoice") {
-      const breakdown = calculateSiteFeeBreakdown(business.requestedAmount, expectedSiteFeeRateForChannel(channelCode));
-      if (breakdown) {
-        business.feeAmount = Number(breakdown.siteFee);
-        business.payableAmount = Number(breakdown.apiPayable);
+    const reusableSiteFeeRate = expectedSiteFeeRateForChannel(channelCode);
+    if (businessType === "order" && business.currency === "CNY" && reusableSiteFeeRate > 0) {
+      const existingFeeAmount = finiteNumber(existing.fee_amount);
+      const existingPayableAmount = finiteNumber(existing.payable_amount);
+      // Preserve legacy zero-site-fee sessions created prior to a channel site-fee change.
+      const isLegacyZeroFeeSession =
+        channelCode === "wechat"
+        && Math.abs(existingFeeAmount) < 0.0001
+        && Math.abs(existingPayableAmount - business.requestedAmount) < 0.0001;
+      if (!isLegacyZeroFeeSession) {
+        const breakdown = calculateSiteFeeBreakdown(business.requestedAmount, reusableSiteFeeRate);
+        if (breakdown) {
+          business.feeAmount = Number(breakdown.siteFee);
+          business.payableAmount = Number(breakdown.apiPayable);
+        }
       }
     }
     assertReusableSessionMatches(existing, { businessType, business, channelCode });
@@ -253,7 +263,7 @@ export async function createPaymentSession(input: CreatePaymentSessionInput): Pr
     if (feeRateMismatch || amountMismatch) {
       throw new PaymentSessionError(
         "SNPAY_FEE_CONFIGURATION_INVALID",
-        expectedFeeRate > 0 ? "支付宝开票通道手续费配置与应付金额不匹配" : "支付平台手续费由收银台收取，本站不得重复加费"
+        expectedFeeRate > 0 ? "支付渠道手续费配置与应付金额不匹配" : "支付平台手续费由收银台收取，本站不得重复加费"
       );
     }
   }
