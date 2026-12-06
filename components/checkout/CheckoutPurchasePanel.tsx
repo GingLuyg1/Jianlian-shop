@@ -318,6 +318,7 @@ export function CheckoutPurchasePanel({
                   provider={selectedPaymentChannel.provider}
                   currency={selectedPaymentChannel.currency}
                   siteFeeRate={expectedSiteFeeRateForChannel(paymentMethod)}
+                  channelCode={paymentMethod}
                 />
               </div>
             ) : null}

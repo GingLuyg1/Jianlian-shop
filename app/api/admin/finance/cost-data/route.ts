@@ -217,6 +217,7 @@ export async function GET(request: Request) {
       const rec: LockedFeeRecord = {
         rate: snap.effective_loss_rate,
         feeAmount: snap.locked_fee_amount,
+        feeBaseAmount: snap.fee_base_amount,
         locked: true,
       };
       const bType = String(row.business_type ?? "").trim().toLowerCase();

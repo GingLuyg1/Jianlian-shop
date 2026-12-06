@@ -19,18 +19,24 @@ import {
 const root = process.cwd();
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
-test("default channel fee schedule: 3% gateway + 1% withdrawal = 4% total loss, buyer bears 3%, merchant bears 1% withdrawal only, USDT 0%", () => {
+test("default channel fee schedule: alipay 3%+1%=4% (buyer 3%/merchant 1%), wechat 4.5%+1%=5.5% (buyer 4.5%/merchant 1%), invoice 3%+5%+1%=9%, USDT 0%", () => {
   assert.equal(DEFAULT_FIAT_EFFECTIVE_LOSS_RATE, 0.01);
 
-  for (const code of ["alipay", "wechat"]) {
-    const rule = DEFAULT_FINANCE_CHANNEL_RULES[code];
-    assert.equal(rule.gatewayRate, 0.03);
-    assert.equal(rule.invoiceRate, 0);
-    assert.equal(rule.withdrawalRate, 0.01);
-    assert.equal(rule.buyerRate, 0.03);
-    assert.equal(rule.merchantSubsidyRate, 0);
-    assert.equal(rule.effectiveLossRate, 0.01);
-  }
+  const alipay = DEFAULT_FINANCE_CHANNEL_RULES.alipay;
+  assert.equal(alipay.gatewayRate, 0.03);
+  assert.equal(alipay.invoiceRate, 0);
+  assert.equal(alipay.withdrawalRate, 0.01);
+  assert.equal(alipay.buyerRate, 0.03);
+  assert.equal(alipay.merchantSubsidyRate, 0);
+  assert.equal(alipay.effectiveLossRate, 0.01);
+
+  const wechat = DEFAULT_FINANCE_CHANNEL_RULES.wechat;
+  assert.equal(wechat.gatewayRate, 0.045);
+  assert.equal(wechat.invoiceRate, 0);
+  assert.equal(wechat.withdrawalRate, 0.01);
+  assert.equal(wechat.buyerRate, 0.045);
+  assert.equal(wechat.merchantSubsidyRate, 0);
+  assert.equal(wechat.effectiveLossRate, 0.01);
 
   const inv = DEFAULT_FINANCE_CHANNEL_RULES.alipay_invoice;
   assert.equal(inv.gatewayRate, 0.03);
@@ -57,7 +63,7 @@ test("historical orders with locked fee snapshots never change profit when curre
     lockedAt: "2026-12-05T02:00:00.000Z",
   });
   assert.ok(snapV1);
-  assert.equal(snapV1.total_loss_rate, 0.04);
+  assert.equal(snapV1.total_loss_rate, 0.055);
   assert.equal(snapV1.effective_loss_rate, 0.01);
   assert.equal(snapV1.locked_fee_amount, 2);
   assert.equal(snapV1.net_settlement_amount, 198);
@@ -198,6 +204,50 @@ test("lockPaymentSessionFeeSnapshot is strictly write-once and preserves existin
   assert.equal(updateCalls, 1, "already locked session must not be updated again");
   assert.equal(second?.source, "payment_completed");
   assert.equal(extractLockedFeeSnapshot(storedRow.metadata)?.locked_fee_amount, 1);
+});
+
+test("amended and partially/fully refunded orders scale locked gateway fee by effective net amount using locked historical rate", () => {
+  const summary = computeFinanceCostSummary({
+    gmv: 283.4,
+    recharge: 0,
+    paidOrders: [
+      // Amended order: originally ¥447 locked at historical 3% (¥13.41), amended down to ¥223.50 -> 223.50 * 3% = ¥6.71
+      { id: "ord-amended", total_amount: 223.5, refunded_amount: 0, status: "completed", payment_status: "paid", payment_method: "wechat" },
+      // Partially refunded order: originally ¥100 locked at 1% (¥1.00), ¥50 refunded -> net ¥50 * 1% = ¥0.50
+      { id: "ord-partial-refund", total_amount: 100, refunded_amount: 50, status: "partially_refunded", payment_status: "partially_refunded", payment_method: "alipay" },
+      // Fully refunded order: net ¥0 -> fee ¥0
+      { id: "ord-full-refund", total_amount: 200, refunded_amount: 200, status: "refunded", payment_status: "refunded", payment_method: "wechat" },
+      // Unchanged order: ¥9.90 locked at 3% = ¥0.30
+      { id: "ord-normal", total_amount: 9.9, refunded_amount: 0, status: "delivered", payment_status: "paid", payment_method: "alipay" },
+    ],
+    paidRecharges: [],
+    orderItems: [],
+    products: [],
+    costData: {
+      fulfillmentCostByItemId: {},
+      skuCostBySkuId: {},
+      productCostByProductId: {},
+      orderPaymentMethodById: {
+        "ord-amended": "wechat",
+        "ord-partial-refund": "alipay",
+        "ord-full-refund": "wechat",
+        "ord-normal": "alipay",
+      },
+      lockedFeeByOrderId: {
+        "ord-amended": { rate: 0.03, feeAmount: 13.41, feeBaseAmount: 447, locked: true },
+        "ord-partial-refund": { rate: 0.01, feeAmount: 1, feeBaseAmount: 100, locked: true },
+        "ord-full-refund": { rate: 0.03, feeAmount: 6, feeBaseAmount: 200, locked: true },
+        "ord-normal": { rate: 0.03, feeAmount: 0.3, feeBaseAmount: 9.9, locked: true },
+      },
+      lockedFeeByRechargeId: {},
+      defaultChannelFeeRates: { alipay: 0.01, wechat: 0.01 },
+      orderItems: [],
+    },
+    gatewayFeeRate: 0.01,
+  });
+
+  // 6.71 + 0.50 + 0 + 0.30 = 7.51 (never 13.41 + 1.00 + 6.00 + 0.30 = 20.71)
+  assert.equal(summary.gatewayFee, 7.51);
 });
 
 test("fee-config API enforces super_admin, write guard, audit log, and valid site_settings group constraint", () => {

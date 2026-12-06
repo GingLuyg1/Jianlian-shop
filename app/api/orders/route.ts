@@ -18,6 +18,7 @@ import { providerAmountWithinLimits, providerSupportsChannel } from "@/lib/payme
 import {
   calculateSiteFeeBreakdown,
   estimateExternalBuyerFee,
+  expectedExternalCashierFeeRateForChannel,
   expectedSiteFeeRateForChannel,
   isOnlineCnyGrossOverLimit,
   isOnlineCnyOverLimit,
@@ -684,12 +685,13 @@ export async function POST(request: Request) {
         ? calculateSiteFeeBreakdown(principalAmount, channel.feeRate)
         : null;
       const apiPayableAmount = feeBreakdown ? feeBreakdown.apiPayable : principalAmount;
+      const externalCashierFeeRate = expectedExternalCashierFeeRateForChannel(channel.code);
       const grossEstimate = !isUsdtChainOrder
-        ? estimateExternalBuyerFee(principalAmount, channel.feeRate)
+        ? estimateExternalBuyerFee(principalAmount, channel.feeRate, externalCashierFeeRate)
         : null;
       riskOrderAmount = Number(grossEstimate?.cashierTotalEstimate ?? apiPayableAmount);
 
-      if (!isUsdtChainOrder && (isOnlineCnyOverLimit(apiPayableAmount) || isOnlineCnyGrossOverLimit(principalAmount, channel.feeRate))) {
+      if (!isUsdtChainOrder && (isOnlineCnyOverLimit(apiPayableAmount) || isOnlineCnyGrossOverLimit(principalAmount, channel.feeRate, externalCashierFeeRate))) {
         return NextResponse.json({ error: ONLINE_PAYMENT_LIMIT_MESSAGE, code: "ONLINE_PAYMENT_LIMIT_EXCEEDED" }, { status: 400 });
       }
       if (channel.provider === "snpay") {

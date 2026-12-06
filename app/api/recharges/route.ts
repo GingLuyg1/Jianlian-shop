@@ -15,6 +15,7 @@ import { providerAmountWithinLimits, providerSupportsChannel } from "@/lib/payme
 import {
   calculateSiteFeeBreakdown,
   estimateExternalBuyerFee,
+  expectedExternalCashierFeeRateForChannel,
   expectedSiteFeeRateForChannel,
   isOnlineCnyGrossOverLimit,
   isOnlineCnyOverLimit,
@@ -212,7 +213,8 @@ export async function POST(request: Request) {
       );
     }
     const isUsdtCnyRecharge = channel.code === "usdt_bep20" || channel.code === "usdt_trc20";
-    if (!isUsdtCnyRecharge && currency === "CNY" && (isOnlineCnyOverLimit(body.amount) || isOnlineCnyGrossOverLimit(body.amount, channel.feeRate))) {
+    const externalCashierFeeRate = expectedExternalCashierFeeRateForChannel(channel.code);
+    if (!isUsdtCnyRecharge && currency === "CNY" && (isOnlineCnyOverLimit(body.amount) || isOnlineCnyGrossOverLimit(body.amount, channel.feeRate, externalCashierFeeRate))) {
       return NextResponse.json({ error: ONLINE_PAYMENT_LIMIT_MESSAGE, code: "ONLINE_PAYMENT_LIMIT_EXCEEDED" }, { status: 400 });
     }
     if (isUsdtCnyRecharge && channel.reviewMode !== "manual") {
@@ -318,7 +320,7 @@ export async function POST(request: Request) {
 
     failureOperation = "risk";
     const grossRechargeEstimate = !isUsdtCnyRecharge && summary
-      ? estimateExternalBuyerFee(summary.amount, channel.feeRate)
+      ? estimateExternalBuyerFee(summary.amount, channel.feeRate, externalCashierFeeRate)
       : null;
     const risk = await evaluateRechargeRisk({
       supabase: serviceClient,

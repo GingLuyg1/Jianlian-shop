@@ -5,9 +5,12 @@ import { generateKeyPairSync } from "node:crypto";
 
 import {
   ALIPAY_INVOICE_SITE_FEE_RATE,
+  EXTERNAL_CASHIER_FEE_RATE,
   ONLINE_CNY_MAXIMUM,
+  WECHAT_EXTERNAL_CASHIER_FEE_RATE,
   calculateSiteFeeBreakdown,
   estimateExternalBuyerFee,
+  expectedExternalCashierFeeRateForChannel,
   expectedSiteFeeRateForChannel,
   isOnlineCnyGrossOverLimit,
   isOnlineFiatChannel,
@@ -60,10 +63,32 @@ test("online CNY policy enforces ¥500 gross limit (including site 5% + SNPay 3%
   assert.equal(isOnlineCnyGrossOverLimit("462.32", 0.05), false);
   assert.equal(isOnlineCnyGrossOverLimit("462.33", 0.05), true);
 
-  // Gross cap boundary: regular alipay/wechat max principal is 485.44 (gross = 500.00); 485.45 -> 500.01 over limit
+  // Gross cap boundary: regular alipay max principal is 485.44 (gross = 500.00); 485.45 -> 500.01 over limit
   assert.equal(isOnlineCnyGrossOverLimit("485.44", 0), false);
   assert.equal(isOnlineCnyGrossOverLimit("485.45", 0), true);
   assert.equal(isOnlineCnyGrossOverLimit("500.00", 0), true);
+
+  // WeChat Pay 4.5% external cashier fee (site fee remains 0%)
+  assert.equal(EXTERNAL_CASHIER_FEE_RATE, 0.03);
+  assert.equal(WECHAT_EXTERNAL_CASHIER_FEE_RATE, 0.045);
+  assert.equal(expectedExternalCashierFeeRateForChannel("wechat"), 0.045);
+  assert.equal(expectedExternalCashierFeeRateForChannel("wechat_pay"), 0.045);
+  assert.equal(expectedExternalCashierFeeRateForChannel("alipay"), 0.03);
+  assert.equal(expectedExternalCashierFeeRateForChannel("alipay_invoice"), 0.03);
+  assert.equal(expectedExternalCashierFeeRateForChannel("usdt_bep20"), 0);
+
+  const wechatEstimate = estimateExternalBuyerFee("100.00", 0, expectedExternalCashierFeeRateForChannel("wechat"));
+  assert.equal(wechatEstimate.principal, "100.00");
+  assert.equal(wechatEstimate.siteFee, "0.00");
+  assert.equal(wechatEstimate.apiPayable, "100.00");
+  assert.equal(wechatEstimate.buyerFeeEstimate, "4.50");
+  assert.equal(wechatEstimate.totalFeeEstimate, "4.50");
+  assert.equal(wechatEstimate.cashierTotalEstimate, "104.50");
+  assert.equal(wechatEstimate.creditPrincipal, "100.00");
+
+  // Gross cap boundary: wechat 4.5% max principal is 478.47 (478.47 + 21.53 = 500.00); 478.48 -> 500.01 over limit
+  assert.equal(isOnlineCnyGrossOverLimit("478.47", 0, WECHAT_EXTERNAL_CASHIER_FEE_RATE), false);
+  assert.equal(isOnlineCnyGrossOverLimit("478.48", 0, WECHAT_EXTERNAL_CASHIER_FEE_RATE), true);
 });
 
 test("SNPay maps alipay_invoice to upstream type=alipay and verifies callbacks cleanly", () => {

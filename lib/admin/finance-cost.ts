@@ -3,6 +3,7 @@ import { getEffectiveOrderNetAmount } from "../reports/order-revenue-metrics.mjs
 export type LockedFeeRecord = {
   rate: number;
   feeAmount: number;
+  feeBaseAmount?: number;
   locked: boolean;
 };
 
@@ -270,11 +271,24 @@ export function computeFinanceCostSummary({
       balancePaidAmount += amt;
     } else {
       const locked = lockedOrderFeeMap[ord.id];
-      if (locked && Number.isFinite(locked.feeAmount)) {
+      if (amt <= 0) {
+        // Fully refunded / zero-net orders contribute 0 effective gateway loss
+      } else if (locked && Number.isFinite(locked.feeAmount)) {
         if (locked.rate > 0 || isFiatOnlineGatewayMethod(method)) {
           gatewayEligibleAmount += amt;
         }
-        orderGatewayFee += locked.feeAmount;
+        // Preserve the order's locked historical effective loss rate, but scale the fee base
+        // when the order was subsequently amended or partially refunded.
+        const hasBaseDrift =
+          locked.feeBaseAmount !== undefined &&
+          Number.isFinite(locked.feeBaseAmount) &&
+          Math.abs(amt - locked.feeBaseAmount) > 0.005;
+        const hasPartialRefund = num(ord.refunded_amount) > 0;
+        if (hasBaseDrift || hasPartialRefund) {
+          orderGatewayFee += Number((amt * locked.rate).toFixed(2));
+        } else {
+          orderGatewayFee += locked.feeAmount;
+        }
       } else if (isFiatOnlineGatewayMethod(method)) {
         gatewayEligibleAmount += amt;
         orderGatewayFee += amt * getFiatGatewayFeeRate(method, gatewayFeeRate, channelRates);

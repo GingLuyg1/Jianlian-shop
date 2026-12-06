@@ -14,6 +14,7 @@ import { fetchWithTimeout } from "@/lib/network/fetch-with-timeout";
 import { fetchCurrentLegalDocuments } from "@/lib/legal/client-legal-cache";
 import { isMuseInviteBoostProduct } from "@/lib/products/detail-matchers";
 import {
+  expectedExternalCashierFeeRateForChannel,
   expectedSiteFeeRateForChannel,
   isOnlineCnyGrossOverLimit,
   isOnlineFiatChannel,
@@ -696,7 +697,8 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
   const paymentOverLimit = isOnlineFiatChannel(paymentMethod)
     ? isOnlineCnyGrossOverLimit(
         effectiveOrderAmount,
-        selectedPaymentChannel?.feeRate ?? expectedSiteFeeRateForChannel(paymentMethod)
+        selectedPaymentChannel?.feeRate ?? expectedSiteFeeRateForChannel(paymentMethod),
+        expectedExternalCashierFeeRateForChannel(paymentMethod)
       )
     : selectedPaymentChannel?.currency === "CNY"
       && typeof paymentMaximum === "number"

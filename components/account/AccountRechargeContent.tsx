@@ -35,6 +35,7 @@ import { cn } from "@/lib/utils";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 import {
   estimateExternalBuyerFee,
+  expectedExternalCashierFeeRateForChannel,
   isOnlineCnyGrossOverLimit,
   ONLINE_CNY_MAXIMUM,
 } from "@/lib/payments/online-payment-policy.mjs";
@@ -141,13 +142,20 @@ export default function AccountRechargeContent() {
     selectedChannel && !isUsdtCnyRecharge && selectedChannel.currency === "CNY"
   );
   const maximumAmount = isFiatOnlineChannel ? ONLINE_CNY_MAXIMUM : selectedChannel?.maximumAmount;
-  const maxPrincipalForGrossCap = selectedChannel?.code === "alipay_invoice" ? "462.32" : "485.44";
+  const externalFeeRate = expectedExternalCashierFeeRateForChannel(selectedChannel?.code);
+  const externalFeePercent = Number((externalFeeRate * 100).toFixed(2));
+  const maxPrincipalForGrossCap =
+    selectedChannel?.code === "alipay_invoice"
+      ? "462.32"
+      : selectedChannel?.code === "wechat"
+        ? "478.47"
+        : "485.44";
   const externalBuyerFee = selectedChannel && !isUsdtCnyRecharge && selectedChannel.currency === "CNY"
     && ["snpay", "liuhaoyi"].includes(selectedChannel.provider) && selectedChannel.providerExternalFeeDisclosure
-    ? estimateExternalBuyerFee(amountText, selectedChannel.feeRate) : null;
+    ? estimateExternalBuyerFee(amountText, selectedChannel.feeRate, externalFeeRate) : null;
   const channelOverLimit = Boolean(
     isFiatOnlineChannel
-      ? (summary && summary.amount > 0 && isOnlineCnyGrossOverLimit(amountText, selectedChannel?.feeRate ?? 0))
+      ? (summary && summary.amount > 0 && isOnlineCnyGrossOverLimit(amountText, selectedChannel?.feeRate ?? 0, externalFeeRate))
       : (summary && typeof maximumAmount === "number" && Number.isFinite(maximumAmount) && summary.payableAmount > maximumAmount)
   );
   // Allow the primary button to explain the limit; createRecharge returns
@@ -536,7 +544,7 @@ export default function AccountRechargeContent() {
                         isInvoiceChannel
                           ? "综合手续费（约 8%）"
                           : externalBuyerFee && summary?.fee === 0
-                            ? "平台手续费（3%）"
+                            ? `平台手续费（${externalFeePercent}%）`
                             : "手续费"
                       }
                       value={feeDisplay}

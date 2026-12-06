@@ -361,6 +361,7 @@ export async function GET(request: Request) {
     const rec: LockedFeeRecord = {
       rate: snap.effective_loss_rate,
       feeAmount: snap.locked_fee_amount,
+      feeBaseAmount: snap.fee_base_amount,
       locked: true,
     };
     const bType = String(session.business_type ?? "").trim().toLowerCase();
@@ -409,6 +410,9 @@ export async function GET(request: Request) {
     (row) => !paidSessionRechargeIds.has(String(row.id))
   );
 
+  const paidOrderById = new Map(paidOrders.map((row) => [String(row.id), row]));
+  const rawOrderIdSet = new Set(rawPaidOrders.map((row) => String(row.id)));
+
   const channelStats = FINANCE_CHANNEL_ORDER.map((code) => {
     const ch = feeConfig.channels[code];
     const matchedSessions = paidSessions.filter((row) => normalizeChannelCode(row.channel_code) === ch.code);
@@ -421,14 +425,37 @@ export async function GET(request: Request) {
     let sessionFee = 0;
     let lockedCount = 0;
     for (const row of matchedSessions) {
-      const baseAmt = safeNumber(row.requested_amount ?? row.payable_amount);
-      sessionAmount += baseAmt;
+      const rawBaseAmt = safeNumber(row.requested_amount ?? row.payable_amount);
+      const bType = String(row.business_type ?? "").trim().toLowerCase();
+      const bId = row.business_id ? String(row.business_id) : "";
+      let effectiveAmt = rawBaseAmt;
+      let orderWasAdjusted = false;
+      if (bType === "order" && bId) {
+        const matchedOrder = paidOrderById.get(bId);
+        if (matchedOrder) {
+          effectiveAmt = getEffectiveOrderNetAmount(matchedOrder);
+          if (Math.abs(effectiveAmt - rawBaseAmt) > 0.005 || safeNumber(matchedOrder.refunded_amount) > 0) {
+            orderWasAdjusted = true;
+          }
+        } else if (rawOrderIdSet.has(bId)) {
+          // Order exists in range but was fully refunded / cancelled
+          effectiveAmt = 0;
+          orderWasAdjusted = true;
+        }
+      }
+      sessionAmount += effectiveAmt;
       const snap = extractLockedFeeSnapshot(row.metadata);
       if (snap) {
-        sessionFee += snap.locked_fee_amount;
         lockedCount += 1;
+        if (effectiveAmt <= 0) {
+          // Fully refunded order contributes 0 effective loss
+        } else if (orderWasAdjusted || Math.abs(effectiveAmt - snap.fee_base_amount) > 0.005) {
+          sessionFee += Number((effectiveAmt * snap.effective_loss_rate).toFixed(2));
+        } else {
+          sessionFee += snap.locked_fee_amount;
+        }
       } else {
-        sessionFee += baseAmt * ch.effectiveLossRate;
+        sessionFee += effectiveAmt * ch.effectiveLossRate;
       }
     }
 

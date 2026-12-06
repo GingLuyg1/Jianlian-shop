@@ -17,6 +17,7 @@ import { isKnownPaymentChannelCode } from "@/lib/payments/manual-channel-readine
 import { providerAmountWithinLimits, providerSupportsChannel } from "@/lib/payments/provider-contracts.mjs";
 import {
   calculateSiteFeeBreakdown,
+  expectedExternalCashierFeeRateForChannel,
   expectedSiteFeeRateForChannel,
   isOnlineCnyGrossOverLimit,
   isOnlineCnyOverLimit,
@@ -238,7 +239,8 @@ export async function createPaymentSession(input: CreatePaymentSessionInput): Pr
     }
   }
   const capability = getPaymentProviderCapabilities(channel.provider);
-  if (business.currency === "CNY" && (isOnlineCnyOverLimit(business.payableAmount) || isOnlineCnyGrossOverLimit(business.requestedAmount, channel.feeRate))) {
+  const externalFeeRate = expectedExternalCashierFeeRateForChannel(channel.code);
+  if (business.currency === "CNY" && (isOnlineCnyOverLimit(business.payableAmount) || isOnlineCnyGrossOverLimit(business.requestedAmount, channel.feeRate, externalFeeRate))) {
     throw new PaymentSessionError("ONLINE_PAYMENT_LIMIT_EXCEEDED", ONLINE_PAYMENT_LIMIT_MESSAGE);
   }
   if (channel.provider === "snpay") {

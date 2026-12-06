@@ -134,7 +134,7 @@ const EMPTY_SUMMARY_METRICS: FinanceSummaryMetrics = {
   channelStats: [
     { code: "alipay", label: "支付宝", feeRate: 0.01, gatewayRate: 0.03, invoiceRate: 0, withdrawalRate: 0.01, buyerRate: 0.03, merchantSubsidyRate: 0, count: 0, lockedCount: 0, amount: 0, fee: 0, net: 0 },
     { code: "alipay_invoice", label: "支付宝开票", feeRate: 0.01, gatewayRate: 0.03, invoiceRate: 0.05, withdrawalRate: 0.01, buyerRate: 0.08, merchantSubsidyRate: 0, count: 0, lockedCount: 0, amount: 0, fee: 0, net: 0 },
-    { code: "wechat", label: "微信支付", feeRate: 0.01, gatewayRate: 0.03, invoiceRate: 0, withdrawalRate: 0.01, buyerRate: 0.03, merchantSubsidyRate: 0, count: 0, lockedCount: 0, amount: 0, fee: 0, net: 0 },
+    { code: "wechat", label: "微信支付", feeRate: 0.01, gatewayRate: 0.045, invoiceRate: 0, withdrawalRate: 0.01, buyerRate: 0.045, merchantSubsidyRate: 0, count: 0, lockedCount: 0, amount: 0, fee: 0, net: 0 },
     { code: "usdt_trc20", label: "USDT-TRC20", feeRate: 0, gatewayRate: 0, invoiceRate: 0, withdrawalRate: 0, buyerRate: 0, merchantSubsidyRate: 0, count: 0, lockedCount: 0, amount: 0, fee: 0, net: 0 },
     { code: "usdt_bep20", label: "USDT-BEP20", feeRate: 0, gatewayRate: 0, invoiceRate: 0, withdrawalRate: 0, buyerRate: 0, merchantSubsidyRate: 0, count: 0, lockedCount: 0, amount: 0, fee: 0, net: 0 },
   ],
@@ -639,7 +639,7 @@ export default function AdminFinancePage() {
                 {loading ? "…" : formatMoney(metrics.gatewayFee)}
               </div>
               <div className="mt-0.5 text-[10px] text-amber-600/80">
-                总损耗 {formatPct((feeConfig?.channels?.alipay?.gatewayRate ?? 0.03) + (feeConfig?.channels?.alipay?.withdrawalRate ?? 0.01))}（客{formatPct(feeConfig?.channels?.alipay?.buyerRate ?? 0.03)}/我出{formatPct(feeConfig?.channels?.alipay?.effectiveLossRate ?? 0.01)}），余额/USDT ¥0
+                支付宝{formatPct((feeConfig?.channels?.alipay?.gatewayRate ?? 0.03) + (feeConfig?.channels?.alipay?.withdrawalRate ?? 0.01))}(客{formatPct(feeConfig?.channels?.alipay?.buyerRate ?? 0.03)}/我{formatPct(feeConfig?.channels?.alipay?.effectiveLossRate ?? 0.01)}) · 微信{formatPct((feeConfig?.channels?.wechat?.gatewayRate ?? 0.045) + (feeConfig?.channels?.wechat?.withdrawalRate ?? 0.01))}(客{formatPct(feeConfig?.channels?.wechat?.buyerRate ?? 0.045)}/我{formatPct(feeConfig?.channels?.wechat?.effectiveLossRate ?? 0.01)})，余额/USDT ¥0
               </div>
             </div>
 

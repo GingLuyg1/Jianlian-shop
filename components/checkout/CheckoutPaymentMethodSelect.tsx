@@ -23,7 +23,7 @@ export const THIRD_PARTY_CARD_METHODS: Array<{
   isFree: boolean;
   fullRow?: boolean;
 }> = [
-  { code: "wechat_pay", shortLabel: "微信支付", feeTag: "（3%手续费）", isFree: false },
+  { code: "wechat_pay", shortLabel: "微信支付", feeTag: "（4.5%手续费）", isFree: false },
   { code: "alipay", shortLabel: "支付宝", feeTag: "（3%手续费）", isFree: false },
   { code: "alipay_invoice", shortLabel: "支付宝开票", feeTag: "（8%手续费）", isFree: false, fullRow: true },
   { code: "usdt_bep20", shortLabel: "USDT · BSC", feeTag: "（无手续费）", isFree: true },

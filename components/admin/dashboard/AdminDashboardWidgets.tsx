@@ -578,7 +578,7 @@ export function FinanceOverviewCard({
                 {formatMoney(stats.gatewayFee)}
               </div>
               <div className="mt-1 text-[10px] text-amber-600/80">
-                按单锁价（总损耗4%，客3%/我出1%，余额/USDT ¥0）
+                按单锁价（支付宝客3%·微信客4.5%，我出1%提现，余额/USDT ¥0）
               </div>
             </div>
 

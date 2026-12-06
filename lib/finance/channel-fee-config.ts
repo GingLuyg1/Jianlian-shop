@@ -95,13 +95,13 @@ export const DEFAULT_FINANCE_CHANNEL_RULES: Record<FinanceChannelCode, ChannelFe
   wechat: {
     code: "wechat",
     label: "微信支付",
-    gatewayRate: 0.03,
+    gatewayRate: 0.045,
     invoiceRate: 0,
     withdrawalRate: 0.01,
-    buyerRate: 0.03,
+    buyerRate: 0.045,
     merchantSubsidyRate: 0,
     effectiveLossRate: 0.01,
-    note: "总损耗4%(通道3%+提现1%)，客出3%，商户实出1%(仅提现1%)",
+    note: "总损耗5.5%(通道4.5%+提现1%)，客出4.5%，商户实出1%(仅提现1%)",
   },
   usdt_trc20: {
     code: "usdt_trc20",
@@ -130,9 +130,9 @@ export const DEFAULT_FINANCE_CHANNEL_RULES: Record<FinanceChannelCode, ChannelFe
 export function createDefaultFinanceChannelFeeConfig(): FinanceChannelFeeConfig {
   return {
     version: 1,
-    updatedAt: "2026-12-05T02:20:00.000Z",
+    updatedAt: "2026-12-06T11:30:00.000Z",
     updatedBy: null,
-    note: "默认费率：法币总损耗 4%（3%通道 + 1%提现），普通客出3%/发票客出8%，商户实出1%（仅提现1%），USDT 0%",
+    note: "默认费率：支付宝总损耗4%(通道3%+提现1%，客3%/我1%)，微信总损耗5.5%(通道4.5%+提现1%，客4.5%/我1%)，支付宝开票客8%/我1%，USDT 0%",
     channels: structuredClone(DEFAULT_FINANCE_CHANNEL_RULES),
     history: [],
   };
