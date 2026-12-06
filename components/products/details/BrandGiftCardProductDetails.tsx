@@ -22,7 +22,6 @@ import {
 } from "lucide-react";
 
 import { openPublicSupport } from "@/lib/support/open-public-support";
-import HoverMarqueeText from "@/components/ui/HoverMarqueeText";
 import {
   BRAND_PROFILES,
   extractGiftCardDenominationText,
@@ -132,11 +131,12 @@ export default function BrandGiftCardProductDetails({
               </div>
               <div className="rounded-xl border border-white/15 bg-white/[0.08] px-3.5 py-2.5 backdrop-blur-sm">
                 <div className="text-[11px] text-white/65">可选面额 / 规格</div>
-                <HoverMarqueeText
-                  text={denominationText}
-                  autoScroll
-                  className="mt-0.5 text-xs font-bold text-white sm:text-sm"
-                />
+                <div
+                  title={denominationText}
+                  className="mt-0.5 break-words text-xs font-bold leading-snug text-white sm:text-sm"
+                >
+                  {denominationText}
+                </div>
               </div>
             </div>
           </div>

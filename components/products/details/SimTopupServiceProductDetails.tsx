@@ -23,7 +23,6 @@ import {
   Zap,
 } from "lucide-react";
 
-import HoverMarqueeText from "@/components/ui/HoverMarqueeText";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 
 export const SIM_SERVICE_CATEGORY_ID = "94319387-0291-4e58-b9fd-e25fbdfbfaf1";
@@ -1500,11 +1499,12 @@ export default function SimTopupServiceProductDetails({
               </div>
               <div className="rounded-xl border border-white/15 bg-white/[0.08] px-3.5 py-2.5 backdrop-blur-sm">
                 <div className="text-[11px] text-white/65">可选面额 / 规格</div>
-                <HoverMarqueeText
-                  text={denominationText}
-                  autoScroll
-                  className="mt-0.5 text-xs font-bold text-white sm:text-sm"
-                />
+                <div
+                  title={denominationText}
+                  className="mt-0.5 break-words text-xs font-bold leading-snug text-white sm:text-sm"
+                >
+                  {denominationText}
+                </div>
               </div>
             </div>
           </div>
