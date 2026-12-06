@@ -14,9 +14,7 @@ import { fetchWithTimeout } from "@/lib/network/fetch-with-timeout";
 import { fetchCurrentLegalDocuments } from "@/lib/legal/client-legal-cache";
 import { isMuseInviteBoostProduct } from "@/lib/products/detail-matchers";
 import {
-  expectedExternalCashierFeeRateForChannel,
-  expectedSiteFeeRateForChannel,
-  isOnlineCnyGrossOverLimit,
+  isOnlineCnyOverLimit,
   isOnlineFiatChannel,
 } from "@/lib/payments/online-payment-policy.mjs";
 import { useMobileStorefront } from "@/hooks/use-mobile-storefront";
@@ -695,11 +693,7 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
   const effectiveOrderAmount = appliedCoupon ? appliedCoupon.finalAmount : orderAmount;
   const paymentMaximum = selectedPaymentChannel?.maximumAmount;
   const paymentOverLimit = isOnlineFiatChannel(paymentMethod)
-    ? isOnlineCnyGrossOverLimit(
-        effectiveOrderAmount,
-        selectedPaymentChannel?.feeRate ?? expectedSiteFeeRateForChannel(paymentMethod),
-        expectedExternalCashierFeeRateForChannel(paymentMethod)
-      )
+    ? isOnlineCnyOverLimit(effectiveOrderAmount)
     : selectedPaymentChannel?.currency === "CNY"
       && typeof paymentMaximum === "number"
       && Number.isFinite(paymentMaximum)

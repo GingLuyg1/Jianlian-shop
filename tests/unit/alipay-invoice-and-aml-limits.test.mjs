@@ -12,8 +12,9 @@ import {
   estimateExternalBuyerFee,
   expectedExternalCashierFeeRateForChannel,
   expectedSiteFeeRateForChannel,
-  isOnlineCnyGrossOverLimit,
+  isOnlineCnyOverLimit,
   isOnlineFiatChannel,
+  maxApiPayableForChannel,
 } from "../../lib/payments/online-payment-policy.mjs";
 import {
   createSnpayClient,
@@ -60,14 +61,13 @@ test("online CNY policy enforces ¥500 gross limit (including site 5% + SNPay 3%
   assert.equal(estimate.cashierTotalEstimate, "108.15");
   assert.equal(estimate.creditPrincipal, "100.00");
 
-  // Gross cap boundary: alipay_invoice max principal is 462.32 (gross = 500.00); 462.33 -> 500.01 over limit
-  assert.equal(isOnlineCnyGrossOverLimit("462.32", 0.05), false);
-  assert.equal(isOnlineCnyGrossOverLimit("462.33", 0.05), true);
-
-  // Gross cap boundary: regular alipay max principal is 485.44 (gross = 500.00); 485.45 -> 500.01 over limit
-  assert.equal(isOnlineCnyGrossOverLimit("485.44", 0), false);
-  assert.equal(isOnlineCnyGrossOverLimit("485.45", 0), true);
-  assert.equal(isOnlineCnyGrossOverLimit("500.00", 0), true);
+  // Principal cap boundary: fees are excluded from the ¥500 single-order/recharge cap.
+  assert.equal(isOnlineCnyOverLimit("500.00"), false);
+  assert.equal(isOnlineCnyOverLimit("500.01"), true);
+  assert.equal(maxApiPayableForChannel("alipay"), 500);
+  assert.equal(maxApiPayableForChannel("wechat"), 507.5);
+  assert.equal(maxApiPayableForChannel("wechat_pay"), 507.5);
+  assert.equal(maxApiPayableForChannel("alipay_invoice"), 525);
 
   // WeChat Pay: 1.5% site fee + 3% SNPay external cashier fee (~4.5% customer-facing total)
   assert.equal(EXTERNAL_CASHIER_FEE_RATE, 0.03);
@@ -90,10 +90,6 @@ test("online CNY policy enforces ¥500 gross limit (including site 5% + SNPay 3%
   assert.equal(wechatEstimate.totalFeeEstimate, "4.55");
   assert.equal(wechatEstimate.cashierTotalEstimate, "104.55");
   assert.equal(wechatEstimate.creditPrincipal, "100.00");
-
-  // Gross cap boundary: wechat (1.5% site + 3% SNPay) max principal is 478.27 (478.27 + 7.17 = 485.44; + 14.56 = 500.00); 478.28 -> 500.01 over limit
-  assert.equal(isOnlineCnyGrossOverLimit("478.27", WECHAT_SITE_FEE_RATE, EXTERNAL_CASHIER_FEE_RATE), false);
-  assert.equal(isOnlineCnyGrossOverLimit("478.28", WECHAT_SITE_FEE_RATE, EXTERNAL_CASHIER_FEE_RATE), true);
 });
 
 test("SNPay maps alipay_invoice to upstream type=alipay and verifies callbacks cleanly", () => {
@@ -182,21 +178,30 @@ test("SNPay reconciliation accepts alipay_invoice with exact 5% site fee and <= 
     snpayOrderParentReason({ ...session, fee_amount: 0, payable_amount: 100 }, order),
     "order_frozen_context_invalid"
   );
-  // Over ¥500 cap must fail closed
+  // ¥500 principal with 5% invoice fee (payable 525) is allowed; principal > ¥500 fails closed
   assert.equal(
     snpayOrderParentReason(
       { ...session, fee_amount: 25, payable_amount: 525 },
       { ...order, total_amount: 500 }
     ),
+    null
+  );
+  assert.equal(
+    snpayOrderParentReason(
+      { ...session, fee_amount: 25.01, payable_amount: 525.02 },
+      { ...order, total_amount: 500.01 }
+    ),
     "order_frozen_context_invalid"
   );
 
-  // WeChat accepts both new 1.5% site fee and legacy 0% sessions, rejecting tampered amounts
+  // WeChat accepts ¥500 principal (fee 7.50, payable 507.50), both new 1.5% and legacy 0% sessions, rejecting tampered amounts
   const wxOrder = { ...order, payment_method: "wechat" };
   const wxSessionNew = { ...session, channel_code: "wechat", fee_amount: 1.5, payable_amount: 101.5 };
   const wxSessionLegacy = { ...session, channel_code: "wechat", fee_amount: 0, payable_amount: 100 };
+  const wxSessionMaxPrincipal = { ...session, channel_code: "wechat", fee_amount: 7.5, payable_amount: 507.5 };
   assert.equal(snpayOrderParentReason(wxSessionNew, wxOrder), null);
   assert.equal(snpayOrderParentReason(wxSessionLegacy, wxOrder), null);
+  assert.equal(snpayOrderParentReason(wxSessionMaxPrincipal, { ...wxOrder, total_amount: 500 }), null);
   assert.equal(
     snpayOrderParentReason({ ...wxSessionNew, fee_amount: 2, payable_amount: 102 }, wxOrder),
     "order_frozen_context_invalid"

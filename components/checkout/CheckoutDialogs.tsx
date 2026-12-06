@@ -132,7 +132,7 @@ export function CheckoutDialogs({
             <DialogTitle>单笔支付金额超过 ¥500</DialogTitle>
           </DialogHeader>
           <p className="text-sm leading-6 text-muted-foreground">
-            微信、支付宝及支付宝开票单笔上限为 ¥500（含手续费）。当前订单金额已超出限额，请拆单支付，或切换为余额支付 / USDT 支付。
+            微信、支付宝及支付宝开票单笔上限为 ¥500（不含手续费）。当前订单金额已超出限额，请拆单支付，或切换为余额支付 / USDT 支付。
           </p>
           <div className="flex flex-wrap justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setAmountLimitDialogOpen(false)}>取消</Button>

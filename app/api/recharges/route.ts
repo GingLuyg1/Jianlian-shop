@@ -17,10 +17,9 @@ import {
   estimateExternalBuyerFee,
   expectedExternalCashierFeeRateForChannel,
   expectedSiteFeeRateForChannel,
-  isOnlineCnyGrossOverLimit,
   isOnlineCnyOverLimit,
   isStrictPositiveCny,
-  ONLINE_CNY_MAXIMUM,
+  maxApiPayableForChannel,
   ONLINE_PAYMENT_LIMIT_MESSAGE,
 } from "@/lib/payments/online-payment-policy.mjs";
 import { getPaymentClientIp } from "@/lib/payments/request-client-ip";
@@ -214,7 +213,7 @@ export async function POST(request: Request) {
     }
     const isUsdtCnyRecharge = channel.code === "usdt_bep20" || channel.code === "usdt_trc20";
     const externalCashierFeeRate = expectedExternalCashierFeeRateForChannel(channel.code);
-    if (!isUsdtCnyRecharge && currency === "CNY" && (isOnlineCnyOverLimit(body.amount) || isOnlineCnyGrossOverLimit(body.amount, channel.feeRate, externalCashierFeeRate))) {
+    if (!isUsdtCnyRecharge && currency === "CNY" && isOnlineCnyOverLimit(body.amount)) {
       return NextResponse.json({ error: ONLINE_PAYMENT_LIMIT_MESSAGE, code: "ONLINE_PAYMENT_LIMIT_EXCEEDED" }, { status: 400 });
     }
     if (isUsdtCnyRecharge && channel.reviewMode !== "manual") {
@@ -293,7 +292,7 @@ export async function POST(request: Request) {
       ...channel,
       minimumAmount: channel.currency === "CNY" ? 0.01 : channel.minimumAmount,
       maximumAmount: channel.currency === "CNY"
-        ? ONLINE_CNY_MAXIMUM
+        ? maxApiPayableForChannel(channel.code)
         : channel.maximumAmount,
     };
     if (summary && (!providerSupportsChannel(capability, channel.code, channel.currency)

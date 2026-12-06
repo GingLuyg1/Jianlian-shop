@@ -128,7 +128,7 @@ export const providerCapabilities: Record<PaymentProviderCode, PaymentProviderCa
     supportedCurrencies: ["CNY"],
     supportedChannels: ["alipay", "alipay_invoice", "wechat"],
     minimumAmount: 0.01,
-    maximumAmount: 500,
+    maximumAmount: 550,
     providerExternalFeeDisclosure: "支付渠道将按方式收取相应手续费（支付宝约 3%、微信支付约 4.5%、支付宝开票约 8%）；实际付款金额以支付页面为准，手续费不增加充值本金或到账金额。",
   },
   generic_api: {

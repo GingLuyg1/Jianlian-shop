@@ -17,11 +17,9 @@ import { isKnownPaymentChannelCode } from "@/lib/payments/manual-channel-readine
 import { providerAmountWithinLimits, providerSupportsChannel } from "@/lib/payments/provider-contracts.mjs";
 import {
   calculateSiteFeeBreakdown,
-  expectedExternalCashierFeeRateForChannel,
   expectedSiteFeeRateForChannel,
-  isOnlineCnyGrossOverLimit,
   isOnlineCnyOverLimit,
-  ONLINE_CNY_MAXIMUM,
+  maxApiPayableForChannel,
   ONLINE_PAYMENT_LIMIT_MESSAGE,
 } from "@/lib/payments/online-payment-policy.mjs";
 import { assertLiuhaoyiAmountBreakdown, isLiuhaoyiPaymentMethod } from "@/lib/payments/liuhaoyi-limits.mjs";
@@ -249,8 +247,7 @@ export async function createPaymentSession(input: CreatePaymentSessionInput): Pr
     }
   }
   const capability = getPaymentProviderCapabilities(channel.provider);
-  const externalFeeRate = expectedExternalCashierFeeRateForChannel(channel.code);
-  if (business.currency === "CNY" && (isOnlineCnyOverLimit(business.payableAmount) || isOnlineCnyGrossOverLimit(business.requestedAmount, channel.feeRate, externalFeeRate))) {
+  if (business.currency === "CNY" && isOnlineCnyOverLimit(business.requestedAmount)) {
     throw new PaymentSessionError("ONLINE_PAYMENT_LIMIT_EXCEEDED", ONLINE_PAYMENT_LIMIT_MESSAGE);
   }
   if (channel.provider === "snpay") {
@@ -271,7 +268,7 @@ export async function createPaymentSession(input: CreatePaymentSessionInput): Pr
     ...channel,
     minimumAmount: channel.currency === "CNY" ? 0.01 : channel.minimumAmount,
     maximumAmount: channel.currency === "CNY"
-      ? ONLINE_CNY_MAXIMUM
+      ? maxApiPayableForChannel(channel.code)
       : channel.maximumAmount,
   };
   if (!providerSupportsChannel(capability, channel.code, business.currency)

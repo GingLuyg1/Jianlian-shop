@@ -66,7 +66,7 @@ test("[CROSS-PAGE] order resume, payment guards, order-success statuses, promoti
   assert.match(detail, /useCheckoutState\(/);
   assert.match(detail, /CheckoutPurchasePanel/);
   assert.match(checkout, /"alipay_invoice"/);
-  assert.match(checkout, /isOnlineCnyGrossOverLimit/);
+  assert.match(checkout, /isOnlineCnyOverLimit/);
   assert.doesNotMatch(detail, /大于2000/);
 
   const payment = [

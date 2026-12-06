@@ -36,7 +36,7 @@ import { openPublicSupport } from "@/lib/support/open-public-support";
 import {
   estimateExternalBuyerFee,
   expectedExternalCashierFeeRateForChannel,
-  isOnlineCnyGrossOverLimit,
+  isOnlineCnyOverLimit,
   ONLINE_CNY_MAXIMUM,
 } from "@/lib/payments/online-payment-policy.mjs";
 import { rechargeCreditedCny, rechargeDisplayNumber } from "@/lib/account/record-presentation";
@@ -144,18 +144,13 @@ export default function AccountRechargeContent() {
   const maximumAmount = isFiatOnlineChannel ? ONLINE_CNY_MAXIMUM : selectedChannel?.maximumAmount;
   const externalFeeRate = expectedExternalCashierFeeRateForChannel(selectedChannel?.code);
   const totalFeePercent = Number((((selectedChannel?.feeRate ?? 0) + externalFeeRate) * 100).toFixed(2));
-  const maxPrincipalForGrossCap =
-    selectedChannel?.code === "alipay_invoice"
-      ? "462.32"
-      : selectedChannel?.code === "wechat"
-        ? "478.27"
-        : "485.44";
+  const maxPrincipalForCap = String(ONLINE_CNY_MAXIMUM);
   const externalBuyerFee = selectedChannel && !isUsdtCnyRecharge && selectedChannel.currency === "CNY"
     && ["snpay", "liuhaoyi"].includes(selectedChannel.provider) && selectedChannel.providerExternalFeeDisclosure
     ? estimateExternalBuyerFee(amountText, selectedChannel.feeRate, externalFeeRate) : null;
   const channelOverLimit = Boolean(
     isFiatOnlineChannel
-      ? (summary && summary.amount > 0 && isOnlineCnyGrossOverLimit(amountText, selectedChannel?.feeRate ?? 0, externalFeeRate))
+      ? (summary && summary.amount > 0 && isOnlineCnyOverLimit(amountText))
       : (summary && typeof maximumAmount === "number" && Number.isFinite(maximumAmount) && summary.payableAmount > maximumAmount)
   );
   // Allow the primary button to explain the limit; createRecharge returns
@@ -593,12 +588,12 @@ export default function AccountRechargeContent() {
             <DialogTitle>单笔支付金额超过 ¥500</DialogTitle>
           </DialogHeader>
           <p className="text-sm leading-6 text-muted-foreground">
-            微信、支付宝单笔充值上限为 ¥500（含手续费）。请拆笔充值、调整金额至单笔上限以内，或切换为 USDT（BEP20 / TRC20，无上限、免手续费）。
+            微信、支付宝单笔充值上限为 ¥500（不含手续费）。请拆笔充值、调整金额至单笔上限以内，或切换为 USDT（BEP20 / TRC20，无上限、免手续费）。
           </p>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button variant="outline" onClick={() => setAmountLimitDialogOpen(false)}>取消</Button>
             <Button variant="outline" onClick={() => { setAmountLimitDialogOpen(false); openPublicSupport(); }}>联系客服</Button>
-            <Button onClick={() => { setAmountText(isFiatOnlineChannel ? maxPrincipalForGrossCap : String(maximumAmount ?? 500)); clientRequestIdRef.current = null; setAmountLimitDialogOpen(false); }}>改为上限金额</Button>
+            <Button onClick={() => { setAmountText(isFiatOnlineChannel ? maxPrincipalForCap : String(maximumAmount ?? 500)); clientRequestIdRef.current = null; setAmountLimitDialogOpen(false); }}>改为上限金额</Button>
           </div>
         </DialogContent>
       </Dialog>

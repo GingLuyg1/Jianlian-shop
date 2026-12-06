@@ -8,6 +8,7 @@ export const ONLINE_PAYMENT_LIMIT_MESSAGE: string;
 export function isOnlineFiatChannel(channelOrMethod: unknown): boolean;
 export function expectedSiteFeeRateForChannel(channelOrMethod: unknown): number;
 export function expectedExternalCashierFeeRateForChannel(channelOrMethod: unknown): number;
+export function maxApiPayableForChannel(channelOrMethod: unknown): number;
 export function calculateSiteFeeBreakdown(principal: unknown, siteFeeRate?: number): {
   principal: string;
   siteFee: string;

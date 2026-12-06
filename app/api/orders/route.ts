@@ -20,9 +20,8 @@ import {
   estimateExternalBuyerFee,
   expectedExternalCashierFeeRateForChannel,
   expectedSiteFeeRateForChannel,
-  isOnlineCnyGrossOverLimit,
   isOnlineCnyOverLimit,
-  ONLINE_CNY_MAXIMUM,
+  maxApiPayableForChannel,
   onlineOrderPrincipal,
   ONLINE_PAYMENT_LIMIT_MESSAGE,
 } from "@/lib/payments/online-payment-policy.mjs";
@@ -691,7 +690,7 @@ export async function POST(request: Request) {
         : null;
       riskOrderAmount = Number(grossEstimate?.cashierTotalEstimate ?? apiPayableAmount);
 
-      if (!isUsdtChainOrder && (isOnlineCnyOverLimit(apiPayableAmount) || isOnlineCnyGrossOverLimit(principalAmount, channel.feeRate, externalCashierFeeRate))) {
+      if (!isUsdtChainOrder && isOnlineCnyOverLimit(principalAmount)) {
         return NextResponse.json({ error: ONLINE_PAYMENT_LIMIT_MESSAGE, code: "ONLINE_PAYMENT_LIMIT_EXCEEDED" }, { status: 400 });
       }
       if (channel.provider === "snpay") {
@@ -718,7 +717,7 @@ export async function POST(request: Request) {
         ...channel,
         minimumAmount: 0.01,
         maximumAmount: !isUsdtChainOrder
-          ? ONLINE_CNY_MAXIMUM
+          ? maxApiPayableForChannel(channel.code)
           : Math.max(channel.maximumAmount ?? 1000000, capability.maximumAmount ?? 1000000),
       };
       if (!isUsdtChainOrder && (!providerSupportsChannel(capability, channel.code, "CNY")
