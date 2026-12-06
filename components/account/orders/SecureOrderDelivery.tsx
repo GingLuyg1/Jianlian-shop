@@ -244,15 +244,40 @@ export function SecureOrderDelivery({
       ) : loading && !requested ? (
         <div className="rounded-lg bg-slate-50 p-3 text-muted-foreground">正在读取交付信息...</div>
       ) : delivered ? (
-        <div data-testid="card-secret-content" className="divide-y divide-slate-200/70 overflow-hidden rounded-lg bg-slate-50 px-3">
+        <div
+          data-testid="card-secret-content"
+          className={cn(
+            "divide-y divide-slate-200/70 rounded-xl border border-slate-200/70 bg-slate-50/70 px-3",
+            deliveredRows.length > 1
+              ? "h-[240px] min-h-[140px] max-h-[68vh] resize-y overflow-y-auto"
+              : "overflow-visible"
+          )}
+        >
           {deliveredRows.map((delivery) => {
             const visible = Boolean(visibleIds[delivery.id]);
             const tutorialAction = getMatchedTutorialForProduct(delivery.product_name ?? fallbackProductName);
+            const displayValue = visible
+              ? delivery.content || delivery.masked_content || "—"
+              : delivery.masked_content || "••••••••";
+            const isMultiLineContent = displayValue.includes("\n") || displayValue.length > 120;
             return (
               <div key={delivery.id} data-testid="card-secret-row" className="min-w-0 py-3">
-                {delivery.product_name ? <div className="mb-2 font-medium text-slate-900">{delivery.product_name}</div> : null}
-                <div data-testid="card-secret-value" className="whitespace-pre-wrap break-words font-mono text-slate-900">
-                  {visible ? delivery.content || delivery.masked_content || "—" : delivery.masked_content || "••••••••"}
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  {delivery.product_name ? (
+                    <div className="truncate font-medium text-slate-900">{delivery.product_name}</div>
+                  ) : (
+                    <span />
+                  )}
+                  <span className="shrink-0 text-[11px] text-slate-400">右下角可拖拽调高</span>
+                </div>
+                <div
+                  data-testid="card-secret-value"
+                  className={cn(
+                    "min-h-[52px] max-h-[60vh] resize-y overflow-y-auto whitespace-pre-wrap break-words rounded-xl border border-slate-200/80 bg-white/90 px-3.5 py-2.5 font-mono text-xs leading-6 text-slate-900 shadow-inner sm:text-sm",
+                    isMultiLineContent && "h-[140px]"
+                  )}
+                >
+                  {displayValue}
                 </div>
                 <div className="mt-2 text-xs text-muted-foreground">交付时间：{formatDate(delivery.delivered_at)}</div>
                 {delivery.delivery_note ? <div className="mt-2 text-xs text-muted-foreground">{delivery.delivery_note}</div> : null}

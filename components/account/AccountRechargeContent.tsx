@@ -394,7 +394,7 @@ export default function AccountRechargeContent() {
                   <Notice icon={FileText} title="付款说明"><span className="block">收款页无法显示，请关闭代理后重试。</span><span className="block">二维码超限，请关闭支付页重新获取。</span></Notice>
                   <Notice icon={WalletCards} title="到账与异常"><span className="block">支付成功后，等待1分钟再刷新页面。</span><span className="block">未到账，请发付款截图及用户名给客服。</span></Notice>
                   <Notice icon={Coins} title="余额说明"><span className="block">余额仅限本站商品消费，不支持提现。</span><span className="block">充值前请核对当前登录邮箱与充值金额。</span></Notice>
-                  <Notice icon={Clock3} title="费用说明"><span className="block">支付宝 / 微信：通道手续费 3%</span><span className="block">USDT (BEP20 / TRC20)：免手续费</span></Notice>
+                  <Notice icon={Clock3} title="费用说明"><span className="block">支付宝 3% · 微信 4.5%（开票 8%）</span><span className="block">USDT (BEP20 / TRC20)：免手续费</span></Notice>
                 </div>
               </CardContent>
             </Card>

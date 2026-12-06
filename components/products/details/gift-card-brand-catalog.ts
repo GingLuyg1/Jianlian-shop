@@ -487,7 +487,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
       promises: ["微软正规通道杜绝黑卡封号", "免绑外币信用卡轻松消费", "7×24h 支付后秒级自动发码"],
     },
     officialRedeemUrl: "https://redeem.microsoft.com/",
-    officialRedeemLabel: "前往微软官方 redeem.microsoft.com 兑换",
+    officialRedeemLabel: "前往微软官方兑换页",
     guarantees: [
       { title: "官方正版渠道直采", desc: "全部卡密源自正规海外持牌渠道，绝非黑卡/盗刷代购，保护您的微软主号长期安全。" },
       { title: "主机 + PC 跨端畅玩", desc: "充入微软余额或开通 XGP 会员后，Xbox Series X|S 与 Windows 11/10 Xbox App 同步可用。" },
@@ -606,7 +606,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
       promises: ["坚决拒绝低价黑卡保护主机", "免外币卡/PayPal 直接买游戏", "支持 Switch / Switch 2 / 网页端"],
     },
     officialRedeemUrl: "https://ec.nintendo.com/redeem/",
-    officialRedeemLabel: "前往任天堂官方网页 ec.nintendo.com/redeem",
+    officialRedeemLabel: "前往任天堂官方兑换页",
     guarantees: [
       { title: "拒绝黑卡 · 守护主机安全", desc: "任天堂对黑卡盗刷打击极严（直接 BAN 号甚至 BAN 机）。本站 100% 正规持牌渠道直采，安心充主号。" },
       { title: "即买即得 · 7×24h 自动发码", desc: "支付成功后几秒至几十秒自动出码，新游发售零点抢先预载不用等人工。" },
@@ -844,7 +844,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
       promises: ["官方持牌渠道拒绝盗刷卡", "订房免外卡 3DS 拒付烦恼", "支持支付宝/微信/USDT 结算"],
     },
     officialRedeemUrl: "https://www.airbnb.com/gift",
-    officialRedeemLabel: "前往 Airbnb 官方 airbnb.com/gift 兑换",
+    officialRedeemLabel: "前往 Airbnb 官方兑换页",
     guarantees: [
       { title: "官方正版 · 住得安心", desc: "拒绝黑卡代订导致临入住被取消订单！正规渠道直采官方卡密，用您本人账号直接订房。" },
       { title: "余额永不过期 · 可多张叠加", desc: "爱彼迎官方礼品卡一经兑换入账永不过期，长途大额住宿可分多次购买累加余额支付。" },
@@ -963,7 +963,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
       promises: ["本人微软主号直接激活永久有效", "远离租号/共享号随时改密风险", "7×24h 支付后自动秒发"],
     },
     officialRedeemUrl: "https://www.minecraft.net/en-us/redeem",
-    officialRedeemLabel: "前往 Minecraft 官网 minecraft.net/redeem 兑换",
+    officialRedeemLabel: "前往 Minecraft 官方兑换页",
     guarantees: [
       { title: "本人账号永久正版入库", desc: "区别于廉价黑号或共享成品号，使用官方激活码直接激活到您自己的 Microsoft 账号，永不找回。" },
       { title: "官方正版渠道直采", desc: "正规持牌上游自动采购，支持正常改名、换皮肤、登录官方启动器与第三方主流启动器（PCL2 / HMCL）。" },
@@ -1082,7 +1082,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
       promises: ["正规海外渠道杜绝黑卡封号", "国际服免绑外卡轻松充值", "7×24h 支付后全自动秒发"],
     },
     officialRedeemUrl: "https://account.battle.net/overview",
-    officialRedeemLabel: "前往暴雪战网官网 account.battle.net 兑换",
+    officialRedeemLabel: "前往暴雪战网官方兑换页",
     guarantees: [
       { title: "官方直采零封号风险", desc: "全部卡密源自海外正规持牌渠道，远离黑卡代充导致的战网封号或负余额锁定。" },
       { title: "暴雪全家桶全系通用", desc: "战网余额充入后，可在魔兽世界、暗黑破坏神 4、炉石传说、守望先锋 2 等游戏商城自由消费。" },
@@ -1201,7 +1201,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
       promises: ["海外正规持牌渠道官方直采", "无 30% 移动端苹果内购溢价", "7×24h 支付后自动秒级发码"],
     },
     officialRedeemUrl: "https://www.twitch.tv/redeem",
-    officialRedeemLabel: "前往 Twitch 官方 twitch.tv/redeem 兑换",
+    officialRedeemLabel: "前往 Twitch 官方兑换页",
     guarantees: [
       { title: "网页直充省去 App 溢价", desc: "在 iOS/Android App 内买订阅或 Bits 往往更贵，使用 Twitch 官方礼品卡在网页端消费立省渠道抽成！" },
       { title: "免海外双币卡零拒付", desc: "无需海外信用卡或 PayPal，直接用支付宝 / 微信 / USDT 购买对应区礼品卡秒充余额。" },
@@ -1326,7 +1326,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
       promises: ["海外持牌渠道一手白卡直采", "全自动 7×24h 支付秒发", "附站内 Google 锁区防踩坑教程"],
     },
     officialRedeemUrl: "https://play.google.com/redeem",
-    officialRedeemLabel: "前往 Google Play 官方 play.google.com/redeem",
+    officialRedeemLabel: "前往 Google Play 官方兑换页",
     guarantees: [
       { title: "官方直采杜绝黑卡", desc: "全部代码来自正规海外授权卡密上游，避免黑卡导致谷歌支付资料被永久封停。" },
       { title: "7×24h 自动发码", desc: "支持支付宝 / 微信 / USDT / 站内余额结算，支付后自动发货至「我的订单」。" },
@@ -1576,7 +1576,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
       promises: ["彻底告别拼车同户验证烦恼", "零海外信用卡扣款风控", "7×24h 支付后全自动秒发"],
     },
     officialRedeemUrl: "https://www.netflix.com/redeem",
-    officialRedeemLabel: "前往 Netflix 官方 netflix.com/redeem 兑换",
+    officialRedeemLabel: "前往 Netflix 官方兑换页",
     guarantees: [
       { title: "官方直采 · 稳定续费不掉会员", desc: "正规持牌渠道官方卡密，充入您自己的 Netflix 账号，无需担心合租车主跑路或翻车。" },
       { title: "免海外信用卡 · 绝不自动乱扣费", desc: "使用礼品卡余额按月抵扣，余额用尽后仅自动暂停续费，无需绑定个人信用卡，零乱扣费隐患。" },

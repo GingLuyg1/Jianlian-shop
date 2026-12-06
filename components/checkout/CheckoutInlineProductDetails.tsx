@@ -899,7 +899,21 @@ export function AppleIdCustomDetails({ product }: { product: Product }) {
     ["发货方式与时效", "人工发货，下单后 24 小时内交付。付款成功后请点击页面「在线客服」发送订单号及您的定制要求（如目标地区、偏好邮箱前缀等）。"],
     ["交付资料格式", "账号（邮箱） ---- 密码 ---- 3 组密保问题与答案 ---- 出生日期（全部资料仅交付您本人，100% 独享）。"],
     ["质保政策", "质保首次登录可用。收到账号后请第一时间在 App Store 测试首次登录；如遇首次登录异常、锁定或验证报错，请联系在线客服协助核实处理。"],
-    ["改密与养号建议", "支持登录 appleid.apple.com 自主修改密码、密保及绑定信息。由于新环境立即修改敏感资料易触发苹果风控，强烈建议正常使用满 7 天后再修改密码与密保问题。"],
+    [
+      "改密与养号建议",
+      <>
+        支持登录{" "}
+        <a
+          href="https://appleid.apple.com/"
+          target="_blank"
+          rel="noreferrer"
+          className="font-semibold text-sky-700 underline underline-offset-4 hover:text-sky-600"
+        >
+          Apple ID 官网
+        </a>{" "}
+        自主修改密码、密保及绑定信息。由于新环境立即修改敏感资料易触发苹果风控，强烈建议正常使用满 7 天后再修改密码与密保问题。
+      </>,
+    ],
     ["重要使用限制", "严禁在系统“设置 / iCloud / 查找我的 iPhone”中登录，以免触发设备锁或个人隐私同步风险；请勿用于违规用途或多人共享。"],
   ];
 
@@ -907,7 +921,21 @@ export function AppleIdCustomDetails({ product }: { product: Product }) {
     ["第一步：下单并联系客服提交定制要求", "完成支付后，点击右侧或左下角「在线客服」，发送您的订单号及定制需求（目标国家/地区、期望邮箱前缀等）。"],
     ["第二步：24 小时内人工注册并交付", "客服将在 24 小时内通过纯净海外环境为您手工注册全新独享 Apple ID，并通过订单交付或客服通道发送完整账号、密码、密保与生日。"],
     ["第三步：仅在 App Store 内完成首次登录", "打开手机桌面「App Store」→ 点击右上角头像 → 下拉退出原账号 → 输入新账号密码登录（遇到「Apple ID 安全」弹窗请选择「其他选项 → 不升级」）。"],
-    ["第四步：稳定使用 7 天后再自主改密", "正常下载使用海外 App 满 7 天后，再前往 appleid.apple.com 修改密码、密保或开启双重认证，安全性更高、不易风控。"],
+    [
+      "第四步：稳定使用 7 天后再自主改密",
+      <>
+        正常下载使用海外 App 满 7 天后，再前往{" "}
+        <a
+          href="https://appleid.apple.com/"
+          target="_blank"
+          rel="noreferrer"
+          className="font-semibold text-sky-700 underline underline-offset-4 hover:text-sky-600"
+        >
+          Apple ID 官网
+        </a>{" "}
+        修改密码、密保或开启双重认证，安全性更高、不易风控。
+      </>,
+    ],
   ];
 
   const notices = [
@@ -1139,7 +1167,21 @@ export function AppleIdDetails({ product }: { product: Product }) {
     ["适用场景", "用于 App Store 下载对应国家/地区上架的海外 App、AI 应用（如 ChatGPT / Claude / TikTok）或游戏。"],
     ["发货格式", "账号（邮箱） ---- 密码 ---- 密保问题与答案（3 组） ---- 出生日期（具体以订单卡密回执为准）。"],
     ["质保政策", "质保首次登录可用。收到账号后请先在 App Store 验证登录；如遇首次登录异常、停用或提示验证失败，请联系在线客服协助核实处理。"],
-    ["改密与安全建议", "账号支持通过 appleid.apple.com 修改密码、密保与绑定手机号。为避免刚拿到新环境立即修改敏感信息触发苹果风控，强烈建议先正常登录使用 7 天后再修改密码、密保等问题。"],
+    [
+      "改密与安全建议",
+      <>
+        账号支持通过{" "}
+        <a
+          href="https://appleid.apple.com/"
+          target="_blank"
+          rel="noreferrer"
+          className="font-semibold text-sky-700 underline underline-offset-4 hover:text-sky-600"
+        >
+          Apple ID 官网
+        </a>{" "}
+        修改密码、密保与绑定手机号。为避免刚拿到新环境立即修改敏感信息触发苹果风控，强烈建议先正常登录使用 7 天后再修改密码、密保等问题。
+      </>,
+    ],
     ["重要使用限制", "严禁在系统“设置 / iCloud / 查找我的 iPhone”中登录，以免触发设备锁或个人隐私同步风险；请勿用于违规用途或多人共享。"],
   ];
 
@@ -1158,7 +1200,7 @@ export function AppleIdDetails({ product }: { product: Product }) {
           rel="noreferrer"
           className="font-semibold text-sky-700 underline underline-offset-4 hover:text-sky-600"
         >
-          appleid.apple.com
+          Apple ID 官网
         </a>
         ，使用交付的密保问题与生日验证身份后，修改为您自己的密码、密保问题或开启双重认证。
       </>,
@@ -1175,7 +1217,7 @@ export function AppleIdDetails({ product }: { product: Product }) {
 
   const faqs = [
     ["质保多久？遇到登录异常怎么办？", "本商品质保首次登录。拿到账号后请尽快在 App Store 测试首次登录，若出现无法登录、停用或异常报错，直接联系在线客服协助排查或处理。"],
-    ["拿到手可以立刻改密码和密保吗？", "账号归您独享且支持改密/改密保，但苹果对新设备立即变更安全资料非常敏感，容易触发风控停用。强烈建议稳定使用 7 天后再登录 appleid.apple.com 修改密码、密保问题。"],
+    ["拿到手可以立刻改密码和密保吗？", "账号归您独享且支持改密/改密保，但苹果对新设备立即变更安全资料非常敏感，容易触发风控停用。强烈建议稳定使用 7 天后再前往 Apple ID 官网修改密码、密保问题。"],
     ["可以登录系统设置里的 iCloud 吗？", "不可以！请务必只在 App Store 商店中登录，千万不要在手机“设置 → iCloud”中登录，防止引发激活锁或通讯录/相册混串。"],
     ["充值礼品卡后订阅提示“你的购买无法完成”怎么办？", "这属于苹果对新号/无绑卡礼品卡余额订阅的常见风控提示，余额不会丢失。可点击下方《礼品卡充值后订阅失败解决攻略》按步骤联系苹果客服一键解除限制。"],
   ];
@@ -1828,14 +1870,14 @@ export function GptRechargeDetails({ product }: { product: Product }) {
           <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
             <h4 className="text-xs font-bold text-slate-900 sm:text-sm">▼ Q1：怎么完成充值？</h4>
             <p className="mt-1.5 text-xs leading-5 text-slate-600 sm:text-sm">
-              打开兑换站{" "}
+              打开{" "}
               <a
                 href="https://cdk-card.dajuai.us/"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="font-bold text-primary underline underline-offset-2 hover:opacity-85"
               >
-                https://cdk-card.dajuai.us/
+                自助兑换站
               </a>
               ，先验证 CDK，再提交 Session。Session 获取方式：网页登录 ChatGPT 后访问{" "}
               <a
@@ -1844,7 +1886,7 @@ export function GptRechargeDetails({ product }: { product: Product }) {
                 rel="noopener noreferrer"
                 className="font-bold text-primary underline underline-offset-2 hover:opacity-85"
               >
-                https://chatgpt.com/api/auth/session
+                ChatGPT Session 获取页
               </a>
               ，复制返回的全部 JSON 或 accessToken。
             </p>
@@ -2053,181 +2095,6 @@ export function GrokRechargeDetails({ product }: { product: Product }) {
   );
 }
 
-export function ClaudeRechargeDetails({ product }: { product: Product }) {
-  const isMaxPlan = product.id.includes("max");
-  const planLabel = product.id.includes("20x")
-    ? "Claude Max X20"
-    : product.id.includes("5x")
-      ? "Claude Max X5"
-      : "Claude Pro";
-
-  const highlights = [
-    {
-      icon: Zap,
-      title: "CDK 自助兑换",
-      text: "下单后获得充值卡密，进入 Claude 充值页面按提示自助兑换。",
-    },
-    {
-      icon: Sparkles,
-      title: `${planLabel} 套餐`,
-      text: isMaxPlan
-        ? "适合高频使用和更高额度需求，按所选 Max 套餐开通。"
-        : "适合日常 Claude Pro 使用，支持常规对话、写作和办公场景。",
-    },
-    {
-      icon: Smartphone,
-      title: "安卓 / iOS 通用",
-      text: "安卓、iOS、网页端账号均可使用，兑换成功后登录账号查看会员状态。",
-    },
-    {
-      icon: CheckCircle2,
-      title: "卡密永久有效",
-      text: "未使用卡密永久有效，不会过期；兑换成功后按会员周期生效。",
-    },
-    {
-      icon: RefreshCcw,
-      title: "支持提前续费",
-      text: "无需等会员到期，可提前续费，剩余时间按平台规则覆盖或累计。",
-    },
-    {
-      icon: Target,
-      title: "30 天保障",
-      text: "质保 30 天不掉订阅，掉订阅按天退差价。",
-    },
-  ];
-
-  const rules = [
-    ["商品内容", `${product.name}，适用于 Claude 会员充值。`],
-    [
-      "充值地址",
-      <RechargeLink key="claude-recharge-link" href="https://aikkcc.com/" />,
-    ],
-    ["发货模式", "购买后获得充值卡密，未使用卡密永久有效，不会过期。"],
-    ["到账说明", "兑换提交后通常会自动处理到账；如长时间未到账，请先核对账号信息，再联系在线客服。"],
-    ["适用说明", `${planLabel} 为一次性 CDK 充值商品，售出后不支持无理由退换。`],
-  ];
-
-  const steps = [
-    ["第一步：下单购买", `选择 ${product.name} 商品并完成下单。`],
-    [
-      "第二步：打开充值页面",
-      <>
-        访问充值地址{" "}
-        <RechargeLink href="https://aikkcc.com/" /> 进入 Claude 兑换页面。
-      </>,
-    ],
-    ["第三步：自助兑换", "在兑换页面填写卡密和 Claude 账号充值信息，确认无误后提交。"],
-    ["第四步：等待到账", `提交后系统自动处理充值，到 Claude 官网或 App 查看 ${planLabel} 状态。`],
-  ];
-
-  const troubleshooting = [
-    "如未到账，请先核对 Claude 账号信息是否填写正确。",
-    "必要时退出账号后重新登录，再查看 Claude 会员状态。",
-    "账号共享、频繁更换 IP、敏感问题、异常注册或违规使用导致的账号限制，通常不属于充值本身问题。",
-  ];
-
-  return (
-    <div className="mt-8 w-full space-y-5">
-      <section className="rounded-2xl border border-orange-200 bg-orange-50/70 p-5">
-        <div className="inline-flex rounded-full border border-orange-200 bg-white px-3 py-1 text-xs font-semibold text-orange-700">
-          Claude | CDK 自动充值
-        </div>
-        <h2 className="mt-3 text-2xl font-bold text-slate-950">
-          {product.name}
-        </h2>
-        <p className="mt-2 max-w-3xl text-sm leading-7 text-slate-600">
-          面向已有账号的 Claude 会员 CDK 充值服务。下单后在充值页面自助兑换，支持安卓、iOS 和网页端使用。
-          请按页面提示填写账号信息，提交前仔细核对。
-        </p>
-      </section>
-
-      <section className="overflow-hidden rounded-2xl border border-orange-200 bg-white">
-        <div className="bg-orange-600 px-5 py-4 text-center text-white">
-          <div className="text-xs font-semibold uppercase tracking-wide text-orange-100">
-            Service Highlights
-          </div>
-          <div className="mt-1 text-lg font-bold">自助兑换，稳定到账</div>
-        </div>
-        <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
-          {highlights.map((item) => {
-            const Icon = item.icon;
-            return (
-              <div
-                key={item.title}
-                className="rounded-xl border border-orange-100 bg-orange-50/40 p-4 text-center"
-              >
-                <Icon className="mx-auto h-7 w-7 text-orange-700" />
-                <div className="mt-2 text-sm font-semibold text-slate-950">
-                  {item.title}
-                </div>
-                <p className="mt-1 text-xs leading-5 text-slate-500">
-                  {item.text}
-                </p>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      <section className="rounded-2xl border border-orange-200 bg-white p-5">
-        <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
-          <ShieldCheck className="h-5 w-5 text-orange-700" />
-          商品说明与交付规则
-        </h3>
-        <div className="mt-4 space-y-3">
-          {rules.map(([label, text]) => (
-            <div
-              key={String(label)}
-              className="rounded-xl border border-orange-100 bg-orange-50/30 px-4 py-3 text-sm leading-6"
-            >
-              <span className="font-semibold text-slate-950">{label}：</span>
-              <span className="text-slate-600">{text}</span>
-            </div>
-          ))}
-          <div className="rounded-xl bg-orange-50 px-4 py-3 text-sm font-medium leading-6 text-orange-800">
-            温馨提示：充值成功后请及时登录账号查看 Claude 会员状态和订阅到期时间。
-          </div>
-        </div>
-      </section>
-
-      <section className="rounded-2xl border border-orange-200 bg-white p-5">
-        <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
-          <CheckCircle2 className="h-5 w-5 text-orange-700" />
-          使用方法
-        </h3>
-        <div className="mt-4 space-y-3">
-          {steps.map(([title, text]) => (
-            <div
-              key={String(title)}
-              className="rounded-xl border border-orange-100 bg-orange-50/30 px-4 py-3"
-            >
-              <div className="text-sm font-semibold text-slate-950">
-                {title}
-              </div>
-              <p className="mt-1 text-sm leading-6 text-slate-600">{text}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="rounded-2xl border border-rose-200 bg-rose-50/60 p-5">
-        <h3 className="flex items-center gap-2 text-base font-bold text-rose-700">
-          <Clock3 className="h-5 w-5" />
-          售后与注意事项
-        </h3>
-        <ul className="mt-3 space-y-2 text-sm leading-6 text-slate-700">
-          {troubleshooting.map((item) => (
-            <li key={item} className="flex gap-2">
-              <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" />
-              <span>{item}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-    </div>
-  );
-}
-
 function renderTextWithLinks(text: string) {
   const parts = text.split(/(https?:\/\/[^\s，。、）)]+)/g);
   return parts.map((part, idx) =>
@@ -2237,9 +2104,16 @@ function renderTextWithLinks(text: string) {
         href={part}
         target="_blank"
         rel="noopener noreferrer"
-        className="font-semibold text-primary underline underline-offset-4 break-all hover:text-primary/80"
+        className="inline-flex items-center gap-0.5 font-semibold text-primary underline underline-offset-4 hover:text-primary/80"
       >
-        {part}
+        {/wesub\.cc|86ai\.one|aikkcc\.com|dajuai\.us|ezapi\.site/i.test(part)
+          ? "前往兑换站"
+          : /age-verification/i.test(part)
+            ? "Google 年龄验证"
+            : /flowus\.cn/i.test(part)
+              ? "查看图文教程"
+              : "点击打开链接"}
+        <ExternalLink className="h-3 w-3 shrink-0" />
       </a>
     ) : (
       <span key={idx}>{part}</span>
@@ -2757,15 +2631,16 @@ export function ClaudeManualServiceDetails({ product }: { product: Product }) {
   );
 }
 
-function RechargeLink({ href }: { href: string }) {
+function RechargeLink({ href, label = "自助兑换站" }: { href: string; label?: string }) {
   return (
     <a
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="font-semibold text-primary underline underline-offset-4 transition-colors hover:text-primary/80"
+      className="inline-flex items-center gap-1 font-semibold text-primary underline underline-offset-4 transition-colors hover:text-primary/80"
     >
-      aikkcc.com
+      <span>{label}</span>
+      <ExternalLink className="h-3.5 w-3.5 shrink-0" />
     </a>
   );
 }

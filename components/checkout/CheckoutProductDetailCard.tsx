@@ -63,7 +63,6 @@ import {
   GeminiGmailFixGuideDetails,
   GeminiIosOfficialDetails,
   GeminiPro3mWesubDetails,
-  ClaudeRechargeDetails,
   GeminiRechargeDetails,
   GptPremadeAccountDetails,
   GptRechargeDetails,
@@ -273,17 +272,7 @@ export function ProductDetailCard({
         ) : family === "grok" ? (
           <GrokRechargeDetails product={product} />
         ) : family === "claude" ? (
-          product.deliveryLabel === "人工发货" ||
-          /^claude-(kyc-verify|portal-verify-uu|pro-premade-no-kyc|pro-premade-kyc-24h)$/.test(
-            String(product.metadata?.slug ?? "")
-          ) ||
-          product.name.includes("KYC") ||
-          product.name.includes("门户验证") ||
-          product.name.includes("成品号") ? (
-            <ClaudeManualServiceDetails product={product} />
-          ) : (
-            <ClaudeRechargeDetails product={product} />
-          )
+          <ClaudeManualServiceDetails product={product} />
         ) : family === "gemini" ? (
           <GeminiRechargeDetails product={product} />
         ) : family === "muse" ? (

@@ -101,4 +101,22 @@ test("Gemini 3m and Antigravity detail pages use hyperlinked 兑换站 and requi
   assert.match(details, /卡图形人机验证直接发售后/);
   assert.match(details, /前往兑换站/);
   assert.match(details, /export function ClaudeManualServiceDetails/);
+  assert.doesNotMatch(details, /export function ClaudeRechargeDetails/);
+  assert.doesNotMatch(details, />aikkcc\.com</);
+  assert.doesNotMatch(details, />https:\/\/cdk-card\.dajuai\.us\/</);
+});
+
+test("order-success, payment pages, and delivery box support sticky topbar, centered liquid-glass scroll, and resizable secret boxes", () => {
+  const orderSuccess = readSource("app/order-success/page.tsx");
+  const rechargePage = readSource("components/payment/RechargePaymentPage.tsx");
+  const orderPaymentPage = readSource("components/payment/OrderPaymentPage.tsx");
+  const deliveryBox = readSource("components/account/orders/SecureOrderDelivery.tsx");
+  const rechargeContent = readSource("components/account/AccountRechargeContent.tsx");
+
+  assert.match(orderSuccess, /viewportLocked/);
+  assert.match(rechargePage, /viewportLocked/);
+  assert.match(orderPaymentPage, /viewportLocked/);
+  assert.match(deliveryBox, /resize-y overflow-y-auto/);
+  assert.doesNotMatch(rechargeContent, /支付宝 \/ 微信：通道手续费 3%/);
+  assert.match(rechargeContent, /微信 4\.5%/);
 });

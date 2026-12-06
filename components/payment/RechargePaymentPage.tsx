@@ -73,17 +73,22 @@ export function RechargePaymentPage({
   } = useRechargePayment({ rechargeNo, returnToParam });
 
   return (
-    <PublicLayout mobileNavigationUntilLg>
-      <div
-        className={cn(
-          "mx-auto w-full",
-          isUsdtRechargeStage
-            ? "flex min-h-[calc(100dvh-108px)] max-w-[1100px] flex-col justify-center space-y-3"
-            : isCnyGatewayRecharge
-              ? "flex min-h-[calc(100dvh-116px)] max-w-[980px] flex-col justify-center space-y-4 py-2"
-              : "max-w-5xl space-y-5"
-        )}
-      >
+    <PublicLayout
+      viewportLocked
+      mobileNavigationUntilLg
+      contentClassName="p-0 max-w-none flex flex-col min-h-0"
+    >
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6 md:py-6">
+        <div
+          className={cn(
+            "mx-auto flex min-h-full w-full flex-col justify-center",
+            isUsdtRechargeStage
+              ? "max-w-[1100px] space-y-3"
+              : isCnyGatewayRecharge
+                ? "max-w-[980px] space-y-4 py-2"
+                : "max-w-5xl space-y-5"
+          )}
+        >
         {isUsdtRechargeStage ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -598,6 +603,7 @@ export function RechargePaymentPage({
             </div>
           </div>
         )}
+        </div>
       </div>
     </PublicLayout>
   );

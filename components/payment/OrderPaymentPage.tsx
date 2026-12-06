@@ -93,15 +93,20 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
   } = useOrderPayment({ orderNo });
 
   return (
-    <PublicLayout mobileNavigationUntilLg>
-      <div
-        className={cn(
-          "mx-auto w-full",
-          isUsdtOrderStage
-            ? "flex min-h-[calc(100dvh-108px)] max-w-[1100px] flex-col justify-center space-y-3"
-            : "max-w-5xl space-y-4"
-        )}
-      >
+    <PublicLayout
+      viewportLocked
+      mobileNavigationUntilLg
+      contentClassName="p-0 max-w-none flex flex-col min-h-0"
+    >
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6 md:py-6">
+        <div
+          className={cn(
+            "mx-auto flex min-h-full w-full flex-col justify-center",
+            isUsdtOrderStage
+              ? "max-w-[1100px] space-y-3"
+              : "max-w-5xl space-y-4"
+          )}
+        >
         {!isPaidSuccessView ? (
           isChainOrder && order ? (
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -293,17 +298,52 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                   </ul>
                 </div>
 
-                <SecureOrderDelivery
-                  className="!rounded-[26px] border-[#f0e4d8] p-5 shadow-[0_12px_34px_-22px_rgba(133,82,43,0.2)] sm:p-6"
-                  orderNo={order.order_no}
-                  paymentStatus={order.payment_status}
-                  orderStatus={order.status}
-                  fulfillmentStatus={order.fulfillment_status}
-                  deliveryStatus={order.order_deliveries?.[0]?.delivery_status}
-                  deliveryType={order.delivery_type ?? firstItem?.delivery_type}
-                  pollUntilDelivered
-                  onDelivered={() => loadOrder({ silent: true })}
-                />
+                {isManualDeliveryOrder ? (
+                  <div className="space-y-3 rounded-[26px] border border-orange-200/90 bg-gradient-to-br from-orange-50/90 via-amber-50/75 to-white/80 p-5 shadow-[0_14px_38px_-24px_rgba(133,82,43,0.24)] backdrop-blur-xl">
+                    <div className="flex items-center gap-2 text-base font-extrabold text-[#9a3412]">
+                      <Headphones className="h-5 w-5 text-orange-600" />
+                      <span>下一步：请联系在线客服安排人工发货</span>
+                    </div>
+                    <p className="text-xs leading-6 text-slate-700 sm:text-sm">
+                      本商品由客服人工一对一办理/发货，请复制下方含订单号的对接话术并立即联系在线客服登记处理：
+                    </p>
+                    <div className="rounded-xl border border-orange-200/80 bg-white/90 px-3.5 py-2.5 text-xs leading-5 text-slate-800 select-text">
+                      {`您好，我已下单【${order.order_no}】，商品：${firstItem?.product_name ?? "订单商品"}，请帮我安排人工处理/发货～`}
+                    </div>
+                    <div className="flex flex-wrap gap-2.5 pt-1">
+                      <Button
+                        type="button"
+                        onClick={openPublicSupport}
+                        className="rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 text-xs font-bold text-white shadow-sm hover:from-orange-600 hover:to-orange-700"
+                      >
+                        <Headphones className="mr-1.5 h-4 w-4" />
+                        立即联系在线客服
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() =>
+                          copyText(`您好，我已下单【${order.order_no}】，商品：${firstItem?.product_name ?? "订单商品"}，请帮我安排人工处理/发货～`)
+                        }
+                        className="rounded-xl border-orange-200/90 bg-white/85 text-xs font-semibold text-slate-800 hover:bg-white"
+                      >
+                        复制对接话术
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <SecureOrderDelivery
+                    className="!rounded-[26px] border-white/85 bg-white/75 p-5 shadow-[0_12px_34px_-22px_rgba(133,82,43,0.2)] backdrop-blur-xl sm:p-6"
+                    orderNo={order.order_no}
+                    paymentStatus={order.payment_status}
+                    orderStatus={order.status}
+                    fulfillmentStatus={order.fulfillment_status}
+                    deliveryStatus={order.order_deliveries?.[0]?.delivery_status}
+                    deliveryType={order.delivery_type ?? firstItem?.delivery_type}
+                    pollUntilDelivered
+                    onDelivered={() => loadOrder({ silent: true })}
+                  />
+                )}
               </div>
 
               <Card className="h-fit !rounded-[26px] border-[#f0e4d8] bg-white/95 shadow-[0_12px_34px_-22px_rgba(133,82,43,0.2)]">
@@ -672,6 +712,7 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
             ) : null}
           </div>
         )}
+        </div>
       </div>
     </PublicLayout>
   );

@@ -278,8 +278,13 @@ function OrderSuccessPageContent() {
   }
 
   return (
-    <PublicLayout mobileNavigationUntilLg>
-      <div className="mx-auto w-full max-w-[980px] py-2">
+    <PublicLayout
+      viewportLocked
+      mobileNavigationUntilLg
+      contentClassName="p-0 max-w-none flex flex-col min-h-0"
+    >
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6 md:py-6">
+        <div className="mx-auto flex min-h-full w-full max-w-[980px] items-center justify-center py-2">
         {loading ? (
           <div className="mx-auto max-w-2xl rounded-[26px] border border-white/80 bg-white/65 p-8 text-center text-sm text-muted-foreground shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-2xl">
             正在读取订单...
@@ -571,6 +576,7 @@ function OrderSuccessPageContent() {
             </div>
           </div>
         )}
+        </div>
       </div>
     </PublicLayout>
   );
