@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { loadPureTypeScript } from "../helpers/load-pure-typescript.mjs";
 
-import {
+const {
   HOME_PAGE_EXIT_DURATION_MS,
   STOREFRONT_PAGE_EXIT_DURATION_MS,
   isAnimatedStorefrontPagePath,
   isHomeStorefrontPath,
-} from "../../lib/motion/storefront-page-transition.ts";
+} = loadPureTypeScript(new URL("../../lib/motion/storefront-page-transition.ts", import.meta.url));
 
 const root = process.cwd();
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");

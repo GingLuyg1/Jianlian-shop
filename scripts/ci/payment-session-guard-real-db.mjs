@@ -48,7 +48,7 @@ async function reset(provider='snpay',channel='alipay') {
 }
 const args=data=>{const r=data.account_recharges[0];return {p_session_no:'PS_CI_'+randomUUID(),p_business_type:'recharge',p_business_id:r.id,
   p_business_no:r.recharge_no,p_user_id:r.user_id,p_channel_code:r.channel_code,p_provider:r.provider,p_currency:'CNY',p_network:null,
-  p_requested_amount:1,p_fee_amount:0,p_payable_amount:1,p_expires_at:r.expires_at};};
+  p_requested_amount:r.requested_amount,p_fee_amount:r.fee_amount,p_payable_amount:r.payable_amount,p_expires_at:r.expires_at};};
 const funds=async()=>JSON.stringify(await Promise.all(['profiles','balance_transactions','payment_reconciliations'].map(read)));
 let owned=false;
 try {
@@ -113,7 +113,7 @@ try {
   console.log('REAL_DB_FAILED_GUARD_PASS=yes');
   // Use the historical real table constraint, then the exact forward migration.
   data=await reset('snpay','wechat');
-  const beforeMock=fixtureProvider('urlscheme');
+  const beforeMock=fixtureProvider('urlscheme',Number(data.account_recharges[0].payable_amount).toFixed(2));
   const broken=harness({data,backend,providerCreate:input=>beforeMock.provider.createPayment(input)});
   await assert.rejects(broken.create(),/payment_sessions_payment_type_check/);
   assert.equal(beforeMock.calls.length,1,'create succeeded upstream exactly once');
@@ -144,7 +144,7 @@ try {
   console.log('POSTGRES_EXISTING_VALUES_PASS=yes');
   console.log('POSTGRES_DEEPLINK_AFTER_MIGRATION_ACCEPTED=yes');
   for(const [payType,channel,expected] of [['urlscheme','wechat','deeplink'],['jump','alipay','redirect'],['qrcode','wechat','qrcode']]) {
-    data=await reset('snpay',channel);const mock=fixtureProvider(payType);
+    data=await reset('snpay',channel);const mock=fixtureProvider(payType,Number(data.account_recharges[0].payable_amount).toFixed(2));
     const h=harness({data,backend,providerCreate:input=>mock.provider.createPayment(input)});
     const result=await h.create();assert.equal(result.paymentType,expected);
     const rows=await read('payment_sessions');assert.equal(rows.length,1);

@@ -35,9 +35,8 @@ jobs:
       - run: npm ci
       - name: Payment, callback, late-payment and BEP20 regressions
         run: >-
-          node --test tests/integration/payment-session-failed-guard.test.mjs
-          tests/integration/snpay-deeplink-contract.test.mjs
-          tests/integration/snpay-late-payment-manual-review.test.mjs
+          node --test tests/unit/payment-session-reuse.test.mjs
+          tests/integration/payment-expired-state-contract.test.mjs
           tests/unit/snpay-*.test.mjs tests/unit/liuhaoyi-*.test.mjs
           tests/unit/bep20-*.test.mjs tests/unit/payment-*.test.mjs
           tests/regression/liuhaoyi-recovery-production-ops-contract.test.mjs
@@ -74,6 +73,6 @@ jobs:
       - name: PostgreSQL client available
         run: psql --version
       - name: Service and UI regressions
-        run: node --test tests/integration/payment-session-failed-guard.test.mjs tests/integration/snpay-deeplink-contract.test.mjs
+        run: node --test tests/unit/payment-session-reuse.test.mjs tests/integration/payment-expired-state-contract.test.mjs
       - name: Real reserve RPC, historical failed rows, TOCTOU and concurrency
         run: node scripts/ci/payment-session-guard-real-db.mjs

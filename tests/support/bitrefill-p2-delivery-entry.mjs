@@ -13,6 +13,12 @@ export async function loadActualLocalDeliveryEntry(root) {
   let router = readFileSync(resolve(root, "lib/providers/core/supplier-router.ts"), "utf8");
   router = router.replace('import { fulfillKuajingZyOrderWithSupabase } from "../kuajingzy/fulfillment";',
     'const fulfillKuajingZyOrderWithSupabase = async () => { throw new Error("KUAJINGZY_FORBIDDEN_IN_BITREFILL_FIXTURE"); };');
+  router = router.replace('import { fulfillDidipifaOrderWithSupabase } from "../didipifa/fulfillment";',
+    'const fulfillDidipifaOrderWithSupabase = async () => ({ handled: 0, fulfilled: 0, failed: 0, uncertain: 0, needsInput: 0 });');
+  router = router.replace('import { fulfillXingxuanOrderWithSupabase } from "../xingxuan/fulfillment";',
+    'const fulfillXingxuanOrderWithSupabase = async () => ({ handled: 0, fulfilled: 0, failed: 0, uncertain: 0, needsInput: 0 });');
+  router = router.replace('import { fulfillBitrefillLiveOrderWithSupabase } from "../bitrefill/live-fulfillment";',
+    'const fulfillBitrefillLiveOrderWithSupabase = async () => ({ handled: 0, fulfilled: 0, failed: 0, uncertain: 0, needsInput: 0 });');
   router = router.replace('import { fulfillDajuOrderWithSupabase } from "../daju/fulfillment";',
     'const fulfillDajuOrderWithSupabase = async () => ({ handled: 0, fulfilled: 0, failed: 0, uncertain: 0, needsInput: 0 });');
   router = router.replaceAll('"./supplier-router-core.mjs"', JSON.stringify(moduleUrl("lib/providers/core/supplier-router-core.mjs")));
@@ -20,7 +26,13 @@ export async function loadActualLocalDeliveryEntry(root) {
   router = router.replace('import { ensureBitrefillProductionRuntime } from "../bitrefill/production-server";', 'const ensureBitrefillProductionRuntime = () => {}; // closed production composition; synthetic handler injected below');
   const routerUrl = compile(router);
   let delivery = readFileSync(resolve(root, "lib/delivery/delivery-service.ts"), "utf8");
+  const safeDeliveryEmail = compile(`export async function sendOrderDeliveryEmail() { return undefined; }`);
+  const safeTelegram = compile(`export async function checkAndNotifyTelegramLowStockForOrder() { return undefined; }`);
+  const safeCircuitBreaker = compile(`export async function enforceAutoDeliveryCircuitBreaker() { return { allowed: true }; }`);
   delivery = delivery.replace('"@/lib/providers/core/supplier-router"', JSON.stringify(routerUrl))
+    .replace('"@/lib/email/order-delivery-email"', JSON.stringify(safeDeliveryEmail))
+    .replace('"@/lib/notifications/telegram"', JSON.stringify(safeTelegram))
+    .replace('"@/lib/security/auto-delivery-circuit-breaker"', JSON.stringify(safeCircuitBreaker))
     .replace('"./local-stock-priority.mjs"', JSON.stringify(moduleUrl("lib/delivery/local-stock-priority.mjs")));
   return import(compile(delivery));
 }

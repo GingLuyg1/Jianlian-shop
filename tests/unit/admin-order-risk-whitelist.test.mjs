@@ -4,9 +4,10 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
-const repoRoot = path.resolve("d:/Jianlian/Jianlian-checkout-polish-20261123");
+const repoRoot = path.resolve(fileURLToPath(new URL("../../", import.meta.url)));
 const require = createRequire(import.meta.url);
 
 function loadTsModule(relativePath, mocks = {}) {

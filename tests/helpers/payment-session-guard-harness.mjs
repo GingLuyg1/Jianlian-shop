@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import ts from "typescript";
 import * as contracts from "../../lib/payments/provider-contracts.mjs";
 import * as onlinePolicy from "../../lib/payments/online-payment-policy.mjs";
@@ -34,13 +34,14 @@ export function loadTs(file, imports, text = source(file), globals = {}) {
 export const uid = "10000000-0000-4000-8000-000000000001";
 export const rid = "10000000-0000-4000-8000-000000000002";
 export function fixture(provider = "snpay", channel = "alipay") {
+  const siteFee = channel === "wechat" ? 0.02 : 0;
   return { account_recharges: [{ id: rid, recharge_no: "RC_TEST_GUARD", user_id: uid,
     status: "pending", provider, channel_code: channel, currency: "CNY", amount: 1,
-    requested_amount: 1, fee_amount: 0, payable_amount: 1, credited_amount: 0,
+    requested_amount: 1, fee_amount: siteFee, payable_amount: 1 + siteFee, credited_amount: 0,
     expires_at: new Date(Date.now() + 900000).toISOString(), client_request_id: "guard-request" }],
     payment_sessions: [], orders: [],
     payment_channels: [{ channel, code: channel, provider, provider_name: provider, currency: "CNY",
-      enabled: true, configured: true, minimum_amount: 1, min_amount: 1, fee_rate: 0,
+      enabled: true, configured: true, minimum_amount: 1, min_amount: 1, fee_rate: channel === "wechat" ? 0.015 : 0,
       public_config: { review_mode: "provider", maximum_amount: 2000 }, sort_order: 1 }],
     profiles: [{ id: uid, balance: 29 }], balance_transactions: [], payment_reconciliations: [] };
 }
@@ -133,6 +134,7 @@ export function harness({ data = fixture(), backend, beforeReserve = async () =>
   });
   const service=loadTs("lib/payments/payment-session-service.ts", {
     "@/lib/payments/payment-errors":{getSafeErrorMessage:(e,f)=>e?.message??f},
+    "@/lib/payments/manual-channel-readiness.mjs":readiness,
     "@/lib/payments/payment-expiry.mjs":expiry,
     "@/lib/payments/provider-contracts.mjs":contracts,
     "@/lib/payments/liuhaoyi-limits.mjs":limits,
@@ -145,12 +147,16 @@ export function harness({ data = fixture(), backend, beforeReserve = async () =>
     "@/lib/supabase/service-role":{getSupabaseServiceRoleClient:()=>client},
   });
   const auth={ok:true,user:{id:uid},supabase:client};
-  const security={checkRequestSize:()=>null,checkRateLimit:()=>({allowed:true}),getUserRateLimitKey:()=>"test-user",getBusinessRateLimitKey:()=>"test-business"};
+  const guestUser=loadTs("lib/auth/guest-user.ts", {});
+  const guestCookie=loadTs("lib/security/guest-order-cookie.ts", {"node:crypto":{createHmac,randomBytes,timingSafeEqual}});
+  const security={checkRequestSize:()=>null,checkRateLimit:()=>({allowed:true}),getUserRateLimitKey:()=>"test-user",getBusinessRateLimitKey:()=>"test-business",getRequestSourceKey:()=>"test-source"};
   const risk={evaluatePaymentRisk:async()=>({}),evaluateRechargeRisk:async()=>({}),shouldBlockRisk:()=>false,riskResponseMessage:()=>"test-only"};
   const guard={assertUserBusinessAllowed:async()=>{},isAccountRestrictionError:()=>false};
   const response={NextResponse:{json:(body,options)=>Response.json(body,options)}};
   const route=loadTs("app/api/payments/create/route.ts", {
     "next/server":response,"@/lib/admin/api-auth":{requireApiUser:async()=>auth},
+    "@/lib/auth/guest-user":guestUser,"@/lib/security/guest-order-cookie":guestCookie,
+    "@/lib/payments/manual-channel-readiness.mjs":readiness,
     "@/lib/users/account-guard":guard,"@/lib/payments/payment-errors":{getSafeErrorMessage:(e,f)=>e?.message??f,isPaymentSchemaMissing:()=>false},
     "@/lib/payments/payment-session-service":service,"@/lib/payments/request-client-ip":{getPaymentClientIp:()=>"127.0.0.1"},
     "@/lib/payments/request-client-device.mjs":{derivePaymentClientDevice:()=>"pc"},
@@ -169,13 +175,14 @@ export function harness({ data = fixture(), backend, beforeReserve = async () =>
     },
   };
   const rechargeRoute=loadTs("app/api/recharges/route.ts", {
-    "node:crypto":{randomUUID},"next/server":response,"@/lib/payments/channels":amounts,
+    "node:crypto":{randomUUID},"next/server":response,"@/lib/auth/guest-user":guestUser,"@/lib/payments/channels":amounts,
     "@/lib/payments/recharge-api-failure.mjs":rechargeFailure,"@/lib/payments/liuhaoyi-limits.mjs":limits,
     "@/lib/payments/payment-session-service":service,"@/lib/payments/providers":registry,
     "@/lib/payments/provider-contracts.mjs":contracts,"@/lib/payments/request-client-ip":{getPaymentClientIp:()=>"127.0.0.1"},
     "@/lib/payments/request-client-device.mjs":{derivePaymentClientDevice:()=>"pc"},
     "@/lib/payments/recharge-rate.mjs":rate,"@/lib/payments/recharge-rate-service":{loadCurrentRechargeDailyRate:forbidden},
     "@/lib/payments/account-recharge-expiry.mjs":accountExpiry,"@/lib/payments/recharge-expiry-service":{expireOverdueLiuhaoyiRecharges:forbidden},
+    "@/lib/payments/expire-stale-records":{expireOverduePaymentsAndRecharges:forbidden},
     "@/lib/payments/manual-channel-readiness.mjs":readiness,"@/lib/payments/recharge-utils":utils,
     "@/lib/risk/risk-service":risk,"@/lib/security/rate-limit":security,
     "@/lib/supabase/server":{hasSupabaseServerConfig:()=>true,getSupabaseServerClient:()=>client},

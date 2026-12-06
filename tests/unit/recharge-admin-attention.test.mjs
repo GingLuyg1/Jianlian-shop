@@ -2,8 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { loadPureTypeScript } from "../helpers/load-pure-typescript.mjs";
 
-import { requiresRechargeAdminAttention } from "../../lib/recharges/admin-attention.ts";
+const { requiresRechargeAdminAttention } = loadPureTypeScript(
+  new URL("../../lib/recharges/admin-attention.ts", import.meta.url)
+);
 
 const source = readFileSync(join(process.cwd(), "lib/recharges/admin-attention.ts"), "utf8");
 const pageSource = readFileSync(join(process.cwd(), "components/admin/payments/AdminPaymentRecordsPage.tsx"), "utf8");

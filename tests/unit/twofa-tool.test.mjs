@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { loadPureTypeScript } from "../helpers/load-pure-typescript.mjs";
 
 const file = (path) => readFileSync(join(process.cwd(), path), "utf8");
 
@@ -38,8 +39,8 @@ test("Help Center exposes 实用工具 (/tools) with Liquid Glass 2FA modal, sha
 });
 
 test("2FA engine matches official RFC 4226 / RFC 6238 vectors, Google migration protobuf, Steam 5-char, and delivery line extraction", async () => {
-  // Dynamically evaluate the pure TypeScript engine via Node's native TypeScript stripping (Node 24)
-  const mod = await import("../../lib/tools/twofa-engine.ts");
+  // Keep the test compatible with the Node 20 CI contract; the engine is a pure TypeScript module.
+  const mod = loadPureTypeScript(new URL("../../lib/tools/twofa-engine.ts", import.meta.url));
 
   // 1. Official RFC 6238 SHA-1 test vector: secret = ASCII "12345678901234567890" -> Base32 "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
   const rfcSecret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";

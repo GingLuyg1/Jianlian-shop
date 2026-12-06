@@ -2,19 +2,21 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import * as revenueMetrics from "../../lib/reports/order-revenue-metrics.mjs";
+import { loadTs } from "../helpers/payment-session-guard-harness.mjs";
 
-import {
+const {
   DEFAULT_FIAT_EFFECTIVE_LOSS_RATE,
   computeFinanceCostSummary,
   getFiatGatewayFeeRate,
-} from "../../lib/admin/finance-cost.ts";
-import {
+} = loadTs("lib/admin/finance-cost.ts", { "../reports/order-revenue-metrics.mjs": revenueMetrics });
+const {
   DEFAULT_FINANCE_CHANNEL_RULES,
   buildLockedChannelFeeSnapshot,
   createDefaultFinanceChannelFeeConfig,
   extractLockedFeeSnapshot,
   lockPaymentSessionFeeSnapshot,
-} from "../../lib/finance/channel-fee-config.ts";
+} = loadTs("lib/finance/channel-fee-config.ts", {});
 
 const root = process.cwd();
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");

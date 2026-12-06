@@ -4,7 +4,7 @@ import * as core from '../../lib/payments/providers/snpay-core.mjs';
 import { loadTs } from './payment-session-guard-harness.mjs';
 
 // Ephemeral RSA fixtures only. All HTTP is mocked, including the real adapter.
-export function fixtureProvider(payType = 'urlscheme') {
+export function fixtureProvider(payType = 'urlscheme', money = '1.00') {
   const keys = () => generateKeyPairSync('rsa', {modulusLength:2048,
     privateKeyEncoding:{type:'pkcs8',format:'pem'},publicKeyEncoding:{type:'spki',format:'pem'}});
   const merchant=keys(), platform=keys(), calls=[];
@@ -18,7 +18,7 @@ export function fixtureProvider(payType = 'urlscheme') {
     assert.equal(new URL(url).pathname,'/api/pay/create');
     const request=Object.fromEntries(new URLSearchParams(init.body));
     assert.equal(core.verifySnpaySignedPayload(request,merchant.publicKey,{now:Date.now()}),true);
-    assert.equal(request.money,'1.00');calls.push(request.type);
+    assert.equal(request.money, money);calls.push(request.type);
     const payload={code:0,trade_no:'SN_FIXTURE_ORDER',pay_type:payType,pay_info:artifact,
       timestamp:String(Math.floor(Date.now()/1000)),sign_type:'RSA'};
     payload.sign=core.createSnpaySignature(payload,platform.privateKey);
