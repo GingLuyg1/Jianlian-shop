@@ -36,3 +36,7 @@ export function parseAdminTelegramCommand(input: {
   text?: string | null;
   replyToText?: string | null;
 }): ParsedAdminTelegramCommand;
+
+export function isTelegramGroupServiceMessage(msg: unknown): boolean;
+
+export function shouldIgnoreTelegramBotMessage(msg: unknown): boolean;

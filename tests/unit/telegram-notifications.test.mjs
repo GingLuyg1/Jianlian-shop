@@ -18,7 +18,9 @@ import {
 import {
   extractTicketIdFromText,
   isAuthorizedTelegramAdmin,
+  isTelegramGroupServiceMessage,
   parseAdminTelegramCommand,
+  shouldIgnoreTelegramBotMessage,
   verifyTelegramWebhookSecret,
 } from "../../lib/notifications/telegram-webhook-core.mjs";
 import {
@@ -657,4 +659,55 @@ test("Red-team Group AI security: model confidentiality (Doubao style), anti-jai
   const leakPrompt = sanitizeGroupAiReply("根据【站长补充的官方知识库与话术规范】...");
   assert.equal(leakPrompt.safe, false);
   assert.equal(leakPrompt.blockedReason, "prompt_leak");
+});
+
+test("Bot-triggered group removal/join service messages are allowed through for cleanup while regular bot chats remain ignored", () => {
+  const botRemovedUserNotice = {
+    message_id: 9981,
+    chat: { id: -1005711044159, type: "supergroup" },
+    from: { id: 777000111, is_bot: true, username: "Jianlian_AI_Bot" },
+    left_chat_member: { id: 888999000, is_bot: false, first_name: "甜心宝贝【副】" },
+  };
+  assert.equal(isTelegramGroupServiceMessage(botRemovedUserNotice), true);
+  assert.equal(shouldIgnoreTelegramBotMessage(botRemovedUserNotice), false);
+
+  const botJoinedUserNotice = {
+    message_id: 9982,
+    chat: { id: -1005711044159, type: "group" },
+    from: { id: 777000111, is_bot: true },
+    new_chat_members: [{ id: 888999001, is_bot: false, first_name: "新成员" }],
+  };
+  assert.equal(isTelegramGroupServiceMessage(botJoinedUserNotice), true);
+  assert.equal(shouldIgnoreTelegramBotMessage(botJoinedUserNotice), false);
+
+  const botNormalGroupText = {
+    message_id: 9983,
+    chat: { id: -1005711044159, type: "supergroup" },
+    from: { id: 777000111, is_bot: true },
+    text: "普通机器人发言",
+  };
+  assert.equal(isTelegramGroupServiceMessage(botNormalGroupText), false);
+  assert.equal(shouldIgnoreTelegramBotMessage(botNormalGroupText), true);
+
+  const botPrivateText = {
+    message_id: 9984,
+    chat: { id: 123456789, type: "private" },
+    from: { id: 777000111, is_bot: true },
+    left_chat_member: { id: 123456789, is_bot: false },
+  };
+  assert.equal(isTelegramGroupServiceMessage(botPrivateText), false);
+  assert.equal(shouldIgnoreTelegramBotMessage(botPrivateText), true);
+
+  const humanGroupText = {
+    message_id: 9985,
+    chat: { id: -1005711044159, type: "supergroup" },
+    from: { id: 123456789, is_bot: false },
+    text: "你好",
+  };
+  assert.equal(shouldIgnoreTelegramBotMessage(humanGroupText), false);
+
+  const webhookSource = readSource("app/api/webhooks/telegram/route.ts");
+  assert.match(webhookSource, /shouldIgnoreTelegramBotMessage\(msg\)/);
+  assert.match(webhookSource, /await deleteTelegramMessageSafe\(chatId, messageId\)/);
+  assert.match(webhookSource, /if \(msg\.from\?\.is_bot === true\)\s*\{\s*return NextResponse\.json\(\{ ok: true, ignored: true \}\);/);
 });

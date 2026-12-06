@@ -48,6 +48,7 @@ import { escapeTelegramHtml, truncateTelegramText } from "@/lib/notifications/te
 import {
   isAuthorizedTelegramAdmin,
   parseAdminTelegramCommand,
+  shouldIgnoreTelegramBotMessage,
   TELEGRAM_ADMIN_KEYBOARD,
   verifyTelegramWebhookSecret,
 } from "@/lib/notifications/telegram-webhook-core.mjs";
@@ -177,7 +178,7 @@ export async function POST(request: Request) {
   }
 
   const msg = parsed.data?.message;
-  if (!msg || typeof msg !== "object" || msg.from?.is_bot === true) {
+  if (!msg || typeof msg !== "object" || shouldIgnoreTelegramBotMessage(msg)) {
     return NextResponse.json({ ok: true, ignored: true });
   }
 
@@ -211,17 +212,22 @@ export async function POST(request: Request) {
         return NextResponse.json({ ok: true, handled: "group_join_captcha" });
       }
       if (modSettings.groupCleanServiceMsgEnabled) {
-        void deleteTelegramMessageSafe(chatId, messageId);
+        await deleteTelegramMessageSafe(chatId, messageId);
       }
       return NextResponse.json({ ok: true, ignored: true, reason: "captcha_disabled" });
     }
 
-    // 1b. Clean up noisy "user left the group" system notices
+    // 1b. Clean up noisy "user left / removed from group" system notices (including bot-initiated kicks)
     if (msg.left_chat_member) {
       if (modSettings.groupCleanServiceMsgEnabled) {
-        void deleteTelegramMessageSafe(chatId, messageId);
+        await deleteTelegramMessageSafe(chatId, messageId);
       }
       return NextResponse.json({ ok: true, handled: "group_left_cleaned" });
+    }
+
+    // Never allow bot-authored updates beyond group membership service-message handling
+    if (msg.from?.is_bot === true) {
+      return NextResponse.json({ ok: true, ignored: true });
     }
 
     const senderName = displayTelegramUserName(msg.from);

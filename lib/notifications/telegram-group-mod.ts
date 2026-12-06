@@ -99,7 +99,7 @@ export async function handleNewGroupMembers(params: {
   members: Array<{ id?: number | string; is_bot?: boolean; first_name?: string; last_name?: string; username?: string }>;
 }) {
   // Clean up noisy Telegram system "X joined the group" notice
-  void deleteTelegramMessageSafe(params.chatId, params.joinMessageId);
+  await deleteTelegramMessageSafe(params.chatId, params.joinMessageId);
 
   for (const member of params.members) {
     if (member.is_bot) continue;
