@@ -700,12 +700,29 @@ export async function updateProductSku(productId: string, skuId: string, payload
 }
 
 export async function saveProductSkuWorkspace(productId: string, operations: ProductSkuWorkspaceOperation[]) {
-  const response = await fetch(`/api/admin/products/${encodeURIComponent(productId)}/skus/workspace`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ operations }),
-    cache: "no-store",
-  });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 30_000);
+  let response: Response;
+  try {
+    response = await fetch(`/api/admin/products/${encodeURIComponent(productId)}/skus/workspace`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ operations }),
+      cache: "no-store",
+      signal: controller.signal,
+    });
+  } catch (error) {
+    if ((error as { name?: string } | null)?.name === "AbortError") {
+      throw new ProductSkuWorkspaceError(
+        "SKU 保存请求超时，请刷新规格后重试",
+        "SKU_WORKSPACE_TIMEOUT",
+        [],
+      );
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
+  }
   const body = await response.json().catch(() => ({})) as {
     error?: string;
     code?: string;
@@ -718,8 +735,12 @@ export async function saveProductSkuWorkspace(productId: string, operations: Pro
     product_summary?: { has_skus?: unknown; stock?: unknown; price?: unknown };
   };
   if (!response.ok) {
+    const fallbackError =
+      response.status === 504 || response.status === 502
+        ? "服务器响应超时，请刷新规格后重试"
+        : "SKU workspace 保存失败";
     throw new ProductSkuWorkspaceError(
-      typeof body.error === "string" ? body.error : "SKU workspace 保存失败",
+      typeof body.error === "string" && body.error.trim() ? body.error : fallbackError,
       typeof body.code === "string" ? body.code : "SKU_WORKSPACE_SAVE_FAILED",
       Array.isArray(body.blocked_items) ? body.blocked_items.map((item) => ({
         sku_id: typeof item.sku_id === "string" ? item.sku_id : null,

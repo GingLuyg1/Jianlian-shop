@@ -3,6 +3,7 @@ import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 
 import { auditCatalogAction, requireCatalogAdmin } from "../../../../catalog/_shared";
+import { revalidateProductCache } from "@/lib/cache/cache-tags";
 import { inspectCatalogSkuSchema } from "@/lib/products/catalog-readiness.mjs";
 import { syncProductDeliveryModeFromSkus, syncSharedSkuCodeInventory } from "@/lib/products/sku-summary";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -85,6 +86,29 @@ function validOperationEnvelope(value: unknown) {
   return false;
 }
 
+function normalizePgTimestampToMicros(value: string | null | undefined): bigint | null {
+  if (!value || typeof value !== "string") return null;
+  const trimmed = value.trim();
+  const match = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:?\d{2})$/.exec(trimmed);
+  if (!match) {
+    const ms = Date.parse(trimmed);
+    return Number.isFinite(ms) ? BigInt(ms) * BigInt(1000) : null;
+  }
+  const [, datePart, timePart, fracRaw = "", tzRaw] = match;
+  const tz = tzRaw === "Z" ? "Z" : tzRaw.includes(":") ? tzRaw : `${tzRaw.slice(0, 3)}:${tzRaw.slice(3)}`;
+  const baseMs = Date.parse(`${datePart}T${timePart}${tz}`);
+  if (!Number.isFinite(baseMs)) return null;
+  const micros = Number(fracRaw.padEnd(6, "0").slice(0, 6));
+  return BigInt(baseMs) * BigInt(1000) + BigInt(micros);
+}
+
+function timestampsEqual(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (a === b) return true;
+  const ma = normalizePgTimestampToMicros(a);
+  const mb = normalizePgTimestampToMicros(b);
+  return ma !== null && mb !== null && ma === mb;
+}
+
 export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   const requestId = randomUUID();
@@ -109,6 +133,38 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
 
   const categoryError = await readSkuCategoryError(service, params.id, body.operations.map((operation: unknown) => isRecord(operation) && isRecord(operation.payload) ? operation.payload.status : null));
   if (categoryError) return json({ error: categoryError, code: "SKU_CATEGORY_NOT_PUBLISHABLE", requestId }, 409);
+
+  // Fast read-only optimistic lock preflight before calling the RPC:
+  // PostgreSQL SQLSTATE 40001 (serialization_failure) triggers up to ~128s automatic retries in PostgREST,
+  // which exceeds Nginx's 60s timeout and leaves the admin dialog stuck in "保存中..." until 504.
+  const updateOps = body.operations.filter(
+    (op): op is { type: "update"; sku_id: string; expected_updated_at: string; payload: Record<string, unknown> } =>
+      isRecord(op) && op.type === "update" && typeof op.sku_id === "string" && typeof op.expected_updated_at === "string"
+  );
+  if (updateOps.length > 0) {
+    const { data: existingSkus, error: preReadError } = await service
+      .from("product_skus")
+      .select("id,updated_at")
+      .eq("product_id", params.id)
+      .in("id", updateOps.map((op) => op.sku_id));
+    if (!preReadError && Array.isArray(existingSkus)) {
+      const existingById = new Map(
+        (existingSkus as Array<{ id?: unknown; updated_at?: unknown }>).map((row) => [
+          String(row.id ?? ""),
+          row.updated_at ? String(row.updated_at) : null,
+        ])
+      );
+      for (const op of updateOps) {
+        if (!existingById.has(op.sku_id)) {
+          return json({ error: messageFor("SKU_OWNERSHIP_MISMATCH"), code: "SKU_OWNERSHIP_MISMATCH", requestId }, 409);
+        }
+        if (!timestampsEqual(existingById.get(op.sku_id), op.expected_updated_at)) {
+          return json({ error: messageFor("SKU_WORKSPACE_STALE"), code: "SKU_WORKSPACE_STALE", requestId }, 409);
+        }
+      }
+    }
+  }
+
   const { data, error } = await service.rpc("admin_save_product_sku_workspace", {
     p_product_id: params.id,
     p_operations: body.operations,
@@ -116,6 +172,13 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   if (error || !data || typeof data !== "object") {
     const code = errorCode(error);
     const details = safeDetails(error, code);
+    console.error("[AdminSkuWorkspace] RPC save failed", {
+      requestId,
+      productId: params.id,
+      code,
+      pgCode: (error as { code?: unknown } | null)?.code ?? null,
+      operationCount: body.operations.length,
+    });
     await auditCatalogAction({
       request,
       user: admin.user,
@@ -138,6 +201,18 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
       savedSkus.map((item) => String(item?.id ?? "")).filter(Boolean)
     );
     await syncProductDeliveryModeFromSkus(service, params.id).catch(() => null);
+  }
+  const { data: productForCache } = await service
+    .from("products")
+    .select("id,slug,category_id")
+    .eq("id", params.id)
+    .maybeSingle();
+  if (productForCache) {
+    revalidateProductCache({
+      id: params.id,
+      slug: String(productForCache.slug ?? ""),
+      categoryId: String(productForCache.category_id ?? ""),
+    });
   }
   await auditCatalogAction({
     request,

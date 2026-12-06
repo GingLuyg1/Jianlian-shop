@@ -558,7 +558,8 @@ const AdminProductSkuManager = forwardRef<ProductSkuManagerHandle, Props>(functi
     } catch (error) {
       if (error instanceof ProductSkuWorkspaceError || error instanceof SkuWorkspaceInputError) {
         if (error.code === "SKU_WORKSPACE_STALE") {
-          toast.error("商品规格已被其他操作修改，请刷新后重新确认");
+          toast.error("商品规格已被其他操作修改，请刷新后重新确认（已自动为您同步最新规格版本，核对后可直接再次保存）");
+          void load();
         } else if (error instanceof ProductSkuWorkspaceError && error.code === "SKU_ACTIVATION_NOT_READY") {
           setActivationBlocked(error.blockedItems.map((item) => ({
             code: item.sku_code ?? item.sku_id ?? "SKU",

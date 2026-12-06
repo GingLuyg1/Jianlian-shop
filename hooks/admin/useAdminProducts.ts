@@ -617,6 +617,7 @@ export function useAdminProducts() {
         setProductInitialForm(savedForm);
         setProductForm(savedForm);
       }
+      setProductSubmitError(text);
       toast.error(text);
     } finally {
       setIsSaving(false);
