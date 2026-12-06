@@ -44,3 +44,13 @@ test("forward-only migration replaces 40001 with P0001 and supports all 5 suppli
   assert.match(lower, /grant execute on function public\.admin_evaluate_product_sku_activation[\s\S]*to service_role/);
   assert.match(lower, /grant execute on function public\.admin_save_product_sku_workspace\(uuid, jsonb\) to service_role/);
 });
+
+test("isRetiredSmsProduct does not hide normal account products whose title mentions 接码", () => {
+  const catalog = file("lib/supabase/admin-catalog.ts");
+  const fnStart = catalog.indexOf("export function isRetiredSmsProduct");
+  const fnEnd = catalog.indexOf("export async function listCategories", fnStart);
+  const fnBody = catalog.slice(fnStart, fnEnd);
+  assert.match(fnBody, /slug === "sms-code"/);
+  assert.match(fnBody, /slug\.startsWith\("sms-code-"\)/);
+  assert.doesNotMatch(fnBody, /name\.includes\("接码"\)/);
+});

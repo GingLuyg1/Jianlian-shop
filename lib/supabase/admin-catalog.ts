@@ -442,16 +442,14 @@ function filterOutRetiredAdminCategories(categories: AdminCategory[]) {
   return categories.filter((category) => !retiredIds.has(category.id));
 }
 
-function isRetiredSmsProduct(product: AdminProduct) {
+export function isRetiredSmsProduct(product: Pick<AdminProduct, "slug" | "name" | "metadata">) {
   const slug = product.slug.trim().toLowerCase();
-  const name = product.name.trim().toLowerCase();
   const metaCategory = String(product.metadata?.category ?? product.metadata?.category_slug ?? "").trim().toLowerCase();
   return (
     slug === "sms-code" ||
     slug.startsWith("sms-code-") ||
     metaCategory === "sms-code" ||
-    metaCategory === "sms-codes" ||
-    name.includes("接码")
+    metaCategory === "sms-codes"
   );
 }
 
