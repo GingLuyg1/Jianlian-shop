@@ -732,8 +732,14 @@ export async function main(argv = process.argv.slice(2)) {
   );
 }
 
-const isDirectEntry =
-  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+let isDirectEntry = false;
+if (process.argv[1]) {
+  try {
+    isDirectEntry = fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    isDirectEntry = path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+  }
+}
 
 if (isDirectEntry) {
   main().catch((err) => {
