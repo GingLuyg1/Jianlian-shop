@@ -205,8 +205,6 @@ export function RechargePaymentPage({
               <CardContent className="space-y-3 text-sm">
                 <Info label="充值单号" value={recharge.rechargeNo} copyable onCopy={() => void copyRechargeText(recharge.rechargeNo)} />
                 <Info label="申请充值" value={`${recharge.requestedCnyAmount ?? recharge.requestedAmount} CNY`} />
-                {recharge.feeAmount > 0 ? <Info label="本站服务费" value={`${recharge.feeAmount} CNY`} /> : null}
-                <Info label="精确应付" value={`${recharge.payableAmount} CNY`} strong />
                 <Info label="最终入账" value={recharge.creditedCnyAmount ? `${recharge.creditedCnyAmount} CNY` : "—"} />
                 <Info label="创建时间" value={formatDate(recharge.createdAt)} />
                 <div className="flex items-center justify-between gap-3 pt-2">

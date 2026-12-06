@@ -719,14 +719,18 @@ test("Bot-triggered group removal/join service messages are allowed through for 
   assert.match(webhookSource, /if \(msg\.from\?\.is_bot === true\)\s*\{\s*return NextResponse\.json\(\{ ok: true, ignored: true \}\);/);
 });
 
-test("VPS & VPN monitor command, admin keyboard button, and structured HTML card formatting", () => {
+test("VPS & shop monitor command, admin keyboard button, and structured HTML card formatting (no legacy airport/VPN probes)", () => {
   // Admin keyboard includes the quick entry button
   const allButtons = TELEGRAM_ADMIN_KEYBOARD.keyboard.flat().map((b) => b.text);
   assert.ok(allButtons.includes("🖥️ 服务器监控"));
 
   // Command parsing covers button, slash commands, and natural Chinese triggers
-  for (const text of ["🖥️ 服务器监控", "服务器监控", "服务器", "/vps", "/vpn", "机场状态", "VPN状态"]) {
+  for (const text of ["🖥️ 服务器监控", "服务器监控", "服务器", "/vps", "/server", "主机状态", "探活"]) {
     assert.deepEqual(parseAdminTelegramCommand({ text }), { kind: "vps_status" });
+  }
+  // Legacy airport/VPN keywords are no longer routed to VPS status
+  for (const legacy of ["/vpn", "机场状态", "VPN状态"]) {
+    assert.notDeepEqual(parseAdminTelegramCommand({ text: legacy }), { kind: "vps_status" });
   }
 
   assert.equal(formatUptimeZh(16 * 86400 + 4 * 3600), "16天 4小时");
@@ -734,11 +738,6 @@ test("VPS & VPN monitor command, admin keyboard button, and structured HTML card
 
   const card = formatVpsMonitorStatusHtml({
     checks: [
-      { id: "svc_docker", label: "Docker", ok: true, detail: "active" },
-      { id: "vpn_xboard_container", label: "Xboard", ok: true, detail: "running" },
-      { id: "vpn_xboard_http", label: "7001", ok: true, detail: "HTTP 200" },
-      { id: "vpn_media_service", label: "Media", ok: true, detail: "active" },
-      { id: "vpn_media_http", label: "7002", ok: true, detail: "HTTP 403" },
       { id: "svc_nginx", label: "Nginx", ok: true, detail: "active" },
       { id: "svc_fail2ban", label: "Fail2ban", ok: true, detail: "active" },
       { id: "shop_health", label: "Shop", ok: true, detail: "HTTP 200" },
@@ -768,29 +767,33 @@ test("VPS & VPN monitor command, admin keyboard button, and structured HTML card
     checkedAt: "2026-12-06T09:50:00.000Z",
   });
 
-  // 3 structured blockquote sections, clean port labels (no clickable 127.0.0.1:PORT links)
-  assert.equal((card.match(/<blockquote>/g) || []).length, 3);
-  assert.doesNotMatch(card, /127\.0\.0\.1:/);
-  assert.match(card, /全部正常（12\/12）/);
-  assert.match(card, /端口 7001/);
+  // 2 structured blockquote sections (Shop/Infra + Resources), no legacy airport/VPN probes
+  assert.equal((card.match(/<blockquote>/g) || []).length, 2);
+  assert.doesNotMatch(card, /127\.0\.0\.1:|机场|naifuair|7001|7002|Docker/i);
+  assert.match(card, /全部正常（7\/7）/);
   assert.match(card, /已封 <code>2<\/code> 个IP/);
   assert.match(card, /2\.32 \/ 3\.54 GB/);
 
   const alertHtml = formatVpsMonitorAlertHtml({
-    items: [{ label: "机场主容器 (naifuair-xboard)", detail: "exited", consecutiveFails: 2 }],
+    items: [{ label: "Jianlian 商城健康接口", detail: "HTTP 502", consecutiveFails: 2 }],
     uptimeSeconds: 3600,
     checkedAt: "2026-12-06T09:50:00.000Z",
   });
   assert.match(alertHtml, /异常告警/);
+  assert.doesNotMatch(alertHtml, /机场/);
   assert.match(alertHtml, /<blockquote>/);
   assert.match(alertHtml, /服务器监控/);
 
   const recoveryHtml = formatVpsMonitorRecoveryHtml({
-    items: [{ label: "机场主容器 (naifuair-xboard)", detail: "running", downMinutes: 4 }],
+    items: [{ label: "Jianlian 商城健康接口", detail: "HTTP 200", downMinutes: 4 }],
     checkedAt: "2026-12-06T09:54:00.000Z",
   });
   assert.match(recoveryHtml, /已恢复/);
+  assert.doesNotMatch(recoveryHtml, /机场/);
   assert.match(recoveryHtml, /4 分钟/);
+
+  const vpsMonitorSource = readSource("lib/notifications/telegram-vps-monitor.ts");
+  assert.doesNotMatch(vpsMonitorSource, /naifuair|7001|7002|svc_docker|机场/i);
 
   const webhookSource = readSource("app/api/webhooks/telegram/route.ts");
   assert.match(webhookSource, /command\.kind === "vps_status"/);

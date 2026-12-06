@@ -60,12 +60,6 @@ function checkSystemdUnit(unit: string): { ok: boolean; detail: string } {
   return { ok: false, detail: r.out || "inactive" };
 }
 
-function checkDockerContainer(name: string): { ok: boolean; detail: string } {
-  const r = runCmdSafe("docker", ["inspect", "-f", "{{.State.Status}}", name], 4000);
-  if (r.ok && r.out === "running") return { ok: true, detail: "running" };
-  return { ok: false, detail: r.out || "not running" };
-}
-
 function readFail2banBannedCount(): number | null {
   const r = runCmdSafe("fail2ban-client", ["status", "sshd"], 3500);
   if (!r.ok) return null;
@@ -118,14 +112,10 @@ export async function collectVpsHealthSnapshot(): Promise<{
   checkedAt: Date;
 }> {
   const port = String(process.env.PORT || "3001").trim() || "3001";
-  const [xboardHttp, mediaHttp, shopHttp] = await Promise.all([
-    probeLocalHttp("http://127.0.0.1:7001/", { acceptBelow500: false }),
-    probeLocalHttp("http://127.0.0.1:7002/", { acceptBelow500: true }),
-    probeLocalHttp(`http://127.0.0.1:${port}/api/health`, {
-      acceptBelow500: false,
-      expectBodySubstr: '"status":"ok"',
-    }),
-  ]);
+  const shopHttp = await probeLocalHttp(`http://127.0.0.1:${port}/api/health`, {
+    acceptBelow500: false,
+    expectBodySubstr: '"status":"ok"',
+  });
 
   const mem = readMemoryInfo();
   const disk = readRootDiskInfo();
@@ -135,11 +125,6 @@ export async function collectVpsHealthSnapshot(): Promise<{
   const fail2banBanned = readFail2banBannedCount();
 
   const checks: VpsHealthCheckItem[] = [
-    { id: "svc_docker", label: "机场容器引擎 (Docker)", ...checkSystemdUnit("docker") },
-    { id: "vpn_xboard_container", label: "机场主容器 (naifuair-xboard)", ...checkDockerContainer("naifuair-xboard-xboard-1") },
-    { id: "vpn_xboard_http", label: "机场面板端口 (7001)", ...xboardHttp },
-    { id: "vpn_media_service", label: "机场媒体服务 (naifuair-media)", ...checkSystemdUnit("naifuair-media") },
-    { id: "vpn_media_http", label: "机场媒体端口 (7002)", ...mediaHttp },
     { id: "svc_nginx", label: "Nginx 反向代理", ...checkSystemdUnit("nginx") },
     { id: "svc_fail2ban", label: "Fail2ban SSH 防护", ...checkSystemdUnit("fail2ban") },
     { id: "shop_health", label: "Jianlian 商城健康接口", ...shopHttp },
@@ -201,7 +186,7 @@ export async function queryVpsStatusForTelegram(): Promise<{
 }> {
   const snapshot = await collectVpsHealthSnapshot();
   const html = formatVpsMonitorStatusHtml({
-    title: "🖥️ <b>【VPS &amp; 机场实时状态面板】</b>",
+    title: "🖥️ <b>【阿里云服务器实时状态面板】</b>",
     checks: snapshot.checks,
     metrics: snapshot.metrics,
     checkedAt: snapshot.checkedAt,

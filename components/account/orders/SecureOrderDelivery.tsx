@@ -104,6 +104,8 @@ export function SecureOrderDelivery({
   const [visibleIds, setVisibleIds] = useState<Record<string, boolean>>({});
   const activeRequestRef = useRef<{ orderNo: string; controller: AbortController } | null>(null);
   const deliveredNotifiedRef = useRef(false);
+  const onDeliveredRef = useRef(onDelivered);
+  onDeliveredRef.current = onDelivered;
 
   const normalizedPaymentStatus = normalizePaymentStatus(paymentStatus);
   const normalizedOrderStatus = normalizeOrderStatus(orderStatus);
@@ -185,8 +187,8 @@ export function SecureOrderDelivery({
   useEffect(() => {
     if (!delivered || deliveredNotifiedRef.current) return;
     deliveredNotifiedRef.current = true;
-    void onDelivered?.();
-  }, [delivered, onDelivered]);
+    void onDeliveredRef.current?.();
+  }, [delivered]);
 
   useEffect(() => {
     if (!pollUntilDelivered || !canLoadPaidDelivery || delivered || cancelled || expired || refunded || failed) return;

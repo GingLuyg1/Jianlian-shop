@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { getOrderErrorMessage } from "@/lib/orders/order-queries";
+import { formatCustomerVisibleOrderNote } from "@/lib/orders/order-note-display.mjs";
 import { normalizeOrderItemDeliveryType } from "@/lib/orders/order-fulfillment-status";
 import {
   getOrderStatusLabel,
@@ -66,15 +67,20 @@ function OrderSuccessPageContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const loadOrder = useCallback(async () => {
+  const loadOrder = useCallback(async (options?: { silent?: boolean }) => {
+    const silent = options?.silent === true;
     if (!orderNo) {
-      setError("缺少订单编号");
-      setLoading(false);
+      if (!silent) {
+        setError("缺少订单编号");
+        setLoading(false);
+      }
       return;
     }
 
-    setLoading(true);
-    setError("");
+    if (!silent) {
+      setLoading(true);
+      setError("");
+    }
 
     try {
       const response = await fetch(`/api/orders/${encodeURIComponent(orderNo)}`, { cache: "no-store" });
@@ -83,7 +89,9 @@ function OrderSuccessPageContent() {
         | null;
 
       if (response.status === 401) {
-        router.push(`/login?redirect=${encodeURIComponent(`/order-success?order_no=${orderNo}`)}`);
+        if (!silent) {
+          router.push(`/login?redirect=${encodeURIComponent(`/order-success?order_no=${orderNo}`)}`);
+        }
         return;
       }
 
@@ -93,14 +101,18 @@ function OrderSuccessPageContent() {
 
       setOrder(result?.order ?? null);
     } catch (loadError) {
-      setError(getOrderErrorMessage(loadError, "订单读取失败"));
+      if (!silent) {
+        setError(getOrderErrorMessage(loadError, "订单读取失败"));
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, [orderNo, router]);
 
   useEffect(() => {
-    loadOrder();
+    void loadOrder();
   }, [loadOrder]);
 
   const firstItem = order?.order_items?.[0] ?? null;
@@ -109,6 +121,12 @@ function OrderSuccessPageContent() {
   const orderStatus = normalizeOrderStatus(order?.status);
   const paymentStatus = normalizePaymentStatus(order?.payment_status);
   const isShippingOrder = normalizeOrderItemDeliveryType(order?.delivery_type ?? firstItem?.delivery_type) === "physical";
+  const visibleCustomerNote = formatCustomerVisibleOrderNote(order?.customer_note);
+
+  const handleDelivered = useCallback(() => {
+    if (orderStatus === "delivered" || orderStatus === "completed") return;
+    void loadOrder({ silent: true });
+  }, [loadOrder, orderStatus]);
 
   async function copyOrderNo() {
     if (!order?.order_no) return;
@@ -173,7 +191,7 @@ function OrderSuccessPageContent() {
             ) : error ? (
               <div className="space-y-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
                 <div>{error}</div>
-                <Button type="button" variant="outline" size="sm" onClick={loadOrder}>
+                <Button type="button" variant="outline" size="sm" onClick={() => void loadOrder()}>
                   <RefreshCw className="mr-2 h-4 w-4" />
                   重新加载
                 </Button>
@@ -192,7 +210,7 @@ function OrderSuccessPageContent() {
                     deliveryType={order.delivery_type ?? firstItem?.delivery_type}
                     fallbackProductName={productName}
                     pollUntilDelivered
-                    onDelivered={loadOrder}
+                    onDelivered={handleDelivered}
                     className="mb-6 text-left shadow-sm"
                   />
                 ) : null}
@@ -230,7 +248,7 @@ function OrderSuccessPageContent() {
                     value={getDeliveryLabel(order.delivery_type ?? firstItem?.delivery_type)}
                   />
                   {isShippingOrder ? <InfoRow label="收货信息" value={formatShippingAddress(order)} /> : null}
-                  <InfoRow label="订单备注" value={order.customer_note || "无"} />
+                  {visibleCustomerNote ? <InfoRow label="订单备注" value={visibleCustomerNote} /> : null}
                 </div>
               </>
             ) : (
@@ -272,7 +290,7 @@ function InfoRow({
   return (
     <div className="flex justify-between gap-4 text-sm">
       <span className="text-muted-foreground">{label}</span>
-      <span className={cn("text-right font-medium", primary && "font-bold text-primary")}>
+      <span className={cn("whitespace-pre-line text-right font-medium", primary && "font-bold text-primary")}>
         {value}
       </span>
     </div>

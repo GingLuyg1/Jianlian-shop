@@ -1028,7 +1028,7 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
           agreement_version_ids: agreementPayload,
           agreements: agreementPayload,
           customer_note: [
-            hasSku ? `SKU：${selectedSku.label}` : "",
+            skuOptions.length > 1 && selectedSku ? `SKU：${selectedSku.label}` : "",
             requiresMuseInviteCode ? `Muse 邀请码：${cleanedMuseCode}` : "",
             isShippingProduct
               ? `收货地址：${shippingRegion.trim() === shippingAddress.trim() ? shippingAddress.trim() : `${shippingRegion.trim()} ${shippingAddress.trim()}`.trim()}`

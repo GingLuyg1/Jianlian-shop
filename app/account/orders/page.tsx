@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { fetchWithTimeout } from "@/lib/network/fetch-with-timeout";
 import { getOrderErrorMessage } from "@/lib/orders/order-queries";
+import { formatCustomerVisibleOrderNote } from "@/lib/orders/order-note-display.mjs";
 import { normalizeOrderItemDeliveryType } from "@/lib/orders/order-fulfillment-status";
 import {
   getBep20PaymentAction,
@@ -1912,7 +1913,9 @@ function UserOrderDrawer({
               {isShippingOrder ? (
                 <InfoLine label="收货信息" value={formatShippingAddress(order)} wide />
               ) : null}
-              <InfoLine label="订单备注" value={order.customer_note || "无"} wide />
+              {formatCustomerVisibleOrderNote(order.customer_note) ? (
+                <InfoLine label="订单备注" value={formatCustomerVisibleOrderNote(order.customer_note)} wide />
+              ) : null}
             </div>
           </section>
 
