@@ -150,8 +150,8 @@ function ShippingAndSupportFooter({
               </>
             ) : (
               <>
-                <li>• 全部人工发货，默认顺丰快递邮费到付（不包邮），下单后 24–48 小时内发出、一般 2–3 天送达。</li>
-                <li>• 收到请先核对卡板与 ICCID 完整性；无故拒收到付件退回产生的双程顺丰运费由买家承担。</li>
+                <li>• 全部人工发货，默认快递到付（不包邮，按仓安排主流快递），下单后 24–48 小时内发出、一般 2–3 天送达。</li>
+                <li>• 收到请先核对卡板与 ICCID 完整性；无故拒收到付件退回产生的双程快递运费由买家承担。</li>
               </>
             )}
           </ul>
@@ -191,7 +191,7 @@ export default function StructuredSimProductDetails({
   // =========================================================================
   if (variant === "prepaid_obsidian") {
     return (
-      <div data-testid="structured-sim-product-details" data-layout-variant={variant} className="mt-8 w-full space-y-6 select-none">
+      <div data-testid="structured-sim-product-details" data-layout-variant={variant} draggable={false} onDragStart={(e) => e.preventDefault()} className="mt-8 w-full space-y-6 select-text">
         <section className="relative overflow-hidden rounded-3xl border border-rose-500/30 bg-gradient-to-br from-slate-950 via-[#1a0d12] to-slate-900 p-6 text-white shadow-xl sm:p-8">
           <div className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-rose-600/15 blur-3xl" />
           <div className="pointer-events-none absolute -bottom-20 -left-20 h-60 w-60 rounded-full bg-amber-500/10 blur-3xl" />
@@ -205,7 +205,7 @@ export default function StructuredSimProductDetails({
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-slate-200">
                   <Truck className="h-3.5 w-3.5 text-rose-300" />
-                  <span>人工发货 · 顺丰到付</span>
+                  <span>人工发货 · 快递到付</span>
                 </span>
               </div>
 
@@ -340,7 +340,7 @@ export default function StructuredSimProductDetails({
   // =========================================================================
   if (variant === "data_ocean") {
     return (
-      <div data-testid="structured-sim-product-details" data-layout-variant={variant} className="mt-8 w-full space-y-6 select-none">
+      <div data-testid="structured-sim-product-details" data-layout-variant={variant} draggable={false} onDragStart={(e) => e.preventDefault()} className="mt-8 w-full space-y-6 select-text">
         <section className="relative overflow-hidden rounded-3xl border border-sky-400/30 bg-gradient-to-br from-[#0c2d48] via-[#0f3b5c] to-[#0b4f6c] p-6 text-white shadow-xl sm:p-8">
           <div className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-cyan-400/20 blur-3xl" />
           <div className="pointer-events-none absolute -bottom-16 -left-16 h-56 w-56 rounded-full bg-emerald-400/15 blur-3xl" />
@@ -353,7 +353,7 @@ export default function StructuredSimProductDetails({
               </span>
               <span className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-sky-100">
                 <Truck className="h-3.5 w-3.5 text-cyan-300" />
-                <span>实体流量卡 · 顺丰到付</span>
+                <span>实体流量卡 · 快递到付</span>
               </span>
             </div>
 
@@ -472,7 +472,7 @@ export default function StructuredSimProductDetails({
   // =========================================================================
   if (variant === "esim_aurora") {
     return (
-      <div data-testid="structured-sim-product-details" data-layout-variant={variant} className="mt-8 w-full space-y-6 select-none">
+      <div data-testid="structured-sim-product-details" data-layout-variant={variant} draggable={false} onDragStart={(e) => e.preventDefault()} className="mt-8 w-full space-y-6 select-text">
         <section className="relative overflow-hidden rounded-3xl border border-violet-400/30 bg-gradient-to-br from-[#1e1b4b] via-[#312e81] to-[#1e3a8a] p-6 text-white shadow-xl sm:p-8">
           <div className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-fuchsia-500/20 blur-3xl" />
           <div className="pointer-events-none absolute -bottom-16 -left-16 h-56 w-56 rounded-full bg-sky-400/20 blur-3xl" />
@@ -616,7 +616,7 @@ export default function StructuredSimProductDetails({
   // =========================================================================
   if (variant === "global_iot_carbon") {
     return (
-      <div data-testid="structured-sim-product-details" data-layout-variant={variant} className="mt-8 w-full space-y-6 select-none">
+      <div data-testid="structured-sim-product-details" data-layout-variant={variant} draggable={false} onDragStart={(e) => e.preventDefault()} className="mt-8 w-full space-y-6 select-text">
         <section className="relative overflow-hidden rounded-3xl border border-orange-500/30 bg-gradient-to-br from-zinc-950 via-neutral-900 to-stone-900 p-6 text-white shadow-xl sm:p-8">
           <div className="pointer-events-none absolute -right-16 -top-16 h-60 w-60 rounded-full bg-orange-500/20 blur-3xl" />
           <div className="relative z-10 space-y-5">
@@ -739,7 +739,7 @@ export default function StructuredSimProductDetails({
   // 版型 5：暖金票据券版（注册卡 / 成品接码卡 — 对标 Haha 经典票据质感）
   // =========================================================================
   return (
-    <div data-testid="structured-sim-product-details" data-layout-variant={variant} className="mt-8 w-full space-y-6 select-none">
+    <div data-testid="structured-sim-product-details" data-layout-variant={variant} draggable={false} onDragStart={(e) => e.preventDefault()} className="mt-8 w-full space-y-6 select-text">
       <section className="relative overflow-hidden rounded-3xl border border-amber-200/80 bg-[#fdfbf7] p-5 text-slate-900 shadow-sm sm:p-7">
         <div className="pointer-events-none absolute -right-20 -top-20 h-60 w-60 rounded-full bg-amber-400/15 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-16 -left-16 h-52 w-52 rounded-full bg-orange-400/10 blur-3xl" />
@@ -753,7 +753,7 @@ export default function StructuredSimProductDetails({
             <div className="flex items-center gap-3 font-mono text-xs text-slate-500">
               <span className="hidden tracking-widest sm:inline">||| | |||| | |||</span>
               <span className="rounded-full border border-orange-200 bg-orange-50 px-2.5 py-0.5 font-sans text-[11px] font-bold text-orange-800">
-                实体卡 · 顺丰到付
+                实体卡 · 快递到付
               </span>
             </div>
           </div>

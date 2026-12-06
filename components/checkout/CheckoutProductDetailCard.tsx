@@ -243,7 +243,7 @@ export function ProductDetailCard({
                   />
                   <DetailMetric
                     label="商品发货方式"
-                    value={product.deliveryLabel === "物流发货" ? "下单24小时内物流发货" : product.deliveryLabel}
+                    value={product.deliveryLabel === "物流发货" ? "下单48小时内物流发货" : product.deliveryLabel}
                   />
                 </div>
               );
