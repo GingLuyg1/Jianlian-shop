@@ -9,6 +9,10 @@ import {
   getBeijingDayStartIso,
   parseBitrefillDailyLimitUsd,
 } from "../../lib/providers/bitrefill/daily-spend-cap.mjs";
+import {
+  formatBitrefillSingleAnomalyTelegramHtml,
+  formatBitrefillSyncTelegramHtml,
+} from "../../lib/providers/bitrefill/telegram-report-formatter.mjs";
 
 const repoRoot = process.cwd();
 
@@ -87,4 +91,46 @@ test("Bitrefill cost-sync-service integrates stock sync (sold_out/restock) and d
   assert.match(costSyncSource, /stockNeedsRestock/);
   assert.match(costSyncSource, /dailySpendCap/);
   assert.match(costSyncSource, /Asia\/Shanghai \(UTC\+8 00:00\)/);
+});
+
+test("Bitrefill Telegram HTML report formatter renders structured card with product names, top drift, stock changes, and grouped Chinese anomalies", () => {
+  const html = formatBitrefillSyncTelegramHtml({
+    mode: "apply",
+    usdCnyRate: 6.6573,
+    markupPercent: 13,
+    simMarkupPercent: 12,
+    maxPriceDriftPercent: 15,
+    scannedSkus: 1607,
+    priceAdjustments: [
+      { productName: "Steam 充值卡（波兰区）", skuTitle: "20 PLN", previousRetailCny: 40.43, nextRetailCny: 38.44, liveUsdCost: 5.11, driftPercent: -4.9 },
+      { productName: "Apple 礼品卡（新西兰区）", skuTitle: "100 NZD", previousRetailCny: 410.69, nextRetailCny: 404.64, liveUsdCost: 53.79, driftPercent: -1.5 },
+    ],
+    stockAdjustments: [
+      { productName: "Google Play 礼品卡（哥伦比亚区）", skuTitle: "10000 COP", previousStatus: "active", nextStatus: "sold_out", previousStock: 69, nextStock: 0, reason: "上游已下架" },
+    ],
+    anomalies: [
+      { kind: "OUT_OF_STOCK", productName: "Google Play 礼品卡（哥伦比亚区）", skuTitle: "10000 COP", currentMaxUnitCostUsd: 3.12, liveUsdCost: null, currentRetailCny: 22.35 },
+      { kind: "UPSTREAM_FETCH_FAILED", productName: "Xbox 礼品卡（英国区）", skuTitle: "10 GBP", currentMaxUnitCostUsd: 13.5, liveUsdCost: null, currentRetailCny: 97.62 },
+    ],
+    dailySpendCap: { dailyLimitUsd: null, spentTodayUsd: 24.5, remainingUsd: null, limitReached: false },
+    checkedAt: "2026-12-06T05:00:00.000Z",
+  });
+
+  assert.ok(html.length <= 3900);
+  assert.match(html, /<blockquote>/);
+  assert.match(html, /Steam 充值卡（波兰区）/);
+  assert.match(html, /Google Play 礼品卡（哥伦比亚区）/);
+  assert.match(html, /已标售罄 \(0\)/);
+  assert.match(html, /上游缺货\/下架/);
+  assert.match(html, /上游临时超时/);
+  assert.ok(html.indexOf("20 PLN") < html.indexOf("100 NZD"), "top drift should appear first");
+
+  const single = formatBitrefillSingleAnomalyTelegramHtml({
+    reason: "自动采购触发单件成本上限拦截",
+    usdCnyRate: 6.66,
+    orderId: "JL202612060001",
+    anomalies: [{ kind: "COST_CAP_EXCEEDED", productName: "Google Play（哥伦比亚区）", skuTitle: "30000 COP", currentMaxUnitCostUsd: 9.0, liveUsdCost: 9.45, currentRetailCny: 67.04 }],
+  });
+  assert.match(single, /成本超风控上限/);
+  assert.match(single, /JL202612060001/);
 });

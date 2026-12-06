@@ -500,6 +500,39 @@ export async function broadcastTelegramAnnouncement(
   }
 }
 
+export async function sendTelegramAdminHtmlAlert(
+  html: string,
+  client?: SupabaseClient | null
+): Promise<TelegramSendResult> {
+  try {
+    const { config } = await loadTelegramRuntimeConfig(client);
+    if (!config.enabled || !config.events.admin_alert) {
+      return { ok: false, skipped: true };
+    }
+    if (!config.chatId || (!config.botToken && !config.relayUrl)) {
+      return { ok: false, skipped: true };
+    }
+    const result = await sendTelegramHtmlMessage({
+      botToken: config.botToken,
+      chatId: config.chatId,
+      html,
+      apiBaseUrl: config.apiBaseUrl,
+      relayUrl: config.relayUrl,
+      relaySecret: config.relaySecret,
+    });
+    if (!result.ok && !result.skipped) {
+      console.warn("[Telegram Notify] admin_html_alert send failed:", result.error ?? "unknown");
+    }
+    return result;
+  } catch (error) {
+    console.warn(
+      "[Telegram Notify] admin_html_alert unexpected error:",
+      error instanceof Error ? error.message : String(error)
+    );
+    return { ok: false, skipped: false, error: "Telegram 推送异常" };
+  }
+}
+
 export async function sendTelegramTestNotification(params: {
   target?: "admin" | "broadcast";
   chatIdOverride?: string | null;

@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { notifyTelegramAdminAlert } from "@/lib/notifications/telegram";
+import { sendTelegramAdminHtmlAlert } from "@/lib/notifications/telegram";
 import {
   createBitrefillLiveClient,
   resolveBitrefillPackageUsdCost,
@@ -13,6 +13,10 @@ import {
   parseBitrefillDailyLimitUsd,
 } from "./daily-spend-cap.mjs";
 import { loadBitrefillSpentTodayUsd } from "./live-fulfillment";
+import {
+  formatBitrefillSingleAnomalyTelegramHtml,
+  formatBitrefillSyncTelegramHtml,
+} from "./telegram-report-formatter.mjs";
 
 const ALERT_COOLDOWN_MS = 30 * 60 * 1000;
 const SIM_SERVICE_CATEGORY_ID = "94319387-0291-4e58-b9fd-e25fbdfbfaf1";
@@ -30,6 +34,7 @@ export type BitrefillCostAnomalyKind =
 export type BitrefillCostAnomaly = {
   kind: BitrefillCostAnomalyKind;
   skuId: string;
+  productName?: string;
   skuTitle: string;
   supplierProductId: string;
   supplierSku: string;
@@ -59,6 +64,7 @@ export type BitrefillCostSyncItem = {
 export type BitrefillPriceAdjustment = {
   skuId: string;
   productId: string;
+  productName?: string;
   skuTitle: string;
   previousRetailCny: number;
   nextRetailCny: number;
@@ -69,6 +75,7 @@ export type BitrefillPriceAdjustment = {
 export type BitrefillStockAdjustment = {
   skuId: string;
   productId: string;
+  productName?: string;
   skuTitle: string;
   previousStatus: string;
   nextStatus: string;
@@ -128,23 +135,14 @@ export async function notifyBitrefillCostAnomaly(input: {
     if (now - prev < ALERT_COOLDOWN_MS) return false;
     lastCostAlertAt.set(key, now);
 
-    const details = input.anomalies.slice(0, 15).map((item) => ({
-      label: item.skuTitle,
-      value: `[${item.kind}] 成本 ${item.liveUsdCost != null ? `$${item.liveUsdCost.toFixed(2)}` : "N/A"} / 上限 ${item.currentMaxUnitCostUsd != null ? `$${item.currentMaxUnitCostUsd.toFixed(2)}` : "未设"} / 售价 ¥${item.currentRetailCny.toFixed(2)}`,
-    }));
-    if (input.anomalies.length > 15) {
-      details.push({ label: "其余异常", value: `另有 ${input.anomalies.length - 15} 项未展开，请在后台查看` });
-    }
-
-    const res = await notifyTelegramAdminAlert({
-      severity: "warning",
-      category: "Bitrefill 成本风控",
-      title: `Bitrefill 发现 ${input.anomalies.length} 项成本/汇率异常`,
-      summary: `触发原因：${input.reason}${input.usdCnyRate ? ` · 参考汇率 1 USD = ¥${input.usdCnyRate.toFixed(2)}` : ""}${input.orderId ? ` · 订单 ${input.orderId}` : ""}`,
-      details,
-      actionHint: "请在后台「供应商管理 → Bitrefill」一键同步最新成本上限与售价。",
+    const html = formatBitrefillSingleAnomalyTelegramHtml({
+      reason: input.reason,
+      usdCnyRate: input.usdCnyRate,
+      orderId: input.orderId,
+      anomalies: input.anomalies,
       timestamp: new Date(now),
     });
+    const res = await sendTelegramAdminHtmlAlert(html);
     return res.ok;
   } catch (err) {
     console.error("[BitrefillCostSync] Telegram alert failed", err);
@@ -153,35 +151,36 @@ export async function notifyBitrefillCostAnomaly(input: {
 }
 
 export async function notifyBitrefillPriceSyncSummary(input: {
+  mode?: "dry_run" | "apply";
   usdCnyRate: number;
   markupPercent: number;
   simMarkupPercent?: number;
   maxPriceDriftPercent: number;
+  scannedSkus?: number;
   adjustments: BitrefillPriceAdjustment[];
+  stockAdjustments?: BitrefillStockAdjustment[];
+  anomalies?: BitrefillCostAnomaly[];
+  dailySpendCap?: BitrefillDailySpendStatus | null;
   anomalyCount: number;
 }): Promise<boolean> {
-  if (!input.adjustments.length) return false;
+  if (!input.adjustments.length && !(input.stockAdjustments?.length) && !(input.anomalies?.length)) {
+    return false;
+  }
   try {
-    const now = Date.now();
-    const details = input.adjustments.slice(0, 15).map((item) => {
-      const direction = item.nextRetailCny > item.previousRetailCny ? "↑" : "↓";
-      return {
-        label: item.skuTitle,
-        value: `¥${item.previousRetailCny.toFixed(2)} → ¥${item.nextRetailCny.toFixed(2)} (${direction}${Math.abs(item.driftPercent).toFixed(1)}%, $${item.liveUsdCost.toFixed(2)})`,
-      };
+    const html = formatBitrefillSyncTelegramHtml({
+      mode: input.mode ?? "apply",
+      usdCnyRate: input.usdCnyRate,
+      markupPercent: input.markupPercent,
+      simMarkupPercent: input.simMarkupPercent ?? 12,
+      maxPriceDriftPercent: input.maxPriceDriftPercent,
+      scannedSkus: input.scannedSkus ?? input.adjustments.length,
+      priceAdjustments: input.adjustments,
+      stockAdjustments: input.stockAdjustments ?? [],
+      anomalies: input.anomalies ?? [],
+      dailySpendCap: input.dailySpendCap ?? null,
+      checkedAt: new Date(),
     });
-    if (input.adjustments.length > 15) {
-      details.push({ label: "其余调价", value: `另有 ${input.adjustments.length - 15} 个 SKU 已同步` });
-    }
-
-    const res = await notifyTelegramAdminAlert({
-      severity: "info",
-      category: "Bitrefill 联动调价简报",
-      title: `Bitrefill 自动联动调价 ${input.adjustments.length} 个 SKU`,
-      summary: `参考汇率 1 USD = ¥${input.usdCnyRate.toFixed(4)} · 加价 +${input.markupPercent}% / SIM +${input.simMarkupPercent ?? 12}% · 熔断 ±${input.maxPriceDriftPercent}%${input.anomalyCount > 0 ? ` · 另有 ${input.anomalyCount} 项异常已拦截` : ""}`,
-      details,
-      timestamp: new Date(now),
-    });
+    const res = await sendTelegramAdminHtmlAlert(html);
     return res.ok;
   } catch (err) {
     console.error("[BitrefillCostSync] price summary Telegram alert failed", err);
@@ -286,17 +285,20 @@ export async function syncBitrefillCostsAndRates(
   // Resolve parent category_id for each Bitrefill product so SIM 卡服务 applies simMarkupPercent (12%)
   // while Gift Cards & other Bitrefill categories apply markupPercent (10%) dynamically on every sync.
   const productCategoryMap = new Map<string, string>();
+  const productNameMap = new Map<string, string>();
   const distinctProductIds = Array.from(new Set(bitrefillSkus.map((s) => String(s.product_id ?? "")).filter(Boolean)));
   for (let i = 0; i < distinctProductIds.length; i += 80) {
     const chunk = distinctProductIds.slice(i, i + 80);
     const { data: prodRows } = await service
       .from("products")
-      .select("id,category_id")
+      .select("id,category_id,name")
       .in("id", chunk);
     for (const p of prodRows ?? []) {
       const pid = typeof p.id === "string" ? p.id : "";
       const cid = typeof p.category_id === "string" ? p.category_id : "";
+      const pname = typeof (p as { name?: unknown }).name === "string" ? String((p as { name?: unknown }).name).trim() : "";
       if (pid && cid) productCategoryMap.set(pid, cid);
+      if (pid && pname) productNameMap.set(pid, pname);
     }
   }
 
@@ -322,6 +324,7 @@ export async function syncBitrefillCostsAndRates(
     const supplierProductId = String(meta.supplier_product_id ?? "").trim();
     const supplierSku = String(meta.supplier_sku ?? "").trim();
     const skuTitle = String(row.sku_title ?? row.sku_code ?? row.id);
+    const productName = productNameMap.get(String(row.product_id)) ?? "";
     const currentRetailCny = Number(row.price ?? 0);
     const currentMaxUnitCostUsd =
       meta.supplier_max_unit_cost != null && Number.isFinite(Number(meta.supplier_max_unit_cost))
@@ -361,6 +364,7 @@ export async function syncBitrefillCostsAndRates(
       anomalies.push({
         kind: "UPSTREAM_FETCH_FAILED",
         skuId: String(row.id),
+        productName,
         skuTitle,
         supplierProductId,
         supplierSku,
@@ -434,6 +438,7 @@ export async function syncBitrefillCostsAndRates(
           stockAdjustments.push({
             skuId: String(row.id),
             productId: String(row.product_id),
+            productName,
             skuTitle,
             previousStatus: currentStatus,
             nextStatus: "sold_out",
@@ -448,6 +453,7 @@ export async function syncBitrefillCostsAndRates(
         anomalies.push({
           kind: anomalyKind,
           skuId: String(row.id),
+          productName,
           skuTitle,
           supplierProductId,
           supplierSku,
@@ -507,6 +513,7 @@ export async function syncBitrefillCostsAndRates(
       anomalies.push({
         kind: anomaly,
         skuId: String(row.id),
+        productName,
         skuTitle,
         supplierProductId,
         supplierSku,
@@ -567,6 +574,7 @@ export async function syncBitrefillCostsAndRates(
           stockAdjustments.push({
             skuId: String(row.id),
             productId: String(row.product_id),
+            productName,
             skuTitle,
             previousStatus: currentStatus,
             nextStatus: "active",
@@ -581,6 +589,7 @@ export async function syncBitrefillCostsAndRates(
           priceAdjustments.push({
             skuId: String(row.id),
             productId: String(row.product_id),
+            productName,
             skuTitle,
             previousRetailCny: currentRetailCny,
             nextRetailCny: recommendedRetailCny,
@@ -640,24 +649,25 @@ export async function syncBitrefillCostsAndRates(
   }
 
   let emailAlertSent = false;
-  if (notifyOnAnomaly && anomalies.length > 0) {
-    emailAlertSent = await notifyBitrefillCostAnomaly({
-      reason: mode === "apply" ? "Bitrefill 成本/售价/库存联动同步发现异常" : "Bitrefill 定时/手动巡检发现异常",
-      usdCnyRate,
-      anomalies,
-    });
-  }
-
   let priceReportSent = false;
-  if (mode === "apply" && priceAdjustments.length > 0) {
+  const shouldSendUnifiedSummary =
+    (mode === "apply" && (priceAdjustments.length > 0 || stockAdjustments.length > 0)) ||
+    (notifyOnAnomaly && anomalies.length > 0);
+  if (shouldSendUnifiedSummary) {
     priceReportSent = await notifyBitrefillPriceSyncSummary({
+      mode,
       usdCnyRate,
       markupPercent,
       simMarkupPercent,
       maxPriceDriftPercent,
+      scannedSkus: bitrefillSkus.length,
       adjustments: priceAdjustments,
+      stockAdjustments,
+      anomalies,
+      dailySpendCap,
       anomalyCount: anomalies.length,
     });
+    emailAlertSent = priceReportSent && anomalies.length > 0;
   }
 
   return {
