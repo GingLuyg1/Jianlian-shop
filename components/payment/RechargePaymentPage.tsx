@@ -79,7 +79,9 @@ export function RechargePaymentPage({
           "mx-auto w-full",
           isUsdtRechargeStage
             ? "flex min-h-[calc(100dvh-108px)] max-w-[1100px] flex-col justify-center space-y-3"
-            : "max-w-5xl space-y-5"
+            : isCnyGatewayRecharge
+              ? "flex min-h-[calc(100dvh-116px)] max-w-[980px] flex-col justify-center space-y-4 py-2"
+              : "max-w-5xl space-y-5"
         )}
       >
         {isUsdtRechargeStage ? (
@@ -125,7 +127,7 @@ export function RechargePaymentPage({
               </Button>
             </div>
           </div>
-        ) : (
+        ) : isCnyGatewayRecharge ? null : (
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h1 className="text-2xl font-bold text-foreground">账户充值付款</h1>
@@ -166,54 +168,15 @@ export function RechargePaymentPage({
             </CardContent>
           </Card>
         ) : isCnyGatewayRecharge ? (
-          <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-lg">
-                  <ShieldCheck className="h-5 w-5 text-primary" />
-                  {`${recharge.channelName || (recharge.channelCode === "alipay_invoice" ? "支付宝开票" : recharge.channelCode === "alipay" ? "支付宝" : "微信支付")}付款信息`}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-5">
-                {succeeded ? (
-                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
-                    <div className="font-semibold">充值成功</div>
-                    <div className="mt-1">人民币余额入账由统一支付完成流程处理。</div>
-                    {returnTo ? (
-                      <div className="mt-3">
-                        <Button
-                          type="button"
-                          data-testid="recharge-success-return-order"
-                          onClick={handleReturnToOrder}
-                          className="bg-gradient-to-r from-orange-500 to-orange-600 text-white shadow-sm hover:from-orange-600 hover:to-orange-700"
-                        >
-                          返回继续支付原订单
-                        </Button>
-                      </div>
-                    ) : null}
-                  </div>
-                ) : terminal || expiredByTime ? (
-                  <ExpiredRechargeNotice rechargeNo={recharge.rechargeNo} />
-                ) : (
-                  <LiuhaoyiRechargePaymentPanel recharge={recharge} onRechargeChanged={loadRecharge} />
-                )}
-              </CardContent>
-            </Card>
-
-            <Card className="h-fit">
-              <CardHeader><CardTitle className="text-base">充值单摘要</CardTitle></CardHeader>
-              <CardContent className="space-y-3 text-sm">
-                <Info label="充值单号" value={recharge.rechargeNo} copyable onCopy={() => void copyRechargeText(recharge.rechargeNo)} />
-                <Info label="申请充值" value={`${recharge.requestedCnyAmount ?? recharge.requestedAmount} CNY`} />
-                <Info label="最终入账" value={recharge.creditedCnyAmount ? `${recharge.creditedCnyAmount} CNY` : "—"} />
-                <Info label="创建时间" value={formatDate(recharge.createdAt)} />
-                <div className="flex items-center justify-between gap-3 pt-2">
-                  <span className="text-muted-foreground">充值状态</span>
-                  <Badge variant="outline">{rechargeStatusLabel(recharge.status)}</Badge>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+          <LiuhaoyiRechargePaymentPanel
+            recharge={recharge}
+            onRechargeChanged={loadRecharge}
+            returnTo={returnTo}
+            onReturnToOrder={handleReturnToOrder}
+            onCopyRechargeNo={() => void copyRechargeText(recharge.rechargeNo)}
+            externalSucceeded={succeeded}
+            externalExpired={terminal || expiredByTime}
+          />
         ) : (
           <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
             {/* 左侧核心支付玻璃卡片（对齐优化版 USDT 收银台） */}
