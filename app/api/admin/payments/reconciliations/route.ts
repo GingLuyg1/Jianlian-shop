@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { getServerAdminContext } from "@/lib/auth/require-admin";
 import type { AdminPaymentReconciliation } from "@/lib/payments/admin-payment-types";
+import { enrichReconciliationRows } from "@/lib/payments/reconciliation-account-enrichment";
 import {
   RECONCILIATION_DIFFERENCE_TYPES,
   RECONCILIATION_RESULTS,
@@ -10,7 +11,7 @@ import {
   normalizeReconciliationRows,
 } from "@/lib/payments/reconciliation-service";
 import { boundedListInteger, sanitizePostgrestFilterTerm } from "@/lib/security/postgrest-sanitize";
-import { chunkArray, POSTGREST_PAGE_SIZE, selectAllPaginated } from "@/lib/supabase/paginated-select";
+import { POSTGREST_PAGE_SIZE, selectAllPaginated } from "@/lib/supabase/paginated-select";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
@@ -54,12 +55,46 @@ export async function GET(request: Request) {
         query = query.eq("difference_type", differenceType);
       }
       if (search) {
-        query = query.or(`reconciliation_no.ilike.%${search}%,business_id.ilike.%${search}%,channel_code.ilike.%${search}%`);
+        const matchedBusinessIds = new Set<string>();
+        const [orderMatches, rechargeMatches] = await Promise.all([
+          reader
+            .from("orders")
+            .select("id,order_no")
+            .ilike("customer_email", `%${search}%`)
+            .limit(200),
+          reader
+            .from("account_recharges")
+            .select("id,recharge_no")
+            .ilike("user_email", `%${search}%`)
+            .limit(200),
+        ]);
+        for (const o of (orderMatches.data ?? []) as Array<{ id?: string | null; order_no?: string | null }>) {
+          if (o.id) matchedBusinessIds.add(o.id);
+          if (o.order_no) matchedBusinessIds.add(o.order_no);
+        }
+        for (const r of (rechargeMatches.data ?? []) as Array<{ id?: string | null; recharge_no?: string | null }>) {
+          if (r.id) matchedBusinessIds.add(r.id);
+          if (r.recharge_no) matchedBusinessIds.add(r.recharge_no);
+        }
+        const orClauses = [
+          `reconciliation_no.ilike.%${search}%`,
+          `business_id.ilike.%${search}%`,
+          `channel_code.ilike.%${search}%`,
+        ];
+        if (matchedBusinessIds.size > 0) {
+          const safeIds = Array.from(matchedBusinessIds)
+            .slice(0, 100)
+            .map((id) => `"${id.replace(/"/g, "")}"`)
+            .join(",");
+          orClauses.push(`business_id.in.(${safeIds})`);
+        }
+        query = query.or(orClauses.join(","));
       }
       const { data, error, count } = await query.range(from, from + pageSize - 1);
       if (error) throw error;
       const normalized = normalizeReconciliationRows((data ?? []) as Record<string, unknown>[]);
-      return NextResponse.json({ reconciliations: normalized, count: count ?? 0, deduped: false });
+      const enriched = await enrichReconciliationRows(reader, normalized);
+      return NextResponse.json({ reconciliations: enriched, count: count ?? 0, deduped: false });
     }
 
     // Default owner-friendly mode: collapse multiple historical check attempts per payment_session / business_id
@@ -95,34 +130,8 @@ export async function GET(request: Request) {
       attempt_count: countsByKey.get(key) ?? 1,
     }));
 
-    // Enrich with live payment_sessions status & readable business_no
-    const sessionIds = Array.from(
-      new Set(latestRows.map((r) => r.payment_session_id).filter((id): id is string => Boolean(id)))
-    );
-    const sessionInfoById = new Map<string, { status: string | null; business_no: string | null }>();
-    for (const ids of chunkArray(sessionIds, 200)) {
-      const { data: sessionRows } = await reader
-        .from("payment_sessions")
-        .select("id,status,business_no")
-        .in("id", ids);
-      if (Array.isArray(sessionRows)) {
-        for (const s of sessionRows as Array<{ id: string; status?: string | null; business_no?: string | null }>) {
-          sessionInfoById.set(String(s.id), {
-            status: s.status ? String(s.status) : null,
-            business_no: s.business_no ? String(s.business_no) : null,
-          });
-        }
-      }
-    }
-
-    latestRows = latestRows.map((row) => {
-      const sInfo = row.payment_session_id ? sessionInfoById.get(row.payment_session_id) : undefined;
-      return {
-        ...row,
-        session_status: sInfo?.status ?? null,
-        business_no: sInfo?.business_no ?? row.business_id,
-      };
-    });
+    // Enrich with live payment_sessions status, readable business_no, and user account email
+    latestRows = await enrichReconciliationRows(reader, latestRows);
 
     const lowerSearch = search.toLowerCase();
     const filtered = latestRows.filter((row) => {
@@ -135,7 +144,14 @@ export async function GET(request: Request) {
         if (row.difference_type !== differenceType) return false;
       }
       if (lowerSearch) {
-        const hay = [row.reconciliation_no, row.business_no, row.business_id, row.channel_code, row.payment_session_id]
+        const hay = [
+          row.reconciliation_no,
+          row.business_no,
+          row.business_id,
+          row.user_email,
+          row.channel_code,
+          row.payment_session_id,
+        ]
           .filter(Boolean)
           .join(" ")
           .toLowerCase();

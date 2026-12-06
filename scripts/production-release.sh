@@ -523,6 +523,14 @@ run_smoke() {
   status SMOKE_ASSESSMENT PASS
 }
 
+sync_ops_current_release_symlink() {
+  local target="$1"
+  if [[ -d "$REPO/ops" ]]; then
+    ln -sfn -- "$target" "$REPO/ops/current-release"
+    status OPS_CURRENT_RELEASE_SYMLINK "$target"
+  fi
+}
+
 restore_previous_release() {
   local previous="$1"
   activate_release_fresh "$previous" || return 1
@@ -531,6 +539,7 @@ restore_previous_release() {
     status RECOVERY_PM2_SAVE FAIL
     return 1
   fi
+  sync_ops_current_release_symlink "$previous"
   status RECOVERY_PM2_SAVE PASS
   status PREVIOUS_RELEASE_RESTORED PASS
 }
@@ -600,6 +609,7 @@ switch_release() {
     die "public Production endpoint failed; previous release restored and its PM2 state saved"
   fi
   run_pm2 save || die "target is active but PM2 save failed; persistence requires manual review"
+  sync_ops_current_release_symlink "$target"
   status PM2_SAVE PASS
   status PRODUCTION_SWITCH PASS
 }
@@ -622,6 +632,7 @@ rollback_release() {
     die "rollback public endpoint failed; previous release restored and its PM2 state saved"
   fi
   run_pm2 save || die "rollback target is active but PM2 save failed; persistence requires manual review"
+  sync_ops_current_release_symlink "$target"
   status PM2_SAVE PASS
   status ROLLBACK_ASSESSMENT PASS
 }

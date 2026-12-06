@@ -293,7 +293,7 @@ test("A-Bridge-B full-stack contract: all 5 events wired, private settings enfor
   assert.doesNotMatch(supplierAlertSrc, /sendEmail/);
 
   const bitrefillCostSrc = readSource("lib/providers/bitrefill/cost-sync-service.ts");
-  assert.match(bitrefillCostSrc, /notifyTelegramAdminAlert/);
+  assert.match(bitrefillCostSrc, /sendTelegramAdminHtmlAlert/);
   assert.doesNotMatch(bitrefillCostSrc, /sendEmail/);
 
   const didipifaSyncSrc = readSource("scripts/ops/sync-didipifa-stock-snapshots.mjs");

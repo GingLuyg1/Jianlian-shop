@@ -209,7 +209,7 @@ export default function AdminReconciliationPanel({ attention, onAttentionChange 
       <div className="grid shrink-0 gap-2 border-b px-4 py-3 min-[1200px]:grid-cols-[minmax(200px,1fr)_150px_150px_170px_80px]">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <Input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="业务单号（订单号/充值号） / 渠道" className="h-9 pl-9" />
+          <Input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="业务单号（订单号/充值号） / 账号邮箱 / 渠道" className="h-9 pl-9" />
         </div>
         <select value={dedupeMode} onChange={(event) => { setDedupeMode(event.target.value === "all" ? "all" : "latest"); setPage(1); }} className="h-9 rounded-md border bg-white px-3 text-sm">
           <option value="latest">每单最新状态</option>
@@ -230,20 +230,20 @@ export default function AdminReconciliationPanel({ attention, onAttentionChange 
         <div className="min-h-0 flex-1 p-4"><AdminErrorState description={error} onRetry={loadRows} /></div>
       ) : (
         <div className="min-h-0 flex-1 overflow-auto">
-          <table className="w-full min-w-[1160px] table-fixed text-sm">
+          <table className="w-full min-w-[1320px] table-fixed text-sm">
             <colgroup>
-              <col className="w-[230px]" /><col className="w-[110px]" /><col className="w-[180px]" />
-              <col className="w-[150px]" /><col className="w-[155px]" /><col className="w-[110px]" />
-              <col className="w-[155px]" /><col className="w-[105px]" />
+              <col className="w-[225px]" /><col className="w-[195px]" /><col className="w-[110px]" /><col className="w-[175px]" />
+              <col className="w-[145px]" /><col className="w-[150px]" /><col className="w-[105px]" />
+              <col className="w-[150px]" /><col className="w-[100px]" />
             </colgroup>
             <thead className="sticky top-0 z-10 bg-slate-50 text-xs text-slate-500">
               <tr className="border-b">
-                <Th>业务单号（订单 / 充值）</Th><Th>支付渠道</Th><Th>状态对比（本地 → 渠道）</Th>
+                <Th>业务单号（订单 / 充值）</Th><Th>账号</Th><Th>支付渠道</Th><Th>状态对比（本地 → 渠道）</Th>
                 <Th>金额（本地 / 渠道）</Th><Th>差异类型</Th><Th>最新结果</Th><Th>最近检查时间</Th><Th className="text-right">操作</Th>
               </tr>
             </thead>
             <tbody>
-              {loading ? Array.from({ length: 8 }).map((_, index) => <tr key={index} className="border-b"><td colSpan={8} className="px-4 py-3 text-slate-400">正在加载对账记录...</td></tr>) : null}
+              {loading ? Array.from({ length: 8 }).map((_, index) => <tr key={index} className="border-b"><td colSpan={9} className="px-4 py-3 text-slate-400">正在加载对账记录...</td></tr>) : null}
               {!loading && rows.length ? rows.map((row) => {
                 const canRecheck = Boolean(row.provider) && recheckingId !== row.id && ACTIONABLE_RESULTS.has(row.result);
                 const canResolve = ACTIONABLE_RESULTS.has(row.result);
@@ -261,6 +261,11 @@ export default function AdminReconciliationPanel({ attention, onAttentionChange 
                       {row.attempt_count && row.attempt_count > 1 ? <span>共检查 {row.attempt_count} 次</span> : null}
                       {row.session_status ? <span>实时会话：{statusLabel(row.session_status)}</span> : null}
                     </div>
+                  </Td>
+                  <Td>
+                    <span className="block truncate text-xs text-slate-700" title={row.user_email ?? undefined}>
+                      {row.user_email || "—"}
+                    </span>
                   </Td>
                   <Td>
                     <div>{row.channel_code ? statusLabel(row.channel_code) : "—"}</div>
@@ -326,7 +331,7 @@ export default function AdminReconciliationPanel({ attention, onAttentionChange 
                 </tr>
                 );
               }) : null}
-              {!loading && !rows.length ? <tr><td colSpan={8} className="h-[320px] px-4"><AdminEmptyState title={result === "attention" ? "当前没有待处理异常" : "暂无对账记录"} description={result === "attention" ? "所有已核查订单均已一致或完成处理，无需人工干预。" : "尚未执行支付对账任务，或当前筛选条件下没有记录。"} className="min-h-full" /></td></tr> : null}
+              {!loading && !rows.length ? <tr><td colSpan={9} className="h-[320px] px-4"><AdminEmptyState title={result === "attention" ? "当前没有待处理异常" : "暂无对账记录"} description={result === "attention" ? "所有已核查订单均已一致或完成处理，无需人工干预。" : "尚未执行支付对账任务，或当前筛选条件下没有记录。"} className="min-h-full" /></td></tr> : null}
             </tbody>
           </table>
         </div>
@@ -462,7 +467,7 @@ function ReconciliationDrawer({
                   </Button>
                 </div>
               ) : null}
-              <DetailGroup title="本地支付信息" rows={[["业务类型", item.business_type === "recharge" ? "账户充值" : "商品订单"], ["支付会话", item.payment_session_id ?? "—"], ["业务单号", item.business_id ?? "—"], ["本地状态", statusLabel(item.local_status)], ["本地金额", formatMoney(item.local_amount, item.currency)]]} />
+              <DetailGroup title="本地支付信息" rows={[["业务类型", item.business_type === "recharge" ? "账户充值" : "商品订单"], ["用户账号", item.user_email ?? "—"], ["支付会话", item.payment_session_id ?? "—"], ["业务单号", item.business_no ?? item.business_id ?? "—"], ["本地状态", statusLabel(item.local_status)], ["本地金额", formatMoney(item.local_amount, item.currency)]]} />
               <DetailGroup title="渠道查询摘要" rows={[["渠道", item.channel_code ? statusLabel(item.channel_code) : "—"], ["支付平台", item.provider ? statusLabel(item.provider) : "—"], ["渠道状态", statusLabel(item.provider_status)], ["渠道交易号", item.provider_trade_no ? "已脱敏保存" : "—"]]} />
               <DetailGroup title="状态对比" rows={[["结果", getReconciliationResultLabel(item.result)], ["差异类型", getDifferenceTypeLabel(item.difference_type)], ["风险等级", getRiskLevelLabel(item.risk_level)]]} />
               <DetailGroup title="金额对比" rows={[["本地金额", formatMoney(item.local_amount, item.currency)], ["渠道金额", item.provider_amount === null ? "—" : formatMoney(item.provider_amount, item.currency)], ["币种", item.currency]]} />

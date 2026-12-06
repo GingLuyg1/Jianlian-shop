@@ -328,6 +328,7 @@ export type AdminPaymentReconciliation = {
   attempt_count?: number;
   session_status?: string | null;
   business_no?: string | null;
+  user_email?: string | null;
 };
 
 export function getReconciliationResultLabel(value: string | null | undefined) {

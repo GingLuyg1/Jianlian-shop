@@ -4,7 +4,9 @@ import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { invalidateDashboardSummaryCache } from "@/lib/admin/dashboard-summary-cache";
 import { getServerAdminContext } from "@/lib/auth/require-admin";
 import { isUuid } from "@/lib/business/business-ids";
+import { enrichReconciliationRows } from "@/lib/payments/reconciliation-account-enrichment";
 import { getReconciliationErrorMessage, isReconciliationSchemaMissing, normalizeReconciliationRows } from "@/lib/payments/reconciliation-service";
+import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +27,9 @@ export async function GET(request: Request, props: RouteContext) {
     const { data, error } = await admin.supabase.from("payment_reconciliations").select(SELECT).eq("id", params.reconciliationId).maybeSingle();
     if (error) throw error;
     if (!data) return NextResponse.json({ error: "对账记录不存在" }, { status: 404 });
-    const reconciliation = normalizeReconciliationRows([data as Record<string, unknown>])[0];
+    const normalized = normalizeReconciliationRows([data as Record<string, unknown>]);
+    const reader = getSupabaseServiceRoleClient() ?? admin.supabase;
+    const [reconciliation] = await enrichReconciliationRows(reader, normalized);
     await writeAdminAuditLog({ request, admin: { id: admin.user.id, email: admin.user.email }, action: "view_payment_reconciliation", module: "payments", targetType: "payment_reconciliation", targetId: params.reconciliationId, targetLabel: reconciliation.reconciliation_no, result: "success" });
     return NextResponse.json({ reconciliation });
   } catch (error) {
