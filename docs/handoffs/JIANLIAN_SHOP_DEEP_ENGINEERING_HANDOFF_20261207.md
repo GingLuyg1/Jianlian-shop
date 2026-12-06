@@ -401,6 +401,6 @@ Didi、Xingxuan、KuajingZY、SNPay、Bitrefill 均可能依赖 API base、回�
 ### 2026-12-07 · CI 基线遗留修复
 
 - 独立 PR #176：修复 Node 20 直接加载 `.ts` 测试、风险测试硬编码 Windows 路径、支付工作流引用已删除历史测试，以及 Bitrefill 离线 fixture 的 `data:` URL alias 解析问题。
-- PR #176 当前 HEAD `de58bb9782888d1553d80e181c976d43f30a8530`，本地 `npm test` 1738/1738、typecheck/build PASS；已补齐 Bitrefill 离线 delivery fixture 的全部 fulfillment 无网络桩，并补齐 payment-session harness 的 manual-channel readiness 映射；未合并、未部署。
+- PR #176 当前 HEAD `9bd697754e5f1157956c32a48f8b6b60a509cd63`，本地 `npm test` 1738/1738、typecheck/build PASS；已补齐 Bitrefill 离线 delivery fixture 的全部 fulfillment 无网络桩，并补齐 payment-session harness 的 payment/readiness、guest 与 stale-expiry 无网络桩；未合并、未部署。
 
 
