@@ -239,6 +239,25 @@ export function ProductArtwork({ product }: { product: Product }) {
             onContextMenu={(event) => event.preventDefault()}
             className="pointer-events-none h-full w-full scale-[1.03] select-none object-cover [-webkit-touch-callout:none] [-webkit-user-drag:none]"
           />
+        ) : product.category === "sim-cards" ? (
+          <div className="relative flex h-full w-full flex-col justify-between bg-gradient-to-br from-[#1f2937] via-[#2b1f1a] to-[#0f172a] p-4 text-white">
+            <div className="flex items-center justify-between">
+              <span className="rounded-md border border-amber-400/40 bg-amber-500/20 px-2 py-0.5 font-mono text-[10px] font-bold tracking-wider text-amber-200">
+                {product.deliveryMethod !== "physical" || String(product.metadata?.subcategory ?? "") === "Esim卡"
+                  ? "eSIM"
+                  : "SIM CARD"}
+              </span>
+              <span className="h-6 w-8 rounded-md border border-amber-300/60 bg-gradient-to-br from-amber-200 via-amber-400 to-amber-600 opacity-90 shadow-inner" />
+            </div>
+            <div className="space-y-1">
+              <div className="line-clamp-2 text-sm font-black leading-tight tracking-tight text-white sm:text-base">
+                {product.name.replace(/\s*·\s*(到付|包邮)\s*$/, "")}
+              </div>
+              <div className="font-mono text-[10px] font-semibold tracking-widest text-amber-300/80">
+                JIANLIAN GLOBAL TELECOM
+              </div>
+            </div>
+          </div>
         ) : (
           <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-orange-50 via-white to-amber-50">
             <Icon className="h-20 w-20 text-primary drop-shadow-sm" />

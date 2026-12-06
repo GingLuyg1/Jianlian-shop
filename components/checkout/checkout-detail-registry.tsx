@@ -135,6 +135,11 @@ export const RakutenMobileProductDetails = wrapPreloadableDetail(
   () => import("@/components/products/details/RakutenMobileProductDetails"),
   dynamic(() => import("@/components/products/details/RakutenMobileProductDetails"))
 );
+export const StructuredSimProductDetails = wrapPreloadableDetail(
+  "structured-sim",
+  () => import("@/components/products/details/StructuredSimProductDetails"),
+  dynamic(() => import("@/components/products/details/StructuredSimProductDetails"))
+);
 export const UltraMobileProductDetails = wrapPreloadableDetail(
   "ultra-mobile",
   () => import("@/components/products/details/UltraMobileProductDetails"),

@@ -33,6 +33,7 @@ import {
   isVodafoneSimProduct,
   type SkuOption,
 } from "@/components/checkout/checkout-helpers";
+import { hasStructuredSimDetail } from "@/lib/products/structured-sim-detail-parser";
 import {
   AirMobileProductDetails,
   AppleGiftCardProductDetails,
@@ -49,6 +50,7 @@ import {
   ProductDetailSkeleton,
   RakutenMobileProductDetails,
   SimTopupServiceProductDetails,
+  StructuredSimProductDetails,
   TMobileProductDetails,
   UltraMobileProductDetails,
   VodafoneSimProductDetails,
@@ -287,6 +289,8 @@ export function ProductDetailCard({
           ) : (
             <AppleIdDetails product={product} />
           )
+        ) : hasStructuredSimDetail(product.detail || product.description) ? (
+          <StructuredSimProductDetails product={product} skuOptions={skuOptions} />
         ) : product.id === "sim-nz-001" || product.name.toLowerCase().includes("one nz") ? (
           <OneNzProductDetails product={product} />
         ) : isGiffgaffSimProduct(product) ? (

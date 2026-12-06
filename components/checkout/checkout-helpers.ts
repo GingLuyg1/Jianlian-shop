@@ -391,7 +391,6 @@ export function getProductImage(product: Product) {
   if (product.category === "gift-cards") return "/assets/apple-gift-card-icon.jpg";
   if (name.includes("ultra")) return "/assets/ultra-mobile-icon.svg";
   if (name.includes("one nz") || name.includes("onenz") || product.id === "sim-nz-001") return "/assets/one-nz-card.png";
-  if (product.category === "sim-cards") return "/assets/giffgaff-icon.svg";
   return null;
 }
 
