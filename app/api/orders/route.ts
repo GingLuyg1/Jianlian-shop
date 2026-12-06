@@ -38,7 +38,7 @@ import { checkRateLimit, checkRequestSize, getRequestSourceKey, getUserRateLimit
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { assertUserBusinessAllowed, isAccountRestrictionError } from "@/lib/users/account-guard";
-import { evaluateOrderRisk, riskResponseMessage, shouldBlockRisk } from "@/lib/risk/risk-service";
+import { evaluateOrderRisk, isActiveRiskWhitelistedAdmin, riskResponseMessage, shouldBlockRisk } from "@/lib/risk/risk-service";
 import { normalizeCouponCode, isValidCouponCodeFormat } from "@/lib/coupons/coupon-service";
 import { notifyTelegramNewOrder } from "@/lib/notifications/telegram";
 
@@ -314,10 +314,13 @@ export async function POST(request: Request) {
 
     const sizeError = checkRequestSize(request, 16 * 1024);
     if (sizeError) return sizeError;
-    const rateLimit = checkRateLimit("order_create", getUserRateLimitKey(user.id, "order_create"));
-    if (!rateLimit.allowed) return rateLimit.response!;
-    const ipRateLimit = checkRateLimit("order_create_ip", `order_create:${getRequestSourceKey(request)}`);
-    if (!ipRateLimit.allowed) return ipRateLimit.response!;
+    const isWhitelistedAdmin = await isActiveRiskWhitelistedAdmin(supabase, user.id);
+    if (!isWhitelistedAdmin) {
+      const rateLimit = checkRateLimit("order_create", getUserRateLimitKey(user.id, "order_create"));
+      if (!rateLimit.allowed) return rateLimit.response!;
+      const ipRateLimit = checkRateLimit("order_create_ip", `order_create:${getRequestSourceKey(request)}`);
+      if (!ipRateLimit.allowed) return ipRateLimit.response!;
+    }
 
     try {
       await assertUserBusinessAllowed(supabase, user.id, "create_order");

@@ -127,9 +127,52 @@ export const RISK_RULES: Record<RiskRuleCode, Omit<RiskRuleHit, "summary"> & { e
   AML_FIAT_GLOBAL_SURGE: { rule_code: "AML_FIAT_GLOBAL_SURGE", enabled: true, weight: 75, window_seconds: 300, threshold: AML_FIAT_GLOBAL_5M_COUNT_THRESHOLD },
 };
 
+const ORDER_RISK_WHITELIST_BUSINESS_TYPES = new Set<RiskBusinessType>(["order", "payment"]);
+const ACTIVE_ADMIN_LEVELS = new Set(["admin", "super_admin"]);
+
+export async function isActiveRiskWhitelistedAdmin(
+  supabase: SupabaseClient,
+  userId?: string | null
+): Promise<boolean> {
+  const normalizedUserId = typeof userId === "string" ? userId.trim() : "";
+  if (!normalizedUserId) return false;
+
+  try {
+    const reader = getSupabaseServiceRoleClient() ?? supabase;
+    const { data, error } = await reader
+      .from("admin_users")
+      .select("user_id,admin_level,status")
+      .eq("user_id", normalizedUserId)
+      .maybeSingle();
+
+    if (error || !data) return false;
+    const row = data as { admin_level?: unknown; status?: unknown };
+    return row.status === "active" && ACTIVE_ADMIN_LEVELS.has(String(row.admin_level ?? ""));
+  } catch {
+    // Fail closed: never bypass risk checks when admin_users lookup fails.
+    return false;
+  }
+}
+
 export async function evaluateRisk(input: RiskEvaluationInput): Promise<RiskEvaluationResult> {
   const requestId = normalizeRequestId(input.requestId);
   try {
+    if (
+      input.userId &&
+      ORDER_RISK_WHITELIST_BUSINESS_TYPES.has(input.businessType) &&
+      (await isActiveRiskWhitelistedAdmin(input.supabase, input.userId))
+    ) {
+      return {
+        risk_level: "low",
+        risk_score: 0,
+        matched_rules: [],
+        recommended_action: "allow",
+        review_required: false,
+        expires_at: null,
+        request_id: requestId,
+      };
+    }
+
     const matchedRules = await matchRiskRules(input);
     const riskScore = Math.min(100, matchedRules.reduce((sum, rule) => sum + rule.weight, 0));
     const riskLevel = scoreToLevel(riskScore, matchedRules);

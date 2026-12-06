@@ -1,0 +1,9 @@
+[Unit]
+Description=Run Jianlian SIMCardHome stock monitor daily at 08:00 Asia/Shanghai
+
+[Timer]
+OnCalendar=*-*-* 08:00:00 Asia/Shanghai
+Persistent=false
+
+[Install]
+WantedBy=timers.target

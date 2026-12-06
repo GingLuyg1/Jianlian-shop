@@ -1,0 +1,22 @@
+[Unit]
+Description=Jianlian SIMCardHome daily stock monitor (GET-only, Telegram alert)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+WorkingDirectory=/www/jianlian-shop
+# Provision runtime env separately (never commit secrets); script also reads /www/jianlian-shop/.env.local
+EnvironmentFile=-/etc/jianlian/simcardhome-stock-monitor.env
+TimeoutStartSec=90s
+ReadWritePaths=/run/lock
+# Default: scan all SIMCardHome products once per day at 08:00 and report to Telegram (read-only).
+# To scan only low-stock items (<=10), append: --scope=low-stock --low-stock-threshold=10
+ExecStart=/usr/bin/flock -n -E 0 /run/lock/jianlian-simcardhome-stock-monitor.lock /bin/sh -c ': "$${JIANLIAN_RELEASE_DIR:=/www/jianlian-shop/ops/current-release}"; exec /usr/bin/node "$$JIANLIAN_RELEASE_DIR/scripts/ops/monitor-simcardhome-stock.mjs"'
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
