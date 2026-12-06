@@ -75,3 +75,16 @@ test("gift card and SIM topup detail cards render full denomination text without
   assert.match(giftCardSource, /break-words text-xs font-bold leading-snug text-white/);
   assert.match(simTopupSource, /break-words text-xs font-bold leading-snug text-white/);
 });
+
+test("Bitrefill cost-sync-service integrates stock sync (sold_out/restock) and dailySpendCap telemetry", () => {
+  const costSyncSource = fs.readFileSync(
+    path.join(repoRoot, "lib/providers/bitrefill/cost-sync-service.ts"),
+    "utf8"
+  );
+  assert.match(costSyncSource, /\.in\("status",\s*\["active",\s*"sold_out"\]\)/);
+  assert.match(costSyncSource, /OUT_OF_STOCK/);
+  assert.match(costSyncSource, /status:\s*"sold_out"/);
+  assert.match(costSyncSource, /stockNeedsRestock/);
+  assert.match(costSyncSource, /dailySpendCap/);
+  assert.match(costSyncSource, /Asia\/Shanghai \(UTC\+8 00:00\)/);
+});

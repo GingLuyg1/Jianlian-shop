@@ -7,9 +7,16 @@ import {
   resolveBitrefillPackageUsdCost,
 } from "./live-client.mjs";
 import { loadLatestRechargeDailyRate } from "@/lib/payments/recharge-rate-service";
+import {
+  evaluateBitrefillDailySpendCap,
+  getBeijingDayStartIso,
+  parseBitrefillDailyLimitUsd,
+} from "./daily-spend-cap.mjs";
+import { loadBitrefillSpentTodayUsd } from "./live-fulfillment";
 
 const ALERT_COOLDOWN_MS = 30 * 60 * 1000;
 const SIM_SERVICE_CATEGORY_ID = "94319387-0291-4e58-b9fd-e25fbdfbfaf1";
+const BITREFILL_DEFAULT_RESTOCK_QTY = 99;
 const lastCostAlertAt = new Map<string, number>();
 
 export type BitrefillCostAnomalyKind =
@@ -17,6 +24,7 @@ export type BitrefillCostAnomalyKind =
   | "GLOBAL_LIMIT_EXCEEDED"
   | "MARGIN_NEGATIVE"
   | "PRICE_DRIFT_CIRCUIT_BREAKER"
+  | "OUT_OF_STOCK"
   | "UPSTREAM_FETCH_FAILED";
 
 export type BitrefillCostAnomaly = {
@@ -58,9 +66,31 @@ export type BitrefillPriceAdjustment = {
   driftPercent: number;
 };
 
+export type BitrefillStockAdjustment = {
+  skuId: string;
+  productId: string;
+  skuTitle: string;
+  previousStatus: string;
+  nextStatus: string;
+  previousStock: number;
+  nextStock: number;
+  reason: string;
+};
+
+export type BitrefillDailySpendStatus = {
+  resetTimezone: string;
+  dayStartIso: string;
+  dailyLimitUsd: number | null;
+  spentTodayUsd: number;
+  remainingUsd: number | null;
+  utilizationPercent: number | null;
+  limitReached: boolean;
+};
+
 export type BitrefillCostSyncReport = {
   mode: "dry_run" | "apply";
   updateRetailPrice: boolean;
+  syncStock: boolean;
   usdCnyRate: number;
   rateSource: string;
   capBufferPercent: number;
@@ -70,11 +100,16 @@ export type BitrefillCostSyncReport = {
   scannedSkus: number;
   updatedSkus: number;
   retailUpdatedSkus: number;
+  stockSyncedSkus: number;
+  outOfStockSkus: number;
+  restockedSkus: number;
   anomalyCount: number;
   emailAlertSent: boolean;
   priceReportSent: boolean;
+  dailySpendCap: BitrefillDailySpendStatus;
   anomalies: BitrefillCostAnomaly[];
   priceAdjustments: BitrefillPriceAdjustment[];
+  stockAdjustments: BitrefillStockAdjustment[];
   items: BitrefillCostSyncItem[];
   checkedAt: string;
 };
@@ -159,6 +194,7 @@ export async function syncBitrefillCostsAndRates(
   options: {
     mode?: "dry_run" | "apply";
     updateRetailPrice?: boolean;
+    syncStock?: boolean;
     capBufferPercent?: number;
     markupPercent?: number;
     simMarkupPercent?: number;
@@ -169,11 +205,40 @@ export async function syncBitrefillCostsAndRates(
 ): Promise<BitrefillCostSyncReport> {
   const mode = options.mode === "apply" ? "apply" : "dry_run";
   const updateRetailPrice = Boolean(options.updateRetailPrice);
+  const syncStock = options.syncStock !== false;
   const capBufferPercent = clampNumber(options.capBufferPercent, 5, 0, 30);
   const markupPercent = clampNumber(options.markupPercent, 10, 0, 100);
   const simMarkupPercent = clampNumber(options.simMarkupPercent, 12, 0, 100);
   const maxPriceDriftPercent = clampNumber(options.maxPriceDriftPercent, 15, 1, 50);
   const notifyOnAnomaly = options.notifyOnAnomaly !== false;
+
+  const dayStartIso = getBeijingDayStartIso();
+  let dailyLimitUsd: number | null = null;
+  let spentTodayUsd = 0;
+  try {
+    dailyLimitUsd = parseBitrefillDailyLimitUsd(env);
+    spentTodayUsd = await loadBitrefillSpentTodayUsd(service, dayStartIso);
+  } catch {
+    // Keep non-blocking telemetry in sync report; live fulfillment remains fail-closed
+  }
+  const dailyCapEval = evaluateBitrefillDailySpendCap({
+    dailyLimitUsd,
+    spentTodayUsd,
+    orderUsdCost: 0,
+  });
+  const dailySpendCap: BitrefillDailySpendStatus = {
+    resetTimezone: "Asia/Shanghai (UTC+8 00:00)",
+    dayStartIso,
+    dailyLimitUsd,
+    spentTodayUsd: dailyCapEval.spentTodayUsd,
+    remainingUsd: dailyCapEval.remainingUsd,
+    utilizationPercent:
+      dailyLimitUsd && dailyLimitUsd > 0
+        ? Math.round((dailyCapEval.spentTodayUsd / dailyLimitUsd) * 1000) / 10
+        : null,
+    limitReached:
+      dailyLimitUsd !== null && dailyCapEval.spentTodayUsd >= dailyLimitUsd,
+  };
 
   let usdCnyRate = Number(env.BITREFILL_USD_CNY_RATE ?? env.CNY_USDT_FIXED_RATE ?? 7.0);
   let rateSource = "env_fallback";
@@ -195,14 +260,15 @@ export async function syncBitrefillCostsAndRates(
     sku_title: string | null;
     sku_code: string | null;
     price: number | string | null;
+    stock: number | null;
     status: string | null;
     metadata: Record<string, unknown> | null;
   }> = [];
   for (let offset = 0; offset < 10000; offset += 1000) {
     const { data: batch, error: skuError } = await service
       .from("product_skus")
-      .select("id,product_id,sku_title,sku_code,price,status,metadata")
-      .eq("status", "active")
+      .select("id,product_id,sku_title,sku_code,price,stock,status,metadata")
+      .in("status", ["active", "sold_out"])
       .contains("metadata", { supplier: "bitrefill" })
       .order("id", { ascending: true })
       .range(offset, offset + 999);
@@ -243,9 +309,13 @@ export async function syncBitrefillCostsAndRates(
   const items: BitrefillCostSyncItem[] = [];
   const anomalies: BitrefillCostAnomaly[] = [];
   const priceAdjustments: BitrefillPriceAdjustment[] = [];
+  const stockAdjustments: BitrefillStockAdjustment[] = [];
   const affectedProductIds = new Set<string>();
   let updatedSkus = 0;
   let retailUpdatedSkus = 0;
+  let stockSyncedSkus = 0;
+  let outOfStockSkus = 0;
+  let restockedSkus = 0;
 
   for (const row of bitrefillSkus) {
     const meta = (row.metadata && typeof row.metadata === "object" ? row.metadata : {}) as Record<string, unknown>;
@@ -318,23 +388,76 @@ export async function syncBitrefillCostsAndRates(
       continue;
     }
 
+    const currentStatus = String(row.status ?? "active");
+    const currentStock = Number.isFinite(Number(row.stock)) ? Number(row.stock) : 0;
+
     let liveUsdCost: number;
     try {
+      if ((cached.detail as { inStock?: boolean }).inStock === false) {
+        throw new Error("BITREFILL_PRODUCT_OUT_OF_STOCK");
+      }
       liveUsdCost = resolveBitrefillPackageUsdCost(cached.detail, supplierSku);
     } catch (err) {
       const detailText = err instanceof Error ? err.message : String(err);
-      anomalies.push({
-        kind: "UPSTREAM_FETCH_FAILED",
-        skuId: String(row.id),
-        skuTitle,
-        supplierProductId,
-        supplierSku,
-        currentMaxUnitCostUsd,
-        liveUsdCost: null,
-        currentRetailCny,
-        liveCostCny: null,
-        detail: detailText,
-      });
+      const isOutOfStock =
+        detailText.includes("OUT_OF_STOCK") ||
+        detailText.includes("PACKAGE_NOT_FOUND") ||
+        detailText.includes("NO_PACKAGES");
+      const anomalyKind: BitrefillCostAnomalyKind = isOutOfStock ? "OUT_OF_STOCK" : "UPSTREAM_FETCH_FAILED";
+      const friendlyDetail = isOutOfStock
+        ? `上游 Bitrefill 当前无货或该面额已下架 (${detailText})`
+        : detailText;
+
+      let stockMarkedSoldOut = false;
+      if (isOutOfStock && syncStock && mode === "apply" && (currentStatus === "active" || currentStock > 0)) {
+        const nextMetadata: Record<string, unknown> = {
+          ...meta,
+          supplier_stock_status: "out_of_stock",
+          supplier_stock_synced_at: new Date().toISOString(),
+          supplier_stock_reason: detailText,
+        };
+        const { error: oosErr } = await service
+          .from("product_skus")
+          .update({
+            status: "sold_out",
+            stock: 0,
+            metadata: nextMetadata,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", row.id);
+        if (!oosErr) {
+          stockMarkedSoldOut = true;
+          updatedSkus += 1;
+          stockSyncedSkus += 1;
+          outOfStockSkus += 1;
+          affectedProductIds.add(String(row.product_id));
+          stockAdjustments.push({
+            skuId: String(row.id),
+            productId: String(row.product_id),
+            skuTitle,
+            previousStatus: currentStatus,
+            nextStatus: "sold_out",
+            previousStock: currentStock,
+            nextStock: 0,
+            reason: friendlyDetail,
+          });
+        }
+      }
+
+      if (!isOutOfStock || currentStatus === "active") {
+        anomalies.push({
+          kind: anomalyKind,
+          skuId: String(row.id),
+          skuTitle,
+          supplierProductId,
+          supplierSku,
+          currentMaxUnitCostUsd,
+          liveUsdCost: null,
+          currentRetailCny,
+          liveCostCny: null,
+          detail: friendlyDetail,
+        });
+      }
       items.push({
         skuId: String(row.id),
         productId: String(row.product_id),
@@ -346,9 +469,9 @@ export async function syncBitrefillCostsAndRates(
         liveUsdCost: null,
         currentRetailCny,
         recommendedRetailCny: null,
-        updated: false,
-        anomaly: "UPSTREAM_FETCH_FAILED",
-        detail: detailText,
+        updated: stockMarkedSoldOut,
+        anomaly: anomalyKind,
+        detail: friendlyDetail,
       });
       continue;
     }
@@ -403,8 +526,9 @@ export async function syncBitrefillCostsAndRates(
       !circuitBreakerTriggered &&
       recommendedRetailCny > 0 &&
       Math.abs(recommendedRetailCny - currentRetailCny) >= 0.01;
+    const stockNeedsRestock = syncStock && (currentStatus === "sold_out" || currentStock <= 0);
 
-    if (mode === "apply" && (capNeedsUpdate || retailNeedsUpdate)) {
+    if (mode === "apply" && (capNeedsUpdate || retailNeedsUpdate || stockNeedsRestock)) {
       const nextMetadata: Record<string, unknown> = {
         ...meta,
         supplier_max_unit_cost: recommendedMaxUnitCostUsd,
@@ -412,11 +536,17 @@ export async function syncBitrefillCostsAndRates(
         supplier_last_synced_cost_cny: liveCostCny,
         supplier_last_synced_rate: usdCnyRate,
         supplier_last_synced_at: new Date().toISOString(),
+        supplier_stock_status: "in_stock",
+        supplier_stock_synced_at: new Date().toISOString(),
       };
       const patch: Record<string, unknown> = {
         metadata: nextMetadata,
         updated_at: new Date().toISOString(),
       };
+      if (stockNeedsRestock) {
+        patch.status = "active";
+        patch.stock = BITREFILL_DEFAULT_RESTOCK_QTY;
+      }
       if (retailNeedsUpdate) {
         nextMetadata.supplier_previous_retail_cny = currentRetailCny;
         nextMetadata.supplier_markup_percent = effectiveMarkupPercent;
@@ -430,6 +560,21 @@ export async function syncBitrefillCostsAndRates(
       if (!updateErr) {
         updated = true;
         updatedSkus += 1;
+        if (stockNeedsRestock) {
+          stockSyncedSkus += 1;
+          restockedSkus += 1;
+          affectedProductIds.add(String(row.product_id));
+          stockAdjustments.push({
+            skuId: String(row.id),
+            productId: String(row.product_id),
+            skuTitle,
+            previousStatus: currentStatus,
+            nextStatus: "active",
+            previousStock: currentStock,
+            nextStock: BITREFILL_DEFAULT_RESTOCK_QTY,
+            reason: "上游 Bitrefill 已恢复有货，自动恢复在售",
+          });
+        }
         if (retailNeedsUpdate) {
           retailUpdatedSkus += 1;
           affectedProductIds.add(String(row.product_id));
@@ -463,27 +608,33 @@ export async function syncBitrefillCostsAndRates(
     });
   }
 
-  // Sync parent product display price to minimum active SKU price for affected products
+  // Sync parent product display price & aggregated active stock for affected products
   if (mode === "apply" && affectedProductIds.size > 0) {
     for (const productId of Array.from(affectedProductIds)) {
       try {
         const { data: productSkus } = await service
           .from("product_skus")
-          .select("price")
+          .select("price,stock,status")
           .eq("product_id", productId)
           .eq("status", "active");
-        const prices = (productSkus ?? [])
-          .map((s) => Number((s as { price?: unknown }).price ?? 0))
+        const activeRows = (productSkus ?? []) as Array<{ price?: unknown; stock?: unknown }>;
+        const prices = activeRows
+          .map((s) => Number(s.price ?? 0))
           .filter((p) => Number.isFinite(p) && p > 0);
+        const totalStock = activeRows.reduce((sum, s) => {
+          const qty = Number(s.stock ?? 0);
+          return sum + (Number.isFinite(qty) && qty > 0 ? qty : 0);
+        }, 0);
+        const prodPatch: Record<string, unknown> = {
+          stock: totalStock,
+          updated_at: new Date().toISOString(),
+        };
         if (prices.length > 0) {
-          const minPrice = Math.min(...prices);
-          await service
-            .from("products")
-            .update({ price: minPrice, updated_at: new Date().toISOString() })
-            .eq("id", productId);
+          prodPatch.price = Math.min(...prices);
         }
+        await service.from("products").update(prodPatch).eq("id", productId);
       } catch {
-        // Keep SKU updates intact even if parent display price sync fails
+        // Keep SKU updates intact even if parent display price/stock sync fails
       }
     }
   }
@@ -491,7 +642,7 @@ export async function syncBitrefillCostsAndRates(
   let emailAlertSent = false;
   if (notifyOnAnomaly && anomalies.length > 0) {
     emailAlertSent = await notifyBitrefillCostAnomaly({
-      reason: mode === "apply" ? "Bitrefill 成本/售价联动同步发现异常" : "Bitrefill 定时/手动成本巡检发现异常",
+      reason: mode === "apply" ? "Bitrefill 成本/售价/库存联动同步发现异常" : "Bitrefill 定时/手动巡检发现异常",
       usdCnyRate,
       anomalies,
     });
@@ -512,6 +663,7 @@ export async function syncBitrefillCostsAndRates(
   return {
     mode,
     updateRetailPrice,
+    syncStock,
     usdCnyRate,
     rateSource,
     capBufferPercent,
@@ -521,11 +673,16 @@ export async function syncBitrefillCostsAndRates(
     scannedSkus: bitrefillSkus.length,
     updatedSkus,
     retailUpdatedSkus,
+    stockSyncedSkus,
+    outOfStockSkus,
+    restockedSkus,
     anomalyCount: anomalies.length,
     emailAlertSent,
     priceReportSent,
+    dailySpendCap,
     anomalies,
     priceAdjustments,
+    stockAdjustments,
     items,
     checkedAt: new Date().toISOString(),
   };

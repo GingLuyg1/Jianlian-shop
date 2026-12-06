@@ -52,7 +52,7 @@ function isLiveEnabled(env: NodeJS.ProcessEnv): boolean {
   );
 }
 
-async function loadBitrefillSpentTodayUsd(service: SupabaseClient, dayStartIso: string): Promise<number> {
+export async function loadBitrefillSpentTodayUsd(service: SupabaseClient, dayStartIso: string): Promise<number> {
   const { data: attempts, error: attemptsErr } = await service
     .from("supplier_purchase_attempts")
     .select("id")
