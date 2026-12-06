@@ -106,17 +106,36 @@ test("Gemini 3m and Antigravity detail pages use hyperlinked 兑换站 and requi
   assert.doesNotMatch(details, />https:\/\/cdk-card\.dajuai\.us\/</);
 });
 
-test("order-success, payment pages, and delivery box support sticky topbar, centered liquid-glass scroll, and resizable secret boxes", () => {
+test("order-success, payment pages, and delivery box support sticky topbar, scroll-fade masks, auto-delivery polling, and resizable secret boxes", () => {
   const orderSuccess = readSource("app/order-success/page.tsx");
   const rechargePage = readSource("components/payment/RechargePaymentPage.tsx");
   const orderPaymentPage = readSource("components/payment/OrderPaymentPage.tsx");
   const deliveryBox = readSource("components/account/orders/SecureOrderDelivery.tsx");
+  const deliveryRoute = readSource("app/api/orders/[orderNo]/delivery/route.ts");
   const rechargeContent = readSource("components/account/AccountRechargeContent.tsx");
+  const scrollPanel = readSource("components/layout/StorefrontScrollFadePanel.tsx");
+  const details = readSource("components/checkout/CheckoutInlineProductDetails.tsx");
+  const toolsPage = readSource("app/tools/page.tsx");
 
   assert.match(orderSuccess, /viewportLocked/);
+  assert.match(orderSuccess, /StorefrontScrollFadePanel/);
   assert.match(rechargePage, /viewportLocked/);
+  assert.match(rechargePage, /StorefrontScrollFadePanel/);
   assert.match(orderPaymentPage, /viewportLocked/);
+  assert.match(orderPaymentPage, /StorefrontScrollFadePanel/);
+  assert.match(orderPaymentPage, /buildOrderSuccessGuide/);
+  assert.match(orderPaymentPage, /lg:min-h-\[calc\(100dvh-118px\)\]/);
+  assert.match(scrollPanel, /scroll-fade-y/);
   assert.match(deliveryBox, /resize-y overflow-y-auto/);
+  assert.match(deliveryBox, /timeoutMs:\s*60000/);
+  assert.match(deliveryRoute, /kSummary\.uncertain > 0 && ageMs >= 45_000/);
   assert.doesNotMatch(rechargeContent, /支付宝 \/ 微信：通道手续费 3%/);
   assert.match(rechargeContent, /微信 4\.5%/);
+
+  const claudeSection = details.slice(details.indexOf("export function ClaudeManualServiceDetails"));
+  const claudeSupportMatches = claudeSection.match(/openPublicSupport\(\)/g) ?? [];
+  assert.equal(claudeSupportMatches.length, 1);
+
+  assert.match(toolsPage, /min-w-0 truncate text-\[15px\]/);
+  assert.match(toolsPage, /shrink-0 items-center gap-1 whitespace-nowrap/);
 });

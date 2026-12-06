@@ -71,106 +71,106 @@ type ToolCardItem = {
 const TOOL_CARDS: ToolCardItem[] = [
   {
     id: "2fa",
-    title: "2FA 验证码在线解码",
+    title: "2FA 验证码解码",
     subtitle: "全协议两步验证动态口令工具",
-    badge: "纯本地零上传",
+    badge: "纯本地",
     description:
       "粘贴任意 Base32 密钥、otpauth:// 链接、Google Authenticator 迁移码、Steam 令牌或整行账号发货文本，浏览器本地实时解码 6/7/8 位验证码，支持转手机扫码备份。",
     tags: ["TOTP / HOTP", "Google 迁移码", "Steam 令牌", "发货行提取", "多行批量"],
     footerHint: "支持一键复制与手机扫码导入",
     actionLabel: "打开解码器",
-    icon: <ShieldCheck className="h-6 w-6" />,
+    icon: <ShieldCheck className="h-5 w-5" />,
     iconGradient: "from-[#df7334] to-[#ea580c]",
   },
   {
     id: "address",
-    title: "海外免税州账单地址生成",
+    title: "海外免税州地址",
     subtitle: "美区五大免税州 · 日 / 英 / 港 / 土",
-    badge: "纯本地零上传",
+    badge: "纯本地",
     description:
       "一键生成符合当地邮编与区号格式的海外账单地址与英文姓名，覆盖俄勒冈、特拉华、蒙大拿、新罕布什尔、阿拉斯加等免税州，适配 Apple ID、AI 订阅与礼品卡兑换。",
     tags: ["美国5大免税州", "日 / 英 / 港 / 土", "真实格式邮编", "单项一键复制"],
     footerHint: "点击任意字段即可单独复制",
     actionLabel: "生成地址",
-    icon: <MapPin className="h-6 w-6" />,
+    icon: <MapPin className="h-5 w-5" />,
     iconGradient: "from-amber-500 to-orange-600",
   },
   {
     id: "esim-lpa",
-    title: "eSIM / LPA 二维码解析生成",
+    title: "eSIM 二维码解析",
     subtitle: "GSMA 标准 eSIM 扫码安装助手",
-    badge: "纯本地零上传",
+    badge: "纯本地",
     description:
       "粘贴 LPA:1$SM-DP+$激活码 字符串或整段发货文本，自动拆分 SM-DP+ 服务器地址与激活码，并本地实时生成高清可扫二维码，支持下载 PNG 给 iPhone / Android 直接扫描安装。",
     tags: ["LPA 自动提取", "SM-DP+ 解析", "高清二维码", "PNG 下载"],
     footerHint: "适配 iOS 17+ 与 Android eSIM",
     actionLabel: "生成二维码",
-    icon: <QrCode className="h-6 w-6" />,
+    icon: <QrCode className="h-5 w-5" />,
     iconGradient: "from-sky-500 to-blue-600",
   },
   {
     id: "account-formatter",
-    title: "卡密 / 账号批量分列清洗",
+    title: "卡密批量分列清洗",
     subtitle: "多格式发货文本一键整理与导出",
-    badge: "纯本地零上传",
+    badge: "纯本地",
     description:
       "批量整理账号----密码----密保----2FA 等任意分隔符文本，自动识别分隔符，支持按列勾选提取、批量替换分隔符、自动去重与导出 TXT / CSV，账号密码全程不离开本地浏览器。",
     tags: ["自动识别分隔符", "按列提取", "一键去重", "导出 CSV / TXT"],
     footerHint: "内存本地处理，敏感账号零上传",
     actionLabel: "打开清洗器",
-    icon: <Columns3 className="h-6 w-6" />,
+    icon: <Columns3 className="h-5 w-5" />,
     iconGradient: "from-violet-500 to-indigo-600",
   },
   {
     id: "gmail-alias",
-    title: "Gmail 无限别名生成器",
+    title: "Gmail 无限别名",
     subtitle: "点号变体（.）与业务标签（+）批量派生",
-    badge: "纯本地零上传",
+    badge: "纯本地",
     description:
       "使用 1 个主力 Gmail 邮箱一键批量生成几十至上百个点号分身（a.b.c@gmail.com）或业务标签别名（name+ai01@gmail.com），支持切换 @googlemail.com，全部邮件直达原收件箱。",
     tags: ["点号变体", "加号标签", "googlemail.com", "批量导出 TXT"],
     footerHint: "官方等效收信，无需额外注册",
     actionLabel: "生成别名",
-    icon: <Mail className="h-6 w-6" />,
+    icon: <Mail className="h-5 w-5" />,
     iconGradient: "from-rose-500 to-orange-500",
   },
   {
     id: "ip-check",
-    title: "跨境网络 & IP 风控自检",
+    title: "网络与 IP 自检",
     subtitle: "出口归属 · 时区语言匹配 · WebRTC 检测",
-    badge: "无日志实时检测",
+    badge: "无日志",
     description:
       "一键检测当前出口 IP 归属国、ISP 与 ASN 机房特征，对比本地浏览器时区、语言是否与代理节点冲突，并执行 WebRTC 泄漏自检，快速排查 AI / 海外账号登录风控原因。",
     tags: ["IP 归属与 ASN", "时区冲突诊断", "WebRTC 自检", "风控排查"],
     footerHint: "实时检测不留存任何访问日志",
     actionLabel: "开始检测",
-    icon: <Globe className="h-6 w-6" />,
+    icon: <Globe className="h-5 w-5" />,
     iconGradient: "from-emerald-500 to-teal-600",
   },
   {
     id: "ai-key-check",
-    title: "AI API Key 在线测活 & 余额/模型",
+    title: "AI Key 在线测活",
     subtitle: "OpenAI / DeepSeek / OpenRouter / Gemini / 中转站",
-    badge: "浏览器直连 · Key 不经本站",
+    badge: "直连测活",
     description:
       "支持批量粘贴 API Key 浏览器直连目标接口测活，实时检测有效状态、响应延迟、可用模型列表与账户余额（DeepSeek / OpenRouter / 兼容中转站），Key 绝不经过本站服务器。",
     tags: ["批量测活", "模型列表搜索", "余额探测", "支持任意中转站"],
     footerHint: "一键复制可用 Key 与脱敏测活报告",
     actionLabel: "开始测活",
-    icon: <Cpu className="h-6 w-6" />,
+    icon: <Cpu className="h-5 w-5" />,
     iconGradient: "from-violet-500 to-fuchsia-600",
   },
   {
     id: "usdt-check",
-    title: "USDT 链上地址校验 & TxHash 查账",
+    title: "USDT 地址查账",
     subtitle: "BEP20 / TRC20 真校验和识别 · 区块浏览器直达",
-    badge: "纯本地真校验",
+    badge: "真校验",
     description:
       "自动识别 BEP20 (0x) 与 TRC20 (T) 收款地址及 64 位交易哈希，内置 TRON Base58Check 双重 SHA-256 真校验和防打错字母丢币，并支持一键直达 BscScan / TronScan 核对到账。",
     tags: ["TRC20 真校验和", "BEP20 识别", "TxHash 判链", "浏览器一键查账"],
     footerHint: "转账前核对链类型，彻底防跨链丢币",
     actionLabel: "校验查账",
-    icon: <Link2 className="h-6 w-6" />,
+    icon: <Link2 className="h-5 w-5" />,
     iconGradient: "from-amber-500 to-orange-600",
   },
 ];
@@ -310,28 +310,30 @@ function ToolsPageContent() {
             )}
           >
             <div>
-              <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
                 <span
                   className={cn(
-                    "flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-md transition-transform duration-200 group-hover:scale-105",
+                    "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-md transition-transform duration-200 group-hover:scale-105",
                     tool.iconGradient,
                   )}
                 >
                   {tool.icon}
                 </span>
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200/90 bg-emerald-50/90 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
-                  <Sparkles className="h-3 w-3" />
-                  {tool.badge}
-                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="min-w-0 truncate text-[15px] font-bold tracking-tight text-slate-950 transition-colors group-hover:text-primary sm:text-base">
+                      {tool.title}
+                    </h2>
+                    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-emerald-200/90 bg-emerald-50/90 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-700">
+                      <Sparkles className="h-2.5 w-2.5 shrink-0" />
+                      {tool.badge}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 truncate text-xs font-medium text-primary/85">{tool.subtitle}</p>
+                </div>
               </div>
 
-              <div className="mt-4">
-                <h2 className="text-lg font-bold tracking-tight text-slate-950 transition-colors group-hover:text-primary">
-                  {tool.title}
-                </h2>
-                <p className="mt-0.5 text-xs font-medium text-primary/85">{tool.subtitle}</p>
-                <p className="mt-2.5 text-[13px] leading-6 text-slate-600">{tool.description}</p>
-              </div>
+              <p className="mt-3 text-[13px] leading-6 text-slate-600">{tool.description}</p>
 
               <div className="mt-4 flex flex-wrap gap-1.5">
                 {tool.tags.map((tag) => (

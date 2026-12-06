@@ -316,9 +316,9 @@ export function LiuhaoyiRechargePaymentPanel({
   const statusText = completed ? "充值成功" : expired ? "已过期" : getStatusText(sessionStatus || session?.status || recharge.status);
 
   return (
-    <div className="mx-auto w-full max-w-[960px]">
+    <div className="mx-auto w-full max-w-[1040px]">
       {/* 统一液态玻璃外壳：桌面端 lg+ 为方案 C（左右融合双拼步进工作台），移动端 <lg 为方案 B（居中电子票据） */}
-      <div className="overflow-hidden rounded-[28px] border border-white/80 bg-white/60 shadow-[0_24px_60px_-24px_rgba(133,82,43,0.24)] ring-1 ring-inset ring-white/75 backdrop-blur-2xl lg:grid lg:grid-cols-[minmax(0,1.32fr)_minmax(310px,0.92fr)]">
+      <div className="overflow-hidden rounded-[28px] border border-white/80 bg-white/60 shadow-[0_24px_60px_-24px_rgba(133,82,43,0.24)] ring-1 ring-inset ring-white/75 backdrop-blur-2xl lg:grid lg:min-h-[calc(100dvh-118px)] lg:grid-cols-[minmax(0,1.32fr)_minmax(310px,0.92fr)]">
         {/* 移动端方案 B 顶部渠道渐变微光头带 */}
         <div className={cn("flex items-center justify-between gap-3 border-b border-orange-100/70 bg-gradient-to-r px-5 py-4 lg:hidden", visual.mobileHeadBg)}>
           <div className="flex items-center gap-2.5">

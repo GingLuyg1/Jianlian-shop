@@ -203,7 +203,7 @@ export async function GET(request: Request, context: RouteContext) {
             }
 
             if (rows.length === 0 && autoDeliveryTypes.has(String(paidOrder.delivery_type ?? "").toLowerCase())) {
-              const [{ data: failedLogs }, { data: errSessions }, { data: manualAttempts }] = await Promise.all([
+              const [{ data: failedLogs }, { data: manualAttempts }] = await Promise.all([
                 service
                   .from("delivery_logs")
                   .select("message")
@@ -212,24 +212,18 @@ export async function GET(request: Request, context: RouteContext) {
                   .order("created_at", { ascending: false })
                   .limit(1),
                 service
-                  .from("payment_sessions")
-                  .select("last_error")
-                  .eq("business_id", orderId)
-                  .not("last_error", "is", null)
-                  .order("updated_at", { ascending: false })
-                  .limit(1),
-                service
                   .from("supplier_purchase_attempts")
                   .select("status")
                   .like("logical_request_key", `jianlian:${orderId}:%`)
                   .in("status", ["MANUAL_REVIEW", "FAILED"])
                   .limit(1),
               ]);
+              // Upstream auto-purchase (e.g. KuajingZY RECONCILING) normally takes 10–40s.
+              // Do not falsely flag in-flight reconciliation as manual_review before 45s.
               const hasFailureEvidence =
                 (failedLogs?.length ?? 0) > 0 ||
-                Boolean(errSessions?.[0]?.last_error) ||
                 (manualAttempts?.length ?? 0) > 0 ||
-                kSummary.uncertain > 0 ||
+                (kSummary.uncertain > 0 && ageMs >= 45_000) ||
                 ageMs >= 60_000;
               if (hasFailureEvidence) {
                 needsManualSupport = true;

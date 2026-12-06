@@ -23,6 +23,7 @@ import {
 import { toast } from "sonner";
 
 import PublicLayout from "@/components/layout/PublicLayout";
+import { StorefrontScrollFadePanel } from "@/components/layout/StorefrontScrollFadePanel";
 import { SecureOrderDelivery } from "@/components/account/orders/SecureOrderDelivery";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -283,14 +284,13 @@ function OrderSuccessPageContent() {
       mobileNavigationUntilLg
       contentClassName="p-0 max-w-none flex flex-col min-h-0"
     >
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6 md:py-6">
-        <div className="mx-auto flex min-h-full w-full max-w-[980px] items-center justify-center py-2">
+      <StorefrontScrollFadePanel innerClassName="max-w-[1040px]">
         {loading ? (
-          <div className="mx-auto max-w-2xl rounded-[26px] border border-white/80 bg-white/65 p-8 text-center text-sm text-muted-foreground shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-2xl">
+          <div className="mx-auto w-full max-w-2xl rounded-[26px] border border-white/80 bg-white/65 p-8 text-center text-sm text-muted-foreground shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-2xl">
             正在读取订单...
           </div>
         ) : error ? (
-          <div className="mx-auto max-w-2xl space-y-4 rounded-[26px] border border-red-200/80 bg-white/75 p-6 text-center text-sm text-red-700 shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-2xl">
+          <div className="mx-auto w-full max-w-2xl space-y-4 rounded-[26px] border border-red-200/80 bg-white/75 p-6 text-center text-sm text-red-700 shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-2xl">
             <div>{error}</div>
             <div className="flex items-center justify-center gap-3">
               <Button type="button" variant="outline" size="sm" onClick={() => void loadOrder()}>
@@ -303,7 +303,7 @@ function OrderSuccessPageContent() {
             </div>
           </div>
         ) : !order ? (
-          <div className="mx-auto max-w-2xl space-y-4 rounded-[26px] border border-white/80 bg-white/65 p-8 text-center text-sm text-muted-foreground shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-2xl">
+          <div className="mx-auto w-full max-w-2xl space-y-4 rounded-[26px] border border-white/80 bg-white/65 p-8 text-center text-sm text-muted-foreground shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-2xl">
             <div>订单不存在或无权限查看。</div>
             <div className="flex items-center justify-center gap-3">
               <Button variant="outline" asChild>
@@ -315,8 +315,8 @@ function OrderSuccessPageContent() {
             </div>
           </div>
         ) : (
-          /* 统一液态玻璃外壳：桌面端 lg+ 为方案 C（一体化双拼交付工作台），移动端 <lg 为方案 B（居中步进交付单） */
-          <div className="overflow-hidden rounded-[28px] border border-white/80 bg-white/60 shadow-[0_24px_60px_-24px_rgba(133,82,43,0.24)] ring-1 ring-inset ring-white/75 backdrop-blur-2xl lg:grid lg:grid-cols-[minmax(0,1.18fr)_minmax(320px,0.95fr)]">
+          /* 统一液态玻璃外壳：桌面端 lg+ 为方案 C（一体化双拼交付工作台，占满页面上下并与左侧首页齐平），移动端 <lg 为方案 B（居中步进交付单） */
+          <div className="overflow-hidden rounded-[28px] border border-white/80 bg-white/60 shadow-[0_24px_60px_-24px_rgba(133,82,43,0.24)] ring-1 ring-inset ring-white/75 backdrop-blur-2xl lg:grid lg:min-h-[calc(100dvh-118px)] lg:grid-cols-[minmax(0,1.18fr)_minmax(320px,0.95fr)]">
             {/* 左栏（桌面端方案 C 主交付 + 订单凭证 / 移动端方案 B 顶部与第 1 步） */}
             <div className="flex flex-col justify-between gap-5 bg-white/60 px-5 py-6 backdrop-blur-xl sm:px-7 lg:px-8 lg:py-7">
               <div className="space-y-5">
@@ -576,8 +576,7 @@ function OrderSuccessPageContent() {
             </div>
           </div>
         )}
-        </div>
-      </div>
+      </StorefrontScrollFadePanel>
     </PublicLayout>
   );
 }

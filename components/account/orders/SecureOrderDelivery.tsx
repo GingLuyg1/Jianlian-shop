@@ -194,7 +194,12 @@ export function SecureOrderDelivery({
     if (!pollUntilDelivered || !canLoadPaidDelivery || delivered || cancelled || expired || refunded || failed) return;
     const controller = new AbortController();
     setPollOutcome("polling");
-    void pollForPaymentDelivery({ load: loadDelivery, signal: controller.signal }).then((result) => {
+    void pollForPaymentDelivery({
+      load: loadDelivery,
+      signal: controller.signal,
+      intervalMs: 2000,
+      timeoutMs: 60000,
+    }).then((result) => {
       if (controller.signal.aborted || result.kind === "cancelled") return;
       if (result.kind === "delivered" || result.kind === "timeout" || result.kind === "error") {
         setPollOutcome(result.kind);
@@ -242,7 +247,10 @@ export function SecureOrderDelivery({
           交付信息加载失败，请刷新后重试
         </div>
       ) : loading && !requested ? (
-        <div className="rounded-lg bg-slate-50 p-3 text-muted-foreground">正在读取交付信息...</div>
+        <div className="flex items-center gap-2 rounded-lg bg-slate-50 p-3 text-muted-foreground">
+          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-orange-500" />
+          <span>正在读取交付信息...</span>
+        </div>
       ) : delivered ? (
         <div
           data-testid="card-secret-content"
@@ -321,15 +329,20 @@ export function SecureOrderDelivery({
           </div>
         </div>
       ) : (
-        <div className="space-y-3 rounded-lg bg-slate-50 p-3 text-muted-foreground">
-          <div>
-            {pollOutcome === "timeout"
-              ? "支付成功，交付内容仍在准备中。如等待较久可点击刷新或联系在线客服。"
-              : deliveredHint
-                ? "正在同步交付内容……"
-                : ["manual", "manual_delivery"].includes(String(deliveryType ?? ""))
-                  ? "支付已完成，等待人工交付。"
-                  : "支付成功，正在准备交付内容……"}
+        <div className="space-y-3 rounded-xl border border-slate-200/70 bg-slate-50/85 p-3.5 text-slate-600">
+          <div className="flex items-center gap-2">
+            {pollOutcome === "polling" ? (
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin text-orange-500" />
+            ) : null}
+            <span>
+              {pollOutcome === "timeout"
+                ? "支付成功，交付内容仍在准备中。如等待较久可点击刷新或联系在线客服。"
+                : deliveredHint
+                  ? "正在同步交付内容……"
+                  : ["manual", "manual_delivery"].includes(String(deliveryType ?? ""))
+                    ? "支付已完成，等待人工交付。"
+                    : "支付成功，正在自动提取交付内容（通常几秒内自动显示，无需手动刷新）……"}
+            </span>
           </div>
           {pollOutcome === "timeout" ? (
             <div className="flex flex-wrap gap-2">

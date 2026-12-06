@@ -2526,21 +2526,11 @@ export function ClaudeManualServiceDetails({ product }: { product: Product }) {
 
   return (
     <div className="mt-8 w-full space-y-5">
-      {/* 顶部人工发货 & 联系客服醒目提醒 */}
+      {/* 顶部人工发货必读提醒（客服按钮统一收敛至下方主头图，避免重复） */}
       <section className="rounded-2xl border-2 border-amber-300 bg-amber-50/90 p-5 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-base font-bold text-amber-900">
-            <ShieldAlert className="h-5 w-5 shrink-0 text-amber-600" />
-            人工发货 · 联系客服必读提醒
-          </div>
-          <button
-            type="button"
-            onClick={() => openPublicSupport()}
-            className="inline-flex items-center gap-1.5 rounded-full bg-amber-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-amber-700"
-          >
-            立即联系在线客服
-            <ArrowRight className="h-3.5 w-3.5" />
-          </button>
+        <div className="flex items-center gap-2 text-base font-bold text-amber-900">
+          <ShieldAlert className="h-5 w-5 shrink-0 text-amber-600" />
+          人工发货 · 拍前必读提醒
         </div>
         <p className="mt-2.5 text-sm leading-6 text-amber-950/90">{configMap.preOrderWarn}</p>
       </section>
