@@ -1,7 +1,18 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { AlertTriangle, ExternalLink, Globe, ShieldAlert, ShieldCheck, Smartphone } from "lucide-react";
+import {
+  AlertTriangle,
+  Clock,
+  ExternalLink,
+  Globe,
+  Info,
+  LifeBuoy,
+  ShieldAlert,
+  ShieldCheck,
+  Smartphone,
+  Wifi,
+} from "lucide-react";
 
 import TutorialImage from "./TutorialImage";
 import tutorial from "./TutorialsGlass.module.css";
@@ -67,9 +78,9 @@ export default function AppleIdVerifyFailedTutorial({
           现象说明与首要止损原则
         </SectionHeading>
         <p className="mt-3 text-sm leading-7 text-slate-600">
-          近期部分用户在 iPhone / iPad 的 App Store（或「设置 → 媒体与购买项目」）登录外区 Apple ID 时，可能会弹出
+          部分用户在 iPhone / iPad 的 App Store（或「设置 → 媒体与购买项目」）登录外区 Apple ID 时，可能会弹出
           <strong className="font-semibold text-slate-900">「验证失败 · 发生未知错误」</strong>
-          提示，导致无法完成正常登录。
+          或提示账户被停用 / 禁用，导致无法正常登录。
         </p>
 
         <div className="mt-4 rounded-xl border border-rose-200/90 bg-rose-50/75 p-4 text-sm leading-7 text-rose-950">
@@ -79,7 +90,7 @@ export default function AppleIdVerifyFailedTutorial({
               <strong className="font-semibold">重要提醒：遇到报错请立刻停止连续重试！</strong>
               <p className="mt-1 text-rose-900/90">
                 在出现「验证失败」后如果短时间内反复输入密码尝试登录，极易触发苹果安全风控并升级为
-                <strong>「Apple 账户已锁定（Reset Password）」</strong>。建议第一时间停手，直接按下方步骤先到官网完成验证排查。
+                <strong>「Apple 账户已锁定（Reset Password）」</strong>。建议第一时间停手，按下方步骤逐项排查环境、入口或前往官网完成验证。
               </p>
             </div>
           </div>
@@ -91,13 +102,103 @@ export default function AppleIdVerifyFailedTutorial({
             caption="常见报错对比：左为 App Store 登录「验证失败 · 发生未知错误」，右为连续重试触发的「Apple 账户已锁定」"
             width={1200}
             height={820}
+            previewClassName="mx-auto h-auto max-h-[300px] w-full object-contain"
           />
         </div>
       </section>
 
-      {/* 02. 常见触发原因 */}
+      {/* 02. 「验证失败 · 发生未知错误」与账户禁用排查（左图右文紧凑布局） */}
+      <section aria-labelledby="apple-unknown-error-guide" className={`${tutorial.appleCard} p-5 sm:p-6`}>
+        <SectionHeading number="02" id="apple-unknown-error-guide">
+          「验证失败 · 发生未知错误」与账户禁用排查
+        </SectionHeading>
+
+        <div className="mt-4 grid items-start gap-5 lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[280px_minmax(0,1fr)]">
+          {/* 左侧：紧凑实拍报错图（支持点击放大） */}
+          <div className="mx-auto w-full max-w-[260px] lg:sticky lg:top-4 lg:mx-0 lg:max-w-none">
+            <TutorialImage
+              src="/assets/tutorials/apple-id/apple-verify-unknown-error-iphone.jpg"
+              caption="典型报错：无 SIM 卡 + VPN 环境下提示「验证失败 · 发生未知错误」（底部可见 iCloud 云备份提示）"
+              width={948}
+              height={1024}
+              previewClassName="mx-auto h-auto max-h-[360px] w-full bg-white object-contain p-1.5"
+            />
+          </div>
+
+          {/* 右侧：分项自检、校准、风控提示与官方解禁通道 */}
+          <div className="min-w-0 space-y-3">
+            {/* 1. 操作前自检：VPN 与代理节点 */}
+            <article className="rounded-xl border border-orange-200/80 bg-orange-50/55 p-4 text-sm leading-6 text-slate-700">
+              <div className="flex items-center gap-2 font-semibold text-slate-900">
+                <Wifi className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                <span>操作前自检：代理节点与 VPN 排查</span>
+              </div>
+              <p className="mt-2">
+                <strong className="text-slate-900">原因：</strong>
+                如果当前代理节点使用的是共享廉价机场 / 数据中心 IP，或者分流规则没有放行苹果验证域名，苹果的设备认证服务器（GSA）会直接拒绝握手并返回
+                <strong>「验证失败 / 发生未知错误」</strong>。
+              </p>
+              <p className="mt-1.5">
+                <strong className="text-slate-900">解决：</strong>
+                先<strong>彻底关闭 VPN</strong>（很多时候直连国内网络登录海外 App Store ID 反而比用脏机场 IP 更容易通过苹果验证）；如果直连不行必须开代理，请切换成干净的原生 / 住宅节点，或把代理模式改为<strong>全局（Global）</strong>后再点登录。
+              </p>
+            </article>
+
+            {/* 2. 无 SIM 卡设备的网络与系统时间校准 */}
+            <article className="rounded-xl border border-sky-200/80 bg-sky-50/55 p-4 text-sm leading-6 text-slate-700">
+              <div className="flex items-center gap-2 font-semibold text-slate-900">
+                <Clock className="h-4 w-4 shrink-0 text-sky-700" aria-hidden="true" />
+                <span>无 SIM 卡设备的网络与系统时间校准</span>
+              </div>
+              <p className="mt-2">
+                <strong className="text-slate-900">还原网络设置：</strong>
+                由于设备当前显示「无 SIM 卡」仅靠 Wi-Fi 联网，如果 Wi-Fi DNS 缓存异常或 IPv6 冲突也会报未知错误。可以进入
+                <strong> 设置 → 通用 → 传输或还原 iPhone → 还原 → 还原网络设置</strong>
+                （不会删手机资料，只需重连 Wi-Fi），或者连一下另一台手机的 4G/5G 热点登录。
+              </p>
+              <p className="mt-1.5">
+                <strong className="text-slate-900">检查日期与时间：</strong>
+                进入 <strong>设置 → 通用 → 日期与时间</strong>，确认已开启<strong>「自动设置」</strong>；如果系统时间与真实时间偏差超过几分钟，SSL 证书验证会直接报未知错误。
+              </p>
+            </article>
+
+            {/* 3. 提示：检查设备风控与登录入口 */}
+            <article className="rounded-xl border border-amber-200/90 bg-amber-50/60 p-4 text-sm leading-6 text-slate-700">
+              <div className="flex items-center gap-2 font-semibold text-slate-900">
+                <Info className="h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+                <span>提示：检查设备风控与登录入口</span>
+              </div>
+              <p className="mt-2">
+                <strong className="text-slate-900">确认登录入口正确：</strong>
+                如左侧截图底部出现「iCloud 云备份」提示，注意<strong>不要在手机「设置」最顶部的 iCloud 处登录外来 ID</strong>，请直接打开桌面上的
+                <strong> App Store 图标 → 右上角头像</strong> 处登录。
+              </p>
+              <p className="mt-1.5">
+                <strong className="text-slate-900">账号或设备频次限制：</strong>
+                如果这台测试机短时间内连续切换登录了多个不同的 Apple ID（超过 3～5 个），设备硬件序列号会被苹果临时冷却风控；换一个干净的 IP 网络环境后，通常静置
+                <strong> 1～2 小时</strong> 即可恢复正常。
+              </p>
+            </article>
+
+            {/* 4. 账户在 App Store 和 iTunes 中被禁用解禁申诉 */}
+            <article className="rounded-xl border border-rose-200/80 bg-rose-50/50 p-4 text-sm leading-6 text-slate-700">
+              <div className="flex items-center gap-2 font-semibold text-slate-900">
+                <LifeBuoy className="h-4 w-4 shrink-0 text-rose-600" aria-hidden="true" />
+                <span>账户在 App Store 和 iTunes 中被禁用（官方解禁）</span>
+              </div>
+              <p className="mt-2">
+                访问 <AppleLink href="https://getsupport.apple.com/">苹果官方支持页面</AppleLink> → 选择{" "}
+                <strong>App Store</strong> → <strong>「账户在 App Store 和 iTunes 中被禁用」</strong>，预约电话回拨或在线客服，提供 Apple ID 邮箱与安全提示问题 / 受信任手机号核实身份；客服人工核查无违规充值后，一般{" "}
+                <strong>24～48 小时</strong> 内可以申请解禁（<strong>解禁后务必重设一次密码</strong>）。
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      {/* 03. 常见触发原因 */}
       <section aria-labelledby="apple-verify-causes" className={`${tutorial.appleCard} p-5 sm:p-6`}>
-        <SectionHeading number="02" id="apple-verify-causes">
+        <SectionHeading number="03" id="apple-verify-causes">
           常见触发原因排查
         </SectionHeading>
         <p className="mt-3 text-sm leading-7 text-slate-600">
@@ -136,9 +237,9 @@ export default function AppleIdVerifyFailedTutorial({
         </div>
       </section>
 
-      {/* 03. 核心解决方法：前往 Apple 官网开启双重认证 */}
+      {/* 04. 核心解决方法：前往 Apple 官网开启双重认证 */}
       <section aria-labelledby="apple-verify-solution" className={`${tutorial.appleCard} p-5 sm:p-6`}>
-        <SectionHeading number="03" id="apple-verify-solution">
+        <SectionHeading number="04" id="apple-verify-solution">
           推荐解决方法：官网绑定手机号开启双重认证
         </SectionHeading>
         <div className="mt-4 rounded-xl border border-sky-200/80 bg-sky-50/70 p-4 text-sm leading-7 text-slate-700">
@@ -158,14 +259,14 @@ export default function AppleIdVerifyFailedTutorial({
             image={
               <TutorialImage
                 src="/assets/tutorials/apple-id/apple-2fa-step1-continue.png"
-                caption="步骤 1 · 登录 account.apple.com 进入「Apple 账户安全」引导后点击蓝色「继续」"
+                caption="步骤 1 · 登录 Apple 账户官网进入「Apple 账户安全」引导后点击蓝色「继续」"
                 width={838}
                 height={518}
               />
             }
           >
             <p>
-              使用手机或电脑浏览器打开 <AppleLink href="https://account.apple.com/">https://account.apple.com/</AppleLink>，输入您的 Apple ID 邮箱与密码登录（如弹出密保核验，按订单卡密对应填写即可）。
+              使用手机或电脑浏览器打开 <AppleLink href="https://account.apple.com/">Apple 账户官网</AppleLink>，输入您的 Apple ID 邮箱与密码登录（如弹出密保核验，按订单卡密对应填写即可）。
             </p>
             <p>
               进入「Apple 账户安全」双重认证开启引导页后，直接点击蓝色 <strong>「继续」</strong> 按钮。
@@ -231,9 +332,9 @@ export default function AppleIdVerifyFailedTutorial({
         </ol>
       </section>
 
-      {/* 04. 注意事项与延伸指引 */}
+      {/* 05. 注意事项与延伸指引 */}
       <section aria-labelledby="apple-verify-notes" className={`${tutorial.appleCard} p-5 sm:p-6`}>
-        <SectionHeading number="04" id="apple-verify-notes">
+        <SectionHeading number="05" id="apple-verify-notes">
           注意事项与延伸排查
         </SectionHeading>
         <ul className="mt-3 list-disc space-y-2.5 pl-5 text-sm leading-7 text-slate-600">
@@ -243,7 +344,7 @@ export default function AppleIdVerifyFailedTutorial({
           </li>
           <li>
             <strong className="text-slate-900">切勿在「设置顶部 iCloud」直接登录下载号：</strong>
-            完成双重认证后，仍建议通过 <strong>「媒体与购买项目」</strong> 单独登录 App Store，保留自己设备原有的 iCloud 主账号，避免同步隐私数据或触发锁机风险。
+            完成双重认证后，仍建议通过 <strong>「媒体与购买项目」</strong> 或桌面 App Store 单独登录，保留自己设备原有的 iCloud 主账号，避免同步隐私数据或触发锁机风险。
           </li>
           <li>
             <strong className="text-slate-900">如果已经提示「Apple 账户已锁定」：</strong>

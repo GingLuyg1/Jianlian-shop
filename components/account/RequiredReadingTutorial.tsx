@@ -74,7 +74,7 @@ const QUICK_GUIDES: QuickGuideItem[] = [
     category: "accounts",
     badge: "高频必看",
     title: "Apple ID 登录与防锁机",
-    summary: "卡密格式解析、仅登 App Store、验证失败与双重认证解决",
+    summary: "卡密格式解析、仅登 App Store、Apple ID异常处理与双重认证",
     icon: AppleWireframeIcon,
   },
   {

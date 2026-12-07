@@ -129,7 +129,7 @@ const serviceRules = [
 const tutorialTopics = [
   { id: "required", label: "使用必读", title: "使用必读", description: "", icon: BookOpen, keywords: ["购买与交付指南", "服务说明", ...steps.flatMap(item => [item.title, item.text]), ...notices, ...serviceRules.flatMap(item => [item.title, item.text])] },
   { id: "binance", label: "币安教程", title: "币安 · USDT 交易教程", description: "", icon: BinanceWireframeIcon, keywords: ["Binance", "BEP20", "安卓", "iPhone", "Apple", "注册", "邀请码", "JIANLIAN", "购买 USDT", "提现", "支付", "收款地址", "网络手续费"] },
-  { id: "apple-id", label: "Apple ID", title: "Apple ID 使用教程", description: "", icon: AppleWireframeIcon, keywords: ["苹果 ID", "苹果ID", "卡密", "密保", "生日", "格式 A", "格式 B", "格式 C", "iCloud", "验证失败", "发生未知错误", "未知错误", "双重认证", "2FA", "受信任电话号码", "账户已锁定", "App Store 登录失败", "登录验证失败解决", "礼品卡", "订阅失败", "礼品卡订阅失败解决", "你的购买无法完成", "Your Purchase Could Not Be Completed", "Live Chat", "苹果客服", "购买限制", "风控解锁", ...appleChapters.map(([, label]) => label)] },
+  { id: "apple-id", label: "Apple ID", title: "Apple ID 使用教程", description: "", icon: AppleWireframeIcon, keywords: ["苹果 ID", "苹果ID", "卡密", "密保", "生日", "格式 A", "格式 B", "格式 C", "iCloud", "Apple ID异常处理", "Apple ID 异常处理", "验证失败", "发生未知错误", "未知错误", "无SIM卡", "还原网络设置", "账户被禁用", "双重认证", "2FA", "受信任电话号码", "账户已锁定", "App Store 登录失败", "登录验证失败解决", "礼品卡", "订阅失败", "礼品卡订阅失败解决", "你的购买无法完成", "Your Purchase Could Not Be Completed", "Live Chat", "苹果客服", "购买限制", "风控解锁", ...appleChapters.map(([, label]) => label)] },
   { id: "giffgaff", label: "Giffgaff", title: "Giffgaff 教程", description: "", icon: GiffgaffWireframeIcon, keywords: ["英国", "SIM", "激活", "保号", "移动数据", "漫游", "120KB", "流量", "余额", "eSIM", "实体卡"] },
   { id: "haha-sim", label: "Haha SIM", title: "Haha SIM 实体卡激活与保号教程", description: "首次插卡、漫游设置、官方 App、故障排查与实名登记。", icon: HahaSimWireframeIcon, keywords: ["Haha", "haha SIM", "haha Travel", "实体卡", "激活", "数据漫游", "ICCID", "短信", "APN", "实名", "保号", "香港", "中港澳"] },
   { id: "one-nz", label: "One NZ", title: "新西兰 One NZ SIM 卡教程", description: "0月租、免费收短信、国内5G漫游防扣费与保号指南", icon: OneNzWireframeIcon, keywords: ["One NZ", "OneNZ", "新西兰", "已激活使用与账户绑定教程", "SIM 卡使用指南与常见问题", "Vodafone", "沃达丰", "激活", "0月租", "短信免费", "mytype", "mynum", "521", "充值保号", "iMessage", "关闭数据漫游"] },
@@ -290,8 +290,8 @@ function getTutorialTitleMeta({
       if (appleGuide === "verify-failed") {
         return {
           mainTitle: "Apple ID 使用教程",
-          subTitle: "登录验证失败与双重认证解决",
-          desc: "App Store 登录提示「验证失败 · 发生未知错误」的原因排查与官网绑定受信任手机号开启双重认证全步骤",
+          subTitle: "Apple ID异常处理",
+          desc: "「验证失败 · 发生未知错误」、无 SIM 卡/VPN 排查、账户被禁用官方解禁申诉与官网开启双重认证全步骤",
         };
       }
       if (appleGuide === "giftcard-purchase-failed") {
@@ -707,7 +707,7 @@ function TutorialsPageContent() {
               <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden border-t border-orange-100/70 pt-2 touch-pan-x">
                 {[
                   { guide: "usage", label: "使用与改密指南" },
-                  { guide: "verify-failed", label: "登录验证失败解决" },
+                  { guide: "verify-failed", label: "Apple ID异常处理" },
                   { guide: "giftcard-purchase-failed", label: "礼品卡订阅失败解决" },
                 ].map((item) => (
                   <button
@@ -936,7 +936,7 @@ function TutorialsPageContent() {
                 {(id === "apple-id" || id === "giffgaff" || id === "one-nz" || id === "chatgpt-guide" || id === "twitter" || id === "google-region") && <span className={isMobile ? "inline" : "hidden md:inline"}><ChevronDown className={tutorial.chevron} aria-hidden="true" /></span>}
               </button>;
               if (id === "apple-id") {
-                return <Collapsible.Root key={id} asChild open={showApple && appleTreeOpen} onOpenChange={setAppleTreeOpen}><div className={`${tutorial.treeItem} min-w-0 ${isMobile ? "!col-span-2" : ""}`}><Collapsible.Trigger asChild>{button}</Collapsible.Trigger><Collapsible.Content className={tutorial.tree}><nav aria-label="Apple ID 教程目录" className={`${tutorial.appleContents} ${tutorial.subtopics}`} data-guide={appleGuide}><span aria-hidden="true" className={`${sidebar.indicator} ${tutorial.subtopicIndicator}`} data-ready="true" data-visible="true" />{renderSubGuideButton("apple-usage", "使用与改密指南", "使用与改密指南", appleGuide === "usage", () => setAppleGuide("usage"))}{renderSubGuideButton("apple-verify-failed", "登录验证失败解决", "登录验证失败与双重认证解决", appleGuide === "verify-failed", () => setAppleGuide("verify-failed"))}{renderSubGuideButton("apple-giftcard-purchase-failed", "礼品卡订阅失败解决", "Apple ID 礼品卡订阅失败解决方案", appleGuide === "giftcard-purchase-failed", () => setAppleGuide("giftcard-purchase-failed"))}</nav></Collapsible.Content></div></Collapsible.Root>;
+                return <Collapsible.Root key={id} asChild open={showApple && appleTreeOpen} onOpenChange={setAppleTreeOpen}><div className={`${tutorial.treeItem} min-w-0 ${isMobile ? "!col-span-2" : ""}`}><Collapsible.Trigger asChild>{button}</Collapsible.Trigger><Collapsible.Content className={tutorial.tree}><nav aria-label="Apple ID 教程目录" className={`${tutorial.appleContents} ${tutorial.subtopics}`} data-guide={appleGuide}><span aria-hidden="true" className={`${sidebar.indicator} ${tutorial.subtopicIndicator}`} data-ready="true" data-visible="true" />{renderSubGuideButton("apple-usage", "使用与改密指南", "使用与改密指南", appleGuide === "usage", () => setAppleGuide("usage"))}{renderSubGuideButton("apple-verify-failed", "Apple ID异常处理", "Apple ID异常处理", appleGuide === "verify-failed", () => setAppleGuide("verify-failed"))}{renderSubGuideButton("apple-giftcard-purchase-failed", "礼品卡订阅失败解决", "Apple ID 礼品卡订阅失败解决方案", appleGuide === "giftcard-purchase-failed", () => setAppleGuide("giftcard-purchase-failed"))}</nav></Collapsible.Content></div></Collapsible.Root>;
               }
               if (id === "giffgaff") {
                 return <Collapsible.Root key={id} asChild open={showGiffgaff && giffgaffTreeOpen} onOpenChange={setGiffgaffTreeOpen}><div className={`${tutorial.treeItem} min-w-0 ${isMobile ? "!col-span-2" : ""}`}><Collapsible.Trigger asChild>{button}</Collapsible.Trigger><Collapsible.Content className={tutorial.tree}><nav aria-label="Giffgaff 教程目录" className={`${tutorial.appleContents} ${tutorial.subtopics}`} data-guide={giffgaffGuide}><span aria-hidden="true" className={`${sidebar.indicator} ${tutorial.subtopicIndicator}`} data-ready="true" data-visible="true" />{renderSubGuideButton("giffgaff-activation", "实体卡激活与使用", "实体卡激活与使用", giffgaffGuide === "activation", () => setGiffgaffGuide("activation"))}{renderSubGuideButton("giffgaff-keeper", "保号助手", "保号助手", giffgaffGuide === "keeper", () => setGiffgaffGuide("keeper"))}</nav></Collapsible.Content></div></Collapsible.Root>;

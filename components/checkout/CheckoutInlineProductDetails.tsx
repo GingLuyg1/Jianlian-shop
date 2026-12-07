@@ -361,7 +361,9 @@ export function GeminiPro3mWesubDetails({ product }: { product: Product }) {
             <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-600" />
             <span>
               <strong>卡图形人机验证直接发售后，过不了其他异常问题请先参考教程：</strong>
-              遇到卡图形人机验证请直接联系在线客服/提交工单走售后；其他账号环境或地区异常可先查看{" "}
+              遇到卡图形人机验证请直接联系在线客服/提交工单走售后；
+              <br />
+              其他账号环境或地区异常可先查看{" "}
               <Link
                 href="/tutorials?topic=gemini"
                 className="font-bold text-red-800 underline underline-offset-4 hover:text-red-600"
@@ -474,7 +476,9 @@ export function GeminiPro3mWesubDetails({ product }: { product: Product }) {
             <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-orange-500" />
             <span>
               <strong>卡图形人机验证处理方式：</strong>
-              卡图形人机验证直接发售后（可联系在线客服或提交工单，<strong>24 小时内处理退款至本站余额</strong>）；过不了其他异常问题请先参考{" "}
+              卡图形人机验证直接发售后（可联系在线客服或提交工单，<strong>24 小时内处理退款至本站余额</strong>）；
+              <br />
+              过不了其他异常问题请先参考{" "}
               <Link
                 href="/tutorials?topic=gemini"
                 className="font-semibold text-orange-700 underline underline-offset-4 hover:text-orange-600"
@@ -953,7 +957,7 @@ export function AppleIdCustomDetails({ product }: { product: Product }) {
     },
     {
       href: "/tutorials?topic=apple-id&guide=verify-failed",
-      title: "登录验证失败 / 未知错误解决",
+      title: "Apple ID异常处理",
       desc: "遇到「验证失败」「发生未知错误」或双重认证弹窗时的快速排障方案",
     },
     {
@@ -1230,7 +1234,7 @@ export function AppleIdDetails({ product }: { product: Product }) {
     },
     {
       href: "/tutorials?topic=apple-id&guide=verify-failed",
-      title: "登录验证失败 / 未知错误解决",
+      title: "Apple ID异常处理",
       desc: "遇到「验证失败」「发生未知错误」或双重认证弹窗时的快速排障方案",
     },
     {

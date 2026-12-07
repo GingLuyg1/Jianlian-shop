@@ -383,6 +383,7 @@ const EXACT_EN_MAP: Record<string, string> = {
   "新手必看": "Beginner's Guide",
   "Apple ID 配套图文教程（新手必看）": "Apple ID Illustrated Guides (Must Read)",
   "Apple ID 使用与 7 天后改密指南": "Apple ID Setup & 7-Day Password Change Guide",
+  "Apple ID异常处理": "Apple ID Troubleshooting",
   "登录验证失败 / 未知错误解决": "Fix Verification Failed / Unknown Error",
   "礼品卡充值后订阅失败解决攻略": "Fix Gift Card Subscription Purchase Failed",
 };
