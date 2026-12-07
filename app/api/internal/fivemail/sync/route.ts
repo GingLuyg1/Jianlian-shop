@@ -104,6 +104,8 @@ export async function POST(request: Request) {
   const parentProductId = String(parentProduct.id);
   const nowIso = new Date().toISOString();
   let syncedCount = 0;
+  let skuSyncedCount = 0;
+  let skuErrorCount = 0;
 
   for (const item of FIVEMAIL_CATALOG_SEED) {
     const pricing = computeFivemailRetailPrice({
@@ -135,34 +137,49 @@ export async function POST(request: Request) {
 
     let skuId: string | null = existingSku?.id ? String(existingSku.id) : null;
     if (skuId) {
-      await service
+      const { error: updateSkuErr } = await service
         .from("product_skus")
         .update({
-          title: `${item.name} (${item.code})`,
+          sku_title: `${item.name} (${item.code})`,
+          combination_key: skuCode,
           price: pricing.sellPriceCny,
           stock: 999,
           status: "active",
           delivery_type: "automatic",
+          sort_order: item.sortOrder,
           metadata: skuMetadata,
           updated_at: nowIso,
         })
         .eq("id", skuId);
+      if (updateSkuErr) {
+        skuErrorCount += 1;
+      } else {
+        skuSyncedCount += 1;
+      }
     } else {
-      const { data: insertedSku } = await service
+      const { data: insertedSku, error: insertSkuErr } = await service
         .from("product_skus")
         .insert({
           product_id: parentProductId,
           sku_code: skuCode,
-          title: `${item.name} (${item.code})`,
+          sku_title: `${item.name} (${item.code})`,
+          combination_key: skuCode,
           price: pricing.sellPriceCny,
           stock: 999,
           status: "active",
           delivery_type: "automatic",
+          sort_order: item.sortOrder,
           metadata: skuMetadata,
         })
         .select("id")
         .single();
-      skuId = insertedSku?.id ? String(insertedSku.id) : null;
+      if (insertSkuErr || !insertedSku?.id) {
+        skuErrorCount += 1;
+        skuId = null;
+      } else {
+        skuId = String(insertedSku.id);
+        skuSyncedCount += 1;
+      }
     }
 
     const { error: upsertErr } = await service.from("fivemail_services").upsert(
@@ -195,8 +212,10 @@ export async function POST(request: Request) {
   }
 
   return NextResponse.json({
-    ok: true,
+    ok: skuErrorCount === 0,
     syncedCount,
+    skuSyncedCount,
+    skuErrorCount,
     usdtCnyRate,
     rateSource,
     parentProductId,

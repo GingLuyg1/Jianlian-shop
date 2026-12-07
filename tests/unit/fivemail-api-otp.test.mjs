@@ -93,6 +93,11 @@ test("5mail supplier router, proxy gateway, migration, and UI contracts enforce 
   assert.ok(mailboxSelectMatch, "api_otp_mailboxes select should exist");
   assert.doesNotMatch(mailboxSelectMatch[1], /upstream_uid|upstream_url/);
 
+  const syncRoute = readSource("app/api/internal/fivemail/sync/route.ts");
+  assert.match(syncRoute, /sku_title:/);
+  assert.match(syncRoute, /combination_key:\s*skuCode/);
+  assert.doesNotMatch(syncRoute, /\btitle:\s*`\$\{item\.name\}/);
+
   const workspace = readSource("components/api-otp/ApiOtpWorkspaceClient.tsx");
   assert.match(workspace, /api-otp-tab-switcher/);
   assert.match(workspace, /api-otp-workbench-metrics/);
