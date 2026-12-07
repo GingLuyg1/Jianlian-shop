@@ -192,6 +192,10 @@ function ProductDetailContent() {
     amountLimitDialogOpen,
     setAmountLimitDialogOpen,
     setPaymentMethod,
+    paymentLimitProfile,
+    riskDialogState,
+    paymentChannels,
+    isGuestUser,
   } = checkout;
 
   const status = productReadStatus || initialStatus;
@@ -508,6 +512,10 @@ function ProductDetailContent() {
         amountLimitDialogOpen={amountLimitDialogOpen}
         setAmountLimitDialogOpen={setAmountLimitDialogOpen}
         setPaymentMethod={setPaymentMethod}
+        riskDialogState={riskDialogState}
+        paymentLimitProfile={paymentLimitProfile}
+        paymentChannels={paymentChannels}
+        isGuestUser={isGuestUser}
       />
     </PublicLayout>
   );

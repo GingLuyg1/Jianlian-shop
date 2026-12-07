@@ -24,6 +24,7 @@ import {
   estimateExternalBuyerFee,
   expectedExternalCashierFeeRateForChannel,
   expectedSiteFeeRateForChannel,
+  formatOnlinePaymentLimitMessage,
   isOnlineCnyOverLimit,
   maxApiPayableForChannel,
   onlineOrderPrincipal,
@@ -42,7 +43,14 @@ import { checkRateLimit, checkRequestSize, getRequestSourceKey, getUserRateLimit
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { assertUserBusinessAllowed, isAccountRestrictionError } from "@/lib/users/account-guard";
-import { evaluateOrderRisk, isActiveRiskWhitelistedAdmin, riskResponseMessage, shouldBlockRisk } from "@/lib/risk/risk-service";
+import {
+  buildRiskBlockPayload,
+  evaluateOrderRisk,
+  isActiveRiskWhitelistedAdmin,
+  riskResponseMessage,
+  shouldBlockRisk,
+} from "@/lib/risk/risk-service";
+import { resolveUserPaymentTrustProfile } from "@/lib/risk/customer-trust-service";
 import { normalizeCouponCode, isValidCouponCodeFormat } from "@/lib/coupons/coupon-service";
 import { notifyTelegramNewOrder } from "@/lib/notifications/telegram";
 
@@ -648,6 +656,30 @@ export async function POST(request: Request) {
     let riskOrderAmount: number | null = null;
     let riskPaymentChannel: string = persistedPaymentMethod ?? "balance";
 
+    const isFiatOnlineOrder = isLiuhaoyiPaymentMethod(paymentMethod) && !isUsdtChainOrder;
+    const trustProfile = await resolveUserPaymentTrustProfile(trustedReader, {
+      userId: user.id,
+      isGuest: isGuestAuthUser(user),
+      accountCreatedAt: user.created_at ?? null,
+    });
+
+    if (isFiatOnlineOrder && trustProfile.blockFiatOrder) {
+      return NextResponse.json(
+        {
+          error: "当前账号暂不支持微信/支付宝在线支付，请联系客服解除风控或切换余额 / USDT 支付",
+          code: "ACCOUNT_FIAT_ORDER_BLOCKED",
+          riskBlocked: true,
+          contactSupport: true,
+          isNewAccountRisk: trustProfile.newAccountRestricted,
+          limitCny: trustProfile.singleLimitCny,
+          tierCode: trustProfile.tierCode,
+          tierLabel: trustProfile.tierLabel,
+          nextTierHint: trustProfile.nextTierHint,
+        },
+        { status: 403 }
+      );
+    }
+
     const priceResultForPreflight = resolvedSkuId
       ? await trustedReader.from("product_skus").select("price").eq("id", resolvedSkuId).eq("product_id", productId).eq("status", "active").maybeSingle()
       : await trustedReader.from("products").select("price").eq("id", productId).eq("status", "active").maybeSingle();
@@ -708,8 +740,26 @@ export async function POST(request: Request) {
         : null;
       riskOrderAmount = Number(grossEstimate?.cashierTotalEstimate ?? apiPayableAmount);
 
-      if (!isUsdtChainOrder && isOnlineCnyOverLimit(principalAmount)) {
-        return NextResponse.json({ error: ONLINE_PAYMENT_LIMIT_MESSAGE, code: "ONLINE_PAYMENT_LIMIT_EXCEEDED" }, { status: 400 });
+      const effectiveSingleLimitCny = trustProfile.singleLimitCny;
+      const limitMessage = formatOnlinePaymentLimitMessage(effectiveSingleLimitCny, {
+        isNewAccountRestricted: trustProfile.newAccountRestricted,
+        tierLabel: trustProfile.tierLabel,
+      });
+      if (!isUsdtChainOrder && isOnlineCnyOverLimit(principalAmount, effectiveSingleLimitCny)) {
+        return NextResponse.json(
+          {
+            error: limitMessage,
+            code: "ONLINE_PAYMENT_LIMIT_EXCEEDED",
+            riskBlocked: true,
+            contactSupport: true,
+            isNewAccountRisk: trustProfile.newAccountRestricted,
+            limitCny: effectiveSingleLimitCny,
+            tierCode: trustProfile.tierCode,
+            tierLabel: trustProfile.tierLabel,
+            nextTierHint: trustProfile.nextTierHint,
+          },
+          { status: 400 }
+        );
       }
       if (channel.provider === "snpay") {
         const expectedFeeRate = expectedSiteFeeRateForChannel(channel.code);
@@ -722,10 +772,20 @@ export async function POST(request: Request) {
       }
       if (channel.provider === "liuhaoyi") {
         try {
-          assertLiuhaoyiPaymentAmount(apiPayableAmount);
+          assertLiuhaoyiPaymentAmount(apiPayableAmount, effectiveSingleLimitCny);
         } catch (amountError) {
           return NextResponse.json(
-            { error: getOrderErrorMessage(amountError, ONLINE_PAYMENT_LIMIT_MESSAGE), code: "LIUHAOYI_AMOUNT_LIMIT_EXCEEDED" },
+            {
+              error: getOrderErrorMessage(amountError, limitMessage),
+              code: "LIUHAOYI_AMOUNT_LIMIT_EXCEEDED",
+              riskBlocked: true,
+              contactSupport: true,
+              isNewAccountRisk: trustProfile.newAccountRestricted,
+              limitCny: effectiveSingleLimitCny,
+              tierCode: trustProfile.tierCode,
+              tierLabel: trustProfile.tierLabel,
+              nextTierHint: trustProfile.nextTierHint,
+            },
             { status: 400 }
           );
         }
@@ -735,12 +795,25 @@ export async function POST(request: Request) {
         ...channel,
         minimumAmount: 0.01,
         maximumAmount: !isUsdtChainOrder
-          ? maxApiPayableForChannel(channel.code)
+          ? maxApiPayableForChannel(channel.code, effectiveSingleLimitCny)
           : Math.max(channel.maximumAmount ?? 1000000, capability.maximumAmount ?? 1000000),
       };
       if (!isUsdtChainOrder && (!providerSupportsChannel(capability, channel.code, "CNY")
         || !providerAmountWithinLimits(capability, effectiveChannel, Number(apiPayableAmount)))) {
-        return NextResponse.json({ error: ONLINE_PAYMENT_LIMIT_MESSAGE, code: "PROVIDER_AMOUNT_OR_CHANNEL_UNSUPPORTED" }, { status: 400 });
+        return NextResponse.json(
+          {
+            error: limitMessage,
+            code: "PROVIDER_AMOUNT_OR_CHANNEL_UNSUPPORTED",
+            riskBlocked: true,
+            contactSupport: true,
+            isNewAccountRisk: trustProfile.newAccountRestricted,
+            limitCny: effectiveSingleLimitCny,
+            tierCode: trustProfile.tierCode,
+            tierLabel: trustProfile.tierLabel,
+            nextTierHint: trustProfile.nextTierHint,
+          },
+          { status: 400 }
+        );
       }
     }
 
@@ -750,6 +823,7 @@ export async function POST(request: Request) {
       userId: user.id,
       businessId: clientRequestId,
       requestId: clientRequestId,
+      accountCreatedAt: user.created_at ?? null,
       orderAmount: riskOrderAmount,
       currency: "CNY",
       paymentChannel: riskPaymentChannel,
@@ -757,10 +831,13 @@ export async function POST(request: Request) {
       skuId: resolvedSkuId,
       quantity,
       customerEmail,
+      trustProfile,
       riskContext: {
         has_sku: Boolean(resolvedSkuId),
         has_shipping_address: Boolean(body.shipping_address),
         payment_method: riskPaymentChannel,
+        trust_tier: trustProfile.tierCode,
+        trust_single_limit: trustProfile.singleLimitCny,
       },
     });
 
@@ -769,6 +846,7 @@ export async function POST(request: Request) {
         {
           error: riskResponseMessage(risk),
           code: "ORDER_RISK_BLOCKED",
+          ...buildRiskBlockPayload(risk, trustProfile),
           risk: {
             level: risk.risk_level,
             score: risk.risk_score,
@@ -1177,6 +1255,7 @@ export async function POST(request: Request) {
           userId: user.id,
           clientIp: getPaymentClientIp(request),
           clientDevice: derivePaymentClientDevice(request.headers.get("user-agent")),
+          singleLimitCny: trustProfile.singleLimitCny,
         });
         logOrderPostProcess({ requestId: clientRequestId, stage: "LIUHAOYI_SESSION_COMPLETED", orderId, orderNo: completedOrder.orderNo });
         return buildOrderResponse({

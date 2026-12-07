@@ -1,14 +1,19 @@
 export const ONLINE_CNY_MINIMUM: 0.01;
-export const ONLINE_CNY_MAXIMUM: 500;
-export const ONLINE_CNY_SPLIT_HINT_THRESHOLD: 500;
+export const ONLINE_CNY_MAXIMUM: 1000;
+export const ONLINE_CNY_ADMIN_OVERRIDE_MAXIMUM: 2000;
+export const ONLINE_CNY_SPLIT_HINT_THRESHOLD: 1000;
 export const ALIPAY_INVOICE_SITE_FEE_RATE: 0.05;
 export const WECHAT_SITE_FEE_RATE: 0.015;
 export const EXTERNAL_CASHIER_FEE_RATE: 0.03;
 export const ONLINE_PAYMENT_LIMIT_MESSAGE: string;
+export function formatOnlinePaymentLimitMessage(
+  limitCny?: number,
+  options?: { isNewAccountRestricted?: boolean; tierLabel?: string | null }
+): string;
 export function isOnlineFiatChannel(channelOrMethod: unknown): boolean;
 export function expectedSiteFeeRateForChannel(channelOrMethod: unknown): number;
 export function expectedExternalCashierFeeRateForChannel(channelOrMethod: unknown): number;
-export function maxApiPayableForChannel(channelOrMethod: unknown): number;
+export function maxApiPayableForChannel(channelOrMethod: unknown, limitCny?: number): number;
 export function calculateSiteFeeBreakdown(principal: unknown, siteFeeRate?: number): {
   principal: string;
   siteFee: string;
@@ -17,7 +22,7 @@ export function calculateSiteFeeBreakdown(principal: unknown, siteFeeRate?: numb
   siteFeeCents: bigint;
   apiPayableCents: bigint;
 } | null;
-export function isOnlineCnyOverLimit(value: unknown): boolean;
+export function isOnlineCnyOverLimit(value: unknown, limitCny?: number): boolean;
 export function isOnlineCnyGrossOverLimit(principal: unknown, siteFeeRate?: number, externalFeeRate?: number): boolean;
 export function isStrictPositiveCny(value: unknown): boolean;
 export function onlineOrderPrincipal(price: string | number, quantity: number): string | null;

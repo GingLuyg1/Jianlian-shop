@@ -4,7 +4,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import type { LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowUpRight, Headphones, Info, Wallet, WalletCards, Check, Clock3, Coins, FileText } from "lucide-react";
+import { ArrowUpRight, Headphones, Info, ShieldAlert, Wallet, WalletCards, Check, Clock3, Coins, FileText } from "lucide-react";
 import { toast } from "sonner";
 import PublicLayout from "@/components/layout/PublicLayout";
 import { Button } from "@/components/ui/button";
@@ -56,6 +56,17 @@ import { usePaymentCardTilt } from "@/hooks/use-payment-card-tilt";
 import { createSafeUuid, safeSessionStorageGet, safeSessionStorageSet } from "@/lib/browser/safe-storage";
 import { fetchWithTimeout } from "@/lib/network/fetch-with-timeout";
 import { formatPromptMessageLines } from "@/lib/ui/format-prompt-lines.mjs";
+import type { ClientPaymentLimitProfile } from "@/components/checkout/CheckoutDialogs";
+
+type RechargeRiskDialogState = {
+  kind: "limit_exceeded" | "new_account_risk" | "fiat_blocked" | "risk_blocked";
+  title: string;
+  message: string;
+  limitCny?: number | null;
+  tierLabel?: string | null;
+  nextTierHint?: string | null;
+  isNewAccountRisk?: boolean;
+};
 
 type RechargeListError = {
   message: string;
@@ -113,6 +124,8 @@ export default function AccountRechargeContent() {
   const [dailyRate, setDailyRate] = useState<RechargeRate | null>(null);
   const [rateError, setRateError] = useState<string | null>(null);
   const [amountLimitDialogOpen, setAmountLimitDialogOpen] = useState(false);
+  const [paymentLimitProfile, setPaymentLimitProfile] = useState<ClientPaymentLimitProfile | null>(null);
+  const [rechargeRiskDialog, setRechargeRiskDialog] = useState<RechargeRiskDialogState | null>(null);
   const [historyNowTick, setHistoryNowTick] = useState(0);
   const [historyTab, setHistoryTab] = useState<"recharges" | "balance">("recharges");
   const visibleChannels = paymentChannels.filter((channel) => CHANNEL_PRESENTATION.some((item) => item.code === channel.code));
@@ -142,16 +155,17 @@ export default function AccountRechargeContent() {
   const isFiatOnlineChannel = Boolean(
     selectedChannel && !isUsdtCnyRecharge && selectedChannel.currency === "CNY"
   );
-  const maximumAmount = isFiatOnlineChannel ? ONLINE_CNY_MAXIMUM : selectedChannel?.maximumAmount;
+  const effectiveSingleLimitCny = paymentLimitProfile?.singleLimitCny ?? ONLINE_CNY_MAXIMUM;
+  const maximumAmount = isFiatOnlineChannel ? effectiveSingleLimitCny : selectedChannel?.maximumAmount;
   const externalFeeRate = expectedExternalCashierFeeRateForChannel(selectedChannel?.code);
   const totalFeePercent = Number((((selectedChannel?.feeRate ?? 0) + externalFeeRate) * 100).toFixed(2));
-  const maxPrincipalForCap = String(ONLINE_CNY_MAXIMUM);
+  const maxPrincipalForCap = String(effectiveSingleLimitCny);
   const externalBuyerFee = selectedChannel && !isUsdtCnyRecharge && selectedChannel.currency === "CNY"
     && ["snpay", "liuhaoyi"].includes(selectedChannel.provider) && selectedChannel.providerExternalFeeDisclosure
     ? estimateExternalBuyerFee(amountText, selectedChannel.feeRate, externalFeeRate) : null;
   const channelOverLimit = Boolean(
     isFiatOnlineChannel
-      ? (summary && summary.amount > 0 && isOnlineCnyOverLimit(amountText))
+      ? (summary && summary.amount > 0 && isOnlineCnyOverLimit(amountText, effectiveSingleLimitCny))
       : (summary && typeof maximumAmount === "number" && Number.isFinite(maximumAmount) && summary.payableAmount > maximumAmount)
   );
   // Allow the primary button to explain the limit; createRecharge returns
@@ -270,6 +284,20 @@ export default function AccountRechargeContent() {
   }, []);
 
   useEffect(() => {
+    let active = true;
+    void fetch("/api/account/payment-limit", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload: { profile?: ClientPaymentLimitProfile } | null) => {
+        if (!active || !payload?.profile) return;
+        setPaymentLimitProfile(payload.profile);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [recordIdentity.status, recordIdentity.epoch]);
+
+  useEffect(() => {
     void loadRecords(recordPage);
   }, [loadRecords, recordPage]);
 
@@ -322,7 +350,34 @@ export default function AccountRechargeContent() {
   const createRecharge = async () => {
     if (createRechargeLockRef.current || isSubmitting) return;
     if (!selectedChannel || (!summary && !isUsdtCnyRecharge)) return;
+    if (isFiatOnlineChannel && paymentLimitProfile?.blockFiatRecharge) {
+      setRechargeRiskDialog({
+        kind: "fiat_blocked",
+        title: "当前账号暂不支持法币在线充值",
+        message: "当前账号已开启微信 / 支付宝充值保护，暂不支持在线法币充值。请联系客服核验解除，或切换 USDT 渠道充值（无上限、免手续费）。",
+        limitCny: effectiveSingleLimitCny,
+        tierLabel: paymentLimitProfile.tierLabel,
+        nextTierHint: paymentLimitProfile.nextTierHint,
+        isNewAccountRisk: paymentLimitProfile.newAccountRestricted,
+      });
+      setAmountLimitDialogOpen(true);
+      return;
+    }
     if (channelOverLimit) {
+      const isNewRestricted = Boolean(paymentLimitProfile?.newAccountRestricted);
+      setRechargeRiskDialog({
+        kind: isNewRestricted ? "new_account_risk" : "limit_exceeded",
+        title: isNewRestricted
+          ? `新账号风控保护（单笔上限 ¥${effectiveSingleLimitCny}）`
+          : `单笔充值金额超过 ¥${effectiveSingleLimitCny}`,
+        message: isNewRestricted
+          ? `当前账号处于新号保护期，微信 / 支付宝单笔充值上限为 ¥${effectiveSingleLimitCny}（不含手续费）。请联系客服解除新账号风控，或切换 USDT 渠道充值（无上限、免手续费）。`
+          : `当前账号微信 / 支付宝单笔充值上限为 ¥${effectiveSingleLimitCny}（不含手续费）。请拆笔充值、联系客服提额，或切换 USDT 渠道（无上限、免手续费）。`,
+        limitCny: effectiveSingleLimitCny,
+        tierLabel: paymentLimitProfile?.tierLabel ?? null,
+        nextTierHint: paymentLimitProfile?.nextTierHint ?? null,
+        isNewAccountRisk: isNewRestricted,
+      });
       setAmountLimitDialogOpen(true);
       return;
     }
@@ -352,10 +407,66 @@ export default function AccountRechargeContent() {
         return;
       }
       const result = (await response.json().catch(() => null)) as
-        | { error?: string; rechargeNo?: string; paymentType?: string; paymentUrl?: string; submitForm?: PaymentSubmitForm }
+        | {
+            error?: string;
+            code?: string;
+            rechargeNo?: string;
+            paymentType?: string;
+            paymentUrl?: string;
+            submitForm?: PaymentSubmitForm;
+            riskBlocked?: boolean;
+            isNewAccountRisk?: boolean;
+            limitCny?: number | null;
+            tierLabel?: string | null;
+            nextTierHint?: string | null;
+          }
         | null;
 
-      if (!response.ok) throw new Error(result?.error ?? "充值下单失败，请稍后重试");
+      if (!response.ok) {
+        const riskCodes = new Set([
+          "RECHARGE_RISK_BLOCKED",
+          "ACCOUNT_FIAT_RECHARGE_BLOCKED",
+          "ONLINE_PAYMENT_LIMIT_EXCEEDED",
+          "LIUHAOYI_AMOUNT_LIMIT_EXCEEDED",
+          "PROVIDER_AMOUNT_OR_CHANNEL_UNSUPPORTED",
+        ]);
+        if (result?.riskBlocked || (result?.code && riskCodes.has(result.code))) {
+          const isNewRisk = Boolean(result?.isNewAccountRisk ?? paymentLimitProfile?.newAccountRestricted);
+          const resolvedLimit =
+            typeof result?.limitCny === "number" && Number.isFinite(result.limitCny)
+              ? result.limitCny
+              : effectiveSingleLimitCny;
+          const isFiatBlocked = result?.code === "ACCOUNT_FIAT_RECHARGE_BLOCKED";
+          const isLimitCode =
+            result?.code === "ONLINE_PAYMENT_LIMIT_EXCEEDED" ||
+            result?.code === "LIUHAOYI_AMOUNT_LIMIT_EXCEEDED" ||
+            result?.code === "PROVIDER_AMOUNT_OR_CHANNEL_UNSUPPORTED";
+          setRechargeRiskDialog({
+            kind: isFiatBlocked
+              ? "fiat_blocked"
+              : isNewRisk
+                ? "new_account_risk"
+                : isLimitCode
+                  ? "limit_exceeded"
+                  : "risk_blocked",
+            title: isFiatBlocked
+              ? "当前账号暂不支持法币在线充值"
+              : isNewRisk
+                ? "触发新账号风控保护"
+                : isLimitCode
+                  ? `单笔充值金额超过 ¥${resolvedLimit}`
+                  : "已触发安全风控保护",
+            message: result?.error ?? "当前充值触发安全风控保护，请联系客服处理或切换 USDT 渠道充值。",
+            limitCny: resolvedLimit,
+            tierLabel: result?.tierLabel ?? paymentLimitProfile?.tierLabel ?? null,
+            nextTierHint: result?.nextTierHint ?? paymentLimitProfile?.nextTierHint ?? null,
+            isNewAccountRisk: isNewRisk,
+          });
+          setAmountLimitDialogOpen(true);
+          return;
+        }
+        throw new Error(result?.error ?? "充值下单失败，请稍后重试");
+      }
 
       if (result?.rechargeNo) {
         if (returnTo) {
@@ -486,9 +597,18 @@ export default function AccountRechargeContent() {
               </div>
 
               <div className={cn("order-3 mt-8 flex flex-col border-t border-border/70 pt-6 md:mt-auto md:pt-8", isMobile && "!mt-5 !pt-4")}>
-                <label className="mb-1.5 block text-sm font-medium">
-                  <span className="text-red-500">*</span>充值金额
-                </label>
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                  <label className="block text-sm font-medium">
+                    <span className="text-red-500">*</span>充值金额
+                  </label>
+                  {isFiatOnlineChannel && paymentLimitProfile ? (
+                    <span className="text-[11px] text-slate-500">
+                      {paymentLimitProfile.blockFiatRecharge
+                        ? "当前账号暂不支持法币在线充值"
+                        : `${paymentLimitProfile.tierLabel} · 单笔上限 ¥${effectiveSingleLimitCny}`}
+                    </span>
+                  ) : null}
+                </div>
                 <div className="relative">
                   <span className="pointer-events-none absolute left-4 top-1/2 z-20 -translate-y-1/2 text-sm font-semibold text-muted-foreground">
                     {amountSymbol}
@@ -515,10 +635,24 @@ export default function AccountRechargeContent() {
                   <button
                     type="button"
                     className="mt-2 text-left text-xs leading-5 text-red-600 underline-offset-2 hover:underline"
-                    onClick={() => setAmountLimitDialogOpen(true)}
+                    onClick={() => {
+                      const isNewRestricted = Boolean(paymentLimitProfile?.newAccountRestricted);
+                      setRechargeRiskDialog({
+                        kind: isNewRestricted ? "new_account_risk" : "limit_exceeded",
+                        title: isNewRestricted
+                          ? `新账号风控保护（单笔上限 ¥${effectiveSingleLimitCny}）`
+                          : `单笔充值金额超过 ¥${effectiveSingleLimitCny}`,
+                        message: `当前账号微信 / 支付宝单笔充值上限为 ¥${effectiveSingleLimitCny}（不含手续费）。请拆笔充值、联系客服解除新账号风控或申请提额，也可切换 USDT 渠道（无上限、免手续费）。`,
+                        limitCny: effectiveSingleLimitCny,
+                        tierLabel: paymentLimitProfile?.tierLabel ?? null,
+                        nextTierHint: paymentLimitProfile?.nextTierHint ?? null,
+                        isNewAccountRisk: isNewRestricted,
+                      });
+                      setAmountLimitDialogOpen(true);
+                    }}
                   >
-                    <span className="block">单笔充值金额上限为 ¥1000（不含手续费）</span>
-                    <span className="block">请拆笔充值、降低金额或切换 USDT 渠道</span>
+                    <span className="block">当前单笔充值金额上限为 ¥{effectiveSingleLimitCny}（不含手续费）</span>
+                    <span className="block">请拆笔充值、联系客服提额或切换 USDT 渠道</span>
                   </button>
                 ) : null}
 
@@ -585,18 +719,85 @@ export default function AccountRechargeContent() {
         </div>
       </div>
       <Dialog open={amountLimitDialogOpen} onOpenChange={setAmountLimitDialogOpen}>
-        <DialogContent>
+        <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>单笔支付金额超过 ¥1000</DialogTitle>
+            <DialogTitle className="flex items-center gap-2 text-base font-bold text-slate-900">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+                <ShieldAlert className="h-4 w-4" />
+              </span>
+              <span>{rechargeRiskDialog?.title ?? `单笔支付金额超过 ¥${effectiveSingleLimitCny}`}</span>
+            </DialogTitle>
           </DialogHeader>
-          <div className="space-y-1 text-sm leading-6 text-muted-foreground">
-            <p>微信、支付宝单笔充值上限为 ¥1000（不含手续费）</p>
-            <p>请拆笔充值、降低金额，或切换 USDT（无上限、免手续费）</p>
+          {(rechargeRiskDialog?.tierLabel ?? paymentLimitProfile?.tierLabel) ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-amber-50/70 px-3.5 py-2.5 text-xs">
+              <span className="font-medium text-amber-900">
+                当前账户等级：{rechargeRiskDialog?.tierLabel ?? paymentLimitProfile?.tierLabel}
+              </span>
+              <span className="rounded-full bg-white px-2 py-0.5 font-semibold text-amber-800 ring-1 ring-amber-200/80">
+                单笔法币上限 ¥{rechargeRiskDialog?.limitCny ?? effectiveSingleLimitCny}
+              </span>
+            </div>
+          ) : null}
+          <div className="space-y-1.5 text-sm leading-6 text-muted-foreground">
+            {(rechargeRiskDialog?.message ??
+              `微信、支付宝单笔充值上限为 ¥${effectiveSingleLimitCny}（不含手续费）\n请拆笔充值、降低金额，或切换 USDT（无上限、免手续费）`
+            )
+              .split("\n")
+              .filter(Boolean)
+              .map((line, index) => (
+                <p key={index}>{line}</p>
+              ))}
           </div>
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button variant="outline" onClick={() => setAmountLimitDialogOpen(false)}>取消</Button>
-            <Button variant="outline" onClick={() => { setAmountLimitDialogOpen(false); openPublicSupport(); }}>联系客服</Button>
-            <Button onClick={() => { setAmountText(isFiatOnlineChannel ? maxPrincipalForCap : String(maximumAmount ?? 1000)); clientRequestIdRef.current = null; setAmountLimitDialogOpen(false); }}>改为上限金额</Button>
+          {(rechargeRiskDialog?.nextTierHint ?? paymentLimitProfile?.nextTierHint) ? (
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50 px-3.5 py-2.5 text-xs leading-5 text-slate-600">
+              <span className="font-semibold text-slate-800">提额与解除说明：</span>
+              {rechargeRiskDialog?.nextTierHint ?? paymentLimitProfile?.nextTierHint}
+            </div>
+          ) : null}
+          <div className="flex flex-col gap-2 pt-1">
+            <Button
+              className="w-full rounded-xl font-semibold"
+              onClick={() => {
+                setAmountLimitDialogOpen(false);
+                openPublicSupport();
+              }}
+            >
+              <Headphones className="mr-1.5 h-4 w-4" />
+              {(rechargeRiskDialog?.isNewAccountRisk ?? paymentLimitProfile?.newAccountRestricted)
+                ? "联系客服解除新账号风控"
+                : "联系客服解除风控 / 提额"}
+            </Button>
+            <div className="flex flex-wrap justify-end gap-2">
+              {paymentChannels.some((ch) => (ch.code === "usdt_bep20" || ch.code === "usdt_trc20") && ch.enabled) ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    const usdtChannel = paymentChannels.find(
+                      (ch) => (ch.code === "usdt_bep20" || ch.code === "usdt_trc20") && ch.enabled
+                    );
+                    if (usdtChannel) selectChannel(usdtChannel.code);
+                    setAmountLimitDialogOpen(false);
+                  }}
+                >
+                  切换 USDT（无上限）
+                </Button>
+              ) : null}
+              {rechargeRiskDialog?.kind !== "fiat_blocked" && rechargeRiskDialog?.kind !== "risk_blocked" ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setAmountText(isFiatOnlineChannel ? maxPrincipalForCap : String(maximumAmount ?? effectiveSingleLimitCny));
+                    clientRequestIdRef.current = null;
+                    setAmountLimitDialogOpen(false);
+                  }}
+                >
+                  改为上限 ¥{effectiveSingleLimitCny}
+                </Button>
+              ) : null}
+              <Button variant="ghost" size="sm" onClick={() => setAmountLimitDialogOpen(false)}>取消</Button>
+            </div>
           </div>
         </DialogContent>
       </Dialog>

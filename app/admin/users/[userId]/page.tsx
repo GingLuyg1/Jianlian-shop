@@ -4,23 +4,65 @@ import { businessTypeLabel, directionLabel, statusLabel, detailLabel } from '@/l
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { Copy, CreditCard, RefreshCw, ScrollText, ShieldAlert, ShoppingBag, WalletCards } from "lucide-react";
+import { Copy, CreditCard, RefreshCw, RotateCcw, Save, ScrollText, ShieldAlert, ShieldCheck, ShoppingBag, WalletCards } from "lucide-react";
+import { toast } from "sonner";
 
 import AdminEmptyState from "@/components/admin/AdminEmptyState";
 import AdminErrorState from "@/components/admin/AdminErrorState";
 import AdminPageShell from "@/components/admin/AdminPageShell";
 import AdminTableSkeleton from "@/components/admin/AdminTableSkeleton";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { AdminDetailBackLink, AdminRelatedLink, AdminTimeline } from "@/components/admin/v2/AdminDetail";
 import { AdminInfoGrid, AdminInfoItem } from "@/components/admin/v2/AdminInfoGrid";
-import AdminReadOnlyBadge from "@/components/admin/v2/AdminReadOnlyBadge";
 import AdminSection from "@/components/admin/v2/AdminSection";
 import AdminStatusBadge, { type AdminStatusTone } from "@/components/admin/v2/AdminStatusBadge";
 import v2Styles from "@/components/admin/v2/AdminV2.module.css";
 import { copyAdminText } from "@/lib/admin/clipboard";
+import {
+  TRUST_ADMIN_CUSTOM_MAX_CNY,
+  TRUST_ADMIN_CUSTOM_MIN_CNY,
+  TRUST_TIER_PRESET_LIMITS,
+} from "@/lib/risk/customer-trust-policy.mjs";
 import { cn } from "@/lib/utils";
 
 type Row = Record<string, unknown>;
+type PaymentTrustProfile = {
+  tierCode: string;
+  tierLabel: string;
+  singleLimitCny: number;
+  hourlyLimitCny: number;
+  weeklyLimitCny: number;
+  newAccount24hLimitCny: number | null;
+  isGuest: boolean;
+  isNewAccount: boolean;
+  newAccountRestricted: boolean;
+  bypassNewAccountRisk: boolean;
+  blockFiatRecharge: boolean;
+  blockFiatOrder: boolean;
+  customSingleLimitCny: number | null;
+  qualifyingOrderCount: number;
+  cumulativePaidCny: number;
+  paidRechargeCount: number;
+  paidRechargeCny: number;
+  accountAgeHours: number | null;
+  riskStatus: string;
+  recentRefundCount30d: number;
+  recentHighRiskCount7d: number;
+  downgradedReason: string | null;
+  nextTierHint: string;
+  override: {
+    bypassNewAccountRisk: boolean;
+    blockFiatRecharge: boolean;
+    blockFiatOrder: boolean;
+    customSingleLimitCny: number | null;
+    note: string;
+    updatedAt: string | null;
+    updatedByEmail: string | null;
+    updatedById: string | null;
+  };
+};
+
 type UserDetail = {
   profile: {
     id: string;
@@ -37,6 +79,7 @@ type UserDetail = {
     updatedAt: string | null;
     lastLoginAt: string | null;
   };
+  paymentTrustProfile?: PaymentTrustProfile | null;
   summary: {
     balance: number;
     totalRecharge: number;
@@ -69,6 +112,12 @@ const RISK_RULE_LABELS: Record<string, string> = {
   RECHARGE_BURST: "短时间频繁充值",
   IP_MULTI_ACCOUNT_BURST: "同 IP 多账号高频交易",
   AML_AMOUNT_THRESHOLD: "短期交易额触发风控阈值",
+  AML_FIAT_STRUCTURING_BURST: "短时高频法币拆单 / 1小时超限",
+  AML_FIAT_NEW_ACCOUNT_DAILY_LIMIT: "新号 24 小时法币累计超限",
+  AML_FIAT_WEEKLY_CUMULATIVE_LIMIT: "7 天法币累计金额超限",
+  AML_FIAT_SHARED_IP_MULTI_ACCOUNT: "同 IP 24 小时多账号法币支付",
+  AML_FIAT_UNPAID_BURST: "短时间频繁拉起未付会话",
+  AML_FIAT_GLOBAL_SURGE: "全站法币下单突增限流",
 };
 
 export default function AdminUserDetailPage() {
@@ -76,6 +125,25 @@ export default function AdminUserDetailPage() {
   const [detail, setDetail] = useState<UserDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [bypassNewAccountRisk, setBypassNewAccountRisk] = useState(false);
+  const [blockFiatRecharge, setBlockFiatRecharge] = useState(false);
+  const [blockFiatOrder, setBlockFiatOrder] = useState(false);
+  const [customSingleLimitText, setCustomSingleLimitText] = useState("");
+  const [riskPolicyNote, setRiskPolicyNote] = useState("");
+  const [savingRiskPolicy, setSavingRiskPolicy] = useState(false);
+
+  const syncRiskPolicyForm = useCallback((trust: PaymentTrustProfile | null | undefined) => {
+    const ov = trust?.override;
+    setBypassNewAccountRisk(Boolean(ov?.bypassNewAccountRisk));
+    setBlockFiatRecharge(Boolean(ov?.blockFiatRecharge));
+    setBlockFiatOrder(Boolean(ov?.blockFiatOrder));
+    setCustomSingleLimitText(
+      typeof ov?.customSingleLimitCny === "number" && Number.isFinite(ov.customSingleLimitCny)
+        ? String(ov.customSingleLimitCny)
+        : ""
+    );
+    setRiskPolicyNote(ov?.note ?? "");
+  }, []);
 
   const loadDetail = useCallback(async () => {
     setLoading(true);
@@ -84,18 +152,77 @@ export default function AdminUserDetailPage() {
       const response = await fetch(`/api/admin/users/${userId}`, { cache: "no-store" });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || "用户详情加载失败。");
-      setDetail(payload as UserDetail);
+      const nextDetail = payload as UserDetail;
+      setDetail(nextDetail);
+      syncRiskPolicyForm(nextDetail.paymentTrustProfile);
     } catch (loadError) {
       setDetail(null);
       setError(loadError instanceof Error ? loadError.message : "用户详情加载失败。");
     } finally {
       setLoading(false);
     }
-  }, [userId]);
+  }, [syncRiskPolicyForm, userId]);
 
   useEffect(() => {
     void loadDetail();
   }, [loadDetail]);
+
+  const handleSavePaymentRisk = async (resetToDefault = false) => {
+    if (savingRiskPolicy) return;
+    let parsedCustomLimit: number | null = null;
+    if (!resetToDefault && customSingleLimitText.trim()) {
+      const num = Number(customSingleLimitText.trim());
+      if (!Number.isFinite(num) || num < TRUST_ADMIN_CUSTOM_MIN_CNY || num > TRUST_ADMIN_CUSTOM_MAX_CNY) {
+        toast.error(`单笔法币限额需在 ¥${TRUST_ADMIN_CUSTOM_MIN_CNY} 到 ¥${TRUST_ADMIN_CUSTOM_MAX_CNY} 之间`);
+        return;
+      }
+      parsedCustomLimit = Math.round(num);
+    }
+    setSavingRiskPolicy(true);
+    try {
+      const response = await fetch(`/api/admin/users/${userId}/payment-risk`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          resetToDefault
+            ? {
+                bypassNewAccountRisk: false,
+                blockFiatRecharge: false,
+                blockFiatOrder: false,
+                customSingleLimitCny: null,
+                note: "",
+              }
+            : {
+                bypassNewAccountRisk,
+                blockFiatRecharge,
+                blockFiatOrder,
+                customSingleLimitCny: parsedCustomLimit,
+                note: riskPolicyNote.trim(),
+              }
+        ),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        paymentTrustProfile?: PaymentTrustProfile;
+      };
+      if (!response.ok || !payload.ok) {
+        throw new Error(payload.error || "保存账户支付风控策略失败");
+      }
+      if (payload.paymentTrustProfile) {
+        setDetail((current) =>
+          current ? { ...current, paymentTrustProfile: payload.paymentTrustProfile } : current
+        );
+        syncRiskPolicyForm(payload.paymentTrustProfile);
+      }
+      toast.success(resetToDefault ? "已恢复自动信用风控策略" : "账户支付与充值风控策略已生效");
+      void loadDetail();
+    } catch (saveError) {
+      toast.error(saveError instanceof Error ? saveError.message : "保存账户支付风控策略失败");
+    } finally {
+      setSavingRiskPolicy(false);
+    }
+  };
 
   const profile = detail?.profile;
   const searchKey = profile?.email || userId;
@@ -114,15 +241,12 @@ export default function AdminUserDetailPage() {
   return (
     <AdminPageShell
       title="用户详情"
-      description="查看用户联系邮箱、消费与余额汇总、关联业务直达及风控/审计记录。"
+      description="查看用户资料、消费汇总、管理账户充值与支付风控策略及后台审计历史。"
       actions={(
-        <>
-          <AdminReadOnlyBadge />
-          <Button className={v2Styles.control} variant="outline" onClick={() => void loadDetail()} disabled={loading}>
-            <RefreshCw className={cn("mr-2 h-4 w-4", loading && "animate-spin")} />
-            {loading ? "刷新中..." : "刷新"}
-          </Button>
-        </>
+        <Button className={v2Styles.control} variant="outline" onClick={() => void loadDetail()} disabled={loading}>
+          <RefreshCw className={cn("mr-2 h-4 w-4", loading && "animate-spin")} />
+          {loading ? "刷新中..." : "刷新"}
+        </Button>
       )}
     >
       <div className="mb-3 shrink-0">
@@ -165,6 +289,220 @@ export default function AdminUserDetailPage() {
                 <AdminInfoItem label="累计充值" value={money(detail.summary.totalRecharge)} className="tabular-nums" />
               </AdminInfoGrid>
             </AdminSection>
+
+            {detail.paymentTrustProfile ? (
+              <AdminSection
+                title="账户支付与充值风控管理"
+                description="自动阶梯：游客/新号(<24h) ¥300 → 满24h ¥500 → 3单且实付¥200 升 ¥800 → 5单且实付¥600 升 ¥1000（≥¥20算有效单）"
+                action={(
+                  <div className="flex flex-wrap items-center gap-2">
+                    <AdminStatusBadge tone={trustTierTone(detail.paymentTrustProfile.tierCode)}>
+                      {detail.paymentTrustProfile.tierLabel}
+                    </AdminStatusBadge>
+                    <AdminStatusBadge tone="info">
+                      当前单笔上限 ¥{detail.paymentTrustProfile.singleLimitCny}
+                    </AdminStatusBadge>
+                  </div>
+                )}
+              >
+                <div className="space-y-4 px-4 pb-5 sm:px-5">
+                  <div className="grid gap-3 rounded-xl border border-slate-200/80 bg-slate-50/80 p-3.5 text-xs sm:grid-cols-2 lg:grid-cols-4">
+                    <div>
+                      <div className="text-slate-500">有效已付订单（≥¥20）</div>
+                      <div className="mt-1 text-sm font-semibold text-slate-900 tabular-nums">
+                        {detail.paymentTrustProfile.qualifyingOrderCount} 笔 · 实付 ¥{detail.paymentTrustProfile.cumulativePaidCny.toFixed(2)}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-slate-500">账号注册时长</div>
+                      <div className="mt-1 text-sm font-semibold text-slate-900 tabular-nums">
+                        {formatAccountAge(detail.paymentTrustProfile.accountAgeHours)}
+                        {detail.paymentTrustProfile.newAccountRestricted ? (
+                          <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">新号保护中</span>
+                        ) : null}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-slate-500">动态风控额度（1小时 / 7天）</div>
+                      <div className="mt-1 text-sm font-semibold text-slate-900 tabular-nums">
+                        ¥{detail.paymentTrustProfile.hourlyLimitCny} / ¥{detail.paymentTrustProfile.weeklyLimitCny}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-slate-500">近30天退款 / 近7天高危拦截</div>
+                      <div className={cn(
+                        "mt-1 text-sm font-semibold tabular-nums",
+                        detail.paymentTrustProfile.recentRefundCount30d > 0 || detail.paymentTrustProfile.recentHighRiskCount7d > 0
+                          ? "text-red-600"
+                          : "text-emerald-700"
+                      )}>
+                        {detail.paymentTrustProfile.recentRefundCount30d} 笔 / {detail.paymentTrustProfile.recentHighRiskCount7d} 次
+                      </div>
+                    </div>
+                  </div>
+
+                  {detail.paymentTrustProfile.downgradedReason ? (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+                      <span className="font-semibold">当前触发自动降级保护：</span>
+                      {detail.paymentTrustProfile.downgradedReason}（勾选下方「解除新账号风控」可人工核验放行）
+                    </div>
+                  ) : null}
+
+                  <div className="grid gap-3 md:grid-cols-3">
+                    <label className={cn(
+                      "flex cursor-pointer items-start gap-2.5 rounded-xl border p-3.5 transition-colors",
+                      bypassNewAccountRisk ? "border-emerald-300 bg-emerald-50/70" : "border-slate-200 bg-white hover:border-slate-300"
+                    )}>
+                      <input
+                        type="checkbox"
+                        checked={bypassNewAccountRisk}
+                        onChange={(event) => setBypassNewAccountRisk(event.target.checked)}
+                        className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-600"
+                      />
+                      <span className="min-w-0">
+                        <span className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+                          <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                          解除新账号风控
+                        </span>
+                        <span className="mt-1 block text-xs leading-5 text-slate-500">
+                          客服核验本人后开启：立即跳过 24 小时新号限制与降级观察，按基础/专属额度放行。
+                        </span>
+                      </span>
+                    </label>
+
+                    <label className={cn(
+                      "flex cursor-pointer items-start gap-2.5 rounded-xl border p-3.5 transition-colors",
+                      blockFiatRecharge ? "border-red-300 bg-red-50/70" : "border-slate-200 bg-white hover:border-slate-300"
+                    )}>
+                      <input
+                        type="checkbox"
+                        checked={blockFiatRecharge}
+                        onChange={(event) => setBlockFiatRecharge(event.target.checked)}
+                        className="mt-0.5 h-4 w-4 shrink-0 accent-red-600"
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-sm font-semibold text-slate-900">禁止在线法币充值</span>
+                        <span className="mt-1 block text-xs leading-5 text-slate-500">
+                          阻止微信 / 支付宝充值余额，仅保留 USDT 渠道，防止异常代充或套现风险。
+                        </span>
+                      </span>
+                    </label>
+
+                    <label className={cn(
+                      "flex cursor-pointer items-start gap-2.5 rounded-xl border p-3.5 transition-colors",
+                      blockFiatOrder ? "border-red-300 bg-red-50/70" : "border-slate-200 bg-white hover:border-slate-300"
+                    )}>
+                      <input
+                        type="checkbox"
+                        checked={blockFiatOrder}
+                        onChange={(event) => setBlockFiatOrder(event.target.checked)}
+                        className="mt-0.5 h-4 w-4 shrink-0 accent-red-600"
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-sm font-semibold text-slate-900">禁止在线法币下单</span>
+                        <span className="mt-1 block text-xs leading-5 text-slate-500">
+                          阻止微信 / 支付宝直接下单，商品详情页将弹窗提示联系客服或改用余额 / USDT。
+                        </span>
+                      </span>
+                    </label>
+                  </div>
+
+                  <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        单笔法币限额覆盖（留空则按信用等级自动计算）
+                      </label>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setCustomSingleLimitText("")}
+                          className={cn(
+                            "rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors",
+                            customSingleLimitText === ""
+                              ? "border-orange-400 bg-orange-50 text-orange-800"
+                              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                          )}
+                        >
+                          自动阶梯
+                        </button>
+                        {TRUST_TIER_PRESET_LIMITS.map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setCustomSingleLimitText(String(preset))}
+                            className={cn(
+                              "rounded-lg border px-2.5 py-1 text-xs font-medium tabular-nums transition-colors",
+                              customSingleLimitText === String(preset)
+                                ? "border-orange-400 bg-orange-50 text-orange-800"
+                                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                            )}
+                          >
+                            ¥{preset}
+                          </button>
+                        ))}
+                      </div>
+                      <Input
+                        type="number"
+                        min={TRUST_ADMIN_CUSTOM_MIN_CNY}
+                        max={TRUST_ADMIN_CUSTOM_MAX_CNY}
+                        step={10}
+                        value={customSingleLimitText}
+                        onChange={(event) => setCustomSingleLimitText(event.target.value)}
+                        placeholder={`自定义金额（¥${TRUST_ADMIN_CUSTOM_MIN_CNY} - ¥${TRUST_ADMIN_CUSTOM_MAX_CNY}，留空自动）`}
+                        className="h-9"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        风控策略备注（记录到后台审计日志）
+                      </label>
+                      <Input
+                        value={riskPolicyNote}
+                        maxLength={300}
+                        onChange={(event) => setRiskPolicyNote(event.target.value)}
+                        placeholder="如：客服微信核验本人放行新号风控 / 限制高风险账号法币充值"
+                        className="h-9"
+                      />
+                      {detail.paymentTrustProfile.override.updatedAt ? (
+                        <p className="text-[11px] text-slate-500">
+                          上次修改：{formatDate(detail.paymentTrustProfile.override.updatedAt)}
+                          {detail.paymentTrustProfile.override.updatedByEmail
+                            ? ` · ${detail.paymentTrustProfile.override.updatedByEmail}`
+                            : ""}
+                        </p>
+                      ) : (
+                        <p className="text-[11px] text-slate-400">
+                          当前使用系统默认自动信用风控规则，保存后立即对下单与充值生效。
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={savingRiskPolicy}
+                      onClick={() => void handleSavePaymentRisk(true)}
+                    >
+                      <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+                      恢复默认自动策略
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={savingRiskPolicy}
+                      onClick={() => void handleSavePaymentRisk(false)}
+                    >
+                      <Save className="mr-1.5 h-3.5 w-3.5" />
+                      {savingRiskPolicy ? "保存中..." : "保存支付与充值风控策略"}
+                    </Button>
+                  </div>
+                </div>
+              </AdminSection>
+            ) : null}
 
             <div className="min-w-0 space-y-4">
               <div className="min-w-0 space-y-4">
@@ -485,4 +823,19 @@ function riskTone(status: string): AdminStatusTone {
   if (status === "watch") return "warning";
   if (status === "high_risk" || status === "blocked") return "danger";
   return "neutral";
+}
+
+function trustTierTone(tierCode: string): AdminStatusTone {
+  if (tierCode === "l2_vip" || tierCode === "admin_override") return "success";
+  if (tierCode === "l1_trusted" || tierCode === "l0_base") return "info";
+  if (tierCode === "new_account" || tierCode === "guest") return "warning";
+  if (tierCode === "risk_downgraded") return "danger";
+  return "neutral";
+}
+
+function formatAccountAge(hours: number | null) {
+  if (hours === null || !Number.isFinite(hours)) return "未知";
+  if (hours < 1) return `${Math.max(1, Math.round(hours * 60))} 分钟`;
+  if (hours < 48) return `${hours.toFixed(1)} 小时`;
+  return `${(hours / 24).toFixed(1)} 天`;
 }

@@ -21,7 +21,12 @@ import {
 import {
   isOnlineCnyOverLimit,
   isOnlineFiatChannel,
+  ONLINE_CNY_MAXIMUM,
 } from "@/lib/payments/online-payment-policy.mjs";
+import type {
+  CheckoutRiskDialogState,
+  ClientPaymentLimitProfile,
+} from "@/components/checkout/CheckoutDialogs";
 import { useMobileStorefront } from "@/hooks/use-mobile-storefront";
 import { usePublicSettings } from "@/components/settings/SettingsProvider";
 import {
@@ -194,6 +199,8 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
   const [pendingBalanceOrder, setPendingBalanceOrder] = useState<PendingBalanceOrder | null>(null);
   const [balanceDialogOpen, setBalanceDialogOpen] = useState(false);
   const [amountLimitDialogOpen, setAmountLimitDialogOpen] = useState(false);
+  const [paymentLimitProfile, setPaymentLimitProfile] = useState<ClientPaymentLimitProfile | null>(null);
+  const [riskDialogState, setRiskDialogState] = useState<CheckoutRiskDialogState | null>(null);
   const [guestTurnstileEnabled, setGuestTurnstileEnabled] = useState(false);
   const [guestTurnstileSiteKey, setGuestTurnstileSiteKey] = useState("");
   const [guestTurnstileToken, setGuestTurnstileToken] = useState("");
@@ -204,6 +211,21 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
     paymentMethod !== "balance" &&
     guestTurnstileEnabled &&
     Boolean(guestTurnstileSiteKey);
+
+  useEffect(() => {
+    if (!publicAuthReady) return;
+    let active = true;
+    void fetch("/api/account/payment-limit", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload: { profile?: ClientPaymentLimitProfile } | null) => {
+        if (!active || !payload?.profile) return;
+        setPaymentLimitProfile(payload.profile);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [publicAuthReady, authUserId]);
 
   useEffect(() => {
     if (!publicAuthReady || authUserId) return;
@@ -727,8 +749,9 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
   const orderAmount = unitPrice * quantity;
   const effectiveOrderAmount = appliedCoupon ? appliedCoupon.finalAmount : orderAmount;
   const paymentMaximum = selectedPaymentChannel?.maximumAmount;
+  const effectiveFiatSingleLimitCny = paymentLimitProfile?.singleLimitCny ?? ONLINE_CNY_MAXIMUM;
   const paymentOverLimit = isOnlineFiatChannel(paymentMethod)
-    ? isOnlineCnyOverLimit(effectiveOrderAmount)
+    ? isOnlineCnyOverLimit(effectiveOrderAmount, effectiveFiatSingleLimitCny)
     : selectedPaymentChannel?.currency === "CNY"
       && typeof paymentMaximum === "number"
       && Number.isFinite(paymentMaximum)
@@ -937,7 +960,37 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
       return;
     }
 
+    if (isOnlineFiatChannel(paymentMethod) && paymentLimitProfile?.blockFiatOrder) {
+      setRiskDialogState({
+        kind: "fiat_blocked",
+        title: "当前账号暂不支持法币在线支付",
+        message: "当前账号已开启微信 / 支付宝风控保护，暂无法使用在线法币支付。请联系客服核验处理，或切换余额 / USDT 支付。",
+        code: "ACCOUNT_FIAT_ORDER_BLOCKED",
+        limitCny: effectiveFiatSingleLimitCny,
+        tierLabel: paymentLimitProfile.tierLabel,
+        nextTierHint: paymentLimitProfile.nextTierHint,
+        isNewAccountRisk: paymentLimitProfile.newAccountRestricted,
+      });
+      setAmountLimitDialogOpen(true);
+      return;
+    }
+
     if (paymentOverLimit) {
+      const isNewRestricted = Boolean(paymentLimitProfile?.newAccountRestricted);
+      setRiskDialogState({
+        kind: isNewRestricted ? "new_account_risk" : "limit_exceeded",
+        title: isNewRestricted
+          ? `触发新账号风控保护（单笔上限 ¥${effectiveFiatSingleLimitCny}）`
+          : `单笔支付金额超过 ¥${effectiveFiatSingleLimitCny}`,
+        message: isNewRestricted
+          ? `当前为新账号保护期，微信 / 支付宝单笔支付上限为 ¥${effectiveFiatSingleLimitCny}（不含手续费）。如需立即购买大额商品，请联系客服解除新账号风控，或切换余额 / USDT 支付（无上限）。`
+          : `当前账号单笔法币支付上限为 ¥${effectiveFiatSingleLimitCny}（不含手续费）。请拆单支付、联系客服申请提额，或切换余额 / USDT 支付（无上限）。`,
+        code: "ONLINE_PAYMENT_LIMIT_EXCEEDED",
+        limitCny: effectiveFiatSingleLimitCny,
+        tierLabel: paymentLimitProfile?.tierLabel ?? null,
+        nextTierHint: paymentLimitProfile?.nextTierHint ?? null,
+        isNewAccountRisk: isNewRestricted,
+      });
       setAmountLimitDialogOpen(true);
       return;
     }
@@ -1082,6 +1135,13 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
             code?: string;
             request_id?: string;
             warning_code?: string;
+            riskBlocked?: boolean;
+            contactSupport?: boolean;
+            isNewAccountRisk?: boolean;
+            limitCny?: number | null;
+            tierCode?: string | null;
+            tierLabel?: string | null;
+            nextTierHint?: string | null;
             paymentSession?: { paymentType?: string; paymentUrl?: string; submitForm?: PaymentSubmitForm };
           }
         | null;
@@ -1094,6 +1154,50 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
         if (response.status === 401) {
           navigatingOutRef.current = true;
           router.push(`/login?redirect=${encodeURIComponent(currentCheckoutUrl)}`);
+          return;
+        }
+        const riskBlockCodes = new Set([
+          "ORDER_RISK_BLOCKED",
+          "PAYMENT_RISK_BLOCKED",
+          "ACCOUNT_FIAT_ORDER_BLOCKED",
+          "ONLINE_PAYMENT_LIMIT_EXCEEDED",
+          "LIUHAOYI_AMOUNT_LIMIT_EXCEEDED",
+          "PROVIDER_AMOUNT_OR_CHANNEL_UNSUPPORTED",
+        ]);
+        if (!orderNo && (result?.riskBlocked || (result?.code && riskBlockCodes.has(result.code)))) {
+          const isNewRisk = Boolean(result?.isNewAccountRisk ?? paymentLimitProfile?.newAccountRestricted);
+          const resolvedLimit =
+            typeof result?.limitCny === "number" && Number.isFinite(result.limitCny)
+              ? result.limitCny
+              : effectiveFiatSingleLimitCny;
+          const isLimitCode =
+            result?.code === "ONLINE_PAYMENT_LIMIT_EXCEEDED" ||
+            result?.code === "LIUHAOYI_AMOUNT_LIMIT_EXCEEDED" ||
+            result?.code === "PROVIDER_AMOUNT_OR_CHANNEL_UNSUPPORTED";
+          const isFiatBlocked = result?.code === "ACCOUNT_FIAT_ORDER_BLOCKED";
+          setRiskDialogState({
+            kind: isFiatBlocked
+              ? "fiat_blocked"
+              : isNewRisk
+                ? "new_account_risk"
+                : isLimitCode
+                  ? "limit_exceeded"
+                  : "risk_blocked",
+            title: isFiatBlocked
+              ? "当前账号暂不支持法币在线支付"
+              : isNewRisk
+                ? "触发新账号风控保护"
+                : isLimitCode
+                  ? `单笔支付金额超过 ¥${resolvedLimit}`
+                  : "已触发本站安全风控保护",
+            message,
+            code: result?.code ?? null,
+            limitCny: resolvedLimit,
+            tierLabel: result?.tierLabel ?? paymentLimitProfile?.tierLabel ?? null,
+            nextTierHint: result?.nextTierHint ?? paymentLimitProfile?.nextTierHint ?? null,
+            isNewAccountRisk: isNewRisk,
+          });
+          setAmountLimitDialogOpen(true);
           return;
         }
         if (responseClassification.kind === "balance_insufficient_existing_order") {
@@ -1255,6 +1359,10 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
     setBalanceDialogOpen,
     amountLimitDialogOpen,
     setAmountLimitDialogOpen,
+    paymentLimitProfile,
+    effectiveFiatSingleLimitCny,
+    riskDialogState,
+    setRiskDialogState,
     guestTurnstileSiteKey,
     guestTurnstileToken,
     setGuestTurnstileToken,

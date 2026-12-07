@@ -41,6 +41,12 @@ type AdminUserRow = {
   totalSpend?: number; paidOrderCount?: number;
   createdAt: string | null; updatedAt: string | null;
   lastLoginAt: string | null; statusReason: string | null; riskReason: string | null;
+  paymentRiskOverride?: {
+    bypassNewAccountRisk?: boolean;
+    blockFiatRecharge?: boolean;
+    blockFiatOrder?: boolean;
+    customSingleLimitCny?: number | null;
+  } | null;
 };
 type UserListResponse = { users?: AdminUserRow[]; count?: number; schemaReady?: boolean; errors?: Record<string, string>; error?: string };
 
@@ -142,7 +148,7 @@ export default function AdminUsersPage() {
     <AdminPageShell
       variant="v2"
       title="用户管理"
-      description="只读查询用户资料、账户摘要、关联业务、风险记录和后台审计历史。"
+      description="查询用户资料、消费汇总，管理账户充值与支付风控策略及后台审计历史。"
       actions={(
         <div className="flex flex-wrap items-center gap-2">
           <div className={cn(glass.liquidPillGroup, "inline-flex rounded-xl p-1 text-xs")}>
@@ -263,7 +269,29 @@ export default function AdminUsersPage() {
                   </td>
                   <td className="px-2.5 py-2 text-center font-semibold tabular-nums">{money(user.balance)}</td>
                   <td className="px-2.5 py-2 text-center"><StatusBadge value={user.accountStatus} labels={ACCOUNT_LABELS} kind="account" /></td>
-                  <td className="px-2.5 py-2 text-center"><StatusBadge value={user.riskStatus} labels={RISK_LABELS} kind="risk" /></td>
+                  <td className="px-2.5 py-2 text-center">
+                    <div className="flex flex-col items-center gap-1">
+                      <StatusBadge value={user.riskStatus} labels={RISK_LABELS} kind="risk" />
+                      {user.paymentRiskOverride ? (
+                        <div className="flex flex-wrap justify-center gap-1">
+                          {user.paymentRiskOverride.blockFiatRecharge ? (
+                            <span className="rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-medium text-red-700 ring-1 ring-red-200/80">禁法币充</span>
+                          ) : null}
+                          {user.paymentRiskOverride.blockFiatOrder ? (
+                            <span className="rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-medium text-red-700 ring-1 ring-red-200/80">禁法币购</span>
+                          ) : null}
+                          {user.paymentRiskOverride.bypassNewAccountRisk ? (
+                            <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 ring-1 ring-emerald-200/80">信任放行</span>
+                          ) : null}
+                          {typeof user.paymentRiskOverride.customSingleLimitCny === "number" ? (
+                            <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 ring-1 ring-blue-200/80">
+                              限¥{user.paymentRiskOverride.customSingleLimitCny}
+                            </span>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
+                  </td>
                   <td className="whitespace-nowrap px-2.5 py-2 text-center text-xs tabular-nums text-slate-500">{formatDate(user.createdAt)}</td>
                   <td className="sticky right-0 bg-white px-2.5 py-2 text-center whitespace-nowrap shadow-[-6px_0_10px_-6px_rgba(0,0,0,0.08)]"><Button asChild variant="ghost" size="sm" className="min-h-11 sm:min-h-9"><Link href={`/admin/users/${user.id}`}><Eye className="mr-1 h-4 w-4" />查看</Link></Button></td>
                 </tr>

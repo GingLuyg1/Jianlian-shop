@@ -178,7 +178,7 @@ test("SNPay reconciliation accepts alipay_invoice with exact 5% site fee and <= 
     snpayOrderParentReason({ ...session, fee_amount: 0, payable_amount: 100 }, order),
     "order_frozen_context_invalid"
   );
-  // ¥1000 principal with 5% invoice fee (payable 1050) is allowed; principal > ¥1000 fails closed
+  // ¥1000 default cap & ¥2000 admin override cap with 5% invoice fee pass; principal > ¥2000 fails closed
   assert.equal(
     snpayOrderParentReason(
       { ...session, fee_amount: 50, payable_amount: 1050 },
@@ -188,8 +188,15 @@ test("SNPay reconciliation accepts alipay_invoice with exact 5% site fee and <= 
   );
   assert.equal(
     snpayOrderParentReason(
-      { ...session, fee_amount: 50, payable_amount: 1050.01 },
-      { ...order, total_amount: 1000.01 }
+      { ...session, fee_amount: 100, payable_amount: 2100 },
+      { ...order, total_amount: 2000 }
+    ),
+    null
+  );
+  assert.equal(
+    snpayOrderParentReason(
+      { ...session, fee_amount: 100, payable_amount: 2100.01 },
+      { ...order, total_amount: 2000.01 }
     ),
     "order_frozen_context_invalid"
   );

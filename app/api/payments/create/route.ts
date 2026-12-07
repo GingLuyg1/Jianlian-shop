@@ -13,7 +13,9 @@ import {
 } from "@/lib/payments/payment-session-service";
 import { getPaymentClientIp } from "@/lib/payments/request-client-ip";
 import { derivePaymentClientDevice } from "@/lib/payments/request-client-device.mjs";
-import { evaluatePaymentRisk, riskResponseMessage, shouldBlockRisk } from "@/lib/risk/risk-service";
+import { buildRiskBlockPayload, evaluatePaymentRisk, riskResponseMessage, shouldBlockRisk } from "@/lib/risk/risk-service";
+import { resolveUserPaymentTrustProfile } from "@/lib/risk/customer-trust-service";
+import { isOnlineFiatChannel } from "@/lib/payments/online-payment-policy.mjs";
 import { checkRateLimit, checkRequestSize, getBusinessRateLimitKey, getRequestSourceKey, getUserRateLimitKey } from "@/lib/security/rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -78,13 +80,58 @@ export async function POST(request: Request) {
   if (!businessLimit.allowed) return businessLimit.response!;
 
   try {
+    const trustProfile = isOnlineFiatChannel(channel)
+      ? await resolveUserPaymentTrustProfile(context.supabase, {
+          userId: context.user.id,
+          isGuest: isGuestAuthUser(context.user),
+          accountCreatedAt: context.user.created_at ?? null,
+        })
+      : null;
+
+    if (trustProfile) {
+      if (businessType === "order" && trustProfile.blockFiatOrder) {
+        return NextResponse.json(
+          {
+            code: "ACCOUNT_FIAT_ORDER_BLOCKED",
+            error: "当前账号暂不支持微信/支付宝在线支付，请联系客服处理或切换余额 / USDT 支付",
+            riskBlocked: true,
+            contactSupport: true,
+            isNewAccountRisk: trustProfile.newAccountRestricted,
+            limitCny: trustProfile.singleLimitCny,
+            tierCode: trustProfile.tierCode,
+            tierLabel: trustProfile.tierLabel,
+            nextTierHint: trustProfile.nextTierHint,
+          },
+          { status: 403 }
+        );
+      }
+      if ((businessType === "recharge" || businessType === "account_recharge") && trustProfile.blockFiatRecharge) {
+        return NextResponse.json(
+          {
+            code: "ACCOUNT_FIAT_RECHARGE_BLOCKED",
+            error: "当前账号暂不支持微信/支付宝在线充值，请联系客服处理或切换 USDT 渠道",
+            riskBlocked: true,
+            contactSupport: true,
+            isNewAccountRisk: trustProfile.newAccountRestricted,
+            limitCny: trustProfile.singleLimitCny,
+            tierCode: trustProfile.tierCode,
+            tierLabel: trustProfile.tierLabel,
+            nextTierHint: trustProfile.nextTierHint,
+          },
+          { status: 403 }
+        );
+      }
+    }
+
     const risk = await evaluatePaymentRisk({
       supabase: context.supabase,
       request,
       userId: context.user.id,
       businessId: businessNo,
       requestId: `${businessType}:${businessNo}:${channel}`,
+      accountCreatedAt: context.user.created_at ?? null,
       paymentChannel: channel,
+      trustProfile,
       riskContext: { business_type: businessType },
     });
 
@@ -93,6 +140,7 @@ export async function POST(request: Request) {
         {
           code: "PAYMENT_RISK_BLOCKED",
           error: riskResponseMessage(risk),
+          ...buildRiskBlockPayload(risk, trustProfile),
           risk: {
             level: risk.risk_level,
             score: risk.risk_score,
@@ -111,6 +159,7 @@ export async function POST(request: Request) {
       userId: context.user.id,
       clientIp: getPaymentClientIp(request),
       clientDevice: derivePaymentClientDevice(request.headers.get("user-agent")),
+      singleLimitCny: trustProfile?.singleLimitCny ?? null,
       mode: "public",
     });
     return NextResponse.json(session, { status: 201 });
