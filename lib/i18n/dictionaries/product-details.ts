@@ -1,0 +1,649 @@
+/**
+ * Lazy-loaded English translations for flagship Checkout Product Detail views,
+ * Checkout Dialogs, Muse Invite Input, Apple ID, Gemini, Antigravity, ChatGPT,
+ * Grok, Claude, and Gift Card / SIM detail sections.
+ * Loaded ONLY when storefront locale === "en" (0 kB overhead for zh-CN).
+ */
+export const PRODUCT_DETAILS_EN_MAP: Record<string, string> = {
+  // Checkout Dialogs & Muse Input
+  "当前下单协议版本": "Current Order Agreement Version",
+  "请在下单前阅读当前生效的协议版本": "Please review the active agreement terms before placing your order",
+  "订单创建后会保存本次确认的协议版本和内容摘要": "Your confirmed agreement version and summary are saved with the order",
+  "正在读取当前协议版本...": "Loading agreement version...",
+  "当前没有可用协议版本，请联系管理员。": "No active agreement version found. Please contact support.",
+  "单笔支付金额超过 ¥1000": "Single Payment Exceeds ¥1000",
+  "账户余额不足": "Insufficient Account Balance",
+  "本次支付": "Payment Due",
+  "还需充值": "Additional Top-Up Needed",
+  "订单": "Order ",
+  "已保留": " Reserved",
+  "充值返回后将继续使用原订单": "After topping up, checkout will resume with this order",
+  "去充值": "Top Up Now",
+  "当前账户风控等级：": "Account Risk Tier: ",
+  "单笔法币上限 ¥": "Single Fiat Limit ¥",
+  "提额与解除说明：": "Limit Upgrade & Verification Info: ",
+  "联系客服解除风控 / 申请提额": "Contact Support to Verify / Raise Limit",
+  "使用余额支付": "Pay with Balance",
+  "返回商品页": "Back to Product",
+  "Muse 邀请码": "Muse Invite Code",
+  "支持直接粘贴 6 位码": "Paste your 6-character code directly",
+  "请填写完整的 6 位 Muse 邀请码": "Please enter the full 6-character Muse invite code",
+  "下单后将使用您填写的 6 位邀请码自动完成助力，无需提供账号密码。":
+    "Your 6-character invite code is boosted automatically after payment — no password needed.",
+
+  // Shared Detail Labels, Region Tabs & Links
+  "Apple ID 官网": "Apple ID Official Site",
+  "查阅教程": "View Tutorial",
+  "发货模式": "Delivery Mode",
+  "售后说明": "After-Sales Policy",
+  "前往兑换站": "Open Redeem Portal",
+  "商品说明与交付规则": "Specifications & Delivery Rules",
+  "商品详细规格与交付标准": "Product Specifications & Delivery Standards",
+  "兑换站": "Redeem Portal",
+  "使用方法": "How to Use",
+  "自助兑换站": "Self-Redeem Portal",
+  "兑换至您的": "Redeem to your",
+  "售后与注意事项": "After-Sales & Important Notes",
+  "反重力过验证教程": "Antigravity Verification Guide",
+  "第一步：下单购买": "Step 1: Place Your Order",
+  "自动充值，稳定到账": "Auto Top-Up · Stable Delivery",
+  "下单前请先联系客服": "Please contact support before ordering",
+  "适用国家 / 地区": "Supported Regions",
+  "购前必读与避坑提示": "Must-Read Before Buying",
+  "48 小时内人工发货": "Manual Delivery Within 48h",
+  "订阅成功即服务完成：": "Service Completes Upon Activation: ",
+  "Google 年龄验证": "Google Age Verification",
+  "当前套餐": "Current Plan",
+  "适用范围": "Compatibility",
+  "拍前提醒": "Pre-Order Notice",
+  "站内教程": "On-Site Tutorials",
+  "支持登录": "Supported Logins",
+  "账号规格": "Account Specs",
+  "质保服务": "Warranty",
+  "推荐配置": "Recommended Setup",
+  "充值地址": "Redeem URL",
+  "到账说明": "Delivery Info",
+  "自助激活": "Self-Activation",
+  "多端使用": "Multi-Platform",
+  "售后核验": "Post-Delivery Check",
+  "激活网站": "Activation Site",
+  "使用说明": "Usage Guide",
+  "联系在线客服": "Contact Live Support",
+  "按需充值": "Flexible Top-Up",
+  "长期有效": "Never Expires",
+  "适用地区": "Region",
+  "结算面额": "Denominations",
+  "适用服务": "Eligible Services",
+  "卡密特性": "Code Features",
+  "🇪🇺 欧洲主流区": "🇪🇺 Major Europe",
+  "🇪🇺 欧洲精选区": "🇪🇺 Select Europe",
+  "🇪🇺 欧洲主力区": "🇪🇺 Core Europe",
+  "🔥 热门低价订阅区": "🔥 Popular Low-Price Regions",
+  "北欧精选区": "Nordic Regions",
+  "中东热门区": "Middle East",
+  "中国大陆区": "Mainland China",
+  "日本区": "Japan",
+  "英国区": "United Kingdom",
+  "美国区": "United States",
+  "德国区": "Germany",
+  "法国区": "France",
+  "荷兰区": "Netherlands",
+  "波兰区": "Poland",
+  "瑞士区": "Switzerland",
+  "丹麦区": "Denmark",
+  "挪威区": "Norway",
+  "瑞典区": "Sweden",
+  "芬兰区": "Finland",
+  "土耳其区": "Turkey",
+  "加拿大区": "Canada",
+  "西班牙区": "Spain",
+  "意大利区": "Italy",
+  "阿联酋区": "UAE",
+  "新西兰区": "New Zealand",
+  "奥地利区": "Austria",
+  "比利时区": "Belgium",
+  "爱尔兰区": "Ireland",
+  "葡萄牙区": "Portugal",
+  "常见问题（FAQ）": "Frequently Asked Questions (FAQ)",
+  "❓ 常见问题 FAQ": "❓ Frequently Asked Questions",
+
+  // Gemini iOS Official Details
+  "轻享日常": "Everyday Starter",
+  "适合高频日常问答、写作润色、学习辅助与基础多模态体验，高性价比入门正价订阅。":
+    "Great for daily Q&A, writing polish, study help & core multimodal use — cost-effective official plan.",
+  "个人日常办公与轻中度使用者": "Daily personal productivity & light-to-moderate users",
+  "主力进阶": "Mainstream Pro",
+  "官方主力 Pro 订阅档位，适合长上下文阅读、深度研究、代码辅助与办公效率提升。":
+    "Official Pro tier for long-context reading, deep research, coding & everyday productivity.",
+  "高频办公、内容创作与开发者": "Frequent office work, creators & developers",
+  "旗舰高配": "Flagship Ultra X5",
+  "高配 Ultra X5 档位，提供更高额度的旗舰模型与多模态能力，应对高强度任务更从容。":
+    "High-quota Ultra X5 tier with expanded flagship model & multimodal limits for heavy workloads.",
+  "重度 AI 生产力用户与专业创作者": "Heavy AI power users & professional creators",
+  "顶配天花板": "Max Quota Ultra X20",
+  "顶配 Ultra X20 超大额度档位，满足全天候高并发、重度科研与极高强度多模态推理需求。":
+    "Maximum-quota Ultra X20 plan built for all-day intensive research, coding & multimodal reasoning.",
+  "核心研发、工作室与重度高频用户": "Core R&D teams, studios & intensive power users",
+  "走正规 Apple iOS 正价订阅渠道充值，非黑卡、非漏洞低价区，账号更稳、风控更低。":
+    "Billed through official full-price Apple iOS channels — no stolen cards or exploit regions for maximum stability.",
+  "30 天质保保障": "30-Day Warranty",
+  "充值成功后提供 30 天质保，质保期内若出现非个人违规导致的掉订阅，按剩余天数退赔或补足。":
+    "Full 30-day warranty after activation. Non-user-fault subscription drops are refunded prorated or restored.",
+  "人工专员按订单顺序排期处理，48 小时内完成充值发货并在订单页更新结果。":
+    "Specialists fulfill orders in queue within 48 hours and update delivery status directly on your order page.",
+  "本商品无第三方自助兑换站，下单后由客服一对一核对并协助完成，避免自助操作填错资料。":
+    "No third-party self-redeem portal. Support verifies details 1-on-1 after checkout to prevent submission errors.",
+  "直接开通至您个人 Google / Gemini 账号，非共享拼车号，对话记录与隐私完全独立。":
+    "Activated directly on your personal Google / Gemini account — never shared, with completely private chat history.",
+  "全端同步通用": "Works Across All Devices",
+  "iOS 正价渠道生效后，网页端、iOS、Android 登录同一 Google 账号即可同步享受对应权益。":
+    "Once active, enjoy full benefits on Web, iOS & Android with the same Google account.",
+  "人工发货（无第三方兑换站），下单后 48 小时内由人工专员按单顺序完成处理。":
+    "Manual delivery (no third-party portal). Fulfilled in queue within 48 hours.",
+  "30 天完整质保。质保期内如发生非个人违规导致的掉订阅，支持按剩余天数退赔或补齐。":
+    "Full 30-day warranty. Prorated refund or replacement for non-user-fault subscription drops.",
+  "支持个人 Google / Gemini 账号开通或续费；开通后网页端、iOS、Android 通用。":
+    "Supports activation or renewal on personal Google / Gemini accounts across Web, iOS & Android.",
+  "本商品无自助兑换站、非秒到自动发卡；如有紧急使用需求，请先联系在线客服确认当前排单时长。":
+    "Manual fulfillment (not instant auto-code). Contact live support first if you need urgent turnaround.",
+  "第一步：核对档位并下单": "Step 1: Choose Tier & Checkout",
+  "第二步：联系客服对接发货": "Step 2: Contact Support with Order ID",
+  "由于本商品没有第三方自助兑换站，支付后请点击页面「在线客服」出示订单号，按客服指引核对充值所需信息。":
+    "Because there is no third-party portal, open Live Support after payment with your order ID to confirm details.",
+  "第三步：48 小时内人工完成充值": "Step 3: Manual Fulfillment Within 48h",
+  "人工专员通过 iOS 正价渠道按单排期完成订阅充值，处理完毕后及时通知并更新订单状态。":
+    "Our specialist completes official iOS billing in queue and updates your order status once activated.",
+  "第四步：登录核验会员权益": "Step 4: Sign In & Verify Plan",
+  "本商品为 iOS 正价渠道人工发货服务，承诺 48 小时内完成处理，无第三方自助兑换站。":
+    "Fulfilled manually via official iOS billing within 48 hours (no third-party redeem portal).",
+  "30 天质保覆盖渠道侧异常掉订阅；若因账号共享、频繁切换高风险节点、违规使用等个人原因导致 Google 账号受限或封禁，不在质保范围内。":
+    "30-day warranty covers billing-side drops only. Account bans from sharing, abused proxies, or ToS violations are excluded.",
+  "能否使用 Antigravity 等其他衍生工具取决于您自身 Google 账号的风控与地区状态，本商品仅保证所选 Gemini 对应档位订阅生效。":
+    "Access to tools like Antigravity depends on your own Google account's region & risk status; this item guarantees your Gemini plan tier.",
+  "虚拟订阅服务一旦开始充值或开通成功，非商品/渠道原因不支持无理由退换；如遇到账延迟或状态异常，请第一时间联系在线客服排查。":
+    "Digital subscriptions are non-refundable once processing begins except for product/channel issues. Contact support immediately if anything looks off.",
+  "30 天质保": "30-Day Warranty",
+  "通过正规 Apple iOS 正价渠道为您的个人 Google 账号开通": "Activate on your personal Google account via official Apple iOS billing for",
+  "订阅。 全程不经过第三方自助兑换站，下单后由人工专员在": "plan. No third-party relay portal — fulfilled 1-on-1 by our specialist within",
+  "48 小时内": "48 hours",
+  "一对一完成充值发货，并享有": "with a",
+  "30 天完整质保": "full 30-day warranty",
+  "下单后联系在线客服对接发货": "Contact Support After Checkout for Fulfillment",
+  "正价渠道更稳定 · 30 天质保更安心": "Official Billing Stability · 30-Day Warranty",
+  "iOS 正价渠道全系档位说明（当前已选：": "Official iOS Plan Tiers (Selected: ",
+  "推荐人群：": "Best For: ",
+  "售后质保与拍前须知": "Warranty & Buyer Notice",
+
+  // 3-Month Gemini AI Pro CDK Details
+  "第一步：支付获取 CDK 并打开兑换站": "Step 1: Get Your CDK & Open Redeem Portal",
+  "下单支付后系统自动发放兑换 CDK，打开自助": "After payment, copy your auto-delivered CDK and open the self-service",
+  "，在右上角卡密处输入 CDK 并点击验证。": ", enter the CDK in the top-right field, and click Verify.",
+  "第二步：先看「新手必读」配置账号": "Step 2: Follow Beginner Setup Guide First",
+  "点击兑换站右上角「新手必读」，按图文说明完成账号设置后再提交，避免因配置遗漏导致失败。":
+    "Click 'Getting Started' in the top-right of the portal and configure your account first to prevent errors.",
+  "第三步：填入账号信息并提交任务": "Step 3: Submit Account Details",
+  "按「新手必读」教程设置好后，将您自己要订阅的 Gemini（Google）账号输入到「任务」中并点击提交任务。":
+    "After setup, enter your target Google/Gemini account under Tasks and submit.",
+  "第四步：历史任务监控等待完成": "Step 4: Wait 3–8 Minutes for Completion",
+  "提交后请耐心等待 3～8 分钟，系统全自动完成绑卡与订阅，订阅成功后会自动更新历史任务状态。":
+    "Wait 3–8 minutes while the system links billing and activates your plan automatically.",
+  "拍前必读 · 谷歌风控与无质保重要提醒": "Must-Read · Google Risk & No-Warranty Notice",
+  "注意：现在谷歌风控严格，订阅随时可能掉落，能用多久随缘，不质保订阅，介意的请不要下单！":
+    "Notice: Google risk checks are strict and promo subscriptions may drop at any time. No drop warranty — buy only if accepted!",
+  "本服务仅帮您的谷歌账号开通 Google AI Pro 会员权限": "This service only activates Google AI Pro membership",
+  "，能不能使用反重力（Antigravity）取决于您自己的谷歌账户本身。": "; Antigravity access depends on your own Google account status.",
+  "订阅成功的别去关闭支付资料，有概率掉订阅！": "Do NOT close your Google Payments profile after activation — it may cancel your plan! ",
+  "开通成功后请保持现有 Google 支付资料正常开启，切勿自行删除或关闭付款资料。":
+    "Keep your Google Payments profile active after setup; never delete or close it.",
+  "卡图形人机验证直接发售后，过不了其他异常问题请先参考教程：": "Stuck on image CAPTCHA? Open a ticket for refund; for other errors check our guide first: ",
+  "遇到卡图形人机验证请直接联系在线客服/提交工单走售后；": "If stuck on image CAPTCHA, contact live support or open a ticket for after-sales; ",
+  "其他账号环境或地区异常可先查看": "For region or environment issues, check our ",
+  "站内 Gemini 使用与排查教程": "On-Site Gemini Setup & Troubleshooting Guide",
+  "本平台仅提供认证与订阅服务，对后续谷歌官方活动变动与调整不做任何保证与担保。购买成功后请尽快使用！":
+    "We provide verification & subscription activation only and cannot guarantee future Google policy changes. Use promptly!",
+  "自动发 CDK · 自助操作订阅": "Auto CDK · Self-Redeem",
+  "个人账号独立订阅 · 非家庭组 · 含绑卡": "Personal Account · Non-Family · Billing Included",
+  "3～8 分钟自动完成": "Auto-Completed in 3–8 Min",
+  "3个月 Gemini AI Pro 会员代订阅（含订阅绑卡）": "3-Month Gemini AI Pro Self-Redeem CDK (Card Included)",
+  "下单后自动发放 CDK，给自己名下的 Gemini 账号单独订阅 3 个月 Google AI Pro 会员（包含订阅绑卡，非家庭组），全程网站自助提交。":
+    "Auto-delivered CDK to activate a 3-month personal Google AI Pro plan (card included, non-family) via self-redeem portal.",
+  "查看 Gemini 教程": "View Gemini Guide",
+  "遇到售后联系客服": "Contact Support",
+  "操作流程（3～8 分钟自动订阅完成）": "Setup Flow (3–8 Min Auto Activation)",
+  "售后政策与异常说明": "Warranty & Troubleshooting Policy",
+  "仅提供认证与订阅服务，后续因谷歌风控或官方活动政策变动导致的掉订阅不做担保，请购买后尽快使用。":
+    "Activation service only; drops caused by Google risk checks or policy changes are not covered. Use promptly.",
+  "重要保号提醒：": "Important Retention Tip: ",
+  "订阅成功的别去关闭支付资料，有概率掉订阅。": "Never close your Google Payments profile after activation or the plan may drop.",
+  "卡图形人机验证处理方式：": "Image CAPTCHA Handling: ",
+  "卡图形人机验证直接发售后（可联系在线客服或提交工单，": "If blocked by image CAPTCHA, contact support or open a ticket (",
+  "24 小时内处理退款至本站余额": "refunded to store balance within 24h",
+  "过不了其他异常问题请先参考": "For other errors, please check our",
+  "温馨提示：": "Note: ",
+  "发起售后都会认真处理，售后人员也需要休息，请耐心等待，24 小时内都会处理好。":
+    "Every ticket is carefully reviewed and resolved within 24 hours. Thank you for your patience.",
+
+  // Antigravity 24h QR/SMS Pass & Gmail Fix Guide Details
+  "24 小时全自动代过": "24/7 Fully Automated Pass",
+  "全天候自助兑换处理，无需等待人工排队，提交资料后系统自动完成设备扫码或短信验证。":
+    "Self-service 24/7 portal with no manual wait — automatically clears QR or SMS verification.",
+  "专解反重力登录验证": "Built for Antigravity Login Checks",
+  "针对 Antigravity 登录阶段触发的「手机扫码验证 / 短信接码验证」卡死问题专项处理。":
+    "Specifically resolves phone QR scan and SMS verification loops during Antigravity sign-in.",
+  "仅需账号密码 + 2FA/备用码": "Email/Password + 2FA or Backup Code",
+  "在兑换网站提交谷歌账号、密码以及备用码或 2FA 密钥即可自动跑通验证流程。":
+    "Submit your Google email, password, and 2FA secret or backup code in the portal to auto-pass.",
+  "第一步：拍前务必自查账号状态（极重要）": "Step 1: Verify Your Account Prompt First (Critical)",
+  "下单前请先用您的 Google 账号登录反重力（Antigravity）页面，确认页面确实提示「手机扫码验证」或「短信验证」。若页面提示「云服务封禁」，说明该账号无法激活反重力，请直接换号、切勿下单。":
+    "Sign in to Antigravity before ordering and confirm it prompts for Phone QR or SMS verification. If it says Cloud Service Suspended, do NOT buy — use another account.",
+  "第二步：下单获取兑换卡密": "Step 2: Order & Copy Your Code",
+  "完成支付后系统自动发放兑换卡密（可在订单详情页或收货邮箱中一键复制）。":
+    "Your code is delivered automatically after checkout (copy from My Orders or email).",
+  "第三步：前往兑换站提交自助代过": "Step 3: Submit in the Self-Redeem Portal",
+  "打开自助代过": "Open the self-service",
+  "，输入兑换卡密，并按": ", enter your code, and follow the",
+  "要求提交「Google 账号 + 密码 + 备用码或 2FA」即可自动执行代过。":
+    "to submit Google email + password + backup code or 2FA secret for automated pass.",
+  "第四步：代过完成后重新登录（显示 Free 处理）": "Step 4: Sign In Again (If Showing Free)",
+  "等待系统自动完成扫码/短信验证后，重新登录反重力（Antigravity）即可正常进入；如果页面显示 Free，可直接前往":
+    "Once cleared, sign back in to Antigravity. If it shows Free tier, complete",
+  "完成验证。": "to verify your account.",
+  "拍前必读 · 重要使用限制与退款说明（请务必确认）": "Must-Read · Scope & Non-Refundable Notice",
+  "只过反重力手机扫码 / 短信验证，不是帮你开通会员或权限！":
+    "Clears Antigravity Phone QR / SMS verification ONLY — does NOT activate subscriptions or quotas!",
+  "本服务仅帮助无法登录 Antigravity 的账号恢复可登录状态，登录后能使用哪些模型完全取决于您账号本身。":
+    "Only restores Antigravity login access; available models depend entirely on your own Google account.",
+  "163 / QQ 邮箱不支持！": "163 / QQ Emails Not Supported!",
+  "仅支持可正常登录 Google 的海外 Gmail 账号。": "Supports standard Gmail accounts that can log in to Google.",
+  "拍前请务必先登录确认是否需要验证：": "Confirm verification prompt before buying: ",
+  "必须确认您的反重力账户确实弹出「手机扫码」或「短信验证」才能代过；":
+    "Only works when Antigravity explicitly prompts for Phone QR or SMS verification;",
+  "如果页面显示「云服务封禁」，证明该账号无法激活反重力，请直接换号，切勿拍单！":
+    "If you see 'Cloud Service Suspended', the account cannot use Antigravity — do NOT order!",
+  "下单后不退不换": "Non-refundable & non-exchangeable after purchase",
+  "（除非代过兑换通道官方关闭）。": " (unless the redeem channel is officially shut down).",
+  "24 小时自助代过 · 自动发卡": "24h Self-Service · Auto Code",
+  "只过反重力扫码 / 短信验证": "Antigravity QR / SMS Pass Only",
+  "反重力Antigravity 24小时自助代过": "Antigravity 24h Self-Service Verification Pass",
+  "专为 Antigravity 登录时被卡设备扫码或接码验证的 Google 账号打造。提交账号密码与备用码 / 2FA 至兑换站即可全自动过验。":
+    "Designed for Google accounts stuck on QR scan or SMS verification in Antigravity. Submit credentials + 2FA/backup code in the portal.",
+  "站内 2FA 验证码工具": "On-Site 2FA Tool",
+  "拍前核对与 24 小时自助代过步骤": "Pre-Check & 24h Self-Service Steps",
+  "方案一 · 最简单": "Method 1 · Simplest",
+  "YouTube 客户端扫码过验法": "YouTube Mobile App QR Pass",
+  "利用手机端 YouTube 跳转触发官方确认页，适合首次卡二维码的场景，4 步快速解锁。":
+    "Triggers Google's official prompt via mobile YouTube redirect — unlocks first-time QR checks in 4 steps.",
+  "方案二 · 最常用": "Method 2 · Most Popular",
+  "Google Cloud Shell 终端唤出短信验证": "Trigger SMS Check via Google Cloud Shell",
+  "通过谷歌云控制台终端命令唤出手机号短信验证入口，附控制台直达与图文参考链接。":
+    "Uses Google Cloud Shell commands to surface SMS verification with direct console links.",
+  "方案三 · 成功率最高": "Method 3 · Highest Success",
+  "手机 Gmail App 挂载正常号接码法": "Gmail App Secondary Account SMS Method",
+  "借助无风控正常号在 Gmail App 内挂载受限账号，稳定弹出注册手机号短信验证页。":
+    "Links your restricted account alongside a clean account in the Gmail App to trigger standard SMS verification.",
+  "方案四 · 电脑端专用": "Method 4 · Desktop Only",
+  "Chrome 扩展强制切回 6 位短信验证码": "Chrome Extension 6-Digit SMS Fallback",
+  "将强制扫码验证降级为熟悉的 6 位短信码（实测支持 +86），含避坑顺序与两套开源项目直链。":
+    "Downgrades forced QR verification back to standard 6-digit SMS codes, with direct open-source tool links.",
+  "拍前必读 · 重要免责声明（请务必逐字确认）": "Must-Read · Important Disclaimer",
+  "本商品为纯文字教程，不提供人工协助或一对一答疑！": "Text guide ONLY — no manual assistance or 1-on-1 support included!",
+  "可解决大部分 Gmail 谷歌邮箱无法使用 Gemini / 卡手机扫码验证的问题，为本人亲测多种方法后整理的最有效方案汇总。":
+    "Compiles 4 personally verified methods that resolve most Gmail Gemini access and QR verification blocks.",
+  "因人而异，不承诺 100% 有效：": "Results vary — 100% success is not guaranteed: ",
+  "操作过程、账号风控历史、节点纯净度与网络环境等变量较多，无法保证对每一位买家都有效。":
+    "Account history, IP quality, and setup vary by user, so success cannot be guaranteed for every account.",
+  "一经售出，不接受任何形式的退款，介意勿拍！": "Non-refundable once delivered — purchase only if accepted!",
+  "请先查看下方 4 套方案方向与自查项，确认自己尚未尝试过再决定是否购买。":
+    "Review the 4 method summaries below to make sure you haven't already tried them before buying.",
+  "文字图文方案汇总 · 支付后秒发": "Illustrated Text Guide · Instant Delivery",
+  "4 套亲测过验方案 · 附开源工具直链": "4 Verified Methods · Open-Source Links",
+  "专治谷歌号登录卡手机二维码验证（扫码无反应）、收不到短信验证码、无法正常进入 Gemini 等高频风控卡死问题。下单自动发送完整文字教程，支持一键复制。":
+    "Addresses unresponsive QR prompts, missing SMS codes, and Gemini login blocks. Auto-delivered full text guide with 1-click copy.",
+  "拍前对照：本教程包含以下 4 套实测方案（请确认未全部尝试过再下单）":
+    "Included Methods (Check You Haven't Tried All 4 Before Buying)",
+  "拍前自查：改区方法参考教程 & 账号地区/设备环境自查": "Pre-Purchase Checks: Region Guide & Network Self-Check",
+  "改区方法参考教程": "Google Region Change Guide",
+  "先确认您的 Google 账号归属地区是否在 Gemini 支持区域内（如美/日/新/英等），可前往站内教程中心查看改区与使用说明。":
+    "Verify your Google account region is supported by Gemini (US/JP/SG/UK, etc.) in our Tutorial Center.",
+  "查看站内教程": "Open Tutorials",
+  "自查账号地区和设备环境": "Check IP Region & Browser Environment",
+  "使用站内「跨境网络 & IP 风控自检」一键检测出口 IP 归属国、机房特征、浏览器时区与语言是否冲突，排除基础网络环境问题。":
+    "Use our Global Network & IP Risk Check to verify exit IP, ASN, timezone, and locale conflicts.",
+  "立即免费自检": "Run Free Check",
+  "发货与阅读说明": "Delivery & Reading Notes",
+  "1. 下单支付 ¥1.00 后系统自动秒发完整文字版教程（同步展示在订单详情页并发送至您的收货邮箱）。":
+    "1. Full text guide delivers instantly after checkout to both My Orders and your email.",
+  "2. 订单详情页发货内容框支持右下角拖拽拉高与一键复制，方便边看边操作。":
+    "2. The order delivery box is resizable and supports 1-click copy for easy reading.",
+  "3. 再次提醒：本商品仅做方案汇总，不提供人工远程或答疑服务；操作中若有细节不理解，可直接把对应步骤发给 AI 辅助解决。":
+    "3. Reminder: self-service guide only with no manual support.",
+
+  // Apple ID & Apple ID Custom Details
+  "支持指定目标国家/地区（美/日/港/台/英/新等）与基础注册资料，纯手工独立注册，不复用任何历史账号。":
+    "Choose your target region (US/JP/HK/TW/UK/SG, etc.) — 100% fresh manual registration, never reused.",
+  "下单后请联系在线客服告知定制地区与需求，将在 24 小时内完成注册并交付完整账号资料。":
+    "Contact live support after payment with your region & specs — delivered within 24 hours.",
+  "质保首次登录可用；如遇登录异常或验证提示，请保留截图并联系在线客服协助处理。":
+    "First-login warranty included. Save screenshots and contact live support for any login issue.",
+  "交付完整密保答案与出生日期，支持自主改密改密保；为避免触发苹果风控，建议稳定使用 7 天后再修改。":
+    "Includes full security Q&A and birth date for full ownership. Wait 7 days before changing credentials to avoid Apple risk locks.",
+  "仅限在桌面「App Store」商店内登录下载应用，严禁登录系统“设置 / iCloud / 查找我的 iPhone”。":
+    "Sign in ONLY in the App Store app — NEVER in System Settings / iCloud / Find My iPhone.",
+  "站内附完整登录改密指南、验证失败排障与礼品卡风控解锁教程，新手也能轻松上手。":
+    "Includes complete login/password guides, verification troubleshooting, and gift card tutorials.",
+  "人工发货，下单后 24 小时内交付。付款成功后请点击页面「在线客服」发送订单号及您的定制要求（如目标地区、偏好邮箱前缀等）。":
+    "Manual delivery within 24h. Click Live Support after checkout with your order ID and custom region/prefix preferences.",
+  "账号（邮箱） ---- 密码 ---- 3 组密保问题与答案 ---- 出生日期（全部资料仅交付您本人，100% 独享）。":
+    "Email ---- Password ---- 3 Security Q&A ---- Birth Date (100% dedicated to you).",
+  "质保首次登录可用。收到账号后请第一时间在 App Store 测试首次登录；如遇首次登录异常、锁定或验证报错，请联系在线客服协助核实处理。":
+    "First-login warranty. Test login in the App Store right away and contact live support if any error occurs.",
+  "自主修改密码、密保及绑定信息。由于新环境立即修改敏感资料易触发苹果风控，强烈建议正常使用满 7 天后再修改密码与密保问题。":
+    "to change password, security questions, and phone. Wait 7 days on your device before editing to avoid Apple risk triggers.",
+  "第一步：下单并联系客服提交定制要求": "Step 1: Checkout & Submit Custom Specs to Support",
+  "完成支付后，点击右侧或左下角「在线客服」，发送您的订单号及定制需求（目标国家/地区、期望邮箱前缀等）。":
+    "After payment, open Live Support and send your order ID plus preferred region and email prefix.",
+  "第二步：24 小时内人工注册并交付": "Step 2: Manual Setup & Delivery Within 24h",
+  "客服将在 24 小时内通过纯净海外环境为您手工注册全新独享 Apple ID，并通过订单交付或客服通道发送完整账号、密码、密保与生日。":
+    "Our team registers a clean, dedicated Apple ID within 24h and sends full email, password, Q&A & DOB.",
+  "第三步：仅在 App Store 内完成首次登录": "Step 3: Sign In Only Inside the App Store",
+  "打开手机桌面「App Store」→ 点击右上角头像 → 下拉退出原账号 → 输入新账号密码登录（遇到「Apple ID 安全」弹窗请选择「其他选项 → 不升级」）。":
+    "Open App Store → tap profile icon → scroll down to Sign Out → sign in with your new ID (choose 'Other Options → Don't Upgrade' if prompted).",
+  "第四步：稳定使用 7 天后再自主改密": "Step 4: Wait 7 Days Before Updating Password",
+  "正常下载使用海外 App 满 7 天后，再前往": "After 7 days of normal App Store use, visit",
+  "修改密码、密保或开启双重认证，安全性更高、不易风控。": "to update password, security questions, or enable 2FA safely.",
+  "人工发货时效：定制服务为人工一对一注册，下单后 24 小时内交付；提交订单后请及时联系在线客服确认定制地区与细节。":
+    "Delivery ETA: 1-on-1 manual registration delivered within 24h. Contact live support promptly with your region specs.",
+  "质保范围：质保首次登录。收到账号后请尽快在 App Store 核验，如遇异常请保留截图第一时间联系在线客服协助处理。":
+    "Warranty: Covers first login in the App Store. Keep screenshots and contact live support immediately if any error occurs.",
+  "切勿登录系统设置与 iCloud：严禁在手机“设置 / iCloud / 查找我的 iPhone”中登录，由此引发的锁机或隐私同步风险需自行承担。":
+    "NEVER sign in via System Settings / iCloud / Find My iPhone — buyers assume all lock or sync risks.",
+  "改密建议：为降低风控停用概率，账号密码、密保问题等强烈建议先稳定使用 7 天后再修改。":
+    "Security Tip: Wait 7 days of normal usage before changing password or security questions.",
+  "App Store 正确登录步骤、卡密格式解读及密保/改密完整图文教程":
+    "Complete visual guide for App Store login, credential format & password changes",
+  "遇到「验证失败」「发生未知错误」或双重认证弹窗时的快速排障方案":
+    "Quick fixes for 'Verification Failed', 'Unknown Error', and 2FA prompts",
+  "解决「你的购买无法完成 / Your Purchase Could Not Be Completed」风控限制":
+    "How to resolve Apple's 'Your Purchase Could Not Be Completed' gift card lock",
+  "【定制】Apple ID 专属成品账号": "[Custom] Dedicated Apple ID Account",
+  "按需指定地区 · 100% 独立全新注册 · 全套密保与生日资料":
+    "Choose Any Region · 100% Fresh Dedicated Account · Full Security Q&A & DOB",
+  "为有专属地区、自定义前缀或高纯净度需求的用户打造。下单后由专人 24 小时内人工注册交付，质保首次登录，遇异常可随时联系在线客服协助处理。":
+    "Tailored for custom regions, email prefixes, and maximum cleanliness. Delivered manually within 24h with first-login warranty.",
+  "一人一号独立交付，可长期稳定用于对应地区 App Store 应用与游戏下载。":
+    "1-to-1 dedicated account for reliable long-term App Store downloads in your chosen region.",
+  "质保首次登录可用；如遇登录异常、验证提示等问题，可随时联系在线客服协助处理。":
+    "First-login warranty included; contact live support anytime if verification issues occur.",
+  "带完整密保与生日信息支持改密；为降低风控锁定概率，建议稳定使用 7 天后再修改密码与密保。":
+    "Includes full security Q&A & birth date. Wait 7 days before editing password/Q&A to prevent risk locks.",
+  "强烈建议仅在 App Store 商店内登录下载，请勿登录系统“设置 / iCloud / 查找”。":
+    "Sign in ONLY inside the App Store app — never in System Settings / iCloud / Find My.",
+  "支付后自动发放账号、密码、3 组密保答案与出生日期，支持全天候自助查询。":
+    "Instant auto-delivery of email, password, 3 security Q&A, and DOB — accessible 24/7.",
+  "站内提供完整登录改密指南、验证失败排查与礼品卡订阅风控解锁教程，新手零门槛上手。":
+    "Full visual tutorials included for login, troubleshooting, and gift card billing.",
+  "用于 App Store 下载对应国家/地区上架的海外 App、AI 应用（如 ChatGPT / Claude / TikTok）或游戏。":
+    "Download regional App Store apps, AI tools (ChatGPT, Claude, TikTok), and games.",
+  "账号（邮箱） ---- 密码 ---- 密保问题与答案（3 组） ---- 出生日期（具体以订单卡密回执为准）。":
+    "Email ---- Password ---- 3 Security Q&A ---- Birth Date (per order receipt).",
+  "质保首次登录可用。收到账号后请先在 App Store 验证登录；如遇首次登录异常、停用或提示验证失败，请联系在线客服协助核实处理。":
+    "First-login warranty. Verify in App Store upon receipt; contact live support if locked or failing verification.",
+  "账号支持通过": "Manage via",
+  "修改密码、密保与绑定手机号。为避免刚拿到新环境立即修改敏感信息触发苹果风控，强烈建议先正常登录使用 7 天后再修改密码、密保等问题。":
+    "to update password, Q&A, and phone. Wait 7 days of normal use first to avoid Apple security locks.",
+  "第一步：下单获取完整卡密": "Step 1: Order & View Full Credentials",
+  "选择目标国家/地区 Apple ID 完成下单，在订单详情或收件邮箱中查看账号、密码、密保与生日信息。":
+    "Select your region and checkout to receive email, password, Q&A, and DOB in My Orders & email.",
+  "第二步：仅在 App Store 登录": "Step 2: Sign In Only in App Store",
+  "打开手机桌面「App Store」→ 点击右上角头像 → 下拉退出原账号 → 输入新账号与密码登录（切勿在系统设置/iCloud 登录）。":
+    "Open App Store → tap profile icon → scroll down to Sign Out → sign in with your new ID (NEVER in Settings/iCloud).",
+  "第三步：跳过双重认证弹窗": "Step 3: Skip 2FA Upgrade Prompt",
+  "如弹出「Apple ID 安全」提示，请点击「其他选项」→「不升级」，避免强行绑定他人或异常手机号。":
+    "If 'Apple ID Security' pops up, tap 'Other Options' → 'Don't Upgrade'.",
+  "第四步：正常下载应用并养号 7 天": "Step 4: Download Apps & Warm Up for 7 Days",
+  "登录成功后即可直接搜索下载海外 App；建议保持当前设备稳定使用 7 天，让苹果信任当前设备环境。":
+    "Download apps normally and stay signed in for 7 days so Apple trusts your device.",
+  "第五步：7 天后自主修改密码与密保": "Step 5: Update Password & Security Q&A After 7 Days",
+  "稳定使用满 7 天后，可访问": "After 7 days of stable use, visit",
+  "，使用交付的密保问题与生日验证身份后，修改为您自己的密码、密保问题或开启双重认证。":
+    "and verify with your security Q&A and birth date to update password, Q&A, or enable 2FA.",
+  "质保范围：质保首次登录。首次登录如遇密码错误、账号锁定或异常验证，请保留截图并第一时间联系在线客服协助处理。":
+    "Warranty: Covers first login. Save screenshots of any password/lock error and contact live support immediately.",
+  "关于修改密码/密保：账号完全独享，但刚切换新设备/新 IP 立刻修改密码或密保极易触发苹果自动风控，建议先正常使用 7 天后再修改。":
+    "Changing Credentials: Dedicated account — wait 7 days on your device before editing password or Q&A to prevent Apple locks.",
+  "切勿登录系统设置与 iCloud：仅在 App Store 内登录下载应用；登录 iCloud 导致的锁机或数据同步风险需自行承担。":
+    "Never Sign In to iCloud: App Store only. Any device lock or data sync from iCloud sign-in is the buyer's responsibility.",
+  "登录弹窗处理：遇到“升级账号安全性”提示时请选择「其他选项 → 不升级」；若遇到“登录验证失败 / 发生未知错误”，请查看下方配套排障教程。":
+    "Login Prompts: Tap 'Other Options → Don't Upgrade' on security prompts. See our troubleshooting guide for verification errors.",
+  "更新老 App 提示：手机里原先用其他 ID 下载的 App 无法直接用新 ID 更新，卸载后使用当前 ID 重新下载即可。":
+    "Updating Old Apps: Apps installed with a different ID must be uninstalled and reinstalled with your new Apple ID.",
+  "质保多久？遇到登录异常怎么办？": "How long is the warranty? What if login fails?",
+  "本商品质保首次登录。拿到账号后请尽快在 App Store 测试首次登录，若出现无法登录、停用或异常报错，直接联系在线客服协助排查或处理。":
+    "First-login warranty included. Test in the App Store promptly and contact live support if disabled or failing login.",
+  "拿到手可以立刻改密码和密保吗？": "Can I change the password and security questions immediately?",
+  "账号归您独享且支持改密/改密保，但苹果对新设备立即变更安全资料非常敏感，容易触发风控停用。强烈建议稳定使用 7 天后再前往 Apple ID 官网修改密码、密保问题。":
+    "Yes, the account is 100% yours, but changing credentials immediately on a new device often triggers Apple locks. Wait 7 days first.",
+  "可以登录系统设置里的 iCloud 吗？": "Can I sign in to iCloud in System Settings?",
+  "不可以！请务必只在 App Store 商店中登录，千万不要在手机“设置 → iCloud”中登录，防止引发激活锁或通讯录/相册混串。":
+    "No! Sign in ONLY in the App Store — never in Settings → iCloud — to prevent activation locks or data syncing.",
+  "充值礼品卡后订阅提示“你的购买无法完成”怎么办？": "What if I see 'Your Purchase Could Not Be Completed' after redeeming a gift card?",
+  "这属于苹果对新号/无绑卡礼品卡余额订阅的常见风控提示，余额不会丢失。可点击下方《礼品卡充值后订阅失败解决攻略》按步骤联系苹果客服一键解除限制。":
+    "This is a standard Apple risk hold on new accounts paying via gift card balance (your balance is safe). Follow our guide below to lift it via Apple Support.",
+  "海外 App Store · 独享成品号": "Global App Store · Dedicated Ready ID",
+  "质保首次登录 · 客服协助": "First-Login Warranty · Live Support",
+  "建议 7 天后改密/密保": "Change Password After 7 Days",
+  "Apple ID 独享成品账号": "Dedicated Ready Apple ID Account",
+  "带完整密保与生日 · 仅限 App Store 下载使用 · 自动秒发":
+    "Full Security Q&A & DOB · App Store Only · Instant Delivery",
+  "专为海外 App Store 应用与游戏下载打造。质保首次登录，遇异常可联系在线客服协助处理；为保障账号长期稳定，建议先正常使用 7 天后再修改密码与密保问题。":
+    "Ready for global App Store downloads. First-login warranty with live support; wait 7 days before changing password/Q&A for long-term stability.",
+  "首次登录遇到异常或有地区选择疑问？": "Need help with first login or choosing a region?",
+  "质保首次登录，遇到任何验证或异常提示请保留截图并联系在线客服协助处理。":
+    "First-login warranty included — save screenshots and message live support for immediate help.",
+
+  // ChatGPT Premade & Self-Redeem Details
+  "Plus 尊享权益": "ChatGPT Plus Benefits",
+  "包含 GPT-4o / GPT-4 / o1 全模型使用权，DALL-E 3 绘图、高级数据分析及联网搜索能力。":
+    "Full access to GPT-4o, o1/o3 models, image generation, advanced data analysis, and web search.",
+  "官方纯正成品号": "Clean Official Ready Account",
+  "质保 1 天（稳定批次部分已存活 20 天+），纯正一手海外家宽独享注册，发货即用。":
+    "1-day warranty (many batches 20d+ aged) — freshly registered on clean residential IPs, ready immediately.",
+  "独立独享交付": "Dedicated Ownership",
+  "交付独享账号、密码以及配套邮箱，一人一号，可自行绑定手机号与修改密码。":
+    "Delivered with dedicated login, password, and linked mailbox — change password & link your own 2FA.",
+  "自动秒级发货": "Instant Auto-Delivery",
+  "下单后系统自动分配卡密账号并展示在订单页面，无需繁琐等待人工发货。":
+    "Credentials are assigned automatically upon checkout and displayed right on your order page.",
+  "商品名称": "Product Name",
+  "ChatGPT Plus 官方订阅独享成品号（含配套邮箱及初始登录凭证）":
+    "Dedicated ChatGPT Plus ready account with linked email and initial login credentials",
+  "首发激活质保 24 小时（部分批次已稳定存活 20 天以上；正常使用不滥用 API 可长久续费）":
+    "24-hour first-login warranty (many batches stable 20+ days; renewable under normal use)",
+  "账号/邮箱 ---- 密码 ---- 2FA 动态密钥 ---- 辅助邮箱密码": "Email ---- Password ---- 2FA Secret ---- Recovery Email Password",
+  "网络环境要求": "Network Requirement",
+  "必须使用正规、纯净的海外节点（如美区、新加坡、日本等住宅或正规代理），切忌香港/大陆/频繁变动节点":
+    "Use a clean US/SG/JP residential or reputable proxy; avoid HK/Mainland CN or frequent IP hopping.",
+  "配合指纹浏览器独立环境或无痕浏览器窗口使用，杜绝多账号共用同一浏览器缓存导致风控关联":
+    "Use an isolated browser profile or incognito window; never mix multiple accounts in one browser.",
+  "官方独享 · 独立成品": "Official Dedicated · Ready Account",
+  "· 质保 24 小时": "· 24h Warranty",
+  "已开通 ChatGPT Plus 会员服务，独享账号直接上手使用。纯手工家宽环境注册，无共享风险，支持修改密码与长期保号。":
+    "Pre-activated dedicated ChatGPT Plus account registered on clean residential IPs — never shared, password editable.",
+  "独享交付标准与发货格式说明": "Delivery Standard & Credential Format",
+  "下单完成后，系统自动生成卡密。标准发货内容包含 4 段关键信息（以四个横杠 ---- 分隔）：":
+    "Credentials deliver automatically in 4 segments separated by '----':",
+  "// 独享成品号标准交付格式": "// Standard Ready Account Delivery Format",
+  "① 账号/登录邮箱": "① Account / Login Email",
+  "② 登录初始密码": "② Initial Password",
+  "③ 2FA 动态安全密钥": "③ 2FA TOTP Secret Key",
+  "④ 辅助邮箱初始密码": "④ Recovery Email Password",
+  "一人一号独立独享": "1-to-1 Dedicated",
+  "支持修改密码与改绑 2FA": "Editable Password & 2FA",
+  "绝无二次销售或共享合租": "Never Resold or Shared",
+  "打开本站 2FA 解码工具 →": "Open 2FA OTP Decoder →",
+  "24 小时首发包换服务承诺": "24-Hour Replacement Guarantee",
+  "本站所售成品号均为正规纯净一手注册，为您提供放心的售后质保保障：":
+    "All ready accounts are freshly registered and backed by our 24h guarantee:",
+  "密码/账号异常包换": "Invalid Credentials Replaced",
+  "收号 24 小时内首次登录若提示密码错误或邮箱不存在，联系客服即刻换新。":
+    "Free instant replacement if credentials fail on first login within 24h.",
+  "2FA 验证码异常包换": "2FA Mismatch Replaced",
+  "若提供的 2FA 密钥计算验证码无法通过系统校验，质保期内无条件更换新凭证。":
+    "Unconditional replacement if the provided 2FA secret fails verification within warranty.",
+  "首次登录风控包换": "Pre-Existing Ban Replaced",
+  "在合规海外网络环境下，若首登发现账号在交付前已被官方注销，补发全新账号。":
+    "Free replacement if the account was already disabled prior to delivery on a clean IP.",
+  "OpenAI 封号 99% 源于「黑名单节点 IP 污染」与「多账号同一浏览器指纹混用」，请严格遵守以下防封规范：":
+    "99% of OpenAI bans stem from dirty shared IPs or multi-account browser mixing. Follow these safety rules:",
+  "1. 节点纯净度是生命线：": "1. Clean IP Is Essential: ",
+  "2. 指纹浏览器独立环境隔离：": "2. Isolate Browser Profiles: ",
+  "3. 新号前 24 小时平稳过渡：": "3. Warm Up Gently for 24h: ",
+  "4. 遇抽检接码使用实体 SIM 卡：": "4. Use Physical SIMs for SMS Checks: ",
+  "官方客户端下载": "Official App Download",
+  "选购国际 SIM 卡接码": "Browse Physical SIMs",
+  "成品号常见疑问与售后速查 (FAQ)": "Ready Account FAQ & Support",
+  "Q: 账号是永久的吗？能改成我自己的邮箱吗？": "Q: Is the account permanent? Can I change the primary email?",
+  "Q: 为什么有时打开页面提示 \"Access denied\" (403)？": "Q: Why do I see 'Access denied' (403)?",
+  "Q: Plus 质保到期后，下个月还能继续充值续费吗？": "Q: Can I renew Plus next month after expiration?",
+  "需要 ChatGPT 详细图文操作与保号指引？": "Need a step-by-step ChatGPT setup & safety guide?",
+  "含首登验码、修改密码、2FA 密钥换绑、剔除陌生设备及全套防封养号核心指南":
+    "Covers first login, password updates, 2FA rebinding, device removal & anti-ban best practices",
+  "提取专属 CDK 卡密": "Copy Your Redeem CDK",
+  "下单完成后，在订单详情页面或您填写的接收邮箱中复制专属充值兑换卡密。":
+    "Copy your auto-delivered CDK from My Orders or your checkout email.",
+  "打开兑换站验证卡密": "Verify CDK in Redeem Portal",
+  "访问自助兑换系统，在「充值提交」输入框粘贴卡密，先点击【验证 CDK】确认卡密状态。":
+    "Open the self-redeem portal, paste your CDK, and click Verify CDK first.",
+  "访问卡密兑换站": "Open Redeem Portal",
+  "获取 Session 提交充值": "Copy Session JSON & Submit",
+  "网页端登录你的免费版 ChatGPT 账号后，打开": "Log in to your Free ChatGPT account on the web, open",
+  "获取 Session": "Get Session",
+  "，复制页面返回的全部 JSON（也可只复制 accessToken），粘贴到兑换站并确认提交。":
+    ", copy the full JSON (or accessToken), paste it into the portal, and submit.",
+  "处理开通会员": "Auto-Activation (1–3 Min)",
+  "系统全自动充值处理，一般 1-3 分钟内即刻生效，登录 Chat GPT 刷新即可点亮会员权益。":
+    "Activated automatically in 1–3 minutes — refresh ChatGPT to see your active plan.",
+  "服务亮点 · 官方直充自动开通": "Highlights · Official Auto Top-Up",
+  "商品说明与交付规则 · 极速兑换": "Details & Delivery · Instant Self-Redeem",
+  "全自动卡密充值，支持个人免费号升级续费。正规官方渠道结算，畅享 GPT-4o / o1 全模型高速算力与高级数据分析。":
+    "Automated CDK top-up for personal accounts via official billing — unlock GPT-4o, o1 & advanced analytics.",
+  "🧾 4 步极简自助充值兑换流程（使用方法）": "🧾 4-Step Self-Redeem Guide",
+  "直连自动兑换站，卡密验证后 1-3 分钟全自动开通": "Direct self-redeem portal · Activates in 1–3 minutes",
+  "✅ 使用范围与适用场景（下单前请自检）": "✅ Eligibility Check (Verify Before Ordering)",
+  "不满足条件请不要提交，本商品不可覆盖已有订阅：": "Do not submit if ineligible — cannot overwrite an active subscription:",
+  "仅限免费版账号": "Free-Tier Accounts Only",
+  "不可覆盖已有订阅": "Cannot Overwrite Active Plans",
+  "需要账户保号与使用环境配置指导？": "Need ChatGPT security & proxy setup tips?",
+  "查阅 ChatGPT 账号安全防封、海外节点选择、多设备登录与保号指南":
+    "Read our guide on clean IPs, multi-device safety & anti-ban practices",
+  "▼ Q1：怎么完成充值？": "▼ Q1: How do I redeem?",
+  "▼ Q2：有账单可以查吗？": "▼ Q2: Is an official billing invoice available?",
+  "▼ Q3：质保多久？掉订阅怎么处理？": "▼ Q3: How long is the warranty?",
+  "▼ Q4：充值未到账怎么办？": "▼ Q4: What if activation hasn't appeared yet?",
+  "ChatGPT Session 获取页": "ChatGPT Session Page",
+  "有。正规卡充，带官方账单。可在 GPT 官网下载：左下角头像 → 设置 → 账单 → 查看。":
+    "Yes — official billing invoice is available in ChatGPT Settings → Billing.",
+  "充值成功后质保30日订阅。质保期内掉订阅，按剩余天数退赔。":
+    "30-day warranty after activation; prorated refund for remaining days if dropped.",
+  "售后与注意事项（售后保障与温馨提示）": "Warranty & Important Reminders",
+
+  // Claude Manual Service Details
+  "门户验证": "Portal Verification",
+  "UU远程": "Remote Assist",
+  "已过": "Verified",
+  "免KYC": "No-KYC",
+  "免 KYC": "No-KYC",
+  "人工专属代过": "1-on-1 Manual Verification",
+  "一对一客服对接": "1-on-1 Live Support",
+  "人工专属协助完成 Claude KYC 身份验证。下单前请先联系在线客服确认账号状态与当日名额；支付成功后凭订单号联系客服安排办理。":
+    "1-on-1 manual Claude KYC assistance. Confirm account eligibility and daily slots with live support before ordering.",
+  "下单前请务必先联系在线客服确认账号状态与排期；下单支付后请立即携带订单号联系在线客服，由客服一对一安排人工办理。":
+    "Contact live support before checkout to confirm availability, then send your order ID right after payment.",
+  "人工一对一办理": "1-on-1 Specialist Handling",
+  "流程透明省心": "Transparent Guided Process",
+  "凭订单号极速排单": "Fast Priority Queue",
+  "第一步：下单前先联系客服确认": "Step 1: Contact Support Before Ordering",
+  "第二步：完成支付并复制订单号": "Step 2: Complete Payment & Copy Order ID",
+  "第三步：发送订单号对接客服": "Step 3: Send Order ID to Support",
+  "第四步：核验结果并保持环境稳定": "Step 4: Verify & Keep a Clean IP",
+  "UU 远程一对一完成": "1-on-1 Remote Desktop Assist",
+  "全程可视化操作": "Fully Visible Live Session",
+  "UU 远程安全可控": "Safe & Transparent Remote Session",
+  "专解门户验证难题": "Specialized Portal Verification",
+  "灵活预约排期": "Flexible Scheduling",
+  "第一步：拍前联系客服确认排期": "Step 1: Confirm Slot with Support",
+  "第二步：下单支付并准备 UU 远程": "Step 2: Pay & Install Remote Client",
+  "第三步：发订单号预约远程协助": "Step 3: Send Order ID to Book Session",
+  "第四步：当场验收完成并断开连接": "Step 4: Verify Live & Disconnect",
+  "Claude Pro 成品号": "Claude Pro Ready Account",
+  "免 KYC · 首登质保": "No-KYC · First-Login Warranty",
+  "免 KYC 到手即用": "No-KYC Ready Immediately",
+  "首登质保保障": "First-Login Warranty",
+  "客服一对一发号": "1-on-1 Account Handover",
+  "第一步：确认海外纯净网络环境": "Step 1: Prepare a Clean Proxy IP",
+  "第二步：下单支付获取订单编号": "Step 2: Checkout & Copy Order ID",
+  "第三步：联系在线客服领取成品号": "Step 3: Contact Support for Credentials",
+  "第四步：完成首登验收": "Step 4: Complete First Login & Verify",
+  "已过 KYC 高稳成品号": "KYC-Verified High-Stability Account",
+  "首登质保 · 下单预约 24H 内发货": "First-Login Warranty · Delivered Within 24h",
+  "已过 KYC 更稳健": "KYC-Verified Higher Stability",
+  "下单预约 24H 内发货": "Pre-Order · Delivered Within 24h",
+  "首登质保 · 放心验收": "First-Login Warranty Guaranteed",
+  "第一步：下单支付锁定预约名额": "Step 1: Pay to Lock Your Queue Slot",
+  "第二步：凭订单号联系客服登记预约": "Step 2: Send Order ID to Register Queue",
+  "第三步：24 小时内人工一对一交付": "Step 3: 1-on-1 Delivery Within 24h",
+  "第四步：纯净环境首登验收": "Step 4: Verify on a Clean Network",
+  "人工发货 · 拍前必读提醒": "Manual Delivery · Must-Read Notice",
+  "Claude 人工专属服务": "Claude Dedicated Manual Service",
+  "联系在线客服咨询 / 对接订单": "Contact Live Support / Coordinate Order",
+  "人工办理与交付流程": "Manual Fulfillment Process",
+  "质保范围与拍前须知": "Warranty & Pre-Order Notes",
+
+  // Grok Super & Google One Pro Details
+  "Grok Super | CDK 自动充值": "Grok Super | Auto CDK Top-Up",
+  "Grok Super 充值": "Grok Super Top-Up",
+  "安卓 / iOS 通用": "Android / iOS / Web",
+  "卡密永久有效": "Code Never Expires",
+  "支持提前续费": "Supports Early Renewal",
+  "30 天保障": "30-Day Warranty",
+  "第二步：打开充值页面": "Step 2: Open Redeem Page",
+  "第三步：自助兑换": "Step 3: Self-Redeem",
+  "第四步：等待到账": "Step 4: Confirm Activation",
+  "查看图文教程": "View Visual Guide",
+  "点击打开链接": "Open Link",
+  "需要 Google 账号改区、绑卡或扫码降级短信教程？": "Need guides for Google region change, billing, or SMS fallback?",
+  "点击前往站内 Google 使用教程中心查看完整图文指引。": "Visit our Google Tutorial Center for full visual walkthroughs.",
+  "查看 Google 教程": "View Google Guides",
+  "Gemini | Google One Pro 自助激活": "Gemini | Google One Pro Self-Activation",
+  "自助激活，按说明交付": "Self-Activation · Clear Instructions",
+  "按库存发货": "Live Stock Delivery",
+  "下单前核对": "Verify Before Checkout",
+  "第二步：打开激活网站": "Step 2: Open Activation Portal",
+  "第三步：填写信息": "Step 3: Submit Details",
+  "第四步：核验权益": "Step 4: Verify Benefits",
+
+  // Muse Product Details
+  "邀请码": "Invite Code",
+  "助力": "Boost",
+  "全自动极速助力": "Automated Instant Boost",
+  "10 亿 Token 额度": "1B Token Quota",
+  "免交账号密码": "No Password Required",
+  "Muse 邀请码自动助力 · 10 亿 Token 极速到账": "Muse Invite Code Auto-Boost · Instant 1B Tokens",
+  "10 亿超高 Token": "1 Billion Token Quota",
+  "仅需邀请码更安全": "Invite Code Only · Safer",
+  "自动队列快速处理": "Automated Fast Queue",
+  "下单与助力流程（3 步完成）": "3-Step Auto-Boost Process",
+  "重要注意事项": "Important Notes",
+  "10 亿 Token 成品号": "1B Token Ready Account",
+  "独立账号 · 即买即用": "Dedicated · Ready Immediately",
+  "Muse 成品号丨10 亿 Token丨质保首次登录": "Muse Ready Account | 1B Tokens | First-Login Warranty",
+  "10 亿海量 Token": "1B Token Balance Included",
+  "独享纯净账号": "Clean Dedicated Account",
+  "首登质保无忧": "First-Login Warranty",
+  "交付内容与使用建议": "Delivery & Security Tips",
+  "质保说明（购买前请知悉）": "Warranty Terms (Read Before Buying)",
+  "6 位 Muse 邀请码": "6-character Muse invite code",
+  "6 位字母/数字邀请码": "6-character alphanumeric invite code",
+  "联系邮箱": "Contact Email",
+  "24 小时内": "within 24 hours",
+};

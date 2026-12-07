@@ -30,7 +30,7 @@ export const CHECKOUT_PAYMENT_EN_MAP: Record<string, string> = {
   "点击核对账户余额": "Click to check balance",
   "暂未开放": "Unavailable",
   "查看协议": "View Terms",
-  "我已阅读并同意用户协议、退款政策、": "I have read and agree to the Terms, Refund Policy,",
+  "我已阅读并同意用户协议、退款政策、": "I have read and agree to the Terms, Refund Policy, ",
   "交付规则与购买须知，确认订单无误。": "Delivery Rules & Buyer Notice.",
   "确认已阅读并同意当前订单协议": "Confirm order terms agreement",
   "请输入接收物流通知的邮箱": "Enter email for shipping updates",

@@ -12,6 +12,7 @@ import {
   CATALOG_DYNAMIC_PATTERNS,
   CATALOG_PHRASE_PAIRS,
 } from "../../lib/i18n/dictionaries/catalog-products.ts";
+import { PRODUCT_DETAILS_EN_MAP } from "../../lib/i18n/dictionaries/product-details.ts";
 
 const read = (rel) => readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8");
 
@@ -21,6 +22,7 @@ const combinedMap = {
   ...ACCOUNT_PROMO_EN_MAP,
   ...TOOLS_TUTORIALS_EN_MAP,
   ...CATALOG_EXACT_EN_MAP,
+  ...PRODUCT_DETAILS_EN_MAP,
 };
 
 const combinedDynamicPatterns = [...DYNAMIC_EN_PATTERNS, ...CATALOG_DYNAMIC_PATTERNS];
@@ -162,6 +164,18 @@ test("regression: no single-char CJK manglers, live announcements & catalog temp
   assert.equal(
     translateSample("Gemini · AI会员充值 | Jianlian Shop"),
     "Gemini · AI Plans | Jianlian Shop"
+  );
+  assert.equal(
+    translateSample("微软官方 Outlook / Hotmail 邮箱成品账号，支持网页端及客户端直登收发邮件"),
+    "Official Microsoft Outlook / Hotmail ready account · Supports Web & email clients"
+  );
+  assert.equal(
+    PRODUCT_DETAILS_EN_MAP["Apple ID 独享成品账号"],
+    "Dedicated Ready Apple ID Account"
+  );
+  assert.equal(
+    CHECKOUT_PAYMENT_EN_MAP["我已阅读并同意用户协议、退款政策、"],
+    "I have read and agree to the Terms, Refund Policy, "
   );
 });
 

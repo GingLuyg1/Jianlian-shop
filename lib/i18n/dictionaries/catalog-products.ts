@@ -100,7 +100,9 @@ export const CATALOG_EXACT_EN_MAP: Record<string, string> = {
   "(卡付) ChatGPT Plus (质保订阅)": "(Card Billing) ChatGPT Plus (Warranty Plan)",
   "(卡付) ChatGPT Go (质保订阅)": "(Card Billing) ChatGPT Go (Warranty Plan)",
   "(卡付) ChatGPT PRO 5x (质保订阅)": "(Card Billing) ChatGPT Pro 5x (Warranty Plan)",
+  "(卡付) ChatGPT PRO 10x(质保订阅)": "(Card Billing) ChatGPT Pro 10x (Warranty Plan)",
   "(卡付) ChatGPT PRO 50x(质保订阅)": "(Card Billing) ChatGPT Pro 50x (Warranty Plan)",
+  "ChatGpt 白号 微软邮箱 2FA Codex已接码": "ChatGPT Fresh Account | Outlook | 2FA | Codex SMS Verified",
   "Plus 成品（质保1天，部分已存活20天+）": "ChatGPT Plus Ready Account (1d Warranty · Many 20d+ Aged)",
   "Claude KYC 下单前联系客服": "Claude KYC Verification Service (Contact Support First)",
   "Claude 门户验证（UU远程完成）下单前联系客服": "Claude Portal Verification via Remote Assist (Contact Support First)",
@@ -330,6 +332,209 @@ export const CATALOG_EXACT_EN_MAP: Record<string, string> = {
     "Country-Specific X / Twitter Accounts · Auto-sourced & instant delivery",
   "英国区 GBP 10 话费充值 PIN 券；付款后自动交付数字兑换码。":
     "UK GBP 10 Airtime Top-Up PIN · Auto-delivered code after checkout.",
+  "【微软邮箱号】微软官方 Outlook / Hotmail 邮箱成品账号，支持网页端及客户端直登收发邮件":
+    "[Outlook] Official Microsoft Outlook / Hotmail ready account · Supports Web & email clients",
+  "微软官方 Outlook / Hotmail 邮箱成品账号，支持网页端及客户端直登收发邮件":
+    "Official Microsoft Outlook / Hotmail ready account · Supports Web & email clients",
+
+  // Remaining SIM & eSIM Short Descriptions across full 1317-product catalog
+  "免实名多国漫游纯流量物联网实体卡，无手机号不支持短信和通话，覆盖中港澳台日韩新马泰越印尼柬埔寨阿联酋13地，即插即用最长365天，快递到付。":
+    "No-KYC 13-region Asia/UAE IoT data-only SIM · No voice/SMS · Plug & play up to 365d · Collect shipping.",
+  "免实名多国漫游纯流量物联网eSIM，无手机号不支持短信与通话，覆盖中港澳台日韩新马泰越印尼柬埔寨阿联酋13地，最长365天，邮箱发码免邮。":
+    "No-KYC 13-region Asia/UAE IoT data-only eSIM · No voice/SMS · Up to 365d · Instant email QR delivery.",
+  "意大利 1Mobile 原生实体注册卡，依托 Vodafone 意大利网络，自带约 300 天超长有效期，仅收短信免实名，支持 App 管理，快递到付。":
+    "Italy 1Mobile native SIM (Vodafone IT) · ~300d validity · SMS-only, no KYC · App management · Collect shipping.",
+  "意大利 OPTIMA Italia 原生实体年卡，支持 4G/5G 网络，插卡自动激活享 1 年有效期，已实测免费接收短信，适合长期接码备用，快递到付。":
+    "Italy OPTIMA Italia native 1-year SIM (4G/5G) · Auto-activates · Verified free SMS receive · Collect shipping.",
+  "新西兰 One NZ 原生实体卡【已激活·到手免充值】，自带 2~4 年超长有效期，0月租国内免费收短信，可续期。":
+    "New Zealand One NZ native SIM (Pre-Activated) · 2–4 yr validity · $0/mo · Free SMS roaming · Renewable.",
+  "英国 +44 中国电信 CTExcel 已回国半年实体卡，含 30GB 中国大陆漫游流量与英国号码，免配置直连常用国际应用，最长 180 天有效，性价比突出，快递到付。":
+    "UK +44 CTExcel Returned 180d physical SIM · 30GB CN roaming + UK number · Direct global access · Collect shipping.",
+  "英国 +44 CTExcel 已回国年卡实体版，含 50GB 大陆漫游流量与英国号，最长 365 天有效，免设置直连海外应用免费收短信，快递到付。":
+    "UK +44 CTExcel Returned 365d physical SIM · 50GB CN roaming + UK number · Free SMS · Collect shipping.",
+  "英国 +44 CTExcel 已回国 30 天多档实体卡，15/30/50/300GB 四档大陆流量配英国号，插卡直连海外应用免费收短信，快递到付。":
+    "UK +44 CTExcel Returned 30d physical SIM · 15/30/50/300GB CN data + UK number · Free SMS · Collect shipping.",
+  "英国 +44 CMLink 60GB 一次性实体卡，EE 5G/4G 网络英国 IP，含英国号，到手约 300-350 天有效不可续订，快递到付。":
+    "UK +44 CMLink 60GB one-time SIM (EE 5G/4G, UK IP) · UK number · ~300–350d · Collect shipping.",
+  "英国 +44 中国电信 CTExcel 已回国半年 eSIM 版，含 50GB 大陆漫游流量与英国号码，最长 180 天有效，扫码即用直连常用海外应用，邮箱发码免邮寄。":
+    "UK +44 CTExcel Returned 180d 50GB eSIM · UK number · Instant email QR delivery.",
+  "英国 +44 中国电信 CTExcel 已回国年卡 eSIM 版，含 50GB 大陆漫游流量与英国号码，最长 365 天有效，扫码免设置直连常用国际应用，邮箱发码免邮寄。":
+    "UK +44 CTExcel Returned 365d 50GB eSIM · UK number · Instant email QR delivery.",
+  "英国 +44 CTExcel 已回国 30 天多档 eSIM，15/30/50/300GB 四档大陆流量配英国号，扫码直连海外应用，邮箱发码免邮。":
+    "UK +44 CTExcel Returned 30d eSIM · 15/30/50/300GB CN data + UK number · Instant email QR delivery.",
+  "香港联通5G/4G中澳365天纯上网卡，含25GB内地及澳门高速流量，免实名插卡自动激活，无号码无语音不可续期，实体卡快递到付。":
+    "China Unicom HK 365d data-only SIM · 25GB CN/Macau 5G/4G · No KYC, auto-activates · Collect shipping.",
+  "香港大众电讯中澳365天年卡，含10GB内地与澳门共用高速流量，附+852香港号免费收短信，内地接入联通信号，暂免实名，实体卡快递到付。":
+    "HK Peoples 365d SIM · 10GB CN/Macau data + +852 SMS receive · No KYC · Collect shipping.",
+  "中国移动香港鸭聊佳90天短期中澳卡，含15GB 5G/4G高速流量，配+852号码仅收短信，免实名插卡即用，不支持充值续期，实体卡快递到付。":
+    "CMHK 90d CN/Macau SIM · 15GB 5G/4G data + +852 SMS receive · Plug & play · Collect shipping.",
+  "香港联通CUNIQ半年大流量纯上网卡，含100GB中国内地与澳门通用高速流量，180天有效，免实名插卡即用，无需充值，实体卡快递到付。":
+    "China Unicom HK CUNIQ 180d SIM · 100GB CN/Macau data · No KYC, plug & play · Collect shipping.",
+  "中国移动香港鸭聊佳180天中澳数据卡，含30GB 5G/4G高速流量与热点共享，免实名插卡即用，免费收短信无语音，可续订延长，实体卡快递到付。":
+    "CMHK 180d CN/Macau SIM · 30GB 5G/4G + hotspot · Free SMS · Renewable · Collect shipping.",
+  "中国移动香港鸭聊佳365天中澳年卡，含15GB 5G/4G高速流量，配+852香港号免费收短信，内地免实名支持热点，支持充值续订，实体卡快递到付。":
+    "CMHK 365d CN/Macau SIM · 15GB 5G/4G + +852 SMS · Hotspot · Renewable · Collect shipping.",
+  "香港大众电讯中澳365天纯流量年卡，含21GB内地澳门高速流量用完限速384kbps续用，免实名插卡即用，不支持收发短信与语音，实体卡快递到付。":
+    "HK Peoples 365d data-only SIM · 21GB CN/Macau + 384kbps unlimited · No voice/SMS · Collect shipping.",
+  "香港大众电讯中澳365天年卡，含20GB内地澳门高速流量用完降速128kbps续用，附+852香港号免费收验证码，免实名无语音，实体卡快递到付。":
+    "HK Peoples 365d SIM · 20GB CN/Macau + 128kbps unlimited · +852 SMS receive · Collect shipping.",
+  "中国联通香港 180 日中澳上网卡，含 21GB 5G/4G 流量（限量赠 3GB），免实名即插即用，到期 30 日内可充 HK$200 续期，实体卡快递到付。":
+    "China Unicom HK 180d SIM · 21GB (+3GB bonus) CN/Macau data · Renewable · Collect shipping.",
+  "美国 +1 LycaMobile 三合一实体卡，已含首月 $19 套餐，升级 AT&T 网络，大陆开 Wi-Fi Calling 享多国语短，快递到付。":
+    "US +1 LycaMobile 3-in-1 SIM (AT&T) · Incl. 1st mo $19 · Wi-Fi Calling voice/SMS · Collect shipping.",
+  "中国联通亚太 14 地 365 天年卡，含 15GB 5G/4G 高速流量，用完限速不低于 256kbps 无限用，最后启用日 2026/12/31，实体卡快递到付。":
+    "China Unicom 14-Region APAC 365d SIM · 15GB 5G/4G + 256kbps unlimited · Collect shipping.",
+  "Lucky2 中港澳台 365 天百 G 高速纯数据年卡，含 120GB 漫游高速+10GB 香港本地，最高 200Mbps 支持热点，用尽即停无语音短信，快递到付。":
+    "Lucky2 365d 130GB data-only SIM · 120GB CN/HK/MO/TW + 10GB HK (up to 200Mbps) · Collect shipping.",
+  "香港和记合作 RoamFree 365 日 33GB 大流量年卡，免实名插卡自动激活，大陆直连香港 IP 且支持联通/电信切换，带香港号收短信，快递到付。":
+    "HK 3HK RoamFree 365d 33GB SIM · Native HK IP · Dual-network + +852 SMS · Collect shipping.",
+  "香港飞越动力全球 40 国 365 日数据年卡，含 18GB 高速流量用尽降速至 512kbps 无限用，覆盖亚欧美澳主流目的地，插卡开漫游即用，快递到付。":
+    "HK Roaming Power 40-Country 365d SIM · 18GB + 512kbps unlimited · Global roaming · Collect shipping.",
+  "吱鹿电信合作香港注册上网实体卡，提供 30/180/365 天共 10 档丰富规格（最高 300GB），均带 +852 香港号收短信并依托香港网络，快递到付。":
+    "Zhilu Telecom HK SIM · 10 plans (30d–365d, up to 300GB) · +852 SMS & HK routing · Collect shipping.",
+  "吱鹿电信合作香港注册上网 eSIM，提供 30/180/365 天共 10 档规格（最高 300GB），均带 +852 香港号收短信并依托香港网络，邮箱发码免邮。":
+    "Zhilu Telecom HK eSIM · 10 plans (30d–365d, up to 300GB) · +852 SMS & HK routing · Email QR delivery.",
+  "美国 +1 TOP-X 语音短信卡，T-Mobile/AT&T 网络免实名，提供 100分+100短信与无限语短两档，不含流量，快递到付。":
+    "US +1 TOP-X Voice/SMS SIM (T-Mobile/AT&T) · 100 mins/SMS or Unlimited plans · No data · Collect shipping.",
+  "Lucky2 全球 46 国 365 天纯数据年卡，含 15GB 漫游高速（用完限速 384kbps 无限）+香港本地 5GB，支持热点，无语音短信，实体卡快递到付。":
+    "Lucky2 46-Country 365d data SIM · 15GB global + 5GB HK (+384kbps unlimited) · Hotspot · Collect shipping.",
+  "香港 CSL 旗下 Kumusta Ka 预付储值卡，自带 +852 号码、90 天效期可充值延期，系统语言非中文，支持香港多档套餐与 IDD 拨打，快递到付。":
+    "HK CSL Kumusta Ka 90d prepaid SIM · +852 number · Renewable · English/non-CN UI · Collect shipping.",
+  "中国电信香港 365 日两地数据年卡，18GB/30GB/60GB 三档可选并赠 3~10GB 澳门流量，香港 IP 且已提前在港激活，港内用需实名，快递到付。":
+    "China Telecom HK 365d SIM · 18/30/60GB + 3–10GB Macau bonus · Pre-activated HK IP · Collect shipping.",
+  "香港 3HK 和记国际万能卡 eSIM，含 20GB 中港澳台共享流量、2000 分钟香港通话与 HK$20 储值额，395 天效期支持微信支付宝充值续期，免邮。":
+    "HK 3HK 395d Global Multi-SIM eSIM · 20GB CN/HK/MO/TW + 2000 HK mins + HK$20 credit · Email QR delivery.",
+  "吱鹿移动合作香港注册上网 eSIM，提供 30 天至 365 天共 5 档流量规格可选，均带 +852 香港号收短信并依托香港网络，邮箱发码免邮。":
+    "Zhilu CMHK eSIM · 5 plans (30d–365d) · +852 SMS & HK routing · Instant email QR delivery.",
+  "吱鹿联通合作香港注册上网 eSIM，提供 30/90/180/365 天共 6 档规格（最高 100GB），均带 +852 香港号收短信并依托香港网络，邮箱发码免邮。":
+    "Zhilu Unicom HK eSIM · 6 plans (30d–365d, up to 100GB) · +852 SMS & HK routing · Email QR delivery.",
+  "英国 +44 Lebara 实体卡，Vodafone 网络免实名，零月租且大陆免费收短信，支持 Wi-Fi Calling 与欧盟漫游，快递到付。":
+    "UK +44 Lebara SIM (Vodafone) · $0/mo, no KYC · Free SMS, Wi-Fi Calling & EU roaming · Collect shipping.",
+  "英国 +44 中国电信 CTExcel 已回国半年实体卡，含 50GB 中国大陆漫游流量与英国号码，直连常用海外应用，最长 180 天有效且免设置插卡即用，快递到付发货。":
+    "UK +44 CTExcel Returned 180d 50GB physical SIM · UK number · Plug & play · Collect shipping.",
+  "英国 +44 CMLink 一次性实体卡，EE 5G/4G 网络，含 48GB 大陆漫游（英国IP）与英国号，免激活插卡即用不可续，快递到付。":
+    "UK +44 CMLink 48GB one-time SIM (EE 5G/4G, UK IP) · Plug & play · Collect shipping.",
+  "美国 +1 Z&M 实体注册预付卡，依托美国主流 4G/5G 网络，免实名登记，中国大陆支持收短信，后续最低 $6/30天续订保号，不含大陆通话与上网，快递到付。":
+    "US +1 Z&M verification SIM · No KYC · SMS roaming · Renew from $6/30d · Collect shipping.",
+  "美国 +1 白T 实体卡，T-Mobile 原生美号，含 100 分通话与 100 短信，不含流量，续费约 ¥69/月，客服代激活，快递到付。":
+    "US +1 T-Mobile Native White SIM · 100 mins + 100 SMS · Support-activated · Collect shipping.",
+  "美国 +1 Lyca Mobile 无限语短 eSIM，升级 AT&T 网络，含无限通话短信，续费参考 ¥179/月，须美代理与 Wi-Fi 通话，邮箱免邮。":
+    "US +1 LycaMobile Unlimited Talk/Text eSIM (AT&T) · Requires US proxy & Wi-Fi Calling · Email QR.",
+  "美国 +1 Boom Mobile 预付 eSIM，T-Mobile/Verizon 网络免实名，30 天 100/1500 短信及无限语短三档，邮箱发码免邮。":
+    "US +1 Boom Mobile prepaid eSIM (T-Mobile/Verizon) · 30d SMS/unlimited tiers · Email QR delivery.",
+  "美国原生纯流量实体卡，15GB/20GB年卡及50GB半年卡三档，主打住宅级美IP免设置可续费，无号码不能收短信，快递到付。":
+    "Native US residential-IP data-only SIM · 15/20GB (1yr) or 50GB (6m) · Renewable · Collect shipping.",
+  "美国原生纯流量 eSIM，15GB/20GB年卡及50GB半年卡三档，住宅级美IP扫码即用可续费，无号码不能收短信，邮箱发码免邮。":
+    "Native US residential-IP data-only eSIM · 15/20GB (1yr) or 50GB (6m) · Instant email QR.",
+  "美国 +1 ENC Mobile 实体预付卡，含无限语音通话与无限短信，免实名收到联系客服开通，大陆须用支持 Wi-Fi 通话设备（推荐 iPhone），快递到付发货。":
+    "US +1 ENC Mobile prepaid SIM · Unlimited talk & text · Wi-Fi Calling device required · Collect shipping.",
+  "西班牙 +34 LycaMobile 实体预付卡，含至少 6 个月有效号码使用权，免复杂激活插卡即用且已测可正常收短信，须手动选中国移动网络，快递到付发货。":
+    "Spain +34 LycaMobile SIM · 6m+ validity · Plug & play verified SMS receive · Collect shipping.",
+  "中国澳门+853中国电信大湾区预付实体卡，零月租支持一卡双号及中港澳三地通用流量包，三地免费收短信，每180天充MOP50保号；须赴澳门连网激活，快递到付。":
+    "Macau +853 China Telecom GBA SIM · $0/mo · Free CN/HK/MO SMS · Top up MOP50/180d · Collect shipping.",
+  "美国 +1 Verizon 特供版实体卡，全美 4G/5G 覆盖，每 30 天含 5GB 漫游数据，语短须开 Wi-Fi Calling，可续期，快递到付。":
+    "US +1 Verizon Special SIM · 5GB/30d roaming data · Wi-Fi Calling voice/SMS · Renewable · Collect shipping.",
+  "美国 +1 NCK 实体卡，T-Mobile 合作网，提供纯短信至无限语短三档，不含流量，须开 Wi-Fi 通话并联系客服激活，快递到付。":
+    "US +1 NCK SIM (T-Mobile) · SMS to unlimited talk/text tiers · Wi-Fi Calling · Collect shipping.",
+  "美国 +1 Quetal $15 无限语短 eSIM，T-Mobile 网络，客服开通可选州，大陆须美代理与 Wi-Fi Calling，邮箱发码免邮。":
+    "US +1 Quetal $15 Unlimited Talk/Text eSIM (T-Mobile) · Selectable US state · Email QR delivery.",
+  "美国 +1 Mint Mobile 季度原生 eSIM，已含 3 月月租享无限语短与 1GB 漫游，须美节点开 Wi-Fi Calling，邮箱发码免邮。":
+    "US +1 Mint Mobile 3-Month native eSIM · Unlimited talk/text + 1GB roaming · Wi-Fi Calling · Email QR.",
+  "美国 +1 RedPocket 红包卡包激活 eSIM，免实名含 1 年 $2.5 月租、美号及绑定邮箱，免费收短信低成本保号，邮箱发码免邮。":
+    "US +1 RedPocket Pre-Activated Annual eSIM · 1-yr $2.5/mo plan + US number · Email QR delivery.",
+  "美国 +1 T-Mobile 原生定制 eSIM，$20 月租含 100MB+30分+100短信，原生 IP 且可叠加流量语短包，邮箱发码免邮。":
+    "US +1 T-Mobile Custom Native eSIM · $20/mo (100MB + 30 mins + 100 SMS) · Email QR delivery.",
+  "美国 +1 Ultra PayGo 紫卡包激活 eSIM，T-Mobile 网络 $3/月低租含 100分+100短信+100MB，须开 Wi-Fi 通话，邮箱免邮。":
+    "US +1 Ultra PayGo Purple eSIM (Pre-Activated) · $3/mo (100 mins/SMS/MB) · Wi-Fi Calling · Email QR.",
+  "日本 +81 Rakuten 1 年预付 eSIM，无合约免实名扫码即用，365 天每月 1GB 高速后限速，70+ 国漫游免费收短信，邮箱发码免邮。":
+    "Japan +81 Rakuten 365d eSIM · 1GB/mo + free SMS across 70+ regions · No KYC · Email QR delivery.",
+  "西班牙 +34 Llamaya 实体预付卡，使用 MásMóvil 网络并支持欧盟免附加费漫游，本店购卡收短信暂免实名，大陆免费收短信，每 6 个月充一次保号，快递到付。":
+    "Spain +34 Llamaya SIM (MásMóvil) · EU roaming · Free SMS · Top up every 6m · Collect shipping.",
+  "菲律宾+63 Smart预付实体卡，支持4G/5G网络与国际漫游，国内仅收短信免费且免实名，须每30天充值或使用保号，快递到付。":
+    "Philippines +63 Smart prepaid SIM (4G/5G) · Free SMS roaming · Top up every 30d · Collect shipping.",
+  "德国 LycaMobile 原生实体卡，依托 Vodafone 4G 网络，无合约可享欧盟漫游，中国境内免费收短信，仅接码免实名，快递到付发货。":
+    "Germany LycaMobile SIM (Vodafone) · EU roaming · Free SMS receiving, no KYC · Collect shipping.",
+  "西班牙 +34 Lebara 实体预付卡，三合一卡板，依托西班牙主流 4G 网络，自激活起约 3 个月有效，中国大陆通常仅适合收短信验证码，快递到付发货。":
+    "Spain +34 Lebara 3-in-1 SIM · ~3m validity · Best for SMS verification · Collect shipping.",
+  "新加坡+65号码实体注册卡，内含180天有效期与21GB流量，国内漫游接入移动联通网络，即插即用支持收短信验证码，安卓苹果通用，快递到付。":
+    "Singapore +65 SIM · 180d + 21GB data · Plug & play SMS verification · Collect shipping.",
+  "马来西亚+60 CelcomDigi Digi成品预付实体卡，免再实名即插即用，中马两地免费收短信，支持App按月续期保号，快递到付。":
+    "Malaysia +60 CelcomDigi ready SIM · Plug & play · Free SMS · Renewable via App · Collect shipping.",
+  "菲律宾+63 TM（Globe旗下）平价预付实体卡，无月租国内漫游免费收短信，国内收码暂免实名，20比索起充建议每年充一次保号，快递到付。":
+    "Philippines +63 TM (Globe) SIM · $0/mo · Free SMS roaming · Top up yearly · Collect shipping.",
+  "菲律宾预付费纯流量eSIM，支持中国内地漫游上网，网络纯净动态稳定，提供30天10GB至365天100GB五档规格，适合跨境社媒与AI访问，邮箱发码免邮。":
+    "Philippines data-only roaming eSIM · 5 plans (10GB/30d to 100GB/365d) · Email QR delivery.",
+  "泰国+66 TrueMove H已激活预付实体卡，暂免实名，含6GB/10天漫游流量及约4–5个月剩余有效期，期满可能不可续期，快递到付。":
+    "Thailand +66 TrueMove H pre-activated SIM · 6GB/10d + 4–5m validity · Collect shipping.",
+  "印度尼西亚+62 Telkomsel Lite实体预付卡，插卡直出信号，内地免费收短信且收码暂免实名，有效期约50天可能不可充值续期，快递到付。":
+    "Indonesia +62 Telkomsel Lite SIM · Plug & play · Free SMS · ~50d validity · Collect shipping.",
+  "越南+84 Vietnamobile预付费注册eSIM，免邮邮箱发码，已测可正常接收短信验证码，支持充值延长有效期保号，适合跨境及越南本地注册。":
+    "Vietnam +84 Vietnamobile prepaid eSIM · Verified SMS receive · Renewable · Email QR delivery.",
+  "印度+91 Airtel（巴帝电信）已实名成品预付实体卡，收到即用，支持4G/5G国际漫游，每90天需充值或使用保号；注意漫游收短信可能收费，快递到付。":
+    "India +91 Airtel KYC-verified SIM · 4G/5G roaming · Top up every 90d · Collect shipping.",
+  "德国 Variatel 原生实体预付卡，依托德国本土大网，插卡自动激活免费收短信，3~6 个月有效期，适合短期接码与备用，快递到付。":
+    "Germany Variatel native SIM · Auto-activates · Free SMS · 3–6m validity · Collect shipping.",
+  "意大利 Tiscali 已激活成品实体注册卡，支持 4G/5G 网络，自带最长 1 年有效期，纯接收短信专用，不可充值续期，快递到付发货。":
+    "Italy Tiscali pre-activated SIM (4G/5G) · Up to 1 yr · SMS receive only · Collect shipping.",
+  "意大利 E·MOBILE 已激活成品实体注册卡，支持 4G/5G，自带最长 1 年有效期，仅限接收短信专用，不可充值续期，快递到付发货。":
+    "Italy E·MOBILE pre-activated SIM (4G/5G) · Up to 1 yr · SMS receive only · Collect shipping.",
+  "意大利第三大运营商 WINDTRE 原生实体卡，自带最长 1 年有效期，任意金额充值即可续期，国内实测免费收短信，支持 USSD 查余额，快递到付。":
+    "Italy WINDTRE native SIM · Up to 1 yr · Renewable · Free SMS receive · Collect shipping.",
+  "意大利电信 TIM 旗下 Kena Mobile 原生实体卡，覆盖超 99% 意人口，本地套餐性价比高，国内建议仅用于接收短信验证，快递到付。":
+    "Italy Kena Mobile (TIM) native SIM · Best for SMS verification · Collect shipping.",
+  "荷兰 Lebara 原生实体卡，依托 KPN 4G/5G 网络，€5 起充激活支持欧盟漫游，国内免费收短信且暂免实名，每 90 天充值保号，快递到付。":
+    "Netherlands Lebara SIM (KPN 4G/5G) · EU roaming · Free SMS · Top up every 90d · Collect shipping.",
+  "捷克 T-Mobile 子品牌 Kaktus 原生实体卡，0 月租，每年最低充 50 克朗保号，支持中国漫游收短信且暂免实名，捷克本地按秒计费，快递到付。":
+    "Czechia Kaktus (T-Mobile) SIM · $0/mo · Free SMS roaming · Top up 50 CZK/yr · Collect shipping.",
+  "瑞典 Tele2 旗下 Comviq 原生实体卡，支持 5G 网络，12 个月保号周期，国内免费收短信且仅接码免实名，支持官网 App 充值，快递到付。":
+    "Sweden Comviq (Tele2 5G) native SIM · 12m validity · Free SMS · App top-up · Collect shipping.",
+  "葡萄牙 LycaMobile 原生实体预付卡，插卡自动激活，已实测支持正常接收短信，预计 1~3 个月有效期，适合短期接码备用，快递到付。":
+    "Portugal LycaMobile native SIM · Auto-activates · Verified SMS receive (1–3m) · Collect shipping.",
+  "加拿大 Rogers 旗下 Chatr 原生实体卡，免信用检查，多档 30 天无限通话短信套餐，国内免费收短信，激活需加拿大地址，快递到付发货。":
+    "Canada Chatr (Rogers) native SIM · No credit check · Free SMS · Collect shipping.",
+  "爱沙尼亚 Top Connect 定制版 eSIM，原生 +372 本土号段，专为接收验证码短信设计，保持活跃长期有效，人工邮箱发码免邮寄。":
+    "Estonia +372 Top Connect custom eSIM · Built for verification SMS · Email QR delivery.",
+  "墨西哥 Telcel 实体卡（已预充 50 MXN 余额），到手免实名插卡稳妥收短信，最长 150 天有效，支持 5G 与 Wi-Fi Calling，快递到付。":
+    "Mexico Telcel SIM (50 MXN preloaded) · Up to 150d · 5G & Wi-Fi Calling · Collect shipping.",
+  "阿根廷最大运营商之一 Claro 原生实体卡，充一次延 180 天有效期，仅收短信暂免实名；国内使用需配合海外代理开启 Wi-Fi 通话，快递到付。":
+    "Argentina Claro native SIM · 180d per top-up · SMS via Wi-Fi Calling · Collect shipping.",
+  "澳大利亚 Vodafone 原生 +61 包年 eSIM，激活起 365 天有效，全年含 4GB 高速流量+100 条短信+30 分钟通话，扫码即用，邮箱发码免邮寄。":
+    "Australia +61 Vodafone Annual eSIM · 365d · 4GB + 100 SMS + 30 mins · Email QR delivery.",
+  "智利主力运营商 Entel 已激活成品实体卡，支持 4G/5G，卡板直印号码查阅方便，有效期 1~3 个月，受政策影响主用于收短信，快递到付。":
+    "Chile Entel pre-activated SIM (4G/5G) · Number printed on card · 1–3m SMS receive · Collect shipping.",
+  "摩洛哥主流运营商 Orange 原生实体预付卡，插卡即用有效期 1 个月以上，已实测收短信正常，注意需当地 2G 基站覆盖方有信号，快递到付。":
+    "Morocco Orange native SIM · Plug & play · 1m+ verified SMS receive · Collect shipping.",
+  "南非头部运营商 Vodacom（Vodafone 南非）成品已激活实体卡，自发货起最长 1 年有效，保证免费收短信，支持 4G/5G，超高性价比，快递到付。":
+    "South Africa Vodacom pre-activated SIM · Up to 1 yr · Free SMS · 4G/5G · Collect shipping.",
+  "Twitter推特 · 自动发货 · 独享账号": "X / Twitter · Auto Delivery · Dedicated Account",
+  "【微软邮箱号】 微软邮箱号 · 系统自动直采发放，下单后自动发货": "[Outlook] Microsoft Outlook · Auto-sourced & instant delivery",
+  "越南+84 Vietnamobile预付费实体注册卡，免签约已测可正常接收短信验证码，支持充值延长有效期保号，适合跨境及越南本地注册，快递到付。":
+    "Vietnam +84 Vietnamobile prepaid SIM · Verified SMS receive · Renewable · Collect shipping.",
+  "菲律宾+63 Globe预付实体卡，无月租国内漫游自动连联通免费收短信，仅收短信暂免实名，最低充20比索每年充一次保号，快递到付。":
+    "Philippines +63 Globe SIM · $0/mo · Free SMS roaming · Top up 20 PHP/yr · Collect shipping.",
+  "西班牙 +34 Másmóvil 本土实体卡，半年约 180 天有效，插卡自动激活免费收短信，或需移动 2G，到期可自充 5 欧起，快递到付。":
+    "Spain +34 Másmóvil native SIM · ~180d · Auto-activates · Free SMS · Top up €5+ · Collect shipping.",
+  "新西兰 +64 One NZ（原沃达丰）实体卡，免实名全境覆盖，360 天无用停用、每 180 天充一次保号，大陆荐 Wi-Fi 通话，快递到付。":
+    "New Zealand +64 One NZ (ex-Vodafone) SIM · No KYC · Top up every 180d · Wi-Fi Calling · Collect shipping.",
+  "法国 Lebara 原生实体预付卡，租用 SFR 4G/5G 网络覆盖约 99% 法国人口，无长期合约，适合法国本地通信与欧洲备用，快递到付。":
+    "France Lebara native SIM (SFR 4G/5G, 99% coverage) · No contract · Collect shipping.",
+  "波兰 LycaMobile 原生实体注册卡，插卡即可免费接收验证短信，有效期最长半年，支持 4G/5G 及官网 App 自助充值，快递到付发货。":
+    "Poland LycaMobile native SIM · Free verification SMS · Up to 6m · 4G/5G & App top-up · Collect shipping.",
+  "澳门电讯CTM原生IP纯流量实体卡，无手机号不支持短信与通话，覆盖中澳台日韩新马泰越印尼阿联酋等11地，30至365天多档可选，快递到付。":
+    "Macau CTM native-IP 11-region data-only SIM · 30d–365d plans · No voice/SMS · Collect shipping.",
+  "中国澳门+853澳门电讯CTM 5G Chill预付实体卡，支持中港澳三地漫游与免费收短信，每180天充MOP50保号；须赴澳门连网实名激活，快递到付。":
+    "Macau +853 CTM 5G Chill SIM · CN/HK/MO roaming & free SMS · Top up MOP50/180d · Collect shipping.",
+  "美国原生 5G 实体卡，免 SSN 实名，国内免费接收全球短信，支持 WiFi 通话与跨境商务。":
+    "Native US 5G physical SIM · No SSN required · Free global SMS & Wi-Fi Calling.",
+  "西班牙第一大电信运营商原生实体卡，极高信誉等级，国内免费收短信。":
+    "Spain's #1 carrier native physical SIM · High-trust range · Free SMS roaming.",
+  "沃达丰欧洲原生实体 SIM 卡，全球跨国运营商信誉背书，0月租免费接收短信。":
+    "Vodafone Europe native physical SIM · Global tier-1 carrier · $0/mo · Free SMS receive.",
+  "新加坡大流量纯数据eSIM，中国大陆接入移动/联通4G/5G网络，提供90至365天20GB到100GB七档巨量套餐，支持智能IP切换实验功能，邮箱发码免邮。":
+    "Singapore high-data roaming eSIM · 7 plans (20GB–100GB, 90d–365d) · Instant email QR delivery.",
+  "【定制】 微软 Outlook 邮箱账号 | 独享直登": "[Custom] Microsoft Outlook Account | Dedicated Direct Login",
+  "美国 | 小火箭老成品号": "US | Aged Apple ID with Shadowrocket",
+  "Minecraft 我的世界 Java 国际版激活码": "Minecraft Java Edition Global Code",
 
   // Specific long social product titles
   "【随机国家】【双向撸毛号】": "[Random Country] [2-Way Promo Account]",
@@ -646,6 +851,45 @@ export const CATALOG_DYNAMIC_PATTERNS: ReadonlyArray<DynamicPatternRule> = [
     replace: (m) => `${translateRegionToken(m[1])} ${m[2]} ${m[3]} Airtime Top-Up PIN · Out of stock (reference only)`,
   },
 
+  // Apple ID "Included" detail line
+  {
+    pattern: /^(.+?)，附完整密保问题答案与生日信息。?$/,
+    replace: (m, tr) => `${tr(m[1])}, including full security Q&A and birth date.`,
+  },
+  // Generic Category-Prefixed Auto-Delivery Subtitles
+  {
+    pattern: /^(.+?)\s*·\s*系统自动直采发放，下单后自动发货$/,
+    replace: (m, tr) => `${tr(m[1])} · Auto-sourced & instant delivery`,
+  },
+  {
+    pattern: /^(.+?)\s*·\s*自动发货\s*·\s*独享账号$/,
+    replace: (m, tr) => `${tr(m[1])} · Auto Delivery · Dedicated Account`,
+  },
+  // Xbox / PlayStation / Blizzard / Minecraft Remaining Gift Card Titles
+  {
+    pattern: /^Xbox\s*Game Pass\s*Ultimate\s*终极会员卡[（(]([^）)]+)[）)]$/,
+    replace: (m) => `Xbox Game Pass Ultimate (${translateRegionToken(m[1])})`,
+  },
+  {
+    pattern: /^Xbox\s*Game Pass\s*会员\/充值卡[（(]([^）)]+)[）)]$/,
+    replace: (m) => `Xbox Game Pass Card (${translateRegionToken(m[1])})`,
+  },
+  {
+    pattern: /^Nintendo Switch\s*会员充值卡[（(]([^）)]+)[）)]$/,
+    replace: (m) => `Nintendo Switch Membership Card (${m[1].replace(/港服/, "HK").replace(/日服/, "JP").replace(/美服/, "US")})`,
+  },
+  {
+    pattern: /^PlayStation\s*Plus\s*礼品卡[（(]([^）)]+)[）)]$/,
+    replace: (m) => `PlayStation Plus Gift Card (${translateRegionToken(m[1])})`,
+  },
+  {
+    pattern: /^Blizzard\s*魔兽世界\s*(\d+)\s*天游戏时间卡[（(]([^）)]+)[）)]$/,
+    replace: (m) => `World of Warcraft ${m[1]}-Day Game Time (${translateRegionToken(m[2])})`,
+  },
+  {
+    pattern: /^Minecraft\s*我的世界\s*Java\s*国际版激活码$/,
+    replace: () => "Minecraft Java Edition Global Code",
+  },
   // Subcategory Prefixed Auto-Delivery Short Description
   {
     pattern: /^【([^】]+)】\s*自动发货\s*·\s*独享账号$/,
@@ -911,6 +1155,198 @@ export const CATALOG_PHRASE_PAIRS: ReadonlyArray<[string, string]> = [
   ["英国IP", "UK IP"],
   ["香港联通", "China Unicom HK"],
   ["1个Hotmail可信邮箱", "1 Trusted Hotmail"],
+  ["把密码中的第一个字母改成大写登录", "Capitalize 1st letter of password"],
+  ["仅使用美国名字，不包含IP地址", "US Name Only · No IP Included"],
+  ["个人资料已部分填写", "Partially Filled Profile"],
+  ["部分私信功能已被禁用", "Some DMs Disabled"],
+  ["使用foxmail或者令牌登录", "Foxmail or Token Login"],
+  ["使用2FA 或者token 登录", "2FA or Token Login"],
+  ["开通IMAP/POP/SMTP", "IMAP/POP/SMTP Enabled"],
+  ["原生住宅IP纯流量卡", "Native Residential-IP Data SIM"],
+  ["无限语音短信预付卡", "Unlimited Talk/Text SIM"],
+  ["语音短信预付卡", "Talk/Text Prepaid SIM"],
+  ["支持Wi-Fi通话", "Wi-Fi Calling"],
+  ["免激活免费收短信", "No Activation · Free SMS"],
+  ["免激活收短信", "No Activation · SMS Ready"],
+  ["三合一实体卡", "3-in-1 Physical SIM"],
+  ["三合一卡", "3-in-1 SIM"],
+  ["红包卡年租包激活版", "Annual Activated SIM"],
+  ["紫卡包激活版", "Purple Activated SIM"],
+  ["原生定制版预付卡", "Custom Native SIM"],
+  ["巨量流量卡", "High-Data SIM"],
+  ["预付费流量卡", "Prepaid Data SIM"],
+  ["无限数据年卡", "Unlimited Annual Data SIM"],
+  ["移动联通", "CMCC/Unicom"],
+  ["澳门电信", "China Telecom Macau"],
+  ["原Vodafone", "Ex-Vodafone"],
+  ["全境覆盖", "Nationwide"],
+  ["欧盟漫游", "EU Roaming"],
+  ["漫游数据", "Roaming Data"],
+  ["大陆收短信", "CN SMS Receive"],
+  ["非中文系统", "Non-CN UI"],
+  ["多档叠加包", "Add-On Packs"],
+  ["3档套餐", "3 Plan Tiers"],
+  ["A/B/C三档", "3 Tiers (A/B/C)"],
+  ["特供版", "Special Ed."],
+  ["可选州", "Selectable State"],
+  ["保号卡", "Number-Keep SIM"],
+  ["定制版", "Custom"],
+  ["原生包年", "Native Annual"],
+  ["季度预付卡", "Quarterly SIM"],
+  ["无限语短", "Unlimited Talk/Text"],
+  ["100短信", "100 SMS"],
+  ["无号码", "No Number"],
+  ["月租预付卡", "/mo Prepaid SIM"],
+  ["月租", "/mo"],
+  ["月续", "Renew "],
+  ["白T", "T-Mobile White"],
+  ["吱鹿电信", "Zhilu Telecom"],
+  ["亚太", "APAC "],
+  ["两地", "Dual-Region "],
+  ["内地及", "CN & "],
+  ["无限", "Unlimited "],
+  ["快卡", "Fast SIM"],
+  ["流量卡", "Data SIM"],
+  ["多规格可选", "Multiple Options"],
+  ["可选", " Options"],
+  ["有效", " Valid"],
+  ["半年有效", "6m Valid"],
+  ["已充", "Preloaded "],
+  ["带邮箱访问", "With Email Access"],
+  ["带邮箱", "With Email"],
+  ["邮箱绑定", "Email Linked"],
+  ["邮箱登录", "Email Login"],
+  ["手机端登录使用", "Mobile App Login"],
+  ["已启用2FA", "2FA Enabled"],
+  ["双重验证", "2FA"],
+  ["高可信度", "High-Trust "],
+  ["可信邮箱", "Trusted Email"],
+  ["环境注册", "Env Reg."],
+  ["手工注册", "Manual Reg."],
+  ["注册年份：", "Reg. Year: "],
+  ["注册的账号", " Reg. Account"],
+  ["满三个月", "3+ Months"],
+  ["1.5年的账号", "1.5-Yr Account"],
+  ["1-2年的老号", "1–2 Yr Aged"],
+  ["1-6个月账号", "1–6 Month Account"],
+  ["1-3年老号", "1–3 Yr Aged"],
+  ["1-2年", "1–2 Yrs"],
+  ["2年老号", "2-Yr Aged"],
+  ["60天+", "60d+"],
+  ["30天", "30d"],
+  ["100分", "100 Mins"],
+  ["半年以上", "6+ Months"],
+  ["3天以上", "3+ Days"],
+  ["15天以上", "15+ Days"],
+  ["耐用", "Durable "],
+  ["非全新", "Pre-Owned"],
+  ["长期使用", "Long-Term"],
+  ["混合IP", "Mixed IP"],
+  ["原生态", "Native "],
+  ["老白", "Aged Fresh"],
+  ["下机号", "Device-Logged"],
+  ["特价", "Special"],
+  ["性别男", "Male"],
+  ["性别女", "Female"],
+  ["日本名字", "Japanese Name"],
+  ["女性资料", "Female Profile"],
+  ["随机好友", "Random Friends"],
+  ["位好友", " Friends"],
+  ["条贴文", " Posts"],
+  ["带大量帖子", "Many Posts"],
+  ["随机帖子", "Random Posts"],
+  ["支持邮箱验证", "Email Verify Ready"],
+  ["邮箱已验证", "Email Verified"],
+  ["广告功能正常", "Ads Ready"],
+  ["干净广告环境", "Clean Ads"],
+  ["282验证通过", "Passed 282 Verify"],
+  ["282验证", "282 Verified"],
+  ["不可用", "Unavailable"],
+  ["老账号", "Aged Account"],
+  ["新养账号", "Newly Warmed"],
+  ["外国", "Foreign "],
+  ["位置", " Location"],
+  ["修改超", "Edited >"],
+  ["邮箱接码网址", "Email OTP URL "],
+  ["邮箱接码", "Email OTP"],
+  ["或者", " or "],
+  ["群组", "Group "],
+  ["满月", "1 Month+"],
+  ["八月", "August"],
+  ["TK 满年/下机号", "TikTok 1Yr+ / Device-Logged"],
+  ["2024年", "2024"],
+  ["2023账号", "2023 Account"],
+  ["2018年", "2018"],
+  ["2012年", "2012"],
+  ["2007-2025年份", "2007–2025"],
+  ["2007-2025年", "2007–2025"],
+  ["精养8年+", "Aged 8+ Yrs"],
+  ["精养7年+", "Aged 7+ Yrs"],
+  ["精养6年+", "Aged 6+ Yrs"],
+  ["精养4年+", "Aged 4+ Yrs"],
+  ["已回国", "Returned"],
+  ["频道2025年", "Channel 2025"],
+  ["美国老白号", "US Aged Fresh Account"],
+  ["海外领英", "Global "],
+  ["成品预付卡", "Ready Prepaid SIM"],
+  ["预付储值卡", "Prepaid SIM"],
+  ["1年预付卡", "1-Yr Prepaid SIM"],
+  ["含3个月", "Incl. 3-Month "],
+  ["含1年", "Incl. 1-Yr "],
+  ["广告环境干净", "Clean Ads"],
+  ["广告功能可用", "Ads Ready"],
+  ["广告干净", "Clean Ads"],
+  ["部分支持修改姓名", "Partial Name Change"],
+  ["姓名账号", " Name Account"],
+  ["关联有Thread", "Linked with Threads"],
+  ["带蓝标账号", "Blue-Verified Account"],
+  ["邮箱可用", "Email Included"],
+  ["脸书facebook", "Facebook"],
+  ["脸书", "Facebook "],
+  ["超级老账号", "Super Aged Account"],
+  ["超级老号", "Super Aged"],
+  ["包首登", "First-Login Warranty"],
+  ["带老cookie", "With Aged Cookies"],
+  ["带cookies", "With Cookies"],
+  ["带Cookie", "With Cookie"],
+  ["单邮箱", "Single Email"],
+  ["欧盟账号", "EU Account"],
+  ["欧盟", "EU "],
+  ["电话邮箱验证", "Phone & Email Verified"],
+  ["已邮箱电话验证", "Email & Phone Verified"],
+  ["2010年-2012年", "2010–2012 "],
+  ["2016年注册", "Reg. 2016"],
+  ["2013年注册的账号", "Reg. 2013 Account"],
+  ["2024-2025年", "2024–2025"],
+  ["1年-2年账号", "1–2 Yr Account"],
+  ["3-6个月的号", "3–6 Month Account"],
+  ["2个月以上", "2+ Months"],
+  ["有youtube油管", "With YouTube"],
+  ["支持Threads", "Threads Ready"],
+  ["自然类帖子", " Organic Posts"],
+  ["真实好友", " Real Friends"],
+  ["带10+粉丝", "10+ Followers"],
+  ["带100-200粉丝", "100–200 Followers"],
+  ["30个以上好友", "30+ Friends"],
+  ["1–50条", "1–50 "],
+  ["1-20条", "1–20 "],
+  ["随机后缀", " Random Suffix"],
+  ["创建3–12个月", "Created 3–12 Months"],
+  ["Hotmail可信", "Trusted Hotmail"],
+  ["全新", "Brand-New"],
+  ["通用", "Universal"],
+  ["验证", "Verified"],
+  ["随机", "Random "],
+  ["300-350天", "300–350d"],
+  ["150-180天", "150–180d"],
+  ["14地", "14 Regions "],
+  ["40国", "40 Countries "],
+  ["46国", "46 Countries "],
+  ["约300", "~300"],
+  ["约150", "~150"],
+  ["约200", "~200"],
+  ["约100", "~100"],
+  ["约30", "~30"],
   ["Hotmail可信邮箱", "Trusted Hotmail"],
   ["SMS验证", "SMS Verified"],
   ["Cookie号", "Cookie Account"],

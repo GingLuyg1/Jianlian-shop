@@ -582,13 +582,15 @@ export async function loadExtendedEnglishDictionaries(): Promise<void> {
       import("./dictionaries/account-promo"),
       import("./dictionaries/tools-tutorials"),
       import("./dictionaries/catalog-products"),
+      import("./dictionaries/product-details"),
     ])
-      .then(([coreUi, checkoutPayment, accountPromo, toolsTutorials, catalogProducts]) => {
+      .then(([coreUi, checkoutPayment, accountPromo, toolsTutorials, catalogProducts, productDetails]) => {
         registerEnglishDictionary(coreUi.CORE_UI_EN_MAP);
         registerEnglishDictionary(checkoutPayment.CHECKOUT_PAYMENT_EN_MAP);
         registerEnglishDictionary(accountPromo.ACCOUNT_PROMO_EN_MAP);
         registerEnglishDictionary(toolsTutorials.TOOLS_TUTORIALS_EN_MAP);
         registerEnglishDictionary(catalogProducts.CATALOG_EXACT_EN_MAP);
+        registerEnglishDictionary(productDetails.PRODUCT_DETAILS_EN_MAP);
         registerDynamicPatterns(catalogProducts.CATALOG_DYNAMIC_PATTERNS);
         registerPhrasePairs(catalogProducts.CATALOG_PHRASE_PAIRS);
         extendedDictionariesLoaded = true;
