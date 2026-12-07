@@ -66,7 +66,7 @@ type ExistingMailboxRow = {
 
 /**
  * 5mail.io 订单自动发货处理器：
- * 1. 通过 DB 原子锁 `claim_supplier_fulfillment_request` 防并发双发；
+ * 1. 通过 DB 原子锁 `claim_supplier_fulfillment` 防并发双发；
  * 2. 检查 `api_otp_mailboxes` 中已落库的邮箱（支持断点续发，避免重复扣费）；
  * 3. 按并发上限 5 向 5mail 申请缺失的原生 Gmail；
  * 4. 为每条邮箱生成高熵不可预测 `public_token`，写入 `api_otp_mailboxes`（严禁把上游 token/uid 返回买家）；
@@ -107,23 +107,34 @@ export async function fulfillFivemailOrderWithSupabase(
     if (String(binding.supplier ?? "").trim() !== "fivemail") continue;
 
     const serviceCode = String(
-      binding.supplier_sku ?? binding.supplier_product_id ?? binding.product_code ?? ""
+      binding.supplier_product_id ?? binding.supplier_sku ?? binding.product_code ?? ""
     ).trim();
+    const bindingSku =
+      binding.supplier_sku !== undefined && binding.supplier_sku !== null && String(binding.supplier_sku).trim() !== ""
+        ? String(binding.supplier_sku).trim()
+        : null;
     const quantity = Math.max(1, Math.min(200, Number(item.quantity ?? 1) || 1));
     const orderItemId = String(item.id);
     if (!serviceCode) continue;
 
     summary.handled += 1;
+    const requestId = `jianlian:${orderId}:${orderItemId}`;
 
-    const { data: claimRaw, error: claimError } = await service.rpc("claim_supplier_fulfillment_request", {
+    const { data: claimRaw, error: claimError } = await service.rpc("claim_supplier_fulfillment", {
+      p_supplier: "fivemail",
       p_order_id: orderId,
       p_order_item_id: orderItemId,
-      p_supplier_code: "fivemail",
+      p_request_id: requestId,
       p_supplier_product_id: serviceCode,
-      p_quantity: quantity,
+      p_supplier_sku: bindingSku,
       p_trigger_source: triggerSource,
     });
     if (claimError) {
+      console.error("[5mail] claim_supplier_fulfillment failed", {
+        orderId,
+        orderItemId,
+        message: claimError.message,
+      });
       summary.uncertain += 1;
       continue;
     }
@@ -137,7 +148,7 @@ export async function fulfillFivemailOrderWithSupabase(
     }
 
     if (claim.action === "NONE") {
-      if (claim.status === "FULFILLED") summary.fulfilled += 1;
+      if (["FULFILLED", "DELIVERED"].includes(claim.status.toUpperCase())) summary.fulfilled += 1;
       else summary.uncertain += 1;
       continue;
     }
@@ -151,17 +162,30 @@ export async function fulfillFivemailOrderWithSupabase(
       supplierTotalPrice: number | null;
       supplierUnitPrice: number | null;
     }) => {
-      await service.rpc("complete_supplier_fulfillment_request", {
-        p_request_id: claim.requestId,
+      const { error: outcomeError } = await service.rpc("record_supplier_fulfillment_outcome", {
+        p_supplier: "fivemail",
+        p_order_id: orderId,
+        p_order_item_id: orderItemId,
+        p_request_id: requestId,
         p_attempt_token: claim.attemptToken,
-        p_outcome_status: input.state,
+        p_status: input.state,
         p_retryable: input.retryable,
         p_error_code: input.code,
         p_provider_order_code: input.orderCode,
-        p_delivered_content: input.deliveredContent,
-        p_supplier_total_price: input.supplierTotalPrice,
+        p_delivery_content: input.deliveredContent,
         p_supplier_unit_price: input.supplierUnitPrice,
+        p_supplier_total_price: input.supplierTotalPrice,
+        p_trigger_source: triggerSource,
       });
+      if (outcomeError) {
+        console.error("[5mail] record_supplier_fulfillment_outcome failed", {
+          orderId,
+          orderItemId,
+          state: input.state,
+          message: outcomeError.message,
+        });
+        throw new Error("SUPPLIER_OUTCOME_WRITE_FAILED");
+      }
     };
 
     try {

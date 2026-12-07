@@ -107,6 +107,16 @@ test("5mail supplier router, proxy gateway, migration, and UI contracts enforce 
   assert.match(bindingMigration, /release_order_inventory/);
   assert.match(bindingMigration, /ACL_OR_SECDEF_DRIFT/);
 
+  const categoryMigration = readSource("supabase/migrations/20261207224500_fivemail_null_category_compatibility.sql");
+  assert.match(categoryMigration, /Product category is unavailable/);
+  assert.match(categoryMigration, /API 接码专区/);
+  assert.match(categoryMigration, /FIVEMAIL_CAT_ACL_OR_SECDEF_DRIFT/);
+
+  const fulfillment = readSource("lib/providers/fivemail/fulfillment.ts");
+  assert.match(fulfillment, /rpc\("claim_supplier_fulfillment"/);
+  assert.match(fulfillment, /rpc\("record_supplier_fulfillment_outcome"/);
+  assert.doesNotMatch(fulfillment, /claim_supplier_fulfillment_request|complete_supplier_fulfillment_request/);
+
   const proxyRoute = readSource("app/api/otp/[token]/route.ts");
   assert.match(proxyRoute, /PUBLIC_TOKEN_PATTERN/);
   assert.match(proxyRoute, /UPSTREAM_MIN_POLL_INTERVAL_MS/);
