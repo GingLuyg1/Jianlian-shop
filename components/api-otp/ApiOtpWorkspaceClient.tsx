@@ -133,6 +133,13 @@ export default function ApiOtpWorkspaceClient() {
   const initialOrderParam = searchParams.get("order") ?? "";
 
   const [activeTab, setActiveTab] = useState<"buy" | "workbench">(initialTab);
+  const [pendingImportOrderNo, setPendingImportOrderNo] = useState<string>(
+    initialTab === "workbench" && initialOrderParam ? initialOrderParam : ""
+  );
+  const [pendingImportState, setPendingImportState] = useState<"idle" | "waiting" | "failed">(
+    initialTab === "workbench" && initialOrderParam ? "waiting" : "idle"
+  );
+  const [pendingImportError, setPendingImportError] = useState("");
   const [catalog, setCatalog] = useState<ApiOtpCatalogItem[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogSource, setCatalogSource] = useState<"database" | "seed_preview">("seed_preview");
@@ -140,7 +147,7 @@ export default function ApiOtpWorkspaceClient() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [category, setCategory] = useState<"all" | FivemailServiceCategory>("all");
-  const [selectedCode, setSelectedCode] = useState("claude");
+  const [selectedCode, setSelectedCode] = useState("g_api_claude");
   const [quantity, setQuantity] = useState(10);
   const [separator, setSeparator] = useState<"----" | ":" | "|" | ",">("----");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodCode>("balance");
@@ -296,8 +303,90 @@ export default function ApiOtpWorkspaceClient() {
   );
 
   useEffect(() => {
+    const tabParam = searchParams.get("tab");
+    const orderParam = (searchParams.get("order") ?? "").trim();
+    if (tabParam === "workbench") {
+      setActiveTab("workbench");
+      if (orderParam) {
+        setSelectedOrderNo(orderParam);
+        setPendingImportOrderNo(orderParam);
+        setPendingImportState("waiting");
+        setPendingImportError("");
+      }
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
     void loadOrders();
   }, [loadOrders]);
+
+  useEffect(() => {
+    if (!pendingImportOrderNo) return;
+    const matched = orders.find((o) => o.orderNo === pendingImportOrderNo);
+    if (matched) {
+      setSelectedOrderNo(matched.orderNo);
+      setPendingImportOrderNo("");
+      setPendingImportState("idle");
+      setPendingImportError("");
+      toast.success(`已自动导入订单 ${matched.orderNo} 的 ${matched.mailboxes.length} 个原生 Gmail，可直接取码`);
+      return;
+    }
+
+    let cancelled = false;
+    let attempts = 0;
+    const maxAttempts = 15;
+    let timerId: number | null = null;
+
+    const tick = async () => {
+      if (cancelled) return;
+      attempts += 1;
+      await loadOrders({ silent: true });
+      if (cancelled) return;
+
+      // Also check order delivery status so genuine delivery failure shows immediately instead of spinning
+      try {
+        const res = await fetch(`/api/orders/${encodeURIComponent(pendingImportOrderNo)}`, {
+          cache: "no-store",
+        });
+        if (res.ok && !cancelled) {
+          const payload = (await res.json().catch(() => null)) as {
+            order?: {
+              status?: string;
+              order_items?: Array<{ delivery_status?: string }>;
+            };
+          } | null;
+          const itemDelivery = String(payload?.order?.order_items?.[0]?.delivery_status ?? "").toLowerCase();
+          const ordStatus = String(payload?.order?.status ?? "").toLowerCase();
+          if (itemDelivery === "failed" || ordStatus === "failed") {
+            setPendingImportState("failed");
+            setPendingImportError("自动分配邮箱暂时失败，请稍后刷新或携带订单号联系在线客服处理。");
+            return;
+          }
+        }
+      } catch {
+        // Ignore transient network errors while polling
+      }
+
+      if (cancelled) return;
+      if (attempts >= maxAttempts) {
+        setPendingImportState("failed");
+        setPendingImportError("发货内容同步耗时较长，请点击「刷新订单」或前往「订单查询」查看进度。");
+        return;
+      }
+      timerId = window.setTimeout(() => {
+        void tick();
+      }, 1500);
+    };
+
+    timerId = window.setTimeout(() => {
+      void tick();
+    }, 900);
+
+    return () => {
+      cancelled = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
+  }, [loadOrders, orders, pendingImportOrderNo]);
 
   useEffect(() => {
     return () => {
@@ -457,8 +546,14 @@ export default function ApiOtpWorkspaceClient() {
       const orderNo = payload.order.order_no;
       if (paymentMethod === "balance" || payload.order.payment_status === "paid") {
         notifyAccountBalanceUpdated();
-        toast.success("支付成功，正在为您并发分配原生 Gmail 与安全中转链接！");
-        router.push(`/order-success?order_no=${encodeURIComponent(orderNo)}`);
+        toast.success("支付成功！正在自动跳转批量接码工作台并导入发货内容...");
+        setSelectedOrderNo(orderNo);
+        setPendingImportOrderNo(orderNo);
+        setPendingImportState("waiting");
+        setPendingImportError("");
+        setActiveTab("workbench");
+        router.replace(`/api-otp?tab=workbench&order=${encodeURIComponent(orderNo)}`);
+        void loadOrders({ silent: true });
       } else if (payload.paymentSession?.submitForm && submitPaymentForm(payload.paymentSession.submitForm)) {
         return;
       } else if (
@@ -1133,6 +1228,58 @@ export default function ApiOtpWorkspaceClient() {
             </div>
           </div>
 
+          {/* 刚支付成功的订单自动导入进度条 */}
+          {pendingImportOrderNo && pendingImportState !== "idle" ? (
+            <div
+              data-testid="api-otp-auto-import-banner"
+              className={cn(
+                "flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-xs",
+                pendingImportState === "failed"
+                  ? "border-amber-200/90 bg-amber-50/90 text-amber-900"
+                  : "border-emerald-200/90 bg-emerald-50/90 text-emerald-900"
+              )}
+            >
+              <div className="flex items-center gap-2 font-semibold">
+                {pendingImportState === "waiting" ? (
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-emerald-600" />
+                ) : (
+                  <RefreshCw className="h-4 w-4 shrink-0 text-amber-600" />
+                )}
+                <span>
+                  {pendingImportState === "waiting"
+                    ? `订单 ${pendingImportOrderNo} 已支付成功，正在为您并发分配原生 Gmail 并自动导入工作台...`
+                    : `订单 ${pendingImportOrderNo}：${pendingImportError}`}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setPendingImportState("waiting");
+                    setPendingImportError("");
+                    void loadOrders({ silent: false });
+                  }}
+                  className="h-7 rounded-lg bg-white/90 text-[11px]"
+                >
+                  刷新订单
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  asChild
+                  className="h-7 rounded-lg bg-white/90 text-[11px]"
+                >
+                  <Link href={`/order-success?order_no=${encodeURIComponent(pendingImportOrderNo)}&stay=1`}>
+                    查看发货单
+                  </Link>
+                </Button>
+              </div>
+            </div>
+          ) : null}
+
           {ordersUnauthorized ? (
             <section className={cn(glass.surface, "flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-2xl p-10 text-center")}>
               <div className="text-base font-bold text-slate-900">登录后查看您的 API 接码订单与实时取码</div>
@@ -1260,7 +1407,7 @@ export default function ApiOtpWorkspaceClient() {
                       </div>
                     </div>
                     <Button variant="outline" size="sm" asChild className="h-8 rounded-xl text-xs">
-                      <Link href={`/order-success?order_no=${encodeURIComponent(selectedOrder.orderNo)}`}>
+                      <Link href={`/order-success?order_no=${encodeURIComponent(selectedOrder.orderNo)}&stay=1`}>
                         打开完整发货单
                         <ExternalLink className="ml-1.5 h-3 w-3" />
                       </Link>

@@ -70,8 +70,8 @@ export async function POST(request: Request) {
 
   if (!parentProduct?.id) {
     const minPricing = computeFivemailRetailPrice({
-      upstreamPriceUsd: 0.045,
-      serviceCode: "chatgpt",
+      upstreamPriceUsd: 0.04,
+      serviceCode: "g_api_chatgpt",
       usdtCnyRate,
     });
     const { data: created, error: createErr } = await service
@@ -211,11 +211,50 @@ export async function POST(request: Request) {
     if (!upsertErr) syncedCount += 1;
   }
 
+  // 2. 自动下线不在最新官方 5mail 真实列表中的旧短代码记录（保留历史订单外键引用）
+  const activeCodes = new Set(FIVEMAIL_CATALOG_SEED.map((item) => item.code));
+  const activeSkuCodes = new Set(FIVEMAIL_CATALOG_SEED.map((item) => `fivemail:${item.code}`));
+  let retiredServicesCount = 0;
+  let retiredSkusCount = 0;
+
+  const { data: existingServices } = await service
+    .from("fivemail_services")
+    .select("code")
+    .eq("enabled", true);
+  const obsoleteServiceCodes = (existingServices ?? [])
+    .map((row) => String(row.code))
+    .filter((code) => !activeCodes.has(code));
+  if (obsoleteServiceCodes.length > 0) {
+    const { error: retireServiceErr } = await service
+      .from("fivemail_services")
+      .update({ enabled: false, updated_at: nowIso })
+      .in("code", obsoleteServiceCodes);
+    if (!retireServiceErr) retiredServicesCount = obsoleteServiceCodes.length;
+  }
+
+  const { data: existingSkus } = await service
+    .from("product_skus")
+    .select("id,sku_code")
+    .eq("product_id", parentProductId)
+    .eq("status", "active");
+  const obsoleteSkuIds = (existingSkus ?? [])
+    .filter((row) => !activeSkuCodes.has(String(row.sku_code ?? "")))
+    .map((row) => String(row.id));
+  if (obsoleteSkuIds.length > 0) {
+    const { error: retireSkuErr } = await service
+      .from("product_skus")
+      .update({ status: "inactive", updated_at: nowIso })
+      .in("id", obsoleteSkuIds);
+    if (!retireSkuErr) retiredSkusCount = obsoleteSkuIds.length;
+  }
+
   return NextResponse.json({
     ok: skuErrorCount === 0,
     syncedCount,
     skuSyncedCount,
     skuErrorCount,
+    retiredServicesCount,
+    retiredSkusCount,
     usdtCnyRate,
     rateSource,
     parentProductId,

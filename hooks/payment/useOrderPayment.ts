@@ -474,6 +474,30 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
   }
 
   const isPaidSuccessView = Boolean(order && normalizedPaymentStatus === "paid");
+  const isApiOtpOrder = useMemo(() => {
+    const snap =
+      firstItem?.product_snapshot && typeof firstItem.product_snapshot === "object"
+        ? (firstItem.product_snapshot as Record<string, unknown>)
+        : null;
+    const binding =
+      snap?.supplier_binding && typeof snap.supplier_binding === "object"
+        ? (snap.supplier_binding as Record<string, unknown>)
+        : null;
+    return Boolean(
+      firstItem?.product_slug === "api-otp-gmail-service" ||
+        String(snap?.slug ?? "") === "api-otp-gmail-service" ||
+        String(binding?.supplier ?? "").trim() === "fivemail"
+    );
+  }, [firstItem?.product_slug, firstItem?.product_snapshot]);
+
+  const redirectedApiOtpOrderRef = useRef("");
+  useEffect(() => {
+    if (!isPaidSuccessView || !isApiOtpOrder || !order?.order_no) return;
+    if (["cancelled", "expired", "failed", "refunded"].includes(orderStatus)) return;
+    if (redirectedApiOtpOrderRef.current === order.order_no) return;
+    redirectedApiOtpOrderRef.current = order.order_no;
+    router.replace(`/api-otp?tab=workbench&order=${encodeURIComponent(order.order_no)}`);
+  }, [isApiOtpOrder, isPaidSuccessView, order?.order_no, orderStatus, router]);
   const isDeliveredOrder = Boolean(
     order && (
       orderStatus === "delivered" ||

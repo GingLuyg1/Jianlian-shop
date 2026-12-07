@@ -20,13 +20,14 @@ function readSource(relativePath) {
 
 test("5mail pricing keeps Instagram at base price (+0 U) and applies +0.01 U for all other services without float drift", () => {
   assert.equal(isInstagramFivemailService("instagram"), true);
+  assert.equal(isInstagramFivemailService("g_api_instagram"), true);
   assert.equal(isInstagramFivemailService("GMAIL_INS"), true);
   assert.equal(isInstagramFivemailService("ins"), true);
-  assert.equal(isInstagramFivemailService("chatgpt", "ChatGPT / OpenAI"), false);
+  assert.equal(isInstagramFivemailService("g_api_chatgpt", "ChatGPT / OpenAI"), false);
 
-  assert.equal(getFivemailMarkupUsd("instagram"), 0);
-  assert.equal(getFivemailMarkupUsd("chatgpt"), 0.01);
-  assert.equal(getFivemailMarkupUsd("claude"), 0.01);
+  assert.equal(getFivemailMarkupUsd("g_api_instagram"), 0);
+  assert.equal(getFivemailMarkupUsd("g_api_chatgpt"), 0.01);
+  assert.equal(getFivemailMarkupUsd("g_api_claude"), 0.01);
 
   // Ins: 0.05 + 0 = 0.05 U * 6.7 = 0.335 -> ceil to cent = 0.34 CNY
   const insAt67 = computeFivemailRetailPrice({
@@ -166,6 +167,20 @@ test("5mail supplier router, proxy gateway, migration, and UI contracts enforce 
   assert.match(seed, /哈吉米/);
   assert.match(seed, /"ins"/);
   assert.match(seed, /"fb"/);
+  assert.match(seed, /code:\s*"g_api_claude"/);
+  assert.match(seed, /code:\s*"g_api_chatgpt"/);
+  assert.match(seed, /code:\s*"g_api_instagram"/);
+  assert.match(seed, /code:\s*"g_api_mail"/);
+  const allGapiCodes = Array.from(seed.matchAll(/(?:code:\s*"|\[\s*")(g_api_[a-z0-9_]+)"/g), (m) => m[1]);
+  assert.equal(allGapiCodes.length, 134, `expected 134 real 5mail g_api_* codes, got ${allGapiCodes.length}`);
+  assert.equal(new Set(allGapiCodes).size, 134, "all 134 g_api_* codes must be unique");
+
+  const orderSuccessPage = readSource("app/order-success/page.tsx");
+  assert.match(orderSuccessPage, /\/api-otp\?tab=workbench&order=/);
+  const orderPaymentHook = readSource("hooks/payment/useOrderPayment.ts");
+  assert.match(orderPaymentHook, /\/api-otp\?tab=workbench&order=/);
+  assert.match(workspace, /api-otp-auto-import-banner/);
+  assert.match(workspace, /\/api-otp\?tab=workbench&order=/);
 
   const dashboardSections = readSource("components/admin/dashboard/AdminDashboardSections.tsx");
   const dashboardCards = readSource("components/admin/dashboard/AdminDashboardMetricCards.tsx");

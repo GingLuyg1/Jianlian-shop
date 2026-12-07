@@ -106,6 +106,7 @@ function OrderSuccessPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const orderNo = searchParams.get("order_no") || searchParams.get("orderNo") || searchParams.get("order") || "";
+  const stayOnSuccessPage = searchParams.get("stay") === "1";
   const [order, setOrder] = useState<OrderRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -161,6 +162,19 @@ function OrderSuccessPageContent() {
   const firstItem = order?.order_items?.[0] ?? null;
   const productName = firstItem?.product_name ?? "订单商品";
   const productSlug = firstItem?.product_slug ?? null;
+  const firstSnapshot =
+    firstItem?.product_snapshot && typeof firstItem.product_snapshot === "object"
+      ? (firstItem.product_snapshot as Record<string, unknown>)
+      : null;
+  const firstSupplierBinding =
+    firstSnapshot?.supplier_binding && typeof firstSnapshot.supplier_binding === "object"
+      ? (firstSnapshot.supplier_binding as Record<string, unknown>)
+      : null;
+  const isApiOtpOrder = Boolean(
+    productSlug === "api-otp-gmail-service" ||
+      String(firstSnapshot?.slug ?? "") === "api-otp-gmail-service" ||
+      String(firstSupplierBinding?.supplier ?? "").trim() === "fivemail"
+  );
   const quantity = firstItem?.quantity ?? 1;
   const orderStatus = normalizeOrderStatus(order?.status);
   const paymentStatus = normalizePaymentStatus(order?.payment_status);
@@ -170,6 +184,14 @@ function OrderSuccessPageContent() {
   const visibleCustomerNote = formatCustomerVisibleOrderNote(order?.customer_note);
   const isPaid = paymentStatus === "paid" || paymentStatus === "partially_refunded";
   const isClosedAbnormal = ["cancelled", "expired", "failed", "refunded"].includes(orderStatus);
+  const shouldRedirectToApiOtpWorkbench = Boolean(
+    order?.order_no && isApiOtpOrder && isPaid && !isClosedAbnormal && !stayOnSuccessPage
+  );
+
+  useEffect(() => {
+    if (!shouldRedirectToApiOtpWorkbench || !order?.order_no) return;
+    router.replace(`/api-otp?tab=workbench&order=${encodeURIComponent(order.order_no)}`);
+  }, [order?.order_no, router, shouldRedirectToApiOtpWorkbench]);
 
   const handleDelivered = useCallback(() => {
     if (orderStatus === "delivered" || orderStatus === "completed") return;
@@ -285,9 +307,11 @@ function OrderSuccessPageContent() {
       contentClassName="p-0 max-w-none flex flex-col min-h-0"
     >
       <StorefrontScrollFadePanel innerClassName="max-w-[1040px]">
-        {loading ? (
+        {loading || shouldRedirectToApiOtpWorkbench ? (
           <div className="mx-auto w-full max-w-2xl rounded-[26px] border border-white/80 bg-white/65 p-8 text-center text-sm text-muted-foreground shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-2xl">
-            正在读取订单...
+            {shouldRedirectToApiOtpWorkbench
+              ? "支付成功！正在自动跳转 API 批量接码工作台并导入发货内容..."
+              : "正在读取订单..."}
           </div>
         ) : error ? (
           <div className="mx-auto w-full max-w-2xl space-y-4 rounded-[26px] border border-red-200/80 bg-white/75 p-6 text-center text-sm text-red-700 shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-2xl">
