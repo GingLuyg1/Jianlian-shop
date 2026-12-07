@@ -852,9 +852,6 @@ export default function ApiOtpWorkspaceClient() {
                     <div className="rounded-2xl border border-orange-100/90 bg-white/80 p-3 shadow-2xs">
                       <div className="mb-2 flex items-center justify-between">
                         <span className="text-xs font-bold text-slate-800">选购数量与交付格式</span>
-                        <span className="rounded-full bg-orange-50 px-2 py-0.5 font-mono text-[10.5px] font-bold text-[#c2410c]">
-                          {quantity} 个 × ¥{selectedService.sellPriceCny.toFixed(2)}
-                        </span>
                       </div>
                       <div className="grid grid-cols-6 gap-1.5">
                         {QUICK_QUANTITIES.map((q) => (
