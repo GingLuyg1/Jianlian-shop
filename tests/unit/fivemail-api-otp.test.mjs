@@ -101,6 +101,12 @@ test("5mail supplier router, proxy gateway, migration, and UI contracts enforce 
   assert.match(migration, /create table if not exists public\.api_otp_mailboxes/);
   assert.match(migration, /revoke all on table public\.api_otp_mailboxes from public, anon, authenticated/i);
 
+  const bindingMigration = readSource("supabase/migrations/20261207221500_fivemail_order_binding_freeze.sql");
+  assert.match(bindingMigration, /create_order_with_item/);
+  assert.match(bindingMigration, /''xingxuan'', ''didipifa'', ''fivemail''/);
+  assert.match(bindingMigration, /release_order_inventory/);
+  assert.match(bindingMigration, /ACL_OR_SECDEF_DRIFT/);
+
   const proxyRoute = readSource("app/api/otp/[token]/route.ts");
   assert.match(proxyRoute, /PUBLIC_TOKEN_PATTERN/);
   assert.match(proxyRoute, /UPSTREAM_MIN_POLL_INTERVAL_MS/);
