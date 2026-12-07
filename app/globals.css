@@ -707,7 +707,163 @@ textarea:focus-visible,
   .poster-enter-next,
   .poster-leave-next,
   .poster-enter-prev,
-  .poster-leave-prev {
+  .poster-leave-prev,
+  .live-chat-panel-enter,
+  .live-chat-panel-exit,
+  .live-chat-view-enter,
+  .live-chat-msg-enter,
+  .live-chat-lightbox-enter,
+  .live-chat-lightbox-exit,
+  .live-chat-lightbox-img-enter,
+  .live-chat-lightbox-img-exit,
+  .live-chat-online-ring {
     animation: none !important;
   }
+}
+
+/* Delicate Live-Chat Bubble enter/exit & micro-interaction choreography */
+@keyframes live-chat-panel-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.945);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes live-chat-panel-exit {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.955);
+  }
+}
+
+@keyframes live-chat-view-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes live-chat-msg-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes live-chat-lightbox-enter {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes live-chat-lightbox-exit {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes live-chat-lightbox-img-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes live-chat-lightbox-img-exit {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.97);
+  }
+}
+
+@keyframes live-chat-online-pulse {
+  0% {
+    opacity: 0.6;
+    transform: scale(1);
+  }
+  70% {
+    opacity: 0;
+    transform: scale(2.1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.1);
+  }
+}
+
+.live-chat-panel-enter {
+  transform-origin: bottom right;
+  animation: live-chat-panel-enter 340ms cubic-bezier(0.19, 1, 0.22, 1) both;
+  will-change: transform, opacity;
+}
+
+.live-chat-panel-exit {
+  transform-origin: bottom right;
+  animation: live-chat-panel-exit 200ms cubic-bezier(0.32, 0, 0.67, 0) forwards;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.live-chat-view-enter {
+  animation: live-chat-view-enter 240ms cubic-bezier(0.19, 1, 0.22, 1) both;
+  will-change: transform, opacity;
+}
+
+.live-chat-msg-enter {
+  animation: live-chat-msg-enter 280ms cubic-bezier(0.19, 1, 0.22, 1) both;
+  will-change: transform, opacity;
+}
+
+.live-chat-lightbox-enter {
+  animation: live-chat-lightbox-enter 220ms cubic-bezier(0.19, 1, 0.22, 1) both;
+}
+
+.live-chat-lightbox-exit {
+  animation: live-chat-lightbox-exit 160ms cubic-bezier(0.32, 0, 0.67, 0) forwards;
+  pointer-events: none;
+}
+
+.live-chat-lightbox-img-enter {
+  animation: live-chat-lightbox-img-enter 260ms cubic-bezier(0.19, 1, 0.22, 1) both;
+  will-change: transform, opacity;
+}
+
+.live-chat-lightbox-img-exit {
+  animation: live-chat-lightbox-img-exit 160ms cubic-bezier(0.32, 0, 0.67, 0) forwards;
+  will-change: transform, opacity;
+}
+
+.live-chat-online-ring {
+  animation: live-chat-online-pulse 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
 }

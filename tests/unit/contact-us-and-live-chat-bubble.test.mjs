@@ -30,13 +30,20 @@ test("Floating live-chat bubble connects directly to existing /api/tickets workf
   const route = read("app/api/tickets/route.ts");
   const server = read("lib/tickets/server.ts");
 
-  // Widget wired to /api/tickets with live_chat create, reply, mark_read & unread badge
+  // Widget wired to /api/tickets with live_chat create, reply, mark_read, unread badge & enter/exit motion
+  const globals = read("app/globals.css");
   assert.match(widget, /fetch\("\/api\/tickets"/);
   assert.match(widget, /channel:\s*"live_chat"/);
   assert.match(widget, /action:\s*"reply"/);
   assert.match(widget, /action:\s*"mark_read"/);
   assert.match(widget, /live-chat-unread-badge/);
   assert.match(widget, /live-chat-bubble-trigger/);
+  assert.match(widget, /live-chat-panel-enter/);
+  assert.match(widget, /live-chat-panel-exit/);
+  assert.match(widget, /live-chat-view-enter/);
+  assert.match(widget, /live-chat-msg-enter/);
+  assert.match(globals, /@keyframes live-chat-panel-enter/);
+  assert.match(globals, /@keyframes live-chat-panel-exit/);
   assert.match(widget, /登录 \/ 注册后开始聊天/);
   assert.match(widget, /supportTelegramGroupUrl/);
   assert.match(widget, /supportTelegramChannelUrl/);

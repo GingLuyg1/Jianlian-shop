@@ -44,6 +44,8 @@ const MAX_CHAT_IMAGES = 3;
 const MAX_IMAGE_EDGE = 1280;
 const POLL_OPEN_MS = 6000;
 const POLL_CLOSED_MS = 45000;
+const PANEL_EXIT_MS = 200;
+const LIGHTBOX_EXIT_MS = 160;
 
 async function compressChatImageFile(file: File): Promise<string> {
   if (!/^image\/(png|jpe?g|webp|gif)$/i.test(file.type)) {
@@ -105,6 +107,8 @@ export default function LiveChatBubbleWidget({
   const user = rawUser && !isGuestAuthUser(rawUser) ? rawUser : null;
 
   const [open, setOpen] = useState(false);
+  const [panelRendered, setPanelRendered] = useState(false);
+  const [panelClosing, setPanelClosing] = useState(false);
   const [view, setView] = useState<"chat" | "list">("chat");
   const [tickets, setTickets] = useState<TicketItem[]>([]);
   const [counts, setCounts] = useState<TicketCounts>({
@@ -124,11 +128,92 @@ export default function LiveChatBubbleWidget({
   const [pendingImages, setPendingImages] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const [lightboxClosing, setLightboxClosing] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const markingReadRef = useRef<Set<string>>(new Set());
+  const panelExitTimerRef = useRef<number | null>(null);
+  const lightboxExitTimerRef = useRef<number | null>(null);
+
+  const openPanel = useCallback(() => {
+    if (panelExitTimerRef.current !== null) {
+      window.clearTimeout(panelExitTimerRef.current);
+      panelExitTimerRef.current = null;
+    }
+    setPanelClosing(false);
+    setPanelRendered(true);
+    setOpen(true);
+  }, []);
+
+  const closePanel = useCallback(() => {
+    if (!panelRendered) {
+      setOpen(false);
+      return;
+    }
+    setOpen(false);
+    setPanelClosing(true);
+    if (panelExitTimerRef.current !== null) {
+      window.clearTimeout(panelExitTimerRef.current);
+    }
+    panelExitTimerRef.current = window.setTimeout(() => {
+      setPanelRendered(false);
+      setPanelClosing(false);
+      panelExitTimerRef.current = null;
+    }, PANEL_EXIT_MS);
+  }, [panelRendered]);
+
+  const togglePanel = useCallback(() => {
+    if (open && !panelClosing) {
+      closePanel();
+    } else {
+      openPanel();
+    }
+  }, [open, panelClosing, closePanel, openPanel]);
+
+  const openLightbox = useCallback((src: string) => {
+    if (lightboxExitTimerRef.current !== null) {
+      window.clearTimeout(lightboxExitTimerRef.current);
+      lightboxExitTimerRef.current = null;
+    }
+    setLightboxClosing(false);
+    setPreviewImage(src);
+  }, []);
+
+  const closeLightbox = useCallback(() => {
+    if (!previewImage) return;
+    setLightboxClosing(true);
+    if (lightboxExitTimerRef.current !== null) {
+      window.clearTimeout(lightboxExitTimerRef.current);
+    }
+    lightboxExitTimerRef.current = window.setTimeout(() => {
+      setPreviewImage(null);
+      setLightboxClosing(false);
+      lightboxExitTimerRef.current = null;
+    }, LIGHTBOX_EXIT_MS);
+  }, [previewImage]);
+
+  useEffect(() => {
+    return () => {
+      if (panelExitTimerRef.current !== null) window.clearTimeout(panelExitTimerRef.current);
+      if (lightboxExitTimerRef.current !== null) window.clearTimeout(lightboxExitTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!panelRendered && !previewImage) return;
+    const onEsc = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (previewImage && !lightboxClosing) {
+        closeLightbox();
+      } else if (open && !panelClosing) {
+        closePanel();
+      }
+    };
+    window.addEventListener("keydown", onEsc);
+    return () => window.removeEventListener("keydown", onEsc);
+  }, [panelRendered, previewImage, lightboxClosing, open, panelClosing, closeLightbox, closePanel]);
 
   const activeTicket = useMemo(() => {
     if (creatingNew) return null;
@@ -162,12 +247,12 @@ export default function LiveChatBubbleWidget({
   // Listen to global open-live-chat event
   useEffect(() => {
     const onOpenLiveChat = () => {
-      setOpen(true);
+      openPanel();
       setView("chat");
     };
     window.addEventListener(OPEN_LIVE_CHAT_EVENT, onOpenLiveChat);
     return () => window.removeEventListener(OPEN_LIVE_CHAT_EVENT, onOpenLiveChat);
-  }, []);
+  }, [openPanel]);
 
   // Reset user-scoped state on sign-out / account switch
   useEffect(() => {
@@ -360,11 +445,15 @@ export default function LiveChatBubbleWidget({
         data-testid="live-chat-bubble-root"
         className="fixed bottom-5 right-4 z-[60] flex flex-col items-end gap-3 md:bottom-8 md:right-5"
       >
-        {open ? (
+        {panelRendered ? (
           <section
             aria-label="Jianlian 在线客服对话窗"
             data-testid="live-chat-window"
-            className="flex h-[min(590px,calc(100dvh-110px))] w-[calc(100vw-24px)] max-w-[392px] flex-col overflow-hidden rounded-[24px] border border-orange-200/80 bg-white/95 shadow-[0_24px_64px_-16px_rgba(124,62,22,0.28),0_4px_18px_-4px_rgba(15,23,42,0.08)] backdrop-blur-xl animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-3 duration-200"
+            data-state={panelClosing ? "closing" : "open"}
+            className={cn(
+              "flex h-[min(590px,calc(100dvh-110px))] w-[calc(100vw-24px)] max-w-[392px] flex-col overflow-hidden rounded-[24px] border border-orange-200/80 bg-white/95 shadow-[0_24px_64px_-16px_rgba(124,62,22,0.28),0_4px_18px_-4px_rgba(15,23,42,0.08)] backdrop-blur-xl",
+              panelClosing ? "live-chat-panel-exit" : "live-chat-panel-enter"
+            )}
           >
             {/* Header */}
             <header className="flex shrink-0 items-center justify-between gap-2 bg-gradient-to-r from-[#eb6f24] via-[#e2611b] to-[#d25112] px-4 py-3 text-white">
@@ -421,7 +510,7 @@ export default function LiveChatBubbleWidget({
                     </button>
                     <Link
                       href="/faq"
-                      onClick={() => setOpen(false)}
+                      onClick={closePanel}
                       title="前往完整工单中心"
                       className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/15 text-white transition-colors hover:bg-white/25"
                     >
@@ -431,7 +520,7 @@ export default function LiveChatBubbleWidget({
                 ) : null}
                 <button
                   type="button"
-                  onClick={() => setOpen(false)}
+                  onClick={closePanel}
                   aria-label="关闭客服窗口"
                   className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/15 text-white transition-colors hover:bg-white/25"
                 >
@@ -448,7 +537,7 @@ export default function LiveChatBubbleWidget({
               </div>
             ) : !user ? (
               /* Guest / Unauthenticated View */
-              <div className="flex flex-1 flex-col justify-between overflow-y-auto bg-gradient-to-b from-[#fffaf5] to-white p-4">
+              <div className="live-chat-view-enter flex flex-1 flex-col justify-between overflow-y-auto bg-gradient-to-b from-[#fffaf5] to-white p-4">
                 <div className="space-y-3.5">
                   <div className="flex items-start gap-2.5">
                     <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-orange-100 text-primary">
@@ -466,7 +555,7 @@ export default function LiveChatBubbleWidget({
                     </p>
                     <Link
                       href={loginHref}
-                      onClick={() => setOpen(false)}
+                      onClick={closePanel}
                       className="mt-3 flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#eb6f24] to-[#d85814] text-[13px] font-bold text-white shadow-sm shadow-orange-200 transition hover:brightness-105"
                     >
                       <LogIn className="h-4 w-4" />
@@ -521,7 +610,7 @@ export default function LiveChatBubbleWidget({
               </div>
             ) : view === "list" ? (
               /* Logged-in Conversation List View */
-              <div className="flex flex-1 flex-col overflow-hidden bg-[#fffcf8]">
+              <div key="view-list" className="live-chat-view-enter flex flex-1 flex-col overflow-hidden bg-[#fffcf8]">
                 <div className="flex shrink-0 items-center justify-between border-b border-orange-100/80 px-3.5 py-2.5">
                   <span className="text-xs font-medium text-slate-500">共 {tickets.length} 条会话（同步工单中心）</span>
                   <button
@@ -652,7 +741,10 @@ export default function LiveChatBubbleWidget({
                 </div>
 
                 {/* Messages Stream */}
-                <div className="flex-1 space-y-3 overflow-y-auto bg-gradient-to-b from-[#fffdfa] to-[#fff8f1]/50 px-3.5 py-3">
+                <div
+                  key={`view-chat-${creatingNew ? "new" : activeTicket?.id ?? "empty"}`}
+                  className="live-chat-view-enter flex-1 space-y-3 overflow-y-auto bg-gradient-to-b from-[#fffdfa] to-[#fff8f1]/50 px-3.5 py-3"
+                >
                   {loading && !hasLoadedOnce ? (
                     <div className="flex h-36 items-center justify-center gap-2 text-xs text-slate-500">
                       <Loader2 className="h-4 w-4 animate-spin text-primary" />
@@ -664,7 +756,7 @@ export default function LiveChatBubbleWidget({
                       return (
                         <div
                           key={msg.id}
-                          className={cn("flex flex-col gap-1", isSupport ? "items-start" : "items-end")}
+                          className={cn("live-chat-msg-enter flex flex-col gap-1", isSupport ? "items-start" : "items-end")}
                         >
                           <div className="flex items-center gap-1.5 px-1 text-[10.5px] text-slate-400">
                             <span>{isSupport ? msg.senderName || "Jianlian 官方客服" : "我"}</span>
@@ -686,8 +778,8 @@ export default function LiveChatBubbleWidget({
                                   <button
                                     key={`${msg.id}-img-${idx}`}
                                     type="button"
-                                    onClick={() => setPreviewImage(imgUrl)}
-                                    className="overflow-hidden rounded-lg border border-black/10 bg-white/80 transition hover:opacity-90"
+                                    onClick={() => openLightbox(imgUrl)}
+                                    className="overflow-hidden rounded-lg border border-black/10 bg-white/80 transition duration-200 hover:scale-[1.02] hover:opacity-95"
                                   >
                                     {/* eslint-disable-next-line @next/next/no-img-element */}
                                     <img
@@ -846,30 +938,46 @@ export default function LiveChatBubbleWidget({
         <button
           type="button"
           data-testid="live-chat-bubble-trigger"
-          onClick={() => setOpen((prev) => !prev)}
-          aria-label={open ? "收起在线客服" : "打开在线客服"}
-          title={open ? "收起在线客服" : "在线客服（实时回复同步工单）"}
-          className="group relative flex h-[52px] w-[52px] items-center justify-center rounded-full bg-gradient-to-br from-[#f27c2e] via-[#e4621b] to-[#cf4e10] text-white shadow-[0_12px_28px_-6px_rgba(216,88,20,0.52),inset_0_1px_0_rgba(255,255,255,0.4)] transition-all duration-200 hover:scale-105 hover:brightness-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2"
+          onClick={togglePanel}
+          aria-expanded={open && !panelClosing}
+          aria-label={open && !panelClosing ? "收起在线客服" : "打开在线客服"}
+          title={open && !panelClosing ? "收起在线客服" : "在线客服（实时回复同步工单）"}
+          className="group relative flex h-[52px] w-[52px] items-center justify-center rounded-full bg-gradient-to-br from-[#f27c2e] via-[#e4621b] to-[#cf4e10] text-white shadow-[0_12px_28px_-6px_rgba(216,88,20,0.52),inset_0_1px_0_rgba(255,255,255,0.4)] transition-[transform,box-shadow,filter] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:scale-[1.04] hover:brightness-105 hover:shadow-[0_16px_34px_-6px_rgba(216,88,20,0.58),inset_0_1px_0_rgba(255,255,255,0.45)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2"
         >
-          {open ? (
-            <X className="h-5 w-5 transition-transform duration-200" />
-          ) : (
-            <MessageCircle className="h-5.5 w-5.5 transition-transform duration-200 group-hover:scale-105" />
-          )}
-
-          {/* Online indicator */}
-          {!open && counts.unread === 0 ? (
-            <span
+          <span className="relative flex h-6 w-6 items-center justify-center">
+            <MessageCircle
               aria-hidden="true"
-              className="absolute right-0.5 top-0.5 h-3 w-3 rounded-full bg-emerald-400 ring-2 ring-white"
+              className={cn(
+                "absolute h-5.5 w-5.5 transition-[transform,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                open && !panelClosing
+                  ? "rotate-90 scale-75 opacity-0"
+                  : "rotate-0 scale-100 opacity-100 group-hover:scale-105"
+              )}
             />
+            <X
+              aria-hidden="true"
+              className={cn(
+                "absolute h-5 w-5 transition-[transform,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                open && !panelClosing
+                  ? "rotate-0 scale-100 opacity-100"
+                  : "-rotate-90 scale-75 opacity-0"
+              )}
+            />
+          </span>
+
+          {/* Subtle online indicator with breathing halo */}
+          {!(open && !panelClosing) && counts.unread === 0 ? (
+            <span aria-hidden="true" className="absolute right-0.5 top-0.5 flex h-3 w-3 items-center justify-center">
+              <span className="live-chat-online-ring absolute inset-0 rounded-full bg-emerald-400" />
+              <span className="relative h-3 w-3 rounded-full bg-emerald-400 ring-2 ring-white" />
+            </span>
           ) : null}
 
           {/* Unread merchant reply badge */}
           {counts.unread > 0 ? (
             <span
               data-testid="live-chat-unread-badge"
-              className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rose-500 px-1.5 text-[11px] font-bold text-white shadow-sm ring-2 ring-white"
+              className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rose-500 px-1.5 text-[11px] font-bold text-white shadow-sm ring-2 ring-white transition-transform duration-200"
             >
               {counts.unread > 99 ? "99+" : counts.unread}
             </span>
@@ -877,19 +985,22 @@ export default function LiveChatBubbleWidget({
         </button>
       </div>
 
-      {/* Click-to-zoom Image Lightbox */}
+      {/* Click-to-zoom Image Lightbox with enter/exit choreography */}
       {previewImage ? (
         <div
           role="dialog"
           aria-modal="true"
-          onClick={() => setPreviewImage(null)}
-          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+          onClick={closeLightbox}
+          className={cn(
+            "fixed inset-0 z-[120] flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs",
+            lightboxClosing ? "live-chat-lightbox-exit" : "live-chat-lightbox-enter"
+          )}
         >
           <button
             type="button"
-            onClick={() => setPreviewImage(null)}
+            onClick={closeLightbox}
             aria-label="关闭大图预览"
-            className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
+            className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25"
           >
             <X className="h-5 w-5" />
           </button>
@@ -898,7 +1009,10 @@ export default function LiveChatBubbleWidget({
             src={previewImage}
             alt="聊天大图预览"
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[88dvh] max-w-[92vw] rounded-2xl object-contain shadow-2xl"
+            className={cn(
+              "max-h-[88dvh] max-w-[92vw] rounded-2xl object-contain shadow-2xl",
+              lightboxClosing ? "live-chat-lightbox-img-exit" : "live-chat-lightbox-img-enter"
+            )}
           />
         </div>
       ) : null}
