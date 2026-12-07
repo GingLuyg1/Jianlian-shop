@@ -23,14 +23,16 @@ import { toast } from "sonner";
 
 import { usePublicAuthProfile } from "@/components/auth/AuthProfileProvider";
 import { PaymentMethodSelect } from "@/components/checkout/CheckoutPaymentMethodSelect";
-import { ORDER_ENABLED_PAYMENT_METHODS } from "@/components/checkout/checkout-helpers";
+import { ORDER_ENABLED_PAYMENT_METHODS, REQUIRED_AGREEMENT_TYPES } from "@/components/checkout/checkout-helpers";
 import { Button } from "@/components/ui/button";
 import { useSlidingIndicator } from "@/components/ui/use-sliding-indicator";
 import { useDynamicScrollFade } from "@/hooks/use-dynamic-scroll-fade";
+import { notifyAccountBalanceUpdated } from "@/lib/account/balance-events";
 import { loadPublicRechargeChannels, peekPublicRechargeChannels } from "@/lib/catalog/public-recharge-channels";
-import { fetchCurrentLegalDocuments } from "@/lib/legal/client-legal-cache";
-import type { PaymentChannel } from "@/lib/payments/channel-types";
+import { fetchCurrentLegalDocuments, type CachedLegalDocument } from "@/lib/legal/client-legal-cache";
+import type { PaymentChannel, PaymentSubmitForm } from "@/lib/payments/channel-types";
 import { getPaymentMethodOption, type PaymentMethodCode } from "@/lib/payments/payment-methods";
+import { submitPaymentForm } from "@/lib/payments/submit-payment-form.mjs";
 import {
   FIVEMAIL_CATEGORIES,
   matchesFivemailSearch,
@@ -147,6 +149,8 @@ export default function ApiOtpWorkspaceClient() {
   const paymentDropdownRef = useRef<HTMLDivElement>(null);
   const userPickedPaymentRef = useRef(false);
   const [contactEmail, setContactEmail] = useState("");
+  const [legalDocuments, setLegalDocuments] = useState<CachedLegalDocument[]>([]);
+  const [agreedToTerms, setAgreedToTerms] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
   // Workbench / Order Query state
@@ -166,6 +170,18 @@ export default function ApiOtpWorkspaceClient() {
       setContactEmail(user.email);
     }
   }, [contactEmail, user?.email]);
+
+  useEffect(() => {
+    let active = true;
+    void fetchCurrentLegalDocuments()
+      .then((docs) => {
+        if (active && Array.isArray(docs)) setLegalDocuments(docs);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -372,13 +388,37 @@ export default function ApiOtpWorkspaceClient() {
       toast.info("5mail 上游目录尚未完成初始化同步，请先配置 FIVEMAIL_API_KEY 并执行同步");
       return;
     }
+    if (!agreedToTerms) {
+      toast.error("请先勾选同意用户协议、退款政策与交付规则后再下单");
+      return;
+    }
 
     setSubmitting(true);
     try {
-      const legalDocs = await fetchCurrentLegalDocuments().catch(() => []);
-      const agreementVersionIds = Array.isArray(legalDocs)
-        ? legalDocs.map((d: { version_id?: string; id?: string }) => d.version_id || d.id).filter(Boolean)
-        : [];
+      let currentDocs = legalDocuments;
+      if (
+        !REQUIRED_AGREEMENT_TYPES.every((type) =>
+          currentDocs.some((doc) => doc.document_type === type)
+        )
+      ) {
+        currentDocs = await fetchCurrentLegalDocuments(true).catch(() => []);
+        if (currentDocs.length > 0) setLegalDocuments(currentDocs);
+      }
+
+      const requiredAgreementDocs = REQUIRED_AGREEMENT_TYPES.map((type) =>
+        currentDocs.find((doc) => doc.document_type === type)
+      );
+      if (!requiredAgreementDocs.every(Boolean)) {
+        throw new Error("订单协议加载失败，请刷新页面后重试");
+      }
+
+      const agreementPayload = requiredAgreementDocs
+        .filter((doc): doc is CachedLegalDocument => Boolean(doc))
+        .map((doc) => ({
+          document_type: doc.document_type,
+          document_version_id: doc.id,
+          content_hash: doc.content_hash,
+        }));
 
       const res = await fetch("/api/orders", {
         method: "POST",
@@ -391,7 +431,8 @@ export default function ApiOtpWorkspaceClient() {
           customer_email: emailValue,
           customer_note: `分隔符: ${separator}`,
           payment_method: paymentMethod,
-          agreement_version_ids: agreementVersionIds,
+          agreement_version_ids: agreementPayload,
+          agreements: agreementPayload,
           client_request_id:
             typeof crypto !== "undefined" && crypto.randomUUID
               ? crypto.randomUUID()
@@ -401,6 +442,11 @@ export default function ApiOtpWorkspaceClient() {
 
       const payload = (await res.json().catch(() => null)) as {
         order?: { order_no?: string; payment_status?: string };
+        paymentSession?: {
+          paymentType?: string;
+          paymentUrl?: string | null;
+          submitForm?: PaymentSubmitForm | null;
+        } | null;
         error?: string;
       } | null;
 
@@ -410,8 +456,16 @@ export default function ApiOtpWorkspaceClient() {
 
       const orderNo = payload.order.order_no;
       if (paymentMethod === "balance" || payload.order.payment_status === "paid") {
+        notifyAccountBalanceUpdated();
         toast.success("支付成功，正在为您并发分配原生 Gmail 与安全中转链接！");
         router.push(`/order-success?order_no=${encodeURIComponent(orderNo)}`);
+      } else if (payload.paymentSession?.submitForm && submitPaymentForm(payload.paymentSession.submitForm)) {
+        return;
+      } else if (
+        payload.paymentSession?.paymentType === "redirect" &&
+        payload.paymentSession.paymentUrl
+      ) {
+        window.location.assign(payload.paymentSession.paymentUrl);
       } else {
         router.push(`/payment?order=${encodeURIComponent(orderNo)}`);
       }
@@ -977,6 +1031,25 @@ export default function ApiOtpWorkspaceClient() {
                         批量接码
                       </Button>
                     </div>
+
+                    <label className="flex cursor-pointer items-center gap-1.5 px-0.5 text-[11px] leading-4 text-slate-500 select-none">
+                      <input
+                        type="checkbox"
+                        checked={agreedToTerms}
+                        onChange={(e) => setAgreedToTerms(e.target.checked)}
+                        className="h-3.5 w-3.5 rounded border-orange-300 text-primary accent-[#df7334] focus:ring-primary/30"
+                      />
+                      <span className="truncate">
+                        我已阅读并同意
+                        <Link
+                          href="/terms"
+                          target="_blank"
+                          className="mx-0.5 font-medium text-primary hover:underline"
+                        >
+                          用户协议、退款政策与交付规则
+                        </Link>
+                      </span>
+                    </label>
 
                     {/* 3 项实时状态胶囊条 */}
                     <div

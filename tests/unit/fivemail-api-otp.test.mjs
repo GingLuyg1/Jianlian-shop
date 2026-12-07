@@ -126,6 +126,9 @@ test("5mail supplier router, proxy gateway, migration, and UI contracts enforce 
   assert.match(workspace, /detail-scroll-fade/);
   assert.doesNotMatch(workspace, /scroll-fade-y/);
   assert.match(workspace, /PaymentMethodSelect/);
+  assert.match(workspace, /REQUIRED_AGREEMENT_TYPES/);
+  assert.match(workspace, /document_version_id:\s*doc\.id/);
+  assert.match(workspace, /content_hash:\s*doc\.content_hash/);
   assert.match(workspace, /placeholder="搜索商品、平台或规格"/);
   assert.doesNotMatch(workspace, /134\+ 原生 Gmail 接码/);
   assert.doesNotMatch(workspace, /1\. 选购 API 邮箱/);
