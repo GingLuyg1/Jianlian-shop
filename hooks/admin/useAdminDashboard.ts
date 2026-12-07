@@ -199,25 +199,45 @@ export function useAdminDashboard() {
     if (!data) {
       if (!fastSummary || dateFilter.preset !== "today") return null;
       const t = fastSummary.today;
-      const successRate = t.orderCount > 0 ? `${((t.paidOrderCount / t.orderCount) * 100).toFixed(1)}%` : "—";
-      const visitorConversionRate = t.uv > 0 ? `${((t.buyersCount / t.uv) * 100).toFixed(1)}%` : "—";
+      const successRateNum = t.orderCount > 0 ? (t.paidOrderCount / t.orderCount) * 100 : null;
+      const successRate = successRateNum !== null ? `${successRateNum.toFixed(1)}%` : "—";
+      const visitorConversionNum = t.uv > 0 ? (t.buyersCount / t.uv) * 100 : null;
+      const visitorConversionRate = visitorConversionNum !== null ? `${visitorConversionNum.toFixed(1)}%` : "—";
       return {
         payAmount: t.payAmount,
         rechargeAmount: t.rechargeAmount,
+        rechargeCount: null as number | null,
         orderCount: t.orderCount,
         paidOrderCount: t.paidOrderCount,
         payingUsers: t.buyersCount,
         visitorConversionRate,
+        visitorConversionNum,
         successRate,
+        successRateNum,
         uv: t.uv,
         pv: t.pv,
         newUsers: t.newUsers,
+        invitedNewUsers: t.invitedNewUsers ?? null,
+        totalUsers: t.totalUsers ?? null,
+        prev: {
+          payAmount: t.yesterdayPayAmount as number | null,
+          rechargeAmount: t.yesterdayRechargeAmount as number | null,
+          orderCount: t.yesterdayOrderCount as number | null,
+          paidOrderCount: t.yesterdayPaidOrderCount as number | null,
+          payingUsers: null as number | null,
+          uv: t.yesterdayUv as number | null,
+          pv: t.yesterdayPv as number | null,
+          newUsers: t.yesterdayNewUsers as number | null,
+          successRateNum: t.yesterdayOrderCount > 0 ? (t.yesterdayPaidOrderCount / t.yesterdayOrderCount) * 100 : null,
+          visitorConvNum: null as number | null,
+        },
       };
     }
     const orders = data.rawSeries.orders?.filter((row) => inDateFilterRange(row.created_at)) ?? null;
     const recharges = data.rawSeries.recharges?.filter((row) => inDateFilterRange(row.created_at)) ?? null;
     const visits = data.rawSeries.visits?.filter((row) => inDateFilterRange(row.visit_date)) ?? null;
     const users = data.rawSeries.users?.filter((row) => inDateFilterRange(row.created_at)) ?? null;
+    const referrals = data.rawSeries.referrals?.filter((row) => inDateFilterRange(row.created_at)) ?? null;
 
     const payAmount = sumRows(orders, isEffectivePaidOrder, (o) => getEffectiveOrderNetAmount(o));
     const paidOrderRows = orders ? orders.filter(isEffectivePaidOrder) : null;
@@ -226,28 +246,77 @@ export function useAdminDashboard() {
       ? new Set(paidOrderRows.map((o) => o.customer_email).filter(Boolean)).size
       : null;
     const orderCount = orders ? orders.length : null;
+    const succeededRechargeRows = recharges ? recharges.filter((r) => isRechargeSucceeded(r.status)) : null;
+    const rechargeCount = succeededRechargeRows ? succeededRechargeRows.length : null;
     const rechargeAmount = sumRows(recharges, (r) => isRechargeSucceeded(r.status), (r) => safeNumber(r.credited_amount ?? r.amount ?? r.requested_amount));
-    const successRate = orderCount && orderCount > 0 && paidOrders !== null ? `${((paidOrders / orderCount) * 100).toFixed(1)}%` : "—";
+    const successRateNum = orderCount && orderCount > 0 && paidOrders !== null ? (paidOrders / orderCount) * 100 : null;
+    const successRate = successRateNum !== null ? `${successRateNum.toFixed(1)}%` : "—";
     const uv = visits ? new Set(visits.map((v) => v.visitor_key).filter(Boolean)).size : null;
     const pv = visits ? visits.length : null;
     const newUsers = users ? users.length : null;
-    const visitorConversionRate =
-      uv !== null && uv > 0 && payingUsers !== null
-        ? `${((payingUsers / uv) * 100).toFixed(1)}%`
-        : "—";
+    const invitedNewUsers = referrals ? referrals.length : null;
+    const totalUsers = data.rawSeries.users ? data.rawSeries.users.length : null;
+    const visitorConversionNum = uv !== null && uv > 0 && payingUsers !== null ? (payingUsers / uv) * 100 : null;
+    const visitorConversionRate = visitorConversionNum !== null ? `${visitorConversionNum.toFixed(1)}%` : "—";
+
+    // Previous comparable window stats (e.g., yesterday for today, previous 7d for 7d, previous 30d for 30d)
+    const rangeDays = Math.max(1, Math.round((dateFilter.to.getTime() - dateFilter.from.getTime()) / 86_400_000) + 1);
+    const prevTo = addDays(dateFilter.from, -1);
+    const prevFrom = addDays(dateFilter.from, -rangeDays);
+    const prevFromKey = formatBusinessDateKey(prevFrom);
+    const prevToKey = formatBusinessDateKey(prevTo);
+    const inPrevRange = (iso?: string | null) => {
+      const k = dateKeyOf(iso);
+      return Boolean(k && k >= prevFromKey && k <= prevToKey);
+    };
+    const prevOrders = data.rawSeries.orders?.filter((row) => inPrevRange(row.created_at)) ?? null;
+    const prevRecharges = data.rawSeries.recharges?.filter((row) => inPrevRange(row.created_at)) ?? null;
+    const prevVisits = data.rawSeries.visits?.filter((row) => inPrevRange(row.visit_date)) ?? null;
+    const prevUsers = data.rawSeries.users?.filter((row) => inPrevRange(row.created_at)) ?? null;
+    const prevPaidOrderRows = prevOrders ? prevOrders.filter(isEffectivePaidOrder) : null;
+    const prevPayAmount = sumRows(prevOrders, isEffectivePaidOrder, (o) => getEffectiveOrderNetAmount(o));
+    const prevRechargeAmount = sumRows(prevRecharges, (r) => isRechargeSucceeded(r.status), (r) => safeNumber(r.credited_amount ?? r.amount ?? r.requested_amount));
+    const prevOrderCount = prevOrders ? prevOrders.length : null;
+    const prevPaidOrderCount = prevPaidOrderRows ? prevPaidOrderRows.length : null;
+    const prevPayingUsers = prevPaidOrderRows
+      ? new Set(prevPaidOrderRows.map((o) => o.customer_email).filter(Boolean)).size
+      : null;
+    const prevUv = prevVisits ? new Set(prevVisits.map((v) => v.visitor_key).filter(Boolean)).size : null;
+    const prevPv = prevVisits ? prevVisits.length : null;
+    const prevNewUsers = prevUsers ? prevUsers.length : null;
+    const prevSuccessRateNum = prevOrderCount && prevOrderCount > 0 && prevPaidOrderCount !== null ? (prevPaidOrderCount / prevOrderCount) * 100 : null;
+    const prevVisitorConvNum = prevUv && prevUv > 0 && prevPayingUsers !== null ? (prevPayingUsers / prevUv) * 100 : null;
+
     return {
       payAmount,
       rechargeAmount,
+      rechargeCount,
       orderCount,
       paidOrderCount: paidOrders,
       payingUsers,
       visitorConversionRate,
+      visitorConversionNum,
       successRate,
+      successRateNum,
       uv,
       pv,
       newUsers,
+      invitedNewUsers,
+      totalUsers,
+      prev: {
+        payAmount: prevPayAmount,
+        rechargeAmount: prevRechargeAmount,
+        orderCount: prevOrderCount,
+        paidOrderCount: prevPaidOrderCount,
+        payingUsers: prevPayingUsers,
+        uv: prevUv,
+        pv: prevPv,
+        newUsers: prevNewUsers,
+        successRateNum: prevSuccessRateNum,
+        visitorConvNum: prevVisitorConvNum,
+      },
     };
-  }, [data, dateFilter.preset, fastSummary, inDateFilterRange]);
+  }, [data, dateFilter.from, dateFilter.preset, dateFilter.to, dateKeyOf, fastSummary, inDateFilterRange]);
 
   const activePayValue = periodStats?.payAmount ?? null;
   const activeOrderValue = periodStats?.orderCount ?? null;

@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   Sparkles,
   Wrench,
+  Zap,
 } from "lucide-react";
 
 import dynamic from "next/dynamic";
@@ -33,6 +34,7 @@ const GmailAliasToolModal = dynamic(() => import("@/components/tools/GmailAliasT
 const NetworkCheckToolModal = dynamic(() => import("@/components/tools/NetworkCheckToolModal"), { ssr: false });
 const AiKeyCheckToolModal = dynamic(() => import("@/components/tools/AiKeyCheckToolModal"), { ssr: false });
 const UsdtChainCheckToolModal = dynamic(() => import("@/components/tools/UsdtChainCheckToolModal"), { ssr: false });
+const ApiBatchOtpToolModal = dynamic(() => import("@/components/tools/ApiBatchOtpToolModal"), { ssr: false });
 
 type ToolId =
   | "2fa"
@@ -42,7 +44,8 @@ type ToolId =
   | "gmail-alias"
   | "ip-check"
   | "ai-key-check"
-  | "usdt-check";
+  | "usdt-check"
+  | "api-otp";
 
 const VALID_TOOL_IDS = new Set<string>([
   "2fa",
@@ -53,6 +56,7 @@ const VALID_TOOL_IDS = new Set<string>([
   "ip-check",
   "ai-key-check",
   "usdt-check",
+  "api-otp",
 ]);
 
 type ToolCardItem = {
@@ -172,6 +176,19 @@ const TOOL_CARDS: ToolCardItem[] = [
     actionLabel: "校验查账",
     icon: <Link2 className="h-5 w-5" />,
     iconGradient: "from-amber-500 to-orange-600",
+  },
+  {
+    id: "api-otp",
+    title: "API 批量接码",
+    subtitle: "粘贴多行 邮箱----API 并发轮询极速取码",
+    badge: "并发取码",
+    description:
+      "专为批量购买 API 接码邮箱的工作室打造，粘贴多行 邮箱----https://www.jianlian.shop/api/otp/... 即可一键并发轮询验证码，支持单行刷新、复制 邮箱----验证码 与导出 TXT。",
+    tags: ["多行并发轮询", "单行刷新", "一键复制", "导出 TXT"],
+    footerHint: "配套「API 接码」专区，零跳转批量出码",
+    actionLabel: "打开工作台",
+    icon: <Zap className="h-5 w-5" />,
+    iconGradient: "from-[#df7334] to-[#ea580c]",
   },
 ];
 
@@ -366,6 +383,7 @@ function ToolsPageContent() {
       {activeTool === "ip-check" ? <NetworkCheckToolModal open onClose={closeTool} /> : null}
       {activeTool === "ai-key-check" ? <AiKeyCheckToolModal open onClose={closeTool} /> : null}
       {activeTool === "usdt-check" ? <UsdtChainCheckToolModal open onClose={closeTool} /> : null}
+      {activeTool === "api-otp" ? <ApiBatchOtpToolModal open onClose={closeTool} /> : null}
       </div>
     </div>
   );

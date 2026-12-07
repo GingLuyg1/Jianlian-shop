@@ -1,0 +1,317 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { CheckCircle2, ClipboardCopy, Download, Loader2, Play, RefreshCw, Square, Trash2, Zap } from "lucide-react";
+import { toast } from "sonner";
+
+import ToolGlassModalShell, { copyToolText, downloadTextFile } from "@/components/tools/ToolGlassModalShell";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
+type BatchRow = {
+  id: number;
+  email: string;
+  token: string;
+  proxyUrl: string;
+  status: "idle" | "waiting" | "done" | "error";
+  code: string;
+  message: string;
+};
+
+function parseProxyLines(raw: string): BatchRow[] {
+  const lines = raw
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const parsed: BatchRow[] = [];
+  lines.forEach((line, idx) => {
+    const tokenMatch = line.match(/\/api\/otp\/([a-f0-9]{24,64})/i);
+    if (!tokenMatch?.[1]) return;
+    const token = tokenMatch[1];
+    const emailMatch = line.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+    const email = emailMatch?.[0] ?? `邮箱 #${idx + 1}`;
+    parsed.push({
+      id: idx,
+      email,
+      token,
+      proxyUrl: `/api/otp/${encodeURIComponent(token)}`,
+      status: "idle",
+      code: "",
+      message: "等待开始",
+    });
+  });
+  return parsed;
+}
+
+export default function ApiBatchOtpToolModal({
+  open,
+  onClose,
+}: {
+  open: boolean;
+  onClose: () => void;
+}) {
+  const [rawInput, setRawInput] = useState("");
+  const [rows, setRows] = useState<BatchRow[]>([]);
+  const [polling, setPolling] = useState(false);
+  const timerRef = useRef<number | null>(null);
+  const rowsRef = useRef<BatchRow[]>([]);
+  rowsRef.current = rows;
+
+  useEffect(() => {
+    if (!open) return;
+    try {
+      const imported = window.sessionStorage.getItem("jianlian_api_otp_tool_import");
+      if (imported) {
+        setRawInput(imported);
+        setRows(parseProxyLines(imported));
+        window.sessionStorage.removeItem("jianlian_api_otp_tool_import");
+      }
+    } catch {
+      // Ignore storage error
+    }
+  }, [open]);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  async function fetchOneRow(row: BatchRow): Promise<BatchRow> {
+    try {
+      const res = await fetch(row.proxyUrl, { cache: "no-store" });
+      const data = (await res.json().catch(() => null)) as {
+        status?: string;
+        code?: string;
+        message?: string;
+        error?: string;
+      } | null;
+      if (data?.status === "done" && data.code) {
+        return { ...row, status: "done", code: String(data.code), message: "已出码" };
+      }
+      if (data?.status === "waiting") {
+        return { ...row, status: "waiting", message: data.message || "等待邮件到达..." };
+      }
+      return { ...row, status: "error", message: data?.message || data?.error || "获取失败" };
+    } catch {
+      return { ...row, status: "waiting", message: "网络波动，自动重试..." };
+    }
+  }
+
+  function stopPolling() {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    setPolling(false);
+  }
+
+  async function runBatchRound(currentRows: BatchRow[], autoContinue: boolean) {
+    const pending = currentRows.filter((r) => r.status !== "done");
+    if (pending.length === 0) {
+      stopPolling();
+      toast.success("全部验证码已提取完成！");
+      return;
+    }
+
+    const updatedMap = new Map<number, BatchRow>();
+    for (let i = 0; i < pending.length; i += 5) {
+      const slice = pending.slice(i, i + 5);
+      const resList = await Promise.all(slice.map(fetchOneRow));
+      for (const r of resList) updatedMap.set(r.id, r);
+    }
+
+    const nextRows = currentRows.map((r) => updatedMap.get(r.id) ?? r);
+    setRows(nextRows);
+
+    const stillPending = nextRows.some((r) => r.status !== "done" && r.status !== "error");
+    if (autoContinue && stillPending) {
+      timerRef.current = window.setTimeout(() => {
+        void runBatchRound(rowsRef.current, true);
+      }, 3000);
+    } else if (!stillPending) {
+      stopPolling();
+    }
+  }
+
+  function handleStart() {
+    const parsed = parseProxyLines(rawInput);
+    if (parsed.length === 0) {
+      toast.error("请粘贴至少 1 行包含 /api/otp/<token> 的 邮箱----API 文本");
+      return;
+    }
+    stopPolling();
+    setRows(parsed);
+    setPolling(true);
+    void runBatchRound(parsed, true);
+  }
+
+  async function handleRefreshSingle(target: BatchRow) {
+    const updated = await fetchOneRow(target);
+    setRows((prev) => prev.map((r) => (r.id === target.id ? updated : r)));
+    if (updated.status === "done") toast.success(`已提取 ${updated.email}：${updated.code}`);
+  }
+
+  const doneRows = rows.filter((r) => r.status === "done" && r.code);
+
+  return (
+    <ToolGlassModalShell
+      open={open}
+      onClose={() => {
+        stopPolling();
+        onClose();
+      }}
+      title="API 批量接码工作台"
+      subtitle="粘贴多行 邮箱----API 链接，并发轮询简联安全中转网关提取验证码"
+      badge="支持并发轮询 · 安全脱敏"
+      icon={<Zap className="h-5 w-5" />}
+      iconGradient="from-[#df7334] to-[#ea580c]"
+      shareToolId="api-otp"
+      testId="tool-api-otp-modal"
+    >
+      <div className="space-y-4">
+        <div>
+          <label className="mb-1.5 block text-xs font-bold text-slate-700">
+            粘贴发货文本（每行 1 条，支持 <code>邮箱----https://www.jianlian.shop/api/otp/...</code>）
+          </label>
+          <textarea
+            value={rawInput}
+            onChange={(e) => setRawInput(e.target.value)}
+            rows={4}
+            placeholder={"alex.chen@gmail.com----https://www.jianlian.shop/api/otp/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nmira.lin@gmail.com----https://www.jianlian.shop/api/otp/yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"}
+            className="w-full rounded-2xl border border-orange-200/80 bg-white/90 p-3 font-mono text-xs leading-6 text-slate-800 outline-none focus:border-primary"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {!polling ? (
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleStart}
+              className="rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-xs font-bold text-white shadow-xs"
+            >
+              <Play className="mr-1.5 h-3.5 w-3.5" />
+              开始并发轮询取码
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={stopPolling}
+              className="rounded-xl border-amber-300 bg-amber-50 text-xs font-bold text-amber-800"
+            >
+              <Square className="mr-1.5 h-3.5 w-3.5" />
+              暂停轮询
+            </Button>
+          )}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={doneRows.length === 0}
+            onClick={async () => {
+              const text = doneRows.map((r) => `${r.email}----${r.code}`).join("\n");
+              if (await copyToolText(text)) toast.success(`已复制 ${doneRows.length} 条 邮箱----验证码`);
+            }}
+            className="rounded-xl text-xs"
+          >
+            <ClipboardCopy className="mr-1.5 h-3.5 w-3.5" />
+            复制已出码 ({doneRows.length})
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={doneRows.length === 0}
+            onClick={() => {
+              const text = doneRows.map((r) => `${r.email}----${r.code}`).join("\n");
+              downloadTextFile("jianlian-batch-otp.txt", text);
+            }}
+            className="rounded-xl text-xs"
+          >
+            <Download className="mr-1.5 h-3.5 w-3.5" />
+            导出 TXT
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              stopPolling();
+              setRawInput("");
+              setRows([]);
+            }}
+            className="rounded-xl text-xs text-slate-500"
+          >
+            <Trash2 className="mr-1 h-3.5 w-3.5" />
+            清空
+          </Button>
+        </div>
+
+        {rows.length > 0 ? (
+          <div className="max-h-[340px] overflow-y-auto rounded-2xl border border-orange-100/90 bg-white/85">
+            <table className="w-full table-fixed text-left text-xs">
+              <thead className="sticky top-0 border-b border-orange-100 bg-[#fff9f2] text-[11px] font-bold text-slate-600">
+                <tr>
+                  <th className="w-10 px-2.5 py-2 text-center">#</th>
+                  <th className="w-[38%] px-2.5 py-2">邮箱</th>
+                  <th className="w-[24%] px-2.5 py-2">状态</th>
+                  <th className="w-[28%] px-2.5 py-2 text-right">验证码</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-orange-100/60">
+                {rows.map((r, i) => (
+                  <tr key={r.id} className="hover:bg-orange-50/35">
+                    <td className="px-2.5 py-2 text-center font-mono text-slate-400">{i + 1}</td>
+                    <td className="truncate px-2.5 py-2 font-mono font-semibold text-slate-800">{r.email}</td>
+                    <td className="truncate px-2.5 py-2 text-[11px] text-slate-500">
+                      {r.status === "done" ? (
+                        <span className="inline-flex items-center gap-1 font-bold text-emerald-700">
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          已出码
+                        </span>
+                      ) : r.status === "waiting" ? (
+                        <span className="inline-flex items-center gap-1 text-amber-700">
+                          {polling ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
+                          {r.message}
+                        </span>
+                      ) : (
+                        <span className={cn(r.status === "error" && "text-red-600")}>{r.message}</span>
+                      )}
+                    </td>
+                    <td className="px-2.5 py-2 text-right">
+                      {r.code ? (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (await copyToolText(r.code)) toast.success(`已复制验证码 ${r.code}`);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-mono font-black text-emerald-700"
+                        >
+                          {r.code}
+                          <ClipboardCopy className="h-3 w-3" />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => void handleRefreshSingle(r)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-orange-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-[#c2410c] hover:bg-orange-50"
+                        >
+                          <RefreshCw className="h-3 w-3" />
+                          单刷
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
+      </div>
+    </ToolGlassModalShell>
+  );
+}

@@ -87,6 +87,7 @@ export async function loadDashboardData(sinceDate?: Date, options?: { skipReadin
           visits: { data: Array<{ visit_date: string; visitor_key?: string | null; page_path?: string | null }> | null; error: unknown };
           orderItems: { data: Array<Record<string, unknown>> | null; error: unknown };
           recentRecharges: { data: DashboardRecharge[] | null; error: unknown };
+          referrals?: { data: Array<{ referred_user_id: string; created_at?: string | null }> | null; error: unknown };
           truncated?: boolean;
         };
       }
@@ -464,6 +465,7 @@ export async function loadDashboardData(sinceDate?: Date, options?: { skipReadin
       recharges,
       visits,
       users,
+      referrals: series?.referrals && !series.referrals.error ? (series.referrals.data ?? []) : null,
       sessions,
       channelConfigs: channels,
       sessionsFailed: paymentSessionsResult.status === "rejected" || (paymentSessionsResult.status === "fulfilled" && Boolean(paymentSessionsResult.value.error)),

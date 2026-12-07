@@ -1,0 +1,128 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+import {
+  buildJianlianOtpProxyUrl,
+  computeFivemailRetailPrice,
+  extractFivemailSeparatorFromNote,
+  formatFivemailDeliveryLine,
+  getFivemailMarkupUsd,
+  isInstagramFivemailService,
+  normalizeFivemailSeparator,
+} from "../../lib/providers/fivemail/pricing.mjs";
+import { buildOrderSuccessGuide } from "../../lib/orders/order-success-guide.mjs";
+import { discoverSupplierProvider } from "../../lib/providers/core/supplier-router-core.mjs";
+
+function readSource(relativePath) {
+  return readFileSync(new URL(`../../${relativePath}`, import.meta.url), "utf8");
+}
+
+test("5mail pricing applies +0.05 U for Instagram and +0.01 U for all other services without float drift", () => {
+  assert.equal(isInstagramFivemailService("instagram"), true);
+  assert.equal(isInstagramFivemailService("GMAIL_INS"), true);
+  assert.equal(isInstagramFivemailService("ins"), true);
+  assert.equal(isInstagramFivemailService("chatgpt", "ChatGPT / OpenAI"), false);
+
+  assert.equal(getFivemailMarkupUsd("instagram"), 0.05);
+  assert.equal(getFivemailMarkupUsd("chatgpt"), 0.01);
+  assert.equal(getFivemailMarkupUsd("claude"), 0.01);
+
+  // Ins: 0.05 + 0.05 = 0.10 U * 6.8 = 0.68 CNY
+  const ins = computeFivemailRetailPrice({
+    upstreamPriceUsd: 0.05,
+    serviceCode: "instagram",
+    serviceName: "Instagram (Ins)",
+    usdtCnyRate: 6.8,
+  });
+  assert.equal(ins.markupUsd, 0.05);
+  assert.equal(ins.sellPriceUsd, 0.1);
+  assert.equal(ins.sellPriceCny, 0.68);
+  assert.equal(ins.isInstagram, true);
+
+  // Other: 0.045 + 0.01 = 0.055 U * 6.8 = 0.374 -> ceil to cent = 0.38 CNY
+  const claude = computeFivemailRetailPrice({
+    upstreamPriceUsd: 0.045,
+    serviceCode: "claude",
+    serviceName: "Claude (Anthropic)",
+    usdtCnyRate: 6.8,
+  });
+  assert.equal(claude.markupUsd, 0.01);
+  assert.equal(claude.sellPriceUsd, 0.055);
+  assert.equal(claude.sellPriceCny, 0.38);
+  assert.equal(claude.isInstagram, false);
+});
+
+test("5mail delivery format uses Jianlian proxy URL and validates separators", () => {
+  assert.equal(normalizeFivemailSeparator("----"), "----");
+  assert.equal(normalizeFivemailSeparator("|"), "|");
+  assert.equal(normalizeFivemailSeparator("DROP TABLE"), "----");
+  assert.equal(extractFivemailSeparatorFromNote("分隔符: |"), "|");
+  assert.equal(extractFivemailSeparatorFromNote(""), "----");
+
+  const proxyUrl = buildJianlianOtpProxyUrl("abcdef0123456789abcdef0123456789");
+  assert.equal(proxyUrl, "https://www.jianlian.shop/api/otp/abcdef0123456789abcdef0123456789");
+
+  const line = formatFivemailDeliveryLine({
+    email: "alice@gmail.com",
+    publicToken: "abcdef0123456789abcdef0123456789",
+    separator: "----",
+  });
+  assert.equal(line, "alice@gmail.com----https://www.jianlian.shop/api/otp/abcdef0123456789abcdef0123456789");
+  assert.doesNotMatch(line, /mailsapi\.com|token=/i);
+});
+
+test("5mail supplier router, proxy gateway, migration, and UI contracts enforce security boundaries", () => {
+  const cap = discoverSupplierProvider("fivemail");
+  assert.equal(cap.supplier, "fivemail");
+  assert.equal(cap.capabilities.purchase, true);
+
+  const migration = readSource("supabase/migrations/20261207200000_fivemail_api_otp_system.sql");
+  assert.match(migration, /create table if not exists public\.fivemail_services/);
+  assert.match(migration, /create table if not exists public\.api_otp_mailboxes/);
+  assert.match(migration, /revoke all on table public\.api_otp_mailboxes from public, anon, authenticated/i);
+
+  const proxyRoute = readSource("app/api/otp/[token]/route.ts");
+  assert.match(proxyRoute, /PUBLIC_TOKEN_PATTERN/);
+  assert.match(proxyRoute, /UPSTREAM_MIN_POLL_INTERVAL_MS/);
+  assert.doesNotMatch(proxyRoute, /upstream_uid\s*:/);
+
+  const ordersRoute = readSource("app/api/api-otp/orders/route.ts");
+  assert.match(ordersRoute, /\.eq\("user_id", user\.id\)/);
+  const mailboxSelectMatch = ordersRoute.match(/from\("api_otp_mailboxes"\)\s*\.select\(([\s\S]*?)\)/);
+  assert.ok(mailboxSelectMatch, "api_otp_mailboxes select should exist");
+  assert.doesNotMatch(mailboxSelectMatch[1], /upstream_uid|upstream_url/);
+
+  const workspace = readSource("components/api-otp/ApiOtpWorkspaceClient.tsx");
+  assert.match(workspace, /api-otp-tab-switcher/);
+  assert.match(workspace, /api-otp-workbench-metrics/);
+  assert.match(workspace, /items-stretch/);
+
+  const seed = readSource("lib/providers/fivemail/catalog-seed.ts");
+  assert.doesNotMatch(seed, /label:\s*"[^"]*万能通用/);
+  assert.match(seed, /哈基米/);
+  assert.match(seed, /哈吉米/);
+  assert.match(seed, /"ins"/);
+  assert.match(seed, /"fb"/);
+
+  const dashboardSections = readSource("components/admin/dashboard/AdminDashboardSections.tsx");
+  const dashboardCards = readSource("components/admin/dashboard/AdminDashboardMetricCards.tsx");
+  assert.match(dashboardSections, /受邀注册/);
+  assert.match(dashboardSections, /buildPeriodDelta/);
+  assert.match(dashboardCards, /linearGradient/);
+
+  const sidebar = readSource("components/layout/PublicSidebar.tsx");
+  const mobileMenu = readSource("components/layout/MobileMenu.tsx");
+  const toolsPage = readSource("app/tools/page.tsx");
+  assert.match(sidebar, /href:\s*"\/api-otp"/);
+  assert.match(mobileMenu, /href:\s*"\/api-otp"/);
+  assert.match(toolsPage, /id:\s*"api-otp"/);
+
+  const guide = buildOrderSuccessGuide({
+    orderNo: "JL2026120799",
+    productName: "API 原生 Gmail 接码邮箱",
+    productSlug: "api-otp-gmail-service",
+    deliveryType: "automatic",
+  });
+  assert.ok(guide.tiles.some((t) => t.href.includes("/api-otp?tab=workbench&order=JL2026120799")));
+});

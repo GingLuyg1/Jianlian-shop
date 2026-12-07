@@ -13,6 +13,7 @@ import AdminEmptyState from "@/components/admin/AdminEmptyState";
 import {
   AdminMetricTrendCard,
   AdminMetricValueCard,
+  type MetricDelta,
 } from "@/components/admin/dashboard/AdminDashboardMetricCards";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -31,6 +32,40 @@ import {
 } from "@/components/admin/dashboard/admin-dashboard-types";
 import type { AdminDashboardState } from "@/hooks/admin/useAdminDashboard";
 
+function buildPeriodDelta(
+  prevPeriodLabel: string,
+  prevFormatted: string,
+  currentVal: number | null | undefined,
+  prevVal: number | null | undefined,
+  mode: "pct" | "pp" = "pct"
+): MetricDelta | null {
+  if (prevVal === null || prevVal === undefined || currentVal === null || currentVal === undefined) {
+    return null;
+  }
+  const prefix = `${prevPeriodLabel} ${prevFormatted}`;
+  if (mode === "pp") {
+    const diff = currentVal - prevVal;
+    if (Math.abs(diff) < 0.05) return { prefix, deltaText: "持平", direction: "flat" };
+    return {
+      prefix,
+      deltaText: diff > 0 ? `↑ +${diff.toFixed(1)}%` : `↓ ${diff.toFixed(1)}%`,
+      direction: diff > 0 ? "up" : "down",
+    };
+  }
+  if (prevVal === 0) {
+    if (currentVal === 0) return { prefix, deltaText: "持平", direction: "flat" };
+    return { prefix, deltaText: "↑ +100%", direction: "up" };
+  }
+  const pct = ((currentVal - prevVal) / prevVal) * 100;
+  if (Math.abs(pct) < 0.05) return { prefix, deltaText: "持平", direction: "flat" };
+  const absFormatted = Math.abs(pct) >= 100 ? Math.round(Math.abs(pct)).toString() : Math.abs(pct).toFixed(1).replace(/\.0$/, "");
+  return {
+    prefix,
+    deltaText: pct > 0 ? `↑ +${absFormatted}%` : `↓ -${absFormatted}%`,
+    direction: pct > 0 ? "up" : "down",
+  };
+}
+
 export function DashboardHeroMetricsSection({ dashboard }: { dashboard: AdminDashboardState }) {
   const {
     data,
@@ -38,6 +73,7 @@ export function DashboardHeroMetricsSection({ dashboard }: { dashboard: AdminDas
     dateFilter,
     fastSummary,
     periodLabel,
+    trend,
     todayPayMetric,
     todayRechargeMetric,
     todayOrderMetric,
@@ -59,6 +95,55 @@ export function DashboardHeroMetricsSection({ dashboard }: { dashboard: AdminDas
     rangeGmv,
     rangeOrders,
   } = dashboard;
+
+  const prevLabel =
+    dateFilter.preset === "today"
+      ? "昨日"
+      : dateFilter.preset === "yesterday"
+        ? "前日"
+        : dateFilter.preset === "7d"
+          ? "前 7 日"
+          : dateFilter.preset === "30d"
+            ? "前 30 日"
+            : "上周期";
+
+  const activeTrendSeries = trend.length >= 2 ? trend : (data?.trend7 ?? []);
+  const payTrend = activeTrendSeries.map((p) => p.payAmount);
+  const rechargeTrend = activeTrendSeries.map((p) => p.rechargeAmount);
+  const orderTrend = activeTrendSeries.map((p) => p.orderCount);
+  const paidOrderTrend = activeTrendSeries.length >= 2 ? activeTrendSeries.map((p) => p.paidCount ?? null) : todayPaidOrderTrend;
+  const uvTrend = activeTrendSeries.map((p) => p.visitors);
+  const pvTrend = activeTrendSeries.map((p) => p.views);
+  const newUserTrend = activeTrendSeries.map((p) => p.newUsers);
+  const successRateTrend = activeTrendSeries.map((p) =>
+    p.orderCount && p.orderCount > 0 && p.paidCount !== null ? Number(((p.paidCount / p.orderCount) * 100).toFixed(1)) : null
+  );
+
+  const curPay = periodStats?.payAmount ?? null;
+  const curRecharge = periodStats?.rechargeAmount ?? null;
+  const curOrders = typeof activeOrderValue === "number" ? activeOrderValue : null;
+  const curPaidOrders = typeof activePaidOrderValue === "number" ? activePaidOrderValue : null;
+  const curBuyers = typeof activePayingUsersValue === "number" ? activePayingUsersValue : null;
+  const curUv = typeof activeUvValue === "number" ? activeUvValue : null;
+  const curPv = typeof activePvValue === "number" ? activePvValue : null;
+  const curNewUsers = typeof activeNewUserValue === "number" ? activeNewUserValue : null;
+  const unpaidOrders = curOrders !== null && curPaidOrders !== null ? Math.max(0, curOrders - curPaidOrders) : null;
+  const avgOrdersPerBuyer = curBuyers && curBuyers > 0 && curPaidOrders !== null ? (curPaidOrders / curBuyers).toFixed(1) : null;
+  const avgSpendPerBuyer = curBuyers && curBuyers > 0 && curPay !== null ? formatMoney(curPay / curBuyers) : null;
+  const avgPvPerUv = curUv && curUv > 0 && curPv !== null ? (curPv / curUv).toFixed(1) : null;
+  const avgRechargePerTx =
+    periodStats?.rechargeCount && periodStats.rechargeCount > 0 && curRecharge !== null
+      ? formatMoney(curRecharge / periodStats.rechargeCount)
+      : null;
+
+  const invitedCount = periodStats?.invitedNewUsers;
+  const totalUsersCount = periodStats?.totalUsers;
+  const newUsersSubLine =
+    invitedCount !== null && invitedCount !== undefined && totalUsersCount !== null && totalUsersCount !== undefined
+      ? `受邀注册 ${invitedCount.toLocaleString("zh-CN")} · 累计 ${totalUsersCount.toLocaleString("zh-CN")}`
+      : totalUsersCount !== null && totalUsersCount !== undefined
+        ? `受邀注册 0 · 累计 ${totalUsersCount.toLocaleString("zh-CN")}`
+        : `${periodLabel}新增注册`;
 
   return (
     <>
@@ -103,48 +188,70 @@ export function DashboardHeroMetricsSection({ dashboard }: { dashboard: AdminDas
                   <AdminMetricTrendCard
                     label={`${periodLabel}支付金额`}
                     value={periodStats ? (periodStats.payAmount === null ? "—" : formatMoney(periodStats.payAmount)) : formatNumber(todayPayMetric?.value ?? null)}
-                    description={`客单价 ${avgOrderValue} · 已支付订单金额`}
+                    delta={buildPeriodDelta(prevLabel, formatMoney(periodStats?.prev?.payAmount ?? 0), curPay, periodStats?.prev?.payAmount)}
+                    description={`客单价 ${avgOrderValue} · 成交 ${curPaidOrders ?? 0} 笔`}
                     comparison={dateFilter.preset === "today" ? todayPayMetric?.change : `${periodLabel}累计 GMV`}
+                    accent="blue"
                     href={todayPayMetric?.href ?? "/admin/orders"}
                     loading={loading}
-                    trend={todayPayMetric?.trend ?? []}
+                    trend={payTrend.length >= 2 ? payTrend : (todayPayMetric?.trend ?? [])}
                   />
                   <AdminMetricTrendCard
                     label={`${periodLabel}充值金额`}
                     value={periodStats ? (periodStats.rechargeAmount === null ? "—" : formatMoney(periodStats.rechargeAmount)) : formatNumber(todayRechargeMetric?.value ?? null)}
-                    description="已到账充值金额"
+                    delta={buildPeriodDelta(prevLabel, formatMoney(periodStats?.prev?.rechargeAmount ?? 0), curRecharge, periodStats?.prev?.rechargeAmount)}
+                    description={
+                      periodStats?.rechargeCount !== null && periodStats?.rechargeCount !== undefined
+                        ? `到账 ${periodStats.rechargeCount} 笔${avgRechargePerTx ? ` · 笔均 ${avgRechargePerTx}` : ""}`
+                        : "已到账充值金额"
+                    }
                     comparison={dateFilter.preset === "today" ? todayRechargeMetric?.change : `${periodLabel}累计充值`}
+                    accent="emerald"
                     href={todayRechargeMetric?.href ?? "/admin/recharges"}
                     loading={loading}
-                    trend={todayRechargeMetric?.trend ?? []}
+                    trend={rechargeTrend.length >= 2 ? rechargeTrend : (todayRechargeMetric?.trend ?? [])}
                   />
                   <AdminMetricTrendCard
                     label={`${periodLabel}订单数`}
                     value={formatNumber(activeOrderValue)}
-                    description={`${periodLabel}创建订单`}
+                    delta={buildPeriodDelta(prevLabel, `${periodStats?.prev?.orderCount ?? 0} 单`, curOrders, periodStats?.prev?.orderCount)}
+                    description={
+                      curPaidOrders !== null && unpaidOrders !== null
+                        ? `成功 ${curPaidOrders} 单 · 未付 ${unpaidOrders} 单`
+                        : `${periodLabel}创建订单`
+                    }
                     comparison={dateFilter.preset === "today" ? todayOrderMetric?.change : `${periodLabel}下单笔数`}
+                    accent="orange"
                     href={todayOrderMetric?.href ?? "/admin/orders"}
                     loading={loading}
-                    trend={todayOrderMetric?.trend ?? []}
+                    trend={orderTrend.length >= 2 ? orderTrend : (todayOrderMetric?.trend ?? [])}
                   />
                   <AdminMetricTrendCard
                     label={`${periodLabel}成功订单数`}
                     value={formatNumber(activePaidOrderValue)}
-                    description={`${periodLabel}已支付有效订单`}
+                    delta={buildPeriodDelta(prevLabel, `${periodStats?.prev?.paidOrderCount ?? 0} 单`, curPaidOrders, periodStats?.prev?.paidOrderCount)}
+                    description={`支付率 ${formatNumber(activeSuccessRateValue)} · 有效成交`}
                     comparison={
                       dateFilter.preset === "today" && fastSummary
                         ? `昨日 ${fastSummary.today.yesterdayPaidOrderCount} 单`
                         : `${periodLabel}成交单数`
                     }
+                    accent="emerald"
                     href="/admin/orders?paymentStatus=paid"
                     loading={loading}
-                    trend={todayPaidOrderTrend}
+                    trend={paidOrderTrend}
                   />
                   <AdminMetricTrendCard
                     label={`${periodLabel}有消费用户`}
                     value={formatNumber(activePayingUsersValue)}
-                    description={`${periodLabel}已付款去重用户`}
+                    delta={buildPeriodDelta(prevLabel, `${periodStats?.prev?.payingUsers ?? 0} 人`, curBuyers, periodStats?.prev?.payingUsers)}
+                    description={
+                      avgOrdersPerBuyer && avgSpendPerBuyer
+                        ? `人均 ${avgOrdersPerBuyer} 单 · 客均 ${avgSpendPerBuyer}`
+                        : `${periodLabel}已付款去重用户`
+                    }
                     comparison={`${periodLabel}成交买家数`}
+                    accent="amber"
                     href="/admin/users"
                     loading={loading}
                     trend={[]}
@@ -159,7 +266,7 @@ export function DashboardHeroMetricsSection({ dashboard }: { dashboard: AdminDas
                         分销预留位
                       </span>
                     </div>
-                    <div className="mt-1.5 text-[22px] font-semibold leading-7 tracking-tight tabular-nums text-slate-900">
+                    <div className="mt-1.5 text-[22px] font-bold leading-7 tracking-tight tabular-nums text-slate-900">
                       ¥0.00
                     </div>
                     <div className="mt-2.5 space-y-0.5 text-[11px] leading-4 text-slate-500">
@@ -176,44 +283,78 @@ export function DashboardHeroMetricsSection({ dashboard }: { dashboard: AdminDas
                   <AdminMetricTrendCard
                     label={`${periodLabel}支付成功率`}
                     value={formatNumber(activeSuccessRateValue)}
-                    description="已支付 / 订单数"
+                    delta={buildPeriodDelta(
+                      prevLabel,
+                      periodStats?.prev?.successRateNum !== null && periodStats?.prev?.successRateNum !== undefined
+                        ? `${periodStats.prev.successRateNum.toFixed(1)}%`
+                        : "0%",
+                      periodStats?.successRateNum,
+                      periodStats?.prev?.successRateNum,
+                      "pp"
+                    )}
+                    description={
+                      curPaidOrders !== null && curOrders !== null
+                        ? `已付 ${curPaidOrders} / 下单 ${curOrders}`
+                        : "已支付 / 订单数"
+                    }
                     comparison={dateFilter.preset === "today" ? todaySuccessRateMetric?.change : `${periodLabel}支付转化`}
+                    accent="emerald"
                     href={todaySuccessRateMetric?.href ?? "/admin/payments"}
                     loading={loading}
-                    trend={todaySuccessRateMetric?.trend ?? []}
+                    trend={successRateTrend.filter((v) => v !== null).length >= 2 ? successRateTrend : (todaySuccessRateMetric?.trend ?? [])}
                   />
                   <AdminMetricTrendCard
                     label={`${periodLabel}访客数量（去重）`}
                     value={formatNumber(activeUvValue)}
-                    description="UV · Asia/Shanghai"
+                    delta={buildPeriodDelta(prevLabel, `${periodStats?.prev?.uv ?? 0} 人`, curUv, periodStats?.prev?.uv)}
+                    description={avgPvPerUv ? `人均浏览 ${avgPvPerUv} 页 · 独立 UV` : "UV · Asia/Shanghai"}
                     comparison={dateFilter.preset === "today" ? todayUvMetric?.change : `${periodLabel}独立访客`}
+                    accent="sky"
                     href={todayUvMetric?.href}
                     loading={loading}
-                    trend={todayUvMetric?.trend ?? []}
+                    trend={uvTrend.length >= 2 ? uvTrend : (todayUvMetric?.trend ?? [])}
                   />
                   <AdminMetricTrendCard
                     label={`${periodLabel}访问量`}
                     value={formatNumber(activePvValue)}
-                    description="PV · Asia/Shanghai"
+                    delta={buildPeriodDelta(prevLabel, `${periodStats?.prev?.pv ?? 0} 次`, curPv, periodStats?.prev?.pv)}
+                    description={curUv !== null ? `独立访客 ${curUv.toLocaleString("zh-CN")} 人 · PV` : "PV · Asia/Shanghai"}
                     comparison={dateFilter.preset === "today" ? todayPvMetric?.change : `${periodLabel}页面浏览`}
+                    accent="blue"
                     href={todayPvMetric?.href}
                     loading={loading}
-                    trend={todayPvMetric?.trend ?? []}
+                    trend={pvTrend.length >= 2 ? pvTrend : (todayPvMetric?.trend ?? [])}
                   />
                   <AdminMetricTrendCard
                     label={`${periodLabel}新增用户`}
                     value={formatNumber(activeNewUserValue)}
-                    description={`${periodLabel}新增注册`}
+                    delta={buildPeriodDelta(prevLabel, `${periodStats?.prev?.newUsers ?? 0} 人`, curNewUsers, periodStats?.prev?.newUsers)}
+                    description={newUsersSubLine}
                     comparison={dateFilter.preset === "today" ? todayNewUserMetric?.change : `${periodLabel}新增账号`}
+                    accent="violet"
                     href={todayNewUserMetric?.href ?? "/admin/users"}
                     loading={loading}
-                    trend={todayNewUserMetric?.trend ?? []}
+                    trend={newUserTrend.length >= 2 ? newUserTrend : (todayNewUserMetric?.trend ?? [])}
                   />
                   <AdminMetricTrendCard
                     label={`${periodLabel}访客转化率`}
                     value={activeVisitorConversionValue}
-                    description="有消费用户 / 访客数 (UV)"
+                    delta={buildPeriodDelta(
+                      prevLabel,
+                      periodStats?.prev?.visitorConvNum !== null && periodStats?.prev?.visitorConvNum !== undefined
+                        ? `${periodStats.prev.visitorConvNum.toFixed(1)}%`
+                        : "0%",
+                      periodStats?.visitorConversionNum,
+                      periodStats?.prev?.visitorConvNum,
+                      "pp"
+                    )}
+                    description={
+                      curBuyers !== null && curUv !== null
+                        ? `消费 ${curBuyers} 人 / 访客 ${curUv} 人`
+                        : "有消费用户 / 访客数 (UV)"
+                    }
                     comparison={`${periodLabel}访客成交转化`}
+                    accent="orange"
                     href="/admin/orders"
                     loading={loading}
                     trend={[]}

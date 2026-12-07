@@ -1,0 +1,131 @@
+import { NextResponse } from "next/server";
+import { fetchFivemailOtpCode } from "@/lib/providers/fivemail/client";
+import { checkRateLimit, getUserRateLimitKey } from "@/lib/security/rate-limit";
+import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
+import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
+
+export const dynamic = "force-dynamic";
+
+const CONCURRENCY = 5;
+
+type RouteContext = {
+  params: Promise<{
+    orderNo: string;
+  }>;
+};
+
+/**
+ * 订单内一键并发取码（支持全量待取码邮箱或指定 mailboxId 单刷）
+ * - 严格校验登录态与订单所有权（user_id === user.id）
+ * - 仅返回脱敏结果，绝不返回 upstream_uid / FIVEMAIL_API_KEY
+ */
+export async function POST(request: Request, context: RouteContext) {
+  if (!hasSupabaseServerConfig()) {
+    return NextResponse.json({ error: "Supabase 环境变量未配置" }, { status: 500 });
+  }
+
+  const supabase = getSupabaseServerClient();
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return NextResponse.json({ error: "请先登录" }, { status: 401 });
+  }
+
+  const rate = checkRateLimit("payment_status_query", getUserRateLimitKey(user.id, "api_otp_poll"));
+  if (!rate.allowed) return rate.response!;
+
+  const service = getSupabaseServiceRoleClient();
+  if (!service) {
+    return NextResponse.json({ error: "服务端配置未就绪" }, { status: 500 });
+  }
+
+  const orderNo = String((await context.params).orderNo ?? "").trim();
+  if (!orderNo) {
+    return NextResponse.json({ error: "缺少订单号" }, { status: 400 });
+  }
+
+  const body = (await request.json().catch(() => ({}))) as { mailboxId?: string };
+  const targetMailboxId = typeof body?.mailboxId === "string" && body.mailboxId.trim() ? body.mailboxId.trim() : null;
+
+  let query = service
+    .from("api_otp_mailboxes")
+    .select("id,email,upstream_uid,otp_code,otp_status,fetch_count,received_at")
+    .eq("order_no", orderNo)
+    .eq("user_id", user.id)
+    .order("seq_no", { ascending: true });
+
+  if (targetMailboxId) {
+    query = query.eq("id", targetMailboxId);
+  }
+
+  const { data: rows, error: rowsError } = await query;
+  if (rowsError) {
+    return NextResponse.json({ error: "查询接码邮箱失败" }, { status: 500 });
+  }
+  if (!rows || rows.length === 0) {
+    return NextResponse.json({ error: "未找到对应的 API 接码邮箱" }, { status: 404 });
+  }
+
+  const pendingRows = rows.filter((r) => r.otp_status !== "done" && r.otp_status !== "expired");
+  let newlyReceived = 0;
+
+  for (let i = 0; i < pendingRows.length; i += CONCURRENCY) {
+    const batch = pendingRows.slice(i, i + CONCURRENCY);
+    await Promise.allSettled(
+      batch.map(async (row) => {
+        const nowIso = new Date().toISOString();
+        const nextCount = (Number(row.fetch_count ?? 0) || 0) + 1;
+        const result = await fetchFivemailOtpCode({ uid: String(row.upstream_uid) });
+
+        if (result.status === "done") {
+          newlyReceived += 1;
+          await service
+            .from("api_otp_mailboxes")
+            .update({
+              otp_code: result.code,
+              otp_status: "done",
+              last_error: null,
+              fetch_count: nextCount,
+              last_fetched_at: nowIso,
+              received_at: nowIso,
+              updated_at: nowIso,
+            })
+            .eq("id", row.id);
+        } else if (result.status === "waiting") {
+          await service
+            .from("api_otp_mailboxes")
+            .update({
+              fetch_count: nextCount,
+              last_fetched_at: nowIso,
+              updated_at: nowIso,
+            })
+            .eq("id", row.id);
+        } else {
+          const isExpired = result.errorCode === "FIVEMAIL_MAILBOX_UNAVAILABLE";
+          await service
+            .from("api_otp_mailboxes")
+            .update({
+              otp_status: isExpired ? "expired" : "waiting",
+              last_error: result.errorCode,
+              fetch_count: nextCount,
+              last_fetched_at: nowIso,
+              updated_at: nowIso,
+            })
+            .eq("id", row.id);
+        }
+      })
+    );
+  }
+
+  return NextResponse.json(
+    {
+      ok: true,
+      polled: pendingRows.length,
+      newlyReceived,
+    },
+    { headers: { "Cache-Control": "no-store, max-age=0" } }
+  );
+}

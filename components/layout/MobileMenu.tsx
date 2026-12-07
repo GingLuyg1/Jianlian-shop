@@ -26,6 +26,7 @@ import {
   Wrench,
   UserCircle,
   ChevronRight,
+  Zap,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useMobileStorefront } from "@/hooks/use-mobile-storefront";
@@ -122,11 +123,25 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
     rows
   );
 
+  const resourceCenterItems = visibleMenuItems.filter(
+    (item) => item.href === "/products/all" || isCatalogCategoryHref(item.href)
+  );
+  const firstDynamicIdx = resourceCenterItems.findIndex((item) => item.href.startsWith("/products/category/"));
+  const apiOtpNavItem = { label: "API 接码", href: "/api-otp", icon: Zap };
+  const resourceItemsWithApiOtp =
+    firstDynamicIdx >= 0
+      ? [
+          ...resourceCenterItems.slice(0, firstDynamicIdx),
+          apiOtpNavItem,
+          ...resourceCenterItems.slice(firstDynamicIdx),
+        ]
+      : [...resourceCenterItems, apiOtpNavItem];
+
   const navigationGroups = [
     { title: "", items: visibleMenuItems.filter((item) => item.href === "/") },
     {
       title: "资源中心",
-      items: visibleMenuItems.filter((item) => item.href === "/products/all" || isCatalogCategoryHref(item.href)),
+      items: resourceItemsWithApiOtp,
     },
     { title: "帮助中心", items: helpItems },
     {
