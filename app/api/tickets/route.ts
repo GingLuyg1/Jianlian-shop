@@ -114,6 +114,7 @@ export async function POST(request: Request) {
       description: body.description,
       images: body.images,
       attachments: body.attachments,
+      channel: body.channel,
     });
     void notifyTelegramNewTicket({
       ticketId: result.ticket.id,

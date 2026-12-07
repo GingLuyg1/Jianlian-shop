@@ -223,7 +223,7 @@ function formatCategoryNavLabel(rawName: string) {
           className="mx-auto flex w-[calc(100%-6px)] select-none items-center justify-start gap-3 whitespace-nowrap rounded-lg bg-primary/90 px-3.5 py-2.5 text-left text-[15px] font-medium text-primary-foreground transition-colors duration-150 hover:bg-primary"
         >
           <Headphones className="h-5 w-5 shrink-0" />
-          <span>在线客服</span>
+          <span>联系我们</span>
         </button>
       </div>
     </aside>

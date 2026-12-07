@@ -386,7 +386,7 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
               className="flex h-9 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-gradient-to-r from-[#eb6f24] to-[#d85814] text-[13px] font-bold text-white shadow-[0_6px_14px_rgba(216,88,20,0.22)] transition-all duration-150 hover:brightness-105 active:scale-[0.98]"
             >
               <Headphones className="h-4 w-4 shrink-0" />
-              <span>在线客服</span>
+              <span>联系我们</span>
             </button>
           </div>
         </div>

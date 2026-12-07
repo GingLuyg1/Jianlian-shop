@@ -336,17 +336,31 @@ export async function createUserServerTicket(
     description?: unknown;
     images?: unknown;
     attachments?: unknown;
+    channel?: unknown;
   }
 ): Promise<{ ticket: TicketItem; tickets: TicketItem[]; counts: TicketCounts }> {
-  const description = typeof input.description === "string" ? input.description.trim() : "";
-  if (description.length < 6) {
+  const isLiveChat = input.channel === "live_chat";
+  const images = sanitizeImages(input.images);
+  const attachments = sanitizeAttachments(input.attachments);
+  const rawDescription = typeof input.description === "string" ? input.description.trim() : "";
+  const description =
+    rawDescription || (isLiveChat && (images?.length || attachments?.length) ? "（发送了咨询截图）" : "");
+  if (isLiveChat) {
+    if (!description && !images?.length && !attachments?.length) {
+      throw new Error("请输入咨询内容或添加截图");
+    }
+  } else if (description.length < 6) {
     throw new Error("请详细描述遇到的问题（至少6个字）");
   }
   if (description.length > 5000) {
     throw new Error("问题描述不能超过 5000 字");
   }
 
-  const type = VALID_TYPES.has(input.type as TicketType) ? (input.type as TicketType) : "order";
+  const type = VALID_TYPES.has(input.type as TicketType)
+    ? (input.type as TicketType)
+    : isLiveChat
+      ? "other"
+      : "order";
   const priority = VALID_PRIORITIES.has(input.priority as TicketPriority) ? (input.priority as TicketPriority) : "normal";
   const orderNo = typeof input.orderNo === "string" ? input.orderNo.trim().slice(0, 80) : "";
   const rawEmail = typeof input.email === "string" ? input.email.trim().slice(0, 120) : "";
@@ -354,13 +368,15 @@ export async function createUserServerTicket(
 
   const firstLine = description.split(/\r?\n/)[0]?.trim() || description;
   const rawTitle = typeof input.title === "string" ? input.title.trim().slice(0, 120) : "";
-  const title = rawTitle || (firstLine.length > 28 ? `${firstLine.slice(0, 28)}...` : firstLine);
-  const images = sanitizeImages(input.images);
-  const attachments = sanitizeAttachments(input.attachments);
+  const defaultTitle = firstLine.length > 28 ? `${firstLine.slice(0, 28)}...` : firstLine;
+  const title = rawTitle || (isLiveChat ? `在线咨询 · ${defaultTitle}` : defaultTitle);
 
   const now = formatTicketTimestamp();
   const id = generateTicketId();
   const typeLabel = TICKET_TYPES.find((t) => t.value === type)?.label ?? "售后问题";
+  const ackMessage = isLiveChat
+    ? `您好！已接入在线客服（工单号【${id}】）。您的消息已实时同步至工单系统与客服端，您也可以继续补充订单号或截图，客服回复后会在此窗口自动显示。`
+    : `您好！系统已接收到您的工单【${id}】。客服专员已接入排查（类型：${typeLabel}），我们将在 12 小时内通过此工单及邮箱与您同步进展。`;
 
   const newTicket: TicketItem = {
     id,
@@ -392,7 +408,7 @@ export async function createUserServerTicket(
         id: `msg-ack-${Date.now() + 1}`,
         sender: "support",
         senderName: "Jianlian 官方客服",
-        content: `您好！系统已接收到您的工单【${id}】。客服专员已接入排查（类型：${typeLabel}），我们将在 12 小时内通过此工单及邮箱与您同步进展。`,
+        content: ackMessage,
         createdAt: now,
       },
     ],

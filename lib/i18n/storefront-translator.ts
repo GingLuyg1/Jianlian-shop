@@ -372,6 +372,12 @@ const EXACT_EN_MAP: Record<string, string> = {
   "搜索好友 / 订单号 / 充值单号": "Search user / order / top-up no.",
 
   // Support & Tickets & Tutorials
+  "联系我们": "Contact Us",
+  "Telegram 客服": "Telegram Support",
+  "Telegram 官方群组": "Telegram Group",
+  "Telegram 通知频道": "Telegram Channel",
+  "加入群组": "Join Group",
+  "订阅频道": "Subscribe",
   "客服工作时间": "Support Hours",
   "提交工单": "Submit Ticket",
   "我的工单": "My Tickets",
