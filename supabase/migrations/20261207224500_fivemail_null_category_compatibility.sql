@@ -19,17 +19,8 @@ declare
   v_secdef boolean;
   v_after_acl aclitem[];
   v_after_secdef boolean;
-  v_old text := $old$  if not found then
-    raise exception 'Product category is unavailable';
-  end if;$old$;
-  v_new text := $new$  if not found then
-    if v_ext_supplier_binding is not null
-       and coalesce(v_ext_supplier_binding->>'supplier', '') = 'fivemail' then
-      select null::uuid as id, 'API 接码专区'::text as name into v_category;
-    else
-      raise exception 'Product category is unavailable';
-    end if;
-  end if;$new$;
+  v_old text := 'raise exception ''Product category is unavailable'';';
+  v_new text := 'if v_ext_supplier_binding is not null and coalesce(v_ext_supplier_binding->>''supplier'', '''') = ''fivemail'' then select null::uuid as id, ''API 接码专区''::text as name into v_category; else raise exception ''Product category is unavailable''; end if;';
 begin
   if v_oid is null then
     raise exception 'FIVEMAIL_CAT_CREATE_ORDER_NOT_FOUND';
