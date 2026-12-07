@@ -10,6 +10,8 @@ test("Storefront navigation renames Online Support to Contact Us and adds Telegr
   const sidebar = read("components/layout/PublicSidebar.tsx");
   const mobileMenu = read("components/layout/MobileMenu.tsx");
   const layout = read("components/layout/PublicLayout.tsx");
+  const rootLayout = read("app/layout.tsx");
+  const globalChat = read("components/support/GlobalStorefrontLiveChat.tsx");
 
   assert.match(sidebar, /<span>联系我们<\/span>/);
   assert.doesNotMatch(sidebar, /<span>在线客服<\/span>/);
@@ -21,8 +23,13 @@ test("Storefront navigation renames Online Support to Contact Us and adds Telegr
   assert.match(layout, /<DialogTitle>联系我们<\/DialogTitle>/);
   assert.match(layout, /Telegram 官方群组/);
   assert.match(layout, /Telegram 通知频道/);
+  assert.doesNotMatch(layout, />\{supportTelegramUrl\}</);
+  assert.doesNotMatch(layout, />\{SUPPORT_TELEGRAM_GROUP_URL\}</);
+  assert.doesNotMatch(layout, />\{SUPPORT_TELEGRAM_CHANNEL_URL\}</);
   assert.match(layout, /站内在线客服/);
-  assert.match(layout, /<LiveChatBubbleWidget/);
+  assert.doesNotMatch(layout, /<LiveChatBubbleWidget/);
+  assert.match(rootLayout, /<GlobalStorefrontLiveChat \/>/);
+  assert.match(globalChat, /<LiveChatBubbleWidget/);
 });
 
 test("Floating live-chat bubble connects directly to existing /api/tickets workflow and guards guest users", () => {
@@ -42,6 +49,8 @@ test("Floating live-chat bubble connects directly to existing /api/tickets workf
   assert.match(widget, /live-chat-panel-exit/);
   assert.match(widget, /live-chat-view-enter/);
   assert.match(widget, /live-chat-msg-enter/);
+  assert.match(widget, /document\.addEventListener\("pointerdown", onPointerDown, true\)/);
+  assert.match(widget, /prevRouteKeyRef/);
   assert.match(globals, /@keyframes live-chat-panel-enter/);
   assert.match(globals, /@keyframes live-chat-panel-exit/);
   assert.match(widget, /登录 \/ 注册后开始聊天/);

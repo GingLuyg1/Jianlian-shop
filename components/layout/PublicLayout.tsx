@@ -1,7 +1,6 @@
 "use client";
 
 import { ReactNode, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Clock3, Copy, ExternalLink, Headphones, Mail, Megaphone, MessageCircle, Monitor, Send, Smartphone, Users } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
@@ -19,10 +18,6 @@ import PublicTopInfoBar, { InlineMobileAnnouncementPill } from "./PublicTopInfoB
 import RouteLoadingIndicator from "./RouteLoadingIndicator";
 import StorefrontCeramicReliefBg from "./StorefrontCeramicReliefBg";
 import { OPEN_PUBLIC_SUPPORT_EVENT, openLiveChat } from "@/lib/support/open-public-support";
-
-const LiveChatBubbleWidget = dynamic(() => import("@/components/support/LiveChatBubbleWidget"), {
-  ssr: false,
-});
 import { clearCatalogRoutePending, getCatalogRoutePending, rebaseCatalogRoutePending, startCatalogPopstate } from "@/lib/motion/catalog-route-exit";
 import {
   clearStorefrontPageExit,
@@ -463,7 +458,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
               <Send className="h-5 w-5 shrink-0 text-primary" />
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-medium">Telegram 客服</div>
-                <a href={supportTelegramUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block max-w-full break-all text-xs text-muted-foreground underline underline-offset-2 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{supportTelegramUrl}</a>
+                <p className="mt-1 text-xs text-muted-foreground">一对一售后咨询与加急处理</p>
               </div>
               <Button asChild size="sm" variant="outline" className="h-8 shrink-0"><a href={supportTelegramUrl} target="_blank" rel="noopener noreferrer"><ExternalLink className="mr-1 h-3.5 w-3.5" />打开</a></Button>
             </div>
@@ -471,7 +466,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
               <Users className="h-5 w-5 shrink-0 text-primary" />
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-medium">Telegram 官方群组</div>
-                <a href={SUPPORT_TELEGRAM_GROUP_URL} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block max-w-full break-all text-xs text-muted-foreground underline underline-offset-2 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{SUPPORT_TELEGRAM_GROUP_URL}</a>
+                <p className="mt-1 text-xs text-muted-foreground">用户交流、问题互助与实时动态</p>
               </div>
               <Button asChild size="sm" variant="outline" className="h-8 shrink-0"><a href={SUPPORT_TELEGRAM_GROUP_URL} target="_blank" rel="noopener noreferrer"><ExternalLink className="mr-1 h-3.5 w-3.5" />加入群组</a></Button>
             </div>
@@ -479,7 +474,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
               <Megaphone className="h-5 w-5 shrink-0 text-primary" />
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-medium">Telegram 通知频道</div>
-                <a href={SUPPORT_TELEGRAM_CHANNEL_URL} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block max-w-full break-all text-xs text-muted-foreground underline underline-offset-2 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{SUPPORT_TELEGRAM_CHANNEL_URL}</a>
+                <p className="mt-1 text-xs text-muted-foreground">补货提醒、新品上架与重要公告</p>
               </div>
               <Button asChild size="sm" variant="outline" className="h-8 shrink-0"><a href={SUPPORT_TELEGRAM_CHANNEL_URL} target="_blank" rel="noopener noreferrer"><ExternalLink className="mr-1 h-3.5 w-3.5" />订阅频道</a></Button>
             </div>
@@ -505,13 +500,6 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
           <p className="text-center text-xs text-muted-foreground">{supportNote}</p>
         </DialogContent>
       </Dialog>
-
-      <LiveChatBubbleWidget
-        supportTelegramUrl={supportTelegramUrl}
-        supportTelegramGroupUrl={SUPPORT_TELEGRAM_GROUP_URL}
-        supportTelegramChannelUrl={SUPPORT_TELEGRAM_CHANNEL_URL}
-        supportHours={supportHours}
-      />
     </div>
   );
 }

@@ -9,6 +9,7 @@ export const viewport: Viewport = {
 };
 
 import PageViewTracker from "@/components/analytics/PageViewTracker";
+import GlobalStorefrontLiveChat from "@/components/support/GlobalStorefrontLiveChat";
 import { Toaster } from "@/components/ui/sonner";
 import {
   buildPageMetadata,
@@ -61,6 +62,7 @@ export default function RootLayout({
         {children}
         <Suspense fallback={null}>
           <PageViewTracker />
+          <GlobalStorefrontLiveChat />
         </Suspense>
         <Toaster richColors position="top-center" duration={4000} visibleToasts={4} />
       </body>

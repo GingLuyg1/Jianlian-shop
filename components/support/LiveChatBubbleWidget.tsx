@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type ChangeEvent, type KeyboardEvent } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import {
   ChevronLeft,
   ExternalLink,
@@ -44,7 +44,7 @@ const MAX_CHAT_IMAGES = 3;
 const MAX_IMAGE_EDGE = 1280;
 const POLL_OPEN_MS = 6000;
 const POLL_CLOSED_MS = 45000;
-const PANEL_EXIT_MS = 200;
+const PANEL_EXIT_MS = 220;
 const LIGHTBOX_EXIT_MS = 160;
 
 async function compressChatImageFile(file: File): Promise<string> {
@@ -103,6 +103,8 @@ export default function LiveChatBubbleWidget({
   supportHours,
 }: LiveChatBubbleWidgetProps) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const routeKey = `${pathname ?? ""}?${searchParams?.toString() ?? ""}`;
   const { user: rawUser, authReady } = usePublicAuthProfile();
   const user = rawUser && !isGuestAuthUser(rawUser) ? rawUser : null;
 
@@ -130,12 +132,14 @@ export default function LiveChatBubbleWidget({
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [lightboxClosing, setLightboxClosing] = useState(false);
 
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const markingReadRef = useRef<Set<string>>(new Set());
   const panelExitTimerRef = useRef<number | null>(null);
   const lightboxExitTimerRef = useRef<number | null>(null);
+  const prevRouteKeyRef = useRef<string>(routeKey);
 
   const openPanel = useCallback(() => {
     if (panelExitTimerRef.current !== null) {
@@ -214,6 +218,28 @@ export default function LiveChatBubbleWidget({
     window.addEventListener("keydown", onEsc);
     return () => window.removeEventListener("keydown", onEsc);
   }, [panelRendered, previewImage, lightboxClosing, open, panelClosing, closeLightbox, closePanel]);
+
+  // Smoothly auto-exit when user clicks any category, option, or area outside the chat bubble/window
+  useEffect(() => {
+    if (!open || panelClosing || previewImage) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (rootRef.current?.contains(target)) return;
+      closePanel();
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => document.removeEventListener("pointerdown", onPointerDown, true);
+  }, [open, panelClosing, previewImage, closePanel]);
+
+  // Smoothly auto-exit if route or category query param changes (e.g. Back/Forward or programmatic nav)
+  useEffect(() => {
+    if (prevRouteKeyRef.current === routeKey) return;
+    prevRouteKeyRef.current = routeKey;
+    if (open && !panelClosing) {
+      closePanel();
+    }
+  }, [routeKey, open, panelClosing, closePanel]);
 
   const activeTicket = useMemo(() => {
     if (creatingNew) return null;
@@ -442,6 +468,7 @@ export default function LiveChatBubbleWidget({
     <>
       {/* Floating Launcher Bubble + Expanded Liquid-Glass Chat Window */}
       <div
+        ref={rootRef}
         data-testid="live-chat-bubble-root"
         className="fixed bottom-5 right-4 z-[60] flex flex-col items-end gap-3 md:bottom-8 md:right-5"
       >

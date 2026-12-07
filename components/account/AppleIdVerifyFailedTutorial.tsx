@@ -72,44 +72,9 @@ export default function AppleIdVerifyFailedTutorial({
 }) {
   return (
     <div className={`${tutorial.appleArticle} space-y-6`}>
-      {/* 01. 报错现象与止损原则 */}
-      <section aria-labelledby="apple-verify-overview" className={`${tutorial.appleCard} p-5 sm:p-6`}>
-        <SectionHeading number="01" id="apple-verify-overview">
-          现象说明与首要止损原则
-        </SectionHeading>
-        <p className="mt-3 text-sm leading-7 text-slate-600">
-          部分用户在 iPhone / iPad 的 App Store（或「设置 → 媒体与购买项目」）登录外区 Apple ID 时，可能会弹出
-          <strong className="font-semibold text-slate-900">「验证失败 · 发生未知错误」</strong>
-          或提示账户被停用 / 禁用，导致无法正常登录。
-        </p>
-
-        <div className="mt-4 rounded-xl border border-rose-200/90 bg-rose-50/75 p-4 text-sm leading-7 text-rose-950">
-          <div className="flex items-start gap-2.5">
-            <AlertTriangle className="mt-1 h-4 w-4 shrink-0 text-rose-600" aria-hidden="true" />
-            <div>
-              <strong className="font-semibold">重要提醒：遇到报错请立刻停止连续重试！</strong>
-              <p className="mt-1 text-rose-900/90">
-                在出现「验证失败」后如果短时间内反复输入密码尝试登录，极易触发苹果安全风控并升级为
-                <strong>「Apple 账户已锁定（Reset Password）」</strong>。建议第一时间停手，按下方步骤逐项排查环境、入口或前往官网完成验证。
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="mt-4">
-          <TutorialImage
-            src="/assets/tutorials/apple-id/apple-verify-error-overview.png"
-            caption="常见报错对比：左为 App Store 登录「验证失败 · 发生未知错误」，右为连续重试触发的「Apple 账户已锁定」"
-            width={1200}
-            height={820}
-            previewClassName="mx-auto h-auto max-h-[300px] w-full object-contain"
-          />
-        </div>
-      </section>
-
-      {/* 02. 「验证失败 · 发生未知错误」与账户禁用排查（左图右文紧凑布局） */}
+      {/* 01. 「验证失败 · 发生未知错误」与账户禁用排查（左图右文紧凑布局） */}
       <section aria-labelledby="apple-unknown-error-guide" className={`${tutorial.appleCard} p-5 sm:p-6`}>
-        <SectionHeading number="02" id="apple-unknown-error-guide">
+        <SectionHeading number="01" id="apple-unknown-error-guide">
           「验证失败 · 发生未知错误」与账户禁用排查
         </SectionHeading>
 
@@ -193,6 +158,41 @@ export default function AppleIdVerifyFailedTutorial({
               </p>
             </article>
           </div>
+        </div>
+      </section>
+
+      {/* 02. 报错现象与止损原则 */}
+      <section aria-labelledby="apple-verify-overview" className={`${tutorial.appleCard} p-5 sm:p-6`}>
+        <SectionHeading number="02" id="apple-verify-overview">
+          现象说明与首要止损原则
+        </SectionHeading>
+        <p className="mt-3 text-sm leading-7 text-slate-600">
+          部分用户在 iPhone / iPad 的 App Store（或「设置 → 媒体与购买项目」）登录外区 Apple ID 时，可能会弹出
+          <strong className="font-semibold text-slate-900">「验证失败 · 发生未知错误」</strong>
+          或提示账户被停用 / 禁用，导致无法正常登录。
+        </p>
+
+        <div className="mt-4 rounded-xl border border-rose-200/90 bg-rose-50/75 p-4 text-sm leading-7 text-rose-950">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-1 h-4 w-4 shrink-0 text-rose-600" aria-hidden="true" />
+            <div>
+              <strong className="font-semibold">重要提醒：遇到报错请立刻停止连续重试！</strong>
+              <p className="mt-1 text-rose-900/90">
+                在出现「验证失败」后如果短时间内反复输入密码尝试登录，极易触发苹果安全风控并升级为
+                <strong>「Apple 账户已锁定（Reset Password）」</strong>。建议第一时间停手，按上方步骤逐项排查环境、入口或前往官网完成验证。
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-4">
+          <TutorialImage
+            src="/assets/tutorials/apple-id/apple-verify-error-overview.png"
+            caption="常见报错对比：左为 App Store 登录「验证失败 · 发生未知错误」，右为连续重试触发的「Apple 账户已锁定」"
+            width={1200}
+            height={820}
+            previewClassName="mx-auto h-auto max-h-[300px] w-full object-contain"
+          />
         </div>
       </section>
 
