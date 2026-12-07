@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type ChangeEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type ChangeEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
@@ -22,6 +22,7 @@ import {
 import { toast } from "sonner";
 
 import { usePublicAuthProfile } from "@/components/auth/AuthProfileProvider";
+import ChatMessageContextMenu, { type ChatContextMenuState } from "@/components/support/ChatMessageContextMenu";
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { OPEN_LIVE_CHAT_EVENT } from "@/lib/support/open-public-support";
 import type { TicketCounts, TicketItem } from "@/lib/tickets/types";
@@ -46,6 +47,24 @@ const POLL_OPEN_MS = 6000;
 const POLL_CLOSED_MS = 45000;
 const PANEL_EXIT_MS = 220;
 const LIGHTBOX_EXIT_MS = 160;
+const BUBBLE_SIZE = 52;
+const DOCK_HIDDEN_OFFSET = 26; // Half of 52px tucked into screen edge
+const DOCK_REVEAL_INSET = 16;
+const PROXIMITY_RADIUS_PX = 112;
+const DRAG_THRESHOLD_PX = 6;
+const DOCK_STORAGE_KEY = "jianlian_live_chat_dock_v1";
+
+type DockSide = "left" | "right";
+
+function clampValue(value: number, min: number, max: number) {
+  return Math.min(Math.max(value, min), max);
+}
+
+function getSafeVerticalBounds(viewportHeight: number) {
+  const minTop = 72;
+  const maxTop = Math.max(minTop, viewportHeight - BUBBLE_SIZE - 24);
+  return { minTop, maxTop };
+}
 
 async function compressChatImageFile(file: File): Promise<string> {
   if (!/^image\/(png|jpe?g|webp|gif)$/i.test(file.type)) {
@@ -131,6 +150,22 @@ export default function LiveChatBubbleWidget({
   const [sending, setSending] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [lightboxClosing, setLightboxClosing] = useState(false);
+  const [contextMenu, setContextMenu] = useState<ChatContextMenuState | null>(null);
+  const [modifyingMsgId, setModifyingMsgId] = useState<string | null>(null);
+
+  // Edge-docked half-hidden + proximity-reveal + free pointer drag state
+  const [viewport, setViewport] = useState<{ width: number; height: number }>({
+    width: typeof window !== "undefined" ? window.innerWidth : 1280,
+    height: typeof window !== "undefined" ? window.innerHeight : 800,
+  });
+  const [dockSide, setDockSide] = useState<DockSide>("right");
+  const [topRatio, setTopRatio] = useState<number>(0.82);
+  const [nearPointer, setNearPointer] = useState(false);
+  const [isBubbleHovered, setIsBubbleHovered] = useState(false);
+  const [isBubbleFocused, setIsBubbleFocused] = useState(false);
+  const [recentDropReveal, setRecentDropReveal] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const [dragPos, setDragPos] = useState<{ left: number; top: number } | null>(null);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
@@ -139,6 +174,17 @@ export default function LiveChatBubbleWidget({
   const markingReadRef = useRef<Set<string>>(new Set());
   const panelExitTimerRef = useRef<number | null>(null);
   const lightboxExitTimerRef = useRef<number | null>(null);
+  const proximityHideTimerRef = useRef<number | null>(null);
+  const dropRevealTimerRef = useRef<number | null>(null);
+  const suppressClickRef = useRef(false);
+  const dragSessionRef = useRef<{
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    originLeft: number;
+    originTop: number;
+    moved: boolean;
+  } | null>(null);
   const prevRouteKeyRef = useRef<string>(routeKey);
 
   const openPanel = useCallback(() => {
@@ -202,8 +248,245 @@ export default function LiveChatBubbleWidget({
     return () => {
       if (panelExitTimerRef.current !== null) window.clearTimeout(panelExitTimerRef.current);
       if (lightboxExitTimerRef.current !== null) window.clearTimeout(lightboxExitTimerRef.current);
+      if (proximityHideTimerRef.current !== null) window.clearTimeout(proximityHideTimerRef.current);
+      if (dropRevealTimerRef.current !== null) window.clearTimeout(dropRevealTimerRef.current);
     };
   }, []);
+
+  // Restore saved bubble dock side & vertical position and track viewport resizes
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const raw = window.localStorage.getItem(DOCK_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { side?: unknown; topRatio?: unknown };
+        if (parsed.side === "left" || parsed.side === "right") {
+          setDockSide(parsed.side);
+        }
+        if (typeof parsed.topRatio === "number" && Number.isFinite(parsed.topRatio)) {
+          setTopRatio(clampValue(parsed.topRatio, 0.08, 0.92));
+        }
+      }
+    } catch {
+      // Ignore storage read failures
+    }
+
+    const handleResize = () => {
+      setViewport({ width: window.innerWidth, height: window.innerHeight });
+    };
+    handleResize();
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
+
+  const dockedTop = useMemo(() => {
+    const { minTop, maxTop } = getSafeVerticalBounds(viewport.height);
+    return Math.round(clampValue(viewport.height * topRatio, minTop, maxTop));
+  }, [topRatio, viewport.height]);
+
+  const bubbleExpanded =
+    isDragging ||
+    (open && !panelClosing) ||
+    nearPointer ||
+    isBubbleHovered ||
+    isBubbleFocused ||
+    recentDropReveal;
+
+  const dockedLeft = useMemo(() => {
+    if (dockSide === "left") {
+      return bubbleExpanded ? DOCK_REVEAL_INSET : -DOCK_HIDDEN_OFFSET;
+    }
+    return bubbleExpanded
+      ? Math.max(DOCK_REVEAL_INSET, viewport.width - BUBBLE_SIZE - DOCK_REVEAL_INSET)
+      : viewport.width - BUBBLE_SIZE + DOCK_HIDDEN_OFFSET;
+  }, [bubbleExpanded, dockSide, viewport.width]);
+
+  const currentLeft = isDragging && dragPos ? dragPos.left : dockedLeft;
+  const currentTop = isDragging && dragPos ? dragPos.top : dockedTop;
+
+  // Proximity detection: reveal the half-hidden bubble smoothly when mouse nears its docked zone
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onPointerMove = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse" || isDragging) return;
+      const anchorCenterX =
+        dockSide === "left" ? BUBBLE_SIZE / 2 : viewport.width - BUBBLE_SIZE / 2;
+      const anchorCenterY = dockedTop + BUBBLE_SIZE / 2;
+      const dx = event.clientX - anchorCenterX;
+      const dy = event.clientY - anchorCenterY;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist <= PROXIMITY_RADIUS_PX) {
+        if (proximityHideTimerRef.current !== null) {
+          window.clearTimeout(proximityHideTimerRef.current);
+          proximityHideTimerRef.current = null;
+        }
+        setNearPointer(true);
+      } else if (proximityHideTimerRef.current === null) {
+        proximityHideTimerRef.current = window.setTimeout(() => {
+          proximityHideTimerRef.current = null;
+          setNearPointer(false);
+        }, 240);
+      }
+    };
+
+    const onWindowBlur = () => {
+      setNearPointer(false);
+      setIsBubbleHovered(false);
+    };
+
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    window.addEventListener("blur", onWindowBlur);
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("blur", onWindowBlur);
+    };
+  }, [dockSide, dockedTop, isDragging, viewport.width]);
+
+  const handleBubblePointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0 && event.pointerType === "mouse") return;
+    suppressClickRef.current = false;
+    dragSessionRef.current = {
+      pointerId: event.pointerId,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      originLeft: currentLeft,
+      originTop: currentTop,
+      moved: false,
+    };
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // Ignore pointer capture errors on synthetic events
+    }
+  };
+
+  const handleBubblePointerMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const session = dragSessionRef.current;
+    if (!session || session.pointerId !== event.pointerId) return;
+    const dx = event.clientX - session.startClientX;
+    const dy = event.clientY - session.startClientY;
+    if (!session.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
+
+    if (!session.moved) {
+      session.moved = true;
+      suppressClickRef.current = true;
+      setIsDragging(true);
+    }
+
+    const nextLeft = clampValue(session.originLeft + dx, 8, Math.max(8, viewport.width - BUBBLE_SIZE - 8));
+    const nextTop = clampValue(session.originTop + dy, 16, Math.max(16, viewport.height - BUBBLE_SIZE - 16));
+    setDragPos({ left: nextLeft, top: nextTop });
+  };
+
+  const finishBubbleDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const session = dragSessionRef.current;
+    if (!session || session.pointerId !== event.pointerId) return;
+    dragSessionRef.current = null;
+    try {
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+    } catch {
+      // Ignore release failures
+    }
+
+    if (!session.moved) return;
+
+    const finalLeft = dragPos ? dragPos.left : session.originLeft;
+    const finalTop = dragPos ? dragPos.top : session.originTop;
+    const centerX = finalLeft + BUBBLE_SIZE / 2;
+    const nextSide: DockSide = centerX < viewport.width / 2 ? "left" : "right";
+    const { minTop, maxTop } = getSafeVerticalBounds(viewport.height);
+    const clampedTop = clampValue(finalTop, minTop, maxTop);
+    const nextRatio = clampValue(clampedTop / Math.max(1, viewport.height), 0.08, 0.92);
+
+    setDockSide(nextSide);
+    setTopRatio(nextRatio);
+    setIsDragging(false);
+    setDragPos(null);
+
+    try {
+      window.localStorage.setItem(
+        DOCK_STORAGE_KEY,
+        JSON.stringify({ side: nextSide, topRatio: Number(nextRatio.toFixed(4)) })
+      );
+    } catch {
+      // Ignore storage write failures
+    }
+
+    setRecentDropReveal(true);
+    if (dropRevealTimerRef.current !== null) {
+      window.clearTimeout(dropRevealTimerRef.current);
+    }
+    dropRevealTimerRef.current = window.setTimeout(() => {
+      setRecentDropReveal(false);
+      dropRevealTimerRef.current = null;
+    }, 950);
+  };
+
+  const handleBubbleClick = () => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
+    togglePanel();
+  };
+
+  const handleCopyMessage = useCallback(async (content: string) => {
+    try {
+      await navigator.clipboard.writeText(content);
+      toast.success("已复制消息内容");
+    } catch {
+      toast.error("复制失败，请手动复制");
+    }
+  }, []);
+
+  const handleMessageModify = useCallback(async (ticketId: string, messageId: string, mode: "recall" | "delete") => {
+    setModifyingMsgId(messageId);
+    try {
+      const res = await fetch("/api/tickets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: mode === "recall" ? "recall_message" : "delete_message",
+          ticketId,
+          messageId,
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        tickets?: TicketItem[];
+        counts?: TicketCounts;
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        toast.error(data?.error || (mode === "recall" ? "撤回失败" : "删除失败"));
+        return;
+      }
+      if (data && Array.isArray(data.tickets)) setTickets(data.tickets);
+      if (data?.counts) setCounts(data.counts);
+      toast.success(mode === "recall" ? "已撤回该条消息" : "已删除该条消息");
+    } catch {
+      toast.error("网络异常，请稍后重试");
+    } finally {
+      setModifyingMsgId(null);
+    }
+  }, []);
+
+  const chatWindowStyle = useMemo(() => {
+    const estimatedHeight = Math.min(590, Math.max(360, viewport.height - 110));
+    const preferAbove = currentTop + BUBBLE_SIZE / 2 > viewport.height * 0.5;
+    const desiredTop = preferAbove
+      ? currentTop - estimatedHeight - 12
+      : currentTop + BUBBLE_SIZE + 12;
+    const top = Math.round(
+      clampValue(desiredTop, 16, Math.max(16, viewport.height - estimatedHeight - 16))
+    );
+    if (dockSide === "left") {
+      return { left: 16, top };
+    }
+    return { right: 16, top };
+  }, [currentTop, dockSide, viewport.height]);
 
   useEffect(() => {
     if (!panelRendered && !previewImage) return;
@@ -466,19 +749,16 @@ export default function LiveChatBubbleWidget({
 
   return (
     <>
-      {/* Floating Launcher Bubble + Expanded Liquid-Glass Chat Window */}
-      <div
-        ref={rootRef}
-        data-testid="live-chat-bubble-root"
-        className="fixed bottom-5 right-4 z-[60] flex flex-col items-end gap-3 md:bottom-8 md:right-5"
-      >
+      {/* Floating Launcher Bubble (Edge Half-Hidden + Proximity Reveal + Draggable) + Chat Window */}
+      <div ref={rootRef} data-testid="live-chat-bubble-root">
         {panelRendered ? (
           <section
             aria-label="Jianlian 在线客服对话窗"
             data-testid="live-chat-window"
             data-state={panelClosing ? "closing" : "open"}
+            style={chatWindowStyle}
             className={cn(
-              "flex h-[min(590px,calc(100dvh-110px))] w-[calc(100vw-24px)] max-w-[392px] flex-col overflow-hidden rounded-[24px] border border-orange-200/80 bg-white/95 shadow-[0_24px_64px_-16px_rgba(124,62,22,0.28),0_4px_18px_-4px_rgba(15,23,42,0.08)] backdrop-blur-xl",
+              "fixed z-[61] flex h-[min(590px,calc(100dvh-110px))] w-[calc(100vw-24px)] max-w-[392px] flex-col overflow-hidden rounded-[24px] border border-orange-200/80 bg-white/95 shadow-[0_24px_64px_-16px_rgba(124,62,22,0.28),0_4px_18px_-4px_rgba(15,23,42,0.08)] backdrop-blur-xl",
               panelClosing ? "live-chat-panel-exit" : "live-chat-panel-enter"
             )}
           >
@@ -780,45 +1060,74 @@ export default function LiveChatBubbleWidget({
                   ) : activeTicket && !creatingNew ? (
                     activeTicket.messages.map((msg) => {
                       const isSupport = msg.sender === "support";
+                      const isRecalled = Boolean(msg.recalled);
+                      const canManageOwn = !isSupport;
                       return (
                         <div
                           key={msg.id}
-                          className={cn("live-chat-msg-enter flex flex-col gap-1", isSupport ? "items-start" : "items-end")}
+                          onContextMenu={(event) => {
+                            if (isRecalled && !canManageOwn) return;
+                            event.preventDefault();
+                            setContextMenu({
+                              x: event.clientX,
+                              y: event.clientY,
+                              ticketId: activeTicket.id,
+                              messageId: msg.id,
+                              content: msg.content || "",
+                              canRecall: canManageOwn,
+                              canDelete: canManageOwn,
+                              recalled: isRecalled,
+                            });
+                          }}
+                          className={cn(
+                            "live-chat-msg-enter flex flex-col gap-1",
+                            isRecalled ? "items-center" : isSupport ? "items-start" : "items-end"
+                          )}
                         >
-                          <div className="flex items-center gap-1.5 px-1 text-[10.5px] text-slate-400">
-                            <span>{isSupport ? msg.senderName || "Jianlian 官方客服" : "我"}</span>
-                            <span>·</span>
-                            <span>{formatShortTime(msg.createdAt)}</span>
-                          </div>
-                          <div
-                            className={cn(
-                              "max-w-[84%] break-words rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed shadow-2xs",
-                              isSupport
-                                ? "rounded-tl-sm border border-orange-100/90 bg-white text-slate-800"
-                                : "rounded-tr-sm bg-gradient-to-br from-[#eb6f24] to-[#d85814] text-white"
-                            )}
-                          >
-                            {msg.content ? <p className="whitespace-pre-wrap">{msg.content}</p> : null}
-                            {msg.images && msg.images.length > 0 ? (
-                              <div className="mt-2 grid grid-cols-2 gap-1.5">
-                                {msg.images.map((imgUrl, idx) => (
-                                  <button
-                                    key={`${msg.id}-img-${idx}`}
-                                    type="button"
-                                    onClick={() => openLightbox(imgUrl)}
-                                    className="overflow-hidden rounded-lg border border-black/10 bg-white/80 transition duration-200 hover:scale-[1.02] hover:opacity-95"
-                                  >
-                                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                                    <img
-                                      src={imgUrl}
-                                      alt="聊天截图附件"
-                                      className="h-24 w-full object-cover"
-                                    />
-                                  </button>
-                                ))}
+                          {isRecalled ? (
+                            <span className="rounded-full border border-slate-200/80 bg-slate-100/80 px-3 py-1 text-[11px] text-slate-400">
+                              {msg.recalledBy === "support" ? "客服撤回了一条消息" : "你撤回了一条消息"}
+                            </span>
+                          ) : (
+                            <>
+                              <div className="flex items-center gap-1.5 px-1 text-[10.5px] text-slate-400">
+                                <span>{isSupport ? msg.senderName || "Jianlian 官方客服" : "我"}</span>
+                                <span>·</span>
+                                <span>{formatShortTime(msg.createdAt)}</span>
                               </div>
-                            ) : null}
-                          </div>
+                              <div
+                                title={canManageOwn ? "右键可复制、撤回或删除此消息" : "右键可复制消息内容"}
+                                className={cn(
+                                  "max-w-[84%] break-words rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed shadow-2xs transition-opacity",
+                                  modifyingMsgId === msg.id && "opacity-60",
+                                  isSupport
+                                    ? "rounded-tl-sm border border-orange-100/90 bg-white text-slate-800"
+                                    : "rounded-tr-sm bg-gradient-to-br from-[#eb6f24] to-[#d85814] text-white"
+                                )}
+                              >
+                                {msg.content ? <p className="whitespace-pre-wrap">{msg.content}</p> : null}
+                                {msg.images && msg.images.length > 0 ? (
+                                  <div className="mt-2 grid grid-cols-2 gap-1.5">
+                                    {msg.images.map((imgUrl, idx) => (
+                                      <button
+                                        key={`${msg.id}-img-${idx}`}
+                                        type="button"
+                                        onClick={() => openLightbox(imgUrl)}
+                                        className="overflow-hidden rounded-lg border border-black/10 bg-white/80 transition duration-200 hover:scale-[1.02] hover:opacity-95"
+                                      >
+                                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                                        <img
+                                          src={imgUrl}
+                                          alt="聊天截图附件"
+                                          className="h-24 w-full object-cover"
+                                        />
+                                      </button>
+                                    ))}
+                                  </div>
+                                ) : null}
+                              </div>
+                            </>
+                          )}
                         </div>
                       );
                     })
@@ -961,17 +1270,44 @@ export default function LiveChatBubbleWidget({
           </section>
         ) : null}
 
-        {/* Floating Bubble Trigger Button */}
+        {/* Floating Bubble Trigger Button (Half-hidden on edge, pops out on hover/proximity, draggable) */}
         <button
           type="button"
           data-testid="live-chat-bubble-trigger"
-          onClick={togglePanel}
+          data-dock-side={dockSide}
+          data-dock-state={isDragging ? "dragging" : bubbleExpanded ? "revealed" : "peeking"}
+          onClick={handleBubbleClick}
+          onPointerDown={handleBubblePointerDown}
+          onPointerMove={handleBubblePointerMove}
+          onPointerUp={finishBubbleDrag}
+          onPointerCancel={finishBubbleDrag}
+          onMouseEnter={() => setIsBubbleHovered(true)}
+          onMouseLeave={() => setIsBubbleHovered(false)}
+          onFocus={() => setIsBubbleFocused(true)}
+          onBlur={() => setIsBubbleFocused(false)}
           aria-expanded={open && !panelClosing}
-          aria-label={open && !panelClosing ? "收起在线客服" : "打开在线客服"}
-          title={open && !panelClosing ? "收起在线客服" : "在线客服（实时回复同步工单）"}
-          className="group relative flex h-[52px] w-[52px] items-center justify-center rounded-full bg-gradient-to-br from-[#f27c2e] via-[#e4621b] to-[#cf4e10] text-white shadow-[0_12px_28px_-6px_rgba(216,88,20,0.52),inset_0_1px_0_rgba(255,255,255,0.4)] transition-[transform,box-shadow,filter] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:scale-[1.04] hover:brightness-105 hover:shadow-[0_16px_34px_-6px_rgba(216,88,20,0.58),inset_0_1px_0_rgba(255,255,255,0.45)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2"
+          aria-label={open && !panelClosing ? "收起在线客服" : "打开在线客服（按住可拖动位置）"}
+          title={open && !panelClosing ? "收起在线客服" : "在线客服（靠近弹出 · 按住可拖动气泡位置）"}
+          style={{
+            left: `${currentLeft}px`,
+            top: `${currentTop}px`,
+          }}
+          className={cn(
+            "group fixed z-[62] flex h-[52px] w-[52px] touch-none select-none items-center justify-center rounded-full bg-gradient-to-br from-[#f27c2e] via-[#e4621b] to-[#cf4e10] text-white shadow-[0_12px_28px_-6px_rgba(216,88,20,0.52),inset_0_1px_0_rgba(255,255,255,0.4)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2",
+            isDragging
+              ? "cursor-grabbing scale-[1.08] brightness-105 shadow-[0_20px_38px_-6px_rgba(216,88,20,0.62),inset_0_1px_0_rgba(255,255,255,0.45)] transition-none"
+              : cn(
+                  "cursor-grab transition-[left,top,transform,box-shadow,filter,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.04] hover:brightness-105 hover:shadow-[0_16px_34px_-6px_rgba(216,88,20,0.58),inset_0_1px_0_rgba(255,255,255,0.45)] active:scale-95",
+                  !bubbleExpanded && "opacity-90 shadow-[0_8px_20px_-6px_rgba(216,88,20,0.38),inset_0_1px_0_rgba(255,255,255,0.35)]"
+                )
+          )}
         >
-          <span className="relative flex h-6 w-6 items-center justify-center">
+          <span
+            className={cn(
+              "relative flex h-6 w-6 items-center justify-center transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+              !bubbleExpanded && (dockSide === "right" ? "-translate-x-2" : "translate-x-2")
+            )}
+          >
             <MessageCircle
               aria-hidden="true"
               className={cn(
@@ -992,24 +1328,43 @@ export default function LiveChatBubbleWidget({
             />
           </span>
 
-          {/* Subtle online indicator with breathing halo */}
+          {/* Subtle online indicator with breathing halo (stays visible on inner edge when peeking) */}
           {!(open && !panelClosing) && counts.unread === 0 ? (
-            <span aria-hidden="true" className="absolute right-0.5 top-0.5 flex h-3 w-3 items-center justify-center">
+            <span
+              aria-hidden="true"
+              className={cn(
+                "absolute top-0.5 flex h-3 w-3 items-center justify-center transition-[left,right] duration-300",
+                dockSide === "right" ? "left-0.5" : "right-0.5"
+              )}
+            >
               <span className="live-chat-online-ring absolute inset-0 rounded-full bg-emerald-400" />
               <span className="relative h-3 w-3 rounded-full bg-emerald-400 ring-2 ring-white" />
             </span>
           ) : null}
 
-          {/* Unread merchant reply badge */}
+          {/* Unread merchant reply badge (stays visible on inner edge when peeking) */}
           {counts.unread > 0 ? (
             <span
               data-testid="live-chat-unread-badge"
-              className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rose-500 px-1.5 text-[11px] font-bold text-white shadow-sm ring-2 ring-white transition-transform duration-200"
+              className={cn(
+                "absolute -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rose-500 px-1.5 text-[11px] font-bold text-white shadow-sm ring-2 ring-white transition-transform duration-200",
+                dockSide === "right" ? "-left-1" : "-right-1"
+              )}
             >
               {counts.unread > 99 ? "99+" : counts.unread}
             </span>
           ) : null}
         </button>
+
+        {/* Right-click context menu inside rootRef so interacting never auto-closes chat panel */}
+        <ChatMessageContextMenu
+          menu={contextMenu}
+          busy={Boolean(modifyingMsgId)}
+          onClose={() => setContextMenu(null)}
+          onCopy={(content) => void handleCopyMessage(content)}
+          onRecall={(ticketId, messageId) => void handleMessageModify(ticketId, messageId, "recall")}
+          onDelete={(ticketId, messageId) => void handleMessageModify(ticketId, messageId, "delete")}
+        />
       </div>
 
       {/* Click-to-zoom Image Lightbox with enter/exit choreography */}

@@ -10,6 +10,7 @@ import {
   createUserServerTicket,
   listUserServerTickets,
   markUserServerTicketRead,
+  modifyUserServerTicketMessage,
 } from "@/lib/tickets/server";
 
 export const dynamic = "force-dynamic";
@@ -102,6 +103,15 @@ export async function POST(request: Request) {
     if (action === "mark_read") {
       const ticketId = typeof body.ticketId === "string" ? body.ticketId : "";
       const result = await markUserServerTicketRead(userInfo, ticketId);
+      return NextResponse.json(result);
+    }
+
+    if (action === "recall_message" || action === "delete_message") {
+      const result = await modifyUserServerTicketMessage(userInfo, {
+        ticketId: body.ticketId,
+        messageId: body.messageId,
+        mode: action === "recall_message" ? "recall" : "delete",
+      });
       return NextResponse.json(result);
     }
 

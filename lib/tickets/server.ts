@@ -108,14 +108,18 @@ function normalizeTicketRecord(raw: unknown): TicketItem | null {
               : "我";
           const content = typeof mr.content === "string" ? mr.content : "";
           const mCreatedAt = typeof mr.createdAt === "string" && mr.createdAt.trim() ? mr.createdAt.trim() : createdAt;
+          const recalled = Boolean(mr.recalled);
+          const recalledAt = typeof mr.recalledAt === "string" && mr.recalledAt.trim() ? mr.recalledAt.trim() : undefined;
+          const recalledBy = mr.recalledBy === "support" || mr.recalledBy === "user" ? mr.recalledBy : undefined;
           return {
             id: mid,
             sender,
             senderName,
-            content,
-            images: sanitizeImages(mr.images),
-            attachments: sanitizeAttachments(mr.attachments),
+            content: recalled ? "" : content,
+            images: recalled ? undefined : sanitizeImages(mr.images),
+            attachments: recalled ? undefined : sanitizeAttachments(mr.attachments),
             createdAt: mCreatedAt,
+            ...(recalled ? { recalled: true, recalledAt, recalledBy } : {}),
           };
         })
         .filter((m): m is TicketMessage => Boolean(m))
@@ -571,6 +575,116 @@ export async function adminUpdateServerTicket(
     ...(typeof input.isFlagged === "boolean" ? { isFlagged: input.isFlagged } : {}),
     ...(input.status === "processing" || input.status === "completed" ? { status: input.status } : {}),
     updatedAt: formatTicketTimestamp(),
+  };
+
+  const nextAll = existing.map((t) => (t.id === ticketId ? updatedTicket : t));
+  const savedAll = await writeAllServerTickets(nextAll, adminUserId);
+  return {
+    ticket: updatedTicket,
+    tickets: savedAll,
+    counts: computeTicketCounts(savedAll),
+  };
+}
+
+export async function modifyUserServerTicketMessage(
+  user: { id: string; email?: string | null },
+  input: {
+    ticketId?: unknown;
+    messageId?: unknown;
+    mode: "recall" | "delete";
+  }
+): Promise<{ ticket: TicketItem; tickets: TicketItem[]; counts: TicketCounts }> {
+  const ticketId = typeof input.ticketId === "string" ? input.ticketId.trim() : "";
+  const messageId = typeof input.messageId === "string" ? input.messageId.trim() : "";
+  if (!ticketId || !messageId) throw new Error("缺少工单或消息编号");
+
+  const existing = await readAllServerTickets();
+  const target = existing.find((t) => t.id === ticketId);
+  if (!target || !isTicketOwnedByUser(target, user)) {
+    throw new Error("未找到对应工单或无权操作");
+  }
+
+  const msg = target.messages.find((m) => m.id === messageId);
+  if (!msg) throw new Error("未找到对应消息");
+  if (msg.sender !== "user") {
+    throw new Error("仅支持撤回或删除您本人发送的消息");
+  }
+
+  const now = formatTicketTimestamp();
+  const nextMessages =
+    input.mode === "recall"
+      ? target.messages.map((m) =>
+          m.id === messageId
+            ? {
+                ...m,
+                content: "",
+                images: undefined,
+                attachments: undefined,
+                recalled: true,
+                recalledAt: now,
+                recalledBy: "user" as const,
+              }
+            : m
+        )
+      : target.messages.filter((m) => m.id !== messageId);
+
+  const updatedTicket: TicketItem = {
+    ...target,
+    updatedAt: now,
+    messages: nextMessages,
+  };
+
+  const nextAll = existing.map((t) => (t.id === ticketId ? updatedTicket : t));
+  const savedAll = await writeAllServerTickets(nextAll);
+  const owned = savedAll.filter((t) => isTicketOwnedByUser(t, user));
+  return {
+    ticket: updatedTicket,
+    tickets: owned,
+    counts: computeTicketCounts(owned),
+  };
+}
+
+export async function adminModifyServerTicketMessage(
+  adminUserId: string,
+  input: {
+    ticketId?: unknown;
+    messageId?: unknown;
+    mode: "recall" | "delete";
+  }
+): Promise<{ ticket: TicketItem; tickets: TicketItem[]; counts: TicketCounts }> {
+  const ticketId = typeof input.ticketId === "string" ? input.ticketId.trim() : "";
+  const messageId = typeof input.messageId === "string" ? input.messageId.trim() : "";
+  if (!ticketId || !messageId) throw new Error("缺少工单或消息编号");
+
+  const existing = await readAllServerTickets();
+  const target = existing.find((t) => t.id === ticketId);
+  if (!target) throw new Error("未找到对应工单");
+
+  const msg = target.messages.find((m) => m.id === messageId);
+  if (!msg) throw new Error("未找到对应消息");
+
+  const now = formatTicketTimestamp();
+  const nextMessages =
+    input.mode === "recall"
+      ? target.messages.map((m) =>
+          m.id === messageId
+            ? {
+                ...m,
+                content: "",
+                images: undefined,
+                attachments: undefined,
+                recalled: true,
+                recalledAt: now,
+                recalledBy: "support" as const,
+              }
+            : m
+        )
+      : target.messages.filter((m) => m.id !== messageId);
+
+  const updatedTicket: TicketItem = {
+    ...target,
+    updatedAt: now,
+    messages: nextMessages,
   };
 
   const nextAll = existing.map((t) => (t.id === ticketId ? updatedTicket : t));

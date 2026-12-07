@@ -48,6 +48,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { useSlidingIndicator } from "@/components/ui/use-sliding-indicator";
+import ChatMessageContextMenu, { type ChatContextMenuState } from "@/components/support/ChatMessageContextMenu";
 import { cn } from "@/lib/utils";
 import glass from "@/components/account/AccountGlass.module.css";
 import styles from "@/components/account/AccountCenter.module.css";
@@ -80,6 +81,45 @@ export default function FAQPage() {
   const [isCreating, setIsCreating] = useState(false);
   const [activeTabFilter, setActiveTabFilter] = useState<"all" | "unread" | "processing" | "completed">("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [contextMenu, setContextMenu] = useState<ChatContextMenuState | null>(null);
+  const [modifyingMsgId, setModifyingMsgId] = useState<string | null>(null);
+
+  const handleCopyMessageContent = useCallback(async (content: string) => {
+    try {
+      await navigator.clipboard.writeText(content);
+      toast.success("已复制消息内容");
+    } catch {
+      toast.error("复制失败，请手动复制");
+    }
+  }, []);
+
+  const handleTicketMessageModify = useCallback(async (ticketId: string, messageId: string, mode: "recall" | "delete") => {
+    setModifyingMsgId(messageId);
+    try {
+      const res = await fetch("/api/tickets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: mode === "recall" ? "recall_message" : "delete_message",
+          ticketId,
+          messageId,
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as { tickets?: TicketItem[]; error?: string } | null;
+      if (!res.ok) {
+        toast.error(data?.error || (mode === "recall" ? "撤回消息失败" : "删除消息失败"));
+        return;
+      }
+      if (data && Array.isArray(data.tickets)) {
+        setTickets(data.tickets);
+      }
+      toast.success(mode === "recall" ? "已撤回该条消息" : "已删除该条消息");
+    } catch {
+      toast.error("网络异常，请稍后重试");
+    } finally {
+      setModifyingMsgId(null);
+    }
+  }, []);
   const faqSliderKey = activeTabFilter === "unread" ? null : activeTabFilter;
   const {
     containerRef: faqTabsRef,
@@ -1066,82 +1106,118 @@ export default function FAQPage() {
                     <div className="flex-1 space-y-3 overflow-y-auto py-3 pr-1 text-xs">
                       {currentTicket.messages.map((msg) => {
                         const isUser = msg.sender === "user";
+                        const isRecalled = Boolean(msg.recalled);
                         return (
                           <div
                             key={msg.id}
-                            className={cn("flex flex-col", isUser ? "items-end" : "items-start")}
+                            onContextMenu={(event) => {
+                              if (isRecalled && !isUser) return;
+                              event.preventDefault();
+                              setContextMenu({
+                                x: event.clientX,
+                                y: event.clientY,
+                                ticketId: currentTicket.id,
+                                messageId: msg.id,
+                                content: msg.content || "",
+                                canRecall: isUser,
+                                canDelete: isUser,
+                                recalled: isRecalled,
+                              });
+                            }}
+                            className={cn(
+                              "flex flex-col",
+                              isRecalled ? "items-center" : isUser ? "items-end" : "items-start"
+                            )}
                           >
-                            <div className="mb-1 flex items-center gap-1.5 text-[10px] text-slate-400">
-                              {!isUser && <span className="font-bold text-orange-700">{msg.senderName}</span>}
-                              <span>{msg.createdAt}</span>
-                              {isUser && <span className="font-bold text-slate-600">{msg.senderName}</span>}
-                            </div>
-
-                            {/* 消息气泡 */}
-                            <div
-                              className={cn(
-                                "max-w-[85%] rounded-[18px] p-3 text-xs leading-relaxed shadow-xs",
-                                isUser
-                                  ? "rounded-tr-xs bg-gradient-to-r from-orange-500 to-amber-500 text-white font-medium shadow-orange-500/10"
-                                  : "rounded-tl-xs border border-orange-100/80 bg-white/95 text-slate-800 shadow-slate-100"
-                              )}
-                            >
-                              <p className="whitespace-pre-wrap">{msg.content}</p>
-
-                              {msg.images && msg.images.length > 0 && (
-                                <div className="mt-2.5 flex flex-wrap gap-2">
-                                  {msg.images.map((img, i) => (
-                                    <img
-                                      key={i}
-                                      src={img}
-                                      alt={`凭证截图 ${i + 1}`}
-                                      onClick={() => setPreviewImage(img)}
-                                      className="h-14 w-14 cursor-zoom-in rounded-xl border border-white/60 object-cover shadow-xs hover:scale-105 transition-transform"
-                                    />
-                                  ))}
+                            {isRecalled ? (
+                              <span className="rounded-full border border-slate-200/80 bg-slate-100/80 px-3 py-1 text-[11px] text-slate-400">
+                                {msg.recalledBy === "support" ? "客服撤回了一条消息" : "你撤回了一条消息"}
+                              </span>
+                            ) : (
+                              <>
+                                <div className="mb-1 flex items-center gap-1.5 text-[10px] text-slate-400">
+                                  {!isUser && <span className="font-bold text-orange-700">{msg.senderName}</span>}
+                                  <span>{msg.createdAt}</span>
+                                  {isUser && <span className="font-bold text-slate-600">{msg.senderName}</span>}
                                 </div>
-                              )}
 
-                              {msg.attachments && msg.attachments.length > 0 && (
-                                <div className="mt-2 space-y-1.5">
-                                  {msg.attachments.map((att, i) => {
-                                    const excel = isExcelAttachment(att);
-                                    const sizeLabel = formatAttachmentSize(att.size);
-                                    return (
-                                      <a
-                                        key={i}
-                                        href={att.url}
-                                        download={att.name}
-                                        className={cn(
-                                          "flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-[11px] font-medium transition-colors",
-                                          isUser
-                                            ? "border-white/30 bg-white/15 text-white hover:bg-white/25"
-                                            : "border-orange-200/80 bg-orange-50/50 text-slate-700 hover:bg-orange-100/60"
-                                        )}
-                                      >
-                                        {excel ? (
-                                          <FileSpreadsheet className={cn("h-3.5 w-3.5 shrink-0", isUser ? "text-emerald-100" : "text-emerald-600")} />
-                                        ) : (
-                                          <FileText className={cn("h-3.5 w-3.5 shrink-0", isUser ? "text-white" : "text-orange-600")} />
-                                        )}
-                                        <span className="max-w-[200px] truncate">{att.name}</span>
-                                        {sizeLabel && (
-                                          <span className={cn("shrink-0 text-[10px]", isUser ? "text-white/75" : "text-slate-400")}>
-                                            {sizeLabel}
-                                          </span>
-                                        )}
-                                        <Download className="ml-auto h-3 w-3 shrink-0 opacity-80" />
-                                      </a>
-                                    );
-                                  })}
+                                {/* 消息气泡 */}
+                                <div
+                                  title={isUser ? "右键可复制、撤回或删除此消息" : "右键可复制消息内容"}
+                                  className={cn(
+                                    "max-w-[85%] rounded-[18px] p-3 text-xs leading-relaxed shadow-xs transition-opacity",
+                                    modifyingMsgId === msg.id && "opacity-60",
+                                    isUser
+                                      ? "rounded-tr-xs bg-gradient-to-r from-orange-500 to-amber-500 text-white font-medium shadow-orange-500/10"
+                                      : "rounded-tl-xs border border-orange-100/80 bg-white/95 text-slate-800 shadow-slate-100"
+                                  )}
+                                >
+                                  <p className="whitespace-pre-wrap">{msg.content}</p>
+
+                                  {msg.images && msg.images.length > 0 && (
+                                    <div className="mt-2.5 flex flex-wrap gap-2">
+                                      {msg.images.map((img, i) => (
+                                        <img
+                                          key={i}
+                                          src={img}
+                                          alt={`凭证截图 ${i + 1}`}
+                                          onClick={() => setPreviewImage(img)}
+                                          className="h-14 w-14 cursor-zoom-in rounded-xl border border-white/60 object-cover shadow-xs hover:scale-105 transition-transform"
+                                        />
+                                      ))}
+                                    </div>
+                                  )}
+
+                                  {msg.attachments && msg.attachments.length > 0 && (
+                                    <div className="mt-2 space-y-1.5">
+                                      {msg.attachments.map((att, i) => {
+                                        const excel = isExcelAttachment(att);
+                                        const sizeLabel = formatAttachmentSize(att.size);
+                                        return (
+                                          <a
+                                            key={i}
+                                            href={att.url}
+                                            download={att.name}
+                                            className={cn(
+                                              "flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-[11px] font-medium transition-colors",
+                                              isUser
+                                                ? "border-white/30 bg-white/15 text-white hover:bg-white/25"
+                                                : "border-orange-200/80 bg-orange-50/50 text-slate-700 hover:bg-orange-100/60"
+                                            )}
+                                          >
+                                            {excel ? (
+                                              <FileSpreadsheet className={cn("h-3.5 w-3.5 shrink-0", isUser ? "text-emerald-100" : "text-emerald-600")} />
+                                            ) : (
+                                              <FileText className={cn("h-3.5 w-3.5 shrink-0", isUser ? "text-white" : "text-orange-600")} />
+                                            )}
+                                            <span className="max-w-[200px] truncate">{att.name}</span>
+                                            {sizeLabel && (
+                                              <span className={cn("shrink-0 text-[10px]", isUser ? "text-white/75" : "text-slate-400")}>
+                                                {sizeLabel}
+                                              </span>
+                                            )}
+                                            <Download className="ml-auto h-3 w-3 shrink-0 opacity-80" />
+                                          </a>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
                                 </div>
-                              )}
-                            </div>
+                              </>
+                            )}
                           </div>
                         );
                       })}
                       <div ref={messagesEndRef} />
                     </div>
+                    <ChatMessageContextMenu
+                      menu={contextMenu}
+                      busy={Boolean(modifyingMsgId)}
+                      onClose={() => setContextMenu(null)}
+                      onCopy={(content) => void handleCopyMessageContent(content)}
+                      onRecall={(ticketId, messageId) => void handleTicketMessageModify(ticketId, messageId, "recall")}
+                      onDelete={(ticketId, messageId) => void handleTicketMessageModify(ticketId, messageId, "delete")}
+                    />
 
                     {/* 底部追加回复输入面板 */}
                     <form

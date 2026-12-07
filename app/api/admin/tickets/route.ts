@@ -5,6 +5,7 @@ import { invalidateDashboardSummaryCache } from "@/lib/admin/dashboard-summary-c
 import { getServerAdminContext } from "@/lib/auth/require-admin";
 import { enforceAdminWriteGuard } from "@/lib/security/rate-limit";
 import {
+  adminModifyServerTicketMessage,
   adminReplyServerTicket,
   adminUpdateServerTicket,
   getAdminTicketCountsFast,
@@ -108,6 +109,28 @@ export async function PATCH(request: Request) {
   }
 
   try {
+    const patchAction = typeof body.action === "string" ? body.action : "";
+    if (patchAction === "recall_message" || patchAction === "delete_message") {
+      const mode = patchAction === "recall_message" ? "recall" : "delete";
+      const result = await adminModifyServerTicketMessage(admin.user.id, {
+        ticketId: body.ticketId,
+        messageId: body.messageId,
+        mode,
+      });
+      await writeAdminAuditLog({
+        request,
+        admin: { id: admin.user.id, email: admin.user.email ?? null },
+        action: mode === "recall" ? "recall_support_ticket_message" : "delete_support_ticket_message",
+        module: "users",
+        targetType: "support_ticket",
+        targetId: String(body.ticketId ?? ""),
+        result: "success",
+        afterSummary: { messageId: String(body.messageId ?? ""), mode },
+      });
+      invalidateDashboardSummaryCache();
+      return NextResponse.json(result);
+    }
+
     const result = await adminUpdateServerTicket(admin.user.id, {
       ticketId: body.ticketId,
       isFlagged: body.isFlagged,

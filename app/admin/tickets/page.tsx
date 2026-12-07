@@ -38,6 +38,7 @@ import { toast } from "sonner";
 
 import AdminPageShell from "@/components/admin/AdminPageShell";
 import { AdminListSurface, AdminTableViewport } from "@/components/admin/v2/AdminList";
+import ChatMessageContextMenu, { type ChatContextMenuState } from "@/components/support/ChatMessageContextMenu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -88,6 +89,45 @@ export default function AdminTicketsPage() {
   const [replyAttachments, setReplyAttachments] = useState<TicketAttachment[]>([]);
   const [markAsCompleted, setMarkAsCompleted] = useState(true);
   const [submittingReply, setSubmittingReply] = useState(false);
+  const [contextMenu, setContextMenu] = useState<ChatContextMenuState | null>(null);
+  const [modifyingMsgId, setModifyingMsgId] = useState<string | null>(null);
+
+  const handleCopyMessageContent = useCallback(async (content: string) => {
+    try {
+      await navigator.clipboard.writeText(content);
+      toast.success("已复制消息内容");
+    } catch {
+      toast.error("复制失败，请手动复制");
+    }
+  }, []);
+
+  const handleAdminMessageModify = useCallback(async (ticketId: string, messageId: string, mode: "recall" | "delete") => {
+    setModifyingMsgId(messageId);
+    try {
+      const res = await fetch("/api/admin/tickets", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: mode === "recall" ? "recall_message" : "delete_message",
+          ticketId,
+          messageId,
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as { tickets?: TicketItem[]; error?: string } | null;
+      if (!res.ok) {
+        toast.error(data?.error || (mode === "recall" ? "撤回消息失败" : "删除消息失败"));
+        return;
+      }
+      if (data && Array.isArray(data.tickets)) {
+        setTickets(data.tickets);
+      }
+      toast.success(mode === "recall" ? "已撤回该条消息" : "已删除该条消息");
+    } catch {
+      toast.error("网络异常，请稍后重试");
+    } finally {
+      setModifyingMsgId(null);
+    }
+  }, []);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -751,29 +791,57 @@ export default function AdminTicketsPage() {
 
                     {/* 对话沟通历史 */}
                     <div className="space-y-3 pt-2">
-                      <div className="text-[11px] font-bold text-slate-400">沟通处理进度</div>
+                      <div className="flex items-center justify-between text-[11px] font-bold text-slate-400">
+                        <span>沟通处理进度</span>
+                        <span className="font-normal text-slate-400">右键消息可复制、撤回或删除</span>
+                      </div>
                       {currentTicket.messages.map((msg) => {
                         const isSupport = msg.sender === "support";
+                        const isRecalled = Boolean(msg.recalled);
                         return (
                           <div
                             key={msg.id}
-                            className={cn("flex flex-col", isSupport ? "items-end" : "items-start")}
+                            onContextMenu={(event) => {
+                              event.preventDefault();
+                              setContextMenu({
+                                x: event.clientX,
+                                y: event.clientY,
+                                ticketId: currentTicket.id,
+                                messageId: msg.id,
+                                content: msg.content || "",
+                                canRecall: true,
+                                canDelete: true,
+                                recalled: isRecalled,
+                              });
+                            }}
+                            className={cn(
+                              "flex flex-col",
+                              isRecalled ? "items-center" : isSupport ? "items-end" : "items-start"
+                            )}
                           >
-                            <div className="mb-1 flex items-center gap-1.5 text-[10px] text-slate-400">
-                              <span className={cn("font-bold", isSupport ? "text-primary" : "text-slate-700")}>
-                                {isSupport ? "官方客服（我方）" : `客户（${msg.senderName}）`}
+                            {isRecalled ? (
+                              <span className="rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-[11px] text-slate-500">
+                                {msg.recalledBy === "support" ? "官方客服撤回了一条消息" : "客户撤回了一条消息"}（右键可彻底删除）
                               </span>
-                              <span>{msg.createdAt}</span>
-                            </div>
+                            ) : (
+                              <>
+                                <div className="mb-1 flex items-center gap-1.5 text-[10px] text-slate-400">
+                                  <span className={cn("font-bold", isSupport ? "text-primary" : "text-slate-700")}>
+                                    {isSupport ? "官方客服（我方）" : `客户（${msg.senderName}）`}
+                                  </span>
+                                  <span>{msg.createdAt}</span>
+                                </div>
 
-                            <div
-                              className={cn(
-                                "min-w-0 max-w-[85%] overflow-hidden rounded-2xl p-3.5 text-xs leading-relaxed shadow-2xs",
-                                isSupport
-                                  ? "bg-slate-900 text-white rounded-tr-xs"
-                                  : "border border-slate-200 bg-slate-50/90 text-slate-800 rounded-tl-xs"
-                              )}
-                            >
+                                <div
+                                  title="右键可复制、撤回或删除此消息"
+                                  className={cn(
+                                    "min-w-0 max-w-[85%] overflow-hidden rounded-2xl p-3.5 text-xs leading-relaxed shadow-2xs transition-opacity",
+                                    modifyingMsgId === msg.id && "opacity-60",
+                                    isSupport
+                                      ? "bg-slate-900 text-white rounded-tr-xs"
+                                      : "border border-slate-200 bg-slate-50/90 text-slate-800 rounded-tl-xs"
+                                  )}
+                                >
                               <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{msg.content}</p>
                               {msg.images && msg.images.length > 0 && (
                                 <div className="mt-2 flex flex-wrap gap-2">
@@ -822,12 +890,22 @@ export default function AdminTicketsPage() {
                                   })}
                                 </div>
                               )}
-                            </div>
+                                </div>
+                              </>
+                            )}
                           </div>
                         );
                       })}
                       <div ref={messagesEndRef} />
                     </div>
+                    <ChatMessageContextMenu
+                      menu={contextMenu}
+                      busy={Boolean(modifyingMsgId)}
+                      onClose={() => setContextMenu(null)}
+                      onCopy={(content) => void handleCopyMessageContent(content)}
+                      onRecall={(ticketId, messageId) => void handleAdminMessageModify(ticketId, messageId, "recall")}
+                      onDelete={(ticketId, messageId) => void handleAdminMessageModify(ticketId, messageId, "delete")}
+                    />
                   </div>
 
                   {/* 官方答复输入底栏（支持 Ctrl+V 粘贴图片与上传图片/文件） */}

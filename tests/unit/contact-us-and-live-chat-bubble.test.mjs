@@ -45,6 +45,10 @@ test("Floating live-chat bubble connects directly to existing /api/tickets workf
   assert.match(widget, /action:\s*"mark_read"/);
   assert.match(widget, /live-chat-unread-badge/);
   assert.match(widget, /live-chat-bubble-trigger/);
+  assert.match(widget, /DOCK_HIDDEN_OFFSET/);
+  assert.match(widget, /PROXIMITY_RADIUS_PX/);
+  assert.match(widget, /data-dock-state=/);
+  assert.match(widget, /setPointerCapture/);
   assert.match(widget, /live-chat-panel-enter/);
   assert.match(widget, /live-chat-panel-exit/);
   assert.match(widget, /live-chat-view-enter/);
@@ -59,6 +63,22 @@ test("Floating live-chat bubble connects directly to existing /api/tickets workf
 
   // Server accepts channel=live_chat without breaking standard ticket 6-char rule
   assert.match(route, /channel:\s*body\.channel/);
+  assert.match(route, /recall_message/);
+  assert.match(route, /delete_message/);
   assert.match(server, /const isLiveChat = input\.channel === "live_chat";/);
   assert.match(server, /请详细描述遇到的问题（至少6个字）/);
+  assert.match(server, /modifyUserServerTicketMessage/);
+  assert.match(server, /adminModifyServerTicketMessage/);
+
+  const contextMenu = read("components/support/ChatMessageContextMenu.tsx");
+  const faqPage = read("app/faq/page.tsx");
+  const adminTickets = read("app/admin/tickets/page.tsx");
+  const adminRoute = read("app/api/admin/tickets/route.ts");
+  assert.match(contextMenu, /chat-context-recall/);
+  assert.match(contextMenu, /chat-context-delete/);
+  assert.match(widget, /ChatMessageContextMenu/);
+  assert.match(faqPage, /ChatMessageContextMenu/);
+  assert.match(adminTickets, /ChatMessageContextMenu/);
+  assert.match(adminRoute, /recall_support_ticket_message/);
+  assert.match(adminRoute, /delete_support_ticket_message/);
 });
