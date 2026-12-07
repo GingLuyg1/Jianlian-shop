@@ -135,10 +135,10 @@ export function CheckoutDialogs({
       <Dialog open={amountLimitDialogOpen} onOpenChange={setAmountLimitDialogOpen}>
         <DialogContent overlayClassName="z-[94]" className="z-[95] max-w-md">
           <DialogHeader>
-            <DialogTitle>单笔支付金额超过 ¥500</DialogTitle>
+            <DialogTitle>单笔支付金额超过 ¥1000</DialogTitle>
           </DialogHeader>
           <div className="space-y-1 text-sm leading-6 text-muted-foreground">
-            <p>单笔支付金额上限为 ¥500（不含手续费）</p>
+            <p>单笔支付金额上限为 ¥1000（不含手续费）</p>
             <p>请拆单支付，或切换为余额 / USDT 支付</p>
           </div>
           <div className="flex flex-wrap justify-end gap-2">

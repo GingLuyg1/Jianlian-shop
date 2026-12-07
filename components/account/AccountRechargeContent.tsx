@@ -517,7 +517,7 @@ export default function AccountRechargeContent() {
                     className="mt-2 text-left text-xs leading-5 text-red-600 underline-offset-2 hover:underline"
                     onClick={() => setAmountLimitDialogOpen(true)}
                   >
-                    <span className="block">单笔充值金额上限为 ¥500（不含手续费）</span>
+                    <span className="block">单笔充值金额上限为 ¥1000（不含手续费）</span>
                     <span className="block">请拆笔充值、降低金额或切换 USDT 渠道</span>
                   </button>
                 ) : null}
@@ -587,16 +587,16 @@ export default function AccountRechargeContent() {
       <Dialog open={amountLimitDialogOpen} onOpenChange={setAmountLimitDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>单笔支付金额超过 ¥500</DialogTitle>
+            <DialogTitle>单笔支付金额超过 ¥1000</DialogTitle>
           </DialogHeader>
           <div className="space-y-1 text-sm leading-6 text-muted-foreground">
-            <p>微信、支付宝单笔充值上限为 ¥500（不含手续费）</p>
+            <p>微信、支付宝单笔充值上限为 ¥1000（不含手续费）</p>
             <p>请拆笔充值、降低金额，或切换 USDT（无上限、免手续费）</p>
           </div>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button variant="outline" onClick={() => setAmountLimitDialogOpen(false)}>取消</Button>
             <Button variant="outline" onClick={() => { setAmountLimitDialogOpen(false); openPublicSupport(); }}>联系客服</Button>
-            <Button onClick={() => { setAmountText(isFiatOnlineChannel ? maxPrincipalForCap : String(maximumAmount ?? 500)); clientRequestIdRef.current = null; setAmountLimitDialogOpen(false); }}>改为上限金额</Button>
+            <Button onClick={() => { setAmountText(isFiatOnlineChannel ? maxPrincipalForCap : String(maximumAmount ?? 1000)); clientRequestIdRef.current = null; setAmountLimitDialogOpen(false); }}>改为上限金额</Button>
           </div>
         </DialogContent>
       </Dialog>

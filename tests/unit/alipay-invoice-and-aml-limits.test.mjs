@@ -33,8 +33,8 @@ import {
 
 const read = (rel) => readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8");
 
-test("online CNY policy enforces ¥500 gross limit (including site 5% + SNPay 3%)", () => {
-  assert.equal(ONLINE_CNY_MAXIMUM, 500);
+test("online CNY policy enforces ¥1000 principal limit (excluding site 5%/1.5% + SNPay 3%)", () => {
+  assert.equal(ONLINE_CNY_MAXIMUM, 1000);
   assert.equal(ALIPAY_INVOICE_SITE_FEE_RATE, 0.05);
   assert.equal(isOnlineFiatChannel("alipay_invoice"), true);
   assert.equal(isOnlineFiatChannel("alipay"), true);
@@ -61,13 +61,13 @@ test("online CNY policy enforces ¥500 gross limit (including site 5% + SNPay 3%
   assert.equal(estimate.cashierTotalEstimate, "108.15");
   assert.equal(estimate.creditPrincipal, "100.00");
 
-  // Principal cap boundary: fees are excluded from the ¥500 single-order/recharge cap.
-  assert.equal(isOnlineCnyOverLimit("500.00"), false);
-  assert.equal(isOnlineCnyOverLimit("500.01"), true);
-  assert.equal(maxApiPayableForChannel("alipay"), 500);
-  assert.equal(maxApiPayableForChannel("wechat"), 507.5);
-  assert.equal(maxApiPayableForChannel("wechat_pay"), 507.5);
-  assert.equal(maxApiPayableForChannel("alipay_invoice"), 525);
+  // Principal cap boundary: fees are excluded from the ¥1000 single-order/recharge cap.
+  assert.equal(isOnlineCnyOverLimit("1000.00"), false);
+  assert.equal(isOnlineCnyOverLimit("1000.01"), true);
+  assert.equal(maxApiPayableForChannel("alipay"), 1000);
+  assert.equal(maxApiPayableForChannel("wechat"), 1015);
+  assert.equal(maxApiPayableForChannel("wechat_pay"), 1015);
+  assert.equal(maxApiPayableForChannel("alipay_invoice"), 1050);
 
   // WeChat Pay: 1.5% site fee + 3% SNPay external cashier fee (~4.5% customer-facing total)
   assert.equal(EXTERNAL_CASHIER_FEE_RATE, 0.03);
@@ -137,7 +137,7 @@ test("SNPay maps alipay_invoice to upstream type=alipay and verifies callbacks c
   assert.equal(parsed.paid, true);
 });
 
-test("SNPay reconciliation accepts alipay_invoice with exact 5% site fee and <= 500 cap", () => {
+test("SNPay reconciliation accepts alipay_invoice with exact 5% site fee and <= 1000 cap", () => {
   const nowMs = Date.parse("2026-12-01T13:00:00Z");
   const session = {
     provider: "snpay",
@@ -178,30 +178,30 @@ test("SNPay reconciliation accepts alipay_invoice with exact 5% site fee and <= 
     snpayOrderParentReason({ ...session, fee_amount: 0, payable_amount: 100 }, order),
     "order_frozen_context_invalid"
   );
-  // ¥500 principal with 5% invoice fee (payable 525) is allowed; principal > ¥500 fails closed
+  // ¥1000 principal with 5% invoice fee (payable 1050) is allowed; principal > ¥1000 fails closed
   assert.equal(
     snpayOrderParentReason(
-      { ...session, fee_amount: 25, payable_amount: 525 },
-      { ...order, total_amount: 500 }
+      { ...session, fee_amount: 50, payable_amount: 1050 },
+      { ...order, total_amount: 1000 }
     ),
     null
   );
   assert.equal(
     snpayOrderParentReason(
-      { ...session, fee_amount: 25.01, payable_amount: 525.02 },
-      { ...order, total_amount: 500.01 }
+      { ...session, fee_amount: 50, payable_amount: 1050.01 },
+      { ...order, total_amount: 1000.01 }
     ),
     "order_frozen_context_invalid"
   );
 
-  // WeChat accepts ¥500 principal (fee 7.50, payable 507.50), both new 1.5% and legacy 0% sessions, rejecting tampered amounts
+  // WeChat accepts ¥1000 principal (fee 15.00, payable 1015.00), both new 1.5% and legacy 0% sessions, rejecting tampered amounts
   const wxOrder = { ...order, payment_method: "wechat" };
   const wxSessionNew = { ...session, channel_code: "wechat", fee_amount: 1.5, payable_amount: 101.5 };
   const wxSessionLegacy = { ...session, channel_code: "wechat", fee_amount: 0, payable_amount: 100 };
-  const wxSessionMaxPrincipal = { ...session, channel_code: "wechat", fee_amount: 7.5, payable_amount: 507.5 };
+  const wxSessionMaxPrincipal = { ...session, channel_code: "wechat", fee_amount: 15, payable_amount: 1015 };
   assert.equal(snpayOrderParentReason(wxSessionNew, wxOrder), null);
   assert.equal(snpayOrderParentReason(wxSessionLegacy, wxOrder), null);
-  assert.equal(snpayOrderParentReason(wxSessionMaxPrincipal, { ...wxOrder, total_amount: 500 }), null);
+  assert.equal(snpayOrderParentReason(wxSessionMaxPrincipal, { ...wxOrder, total_amount: 1000 }), null);
   assert.equal(
     snpayOrderParentReason({ ...wxSessionNew, fee_amount: 2, payable_amount: 102 }, wxOrder),
     "order_frozen_context_invalid"
@@ -219,7 +219,7 @@ test("UI & security source contracts: mobile dropdown pinned, admin dialog above
   assert.match(checkout, /if \(!paymentDropdownOpen \|\| isMobile\) return;/);
   assert.doesNotMatch(checkout, /document\.addEventListener\("touchstart", handlePointerDown\)/);
   assert.match(checkout, /alipay_invoice/);
-  assert.match(checkout, /单笔支付金额超过 ¥500/);
+  assert.match(checkout, /单笔支付金额超过 ¥1000/);
   assert.match(checkout, /请拆单支付/);
   assert.doesNotMatch(checkout, /orderAmount > 1000/);
 
