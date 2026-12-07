@@ -120,7 +120,11 @@ test("5mail supplier router, proxy gateway, migration, and UI contracts enforce 
   const workspace = readSource("components/api-otp/ApiOtpWorkspaceClient.tsx");
   assert.match(workspace, /api-otp-tab-switcher/);
   assert.match(workspace, /api-otp-tab-indicator/);
+  assert.match(workspace, /api-otp-unified-header/);
   assert.match(workspace, /useSlidingIndicator/);
+  assert.match(workspace, /useDynamicScrollFade/);
+  assert.match(workspace, /detail-scroll-fade/);
+  assert.doesNotMatch(workspace, /scroll-fade-y/);
   assert.match(workspace, /PaymentMethodSelect/);
   assert.match(workspace, /placeholder="搜索商品、平台或规格"/);
   assert.doesNotMatch(workspace, /134\+ 原生 Gmail 接码/);
@@ -133,6 +137,7 @@ test("5mail supplier router, proxy gateway, migration, and UI contracts enforce 
   assert.match(apiOtpPage, /publicMainPanelHeightClassName/);
 
   const apiDocs = readSource("components/docs/ApiDocsClient.tsx");
+  assert.match(apiDocs, /JianlianBrandLockup/);
   assert.match(apiDocs, /id:\s*"api-otp-proxy"/);
   assert.match(apiDocs, /\/api\/otp\//);
 

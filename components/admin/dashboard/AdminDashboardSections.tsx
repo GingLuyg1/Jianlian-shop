@@ -140,9 +140,9 @@ export function DashboardHeroMetricsSection({ dashboard }: { dashboard: AdminDas
   const totalUsersCount = periodStats?.totalUsers;
   const newUsersSubLine =
     invitedCount !== null && invitedCount !== undefined && totalUsersCount !== null && totalUsersCount !== undefined
-      ? `受邀注册 ${invitedCount.toLocaleString("zh-CN")} · 累计 ${totalUsersCount.toLocaleString("zh-CN")}`
+      ? `受邀注册 ${invitedCount.toLocaleString("zh-CN")} · 累计用户 ${totalUsersCount.toLocaleString("zh-CN")}`
       : totalUsersCount !== null && totalUsersCount !== undefined
-        ? `受邀注册 0 · 累计 ${totalUsersCount.toLocaleString("zh-CN")}`
+        ? `受邀注册 0 · 累计用户 ${totalUsersCount.toLocaleString("zh-CN")}`
         : `${periodLabel}新增注册`;
 
   return (

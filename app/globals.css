@@ -289,10 +289,25 @@ html[data-mobile-preview="true"] .scroll-fade-y,
   mask-image: none !important;
 }
 
+@property --detail-fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --detail-fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 @media (min-width: 1024px) {
   .detail-scroll-fade {
     --detail-fade-top: 0px;
     --detail-fade-bottom: 0px;
+    transition:
+      --detail-fade-top 280ms cubic-bezier(0.22, 1, 0.36, 1),
+      --detail-fade-bottom 280ms cubic-bezier(0.22, 1, 0.36, 1);
     -webkit-mask-image: linear-gradient(
       to bottom,
       transparent 0,
@@ -318,11 +333,11 @@ html[data-mobile-preview="true"] .scroll-fade-y,
   }
 
   .detail-scroll-fade[data-scroll-fade-top="true"] {
-    --detail-fade-top: 40px;
+    --detail-fade-top: 34px;
   }
 
   .detail-scroll-fade[data-scroll-fade-bottom="true"] {
-    --detail-fade-bottom: 44px;
+    --detail-fade-bottom: 38px;
   }
 }
 

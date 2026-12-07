@@ -23,6 +23,7 @@ import {
   Webhook,
   Zap,
 } from "lucide-react";
+import { JianlianBrandLockup } from "@/components/brand/JianlianBrandLockup";
 import { useIsomorphicLayoutEffect } from "@/hooks/use-isomorphic-layout-effect";
 import { useSlidingIndicator } from "@/components/ui/use-sliding-indicator";
 import { cn } from "@/lib/utils";
@@ -269,15 +270,13 @@ export default function ApiDocsClient() {
       {/* 顶部粘性导航 */}
       <header className="sticky top-0 z-40 border-b border-orange-100/90 bg-white/90 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            <Link href="/" onClick={(event) => navigateWithPanelMorph(event, "/")} className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 text-xs font-extrabold text-white shadow-sm">
-                JL
-              </span>
-              <span className="text-base font-bold tracking-tight text-slate-900">
-                Jianlian
-              </span>
-            </Link>
+          <div className="flex items-center gap-2.5">
+            <JianlianBrandLockup
+              iconSize={30}
+              fontSize={18}
+              animated={true}
+              className="!px-1 !py-0.5"
+            />
             <span className="h-4 w-px bg-slate-200" />
             <span className="text-sm font-medium text-slate-500">供货 API 开发文档</span>
           </div>
