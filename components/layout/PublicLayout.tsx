@@ -171,7 +171,9 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
     globalAnnouncement?.content.trim() ||
     homeAnnouncement?.content.trim() ||
     settings.top_announcement.trim();
-  const showInlineProMaxAnnouncement = isProMax && Boolean(announcement);
+  // Keep full-width announcement strip below the topbar on all mobile sizes (390px & 430px Pro Max)
+  // so the mobile topbar always has spacious room for logo, EN/中文 toggle, and auth controls.
+  const showInlineProMaxAnnouncement = false;
   const subtitle = settings.site_description || settings.site_subtitle || "数字商品服务";
   const supportTelegramUrl = resolveSupportTelegramUrl(settings.support_telegram);
   const supportEmail = settings.support_email?.trim() || SUPPORT_EMAIL;

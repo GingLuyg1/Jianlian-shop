@@ -810,7 +810,8 @@ export default function AllProductsContent() {
               key={loadedRenderKey || listRenderKey}
               ref={scrollRef}
               className={cn(
-                "page-turn-enter grid min-h-0 flex-1 grid-cols-1 content-start gap-2.5 overflow-y-auto pr-1 sidebar-scroll scroll-fade-y xl:grid-cols-2",
+                "page-turn-enter grid min-h-0 flex-1 grid-cols-1 content-start gap-2.5 overflow-y-auto pr-1 sidebar-scroll xl:grid-cols-2",
+                !isMobile && "scroll-fade-y",
                 showOverlayLoader && "pointer-events-none opacity-0 transition-opacity duration-100",
                 isMobile && "!overflow-visible !pr-0"
               )}
@@ -1012,8 +1013,8 @@ export default function AllProductsContent() {
           {totalPages > 1 ? (
             <div className="mt-3 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-orange-100/80 pt-3 text-xs text-slate-500">
               <span className="inline-flex items-center gap-2">
-                <span>
-                  第 <strong className="text-slate-800">{page}</strong> / {totalPages} 页（共 {total} 个商品）
+                <span className="font-medium text-slate-600">
+                  {`第 ${page} / ${totalPages} 页（共 ${total} 个商品）`}
                 </span>
                 {loading ? <OptionLoadingSpinner active size="sm" /> : null}
               </span>

@@ -8,12 +8,48 @@ export type DynamicPatternRule = {
 };
 
 export const DYNAMIC_EN_PATTERNS: ReadonlyArray<DynamicPatternRule> = [
-  // Catalog counts & search
+  // Live Storefront Top Notice / Compliance Announcements (any spacing or punctuation variant)
+  {
+    pattern: /^请?牢记域名\s*www\.jianlian\.shop[，,\s]*本站不提供任何中国大陆业务[。.\s]*网站出售的商品(?:以及社媒服务)?仅限个人或团体合法电商拓客使用[。.,\s]*(?:严禁任何人利用购买的商品进行任何违法犯罪活动[。.,\s]*)?(?:消费者若使用本网站提供商品发生未经授权的违法犯罪行为所产生的一切责任[，,\s]*均由消费者自行承担[，,\s]*与本站制作者无关[。.\s]*)?$/,
+    replace: (m) =>
+      m[0].includes("消费者")
+        ? "Bookmark www.jianlian.shop. No mainland China services provided. All products are strictly for lawful e-commerce & personal use; illegal use is prohibited and buyers assume all liability."
+        : "Bookmark www.jianlian.shop. No mainland China services provided. All products are strictly for lawful e-commerce & personal use.",
+  },
+  // Document titles with Jianlian Shop suffix
+  {
+    pattern: /^(.+?)\s*·\s*(.+?)\s*·\s*(.+?)\s*\|\s*Jianlian Shop$/,
+    replace: (m, tr) => `${tr(m[1])} · ${tr(m[2])} · ${tr(m[3])} | Jianlian Shop`,
+  },
+  {
+    pattern: /^(.+?)\s*·\s*(.+?)\s*\|\s*Jianlian Shop$/,
+    replace: (m, tr) => `${tr(m[1])} · ${tr(m[2])} | Jianlian Shop`,
+  },
+  {
+    pattern: /^(.+?)\s*\|\s*Jianlian Shop$/,
+    replace: (m, tr) => `${tr(m[1])} | Jianlian Shop`,
+  },
+  // Promo banner CTA
+  { pattern: /^访问\s+([A-Za-z0-9.-]+)$/, replace: (m) => `Visit ${m[1]}` },
+  // Footer copyright bar
+  {
+    pattern: /^©\s*(\d{4})\s*(.+?)\s*·\s*7×24h\s*自动发货与售后质保$/,
+    replace: (m) => `© ${m[1]} ${m[2]} · 24/7 Auto Delivery & Support`,
+  },
+  // Catalog counts & pagination
+  { pattern: /^第\s*(\d+)\s*\/\s*(\d+)\s*页（共\s*(\d+)\s*个商品）$/, replace: (m) => `Page ${m[1]} / ${m[2]} (${m[3]} products)` },
   { pattern: /^当前\s*(\d+)\s*个商品$/, replace: (m) => `${m[1]} products` },
   { pattern: /^当前共\s*(\d+)\s*个商品$/, replace: (m) => `${m[1]} products total` },
   { pattern: /^共\s*(\d+)\s*款跨境常用工具$/, replace: (m) => `${m[1]} Cross-Border Tools` },
   { pattern: /^共\s*(\d+)\s*项子分类$/, replace: (m) => `${m[1]} subcategories` },
+  { pattern: /^共\s*(\d+)\s*项$/, replace: (m) => `${m[1]} items` },
+  { pattern: /^已售\s*(\d+)\s*件$/, replace: (m) => `Sold ${m[1]}` },
   { pattern: /^销量\s*(\d+)$/, replace: (m) => `Sold ${m[1]}` },
+  { pattern: /^已选：(.+)$/, replace: (m, tr) => `Selected: ${tr(m[1])}` },
+  { pattern: /^切换到第\s*(\d+)\s*张首页图$/, replace: (m) => `Switch to banner ${m[1]}` },
+  { pattern: /^(.+?)（点击前往\s*(.+?)）$/, replace: (m, tr) => `${tr(m[1])} (Go to ${m[2]})` },
+  { pattern: /^(.+?)\s*等订阅$/, replace: (m, tr) => `${tr(m[1])} & more plans` },
+  { pattern: /^(.+?)\s*等精选商品$/, replace: (m, tr) => `${tr(m[1])} & curated products` },
   { pattern: /^库存\s*(\d+)$/, replace: (m) => `Stock ${m[1]}` },
   { pattern: /^第\s*(\d+)\s*\/\s*(\d+)\s*页$/, replace: (m) => `Page ${m[1]} / ${m[2]}` },
   { pattern: /^共\s*(\d+)\s*条$/, replace: (m) => `${m[1]} total` },

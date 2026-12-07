@@ -6,7 +6,7 @@
  * without a floating close "X" button (tap outside backdrop to dismiss).
  */
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -37,7 +37,7 @@ import {
 } from "@/lib/catalog/visible-storefront-category-routes";
 import { isCatalogCategoryHref, useVisibleStorefrontCategoryHrefs } from "@/hooks/use-visible-storefront-categories";
 import { refreshPublicCategories } from "@/lib/catalog/public-category-snapshot";
-import { prefetchDefaultPublicProductPage } from "@/lib/catalog/public-product-query-cache";
+import { peekDefaultPublicProductPage, prefetchDefaultPublicProductPage } from "@/lib/catalog/public-product-query-cache";
 import {
   getCatalogRoutePending,
   getServerCatalogRoutePending,
@@ -47,6 +47,7 @@ import {
 import { startStorefrontPageExit } from "@/lib/motion/storefront-page-transition";
 import { getChildCategories, normalizeText } from "@/lib/supabase/public-catalog";
 import HoverMarqueeText from "@/components/ui/HoverMarqueeText";
+import OptionLoadingSpinner from "@/components/ui/OptionLoadingSpinner";
 import StorefrontLocaleToggle from "@/components/i18n/StorefrontLocaleToggle";
 import { Button } from "@/components/ui/button";
 import {
@@ -85,6 +86,8 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [expandedPrimaryHref, setExpandedPrimaryHref] = useState<string>("");
+  const [loadingHref, setLoadingHref] = useState<string>("");
+  const navTokenRef = useRef(0);
   const { isMobile, isProMax } = useMobileStorefront();
 
   const pendingRoute = useSyncExternalStore(
@@ -193,7 +196,11 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
       open={open}
       onOpenChange={(nextOpen) => {
         setOpen(nextOpen);
-        if (!nextOpen) setExpandedPrimaryHref("");
+        if (!nextOpen) {
+          navTokenRef.current += 1;
+          setLoadingHref("");
+          setExpandedPrimaryHref("");
+        }
       }}
     >
       <SheetTrigger asChild>
@@ -308,12 +315,31 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
                               }
                             }}
                             onClick={(event) => {
-                              if (rows && isCatalogCategoryHref(item.href)) {
-                                void prefetchDefaultPublicProductPage(item.href, rows);
-                              }
                               if (hasSubItems) {
                                 event.preventDefault();
+                                if (rows && isCatalogCategoryHref(item.href)) {
+                                  void prefetchDefaultPublicProductPage(item.href, rows, true);
+                                }
                                 setExpandedPrimaryHref((prev) => (prev === item.href ? "" : item.href));
+                                return;
+                              }
+                              const navToken = ++navTokenRef.current;
+                              if (rows && isCatalogCategoryHref(item.href) && item.href !== pathname && !peekDefaultPublicProductPage(item.href, rows)) {
+                                event.preventDefault();
+                                setLoadingHref(item.href);
+                                router.prefetch(item.href);
+                                void Promise.race([
+                                  prefetchDefaultPublicProductPage(item.href, rows, false),
+                                  new Promise<boolean>((resolve) => window.setTimeout(() => resolve(false), 3000)),
+                                ]).then(() => {
+                                  if (navTokenRef.current !== navToken) return;
+                                  setLoadingHref("");
+                                  setExpandedPrimaryHref("");
+                                  setOpen(false);
+                                  const syntheticEvent = { button: 0, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, preventDefault() {} };
+                                  const handled = startCatalogRouteExit(syntheticEvent, pathname, item.href, () => router.push(item.href));
+                                  if (!handled) router.push(item.href);
+                                });
                                 return;
                               }
                               setExpandedPrimaryHref("");
@@ -363,7 +389,9 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
                                 className="text-left leading-tight"
                               />
                             </span>
-                            {hasSubItems ? (
+                            {loadingHref === item.href ? (
+                              <OptionLoadingSpinner active size="sm" />
+                            ) : hasSubItems ? (
                               <ChevronRight
                                 className={cn(
                                   "h-3.5 w-3.5 shrink-0 transition-transform duration-150",
@@ -440,16 +468,42 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
                         href={targetHref}
                         data-testid={`mobile-menu-secondary-${sub.slug}`}
                         onClick={(event) => {
+                          const navToken = ++navTokenRef.current;
+                          const commitSubNav = (alreadyPrevented: boolean) => {
+                            setLoadingHref("");
+                            if (pathname === expandedPrimaryHref) {
+                              window.history.replaceState(window.history.state, "", targetHref);
+                              window.dispatchEvent(new PopStateEvent("popstate"));
+                              router.replace(targetHref, { scroll: false });
+                            } else {
+                              const ev = alreadyPrevented
+                                ? { button: 0, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, preventDefault() {} }
+                                : event;
+                              const handled = startCatalogRouteExit(ev, pathname, targetHref, () => router.push(targetHref));
+                              if (!handled && alreadyPrevented) router.push(targetHref);
+                            }
+                            setOpen(false);
+                            setExpandedPrimaryHref("");
+                          };
+
+                          if (rows && !peekDefaultPublicProductPage(targetHref, rows)) {
+                            event.preventDefault();
+                            setLoadingHref(targetHref);
+                            if (pathname !== expandedPrimaryHref) router.prefetch(targetHref);
+                            void Promise.race([
+                              prefetchDefaultPublicProductPage(targetHref, rows, false),
+                              new Promise<boolean>((resolve) => window.setTimeout(() => resolve(false), 3000)),
+                            ]).then(() => {
+                              if (navTokenRef.current !== navToken) return;
+                              commitSubNav(true);
+                            });
+                            return;
+                          }
+
                           if (pathname === expandedPrimaryHref) {
                             event.preventDefault();
-                            window.history.replaceState(window.history.state, "", targetHref);
-                            window.dispatchEvent(new PopStateEvent("popstate"));
-                            router.replace(targetHref, { scroll: false });
-                          } else {
-                            startCatalogRouteExit(event, pathname, targetHref, () => router.push(targetHref));
                           }
-                          setOpen(false);
-                          setExpandedPrimaryHref("");
+                          commitSubNav(false);
                         }}
                         className={cn(
                           "flex items-center gap-2 rounded-xl px-2 py-2 text-[12.5px] transition-all duration-150 [-webkit-tap-highlight-color:transparent]",
@@ -480,6 +534,7 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
                           speedPxPerSec={22}
                           className="text-left leading-tight"
                         />
+                        {loadingHref === targetHref ? <OptionLoadingSpinner active size="sm" className="ml-auto shrink-0" /> : null}
                       </Link>
                     </li>
                   );

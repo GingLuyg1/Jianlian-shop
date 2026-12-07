@@ -7,6 +7,11 @@ import { CORE_UI_EN_MAP } from "../../lib/i18n/dictionaries/core-ui.ts";
 import { CHECKOUT_PAYMENT_EN_MAP } from "../../lib/i18n/dictionaries/checkout-payment.ts";
 import { ACCOUNT_PROMO_EN_MAP } from "../../lib/i18n/dictionaries/account-promo.ts";
 import { TOOLS_TUTORIALS_EN_MAP } from "../../lib/i18n/dictionaries/tools-tutorials.ts";
+import {
+  CATALOG_EXACT_EN_MAP,
+  CATALOG_DYNAMIC_PATTERNS,
+  CATALOG_PHRASE_PAIRS,
+} from "../../lib/i18n/dictionaries/catalog-products.ts";
 
 const read = (rel) => readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8");
 
@@ -15,12 +20,15 @@ const combinedMap = {
   ...CHECKOUT_PAYMENT_EN_MAP,
   ...ACCOUNT_PROMO_EN_MAP,
   ...TOOLS_TUTORIALS_EN_MAP,
+  ...CATALOG_EXACT_EN_MAP,
 };
+
+const combinedDynamicPatterns = [...DYNAMIC_EN_PATTERNS, ...CATALOG_DYNAMIC_PATTERNS];
 
 function translateSample(text) {
   const trimmed = text.trim();
   if (combinedMap[trimmed]) return combinedMap[trimmed];
-  for (const rule of DYNAMIC_EN_PATTERNS) {
+  for (const rule of combinedDynamicPatterns) {
     const match = trimmed.match(rule.pattern);
     if (match) return rule.replace(match, translateSample);
   }
@@ -110,4 +118,73 @@ test("storefront i18n architecture contracts: global sync, admin isolation, char
 
   const resetPwd = read("app/reset-password/page.tsx");
   assert.match(resetPwd, /StorefrontLocaleToggle variant="auth"/);
+});
+
+test("regression: no single-char CJK manglers, live announcements & catalog templates translate cleanly, and React English text updates are preserved", () => {
+  const translator = read("lib/i18n/storefront-translator.ts");
+  assert.doesNotMatch(translator, /\["单",\s*" orders"\]/);
+  assert.doesNotMatch(translator, /\["人",\s*" users"\]/);
+  assert.doesNotMatch(translator, /\["笔",\s*""\]/);
+  assert.doesNotMatch(translator, /\["年",\s*" Year"\]/);
+  // Must update base whenever React mutates a node (even non-CJK like Apple ID -> Telegram)
+  assert.match(translator, /if \(base === undefined \|\| current !== prevTranslated\)/);
+  assert.doesNotMatch(translator, /current !== prevTranslated && CJK_REGEX\.test\(current\)/);
+  // Core stock & sales labels present synchronously
+  assert.match(translator, /"库存充裕":\s*"In Stock"/);
+  assert.match(translator, /"预约发货":\s*"Pre-Order"/);
+  assert.match(translator, /"销量":\s*"Sold"/);
+  assert.match(translator, /"其他服务":\s*"More Services"/);
+
+  for (const [zh] of CATALOG_PHRASE_PAIRS) {
+    assert.ok(zh.length >= 2, `Single-char CJK phrase pair forbidden in catalog dictionary: "${zh}"`);
+  }
+
+  assert.equal(
+    translateSample("请牢记域名 www.jianlian.shop，本站不提供任何中国大陆业务。网站出售的商品仅限个人或团体合法电商拓客使用。"),
+    "Bookmark www.jianlian.shop. No mainland China services provided. All products are strictly for lawful e-commerce & personal use."
+  );
+  assert.equal(
+    translateSample("第 1 / 27 页（共 1265 个商品）"),
+    "Page 1 / 27 (1265 products)"
+  );
+  assert.equal(
+    translateSample("[成品号]安哥拉+244 API链接 精养1年+"),
+    "[Ready TG] Angola +244 API · Aged 1 Yr+"
+  );
+  assert.equal(
+    translateSample("苹果 App Store & iTunes 礼品卡（波兰区）"),
+    "Apple App Store & iTunes Gift Card (Poland)"
+  );
+  assert.equal(
+    translateSample("官方直采 · 澳大利亚 (AU) · 面额 1 - 200 AUD · 支付后系统自动采购发放兑换码"),
+    "Official Direct · Australia (AU) · 1 - 200 AUD · Auto-delivered code"
+  );
+  assert.equal(
+    translateSample("Gemini · AI会员充值 | Jianlian Shop"),
+    "Gemini · AI Plans | Jianlian Shop"
+  );
+});
+
+test("L1/L2 wait-before-jump navigation and mobile bottom white gradient mask removal contracts", () => {
+  const sidebar = read("components/layout/PublicSidebar.tsx");
+  assert.match(sidebar, /peekDefaultPublicProductPage/);
+  assert.match(sidebar, /navTokenRef/);
+
+  const mall = read("components/products/SupabaseMallContent.tsx");
+  assert.match(mall, /const \[loadingCategoryId, setLoadingCategoryId\] = useState\(""\)/);
+  assert.match(mall, /pendingSelectTokenRef/);
+  assert.doesNotMatch(mall, /categories=\{routePending \? \(pendingSecondaryCategories \?\? \[\]\) : activeCategoryPool\}/);
+
+  const globalsCss = read("app/globals.css");
+  assert.match(globalsCss, /@media \(min-width: 1024px\)\s*\{\s*\.scroll-fade-y/);
+  assert.match(globalsCss, /\[data-mobile-active="true"\] \.scroll-fade-y/);
+
+  const allProducts = read("components/products/AllProductsContent.tsx");
+  assert.match(allProducts, /!isMobile && "scroll-fade-y"/);
+
+  const modalCss = read("components/checkout/LiquidGlassCheckoutModal.module.css");
+  assert.match(modalCss, /@media \(max-width: 1023px\)[\s\S]*?-webkit-mask-image:\s*none;/);
+
+  const publicLayout = read("components/layout/PublicLayout.tsx");
+  assert.match(publicLayout, /const showInlineProMaxAnnouncement = false;/);
 });

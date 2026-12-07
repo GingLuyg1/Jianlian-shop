@@ -915,7 +915,7 @@ export default function HomePage() {
                   </p>
                 </div>
                 <span className="rounded-full bg-orange-50 px-2.5 py-0.5 text-[11px] font-semibold text-primary">
-                  共 {mobileSecondaryItems.length} 项
+                  {`共 ${mobileSecondaryItems.length} 项`}
                 </span>
               </div>
               <div className="grid grid-cols-3 gap-2">

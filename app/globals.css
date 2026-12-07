@@ -261,24 +261,32 @@ body:has([data-storefront-ui]) [role="dialog"]:not([class*="inset-y-0"]) {
   background: rgba(100, 116, 139, 0.36);
 }
 
-.scroll-fade-y {
-  --scroll-fade-size: 28px;
-  --scroll-fade-top: var(--scroll-fade-size);
-  --scroll-fade-bottom: var(--scroll-fade-size);
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    transparent 0,
-    #000 var(--scroll-fade-top),
-    #000 calc(100% - var(--scroll-fade-bottom)),
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    to bottom,
-    transparent 0,
-    #000 var(--scroll-fade-top),
-    #000 calc(100% - var(--scroll-fade-bottom)),
-    transparent 100%
-  );
+@media (min-width: 1024px) {
+  .scroll-fade-y {
+    --scroll-fade-size: 28px;
+    --scroll-fade-top: var(--scroll-fade-size);
+    --scroll-fade-bottom: var(--scroll-fade-size);
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      #000 var(--scroll-fade-top),
+      #000 calc(100% - var(--scroll-fade-bottom)),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      #000 var(--scroll-fade-top),
+      #000 calc(100% - var(--scroll-fade-bottom)),
+      transparent 100%
+    );
+  }
+}
+
+html[data-mobile-preview="true"] .scroll-fade-y,
+[data-mobile-active="true"] .scroll-fade-y {
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
 }
 
 @media (min-width: 1024px) {

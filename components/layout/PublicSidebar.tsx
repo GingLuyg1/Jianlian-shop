@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -31,7 +31,7 @@ import {
   sortStorefrontCategoryItems,
 } from "@/lib/catalog/visible-storefront-category-routes";
 import { refreshPublicCategories } from "@/lib/catalog/public-category-snapshot";
-import { prefetchDefaultPublicProductPage } from "@/lib/catalog/public-product-query-cache";
+import { peekDefaultPublicProductPage, prefetchDefaultPublicProductPage } from "@/lib/catalog/public-product-query-cache";
 import { prefetchPublicProductCounts } from "@/lib/catalog/public-product-count-cache";
 import { getCatalogRoutePending, getServerCatalogRoutePending, startCatalogRouteExit, subscribeCatalogRoutePending } from "@/lib/motion/catalog-route-exit";
 import { startStorefrontPageExit } from "@/lib/motion/storefront-page-transition";
@@ -72,6 +72,7 @@ export default function PublicSidebar({ onSupportOpen, mobileNavigationUntilLg =
   const { visibleHrefs, primaryCategories, confirmed, status, rows } = useVisibleStorefrontCategoryHrefs();
   const pendingCatalogRoute = useSyncExternalStore(subscribeCatalogRoutePending, getCatalogRoutePending, getServerCatalogRoutePending);
   const [clickedHref, setClickedHref] = useState<string>("");
+  const navTokenRef = useRef(0);
 
   useEffect(() => {
     if (!clickedHref) return;
@@ -81,7 +82,7 @@ export default function PublicSidebar({ onSupportOpen, mobileNavigationUntilLg =
       const timer = window.setTimeout(() => setClickedHref(""), 90);
       return () => window.clearTimeout(timer);
     }
-    const maxTimer = window.setTimeout(() => setClickedHref(""), 3500);
+    const maxTimer = window.setTimeout(() => setClickedHref(""), 4500);
     return () => window.clearTimeout(maxTimer);
   }, [clickedHref, pathname, pendingCatalogRoute]);
   useEffect(() => {
@@ -167,8 +168,42 @@ export default function PublicSidebar({ onSupportOpen, mobileNavigationUntilLg =
             if (rows && isCatalogCategoryHref(item.href)) void prefetchDefaultPublicProductPage(item.href, rows, true);
           }}
           onClick={(event) => {
+            if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            const targetPath = item.href.split(/[?#]/)[0];
+            if (targetPath === pathname) return;
+
+            // Cancel any in-flight category prefetch wait from a previous click
+            const navToken = ++navTokenRef.current;
+
+            if (rows && isCatalogCategoryHref(item.href)) {
+              const alreadyWarm = Boolean(peekDefaultPublicProductPage(item.href, rows));
+              if (!alreadyWarm) {
+                event.preventDefault();
+                setClickedHref(item.href);
+                router.prefetch(item.href);
+                void Promise.race([
+                  prefetchDefaultPublicProductPage(item.href, rows, false),
+                  new Promise<boolean>((resolve) => window.setTimeout(() => resolve(false), 3200)),
+                ]).then(() => {
+                  if (navTokenRef.current !== navToken) return;
+                  const syntheticEvent = {
+                    button: 0,
+                    altKey: false,
+                    ctrlKey: false,
+                    metaKey: false,
+                    shiftKey: false,
+                    preventDefault() {},
+                  };
+                  const handled = startCatalogRouteExit(syntheticEvent, pathname, item.href, () => router.push(item.href));
+                  if (!handled) {
+                    router.push(item.href);
+                  }
+                });
+                return;
+              }
+            }
+
             setClickedHref(item.href);
-            if (rows && isCatalogCategoryHref(item.href)) void prefetchDefaultPublicProductPage(item.href, rows);
             const handledCatalog = startCatalogRouteExit(event, pathname, item.href, () => router.push(item.href));
             if (!handledCatalog) {
               startStorefrontPageExit(

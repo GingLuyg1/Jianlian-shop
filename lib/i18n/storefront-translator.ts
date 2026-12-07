@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { DYNAMIC_EN_PATTERNS } from "./dynamic-patterns";
+import { DYNAMIC_EN_PATTERNS, type DynamicPatternRule } from "./dynamic-patterns";
 
 export type StorefrontLocale = "zh-CN" | "en";
 
@@ -28,16 +28,22 @@ const CORE_EXACT_EN_MAP: Record<string, string> = {
   "首页": "Home",
   "资源中心": "Catalog",
   "全部商品": "All Products",
-  "国际 SIM 卡": "Global SIM Cards",
-  "数字 / 社媒账号": "Digital & Social",
-  "AI 会员充值": "AI Subscriptions",
-  "礼品卡 / 充值卡": "Gift & Top-up Cards",
+  "国际 SIM 卡": "Global SIMs",
+  "数字 / 社媒账号": "Digital IDs",
+  "数字账号": "Digital IDs",
+  "AI 会员充值": "AI Plans",
+  "AI会员充值": "AI Plans",
+  "礼品卡 / 充值卡": "Gift Cards",
+  "其他服务": "More Services",
+  "SIM 卡服务": "SIM Services",
+  "全球流量卡": "Global Data SIM",
   "帮助中心": "Help Center",
   "使用教程": "Tutorials",
   "工单中心": "Support Tickets",
   "实用工具": "Utilities",
   "我的": "My Account",
   "账号充值": "Top Up Balance",
+  "账户充值": "Top Up Balance",
   "订单查询": "Order Lookup",
   "推广中心": "Affiliates",
   "个人中心": "Profile",
@@ -61,6 +67,16 @@ const CORE_EXACT_EN_MAP: Record<string, string> = {
   // High-frequency Home, Catalog & Common Controls
   "精选商品分类": "Featured Categories",
   "热门分类": "Popular Categories",
+  "免登极速下单": "Guest Checkout",
+  "选择类目直达实时现货列表，库存与售价以商品详情页为准": "Pick a category for live stock & real-time pricing",
+  "点击任意子分类直接进入对应商品列表": "Tap any subcategory to browse live products",
+  "跨分类一站式检索 · 有库存与预约发货置顶，暂无库存自动沉底": "Search across all categories · In-stock & pre-order items first",
+  "登录后查看充值记录": "Sign in to view top-up history",
+  "请填写必要的订单备注。": "Enter any required order note.",
+  "375 小屏": "375 S",
+  "390 标屏": "390 M",
+  "430 大屏": "430 L",
+  "1366 笔记本": "1366 Laptop",
   "一站式数字商品服务": "One-Stop Digital Goods Store",
   "精选海外资源，支持即时履约与自助查单": "Curated global digital goods with instant delivery & self-service lookup",
   "查看全部": "View All",
@@ -122,7 +138,7 @@ const CORE_EXACT_EN_MAP: Record<string, string> = {
 
   // Common Actions & Statuses
   "搜索": "Search",
-  "搜索商品、SKU、规格或分类": "Search products, SKU, specs or category...",
+  "搜索商品、SKU、规格或分类": "Search products or SKUs",
   "搜索商品名称、关键词...": "Search products or keywords...",
   "商品加载中...": "Loading products...",
   "仅看有货": "In Stock Only",
@@ -136,12 +152,20 @@ const CORE_EXACT_EN_MAP: Record<string, string> = {
   "热销商品优先展示": "Best-selling products first",
   "低价商品优先展示": "Lowest price first",
   "高价商品优先展示": "Highest price first",
+  "库存充裕": "In Stock",
   "库存充足": "In Stock",
   "库存紧张": "Low Stock",
   "暂无库存": "Out of Stock",
+  "预约发货": "Pre-Order",
   "已售罄": "Sold Out",
+  "销量": "Sold",
   "自动发货": "Auto Delivery",
   "人工发货": "Manual Delivery",
+  "物流发货": "Physical Shipping",
+  "下单48小时内物流发货": "Ships within 48h",
+  "24小时内": "within 24h",
+  "拿到账号第一时间检查账号": "Inspect your account immediately upon delivery",
+  "严禁用于违法犯罪活动": "Strictly prohibited for illegal activities",
   "立即购买": "Buy Now",
   "查看详情": "View Details",
   "全部": "All",
@@ -414,11 +438,12 @@ const PHRASE_EN_PAIRS: ReadonlyArray<[string, string]> = [
   ["按需定制 · 下单联系客服", "Custom Order · Contact Support"],
   ["按需定制 · 24小时内人工交付", "Custom Order · 24h Manual Delivery"],
   ["独享定制 · 24小时内人工交付", "Dedicated Custom · 24h Manual Delivery"],
-  ["国际 SIM 卡（不含 SIM 卡服务）", "Global SIM Cards (excl. SIM services)"],
-  ["数字 / 社媒账号", "Digital & Social"],
-  ["礼品卡 / 充值卡", "Gift & Top-up Cards"],
-  ["国际 SIM 卡", "Global SIM Cards"],
-  ["AI 会员充值", "AI Subscriptions"],
+  ["国际 SIM 卡（不含 SIM 卡服务）", "Global SIMs (excl. SIM services)"],
+  ["数字 / 社媒账号", "Digital IDs"],
+  ["礼品卡 / 充值卡", "Gift Cards"],
+  ["国际 SIM 卡", "Global SIMs"],
+  ["AI 会员充值", "AI Plans"],
+  ["其他服务", "More Services"],
   ["账号充值", "Top Up Balance"],
   ["全部商品", "All Products"],
   ["订单查询", "Order Lookup"],
@@ -447,9 +472,12 @@ const PHRASE_EN_PAIRS: ReadonlyArray<[string, string]> = [
   ["人工发货", "Manual Delivery"],
   ["下单联系客服", "Contact Support"],
   ["按需定制", "Custom"],
+  ["库存充裕", "In Stock"],
   ["库存充足", "In Stock"],
   ["库存紧张", "Low Stock"],
   ["暂无库存", "Out of Stock"],
+  ["预约发货", "Pre-Order"],
+  ["物流发货", "Physical Shipping"],
   ["全新邮箱", "Fresh Mail"],
   ["长效使用", "Long-Term"],
   ["使用网页登录", "Web Login"],
@@ -503,16 +531,14 @@ const PHRASE_EN_PAIRS: ReadonlyArray<[string, string]> = [
   ["邀请码：", "Invite Code: "],
   ["面额", "Face Value"],
   ["个月", " Months"],
-  ["年", " Year"],
-  ["单", " orders"],
-  ["人", " users"],
-  ["笔", ""],
 ];
 
 const CJK_REGEX = /[\u4e00-\u9fff]/;
-const TRANSLATABLE_ATTRS = ["placeholder", "title", "aria-label"] as const;
+const TRANSLATABLE_ATTRS = ["placeholder", "title", "aria-label", "alt"] as const;
 
 const mergedEnMap: Record<string, string> = { ...CORE_EXACT_EN_MAP };
+const activeDynamicPatterns: DynamicPatternRule[] = [...DYNAMIC_EN_PATTERNS];
+const activePhrasePairs: Array<[string, string]> = [...PHRASE_EN_PAIRS];
 let extendedDictionariesLoaded = false;
 let extendedDictionariesPromise: Promise<void> | null = null;
 
@@ -533,6 +559,20 @@ export function registerEnglishDictionary(entries: Record<string, string>) {
   Object.assign(mergedEnMap, entries);
 }
 
+export function registerDynamicPatterns(rules: ReadonlyArray<DynamicPatternRule>) {
+  activeDynamicPatterns.push(...rules);
+}
+
+export function registerPhrasePairs(pairs: ReadonlyArray<[string, string]>) {
+  const existingKeys = new Set(activePhrasePairs.map(([zh]) => zh));
+  for (const pair of pairs) {
+    if (!pair[0] || pair[0].length < 2 || existingKeys.has(pair[0])) continue;
+    existingKeys.add(pair[0]);
+    activePhrasePairs.push(pair);
+  }
+  activePhrasePairs.sort((a, b) => b[0].length - a[0].length);
+}
+
 export async function loadExtendedEnglishDictionaries(): Promise<void> {
   if (extendedDictionariesLoaded) return;
   if (!extendedDictionariesPromise) {
@@ -541,12 +581,16 @@ export async function loadExtendedEnglishDictionaries(): Promise<void> {
       import("./dictionaries/checkout-payment"),
       import("./dictionaries/account-promo"),
       import("./dictionaries/tools-tutorials"),
+      import("./dictionaries/catalog-products"),
     ])
-      .then(([coreUi, checkoutPayment, accountPromo, toolsTutorials]) => {
+      .then(([coreUi, checkoutPayment, accountPromo, toolsTutorials, catalogProducts]) => {
         registerEnglishDictionary(coreUi.CORE_UI_EN_MAP);
         registerEnglishDictionary(checkoutPayment.CHECKOUT_PAYMENT_EN_MAP);
         registerEnglishDictionary(accountPromo.ACCOUNT_PROMO_EN_MAP);
         registerEnglishDictionary(toolsTutorials.TOOLS_TUTORIALS_EN_MAP);
+        registerEnglishDictionary(catalogProducts.CATALOG_EXACT_EN_MAP);
+        registerDynamicPatterns(catalogProducts.CATALOG_DYNAMIC_PATTERNS);
+        registerPhrasePairs(catalogProducts.CATALOG_PHRASE_PAIRS);
         extendedDictionariesLoaded = true;
       })
       .catch(() => {
@@ -565,18 +609,18 @@ function translateSingleSegment(original: string): string {
     return original.replace(trimmed, exact);
   }
 
-  // Dynamic regex rules (counts, trust-tier caps, countdowns, alerts)
-  for (const rule of DYNAMIC_EN_PATTERNS) {
+  // Dynamic regex rules (counts, trust-tier caps, countdowns, alerts, catalog templates)
+  for (const rule of activeDynamicPatterns) {
     const match = trimmed.match(rule.pattern);
     if (match) {
       return original.replace(trimmed, rule.replace(match, translateSingleSegment));
     }
   }
 
-  // Phrase-level fallback replacement
+  // Phrase-level fallback replacement (multi-char safe phrases only, longest-first)
   let result = original;
   let replaced = false;
-  for (const [zh, en] of PHRASE_EN_PAIRS) {
+  for (const [zh, en] of activePhrasePairs) {
     if (result.includes(zh)) {
       result = result.split(zh).join(en);
       replaced = true;
@@ -584,10 +628,20 @@ function translateSingleSegment(original: string): string {
   }
   if (replaced && !CJK_REGEX.test(result)) {
     result = result
+      .replace(/(\+\d+)([A-Za-z])/g, "$1 $2")
+      .replace(/([a-z])(Apple\s*ID|Gmail|Outlook|Facebook|Instagram|Threads|Telegram|Twitter|TikTok|Discord|Steam|LinkedIn|YouTube|WhatsApp|First-Time|Aged|Fresh|Ready|Dedicated)/g, "$1 $2")
       .replace(/：/g, ": ")
       .replace(/，/g, ", ")
       .replace(/。/g, ".")
       .replace(/、/g, ", ")
+      .replace(/（/g, " (")
+      .replace(/）/g, ")")
+      .replace(/【/g, "[")
+      .replace(/】/g, "]")
+      .replace(/[｜丨]/g, " | ")
+      .replace(/,([A-Za-z])/g, ", $1")
+      .replace(/\(\s+/g, "(")
+      .replace(/\s+\)/g, ")")
       .replace(/\s{2,}/g, " ");
   }
   return result;
@@ -607,7 +661,7 @@ export function translateStorefrontText(original: string, locale: StorefrontLoca
   if (exact) {
     return original.replace(trimmed, exact);
   }
-  for (const rule of DYNAMIC_EN_PATTERNS) {
+  for (const rule of activeDynamicPatterns) {
     const match = trimmed.match(rule.pattern);
     if (match) {
       return original.replace(trimmed, rule.replace(match, translateSingleSegment));
@@ -657,7 +711,7 @@ function applyLocaleToDocumentTitle(locale: StorefrontLocale) {
     lastTranslatedDocumentTitle = null;
     return;
   }
-  if (originalDocumentTitle === null || (current !== lastTranslatedDocumentTitle && CJK_REGEX.test(current))) {
+  if (originalDocumentTitle === null || current !== lastTranslatedDocumentTitle) {
     originalDocumentTitle = current;
   }
   const baseTitle = originalDocumentTitle ?? current;
@@ -670,7 +724,7 @@ function applyLocaleToDocumentTitle(locale: StorefrontLocale) {
 
 function applyLocaleToAttributes(root: Node, locale: StorefrontLocale) {
   if (!(root instanceof Element || root instanceof Document)) return;
-  const elements = root.querySelectorAll("[placeholder],[title],[aria-label]");
+  const elements = root.querySelectorAll("[placeholder],[title],[aria-label],[alt]");
   elements.forEach((el) => {
     if (el.closest("[data-no-translate='true'],[data-admin-ui='true']")) return;
     let saved = originalAttrsByEl.get(el);
@@ -693,7 +747,7 @@ function applyLocaleToAttributes(root: Node, locale: StorefrontLocale) {
         delete lastTranslated[attr];
         continue;
       }
-      if (saved[attr] === undefined || (current !== lastTranslated[attr] && CJK_REGEX.test(current))) {
+      if (saved[attr] === undefined || current !== lastTranslated[attr]) {
         saved[attr] = current;
       }
       const next = translateStorefrontText(saved[attr], locale);
@@ -725,7 +779,7 @@ function applyLocaleToRoot(root: Node, locale: StorefrontLocale) {
         } else {
           const prevTranslated = lastTranslatedByNode.get(node);
           let base = originalTextByNode.get(node);
-          if (base === undefined || (current !== prevTranslated && CJK_REGEX.test(current))) {
+          if (base === undefined || current !== prevTranslated) {
             base = current;
             originalTextByNode.set(node, base);
           }
@@ -828,7 +882,7 @@ export function applyStorefrontLocale(locale: StorefrontLocale) {
       subtree: true,
       characterData: true,
       attributes: true,
-      attributeFilter: ["placeholder", "title", "aria-label"],
+      attributeFilter: ["placeholder", "title", "aria-label", "alt"],
     });
 
     const titleEl = document.querySelector("title");

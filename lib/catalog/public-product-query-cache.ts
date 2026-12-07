@@ -113,16 +113,49 @@ export async function prefetchPublicProductPage(query: CatalogProductQuery) {
   finally { backgroundInFlight -= 1; }
 }
 
-export function prefetchDefaultPublicProductPage(href: string, rows: PublicCategory[], background = false) {
-  const cleanHref = String(href ?? "").split(/[?#]/)[0];
+function resolveDefaultRouteTarget(href: string, rows: PublicCategory[]) {
+  const [rawPath, rawQuery = ""] = String(href ?? "").split("#")[0].split("?");
+  const cleanHref = rawPath || "";
   const dynamicSlug = parseDynamicCategorySlugFromHref(cleanHref);
   const productCategory = categoryToRoute.get(cleanHref) ?? (dynamicSlug ? `category/${dynamicSlug}` : undefined);
-  if (!productCategory || (background && (!mayBackgroundPrefetch() || backgroundInFlight >= 2))) return Promise.resolve(false);
+  if (!productCategory) return null;
   const primary = findVisibleStorefrontPrimaryCategory(cleanHref, rows);
-  if (!primary) return Promise.resolve(false);
-  const first = getChildCategories(rows, primary.id)[0];
-  const selected = first ?? primary;
-  const query = { primaryCategoryId: primary.id, secondaryCategoryId: first?.id ?? "", keyword: "", page: 1, pageSize: 500 };
+  if (!primary) return null;
+  const children = getChildCategories(rows, primary.id);
+  const params = new URLSearchParams(rawQuery);
+  const queryKey = cleanHref === "/products/sim-cards" || cleanHref === "/products/sms-code" ? "country" : "category";
+  const requestedSlug = (params.get(queryKey) ?? params.get("category") ?? params.get("country") ?? "").trim().toLowerCase();
+  const matchedChild = requestedSlug
+    ? children.find(
+        (child) =>
+          child.slug.trim().toLowerCase() === requestedSlug ||
+          child.id === requestedSlug ||
+          child.name.trim().toLowerCase() === requestedSlug
+      )
+    : undefined;
+  const targetChild = matchedChild ?? children[0];
+  const selected = targetChild ?? primary;
+  const query: CatalogProductQuery = {
+    primaryCategoryId: primary.id,
+    secondaryCategoryId: targetChild?.id ?? "",
+    keyword: "",
+    page: 1,
+    pageSize: 500,
+  };
+  return { cleanHref, productCategory, selected, query };
+}
+
+export function peekDefaultPublicProductPage(href: string, rows: PublicCategory[] | null | undefined) {
+  if (!rows) return undefined;
+  const target = resolveDefaultRouteTarget(href, rows);
+  if (!target) return undefined;
+  return peekPublicProductPage(target.query);
+}
+
+export function prefetchDefaultPublicProductPage(href: string, rows: PublicCategory[], background = false) {
+  const target = resolveDefaultRouteTarget(href, rows);
+  if (!target || (background && (!mayBackgroundPrefetch() || backgroundInFlight >= 2))) return Promise.resolve(false);
+  const { cleanHref, productCategory, selected, query } = target;
   const key = publicProductQueryKey(query);
   const entry = entries.get(key);
   if (background) backgroundInFlight += 1;
