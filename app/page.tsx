@@ -16,6 +16,7 @@ import {
   Gift,
   Globe2,
   KeyRound,
+  Layers,
   LayoutGrid,
   MessageCircle,
   PackageCheck,
@@ -665,7 +666,12 @@ export default function HomePage() {
   const router = useRouter();
   const { isMobile, mobilePreview } = useMobileStorefront();
   const [isXlDesktop, setIsXlDesktop] = useState(true);
-  const { visibleHrefs: visibleCategoryHrefs, confirmed: categoriesConfirmed, rows: categoryRows } = useVisibleStorefrontCategoryHrefs();
+  const {
+    visibleHrefs: visibleCategoryHrefs,
+    primaryCategories: visiblePrimaryCategories,
+    confirmed: categoriesConfirmed,
+    rows: categoryRows,
+  } = useVisibleStorefrontCategoryHrefs();
 
   const handleHomeLinkClick = useCallback(
     (event: MouseEvent<HTMLAnchorElement>, href: string) => {
@@ -691,34 +697,55 @@ export default function HomePage() {
     return () => window.removeEventListener("resize", syncXl);
   }, []);
 
-  const visibleCategoryCards = sortStorefrontCategoryItems(
-    categoryCards
-      .filter((item) => !isCatalogCategoryHref(item.href) || !categoriesConfirmed || visibleCategoryHrefs.has(item.href))
-      .map((item) => {
-        if (categoryRows && isCatalogCategoryHref(item.href)) {
-          const primary = findVisibleStorefrontPrimaryCategory(item.href, categoryRows);
-          if (primary) {
-            const normalizedTitle = primary.name
-              ? primary.name
-                  .replace(/国际\s*sim\s*卡|国际电话卡/gi, "国际 SIM 卡")
-                  .replace(/数字\s*\/\s*社媒账号/g, "数字 / 社媒账号")
-                  .replace(/礼品卡\s*\/\s*充值卡/g, "礼品卡 / 充值卡")
-              : item.title;
-            const activeChildren = getChildCategories(categoryRows, primary.id);
-            if (item.href === "/products/ai-membership" && activeChildren.length > 0) {
-              const activeNames = activeChildren.slice(0, 4).map((child) => child.name);
-              return {
-                ...item,
-                title: normalizedTitle,
-                tags: activeNames,
-                desc: `${activeNames.join("/")}等订阅`,
-              };
-            }
-            return { ...item, title: normalizedTitle };
+  const baseVisibleCategoryCards = categoryCards
+    .filter((item) => !isCatalogCategoryHref(item.href) || !categoriesConfirmed || visibleCategoryHrefs.has(item.href))
+    .map((item) => {
+      if (categoryRows && isCatalogCategoryHref(item.href)) {
+        const primary = findVisibleStorefrontPrimaryCategory(item.href, categoryRows);
+        if (primary) {
+          const normalizedTitle = primary.name
+            ? primary.name
+                .replace(/国际\s*sim\s*卡|国际电话卡/gi, "国际 SIM 卡")
+                .replace(/数字\s*\/\s*社媒账号/g, "数字 / 社媒账号")
+                .replace(/礼品卡\s*\/\s*充值卡/g, "礼品卡 / 充值卡")
+            : item.title;
+          const activeChildren = getChildCategories(categoryRows, primary.id);
+          if (item.href === "/products/ai-membership" && activeChildren.length > 0) {
+            const activeNames = activeChildren.slice(0, 4).map((child) => child.name);
+            return {
+              ...item,
+              title: normalizedTitle,
+              tags: activeNames,
+              desc: `${activeNames.join("/")}等订阅`,
+            };
           }
+          return { ...item, title: normalizedTitle };
         }
-        return item;
-      }),
+      }
+      return item;
+    });
+  const existingHomeCardHrefs = new Set(baseVisibleCategoryCards.map((item) => item.href));
+  const dynamicHomeCategoryCards = categoryRows
+    ? visiblePrimaryCategories
+        .filter((entry) => !entry.isBuiltIn && !existingHomeCardHrefs.has(entry.href))
+        .map((entry) => {
+          const activeChildren = getChildCategories(categoryRows, entry.category.id);
+          const childNames = activeChildren.slice(0, 3).map((child) => child.name);
+          return {
+            title: entry.label,
+            desc:
+              entry.category.description?.trim() ||
+              (childNames.length > 0 ? `${childNames.join(" / ")}等精选商品` : "精选专项数字商品与直达服务"),
+            href: entry.href,
+            icon: Layers,
+            active: false,
+            badge: "精选服务",
+            tags: childNames.length > 0 ? childNames : ["直达专区", "现货直发"],
+          };
+        })
+    : [];
+  const visibleCategoryCards = sortStorefrontCategoryItems(
+    [...baseVisibleCategoryCards, ...dynamicHomeCategoryCards],
     categoryRows
   );
   const visibleHotLinks = hotLinks
@@ -779,32 +806,44 @@ export default function HomePage() {
       }>;
     }> = [];
 
-    for (const card of sortStorefrontCategoryItems(categoryCards, categoryRows)) {
-      if (!isCatalogCategoryHref(card.href) || !visibleCategoryHrefs.has(card.href)) continue;
+    const seenPrimaryIds = new Set<string>();
+    const appendPrimaryTreeEntry = (card: { href: string; title: string; icon: LucideIcon }) => {
+      if (!isCatalogCategoryHref(card.href) || !visibleCategoryHrefs.has(card.href)) return;
       const primary = findVisibleStorefrontPrimaryCategory(card.href, categoryRows);
-      if (!primary) continue;
+      if (!primary || seenPrimaryIds.has(primary.id)) return;
+      seenPrimaryIds.add(primary.id);
       const visuals = fallbackCategoriesByPath[card.href] ?? [];
       const queryKey = card.href === "/products/sim-cards" ? "country" : "category";
       const children = getChildCategories(categoryRows, primary.id);
-      if (children.length === 0) continue;
 
-      const subItems = children.map((child) => {
-        const normalizedSlug = normalizeText(child.slug);
-        const normalizedName = normalizeText(child.name);
-        const visual = visuals.find((v) => {
-          const aliases = [v.slug, v.name, ...(v.aliases ?? [])].map(normalizeText);
-          return aliases.some(
-            (alias) => alias === normalizedSlug || normalizedName.includes(alias) || alias.includes(normalizedName)
-          );
-        });
-        return {
-          id: child.id,
-          name: child.name,
-          targetUrl: `${card.href}?${queryKey}=${encodeURIComponent(child.slug)}`,
-          image: visual?.image,
-          code: card.href === "/products/sim-cards" ? simRegionCode(child.slug, child.name) : undefined,
-        };
-      });
+      const subItems =
+        children.length > 0
+          ? children.map((child) => {
+              const normalizedSlug = normalizeText(child.slug);
+              const normalizedName = normalizeText(child.name);
+              const visual = visuals.find((v) => {
+                const aliases = [v.slug, v.name, ...(v.aliases ?? [])].map(normalizeText);
+                return aliases.some(
+                  (alias) => alias === normalizedSlug || normalizedName.includes(alias) || alias.includes(normalizedName)
+                );
+              });
+              return {
+                id: child.id,
+                name: child.name,
+                targetUrl: `${card.href}?${queryKey}=${encodeURIComponent(child.slug)}`,
+                image: visual?.image,
+                code: card.href === "/products/sim-cards" ? simRegionCode(child.slug, child.name) : undefined,
+              };
+            })
+          : [
+              {
+                id: primary.id,
+                name: primary.name || card.title,
+                targetUrl: card.href,
+                image: undefined,
+                code: undefined,
+              },
+            ];
 
       tree.push({
         path: card.href,
@@ -813,10 +852,24 @@ export default function HomePage() {
         icon: card.icon,
         items: subItems,
       });
+    };
+
+    for (const card of sortStorefrontCategoryItems(categoryCards, categoryRows)) {
+      appendPrimaryTreeEntry(card);
     }
+    for (const card of visibleCategoryCards) {
+      appendPrimaryTreeEntry(card);
+    }
+    tree.sort((a, b) => {
+      const catA = categoryRows.find((c) => c.id === a.primaryId);
+      const catB = categoryRows.find((c) => c.id === b.primaryId);
+      const orderA = Number.isFinite(Number(catA?.sort_order)) ? Number(catA?.sort_order) : Number.MAX_SAFE_INTEGER;
+      const orderB = Number.isFinite(Number(catB?.sort_order)) ? Number(catB?.sort_order) : Number.MAX_SAFE_INTEGER;
+      return orderA - orderB;
+    });
 
     return tree;
-  }, [categoryRows, visibleCategoryHrefs]);
+  }, [categoryRows, visibleCategoryCards, visibleCategoryHrefs]);
 
   const mobileSecondaryItems = useMemo(() => {
     return mobileCategoryTree.flatMap((cat) => cat.items);

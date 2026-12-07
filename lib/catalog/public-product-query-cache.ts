@@ -1,7 +1,10 @@
 "use client";
 
 import { getChildCategories, searchPublicCatalogProducts, type CatalogProductQuery, type CatalogProductResult, type PublicCategory } from "@/lib/supabase/public-catalog";
-import { findVisibleStorefrontPrimaryCategory } from "@/lib/catalog/visible-storefront-category-routes";
+import {
+  findVisibleStorefrontPrimaryCategory,
+  parseDynamicCategorySlugFromHref,
+} from "@/lib/catalog/visible-storefront-category-routes";
 import { buildPublicProductCountKey, rememberPublicProductCount } from "@/lib/catalog/public-product-count-cache";
 import { rememberPublicProductPreview, clearPublicProductPreviews } from "@/lib/catalog/public-product-preview";
 
@@ -111,9 +114,11 @@ export async function prefetchPublicProductPage(query: CatalogProductQuery) {
 }
 
 export function prefetchDefaultPublicProductPage(href: string, rows: PublicCategory[], background = false) {
-  const productCategory = categoryToRoute.get(href);
+  const cleanHref = String(href ?? "").split(/[?#]/)[0];
+  const dynamicSlug = parseDynamicCategorySlugFromHref(cleanHref);
+  const productCategory = categoryToRoute.get(cleanHref) ?? (dynamicSlug ? `category/${dynamicSlug}` : undefined);
   if (!productCategory || (background && (!mayBackgroundPrefetch() || backgroundInFlight >= 2))) return Promise.resolve(false);
-  const primary = findVisibleStorefrontPrimaryCategory(href, rows);
+  const primary = findVisibleStorefrontPrimaryCategory(cleanHref, rows);
   if (!primary) return Promise.resolve(false);
   const first = getChildCategories(rows, primary.id)[0];
   const selected = first ?? primary;
@@ -130,7 +135,7 @@ export function prefetchDefaultPublicProductPage(href: string, rows: PublicCateg
     // Count hints use the exact same filters and route identity as the page.
     rememberPublicProductCount(
       buildPublicProductCountKey(productCategory, selected.id, "", "", 1, 500),
-      href,
+      cleanHref,
       selected.id,
       result.products.length
     );

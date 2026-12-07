@@ -2,6 +2,10 @@ import { authorizeKuajingZyStorefrontOrder } from "@/lib/providers/kuajingzy/sto
 import { verifySupplierOrderFulfillmentReadiness } from "@/lib/providers/core/supplier-order-preflight";
 import { NextResponse } from "next/server";
 import { authorizeBitrefillStorefrontOrder } from "@/lib/providers/bitrefill/production-server";
+import {
+  BITREFILL_MAX_ORDER_QUANTITY,
+  isBitrefillMetadata,
+} from "@/lib/providers/bitrefill/daily-spend-cap.mjs";
 import { freezeBitrefillOrderBinding } from "@/lib/providers/bitrefill/live-fulfillment";
 
 import { checkOrderProductAvailability } from "@/lib/catalog/order-product-visibility.mjs";
@@ -548,6 +552,20 @@ export async function POST(request: Request) {
           { status: 400 }
         );
       }
+    }
+
+    const isBitrefillOrder =
+      isBitrefillMetadata(skuMetaRec, productSlugLower) ||
+      isBitrefillMetadata(productMetaRec, productSlugLower) ||
+      isBitrefillMetadata(bindingRec);
+    if (isBitrefillOrder && quantity > BITREFILL_MAX_ORDER_QUANTITY) {
+      return NextResponse.json(
+        {
+          error: `该商品单笔最多支持购买 ${BITREFILL_MAX_ORDER_QUANTITY} 张，请调整购买数量`,
+          code: "BITREFILL_QUANTITY_EXCEEDED",
+        },
+        { status: 400 }
+      );
     }
 
     const normalizedCouponCode = normalizeCouponCode(body.coupon_code ?? body.couponCode);

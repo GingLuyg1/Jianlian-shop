@@ -87,6 +87,8 @@ const iconMap = {
 
 export type SupabaseMallContentProps = PublicCatalogConfig & {
   queryParam?: string;
+  routeBasePath?: string;
+  countRouteKey?: string;
   fallbackTitle: string;
   fallbackCategories: StorefrontFallbackCategory[];
   hideSales?: boolean;
@@ -221,8 +223,12 @@ function SupabaseMallContentInner({
   primarySlugs,
   productCategory,
   queryParam = "category",
+  routeBasePath,
+  countRouteKey,
   hideSales = false,
 }: SupabaseMallContentProps) {
+  const effectiveRouteBasePath = routeBasePath || `/products/${productCategory}`;
+  const effectiveCountRouteKey = countRouteKey || productCategory;
   const pathname = usePathname();
   const router = useRouter();
   const pendingRoute = useSyncExternalStore(subscribeCatalogRoutePending, getCatalogRoutePending, getServerCatalogRoutePending);
@@ -294,7 +300,7 @@ function SupabaseMallContentInner({
         const initialPrimaryId = initialSelected.level === 1 ? initialSelected.id : initialSelected.parent_id ?? "";
         const initialSecondaryId = initialSelected.level === 2 ? initialSelected.id : "";
         const initialQueryKey = buildPublicProductCountKey(
-          productCategory,
+          effectiveCountRouteKey,
           initialSelected.id,
           initialSubcategory,
           initialFilters.search,
@@ -394,42 +400,16 @@ function SupabaseMallContentInner({
     return primary ? getChildCategories(rows, primary.id).map((category) => attachFallbackVisual(category)) : [];
   }, [attachFallbackVisual, categorySnapshot.rows, config]);
 
-  const allMobileSecondaryCategories = useMemo(() => {
-    const rows = categorySnapshot.rows;
-    if (!rows) return secondaryCategories;
-    const seen = new Set<string>();
-    const list: DisplayCategory[] = [];
-    for (const item of secondaryCategories) {
-      seen.add(item.id);
-      list.push(item);
-    }
-    for (const path of storefrontCategoryPaths) {
-      const primary = findVisibleStorefrontPrimaryCategory(path, rows);
-      if (!primary) continue;
-      const visuals = fallbackCategoriesByPath[path] ?? [];
-      const children = getChildCategories(rows, primary.id);
-      if (children.length > 0) {
-        for (const child of children) {
-          if (seen.has(child.id)) continue;
-          seen.add(child.id);
-          list.push(attachFallbackVisual(child, visuals));
-        }
-      } else if (!seen.has(primary.id)) {
-        seen.add(primary.id);
-        list.push(attachFallbackVisual(primary, visuals));
-      }
-    }
-    return list.length > 0 ? list : secondaryCategories;
-  }, [attachFallbackVisual, categorySnapshot.rows, secondaryCategories]);
-
-  const activeCategoryPool = isMobile
-    ? (secondaryCategories.length > 0 ? secondaryCategories : allMobileSecondaryCategories)
-    : secondaryCategories;
+  const isLoadingSecondaryCategories = !categorySnapshot.rows && categorySnapshot.status !== "error";
+  const activeCategoryPool = secondaryCategories;
+  const hideSecondaryRail =
+    !isLoadingSecondaryCategories &&
+    categorySnapshot.status !== "error" &&
+    !routePending &&
+    secondaryCategories.length === 0;
 
   // Avoid firing 14+ simultaneous category prefetches on mount; hover/focus
   // intent prefetch handles instant switching without saturating bandwidth.
-
-  const isLoadingSecondaryCategories = !categorySnapshot.rows && categorySnapshot.status !== "error";
   const pendingSecondaryCategories = useMemo(() => {
     if (!routePending?.target || !categorySnapshot.rows) return null;
     const targetPath = routePending.target.split("?")[0];
@@ -468,12 +448,17 @@ function SupabaseMallContentInner({
       params.delete("pageSize");
       // A secondary-category change is local to this page. Avoid competing RSC
       // navigations when the user selects several categories quickly.
-      window.history.replaceState(window.history.state, "", `/products/${productCategory}?${params.toString()}`);
+      const qs = params.toString();
+      window.history.replaceState(
+        window.history.state,
+        "",
+        qs ? `${effectiveRouteBasePath}?${qs}` : effectiveRouteBasePath
+      );
       // Next 13 does not synchronize useSearchParams after native History calls.
       // Commit filters locally as well, preserving the last-click request guard.
       setLocalParams(params);
     },
-    [productCategory, queryParam]
+    [effectiveRouteBasePath, queryParam]
   );
 
   useEffect(() => {
@@ -550,7 +535,7 @@ function SupabaseMallContentInner({
   }, [resolvedCategory, selectedCategoryId, selectedSubcategory]);
 
   const productQueryKey = buildPublicProductCountKey(
-    productCategory,
+    effectiveCountRouteKey,
     resolvedCategory?.id ?? "",
     effectiveSubcategory,
     filters.search,
@@ -722,7 +707,7 @@ function SupabaseMallContentInner({
       pageSize: CATALOG_PAGE_SIZE,
     };
     const nextProductKey = buildPublicProductCountKey(
-      productCategory,
+      effectiveCountRouteKey,
       category.id,
       resolvedInitialSub,
       "",
@@ -742,7 +727,7 @@ function SupabaseMallContentInner({
       setLoadedProductKey(nextProductKey);
       setCountReadyKey(nextProductKey);
       lastCommittedQueryRef.current = { key: nextProductKey, result: cached };
-      rememberPublicProductCount(nextProductKey, `/products/${productCategory}?${queryParam}=${category.slug}`, category.id, cached.products.length);
+      rememberPublicProductCount(nextProductKey, `${effectiveRouteBasePath}?${queryParam}=${category.slug}`, category.id, cached.products.length);
     } else {
       lastCommittedQueryRef.current = null;
       setIsLoadingProducts(true);
@@ -1006,41 +991,43 @@ function SupabaseMallContentInner({
 
   return (
     <PublicLayout mobileViewportLocked contentClassName={cn(mallContentClassName, isMobile && "!px-1.5 !pt-2 !pb-1 !overflow-hidden")}>
-      <CategoryContentBoundary>
-        <CategoryPanel
-          pageRoute={routePending?.target.split(/[?#]/)[0] ?? `/products/${productCategory}`}
-          skipMountEnterAnimation={handedOffFromCatalog}
-          categories={routePending ? (pendingSecondaryCategories ?? []) : activeCategoryPool}
-          disabled={isLoadingSecondaryCategories || Boolean(routePending && !pendingSecondaryCategories)}
-          error={categorySnapshot.status === "error"}
-          isLoading={isLoadingSecondaryCategories || Boolean(routePending && !pendingSecondaryCategories)}
-          isLoadingProducts={
-            Boolean(routePending) ||
-            isLoadingProducts ||
-            Boolean(resolvedCategory && loadedProductKey !== productQueryKey)
-          }
-          pendingDestination={Boolean(routePending && pendingSecondaryCategories)}
-          selectionReady={!routePending && (getPublicProductCount(productQueryKey) !== undefined || countReadyKey === productQueryKey || (!isLoadingProducts && loadedProductKey === productQueryKey)) && !productError}
-          selectedCategoryId={routePending ? (pendingSelectedCategoryId || pendingSecondaryCategories?.[0]?.id || "") : (resolvedCategory?.id ?? "")}
-          selectedSubcategory={effectiveSubcategory}
-          activeCategorySubcategories={availableSubcategories}
-          discoveredSubcategoriesByCategory={discoveredSubcategoriesByCategory}
-          onSelectCategory={routePending ? handlePendingCategorySelect : handleCategorySelect}
-          onSelectSubcategory={handleSubcategoryToggle}
-          onPrefetchCategory={(category) => {
-            void prefetchPublicProductPage({
-              primaryCategoryId: category.level === 1 ? category.id : category.parent_id ?? "",
-              secondaryCategoryId: category.level === 2 ? category.id : "",
-              subcategory: getDefaultSubcategoryForCategory(category),
-              keyword: "",
-              page: 1,
-              pageSize: CATALOG_PAGE_SIZE,
-            });
-          }}
-          onRetry={retryLoad}
-        />
+      <CategoryContentBoundary hideSecondaryRail={hideSecondaryRail}>
+        {!hideSecondaryRail ? (
+          <CategoryPanel
+            pageRoute={routePending?.target.split(/[?#]/)[0] ?? effectiveRouteBasePath}
+            skipMountEnterAnimation={handedOffFromCatalog}
+            categories={routePending ? (pendingSecondaryCategories ?? []) : activeCategoryPool}
+            disabled={isLoadingSecondaryCategories || Boolean(routePending && !pendingSecondaryCategories)}
+            error={categorySnapshot.status === "error"}
+            isLoading={isLoadingSecondaryCategories || Boolean(routePending && !pendingSecondaryCategories)}
+            isLoadingProducts={
+              Boolean(routePending) ||
+              isLoadingProducts ||
+              Boolean(resolvedCategory && loadedProductKey !== productQueryKey)
+            }
+            pendingDestination={Boolean(routePending && pendingSecondaryCategories)}
+            selectionReady={!routePending && (getPublicProductCount(productQueryKey) !== undefined || countReadyKey === productQueryKey || (!isLoadingProducts && loadedProductKey === productQueryKey)) && !productError}
+            selectedCategoryId={routePending ? (pendingSelectedCategoryId || pendingSecondaryCategories?.[0]?.id || "") : (resolvedCategory?.id ?? "")}
+            selectedSubcategory={effectiveSubcategory}
+            activeCategorySubcategories={availableSubcategories}
+            discoveredSubcategoriesByCategory={discoveredSubcategoriesByCategory}
+            onSelectCategory={routePending ? handlePendingCategorySelect : handleCategorySelect}
+            onSelectSubcategory={handleSubcategoryToggle}
+            onPrefetchCategory={(category) => {
+              void prefetchPublicProductPage({
+                primaryCategoryId: category.level === 1 ? category.id : category.parent_id ?? "",
+                secondaryCategoryId: category.level === 2 ? category.id : "",
+                subcategory: getDefaultSubcategoryForCategory(category),
+                keyword: "",
+                page: 1,
+                pageSize: CATALOG_PAGE_SIZE,
+              });
+            }}
+            onRetry={retryLoad}
+          />
+        ) : null}
         <ProductPanel
-          pageRoute={`/products/${productCategory}`}
+          pageRoute={effectiveRouteBasePath}
           activeCategory={resolvedCategory}
           selectedSubcategory={effectiveSubcategory}
           availableSubcategories={availableSubcategories}
@@ -1084,7 +1071,7 @@ function SupabaseMallContentInner({
       <LiquidGlassCheckoutModal
         productId={quickCheckoutProduct}
         returnTo={(() => {
-          if (typeof window === "undefined") return `/products/${productCategory}`;
+          if (typeof window === "undefined") return effectiveRouteBasePath;
           try {
             const url = new URL(window.location.href);
             url.searchParams.delete("p");
@@ -1092,7 +1079,7 @@ function SupabaseMallContentInner({
             const qs = url.searchParams.toString();
             return `${url.pathname}${qs ? `?${qs}` : ""}`;
           } catch {
-            return `/products/${productCategory}`;
+            return effectiveRouteBasePath;
           }
         })()}
         onClose={handleCloseQuickCheckout}

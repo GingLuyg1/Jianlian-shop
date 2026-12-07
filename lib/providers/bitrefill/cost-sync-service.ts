@@ -9,10 +9,12 @@ import {
 import { loadLatestRechargeDailyRate } from "@/lib/payments/recharge-rate-service";
 import {
   evaluateBitrefillDailySpendCap,
+  evaluateBitrefillDailyUnitCap,
   getBeijingDayStartIso,
+  parseBitrefillDailyLimitUnits,
   parseBitrefillDailyLimitUsd,
 } from "./daily-spend-cap.mjs";
-import { loadBitrefillSpentTodayUsd } from "./live-fulfillment";
+import { loadBitrefillDailyUsage } from "./live-fulfillment";
 import {
   formatBitrefillSingleAnomalyTelegramHtml,
   formatBitrefillSyncTelegramHtml,
@@ -96,6 +98,10 @@ export type BitrefillDailySpendStatus = {
   remainingUsd: number | null;
   utilizationPercent: number | null;
   limitReached: boolean;
+  dailyLimitUnits: number | null;
+  purchasedUnitsToday: number;
+  remainingUnits: number | null;
+  unitLimitReached: boolean;
 };
 
 export type BitrefillCostSyncReport = {
@@ -217,10 +223,15 @@ export async function syncBitrefillCostsAndRates(
 
   const dayStartIso = getBeijingDayStartIso();
   let dailyLimitUsd: number | null = null;
+  let dailyLimitUnits: number | null = null;
   let spentTodayUsd = 0;
+  let purchasedUnitsToday = 0;
   try {
     dailyLimitUsd = parseBitrefillDailyLimitUsd(env);
-    spentTodayUsd = await loadBitrefillSpentTodayUsd(service, dayStartIso);
+    dailyLimitUnits = parseBitrefillDailyLimitUnits(env);
+    const usage = await loadBitrefillDailyUsage(service, dayStartIso);
+    spentTodayUsd = usage.spentTodayUsd;
+    purchasedUnitsToday = usage.purchasedUnitsToday;
   } catch {
     // Keep non-blocking telemetry in sync report; live fulfillment remains fail-closed
   }
@@ -228,6 +239,11 @@ export async function syncBitrefillCostsAndRates(
     dailyLimitUsd,
     spentTodayUsd,
     orderUsdCost: 0,
+  });
+  const dailyUnitEval = evaluateBitrefillDailyUnitCap({
+    dailyLimitUnits,
+    purchasedUnitsToday,
+    orderUnits: 0,
   });
   const dailySpendCap: BitrefillDailySpendStatus = {
     resetTimezone: "Asia/Shanghai (UTC+8 00:00)",
@@ -241,6 +257,11 @@ export async function syncBitrefillCostsAndRates(
         : null,
     limitReached:
       dailyLimitUsd !== null && dailyCapEval.spentTodayUsd >= dailyLimitUsd,
+    dailyLimitUnits,
+    purchasedUnitsToday: dailyUnitEval.purchasedUnitsToday,
+    remainingUnits: dailyUnitEval.remainingUnits,
+    unitLimitReached:
+      dailyLimitUnits !== null && dailyUnitEval.purchasedUnitsToday >= dailyLimitUnits,
   };
 
   const envFallbackRaw = Number(env.BITREFILL_USD_CNY_RATE ?? env.CNY_USDT_FIXED_RATE ?? 7.0);

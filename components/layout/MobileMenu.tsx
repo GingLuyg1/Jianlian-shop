@@ -15,6 +15,7 @@ import {
   CreditCard,
   Gift,
   KeyRound,
+  Layers,
   LayoutGrid,
   Sparkles,
   Wallet,
@@ -31,6 +32,7 @@ import { useMobileStorefront } from "@/hooks/use-mobile-storefront";
 import { fallbackCategoriesByPath, simRegionCode } from "@/lib/catalog/storefront-category-visuals";
 import {
   findVisibleStorefrontPrimaryCategory,
+  formatStorefrontCategoryNavLabel,
   sortStorefrontCategoryItems,
 } from "@/lib/catalog/visible-storefront-category-routes";
 import { isCatalogCategoryHref, useVisibleStorefrontCategoryHrefs } from "@/hooks/use-visible-storefront-categories";
@@ -90,24 +92,29 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
     getServerCatalogRoutePending
   );
   const pendingCategoryHref = pendingRoute?.source === pathname ? pendingRoute.target : "";
-  const { visibleHrefs, confirmed, status, rows } = useVisibleStorefrontCategoryHrefs();
+  const { visibleHrefs, primaryCategories, confirmed, status, rows } = useVisibleStorefrontCategoryHrefs();
 
-  const visibleMenuItems = sortStorefrontCategoryItems(
-    menuItems
-      .filter((item) => !isCatalogCategoryHref(item.href) || !confirmed || visibleHrefs.has(item.href))
-      .map((item) => {
-        if (rows && isCatalogCategoryHref(item.href)) {
-          const primary = findVisibleStorefrontPrimaryCategory(item.href, rows);
-          if (primary?.name) {
-            const normalizedLabel = primary.name
-              .replace(/国际\s*sim\s*卡|国际电话卡/gi, "国际 SIM 卡")
-              .replace(/数字\s*\/\s*社媒账号/g, "数字 / 社媒账号")
-              .replace(/礼品卡\s*\/\s*充值卡/g, "礼品卡 / 充值卡");
-            return { ...item, label: normalizedLabel };
-          }
+  const baseMenuItems = menuItems
+    .filter((item) => !isCatalogCategoryHref(item.href) || !confirmed || visibleHrefs.has(item.href))
+    .map((item) => {
+      if (rows && isCatalogCategoryHref(item.href)) {
+        const primary = findVisibleStorefrontPrimaryCategory(item.href, rows);
+        if (primary?.name) {
+          return { ...item, label: formatStorefrontCategoryNavLabel(primary.name) };
         }
-        return item;
-      }),
+      }
+      return item;
+    });
+  const existingHrefs = new Set(baseMenuItems.map((item) => item.href));
+  const dynamicPrimaryItems = primaryCategories
+    .filter((entry) => !entry.isBuiltIn && !existingHrefs.has(entry.href))
+    .map((entry) => ({
+      label: entry.label,
+      href: entry.href,
+      icon: Layers,
+    }));
+  const visibleMenuItems = sortStorefrontCategoryItems(
+    [...baseMenuItems, ...dynamicPrimaryItems],
     rows
   );
 
@@ -132,15 +139,13 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
       Array<{ id: string; name: string; slug: string; image?: string; code?: string }>
     >();
     if (!rows) return map;
-    for (const item of menuItems) {
-      if (!isCatalogCategoryHref(item.href)) continue;
-      const primary = findVisibleStorefrontPrimaryCategory(item.href, rows);
-      if (!primary) continue;
+    for (const entry of primaryCategories) {
+      const primary = entry.category;
       const children = getChildCategories(rows, primary.id);
       if (children.length === 0) continue;
-      const visuals = fallbackCategoriesByPath[item.href] ?? [];
+      const visuals = fallbackCategoriesByPath[entry.href] ?? [];
       map.set(
-        item.href,
+        entry.href,
         children.map((child) => {
           const normalizedSlug = normalizeText(child.slug);
           const normalizedName = normalizeText(child.name);
@@ -155,13 +160,13 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
             name: child.name,
             slug: child.slug,
             image: visual?.image,
-            code: item.href === "/products/sim-cards" ? simRegionCode(child.slug, child.name) : undefined,
+            code: entry.href === "/products/sim-cards" ? simRegionCode(child.slug, child.name) : undefined,
           };
         })
       );
     }
     return map;
-  }, [rows]);
+  }, [primaryCategories, rows]);
 
   const expandedSecondaries = expandedPrimaryHref ? secondaryByPrimaryHref.get(expandedPrimaryHref) ?? [] : [];
   const expandedPrimaryLabel = visibleMenuItems.find((item) => item.href === expandedPrimaryHref)?.label ?? "全部分类";

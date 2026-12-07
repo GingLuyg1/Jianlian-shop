@@ -12,6 +12,7 @@ import {
   HelpCircle,
   Home,
   KeyRound,
+  Layers,
   LayoutGrid,
   MessageCircle,
   Share2,
@@ -26,6 +27,7 @@ import { useMobileStorefront } from "@/hooks/use-mobile-storefront";
 import { isCatalogCategoryHref, useVisibleStorefrontCategoryHrefs } from "@/hooks/use-visible-storefront-categories";
 import {
   findVisibleStorefrontPrimaryCategory,
+  formatStorefrontCategoryNavLabel,
   sortStorefrontCategoryItems,
 } from "@/lib/catalog/visible-storefront-category-routes";
 import { refreshPublicCategories } from "@/lib/catalog/public-category-snapshot";
@@ -67,7 +69,7 @@ export default function PublicSidebar({ onSupportOpen, mobileNavigationUntilLg =
   const pathname = usePathname();
   const router = useRouter();
   const { isMobile } = useMobileStorefront();
-  const { visibleHrefs, confirmed, status, rows } = useVisibleStorefrontCategoryHrefs();
+  const { visibleHrefs, primaryCategories, confirmed, status, rows } = useVisibleStorefrontCategoryHrefs();
   const pendingCatalogRoute = useSyncExternalStore(subscribeCatalogRoutePending, getCatalogRoutePending, getServerCatalogRoutePending);
   const [clickedHref, setClickedHref] = useState<string>("");
 
@@ -90,23 +92,25 @@ export default function PublicSidebar({ onSupportOpen, mobileNavigationUntilLg =
     if (idle === undefined) run();
     return () => { if (idle !== undefined) window.cancelIdleCallback(idle); };
   }, [pathname, rows]);
-function formatCategoryNavLabel(rawName: string) {
-  return rawName
-    .replace(/国际\s*sim\s*卡|国际电话卡/gi, "国际 SIM 卡")
-    .replace(/数字\s*\/\s*社媒账号/g, "数字 / 社媒账号")
-    .replace(/礼品卡\s*\/\s*充值卡/g, "礼品卡 / 充值卡");
-}
-
+  const baseMenuItems = menuItems
+    .filter((item) => !isCatalogCategoryHref(item.href) || !confirmed || visibleHrefs.has(item.href))
+    .map((item) => {
+      if (rows && isCatalogCategoryHref(item.href)) {
+        const primary = findVisibleStorefrontPrimaryCategory(item.href, rows);
+        if (primary?.name) return { ...item, label: formatStorefrontCategoryNavLabel(primary.name) };
+      }
+      return item;
+    });
+  const existingHrefs = new Set(baseMenuItems.map((item) => item.href));
+  const dynamicPrimaryItems = primaryCategories
+    .filter((entry) => !entry.isBuiltIn && !existingHrefs.has(entry.href))
+    .map((entry) => ({
+      label: entry.label,
+      href: entry.href,
+      icon: Layers,
+    }));
   const visibleMenuItems = sortStorefrontCategoryItems(
-    menuItems
-      .filter((item) => !isCatalogCategoryHref(item.href) || !confirmed || visibleHrefs.has(item.href))
-      .map((item) => {
-        if (rows && isCatalogCategoryHref(item.href)) {
-          const primary = findVisibleStorefrontPrimaryCategory(item.href, rows);
-          if (primary?.name) return { ...item, label: formatCategoryNavLabel(primary.name) };
-        }
-        return item;
-      }),
+    [...baseMenuItems, ...dynamicPrimaryItems],
     rows
   );
   const navigationGroups = [

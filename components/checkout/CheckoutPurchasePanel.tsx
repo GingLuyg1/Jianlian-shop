@@ -91,6 +91,7 @@ export function CheckoutPurchasePanel({
     selectedSku,
     hasSku,
     isMuseBoostOrder,
+    isBitrefillOrder,
     maxOrderQuantity,
     applyQuantityChange,
     isShippingProduct,
@@ -377,6 +378,11 @@ export function CheckoutPurchasePanel({
               <div className="mb-1.5 flex items-center justify-between text-[11px] text-slate-500">
                 <span>支持点击数字手动输入件数</span>
                 <span className="font-medium text-orange-600">单笔上限 30 件</span>
+              </div>
+            ) : isBitrefillOrder ? (
+              <div className="mb-1.5 flex items-center justify-between text-[11px] text-slate-500">
+                <span>支持点击数字手动输入张数</span>
+                <span className="font-medium text-orange-600">单笔限购 15 张</span>
               </div>
             ) : null}
             <div data-testid="checkout-submit-controls" className="grid grid-cols-[110px_minmax(0,1fr)] items-center gap-2">

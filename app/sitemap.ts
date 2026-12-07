@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 
 import { listSeoCategories, listSeoProductSitemapEntries, SITE_URL } from "@/lib/seo";
+import { resolveBuiltInStorefrontCategoryHref } from "@/lib/catalog/visible-storefront-category-routes";
 
 export const dynamic = "force-dynamic";
 
@@ -68,6 +69,25 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }));
 
   const seenUrls = new Set(routes.map((r) => r.url));
+
+  for (const category of categories) {
+    if (category.level !== 1 || !activeCategoryIds.has(category.id) || !category.slug) continue;
+    const builtInHref = resolveBuiltInStorefrontCategoryHref({
+      level: 1,
+      slug: category.slug,
+      name: category.name ?? "",
+    });
+    if (builtInHref) continue;
+    const url = `${SITE_URL}/products/category/${encodeURIComponent(category.slug)}`;
+    if (seenUrls.has(url)) continue;
+    seenUrls.add(url);
+    routes.push({
+      url,
+      lastModified: latestProductDate,
+      changeFrequency: "weekly",
+      priority: 0.8,
+    });
+  }
 
   for (const product of products) {
     if (

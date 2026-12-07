@@ -15,6 +15,10 @@ import { formatPromptMessageLines } from "@/lib/ui/format-prompt-lines.mjs";
 import { fetchCurrentLegalDocuments } from "@/lib/legal/client-legal-cache";
 import { isMuseInviteBoostProduct } from "@/lib/products/detail-matchers";
 import {
+  BITREFILL_MAX_ORDER_QUANTITY,
+  isBitrefillMetadata,
+} from "@/lib/providers/bitrefill/daily-spend-cap.mjs";
+import {
   isOnlineCnyOverLimit,
   isOnlineFiatChannel,
 } from "@/lib/payments/online-payment-policy.mjs";
@@ -602,11 +606,39 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
   );
 
   const isMuseBoostOrder = isMuseInviteBoostProduct(product);
+  const rawMaxOrderLimit = Number(
+    (selectedDatabaseSkuRow?.metadata as Record<string, unknown> | null | undefined)?.max_order_quantity ??
+      (productRow?.metadata as Record<string, unknown> | null | undefined)?.max_order_quantity ??
+      (product?.metadata as Record<string, unknown> | null | undefined)?.max_order_quantity ??
+      0
+  );
+  const isBitrefillOrder =
+    !isMuseBoostOrder &&
+    (isBitrefillMetadata(
+      selectedDatabaseSkuRow?.metadata as Record<string, unknown> | null | undefined,
+      product?.slug ?? productRow?.slug
+    ) ||
+      isBitrefillMetadata(
+        productRow?.metadata as Record<string, unknown> | null | undefined,
+        product?.slug ?? productRow?.slug
+      ) ||
+      isBitrefillMetadata(
+        product?.metadata as Record<string, unknown> | null | undefined,
+        product?.slug ?? productRow?.slug
+      ) ||
+      (Number.isInteger(rawMaxOrderLimit) && rawMaxOrderLimit === BITREFILL_MAX_ORDER_QUANTITY));
+  const productQuantityCap = isMuseBoostOrder
+    ? 30
+    : isBitrefillOrder
+      ? BITREFILL_MAX_ORDER_QUANTITY
+      : Number.isInteger(rawMaxOrderLimit) && rawMaxOrderLimit > 0
+        ? rawMaxOrderLimit
+        : 999;
   const maxOrderQuantity = Math.max(
     1,
     Math.min(
       isPreorderItem ? Math.max(effectiveStock, 99) : Math.max(effectiveStock || 1, 1),
-      isMuseBoostOrder ? 30 : 999
+      productQuantityCap
     )
   );
 
@@ -623,6 +655,8 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
       const safeInt = Number.isFinite(nextVal) ? Math.floor(nextVal) : 1;
       if (notifyCap && isMuseBoostOrder && safeInt > 30) {
         toast.warning("Muse 自动助力单笔上限 30 件\n已自动调整为 30 件");
+      } else if (notifyCap && isBitrefillOrder && safeInt > BITREFILL_MAX_ORDER_QUANTITY) {
+        toast.warning(`该商品单笔最多购买 ${BITREFILL_MAX_ORDER_QUANTITY} 张\n已自动调整为 ${BITREFILL_MAX_ORDER_QUANTITY} 张`);
       } else if (notifyCap && safeInt > maxOrderQuantity) {
         toast.warning(`当前最多可购买 ${maxOrderQuantity} 件`);
       }
@@ -630,7 +664,7 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
       setQuantity(clamped);
       setQuantityDraft(String(clamped));
     },
-    [isMuseBoostOrder, maxOrderQuantity]
+    [isBitrefillOrder, isMuseBoostOrder, maxOrderQuantity]
   );
   const requiredAgreementDocs = REQUIRED_AGREEMENT_TYPES.map((type) => legalDocuments.find((doc) => doc.document_type === type));
   const agreementsReady = requiredAgreementDocs.every(Boolean);
@@ -1238,6 +1272,7 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
     rawEffectiveDeliveryType,
     unitPrice,
     isMuseBoostOrder,
+    isBitrefillOrder,
     maxOrderQuantity,
     applyQuantityChange,
     isAutomaticDelivery,

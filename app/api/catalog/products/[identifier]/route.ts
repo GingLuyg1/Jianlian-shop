@@ -9,6 +9,10 @@ import {
   buildEffectiveCategoryVisibility,
   isProductEffectivelyVisible,
 } from "@/lib/catalog/effective-category-visibility.mjs";
+import {
+  BITREFILL_MAX_ORDER_QUANTITY,
+  isBitrefillMetadata,
+} from "@/lib/providers/bitrefill/daily-spend-cap.mjs";
 
 const PRODUCT_SELECT =
   "id,category_id,name,slug,short_description,description,image_url,price,original_price,stock,has_skus,delivery_type,status,sort_order,created_at,updated_at";
@@ -197,14 +201,29 @@ export async function GET(
             .select("metadata")
             .eq("id", product.id)
             .maybeSingle(),
+          service
+            .from("product_skus")
+            .select("id,metadata")
+            .eq("product_id", product.id),
         ]).catch(() => null)
       : Promise.resolve(null);
 
     const [skuResult, enrichment] = await Promise.all([skuReadPromise, enrichmentPromise]);
 
+    let skuError: string | null = null;
+    let skus: ReturnType<typeof normalizePublicSku>[] = [];
+
+    const { data: skuData, error: rawSkuError } = skuResult;
+
+    if (rawSkuError && !isOptionalSkuSchemaError(rawSkuError)) {
+      skuError = "SKU query failed";
+    } else if (!rawSkuError) {
+      skus = ((skuData ?? []) as Array<Record<string, unknown>>).map(normalizePublicSku);
+    }
+
     if (enrichment) {
       try {
-        const [salesRes, { data: metaRow }] = enrichment;
+        const [salesRes, { data: metaRow }, { data: skuMetaRows }] = enrichment;
         const meta = metaRow?.metadata && typeof metaRow.metadata === "object" && !Array.isArray(metaRow.metadata)
           ? (metaRow.metadata as Record<string, unknown>)
           : null;
@@ -222,25 +241,45 @@ export async function GET(
                 return computed;
               })();
         product.sales_count = boost + paidQty;
-        if (deliveryMode) {
-          product.metadata = {
-            ...(product.metadata ?? {}),
-            delivery_mode: deliveryMode,
-          };
+        const productIsBitrefill = isBitrefillMetadata(meta, product.slug);
+        const bitrefillSkuIds = new Set<string>();
+        for (const row of skuMetaRows ?? []) {
+          const skuId = typeof row.id === "string" ? row.id : "";
+          const skuMeta =
+            row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata)
+              ? (row.metadata as Record<string, unknown>)
+              : null;
+          if (skuId && (productIsBitrefill || isBitrefillMetadata(skuMeta))) {
+            bitrefillSkuIds.add(skuId);
+          }
+        }
+        const anyBitrefillSku = productIsBitrefill || bitrefillSkuIds.size > 0;
+        const nextPublicProductMeta: Record<string, unknown> = { ...(product.metadata ?? {}) };
+        if (deliveryMode) nextPublicProductMeta.delivery_mode = deliveryMode;
+        if (anyBitrefillSku) {
+          nextPublicProductMeta.max_order_quantity = BITREFILL_MAX_ORDER_QUANTITY;
+          nextPublicProductMeta.order_quantity_unit = "张";
+        }
+        if (Object.keys(nextPublicProductMeta).length > 0) {
+          product.metadata = nextPublicProductMeta;
+        }
+        if (bitrefillSkuIds.size > 0 && skus.length > 0) {
+          skus = skus.map((sku) =>
+            bitrefillSkuIds.has(sku.id)
+              ? {
+                  ...sku,
+                  metadata: {
+                    ...(sku.metadata ?? {}),
+                    max_order_quantity: BITREFILL_MAX_ORDER_QUANTITY,
+                    order_quantity_unit: "张",
+                  },
+                }
+              : sku
+          );
         }
       } catch {
-        // Best-effort sales enrichment
+        // Best-effort sales & safe limit enrichment
       }
-    }
-    let skuError: string | null = null;
-    let skus: ReturnType<typeof normalizePublicSku>[] = [];
-
-    const { data: skuData, error: rawSkuError } = skuResult;
-
-    if (rawSkuError && !isOptionalSkuSchemaError(rawSkuError)) {
-      skuError = "SKU query failed";
-    } else if (!rawSkuError) {
-      skus = ((skuData ?? []) as Array<Record<string, unknown>>).map(normalizePublicSku);
     }
 
     return NextResponse.json(
