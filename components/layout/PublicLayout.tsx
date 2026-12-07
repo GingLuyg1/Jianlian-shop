@@ -15,6 +15,7 @@ import MobileMenu from "./MobileMenu";
 import MobileTopBarAuth from "./MobileTopBarAuth";
 import PublicSidebar from "./PublicSidebar";
 import PublicTopInfoBar, { InlineMobileAnnouncementPill } from "./PublicTopInfoBar";
+import StorefrontLocaleToggle from "@/components/i18n/StorefrontLocaleToggle";
 import RouteLoadingIndicator from "./RouteLoadingIndicator";
 import StorefrontCeramicReliefBg from "./StorefrontCeramicReliefBg";
 import { OPEN_PUBLIC_SUPPORT_EVENT, openLiveChat } from "@/lib/support/open-public-support";
@@ -242,6 +243,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
               <span>{previewWidth ? `${previewWidth}px` : "全宽"}</span>
             </button>
           ) : null}
+          <StorefrontLocaleToggle variant="mobile" />
           <MobileTopBarAuth />
         </div>
       </div>

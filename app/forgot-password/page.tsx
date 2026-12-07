@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, Loader2, Mail } from "lucide-react";
 
 import TurnstileWidget from "@/components/security/TurnstileWidget";
+import StorefrontLocaleToggle from "@/components/i18n/StorefrontLocaleToggle";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -121,12 +122,15 @@ export default function ForgotPasswordPage() {
   return (
     <main className="min-h-screen bg-[#fff4e7] px-4 py-8">
       <div className="mx-auto max-w-md">
-        <Button variant="ghost" asChild className="mb-4">
-          <Link href="/login">
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            返回登录
-          </Link>
-        </Button>
+        <div className="mb-4 flex items-center justify-between gap-2">
+          <Button variant="ghost" asChild>
+            <Link href="/login">
+              <ArrowLeft className="mr-2 h-4 w-4" />
+              返回登录
+            </Link>
+          </Button>
+          <StorefrontLocaleToggle variant="auth" />
+        </div>
         <Card className="rounded-2xl">
           <CardHeader>
             <CardTitle>忘记密码</CardTitle>

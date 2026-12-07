@@ -6,7 +6,6 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   ChevronDown,
   CreditCard,
-  Globe,
   LogIn,
   LogOut,
   Megaphone,
@@ -15,12 +14,8 @@ import type { User } from "@supabase/supabase-js";
 
 import { accountNavigation } from "@/components/account/account-navigation";
 import { usePublicAuthProfile } from "@/components/auth/AuthProfileProvider";
+import StorefrontLocaleToggle from "@/components/i18n/StorefrontLocaleToggle";
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
-import {
-  applyStorefrontLocale,
-  getSavedStorefrontLocale,
-  type StorefrontLocale,
-} from "@/lib/i18n/storefront-translator";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -137,21 +132,11 @@ export default function PublicTopInfoBar({
   const [announcementDelay, setAnnouncementDelay] = useState(() =>
     topBarHydrated ? getAnnouncementAnimationDelay() : 0
   );
-  const [locale, setLocale] = useState<StorefrontLocale>(() =>
-    topBarHydrated ? getSavedStorefrontLocale() : "zh-CN"
-  );
 
   useEffect(() => {
     topBarHydrated = true;
     setAnnouncementDelay(getAnnouncementAnimationDelay());
-    setLocale(getSavedStorefrontLocale());
   }, []);
-
-  const handleToggleLocale = () => {
-    const next: StorefrontLocale = locale === "zh-CN" ? "en" : "zh-CN";
-    setLocale(next);
-    applyStorefrontLocale(next);
-  };
 
   if (isMobile && hideMobileAnnouncement) {
     return null;
@@ -220,20 +205,10 @@ export default function PublicTopInfoBar({
           <div className="hidden sm:block" aria-hidden="true" />
         )}
 
-        <button
-          type="button"
-          onClick={handleToggleLocale}
-          data-no-translate="true"
-          aria-label={locale === "zh-CN" ? "Switch to English" : "切换为简体中文"}
-          title={locale === "zh-CN" ? "点击切换为 English" : "Click to switch to 简体中文"}
-          className={cn(
-            "hidden h-8 shrink-0 items-center justify-center gap-1.5 rounded-full border border-orange-100/90 bg-white/[0.45] px-3 text-[12px] font-semibold text-slate-700 shadow-sm shadow-orange-100/60 transition-all hover:border-orange-200 hover:bg-orange-50/70 hover:text-primary sm:inline-flex sm:h-9 sm:px-3.5 sm:text-[12.5px]",
-            isMobile && "!hidden"
-          )}
-        >
-          <Globe className="h-3.5 w-3.5 shrink-0 text-orange-500" />
-          <span className="whitespace-nowrap">{locale === "zh-CN" ? "中文" : "EN"}</span>
-        </button>
+        <StorefrontLocaleToggle
+          variant="topbar"
+          className={cn("hidden sm:inline-flex", isMobile && "!hidden")}
+        />
 
         <div className={cn("hidden h-8 min-w-0 items-center justify-start gap-1.5 justify-self-start rounded-full border border-orange-100/90 bg-white/[0.45] px-3 shadow-sm shadow-orange-100/60 sm:flex sm:h-9 sm:min-w-[132px] sm:justify-center sm:justify-self-center sm:px-3.5 xl:w-[142px]", isMobile && "!hidden")}>
           <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-orange-100 text-primary sm:h-6 sm:w-6">

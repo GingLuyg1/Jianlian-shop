@@ -47,6 +47,7 @@ import {
 import { startStorefrontPageExit } from "@/lib/motion/storefront-page-transition";
 import { getChildCategories, normalizeText } from "@/lib/supabase/public-catalog";
 import HoverMarqueeText from "@/components/ui/HoverMarqueeText";
+import StorefrontLocaleToggle from "@/components/i18n/StorefrontLocaleToggle";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -380,7 +381,8 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
             )}
           </nav>
 
-          <div className="border-t border-orange-100/90 bg-white/80 p-2.5 pb-[max(10px,env(safe-area-inset-bottom))] backdrop-blur-xs">
+          <div className="space-y-2 border-t border-orange-100/90 bg-white/80 p-2.5 pb-[max(10px,env(safe-area-inset-bottom))] backdrop-blur-xs">
+            <StorefrontLocaleToggle variant="drawer" />
             <button
               type="button"
               onClick={() => {
