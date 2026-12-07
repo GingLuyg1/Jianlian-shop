@@ -17,6 +17,10 @@ import {
   formatBitrefillSingleAnomalyTelegramHtml,
   formatBitrefillSyncTelegramHtml,
 } from "./telegram-report-formatter.mjs";
+import {
+  ceilRateToTenth,
+  fetchBinanceC2cUsdtCnyBuyRate,
+} from "./binance-c2c-rate.mjs";
 
 const ALERT_COOLDOWN_MS = 30 * 60 * 1000;
 const SIM_SERVICE_CATEGORY_ID = "94319387-0291-4e58-b9fd-e25fbdfbfaf1";
@@ -239,17 +243,32 @@ export async function syncBitrefillCostsAndRates(
       dailyLimitUsd !== null && dailyCapEval.spentTodayUsd >= dailyLimitUsd,
   };
 
-  let usdCnyRate = Number(env.BITREFILL_USD_CNY_RATE ?? env.CNY_USDT_FIXED_RATE ?? 7.0);
-  let rateSource = "env_fallback";
+  const envFallbackRaw = Number(env.BITREFILL_USD_CNY_RATE ?? env.CNY_USDT_FIXED_RATE ?? 7.0);
+  let usdCnyRate = ceilRateToTenth(envFallbackRaw) ?? 7.0;
+  let rateSource = `env_fallback:raw=${Number.isFinite(envFallbackRaw) ? envFallbackRaw : 7.0}->ceil=${usdCnyRate.toFixed(1)}`;
+  let resolvedFromBinance = false;
+
   try {
-    const dailyRate = await loadLatestRechargeDailyRate(service);
-    const parsedMarket = Number(dailyRate?.market_rate ?? 0);
-    if (Number.isFinite(parsedMarket) && parsedMarket > 0) {
-      usdCnyRate = parsedMarket;
-      rateSource = `daily_rate:${dailyRate?.effective_date ?? "latest"}`;
-    }
+    const c2c = await fetchBinanceC2cUsdtCnyBuyRate({ timeoutMs: 8000 });
+    usdCnyRate = c2c.roundedRate;
+    rateSource = c2c.source;
+    resolvedFromBinance = true;
   } catch {
-    // Keep env fallback when daily rate table is unavailable
+    // Fallback to daily_rate table (still rounded up to 0.1) if Binance C2C is unreachable
+  }
+
+  if (!resolvedFromBinance) {
+    try {
+      const dailyRate = await loadLatestRechargeDailyRate(service);
+      const parsedMarket = Number(dailyRate?.market_rate ?? 0);
+      const ceiled = ceilRateToTenth(parsedMarket);
+      if (ceiled && ceiled > 0) {
+        usdCnyRate = ceiled;
+        rateSource = `daily_rate:${dailyRate?.effective_date ?? "latest"}:raw=${parsedMarket}->ceil=${ceiled.toFixed(1)}`;
+      }
+    } catch {
+      // Keep env fallback when daily rate table is unavailable
+    }
   }
   if (!Number.isFinite(usdCnyRate) || usdCnyRate <= 0) usdCnyRate = 7.0;
 
