@@ -21,6 +21,7 @@ import {
   ShieldCheck,
   Terminal,
   Webhook,
+  Zap,
 } from "lucide-react";
 import { useIsomorphicLayoutEffect } from "@/hooks/use-isomorphic-layout-effect";
 import { useSlidingIndicator } from "@/components/ui/use-sliding-indicator";
@@ -30,6 +31,7 @@ const BASE_URL = "https://www.jianlian.shop";
 
 const TOC_ITEMS = [
   { id: "getting-started", label: "快速开始" },
+  { id: "api-otp-proxy", label: "API 接码中转" },
   { id: "generic", label: "通用 API" },
   { id: "dujiao", label: "独角兽 (Dujiao-Next)" },
   { id: "acg", label: "异次元 (AcgFaka)" },
@@ -282,6 +284,14 @@ export default function ApiDocsClient() {
 
           <div className="flex items-center gap-2 sm:gap-3">
             <Link
+              href="/api-otp"
+              onClick={(event) => navigateWithPanelMorph(event, "/api-otp")}
+              className="hidden items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-orange-200 hover:bg-orange-50/60 hover:text-orange-700 active:scale-[0.98] sm:inline-flex"
+            >
+              <Zap className="h-3.5 w-3.5 text-orange-600" />
+              API 接码专区
+            </Link>
+            <Link
               href="/account/api"
               onClick={(event) => navigateWithPanelMorph(event, "/account/api")}
               className="inline-flex items-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs font-semibold text-orange-700 transition hover:bg-orange-100 active:scale-[0.98]"
@@ -324,6 +334,19 @@ export default function ApiDocsClient() {
               >
                 开始接入
                 <ArrowDown className="h-4 w-4" />
+              </a>
+              <a
+                href="#api-otp-proxy"
+                onClick={(event) => handleSelectSection(event, "api-otp-proxy")}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-xl border px-4 py-2.5 text-sm font-semibold transition active:scale-[0.98]",
+                  activeId === "api-otp-proxy"
+                    ? "border-orange-300 bg-orange-50/90 text-orange-700 shadow-2xs ring-1 ring-orange-200/80"
+                    : "border-orange-200 bg-orange-50/70 text-orange-700 hover:bg-orange-100/80"
+                )}
+              >
+                <Zap className="h-4 w-4" />
+                API 接码中转文档
               </a>
               <a
                 href="#endpoints"
@@ -606,6 +629,123 @@ export default function ApiDocsClient() {
                 );
               })}
             </div>
+          </section>
+
+          {/* API 邮箱接码中转接口 */}
+          <section
+            id="api-otp-proxy"
+            className="scroll-mt-24 space-y-5 rounded-3xl border border-orange-200/70 bg-white p-6 shadow-2xs sm:p-8"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-100 text-orange-600">
+                  <Zap className="h-4 w-4" />
+                </span>
+                <div>
+                  <h2 className="text-2xl font-bold text-slate-950">
+                    API 邮箱接码中转（免鉴权短码取码）
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    适用于在「API 接码专区」购买的原生 Gmail 邮箱，发货格式为{" "}
+                    <Pill>邮箱----https://www.jianlian.shop/api/otp/&#123;token&#125;</Pill>
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Link
+                  href="/api-otp"
+                  onClick={(event) => navigateWithPanelMorph(event, "/api-otp")}
+                  className="inline-flex items-center gap-1 rounded-xl border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs font-semibold text-orange-700 transition hover:bg-orange-100"
+                >
+                  前往选购接码邮箱
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </Link>
+                <Link
+                  href="/tools?tool=api-otp"
+                  onClick={(event) => navigateWithPanelMorph(event, "/tools?tool=api-otp")}
+                  className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:border-orange-200 hover:text-orange-700"
+                >
+                  在线批量取码工具
+                </Link>
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 text-xs leading-6 text-slate-600">
+                <div className="font-bold text-slate-900">1. 安全脱敏中转</div>
+                <p className="mt-1">
+                  每条邮箱分配独立 32 位高熵 <Pill>token</Pill>，支持公开直接 GET 轮询，永不暴露任何上游凭证或账密。
+                </p>
+              </div>
+              <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 text-xs leading-6 text-slate-600">
+                <div className="font-bold text-slate-900">2. 智能缓存与冷却</div>
+                <p className="mt-1">
+                  单条链接每 <Pill>2.5s</Pill> 最多向上游回源一次；已提取到验证码的记录由数据库直接毫秒级返回。
+                </p>
+              </div>
+              <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 text-xs leading-6 text-slate-600">
+                <div className="font-bold text-slate-900">3. 支持 JSON 与纯文本</div>
+                <p className="mt-1">
+                  默认返回标准 JSON；脚本快速接入可追加 <Pill>?format=text</Pill>，出码后直接返回纯验证码字符串。
+                </p>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto rounded-2xl border border-slate-200">
+              <table className="w-full min-w-[560px] border-collapse text-left text-xs">
+                <thead className="bg-slate-50 text-slate-600">
+                  <tr className="border-b border-slate-200">
+                    <th className="px-4 py-2.5 font-semibold">方法</th>
+                    <th className="px-4 py-2.5 font-semibold">接口路径</th>
+                    <th className="px-4 py-2.5 font-semibold">说明</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-slate-700">
+                  <tr>
+                    <td className="px-4 py-2.5"><MethodBadge method="GET" /></td>
+                    <td className="px-4 py-2.5 font-mono font-medium text-slate-900">/api/otp/&#123;token&#125;</td>
+                    <td className="px-4 py-2.5">返回完整 JSON（含 <Pill>status</Pill>、<Pill>code</Pill>、<Pill>email</Pill>、<Pill>serviceCode</Pill>）</td>
+                  </tr>
+                  <tr>
+                    <td className="px-4 py-2.5"><MethodBadge method="GET" /></td>
+                    <td className="px-4 py-2.5 font-mono font-medium text-slate-900">/api/otp/&#123;token&#125;?format=text</td>
+                    <td className="px-4 py-2.5">纯文本模式：已出码直接返回验证码（如 <Pill>332885</Pill>），等待中返回 <Pill>PENDING</Pill></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <CodeBlock
+              title="GET /api/otp/{token} · JSON 响应与 Python 自动化轮询示例"
+              lang="bash / python"
+              code={`# 1) 标准 JSON 模式
+curl -sS "${BASE_URL}/api/otp/your_32_char_public_token"
+# 响应示例：
+# {
+#   "ok": true,
+#   "status": "done",          // pending | done | expired
+#   "code": "332885",
+#   "email": "alex.chen8025@gmail.com",
+#   "serviceCode": "claude",
+#   "cached": true
+# }
+
+# 2) 纯文本模式（适合 RPA / 自动化脚本直接读取）
+curl -sS "${BASE_URL}/api/otp/your_32_char_public_token?format=text"
+# 输出：332885
+
+# 3) Python 轮询示例（建议每 3 秒查询一次）
+import time, requests
+url = "${BASE_URL}/api/otp/your_32_char_public_token"
+for _ in range(30):
+    res = requests.get(url, timeout=10).json()
+    if res.get("status") == "done" and res.get("code"):
+        print("OTP:", res["code"])
+        break
+    if res.get("status") == "expired":
+        break
+    time.sleep(3)`}
+            />
           </section>
 
           {/* 2. 通用 API */}

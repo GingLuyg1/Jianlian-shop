@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRight,
+  BookOpen,
   CheckCircle2,
   ClipboardCopy,
   Download,
@@ -15,15 +16,20 @@ import {
   Search,
   ShoppingCart,
   Sparkles,
-  Wallet,
   Wrench,
   Zap,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { usePublicAuthProfile } from "@/components/auth/AuthProfileProvider";
+import { PaymentMethodSelect } from "@/components/checkout/CheckoutPaymentMethodSelect";
+import { ORDER_ENABLED_PAYMENT_METHODS } from "@/components/checkout/checkout-helpers";
 import { Button } from "@/components/ui/button";
+import { useSlidingIndicator } from "@/components/ui/use-sliding-indicator";
+import { loadPublicRechargeChannels, peekPublicRechargeChannels } from "@/lib/catalog/public-recharge-channels";
 import { fetchCurrentLegalDocuments } from "@/lib/legal/client-legal-cache";
+import type { PaymentChannel } from "@/lib/payments/channel-types";
+import { getPaymentMethodOption, type PaymentMethodCode } from "@/lib/payments/payment-methods";
 import {
   FIVEMAIL_CATEGORIES,
   matchesFivemailSearch,
@@ -77,21 +83,7 @@ type ApiOtpOrderGroup = {
   mailboxes: ApiOtpMailbox[];
 };
 
-type PaymentOption = {
-  id: "balance" | "alipay" | "wechat_pay" | "usdt_bep20" | "usdt_trc20";
-  label: string;
-  shortNote: string;
-};
-
 const QUICK_QUANTITIES = [1, 5, 10, 20, 50, 100] as const;
-
-const PAYMENT_OPTIONS: PaymentOption[] = [
-  { id: "balance", label: "余额支付", shortNote: "免手续费" },
-  { id: "alipay", label: "支付宝", shortNote: "3%" },
-  { id: "wechat_pay", label: "微信支付", shortNote: "4.5%" },
-  { id: "usdt_bep20", label: "USDT-BEP20", shortNote: "0费率" },
-  { id: "usdt_trc20", label: "USDT-TRC20", shortNote: "0费率" },
-];
 
 const PREVIEW_SAMPLE_EMAILS = [
   "alex.chen8025@gmail.com",
@@ -148,7 +140,11 @@ export default function ApiOtpWorkspaceClient() {
   const [selectedCode, setSelectedCode] = useState("claude");
   const [quantity, setQuantity] = useState(10);
   const [separator, setSeparator] = useState<"----" | ":" | "|" | ",">("----");
-  const [paymentMethod, setPaymentMethod] = useState<PaymentOption["id"]>("balance");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodCode>("balance");
+  const [paymentChannels, setPaymentChannels] = useState<PaymentChannel[]>(() => peekPublicRechargeChannels() ?? []);
+  const [paymentDropdownOpen, setPaymentDropdownOpen] = useState(false);
+  const paymentDropdownRef = useRef<HTMLDivElement>(null);
+  const userPickedPaymentRef = useRef(false);
   const [contactEmail, setContactEmail] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -169,6 +165,55 @@ export default function ApiOtpWorkspaceClient() {
       setContactEmail(user.email);
     }
   }, [contactEmail, user?.email]);
+
+  useEffect(() => {
+    let active = true;
+    const loadChannels = () =>
+      void loadPublicRechargeChannels()
+        .then((channels) => {
+          if (active) setPaymentChannels(channels);
+        })
+        .catch(() => {
+          if (active) setPaymentChannels([]);
+        });
+    loadChannels();
+    const revalidate = () => {
+      if (document.visibilityState === "visible") loadChannels();
+    };
+    window.addEventListener("focus", revalidate);
+    document.addEventListener("visibilitychange", revalidate);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", revalidate);
+      document.removeEventListener("visibilitychange", revalidate);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!paymentDropdownOpen) return;
+    const handleOutside = (event: MouseEvent) => {
+      if (paymentDropdownRef.current && !paymentDropdownRef.current.contains(event.target as Node)) {
+        setPaymentDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, [paymentDropdownOpen]);
+
+  useEffect(() => {
+    if (userPickedPaymentRef.current) return;
+    if (!user && paymentMethod === "balance") {
+      const firstOnline = (["alipay", "wechat_pay", "usdt_bep20", "usdt_trc20"] as PaymentMethodCode[]).find((code) => {
+        const option = getPaymentMethodOption(code);
+        return Boolean(
+          option &&
+            ORDER_ENABLED_PAYMENT_METHODS.has(code) &&
+            paymentChannels.some((ch) => option.channelCodes.includes(ch.code) && ch.enabled)
+        );
+      });
+      setPaymentMethod(firstOnline ?? "alipay");
+    }
+  }, [paymentChannels, paymentMethod, user]);
 
   // Load catalog
   useEffect(() => {
@@ -259,10 +304,29 @@ export default function ApiOtpWorkspaceClient() {
     );
   }, [catalog, filteredCatalog, selectedCode]);
 
-  const estimatedTotalCny = useMemo(() => {
-    if (!selectedService) return "0.00";
-    return (selectedService.sellPriceCny * quantity).toFixed(2);
+  const estimatedTotalNum = useMemo(() => {
+    if (!selectedService) return 0;
+    return Number((selectedService.sellPriceCny * quantity).toFixed(2));
   }, [quantity, selectedService]);
+
+  const estimatedTotalCny = useMemo(() => estimatedTotalNum.toFixed(2), [estimatedTotalNum]);
+
+  const availableBalance = useMemo(() => {
+    if (!user) return null;
+    const numeric = Number(balance ?? 0);
+    return Number.isFinite(numeric) ? numeric : 0;
+  }, [balance, user]);
+
+  const balanceInsufficient = useMemo(() => {
+    if (availableBalance === null) return false;
+    return availableBalance + 1e-6 < estimatedTotalNum;
+  }, [availableBalance, estimatedTotalNum]);
+
+  const {
+    containerRef: tabSwitcherRef,
+    setItemRef: setTabItemRef,
+    indicator: tabIndicator,
+  } = useSlidingIndicator<"buy" | "workbench">(activeTab, [ordersTotals.pending]);
 
   const selectedOrder = useMemo(() => {
     return orders.find((o) => o.orderNo === selectedOrderNo) ?? orders[0] ?? null;
@@ -394,39 +458,69 @@ export default function ApiOtpWorkspaceClient() {
 
   const dualTabSegment = (
     <div
+      ref={tabSwitcherRef}
+      role="tablist"
+      aria-label="API 接码工作区切换"
       data-testid="api-otp-tab-switcher"
-      className="inline-flex shrink-0 items-center rounded-2xl border border-orange-200/80 bg-[#f6ece2]/90 p-1 shadow-inner"
+      className="relative inline-flex shrink-0 items-center rounded-2xl border border-orange-200/80 bg-[#f6ece2]/90 p-1 shadow-inner"
     >
+      {tabIndicator.visible ? (
+        <span
+          aria-hidden="true"
+          data-testid="api-otp-tab-indicator"
+          className={cn(
+            "pointer-events-none absolute top-1 bottom-1 rounded-xl border border-[#f2d6bc]/90 bg-gradient-to-b from-white via-[#fffdfa] to-[#fff7f0] shadow-[0_3px_10px_-3px_rgba(161,92,42,0.18),inset_0_1px_0_#fff]",
+            tabIndicator.animated &&
+              "transition-[left,width,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+          )}
+          style={{
+            left: `${tabIndicator.left}px`,
+            width: `${tabIndicator.width}px`,
+          }}
+        />
+      ) : null}
       <button
+        ref={setTabItemRef("buy")}
         type="button"
+        role="tab"
+        aria-selected={activeTab === "buy"}
         data-testid="api-otp-tab-buy"
         onClick={() => setActiveTab("buy")}
         className={cn(
-          "inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-bold transition-all sm:text-[13px]",
-          activeTab === "buy"
-            ? "bg-white text-slate-950 shadow-xs"
-            : "text-slate-600 hover:text-slate-900"
+          "relative z-10 inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-bold transition-colors duration-200 sm:text-[13px]",
+          activeTab === "buy" ? "text-slate-950" : "text-slate-600 hover:text-slate-900"
         )}
       >
-        <ShoppingCart className="h-3.5 w-3.5 text-primary" />
-        1. 选购 API 邮箱
+        <ShoppingCart
+          className={cn(
+            "h-3.5 w-3.5 transition-colors duration-200",
+            activeTab === "buy" ? "text-primary" : "text-slate-500"
+          )}
+        />
+        选购 API 邮箱
       </button>
       <button
+        ref={setTabItemRef("workbench")}
         type="button"
+        role="tab"
+        aria-selected={activeTab === "workbench"}
         data-testid="api-otp-tab-workbench"
         onClick={() => {
           setActiveTab("workbench");
           void loadOrders({ silent: true });
         }}
         className={cn(
-          "inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-bold transition-all sm:text-[13px]",
-          activeTab === "workbench"
-            ? "bg-white text-slate-950 shadow-xs"
-            : "text-slate-600 hover:text-slate-900"
+          "relative z-10 inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-bold transition-colors duration-200 sm:text-[13px]",
+          activeTab === "workbench" ? "text-slate-950" : "text-slate-600 hover:text-slate-900"
         )}
       >
-        <Zap className="h-3.5 w-3.5 text-primary" />
-        2. 批量接码工作台
+        <Zap
+          className={cn(
+            "h-3.5 w-3.5 transition-colors duration-200",
+            activeTab === "workbench" ? "text-primary" : "text-slate-500"
+          )}
+        />
+        批量接码工作台
         {ordersTotals.pending > 0 ? (
           <span className="rounded-full bg-orange-100 px-1.5 py-0.2 text-[10px] font-extrabold text-[#c2410c]">
             {ordersTotals.pending}
@@ -437,21 +531,27 @@ export default function ApiOtpWorkspaceClient() {
   );
 
   return (
-    <div data-testid="api-otp-workspace" className="flex w-full flex-col gap-3">
-      {activeTab === "buy" ? (
-        <>
-          {/* 顶部瘦身融合 Hero 横幅：左侧徽章+标题，右侧清爽双 Tab 切换 */}
-          <section
-            className={cn(
-              glass.surface,
-              "flex flex-col justify-between gap-3 rounded-2xl px-4 py-3.5 sm:px-5 lg:flex-row lg:items-center"
-            )}
-          >
+    <div
+      data-testid="api-otp-workspace"
+      className="flex min-h-0 w-full flex-1 flex-col gap-3.5"
+    >
+      {/* 共享稳定顶栏：切换 Tab 时右侧滑块节点不卸载，保持丝滑平移过渡 */}
+      <section
+        className={cn(
+          glass.surface,
+          "flex shrink-0 flex-col gap-3 rounded-2xl px-4 py-3.5 sm:px-5"
+        )}
+      >
+        <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
+          {activeTab === "buy" ? (
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 rounded-full border border-orange-200/90 bg-orange-50 px-2.5 py-0.5 text-[11px] font-bold text-[#c2410c]">
+                <span
+                  data-testid="api-otp-live-count-badge"
+                  className="inline-flex items-center gap-1 rounded-full border border-orange-200/90 bg-orange-50 px-2.5 py-0.5 text-[11px] font-bold text-[#c2410c]"
+                >
                   <Zap className="h-3 w-3" />
-                  134+ 原生 Gmail 接码
+                  {catalog.length > 0 ? `${catalog.length} 项原生 Gmail 接码` : "实时原生 Gmail 接码"}
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200/90 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
                   自动并发出号 · 秒级直达
@@ -459,26 +559,103 @@ export default function ApiOtpWorkspaceClient() {
                 <span className="inline-flex items-center gap-1 rounded-full border border-sky-200/90 bg-sky-50 px-2.5 py-0.5 text-[11px] font-bold text-sky-700">
                   发货格式：邮箱----API（独立安全中转）
                 </span>
+                <Link
+                  href="/api-docs#api-otp-proxy"
+                  className="inline-flex items-center gap-1 rounded-full border border-slate-200/90 bg-white/85 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 transition hover:border-orange-200 hover:bg-orange-50/70 hover:text-primary"
+                >
+                  <BookOpen className="h-3 w-3" />
+                  API 文档
+                </Link>
               </div>
               <div className="mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <h1 className="text-xl font-black tracking-tight text-slate-950 sm:text-2xl">
                   API 邮箱接码专区
                 </h1>
                 <p className="text-xs text-slate-600 sm:text-[13px]">
-                  支持中英文及行业黑话秒搜，支付后服务端并发分配原生 Gmail 与简联独立脱敏中转链接。
+                  支持多平台快速检索，支付后服务端并发分配原生 Gmail 与简联独立安全中转链接。
                 </p>
               </div>
             </div>
-            {dualTabSegment}
-          </section>
+          ) : (
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-lg font-black text-slate-950 sm:text-xl">
+                  API 接码专属订单查询
+                </h1>
+                <span className="rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-bold text-sky-700">
+                  独立于普通商城订单
+                </span>
+                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                  已出码 {ordersTotals.done} / {ordersTotals.mailboxes}
+                </span>
+                {ordersTotals.pending > 0 ? (
+                  <span className="rounded-full border border-orange-200 bg-orange-50 px-2.5 py-0.5 text-[11px] font-bold text-[#c2410c]">
+                    待取码 {ordersTotals.pending} 个
+                  </span>
+                ) : null}
+                <Link
+                  href="/api-docs#api-otp-proxy"
+                  className="inline-flex items-center gap-1 rounded-full border border-slate-200/90 bg-white/85 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 transition hover:border-orange-200 hover:bg-orange-50/70 hover:text-primary"
+                >
+                  <BookOpen className="h-3 w-3" />
+                  API 文档
+                </Link>
+              </div>
+              <p className="mt-1 text-xs text-slate-600">
+                支持按 <strong>订单号 / 查单邮箱 / 任意 Gmail 地址 / 验证码</strong> 精准检索，并在订单内直接并发轮询取码与导出。
+              </p>
+            </div>
+          )}
+          {dualTabSegment}
+        </div>
 
-          {/* 主工作区：严格左右等高 items-stretch（左侧搜索+列表内滚 / 右侧下单台贴底齐平） */}
-          <div className="grid grid-cols-1 items-stretch gap-3.5 lg:h-[calc(100dvh-216px)] lg:min-h-[550px] lg:grid-cols-[minmax(0,1.42fr)_minmax(360px,1fr)]">
+        {activeTab === "workbench" ? (
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  ["all", `全部订单 (${ordersTotals.orders})`],
+                  ["pending", "仍有待取码邮箱"],
+                  ["done", "已全部出码"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setOrderStatusFilter(id)}
+                  className={cn(
+                    "rounded-full border px-3 py-1 text-xs font-semibold transition",
+                    orderStatusFilter === id
+                      ? "border-primary bg-gradient-to-r from-[#df7334] to-[#ea580c] text-white"
+                      : "border-orange-100 bg-white/80 text-slate-600 hover:border-orange-300"
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="relative w-full sm:w-80">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <input
+                value={orderSearch}
+                onChange={(e) => setOrderSearch(e.target.value)}
+                placeholder="输入订单号、客户邮箱或 Gmail 搜索..."
+                className="h-9 w-full rounded-xl border border-orange-200/80 bg-white/90 pl-8 pr-3 text-xs outline-none focus:border-primary"
+              />
+            </div>
+          </div>
+        ) : null}
+      </section>
+
+      {activeTab === "buy" ? (
+        <>
+          {/* 主工作区：严格左右等高且上下高度与账号充值页保持一致 */}
+          <div className="grid min-h-0 flex-1 grid-cols-1 items-stretch gap-3.5 md:overflow-hidden lg:grid-cols-[minmax(0,1.42fr)_minmax(360px,1fr)]">
             {/* 左栏：搜索 + 5 分类胶囊 + 清爽单列平台列表 */}
             <section
               className={cn(
                 glass.surface,
-                "flex min-h-[420px] flex-col gap-2.5 rounded-2xl p-3.5 sm:p-4 lg:h-full lg:min-h-0"
+                "flex min-h-[420px] flex-col gap-2.5 rounded-2xl p-3.5 sm:p-4 md:h-full md:min-h-0"
               )}
             >
               <div className="flex items-center gap-2">
@@ -488,7 +665,7 @@ export default function ApiOtpWorkspaceClient() {
                     data-testid="api-otp-search-input"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="搜平台或黑话：GPT / 哈基米 / Ins / fb / 纸飞机 / 奈飞 / 龟壳..."
+                    placeholder="搜索商品、平台或规格"
                     className="h-10 w-full rounded-xl border border-orange-200/80 bg-white/90 pl-9 pr-3 text-xs text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-primary focus:ring-2 focus:ring-primary/20 sm:text-sm"
                   />
                 </div>
@@ -709,38 +886,25 @@ export default function ApiOtpWorkspaceClient() {
                       </div>
                     </div>
 
-                    {/* 支付方式与联系邮箱 */}
+                    {/* 支付方式（复用下单页同款精美选择器）与联系邮箱 */}
                     <div className="space-y-2">
-                      <div className="flex items-center justify-between text-xs font-bold text-slate-700">
-                        <span>选择支付方式</span>
-                        {user ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500">
-                            <Wallet className="h-3 w-3 text-primary" />
-                            当前余额 ¥{Number(balance ?? 0).toFixed(2)}
-                          </span>
-                        ) : null}
-                      </div>
-                      <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5 lg:grid-cols-3">
-                        {PAYMENT_OPTIONS.map((opt) => {
-                          const active = paymentMethod === opt.id;
-                          return (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={() => setPaymentMethod(opt.id)}
-                              className={cn(
-                                "rounded-xl border px-2 py-1.5 text-left transition-all",
-                                active
-                                  ? "border-primary bg-orange-50/95 text-primary shadow-2xs"
-                                  : "border-slate-200/80 bg-white/80 text-slate-700 hover:border-orange-200"
-                              )}
-                            >
-                              <div className="truncate text-[11.5px] font-bold">{opt.label}</div>
-                              <div className="truncate text-[10px] text-slate-400">{opt.shortNote}</div>
-                            </button>
-                          );
-                        })}
-                      </div>
+                      <div className="text-xs font-bold text-slate-700">支付方式</div>
+                      <PaymentMethodSelect
+                        open={paymentDropdownOpen}
+                        rootRef={paymentDropdownRef}
+                        selected={paymentMethod}
+                        onOpenChange={setPaymentDropdownOpen}
+                        onSelect={(method) => {
+                          userPickedPaymentRef.current = true;
+                          setPaymentMethod(method);
+                        }}
+                        channels={paymentChannels}
+                        rechargeHref="/products/account-recharge?returnTo=%2Fapi-otp"
+                        isGuestUser={!user}
+                        availableBalance={availableBalance}
+                        balanceInsufficient={balanceInsufficient}
+                        disabled={submitting}
+                      />
                       <div className="flex items-center gap-2">
                         <Mail className="h-3.5 w-3.5 shrink-0 text-slate-400" />
                         <input
@@ -748,7 +912,7 @@ export default function ApiOtpWorkspaceClient() {
                           value={contactEmail}
                           onChange={(e) => setContactEmail(e.target.value)}
                           placeholder="接收发货邮件的联系邮箱"
-                          className="h-8 min-w-0 flex-1 rounded-xl border border-orange-200/80 bg-white/90 px-2.5 text-xs text-slate-900 outline-none focus:border-primary"
+                          className="h-9 min-w-0 flex-1 rounded-xl border border-[#ead9cc] bg-[#fffaf6] px-2.5 text-xs text-slate-900 outline-none transition focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
                         />
                       </div>
                     </div>
@@ -800,7 +964,7 @@ export default function ApiOtpWorkspaceClient() {
                       <div className="px-1">
                         <div className="text-[10px] text-slate-400">可用接码项目</div>
                         <div className="mt-0.5 text-xs font-extrabold text-slate-900">
-                          {catalog.length || 134}+{" "}
+                          {catalog.length} 项{" "}
                           <span className="text-[10px] font-bold text-emerald-600">
                             {catalogSource === "database" && autoPurchaseReady ? "在线" : "就绪"}
                           </span>
@@ -841,71 +1005,8 @@ export default function ApiOtpWorkspaceClient() {
         </>
       ) : (
         <>
-          {/* Tab 2：API 接码专属订单查询与批量接码工作台 */}
-          <section className={cn(glass.surface, "flex flex-col gap-3 rounded-2xl px-4 py-3.5 sm:px-5")}>
-            <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-lg font-black text-slate-950 sm:text-xl">
-                    API 接码专属订单查询
-                  </h1>
-                  <span className="rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-bold text-sky-700">
-                    独立于普通商城订单
-                  </span>
-                  <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
-                    已出码 {ordersTotals.done} / {ordersTotals.mailboxes}
-                  </span>
-                  {ordersTotals.pending > 0 ? (
-                    <span className="rounded-full border border-orange-200 bg-orange-50 px-2.5 py-0.5 text-[11px] font-bold text-[#c2410c]">
-                      待取码 {ordersTotals.pending} 个
-                    </span>
-                  ) : null}
-                </div>
-                <p className="mt-1 text-xs text-slate-600">
-                  支持按 <strong>订单号 / 查单邮箱 / 任意 Gmail 地址 / 验证码</strong> 精准检索，并在订单内直接并发轮询取码与导出。
-                </p>
-              </div>
-              {dualTabSegment}
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex flex-wrap gap-1.5">
-                {(
-                  [
-                    ["all", `全部订单 (${ordersTotals.orders})`],
-                    ["pending", "仍有待取码邮箱"],
-                    ["done", "已全部出码"],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setOrderStatusFilter(id)}
-                    className={cn(
-                      "rounded-full border px-3 py-1 text-xs font-semibold transition",
-                      orderStatusFilter === id
-                        ? "border-primary bg-gradient-to-r from-[#df7334] to-[#ea580c] text-white"
-                        : "border-orange-100 bg-white/80 text-slate-600 hover:border-orange-300"
-                    )}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <div className="relative w-full sm:w-80">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                <input
-                  value={orderSearch}
-                  onChange={(e) => setOrderSearch(e.target.value)}
-                  placeholder="输入订单号、客户邮箱、或某个 Gmail 搜..."
-                  className="h-9 w-full rounded-xl border border-orange-200/80 bg-white/90 pl-8 pr-3 text-xs outline-none focus:border-primary"
-                />
-              </div>
-            </div>
-          </section>
-
           {ordersUnauthorized ? (
-            <section className={cn(glass.surface, "flex flex-col items-center justify-center gap-3 rounded-2xl p-10 text-center")}>
+            <section className={cn(glass.surface, "flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-2xl p-10 text-center")}>
               <div className="text-base font-bold text-slate-900">登录后查看您的 API 接码订单与实时取码</div>
               <p className="text-xs text-slate-500">所有已购原生 Gmail 与安全中转链接都会持久保存，支持随时一键并发出码。</p>
               <div className="flex gap-2">
@@ -918,14 +1019,14 @@ export default function ApiOtpWorkspaceClient() {
               </div>
             </section>
           ) : ordersLoading ? (
-            <section className={cn(glass.surface, "flex h-52 items-center justify-center gap-2 rounded-2xl text-sm text-slate-500")}>
+            <section className={cn(glass.surface, "flex min-h-0 flex-1 items-center justify-center gap-2 rounded-2xl text-sm text-slate-500")}>
               <Loader2 className="h-4 w-4 animate-spin text-primary" />
               正在加载您的 API 接码订单...
             </section>
           ) : orders.length === 0 ? (
-            <section className={cn(glass.surface, "flex flex-col items-center justify-center gap-3 rounded-2xl p-10 text-center")}>
+            <section className={cn(glass.surface, "flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-2xl p-10 text-center")}>
               <div className="text-base font-bold text-slate-900">暂无 API 接码订单</div>
-              <p className="text-xs text-slate-500">去「1. 选购 API 邮箱」下单后，即可在此实时一键并发取码；也可直接使用实用工具粘贴外部链接取码。</p>
+              <p className="text-xs text-slate-500">去「选购 API 邮箱」下单后，即可在此实时一键并发取码；也可直接使用实用工具粘贴外部链接取码。</p>
               <div className="flex gap-2">
                 <Button
                   type="button"
@@ -943,8 +1044,8 @@ export default function ApiOtpWorkspaceClient() {
               </div>
             </section>
           ) : (
-            /* Q1 主从分栏等高工作台（1280px 零横向滚动，完整展示绿色验证码列） */
-            <div className="grid grid-cols-1 items-stretch gap-3.5 lg:h-[calc(100dvh-250px)] lg:min-h-[480px] lg:grid-cols-[280px_minmax(0,1fr)]">
+            /* Q1 主从分栏等高工作台（上下高度与账号充值页一致，1280px 零横向滚动） */
+            <div className="grid min-h-0 flex-1 grid-cols-1 items-stretch gap-3.5 md:overflow-hidden lg:grid-cols-[280px_minmax(0,1fr)]">
               {/* 左侧订单卡片流 */}
               <div className="sidebar-scroll scroll-fade-y flex flex-col gap-2.5 overflow-y-auto pr-1">
                 {orders.map((order) => {

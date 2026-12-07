@@ -18,27 +18,37 @@ function readSource(relativePath) {
   return readFileSync(new URL(`../../${relativePath}`, import.meta.url), "utf8");
 }
 
-test("5mail pricing applies +0.05 U for Instagram and +0.01 U for all other services without float drift", () => {
+test("5mail pricing keeps Instagram at base price (+0 U) and applies +0.01 U for all other services without float drift", () => {
   assert.equal(isInstagramFivemailService("instagram"), true);
   assert.equal(isInstagramFivemailService("GMAIL_INS"), true);
   assert.equal(isInstagramFivemailService("ins"), true);
   assert.equal(isInstagramFivemailService("chatgpt", "ChatGPT / OpenAI"), false);
 
-  assert.equal(getFivemailMarkupUsd("instagram"), 0.05);
+  assert.equal(getFivemailMarkupUsd("instagram"), 0);
   assert.equal(getFivemailMarkupUsd("chatgpt"), 0.01);
   assert.equal(getFivemailMarkupUsd("claude"), 0.01);
 
-  // Ins: 0.05 + 0.05 = 0.10 U * 6.8 = 0.68 CNY
-  const ins = computeFivemailRetailPrice({
+  // Ins: 0.05 + 0 = 0.05 U * 6.7 = 0.335 -> ceil to cent = 0.34 CNY
+  const insAt67 = computeFivemailRetailPrice({
+    upstreamPriceUsd: 0.05,
+    serviceCode: "instagram",
+    serviceName: "Instagram (Ins)",
+    usdtCnyRate: 6.7,
+  });
+  assert.equal(insAt67.markupUsd, 0);
+  assert.equal(insAt67.sellPriceUsd, 0.05);
+  assert.equal(insAt67.sellPriceCny, 0.34);
+  assert.equal(insAt67.isInstagram, true);
+
+  // Ins: 0.05 + 0 = 0.05 U * 6.8 = 0.34 CNY
+  const insAt68 = computeFivemailRetailPrice({
     upstreamPriceUsd: 0.05,
     serviceCode: "instagram",
     serviceName: "Instagram (Ins)",
     usdtCnyRate: 6.8,
   });
-  assert.equal(ins.markupUsd, 0.05);
-  assert.equal(ins.sellPriceUsd, 0.1);
-  assert.equal(ins.sellPriceCny, 0.68);
-  assert.equal(ins.isInstagram, true);
+  assert.equal(insAt68.sellPriceUsd, 0.05);
+  assert.equal(insAt68.sellPriceCny, 0.34);
 
   // Other: 0.045 + 0.01 = 0.055 U * 6.8 = 0.374 -> ceil to cent = 0.38 CNY
   const claude = computeFivemailRetailPrice({
@@ -51,6 +61,15 @@ test("5mail pricing applies +0.05 U for Instagram and +0.01 U for all other serv
   assert.equal(claude.sellPriceUsd, 0.055);
   assert.equal(claude.sellPriceCny, 0.38);
   assert.equal(claude.isInstagram, false);
+
+  // Other at 6.7: 0.055 * 6.7 = 0.3685 -> ceil to cent = 0.37 CNY
+  const claudeAt67 = computeFivemailRetailPrice({
+    upstreamPriceUsd: 0.045,
+    serviceCode: "claude",
+    serviceName: "Claude (Anthropic)",
+    usdtCnyRate: 6.7,
+  });
+  assert.equal(claudeAt67.sellPriceCny, 0.37);
 });
 
 test("5mail delivery format uses Jianlian proxy URL and validates separators", () => {
@@ -100,8 +119,22 @@ test("5mail supplier router, proxy gateway, migration, and UI contracts enforce 
 
   const workspace = readSource("components/api-otp/ApiOtpWorkspaceClient.tsx");
   assert.match(workspace, /api-otp-tab-switcher/);
+  assert.match(workspace, /api-otp-tab-indicator/);
+  assert.match(workspace, /useSlidingIndicator/);
+  assert.match(workspace, /PaymentMethodSelect/);
+  assert.match(workspace, /placeholder="搜索商品、平台或规格"/);
+  assert.doesNotMatch(workspace, /134\+ 原生 Gmail 接码/);
+  assert.doesNotMatch(workspace, /1\. 选购 API 邮箱/);
+  assert.doesNotMatch(workspace, /2\. 批量接码工作台/);
   assert.match(workspace, /api-otp-workbench-metrics/);
   assert.match(workspace, /items-stretch/);
+
+  const apiOtpPage = readSource("app/api-otp/page.tsx");
+  assert.match(apiOtpPage, /publicMainPanelHeightClassName/);
+
+  const apiDocs = readSource("components/docs/ApiDocsClient.tsx");
+  assert.match(apiDocs, /id:\s*"api-otp-proxy"/);
+  assert.match(apiDocs, /\/api\/otp\//);
 
   const seed = readSource("lib/providers/fivemail/catalog-seed.ts");
   assert.doesNotMatch(seed, /label:\s*"[^"]*万能通用/);

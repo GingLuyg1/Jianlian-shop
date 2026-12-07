@@ -27,7 +27,7 @@ function verifyInternalSecret(request: Request): boolean {
 /**
  * 同步 5mail.io 目录定价与商品/SKU 桥接（供内部定时器或管理员调用）
  * - 自动拉取币安 C2C 实时 USDT/CNY 买入价并向上取整至 0.1
- * - 按规则重算全部项目：Instagram +0.05 U，其余 +0.01 U
+ * - 按规则重算全部项目：Instagram 维持原价（+0 U），其余 +0.01 U
  * - 自动维护 canonical `products` (api-otp-gmail-service) 与各项目 `product_skus`
  */
 export async function POST(request: Request) {

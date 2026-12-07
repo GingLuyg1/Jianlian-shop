@@ -2,7 +2,7 @@
  * 5mail.io 原生 Gmail API 接码项目基准目录
  * - 分类精简为 4 大业务类 + 全部项目（去除多余「万能通用/成品号」Tab）
  * - 内置行业黑话 / 小名 / 英文缩写 aliases，支持秒搜（如 哈基米 / Ins / fb / 纸飞机 / 奈飞 / 龟壳 等）
- * - 所有售价统一由 `computeFivemailRetailPrice` 计算：Instagram +0.05 U，其余 +0.01 U
+ * - 所有售价统一由 `computeFivemailRetailPrice` 计算：Instagram 维持原价（+0 U），其余 +0.01 U
  */
 
 export type FivemailServiceCategory = "ai" | "social" | "commerce" | "cloud";
