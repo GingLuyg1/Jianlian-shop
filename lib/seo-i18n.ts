@@ -1,0 +1,139 @@
+import "server-only";
+
+import {
+  CATALOG_DYNAMIC_PATTERNS,
+  CATALOG_EXACT_EN_MAP,
+  CATALOG_PHRASE_PAIRS,
+} from "@/lib/i18n/dictionaries/catalog-products";
+import { DYNAMIC_EN_PATTERNS } from "@/lib/i18n/dynamic-patterns";
+
+const DEFAULT_USD_REFERENCE_RATE = 7.2;
+
+const EXTRA_SEO_EXACT_MAP: Record<string, string> = {
+  "数字商品服务": "Digital Goods & Instant Auto-Delivery",
+  "全部商品": "All Digital Products",
+  "AI 会员充值": "AI Membership & Subscriptions",
+  "数字 / 社媒账号": "Digital & Social Accounts",
+  "数字账号": "Digital & Social Accounts",
+  "礼品卡 / 充值卡": "Global Gift Cards & Top-Up PINs",
+  "国际 SIM 卡": "Global SIM & eSIM Cards",
+  "账号充值": "Account Top-Up & Credits",
+  "实用工具": "Free Digital Utilities",
+  "使用教程": "Guides & Tutorials",
+};
+
+const EXTRA_SEO_PHRASE_PAIRS: ReadonlyArray<[string, string]> = [
+  ["系统自动直采发放，下单后自动发货", "Instant auto-delivery right after payment"],
+  ["下单后系统自动发货", "Instant auto-delivery upon payment"],
+  ["自动发货 · 独享账号", "Instant Auto-Delivery · Private Account"],
+  ["自动发货", "Instant Delivery"],
+  ["质保订阅", "Warranty Subscription"],
+  ["成品号", "Ready Account"],
+  ["独享", "Private"],
+  ["带密保可改密", "Security Q&A · Password Changeable"],
+  ["老号", "Aged Account"],
+  ["美国", "US"],
+  ["英国", "UK"],
+  ["日本", "Japan"],
+  ["土耳其", "Turkey"],
+  ["西班牙", "Spain"],
+  ["越南", "Vietnam"],
+  ["德国", "Germany"],
+  ["新加坡", "Singapore"],
+  ["香港", "Hong Kong"],
+  ["台湾", "Taiwan"],
+  ["微软邮箱", "Microsoft Outlook Email"],
+  ["已启用", "Enabled"],
+  ["带2FA", "with 2FA"],
+  ["无2FA", "No 2FA"],
+  ["关联有", "Linked with "],
+  ["账号", "Account"],
+  ["卡付", "Card-Billed"],
+  ["（已售罄）", " (Out of Stock)"],
+];
+
+/**
+ * Pure server-side translator that reuses the storefront's English catalog dictionary
+ * and dynamic pattern rules to produce clean English SEO titles, descriptions, and JSON-LD.
+ */
+export function translateSeoTextToEnglish(raw: string | null | undefined): string {
+  const input = String(raw ?? "")
+    .replace(/[\u200B-\u200D\uFEFF\uFE0F]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!input) return "";
+
+  if (EXTRA_SEO_EXACT_MAP[input]) return EXTRA_SEO_EXACT_MAP[input];
+  if (CATALOG_EXACT_EN_MAP[input]) return CATALOG_EXACT_EN_MAP[input];
+
+  for (const rule of [...CATALOG_DYNAMIC_PATTERNS, ...DYNAMIC_EN_PATTERNS]) {
+    const match = input.match(rule.pattern);
+    if (match) {
+      return rule.replace(match, (seg) => translateSeoTextToEnglish(seg));
+    }
+  }
+
+  let out = input;
+  for (const [zh, en] of [...EXTRA_SEO_PHRASE_PAIRS, ...CATALOG_PHRASE_PAIRS]) {
+    if (zh && out.includes(zh)) {
+      out = out.split(zh).join(en);
+    }
+  }
+
+  return out
+    .replace(/[｜|]\s*[｜|]+/g, "|")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+/**
+ * Display-only approximate USD/USDT hint for English SEO metadata and SSR summaries.
+ * Never affects backend order pricing or settlement amounts.
+ */
+export function formatApproxUsdtHint(cnyPrice: number | null | undefined): string | null {
+  const price = Number(cnyPrice);
+  if (!Number.isFinite(price) || price <= 0) return null;
+  const rate = Number(process.env.CNY_USDT_FIXED_RATE) || DEFAULT_USD_REFERENCE_RATE;
+  const safeRate = Number.isFinite(rate) && rate > 1 ? rate : DEFAULT_USD_REFERENCE_RATE;
+  const usd = price / safeRate;
+  return `~$${usd < 1 ? usd.toFixed(2) : usd.toFixed(2)} USDT`;
+}
+
+export function buildEnglishProductSeoTitle(name: string, isSoldOut = false): string {
+  const translated = translateSeoTextToEnglish(name) || name;
+  const base = translated.replace(/\s*\(Out of Stock\)\s*$/i, "").trim();
+  const suffix = isSoldOut ? " (Out of Stock)" : " — USDT & Instant Delivery";
+  const combined = `${base}${suffix}`;
+  return combined.length <= 140 ? combined : `${base.slice(0, 125).trim()}…`;
+}
+
+export function buildEnglishProductSeoDescription(input: {
+  name: string;
+  shortDescription?: string | null;
+  description?: string | null;
+  categoryPath?: string;
+  price?: number;
+  deliveryType?: string | null;
+}): string {
+  const enName = translateSeoTextToEnglish(input.name) || input.name;
+  const rawDesc = input.shortDescription || input.description || "";
+  const enDesc = translateSeoTextToEnglish(rawDesc);
+  const usdHint = formatApproxUsdtHint(input.price);
+  const deliveryLabel =
+    input.deliveryType === "shipping"
+      ? "Tracked Shipping"
+      : input.deliveryType === "manual"
+        ? "Fast Manual Fulfillment"
+        : "Instant Auto-Delivery";
+  const catText = input.categoryPath ? translateSeoTextToEnglish(input.categoryPath) : "";
+
+  const parts = [
+    `Buy ${enName} on Jianlian Shop.`,
+    usdHint ? `Ref. ${usdHint} (CNY ¥${Number(input.price ?? 0).toFixed(2)}).` : "",
+    `${deliveryLabel} · Pay with USDT (BEP20/TRC20), Alipay or WeChat Pay.`,
+    catText ? `Category: ${catText}.` : "",
+    enDesc && enDesc !== enName ? enDesc : "",
+  ].filter(Boolean);
+
+  return parts.join(" ").replace(/\s+/g, " ").trim().slice(0, 160);
+}

@@ -23,6 +23,12 @@ export default function StorefrontLocaleSync() {
       return;
     }
 
+    if (pathname === "/en" || pathname?.startsWith("/en/")) {
+      document.documentElement.lang = "en";
+      applyStorefrontLocale("en");
+      return;
+    }
+
     const saved = getSavedStorefrontLocale();
     if (saved !== "zh-CN") {
       applyStorefrontLocale(saved);
