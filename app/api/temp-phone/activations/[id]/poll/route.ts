@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { FivesimError } from "@/lib/providers/fivesim/client";
 import {
+  sanitizeTempPhoneActivationForClient,
   syncTempPhoneActivationWithUpstream,
   type TempPhoneActivationRow,
 } from "@/lib/providers/fivesim/fulfillment";
@@ -58,7 +59,7 @@ export async function POST(
   const activation = row as TempPhoneActivationRow;
   if (["finished", "canceled", "timeout", "banned"].includes(activation.status) && (activation.refunded || activation.latest_code)) {
     return NextResponse.json({
-      activation: sanitizeActivationForClient(activation),
+      activation: sanitizeTempPhoneActivationForClient(activation),
       autoRefunded: false,
     });
   }
@@ -66,7 +67,7 @@ export async function POST(
   try {
     const synced = await syncTempPhoneActivationWithUpstream(service, activation);
     return NextResponse.json({
-      activation: sanitizeActivationForClient(synced.activation),
+      activation: sanitizeTempPhoneActivationForClient(synced.activation),
       autoRefunded: synced.autoRefunded,
     });
   } catch (err) {
@@ -75,31 +76,4 @@ export async function POST(
     }
     return NextResponse.json({ error: "同步短信验证码失败，请稍后重试" }, { status: 502 });
   }
-}
-
-function sanitizeActivationForClient(row: TempPhoneActivationRow) {
-  return {
-    id: row.id,
-    order_id: row.order_id,
-    order_no: row.order_no,
-    phone: row.phone,
-    country: row.country,
-    country_label: row.country_label,
-    operator: row.operator,
-    product_code: row.product_code,
-    product_label: row.product_label,
-    status: row.status,
-    upstream_status: row.upstream_status,
-    sell_price_cny: row.sell_price_cny,
-    sms_messages: row.sms_messages,
-    latest_code: row.latest_code,
-    received_at: row.received_at,
-    expires_at: row.expires_at,
-    refunded: row.refunded,
-    refund_reason: row.refund_reason,
-    refunded_at: row.refunded_at,
-    last_polled_at: row.last_polled_at,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-  };
 }

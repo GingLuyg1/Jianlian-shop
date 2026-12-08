@@ -7,7 +7,9 @@ import {
 } from "@/lib/providers/fivesim/client";
 import {
   refundTempPhoneActivationIfEligible,
+  sanitizeTempPhoneActivationForClient,
   syncTempPhoneActivationWithUpstream,
+  TEMP_PHONE_PUBLIC_SELECT,
   type TempPhoneActivationRow,
 } from "@/lib/providers/fivesim/fulfillment";
 import { checkRateLimit, getUserRateLimitKey } from "@/lib/security/rate-limit";
@@ -86,7 +88,7 @@ export async function POST(
         {
           error: "该号码已收到短信验证码，已为您同步最新验证码，无法取消退款",
           code: "SMS_ALREADY_RECEIVED",
-          activation: synced.activation,
+          activation: sanitizeTempPhoneActivationForClient(synced.activation),
         },
         { status: 409 }
       );
@@ -104,7 +106,7 @@ export async function POST(
             {
               error: "该号码刚刚收到短信验证码，无法取消退款",
               code: "SMS_ALREADY_RECEIVED",
-              activation: synced.activation,
+              activation: sanitizeTempPhoneActivationForClient(synced.activation),
             },
             { status: 409 }
           );
@@ -125,7 +127,7 @@ export async function POST(
         {
           error: "该号码已收到短信验证码，无法取消退款",
           code: "SMS_ALREADY_RECEIVED",
-          activation: synced.activation,
+          activation: sanitizeTempPhoneActivationForClient(synced.activation),
         },
         { status: 409 }
       );
@@ -154,9 +156,7 @@ export async function POST(
 
     const { data: finalRow } = await service
       .from("temp_phone_activations")
-      .select(
-        "id,order_id,order_no,phone,country,country_label,operator,product_code,product_label,status,upstream_status,sell_price_cny,sms_messages,latest_code,received_at,expires_at,refunded,refund_reason,refunded_at,last_polled_at,created_at,updated_at"
-      )
+      .select(TEMP_PHONE_PUBLIC_SELECT)
       .eq("id", activation.id)
       .maybeSingle();
 
@@ -164,7 +164,7 @@ export async function POST(
       ok: true,
       refunded: refundRes.refunded,
       refundAmount: refundRes.amount ?? Number(current.sell_price_cny),
-      activation: finalRow ?? current,
+      activation: sanitizeTempPhoneActivationForClient((finalRow as Partial<TempPhoneActivationRow> | null) ?? current),
       message: refundRes.refunded
         ? `号码已取消，¥${Number(refundRes.amount ?? current.sell_price_cny).toFixed(2)} 已全额退回您的站内余额`
         : "号码已取消，退款处理中，请稍后刷新余额",

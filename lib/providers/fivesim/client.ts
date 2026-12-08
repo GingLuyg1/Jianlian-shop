@@ -32,7 +32,7 @@ export function isFivesimConfigured(): boolean {
 
 export function isFivesimAutoPurchaseEnabled(): boolean {
   if (!isFivesimConfigured()) return false;
-  return process.env.FIVESIM_AUTO_PURCHASE_ENABLED !== "false";
+  return String(process.env.FIVESIM_AUTO_PURCHASE_ENABLED ?? "").trim().toLowerCase() === "true";
 }
 
 function assertSafePathSegment(value: string, fieldName: string): string {

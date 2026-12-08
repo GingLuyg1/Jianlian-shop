@@ -53,10 +53,15 @@ import {
   shouldBlockRisk,
 } from "@/lib/risk/risk-service";
 import {
+  sanitizeTempPhoneActivationForClient,
+  TEMP_PHONE_PUBLIC_SELECT,
+  type TempPhoneActivationRow,
+} from "@/lib/providers/fivesim/fulfillment";
+import {
   checkRateLimit,
-  checkRequestSize,
   getRequestSourceKey,
   getUserRateLimitKey,
+  readBoundedJsonBody,
 } from "@/lib/security/rate-limit";
 import {
   getSupabaseServerClient,
@@ -127,9 +132,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "请先登录后再购买临时号码" }, { status: 401 });
     }
 
-    const sizeError = checkRequestSize(request, 16 * 1024);
-    if (sizeError) return sizeError;
-
     const isWhitelistedAdmin = await isActiveRiskWhitelistedAdmin(supabase, user.id);
     if (!isWhitelistedAdmin) {
       const rateLimit = checkRateLimit("order_create", getUserRateLimitKey(user.id, "temp_phone_checkout"));
@@ -157,7 +159,22 @@ export async function POST(request: Request) {
       );
     }
 
-    const body = (await request.json().catch(() => null)) as {
+    const readinessService = getSupabaseServiceRoleClient();
+    if (!readinessService) {
+      return NextResponse.json({ error: "服务端配置未就绪" }, { status: 503 });
+    }
+    const { error: schemaCheckErr } = await readinessService
+      .from("temp_phone_activations")
+      .select("id", { head: true, count: "exact" })
+      .limit(1);
+    if (schemaCheckErr) {
+      return NextResponse.json(
+        { error: "临时号码数据库表尚未就绪，请联系管理员初始化后再下单", code: "TEMP_PHONE_SCHEMA_UNAVAILABLE" },
+        { status: 503 }
+      );
+    }
+
+    const parsedBody = await readBoundedJsonBody<{
       country?: string;
       operator?: string;
       product?: string;
@@ -167,7 +184,9 @@ export async function POST(request: Request) {
       client_request_id?: string;
       agreements?: AgreementInput[];
       agreement_version_ids?: AgreementInput[];
-    } | null;
+    }>(request, 16 * 1024);
+    if (!parsedBody.ok) return parsedBody.response;
+    const body = parsedBody.data;
 
     if (!body || typeof body !== "object") {
       return NextResponse.json({ error: "请求参数无效" }, { status: 400 });
@@ -517,7 +536,7 @@ export async function POST(request: Request) {
         });
         const { data: activation } = await service
           .from("temp_phone_activations")
-          .select("*")
+          .select(TEMP_PHONE_PUBLIC_SELECT)
           .eq("order_id", orderId)
           .maybeSingle();
 
@@ -531,7 +550,7 @@ export async function POST(request: Request) {
             balance_transaction_no: paymentResult.transactionNo,
             delivery_error: paymentResult.deliveryError,
           },
-          activation: activation ?? null,
+          activation: sanitizeTempPhoneActivationForClient(activation as Partial<TempPhoneActivationRow> | null),
         });
       } catch (paymentError) {
         const failure = classifyBalancePaymentFailure(paymentError);

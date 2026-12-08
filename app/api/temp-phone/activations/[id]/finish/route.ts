@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 
 import { finishFivesimOrder, FivesimError } from "@/lib/providers/fivesim/client";
-import { syncTempPhoneActivationWithUpstream, type TempPhoneActivationRow } from "@/lib/providers/fivesim/fulfillment";
+import {
+  sanitizeTempPhoneActivationForClient,
+  syncTempPhoneActivationWithUpstream,
+  type TempPhoneActivationRow,
+} from "@/lib/providers/fivesim/fulfillment";
 import { checkRateLimit, getUserRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -56,7 +60,7 @@ export async function POST(
   try {
     const snap = await finishFivesimOrder(activation.upstream_order_id);
     const synced = await syncTempPhoneActivationWithUpstream(service, activation, snap);
-    return NextResponse.json({ ok: true, activation: synced.activation });
+    return NextResponse.json({ ok: true, activation: sanitizeTempPhoneActivationForClient(synced.activation) });
   } catch (err) {
     if (err instanceof FivesimError) {
       return NextResponse.json({ error: err.message, code: err.code }, { status: err.status });

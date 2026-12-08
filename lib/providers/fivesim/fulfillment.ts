@@ -51,6 +51,64 @@ export type TempPhoneActivationRow = {
   updated_at: string;
 };
 
+export const TEMP_PHONE_PUBLIC_SELECT =
+  "id,order_id,order_no,phone,country,country_label,operator,product_code,product_label,status,upstream_status,sell_price_cny,sms_messages,latest_code,received_at,expires_at,refunded,refund_reason,refunded_at,last_polled_at,created_at,updated_at";
+
+export type TempPhonePublicActivation = {
+  id: string;
+  order_id: string;
+  order_no: string;
+  phone: string;
+  country: string;
+  country_label: string;
+  operator: string;
+  product_code: string;
+  product_label: string;
+  status: string;
+  upstream_status: string;
+  sell_price_cny: number;
+  sms_messages: FivesimSmsEntry[];
+  latest_code: string | null;
+  received_at: string | null;
+  expires_at: string | null;
+  refunded: boolean;
+  refund_reason: string | null;
+  refunded_at: string | null;
+  last_polled_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export function sanitizeTempPhoneActivationForClient(
+  row: Partial<TempPhoneActivationRow> | null | undefined
+): TempPhonePublicActivation | null {
+  if (!row || !row.id) return null;
+  return {
+    id: String(row.id),
+    order_id: String(row.order_id ?? ""),
+    order_no: String(row.order_no ?? ""),
+    phone: String(row.phone ?? ""),
+    country: String(row.country ?? ""),
+    country_label: String(row.country_label ?? ""),
+    operator: String(row.operator ?? ""),
+    product_code: String(row.product_code ?? ""),
+    product_label: String(row.product_label ?? ""),
+    status: String(row.status ?? "pending"),
+    upstream_status: String(row.upstream_status ?? ""),
+    sell_price_cny: Number(row.sell_price_cny ?? 0),
+    sms_messages: Array.isArray(row.sms_messages) ? row.sms_messages : [],
+    latest_code: row.latest_code ?? null,
+    received_at: row.received_at ?? null,
+    expires_at: row.expires_at ?? null,
+    refunded: Boolean(row.refunded),
+    refund_reason: row.refund_reason ?? null,
+    refunded_at: row.refunded_at ?? null,
+    last_polled_at: row.last_polled_at ?? null,
+    created_at: String(row.created_at ?? ""),
+    updated_at: String(row.updated_at ?? ""),
+  };
+}
+
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -348,12 +406,25 @@ export async function fulfillFivesimOrderWithSupabase(
     };
 
     try {
-      // 1. Idempotency check: reuse existing activation row if already allocated for this order
-      const { data: existingActivation } = await service
+      // 1. Fail-closed DB readiness & idempotency check BEFORE spending upstream balance
+      const { data: existingActivation, error: existingActivationErr } = await service
         .from("temp_phone_activations")
         .select("*")
         .eq("order_id", orderId)
         .maybeSingle();
+
+      if (existingActivationErr) {
+        console.error("[5sim] temp_phone_activations precheck failed; aborting upstream purchase", {
+          orderId,
+          code: existingActivationErr.code,
+          message: existingActivationErr.message,
+        });
+        throw new FivesimError(
+          "TEMP_PHONE_SCHEMA_UNAVAILABLE",
+          "临时号码记录表暂不可用，已中止向上游取号以防扣费丢单",
+          503
+        );
+      }
 
       let phone = existingActivation?.phone ? String(existingActivation.phone) : "";
       let upstreamOrderId = existingActivation?.upstream_order_id ? String(existingActivation.upstream_order_id) : "";
