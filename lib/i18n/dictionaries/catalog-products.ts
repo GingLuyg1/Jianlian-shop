@@ -548,6 +548,139 @@ export const CATALOG_EXACT_EN_MAP: Record<string, string> = {
     "Japan Real Aged Facebook (2007–2024) · Selectable Friends · Single Email · 2FA · Aged Cookies · First-Login Warranty",
   "2010-2024年日本本土FB真人原生态老号，带30-5000个好友，带2FA，邮箱跟邮箱密码！":
     "Japan Native Aged Real Facebook (2010–2024) · 30–5000 Friends · 2FA · Includes Email & Password",
+
+  // Wave 5: Final 46 live catalog titles & 66 active SKUs (exact idiomatic EN)
+  "⭐⭐⭐Facebook美国，推荐超级耐用，(UID1000真实美国原生态账户.）账号权重高，注册2008-2022年，好友50-300，账号自带真实帖子3-50，已通过956解锁/高质量耐用，已开启2FA，可任意IP登入，（售后：出售之前死亡#密错）":
+    "⭐⭐⭐ Facebook US Super Durable (UID1000 Native Real Account) | High Trust | Reg. 2008–2022 | 50–300 Friends | 3–50 Posts | 956 Unlocked | 2FA | Any-IP Login",
+  "⭐⭐⭐ 美国账户（真实、原始，从 1000 开始），注册于 2008 年至 2020 年，拥有 0-30 个好友，使用 cookies 登录。":
+    "⭐⭐⭐ Real Native US Facebook Account (UID 1000+) · Reg. 2008–2020 · 0–30 Friends · Cookies Login",
+  "⭐⭐⭐ 真实的俄罗斯-乌克兰账户（已验证且值得信赖，排名1000或更高），注册于2008年至2020年间，拥有0-30个好友，使用cookie登录。( 可能有少数国家/地区错误 )":
+    "⭐⭐⭐ Real Aged RU/UA Facebook (Verified & Trusted, UID 1000+) · Reg. 2008–2020 · 0–30 Friends · Cookie Login (Minor Region Variance Possible)",
+  "⭐⭐⭐Facebook顶级原生态美国老号(不跳WS验证号，包改名字)✔，账号环境干净（短期内无法修改密码，需要养常用设备才能修改密码，介意勿拍，包永久找回），注册2020-2025，，好友100+，帖":
+    "⭐⭐⭐ Premium Native US Aged Facebook (No WS Verify · Name Changeable) ✔ · Clean Env · Reg. 2020–2025 · 100+ Friends",
+  "Outlook.com.br | 微软邮箱 | 巴西(南美洲) | 全新邮箱 | 长效使用 | 使用网页登录 | 开通POP3/SMTP/IMAP | 登录密码把第一个字母改成大":
+    "Outlook.com.br | Microsoft Email | Brazil (South America) | Brand-New | Long-Term | Web Login | POP3/SMTP/IMAP Enabled (Capitalize 1st Password Letter)",
+  "Facebook 欧盟账号-无2FA-UID 1000x-可通过libero.it或seznam.cz接收验证码":
+    "Facebook EU Account · No 2FA · UID 1000x · OTP via libero.it / seznam.cz",
+  "【美区一手新号】gmail|pc直登|稳定无2fa带辅助|人名格式|高性价比|推荐☀☀":
+    "[US First-Hand Fresh] Gmail | PC Direct Login | Stable · No 2FA + Recovery Email | Name Format | Best Value ☀☀",
+  "Facebook 美国真人号（真实账户）好友数规格可选 年份2007-2024随机 原生态真人账号 绑定单邮箱 已开启2FA 真人耐用号 带老cookie 包首登":
+    "US Real Aged Facebook (2007–2024) · Selectable Friends · Single Email · 2FA · Aged Cookies · First-Login Warranty",
+  "Facebook 台湾真人号（真实账户）好友数规格可选 年份2007-2024随机 原生态真人账号 绑定单邮箱 已开启2FA 真人耐用号 带老cookie 包首登":
+    "Taiwan Real Aged Facebook (2007–2024) · Selectable Friends · Single Email · 2FA · Aged Cookies · First-Login Warranty",
+  "[成品号]随机国家 尾号3A~5A 靓号✨ API链接":
+    "[Ready TG] Random Country · 3A–5A Vanity Suffix✨ · API Link",
+  "[成品号]🏴☠混合国家老号 ｢正常号｣ API链接 撸毛稳荐👍👍":
+    "[Ready TG] 🏴‍☠️ Mixed Countries Aged (Standard) · API Link · Airdrop Ready 👍👍",
+  "Facebook 超级老账号-Hotmail邮箱绑定-450–1000好友-未开启2FA":
+    "Facebook Super Aged Account · Hotmail Linked · 450–1,000 Friends · No 2FA",
+  "Facebook 随机IP注册-美国头像-已验证Hotmail-0–10好友-已开启2FA":
+    "Facebook Random IP Reg. · US Avatar · Verified Hotmail · 0–10 Friends · 2FA Enabled",
+  "Facebook新号｜注册1周–12个月｜500–2000个好友推荐｜已开启2FA｜Hotmail邮箱｜5–20条帖子":
+    "Facebook Fresh | Reg. 1 Wk–12 Mo | 500–2,000 Suggested Friends | 2FA | Hotmail | 5–20 Posts",
+  "美国2007-2022，基本上都有好友，原生态真人账号":
+    "Facebook US 2007–2022 · Mostly With Friends · Native Real Profile",
+  "美国满年带随机作品千粉号【作品数量约1-20条】----购买前请查看商品说明":
+    "TikTok US 1Yr+ 1K+ Followers with Random Videos (~1–20 Videos) — Read Notes Before Buying",
+  "Facebook 老号-UID1000x-已开启2FA-Hotmail邮箱-支持改密-主页邮箱收码":
+    "Facebook Aged · UID 1000x · 2FA · Hotmail · Editable Password · Page Email OTP",
+  "Threads账号｜已开启2FA｜注册60+天｜已通过手机号验证｜随机国家":
+    "Threads Account | 2FA Enabled | Reg. 60+ Days | Phone Verified | Random Country",
+  "Facebook越南姓名新号｜2025年注册｜已开启2FA｜Hotmail邮箱｜5–20条帖子｜支持直播功能":
+    "Facebook Vietnam Name Fresh | Reg. 2025 | 2FA | Hotmail | 5–20 Posts | Live Streaming",
+  "Twitter 邮箱注册 已验证 可长期使用":
+    "Twitter / X · Email Registered · Verified · Long-Term Use",
+  "Facebook 账号｜2024–2025年注册｜随机广告账号｜UID以6157开头":
+    "Facebook Account | Reg. 2024–2025 | Random Ad Account | UID 6157x",
+  "Instagram-满两个月-有贴10粉左右":
+    "Instagram · 2+ Months Old · With Posts & ~10 Followers",
+  "instagram-满两个月-有贴10粉左右":
+    "Instagram · 2+ Months Old · With Posts & ~10 Followers",
+  "FB越南｜好友随机｜注册8个月左右｜开启2FA｜邮箱接码网址：mailclone.site｜只保证购买时存活":
+    "Facebook Vietnam | Random Friends | ~8 Months Old | 2FA | Email OTP: mailclone.site | Live at Purchase Only",
+  "Facebook 外国姓名账号｜无WhatsApp验证｜未开启2FA｜Hotmail邮箱｜附带恢复邮箱":
+    "Facebook Foreign Name Account | No WhatsApp Verify | No 2FA | Hotmail + Recovery Email",
+  "Facebook 海外姓名账号-美国IP养号-0–20好友-已开启2FA-Hotmail邮箱":
+    "Facebook Foreign Name Account · US IP Warmed · 0–20 Friends · 2FA · Hotmail",
+  "台湾2023注册老千粉号【无作品】":
+    "TikTok Taiwan Reg. 2023 Aged 1K+ Followers [No Videos]",
+  "gmail10年老号200x-201x|随机ip|带2fa|个别使用痕迹|强推⭐⭐⭐":
+    "Gmail 10-Yr Aged (200x–201x) | Random IP | 2FA | Light History | Top Pick ⭐⭐⭐",
+  "Facebook 新号-UID6158-部分信息可改-可接收Page/BM":
+    "Facebook Fresh · UID 6158 · Editable Profile · Accepts Page/BM",
+  "【油管】gmail 5年老号|混合ip|时间2020-2024|已开启2fa|已开启油管频道":
+    "[YouTube] Gmail 5-Yr Aged | Mixed IP | 2020–2024 | 2FA Enabled | YouTube Channel Ready",
+  "【定制】 微软 Outlook 邮箱账号 | 按需定制 · 下单联系客服":
+    "[Custom] Microsoft Outlook Email Account | Made to Order · Contact Support",
+  "Facebook 随机地区-超过1个月-已开启2FA":
+    "Facebook Random Region · 1+ Month Old · 2FA Enabled",
+  "Facebook账号｜注册满1个月｜已开启2FA｜随机IP注册｜不带邮箱":
+    "Facebook Account | Reg. 1+ Month | 2FA Enabled | Random IP | No Email Included",
+  "沙特2020年前注册白号(微软邮箱--部分带2FA)":
+    "TikTok Saudi Arabia Pre-2020 Fresh Account (Outlook · Some with 2FA)",
+  "Instagram账号｜2024–2025年注册｜可登Threads｜已通过282验证":
+    "Instagram Account | Reg. 2024–2025 | Threads Ready | Passed 282 Verify",
+  "台湾21年-23年注册白号(微软邮箱--不带2FA)":
+    "TikTok Taiwan Reg. 2021–2023 Fresh Account (Outlook · No 2FA)",
+  "Facebook 美国超级老号-UID1000x-20+好友-美国真实地区-广告历史-Hotmail邮箱-已开启2FA":
+    "Facebook US Super Aged · UID 1000x · 20+ Friends · Real US Region · Ad History · Hotmail · 2FA",
+  "Facebook美国姓名账号｜UID6158｜已添加头像｜已开启2FA｜0–20个好友｜可信Hotmail邮箱":
+    "Facebook US Name Account | UID 6158 | Avatar Added | 2FA | 0–20 Friends | Trusted Hotmail",
+  "Facebook 外国姓名账号｜30+个好友｜已开启2FA｜Hotmail邮箱｜注册5–9个月｜适用BM广告":
+    "Facebook Foreign Name Account | 30+ Friends | 2FA | Hotmail | Reg. 5–9 Mo | BM Ads Ready",
+  "Threads 日本 带头像 带2FA 适合广告 品牌推广":
+    "Threads Japan · With Avatar · 2FA · Ads & Brand Promo Ready",
+  "Threads 加拿大 英文名 带头像 带2FA":
+    "Threads Canada · English Name · With Avatar · 2FA",
+  "Linkedin 美国 新号 使用2fa登录":
+    "LinkedIn US Fresh Account · 2FA Login",
+  "Facebook越南姓名账号｜注册满8个月｜2FA已开启｜不带邮箱":
+    "Facebook Vietnam Name Account | Reg. 8+ Months | 2FA Enabled | No Email Included",
+  "Threads 老号 干净账号 带邮箱 带头像 带2FA":
+    "Threads Aged Clean Account · With Email · With Avatar · 2FA",
+  "Linkedin 新号 邮箱验证 使用2fa登录":
+    "LinkedIn Fresh Account · Email Verified · 2FA Login",
+  "Instagram-API自动注册-注册450天+-开启2FA-带邮箱":
+    "Instagram · API Auto-Reg. · Aged 450+ Days · 2FA Enabled · With Email",
+  "台湾真实本土老白号": "Taiwan Authentic Local Aged Fresh Account",
+  "日本老白号": "Japan Aged Fresh Account",
+  "Gmail 教育/企业域名 · 系统自动直采发放，下单后自动发货":
+    "Edu / Workspace Gmail · Auto-sourced & instant delivery",
+
+  // Standalone Active SKUs (Months, Plan Tiers, Number Prefixes, Gaming/Prime & 5mail SKUs)
+  "一月": "January",
+  "二月": "February",
+  "三月": "March",
+  "四月": "April",
+  "五月": "May",
+  "六月": "June",
+  "七月": "July",
+  "八月": "August",
+  "九月": "September",
+  "十月": "October",
+  "十一月": "November",
+  "十二月": "December",
+  "A套餐（无限语音短信）": "Plan A (Unlimited Voice & SMS)",
+  "A套餐（无限通话+无限短信）": "Plan A (Unlimited Talk + Unlimited SMS)",
+  "B套餐（100分钟语音+100条短信）": "Plan B (100 Mins Voice + 100 SMS)",
+  "B套餐（1500条短信）": "Plan B (1,500 SMS)",
+  "C套餐（100条短信）": "Plan C (100 SMS)",
+  "随机号段": "Random Prefix",
+  "157 号段": "157 Prefix",
+  "163 号段": "163 Prefix",
+  "176 号段": "176 Prefix",
+  "60 天游戏时间卡": "60-Day Game Time Card",
+  "Amazon Prime 12个月会员": "Amazon Prime 12-Month Membership",
+  "Custom Services 定制项目 (g_api_custom)": "Custom Services (g_api_custom)",
+  "KlingAI 可灵 (g_api_klingai)": "KlingAI (g_api_klingai)",
+  "Carousell 旋转拍卖 (g_api_carousell)": "Carousell (g_api_carousell)",
+  "AnyMail 通用任何邮件 (g_api_mail)": "AnyMail Universal OTP (g_api_mail)",
+  "HK Ticketing 快达票 (g_api_hkticketing)": "HK Ticketing (g_api_hkticketing)",
+  "Kham.com.tw 宽宏售票 (g_api_khamtw)": "Kham.com.tw Ticketing (g_api_khamtw)",
+  "TicketPlus.tw 远大售票 (g_api_ticketplustw)": "TicketPlus.tw (g_api_ticketplustw)",
+  "Beanfun 乐豆 (g_api_beanfun)": "Beanfun (g_api_beanfun)",
+  "Cityline 购票通 (g_api_cityline)": "Cityline Ticketing (g_api_cityline)",
+  "Bucketplace 今日之家 (g_api_bucketplace)": "Bucketplace / Ohouse (g_api_bucketplace)",
 };
 
 const COUNTRY_NAME_EN: Record<string, string> = {
@@ -782,8 +915,10 @@ function translateRegionToken(raw: string): string {
 function translateTgAgeToken(raw: string): string {
   const s = raw.trim();
   if (!s) return "";
-  const promo = /热卖促销|稳定促销|高质量促销|促销/.test(s) ? " Promo" : "";
+  const hasFire = s.includes("🔥");
+  const promo = /热卖促销|稳定促销|高质量促销|促销/.test(s) ? (hasFire ? " 🔥 Promo" : " Promo") : "";
   const clean = s
+    .replace(/🔥/g, "")
     .replace(/热卖促销|稳定促销|高质量促销|促销/g, "")
     .replace(/老号可选|可选|老号/g, "")
     .replace(/\([^)]*\)|（[^）]*）/g, "")
@@ -1777,6 +1912,73 @@ const RAW_CATALOG_PHRASE_PAIRS: ReadonlyArray<[string, string]> = [
   ["微软邮箱", "Outlook"],
   ["谷歌邮箱", "Gmail"],
   ["邮箱", "Email"],
+
+  // Wave 5 multi-character catalog phrases (zero single-char CJK)
+  ["Hotmail邮箱绑定", "Hotmail Linked"],
+  ["绑定单邮箱", "Single Email Linked"],
+  ["已通过956解锁", "956 Unlocked"],
+  ["可任意IP登入", "Any-IP Login"],
+  ["稳定无2fa带辅助", "Stable · No 2FA + Recovery"],
+  ["无2fa带辅助", "No 2FA + Recovery"],
+  ["API链接", "API Link"],
+  ["尾号", "Suffix "],
+  ["美国头像", "US Avatar"],
+  ["已添加头像", "Avatar Added"],
+  ["好友数规格可选", "Selectable Friends"],
+  ["真人耐用号", "Real Durable Account"],
+  ["1周–12个月", "1 Wk–12 Mo"],
+  ["个好友推荐", " Suggested Friends"],
+  ["基本上都有", "Mostly With"],
+  ["满年带", "1Yr+ With "],
+  ["主页邮箱收码", "Page Email OTP"],
+  ["注册60+天", "Reg. 60+ Days"],
+  ["越南姓名新号", "Vietnam Name Fresh"],
+  ["越南姓名账号", "Vietnam Name Account"],
+  ["海外姓名账号", "Foreign Name Account"],
+  ["可长期使用", "Long-Term Use"],
+  ["随机广告账号", "Random Ad Account"],
+  ["有贴10粉左右", "With Posts & ~10 Followers"],
+  ["8个月左右", "~8 Months"],
+  ["无WhatsApp验证", "No WhatsApp Verify"],
+  ["使用 cookies 登录", "Cookies Login"],
+  ["使用cookie登录", "Cookie Login"],
+  ["美国IP养号", "US IP Warmed"],
+  ["无作品", "No Videos"],
+  ["10年老号", "10-Yr Aged"],
+  ["5年老号", "5-Yr Aged"],
+  ["【油管】", "[YouTube] "],
+  ["时间2020-2024", "2020–2024"],
+  ["已开启2fa", "2FA Enabled"],
+  ["【定制】", "[Custom]"],
+  ["按需定制", "Made to Order"],
+  ["下单联系客服", "Contact Support"],
+  ["随机地区", "Random Region"],
+  ["超过1个月", "1+ Month Old"],
+  ["注册满1个月", "Reg. 1+ Month"],
+  ["注册满8个月", "Reg. 8+ Months"],
+  ["不带邮箱", "No Email Included"],
+  ["2020年前注册", "Pre-2020 Reg."],
+  ["可登Threads", "Threads Ready"],
+  ["不带2FA", "No 2FA"],
+  ["广告历史", "Ad History"],
+  ["适用BM广告", "BM Ads Ready"],
+  ["可接收Page/BM", "Can Accept Page/BM"],
+  ["适合广告", "Ad-Ready"],
+  ["品牌推广", "Brand Promo"],
+  ["英文名", "English Name"],
+  ["使用2fa登录", "2FA Login"],
+  ["干净账号", "Clean Account"],
+  ["API自动注册", "API Auto-Reg."],
+  ["注册450天+", "Reg. 450+ Days"],
+  ["A套餐", "Plan A"],
+  ["B套餐", "Plan B"],
+  ["C套餐", "Plan C"],
+  ["无限通话", "Unlimited Talk"],
+  ["无限短信", "Unlimited SMS"],
+  ["号段", "Prefix"],
+  ["12个月会员", "12-Month Membership"],
+  ["天游戏时间卡", "-Day Game Time Card"],
+  ["老白号", "Aged Fresh Account"],
   // Country/region names
   ...Object.entries(COUNTRY_NAME_EN),
 ];

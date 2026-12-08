@@ -710,4 +710,82 @@ export const ACCOUNT_PROMO_EN_MAP: Record<string, string> = {
   "对同步/查询做指数退避；下单遇 429 需先查原单再决定是否重试": "Use exponential backoff; on order 429, query existing order before retrying",
   "上游采购结果待确认": "Upstream fulfillment pending verification",
   "保留原单号等待查单或人工核对，严禁自动重试扣款": "Keep original order ID and poll/contact support — never auto-retry debit",
+
+  // Wave 5: Account Orders, Security, Promotion & FAQ Additions
+  "邮箱订单查询": "Email Order Lookup",
+  "登录查看账号订单": "Sign In for Account Orders",
+  "游客邮箱查单": "Guest Email Lookup",
+  "订单号+凭证查单": "Order No. + Token Lookup",
+  "输入下单邮箱，通过安全验证并填写 6 位邮箱验证码，即可查询匹配订单与实时进度。仅凭订单号无法查看订单。":
+    "Enter your checkout email, pass verification, and enter the 6-digit email OTP to view orders. Order No. alone cannot unlock orders.",
+  "下单邮箱": "Checkout Email",
+  "输入发货邮件中的订单号与 30 天安全凭证，免登录即可解锁查看与复制完整卡密。":
+    "Enter the Order No. and 30-day access token from your delivery email to view and copy full codes without signing in.",
+  "安全查询凭证": "Access Token",
+  "通过发货邮件里的蓝色按钮点开时会自动填入并解锁卡密；若无凭证请切回左侧「游客邮箱查单」。":
+    "Clicking the blue link in your delivery email fills this automatically; otherwise use Guest Email Lookup on the left.",
+  "立即登录 →": "Sign In →",
+  "收起结果": "Hide Results",
+  "当前账号暂无订单记录，也可以点击「按邮箱查单」查询游客下单记录。":
+    "No orders on this account yet. Click Email Lookup to search guest orders.",
+  "按邮箱查单": "Lookup by Email",
+  "当前查询邮箱：": "Lookup Email: ",
+  "更换邮箱重查": "Change Email",
+  "请输入邮箱后查询订单。": "Enter an email to look up orders.",
+  "联系在线客服核查": "Contact Live Support",
+  "为保护您的隐私与卡密安全，未登录查单仅展示订单基本信息；支付成功后的数字卡密已自动发往您的下单邮箱。如需协助重发或售后处理，请联系在线客服。":
+    "For security, guest lookup shows order summaries only; digital codes are sent to your checkout email. Contact Live Support if you need a resend.",
+  "返回订单列表": "Back to Orders",
+  "待发货": "Pending Dispatch",
+  "复制快递单号": "Copy Tracking No.",
+  "查看 SIM 卡使用与激活教程 →": "View SIM Setup & Activation Guide →",
+  "物流咨询客服": "Shipping Support",
+  "完成支付后将按您填写的收货地址安排实物快递寄出，并在此展示快递单号。":
+    "Physical SIM orders ship to your address after payment and display tracking numbers here.",
+  "当前绑定邮箱": "Current Email",
+  "安全防护等级": "Security Level",
+  "高 · 95分": "High · 95/100",
+  "登录密码状态": "Password Status",
+  "最近登录验证": "Latest Sign-In",
+  "当前在线": "Active Now",
+  "当前邮箱验证码": "Current Email OTP",
+  "新绑定邮箱": "New Email Address",
+  "正在核验更换...": "Verifying change...",
+  "注册邮箱": "Account Email",
+  "已验证": "Verified",
+  "正在提交修改...": "Updating...",
+  "记得原密码？改用原密码直接修改 →": "Remember current password? Update directly →",
+  "原密码": "Current Password",
+  "忘记原密码？使用邮箱验证码重置 →": "Forgot current password? Reset with Email OTP →",
+  "系统级防护": "System Security",
+  "请认准": "Always verify ",
+  "，切勿在任何第三方钓鱼页面输入登录凭据或验证码。":
+    " — never enter credentials or OTP codes on phishing domains.",
+  "邮件验证码有效期为 10 分钟且单次失效。简联官方客服绝不会以任何名义索取验证码或要求提供登录密码。":
+    "Email OTPs expire in 10 minutes (single-use). Jianlian staff will NEVER ask for your OTP or password.",
+  "账户包含您的钱包余额与提取卡密，建议组合大小写字母与数字设置独立密码，切勿复用公共弱口令。":
+    "Your account holds wallet balance and digital codes — use a strong, unique password with mixed case and digits.",
+  "要绑定的邮箱": "Email to link",
+  "「数字 / 社媒账号」「国际 SIM 卡（不含 SIM 卡服务）」": "\"Digital IDs\" and \"Global SIMs (excl. SIM Services)\"",
+  "正在读取返佣记录...": "Loading commissions...",
+  "暂无匹配返佣记录，分享您的专属短链或海报给好友即可开始赚取 3% 返佣":
+    "No commissions yet — share your referral link or poster to start earning 3%!",
+  "正在读取转入余额记录...": "Loading transfer history...",
+  "暂无转入余额记录": "No balance transfers yet",
+  "已转入余额": "Transferred",
+  "返佣仅支持转入您的简联商城账户余额，即时到账且无手续费。":
+    "Commissions transfer directly to your Jianlian Shop wallet balance instantly with 0% fee.",
+  "当前可转佣金尚未达到最低转入门槛，还差": "Below minimum transfer threshold — remaining: ",
+  "正在转入...": "Transferring...",
+  "专属售后服务通道": "Dedicated After-Sales Support",
+  "，后台答复后会同步更新状态。": ", and status syncs automatically when support replies.",
+  "点击右上角「新建工单」即可提交售后咨询": "Click \"New Ticket\" in the top-right to open a support inquiry",
+  "订单号（选填）": "Order No. (Optional)",
+  "点击左侧工单后查看聊天记录、客服回复和处理进度；需要提交新问题时点击“新建工单”。":
+    "Select a ticket on the left to view replies and status, or click \"New Ticket\" to submit a new request.",
+  "尽量填写订单号，保留支付截图与报错提示。": "Include your Order No., payment screenshot, and error messages if possible.",
+  "说明购买商品、登录网络环境及具体异常。以商品详情页标注的售后范围和时效为准。":
+    "Describe the product, network setup, and exact issue. Warranty scope follows the product page.",
+  "附上请求时间、接口路径及返回报错报文。": "Include timestamp, API endpoint, and error payload.",
+  "⚠️ 请勿提交账号密码、私钥等敏感凭据。": "⚠️ Never share passwords, private keys, or sensitive secrets.",
 };

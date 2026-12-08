@@ -345,4 +345,181 @@ export const TOOLS_TUTORIALS_EN_MAP: Record<string, string> = {
   "网络波动可能导致教程资源加载中断，请重试或刷新页面。": "Network hiccup while loading tutorials — please retry or refresh.",
   "账号被停用申诉教程": "Disabled Account Appeal Guide",
   "谷歌账号": "Google Account",
+
+  // Wave 5: Batch OTP Tool, 2FA Tool & Account Formatter Tool Modal Additions
+  "等待开始": "Ready",
+  "等待邮件到达...": "Waiting for email...",
+  "获取失败": "Fetch Failed",
+  "网络波动，自动重试...": "Network hiccup — retrying...",
+  "全部验证码已提取完成！": "All OTP codes received!",
+  "请粘贴至少 1 行包含 /api/otp/<token> 的 邮箱----API 文本":
+    "Paste at least 1 Email----API line containing /api/otp/<token>",
+  "API 批量接码工作台": "API Batch OTP Tool",
+  "粘贴多行 邮箱----API 链接，并发轮询简联安全中转网关提取验证码":
+    "Paste multiple Email----API lines to poll Jianlian's private OTP proxy concurrently",
+  "支持并发轮询 · 安全脱敏": "Concurrent Polling · Isolated Proxy",
+  "粘贴发货文本（每行 1 条，支持": "Paste delivery lines (1 per line, supports ",
+  "开始并发轮询取码": "Start Concurrent Polling",
+  "暂停轮询": "Pause Polling",
+  "清空": "Clear",
+  "单刷": "Refresh",
+  "纯浏览器本地计算 · 密钥绝不上传": "100% Client-Side · Secrets Never Leave Your Browser",
+  "支持 Base32 密钥、otpauth:// 链接、Google Authenticator 迁移码、Steam 5 位令牌及整行发货文本自动提取":
+    "Supports Base32 secrets, otpauth:// URIs, Google Authenticator migration codes, Steam 5-char tokens & full delivery lines",
+  "粘贴 2FA 密钥或链接": "Paste 2FA Secret or URI",
+  "一键粘贴": "Paste",
+  "示例": "Sample",
+  "已自定义": "Customized",
+  "恢复全部自动识别": "Reset Auto-Detect",
+  "所有 2FA 密钥解码均使用浏览器内置 Web Crypto API 在本地内存完成，绝不发送至任何服务器，也不写入本地缓存，刷新页面即清空。若验证码偶尔报错，请确认您的设备系统时间已开启自动校准。":
+    "All 2FA decoding runs locally in memory via Web Crypto API — nothing is uploaded or cached. If codes fail, verify your device clock is set to automatic.",
+  "实时运行中": "Live",
+  "买完账号后直接把完整发货行粘贴到左侧，或粘贴 Base32 密钥 / Google 验证器迁移码，系统会自动识别并实时倒计时刷新。":
+    "Paste full delivered account lines, Base32 keys, or Google Authenticator migration URIs on the left to decode with live countdowns.",
+  "当前计数 Counter：": "Current Counter: ",
+  "下一个 (+1)": "Next (+1)",
+  "使用 Google Authenticator、Microsoft Authenticator、2FAS 或 iOS 自带密码扫描此二维码，即可永久保存到手机离线使用。":
+    "Scan this QR code with Google Authenticator, Microsoft Authenticator, 2FAS, or iOS Passwords to save offline.",
+  "粘贴批量卡密 / 账号文本（每行一条）": "Paste bulk account / code lines (one per line)",
+  "填入示例": "Load Sample",
+  "去重": "Deduplicate",
+  "去首尾空格": "Trim Whitespace",
+  "跳过空行": "Skip Empty Lines",
+  "重置全部列": "Reset Columns",
+  "输入": "Input",
+  "导出 CSV": "Export CSV",
+
+  // Wave 5: Tutorials Hub & RequiredReadingTutorial (Default Landing Tab)
+  "Apple ID 教程目录": "Apple ID Chapters",
+  "Apple ID 礼品卡订阅失败解决方案": "Fix Apple ID Gift Card Subscription Failed",
+  "Giffgaff 教程目录": "Giffgaff Chapters",
+  "One NZ 教程目录": "One NZ Chapters",
+  "ChatGPT 教程目录": "ChatGPT Chapters",
+  "Google 教程目录": "Google Chapters",
+  "Google 扫码降级为短信验证码": "Google QR-to-SMS Verification Fallback",
+  "X (Twitter) 教程目录": "X (Twitter) Chapters",
+  "重新加载教程": "Reload Tutorial",
+  "刷新整页": "Refresh Page",
+  "看懂流程了？立即选购对应商品": "Ready to get started? Browse matching products",
+  "支持游客免登录直接下单 · 绑定邮箱秒收卡密与进度通知":
+    "Guest checkout supported · Instant email delivery & order notifications",
+  "全部专题": "All Topics",
+  "AI 与数字账号": "AI & Digital IDs",
+  "USDT 与充值": "USDT & Top-Up",
+  "高频必看": "Most Popular",
+  "Apple ID 登录与防锁机": "Apple ID Login & Lock Safety",
+  "卡密格式解析、仅登 App Store、Apple ID异常处理与双重认证":
+    "Credential formats, App Store-only login, error fixes & 2FA setup",
+  "AI 热门": "Trending AI",
+  "ChatGPT 登录、2FA 与保号": "ChatGPT Login, 2FA & Keep-Alive",
+  "2FA 动态码获取、改密踢设备、节点防封与官方解封申诉":
+    "2FA codes, password & session cleanup, clean IP tips & appeals",
+  "进阶指南": "Pro Guide",
+  "Google 扫码降级、改区与学生优惠": "Google QR Fallback, Region & Student Plan",
+  "扫码降级短信验证码、锁定海外地区、停用申诉与 AI Pro 订阅":
+    "QR-to-SMS fallback, overseas region lock, appeals & AI Pro student plan",
+  "排障速查": "Quick Fix",
+  "Gemini 地区不可用排查": "Fix Gemini Region Unavailable",
+  "解决「所在国家/地区不可用」与 Something went wrong 报错":
+    "Fix \"Not available in your country\" and \"Something went wrong\"",
+  "英国原生卡": "UK Native SIM",
+  "Giffgaff 激活与 120KB 保号": "Giffgaff Activation & 120KB Keep-Alive",
+  "英国实体卡首插激活、漫游收短信及低成本长期保号助手":
+    "UK physical SIM activation, free SMS roaming & low-cost keep-alive",
+  "新西兰 One NZ SIM 卡指南": "New Zealand One NZ SIM Guide",
+  "0 月租免费收短信、国内 5G 防扣费设置与 App 绑定":
+    "$0/mo free SMS, anti-charge roaming setup & My One NZ app binding",
+  "香港实体卡": "HK Physical SIM",
+  "Haha SIM 激活、APN 与实名": "Haha SIM Activation, APN & KYC",
+  "首次插卡漫游配置、官方 App 管理与常见无信号排查":
+    "First-insert roaming setup, official app & no-signal troubleshooting",
+  "日本原生卡": "Japan Native SIM",
+  "日本乐天 Rakuten Mobile 配置": "Japan Rakuten Mobile Setup",
+  "原生实体卡插卡防扣费、搜网激活与 APN 配置全流程":
+    "Anti-charge roaming setup, network selection & APN guide",
+  "社媒账号": "Social Accounts",
+  "X (Twitter) Token 与 2FA 登录": "X (Twitter) Token & 2FA Login",
+  "电脑端 Token 免密直登、2FA 验证码与改密后重提 Token":
+    "Desktop passwordless Token login, 2FA OTP & re-extracting Token",
+  "Facebook 2FA 安全登录": "Facebook 2FA Safe Login",
+  "卡密字段解析、TOTP 动态验证码获取与稳定养号建议":
+    "Field breakdown, TOTP 2FA codes & stable warm-up practices",
+  "0 手续费推荐": "0% Fee Pick",
+  "币安购买 USDT 与 BEP20 充值": "Buy USDT on Binance & BEP20 Top-Up",
+  "Binance C2C 购币、BEP20/TRC20 网络提现与本站余额充值":
+    "Binance P2P USDT purchase, BEP20/TRC20 withdrawal & wallet top-up",
+  "选品与核对规格": "Pick Product & Verify Specs",
+  "看地区与库存": "Check Region & Stock",
+  "通过左侧分类或「全部商品」搜索目标商品，确认归属地区、套餐规格、库存状态与实时售价。":
+    "Browse categories or All Products to verify region, plan tier, live stock, and pricing.",
+  "细读商品详情说明": "Read Product Page Details",
+  "详情优先于通则": "Product Notes First",
+  "重点查看交付方式（自动发卡/人工处理）、网络环境要求与售后时效；详情页专属规则优先于通用指南。":
+    "Check delivery mode (instant vs manual), IP/network rules, and warranty; product-page rules override general guides.",
+  "填常用邮箱并下单": "Enter Email & Checkout",
+  "支持游客直购": "Guest Checkout OK",
+  "填写可正常收信的联系邮箱（用于接收卡密与物流/处理通知），选择余额、USDT 或支付宝/微信完成支付。":
+    "Enter a working email for codes & shipping alerts, then pay with Balance, USDT, Alipay, or WeChat Pay.",
+  "即时核验与安全保存": "Verify & Secure Promptly",
+  "售后期内先验号": "Inspect Within Warranty",
+  "付款成功后可在订单页与邮箱查看交付内容；请第一时间核验可用性，再按对应教程修改密码或绑定 2FA。":
+    "Check your order page or email after payment, verify everything works first, then update passwords or 2FA.",
+  "即时交付": "Instant Delivery",
+  "自动发货（卡密 / 成品账号）": "Auto-Delivery (Codes / Ready Accounts)",
+  "支付完成后系统秒级出货，页面弹窗与绑定邮箱同步展示完整卡密，随时可在「订单查询」复查。":
+    "Delivered in seconds after payment on both the receipt page and your email — always accessible via Order Lookup.",
+  "礼品卡 / 国际话费 PIN 直采": "Official Gift Cards & Global Airtime PINs",
+  "下单后自动向官方渠道采购原始兑换码，通常数秒至 1 分钟内交付，原码一次有效请注意核对地区。":
+    "Sourced directly from licensed distributors within seconds to 1 minute. Verify region match before ordering.",
+  "专人跟进": "Dedicated Support",
+  "实体 SIM 物流 / 人工代充": "Physical SIM Shipping / Manual Top-Up",
+  "实体卡按详情页承诺时效发出并同步运单号；人工充值类按备注信息处理，大额或批量采购可先咨询客服。":
+    "Physical SIMs ship with tracking as stated; manual plans are processed from your order note. Ask support for bulk orders.",
+  "Apple ID 严禁登录 iCloud / 设置": "Never Sign Into iCloud / Settings With Apple ID",
+  "所有成品 Apple ID 仅建议在 App Store 登录下载软件，切勿在系统「设置」或 iCloud 登录，避免触发设备锁机。":
+    "Sign into ready Apple IDs ONLY in the App Store — never in System Settings or iCloud, to avoid device Activation Lock.",
+  "海外 SIM 卡首插先关闭数据漫游": "Disable Data Roaming Before Inserting Global SIMs",
+  "国内漫游环境下收短信通常免费，插卡前务必关闭「数据漫游」与蜂窝数据，避免后台自动联网产生高额流量扣费。":
+    "Incoming SMS is usually free while roaming. Turn OFF Data Roaming before inserting to avoid background data charges.",
+  "收到账号先验可用再改密换绑": "Verify Account First Before Changing Password",
+  "请在商品详情页标注的售后时效内第一时间核对账号、密码与 2FA 密钥；确认无异常后再按对应教程完成安全改密。":
+    "Inspect credentials and 2FA within the stated warranty period before changing passwords or security settings.",
+  "合规使用与凭证防泄露": "Lawful Use & Credential Security",
+  "本站商品仅限合法正当的学习、跨境电商及个人合规业务使用，请勿将交付的密码、Token 或 2FA 密钥泄露给第三方。":
+    "Products are strictly for lawful study, e-commerce, and personal use. Never expose delivered passwords, Tokens, or 2FA secrets.",
+  "7×24h 自动发卡交付": "24/7 Instant Auto-Delivery",
+  "现货卡密支付后秒级呈现，并同步推送至联系邮箱": "In-stock codes display in seconds and arrive via email",
+  "支持游客免登录直购": "Guest Checkout Supported",
+  "无需繁琐注册也能直接购买，随时凭订单号+邮箱查单": "Buy without registering and look up orders anytime by email",
+  "多通道安全结算": "Flexible Secure Payments",
+  "支持账户余额（0 手续费）、USDT 及支付宝 / 微信支付": "Pay with Wallet Balance (0% fee), USDT, Alipay, or WeChat Pay",
+  "教程专题分类筛选": "Filter Tutorial Topics",
+  "Jianlian 官方使用必读 · 2 分钟上手": "Jianlian Official Getting Started · 2-Min Guide",
+  "详情页说明优先于通用指南": "Product-Page Rules Take Priority",
+  "先核对规格与交付说明，下单零踩坑": "Verify Specs & Delivery Notes First for Zero Surprises",
+  "简联商城专注提供高纯净度": "Jianlian Shop specializes in clean, reliable ",
+  "海外数字 / 社媒账号": "Global Digital & Social Accounts",
+  "国际原生 SIM 实体卡": "Native Global Physical SIMs",
+  "全球礼品卡 / 话费充值": "Global Gift Cards & Airtime",
+  "AI 会员服务": "AI Subscriptions",
+  "。购买前请先确认地区归属、网络环境及交付方式，收货后按下方对应专题教程操作更稳妥。":
+    ". Confirm region, network environment, and delivery mode before buying, then follow the matching guide below.",
+  "查询订单与卡密": "Order Lookup",
+  "售前 / 批量咨询": "Pre-Sales / Bulk Chat",
+  "专题实操教程直达": "Quick Jump to Visual Guides",
+  "点击任意卡片即可直接跳转到对应商品的图文教程与排障指南":
+    "Click any card to open the step-by-step illustrated tutorial and troubleshooting guide",
+  "阅读完整教程": "Read Full Guide",
+  "四步标准核对流程": "4-Step Ordering Checklist",
+  "按步骤核对商品、邮箱与交付说明，大幅减少错填与使用卡点":
+    "Follow these 4 steps to avoid wrong regions, typos, or setup issues",
+  "交付方式与时效说明": "Delivery Methods & Speed",
+  "以商品详情页为准": "Per Product Page",
+  "下单与使用高频避坑红线": "Essential Safety Rules & Do's / Don'ts",
+  "强烈建议先看": "Must Read",
+  "库存为 0、需要批量采购，或拿不准该选哪个规格？":
+    "Out of stock, buying in bulk, or unsure which tier fits?",
+  "联系在线客服可协助确认库存、批次价格、适用地区与专属交付方案；也可先查阅工单与常见问题中心。":
+    "Contact Live Support for live stock checks, bulk pricing, region matching, or browse Support Tickets & FAQ.",
+  "工单与常见问题": "Support Tickets & FAQ",
 };

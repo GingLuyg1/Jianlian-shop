@@ -361,4 +361,87 @@ export const CHECKOUT_PAYMENT_EN_MAP: Record<string, string> = {
   "支": "A",
   "票": "INV",
   "实物配送商品必须填写完整的收件人、联系电话与收货地址": "Recipient name, phone, and full shipping address are required",
+
+  // Wave 5: OrderPaymentPage, RechargePaymentPage, Bep20PaymentPanel, PaymentQrWidgets & OrderSuccess
+  "正在读取订单...": "Loading order...",
+  "超额付款已自动折算入账": "Overpayment Automatically Credited",
+  "链上超额到账": "On-chain overpayment received",
+  "站内余额。": "to your store balance.",
+  "本商品由客服人工一对一办理/发货，请复制下方含订单号的对接话术并立即联系在线客服登记处理：":
+    "This order is manually fulfilled 1-on-1. Copy the message below (with your Order No.) and send it to Live Support:",
+  "立即联系在线客服": "Contact Live Support Now",
+  "复制对接话术": "Copy Support Message",
+  "已确认收款": "Payment Confirmed",
+  "查看链上交易凭证": "View On-Chain Receipt",
+  "查看订单详情": "View Order Details",
+  "继续逛逛": "Continue Shopping",
+  "查看商品详情页 →": "View Product Page →",
+  "💡 历史交付内容随时可在「订单查询」回看；如遇售后请携带订单编号联系在线客服。":
+    "💡 View past deliveries anytime in Order Lookup; include your Order No. when contacting support.",
+  "我已完成转账，立即查账": "I've Paid — Check Now",
+  "遇到问题？联系在线客服": "Need help? Contact Live Support",
+  "创建订单": "Create Order",
+  "扫码付款": "Scan & Pay",
+  "自动交付": "Auto Delivery",
+  "支付成功，正在准备交付内容": "Payment Confirmed — Preparing Delivery",
+  "当前订单状态不允许继续付款。": "This order can no longer be paid.",
+  "暂无已开放的支付方式，请稍后再试或联系在线客服。": "No payment method available right now. Please retry later or contact Live Support.",
+  "打开支付页面": "Open Payment Page",
+  "该支付方式暂未返回可展示的支付信息，请更换支付方式或稍后重试。":
+    "This payment method did not return payment details. Try another method or retry shortly.",
+  "支付结果以服务端实时回调为准；扫码完成后静候数秒即可自动跳转交付，切勿重复付款。":
+    "Payment status is confirmed via live server webhook; wait a few seconds after paying — do not pay twice.",
+  "该支付方式暂未开放。": "This payment method is currently unavailable.",
+  "支付遇到问题？": "Payment issue?",
+  "🔒 安全加密收银通道 · 付款成功后页面自动切换并展示交付内容。":
+    "🔒 Encrypted checkout · Page automatically updates with your delivery upon payment.",
+  "账户充值 · USDT": "Account Top-Up · USDT",
+  "请使用支付渠道提供的付款入口完成支付。": "Complete payment using the gateway link provided.",
+  "1. 选择 / 核对转账网络（支持切换 BEP20 / TRC20，务必与提币网络一致）":
+    "1. Select & Verify Network (BEP20 / TRC20 — must match your exchange withdrawal network)",
+  "切换中": "Switching...",
+  "当前充值正在处理或等待人工复核，请勿重复付款。页面会继续自动刷新状态。":
+    "This top-up is processing or awaiting review. Do not pay again — status refreshes automatically.",
+  "正在生成新网络收款地址与精确金额，加载完成后将自动刷新，请勿关闭页面。":
+    "Generating new network address and exact amount — do not close this page.",
+  "币安 / OKX / 钱包直接扫": "Scan with Binance / OKX / Wallet",
+  "唯一识别尾数": "Unique Decimals",
+  "复制金额": "Copy Amount",
+  "⚠️ 交易所提币会额外扣除网络手续费，请确保": "⚠️ Exchanges deduct network withdrawal fees — make sure the ",
+  "等于上方数字。": " matches the exact figure above.",
+  "收款地址 (": "Deposit Address (",
+  "复制地址": "Copy Address",
+  "首次使用 USDT 转账？": "First time sending USDT?",
+  "首次使用 USDT 付款？": "First time paying with USDT?",
+  "查看币安买币与提现教程 →": "View Binance USDT Guide →",
+  "已转账超过 3 分钟未自动识别？点击展开 TxHash fallback（可选）加速核验":
+    "Sent over 3 mins ago? Click to submit TxHash manually (optional) for faster verification",
+  "粘贴": "Paste",
+  "当前没有有效的支付会话。你可以重新生成支付单；如果已按旧支付单完成转账，请勿重复付款，并联系在线客服人工核验。":
+    "No active payment session. You may create a new session; if you already sent funds to the old address, do not pay again — contact Live Support.",
+  "重新生成支付单": "Create New Payment Session",
+  "查看链上交易": "View On-Chain Tx",
+  "充值成功，余额已自动到账": "Top-Up Successful — Balance Credited",
+  "人民币余额入账由统一支付完成流程处理，您现在可以返回商城下单或继续支付原订单。":
+    "Your CNY balance has been credited. Return to the store or continue paying your order.",
+  "支付渠道已确认付款，正在完成余额入账，请勿重复付款。":
+    "Payment confirmed — crediting balance now. Please do not pay again.",
+  "打开付款页面": "Open Payment Link",
+  "渠道未返回可展示的付款入口，请勿付款并联系客服。":
+    "Gateway returned no payment link. Do not pay — please contact support.",
+  "创建充值": "Create Top-Up",
+  "自动到账": "Instant Credit",
+  "返回原订单": "Back to Order",
+  "支付结果以服务端实时回调为准；扫码完成后静候数秒即可自动入账，切勿重复付款。":
+    "Status updates automatically via server callback — wait a few seconds after scanning and never pay twice.",
+  "预计扫码实付": "Est. Scan Total",
+  "复制支付链接（粘贴到微信打开）": "Copy Payment Link (Open in WeChat)",
+  "微信支付链接需在微信客户端内打开，复制后发到「文件传输助手」点击即可直接拉起支付。":
+    "WeChat Pay links must be opened inside WeChat — copy, paste to File Transfer, and tap to pay.",
+  "支付成功！正在自动跳转 API 批量接码工作台并导入发货内容...":
+    "Payment successful! Opening API Batch OTP Workbench and importing mailboxes...",
+  "已为您准备好含订单号的对接话术，复制后点击下方按钮发送给在线客服即可优先安排处理：":
+    "Your support message with Order No. is ready — copy and send it to Live Support for priority processing:",
+  "💡 订单记录与交付内容随时可在「订单查询」回看；如遇售后请直接携带订单编号联系在线客服。":
+    "💡 Review orders and deliveries anytime in Order Lookup; include your Order No. for support.",
 };

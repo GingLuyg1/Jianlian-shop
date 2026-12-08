@@ -15,6 +15,7 @@ import {
 import { PRODUCT_DETAILS_EN_MAP } from "../../lib/i18n/dictionaries/product-details.ts";
 import { API_OTP_AND_DOCS_EN_MAP } from "../../lib/i18n/dictionaries/api-otp-docs.ts";
 import { SIM_DETAILS_EN_MAP } from "../../lib/i18n/dictionaries/sim-details.ts";
+import { GIFTCARD_SIM_EXTRA_EN_MAP } from "../../lib/i18n/dictionaries/giftcard-sim-extra.ts";
 
 const read = (rel) => readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8");
 
@@ -27,6 +28,7 @@ const combinedMap = {
   ...PRODUCT_DETAILS_EN_MAP,
   ...API_OTP_AND_DOCS_EN_MAP,
   ...SIM_DETAILS_EN_MAP,
+  ...GIFTCARD_SIM_EXTRA_EN_MAP,
 };
 
 const combinedDynamicPatterns = [...DYNAMIC_EN_PATTERNS, ...CATALOG_DYNAMIC_PATTERNS];
@@ -200,6 +202,33 @@ test("regression: no single-char CJK manglers, live announcements & catalog temp
   assert.match(localeToggle, /pathname === "\/en" \|\| pathname\?\.startsWith\("\/en\/"\)/);
   assert.match(read("app/sitemap.ts"), /\/en\/api-otp/);
   assert.match(read("app/sitemap.ts"), /\/en\/api-docs/);
+
+  // Wave 5: Payment/Account/Tools/Tutorials/Apple Gift Card/8 Flagship SIMs & 100% live catalog
+  assert.equal(CHECKOUT_PAYMENT_EN_MAP["提交哈希核验"], "Verify TxHash");
+  assert.equal(ACCOUNT_PROMO_EN_MAP["安全守则与防护建议"], "Security Best Practices");
+  assert.equal(TOOLS_TUTORIALS_EN_MAP["API 批量接码工作台"], "API Batch OTP Tool");
+  assert.equal(TOOLS_TUTORIALS_EN_MAP["Apple ID 教程目录"], "Apple ID Chapters");
+  assert.equal(PRODUCT_DETAILS_EN_MAP["24 小时首发包换服务承诺"], "24-Hour Replacement Guarantee");
+  assert.equal(GIFTCARD_SIM_EXTRA_EN_MAP["官方正版直采"], "Official Direct");
+  assert.equal(GIFTCARD_SIM_EXTRA_EN_MAP["Haha SIM · 香港宽频 0 月租实体电话卡"], "Haha SIM · HKBN Zero-Monthly Physical SIM");
+  assert.equal(GIFTCARD_SIM_EXTRA_EN_MAP["香港 Lucky2 SIM 卡 · 长效保号与接码利器"], "Hong Kong Lucky2 SIM · Multi-Year Keep-Alive & SMS");
+  assert.equal(translateSample("七月"), "July");
+  assert.equal(translateSample("60 天游戏时间卡"), "60-Day Game Time Card");
+  assert.equal(translateSample("A套餐（无限语音短信）"), "Plan A (Unlimited Voice & SMS)");
+  assert.equal(
+    translateSample("[成品号]缅甸+95 API链接 满月+ 高质量促销🔥"),
+    "[Ready TG] Myanmar +95 API · 1 Month+ 🔥 Promo"
+  );
+  assert.equal(
+    translateSample("[成品号]哥伦比亚+57 API链接 精养半年+ 促销🔥"),
+    "[Ready TG] Colombia +57 API · Aged 6m+ 🔥 Promo"
+  );
+  assert.equal(
+    translateSample("[成品号]🇺🇸美国+1 API链接 30天+ 热卖促销🔥"),
+    "[Ready TG] 🇺🇸 United States +1 API · 30d+ 🔥 Promo"
+  );
+  assert.match(translator, /function lookupExactEn/);
+  assert.match(translator, /import\("\.\/dictionaries\/giftcard-sim-extra"\)/);
 });
 
 test("L1/L2 wait-before-jump navigation and mobile bottom white gradient mask removal contracts", () => {
@@ -217,7 +246,7 @@ test("L1/L2 wait-before-jump navigation and mobile bottom white gradient mask re
   assert.match(globalsCss, /\[data-mobile-active="true"\] \.scroll-fade-y/);
 
   const allProducts = read("components/products/AllProductsContent.tsx");
-  assert.match(allProducts, /!isMobile && "scroll-fade-y"/);
+  assert.match(allProducts, /!isMobile && "detail-scroll-fade"/);
 
   const modalCss = read("components/checkout/LiquidGlassCheckoutModal.module.css");
   assert.match(modalCss, /@media \(max-width: 1023px\)[\s\S]*?-webkit-mask-image:\s*none;/);

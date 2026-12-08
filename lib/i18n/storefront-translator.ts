@@ -586,8 +586,9 @@ export async function loadExtendedEnglishDictionaries(): Promise<void> {
       import("./dictionaries/product-details"),
       import("./dictionaries/api-otp-docs"),
       import("./dictionaries/sim-details"),
+      import("./dictionaries/giftcard-sim-extra"),
     ])
-      .then(([coreUi, checkoutPayment, accountPromo, toolsTutorials, catalogProducts, productDetails, apiOtpDocs, simDetails]) => {
+      .then(([coreUi, checkoutPayment, accountPromo, toolsTutorials, catalogProducts, productDetails, apiOtpDocs, simDetails, giftcardSimExtra]) => {
         registerEnglishDictionary(coreUi.CORE_UI_EN_MAP);
         registerEnglishDictionary(checkoutPayment.CHECKOUT_PAYMENT_EN_MAP);
         registerEnglishDictionary(accountPromo.ACCOUNT_PROMO_EN_MAP);
@@ -596,6 +597,7 @@ export async function loadExtendedEnglishDictionaries(): Promise<void> {
         registerEnglishDictionary(productDetails.PRODUCT_DETAILS_EN_MAP);
         registerEnglishDictionary(apiOtpDocs.API_OTP_AND_DOCS_EN_MAP);
         registerEnglishDictionary(simDetails.SIM_DETAILS_EN_MAP);
+        registerEnglishDictionary(giftcardSimExtra.GIFTCARD_SIM_EXTRA_EN_MAP);
         registerDynamicPatterns(catalogProducts.CATALOG_DYNAMIC_PATTERNS);
         registerPhrasePairs(catalogProducts.CATALOG_PHRASE_PAIRS);
         extendedDictionariesLoaded = true;
@@ -607,11 +609,18 @@ export async function loadExtendedEnglishDictionaries(): Promise<void> {
   await extendedDictionariesPromise;
 }
 
+function lookupExactEn(trimmed: string): string | undefined {
+  const direct = mergedEnMap[trimmed];
+  if (direct) return direct;
+  const normalized = trimmed.replace(/[\u200B-\u200D\uFEFF\uFE0F]/g, "").replace(/\s+/g, " ");
+  return normalized !== trimmed ? mergedEnMap[normalized] : undefined;
+}
+
 function translateSingleSegment(original: string): string {
   const trimmed = original.trim();
   if (!trimmed || !CJK_REGEX.test(trimmed)) return original;
 
-  const exact = mergedEnMap[trimmed];
+  const exact = lookupExactEn(trimmed);
   if (exact) {
     return original.replace(trimmed, exact);
   }
@@ -664,7 +673,7 @@ export function translateStorefrontText(original: string, locale: StorefrontLoca
   if (!trimmed || !CJK_REGEX.test(trimmed)) return original;
 
   // Check whole string first (exact + dynamic patterns)
-  const exact = mergedEnMap[trimmed];
+  const exact = lookupExactEn(trimmed);
   if (exact) {
     return original.replace(trimmed, exact);
   }

@@ -646,4 +646,242 @@ export const PRODUCT_DETAILS_EN_MAP: Record<string, string> = {
   "6 位字母/数字邀请码": "6-character alphanumeric invite code",
   "联系邮箱": "Contact Email",
   "24 小时内": "within 24 hours",
+
+  // Wave 5: Remaining CheckoutInlineProductDetails (Grok, Google One, Claude, ChatGPT, Apple ID) & Muse body copy
+  "下单后进入 Grok 充值地址自助兑换，系统自动完成 Grok Super 充值。":
+    "After ordering, visit the Grok redemption portal to self-redeem and activate Grok Super automatically.",
+  "印度区 iOS Grok Super 充值 30 刀，支持安卓、iOS 和网页端使用。":
+    "India iOS Grok Super ($30 tier) top-up — works across Android, iOS, and Web.",
+  "同一账号可在安卓、iOS、网页端登录查看 Super 状态。":
+    "Check your Super status across Android, iOS, and Web on the same account.",
+  "未使用卡密永久有效，不会过期；兑换成功后按 Grok Super 规则生效。":
+    "Unused codes never expire; once redeemed, benefits follow Grok Super billing terms.",
+  "无需等会员到期，可提前续费，会覆盖剩余时间并继续累计。":
+    "Renew anytime without waiting for expiration — remaining time carries over.",
+  "质保 30 天不掉订阅，掉订阅按天退差价。":
+    "30-day anti-drop warranty with prorated daily refund if dropped.",
+  "购买后获得充值卡密，未使用卡密永久有效，不会过期。":
+    "Receive a redemption code immediately after checkout; unused codes never expire.",
+  "充值完成后通常会自动到账；如长时间未到账，请先核对账号信息，再联系在线客服处理。":
+    "Usually activates automatically; if delayed, double-check your account details and contact Live Support.",
+  "在兑换页面填写卡密和 Grok 账号充值信息，确认无误后提交。":
+    "Enter your code and Grok account details on the redemption page and submit.",
+  "提交后系统自动完成充值，到 Grok 官网或 App 查看 Super 状态。":
+    "System processes automatically — check Super status on Grok Web or App.",
+  "如未到账，请先核对 Grok 账号信息是否填写正确。":
+    "If not activated, verify your submitted Grok account info first.",
+  "必要时退出账号后重新登录，再查看 Grok Super 状态。":
+    "Log out and back in if needed to refresh your Grok Super status.",
+  "常见封号原因包括：批量注册的 3.5 账号、账号共享、频繁更换 IP、敏感问题、翻译敏感话术等，封号通常不是充值本身导致。":
+    "Common ban causes include mass-registered accounts, sharing, frequent IP switches, or policy violations — not the top-up itself.",
+  "面向已有账号的 Grok Super 自动充值服务。下单后在 Grok 充值页面自助兑换即可自动到账，支持安卓、iOS 和网页端使用。":
+    "Self-service Grok Super top-up for your existing account — redeem online for automatic activation across Android, iOS, and Web.",
+  "温馨提示：充值成功后请及时登录账号查看 Grok Super 状态。":
+    "Tip: Sign in right after redemption to confirm your Grok Super status.",
+  "进入 Grok 兑换页面。": "Open the Grok redemption page.",
+  "Google One Pro 一年高权重成品号": "1-Year High-Trust Google One Pro Ready Account",
+  "Google One Pro Pixel 开通": "Google One Pro Pixel Activation",
+  "下单后按商品交付信息进入激活网站，自助完成 Google One Pro 激活。":
+    "Open the activation portal included in your delivery to self-activate Google One Pro.",
+  "适合需要一年期账号权益的用户，按成品号信息交付使用。":
+    "Ideal for users wanting full 1-year benefits delivered as a ready account.",
+  "适合 Google One Pro / Gemini 相关权益使用，按 Pixel 开通规则处理。":
+    "Activates Google One Pro / Gemini perks under official Pixel promo terms.",
+  "激活后按 Google 账号规则在网页端、安卓和 iOS 端查看对应权益。":
+    "Verify active perks across Web, Android, and iOS under your Google account.",
+  "库存以页面显示为准，库存为 0 或不确定时请先联系在线客服确认。":
+    "Stock reflects live availability; contact Live Support if out of stock or unsure.",
+  "购买前请确认商品类型、账号要求和使用地区，避免买错规格。":
+    "Confirm product type, account requirements, and region before purchasing.",
+  "收到交付信息后请第一时间检查，售后期按商品说明处理。":
+    "Inspect delivery promptly upon receipt per product-page warranty terms.",
+  "购买后按成品号信息交付，请收到后第一时间核验账号状态。":
+    "Delivered as ready account credentials — verify account status immediately upon receipt.",
+  "购买后按商品说明交付激活信息，请进入激活网站自助处理。":
+    "Follow the delivered activation instructions on the self-service portal.",
+  "激活前请仔细核对 Google 账号、地区和商品规格；提交错误信息可能影响到账或使用。":
+    "Double-check your Google account, region, and tier before submitting — typos may delay activation.",
+  "数字权益/账号类商品属于一次性商品，非商品问题售出后不支持无理由退换。":
+    "Digital plans and accounts are one-time goods and non-refundable unless defective.",
+  "按页面提示填写交付信息、账号信息或卡密信息，提交前确认无误。":
+    "Fill in the required code and account details carefully before submitting.",
+  "激活完成后登录对应 Google / Gemini 页面查看 Google One Pro 或 Gemini 权益状态。":
+    "Sign in to Google / Gemini after activation to verify Google One Pro or Gemini perks.",
+  "如未生效，请先核对账号、地区和提交信息是否正确。":
+    "If benefits don't appear, re-check your account, region, and submitted details.",
+  "必要时退出账号后重新登录，再查看 Google One Pro / Gemini 权益状态。":
+    "Sign out and back in to refresh your Google One Pro / Gemini status.",
+  "账号异常、频繁更换 IP、地区不匹配、共享账号或违规使用导致的限制，通常不属于商品本身问题。":
+    "Restrictions from IP hopping, region mismatch, sharing, or policy abuse are outside product warranty.",
+  "进入自助激活页面。": "Open the self-activation page.",
+  "面向 Gemini / Google One Pro 相关权益的自助激活商品。下单后根据交付信息进入激活网站处理， 请在提交前仔细核对账号、地区和商品规格。":
+    "Self-activation service for Gemini / Google One Pro perks. Follow your delivered portal instructions and double-check account & region before submitting.",
+  "温馨提示：激活完成后请及时登录账号查看 Gemini / Google One Pro 权益状态。":
+    "Tip: Sign in right after activation to confirm your Gemini / Google One Pro status.",
+  "全程专属客服跟进对接，确认账号可用与条件达标后再安排验证。":
+    "Dedicated 1-on-1 support confirms account eligibility before starting verification.",
+  "按客服指引一步步配合完成，省去自行摸索反复触发风控的麻烦。":
+    "Follow step-by-step guidance to avoid repeated risk triggers.",
+  "支付完成后在订单成功页一键联系客服发送订单号，按序优先处理。":
+    "Send your Order No. to Live Support right after payment for priority queue handling.",
+  "点击页面「联系在线客服」，向客服说明您的账号情况，确认当前支持办理及排期后再下单。":
+    "Message Live Support first with your account status to confirm availability & schedule before ordering.",
+  "提交订单并完成支付后，在支付成功页复制您的订单编号。":
+    "Complete checkout and copy your Order No. from the payment success page.",
+  "将订单编号发给在线客服，客服会一对一指导您配合完成 Claude KYC 验证。":
+    "Send your Order No. to Live Support for 1-on-1 guided Claude KYC verification.",
+  "验证通过后请保持纯净稳定的海外节点使用，切勿频繁切换地区或共享账号。":
+    "After approval, keep using a clean, stable IP — never switch regions frequently or share the account.",
+  "本商品为人工发货服务，支付成功后请务必主动联系在线客服安排处理。":
+    "Manual service — please contact Live Support with your Order No. right after payment.",
+  "请确保后续登录与使用环境稳定干净，避免因个人代理节点污染或违规触发 Claude 二次风控。":
+    "Maintain a clean, stable proxy afterward to avoid secondary Claude risk checks.",
+  "服务启动前若因条件不符无法办理可联系客服协商；验证通过即视为服务完成。":
+    "If ineligible before work begins, contact support to resolve; passing verification completes delivery.",
+  "由专业人员通过 UU 远程控制一对一协助您完成 Claude 门户验证。您可在自己电脑前全程实时观看，安全透明；下单前请先联系客服预约远程时段。":
+    "1-on-1 specialist assistance via UU Remote Desktop while you watch live on your own screen. Contact Live Support to book a slot before ordering.",
+  "下单前请先联系在线客服确认支持情况与远程时段；下单后请提前安装 UU 远程，并携带订单号联系在线客服开始对接。":
+    "Confirm schedule with Live Support before ordering, install UU Remote in advance, and send your Order No. after checkout.",
+  "全程在您本机屏幕实时操作，看得见每一步，验证完立即断开远程。":
+    "Every step happens live on your screen and remote access disconnects immediately upon completion.",
+  "针对 Claude 门户验证复杂环节提供专业人工实操协助，少走弯路。":
+    "Expert hands-on handling for tricky Claude portal verification steps.",
+  "支付成功后携带订单号联系在线客服，协商双方方便的远程时间。":
+    "Send your Order No. to Live Support after payment to pick a convenient remote slot.",
+  "点击「联系在线客服」确认您的账号及设备环境符合条件，并了解当日远程排期。":
+    "Contact Live Support to check account/device readiness and today's booking slots.",
+  "完成付款后在电脑端提前下载安装并登录好「UU 远程」。":
+    "Download, install, and sign into UU Remote on your computer after checkout.",
+  "将订单编号发给在线客服，按约定时间提供 UU 远程连接码开始协助。":
+    "Send your Order No. and share your UU Remote code at the scheduled time.",
+  "现场确认 Claude 门户验证通过后即结束远程连接，服务完成。":
+    "Remote session closes as soon as Claude portal verification succeeds.",
+  "本商品为人工远程交付服务，下单支付后请主动联系在线客服预约远程时间。":
+    "Manual remote-assist service — contact Live Support after checkout to book your slot.",
+  "请提前准备好可正常访问 Claude 的纯净网络环境与 UU 远程客户端，提高对接效率。":
+    "Prepare a clean network that accesses Claude plus UU Remote client beforehand.",
+  "验证当场确认通过即视为交付完成，后续账号日常使用请注意网络环境与合规规范。":
+    "Delivery completes once verification passes live; keep using a clean IP afterward.",
+  "已开通 Claude Pro 会员的免 KYC 成品号，到手即可体验。提供首登质保，支付完成后请携带订单号联系在线客服领取账号与登录指引。":
+    "Ready Claude Pro account (no KYC required) with first-login warranty. Send your Order No. to Live Support after payment to receive credentials.",
+  "本商品为人工发货，下单支付成功后请立即携带订单号联系在线客服领取成品号；提供「首登质保」，请在干净纯净的海外网络下完成首次登录。":
+    "Manual delivery — contact Live Support with your Order No. after payment. Includes First-Login Warranty; sign in on a clean IP.",
+  "已开通 Claude Pro 订阅权限，省去繁琐绑卡与海外支付流程。":
+    "Claude Pro active out of the box — no foreign card or billing setup needed.",
+  "人工发号前二次核验状态，保障您首次成功登录且 Pro 权益正常。":
+    "Double-checked manually before handoff to guarantee clean first login and active Pro.",
+  "支付后联系在线客服领取账号与防风控登录建议，新手也能稳妥上手。":
+    "Receive account credentials plus anti-ban login tips from Live Support after payment.",
+  "使用 Claude 建议使用干净稳定的住宅/独享海外节点，避免多人共享机场触发风控。":
+    "Use a clean residential or dedicated IP for Claude — avoid crowded shared VPNs.",
+  "完成支付后在支付成功页复制订单编号。": "Copy your Order No. from the payment success page.",
+  "点击「联系在线客服」发送订单编号，客服人工核验后一对一发送账号给您。":
+    "Send your Order No. to Live Support for verified 1-on-1 credential handoff.",
+  "请在干净环境下完成首次登录并核对 Pro 会员状态，确认正常后妥善保管账号。":
+    "Sign in on a clean IP, verify Claude Pro status, and store credentials safely.",
+  "本商品提供「首登质保」：首次登录失败或会员权益与描述不符，请第一时间联系客服售后处理。":
+    "First-Login Warranty: contact support right away if first login fails or Pro status differs.",
+  "Claude 官方对 IP、浏览器指纹及并发风控极其严格，首登完成后请固定干净节点独享使用，切勿频繁切区或共享。":
+    "Claude enforces strict IP/fingerprint checks — stay on one clean IP and never share.",
+  "首登验收完成后，因后续个人网络环境或使用行为导致的风控/封禁不在质保范围内，介意请勿下单。":
+    "Post-first-login bans caused by dirty IPs or usage habits are outside warranty.",
+  "已完成 KYC 身份认证并开通 Claude Pro 的高稳成品号，下单后按序预约核验并于 24 小时内人工交付，提供首登质保。":
+    "KYC-verified Claude Pro ready account with higher stability. Delivered manually within 24h with First-Login Warranty.",
+  "本商品为「下单预约 · 24H 内人工发货」，支付成功后请立即携带订单号联系在线客服登记预约，客服将在 24 小时内一对一交付成品号。":
+    "24h manual pre-order — send your Order No. to Live Support right after payment to enter the 24h queue.",
+  "账号已完成 KYC 验证且具备完整 Pro 权益，整体权重高于普通免 KYC 号。":
+    "KYC verified with active Claude Pro for stronger trust than standard non-KYC accounts.",
+  "拍下后按预约队列现配现验，24 小时内由人工客服一对一稳妥交付。":
+    "Freshly verified per order queue and handed off 1-on-1 within 24 hours.",
+  "保障首次成功登录且已过 KYC、Pro 订阅状态正常，交付透明可查。":
+    "Guaranteed first login with verified KYC and active Pro status.",
+  "提交订单并完成支付，系统生成专属订单编号。": "Complete checkout to generate your Order No.",
+  "在支付成功页点击「联系在线客服」发送订单编号，客服为您登记 24H 交付队列。":
+    "Click Live Support on the receipt page and send your Order No. to join the 24h queue.",
+  "账号核验就绪后，客服将第一时间联系您发送成品号与登录注意事项。":
+    "Support contacts you as soon as your verified account is ready with login tips.",
+  "请在稳定干净的海外节点下完成首次登录并核对 Pro 与账号状态。":
+    "Sign in on a clean, stable IP and verify Pro & KYC status.",
+  "下单预约商品承诺 24 小时内人工交付，支付后请及时联系在线客服登记以便第一时间通知发货。":
+    "Guaranteed manual delivery within 24h — register your Order No. with Live Support right after payment.",
+  "本商品提供「首登质保」（保证首次成功登录且已过 KYC、Pro 会员状态正常）。":
+    "Includes First-Login Warranty (clean first login, KYC verified, and active Pro).",
+  "首登验收完成后请务必固定纯净节点独享使用，避免频繁换 IP 或违规调用；后续个人环境引起的风控封号不保。":
+    "Keep using a single clean private IP after acceptance; bans from subsequent IP or usage issues are not covered.",
+  "绝不使用公共免费节点或高风险共享数据中心节点。推荐美、日、新等合规优质住宅或正规独享节点，切忌短时间内在不同国家地区频繁跳跃漂移！":
+    "Never use free/crowded datacenter VPNs. Stick to a clean residential or dedicated US/JP/SG IP without rapid region hopping.",
+  "严禁在同一普通浏览器窗口下同时登录多个账号！推荐使用防关联指纹浏览器（如 AdsPower、Hubstudio）或 Chrome 独立 Profile 专属配置独立使用。":
+    "Never log into multiple accounts in the same browser window — isolate each account with separate Chrome Profiles or fingerprint browsers.",
+  "首次登录后建议先进行常规轻量提问（正常对话 2-3 轮），切忌刚拿到就立即挂载高并发批量自动化脚本或尝试极端敏感提问。":
+    "Start with 2–3 normal prompts after first login rather than immediate bulk scripts or policy-sensitive queries.",
+  "若遇到 OpenAI 官方抽检短信验证，切勿使用公共免费临时虚拟接码平台。可搭配本站真实海外实体 SIM 卡（如英国 giffgaff、新西兰 One NZ）0 月租高信誉接码。":
+    "If OpenAI requests SMS verification, avoid disposable pools — use a genuine Non-VoIP physical SIM such as UK Giffgaff or NZ One NZ.",
+  "交付的是独立独享账号与配套邮箱。OpenAI 官方目前不支持直接更改主登录邮箱，但您可以完全修改登录密码、绑定个人独享 2FA 密钥以及绑定您自己的手机号，实现 100% 独享安全控制权。":
+    "Delivered with dedicated credentials and email. While OpenAI doesn't change the primary email, you can change the password, set your own 2FA, and bind your phone for full control.",
+  "这是 OpenAI 安全防护系统对您当前网络出口 IP 的临时拦截，与账号本身无关。请切换至纯净稳定的海外网络环境，或开启浏览器无痕窗口重新刷新即可正常访问。":
+    "This is OpenAI blocking your current exit IP, not an account defect. Switch to a cleaner IP or incognito window and refresh.",
+  "完全可以！到期后可在本站选购「ChatGPT 会员充值」卡密或使用正规海外卡直接续费，所有历史会话、自定义 GPTs 及配置均完整保留。":
+    "Yes! Renew after expiry with our ChatGPT Top-Up codes or a foreign card — all chats and custom GPTs remain intact.",
+  "当前必须是没有任何订阅的免费版 ChatGPT 账号，或卡付充值到期的账号（免费账号均可正常开通；iOS 全区充值可覆盖，卡付不可覆盖）。":
+    "Account must be on the free tier or expired (iOS full-region top-up can stack; card-billed plans cannot overwrite active plans).",
+  "账号当前已有 Go、Plus、Pro 或其他有效订阅，不能用本商品覆盖或升级。提交了也不会按覆盖处理。":
+    "Accounts with an active Go, Plus, or Pro subscription cannot be overwritten or upgraded with this item.",
+  "，复制返回的全部 JSON 或 accessToken。": " and copy the returned JSON or accessToken.",
+  "网页版刷新网页，查看右下角头像下方有没有出现相应权益":
+    "Refresh ChatGPT Web and check the plan badge under your profile avatar",
+  "在 Jianlian.shop 我的订单里查询充值订单卡密，到兑换站查询充值账号是否有误":
+    "Check your order code in My Orders and verify your submitted account on the redemption portal",
+  "自查左下角头像 → 设置 → 账单 → 查看。有没有相对应的充值记录":
+    "Check Profile Avatar → Settings → Billing for the matching subscription record",
+  "自查后没有请联系人工客服，协助查询": "If still missing after checking, contact Live Support for assistance",
+  "卡密为一次性官方兑换凭证，发货后请尽快前往兑换站完成充值。":
+    "Codes are single-use official vouchers — redeem promptly after delivery.",
+  "充值前请仔细核对兑换站输入的账号邮箱，避免误充至其他账号。":
+    "Double-check the target account email on the redemption portal to avoid top-up errors.",
+  "如遇兑换站提示卡密异常或账号充值超时，请保留订单详情随时联系在线客服优先排查处理。":
+    "If the portal reports a code error or timeout, save your Order No. and message Live Support.",
+  "只需在右侧下单表单的「联系邮箱」下方填入您自己的": "Simply enter your own ",
+  "，支付完成后系统即自动为您提交助力，全程无需提供账号或密码，安全零风险，助力完成即可获赠 10 亿 Token。":
+    " below Contact Email on the right form — after payment, our system automatically boosts your account with 1B Tokens with zero password sharing.",
+  "助力成功后对应 10 亿 Token 额度直接进入您的 Muse 个人账户。":
+    "1 Billion Tokens credit directly to your personal Muse account upon completion.",
+  "无需共享登录密码或 Cookie，不触碰您的账号隐私与历史会话。":
+    "No password or cookie sharing — your privacy and chat history remain untouched.",
+  "下单自动核验 6 位邀请码格式并进入助力流程，完成后邮件通知。":
+    "Validates your 6-char invite code automatically at checkout and emails you once done.",
+  "打开您的 Muse 账户「邀请好友 / 邀请有礼」页面，复制专属":
+    "Open Invite Friends in your Muse account and copy your ",
+  "在右侧表单填写接收通知的": "Enter your notification ",
+  "，并在下方 6 格输入框填入或直接粘贴您的 6 位邀请码。":
+    " and paste your 6-character invite code into the 6 boxes below.",
+  "完成支付后系统自动触发助力，完成后可在订单查询页及收货邮箱查看回执，刷新 Muse 余额即可看到到账 Token。":
+    "Auto-triggers after payment — check Order Lookup or your email for completion, then refresh your Muse balance.",
+  "• 请务必仔细核对 6 位邀请码（区分字符准确无误），因填写错误邀请码导致的助力偏差无法撤销或补发。":
+    "• Double-check your 6-character invite code — boosts sent to mistyped codes cannot be reversed.",
+  "• 请先确认您的 Muse 账号当前仍可接收邀请助力且未超出平台单账号助力上限。":
+    "• Confirm your Muse account is still eligible and below the platform per-account boost cap.",
+  "• 如遇高峰期队列排队或助力异常，请携带订单号联系右下角在线客服核实处理。":
+    "• If delayed during peak hours, contact Live Support in the bottom-right with your Order No.",
+  "精选已预置": "Preloaded with ",
+  "10 亿 Token": "1B Tokens",
+  "额度的 Muse 独享成品账号，下单完成即交付完整登录信息与邮箱凭证，到手即可登录使用，省去自行注册与攒额度流程。":
+    " — dedicated ready Muse account with full login & email credentials delivered immediately.",
+  "账号自带 10 亿 Token 额度，满足高频对话、长文本与重度创作需求。":
+    "Preloaded 1B Token quota ready for heavy chats, long context, and daily work.",
+  "一单一号绝不复用，交付后账号归属您独享，支持登录后自行修改密码。":
+    "Strictly 1 account per order — private ownership with password change supported.",
+  "质保首次正常登录及 10 亿 Token 初始额度核验，首登异常包换。":
+    "First-Login Warranty covering clean login and verified 1B starting Token balance.",
+  "1. 付款成功后，账号登录凭证将同步展示在「订单查询」页并发送至您填写的联系邮箱。":
+    "1. Credentials display immediately in Order Lookup and arrive at your contact email after payment.",
+  "2. 请在收到账号后": "2. Sign in ",
+  "完成首次登录，核对账号内 10 亿 Token 额度无误。":
+    " to verify login and confirm your 1B Token quota.",
+  "3. 首次登录确认正常后，建议及时修改登录密码并绑定您个人安全信息，妥善保管账号。":
+    "3. Once verified, update the password and bind your personal recovery info.",
+  "• 本商品承诺": "• Guaranteed ",
+  "：首登遇到密码错误、账号封禁或额度不符，请保留截图并携带订单号联系客服补换。":
+    ": contact support with screenshots & Order No. for replacement if first login fails or balance mismatches.",
+  "• 虚拟数字账号一经首次登录成功或密码已修改，不支持无理由退换；请勿使用违规脚本或高风险 IP 触发风控。":
+    "• Non-refundable after successful first login or password change; avoid abuse scripts or dirty IPs.",
 };
