@@ -45,6 +45,7 @@ const CORE_EXACT_EN_MAP: Record<string, string> = {
   "AI会员充值": "AI Plans",
   "礼品卡 / 充值卡": "Gift Cards",
   "API 接码": "API OTP",
+  "临时号码": "Temp Phone",
   "其他服务": "More Services",
   "SIM 卡服务": "SIM Services",
   "全球流量卡": "Global Data SIM",

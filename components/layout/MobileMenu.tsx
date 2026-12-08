@@ -17,6 +17,7 @@ import {
   KeyRound,
   Layers,
   LayoutGrid,
+  Smartphone,
   Sparkles,
   Wallet,
   Share2,
@@ -127,14 +128,16 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
   );
   const firstDynamicIdx = resourceCenterItems.findIndex((item) => item.href.startsWith("/products/category/"));
   const apiOtpNavItem = { label: "API 接码", href: "/api-otp", icon: Zap };
+  const tempPhoneNavItem = { label: "临时号码", href: "/temp-phone", icon: Smartphone };
   const resourceItemsWithApiOtp =
     firstDynamicIdx >= 0
       ? [
           ...resourceCenterItems.slice(0, firstDynamicIdx),
           apiOtpNavItem,
+          tempPhoneNavItem,
           ...resourceCenterItems.slice(firstDynamicIdx),
         ]
-      : [...resourceCenterItems, apiOtpNavItem];
+      : [...resourceCenterItems, apiOtpNavItem, tempPhoneNavItem];
 
   const navigationGroups = [
     { title: "", items: visibleMenuItems.filter((item) => item.href === "/") },
