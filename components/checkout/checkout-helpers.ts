@@ -389,7 +389,22 @@ export function getProductImage(product: Product) {
   if (name.includes("google play")) return "/assets/giftcard-google-play-v2.png";
   if (name.includes("netflix") || name.includes("奈飞")) return "/assets/giftcard-netflix-v2.png";
   if (product.category === "gift-cards") return "/assets/apple-gift-card-icon.jpg";
+  if (name.includes("ultra") && name.includes("橙卡")) return "/assets/carriers/ultra-mobile-orange.webp";
   if (name.includes("ultra")) return "/assets/ultra-mobile-icon.svg";
+  if (name.includes("z&m")) return "/assets/carriers/zm-mobile.webp";
+  if (name.includes("lebara")) return "/assets/carriers/lebara.webp";
+  if (name.includes("ctexcel")) return "/assets/carriers/ctexcel.webp";
+  if (name.includes("lyca")) return "/assets/carriers/lycamobile.webp";
+  if (name.includes("boom")) return "/assets/carriers/boom-mobile.webp";
+  if (name.includes("redpocket") || name.includes("red pocket") || name.includes("红包卡")) return "/assets/carriers/red-pocket.webp";
+  if (name.includes("mint")) return "/assets/carriers/mint-mobile.webp";
+  if (name.includes("quetal")) return "/assets/carriers/quetal-movil.webp";
+  if (name.includes("白t")) return "/assets/carriers/t-mobile-white.webp";
+  if (name.includes("verizon")) return "/assets/carriers/verizon.webp";
+  if (name.includes("top-x") || name.includes("topsim")) return "/assets/carriers/topsim.webp";
+  if (name.includes("nck")) return "/assets/carriers/nck.webp";
+  if (name.includes("红白")) return "/assets/carriers/usa-red-white.webp";
+  if (name.includes("原生住宅ip")) return "/assets/carriers/usa-sim.webp";
   if (name.includes("one nz") || name.includes("onenz") || product.id === "sim-nz-001") return "/assets/one-nz-card.png";
   return null;
 }

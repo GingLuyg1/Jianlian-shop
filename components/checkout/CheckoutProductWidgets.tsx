@@ -63,14 +63,14 @@ export function SkuSelector({
 
 export function resolveArtworkGlowColor(product: Product): string {
   const token = `${product.name ?? ""} ${product.id ?? ""} ${String(product.metadata?.slug ?? "")}`.toLowerCase();
-  if (token.includes("t-mobile") || token.includes("tmobile")) return "rgba(226, 0, 116, 0.34)";
-  if (token.includes("vodafone") || token.includes("rakuten") || token.includes("verizon")) return "rgba(230, 0, 0, 0.30)";
-  if (token.includes("gpt") || token.includes("openai") || token.includes("giffgaff")) return "rgba(16, 163, 127, 0.30)";
-  if (token.includes("claude")) return "rgba(217, 119, 87, 0.34)";
-  if (token.includes("gemini") || token.includes("telegram") || token.includes("apple") || token.includes("itunes") || token.includes("movistar")) {
+  if (token.includes("t-mobile") || token.includes("tmobile") || token.includes("白t")) return "rgba(226, 0, 116, 0.34)";
+  if (token.includes("vodafone") || token.includes("rakuten") || token.includes("verizon") || token.includes("redpocket") || token.includes("red-pocket") || token.includes("红包卡") || token.includes("红白")) return "rgba(230, 0, 0, 0.30)";
+  if (token.includes("gpt") || token.includes("openai") || token.includes("giffgaff") || token.includes("mint")) return "rgba(16, 163, 127, 0.30)";
+  if (token.includes("claude") || token.includes("quetal") || token.includes("橙卡")) return "rgba(234, 88, 12, 0.34)";
+  if (token.includes("gemini") || token.includes("telegram") || token.includes("apple") || token.includes("itunes") || token.includes("movistar") || token.includes("lebara") || token.includes("lyca") || token.includes("ctexcel") || token.includes("z&m") || token.includes("nck") || token.includes("usa")) {
     return "rgba(37, 99, 235, 0.30)";
   }
-  if (token.includes("ultra") || token.includes("grok")) return "rgba(124, 58, 237, 0.32)";
+  if (token.includes("ultra") || token.includes("grok") || token.includes("boom") || token.includes("top-x") || token.includes("topsim")) return "rgba(124, 58, 237, 0.32)";
   return "rgba(234, 88, 12, 0.28)";
 }
 
