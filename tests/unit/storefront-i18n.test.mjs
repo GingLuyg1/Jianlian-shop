@@ -18,6 +18,13 @@ import { SIM_DETAILS_EN_MAP } from "../../lib/i18n/dictionaries/sim-details.ts";
 import { GIFTCARD_SIM_EXTRA_EN_MAP } from "../../lib/i18n/dictionaries/giftcard-sim-extra.ts";
 import { GIFTCARD_BRANDS_STATIC_EN_MAP } from "../../lib/i18n/dictionaries/giftcard-brands-static.ts";
 import { GIFTCARD_BRANDS_DYNAMIC_PATTERNS } from "../../lib/i18n/dictionaries/giftcard-brands-dynamic.ts";
+import {
+  convertCnyTextToUsd,
+  convertCnyToUsd,
+  convertSplitCurrencyPair,
+  formatCnyAsUsd,
+  formatStorefrontRateDisplay,
+} from "../../lib/i18n/storefront-currency.ts";
 
 const read = (rel) => readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8");
 
@@ -288,4 +295,103 @@ test("L1/L2 wait-before-jump navigation and mobile bottom white gradient mask re
 
   const publicLayout = read("components/layout/PublicLayout.tsx");
   assert.match(publicLayout, /const showInlineProMaxAnnouncement = false;/);
+});
+
+test("English USD/USDT currency conversion linked to backend daily Binance C2C rate", () => {
+  const rate = 6.7;
+
+  // Core numeric conversion & exact upstream USD round-trip (e.g. 5mail $0.05 -> ¥0.34 @ 6.7)
+  assert.equal(convertCnyToUsd(299, rate), 44.63);
+  assert.equal(convertCnyToUsd(0.34, rate), 0.05);
+  assert.equal(convertCnyToUsd(67, rate), 10);
+  assert.equal(convertCnyToUsd(0, rate), 0);
+  assert.equal(convertCnyToUsd(0.01, rate), 0.01);
+  assert.equal(convertCnyToUsd(-26.93, rate), -4.02);
+  assert.equal(formatCnyAsUsd(299, rate), "$44.63");
+  assert.equal(formatCnyAsUsd(299, rate, { unit: "usdt" }), "44.63 USDT");
+  assert.equal(formatCnyAsUsd(299, rate, { unit: "usd" }), "$44.63 USD");
+  assert.equal(formatStorefrontRateDisplay(6.7), "1 USDT = ¥6.7");
+  assert.equal(formatStorefrontRateDisplay(7), "1 USDT = ¥7.0");
+
+  // Single prices, ranges, mixed CJK-translated UI strings, and API OTP buttons
+  assert.equal(convertCnyTextToUsd("¥299.00", rate), "$44.63");
+  assert.equal(convertCnyTextToUsd("¥164.00 ~ ¥254.00", rate), "$24.48 ~ $37.91");
+  assert.equal(convertCnyTextToUsd("¥14.84-¥742.00", rate), "$2.21-$110.75");
+  assert.equal(convertCnyTextToUsd("Per-OTP fees (¥10–30 each)", rate), "Per-OTP fees ($1.49–$4.48 each)");
+  assert.equal(convertCnyTextToUsd("Requires top-ups (¥120–200+/yr)", rate), "Requires top-ups ($17.91–$29.85+/yr)");
+  assert.equal(convertCnyTextToUsd("Free (¥0 / SMS)", rate), "Free ($0 / SMS)");
+  assert.equal(convertCnyTextToUsd("¥0.00", rate), "$0.00");
+  assert.equal(convertCnyTextToUsd("￥1,299.00", rate), "$193.88");
+  assert.equal(convertCnyTextToUsd("CN¥10,000.00", rate), "$1,492.54");
+  assert.equal(convertCnyTextToUsd("¥59 - 30d plan (¥59/30d renew)", rate), "$8.81 - 30d plan ($8.81/30d renew)");
+  assert.equal(
+    convertCnyTextToUsd(translateSample("结算下单 · 2项 · 10个 · ¥3.40"), rate),
+    "Checkout · 2 items · 10 pcs · $0.51"
+  );
+  assert.equal(
+    convertCnyTextToUsd(translateSample("已使用优惠券，立减 ¥15.00"), rate),
+    "Coupon applied — saved $2.24"
+  );
+  assert.equal(
+    convertCnyTextToUsd(translateSample("累计 ¥100 / ¥500，再消费 ¥400 可达 VIP2（20.0%）"), rate),
+    "Total $14.93 / $74.63 — spend $59.70 more to reach VIP2 (20.0%)"
+  );
+
+  // Guard rails: never convert exchange-rate expressions or Japanese Yen
+  assert.equal(convertCnyTextToUsd("1 USDT = ¥6.7", rate), "1 USDT = ¥6.7");
+  assert.equal(convertCnyTextToUsd("Daily Binance C2C Rate: 1 USDT = ¥6.7", rate), "Daily Binance C2C Rate: 1 USDT = ¥6.7");
+  assert.equal(convertCnyTextToUsd("JPY (¥)", rate), "JPY (¥)");
+  assert.equal(convertCnyTextToUsd("¥5,000 JPY", rate), "¥5,000 JPY");
+  assert.equal(convertCnyTextToUsd("¥1,000 日元", rate), "¥1,000 日元");
+
+  // React JSX split text-node pairing (e.g. `<span>¥{amount}</span>`)
+  assert.deepEqual(convertSplitCurrencyPair("¥", "26.93", rate), {
+    nextPrefix: "$",
+    nextNumeric: "4.02",
+  });
+  assert.deepEqual(convertSplitCurrencyPair("Paid ¥", "0.34", rate), {
+    nextPrefix: "Paid $",
+    nextNumeric: "0.05",
+  });
+  assert.equal(convertSplitCurrencyPair("1 USDT = ¥", "6.7", rate), null);
+  assert.equal(convertSplitCurrencyPair("¥", "5000 JPY", rate), null);
+
+  // Wiring contracts across backend rate service, public API, SettingsProvider, translator, checkout & SEO
+  const rateService = read("lib/payments/storefront-usdt-rate.ts");
+  assert.match(rateService, /fetchBinanceC2cUsdtCnyBuyRate/);
+  assert.match(rateService, /fivemail_services/);
+  assert.match(rateService, /loadLatestRechargeDailyRate/);
+  assert.match(rateService, /deriveOrderUsdtRateFromMarket/);
+
+  const publicSettingsRoute = read("app/api/settings/public/route.ts");
+  assert.match(publicSettingsRoute, /resolveStorefrontUsdtRate/);
+  assert.match(publicSettingsRoute, /usdt_display_rate/);
+
+  const exchangeRateRoute = read("app/api/public/exchange-rate/route.ts");
+  assert.match(exchangeRateRoute, /resolveStorefrontUsdtRate/);
+
+  const settingsProvider = read("components/settings/SettingsProvider.tsx");
+  assert.match(settingsProvider, /setStorefrontUsdtRate/);
+
+  const translator = read("lib/i18n/storefront-translator.ts");
+  assert.match(translator, /data-no-currency-convert='true'/);
+  assert.match(translator, /convertSplitCurrencyPair/);
+  assert.match(translator, /Node\.COMMENT_NODE/);
+  assert.match(translator, /useStorefrontUsdtRate/);
+
+  const seo = read("lib/seo.ts");
+  assert.match(seo, /const offerCurrency = locale === "en" \? "USD" : "CNY"/);
+
+  const seoShell = read("components/products/ProductSeoShell.tsx");
+  assert.match(seoShell, /resolveStorefrontUsdtRate/);
+
+  const checkoutPanel = read("components/checkout/CheckoutPurchasePanel.tsx");
+  assert.match(checkoutPanel, /checkout-en-usdt-rate-banner/);
+  assert.match(checkoutPanel, /data-no-currency-convert="true"/);
+
+  const rechargeContent = read("components/account/AccountRechargeContent.tsx");
+  assert.match(rechargeContent, /data-no-currency-convert="true"/);
+
+  const orderPayment = read("components/payment/OrderPaymentPage.tsx");
+  assert.match(orderPayment, /data-no-currency-convert="true"/);
 });

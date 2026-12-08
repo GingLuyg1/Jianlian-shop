@@ -2,11 +2,21 @@
 
 import { useEffect, useState } from "react";
 import { DYNAMIC_EN_PATTERNS, type DynamicPatternRule } from "./dynamic-patterns";
+import {
+  convertCnyTextToUsd,
+  convertSplitCurrencyPair,
+  DEFAULT_STOREFRONT_USDT_RATE,
+  isValidUsdtCnyRate,
+  normalizeUsdtCnyRate,
+  STOREFRONT_USDT_RATE_STORAGE_KEY,
+  type StorefrontUsdtRateMeta,
+} from "./storefront-currency";
 
 export type StorefrontLocale = "zh-CN" | "en";
 
 export const STOREFRONT_LOCALE_STORAGE_KEY = "jianlian_storefront_locale";
 export const STOREFRONT_LOCALE_CHANGE_EVENT = "jianlian:storefront-locale-change";
+export const STOREFRONT_USDT_RATE_CHANGE_EVENT = "jianlian:storefront-usdt-rate-change";
 
 export const STOREFRONT_LOCALE_OPTIONS: ReadonlyArray<{
   code: StorefrontLocale;
@@ -535,6 +545,8 @@ const PHRASE_EN_PAIRS: ReadonlyArray<[string, string]> = [
 ];
 
 const CJK_REGEX = /[\u4e00-\u9fff]/;
+const CNY_SYMBOL_REGEX = /[¥￥]/;
+const SPLIT_CNY_TAIL_REGEX = /(?:CN)?[¥￥]\s*$/;
 const TRANSLATABLE_ATTRS = ["placeholder", "title", "aria-label", "alt"] as const;
 
 const mergedEnMap: Record<string, string> = { ...CORE_EXACT_EN_MAP };
@@ -542,6 +554,91 @@ const activeDynamicPatterns: DynamicPatternRule[] = [...DYNAMIC_EN_PATTERNS];
 const activePhrasePairs: Array<[string, string]> = [...PHRASE_EN_PAIRS];
 let extendedDictionariesLoaded = false;
 let extendedDictionariesPromise: Promise<void> | null = null;
+
+function readSavedUsdtRateMeta(): StorefrontUsdtRateMeta {
+  if (typeof window === "undefined") {
+    return { rate: DEFAULT_STOREFRONT_USDT_RATE, effectiveDate: "", source: "default" };
+  }
+  try {
+    const raw = window.localStorage.getItem(STOREFRONT_USDT_RATE_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<StorefrontUsdtRateMeta> & { savedAt?: number };
+      if (isValidUsdtCnyRate(parsed?.rate)) {
+        return {
+          rate: normalizeUsdtCnyRate(parsed.rate),
+          effectiveDate: typeof parsed.effectiveDate === "string" ? parsed.effectiveDate : "",
+          source: typeof parsed.source === "string" ? parsed.source : "cached",
+          updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : null,
+        };
+      }
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return { rate: DEFAULT_STOREFRONT_USDT_RATE, effectiveDate: "", source: "default" };
+}
+
+let activeUsdtRateMeta: StorefrontUsdtRateMeta = readSavedUsdtRateMeta();
+let usdtRateHydratedFromStorage = false;
+
+function ensureUsdtRateHydrated() {
+  if (usdtRateHydratedFromStorage || typeof window === "undefined") return;
+  usdtRateHydratedFromStorage = true;
+  if (activeUsdtRateMeta.source === "default") {
+    activeUsdtRateMeta = readSavedUsdtRateMeta();
+  }
+}
+
+export function getStorefrontUsdtRate(): number {
+  ensureUsdtRateHydrated();
+  return activeUsdtRateMeta.rate;
+}
+
+export function getStorefrontUsdtRateMeta(): StorefrontUsdtRateMeta {
+  ensureUsdtRateHydrated();
+  return activeUsdtRateMeta;
+}
+
+export function setStorefrontUsdtRate(
+  rate: number,
+  meta?: { effectiveDate?: string; source?: string; updatedAt?: string | null }
+) {
+  if (!isValidUsdtCnyRate(rate)) return;
+  const normalized = normalizeUsdtCnyRate(rate);
+  const nextMeta: StorefrontUsdtRateMeta = {
+    rate: normalized,
+    effectiveDate: meta?.effectiveDate ?? activeUsdtRateMeta.effectiveDate ?? "",
+    source: meta?.source ?? "binance_c2c_daily",
+    updatedAt: meta?.updatedAt ?? null,
+  };
+  const changed =
+    Math.abs(activeUsdtRateMeta.rate - nextMeta.rate) > 1e-6 ||
+    activeUsdtRateMeta.effectiveDate !== nextMeta.effectiveDate ||
+    activeUsdtRateMeta.source !== nextMeta.source;
+
+  activeUsdtRateMeta = nextMeta;
+  usdtRateHydratedFromStorage = true;
+
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(
+        STOREFRONT_USDT_RATE_STORAGE_KEY,
+        JSON.stringify({ ...nextMeta, savedAt: Date.now() })
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  if (changed && typeof window !== "undefined" && typeof document !== "undefined") {
+    if (activeLocale !== "zh-CN" && !isAdminPath()) {
+      applyLocaleToRoot(document.body, activeLocale);
+    }
+    window.dispatchEvent(
+      new CustomEvent(STOREFRONT_USDT_RATE_CHANGE_EVENT, { detail: nextMeta })
+    );
+  }
+}
 
 const originalTextByNode = new WeakMap<Text, string>();
 const lastTranslatedByNode = new WeakMap<Text, string>();
@@ -668,35 +765,60 @@ function translateSingleSegment(original: string): string {
 }
 
 /**
- * Translate a Chinese storefront UI string into the target locale.
+ * Translate a Chinese storefront UI string into the target locale, and when
+ * `locale === "en"` convert CNY (`¥`) display prices into USD/USDT (`$`) using
+ * the backend's daily Binance C2C rate (unless opted out via `convertCurrency: false`).
  * Supports multi-line text (e.g. toast / dialog descriptions) line-by-line.
  */
-export function translateStorefrontText(original: string, locale: StorefrontLocale): string {
+export function translateStorefrontText(
+  original: string,
+  locale: StorefrontLocale,
+  options?: { convertCurrency?: boolean; usdtRate?: number }
+): string {
   if (locale === "zh-CN") return original;
   const trimmed = original.trim();
-  if (!trimmed || !CJK_REGEX.test(trimmed)) return original;
+  if (!trimmed) return original;
 
-  // Check whole string first (exact + dynamic patterns)
-  const exact = lookupExactEn(trimmed);
-  if (exact) {
-    return original.replace(trimmed, exact);
-  }
-  for (const rule of activeDynamicPatterns) {
-    const match = trimmed.match(rule.pattern);
-    if (match) {
-      return original.replace(trimmed, rule.replace(match, translateSingleSegment));
+  const shouldConvertCurrency = options?.convertCurrency !== false;
+  const hasCjk = CJK_REGEX.test(trimmed);
+  const hasCny = shouldConvertCurrency && CNY_SYMBOL_REGEX.test(trimmed);
+  if (!hasCjk && !hasCny) return original;
+
+  let translated = original;
+
+  if (hasCjk) {
+    // Check whole string first (exact + dynamic patterns)
+    const exact = lookupExactEn(trimmed);
+    if (exact) {
+      translated = original.replace(trimmed, exact);
+    } else {
+      let matchedDynamic = false;
+      for (const rule of activeDynamicPatterns) {
+        const match = trimmed.match(rule.pattern);
+        if (match) {
+          translated = original.replace(trimmed, rule.replace(match, translateSingleSegment));
+          matchedDynamic = true;
+          break;
+        }
+      }
+      if (!matchedDynamic) {
+        // Multi-line strings: translate each line cleanly
+        translated = original.includes("\n")
+          ? original
+              .split("\n")
+              .map((line) => translateSingleSegment(line))
+              .join("\n")
+          : translateSingleSegment(original);
+      }
     }
   }
 
-  // Multi-line strings: translate each line cleanly
-  if (original.includes("\n")) {
-    return original
-      .split("\n")
-      .map((line) => translateSingleSegment(line))
-      .join("\n");
+  if (shouldConvertCurrency && CNY_SYMBOL_REGEX.test(translated)) {
+    const rate = options?.usdtRate ?? getStorefrontUsdtRate();
+    translated = convertCnyTextToUsd(translated, rate);
   }
 
-  return translateSingleSegment(original);
+  return translated;
 }
 
 function isAdminPath(): boolean {
@@ -719,6 +841,19 @@ function shouldSkipElement(el: Element | null): boolean {
     return true;
   }
   return Boolean(el.closest("[data-no-translate='true'],[data-admin-ui='true']"));
+}
+
+function shouldSkipCurrencyConversion(el: Element | null): boolean {
+  if (!el) return true;
+  return Boolean(el.closest("[data-no-currency-convert='true']"));
+}
+
+function findNextSiblingTextNode(node: Text): Text | null {
+  let sib: ChildNode | null = node.nextSibling;
+  while (sib && sib.nodeType === Node.COMMENT_NODE) {
+    sib = sib.nextSibling;
+  }
+  return sib && sib.nodeType === Node.TEXT_NODE ? (sib as Text) : null;
 }
 
 function applyLocaleToDocumentTitle(locale: StorefrontLocale) {
@@ -770,7 +905,9 @@ function applyLocaleToAttributes(root: Node, locale: StorefrontLocale) {
       if (saved[attr] === undefined || current !== lastTranslated[attr]) {
         saved[attr] = current;
       }
-      const next = translateStorefrontText(saved[attr], locale);
+      const next = translateStorefrontText(saved[attr], locale, {
+        convertCurrency: !shouldSkipCurrencyConversion(el),
+      });
       lastTranslated[attr] = next;
       if (current !== next) {
         el.setAttribute(attr, next);
@@ -783,9 +920,15 @@ function applyLocaleToRoot(root: Node, locale: StorefrontLocale) {
   if (typeof document === "undefined") return;
   isApplyingDom = true;
   try {
+    const processedPairSecondNodes = new Set<Text>();
+    const activeRate = locale !== "zh-CN" ? getStorefrontUsdtRate() : DEFAULT_STOREFRONT_USDT_RATE;
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     let node = walker.nextNode() as Text | null;
     while (node) {
+      if (processedPairSecondNodes.has(node)) {
+        node = walker.nextNode() as Text | null;
+        continue;
+      }
       const parent = node.parentElement;
       if (!shouldSkipElement(parent) && parent?.tagName !== "INPUT") {
         const current = node.nodeValue ?? "";
@@ -803,10 +946,54 @@ function applyLocaleToRoot(root: Node, locale: StorefrontLocale) {
             base = current;
             originalTextByNode.set(node, base);
           }
-          const nextValue = translateStorefrontText(base, locale);
-          lastTranslatedByNode.set(node, nextValue);
-          if (current !== nextValue) {
-            node.nodeValue = nextValue;
+
+          const convertCurrency = !shouldSkipCurrencyConversion(parent);
+          let handledAsSplitPair = false;
+
+          // Handle React JSX split text nodes such as `¥{amount}` -> ["¥", <!-- -->, "26.93"]
+          if (convertCurrency && SPLIT_CNY_TAIL_REGEX.test(base)) {
+            const nextTextNode = findNextSiblingTextNode(node);
+            if (nextTextNode) {
+              const nextCurrent = nextTextNode.nodeValue ?? "";
+              const nextPrevTranslated = lastTranslatedByNode.get(nextTextNode);
+              let nextBase = originalTextByNode.get(nextTextNode);
+              if (nextBase === undefined || nextCurrent !== nextPrevTranslated) {
+                nextBase = nextCurrent;
+                originalTextByNode.set(nextTextNode, nextBase);
+              }
+              const pair = convertSplitCurrencyPair(base, nextBase, activeRate);
+              if (pair) {
+                const translatedPrefix = translateStorefrontText(pair.nextPrefix, locale, {
+                  convertCurrency: true,
+                  usdtRate: activeRate,
+                });
+                const translatedNumeric = translateStorefrontText(pair.nextNumeric, locale, {
+                  convertCurrency: true,
+                  usdtRate: activeRate,
+                });
+                lastTranslatedByNode.set(node, translatedPrefix);
+                if (current !== translatedPrefix) {
+                  node.nodeValue = translatedPrefix;
+                }
+                lastTranslatedByNode.set(nextTextNode, translatedNumeric);
+                if (nextCurrent !== translatedNumeric) {
+                  nextTextNode.nodeValue = translatedNumeric;
+                }
+                processedPairSecondNodes.add(nextTextNode);
+                handledAsSplitPair = true;
+              }
+            }
+          }
+
+          if (!handledAsSplitPair) {
+            const nextValue = translateStorefrontText(base, locale, {
+              convertCurrency,
+              usdtRate: activeRate,
+            });
+            lastTranslatedByNode.set(node, nextValue);
+            if (current !== nextValue) {
+              node.nodeValue = nextValue;
+            }
           }
         }
       }
@@ -970,4 +1157,40 @@ export function useStorefrontLocale() {
     },
     toggleLocale,
   };
+}
+
+export function useStorefrontUsdtRate(): StorefrontUsdtRateMeta {
+  const [meta, setMeta] = useState<StorefrontUsdtRateMeta>({
+    rate: DEFAULT_STOREFRONT_USDT_RATE,
+    effectiveDate: "",
+    source: "default",
+  });
+
+  useEffect(() => {
+    setMeta(getStorefrontUsdtRateMeta());
+
+    const handleRateEvent = (event: Event) => {
+      const detail = (event as CustomEvent<StorefrontUsdtRateMeta>).detail;
+      if (detail && isValidUsdtCnyRate(detail.rate)) {
+        setMeta(detail);
+      } else {
+        setMeta(getStorefrontUsdtRateMeta());
+      }
+    };
+
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== STOREFRONT_USDT_RATE_STORAGE_KEY) return;
+      const saved = readSavedUsdtRateMeta();
+      setMeta(saved);
+    };
+
+    window.addEventListener(STOREFRONT_USDT_RATE_CHANGE_EVENT, handleRateEvent);
+    window.addEventListener("storage", handleStorage);
+    return () => {
+      window.removeEventListener(STOREFRONT_USDT_RATE_CHANGE_EVENT, handleRateEvent);
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, []);
+
+  return meta;
 }

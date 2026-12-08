@@ -4,6 +4,7 @@ import { writeAdminAuditLog, writeRequiredAdminAuditLog } from "@/lib/admin/audi
 import { getServerAdminContext, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { deriveRechargeSettlementRate } from "@/lib/payments/recharge-rate.mjs";
 import { currentShanghaiDate, loadCurrentRechargeDailyRate, toPublicRechargeRate } from "@/lib/payments/recharge-rate-service";
+import { invalidateStorefrontUsdtRateCache } from "@/lib/payments/storefront-usdt-rate";
 import { enforceAdminWriteGuard } from "@/lib/security/rate-limit";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
@@ -75,6 +76,7 @@ export async function POST(request: Request) {
     }
     return NextResponse.json({ error: "充值汇率保存失败", code: "RECHARGE_RATE_SAVE_FAILED" }, { status: 503 });
   }
+  invalidateStorefrontUsdtRateCache();
   try {
     await writeRequiredAdminAuditLog({
       request,

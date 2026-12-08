@@ -11,6 +11,11 @@ import {
   translateSeoTextToEnglish,
 } from "@/lib/seo-i18n";
 import {
+  convertCnyToUsd,
+  DEFAULT_STOREFRONT_USDT_RATE,
+  normalizeUsdtCnyRate,
+} from "@/lib/i18n/storefront-currency";
+import {
   pickCanonicalActiveReplacement,
   stripTrailingRandomSlugSuffix,
   type CanonicalReplacementCandidate,
@@ -351,7 +356,12 @@ export function normalizeMerchantSku(slugOrId: string | null | undefined, fallba
   return `${raw.slice(0, MERCHANT_SKU_MAX_LENGTH - 8)}-${suffix}`;
 }
 
-export function productJsonLd(product: SeoProduct, categoryPath = "", locale: SeoLocale = "zh-CN") {
+export function productJsonLd(
+  product: SeoProduct,
+  categoryPath = "",
+  locale: SeoLocale = "zh-CN",
+  usdtRate?: number | null
+) {
   const stockCount = Number(product.effective_stock ?? product.stock ?? 0);
   const isPreorder = Boolean(product.is_preorder || isPreorderDeliveryMode(product.delivery_type, product.metadata));
   const availability =
@@ -386,12 +396,22 @@ export function productJsonLd(product: SeoProduct, categoryPath = "", locale: Se
           categoryPath,
           price: product.price,
           deliveryType: product.delivery_type,
+          usdtRate,
         })
       : (product.short_description || product.description || SITE_DESCRIPTION)
           .replace(/\s+/g, " ")
           .slice(0, 300);
   const safeCategory =
     locale === "en" && categoryPath ? translateSeoTextToEnglish(categoryPath) : categoryPath;
+  const offerCurrency = locale === "en" ? "USD" : "CNY";
+  const resolvedRate = normalizeUsdtCnyRate(
+    usdtRate ?? process.env.BITREFILL_USD_CNY_RATE ?? process.env.CNY_USDT_FIXED_RATE,
+    DEFAULT_STOREFRONT_USDT_RATE
+  );
+  const offerPrice =
+    locale === "en"
+      ? convertCnyToUsd(Number(product.price ?? 0), resolvedRate).toFixed(2)
+      : Number(product.price ?? 0).toFixed(2);
 
   return {
     "@context": "https://schema.org",
@@ -408,8 +428,8 @@ export function productJsonLd(product: SeoProduct, categoryPath = "", locale: Se
     offers: {
       "@type": "Offer",
       url: absoluteUrl(path),
-      priceCurrency: "CNY",
-      price: Number(product.price ?? 0).toFixed(2),
+      priceCurrency: offerCurrency,
+      price: offerPrice,
       validFrom,
       priceValidUntil,
       availability,
@@ -419,7 +439,7 @@ export function productJsonLd(product: SeoProduct, categoryPath = "", locale: Se
         shippingRate: {
           "@type": "MonetaryAmount",
           value: "0.00",
-          currency: "CNY",
+          currency: offerCurrency,
         },
         shippingDestination: {
           "@type": "DefinedRegion",

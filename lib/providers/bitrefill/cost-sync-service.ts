@@ -7,6 +7,7 @@ import {
   resolveBitrefillPackageUsdCost,
 } from "./live-client.mjs";
 import { loadLatestRechargeDailyRate } from "@/lib/payments/recharge-rate-service";
+import { invalidateStorefrontUsdtRateCache } from "@/lib/payments/storefront-usdt-rate";
 import {
   evaluateBitrefillDailySpendCap,
   evaluateBitrefillDailyUnitCap,
@@ -708,6 +709,10 @@ export async function syncBitrefillCostsAndRates(
       anomalyCount: anomalies.length,
     });
     emailAlertSent = priceReportSent && anomalies.length > 0;
+  }
+
+  if (mode === "apply") {
+    invalidateStorefrontUsdtRateCache();
   }
 
   return {

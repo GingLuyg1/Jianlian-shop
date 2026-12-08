@@ -1219,7 +1219,7 @@ export default function ApiOtpWorkspaceClient() {
                         </div>
                         <div className="shrink-0 text-right">
                           <div className="font-mono text-[15px] font-extrabold text-[#c85e22]">
-                            ¥{item.sellPriceCny.toFixed(2)}
+                            {`¥${item.sellPriceCny.toFixed(2)}`}
                           </div>
                           <div
                             className={cn(
@@ -1292,7 +1292,7 @@ export default function ApiOtpWorkspaceClient() {
                       </div>
                     </div>
                     <div className="shrink-0 whitespace-nowrap font-mono text-base font-black text-[#c85e22]">
-                      ¥{selectedService.sellPriceCny.toFixed(2)}
+                      {`¥${selectedService.sellPriceCny.toFixed(2)}`}
                       <span className="ml-0.5 text-xs font-semibold text-slate-500">/ 个</span>
                     </div>
                   </div>
@@ -1736,7 +1736,7 @@ export default function ApiOtpWorkspaceClient() {
                       <div className="flex items-center justify-between text-[11px] text-slate-500">
                         <span className="truncate">{formatDateTime(order.createdAt)}</span>
                         <strong className="shrink-0 font-mono text-slate-900">
-                          ¥{order.totalAmount.toFixed(2)}
+                          {`¥${order.totalAmount.toFixed(2)}`}
                         </strong>
                       </div>
                     </button>
@@ -1759,7 +1759,7 @@ export default function ApiOtpWorkspaceClient() {
                           {selectedOrder.orderNo}
                         </span>
                         <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
-                          已支付 ¥{selectedOrder.totalAmount.toFixed(2)}
+                          {`已支付 ¥${selectedOrder.totalAmount.toFixed(2)}`}
                         </span>
                         <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 font-mono text-[10.5px] font-semibold text-slate-600">
                           分隔符：{selectedOrder.separator}
@@ -2097,7 +2097,7 @@ export default function ApiOtpWorkspaceClient() {
                       {line.service.name}
                     </div>
                     <div className="mt-0.5 font-mono text-[11px] font-semibold text-slate-500">
-                      ¥{line.service.sellPriceCny.toFixed(2)} / 个
+                      {`¥${line.service.sellPriceCny.toFixed(2)} / 个`}
                     </div>
                   </div>
                   <div className="inline-flex items-center overflow-hidden rounded-lg border border-[#ead9cc] bg-[#fffaf6]">
@@ -2136,7 +2136,7 @@ export default function ApiOtpWorkspaceClient() {
                     </button>
                   </div>
                   <div className="w-16 shrink-0 text-right font-mono text-xs font-extrabold text-[#c85e22]">
-                    ¥{line.subtotal.toFixed(2)}
+                    {`¥${line.subtotal.toFixed(2)}`}
                   </div>
                   <button
                     type="button"
@@ -2153,7 +2153,7 @@ export default function ApiOtpWorkspaceClient() {
 
           <div className="flex shrink-0 items-center justify-between gap-3 border-t border-orange-100/90 bg-[#fffaf5] px-5 py-3.5">
             <div className="font-mono text-xl font-black text-[#c85e22]">
-              ¥{cartTotalNum.toFixed(2)}
+              {`¥${cartTotalNum.toFixed(2)}`}
             </div>
             <div className="flex items-center gap-2">
               <Button
@@ -2175,7 +2175,7 @@ export default function ApiOtpWorkspaceClient() {
                 }}
                 className="h-9 rounded-xl bg-gradient-to-r from-[#df7334] to-[#ea580c] px-4 text-xs font-extrabold text-white shadow-xs hover:opacity-95"
               >
-                结算下单 · {resolvedCartLines.length}项 · {cartTotalQty}个 · ¥{cartTotalNum.toFixed(2)}
+                {`结算下单 · ${resolvedCartLines.length}项 · ${cartTotalQty}个 · ¥${cartTotalNum.toFixed(2)}`}
               </Button>
             </div>
           </div>

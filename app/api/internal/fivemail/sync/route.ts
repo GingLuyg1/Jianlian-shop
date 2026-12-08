@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { timingSafeEqual } from "crypto";
 import { requireApiAdmin } from "@/lib/admin/api-auth";
 import { fetchBinanceC2cUsdtCnyBuyRate } from "@/lib/providers/bitrefill/binance-c2c-rate.mjs";
+import { invalidateStorefrontUsdtRateCache } from "@/lib/payments/storefront-usdt-rate";
 import { FIVEMAIL_CATALOG_SEED } from "@/lib/providers/fivemail/catalog-seed";
 import {
   computeFivemailRetailPrice,
@@ -247,6 +248,8 @@ export async function POST(request: Request) {
       .in("id", obsoleteSkuIds);
     if (!retireSkuErr) retiredSkusCount = obsoleteSkuIds.length;
   }
+
+  invalidateStorefrontUsdtRateCache();
 
   return NextResponse.json({
     ok: skuErrorCount === 0,

@@ -52,6 +52,8 @@ import {
   LocalPaymentQr,
 } from "@/components/payment/PaymentQrWidgets";
 import { Bep20PaymentPanel } from "@/components/payment/Bep20PaymentPanel";
+import { formatCnyAsUsd } from "@/lib/i18n/storefront-currency";
+import { useStorefrontLocale, useStorefrontUsdtRate } from "@/lib/i18n/storefront-translator";
 import { useOrderPayment } from "@/hooks/payment/useOrderPayment";
 
 function GuideTileIcon({ icon }: { icon: OrderSuccessGuideTile["icon"] }) {
@@ -108,6 +110,8 @@ function getFiatChannelVisual(code: string) {
 }
 
 export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
+  const { locale: storefrontLocale } = useStorefrontLocale();
+  const usdtRateMeta = useStorefrontUsdtRate();
   const {
     order,
     channels,
@@ -698,7 +702,9 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                   {bep20Session?.exchangeRate ? (
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-slate-500">锁定汇率</span>
-                      <span className="font-semibold text-slate-700">1 USDT = {bep20Session.exchangeRate} CNY</span>
+                      <span data-no-currency-convert="true" className="font-semibold text-slate-700">
+                        1 USDT = {bep20Session.exchangeRate} CNY
+                      </span>
                     </div>
                   ) : null}
                   <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
@@ -819,9 +825,17 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
               {/* 移动端方案 B 居中金额焦点头 */}
               <div className="flex flex-col items-center text-center lg:hidden">
                 <span className="text-xs text-slate-500">订单应付金额</span>
-                <div className="mt-1 text-3xl font-black tracking-tight tabular-nums text-slate-900">
+                <div
+                  data-no-currency-convert="true"
+                  className="mt-1 text-3xl font-black tracking-tight tabular-nums text-slate-900"
+                >
                   {formatMoney(session?.payableAmount ?? order.total_amount, session?.currency ?? order.currency)}
                 </div>
+                {storefrontLocale === "en" && (session?.currency ?? order.currency) !== "USDT" ? (
+                  <span data-no-currency-convert="true" className="mt-1 text-[11px] font-medium text-slate-500">
+                    ≈ {formatCnyAsUsd(Number(session?.payableAmount ?? order.total_amount ?? 0), usdtRateMeta.rate, { unit: "usd" })} · Settled in CNY
+                  </span>
+                ) : null}
               </div>
 
               {/* 核心支付区 */}
@@ -1027,11 +1041,19 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                 <div className="hidden lg:block">
                   <div className="text-[11px] font-bold tracking-wider text-[#9a3412]">订单付款摘要</div>
                   <div className="mt-2 flex items-baseline gap-2">
-                    <span className="text-3xl font-black tracking-tight tabular-nums text-slate-900">
+                    <span
+                      data-no-currency-convert="true"
+                      className="text-3xl font-black tracking-tight tabular-nums text-slate-900"
+                    >
                       {formatMoney(session?.payableAmount ?? order.total_amount, session?.currency ?? order.currency)}
                     </span>
                     <span className="text-xs font-semibold text-slate-500">应付总额</span>
                   </div>
+                  {storefrontLocale === "en" && (session?.currency ?? order.currency) !== "USDT" ? (
+                    <div data-no-currency-convert="true" className="mt-1 text-[11px] font-medium text-slate-500">
+                      ≈ {formatCnyAsUsd(Number(session?.payableAmount ?? order.total_amount ?? 0), usdtRateMeta.rate, { unit: "usd" })} · Settled in CNY
+                    </div>
+                  ) : null}
                 </div>
 
                 {/* 桌面端方案 C 独立磨砂倒计时卡 */}

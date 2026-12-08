@@ -344,6 +344,15 @@ export const DYNAMIC_EN_PATTERNS: ReadonlyArray<DynamicPatternRule> = [
   { pattern: /^预计应付（(\d+)\s*个）$/, replace: (m) => `Estimated Total (${m[1]} pcs)` },
   { pattern: /^(.+?)\s*·\s*实时在库自动发货$/, replace: (m, tr) => `${tr(m[1])} · Live Stock Auto-Delivery` },
   { pattern: /^去结算下单\s*·\s*¥([\d.,]+)$/, replace: (m) => `Checkout Now · ¥${m[1]}` },
+  { pattern: /^结算下单\s*·\s*$/, replace: () => "Checkout · " },
+  { pattern: /^项\s*·\s*$/, replace: () => " items · " },
+  { pattern: /^个\s*·\s*\$$/, replace: () => " pcs · $" },
+  { pattern: /^个\s*·\s*¥$/, replace: () => " pcs · ¥" },
+  {
+    pattern: /^结算下单\s*·\s*(\d+)\s*项\s*·\s*(\d+)\s*个\s*·\s*¥([\d.,]+)$/,
+    replace: (m) => `Checkout · ${m[1]} items · ${m[2]} pcs · ¥${m[3]}`,
+  },
+  { pattern: /^¥([\d.,]+)\s*\/\s*个$/, replace: (m) => `¥${m[1]} / ea` },
   { pattern: /^(\d+)\s*项$/, replace: (m) => `${m[1]} items` },
   { pattern: /^邮箱(----|:|\||,)API$/, replace: (m) => `Email${m[1]}API` },
   { pattern: /^复制\s*邮箱(----|:|\||,)API$/, replace: (m) => `Copy Email${m[1]}API` },
@@ -370,6 +379,16 @@ export const DYNAMIC_EN_PATTERNS: ReadonlyArray<DynamicPatternRule> = [
   },
   // Structured SIM detail dynamic counters
   { pattern: /^(\d+)\s*档可选$/, replace: (m) => `${m[1]} plans` },
+
+  // VIP membership spend progress
+  {
+    pattern: /^累计\s*¥([\d.,]+)\s*\/\s*¥([\d.,]+)，再消费\s*¥([\d.,]+)\s*可达\s*(VIP\d+)（([\d.]+%)）$/,
+    replace: (m) => `Total ¥${m[1]} / ¥${m[2]} — spend ¥${m[3]} more to reach ${m[4]} (${m[5]})`,
+  },
+  {
+    pattern: /^累计\s*¥([\d.,]+)$/,
+    replace: (m) => `Total ¥${m[1]}`,
+  },
 
   // Generic copy / copied labels
   { pattern: /^已复制(.+)$/, replace: (m, tr) => `Copied ${tr(m[1])}` },

@@ -50,7 +50,7 @@ export function SkuSelector({
                 {sku.label}
               </div>
               <div className="mt-0.5 break-words text-xs font-bold leading-tight text-slate-950">
-                ¥{sku.rmb.toFixed(2)}
+                {`¥${sku.rmb.toFixed(2)}`}
               </div>
               {skuUnavailable ? <div className="mt-0.5 text-[11px] text-slate-500">已售罄</div> : null}
             </button>

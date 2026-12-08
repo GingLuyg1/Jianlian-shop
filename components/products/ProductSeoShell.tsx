@@ -20,6 +20,11 @@ import {
   formatApproxUsdtHint,
   translateSeoTextToEnglish,
 } from "@/lib/seo-i18n";
+import {
+  formatCnyAsUsd,
+  formatStorefrontRateDisplay,
+} from "@/lib/i18n/storefront-currency";
+import { resolveStorefrontUsdtRate } from "@/lib/payments/storefront-usdt-rate";
 import { resolveLegacyProductSlugFallbackPath } from "@/lib/seo-redirects.mjs";
 import type { PublicCategory, PublicProductRow } from "@/lib/supabase/public-catalog";
 
@@ -127,10 +132,12 @@ export async function generateLocalizedProductMetadata(
   locale: SeoLocale
 ): Promise<Metadata> {
   const decodedId = safeDecodeSegment(rawId);
-  const [product, categories] = await Promise.all([
+  const [product, categories, rateInfo] = await Promise.all([
     getSeoProduct(decodedId).catch(() => null),
     listSeoCategories().catch(() => []),
+    resolveStorefrontUsdtRate().catch(() => null),
   ]);
+  const usdtRate = rateInfo?.rate ?? null;
   const prefix = locale === "en" ? "/en" : "";
 
   if (!product || !isIndexableProduct(product.status)) {
@@ -159,6 +166,7 @@ export async function generateLocalizedProductMetadata(
         categoryPath,
         price: product.price,
         deliveryType: product.delivery_type,
+        usdtRate,
       }),
       path: enPath,
       image: product.image_url,
@@ -168,7 +176,7 @@ export async function generateLocalizedProductMetadata(
     });
   }
 
-  const usdHint = formatApproxUsdtHint(product.price);
+  const usdHint = formatApproxUsdtHint(product.price, usdtRate);
   const title = `${product.name}${isSoldOut ? "（已售罄）" : ""}`;
   const rawDesc =
     product.short_description ||
@@ -196,10 +204,12 @@ export async function ProductSeoLayoutShell(props: {
   const decodedId = safeDecodeSegment(rawId);
   const prefix = locale === "en" ? "/en" : "";
 
-  const [product, categories] = await Promise.all([
+  const [product, categories, rateInfo] = await Promise.all([
     getSeoProduct(decodedId).catch(() => null),
     listSeoCategories().catch(() => []),
+    resolveStorefrontUsdtRate().catch(() => null),
   ]);
+  const usdtRate = rateInfo?.rate ?? null;
 
   // 1. Consolidate inactive/retired product URLs onto live replacement product (308)
   //    to eliminate GSC "Duplicate, Google chose different canonical than user" conflicts.
@@ -223,7 +233,9 @@ export async function ProductSeoLayoutShell(props: {
   const { categoryPath, primaryBreadcrumb } = resolveCategoryContext(product, categories);
   const initialProduct = toInitialPublicProduct(product);
   const initialCategories = toInitialPublicCategories(categories);
-  const usdHint = formatApproxUsdtHint(product.price);
+  const usdHint = formatApproxUsdtHint(product.price, usdtRate);
+  const usdDisplay = usdtRate ? formatCnyAsUsd(Number(product.price ?? 0), usdtRate, { unit: "usd" }) : usdHint;
+  const rateCaption = usdtRate ? formatStorefrontRateDisplay(usdtRate) : null;
   const displayName = locale === "en" ? translateSeoTextToEnglish(product.name) || product.name : product.name;
   const displayCategory =
     locale === "en" && categoryPath ? translateSeoTextToEnglish(categoryPath) : categoryPath;
@@ -239,7 +251,7 @@ export async function ProductSeoLayoutShell(props: {
         type="application/ld+json"
         dangerouslySetInnerHTML={{
           __html: JSON.stringify([
-            productJsonLd(product, categoryPath, locale),
+            productJsonLd(product, categoryPath, locale, usdtRate),
             productBreadcrumbJsonLd(product, primaryBreadcrumb, locale),
           ]).replace(/</g, "\\u003c"),
         }}
@@ -250,7 +262,7 @@ export async function ProductSeoLayoutShell(props: {
         <h1>{displayName}</h1>
         <p>
           {locale === "en"
-            ? `Catalog SKU: ${product.slug || product.id}. Category: ${displayCategory || "Digital Goods"}. Price: CNY ¥${Number(product.price ?? 0).toFixed(2)}${usdHint ? ` (${usdHint}, reference only)` : ""}. Stock: ${stockCount > 0 ? `${stockCount} available` : "Currently out of stock"}. Payment methods: USDT (BEP20 / TRC20), Alipay, WeChat Pay. Instant automated fulfillment on Jianlian Shop.`
+            ? `Catalog SKU: ${product.slug || product.id}. Category: ${displayCategory || "Digital Goods"}. Price: ${usdDisplay || `$${Number(product.price ?? 0).toFixed(2)}`} (USDT${rateCaption ? `, Binance C2C daily rate ${rateCaption}` : ""}). Stock: ${stockCount > 0 ? `${stockCount} available` : "Currently out of stock"}. Payment methods: USDT (BEP20 / TRC20), Alipay, WeChat Pay. Instant automated fulfillment on Jianlian Shop.`
             : `商品编号：${product.slug || product.id}。所属类目：${displayCategory || "数字商品服务"}。售价：¥${Number(product.price ?? 0).toFixed(2)}${usdHint ? `（约合 ${usdHint}，仅供参考）` : ""}。库存状态：${stockCount > 0 ? `现货 ${stockCount} 件` : "暂缺货"}。支付方式：支持支付宝、微信支付、USDT（BEP20 / TRC20）自动发货与自助查单。`}
         </p>
         {displayDesc ? <p>{displayDesc.slice(0, 1200)}</p> : null}

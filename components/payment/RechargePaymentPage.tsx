@@ -530,13 +530,13 @@ export function RechargePaymentPage({
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-slate-500">充值金额</span>
-                    <span className="font-semibold text-slate-900">
-                      ¥{recharge.requestedCnyAmount ?? recharge.requestedAmount} CNY
+                    <span data-no-currency-convert="true" className="font-semibold text-slate-900">
+                      {`¥${recharge.requestedCnyAmount ?? recharge.requestedAmount} CNY`}
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-slate-500">锁定汇率</span>
-                    <span className="font-semibold text-slate-700">
+                    <span data-no-currency-convert="true" className="font-semibold text-slate-700">
                       {recharge.lockedSettlementRate ? `1 USDT = ${recharge.lockedSettlementRate} CNY` : "—"}
                     </span>
                   </div>

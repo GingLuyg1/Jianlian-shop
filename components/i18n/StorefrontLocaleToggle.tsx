@@ -2,7 +2,8 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { Globe } from "lucide-react";
-import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
+import { formatStorefrontRateDisplay } from "@/lib/i18n/storefront-currency";
+import { useStorefrontLocale, useStorefrontUsdtRate } from "@/lib/i18n/storefront-translator";
 import { cn } from "@/lib/utils";
 
 type StorefrontLocaleToggleProps = {
@@ -17,7 +18,9 @@ export default function StorefrontLocaleToggle({
   const router = useRouter();
   const pathname = usePathname();
   const { locale, toggleLocale } = useStorefrontLocale();
+  const usdtRateMeta = useStorefrontUsdtRate();
   const isZh = locale === "zh-CN";
+  const rateLabel = formatStorefrontRateDisplay(usdtRateMeta.rate);
 
   const handleToggle = () => {
     const nextIsZh = !isZh;
@@ -37,8 +40,12 @@ export default function StorefrontLocaleToggle({
       onClick={handleToggle}
       data-no-translate="true"
       data-testid={`storefront-locale-toggle-${variant}`}
-      aria-label={isZh ? "Switch to English" : "切换为简体中文"}
-      title={isZh ? "点击切换为 English" : "Click to switch to 简体中文"}
+      aria-label={isZh ? "Switch to English (USD / USDT)" : "切换为简体中文"}
+      title={
+        isZh
+          ? `点击切换为 English (USD/USDT · ${rateLabel})`
+          : `English · USD/USDT (${rateLabel}) — Click to switch to 简体中文`
+      }
       className={cn(
         variant === "topbar" &&
           "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-full border border-orange-100/90 bg-white/[0.45] px-3 text-[12px] font-semibold text-slate-700 shadow-sm shadow-orange-100/60 transition-all hover:border-orange-200 hover:bg-orange-50/70 hover:text-primary sm:h-9 sm:px-3.5 sm:text-[12.5px]",
@@ -56,10 +63,12 @@ export default function StorefrontLocaleToggle({
         {variant === "drawer"
           ? isZh
             ? "语言：中文 / EN"
-            : "Language: EN / 中文"
+            : "Language: EN ($ USD) / 中文"
           : isZh
             ? "中文"
-            : "EN"}
+            : variant === "topbar"
+              ? "EN · $"
+              : "EN"}
       </span>
     </button>
   );

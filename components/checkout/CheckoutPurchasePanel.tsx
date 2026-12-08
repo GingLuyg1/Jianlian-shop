@@ -14,6 +14,8 @@ import { expectedSiteFeeRateForChannel, isOnlineFiatChannel } from "@/lib/paymen
 import type { Product } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import type { CheckoutState } from "@/hooks/checkout/useCheckoutState";
+import { formatStorefrontRateDisplay } from "@/lib/i18n/storefront-currency";
+import { useStorefrontLocale, useStorefrontUsdtRate } from "@/lib/i18n/storefront-translator";
 import { PaymentMethodSelect } from "@/components/checkout/CheckoutPaymentMethodSelect";
 import { SkuSelector } from "@/components/checkout/CheckoutProductWidgets";
 
@@ -32,6 +34,8 @@ export function CheckoutPurchasePanel({
   footerSlot?: ReactNode;
   testId?: string;
 }) {
+  const { locale: storefrontLocale } = useStorefrontLocale();
+  const usdtRateMeta = useStorefrontUsdtRate();
   const {
     isModal,
     isMobile,
@@ -411,6 +415,20 @@ export function CheckoutPurchasePanel({
           </div>
 
           <div className="shrink-0 border-t border-border pt-2.5">
+            {storefrontLocale === "en" ? (
+              <div
+                data-testid="checkout-en-usdt-rate-banner"
+                className="mb-1.5 flex items-center justify-between gap-2 rounded-lg border border-orange-100/80 bg-orange-50/40 px-2.5 py-1 text-[10.5px] leading-4 text-slate-600"
+              >
+                <span className="truncate font-medium">USD (USDT) · Binance C2C Daily</span>
+                <span
+                  data-no-currency-convert="true"
+                  className="shrink-0 font-mono font-semibold text-orange-700"
+                >
+                  {formatStorefrontRateDisplay(usdtRateMeta.rate)}
+                </span>
+              </div>
+            ) : null}
             {isMuseBoostOrder ? (
               <div className="mb-1.5 flex items-center justify-between text-[11px] text-slate-500">
                 <span>支持点击数字手动输入件数</span>

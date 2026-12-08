@@ -6,8 +6,19 @@ import {
   CATALOG_PHRASE_PAIRS,
 } from "@/lib/i18n/dictionaries/catalog-products";
 import { DYNAMIC_EN_PATTERNS } from "@/lib/i18n/dynamic-patterns";
+import {
+  convertCnyToUsd,
+  DEFAULT_STOREFRONT_USDT_RATE,
+  normalizeUsdtCnyRate,
+} from "@/lib/i18n/storefront-currency";
 
-const DEFAULT_USD_REFERENCE_RATE = 7.2;
+function resolveSeoFallbackUsdtRate(override?: number | null): number {
+  if (override !== null && override !== undefined && Number.isFinite(Number(override))) {
+    return normalizeUsdtCnyRate(override, DEFAULT_STOREFRONT_USDT_RATE);
+  }
+  const envRate = Number(process.env.BITREFILL_USD_CNY_RATE ?? process.env.CNY_USDT_FIXED_RATE ?? "");
+  return normalizeUsdtCnyRate(envRate, DEFAULT_STOREFRONT_USDT_RATE);
+}
 
 const EXTRA_SEO_EXACT_MAP: Record<string, string> = {
   "数字商品服务": "Digital Goods & Instant Auto-Delivery",
@@ -92,16 +103,19 @@ export function translateSeoTextToEnglish(raw: string | null | undefined): strin
 }
 
 /**
- * Display-only approximate USD/USDT hint for English SEO metadata and SSR summaries.
+ * Display-only USD/USDT conversion hint for SEO metadata and SSR summaries,
+ * synced with the backend daily Binance C2C rate.
  * Never affects backend order pricing or settlement amounts.
  */
-export function formatApproxUsdtHint(cnyPrice: number | null | undefined): string | null {
+export function formatApproxUsdtHint(
+  cnyPrice: number | null | undefined,
+  usdtRate?: number | null
+): string | null {
   const price = Number(cnyPrice);
   if (!Number.isFinite(price) || price <= 0) return null;
-  const rate = Number(process.env.CNY_USDT_FIXED_RATE) || DEFAULT_USD_REFERENCE_RATE;
-  const safeRate = Number.isFinite(rate) && rate > 1 ? rate : DEFAULT_USD_REFERENCE_RATE;
-  const usd = price / safeRate;
-  return `~$${usd < 1 ? usd.toFixed(2) : usd.toFixed(2)} USDT`;
+  const safeRate = resolveSeoFallbackUsdtRate(usdtRate);
+  const usd = convertCnyToUsd(price, safeRate);
+  return `$${usd.toFixed(2)} USDT`;
 }
 
 export function buildEnglishProductSeoTitle(name: string, isSoldOut = false): string {
@@ -119,11 +133,12 @@ export function buildEnglishProductSeoDescription(input: {
   categoryPath?: string;
   price?: number;
   deliveryType?: string | null;
+  usdtRate?: number | null;
 }): string {
   const enName = translateSeoTextToEnglish(input.name) || input.name;
   const rawDesc = input.shortDescription || input.description || "";
   const enDesc = translateSeoTextToEnglish(rawDesc);
-  const usdHint = formatApproxUsdtHint(input.price);
+  const usdHint = formatApproxUsdtHint(input.price, input.usdtRate);
   const deliveryLabel =
     input.deliveryType === "shipping"
       ? "Tracked Shipping"
@@ -134,7 +149,7 @@ export function buildEnglishProductSeoDescription(input: {
 
   const parts = [
     `Buy ${enName} on Jianlian Shop.`,
-    usdHint ? `Ref. ${usdHint} (CNY ¥${Number(input.price ?? 0).toFixed(2)}).` : "",
+    usdHint ? `Price: ${usdHint} (USD).` : "",
     `${deliveryLabel} · Pay with USDT (BEP20/TRC20), Alipay or WeChat Pay.`,
     catText ? `Category: ${catText}.` : "",
     enDesc && enDesc !== enName ? enDesc : "",

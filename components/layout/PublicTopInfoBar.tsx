@@ -221,7 +221,7 @@ export default function PublicTopInfoBar({
             <div className="h-4 w-12 animate-pulse rounded bg-orange-100/70" />
           ) : (
             <span className="min-w-[44px] whitespace-nowrap text-center text-[12px] font-bold text-primary sm:min-w-[52px] sm:text-[13px]">
-              ¥{displayBalance.toFixed(2)}
+              {`¥${displayBalance.toFixed(2)}`}
             </span>
           )}
         </div>
