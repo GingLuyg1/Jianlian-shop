@@ -436,4 +436,10 @@ Didi、Xingxuan、KuajingZY、SNPay、Bitrefill 均可能依赖 API base、回�
 - 最新 HEAD `6f2cc344fef6d047d0f980bc669c32fbfa5f3dba`；补齐 SNPay reconciliation DB matrix 的 email delivery 与 customer-trust 离线桩。
 - 上一轮 paid-before-expiry 隔离失败同样是 `UNMOCKED_IMPORT` 装载问题；已最小修复并重新推送，未修改支付逻辑、Migration 或 Production。
 
+### 2026-12-08 · PR176 最终 GitHub 验收完成
+
+- PR #176：https://github.com/GingLuyg1/Jianlian-shop/pull/176；最终 HEAD `6415becd5aa886ca781971df96473ed78750b0c9`，state=open，merged=false，deployed=false。
+- GitHub required workflows 全部 PASS：CI、Backend Operations Profile Security、KuajingZY atomic binding freeze、Bitrefill Personal production wiring、Payment session failed guard isolated acceptance、Paid-before-expiry expired-state isolated acceptance。
+- 最终改动限于 CI/测试隔离与订单查询 ILIKE literal 转义安全修复；未修改生产代码、数据库、Migration、env、支付、采购或部署。
+
 
