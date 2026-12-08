@@ -156,7 +156,7 @@ export async function POST(request: Request) {
       const { error: updateSkuErr } = await service
         .from("product_skus")
         .update({
-          sku_title: `${item.name} (${item.code})`,
+          sku_title: item.name,
           combination_key: skuCode,
           price: pricing.sellPriceCny,
           stock: effectiveStock,
@@ -178,7 +178,7 @@ export async function POST(request: Request) {
         .insert({
           product_id: parentProductId,
           sku_code: skuCode,
-          sku_title: `${item.name} (${item.code})`,
+          sku_title: item.name,
           combination_key: skuCode,
           price: pricing.sellPriceCny,
           stock: effectiveStock,

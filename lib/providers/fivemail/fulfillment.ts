@@ -125,7 +125,10 @@ export async function fulfillFivemailOrderWithSupabase(
     const orderItemId = String(item.id);
     const serviceDisplayName = String(
       (item as { sku_title?: unknown }).sku_title || item.product_name || serviceCode
-    ).trim();
+    )
+      .replace(/\s*[（(]\s*g_(?:api|account)_[a-z0-9_-]+\s*[)）]\s*/gi, " ")
+      .replace(/\s+/g, " ")
+      .trim();
     if (!serviceCode) continue;
 
     summary.handled += 1;

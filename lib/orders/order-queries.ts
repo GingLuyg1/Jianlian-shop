@@ -207,6 +207,12 @@ export function sanitizeOrderForUser(order: OrderRecord): OrderRecord {
     admin_note: null,
     order_items: (order.order_items ?? []).map((item) => ({
       ...item,
+      sku_title: item.sku_title
+        ? item.sku_title
+            .replace(/\s*[（(]\s*g_(?:api|account)_[a-z0-9_-]+\s*[)）]\s*/gi, " ")
+            .replace(/\s+/g, " ")
+            .trim()
+        : item.sku_title,
       product_snapshot: sanitizeSnapshotForUser(item.product_snapshot ?? null),
     })),
     order_status_logs: (order.order_status_logs ?? []).map((log) => ({

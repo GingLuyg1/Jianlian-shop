@@ -260,4 +260,7 @@ test("[5MAIL-LIVE-STOCK] API 接码接入 shop.5mail.io 实时真实库存并在
   const ui = read("components/api-otp/ApiOtpWorkspaceClient.tsx");
   assert.match(ui, /库存 \$\{item\.stock\.toLocaleString\("zh-CN"\)\}/);
   assert.doesNotMatch(ui, /"库存充足"/);
+  assert.doesNotMatch(read("app/api/api-otp/checkout/route.ts"), /sku_title:\s*`\$\{line\.name\} \(\$\{line\.code\}\)`/);
+  assert.doesNotMatch(read("app/api/internal/fivemail/sync/route.ts"), /sku_title:\s*`\$\{item\.name\} \(\$\{item\.code\}\)`/);
+  assert.match(read("app/api/api-otp/orders/route.ts"), /cleanPublicServiceName/);
 });

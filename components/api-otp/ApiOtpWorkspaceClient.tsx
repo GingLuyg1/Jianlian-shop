@@ -1729,7 +1729,7 @@ export default function ApiOtpWorkspaceClient() {
                         </span>
                       </div>
                       <div className="truncate text-xs font-bold text-slate-900">
-                        {order.serviceName} × {total}
+                        {order.serviceName.replace(/\s*[（(]\s*g_(?:api|account)_[a-z0-9_-]+\s*[)）]\s*/gi, " ").replace(/\s+/g, " ").trim()} × {total}
                       </div>
                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-orange-100">
                         <div
@@ -1770,7 +1770,7 @@ export default function ApiOtpWorkspaceClient() {
                         </span>
                       </div>
                       <div className="mt-1 text-xs text-slate-500">
-                        {selectedOrder.serviceName} × {selectedOrder.mailboxes.length} ·{" "}
+                        {selectedOrder.serviceName.replace(/\s*[（(]\s*g_(?:api|account)_[a-z0-9_-]+\s*[)）]\s*/gi, " ").replace(/\s+/g, " ").trim()} × {selectedOrder.mailboxes.length} ·{" "}
                         {selectedOrder.customerEmail} · {formatDateTime(selectedOrder.createdAt)}
                       </div>
                     </div>
@@ -1898,7 +1898,7 @@ export default function ApiOtpWorkspaceClient() {
                                   </button>
                                   {mb.serviceName && mb.serviceName !== "API 原生 Gmail 接码邮箱" ? (
                                     <div className="mt-0.5 truncate text-[10px] font-medium text-slate-400">
-                                      {mb.serviceName}
+                                      {mb.serviceName.replace(/\s*[（(]\s*g_(?:api|account)_[a-z0-9_-]+\s*[)）]\s*/gi, " ").replace(/\s+/g, " ").trim()}
                                     </div>
                                   ) : null}
                                 </td>

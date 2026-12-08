@@ -116,6 +116,13 @@ export async function GET(request: Request) {
         )
       : new Map<string, FivemailLatestMail>();
 
+function cleanPublicServiceName(raw: string | null | undefined): string {
+  return String(raw ?? "")
+    .replace(/\s*[（(]\s*g_(?:api|account)_[a-z0-9_-]+\s*[)）]\s*/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
   const origin = resolvePublicOrigin();
   const grouped = new Map<
     string,
@@ -148,11 +155,12 @@ export async function GET(request: Request) {
 
   for (const row of rows) {
     const orderMeta = metaById.get(row.order_id);
+    const publicServiceName = cleanPublicServiceName(row.service_name) || row.service_name;
     if (!grouped.has(row.order_id)) {
       grouped.set(row.order_id, {
         orderId: row.order_id,
         orderNo: row.order_no,
-        serviceName: row.service_name,
+        serviceName: publicServiceName,
         serviceCode: row.service_code,
         separator: row.separator || "----",
         totalAmount: Number(orderMeta?.total_amount ?? 0),
@@ -168,7 +176,7 @@ export async function GET(request: Request) {
       id: row.id,
       seqNo: row.seq_no,
       serviceCode: row.service_code,
-      serviceName: row.service_name,
+      serviceName: publicServiceName,
       email: row.email,
       proxyUrl: buildJianlianOtpProxyUrl(row.public_token, origin),
       publicToken: row.public_token,
