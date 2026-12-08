@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { lookupGuestOrder, lookupGuestOrdersByEmail } from "@/lib/orders/order-query-service";
 import { loadVerifiedTokenDeliveries } from "@/lib/orders/order-token-delivery";
 import { generateAndSendEmailCode, verifyEmailCode } from "@/lib/security/email-code-service";
-import { checkRateLimit, checkRequestSize, getBusinessRateLimitKey, getClientIp, getRequestSourceKey } from "@/lib/security/rate-limit";
+import { checkRateLimit, getBusinessRateLimitKey, getClientIp, getRequestSourceKey, readBoundedJsonBody } from "@/lib/security/rate-limit";
 import { getTurnstileSiteKey, isTurnstileConfigured, verifyTurnstileToken } from "@/lib/security/turnstile";
 
 export const dynamic = "force-dynamic";
@@ -69,15 +69,12 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const sizeError = checkRequestSize(request, 8 * 1024);
-  if (sizeError) return sizeError;
-
   const sourceKey = getRequestSourceKey(request);
   const sourceLimit = checkRateLimit("order_lookup", sourceKey);
   if (!sourceLimit.allowed) return sourceLimit.response!;
 
   try {
-    const body = (await request.json().catch(() => null)) as {
+    const parsed = await readBoundedJsonBody<{
       mode?: string;
       email?: string;
       turnstileToken?: string;
@@ -85,7 +82,9 @@ export async function POST(request: Request) {
       verificationCode?: string;
       orderNo?: string;
       queryToken?: string;
-    } | null;
+    }>(request, 8 * 1024);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data;
 
     const mode = String(body?.mode ?? "").trim().toLowerCase();
     const email = String(body?.email ?? "").trim().toLowerCase();

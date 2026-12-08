@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { CACHE_REVALIDATE_SECONDS } from "@/lib/cache/cache-tags";
+import { createSingletonTtlCache } from "@/lib/cache/server-memory-cache";
 import { checkRateLimit, getRequestSourceKey } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -19,7 +20,6 @@ const PRODUCT_STATUSES = ["active", "sold_out"];
 const SKU_STATUSES = ["active", "sold_out"];
 const PRODUCT_PAGE_CHUNK = 1000;
 const MAX_INTERNAL_PRODUCTS = 5000;
-const IN_QUERY_CHUNK_SIZE = 80;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type CategoryRow = {
@@ -77,6 +77,132 @@ type ProductView = ProductRow & {
   metadata?: Record<string, unknown> | null;
 };
 
+type CatalogSnapshot = {
+  allCategories: CategoryRow[];
+  allProducts: ProductRow[];
+  skuMap: Map<string, SkuRow[]>;
+  publicMetaByProduct: Map<string, PublicProductMetadata>;
+};
+
+const publicCatalogSnapshotCache = createSingletonTtlCache<CatalogSnapshot>({
+  ttlMs: 60_000,
+  namespaces: ["catalog"],
+});
+
+const verifiedOrderSalesCache = createSingletonTtlCache<Map<string, number>>({
+  ttlMs: 120_000,
+  namespaces: ["catalog", "dashboard"],
+});
+
+async function loadPublicCatalogSnapshot(): Promise<CatalogSnapshot> {
+  return publicCatalogSnapshotCache.getOrLoad(async () => {
+    const supabase = getSupabaseServiceRoleClient() ?? getSupabaseServerClient();
+    const [categoriesRes, productsRes, allSkus, publicMetaByProduct] = await Promise.all([
+      supabase
+        .from("categories")
+        .select("id,parent_id,level,name,slug,sort_order,is_active")
+        .order("level", { ascending: true })
+        .order("sort_order", { ascending: true }),
+      loadAllProducts(supabase, []),
+      loadAllPublicSkus(supabase),
+      loadAllPublicProductMetadata(),
+    ]);
+
+    if (categoriesRes.error) throw categoriesRes.error;
+    if (productsRes.error) throw productsRes.error;
+
+    return {
+      allCategories: (categoriesRes.data ?? []) as CategoryRow[],
+      allProducts: (productsRes.data ?? []) as ProductRow[],
+      skuMap: groupSkusByProduct(allSkus),
+      publicMetaByProduct,
+    };
+  });
+}
+
+async function loadAllPublicSkus(supabase: ReturnType<typeof getSupabaseServerClient>) {
+  const allSkus: SkuRow[] = [];
+  for (let offset = 0; offset < 20000; offset += PRODUCT_PAGE_CHUNK) {
+    const { data, error } = await supabase
+      .from("product_skus")
+      .select("id,product_id,sku_code,sku_title,price,original_price,stock,status,delivery_type,image_url,sort_order")
+      .in("status", SKU_STATUSES)
+      .order("id", { ascending: true })
+      .range(offset, offset + PRODUCT_PAGE_CHUNK - 1);
+    if (error) break;
+    const batch = (data ?? []) as SkuRow[];
+    allSkus.push(...batch);
+    if (batch.length < PRODUCT_PAGE_CHUNK) break;
+  }
+  return allSkus;
+}
+
+async function loadAllPublicProductMetadata(): Promise<Map<string, PublicProductMetadata>> {
+  const output = new Map<string, PublicProductMetadata>();
+  const service = getSupabaseServiceRoleClient();
+  if (!service) return output;
+
+  try {
+    for (let offset = 0; offset < MAX_INTERNAL_PRODUCTS; offset += PRODUCT_PAGE_CHUNK) {
+      const { data, error } = await service
+        .from("products")
+        .select("id,metadata")
+        .in("status", PRODUCT_STATUSES)
+        .order("id", { ascending: true })
+        .range(offset, offset + PRODUCT_PAGE_CHUNK - 1);
+      if (error) break;
+      const batch = (data ?? []) as Array<{ id?: unknown; metadata?: unknown }>;
+      for (const row of batch) {
+        const pid = typeof row.id === "string" ? row.id : "";
+        if (!pid) continue;
+        const mode = extractDeliveryModeFromMetadata(row.metadata);
+        const metaObj =
+          row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata)
+            ? (row.metadata as Record<string, unknown>)
+            : null;
+        const rawSub = typeof metaObj?.subcategory === "string" ? metaObj.subcategory.trim() : "";
+        const subcategory = rawSub || null;
+        const pinAllSubcategories = Boolean(metaObj?.pin_all_subcategories || metaObj?.pinned_top);
+        const rawBoost = Number(metaObj?.sales_boost ?? metaObj?.salesCount ?? 0);
+        const salesBoost = Number.isSafeInteger(rawBoost) && rawBoost > 0 ? rawBoost : 0;
+        if (mode || subcategory || pinAllSubcategories || salesBoost > 0) {
+          output.set(pid, { deliveryMode: mode ?? null, subcategory, pinAllSubcategories, salesBoost });
+        }
+      }
+      if (batch.length < PRODUCT_PAGE_CHUNK) break;
+    }
+  } catch {
+    // Best-effort public metadata enrichment
+  }
+  return output;
+}
+
+async function loadAllVerifiedOrderSales(): Promise<Map<string, number>> {
+  return verifiedOrderSalesCache.getOrLoad(async () => {
+    const output = new Map<string, number>();
+    const service = getSupabaseServiceRoleClient();
+    if (!service) return output;
+    try {
+      const { data, error } = await service
+        .from("order_items")
+        .select("product_id,quantity,orders!inner(payment_status,refund_status)")
+        .eq("orders.payment_status", "paid")
+        .eq("orders.refund_status", "none")
+        .limit(10000);
+      if (error) return output;
+      for (const row of data ?? []) {
+        const productId = typeof row.product_id === "string" ? row.product_id : "";
+        const quantity = Number(row.quantity ?? 0);
+        if (!productId || !Number.isSafeInteger(quantity) || quantity <= 0) continue;
+        output.set(productId, (output.get(productId) ?? 0) + quantity);
+      }
+    } catch {
+      return output;
+    }
+    return output;
+  });
+}
+
 export async function GET(request: Request) {
   const requestId = crypto.randomUUID();
 
@@ -102,25 +228,8 @@ export async function GET(request: Request) {
       return productError("CATEGORY_ID_INVALID", "二级分类参数不正确", requestId, 400);
     }
 
-    const supabase = getSupabaseServerClient();
-    // A valid secondary UUID already determines the product filter. Start its
-    // RLS-protected, public-status read alongside category validation; never
-    // use these rows or read SKUs before the visibility/parent checks below.
-    // Capture speculative failures so invalid categories keep their 404 and
-    // early returns cannot leave an unhandled rejected request.
-    const secondaryProductRead = secondaryCategoryId
-      ? Promise.resolve().then(() => loadAllProducts(supabase, [secondaryCategoryId]))
-        .catch((error: unknown) => ({ data: null, error }))
-      : null;
-    const { data: categoryRows, error: categoryError } = await supabase
-      .from("categories")
-      .select("id,parent_id,level,name,slug,sort_order,is_active")
-      .order("level", { ascending: true })
-      .order("sort_order", { ascending: true });
-
-    if (categoryError) throw categoryError;
-
-    const allCategories = (categoryRows ?? []) as CategoryRow[];
+    const snapshot = await loadPublicCatalogSnapshot();
+    const allCategories = snapshot.allCategories;
     const categoryVisibility = buildEffectiveCategoryVisibility(allCategories);
     const categories = filterEffectivelyVisibleCategories(allCategories);
     const categoryMap = new Map(categories.map((category) => [category.id, category]));
@@ -133,35 +242,23 @@ export async function GET(request: Request) {
     if ((primaryCategoryId || secondaryCategoryId) && categoryIds.length === 0) {
       return productSuccess([], 0, page, pageSize, requestId);
     }
+    const categoryIdSet = categoryIds.length > 0 ? new Set(categoryIds) : null;
 
-    const { data: productRows, error: productErrorResult } = await (secondaryProductRead ?? loadAllProducts(supabase, categoryIds));
-    if (productErrorResult) throw productErrorResult;
-
-    const products = ((productRows ?? []) as ProductRow[]).filter((product) => {
+    const products = snapshot.allProducts.filter((product) => {
       if (!product.category_id) return false;
       if (categoryVisibility.get(product.category_id) !== true) return false;
+      if (categoryIdSet && !categoryIdSet.has(product.category_id)) return false;
       if (excludeId && product.id === excludeId) return false;
       return true;
     });
 
-    const productIds = products.map((product) => product.id);
-    let filteredProducts = products;
-    let publicMetaByProduct: Map<string, PublicProductMetadata>;
-    let skuRows: SkuRow[];
-
-    if (subcategoryFilter) {
-      publicMetaByProduct = await loadPublicProductMetadata(productIds);
-      filteredProducts = products.filter((product) =>
-        matchSubcategory(product, publicMetaByProduct.get(product.id) ?? null, subcategoryFilter)
-      );
-      skuRows = await loadSkus(supabase, filteredProducts.map((product) => product.id));
-    } else {
-      [skuRows, publicMetaByProduct] = await Promise.all([
-        loadSkus(supabase, productIds),
-        loadPublicProductMetadata(productIds),
-      ]);
-    }
-    const skuMap = groupSkusByProduct(skuRows);
+    const publicMetaByProduct = snapshot.publicMetaByProduct;
+    const filteredProducts = subcategoryFilter
+      ? products.filter((product) =>
+          matchSubcategory(product, publicMetaByProduct.get(product.id) ?? null, subcategoryFilter)
+        )
+      : products;
+    const skuMap = snapshot.skuMap;
     const deliveryTypes = Array.from(
       new Set(filteredProducts.map((product) => product.delivery_type).filter((value): value is string => Boolean(value)))
     ).sort();
@@ -180,12 +277,14 @@ export async function GET(request: Request) {
       })
       .filter((product) => !inStockOnly || !isProductOutOfStock(product));
 
-    let salesCountByProduct: Map<string, number> | null = null;
+    const orderSalesMap = await loadAllVerifiedOrderSales();
+    const resolveSalesCount = (productId: string) =>
+      (orderSalesMap.get(productId) ?? 0) + (publicMetaByProduct.get(productId)?.salesBoost ?? 0);
+
     if (sortMode === "sales") {
-      salesCountByProduct = await loadVerifiedSalesCounts(visible.map((product) => product.id));
       visible = visible.map((product) => ({
         ...product,
-        sales_count: salesCountByProduct?.get(product.id) ?? 0,
+        sales_count: resolveSalesCount(product.id),
       }));
     }
 
@@ -198,15 +297,13 @@ export async function GET(request: Request) {
     const safePage = Math.min(page, totalPages);
     const from = (safePage - 1) * pageSize;
     const paged = visible.slice(from, from + pageSize);
-    const pagedWithSales = salesCountByProduct
-      ? paged
-      : await (async () => {
-          const counts = await loadVerifiedSalesCounts(paged.map((product) => product.id));
-          return paged.map((product) => ({
+    const pagedWithSales =
+      sortMode === "sales"
+        ? paged
+        : paged.map((product) => ({
             ...product,
-            sales_count: counts.get(product.id) ?? 0,
+            sales_count: resolveSalesCount(product.id),
           }));
-        })();
 
     return productSuccess(pagedWithSales, total, safePage, pageSize, requestId, totalPages, deliveryTypes);
   } catch (error) {
@@ -241,180 +338,12 @@ async function loadAllProducts(supabase: ReturnType<typeof getSupabaseServerClie
   return { data: allRows, error: null };
 }
 
-async function loadSkus(supabase: ReturnType<typeof getSupabaseServerClient>, productIds: string[]) {
-  if (productIds.length === 0) return [];
-
-  try {
-    // When loading a large catalog slice (e.g. "全部商品" or "数字 / 社媒账号"),
-    // paginating product_skus in 1000-row pages takes ~4 queries instead of 25-30 .in() queries.
-    if (productIds.length > IN_QUERY_CHUNK_SIZE * 4) {
-      const idSet = new Set(productIds);
-      const matched: SkuRow[] = [];
-      for (let offset = 0; offset < 20000; offset += PRODUCT_PAGE_CHUNK) {
-        const { data, error } = await supabase
-          .from("product_skus")
-          .select("id,product_id,sku_code,sku_title,price,original_price,stock,status,delivery_type,image_url,sort_order")
-          .in("status", SKU_STATUSES)
-          .order("id", { ascending: true })
-          .range(offset, offset + PRODUCT_PAGE_CHUNK - 1);
-        if (error) break;
-        const batch = (data ?? []) as SkuRow[];
-        for (const row of batch) {
-          if (row.product_id && idSet.has(row.product_id)) {
-            matched.push(row);
-          }
-        }
-        if (batch.length < PRODUCT_PAGE_CHUNK) break;
-      }
-      return matched;
-    }
-
-    const chunks: string[][] = [];
-    for (let i = 0; i < productIds.length; i += IN_QUERY_CHUNK_SIZE) {
-      chunks.push(productIds.slice(i, i + IN_QUERY_CHUNK_SIZE));
-    }
-    const results = await Promise.all(
-      chunks.map(async (chunk) => {
-        const { data, error } = await supabase
-          .from("product_skus")
-          .select("id,product_id,sku_code,sku_title,price,original_price,stock,status,delivery_type,image_url,sort_order")
-          .in("product_id", chunk)
-          .in("status", SKU_STATUSES)
-          .limit(1000);
-        if (error) return [] as SkuRow[];
-        return (data ?? []) as SkuRow[];
-      })
-    );
-    return results.flat();
-  } catch {
-    return [];
-  }
-}
-
 type PublicProductMetadata = {
   deliveryMode: string | null;
   subcategory: string | null;
   pinAllSubcategories: boolean;
+  salesBoost: number;
 };
-
-async function loadPublicProductMetadata(productIds: string[]) {
-  const output = new Map<string, PublicProductMetadata>();
-  if (productIds.length === 0) return output;
-  const service = getSupabaseServiceRoleClient();
-  if (!service) return output;
-
-  const consumeRows = (rows: Array<{ id?: unknown; metadata?: unknown }>, idSet?: Set<string>) => {
-    for (const row of rows) {
-      const pid = typeof row.id === "string" ? row.id : "";
-      if (!pid || (idSet && !idSet.has(pid))) continue;
-      const mode = extractDeliveryModeFromMetadata(row.metadata);
-      const metaObj =
-        row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata)
-          ? (row.metadata as Record<string, unknown>)
-          : null;
-      const rawSub = typeof metaObj?.subcategory === "string" ? metaObj.subcategory.trim() : "";
-      const subcategory = rawSub || null;
-      const pinAllSubcategories = Boolean(metaObj?.pin_all_subcategories || metaObj?.pinned_top);
-      if (mode || subcategory || pinAllSubcategories) {
-        output.set(pid, { deliveryMode: mode ?? null, subcategory, pinAllSubcategories });
-      }
-    }
-  };
-
-  try {
-    if (productIds.length > IN_QUERY_CHUNK_SIZE * 4) {
-      const idSet = new Set(productIds);
-      for (let offset = 0; offset < MAX_INTERNAL_PRODUCTS; offset += PRODUCT_PAGE_CHUNK) {
-        const { data, error } = await service
-          .from("products")
-          .select("id,metadata")
-          .in("status", PRODUCT_STATUSES)
-          .order("id", { ascending: true })
-          .range(offset, offset + PRODUCT_PAGE_CHUNK - 1);
-        if (error) break;
-        const batch = (data ?? []) as Array<{ id?: unknown; metadata?: unknown }>;
-        consumeRows(batch, idSet);
-        if (batch.length < PRODUCT_PAGE_CHUNK) break;
-      }
-      return output;
-    }
-
-    const chunks: string[][] = [];
-    for (let i = 0; i < productIds.length; i += IN_QUERY_CHUNK_SIZE) {
-      chunks.push(productIds.slice(i, i + IN_QUERY_CHUNK_SIZE));
-    }
-    await Promise.all(
-      chunks.map(async (chunk) => {
-        const { data } = await service
-          .from("products")
-          .select("id,metadata")
-          .in("id", chunk);
-        consumeRows((data ?? []) as Array<{ id?: unknown; metadata?: unknown }>);
-      })
-    );
-  } catch {
-    // Best-effort public metadata enrichment
-  }
-  return output;
-}
-
-
-async function loadVerifiedSalesCounts(productIds: string[]) {
-  const output = new Map<string, number>();
-  if (productIds.length === 0) return output;
-
-  const service = getSupabaseServiceRoleClient();
-  if (!service) return output;
-
-  try {
-    const chunks: string[][] = [];
-    for (let i = 0; i < productIds.length; i += IN_QUERY_CHUNK_SIZE) {
-      chunks.push(productIds.slice(i, i + IN_QUERY_CHUNK_SIZE));
-    }
-
-    await Promise.all(
-      chunks.map(async (chunk) => {
-        const [{ data, error }, { data: metaRows }] = await Promise.all([
-          service
-            .from("order_items")
-            .select("product_id,quantity,orders!inner(payment_status,refund_status)")
-            .in("product_id", chunk)
-            .eq("orders.payment_status", "paid")
-            .eq("orders.refund_status", "none")
-            .limit(10000),
-          service
-            .from("products")
-            .select("id,metadata")
-            .in("id", chunk),
-        ]);
-
-        for (const mRow of metaRows ?? []) {
-          const pid = typeof mRow.id === "string" ? mRow.id : "";
-          const meta = mRow.metadata && typeof mRow.metadata === "object" && !Array.isArray(mRow.metadata)
-            ? (mRow.metadata as Record<string, unknown>)
-            : null;
-          const boost = Number(meta?.sales_boost ?? meta?.salesCount ?? 0);
-          if (pid && Number.isSafeInteger(boost) && boost > 0) {
-            output.set(pid, (output.get(pid) ?? 0) + boost);
-          }
-        }
-
-        if (error) return;
-
-        for (const row of data ?? []) {
-          const productId = typeof row.product_id === "string" ? row.product_id : "";
-          const quantity = Number(row.quantity ?? 0);
-          if (!productId || !Number.isSafeInteger(quantity) || quantity <= 0) continue;
-          output.set(productId, (output.get(productId) ?? 0) + quantity);
-        }
-      })
-    );
-  } catch {
-    return output;
-  }
-
-  return output;
-}
 
 function groupSkusByProduct(skus: SkuRow[]) {
   const output = new Map<string, SkuRow[]>();
@@ -617,7 +546,7 @@ function productSuccess(
 
   response.headers.set(
     "Cache-Control",
-    `public, max-age=${CACHE_REVALIDATE_SECONDS.publicCatalog}, stale-while-revalidate=30`
+    `public, max-age=${CACHE_REVALIDATE_SECONDS.publicCatalog}, s-maxage=60, stale-while-revalidate=120`
   );
 
   return response;

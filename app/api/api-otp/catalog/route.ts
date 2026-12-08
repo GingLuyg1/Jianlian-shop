@@ -9,10 +9,16 @@ import {
   computeFivemailRetailPrice,
   FIVEMAIL_DEFAULT_USDT_CNY_RATE,
 } from "@/lib/providers/fivemail/pricing.mjs";
+import { createSingletonTtlCache } from "@/lib/cache/server-memory-cache";
 import { checkRateLimit, getRequestSourceKey } from "@/lib/security/rate-limit";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
+
+const fivemailCatalogDbCache = createSingletonTtlCache<Array<Record<string, unknown>> | null>({
+  ttlMs: 120_000,
+  namespaces: ["fivemail", "catalog"],
+});
 
 function resolveConfiguredRate(): number {
   const fixed = Number(process.env.CNY_USDT_FIXED_RATE ?? "");
@@ -39,16 +45,20 @@ export async function GET(request: Request) {
 
   try {
     if (service) {
-      const { data, error } = await service
-        .from("fivemail_services")
-        .select(
-          "code,name,category,badge,description,abbr,color,aliases,upstream_price_usd,sell_price_usd,sell_price_cny,exchange_rate,stock,is_hot,sort_order,product_id,sku_id"
-        )
-        .eq("enabled", true)
-        .order("sort_order", { ascending: true })
-        .order("code", { ascending: true });
+      const data = await fivemailCatalogDbCache.getOrLoad(async () => {
+        const { data: rows, error } = await service
+          .from("fivemail_services")
+          .select(
+            "code,name,category,badge,description,abbr,color,aliases,upstream_price_usd,sell_price_usd,sell_price_cny,exchange_rate,stock,is_hot,sort_order,product_id,sku_id"
+          )
+          .eq("enabled", true)
+          .order("sort_order", { ascending: true })
+          .order("code", { ascending: true });
+        if (error || !Array.isArray(rows) || rows.length === 0) return null;
+        return rows as Array<Record<string, unknown>>;
+      });
 
-      if (!error && Array.isArray(data) && data.length > 0) {
+      if (Array.isArray(data) && data.length > 0) {
         const items = data.map((row) => {
           const code = String(row.code);
           const liveEntry = liveStockMap?.get(code);

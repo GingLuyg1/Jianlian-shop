@@ -26,7 +26,7 @@ const MAX_IMAGES_PER_ENTRY = 6;
 const MAX_ATTACHMENTS_PER_ENTRY = 6;
 const MAX_DATA_URL_LENGTH = 7_500_000;
 const STORAGE_OFFLOAD_MIN_CHARS = 24_000;
-const TICKETS_CACHE_TTL_MS = 15_000;
+const TICKETS_CACHE_TTL_MS = 120_000;
 
 const VALID_TYPES = new Set<TicketType>(TICKET_TYPES.map((t) => t.value));
 const VALID_PRIORITIES = new Set<TicketPriority>(TICKET_PRIORITIES.map((p) => p.value));

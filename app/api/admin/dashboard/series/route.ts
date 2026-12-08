@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { requireApiAdmin } from "@/lib/admin/api-auth";
+import { createKeyedTtlCache } from "@/lib/cache/server-memory-cache";
 import {
   DASHBOARD_PAYMENT_CALLBACKS_SELECT,
   DASHBOARD_PAYMENT_CHANNELS_SELECT,
@@ -14,6 +15,12 @@ export const dynamic = "force-dynamic";
 
 const MAX_SERIES_ROWS = 20_000;
 const MAX_VISITS_ROWS = 50_000;
+
+const dashboardSeriesCache = createKeyedTtlCache<Record<string, unknown>>({
+  ttlMs: 60_000,
+  maxEntries: 6,
+  namespaces: ["dashboard"],
+});
 
 function shanghaiDayStartIso(offsetDays = 0): string {
   const now = new Date();
@@ -51,20 +58,25 @@ export async function GET(request: Request) {
     }
   }
 
-  const [
-    ordersRes,
-    rechargesRes,
-    usersRes,
-    sessionsRes,
-    channelsRes,
-    callbacksRes,
-    reconciliationsRes,
-    deliveriesRes,
-    visitsRes,
-    orderItemsRes,
-    recentRechargesRes,
-    referralsRes,
-  ] = await Promise.all([
+  const forceFresh = url.searchParams.get("refresh") === "1";
+
+  const payload = await dashboardSeriesCache.getOrLoad(
+    queryStartIso,
+    async () => {
+      const [
+        ordersRes,
+        rechargesRes,
+        usersRes,
+        sessionsRes,
+        channelsRes,
+        callbacksRes,
+        reconciliationsRes,
+        deliveriesRes,
+        visitsRes,
+        orderItemsRes,
+        recentRechargesRes,
+        referralsRes,
+      ] = await Promise.all([
     selectAllPaginated<Record<string, unknown>>(
       (from, to) =>
         service
@@ -189,29 +201,31 @@ export async function GET(request: Request) {
       orderItemsRes.truncated
   );
 
-  return NextResponse.json(
-    {
-      queryStartIso,
-      orders: { data: ordersRes.error ? null : ordersRes.rows, error: ordersRes.error ?? null },
-      recharges: { data: rechargesRes.error ? null : rechargesRes.rows, error: rechargesRes.error ?? null },
-      users: { data: usersRes.error ? null : usersRes.rows, error: usersRes.error ?? null },
-      sessions: { data: sessionsRes.error ? null : sessionsRes.rows, error: sessionsRes.error ?? null },
-      channels: { data: channelsRes.error ? null : (channelsRes.data ?? []), error: channelsRes.error ?? null },
-      callbacks: { data: callbacksRes.error ? null : callbacksRes.rows, error: callbacksRes.error ?? null },
-      reconciliations: { data: reconciliationsRes.error ? null : reconciliationsRes.rows, error: reconciliationsRes.error ?? null },
-      deliveries: { data: deliveriesRes.error ? null : deliveriesRes.rows, error: deliveriesRes.error ?? null },
-      visits: { data: visitsRes.error ? null : visitsRes.rows, error: visitsRes.error ?? null },
-      orderItems: { data: orderItemsRes.error ? null : orderItemsRes.rows, error: orderItemsRes.error ?? null },
-      recentRecharges: {
-        data: recentRechargesRes.error ? null : (recentRechargesRes.data ?? []),
-        error: recentRechargesRes.error ?? null,
-      },
-      referrals: {
-        data: referralsRes.error ? null : referralsRes.rows,
-        error: referralsRes.error ?? null,
-      },
-      truncated,
+      return {
+        queryStartIso,
+        orders: { data: ordersRes.error ? null : ordersRes.rows, error: ordersRes.error ?? null },
+        recharges: { data: rechargesRes.error ? null : rechargesRes.rows, error: rechargesRes.error ?? null },
+        users: { data: usersRes.error ? null : usersRes.rows, error: usersRes.error ?? null },
+        sessions: { data: sessionsRes.error ? null : sessionsRes.rows, error: sessionsRes.error ?? null },
+        channels: { data: channelsRes.error ? null : (channelsRes.data ?? []), error: channelsRes.error ?? null },
+        callbacks: { data: callbacksRes.error ? null : callbacksRes.rows, error: callbacksRes.error ?? null },
+        reconciliations: { data: reconciliationsRes.error ? null : reconciliationsRes.rows, error: reconciliationsRes.error ?? null },
+        deliveries: { data: deliveriesRes.error ? null : deliveriesRes.rows, error: deliveriesRes.error ?? null },
+        visits: { data: visitsRes.error ? null : visitsRes.rows, error: visitsRes.error ?? null },
+        orderItems: { data: orderItemsRes.error ? null : orderItemsRes.rows, error: orderItemsRes.error ?? null },
+        recentRecharges: {
+          data: recentRechargesRes.error ? null : (recentRechargesRes.data ?? []),
+          error: recentRechargesRes.error ?? null,
+        },
+        referrals: {
+          data: referralsRes.error ? null : referralsRes.rows,
+          error: referralsRes.error ?? null,
+        },
+        truncated,
+      };
     },
-    { headers: { "Cache-Control": "no-store" } }
+    forceFresh
   );
+
+  return NextResponse.json(payload, { headers: { "Cache-Control": "no-store" } });
 }

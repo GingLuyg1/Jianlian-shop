@@ -1,3 +1,5 @@
+import { invalidateServerCache } from "@/lib/cache/server-memory-cache";
+
 const CACHE_TTL_MS = 30_000;
 
 let summaryCache: { expiresAt: number; payload: unknown } | null = null;
@@ -18,4 +20,5 @@ export function setDashboardSummaryCache(payload: unknown): void {
 
 export function invalidateDashboardSummaryCache(): void {
   summaryCache = null;
+  invalidateServerCache("dashboard");
 }

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { validateRegistrationEmailServer } from "@/lib/auth/disposable-email-server";
 import { isEmailFormatValid } from "@/lib/auth/password-policy";
-import { checkRateLimit, checkRequestSize, getRequestSourceKey } from "@/lib/security/rate-limit";
+import { checkRateLimit, getRequestSourceKey, readBoundedJsonBody } from "@/lib/security/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -18,13 +18,12 @@ function json(body: unknown, status = 200) {
  * Deliberately does NOT reveal whether an email is already registered (no account enumeration).
  */
 export async function POST(request: Request) {
-  const sizeError = checkRequestSize(request, 4 * 1024);
-  if (sizeError) return sizeError;
-
   const rate = checkRateLimit("order_lookup", `auth_check_email:${getRequestSourceKey(request)}`);
   if (!rate.allowed) return rate.response!;
 
-  const body = (await request.json().catch(() => null)) as { email?: unknown } | null;
+  const parsed = await readBoundedJsonBody<{ email?: unknown }>(request, 4 * 1024);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
   const normalizedEmail = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
 
   if (!normalizedEmail || normalizedEmail.length > 254 || !isEmailFormatValid(normalizedEmail)) {

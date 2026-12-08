@@ -1,9 +1,9 @@
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { POSTGREST_PAGE_SIZE, selectAllPaginated } from "@/lib/supabase/paginated-select";
 
-const CTR_CACHE_TTL_MS = 5 * 60 * 1000;
-const CTR_LOOKBACK_DAYS = 30;
-const MAX_VISIT_ROWS = 20_000;
+const CTR_CACHE_TTL_MS = 60 * 60 * 1000;
+const CTR_LOOKBACK_DAYS = 14;
+const MAX_VISIT_ROWS = 10_000;
 
 type CtrSnapshot = {
   expiresAt: number;

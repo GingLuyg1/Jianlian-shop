@@ -3,7 +3,7 @@ import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase
 import { getSafeInternalRedirect } from "@/lib/auth/redirect";
 import { getAuthSiteOrigin } from "@/lib/auth/site-origin";
 import { GOOGLE_INVITE_CODE, GOOGLE_SIGNUP_COOKIE, GOOGLE_SIGNUP_MAX_AGE, signGoogleSignupIntent, readGoogleSignupIntent } from "@/lib/auth/google-signup-intent";
-import { checkRequestSize, checkRateLimit, getRequestSourceKey } from "@/lib/security/rate-limit";
+import { checkRateLimit, getRequestSourceKey, readBoundedJsonBody } from "@/lib/security/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -13,12 +13,12 @@ export async function POST(request: Request) {
   if (process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED !== "true" || !hasSupabaseServerConfig()) {
     return NextResponse.json({ error: "Google 登录尚未配置。" }, { status: 503 });
   }
-  const sizeError = checkRequestSize(request, 2048);
-  if (sizeError) return sizeError;
   const limit = checkRateLimit("auth_resend", getRequestSourceKey(request));
   if (!limit.allowed) return limit.response!;
-  const body = await request.json().catch(() => null);
-  if (!body || !["register", "login"].includes(body.mode) || (body.mode === "register" && body.acceptedTerms !== true)) {
+  const parsed = await readBoundedJsonBody<{ mode?: string; acceptedTerms?: boolean; invite?: unknown; next?: unknown }>(request, 2048);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
+  if (!body || !body.mode || !["register", "login"].includes(body.mode) || (body.mode === "register" && body.acceptedTerms !== true)) {
     return NextResponse.json({ error: "请先确认注册协议。" }, { status: 400 });
   }
   const invite = body.mode === "register" && typeof body.invite === "string" ? body.invite.trim().toUpperCase() : "";

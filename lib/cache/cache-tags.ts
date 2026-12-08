@@ -2,6 +2,7 @@ import "server-only";
 
 import { revalidateTag } from "next/cache";
 import { invalidateDashboardSummaryCache } from "@/lib/admin/dashboard-summary-cache";
+import { invalidateServerCache } from "@/lib/cache/server-memory-cache";
 
 export const CACHE_REVALIDATE_SECONDS = {
   publicLowFrequency: 300,
@@ -43,6 +44,7 @@ export function revalidateProductCache(input: {
   previousCategoryId?: string | null;
 }) {
   invalidateDashboardSummaryCache();
+  invalidateServerCache(["catalog", "seo", "fivemail"]);
   safeRevalidateTag(CACHE_TAGS.products);
   if (input.id) {
     safeRevalidateTag(CACHE_TAGS.product(input.id));
@@ -59,6 +61,7 @@ export function revalidateProductCache(input: {
 }
 
 export function revalidateCategoryCache(input: { id?: string | null; parentId?: string | null }) {
+  invalidateServerCache(["catalog", "seo"]);
   safeRevalidateTag(CACHE_TAGS.categories);
   safeRevalidateTag(CACHE_TAGS.products);
   if (input.id) safeRevalidateTag(CACHE_TAGS.category(input.id));

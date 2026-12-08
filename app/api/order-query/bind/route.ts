@@ -2,7 +2,7 @@
 
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { hashOrderQueryToken, verifyOrderQueryToken } from "@/lib/orders/order-query-service";
-import { checkRateLimit, checkRequestSize, getUserRateLimitKey } from "@/lib/security/rate-limit";
+import { checkRateLimit, getUserRateLimitKey, readBoundedJsonBody } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
@@ -14,8 +14,6 @@ export async function POST(request: Request) {
   if (!hasSupabaseServerConfig()) {
     return NextResponse.json({ error: "订单系统暂时不可用" }, { status: 503 });
   }
-  const sizeError = checkRequestSize(request, 8 * 1024);
-  if (sizeError) return sizeError;
 
   const supabase = getSupabaseServerClient();
   const {
@@ -32,11 +30,13 @@ export async function POST(request: Request) {
   const limit = checkRateLimit("order_lookup", getUserRateLimitKey(user.id, "order_bind"));
   if (!limit.allowed) return limit.response!;
 
-  const body = (await request.json().catch(() => null)) as {
+  const parsed = await readBoundedJsonBody<{
     orderNo?: string;
     queryToken?: string;
     confirm?: boolean;
-  } | null;
+  }>(request, 8 * 1024);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
   const orderNo = String(body?.orderNo ?? "").trim();
   const queryToken = String(body?.queryToken ?? "").trim();
   if (!body?.confirm || !orderNo || !queryToken) {

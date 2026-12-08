@@ -3,6 +3,7 @@ import "server-only";
 import { cache } from "react";
 import type { Metadata } from "next";
 
+import { createKeyedTtlCache, createSingletonTtlCache } from "@/lib/cache/server-memory-cache";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { isPreorderDeliveryMode } from "@/lib/products/delivery-and-stock";
@@ -128,6 +129,28 @@ export function buildPageMetadata(input: {
   };
 }
 
+const seoProductMemoryCache = createKeyedTtlCache<SeoProduct | null>({
+  ttlMs: 120_000,
+  maxEntries: 600,
+  namespaces: ["catalog", "seo"],
+});
+
+const seoCategoriesMemoryCache = createSingletonTtlCache<SeoCategory[]>({
+  ttlMs: 300_000,
+  namespaces: ["catalog", "seo"],
+});
+
+const seoSitemapProductsMemoryCache = createSingletonTtlCache<SeoProductSitemapEntry[]>({
+  ttlMs: 600_000,
+  namespaces: ["catalog", "seo"],
+});
+
+const seoCanonicalReplacementCache = createKeyedTtlCache<{ id: string; slug: string } | null>({
+  ttlMs: 600_000,
+  maxEntries: 300,
+  namespaces: ["catalog", "seo"],
+});
+
 export const getSeoProduct = cache(async function getSeoProductImpl(identifier: string): Promise<SeoProduct | null> {
   if (!hasSupabaseServerConfig()) return null;
   let cleanId = identifier;
@@ -136,71 +159,76 @@ export const getSeoProduct = cache(async function getSeoProductImpl(identifier: 
   } catch {
     cleanId = identifier;
   }
-  const supabase = getSupabaseServiceRoleClient() ?? getSupabaseServerClient();
-  const isUuid =
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-      cleanId
-    );
-  const query = supabase
-    .from("products")
-    .select("id,name,slug,short_description,description,image_url,price,original_price,stock,has_skus,delivery_type,metadata,status,updated_at,category_id")
-    .limit(1);
-  const { data, error } = isUuid
-    ? await query.eq("id", cleanId).maybeSingle()
-    : await query.eq("slug", cleanId).maybeSingle();
-  if (error || !data) return null;
+  const cacheKey = cleanId.trim().toLowerCase();
+  if (!cacheKey) return null;
 
-  const product = data as SeoProduct;
-  const [categories, skuResult] = await Promise.all([
-    listSeoCategories().catch(() => []),
-    product.has_skus
-      ? supabase
-          .from("product_skus")
-          .select("status,stock,delivery_type,metadata")
-          .eq("product_id", product.id)
-          .eq("status", "active")
-      : Promise.resolve({ data: null, error: null }),
-  ]);
+  return seoProductMemoryCache.getOrLoad(cacheKey, async () => {
+    const supabase = getSupabaseServiceRoleClient() ?? getSupabaseServerClient();
+    const isUuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+        cleanId
+      );
+    const query = supabase
+      .from("products")
+      .select("id,name,slug,short_description,description,image_url,price,original_price,stock,has_skus,delivery_type,metadata,status,updated_at,category_id")
+      .limit(1);
+    const { data, error } = isUuid
+      ? await query.eq("id", cleanId).maybeSingle()
+      : await query.eq("slug", cleanId).maybeSingle();
+    if (error || !data) return null;
 
-  if (product.category_id && categories.length > 0) {
-    const byId = new Map(categories.map((c) => [c.id, c]));
-    let cursor = byId.get(product.category_id) ?? null;
-    const visited = new Set<string>();
-    let validChain = Boolean(cursor);
-    while (cursor && !visited.has(cursor.id)) {
-      visited.add(cursor.id);
-      if (cursor.is_active === false) {
-        validChain = false;
-        break;
-      }
-      if (cursor.parent_id) {
-        cursor = byId.get(cursor.parent_id) ?? null;
-        if (!cursor) {
+    const product = data as SeoProduct;
+    const [categories, skuResult] = await Promise.all([
+      listSeoCategories().catch(() => []),
+      product.has_skus
+        ? supabase
+            .from("product_skus")
+            .select("status,stock,delivery_type,metadata")
+            .eq("product_id", product.id)
+            .eq("status", "active")
+        : Promise.resolve({ data: null, error: null }),
+    ]);
+
+    if (product.category_id && categories.length > 0) {
+      const byId = new Map(categories.map((c) => [c.id, c]));
+      let cursor = byId.get(product.category_id) ?? null;
+      const visited = new Set<string>();
+      let validChain = Boolean(cursor);
+      while (cursor && !visited.has(cursor.id)) {
+        visited.add(cursor.id);
+        if (cursor.is_active === false) {
           validChain = false;
           break;
         }
-      } else {
-        break;
+        if (cursor.parent_id) {
+          cursor = byId.get(cursor.parent_id) ?? null;
+          if (!cursor) {
+            validChain = false;
+            break;
+          }
+        } else {
+          break;
+        }
+      }
+      if (!validChain) return null;
+    }
+
+    let effectiveStock = Number(product.stock ?? 0);
+    let isPreorder = isPreorderDeliveryMode(product.delivery_type, product.metadata);
+    if (product.has_skus && Array.isArray(skuResult.data) && skuResult.data.length > 0) {
+      const activeSkus = skuResult.data as Array<{ stock?: number | null; delivery_type?: string | null; metadata?: unknown }>;
+      effectiveStock = activeSkus.reduce((sum, row) => sum + Math.max(0, Number(row.stock ?? 0)), 0);
+      if (activeSkus.some((row) => isPreorderDeliveryMode(row.delivery_type, row.metadata))) {
+        isPreorder = true;
       }
     }
-    if (!validChain) return null;
-  }
 
-  let effectiveStock = Number(product.stock ?? 0);
-  let isPreorder = isPreorderDeliveryMode(product.delivery_type, product.metadata);
-  if (product.has_skus && Array.isArray(skuResult.data) && skuResult.data.length > 0) {
-    const activeSkus = skuResult.data as Array<{ stock?: number | null; delivery_type?: string | null; metadata?: unknown }>;
-    effectiveStock = activeSkus.reduce((sum, row) => sum + Math.max(0, Number(row.stock ?? 0)), 0);
-    if (activeSkus.some((row) => isPreorderDeliveryMode(row.delivery_type, row.metadata))) {
-      isPreorder = true;
-    }
-  }
-
-  return {
-    ...product,
-    effective_stock: effectiveStock,
-    is_preorder: isPreorder,
-  };
+    return {
+      ...product,
+      effective_stock: effectiveStock,
+      is_preorder: isPreorder,
+    };
+  });
 });
 
 export type SeoProductSitemapEntry = {
@@ -215,26 +243,28 @@ export type SeoProductSitemapEntry = {
  */
 export async function listSeoProductSitemapEntries(): Promise<SeoProductSitemapEntry[]> {
   if (!hasSupabaseServerConfig()) return [];
-  const supabase = getSupabaseServiceRoleClient() ?? getSupabaseServerClient();
-  const pageSize = 1000;
-  const maxRows = 20000;
-  const all: SeoProductSitemapEntry[] = [];
+  return seoSitemapProductsMemoryCache.getOrLoad(async () => {
+    const supabase = getSupabaseServiceRoleClient() ?? getSupabaseServerClient();
+    const pageSize = 1000;
+    const maxRows = 20000;
+    const all: SeoProductSitemapEntry[] = [];
 
-  for (let offset = 0; offset < maxRows; offset += pageSize) {
-    const { data, error } = await supabase
-      .from("products")
-      .select("id,slug,updated_at,category_id")
-      .eq("status", "active")
-      .order("updated_at", { ascending: false })
-      .order("id", { ascending: true })
-      .range(offset, offset + pageSize - 1);
+    for (let offset = 0; offset < maxRows; offset += pageSize) {
+      const { data, error } = await supabase
+        .from("products")
+        .select("id,slug,updated_at,category_id")
+        .eq("status", "active")
+        .order("updated_at", { ascending: false })
+        .order("id", { ascending: true })
+        .range(offset, offset + pageSize - 1);
 
-    if (error || !data || data.length === 0) break;
-    all.push(...(data as SeoProductSitemapEntry[]));
-    if (data.length < pageSize) break;
-  }
+      if (error || !data || data.length === 0) break;
+      all.push(...(data as SeoProductSitemapEntry[]));
+      if (data.length < pageSize) break;
+    }
 
-  return all;
+    return all;
+  });
 }
 
 export async function listSeoProducts() {
@@ -267,57 +297,62 @@ export const findCanonicalActiveReplacementProduct = cache(
     requestedSlug: string
   ): Promise<{ id: string; slug: string } | null> {
     if (!hasSupabaseServerConfig()) return null;
-    const supabase = getSupabaseServiceRoleClient() ?? getSupabaseServerClient();
-    const candidates: CanonicalReplacementCandidate[] = [];
+    const cacheKey = `${retired?.id ?? ""}|${retired?.slug ?? ""}|${retired?.name ?? ""}|${requestedSlug}`.toLowerCase();
+    return seoCanonicalReplacementCache.getOrLoad(cacheKey, async () => {
+      const supabase = getSupabaseServiceRoleClient() ?? getSupabaseServerClient();
+      const candidates: CanonicalReplacementCandidate[] = [];
 
-    const nameClean = String(retired?.name ?? "").trim();
-    if (nameClean) {
-      const { data } = await supabase
-        .from("products")
-        .select("id,slug,name,status,stock,updated_at")
-        .eq("status", "active")
-        .eq("name", nameClean)
-        .limit(10);
-      if (Array.isArray(data)) {
-        candidates.push(...(data as CanonicalReplacementCandidate[]));
+      const nameClean = String(retired?.name ?? "").trim();
+      if (nameClean) {
+        const { data } = await supabase
+          .from("products")
+          .select("id,slug,name,status,stock,updated_at")
+          .eq("status", "active")
+          .eq("name", nameClean)
+          .limit(10);
+        if (Array.isArray(data)) {
+          candidates.push(...(data as CanonicalReplacementCandidate[]));
+        }
       }
-    }
 
-    const baseSlug = stripTrailingRandomSlugSuffix(retired?.slug || requestedSlug);
-    if (baseSlug && baseSlug.length >= 6) {
-      const { data } = await supabase
-        .from("products")
-        .select("id,slug,name,status,stock,updated_at")
-        .eq("status", "active")
-        .ilike("slug", `${baseSlug}%`)
-        .limit(15);
-      if (Array.isArray(data)) {
-        candidates.push(...(data as CanonicalReplacementCandidate[]));
+      const baseSlug = stripTrailingRandomSlugSuffix(retired?.slug || requestedSlug);
+      if (baseSlug && baseSlug.length >= 6) {
+        const { data } = await supabase
+          .from("products")
+          .select("id,slug,name,status,stock,updated_at")
+          .eq("status", "active")
+          .ilike("slug", `${baseSlug}%`)
+          .limit(15);
+        if (Array.isArray(data)) {
+          candidates.push(...(data as CanonicalReplacementCandidate[]));
+        }
       }
-    }
 
-    return pickCanonicalActiveReplacement(
-      {
-        id: retired?.id,
-        slug: retired?.slug || requestedSlug,
-        name: retired?.name,
-      },
-      candidates
-    );
+      return pickCanonicalActiveReplacement(
+        {
+          id: retired?.id,
+          slug: retired?.slug || requestedSlug,
+          name: retired?.name,
+        },
+        candidates
+      );
+    });
   }
 );
 
 export async function listSeoCategories() {
   if (!hasSupabaseServerConfig()) return [];
-  const supabase = getSupabaseServiceRoleClient() ?? getSupabaseServerClient();
-  const { data, error } = await supabase
-    .from("categories")
-    .select("id,parent_id,level,name,slug,description,is_active,updated_at")
-    .eq("is_active", true)
-    .order("level", { ascending: true })
-    .order("sort_order", { ascending: true });
-  if (error) return [];
-  return (data ?? []) as SeoCategory[];
+  return seoCategoriesMemoryCache.getOrLoad(async () => {
+    const supabase = getSupabaseServiceRoleClient() ?? getSupabaseServerClient();
+    const { data, error } = await supabase
+      .from("categories")
+      .select("id,parent_id,level,name,slug,description,is_active,updated_at")
+      .eq("is_active", true)
+      .order("level", { ascending: true })
+      .order("sort_order", { ascending: true });
+    if (error) return [];
+    return (data ?? []) as SeoCategory[];
+  });
 }
 
 const MERCHANT_PRODUCT_NAME_MAX_LENGTH = 150;
