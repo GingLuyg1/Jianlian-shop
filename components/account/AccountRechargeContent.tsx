@@ -494,7 +494,15 @@ export default function AccountRechargeContent() {
 
   return (
     <PublicLayout mobileNavigationUntilLg contentClassName={cn("max-w-none px-4 py-3 md:px-6", isMobile && "!px-2")}>
-      <div data-testid="recharge-layout" className={cn("mx-auto flex w-full max-w-[1540px] flex-col gap-4 overflow-visible md:min-h-0 md:overflow-hidden", publicMainPanelHeightClassName, isMobile && "!h-auto !min-h-0 !overflow-visible !gap-2.5")}>
+      <div
+        data-testid="recharge-layout"
+        className={cn(
+          "mx-auto flex w-full max-w-[1540px] flex-col gap-4 overflow-visible md:min-h-0 md:overflow-hidden",
+          !isMobile && "lg:w-[calc(100%-30px)] lg:max-w-[1510px]",
+          publicMainPanelHeightClassName,
+          isMobile && "!h-auto !min-h-0 !overflow-visible !gap-2.5"
+        )}
+      >
             <Card data-testid="recharge-notice-glass" className={cn(channelGridStyles.noticeGlass, "order-2 shrink-0 overflow-hidden rounded-2xl md:order-1")}>
               <CardContent className="p-3 sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">

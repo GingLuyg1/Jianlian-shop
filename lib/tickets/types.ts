@@ -132,6 +132,11 @@ export interface TicketMessage {
   recalled?: boolean;
   recalledAt?: string;
   recalledBy?: "user" | "support";
+  deletedByUser?: boolean;
+  deletedAt?: string;
+  originalContent?: string;
+  originalImages?: string[];
+  originalAttachments?: TicketAttachment[];
 }
 
 export interface TicketItem {

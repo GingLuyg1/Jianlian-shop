@@ -213,6 +213,7 @@ export default function ApiOtpWorkspaceClient() {
   const [paymentDropdownOpen, setPaymentDropdownOpen] = useState(false);
   const paymentDropdownRef = useRef<HTMLDivElement>(null);
   const contactEmailInputRef = useRef<HTMLInputElement>(null);
+  const emailAutoFilledRef = useRef(false);
   const userPickedPaymentRef = useRef(false);
   const [contactEmail, setContactEmail] = useState("");
   const [emailError, setEmailError] = useState(false);
@@ -255,10 +256,11 @@ export default function ApiOtpWorkspaceClient() {
   }, [cartHydrated, cartItems]);
 
   useEffect(() => {
-    if (user?.email && !contactEmail) {
-      setContactEmail(user.email);
+    if (user?.email && !emailAutoFilledRef.current) {
+      emailAutoFilledRef.current = true;
+      setContactEmail((prev) => (prev ? prev : user.email ?? ""));
     }
-  }, [contactEmail, user?.email]);
+  }, [user?.email]);
 
   useEffect(() => {
     let active = true;
@@ -569,6 +571,7 @@ export default function ApiOtpWorkspaceClient() {
     return [];
   }, [quantity, resolvedCartLines, selectedService]);
 
+  const checkoutItemCount = checkoutLines.length;
   const checkoutTotalQty = useMemo(
     () => checkoutLines.reduce((sum, line) => sum + line.quantity, 0),
     [checkoutLines]
@@ -694,6 +697,11 @@ export default function ApiOtpWorkspaceClient() {
     activeTab,
     selectedOrder?.orderNo,
     selectedOrder?.mailboxes.length,
+  ]);
+  const cartListFade = useDynamicScrollFade<HTMLDivElement>([
+    cartOpen,
+    resolvedCartLines.length,
+    cartTotalQty,
   ]);
 
   async function handleCheckoutSubmit() {
@@ -1480,47 +1488,33 @@ export default function ApiOtpWorkspaceClient() {
                     </div>
                   </div>
 
-                  {/* 底部固定区：预计应付 + 结算下单 / 购物车双按钮 */}
+                  {/* 底部固定区：7/3 结算下单 + 购物车双按钮 */}
                   <div className="shrink-0 space-y-2 border-t border-orange-100/80 pt-2.5">
-                    <div className="flex items-center justify-between rounded-xl border border-orange-200/75 bg-gradient-to-r from-[#fdf7f0] to-[#fffaf5] px-3.5 py-2">
-                      <div className="min-w-0 pr-2">
-                        <div className="text-xs font-bold text-slate-700">
-                          预计应付（{checkoutTotalQty} 个）
-                        </div>
-                        <div className="truncate text-[10.5px] text-slate-400">
-                          {resolvedCartLines.length > 0
-                            ? `购物车已选 ${resolvedCartLines.length} 个项目 · 实时在库自动发货`
-                            : `${selectedService.name} · 实时在库自动发货`}
-                        </div>
-                      </div>
-                      <span className="shrink-0 font-mono text-2xl font-black tracking-tight text-[#c85e22]">
-                        ¥{estimatedTotalCny}
-                      </span>
-                    </div>
-
-                    <div className="flex gap-2">
+                    <div className="grid grid-cols-[7fr_3fr] gap-2">
                       <Button
                         type="button"
                         data-testid="api-otp-checkout-submit-btn"
                         disabled={submitting || checkoutTotalQty <= 0}
                         onClick={() => void handleCheckoutSubmit()}
-                        className="h-10 flex-[1.65] rounded-xl bg-gradient-to-r from-[#df7334] to-[#ea580c] text-xs font-extrabold text-white shadow-sm shadow-orange-500/15 hover:opacity-95 sm:text-sm"
+                        className="h-10 min-w-0 rounded-xl bg-gradient-to-r from-[#df7334] to-[#ea580c] px-3 text-xs font-extrabold text-white shadow-sm shadow-orange-500/15 hover:opacity-95 sm:text-[13px]"
                       >
                         {submitting ? (
-                          <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                          <Loader2 className="mr-1.5 h-4 w-4 shrink-0 animate-spin" />
                         ) : null}
-                        结算下单 · {checkoutTotalQty} 个 · ¥{estimatedTotalCny}
-                        <ArrowRight className="ml-1.5 h-4 w-4" />
+                        <span className="truncate">
+                          结算下单 · {checkoutItemCount}项 · {checkoutTotalQty}个 · ¥{estimatedTotalCny}
+                        </span>
+                        <ArrowRight className="ml-1 h-4 w-4 shrink-0" />
                       </Button>
                       <Button
                         type="button"
                         variant="outline"
                         data-testid="api-otp-cart-button"
                         onClick={() => setCartOpen(true)}
-                        className="relative h-10 flex-1 overflow-visible rounded-xl border-orange-200 bg-orange-50/75 text-xs font-bold text-[#c2410c] hover:bg-orange-100/80"
+                        className="relative h-10 min-w-0 overflow-visible rounded-xl border-orange-200 bg-orange-50/75 px-2 text-xs font-bold text-[#c2410c] hover:bg-orange-100/80"
                       >
-                        <ShoppingCart className="mr-1.5 h-3.5 w-3.5" />
-                        购物车
+                        <ShoppingCart className="mr-1 h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">购物车</span>
                         {cartTotalQty > 0 ? (
                           <span
                             data-testid="api-otp-cart-badge"
@@ -2037,13 +2031,13 @@ export default function ApiOtpWorkspaceClient() {
         </div>
       )}
 
-      {/* 购物车明细弹窗 */}
+      {/* 购物车明细弹窗（默认 6 行高度 + 顶底动态遮罩动画 + 可点编辑数量 + 无重复汇总） */}
       <Dialog open={cartOpen} onOpenChange={setCartOpen}>
         <DialogContent
           overlayClassName="z-[100] bg-stone-950/45 backdrop-blur-[3px]"
-          className="z-[101] max-h-[82dvh] w-[calc(100%-32px)] max-w-[520px] overflow-hidden rounded-2xl border-orange-200/80 bg-[#fffdf9] p-0 shadow-2xl sm:rounded-2xl"
+          className="z-[101] flex max-h-[86dvh] w-[calc(100%-32px)] max-w-[540px] flex-col overflow-hidden rounded-2xl border-orange-200/80 bg-[#fffdf9] p-0 shadow-2xl sm:rounded-2xl"
         >
-          <DialogHeader className="border-b border-orange-100/90 bg-gradient-to-r from-orange-50/80 via-white to-amber-50/50 px-5 py-4 text-left">
+          <DialogHeader className="shrink-0 border-b border-orange-100/90 bg-gradient-to-r from-orange-50/80 via-white to-amber-50/50 px-5 py-3.5 text-left">
             <div className="flex items-center justify-between gap-3 pr-6">
               <div className="flex items-center gap-2.5">
                 <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#df7334] to-[#ea580c] text-white shadow-xs">
@@ -2054,7 +2048,7 @@ export default function ApiOtpWorkspaceClient() {
                     API 接码购物车
                   </DialogTitle>
                   <DialogDescription className="text-xs text-slate-500">
-                    已选 {resolvedCartLines.length} 个项目 · 共 {cartTotalQty} 个邮箱
+                    支持多项目合并结算 · 点击数量可直接编辑
                   </DialogDescription>
                 </div>
               </div>
@@ -2071,9 +2065,14 @@ export default function ApiOtpWorkspaceClient() {
             </div>
           </DialogHeader>
 
-          <div className="max-h-[46dvh] space-y-2 overflow-y-auto px-5 py-3.5 sidebar-scroll">
+          <div
+            ref={cartListFade.ref}
+            {...cartListFade.scrollFadeProps}
+            data-testid="api-otp-cart-scroll-list"
+            className="h-[396px] max-h-[54dvh] space-y-2 overflow-y-auto px-5 py-3 sidebar-scroll modal-scroll-fade"
+          >
             {resolvedCartLines.length === 0 ? (
-              <div className="flex flex-col items-center justify-center gap-2 py-10 text-center">
+              <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
                 <ShoppingCart className="h-8 w-8 text-orange-200" />
                 <div className="text-sm font-bold text-slate-700">购物车还是空的</div>
                 <p className="text-xs text-slate-400">
@@ -2085,7 +2084,7 @@ export default function ApiOtpWorkspaceClient() {
                 <div
                   key={line.code}
                   data-testid={`api-otp-cart-row-${line.code}`}
-                  className="flex items-center gap-3 rounded-xl border border-orange-100/90 bg-white px-3 py-2.5 shadow-2xs"
+                  className="flex h-[54px] items-center gap-3 rounded-xl border border-orange-100/90 bg-white px-3 shadow-2xs"
                 >
                   <span
                     className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-black text-white"
@@ -2110,9 +2109,23 @@ export default function ApiOtpWorkspaceClient() {
                     >
                       <Minus className="h-3 w-3" />
                     </button>
-                    <span className="min-w-8 text-center font-mono text-xs font-bold text-slate-900">
-                      {line.quantity}
-                    </span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={Math.min(200, Math.max(1, line.service.stock))}
+                      value={line.quantity}
+                      aria-label={`${line.service.name} 数量`}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        if (raw === "") return;
+                        const parsed = Math.floor(Number(raw));
+                        if (Number.isFinite(parsed) && parsed > 0) {
+                          handleUpdateCartQty(line.code, parsed);
+                        }
+                      }}
+                      className="h-7 w-12 border-x border-[#ead9cc]/80 bg-white text-center font-mono text-xs font-bold text-slate-900 outline-none focus:bg-orange-50/40"
+                    />
                     <button
                       type="button"
                       onClick={() => handleUpdateCartQty(line.code, line.quantity + 1)}
@@ -2138,14 +2151,9 @@ export default function ApiOtpWorkspaceClient() {
             )}
           </div>
 
-          <div className="flex items-center justify-between gap-3 border-t border-orange-100/90 bg-[#fffaf5] px-5 py-3.5">
-            <div>
-              <div className="text-[11px] font-medium text-slate-500">
-                合计 {cartTotalQty} 个邮箱
-              </div>
-              <div className="font-mono text-xl font-black text-[#c85e22]">
-                ¥{cartTotalNum.toFixed(2)}
-              </div>
+          <div className="flex shrink-0 items-center justify-between gap-3 border-t border-orange-100/90 bg-[#fffaf5] px-5 py-3.5">
+            <div className="font-mono text-xl font-black text-[#c85e22]">
+              ¥{cartTotalNum.toFixed(2)}
             </div>
             <div className="flex items-center gap-2">
               <Button
@@ -2167,7 +2175,7 @@ export default function ApiOtpWorkspaceClient() {
                 }}
                 className="h-9 rounded-xl bg-gradient-to-r from-[#df7334] to-[#ea580c] px-4 text-xs font-extrabold text-white shadow-xs hover:opacity-95"
               >
-                结算下单 · {cartTotalQty} 个 · ¥{cartTotalNum.toFixed(2)}
+                结算下单 · {resolvedCartLines.length}项 · {cartTotalQty}个 · ¥{cartTotalNum.toFixed(2)}
               </Button>
             </div>
           </div>

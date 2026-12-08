@@ -24,6 +24,7 @@ function ApiOtpPageInner() {
         data-testid="api-otp-page"
         className={cn(
           "mx-auto flex w-full max-w-[1540px] flex-col overflow-visible md:min-h-0 md:overflow-hidden",
+          !isMobile && "lg:w-[calc(100%-50px)] lg:max-w-[1490px]",
           publicMainPanelHeightClassName,
           isMobile && "!h-auto !min-h-0 !overflow-visible"
         )}

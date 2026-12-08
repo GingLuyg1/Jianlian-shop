@@ -155,7 +155,7 @@ type ReferralResponse = {
 };
 
 const statusLabels: Record<ReferralStatus, string> = {
-  pending: "冻结待结算",
+  pending: "待结算",
   available: "可转余额",
   withdrawn: "已转余额",
   cancelled: "已取消",
@@ -541,7 +541,7 @@ function PromotionPageContent() {
               </div>
 
               <div className={cn(glass.inset, "hidden min-w-[108px] flex-col justify-center rounded-xl px-3.5 py-2.5 md:flex")}>
-                <span className="text-xs font-medium text-slate-500">冻结待结算 (72h)</span>
+                <span className="text-xs font-medium text-slate-500">待结算 (72h)</span>
                 <span className="mt-1 text-lg font-bold tabular-nums text-slate-800 sm:text-xl">
                   {loading ? "--" : formatMoney(pendingCommission)}
                 </span>

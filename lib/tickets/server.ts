@@ -111,15 +111,26 @@ function normalizeTicketRecord(raw: unknown): TicketItem | null {
           const recalled = Boolean(mr.recalled);
           const recalledAt = typeof mr.recalledAt === "string" && mr.recalledAt.trim() ? mr.recalledAt.trim() : undefined;
           const recalledBy = mr.recalledBy === "support" || mr.recalledBy === "user" ? mr.recalledBy : undefined;
+          const deletedByUser = Boolean(mr.deletedByUser);
+          const deletedAt = typeof mr.deletedAt === "string" && mr.deletedAt.trim() ? mr.deletedAt.trim() : undefined;
+          const originalContent = typeof mr.originalContent === "string" ? mr.originalContent : undefined;
+          const originalImages = sanitizeImages(mr.originalImages);
+          const originalAttachments = sanitizeAttachments(mr.originalAttachments);
+          const cleanImages = sanitizeImages(mr.images);
+          const cleanAttachments = sanitizeAttachments(mr.attachments);
           return {
             id: mid,
             sender,
             senderName,
             content: recalled ? "" : content,
-            images: recalled ? undefined : sanitizeImages(mr.images),
-            attachments: recalled ? undefined : sanitizeAttachments(mr.attachments),
+            images: recalled ? undefined : cleanImages,
+            attachments: recalled ? undefined : cleanAttachments,
             createdAt: mCreatedAt,
             ...(recalled ? { recalled: true, recalledAt, recalledBy } : {}),
+            ...(deletedByUser ? { deletedByUser: true, deletedAt } : {}),
+            ...(originalContent !== undefined ? { originalContent } : {}),
+            ...(originalImages ? { originalImages } : {}),
+            ...(originalAttachments ? { originalAttachments } : {}),
           };
         })
         .filter((m): m is TicketMessage => Boolean(m))
@@ -288,12 +299,30 @@ function isTicketOwnedByUser(ticket: TicketItem, user: { id: string; email?: str
   return Boolean(userEmail && ticketEmail && userEmail === ticketEmail);
 }
 
+function sanitizeTicketForCustomer(ticket: TicketItem): TicketItem {
+  const visibleMessages: TicketMessage[] = [];
+  for (const m of ticket.messages) {
+    if (m.deletedByUser) continue;
+    visibleMessages.push({
+      id: m.id,
+      sender: m.sender,
+      senderName: m.senderName,
+      content: m.recalled ? "" : m.content,
+      images: m.recalled ? undefined : m.images,
+      attachments: m.recalled ? undefined : m.attachments,
+      createdAt: m.createdAt,
+      ...(m.recalled ? { recalled: true, recalledAt: m.recalledAt, recalledBy: m.recalledBy } : {}),
+    });
+  }
+  return { ...ticket, messages: visibleMessages };
+}
+
 export async function listUserServerTickets(user: { id: string; email?: string | null }): Promise<{
   tickets: TicketItem[];
   counts: TicketCounts;
 }> {
   const all = await readAllServerTickets();
-  const owned = all.filter((t) => isTicketOwnedByUser(t, user));
+  const owned = all.filter((t) => isTicketOwnedByUser(t, user)).map(sanitizeTicketForCustomer);
   return {
     tickets: owned,
     counts: computeTicketCounts(owned),
@@ -420,9 +449,9 @@ export async function createUserServerTicket(
 
   const existing = await readAllServerTickets();
   const savedAll = await writeAllServerTickets([newTicket, ...existing]);
-  const owned = savedAll.filter((t) => isTicketOwnedByUser(t, user));
+  const owned = savedAll.filter((t) => isTicketOwnedByUser(t, user)).map(sanitizeTicketForCustomer);
   return {
-    ticket: newTicket,
+    ticket: sanitizeTicketForCustomer(newTicket),
     tickets: owned,
     counts: computeTicketCounts(owned),
   };
@@ -472,9 +501,9 @@ export async function appendUserServerTicketReply(
 
   const nextAll = existing.map((t) => (t.id === ticketId ? updatedTicket : t));
   const savedAll = await writeAllServerTickets(nextAll);
-  const owned = savedAll.filter((t) => isTicketOwnedByUser(t, user));
+  const owned = savedAll.filter((t) => isTicketOwnedByUser(t, user)).map(sanitizeTicketForCustomer);
   return {
-    ticket: updatedTicket,
+    ticket: sanitizeTicketForCustomer(updatedTicket),
     tickets: owned,
     counts: computeTicketCounts(owned),
   };
@@ -488,7 +517,7 @@ export async function markUserServerTicketRead(
   const existing = await readAllServerTickets();
   const target = existing.find((t) => t.id === cleanId);
   if (!target || !isTicketOwnedByUser(target, user) || !target.hasUnreadReply) {
-    const owned = existing.filter((t) => isTicketOwnedByUser(t, user));
+    const owned = existing.filter((t) => isTicketOwnedByUser(t, user)).map(sanitizeTicketForCustomer);
     return { tickets: owned, counts: computeTicketCounts(owned) };
   }
 
@@ -496,7 +525,7 @@ export async function markUserServerTicketRead(
     t.id === cleanId ? { ...t, hasUnreadReply: false } : t
   );
   const savedAll = await writeAllServerTickets(nextAll);
-  const owned = savedAll.filter((t) => isTicketOwnedByUser(t, user));
+  const owned = savedAll.filter((t) => isTicketOwnedByUser(t, user)).map(sanitizeTicketForCustomer);
   return { tickets: owned, counts: computeTicketCounts(owned) };
 }
 
@@ -611,22 +640,37 @@ export async function modifyUserServerTicketMessage(
   }
 
   const now = formatTicketTimestamp();
-  const nextMessages =
-    input.mode === "recall"
-      ? target.messages.map((m) =>
-          m.id === messageId
-            ? {
-                ...m,
-                content: "",
-                images: undefined,
-                attachments: undefined,
-                recalled: true,
-                recalledAt: now,
-                recalledBy: "user" as const,
-              }
-            : m
-        )
-      : target.messages.filter((m) => m.id !== messageId);
+  const nextMessages = target.messages.map((m) => {
+    if (m.id !== messageId) return m;
+    const preservedContent = m.originalContent ?? m.content;
+    const preservedImages = m.originalImages ?? m.images;
+    const preservedAttachments = m.originalAttachments ?? m.attachments;
+
+    if (input.mode === "recall") {
+      return {
+        ...m,
+        content: "",
+        images: undefined,
+        attachments: undefined,
+        recalled: true,
+        recalledAt: now,
+        recalledBy: "user" as const,
+        originalContent: preservedContent,
+        ...(preservedImages ? { originalImages: preservedImages } : {}),
+        ...(preservedAttachments ? { originalAttachments: preservedAttachments } : {}),
+      };
+    }
+
+    // 客户删除消息：客户端视图隐藏，但后台保留完整原始内容与“客户已删除”审计标记
+    return {
+      ...m,
+      deletedByUser: true,
+      deletedAt: now,
+      originalContent: preservedContent,
+      ...(preservedImages ? { originalImages: preservedImages } : {}),
+      ...(preservedAttachments ? { originalAttachments: preservedAttachments } : {}),
+    };
+  });
 
   const updatedTicket: TicketItem = {
     ...target,
@@ -636,9 +680,9 @@ export async function modifyUserServerTicketMessage(
 
   const nextAll = existing.map((t) => (t.id === ticketId ? updatedTicket : t));
   const savedAll = await writeAllServerTickets(nextAll);
-  const owned = savedAll.filter((t) => isTicketOwnedByUser(t, user));
+  const owned = savedAll.filter((t) => isTicketOwnedByUser(t, user)).map(sanitizeTicketForCustomer);
   return {
-    ticket: updatedTicket,
+    ticket: sanitizeTicketForCustomer(updatedTicket),
     tickets: owned,
     counts: computeTicketCounts(owned),
   };
@@ -676,6 +720,11 @@ export async function adminModifyServerTicketMessage(
                 recalled: true,
                 recalledAt: now,
                 recalledBy: "support" as const,
+                originalContent: m.originalContent ?? m.content,
+                ...((m.originalImages ?? m.images) ? { originalImages: m.originalImages ?? m.images } : {}),
+                ...((m.originalAttachments ?? m.attachments)
+                  ? { originalAttachments: m.originalAttachments ?? m.attachments }
+                  : {}),
               }
             : m
         )

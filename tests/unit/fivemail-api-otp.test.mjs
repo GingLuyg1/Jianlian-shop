@@ -300,14 +300,33 @@ test("API OTP cart UI, live stock badge, global topbar persistence, smart sideba
   assert.match(workspaceSrc, /animate-ping/);
   assert.match(workspaceSrc, /api-otp-cart-button/);
   assert.match(workspaceSrc, /api-otp-cart-badge/);
-  assert.match(workspaceSrc, /结算下单 · \{checkoutTotalQty\} 个 · ¥\{estimatedTotalCny\}/);
+  assert.match(workspaceSrc, /结算下单 · \{checkoutItemCount\}项 · \{checkoutTotalQty\}个 · ¥\{estimatedTotalCny\}/);
+  assert.match(workspaceSrc, /grid-cols-\[7fr_3fr\]/);
+  assert.match(workspaceSrc, /emailAutoFilledRef/);
+  assert.match(workspaceSrc, /modal-scroll-fade/);
   assert.match(workspaceSrc, /aria-required="true"/);
 
   const apiOtpPageSrc = readSource("app/api-otp/page.tsx");
   assert.doesNotMatch(apiOtpPageSrc, /正在加载 API 邮箱接码专区/);
+  assert.match(apiOtpPageSrc, /lg:max-w-\[1490px\]/);
 
   const rootLayoutSrc = readSource("app/layout.tsx");
   assert.match(rootLayoutSrc, /StorefrontGlobalProviders/);
+
+  const publicLayoutSrc = readSource("components/layout/PublicLayout.tsx");
+  assert.match(publicLayoutSrc, /一站式数字商品服务/);
+
+  const mobileMenuSrc = readSource("components/layout/MobileMenu.tsx");
+  assert.doesNotMatch(mobileMenuSrc, /StorefrontLocaleToggle/);
+
+  const promoSrc = readSource("app/promotion/page.tsx");
+  assert.match(promoSrc, /待结算 \(72h\)/);
+  assert.doesNotMatch(promoSrc, /冻结待结算 \(72h\)/);
+
+  const ticketServerSrc = readSource("lib/tickets/server.ts");
+  assert.match(ticketServerSrc, /sanitizeTicketForCustomer/);
+  assert.match(ticketServerSrc, /deletedByUser: true/);
+  assert.match(ticketServerSrc, /originalContent:/);
 
   const sidebarSrc = readSource("components/layout/PublicSidebar.tsx");
   assert.match(sidebarSrc, /computeSmartSidebarScrollTop/);
@@ -316,6 +335,7 @@ test("API OTP cart UI, live stock badge, global topbar persistence, smart sideba
   const globalsCss = readSource("app/globals.css");
   assert.match(globalsCss, /@property --scroll-fade-top/);
   assert.match(globalsCss, /@property --scroll-fade-bottom/);
+  assert.match(globalsCss, /\.modal-scroll-fade/);
 
   const checkoutSrc = readSource("app/api/api-otp/checkout/route.ts");
   assert.match(checkoutSrc, /getCachedFivemailBalance/);

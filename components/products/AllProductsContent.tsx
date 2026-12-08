@@ -1012,9 +1012,9 @@ export default function AllProductsContent() {
             </div>
           )}
 
-          {/* 底部分页 */}
+          {/* 底部分页（紧凑省高，释放更多空间给上方商品内容框） */}
           {totalPages > 1 ? (
-            <div className="mt-3 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-orange-100/80 pt-3 text-xs text-slate-500">
+            <div className="mt-1.5 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-orange-100/80 pt-1.5 text-xs text-slate-500">
               <span className="inline-flex items-center gap-2">
                 <span className="font-medium text-slate-600">
                   {`第 ${page} / ${totalPages} 页（共 ${total} 个商品）`}
@@ -1028,7 +1028,7 @@ export default function AllProductsContent() {
                   size="sm"
                   disabled={page <= 1 || loading}
                   onClick={() => handlePageChange(page - 1)}
-                  className="h-8 rounded-lg border-orange-200/80 px-2.5 text-xs transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-x-0.5 hover:border-orange-300 hover:bg-orange-50/70 active:scale-95"
+                  className="h-7 rounded-lg border-orange-200/80 px-2 text-xs transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-x-0.5 hover:border-orange-300 hover:bg-orange-50/70 active:scale-95"
                 >
                   <ChevronLeft className="mr-0.5 h-3.5 w-3.5" />
                   上一页
@@ -1046,7 +1046,7 @@ export default function AllProductsContent() {
                         disabled={loading || item === page}
                         onClick={() => handlePageChange(item)}
                         className={cn(
-                          "h-8 min-w-[32px] rounded-lg px-2 text-xs font-semibold transition-all duration-150",
+                          "h-7 min-w-[28px] rounded-lg px-2 text-xs font-semibold transition-all duration-150",
                           item === page
                             ? "bg-[#df7334] text-white shadow-xs"
                             : "border border-orange-200/70 bg-white text-slate-600 hover:border-orange-300 hover:bg-orange-50/70 hover:text-[#c85e22]"
@@ -1063,7 +1063,7 @@ export default function AllProductsContent() {
                   size="sm"
                   disabled={page >= totalPages || loading}
                   onClick={() => handlePageChange(page + 1)}
-                  className="h-8 rounded-lg border-orange-200/80 px-2.5 text-xs transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:translate-x-0.5 hover:border-orange-300 hover:bg-orange-50/70 active:scale-95"
+                  className="h-7 rounded-lg border-orange-200/80 px-2 text-xs transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:translate-x-0.5 hover:border-orange-300 hover:bg-orange-50/70 active:scale-95"
                 >
                   下一页
                   <ChevronRight className="ml-0.5 h-3.5 w-3.5" />

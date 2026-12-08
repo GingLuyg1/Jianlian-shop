@@ -798,6 +798,21 @@ export default function AdminTicketsPage() {
                       {currentTicket.messages.map((msg) => {
                         const isSupport = msg.sender === "support";
                         const isRecalled = Boolean(msg.recalled);
+                        const isDeletedByUser = Boolean(msg.deletedByUser);
+                        const displayContent = (isRecalled || isDeletedByUser)
+                          ? (msg.originalContent ?? msg.content ?? "")
+                          : (msg.content ?? "");
+                        const displayImages = (isRecalled || isDeletedByUser)
+                          ? (msg.originalImages ?? msg.images)
+                          : msg.images;
+                        const displayAttachments = (isRecalled || isDeletedByUser)
+                          ? (msg.originalAttachments ?? msg.attachments)
+                          : msg.attachments;
+                        const hasOriginalBody = Boolean(
+                          displayContent.trim() ||
+                            (displayImages && displayImages.length > 0) ||
+                            (displayAttachments && displayAttachments.length > 0)
+                        );
                         return (
                           <div
                             key={msg.id}
@@ -808,61 +823,74 @@ export default function AdminTicketsPage() {
                                 y: event.clientY,
                                 ticketId: currentTicket.id,
                                 messageId: msg.id,
-                                content: msg.content || "",
-                                canRecall: true,
+                                content: displayContent,
+                                canRecall: !isRecalled,
                                 canDelete: true,
-                                recalled: isRecalled,
+                                recalled: false,
                               });
                             }}
                             className={cn(
                               "flex flex-col",
-                              isRecalled ? "items-center" : isSupport ? "items-end" : "items-start"
+                              isSupport ? "items-end" : "items-start"
                             )}
                           >
-                            {isRecalled ? (
-                              <span className="rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-[11px] text-slate-500">
-                                {msg.recalledBy === "support" ? "官方客服撤回了一条消息" : "客户撤回了一条消息"}（右键可彻底删除）
+                            <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-400">
+                              <span className={cn("font-bold", isSupport ? "text-primary" : "text-slate-700")}>
+                                {isSupport ? "官方客服（我方）" : `客户（${msg.senderName}）`}
                               </span>
-                            ) : (
-                              <>
-                                <div className="mb-1 flex items-center gap-1.5 text-[10px] text-slate-400">
-                                  <span className={cn("font-bold", isSupport ? "text-primary" : "text-slate-700")}>
-                                    {isSupport ? "官方客服（我方）" : `客户（${msg.senderName}）`}
-                                  </span>
-                                  <span>{msg.createdAt}</span>
-                                </div>
+                              <span>{msg.createdAt}</span>
+                              {isDeletedByUser ? (
+                                <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.2 text-[10px] font-bold text-rose-600">
+                                  客户已删除（留存原内容）
+                                </span>
+                              ) : isRecalled ? (
+                                <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.2 text-[10px] font-bold text-amber-700">
+                                  {msg.recalledBy === "support" ? "官方客服已撤回" : "客户已撤回（留存原内容）"}
+                                </span>
+                              ) : null}
+                            </div>
 
-                                <div
-                                  title="右键可复制、撤回或删除此消息"
-                                  className={cn(
-                                    "min-w-0 max-w-[85%] overflow-hidden rounded-2xl p-3.5 text-xs leading-relaxed shadow-2xs transition-opacity",
-                                    modifyingMsgId === msg.id && "opacity-60",
-                                    isSupport
+                            <div
+                              title="右键可复制、撤回或彻底删除此消息"
+                              className={cn(
+                                "min-w-0 max-w-[85%] overflow-hidden rounded-2xl p-3.5 text-xs leading-relaxed shadow-2xs transition-opacity",
+                                modifyingMsgId === msg.id && "opacity-60",
+                                isDeletedByUser
+                                  ? "border border-dashed border-rose-300 bg-rose-50/55 text-slate-700 rounded-tl-xs"
+                                  : isRecalled
+                                    ? "border border-dashed border-amber-300 bg-amber-50/55 text-slate-700 rounded-tl-xs"
+                                    : isSupport
                                       ? "bg-slate-900 text-white rounded-tr-xs"
                                       : "border border-slate-200 bg-slate-50/90 text-slate-800 rounded-tl-xs"
-                                  )}
-                                >
-                              <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{msg.content}</p>
-                              {msg.images && msg.images.length > 0 && (
-                                <div className="mt-2 flex flex-wrap gap-2">
-                                  {msg.images.map((img, i) => (
-                                    <img
-                                      key={i}
-                                      src={img}
-                                      alt="截图"
-                                      onClick={() => setPreviewImage(img)}
-                                      className="h-14 w-14 cursor-zoom-in rounded-lg object-cover border border-white/20"
-                                    />
-                                  ))}
-                                </div>
                               )}
-                              {msg.attachments && msg.attachments.length > 0 && (
-                                <div className="mt-2 space-y-1.5">
-                                  {msg.attachments.map((att, i) => {
-                                    const excel = isExcelAttachment(att);
-                                    const sizeLabel = formatAttachmentSize(att.size);
-                                    return (
-                                      <a
+                            >
+                              {hasOriginalBody ? (
+                                <>
+                                  {displayContent ? (
+                                    <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+                                      {displayContent}
+                                    </p>
+                                  ) : null}
+                                  {displayImages && displayImages.length > 0 && (
+                                    <div className="mt-2 flex flex-wrap gap-2">
+                                      {displayImages.map((img, i) => (
+                                        <img
+                                          key={i}
+                                          src={img}
+                                          alt="截图"
+                                          onClick={() => setPreviewImage(img)}
+                                          className="h-14 w-14 cursor-zoom-in rounded-lg object-cover border border-white/20"
+                                        />
+                                      ))}
+                                    </div>
+                                  )}
+                                  {displayAttachments && displayAttachments.length > 0 && (
+                                    <div className="mt-2 space-y-1.5">
+                                      {displayAttachments.map((att, i) => {
+                                        const excel = isExcelAttachment(att);
+                                        const sizeLabel = formatAttachmentSize(att.size);
+                                        return (
+                                          <a
                                         key={i}
                                         href={att.url}
                                         download={att.name}
@@ -885,14 +913,18 @@ export default function AdminTicketsPage() {
                                           </span>
                                         )}
                                         <Download className="ml-auto h-3 w-3 shrink-0 opacity-75" />
-                                      </a>
-                                    );
-                                  })}
-                                </div>
+                                        </a>
+                                      );
+                                    })}
+                                  </div>
+                                  )}
+                                </>
+                              ) : (
+                                <p className="italic text-slate-400">
+                                  （早期撤回记录未留存原始内容）
+                                </p>
                               )}
-                                </div>
-                              </>
-                            )}
+                            </div>
                           </div>
                         );
                       })}

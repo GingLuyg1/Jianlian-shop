@@ -373,6 +373,44 @@ html[data-mobile-preview="true"] .detail-scroll-fade,
   }
 }
 
+.modal-scroll-fade {
+  --detail-fade-top: 0px;
+  --detail-fade-bottom: 0px;
+  transition:
+    --detail-fade-top 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    --detail-fade-bottom 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    rgba(0, 0, 0, 0.35) calc(var(--detail-fade-top) * 0.38),
+    rgba(0, 0, 0, 0.82) calc(var(--detail-fade-top) * 0.74),
+    #000 var(--detail-fade-top),
+    #000 calc(100% - var(--detail-fade-bottom)),
+    rgba(0, 0, 0, 0.82) calc(100% - var(--detail-fade-bottom) * 0.74),
+    rgba(0, 0, 0, 0.35) calc(100% - var(--detail-fade-bottom) * 0.38),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    rgba(0, 0, 0, 0.35) calc(var(--detail-fade-top) * 0.38),
+    rgba(0, 0, 0, 0.82) calc(var(--detail-fade-top) * 0.74),
+    #000 var(--detail-fade-top),
+    #000 calc(100% - var(--detail-fade-bottom)),
+    rgba(0, 0, 0, 0.82) calc(100% - var(--detail-fade-bottom) * 0.74),
+    rgba(0, 0, 0, 0.35) calc(100% - var(--detail-fade-bottom) * 0.38),
+    transparent 100%
+  );
+}
+
+.modal-scroll-fade[data-scroll-fade-top="true"] {
+  --detail-fade-top: 28px;
+}
+
+.modal-scroll-fade[data-scroll-fade-bottom="true"] {
+  --detail-fade-bottom: 32px;
+}
+
 /* Catalog motion only: wrappers keep the approved cards and layout unchanged. */
 @media (min-width: 1024px) {
   .catalog-wheel-item {

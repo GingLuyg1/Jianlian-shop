@@ -182,10 +182,13 @@ export default function FAQPage() {
   // 用户登录信息
   const [userEmail, setUserEmail] = useState<string>("");
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [ticketsLoading, setTicketsLoading] = useState<boolean>(true);
+  const [ticketsReadyKey, setTicketsReadyKey] = useState<number>(0);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const loadUserTickets = useCallback(async () => {
+  const loadUserTickets = useCallback(async (options?: { silent?: boolean }) => {
     clearLegacyLocalTickets();
+    if (!options?.silent) setTicketsLoading(true);
     try {
       const response = await fetch("/api/tickets", { cache: "no-store" });
       if (response.status === 401) {
@@ -195,9 +198,17 @@ export default function FAQPage() {
       }
       if (!response.ok) return;
       const payload = (await response.json().catch(() => ({}))) as { tickets?: TicketItem[] };
+      const list = Array.isArray(payload.tickets) ? payload.tickets : [];
       setIsAuthenticated(true);
-      setTickets(Array.isArray(payload.tickets) ? payload.tickets : []);
-    } catch {}
+      setTickets(list);
+      if (list.length > 0 && !options?.silent) {
+        setTicketsReadyKey((k) => k + 1);
+      }
+    } catch {
+      // ignore transient network errors
+    } finally {
+      if (!options?.silent) setTicketsLoading(false);
+    }
   }, []);
 
   // 初始化加载服务端工单（多端实时同步）
@@ -717,8 +728,30 @@ export default function FAQPage() {
               </div>
 
               {/* 列表条目滚动区域 */}
-              <div className="flex-1 space-y-2 overflow-y-auto pr-1">
-                {filteredTickets.length === 0 ? (
+              <div className="flex-1 space-y-2 overflow-y-auto pr-1 sidebar-scroll">
+                {ticketsLoading && tickets.length === 0 ? (
+                  <div
+                    data-testid="faq-tickets-loading-transition"
+                    className="space-y-2 py-0.5 transition-opacity duration-200"
+                    role="status"
+                    aria-label="正在加载工单记录"
+                  >
+                    {Array.from({ length: 3 }).map((_, idx) => (
+                      <div
+                        key={idx}
+                        className="catalog-placeholder space-y-2 rounded-2xl border border-orange-100/80 p-3"
+                        style={{ animationDelay: `${idx * 70}ms` }}
+                      >
+                        <div className="h-3.5 w-3/4 rounded-md bg-orange-100/70" />
+                        <div className="flex items-center gap-1.5">
+                          <div className="h-4 w-12 rounded-md bg-orange-100/60" />
+                          <div className="h-4 w-14 rounded-md bg-slate-100" />
+                        </div>
+                        <div className="h-3 w-full rounded-md bg-orange-50/90" />
+                      </div>
+                    ))}
+                  </div>
+                ) : filteredTickets.length === 0 ? (
                   <div className="flex h-48 flex-col items-center justify-center rounded-2xl border border-dashed border-orange-200/80 p-4 text-center">
                     <MessageSquare className="h-7 w-7 text-orange-300 mb-1.5" />
                     <p className="text-xs font-semibold text-slate-700">暂无相关工单</p>
@@ -727,7 +760,8 @@ export default function FAQPage() {
                     </p>
                   </div>
                 ) : (
-                  filteredTickets.map((ticket) => {
+                  <div key={`tickets-loaded-${ticketsReadyKey}`} className="page-turn-enter space-y-2">
+                  {filteredTickets.map((ticket, ticketIndex) => {
                     const isSelected = selectedTicketId === ticket.id && !isCreating;
                     const statusObj = TICKET_STATUSES.find((s) => s.value === ticket.status);
                     const typeObj = TICKET_TYPES.find((t) => t.value === ticket.type);
@@ -735,6 +769,7 @@ export default function FAQPage() {
                     return (
                       <div
                         key={ticket.id}
+                        style={{ animationDelay: `${Math.min(ticketIndex * 36, 260)}ms` }}
                         onMouseEnter={() => setHoveredTicketId(ticket.id)}
                         onMouseLeave={() => setHoveredTicketId((curr) => (curr === ticket.id ? null : curr))}
                         onClick={() => {
@@ -742,7 +777,7 @@ export default function FAQPage() {
                           setIsCreating(false);
                         }}
                         className={cn(
-                          "group relative cursor-pointer rounded-2xl border p-3 transition-all",
+                          "catalog-enter-item group relative cursor-pointer rounded-2xl border p-3 transition-all",
                           isSelected
                             ? "border-orange-400 bg-orange-50/70 shadow-xs"
                             : "border-slate-100 bg-white/70 hover:border-orange-200 hover:bg-orange-50/30"
@@ -797,7 +832,8 @@ export default function FAQPage() {
                         </div>
                       </div>
                     );
-                  })
+                  })}
+                  </div>
                 )}
               </div>
             </section>

@@ -326,7 +326,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
             )}
           >
             <span className="truncate">
-              © {copyrightYear} {settings.site_name || "Jianlian"} · 7×24h 自动发货与售后质保
+              © {copyrightYear} {settings.site_name || "Jianlian"} · 一站式数字商品服务
             </span>
             <div className="flex shrink-0 flex-wrap items-center gap-2">
               <Link href="/account/orders" className="transition-colors hover:text-primary">

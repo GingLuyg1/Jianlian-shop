@@ -279,7 +279,6 @@ export function SecureOrderDelivery({
                   ) : (
                     <span />
                   )}
-                  <span className="shrink-0 text-[11px] text-slate-400">右下角可拖拽调高</span>
                 </div>
                 <div
                   data-testid="card-secret-value"
