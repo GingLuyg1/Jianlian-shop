@@ -157,7 +157,7 @@ test("5mail supplier router, proxy gateway, migration, and UI contracts enforce 
   assert.doesNotMatch(workspace, /134\+ 原生 Gmail 接码/);
   assert.doesNotMatch(workspace, /1\. 选购 API 邮箱/);
   assert.doesNotMatch(workspace, /2\. 批量接码工作台/);
-  assert.match(workspace, /api-otp-workbench-metrics/);
+  assert.match(workspace, /api-otp-available-projects-badge/);
   assert.match(workspace, /items-stretch/);
 
   const apiOtpPage = readSource("app/api-otp/page.tsx");
@@ -289,4 +289,35 @@ test("API OTP products are decoupled from Google/region tutorials across order g
   assert.match(deliverySrc, /api\[\\s-\]\?otp\|api\\s\*原生\|接码\|fivemail/);
   const paymentHookSrc = readSource("hooks/payment/useOrderPayment.ts");
   assert.match(paymentHookSrc, /if \(isApiOtpOrder \|\| \/api\[\\s-\]\?otp\|api\\s\*原生\|接码\|fivemail\/\.test\(haystack\)\)/);
+});
+
+test("API OTP cart UI, live stock badge, global topbar persistence, smart sidebar scroll, and unified scroll-fade animations are wired", () => {
+  const workspaceSrc = readSource("components/api-otp/ApiOtpWorkspaceClient.tsx");
+  assert.doesNotMatch(workspaceSrc, /项原生 Gmail 接码/);
+  assert.doesNotMatch(workspaceSrc, /单价 \/ 个/);
+  assert.doesNotMatch(workspaceSrc, /api-otp-workbench-metrics/);
+  assert.match(workspaceSrc, /api-otp-available-projects-badge/);
+  assert.match(workspaceSrc, /animate-ping/);
+  assert.match(workspaceSrc, /api-otp-cart-button/);
+  assert.match(workspaceSrc, /api-otp-cart-badge/);
+  assert.match(workspaceSrc, /结算下单 · \{checkoutTotalQty\} 个 · ¥\{estimatedTotalCny\}/);
+  assert.match(workspaceSrc, /aria-required="true"/);
+
+  const apiOtpPageSrc = readSource("app/api-otp/page.tsx");
+  assert.doesNotMatch(apiOtpPageSrc, /正在加载 API 邮箱接码专区/);
+
+  const rootLayoutSrc = readSource("app/layout.tsx");
+  assert.match(rootLayoutSrc, /StorefrontGlobalProviders/);
+
+  const sidebarSrc = readSource("components/layout/PublicSidebar.tsx");
+  assert.match(sidebarSrc, /computeSmartSidebarScrollTop/);
+  assert.match(sidebarSrc, /prefetchApiOtpCatalog/);
+
+  const globalsCss = readSource("app/globals.css");
+  assert.match(globalsCss, /@property --scroll-fade-top/);
+  assert.match(globalsCss, /@property --scroll-fade-bottom/);
+
+  const checkoutSrc = readSource("app/api/api-otp/checkout/route.ts");
+  assert.match(checkoutSrc, /getCachedFivemailBalance/);
+  assert.match(checkoutSrc, /FIVEMAIL_UPSTREAM_BALANCE_LOW/);
 });

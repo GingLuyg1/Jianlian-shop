@@ -92,15 +92,22 @@ export async function fulfillFivemailOrderWithSupabase(
 
   const { data: items, error: itemsError } = await service
     .from("order_items")
-    .select("id,product_id,sku_id,product_name,quantity,delivery_type,delivery_status,product_snapshot")
-    .eq("order_id", orderId);
+    .select("id,product_id,sku_id,sku_title,product_name,quantity,delivery_type,delivery_status,product_snapshot")
+    .eq("order_id", orderId)
+    .order("created_at", { ascending: true });
 
   if (itemsError || !Array.isArray(items) || items.length === 0) return summary;
 
   const separator = extractFivemailSeparatorFromNote(order.customer_note);
   const origin = resolvePublicSiteOrigin();
+  const isMultiItemOrder = items.length > 1;
+  let orderSeqOffset = 0;
 
   for (const item of items) {
+    const itemQty = Math.max(1, Math.min(200, Number(item.quantity ?? 1) || 1));
+    const currentSeqOffset = orderSeqOffset;
+    orderSeqOffset += itemQty;
+
     if (item.delivery_status === "delivered") continue;
     const snapshot = asRecord(item.product_snapshot);
     const binding = asRecord(snapshot.supplier_binding);
@@ -113,8 +120,11 @@ export async function fulfillFivemailOrderWithSupabase(
       binding.supplier_sku !== undefined && binding.supplier_sku !== null && String(binding.supplier_sku).trim() !== ""
         ? String(binding.supplier_sku).trim()
         : null;
-    const quantity = Math.max(1, Math.min(200, Number(item.quantity ?? 1) || 1));
+    const quantity = itemQty;
     const orderItemId = String(item.id);
+    const serviceDisplayName = String(
+      (item as { sku_title?: unknown }).sku_title || item.product_name || serviceCode
+    ).trim();
     if (!serviceCode) continue;
 
     summary.handled += 1;
@@ -189,12 +199,16 @@ export async function fulfillFivemailOrderWithSupabase(
     };
 
     try {
-      // 1. 读取已落库邮箱，避免重试时重复向 5mail 扣费
-      const { data: existingRows } = await service
+      // 1. 读取已落库邮箱，避免重试时重复向 5mail 扣费（多项目合并单按 order_item_id + 全局 seqOffset 隔离）
+      let existingQuery = service
         .from("api_otp_mailboxes")
         .select("seq_no,email,public_token,separator")
         .eq("order_id", orderId)
         .order("seq_no", { ascending: true });
+      if (isMultiItemOrder) {
+        existingQuery = existingQuery.eq("order_item_id", orderItemId);
+      }
+      const { data: existingRows } = await existingQuery;
 
       const existingMap = new Map<number, ExistingMailboxRow>();
       for (const row of (existingRows ?? []) as ExistingMailboxRow[]) {
@@ -202,8 +216,9 @@ export async function fulfillFivemailOrderWithSupabase(
       }
 
       const missingSeqs: number[] = [];
-      for (let seq = 1; seq <= quantity; seq += 1) {
-        if (!existingMap.has(seq)) missingSeqs.push(seq);
+      for (let idx = 1; idx <= quantity; idx += 1) {
+        const globalSeq = currentSeqOffset + idx;
+        if (!existingMap.has(globalSeq)) missingSeqs.push(globalSeq);
       }
 
       // 2. 受控并发向 5mail 申请原生 Gmail
@@ -211,7 +226,7 @@ export async function fulfillFivemailOrderWithSupabase(
       for (let i = 0; i < missingSeqs.length; i += ALLOCATION_CONCURRENCY) {
         const batch = missingSeqs.slice(i, i + ALLOCATION_CONCURRENCY);
         const results = await Promise.allSettled(
-          batch.map(async (seq) => {
+          batch.map(async (globalSeq) => {
             const allocated = await allocateFivemailEmail(serviceCode);
             const publicToken = generatePublicOtpToken();
             const { error: insertError } = await service.from("api_otp_mailboxes").upsert(
@@ -221,8 +236,8 @@ export async function fulfillFivemailOrderWithSupabase(
                 order_no: String(order.order_no),
                 user_id: String(order.user_id),
                 service_code: serviceCode,
-                service_name: String(item.product_name || serviceCode),
-                seq_no: seq,
+                service_name: serviceDisplayName,
+                seq_no: globalSeq,
                 upstream_uid: allocated.uid,
                 upstream_url: allocated.url,
                 email: allocated.account,
@@ -233,8 +248,8 @@ export async function fulfillFivemailOrderWithSupabase(
               { onConflict: "order_id,seq_no", ignoreDuplicates: true }
             );
             if (insertError) throw new Error(`API_OTP_MAILBOX_INSERT_FAILED:${insertError.code ?? "UNKNOWN"}`);
-            existingMap.set(seq, {
-              seq_no: seq,
+            existingMap.set(globalSeq, {
+              seq_no: globalSeq,
               email: allocated.account,
               public_token: publicToken,
               separator,
@@ -254,8 +269,9 @@ export async function fulfillFivemailOrderWithSupabase(
 
       // 4. 按 seq_no 组装脱敏交付内容（仅暴露简联中转链接，绝不暴露上游 token）
       const orderedLines: string[] = [];
-      for (let seq = 1; seq <= quantity; seq += 1) {
-        const row = existingMap.get(seq)!;
+      for (let idx = 1; idx <= quantity; idx += 1) {
+        const globalSeq = currentSeqOffset + idx;
+        const row = existingMap.get(globalSeq)!;
         orderedLines.push(
           formatFivemailDeliveryLine({
             email: row.email,
@@ -312,6 +328,23 @@ export async function fulfillFivemailOrderWithSupabase(
 
       if (outcomeState === "UNCERTAIN") summary.uncertain += 1;
       else summary.failed += 1;
+
+      // 上游明确返回缺货 (101) 或通道停用 (204) 时，立刻将本地实时库存归零，防止后续买家拍到缺货项目
+      if (code === "FIVEMAIL_OUT_OF_STOCK" || code === "FIVEMAIL_PROJECT_DISABLED") {
+        const zeroNowIso = new Date().toISOString();
+        void service
+          .from("fivemail_services")
+          .update({ stock: 0, updated_at: zeroNowIso })
+          .eq("code", serviceCode)
+          .then(() => undefined, () => undefined);
+        if (item.sku_id) {
+          void service
+            .from("product_skus")
+            .update({ stock: 0, updated_at: zeroNowIso })
+            .eq("id", String(item.sku_id))
+            .then(() => undefined, () => undefined);
+        }
+      }
 
       if (isSupplierInsufficientBalanceError(error) || code === "FIVEMAIL_INSUFFICIENT_BALANCE") {
         void notifySupplierInsufficientBalance({

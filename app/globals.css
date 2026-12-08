@@ -261,30 +261,62 @@ body:has([data-storefront-ui]) [role="dialog"]:not([class*="inset-y-0"]) {
   background: rgba(100, 116, 139, 0.36);
 }
 
+@property --scroll-fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --scroll-fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 @media (min-width: 1024px) {
   .scroll-fade-y {
-    --scroll-fade-size: 28px;
-    --scroll-fade-top: var(--scroll-fade-size);
-    --scroll-fade-bottom: var(--scroll-fade-size);
+    --scroll-fade-top: 0px;
+    --scroll-fade-bottom: 0px;
+    transition:
+      --scroll-fade-top 280ms cubic-bezier(0.22, 1, 0.36, 1),
+      --scroll-fade-bottom 280ms cubic-bezier(0.22, 1, 0.36, 1);
     -webkit-mask-image: linear-gradient(
       to bottom,
       transparent 0,
+      rgba(0, 0, 0, 0.35) calc(var(--scroll-fade-top) * 0.38),
+      rgba(0, 0, 0, 0.82) calc(var(--scroll-fade-top) * 0.74),
       #000 var(--scroll-fade-top),
       #000 calc(100% - var(--scroll-fade-bottom)),
+      rgba(0, 0, 0, 0.82) calc(100% - var(--scroll-fade-bottom) * 0.74),
+      rgba(0, 0, 0, 0.35) calc(100% - var(--scroll-fade-bottom) * 0.38),
       transparent 100%
     );
     mask-image: linear-gradient(
       to bottom,
       transparent 0,
+      rgba(0, 0, 0, 0.35) calc(var(--scroll-fade-top) * 0.38),
+      rgba(0, 0, 0, 0.82) calc(var(--scroll-fade-top) * 0.74),
       #000 var(--scroll-fade-top),
       #000 calc(100% - var(--scroll-fade-bottom)),
+      rgba(0, 0, 0, 0.82) calc(100% - var(--scroll-fade-bottom) * 0.74),
+      rgba(0, 0, 0, 0.35) calc(100% - var(--scroll-fade-bottom) * 0.38),
       transparent 100%
     );
+  }
+
+  .scroll-fade-y[data-scroll-fade-top="true"] {
+    --scroll-fade-top: 34px;
+  }
+
+  .scroll-fade-y[data-scroll-fade-bottom="true"] {
+    --scroll-fade-bottom: 38px;
   }
 }
 
 html[data-mobile-preview="true"] .scroll-fade-y,
-[data-mobile-active="true"] .scroll-fade-y {
+[data-mobile-active="true"] .scroll-fade-y,
+html[data-mobile-preview="true"] .detail-scroll-fade,
+[data-mobile-active="true"] .detail-scroll-fade {
   -webkit-mask-image: none !important;
   mask-image: none !important;
 }

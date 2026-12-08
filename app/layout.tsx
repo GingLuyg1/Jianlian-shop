@@ -10,6 +10,7 @@ export const viewport: Viewport = {
 
 import PageViewTracker from "@/components/analytics/PageViewTracker";
 import StorefrontLocaleSync from "@/components/i18n/StorefrontLocaleSync";
+import StorefrontGlobalProviders from "@/components/layout/StorefrontGlobalProviders";
 import GlobalStorefrontLiveChat from "@/components/support/GlobalStorefrontLiveChat";
 import { Toaster } from "@/components/ui/sonner";
 import {
@@ -60,12 +61,14 @@ export default function RootLayout({
             __html: JSON.stringify([organizationJsonLd(), websiteJsonLd()]).replace(/</g, "\\u003c"),
           }}
         />
-        {children}
-        <Suspense fallback={null}>
-          <PageViewTracker />
-          <StorefrontLocaleSync />
-          <GlobalStorefrontLiveChat />
-        </Suspense>
+        <StorefrontGlobalProviders>
+          {children}
+          <Suspense fallback={null}>
+            <PageViewTracker />
+            <StorefrontLocaleSync />
+            <GlobalStorefrontLiveChat />
+          </Suspense>
+        </StorefrontGlobalProviders>
         <Toaster richColors position="top-center" duration={4000} visibleToasts={4} />
       </body>
     </html>

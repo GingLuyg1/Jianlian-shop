@@ -12,6 +12,7 @@ import { loadPublicRechargeChannels } from "@/lib/catalog/public-recharge-channe
 import { fetchCurrentLegalDocuments } from "@/lib/legal/client-legal-cache";
 import { setRouteDocumentTitle } from "@/lib/navigation/document-title";
 import { usePublicSettings } from "@/components/settings/SettingsProvider";
+import { useDynamicScrollFade } from "@/hooks/use-dynamic-scroll-fade";
 import { useMobileStorefront } from "@/hooks/use-mobile-storefront";
 import { usePublicCategorySnapshot } from "@/lib/catalog/public-category-snapshot";
 import { getPublicProductPage, peekPublicProductPage } from "@/lib/catalog/public-product-query-cache";
@@ -189,7 +190,8 @@ export default function AllProductsContent() {
     initialCached ? { key: initialRenderKey, result: initialCached } : null
   );
   const appliedSearchRef = useRef("");
-  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const productListFade = useDynamicScrollFade<HTMLDivElement>([loadedRenderKey, products.length, page, isMobile]);
+  const scrollRef = productListFade.ref;
   const sortDropdownRef = useRef<HTMLDivElement | null>(null);
   const tabTrackRef = useRef<HTMLDivElement | null>(null);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -809,9 +811,10 @@ export default function AllProductsContent() {
             <div
               key={loadedRenderKey || listRenderKey}
               ref={scrollRef}
+              {...(!isMobile ? productListFade.scrollFadeProps : {})}
               className={cn(
                 "page-turn-enter grid min-h-0 flex-1 grid-cols-1 content-start gap-2.5 overflow-y-auto pr-1 sidebar-scroll xl:grid-cols-2",
-                !isMobile && "scroll-fade-y",
+                !isMobile && "detail-scroll-fade",
                 showOverlayLoader && "pointer-events-none opacity-0 transition-opacity duration-100",
                 isMobile && "!overflow-visible !pr-0"
               )}

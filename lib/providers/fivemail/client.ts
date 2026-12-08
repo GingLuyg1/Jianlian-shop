@@ -422,11 +422,14 @@ export async function fetchFivemailOtpCode(input: {
   return { status: "done", code: rawCode };
 }
 
+const BALANCE_CACHE_TTL_MS = 60 * 1000;
+let cachedBalanceEntry: { balance: number | null; expiresAt: number } | null = null;
+
 /**
  * 查询 5mail 账户余额（供内部监控/余额预警使用）。
  */
-export async function fetchFivemailBalance(): Promise<{ balance: number | null; raw: unknown }> {
-  const res = await requestFivemail<Record<string, unknown> | number>("/api/user/balance", {});
+export async function fetchFivemailBalance(timeoutMs = DEFAULT_TIMEOUT_MS): Promise<{ balance: number | null; raw: unknown }> {
+  const res = await requestFivemail<Record<string, unknown> | number>("/api/user/balance", {}, timeoutMs);
   if (res.code !== 0) {
     throw mapUpstreamError(res.code, res.message);
   }
@@ -439,5 +442,23 @@ export async function fetchFivemailBalance(): Promise<{ balance: number | null; 
             (res.data as Record<string, unknown> | null)?.score ??
             NaN
         );
-  return { balance: Number.isFinite(num) ? num : null, raw: res.data };
+  const balance = Number.isFinite(num) ? num : null;
+  cachedBalanceEntry = { balance, expiresAt: Date.now() + BALANCE_CACHE_TTL_MS };
+  return { balance, raw: res.data };
+}
+
+/**
+ * 读取短时缓存的 5mail 实时余额（60s TTL，未命中时限时拉取，异常静默回退 null 避免拖垮目录加载）。
+ */
+export async function getCachedFivemailBalance(options: { force?: boolean; timeoutMs?: number } = {}): Promise<number | null> {
+  if (!isFivemailConfigured()) return null;
+  if (!options.force && cachedBalanceEntry && Date.now() < cachedBalanceEntry.expiresAt) {
+    return cachedBalanceEntry.balance;
+  }
+  try {
+    const res = await fetchFivemailBalance(options.timeoutMs ?? 3500);
+    return res.balance;
+  } catch {
+    return cachedBalanceEntry ? cachedBalanceEntry.balance : null;
+  }
 }

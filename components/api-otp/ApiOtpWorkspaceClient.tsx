@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -12,10 +12,13 @@ import {
   ExternalLink,
   Loader2,
   Mail,
+  Minus,
+  Plus,
   RefreshCw,
   Search,
   ShoppingCart,
   Sparkles,
+  Trash2,
   Wrench,
   Zap,
 } from "lucide-react";
@@ -25,9 +28,15 @@ import { usePublicAuthProfile } from "@/components/auth/AuthProfileProvider";
 import { PaymentMethodSelect } from "@/components/checkout/CheckoutPaymentMethodSelect";
 import { ORDER_ENABLED_PAYMENT_METHODS, REQUIRED_AGREEMENT_TYPES } from "@/components/checkout/checkout-helpers";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useSlidingIndicator } from "@/components/ui/use-sliding-indicator";
 import { useDynamicScrollFade } from "@/hooks/use-dynamic-scroll-fade";
 import { notifyAccountBalanceUpdated } from "@/lib/account/balance-events";
+import {
+  peekApiOtpCatalog,
+  prefetchApiOtpCatalog,
+  type CachedApiOtpCatalogItem,
+} from "@/lib/catalog/api-otp-catalog-cache";
 import { loadPublicRechargeChannels, peekPublicRechargeChannels } from "@/lib/catalog/public-recharge-channels";
 import { fetchCurrentLegalDocuments, type CachedLegalDocument } from "@/lib/legal/client-legal-cache";
 import type { PaymentChannel, PaymentSubmitForm } from "@/lib/payments/channel-types";
@@ -42,23 +51,57 @@ import { FIVEMAIL_ALLOWED_SEPARATORS } from "@/lib/providers/fivemail/pricing.mj
 import { cn } from "@/lib/utils";
 import glass from "@/components/account/AccountGlass.module.css";
 
-export type ApiOtpCatalogItem = {
+export type ApiOtpCatalogItem = CachedApiOtpCatalogItem;
+
+type ApiOtpCartEntry = {
   code: string;
-  name: string;
-  category: string;
-  badge: string;
-  description: string;
-  abbr: string;
-  color: string;
-  aliases: string[];
-  sellPriceUsd: number;
-  sellPriceCny: number;
-  exchangeRate: number;
-  stock: number;
-  isHot: boolean;
-  productId: string | null;
-  skuId: string | null;
+  quantity: number;
 };
+
+const API_OTP_CART_STORAGE_KEY = "jianlian_api_otp_cart_v1";
+const CATALOG_POLL_INTERVAL_MS = 30_000;
+
+function readSavedCart(): ApiOtpCartEntry[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.sessionStorage.getItem(API_OTP_CART_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map((entry) => ({
+        code: String(entry?.code ?? "").trim(),
+        quantity: Math.max(0, Math.min(200, Math.floor(Number(entry?.quantity ?? 0)))),
+      }))
+      .filter((entry) => entry.code && entry.quantity > 0);
+  } catch {
+    return [];
+  }
+}
+
+function writeSavedCart(entries: ApiOtpCartEntry[]) {
+  if (typeof window === "undefined") return;
+  try {
+    if (entries.length === 0) window.sessionStorage.removeItem(API_OTP_CART_STORAGE_KEY);
+    else window.sessionStorage.setItem(API_OTP_CART_STORAGE_KEY, JSON.stringify(entries));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function ApiOtpQuerySync({
+  onSync,
+}: {
+  onSync: (tab: string | null, orderNo: string) => void;
+}) {
+  const searchParams = useSearchParams();
+  const tabParam = searchParams.get("tab");
+  const orderParam = (searchParams.get("order") ?? "").trim();
+  useEffect(() => {
+    onSync(tabParam, orderParam);
+  }, [onSync, tabParam, orderParam]);
+  return null;
+}
 
 type ApiOtpLatestMail = {
   subject: string;
@@ -136,36 +179,43 @@ function downloadTxtFile(filename: string, content: string) {
 
 export default function ApiOtpWorkspaceClient() {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const { user, balance } = usePublicAuthProfile();
 
-  const initialTab = searchParams.get("tab") === "workbench" ? "workbench" : "buy";
-  const initialOrderParam = searchParams.get("order") ?? "";
+  const initialCachedCatalogRef = useRef<ReturnType<typeof peekApiOtpCatalog> | undefined>(undefined);
+  if (initialCachedCatalogRef.current === undefined) {
+    initialCachedCatalogRef.current = peekApiOtpCatalog();
+  }
+  const initialCachedCatalog = initialCachedCatalogRef.current;
 
-  const [activeTab, setActiveTab] = useState<"buy" | "workbench">(initialTab);
-  const [pendingImportOrderNo, setPendingImportOrderNo] = useState<string>(
-    initialTab === "workbench" && initialOrderParam ? initialOrderParam : ""
-  );
-  const [pendingImportState, setPendingImportState] = useState<"idle" | "waiting" | "failed">(
-    initialTab === "workbench" && initialOrderParam ? "waiting" : "idle"
-  );
+  const [activeTab, setActiveTab] = useState<"buy" | "workbench">("buy");
+  const [pendingImportOrderNo, setPendingImportOrderNo] = useState<string>("");
+  const [pendingImportState, setPendingImportState] = useState<"idle" | "waiting" | "failed">("idle");
   const [pendingImportError, setPendingImportError] = useState("");
-  const [catalog, setCatalog] = useState<ApiOtpCatalogItem[]>([]);
-  const [catalogLoading, setCatalogLoading] = useState(true);
-  const [catalogSource, setCatalogSource] = useState<"database" | "seed_preview">("seed_preview");
-  const [autoPurchaseReady, setAutoPurchaseReady] = useState(false);
+  const [catalog, setCatalog] = useState<ApiOtpCatalogItem[]>(() => initialCachedCatalog?.items ?? []);
+  const [catalogLoading, setCatalogLoading] = useState(() => !(initialCachedCatalog && initialCachedCatalog.items.length > 0));
+  const [availableCountFromServer, setAvailableCountFromServer] = useState<number | null>(
+    () => initialCachedCatalog?.availableCount ?? null
+  );
+  const [upstreamBalanceOk, setUpstreamBalanceOk] = useState<boolean>(
+    () => initialCachedCatalog?.upstreamBalanceOk !== false
+  );
 
   const [searchQuery, setSearchQuery] = useState("");
   const [category, setCategory] = useState<"all" | FivemailServiceCategory>("all");
   const [selectedCode, setSelectedCode] = useState("g_api_claude");
-  const [quantity, setQuantity] = useState(10);
+  const [quantity, setQuantity] = useState(0);
+  const [cartItems, setCartItems] = useState<ApiOtpCartEntry[]>([]);
+  const [cartHydrated, setCartHydrated] = useState(false);
+  const [cartOpen, setCartOpen] = useState(false);
   const [separator, setSeparator] = useState<"----" | ":" | "|" | ",">("----");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodCode>("balance");
   const [paymentChannels, setPaymentChannels] = useState<PaymentChannel[]>(() => peekPublicRechargeChannels() ?? []);
   const [paymentDropdownOpen, setPaymentDropdownOpen] = useState(false);
   const paymentDropdownRef = useRef<HTMLDivElement>(null);
+  const contactEmailInputRef = useRef<HTMLInputElement>(null);
   const userPickedPaymentRef = useRef(false);
   const [contactEmail, setContactEmail] = useState("");
+  const [emailError, setEmailError] = useState(false);
   const [legalDocuments, setLegalDocuments] = useState<CachedLegalDocument[]>([]);
   const [agreedToTerms, setAgreedToTerms] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -177,10 +227,32 @@ export default function ApiOtpWorkspaceClient() {
   const [ordersUnauthorized, setOrdersUnauthorized] = useState(false);
   const [orderSearch, setOrderSearch] = useState("");
   const [orderStatusFilter, setOrderStatusFilter] = useState<"all" | "pending" | "done">("all");
-  const [selectedOrderNo, setSelectedOrderNo] = useState(initialOrderParam);
+  const [selectedOrderNo, setSelectedOrderNo] = useState("");
   const [pollingOrderNo, setPollingOrderNo] = useState<string | null>(null);
   const [pollingMailboxId, setPollingMailboxId] = useState<string | null>(null);
   const pollLoopRef = useRef<number | null>(null);
+
+  const handleSyncQuery = useCallback((tabParam: string | null, orderParam: string) => {
+    if (tabParam === "workbench") {
+      setActiveTab("workbench");
+      if (orderParam) {
+        setSelectedOrderNo(orderParam);
+        setPendingImportOrderNo(orderParam);
+        setPendingImportState("waiting");
+        setPendingImportError("");
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    setCartItems(readSavedCart());
+    setCartHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!cartHydrated) return;
+    writeSavedCart(cartItems);
+  }, [cartHydrated, cartItems]);
 
   useEffect(() => {
     if (user?.email && !contactEmail) {
@@ -249,33 +321,55 @@ export default function ApiOtpWorkspaceClient() {
     }
   }, [paymentChannels, paymentMethod, user]);
 
-  // Load catalog
+  // Load & continuously refresh catalog so live available count & stock stay accurate
   useEffect(() => {
     let active = true;
-    void (async () => {
-      setCatalogLoading(true);
+
+    const applySnapshot = (snap: Awaited<ReturnType<typeof prefetchApiOtpCatalog>>) => {
+      if (!active || !snap || !Array.isArray(snap.items)) return;
+      setCatalog(snap.items);
+      setAvailableCountFromServer(snap.availableCount);
+      setUpstreamBalanceOk(snap.upstreamBalanceOk !== false);
+      setCatalogLoading(false);
+      setSelectedCode((curr) =>
+        snap.items.length > 0 && !snap.items.some((i) => i.code === curr)
+          ? snap.items[0].code
+          : curr
+      );
+    };
+
+    const syncCatalog = async (force: boolean) => {
+      if (!peekApiOtpCatalog()) setCatalogLoading(true);
       try {
-        const res = await fetch("/api/api-otp/catalog", { cache: "no-store" });
-        const payload = (await res.json().catch(() => null)) as {
-          source?: "database" | "seed_preview";
-          autoPurchaseReady?: boolean;
-          items?: ApiOtpCatalogItem[];
-        } | null;
-        if (!active || !res.ok || !payload || !Array.isArray(payload.items)) return;
-        setCatalog(payload.items);
-        setCatalogSource(payload.source === "database" ? "database" : "seed_preview");
-        setAutoPurchaseReady(Boolean(payload.autoPurchaseReady));
-        if (payload.items.length > 0 && !payload.items.some((i) => i.code === selectedCode)) {
-          setSelectedCode(payload.items[0].code);
-        }
+        const snap = await prefetchApiOtpCatalog(force);
+        applySnapshot(snap);
       } finally {
         if (active) setCatalogLoading(false);
       }
-    })();
+    };
+
+    void syncCatalog(true);
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void syncCatalog(true);
+      }
+    }, CATALOG_POLL_INTERVAL_MS);
+
+    const onRevalidate = () => {
+      if (document.visibilityState === "visible") {
+        void syncCatalog(true);
+      }
+    };
+    window.addEventListener("focus", onRevalidate);
+    document.addEventListener("visibilitychange", onRevalidate);
+
     return () => {
       active = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", onRevalidate);
+      document.removeEventListener("visibilitychange", onRevalidate);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const loadOrders = useCallback(
@@ -311,20 +405,6 @@ export default function ApiOtpWorkspaceClient() {
     },
     [orderSearch, orderStatusFilter]
   );
-
-  useEffect(() => {
-    const tabParam = searchParams.get("tab");
-    const orderParam = (searchParams.get("order") ?? "").trim();
-    if (tabParam === "workbench") {
-      setActiveTab("workbench");
-      if (orderParam) {
-        setSelectedOrderNo(orderParam);
-        setPendingImportOrderNo(orderParam);
-        setPendingImportState("waiting");
-        setPendingImportError("");
-      }
-    }
-  }, [searchParams]);
 
   useEffect(() => {
     void loadOrders();
@@ -420,12 +500,157 @@ export default function ApiOtpWorkspaceClient() {
     );
   }, [catalog, filteredCatalog, selectedCode]);
 
-  const estimatedTotalNum = useMemo(() => {
-    if (!selectedService) return 0;
-    return Number((selectedService.sellPriceCny * quantity).toFixed(2));
-  }, [quantity, selectedService]);
+  const catalogByCode = useMemo(() => {
+    const map = new Map<string, ApiOtpCatalogItem>();
+    for (const item of catalog) map.set(item.code, item);
+    return map;
+  }, [catalog]);
+
+  const liveAvailableCount = useMemo(() => {
+    if (catalog.length > 0) {
+      return catalog.filter((item) => item.stock > 0).length;
+    }
+    return availableCountFromServer ?? 0;
+  }, [availableCountFromServer, catalog]);
+
+  const resolvedCartLines = useMemo(() => {
+    return cartItems
+      .map((entry) => {
+        const service = catalogByCode.get(entry.code);
+        if (!service) return null;
+        const maxAllowed = service.stock > 0 ? Math.min(200, service.stock) : 0;
+        const safeQty = Math.max(0, Math.min(entry.quantity, maxAllowed || entry.quantity));
+        return {
+          code: entry.code,
+          quantity: safeQty,
+          service,
+          subtotal: Number((service.sellPriceCny * safeQty).toFixed(2)),
+          outOfStock: service.stock <= 0 || entry.quantity > service.stock,
+        };
+      })
+      .filter((line): line is NonNullable<typeof line> => Boolean(line && line.quantity > 0));
+  }, [cartItems, catalogByCode]);
+
+  const cartQtyByCode = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const entry of cartItems) {
+      map.set(entry.code, (map.get(entry.code) ?? 0) + entry.quantity);
+    }
+    return map;
+  }, [cartItems]);
+
+  const cartTotalQty = useMemo(
+    () => resolvedCartLines.reduce((sum, line) => sum + line.quantity, 0),
+    [resolvedCartLines]
+  );
+
+  const cartTotalNum = useMemo(
+    () => Number(resolvedCartLines.reduce((sum, line) => sum + line.subtotal, 0).toFixed(2)),
+    [resolvedCartLines]
+  );
+
+  const checkoutLines = useMemo(() => {
+    if (resolvedCartLines.length > 0) {
+      return resolvedCartLines.map((line) => ({
+        service: line.service,
+        quantity: line.quantity,
+        subtotal: line.subtotal,
+      }));
+    }
+    if (selectedService && quantity > 0) {
+      return [
+        {
+          service: selectedService,
+          quantity,
+          subtotal: Number((selectedService.sellPriceCny * quantity).toFixed(2)),
+        },
+      ];
+    }
+    return [];
+  }, [quantity, resolvedCartLines, selectedService]);
+
+  const checkoutTotalQty = useMemo(
+    () => checkoutLines.reduce((sum, line) => sum + line.quantity, 0),
+    [checkoutLines]
+  );
+
+  const estimatedTotalNum = useMemo(
+    () => Number(checkoutLines.reduce((sum, line) => sum + line.subtotal, 0).toFixed(2)),
+    [checkoutLines]
+  );
 
   const estimatedTotalCny = useMemo(() => estimatedTotalNum.toFixed(2), [estimatedTotalNum]);
+
+  const selectedMaxQty = useMemo(() => {
+    if (!selectedService) return 0;
+    return selectedService.stock > 0 ? Math.min(200, selectedService.stock) : 0;
+  }, [selectedService]);
+
+  const handleSelectService = useCallback((code: string) => {
+    setSelectedCode(code);
+    setQuantity(0);
+  }, []);
+
+  const handleAddToCart = useCallback(
+    (item: ApiOtpCatalogItem, addQty: number, options?: { resetRightQty?: boolean }) => {
+      if (item.stock <= 0) {
+        toast.error(`「${item.name}」当前暂无可用库存，请选择其他项目`);
+        return;
+      }
+      const cleanQty = Math.floor(addQty);
+      if (cleanQty <= 0) {
+        toast.info("请先选择大于 0 的数量再加入购物车");
+        return;
+      }
+      const currentTotal = cartItems.reduce((sum, e) => sum + e.quantity, 0);
+      if (currentTotal + cleanQty > 200) {
+        toast.error("单笔合并下单最多支持 200 个邮箱，请适当减少数量");
+        return;
+      }
+      const existingQty = cartItems.find((e) => e.code === item.code)?.quantity ?? 0;
+      const maxForItem = Math.min(200, item.stock);
+      if (existingQty + cleanQty > maxForItem) {
+        toast.error(`「${item.name}」当前最多可购买 ${maxForItem} 个`);
+        return;
+      }
+      setCartItems((prev) => {
+        const idx = prev.findIndex((e) => e.code === item.code);
+        if (idx >= 0) {
+          return prev.map((e, i) => (i === idx ? { ...e, quantity: e.quantity + cleanQty } : e));
+        }
+        return [...prev, { code: item.code, quantity: cleanQty }];
+      });
+      if (options?.resetRightQty) {
+        setQuantity(0);
+      }
+      toast.success(`已将 ${item.name} × ${cleanQty} 加入购物车`);
+    },
+    [cartItems]
+  );
+
+  const handleUpdateCartQty = useCallback(
+    (code: string, nextQty: number) => {
+      const svc = catalogByCode.get(code);
+      const maxForItem = svc && svc.stock > 0 ? Math.min(200, svc.stock) : 200;
+      const clamped = Math.max(0, Math.min(maxForItem, Math.floor(nextQty)));
+      setCartItems((prev) => {
+        if (clamped <= 0) return prev.filter((e) => e.code !== code);
+        const otherTotal = prev.filter((e) => e.code !== code).reduce((s, e) => s + e.quantity, 0);
+        const capped = Math.min(clamped, Math.max(1, 200 - otherTotal));
+        return prev.map((e) => (e.code === code ? { ...e, quantity: capped } : e));
+      });
+    },
+    [catalogByCode]
+  );
+
+  const handleRemoveCartItem = useCallback((code: string) => {
+    setCartItems((prev) => prev.filter((e) => e.code !== code));
+  }, []);
+
+  const handleClearCart = useCallback(() => {
+    setCartItems([]);
+    toast.info("购物车已清空");
+  }, []);
 
   const availableBalance = useMemo(() => {
     if (!user) return null;
@@ -472,19 +697,33 @@ export default function ApiOtpWorkspaceClient() {
   ]);
 
   async function handleCheckoutSubmit() {
-    if (!selectedService) return;
+    if (checkoutLines.length === 0 || checkoutTotalQty <= 0) {
+      toast.info("请先选择数量加入购物车，或在右侧选择需要购买的数量");
+      return;
+    }
     if (!user) {
       toast.info("请先登录后再下单购买 API 接码邮箱");
       router.push(`/login?redirect=${encodeURIComponent("/api-otp")}`);
       return;
     }
-    const emailValue = (contactEmail || user.email || "").trim();
-    if (!emailValue || !emailValue.includes("@")) {
-      toast.error("请先填写有效的联系与查单邮箱");
+    const emailValue = contactEmail.trim();
+    if (!emailValue || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue)) {
+      setEmailError(true);
+      contactEmailInputRef.current?.focus();
+      toast.error("请先填写有效的收货与查单邮箱（必填）");
       return;
     }
-    if (!selectedService.productId || !selectedService.skuId) {
-      toast.info("5mail 上游目录尚未完成初始化同步，请先配置 FIVEMAIL_API_KEY 并执行同步");
+    setEmailError(false);
+
+    const outOfStockLine = checkoutLines.find(
+      (line) => line.service.stock <= 0 || line.quantity > line.service.stock
+    );
+    if (outOfStockLine) {
+      toast.error(`项目「${outOfStockLine.service.name}」当前库存不足，请调整数量后再结算`);
+      return;
+    }
+    if (checkoutLines.some((line) => !line.service.productId || !line.service.skuId)) {
+      toast.info("5mail 上游目录尚未完成初始化同步，请稍后重试");
       return;
     }
     if (!agreedToTerms) {
@@ -519,24 +758,45 @@ export default function ApiOtpWorkspaceClient() {
           content_hash: doc.content_hash,
         }));
 
-      const res = await fetch("/api/orders", {
+      const clientRequestId =
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `apiotp_${Date.now()}_${Math.random().toString(16).slice(2)}`;
+
+      const usedCart = resolvedCartLines.length > 0;
+      const isSingleItem = checkoutLines.length === 1;
+      const endpoint = isSingleItem ? "/api/orders" : "/api/api-otp/checkout";
+      const requestBody = isSingleItem
+        ? {
+            product_id: checkoutLines[0].service.productId,
+            sku_id: checkoutLines[0].service.skuId,
+            quantity: checkoutLines[0].quantity,
+            contact_email: emailValue,
+            customer_email: emailValue,
+            customer_note: `分隔符: ${separator}`,
+            payment_method: paymentMethod,
+            agreement_version_ids: agreementPayload,
+            agreements: agreementPayload,
+            client_request_id: clientRequestId,
+          }
+        : {
+            items: checkoutLines.map((line) => ({
+              service_code: line.service.code,
+              quantity: line.quantity,
+            })),
+            separator,
+            contact_email: emailValue,
+            customer_email: emailValue,
+            payment_method: paymentMethod,
+            agreement_version_ids: agreementPayload,
+            agreements: agreementPayload,
+            client_request_id: clientRequestId,
+          };
+
+      const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          product_id: selectedService.productId,
-          sku_id: selectedService.skuId,
-          quantity,
-          contact_email: emailValue,
-          customer_email: emailValue,
-          customer_note: `分隔符: ${separator}`,
-          payment_method: paymentMethod,
-          agreement_version_ids: agreementPayload,
-          agreements: agreementPayload,
-          client_request_id:
-            typeof crypto !== "undefined" && crypto.randomUUID
-              ? crypto.randomUUID()
-              : `apiotp_${Date.now()}_${Math.random().toString(16).slice(2)}`,
-        }),
+        body: JSON.stringify(requestBody),
       });
 
       const payload = (await res.json().catch(() => null)) as {
@@ -551,6 +811,13 @@ export default function ApiOtpWorkspaceClient() {
 
       if (!res.ok || !payload?.order?.order_no) {
         throw new Error(payload?.error || "下单失败，请稍后重试");
+      }
+
+      if (usedCart) {
+        setCartItems([]);
+        setCartOpen(false);
+      } else {
+        setQuantity(0);
       }
 
       const orderNo = payload.order.order_no;
@@ -736,6 +1003,10 @@ export default function ApiOtpWorkspaceClient() {
       data-testid="api-otp-workspace"
       className="flex min-h-0 w-full flex-1 flex-col gap-3.5"
     >
+      <Suspense fallback={null}>
+        <ApiOtpQuerySync onSync={handleSyncQuery} />
+      </Suspense>
+
       {/* 共享稳定顶栏：两个 Tab 严格保持统一高度，切换滑块时顶栏零跳动 */}
       <section
         data-testid="api-otp-unified-header"
@@ -748,13 +1019,6 @@ export default function ApiOtpWorkspaceClient() {
           {activeTab === "buy" ? (
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span
-                  data-testid="api-otp-live-count-badge"
-                  className="inline-flex items-center gap-1 rounded-full border border-orange-200/90 bg-orange-50 px-2.5 py-0.5 text-[11px] font-bold text-[#c2410c]"
-                >
-                  <Zap className="h-3 w-3" />
-                  {catalog.length > 0 ? `${catalog.length} 项原生 Gmail 接码` : "实时原生 Gmail 接码"}
-                </span>
                 <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200/90 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
                   自动并发出号 · 秒级直达
                 </span>
@@ -836,9 +1100,35 @@ export default function ApiOtpWorkspaceClient() {
                     className="h-10 w-full rounded-xl border border-orange-200/80 bg-white/90 pl-9 pr-3 text-xs text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-primary focus:ring-2 focus:ring-primary/20 sm:text-sm"
                   />
                 </div>
-                <span className="shrink-0 rounded-full border border-orange-200/90 bg-orange-50 px-3 py-1.5 text-xs font-bold text-[#c2410c]">
-                  共 {filteredCatalog.length} 项
-                </span>
+                <div
+                  data-testid="api-otp-available-projects-badge"
+                  title="每 30 秒实时同步上游在库与可发状态，避免下单发不出货"
+                  className={cn(
+                    "inline-flex shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold shadow-2xs",
+                    liveAvailableCount > 0 && upstreamBalanceOk
+                      ? "border-emerald-200/90 bg-emerald-50/85 text-emerald-800"
+                      : "border-amber-200/90 bg-amber-50/90 text-amber-800"
+                  )}
+                >
+                  <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
+                    <span
+                      className={cn(
+                        "absolute inline-flex h-full w-full animate-ping rounded-full opacity-75",
+                        liveAvailableCount > 0 && upstreamBalanceOk ? "bg-emerald-400" : "bg-amber-400"
+                      )}
+                    />
+                    <span
+                      className={cn(
+                        "relative inline-flex h-2.5 w-2.5 rounded-full",
+                        liveAvailableCount > 0 && upstreamBalanceOk ? "bg-emerald-500" : "bg-amber-500"
+                      )}
+                    />
+                  </span>
+                  <span className="whitespace-nowrap">
+                    可用接码项目{" "}
+                    <strong className="font-mono font-black">{liveAvailableCount} 项</strong>
+                  </span>
+                </div>
               </div>
 
               {/* 精简 5 个分类胶囊（已删「万能通用 / 成品号」） */}
@@ -882,14 +1172,23 @@ export default function ApiOtpWorkspaceClient() {
                 ) : (
                   filteredCatalog.map((item) => {
                     const isSelected = selectedService?.code === item.code;
+                    const inCartQty = cartQtyByCode.get(item.code) ?? 0;
+                    const isOutOfStock = item.stock <= 0;
                     return (
-                      <button
+                      <div
                         key={item.code}
-                        type="button"
+                        role="button"
+                        tabIndex={0}
                         data-testid={`api-otp-service-${item.code}`}
-                        onClick={() => setSelectedCode(item.code)}
+                        onClick={() => handleSelectService(item.code)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            handleSelectService(item.code);
+                          }
+                        }}
                         className={cn(
-                          "flex w-full items-center gap-3 rounded-2xl border px-3.5 py-2.5 text-left transition-all",
+                          "flex w-full cursor-pointer items-center gap-3 rounded-2xl border px-3.5 py-2.5 text-left transition-all",
                           isSelected
                             ? "border-primary bg-gradient-to-r from-orange-50/95 via-amber-50/55 to-white shadow-[0_8px_22px_-14px_rgba(223,115,52,0.55)] ring-1 ring-primary/30"
                             : "border-white/85 bg-white/75 hover:border-orange-200 hover:bg-white/95"
@@ -914,11 +1213,42 @@ export default function ApiOtpWorkspaceClient() {
                           <div className="font-mono text-[15px] font-extrabold text-[#c85e22]">
                             ¥{item.sellPriceCny.toFixed(2)}
                           </div>
-                          <div className="text-[10.5px] font-semibold text-emerald-600">
-                            {item.stock > 0 ? "库存充足" : "补货中"}
+                          <div
+                            className={cn(
+                              "text-[10.5px] font-semibold",
+                              isOutOfStock ? "text-slate-400" : "text-emerald-600"
+                            )}
+                          >
+                            {isOutOfStock ? "暂时缺货" : "库存充足"}
                           </div>
                         </div>
-                      </button>
+                        <button
+                          type="button"
+                          disabled={isOutOfStock}
+                          data-testid={`api-otp-quick-cart-${item.code}`}
+                          title={isOutOfStock ? "暂时缺货" : `加入购物车：${item.name}`}
+                          aria-label={`加入购物车：${item.name}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleAddToCart(item, 1);
+                          }}
+                          className={cn(
+                            "relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-all active:scale-95",
+                            isOutOfStock
+                              ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-300"
+                              : inCartQty > 0
+                                ? "border-primary/70 bg-orange-50 text-primary shadow-2xs hover:bg-orange-100"
+                                : "border-orange-200/80 bg-white text-[#c85e22] hover:border-primary hover:bg-orange-50"
+                          )}
+                        >
+                          <ShoppingCart className="h-4 w-4" />
+                          {inCartQty > 0 ? (
+                            <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9.5px] font-extrabold leading-none text-white shadow-xs">
+                              {inCartQty > 99 ? "99+" : inCartQty}
+                            </span>
+                          ) : null}
+                        </button>
+                      </div>
                     );
                   })
                 )}
@@ -952,15 +1282,10 @@ export default function ApiOtpWorkspaceClient() {
                           自动发货
                         </span>
                       </div>
-                      <div className="mt-0.5 truncate text-[11px] text-slate-500">
-                        代码 <code className="font-mono font-semibold text-slate-700">{selectedService.code}</code> · 原生 @gmail.com
-                      </div>
                     </div>
-                    <div className="shrink-0 text-right">
-                      <div className="font-mono text-base font-black leading-none text-[#c85e22]">
-                        ¥{selectedService.sellPriceCny.toFixed(2)}
-                      </div>
-                      <div className="mt-1 text-[10px] font-medium text-slate-400">单价 / 个</div>
+                    <div className="shrink-0 whitespace-nowrap font-mono text-base font-black text-[#c85e22]">
+                      ¥{selectedService.sellPriceCny.toFixed(2)}
+                      <span className="ml-0.5 text-xs font-semibold text-slate-500">/ 个</span>
                     </div>
                   </div>
 
@@ -971,19 +1296,35 @@ export default function ApiOtpWorkspaceClient() {
                     data-testid="api-otp-workbench-scroll"
                     className="sidebar-scroll detail-scroll-fade min-h-0 flex-1 space-y-2.5 overflow-y-auto px-0.5 py-0.5"
                   >
-                    {/* 卡片 1：批量选购数量 & 分隔符 */}
+                    {/* 卡片 1：批量选购数量、加入购物车 & 分隔符 */}
                     <div className="rounded-2xl border border-orange-100/90 bg-white/80 p-3 shadow-2xs">
-                      <div className="mb-2 flex items-center justify-between">
+                      <div className="mb-2 flex items-center justify-between gap-2">
                         <span className="text-xs font-bold text-slate-800">选购数量与交付格式</span>
+                        <button
+                          type="button"
+                          data-testid="api-otp-add-to-cart-btn"
+                          disabled={quantity <= 0 || selectedMaxQty <= 0}
+                          onClick={() => handleAddToCart(selectedService, quantity, { resetRightQty: true })}
+                          className={cn(
+                            "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition-all",
+                            quantity > 0 && selectedMaxQty > 0
+                              ? "bg-gradient-to-r from-[#df7334] to-[#ea580c] text-white shadow-2xs hover:opacity-95"
+                              : "cursor-not-allowed border border-orange-100 bg-orange-50/60 text-slate-400"
+                          )}
+                        >
+                          <ShoppingCart className="h-3 w-3" />
+                          加入购物车{quantity > 0 ? ` (+${quantity})` : ""}
+                        </button>
                       </div>
                       <div className="grid grid-cols-6 gap-1.5">
                         {QUICK_QUANTITIES.map((q) => (
                           <button
                             key={q}
                             type="button"
+                            disabled={selectedMaxQty > 0 && q > selectedMaxQty}
                             onClick={() => setQuantity(q)}
                             className={cn(
-                              "rounded-xl border py-1.5 text-center text-xs font-bold transition-all",
+                              "rounded-xl border py-1.5 text-center text-xs font-bold transition-all disabled:cursor-not-allowed disabled:opacity-45",
                               quantity === q
                                 ? "border-primary bg-gradient-to-r from-[#df7334] to-[#ea580c] text-white shadow-xs"
                                 : "border-orange-100/90 bg-[#fffaf6] text-slate-700 hover:border-orange-300 hover:bg-white"
@@ -999,24 +1340,29 @@ export default function ApiOtpWorkspaceClient() {
                           <div className="inline-flex items-center overflow-hidden rounded-xl border border-[#ead9cc] bg-[#fffaf6]">
                             <button
                               type="button"
-                              onClick={() => setQuantity((v) => Math.max(1, v - 1))}
+                              onClick={() => setQuantity((v) => Math.max(0, v - 1))}
                               className="flex h-7 w-7 items-center justify-center text-sm font-bold text-slate-700 transition hover:bg-orange-50"
                             >
                               −
                             </button>
                             <input
                               type="number"
-                              min={1}
-                              max={200}
+                              min={0}
+                              max={selectedMaxQty || 200}
                               value={quantity}
-                              onChange={(e) =>
-                                setQuantity(Math.max(1, Math.min(200, Number(e.target.value) || 1)))
-                              }
+                              onChange={(e) => {
+                                const parsed = Math.floor(Number(e.target.value));
+                                setQuantity(
+                                  Number.isFinite(parsed)
+                                    ? Math.max(0, Math.min(selectedMaxQty || 200, parsed))
+                                    : 0
+                                );
+                              }}
                               className="h-7 w-12 border-x border-[#ead9cc]/80 bg-white text-center font-mono text-xs font-bold text-slate-900 outline-none"
                             />
                             <button
                               type="button"
-                              onClick={() => setQuantity((v) => Math.min(200, v + 1))}
+                              onClick={() => setQuantity((v) => Math.min(selectedMaxQty || 200, v + 1))}
                               className="flex h-7 w-7 items-center justify-center text-sm font-bold text-slate-700 transition hover:bg-orange-50"
                             >
                               +
@@ -1058,7 +1404,7 @@ export default function ApiOtpWorkspaceClient() {
                         </span>
                       </div>
                       <div className="overflow-x-auto px-3 py-2 font-mono text-[11px] leading-[1.55] text-slate-200">
-                        {PREVIEW_SAMPLE_EMAILS.slice(0, Math.min(2, quantity)).map((mail, idx) => (
+                        {PREVIEW_SAMPLE_EMAILS.slice(0, Math.min(2, Math.max(1, checkoutTotalQty || quantity || 2))).map((mail, idx) => (
                           <div key={mail} className="whitespace-nowrap">
                             <span className="text-sky-300">{mail}</span>
                             <span className="text-orange-400">{separator}</span>
@@ -1069,12 +1415,12 @@ export default function ApiOtpWorkspaceClient() {
                           </div>
                         ))}
                         <div className="mt-1 text-[10px] text-slate-400">
-                          # 支付后并发生成完整 {quantity} 行，单号永久留存并支持工作台一键批量取码
+                          # 支付后并发生成完整 {Math.max(1, checkoutTotalQty)} 行，单号永久留存并支持工作台一键批量取码
                         </div>
                       </div>
                     </div>
 
-                    {/* 卡片 3：支付方式（保持官方下单页 PaymentMethodSelect 不变）与接收邮箱 */}
+                    {/* 卡片 3：支付方式（保持官方下单页 PaymentMethodSelect 不变）与必填接收邮箱 */}
                     <div className="space-y-2.5 rounded-2xl border border-orange-100/90 bg-white/80 p-3 shadow-2xs">
                       <div className="space-y-1.5">
                         <div className="text-xs font-bold text-slate-800">支付方式</div>
@@ -1096,31 +1442,58 @@ export default function ApiOtpWorkspaceClient() {
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[11px] font-semibold text-slate-600">收货与查单邮箱</label>
+                        <label
+                          htmlFor="api-otp-contact-email"
+                          className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700"
+                        >
+                          <span>
+                            <span className="mr-0.5 text-red-500">*</span>
+                            收货与查单邮箱
+                          </span>
+                          <span className="rounded bg-red-50 px-1.5 py-0.2 text-[10px] font-bold text-red-600">
+                            必填
+                          </span>
+                        </label>
                         <div className="relative">
                           <Mail className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                           <input
+                            id="api-otp-contact-email"
+                            ref={contactEmailInputRef}
                             type="email"
+                            required
+                            aria-required="true"
                             value={contactEmail}
-                            onChange={(e) => setContactEmail(e.target.value)}
-                            placeholder="接收发货邮件的联系邮箱"
-                            className="h-9 w-full rounded-xl border border-[#ead9cc] bg-[#fffaf6] pl-8 pr-3 text-xs text-slate-900 outline-none transition focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
+                            onChange={(e) => {
+                              setContactEmail(e.target.value);
+                              if (emailError && e.target.value.trim()) setEmailError(false);
+                            }}
+                            placeholder="必填：接收发货邮件与查单凭证的邮箱"
+                            className={cn(
+                              "h-9 w-full rounded-xl border bg-[#fffaf6] pl-8 pr-3 text-xs text-slate-900 outline-none transition focus:bg-white focus:ring-2",
+                              emailError
+                                ? "border-red-400 ring-2 ring-red-200 focus:border-red-500 focus:ring-red-200"
+                                : "border-[#ead9cc] focus:border-primary focus:ring-primary/15"
+                            )}
                           />
                         </div>
                       </div>
                     </div>
                   </div>
 
-                  {/* 底部固定区：预计应付 + 下单双按钮 + 3 项实时状态指标（自然对齐左栏底边） */}
+                  {/* 底部固定区：预计应付 + 结算下单 / 购物车双按钮 */}
                   <div className="shrink-0 space-y-2 border-t border-orange-100/80 pt-2.5">
                     <div className="flex items-center justify-between rounded-xl border border-orange-200/75 bg-gradient-to-r from-[#fdf7f0] to-[#fffaf5] px-3.5 py-2">
-                      <div>
-                        <div className="text-xs font-bold text-slate-700">预计应付（{quantity} 个）</div>
-                        <div className="text-[10.5px] text-slate-400">
-                          {selectedService.name} · 实时在库自动发货
+                      <div className="min-w-0 pr-2">
+                        <div className="text-xs font-bold text-slate-700">
+                          预计应付（{checkoutTotalQty} 个）
+                        </div>
+                        <div className="truncate text-[10.5px] text-slate-400">
+                          {resolvedCartLines.length > 0
+                            ? `购物车已选 ${resolvedCartLines.length} 个项目 · 实时在库自动发货`
+                            : `${selectedService.name} · 实时在库自动发货`}
                         </div>
                       </div>
-                      <span className="font-mono text-2xl font-black tracking-tight text-[#c85e22]">
+                      <span className="shrink-0 font-mono text-2xl font-black tracking-tight text-[#c85e22]">
                         ¥{estimatedTotalCny}
                       </span>
                     </div>
@@ -1128,27 +1501,34 @@ export default function ApiOtpWorkspaceClient() {
                     <div className="flex gap-2">
                       <Button
                         type="button"
-                        disabled={submitting}
+                        data-testid="api-otp-checkout-submit-btn"
+                        disabled={submitting || checkoutTotalQty <= 0}
                         onClick={() => void handleCheckoutSubmit()}
-                        className="h-10 flex-[1.55] rounded-xl bg-gradient-to-r from-[#df7334] to-[#ea580c] text-xs font-extrabold text-white shadow-sm shadow-orange-500/15 hover:opacity-95 sm:text-sm"
+                        className="h-10 flex-[1.65] rounded-xl bg-gradient-to-r from-[#df7334] to-[#ea580c] text-xs font-extrabold text-white shadow-sm shadow-orange-500/15 hover:opacity-95 sm:text-sm"
                       >
                         {submitting ? (
                           <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
                         ) : null}
-                        去结算下单 · ¥{estimatedTotalCny}
+                        结算下单 · {checkoutTotalQty} 个 · ¥{estimatedTotalCny}
                         <ArrowRight className="ml-1.5 h-4 w-4" />
                       </Button>
                       <Button
                         type="button"
                         variant="outline"
-                        onClick={() => {
-                          setActiveTab("workbench");
-                          void loadOrders({ silent: true });
-                        }}
-                        className="h-10 flex-1 rounded-xl border-orange-200 bg-orange-50/75 text-xs font-bold text-[#c2410c] hover:bg-orange-100/80"
+                        data-testid="api-otp-cart-button"
+                        onClick={() => setCartOpen(true)}
+                        className="relative h-10 flex-1 overflow-visible rounded-xl border-orange-200 bg-orange-50/75 text-xs font-bold text-[#c2410c] hover:bg-orange-100/80"
                       >
-                        <Zap className="mr-1 h-3.5 w-3.5" />
-                        批量接码
+                        <ShoppingCart className="mr-1.5 h-3.5 w-3.5" />
+                        购物车
+                        {cartTotalQty > 0 ? (
+                          <span
+                            data-testid="api-otp-cart-badge"
+                            className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[10.5px] font-extrabold leading-none text-white shadow-sm ring-2 ring-white"
+                          >
+                            {cartTotalQty > 99 ? "99+" : cartTotalQty}
+                          </span>
+                        ) : null}
                       </Button>
                     </div>
 
@@ -1170,44 +1550,6 @@ export default function ApiOtpWorkspaceClient() {
                         </Link>
                       </span>
                     </label>
-
-                    {/* 3 项实时状态胶囊条 */}
-                    <div
-                      data-testid="api-otp-workbench-metrics"
-                      className="grid grid-cols-3 divide-x divide-orange-100/90 rounded-xl border border-white/85 bg-white/75 px-2 py-1.5 text-center"
-                    >
-                      <div className="px-1">
-                        <div className="text-[10px] text-slate-400">可用接码项目</div>
-                        <div className="mt-0.5 text-xs font-extrabold text-slate-900">
-                          {catalog.length} 项{" "}
-                          <span className="text-[10px] font-bold text-emerald-600">
-                            {catalogSource === "database" && autoPurchaseReady ? "在线" : "就绪"}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="px-1">
-                        <div className="text-[10px] text-slate-400">标准发货格式</div>
-                        <div className="mt-0.5 truncate font-mono text-[11px] font-extrabold text-[#9a3412]">
-                          邮箱{separator}API
-                        </div>
-                      </div>
-                      <div className="px-1">
-                        <div className="text-[10px] text-slate-400">已下订单数</div>
-                        <div className="mt-0.5 text-xs font-extrabold text-slate-900">
-                          {ordersTotals.orders} 笔{" "}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActiveTab("workbench");
-                              void loadOrders({ silent: true });
-                            }}
-                            className="text-[10px] font-bold text-primary hover:underline"
-                          >
-                            去查看
-                          </button>
-                        </div>
-                      </div>
-                    </div>
                   </div>
                 </>
               ) : (
@@ -1556,6 +1898,11 @@ export default function ApiOtpWorkspaceClient() {
                                   >
                                     {mb.email}
                                   </button>
+                                  {mb.serviceName && mb.serviceName !== "API 原生 Gmail 接码邮箱" ? (
+                                    <div className="mt-0.5 truncate text-[10px] font-medium text-slate-400">
+                                      {mb.serviceName}
+                                    </div>
+                                  ) : null}
                                 </td>
                                 <td className="hidden px-2.5 py-2.5 xl:table-cell">
                                   <button
@@ -1689,6 +2036,143 @@ export default function ApiOtpWorkspaceClient() {
           )}
         </div>
       )}
+
+      {/* 购物车明细弹窗 */}
+      <Dialog open={cartOpen} onOpenChange={setCartOpen}>
+        <DialogContent
+          overlayClassName="z-[100] bg-stone-950/45 backdrop-blur-[3px]"
+          className="z-[101] max-h-[82dvh] w-[calc(100%-32px)] max-w-[520px] overflow-hidden rounded-2xl border-orange-200/80 bg-[#fffdf9] p-0 shadow-2xl sm:rounded-2xl"
+        >
+          <DialogHeader className="border-b border-orange-100/90 bg-gradient-to-r from-orange-50/80 via-white to-amber-50/50 px-5 py-4 text-left">
+            <div className="flex items-center justify-between gap-3 pr-6">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#df7334] to-[#ea580c] text-white shadow-xs">
+                  <ShoppingCart className="h-4.5 w-4.5" />
+                </span>
+                <div>
+                  <DialogTitle className="text-base font-extrabold text-slate-950">
+                    API 接码购物车
+                  </DialogTitle>
+                  <DialogDescription className="text-xs text-slate-500">
+                    已选 {resolvedCartLines.length} 个项目 · 共 {cartTotalQty} 个邮箱
+                  </DialogDescription>
+                </div>
+              </div>
+              {resolvedCartLines.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={handleClearCart}
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-slate-400 transition hover:bg-red-50 hover:text-red-600"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  清空
+                </button>
+              ) : null}
+            </div>
+          </DialogHeader>
+
+          <div className="max-h-[46dvh] space-y-2 overflow-y-auto px-5 py-3.5 sidebar-scroll">
+            {resolvedCartLines.length === 0 ? (
+              <div className="flex flex-col items-center justify-center gap-2 py-10 text-center">
+                <ShoppingCart className="h-8 w-8 text-orange-200" />
+                <div className="text-sm font-bold text-slate-700">购物车还是空的</div>
+                <p className="text-xs text-slate-400">
+                  点击列表右侧的购物图标，或在右侧选择数量后点击「加入购物车」即可合并结算。
+                </p>
+              </div>
+            ) : (
+              resolvedCartLines.map((line) => (
+                <div
+                  key={line.code}
+                  data-testid={`api-otp-cart-row-${line.code}`}
+                  className="flex items-center gap-3 rounded-xl border border-orange-100/90 bg-white px-3 py-2.5 shadow-2xs"
+                >
+                  <span
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-black text-white"
+                    style={{ background: line.service.color }}
+                  >
+                    {line.service.abbr}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-xs font-bold text-slate-900">
+                      {line.service.name}
+                    </div>
+                    <div className="mt-0.5 font-mono text-[11px] font-semibold text-slate-500">
+                      ¥{line.service.sellPriceCny.toFixed(2)} / 个
+                    </div>
+                  </div>
+                  <div className="inline-flex items-center overflow-hidden rounded-lg border border-[#ead9cc] bg-[#fffaf6]">
+                    <button
+                      type="button"
+                      onClick={() => handleUpdateCartQty(line.code, line.quantity - 1)}
+                      className="flex h-7 w-7 items-center justify-center text-slate-600 transition hover:bg-orange-50"
+                      aria-label="减少数量"
+                    >
+                      <Minus className="h-3 w-3" />
+                    </button>
+                    <span className="min-w-8 text-center font-mono text-xs font-bold text-slate-900">
+                      {line.quantity}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleUpdateCartQty(line.code, line.quantity + 1)}
+                      className="flex h-7 w-7 items-center justify-center text-slate-600 transition hover:bg-orange-50"
+                      aria-label="增加数量"
+                    >
+                      <Plus className="h-3 w-3" />
+                    </button>
+                  </div>
+                  <div className="w-16 shrink-0 text-right font-mono text-xs font-extrabold text-[#c85e22]">
+                    ¥{line.subtotal.toFixed(2)}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveCartItem(line.code)}
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-red-50 hover:text-red-500"
+                    aria-label={`移除 ${line.service.name}`}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="flex items-center justify-between gap-3 border-t border-orange-100/90 bg-[#fffaf5] px-5 py-3.5">
+            <div>
+              <div className="text-[11px] font-medium text-slate-500">
+                合计 {cartTotalQty} 个邮箱
+              </div>
+              <div className="font-mono text-xl font-black text-[#c85e22]">
+                ¥{cartTotalNum.toFixed(2)}
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setCartOpen(false)}
+                className="h-9 rounded-xl border-orange-200 text-xs"
+              >
+                继续选购
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={submitting || resolvedCartLines.length === 0}
+                onClick={() => {
+                  setCartOpen(false);
+                  void handleCheckoutSubmit();
+                }}
+                className="h-9 rounded-xl bg-gradient-to-r from-[#df7334] to-[#ea580c] px-4 text-xs font-extrabold text-white shadow-xs hover:opacity-95"
+              >
+                结算下单 · {cartTotalQty} 个 · ¥{cartTotalNum.toFixed(2)}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

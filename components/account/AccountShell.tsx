@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 import PublicLayout from "@/components/layout/PublicLayout";
 import { publicMainPanelHeightClassName } from "@/components/layout/public-content";
+import { useDynamicScrollFade } from "@/hooks/use-dynamic-scroll-fade";
 import { useIsomorphicLayoutEffect } from "@/hooks/use-isomorphic-layout-effect";
 import { useMobileStorefront } from "@/hooks/use-mobile-storefront";
 import { fetchWithTimeout } from "@/lib/network/fetch-with-timeout";
@@ -34,7 +35,8 @@ export default function AccountShell({ children }: { children: ReactNode }) {
   const [emailVerified, setEmailVerified] = useState(true);
   const [resendSeconds, setResendSeconds] = useState(0);
   const redirectPath = useMemo(() => pathname || "/account", [pathname]);
-  const contentRef = useRef<HTMLDivElement>(null);
+  const contentScrollFade = useDynamicScrollFade<HTMLDivElement>([pathname, checking, isMobile]);
+  const contentRef = contentScrollFade.ref;
   const resendLockRef = useRef(false);
 
   useEffect(() => {
@@ -273,7 +275,15 @@ export default function AccountShell({ children }: { children: ReactNode }) {
             </div>
           </div>
 
-          <div ref={contentRef} className={cn(`${center.content} ${center.contentFrame} min-w-0 overflow-visible md:h-full md:min-h-0 md:overflow-y-auto`, isMobile && "!h-auto !overflow-visible")}><AccountEmailContext.Provider value={email}>{children}</AccountEmailContext.Provider></div>
+          <div
+            ref={contentRef}
+            {...(!isMobile ? contentScrollFade.scrollFadeProps : {})}
+            className={cn(
+              `${center.content} ${center.contentFrame} min-w-0 overflow-visible md:h-full md:min-h-0 md:overflow-y-auto`,
+              !isMobile && "detail-scroll-fade",
+              isMobile && "!h-auto !overflow-visible"
+            )}
+          ><AccountEmailContext.Provider value={email}>{children}</AccountEmailContext.Provider></div>
         </div>
       </div>
     </PublicLayout>

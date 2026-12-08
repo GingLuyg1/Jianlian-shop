@@ -24,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import PublicLayout from "@/components/layout/PublicLayout";
+import { useDynamicScrollFade } from "@/hooks/use-dynamic-scroll-fade";
 import { useMobileStorefront } from "@/hooks/use-mobile-storefront";
 import { Button } from "@/components/ui/button";
 import HoverMarqueeText from "@/components/ui/HoverMarqueeText";
@@ -528,7 +529,8 @@ function TutorialsPageContent() {
   const [hoveredNavKey, setHoveredNavKey] = useState<string | null>(null);
   const [headerCollapsed, setHeaderCollapsed] = useState(false);
   const [headerOverlayOpen, setHeaderOverlayOpen] = useState(false);
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const tutorialScrollFade = useDynamicScrollFade<HTMLDivElement>([selected, appleGuide, giffgaffGuide, oneNzGuide, chatgptGuide, twitterGuide, googleGuide, isMobile]);
+  const scrollRef = tutorialScrollFade.ref;
 
   const handleSyncQuery = useCallback((paramTopic: string | null, paramGuide: string | null) => {
     if (paramGuide === "student-discount") {
@@ -1030,6 +1032,7 @@ function TutorialsPageContent() {
         </header>
         <div
           ref={scrollRef}
+          {...(!isMobile ? tutorialScrollFade.scrollFadeProps : {})}
           data-testid="tutorial-scroll"
           onScroll={(e) => {
             if (isMobile) return;
@@ -1042,7 +1045,7 @@ function TutorialsPageContent() {
               setHeaderOverlayOpen(false);
             }
           }}
-          className={`${tutorial.scroll} overflow-y-auto ${isMobile ? "!overflow-visible !p-3.5" : "scroll-fade-y"}`}
+          className={`${tutorial.scroll} overflow-y-auto ${isMobile ? "!overflow-visible !p-3.5" : "detail-scroll-fade"}`}
           tabIndex={0}
           role="region"
           aria-label={`${topic.label}正文`}

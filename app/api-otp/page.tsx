@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect } from "react";
+import { useEffect } from "react";
 import PublicLayout from "@/components/layout/PublicLayout";
 import { publicMainPanelHeightClassName } from "@/components/layout/public-content";
 import ApiOtpWorkspaceClient from "@/components/api-otp/ApiOtpWorkspaceClient";
@@ -28,15 +28,7 @@ function ApiOtpPageInner() {
           isMobile && "!h-auto !min-h-0 !overflow-visible"
         )}
       >
-        <Suspense
-          fallback={
-            <div className="flex flex-1 items-center justify-center rounded-2xl border border-white/80 bg-white/65 p-8 text-center text-sm text-slate-500 backdrop-blur-xl">
-              正在加载 API 邮箱接码专区...
-            </div>
-          }
-        >
-          <ApiOtpWorkspaceClient />
-        </Suspense>
+        <ApiOtpWorkspaceClient />
       </div>
     </PublicLayout>
   );

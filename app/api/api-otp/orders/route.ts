@@ -181,9 +181,24 @@ export async function GET(request: Request) {
     });
   }
 
-  const allOrders = Array.from(grouped.values()).sort(
-    (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
-  );
+  const allOrders = Array.from(grouped.values())
+    .map((order) => {
+      const distinctNames = Array.from(
+        new Set(order.mailboxes.map((m) => m.serviceName).filter(Boolean))
+      );
+      if (distinctNames.length > 1) {
+        const preview = distinctNames.slice(0, 2).join("、");
+        return {
+          ...order,
+          serviceName:
+            distinctNames.length > 2
+              ? `${preview} 等 ${distinctNames.length} 项`
+              : preview,
+        };
+      }
+      return order;
+    })
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 
   const totals = allOrders.reduce(
     (acc, order) => {
