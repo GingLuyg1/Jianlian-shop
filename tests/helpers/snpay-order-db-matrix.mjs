@@ -82,6 +82,8 @@ export async function runSnpayOrderDbMatrix({sql,uid}) {
   '../didipifa/fulfillment':{fulfillDidipifaOrderWithSupabase:async()=>({})},
   '../kuajingzy/fulfillment':{fulfillKuajingZyOrderWithSupabase:async()=>({})},
   '../xingxuan/fulfillment':{fulfillXingxuanOrderWithSupabase:async()=>({})},
+  '../fivemail/fulfillment':{fulfillFivemailOrderWithSupabase:async()=>({})},
+  '../bitrefill/live-fulfillment':{fulfillBitrefillLiveOrderWithSupabase:async()=>({})},
   '../bitrefill/pin-runtime.mjs':{getBitrefillPinHandler:()=>null},
   '../bitrefill/production-server':{ensureBitrefillProductionRuntime:()=>{}},
   './supplier-router-core.mjs':routerCore

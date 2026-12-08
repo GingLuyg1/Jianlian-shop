@@ -143,6 +143,7 @@ export function harness({ data = fixture(), backend, beforeReserve = async () =>
     "@/lib/payments/providers/liuhaoyi-submit.mjs":submit,
     "@/lib/payments/providers/snpay-core.mjs":snpayCore,
     "@/lib/payments/payment-session-reuse.mjs":reuse,
+    "@/lib/risk/customer-trust-service":{resolveUserPaymentTrustProfile:async()=>({})},
     "@/lib/payments/recharge-utils":utils,
     "@/lib/supabase/service-role":{getSupabaseServiceRoleClient:()=>client},
   });
