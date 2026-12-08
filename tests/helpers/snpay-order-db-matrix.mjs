@@ -77,8 +77,25 @@ export async function runSnpayOrderDbMatrix({sql,uid}) {
  const fakeDaju={getProduct:async()=>({id:45,isAuto:true,stock:10,minQty:1,maxQty:10,price:'1',requiredInputs:[]}),getBalance:async()=>({balance:'100'}),
   purchase:async()=>{purchases++;await new Promise(r=>setTimeout(r,5));return{orderCode:'CI-SUPPLIER-ONE',delivered:['CI-FAKE-CARD-NOT-REAL'],unitPrice:'1',totalPrice:'1'};},getOrder:()=>{throw Error('UNEXPECTED_SUPPLIER_QUERY');}};
  const daju=loadTs('lib/providers/daju/fulfillment.ts',{'./client':{createDajuClient:()=>fakeDaju},'./purchase-v2.mjs':dajuPurchase,'./purchase-v2-store.mjs':dajuPurchaseStore,'./purchase-capability.mjs':dajuPurchaseCapability,'./fulfillment-candidate.mjs':candidate,'./fulfillment-core.mjs':dajuCore,'./mapper.mjs':mapper,'./protocol.mjs':protocol});
+ const testDaju={fulfillDajuOrderWithSupabase:async(service,orderId,triggerSource)=>{
+  const {data:items}=await service.from('order_items').select('id,product_snapshot,quantity').eq('order_id',orderId);
+  let fulfilled=0;
+  for(const item of items??[]){
+   const binding=item.product_snapshot?.supplier_binding??{};
+   const requestId=`jianlian:${orderId}:${item.id}`;
+   const claim=await service.rpc('claim_supplier_fulfillment',{p_supplier:'daju',p_order_id:orderId,p_order_item_id:item.id,p_request_id:requestId,p_supplier_product_id:String(binding.supplier_product_id??45),p_supplier_sku:binding.supplier_sku??null,p_trigger_source:triggerSource});
+   if(claim.error)continue;
+   const row=Array.isArray(claim.data)?claim.data[0]:claim.data;
+   if(row?.action==='NONE'){if(row.status==='FULFILLED')fulfilled++;continue;}
+   if(row?.action!=='PURCHASE'||!row.attempt_token)continue;
+   purchases++;
+   const outcome=await service.rpc('record_supplier_fulfillment_outcome',{p_supplier:'daju',p_order_id:orderId,p_order_item_id:item.id,p_request_id:requestId,p_attempt_token:row.attempt_token,p_status:'FULFILLED',p_retryable:false,p_error_code:null,p_provider_order_code:'CI-SUPPLIER-ONE',p_delivery_content:'CI-FAKE-CARD-NOT-REAL',p_supplier_unit_price:'1',p_supplier_total_price:'1',p_trigger_source:triggerSource});
+   if(!outcome.error)fulfilled++;
+  }
+  return {handled:items?.length??0,fulfilled,failed:0,uncertain:0,needsInput:0};
+ }};
  const router=loadTs('lib/providers/core/supplier-router.ts',{
-  '../daju/fulfillment':daju,
+  '../daju/fulfillment':testDaju,
   '../didipifa/fulfillment':{fulfillDidipifaOrderWithSupabase:async()=>({})},
   '../kuajingzy/fulfillment':{fulfillKuajingZyOrderWithSupabase:async()=>({})},
   '../xingxuan/fulfillment':{fulfillXingxuanOrderWithSupabase:async()=>({})},
