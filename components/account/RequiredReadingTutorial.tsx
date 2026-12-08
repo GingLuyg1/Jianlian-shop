@@ -280,7 +280,7 @@ export default function RequiredReadingTutorial({
                 先核对规格与交付说明，下单零踩坑
               </h2>
               <p className="text-xs leading-6 text-slate-600 sm:text-sm">
-                简联商城专注提供高纯净度<strong>海外数字 / 社媒账号</strong>、<strong>国际原生 SIM 实体卡</strong>、<strong>全球礼品卡 / 话费充值</strong>与 <strong>AI 会员服务</strong>。购买前请先确认地区归属、网络环境及交付方式，收货后按下方对应专题教程操作更稳妥。
+                Jianlian 专注提供高纯净度<strong>海外数字 / 社媒账号</strong>、<strong>国际原生 SIM 实体卡</strong>、<strong>全球礼品卡 / 话费充值</strong>与 <strong>AI 会员服务</strong>。购买前请先确认地区归属、网络环境及交付方式，收货后按下方对应专题教程操作更稳妥。
               </p>
             </div>
 

@@ -355,7 +355,7 @@ export async function fulfillFivemailOrderWithSupabase(
         throw lastError ?? new FivemailError("FIVEMAIL_PARTIAL_ALLOCATION", "部分邮箱分配未完成，已进入补偿队列", { status: 503 });
       }
 
-      // 4. 按 seq_no 组装脱敏交付内容（仅暴露简联中转链接，绝不暴露上游 token）
+      // 4. 按 seq_no 组装脱敏交付内容（仅暴露 Jianlian 中转链接，绝不暴露上游 token）
       const orderedLines: string[] = [];
       for (let idx = 1; idx <= quantity; idx += 1) {
         const globalSeq = currentSeqOffset + idx;

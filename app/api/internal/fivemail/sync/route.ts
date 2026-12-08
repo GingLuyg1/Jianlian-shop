@@ -80,7 +80,7 @@ export async function POST(request: Request) {
       .insert({
         name: "API 原生 Gmail 接码邮箱",
         slug: API_OTP_PARENT_PRODUCT_SLUG,
-        short_description: "134+ 平台原生 Gmail API 自动并发出号，交付格式 邮箱----API，支持简联自有中转一键实时取码",
+        short_description: "134+ 平台原生 Gmail API 自动并发出号，交付格式 邮箱----API，支持 Jianlian 自有中转一键实时取码",
         price: minPricing.sellPriceCny,
         stock: 9999,
         status: "active",

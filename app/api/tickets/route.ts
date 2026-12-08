@@ -8,6 +8,7 @@ import { assertUserBusinessAllowed, isAccountRestrictionError } from "@/lib/user
 import {
   appendUserServerTicketReply,
   createUserServerTicket,
+  getTicketsStoreRevision,
   listUserServerTickets,
   markUserServerTicketRead,
   modifyUserServerTicketMessage,
@@ -33,7 +34,7 @@ async function getAuthenticatedUser() {
   return { ok: true as const, user, supabase };
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const auth = await getAuthenticatedUser();
   if (!auth.ok) {
     return NextResponse.json(
@@ -43,11 +44,25 @@ export async function GET() {
   }
 
   try {
+    const url = new URL(request.url);
+    const sinceRevRaw = url.searchParams.get("sinceRev");
+    const sinceRev = sinceRevRaw ? Number(sinceRevRaw) : NaN;
+    const currentRev = getTicketsStoreRevision();
+    if (Number.isFinite(sinceRev) && sinceRev > 0 && sinceRev === currentRev) {
+      return NextResponse.json(
+        { unchanged: true, revision: currentRev },
+        { headers: { "Cache-Control": "no-store" } }
+      );
+    }
+
     const result = await listUserServerTickets({
       id: auth.user.id,
       email: auth.user.email,
     });
-    return NextResponse.json(result);
+    return NextResponse.json(
+      { ...result, revision: getTicketsStoreRevision() },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch {
     return NextResponse.json({ error: "读取工单失败，请稍后重试" }, { status: 500 });
   }
@@ -59,18 +74,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  try {
-    await assertUserBusinessAllowed(auth.supabase, auth.user.id, "generic");
-  } catch (guardError) {
-    if (isAccountRestrictionError(guardError)) {
-      return NextResponse.json({ error: guardError.message, code: guardError.code }, { status: guardError.status });
-    }
-    return NextResponse.json({ error: "账户状态校验失败，请稍后重试" }, { status: 500 });
-  }
-
-  const rateLimit = checkRateLimit("ticket_write", getUserRateLimitKey(auth.user.id, "ticket_write"));
-  if (!rateLimit.allowed) return rateLimit.response!;
-
   const parsed = await readBoundedJsonBody<Record<string, unknown>>(request, 8 * 1024 * 1024);
   if (!parsed.ok) return parsed.response;
   const body = parsed.data;
@@ -79,6 +82,28 @@ export async function POST(request: Request) {
   }
 
   const action = typeof body.action === "string" ? body.action : "create";
+
+  // Separate rate limits by action: live chat messages/recalls/deletes and read sync
+  // must NEVER share the strict 5-minute new-ticket creation bucket.
+  if (action === "mark_read") {
+    const readRate = checkRateLimit("ticket_read_sync", getUserRateLimitKey(auth.user.id, "ticket_read_sync"));
+    if (!readRate.allowed) return readRate.response!;
+  } else {
+    try {
+      await assertUserBusinessAllowed(auth.supabase, auth.user.id, "generic");
+    } catch (guardError) {
+      if (isAccountRestrictionError(guardError)) {
+        return NextResponse.json({ error: guardError.message, code: guardError.code }, { status: guardError.status });
+      }
+      return NextResponse.json({ error: "账户状态校验失败，请稍后重试" }, { status: 500 });
+    }
+
+    const isMessageAction = action === "reply" || action === "recall_message" || action === "delete_message";
+    const policy = isMessageAction ? "ticket_message" : "ticket_write";
+    const rateLimit = checkRateLimit(policy, getUserRateLimitKey(auth.user.id, policy));
+    if (!rateLimit.allowed) return rateLimit.response!;
+  }
+
   const userInfo = { id: auth.user.id, email: auth.user.email };
 
   try {
@@ -97,13 +122,13 @@ export async function POST(request: Request) {
         customerEmail: result.ticket.email,
         content: latestMsg?.content || (typeof body.content === "string" ? body.content : "（客户发送了附件）"),
       }).catch(() => undefined);
-      return NextResponse.json(result);
+      return NextResponse.json({ ...result, revision: getTicketsStoreRevision() });
     }
 
     if (action === "mark_read") {
       const ticketId = typeof body.ticketId === "string" ? body.ticketId : "";
       const result = await markUserServerTicketRead(userInfo, ticketId);
-      return NextResponse.json(result);
+      return NextResponse.json({ ...result, revision: getTicketsStoreRevision() });
     }
 
     if (action === "recall_message" || action === "delete_message") {
@@ -112,7 +137,7 @@ export async function POST(request: Request) {
         messageId: body.messageId,
         mode: action === "recall_message" ? "recall" : "delete",
       });
-      return NextResponse.json(result);
+      return NextResponse.json({ ...result, revision: getTicketsStoreRevision() });
     }
 
     const result = await createUserServerTicket(userInfo, {
@@ -135,7 +160,7 @@ export async function POST(request: Request) {
       customerEmail: result.ticket.email,
       description: result.ticket.description,
     }).catch(() => undefined);
-    return NextResponse.json(result, { status: 201 });
+    return NextResponse.json({ ...result, revision: getTicketsStoreRevision() }, { status: 201 });
   } catch (err) {
     const raw = err instanceof Error ? err.message : "";
     const isInternal = raw.startsWith("READ_") || raw.startsWith("WRITE_") || raw.startsWith("TICKET_SERVICE_");

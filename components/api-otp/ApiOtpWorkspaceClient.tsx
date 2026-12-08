@@ -1046,7 +1046,7 @@ export default function ApiOtpWorkspaceClient() {
                   API 邮箱接码专区
                 </h1>
                 <p className="text-xs text-slate-600 sm:text-[13px]">
-                  支持多平台快速检索，支付后服务端并发分配原生 Gmail 与简联独立安全中转链接。
+                  支持多平台快速检索，支付后服务端并发分配原生 Gmail 与 Jianlian 独立安全中转链接。
                 </p>
               </div>
             </div>

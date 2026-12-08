@@ -1201,7 +1201,7 @@ function PromotionPageContent() {
               <span>佣金转入本站余额</span>
             </DialogTitle>
             <DialogDescription>
-              返佣仅支持转入您的简联商城账户余额，即时到账且无手续费。
+              返佣仅支持转入您的 Jianlian 账户余额，即时到账且无手续费。
             </DialogDescription>
           </DialogHeader>
 

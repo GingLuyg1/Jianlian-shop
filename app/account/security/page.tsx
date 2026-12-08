@@ -1434,7 +1434,7 @@ export default function AccountSecurityPage() {
                 <div className="min-w-0 flex-1">
                   <div className="text-xs font-bold text-slate-900 sm:text-sm">双向验证码时效机制</div>
                   <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                    邮件验证码有效期为 10 分钟且单次失效。简联官方客服绝不会以任何名义索取验证码或要求提供登录密码。
+                    邮件验证码有效期为 10 分钟且单次失效。Jianlian 官方客服绝不会以任何名义索取验证码或要求提供登录密码。
                   </p>
                 </div>
               </div>

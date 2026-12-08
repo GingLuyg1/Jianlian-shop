@@ -518,7 +518,7 @@ export default function PromotionPosterCarousel({
                 data-composited="true"
                 data-poster-id={poster.id}
                 src={activeComposited.dataUrl}
-                alt={`简联商城专属推广海报 - ${poster.label}${inviteCode ? ` (${inviteCode})` : ""}`}
+                alt={`Jianlian 专属推广海报 - ${poster.label}${inviteCode ? ` (${inviteCode})` : ""}`}
                 onClick={() => setLightboxOpen(true)}
                 title="点击放大查看；右键可直接「复制图片」或「图片另存为」（已包含专属二维码）"
                 className={cn(
@@ -652,7 +652,7 @@ export default function PromotionPosterCarousel({
                   data-testid="promotion-poster-lightbox-image"
                   data-composited="true"
                   src={activeComposited.dataUrl}
-                  alt={`简联商城高清推广海报 - ${poster.label}`}
+                  alt={`Jianlian 高清推广海报 - ${poster.label}`}
                   className="max-h-[74vh] w-auto max-w-full rounded-xl object-contain shadow-lg"
                 />
               ) : (

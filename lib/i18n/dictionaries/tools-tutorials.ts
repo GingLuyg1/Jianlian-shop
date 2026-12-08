@@ -355,7 +355,7 @@ export const TOOLS_TUTORIALS_EN_MAP: Record<string, string> = {
   "请粘贴至少 1 行包含 /api/otp/<token> 的 邮箱----API 文本":
     "Paste at least 1 Email----API line containing /api/otp/<token>",
   "API 批量接码工作台": "API Batch OTP Tool",
-  "粘贴多行 邮箱----API 链接，并发轮询简联安全中转网关提取验证码":
+  "粘贴多行 邮箱----API 链接，并发轮询 Jianlian 安全中转网关提取验证码":
     "Paste multiple Email----API lines to poll Jianlian's private OTP proxy concurrently",
   "支持并发轮询 · 安全脱敏": "Concurrent Polling · Isolated Proxy",
   "粘贴发货文本（每行 1 条，支持": "Paste delivery lines (1 per line, supports ",
@@ -497,7 +497,7 @@ export const TOOLS_TUTORIALS_EN_MAP: Record<string, string> = {
   "Jianlian 官方使用必读 · 2 分钟上手": "Jianlian Official Getting Started · 2-Min Guide",
   "详情页说明优先于通用指南": "Product-Page Rules Take Priority",
   "先核对规格与交付说明，下单零踩坑": "Verify Specs & Delivery Notes First for Zero Surprises",
-  "简联商城专注提供高纯净度": "Jianlian Shop specializes in clean, reliable ",
+  "Jianlian 专注提供高纯净度": "Jianlian specializes in clean, reliable ",
   "海外数字 / 社媒账号": "Global Digital & Social Accounts",
   "国际原生 SIM 实体卡": "Native Global Physical SIMs",
   "全球礼品卡 / 话费充值": "Global Gift Cards & Airtime",

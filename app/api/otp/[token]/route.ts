@@ -38,7 +38,7 @@ function respond(
 }
 
 /**
- * 简联自有安全脱敏接码中转网关：GET /api/otp/[token]
+ * Jianlian 自有安全脱敏接码中转网关：GET /api/otp/[token]
  * - 严格隔离 5mail 上游主 Token 与 uid，绝不暴露给外部请求方
  * - 支持 `?format=text` 直接返回纯文本验证码（适配自动化脚本）
  * - 内置 2.5s 冷却保护与已出码 DB 缓存，防刷且极速响应

@@ -62,7 +62,7 @@ export async function POST(request: Request) {
       images: body.images,
       attachments: body.attachments,
     });
-    await writeAdminAuditLog({
+    void writeAdminAuditLog({
       request,
       admin: { id: admin.user.id, email: admin.user.email ?? null },
       action: "reply_support_ticket",
@@ -71,7 +71,7 @@ export async function POST(request: Request) {
       targetId: String(body.ticketId ?? ""),
       result: "success",
       afterSummary: { status: result.ticket.status },
-    });
+    }).catch(() => undefined);
     invalidateDashboardSummaryCache();
     return NextResponse.json(result);
   } catch (err) {
@@ -117,7 +117,7 @@ export async function PATCH(request: Request) {
         messageId: body.messageId,
         mode,
       });
-      await writeAdminAuditLog({
+      void writeAdminAuditLog({
         request,
         admin: { id: admin.user.id, email: admin.user.email ?? null },
         action: mode === "recall" ? "recall_support_ticket_message" : "delete_support_ticket_message",
@@ -126,7 +126,7 @@ export async function PATCH(request: Request) {
         targetId: String(body.ticketId ?? ""),
         result: "success",
         afterSummary: { messageId: String(body.messageId ?? ""), mode },
-      });
+      }).catch(() => undefined);
       invalidateDashboardSummaryCache();
       return NextResponse.json(result);
     }
@@ -136,7 +136,7 @@ export async function PATCH(request: Request) {
       isFlagged: body.isFlagged,
       status: body.status,
     });
-    await writeAdminAuditLog({
+    void writeAdminAuditLog({
       request,
       admin: { id: admin.user.id, email: admin.user.email ?? null },
       action: "update_support_ticket",
@@ -148,7 +148,7 @@ export async function PATCH(request: Request) {
         status: result.ticket.status,
         isFlagged: result.ticket.isFlagged,
       },
-    });
+    }).catch(() => undefined);
     invalidateDashboardSummaryCache();
     return NextResponse.json(result);
   } catch (err) {

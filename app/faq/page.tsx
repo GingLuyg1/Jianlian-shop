@@ -73,6 +73,33 @@ import {
   clearLegacyLocalTickets,
 } from "@/lib/tickets/types";
 
+async function compressTicketImageDataUrl(rawDataUrl: string, mimeType: string, maxEdge = 1280): Promise<string> {
+  if (mimeType === "image/gif" || rawDataUrl.length <= 350 * 1024) {
+    return rawDataUrl;
+  }
+  return await new Promise<string>((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, maxEdge / Math.max(img.width || 1, img.height || 1));
+      const w = Math.max(1, Math.round((img.width || 1) * scale));
+      const h = Math.max(1, Math.round((img.height || 1) * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        resolve(rawDataUrl);
+        return;
+      }
+      ctx.drawImage(img, 0, 0, w, h);
+      const output = canvas.toDataURL("image/jpeg", 0.84);
+      resolve(output.length < rawDataUrl.length ? output : rawDataUrl);
+    };
+    img.onerror = () => resolve(rawDataUrl);
+    img.src = rawDataUrl;
+  });
+}
+
 export default function FAQPage() {
   const { isMobile } = useMobileStorefront();
   const [tickets, setTickets] = useState<TicketItem[]>([]);
@@ -83,6 +110,20 @@ export default function FAQPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [contextMenu, setContextMenu] = useState<ChatContextMenuState | null>(null);
   const [modifyingMsgId, setModifyingMsgId] = useState<string | null>(null);
+  const ticketsRef = useRef<TicketItem[]>([]);
+  ticketsRef.current = tickets;
+
+  const broadcastTicketsSync = useCallback((nextTickets: TicketItem[], counts?: unknown, revision?: number) => {
+    try {
+      window.dispatchEvent(
+        new CustomEvent("jianlian-tickets-synced", {
+          detail: { tickets: nextTickets, counts, revision },
+        })
+      );
+    } catch {
+      // ignore event dispatch errors
+    }
+  }, []);
 
   const handleCopyMessageContent = useCallback(async (content: string) => {
     try {
@@ -94,7 +135,29 @@ export default function FAQPage() {
   }, []);
 
   const handleTicketMessageModify = useCallback(async (ticketId: string, messageId: string, mode: "recall" | "delete") => {
+    if (messageId.startsWith("optimistic-")) {
+      toast.info("消息正在发送中，请稍候片刻再操作");
+      return;
+    }
+    const prevSnapshot = ticketsRef.current;
     setModifyingMsgId(messageId);
+    // Optimistic UI update for instant feedback
+    setTickets((prev) =>
+      prev.map((t) => {
+        if (t.id !== ticketId) return t;
+        return {
+          ...t,
+          messages:
+            mode === "recall"
+              ? t.messages.map((m) =>
+                  m.id === messageId
+                    ? { ...m, content: "", images: undefined, attachments: undefined, recalled: true, recalledBy: "user" as const }
+                    : m
+                )
+              : t.messages.filter((m) => m.id !== messageId),
+        };
+      })
+    );
     try {
       const res = await fetch("/api/tickets", {
         method: "POST",
@@ -105,21 +168,29 @@ export default function FAQPage() {
           messageId,
         }),
       });
-      const data = (await res.json().catch(() => null)) as { tickets?: TicketItem[]; error?: string } | null;
+      const data = (await res.json().catch(() => null)) as {
+        tickets?: TicketItem[];
+        counts?: unknown;
+        revision?: number;
+        error?: string;
+      } | null;
       if (!res.ok) {
+        setTickets(prevSnapshot);
         toast.error(data?.error || (mode === "recall" ? "撤回消息失败" : "删除消息失败"));
         return;
       }
       if (data && Array.isArray(data.tickets)) {
         setTickets(data.tickets);
+        broadcastTicketsSync(data.tickets, data.counts, data.revision);
       }
       toast.success(mode === "recall" ? "已撤回该条消息" : "已删除该条消息");
     } catch {
+      setTickets(prevSnapshot);
       toast.error("网络异常，请稍后重试");
     } finally {
-      setModifyingMsgId(null);
+      setModifyingMsgId((curr) => (curr === messageId ? null : curr));
     }
-  }, []);
+  }, [broadcastTicketsSync]);
   const faqSliderKey = activeTabFilter === "unread" ? null : activeTabFilter;
   const {
     containerRef: faqTabsRef,
@@ -215,6 +286,17 @@ export default function FAQPage() {
   useEffect(() => {
     void loadUserTickets();
   }, [loadUserTickets]);
+
+  // 与右下角在线客服气泡实时联动同步
+  useEffect(() => {
+    const onExternalTicketsSync = (event: Event) => {
+      const detail = (event as CustomEvent<{ tickets?: TicketItem[] }>).detail;
+      if (!detail || !Array.isArray(detail.tickets)) return;
+      setTickets(detail.tickets);
+    };
+    window.addEventListener("jianlian-tickets-synced", onExternalTicketsSync);
+    return () => window.removeEventListener("jianlian-tickets-synced", onExternalTicketsSync);
+  }, []);
 
   // 读取 Supabase 用户邮箱
   useEffect(() => {
@@ -333,15 +415,16 @@ export default function FAQPage() {
         e.preventDefault();
         const file = items[i].getAsFile();
         if (file) {
-          if (file.size > 2 * 1024 * 1024) {
-            toast.error("截图不能超过 2MB");
+          if (file.size > 10 * 1024 * 1024) {
+            toast.error("截图不能超过 10MB");
             continue;
           }
           const reader = new FileReader();
-          reader.onload = (event) => {
+          reader.onload = async (event) => {
             const base64 = event.target?.result as string;
             if (base64) {
-              setter((prev) => (prev.length < 6 ? [...prev, base64] : prev));
+              const compressed = await compressTicketImageDataUrl(base64, file.type);
+              setter((prev) => (prev.length < 6 ? [...prev, compressed] : prev));
               toast.success("已通过粘贴成功添加截图");
             }
           };
@@ -370,12 +453,13 @@ export default function FAQPage() {
         return;
       }
       const reader = new FileReader();
-      reader.onload = (event) => {
+      reader.onload = async (event) => {
         const rawBase64 = event.target?.result as string;
         if (!rawBase64) return;
         const normalizedUrl = normalizeTicketDataUrl(rawBase64, classified.mimeType);
         if (classified.kind === "image") {
-          onImage(normalizedUrl);
+          const compressed = await compressTicketImageDataUrl(normalizedUrl, classified.mimeType);
+          onImage(compressed);
           toast.success(`已添加图片：${file.name}`);
         } else {
           onAttachment({
@@ -436,6 +520,7 @@ export default function FAQPage() {
       setTickets(payload.tickets);
       setSelectedTicketId(payload.ticket.id);
       setIsCreating(false);
+      broadcastTicketsSync(payload.tickets);
       window.dispatchEvent(new Event("jianlian-admin-badges-updated"));
 
       // 重置表单
@@ -458,7 +543,7 @@ export default function FAQPage() {
     }
   };
 
-  // 追加发送回复（写入服务端数据库）
+  // 追加发送回复（乐观更新 + 写入服务端数据库）
   const handleSendReply = async (e: FormEvent) => {
     e.preventDefault();
     if (!currentTicket || sendingReply) return;
@@ -468,35 +553,78 @@ export default function FAQPage() {
       return;
     }
 
+    const ticketId = currentTicket.id;
+    const prevSnapshot = ticketsRef.current;
+    const prevText = replyText;
+    const prevImages = replyImages;
+    const prevAttachments = replyAttachments;
+    const optimisticId = `optimistic-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const nowStr = getNowFormatted();
+
     setSendingReply(true);
+    setReplyText("");
+    setReplyImages([]);
+    setReplyAttachments([]);
+    setTickets((prev) =>
+      prev.map((t) =>
+        t.id === ticketId
+          ? {
+              ...t,
+              status: "processing",
+              updatedAt: nowStr,
+              messages: [
+                ...t.messages,
+                {
+                  id: optimisticId,
+                  sender: "user" as const,
+                  senderName: t.email || userEmail || "我",
+                  content: text || (prevImages.length > 0 ? "（补充附件截图）" : "（补充文件附件）"),
+                  images: prevImages.length > 0 ? prevImages : undefined,
+                  attachments: prevAttachments.length > 0 ? prevAttachments : undefined,
+                  createdAt: nowStr,
+                },
+              ],
+            }
+          : t
+      )
+    );
+
     try {
       const response = await fetch("/api/tickets", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "reply",
-          ticketId: currentTicket.id,
+          ticketId,
           content: text,
-          images: replyImages.length > 0 ? replyImages : undefined,
-          attachments: replyAttachments.length > 0 ? replyAttachments : undefined,
+          images: prevImages.length > 0 ? prevImages : undefined,
+          attachments: prevAttachments.length > 0 ? prevAttachments : undefined,
         }),
       });
       const payload = (await response.json().catch(() => ({}))) as {
         error?: string;
         tickets?: TicketItem[];
+        counts?: unknown;
+        revision?: number;
       };
       if (!response.ok || !Array.isArray(payload.tickets)) {
+        setTickets(prevSnapshot);
+        setReplyText(prevText);
+        setReplyImages(prevImages);
+        setReplyAttachments(prevAttachments);
         toast.error(payload.error || "回复发送失败，请重试");
         return;
       }
 
       setTickets(payload.tickets);
+      broadcastTicketsSync(payload.tickets, payload.counts, payload.revision);
       window.dispatchEvent(new Event("jianlian-admin-badges-updated"));
-      setReplyText("");
-      setReplyImages([]);
-      setReplyAttachments([]);
       toast.success("回复已发送");
     } catch {
+      setTickets(prevSnapshot);
+      setReplyText(prevText);
+      setReplyImages(prevImages);
+      setReplyAttachments(prevAttachments);
       toast.error("网络异常，回复发送失败");
     } finally {
       setSendingReply(false);

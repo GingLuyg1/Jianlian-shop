@@ -761,7 +761,7 @@ export const ACCOUNT_PROMO_EN_MAP: Record<string, string> = {
   "请认准": "Always verify ",
   "，切勿在任何第三方钓鱼页面输入登录凭据或验证码。":
     " — never enter credentials or OTP codes on phishing domains.",
-  "邮件验证码有效期为 10 分钟且单次失效。简联官方客服绝不会以任何名义索取验证码或要求提供登录密码。":
+  "邮件验证码有效期为 10 分钟且单次失效。Jianlian 官方客服绝不会以任何名义索取验证码或要求提供登录密码。":
     "Email OTPs expire in 10 minutes (single-use). Jianlian staff will NEVER ask for your OTP or password.",
   "账户包含您的钱包余额与提取卡密，建议组合大小写字母与数字设置独立密码，切勿复用公共弱口令。":
     "Your account holds wallet balance and digital codes — use a strong, unique password with mixed case and digits.",
@@ -773,7 +773,7 @@ export const ACCOUNT_PROMO_EN_MAP: Record<string, string> = {
   "正在读取转入余额记录...": "Loading transfer history...",
   "暂无转入余额记录": "No balance transfers yet",
   "已转入余额": "Transferred",
-  "返佣仅支持转入您的简联商城账户余额，即时到账且无手续费。":
+  "返佣仅支持转入您的 Jianlian 账户余额，即时到账且无手续费。":
     "Commissions transfer directly to your Jianlian Shop wallet balance instantly with 0% fee.",
   "当前可转佣金尚未达到最低转入门槛，还差": "Below minimum transfer threshold — remaining: ",
   "正在转入...": "Transferring...",

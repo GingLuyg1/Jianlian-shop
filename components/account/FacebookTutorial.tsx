@@ -27,7 +27,7 @@ import tutorial from "@/components/account/TutorialsGlass.module.css";
 // 本站内置 2FA 在线解码工具直达入口（纯本地运算、隐私零上传）
 const twoFaTools = [
   {
-    name: "简联内置 2FA 验证码解码器（推荐）",
+    name: "Jianlian 内置 2FA 验证码解码器（推荐）",
     domain: "jianlian.shop/tools?tool=2fa · 纯本地零上传 · 支持整行卡密自动提取",
     url: "/tools?tool=2fa",
     copyUrl: "https://www.jianlian.shop/tools?tool=2fa",
@@ -237,7 +237,7 @@ export default function FacebookTutorial() {
               rel="noopener noreferrer"
               className="font-bold text-primary underline underline-offset-2 hover:opacity-85"
             >
-              简联内置 2FA 验证码解码器
+              Jianlian 内置 2FA 验证码解码器
             </a>
             （纯浏览器本地计算，密钥绝不上传）。将卡密中的 <strong>2FA 密钥</strong>（或整行发货卡密）粘贴进输入框，系统即刻实时生成 6 位纯数字动态验证码（如 <code>942890</code>），一键点击即可复制。
           </p>

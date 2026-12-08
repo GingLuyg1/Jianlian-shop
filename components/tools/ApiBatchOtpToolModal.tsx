@@ -163,7 +163,7 @@ export default function ApiBatchOtpToolModal({
         onClose();
       }}
       title="API 批量接码工作台"
-      subtitle="粘贴多行 邮箱----API 链接，并发轮询简联安全中转网关提取验证码"
+      subtitle="粘贴多行 邮箱----API 链接，并发轮询 Jianlian 安全中转网关提取验证码"
       badge="支持并发轮询 · 安全脱敏"
       icon={<Zap className="h-5 w-5" />}
       iconGradient="from-[#df7334] to-[#ea580c]"

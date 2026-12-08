@@ -68,6 +68,33 @@ type AdminTicketTab = "all" | "processing" | "completed" | "flagged";
 
 const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
+async function compressAdminTicketImage(rawDataUrl: string, mimeType: string, maxEdge = 1280): Promise<string> {
+  if (mimeType === "image/gif" || rawDataUrl.length <= 350 * 1024) {
+    return rawDataUrl;
+  }
+  return await new Promise<string>((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, maxEdge / Math.max(img.width || 1, img.height || 1));
+      const w = Math.max(1, Math.round((img.width || 1) * scale));
+      const h = Math.max(1, Math.round((img.height || 1) * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        resolve(rawDataUrl);
+        return;
+      }
+      ctx.drawImage(img, 0, 0, w, h);
+      const output = canvas.toDataURL("image/jpeg", 0.84);
+      resolve(output.length < rawDataUrl.length ? output : rawDataUrl);
+    };
+    img.onerror = () => resolve(rawDataUrl);
+    img.src = rawDataUrl;
+  });
+}
+
 export default function AdminTicketsPage() {
   const searchParams = useSearchParams();
   const initialUrlTicketId = searchParams.get("ticket") || searchParams.get("ticketId") || null;
@@ -91,6 +118,8 @@ export default function AdminTicketsPage() {
   const [submittingReply, setSubmittingReply] = useState(false);
   const [contextMenu, setContextMenu] = useState<ChatContextMenuState | null>(null);
   const [modifyingMsgId, setModifyingMsgId] = useState<string | null>(null);
+  const ticketsRef = useRef<TicketItem[]>([]);
+  ticketsRef.current = tickets;
 
   const handleCopyMessageContent = useCallback(async (content: string) => {
     try {
@@ -102,7 +131,41 @@ export default function AdminTicketsPage() {
   }, []);
 
   const handleAdminMessageModify = useCallback(async (ticketId: string, messageId: string, mode: "recall" | "delete") => {
+    if (messageId.startsWith("optimistic-")) {
+      toast.info("消息正在发送中，请稍候片刻再操作");
+      return;
+    }
+    const prevSnapshot = ticketsRef.current;
     setModifyingMsgId(messageId);
+    // Optimistic UI update (<16ms)
+    setTickets((prev) =>
+      prev.map((t) => {
+        if (t.id !== ticketId) return t;
+        return {
+          ...t,
+          messages:
+            mode === "recall"
+              ? t.messages.map((m) =>
+                  m.id === messageId
+                    ? {
+                        ...m,
+                        content: "",
+                        images: undefined,
+                        attachments: undefined,
+                        recalled: true,
+                        recalledBy: "support" as const,
+                        originalContent: m.originalContent ?? m.content,
+                        ...((m.originalImages ?? m.images) ? { originalImages: m.originalImages ?? m.images } : {}),
+                        ...((m.originalAttachments ?? m.attachments)
+                          ? { originalAttachments: m.originalAttachments ?? m.attachments }
+                          : {}),
+                      }
+                    : m
+                )
+              : t.messages.filter((m) => m.id !== messageId),
+        };
+      })
+    );
     try {
       const res = await fetch("/api/admin/tickets", {
         method: "PATCH",
@@ -115,6 +178,7 @@ export default function AdminTicketsPage() {
       });
       const data = (await res.json().catch(() => null)) as { tickets?: TicketItem[]; error?: string } | null;
       if (!res.ok) {
+        setTickets(prevSnapshot);
         toast.error(data?.error || (mode === "recall" ? "撤回消息失败" : "删除消息失败"));
         return;
       }
@@ -123,9 +187,10 @@ export default function AdminTicketsPage() {
       }
       toast.success(mode === "recall" ? "已撤回该条消息" : "已删除该条消息");
     } catch {
+      setTickets(prevSnapshot);
       toast.error("网络异常，请稍后重试");
     } finally {
-      setModifyingMsgId(null);
+      setModifyingMsgId((curr) => (curr === messageId ? null : curr));
     }
   }, []);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
@@ -277,15 +342,16 @@ export default function AdminTicketsPage() {
         e.preventDefault();
         const file = items[i].getAsFile();
         if (!file) continue;
-        if (file.size > 4 * 1024 * 1024) {
-          toast.error("粘贴的截图不能超过 4MB");
+        if (file.size > 10 * 1024 * 1024) {
+          toast.error("粘贴的截图不能超过 10MB");
           continue;
         }
         const reader = new FileReader();
-        reader.onload = (event) => {
+        reader.onload = async (event) => {
           const base64 = event.target?.result as string;
           if (base64) {
-            setReplyImages((prev) => (prev.length < 6 ? [...prev, base64] : prev));
+            const compressed = await compressAdminTicketImage(base64, file.type);
+            setReplyImages((prev) => (prev.length < 6 ? [...prev, compressed] : prev));
             toast.success("已粘贴图片附件");
           }
         };
@@ -309,12 +375,13 @@ export default function AdminTicketsPage() {
         return;
       }
       const reader = new FileReader();
-      reader.onload = (event) => {
+      reader.onload = async (event) => {
         const rawBase64 = event.target?.result as string;
         if (!rawBase64) return;
         const normalizedUrl = normalizeTicketDataUrl(rawBase64, classified.mimeType);
         if (classified.kind === "image") {
-          setReplyImages((prev) => (prev.length < 6 ? [...prev, normalizedUrl] : prev));
+          const compressed = await compressAdminTicketImage(normalizedUrl, classified.mimeType);
+          setReplyImages((prev) => (prev.length < 6 ? [...prev, compressed] : prev));
           toast.success(`已添加图片：${file.name}`);
         } else {
           setReplyAttachments((prev) =>
@@ -330,7 +397,7 @@ export default function AdminTicketsPage() {
     e.target.value = "";
   };
 
-  // 管理员发送官方答复（自动转换为已解决/已处理状态，实时写入服务端数据库）
+  // 管理员发送官方答复（乐观更新 + 自动转换为已解决/已处理状态，实时写入服务端数据库）
   const handleAdminReply = async (e: FormEvent) => {
     e.preventDefault();
     if (!currentTicket || submittingReply) return;
@@ -340,16 +407,52 @@ export default function AdminTicketsPage() {
       return;
     }
 
+    const ticketId = currentTicket.id;
+    const prevSnapshot = ticketsRef.current;
+    const prevText = replyText;
+    const prevImages = replyImages;
+    const prevAttachments = replyAttachments;
+    const optimisticId = `optimistic-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const nowStr = getNowFormatted();
+
     setSubmittingReply(true);
+    setReplyText("");
+    setReplyImages([]);
+    setReplyAttachments([]);
+    setTickets((prev) =>
+      prev.map((t) =>
+        t.id === ticketId
+          ? {
+              ...t,
+              status: "completed",
+              updatedAt: nowStr,
+              hasUnreadReply: true,
+              messages: [
+                ...t.messages,
+                {
+                  id: optimisticId,
+                  sender: "support" as const,
+                  senderName: "Jianlian 官方客服",
+                  content: text || (prevImages.length > 0 ? "（已发送图片附件）" : "（已发送文件附件）"),
+                  images: prevImages.length > 0 ? prevImages : undefined,
+                  attachments: prevAttachments.length > 0 ? prevAttachments : undefined,
+                  createdAt: nowStr,
+                },
+              ],
+            }
+          : t
+      )
+    );
+
     try {
       const response = await fetch("/api/admin/tickets", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ticketId: currentTicket.id,
+          ticketId,
           content: text,
-          images: replyImages.length > 0 ? replyImages : undefined,
-          attachments: replyAttachments.length > 0 ? replyAttachments : undefined,
+          images: prevImages.length > 0 ? prevImages : undefined,
+          attachments: prevAttachments.length > 0 ? prevAttachments : undefined,
         }),
       });
       const payload = (await response.json().catch(() => ({}))) as {
@@ -357,15 +460,20 @@ export default function AdminTicketsPage() {
         tickets?: TicketItem[];
       };
       if (!response.ok || !Array.isArray(payload.tickets)) {
+        setTickets(prevSnapshot);
+        setReplyText(prevText);
+        setReplyImages(prevImages);
+        setReplyAttachments(prevAttachments);
         toast.error(payload.error || "发送官方答复失败，请重试");
         return;
       }
       syncAdminTicketsState(payload.tickets);
-      setReplyText("");
-      setReplyImages([]);
-      setReplyAttachments([]);
-      toast.success(`答复已发送，工单【${currentTicket.id}】状态已自动更新为「已处理」！`);
+      toast.success(`答复已发送，工单【${ticketId}】状态已自动更新为「已处理」！`);
     } catch {
+      setTickets(prevSnapshot);
+      setReplyText(prevText);
+      setReplyImages(prevImages);
+      setReplyAttachments(prevAttachments);
       toast.error("网络异常，发送官方答复失败");
     } finally {
       setSubmittingReply(false);

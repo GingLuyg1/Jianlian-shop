@@ -162,7 +162,7 @@ function LoginSection() {
             rel="noopener noreferrer"
             className="font-bold text-primary underline underline-offset-2 hover:opacity-85"
           >
-            简联内置 2FA 在线解码器（纯本地零上传）
+            Jianlian 内置 2FA 在线解码器（纯本地零上传）
           </a>{" "}
           （也可使用手机 Google Authenticator App），将 2FA 密钥粘贴到输入框中即可自动生成 6 位动态码。
         </>

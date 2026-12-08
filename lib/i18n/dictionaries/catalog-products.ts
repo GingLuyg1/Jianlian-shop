@@ -1598,7 +1598,7 @@ const RAW_CATALOG_PHRASE_PAIRS: ReadonlyArray<[string, string]> = [
   ["2025年涨粉", "Grown 2025"],
   ["涨粉", "Grown"],
   ["API 原生 Gmail 接码邮箱", "API Native Gmail OTP Mailbox"],
-  ["134+ 平台原生 Gmail API 自动并发出号，交付格式 邮箱----API，支持简联自有中转一键实时取码", "134+ platform native Gmail API OTPs · Concurrent issuance (Email----API) with private proxy polling"],
+  ["134+ 平台原生 Gmail API 自动并发出号，交付格式 邮箱----API，支持 Jianlian 自有中转一键实时取码", "134+ platform native Gmail API OTPs · Concurrent issuance (Email----API) with private proxy polling"],
   ["【微软邮箱号】", "[Outlook] "],
   ["【老Apple ID】", "[Aged Apple ID] "],
   ["【新Apple ID】", "[New Apple ID] "],

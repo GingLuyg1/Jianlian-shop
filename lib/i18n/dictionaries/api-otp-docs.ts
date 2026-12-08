@@ -17,7 +17,7 @@ export const API_OTP_AND_DOCS_EN_MAP: Record<string, string> = {
   "发货格式：邮箱----API（独立安全中转）": "Format: Email----API (Private Secure Proxy)",
   "API 文档": "API Docs",
   "API 邮箱接码专区": "API Email OTP Zone",
-  "支持多平台快速检索，支付后服务端并发分配原生 Gmail 与简联独立安全中转链接。":
+  "支持多平台快速检索，支付后服务端并发分配原生 Gmail 与 Jianlian 独立安全中转链接。":
     "Search across 134+ platforms. Paid orders receive native Gmail accounts with Jianlian private OTP proxy links concurrently.",
   "独立于普通商城订单": "Separate from Standard Store Orders",
   "API 接码专属订单查询": "API OTP Order Lookup",

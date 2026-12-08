@@ -172,6 +172,11 @@ export default function LiveChatBubbleWidget({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const markingReadRef = useRef<Set<string>>(new Set());
+  const mutationEpochRef = useRef<number>(0);
+  const inFlightMutationsRef = useRef<number>(0);
+  const lastRevisionRef = useRef<number | null>(null);
+  const ticketsRef = useRef<TicketItem[]>([]);
+  ticketsRef.current = tickets;
   const panelExitTimerRef = useRef<number | null>(null);
   const lightboxExitTimerRef = useRef<number | null>(null);
   const proximityHideTimerRef = useRef<number | null>(null);
@@ -442,8 +447,49 @@ export default function LiveChatBubbleWidget({
     }
   }, []);
 
+  const broadcastTicketsSync = useCallback((nextTickets: TicketItem[], nextCounts?: TicketCounts, revision?: number) => {
+    if (typeof revision === "number" && Number.isFinite(revision)) {
+      lastRevisionRef.current = revision;
+    }
+    try {
+      window.dispatchEvent(
+        new CustomEvent("jianlian-tickets-synced", {
+          detail: { tickets: nextTickets, counts: nextCounts, revision },
+        })
+      );
+    } catch {
+      // ignore event dispatch errors
+    }
+  }, []);
+
   const handleMessageModify = useCallback(async (ticketId: string, messageId: string, mode: "recall" | "delete") => {
+    if (messageId.startsWith("optimistic-")) {
+      toast.info("消息正在发送中，请稍候片刻再操作");
+      return;
+    }
+    const prevTicketsSnapshot = ticketsRef.current;
+    mutationEpochRef.current += 1;
+    inFlightMutationsRef.current += 1;
     setModifyingMsgId(messageId);
+
+    // Optimistic UI update (<16ms instant feedback)
+    setTickets((prev) =>
+      prev.map((t) => {
+        if (t.id !== ticketId) return t;
+        return {
+          ...t,
+          messages:
+            mode === "recall"
+              ? t.messages.map((m) =>
+                  m.id === messageId
+                    ? { ...m, content: "", images: undefined, attachments: undefined, recalled: true, recalledBy: "user" as const }
+                    : m
+                )
+              : t.messages.filter((m) => m.id !== messageId),
+        };
+      })
+    );
+
     try {
       const res = await fetch("/api/tickets", {
         method: "POST",
@@ -457,21 +503,28 @@ export default function LiveChatBubbleWidget({
       const data = (await res.json().catch(() => null)) as {
         tickets?: TicketItem[];
         counts?: TicketCounts;
+        revision?: number;
         error?: string;
       } | null;
       if (!res.ok) {
+        setTickets(prevTicketsSnapshot);
         toast.error(data?.error || (mode === "recall" ? "撤回失败" : "删除失败"));
         return;
       }
-      if (data && Array.isArray(data.tickets)) setTickets(data.tickets);
-      if (data?.counts) setCounts(data.counts);
+      if (data && Array.isArray(data.tickets)) {
+        setTickets(data.tickets);
+        if (data.counts) setCounts(data.counts);
+        broadcastTicketsSync(data.tickets, data.counts, data.revision);
+      }
       toast.success(mode === "recall" ? "已撤回该条消息" : "已删除该条消息");
     } catch {
+      setTickets(prevTicketsSnapshot);
       toast.error("网络异常，请稍后重试");
     } finally {
-      setModifyingMsgId(null);
+      inFlightMutationsRef.current = Math.max(0, inFlightMutationsRef.current - 1);
+      setModifyingMsgId((curr) => (curr === messageId ? null : curr));
     }
-  }, []);
+  }, [broadcastTicketsSync]);
 
   const chatWindowStyle = useMemo(() => {
     const estimatedHeight = Math.min(590, Math.max(360, viewport.height - 110));
@@ -535,11 +588,31 @@ export default function LiveChatBubbleWidget({
   const fetchTickets = useCallback(
     async (silent = true) => {
       if (!user) return;
+      // Never let a background poll race with an in-flight send/recall/delete mutation
+      if (silent && inFlightMutationsRef.current > 0) return;
+      const reqEpoch = mutationEpochRef.current;
       if (!silent) setLoading(true);
       try {
-        const res = await fetch("/api/tickets", { cache: "no-store" });
+        const revParam = silent && lastRevisionRef.current ? `?sinceRev=${lastRevisionRef.current}` : "";
+        const res = await fetch(`/api/tickets${revParam}`, { cache: "no-store" });
         if (!res.ok) return;
-        const data = (await res.json()) as { tickets?: TicketItem[]; counts?: TicketCounts };
+        const data = (await res.json()) as {
+          unchanged?: boolean;
+          revision?: number;
+          tickets?: TicketItem[];
+          counts?: TicketCounts;
+        };
+        // Discard stale poll response if any mutation happened while poll was in flight
+        if (mutationEpochRef.current !== reqEpoch || inFlightMutationsRef.current > 0) {
+          return;
+        }
+        if (typeof data.revision === "number" && Number.isFinite(data.revision)) {
+          lastRevisionRef.current = data.revision;
+        }
+        if (data.unchanged) {
+          setHasLoadedOnce(true);
+          return;
+        }
         const nextTickets = Array.isArray(data.tickets) ? data.tickets : [];
         setTickets(nextTickets);
         if (data.counts) setCounts(data.counts);
@@ -552,6 +625,24 @@ export default function LiveChatBubbleWidget({
     },
     [user]
   );
+
+  // Stay instantly synced when /faq mutates tickets in the same tab
+  useEffect(() => {
+    const onExternalTicketsSync = (event: Event) => {
+      const detail = (event as CustomEvent<{ tickets?: TicketItem[]; counts?: TicketCounts; revision?: number }>).detail;
+      if (!detail || !Array.isArray(detail.tickets)) return;
+      if (inFlightMutationsRef.current > 0) return;
+      mutationEpochRef.current += 1;
+      if (typeof detail.revision === "number") {
+        lastRevisionRef.current = detail.revision;
+      }
+      setTickets(detail.tickets);
+      if (detail.counts) setCounts(detail.counts);
+      setHasLoadedOnce(true);
+    };
+    window.addEventListener("jianlian-tickets-synced", onExternalTicketsSync);
+    return () => window.removeEventListener("jianlian-tickets-synced", onExternalTicketsSync);
+  }, []);
 
   // Listen to global open-live-chat event
   useEffect(() => {
@@ -595,23 +686,30 @@ export default function LiveChatBubbleWidget({
   useEffect(() => {
     if (!open || view !== "chat" || !user || !activeTicket?.hasUnreadReply) return;
     if (markingReadRef.current.has(activeTicket.id)) return;
-    markingReadRef.current.add(activeTicket.id);
+    const ticketId = activeTicket.id;
+    markingReadRef.current.add(ticketId);
+    // Clear unread badge locally immediately
+    setTickets((prev) => prev.map((t) => (t.id === ticketId ? { ...t, hasUnreadReply: false } : t)));
+    const reqEpoch = mutationEpochRef.current;
     void (async () => {
       try {
         const res = await fetch("/api/tickets", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "mark_read", ticketId: activeTicket.id }),
+          body: JSON.stringify({ action: "mark_read", ticketId }),
         });
         if (res.ok) {
-          const data = (await res.json()) as { tickets?: TicketItem[]; counts?: TicketCounts };
-          if (Array.isArray(data.tickets)) setTickets(data.tickets);
-          if (data.counts) setCounts(data.counts);
+          const data = (await res.json()) as { tickets?: TicketItem[]; counts?: TicketCounts; revision?: number };
+          if (typeof data.revision === "number") lastRevisionRef.current = data.revision;
+          if (mutationEpochRef.current === reqEpoch && inFlightMutationsRef.current === 0) {
+            if (Array.isArray(data.tickets)) setTickets(data.tickets);
+            if (data.counts) setCounts(data.counts);
+          }
         }
       } catch {
         // ignore read sync failures
       } finally {
-        markingReadRef.current.delete(activeTicket.id);
+        markingReadRef.current.delete(ticketId);
       }
     })();
   }, [open, view, user, activeTicket]);
@@ -683,13 +781,53 @@ export default function LiveChatBubbleWidget({
     const imagesToSend = overrideText ? [] : pendingImages;
     if (!text && imagesToSend.length === 0) return;
 
+    const isReplyingExisting = Boolean(activeTicket && !creatingNew);
+    const targetTicketId = isReplyingExisting ? activeTicket!.id : null;
+    const prevTicketsSnapshot = ticketsRef.current;
+    const prevDraft = draft;
+    const prevImages = pendingImages;
+    const optimisticId = `optimistic-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+    mutationEpochRef.current += 1;
+    inFlightMutationsRef.current += 1;
     setSending(true);
+
+    // Clear composer & show optimistic message immediately (<16ms perceived latency)
+    if (!overrideText) {
+      setDraft("");
+      setPendingImages([]);
+    }
+    if (isReplyingExisting && targetTicketId) {
+      const nowStr = new Date().toISOString().replace("T", " ").slice(0, 19);
+      setTickets((prev) =>
+        prev.map((t) =>
+          t.id === targetTicketId
+            ? {
+                ...t,
+                status: "processing",
+                updatedAt: nowStr,
+                messages: [
+                  ...t.messages,
+                  {
+                    id: optimisticId,
+                    sender: "user" as const,
+                    senderName: user.email || "我",
+                    content: text || "（补充附件截图）",
+                    images: imagesToSend.length > 0 ? imagesToSend : undefined,
+                    createdAt: nowStr,
+                  },
+                ],
+              }
+            : t
+        )
+      );
+    }
+
     try {
-      const isReplyingExisting = Boolean(activeTicket && !creatingNew);
       const payload = isReplyingExisting
         ? {
             action: "reply",
-            ticketId: activeTicket!.id,
+            ticketId: targetTicketId!,
             content: text,
             images: imagesToSend.length > 0 ? imagesToSend : undefined,
           }
@@ -708,32 +846,43 @@ export default function LiveChatBubbleWidget({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         error?: string;
         ticket?: TicketItem;
         tickets?: TicketItem[];
         counts?: TicketCounts;
+        revision?: number;
       };
       if (!res.ok) {
+        if (isReplyingExisting) setTickets(prevTicketsSnapshot);
+        if (!overrideText) {
+          setDraft(prevDraft);
+          setPendingImages(prevImages);
+        }
         toast.error(data.error || "消息发送失败，请稍后重试");
         return;
       }
 
-      if (Array.isArray(data.tickets)) setTickets(data.tickets);
-      if (data.counts) setCounts(data.counts);
+      if (Array.isArray(data.tickets)) {
+        setTickets(data.tickets);
+        if (data.counts) setCounts(data.counts);
+        broadcastTicketsSync(data.tickets, data.counts, data.revision);
+      }
       if (data.ticket?.id) {
         setSelectedTicketId(data.ticket.id);
         setCreatingNew(false);
       }
-      if (!overrideText) {
-        setDraft("");
-        setPendingImages([]);
-      }
       setOrderNo("");
       setShowOrderInput(false);
     } catch {
+      if (isReplyingExisting) setTickets(prevTicketsSnapshot);
+      if (!overrideText) {
+        setDraft(prevDraft);
+        setPendingImages(prevImages);
+      }
       toast.error("网络异常，消息发送失败，请稍后重试");
     } finally {
+      inFlightMutationsRef.current = Math.max(0, inFlightMutationsRef.current - 1);
       setSending(false);
     }
   };
@@ -1061,12 +1210,13 @@ export default function LiveChatBubbleWidget({
                     activeTicket.messages.map((msg) => {
                       const isSupport = msg.sender === "support";
                       const isRecalled = Boolean(msg.recalled);
-                      const canManageOwn = !isSupport;
+                      const isOptimistic = msg.id.startsWith("optimistic-");
+                      const canManageOwn = !isSupport && !isOptimistic;
                       return (
                         <div
                           key={msg.id}
                           onContextMenu={(event) => {
-                            if (isRecalled && !canManageOwn) return;
+                            if (isOptimistic || (isRecalled && !canManageOwn)) return;
                             event.preventDefault();
                             setContextMenu({
                               x: event.clientX,
@@ -1100,6 +1250,7 @@ export default function LiveChatBubbleWidget({
                                 className={cn(
                                   "max-w-[84%] break-words rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed shadow-2xs transition-opacity",
                                   modifyingMsgId === msg.id && "opacity-60",
+                                  isOptimistic && "opacity-80",
                                   isSupport
                                     ? "rounded-tl-sm border border-orange-100/90 bg-white text-slate-800"
                                     : "rounded-tr-sm bg-gradient-to-br from-[#eb6f24] to-[#d85814] text-white"
