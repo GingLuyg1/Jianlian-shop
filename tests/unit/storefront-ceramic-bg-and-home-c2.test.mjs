@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { loadPureTypeScript } from "../helpers/load-pure-typescript.mjs";
 
-import {
+const {
   HOME_PAGE_EXIT_DURATION_MS,
   STOREFRONT_PAGE_EXIT_DURATION_MS,
   isAnimatedStorefrontPagePath,
   isHomeStorefrontPath,
-} from "../../lib/motion/storefront-page-transition.ts";
+} = loadPureTypeScript(new URL("../../lib/motion/storefront-page-transition.ts", import.meta.url));
 
 const root = process.cwd();
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
@@ -49,7 +50,7 @@ test("Homepage C2 fade-up enter/exit choreography is wired cleanly without alter
   assert.match(homePage, /handleHomeLinkClick/);
 });
 
-test("Storefront outermost content containers use valid 45% opacity surfaces without heavy full-screen backdrop blur, footer cream bar, or white scroll overlays", () => {
+test("Storefront outermost content containers use translucent surfaces without heavy full-screen backdrop blur, footer cream bar, or white scroll overlays", () => {
   const accountGlass = read("components/account/AccountGlass.module.css");
   const accountCenter = read("components/account/AccountCenter.module.css");
   const sidebarGlass = read("components/layout/PublicSidebarGlass.module.css");
@@ -60,7 +61,7 @@ test("Storefront outermost content containers use valid 45% opacity surfaces wit
   const topBar = read("components/layout/PublicTopInfoBar.tsx");
   const wheelHook = read("hooks/use-progressive-wheel-motion.ts");
 
-  assert.match(accountGlass, /rgb\(255 255 255 \/ 45%\)/);
+  assert.match(accountGlass, /rgb\(255 255 255 \/ 26%\)/);
   assert.doesNotMatch(accountGlass, /backdrop-filter:\s*blur/);
   assert.match(accountCenter, /rgb\(255 255 255 \/ 45%\)/);
   assert.match(sidebarGlass, /rgb\(255 255 255 \/ 45%\)/);

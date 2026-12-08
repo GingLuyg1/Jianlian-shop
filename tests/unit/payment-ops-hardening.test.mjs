@@ -2,18 +2,19 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { loadPureTypeScript } from "../helpers/load-pure-typescript.mjs";
 
 import {
   countLatestReconciliationExceptions,
   DASHBOARD_PAYMENT_RECONCILIATIONS_DEDUPED_SELECT,
 } from "../../lib/admin/dashboard-payment-schema.mjs";
-import {
+const {
   STALE_EXPIRY_GRACE_MS,
   expireOverduePaymentsAndRecharges,
   isOverdueUnpaidChainSession,
   isOverdueUnpaidRecharge,
   resetStaleExpirySweepThrottle,
-} from "../../lib/payments/expire-stale-records.ts";
+} = loadPureTypeScript(new URL("../../lib/payments/expire-stale-records.ts", import.meta.url));
 
 const root = process.cwd();
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");

@@ -37,7 +37,7 @@ export async function runSnpayDbMatrix({sql,reset,uid,rid,sid,call,rpc,accountin
     },
   };
   const forbidden=()=>{throw Error('UNEXPECTED_NETWORK_OR_ORDER_DELIVERY');};
-  const complete=loadTs('lib/payments/complete-payment-service.ts',{'@/lib/delivery/delivery-service':{deliverDigitalOrder:forbidden,getDeliveryErrorMessage:forbidden},'@/lib/payments/payment-errors':{getSafeErrorMessage:forbidden},'@/lib/supabase/service-role':{getSupabaseServiceRoleClient:forbidden}});
+  const complete=loadTs('lib/payments/complete-payment-service.ts',{'@/lib/delivery/delivery-service':{deliverDigitalOrder:forbidden,getDeliveryErrorMessage:forbidden},'@/lib/email/order-delivery-email':{sendOrderDeliveryEmail:async()=>undefined},'@/lib/notifications/telegram':{notifyTelegramPaymentSuccessByBusiness:async()=>undefined},'@/lib/promotion/referral-commission-service':{syncOrderReferralCommissionSafe:async()=>undefined,syncRechargeReferralCommissionSafe:async()=>undefined},'@/lib/finance/channel-fee-config':{lockPaymentSessionFeeSnapshot:async()=>undefined},'@/lib/payments/payment-errors':{getSafeErrorMessage:forbidden},'@/lib/risk/customer-trust-service':{resolveUserPaymentTrustProfile:async()=>({})},'@/lib/supabase/service-role':{getSupabaseServiceRoleClient:forbidden}});
   const mockFetch=async(u,i)=>{
     assert.equal(new URL(u).pathname,'/api/pay/query');queries++;
     if(hang)return new Promise((_,reject)=>{i.signal.addEventListener('abort',()=>reject(Object.assign(Error('aborted'),{name:'AbortError'})),{once:true});});

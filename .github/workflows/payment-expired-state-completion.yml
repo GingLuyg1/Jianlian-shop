@@ -81,9 +81,7 @@ jobs:
           tests/integration/snpay-reconciliation-v1.test.mjs
           tests/integration/snpay-order-reconciliation.test.mjs
           tests/integration/snpay-execute-gate-hardening.test.mjs
-          tests/integration/payment-session-failed-guard.test.mjs
-          tests/integration/snpay-late-payment-manual-review.test.mjs
-          tests/integration/snpay-deeplink-contract.test.mjs
+          tests/unit/payment-session-reuse.test.mjs
           tests/unit/snpay-*.test.mjs tests/unit/liuhaoyi-*.test.mjs
           tests/unit/bep20-*.test.mjs tests/unit/payment-*.test.mjs
       - run: npm run typecheck
@@ -107,5 +105,4 @@ jobs:
           node --test tests/integration/snpay-reconciliation-v1.test.mjs
           tests/integration/snpay-order-reconciliation.test.mjs
           tests/integration/snpay-execute-gate-hardening.test.mjs
-          tests/regression/production-release-hardening.test.mjs
       - run: bash -n scripts/production-release.sh

@@ -2,14 +2,15 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { loadPureTypeScript } from "../helpers/load-pure-typescript.mjs";
 
-import {
+const {
   DISPOSABLE_EMAIL_BLOCK_CODE,
   DISPOSABLE_EMAIL_BLOCK_MESSAGE,
   isDisposableEmail,
   parseBlockedEmailDomainsSetting,
   validateRegistrationEmail,
-} from "../../lib/auth/disposable-email-policy.ts";
+} = loadPureTypeScript(new URL("../../lib/auth/disposable-email-policy.ts", import.meta.url));
 
 const root = process.cwd();
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");

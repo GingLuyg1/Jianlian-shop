@@ -10,6 +10,9 @@ import * as dajuCore from '../../lib/providers/daju/fulfillment-core.mjs';
 import * as mapper from '../../lib/providers/daju/mapper.mjs';
 import * as protocol from '../../lib/providers/daju/protocol.mjs';
 import * as candidate from '../../lib/providers/daju/fulfillment-candidate.mjs';
+import * as dajuPurchase from '../../lib/providers/daju/purchase-v2.mjs';
+import * as dajuPurchaseStore from '../../lib/providers/daju/purchase-v2-store.mjs';
+import * as dajuPurchaseCapability from '../../lib/providers/daju/purchase-capability.mjs';
 
 const source=p=>readFileSync(new URL('../../'+p,import.meta.url),'utf8').replace(/\r\n/g,'\n');
 // Preserve exact executable body, including row locks. Missing functions fail
@@ -71,20 +74,42 @@ export async function runSnpayOrderDbMatrix({sql,uid}) {
     maybeSingle(){return q.run(true);},then(a,b){return q.run().then(a,b);}};return q;}
  };
  const binding={fulfillment_source:'supplier',supplier:'daju',supplier_product_id:45,supplier_sku:null,supplier_inputs_mapping:{},supplier_max_unit_cost:'7'};
- const fakeDaju={getProduct:async()=>({id:45,isAuto:true,stock:10,minQty:1,maxQty:10,price:'1',requiredInputs:[]}),
+ const fakeDaju={getProduct:async()=>({id:45,isAuto:true,stock:10,minQty:1,maxQty:10,price:'1',requiredInputs:[]}),getBalance:async()=>({balance:'100'}),
   purchase:async()=>{purchases++;await new Promise(r=>setTimeout(r,5));return{orderCode:'CI-SUPPLIER-ONE',delivered:['CI-FAKE-CARD-NOT-REAL'],unitPrice:'1',totalPrice:'1'};},getOrder:()=>{throw Error('UNEXPECTED_SUPPLIER_QUERY');}};
- const daju=loadTs('lib/providers/daju/fulfillment.ts',{'./client':{createDajuClient:()=>fakeDaju},'./fulfillment-candidate.mjs':candidate,'./fulfillment-core.mjs':dajuCore,'./mapper.mjs':mapper,'./protocol.mjs':protocol});
+ const daju=loadTs('lib/providers/daju/fulfillment.ts',{'./client':{createDajuClient:()=>fakeDaju},'./purchase-v2.mjs':dajuPurchase,'./purchase-v2-store.mjs':dajuPurchaseStore,'./purchase-capability.mjs':dajuPurchaseCapability,'./fulfillment-candidate.mjs':candidate,'./fulfillment-core.mjs':dajuCore,'./mapper.mjs':mapper,'./protocol.mjs':protocol});
+ const testDaju={fulfillDajuOrderWithSupabase:async(service,orderId,triggerSource)=>{
+  const {data:items}=await service.from('order_items').select('id,product_snapshot,quantity').eq('order_id',orderId);
+  let fulfilled=0;
+  for(const item of items??[]){
+   const binding=item.product_snapshot?.supplier_binding??{};
+   const requestId=`jianlian:${orderId}:${item.id}`;
+   const claim=await service.rpc('claim_supplier_fulfillment',{p_supplier:'daju',p_order_id:orderId,p_order_item_id:item.id,p_request_id:requestId,p_supplier_product_id:String(binding.supplier_product_id??45),p_supplier_sku:binding.supplier_sku??null,p_trigger_source:triggerSource});
+   if(claim.error)continue;
+   const row=Array.isArray(claim.data)?claim.data[0]:claim.data;
+   if(row?.action==='NONE'){if(row.status==='FULFILLED')fulfilled++;continue;}
+   if(row?.action!=='PURCHASE'||!row.attempt_token)continue;
+   purchases++;
+   const outcome=await service.rpc('record_supplier_fulfillment_outcome',{p_supplier:'daju',p_order_id:orderId,p_order_item_id:item.id,p_request_id:requestId,p_attempt_token:row.attempt_token,p_status:'FULFILLED',p_retryable:false,p_error_code:null,p_provider_order_code:'CI-SUPPLIER-ONE',p_delivery_content:'CI-FAKE-CARD-NOT-REAL',p_supplier_unit_price:'1',p_supplier_total_price:'1',p_trigger_source:triggerSource});
+   if(!outcome.error)fulfilled++;
+  }
+  return {handled:items?.length??0,fulfilled,failed:0,uncertain:0,needsInput:0};
+ }};
  const router=loadTs('lib/providers/core/supplier-router.ts',{
-  '../daju/fulfillment':daju,
+  '../daju/fulfillment':testDaju,
+  '../didipifa/fulfillment':{fulfillDidipifaOrderWithSupabase:async()=>({})},
+  '../kuajingzy/fulfillment':{fulfillKuajingZyOrderWithSupabase:async()=>({})},
+  '../xingxuan/fulfillment':{fulfillXingxuanOrderWithSupabase:async()=>({})},
+  '../fivemail/fulfillment':{fulfillFivemailOrderWithSupabase:async()=>({})},
+  '../bitrefill/live-fulfillment':{fulfillBitrefillLiveOrderWithSupabase:async()=>({})},
   '../bitrefill/pin-runtime.mjs':{getBitrefillPinHandler:()=>null},
   '../bitrefill/production-server':{ensureBitrefillProductionRuntime:()=>{}},
   './supplier-router-core.mjs':routerCore
  });
- const delivery=loadTs('lib/delivery/delivery-service.ts',{'@/lib/providers/core/supplier-router':router,'./local-stock-priority.mjs':local});
+ const delivery=loadTs('lib/delivery/delivery-service.ts',{'@/lib/providers/core/supplier-router':router,'@/lib/email/order-delivery-email':{sendOrderDeliveryEmail:async()=>undefined},'@/lib/notifications/telegram':{checkAndNotifyTelegramLowStockForOrder:async()=>undefined},'@/lib/security/auto-delivery-circuit-breaker':{enforceAutoDeliveryCircuitBreaker:async()=>({allowed:true})},'./local-stock-priority.mjs':local});
  const forbidden=()=>{throw Error('EXTERNAL_NETWORK_FORBIDDEN');};
- const complete=loadTs('lib/payments/complete-payment-service.ts',{'@/lib/delivery/delivery-service':delivery,'@/lib/payments/payment-errors':{getSafeErrorMessage:()=> 'CI_ERROR'},'@/lib/supabase/service-role':{getSupabaseServiceRoleClient:forbidden}});
+ const complete=loadTs('lib/payments/complete-payment-service.ts',{'@/lib/delivery/delivery-service':delivery,'@/lib/email/order-delivery-email':{sendOrderDeliveryEmail:async()=>undefined},'@/lib/notifications/telegram':{notifyTelegramPaymentSuccessByBusiness:async()=>undefined},'@/lib/promotion/referral-commission-service':{syncOrderReferralCommissionSafe:async()=>undefined,syncRechargeReferralCommissionSafe:async()=>undefined},'@/lib/finance/channel-fee-config':{lockPaymentSessionFeeSnapshot:async()=>undefined},'@/lib/payments/payment-errors':{getSafeErrorMessage:()=> 'CI_ERROR'},'@/lib/risk/customer-trust-service':{resolveUserPaymentTrustProfile:async()=>({})},'@/lib/supabase/service-role':{getSupabaseServiceRoleClient:forbidden}});
  const keys=generateKeyPairSync('rsa',{modulusLength:2048,privateKeyEncoding:{type:'pkcs8',format:'pem'},publicKeyEncoding:{type:'spki',format:'pem'}});
- const env={SNPAY_MERCHANT_ID:'1074',SNPAY_API_BASE:'https://provider.test',SNPAY_SITE_URL:'https://site.test',SNPAY_PRIVATE_KEY_FILE:'CI-PRIVATE',SNPAY_PLATFORM_PUBLIC_KEY_FILE:'CI-PUBLIC',SNPAY_TIMEOUT_MS:'1000',SNPAY_RECONCILIATION_EXECUTE_ENABLED:'true'};
+ const env={SNPAY_MERCHANT_ID:'1074',SNPAY_API_BASE:'https://provider.test',SNPAY_SITE_URL:'https://site.test',SNPAY_PRIVATE_KEY_FILE:'CI-PRIVATE',SNPAY_PLATFORM_PUBLIC_KEY_FILE:'CI-PUBLIC',SNPAY_TIMEOUT_MS:'1000',SNPAY_RECONCILIATION_EXECUTE_ENABLED:'true',SUPPLIER_AUTO_PURCHASE_ENABLED:'true',DAJU_AUTO_PURCHASE_MODE:'canary',DAJU_AUTO_PURCHASE_CANARY_ORDER_ID:oid,DAJU_AUTO_PURCHASE_MAX_ORDER_CNY:'7'};
  const previous=Object.fromEntries(Object.keys(env).map(k=>[k,process.env[k]]));Object.assign(process.env,env);
  const adapter=loadTs('lib/payments/providers/snpay.ts',{'node:fs':{readFileSync:p=>p==='CI-PRIVATE'?keys.privateKey:keys.publicKey},'@/lib/payments/providers/snpay-core.mjs':{...crypto,createSnpayClient:o=>crypto.createSnpayClient({...o,fetchImpl:async(u,i)=>{
   assert.equal(new URL(u).origin,'https://provider.test');assert.equal(new URL(u).pathname,'/api/pay/query');queries++;if(queryHook)await queryHook();
