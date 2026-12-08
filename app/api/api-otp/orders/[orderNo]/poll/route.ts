@@ -1,5 +1,11 @@
 import { NextResponse } from "next/server";
-import { fetchFivemailOtpCode } from "@/lib/providers/fivemail/client";
+import {
+  cacheFivemailLatestMailForMailbox,
+  fetchFivemailOtpCode,
+  isInboxStyleFivemailMailbox,
+  peekCachedFivemailLatestMail,
+  type FivemailLatestMail,
+} from "@/lib/providers/fivemail/client";
 import { checkRateLimit, getUserRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -52,7 +58,7 @@ export async function POST(request: Request, context: RouteContext) {
 
   let query = service
     .from("api_otp_mailboxes")
-    .select("id,email,upstream_uid,otp_code,otp_status,fetch_count,received_at")
+    .select("id,email,service_code,upstream_uid,upstream_url,otp_code,otp_status,fetch_count,received_at")
     .eq("order_no", orderNo)
     .eq("user_id", user.id)
     .order("seq_no", { ascending: true });
@@ -69,19 +75,48 @@ export async function POST(request: Request, context: RouteContext) {
     return NextResponse.json({ error: "未找到对应的 API 接码邮箱" }, { status: 404 });
   }
 
-  const pendingRows = rows.filter((r) => r.otp_status !== "done" && r.otp_status !== "expired");
+  const rowsToPoll = rows.filter((r) => {
+    if (r.otp_status === "expired") return false;
+    if (r.otp_status !== "done") return true;
+    // Allow explicit single-mailbox refresh on AnyMail / inbox-viewer rows to pick up newer mail or confirm links
+    return Boolean(
+      targetMailboxId &&
+        isInboxStyleFivemailMailbox({
+          upstreamUrl: r.upstream_url ? String(r.upstream_url) : null,
+          serviceCode: r.service_code ? String(r.service_code) : null,
+        })
+    );
+  });
   let newlyReceived = 0;
+  const mailSummaries: Record<string, FivemailLatestMail> = {};
 
-  for (let i = 0; i < pendingRows.length; i += CONCURRENCY) {
-    const batch = pendingRows.slice(i, i + CONCURRENCY);
+  for (const r of rows) {
+    if (r.otp_status === "done") {
+      const cached = peekCachedFivemailLatestMail(String(r.upstream_uid ?? ""));
+      if (cached) mailSummaries[String(r.id)] = cached;
+    }
+  }
+
+  for (let i = 0; i < rowsToPoll.length; i += CONCURRENCY) {
+    const batch = rowsToPoll.slice(i, i + CONCURRENCY);
     await Promise.allSettled(
       batch.map(async (row) => {
         const nowIso = new Date().toISOString();
         const nextCount = (Number(row.fetch_count ?? 0) || 0) + 1;
-        const result = await fetchFivemailOtpCode({ uid: String(row.upstream_uid) });
+        const result = await fetchFivemailOtpCode({
+          uid: String(row.upstream_uid),
+          upstreamUrl: row.upstream_url ? String(row.upstream_url) : null,
+          serviceCode: row.service_code ? String(row.service_code) : null,
+        });
 
         if (result.status === "done") {
-          newlyReceived += 1;
+          if (row.otp_status !== "done" || String(row.otp_code ?? "") !== result.code) {
+            newlyReceived += 1;
+          }
+          if (result.latestMail) {
+            cacheFivemailLatestMailForMailbox(String(row.id), result.latestMail);
+            mailSummaries[String(row.id)] = result.latestMail;
+          }
           await service
             .from("api_otp_mailboxes")
             .update({
@@ -90,7 +125,7 @@ export async function POST(request: Request, context: RouteContext) {
               last_error: null,
               fetch_count: nextCount,
               last_fetched_at: nowIso,
-              received_at: nowIso,
+              received_at: row.received_at ?? nowIso,
               updated_at: nowIso,
             })
             .eq("id", row.id);
@@ -108,7 +143,7 @@ export async function POST(request: Request, context: RouteContext) {
           await service
             .from("api_otp_mailboxes")
             .update({
-              otp_status: isExpired ? "expired" : "waiting",
+              otp_status: isExpired ? "expired" : row.otp_status === "done" ? "done" : "waiting",
               last_error: result.errorCode,
               fetch_count: nextCount,
               last_fetched_at: nowIso,
@@ -123,8 +158,9 @@ export async function POST(request: Request, context: RouteContext) {
   return NextResponse.json(
     {
       ok: true,
-      polled: pendingRows.length,
+      polled: rowsToPoll.length,
       newlyReceived,
+      mailSummaries,
     },
     { headers: { "Cache-Control": "no-store, max-age=0" } }
   );

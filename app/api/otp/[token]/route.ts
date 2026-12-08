@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
-import { fetchFivemailOtpCode } from "@/lib/providers/fivemail/client";
+import {
+  cacheFivemailLatestMailForMailbox,
+  fetchFivemailLatestMailSummary,
+  fetchFivemailOtpCode,
+} from "@/lib/providers/fivemail/client";
 import { checkRateLimit, getRequestSourceKey } from "@/lib/security/rate-limit";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
@@ -68,7 +72,7 @@ export async function GET(request: Request, context: RouteContext) {
 
   const { data: mailbox, error: lookupError } = await service
     .from("api_otp_mailboxes")
-    .select("id,email,service_code,service_name,upstream_uid,otp_code,otp_status,last_fetched_at,received_at,fetch_count")
+    .select("id,email,service_code,service_name,upstream_uid,upstream_url,otp_code,otp_status,last_fetched_at,received_at,fetch_count")
     .eq("public_token", rawToken)
     .maybeSingle();
 
@@ -79,8 +83,17 @@ export async function GET(request: Request, context: RouteContext) {
     );
   }
 
-  // 1. 已收到验证码：直接命中缓存秒回
+  // 1. 已收到验证码：直接命中缓存秒回（收件箱型如 AnyMail 同步附带主题/发件人/摘要/确认链接）
   if (mailbox.otp_status === "done" && mailbox.otp_code) {
+    const latestMail = asText
+      ? null
+      : await fetchFivemailLatestMailSummary({
+          uid: String(mailbox.upstream_uid),
+          mailboxId: String(mailbox.id),
+          upstreamUrl: mailbox.upstream_url ? String(mailbox.upstream_url) : null,
+          serviceCode: mailbox.service_code ? String(mailbox.service_code) : null,
+          timeoutMs: 3500,
+        });
     return respond(
       {
         ok: true,
@@ -89,6 +102,10 @@ export async function GET(request: Request, context: RouteContext) {
         service: mailbox.service_name,
         code: mailbox.otp_code,
         received_at: mailbox.received_at,
+        ...(latestMail?.subject ? { subject: latestMail.subject } : {}),
+        ...(latestMail?.from ? { from: latestMail.from } : {}),
+        ...(latestMail?.snippet ? { snippet: latestMail.snippet } : {}),
+        ...(latestMail?.verifyUrl ? { verify_url: latestMail.verifyUrl } : {}),
       },
       { status: 200, asText, textBody: String(mailbox.otp_code) }
     );
@@ -127,9 +144,16 @@ export async function GET(request: Request, context: RouteContext) {
   const nowIso = new Date().toISOString();
   const nextCount = (Number(mailbox.fetch_count ?? 0) || 0) + 1;
   try {
-    const fetched = await fetchFivemailOtpCode({ uid: String(mailbox.upstream_uid) });
+    const fetched = await fetchFivemailOtpCode({
+      uid: String(mailbox.upstream_uid),
+      upstreamUrl: mailbox.upstream_url ? String(mailbox.upstream_url) : null,
+      serviceCode: mailbox.service_code ? String(mailbox.service_code) : null,
+    });
 
     if (fetched.status === "done") {
+      if (fetched.latestMail) {
+        cacheFivemailLatestMailForMailbox(String(mailbox.id), fetched.latestMail);
+      }
       await service
         .from("api_otp_mailboxes")
         .update({
@@ -151,6 +175,10 @@ export async function GET(request: Request, context: RouteContext) {
           service: mailbox.service_name,
           code: fetched.code,
           received_at: nowIso,
+          ...(fetched.latestMail?.subject ? { subject: fetched.latestMail.subject } : {}),
+          ...(fetched.latestMail?.from ? { from: fetched.latestMail.from } : {}),
+          ...(fetched.latestMail?.snippet ? { snippet: fetched.latestMail.snippet } : {}),
+          ...(fetched.latestMail?.verifyUrl ? { verify_url: fetched.latestMail.verifyUrl } : {}),
         },
         { status: 200, asText, textBody: fetched.code }
       );

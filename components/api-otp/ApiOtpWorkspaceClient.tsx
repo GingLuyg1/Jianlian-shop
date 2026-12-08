@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -60,6 +60,14 @@ export type ApiOtpCatalogItem = {
   skuId: string | null;
 };
 
+type ApiOtpLatestMail = {
+  subject: string;
+  from: string;
+  snippet: string;
+  verifyUrl: string | null;
+  date: number | null;
+};
+
 type ApiOtpMailbox = {
   id: string;
   seqNo: number;
@@ -72,6 +80,8 @@ type ApiOtpMailbox = {
   otpStatus: string;
   fetchCount: number;
   receivedAt: string | null;
+  isInboxMailbox?: boolean;
+  latestMail?: ApiOtpLatestMail | null;
 };
 
 type ApiOtpOrderGroup = {
@@ -585,6 +595,7 @@ export default function ApiOtpWorkspaceClient() {
         ok?: boolean;
         polled?: number;
         newlyReceived?: number;
+        mailSummaries?: Record<string, ApiOtpLatestMail>;
         error?: string;
       } | null;
 
@@ -593,8 +604,25 @@ export default function ApiOtpWorkspaceClient() {
       }
 
       await loadOrders({ silent: true });
+      if (payload?.mailSummaries && Object.keys(payload.mailSummaries).length > 0) {
+        const summaries = payload.mailSummaries;
+        setOrders((prev) =>
+          prev.map((ord) =>
+            ord.orderNo !== orderNo
+              ? ord
+              : {
+                  ...ord,
+                  mailboxes: ord.mailboxes.map((mb) =>
+                    summaries[mb.id] ? { ...mb, latestMail: summaries[mb.id] } : mb
+                  ),
+                }
+          )
+        );
+      }
       if ((payload?.newlyReceived ?? 0) > 0) {
         toast.success(`成功提取 ${payload?.newlyReceived} 条新验证码！`);
+      } else if (mailboxId && payload?.mailSummaries?.[mailboxId]) {
+        toast.success("已刷新最新邮件内容");
       } else {
         toast.info("暂未收到新验证码，发送邮件后等待 3 秒再次点击即可");
       }
@@ -1505,70 +1533,151 @@ export default function ApiOtpWorkspaceClient() {
                         {selectedOrder.mailboxes.map((mb) => {
                           const isDone = mb.otpStatus === "done" && Boolean(mb.otpCode);
                           const isRefreshing = pollingMailboxId === mb.id || pollingOrderNo === selectedOrder.orderNo;
+                          const safeVerifyUrl =
+                            mb.latestMail?.verifyUrl && /^https?:\/\//i.test(mb.latestMail.verifyUrl)
+                              ? mb.latestMail.verifyUrl
+                              : null;
+                          const hasMailDetail = Boolean(
+                            mb.latestMail &&
+                              (mb.latestMail.subject || mb.latestMail.from || mb.latestMail.snippet || safeVerifyUrl)
+                          );
                           return (
-                            <tr key={mb.id} className="transition-colors hover:bg-orange-50/40">
-                              <td className="px-2.5 py-2.5 text-center font-mono text-slate-400">
-                                {mb.seqNo}
-                              </td>
-                              <td className="px-2.5 py-2.5">
-                                <button
-                                  type="button"
-                                  onClick={() => void copyTextSafe(mb.email, `已复制邮箱 ${mb.email}`)}
-                                  className="block w-full truncate text-left font-mono font-semibold text-slate-900 hover:text-primary"
-                                  title={mb.email}
-                                >
-                                  {mb.email}
-                                </button>
-                              </td>
-                              <td className="hidden px-2.5 py-2.5 xl:table-cell">
-                                <button
-                                  type="button"
-                                  onClick={() => void copyTextSafe(mb.proxyUrl, "已复制安全中转 API 链接")}
-                                  className="block w-full truncate text-left font-mono text-[11px] text-slate-500 hover:text-primary"
-                                  title={mb.proxyUrl}
-                                >
-                                  {mb.proxyUrl}
-                                </button>
-                              </td>
-                              <td className="px-2.5 py-2.5">
-                                {isDone ? (
-                                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-bold text-emerald-700">
-                                    <CheckCircle2 className="h-3 w-3" />
-                                    已出码
-                                  </span>
-                                ) : mb.otpStatus === "expired" ? (
-                                  <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-semibold text-slate-500">
-                                    已失效
-                                  </span>
-                                ) : (
-                                  <span className="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-700">
-                                    待取码
-                                  </span>
-                                )}
-                              </td>
-                              <td className="px-2.5 py-2.5 text-right">
-                                {isDone ? (
+                            <Fragment key={mb.id}>
+                              <tr className="transition-colors hover:bg-orange-50/40">
+                                <td className="px-2.5 py-2.5 text-center font-mono text-slate-400">
+                                  {mb.seqNo}
+                                </td>
+                                <td className="px-2.5 py-2.5">
                                   <button
                                     type="button"
-                                    onClick={() => void copyTextSafe(mb.otpCode!, `已复制验证码 ${mb.otpCode}`)}
-                                    className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-mono text-xs font-black text-emerald-700 transition hover:bg-emerald-100"
+                                    onClick={() => void copyTextSafe(mb.email, `已复制邮箱 ${mb.email}`)}
+                                    className="block w-full truncate text-left font-mono font-semibold text-slate-900 hover:text-primary"
+                                    title={mb.email}
                                   >
-                                    <span>{mb.otpCode}</span>
-                                    <ClipboardCopy className="h-3 w-3" />
+                                    {mb.email}
                                   </button>
-                                ) : (
+                                </td>
+                                <td className="hidden px-2.5 py-2.5 xl:table-cell">
                                   <button
                                     type="button"
-                                    disabled={isRefreshing || mb.otpStatus === "expired"}
-                                    onClick={() => void handlePollOrder(selectedOrder.orderNo, mb.id)}
-                                    className="inline-flex items-center gap-1 rounded-lg border border-orange-200 bg-white px-2.5 py-1 text-[11px] font-bold text-[#c2410c] transition hover:bg-orange-50 disabled:opacity-50"
+                                    onClick={() => void copyTextSafe(mb.proxyUrl, "已复制安全中转 API 链接")}
+                                    className="block w-full truncate text-left font-mono text-[11px] text-slate-500 hover:text-primary"
+                                    title={mb.proxyUrl}
                                   >
-                                    <RefreshCw className={cn("h-3 w-3", isRefreshing && "animate-spin")} />
-                                    立即取码
+                                    {mb.proxyUrl}
                                   </button>
-                                )}
-                              </td>
-                            </tr>
+                                </td>
+                                <td className="px-2.5 py-2.5">
+                                  {isDone ? (
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-bold text-emerald-700">
+                                      <CheckCircle2 className="h-3 w-3" />
+                                      已出码
+                                    </span>
+                                  ) : mb.otpStatus === "expired" ? (
+                                    <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-semibold text-slate-500">
+                                      已失效
+                                    </span>
+                                  ) : (
+                                    <span className="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-700">
+                                      待取码
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="px-2.5 py-2.5 text-right">
+                                  {isDone ? (
+                                    <div className="inline-flex items-center justify-end gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => void copyTextSafe(mb.otpCode!, `已复制验证码 ${mb.otpCode}`)}
+                                        className="inline-flex max-w-[160px] items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-mono text-xs font-black text-emerald-700 transition hover:bg-emerald-100"
+                                        title={mb.otpCode ?? undefined}
+                                      >
+                                        <span className="truncate">{mb.otpCode}</span>
+                                        <ClipboardCopy className="h-3 w-3 shrink-0" />
+                                      </button>
+                                      {mb.isInboxMailbox ? (
+                                        <button
+                                          type="button"
+                                          disabled={isRefreshing}
+                                          onClick={() => void handlePollOrder(selectedOrder.orderNo, mb.id)}
+                                          title="刷新收件箱最新邮件"
+                                          className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-orange-200/80 bg-white text-slate-500 transition hover:bg-orange-50 hover:text-primary disabled:opacity-50"
+                                        >
+                                          <RefreshCw className={cn("h-3 w-3", isRefreshing && "animate-spin")} />
+                                        </button>
+                                      ) : null}
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      disabled={isRefreshing || mb.otpStatus === "expired"}
+                                      onClick={() => void handlePollOrder(selectedOrder.orderNo, mb.id)}
+                                      className="inline-flex items-center gap-1 rounded-lg border border-orange-200 bg-white px-2.5 py-1 text-[11px] font-bold text-[#c2410c] transition hover:bg-orange-50 disabled:opacity-50"
+                                    >
+                                      <RefreshCw className={cn("h-3 w-3", isRefreshing && "animate-spin")} />
+                                      立即取码
+                                    </button>
+                                  )}
+                                </td>
+                              </tr>
+                              {hasMailDetail && mb.latestMail ? (
+                                <tr className="bg-orange-50/30">
+                                  <td colSpan={5} className="px-3 pb-3 pt-1">
+                                    <div
+                                      data-testid="api-otp-mail-summary"
+                                      className="rounded-xl border border-orange-200/75 bg-white/90 px-3 py-2.5 text-[11.5px] leading-relaxed text-slate-600 shadow-2xs"
+                                    >
+                                      <div className="flex flex-wrap items-start justify-between gap-2">
+                                        <div className="min-w-0 flex-1 space-y-1">
+                                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                            <span className="inline-flex items-center gap-1 rounded-md bg-orange-50 px-1.5 py-0.5 text-[10px] font-bold text-[#c2410c]">
+                                              <Mail className="h-3 w-3" />
+                                              最新邮件
+                                            </span>
+                                            {mb.latestMail.subject ? (
+                                              <span className="font-bold text-slate-900 break-words">
+                                                {mb.latestMail.subject}
+                                              </span>
+                                            ) : null}
+                                          </div>
+                                          {mb.latestMail.from ? (
+                                            <div className="text-[11px] text-slate-500 break-all">
+                                              发件人：<span className="font-mono text-slate-700">{mb.latestMail.from}</span>
+                                            </div>
+                                          ) : null}
+                                          {mb.latestMail.snippet ? (
+                                            <div className="text-[11px] text-slate-600 break-words">
+                                              摘要：{mb.latestMail.snippet}
+                                            </div>
+                                          ) : null}
+                                        </div>
+                                        {safeVerifyUrl ? (
+                                          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                                            <a
+                                              href={safeVerifyUrl}
+                                              target="_blank"
+                                              rel="noopener noreferrer"
+                                              className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-[#df7334] to-[#ea580c] px-2.5 py-1 text-[11px] font-bold text-white shadow-2xs transition hover:opacity-95"
+                                            >
+                                              打开确认链接
+                                              <ExternalLink className="h-3 w-3" />
+                                            </a>
+                                            <button
+                                              type="button"
+                                              onClick={() => void copyTextSafe(safeVerifyUrl, "已复制确认链接")}
+                                              className="inline-flex items-center gap-1 rounded-lg border border-orange-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-orange-50"
+                                            >
+                                              <ClipboardCopy className="h-3 w-3" />
+                                              复制链接
+                                            </button>
+                                          </div>
+                                        ) : null}
+                                      </div>
+                                    </div>
+                                  </td>
+                                </tr>
+                              ) : null}
+                            </Fragment>
                           );
                         })}
                       </tbody>

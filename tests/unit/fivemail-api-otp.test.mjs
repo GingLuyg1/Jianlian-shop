@@ -11,7 +11,14 @@ import {
   isInstagramFivemailService,
   normalizeFivemailSeparator,
 } from "../../lib/providers/fivemail/pricing.mjs";
-import { buildOrderSuccessGuide } from "../../lib/orders/order-success-guide.mjs";
+import {
+  extractOtpCodeFromInboxMailList,
+  isFivemailInboxViewerUrl,
+} from "../../lib/providers/fivemail/inbox-otp-extractor.mjs";
+import {
+  buildOrderSuccessGuide,
+  resolveTutorialForOrderProduct,
+} from "../../lib/orders/order-success-guide.mjs";
 import { discoverSupplierProvider } from "../../lib/providers/core/supplier-router-core.mjs";
 
 function readSource(relativePath) {
@@ -202,4 +209,84 @@ test("5mail supplier router, proxy gateway, migration, and UI contracts enforce 
     deliveryType: "automatic",
   });
   assert.ok(guide.tiles.some((t) => t.href.includes("/api-otp?tab=workbench&order=JL2026120799")));
+});
+
+
+test("5mail inbox viewer URL detection and OTP extraction handle AnyMail /api/get-mail payloads", () => {
+  assert.equal(isFivemailInboxViewerUrl("https://gapi.mailsapi.com/inbox/list?uid=abc123"), true);
+  assert.equal(isFivemailInboxViewerUrl("https://gapi.mailsapi.com/api/get-mail?uid=abc123"), true);
+  assert.equal(isFivemailInboxViewerUrl("https://gapi.mailsapi.com/api/code/fetch?uid=abc123"), false);
+  assert.equal(isFivemailInboxViewerUrl(null), false);
+
+  assert.equal(extractOtpCodeFromInboxMailList([]), null);
+
+  const extractedEn = extractOtpCodeFromInboxMailList([
+    {
+      from: "alerts@notify.jianlian.shop",
+      subject: "Your verification code is 739481",
+      text: "Hello, Your verification code is: 739481. Or click https://example.com/confirm?token=abc123",
+      date: 1796691161000,
+    },
+  ]);
+  assert.equal(extractedEn?.code, "739481");
+  assert.equal(extractedEn?.from, "alerts@notify.jianlian.shop");
+  assert.equal(extractedEn?.subject, "Your verification code is 739481");
+  assert.match(extractedEn?.snippet ?? "", /739481/);
+  assert.equal(extractedEn?.verifyUrl, "https://example.com/confirm?token=abc123");
+
+  const extractedZh = extractOtpCodeFromInboxMailList([
+    {
+      from: "noreply@example.com",
+      subject: "登录安全验证",
+      text: "您好，2026年登录验证码为：582914，5分钟内有效。",
+      date: 1796691162000,
+    },
+    {
+      from: "old@example.com",
+      subject: "Older code 111111",
+      text: "Old code 111111",
+      date: 1796691100000,
+    },
+  ]);
+  assert.equal(extractedZh?.code, "582914");
+  assert.match(extractedZh?.snippet ?? "", /582914/);
+  assert.equal(extractedZh?.verifyUrl, null);
+
+  const extractedLink = extractOtpCodeFromInboxMailList([
+    {
+      from: "auth@example.com",
+      subject: "Confirm your sign in",
+      html: '<p>Click <a href="https://example.com/auth/verify?token=xyz987">here</a> to sign in.</p>',
+      date: 1796691163000,
+    },
+  ]);
+  assert.equal(extractedLink?.code, "https://example.com/auth/verify?token=xyz987");
+  assert.equal(extractedLink?.verifyUrl, "https://example.com/auth/verify?token=xyz987");
+
+  const clientSrc = readSource("lib/providers/fivemail/client.ts");
+  assert.match(clientSrc, /\/api\/get-mail/);
+  assert.match(clientSrc, /isFivemailInboxViewerUrl/);
+  assert.match(clientSrc, /fetchFivemailLatestMailSummary/);
+  const proxySrc = readSource("app/api/otp/[token]/route.ts");
+  assert.match(proxySrc, /upstream_url/);
+  assert.match(proxySrc, /verify_url/);
+  const pollSrc = readSource("app/api/api-otp/orders/[orderNo]/poll/route.ts");
+  assert.match(pollSrc, /upstream_url/);
+  assert.match(pollSrc, /mailSummaries/);
+  const ordersSrc = readSource("app/api/api-otp/orders/route.ts");
+  assert.match(ordersSrc, /latestMail/);
+  const workspaceSrc = readSource("components/api-otp/ApiOtpWorkspaceClient.tsx");
+  assert.match(workspaceSrc, /api-otp-mail-summary/);
+  assert.match(workspaceSrc, /打开确认链接/);
+});
+
+test("API OTP products are decoupled from Google/region tutorials across order guides, delivery cards, and payment links", () => {
+  assert.equal(resolveTutorialForOrderProduct("API 原生 Gmail 接码邮箱"), null);
+  assert.equal(resolveTutorialForOrderProduct("api-otp-gmail-service"), null);
+  assert.equal(resolveTutorialForOrderProduct("Google Gmail 成品老号")?.href, "/tutorials?topic=google-region");
+
+  const deliverySrc = readSource("components/account/orders/SecureOrderDelivery.tsx");
+  assert.match(deliverySrc, /api\[\\s-\]\?otp\|api\\s\*原生\|接码\|fivemail/);
+  const paymentHookSrc = readSource("hooks/payment/useOrderPayment.ts");
+  assert.match(paymentHookSrc, /if \(isApiOtpOrder \|\| \/api\[\\s-\]\?otp\|api\\s\*原生\|接码\|fivemail\/\.test\(haystack\)\)/);
 });

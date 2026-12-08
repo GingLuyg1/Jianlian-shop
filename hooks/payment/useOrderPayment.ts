@@ -529,7 +529,6 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
         : null;
     const slugOrId =
       String(firstItem?.product_slug ?? snap?.slug ?? firstItem?.product_id ?? snap?.id ?? "").trim();
-    const detailHref = slugOrId ? `/products/${encodeURIComponent(slugOrId)}` : null;
 
     const haystack = [
       firstItem?.product_name,
@@ -543,6 +542,12 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
       .filter(Boolean)
       .join(" ")
       .toLowerCase();
+
+    if (isApiOtpOrder || /api[\s-]?otp|api\s*原生|接码|fivemail/.test(haystack)) {
+      return { detailHref: "/api-otp", tutorial: null };
+    }
+
+    const detailHref = slugOrId ? `/products/${encodeURIComponent(slugOrId)}` : null;
 
     let tutorial: { href: string; label: string } | null = null;
     if (/apple[\s-]?id|苹果[\s-]?id|小火箭|shadowrocket|quantumult|itunes|app\s*store/.test(haystack)) {
@@ -568,7 +573,7 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
     }
 
     return { detailHref, tutorial };
-  }, [firstItem]);
+  }, [firstItem, isApiOtpOrder]);
 
   const isUsdtOrderStage = Boolean(!isPaidSuccessView && isChainOrder && order);
 

@@ -1,4 +1,8 @@
 import "server-only";
+import {
+  extractOtpCodeFromInboxMailList,
+  isFivemailInboxViewerUrl,
+} from "./inbox-otp-extractor.mjs";
 
 const DEFAULT_FIVEMAIL_BASE_URL = "https://gapi.mailsapi.com";
 const DEFAULT_TIMEOUT_MS = 12_000;
@@ -152,19 +156,237 @@ export async function allocateFivemailEmail(productCode: string): Promise<Fivema
   return { uid, account, url };
 }
 
+export type FivemailLatestMail = {
+  subject: string;
+  from: string;
+  snippet: string;
+  verifyUrl: string | null;
+  date: number | null;
+};
+
 export type FivemailOtpFetchResult =
-  | { status: "done"; code: string }
+  | {
+      status: "done";
+      code: string;
+      latestMail?: FivemailLatestMail;
+    }
   | { status: "waiting"; message: string }
   | { status: "error"; errorCode: string; message: string };
 
+const LATEST_MAIL_CACHE_TTL_MS = 30 * 60 * 1000;
+const LATEST_MAIL_CACHE_MAX_ENTRIES = 500;
+const latestMailCache = new Map<string, { value: FivemailLatestMail; expiresAt: number }>();
+
+function cacheLatestMail(uid: string, mail: FivemailLatestMail) {
+  const key = String(uid ?? "").trim();
+  if (!key) return;
+  if (latestMailCache.size >= LATEST_MAIL_CACHE_MAX_ENTRIES) {
+    const oldestKey = latestMailCache.keys().next().value;
+    if (oldestKey !== undefined) latestMailCache.delete(oldestKey);
+  }
+  latestMailCache.set(key, {
+    value: mail,
+    expiresAt: Date.now() + LATEST_MAIL_CACHE_TTL_MS,
+  });
+}
+
+export function peekCachedFivemailLatestMail(uid: string | null | undefined): FivemailLatestMail | null {
+  const key = String(uid ?? "").trim();
+  if (!key) return null;
+  const hit = latestMailCache.get(key);
+  if (!hit) return null;
+  if (Date.now() > hit.expiresAt) {
+    latestMailCache.delete(key);
+    return null;
+  }
+  return hit.value;
+}
+
+export function isInboxStyleFivemailMailbox(input: {
+  upstreamUrl?: string | null;
+  serviceCode?: string | null;
+}): boolean {
+  const normalizedService = String(input.serviceCode ?? "").trim().toLowerCase();
+  return isFivemailInboxViewerUrl(input.upstreamUrl) || normalizedService === "g_api_mail";
+}
+
+async function fetchFivemailInboxOtp(uid: string, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<FivemailOtpFetchResult> {
+  const url = new URL(`${getFivemailBaseUrl()}/api/get-mail`);
+  url.searchParams.set("uid", uid);
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url.toString(), {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    const text = await response.text();
+    let parsed: { code?: unknown; message?: unknown; data?: Record<string, unknown> | null } | null = null;
+    try {
+      parsed = JSON.parse(text) as { code?: unknown; message?: unknown; data?: Record<string, unknown> | null };
+    } catch {
+      return { status: "error", errorCode: "FIVEMAIL_INVALID_JSON", message: "收件箱通道返回格式异常" };
+    }
+
+    const code = Number(parsed?.code ?? -1);
+    if (code === 601) {
+      return { status: "waiting", message: "暂未收到邮件，请 3 秒后重试" };
+    }
+    if (code !== 0) {
+      const mapped = mapUpstreamError(code, String(parsed?.message ?? ""));
+      return { status: "error", errorCode: mapped.code, message: mapped.message };
+    }
+
+    const data = parsed?.data ?? {};
+    const accountStatus = Number(data.accountStatus ?? 1);
+    if (accountStatus === 0 || accountStatus === 2) {
+      return {
+        status: "error",
+        errorCode: "FIVEMAIL_MAILBOX_UNAVAILABLE",
+        message: "该邮箱已不可用或已失效",
+      };
+    }
+
+    const mailList = Array.isArray(data.mailList) ? (data.mailList as Array<Record<string, unknown>>) : [];
+    const extracted = extractOtpCodeFromInboxMailList(mailList);
+    if (!extracted?.code) {
+      return { status: "waiting", message: "暂未收到邮件，请 3 秒后重试" };
+    }
+
+    const latestMail: FivemailLatestMail = {
+      subject: extracted.subject,
+      from: extracted.from,
+      snippet: extracted.snippet,
+      verifyUrl: extracted.verifyUrl,
+      date: extracted.date,
+    };
+    cacheLatestMail(uid, latestMail);
+
+    return {
+      status: "done",
+      code: extracted.code,
+      latestMail,
+    };
+  } catch (error) {
+    if ((error as { name?: string })?.name === "AbortError") {
+      return { status: "error", errorCode: "FIVEMAIL_TIMEOUT", message: "收件箱通道请求超时，请稍后重试" };
+    }
+    return { status: "error", errorCode: "FIVEMAIL_NETWORK_ERROR", message: "收件箱通道网络连接失败" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function cacheFivemailLatestMailForMailbox(mailboxId: string | null | undefined, mail: FivemailLatestMail) {
+  const key = String(mailboxId ?? "").trim();
+  if (!key) return;
+  cacheLatestMail(`mb:${key}`, mail);
+}
+
+export function peekCachedFivemailLatestMailByMailboxId(mailboxId: string | null | undefined): FivemailLatestMail | null {
+  const key = String(mailboxId ?? "").trim();
+  if (!key) return null;
+  return peekCachedFivemailLatestMail(`mb:${key}`);
+}
+
+/**
+ * 读取收件箱型邮箱（如 AnyMail）的最新邮件摘要（优先命中内存缓存，未命中则限时拉取 /api/get-mail）。
+ */
+export async function fetchFivemailLatestMailSummary(input: {
+  uid: string;
+  mailboxId?: string | null;
+  upstreamUrl?: string | null;
+  serviceCode?: string | null;
+  timeoutMs?: number;
+}): Promise<FivemailLatestMail | null> {
+  if (!isInboxStyleFivemailMailbox(input)) return null;
+  const cached =
+    peekCachedFivemailLatestMailByMailboxId(input.mailboxId) ??
+    peekCachedFivemailLatestMail(input.uid);
+  if (cached) return cached;
+  try {
+    const res = await fetchFivemailInboxOtp(input.uid, input.timeoutMs ?? 3500);
+    if (res.status === "done" && res.latestMail) {
+      if (input.mailboxId) cacheFivemailLatestMailForMailbox(input.mailboxId, res.latestMail);
+      return res.latestMail;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 服务端隔离补全收件箱型邮箱的 `latestMail` 摘要：
+ * - 上游 `upstream_uid` / `upstream_url` 仅在本模块内部读取，绝不返回给调用路由，防止意外序列化泄露。
+ */
+export async function hydrateFivemailLatestMailByMailboxIds(
+  service: {
+    from: (table: string) => {
+      select: (columns: string) => {
+        in: (column: string, values: string[]) => Promise<{ data: Array<Record<string, unknown>> | null }>;
+      };
+    };
+  },
+  mailboxIds: string[],
+  timeoutMs = 3500
+): Promise<Map<string, FivemailLatestMail>> {
+  const result = new Map<string, FivemailLatestMail>();
+  const uniqueIds = Array.from(new Set(mailboxIds.filter(Boolean))).slice(0, 10);
+  if (uniqueIds.length === 0) return result;
+
+  const missingIds: string[] = [];
+  for (const id of uniqueIds) {
+    const cached = peekCachedFivemailLatestMailByMailboxId(id);
+    if (cached) result.set(id, cached);
+    else missingIds.push(id);
+  }
+  if (missingIds.length === 0) return result;
+
+  const { data: upstreamRows } = await service
+    .from("api_otp_mailboxes")
+    .select("id,upstream_uid,upstream_url,service_code")
+    .in("id", missingIds);
+
+  if (!upstreamRows || upstreamRows.length === 0) return result;
+
+  await Promise.allSettled(
+    upstreamRows.map(async (row) => {
+      const id = String(row.id ?? "").trim();
+      const uid = String(row.upstream_uid ?? "").trim();
+      if (!id || !uid) return;
+      const summary = await fetchFivemailLatestMailSummary({
+        uid,
+        mailboxId: id,
+        upstreamUrl: row.upstream_url ? String(row.upstream_url) : null,
+        serviceCode: row.service_code ? String(row.service_code) : null,
+        timeoutMs,
+      });
+      if (summary) result.set(id, summary);
+    })
+  );
+
+  return result;
+}
+
 /**
  * 轮询指定 uid 的最新验证码。
- * 5mail 规范：code === 0 成功拿到验证码；code === 601 等待验证码到达。
+ * - 常规专项项目走 `/api/code/fetch`（code === 0 出码，code === 601 等待中）；
+ * - AnyMail (`g_api_mail`) 等返回 `/inbox/list?uid=...` 的收件箱型项目自动走 `/api/get-mail?uid=...` 并提取验证码与邮件摘要。
  */
 export async function fetchFivemailOtpCode(input: {
   uid: string;
   codeTime?: number;
+  upstreamUrl?: string | null;
+  serviceCode?: string | null;
 }): Promise<FivemailOtpFetchResult> {
+  if (isInboxStyleFivemailMailbox(input)) {
+    return fetchFivemailInboxOtp(input.uid);
+  }
+
   const res = await requestFivemail<Record<string, unknown> | string>("/api/code/fetch", {
     uid: input.uid,
     codetime: input.codeTime ?? 0,
@@ -172,6 +394,13 @@ export async function fetchFivemailOtpCode(input: {
 
   if (res.code === 601) {
     return { status: "waiting", message: "暂未收到验证码，请 3 秒后重试" };
+  }
+  if (res.code === 502 && input.upstreamUrl) {
+    // Some 5mail inbox-style products return 502 on /api/code/fetch and serve mail via /api/get-mail
+    const inboxFallback = await fetchFivemailInboxOtp(input.uid);
+    if (inboxFallback.status === "done" || inboxFallback.status === "waiting") {
+      return inboxFallback;
+    }
   }
   if (res.code !== 0) {
     const mapped = mapUpstreamError(res.code, res.message);

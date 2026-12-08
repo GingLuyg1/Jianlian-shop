@@ -35,8 +35,11 @@ function formatDate(value?: string | null) {
   return new Date(value).toLocaleString("zh-CN", { hour12: false });
 }
 
-function getMatchedTutorialForProduct(productName?: string | null): { href: string; label: string } {
+function getMatchedTutorialForProduct(productName?: string | null): { href: string; label: string } | null {
   const normalized = String(productName ?? "").toLowerCase();
+  if (/api[\s-]?otp|api\s*原生|接码|fivemail/.test(normalized)) {
+    return null;
+  }
   if (/gemini|google\s*ai|学生认证|sheerid/.test(normalized)) {
     return /学生|sheerid|认证/.test(normalized)
       ? { href: "/tutorials?topic=google-region&guide=student-discount", label: "查看学生认证教程" }
@@ -303,12 +306,14 @@ export function SecureOrderDelivery({
                     <Clipboard className="mr-2 h-4 w-4" />
                     复制
                   </Button>
-                  <Button type="button" size="sm" variant="ghost" className="text-primary hover:bg-orange-50 hover:text-primary" asChild>
-                    <Link href={tutorialAction.href}>
-                      <BookOpen className="mr-1.5 h-4 w-4" />
-                      {tutorialAction.label} →
-                    </Link>
-                  </Button>
+                  {tutorialAction ? (
+                    <Button type="button" size="sm" variant="ghost" className="text-primary hover:bg-orange-50 hover:text-primary" asChild>
+                      <Link href={tutorialAction.href}>
+                        <BookOpen className="mr-1.5 h-4 w-4" />
+                        {tutorialAction.label} →
+                      </Link>
+                    </Button>
+                  ) : null}
                 </div>
               </div>
             );

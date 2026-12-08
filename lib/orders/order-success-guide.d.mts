@@ -26,7 +26,7 @@ export type OrderSuccessGuide = {
 
 export declare function resolveTutorialForOrderProduct(
   productName: string | null | undefined
-): { href: string; label: string; sub: string };
+): { href: string; label: string; sub: string } | null;
 
 export declare function resolveProductDetailHref(
   productSlug: string | null | undefined

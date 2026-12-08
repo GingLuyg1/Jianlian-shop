@@ -1,4 +1,9 @@
 import { NextResponse } from "next/server";
+import {
+  hydrateFivemailLatestMailByMailboxIds,
+  isInboxStyleFivemailMailbox,
+  type FivemailLatestMail,
+} from "@/lib/providers/fivemail/client";
 import { buildJianlianOtpProxyUrl } from "@/lib/providers/fivemail/pricing.mjs";
 import { checkRateLimit, getUserRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
@@ -91,6 +96,26 @@ export async function GET(request: Request) {
     metaById.set(String(row.id), row as Record<string, unknown>);
   }
 
+  // Best-effort hydrate rich mail summary (subject/from/snippet/verifyUrl) for recent done inbox-style rows
+  // via isolated server helper so this route never queries or touches upstream_uid/upstream_url.
+  const doneInboxIds = rows
+    .filter(
+      (r) =>
+        r.otp_status === "done" &&
+        isInboxStyleFivemailMailbox({ serviceCode: r.service_code })
+    )
+    .slice(0, 10)
+    .map((r) => r.id);
+
+  const latestMailByMailboxId =
+    doneInboxIds.length > 0
+      ? await hydrateFivemailLatestMailByMailboxIds(
+          service as unknown as Parameters<typeof hydrateFivemailLatestMailByMailboxIds>[0],
+          doneInboxIds,
+          3500
+        )
+      : new Map<string, FivemailLatestMail>();
+
   const origin = resolvePublicOrigin();
   const grouped = new Map<
     string,
@@ -115,6 +140,8 @@ export async function GET(request: Request) {
         otpStatus: string;
         fetchCount: number;
         receivedAt: string | null;
+        isInboxMailbox: boolean;
+        latestMail: FivemailLatestMail | null;
       }>;
     }
   >();
@@ -134,6 +161,9 @@ export async function GET(request: Request) {
         mailboxes: [],
       });
     }
+    const isInboxMailbox = isInboxStyleFivemailMailbox({
+      serviceCode: row.service_code,
+    });
     grouped.get(row.order_id)!.mailboxes.push({
       id: row.id,
       seqNo: row.seq_no,
@@ -146,6 +176,8 @@ export async function GET(request: Request) {
       otpStatus: row.otp_status,
       fetchCount: Number(row.fetch_count ?? 0),
       receivedAt: row.received_at,
+      isInboxMailbox,
+      latestMail: latestMailByMailboxId.get(row.id) ?? null,
     });
   }
 
