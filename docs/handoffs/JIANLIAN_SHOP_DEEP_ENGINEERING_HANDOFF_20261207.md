@@ -421,4 +421,9 @@ Didi、Xingxuan、KuajingZY、SNPay、Bitrefill 均可能依赖 API base、回�
 - 最新 HEAD `911c76a351160a48b7e6a550746f2cefc67b8f9c`；Bitrefill 离线 delivery fixture 已替换新注册 fivemail fulfillment，避免 data URL 解析真实相对 import。
 - 本地装载 smoke PASS；已推送 GitHub，等待 required checks。Bitrefill PG baseline drift 继续 fail-closed，不改 migration/hash。
 
+### 2026-12-08 · PR176 payment-isolation 依赖桩补齐
+
+- 最新 HEAD `817d8cc65ba2cf29441d750bd82fd4a30e7628fc`；补齐 payment-expired/snpay order DB matrix 的 email delivery 与 customer-trust 离线桩，避免 provider/支付隔离脚本因模块装载而中止。
+- 已通过 `node --check` 与 `git diff --check`，已推送 GitHub；等待 required checks。Production、Migration、env、支付与采购业务均未修改。
+
 
