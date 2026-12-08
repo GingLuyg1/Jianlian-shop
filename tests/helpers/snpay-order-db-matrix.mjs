@@ -88,7 +88,7 @@ export async function runSnpayOrderDbMatrix({sql,uid}) {
   '../bitrefill/production-server':{ensureBitrefillProductionRuntime:()=>{}},
   './supplier-router-core.mjs':routerCore
  });
- const delivery=loadTs('lib/delivery/delivery-service.ts',{'@/lib/providers/core/supplier-router':router,'./local-stock-priority.mjs':local});
+ const delivery=loadTs('lib/delivery/delivery-service.ts',{'@/lib/providers/core/supplier-router':router,'@/lib/email/order-delivery-email':{sendOrderDeliveryEmail:async()=>undefined},'@/lib/notifications/telegram':{checkAndNotifyTelegramLowStockForOrder:async()=>undefined},'@/lib/security/auto-delivery-circuit-breaker':{enforceAutoDeliveryCircuitBreaker:async()=>undefined},'./local-stock-priority.mjs':local});
  const forbidden=()=>{throw Error('EXTERNAL_NETWORK_FORBIDDEN');};
  const complete=loadTs('lib/payments/complete-payment-service.ts',{'@/lib/delivery/delivery-service':delivery,'@/lib/email/order-delivery-email':{sendOrderDeliveryEmail:async()=>undefined},'@/lib/notifications/telegram':{notifyTelegramPaymentSuccessByBusiness:async()=>undefined},'@/lib/promotion/referral-commission-service':{syncOrderReferralCommissionSafe:async()=>undefined,syncRechargeReferralCommissionSafe:async()=>undefined},'@/lib/finance/channel-fee-config':{lockPaymentSessionFeeSnapshot:async()=>undefined},'@/lib/payments/payment-errors':{getSafeErrorMessage:()=> 'CI_ERROR'},'@/lib/risk/customer-trust-service':{resolveUserPaymentTrustProfile:async()=>({})},'@/lib/supabase/service-role':{getSupabaseServiceRoleClient:forbidden}});
  const keys=generateKeyPairSync('rsa',{modulusLength:2048,privateKeyEncoding:{type:'pkcs8',format:'pem'},publicKeyEncoding:{type:'spki',format:'pem'}});
