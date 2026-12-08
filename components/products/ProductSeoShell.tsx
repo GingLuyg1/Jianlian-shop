@@ -20,10 +20,7 @@ import {
   formatApproxUsdtHint,
   translateSeoTextToEnglish,
 } from "@/lib/seo-i18n";
-import {
-  formatCnyAsUsd,
-  formatStorefrontRateDisplay,
-} from "@/lib/i18n/storefront-currency";
+import { formatCnyAsUsd } from "@/lib/i18n/storefront-currency";
 import { resolveStorefrontUsdtRate } from "@/lib/payments/storefront-usdt-rate";
 import { resolveLegacyProductSlugFallbackPath } from "@/lib/seo-redirects.mjs";
 import type { PublicCategory, PublicProductRow } from "@/lib/supabase/public-catalog";
@@ -235,7 +232,6 @@ export async function ProductSeoLayoutShell(props: {
   const initialCategories = toInitialPublicCategories(categories);
   const usdHint = formatApproxUsdtHint(product.price, usdtRate);
   const usdDisplay = usdtRate ? formatCnyAsUsd(Number(product.price ?? 0), usdtRate, { unit: "usd" }) : usdHint;
-  const rateCaption = usdtRate ? formatStorefrontRateDisplay(usdtRate) : null;
   const displayName = locale === "en" ? translateSeoTextToEnglish(product.name) || product.name : product.name;
   const displayCategory =
     locale === "en" && categoryPath ? translateSeoTextToEnglish(categoryPath) : categoryPath;
@@ -262,7 +258,7 @@ export async function ProductSeoLayoutShell(props: {
         <h1>{displayName}</h1>
         <p>
           {locale === "en"
-            ? `Catalog SKU: ${product.slug || product.id}. Category: ${displayCategory || "Digital Goods"}. Price: ${usdDisplay || `$${Number(product.price ?? 0).toFixed(2)}`} (USDT${rateCaption ? `, Binance C2C daily rate ${rateCaption}` : ""}). Stock: ${stockCount > 0 ? `${stockCount} available` : "Currently out of stock"}. Payment methods: USDT (BEP20 / TRC20), Alipay, WeChat Pay. Instant automated fulfillment on Jianlian Shop.`
+            ? `Catalog SKU: ${product.slug || product.id}. Category: ${displayCategory || "Digital Goods"}. Price: ${usdDisplay || `$${Number(product.price ?? 0).toFixed(2)}`} (USDT). Stock: ${stockCount > 0 ? `${stockCount} available` : "Currently out of stock"}. Payment methods: USDT (BEP20 / TRC20), Alipay, WeChat Pay. Instant automated fulfillment on Jianlian Shop.`
             : `商品编号：${product.slug || product.id}。所属类目：${displayCategory || "数字商品服务"}。售价：¥${Number(product.price ?? 0).toFixed(2)}${usdHint ? `（约合 ${usdHint}，仅供参考）` : ""}。库存状态：${stockCount > 0 ? `现货 ${stockCount} 件` : "暂缺货"}。支付方式：支持支付宝、微信支付、USDT（BEP20 / TRC20）自动发货与自助查单。`}
         </p>
         {displayDesc ? <p>{displayDesc.slice(0, 1200)}</p> : null}

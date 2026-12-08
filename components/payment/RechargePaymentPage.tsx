@@ -534,12 +534,6 @@ export function RechargePaymentPage({
                       {`¥${recharge.requestedCnyAmount ?? recharge.requestedAmount} CNY`}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-slate-500">锁定汇率</span>
-                    <span data-no-currency-convert="true" className="font-semibold text-slate-700">
-                      {recharge.lockedSettlementRate ? `1 USDT = ${recharge.lockedSettlementRate} CNY` : "—"}
-                    </span>
-                  </div>
                   <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
                     <span className="text-slate-500">当前网络</span>
                     <span

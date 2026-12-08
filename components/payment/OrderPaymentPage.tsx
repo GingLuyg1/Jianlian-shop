@@ -52,8 +52,6 @@ import {
   LocalPaymentQr,
 } from "@/components/payment/PaymentQrWidgets";
 import { Bep20PaymentPanel } from "@/components/payment/Bep20PaymentPanel";
-import { formatCnyAsUsd } from "@/lib/i18n/storefront-currency";
-import { useStorefrontLocale, useStorefrontUsdtRate } from "@/lib/i18n/storefront-translator";
 import { useOrderPayment } from "@/hooks/payment/useOrderPayment";
 
 function GuideTileIcon({ icon }: { icon: OrderSuccessGuideTile["icon"] }) {
@@ -110,8 +108,6 @@ function getFiatChannelVisual(code: string) {
 }
 
 export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
-  const { locale: storefrontLocale } = useStorefrontLocale();
-  const usdtRateMeta = useStorefrontUsdtRate();
   const {
     order,
     channels,
@@ -306,7 +302,7 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                 <p className="text-xs text-slate-500">
                   {isTrc20Order
                     ? "支持链上自动扫描入账 · 无需手动填写 TxHash"
-                    : "锁定汇率与精确尾数 · 链上确认后自动发货"}
+                    : "精确尾数自动匹配 · 链上确认后自动发货"}
                 </p>
               </div>
             </div>
@@ -451,7 +447,7 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                       超额付款已自动折算入账
                     </div>
                     <p className="mt-1 text-emerald-800">
-                      链上超额到账 <strong>{bep20Session.overpaymentCredit.overpaidUsdt} USDT</strong>，已按锁定汇率折算为{" "}
+                      链上超额到账 <strong>{bep20Session.overpaymentCredit.overpaidUsdt} USDT</strong>，已折算为{" "}
                       <strong>¥{bep20Session.overpaymentCredit.creditedCny}</strong> 站内余额。
                     </p>
                     <div className="mt-1 text-[11px] text-emerald-700">
@@ -775,14 +771,6 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                     <span className="text-slate-500">订单金额</span>
                     <span className="font-semibold text-slate-900">{formatMoney(order.total_amount, order.currency)}</span>
                   </div>
-                  {bep20Session?.exchangeRate ? (
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-slate-500">锁定汇率</span>
-                      <span data-no-currency-convert="true" className="font-semibold text-slate-700">
-                        1 USDT = {bep20Session.exchangeRate} CNY
-                      </span>
-                    </div>
-                  ) : null}
                   <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
                     <span className="text-slate-500">当前网络</span>
                     <span
@@ -907,11 +895,6 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                 >
                   {formatMoney(session?.payableAmount ?? order.total_amount, session?.currency ?? order.currency)}
                 </div>
-                {storefrontLocale === "en" && (session?.currency ?? order.currency) !== "USDT" ? (
-                  <span data-no-currency-convert="true" className="mt-1 text-[11px] font-medium text-slate-500">
-                    ≈ {formatCnyAsUsd(Number(session?.payableAmount ?? order.total_amount ?? 0), usdtRateMeta.rate, { unit: "usd" })} · Settled in CNY
-                  </span>
-                ) : null}
               </div>
 
               {/* 核心支付区 */}
@@ -1125,11 +1108,6 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                     </span>
                     <span className="text-xs font-semibold text-slate-500">应付总额</span>
                   </div>
-                  {storefrontLocale === "en" && (session?.currency ?? order.currency) !== "USDT" ? (
-                    <div data-no-currency-convert="true" className="mt-1 text-[11px] font-medium text-slate-500">
-                      ≈ {formatCnyAsUsd(Number(session?.payableAmount ?? order.total_amount ?? 0), usdtRateMeta.rate, { unit: "usd" })} · Settled in CNY
-                    </div>
-                  ) : null}
                 </div>
 
                 {/* 桌面端方案 C 独立磨砂倒计时卡 */}

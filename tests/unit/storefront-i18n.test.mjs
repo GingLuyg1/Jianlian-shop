@@ -366,9 +366,7 @@ test("English USD/USDT currency conversion linked to backend daily Binance C2C r
   const publicSettingsRoute = read("app/api/settings/public/route.ts");
   assert.match(publicSettingsRoute, /resolveStorefrontUsdtRate/);
   assert.match(publicSettingsRoute, /usdt_display_rate/);
-
-  const exchangeRateRoute = read("app/api/public/exchange-rate/route.ts");
-  assert.match(exchangeRateRoute, /resolveStorefrontUsdtRate/);
+  assert.doesNotMatch(publicSettingsRoute, /usdt_rate_source/);
 
   const settingsProvider = read("components/settings/SettingsProvider.tsx");
   assert.match(settingsProvider, /setStorefrontUsdtRate/);
@@ -384,14 +382,26 @@ test("English USD/USDT currency conversion linked to backend daily Binance C2C r
 
   const seoShell = read("components/products/ProductSeoShell.tsx");
   assert.match(seoShell, /resolveStorefrontUsdtRate/);
+  assert.doesNotMatch(seoShell, /Binance C2C|formatStorefrontRateDisplay/);
+
+  // Privacy contract: NEVER display internal exchange rate to customers anywhere on storefront
+  const localeToggle = read("components/i18n/StorefrontLocaleToggle.tsx");
+  assert.doesNotMatch(localeToggle, /formatStorefrontRateDisplay|useStorefrontUsdtRate|EN · \$/);
 
   const checkoutPanel = read("components/checkout/CheckoutPurchasePanel.tsx");
-  assert.match(checkoutPanel, /checkout-en-usdt-rate-banner/);
-  assert.match(checkoutPanel, /data-no-currency-convert="true"/);
+  assert.doesNotMatch(checkoutPanel, /checkout-en-usdt-rate-banner|Binance C2C|formatStorefrontRateDisplay/);
 
   const rechargeContent = read("components/account/AccountRechargeContent.tsx");
   assert.match(rechargeContent, /data-no-currency-convert="true"/);
+  assert.doesNotMatch(rechargeContent, /formatStorefrontRateDisplay|Top-up input in CNY/);
 
   const orderPayment = read("components/payment/OrderPaymentPage.tsx");
   assert.match(orderPayment, /data-no-currency-convert="true"/);
+  assert.doesNotMatch(orderPayment, /锁定汇率|1 USDT =|Settled in CNY/);
+
+  const rechargePayment = read("components/payment/RechargePaymentPage.tsx");
+  assert.doesNotMatch(rechargePayment, /锁定汇率|1 USDT =/);
+
+  const underpaymentNotice = read("components/account/orders/Bep20UnderpaymentWalletCreditNotice.tsx");
+  assert.doesNotMatch(underpaymentNotice, /冻结汇率/);
 });

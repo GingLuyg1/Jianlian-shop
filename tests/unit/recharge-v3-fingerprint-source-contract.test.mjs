@@ -120,10 +120,10 @@ test("recharge creation enters an isolated payment recharge mode", () => {
     "creditedCnyAmount",
     "paymentAddress",
     "paymentTokenContract",
-    "lockedSettlementRate",
     "expiresAt",
     "status",
   ]) assert.match(rechargeMode, new RegExp(`\\b${field}\\b`));
+  assert.doesNotMatch(rechargePage, /锁定汇率|1 USDT =/);
 
   assert.match(rechargeMode, /document\.hidden \? 30000 : elapsed < 120000 \? 4000 : 10000/);
   assert.match(rechargeMode, /RECHARGE_TERMINAL_STATUSES\.has/);

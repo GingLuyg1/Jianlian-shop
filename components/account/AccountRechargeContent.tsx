@@ -56,11 +56,6 @@ import { usePaymentCardTilt } from "@/hooks/use-payment-card-tilt";
 import { createSafeUuid, safeSessionStorageGet, safeSessionStorageSet } from "@/lib/browser/safe-storage";
 import { fetchWithTimeout } from "@/lib/network/fetch-with-timeout";
 import { formatPromptMessageLines } from "@/lib/ui/format-prompt-lines.mjs";
-import {
-  formatCnyAsUsd,
-  formatStorefrontRateDisplay,
-} from "@/lib/i18n/storefront-currency";
-import { useStorefrontLocale, useStorefrontUsdtRate } from "@/lib/i18n/storefront-translator";
 import type { ClientPaymentLimitProfile } from "@/components/checkout/CheckoutDialogs";
 
 type RechargeRiskDialogState = {
@@ -107,8 +102,6 @@ const CHANNEL_PRESENTATION = [
 export default function AccountRechargeContent() {
   const channelTilt = usePaymentCardTilt();
   const { isMobile } = useMobileStorefront();
-  const { locale: storefrontLocale } = useStorefrontLocale();
-  const usdtRateMeta = useStorefrontUsdtRate();
   const router = useRouter();
   const recordIdentity = useAccountRecordIdentity();
   const [paymentChannels, setPaymentChannels] = useState<PaymentChannel[]>(() => peekPublicRechargeChannels() ?? []);
@@ -649,21 +642,6 @@ export default function AccountRechargeContent() {
                     </span>
                   ) : null}
                 </div>
-                {storefrontLocale === "en" && (isUsdtCnyRecharge || selectedChannel?.currency === "CNY") ? (
-                  <div
-                    data-no-currency-convert="true"
-                    className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500"
-                  >
-                    <span>
-                      {Number(amountText) > 0
-                        ? `≈ ${formatCnyAsUsd(Number(amountText), usdtRateMeta.rate, { unit: "usd" })} (Top-up input in CNY)`
-                        : "Enter top-up amount in CNY (wallet credit)"}
-                    </span>
-                    <span className="font-mono font-medium text-orange-700">
-                      {formatStorefrontRateDisplay(usdtRateMeta.rate)}
-                    </span>
-                  </div>
-                ) : null}
                 {(isUsdtCnyRecharge ? requestedCnyAmount !== null : legacyChannelAmount > 0) && !reachesMin ? (
                   <p className="mt-2 text-xs text-red-500">
                     {isUsdtCnyRecharge ? `当前渠道最低充值金额需折合不少于 ${selectedChannel?.minimumAmount ?? 1} USDT。` : <>当前方式最低充值金额为 {selectedChannel ? formatPaymentAmount(selectedChannel.minimumAmount, selectedChannel.currency) : "—"}。</>}

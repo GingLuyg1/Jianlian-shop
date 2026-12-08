@@ -18,7 +18,6 @@ export async function GET() {
             ? {
                 usdt_display_rate: rateInfo.rate,
                 usdt_rate_effective_date: rateInfo.effectiveDate,
-                usdt_rate_source: rateInfo.source,
               }
             : {}),
         },
@@ -55,7 +54,6 @@ export async function GET() {
           ? {
               usdt_display_rate: rateInfo.rate,
               usdt_rate_effective_date: rateInfo.effectiveDate,
-              usdt_rate_source: rateInfo.source,
             }
           : {}),
       },
