@@ -17,6 +17,8 @@ export async function loadActualLocalDeliveryEntry(root) {
     'const fulfillDidipifaOrderWithSupabase = async () => ({ handled: 0, fulfilled: 0, failed: 0, uncertain: 0, needsInput: 0 });');
   router = router.replace('import { fulfillXingxuanOrderWithSupabase } from "../xingxuan/fulfillment";',
     'const fulfillXingxuanOrderWithSupabase = async () => ({ handled: 0, fulfilled: 0, failed: 0, uncertain: 0, needsInput: 0 });');
+  router = router.replace('import { fulfillFivemailOrderWithSupabase } from "../fivemail/fulfillment";',
+    'const fulfillFivemailOrderWithSupabase = async () => ({ handled: 0, fulfilled: 0, failed: 0, uncertain: 0, needsInput: 0 });');
   router = router.replace('import { fulfillBitrefillLiveOrderWithSupabase } from "../bitrefill/live-fulfillment";',
     'const fulfillBitrefillLiveOrderWithSupabase = async () => ({ handled: 0, fulfilled: 0, failed: 0, uncertain: 0, needsInput: 0 });');
   router = router.replace('import { fulfillDajuOrderWithSupabase } from "../daju/fulfillment";',
