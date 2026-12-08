@@ -240,6 +240,7 @@ export const DYNAMIC_EN_PATTERNS: ReadonlyArray<DynamicPatternRule> = [
 
   // Countdown, OTP & confirmations
   { pattern: /^剩余\s*(\d+)\s*分\s*(\d+)\s*秒$/, replace: (m) => `${m[1]}m ${m[2]}s left` },
+  { pattern: /^(\d+)\s*分\s*(\d+)\s*秒$/, replace: (m) => `${m[1]}m ${m[2]}s` },
   { pattern: /^(\d+)\s*s\s*后重发$/, replace: (m) => `Resend in ${m[1]}s` },
   { pattern: /^(\d+)\s*秒后重发$/, replace: (m) => `Resend in ${m[1]}s` },
   { pattern: /^(\d+)\s*秒后可重新发送。?$/, replace: (m) => `You can resend in ${m[1]}s.` },
@@ -388,6 +389,35 @@ export const DYNAMIC_EN_PATTERNS: ReadonlyArray<DynamicPatternRule> = [
   {
     pattern: /^累计\s*¥([\d.,]+)$/,
     replace: (m) => `Total ¥${m[1]}`,
+  },
+  // Overpayment, auto-refund, fiat recharge & API OTP item labels
+  {
+    pattern: /^超额\s*([\d.]+)\s*USDT，已入账\s*¥([\d.,]+)$/,
+    replace: (m) => `Overpaid ${m[1]} USDT — credited ¥${m[2]} to balance`,
+  },
+  {
+    pattern: /^已自动全额退回站内余额\s*¥([\d.,]+)$/,
+    replace: (m) => `Auto-refunded ¥${m[1]} to balance`,
+  },
+  {
+    pattern: /^上游当前暂时缺货，实付金额\s*¥([\d.,]+)\s*已自动全额退回您的站内余额，可直接换购其他商品。$/,
+    replace: (m) => `Upstream is temporarily out of stock. ¥${m[1]} has been auto-refunded to your balance for other items.`,
+  },
+  {
+    pattern: /^(.+?)\s*·\s*API\s*接码邮箱$/,
+    replace: (m, tr) => `${tr(m[1])} · API OTP Mailbox`,
+  },
+  {
+    pattern: /^预计扫码实付（充值入账\s*¥([\d.,]+)）$/,
+    replace: (m) => `Est. Scan Total (Top-Up ¥${m[1]})`,
+  },
+  {
+    pattern: /^含渠道手续费\s*([\d.]+%)\s*·\s*实际以扫码页为准$/,
+    replace: (m) => `Includes ${m[1]} gateway fee · Subject to cashier page`,
+  },
+  {
+    pattern: /^（含渠道费率\s*([\d.]+%)）$/,
+    replace: (m) => `(incl. ${m[1]} fee)`,
   },
 
   // Generic copy / copied labels

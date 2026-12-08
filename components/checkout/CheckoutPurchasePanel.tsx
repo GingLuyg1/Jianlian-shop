@@ -226,7 +226,7 @@ export function CheckoutPurchasePanel({
               </div>
               {appliedCoupon ? (
                 <p className="mt-1 text-[11px] font-medium text-emerald-700">
-                  已使用 {appliedCoupon.name}，立减 ¥{appliedCoupon.appliedDiscount.toFixed(2)}（原价 ¥{orderAmount.toFixed(2)} → 实付 ¥{appliedCoupon.finalAmount.toFixed(2)}）
+                  {`已使用 ${appliedCoupon.name}，立减 ¥${appliedCoupon.appliedDiscount.toFixed(2)}（原价 ¥${orderAmount.toFixed(2)} → 实付 ¥${appliedCoupon.finalAmount.toFixed(2)}）`}
                 </p>
               ) : couponError ? (
                 <p className="mt-1 text-[11px] text-red-600">{couponError}</p>

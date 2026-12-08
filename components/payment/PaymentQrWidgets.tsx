@@ -388,12 +388,12 @@ export function LiuhaoyiRechargePaymentPanel({
 
           {/* 移动端方案 B 居中金额焦点头 */}
           <div className="flex flex-col items-center text-center lg:hidden">
-            <span className="text-xs text-slate-500">预计扫码实付（充值入账 ¥{principalText}）</span>
+            <span className="text-xs text-slate-500">{`预计扫码实付（充值入账 ¥${principalText}）`}</span>
             <div className="mt-1 text-3xl font-black tracking-tight tabular-nums text-slate-900">
-              ¥{estimatedCustomerTotal}
+              {`¥${estimatedCustomerTotal}`}
             </div>
             <div className="mt-1.5 rounded-full border border-orange-100/90 bg-white/75 px-3 py-0.5 text-[11px] text-slate-500">
-              含渠道手续费 {visual.feePct} · 实际以扫码页为准
+              {`含渠道手续费 ${visual.feePct} · 实际以扫码页为准`}
             </div>
           </div>
 
@@ -456,12 +456,13 @@ export function LiuhaoyiRechargePaymentPanel({
               <div className="text-[11px] font-bold tracking-wider text-[#9a3412]">充值凭证摘要</div>
               <div className="mt-2 flex items-baseline gap-2">
                 <span className="text-3xl font-black tracking-tight tabular-nums text-slate-900">
-                  ¥{principalText}
+                  {`¥${principalText}`}
                 </span>
                 <span className="text-xs font-semibold text-slate-500">预计到账本金</span>
               </div>
               <div className="mt-1.5 text-xs text-[#9a3412]/90">
-                预计扫码实付 <strong className="font-bold tabular-nums">¥{estimatedCustomerTotal}</strong>（含渠道费率 {visual.feePct}）
+                预计扫码实付 <strong className="font-bold tabular-nums">{`¥${estimatedCustomerTotal}`}</strong>
+                {`（含渠道费率 ${visual.feePct}）`}
               </div>
             </div>
 
@@ -658,7 +659,7 @@ export function Bep20PaymentNoticeCard({ isTrc20 = false }: { isTrc20?: boolean 
           </li>
           <li>请保证收款地址实际到账金额与页面应付金额完全一致。</li>
           <li>交易所或钱包可能收取提现费、网络费，相关手续费需由付款方另行承担，不能从应付金额中扣除。</li>
-          <li>订单创建时会锁定本单汇率、应付 USDT 和付款期限，请在有效期内完成转账。</li>
+          <li>订单创建时会锁定本单应付 USDT 和付款期限，请在有效期内完成转账。</li>
           <li>
             {isTrc20
               ? "TRC20 转账上链确认后系统将自动识别并秒级发卡，无需手动填写 TxHash。"

@@ -788,4 +788,8 @@ export const ACCOUNT_PROMO_EN_MAP: Record<string, string> = {
     "Describe the product, network setup, and exact issue. Warranty scope follows the product page.",
   "附上请求时间、接口路径及返回报错报文。": "Include timestamp, API endpoint, and error payload.",
   "⚠️ 请勿提交账号密码、私钥等敏感凭据。": "⚠️ Never share passwords, private keys, or sensitive secrets.",
+  "消息正在发送中，请稍候片刻再操作": "Message is sending — please wait a moment",
+  "截图不能超过 10MB": "Screenshot cannot exceed 10MB",
+  "（补充附件截图）": "(Attached screenshot)",
+  "（补充文件附件）": "(Attached file)",
 };

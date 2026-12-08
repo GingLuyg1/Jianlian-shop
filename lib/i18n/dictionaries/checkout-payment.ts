@@ -444,4 +444,19 @@ export const CHECKOUT_PAYMENT_EN_MAP: Record<string, string> = {
     "Your support message with Order No. is ready — copy and send it to Live Support for priority processing:",
   "💡 订单记录与交付内容随时可在「订单查询」回看；如遇售后请直接携带订单编号联系在线客服。":
     "💡 Review orders and deliveries anytime in Order Lookup; include your Order No. for support.",
+  "请在倒计时结束前完成链上转账": "Complete on-chain transfer before countdown ends",
+  "精确尾数自动匹配 · 链上确认后自动发货": "Exact decimal matching · Auto-delivered after confirmation",
+  "订单创建时会锁定本单应付 USDT 和付款期限，请在有效期内完成转账。":
+    "The USDT amount and expiry window are locked upon order creation. Please transfer within the timer.",
+  "实际到账金额已折算转入站内余额，原商品订单已取消，不会继续履约或交付。":
+    "The received amount has been credited to your balance. The original order was cancelled and will not be fulfilled.",
+  "超额到账已转入站内余额": "Overpayment Credited to Balance",
+  "上游暂时缺货 · 已自动退回余额": "Upstream Out of Stock · Auto-Refunded to Balance",
+  "本单对应上游通道当前暂时缺货，系统未扣减任何费用并已秒退至您的站内余额，不会重复自动补发；您可直接前往接码专区选购其他有货项目。":
+    "This upstream channel is temporarily out of stock. The full amount has been refunded instantly to your balance with no fees; you can pick another available service in API OTP.",
+  "部分通道库存不足：未出号差价": "Partial stockout: unfulfilled difference",
+  "已自动退回您的站内余额，下方为已成功出号的邮箱内容。":
+    "has been refunded automatically to your balance. Delivered mailboxes are shown below.",
+  "接码工作台": "OTP Workbench",
+  "专属上手指南": "Quick-Start Guide",
 };

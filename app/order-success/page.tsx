@@ -484,7 +484,7 @@ function OrderSuccessPageContent() {
                   <div className="space-y-2.5 rounded-2xl border border-amber-200/90 bg-amber-50/85 p-4 text-xs leading-5 text-amber-950 shadow-xs backdrop-blur-md">
                     <div className="flex items-center gap-2 text-sm font-extrabold text-amber-950">
                       <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
-                      <span>已自动全额退回站内余额 {formatMoney(refundedAmount > 0 ? refundedAmount : order.total_amount)}</span>
+                      <span>{`已自动全额退回站内余额 ${formatMoney(refundedAmount > 0 ? refundedAmount : order.total_amount)}`}</span>
                     </div>
                     <p className="text-amber-900/90">
                       本单对应上游通道当前暂时缺货，系统未扣减任何费用并已秒退至您的站内余额，不会重复自动补发；您可直接前往接码专区选购其他有货项目。

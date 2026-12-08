@@ -667,7 +667,7 @@ export default function AccountRechargeContent() {
                       setAmountLimitDialogOpen(true);
                     }}
                   >
-                    <span className="block">当前单笔充值金额上限为 ¥{effectiveSingleLimitCny}（不含手续费）</span>
+                    <span className="block">{`当前单笔充值金额上限为 ¥${effectiveSingleLimitCny}（不含手续费）`}</span>
                     <span className="block">请拆笔充值、联系客服提额或切换 USDT 渠道</span>
                   </button>
                 ) : null}
@@ -750,7 +750,7 @@ export default function AccountRechargeContent() {
                 当前账户等级：{rechargeRiskDialog?.tierLabel ?? paymentLimitProfile?.tierLabel}
               </span>
               <span className="rounded-full bg-white px-2 py-0.5 font-semibold text-amber-800 ring-1 ring-amber-200/80">
-                单笔法币上限 ¥{rechargeRiskDialog?.limitCny ?? effectiveSingleLimitCny}
+                {`单笔法币上限 ¥${rechargeRiskDialog?.limitCny ?? effectiveSingleLimitCny}`}
               </span>
             </div>
           ) : null}
@@ -809,7 +809,7 @@ export default function AccountRechargeContent() {
                     setAmountLimitDialogOpen(false);
                   }}
                 >
-                  改为上限 ¥{effectiveSingleLimitCny}
+                  {`改为上限 ¥${effectiveSingleLimitCny}`}
                 </Button>
               ) : null}
               <Button variant="ghost" size="sm" onClick={() => setAmountLimitDialogOpen(false)}>取消</Button>

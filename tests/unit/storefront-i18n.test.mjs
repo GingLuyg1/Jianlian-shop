@@ -404,4 +404,37 @@ test("English USD/USDT currency conversion linked to backend daily Binance C2C r
 
   const underpaymentNotice = read("components/account/orders/Bep20UnderpaymentWalletCreditNotice.tsx");
   assert.doesNotMatch(underpaymentNotice, /冻结汇率/);
+
+  const paymentCountdown = read("components/payment/PaymentCountdown.tsx");
+  assert.doesNotMatch(paymentCountdown, /汇率已锁定/);
+
+  const qrWidgets = read("components/payment/PaymentQrWidgets.tsx");
+  assert.doesNotMatch(qrWidgets, /锁定本单汇率/);
+
+  // New auto-refund, ticket optimistic UI, countdown & overpayment EN translations + USD conversion
+  assert.equal(translateSample("14 分 59 秒"), "14m 59s");
+  assert.equal(
+    convertCnyTextToUsd(translateSample("超额 1.5 USDT，已入账 ¥10.05"), rate),
+    "Overpaid 1.5 USDT — credited $1.50 to balance"
+  );
+  assert.equal(
+    convertCnyTextToUsd(translateSample("已自动全额退回站内余额 ¥3.40"), rate),
+    "Auto-refunded $0.51 to balance"
+  );
+  assert.equal(
+    convertCnyTextToUsd(
+      translateSample("上游当前暂时缺货，实付金额 ¥3.40 已自动全额退回您的站内余额，可直接换购其他商品。"),
+      rate
+    ),
+    "Upstream is temporarily out of stock. $0.51 has been auto-refunded to your balance for other items."
+  );
+  assert.equal(
+    translateSample("上游暂时缺货 · 已自动退回余额"),
+    "Upstream Out of Stock · Auto-Refunded to Balance"
+  );
+  assert.equal(
+    translateSample("消息正在发送中，请稍候片刻再操作"),
+    "Message is sending — please wait a moment"
+  );
+  assert.equal(translateSample("截图不能超过 10MB"), "Screenshot cannot exceed 10MB");
 });

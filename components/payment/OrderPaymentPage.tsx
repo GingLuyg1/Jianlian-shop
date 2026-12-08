@@ -448,7 +448,7 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                     </div>
                     <p className="mt-1 text-emerald-800">
                       链上超额到账 <strong>{bep20Session.overpaymentCredit.overpaidUsdt} USDT</strong>，已折算为{" "}
-                      <strong>¥{bep20Session.overpaymentCredit.creditedCny}</strong> 站内余额。
+                      <strong>{`¥${bep20Session.overpaymentCredit.creditedCny}`}</strong> 站内余额。
                     </p>
                     <div className="mt-1 text-[11px] text-emerald-700">
                       入账时间：{formatDate(bep20Session.overpaymentCredit.processedAt)}

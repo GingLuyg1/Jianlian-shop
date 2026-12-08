@@ -203,7 +203,7 @@ export function CheckoutDialogs({
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-amber-50/70 px-3.5 py-2.5 text-xs">
               <span className="font-medium text-amber-900">当前账户风控等级：{effectiveTierLabel}</span>
               <span className="rounded-full bg-white px-2 py-0.5 font-semibold text-amber-800 ring-1 ring-amber-200/80">
-                单笔法币上限 ¥{effectiveLimit}
+                {`单笔法币上限 ¥${effectiveLimit}`}
               </span>
             </div>
           ) : null}

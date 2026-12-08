@@ -18,7 +18,7 @@ function calcSecondsLeft(expiresAt?: string | null): number {
 export function UsdtCountdownProgressBar({
   expiresAt,
   totalSeconds = 15 * 60,
-  label = "请在倒计时结束前完成链上转账（汇率已锁定）",
+  label = "请在倒计时结束前完成链上转账",
   className,
 }: {
   expiresAt?: string | null;
@@ -102,8 +102,7 @@ export function PaymentRemainingText({
 
   return (
     <>
-      {prefix}
-      {Math.floor(remainingSeconds / 60)} 分 {remainingSeconds % 60} 秒
+      {`${prefix}${Math.floor(remainingSeconds / 60)} 分 ${remainingSeconds % 60} 秒`}
     </>
   );
 }

@@ -349,7 +349,7 @@ export function Bep20OrderPaymentSummary({
         <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 leading-6 text-emerald-900">
           <div className="font-medium">超额到账已转入站内余额</div>
           <div>
-            超额 {session.overpaymentCredit.overpaidUsdt} USDT，已入账 ¥{session.overpaymentCredit.creditedCny}
+            {`超额 ${session.overpaymentCredit.overpaidUsdt} USDT，已入账 ¥${session.overpaymentCredit.creditedCny}`}
           </div>
         </div>
       ) : null}
