@@ -134,6 +134,7 @@ export function harness({ data = fixture(), backend, beforeReserve = async () =>
   });
   const service=loadTs("lib/payments/payment-session-service.ts", {
     "@/lib/payments/payment-errors":{getSafeErrorMessage:(e,f)=>e?.message??f},
+    "@/lib/email/order-delivery-email":{sendOrderDeliveryEmail:async()=>({sent:false,skipped:true})},
     "@/lib/payments/manual-channel-readiness.mjs":readiness,
     "@/lib/payments/payment-expiry.mjs":expiry,
     "@/lib/payments/provider-contracts.mjs":contracts,
