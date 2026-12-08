@@ -37,6 +37,15 @@ import { accountRecordPreload } from "@/lib/account/record-preload";
 import { useAccountRecordIdentity } from "@/hooks/use-account-record-identity";
 
 const PAGE_SIZE = 10;
+const MEMBER_ORDER_SEARCH_DEBOUNCE_MS = 280;
+const MEMBER_ORDER_CACHE_TTL_MS = 20_000;
+const MEMBER_ORDER_CACHE_MAX_ENTRIES = 40;
+
+type MemberOrderCacheEntry = {
+  orders: OrderRecord[];
+  count: number;
+  savedAt: number;
+};
 
 type GuestLookupDelivery = {
   id: string;
@@ -138,6 +147,12 @@ function MyOrdersContent() {
   const [storedCount, setCount] = useState(0);
   const [loadedEpoch, setLoadedEpoch] = useState(identity.epoch);
   const [page, setPage] = useState(1);
+  const [draftSearch, setDraftSearch] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
+  const appliedSearchRef = useRef("");
+  const searchComposingRef = useRef(false);
+  const searchDebounceRef = useRef<number | null>(null);
+  const orderPageCacheRef = useRef<Map<string, MemberOrderCacheEntry>>(new Map());
   const [queryOpen, setQueryOpen] = useState(false);
   const [guestInitialEmail, setGuestInitialEmail] = useState("");
   const [guestInitialOrders, setGuestInitialOrders] = useState<GuestLookupOrder[] | null>(null);
@@ -260,15 +275,50 @@ function MyOrdersContent() {
     await runTokenLookup(tokenOrderNoInput, tokenInput, isSignedInMember);
   }
 
-  const listRequest = useRef<{ page: number; epoch: number; controller: AbortController; promise?: Promise<void> } | null>(null);
+  const listRequest = useRef<{ page: number; search: string; epoch: number; controller: AbortController; promise?: Promise<void> } | null>(null);
   const ownerMatches = loadedEpoch === identity.epoch;
   const count = ownerMatches ? storedCount : 0;
   const loading = isSignedInMember ? (requestLoading || !ownerMatches) : !authReady;
 
+  const scheduleMemberSearchCommit = useCallback((rawValue: string, immediate = false) => {
+    if (searchDebounceRef.current !== null) {
+      window.clearTimeout(searchDebounceRef.current);
+      searchDebounceRef.current = null;
+    }
+    const commit = () => {
+      const next = rawValue.trim();
+      if (appliedSearchRef.current !== next) {
+        appliedSearchRef.current = next;
+        setAppliedSearch(next);
+        setPage(1);
+      }
+    };
+    if (immediate) {
+      commit();
+      return;
+    }
+    searchDebounceRef.current = window.setTimeout(commit, MEMBER_ORDER_SEARCH_DEBOUNCE_MS);
+  }, []);
+
   useEffect(() => {
+    if (searchComposingRef.current) return;
+    scheduleMemberSearchCommit(draftSearch, draftSearch === "");
+    return () => {
+      if (searchDebounceRef.current !== null) {
+        window.clearTimeout(searchDebounceRef.current);
+        searchDebounceRef.current = null;
+      }
+    };
+  }, [draftSearch, scheduleMemberSearchCommit]);
+
+  useEffect(() => {
+    orderPageCacheRef.current.clear();
     setSelectedOrder(null);
     setSelectedGuestOrder(null);
     setQueryOpen(false);
+    setDraftSearch("");
+    appliedSearchRef.current = "";
+    setAppliedSearch("");
     setPage(1);
   }, [identity.epoch]);
 
@@ -298,10 +348,45 @@ function MyOrdersContent() {
       setLoadedEpoch(identity.epoch);
       return Promise.resolve();
     }
+    const normalizedSearch = appliedSearch.trim();
+    const cacheKey = `${identity.epoch}::${page}::${normalizedSearch.toLowerCase()}`;
+    if (force) {
+      orderPageCacheRef.current.clear();
+    } else {
+      const cached = orderPageCacheRef.current.get(cacheKey);
+      if (cached && Date.now() - cached.savedAt < MEMBER_ORDER_CACHE_TTL_MS) {
+        // Refresh LRU recency
+        orderPageCacheRef.current.delete(cacheKey);
+        orderPageCacheRef.current.set(cacheKey, cached);
+        listRequest.current?.controller.abort();
+        listRequest.current = null;
+        setOrders(cached.orders);
+        setCount(cached.count);
+        setLoadedEpoch(identity.epoch);
+        setError("");
+        setLoading(false);
+        return Promise.resolve();
+      }
+    }
+
     const prior = listRequest.current;
-    if (!force && prior?.page === page && prior.epoch === identity.epoch && !prior.controller.signal.aborted) return prior.promise;
+    if (
+      !force &&
+      prior?.page === page &&
+      prior.search === normalizedSearch &&
+      prior.epoch === identity.epoch &&
+      !prior.controller.signal.aborted
+    ) {
+      return prior.promise;
+    }
     prior?.controller.abort();
-    const request = { page, epoch: identity.epoch, controller: new AbortController(), promise: undefined as Promise<void> | undefined };
+    const request = {
+      page,
+      search: normalizedSearch,
+      epoch: identity.epoch,
+      controller: new AbortController(),
+      promise: undefined as Promise<void> | undefined,
+    };
     const epoch = request.epoch;
     listRequest.current = request;
     const isCurrent = () => listRequest.current === request && !request.controller.signal.aborted && accountRecordPreload.getSnapshot().epoch === epoch;
@@ -314,6 +399,9 @@ function MyOrdersContent() {
         page: String(page),
         pageSize: String(PAGE_SIZE),
       });
+      if (normalizedSearch) {
+        params.set("search", normalizedSearch);
+      }
       const response = await fetch(`/api/orders?${params.toString()}`, { cache: "no-store", signal: request.controller.signal });
       const result = (await response.json().catch(() => null)) as {
         orders?: OrderRecord[];
@@ -333,18 +421,31 @@ function MyOrdersContent() {
         throw new Error(result?.error ?? "订单读取失败");
       }
 
-      setOrders(result?.orders ?? []);
-      setCount(Number(result?.count ?? 0));
+      const nextOrders = result?.orders ?? [];
+      const nextCount = Number(result?.count ?? 0);
+      orderPageCacheRef.current.delete(cacheKey);
+      orderPageCacheRef.current.set(cacheKey, {
+        orders: nextOrders,
+        count: nextCount,
+        savedAt: Date.now(),
+      });
+      while (orderPageCacheRef.current.size > MEMBER_ORDER_CACHE_MAX_ENTRIES) {
+        orderPageCacheRef.current.delete(orderPageCacheRef.current.keys().next().value!);
+      }
+
+      setOrders(nextOrders);
+      setCount(nextCount);
       setLoadedEpoch(epoch);
-      accountRecordPreload.rememberOrderProductNames(result?.orders ?? []);
+      accountRecordPreload.rememberOrderProductNames(nextOrders);
     } catch (loadError) {
+      if ((loadError as { name?: string })?.name === "AbortError") return;
       if (isCurrent()) { setOrders([]); setCount(0); setLoadedEpoch(epoch); setError(getOrderErrorMessage(loadError, "订单读取失败")); }
     } finally {
       if (isCurrent()) { setLoading(false); listRequest.current = null; }
     }
     })();
     return request.promise;
-  }, [page, isSignedInMember, identity.epoch]);
+  }, [page, appliedSearch, isSignedInMember, identity.epoch]);
 
   useEffect(() => {
     if (!authReady) return;
@@ -521,12 +622,56 @@ function MyOrdersContent() {
                 </p>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                 {isSignedInMember ? (
-                  <Button variant="outline" size="sm" className={cn(glass.button, "rounded-xl")} onClick={() => setQueryOpen(true)}>
-                    <Search className="mr-2 h-4 w-4" />
-                    邮箱订单查询
-                  </Button>
+                  <>
+                    <div className="relative w-full sm:w-64 md:w-72">
+                      <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-3.5 w-3.5 -translate-y-1/2 text-[#7d6355]" />
+                      <Input
+                        type="search"
+                        data-testid="member-orders-live-search"
+                        value={draftSearch}
+                        onChange={(event) => setDraftSearch(event.target.value)}
+                        onCompositionStart={() => {
+                          searchComposingRef.current = true;
+                        }}
+                        onCompositionEnd={(event) => {
+                          searchComposingRef.current = false;
+                          scheduleMemberSearchCommit(event.currentTarget.value);
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === "Escape" && draftSearch) {
+                            event.preventDefault();
+                            setDraftSearch("");
+                            scheduleMemberSearchCommit("", true);
+                          } else if (event.key === "Enter" && !searchComposingRef.current) {
+                            event.preventDefault();
+                            scheduleMemberSearchCommit(draftSearch, true);
+                          }
+                        }}
+                        placeholder="搜索订单号、商品名称或规格..."
+                        aria-label="实时搜索订单"
+                        className="h-9 rounded-xl border-[#ead9cc] bg-[#fffaf6]/95 pl-8 pr-8 text-xs text-[#5d4a3f] placeholder:text-[#8a6f60] focus-visible:ring-primary/25 sm:text-[13px]"
+                      />
+                      {draftSearch ? (
+                        <button
+                          type="button"
+                          aria-label="清空订单搜索关键词"
+                          onClick={() => {
+                            setDraftSearch("");
+                            scheduleMemberSearchCommit("", true);
+                          }}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-[#9a7d6c] transition hover:bg-orange-100/70 hover:text-[#c85e22]"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      ) : null}
+                    </div>
+                    <Button variant="outline" size="sm" className={cn(glass.button, "h-9 rounded-xl")} onClick={() => setQueryOpen(true)}>
+                      <Mail className="mr-1.5 h-3.5 w-3.5" />
+                      邮箱订单查询
+                    </Button>
+                  </>
                 ) : (
                   <>
                     <Button variant="outline" size="sm" className={cn(glass.button, "rounded-xl")} asChild>
@@ -1005,14 +1150,31 @@ function MyOrdersContent() {
                   <div className={cn(glass.icon, "mx-auto h-14 w-14")}>
                     <ClipboardList className="h-6 w-6" />
                   </div>
-                  <h2 className="mt-4 text-xl font-semibold">暂无订单</h2>
+                  <h2 className="mt-4 text-xl font-semibold">
+                    {appliedSearch ? "未找到匹配订单" : "暂无订单"}
+                  </h2>
                   <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                    当前账号暂无订单记录，也可以点击「按邮箱查单」查询游客下单记录。
+                    {appliedSearch
+                      ? `没有找到包含「${appliedSearch}」的订单，请更换关键词或清空搜索条件。`
+                      : "当前账号暂无订单记录，也可以点击「按邮箱查单」查询游客下单记录。"}
                   </p>
                   <div className="mt-4 flex justify-center gap-2">
-                    <Button variant="outline" className="rounded-xl" onClick={() => setQueryOpen(true)}>
-                      按邮箱查单
-                    </Button>
+                    {appliedSearch ? (
+                      <Button
+                        variant="outline"
+                        className="rounded-xl"
+                        onClick={() => {
+                          setDraftSearch("");
+                          scheduleMemberSearchCommit("", true);
+                        }}
+                      >
+                        清空搜索条件
+                      </Button>
+                    ) : (
+                      <Button variant="outline" className="rounded-xl" onClick={() => setQueryOpen(true)}>
+                        按邮箱查单
+                      </Button>
+                    )}
                     <Button asChild className="rounded-xl">
                       <Link href="/">返回商城</Link>
                     </Button>

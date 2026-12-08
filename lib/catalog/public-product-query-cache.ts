@@ -44,7 +44,26 @@ export function peekPublicProductPage(query: CatalogProductQuery, now = Date.now
   return state === "fresh" || state === "stale" ? entry?.result : undefined;
 }
 
-function refreshPublicProductPage(query: CatalogProductQuery, key: string, entry: PageEntry = { savedAt: 0 }) {
+function refreshPublicProductPage(
+  query: CatalogProductQuery,
+  key: string,
+  entry: PageEntry = { savedAt: 0 },
+  options: { signal?: AbortSignal } = {}
+) {
+  // When an abortable live-search request is issued, run it with its own AbortSignal
+  // so stale keystrokes cancel cleanly without aborting shared background prefetches.
+  if (options.signal) {
+    const abortablePromise = searchPublicCatalogProducts(query, { signal: options.signal }).then((result) => {
+      result.products.forEach((product) => rememberPublicProductPreview(product));
+      const nextEntry: PageEntry = { result, savedAt: Date.now() };
+      entries.delete(key);
+      entries.set(key, nextEntry);
+      while (entries.size > MAX_ENTRIES) entries.delete(entries.keys().next().value!);
+      return result;
+    });
+    return abortablePromise;
+  }
+
   if (entry.promise) return entry.promise;
   const promise = searchPublicCatalogProducts(query).then((result) => {
     if (entries.get(key) === entry) {
@@ -70,16 +89,26 @@ function refreshPublicProductPage(query: CatalogProductQuery, key: string, entry
   return promise;
 }
 
-export function getPublicProductPage(query: CatalogProductQuery, force = false): Promise<CatalogProductResult> {
+export function getPublicProductPage(
+  query: CatalogProductQuery,
+  force = false,
+  options: { signal?: AbortSignal } = {}
+): Promise<CatalogProductResult> {
   const key = publicProductQueryKey(query);
   const entry = entries.get(key);
   const state = cacheState(entry);
-  if (!force && state === "fresh" && entry?.result) return Promise.resolve(entry.result);
+  if (!force && state === "fresh" && entry?.result) {
+    // Refresh LRU recency on hit
+    entries.delete(key);
+    entries.set(key, entry);
+    return Promise.resolve(entry.result);
+  }
 
-  const request = refreshPublicProductPage(query, key, entry);
+  const request = refreshPublicProductPage(query, key, entry, options);
   if (force || state !== "stale" || !entry) return request;
 
   return request.catch((error: unknown) => {
+    if ((error as { name?: string })?.name === "AbortError") throw error;
     if (entries.get(key) === entry && cacheState(entry) === "stale" && entry.result) return entry.result;
     throw error;
   });

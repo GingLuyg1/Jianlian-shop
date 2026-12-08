@@ -190,6 +190,8 @@ export default function AllProductsContent() {
     initialCached ? { key: initialRenderKey, result: initialCached } : null
   );
   const appliedSearchRef = useRef("");
+  const isComposingRef = useRef(false);
+  const searchDebounceRef = useRef<number | null>(null);
   const productListFade = useDynamicScrollFade<HTMLDivElement>([loadedRenderKey, products.length, page, isMobile]);
   const scrollRef = productListFade.ref;
   const sortDropdownRef = useRef<HTMLDivElement | null>(null);
@@ -267,17 +269,36 @@ export default function AllProductsContent() {
     setRouteDocumentTitle("全部商品 · 资源中心 | Jianlian Shop");
   }, []);
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      const next = draftSearch.trim();
+  const scheduleSearchCommit = useCallback((rawValue: string, immediate = false) => {
+    if (searchDebounceRef.current !== null) {
+      window.clearTimeout(searchDebounceRef.current);
+      searchDebounceRef.current = null;
+    }
+    const commit = () => {
+      const next = rawValue.trim();
       if (appliedSearchRef.current !== next) {
         appliedSearchRef.current = next;
         setAppliedSearch(next);
         setPage(1);
       }
-    }, 240);
-    return () => window.clearTimeout(timer);
-  }, [draftSearch]);
+    };
+    if (immediate) {
+      commit();
+      return;
+    }
+    searchDebounceRef.current = window.setTimeout(commit, 260);
+  }, []);
+
+  useEffect(() => {
+    if (isComposingRef.current) return;
+    scheduleSearchCommit(draftSearch, draftSearch === "");
+    return () => {
+      if (searchDebounceRef.current !== null) {
+        window.clearTimeout(searchDebounceRef.current);
+        searchDebounceRef.current = null;
+      }
+    };
+  }, [draftSearch, scheduleSearchCommit]);
 
   const listRenderKey = `${primaryCategoryId || "all"}-${sortMode}-${inStockOnly ? "1" : "0"}-${appliedSearch}-${page}`;
   const isSwitchingView = loading && loadedRenderKey !== listRenderKey;
@@ -296,6 +317,7 @@ export default function AllProductsContent() {
     const reqId = requestIdRef.current + 1;
     requestIdRef.current = reqId;
     const currentKey = listRenderKey;
+    const controller = new AbortController();
 
     const query = {
       primaryCategoryId: primaryCategoryId || undefined,
@@ -330,9 +352,9 @@ export default function AllProductsContent() {
       setError("");
     }
 
-    void getPublicProductPage(query)
+    void getPublicProductPage(query, false, { signal: controller.signal })
       .then((result) => {
-        if (!mounted || reqId !== requestIdRef.current) return;
+        if (!mounted || controller.signal.aborted || reqId !== requestIdRef.current) return;
         if (
           lastCommittedRef.current?.key === currentKey &&
           lastCommittedRef.current?.result === result
@@ -354,7 +376,14 @@ export default function AllProductsContent() {
         lastCommittedRef.current = { key: currentKey, result };
       })
       .catch((loadError) => {
-        if (!mounted || reqId !== requestIdRef.current) return;
+        if (
+          !mounted ||
+          controller.signal.aborted ||
+          (loadError as { name?: string })?.name === "AbortError" ||
+          reqId !== requestIdRef.current
+        ) {
+          return;
+        }
         lastCommittedRef.current = null;
         setProducts([]);
         setTotal(0);
@@ -363,13 +392,14 @@ export default function AllProductsContent() {
         setError(getErrorText(loadError, "商品读取失败，请稍后重试。"));
       })
       .finally(() => {
-        if (mounted && reqId === requestIdRef.current) {
+        if (mounted && !controller.signal.aborted && reqId === requestIdRef.current) {
           setLoading(false);
         }
       });
 
     return () => {
       mounted = false;
+      controller.abort();
     };
   }, [primaryCategoryId, sortMode, inStockOnly, appliedSearch, page, retryNonce, listRenderKey]);
 
@@ -494,6 +524,23 @@ export default function AllProductsContent() {
                   <MarqueePlaceholderInput
                     value={draftSearch}
                     onChange={(event) => setDraftSearch(event.target.value)}
+                    onCompositionStart={() => {
+                      isComposingRef.current = true;
+                    }}
+                    onCompositionEnd={(event) => {
+                      isComposingRef.current = false;
+                      scheduleSearchCommit(event.currentTarget.value);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape" && draftSearch) {
+                        event.preventDefault();
+                        setDraftSearch("");
+                        scheduleSearchCommit("", true);
+                      } else if (event.key === "Enter" && !isComposingRef.current) {
+                        event.preventDefault();
+                        scheduleSearchCommit(draftSearch, true);
+                      }
+                    }}
                     placeholder={
                       selectedPrimaryCategory
                         ? `在「${formatPrimaryLabel(selectedPrimaryCategory.name)}」中搜索（支持多词空格）...`

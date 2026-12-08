@@ -37,7 +37,7 @@ export const PROMOTION_POSTERS: PromotionPosterSpec[] = [
   {
     id: "blue",
     label: "科技蓝",
-    src: "/assets/promotion/poster-blue.jpg",
+    src: "/assets/promotion/poster-blue.jpg?v=20261208",
     width: 768,
     height: 1024,
     qrSlot: { x: 0.043, y: 0.8154, w: 0.2044, h: 0.1514, paddingPct: 0.04, borderRadiusPct: 0.06 },
@@ -45,7 +45,7 @@ export const PROMOTION_POSTERS: PromotionPosterSpec[] = [
   {
     id: "bauhaus",
     label: "极简几何",
-    src: "/assets/promotion/poster-bauhaus.jpg",
+    src: "/assets/promotion/poster-bauhaus.jpg?v=20261208",
     width: 768,
     height: 1024,
     qrSlot: { x: 0.0521, y: 0.835, w: 0.1732, h: 0.1279, paddingPct: 0.04, borderRadiusPct: 0.02 },
@@ -53,7 +53,7 @@ export const PROMOTION_POSTERS: PromotionPosterSpec[] = [
   {
     id: "desk",
     label: "暖光桌面",
-    src: "/assets/promotion/poster-desk.jpg",
+    src: "/assets/promotion/poster-desk.jpg?v=20261208",
     width: 768,
     height: 1024,
     qrSlot: { x: 0.7135, y: 0.7832, w: 0.2435, h: 0.1826, paddingPct: 0.04, borderRadiusPct: 0.02 },
@@ -61,7 +61,7 @@ export const PROMOTION_POSTERS: PromotionPosterSpec[] = [
   {
     id: "green",
     label: "清新出海",
-    src: "/assets/promotion/poster-green.jpg",
+    src: "/assets/promotion/poster-green.jpg?v=20261208",
     width: 768,
     height: 1024,
     qrSlot: { x: 0.638, y: 0.7119, w: 0.2422, h: 0.167, paddingPct: 0.05, borderRadiusPct: 0.04 },
