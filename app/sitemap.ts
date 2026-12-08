@@ -19,6 +19,8 @@ const staticRoutes: Array<{
   { path: "/products/gift-cards", enPath: "/en/products/gift-cards", changeFrequency: "daily", priority: 0.85 },
   { path: "/products/sim-cards", enPath: "/en/products/sim-cards", changeFrequency: "weekly", priority: 0.8 },
   { path: "/products/account-recharge", enPath: "/en/products/account-recharge", changeFrequency: "weekly", priority: 0.75 },
+  { path: "/api-otp", enPath: "/en/api-otp", changeFrequency: "daily", priority: 0.85 },
+  { path: "/api-docs", enPath: "/en/api-docs", changeFrequency: "weekly", priority: 0.7 },
   { path: "/tools", enPath: "/en/tools", changeFrequency: "weekly", priority: 0.85 },
   { path: "/tutorials", enPath: "/en/tutorials", changeFrequency: "weekly", priority: 0.85 },
   { path: "/terms", changeFrequency: "weekly", priority: 0.4 },

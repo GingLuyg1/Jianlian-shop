@@ -13,6 +13,8 @@ import {
   CATALOG_PHRASE_PAIRS,
 } from "../../lib/i18n/dictionaries/catalog-products.ts";
 import { PRODUCT_DETAILS_EN_MAP } from "../../lib/i18n/dictionaries/product-details.ts";
+import { API_OTP_AND_DOCS_EN_MAP } from "../../lib/i18n/dictionaries/api-otp-docs.ts";
+import { SIM_DETAILS_EN_MAP } from "../../lib/i18n/dictionaries/sim-details.ts";
 
 const read = (rel) => readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8");
 
@@ -23,6 +25,8 @@ const combinedMap = {
   ...TOOLS_TUTORIALS_EN_MAP,
   ...CATALOG_EXACT_EN_MAP,
   ...PRODUCT_DETAILS_EN_MAP,
+  ...API_OTP_AND_DOCS_EN_MAP,
+  ...SIM_DETAILS_EN_MAP,
 };
 
 const combinedDynamicPatterns = [...DYNAMIC_EN_PATTERNS, ...CATALOG_DYNAMIC_PATTERNS];
@@ -177,6 +181,25 @@ test("regression: no single-char CJK manglers, live announcements & catalog temp
     CHECKOUT_PAYMENT_EN_MAP["我已阅读并同意用户协议、退款政策、"],
     "I have read and agree to the Terms, Refund Policy, "
   );
+  // Wave 4: API OTP, API Docs, SIM detail cards, longest-first catalog phrases & /en routes
+  assert.equal(API_OTP_AND_DOCS_EN_MAP["API 接码"], "API OTP");
+  assert.equal(API_OTP_AND_DOCS_EN_MAP["批量接码工作台"], "Batch OTP Workbench");
+  assert.equal(SIM_DETAILS_EN_MAP["可选套餐档位（请在右侧面板点选对应规格下单）"], "Available Plans (Select Your Tier on the Right Panel)");
+  assert.equal(translateSample("134 项原生 Gmail 接码"), "134 Native Gmail OTPs");
+  assert.equal(translateSample("Onsolo.ai 账号注册与登录专用原生 Gmail 接码"), "Native Gmail OTP for Onsolo.ai signup & login");
+  assert.equal(translateSample("去结算下单 · ¥3.40"), "Checkout Now · ¥3.40");
+  assert.equal(translateSample("3 档可选"), "3 plans");
+  // Longest-first order invariant for CATALOG_PHRASE_PAIRS (used directly by server-side lib/seo-i18n.ts)
+  for (let i = 1; i < CATALOG_PHRASE_PAIRS.length; i++) {
+    assert.ok(
+      CATALOG_PHRASE_PAIRS[i - 1][0].length >= CATALOG_PHRASE_PAIRS[i][0].length,
+      `CATALOG_PHRASE_PAIRS not sorted longest-first at index ${i}: "${CATALOG_PHRASE_PAIRS[i - 1][0]}" before "${CATALOG_PHRASE_PAIRS[i][0]}"`
+    );
+  }
+  const localeToggle = read("components/i18n/StorefrontLocaleToggle.tsx");
+  assert.match(localeToggle, /pathname === "\/en" \|\| pathname\?\.startsWith\("\/en\/"\)/);
+  assert.match(read("app/sitemap.ts"), /\/en\/api-otp/);
+  assert.match(read("app/sitemap.ts"), /\/en\/api-docs/);
 });
 
 test("L1/L2 wait-before-jump navigation and mobile bottom white gradient mask removal contracts", () => {

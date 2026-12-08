@@ -52,6 +52,11 @@ const EXTRA_SEO_PHRASE_PAIRS: ReadonlyArray<[string, string]> = [
   ["（已售罄）", " (Out of Stock)"],
 ];
 
+const COMBINED_SEO_PHRASE_PAIRS: ReadonlyArray<[string, string]> = [
+  ...EXTRA_SEO_PHRASE_PAIRS,
+  ...CATALOG_PHRASE_PAIRS,
+].sort((a, b) => b[0].length - a[0].length);
+
 /**
  * Pure server-side translator that reuses the storefront's English catalog dictionary
  * and dynamic pattern rules to produce clean English SEO titles, descriptions, and JSON-LD.
@@ -74,7 +79,7 @@ export function translateSeoTextToEnglish(raw: string | null | undefined): strin
   }
 
   let out = input;
-  for (const [zh, en] of [...EXTRA_SEO_PHRASE_PAIRS, ...CATALOG_PHRASE_PAIRS]) {
+  for (const [zh, en] of COMBINED_SEO_PHRASE_PAIRS) {
     if (zh && out.includes(zh)) {
       out = out.split(zh).join(en);
     }

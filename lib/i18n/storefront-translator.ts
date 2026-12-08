@@ -34,6 +34,7 @@ const CORE_EXACT_EN_MAP: Record<string, string> = {
   "AI 会员充值": "AI Plans",
   "AI会员充值": "AI Plans",
   "礼品卡 / 充值卡": "Gift Cards",
+  "API 接码": "API OTP",
   "其他服务": "More Services",
   "SIM 卡服务": "SIM Services",
   "全球流量卡": "Global Data SIM",
@@ -583,14 +584,18 @@ export async function loadExtendedEnglishDictionaries(): Promise<void> {
       import("./dictionaries/tools-tutorials"),
       import("./dictionaries/catalog-products"),
       import("./dictionaries/product-details"),
+      import("./dictionaries/api-otp-docs"),
+      import("./dictionaries/sim-details"),
     ])
-      .then(([coreUi, checkoutPayment, accountPromo, toolsTutorials, catalogProducts, productDetails]) => {
+      .then(([coreUi, checkoutPayment, accountPromo, toolsTutorials, catalogProducts, productDetails, apiOtpDocs, simDetails]) => {
         registerEnglishDictionary(coreUi.CORE_UI_EN_MAP);
         registerEnglishDictionary(checkoutPayment.CHECKOUT_PAYMENT_EN_MAP);
         registerEnglishDictionary(accountPromo.ACCOUNT_PROMO_EN_MAP);
         registerEnglishDictionary(toolsTutorials.TOOLS_TUTORIALS_EN_MAP);
         registerEnglishDictionary(catalogProducts.CATALOG_EXACT_EN_MAP);
         registerEnglishDictionary(productDetails.PRODUCT_DETAILS_EN_MAP);
+        registerEnglishDictionary(apiOtpDocs.API_OTP_AND_DOCS_EN_MAP);
+        registerEnglishDictionary(simDetails.SIM_DETAILS_EN_MAP);
         registerDynamicPatterns(catalogProducts.CATALOG_DYNAMIC_PATTERNS);
         registerPhrasePairs(catalogProducts.CATALOG_PHRASE_PAIRS);
         extendedDictionariesLoaded = true;

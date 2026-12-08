@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname, useRouter } from "next/navigation";
 import { Globe } from "lucide-react";
 import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
 import { cn } from "@/lib/utils";
@@ -13,13 +14,27 @@ export default function StorefrontLocaleToggle({
   variant = "topbar",
   className,
 }: StorefrontLocaleToggleProps) {
+  const router = useRouter();
+  const pathname = usePathname();
   const { locale, toggleLocale } = useStorefrontLocale();
   const isZh = locale === "zh-CN";
+
+  const handleToggle = () => {
+    const nextIsZh = !isZh;
+    toggleLocale();
+    // If switching back to zh-CN while viewing a dedicated /en route, strip /en so
+    // reloads and links stay consistent with the user's chosen Chinese locale.
+    if (nextIsZh && (pathname === "/en" || pathname?.startsWith("/en/"))) {
+      const stripped = pathname === "/en" ? "/" : pathname.slice(3) || "/";
+      const search = typeof window !== "undefined" ? window.location.search : "";
+      router.push(`${stripped}${search}`);
+    }
+  };
 
   return (
     <button
       type="button"
-      onClick={toggleLocale}
+      onClick={handleToggle}
       data-no-translate="true"
       data-testid={`storefront-locale-toggle-${variant}`}
       aria-label={isZh ? "Switch to English" : "切换为简体中文"}

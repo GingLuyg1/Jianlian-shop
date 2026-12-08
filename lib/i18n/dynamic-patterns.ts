@@ -332,6 +332,45 @@ export const DYNAMIC_EN_PATTERNS: ReadonlyArray<DynamicPatternRule> = [
   { pattern: /^已阅读\s*(\d+)%，点击回到顶部$/, replace: (m) => `${m[1]}% read — click to scroll to top` },
   { pattern: /^(.+?)正文$/, replace: (m, tr) => `${tr(m[1])} Guide` },
 
+  // API OTP workspace & 5mail dynamic strings
+  { pattern: /^(\d+)\s*项原生\s*Gmail\s*接码$/, replace: (m) => `${m[1]} Native Gmail OTPs` },
+  { pattern: /^(.+?)\s*账号注册与登录专用原生\s*Gmail\s*接码$/, replace: (m, tr) => `Native Gmail OTP for ${tr(m[1])} signup & login` },
+  { pattern: /^已出码\s*(\d+)\s*\/\s*(\d+)$/, replace: (m) => `Received ${m[1]} / ${m[2]}` },
+  { pattern: /^待取码\s*(\d+)\s*个$/, replace: (m) => `${m[1]} Pending` },
+  { pattern: /^全部订单\s*\((\d+)\)$/, replace: (m) => `All Orders (${m[1]})` },
+  { pattern: /^(\d+)\s*\/\s*(\d+)\s*出码$/, replace: (m) => `${m[1]}/${m[2]} OTP` },
+  { pattern: /^已支付\s*¥([\d.,]+)$/, replace: (m) => `Paid ¥${m[1]}` },
+  { pattern: /^分隔符：(.+)$/, replace: (m) => `Sep: ${m[1]}` },
+  { pattern: /^预计应付（(\d+)\s*个）$/, replace: (m) => `Estimated Total (${m[1]} pcs)` },
+  { pattern: /^(.+?)\s*·\s*实时在库自动发货$/, replace: (m, tr) => `${tr(m[1])} · Live Stock Auto-Delivery` },
+  { pattern: /^去结算下单\s*·\s*¥([\d.,]+)$/, replace: (m) => `Checkout Now · ¥${m[1]}` },
+  { pattern: /^(\d+)\s*项$/, replace: (m) => `${m[1]} items` },
+  { pattern: /^邮箱(----|:|\||,)API$/, replace: (m) => `Email${m[1]}API` },
+  { pattern: /^复制\s*邮箱(----|:|\||,)API$/, replace: (m) => `Copy Email${m[1]}API` },
+  { pattern: /^复制\s*邮箱(----|:|\||,)验证码$/, replace: (m) => `Copy Email${m[1]}OTP` },
+  { pattern: /^已复制\s*(\d+)\s*行\s*邮箱(----|:|\||,)API$/, replace: (m) => `Copied ${m[1]} Email${m[2]}API line(s)` },
+  { pattern: /^已复制邮箱\s*(.+)$/, replace: (m) => `Copied email ${m[1]}` },
+  { pattern: /^成功提取\s*(\d+)\s*条新验证码！?$/, replace: (m) => `Fetched ${m[1]} new OTP code(s)!` },
+  { pattern: /^未找到匹配「(.+?)」的接码项目$/, replace: (m) => `No OTP service matching "${m[1]}"` },
+  {
+    pattern: /^#\s*支付后并发生成完整\s*(\d+)\s*行，单号永久留存并支持工作台一键批量取码$/,
+    replace: (m) => `# ${m[1]} lines issued concurrently upon payment; permanently saved for one-click workbench polling`,
+  },
+  {
+    pattern: /^订单\s*([A-Za-z0-9_-]+)\s*已支付成功，正在为您并发分配原生\s*Gmail\s*并自动导入工作台\.\.\.$/,
+    replace: (m) => `Order ${m[1]} paid! Issuing native Gmail accounts concurrently and importing to Workbench...`,
+  },
+  {
+    pattern: /^已自动导入订单\s*([A-Za-z0-9_-]+)\s*的\s*(\d+)\s*个原生\s*Gmail，可直接取码$/,
+    replace: (m) => `Imported ${m[2]} native Gmail(s) from order ${m[1]} — ready to fetch OTPs`,
+  },
+  {
+    pattern: /^订单\s*([A-Za-z0-9_-]+)：(.+)$/,
+    replace: (m, tr) => `Order ${m[1]}: ${tr(m[2])}`,
+  },
+  // Structured SIM detail dynamic counters
+  { pattern: /^(\d+)\s*档可选$/, replace: (m) => `${m[1]} plans` },
+
   // Generic copy / copied labels
   { pattern: /^已复制(.+)$/, replace: (m, tr) => `Copied ${tr(m[1])}` },
   { pattern: /^(.+?)已复制$/, replace: (m, tr) => `${tr(m[1])} copied` },
