@@ -562,6 +562,7 @@ export default function LiveChatBubbleWidget({
       const target = event.target as Node | null;
       if (!target) return;
       if (rootRef.current?.contains(target)) return;
+      if (target instanceof Element && target.closest('[data-testid="chat-message-context-menu"]')) return;
       closePanel();
     };
     document.addEventListener("pointerdown", onPointerDown, true);

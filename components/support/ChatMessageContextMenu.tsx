@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Copy, Trash2, Undo2 } from "lucide-react";
 
 export interface ChatContextMenuState {
@@ -23,9 +24,23 @@ interface ChatMessageContextMenuProps {
   onDelete?: (ticketId: string, messageId: string) => void;
 }
 
+function computeClampedMenuPosition(x: number, y: number, width: number, height: number) {
+  if (typeof window === "undefined") return { left: x, top: y };
+  const margin = 8;
+  const maxLeft = Math.max(margin, window.innerWidth - width - margin);
+  const maxTop = Math.max(margin, window.innerHeight - height - margin);
+  // Flip left/up cleanly when clicking near the right or bottom viewport edge
+  const desiredLeft = x + width + margin > window.innerWidth ? x - width : x;
+  const desiredTop = y + height + margin > window.innerHeight ? y - height : y;
+  return {
+    left: Math.round(Math.max(margin, Math.min(desiredLeft, maxLeft))),
+    top: Math.round(Math.max(margin, Math.min(desiredTop, maxTop))),
+  };
+}
+
 /**
- * 统一聊天消息右键菜单（参考 Telegram / 微信 / Chatwoot 上下文菜单交互）：
- * - 自动贴合视口边界防裁切
+ * 统一聊天消息右键菜单（通过 Portal 挂载至 document.body，彻底规避祖先节点 transform / backdrop-filter 导致 fixed 坐标偏移）：
+ * - 精准跟随鼠标点击坐标，贴近视口边缘自动翻转防裁切
  * - 点击外部、滚轮滚动或按 Esc 自动关闭
  * - 统一提供「复制内容」「撤回消息」「删除消息」
  */
@@ -38,15 +53,18 @@ export default function ChatMessageContextMenu({
   onDelete,
 }: ChatMessageContextMenuProps) {
   const menuRef = useRef<HTMLDivElement | null>(null);
-  const [pos, setPos] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
+  const [size, setSize] = useState<{ width: number; height: number }>({ width: 160, height: 128 });
 
   useLayoutEffect(() => {
-    if (!menu || typeof window === "undefined") return;
-    const width = menuRef.current?.offsetWidth || 164;
-    const height = menuRef.current?.offsetHeight || 136;
-    const left = Math.max(8, Math.min(menu.x, window.innerWidth - width - 8));
-    const top = Math.max(8, Math.min(menu.y, window.innerHeight - height - 8));
-    setPos({ left, top });
+    if (!menu || !menuRef.current) return;
+    const rect = menuRef.current.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      setSize((prev) =>
+        Math.abs(prev.width - rect.width) < 1 && Math.abs(prev.height - rect.height) < 1
+          ? prev
+          : { width: rect.width, height: rect.height }
+      );
+    }
   }, [menu]);
 
   useEffect(() => {
@@ -70,7 +88,7 @@ export default function ChatMessageContextMenu({
     };
   }, [menu, onClose]);
 
-  if (!menu) return null;
+  if (!menu || typeof document === "undefined") return null;
 
   const showCopy = Boolean(!menu.recalled && menu.content.trim() && onCopy);
   const showRecall = Boolean(menu.canRecall && !menu.recalled && onRecall);
@@ -78,14 +96,16 @@ export default function ChatMessageContextMenu({
 
   if (!showCopy && !showRecall && !showDelete) return null;
 
-  return (
+  const pos = computeClampedMenuPosition(menu.x, menu.y, size.width, size.height);
+
+  return createPortal(
     <div
       ref={menuRef}
       role="menu"
       data-testid="chat-message-context-menu"
       style={{ left: `${pos.left}px`, top: `${pos.top}px` }}
       onContextMenu={(event) => event.preventDefault()}
-      className="fixed z-[130] min-w-[152px] overflow-hidden rounded-2xl border border-orange-200/85 bg-white/95 p-1.5 text-xs shadow-[0_18px_42px_-12px_rgba(124,62,22,0.28),0_4px_14px_-4px_rgba(15,23,42,0.1)] backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150"
+      className="fixed z-[160] min-w-[152px] overflow-hidden rounded-2xl border border-orange-200/85 bg-white/95 p-1.5 text-xs shadow-[0_18px_42px_-12px_rgba(124,62,22,0.28),0_4px_14px_-4px_rgba(15,23,42,0.1)] backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150"
     >
       {showCopy ? (
         <button
@@ -136,6 +156,7 @@ export default function ChatMessageContextMenu({
           <span>删除消息</span>
         </button>
       ) : null}
-    </div>
+    </div>,
+    document.body
   );
 }
