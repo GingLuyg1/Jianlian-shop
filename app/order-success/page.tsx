@@ -184,8 +184,17 @@ function OrderSuccessPageContent() {
   const visibleCustomerNote = formatCustomerVisibleOrderNote(order?.customer_note);
   const isPaid = paymentStatus === "paid" || paymentStatus === "partially_refunded";
   const isClosedAbnormal = ["cancelled", "expired", "failed", "refunded"].includes(orderStatus);
+  const isDeliveryFailed = Boolean(
+    isPaid &&
+      !isClosedAbnormal &&
+      !isManualOrder &&
+      !isShippingOrder &&
+      (order?.fulfillment_status === "delivery_failed" ||
+        firstItem?.delivery_status === "failed" ||
+        order?.order_deliveries?.some((d) => d.delivery_status === "failed"))
+  );
   const shouldRedirectToApiOtpWorkbench = Boolean(
-    order?.order_no && isApiOtpOrder && isPaid && !isClosedAbnormal && !stayOnSuccessPage
+    order?.order_no && isApiOtpOrder && isPaid && !isClosedAbnormal && !isDeliveryFailed && !stayOnSuccessPage
   );
 
   useEffect(() => {
@@ -216,13 +225,15 @@ function OrderSuccessPageContent() {
           : orderStatus === "failed"
             ? "订单处理异常"
             : isPaid
-              ? isManualOrder
-                ? guide.title
-                : isShippingOrder
+              ? isDeliveryFailed
+                ? "支付成功 · 自动发货暂未完成"
+                : isManualOrder
                   ? guide.title
-                  : orderStatus === "delivered" || orderStatus === "completed"
-                    ? "支付成功，商品已发货"
-                    : "支付成功"
+                  : isShippingOrder
+                    ? guide.title
+                    : orderStatus === "delivered" || orderStatus === "completed"
+                      ? "支付成功，商品已发货"
+                      : "支付成功"
               : "订单创建成功";
 
   const subheadline =
@@ -233,7 +244,9 @@ function OrderSuccessPageContent() {
         : orderStatus === "failed"
           ? "该订单支付或履约遇到异常，请携带订单编号联系在线客服核查。"
           : isPaid
-            ? guide.subtitle
+            ? isDeliveryFailed
+              ? "款项已安全入账，但上游通道当前暂时缺货或繁忙未能自动出号。请联系在线客服优先补发，或申请全额退回站内余额。"
+              : guide.subtitle
             : "订单已创建，请尽快完成支付；支付完成后系统将按商品方式为您发货。";
 
   async function copyOrderNo() {
@@ -306,15 +319,18 @@ function OrderSuccessPageContent() {
       mobileNavigationUntilLg
       contentClassName="p-0 max-w-none flex flex-col min-h-0"
     >
-      <StorefrontScrollFadePanel innerClassName="max-w-[1040px]">
+      <StorefrontScrollFadePanel
+        className="lg:[scrollbar-gutter:stable_both-edges]"
+        innerClassName="min-h-full max-w-[1040px] py-4 pb-6"
+      >
         {loading || shouldRedirectToApiOtpWorkbench ? (
-          <div className="mx-auto w-full max-w-2xl rounded-[26px] border border-white/80 bg-white/65 p-8 text-center text-sm text-muted-foreground shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-2xl">
+          <div className="mx-auto my-auto w-full max-w-2xl rounded-[26px] border border-white/80 bg-white/65 p-8 text-center text-sm text-muted-foreground shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-2xl">
             {shouldRedirectToApiOtpWorkbench
               ? "支付成功！正在自动跳转 API 批量接码工作台并导入发货内容..."
               : "正在读取订单..."}
           </div>
         ) : error ? (
-          <div className="mx-auto w-full max-w-2xl space-y-4 rounded-[26px] border border-red-200/80 bg-white/75 p-6 text-center text-sm text-red-700 shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-2xl">
+          <div className="mx-auto my-auto w-full max-w-2xl space-y-4 rounded-[26px] border border-red-200/80 bg-white/75 p-6 text-center text-sm text-red-700 shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-2xl">
             <div>{error}</div>
             <div className="flex items-center justify-center gap-3">
               <Button type="button" variant="outline" size="sm" onClick={() => void loadOrder()}>
@@ -327,7 +343,7 @@ function OrderSuccessPageContent() {
             </div>
           </div>
         ) : !order ? (
-          <div className="mx-auto w-full max-w-2xl space-y-4 rounded-[26px] border border-white/80 bg-white/65 p-8 text-center text-sm text-muted-foreground shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-2xl">
+          <div className="mx-auto my-auto w-full max-w-2xl space-y-4 rounded-[26px] border border-white/80 bg-white/65 p-8 text-center text-sm text-muted-foreground shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-2xl">
             <div>订单不存在或无权限查看。</div>
             <div className="flex items-center justify-center gap-3">
               <Button variant="outline" asChild>
@@ -339,8 +355,8 @@ function OrderSuccessPageContent() {
             </div>
           </div>
         ) : (
-          /* 统一液态玻璃外壳：桌面端 lg+ 为方案 C（一体化双拼交付工作台，占满页面上下并与左侧首页齐平），移动端 <lg 为方案 B（居中步进交付单） */
-          <div className="overflow-hidden rounded-[28px] border border-white/80 bg-white/60 shadow-[0_24px_60px_-24px_rgba(133,82,43,0.24)] ring-1 ring-inset ring-white/75 backdrop-blur-2xl lg:grid lg:min-h-[calc(100dvh-118px)] lg:grid-cols-[minmax(0,1.18fr)_minmax(320px,0.95fr)]">
+          /* 统一液态玻璃外壳：桌面端 lg+ 居中双拼交付工作台，移动端 <lg 居中步进交付单 */
+          <div className="my-auto w-full overflow-hidden rounded-[28px] border border-white/80 bg-white/60 shadow-[0_24px_60px_-24px_rgba(133,82,43,0.24)] ring-1 ring-inset ring-white/75 backdrop-blur-2xl lg:grid lg:grid-cols-[minmax(0,1.18fr)_minmax(320px,0.95fr)]">
             {/* 左栏（桌面端方案 C 主交付 + 订单凭证 / 移动端方案 B 顶部与第 1 步） */}
             <div className="flex flex-col justify-between gap-5 bg-white/60 px-5 py-6 backdrop-blur-xl sm:px-7 lg:px-8 lg:py-7">
               <div className="space-y-5">
@@ -348,7 +364,7 @@ function OrderSuccessPageContent() {
                 <div
                   className={cn(
                     "flex items-start justify-between gap-3 rounded-2xl border p-4 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0",
-                    isClosedAbnormal
+                    isClosedAbnormal || isDeliveryFailed
                       ? "border-amber-200/80 bg-amber-50/75"
                       : isManualOrder && isPaid
                         ? "border-orange-200/80 bg-gradient-to-r from-orange-50/85 via-amber-50/60 to-white/60"
@@ -361,12 +377,16 @@ function OrderSuccessPageContent() {
                         "flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl shadow-xs",
                         isClosedAbnormal
                           ? "bg-amber-100 text-amber-700"
-                          : isManualOrder && isPaid
-                            ? "bg-gradient-to-br from-orange-500 to-amber-500 text-white"
-                            : "bg-gradient-to-br from-emerald-500 to-teal-600 text-white"
+                          : isDeliveryFailed
+                            ? "bg-gradient-to-br from-amber-500 to-orange-500 text-white"
+                            : isManualOrder && isPaid
+                              ? "bg-gradient-to-br from-orange-500 to-amber-500 text-white"
+                              : "bg-gradient-to-br from-emerald-500 to-teal-600 text-white"
                       )}
                     >
-                      {isManualOrder && isPaid ? (
+                      {isDeliveryFailed ? (
+                        <AlertTriangle className="h-5 w-5" />
+                      ) : isManualOrder && isPaid ? (
                         <Headphones className="h-5 w-5" />
                       ) : isShippingOrder && isPaid ? (
                         <Truck className="h-5 w-5" />
@@ -387,12 +407,18 @@ function OrderSuccessPageContent() {
                     variant="outline"
                     className={cn(
                       "shrink-0 text-xs font-bold",
-                      isManualOrder && isPaid && !isClosedAbnormal
+                      isDeliveryFailed
                         ? "border-amber-200 bg-amber-50 text-amber-800"
-                        : ORDER_STATUS_STYLES[orderStatus]
+                        : isManualOrder && isPaid && !isClosedAbnormal
+                          ? "border-amber-200 bg-amber-50 text-amber-800"
+                          : ORDER_STATUS_STYLES[orderStatus]
                     )}
                   >
-                    {isManualOrder && isPaid && !isClosedAbnormal ? "待客服交付" : getOrderStatusLabel(order.status)}
+                    {isDeliveryFailed
+                      ? "待客服补发"
+                      : isManualOrder && isPaid && !isClosedAbnormal
+                        ? "待客服交付"
+                        : getOrderStatusLabel(order.status)}
                   </Badge>
                 </div>
 

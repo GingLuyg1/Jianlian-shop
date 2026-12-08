@@ -156,6 +156,15 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
   const productName = firstItem?.product_name ?? "订单商品";
   const productSlug = firstItem?.product_slug ?? null;
   const rawDeliveryType = order?.delivery_type ?? firstItem?.delivery_type ?? null;
+  const isDeliveryFailed = Boolean(
+    isPaidSuccessView &&
+      !isManualDeliveryOrder &&
+      !isShippingDeliveryOrder &&
+      !isDeliveredOrder &&
+      (order?.fulfillment_status === "delivery_failed" ||
+        firstItem?.delivery_status === "failed" ||
+        order?.order_deliveries?.some((d) => d.delivery_status === "failed"))
+  );
   const successGuide = buildOrderSuccessGuide({
     orderNo: order?.order_no ?? orderNo,
     productName,
@@ -225,10 +234,13 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
       contentClassName="p-0 max-w-none flex flex-col min-h-0"
     >
       <StorefrontScrollFadePanel
+        className={cn(isPaidSuccessView && "lg:[scrollbar-gutter:stable_both-edges]")}
         innerClassName={cn(
-          isUsdtOrderStage
-            ? "max-w-[1100px] space-y-3"
-            : "max-w-[1040px] space-y-4"
+          isPaidSuccessView
+            ? "min-h-full max-w-[1040px] py-4 pb-6"
+            : isUsdtOrderStage
+              ? "max-w-[1100px] space-y-3"
+              : "max-w-[1040px] space-y-4"
         )}
       >
         {!isPaidSuccessView && isChainOrder && order ? (
@@ -289,10 +301,10 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
             </CardContent>
           </Card>
         ) : isPaidSuccessView ? (
-          /* 新版液态玻璃支付成功页：桌面端 lg+ 为方案 C（双拼交付工作台，占满上下并与首页齐平），移动端 <lg 为方案 B（居中电子票据） */
+          /* 新版液态玻璃支付成功页：桌面端 lg+ 居中双拼交付工作台，移动端 <lg 居中电子票据 */
           <div
             data-testid="payment-success-delivery-view"
-            className="overflow-hidden rounded-[28px] border border-white/80 bg-white/60 shadow-[0_24px_60px_-24px_rgba(133,82,43,0.24)] ring-1 ring-inset ring-white/75 backdrop-blur-2xl lg:grid lg:min-h-[calc(100dvh-118px)] lg:grid-cols-[minmax(0,1.22fr)_minmax(320px,0.92fr)]"
+            className="my-auto w-full overflow-hidden rounded-[28px] border border-white/80 bg-white/60 shadow-[0_24px_60px_-24px_rgba(133,82,43,0.24)] ring-1 ring-inset ring-white/75 backdrop-blur-2xl lg:grid lg:grid-cols-[minmax(0,1.22fr)_minmax(320px,0.92fr)]"
           >
             {/* 左栏：成功状态 + 卡密交付 / 人工客服主行动卡 + 订单凭证摘要 */}
             <div className="flex flex-col justify-between gap-5 bg-white/60 px-5 py-6 backdrop-blur-xl sm:px-7 lg:px-8 lg:py-7">
@@ -300,21 +312,27 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                 <div
                   className={cn(
                     "flex items-start justify-between gap-3 rounded-2xl border p-4 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0",
-                    isManualDeliveryOrder
-                      ? "border-orange-200/80 bg-gradient-to-r from-orange-50/85 via-amber-50/60 to-white/60"
-                      : "border-emerald-200/80 bg-gradient-to-r from-emerald-50/85 via-white/70 to-white/60"
+                    isDeliveryFailed
+                      ? "border-amber-200/80 bg-amber-50/75"
+                      : isManualDeliveryOrder
+                        ? "border-orange-200/80 bg-gradient-to-r from-orange-50/85 via-amber-50/60 to-white/60"
+                        : "border-emerald-200/80 bg-gradient-to-r from-emerald-50/85 via-white/70 to-white/60"
                   )}
                 >
                   <div className="flex items-start gap-3">
                     <div
                       className={cn(
                         "flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white shadow-xs",
-                        isManualDeliveryOrder
-                          ? "bg-gradient-to-br from-orange-500 to-amber-500"
-                          : "bg-gradient-to-br from-emerald-500 to-teal-600"
+                        isDeliveryFailed
+                          ? "bg-gradient-to-br from-amber-500 to-orange-500"
+                          : isManualDeliveryOrder
+                            ? "bg-gradient-to-br from-orange-500 to-amber-500"
+                            : "bg-gradient-to-br from-emerald-500 to-teal-600"
                       )}
                     >
-                      {isManualDeliveryOrder ? (
+                      {isDeliveryFailed ? (
+                        <AlertTriangle className="h-5 w-5" />
+                      ) : isManualDeliveryOrder ? (
                         <Headphones className="h-5 w-5" />
                       ) : isShippingDeliveryOrder ? (
                         <Truck className="h-5 w-5" />
@@ -327,26 +345,30 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <h1 className="text-lg font-extrabold tracking-tight text-slate-900 sm:text-xl">
-                          {isDeliveredOrder
-                            ? "支付成功 · 已完成交付"
-                            : isShippingDeliveryOrder
-                              ? "支付成功 · 待安排物流发货"
-                              : isManualDeliveryOrder
-                                ? "支付成功 · 请联系客服交付"
-                                : "支付成功 · 正在为您交付"}
+                          {isDeliveryFailed
+                            ? "支付成功 · 自动发货暂未完成"
+                            : isDeliveredOrder
+                              ? "支付成功 · 已完成交付"
+                              : isShippingDeliveryOrder
+                                ? "支付成功 · 待安排物流发货"
+                                : isManualDeliveryOrder
+                                  ? "支付成功 · 请联系客服交付"
+                                  : "支付成功 · 正在为您交付"}
                         </h1>
                         <span className="inline-flex items-center rounded-full bg-emerald-100/90 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
                           {paymentMethodLabel}
                         </span>
                       </div>
                       <p className="mt-1 text-xs leading-5 text-slate-600">
-                        {isDeliveredOrder
-                          ? "交付内容已在下方就绪，请点击显示或一键复制并妥善保存。"
-                          : isShippingDeliveryOrder
-                            ? "您的实物订单已确认收款，我们将尽快安排物流发出。"
-                            : isManualDeliveryOrder
-                              ? "已确认收款，请复制下方含订单号的对接话术并联系在线客服优先安排处理。"
-                              : "系统已确认收款，正在自动提取并校验交付内容，通常几秒内自动显示，无需手动刷新。"}
+                        {isDeliveryFailed
+                          ? "款项已安全入账，但上游通道当前暂时缺货或繁忙未能自动出号。请联系在线客服优先补发，或申请全额退回站内余额。"
+                          : isDeliveredOrder
+                            ? "交付内容已在下方就绪，请点击显示或一键复制并妥善保存。"
+                            : isShippingDeliveryOrder
+                              ? "您的实物订单已确认收款，我们将尽快安排物流发出。"
+                              : isManualDeliveryOrder
+                                ? "已确认收款，请复制下方含订单号的对接话术并联系在线客服优先安排处理。"
+                                : "系统已确认收款，正在自动提取并校验交付内容，通常几秒内自动显示，无需手动刷新。"}
                       </p>
                     </div>
                   </div>
@@ -354,12 +376,12 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                     variant="outline"
                     className={cn(
                       "shrink-0 text-xs font-bold",
-                      isManualDeliveryOrder
+                      isDeliveryFailed || isManualDeliveryOrder
                         ? "border-amber-200 bg-amber-50 text-amber-800"
                         : ORDER_STATUS_STYLES[orderStatus]
                     )}
                   >
-                    {isManualDeliveryOrder ? "待客服交付" : getOrderStatusLabel(order.status)}
+                    {isDeliveryFailed ? "待客服补发" : isManualDeliveryOrder ? "待客服交付" : getOrderStatusLabel(order.status)}
                   </Badge>
                 </div>
 
@@ -430,7 +452,7 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                     paymentStatus={order.payment_status}
                     orderStatus={order.status}
                     fulfillmentStatus={order.fulfillment_status}
-                    deliveryStatus={order.order_deliveries?.[0]?.delivery_status}
+                    deliveryStatus={firstItem?.delivery_status ?? order.order_deliveries?.[0]?.delivery_status ?? null}
                     deliveryType={rawDeliveryType}
                     fallbackProductName={productName}
                     pollUntilDelivered

@@ -120,7 +120,11 @@ export function SecureOrderDelivery({
     !cancelled &&
     !expired &&
     (normalizedPaymentStatus === "paid" || normalizedPaymentStatus === "partially_refunded");
-  const failed = !refunded && !cancelled && !expired && (normalizedOrderStatus === "failed" || deliveryStatus === "failed");
+  const failed = !refunded && !cancelled && !expired && (
+    normalizedOrderStatus === "failed" ||
+    deliveryStatus === "failed" ||
+    fulfillmentStatus === "delivery_failed"
+  );
   const deliveredHint = fulfillmentStatus === "delivered"
     || normalizedOrderStatus === "delivered"
     || deliveryStatus === "delivered";
@@ -242,7 +246,37 @@ export function SecureOrderDelivery({
       ) : expired ? (
         <div className="rounded-lg bg-slate-50 p-3 text-muted-foreground">订单已超时过期，未完成支付，无交付内容。</div>
       ) : failed ? (
-        <div className="rounded-lg bg-amber-50 p-3 text-amber-700">交付失败，请联系客服处理。</div>
+        <div className="space-y-3 rounded-xl border border-amber-200/90 bg-amber-50/85 p-3.5 text-amber-900">
+          <div className="space-y-1">
+            <div className="text-xs font-bold text-amber-950 sm:text-sm">自动发货暂未完成（款项已安全入账）</div>
+            <p className="text-xs leading-5 text-amber-800">
+              上游通道当前暂时缺货或繁忙，未能即时出号。请联系在线客服优先为您补发，或申请全额退回站内余额。
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => openPublicSupport()}
+              className="rounded-lg bg-gradient-to-r from-orange-500 to-orange-600 text-xs font-semibold text-white shadow-xs hover:from-orange-600 hover:to-orange-700"
+            >
+              <Headphones className="mr-1.5 h-3.5 w-3.5" />
+              立即联系在线客服
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                void copyContent(`您好，订单【${orderNo}】已支付但自动发货失败，麻烦帮我核查补发或退回余额～`)
+              }
+              className="rounded-lg border-amber-300/90 bg-white/90 text-xs font-semibold text-amber-950 hover:bg-white"
+            >
+              <Clipboard className="mr-1.5 h-3.5 w-3.5" />
+              复制售后话术
+            </Button>
+          </div>
+        </div>
       ) : !canLoadPaidDelivery ? (
         <div className="rounded-lg bg-slate-50 p-3 text-muted-foreground">订单支付完成后可查看交付内容。</div>
       ) : error ? (
