@@ -91,6 +91,7 @@ export type OrderRecord = {
   discount_amount: number;
   total_amount: number;
   paid_amount?: number | null;
+  refund_status?: string | null;
   refunded_amount?: number | null;
   currency: string;
   customer_email: string | null;

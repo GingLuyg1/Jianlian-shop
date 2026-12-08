@@ -615,21 +615,31 @@ export async function POST(request: Request, context: RouteContext) {
       }
       try {
         const targetOrderId = (await context.params).orderId;
-        // Re-enable retry on pre-purchase supplier rejections (where no upstream order was ever created)
-        await serviceClient
-          .from("supplier_fulfillment_requests")
-          .update({ retryable: true })
-          .eq("order_id", targetOrderId)
-          .eq("status", "FAILED")
-          .eq("retryable", false)
-          .is("provider_order_code", null)
-          .in("last_error_code", [
-            "FIVEMAIL_OUT_OF_STOCK",
-            "FIVEMAIL_INSUFFICIENT_BALANCE",
-            "FIVEMAIL_PROJECT_DISABLED",
-            "SUPPLIER_OUT_OF_STOCK",
-            "SUPPLIER_INSUFFICIENT_BALANCE",
-          ]);
+        const { data: targetOrderRow } = await serviceClient
+          .from("orders")
+          .select("status,refund_status")
+          .eq("id", targetOrderId)
+          .maybeSingle();
+        const isAlreadyRefunded =
+          String(targetOrderRow?.status ?? "") === "refunded" ||
+          ["full", "partial"].includes(String(targetOrderRow?.refund_status ?? ""));
+        // Re-enable retry only on non-refunded pre-purchase supplier rejections (where no upstream order was created)
+        if (!isAlreadyRefunded) {
+          await serviceClient
+            .from("supplier_fulfillment_requests")
+            .update({ retryable: true })
+            .eq("order_id", targetOrderId)
+            .eq("status", "FAILED")
+            .eq("retryable", false)
+            .is("provider_order_code", null)
+            .in("last_error_code", [
+              "FIVEMAIL_OUT_OF_STOCK",
+              "FIVEMAIL_INSUFFICIENT_BALANCE",
+              "FIVEMAIL_PROJECT_DISABLED",
+              "SUPPLIER_OUT_OF_STOCK",
+              "SUPPLIER_INSUFFICIENT_BALANCE",
+            ]);
+        }
         const result = await deliverDigitalOrder(serviceClient, targetOrderId, "admin_retry");
         const { error: paymentErrorCleanupError } = await serviceClient
           .from("payment_sessions")

@@ -43,6 +43,42 @@ import type { OrderRecord } from "@/lib/orders/order-types";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 import { cn } from "@/lib/utils";
 
+function formatSingleOrderItemDisplayName(
+  item: { product_name?: string | null; sku_title?: string | null; product_slug?: string | null } | null | undefined
+): string {
+  if (!item) return "订单商品";
+  const rawName = String(item.product_name ?? "").trim();
+  const rawSku = String(item.sku_title ?? "").trim();
+  const isGenericApiOtp =
+    item.product_slug === "api-otp-gmail-service" || rawName === "API 原生 Gmail 接码邮箱";
+  if (isGenericApiOtp && rawSku) {
+    const cleanSku = rawSku.replace(/\s*\(g_api_[^)]+\)\s*$/i, "").trim();
+    if (cleanSku) {
+      if (!rawName || rawName === "API 原生 Gmail 接码邮箱") {
+        return `${cleanSku} · API 接码邮箱`;
+      }
+      if (!rawName.includes(cleanSku)) {
+        return `${cleanSku} · ${rawName}`;
+      }
+    }
+  }
+  return rawName || rawSku || "订单商品";
+}
+
+function formatOrderDisplayProductName(
+  items: Array<{ product_name?: string | null; sku_title?: string | null; product_slug?: string | null; quantity?: number | null }> | null | undefined
+): string {
+  if (!Array.isArray(items) || items.length === 0) return "订单商品";
+  if (items.length === 1) return formatSingleOrderItemDisplayName(items[0]);
+  return items
+    .map((it) => {
+      const label = formatSingleOrderItemDisplayName(it).replace(/\s*·\s*API\s*接码邮箱$/i, "").trim();
+      const qty = Math.max(1, Number(it.quantity ?? 1) || 1);
+      return `${label} ×${qty}`;
+    })
+    .join("、");
+}
+
 function formatMoney(value: number | string | null | undefined) {
   return `¥${Number(value ?? 0).toFixed(2)}`;
 }
@@ -159,8 +195,9 @@ function OrderSuccessPageContent() {
     void loadOrder();
   }, [loadOrder]);
 
-  const firstItem = order?.order_items?.[0] ?? null;
-  const productName = firstItem?.product_name ?? "订单商品";
+  const orderItems = order?.order_items ?? [];
+  const firstItem = orderItems[0] ?? null;
+  const productName = formatOrderDisplayProductName(orderItems);
   const productSlug = firstItem?.product_slug ?? null;
   const firstSnapshot =
     firstItem?.product_snapshot && typeof firstItem.product_snapshot === "object"
@@ -175,7 +212,15 @@ function OrderSuccessPageContent() {
       String(firstSnapshot?.slug ?? "") === "api-otp-gmail-service" ||
       String(firstSupplierBinding?.supplier ?? "").trim() === "fivemail"
   );
-  const quantity = firstItem?.quantity ?? 1;
+  const apiOtpWorkbenchHref = order?.order_no
+    ? `/api-otp?tab=workbench&order=${encodeURIComponent(order.order_no)}`
+    : "/api-otp?tab=workbench";
+  const quantity =
+    orderItems.length > 0
+      ? orderItems.reduce((sum, item) => sum + Math.max(1, Number(item.quantity ?? 1) || 1), 0)
+      : 1;
+  const refundedAmount = Number(order?.refunded_amount ?? 0);
+  const isPartialRefunded = order?.refund_status === "partial" && refundedAmount > 0;
   const orderStatus = normalizeOrderStatus(order?.status);
   const paymentStatus = normalizePaymentStatus(order?.payment_status);
   const rawDeliveryType = order?.delivery_type ?? firstItem?.delivery_type ?? null;
@@ -217,7 +262,9 @@ function OrderSuccessPageContent() {
 
   const headline =
     orderStatus === "refunded"
-      ? "订单已退款"
+      ? isApiOtpOrder
+        ? "上游暂时缺货 · 已自动退回余额"
+        : "订单已退款"
       : orderStatus === "cancelled"
         ? "订单已取消"
         : orderStatus === "expired"
@@ -238,7 +285,9 @@ function OrderSuccessPageContent() {
 
   const subheadline =
     orderStatus === "refunded"
-      ? "该订单已完成退款处理，如需帮助请联系在线客服。"
+      ? isApiOtpOrder
+        ? `上游当前暂时缺货，实付金额 ${formatMoney(refundedAmount > 0 ? refundedAmount : order?.total_amount)} 已自动全额退回您的站内余额，可直接换购其他商品。`
+        : "该订单已完成退款处理，如需帮助请联系在线客服。"
       : orderStatus === "cancelled" || orderStatus === "expired"
         ? "该订单未在有效期内完成支付，已自动关闭；如需购买请返回重新下单。"
         : orderStatus === "failed"
@@ -430,6 +479,29 @@ function OrderSuccessPageContent() {
                   </div>
                 ) : null}
 
+                {/* 全额缺货自动退回余额确认卡片 */}
+                {orderStatus === "refunded" && isApiOtpOrder ? (
+                  <div className="space-y-2.5 rounded-2xl border border-amber-200/90 bg-amber-50/85 p-4 text-xs leading-5 text-amber-950 shadow-xs backdrop-blur-md">
+                    <div className="flex items-center gap-2 text-sm font-extrabold text-amber-950">
+                      <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+                      <span>已自动全额退回站内余额 {formatMoney(refundedAmount > 0 ? refundedAmount : order.total_amount)}</span>
+                    </div>
+                    <p className="text-amber-900/90">
+                      本单对应上游通道当前暂时缺货，系统未扣减任何费用并已秒退至您的站内余额，不会重复自动补发；您可直接前往接码专区选购其他有货项目。
+                    </p>
+                  </div>
+                ) : null}
+
+                {/* 批量单部分出号 + 缺货差价自动退余额提示 */}
+                {isPaid && !isClosedAbnormal && isPartialRefunded ? (
+                  <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200/90 bg-amber-50/85 px-4 py-3 text-xs leading-6 text-amber-950 shadow-xs backdrop-blur-md">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                    <span>
+                      部分通道库存不足：未出号差价 <strong>{formatMoney(refundedAmount)}</strong> 已自动退回您的站内余额，下方为已成功出号的邮箱内容。
+                    </span>
+                  </div>
+                ) : null}
+
                 {/* 核心交付区（单一挂载，杜绝重复请求） */}
                 {isPaid && !isClosedAbnormal ? (
                   isManualOrder ? (
@@ -533,9 +605,18 @@ function OrderSuccessPageContent() {
                   </Link>
                 </Button>
                 <Button className="flex-1 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 text-white shadow-sm hover:from-orange-600 hover:to-orange-700" asChild>
-                  <Link href="/">
-                    <Home className="mr-2 h-4 w-4" />
-                    返回商城
+                  <Link href={isApiOtpOrder ? apiOtpWorkbenchHref : "/"}>
+                    {isApiOtpOrder ? (
+                      <>
+                        <Rocket className="mr-2 h-4 w-4" />
+                        接码工作台
+                      </>
+                    ) : (
+                      <>
+                        <Home className="mr-2 h-4 w-4" />
+                        返回商城
+                      </>
+                    )}
                   </Link>
                 </Button>
               </div>
@@ -558,7 +639,11 @@ function OrderSuccessPageContent() {
                   <div className="flex items-center gap-2 lg:mt-1">
                     <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-bold text-white lg:hidden">第 2 步</span>
                     <h2 className="text-base font-extrabold text-slate-900 sm:text-[17px]">
-                      {isManualOrder ? "人工对接流程与快捷入口" : "专属上手指南 & 快捷入口"}
+                      {isManualOrder
+                        ? "人工对接流程与快捷入口"
+                        : guide.tiles.length > 0
+                          ? "专属上手指南 & 快捷入口"
+                          : "专属上手指南"}
                     </h2>
                   </div>
                   <p className="mt-1 text-xs text-slate-600">
@@ -596,10 +681,12 @@ function OrderSuccessPageContent() {
                   ))}
                 </div>
 
-                {/* 2x2 快捷入口磁贴 */}
-                <div className="grid grid-cols-2 gap-2.5">
-                  {guide.tiles.map((tile) => renderTile(tile))}
-                </div>
+                {/* 2x2 快捷入口磁贴（API 接码单不展示，避免与底部工作台按钮重复） */}
+                {guide.tiles.length > 0 ? (
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {guide.tiles.map((tile) => renderTile(tile))}
+                  </div>
+                ) : null}
               </div>
 
               <div className="space-y-3">
@@ -616,9 +703,18 @@ function OrderSuccessPageContent() {
                     </Link>
                   </Button>
                   <Button size="sm" className="flex-1 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 text-xs text-white shadow-xs" asChild>
-                    <Link href="/">
-                      <Home className="mr-1.5 h-3.5 w-3.5" />
-                      返回商城
+                    <Link href={isApiOtpOrder ? apiOtpWorkbenchHref : "/"}>
+                      {isApiOtpOrder ? (
+                        <>
+                          <Rocket className="mr-1.5 h-3.5 w-3.5" />
+                          接码工作台
+                        </>
+                      ) : (
+                        <>
+                          <Home className="mr-1.5 h-3.5 w-3.5" />
+                          返回商城
+                        </>
+                      )}
                     </Link>
                   </Button>
                 </div>

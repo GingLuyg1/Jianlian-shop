@@ -421,7 +421,7 @@ export async function POST(request: Request) {
         sku_id: line.skuId,
         sku_code: `fivemail:${line.code}`,
         sku_title: `${line.name} (${line.code})`,
-        product_name: "API 原生 Gmail 接码邮箱",
+        product_name: `${line.name} · API 接码邮箱`,
         product_slug: "api-otp-gmail-service",
         product_image_url: null,
         category_name: "API 接码专区",
@@ -434,7 +434,7 @@ export async function POST(request: Request) {
         delivered_quantity: 0,
         product_snapshot: {
           id: line.productId,
-          name: "API 原生 Gmail 接码邮箱",
+          name: `${line.name} · API 接码邮箱`,
           slug: "api-otp-gmail-service",
           price: line.unitPriceCny,
           sku_id: line.skuId,

@@ -204,11 +204,17 @@ test("5mail supplier router, proxy gateway, migration, and UI contracts enforce 
 
   const guide = buildOrderSuccessGuide({
     orderNo: "JL2026120799",
-    productName: "API 原生 Gmail 接码邮箱",
+    productName: "Instagram (Ins) · API 接码邮箱",
     productSlug: "api-otp-gmail-service",
     deliveryType: "automatic",
   });
-  assert.ok(guide.tiles.some((t) => t.href.includes("/api-otp?tab=workbench&order=JL2026120799")));
+  assert.equal(guide.tiles.length, 0);
+  assert.match(orderSuccessPage, /接码工作台/);
+  assert.match(orderSuccessPage, /formatOrderDisplayProductName/);
+
+  const fivemailFulfillmentSrc = readSource("lib/providers/fivemail/fulfillment.ts");
+  assert.match(fivemailFulfillmentSrc, /autoRefundOrderToBalance/);
+  assert.match(fivemailFulfillmentSrc, /FIVEMAIL_PARTIAL_OUT_OF_STOCK_REFUNDED/);
 });
 
 

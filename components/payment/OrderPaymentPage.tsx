@@ -157,8 +157,51 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
     isUsdtOrderStage,
   } = useOrderPayment({ orderNo });
 
-  const productName = firstItem?.product_name ?? "订单商品";
+  const orderItems = order?.order_items ?? [];
+  const productName = (() => {
+    if (orderItems.length === 0) return firstItem?.product_name ?? "订单商品";
+    const formatOne = (it: { product_name?: string | null; sku_title?: string | null; product_slug?: string | null }) => {
+      const rawName = String(it.product_name ?? "").trim();
+      const rawSku = String(it.sku_title ?? "").trim();
+      const isGenericApiOtp =
+        it.product_slug === "api-otp-gmail-service" || rawName === "API 原生 Gmail 接码邮箱";
+      if (isGenericApiOtp && rawSku) {
+        const cleanSku = rawSku.replace(/\s*\(g_api_[^)]+\)\s*$/i, "").trim();
+        if (cleanSku) {
+          if (!rawName || rawName === "API 原生 Gmail 接码邮箱") return `${cleanSku} · API 接码邮箱`;
+          if (!rawName.includes(cleanSku)) return `${cleanSku} · ${rawName}`;
+        }
+      }
+      return rawName || rawSku || "订单商品";
+    };
+    if (orderItems.length === 1) return formatOne(orderItems[0]);
+    return orderItems
+      .map((it) => `${formatOne(it).replace(/\s*·\s*API\s*接码邮箱$/i, "").trim()} ×${Math.max(1, Number(it.quantity ?? 1) || 1)}`)
+      .join("、");
+  })();
+  const totalQuantity =
+    orderItems.length > 0
+      ? orderItems.reduce((sum, it) => sum + Math.max(1, Number(it.quantity ?? 1) || 1), 0)
+      : Math.max(1, Number(firstItem?.quantity ?? 1) || 1);
   const productSlug = firstItem?.product_slug ?? null;
+  const firstSnapshot =
+    firstItem?.product_snapshot && typeof firstItem.product_snapshot === "object"
+      ? (firstItem.product_snapshot as Record<string, unknown>)
+      : null;
+  const firstSupplierBinding =
+    firstSnapshot?.supplier_binding && typeof firstSnapshot.supplier_binding === "object"
+      ? (firstSnapshot.supplier_binding as Record<string, unknown>)
+      : null;
+  const isApiOtpOrder = Boolean(
+    productSlug === "api-otp-gmail-service" ||
+      String(firstSnapshot?.slug ?? "") === "api-otp-gmail-service" ||
+      String(firstSupplierBinding?.supplier ?? "").trim() === "fivemail"
+  );
+  const apiOtpWorkbenchHref = order?.order_no
+    ? `/api-otp?tab=workbench&order=${encodeURIComponent(order.order_no)}`
+    : "/api-otp?tab=workbench";
+  const refundedAmount = Number(order?.refunded_amount ?? 0);
+  const isPartialRefunded = order?.refund_status === "partial" && refundedAmount > 0;
   const rawDeliveryType = order?.delivery_type ?? firstItem?.delivery_type ?? null;
   const isDeliveryFailed = Boolean(
     isPaidSuccessView &&
@@ -417,6 +460,15 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                   </div>
                 ) : null}
 
+                {isPartialRefunded ? (
+                  <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200/90 bg-amber-50/85 px-4 py-3 text-xs leading-6 text-amber-950 shadow-xs backdrop-blur-md">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                    <span>
+                      部分通道库存不足：未出号差价 <strong>{formatMoney(refundedAmount, order.currency)}</strong> 已自动退回您的站内余额，下方为已成功出号的邮箱内容。
+                    </span>
+                  </div>
+                ) : null}
+
                 {isManualDeliveryOrder ? (
                   <div className="space-y-3 rounded-2xl border border-orange-200/90 bg-gradient-to-br from-orange-50/90 via-amber-50/75 to-white/80 p-4 shadow-xs backdrop-blur-md sm:p-5">
                     <div className="flex items-center gap-2 text-sm font-extrabold text-[#9a3412]">
@@ -493,7 +545,7 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                     ) : null}
                   </div>
                   <Info label="订单编号" value={order.order_no} copyable onCopy={() => copyText(order.order_no)} />
-                  <Info label="购买数量" value={`${firstItem?.quantity ?? 1} 件`} />
+                  <Info label="购买数量" value={`${totalQuantity} 件`} />
                   <Info label="实付金额" value={formatMoney(order.total_amount, order.currency)} strong />
                   <Info label="支付方式" value={paymentMethodLabel} />
                   <Info label="下单时间" value={formatDate(order.created_at)} />
@@ -533,9 +585,18 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                   </Link>
                 </Button>
                 <Button className="flex-1 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 text-white shadow-sm hover:from-orange-600 hover:to-orange-700" asChild>
-                  <Link href="/products/all">
-                    <ShoppingBag className="mr-2 h-4 w-4" />
-                    继续逛逛
+                  <Link href={isApiOtpOrder ? apiOtpWorkbenchHref : "/products/all"}>
+                    {isApiOtpOrder ? (
+                      <>
+                        <Rocket className="mr-2 h-4 w-4" />
+                        接码工作台
+                      </>
+                    ) : (
+                      <>
+                        <ShoppingBag className="mr-2 h-4 w-4" />
+                        继续逛逛
+                      </>
+                    )}
                   </Link>
                 </Button>
               </div>
@@ -558,7 +619,11 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                   <div className="flex items-center gap-2 lg:mt-1">
                     <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-bold text-white lg:hidden">第 2 步</span>
                     <h2 className="text-base font-extrabold text-slate-900 sm:text-[17px]">
-                      {isManualDeliveryOrder ? "人工对接流程与快捷入口" : "专属上手指南 & 快捷入口"}
+                      {isManualDeliveryOrder
+                        ? "人工对接流程与快捷入口"
+                        : successGuide.tiles.length > 0
+                          ? "专属上手指南 & 快捷入口"
+                          : "专属上手指南"}
                     </h2>
                   </div>
                   <p className="mt-1 text-xs text-slate-600">
@@ -596,10 +661,12 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                   ))}
                 </div>
 
-                {/* 2x2 快捷入口磁贴 */}
-                <div className="grid grid-cols-2 gap-2.5">
-                  {successGuide.tiles.map((tile) => renderGuideTile(tile))}
-                </div>
+                {/* 2x2 快捷入口磁贴（API 接码单不展示，避免与底部工作台按钮重复） */}
+                {successGuide.tiles.length > 0 ? (
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {successGuide.tiles.map((tile) => renderGuideTile(tile))}
+                  </div>
+                ) : null}
 
                 {/* 关联商品详情 & 教程直达 */}
                 {orderProductLinks.detailHref || orderProductLinks.tutorial ? (
@@ -642,9 +709,18 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                     </Link>
                   </Button>
                   <Button size="sm" className="flex-1 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 text-xs text-white shadow-xs" asChild>
-                    <Link href="/products/all">
-                      <ShoppingBag className="mr-1.5 h-3.5 w-3.5" />
-                      继续逛逛
+                    <Link href={isApiOtpOrder ? apiOtpWorkbenchHref : "/products/all"}>
+                      {isApiOtpOrder ? (
+                        <>
+                          <Rocket className="mr-1.5 h-3.5 w-3.5" />
+                          接码工作台
+                        </>
+                      ) : (
+                        <>
+                          <ShoppingBag className="mr-1.5 h-3.5 w-3.5" />
+                          继续逛逛
+                        </>
+                      )}
                     </Link>
                   </Button>
                 </div>

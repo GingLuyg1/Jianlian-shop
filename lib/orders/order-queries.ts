@@ -202,6 +202,8 @@ export function normalizeOrder(row: Record<string, unknown>): OrderRecord {
     subtotal: normalizeNumber(row.subtotal),
     discount_amount: normalizeNumber(row.discount_amount),
     total_amount: normalizeNumber(row.total_amount),
+    refund_status: row.refund_status ? String(row.refund_status) : null,
+    refunded_amount: row.refunded_amount === null || row.refunded_amount === undefined ? 0 : normalizeNumber(row.refunded_amount),
     currency: String(row.currency ?? "CNY"),
     customer_email: row.customer_email ? String(row.customer_email) : null,
     customer_name: row.customer_name ? String(row.customer_name) : null,
