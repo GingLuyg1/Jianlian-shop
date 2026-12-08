@@ -161,6 +161,7 @@ export function harness({ data = fixture(), backend, beforeReserve = async () =>
     "@/lib/users/account-guard":guard,"@/lib/payments/payment-errors":{getSafeErrorMessage:(e,f)=>e?.message??f,isPaymentSchemaMissing:()=>false},
     "@/lib/payments/payment-session-service":service,"@/lib/payments/request-client-ip":{getPaymentClientIp:()=>"127.0.0.1"},
     "@/lib/payments/request-client-device.mjs":{derivePaymentClientDevice:()=>"pc"},
+    "@/lib/risk/customer-trust-service":{resolveUserPaymentTrustProfile:async()=>({})},
     "@/lib/risk/risk-service":risk,"@/lib/security/rate-limit":security,
   });
   const amounts=loadTs("lib/payments/channels.ts", {"@/lib/i18n/money":{formatCurrency:String}});
@@ -181,6 +182,7 @@ export function harness({ data = fixture(), backend, beforeReserve = async () =>
     "@/lib/payments/payment-session-service":service,"@/lib/payments/providers":registry,
     "@/lib/payments/provider-contracts.mjs":contracts,"@/lib/payments/request-client-ip":{getPaymentClientIp:()=>"127.0.0.1"},
     "@/lib/payments/request-client-device.mjs":{derivePaymentClientDevice:()=>"pc"},
+    "@/lib/risk/customer-trust-service":{resolveUserPaymentTrustProfile:async()=>({})},
     "@/lib/payments/recharge-rate.mjs":rate,"@/lib/payments/recharge-rate-service":{loadCurrentRechargeDailyRate:forbidden},
     "@/lib/payments/account-recharge-expiry.mjs":accountExpiry,"@/lib/payments/recharge-expiry-service":{expireOverdueLiuhaoyiRecharges:forbidden},
     "@/lib/payments/expire-stale-records":{expireOverduePaymentsAndRecharges:forbidden},
