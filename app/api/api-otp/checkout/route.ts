@@ -32,6 +32,7 @@ import {
 } from "@/lib/payments/trc20-chain-service";
 import {
   getCachedFivemailBalance,
+  getCachedFivemailShopStockMap,
   isFivemailAutoPurchaseEnabled,
 } from "@/lib/providers/fivemail/client";
 import { normalizeFivemailSeparator } from "@/lib/providers/fivemail/pricing.mjs";
@@ -257,6 +258,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "接码项目校验失败，请稍后重试" }, { status: 503 });
     }
 
+    const [liveBalance, liveStockMap] = await Promise.all([
+      getCachedFivemailBalance({ force: false, timeoutMs: 4000 }),
+      getCachedFivemailShopStockMap({ force: false, timeoutMs: 3500 }),
+    ]);
+
     const serviceByCode = new Map(serviceRows.map((r) => [String(r.code), r]));
     const resolvedLines: Array<{
       code: string;
@@ -280,10 +286,13 @@ export async function POST(request: Request) {
           { status: 409 }
         );
       }
-      const stock = Math.max(0, Number(row.stock ?? 0));
+      const liveEntry = liveStockMap?.get(code);
+      const stock = liveEntry
+        ? Math.max(0, liveEntry.stock)
+        : Math.max(0, Number(row.stock ?? 0));
       if (stock < qty) {
         return NextResponse.json(
-          { error: `项目「${row.name}」当前库存不足（剩余 ${stock}），请调整数量后重试` },
+          { error: `项目「${row.name}」当前实时库存不足（剩余 ${stock}），请调整数量后重试` },
           { status: 409 }
         );
       }
@@ -292,7 +301,10 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: `项目「${row.name}」定价异常，请联系客服` }, { status: 500 });
       }
       const lineTotalCny = roundCny(unitPriceCny * qty);
-      const upstreamUnitUsd = Math.max(0.01, Number(row.upstream_price_usd ?? 0.04));
+      const upstreamUnitUsd = Math.max(
+        0.01,
+        Number(liveEntry?.price && liveEntry.price > 0 ? liveEntry.price : row.upstream_price_usd ?? 0.04)
+      );
 
       totalAmountCny = roundCny(totalAmountCny + lineTotalCny);
       totalUpstreamUsd += upstreamUnitUsd * qty;
@@ -310,7 +322,6 @@ export async function POST(request: Request) {
     }
 
     // Live 5mail upstream balance check to guarantee fulfillment
-    const liveBalance = await getCachedFivemailBalance({ force: false, timeoutMs: 4000 });
     if (liveBalance !== null && liveBalance + 1e-6 < totalUpstreamUsd) {
       return NextResponse.json(
         {

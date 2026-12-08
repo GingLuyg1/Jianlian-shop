@@ -37,6 +37,10 @@ import {
   type PublicProductSkuRow,
 } from "@/lib/supabase/public-catalog";
 import {
+  computeOrderAmountsWithAddons,
+  type PublicProductValueAddedService,
+} from "@/lib/addons/value-added-service";
+import {
   getPaymentMethodOption,
   type PaymentMethodCode,
 } from "@/lib/payments/payment-methods";
@@ -164,6 +168,8 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
     hasMatchedInitialProduct ? initialProduct : null
   );
   const [productSkus, setProductSkus] = useState<PublicProductSkuRow[]>([]);
+  const [availableAddons, setAvailableAddons] = useState<PublicProductValueAddedService[]>([]);
+  const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>([]);
   const [skuError, setSkuError] = useState("");
   const [categories, setCategories] = useState<PublicCategory[]>(() => options?.initialCategories ?? []);
   const [productLoading, setProductLoading] = useState(true);
@@ -443,11 +449,15 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
         setProductRow((current) => (matchesProductIdentifier(current, productId) ? current : cachedPreview));
       }
       setProductSkus([]);
+      setAvailableAddons([]);
+      setSelectedAddonIds([]);
 
       try {
         if (!productId.trim()) {
           setProductRow(null);
           setProductSkus([]);
+          setAvailableAddons([]);
+          setSelectedAddonIds([]);
           setProductReadStatus("read_failed");
           setError("缺少商品参数，请返回商品列表重新选择。");
           return;
@@ -459,6 +469,8 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
         if (!detail?.product) {
           setProductRow(null);
           setProductSkus([]);
+          setAvailableAddons([]);
+          setSelectedAddonIds([]);
           setProductReadStatus("not_found");
           void categoriesRead.then((cats) => {
             if (active && cats.length > 0) setCategories(cats);
@@ -473,6 +485,8 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
         if (!active) return;
         setProductRow(detail.product);
         setProductSkus(detail.skus ?? []);
+        setAvailableAddons(Array.isArray(detail.valueAddedServices) ? detail.valueAddedServices : []);
+        setSelectedAddonIds([]);
         setSkuError(detail.sku_error ?? "");
         setSelectedSkuId((current) => requestedSkuId || current);
         setProductReadStatus("ready");
@@ -746,8 +760,32 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
         ? "该商品目前不可购买"
         : "";
   const unitPrice = product ? (hasSku ? selectedSku?.rmb ?? product.price : product.price) : 0;
-  const orderAmount = unitPrice * quantity;
-  const effectiveOrderAmount = appliedCoupon ? appliedCoupon.finalAmount : orderAmount;
+  const addonsDisabledByQuantity = quantity > 1;
+  useEffect(() => {
+    if (quantity > 1) {
+      setSelectedAddonIds((current) => (current.length > 0 ? [] : current));
+    }
+  }, [quantity]);
+  const selectedAddons = useMemo(
+    () =>
+      addonsDisabledByQuantity
+        ? []
+        : availableAddons.filter((service) => selectedAddonIds.includes(service.id)),
+    [addonsDisabledByQuantity, availableAddons, selectedAddonIds]
+  );
+  const pricingSummary = useMemo(
+    () =>
+      computeOrderAmountsWithAddons({
+        unitPrice,
+        quantity,
+        discountAmount: appliedCoupon ? appliedCoupon.appliedDiscount : 0,
+        addonUnitPrices: selectedAddons.map((service) => service.price),
+      }),
+    [appliedCoupon, quantity, selectedAddons, unitPrice]
+  );
+  const orderAmount = pricingSummary.subtotal;
+  const addonAmount = pricingSummary.addonAmount;
+  const effectiveOrderAmount = pricingSummary.totalAmount;
   const paymentMaximum = selectedPaymentChannel?.maximumAmount;
   const effectiveFiatSingleLimitCny = paymentLimitProfile?.singleLimitCny ?? ONLINE_CNY_MAXIMUM;
   const paymentOverLimit = isOnlineFiatChannel(paymentMethod)
@@ -856,6 +894,18 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
       })
     : null;
   const orderConfigurationLocked = productLoading || submitLoading || Boolean(pendingBalanceOrder);
+  const toggleAddon = useCallback(
+    (serviceId: string, checked: boolean) => {
+      if (orderConfigurationLocked || quantity > 1) return;
+      setSelectedAddonIds((current) => {
+        if (checked) {
+          return current.includes(serviceId) ? current : [...current, serviceId];
+        }
+        return current.filter((id) => id !== serviceId);
+      });
+    },
+    [orderConfigurationLocked, quantity]
+  );
   const submitButtonLabel = submitLoading
     ? "正在提交订单..."
     : pendingBalanceOrder
@@ -1071,7 +1121,9 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
         }
       }
       const activeCouponCode = appliedCoupon?.code ?? (couponCode.trim() ? couponCode.trim().toUpperCase() : "");
-      const configFingerprint = `${productRow.id}:${selectedDatabaseSkuId ?? ""}:${quantity}:${paymentMethod}:${activeCouponCode}`;
+      const activeAddonIds = quantity === 1 ? selectedAddons.map((s) => s.id) : [];
+      const addonFingerprint = activeAddonIds.slice().sort().join(",");
+      const configFingerprint = `${productRow.id}:${selectedDatabaseSkuId ?? ""}:${quantity}:${paymentMethod}:${activeCouponCode}:${addonFingerprint}`;
       if (!pendingBalanceOrder && lastConfigFingerprintRef.current && lastConfigFingerprintRef.current !== configFingerprint) {
         clientRequestIdRef.current = createCheckoutClientRequestId();
       }
@@ -1100,6 +1152,7 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
           sku_id: selectedDatabaseSkuId,
           payment_method: paymentMethod,
           ...(activeCouponCode ? { coupon_code: activeCouponCode } : {}),
+          ...(activeAddonIds.length > 0 ? { addon_ids: activeAddonIds } : {}),
           client_request_id: clientRequestIdRef.current,
           customer_email: email,
           customer_name: customerName,
@@ -1390,7 +1443,13 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
     selectedPaymentUnavailable,
     unavailableMessage,
     orderAmount,
+    addonAmount,
     effectiveOrderAmount,
+    availableAddons,
+    selectedAddonIds,
+    selectedAddons,
+    addonsDisabledByQuantity,
+    toggleAddon,
     priceLabel,
     balanceSummary,
     handleApplyCoupon,

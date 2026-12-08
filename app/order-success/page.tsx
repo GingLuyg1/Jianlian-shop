@@ -40,6 +40,7 @@ import {
   PAYMENT_STATUS_STYLES,
 } from "@/lib/orders/order-status";
 import type { OrderRecord } from "@/lib/orders/order-types";
+import { OrderAddonsSummaryCard } from "@/components/orders/OrderAddonsSummaryCard";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 import { cn } from "@/lib/utils";
 
@@ -594,6 +595,7 @@ function OrderSuccessPageContent() {
                   {isShippingOrder ? <InfoRow label="收货信息" value={formatShippingAddress(order)} /> : null}
                   {visibleCustomerNote ? <InfoRow label="订单备注" value={visibleCustomerNote} /> : null}
                 </div>
+                <OrderAddonsSummaryCard order={order} compact />
               </div>
 
               {/* 桌面端左栏底部主按钮 */}

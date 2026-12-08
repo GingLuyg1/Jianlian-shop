@@ -5,6 +5,7 @@ import {
 } from "./inbox-otp-extractor.mjs";
 
 const DEFAULT_FIVEMAIL_BASE_URL = "https://gapi.mailsapi.com";
+const DEFAULT_FIVEMAIL_SHOP_BASE_URL = "https://shop.5mail.io";
 const DEFAULT_TIMEOUT_MS = 12_000;
 
 export class FivemailError extends Error {
@@ -27,6 +28,12 @@ export function getFivemailApiKey(): string {
 
 export function getFivemailBaseUrl(): string {
   return String(process.env.FIVEMAIL_API_BASE_URL ?? DEFAULT_FIVEMAIL_BASE_URL)
+    .trim()
+    .replace(/\/+$/, "");
+}
+
+export function getFivemailShopBaseUrl(): string {
+  return String(process.env.FIVEMAIL_SHOP_API_BASE_URL ?? DEFAULT_FIVEMAIL_SHOP_BASE_URL)
     .trim()
     .replace(/\/+$/, "");
 }
@@ -461,4 +468,147 @@ export async function getCachedFivemailBalance(options: { force?: boolean; timeo
   } catch {
     return cachedBalanceEntry ? cachedBalanceEntry.balance : null;
   }
+}
+
+export type FivemailShopProduct = {
+  code: string;
+  name: string;
+  price: number;
+  stock: number;
+};
+
+const SHOP_STOCK_CACHE_TTL_MS = 30 * 1000;
+let cachedShopStockEntry: { map: Map<string, FivemailShopProduct>; expiresAt: number } | null = null;
+
+async function requestFivemailShop<T>(
+  path: string,
+  params: Record<string, string | number | undefined>,
+  timeoutMs = DEFAULT_TIMEOUT_MS
+): Promise<{ code: number; message: string; data: T }> {
+  const token = getFivemailApiKey();
+  if (!token) {
+    throw new FivemailError("FIVEMAIL_NOT_CONFIGURED", "API 接码服务尚未配置上游凭证", { status: 503 });
+  }
+
+  const url = new URL(`${getFivemailShopBaseUrl()}${path}`);
+  url.searchParams.set("token", token);
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && String(v).trim() !== "") {
+      url.searchParams.set(k, String(v).trim());
+    }
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url.toString(), {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    const text = await response.text();
+    let parsed: { code?: unknown; message?: unknown; msg?: unknown; data?: unknown } | null = null;
+    try {
+      parsed = JSON.parse(text) as { code?: unknown; message?: unknown; msg?: unknown; data?: unknown };
+    } catch {
+      throw new FivemailError("FIVEMAIL_INVALID_JSON", "5mail 库存接口返回格式异常", { status: 502 });
+    }
+    if (!response.ok && typeof parsed?.code !== "number") {
+      throw new FivemailError("FIVEMAIL_HTTP_ERROR", `5mail 库存接口 HTTP ${response.status}`, {
+        status: response.status >= 500 ? 503 : 502,
+      });
+    }
+    return {
+      code: Number(parsed?.code ?? -1),
+      message: String(parsed?.message ?? parsed?.msg ?? "").trim(),
+      data: parsed?.data as T,
+    };
+  } catch (error) {
+    if (error instanceof FivemailError) throw error;
+    if ((error as { name?: string })?.name === "AbortError") {
+      throw new FivemailError("FIVEMAIL_TIMEOUT", "5mail 库存接口请求超时", { status: 504 });
+    }
+    throw new FivemailError("FIVEMAIL_NETWORK_ERROR", "5mail 库存接口网络连接失败", { status: 503 });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * 实时查询 5mail 商品目录与库存（默认 category=gmail-api）。
+ */
+export async function fetchFivemailShopProductList(
+  category = "gmail-api",
+  timeoutMs = 8000
+): Promise<FivemailShopProduct[]> {
+  const res = await requestFivemailShop<Array<Record<string, unknown>>>(
+    "/shop/product/list",
+    { category },
+    timeoutMs
+  );
+  if (res.code !== 0 || !Array.isArray(res.data)) {
+    throw mapUpstreamError(res.code, res.message);
+  }
+  const items: FivemailShopProduct[] = [];
+  for (const row of res.data) {
+    const code = String(row?.code ?? "").trim();
+    if (!code) continue;
+    const priceNum = Number(row?.price ?? 0);
+    const stockNum = Number(row?.stock ?? 0);
+    items.push({
+      code,
+      name: String(row?.name ?? code).trim(),
+      price: Number.isFinite(priceNum) && priceNum >= 0 ? priceNum : 0,
+      stock: Number.isFinite(stockNum) && stockNum > 0 ? Math.floor(stockNum) : 0,
+    });
+  }
+  if (category === "gmail-api") {
+    const map = new Map(items.map((item) => [item.code, item]));
+    cachedShopStockEntry = { map, expiresAt: Date.now() + SHOP_STOCK_CACHE_TTL_MS };
+  }
+  return items;
+}
+
+/**
+ * 读取短时缓存的 5mail 实时库存映射（30s TTL，未命中时限时拉取，异常静默回退旧缓存或 null）。
+ */
+export async function getCachedFivemailShopStockMap(
+  options: { force?: boolean; timeoutMs?: number } = {}
+): Promise<Map<string, FivemailShopProduct> | null> {
+  if (!isFivemailConfigured()) return null;
+  if (!options.force && cachedShopStockEntry && Date.now() < cachedShopStockEntry.expiresAt) {
+    return cachedShopStockEntry.map;
+  }
+  try {
+    await fetchFivemailShopProductList("gmail-api", options.timeoutMs ?? 3500);
+    return cachedShopStockEntry ? cachedShopStockEntry.map : null;
+  } catch {
+    return cachedShopStockEntry ? cachedShopStockEntry.map : null;
+  }
+}
+
+/**
+ * 实时查询单个 5mail 接码项目的库存与单价。
+ */
+export async function fetchFivemailShopProductInfo(
+  productCode: string,
+  timeoutMs = 5000
+): Promise<FivemailShopProduct | null> {
+  const cleanCode = String(productCode ?? "").trim();
+  if (!cleanCode) return null;
+  const res = await requestFivemailShop<Record<string, unknown>>(
+    "/shop/product/info",
+    { productCode: cleanCode },
+    timeoutMs
+  );
+  if (res.code !== 0 || !res.data) return null;
+  const priceNum = Number(res.data.price ?? 0);
+  const stockNum = Number(res.data.stock ?? 0);
+  return {
+    code: String(res.data.code ?? cleanCode).trim(),
+    name: String(res.data.name ?? cleanCode).trim(),
+    price: Number.isFinite(priceNum) && priceNum >= 0 ? priceNum : 0,
+    stock: Number.isFinite(stockNum) && stockNum > 0 ? Math.floor(stockNum) : 0,
+  };
 }

@@ -39,6 +39,7 @@ import {
   PAYMENT_STATUS_STYLES,
 } from "@/lib/orders/order-status";
 import { submitPaymentForm } from "@/lib/payments/submit-payment-form.mjs";
+import { OrderAddonsSummaryCard } from "@/components/orders/OrderAddonsSummaryCard";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 import { cn } from "@/lib/utils";
 import {
@@ -570,6 +571,7 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                     </Badge>
                   </div>
                 </div>
+                <OrderAddonsSummaryCard order={order} compact />
               </div>
 
               {/* 桌面端左栏底部主按钮 */}
@@ -771,6 +773,12 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                     <span className="text-slate-500">订单金额</span>
                     <span className="font-semibold text-slate-900">{formatMoney(order.total_amount, order.currency)}</span>
                   </div>
+                  {Number(order.addon_amount ?? 0) > 0 ? (
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-amber-800">
+                      <span>含增值服务</span>
+                      <span className="font-semibold tabular-nums">+{formatMoney(order.addon_amount ?? 0, order.currency)}</span>
+                    </div>
+                  ) : null}
                   <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
                     <span className="text-slate-500">当前网络</span>
                     <span
@@ -1153,6 +1161,7 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                     </Badge>
                   </div>
                 </div>
+                <OrderAddonsSummaryCard order={order} compact />
               </div>
 
               <div className="space-y-3">

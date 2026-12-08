@@ -12,6 +12,7 @@ import type {
   ProductType,
   StockStatus,
 } from "@/lib/types";
+import type { PublicProductValueAddedService } from "@/lib/addons/value-added-service";
 
 export const FRONTEND_ACTIVE_PRODUCT_STATUS = "active";
 export const FRONTEND_VISIBLE_PRODUCT_STATUSES = ["active", "sold_out"];
@@ -86,6 +87,7 @@ export type PublicProductDetail = {
   product: PublicProductRow;
   skus: PublicProductSkuRow[];
   sku_error?: string | null;
+  valueAddedServices?: PublicProductValueAddedService[];
 };
 
 export type CatalogProductQuery = {

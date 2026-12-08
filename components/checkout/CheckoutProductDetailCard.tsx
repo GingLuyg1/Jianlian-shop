@@ -41,6 +41,7 @@ import {
   EncMobileProductDetails,
   EuropeanSimProductDetails,
   GiffgaffSimProductDetails,
+  GmailAccountProductDetails,
   HahaSimProductDetails,
   Lucky2ProductDetails,
   MovistarSimProductDetails,
@@ -317,6 +318,19 @@ export function ProductDetailCard({
           <EuropeanSimProductDetails product={product} />
         ) : isRakutenMobileProduct(product) ? (
           <RakutenMobileProductDetails product={product} />
+        ) : (() => {
+            const catSlug = String(product.metadata?.categorySlug ?? "").trim().toLowerCase();
+            const slugLower = String(product.metadata?.slug ?? product.slug ?? "").trim().toLowerCase();
+            const nameLower = String(product.name ?? "").toLowerCase();
+            const isCustom = nameLower.includes("定制") || slugLower.includes("custom");
+            const isApiOtp = slugLower === "api-otp-gmail-service" || nameLower.includes("接码");
+            return !isCustom && !isApiOtp && (
+              catSlug === "gmail" ||
+              String(product.categoryLabel ?? "").includes("Gmail 邮箱") ||
+              (/^【google】|gmail/i.test(product.name) && !nameLower.includes("gemini") && !nameLower.includes("play"))
+            );
+          })() ? (
+          <GmailAccountProductDetails product={product} />
         ) : (
           <div className="mt-8 w-full">
             <h2 className="mb-3 text-base font-semibold">商品详情</h2>

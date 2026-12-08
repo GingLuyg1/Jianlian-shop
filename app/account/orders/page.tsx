@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 
 import { Bep20OrderPaymentSummary } from "@/components/account/orders/Bep20OrderPaymentSummary";
+import { OrderAddonsSummaryCard } from "@/components/orders/OrderAddonsSummaryCard";
 import { SecureOrderDelivery } from "@/components/account/orders/SecureOrderDelivery";
 import { usePublicAuthProfile } from "@/components/auth/AuthProfileProvider";
 import TurnstileWidget from "@/components/security/TurnstileWidget";
@@ -2066,6 +2067,8 @@ function UserOrderDrawer({
               ))}
             </div>
           </section>
+
+          <OrderAddonsSummaryCard order={order} />
 
           <section className={cn(styles.section, "rounded-2xl border p-4 text-sm")}>
             <div className="mb-3 font-semibold">订单信息</div>

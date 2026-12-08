@@ -4,6 +4,7 @@ import { requireApiSuperAdmin } from "@/lib/admin/api-auth";
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { invalidateDashboardSummaryCache } from "@/lib/admin/dashboard-summary-cache";
 import { closeUndeliveredRecordsForRefundedOrder } from "@/lib/orders/refund-closure";
+import { computeOrderRefundableProductCap, isValueAddedServiceSchemaMissing } from "@/lib/addons/value-added-service";
 import { notifyTelegramRefund } from "@/lib/notifications/telegram";
 import { checkRateLimit, getAdminRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -22,7 +23,9 @@ function mapDirectRefundError(rawMessage: string): { message: string; status: nu
   if (msg.includes("REFUND_ORDER_NOT_PAID")) return { message: "仅已支付订单可发起退款。", status: 400 };
   if (msg.includes("REFUND_ORDER_NO_USER_ACCOUNT")) return { message: "该订单未关联用户账户，无法退回账户余额。", status: 400 };
   if (msg.includes("REFUND_ORDER_ALREADY_REFUNDED")) return { message: "该订单已全额退款，不可重复退款。", status: 409 };
-  if (msg.includes("REFUND_AMOUNT_EXCEEDS_REFUNDABLE")) return { message: "退款金额超出当前可退余额。", status: 400 };
+  if (msg.includes("REFUND_AMOUNT_EXCEEDS_REFUNDABLE")) {
+    return { message: "退款金额超出商品当前可退上限（增值服务费不参与退款）。", status: 400 };
+  }
   if (msg.includes("REFUND_USER_PROFILE_NOT_FOUND")) return { message: "未找到订单对应的客户账户资料。", status: 404 };
   if (msg.includes("super_admin_direct_order_refund") || msg.includes("could not find the function")) {
     return { message: "订单退款数据库函数尚未初始化，请先在 Supabase SQL Editor 执行最新 Migration。", status: 503 };
@@ -68,6 +71,26 @@ export async function POST(request: Request, context: RouteContext) {
       : `ADMIN-RF-${orderId}-${crypto.randomUUID().slice(0, 8)}`;
 
   try {
+    const reader = getSupabaseServiceRoleClient() ?? admin.supabase;
+    const { data: orderCapRow, error: orderCapErr } = await reader
+      .from("orders")
+      .select("total_amount,addon_amount,refunded_amount")
+      .eq("id", orderId)
+      .maybeSingle();
+
+    if (!orderCapErr && orderCapRow) {
+      const cap = computeOrderRefundableProductCap(orderCapRow as Record<string, unknown>);
+      if (parsedAmount !== null && parsedAmount > cap.remainingRefundable) {
+        const message =
+          cap.excludedAddonAmount > 0
+            ? `退款金额 ¥${parsedAmount.toFixed(2)} 超出商品可退上限 ¥${cap.remainingRefundable.toFixed(2)}（已自动扣除不可退增值服务费 ¥${cap.excludedAddonAmount.toFixed(2)}）。`
+            : `退款金额 ¥${parsedAmount.toFixed(2)} 超出当前可退上限 ¥${cap.remainingRefundable.toFixed(2)}。`;
+        return NextResponse.json({ error: message, code: "REFUND_AMOUNT_EXCEEDS_PRODUCT_CAP" }, { status: 400 });
+      }
+    } else if (orderCapErr && !isValueAddedServiceSchemaMissing(orderCapErr)) {
+      console.warn("[Admin Direct Refund] order cap precheck skipped", orderCapErr);
+    }
+
     const { data, error } = await admin.supabase.rpc("super_admin_direct_order_refund", {
       p_order_id: orderId,
       p_refund_amount: parsedAmount,

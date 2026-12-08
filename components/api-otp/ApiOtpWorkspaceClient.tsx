@@ -1223,11 +1223,15 @@ export default function ApiOtpWorkspaceClient() {
                           </div>
                           <div
                             className={cn(
-                              "text-[10.5px] font-semibold",
-                              isOutOfStock ? "text-slate-400" : "text-emerald-600"
+                              "text-[10.5px] font-semibold tabular-nums",
+                              isOutOfStock
+                                ? "text-slate-400"
+                                : item.stock <= 50
+                                  ? "text-amber-600"
+                                  : "text-emerald-600"
                             )}
                           >
-                            {isOutOfStock ? "暂时缺货" : "库存充足"}
+                            {isOutOfStock ? "暂时缺货" : `库存 ${item.stock.toLocaleString("zh-CN")}`}
                           </div>
                         </div>
                         <button

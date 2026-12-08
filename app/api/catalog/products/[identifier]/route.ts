@@ -2,6 +2,11 @@
 import { NextResponse } from "next/server";
 
 import { normalizePublicProduct, normalizePublicSku } from "@/lib/supabase/public-catalog";
+import {
+  isValueAddedServiceSchemaMissing,
+  normalizeRightsSummary,
+  type PublicProductValueAddedService,
+} from "@/lib/addons/value-added-service";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { checkRateLimit, getRequestSourceKey } from "@/lib/security/rate-limit";
@@ -208,7 +213,65 @@ export async function GET(
         ]).catch(() => null)
       : Promise.resolve(null);
 
-    const [skuResult, enrichment] = await Promise.all([skuReadPromise, enrichmentPromise]);
+    const addonsReadPromise = (service ?? supabase)
+      .from("product_value_added_services")
+      .select(
+        "service_id,enabled,override_price,sort_order,value_added_services!inner(id,code,name,short_description,rights_summary,default_price,warranty_days,replacement_limit,is_active,sort_order)"
+      )
+      .eq("product_id", product.id)
+      .eq("enabled", true)
+      .eq("value_added_services.is_active", true)
+      .order("sort_order", { ascending: true });
+
+    const [skuResult, enrichment, addonsResult] = await Promise.all([
+      skuReadPromise,
+      enrichmentPromise,
+      addonsReadPromise.then(
+        (res) => res,
+        (err: unknown) => ({ data: null, error: err as { code?: string; message?: string } })
+      ),
+    ]);
+
+    let valueAddedServices: PublicProductValueAddedService[] = [];
+    if (!addonsResult.error && Array.isArray(addonsResult.data)) {
+      valueAddedServices = (addonsResult.data as Array<Record<string, unknown>>)
+        .map((row): PublicProductValueAddedService | null => {
+          const svcRaw = Array.isArray(row.value_added_services)
+            ? row.value_added_services[0]
+            : row.value_added_services;
+          if (!svcRaw || typeof svcRaw !== "object") return null;
+          const svc = svcRaw as Record<string, unknown>;
+          const defaultPrice = Number(svc.default_price ?? 0);
+          const overridePrice =
+            row.override_price === null || row.override_price === undefined
+              ? null
+              : Number(row.override_price);
+          const effectivePrice =
+            overridePrice !== null && Number.isFinite(overridePrice)
+              ? Number(overridePrice.toFixed(2))
+              : Number((Number.isFinite(defaultPrice) ? defaultPrice : 0).toFixed(2));
+          return {
+            id: String(svc.id ?? row.service_id ?? ""),
+            code: String(svc.code ?? ""),
+            name: String(svc.name ?? ""),
+            shortDescription: String(svc.short_description ?? ""),
+            rightsSummary: normalizeRightsSummary(svc.rights_summary),
+            price: effectivePrice,
+            defaultPrice: Number((Number.isFinite(defaultPrice) ? defaultPrice : 0).toFixed(2)),
+            overridePrice:
+              overridePrice !== null && Number.isFinite(overridePrice)
+                ? Number(overridePrice.toFixed(2))
+                : null,
+            warrantyDays: Math.max(0, Math.trunc(Number(svc.warranty_days ?? 0) || 0)),
+            replacementLimit: Math.max(0, Math.trunc(Number(svc.replacement_limit ?? 0) || 0)),
+            sortOrder: Math.trunc(Number(row.sort_order ?? svc.sort_order ?? 100) || 100),
+          };
+        })
+        .filter((item): item is PublicProductValueAddedService => Boolean(item && item.id && item.name))
+        .sort((a, b) => a.sortOrder - b.sortOrder);
+    } else if (addonsResult.error && !isValueAddedServiceSchemaMissing(addonsResult.error)) {
+      console.warn("[Public Catalog] value_added_services query skipped", addonsResult.error);
+    }
 
     let skuError: string | null = null;
     let skus: ReturnType<typeof normalizePublicSku>[] = [];
@@ -285,7 +348,7 @@ export async function GET(
     return NextResponse.json(
       {
         success: true,
-        data: { product, skus, sku_error: skuError },
+        data: { product, skus, sku_error: skuError, valueAddedServices },
         request_id: requestId,
       },
       { headers: { "X-Request-ID": requestId } }

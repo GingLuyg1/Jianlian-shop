@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import AdminProductSkuManager, { type ProductSkuManagerHandle } from "@/components/admin/products/AdminProductSkuManager";
+import { AdminProductAddonsBindingSection } from "@/components/admin/products/AdminProductAddonsBindingSection";
 import {
   isCategoryEnabled,
   type AdminCategory,
@@ -247,6 +248,14 @@ export function ProductFormDialog({
                   });
                 }}
                 onSupplierBinding={onSupplierBinding} />
+            </FormSection>
+
+            <FormSection
+              title="商品级增值服务（可选开关）"
+              description="按商品灵活绑定人工协助、延长质保或资料包服务；前台默认关闭、仅单件生效、不参与退款与推广返佣。"
+              className="md:col-span-2"
+            >
+              <AdminProductAddonsBindingSection productId={product?.id ?? form.id ?? null} />
             </FormSection>
 
           </div>

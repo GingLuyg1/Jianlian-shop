@@ -15,6 +15,7 @@ import type { Product } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import type { CheckoutState } from "@/hooks/checkout/useCheckoutState";
 import { PaymentMethodSelect } from "@/components/checkout/CheckoutPaymentMethodSelect";
+import { CheckoutAddonsCard } from "@/components/checkout/CheckoutAddonsCard";
 import { SkuSelector } from "@/components/checkout/CheckoutProductWidgets";
 
 export function CheckoutPurchasePanel({
@@ -98,7 +99,13 @@ export function CheckoutPurchasePanel({
     selectedPaymentChannel,
     selectedPaymentUnavailable,
     orderAmount,
+    addonAmount,
     effectiveOrderAmount,
+    availableAddons,
+    selectedAddonIds,
+    selectedAddons,
+    addonsDisabledByQuantity,
+    toggleAddon,
     balanceSummary,
     handleApplyCoupon,
     balanceSubmissionBlockReason,
@@ -226,7 +233,9 @@ export function CheckoutPurchasePanel({
               </div>
               {appliedCoupon ? (
                 <p className="mt-1 text-[11px] font-medium text-emerald-700">
-                  {`已使用 ${appliedCoupon.name}，立减 ¥${appliedCoupon.appliedDiscount.toFixed(2)}（原价 ¥${orderAmount.toFixed(2)} → 实付 ¥${appliedCoupon.finalAmount.toFixed(2)}）`}
+                  {addonAmount > 0
+                    ? `已使用 ${appliedCoupon.name}，商品立减 ¥${appliedCoupon.appliedDiscount.toFixed(2)}（商品 ¥${appliedCoupon.finalAmount.toFixed(2)} + 增值服务 ¥${addonAmount.toFixed(2)} = 实付 ¥${effectiveOrderAmount.toFixed(2)}）`
+                    : `已使用 ${appliedCoupon.name}，立减 ¥${appliedCoupon.appliedDiscount.toFixed(2)}（原价 ¥${orderAmount.toFixed(2)} → 实付 ¥${appliedCoupon.finalAmount.toFixed(2)}）`}
                 </p>
               ) : couponError ? (
                 <p className="mt-1 text-[11px] text-red-600">{couponError}</p>
@@ -370,6 +379,15 @@ export function CheckoutPurchasePanel({
             ) : null}
           </div>
 
+          <CheckoutAddonsCard
+            services={availableAddons}
+            selectedIds={selectedAddonIds}
+            addonAmount={addonAmount}
+            disabledByQuantity={addonsDisabledByQuantity}
+            locked={orderConfigurationLocked}
+            onToggle={toggleAddon}
+          />
+
           <div id="checkout-submit-feedback" aria-live="polite" className="shrink-0">
             {pendingBalanceOrder ? (
               <div className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] leading-4 text-amber-800">
@@ -510,6 +528,11 @@ export function CheckoutPurchasePanel({
               >
                 查看协议
               </button>
+              {selectedAddons.length > 0 ? (
+                <span className="mt-0.5 block text-[10px] text-amber-700">
+                  含增值服务（+¥{addonAmount.toFixed(2)}）：增值服务费不包含在退款范围内，退款仅退还商品本身售价至账户余额。
+                </span>
+              ) : null}
             </div>
           </div>
           {footerSlot ? <div className="shrink-0">{footerSlot}</div> : null}

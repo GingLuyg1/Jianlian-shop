@@ -7,6 +7,7 @@ import { ArrowLeft, Clipboard, RefreshCcw } from "lucide-react";
 import { toast } from "sonner";
 
 import { Bep20OrderPaymentSummary } from "@/components/account/orders/Bep20OrderPaymentSummary";
+import { OrderAddonsSummaryCard } from "@/components/orders/OrderAddonsSummaryCard";
 import { SecureOrderDelivery } from "@/components/account/orders/SecureOrderDelivery";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -232,6 +233,8 @@ export default function AccountOrderDetailPage() {
                     )}
                   </CardContent>
                 </Card>
+
+                <OrderAddonsSummaryCard order={order} />
 
                 <Bep20OrderPaymentSummary order={order} onUpdated={loadOrder} />
 

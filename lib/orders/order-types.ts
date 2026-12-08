@@ -1,4 +1,7 @@
 ﻿import type { OrderStatus, PaymentStatus } from "./order-status";
+import type { OrderAddonRecord } from "@/lib/addons/value-added-service";
+
+export type { OrderAddonRecord };
 
 export type Bep20PaymentState =
   | "not_applicable"
@@ -88,6 +91,7 @@ export type OrderRecord = {
   payment_status: PaymentStatus;
   payment_method: string | null;
   subtotal: number;
+  addon_amount?: number;
   discount_amount: number;
   total_amount: number;
   paid_amount?: number | null;
@@ -111,6 +115,7 @@ export type OrderRecord = {
   created_at: string;
   updated_at: string;
   order_items?: OrderItemRecord[];
+  order_addons?: OrderAddonRecord[];
   order_status_logs?: OrderLogRecord[];
   order_deliveries?: OrderDeliveryRecord[];
   bep20_payment_state?: Bep20PaymentState;

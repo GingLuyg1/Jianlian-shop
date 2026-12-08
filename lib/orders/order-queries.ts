@@ -12,6 +12,11 @@ import {
   type OrderStatus,
   type PaymentStatus,
 } from "./order-status";
+import {
+  isValueAddedServiceSchemaMissing,
+  normalizeRightsSummary,
+  type OrderAddonRecord,
+} from "@/lib/addons/value-added-service";
 import type {
   Bep20PaymentState,
   OrderDeliveryRecord,
@@ -25,6 +30,16 @@ import type {
 // (explicitly excluding delivery_note per 20260720_digital_delivery_security_hardening.sql).
 // Keep user and admin selects strictly separated so user APIs never hit permission denied.
 const userOrderSelect = `
+  id,order_no,user_id,status,payment_status,payment_method,subtotal,addon_amount,discount_amount,total_amount,refund_status,refunded_amount,currency,
+  customer_email,customer_name,customer_phone,shipping_address,customer_note,admin_note,delivery_type,
+  fulfillment_status,paid_at,processed_at,completed_at,cancelled_at,created_at,updated_at,
+  order_items(*),
+  order_addons(*),
+  order_status_logs(*),
+  order_deliveries(id,order_id,order_item_id,delivery_type,delivery_status,delivered_at,created_at,updated_at)
+`;
+
+const userOrderSelectLegacy = `
   id,order_no,user_id,status,payment_status,payment_method,subtotal,discount_amount,total_amount,currency,
   customer_email,customer_name,customer_phone,shipping_address,customer_note,admin_note,delivery_type,
   fulfillment_status,paid_at,processed_at,completed_at,cancelled_at,created_at,updated_at,
@@ -34,6 +49,16 @@ const userOrderSelect = `
 `;
 
 const adminOrderSelect = `
+  id,order_no,user_id,status,payment_status,payment_method,subtotal,addon_amount,discount_amount,total_amount,refund_status,refunded_amount,currency,
+  customer_email,customer_name,customer_phone,shipping_address,customer_note,admin_note,delivery_type,
+  fulfillment_status,paid_at,processed_at,completed_at,cancelled_at,created_at,updated_at,
+  order_items(*),
+  order_addons(*),
+  order_status_logs(*),
+  order_deliveries(id,order_id,order_item_id,delivery_type,delivery_status,failure_reason,delivery_note,delivered_at,created_at,updated_at)
+`;
+
+const adminOrderSelectLegacy = `
   id,order_no,user_id,status,payment_status,payment_method,subtotal,discount_amount,total_amount,currency,
   customer_email,customer_name,customer_phone,shipping_address,customer_note,admin_note,delivery_type,
   fulfillment_status,paid_at,processed_at,completed_at,cancelled_at,created_at,updated_at,
@@ -43,6 +68,16 @@ const adminOrderSelect = `
 `;
 
 const adminAuthenticatedOrderSelect = `
+  id,order_no,user_id,status,payment_status,payment_method,subtotal,addon_amount,discount_amount,total_amount,refund_status,refunded_amount,currency,
+  customer_email,customer_name,customer_phone,shipping_address,customer_note,admin_note,delivery_type,
+  fulfillment_status,paid_at,processed_at,completed_at,cancelled_at,created_at,updated_at,
+  order_items(*),
+  order_addons(*),
+  order_status_logs(*),
+  order_deliveries(id,order_id,order_item_id,delivery_type,delivery_status,failure_reason,delivered_at,created_at,updated_at)
+`;
+
+const adminAuthenticatedOrderSelectLegacy = `
   id,order_no,user_id,status,payment_status,payment_method,subtotal,discount_amount,total_amount,currency,
   customer_email,customer_name,customer_phone,shipping_address,customer_note,admin_note,delivery_type,
   fulfillment_status,paid_at,processed_at,completed_at,cancelled_at,created_at,updated_at,
@@ -181,9 +216,36 @@ export function sanitizeOrderForUser(order: OrderRecord): OrderRecord {
   };
 }
 
+function normalizeOrderAddon(row: Record<string, unknown>): OrderAddonRecord {
+  return {
+    id: String(row.id),
+    order_id: String(row.order_id ?? ""),
+    service_id: row.service_id ? String(row.service_id) : null,
+    service_code: String(row.service_code ?? ""),
+    service_name: String(row.service_name ?? ""),
+    short_description: String(row.short_description ?? ""),
+    rights_summary: normalizeRightsSummary(row.rights_summary),
+    unit_price: normalizeNumber(row.unit_price),
+    warranty_days: Math.max(0, Math.trunc(normalizeNumber(row.warranty_days, 0))),
+    warranty_expires_at: row.warranty_expires_at ? String(row.warranty_expires_at) : null,
+    service_status: String(row.service_status ?? "pending_payment"),
+    replacement_limit: Math.max(0, Math.trunc(normalizeNumber(row.replacement_limit, 0))),
+    replacement_used: Math.max(0, Math.trunc(normalizeNumber(row.replacement_used, 0))),
+    fulfillment_meta:
+      row.fulfillment_meta && typeof row.fulfillment_meta === "object" && !Array.isArray(row.fulfillment_meta)
+        ? (row.fulfillment_meta as Record<string, unknown>)
+        : {},
+    created_at: String(row.created_at ?? ""),
+    updated_at: String(row.updated_at ?? ""),
+  };
+}
+
 export function normalizeOrder(row: Record<string, unknown>): OrderRecord {
   const items = Array.isArray(row.order_items)
     ? (row.order_items as Array<Record<string, unknown>>).map(normalizeItem)
+    : [];
+  const addons = Array.isArray(row.order_addons)
+    ? (row.order_addons as Array<Record<string, unknown>>).map(normalizeOrderAddon)
     : [];
   const logs = Array.isArray(row.order_status_logs)
     ? (row.order_status_logs as Array<Record<string, unknown>>).map(normalizeLog)
@@ -200,6 +262,7 @@ export function normalizeOrder(row: Record<string, unknown>): OrderRecord {
     payment_status: normalizePaymentStatus(row.payment_status),
     payment_method: row.payment_method ? String(row.payment_method) : null,
     subtotal: normalizeNumber(row.subtotal),
+    addon_amount: normalizeNumber(row.addon_amount, 0),
     discount_amount: normalizeNumber(row.discount_amount),
     total_amount: normalizeNumber(row.total_amount),
     refund_status: row.refund_status ? String(row.refund_status) : null,
@@ -223,6 +286,7 @@ export function normalizeOrder(row: Record<string, unknown>): OrderRecord {
     created_at: String(row.created_at ?? ""),
     updated_at: String(row.updated_at ?? ""),
     order_items: items,
+    order_addons: addons,
     order_status_logs: logs.sort(
       (first, second) =>
         new Date(second.created_at).getTime() - new Date(first.created_at).getTime()
@@ -329,18 +393,25 @@ export async function listUserOrders(
   const from = (page - 1) * pageSize;
   const to = from + pageSize - 1;
 
-  let query = supabase
-    .from("orders")
-    .select(userOrderSelect, { count: "exact" })
-    .eq("user_id", userId);
+  const buildUserListQuery = (useLegacy: boolean) => {
+    let q = useLegacy
+      ? supabase.from("orders").select(userOrderSelectLegacy, { count: "exact" }).eq("user_id", userId)
+      : supabase.from("orders").select(userOrderSelect, { count: "exact" }).eq("user_id", userId);
 
-  if (options.status && options.status !== "all") {
-    query = options.status === "completed" ? query.in("status", ["completed", "delivered"]) : query.eq("status", options.status);
-  }
-  if (options.paymentStatus && options.paymentStatus !== "all") {
-    query = query.eq("payment_status", options.paymentStatus);
-  }
+    if (options.status && options.status !== "all") {
+      q = options.status === "completed" ? q.in("status", ["completed", "delivered"]) : q.eq("status", options.status);
+    }
+    if (options.paymentStatus && options.paymentStatus !== "all") {
+      q = q.eq("payment_status", options.paymentStatus);
+    }
+    if (options.startDate) q = q.gte("created_at", options.startDate);
+    if (options.endDate) q = q.lte("created_at", options.endDate);
+    const customerEmailVal = options.customerEmail?.trim().toLowerCase();
+    if (customerEmailVal) q = q.eq("customer_email", customerEmailVal);
+    return q;
+  };
 
+  let matchedSearchIds: string[] | null = null;
   const search = options.search?.trim();
   if (search) {
     const cleanTerm = escapeIlikePattern(search.slice(0, 100).replace(/[(),*]/g, " ").replace(/\s+/g, " ").trim());
@@ -360,36 +431,28 @@ export async function listUserOrders(
           .or(`product_name.ilike.%${cleanTerm}%,sku_code.ilike.%${cleanTerm}%,sku_title.ilike.%${cleanTerm}%`)
           .limit(500),
       ]);
-      const matchedIds = Array.from(
+      matchedSearchIds = Array.from(
         new Set([
           ...((orderNoRows ?? []) as Array<{ id?: string }>).map((row) => row.id).filter(Boolean),
           ...((itemRows ?? []) as Array<{ order_id?: string }>).map((row) => row.order_id).filter(Boolean),
         ])
       ) as string[];
-      query = matchedIds.length
-        ? query.in("id", matchedIds)
-        : query.eq("id", "00000000-0000-0000-0000-000000000000");
     }
   }
 
-  if (options.startDate) query = query.gte("created_at", options.startDate);
-  if (options.endDate) query = query.lte("created_at", options.endDate);
-
-  const customerEmail = options.customerEmail?.trim().toLowerCase();
-  if (customerEmail) query = query.eq("customer_email", customerEmail);
-
+  let matchedDeliveryIds: string[] | null = null;
   if (options.deliveryStatus && options.deliveryStatus !== "all") {
     const { data: deliveryRows } = await supabase
       .from("order_deliveries")
       .select("order_id")
       .eq("delivery_status", options.deliveryStatus)
       .limit(5000);
-    const orderIds = Array.from(
+    matchedDeliveryIds = Array.from(
       new Set(((deliveryRows ?? []) as Array<{ order_id?: string }>).map((row) => row.order_id).filter(Boolean))
     ) as string[];
-    query = orderIds.length ? query.in("id", orderIds) : query.eq("id", "00000000-0000-0000-0000-000000000000");
   }
 
+  let matchedProductSkuIds: string[] | null = null;
   const productKeyword = (options.productSearch || "").trim();
   const skuKeyword = (options.skuSearch || "").trim();
   if (productKeyword || skuKeyword) {
@@ -423,18 +486,35 @@ export async function listUserOrders(
         : skuSet;
     }
     if (intersectedOrderIds !== null) {
-      const matchedIds = Array.from(intersectedOrderIds);
-      query = matchedIds.length ? query.in("id", matchedIds) : query.eq("id", "00000000-0000-0000-0000-000000000000");
+      matchedProductSkuIds = Array.from(intersectedOrderIds);
     }
   }
 
-  const { data, error, count } = await query
-    .order("created_at", { ascending: false })
-    .range(from, to);
+  const runUserList = (useLegacy: boolean) => {
+    let q = buildUserListQuery(useLegacy);
+    if (matchedSearchIds !== null) {
+      q = matchedSearchIds.length ? q.in("id", matchedSearchIds) : q.eq("id", "00000000-0000-0000-0000-000000000000");
+    }
+    if (matchedDeliveryIds !== null) {
+      q = matchedDeliveryIds.length ? q.in("id", matchedDeliveryIds) : q.eq("id", "00000000-0000-0000-0000-000000000000");
+    }
+    if (matchedProductSkuIds !== null) {
+      q = matchedProductSkuIds.length ? q.in("id", matchedProductSkuIds) : q.eq("id", "00000000-0000-0000-0000-000000000000");
+    }
+    return q.order("created_at", { ascending: false }).range(from, to);
+  };
+
+  let { data, error, count } = await runUserList(false);
+  if (error && isValueAddedServiceSchemaMissing(error)) {
+    const fallback = await runUserList(true);
+    data = fallback.data;
+    error = fallback.error;
+    count = fallback.count;
+  }
 
   if (error) throw new Error(getOrderErrorMessage(error, "订单读取失败"));
 
-  const orders = ((data ?? []) as Array<Record<string, unknown>>)
+  const orders = ((data ?? []) as unknown as Array<Record<string, unknown>>)
     .map(normalizeOrder)
     .map(sanitizeOrderForUser);
   return {
@@ -447,17 +527,31 @@ export async function getUserOrderByNo(
   userId: string,
   orderNo: string
 ) {
-  const { data, error } = await supabase
+  const primary = await supabase
     .from("orders")
     .select(userOrderSelect)
     .eq("user_id", userId)
     .eq("order_no", orderNo)
     .maybeSingle();
 
+  let data: Record<string, unknown> | null = primary.data as Record<string, unknown> | null;
+  let error = primary.error;
+
+  if (error && isValueAddedServiceSchemaMissing(error)) {
+    const fallback = await supabase
+      .from("orders")
+      .select(userOrderSelectLegacy)
+      .eq("user_id", userId)
+      .eq("order_no", orderNo)
+      .maybeSingle();
+    data = fallback.data as Record<string, unknown> | null;
+    error = fallback.error;
+  }
+
   if (error) throw new Error(getOrderErrorMessage(error, "订单详情读取失败"));
   if (!data) return null;
   const [order] = await attachBep20PaymentStates(supabase, [
-    sanitizeOrderForUser(normalizeOrder(data as Record<string, unknown>)),
+    sanitizeOrderForUser(normalizeOrder(data as unknown as Record<string, unknown>)),
   ]);
   return order;
 }
@@ -470,6 +564,7 @@ export async function listAdminOrders(
     status?: OrderStatus | "all";
     paymentStatus?: PaymentStatus | "all";
     deliveryType?: string;
+    hasAddons?: boolean;
     startDate?: string;
     endDate?: string;
     sortBy?: "created_at" | "updated_at" | "total_amount";
@@ -484,68 +579,84 @@ export async function listAdminOrders(
   const from = (page - 1) * pageSize;
   const to = from + pageSize - 1;
 
-  const baseSelect =
-    options.includeRestrictedDeliveryColumns === false
-      ? adminAuthenticatedOrderSelect
-      : adminOrderSelect;
   const hasDeliveryAttention = Boolean(options.attention && options.attention !== "pending_orders");
-  const select = hasDeliveryAttention
-    ? `${baseSelect},attention_deliveries:order_deliveries!inner(order_id,delivery_status,delivery_type,failure_reason)`
-    : baseSelect;
-  let query = supabase.from("orders").select(select, { count: "exact" });
-
-  if (options.attention === "pending_orders") {
-    query = query.eq("payment_status", "paid").in("status", ["paid", "processing"]);
-  }
-  if (options.status && options.status !== "all") {
-    query = options.status === "completed" ? query.in("status", ["completed", "delivered"]) : query.eq("status", options.status);
-  }
-  if (options.paymentStatus && options.paymentStatus !== "all") {
-    query = query.eq("payment_status", options.paymentStatus);
-  }
-  if (options.deliveryType && options.deliveryType !== "all") {
-    query = query.eq("delivery_type", options.deliveryType);
-  }
-  if (options.startDate) query = query.gte("created_at", options.startDate);
-  if (options.endDate) query = query.lte("created_at", options.endDate);
-
-  if (options.attention === "manual_delivery") {
-    query = query
-      .eq("payment_status", "paid")
-      .in("status", [...ACTIVE_DELIVERY_ATTENTION_ORDER_STATUSES])
-      .eq("attention_deliveries.delivery_status", "pending")
-      .or(MANUAL_DELIVERY_POSTGREST_OR, { foreignTable: "attention_deliveries" });
-  }
-  if (options.attention === "auto_delivery_failed") {
-    query = query
-      .eq("payment_status", "paid")
-      .in("status", [...ACTIVE_DELIVERY_ATTENTION_ORDER_STATUSES])
-      .eq("attention_deliveries.delivery_status", "failed")
-      .in("attention_deliveries.delivery_type", [...AUTO_DELIVERY_TYPES]);
-  }
-  if (options.attention === "inventory_shortage") {
-    query = query
-      .eq("payment_status", "paid")
-      .in("status", [...ACTIVE_DELIVERY_ATTENTION_ORDER_STATUSES])
-      .eq("attention_deliveries.delivery_status", "failed")
-      .or(INVENTORY_SHORTAGE_POSTGREST_OR, { foreignTable: "attention_deliveries" });
-  }
-
-  const rawSearch = options.search?.trim() ?? "";
-  const isUuidSearch = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawSearch);
-  if (isUuidSearch) {
-    query = query.or(`id.eq.${rawSearch},user_id.eq.${rawSearch},order_no.ilike.%${rawSearch}%`);
-  } else {
-    const search = rawSearch.slice(0, 120).replace(/[\\%*(),]/g, " ").replace(/\s+/g, " ").trim();
-    if (search) query = query.or(`order_no.ilike.%${search}%,customer_email.ilike.%${search}%`);
-  }
-
   const ALLOWED_SORT_COLUMNS = new Set(["created_at", "updated_at", "total_amount", "paid_at", "status"]);
   const sortBy = options.sortBy && ALLOWED_SORT_COLUMNS.has(options.sortBy) ? options.sortBy : "created_at";
   const sortDirection = options.sortDirection === "asc" ? "asc" : "desc";
-  const { data, error, count } = await query
-    .order(sortBy, { ascending: sortDirection === "asc" })
-    .range(from, to);
+
+  const runAdminList = (legacyMode: boolean) => {
+    const baseSelect = legacyMode
+      ? (options.includeRestrictedDeliveryColumns === false ? adminAuthenticatedOrderSelectLegacy : adminOrderSelectLegacy)
+      : (options.includeRestrictedDeliveryColumns === false ? adminAuthenticatedOrderSelect : adminOrderSelect);
+    const select = hasDeliveryAttention
+      ? `${baseSelect},attention_deliveries:order_deliveries!inner(order_id,delivery_status,delivery_type,failure_reason)`
+      : baseSelect;
+    let query = supabase.from("orders").select(select, { count: "exact" });
+
+    if (options.attention === "pending_orders") {
+      query = query.eq("payment_status", "paid").in("status", ["paid", "processing"]);
+    }
+    if (options.status && options.status !== "all") {
+      query = options.status === "completed" ? query.in("status", ["completed", "delivered"]) : query.eq("status", options.status);
+    }
+    if (options.paymentStatus && options.paymentStatus !== "all") {
+      query = query.eq("payment_status", options.paymentStatus);
+    }
+    if (options.deliveryType && options.deliveryType !== "all") {
+      query = query.eq("delivery_type", options.deliveryType);
+    }
+    if (!legacyMode && typeof options.hasAddons === "boolean") {
+      query = options.hasAddons ? query.gt("addon_amount", 0) : query.eq("addon_amount", 0);
+    }
+    if (options.startDate) query = query.gte("created_at", options.startDate);
+    if (options.endDate) query = query.lte("created_at", options.endDate);
+
+    if (options.attention === "manual_delivery") {
+      query = query
+        .eq("payment_status", "paid")
+        .in("status", [...ACTIVE_DELIVERY_ATTENTION_ORDER_STATUSES])
+        .eq("attention_deliveries.delivery_status", "pending")
+        .or(MANUAL_DELIVERY_POSTGREST_OR, { foreignTable: "attention_deliveries" });
+    }
+    if (options.attention === "auto_delivery_failed") {
+      query = query
+        .eq("payment_status", "paid")
+        .in("status", [...ACTIVE_DELIVERY_ATTENTION_ORDER_STATUSES])
+        .eq("attention_deliveries.delivery_status", "failed")
+        .in("attention_deliveries.delivery_type", [...AUTO_DELIVERY_TYPES]);
+    }
+    if (options.attention === "inventory_shortage") {
+      query = query
+        .eq("payment_status", "paid")
+        .in("status", [...ACTIVE_DELIVERY_ATTENTION_ORDER_STATUSES])
+        .eq("attention_deliveries.delivery_status", "failed")
+        .or(INVENTORY_SHORTAGE_POSTGREST_OR, { foreignTable: "attention_deliveries" });
+    }
+
+    const rawSearch = options.search?.trim() ?? "";
+    const isUuidSearch = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawSearch);
+    if (isUuidSearch) {
+      query = query.or(`id.eq.${rawSearch},user_id.eq.${rawSearch},order_no.ilike.%${rawSearch}%`);
+    } else {
+      const searchTerm = rawSearch.slice(0, 120).replace(/[\\%*(),]/g, " ").replace(/\s+/g, " ").trim();
+      if (searchTerm) query = query.or(`order_no.ilike.%${searchTerm}%,customer_email.ilike.%${searchTerm}%`);
+    }
+
+    return query
+      .order(sortBy, { ascending: sortDirection === "asc" })
+      .range(from, to);
+  };
+
+  let { data, error, count } = await runAdminList(false);
+  if (error && isValueAddedServiceSchemaMissing(error)) {
+    if (options.hasAddons === true) {
+      return { orders: [], count: 0 };
+    }
+    const fallback = await runAdminList(true);
+    data = fallback.data;
+    error = fallback.error;
+    count = fallback.count;
+  }
 
   if (error) throw new Error(getOrderErrorMessage(error, "订单读取失败"));
 

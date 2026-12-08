@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { AlertCircle, CheckCircle2, Copy, Eye, Loader2, MapPin, Phone, RefreshCcw, RotateCcw, Search, Send, Truck, User, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, Copy, Eye, Loader2, MapPin, Phone, RefreshCcw, RotateCcw, Search, Send, Sparkles, Truck, User, X } from "lucide-react";
 import { toast } from "sonner";
 
 import AdminEmptyState from "@/components/admin/AdminEmptyState";
@@ -33,6 +33,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { createSafeUuid } from "@/lib/browser/safe-storage";
+import { computeOrderRefundableProductCap } from "@/lib/addons/value-added-service";
 import { getOrderErrorMessage } from "@/lib/orders/order-queries";
 import {
   getOrderStatusLabel,
@@ -139,6 +140,7 @@ export default function AdminOrdersPage() {
   const [status, setStatus] = useState(searchParams.get("status") ?? ALL_VALUE);
   const [paymentStatus, setPaymentStatus] = useState(searchParams.get("paymentStatus") ?? ALL_VALUE);
   const [deliveryType, setDeliveryType] = useState(searchParams.get("deliveryType") ?? ALL_VALUE);
+  const [hasAddonsFilter, setHasAddonsFilter] = useState(searchParams.get("hasAddons") ?? ALL_VALUE);
   const [attention, setAttention] = useState(initialAttention);
   const [sort, setSort] = useState(searchParams.get("sort") ?? "created_at_desc");
   const [page, setPage] = useState(1);
@@ -181,6 +183,7 @@ export default function AdminOrdersPage() {
     status !== ALL_VALUE ||
     paymentStatus !== ALL_VALUE ||
     deliveryType !== ALL_VALUE ||
+    hasAddonsFilter !== ALL_VALUE ||
     attention !== ALL_VALUE
   );
 
@@ -201,6 +204,7 @@ export default function AdminOrdersPage() {
       if (status !== ALL_VALUE) params.set("status", status);
       if (paymentStatus !== ALL_VALUE) params.set("paymentStatus", paymentStatus);
       if (deliveryType !== ALL_VALUE) params.set("deliveryType", deliveryType);
+      if (hasAddonsFilter !== ALL_VALUE) params.set("hasAddons", hasAddonsFilter);
       if (attention !== ALL_VALUE) params.set("attention", attention);
 
       const [sortField, sortDirection] = sort === "amount_desc"
@@ -225,7 +229,7 @@ export default function AdminOrdersPage() {
     } finally {
       if (seq === ordersReqSeqRef.current && !controller.signal.aborted) setLoading(false);
     }
-  }, [attention, debouncedSearch, deliveryType, page, pageSize, paymentStatus, sort, status]);
+  }, [attention, debouncedSearch, deliveryType, hasAddonsFilter, page, pageSize, paymentStatus, sort, status]);
 
   useEffect(() => {
     void loadOrders();
@@ -241,6 +245,7 @@ export default function AdminOrdersPage() {
     setStatus(ALL_VALUE);
     setPaymentStatus(ALL_VALUE);
     setDeliveryType(ALL_VALUE);
+    setHasAddonsFilter(ALL_VALUE);
     setAttention(ALL_VALUE);
     setSort("created_at_desc");
     setPage(1);
@@ -360,6 +365,11 @@ export default function AdminOrdersPage() {
               <option value="shipping">物流发货</option>
               <option value="manual">人工处理</option>
             </NativeSelect>
+            <NativeSelect value={hasAddonsFilter} onChange={(value) => { setHasAddonsFilter(value); setPage(1); }} label="增值服务">
+              <option value={ALL_VALUE}>全部订单（含/不含增值）</option>
+              <option value="true">仅看含增值服务</option>
+              <option value="false">仅看标准订单</option>
+            </NativeSelect>
             <NativeSelect value={sort} onChange={(value) => { setSort(value); setPage(1); }} label="排序">
               <option value="created_at_desc">下单时间倒序</option>
               <option value="created_at_asc">下单时间正序</option>
@@ -415,7 +425,15 @@ export default function AdminOrdersPage() {
                           </div>
                         </td>
                         <td className="max-w-[180px] truncate px-3 py-3 text-slate-600" title={order.customer_email || ""}>{order.customer_email || "—"}</td>
-                        <td className="max-w-[210px] truncate px-3 py-3 text-slate-700" title={itemSummary}>{itemSummary}</td>
+                        <td className="max-w-[210px] px-3 py-3 text-slate-700" title={itemSummary}>
+                          <div className="truncate">{itemSummary}</div>
+                          {Number(order.addon_amount ?? 0) > 0 ? (
+                            <div className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 ring-1 ring-amber-200/80">
+                              <Sparkles className="h-2.5 w-2.5" />
+                              含增值服务 +{formatMoney(order.addon_amount ?? 0, order.currency)}
+                            </div>
+                          ) : null}
+                        </td>
                         <td className="whitespace-nowrap px-3 py-3 text-center font-semibold tabular-nums text-slate-950">{formatMoney(order.total_amount, order.currency)}</td>
                         <td className="whitespace-nowrap px-3 py-3 text-center"><AdminStatusBadge tone={orderStatusTone(orderStatus)}>{getOrderStatusLabel(orderStatus)}</AdminStatusBadge></td>
                         <td className="whitespace-nowrap px-3 py-3 text-center"><AdminStatusBadge tone={paymentStatusTone(payStatus)}>{getPaymentStatusLabel(payStatus)}</AdminStatusBadge></td>
@@ -728,6 +746,7 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
     return transitions[orderStatus] ?? [];
   }, [orderStatus]);
 
+  const addonAmount = Number(order.addon_amount ?? 0);
   const refundedAmount = useMemo(() => {
     const refundItems = relations?.groups?.find((g) => g.key === "refunds")?.items ?? [];
     const succeededSum = refundItems
@@ -737,15 +756,23 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
         return sum + (Number.isFinite(parsed) ? parsed : 0);
       }, 0);
     if (succeededSum > 0) return succeededSum;
-    if (orderStatus === "refunded" || paymentStatus === "refunded") return Number(order.total_amount ?? 0);
+    if (Number(order.refunded_amount ?? 0) > 0) return Number(order.refunded_amount ?? 0);
+    if (orderStatus === "refunded" || paymentStatus === "refunded") {
+      return Math.max(0, Number(order.total_amount ?? 0) - addonAmount);
+    }
     return 0;
-  }, [order.total_amount, orderStatus, paymentStatus, relations]);
+  }, [addonAmount, order.refunded_amount, order.total_amount, orderStatus, paymentStatus, relations]);
 
-  const refundableAmount = useMemo(() => {
-    const total = Number(order.total_amount ?? 0);
-    if (!Number.isFinite(total) || total <= 0) return 0;
-    return Math.max(0, Math.round((total - refundedAmount) * 100) / 100);
-  }, [order.total_amount, refundedAmount]);
+  const refundCap = useMemo(
+    () =>
+      computeOrderRefundableProductCap({
+        total_amount: order.total_amount,
+        addon_amount: order.addon_amount ?? 0,
+        refunded_amount: refundedAmount,
+      }),
+    [order.addon_amount, order.total_amount, refundedAmount]
+  );
+  const refundableAmount = refundCap.remainingRefundable;
 
   const canDirectRefund =
     paymentStatus === "paid" &&
@@ -1149,6 +1176,46 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
             </CardContent>
           </Card>
 
+          {((order.order_addons ?? []).length > 0 || addonAmount > 0) ? (
+            <Card className={cn(glass.liquidCard, "mt-4 rounded-2xl border-amber-200/80 bg-amber-50/35")}>
+              <CardHeader className="flex flex-row items-center justify-between px-4 py-3">
+                <CardTitle className="flex items-center gap-2 text-base text-slate-950">
+                  <Sparkles className="h-4 w-4 text-amber-500" />
+                  已购增值保障服务
+                </CardTitle>
+                <Badge variant="outline" className="border-amber-300 bg-amber-50 font-semibold text-amber-800">
+                  增值服务费 +{formatMoney(addonAmount, order.currency)}（不退/不返佣）
+                </Badge>
+              </CardHeader>
+              <CardContent className="space-y-2.5 px-4 pb-4 text-xs">
+                {(order.order_addons ?? []).map((addon) => (
+                  <div key={addon.id} className="rounded-xl border border-amber-200/70 bg-white p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-sm font-semibold text-slate-900">{addon.service_name}</span>
+                        <Badge variant="outline" className="font-mono text-[10px]">{addon.service_code}</Badge>
+                        <Badge variant="secondary" className="text-[10px]">{addon.service_status}</Badge>
+                      </div>
+                      <span className="font-semibold tabular-nums text-primary">
+                        +{formatMoney(addon.unit_price, order.currency)}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap gap-3 text-[11px] text-slate-600">
+                      <span>质保天数：{addon.warranty_days} 天</span>
+                      <span>质保到期：{addon.warranty_expires_at ? formatDate(addon.warranty_expires_at) : "支付后自动起算"}</span>
+                      <span>补发次数：{addon.replacement_used} / {addon.replacement_limit}</span>
+                    </div>
+                    {addon.rights_summary.length > 0 ? (
+                      <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-[11px] text-slate-600">
+                        {addon.rights_summary.map((line, i) => <li key={i}>{line}</li>)}
+                      </ul>
+                    ) : null}
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          ) : null}
+
           <RelationSection
             loading={relationsLoading}
             error={relationsError}
@@ -1228,16 +1295,27 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
                     </span>
                   </div>
                   <div className="flex items-center justify-between py-0.5">
-                    <span className="text-slate-500">产品订单金额 / 已退</span>
+                    <span className="text-slate-500">订单总额 / 商品已退</span>
                     <span className="font-semibold text-slate-900">
                       {formatMoney(order.total_amount, order.currency)} / {formatMoney(refundedAmount, order.currency)}
                     </span>
                   </div>
+                  {refundCap.excludedAddonAmount > 0 ? (
+                    <div className="flex items-center justify-between py-0.5 text-amber-800">
+                      <span>不可退增值服务费（自动扣除）</span>
+                      <span className="font-semibold tabular-nums">-{formatMoney(refundCap.excludedAddonAmount, order.currency)}</span>
+                    </div>
+                  ) : null}
                   <div className="mt-1 flex items-center justify-between border-t border-slate-200 pt-1.5">
-                    <span className="text-slate-600">本次最大可退金额</span>
+                    <span className="text-slate-600">本次最大可退商品金额</span>
                     <span className="font-bold text-rose-600">{formatMoney(refundableAmount, order.currency)}</span>
                   </div>
                 </div>
+                {refundCap.excludedAddonAmount > 0 ? (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    说明：增值服务费不包含在退款范围内，退款仅退还商品本身售价至账户余额；商品全额退完后订单状态将自动更新为已退款。
+                  </div>
+                ) : null}
 
                 <div className="space-y-1.5">
                   <label className="block text-xs font-semibold text-slate-700">

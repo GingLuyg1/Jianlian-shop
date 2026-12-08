@@ -53,6 +53,13 @@ import {
 import { resolveUserPaymentTrustProfile } from "@/lib/risk/customer-trust-service";
 import { normalizeCouponCode, isValidCouponCodeFormat } from "@/lib/coupons/coupon-service";
 import { notifyTelegramNewOrder } from "@/lib/notifications/telegram";
+import {
+  computeOrderAmountsWithAddons,
+  isValueAddedServiceSchemaMissing,
+  mapValueAddedServiceError,
+  parseSubmittedAddonIds,
+  validateAddonsForQuantity,
+} from "@/lib/addons/value-added-service";
 
 export const dynamic = "force-dynamic";
 
@@ -76,6 +83,8 @@ const ORDER_CREATE_ALLOWED_KEYS = new Set([
   "couponCode",
   "agreement_version_ids",
   "agreements",
+  "addon_ids",
+  "addonIds",
 ]);
 
 type SupabaseRpcError = {
@@ -364,6 +373,8 @@ export async function POST(request: Request) {
           couponCode?: string;
           agreement_version_ids?: AgreementInput[];
           agreements?: AgreementInput[];
+          addon_ids?: unknown;
+          addonIds?: unknown;
         }
       | null;
 
@@ -391,6 +402,16 @@ export async function POST(request: Request) {
 
     if (!Number.isInteger(quantityValue) || quantity <= 0 || quantity > 999) {
       return NextResponse.json({ error: "Invalid quantity." }, { status: 400 });
+    }
+
+    const parsedAddons = parseSubmittedAddonIds(body.addon_ids ?? body.addonIds);
+    if (!parsedAddons.ok) {
+      return NextResponse.json({ error: parsedAddons.error, code: parsedAddons.code }, { status: 400 });
+    }
+    const submittedAddonIds = parsedAddons.ids;
+    const addonQtyCheck = validateAddonsForQuantity(quantity, submittedAddonIds);
+    if (!addonQtyCheck.ok) {
+      return NextResponse.json({ error: addonQtyCheck.error, code: addonQtyCheck.code }, { status: 400 });
     }
 
     if (!clientRequestId || clientRequestId.length > 120) {
@@ -680,6 +701,55 @@ export async function POST(request: Request) {
       );
     }
 
+    const precheckedAddonUnitPrices: number[] = [];
+    if (submittedAddonIds.length > 0) {
+      const { data: boundAddons, error: boundAddonsError } = await trustedReader
+        .from("product_value_added_services")
+        .select("service_id,override_price,value_added_services!inner(id,default_price,is_active)")
+        .eq("product_id", productId)
+        .eq("enabled", true)
+        .in("service_id", submittedAddonIds)
+        .eq("value_added_services.is_active", true);
+
+      if (boundAddonsError) {
+        if (isValueAddedServiceSchemaMissing(boundAddonsError)) {
+          return NextResponse.json(
+            { error: "增值服务功能尚未完成数据库初始化，请暂不勾选增值服务或稍后重试", code: "ADDON_SCHEMA_UNAVAILABLE" },
+            { status: 503 }
+          );
+        }
+        return NextResponse.json(
+          { error: "增值服务校验失败，请稍后重试", code: "ADDON_CHECK_FAILED" },
+          { status: 503 }
+        );
+      }
+
+      const validAddonRows = (boundAddons ?? []) as Array<Record<string, unknown>>;
+      if (validAddonRows.length !== submittedAddonIds.length) {
+        return NextResponse.json(
+          { error: "所选增值服务已停用或未绑定当前商品，请刷新页面后重试", code: "ADDON_SERVICE_UNAVAILABLE" },
+          { status: 400 }
+        );
+      }
+
+      for (const row of validAddonRows) {
+        const svcRaw = Array.isArray(row.value_added_services)
+          ? row.value_added_services[0]
+          : row.value_added_services;
+        const svc = (svcRaw && typeof svcRaw === "object" ? svcRaw : {}) as Record<string, unknown>;
+        const overridePrice = row.override_price === null || row.override_price === undefined ? null : Number(row.override_price);
+        const defaultPrice = Number(svc.default_price ?? 0);
+        const unitPrice = overridePrice !== null && Number.isFinite(overridePrice) ? overridePrice : defaultPrice;
+        if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+          return NextResponse.json(
+            { error: "增值服务定价异常，请联系客服处理", code: "ADDON_PRICE_INVALID" },
+            { status: 400 }
+          );
+        }
+        precheckedAddonUnitPrices.push(Number(unitPrice.toFixed(2)));
+      }
+    }
+
     const priceResultForPreflight = resolvedSkuId
       ? await trustedReader.from("product_skus").select("price").eq("id", resolvedSkuId).eq("product_id", productId).eq("status", "active").maybeSingle()
       : await trustedReader.from("products").select("price").eq("id", productId).eq("status", "active").maybeSingle();
@@ -690,11 +760,13 @@ export async function POST(request: Request) {
     if (priceResultForPreflight.data) {
       const rawPrincipal = Number(onlineOrderPrincipal(priceResultForPreflight.data.price, quantity));
       if (Number.isFinite(rawPrincipal) && rawPrincipal > 0) {
-        const effectivePrincipal = Math.max(
-          0.01,
-          Number((rawPrincipal - eligiblePreflightDiscount(rawPrincipal)).toFixed(2))
-        );
-        riskOrderAmount = effectivePrincipal;
+        const computed = computeOrderAmountsWithAddons({
+          unitPrice: priceResultForPreflight.data.price,
+          quantity,
+          discountAmount: eligiblePreflightDiscount(rawPrincipal),
+          addonUnitPrices: precheckedAddonUnitPrices,
+        });
+        riskOrderAmount = computed.totalAmount;
       }
     }
 
@@ -726,10 +798,13 @@ export async function POST(request: Request) {
       if (!rawPrincipalStr || !Number.isFinite(rawPrincipalNum) || rawPrincipalNum <= 0) {
         return NextResponse.json({ error: "商品金额格式无效", code: "ORDER_AMOUNT_INVALID" }, { status: 400 });
       }
-      const principalAmount = Math.max(
-        0.01,
-        Number((rawPrincipalNum - eligiblePreflightDiscount(rawPrincipalNum)).toFixed(2))
-      ).toFixed(2);
+      const computedForPayment = computeOrderAmountsWithAddons({
+        unitPrice: priceResultForPreflight.data.price,
+        quantity,
+        discountAmount: eligiblePreflightDiscount(rawPrincipalNum),
+        addonUnitPrices: precheckedAddonUnitPrices,
+      });
+      const principalAmount = computedForPayment.totalAmount.toFixed(2);
       const feeBreakdown = !isUsdtChainOrder
         ? calculateSiteFeeBreakdown(principalAmount, channel.feeRate)
         : null;
@@ -874,6 +949,10 @@ export async function POST(request: Request) {
       orderPayload.p_sku_id = resolvedSkuId;
     }
 
+    if (submittedAddonIds.length > 0) {
+      orderPayload.p_addon_ids = submittedAddonIds;
+    }
+
     // Narrow PIN-only preflight. Existing Daju/payment branches are unchanged.
     try {
       await authorizeBitrefillStorefrontOrder({ userId:user.id, productId, skuId: resolvedSkuId, quantity, clientRequestId });
@@ -903,6 +982,14 @@ export async function POST(request: Request) {
     }
 
     if (error) {
+      const addonRpcError = mapValueAddedServiceError(String(error.message ?? ""));
+      if (addonRpcError) {
+        return NextResponse.json(
+          { error: addonRpcError.error, code: addonRpcError.code },
+          { status: addonRpcError.status }
+        );
+      }
+
       logCreateOrderRpcError({
         requestId: clientRequestId,
         phase: "extended_signature",
@@ -911,6 +998,15 @@ export async function POST(request: Request) {
       });
 
       if (isCreateOrderRpcSignatureMismatch(error)) {
+        if (submittedAddonIds.length > 0) {
+          return NextResponse.json(
+            {
+              error: "增值服务下单函数尚未完成数据库迁移，请暂不勾选增值服务或稍后重试。",
+              code: "ORDER_RPC_ADDON_SIGNATURE_UNSUPPORTED",
+            },
+            { status: 503 }
+          );
+        }
         if (skuId) {
           return NextResponse.json(
             {
@@ -1042,12 +1138,23 @@ export async function POST(request: Request) {
     // UPDATE would require a broad orders UPDATE policy and can leave a hidden
     // order behind when RLS rejects the redundant write.
     logOrderPostProcess({ requestId: clientRequestId, stage: "ORDER_READ_STARTED", orderId, orderNo: rpcOrderNo });
-    const { data: savedOrder, error: orderReadError } = await trustedReader
+    let { data: savedOrder, error: orderReadError } = await trustedReader
       .from("orders")
-      .select("id,order_no,status,payment_status,total_amount,discount_amount,original_total_amount,coupon_code,payment_method")
+      .select("id,order_no,status,payment_status,subtotal,addon_amount,total_amount,discount_amount,original_total_amount,coupon_code,payment_method")
       .eq("id", orderId)
       .eq("user_id", user.id)
       .maybeSingle();
+
+    if (orderReadError && isValueAddedServiceSchemaMissing(orderReadError)) {
+      const fallbackRead = await trustedReader
+        .from("orders")
+        .select("id,order_no,status,payment_status,subtotal,total_amount,discount_amount,original_total_amount,coupon_code,payment_method")
+        .eq("id", orderId)
+        .eq("user_id", user.id)
+        .maybeSingle();
+      savedOrder = fallbackRead.data ? { ...fallbackRead.data, addon_amount: 0 } : null;
+      orderReadError = fallbackRead.error;
+    }
 
     if (orderReadError || !savedOrder) {
       logOrderPostProcess({

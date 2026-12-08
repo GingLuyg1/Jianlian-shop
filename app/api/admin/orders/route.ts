@@ -20,6 +20,13 @@ export async function GET(request: Request) {
     const status = url.searchParams.get("status") ?? "all";
     const paymentStatus = url.searchParams.get("paymentStatus") ?? "all";
     const deliveryType = url.searchParams.get("deliveryType") ?? "all";
+    const rawHasAddons = url.searchParams.get("hasAddons") ?? "";
+    const hasAddons =
+      rawHasAddons === "true" || rawHasAddons === "1"
+        ? true
+        : rawHasAddons === "false" || rawHasAddons === "0"
+          ? false
+          : undefined;
     const startDate = url.searchParams.get("startDate") ?? "";
     const endDate = url.searchParams.get("endDate") ?? "";
     const sortBy = url.searchParams.get("sortBy") ?? "created_at";
@@ -42,6 +49,7 @@ export async function GET(request: Request) {
       status: status as never,
       paymentStatus: paymentStatus as never,
       deliveryType,
+      hasAddons,
       startDate: startDate || undefined,
       endDate: endDate || undefined,
       sortBy: sortBy as never,

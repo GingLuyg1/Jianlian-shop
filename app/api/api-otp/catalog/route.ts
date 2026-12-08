@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { FIVEMAIL_CATALOG_SEED } from "@/lib/providers/fivemail/catalog-seed";
 import {
   getCachedFivemailBalance,
+  getCachedFivemailShopStockMap,
   isFivemailAutoPurchaseEnabled,
 } from "@/lib/providers/fivemail/client";
 import {
@@ -27,9 +28,12 @@ export async function GET(request: Request) {
   const fallbackRate = resolveConfiguredRate();
   const autoPurchaseReady = isFivemailAutoPurchaseEnabled();
   const service = getSupabaseServiceRoleClient();
-  const liveUpstreamBalance = autoPurchaseReady
-    ? await getCachedFivemailBalance({ timeoutMs: 3000 })
-    : null;
+  const [liveUpstreamBalance, liveStockMap] = autoPurchaseReady
+    ? await Promise.all([
+        getCachedFivemailBalance({ timeoutMs: 3000 }),
+        getCachedFivemailShopStockMap({ timeoutMs: 3500 }),
+      ])
+    : [null, null];
   const upstreamBalanceKnown = liveUpstreamBalance !== null;
   const upstreamBalanceOk = !upstreamBalanceKnown || liveUpstreamBalance >= 0.02;
 
@@ -46,21 +50,24 @@ export async function GET(request: Request) {
 
       if (!error && Array.isArray(data) && data.length > 0) {
         const items = data.map((row) => {
-          const rawStock = Math.max(0, Number(row.stock ?? 0));
-          const upstreamUnitUsd = Math.max(0.01, Number(row.upstream_price_usd ?? 0.04));
-          const maxAffordableByBalance = upstreamBalanceKnown
-            ? Math.floor((liveUpstreamBalance + 1e-9) / upstreamUnitUsd)
-            : rawStock;
-          const effectiveStock = upstreamBalanceKnown
-            ? Math.max(0, Math.min(rawStock, maxAffordableByBalance))
-            : rawStock;
+          const code = String(row.code);
+          const liveEntry = liveStockMap?.get(code);
+          const realUpstreamStock = liveEntry
+            ? Math.max(0, liveEntry.stock)
+            : Math.max(0, Number(row.stock ?? 0));
+          const upstreamUnitUsd = Math.max(
+            0.01,
+            Number(liveEntry?.price && liveEntry.price > 0 ? liveEntry.price : row.upstream_price_usd ?? 0.04)
+          );
+          const canAffordAtLeastOne = !upstreamBalanceKnown || liveUpstreamBalance + 1e-9 >= upstreamUnitUsd;
+          const effectiveStock = canAffordAtLeastOne ? realUpstreamStock : 0;
           return {
-            code: String(row.code),
+            code,
             name: String(row.name),
             category: String(row.category || "cloud"),
             badge: String(row.badge || "Gmail API"),
             description: String(row.description || ""),
-            abbr: String(row.abbr || String(row.code).slice(0, 2).toUpperCase()),
+            abbr: String(row.abbr || code.slice(0, 2).toUpperCase()),
             color: String(row.color || "#df7334"),
             aliases: Array.isArray(row.aliases) ? row.aliases.map(String) : [],
             sellPriceUsd: Number(row.sell_price_usd ?? 0),
@@ -80,6 +87,7 @@ export async function GET(request: Request) {
             source: "database",
             autoPurchaseReady,
             upstreamBalanceOk,
+            liveStockSynced: Boolean(liveStockMap),
             exchangeRate: items[0]?.exchangeRate ?? fallbackRate,
             totalCount: items.length,
             availableCount,
@@ -113,7 +121,7 @@ export async function GET(request: Request) {
       sellPriceUsd: pricing.sellPriceUsd,
       sellPriceCny: pricing.sellPriceCny,
       exchangeRate: pricing.exchangeRate,
-      stock: 999,
+      stock: liveStockMap?.get(item.code)?.stock ?? 0,
       isHot: Boolean(item.isHot),
       productId: null,
       skuId: null,

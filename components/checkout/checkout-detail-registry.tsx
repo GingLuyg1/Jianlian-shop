@@ -171,6 +171,13 @@ export const SimTopupServiceProductDetails = wrapPreloadableDetail(
     loading: () => <InlineDetailLoadingCard />,
   })
 );
+export const GmailAccountProductDetails = wrapPreloadableDetail(
+  "gmail-account",
+  () => import("@/components/products/details/GmailAccountProductDetails"),
+  dynamic(() => import("@/components/products/details/GmailAccountProductDetails"), {
+    loading: () => <InlineDetailLoadingCard />,
+  })
+);
 
 export function preloadProductDetailChunk(product: Product): Promise<void> {
   const family = resolveRechargeProductFamily(product);

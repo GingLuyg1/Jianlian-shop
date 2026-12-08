@@ -1,7 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import dynamic from "next/dynamic";
-import { ChevronDown, ListFilter, Plus, RefreshCw } from "lucide-react";
+import { ChevronDown, ListFilter, Plus, RefreshCw, Sparkles } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -34,6 +35,7 @@ import {
   NativeSelect,
   ProductFormDialog,
 } from "@/components/admin/products/AdminProductDialogs";
+import { AdminValueAddedServicesDialog } from "@/components/admin/products/AdminValueAddedServicesDialog";
 import { useAdminProducts } from "@/hooks/admin/useAdminProducts";
 
 const AdminSupplierBindingSheet = dynamic(
@@ -42,6 +44,7 @@ const AdminSupplierBindingSheet = dynamic(
 );
 
 export default function AdminProductsPage() {
+  const [addonsDialogOpen, setAddonsDialogOpen] = useState(false);
   const state = useAdminProducts();
   const {
     activeView,
@@ -130,6 +133,15 @@ export default function AdminProductsPage() {
           >
             <RefreshCw className={cn("mr-2 h-4 w-4", isRefreshing && "animate-spin")} />
             刷新
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className={activeView === "products" ? glass.secondary : undefined}
+            onClick={() => setAddonsDialogOpen(true)}
+          >
+            <Sparkles className="mr-2 h-4 w-4 text-amber-500" />
+            增值服务
           </Button>
           <Button size="sm" className={activeView === "products" ? glass.primary : undefined} onClick={activeView === "products" ? openNewProduct : openNewCategory}>
             <Plus className="mr-2 h-4 w-4" />
@@ -339,6 +351,7 @@ export default function AdminProductsPage() {
         }}
       />
 
+      <AdminValueAddedServicesDialog open={addonsDialogOpen} onOpenChange={setAddonsDialogOpen} />
       <AlertDialog open={Boolean(confirmAction)} onOpenChange={(open) => !open && setConfirmAction(null)}>
         <AlertDialogContent className={glass.liquidDialog}>
           <AlertDialogHeader>

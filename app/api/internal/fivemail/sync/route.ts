@@ -4,6 +4,7 @@ import { requireApiAdmin } from "@/lib/admin/api-auth";
 import { fetchBinanceC2cUsdtCnyBuyRate } from "@/lib/providers/bitrefill/binance-c2c-rate.mjs";
 import { invalidateStorefrontUsdtRateCache } from "@/lib/payments/storefront-usdt-rate";
 import { FIVEMAIL_CATALOG_SEED } from "@/lib/providers/fivemail/catalog-seed";
+import { fetchFivemailShopProductList, type FivemailShopProduct } from "@/lib/providers/fivemail/client";
 import {
   computeFivemailRetailPrice,
   FIVEMAIL_DEFAULT_USDT_CNY_RATE,
@@ -108,9 +109,23 @@ export async function POST(request: Request) {
   let skuSyncedCount = 0;
   let skuErrorCount = 0;
 
+  let liveShopMap = new Map<string, FivemailShopProduct>();
+  let liveStockSynced = false;
+  try {
+    const liveList = await fetchFivemailShopProductList("gmail-api", 8000);
+    liveShopMap = new Map(liveList.map((entry) => [entry.code, entry]));
+    liveStockSynced = liveShopMap.size > 0;
+  } catch {
+    // Fallback to existing DB stock when upstream list endpoint temporarily times out
+  }
+
   for (const item of FIVEMAIL_CATALOG_SEED) {
+    const liveEntry = liveShopMap.get(item.code);
+    const effectiveUpstreamPriceUsd =
+      liveEntry && liveEntry.price > 0 ? liveEntry.price : item.upstreamPriceUsd;
+    const effectiveStock = liveStockSynced ? (liveEntry?.stock ?? 0) : 999;
     const pricing = computeFivemailRetailPrice({
-      upstreamPriceUsd: item.upstreamPriceUsd,
+      upstreamPriceUsd: effectiveUpstreamPriceUsd,
       serviceCode: item.code,
       serviceName: item.name,
       usdtCnyRate,
@@ -144,7 +159,7 @@ export async function POST(request: Request) {
           sku_title: `${item.name} (${item.code})`,
           combination_key: skuCode,
           price: pricing.sellPriceCny,
-          stock: 999,
+          stock: effectiveStock,
           status: "active",
           delivery_type: "automatic",
           sort_order: item.sortOrder,
@@ -166,7 +181,7 @@ export async function POST(request: Request) {
           sku_title: `${item.name} (${item.code})`,
           combination_key: skuCode,
           price: pricing.sellPriceCny,
-          stock: 999,
+          stock: effectiveStock,
           status: "active",
           delivery_type: "automatic",
           sort_order: item.sortOrder,
@@ -198,7 +213,7 @@ export async function POST(request: Request) {
         sell_price_usd: pricing.sellPriceUsd,
         exchange_rate: pricing.exchangeRate,
         sell_price_cny: pricing.sellPriceCny,
-        stock: 999,
+        stock: effectiveStock,
         is_hot: Boolean(item.isHot),
         enabled: true,
         sort_order: item.sortOrder,
@@ -258,6 +273,7 @@ export async function POST(request: Request) {
     skuErrorCount,
     retiredServicesCount,
     retiredSkusCount,
+    liveStockSynced,
     usdtCnyRate,
     rateSource,
     parentProductId,
