@@ -1921,10 +1921,10 @@ function ProductPanel({
       <CardContent className={cn(productPanelContentClassName, isMobile && "!p-2 !h-full !min-h-0 !overflow-hidden flex flex-col")}>
         <div ref={productListTopRef} className={cn("mb-2 flex flex-col justify-between gap-2 sm:mb-3 sm:gap-3", !isMobile && "xl:flex-row xl:items-start")}>
           <div className={cn("flex min-w-0 items-center justify-between gap-2", !isMobile && "xl:block xl:shrink-0")}>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className={cn("min-h-6 whitespace-nowrap text-base font-bold sm:min-h-7 sm:text-xl", resultReady && "catalog-title-enter")}>{activeCategory?.name || ""}</h1>
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+              <h1 className={cn("min-h-6 min-w-0 break-words text-base font-bold leading-snug sm:min-h-7 sm:whitespace-nowrap sm:text-xl", resultReady && "catalog-title-enter")}>{activeCategory?.name || ""}</h1>
               {selectedSubcategory ? (
-                <span className="inline-flex items-center rounded-full border border-[#e6a679]/60 bg-[#fef0e4] px-2.5 py-0.5 text-xs font-bold text-[#c85e22]">
+                <span className="inline-flex max-w-full items-center truncate rounded-full border border-[#e6a679]/60 bg-[#fef0e4] px-2.5 py-0.5 text-xs font-bold text-[#c85e22]">
                   {selectedSubcategory}
                 </span>
               ) : null}
@@ -1973,7 +1973,7 @@ function ProductPanel({
               onClick={onSearchSubmit}
               className={cn(
                 "shrink-0 rounded-lg bg-[#df7334] font-medium hover:bg-[#d7672a]",
-                isMobile ? "h-[34px] w-14 text-xs" : "h-10 w-[72px] text-sm sm:w-[82px]"
+                isMobile ? "h-[34px] min-w-14 px-3 text-xs" : "h-10 min-w-[72px] px-3.5 text-sm sm:min-w-[82px]"
               )}
             >
               搜索
@@ -2024,7 +2024,8 @@ function ProductPanel({
                 role="listbox"
                 aria-label="排序选项"
                 className={cn(
-                  "absolute right-0 top-[calc(100%+8px)] w-52 origin-top-right rounded-2xl border border-orange-100/90 bg-white/95 p-1.5 shadow-[0_18px_42px_-12px_rgba(124,72,32,0.22),0_4px_12px_-4px_rgba(15,23,42,0.06)] ring-1 ring-white/90 backdrop-blur-xl transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                  "absolute top-[calc(100%+8px)] w-52 max-w-[calc(100vw-32px)] rounded-2xl border border-orange-100/90 bg-white/95 p-1.5 shadow-[0_18px_42px_-12px_rgba(124,72,32,0.22),0_4px_12px_-4px_rgba(15,23,42,0.06)] ring-1 ring-white/90 backdrop-blur-xl transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                  isMobile ? "left-0 origin-top-left" : "right-0 origin-top-right",
                   sortMenuOpen
                     ? "pointer-events-auto translate-y-0 scale-100 opacity-100"
                     : "pointer-events-none -translate-y-1.5 scale-95 opacity-0"

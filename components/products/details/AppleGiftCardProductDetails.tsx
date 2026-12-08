@@ -672,9 +672,9 @@ export default function AppleGiftCardProductDetails({
 
           <div className="relative z-10">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-semibold text-orange-100 backdrop-blur-sm">
-                <Gift className="h-3.5 w-3.5 text-orange-300" />
-                Apple Official PIN · {region.regionLabel} ({region.code})
+              <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-semibold leading-snug text-orange-100 backdrop-blur-sm">
+                <Gift className="h-3.5 w-3.5 shrink-0 text-orange-300" />
+                <span className="break-words">Apple Official PIN · {region.regionLabel} ({region.code})</span>
               </span>
               <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-200">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
@@ -835,12 +835,12 @@ export default function AppleGiftCardProductDetails({
             const Icon = cat.icon;
             return (
               <div key={cat.title} className="rounded-xl border border-slate-200/80 bg-slate-50/40 p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 font-bold text-slate-900 text-sm">
-                    <Icon className="h-4 w-4 text-orange-600" />
-                    <span>{cat.title}</span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 flex-1 items-center gap-2 text-sm font-bold text-slate-900">
+                    <Icon className="h-4 w-4 shrink-0 text-orange-600" />
+                    <span className="break-words leading-snug">{cat.title}</span>
                   </div>
-                  <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${cat.tone}`}>
+                  <span className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold ${cat.tone}`}>
                     {cat.badge}
                   </span>
                 </div>
@@ -914,30 +914,30 @@ export default function AppleGiftCardProductDetails({
               收到 16 位官方兑换码后，按下方步骤在您的 Apple 设备上即可自助完成兑换。
             </p>
           </div>
-          <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1 text-xs">
+          <div className="grid w-full grid-cols-2 items-stretch gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1 text-xs sm:inline-flex sm:w-auto sm:items-center">
             <button
               type="button"
               onClick={() => setDeviceTab("ios")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition-all ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 font-semibold transition-all sm:px-3 ${
                 deviceTab === "ios"
                   ? "bg-white text-slate-950 shadow-xs"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
-              <Smartphone className="h-3.5 w-3.5" />
-              iPhone / iPad
+              <Smartphone className="h-3.5 w-3.5 shrink-0" />
+              <span>iPhone / iPad</span>
             </button>
             <button
               type="button"
               onClick={() => setDeviceTab("mac")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition-all ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 font-semibold transition-all sm:px-3 ${
                 deviceTab === "mac"
                   ? "bg-white text-slate-950 shadow-xs"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
-              <Laptop className="h-3.5 w-3.5" />
-              Mac 电脑
+              <Laptop className="h-3.5 w-3.5 shrink-0" />
+              <span>Mac 电脑</span>
             </button>
           </div>
         </div>
@@ -970,8 +970,8 @@ export default function AppleGiftCardProductDetails({
               key={label}
               className="flex flex-col rounded-xl border border-orange-100/90 bg-orange-50/25 px-4 py-3 sm:flex-row sm:items-baseline sm:gap-2"
             >
-              <span className="shrink-0 text-xs font-bold text-slate-900 sm:w-24 sm:text-sm">{label}：</span>
-              <span className="text-xs leading-5 text-slate-600 sm:text-sm sm:leading-6">{text}</span>
+              <span className="shrink-0 text-xs font-bold text-slate-900 sm:w-32 sm:text-sm">{label}：</span>
+              <span className="min-w-0 break-words text-xs leading-5 text-slate-600 sm:text-sm sm:leading-6">{text}</span>
             </div>
           ))}
         </div>

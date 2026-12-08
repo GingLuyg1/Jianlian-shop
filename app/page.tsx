@@ -914,7 +914,7 @@ export default function HomePage() {
                     点击任意子分类直接进入对应商品列表
                   </p>
                 </div>
-                <span className="rounded-full bg-orange-50 px-2.5 py-0.5 text-[11px] font-semibold text-primary">
+                <span className="shrink-0 whitespace-nowrap rounded-full bg-orange-50 px-2.5 py-0.5 text-[11px] font-semibold text-primary">
                   {`共 ${mobileSecondaryItems.length} 项`}
                 </span>
               </div>
@@ -1213,7 +1213,7 @@ export default function HomePage() {
               </div>
               <Link
                 href="/promotion"
-                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-primary shadow-2xs ring-1 ring-orange-200/80 transition hover:bg-orange-50"
+                className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-primary shadow-2xs ring-1 ring-orange-200/80 transition hover:bg-orange-50"
               >
                 <span>推广返 3%</span>
                 <ArrowRight className="h-3 w-3" />

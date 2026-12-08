@@ -75,7 +75,7 @@ export function CheckoutMobileDrawer({
             onClick={() => setMobileOrderDrawerOpen(true)}
             disabled={productLoading || displayProduct.stockStatus === "out-of-stock"}
             className={cn(
-              "inline-flex h-10 shrink-0 items-center justify-center rounded-full px-5 text-sm font-bold text-white shadow-[0_6px_16px_rgba(216,88,20,0.28)] transition-all active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-55",
+              "inline-flex h-10 shrink-0 whitespace-nowrap items-center justify-center rounded-full px-4 sm:px-5 text-sm font-bold text-white shadow-[0_6px_16px_rgba(216,88,20,0.28)] transition-all active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-55",
               displayProduct.stockStatus === "out-of-stock"
                 ? "bg-slate-400 shadow-none"
                 : "bg-gradient-to-r from-[#eb6f24] to-[#d85814]"

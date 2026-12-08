@@ -211,9 +211,9 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
           mobilePreview && "mx-auto w-full border-x border-orange-200/80",
         )}
       >
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
           <MobileMenu onSupportOpen={openSupport} mobileNavigationUntilLg={mobileNavigationUntilLg} />
-          <Link href="/" className="flex shrink-0 items-center gap-1.5">
+          <Link href="/" className="flex min-w-0 items-center gap-1.5">
             <img
               src="/assets/jianlian-brand-logo-96-v2.webp"
               alt="Jianlian"
@@ -221,9 +221,9 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
               height={26}
               className="h-6.5 w-6.5 shrink-0 rounded-md object-cover"
             />
-            <div className="shrink-0">
-              <div className="whitespace-nowrap text-[13px] font-black leading-tight text-slate-900">{settings.site_name || "Jianlian"}</div>
-              <div className="whitespace-nowrap text-[9px] leading-tight text-muted-foreground">{subtitle}</div>
+            <div className="min-w-0">
+              <div className="truncate text-[13px] font-black leading-tight text-slate-900">{settings.site_name || "Jianlian"}</div>
+              <div className="truncate text-[9px] leading-tight text-muted-foreground">{subtitle}</div>
             </div>
           </Link>
         </div>
