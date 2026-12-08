@@ -10,12 +10,12 @@ function readRepoFile(relPath) {
 }
 
 test("Product detail layout SSR-hydrates initial product, redirects UUID to canonical slug, and keeps sold_out indexable", () => {
-  const layout = readRepoFile("app/products/[id]/layout.tsx");
+  const layout = readRepoFile("components/products/ProductSeoShell.tsx");
   const page = readRepoFile("app/products/[id]/page.tsx");
 
   assert.match(layout, /InitialProductProvider/);
-  assert.match(layout, /permanentRedirect\(`\/products\/\$\{encodeURIComponent\(product\.slug\)\}`\)/);
-  assert.match(layout, /path:\s*`\/products\/\$\{encodeURIComponent\(canonicalSlug\)\}`/);
+  assert.match(layout, /permanentRedirect\(`\$\{prefix\}\/products\/\$\{encodeURIComponent\(product\.slug\)\}`\)/);
+  assert.match(layout, /const zhPath = `\/products\/\$\{encodeURIComponent\(canonicalSlug\)\}`/);
   assert.match(layout, /noIndex:\s*false/);
   assert.doesNotMatch(layout, /supplier_binding/);
 

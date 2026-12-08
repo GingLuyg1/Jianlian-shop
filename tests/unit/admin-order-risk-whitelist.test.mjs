@@ -116,6 +116,34 @@ function loadRiskService(serviceRoleClient) {
     "@/lib/supabase/service-role": {
       getSupabaseServiceRoleClient: () => serviceRoleClient,
     },
+    "@/lib/risk/customer-trust-service": {
+      resolveUserPaymentTrustProfile: async (_supabase, input) => ({
+        tierCode: "L0",
+        tierLabel: "基础",
+        singleLimitCny: 300,
+        hourlyLimitCny: 1000,
+        weeklyLimitCny: 2000,
+        newAccount24hLimitCny: 1000,
+        isGuest: false,
+        isNewAccount: false,
+        newAccountRestricted: false,
+        bypassNewAccountRisk: false,
+        blockFiatRecharge: false,
+        blockFiatOrder: false,
+        customSingleLimitCny: null,
+        qualifyingOrderCount: 0,
+        cumulativePaidCny: 0,
+        paidRechargeCount: 0,
+        paidRechargeCny: 0,
+        accountAgeHours: input?.accountCreatedAt ? 24 * 365 : null,
+        riskStatus: "normal",
+        recentRefundCount30d: 0,
+        recentHighRiskCount7d: 0,
+        downgradedReason: null,
+        nextTierHint: null,
+        override: null,
+      }),
+    },
   });
 }
 

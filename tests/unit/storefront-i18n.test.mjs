@@ -1,30 +1,31 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { loadPureTypeScript } from "../helpers/load-pure-typescript.mjs";
 
-import { DYNAMIC_EN_PATTERNS } from "../../lib/i18n/dynamic-patterns.ts";
-import { CORE_UI_EN_MAP } from "../../lib/i18n/dictionaries/core-ui.ts";
-import { CHECKOUT_PAYMENT_EN_MAP } from "../../lib/i18n/dictionaries/checkout-payment.ts";
-import { ACCOUNT_PROMO_EN_MAP } from "../../lib/i18n/dictionaries/account-promo.ts";
-import { TOOLS_TUTORIALS_EN_MAP } from "../../lib/i18n/dictionaries/tools-tutorials.ts";
-import {
+const { DYNAMIC_EN_PATTERNS } = loadPureTypeScript(new URL("../../lib/i18n/dynamic-patterns.ts", import.meta.url));
+const { CORE_UI_EN_MAP } = loadPureTypeScript(new URL("../../lib/i18n/dictionaries/core-ui.ts", import.meta.url));
+const { CHECKOUT_PAYMENT_EN_MAP } = loadPureTypeScript(new URL("../../lib/i18n/dictionaries/checkout-payment.ts", import.meta.url));
+const { ACCOUNT_PROMO_EN_MAP } = loadPureTypeScript(new URL("../../lib/i18n/dictionaries/account-promo.ts", import.meta.url));
+const { TOOLS_TUTORIALS_EN_MAP } = loadPureTypeScript(new URL("../../lib/i18n/dictionaries/tools-tutorials.ts", import.meta.url));
+const {
   CATALOG_EXACT_EN_MAP,
   CATALOG_DYNAMIC_PATTERNS,
   CATALOG_PHRASE_PAIRS,
-} from "../../lib/i18n/dictionaries/catalog-products.ts";
-import { PRODUCT_DETAILS_EN_MAP } from "../../lib/i18n/dictionaries/product-details.ts";
-import { API_OTP_AND_DOCS_EN_MAP } from "../../lib/i18n/dictionaries/api-otp-docs.ts";
-import { SIM_DETAILS_EN_MAP } from "../../lib/i18n/dictionaries/sim-details.ts";
-import { GIFTCARD_SIM_EXTRA_EN_MAP } from "../../lib/i18n/dictionaries/giftcard-sim-extra.ts";
-import { GIFTCARD_BRANDS_STATIC_EN_MAP } from "../../lib/i18n/dictionaries/giftcard-brands-static.ts";
-import { GIFTCARD_BRANDS_DYNAMIC_PATTERNS } from "../../lib/i18n/dictionaries/giftcard-brands-dynamic.ts";
-import {
+} = loadPureTypeScript(new URL("../../lib/i18n/dictionaries/catalog-products.ts", import.meta.url));
+const { PRODUCT_DETAILS_EN_MAP } = loadPureTypeScript(new URL("../../lib/i18n/dictionaries/product-details.ts", import.meta.url));
+const { API_OTP_AND_DOCS_EN_MAP } = loadPureTypeScript(new URL("../../lib/i18n/dictionaries/api-otp-docs.ts", import.meta.url));
+const { SIM_DETAILS_EN_MAP } = loadPureTypeScript(new URL("../../lib/i18n/dictionaries/sim-details.ts", import.meta.url));
+const { GIFTCARD_SIM_EXTRA_EN_MAP } = loadPureTypeScript(new URL("../../lib/i18n/dictionaries/giftcard-sim-extra.ts", import.meta.url));
+const { GIFTCARD_BRANDS_STATIC_EN_MAP } = loadPureTypeScript(new URL("../../lib/i18n/dictionaries/giftcard-brands-static.ts", import.meta.url));
+const { GIFTCARD_BRANDS_DYNAMIC_PATTERNS } = loadPureTypeScript(new URL("../../lib/i18n/dictionaries/giftcard-brands-dynamic.ts", import.meta.url));
+const {
   convertCnyTextToUsd,
   convertCnyToUsd,
   convertSplitCurrencyPair,
   formatCnyAsUsd,
   formatStorefrontRateDisplay,
-} from "../../lib/i18n/storefront-currency.ts";
+} = loadPureTypeScript(new URL("../../lib/i18n/storefront-currency.ts", import.meta.url));
 
 const read = (rel) => readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8");
 

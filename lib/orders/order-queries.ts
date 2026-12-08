@@ -537,7 +537,8 @@ export async function listAdminOrders(
     query = query.or(`id.eq.${rawSearch},user_id.eq.${rawSearch},order_no.ilike.%${rawSearch}%`);
   } else {
     const search = rawSearch.slice(0, 120).replace(/[\\%*(),]/g, " ").replace(/\s+/g, " ").trim();
-    if (search) query = query.or(`order_no.ilike.%${search}%,customer_email.ilike.%${search}%`);
+    const escapedSearch = escapeIlikePattern(search);
+    if (escapedSearch) query = query.or(`order_no.ilike.%${escapedSearch}%,customer_email.ilike.%${escapedSearch}%`);
   }
 
   const ALLOWED_SORT_COLUMNS = new Set(["created_at", "updated_at", "total_amount", "paid_at", "status"]);
