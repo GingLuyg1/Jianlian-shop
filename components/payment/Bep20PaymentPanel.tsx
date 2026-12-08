@@ -288,7 +288,7 @@ export function Bep20PaymentPanel({
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5 text-sm leading-6 text-emerald-900">
           <div className="font-semibold">支付已完成</div>
           <div>
-            超额到账 {session.overpaymentCredit.overpaidUsdt} USDT，已按本订单锁定汇率折算为
+            超额到账 {session.overpaymentCredit.overpaidUsdt} USDT，已折算为
             ¥{session.overpaymentCredit.creditedCny} 站内余额。
           </div>
           <div className="mt-1 text-xs text-emerald-700">

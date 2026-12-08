@@ -10,7 +10,7 @@ const read = (rel) => readFileSync(new URL(`../../${rel}`, import.meta.url), "ut
 test("ONLINE_PAYMENT_LIMIT_MESSAGE and formatPromptMessageLines format multi-clause prompts cleanly into semantic lines", () => {
   assert.equal(
     ONLINE_PAYMENT_LIMIT_MESSAGE,
-    "单笔支付金额上限为 ¥500（不含手续费）\n请拆单支付或切换余额 / USDT 支付"
+    "单笔支付金额上限为 ¥1000（不含手续费）\n请拆单支付或切换余额 / USDT 支付"
   );
 
   // Splits Chinese comma clauses cleanly while keeping parenthesized content intact

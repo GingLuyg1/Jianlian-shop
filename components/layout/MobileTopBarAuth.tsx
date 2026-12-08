@@ -53,7 +53,7 @@ export default function MobileTopBarAuth() {
           title="账户余额"
         >
           <CreditCard className="h-3 w-3 shrink-0" />
-          <span>¥{balance.toFixed(2)}</span>
+          <span>{`¥${balance.toFixed(2)}`}</span>
         </Link>
 
         <DropdownMenu>

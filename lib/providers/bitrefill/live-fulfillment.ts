@@ -11,14 +11,17 @@ import { notifySupplierInsufficientBalance } from "../core/supplier-balance-aler
 import { notifyBitrefillCostAnomaly } from "./cost-sync-service";
 import {
   BITREFILL_DAILY_SPEND_COUNTED_STATUSES,
+  BITREFILL_MAX_ORDER_QUANTITY,
   evaluateBitrefillDailySpendCap,
+  evaluateBitrefillDailyUnitCap,
   getBeijingDayStartIso,
+  parseBitrefillDailyLimitUnits,
   parseBitrefillDailyLimitUsd,
 } from "./daily-spend-cap.mjs";
 
 const AUTO_DELIVERY_TYPES = new Set(["automatic", "auto", "card", "account", "auto_delivery"]);
 const DEFAULT_POLL_DELAYS_MS = [2000, 2500, 3000, 3000, 3500, 3500, 4000, 4000, 4500];
-const BITREFILL_MAX_CART_ITEMS = 15;
+const BITREFILL_MAX_CART_ITEMS = BITREFILL_MAX_ORDER_QUANTITY;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -52,7 +55,10 @@ function isLiveEnabled(env: NodeJS.ProcessEnv): boolean {
   );
 }
 
-export async function loadBitrefillSpentTodayUsd(service: SupabaseClient, dayStartIso: string): Promise<number> {
+export async function loadBitrefillDailyUsage(
+  service: SupabaseClient,
+  dayStartIso: string
+): Promise<{ spentTodayUsd: number; purchasedUnitsToday: number }> {
   const { data: attempts, error: attemptsErr } = await service
     .from("supplier_purchase_attempts")
     .select("id")
@@ -63,9 +69,10 @@ export async function loadBitrefillSpentTodayUsd(service: SupabaseClient, daySta
     throw new Error(`BITREFILL_DAILY_SPEND_QUERY_FAILED:${attemptsErr.message}`);
   }
   const attemptIds = (attempts ?? []).map((row) => String(row.id)).filter(Boolean);
-  if (attemptIds.length === 0) return 0;
+  if (attemptIds.length === 0) return { spentTodayUsd: 0, purchasedUnitsToday: 0 };
 
   let totalCents = 0;
+  let totalUnits = 0;
   const CHUNK_SIZE = 200;
   for (let i = 0; i < attemptIds.length; i += CHUNK_SIZE) {
     const chunk = attemptIds.slice(i, i + CHUNK_SIZE);
@@ -77,6 +84,7 @@ export async function loadBitrefillSpentTodayUsd(service: SupabaseClient, daySta
       throw new Error(`BITREFILL_DAILY_SPEND_ITEMS_FAILED:${itemsErr.message}`);
     }
     for (const item of items ?? []) {
+      totalUnits += 1;
       if (String(item.frozen_currency ?? "USD").toUpperCase() !== "USD") continue;
       const unitCost = Number(item.quoted_unit_cost ?? 0);
       if (Number.isFinite(unitCost) && unitCost > 0) {
@@ -84,7 +92,15 @@ export async function loadBitrefillSpentTodayUsd(service: SupabaseClient, daySta
       }
     }
   }
-  return Number((totalCents / 100).toFixed(2));
+  return {
+    spentTodayUsd: Number((totalCents / 100).toFixed(2)),
+    purchasedUnitsToday: totalUnits,
+  };
+}
+
+export async function loadBitrefillSpentTodayUsd(service: SupabaseClient, dayStartIso: string): Promise<number> {
+  const usage = await loadBitrefillDailyUsage(service, dayStartIso);
+  return usage.spentTodayUsd;
 }
 
 export async function freezeBitrefillOrderBinding(
@@ -478,58 +494,114 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
       }
 
       const dailyLimitUsd = parseBitrefillDailyLimitUsd(env);
-      if (dailyLimitUsd !== null) {
+      const dailyLimitUnits = parseBitrefillDailyLimitUnits(env);
+      if (dailyLimitUsd !== null || dailyLimitUnits !== null) {
         const dayStartIso = getBeijingDayStartIso();
-        const spentTodayUsd = await loadBitrefillSpentTodayUsd(service, dayStartIso);
-        const capCheck = evaluateBitrefillDailySpendCap({
-          dailyLimitUsd,
-          spentTodayUsd,
-          orderUsdCost: totalUsdCost,
-        });
-        if (!capCheck.allowed) {
-          void notifyBitrefillCostAnomaly({
-            reason: "自动采购触发每日采购金额上限拦截 (BITREFILL_DAILY_PURCHASE_LIMIT_USD)",
-            usdCnyRate: getUsdCnyRate(env),
-            orderId: candidate.orderId,
-            anomalies: [
-              {
-                kind: "COST_CAP_EXCEEDED",
-                skuId: candidate.skuId ?? candidate.productId,
-                skuTitle: `${candidate.supplierProductId} / ${candidate.supplierSku}`,
-                supplierProductId: candidate.supplierProductId,
-                supplierSku: candidate.supplierSku,
-                currentMaxUnitCostUsd: dailyLimitUsd,
-                liveUsdCost: capCheck.projectedUsd,
-                currentRetailCny: candidate.lineTotalCny,
-                liveCostCny: Number((totalUsdCost * getUsdCnyRate(env)).toFixed(2)),
-                detail: `今日已采购 $${capCheck.spentTodayUsd.toFixed(2)} + 本单 $${totalUsdCost.toFixed(2)} 超过每日上限 $${dailyLimitUsd.toFixed(2)}`,
-              },
-            ],
+        const dailyUsage = await loadBitrefillDailyUsage(service, dayStartIso);
+        if (dailyLimitUsd !== null) {
+          const capCheck = evaluateBitrefillDailySpendCap({
+            dailyLimitUsd,
+            spentTodayUsd: dailyUsage.spentTodayUsd,
+            orderUsdCost: totalUsdCost,
           });
-          try {
-            await service.rpc("write_delivery_log", {
-              p_order_id: candidate.orderId,
-              p_order_item_id: candidate.orderItemId,
-              p_inventory_id: null,
-              p_trigger_source: triggerSource,
-              p_event_type: "delivery_failed",
-              p_message: `Bitrefill 今日自动采购已达上限（今日已用 $${capCheck.spentTodayUsd.toFixed(2)}，本单需 $${totalUsdCost.toFixed(2)}，每日上限 $${dailyLimitUsd.toFixed(2)}），已暂挂待人工处理`,
-              p_detail: {
-                supplier: "bitrefill",
-                reason: "BITREFILL_DAILY_LIMIT_EXCEEDED",
-                daily_limit_usd: dailyLimitUsd,
-                spent_today_usd: capCheck.spentTodayUsd,
-                order_usd_cost: totalUsdCost,
-                projected_usd: capCheck.projectedUsd,
-                day_start_iso: dayStartIso,
-              },
+          if (!capCheck.allowed) {
+            void notifyBitrefillCostAnomaly({
+              reason: "自动采购触发每日采购金额上限拦截 (BITREFILL_DAILY_PURCHASE_LIMIT_USD)",
+              usdCnyRate: getUsdCnyRate(env),
+              orderId: candidate.orderId,
+              anomalies: [
+                {
+                  kind: "COST_CAP_EXCEEDED",
+                  skuId: candidate.skuId ?? candidate.productId,
+                  skuTitle: `${candidate.supplierProductId} / ${candidate.supplierSku}`,
+                  supplierProductId: candidate.supplierProductId,
+                  supplierSku: candidate.supplierSku,
+                  currentMaxUnitCostUsd: dailyLimitUsd,
+                  liveUsdCost: capCheck.projectedUsd,
+                  currentRetailCny: candidate.lineTotalCny,
+                  liveCostCny: Number((totalUsdCost * getUsdCnyRate(env)).toFixed(2)),
+                  detail: `今日已采购 $${capCheck.spentTodayUsd.toFixed(2)} + 本单 $${totalUsdCost.toFixed(2)} 超过每日上限 $${dailyLimitUsd.toFixed(2)}`,
+                },
+              ],
             });
-          } catch {
-            // Best-effort delivery log
+            try {
+              await service.rpc("write_delivery_log", {
+                p_order_id: candidate.orderId,
+                p_order_item_id: candidate.orderItemId,
+                p_inventory_id: null,
+                p_trigger_source: triggerSource,
+                p_event_type: "delivery_failed",
+                p_message: `Bitrefill 今日自动采购已达上限（今日已用 $${capCheck.spentTodayUsd.toFixed(2)}，本单需 $${totalUsdCost.toFixed(2)}，每日上限 $${dailyLimitUsd.toFixed(2)}），已暂挂待人工处理`,
+                p_detail: {
+                  supplier: "bitrefill",
+                  reason: "BITREFILL_DAILY_LIMIT_EXCEEDED",
+                  daily_limit_usd: dailyLimitUsd,
+                  spent_today_usd: capCheck.spentTodayUsd,
+                  purchased_units_today: dailyUsage.purchasedUnitsToday,
+                  order_usd_cost: totalUsdCost,
+                  projected_usd: capCheck.projectedUsd,
+                  day_start_iso: dayStartIso,
+                },
+              });
+            } catch {
+              // Best-effort delivery log
+            }
+            throw new Error(
+              `BITREFILL_DAILY_LIMIT_EXCEEDED:${capCheck.projectedUsd.toFixed(2)}>${dailyLimitUsd.toFixed(2)}`
+            );
           }
-          throw new Error(
-            `BITREFILL_DAILY_LIMIT_EXCEEDED:${capCheck.projectedUsd.toFixed(2)}>${dailyLimitUsd.toFixed(2)}`
-          );
+        }
+        if (dailyLimitUnits !== null) {
+          const unitCapCheck = evaluateBitrefillDailyUnitCap({
+            dailyLimitUnits,
+            purchasedUnitsToday: dailyUsage.purchasedUnitsToday,
+            orderUnits: candidate.quantity,
+          });
+          if (!unitCapCheck.allowed) {
+            void notifyBitrefillCostAnomaly({
+              reason: "自动采购触发每日采购张数上限拦截 (BITREFILL_DAILY_PURCHASE_LIMIT_UNITS)",
+              usdCnyRate: getUsdCnyRate(env),
+              orderId: candidate.orderId,
+              anomalies: [
+                {
+                  kind: "GLOBAL_LIMIT_EXCEEDED",
+                  skuId: candidate.skuId ?? candidate.productId,
+                  skuTitle: `${candidate.supplierProductId} / ${candidate.supplierSku}`,
+                  supplierProductId: candidate.supplierProductId,
+                  supplierSku: candidate.supplierSku,
+                  currentMaxUnitCostUsd: candidate.maxUnitCostUsd,
+                  liveUsdCost: unitUsdCost,
+                  currentRetailCny: candidate.lineTotalCny,
+                  liveCostCny: Number((totalUsdCost * getUsdCnyRate(env)).toFixed(2)),
+                  detail: `今日已采购 ${unitCapCheck.purchasedUnitsToday} 张 + 本单 ${candidate.quantity} 张 超过每日上限 ${dailyLimitUnits} 张（北京时间 00:00 重置）`,
+                },
+              ],
+            });
+            try {
+              await service.rpc("write_delivery_log", {
+                p_order_id: candidate.orderId,
+                p_order_item_id: candidate.orderItemId,
+                p_inventory_id: null,
+                p_trigger_source: triggerSource,
+                p_event_type: "delivery_failed",
+                p_message: `Bitrefill 今日自动采购张数已达上限（今日已采购 ${unitCapCheck.purchasedUnitsToday} 张，本单 ${candidate.quantity} 张，每日上限 ${dailyLimitUnits} 张），已暂挂待人工处理`,
+                p_detail: {
+                  supplier: "bitrefill",
+                  reason: "BITREFILL_DAILY_UNITS_LIMIT_EXCEEDED",
+                  daily_limit_units: dailyLimitUnits,
+                  purchased_units_today: unitCapCheck.purchasedUnitsToday,
+                  order_units: candidate.quantity,
+                  projected_units: unitCapCheck.projectedUnits,
+                  day_start_iso: dayStartIso,
+                },
+              });
+            } catch {
+              // Best-effort delivery log
+            }
+            throw new Error(
+              `BITREFILL_DAILY_UNITS_LIMIT_EXCEEDED:${unitCapCheck.projectedUnits}>${dailyLimitUnits}`
+            );
+          }
         }
       }
 

@@ -50,7 +50,7 @@ const PURPOSE_LABELS: Record<VerificationPurpose, { title: string; desc: string 
   },
   new_email_verify: {
     title: "更换绑定邮箱 - 新邮箱绑定验证",
-    desc: "您正在申请将本邮箱绑定至简联账号，请使用下方验证码完成绑定：",
+    desc: "您正在申请将本邮箱绑定至 Jianlian 账号，请使用下方验证码完成绑定：",
   },
   password_reset: {
     title: "重置登录密码验证",
@@ -58,7 +58,7 @@ const PURPOSE_LABELS: Record<VerificationPurpose, { title: string; desc: string 
   },
   order_query: {
     title: "游客邮箱订单查询验证",
-    desc: "您正在使用当前邮箱查询简联商城订单记录，请使用下方 6 位验证码完成安全核验：",
+    desc: "您正在使用当前邮箱查询 Jianlian 订单记录，请使用下方 6 位验证码完成安全核验：",
   },
 };
 
@@ -90,7 +90,7 @@ export async function generateAndSendEmailCode(
 
   const { title, desc } = PURPOSE_LABELS[purpose] || {
     title: "安全验证码",
-    desc: "您的简联安全验证码为：",
+    desc: "您的 Jianlian 安全验证码为：",
   };
 
   const html = `
@@ -114,7 +114,7 @@ export async function generateAndSendEmailCode(
       <body>
         <div class="container">
           <div class="header">
-            <div class="logo">简联 Jianlian</div>
+            <div class="logo">Jianlian</div>
             <div class="title">${title}</div>
           </div>
           <div class="content">
@@ -130,14 +130,14 @@ export async function generateAndSendEmailCode(
           </div>
           <div class="footer">
             此为系统自动发送邮件，请勿直接回复。<br>
-            简联数字商品商城 · 安全防护中心
+            Jianlian 数字商品服务 · 安全防护中心
           </div>
         </div>
       </body>
     </html>
   `;
 
-  const text = `【简联安全中心】${title}：您的验证码为 ${code}，有效期 10 分钟。如非本人操作请忽略。`;
+  const text = `【Jianlian 安全中心】${title}：您的验证码为 ${code}，有效期 10 分钟。如非本人操作请忽略。`;
 
   const subjectLabel =
     purpose === "password_reset"
@@ -149,7 +149,7 @@ export async function generateAndSendEmailCode(
   try {
     const sendResult = await sendEmail({
       to: normalizedEmail,
-      subject: `【简联】${code} 是您的${subjectLabel}验证码`,
+      subject: `【Jianlian】${code} 是您的${subjectLabel}验证码`,
       html,
       text,
       templateCode: purpose === "password_reset" ? "password_reset" : "email_verification",

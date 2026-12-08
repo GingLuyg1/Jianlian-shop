@@ -51,6 +51,7 @@ import { triggerWaterRippleTransition } from "@/lib/motion/water-ripple-transiti
 import dynamic from "next/dynamic";
 import AlternateLoginMethods from "@/components/auth/AlternateLoginMethods";
 import EmailVerificationForm from "@/components/auth/EmailVerificationForm";
+import StorefrontLocaleToggle from "@/components/i18n/StorefrontLocaleToggle";
 import TurnstileWidget from "@/components/security/TurnstileWidget";
 
 const AnimatedCharacters = dynamic(() => import("@/components/auth/AnimatedCharacters"), { ssr: false });
@@ -845,7 +846,7 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
       <div className="pointer-events-none fixed bottom-[-160px] left-1/3 h-[420px] w-[420px] rounded-full bg-gradient-to-t from-[#ffcf9e] to-[#ffe8d1] opacity-45 blur-3xl" />
 
       <div className="relative mx-auto flex min-h-screen w-full max-w-6xl flex-col px-5 py-6">
-        <div className="flex items-center justify-start">
+        <div className="flex items-center justify-between gap-2">
           <Link
             href="/"
             onClick={(event) => {
@@ -864,6 +865,7 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
             <ArrowLeft className="h-4 w-4" />
             返回首页
           </Link>
+          <StorefrontLocaleToggle variant="auth" />
         </div>
 
         <div className="grid flex-1 items-center gap-8 py-8 lg:grid-cols-[minmax(0,1fr)_430px]">

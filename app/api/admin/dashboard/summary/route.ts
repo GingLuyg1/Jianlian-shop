@@ -61,6 +61,8 @@ type DashboardFastSummaryPayload = {
     yesterdayPv: number;
     newUsers: number;
     yesterdayNewUsers: number;
+    invitedNewUsers: number;
+    totalUsers: number;
   };
   todos: {
     pendingOrders: number;
@@ -148,6 +150,8 @@ export async function GET(request: Request) {
     allProductsRes,
     activeSkusRes,
     ticketCounts,
+    totalUsersCountRes,
+    todayReferralsCountRes,
   ] = await Promise.all([
     selectAllPaginated<Record<string, unknown>>(
       (from, to) =>
@@ -273,6 +277,12 @@ export async function GET(request: Request) {
       { pageSize: POSTGREST_PAGE_SIZE, maxRows: 20000 }
     ),
     getAdminTicketCountsFast().catch(() => ({ total: 0, processing: 0, completed: 0, flagged: 0, unread: 0 })),
+    service.from("profiles").select("id", { count: "exact", head: true }),
+    service
+      .from("referrals")
+      .select("id", { count: "exact", head: true })
+      .gte("created_at", todayIso)
+      .lt("created_at", tomorrowIso),
   ]);
 
   const todayMs = Date.parse(todayIso);
@@ -432,6 +442,8 @@ export async function GET(request: Request) {
       yesterdayPv,
       newUsers,
       yesterdayNewUsers,
+      invitedNewUsers: todayReferralsCountRes.error ? 0 : (todayReferralsCountRes.count ?? 0),
+      totalUsers: totalUsersCountRes.error ? 0 : (totalUsersCountRes.count ?? 0),
     },
     todos: {
       pendingOrders: pendingOrdersCountRes.count ?? 0,

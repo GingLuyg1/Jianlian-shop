@@ -315,6 +315,10 @@ function AdminCategoriesPageInner() {
   const [skuRefreshKey, setSkuRefreshKey] = useState(0);
   const productsCacheRef = useRef<Map<string, { products: AdminProduct[]; count: number }>>(new Map());
   const productReqSeqRef = useRef(0);
+  const selectedRootIdRef = useRef(selectedRootId);
+  const selectedChildIdRef = useRef(selectedChildId);
+  selectedRootIdRef.current = selectedRootId;
+  selectedChildIdRef.current = selectedChildId;
   const editingProduct = useMemo(
     () => products.find((p) => p.id === productForm?.id) ?? null,
     [products, productForm?.id]
@@ -333,10 +337,14 @@ function AdminCategoriesPageInner() {
     () => (selectedRootId ? categories.filter((category) => category.parent_id === selectedRootId).sort(sortCategories) : []),
     [categories, selectedRootId]
   );
-  const selectedChild = selectedChildId ? categoryMap.get(selectedChildId) ?? null : null;
-  const selectedProductCategoryId = selectedChildId || (childCategories.length === 0 ? selectedRootId : "");
+  const selectedChild = useMemo(
+    () => (selectedChildId ? childCategories.find((category) => category.id === selectedChildId) ?? null : null),
+    [childCategories, selectedChildId]
+  );
+  const validSelectedChildId = selectedChild?.id ?? "";
+  const selectedProductCategoryId = validSelectedChildId || (childCategories.length === 0 ? selectedRootId : "");
 
-  const loadCategories = useCallback(async (opts?: { silent?: boolean }) => {
+  const loadCategories = useCallback(async (opts?: { silent?: boolean }): Promise<AdminCategory[]> => {
     if (!opts?.silent) setLoadingCategories(true);
     setError("");
     try {
@@ -348,32 +356,32 @@ function AdminCategoriesPageInner() {
       const queryCategory = initialQueryRef.current.category;
       initialQueryRef.current = { root: null, category: null };
 
-      setSelectedRootId((currentRoot) => {
-        const nextRoot =
-          queryRoot && roots.some((row) => row.id === queryRoot)
-            ? queryRoot
-            : currentRoot && roots.some((row) => row.id === currentRoot)
-              ? currentRoot
-              : roots[0]?.id ?? "";
+      const currentRoot = selectedRootIdRef.current;
+      const currentChild = selectedChildIdRef.current;
+      const nextRoot =
+        queryRoot && roots.some((row) => row.id === queryRoot)
+          ? queryRoot
+          : currentRoot && roots.some((row) => row.id === currentRoot)
+            ? currentRoot
+            : roots[0]?.id ?? "";
 
-        const nextChildren = nextRoot
-          ? rows.filter((row) => row.parent_id === nextRoot).sort(sortCategories)
-          : [];
+      const nextChildren = nextRoot
+        ? rows.filter((row) => row.parent_id === nextRoot).sort(sortCategories)
+        : [];
 
-        setSelectedChildId((currentChild) => {
-          if (queryCategory && nextChildren.some((row) => row.id === queryCategory)) {
-            return queryCategory;
-          }
-          if (currentChild && nextChildren.some((row) => row.id === currentChild)) {
-            return currentChild;
-          }
-          return nextChildren[0]?.id ?? "";
-        });
+      const nextChild =
+        queryCategory && nextChildren.some((row) => row.id === queryCategory)
+          ? queryCategory
+          : currentChild && nextChildren.some((row) => row.id === currentChild)
+            ? currentChild
+            : nextChildren[0]?.id ?? "";
 
-        return nextRoot;
-      });
+      setSelectedRootId(nextRoot);
+      setSelectedChildId(nextChild);
+      return rows;
     } catch (loadError) {
       setError(getErrorText(loadError, "分类读取失败，请稍后重试"));
+      return [];
     } finally {
       if (!opts?.silent) setLoadingCategories(false);
     }
@@ -382,8 +390,10 @@ function AdminCategoriesPageInner() {
   const loadProducts = useCallback(
     async (opts?: { forceRefresh?: boolean }) => {
       if (!selectedProductCategoryId) {
+        productReqSeqRef.current += 1;
         setProducts([]);
         setProductCount(0);
+        setLoadingProducts(false);
         return;
       }
       const cacheKey = `${selectedProductCategoryId}|${debouncedSearch.trim()}|${productStatus}`;
@@ -396,6 +406,8 @@ function AdminCategoriesPageInner() {
       }
 
       const seq = ++productReqSeqRef.current;
+      setProducts([]);
+      setProductCount(0);
       setLoadingProducts(true);
       setError("");
       try {
@@ -497,18 +509,42 @@ function AdminCategoriesPageInner() {
     window.history.replaceState(window.history.state, "", nextUrl);
   }
 
-  function selectRoot(categoryId: string) {
+  function selectRoot(categoryId: string, overrideRows?: AdminCategory[]) {
+    const sourceRows = overrideRows ?? categories;
     setSelectedRootId(categoryId);
-    const nextChildren = categories.filter((c) => c.parent_id === categoryId).sort(sortCategories);
+    const nextChildren = sourceRows.filter((c) => c.parent_id === categoryId).sort(sortCategories);
     const firstChildId = nextChildren[0]?.id ?? "";
     setSelectedChildId(firstChildId);
     setSelectedSubcategoryFilter("");
+    const nextProductCatId = firstChildId || categoryId;
+    const nextCacheKey = `${nextProductCatId}|${debouncedSearch.trim()}|${productStatus}`;
+    const cached = productsCacheRef.current.get(nextCacheKey);
+    if (cached) {
+      setProducts(cached.products);
+      setProductCount(cached.count);
+      setLoadingProducts(false);
+    } else {
+      productReqSeqRef.current += 1;
+      setProducts([]);
+      setProductCount(0);
+    }
     updateUrl(categoryId, firstChildId);
   }
 
   function selectChild(categoryId: string) {
     setSelectedChildId(categoryId);
     setSelectedSubcategoryFilter("");
+    const nextCacheKey = `${categoryId}|${debouncedSearch.trim()}|${productStatus}`;
+    const cached = productsCacheRef.current.get(nextCacheKey);
+    if (cached) {
+      setProducts(cached.products);
+      setProductCount(cached.count);
+      setLoadingProducts(false);
+    } else {
+      productReqSeqRef.current += 1;
+      setProducts([]);
+      setProductCount(0);
+    }
     updateUrl(selectedRootId, categoryId);
   }
 
@@ -601,8 +637,8 @@ function AdminCategoriesPageInner() {
         return [...prev, saved];
       });
       void invalidatePublicCategories().catch(() => undefined);
-      await loadCategories();
-      if (saved.level === 1) selectRoot(saved.id);
+      const refreshedRows = await loadCategories();
+      if (saved.level === 1) selectRoot(saved.id, refreshedRows.length > 0 ? refreshedRows : undefined);
       if (saved.level === 2) {
         setSelectedRootId(saved.parent_id ?? "");
         setSelectedChildId(saved.id);

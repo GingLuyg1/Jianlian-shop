@@ -6,6 +6,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { isOnlineFiatChannel } from "@/lib/payments/online-payment-policy.mjs";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
+import { resolveUserPaymentTrustProfile, type CustomerTrustProfile } from "@/lib/risk/customer-trust-service";
 
 export type RiskBusinessType = "account" | "login" | "order" | "inventory" | "payment" | "recharge" | "refund" | "delivery";
 export type RiskLevel = "low" | "medium" | "high" | "critical";
@@ -72,6 +73,7 @@ export type RiskEvaluationInput = {
   quantity?: number | null;
   customerEmail?: string | null;
   riskContext?: Record<string, unknown>;
+  trustProfile?: CustomerTrustProfile | null;
   failClosed?: boolean;
 };
 
@@ -272,6 +274,31 @@ export function riskResponseMessage(result: RiskEvaluationResult) {
   return "风险检查已记录。";
 }
 
+export function buildRiskBlockPayload(
+  result: RiskEvaluationResult,
+  trustProfile?: CustomerTrustProfile | null
+) {
+  const matchedRuleCodes = result.matched_rules.map((rule) => rule.rule_code);
+  const isNewAccountRisk =
+    Boolean(trustProfile?.newAccountRestricted) ||
+    matchedRuleCodes.some(
+      (code) =>
+        code === "ACCOUNT_RECENTLY_CREATED_HIGH_VALUE" ||
+        code === "AML_FIAT_NEW_ACCOUNT_DAILY_LIMIT" ||
+        (code === "AML_FIAT_GLOBAL_SURGE" && Boolean(trustProfile?.isNewAccount || trustProfile?.isGuest))
+    );
+  return {
+    riskBlocked: true as const,
+    contactSupport: true as const,
+    isNewAccountRisk,
+    matchedRuleCodes,
+    limitCny: trustProfile?.singleLimitCny ?? null,
+    tierCode: trustProfile?.tierCode ?? null,
+    tierLabel: trustProfile?.tierLabel ?? null,
+    nextTierHint: trustProfile?.nextTierHint ?? null,
+  };
+}
+
 async function matchRiskRules(input: RiskEvaluationInput): Promise<RiskRuleHit[]> {
   const hits: RiskRuleHit[] = [];
   const reader = getSupabaseServiceRoleClient() ?? input.supabase;
@@ -293,17 +320,33 @@ async function matchRiskRules(input: RiskEvaluationInput): Promise<RiskRuleHit[]
     ? Math.max(0, (Date.now() - new Date(profileCreatedAt).getTime()) / 1000)
     : null;
 
-  if (amount >= 1000 && accountAgeSeconds != null && accountAgeSeconds < RISK_RULES.ACCOUNT_RECENTLY_CREATED_HIGH_VALUE.window_seconds) {
-    addHit(hits, "ACCOUNT_RECENTLY_CREATED_HIGH_VALUE", "新账户立即发起高金额操作");
-  }
-
   // Anti-money-laundering (AML) rules for online CNY fiat channels (order + recharge).
   const isFiatCheckoutOrRecharge =
     ["order", "recharge", "payment"].includes(input.businessType)
     && isOnlineFiatChannel(input.paymentChannel);
 
+  const trustProfile =
+    input.trustProfile !== undefined
+      ? input.trustProfile
+      : input.userId && isFiatCheckoutOrRecharge
+        ? await resolveUserPaymentTrustProfile(reader, {
+            userId: input.userId,
+            accountCreatedAt: profileCreatedAt,
+          }).catch(() => null)
+        : null;
+  const bypassNewAccountRisk = Boolean(trustProfile?.bypassNewAccountRisk);
+
+  if (
+    !bypassNewAccountRisk
+    && amount >= 1000
+    && accountAgeSeconds != null
+    && accountAgeSeconds < RISK_RULES.ACCOUNT_RECENTLY_CREATED_HIGH_VALUE.window_seconds
+  ) {
+    addHit(hits, "ACCOUNT_RECENTLY_CREATED_HIGH_VALUE", "新账户立即发起高金额操作");
+  }
+
   if (isFiatCheckoutOrRecharge) {
-    await matchFiatAmlRules(reader, input, amount, accountAgeSeconds, hits);
+    await matchFiatAmlRules(reader, input, amount, accountAgeSeconds, hits, trustProfile);
   }
 
   if (input.businessType === "order") {
@@ -415,7 +458,8 @@ async function matchFiatAmlRules(
   input: RiskEvaluationInput,
   currentAmount: number,
   accountAgeSeconds: number | null,
-  hits: RiskRuleHit[]
+  hits: RiskRuleHit[],
+  trustProfile: CustomerTrustProfile | null = null
 ) {
   const now = Date.now();
   const since7d = new Date(now - 7 * 86400 * 1000).toISOString();
@@ -613,27 +657,34 @@ async function matchFiatAmlRules(
   const attemptIncrement = input.businessType === "payment" ? 0 : 1;
   const attemptAmount = input.businessType === "payment" ? 0 : currentAmount;
 
-  // Rule 1: Short-term structuring burst (30m >= 3 fiat tx OR 1h >= ¥1,000)
+  const bypassNewAccountRisk = Boolean(trustProfile?.bypassNewAccountRisk);
+  const effectiveHourlyLimit = trustProfile?.hourlyLimitCny ?? AML_FIAT_1H_AMOUNT_THRESHOLD;
+  const effectiveIpHourlyLimit = Math.max(AML_FIAT_1H_AMOUNT_THRESHOLD, effectiveHourlyLimit);
+  const effectiveNewAccount24hLimit = trustProfile?.newAccount24hLimitCny ?? AML_FIAT_NEW_ACCOUNT_24H_LIMIT;
+  const effectiveWeeklyLimit = trustProfile?.weeklyLimitCny ?? AML_FIAT_7D_CUMULATIVE_LIMIT;
+
+  // Rule 1: Short-term structuring burst (30m >= 3 fiat tx OR 1h exceeds user's dynamic trust threshold)
   if (
     user30mCount + attemptIncrement >= AML_FIAT_30M_COUNT_THRESHOLD
     || ip30mCount + attemptIncrement >= AML_FIAT_30M_COUNT_THRESHOLD
-    || user1hAmount + attemptAmount >= AML_FIAT_1H_AMOUNT_THRESHOLD
-    || ip1hAmount + attemptAmount >= AML_FIAT_1H_AMOUNT_THRESHOLD
+    || user1hAmount + attemptAmount > effectiveHourlyLimit
+    || ip1hAmount + attemptAmount > effectiveIpHourlyLimit
   ) {
     addHit(hits, "AML_FIAT_STRUCTURING_BURST", "短时高频法币拆单或 1 小时累计达到风控阈值");
   }
 
-  // Rule 2: New account (< 24h) daily cumulative fiat cap ¥1,000
+  // Rule 2: New account (< 24h) daily cumulative fiat cap (skipped if admin lifted new-account risk)
   if (
-    accountAgeSeconds != null
+    !bypassNewAccountRisk
+    && accountAgeSeconds != null
     && accountAgeSeconds < 86400
-    && user24hAmount + attemptAmount > AML_FIAT_NEW_ACCOUNT_24H_LIMIT
+    && user24hAmount + attemptAmount > effectiveNewAccount24hLimit
   ) {
     addHit(hits, "AML_FIAT_NEW_ACCOUNT_DAILY_LIMIT", "新注册账户 24 小时法币累计金额超限");
   }
 
-  // Rule 3: Weekly (7d) & daily cumulative fiat cap ¥2,000
-  if (user7dAmount + attemptAmount > AML_FIAT_7D_CUMULATIVE_LIMIT) {
+  // Rule 3: Weekly (7d) cumulative fiat cap (scales with customer trust tier)
+  if (user7dAmount + attemptAmount > effectiveWeeklyLimit) {
     addHit(hits, "AML_FIAT_WEEKLY_CUMULATIVE_LIMIT", "账户一周法币累计支付金额超限");
   }
 
@@ -722,7 +773,7 @@ async function matchFiatAmlRules(
     const countLimit = envPositiveInt("AML_FIAT_GLOBAL_5M_COUNT_THRESHOLD", AML_FIAT_GLOBAL_5M_COUNT_THRESHOLD);
     const accountLimit = envPositiveInt("AML_FIAT_GLOBAL_5M_ACCOUNTS_THRESHOLD", AML_FIAT_GLOBAL_5M_ACCOUNTS_THRESHOLD);
     const extremeLimit = envPositiveInt("AML_FIAT_GLOBAL_5M_EXTREME_THRESHOLD", AML_FIAT_GLOBAL_5M_EXTREME_THRESHOLD);
-    const isNewOrGuestAccount = accountAgeSeconds == null || accountAgeSeconds < 86400;
+    const isNewOrGuestAccount = !bypassNewAccountRisk && (accountAgeSeconds == null || accountAgeSeconds < 86400);
     const surgeDetected =
       effectiveGlobal5mCount + attemptIncrement >= countLimit ||
       global5mAccounts.size >= accountLimit ||

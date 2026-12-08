@@ -91,7 +91,7 @@ test("account recharge stays scrollable and presents the minimal BEP20 flow", ()
 
 test("recharge creation enters an isolated payment recharge mode", () => {
   assert.match(ui, /new URLSearchParams\(\{\s*recharge:\s*result\.rechargeNo\s*\}\)/);
-  assert.match(ui, /if \(!response\.ok\) throw[\s\S]{0,180}if \(result\?\.rechargeNo\) \{[\s\S]{0,700}router\.push\(`\/payment\?\$\{paymentQuery\.toString\(\)\}`\)/);
+  assert.match(ui, /if \(!response\.ok\) \{[\s\S]*?throw new Error\([\s\S]{0,180}if \(result\?\.rechargeNo\) \{[\s\S]{0,700}router\.push\(`\/payment\?\$\{paymentQuery\.toString\(\)\}`\)/);
   assert.match(ui, /client_request_id: clientRequestIdRef\.current/);
   assert.match(ui, /hasValidAmount && !isSubmitting/);
   assert.match(ui, /<div className=\{channelGridStyles\.grid\}>/);
@@ -120,10 +120,10 @@ test("recharge creation enters an isolated payment recharge mode", () => {
     "creditedCnyAmount",
     "paymentAddress",
     "paymentTokenContract",
-    "lockedSettlementRate",
     "expiresAt",
     "status",
   ]) assert.match(rechargeMode, new RegExp(`\\b${field}\\b`));
+  assert.doesNotMatch(rechargePage, /锁定汇率|1 USDT =/);
 
   assert.match(rechargeMode, /document\.hidden \? 30000 : elapsed < 120000 \? 4000 : 10000/);
   assert.match(rechargeMode, /RECHARGE_TERMINAL_STATUSES\.has/);

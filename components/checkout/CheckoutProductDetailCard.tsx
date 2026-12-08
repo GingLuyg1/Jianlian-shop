@@ -59,10 +59,10 @@ import {
   AntigravityVerifyPassDetails,
   AppleIdCustomDetails,
   AppleIdDetails,
+  ClaudeManualServiceDetails,
   GeminiGmailFixGuideDetails,
   GeminiIosOfficialDetails,
   GeminiPro3mWesubDetails,
-  ClaudeRechargeDetails,
   GeminiRechargeDetails,
   GptPremadeAccountDetails,
   GptRechargeDetails,
@@ -217,7 +217,7 @@ export function ProductDetailCard({
                   className={cn(
                     "mt-3.5 grid w-full rounded-xl border border-border bg-white sm:mt-5 sm:gap-4 sm:p-5",
                     hideProductSales
-                      ? "grid-cols-3 gap-2 p-2.5 sm:p-5"
+                      ? "grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)_minmax(0,1fr)] gap-2 p-2.5 sm:grid-cols-3 sm:p-5"
                       : isMobile
                         ? "grid-cols-2 gap-2.5 p-3"
                         : "grid-cols-2 gap-3 p-3.5"
@@ -272,7 +272,7 @@ export function ProductDetailCard({
         ) : family === "grok" ? (
           <GrokRechargeDetails product={product} />
         ) : family === "claude" ? (
-          <ClaudeRechargeDetails product={product} />
+          <ClaudeManualServiceDetails product={product} />
         ) : family === "gemini" ? (
           <GeminiRechargeDetails product={product} />
         ) : family === "muse" ? (

@@ -6,8 +6,8 @@
   border: 1px solid rgb(235 216 199 / 82%);
   border-radius: var(--storefront-panel-radius, 26px);
   background:
-    radial-gradient(ellipse at 0 0, rgb(255 234 211 / 22%), transparent 48%),
-    linear-gradient(135deg, rgb(255 255 255 / 45%), rgb(255 252 247 / 45%));
+    radial-gradient(ellipse at 0 0, rgb(255 234 211 / 18%), transparent 48%),
+    linear-gradient(135deg, rgb(255 255 255 / 26%), rgb(255 252 247 / 26%));
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 92%), inset 0 -1px 0 rgb(229 205 182 / 24%), 0 14px 32px -26px rgb(115 76 43 / 28%);
 }
 .hero {
@@ -30,14 +30,14 @@
 }
 .inset {
   min-width: 0;
-  border: 1px solid rgb(237 220 203 / 85%);
-  background: linear-gradient(130deg, rgb(255 255 255 / 90%), rgb(255 246 233 / 70%));
+  border: 1px solid rgb(237 220 203 / 82%);
+  background: linear-gradient(130deg, rgb(255 255 255 / 72%), rgb(255 246 233 / 54%));
   box-shadow: inset 0 1px 0 #fff, 0 5px 12px -11px rgb(124 82 43 / 20%);
 }
 .table {
   min-width: 0;
   border: 1px solid #eee1d4;
-  background: rgb(255 255 255 / 78%);
+  background: rgb(255 255 255 / 58%);
   box-shadow: inset 0 1px 0 #fff;
 }
 .table thead { background: #faf5ef; color: #8b7868; }

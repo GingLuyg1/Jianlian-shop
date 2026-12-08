@@ -5,6 +5,7 @@ import { invalidateDashboardSummaryCache } from "@/lib/admin/dashboard-summary-c
 import { getServerAdminContext } from "@/lib/auth/require-admin";
 import { enforceAdminWriteGuard } from "@/lib/security/rate-limit";
 import {
+  adminModifyServerTicketMessage,
   adminReplyServerTicket,
   adminUpdateServerTicket,
   getAdminTicketCountsFast,
@@ -61,7 +62,7 @@ export async function POST(request: Request) {
       images: body.images,
       attachments: body.attachments,
     });
-    await writeAdminAuditLog({
+    void writeAdminAuditLog({
       request,
       admin: { id: admin.user.id, email: admin.user.email ?? null },
       action: "reply_support_ticket",
@@ -70,7 +71,7 @@ export async function POST(request: Request) {
       targetId: String(body.ticketId ?? ""),
       result: "success",
       afterSummary: { status: result.ticket.status },
-    });
+    }).catch(() => undefined);
     invalidateDashboardSummaryCache();
     return NextResponse.json(result);
   } catch (err) {
@@ -108,12 +109,34 @@ export async function PATCH(request: Request) {
   }
 
   try {
+    const patchAction = typeof body.action === "string" ? body.action : "";
+    if (patchAction === "recall_message" || patchAction === "delete_message") {
+      const mode = patchAction === "recall_message" ? "recall" : "delete";
+      const result = await adminModifyServerTicketMessage(admin.user.id, {
+        ticketId: body.ticketId,
+        messageId: body.messageId,
+        mode,
+      });
+      void writeAdminAuditLog({
+        request,
+        admin: { id: admin.user.id, email: admin.user.email ?? null },
+        action: mode === "recall" ? "recall_support_ticket_message" : "delete_support_ticket_message",
+        module: "users",
+        targetType: "support_ticket",
+        targetId: String(body.ticketId ?? ""),
+        result: "success",
+        afterSummary: { messageId: String(body.messageId ?? ""), mode },
+      }).catch(() => undefined);
+      invalidateDashboardSummaryCache();
+      return NextResponse.json(result);
+    }
+
     const result = await adminUpdateServerTicket(admin.user.id, {
       ticketId: body.ticketId,
       isFlagged: body.isFlagged,
       status: body.status,
     });
-    await writeAdminAuditLog({
+    void writeAdminAuditLog({
       request,
       admin: { id: admin.user.id, email: admin.user.email ?? null },
       action: "update_support_ticket",
@@ -125,7 +148,7 @@ export async function PATCH(request: Request) {
         status: result.ticket.status,
         isFlagged: result.ticket.isFlagged,
       },
-    });
+    }).catch(() => undefined);
     invalidateDashboardSummaryCache();
     return NextResponse.json(result);
   } catch (err) {

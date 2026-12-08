@@ -301,23 +301,23 @@ export function GeminiIosOfficialDetails({ product }: { product: Product }) {
 export function GeminiPro3mWesubDetails({ product }: { product: Product }) {
   const steps = [
     [
-      "第一步：支付获取 CDK 并打开订阅网站",
+      "第一步：支付获取 CDK 并打开兑换站",
       <>
-        下单支付后系统自动发放兑换 CDK，打开自助订阅网站{" "}
+        下单支付后系统自动发放兑换 CDK，打开自助{" "}
         <a
           href="https://go.wesub.cc/"
           target="_blank"
           rel="noreferrer"
           className="font-bold text-indigo-700 underline underline-offset-4 hover:text-indigo-600"
         >
-          https://go.wesub.cc/
+          兑换站
         </a>
-        ，在卡密处输入 CDK 并点击验证。
+        ，在右上角卡密处输入 CDK 并点击验证。
       </>,
     ],
     [
       "第二步：先看「新手必读」配置账号",
-      "点击订阅网站右上角「新手必读」，按图文说明完成账号基础设置后再提交，避免因配置遗漏导致失败。",
+      "点击兑换站右上角「新手必读」，按图文说明完成账号设置后再提交，避免因配置遗漏导致失败。",
     ],
     [
       "第三步：填入账号信息并提交任务",
@@ -348,6 +348,29 @@ export function GeminiPro3mWesubDetails({ product }: { product: Product }) {
             <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-600" />
             <span>
               <strong>本服务仅帮您的谷歌账号开通 Google AI Pro 会员权限</strong>，能不能使用反重力（Antigravity）取决于您自己的谷歌账户本身。
+            </span>
+          </li>
+          <li className="flex gap-2">
+            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-600" />
+            <span>
+              <strong>订阅成功的别去关闭支付资料，有概率掉订阅！</strong>
+              开通成功后请保持现有 Google 支付资料正常开启，切勿自行删除或关闭付款资料。
+            </span>
+          </li>
+          <li className="flex gap-2">
+            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-600" />
+            <span>
+              <strong>卡图形人机验证直接发售后，过不了其他异常问题请先参考教程：</strong>
+              遇到卡图形人机验证请直接联系在线客服/提交工单走售后；
+              <br />
+              其他账号环境或地区异常可先查看{" "}
+              <Link
+                href="/tutorials?topic=gemini"
+                className="font-bold text-red-800 underline underline-offset-4 hover:text-red-600"
+              >
+                站内 Gemini 使用与排查教程
+              </Link>
+              。
             </span>
           </li>
           <li className="flex gap-2">
@@ -387,9 +410,16 @@ export function GeminiPro3mWesubDetails({ product }: { product: Product }) {
               rel="noreferrer"
               className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-slate-900 shadow-sm transition hover:bg-sky-50"
             >
-              前往自助订阅网站：go.wesub.cc
+              前往兑换站
               <ExternalLink className="h-3.5 w-3.5 text-indigo-600" />
             </a>
+            <Link
+              href="/tutorials?topic=gemini"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/20"
+            >
+              查看 Gemini 教程
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
             <button
               type="button"
               onClick={() => openPublicSupport()}
@@ -438,8 +468,24 @@ export function GeminiPro3mWesubDetails({ product }: { product: Product }) {
           <li className="flex gap-2">
             <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-orange-500" />
             <span>
+              <strong>重要保号提醒：</strong>
+              订阅成功的别去关闭支付资料，有概率掉订阅。
+            </span>
+          </li>
+          <li className="flex gap-2">
+            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-orange-500" />
+            <span>
               <strong>卡图形人机验证处理方式：</strong>
-              遇到卡图形人机验证可再重试一次；若仍不行只能更换其他谷歌账号尝试。没有备用账号且重试不行的，可联系在线客服或提交工单发起售后，<strong>24 小时内处理退款至本站余额</strong>。
+              卡图形人机验证直接发售后（可联系在线客服或提交工单，<strong>24 小时内处理退款至本站余额</strong>）；
+              <br />
+              过不了其他异常问题请先参考{" "}
+              <Link
+                href="/tutorials?topic=gemini"
+                className="font-semibold text-orange-700 underline underline-offset-4 hover:text-orange-600"
+              >
+                站内教程
+              </Link>
+              。
             </span>
           </li>
           <li className="flex gap-2">
@@ -484,23 +530,43 @@ export function AntigravityVerifyPassDetails({ product }: { product: Product }) 
       "完成支付后系统自动发放兑换卡密（可在订单详情页或收货邮箱中一键复制）。",
     ],
     [
-      "第三步：前往 86AI.one 提交自助代过",
+      "第三步：前往兑换站提交自助代过",
       <>
-        打开自助代过兑换网站{" "}
+        打开自助代过{" "}
         <a
           href="https://86ai.one"
           target="_blank"
           rel="noreferrer"
           className="font-bold text-indigo-700 underline underline-offset-4 hover:text-indigo-600"
         >
-          86AI.one
+          兑换站
         </a>
-        ，输入兑换卡密，并按页面要求提交您的「Google 账号 + 密码 + 备用码或 2FA」即可自动执行代过。
+        ，输入兑换卡密，并按{" "}
+        <a
+          href="https://flowus.cn/share/2d2e84c5-8d3f-4d97-9ef4-393dce136d1f?code=U5NARY"
+          target="_blank"
+          rel="noreferrer"
+          className="font-bold text-indigo-700 underline underline-offset-4 hover:text-indigo-600"
+        >
+          反重力过验证教程
+        </a>{" "}
+        要求提交「Google 账号 + 密码 + 备用码或 2FA」即可自动执行代过。
       </>,
     ],
     [
-      "第四步：代过完成后重新登录",
-      "等待系统自动完成扫码/短信验证后，重新登录反重力（Antigravity）客户端或网页即可正常进入。",
+      "第四步：代过完成后重新登录（显示 Free 处理）",
+      <>
+        等待系统自动完成扫码/短信验证后，重新登录反重力（Antigravity）即可正常进入；如果页面显示 Free，可直接前往{" "}
+        <a
+          href="https://myaccount.google.com/age-verification"
+          target="_blank"
+          rel="noreferrer"
+          className="font-bold text-indigo-700 underline underline-offset-4 hover:text-indigo-600"
+        >
+          Google 年龄验证
+        </a>{" "}
+        完成验证。
+      </>,
     ],
   ];
 
@@ -568,8 +634,17 @@ export function AntigravityVerifyPassDetails({ product }: { product: Product }) 
               rel="noreferrer"
               className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-slate-900 shadow-sm transition hover:bg-sky-50"
             >
-              自助兑换地址：86AI.one
+              前往兑换站
               <ExternalLink className="h-3.5 w-3.5 text-indigo-600" />
+            </a>
+            <a
+              href="https://flowus.cn/share/2d2e84c5-8d3f-4d97-9ef4-393dce136d1f?code=U5NARY"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/20"
+            >
+              反重力过验证教程
+              <ExternalLink className="h-3.5 w-3.5" />
             </a>
             <Link
               href="/tools?tool=2fa"
@@ -828,7 +903,21 @@ export function AppleIdCustomDetails({ product }: { product: Product }) {
     ["发货方式与时效", "人工发货，下单后 24 小时内交付。付款成功后请点击页面「在线客服」发送订单号及您的定制要求（如目标地区、偏好邮箱前缀等）。"],
     ["交付资料格式", "账号（邮箱） ---- 密码 ---- 3 组密保问题与答案 ---- 出生日期（全部资料仅交付您本人，100% 独享）。"],
     ["质保政策", "质保首次登录可用。收到账号后请第一时间在 App Store 测试首次登录；如遇首次登录异常、锁定或验证报错，请联系在线客服协助核实处理。"],
-    ["改密与养号建议", "支持登录 appleid.apple.com 自主修改密码、密保及绑定信息。由于新环境立即修改敏感资料易触发苹果风控，强烈建议正常使用满 7 天后再修改密码与密保问题。"],
+    [
+      "改密与养号建议",
+      <>
+        支持登录{" "}
+        <a
+          href="https://appleid.apple.com/"
+          target="_blank"
+          rel="noreferrer"
+          className="font-semibold text-sky-700 underline underline-offset-4 hover:text-sky-600"
+        >
+          Apple ID 官网
+        </a>{" "}
+        自主修改密码、密保及绑定信息。由于新环境立即修改敏感资料易触发苹果风控，强烈建议正常使用满 7 天后再修改密码与密保问题。
+      </>,
+    ],
     ["重要使用限制", "严禁在系统“设置 / iCloud / 查找我的 iPhone”中登录，以免触发设备锁或个人隐私同步风险；请勿用于违规用途或多人共享。"],
   ];
 
@@ -836,7 +925,21 @@ export function AppleIdCustomDetails({ product }: { product: Product }) {
     ["第一步：下单并联系客服提交定制要求", "完成支付后，点击右侧或左下角「在线客服」，发送您的订单号及定制需求（目标国家/地区、期望邮箱前缀等）。"],
     ["第二步：24 小时内人工注册并交付", "客服将在 24 小时内通过纯净海外环境为您手工注册全新独享 Apple ID，并通过订单交付或客服通道发送完整账号、密码、密保与生日。"],
     ["第三步：仅在 App Store 内完成首次登录", "打开手机桌面「App Store」→ 点击右上角头像 → 下拉退出原账号 → 输入新账号密码登录（遇到「Apple ID 安全」弹窗请选择「其他选项 → 不升级」）。"],
-    ["第四步：稳定使用 7 天后再自主改密", "正常下载使用海外 App 满 7 天后，再前往 appleid.apple.com 修改密码、密保或开启双重认证，安全性更高、不易风控。"],
+    [
+      "第四步：稳定使用 7 天后再自主改密",
+      <>
+        正常下载使用海外 App 满 7 天后，再前往{" "}
+        <a
+          href="https://appleid.apple.com/"
+          target="_blank"
+          rel="noreferrer"
+          className="font-semibold text-sky-700 underline underline-offset-4 hover:text-sky-600"
+        >
+          Apple ID 官网
+        </a>{" "}
+        修改密码、密保或开启双重认证，安全性更高、不易风控。
+      </>,
+    ],
   ];
 
   const notices = [
@@ -854,7 +957,7 @@ export function AppleIdCustomDetails({ product }: { product: Product }) {
     },
     {
       href: "/tutorials?topic=apple-id&guide=verify-failed",
-      title: "登录验证失败 / 未知错误解决",
+      title: "Apple ID异常处理",
       desc: "遇到「验证失败」「发生未知错误」或双重认证弹窗时的快速排障方案",
     },
     {
@@ -1068,7 +1171,21 @@ export function AppleIdDetails({ product }: { product: Product }) {
     ["适用场景", "用于 App Store 下载对应国家/地区上架的海外 App、AI 应用（如 ChatGPT / Claude / TikTok）或游戏。"],
     ["发货格式", "账号（邮箱） ---- 密码 ---- 密保问题与答案（3 组） ---- 出生日期（具体以订单卡密回执为准）。"],
     ["质保政策", "质保首次登录可用。收到账号后请先在 App Store 验证登录；如遇首次登录异常、停用或提示验证失败，请联系在线客服协助核实处理。"],
-    ["改密与安全建议", "账号支持通过 appleid.apple.com 修改密码、密保与绑定手机号。为避免刚拿到新环境立即修改敏感信息触发苹果风控，强烈建议先正常登录使用 7 天后再修改密码、密保等问题。"],
+    [
+      "改密与安全建议",
+      <>
+        账号支持通过{" "}
+        <a
+          href="https://appleid.apple.com/"
+          target="_blank"
+          rel="noreferrer"
+          className="font-semibold text-sky-700 underline underline-offset-4 hover:text-sky-600"
+        >
+          Apple ID 官网
+        </a>{" "}
+        修改密码、密保与绑定手机号。为避免刚拿到新环境立即修改敏感信息触发苹果风控，强烈建议先正常登录使用 7 天后再修改密码、密保等问题。
+      </>,
+    ],
     ["重要使用限制", "严禁在系统“设置 / iCloud / 查找我的 iPhone”中登录，以免触发设备锁或个人隐私同步风险；请勿用于违规用途或多人共享。"],
   ];
 
@@ -1087,7 +1204,7 @@ export function AppleIdDetails({ product }: { product: Product }) {
           rel="noreferrer"
           className="font-semibold text-sky-700 underline underline-offset-4 hover:text-sky-600"
         >
-          appleid.apple.com
+          Apple ID 官网
         </a>
         ，使用交付的密保问题与生日验证身份后，修改为您自己的密码、密保问题或开启双重认证。
       </>,
@@ -1104,7 +1221,7 @@ export function AppleIdDetails({ product }: { product: Product }) {
 
   const faqs = [
     ["质保多久？遇到登录异常怎么办？", "本商品质保首次登录。拿到账号后请尽快在 App Store 测试首次登录，若出现无法登录、停用或异常报错，直接联系在线客服协助排查或处理。"],
-    ["拿到手可以立刻改密码和密保吗？", "账号归您独享且支持改密/改密保，但苹果对新设备立即变更安全资料非常敏感，容易触发风控停用。强烈建议稳定使用 7 天后再登录 appleid.apple.com 修改密码、密保问题。"],
+    ["拿到手可以立刻改密码和密保吗？", "账号归您独享且支持改密/改密保，但苹果对新设备立即变更安全资料非常敏感，容易触发风控停用。强烈建议稳定使用 7 天后再前往 Apple ID 官网修改密码、密保问题。"],
     ["可以登录系统设置里的 iCloud 吗？", "不可以！请务必只在 App Store 商店中登录，千万不要在手机“设置 → iCloud”中登录，防止引发激活锁或通讯录/相册混串。"],
     ["充值礼品卡后订阅提示“你的购买无法完成”怎么办？", "这属于苹果对新号/无绑卡礼品卡余额订阅的常见风控提示，余额不会丢失。可点击下方《礼品卡充值后订阅失败解决攻略》按步骤联系苹果客服一键解除限制。"],
   ];
@@ -1117,7 +1234,7 @@ export function AppleIdDetails({ product }: { product: Product }) {
     },
     {
       href: "/tutorials?topic=apple-id&guide=verify-failed",
-      title: "登录验证失败 / 未知错误解决",
+      title: "Apple ID异常处理",
       desc: "遇到「验证失败」「发生未知错误」或双重认证弹窗时的快速排障方案",
     },
     {
@@ -1757,14 +1874,14 @@ export function GptRechargeDetails({ product }: { product: Product }) {
           <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
             <h4 className="text-xs font-bold text-slate-900 sm:text-sm">▼ Q1：怎么完成充值？</h4>
             <p className="mt-1.5 text-xs leading-5 text-slate-600 sm:text-sm">
-              打开兑换站{" "}
+              打开{" "}
               <a
                 href="https://cdk-card.dajuai.us/"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="font-bold text-primary underline underline-offset-2 hover:opacity-85"
               >
-                https://cdk-card.dajuai.us/
+                自助兑换站
               </a>
               ，先验证 CDK，再提交 Session。Session 获取方式：网页登录 ChatGPT 后访问{" "}
               <a
@@ -1773,7 +1890,7 @@ export function GptRechargeDetails({ product }: { product: Product }) {
                 rel="noopener noreferrer"
                 className="font-bold text-primary underline underline-offset-2 hover:opacity-85"
               >
-                https://chatgpt.com/api/auth/session
+                ChatGPT Session 获取页
               </a>
               ，复制返回的全部 JSON 或 accessToken。
             </p>
@@ -1982,181 +2099,6 @@ export function GrokRechargeDetails({ product }: { product: Product }) {
   );
 }
 
-export function ClaudeRechargeDetails({ product }: { product: Product }) {
-  const isMaxPlan = product.id.includes("max");
-  const planLabel = product.id.includes("20x")
-    ? "Claude Max X20"
-    : product.id.includes("5x")
-      ? "Claude Max X5"
-      : "Claude Pro";
-
-  const highlights = [
-    {
-      icon: Zap,
-      title: "CDK 自助兑换",
-      text: "下单后获得充值卡密，进入 Claude 充值页面按提示自助兑换。",
-    },
-    {
-      icon: Sparkles,
-      title: `${planLabel} 套餐`,
-      text: isMaxPlan
-        ? "适合高频使用和更高额度需求，按所选 Max 套餐开通。"
-        : "适合日常 Claude Pro 使用，支持常规对话、写作和办公场景。",
-    },
-    {
-      icon: Smartphone,
-      title: "安卓 / iOS 通用",
-      text: "安卓、iOS、网页端账号均可使用，兑换成功后登录账号查看会员状态。",
-    },
-    {
-      icon: CheckCircle2,
-      title: "卡密永久有效",
-      text: "未使用卡密永久有效，不会过期；兑换成功后按会员周期生效。",
-    },
-    {
-      icon: RefreshCcw,
-      title: "支持提前续费",
-      text: "无需等会员到期，可提前续费，剩余时间按平台规则覆盖或累计。",
-    },
-    {
-      icon: Target,
-      title: "30 天保障",
-      text: "质保 30 天不掉订阅，掉订阅按天退差价。",
-    },
-  ];
-
-  const rules = [
-    ["商品内容", `${product.name}，适用于 Claude 会员充值。`],
-    [
-      "充值地址",
-      <RechargeLink key="claude-recharge-link" href="https://aikkcc.com/" />,
-    ],
-    ["发货模式", "购买后获得充值卡密，未使用卡密永久有效，不会过期。"],
-    ["到账说明", "兑换提交后通常会自动处理到账；如长时间未到账，请先核对账号信息，再联系在线客服。"],
-    ["适用说明", `${planLabel} 为一次性 CDK 充值商品，售出后不支持无理由退换。`],
-  ];
-
-  const steps = [
-    ["第一步：下单购买", `选择 ${product.name} 商品并完成下单。`],
-    [
-      "第二步：打开充值页面",
-      <>
-        访问充值地址{" "}
-        <RechargeLink href="https://aikkcc.com/" /> 进入 Claude 兑换页面。
-      </>,
-    ],
-    ["第三步：自助兑换", "在兑换页面填写卡密和 Claude 账号充值信息，确认无误后提交。"],
-    ["第四步：等待到账", `提交后系统自动处理充值，到 Claude 官网或 App 查看 ${planLabel} 状态。`],
-  ];
-
-  const troubleshooting = [
-    "如未到账，请先核对 Claude 账号信息是否填写正确。",
-    "必要时退出账号后重新登录，再查看 Claude 会员状态。",
-    "账号共享、频繁更换 IP、敏感问题、异常注册或违规使用导致的账号限制，通常不属于充值本身问题。",
-  ];
-
-  return (
-    <div className="mt-8 w-full space-y-5">
-      <section className="rounded-2xl border border-orange-200 bg-orange-50/70 p-5">
-        <div className="inline-flex rounded-full border border-orange-200 bg-white px-3 py-1 text-xs font-semibold text-orange-700">
-          Claude | CDK 自动充值
-        </div>
-        <h2 className="mt-3 text-2xl font-bold text-slate-950">
-          {product.name}
-        </h2>
-        <p className="mt-2 max-w-3xl text-sm leading-7 text-slate-600">
-          面向已有账号的 Claude 会员 CDK 充值服务。下单后在充值页面自助兑换，支持安卓、iOS 和网页端使用。
-          请按页面提示填写账号信息，提交前仔细核对。
-        </p>
-      </section>
-
-      <section className="overflow-hidden rounded-2xl border border-orange-200 bg-white">
-        <div className="bg-orange-600 px-5 py-4 text-center text-white">
-          <div className="text-xs font-semibold uppercase tracking-wide text-orange-100">
-            Service Highlights
-          </div>
-          <div className="mt-1 text-lg font-bold">自助兑换，稳定到账</div>
-        </div>
-        <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
-          {highlights.map((item) => {
-            const Icon = item.icon;
-            return (
-              <div
-                key={item.title}
-                className="rounded-xl border border-orange-100 bg-orange-50/40 p-4 text-center"
-              >
-                <Icon className="mx-auto h-7 w-7 text-orange-700" />
-                <div className="mt-2 text-sm font-semibold text-slate-950">
-                  {item.title}
-                </div>
-                <p className="mt-1 text-xs leading-5 text-slate-500">
-                  {item.text}
-                </p>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      <section className="rounded-2xl border border-orange-200 bg-white p-5">
-        <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
-          <ShieldCheck className="h-5 w-5 text-orange-700" />
-          商品说明与交付规则
-        </h3>
-        <div className="mt-4 space-y-3">
-          {rules.map(([label, text]) => (
-            <div
-              key={String(label)}
-              className="rounded-xl border border-orange-100 bg-orange-50/30 px-4 py-3 text-sm leading-6"
-            >
-              <span className="font-semibold text-slate-950">{label}：</span>
-              <span className="text-slate-600">{text}</span>
-            </div>
-          ))}
-          <div className="rounded-xl bg-orange-50 px-4 py-3 text-sm font-medium leading-6 text-orange-800">
-            温馨提示：充值成功后请及时登录账号查看 Claude 会员状态和订阅到期时间。
-          </div>
-        </div>
-      </section>
-
-      <section className="rounded-2xl border border-orange-200 bg-white p-5">
-        <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
-          <CheckCircle2 className="h-5 w-5 text-orange-700" />
-          使用方法
-        </h3>
-        <div className="mt-4 space-y-3">
-          {steps.map(([title, text]) => (
-            <div
-              key={String(title)}
-              className="rounded-xl border border-orange-100 bg-orange-50/30 px-4 py-3"
-            >
-              <div className="text-sm font-semibold text-slate-950">
-                {title}
-              </div>
-              <p className="mt-1 text-sm leading-6 text-slate-600">{text}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="rounded-2xl border border-rose-200 bg-rose-50/60 p-5">
-        <h3 className="flex items-center gap-2 text-base font-bold text-rose-700">
-          <Clock3 className="h-5 w-5" />
-          售后与注意事项
-        </h3>
-        <ul className="mt-3 space-y-2 text-sm leading-6 text-slate-700">
-          {troubleshooting.map((item) => (
-            <li key={item} className="flex gap-2">
-              <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" />
-              <span>{item}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-    </div>
-  );
-}
-
 function renderTextWithLinks(text: string) {
   const parts = text.split(/(https?:\/\/[^\s，。、）)]+)/g);
   return parts.map((part, idx) =>
@@ -2166,9 +2108,16 @@ function renderTextWithLinks(text: string) {
         href={part}
         target="_blank"
         rel="noopener noreferrer"
-        className="font-semibold text-primary underline underline-offset-4 break-all hover:text-primary/80"
+        className="inline-flex items-center gap-0.5 font-semibold text-primary underline underline-offset-4 hover:text-primary/80"
       >
-        {part}
+        {/wesub\.cc|86ai\.one|aikkcc\.com|dajuai\.us|ezapi\.site/i.test(part)
+          ? "前往兑换站"
+          : /age-verification/i.test(part)
+            ? "Google 年龄验证"
+            : /flowus\.cn/i.test(part)
+              ? "查看图文教程"
+              : "点击打开链接"}
+        <ExternalLink className="h-3 w-3 shrink-0" />
       </a>
     ) : (
       <span key={idx}>{part}</span>
@@ -2471,15 +2420,221 @@ export function GeminiRechargeDetails({ product }: { product: Product }) {
   );
 }
 
-function RechargeLink({ href }: { href: string }) {
+export function ClaudeManualServiceDetails({ product }: { product: Product }) {
+  const slug = String(product.metadata?.slug ?? "").toLowerCase();
+  const name = String(product.name ?? "");
+
+  const variant: "kyc" | "portal_uu" | "pro_no_kyc" | "pro_kyc_24h" =
+    slug === "claude-portal-verify-uu" || name.includes("门户验证") || name.includes("UU远程")
+      ? "portal_uu"
+      : slug === "claude-pro-premade-kyc-24h" || (name.includes("已过") && name.includes("KYC"))
+        ? "pro_kyc_24h"
+        : slug === "claude-pro-premade-no-kyc" || name.includes("免KYC") || name.includes("免 KYC")
+          ? "pro_no_kyc"
+          : "kyc";
+
+  const configMap = {
+    kyc: {
+      badges: ["人工专属代过", "一对一客服对接", "下单前请先联系客服"],
+      subtitle:
+        "人工专属协助完成 Claude KYC 身份验证。下单前请先联系在线客服确认账号状态与当日名额；支付成功后凭订单号联系客服安排办理。",
+      preOrderWarn:
+        "下单前请务必先联系在线客服确认账号状态与排期；下单支付后请立即携带订单号联系在线客服，由客服一对一安排人工办理。",
+      highlights: [
+        { icon: ShieldCheck, title: "人工一对一办理", text: "全程专属客服跟进对接，确认账号可用与条件达标后再安排验证。" },
+        { icon: Zap, title: "流程透明省心", text: "按客服指引一步步配合完成，省去自行摸索反复触发风控的麻烦。" },
+        { icon: Clock3, title: "凭订单号极速排单", text: "支付完成后在订单成功页一键联系客服发送订单号，按序优先处理。" },
+      ],
+      steps: [
+        ["第一步：下单前先联系客服确认", "点击页面「联系在线客服」，向客服说明您的账号情况，确认当前支持办理及排期后再下单。"],
+        ["第二步：完成支付并复制订单号", "提交订单并完成支付后，在支付成功页复制您的订单编号。"],
+        ["第三步：发送订单号对接客服", "将订单编号发给在线客服，客服会一对一指导您配合完成 Claude KYC 验证。"],
+        ["第四步：核验结果并保持环境稳定", "验证通过后请保持纯净稳定的海外节点使用，切勿频繁切换地区或共享账号。"],
+      ],
+      notices: [
+        "本商品为人工发货服务，支付成功后请务必主动联系在线客服安排处理。",
+        "请确保后续登录与使用环境稳定干净，避免因个人代理节点污染或违规触发 Claude 二次风控。",
+        "服务启动前若因条件不符无法办理可联系客服协商；验证通过即视为服务完成。",
+      ],
+    },
+    portal_uu: {
+      badges: ["UU 远程一对一完成", "全程可视化操作", "下单前请先联系客服"],
+      subtitle:
+        "由专业人员通过 UU 远程控制一对一协助您完成 Claude 门户验证。您可在自己电脑前全程实时观看，安全透明；下单前请先联系客服预约远程时段。",
+      preOrderWarn:
+        "下单前请先联系在线客服确认支持情况与远程时段；下单后请提前安装 UU 远程，并携带订单号联系在线客服开始对接。",
+      highlights: [
+        { icon: ShieldCheck, title: "UU 远程安全可控", text: "全程在您本机屏幕实时操作，看得见每一步，验证完立即断开远程。" },
+        { icon: Zap, title: "专解门户验证难题", text: "针对 Claude 门户验证复杂环节提供专业人工实操协助，少走弯路。" },
+        { icon: Clock3, title: "灵活预约排期", text: "支付成功后携带订单号联系在线客服，协商双方方便的远程时间。" },
+      ],
+      steps: [
+        ["第一步：拍前联系客服确认排期", "点击「联系在线客服」确认您的账号及设备环境符合条件，并了解当日远程排期。"],
+        ["第二步：下单支付并准备 UU 远程", "完成付款后在电脑端提前下载安装并登录好「UU 远程」。"],
+        ["第三步：发订单号预约远程协助", "将订单编号发给在线客服，按约定时间提供 UU 远程连接码开始协助。"],
+        ["第四步：当场验收完成并断开连接", "现场确认 Claude 门户验证通过后即结束远程连接，服务完成。"],
+      ],
+      notices: [
+        "本商品为人工远程交付服务，下单支付后请主动联系在线客服预约远程时间。",
+        "请提前准备好可正常访问 Claude 的纯净网络环境与 UU 远程客户端，提高对接效率。",
+        "验证当场确认通过即视为交付完成，后续账号日常使用请注意网络环境与合规规范。",
+      ],
+    },
+    pro_no_kyc: {
+      badges: ["人工发货", "Claude Pro 成品号", "免 KYC · 首登质保"],
+      subtitle:
+        "已开通 Claude Pro 会员的免 KYC 成品号，到手即可体验。提供首登质保，支付完成后请携带订单号联系在线客服领取账号与登录指引。",
+      preOrderWarn:
+        "本商品为人工发货，下单支付成功后请立即携带订单号联系在线客服领取成品号；提供「首登质保」，请在干净纯净的海外网络下完成首次登录。",
+      highlights: [
+        { icon: Zap, title: "免 KYC 到手即用", text: "已开通 Claude Pro 订阅权限，省去繁琐绑卡与海外支付流程。" },
+        { icon: ShieldCheck, title: "首登质保保障", text: "人工发号前二次核验状态，保障您首次成功登录且 Pro 权益正常。" },
+        { icon: KeyRound, title: "客服一对一发号", text: "支付后联系在线客服领取账号与防风控登录建议，新手也能稳妥上手。" },
+      ],
+      steps: [
+        ["第一步：确认海外纯净网络环境", "使用 Claude 建议使用干净稳定的住宅/独享海外节点，避免多人共享机场触发风控。"],
+        ["第二步：下单支付获取订单编号", "完成支付后在支付成功页复制订单编号。"],
+        ["第三步：联系在线客服领取成品号", "点击「联系在线客服」发送订单编号，客服人工核验后一对一发送账号给您。"],
+        ["第四步：完成首登验收", "请在干净环境下完成首次登录并核对 Pro 会员状态，确认正常后妥善保管账号。"],
+      ],
+      notices: [
+        "本商品提供「首登质保」：首次登录失败或会员权益与描述不符，请第一时间联系客服售后处理。",
+        "Claude 官方对 IP、浏览器指纹及并发风控极其严格，首登完成后请固定干净节点独享使用，切勿频繁切区或共享。",
+        "首登验收完成后，因后续个人网络环境或使用行为导致的风控/封禁不在质保范围内，介意请勿下单。",
+      ],
+    },
+    pro_kyc_24h: {
+      badges: ["人工发货", "已过 KYC 高稳成品号", "首登质保 · 下单预约 24H 内发货"],
+      subtitle:
+        "已完成 KYC 身份认证并开通 Claude Pro 的高稳成品号，下单后按序预约核验并于 24 小时内人工交付，提供首登质保。",
+      preOrderWarn:
+        "本商品为「下单预约 · 24H 内人工发货」，支付成功后请立即携带订单号联系在线客服登记预约，客服将在 24 小时内一对一交付成品号。",
+      highlights: [
+        { icon: ShieldCheck, title: "已过 KYC 更稳健", text: "账号已完成 KYC 验证且具备完整 Pro 权益，整体权重高于普通免 KYC 号。" },
+        { icon: Clock3, title: "下单预约 24H 内发货", text: "拍下后按预约队列现配现验，24 小时内由人工客服一对一稳妥交付。" },
+        { icon: KeyRound, title: "首登质保 · 放心验收", text: "保障首次成功登录且已过 KYC、Pro 订阅状态正常，交付透明可查。" },
+      ],
+      steps: [
+        ["第一步：下单支付锁定预约名额", "提交订单并完成支付，系统生成专属订单编号。"],
+        ["第二步：凭订单号联系客服登记预约", "在支付成功页点击「联系在线客服」发送订单编号，客服为您登记 24H 交付队列。"],
+        ["第三步：24 小时内人工一对一交付", "账号核验就绪后，客服将第一时间联系您发送成品号与登录注意事项。"],
+        ["第四步：纯净环境首登验收", "请在稳定干净的海外节点下完成首次登录并核对 Pro 与账号状态。"],
+      ],
+      notices: [
+        "下单预约商品承诺 24 小时内人工交付，支付后请及时联系在线客服登记以便第一时间通知发货。",
+        "本商品提供「首登质保」（保证首次成功登录且已过 KYC、Pro 会员状态正常）。",
+        "首登验收完成后请务必固定纯净节点独享使用，避免频繁换 IP 或违规调用；后续个人环境引起的风控封号不保。",
+      ],
+    },
+  }[variant];
+
+  return (
+    <div className="mt-8 w-full space-y-5">
+      {/* 顶部人工发货必读提醒（客服按钮统一收敛至下方主头图，避免重复） */}
+      <section className="rounded-2xl border-2 border-amber-300 bg-amber-50/90 p-5 shadow-xs">
+        <div className="flex items-center gap-2 text-base font-bold text-amber-900">
+          <ShieldAlert className="h-5 w-5 shrink-0 text-amber-600" />
+          人工发货 · 拍前必读提醒
+        </div>
+        <p className="mt-2.5 text-sm leading-6 text-amber-950/90">{configMap.preOrderWarn}</p>
+      </section>
+
+      {/* 主头图卡片 */}
+      <section className="overflow-hidden rounded-2xl border border-orange-200 bg-white">
+        <div className="bg-gradient-to-br from-[#2b1d15] via-[#7c3b1d] to-[#c96432] px-6 py-7 text-white">
+          <div className="flex flex-wrap items-center gap-2">
+            {configMap.badges.map((badge) => (
+              <span
+                key={badge}
+                className="inline-flex rounded-full border border-white/25 bg-white/15 px-3 py-1 text-xs font-semibold text-orange-50"
+              >
+                {badge}
+              </span>
+            ))}
+          </div>
+          <h2 className="mt-3.5 text-2xl font-black tracking-tight sm:text-3xl">
+            {product.name || "Claude 人工专属服务"}
+          </h2>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-orange-50/90">{configMap.subtitle}</p>
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => openPublicSupport()}
+              className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-slate-900 shadow-sm transition hover:bg-orange-50"
+            >
+              联系在线客服咨询 / 对接订单
+              <ArrowRight className="h-3.5 w-3.5 text-orange-600" />
+            </button>
+          </div>
+        </div>
+
+        <div className="grid gap-3 p-4 sm:grid-cols-3">
+          {configMap.highlights.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={item.title}
+                className="rounded-xl border border-orange-100 bg-orange-50/40 p-4 text-center"
+              >
+                <div className="mx-auto mb-2.5 flex h-10 w-10 items-center justify-center rounded-xl bg-white text-orange-600 shadow-xs">
+                  <Icon className="h-5 w-5" />
+                </div>
+                <div className="text-sm font-bold text-slate-900">{item.title}</div>
+                <p className="mt-1 text-xs leading-5 text-slate-600">{item.text}</p>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 办理 / 交付流程 */}
+      <section className="rounded-2xl border border-orange-200/80 bg-white p-5">
+        <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
+          <CheckCircle2 className="h-5 w-5 text-orange-600" />
+          人工办理与交付流程
+        </h3>
+        <div className="mt-4 space-y-3">
+          {configMap.steps.map(([title, text]) => (
+            <div
+              key={title}
+              className="rounded-xl border border-orange-100 bg-orange-50/30 px-4 py-3"
+            >
+              <div className="text-sm font-semibold text-slate-950">{title}</div>
+              <p className="mt-1 text-sm leading-6 text-slate-600">{text}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 质保与注意事项 */}
+      <section className="rounded-2xl border border-rose-200 bg-rose-50/60 p-5">
+        <h3 className="flex items-center gap-2 text-base font-bold text-rose-700">
+          <Clock3 className="h-5 w-5" />
+          质保范围与拍前须知
+        </h3>
+        <ul className="mt-3 space-y-2 text-sm leading-6 text-slate-700">
+          {configMap.notices.map((item) => (
+            <li key={item} className="flex gap-2">
+              <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" />
+              <span>{item}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}
+
+function RechargeLink({ href, label = "自助兑换站" }: { href: string; label?: string }) {
   return (
     <a
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="font-semibold text-primary underline underline-offset-4 transition-colors hover:text-primary/80"
+      className="inline-flex items-center gap-1 font-semibold text-primary underline underline-offset-4 transition-colors hover:text-primary/80"
     >
-      aikkcc.com
+      <span>{label}</span>
+      <ExternalLink className="h-3.5 w-3.5 shrink-0" />
     </a>
   );
 }

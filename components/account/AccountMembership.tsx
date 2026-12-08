@@ -26,7 +26,7 @@ export default function AccountMembership({ totalSpend, loading }: { totalSpend:
     <details className={`${styles.vipDetails} !mt-2.5`} open>
       <summary className="w-fit cursor-pointer rounded-md text-xs font-semibold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">查看等级与权益</summary>
       <div className={`${styles.vipLevels} !mt-2 !gap-2`}>
-        {membershipTiers.map(tier => <div className={`${styles.vipLevel} !p-2.5`} data-current={progress?.current.level === tier.level || undefined} key={tier.level}><p className="flex items-center gap-1.5 text-xs font-semibold text-[#8c7156]"><Crown className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />VIP{tier.level}</p><p className="mt-1 text-xs font-medium text-slate-600">{tier.discount}</p><p className="mt-0.5 text-[11px] text-slate-500">累计 ¥{amount(tier.threshold)}</p></div>)}
+        {membershipTiers.map(tier => <div className={`${styles.vipLevel} !p-2.5`} data-current={progress?.current.level === tier.level || undefined} key={tier.level}><p className="flex items-center gap-1.5 text-xs font-semibold text-[#8c7156]"><Crown className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />VIP{tier.level}</p><p className="mt-1 text-xs font-medium text-slate-600">{tier.discount}</p><p className="mt-0.5 text-[11px] text-slate-500">{`累计 ¥${amount(tier.threshold)}`}</p></div>)}
       </div>
     </details>
   </section>;

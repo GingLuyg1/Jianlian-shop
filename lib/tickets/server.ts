@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import {
   TICKET_PRIORITIES,
@@ -19,13 +20,38 @@ import {
 
 const TICKETS_SETTING_KEY = "support_tickets_store_v1";
 const TICKETS_COUNTS_SETTING_KEY = "support_tickets_counts_v1";
+export const TICKET_MEDIA_BUCKET = "payment-proofs";
 const MAX_STORED_TICKETS = 500;
 const MAX_IMAGES_PER_ENTRY = 6;
 const MAX_ATTACHMENTS_PER_ENTRY = 6;
 const MAX_DATA_URL_LENGTH = 7_500_000;
+const STORAGE_OFFLOAD_MIN_CHARS = 24_000;
+const TICKETS_CACHE_TTL_MS = 15_000;
 
 const VALID_TYPES = new Set<TicketType>(TICKET_TYPES.map((t) => t.value));
 const VALID_PRIORITIES = new Set<TicketPriority>(TICKET_PRIORITIES.map((p) => p.value));
+
+// In-process warm cache + revision + serialized mutation queue (prevents concurrent
+// read-modify-write overwrites and avoids re-downloading the store on every poll).
+let ticketsCache: TicketItem[] | null = null;
+let ticketsCacheExpiresAt = 0;
+let ticketsInFlightRead: Promise<TicketItem[]> | null = null;
+let ticketsStoreRevision = 1;
+let ticketsMutationQueue: Promise<unknown> = Promise.resolve();
+let legacyCompactionScheduled = false;
+
+export function getTicketsStoreRevision(): number {
+  return ticketsStoreRevision;
+}
+
+function enqueueTicketMutation<T>(fn: () => Promise<T>): Promise<T> {
+  const run = ticketsMutationQueue.then(fn, fn);
+  ticketsMutationQueue = run.then(
+    () => undefined,
+    () => undefined
+  );
+  return run;
+}
 
 function parseTicketTimeMs(raw: string | undefined): number {
   if (!raw) return 0;
@@ -35,22 +61,169 @@ function parseTicketTimeMs(raw: string | undefined): number {
   return Number.isFinite(ms) ? ms : 0;
 }
 
-const SAFE_TICKET_IMAGE_DATA_URL = /^data:image\/(png|jpe?g|webp|gif);base64,[a-zA-Z0-9+/=]+$/i;
+const SAFE_TICKET_IMAGE_DATA_PREFIX = /^data:image\/(png|jpe?g|webp|gif);base64,/i;
 const SAFE_TICKET_HTTPS_URL = /^https:\/\/[^\s<>"'`]+$/i;
-const SAFE_TICKET_ATTACHMENT_DATA_URL =
-  /^data:(image\/(png|jpe?g|webp|gif)|application\/pdf|text\/plain|text\/csv|application\/csv|application\/vnd\.ms-excel|application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet)(?:;charset=[a-z0-9._-]+)?;base64,[a-zA-Z0-9+/=]+$/i;
+const SAFE_TICKET_MEDIA_PROXY_URL =
+  /^\/api\/tickets\/media\?path=ticket-media(?:%2F|\/)GD-[A-Z0-9-]+(?:%2F|\/)[a-zA-Z0-9._-]+$/i;
+const SAFE_TICKET_ATTACHMENT_DATA_PREFIX =
+  /^data:(image\/(png|jpe?g|webp|gif)|application\/pdf|text\/plain|text\/csv|application\/csv|application\/vnd\.ms-excel|application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet)(?:;charset=[a-z0-9._-]+)?;base64,/i;
+const BASE64_CHUNK_RE = /^[a-zA-Z0-9+/=\r\n]+$/;
+
+function isValidBase64PayloadFast(payload: string): boolean {
+  if (!payload) return false;
+  // Avoid O(N) catastrophic regex scans on multi-MB strings on hot paths while still
+  // checking head, middle, and tail chunks for malformed/HTML injection characters.
+  if (payload.length <= 4096) {
+    return BASE64_CHUNK_RE.test(payload);
+  }
+  const mid = Math.floor(payload.length / 2);
+  return (
+    BASE64_CHUNK_RE.test(payload.slice(0, 1024)) &&
+    BASE64_CHUNK_RE.test(payload.slice(mid - 512, mid + 512)) &&
+    BASE64_CHUNK_RE.test(payload.slice(-1024))
+  );
+}
 
 function isSafeTicketImageUrl(value: string): boolean {
   const trimmed = value.trim();
   if (!trimmed || trimmed.length > MAX_DATA_URL_LENGTH) return false;
-  return SAFE_TICKET_IMAGE_DATA_URL.test(trimmed) || SAFE_TICKET_HTTPS_URL.test(trimmed);
+  if (SAFE_TICKET_MEDIA_PROXY_URL.test(trimmed) || SAFE_TICKET_HTTPS_URL.test(trimmed)) {
+    return true;
+  }
+  const prefixMatch = trimmed.match(SAFE_TICKET_IMAGE_DATA_PREFIX);
+  if (!prefixMatch) return false;
+  return isValidBase64PayloadFast(trimmed.slice(prefixMatch[0].length));
 }
 
 function isSafeTicketAttachmentUrl(value: string): boolean {
   const trimmed = value.trim();
   if (!trimmed || trimmed.length > MAX_DATA_URL_LENGTH) return false;
   if (/^(javascript|vbscript|data:text\/html|data:image\/svg\+xml)/i.test(trimmed)) return false;
-  return SAFE_TICKET_ATTACHMENT_DATA_URL.test(trimmed) || SAFE_TICKET_HTTPS_URL.test(trimmed);
+  if (SAFE_TICKET_MEDIA_PROXY_URL.test(trimmed) || SAFE_TICKET_HTTPS_URL.test(trimmed)) {
+    return true;
+  }
+  const prefixMatch = trimmed.match(SAFE_TICKET_ATTACHMENT_DATA_PREFIX);
+  if (!prefixMatch) return false;
+  return isValidBase64PayloadFast(trimmed.slice(prefixMatch[0].length));
+}
+
+const OFFLOADABLE_DATA_URL_RE = /^data:(image\/(?:png|jpe?g|webp)|application\/pdf);base64,/i;
+const MIME_TO_EXT: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/jpg": "jpg",
+  "image/webp": "webp",
+  "application/pdf": "pdf",
+};
+
+async function offloadDataUrlToPrivateStorage(ticketId: string, url: string): Promise<string> {
+  if (!url || url.length < STORAGE_OFFLOAD_MIN_CHARS) return url;
+  const match = url.match(OFFLOADABLE_DATA_URL_RE);
+  if (!match) return url;
+
+  const rawMime = match[1].toLowerCase();
+  const contentType = rawMime === "image/jpg" ? "image/jpeg" : rawMime;
+  const ext = MIME_TO_EXT[rawMime];
+  if (!ext) return url;
+
+  const service = getSupabaseServiceRoleClient();
+  if (!service) return url;
+
+  try {
+    const base64 = url.slice(match[0].length);
+    const buffer = Buffer.from(base64, "base64");
+    if (!buffer.length || buffer.length > 5 * 1024 * 1024) {
+      return url;
+    }
+    const safeTicketId = /^GD-[A-Z0-9-]+$/.test(ticketId) ? ticketId : "GD-MISC";
+    const storagePath = `ticket-media/${safeTicketId}/${Date.now()}-${randomUUID()}.${ext}`;
+    const { error } = await service.storage.from(TICKET_MEDIA_BUCKET).upload(storagePath, buffer, {
+      contentType,
+      upsert: false,
+    });
+    if (error) {
+      console.warn("[tickets] storage offload skipped:", error.message);
+      return url;
+    }
+    return `/api/tickets/media?path=${encodeURIComponent(storagePath)}`;
+  } catch (err) {
+    console.warn("[tickets] storage offload error:", err instanceof Error ? err.message : String(err));
+    return url;
+  }
+}
+
+async function offloadTicketMedia(ticket: TicketItem): Promise<{ ticket: TicketItem; changed: boolean }> {
+  let changed = false;
+
+  const offloadImages = async (imgs?: string[]) => {
+    if (!imgs || imgs.length === 0) return imgs;
+    const out = await Promise.all(
+      imgs.map(async (u) => {
+        const next = await offloadDataUrlToPrivateStorage(ticket.id, u);
+        if (next !== u) changed = true;
+        return next;
+      })
+    );
+    return out;
+  };
+
+  const offloadAtts = async (atts?: TicketAttachment[]) => {
+    if (!atts || atts.length === 0) return atts;
+    const out = await Promise.all(
+      atts.map(async (a) => {
+        const nextUrl = await offloadDataUrlToPrivateStorage(ticket.id, a.url);
+        if (nextUrl !== a.url) {
+          changed = true;
+          return { ...a, url: nextUrl };
+        }
+        return a;
+      })
+    );
+    return out;
+  };
+
+  const nextImages = await offloadImages(ticket.images);
+  const nextAttachments = await offloadAtts(ticket.attachments);
+  const nextMessages = await Promise.all(
+    ticket.messages.map(async (m) => {
+      const mImages = await offloadImages(m.images);
+      const mAtts = await offloadAtts(m.attachments);
+      const mOrigImages = await offloadImages(m.originalImages);
+      const mOrigAtts = await offloadAtts(m.originalAttachments);
+      return {
+        ...m,
+        ...(mImages ? { images: mImages } : {}),
+        ...(mAtts ? { attachments: mAtts } : {}),
+        ...(mOrigImages ? { originalImages: mOrigImages } : {}),
+        ...(mOrigAtts ? { originalAttachments: mOrigAtts } : {}),
+      };
+    })
+  );
+
+  if (!changed) return { ticket, changed: false };
+  return {
+    changed: true,
+    ticket: {
+      ...ticket,
+      ...(nextImages ? { images: nextImages } : {}),
+      ...(nextAttachments ? { attachments: nextAttachments } : {}),
+      messages: nextMessages,
+    },
+  };
+}
+
+function hasInlineLargeMedia(tickets: TicketItem[]): boolean {
+  for (const t of tickets) {
+    if (t.images?.some((u) => u.length >= STORAGE_OFFLOAD_MIN_CHARS && OFFLOADABLE_DATA_URL_RE.test(u))) return true;
+    if (t.attachments?.some((a) => a.url.length >= STORAGE_OFFLOAD_MIN_CHARS && OFFLOADABLE_DATA_URL_RE.test(a.url))) return true;
+    for (const m of t.messages) {
+      if (m.images?.some((u) => u.length >= STORAGE_OFFLOAD_MIN_CHARS && OFFLOADABLE_DATA_URL_RE.test(u))) return true;
+      if (m.originalImages?.some((u) => u.length >= STORAGE_OFFLOAD_MIN_CHARS && OFFLOADABLE_DATA_URL_RE.test(u))) return true;
+      if (m.attachments?.some((a) => a.url.length >= STORAGE_OFFLOAD_MIN_CHARS && OFFLOADABLE_DATA_URL_RE.test(a.url))) return true;
+      if (m.originalAttachments?.some((a) => a.url.length >= STORAGE_OFFLOAD_MIN_CHARS && OFFLOADABLE_DATA_URL_RE.test(a.url))) return true;
+    }
+  }
+  return false;
 }
 
 function sanitizeImages(raw: unknown): string[] | undefined {
@@ -108,14 +281,29 @@ function normalizeTicketRecord(raw: unknown): TicketItem | null {
               : "我";
           const content = typeof mr.content === "string" ? mr.content : "";
           const mCreatedAt = typeof mr.createdAt === "string" && mr.createdAt.trim() ? mr.createdAt.trim() : createdAt;
+          const recalled = Boolean(mr.recalled);
+          const recalledAt = typeof mr.recalledAt === "string" && mr.recalledAt.trim() ? mr.recalledAt.trim() : undefined;
+          const recalledBy = mr.recalledBy === "support" || mr.recalledBy === "user" ? mr.recalledBy : undefined;
+          const deletedByUser = Boolean(mr.deletedByUser);
+          const deletedAt = typeof mr.deletedAt === "string" && mr.deletedAt.trim() ? mr.deletedAt.trim() : undefined;
+          const originalContent = typeof mr.originalContent === "string" ? mr.originalContent : undefined;
+          const originalImages = sanitizeImages(mr.originalImages);
+          const originalAttachments = sanitizeAttachments(mr.originalAttachments);
+          const cleanImages = sanitizeImages(mr.images);
+          const cleanAttachments = sanitizeAttachments(mr.attachments);
           return {
             id: mid,
             sender,
             senderName,
-            content,
-            images: sanitizeImages(mr.images),
-            attachments: sanitizeAttachments(mr.attachments),
+            content: recalled ? "" : content,
+            images: recalled ? undefined : cleanImages,
+            attachments: recalled ? undefined : cleanAttachments,
             createdAt: mCreatedAt,
+            ...(recalled ? { recalled: true, recalledAt, recalledBy } : {}),
+            ...(deletedByUser ? { deletedByUser: true, deletedAt } : {}),
+            ...(originalContent !== undefined ? { originalContent } : {}),
+            ...(originalImages ? { originalImages } : {}),
+            ...(originalAttachments ? { originalAttachments } : {}),
           };
         })
         .filter((m): m is TicketMessage => Boolean(m))
@@ -156,26 +344,61 @@ function getServiceClientOrThrow() {
   return client;
 }
 
-export async function readAllServerTickets(): Promise<TicketItem[]> {
-  const service = getServiceClientOrThrow();
-  const { data, error } = await service
-    .from("site_settings")
-    .select("setting_value")
-    .eq("setting_key", TICKETS_SETTING_KEY)
-    .maybeSingle();
-
-  if (error) {
-    throw new Error(`READ_TICKETS_FAILED: ${error.message}`);
+export async function readAllServerTickets(options?: { forceFresh?: boolean }): Promise<TicketItem[]> {
+  const now = Date.now();
+  if (!options?.forceFresh && ticketsCache && now < ticketsCacheExpiresAt) {
+    return ticketsCache;
   }
 
-  const rawValue = data?.setting_value;
-  const rawList = Array.isArray(rawValue) ? rawValue : [];
-  const normalized = rawList
-    .map((item) => normalizeTicketRecord(item))
-    .filter((item): item is TicketItem => Boolean(item));
+  if (ticketsInFlightRead && !options?.forceFresh) {
+    return ticketsInFlightRead;
+  }
 
-  const retained = filterRetainedTickets(normalized);
-  return sortTicketsNewestFirst(retained);
+  const readPromise = (async () => {
+    const service = getServiceClientOrThrow();
+    const { data, error } = await service
+      .from("site_settings")
+      .select("setting_value")
+      .eq("setting_key", TICKETS_SETTING_KEY)
+      .maybeSingle();
+
+    if (error) {
+      throw new Error(`READ_TICKETS_FAILED: ${error.message}`);
+    }
+
+    const rawValue = data?.setting_value;
+    const rawList = Array.isArray(rawValue) ? rawValue : [];
+    const normalized = rawList
+      .map((item) => normalizeTicketRecord(item))
+      .filter((item): item is TicketItem => Boolean(item));
+
+    const retained = sortTicketsNewestFirst(filterRetainedTickets(normalized));
+    ticketsCache = retained;
+    ticketsCacheExpiresAt = Date.now() + TICKETS_CACHE_TTL_MS;
+
+    // One-time background compaction: offload legacy multi-MB base64 blobs to private Storage
+    // so subsequent reads & writes drop from ~5.8MB (3-8s) to ~15KB (<150ms).
+    if (!legacyCompactionScheduled && hasInlineLargeMedia(retained)) {
+      legacyCompactionScheduled = true;
+      void compactLegacyTicketMedia().catch(() => {
+        legacyCompactionScheduled = false;
+      });
+    }
+
+    return retained;
+  })();
+
+  if (!options?.forceFresh) {
+    ticketsInFlightRead = readPromise;
+  }
+
+  try {
+    return await readPromise;
+  } finally {
+    if (ticketsInFlightRead === readPromise) {
+      ticketsInFlightRead = null;
+    }
+  }
 }
 
 async function writeAllServerTickets(tickets: TicketItem[], updatedBy?: string | null): Promise<TicketItem[]> {
@@ -204,10 +427,14 @@ async function writeAllServerTickets(tickets: TicketItem[], updatedBy?: string |
     throw new Error(`WRITE_TICKETS_FAILED: ${error.message}`);
   }
 
-  // Persist a tiny summary row so sidebar/dashboard badge polls never deserialize
-  // megabytes of base64 ticket attachments.
+  // Immediately refresh warm cache and bump revision
+  ticketsCache = clean;
+  ticketsCacheExpiresAt = Date.now() + TICKETS_CACHE_TTL_MS;
+  ticketsStoreRevision += 1;
+
+  // Persist lightweight summary row asynchronously so mutations don't block on a 2nd DB round-trip
   const counts = computeTicketCounts(clean);
-  await service
+  void service
     .from("site_settings")
     .upsert(
       {
@@ -224,6 +451,33 @@ async function writeAllServerTickets(tickets: TicketItem[], updatedBy?: string |
     .then(() => undefined, () => undefined);
 
   return clean;
+}
+
+export async function compactLegacyTicketMedia(): Promise<{ compactedTickets: number }> {
+  return enqueueTicketMutation(async () => {
+    const existing = await readAllServerTickets({ forceFresh: true });
+    let compactedTickets = 0;
+    const nextAll: TicketItem[] = [];
+    for (const t of existing) {
+      const { ticket, changed } = await offloadTicketMedia(t);
+      if (changed) compactedTickets += 1;
+      nextAll.push(ticket);
+    }
+    if (compactedTickets > 0) {
+      await writeAllServerTickets(nextAll);
+    }
+    return { compactedTickets };
+  });
+}
+
+export async function canAccessTicketMedia(
+  ticketId: string,
+  user: { id: string; email?: string | null }
+): Promise<boolean> {
+  const all = await readAllServerTickets();
+  const target = all.find((t) => t.id === ticketId);
+  if (!target) return false;
+  return isTicketOwnedByUser(target, user);
 }
 
 const TICKET_COUNTS_CACHE_MAX_AGE_MS = 60 * 60 * 1000;
@@ -284,12 +538,30 @@ function isTicketOwnedByUser(ticket: TicketItem, user: { id: string; email?: str
   return Boolean(userEmail && ticketEmail && userEmail === ticketEmail);
 }
 
+function sanitizeTicketForCustomer(ticket: TicketItem): TicketItem {
+  const visibleMessages: TicketMessage[] = [];
+  for (const m of ticket.messages) {
+    if (m.deletedByUser) continue;
+    visibleMessages.push({
+      id: m.id,
+      sender: m.sender,
+      senderName: m.senderName,
+      content: m.recalled ? "" : m.content,
+      images: m.recalled ? undefined : m.images,
+      attachments: m.recalled ? undefined : m.attachments,
+      createdAt: m.createdAt,
+      ...(m.recalled ? { recalled: true, recalledAt: m.recalledAt, recalledBy: m.recalledBy } : {}),
+    });
+  }
+  return { ...ticket, messages: visibleMessages };
+}
+
 export async function listUserServerTickets(user: { id: string; email?: string | null }): Promise<{
   tickets: TicketItem[];
   counts: TicketCounts;
 }> {
   const all = await readAllServerTickets();
-  const owned = all.filter((t) => isTicketOwnedByUser(t, user));
+  const owned = all.filter((t) => isTicketOwnedByUser(t, user)).map(sanitizeTicketForCustomer);
   return {
     tickets: owned,
     counts: computeTicketCounts(owned),
@@ -336,17 +608,31 @@ export async function createUserServerTicket(
     description?: unknown;
     images?: unknown;
     attachments?: unknown;
+    channel?: unknown;
   }
 ): Promise<{ ticket: TicketItem; tickets: TicketItem[]; counts: TicketCounts }> {
-  const description = typeof input.description === "string" ? input.description.trim() : "";
-  if (description.length < 6) {
+  const isLiveChat = input.channel === "live_chat";
+  const images = sanitizeImages(input.images);
+  const attachments = sanitizeAttachments(input.attachments);
+  const rawDescription = typeof input.description === "string" ? input.description.trim() : "";
+  const description =
+    rawDescription || (isLiveChat && (images?.length || attachments?.length) ? "（发送了咨询截图）" : "");
+  if (isLiveChat) {
+    if (!description && !images?.length && !attachments?.length) {
+      throw new Error("请输入咨询内容或添加截图");
+    }
+  } else if (description.length < 6) {
     throw new Error("请详细描述遇到的问题（至少6个字）");
   }
   if (description.length > 5000) {
     throw new Error("问题描述不能超过 5000 字");
   }
 
-  const type = VALID_TYPES.has(input.type as TicketType) ? (input.type as TicketType) : "order";
+  const type = VALID_TYPES.has(input.type as TicketType)
+    ? (input.type as TicketType)
+    : isLiveChat
+      ? "other"
+      : "order";
   const priority = VALID_PRIORITIES.has(input.priority as TicketPriority) ? (input.priority as TicketPriority) : "normal";
   const orderNo = typeof input.orderNo === "string" ? input.orderNo.trim().slice(0, 80) : "";
   const rawEmail = typeof input.email === "string" ? input.email.trim().slice(0, 120) : "";
@@ -354,13 +640,15 @@ export async function createUserServerTicket(
 
   const firstLine = description.split(/\r?\n/)[0]?.trim() || description;
   const rawTitle = typeof input.title === "string" ? input.title.trim().slice(0, 120) : "";
-  const title = rawTitle || (firstLine.length > 28 ? `${firstLine.slice(0, 28)}...` : firstLine);
-  const images = sanitizeImages(input.images);
-  const attachments = sanitizeAttachments(input.attachments);
+  const defaultTitle = firstLine.length > 28 ? `${firstLine.slice(0, 28)}...` : firstLine;
+  const title = rawTitle || (isLiveChat ? `在线咨询 · ${defaultTitle}` : defaultTitle);
 
   const now = formatTicketTimestamp();
   const id = generateTicketId();
   const typeLabel = TICKET_TYPES.find((t) => t.value === type)?.label ?? "售后问题";
+  const ackMessage = isLiveChat
+    ? `您好！已接入在线客服（工单号【${id}】）。您的消息已实时同步至工单系统与客服端，您也可以继续补充订单号或截图，客服回复后会在此窗口自动显示。`
+    : `您好！系统已接收到您的工单【${id}】。客服专员已接入排查（类型：${typeLabel}），我们将在 12 小时内通过此工单及邮箱与您同步进展。`;
 
   const newTicket: TicketItem = {
     id,
@@ -392,20 +680,25 @@ export async function createUserServerTicket(
         id: `msg-ack-${Date.now() + 1}`,
         sender: "support",
         senderName: "Jianlian 官方客服",
-        content: `您好！系统已接收到您的工单【${id}】。客服专员已接入排查（类型：${typeLabel}），我们将在 12 小时内通过此工单及邮箱与您同步进展。`,
+        content: ackMessage,
         createdAt: now,
       },
     ],
   };
 
-  const existing = await readAllServerTickets();
-  const savedAll = await writeAllServerTickets([newTicket, ...existing]);
-  const owned = savedAll.filter((t) => isTicketOwnedByUser(t, user));
-  return {
-    ticket: newTicket,
-    tickets: owned,
-    counts: computeTicketCounts(owned),
-  };
+  const offloaded = await offloadTicketMedia(newTicket);
+  const readyTicket = offloaded.ticket;
+
+  return enqueueTicketMutation(async () => {
+    const existing = await readAllServerTickets();
+    const savedAll = await writeAllServerTickets([readyTicket, ...existing]);
+    const owned = savedAll.filter((t) => isTicketOwnedByUser(t, user)).map(sanitizeTicketForCustomer);
+    return {
+      ticket: sanitizeTicketForCustomer(readyTicket),
+      tickets: owned,
+      counts: computeTicketCounts(owned),
+    };
+  });
 }
 
 export async function appendUserServerTicketReply(
@@ -419,45 +712,59 @@ export async function appendUserServerTicketReply(
 ): Promise<{ ticket: TicketItem; tickets: TicketItem[]; counts: TicketCounts }> {
   const ticketId = typeof input.ticketId === "string" ? input.ticketId.trim() : "";
   const content = typeof input.content === "string" ? input.content.trim().slice(0, 5000) : "";
-  const images = sanitizeImages(input.images);
-  const attachments = sanitizeAttachments(input.attachments);
+  const rawImages = sanitizeImages(input.images);
+  const rawAttachments = sanitizeAttachments(input.attachments);
 
   if (!ticketId) throw new Error("缺少工单编号");
-  if (!content && !images?.length && !attachments?.length) throw new Error("请输入回复内容或添加图片/文件附件");
+  if (!content && !rawImages?.length && !rawAttachments?.length) throw new Error("请输入回复内容或添加图片/文件附件");
 
-  const existing = await readAllServerTickets();
-  const target = existing.find((t) => t.id === ticketId);
-  if (!target || !isTicketOwnedByUser(target, user)) {
-    throw new Error("未找到对应工单或无权操作");
-  }
+  const images = rawImages
+    ? await Promise.all(rawImages.map((u) => offloadDataUrlToPrivateStorage(ticketId, u)))
+    : undefined;
+  const attachments = rawAttachments
+    ? await Promise.all(
+        rawAttachments.map(async (a) => ({
+          ...a,
+          url: await offloadDataUrlToPrivateStorage(ticketId, a.url),
+        }))
+      )
+    : undefined;
 
-  const now = formatTicketTimestamp();
-  const newMsg: TicketMessage = {
-    id: `msg-${Date.now()}`,
-    sender: "user",
-    senderName: target.email || user.email || "我",
-    content: content || (images?.length ? "（补充附件截图）" : "（补充文件附件）"),
-    images,
-    attachments,
-    createdAt: now,
-  };
+  return enqueueTicketMutation(async () => {
+    const existing = await readAllServerTickets();
+    const target = existing.find((t) => t.id === ticketId);
+    if (!target || !isTicketOwnedByUser(target, user)) {
+      throw new Error("未找到对应工单或无权操作");
+    }
 
-  const updatedTicket: TicketItem = {
-    ...target,
-    userId: target.userId || user.id,
-    status: "processing",
-    updatedAt: now,
-    messages: [...target.messages, newMsg],
-  };
+    const now = formatTicketTimestamp();
+    const newMsg: TicketMessage = {
+      id: `msg-${Date.now()}-${randomUUID().slice(0, 6)}`,
+      sender: "user",
+      senderName: target.email || user.email || "我",
+      content: content || (images?.length ? "（补充附件截图）" : "（补充文件附件）"),
+      images,
+      attachments,
+      createdAt: now,
+    };
 
-  const nextAll = existing.map((t) => (t.id === ticketId ? updatedTicket : t));
-  const savedAll = await writeAllServerTickets(nextAll);
-  const owned = savedAll.filter((t) => isTicketOwnedByUser(t, user));
-  return {
-    ticket: updatedTicket,
-    tickets: owned,
-    counts: computeTicketCounts(owned),
-  };
+    const updatedTicket: TicketItem = {
+      ...target,
+      userId: target.userId || user.id,
+      status: "processing",
+      updatedAt: now,
+      messages: [...target.messages, newMsg],
+    };
+
+    const nextAll = existing.map((t) => (t.id === ticketId ? updatedTicket : t));
+    const savedAll = await writeAllServerTickets(nextAll);
+    const owned = savedAll.filter((t) => isTicketOwnedByUser(t, user)).map(sanitizeTicketForCustomer);
+    return {
+      ticket: sanitizeTicketForCustomer(updatedTicket),
+      tickets: owned,
+      counts: computeTicketCounts(owned),
+    };
+  });
 }
 
 export async function markUserServerTicketRead(
@@ -465,19 +772,21 @@ export async function markUserServerTicketRead(
   ticketId: string
 ): Promise<{ tickets: TicketItem[]; counts: TicketCounts }> {
   const cleanId = ticketId.trim();
-  const existing = await readAllServerTickets();
-  const target = existing.find((t) => t.id === cleanId);
-  if (!target || !isTicketOwnedByUser(target, user) || !target.hasUnreadReply) {
-    const owned = existing.filter((t) => isTicketOwnedByUser(t, user));
-    return { tickets: owned, counts: computeTicketCounts(owned) };
-  }
+  return enqueueTicketMutation(async () => {
+    const existing = await readAllServerTickets();
+    const target = existing.find((t) => t.id === cleanId);
+    if (!target || !isTicketOwnedByUser(target, user) || !target.hasUnreadReply) {
+      const owned = existing.filter((t) => isTicketOwnedByUser(t, user)).map(sanitizeTicketForCustomer);
+      return { tickets: owned, counts: computeTicketCounts(owned) };
+    }
 
-  const nextAll = existing.map((t) =>
-    t.id === cleanId ? { ...t, hasUnreadReply: false } : t
-  );
-  const savedAll = await writeAllServerTickets(nextAll);
-  const owned = savedAll.filter((t) => isTicketOwnedByUser(t, user));
-  return { tickets: owned, counts: computeTicketCounts(owned) };
+    const nextAll = existing.map((t) =>
+      t.id === cleanId ? { ...t, hasUnreadReply: false } : t
+    );
+    const savedAll = await writeAllServerTickets(nextAll);
+    const owned = savedAll.filter((t) => isTicketOwnedByUser(t, user)).map(sanitizeTicketForCustomer);
+    return { tickets: owned, counts: computeTicketCounts(owned) };
+  });
 }
 
 export async function adminReplyServerTicket(
@@ -491,46 +800,60 @@ export async function adminReplyServerTicket(
 ): Promise<{ ticket: TicketItem; tickets: TicketItem[]; counts: TicketCounts }> {
   const ticketId = typeof input.ticketId === "string" ? input.ticketId.trim() : "";
   const content = typeof input.content === "string" ? input.content.trim().slice(0, 8000) : "";
-  const images = sanitizeImages(input.images);
-  const attachments = sanitizeAttachments(input.attachments);
+  const rawImages = sanitizeImages(input.images);
+  const rawAttachments = sanitizeAttachments(input.attachments);
 
   if (!ticketId) throw new Error("缺少工单编号");
-  if (!content && !images?.length && !attachments?.length) {
+  if (!content && !rawImages?.length && !rawAttachments?.length) {
     throw new Error("请输入官方答复内容或添加图片/文件附件");
   }
 
-  const existing = await readAllServerTickets();
-  const target = existing.find((t) => t.id === ticketId);
-  if (!target) {
-    throw new Error("未找到对应工单");
-  }
+  const images = rawImages
+    ? await Promise.all(rawImages.map((u) => offloadDataUrlToPrivateStorage(ticketId, u)))
+    : undefined;
+  const attachments = rawAttachments
+    ? await Promise.all(
+        rawAttachments.map(async (a) => ({
+          ...a,
+          url: await offloadDataUrlToPrivateStorage(ticketId, a.url),
+        }))
+      )
+    : undefined;
 
-  const now = formatTicketTimestamp();
-  const newMsg: TicketMessage = {
-    id: `admin-reply-${Date.now()}`,
-    sender: "support",
-    senderName: "Jianlian 官方客服",
-    content: content || (images?.length ? "（已发送图片附件）" : "（已发送文件附件）"),
-    images,
-    attachments,
-    createdAt: now,
-  };
+  return enqueueTicketMutation(async () => {
+    const existing = await readAllServerTickets();
+    const target = existing.find((t) => t.id === ticketId);
+    if (!target) {
+      throw new Error("未找到对应工单");
+    }
 
-  const updatedTicket: TicketItem = {
-    ...target,
-    status: "completed",
-    updatedAt: now,
-    hasUnreadReply: true,
-    messages: [...target.messages, newMsg],
-  };
+    const now = formatTicketTimestamp();
+    const newMsg: TicketMessage = {
+      id: `admin-reply-${Date.now()}-${randomUUID().slice(0, 6)}`,
+      sender: "support",
+      senderName: "Jianlian 官方客服",
+      content: content || (images?.length ? "（已发送图片附件）" : "（已发送文件附件）"),
+      images,
+      attachments,
+      createdAt: now,
+    };
 
-  const nextAll = existing.map((t) => (t.id === ticketId ? updatedTicket : t));
-  const savedAll = await writeAllServerTickets(nextAll, adminUserId);
-  return {
-    ticket: updatedTicket,
-    tickets: savedAll,
-    counts: computeTicketCounts(savedAll),
-  };
+    const updatedTicket: TicketItem = {
+      ...target,
+      status: "completed",
+      updatedAt: now,
+      hasUnreadReply: true,
+      messages: [...target.messages, newMsg],
+    };
+
+    const nextAll = existing.map((t) => (t.id === ticketId ? updatedTicket : t));
+    const savedAll = await writeAllServerTickets(nextAll, adminUserId);
+    return {
+      ticket: updatedTicket,
+      tickets: savedAll,
+      counts: computeTicketCounts(savedAll),
+    };
+  });
 }
 
 export async function adminUpdateServerTicket(
@@ -544,24 +867,160 @@ export async function adminUpdateServerTicket(
   const ticketId = typeof input.ticketId === "string" ? input.ticketId.trim() : "";
   if (!ticketId) throw new Error("缺少工单编号");
 
-  const existing = await readAllServerTickets();
-  const target = existing.find((t) => t.id === ticketId);
-  if (!target) {
-    throw new Error("未找到对应工单");
+  return enqueueTicketMutation(async () => {
+    const existing = await readAllServerTickets();
+    const target = existing.find((t) => t.id === ticketId);
+    if (!target) {
+      throw new Error("未找到对应工单");
+    }
+
+    const updatedTicket: TicketItem = {
+      ...target,
+      ...(typeof input.isFlagged === "boolean" ? { isFlagged: input.isFlagged } : {}),
+      ...(input.status === "processing" || input.status === "completed" ? { status: input.status } : {}),
+      updatedAt: formatTicketTimestamp(),
+    };
+
+    const nextAll = existing.map((t) => (t.id === ticketId ? updatedTicket : t));
+    const savedAll = await writeAllServerTickets(nextAll, adminUserId);
+    return {
+      ticket: updatedTicket,
+      tickets: savedAll,
+      counts: computeTicketCounts(savedAll),
+    };
+  });
+}
+
+export async function modifyUserServerTicketMessage(
+  user: { id: string; email?: string | null },
+  input: {
+    ticketId?: unknown;
+    messageId?: unknown;
+    mode: "recall" | "delete";
   }
+): Promise<{ ticket: TicketItem; tickets: TicketItem[]; counts: TicketCounts }> {
+  const ticketId = typeof input.ticketId === "string" ? input.ticketId.trim() : "";
+  const messageId = typeof input.messageId === "string" ? input.messageId.trim() : "";
+  if (!ticketId || !messageId) throw new Error("缺少工单或消息编号");
 
-  const updatedTicket: TicketItem = {
-    ...target,
-    ...(typeof input.isFlagged === "boolean" ? { isFlagged: input.isFlagged } : {}),
-    ...(input.status === "processing" || input.status === "completed" ? { status: input.status } : {}),
-    updatedAt: formatTicketTimestamp(),
-  };
+  return enqueueTicketMutation(async () => {
+    const existing = await readAllServerTickets();
+    const target = existing.find((t) => t.id === ticketId);
+    if (!target || !isTicketOwnedByUser(target, user)) {
+      throw new Error("未找到对应工单或无权操作");
+    }
 
-  const nextAll = existing.map((t) => (t.id === ticketId ? updatedTicket : t));
-  const savedAll = await writeAllServerTickets(nextAll, adminUserId);
-  return {
-    ticket: updatedTicket,
-    tickets: savedAll,
-    counts: computeTicketCounts(savedAll),
-  };
+    const msg = target.messages.find((m) => m.id === messageId);
+    if (!msg) throw new Error("未找到对应消息");
+    if (msg.sender !== "user") {
+      throw new Error("仅支持撤回或删除您本人发送的消息");
+    }
+
+    const now = formatTicketTimestamp();
+    const nextMessages = target.messages.map((m) => {
+      if (m.id !== messageId) return m;
+      const preservedContent = m.originalContent ?? m.content;
+      const preservedImages = m.originalImages ?? m.images;
+      const preservedAttachments = m.originalAttachments ?? m.attachments;
+
+      if (input.mode === "recall") {
+        return {
+          ...m,
+          content: "",
+          images: undefined,
+          attachments: undefined,
+          recalled: true,
+          recalledAt: now,
+          recalledBy: "user" as const,
+          originalContent: preservedContent,
+          ...(preservedImages ? { originalImages: preservedImages } : {}),
+          ...(preservedAttachments ? { originalAttachments: preservedAttachments } : {}),
+        };
+      }
+
+      // 客户删除消息：客户端视图隐藏，但后台保留完整原始内容与“客户已删除”审计标记
+      return {
+        ...m,
+        deletedByUser: true,
+        deletedAt: now,
+        originalContent: preservedContent,
+        ...(preservedImages ? { originalImages: preservedImages } : {}),
+        ...(preservedAttachments ? { originalAttachments: preservedAttachments } : {}),
+      };
+    });
+
+    const updatedTicket: TicketItem = {
+      ...target,
+      updatedAt: now,
+      messages: nextMessages,
+    };
+
+    const nextAll = existing.map((t) => (t.id === ticketId ? updatedTicket : t));
+    const savedAll = await writeAllServerTickets(nextAll);
+    const owned = savedAll.filter((t) => isTicketOwnedByUser(t, user)).map(sanitizeTicketForCustomer);
+    return {
+      ticket: sanitizeTicketForCustomer(updatedTicket),
+      tickets: owned,
+      counts: computeTicketCounts(owned),
+    };
+  });
+}
+
+export async function adminModifyServerTicketMessage(
+  adminUserId: string,
+  input: {
+    ticketId?: unknown;
+    messageId?: unknown;
+    mode: "recall" | "delete";
+  }
+): Promise<{ ticket: TicketItem; tickets: TicketItem[]; counts: TicketCounts }> {
+  const ticketId = typeof input.ticketId === "string" ? input.ticketId.trim() : "";
+  const messageId = typeof input.messageId === "string" ? input.messageId.trim() : "";
+  if (!ticketId || !messageId) throw new Error("缺少工单或消息编号");
+
+  return enqueueTicketMutation(async () => {
+    const existing = await readAllServerTickets();
+    const target = existing.find((t) => t.id === ticketId);
+    if (!target) throw new Error("未找到对应工单");
+
+    const msg = target.messages.find((m) => m.id === messageId);
+    if (!msg) throw new Error("未找到对应消息");
+
+    const now = formatTicketTimestamp();
+    const nextMessages =
+      input.mode === "recall"
+        ? target.messages.map((m) =>
+            m.id === messageId
+              ? {
+                  ...m,
+                  content: "",
+                  images: undefined,
+                  attachments: undefined,
+                  recalled: true,
+                  recalledAt: now,
+                  recalledBy: "support" as const,
+                  originalContent: m.originalContent ?? m.content,
+                  ...((m.originalImages ?? m.images) ? { originalImages: m.originalImages ?? m.images } : {}),
+                  ...((m.originalAttachments ?? m.attachments)
+                    ? { originalAttachments: m.originalAttachments ?? m.attachments }
+                    : {}),
+                }
+              : m
+          )
+        : target.messages.filter((m) => m.id !== messageId);
+
+    const updatedTicket: TicketItem = {
+      ...target,
+      updatedAt: now,
+      messages: nextMessages,
+    };
+
+    const nextAll = existing.map((t) => (t.id === ticketId ? updatedTicket : t));
+    const savedAll = await writeAllServerTickets(nextAll, adminUserId);
+    return {
+      ticket: updatedTicket,
+      tickets: savedAll,
+      counts: computeTicketCounts(savedAll),
+    };
+  });
 }

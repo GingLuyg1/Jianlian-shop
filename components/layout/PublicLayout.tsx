@@ -2,7 +2,7 @@
 
 import { ReactNode, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Clock3, Copy, ExternalLink, Headphones, Mail, Monitor, Send, Smartphone } from "lucide-react";
+import { Clock3, Copy, ExternalLink, Headphones, Mail, Megaphone, MessageCircle, Monitor, Send, Smartphone, Users } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -15,9 +15,10 @@ import MobileMenu from "./MobileMenu";
 import MobileTopBarAuth from "./MobileTopBarAuth";
 import PublicSidebar from "./PublicSidebar";
 import PublicTopInfoBar, { InlineMobileAnnouncementPill } from "./PublicTopInfoBar";
+import StorefrontLocaleToggle from "@/components/i18n/StorefrontLocaleToggle";
 import RouteLoadingIndicator from "./RouteLoadingIndicator";
 import StorefrontCeramicReliefBg from "./StorefrontCeramicReliefBg";
-import { OPEN_PUBLIC_SUPPORT_EVENT } from "@/lib/support/open-public-support";
+import { OPEN_PUBLIC_SUPPORT_EVENT, openLiveChat } from "@/lib/support/open-public-support";
 import { clearCatalogRoutePending, getCatalogRoutePending, rebaseCatalogRoutePending, startCatalogPopstate } from "@/lib/motion/catalog-route-exit";
 import {
   clearStorefrontPageExit,
@@ -69,6 +70,8 @@ export default function PublicLayout({
 // Approved storefront support card defaults. Live values are read from
 // public site_settings (/admin/settings -> contact) with safe fallback.
 const SUPPORT_TELEGRAM_URL = "https://t.me/Efiliil";
+const SUPPORT_TELEGRAM_GROUP_URL = "https://t.me/Jianlianshop";
+const SUPPORT_TELEGRAM_CHANNEL_URL = "https://t.me/JianlianTz";
 const SUPPORT_EMAIL = "Yac0000189@gmail.com";
 const SUPPORT_HOURS = "12:00 - 24:00 (GMT+8)";
 const SUPPORT_NOTE = "有问题均可留言，客服会在24小时内处理并留言。";
@@ -168,7 +171,9 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
     globalAnnouncement?.content.trim() ||
     homeAnnouncement?.content.trim() ||
     settings.top_announcement.trim();
-  const showInlineProMaxAnnouncement = isProMax && Boolean(announcement);
+  // Keep full-width announcement strip below the topbar on all mobile sizes (390px & 430px Pro Max)
+  // so the mobile topbar always has spacious room for logo, EN/中文 toggle, and auth controls.
+  const showInlineProMaxAnnouncement = false;
   const subtitle = settings.site_description || settings.site_subtitle || "数字商品服务";
   const supportTelegramUrl = resolveSupportTelegramUrl(settings.support_telegram);
   const supportEmail = settings.support_email?.trim() || SUPPORT_EMAIL;
@@ -206,9 +211,9 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
           mobilePreview && "mx-auto w-full border-x border-orange-200/80",
         )}
       >
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
           <MobileMenu onSupportOpen={openSupport} mobileNavigationUntilLg={mobileNavigationUntilLg} />
-          <Link href="/" className="flex shrink-0 items-center gap-1.5">
+          <Link href="/" className="flex min-w-0 items-center gap-1.5">
             <img
               src="/assets/jianlian-brand-logo-96-v2.webp"
               alt="Jianlian"
@@ -216,9 +221,9 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
               height={26}
               className="h-6.5 w-6.5 shrink-0 rounded-md object-cover"
             />
-            <div className="shrink-0">
-              <div className="whitespace-nowrap text-[13px] font-black leading-tight text-slate-900">{settings.site_name || "Jianlian"}</div>
-              <div className="whitespace-nowrap text-[9px] leading-tight text-muted-foreground">{subtitle}</div>
+            <div className="min-w-0">
+              <div className="truncate text-[13px] font-black leading-tight text-slate-900">{settings.site_name || "Jianlian"}</div>
+              <div className="truncate text-[9px] leading-tight text-muted-foreground">{subtitle}</div>
             </div>
           </Link>
         </div>
@@ -240,6 +245,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
               <span>{previewWidth ? `${previewWidth}px` : "全宽"}</span>
             </button>
           ) : null}
+          <StorefrontLocaleToggle variant="mobile" />
           <MobileTopBarAuth />
         </div>
       </div>
@@ -320,7 +326,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
             )}
           >
             <span className="truncate">
-              © {copyrightYear} {settings.site_name || "Jianlian"} · 7×24h 自动发货与售后质保
+              © {copyrightYear} {settings.site_name || "Jianlian"} · 一站式数字商品服务
             </span>
             <div className="flex shrink-0 flex-wrap items-center gap-2">
               <Link href="/account/orders" className="transition-colors hover:text-primary">
@@ -340,7 +346,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
                 onClick={openSupport}
                 className="font-medium text-primary transition-colors hover:underline"
               >
-                在线客服
+                联系我们
               </button>
             </div>
           </div>
@@ -429,18 +435,52 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
           <DialogHeader className="flex-row items-center gap-3 space-y-0 pr-6 text-left">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-primary"><Headphones className="h-5 w-5" /></div>
             <div className="min-w-0 space-y-1">
-              <DialogTitle>客服联系方式</DialogTitle>
-              <DialogDescription>请选择以下方式联系我们</DialogDescription>
+              <DialogTitle>联系我们</DialogTitle>
+              <DialogDescription>欢迎通过以下方式联系客服，或加入官方社群获取通知</DialogDescription>
             </div>
           </DialogHeader>
           <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-slate-50/50 px-3">
             <div className="flex min-w-0 items-center gap-3 py-3">
+              <MessageCircle className="h-5 w-5 shrink-0 text-primary" />
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-medium">站内在线客服</div>
+                <p className="mt-1 text-xs text-muted-foreground">实时文字 / 截图聊天，同步工单中心回复</p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                className="h-8 shrink-0"
+                onClick={() => {
+                  setSupportOpen(false);
+                  openLiveChat();
+                }}
+              >
+                打开聊天
+              </Button>
+            </div>
+            <div className="flex min-w-0 items-center gap-3 py-3">
               <Send className="h-5 w-5 shrink-0 text-primary" />
               <div className="min-w-0 flex-1">
-                <div className="text-sm font-medium">Telegram</div>
-                <a href={supportTelegramUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block max-w-full break-all text-xs text-muted-foreground underline underline-offset-2 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{supportTelegramUrl}</a>
+                <div className="text-sm font-medium">Telegram 客服</div>
+                <p className="mt-1 text-xs text-muted-foreground">一对一售后咨询与加急处理</p>
               </div>
               <Button asChild size="sm" variant="outline" className="h-8 shrink-0"><a href={supportTelegramUrl} target="_blank" rel="noopener noreferrer"><ExternalLink className="mr-1 h-3.5 w-3.5" />打开</a></Button>
+            </div>
+            <div className="flex min-w-0 items-center gap-3 py-3">
+              <Users className="h-5 w-5 shrink-0 text-primary" />
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-medium">Telegram 官方群组</div>
+                <p className="mt-1 text-xs text-muted-foreground">用户交流、问题互助与实时动态</p>
+              </div>
+              <Button asChild size="sm" variant="outline" className="h-8 shrink-0"><a href={SUPPORT_TELEGRAM_GROUP_URL} target="_blank" rel="noopener noreferrer"><ExternalLink className="mr-1 h-3.5 w-3.5" />加入群组</a></Button>
+            </div>
+            <div className="flex min-w-0 items-center gap-3 py-3">
+              <Megaphone className="h-5 w-5 shrink-0 text-primary" />
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-medium">Telegram 通知频道</div>
+                <p className="mt-1 text-xs text-muted-foreground">补货提醒、新品上架与重要公告</p>
+              </div>
+              <Button asChild size="sm" variant="outline" className="h-8 shrink-0"><a href={SUPPORT_TELEGRAM_CHANNEL_URL} target="_blank" rel="noopener noreferrer"><ExternalLink className="mr-1 h-3.5 w-3.5" />订阅频道</a></Button>
             </div>
             <div className="flex min-w-0 items-center gap-3 py-3">
               <Mail className="h-5 w-5 shrink-0 text-primary" />

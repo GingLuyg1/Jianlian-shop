@@ -11,6 +11,7 @@ import {
 } from "@/lib/admin/user-management-compatibility.mjs";
 import { POSTGREST_PAGE_SIZE, selectAllPaginated } from "@/lib/supabase/paginated-select";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
+import { loadAllUserPaymentRiskOverrides } from "@/lib/risk/customer-trust-service";
 
 export const dynamic = "force-dynamic";
 
@@ -69,7 +70,7 @@ export async function GET(request: Request) {
   const sort = SORTS.has(requestedSort) ? requestedSort : "newest";
 
   try {
-    const [profileResult, compatibility, paidOrdersResult] = await Promise.all([
+    const [profileResult, compatibility, paidOrdersResult, paymentRiskOverrides] = await Promise.all([
       loadAllProfiles(supabase, {
         accountStatus,
         riskStatus,
@@ -77,6 +78,7 @@ export async function GET(request: Request) {
       }),
       loadUserManagementCompatibility(admin.supabase),
       loadAllPaidOrdersForSpend(supabase),
+      loadAllUserPaymentRiskOverrides(supabase).catch(() => ({} as Record<string, never>)),
     ]);
     if (!profileResult.ok) {
       return json({ users: [], count: 0, page, pageSize, schemaReady: false, error: profileResult.error }, { status: 503 });
@@ -98,7 +100,10 @@ export async function GET(request: Request) {
 
     const totalCount = filteredUsers.length;
     const from = (page - 1) * pageSize;
-    const pageUsers = filteredUsers.slice(from, from + pageSize);
+    const pageUsers = filteredUsers.slice(from, from + pageSize).map((user) => ({
+      ...user,
+      paymentRiskOverride: paymentRiskOverrides[user.id] ?? null,
+    }));
 
     return json({
       users: pageUsers,

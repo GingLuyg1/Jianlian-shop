@@ -17,7 +17,9 @@ const catalogCategoryPaths = new Set([
 ]);
 
 export function isCatalogCategoryPath(pathname: string) {
-  return catalogCategoryPaths.has(pathname);
+  const clean = String(pathname ?? "").split(/[?#]/)[0];
+  if (catalogCategoryPaths.has(clean)) return true;
+  return clean.startsWith("/products/category/") && clean.length > "/products/category/".length;
 }
 
 const HARD_NAVIGATION_FALLBACK_MS = 5000;

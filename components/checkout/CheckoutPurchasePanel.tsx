@@ -10,7 +10,7 @@ import MuseInviteCodeInput from "@/components/checkout/MuseInviteCodeInput";
 import TurnstileWidget from "@/components/security/TurnstileWidget";
 import ExternalCashierFeeSummary from "@/components/payments/ExternalCashierFeeSummary";
 import { isMuseInviteBoostProduct } from "@/lib/products/detail-matchers";
-import { expectedSiteFeeRateForChannel } from "@/lib/payments/online-payment-policy.mjs";
+import { expectedSiteFeeRateForChannel, isOnlineFiatChannel } from "@/lib/payments/online-payment-policy.mjs";
 import type { Product } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import type { CheckoutState } from "@/hooks/checkout/useCheckoutState";
@@ -91,6 +91,7 @@ export function CheckoutPurchasePanel({
     selectedSku,
     hasSku,
     isMuseBoostOrder,
+    isBitrefillOrder,
     maxOrderQuantity,
     applyQuantityChange,
     isShippingProduct,
@@ -108,6 +109,10 @@ export function CheckoutPurchasePanel({
     rechargeReturnTo,
     handleSelectPaymentMethod,
     handleSubmit,
+    paymentLimitProfile,
+    effectiveFiatSingleLimitCny,
+    setRiskDialogState,
+    setAmountLimitDialogOpen,
   } = checkout;
 
   return (
@@ -221,7 +226,7 @@ export function CheckoutPurchasePanel({
               </div>
               {appliedCoupon ? (
                 <p className="mt-1 text-[11px] font-medium text-emerald-700">
-                  已使用 {appliedCoupon.name}，立减 ¥{appliedCoupon.appliedDiscount.toFixed(2)}（原价 ¥{orderAmount.toFixed(2)} → 实付 ¥{appliedCoupon.finalAmount.toFixed(2)}）
+                  {`已使用 ${appliedCoupon.name}，立减 ¥${appliedCoupon.appliedDiscount.toFixed(2)}（原价 ¥${orderAmount.toFixed(2)} → 实付 ¥${appliedCoupon.finalAmount.toFixed(2)}）`}
                 </p>
               ) : couponError ? (
                 <p className="mt-1 text-[11px] text-red-600">{couponError}</p>
@@ -310,6 +315,39 @@ export function CheckoutPurchasePanel({
                 该支付方式暂未开放，不会生成二维码、钱包地址或假支付结果。
               </p>
             ) : null}
+            {!selectedPaymentUnavailable && isOnlineFiatChannel(paymentMethod) && paymentLimitProfile ? (
+              <div className="mt-1.5 flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1 text-[11px] text-slate-600">
+                <span className="truncate">
+                  {paymentLimitProfile.blockFiatOrder
+                    ? "当前账号暂不支持法币在线支付"
+                    : `${paymentLimitProfile.tierLabel} · 单笔上限 ¥${effectiveFiatSingleLimitCny}`}
+                </span>
+                {(paymentLimitProfile.newAccountRestricted || paymentLimitProfile.blockFiatOrder) ? (
+                  <button
+                    type="button"
+                    className="shrink-0 font-medium text-primary hover:underline"
+                    onClick={() => {
+                      setRiskDialogState({
+                        kind: paymentLimitProfile.blockFiatOrder ? "fiat_blocked" : "new_account_risk",
+                        title: paymentLimitProfile.blockFiatOrder
+                          ? "当前账号暂不支持法币在线支付"
+                          : `新账号风控保护（单笔上限 ¥${effectiveFiatSingleLimitCny}）`,
+                        message: paymentLimitProfile.blockFiatOrder
+                          ? "当前账号已开启法币支付保护，请联系客服处理或切换余额 / USDT 支付。"
+                          : `新注册账号在 24 小时保护期内单笔微信 / 支付宝限额为 ¥${effectiveFiatSingleLimitCny}（不含手续费），联系客服核验后可提前解除。`,
+                        limitCny: effectiveFiatSingleLimitCny,
+                        tierLabel: paymentLimitProfile.tierLabel,
+                        nextTierHint: paymentLimitProfile.nextTierHint,
+                        isNewAccountRisk: paymentLimitProfile.newAccountRestricted,
+                      });
+                      setAmountLimitDialogOpen(true);
+                    }}
+                  >
+                    联系客服解除
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
             {selectedPaymentChannel?.providerExternalFeeDisclosure ? (
               <div className="sr-only" aria-hidden="true">
                 {selectedPaymentChannel.providerExternalFeeDisclosure}
@@ -377,6 +415,11 @@ export function CheckoutPurchasePanel({
               <div className="mb-1.5 flex items-center justify-between text-[11px] text-slate-500">
                 <span>支持点击数字手动输入件数</span>
                 <span className="font-medium text-orange-600">单笔上限 30 件</span>
+              </div>
+            ) : isBitrefillOrder ? (
+              <div className="mb-1.5 flex items-center justify-between text-[11px] text-slate-500">
+                <span>支持点击数字手动输入张数</span>
+                <span className="font-medium text-orange-600">单笔限购 15 张</span>
               </div>
             ) : null}
             <div data-testid="checkout-submit-controls" className="grid grid-cols-[110px_minmax(0,1fr)] items-center gap-2">

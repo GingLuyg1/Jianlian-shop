@@ -24,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import PublicLayout from "@/components/layout/PublicLayout";
+import { useDynamicScrollFade } from "@/hooks/use-dynamic-scroll-fade";
 import { useMobileStorefront } from "@/hooks/use-mobile-storefront";
 import { Button } from "@/components/ui/button";
 import HoverMarqueeText from "@/components/ui/HoverMarqueeText";
@@ -127,19 +128,81 @@ const serviceRules = [
 ];
 
 const tutorialTopics = [
-  { id: "required", label: "使用必读", title: "使用必读", description: "", icon: BookOpen, keywords: ["购买与交付指南", "服务说明", ...steps.flatMap(item => [item.title, item.text]), ...notices, ...serviceRules.flatMap(item => [item.title, item.text])] },
-  { id: "binance", label: "币安教程", title: "币安 · USDT 交易教程", description: "", icon: BinanceWireframeIcon, keywords: ["Binance", "BEP20", "安卓", "iPhone", "Apple", "注册", "邀请码", "JIANLIAN", "购买 USDT", "提现", "支付", "收款地址", "网络手续费"] },
-  { id: "apple-id", label: "Apple ID", title: "Apple ID 使用教程", description: "", icon: AppleWireframeIcon, keywords: ["苹果 ID", "苹果ID", "卡密", "密保", "生日", "格式 A", "格式 B", "格式 C", "iCloud", "验证失败", "发生未知错误", "未知错误", "双重认证", "2FA", "受信任电话号码", "账户已锁定", "App Store 登录失败", "登录验证失败解决", "礼品卡", "订阅失败", "礼品卡订阅失败解决", "你的购买无法完成", "Your Purchase Could Not Be Completed", "Live Chat", "苹果客服", "购买限制", "风控解锁", ...appleChapters.map(([, label]) => label)] },
-  { id: "giffgaff", label: "Giffgaff", title: "Giffgaff 教程", description: "", icon: GiffgaffWireframeIcon, keywords: ["英国", "SIM", "激活", "保号", "移动数据", "漫游", "120KB", "流量", "余额", "eSIM", "实体卡"] },
-  { id: "haha-sim", label: "Haha SIM", title: "Haha SIM 实体卡激活与保号教程", description: "首次插卡、漫游设置、官方 App、故障排查与实名登记。", icon: HahaSimWireframeIcon, keywords: ["Haha", "haha SIM", "haha Travel", "实体卡", "激活", "数据漫游", "ICCID", "短信", "APN", "实名", "保号", "香港", "中港澳"] },
-  { id: "one-nz", label: "One NZ", title: "新西兰 One NZ SIM 卡教程", description: "0月租、免费收短信、国内5G漫游防扣费与保号指南", icon: OneNzWireframeIcon, keywords: ["One NZ", "OneNZ", "新西兰", "已激活使用与账户绑定教程", "SIM 卡使用指南与常见问题", "Vodafone", "沃达丰", "激活", "0月租", "短信免费", "mytype", "mynum", "521", "充值保号", "iMessage", "关闭数据漫游"] },
-  { id: "chatgpt-guide", label: "ChatGPT", title: "ChatGPT 综合使用与保号教程", description: "账号登录、2FA 安全验证、密码管理、陌生设备剔除、防封禁与官方解封申诉指南", icon: ChatGptWireframeIcon, keywords: ["ChatGPT", "Plus", "成品号", "保号", "Codex", "客户端下载", "防封", "403", "接码", "短信验证", "节点", "Access Denied", "2FA", "改密", "安全设置", "解封", "申诉", "账号解封", "账号停用", "身份验证错误", "OpenAI申诉", "撤销警告"] },
-  { id: "gemini", label: "Gemini", title: "Gemini 无法使用排查教程", description: "排查提示「在你所在的国家/地区不可用」与页面显示「Something went wrong」的完整解决方法", icon: GeminiWireframeIcon, keywords: ["Gemini", "Google AI", "谷歌AI", "Gemini无法使用", "无法使用", "打不开", "提示在你所在的国家/地区不可用", "国家/地区不可用", "地区不可用", "Something went wrong", "节点", "无痕窗口", "归属地", "改区", "Google 修改国家/地区"] },
-  { id: "google-region", label: "Google", title: "Google · 扫码降级、改区、停用申诉与学生优惠教程", description: "Google 扫码降级为短信验证码、修改国家/地区、账号停用申诉以及 Google AI Pro 学生优惠订阅全指南", icon: GoogleWireframeIcon, keywords: ["Google", "谷歌", "Google账号", "Google AI Pro", "改区", "换区", "Play商店", "Google Play", "美国", "美区", "免税州", "绑卡", "虚拟信用卡", "境外银行卡", "服务条款", "关联地区", "关闭支付资料", "google-qr-sms-helper", "扫码降级", "短信验证码", "Cloud Shell", "降级插件", "跨设备验证", "MO-SMS", "账号被停用", "账号已停用", "停用申诉", "申诉教程", "申诉模板", "Start appeal", "开始申诉", "解封", "学生优惠", "大学生专属优惠", "SheerID", "学生认证", "5 TB", "Antigravity", "绑卡订阅", "虚拟卡", "74% 折扣", "OR_CCREU_06", "家庭组", "pay.google.com"] },
+  { id: "required", label: "使用必读", title: "使用必读", description: "", icon: BookOpen, keywords: ["购买与交付指南", "服务说明", "新手", "必看", "售后", "怎么买", ...steps.flatMap(item => [item.title, item.text]), ...notices, ...serviceRules.flatMap(item => [item.title, item.text])] },
+  { id: "binance", label: "币安教程", title: "币安 · USDT 交易教程", description: "", icon: BinanceWireframeIcon, keywords: ["Binance", "BEP20", "TRC20", "USDT", "买U", "充U", "安卓", "iPhone", "Apple", "注册", "邀请码", "JIANLIAN", "购买 USDT", "提现", "支付", "收款地址", "网络手续费"] },
+  { id: "apple-id", label: "Apple ID", title: "Apple ID 使用教程", description: "", icon: AppleWireframeIcon, keywords: ["苹果 ID", "苹果ID", "美区", "土区", "土耳其", "日区", "港区", "小火箭", "Shadowrocket", "App Store", "卡密", "密保", "生日", "格式 A", "格式 B", "格式 C", "iCloud", "Apple ID异常处理", "Apple ID 异常处理", "验证失败", "发生未知错误", "未知错误", "无SIM卡", "还原网络设置", "账户被禁用", "双重认证", "2FA", "受信任电话号码", "账户已锁定", "App Store 登录失败", "登录验证失败解决", "礼品卡", "订阅失败", "礼品卡订阅失败解决", "你的购买无法完成", "Your Purchase Could Not Be Completed", "Live Chat", "苹果客服", "购买限制", "风控解锁", ...appleChapters.map(([, label]) => label)] },
+  { id: "giffgaff", label: "Giffgaff", title: "Giffgaff 教程", description: "", icon: GiffgaffWireframeIcon, keywords: ["GG", "GG卡", "英国GG", "英国卡", "英国电话卡", "UK", "+44", "44", "英国", "SIM", "激活", "保号", "移动数据", "漫游", "120KB", "流量", "余额", "eSIM", "实体卡"] },
+  { id: "haha-sim", label: "Haha SIM", title: "Haha SIM 实体卡激活与保号教程", description: "首次插卡、漫游设置、官方 App、故障排查与实名登记。", icon: HahaSimWireframeIcon, keywords: ["Haha", "haha SIM", "haha Travel", "哈哈卡", "香港卡", "香港电话卡", "HK", "+852", "实体卡", "激活", "数据漫游", "ICCID", "短信", "APN", "实名", "保号", "香港", "中港澳"] },
+  { id: "one-nz", label: "One NZ", title: "新西兰 One NZ SIM 卡教程", description: "0月租、免费收短信、国内5G漫游防扣费与保号指南", icon: OneNzWireframeIcon, keywords: ["One NZ", "OneNZ", "新西兰", "新西兰卡", "NZ", "+64", "已激活使用与账户绑定教程", "SIM 卡使用指南与常见问题", "Vodafone", "沃达丰", "激活", "0月租", "短信免费", "mytype", "mynum", "521", "充值保号", "iMessage", "关闭数据漫游"] },
+  { id: "chatgpt-guide", label: "ChatGPT", title: "ChatGPT 综合使用与保号教程", description: "账号登录、2FA 安全验证、密码管理、陌生设备剔除、防封禁与官方解封申诉指南", icon: ChatGptWireframeIcon, keywords: ["ChatGPT", "GPT", "OpenAI", "Plus", "Pro", "成品号", "保号", "Codex", "客户端下载", "防封", "403", "接码", "短信验证", "节点", "Access Denied", "2FA", "改密", "安全设置", "解封", "申诉", "账号解封", "账号停用", "身份验证错误", "OpenAI申诉", "撤销警告"] },
+  { id: "gemini", label: "Gemini", title: "Gemini 无法使用排查教程", description: "排查提示「在你所在的国家/地区不可用」与页面显示「Something went wrong」的完整解决方法", icon: GeminiWireframeIcon, keywords: ["Gemini", "哈基米", "哈吉米", "Google AI", "谷歌AI", "Gemini无法使用", "无法使用", "打不开", "提示在你所在的国家/地区不可用", "国家/地区不可用", "地区不可用", "Something went wrong", "节点", "无痕窗口", "归属地", "改区", "Google 修改国家/地区"] },
+  { id: "google-region", label: "Google", title: "Google · 扫码降级、改区、停用申诉与学生优惠教程", description: "Google 扫码降级为短信验证码、修改国家/地区、账号停用申诉以及 Google AI Pro 学生优惠订阅全指南", icon: GoogleWireframeIcon, keywords: ["Google", "Gmail", "谷歌", "谷歌账号", "Google账号", "Google AI Pro", "改区", "换区", "日区", "Play商店", "Google Play", "美国", "美区", "免税州", "绑卡", "虚拟信用卡", "境外银行卡", "服务条款", "关联地区", "关闭支付资料", "google-qr-sms-helper", "扫码降级", "短信验证码", "Cloud Shell", "降级插件", "跨设备验证", "MO-SMS", "账号被停用", "账号已停用", "停用申诉", "申诉教程", "申诉模板", "Start appeal", "开始申诉", "解封", "学生优惠", "大学生专属优惠", "SheerID", "学生认证", "5 TB", "Antigravity", "绑卡订阅", "虚拟卡", "74% 折扣", "OR_CCREU_06", "家庭组", "pay.google.com"] },
   { id: "facebook", label: "Facebook", title: "Facebook · 账号与 2FA 登录教程", description: "Facebook 账号卡密格式解析、2FA 双重身份验证码获取与安全登录全流程指引", icon: FacebookWireframeIcon, keywords: ["Facebook", "FB", "脸书", "2FA", "两步验证", "TOTP", "双重认证", "UID", "账号", "登录", "尝试其他方法", "身份验证应用程序", "2FA工具", "实用工具", "验证码解码", "验证码", "养号", "防封"] },
-  { id: "twitter", label: "X (Twitter)", title: "X (Twitter) 账号使用与管理教程", description: "X Token 电脑免密直登、2FA 两步动态验证码安全登录、以及修改密码后重新提取最新 Token 全流程指引", icon: TwitterWireframeIcon, keywords: ["X", "Twitter", "推特", "Token", "auth_token", "X Token", "X 2FA", "2FA", "两步验证", "重新获取Token", "改密", "修改密码", "插件登录", "Cookie", "Application", "F12", "开发者工具"] },
-  { id: "rakuten-mobile", label: "Rakuten Mobile", title: "日本乐天 Rakuten Mobile 安装与配置教程", description: "日本乐天原生实体卡安装、关漫游防扣费、网络搜网与 APN 配置教程", icon: Smartphone, keywords: ["日本", "乐天", "Rakuten", "Rakutenmobile", "Rakuten Mobile", "乐天移动", "煤炉", "Mercari", "Line", "抽票", "APN", "漫游", "防扣费", "实体卡", "原生卡"] },
+  { id: "twitter", label: "X (Twitter)", title: "X (Twitter) 账号使用与管理教程", description: "X Token 电脑免密直登、2FA 两步动态验证码安全登录、以及修改密码后重新提取最新 Token 全流程指引", icon: TwitterWireframeIcon, keywords: ["X", "Twitter", "推特", "蓝鸟", "Token", "auth_token", "X Token", "X 2FA", "2FA", "两步验证", "重新获取Token", "改密", "修改密码", "插件登录", "Cookie", "Application", "F12", "开发者工具"] },
+  { id: "rakuten-mobile", label: "Rakuten Mobile", title: "日本乐天 Rakuten Mobile 安装与配置教程", description: "日本乐天原生实体卡安装、关漫游防扣费、网络搜网与 APN 配置教程", icon: Smartphone, keywords: ["日本", "日本卡", "日区", "JP", "+81", "乐天", "Rakuten", "Rakutenmobile", "Rakuten Mobile", "乐天移动", "煤炉", "Mercari", "Line", "抽票", "APN", "漫游", "防扣费", "实体卡", "原生卡"] },
 ] as const;
+
+const TUTORIAL_SEARCH_SYNONYMS: Record<string, string[]> = {
+  gg: ["giffgaff", "英国"],
+  uk: ["英国", "giffgaff"],
+  hk: ["香港", "haha"],
+  nz: ["新西兰", "one nz"],
+  jp: ["日本", "rakuten", "日区"],
+  gpt: ["chatgpt", "openai"],
+  fb: ["facebook", "脸书"],
+  tw: ["twitter", "推特"],
+  u: ["usdt", "币安"],
+  哈基米: ["gemini"],
+  哈吉米: ["gemini"],
+  小火箭: ["apple id"],
+  谷歌: ["google", "gmail"],
+  苹果: ["apple id"],
+};
+
+function tokenizeTutorialQuery(raw: string): string[] {
+  const normalized = raw.trim().toLocaleLowerCase();
+  if (!normalized) return [];
+  const rawParts = normalized
+    .replace(/([a-z0-9+]+)([\u4e00-\u9fff])/g, "$1 $2")
+    .replace(/([\u4e00-\u9fff])([a-z0-9+]+)/g, "$1 $2")
+    .split(/[\s\-_/·,，、]+/)
+    .filter(Boolean);
+  return Array.from(new Set(rawParts));
+}
+
+function matchesTutorialTopic(
+  topicItem: (typeof tutorialTopics)[number],
+  rawQuery: string
+): boolean {
+  const trimmed = rawQuery.trim().toLocaleLowerCase();
+  if (!trimmed) return true;
+  const fields = [topicItem.label, topicItem.title, topicItem.description, ...topicItem.keywords].map((t) =>
+    t.toLocaleLowerCase()
+  );
+  const fullHaystack = fields.join(" ");
+  if (fullHaystack.includes(trimmed)) return true;
+
+  const tokens = tokenizeTutorialQuery(trimmed);
+  if (tokens.length === 0) return true;
+
+  return tokens.every((token) => {
+    if (fullHaystack.includes(token)) return true;
+    const expanded = TUTORIAL_SEARCH_SYNONYMS[token];
+    if (expanded && expanded.some((syn) => fullHaystack.includes(syn))) return true;
+    // Subsequence fuzzy fallback for short alphanumeric abbreviations (e.g. "gf" -> "giffgaff")
+    if (/^[a-z0-9]{2,}$/.test(token)) {
+      return fields.some((field) => {
+        let i = 0;
+        for (const ch of field) {
+          if (ch === token[i]) i += 1;
+          if (i === token.length) return true;
+        }
+        return false;
+      });
+    }
+    return false;
+  });
+}
 
 function getTutorialPurchaseAction(topicId: string): { href: string; label: string } | null {
   switch (topicId) {
@@ -290,8 +353,8 @@ function getTutorialTitleMeta({
       if (appleGuide === "verify-failed") {
         return {
           mainTitle: "Apple ID 使用教程",
-          subTitle: "登录验证失败与双重认证解决",
-          desc: "App Store 登录提示「验证失败 · 发生未知错误」的原因排查与官网绑定受信任手机号开启双重认证全步骤",
+          subTitle: "Apple ID异常处理",
+          desc: "「验证失败 · 发生未知错误」、无 SIM 卡/VPN 排查、账户被禁用官方解禁申诉与官网开启双重认证全步骤",
         };
       }
       if (appleGuide === "giftcard-purchase-failed") {
@@ -528,7 +591,8 @@ function TutorialsPageContent() {
   const [hoveredNavKey, setHoveredNavKey] = useState<string | null>(null);
   const [headerCollapsed, setHeaderCollapsed] = useState(false);
   const [headerOverlayOpen, setHeaderOverlayOpen] = useState(false);
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const tutorialScrollFade = useDynamicScrollFade<HTMLDivElement>([selected, appleGuide, giffgaffGuide, oneNzGuide, chatgptGuide, twitterGuide, googleGuide, isMobile]);
+  const scrollRef = tutorialScrollFade.ref;
 
   const handleSyncQuery = useCallback((paramTopic: string | null, paramGuide: string | null) => {
     if (paramGuide === "student-discount") {
@@ -578,7 +642,9 @@ function TutorialsPageContent() {
   }, []);
 
   const query = search.trim().toLocaleLowerCase();
-  const matchingTopics = tutorialTopics.filter(topic => [topic.label, topic.title, topic.description, ...topic.keywords].some(text => text.toLocaleLowerCase().includes(query)));
+  const isSearching = query.length > 0;
+  const matchingTopics = tutorialTopics.filter((item) => matchesTutorialTopic(item, query));
+  const displayedTopics = isSearching ? matchingTopics : tutorialTopics;
   const topic = matchingTopics.find(item => item.id === selected) ?? matchingTopics[0] ?? tutorialTopics.find(item => item.id === selected)!;
   const showApple = matchingTopics.length > 0 && topic.id === "apple-id";
   const showGiffgaff = matchingTopics.length > 0 && topic.id === "giffgaff";
@@ -707,7 +773,7 @@ function TutorialsPageContent() {
               <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden border-t border-orange-100/70 pt-2 touch-pan-x">
                 {[
                   { guide: "usage", label: "使用与改密指南" },
-                  { guide: "verify-failed", label: "登录验证失败解决" },
+                  { guide: "verify-failed", label: "Apple ID异常处理" },
                   { guide: "giftcard-purchase-failed", label: "礼品卡订阅失败解决" },
                 ].map((item) => (
                   <button
@@ -876,10 +942,52 @@ function TutorialsPageContent() {
         )}
         <div className={isMobile ? "hidden" : "mt-3 border-t border-orange-100/70 pt-3 lg:border-0 lg:pt-0"}>
           {isMobile ? <label htmlFor="tutorial-search" className="sr-only">搜索商品教程</label> : null}
-          <div className="relative"><Search className="pointer-events-none absolute left-3 top-3.5 z-10 h-4 w-4 text-slate-400" aria-hidden="true" /><MarqueePlaceholderInput id="tutorial-search" value={search} onChange={event => { setSearch(event.target.value); resetScroll(); }} placeholder="输入商品 / 教程关键词" className="h-11 rounded-xl border-orange-100 bg-white/80 pl-9" overlayClassName="pl-9 text-sm text-slate-400" /></div>
-          <nav aria-label="使用教程分类" className={`${tutorial.topicList} ${isMobile ? "!grid !grid-cols-2 !gap-2 !mt-2.5" : ""}`} data-topic={topic.id}>
-            {!isMobile ? <span aria-hidden="true" className={`${sidebar.indicator} ${tutorial.topicIndicator}`} data-ready="true" data-visible={matchingTopics.length > 0} /> : null}
-            {tutorialTopics.map(({ id, label, icon: Icon }) => {
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-3.5 z-10 h-4 w-4 text-slate-400" aria-hidden="true" />
+            <MarqueePlaceholderInput
+              id="tutorial-search"
+              value={search}
+              onChange={event => { setSearch(event.target.value); resetScroll(); }}
+              placeholder="输入商品 / 模糊词（如 英国GG、哈基米）"
+              className="h-11 rounded-xl border-orange-100 bg-white/80 pl-9 pr-8"
+              overlayClassName="pl-9 text-sm text-slate-400"
+            />
+            {isSearching ? (
+              <button
+                type="button"
+                aria-label="清空教程搜索"
+                onClick={() => { setSearch(""); resetScroll(); }}
+                className="absolute right-2.5 top-1/2 z-10 -translate-y-1/2 rounded-full p-1 text-slate-400 transition hover:bg-orange-50 hover:text-slate-700"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            ) : null}
+          </div>
+          {isSearching ? (
+            <div className="mt-2 flex items-center justify-between px-1 text-[11px] font-medium text-slate-500">
+              <span>匹配到 {matchingTopics.length} 项教程</span>
+              <button
+                type="button"
+                onClick={() => { setSearch(""); resetScroll(); }}
+                className="font-semibold text-primary hover:underline"
+              >
+                全部
+              </button>
+            </div>
+          ) : null}
+          <nav
+            key={isSearching ? `search:${matchingTopics.map((t) => t.id).join(",")}` : "all"}
+            aria-label="使用教程分类"
+            className={`${tutorial.topicList} ${isSearching ? "page-turn-enter" : ""} ${isMobile ? "!grid !grid-cols-2 !gap-2 !mt-2.5" : ""}`}
+            data-topic={topic.id}
+          >
+            {!isMobile && !isSearching ? <span aria-hidden="true" className={`${sidebar.indicator} ${tutorial.topicIndicator}`} data-ready="true" data-visible={matchingTopics.length > 0} /> : null}
+            {isSearching && displayedTopics.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-orange-200/80 bg-white/60 px-3 py-5 text-center text-xs text-slate-500">
+                未匹配到相关教程，试试「英国GG」「美区」「GPT」
+              </div>
+            ) : null}
+            {displayedTopics.map(({ id, label, icon: Icon }, idx) => {
               const current = topic.id === id && matchingTopics.length > 0;
               const topicNavKey = `topic:${id}`;
               const renderSubGuideButton = (
@@ -913,7 +1021,7 @@ function TutorialsPageContent() {
                   />
                 </button>
               );
-              const button = <button type="button" aria-current={current ? "true" : undefined} data-sidebar-current={current || undefined} className={`${tutorial.navItem} ${selection.item} ${isMobile ? `!h-10 !justify-start !rounded-xl !px-3 !text-xs border ${current ? "border-orange-300 bg-orange-50/90 font-semibold text-primary" : "border-slate-100 bg-white/80"}` : ""}`} onMouseEnter={() => setHoveredNavKey(topicNavKey)} onMouseLeave={() => setHoveredNavKey((curr) => (curr === topicNavKey ? null : curr))} onFocus={() => setHoveredNavKey(topicNavKey)} onBlur={() => setHoveredNavKey((curr) => (curr === topicNavKey ? null : curr))} onClick={() => {
+              const button = <button type="button" aria-current={current ? "true" : undefined} data-sidebar-current={current || undefined} style={isSearching ? { animationDelay: `${Math.min(idx * 28, 180)}ms` } : undefined} className={`${tutorial.navItem} ${selection.item} ${isSearching ? `catalog-enter-item ${current ? "border border-orange-200/90 bg-white/95 font-semibold text-primary shadow-xs" : ""}` : ""} ${isMobile ? `!h-10 !justify-start !rounded-xl !px-3 !text-xs border ${current ? "border-orange-300 bg-orange-50/90 font-semibold text-primary" : "border-slate-100 bg-white/80"}` : ""}`} onMouseEnter={() => setHoveredNavKey(topicNavKey)} onMouseLeave={() => setHoveredNavKey((curr) => (curr === topicNavKey ? null : curr))} onFocus={() => setHoveredNavKey(topicNavKey)} onBlur={() => setHoveredNavKey((curr) => (curr === topicNavKey ? null : curr))} onClick={() => {
                 setSelected(id);
                 setSearch("");
                 if (id === "apple-id" && !showApple) setAppleTreeOpen(true);
@@ -936,7 +1044,7 @@ function TutorialsPageContent() {
                 {(id === "apple-id" || id === "giffgaff" || id === "one-nz" || id === "chatgpt-guide" || id === "twitter" || id === "google-region") && <span className={isMobile ? "inline" : "hidden md:inline"}><ChevronDown className={tutorial.chevron} aria-hidden="true" /></span>}
               </button>;
               if (id === "apple-id") {
-                return <Collapsible.Root key={id} asChild open={showApple && appleTreeOpen} onOpenChange={setAppleTreeOpen}><div className={`${tutorial.treeItem} min-w-0 ${isMobile ? "!col-span-2" : ""}`}><Collapsible.Trigger asChild>{button}</Collapsible.Trigger><Collapsible.Content className={tutorial.tree}><nav aria-label="Apple ID 教程目录" className={`${tutorial.appleContents} ${tutorial.subtopics}`} data-guide={appleGuide}><span aria-hidden="true" className={`${sidebar.indicator} ${tutorial.subtopicIndicator}`} data-ready="true" data-visible="true" />{renderSubGuideButton("apple-usage", "使用与改密指南", "使用与改密指南", appleGuide === "usage", () => setAppleGuide("usage"))}{renderSubGuideButton("apple-verify-failed", "登录验证失败解决", "登录验证失败与双重认证解决", appleGuide === "verify-failed", () => setAppleGuide("verify-failed"))}{renderSubGuideButton("apple-giftcard-purchase-failed", "礼品卡订阅失败解决", "Apple ID 礼品卡订阅失败解决方案", appleGuide === "giftcard-purchase-failed", () => setAppleGuide("giftcard-purchase-failed"))}</nav></Collapsible.Content></div></Collapsible.Root>;
+                return <Collapsible.Root key={id} asChild open={showApple && appleTreeOpen} onOpenChange={setAppleTreeOpen}><div className={`${tutorial.treeItem} min-w-0 ${isMobile ? "!col-span-2" : ""}`}><Collapsible.Trigger asChild>{button}</Collapsible.Trigger><Collapsible.Content className={tutorial.tree}><nav aria-label="Apple ID 教程目录" className={`${tutorial.appleContents} ${tutorial.subtopics}`} data-guide={appleGuide}><span aria-hidden="true" className={`${sidebar.indicator} ${tutorial.subtopicIndicator}`} data-ready="true" data-visible="true" />{renderSubGuideButton("apple-usage", "使用与改密指南", "使用与改密指南", appleGuide === "usage", () => setAppleGuide("usage"))}{renderSubGuideButton("apple-verify-failed", "Apple ID异常处理", "Apple ID异常处理", appleGuide === "verify-failed", () => setAppleGuide("verify-failed"))}{renderSubGuideButton("apple-giftcard-purchase-failed", "礼品卡订阅失败解决", "Apple ID 礼品卡订阅失败解决方案", appleGuide === "giftcard-purchase-failed", () => setAppleGuide("giftcard-purchase-failed"))}</nav></Collapsible.Content></div></Collapsible.Root>;
               }
               if (id === "giffgaff") {
                 return <Collapsible.Root key={id} asChild open={showGiffgaff && giffgaffTreeOpen} onOpenChange={setGiffgaffTreeOpen}><div className={`${tutorial.treeItem} min-w-0 ${isMobile ? "!col-span-2" : ""}`}><Collapsible.Trigger asChild>{button}</Collapsible.Trigger><Collapsible.Content className={tutorial.tree}><nav aria-label="Giffgaff 教程目录" className={`${tutorial.appleContents} ${tutorial.subtopics}`} data-guide={giffgaffGuide}><span aria-hidden="true" className={`${sidebar.indicator} ${tutorial.subtopicIndicator}`} data-ready="true" data-visible="true" />{renderSubGuideButton("giffgaff-activation", "实体卡激活与使用", "实体卡激活与使用", giffgaffGuide === "activation", () => setGiffgaffGuide("activation"))}{renderSubGuideButton("giffgaff-keeper", "保号助手", "保号助手", giffgaffGuide === "keeper", () => setGiffgaffGuide("keeper"))}</nav></Collapsible.Content></div></Collapsible.Root>;
@@ -1030,6 +1138,7 @@ function TutorialsPageContent() {
         </header>
         <div
           ref={scrollRef}
+          {...(!isMobile ? tutorialScrollFade.scrollFadeProps : {})}
           data-testid="tutorial-scroll"
           onScroll={(e) => {
             if (isMobile) return;
@@ -1042,7 +1151,7 @@ function TutorialsPageContent() {
               setHeaderOverlayOpen(false);
             }
           }}
-          className={`${tutorial.scroll} overflow-y-auto ${isMobile ? "!overflow-visible !p-3.5" : "scroll-fade-y"}`}
+          className={`${tutorial.scroll} overflow-y-auto ${isMobile ? "!overflow-visible !p-3.5" : "detail-scroll-fade"}`}
           tabIndex={0}
           role="region"
           aria-label={`${topic.label}正文`}

@@ -17,6 +17,7 @@ import {
   estimateExternalBuyerFee,
   expectedExternalCashierFeeRateForChannel,
   expectedSiteFeeRateForChannel,
+  formatOnlinePaymentLimitMessage,
   isOnlineCnyOverLimit,
   isStrictPositiveCny,
   maxApiPayableForChannel,
@@ -48,7 +49,8 @@ import {
   normalizeChannelRow,
   normalizeRechargeRow,
 } from "@/lib/payments/recharge-utils";
-import { evaluateRechargeRisk, riskResponseMessage, shouldBlockRisk } from "@/lib/risk/risk-service";
+import { buildRiskBlockPayload, evaluateRechargeRisk, riskResponseMessage, shouldBlockRisk } from "@/lib/risk/risk-service";
+import { resolveUserPaymentTrustProfile } from "@/lib/risk/customer-trust-service";
 import { checkRateLimit, checkRequestSize, getRequestSourceKey, getUserRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -213,9 +215,6 @@ export async function POST(request: Request) {
     }
     const isUsdtCnyRecharge = channel.code === "usdt_bep20" || channel.code === "usdt_trc20";
     const externalCashierFeeRate = expectedExternalCashierFeeRateForChannel(channel.code);
-    if (!isUsdtCnyRecharge && currency === "CNY" && isOnlineCnyOverLimit(body.amount)) {
-      return NextResponse.json({ error: ONLINE_PAYMENT_LIMIT_MESSAGE, code: "ONLINE_PAYMENT_LIMIT_EXCEEDED" }, { status: 400 });
-    }
     if (isUsdtCnyRecharge && channel.reviewMode !== "manual") {
       return NextResponse.json(
         { error: "USDT 链上账号充值仅支持人工/链上核验模式", code: "RECHARGE_REVIEW_MODE_INVALID" },
@@ -241,6 +240,50 @@ export async function POST(request: Request) {
     const serviceClient = getSupabaseServiceRoleClient();
     if (!serviceClient) {
       return paymentFailure(null, "service");
+    }
+
+    const trustProfile = await resolveUserPaymentTrustProfile(serviceClient, {
+      userId: context.user.id,
+      isGuest: isGuestAuthUser(context.user),
+      accountCreatedAt: context.user.created_at ?? null,
+    });
+    const effectiveSingleLimitCny = trustProfile.singleLimitCny;
+    const limitMessage = formatOnlinePaymentLimitMessage(effectiveSingleLimitCny, {
+      isNewAccountRestricted: trustProfile.newAccountRestricted,
+      tierLabel: trustProfile.tierLabel,
+    });
+
+    if (!isUsdtCnyRecharge && currency === "CNY" && trustProfile.blockFiatRecharge) {
+      return NextResponse.json(
+        {
+          error: "当前账号暂不支持微信/支付宝在线充值，请联系客服解除风控或切换 USDT 渠道充值",
+          code: "ACCOUNT_FIAT_RECHARGE_BLOCKED",
+          riskBlocked: true,
+          contactSupport: true,
+          isNewAccountRisk: trustProfile.newAccountRestricted,
+          limitCny: effectiveSingleLimitCny,
+          tierCode: trustProfile.tierCode,
+          tierLabel: trustProfile.tierLabel,
+          nextTierHint: trustProfile.nextTierHint,
+        },
+        { status: 403 }
+      );
+    }
+    if (!isUsdtCnyRecharge && currency === "CNY" && isOnlineCnyOverLimit(body.amount, effectiveSingleLimitCny)) {
+      return NextResponse.json(
+        {
+          error: limitMessage,
+          code: "ONLINE_PAYMENT_LIMIT_EXCEEDED",
+          riskBlocked: true,
+          contactSupport: true,
+          isNewAccountRisk: trustProfile.newAccountRestricted,
+          limitCny: effectiveSingleLimitCny,
+          tierCode: trustProfile.tierCode,
+          tierLabel: trustProfile.tierLabel,
+          nextTierHint: trustProfile.nextTierHint,
+        },
+        { status: 400 }
+      );
     }
     const rate = isUsdtCnyRecharge ? await loadCurrentRechargeDailyRate(serviceClient) : null;
     if (isUsdtCnyRecharge && (!requestedCnyAmount || !rate)) {
@@ -279,10 +322,20 @@ export async function POST(request: Request) {
         );
       }
       try {
-        assertLiuhaoyiPaymentAmount(summary.payableAmount);
+        assertLiuhaoyiPaymentAmount(summary.payableAmount, effectiveSingleLimitCny);
       } catch (amountError) {
         return NextResponse.json(
-          { error: getPaymentErrorMessage(amountError, ONLINE_PAYMENT_LIMIT_MESSAGE), code: "LIUHAOYI_AMOUNT_LIMIT_EXCEEDED" },
+          {
+            error: getPaymentErrorMessage(amountError, limitMessage),
+            code: "LIUHAOYI_AMOUNT_LIMIT_EXCEEDED",
+            riskBlocked: true,
+            contactSupport: true,
+            isNewAccountRisk: trustProfile.newAccountRestricted,
+            limitCny: effectiveSingleLimitCny,
+            tierCode: trustProfile.tierCode,
+            tierLabel: trustProfile.tierLabel,
+            nextTierHint: trustProfile.nextTierHint,
+          },
           { status: 400 }
         );
       }
@@ -292,12 +345,25 @@ export async function POST(request: Request) {
       ...channel,
       minimumAmount: channel.currency === "CNY" ? 0.01 : channel.minimumAmount,
       maximumAmount: channel.currency === "CNY"
-        ? maxApiPayableForChannel(channel.code)
+        ? maxApiPayableForChannel(channel.code, effectiveSingleLimitCny)
         : channel.maximumAmount,
     };
     if (summary && (!providerSupportsChannel(capability, channel.code, channel.currency)
       || !providerAmountWithinLimits(capability, effectiveChannel, summary.payableAmount))) {
-      return NextResponse.json({ error: ONLINE_PAYMENT_LIMIT_MESSAGE, code: "PROVIDER_AMOUNT_OR_CHANNEL_UNSUPPORTED" }, { status: 400 });
+      return NextResponse.json(
+        {
+          error: limitMessage,
+          code: "PROVIDER_AMOUNT_OR_CHANNEL_UNSUPPORTED",
+          riskBlocked: true,
+          contactSupport: true,
+          isNewAccountRisk: trustProfile.newAccountRestricted,
+          limitCny: effectiveSingleLimitCny,
+          tierCode: trustProfile.tierCode,
+          tierLabel: trustProfile.tierLabel,
+          nextTierHint: trustProfile.nextTierHint,
+        },
+        { status: 400 }
+      );
     }
     const amountRange = isUsdtCnyRecharge && theoreticalUsdtAmount
       ? classifyExactRange(theoreticalUsdtAmount, channel.minimumAmount, 0)
@@ -314,7 +380,20 @@ export async function POST(request: Request) {
       );
     }
     if (amountRange === "above_maximum") {
-      return NextResponse.json({ error: ONLINE_PAYMENT_LIMIT_MESSAGE, code: "ONLINE_PAYMENT_LIMIT_EXCEEDED" }, { status: 400 });
+      return NextResponse.json(
+        {
+          error: limitMessage,
+          code: "ONLINE_PAYMENT_LIMIT_EXCEEDED",
+          riskBlocked: true,
+          contactSupport: true,
+          isNewAccountRisk: trustProfile.newAccountRestricted,
+          limitCny: effectiveSingleLimitCny,
+          tierCode: trustProfile.tierCode,
+          tierLabel: trustProfile.tierLabel,
+          nextTierHint: trustProfile.nextTierHint,
+        },
+        { status: 400 }
+      );
     }
 
     failureOperation = "risk";
@@ -327,12 +406,16 @@ export async function POST(request: Request) {
       userId: context.user.id,
       businessId: clientRequestId,
       requestId: clientRequestId,
+      accountCreatedAt: context.user.created_at ?? null,
       orderAmount: Number(grossRechargeEstimate?.cashierTotalEstimate ?? summary?.payableAmount ?? rawAmount),
       currency: isUsdtCnyRecharge ? "CNY" : channel.currency,
       paymentChannel: channel.code,
+      trustProfile,
       riskContext: {
         provider: channel.provider,
         payable_amount: isUsdtCnyRecharge ? theoreticalUsdtAmount : summary?.payableAmount,
+        trust_tier: trustProfile.tierCode,
+        trust_single_limit: trustProfile.singleLimitCny,
       },
     });
 
@@ -341,6 +424,7 @@ export async function POST(request: Request) {
         {
           error: riskResponseMessage(risk),
           code: "RECHARGE_RISK_BLOCKED",
+          ...buildRiskBlockPayload(risk, trustProfile),
           risk: {
             level: risk.risk_level,
             score: risk.risk_score,
@@ -466,6 +550,7 @@ export async function POST(request: Request) {
         userId: context.user.id,
         clientIp: getPaymentClientIp(request),
         clientDevice: derivePaymentClientDevice(request.headers.get("user-agent")),
+        singleLimitCny: effectiveSingleLimitCny,
       });
       return NextResponse.json({ rechargeNo, ...result }, { status: 201 });
     } catch (providerError) {

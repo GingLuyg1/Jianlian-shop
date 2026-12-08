@@ -1,0 +1,2815 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jianlian Shop · API 接码全流程本地交互版（选购 / 下单 / 支付成功 / 订单查询 / 批量工具）</title>
+  <style>
+    :root {
+      --bg: #faf4ec;
+      --bg-soft: #fffaf4;
+      --card: rgba(255, 255, 255, 0.9);
+      --card-solid: #ffffff;
+      --border: #ecdccb;
+      --border-soft: #f3e8dc;
+      --text: #1c1917;
+      --muted: #786a5e;
+      --primary: #df7334;
+      --primary-strong: #ea580c;
+      --primary-soft: #fff2e6;
+      --primary-ring: rgba(234, 88, 12, 0.16);
+      --emerald: #059669;
+      --emerald-soft: #ecfdf5;
+      --blue: #2563eb;
+      --blue-soft: #eff6ff;
+      --amber: #d97706;
+      --amber-soft: #fffbeb;
+      --red: #dc2626;
+      --red-soft: #fef2f2;
+      --shadow-sm: 0 4px 16px -8px rgba(92, 52, 22, 0.12);
+      --shadow-md: 0 14px 32px -16px rgba(92, 52, 22, 0.18);
+      --radius: 18px;
+      --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+      --mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: var(--font);
+      color: var(--text);
+      background:
+        radial-gradient(circle at 12% 10%, rgba(255, 214, 173, 0.35), transparent 38%),
+        radial-gradient(circle at 88% 15%, rgba(255, 227, 194, 0.42), transparent 42%),
+        var(--bg);
+      min-height: 100vh;
+    }
+
+    /* ===== Top Flow & Variant Bar ===== */
+    .proto-bar {
+      position: sticky;
+      top: 0;
+      z-index: 95;
+      background: rgba(24, 20, 17, 0.95);
+      backdrop-filter: blur(14px);
+      color: #fff;
+      padding: 9px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .proto-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .proto-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .proto-badge {
+      background: linear-gradient(135deg, #df7334, #ea580c);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 4px 10px;
+      border-radius: 999px;
+      letter-spacing: 0.3px;
+      white-space: nowrap;
+    }
+    .page-tab, .variant-tab {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      color: #e7ddd4;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      font-family: var(--font);
+      white-space: nowrap;
+    }
+    .page-tab:hover, .variant-tab:hover { background: rgba(255, 255, 255, 0.15); color: #fff; }
+    .page-tab.active {
+      background: linear-gradient(135deg, #df7334, #ea580c);
+      border-color: transparent;
+      color: #fff;
+      box-shadow: 0 4px 14px rgba(234, 88, 12, 0.42);
+    }
+    .variant-tab {
+      font-size: 11.5px;
+      padding: 4px 10px;
+      border-radius: 8px;
+    }
+    .variant-tab.active {
+      background: #fff2e6;
+      color: #c2410c;
+      border-color: #fdba74;
+      font-weight: 800;
+    }
+    .reset-demo-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: transparent;
+      color: #cbbdb1;
+      font-size: 11.5px;
+      padding: 5px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-family: var(--font);
+    }
+    .reset-demo-btn:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+
+    /* ===== Shell ===== */
+    .shell {
+      display: grid;
+      grid-template-columns: 230px minmax(0, 1fr);
+      gap: 18px;
+      max-width: 1540px;
+      margin: 0 auto;
+      padding: 16px 20px 36px;
+      min-height: calc(100vh - 90px);
+    }
+    @media (max-width: 1040px) {
+      .shell { grid-template-columns: 1fr; padding: 12px; }
+      .sidebar { display: none !important; }
+    }
+
+    .sidebar {
+      background: rgba(255, 252, 248, 0.86);
+      backdrop-filter: blur(18px);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 16px 12px;
+      display: flex;
+      flex-direction: column;
+      height: calc(100vh - 115px);
+      position: sticky;
+      top: 100px;
+      box-shadow: var(--shadow-sm);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 4px 10px 14px;
+      border-bottom: 1px solid var(--border-soft);
+      margin-bottom: 8px;
+    }
+    .brand-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, #df7334, #ea580c);
+      color: #fff;
+      font-weight: 800;
+      display: grid;
+      place-items: center;
+      font-size: 16px;
+      box-shadow: 0 6px 14px rgba(234, 88, 12, 0.25);
+    }
+    .brand-name { font-size: 20px; font-weight: 800; letter-spacing: -0.4px; }
+    .nav-group-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: #a68b76;
+      padding: 9px 12px 5px;
+      letter-spacing: 0.5px;
+    }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8.5px 12px;
+      border-radius: 12px;
+      font-size: 13.5px;
+      font-weight: 500;
+      color: #5b4d42;
+      margin-bottom: 2px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .nav-item:hover { background: rgba(234, 88, 12, 0.07); color: var(--text); }
+    .nav-item.active {
+      background: linear-gradient(135deg, #fff1e4, #fff8f1);
+      color: #c2410c;
+      font-weight: 700;
+      box-shadow: inset 0 0 0 1px rgba(234, 88, 12, 0.24), 0 4px 12px rgba(234, 88, 12, 0.08);
+    }
+    .nav-new-tag {
+      margin-left: auto;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: #ea580c;
+      color: #fff;
+    }
+    .nav-count-tag {
+      margin-left: auto;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: #f3e8dc;
+      color: #9a3412;
+    }
+    .sidebar-footer {
+      margin-top: auto;
+      padding-top: 12px;
+      border-top: 1px solid var(--border-soft);
+    }
+    .contact-btn {
+      width: 100%;
+      border: 0;
+      border-radius: 12px;
+      padding: 10px 14px;
+      background: linear-gradient(135deg, #df7334, #ea580c);
+      color: #fff;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+    }
+
+    /* ===== Main ===== */
+    .main { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+    .topbar {
+      background: rgba(255, 252, 248, 0.86);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      box-shadow: var(--shadow-sm);
+    }
+    .topbar-notice { font-size: 12.5px; color: #6b5848; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .topbar-pill {
+      background: var(--primary-soft);
+      color: var(--primary-strong);
+      border: 1px solid #fbd4b4;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+    .topbar-right { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: #5b4d42; }
+    .balance-chip {
+      background: #fff;
+      border: 1px solid var(--border);
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-weight: 700;
+      color: var(--primary-strong);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .version-meta {
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.94), rgba(255, 246, 236, 0.94));
+      border: 1px dashed #e6b892;
+      border-radius: 14px;
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 12.5px;
+      color: #6b4e38;
+    }
+    .version-meta strong { color: #9a3412; }
+
+    /* ===== Shared Primitives ===== */
+    .glass-card {
+      background: var(--card);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-sm);
+    }
+    .btn {
+      appearance: none;
+      border: 1px solid transparent;
+      border-radius: 11px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      font-family: var(--font);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary {
+      background: linear-gradient(135deg, #df7334, #ea580c);
+      color: #fff;
+      box-shadow: 0 6px 16px -6px rgba(234, 88, 12, 0.45);
+    }
+    .btn-primary:hover:not(:disabled) { filter: brightness(1.06); transform: translateY(-1px); }
+    .btn-emerald {
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #fff;
+      box-shadow: 0 6px 16px -6px rgba(5, 150, 105, 0.45);
+    }
+    .btn-emerald:hover:not(:disabled) { filter: brightness(1.06); }
+    .btn-soft { background: var(--primary-soft); color: #c2410c; border-color: #fbd4b4; }
+    .btn-soft:hover:not(:disabled) { background: #ffe5cc; }
+    .btn-outline { background: #fff; color: #44372e; border-color: var(--border); }
+    .btn-outline:hover:not(:disabled) { border-color: var(--primary); color: var(--primary-strong); }
+    .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 9px; }
+
+    .input {
+      width: 100%;
+      border: 1px solid var(--border);
+      background: #fffdf9;
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 13.5px;
+      color: var(--text);
+      outline: none;
+      font-family: var(--font);
+      transition: all 0.15s ease;
+    }
+    .input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ring); background: #fff; }
+
+    .pill {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: #5b4d42;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+      font-family: var(--font);
+      white-space: nowrap;
+    }
+    .pill:hover { border-color: var(--primary); color: var(--primary-strong); }
+    .pill.active {
+      background: linear-gradient(135deg, #df7334, #ea580c);
+      color: #fff;
+      border-color: transparent;
+      box-shadow: 0 4px 12px -4px rgba(234, 88, 12, 0.45);
+    }
+
+    .svc-avatar {
+      width: 40px; height: 40px; border-radius: 12px;
+      display: grid; place-items: center;
+      font-weight: 800; font-size: 14px; color: #fff;
+      flex-shrink: 0; letter-spacing: -0.3px;
+    }
+    .svc-avatar-sm { width: 32px; height: 32px; border-radius: 9px; font-size: 12px; }
+
+    .tag {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 11px; font-weight: 600;
+      padding: 2px 8px; border-radius: 999px;
+      background: #f5efe8; color: #6b5848; white-space: nowrap;
+    }
+    .tag-green { background: var(--emerald-soft); color: var(--emerald); }
+    .tag-orange { background: var(--primary-soft); color: #c2410c; }
+    .tag-blue { background: var(--blue-soft); color: var(--blue); }
+    .tag-amber { background: var(--amber-soft); color: var(--amber); }
+
+    .price { font-size: 17px; font-weight: 800; color: var(--primary-strong); font-variant-numeric: tabular-nums; }
+    .price small { font-size: 11px; font-weight: 600; color: var(--muted); }
+
+    .code-box {
+      background: #1d1917;
+      color: #fde68a;
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.65;
+      overflow-x: auto;
+      white-space: pre;
+    }
+    .code-box .c-email { color: #93c5fd; }
+    .code-box .c-sep { color: #fb923c; font-weight: 700; }
+    .code-box .c-url { color: #6ee7b7; }
+    .code-box .c-otp { color: #fde047; font-weight: 800; }
+
+    .stepper {
+      display: inline-flex; align-items: center;
+      border: 1px solid var(--border); border-radius: 10px;
+      background: #fff; overflow: hidden;
+    }
+    .stepper button {
+      border: 0; background: transparent;
+      width: 28px; height: 28px; cursor: pointer;
+      font-weight: 700; color: #5b4d42;
+    }
+    .stepper button:hover { background: var(--primary-soft); color: var(--primary-strong); }
+    .stepper input {
+      width: 46px; border: 0; text-align: center;
+      font-weight: 700; font-size: 13px; outline: none; font-family: var(--font);
+    }
+
+    /* ===== Storefront V1–V6 Styles ===== */
+    .v1-hero {
+      padding: 20px 22px;
+      background: radial-gradient(ellipse at top right, rgba(255, 207, 158, 0.45), transparent 55%), linear-gradient(135deg, #ffffff, #fff7ee);
+      display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 18px; align-items: center;
+    }
+    @media (max-width: 900px) { .v1-hero { grid-template-columns: 1fr; } }
+    .v1-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(255px, 1fr)); gap: 12px; }
+    .v1-card {
+      background: #fff; border: 1px solid var(--border); border-radius: 16px;
+      padding: 15px; display: flex; flex-direction: column; gap: 10px; transition: all 0.18s ease;
+    }
+    .v1-card:hover { transform: translateY(-2px); border-color: #e49763; box-shadow: var(--shadow-md); }
+
+    .v2-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(340px, 0.95fr); gap: 14px; align-items: start; }
+    @media (max-width: 980px) { .v2-layout { grid-template-columns: 1fr; } }
+    .v2-list { max-height: 600px; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+    .v2-row {
+      display: flex; align-items: center; gap: 12px; padding: 11px 12px;
+      border-radius: 13px; border: 1px solid transparent; background: #fff; cursor: pointer; transition: all 0.14s ease;
+    }
+    .v2-row:hover { border-color: #f0c4a0; background: #fffbf6; }
+    .v2-row.selected { border-color: var(--primary); background: linear-gradient(135deg, #fff5eb, #fffaf4); box-shadow: 0 4px 14px -6px rgba(234, 88, 12, 0.25); }
+    .v2-workbench { position: sticky; top: 100px; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+    .qty-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+
+    .v3-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    @media (max-width: 820px) { .v3-kpis { grid-template-columns: repeat(2, 1fr); } }
+    .v3-kpi { background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; }
+    .v3-kpi-label { font-size: 11.5px; color: var(--muted); }
+    .v3-kpi-val { font-size: 19px; font-weight: 800; margin-top: 4px; color: var(--text); }
+    .table-wrap { overflow-x: auto; }
+    .data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .data-table th {
+      text-align: left; padding: 10px 13px; font-size: 11.5px; color: var(--muted);
+      background: #fdf8f2; border-bottom: 1px solid var(--border); white-space: nowrap;
+    }
+    .data-table td { padding: 10px 13px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; }
+    .data-table tr:hover td { background: #fffaf4; }
+    .v3-sticky-cart {
+      position: sticky; bottom: 12px; background: rgba(28, 25, 23, 0.95); color: #fff;
+      border-radius: 16px; padding: 12px 18px; display: flex; align-items: center;
+      justify-content: space-between; gap: 12px; flex-wrap: wrap; box-shadow: 0 18px 36px -12px rgba(0, 0, 0, 0.45);
+    }
+
+    .v4-spotlight { padding: 26px 24px; text-align: center; background: radial-gradient(circle at 50% 0%, rgba(255, 195, 138, 0.42), transparent 65%), #fff; }
+    .v4-search-box {
+      max-width: 640px; margin: 14px auto 0; display: flex; gap: 8px; background: #fff;
+      border: 2px solid #e7b992; border-radius: 16px; padding: 6px; box-shadow: 0 14px 30px -16px rgba(234, 88, 12, 0.35);
+    }
+    .v4-search-box input { flex: 1; border: 0; outline: none; font-size: 15px; padding: 8px 12px; background: transparent; font-family: var(--font); }
+    .v4-hot-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    @media (max-width: 900px) { .v4-hot-grid { grid-template-columns: repeat(2, 1fr); } }
+    .v4-chip-wall { display: flex; flex-wrap: wrap; gap: 8px; }
+    .v4-chip {
+      display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px;
+      border-radius: 12px; background: #fff; border: 1px solid var(--border); cursor: pointer; transition: all 0.14s ease;
+    }
+    .v4-chip:hover { border-color: var(--primary); transform: translateY(-1px); box-shadow: var(--shadow-sm); }
+
+    .v5-segment { display: inline-flex; background: #f3e8dc; padding: 4px; border-radius: 14px; gap: 4px; }
+    .v5-seg-btn {
+      border: 0; background: transparent; padding: 9px 18px; border-radius: 11px;
+      font-size: 13.5px; font-weight: 700; color: #6b5848; cursor: pointer; font-family: var(--font); transition: all 0.15s ease;
+    }
+    .v5-seg-btn.active { background: #fff; color: var(--primary-strong); box-shadow: 0 4px 12px rgba(92, 52, 22, 0.12); }
+
+    .v6-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+    @media (max-width: 800px) { .v6-steps { grid-template-columns: 1fr; } }
+    .v6-step { background: rgba(255, 255, 255, 0.85); border: 1px solid #f0dcc8; border-radius: 14px; padding: 11px 13px; display: flex; align-items: flex-start; gap: 10px; }
+    .v6-step-num { width: 24px; height: 24px; border-radius: 8px; background: var(--primary-soft); color: var(--primary-strong); font-weight: 800; font-size: 12px; display: grid; place-items: center; flex-shrink: 0; }
+    .v6-body { display: grid; grid-template-columns: minmax(0, 1.75fr) 330px; gap: 14px; align-items: start; }
+    @media (max-width: 1060px) { .v6-body { grid-template-columns: 1fr; } }
+    .v6-two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    @media (max-width: 720px) { .v6-two-col { grid-template-columns: 1fr; } }
+    .v6-strip {
+      background: #fff; border: 1px solid var(--border); border-radius: 14px;
+      padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; transition: all 0.15s ease;
+    }
+    .v6-strip:hover { border-color: var(--primary); box-shadow: var(--shadow-sm); }
+
+    /* ===== Checkout Page ===== */
+    .checkout-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(350px, 0.95fr);
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 980px) { .checkout-grid { grid-template-columns: 1fr; } }
+    .pay-method-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .pay-option {
+      border: 1.5px solid var(--border);
+      background: #fff;
+      border-radius: 13px;
+      padding: 10px 12px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      transition: all 0.15s ease;
+    }
+    .pay-option:hover { border-color: #e49763; }
+    .pay-option.active {
+      border-color: var(--primary-strong);
+      background: linear-gradient(135deg, #fff5eb, #fffaf4);
+      box-shadow: 0 4px 12px -4px rgba(234, 88, 12, 0.25);
+    }
+
+    /* ===== Success & Live Delivery Page ===== */
+    .success-hero {
+      padding: 22px 24px;
+      background:
+        radial-gradient(ellipse at top right, rgba(16, 185, 129, 0.16), transparent 55%),
+        linear-gradient(135deg, #ffffff 0%, #f4fdf8 55%, #fff8ef 100%);
+      border: 1px solid #a7f3d0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .success-icon {
+      width: 52px; height: 52px; border-radius: 16px;
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #fff; font-size: 26px; font-weight: 800;
+      display: grid; place-items: center;
+      box-shadow: 0 10px 24px -8px rgba(5, 150, 105, 0.55);
+      flex-shrink: 0;
+    }
+    .otp-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0;
+      padding: 4px 11px; border-radius: 9px;
+      font-weight: 800; font-size: 14px; font-family: var(--mono);
+      cursor: pointer; transition: all 0.14s ease;
+    }
+    .otp-pill:hover { background: #d1fae5; transform: scale(1.03); }
+    .mono-copy {
+      font-family: var(--mono); font-size: 12.5px; cursor: pointer;
+      padding: 2px 6px; border-radius: 6px; transition: background 0.14s ease;
+    }
+    .mono-copy:hover { background: #fff2e6; color: #c2410c; }
+
+    /* ===== Order Query Layouts (Q1 / Q2 / Q3) ===== */
+    .q1-split {
+      display: grid;
+      grid-template-columns: 330px minmax(0, 1fr);
+      gap: 14px;
+      align-items: start;
+    }
+    @media (max-width: 1020px) { .q1-split { grid-template-columns: 1fr; } }
+    .q1-order-card {
+      background: #fff;
+      border: 1.5px solid var(--border);
+      border-radius: 15px;
+      padding: 13px 14px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .q1-order-card:hover { border-color: #e49763; }
+    .q1-order-card.active {
+      border-color: var(--primary-strong);
+      background: linear-gradient(135deg, #fff5eb, #fffdf9);
+      box-shadow: 0 8px 20px -10px rgba(234, 88, 12, 0.35);
+    }
+    .progress-track {
+      height: 6px; border-radius: 999px; background: #f3e8dc; overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%; border-radius: 999px;
+      background: linear-gradient(90deg, #10b981, #059669);
+      transition: width 0.25s ease;
+    }
+
+    /* Provisioning Overlay */
+    .overlay {
+      position: fixed; inset: 0; z-index: 150;
+      background: rgba(20, 14, 10, 0.58); backdrop-filter: blur(8px);
+      display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .overlay.open { display: flex; }
+    .overlay-box {
+      width: 100%; max-width: 440px; background: #fffdf9;
+      border: 1px solid var(--border); border-radius: 22px;
+      padding: 26px 24px; text-align: center;
+      box-shadow: 0 28px 60px -18px rgba(0, 0, 0, 0.4);
+    }
+    .spinner {
+      width: 44px; height: 44px; margin: 0 auto 14px;
+      border-radius: 50%; border: 4px solid #fde3cc; border-top-color: #ea580c;
+      animation: spin 0.75s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .toast {
+      position: fixed; bottom: 24px; right: 24px; z-index: 220;
+      background: #1c1917; color: #fff; padding: 10px 16px; border-radius: 12px;
+      font-size: 13px; font-weight: 600; box-shadow: 0 14px 30px rgba(0, 0, 0, 0.28);
+      opacity: 0; transform: translateY(10px); pointer-events: none; transition: all 0.2s ease;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+  </style>
+</head>
+<body>
+
+  <!-- Top Interactive Flow + Variant Switcher -->
+  <div class="proto-bar">
+    <div class="proto-row">
+      <div class="proto-group">
+        <span class="proto-badge">Jianlian API 接码 · 完整真实交互版</span>
+        <button class="page-tab active" data-page="catalog">1. API 接码选购</button>
+        <button class="page-tab" data-page="checkout">2. 下单结算页</button>
+        <button class="page-tab" data-page="success">3. 支付成功 & 实时出码</button>
+        <button class="page-tab" data-page="orders">4. API 接码订单查询（3版）</button>
+        <button class="page-tab" data-page="tool">5. 实用工具 · 批量接码</button>
+      </div>
+      <button class="reset-demo-btn" id="resetDemoBtn">↺ 重置演示订单</button>
+    </div>
+
+    <!-- Contextual Sub-bar: V1–V6 for Catalog, Q1–Q3 for Orders -->
+    <div class="proto-row" id="subVariantBar"></div>
+  </div>
+
+  <!-- Jianlian Storefront Shell -->
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon">J</div>
+        <div class="brand-name">Jianlian</div>
+      </div>
+
+      <div class="nav-item" data-nav-toast="演示中：当前聚焦 API 接码全流程">🏠 首页</div>
+
+      <div class="nav-group-title">资源中心</div>
+      <div class="nav-item" data-nav-toast="演示中：请浏览「API 接码」全流程">▦ 全部商品</div>
+      <div class="nav-item" data-nav-toast="已有分类：国际 SIM 卡">💳 国际 SIM 卡</div>
+      <div class="nav-item" data-nav-toast="已有分类：数字 / 社媒账号">🔑 数字 / 社媒账号</div>
+      <div class="nav-item" data-nav-toast="已有分类：AI 会员充值">✨ AI 会员充值</div>
+      <div class="nav-item" data-nav-toast="已有分类：礼品卡 / 充值卡">🎁 礼品卡 / 充值卡</div>
+      <div class="nav-item active" id="navCatalog" data-page="catalog">⚡ API 接码 <span class="nav-new-tag">NEW</span></div>
+      <div class="nav-item" data-nav-toast="已有分类：其他服务（API 接码位于其上方）">📦 其他服务</div>
+
+      <div class="nav-group-title">帮助中心</div>
+      <div class="nav-item" data-nav-toast="已有模块：使用教程">📖 使用教程</div>
+      <div class="nav-item" data-nav-toast="已有模块：工单中心">🎧 工单中心</div>
+      <div class="nav-item" id="navTool" data-page="tool">🔧 实用工具 <span class="nav-count-tag">批量接码</span></div>
+
+      <div class="nav-group-title">我的</div>
+      <div class="nav-item" data-nav-toast="已有模块：账号充值">💰 账号充值</div>
+      <div class="nav-item" id="navOrders" data-page="orders">📋 API 接码订单 <span class="nav-count-tag" id="sidebarOrderCount">3</span></div>
+      <div class="nav-item" data-nav-toast="已有模块：推广中心">🔗 推广中心</div>
+
+      <div class="sidebar-footer">
+        <button class="contact-btn" data-nav-toast="已连接官网「联系我们」窗口">🎧 联系我们</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="topbar">
+        <div class="topbar-notice">
+          <span class="topbar-pill">API 接码全链路</span>
+          <span>全系原生 Gmail · 支付秒发 <code style="font-family:var(--mono);color:#c2410c;font-weight:700;">邮箱----API链接</code> · 支付页与订单查询页均可直接批量轮询取码</span>
+        </div>
+        <div class="topbar-right">
+          <span class="balance-chip" id="topbarBalance">余额 ¥128.50</span>
+          <span>demo@jianlian.shop</span>
+        </div>
+      </div>
+
+      <div class="version-meta" id="pageMetaBanner"></div>
+      <div id="stage"></div>
+    </main>
+  </div>
+
+  <!-- Realistic Payment & Concurrent API Allocation Overlay -->
+  <div class="overlay" id="payOverlay">
+    <div class="overlay-box">
+      <div class="spinner"></div>
+      <h3 style="margin:0 0 6px;font-size:18px;" id="payOverlayTitle">正在确认支付并并发分配 Gmail...</h3>
+      <p style="margin:0 0 14px;font-size:13px;color:var(--muted);" id="payOverlayDesc">调用安全网关为您的订单生成独立接码 API 链接</p>
+      <div class="progress-track" style="height:8px;">
+        <div class="progress-fill" id="payOverlayFill" style="width:15%;background:linear-gradient(90deg,#df7334,#ea580c);"></div>
+      </div>
+      <div style="margin-top:8px;font-size:12px;color:#9a3412;font-weight:700;" id="payOverlayCount">进度 0 / 0</div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // ===== 1. Real 5mail.io Gmail API Catalog =====
+    const SERVICES = [
+      { id: "chatgpt", code: "GMAIL_CHATGPT", name: "ChatGPT / OpenAI", cat: "ai", hot: true, price: 0.38, stock: "充足", badge: "热门", color: "#10a37f", abbr: "GPT", desc: "支持 OpenAI / ChatGPT 注册与登录邮箱验证码" },
+      { id: "claude", code: "GMAIL_CLAUDE", name: "Claude (Anthropic)", cat: "ai", hot: true, price: 0.38, stock: "充足", badge: "热门", color: "#d97706", abbr: "CL", desc: "Anthropic Claude 账号验证专用原生 Gmail" },
+      { id: "cursor", code: "GMAIL_CURSOR", name: "Cursor AI IDE", cat: "ai", hot: true, price: 0.38, stock: "充足", badge: "开发者", color: "#1f2937", abbr: "CU", desc: "Cursor 编程助手邮箱验证码极速直收" },
+      { id: "perplexity", code: "GMAIL_PERPLEXITY", name: "Perplexity AI", cat: "ai", hot: false, price: 0.38, stock: "充足", badge: "AI", color: "#0891b2", abbr: "PX", desc: "Perplexity 账号注册/登录验证" },
+      { id: "grok", code: "GMAIL_GROK", name: "Grok / xAI", cat: "ai", hot: false, price: 0.38, stock: "充足", badge: "AI", color: "#111827", abbr: "GK", desc: "xAI / Grok 专用验证码收信" },
+      { id: "openrouter", code: "GMAIL_OPENROUTER", name: "OpenRouter", cat: "ai", hot: false, price: 0.38, stock: "充足", badge: "API", color: "#6366f1", abbr: "OR", desc: "OpenRouter 开发者账号验证" },
+      { id: "manus", code: "GMAIL_MANUS", name: "Manus.im", cat: "ai", hot: false, price: 0.38, stock: "充足", badge: "AI", color: "#4f46e5", abbr: "MN", desc: "Manus AI 平台邮箱验证码" },
+      { id: "windsurf", code: "GMAIL_WINDSURF", name: "Devin / Windsurf", cat: "ai", hot: false, price: 0.38, stock: "充足", badge: "开发者", color: "#0d9488", abbr: "WS", desc: "Windsurf / Devin AI 接码" },
+      { id: "apple", code: "GMAIL_APPLE", name: "Apple ID", cat: "social", hot: true, price: 0.55, stock: "充足", badge: "高成功率", color: "#334155", abbr: "AP", desc: "美区/外区 Apple ID 注册与安全验证" },
+      { id: "telegram", code: "GMAIL_TELEGRAM", name: "Telegram", cat: "social", hot: true, price: 0.25, stock: "充足", badge: "超低价", color: "#0284c7", abbr: "TG", desc: "Telegram 登录邮箱验证码（最低价档位）" },
+      { id: "x", code: "GMAIL_X", name: "X (Twitter)", cat: "social", hot: true, price: 0.38, stock: "充足", badge: "热门", color: "#0f172a", abbr: "X", desc: "X / Twitter 注册与风控邮箱验证" },
+      { id: "tiktok", code: "GMAIL_TIKTOK", name: "TikTok", cat: "social", hot: true, price: 0.38, stock: "充足", badge: "跨境", color: "#e11d48", abbr: "TT", desc: "TikTok 国际版养号/注册接码" },
+      { id: "instagram", code: "GMAIL_IG", name: "Instagram", cat: "social", hot: false, price: 0.45, stock: "充足", badge: "社媒", color: "#db2777", abbr: "IG", desc: "Instagram 注册及二次安全码" },
+      { id: "facebook", code: "GMAIL_FB", name: "Facebook", cat: "social", hot: false, price: 0.45, stock: "充足", badge: "社媒", color: "#1d4ed8", abbr: "FB", desc: "Facebook 广告号/个人号验证" },
+      { id: "discord", code: "GMAIL_DISCORD", name: "Discord", cat: "social", hot: false, price: 0.38, stock: "充足", badge: "社区", color: "#5865f2", abbr: "DC", desc: "Discord 邮箱验证" },
+      { id: "reddit", code: "GMAIL_REDDIT", name: "Reddit", cat: "social", hot: false, price: 0.38, stock: "充足", badge: "社区", color: "#ea580c", abbr: "RD", desc: "Reddit 账号注册验证" },
+      { id: "amazon", code: "GMAIL_AMAZON", name: "Amazon 亚马逊", cat: "commerce", hot: true, price: 0.38, stock: "充足", badge: "电商", color: "#d97706", abbr: "AZ", desc: "Amazon 买家号/卖家号验证" },
+      { id: "aws", code: "GMAIL_AWS", name: "AWS 云服务", cat: "dev", hot: false, price: 0.38, stock: "充足", badge: "云厂商", color: "#b45309", abbr: "AWS", desc: "Amazon Web Services 注册验证" },
+      { id: "github", code: "GMAIL_GITHUB", name: "GitHub", cat: "dev", hot: false, price: 0.38, stock: "充足", badge: "开发者", color: "#27272a", abbr: "GH", desc: "GitHub 开发者账号验证" },
+      { id: "vercel", code: "GMAIL_VERCEL", name: "Vercel", cat: "dev", hot: false, price: 0.38, stock: "充足", badge: "开发者", color: "#18181b", abbr: "VC", desc: "Vercel 部署平台登录验证" },
+      { id: "paypal", code: "GMAIL_PAYPAL", name: "PayPal", cat: "commerce", hot: false, price: 0.38, stock: "充足", badge: "支付", color: "#1e40af", abbr: "PP", desc: "PayPal 邮箱确认码" },
+      { id: "netflix", code: "GMAIL_NETFLIX", name: "Netflix", cat: "commerce", hot: false, price: 0.38, stock: "充足", badge: "流媒体", color: "#dc2626", abbr: "NF", desc: "Netflix 账号与登录码" },
+      { id: "bybit", code: "GMAIL_BYBIT", name: "Bybit", cat: "commerce", hot: false, price: 0.38, stock: "充足", badge: "交易所", color: "#ca8a04", abbr: "BB", desc: "Bybit 邮箱安全验证" },
+      { id: "vinted", code: "g_api_vinted", name: "Vinted (接码+登录API)", cat: "commerce", hot: false, price: 1.28, stock: "充足", badge: "进阶", color: "#0f766e", abbr: "VT", desc: "Vinted 专用 Gmail + 接码与登录双 API" },
+      { id: "anymail", code: "g_api_mail", name: "AnyMail 通用任何邮件", cat: "universal", hot: true, price: 1.05, stock: "充足", badge: "万能通用", color: "#ea580c", abbr: "ALL", desc: "未列入专项列表的小众站点/任意邮件均可收码" },
+      { id: "gmail_login", code: "g_account_login", name: "Gmail 成品号 + 自动登录", cat: "universal", hot: false, price: 1.28, stock: "188", badge: "含账密", color: "#dc2626", abbr: "GM+", desc: "含邮箱、密码、辅助邮箱及 API，发货格式：邮箱----密码----API" },
+    ];
+
+    const CATEGORIES = [
+      { id: "all", label: "全部项目 (136)" },
+      { id: "ai", label: "✨ AI 人工智能" },
+      { id: "social", label: "📱 社媒 / 账号" },
+      { id: "commerce", label: "🛒 电商 / 支付 / 流媒体" },
+      { id: "dev", label: "💻 云服务 / 开发" },
+      { id: "universal", label: "🌐 万能通用 / 成品号" },
+    ];
+
+    const PAYMENT_METHODS = [
+      { id: "balance", name: "账户余额支付", badge: "0 手续费", feeRate: 0, sub: "余额充足 · 极速免跳转" },
+      { id: "alipay", name: "支付宝", badge: "3% 通道费", feeRate: 0.03, sub: "扫码/跳转即时到账" },
+      { id: "wechat", name: "微信支付", badge: "4.5% 通道费", feeRate: 0.045, sub: "微信扫码快捷支付" },
+      { id: "usdt", name: "USDT (BEP20 / TRC20)", badge: "0 手续费", feeRate: 0, sub: "链上自动核销秒发" },
+    ];
+
+    const CATALOG_DESCRIPTIONS = {
+      0: "<strong>✨ 融合定稿版（V2 分屏选购 + Q1 订单工作台双 Tab 一体）</strong>：右上角一键在「1. 选购 API 邮箱」与「2. 批量接码工作台（专属订单实时取码）」间无缝切换，完全贴合你的拼图布局。",
+      1: "<strong>V1 卡片墙目录风</strong>：无二级侧栏，3~4 列服务卡片网格；点任意「立即取号 / 批采×10」直接进入真实下单页。",
+      2: "<strong>V2 分屏极速下单台</strong>：左 60% 选平台 + 右 40% 数量与格式预览；点「去结算下单」无缝进入真实下单与支付出码。",
+      3: "<strong>V3 工作室批采表格</strong>：支持多平台勾选与批量改数量，点底部黑金「一键合并批采」一次性带入下单页合并出号。",
+      4: "<strong>V4 聚光灯搜索 + 标签矩阵</strong>：居中大搜框 + TOP 8 热门卡 + 全量紧凑快选墙，点任意项目直达下单页。",
+      5: "<strong>V5 买号 + 批量接码一体化</strong>：同页 Tab 切换买号与批量取码，选购后可走完整下单流程。",
+      6: "<strong>V6 暖玉 Bento + 右侧指南</strong>：与简联首页视觉统一，三步指引 + 双列紧凑条 + 右侧发货格式样例。",
+    };
+
+    const ORDER_QUERY_DESCRIPTIONS = {
+      1: "<strong>订单查询 Q1 · 主从分栏工作台（推荐）</strong>：左侧订单卡片列表（含实时出码进度条），右侧常驻邮箱接码明细表，直接一键并发轮询、复制、导出，零跳转最高效。",
+      2: "<strong>订单查询 Q2 · 可展开订单卡片流</strong>：按订单聚合展示，点击展开即可查看多行 <code>邮箱----API</code> 并直接在订单内取码，兼顾桌面端与移动端阅读习惯。",
+      3: "<strong>订单查询 Q3 · 工作室全量邮箱总表</strong>：打破单笔订单边界，将名下所有待出码/已出码邮箱平铺聚合，支持跨订单按平台/状态筛选、勾选批量轮询与统一导出。",
+    };
+
+    const STORAGE_KEY = "jianlian_api_otp_demo_v2";
+    const FIRST_NAMES = ["alex", "mira", "david", "sophia", "kevin", "elena", "lucas", "chloe", "ethan", "nora", "oliver", "iris", "mason", "aria", "leo", "zoe"];
+    const LAST_NAMES = ["chen", "lin", "wu", "li", "zhou", "wang", "yang", "zhao", "sun", "park", "kim", "ross", "clark", "ward", "bell", "reed"];
+
+    function randHex(len) {
+      let s = "";
+      const chars = "0123456789abcdef";
+      for (let i = 0; i < len; i++) s += chars[Math.floor(Math.random() * chars.length)];
+      return s;
+    }
+
+    function genMailbox(svc, idx, forceDone = false) {
+      const fn = FIRST_NAMES[(idx * 3 + Math.floor(Math.random() * 7)) % FIRST_NAMES.length];
+      const ln = LAST_NAMES[(idx * 5 + Math.floor(Math.random() * 9)) % LAST_NAMES.length];
+      const num = 1000 + Math.floor(Math.random() * 8999);
+      const token = "k_" + randHex(10);
+      const email = `${fn}.${ln}${num}@gmail.com`;
+      const apiUrl = `https://www.jianlian.shop/api/otp/${token}`;
+      const password = svc.id === "gmail_login" ? `Jl#${2026 + idx}${randHex(3)}!` : null;
+      return {
+        uid: `UID${Date.now().toString().slice(-6)}${String(idx + 1).padStart(2, "0")}`,
+        serviceId: svc.id,
+        serviceName: svc.name,
+        serviceCode: svc.code,
+        email,
+        password,
+        apiUrl,
+        status: forceDone ? "done" : "idle", // idle | waiting | done
+        code: forceDone ? String(100000 + Math.floor(Math.random() * 899999)) : "",
+        tries: forceDone ? 2 : 0,
+        receivedAt: forceDone ? "刚刚" : "",
+      };
+    }
+
+    function createSeedOrders() {
+      const gpt = SERVICES.find((s) => s.id === "chatgpt");
+      const claude = SERVICES.find((s) => s.id === "claude");
+      const anymail = SERVICES.find((s) => s.id === "anymail");
+      return [
+        {
+          orderNo: "JLAPI2026120715481201",
+          createdAt: "2026-12-07 15:48:12",
+          customerEmail: "demo@jianlian.shop",
+          paymentMethod: "balance",
+          separator: "----",
+          itemsSummary: "ChatGPT / OpenAI × 5",
+          subtotal: 1.90,
+          discount: 0,
+          fee: 0,
+          totalPaid: 1.90,
+          queryToken: "qt_" + randHex(12),
+          mailboxes: [
+            genMailbox(gpt, 0, true),
+            genMailbox(gpt, 1, true),
+            genMailbox(gpt, 2, true),
+            genMailbox(gpt, 3, false),
+            genMailbox(gpt, 4, false),
+          ],
+        },
+        {
+          orderNo: "JLAPI2026120714220988",
+          createdAt: "2026-12-07 14:22:09",
+          customerEmail: "demo@jianlian.shop",
+          paymentMethod: "alipay",
+          separator: "----",
+          itemsSummary: "Claude (Anthropic) × 3",
+          subtotal: 1.14,
+          discount: 0,
+          fee: 0.03,
+          totalPaid: 1.17,
+          queryToken: "qt_" + randHex(12),
+          mailboxes: [
+            genMailbox(claude, 5, true),
+            genMailbox(claude, 6, true),
+            genMailbox(claude, 7, true),
+          ],
+        },
+        {
+          orderNo: "JLAPI2026120711053310",
+          createdAt: "2026-12-07 11:05:33",
+          customerEmail: "demo@jianlian.shop",
+          paymentMethod: "usdt",
+          separator: "----",
+          itemsSummary: "AnyMail 通用任何邮件 × 2",
+          subtotal: 2.10,
+          discount: 0,
+          fee: 0,
+          totalPaid: 2.10,
+          queryToken: "qt_" + randHex(12),
+          mailboxes: [
+            genMailbox(anymail, 8, true),
+            genMailbox(anymail, 9, false),
+          ],
+        },
+      ];
+    }
+
+    function loadPersisted() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.orders) && parsed.orders.length > 0) return parsed;
+      } catch {}
+      return null;
+    }
+
+    const persisted = loadPersisted();
+    const initialOrders = persisted?.orders || createSeedOrders();
+
+    const state = {
+      page: "catalog", // catalog | checkout | success | orders | tool
+      catalogVariant: 0, // 0(融合定稿版) | 1..6
+      ordersVariant: 1, // 1..3
+      balance: typeof persisted?.balance === "number" ? persisted.balance : 128.50,
+      search: "",
+      cat: "all",
+      v2SelectedId: "claude",
+      v2Qty: 10,
+      v3Selected: { chatgpt: 5, claude: 3, anymail: 2 },
+      v5Tab: "buy",
+      v6Sep: "----",
+      // Checkout state (real cart: array of { serviceId, qty })
+      checkoutItems: [{ serviceId: "chatgpt", qty: 5 }],
+      checkoutEmail: "demo@jianlian.shop",
+      checkoutSep: "----",
+      checkoutPayMethod: "balance",
+      checkoutCouponInput: "",
+      checkoutCouponApplied: null, // { code, rate }
+      checkoutNote: "",
+      checkoutAgreed: true,
+      // Orders & Success state
+      orders: initialOrders,
+      activeSuccessOrderNo: initialOrders[0].orderNo,
+      successCopyMode: "email_api", // email_api | email_only | api_only | email_otp
+      // Order query state
+      orderQueryKeyword: "",
+      orderQueryStatusFilter: "all", // all | pending | done
+      q1SelectedOrderNo: initialOrders[0].orderNo,
+      q2ExpandedOrders: { [initialOrders[0].orderNo]: true },
+      q3ServiceFilter: "all",
+      q3SelectedUids: {},
+      // Live polling state for order mailboxes
+      pollingOrderNos: {},
+      // Standalone batch tool state
+      toolInput: "",
+      toolRows: [],
+      toolPolling: false,
+      toolTimer: null,
+    };
+
+    state.toolInput = formatOrderMailboxes(state.orders[0], "email_api");
+
+    function persist() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ orders: state.orders, balance: state.balance }));
+      } catch {}
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove("show"), 2400);
+    }
+
+    function copyText(txt, tip = "已复制到剪贴板") {
+      navigator.clipboard?.writeText(txt).catch(() => {});
+      showToast(tip);
+    }
+
+    function downloadTxt(filename, content) {
+      const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+      showToast(`已导出 ${filename}`);
+    }
+
+    function getOrderStats(order) {
+      const total = order.mailboxes.length;
+      const done = order.mailboxes.filter((m) => m.status === "done").length;
+      const waiting = order.mailboxes.filter((m) => m.status === "waiting").length;
+      return { total, done, waiting, pending: total - done, pct: total > 0 ? Math.round((done / total) * 100) : 0 };
+    }
+
+    function formatMailboxLine(m, sep = "----", mode = "email_api") {
+      if (mode === "email_only") return m.email;
+      if (mode === "api_only") return m.apiUrl;
+      if (mode === "email_otp") return `${m.email}${sep}${m.code || "等待出码"}`;
+      if (m.password) return `${m.email}${sep}${m.password}${sep}${m.apiUrl}`;
+      return `${m.email}${sep}${m.apiUrl}`;
+    }
+
+    function formatOrderMailboxes(order, mode = "email_api") {
+      const sep = order.separator || "----";
+      return order.mailboxes.map((m) => formatMailboxLine(m, sep, mode)).join("\n");
+    }
+
+    function formatOrderMailboxesHtml(order, mode = "email_api") {
+      const sep = order.separator || "----";
+      return order.mailboxes.map((m) => {
+        if (mode === "email_only") return `<span class="c-email">${m.email}</span>`;
+        if (mode === "api_only") return `<span class="c-url">${m.apiUrl}</span>`;
+        if (mode === "email_otp") {
+          return `<span class="c-email">${m.email}</span><span class="c-sep">${sep}</span><span class="c-otp">${m.code || "等待出码(601)"}</span>`;
+        }
+        if (m.password) {
+          return `<span class="c-email">${m.email}</span><span class="c-sep">${sep}</span>${m.password}<span class="c-sep">${sep}</span><span class="c-url">${m.apiUrl}</span>`;
+        }
+        return `<span class="c-email">${m.email}</span><span class="c-sep">${sep}</span><span class="c-url">${m.apiUrl}</span>`;
+      }).join("\n");
+    }
+
+    function buildFormatPreviewHtml(svc, qty = 3, sep = "----") {
+      const count = Math.min(Math.max(1, qty), 3);
+      const samples = ["alex.chen9821", "mira.lin4055", "david.wu7730"];
+      const tokens = ["k_9f2a81c4", "k_3b7e12d9", "k_7c1d44a8"];
+      const lines = [];
+      for (let i = 0; i < count; i++) {
+        if (svc.id === "gmail_login") {
+          lines.push(`<span class="c-email">${samples[i]}@gmail.com</span><span class="c-sep">${sep}</span>Pass#${2026 + i}!<span class="c-sep">${sep}</span><span class="c-url">https://www.jianlian.shop/api/otp/${tokens[i]}</span>`);
+        } else {
+          lines.push(`<span class="c-email">${samples[i]}@gmail.com</span><span class="c-sep">${sep}</span><span class="c-url">https://www.jianlian.shop/api/otp/${tokens[i]}</span>`);
+        }
+      }
+      if (qty > 3) lines.push(`<span style="color:#a8a29e;">… 支付后并发生成全部 ${qty} 行（每行 1 个独立 Gmail + 安全 API）</span>`);
+      return lines.join("\n");
+    }
+
+    function getFilteredServices() {
+      const q = state.search.trim().toLowerCase();
+      return SERVICES.filter((s) => {
+        if (state.cat !== "all" && s.cat !== state.cat) return false;
+        if (!q) return true;
+        return (
+          s.name.toLowerCase().includes(q) ||
+          s.code.toLowerCase().includes(q) ||
+          s.desc.toLowerCase().includes(q) ||
+          s.badge.toLowerCase().includes(q)
+        );
+      });
+    }
+
+    // ===== Navigation Helper: Enter Real Checkout =====
+    function startCheckout(items) {
+      const valid = items.filter((it) => SERVICES.some((s) => s.id === it.serviceId) && it.qty > 0);
+      if (!valid.length) return showToast("请至少选择 1 个接码项目");
+      state.checkoutItems = valid.map((it) => ({ serviceId: it.serviceId, qty: Math.min(200, Math.max(1, Number(it.qty) || 1)) }));
+      state.page = "checkout";
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      render();
+    }
+
+    function sendOrderToBatchTool(order) {
+      state.toolInput = formatOrderMailboxes(order, "email_api");
+      state.toolRows = [];
+      state.page = "tool";
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      render();
+      showToast(`已将订单 ${order.orderNo} 的 ${order.mailboxes.length} 条记录导入批量接码工具`);
+    }
+
+    // ===== Live Polling Engine for Any Order (Success Page + Order Query Page) =====
+    function pollOrderMailboxes(orderNo, targetUid = null) {
+      const order = state.orders.find((o) => o.orderNo === orderNo);
+      if (!order) return;
+      const targets = order.mailboxes.filter((m) => (targetUid ? m.uid === targetUid : m.status !== "done"));
+      if (!targets.length) {
+        showToast("该订单全部邮箱均已出码！");
+        return;
+      }
+
+      if (targetUid) {
+        const m = targets[0];
+        m.status = "waiting";
+        m.tries = (m.tries || 0) + 1;
+        render();
+        setTimeout(() => {
+          m.status = "done";
+          m.code = String(100000 + Math.floor(Math.random() * 899999));
+          m.receivedAt = new Date().toTimeString().slice(0, 8);
+          persist();
+          render();
+          showToast(`${m.email} 已出码：${m.code}`);
+        }, 700);
+        return;
+      }
+
+      if (state.pollingOrderNos[orderNo]) {
+        clearInterval(state.pollingOrderNos[orderNo]);
+        delete state.pollingOrderNos[orderNo];
+        render();
+        showToast("已暂停并发轮询");
+        return;
+      }
+
+      targets.forEach((m) => {
+        m.status = "waiting";
+        m.tries = Math.max(1, m.tries || 1);
+      });
+      render();
+      showToast(`开始并发轮询 ${targets.length} 个邮箱（按 5mail 规范 601 等待中 → 出码）`);
+
+      let step = 0;
+      state.pollingOrderNos[orderNo] = setInterval(() => {
+        step += 1;
+        let remaining = 0;
+        targets.forEach((m, idx) => {
+          if (m.status === "done") return;
+          m.tries += 1;
+          if (step >= 1 + (idx % 3)) {
+            m.status = "done";
+            m.code = String(100000 + Math.floor(Math.random() * 899999));
+            m.receivedAt = new Date().toTimeString().slice(0, 8);
+          } else {
+            remaining += 1;
+          }
+        });
+        persist();
+        if (remaining === 0) {
+          clearInterval(state.pollingOrderNos[orderNo]);
+          delete state.pollingOrderNos[orderNo];
+          showToast(`🎉 订单 ${orderNo} 全部验证码已接收完成！`);
+        }
+        render();
+      }, 1100);
+    }
+
+    // ===== Shared Filter Bar =====
+    function renderFilterBar() {
+      return `
+        <div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            ${CATEGORIES.map((c) => `<button class="pill ${state.cat === c.id ? "active" : ""}" data-cat="${c.id}">${c.label}</button>`).join("")}
+          </div>
+          <div style="width:260px;max-width:100%;">
+            <input class="input" id="svcSearchInput" placeholder="搜索平台，如 ChatGPT / Apple / TikTok..." value="${state.search.replace(/"/g, "&quot;")}" />
+          </div>
+        </div>
+      `;
+    }
+
+    // ===== PAGE 1: Catalog (V1..V6) =====
+    function renderCatalogV0() {
+      const totalMailboxes = state.orders.reduce((s, o) => s + o.mailboxes.length, 0);
+      const totalDone = state.orders.reduce((s, o) => s + o.mailboxes.filter((m) => m.status === "done").length, 0);
+      const totalPending = totalMailboxes - totalDone;
+      const isBuyTab = state.v5Tab !== "tool";
+
+      if (isBuyTab) {
+        const list = getFilteredServices();
+        const selected = SERVICES.find((s) => s.id === state.v2SelectedId) || SERVICES[0];
+        const total = (selected.price * state.v2Qty).toFixed(2);
+        return `
+          <section class="glass-card" style="padding:18px 20px;background:radial-gradient(ellipse at top right, rgba(255,213,172,0.42), transparent 55%), linear-gradient(145deg,#ffffff,#fff8ef);display:grid;grid-template-columns:minmax(0,1.25fr) minmax(320px,0.95fr);gap:18px;align-items:center;">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span class="tag tag-orange">⚡ 134+ 原生 Gmail 接码</span>
+                <span class="tag tag-green">自动并发出号 · &lt;100ms</span>
+                <span class="tag tag-blue">发货格式：邮箱----API</span>
+              </div>
+              <h1 style="margin:10px 0 6px;font-size:24px;letter-spacing:-0.4px;">API 邮箱接码专区</h1>
+              <p style="margin:0;font-size:13px;color:var(--muted);line-height:1.6;">
+                左侧挑选接码平台、右侧秒选数量并预览格式，点击「去结算下单」直达真实 <strong>下单 → 支付秒发 → 实时出码</strong> 全流程。
+              </p>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:12px;align-items:flex-end;">
+              <div class="v5-segment" style="width:fit-content;">
+                <button class="v5-seg-btn active" data-v5-tab="buy">🛒 1. 选购 API 邮箱</button>
+                <button class="v5-seg-btn" data-v5-tab="tool">⚡ 2. 批量接码工作台</button>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;width:100%;border-top:1px dashed var(--border);padding-top:10px;">
+                <div>
+                  <div style="font-size:11px;color:var(--muted);">可用接码项目</div>
+                  <div style="margin-top:2px;font-size:16px;font-weight:800;display:flex;align-items:baseline;gap:4px;">134+ <span style="font-size:10.5px;color:var(--emerald);font-weight:700;">实时在库</span></div>
+                </div>
+                <div>
+                  <div style="font-size:11px;color:var(--muted);">标准发货格式</div>
+                  <div style="margin-top:2px;font-size:13.5px;font-weight:800;font-family:var(--mono);color:#9a3412;">邮箱----API</div>
+                </div>
+                <div>
+                  <div style="font-size:11px;color:var(--muted);">已下订单数</div>
+                  <div style="margin-top:2px;font-size:16px;font-weight:800;display:flex;align-items:baseline;gap:5px;">
+                    ${state.orders.length} 笔
+                    <button type="button" data-v5-tab="tool" style="border:none;background:none;padding:0;font-size:11px;font-weight:700;color:var(--primary-strong);cursor:pointer;">去查看</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <div class="v2-layout">
+            <section class="glass-card" style="padding:14px;display:flex;flex-direction:column;gap:10px;">
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <input class="input" id="svcSearchInput" style="flex:1;min-width:200px;" placeholder="实时搜索 134 个接码平台..." value="${state.search.replace(/"/g, "&quot;")}" />
+                <span class="tag tag-orange">共 ${list.length} 项</span>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                ${CATEGORIES.map((c) => `<button class="pill ${state.cat === c.id ? "active" : ""}" data-cat="${c.id}">${c.label}</button>`).join("")}
+              </div>
+              <div class="v2-list">
+                ${list.map((s) => `
+                  <div class="v2-row ${s.id === selected.id ? "selected" : ""}" data-v2-pick="${s.id}">
+                    <div class="svc-avatar svc-avatar-sm" style="background:${s.color};">${s.abbr}</div>
+                    <div style="min-width:0;flex:1;">
+                      <div style="display:flex;align-items:center;gap:6px;"><strong style="font-size:13.5px;">${s.name}</strong><span class="tag">${s.badge}</span></div>
+                      <div style="font-size:11.5px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${s.desc}</div>
+                    </div>
+                    <div style="text-align:right;flex-shrink:0;">
+                      <div class="price" style="font-size:15px;">¥${s.price.toFixed(2)}</div>
+                      <div style="font-size:10.5px;color:var(--emerald);">库存${s.stock}</div>
+                    </div>
+                  </div>
+                `).join("")}
+              </div>
+            </section>
+
+            <section class="glass-card v2-workbench">
+              <div style="display:flex;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--border-soft);">
+                <div class="svc-avatar" style="background:${selected.color};">${selected.abbr}</div>
+                <div style="flex:1;">
+                  <div style="font-size:16px;font-weight:800;">${selected.name}</div>
+                  <div style="font-size:12px;color:var(--muted);">项目代码：<code>${selected.code}</code> · 原生 @gmail.com</div>
+                </div>
+                <span class="tag tag-green">自动发货</span>
+              </div>
+              <div>
+                <div style="font-size:12px;font-weight:700;color:#5b4d42;margin-bottom:8px;">快捷批采数量</div>
+                <div class="qty-pills">
+                  ${[1, 5, 10, 20, 50, 100].map((q) => `<button class="pill ${state.v2Qty === q ? "active" : ""}" data-v2-qty="${q}">${q} 个</button>`).join("")}
+                </div>
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-top:10px;">
+                  <span style="font-size:12.5px;color:var(--muted);">手动输入数量：</span>
+                  <div class="stepper">
+                    <button data-v2-step="-1">−</button>
+                    <input id="v2QtyInput" type="number" min="1" max="200" value="${state.v2Qty}" />
+                    <button data-v2-step="1">+</button>
+                  </div>
+                </div>
+              </div>
+              <div>
+                <div style="font-size:12px;font-weight:700;color:#5b4d42;margin-bottom:6px;">发货格式预览（邮箱----API）</div>
+                <div class="code-box">${buildFormatPreviewHtml(selected, state.v2Qty)}</div>
+              </div>
+              <div style="background:#fdf8f2;border:1px solid var(--border);border-radius:14px;padding:12px 14px;display:flex;justify-content:space-between;align-items:baseline;">
+                <span style="font-size:13px;font-weight:700;">预计应付（${state.v2Qty} 个）</span>
+                <span class="price" style="font-size:22px;">¥${total}</span>
+              </div>
+              <div style="display:flex;gap:8px;">
+                <button class="btn btn-primary" style="flex:1.5;padding:11px;" data-go-checkout="${selected.id}" data-qty="${state.v2Qty}">去结算下单 · ¥${total} →</button>
+                <button class="btn btn-soft" style="flex:1;" data-v5-tab="tool">⚡ 批量接码</button>
+              </div>
+            </section>
+          </div>
+        `;
+      }
+
+      const orders = getFilteredOrders();
+      const selectedOrder = orders.find((o) => o.orderNo === state.q1SelectedOrderNo) || orders[0] || null;
+      return `
+        <section class="glass-card" style="padding:16px 18px;display:flex;flex-direction:column;gap:12px;">
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+            <div style="flex:1;min-width:280px;">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <h1 style="margin:0;font-size:20px;font-weight:800;">📋 API 接码专属订单查询</h1>
+                <span class="tag tag-blue">独立于普通商城订单</span>
+                <span class="tag tag-green">已出码 ${totalDone} / ${totalMailboxes}</span>
+                ${totalPending > 0 ? `<span class="tag tag-orange">待取码 ${totalPending} 个</span>` : ""}
+              </div>
+              <div style="font-size:12.5px;color:var(--muted);margin-top:4px;">
+                支持按 <strong>订单号 / 查单邮箱 / 任意 Gmail 地址 / 验证码</strong> 精准检索，并在订单内直接并发轮询取码与导出。
+              </div>
+            </div>
+            <div class="v5-segment">
+              <button class="v5-seg-btn" data-v5-tab="buy">🛒 1. 选购 API 邮箱</button>
+              <button class="v5-seg-btn active" data-v5-tab="tool">⚡ 2. 批量接码工作台</button>
+            </div>
+          </div>
+
+          <div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              ${[
+                ["all", `全部订单 (${state.orders.length})`],
+                ["pending", "仍有待取码邮箱"],
+                ["done", "已全部出码"],
+              ].map(([id, label]) => `<button class="pill ${state.orderQueryStatusFilter === id ? "active" : ""}" data-oq-status="${id}">${label}</button>`).join("")}
+            </div>
+            <div style="width:360px;max-width:100%;">
+              <input class="input" id="oqSearchInput" placeholder="输入订单号 JLAPI...、客户邮箱、或某个 Gmail 搜..." value="${state.orderQueryKeyword.replace(/"/g, "&quot;")}" />
+            </div>
+          </div>
+        </section>
+
+        ${orders.length === 0 ? `<div class="glass-card" style="padding:40px;text-align:center;color:var(--muted);">未找到匹配的 API 接码订单</div>` : `
+          <div class="q1-split">
+            <div style="display:flex;flex-direction:column;gap:9px;">
+              ${orders.map((o) => {
+                const st = getOrderStats(o);
+                const isActive = selectedOrder && selectedOrder.orderNo === o.orderNo;
+                return `
+                  <div class="q1-order-card ${isActive ? "active" : ""}" data-q1-pick="${o.orderNo}">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                      <span style="font-family:var(--mono);font-size:12px;font-weight:800;color:#9a3412;">${o.orderNo}</span>
+                      <span class="tag ${st.pending === 0 ? "tag-green" : "tag-orange"}">${st.done}/${st.total} 出码</span>
+                    </div>
+                    <div style="font-size:13.5px;font-weight:700;">${o.itemsSummary}</div>
+                    <div class="progress-track"><div class="progress-fill" style="width:${st.pct}%;"></div></div>
+                    <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);">
+                      <span>${o.createdAt}</span>
+                      <strong style="color:var(--text);">¥${o.totalPaid.toFixed(2)}</strong>
+                    </div>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+
+            <section class="glass-card" style="padding:18px;display:flex;flex-direction:column;gap:14px;">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--border-soft);">
+                <div>
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <span style="font-family:var(--mono);font-size:15px;font-weight:800;">${selectedOrder.orderNo}</span>
+                    <span class="tag tag-green">已支付 ¥${selectedOrder.totalPaid.toFixed(2)}</span>
+                    <span class="tag">分隔符：${selectedOrder.separator}</span>
+                  </div>
+                  <div style="font-size:12px;color:var(--muted);margin-top:4px;">${selectedOrder.itemsSummary} · 下单邮箱 ${selectedOrder.customerEmail} · ${selectedOrder.createdAt}</div>
+                </div>
+                <button class="btn btn-outline btn-sm" data-open-success="${selectedOrder.orderNo}">打开完整发货单 →</button>
+              </div>
+              ${renderOrderMailboxTable(selectedOrder)}
+            </section>
+          </div>
+        `}
+      `;
+    }
+
+    function renderCatalogV1() {
+      const list = getFilteredServices();
+      return `
+        <section class="glass-card v1-hero">
+          <div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="tag tag-orange">⚡ 134+ 原生 Gmail 接码</span>
+              <span class="tag tag-green">自动并发出号 · &lt;100ms</span>
+              <span class="tag tag-blue">发货格式：邮箱----API</span>
+            </div>
+            <h1 style="margin:10px 0 6px;font-size:24px;letter-spacing:-0.4px;">API 邮箱接码专区</h1>
+            <p style="margin:0;font-size:13.5px;color:var(--muted);line-height:1.6;">
+              点击任意「立即取号」或「批采×10」将直接进入真实 <strong>API 下单页 → 支付秒发 → 实时出码页 → API 订单查询页</strong> 全流程。
+            </p>
+          </div>
+          <div style="background:#fff;border:1px solid #f0d7bf;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:8px;">
+            <div style="font-size:12px;font-weight:800;color:#9a3412;">⚡ 配套工具 & 专属订单查询</div>
+            <div style="font-size:12px;color:var(--muted);line-height:1.5;">已买过 API 邮箱？直接去专属订单页实时接码，或打开批量接码工作台。</div>
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-soft btn-sm" style="flex:1;" data-page="orders">API 订单查询</button>
+              <button class="btn btn-outline btn-sm" style="flex:1;" data-page="tool">批量接码工具</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="glass-card" style="padding:16px;display:flex;flex-direction:column;gap:14px;">
+          ${renderFilterBar()}
+          <div class="v1-grid">
+            ${list.map((s) => `
+              <div class="v1-card">
+                <div style="display:flex;align-items:center;gap:11px;">
+                  <div class="svc-avatar" style="background:${s.color};">${s.abbr}</div>
+                  <div style="min-width:0;flex:1;">
+                    <div style="font-size:14.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${s.name}</div>
+                    <div style="font-size:11px;color:var(--muted);font-family:var(--mono);margin-top:2px;">${s.code}</div>
+                  </div>
+                  <span class="tag ${s.hot ? "tag-orange" : ""}">${s.badge}</span>
+                </div>
+                <div style="font-size:12px;color:var(--muted);line-height:1.5;min-height:36px;">${s.desc}</div>
+                <div style="display:flex;align-items:center;justify-content:space-between;padding-top:8px;border-top:1px dashed var(--border-soft);">
+                  <div>
+                    <div class="price">¥${s.price.toFixed(2)} <small>/ 个</small></div>
+                    <div style="font-size:11px;color:var(--emerald);font-weight:600;">● 库存${s.stock}</div>
+                  </div>
+                  <div style="display:flex;gap:6px;">
+                    <button class="btn btn-soft btn-sm" data-go-checkout="${s.id}" data-qty="10">批采×10</button>
+                    <button class="btn btn-primary btn-sm" data-go-checkout="${s.id}" data-qty="1">立即取号</button>
+                  </div>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </section>
+      `;
+    }
+
+    function renderCatalogV2() {
+      const list = getFilteredServices();
+      const selected = SERVICES.find((s) => s.id === state.v2SelectedId) || SERVICES[0];
+      const total = (selected.price * state.v2Qty).toFixed(2);
+      return `
+        <div class="v2-layout">
+          <section class="glass-card" style="padding:14px;display:flex;flex-direction:column;gap:10px;">
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <input class="input" id="svcSearchInput" style="flex:1;min-width:200px;" placeholder="实时搜索 134 个接码平台..." value="${state.search.replace(/"/g, "&quot;")}" />
+              <span class="tag tag-orange">共 ${list.length} 项</span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              ${CATEGORIES.map((c) => `<button class="pill ${state.cat === c.id ? "active" : ""}" data-cat="${c.id}">${c.label}</button>`).join("")}
+            </div>
+            <div class="v2-list">
+              ${list.map((s) => `
+                <div class="v2-row ${s.id === selected.id ? "selected" : ""}" data-v2-pick="${s.id}">
+                  <div class="svc-avatar svc-avatar-sm" style="background:${s.color};">${s.abbr}</div>
+                  <div style="min-width:0;flex:1;">
+                    <div style="display:flex;align-items:center;gap:6px;"><strong style="font-size:13.5px;">${s.name}</strong><span class="tag">${s.badge}</span></div>
+                    <div style="font-size:11.5px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${s.desc}</div>
+                  </div>
+                  <div style="text-align:right;flex-shrink:0;">
+                    <div class="price" style="font-size:15px;">¥${s.price.toFixed(2)}</div>
+                    <div style="font-size:10.5px;color:var(--emerald);">库存${s.stock}</div>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          </section>
+
+          <section class="glass-card v2-workbench">
+            <div style="display:flex;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--border-soft);">
+              <div class="svc-avatar" style="background:${selected.color};">${selected.abbr}</div>
+              <div style="flex:1;">
+                <div style="font-size:16px;font-weight:800;">${selected.name}</div>
+                <div style="font-size:12px;color:var(--muted);">项目代码：<code>${selected.code}</code> · 原生 @gmail.com</div>
+              </div>
+              <span class="tag tag-green">自动发货</span>
+            </div>
+            <div>
+              <div style="font-size:12px;font-weight:700;color:#5b4d42;margin-bottom:8px;">快捷批采数量</div>
+              <div class="qty-pills">
+                ${[1, 5, 10, 20, 50, 100].map((q) => `<button class="pill ${state.v2Qty === q ? "active" : ""}" data-v2-qty="${q}">${q} 个</button>`).join("")}
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-top:10px;">
+                <span style="font-size:12.5px;color:var(--muted);">手动输入数量：</span>
+                <div class="stepper">
+                  <button data-v2-step="-1">−</button>
+                  <input id="v2QtyInput" type="number" min="1" max="200" value="${state.v2Qty}" />
+                  <button data-v2-step="1">+</button>
+                </div>
+              </div>
+            </div>
+            <div>
+              <div style="font-size:12px;font-weight:700;color:#5b4d42;margin-bottom:6px;">发货格式预览（邮箱----API）</div>
+              <div class="code-box">${buildFormatPreviewHtml(selected, state.v2Qty)}</div>
+            </div>
+            <div style="background:#fdf8f2;border:1px solid var(--border);border-radius:14px;padding:12px 14px;display:flex;justify-content:space-between;align-items:baseline;">
+              <span style="font-size:13px;font-weight:700;">预计应付（${state.v2Qty} 个）</span>
+              <span class="price" style="font-size:22px;">¥${total}</span>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button class="btn btn-primary" style="flex:1.5;padding:11px;" data-go-checkout="${selected.id}" data-qty="${state.v2Qty}">去结算下单 · ¥${total} →</button>
+              <button class="btn btn-soft" style="flex:1;" data-page="tool">⚡ 批量接码</button>
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    function renderCatalogV3() {
+      const list = getFilteredServices();
+      const selectedEntries = Object.entries(state.v3Selected)
+        .filter(([, q]) => q > 0)
+        .map(([id, q]) => ({ svc: SERVICES.find((s) => s.id === id), q }))
+        .filter((x) => x.svc);
+      const totalQty = selectedEntries.reduce((s, e) => s + e.q, 0);
+      const totalCost = selectedEntries.reduce((s, e) => s + e.svc.price * e.q, 0);
+
+      return `
+        <div class="v3-kpis">
+          <div class="v3-kpi"><div class="v3-kpi-label">可用接码项目</div><div class="v3-kpi-val">134+ <span style="font-size:12px;color:var(--emerald);font-weight:600;">实时在线</span></div></div>
+          <div class="v3-kpi"><div class="v3-kpi-label">标准发货格式</div><div class="v3-kpi-val" style="font-family:var(--mono);font-size:15px;color:#c2410c;">邮箱----API</div></div>
+          <div class="v3-kpi"><div class="v3-kpi-label">已下订单数</div><div class="v3-kpi-val">${state.orders.length} 笔 <span style="font-size:12px;color:var(--primary-strong);cursor:pointer;text-decoration:underline;" data-page="orders">去查看</span></div></div>
+          <div class="v3-kpi" style="display:flex;align-items:center;justify-content:space-between;">
+            <div><div class="v3-kpi-label">批量接码工具</div><div style="font-size:13px;font-weight:700;margin-top:4px;">支持 100 行并发</div></div>
+            <button class="btn btn-soft btn-sm" data-page="tool">打开 →</button>
+          </div>
+        </div>
+
+        <section class="glass-card" style="padding:14px;display:flex;flex-direction:column;gap:12px;">
+          ${renderFilterBar()}
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th style="width:40px;">选</th><th>项目名称 / Code</th><th>场景</th><th>发货格式</th><th>库存</th><th>单价</th><th>批采数量</th><th style="text-align:right;">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${list.map((s) => {
+                  const qty = state.v3Selected[s.id] || 0;
+                  return `
+                    <tr>
+                      <td><input type="checkbox" ${qty > 0 ? "checked" : ""} data-v3-check="${s.id}" style="width:16px;height:16px;accent-color:#ea580c;cursor:pointer;" /></td>
+                      <td>
+                        <div style="display:flex;align-items:center;gap:9px;">
+                          <div class="svc-avatar svc-avatar-sm" style="background:${s.color};">${s.abbr}</div>
+                          <div><div style="font-weight:700;">${s.name}</div><div style="font-size:11px;color:var(--muted);font-family:var(--mono);">${s.code}</div></div>
+                        </div>
+                      </td>
+                      <td><span class="tag">${s.badge}</span></td>
+                      <td><code style="font-family:var(--mono);font-size:11.5px;background:#f8f1e8;padding:3px 7px;border-radius:6px;color:#9a3412;">邮箱----API</code></td>
+                      <td><span class="tag tag-green">${s.stock}</span></td>
+                      <td style="font-weight:800;color:var(--primary-strong);">¥${s.price.toFixed(2)}</td>
+                      <td>
+                        <div class="stepper">
+                          <button data-v3-delta="${s.id}:-5">−5</button>
+                          <input type="number" min="0" max="200" value="${qty}" data-v3-input="${s.id}" />
+                          <button data-v3-delta="${s.id}:5">+5</button>
+                        </div>
+                      </td>
+                      <td style="text-align:right;"><button class="btn btn-primary btn-sm" data-go-checkout="${s.id}" data-qty="${qty || 1}">单买</button></td>
+                    </tr>
+                  `;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <div class="v3-sticky-cart">
+          <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+            <span style="background:rgba(234,88,12,0.28);color:#fdba74;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;">工作室批采篮</span>
+            <span style="font-size:13.5px;">已选 <strong>${selectedEntries.length}</strong> 个项目 · 共 <strong>${totalQty}</strong> 个 API 邮箱</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;">
+            <span style="font-size:20px;font-weight:800;color:#fb923c;">¥${totalCost.toFixed(2)}</span>
+            <button class="btn btn-primary" id="v3GoCheckoutBtn">进入下单页合并结算 →</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderCatalogV4() {
+      const list = getFilteredServices();
+      const hotList = SERVICES.filter((s) => s.hot).slice(0, 8);
+      return `
+        <section class="glass-card v4-spotlight">
+          <span class="tag tag-orange">⚡ 134+ 平台秒搜 · 点击任意项目直达真实下单页</span>
+          <h1 style="margin:10px 0 4px;font-size:26px;letter-spacing:-0.5px;">你要接哪个平台的验证码？</h1>
+          <div class="v4-search-box">
+            <input id="svcSearchInput" placeholder="搜索 ChatGPT、Claude、Cursor、Apple、TikTok、AnyMail..." value="${state.search.replace(/"/g, "&quot;")}" />
+            <button class="btn btn-primary" id="v4ClearBtn">${state.search ? "清空" : "搜索"}</button>
+          </div>
+          <div style="display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin-top:12px;">
+            ${["ChatGPT", "Claude", "Cursor", "Apple", "TikTok", "Telegram", "AnyMail"].map((kw) => `<button class="pill" data-v4-kw="${kw}">${kw}</button>`).join("")}
+          </div>
+        </section>
+        ${!state.search ? `
+          <section class="glass-card" style="padding:16px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+              <strong style="font-size:15px;">🔥 TOP 8 热门高频项目</strong>
+              <button class="btn btn-soft btn-sm" data-page="orders">查看 API 接码订单 →</button>
+            </div>
+            <div class="v4-hot-grid">
+              ${hotList.map((s) => `
+                <div class="v1-card" style="padding:13px;cursor:pointer;" data-go-checkout="${s.id}" data-qty="5">
+                  <div style="display:flex;align-items:center;gap:10px;">
+                    <div class="svc-avatar svc-avatar-sm" style="background:${s.color};">${s.abbr}</div>
+                    <div style="min-width:0;">
+                      <div style="font-size:13.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${s.name}</div>
+                      <div style="font-size:12px;color:var(--primary-strong);font-weight:800;margin-top:2px;">¥${s.price.toFixed(2)} / 次</div>
+                    </div>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          </section>
+        ` : ""}
+        <section class="glass-card" style="padding:16px;display:flex;flex-direction:column;gap:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <strong style="font-size:15px;">📑 全量项目快选标签墙</strong>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              ${CATEGORIES.map((c) => `<button class="pill ${state.cat === c.id ? "active" : ""}" data-cat="${c.id}">${c.label}</button>`).join("")}
+            </div>
+          </div>
+          <div class="v4-chip-wall">
+            ${list.map((s) => `
+              <div class="v4-chip" data-go-checkout="${s.id}" data-qty="1">
+                <span class="svc-avatar svc-avatar-sm" style="width:24px;height:24px;font-size:10px;border-radius:7px;background:${s.color};">${s.abbr}</span>
+                <span style="font-size:13px;font-weight:700;">${s.name}</span>
+                <span style="font-size:12px;font-weight:800;color:var(--primary-strong);">¥${s.price.toFixed(2)}</span>
+              </div>
+            `).join("")}
+          </div>
+        </section>
+      `;
+    }
+
+    function renderCatalogV5() {
+      const list = getFilteredServices();
+      return `
+        <section class="glass-card" style="padding:16px 18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+          <div>
+            <div style="font-size:18px;font-weight:800;">⚡ API 邮箱接码 · 选购与取码一体台</div>
+            <div style="font-size:12.5px;color:var(--muted);margin-top:2px;">选购后直达真实下单与支付出码，也可随时切 Tab 批量取码</div>
+          </div>
+          <div class="v5-segment">
+            <button class="v5-seg-btn ${state.v5Tab === "buy" ? "active" : ""}" data-v5-tab="buy">🛒 1. 选购 API 邮箱</button>
+            <button class="v5-seg-btn ${state.v5Tab === "tool" ? "active" : ""}" data-v5-tab="tool">⚡ 2. 批量接码工作台</button>
+          </div>
+        </section>
+        ${state.v5Tab === "buy" ? `
+          <section class="glass-card" style="padding:16px;display:flex;flex-direction:column;gap:14px;">
+            ${renderFilterBar()}
+            <div class="v1-grid">
+              ${list.map((s) => `
+                <div class="v1-card">
+                  <div style="display:flex;align-items:center;gap:10px;">
+                    <div class="svc-avatar svc-avatar-sm" style="background:${s.color};">${s.abbr}</div>
+                    <div style="flex:1;min-width:0;">
+                      <div style="font-size:14px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${s.name}</div>
+                      <div style="font-size:11px;color:var(--muted);">单价 <strong style="color:var(--primary-strong);">¥${s.price.toFixed(2)}</strong> · ${s.stock}</div>
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:6px;">
+                    <button class="btn btn-outline btn-sm" style="flex:1;" data-go-checkout="${s.id}" data-qty="1">×1</button>
+                    <button class="btn btn-soft btn-sm" style="flex:1;" data-go-checkout="${s.id}" data-qty="10">×10</button>
+                    <button class="btn btn-primary btn-sm" style="flex:1.2;" data-go-checkout="${s.id}" data-qty="50">×50 下单</button>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          </section>
+        ` : `<section class="glass-card" style="padding:18px;">${renderBatchToolBody("v5")}</section>`}
+      `;
+    }
+
+    function renderCatalogV6() {
+      const list = getFilteredServices();
+      return `
+        <section class="glass-card" style="padding:18px 20px;background:radial-gradient(ellipse at top right, rgba(255,213,172,0.45), transparent 55%), linear-gradient(145deg,#ffffff,#fff8ef);">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+            <div>
+              <h1 style="margin:0;font-size:21px;font-weight:800;">API 接码专区（原生 Gmail）</h1>
+              <p style="margin:4px 0 0;font-size:12.5px;color:var(--muted);">无需注册第三方接码站，按次透明计费，点任意「购买」进入真实下单流程</p>
+            </div>
+            <div style="width:280px;max-width:100%;">
+              <input class="input" id="svcSearchInput" placeholder="搜平台，如 ChatGPT / Claude / TikTok..." value="${state.search.replace(/"/g, "&quot;")}" />
+            </div>
+          </div>
+          <div class="v6-steps">
+            <div class="v6-step"><div class="v6-step-num">1</div><div><strong style="font-size:13px;">选择平台进入下单页</strong><div style="font-size:11.5px;color:var(--muted);margin-top:2px;">自由选数量与分隔符（默认 <code>----</code>）</div></div></div>
+            <div class="v6-step"><div class="v6-step-num">2</div><div><strong style="font-size:13px;">支付成功秒发并出码</strong><div style="font-size:11.5px;color:var(--muted);margin-top:2px;">支付成功页即可一键全部轮询取码</div></div></div>
+            <div class="v6-step"><div class="v6-step-num">3</div><div><strong style="font-size:13px;">专属 API 订单随时复查</strong><div style="font-size:11.5px;color:var(--muted);margin-top:2px;">独立于普通商城订单，支持跨单聚合取码</div></div></div>
+          </div>
+        </section>
+
+        <div class="v6-body">
+          <section class="glass-card" style="padding:14px;display:flex;flex-direction:column;gap:12px;">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              ${CATEGORIES.map((c) => `<button class="pill ${state.cat === c.id ? "active" : ""}" data-cat="${c.id}">${c.label}</button>`).join("")}
+            </div>
+            <div class="v6-two-col">
+              ${list.map((s) => `
+                <div class="v6-strip">
+                  <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                    <div class="svc-avatar svc-avatar-sm" style="background:${s.color};">${s.abbr}</div>
+                    <div style="min-width:0;">
+                      <div style="font-size:13.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${s.name}</div>
+                      <div style="font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${s.desc}</div>
+                    </div>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+                    <div style="text-align:right;">
+                      <div style="font-size:14.5px;font-weight:800;color:var(--primary-strong);">¥${s.price.toFixed(2)}</div>
+                      <div style="font-size:10px;color:var(--emerald);">${s.stock}</div>
+                    </div>
+                    <button class="btn btn-primary btn-sm" data-go-checkout="${s.id}" data-qty="5">购买</button>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          </section>
+
+          <aside style="display:flex;flex-direction:column;gap:12px;position:sticky;top:100px;">
+            <div class="glass-card" style="padding:15px;display:flex;flex-direction:column;gap:10px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <strong style="font-size:13.5px;">📄 发货格式样例</strong>
+                <div style="display:flex;gap:4px;">
+                  ${["----", "|", ","].map((sep) => `<button class="pill ${state.v6Sep === sep ? "active" : ""}" style="padding:3px 8px;font-size:11px;" data-v6-sep="${sep}">${sep}</button>`).join("")}
+                </div>
+              </div>
+              <div class="code-box" style="font-size:11px;">${buildFormatPreviewHtml(SERVICES[0], 3, state.v6Sep)}</div>
+            </div>
+            <div class="glass-card" style="padding:15px;background:linear-gradient(145deg,#fff7ed,#ffffff);border-color:#f6c89f;display:flex;flex-direction:column;gap:8px;">
+              <strong style="font-size:14px;color:#9a3412;">📋 专属 API 订单中心</strong>
+              <div style="font-size:12px;color:#6b5848;line-height:1.5;">当前已有 <strong>${state.orders.length}</strong> 笔接码订单，随时查看实时出码状态。</div>
+              <button class="btn btn-primary btn-sm" data-page="orders">进入 API 订单查询（3版）→</button>
+            </div>
+          </aside>
+        </div>
+      `;
+    }
+
+    // ===== PAGE 2: REAL API CHECKOUT PAGE =====
+    function computeCheckoutPricing() {
+      const lines = state.checkoutItems.map((it) => {
+        const svc = SERVICES.find((s) => s.id === it.serviceId) || SERVICES[0];
+        return { svc, qty: it.qty, lineTotal: Number((svc.price * it.qty).toFixed(2)) };
+      });
+      const totalQty = lines.reduce((a, b) => a + b.qty, 0);
+      const subtotal = Number(lines.reduce((a, b) => a + b.lineTotal, 0).toFixed(2));
+      const discount = state.checkoutCouponApplied ? Number((subtotal * state.checkoutCouponApplied.rate).toFixed(2)) : 0;
+      const afterDiscount = Math.max(0.01, Number((subtotal - discount).toFixed(2)));
+      const pm = PAYMENT_METHODS.find((p) => p.id === state.checkoutPayMethod) || PAYMENT_METHODS[0];
+      const fee = Number((afterDiscount * pm.feeRate).toFixed(2));
+      const payable = Number((afterDiscount + fee).toFixed(2));
+      return { lines, totalQty, subtotal, discount, fee, payable, pm };
+    }
+
+    function renderCheckoutPage() {
+      const { lines, totalQty, subtotal, discount, fee, payable, pm } = computeCheckoutPricing();
+      const firstSvc = lines[0]?.svc || SERVICES[0];
+      const balanceShortfall = state.checkoutPayMethod === "balance" && state.balance < payable;
+
+      return `
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <button class="btn btn-outline btn-sm" data-page="catalog">← 返回重新选项目</button>
+            <h1 style="margin:0;font-size:20px;font-weight:800;">确认 API 接码订单</h1>
+            <span class="tag tag-orange">秒级并发自动出号</span>
+          </div>
+          <span style="font-size:12px;color:var(--muted);">发货格式：<code style="font-family:var(--mono);color:#c2410c;font-weight:700;">邮箱${state.checkoutSep}API链接</code></span>
+        </div>
+
+        <div class="checkout-grid">
+          <!-- Left: Items + Delivery Format Configurator -->
+          <div style="display:flex;flex-direction:column;gap:14px;">
+            <section class="glass-card" style="padding:18px;display:flex;flex-direction:column;gap:12px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <strong style="font-size:15px;">🛒 已选接码项目（共 ${lines.length} 项 · ${totalQty} 个原生 Gmail）</strong>
+                <button class="btn btn-soft btn-sm" id="addMoreServiceBtn">+ 追加其他平台</button>
+              </div>
+
+              ${lines.map((line, idx) => `
+                <div style="background:#fff;border:1px solid var(--border);border-radius:15px;padding:14px;display:flex;flex-direction:column;gap:10px;">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                    <div style="display:flex;align-items:center;gap:11px;">
+                      <div class="svc-avatar" style="background:${line.svc.color};">${line.svc.abbr}</div>
+                      <div>
+                        <div style="font-size:15px;font-weight:800;">${line.svc.name}</div>
+                        <div style="font-size:12px;color:var(--muted);"><code>${line.svc.code}</code> · 单价 ¥${line.svc.price.toFixed(2)} / 个</div>
+                      </div>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:10px;">
+                      <div class="stepper">
+                        <button data-co-step="${idx}:-1">−</button>
+                        <input type="number" min="1" max="200" value="${line.qty}" data-co-input="${idx}" />
+                        <button data-co-step="${idx}:1">+</button>
+                      </div>
+                      <span class="price" style="min-width:72px;text-align:right;">¥${line.lineTotal.toFixed(2)}</span>
+                      ${lines.length > 1 ? `<button class="btn btn-outline btn-sm" data-co-remove="${idx}">删</button>` : ""}
+                    </div>
+                  </div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:8px;border-top:1px dashed var(--border-soft);">
+                    <div class="qty-pills">
+                      ${[1, 5, 10, 20, 50, 100].map((q) => `<button class="pill ${line.qty === q ? "active" : ""}" style="padding:4px 10px;font-size:11.5px;" data-co-setqty="${idx}:${q}">${q}个</button>`).join("")}
+                    </div>
+                    <span class="tag tag-green">库存充足 · 并发出号</span>
+                  </div>
+                </div>
+              `).join("")}
+            </section>
+
+            <section class="glass-card" style="padding:18px;display:flex;flex-direction:column;gap:12px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+                <div>
+                  <strong style="font-size:15px;">📄 发货格式设置与实时预览</strong>
+                  <div style="font-size:12px;color:var(--muted);margin-top:2px;">支付成功后将严格按以下格式自动生成，可直接复制给脚本或粘贴进批量接码工具</div>
+                </div>
+                <div style="display:flex;gap:5px;align-items:center;">
+                  <span style="font-size:12px;color:var(--muted);">分隔符：</span>
+                  ${["----", "|", ",", "  "].map((sep) => `
+                    <button class="pill ${state.checkoutSep === sep ? "active" : ""}" style="padding:4px 10px;font-size:11.5px;" data-co-sep="${sep}">${sep === "  " ? "空格" : sep}</button>
+                  `).join("")}
+                </div>
+              </div>
+              <div class="code-box">${buildFormatPreviewHtml(firstSvc, totalQty, state.checkoutSep)}</div>
+              <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;font-size:12px;color:#6b5848;">
+                <div style="background:#fdf8f2;border:1px solid var(--border-soft);border-radius:10px;padding:9px 11px;"><strong>⚡ 独立安全网关</strong><div style="margin-top:2px;color:var(--muted);">每条邮箱分配专属取码链接，支持 GET 直调</div></div>
+                <div style="background:#fdf8f2;border:1px solid var(--border-soft);border-radius:10px;padding:9px 11px;"><strong>⏱ 3 秒自动轮询</strong><div style="margin-top:2px;color:var(--muted);">支付页与订单查询页均内嵌并发取码</div></div>
+                <div style="background:#fdf8f2;border:1px solid var(--border-soft);border-radius:10px;padding:9px 11px;"><strong>🛡 失败自动退还</strong><div style="margin-top:2px;color:var(--muted);">未成功出号的条数自动不计费/原路退回</div></div>
+              </div>
+            </section>
+          </div>
+
+          <!-- Right: Payment & Submit -->
+          <section class="glass-card" style="padding:18px;display:flex;flex-direction:column;gap:14px;position:sticky;top:100px;">
+            <strong style="font-size:15.5px;">💳 结算与支付</strong>
+
+            <div>
+              <label style="display:block;font-size:12px;font-weight:700;color:#5b4d42;margin-bottom:5px;">* 联系与查单邮箱（用于接收发货备份与游客查单）</label>
+              <input class="input" id="coEmailInput" type="email" value="${state.checkoutEmail}" placeholder="请输入常用邮箱" />
+            </div>
+
+            <div>
+              <label style="display:block;font-size:12px;font-weight:700;color:#5b4d42;margin-bottom:5px;">优惠券码（测试码：<code style="color:#ea580c;cursor:pointer;" id="fillDemoCoupon">API10</code> 立减 10%）</label>
+              <div style="display:flex;gap:6px;">
+                <input class="input" id="coCouponInput" value="${state.checkoutCouponInput}" placeholder="输入 API10 体验优惠折扣" />
+                <button class="btn btn-soft" id="applyCouponBtn">使用</button>
+              </div>
+              ${state.checkoutCouponApplied ? `<div style="margin-top:5px;font-size:12px;color:var(--emerald);font-weight:700;">✓ 已启用优惠券 ${state.checkoutCouponApplied.code}（减 ¥${discount.toFixed(2)}）</div>` : ""}
+            </div>
+
+            <div>
+              <label style="display:block;font-size:12px;font-weight:700;color:#5b4d42;margin-bottom:7px;">选择支付方式</label>
+              <div class="pay-method-grid">
+                ${PAYMENT_METHODS.map((p) => `
+                  <div class="pay-option ${state.checkoutPayMethod === p.id ? "active" : ""}" data-co-pay="${p.id}">
+                    <div>
+                      <div style="font-size:13px;font-weight:700;">${p.name}</div>
+                      <div style="font-size:11px;color:var(--muted);margin-top:2px;">${p.id === "balance" ? `可用 ¥${state.balance.toFixed(2)}` : p.sub}</div>
+                    </div>
+                    <span class="tag ${p.feeRate === 0 ? "tag-green" : "tag-orange"}">${p.badge}</span>
+                  </div>
+                `).join("")}
+              </div>
+              ${balanceShortfall ? `<div style="margin-top:6px;font-size:12px;color:var(--red);font-weight:700;">余额不足（还差 ¥${(payable - state.balance).toFixed(2)}），可切换支付宝 / USDT 支付</div>` : ""}
+            </div>
+
+            <div style="background:#fdf8f2;border:1px solid var(--border);border-radius:14px;padding:13px 14px;display:flex;flex-direction:column;gap:7px;font-size:13px;">
+              <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">商品小计（共 ${totalQty} 个邮箱）</span><span>¥${subtotal.toFixed(2)}</span></div>
+              ${discount > 0 ? `<div style="display:flex;justify-content:space-between;color:var(--emerald);"><span>优惠券折扣</span><span>-¥${discount.toFixed(2)}</span></div>` : ""}
+              ${fee > 0 ? `<div style="display:flex;justify-content:space-between;color:var(--muted);"><span>${pm.name}通道手续费</span><span>+¥${fee.toFixed(2)}</span></div>` : ""}
+              <div style="display:flex;justify-content:space-between;align-items:baseline;padding-top:8px;border-top:1px dashed var(--border);margin-top:2px;">
+                <strong style="font-size:14px;">实付总额</strong>
+                <span class="price" style="font-size:24px;">¥${payable.toFixed(2)}</span>
+              </div>
+            </div>
+
+            <label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;color:var(--muted);cursor:pointer;">
+              <input type="checkbox" id="coAgreeCheck" ${state.checkoutAgreed ? "checked" : ""} style="margin-top:2px;accent-color:#ea580c;" />
+              <span>我已确认所选平台与数量无误，知悉 API 接码为一次性动态资源，同意《用户协议》与《交付规则》。</span>
+            </label>
+
+            <button class="btn btn-primary" style="padding:12px;font-size:15px;" id="submitRealCheckoutBtn" ${!state.checkoutAgreed || balanceShortfall ? "disabled" : ""}>
+              立即支付 ¥${payable.toFixed(2)} 并自动出号 →
+            </button>
+          </section>
+        </div>
+      `;
+    }
+
+    // ===== Shared Interactive Mailbox Table (used in Success Page & Q1/Q2 Order Query) =====
+    function renderOrderMailboxTable(order) {
+      const stats = getOrderStats(order);
+      const isPolling = Boolean(state.pollingOrderNos[order.orderNo]);
+      return `
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong style="font-size:14px;">📬 实时接码明细（${stats.done} / ${stats.total} 已出码）</strong>
+            <span class="tag ${stats.done === stats.total ? "tag-green" : "tag-orange"}">${stats.done === stats.total ? "全部完成" : `还有 ${stats.pending} 个待取码`}</span>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn ${isPolling ? "btn-outline" : "btn-emerald"} btn-sm" data-poll-order="${order.orderNo}">
+              ${isPolling ? "⏸ 暂停轮询中..." : "⚡ 一键全部并发取码"}
+            </button>
+            <button class="btn btn-soft btn-sm" data-copy-order-mode="${order.orderNo}:email_api">复制 邮箱----API</button>
+            <button class="btn btn-outline btn-sm" data-copy-order-mode="${order.orderNo}:email_otp">复制 邮箱----验证码</button>
+            <button class="btn btn-outline btn-sm" data-export-order="${order.orderNo}">导出 TXT</button>
+            <button class="btn btn-outline btn-sm" data-send-to-tool="${order.orderNo}">导入批量工具</button>
+          </div>
+        </div>
+
+        <div class="table-wrap" style="border:1px solid var(--border);border-radius:14px;background:#fff;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th style="width:40px;">#</th>
+                <th>平台</th>
+                <th>原生 Gmail 地址（点击复制）</th>
+                <th>专属取码 API 链接（点击复制）</th>
+                <th>实时状态</th>
+                <th>验证码（点击复制）</th>
+                <th style="text-align:right;">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${order.mailboxes.map((m, idx) => `
+                <tr>
+                  <td style="color:var(--muted);">${idx + 1}</td>
+                  <td><span class="tag">${m.serviceName.split(" ")[0]}</span></td>
+                  <td>
+                    <span class="mono-copy" data-copy-raw="${m.email}" title="点击复制邮箱">${m.email}</span>
+                    ${m.password ? `<div style="font-size:11px;color:var(--muted);font-family:var(--mono);">密: ${m.password}</div>` : ""}
+                  </td>
+                  <td>
+                    <span class="mono-copy" style="color:#047857;max-width:250px;display:inline-block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;" data-copy-raw="${m.apiUrl}" title="${m.apiUrl}">${m.apiUrl}</span>
+                  </td>
+                  <td>
+                    ${m.status === "done"
+                      ? `<span class="tag tag-green">● 已出码 ${m.receivedAt}</span>`
+                      : m.status === "waiting"
+                        ? `<span class="tag tag-orange">◌ 601 等待邮件中 (${m.tries}次)</span>`
+                        : `<span class="tag">待发信 / 未取码</span>`}
+                  </td>
+                  <td>
+                    ${m.code
+                      ? `<span class="otp-pill" data-copy-raw="${m.code}">${m.code} 📋</span>`
+                      : `<span style="color:#a8a29e;font-size:12px;">等待发信后点击取码</span>`}
+                  </td>
+                  <td style="text-align:right;">
+                    <button class="btn btn-outline btn-sm" data-poll-single="${order.orderNo}:${m.uid}">
+                      ${m.code ? "重刷" : "取码"}
+                    </button>
+                  </td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    // ===== PAGE 3: REAL PAYMENT SUCCESS & LIVE DELIVERY PAGE =====
+    function renderSuccessPage() {
+      const order = state.orders.find((o) => o.orderNo === state.activeSuccessOrderNo) || state.orders[0];
+      const stats = getOrderStats(order);
+      const pm = PAYMENT_METHODS.find((p) => p.id === order.paymentMethod);
+
+      return `
+        <section class="glass-card success-hero">
+          <div style="display:flex;align-items:center;gap:14px;">
+            <div class="success-icon">✓</div>
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <h1 style="margin:0;font-size:21px;font-weight:800;color:#065f46;">支付成功 · 已秒发 ${stats.total} 个 API 接码邮箱</h1>
+                <span class="tag tag-green">实付 ¥${order.totalPaid.toFixed(2)} · ${pm ? pm.name : order.paymentMethod}</span>
+              </div>
+              <div style="margin-top:5px;font-size:12.5px;color:#475569;display:flex;gap:14px;flex-wrap:wrap;">
+                <span>订单号：<strong style="font-family:var(--mono);color:var(--text);cursor:pointer;" data-copy-raw="${order.orderNo}">${order.orderNo} 📋</strong></span>
+                <span>项目：<strong>${order.itemsSummary}</strong></span>
+                <span>时间：${order.createdAt}</span>
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-outline" data-page="catalog">继续购买</button>
+            <button class="btn btn-primary" data-page="orders">进入 API 接码订单查询 →</button>
+          </div>
+        </section>
+
+        <!-- Formatted Copyable Block -->
+        <section class="glass-card" style="padding:18px;display:flex;flex-direction:column;gap:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+            <div>
+              <strong style="font-size:15px;">📦 发货文本（标准格式，一键复制直接交给程序/批量工具）</strong>
+              <div style="font-size:12px;color:var(--muted);margin-top:2px;">可随时切换输出格式，原始记录已永久保存在您的「API 接码订单查询」与邮箱备份中</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              ${[
+                ["email_api", "邮箱----API"],
+                ["email_only", "仅邮箱"],
+                ["api_only", "仅 API 链接"],
+                ["email_otp", "邮箱----验证码"],
+              ].map(([id, label]) => `<button class="pill ${state.successCopyMode === id ? "active" : ""}" data-success-mode="${id}">${label}</button>`).join("")}
+            </div>
+          </div>
+
+          <div class="code-box">${formatOrderMailboxesHtml(order, state.successCopyMode)}</div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+            <div style="font-size:12px;color:var(--muted);">
+              🔗 游客安全查单短链：<code class="mono-copy" data-copy-raw="https://www.jianlian.shop/api-orders/${order.orderNo}?token=${order.queryToken}">https://www.jianlian.shop/api-orders/${order.orderNo}?token=${order.queryToken}</code>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button class="btn btn-primary btn-sm" data-copy-order-mode="${order.orderNo}:${state.successCopyMode}">一键复制上方全部文本</button>
+              <button class="btn btn-outline btn-sm" data-export-order="${order.orderNo}">下载 TXT</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Live Interactive OTP Table right on Success Page -->
+        <section class="glass-card" style="padding:18px;">
+          ${renderOrderMailboxTable(order)}
+        </section>
+      `;
+    }
+
+    // ===== PAGE 4: API ORDER QUERY PAGE (Q1 / Q2 / Q3) =====
+    function getFilteredOrders() {
+      const q = state.orderQueryKeyword.trim().toLowerCase();
+      return state.orders.filter((o) => {
+        const stats = getOrderStats(o);
+        if (state.orderQueryStatusFilter === "pending" && stats.pending === 0) return false;
+        if (state.orderQueryStatusFilter === "done" && stats.pending > 0) return false;
+        if (!q) return true;
+        return (
+          o.orderNo.toLowerCase().includes(q) ||
+          o.customerEmail.toLowerCase().includes(q) ||
+          o.itemsSummary.toLowerCase().includes(q) ||
+          o.mailboxes.some((m) => m.email.toLowerCase().includes(q) || m.code.includes(q))
+        );
+      });
+    }
+
+    function renderOrderQueryTopBar() {
+      const totalMailboxes = state.orders.reduce((s, o) => s + o.mailboxes.length, 0);
+      const totalDone = state.orders.reduce((s, o) => s + o.mailboxes.filter((m) => m.status === "done").length, 0);
+      const totalPending = totalMailboxes - totalDone;
+      return `
+        <section class="glass-card" style="padding:16px 18px;display:flex;flex-direction:column;gap:12px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <h1 style="margin:0;font-size:20px;font-weight:800;">📋 API 接码专属订单查询</h1>
+                <span class="tag tag-blue">独立于普通商城订单</span>
+                <span class="tag tag-green">已出码 ${totalDone} / ${totalMailboxes}</span>
+                ${totalPending > 0 ? `<span class="tag tag-orange">待取码 ${totalPending} 个</span>` : ""}
+              </div>
+              <div style="font-size:12.5px;color:var(--muted);margin-top:3px;">
+                支持按 <strong>订单号 / 查单邮箱 / 任意 Gmail 地址 / 验证码</strong> 精准检索，并在订单内直接并发轮询取码与导出。
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button class="btn btn-soft btn-sm" data-page="tool">⚡ 打开批量接码工具</button>
+              <button class="btn btn-primary btn-sm" data-page="catalog">+ 新购 API 邮箱</button>
+            </div>
+          </div>
+
+          <div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              ${[
+                ["all", `全部订单 (${state.orders.length})`],
+                ["pending", "仍有待取码邮箱"],
+                ["done", "已全部出码"],
+              ].map(([id, label]) => `<button class="pill ${state.orderQueryStatusFilter === id ? "active" : ""}" data-oq-status="${id}">${label}</button>`).join("")}
+            </div>
+            <div style="width:360px;max-width:100%;">
+              <input class="input" id="oqSearchInput" placeholder="输入订单号 JLAPI...、客户邮箱、或某个 Gmail 搜..." value="${state.orderQueryKeyword.replace(/"/g, "&quot;")}" />
+            </div>
+          </div>
+        </section>
+      `;
+    }
+
+    function renderOrderQueryQ1() {
+      const orders = getFilteredOrders();
+      const selected = orders.find((o) => o.orderNo === state.q1SelectedOrderNo) || orders[0] || null;
+      return `
+        ${renderOrderQueryTopBar()}
+        ${orders.length === 0 ? `<div class="glass-card" style="padding:40px;text-align:center;color:var(--muted);">未找到匹配的 API 接码订单</div>` : `
+          <div class="q1-split">
+            <div style="display:flex;flex-direction:column;gap:9px;">
+              ${orders.map((o) => {
+                const st = getOrderStats(o);
+                const isActive = selected && selected.orderNo === o.orderNo;
+                return `
+                  <div class="q1-order-card ${isActive ? "active" : ""}" data-q1-pick="${o.orderNo}">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                      <span style="font-family:var(--mono);font-size:12px;font-weight:800;color:#9a3412;">${o.orderNo}</span>
+                      <span class="tag ${st.pending === 0 ? "tag-green" : "tag-orange"}">${st.done}/${st.total} 出码</span>
+                    </div>
+                    <div style="font-size:13.5px;font-weight:700;">${o.itemsSummary}</div>
+                    <div class="progress-track"><div class="progress-fill" style="width:${st.pct}%;"></div></div>
+                    <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);">
+                      <span>${o.createdAt}</span>
+                      <strong style="color:var(--text);">¥${o.totalPaid.toFixed(2)}</strong>
+                    </div>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+
+            <section class="glass-card" style="padding:18px;display:flex;flex-direction:column;gap:14px;">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--border-soft);">
+                <div>
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <span style="font-family:var(--mono);font-size:15px;font-weight:800;">${selected.orderNo}</span>
+                    <span class="tag tag-green">已支付 ¥${selected.totalPaid.toFixed(2)}</span>
+                    <span class="tag">分隔符：${selected.separator}</span>
+                  </div>
+                  <div style="font-size:12px;color:var(--muted);margin-top:4px;">${selected.itemsSummary} · 下单邮箱 ${selected.customerEmail} · ${selected.createdAt}</div>
+                </div>
+                <button class="btn btn-outline btn-sm" data-open-success="${selected.orderNo}">打开完整发货单 →</button>
+              </div>
+              ${renderOrderMailboxTable(selected)}
+            </section>
+          </div>
+        `}
+      `;
+    }
+
+    function renderOrderQueryQ2() {
+      const orders = getFilteredOrders();
+      return `
+        ${renderOrderQueryTopBar()}
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          ${orders.length === 0 ? `<div class="glass-card" style="padding:40px;text-align:center;color:var(--muted);">未找到匹配的 API 接码订单</div>` : orders.map((o) => {
+            const st = getOrderStats(o);
+            const open = Boolean(state.q2ExpandedOrders[o.orderNo]);
+            return `
+              <section class="glass-card" style="overflow:hidden;">
+                <div style="padding:15px 18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;cursor:pointer;background:${open ? "#fffaf4" : "#fff"};" data-q2-toggle="${o.orderNo}">
+                  <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+                    <span style="font-size:13px;color:var(--primary-strong);font-weight:800;">${open ? "▼" : "▶"}</span>
+                    <div>
+                      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                        <strong style="font-family:var(--mono);font-size:14px;">${o.orderNo}</strong>
+                        <span style="font-size:14px;font-weight:700;">${o.itemsSummary}</span>
+                        <span class="tag ${st.pending === 0 ? "tag-green" : "tag-orange"}">出码进度 ${st.done}/${st.total}</span>
+                      </div>
+                      <div style="font-size:12px;color:var(--muted);margin-top:3px;">${o.createdAt} · 实付 ¥${o.totalPaid.toFixed(2)} · 邮箱 ${o.customerEmail}</div>
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:6px;align-items:center;" onclick="event.stopPropagation()">
+                    <button class="btn btn-soft btn-sm" data-copy-order-mode="${o.orderNo}:email_api">复制全部 邮箱----API</button>
+                    <button class="btn btn-emerald btn-sm" data-poll-order="${o.orderNo}">⚡ 一键取码</button>
+                  </div>
+                </div>
+                ${open ? `<div style="padding:16px 18px;border-top:1px solid var(--border-soft);">${renderOrderMailboxTable(o)}</div>` : ""}
+              </section>
+            `;
+          }).join("")}
+        </div>
+      `;
+    }
+
+    function renderOrderQueryQ3() {
+      const q = state.orderQueryKeyword.trim().toLowerCase();
+      const allRows = [];
+      state.orders.forEach((o) => {
+        o.mailboxes.forEach((m) => {
+          allRows.push({ orderNo: o.orderNo, createdAt: o.createdAt, separator: o.separator, ...m });
+        });
+      });
+      const distinctServices = Array.from(new Set(allRows.map((r) => r.serviceName)));
+      const filtered = allRows.filter((r) => {
+        if (state.orderQueryStatusFilter === "pending" && r.status === "done") return false;
+        if (state.orderQueryStatusFilter === "done" && r.status !== "done") return false;
+        if (state.q3ServiceFilter !== "all" && r.serviceName !== state.q3ServiceFilter) return false;
+        if (!q) return true;
+        return r.orderNo.toLowerCase().includes(q) || r.email.toLowerCase().includes(q) || r.serviceName.toLowerCase().includes(q) || r.code.includes(q);
+      });
+      const selectedRows = filtered.filter((r) => state.q3SelectedUids[r.uid]);
+
+      return `
+        ${renderOrderQueryTopBar()}
+        <section class="glass-card" style="padding:16px;display:flex;flex-direction:column;gap:12px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <span style="font-size:12px;font-weight:700;color:var(--muted);">按平台筛选：</span>
+              <button class="pill ${state.q3ServiceFilter === "all" ? "active" : ""}" data-q3-svc="all">全部平台 (${allRows.length})</button>
+              ${distinctServices.map((name) => `<button class="pill ${state.q3ServiceFilter === name ? "active" : ""}" data-q3-svc="${name}">${name}</button>`).join("")}
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-emerald btn-sm" id="q3PollAllBtn">⚡ 跨订单批量取码（${selectedRows.length > 0 ? `已选 ${selectedRows.length} 个` : "全部待取码"}）</button>
+              <button class="btn btn-soft btn-sm" id="q3CopySelectedBtn">复制 邮箱----验证码</button>
+              <button class="btn btn-outline btn-sm" id="q3ExportBtn">导出 CSV/TXT</button>
+            </div>
+          </div>
+
+          <div class="table-wrap" style="border:1px solid var(--border);border-radius:14px;background:#fff;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th style="width:36px;"><input type="checkbox" id="q3CheckAll" style="accent-color:#ea580c;cursor:pointer;" /></th>
+                  <th>所属订单</th>
+                  <th>平台</th>
+                  <th>原生 Gmail 地址</th>
+                  <th>专属 API 链接</th>
+                  <th>状态</th>
+                  <th>验证码</th>
+                  <th style="text-align:right;">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${filtered.map((r) => `
+                  <tr>
+                    <td><input type="checkbox" ${state.q3SelectedUids[r.uid] ? "checked" : ""} data-q3-check="${r.uid}" style="accent-color:#ea580c;cursor:pointer;" /></td>
+                    <td style="font-family:var(--mono);font-size:11.5px;color:#9a3412;cursor:pointer;" data-open-success="${r.orderNo}">${r.orderNo.slice(-10)}</td>
+                    <td><span class="tag">${r.serviceName.split(" ")[0]}</span></td>
+                    <td><span class="mono-copy" data-copy-raw="${r.email}">${r.email}</span></td>
+                    <td><span class="mono-copy" style="color:#047857;max-width:210px;display:inline-block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;" data-copy-raw="${r.apiUrl}">${r.apiUrl}</span></td>
+                    <td>${r.status === "done" ? `<span class="tag tag-green">● 已出码</span>` : r.status === "waiting" ? `<span class="tag tag-orange">◌ 601 等待中</span>` : `<span class="tag">待取码</span>`}</td>
+                    <td>${r.code ? `<span class="otp-pill" data-copy-raw="${r.code}">${r.code} 📋</span>` : `<span style="color:#a8a29e;">—</span>`}</td>
+                    <td style="text-align:right;"><button class="btn btn-outline btn-sm" data-poll-single="${r.orderNo}:${r.uid}">取码</button></td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      `;
+    }
+
+    // ===== PAGE 5: STANDALONE BATCH API OTP TOOL =====
+    function renderBatchToolBody(prefix = "tool") {
+      const rows = state.toolRows;
+      const doneCount = rows.filter((r) => r.status === "done").length;
+      const waitCount = rows.filter((r) => r.status === "waiting").length;
+      return `
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <span style="font-size:13px;font-weight:700;color:#5b4d42;">批量粘贴区（每行 1 条，自动识别 <code>----</code> / <code>|</code> / 空格 / 逗号）</span>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-soft btn-sm" data-tool-action="${prefix}:importLatest">导入最新一笔订单</button>
+              <button class="btn btn-outline btn-sm" data-tool-action="${prefix}:clear">清空</button>
+            </div>
+          </div>
+
+          <textarea class="input" id="toolTextarea_${prefix}" rows="6" style="font-family:var(--mono);font-size:12px;line-height:1.65;" placeholder="每行粘贴：example@gmail.com----https://www.jianlian.shop/api/otp/xxxx">${state.toolInput}</textarea>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn btn-emerald" data-tool-action="${prefix}:start">${state.toolPolling ? "⏳ 并发轮询取码中..." : "⚡ 一键批量取码（每 3 秒轮询）"}</button>
+              <button class="btn btn-outline" data-tool-action="${prefix}:stop">暂停轮询</button>
+              <button class="btn btn-soft" data-tool-action="${prefix}:copyAll">复制全部 邮箱----验证码</button>
+              <button class="btn btn-outline" data-tool-action="${prefix}:export">导出 TXT</button>
+            </div>
+            <div style="font-size:12.5px;color:var(--muted);">
+              已解析 <strong>${rows.length}</strong> 条 · <span style="color:var(--emerald);font-weight:700;">已出码 ${doneCount}</span> · 等待中 ${waitCount}
+            </div>
+          </div>
+
+          ${rows.length > 0 ? `
+            <div class="table-wrap" style="border:1px solid var(--border);border-radius:14px;background:#fff;">
+              <table class="data-table">
+                <thead>
+                  <tr><th style="width:40px;">#</th><th>接码邮箱</th><th>API 链接</th><th>状态</th><th>验证码</th><th style="text-align:right;">操作</th></tr>
+                </thead>
+                <tbody>
+                  ${rows.map((r, i) => `
+                    <tr>
+                      <td style="color:var(--muted);">${i + 1}</td>
+                      <td><span class="mono-copy" data-copy-raw="${r.email}">${r.email}</span></td>
+                      <td><span class="mono-copy" style="color:#047857;max-width:240px;display:inline-block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;" data-copy-raw="${r.apiUrl}">${r.apiUrl}</span></td>
+                      <td>${r.status === "done" ? `<span class="tag tag-green">● 已出码 (${r.elapsed}s)</span>` : `<span class="tag tag-orange">◌ 601 等待邮件中 (${r.tries}次)</span>`}</td>
+                      <td>${r.code ? `<span class="otp-pill" data-copy-raw="${r.code}">${r.code} 📋</span>` : `<span style="color:#a8a29e;">—</span>`}</td>
+                      <td style="text-align:right;"><button class="btn btn-outline btn-sm" data-tool-single="${i}">单刷</button></td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            </div>
+          ` : `
+            <div style="text-align:center;padding:26px;border:1px dashed var(--border);border-radius:14px;color:var(--muted);font-size:12.5px;">
+              上方已预填您最新一笔订单的 <code>邮箱----API</code>，直接点绿色「⚡ 一键批量取码」即可体验多行并发轮询出码
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function renderToolPage() {
+      return `
+        <section class="glass-card" style="padding:18px 20px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding-bottom:14px;border-bottom:1px solid var(--border-soft);margin-bottom:14px;">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <h1 style="margin:0;font-size:20px;font-weight:800;">🔧 实用工具 · API 批量接码工作台</h1>
+                <span class="tag tag-orange">免费工具</span>
+                <span class="tag tag-green">支持 1~100 行并发</span>
+              </div>
+              <div style="font-size:12.5px;color:var(--muted);margin-top:3px;">
+                支持任意简联发货的 <code>邮箱----API链接</code>，浏览器实时并发轮询，自动高亮 6 位验证码并支持一键导出。
+              </div>
+            </div>
+            <button class="btn btn-outline btn-sm" data-page="orders">← 返回 API 订单查询</button>
+          </div>
+          ${renderBatchToolBody("tool")}
+        </section>
+      `;
+    }
+
+    // ===== Sub-bar & Master Render =====
+    function renderSubBar() {
+      const sub = document.getElementById("subVariantBar");
+      if (state.page === "catalog") {
+        sub.style.display = "flex";
+        sub.innerHTML = `
+          <div class="proto-group">
+            <span style="font-size:11.5px;color:#cbbdb1;font-weight:700;">选购页 UI 方案：</span>
+            ${[
+              [0, "✨ 融合定稿版（你的拼图）"],
+              [1, "V1 卡片墙目录风"],
+              [2, "V2 分屏极速下单台"],
+              [3, "V3 工作室批采表格"],
+              [4, "V4 聚光灯+标签墙"],
+              [5, "V5 买号+接码一体"],
+              [6, "V6 暖玉Bento+指南"],
+            ].map(([v, label]) => `<button class="variant-tab ${state.catalogVariant === v ? "active" : ""}" data-cat-v="${v}">${label}</button>`).join("")}
+          </div>
+          <span style="font-size:11.5px;color:#fdba74;">👉 任意版本点击「立即取号 / 购买 / 下单」都会进入真实的下单与支付出码全流程</span>
+        `;
+      } else if (state.page === "orders") {
+        sub.style.display = "flex";
+        sub.innerHTML = `
+          <div class="proto-group">
+            <span style="font-size:11.5px;color:#cbbdb1;font-weight:700;">API 订单查询 UI 方案（区别于普通商城订单）：</span>
+            ${[
+              [1, "Q1 主从分栏工作台（推荐）"],
+              [2, "Q2 可展开订单卡片流"],
+              [3, "Q3 工作室全量邮箱总表"],
+            ].map(([q, label]) => `<button class="variant-tab ${state.ordersVariant === q ? "active" : ""}" data-ord-v="${q}">${label}</button>`).join("")}
+          </div>
+          <span style="font-size:11.5px;color:#6ee7b7;">💡 所有订单均支持直接表内并发取码、复制与导出</span>
+        `;
+      } else {
+        sub.style.display = "none";
+      }
+    }
+
+    function render() {
+      document.getElementById("topbarBalance").textContent = `余额 ¥${state.balance.toFixed(2)}`;
+      document.getElementById("sidebarOrderCount").textContent = String(state.orders.length);
+
+      document.querySelectorAll(".page-tab").forEach((b) => b.classList.toggle("active", b.dataset.page === state.page));
+      document.getElementById("navCatalog").classList.toggle("active", state.page === "catalog" || state.page === "checkout" || state.page === "success");
+      document.getElementById("navOrders").classList.toggle("active", state.page === "orders");
+      document.getElementById("navTool").classList.toggle("active", state.page === "tool");
+
+      renderSubBar();
+
+      const meta = document.getElementById("pageMetaBanner");
+      if (state.page === "catalog") {
+        meta.innerHTML = `<div>${CATALOG_DESCRIPTIONS[state.catalogVariant]}</div><div style="font-weight:700;color:#9a3412;">流程：选购 → 下单 → 支付出码 → 订单查询</div>`;
+      } else if (state.page === "checkout") {
+        meta.innerHTML = `<div><strong>API 接码专属下单页</strong>：支持单品/多品合并批采、自定义 <code>邮箱----API</code> 分隔符、测试优惠券 <code>API10</code>、多渠道支付并实时模拟并发出号。</div><div style="font-weight:700;color:#9a3412;">第 2 / 4 步</div>`;
+      } else if (state.page === "success") {
+        meta.innerHTML = `<div><strong>支付成功 & 实时出码页</strong>：下单后立即展示标准 <code>邮箱----API</code> 文本与实时接码表，无需跳转第三方即可原地一键全部轮询取码。</div><div style="font-weight:700;color:#059669;">第 3 / 4 步 · 已写入本地订单库</div>`;
+      } else if (state.page === "orders") {
+        meta.innerHTML = `<div>${ORDER_QUERY_DESCRIPTIONS[state.ordersVariant]}</div><div style="font-weight:700;color:#9a3412;">API 订单查询 · 3 套版式可切换</div>`;
+      } else {
+        meta.innerHTML = `<div><strong>实用工具 · API 批量接码工作台</strong>：挂在左侧「实用工具」下，面向批量采购客户，支持一次粘贴数十至上百条 <code>邮箱----API</code> 并发出码。</div><div style="font-weight:700;color:#9a3412;">免费工具模块</div>`;
+      }
+
+      const stage = document.getElementById("stage");
+      if (state.page === "catalog") {
+        if (state.catalogVariant === 0) stage.innerHTML = renderCatalogV0();
+        else if (state.catalogVariant === 1) stage.innerHTML = renderCatalogV1();
+        else if (state.catalogVariant === 2) stage.innerHTML = renderCatalogV2();
+        else if (state.catalogVariant === 3) stage.innerHTML = renderCatalogV3();
+        else if (state.catalogVariant === 4) stage.innerHTML = renderCatalogV4();
+        else if (state.catalogVariant === 5) stage.innerHTML = renderCatalogV5();
+        else stage.innerHTML = renderCatalogV6();
+      } else if (state.page === "checkout") {
+        stage.innerHTML = renderCheckoutPage();
+      } else if (state.page === "success") {
+        stage.innerHTML = renderSuccessPage();
+      } else if (state.page === "orders") {
+        if (state.ordersVariant === 1) stage.innerHTML = renderOrderQueryQ1();
+        else if (state.ordersVariant === 2) stage.innerHTML = renderOrderQueryQ2();
+        else stage.innerHTML = renderOrderQueryQ3();
+      } else {
+        stage.innerHTML = renderToolPage();
+      }
+
+      bindAllEvents();
+    }
+
+    // ===== Submit Real Order Flow =====
+    function executeRealCheckoutOrder() {
+      const email = state.checkoutEmail.trim();
+      if (!email || !email.includes("@")) return showToast("请输入有效的联系与查单邮箱");
+      const { lines, totalQty, subtotal, discount, fee, payable } = computeCheckoutPricing();
+      if (state.checkoutPayMethod === "balance" && state.balance < payable) {
+        return showToast("账户余额不足，请切换支付方式");
+      }
+
+      const overlay = document.getElementById("payOverlay");
+      const fill = document.getElementById("payOverlayFill");
+      const countEl = document.getElementById("payOverlayCount");
+      overlay.classList.add("open");
+      fill.style.width = "12%";
+      countEl.textContent = `并发分配原生 Gmail：0 / ${totalQty}`;
+
+      let allocated = 0;
+      const stepSize = Math.max(1, Math.ceil(totalQty / 6));
+      const timer = setInterval(() => {
+        allocated = Math.min(totalQty, allocated + stepSize);
+        const pct = Math.round((allocated / totalQty) * 100);
+        fill.style.width = `${pct}%`;
+        countEl.textContent = `并发分配原生 Gmail 与安全 API：${allocated} / ${totalQty}`;
+        if (allocated >= totalQty) {
+          clearInterval(timer);
+          setTimeout(() => {
+            const now = new Date();
+            const pad = (n) => String(n).padStart(2, "0");
+            const orderNo = `JLAPI${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}${Math.floor(10 + Math.random() * 89)}`;
+            const mailboxes = [];
+            let idx = 0;
+            lines.forEach((line) => {
+              for (let i = 0; i < line.qty; i++) {
+                mailboxes.push(genMailbox(line.svc, idx++, false));
+              }
+            });
+            const newOrder = {
+              orderNo,
+              createdAt: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`,
+              customerEmail: email,
+              paymentMethod: state.checkoutPayMethod,
+              separator: state.checkoutSep,
+              itemsSummary: lines.map((l) => `${l.svc.name} × ${l.qty}`).join(" + "),
+              subtotal,
+              discount,
+              fee,
+              totalPaid: payable,
+              queryToken: "qt_" + randHex(12),
+              mailboxes,
+            };
+
+            if (state.checkoutPayMethod === "balance") {
+              state.balance = Number(Math.max(0, state.balance - payable).toFixed(2));
+            }
+            state.orders.unshift(newOrder);
+            state.activeSuccessOrderNo = newOrder.orderNo;
+            state.q1SelectedOrderNo = newOrder.orderNo;
+            state.q2ExpandedOrders = { [newOrder.orderNo]: true };
+            state.page = "success";
+            persist();
+            overlay.classList.remove("open");
+            window.scrollTo({ top: 0, behavior: "smooth" });
+            render();
+            showToast(`🎉 订单 ${orderNo} 支付成功！已并发出号 ${totalQty} 个`);
+          }, 260);
+        }
+      }, 170);
+    }
+
+    // ===== Batch Tool Polling =====
+    function parseToolLines(raw) {
+      return String(raw || "")
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .map((line) => {
+          const parts = line.split(/----|::|\||\t|,|\s+/).map((p) => p.trim()).filter(Boolean);
+          const email = parts.find((p) => p.includes("@")) || parts[0] || "unknown@gmail.com";
+          const apiUrl = parts.find((p) => /^https?:\/\//i.test(p)) || parts[1] || "https://www.jianlian.shop/api/otp/demo";
+          return { email, apiUrl, status: "waiting", code: "", tries: 1, elapsed: 0 };
+        });
+    }
+
+    function bindToolEvents(prefix) {
+      const ta = document.getElementById(`toolTextarea_${prefix}`);
+      if (ta) ta.oninput = () => { state.toolInput = ta.value; };
+      document.querySelectorAll(`[data-tool-action^="${prefix}:"]`).forEach((btn) => {
+        btn.onclick = () => {
+          const act = btn.dataset.toolAction.split(":")[1];
+          if (act === "importLatest") {
+            state.toolInput = formatOrderMailboxes(state.orders[0], "email_api");
+            render();
+            showToast(`已导入最新订单 ${state.orders[0].orderNo}`);
+          } else if (act === "clear") {
+            clearInterval(state.toolTimer);
+            state.toolPolling = false;
+            state.toolInput = "";
+            state.toolRows = [];
+            render();
+          } else if (act === "start") {
+            if (ta) state.toolInput = ta.value;
+            state.toolRows = parseToolLines(state.toolInput);
+            if (!state.toolRows.length) return showToast("请先粘贴至少 1 行 邮箱----API");
+            clearInterval(state.toolTimer);
+            state.toolPolling = true;
+            render();
+            let tick = 0;
+            state.toolTimer = setInterval(() => {
+              tick += 1;
+              let pending = 0;
+              state.toolRows.forEach((r, idx) => {
+                if (r.status === "done") return;
+                r.tries += 1;
+                r.elapsed = tick * 2;
+                if (tick >= 1 + (idx % 3)) {
+                  r.status = "done";
+                  r.code = String(100000 + Math.floor(Math.random() * 899999));
+                } else pending += 1;
+              });
+              if (pending === 0) {
+                clearInterval(state.toolTimer);
+                state.toolPolling = false;
+                showToast("🎉 批量工具全部验证码已取回！");
+              }
+              render();
+            }, 1100);
+          } else if (act === "stop") {
+            clearInterval(state.toolTimer);
+            state.toolPolling = false;
+            render();
+            showToast("已暂停轮询");
+          } else if (act === "copyAll") {
+            const done = state.toolRows.filter((r) => r.code);
+            if (!done.length) return showToast("暂无已出码结果");
+            copyText(done.map((r) => `${r.email}----${r.code}`).join("\n"), `已复制 ${done.length} 条 邮箱----验证码`);
+          } else if (act === "export") {
+            const done = state.toolRows.filter((r) => r.code);
+            if (!done.length) return showToast("暂无已出码结果");
+            downloadTxt("jianlian-batch-otp.txt", done.map((r) => `${r.email}----${r.code}`).join("\n"));
+          }
+        };
+      });
+      document.querySelectorAll("[data-tool-single]").forEach((btn) => {
+        btn.onclick = () => {
+          const r = state.toolRows[Number(btn.dataset.toolSingle)];
+          if (!r) return;
+          r.status = "done";
+          r.code = String(100000 + Math.floor(Math.random() * 899999));
+          r.elapsed = r.elapsed || 2;
+          render();
+          showToast(`已刷新 ${r.email}：${r.code}`);
+        };
+      });
+    }
+
+    // ===== Bind All Events =====
+    function bindAllEvents() {
+      document.querySelectorAll("[data-page]").forEach((el) => {
+        el.onclick = () => {
+          state.page = el.dataset.page;
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          render();
+        };
+      });
+      document.querySelectorAll("[data-cat-v]").forEach((btn) => {
+        btn.onclick = () => { state.catalogVariant = Number(btn.dataset.catV); render(); };
+      });
+      document.querySelectorAll("[data-ord-v]").forEach((btn) => {
+        btn.onclick = () => { state.ordersVariant = Number(btn.dataset.ordV); render(); };
+      });
+      document.querySelectorAll("[data-nav-toast]").forEach((el) => {
+        el.onclick = () => showToast(el.dataset.navToast);
+      });
+      document.querySelectorAll("[data-copy-raw]").forEach((el) => {
+        el.onclick = (e) => { e.stopPropagation(); copyText(el.dataset.copyRaw); };
+      });
+
+      // Catalog events
+      const searchEl = document.getElementById("svcSearchInput");
+      if (searchEl) {
+        searchEl.oninput = (e) => {
+          const pos = e.target.selectionStart;
+          state.search = e.target.value;
+          render();
+          const next = document.getElementById("svcSearchInput");
+          if (next) { next.focus(); next.setSelectionRange(pos, pos); }
+        };
+      }
+      document.querySelectorAll("[data-cat]").forEach((btn) => {
+        btn.onclick = () => { state.cat = btn.dataset.cat; render(); };
+      });
+      document.querySelectorAll("[data-go-checkout]").forEach((el) => {
+        el.onclick = (e) => {
+          e.stopPropagation();
+          startCheckout([{ serviceId: el.dataset.goCheckout, qty: Number(el.dataset.qty) || 1 }]);
+        };
+      });
+      document.querySelectorAll("[data-v2-pick]").forEach((row) => {
+        row.onclick = () => { state.v2SelectedId = row.dataset.v2Pick; render(); };
+      });
+      document.querySelectorAll("[data-v2-qty]").forEach((btn) => {
+        btn.onclick = () => { state.v2Qty = Number(btn.dataset.v2Qty); render(); };
+      });
+      document.querySelectorAll("[data-v2-step]").forEach((btn) => {
+        btn.onclick = () => { state.v2Qty = Math.max(1, Math.min(200, state.v2Qty + Number(btn.dataset.v2Step))); render(); };
+      });
+      const v2Input = document.getElementById("v2QtyInput");
+      if (v2Input) v2Input.onchange = () => { state.v2Qty = Math.max(1, Math.min(200, Number(v2Input.value) || 1)); render(); };
+      document.querySelectorAll("[data-v3-check]").forEach((cb) => {
+        cb.onchange = () => { state.v3Selected[cb.dataset.v3Check] = cb.checked ? (state.v3Selected[cb.dataset.v3Check] || 5) : 0; render(); };
+      });
+      document.querySelectorAll("[data-v3-delta]").forEach((btn) => {
+        btn.onclick = () => {
+          const [id, d] = btn.dataset.v3Delta.split(":");
+          state.v3Selected[id] = Math.max(0, Math.min(200, (state.v3Selected[id] || 0) + Number(d)));
+          render();
+        };
+      });
+      document.querySelectorAll("[data-v3-input]").forEach((inp) => {
+        inp.onchange = () => { state.v3Selected[inp.dataset.v3Input] = Math.max(0, Math.min(200, Number(inp.value) || 0)); render(); };
+      });
+      const v3Btn = document.getElementById("v3GoCheckoutBtn");
+      if (v3Btn) {
+        v3Btn.onclick = () => {
+          const items = Object.entries(state.v3Selected).filter(([, q]) => q > 0).map(([serviceId, qty]) => ({ serviceId, qty }));
+          startCheckout(items);
+        };
+      }
+      document.querySelectorAll("[data-v4-kw]").forEach((btn) => {
+        btn.onclick = () => { state.search = btn.dataset.v4Kw; render(); };
+      });
+      const v4Clear = document.getElementById("v4ClearBtn");
+      if (v4Clear) v4Clear.onclick = () => { if (state.search) { state.search = ""; render(); } };
+      document.querySelectorAll("[data-v5-tab]").forEach((btn) => {
+        btn.onclick = () => { state.v5Tab = btn.dataset.v5Tab; render(); };
+      });
+      document.querySelectorAll("[data-v6-sep]").forEach((btn) => {
+        btn.onclick = () => { state.v6Sep = btn.dataset.v6Sep; render(); };
+      });
+      if (state.page === "catalog" && state.catalogVariant === 5 && state.v5Tab === "tool") bindToolEvents("v5");
+
+      // Checkout events
+      document.querySelectorAll("[data-co-step]").forEach((btn) => {
+        btn.onclick = () => {
+          const [idx, d] = btn.dataset.coStep.split(":").map(Number);
+          state.checkoutItems[idx].qty = Math.max(1, Math.min(200, state.checkoutItems[idx].qty + d));
+          render();
+        };
+      });
+      document.querySelectorAll("[data-co-input]").forEach((inp) => {
+        inp.onchange = () => {
+          const idx = Number(inp.dataset.coInput);
+          state.checkoutItems[idx].qty = Math.max(1, Math.min(200, Number(inp.value) || 1));
+          render();
+        };
+      });
+      document.querySelectorAll("[data-co-setqty]").forEach((btn) => {
+        btn.onclick = () => {
+          const [idx, q] = btn.dataset.coSetqty.split(":").map(Number);
+          state.checkoutItems[idx].qty = q;
+          render();
+        };
+      });
+      document.querySelectorAll("[data-co-remove]").forEach((btn) => {
+        btn.onclick = () => {
+          state.checkoutItems.splice(Number(btn.dataset.coRemove), 1);
+          render();
+        };
+      });
+      const addMore = document.getElementById("addMoreServiceBtn");
+      if (addMore) {
+        addMore.onclick = () => {
+          const used = new Set(state.checkoutItems.map((i) => i.serviceId));
+          const nextSvc = SERVICES.find((s) => !used.has(s.id));
+          if (!nextSvc) return showToast("已添加全部演示项目");
+          state.checkoutItems.push({ serviceId: nextSvc.id, qty: 3 });
+          render();
+          showToast(`已追加 ${nextSvc.name} × 3`);
+        };
+      }
+      document.querySelectorAll("[data-co-sep]").forEach((btn) => {
+        btn.onclick = () => { state.checkoutSep = btn.dataset.coSep; render(); };
+      });
+      const coEmail = document.getElementById("coEmailInput");
+      if (coEmail) coEmail.oninput = () => { state.checkoutEmail = coEmail.value; };
+      const coCoupon = document.getElementById("coCouponInput");
+      if (coCoupon) coCoupon.oninput = () => { state.checkoutCouponInput = coCoupon.value; };
+      const fillC = document.getElementById("fillDemoCoupon");
+      if (fillC) fillC.onclick = () => { state.checkoutCouponInput = "API10"; state.checkoutCouponApplied = { code: "API10", rate: 0.1 }; render(); showToast("已使用测试优惠券 API10（9折）"); };
+      const applyC = document.getElementById("applyCouponBtn");
+      if (applyC) {
+        applyC.onclick = () => {
+          const code = state.checkoutCouponInput.trim().toUpperCase();
+          if (code === "API10") {
+            state.checkoutCouponApplied = { code: "API10", rate: 0.1 };
+            render();
+            showToast("优惠券 API10 已生效（立减 10%）");
+          } else {
+            state.checkoutCouponApplied = null;
+            render();
+            showToast("无效优惠券（可输入 API10 体验 9 折）");
+          }
+        };
+      }
+      document.querySelectorAll("[data-co-pay]").forEach((opt) => {
+        opt.onclick = () => { state.checkoutPayMethod = opt.dataset.coPay; render(); };
+      });
+      const agree = document.getElementById("coAgreeCheck");
+      if (agree) agree.onchange = () => { state.checkoutAgreed = agree.checked; render(); };
+      const submitBtn = document.getElementById("submitRealCheckoutBtn");
+      if (submitBtn) submitBtn.onclick = executeRealCheckoutOrder;
+
+      // Success & Order Mailbox actions
+      document.querySelectorAll("[data-success-mode]").forEach((btn) => {
+        btn.onclick = () => { state.successCopyMode = btn.dataset.successMode; render(); };
+      });
+      document.querySelectorAll("[data-poll-order]").forEach((btn) => {
+        btn.onclick = (e) => { e.stopPropagation(); pollOrderMailboxes(btn.dataset.pollOrder); };
+      });
+      document.querySelectorAll("[data-poll-single]").forEach((btn) => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const [orderNo, uid] = btn.dataset.pollSingle.split(":");
+          pollOrderMailboxes(orderNo, uid);
+        };
+      });
+      document.querySelectorAll("[data-copy-order-mode]").forEach((btn) => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const [orderNo, mode] = btn.dataset.copyOrderMode.split(":");
+          const order = state.orders.find((o) => o.orderNo === orderNo);
+          if (!order) return;
+          copyText(formatOrderMailboxes(order, mode), `已复制订单 ${orderNo}（${order.mailboxes.length} 行）`);
+        };
+      });
+      document.querySelectorAll("[data-export-order]").forEach((btn) => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const order = state.orders.find((o) => o.orderNo === btn.dataset.exportOrder);
+          if (!order) return;
+          downloadTxt(`${order.orderNo}.txt`, formatOrderMailboxes(order, "email_api"));
+        };
+      });
+      document.querySelectorAll("[data-send-to-tool]").forEach((btn) => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const order = state.orders.find((o) => o.orderNo === btn.dataset.sendToTool);
+          if (order) sendOrderToBatchTool(order);
+        };
+      });
+      document.querySelectorAll("[data-open-success]").forEach((btn) => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          state.activeSuccessOrderNo = btn.dataset.openSuccess;
+          state.page = "success";
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          render();
+        };
+      });
+
+      // Order query filters & Q1/Q2/Q3
+      const oqSearch = document.getElementById("oqSearchInput");
+      if (oqSearch) {
+        oqSearch.oninput = (e) => {
+          const pos = e.target.selectionStart;
+          state.orderQueryKeyword = e.target.value;
+          render();
+          const next = document.getElementById("oqSearchInput");
+          if (next) { next.focus(); next.setSelectionRange(pos, pos); }
+        };
+      }
+      document.querySelectorAll("[data-oq-status]").forEach((btn) => {
+        btn.onclick = () => { state.orderQueryStatusFilter = btn.dataset.oqStatus; render(); };
+      });
+      document.querySelectorAll("[data-q1-pick]").forEach((card) => {
+        card.onclick = () => { state.q1SelectedOrderNo = card.dataset.q1Pick; render(); };
+      });
+      document.querySelectorAll("[data-q2-toggle]").forEach((hdr) => {
+        hdr.onclick = () => {
+          const id = hdr.dataset.q2Toggle;
+          state.q2ExpandedOrders[id] = !state.q2ExpandedOrders[id];
+          render();
+        };
+      });
+      document.querySelectorAll("[data-q3-svc]").forEach((btn) => {
+        btn.onclick = () => { state.q3ServiceFilter = btn.dataset.q3Svc; render(); };
+      });
+      document.querySelectorAll("[data-q3-check]").forEach((cb) => {
+        cb.onchange = () => {
+          if (cb.checked) state.q3SelectedUids[cb.dataset.q3Check] = true;
+          else delete state.q3SelectedUids[cb.dataset.q3Check];
+          render();
+        };
+      });
+      const q3All = document.getElementById("q3CheckAll");
+      if (q3All) {
+        q3All.onchange = () => {
+          state.orders.forEach((o) => o.mailboxes.forEach((m) => {
+            if (q3All.checked) state.q3SelectedUids[m.uid] = true;
+            else delete state.q3SelectedUids[m.uid];
+          }));
+          render();
+        };
+      }
+      const q3Poll = document.getElementById("q3PollAllBtn");
+      if (q3Poll) {
+        q3Poll.onclick = () => {
+          const targets = [];
+          const hasSelected = Object.keys(state.q3SelectedUids).length > 0;
+          state.orders.forEach((o) => o.mailboxes.forEach((m) => {
+            if (hasSelected ? state.q3SelectedUids[m.uid] : m.status !== "done") targets.push(m);
+          }));
+          if (!targets.length) return showToast("没有需要取码的邮箱");
+          targets.forEach((m) => { m.status = "waiting"; m.tries = (m.tries || 0) + 1; });
+          render();
+          showToast(`已启动跨订单并发取码（${targets.length} 个邮箱）`);
+          setTimeout(() => {
+            targets.forEach((m) => {
+              m.status = "done";
+              m.code = String(100000 + Math.floor(Math.random() * 899999));
+              m.receivedAt = new Date().toTimeString().slice(0, 8);
+            });
+            persist();
+            render();
+            showToast(`🎉 跨订单 ${targets.length} 个邮箱全部出码完成！`);
+          }, 950);
+        };
+      }
+      const q3Copy = document.getElementById("q3CopySelectedBtn");
+      if (q3Copy) {
+        q3Copy.onclick = () => {
+          const hasSelected = Object.keys(state.q3SelectedUids).length > 0;
+          const lines = [];
+          state.orders.forEach((o) => o.mailboxes.forEach((m) => {
+            if ((hasSelected ? state.q3SelectedUids[m.uid] : true) && m.code) {
+              lines.push(`${m.email}----${m.code}`);
+            }
+          }));
+          if (!lines.length) return showToast("暂无已出码记录");
+          copyText(lines.join("\n"), `已复制 ${lines.length} 条 邮箱----验证码`);
+        };
+      }
+      const q3Exp = document.getElementById("q3ExportBtn");
+      if (q3Exp) {
+        q3Exp.onclick = () => {
+          const lines = [];
+          state.orders.forEach((o) => o.mailboxes.forEach((m) => {
+            lines.push(`${o.orderNo},${m.serviceName},${m.email},${m.apiUrl},${m.code || "等待出码"}`);
+          }));
+          downloadTxt("jianlian-all-api-mailboxes.csv", "订单号,平台,邮箱,API链接,验证码\n" + lines.join("\n"));
+        };
+      }
+
+      if (state.page === "tool") bindToolEvents("tool");
+    }
+
+    document.getElementById("resetDemoBtn").onclick = () => {
+      localStorage.removeItem(STORAGE_KEY);
+      state.orders = createSeedOrders();
+      state.balance = 128.50;
+      state.activeSuccessOrderNo = state.orders[0].orderNo;
+      state.q1SelectedOrderNo = state.orders[0].orderNo;
+      state.q2ExpandedOrders = { [state.orders[0].orderNo]: true };
+      state.toolInput = formatOrderMailboxes(state.orders[0], "email_api");
+      state.toolRows = [];
+      render();
+      showToast("已重置演示余额与历史订单");
+    };
+
+    render();
+  </script>
+</body>
+</html>

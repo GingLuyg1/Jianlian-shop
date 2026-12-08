@@ -192,6 +192,10 @@ function ProductDetailContent() {
     amountLimitDialogOpen,
     setAmountLimitDialogOpen,
     setPaymentMethod,
+    paymentLimitProfile,
+    riskDialogState,
+    paymentChannels,
+    isGuestUser,
   } = checkout;
 
   const status = productReadStatus || initialStatus;
@@ -281,7 +285,10 @@ function ProductDetailContent() {
         ) : (
           <div
             data-testid="product-detail-grid"
-            className={`page-turn-enter grid gap-5 overflow-visible md:min-h-0 md:overflow-hidden lg:grid-cols-[minmax(0,1fr)_386px] lg:items-stretch ${publicMainPanelHeightClassName}`}
+            className={cn(
+              `page-turn-enter grid gap-5 overflow-visible md:min-h-0 md:overflow-hidden lg:grid-cols-[minmax(0,1fr)_386px] lg:items-stretch ${publicMainPanelHeightClassName}`,
+              isMobile && "pb-20"
+            )}
           >
             <div className="relative min-h-0 min-w-0 md:h-full md:overflow-hidden">
               <div
@@ -309,8 +316,8 @@ function ProductDetailContent() {
                 </button>
 
                 <Card>
-                  <CardContent className="grid gap-5 p-5 sm:grid-cols-[240px_minmax(0,1fr)]">
-                    <div className="aspect-square overflow-hidden rounded-2xl border border-orange-100 bg-white">
+                  <CardContent className="grid gap-4 p-4 sm:grid-cols-[240px_minmax(0,1fr)] sm:gap-5 sm:p-5">
+                    <div className="mx-auto aspect-square w-full max-w-[180px] overflow-hidden rounded-2xl border border-orange-100 bg-white sm:mx-0 sm:max-w-none">
                       <img
                         src={selectedSkuRow?.image_url || product.image_url || PRODUCT_IMAGE_FALLBACK}
                         alt={product.name}
@@ -508,6 +515,10 @@ function ProductDetailContent() {
         amountLimitDialogOpen={amountLimitDialogOpen}
         setAmountLimitDialogOpen={setAmountLimitDialogOpen}
         setPaymentMethod={setPaymentMethod}
+        riskDialogState={riskDialogState}
+        paymentLimitProfile={paymentLimitProfile}
+        paymentChannels={paymentChannels}
+        isGuestUser={isGuestUser}
       />
     </PublicLayout>
   );

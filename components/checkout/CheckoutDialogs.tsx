@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { Headphones, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -8,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import type { PaymentChannel } from "@/lib/payments/channel-types";
 import type { PaymentMethodCode } from "@/lib/payments/payment-methods";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 import {
@@ -19,6 +21,32 @@ import {
   type LegalDocument,
   type PendingBalanceOrder,
 } from "@/components/checkout/checkout-helpers";
+
+export type ClientPaymentLimitProfile = {
+  tierCode: string;
+  tierLabel: string;
+  singleLimitCny: number;
+  isGuest: boolean;
+  isNewAccount: boolean;
+  newAccountRestricted: boolean;
+  bypassNewAccountRisk: boolean;
+  blockFiatRecharge: boolean;
+  blockFiatOrder: boolean;
+  qualifyingOrderCount: number;
+  cumulativePaidCny: number;
+  nextTierHint: string;
+};
+
+export type CheckoutRiskDialogState = {
+  kind: "limit_exceeded" | "new_account_risk" | "fiat_blocked" | "risk_blocked";
+  title: string;
+  message: string;
+  code?: string | null;
+  limitCny?: number | null;
+  tierLabel?: string | null;
+  nextTierHint?: string | null;
+  isNewAccountRisk?: boolean;
+};
 
 export function TermsDialog({
   open,
@@ -81,6 +109,10 @@ export function CheckoutDialogs({
   amountLimitDialogOpen,
   setAmountLimitDialogOpen,
   setPaymentMethod,
+  riskDialogState,
+  paymentLimitProfile,
+  paymentChannels,
+  isGuestUser,
 }: {
   termsOpen: boolean;
   setTermsOpen: (open: boolean) => void;
@@ -96,8 +128,32 @@ export function CheckoutDialogs({
   amountLimitDialogOpen: boolean;
   setAmountLimitDialogOpen: (open: boolean) => void;
   setPaymentMethod: (method: PaymentMethodCode) => void;
+  riskDialogState?: CheckoutRiskDialogState | null;
+  paymentLimitProfile?: ClientPaymentLimitProfile | null;
+  paymentChannels?: PaymentChannel[];
+  isGuestUser?: boolean;
 }) {
   const router = useRouter();
+  const effectiveLimit = riskDialogState?.limitCny ?? paymentLimitProfile?.singleLimitCny ?? 1000;
+  const effectiveTierLabel = riskDialogState?.tierLabel ?? paymentLimitProfile?.tierLabel ?? null;
+  const effectiveNextHint = riskDialogState?.nextTierHint ?? paymentLimitProfile?.nextTierHint ?? null;
+  const isNewAccountRisk = Boolean(riskDialogState?.isNewAccountRisk ?? paymentLimitProfile?.newAccountRestricted);
+  const dialogTitle = riskDialogState?.title ?? "单笔支付金额超过 ¥1000";
+  const dialogLines = (
+    riskDialogState?.message ??
+    `单笔支付金额上限为 ¥${effectiveLimit}（不含手续费）\n请拆单支付，或切换为余额 / USDT 支付`
+  )
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  const availableUsdtMethod: PaymentMethodCode | null = paymentChannels?.some(
+    (ch) => ch.code === "usdt_bep20" && ch.enabled
+  )
+    ? "usdt_bep20"
+    : paymentChannels?.some((ch) => ch.code === "usdt_trc20" && ch.enabled)
+      ? "usdt_trc20"
+      : null;
 
   return (
     <>
@@ -135,17 +191,84 @@ export function CheckoutDialogs({
       <Dialog open={amountLimitDialogOpen} onOpenChange={setAmountLimitDialogOpen}>
         <DialogContent overlayClassName="z-[94]" className="z-[95] max-w-md">
           <DialogHeader>
-            <DialogTitle>单笔支付金额超过 ¥500</DialogTitle>
+            <DialogTitle className="flex items-center gap-2 text-base font-bold text-slate-900">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+                <ShieldAlert className="h-4 w-4" />
+              </span>
+              <span>{dialogTitle}</span>
+            </DialogTitle>
           </DialogHeader>
-          <div className="space-y-1 text-sm leading-6 text-muted-foreground">
-            <p>单笔支付金额上限为 ¥500（不含手续费）</p>
-            <p>请拆单支付，或切换为余额 / USDT 支付</p>
+
+          {effectiveTierLabel ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-amber-50/70 px-3.5 py-2.5 text-xs">
+              <span className="font-medium text-amber-900">当前账户风控等级：{effectiveTierLabel}</span>
+              <span className="rounded-full bg-white px-2 py-0.5 font-semibold text-amber-800 ring-1 ring-amber-200/80">
+                {`单笔法币上限 ¥${effectiveLimit}`}
+              </span>
+            </div>
+          ) : null}
+
+          <div className="space-y-1.5 text-sm leading-6 text-slate-600">
+            {dialogLines.map((line, index) => (
+              <p key={index}>{line}</p>
+            ))}
           </div>
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setAmountLimitDialogOpen(false)}>取消</Button>
-            <Button type="button" variant="outline" onClick={() => { setAmountLimitDialogOpen(false); openPublicSupport(); }}>联系客服</Button>
-            <Button type="button" variant="outline" onClick={() => { setPaymentMethod("balance"); setAmountLimitDialogOpen(false); }}>使用余额支付</Button>
-            <Button type="button" onClick={() => router.push("/products/account-recharge")}>去充值</Button>
+
+          {effectiveNextHint ? (
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50 px-3.5 py-2.5 text-xs leading-5 text-slate-600">
+              <span className="font-semibold text-slate-800">提额与解除说明：</span>
+              {effectiveNextHint}
+            </div>
+          ) : null}
+
+          <div className="flex flex-col gap-2 pt-1">
+            <Button
+              type="button"
+              className="w-full rounded-xl font-semibold"
+              onClick={() => {
+                setAmountLimitDialogOpen(false);
+                openPublicSupport();
+              }}
+            >
+              <Headphones className="mr-1.5 h-4 w-4" />
+              {isNewAccountRisk ? "联系客服解除新账号风控" : "联系客服解除风控 / 申请提额"}
+            </Button>
+            <div className="flex flex-wrap justify-end gap-2">
+              {availableUsdtMethod ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setPaymentMethod(availableUsdtMethod);
+                    setAmountLimitDialogOpen(false);
+                  }}
+                >
+                  切换 USDT 支付（无上限）
+                </Button>
+              ) : null}
+              {!isGuestUser ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setPaymentMethod("balance");
+                    setAmountLimitDialogOpen(false);
+                  }}
+                >
+                  使用余额支付
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setAmountLimitDialogOpen(false)}
+              >
+                返回商品页
+              </Button>
+            </div>
           </div>
         </DialogContent>
       </Dialog>

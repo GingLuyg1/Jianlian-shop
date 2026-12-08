@@ -59,7 +59,7 @@ export function maskDeliverySnippet(raw: string | null | undefined): string {
 export function buildOrderDeliveryEmailContent(input: OrderDeliveryEmailPayload) {
   const showFull = Boolean(input.includeFullContent);
   const badgeText = input.isPreviewSample ? "预览样例 · 订单已完成" : "订单已完成 · 已发货";
-  const subjectPrefix = input.isPreviewSample ? "【发卡邮件效果预览】" : "【简联 Jianlian】";
+  const subjectPrefix = input.isPreviewSample ? "【发卡邮件效果预览】" : "【Jianlian】";
   const subject = showFull
     ? `${subjectPrefix}您的订单 ${input.orderNo} 已发货，请查收发货内容`
     : `${subjectPrefix}您的订单 ${input.orderNo} 已发货，点击安全短链查收卡密`;
@@ -118,7 +118,7 @@ export function buildOrderDeliveryEmailContent(input: OrderDeliveryEmailPayload)
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                 <tr>
                   <td>
-                    <div style="font-size:19px;font-weight:700;letter-spacing:-0.3px;">简联 Jianlian Shop</div>
+                    <div style="font-size:19px;font-weight:700;letter-spacing:-0.3px;">Jianlian Shop</div>
                     <div style="margin-top:4px;font-size:12px;color:rgba(255,255,255,0.78);">全球数字礼品卡 · 自动极速交付中心</div>
                   </td>
                   <td align="right" style="vertical-align:top;">
@@ -202,11 +202,11 @@ export function buildOrderDeliveryEmailContent(input: OrderDeliveryEmailPayload)
               <div style="font-size:12px;color:#475569;line-height:1.7;">
                 <strong style="color:#0f172a;">安全与售后提示：</strong><br>
                 1. 请妥善保管本邮件中的安全短链与查单凭证，切勿泄露给他人，数字卡密一经兑换无法退换。<br>
-                2. 如需永久保存历史订单，可使用同一邮箱注册/登录 <a href="${escapeHtml(SITE_BASE_URL)}/account/orders" style="color:#2563eb;text-decoration:none;">简联用户中心</a>。<br>
+                2. 如需永久保存历史订单，可使用同一邮箱注册/登录 <a href="${escapeHtml(SITE_BASE_URL)}/account/orders" style="color:#2563eb;text-decoration:none;">Jianlian 用户中心</a>。<br>
                 3. 如有激活或售后疑问，请携带订单号 <strong>${escapeHtml(input.orderNo)}</strong> 联系官网在线客服。
               </div>
               <div style="margin-top:16px;padding-top:14px;border-top:1px solid #e2e8f0;font-size:11px;color:#94a3b8;text-align:center;">
-                本邮件由系统自动发送，请勿直接回复 · © ${new Date().getFullYear()} Jianlian Shop 简联商城
+                本邮件由系统自动发送，请勿直接回复 · © ${new Date().getFullYear()} Jianlian Shop
               </div>
             </td>
           </tr>

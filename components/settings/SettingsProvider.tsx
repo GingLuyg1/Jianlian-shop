@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { setStorefrontUsdtRate } from "@/lib/i18n/storefront-translator";
 import { fetchPublicSettings, getCachedPublicSettings } from "@/lib/settings/client";
 import {
   DEFAULT_PUBLIC_SETTINGS,
@@ -45,8 +46,21 @@ function SettingsProviderInner({ children }: { children: ReactNode }) {
   useEffect(() => {
     let mounted = true;
 
+    if (typeof initialCached?.usdt_display_rate === "number") {
+      setStorefrontUsdtRate(initialCached.usdt_display_rate, {
+        effectiveDate: initialCached.usdt_rate_effective_date,
+        source: initialCached.usdt_rate_source,
+      });
+    }
+
     fetchPublicSettings()
       .then((nextSettings) => {
+        if (typeof nextSettings.usdt_display_rate === "number") {
+          setStorefrontUsdtRate(nextSettings.usdt_display_rate, {
+            effectiveDate: nextSettings.usdt_rate_effective_date,
+            source: nextSettings.usdt_rate_source,
+          });
+        }
         if (mounted) setSettings(nextSettings);
       })
       .finally(() => {
@@ -56,7 +70,7 @@ function SettingsProviderInner({ children }: { children: ReactNode }) {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [initialCached]);
 
   const value = useMemo(() => ({ settings, loading }), [settings, loading]);
 

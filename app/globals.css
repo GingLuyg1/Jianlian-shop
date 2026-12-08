@@ -261,30 +261,85 @@ body:has([data-storefront-ui]) [role="dialog"]:not([class*="inset-y-0"]) {
   background: rgba(100, 116, 139, 0.36);
 }
 
-.scroll-fade-y {
-  --scroll-fade-size: 28px;
-  --scroll-fade-top: var(--scroll-fade-size);
-  --scroll-fade-bottom: var(--scroll-fade-size);
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    transparent 0,
-    #000 var(--scroll-fade-top),
-    #000 calc(100% - var(--scroll-fade-bottom)),
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    to bottom,
-    transparent 0,
-    #000 var(--scroll-fade-top),
-    #000 calc(100% - var(--scroll-fade-bottom)),
-    transparent 100%
-  );
+@property --scroll-fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --scroll-fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@media (min-width: 1024px) {
+  .scroll-fade-y {
+    --scroll-fade-top: 0px;
+    --scroll-fade-bottom: 0px;
+    transition:
+      --scroll-fade-top 280ms cubic-bezier(0.22, 1, 0.36, 1),
+      --scroll-fade-bottom 280ms cubic-bezier(0.22, 1, 0.36, 1);
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      rgba(0, 0, 0, 0.35) calc(var(--scroll-fade-top) * 0.38),
+      rgba(0, 0, 0, 0.82) calc(var(--scroll-fade-top) * 0.74),
+      #000 var(--scroll-fade-top),
+      #000 calc(100% - var(--scroll-fade-bottom)),
+      rgba(0, 0, 0, 0.82) calc(100% - var(--scroll-fade-bottom) * 0.74),
+      rgba(0, 0, 0, 0.35) calc(100% - var(--scroll-fade-bottom) * 0.38),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      rgba(0, 0, 0, 0.35) calc(var(--scroll-fade-top) * 0.38),
+      rgba(0, 0, 0, 0.82) calc(var(--scroll-fade-top) * 0.74),
+      #000 var(--scroll-fade-top),
+      #000 calc(100% - var(--scroll-fade-bottom)),
+      rgba(0, 0, 0, 0.82) calc(100% - var(--scroll-fade-bottom) * 0.74),
+      rgba(0, 0, 0, 0.35) calc(100% - var(--scroll-fade-bottom) * 0.38),
+      transparent 100%
+    );
+  }
+
+  .scroll-fade-y[data-scroll-fade-top="true"] {
+    --scroll-fade-top: 34px;
+  }
+
+  .scroll-fade-y[data-scroll-fade-bottom="true"] {
+    --scroll-fade-bottom: 38px;
+  }
+}
+
+html[data-mobile-preview="true"] .scroll-fade-y,
+[data-mobile-active="true"] .scroll-fade-y,
+html[data-mobile-preview="true"] .detail-scroll-fade,
+[data-mobile-active="true"] .detail-scroll-fade {
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+}
+
+@property --detail-fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --detail-fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
 }
 
 @media (min-width: 1024px) {
   .detail-scroll-fade {
     --detail-fade-top: 0px;
     --detail-fade-bottom: 0px;
+    transition:
+      --detail-fade-top 280ms cubic-bezier(0.22, 1, 0.36, 1),
+      --detail-fade-bottom 280ms cubic-bezier(0.22, 1, 0.36, 1);
     -webkit-mask-image: linear-gradient(
       to bottom,
       transparent 0,
@@ -310,12 +365,50 @@ body:has([data-storefront-ui]) [role="dialog"]:not([class*="inset-y-0"]) {
   }
 
   .detail-scroll-fade[data-scroll-fade-top="true"] {
-    --detail-fade-top: 40px;
+    --detail-fade-top: 34px;
   }
 
   .detail-scroll-fade[data-scroll-fade-bottom="true"] {
-    --detail-fade-bottom: 44px;
+    --detail-fade-bottom: 38px;
   }
+}
+
+.modal-scroll-fade {
+  --detail-fade-top: 0px;
+  --detail-fade-bottom: 0px;
+  transition:
+    --detail-fade-top 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    --detail-fade-bottom 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    rgba(0, 0, 0, 0.35) calc(var(--detail-fade-top) * 0.38),
+    rgba(0, 0, 0, 0.82) calc(var(--detail-fade-top) * 0.74),
+    #000 var(--detail-fade-top),
+    #000 calc(100% - var(--detail-fade-bottom)),
+    rgba(0, 0, 0, 0.82) calc(100% - var(--detail-fade-bottom) * 0.74),
+    rgba(0, 0, 0, 0.35) calc(100% - var(--detail-fade-bottom) * 0.38),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    rgba(0, 0, 0, 0.35) calc(var(--detail-fade-top) * 0.38),
+    rgba(0, 0, 0, 0.82) calc(var(--detail-fade-top) * 0.74),
+    #000 var(--detail-fade-top),
+    #000 calc(100% - var(--detail-fade-bottom)),
+    rgba(0, 0, 0, 0.82) calc(100% - var(--detail-fade-bottom) * 0.74),
+    rgba(0, 0, 0, 0.35) calc(100% - var(--detail-fade-bottom) * 0.38),
+    transparent 100%
+  );
+}
+
+.modal-scroll-fade[data-scroll-fade-top="true"] {
+  --detail-fade-top: 28px;
+}
+
+.modal-scroll-fade[data-scroll-fade-bottom="true"] {
+  --detail-fade-bottom: 32px;
 }
 
 /* Catalog motion only: wrappers keep the approved cards and layout unchanged. */
@@ -707,7 +800,163 @@ textarea:focus-visible,
   .poster-enter-next,
   .poster-leave-next,
   .poster-enter-prev,
-  .poster-leave-prev {
+  .poster-leave-prev,
+  .live-chat-panel-enter,
+  .live-chat-panel-exit,
+  .live-chat-view-enter,
+  .live-chat-msg-enter,
+  .live-chat-lightbox-enter,
+  .live-chat-lightbox-exit,
+  .live-chat-lightbox-img-enter,
+  .live-chat-lightbox-img-exit,
+  .live-chat-online-ring {
     animation: none !important;
   }
+}
+
+/* Delicate Live-Chat Bubble enter/exit & micro-interaction choreography */
+@keyframes live-chat-panel-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.945);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes live-chat-panel-exit {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.945);
+  }
+}
+
+@keyframes live-chat-view-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes live-chat-msg-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes live-chat-lightbox-enter {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes live-chat-lightbox-exit {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes live-chat-lightbox-img-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes live-chat-lightbox-img-exit {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.97);
+  }
+}
+
+@keyframes live-chat-online-pulse {
+  0% {
+    opacity: 0.6;
+    transform: scale(1);
+  }
+  70% {
+    opacity: 0;
+    transform: scale(2.1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.1);
+  }
+}
+
+.live-chat-panel-enter {
+  transform-origin: bottom right;
+  animation: live-chat-panel-enter 340ms cubic-bezier(0.19, 1, 0.22, 1) both;
+  will-change: transform, opacity;
+}
+
+.live-chat-panel-exit {
+  transform-origin: bottom right;
+  animation: live-chat-panel-exit 220ms cubic-bezier(0.32, 0, 0.67, 0) forwards;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.live-chat-view-enter {
+  animation: live-chat-view-enter 240ms cubic-bezier(0.19, 1, 0.22, 1) both;
+  will-change: transform, opacity;
+}
+
+.live-chat-msg-enter {
+  animation: live-chat-msg-enter 280ms cubic-bezier(0.19, 1, 0.22, 1) both;
+  will-change: transform, opacity;
+}
+
+.live-chat-lightbox-enter {
+  animation: live-chat-lightbox-enter 220ms cubic-bezier(0.19, 1, 0.22, 1) both;
+}
+
+.live-chat-lightbox-exit {
+  animation: live-chat-lightbox-exit 160ms cubic-bezier(0.32, 0, 0.67, 0) forwards;
+  pointer-events: none;
+}
+
+.live-chat-lightbox-img-enter {
+  animation: live-chat-lightbox-img-enter 260ms cubic-bezier(0.19, 1, 0.22, 1) both;
+  will-change: transform, opacity;
+}
+
+.live-chat-lightbox-img-exit {
+  animation: live-chat-lightbox-img-exit 160ms cubic-bezier(0.32, 0, 0.67, 0) forwards;
+  will-change: transform, opacity;
+}
+
+.live-chat-online-ring {
+  animation: live-chat-online-pulse 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
 }

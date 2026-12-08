@@ -23,6 +23,7 @@ export const HOME_PAGE_EXIT_DURATION_MS = 180;
 export type StorefrontPageDirection = "down" | "up";
 
 const ANIMATED_PAGE_PREFIXES = [
+  "/api-otp",
   "/tutorials",
   "/faq",
   "/tools",
@@ -50,6 +51,7 @@ export function isAnimatedStorefrontPagePath(pathname: string | null | undefined
  */
 export function getStorefrontPageTransitionGroup(pathname: string | null | undefined): string {
   const clean = (pathname ?? "").split("?")[0];
+  if (clean === "/api-otp" || clean.startsWith("/api-otp/")) return "api-otp";
   if (clean === "/tutorials" || clean.startsWith("/tutorials/")) return "tutorials";
   if (clean === "/faq" || clean.startsWith("/faq/")) return "faq";
   if (clean === "/tools" || clean.startsWith("/tools/")) return "tools";
@@ -68,6 +70,7 @@ function getStorefrontSidebarRank(pathname: string | null | undefined): number {
   if (clean.startsWith("/products/gift-cards")) return 3;
   if (clean.startsWith("/products/digital-accounts")) return 4;
   if (clean.startsWith("/products/ai-membership")) return 5;
+  if (clean === "/api-otp" || clean.startsWith("/api-otp/")) return 6;
   if (clean === "/tutorials" || clean.startsWith("/tutorials/")) return 10;
   if (clean === "/faq" || clean.startsWith("/faq/")) return 11;
   if (clean === "/tools" || clean.startsWith("/tools/")) return 12;

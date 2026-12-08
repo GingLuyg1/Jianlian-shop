@@ -297,7 +297,10 @@ export async function listActiveProductsByCategoryIds(categoryIds: string[]) {
   return ((data ?? []) as Array<Record<string, unknown>>).map(normalizePublicProduct);
 }
 
-export async function searchPublicCatalogProducts(query: CatalogProductQuery) {
+export async function searchPublicCatalogProducts(
+  query: CatalogProductQuery,
+  options: { signal?: AbortSignal } = {}
+) {
   const params = new URLSearchParams();
   if (query.primaryCategoryId) params.set("primaryCategoryId", query.primaryCategoryId);
   if (query.secondaryCategoryId) params.set("secondaryCategoryId", query.secondaryCategoryId);
@@ -310,7 +313,10 @@ export async function searchPublicCatalogProducts(query: CatalogProductQuery) {
   if (query.excludeId) params.set("excludeId", query.excludeId);
 
   // The page cache already deduplicates requests and enforces its freshness window.
-  const response = await fetch(`/api/catalog/products?${params.toString()}`, { cache: "no-store" });
+  const response = await fetch(`/api/catalog/products?${params.toString()}`, {
+    cache: "no-store",
+    signal: options.signal,
+  });
   const payload = (await response.json().catch(() => null)) as CatalogProductResponse | null;
 
   if (!response.ok || !payload?.success) {

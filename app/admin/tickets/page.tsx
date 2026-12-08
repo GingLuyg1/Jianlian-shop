@@ -38,6 +38,7 @@ import { toast } from "sonner";
 
 import AdminPageShell from "@/components/admin/AdminPageShell";
 import { AdminListSurface, AdminTableViewport } from "@/components/admin/v2/AdminList";
+import ChatMessageContextMenu, { type ChatContextMenuState } from "@/components/support/ChatMessageContextMenu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -67,6 +68,33 @@ type AdminTicketTab = "all" | "processing" | "completed" | "flagged";
 
 const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
+async function compressAdminTicketImage(rawDataUrl: string, mimeType: string, maxEdge = 1280): Promise<string> {
+  if (mimeType === "image/gif" || rawDataUrl.length <= 350 * 1024) {
+    return rawDataUrl;
+  }
+  return await new Promise<string>((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, maxEdge / Math.max(img.width || 1, img.height || 1));
+      const w = Math.max(1, Math.round((img.width || 1) * scale));
+      const h = Math.max(1, Math.round((img.height || 1) * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        resolve(rawDataUrl);
+        return;
+      }
+      ctx.drawImage(img, 0, 0, w, h);
+      const output = canvas.toDataURL("image/jpeg", 0.84);
+      resolve(output.length < rawDataUrl.length ? output : rawDataUrl);
+    };
+    img.onerror = () => resolve(rawDataUrl);
+    img.src = rawDataUrl;
+  });
+}
+
 export default function AdminTicketsPage() {
   const searchParams = useSearchParams();
   const initialUrlTicketId = searchParams.get("ticket") || searchParams.get("ticketId") || null;
@@ -88,6 +116,83 @@ export default function AdminTicketsPage() {
   const [replyAttachments, setReplyAttachments] = useState<TicketAttachment[]>([]);
   const [markAsCompleted, setMarkAsCompleted] = useState(true);
   const [submittingReply, setSubmittingReply] = useState(false);
+  const [contextMenu, setContextMenu] = useState<ChatContextMenuState | null>(null);
+  const [modifyingMsgId, setModifyingMsgId] = useState<string | null>(null);
+  const ticketsRef = useRef<TicketItem[]>([]);
+  ticketsRef.current = tickets;
+
+  const handleCopyMessageContent = useCallback(async (content: string) => {
+    try {
+      await navigator.clipboard.writeText(content);
+      toast.success("已复制消息内容");
+    } catch {
+      toast.error("复制失败，请手动复制");
+    }
+  }, []);
+
+  const handleAdminMessageModify = useCallback(async (ticketId: string, messageId: string, mode: "recall" | "delete") => {
+    if (messageId.startsWith("optimistic-")) {
+      toast.info("消息正在发送中，请稍候片刻再操作");
+      return;
+    }
+    const prevSnapshot = ticketsRef.current;
+    setModifyingMsgId(messageId);
+    // Optimistic UI update (<16ms)
+    setTickets((prev) =>
+      prev.map((t) => {
+        if (t.id !== ticketId) return t;
+        return {
+          ...t,
+          messages:
+            mode === "recall"
+              ? t.messages.map((m) =>
+                  m.id === messageId
+                    ? {
+                        ...m,
+                        content: "",
+                        images: undefined,
+                        attachments: undefined,
+                        recalled: true,
+                        recalledBy: "support" as const,
+                        originalContent: m.originalContent ?? m.content,
+                        ...((m.originalImages ?? m.images) ? { originalImages: m.originalImages ?? m.images } : {}),
+                        ...((m.originalAttachments ?? m.attachments)
+                          ? { originalAttachments: m.originalAttachments ?? m.attachments }
+                          : {}),
+                      }
+                    : m
+                )
+              : t.messages.filter((m) => m.id !== messageId),
+        };
+      })
+    );
+    try {
+      const res = await fetch("/api/admin/tickets", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: mode === "recall" ? "recall_message" : "delete_message",
+          ticketId,
+          messageId,
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as { tickets?: TicketItem[]; error?: string } | null;
+      if (!res.ok) {
+        setTickets(prevSnapshot);
+        toast.error(data?.error || (mode === "recall" ? "撤回消息失败" : "删除消息失败"));
+        return;
+      }
+      if (data && Array.isArray(data.tickets)) {
+        setTickets(data.tickets);
+      }
+      toast.success(mode === "recall" ? "已撤回该条消息" : "已删除该条消息");
+    } catch {
+      setTickets(prevSnapshot);
+      toast.error("网络异常，请稍后重试");
+    } finally {
+      setModifyingMsgId((curr) => (curr === messageId ? null : curr));
+    }
+  }, []);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -237,15 +342,16 @@ export default function AdminTicketsPage() {
         e.preventDefault();
         const file = items[i].getAsFile();
         if (!file) continue;
-        if (file.size > 4 * 1024 * 1024) {
-          toast.error("粘贴的截图不能超过 4MB");
+        if (file.size > 10 * 1024 * 1024) {
+          toast.error("粘贴的截图不能超过 10MB");
           continue;
         }
         const reader = new FileReader();
-        reader.onload = (event) => {
+        reader.onload = async (event) => {
           const base64 = event.target?.result as string;
           if (base64) {
-            setReplyImages((prev) => (prev.length < 6 ? [...prev, base64] : prev));
+            const compressed = await compressAdminTicketImage(base64, file.type);
+            setReplyImages((prev) => (prev.length < 6 ? [...prev, compressed] : prev));
             toast.success("已粘贴图片附件");
           }
         };
@@ -269,12 +375,13 @@ export default function AdminTicketsPage() {
         return;
       }
       const reader = new FileReader();
-      reader.onload = (event) => {
+      reader.onload = async (event) => {
         const rawBase64 = event.target?.result as string;
         if (!rawBase64) return;
         const normalizedUrl = normalizeTicketDataUrl(rawBase64, classified.mimeType);
         if (classified.kind === "image") {
-          setReplyImages((prev) => (prev.length < 6 ? [...prev, normalizedUrl] : prev));
+          const compressed = await compressAdminTicketImage(normalizedUrl, classified.mimeType);
+          setReplyImages((prev) => (prev.length < 6 ? [...prev, compressed] : prev));
           toast.success(`已添加图片：${file.name}`);
         } else {
           setReplyAttachments((prev) =>
@@ -290,7 +397,7 @@ export default function AdminTicketsPage() {
     e.target.value = "";
   };
 
-  // 管理员发送官方答复（自动转换为已解决/已处理状态，实时写入服务端数据库）
+  // 管理员发送官方答复（乐观更新 + 自动转换为已解决/已处理状态，实时写入服务端数据库）
   const handleAdminReply = async (e: FormEvent) => {
     e.preventDefault();
     if (!currentTicket || submittingReply) return;
@@ -300,16 +407,52 @@ export default function AdminTicketsPage() {
       return;
     }
 
+    const ticketId = currentTicket.id;
+    const prevSnapshot = ticketsRef.current;
+    const prevText = replyText;
+    const prevImages = replyImages;
+    const prevAttachments = replyAttachments;
+    const optimisticId = `optimistic-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const nowStr = getNowFormatted();
+
     setSubmittingReply(true);
+    setReplyText("");
+    setReplyImages([]);
+    setReplyAttachments([]);
+    setTickets((prev) =>
+      prev.map((t) =>
+        t.id === ticketId
+          ? {
+              ...t,
+              status: "completed",
+              updatedAt: nowStr,
+              hasUnreadReply: true,
+              messages: [
+                ...t.messages,
+                {
+                  id: optimisticId,
+                  sender: "support" as const,
+                  senderName: "Jianlian 官方客服",
+                  content: text || (prevImages.length > 0 ? "（已发送图片附件）" : "（已发送文件附件）"),
+                  images: prevImages.length > 0 ? prevImages : undefined,
+                  attachments: prevAttachments.length > 0 ? prevAttachments : undefined,
+                  createdAt: nowStr,
+                },
+              ],
+            }
+          : t
+      )
+    );
+
     try {
       const response = await fetch("/api/admin/tickets", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ticketId: currentTicket.id,
+          ticketId,
           content: text,
-          images: replyImages.length > 0 ? replyImages : undefined,
-          attachments: replyAttachments.length > 0 ? replyAttachments : undefined,
+          images: prevImages.length > 0 ? prevImages : undefined,
+          attachments: prevAttachments.length > 0 ? prevAttachments : undefined,
         }),
       });
       const payload = (await response.json().catch(() => ({}))) as {
@@ -317,15 +460,20 @@ export default function AdminTicketsPage() {
         tickets?: TicketItem[];
       };
       if (!response.ok || !Array.isArray(payload.tickets)) {
+        setTickets(prevSnapshot);
+        setReplyText(prevText);
+        setReplyImages(prevImages);
+        setReplyAttachments(prevAttachments);
         toast.error(payload.error || "发送官方答复失败，请重试");
         return;
       }
       syncAdminTicketsState(payload.tickets);
-      setReplyText("");
-      setReplyImages([]);
-      setReplyAttachments([]);
-      toast.success(`答复已发送，工单【${currentTicket.id}】状态已自动更新为「已处理」！`);
+      toast.success(`答复已发送，工单【${ticketId}】状态已自动更新为「已处理」！`);
     } catch {
+      setTickets(prevSnapshot);
+      setReplyText(prevText);
+      setReplyImages(prevImages);
+      setReplyAttachments(prevAttachments);
       toast.error("网络异常，发送官方答复失败");
     } finally {
       setSubmittingReply(false);
@@ -751,50 +899,106 @@ export default function AdminTicketsPage() {
 
                     {/* 对话沟通历史 */}
                     <div className="space-y-3 pt-2">
-                      <div className="text-[11px] font-bold text-slate-400">沟通处理进度</div>
+                      <div className="flex items-center justify-between text-[11px] font-bold text-slate-400">
+                        <span>沟通处理进度</span>
+                        <span className="font-normal text-slate-400">右键消息可复制、撤回或删除</span>
+                      </div>
                       {currentTicket.messages.map((msg) => {
                         const isSupport = msg.sender === "support";
+                        const isRecalled = Boolean(msg.recalled);
+                        const isDeletedByUser = Boolean(msg.deletedByUser);
+                        const displayContent = (isRecalled || isDeletedByUser)
+                          ? (msg.originalContent ?? msg.content ?? "")
+                          : (msg.content ?? "");
+                        const displayImages = (isRecalled || isDeletedByUser)
+                          ? (msg.originalImages ?? msg.images)
+                          : msg.images;
+                        const displayAttachments = (isRecalled || isDeletedByUser)
+                          ? (msg.originalAttachments ?? msg.attachments)
+                          : msg.attachments;
+                        const hasOriginalBody = Boolean(
+                          displayContent.trim() ||
+                            (displayImages && displayImages.length > 0) ||
+                            (displayAttachments && displayAttachments.length > 0)
+                        );
                         return (
                           <div
                             key={msg.id}
-                            className={cn("flex flex-col", isSupport ? "items-end" : "items-start")}
+                            onContextMenu={(event) => {
+                              event.preventDefault();
+                              setContextMenu({
+                                x: event.clientX,
+                                y: event.clientY,
+                                ticketId: currentTicket.id,
+                                messageId: msg.id,
+                                content: displayContent,
+                                canRecall: !isRecalled,
+                                canDelete: true,
+                                recalled: false,
+                              });
+                            }}
+                            className={cn(
+                              "flex flex-col",
+                              isSupport ? "items-end" : "items-start"
+                            )}
                           >
-                            <div className="mb-1 flex items-center gap-1.5 text-[10px] text-slate-400">
+                            <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-400">
                               <span className={cn("font-bold", isSupport ? "text-primary" : "text-slate-700")}>
                                 {isSupport ? "官方客服（我方）" : `客户（${msg.senderName}）`}
                               </span>
                               <span>{msg.createdAt}</span>
+                              {isDeletedByUser ? (
+                                <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.2 text-[10px] font-bold text-rose-600">
+                                  客户已删除（留存原内容）
+                                </span>
+                              ) : isRecalled ? (
+                                <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.2 text-[10px] font-bold text-amber-700">
+                                  {msg.recalledBy === "support" ? "官方客服已撤回" : "客户已撤回（留存原内容）"}
+                                </span>
+                              ) : null}
                             </div>
 
                             <div
+                              title="右键可复制、撤回或彻底删除此消息"
                               className={cn(
-                                "min-w-0 max-w-[85%] overflow-hidden rounded-2xl p-3.5 text-xs leading-relaxed shadow-2xs",
-                                isSupport
-                                  ? "bg-slate-900 text-white rounded-tr-xs"
-                                  : "border border-slate-200 bg-slate-50/90 text-slate-800 rounded-tl-xs"
+                                "min-w-0 max-w-[85%] overflow-hidden rounded-2xl p-3.5 text-xs leading-relaxed shadow-2xs transition-opacity",
+                                modifyingMsgId === msg.id && "opacity-60",
+                                isDeletedByUser
+                                  ? "border border-dashed border-rose-300 bg-rose-50/55 text-slate-700 rounded-tl-xs"
+                                  : isRecalled
+                                    ? "border border-dashed border-amber-300 bg-amber-50/55 text-slate-700 rounded-tl-xs"
+                                    : isSupport
+                                      ? "bg-slate-900 text-white rounded-tr-xs"
+                                      : "border border-slate-200 bg-slate-50/90 text-slate-800 rounded-tl-xs"
                               )}
                             >
-                              <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{msg.content}</p>
-                              {msg.images && msg.images.length > 0 && (
-                                <div className="mt-2 flex flex-wrap gap-2">
-                                  {msg.images.map((img, i) => (
-                                    <img
-                                      key={i}
-                                      src={img}
-                                      alt="截图"
-                                      onClick={() => setPreviewImage(img)}
-                                      className="h-14 w-14 cursor-zoom-in rounded-lg object-cover border border-white/20"
-                                    />
-                                  ))}
-                                </div>
-                              )}
-                              {msg.attachments && msg.attachments.length > 0 && (
-                                <div className="mt-2 space-y-1.5">
-                                  {msg.attachments.map((att, i) => {
-                                    const excel = isExcelAttachment(att);
-                                    const sizeLabel = formatAttachmentSize(att.size);
-                                    return (
-                                      <a
+                              {hasOriginalBody ? (
+                                <>
+                                  {displayContent ? (
+                                    <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+                                      {displayContent}
+                                    </p>
+                                  ) : null}
+                                  {displayImages && displayImages.length > 0 && (
+                                    <div className="mt-2 flex flex-wrap gap-2">
+                                      {displayImages.map((img, i) => (
+                                        <img
+                                          key={i}
+                                          src={img}
+                                          alt="截图"
+                                          onClick={() => setPreviewImage(img)}
+                                          className="h-14 w-14 cursor-zoom-in rounded-lg object-cover border border-white/20"
+                                        />
+                                      ))}
+                                    </div>
+                                  )}
+                                  {displayAttachments && displayAttachments.length > 0 && (
+                                    <div className="mt-2 space-y-1.5">
+                                      {displayAttachments.map((att, i) => {
+                                        const excel = isExcelAttachment(att);
+                                        const sizeLabel = formatAttachmentSize(att.size);
+                                        return (
+                                          <a
                                         key={i}
                                         href={att.url}
                                         download={att.name}
@@ -817,10 +1021,16 @@ export default function AdminTicketsPage() {
                                           </span>
                                         )}
                                         <Download className="ml-auto h-3 w-3 shrink-0 opacity-75" />
-                                      </a>
-                                    );
-                                  })}
-                                </div>
+                                        </a>
+                                      );
+                                    })}
+                                  </div>
+                                  )}
+                                </>
+                              ) : (
+                                <p className="italic text-slate-400">
+                                  （早期撤回记录未留存原始内容）
+                                </p>
                               )}
                             </div>
                           </div>
@@ -828,6 +1038,14 @@ export default function AdminTicketsPage() {
                       })}
                       <div ref={messagesEndRef} />
                     </div>
+                    <ChatMessageContextMenu
+                      menu={contextMenu}
+                      busy={Boolean(modifyingMsgId)}
+                      onClose={() => setContextMenu(null)}
+                      onCopy={(content) => void handleCopyMessageContent(content)}
+                      onRecall={(ticketId, messageId) => void handleAdminMessageModify(ticketId, messageId, "recall")}
+                      onDelete={(ticketId, messageId) => void handleAdminMessageModify(ticketId, messageId, "delete")}
+                    />
                   </div>
 
                   {/* 官方答复输入底栏（支持 Ctrl+V 粘贴图片与上传图片/文件） */}

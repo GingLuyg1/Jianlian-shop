@@ -6,12 +6,30 @@ import type { Metadata } from "next";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { isPreorderDeliveryMode } from "@/lib/products/delivery-and-stock";
+import {
+  buildEnglishProductSeoDescription,
+  translateSeoTextToEnglish,
+} from "@/lib/seo-i18n";
+import {
+  convertCnyToUsd,
+  DEFAULT_STOREFRONT_USDT_RATE,
+  normalizeUsdtCnyRate,
+} from "@/lib/i18n/storefront-currency";
+import {
+  pickCanonicalActiveReplacement,
+  stripTrailingRandomSlugSuffix,
+  type CanonicalReplacementCandidate,
+} from "@/lib/seo-redirects.mjs";
 
 export const SITE_URL = "https://www.jianlian.shop";
 export const SITE_NAME = "Jianlian Shop";
 export const SITE_DESCRIPTION =
   "轻松连接全球数字生活。Jianlian Shop 为您提供 AI 会员、精选数字账号与全球礼品卡服务，让每一次数字探索都简单、即时。";
+export const SITE_DESCRIPTION_EN =
+  "Instant global digital goods store. Buy AI memberships (ChatGPT, Gemini, Claude), verified Apple IDs, global gift cards, and international SIM/eSIM cards with USDT, Alipay, or WeChat Pay.";
 export const DEFAULT_OG_IMAGE = "/assets/og-cover.png";
+
+export type SeoLocale = "zh-CN" | "en";
 
 export type SeoProduct = {
   id: string;
@@ -57,8 +75,12 @@ export function buildPageMetadata(input: {
   path?: string;
   image?: string | null;
   noIndex?: boolean;
+  locale?: SeoLocale;
+  alternatePaths?: { zhPath: string; enPath: string };
 }): Metadata {
-  const rawDescription = (input.description?.trim() || SITE_DESCRIPTION)
+  const locale: SeoLocale = input.locale === "en" ? "en" : "zh-CN";
+  const fallbackDesc = locale === "en" ? SITE_DESCRIPTION_EN : SITE_DESCRIPTION;
+  const rawDescription = (input.description?.trim() || fallbackDesc)
     .replace(/\s+/g, " ")
     .slice(0, 160);
   const url = input.path === "./" ? "./" : absoluteUrl(input.path || "/");
@@ -67,17 +89,26 @@ export function buildPageMetadata(input: {
   const formattedTitle =
     input.title.includes(SITE_NAME) ? input.title : `${input.title} | ${SITE_NAME}`;
 
+  const languages = input.alternatePaths
+    ? {
+        "zh-CN": absoluteUrl(input.alternatePaths.zhPath),
+        en: absoluteUrl(input.alternatePaths.enPath),
+        "x-default": absoluteUrl(input.alternatePaths.zhPath),
+      }
+    : undefined;
+
   return {
     metadataBase: new URL(SITE_URL),
     title: { absolute: formattedTitle },
     description: rawDescription,
-    alternates: { canonical: url },
+    alternates: languages ? { canonical: url, languages } : { canonical: url },
     robots: input.noIndex
       ? { index: false, follow: false, nocache: true }
       : { index: true, follow: true },
     openGraph: {
       type: "website",
-      locale: "zh_CN",
+      locale: locale === "en" ? "en_US" : "zh_CN",
+      alternateLocale: locale === "en" ? ["zh_CN"] : ["en_US"],
       title: formattedTitle,
       description: rawDescription,
       url: url === "./" ? SITE_URL : url,
@@ -230,6 +261,52 @@ export async function listSeoProducts() {
   return all;
 }
 
+export const findCanonicalActiveReplacementProduct = cache(
+  async function findCanonicalActiveReplacementProductImpl(
+    retired: { id?: string; slug?: string | null; name?: string | null } | null,
+    requestedSlug: string
+  ): Promise<{ id: string; slug: string } | null> {
+    if (!hasSupabaseServerConfig()) return null;
+    const supabase = getSupabaseServiceRoleClient() ?? getSupabaseServerClient();
+    const candidates: CanonicalReplacementCandidate[] = [];
+
+    const nameClean = String(retired?.name ?? "").trim();
+    if (nameClean) {
+      const { data } = await supabase
+        .from("products")
+        .select("id,slug,name,status,stock,updated_at")
+        .eq("status", "active")
+        .eq("name", nameClean)
+        .limit(10);
+      if (Array.isArray(data)) {
+        candidates.push(...(data as CanonicalReplacementCandidate[]));
+      }
+    }
+
+    const baseSlug = stripTrailingRandomSlugSuffix(retired?.slug || requestedSlug);
+    if (baseSlug && baseSlug.length >= 6) {
+      const { data } = await supabase
+        .from("products")
+        .select("id,slug,name,status,stock,updated_at")
+        .eq("status", "active")
+        .ilike("slug", `${baseSlug}%`)
+        .limit(15);
+      if (Array.isArray(data)) {
+        candidates.push(...(data as CanonicalReplacementCandidate[]));
+      }
+    }
+
+    return pickCanonicalActiveReplacement(
+      {
+        id: retired?.id,
+        slug: retired?.slug || requestedSlug,
+        name: retired?.name,
+      },
+      candidates
+    );
+  }
+);
+
 export async function listSeoCategories() {
   if (!hasSupabaseServerConfig()) return [];
   const supabase = getSupabaseServiceRoleClient() ?? getSupabaseServerClient();
@@ -279,7 +356,12 @@ export function normalizeMerchantSku(slugOrId: string | null | undefined, fallba
   return `${raw.slice(0, MERCHANT_SKU_MAX_LENGTH - 8)}-${suffix}`;
 }
 
-export function productJsonLd(product: SeoProduct, categoryPath = "") {
+export function productJsonLd(
+  product: SeoProduct,
+  categoryPath = "",
+  locale: SeoLocale = "zh-CN",
+  usdtRate?: number | null
+) {
   const stockCount = Number(product.effective_stock ?? product.stock ?? 0);
   const isPreorder = Boolean(product.is_preorder || isPreorderDeliveryMode(product.delivery_type, product.metadata));
   const availability =
@@ -290,7 +372,8 @@ export function productJsonLd(product: SeoProduct, categoryPath = "") {
         : stockCount <= 0
           ? "https://schema.org/OutOfStock"
           : "https://schema.org/InStock";
-  const path = `/products/${product.slug || product.id}`;
+  const pathPrefix = locale === "en" ? "/en" : "";
+  const path = `${pathPrefix}/products/${product.slug || product.id}`;
   const now = new Date();
   const nextYear = new Date(now);
   nextYear.setFullYear(nextYear.getFullYear() + 1);
@@ -302,27 +385,51 @@ export function productJsonLd(product: SeoProduct, categoryPath = "") {
       : now.toISOString();
   const isPhysicalShipping = product.delivery_type === "shipping";
   const servedRegions = ["HK", "US", "SG", "JP", "GB"];
-  const safeProductName = normalizeMerchantProductName(product.name, product.slug || product.id);
+  const rawName = locale === "en" ? translateSeoTextToEnglish(product.name) || product.name : product.name;
+  const safeProductName = normalizeMerchantProductName(rawName, product.slug || product.id);
+  const safeDescription =
+    locale === "en"
+      ? buildEnglishProductSeoDescription({
+          name: product.name,
+          shortDescription: product.short_description,
+          description: product.description,
+          categoryPath,
+          price: product.price,
+          deliveryType: product.delivery_type,
+          usdtRate,
+        })
+      : (product.short_description || product.description || SITE_DESCRIPTION)
+          .replace(/\s+/g, " ")
+          .slice(0, 300);
+  const safeCategory =
+    locale === "en" && categoryPath ? translateSeoTextToEnglish(categoryPath) : categoryPath;
+  const offerCurrency = locale === "en" ? "USD" : "CNY";
+  const resolvedRate = normalizeUsdtCnyRate(
+    usdtRate ?? process.env.BITREFILL_USD_CNY_RATE ?? process.env.CNY_USDT_FIXED_RATE,
+    DEFAULT_STOREFRONT_USDT_RATE
+  );
+  const offerPrice =
+    locale === "en"
+      ? convertCnyToUsd(Number(product.price ?? 0), resolvedRate).toFixed(2)
+      : Number(product.price ?? 0).toFixed(2);
 
   return {
     "@context": "https://schema.org",
     "@type": "Product",
     name: safeProductName,
-    description: (product.short_description || product.description || SITE_DESCRIPTION)
-      .replace(/\s+/g, " ")
-      .slice(0, 300),
+    description: safeDescription,
     image: [absoluteUrl(product.image_url || DEFAULT_OG_IMAGE)],
     sku: normalizeMerchantSku(product.slug, product.id),
     brand: {
       "@type": "Brand",
       name: SITE_NAME,
     },
-    category: categoryPath || undefined,
+    category: safeCategory || undefined,
     offers: {
       "@type": "Offer",
       url: absoluteUrl(path),
-      priceCurrency: "CNY",
-      price: Number(product.price ?? 0).toFixed(2),
+      priceCurrency: offerCurrency,
+      price: offerPrice,
       validFrom,
       priceValidUntil,
       availability,
@@ -332,7 +439,7 @@ export function productJsonLd(product: SeoProduct, categoryPath = "") {
         shippingRate: {
           "@type": "MonetaryAmount",
           value: "0.00",
-          currency: "CNY",
+          currency: offerCurrency,
         },
         shippingDestination: {
           "@type": "DefinedRegion",
@@ -369,29 +476,32 @@ export function productJsonLd(product: SeoProduct, categoryPath = "") {
 
 export function productBreadcrumbJsonLd(
   product: SeoProduct,
-  category?: { name: string; path: string } | null
+  category?: { name: string; path: string } | null,
+  locale: SeoLocale = "zh-CN"
 ) {
+  const prefix = locale === "en" ? "/en" : "";
   const items: Array<Record<string, unknown>> = [
     {
       "@type": "ListItem",
       position: 1,
-      name: "首页",
-      item: SITE_URL,
+      name: locale === "en" ? "Home" : "首页",
+      item: locale === "en" ? absoluteUrl("/en") : SITE_URL,
     },
   ];
   if (category) {
     items.push({
       "@type": "ListItem",
       position: 2,
-      name: category.name,
-      item: absoluteUrl(category.path),
+      name: locale === "en" ? translateSeoTextToEnglish(category.name) || category.name : category.name,
+      item: absoluteUrl(`${prefix}${category.path}`),
     });
   }
+  const rawName = locale === "en" ? translateSeoTextToEnglish(product.name) || product.name : product.name;
   items.push({
     "@type": "ListItem",
     position: items.length + 1,
-    name: normalizeMerchantProductName(product.name, product.slug || product.id),
-    item: absoluteUrl(`/products/${product.slug || product.id}`),
+    name: normalizeMerchantProductName(rawName, product.slug || product.id),
+    item: absoluteUrl(`${prefix}/products/${product.slug || product.id}`),
   });
   return {
     "@context": "https://schema.org",
@@ -417,6 +527,6 @@ export function websiteJsonLd() {
     name: SITE_NAME,
     url: SITE_URL,
     description: SITE_DESCRIPTION,
-    inLanguage: "zh-CN",
+    inLanguage: ["zh-CN", "en"],
   };
 }

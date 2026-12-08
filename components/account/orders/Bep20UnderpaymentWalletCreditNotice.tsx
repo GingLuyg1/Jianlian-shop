@@ -33,13 +33,12 @@ export function Bep20UnderpaymentWalletCreditNotice({
         </Badge>
       </div>
       <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-800">
-        实际到账金额已按本订单冻结汇率转入站内余额，原商品订单已取消，不会继续履约或交付。
+        实际到账金额已折算转入站内余额，原商品订单已取消，不会继续履约或交付。
       </p>
       <div className="grid gap-3 rounded-lg bg-slate-50 p-3 sm:grid-cols-2">
         <Info label="实收 USDT" value={summary.received_usdt} />
         <Info label="应付 USDT" value={summary.expected_usdt} />
         <Info label="欠额 USDT" value={summary.shortfall_usdt} />
-        <Info label="冻结汇率" value={summary.exchange_rate} />
         <Info label="转入人民币余额" value={`¥${summary.credited_cny}`} />
         <Info label="处理时间" value={formatDate(summary.processed_at)} />
         <Info label="链上交易" value={summary.tx_hash_summary ?? "—"} />

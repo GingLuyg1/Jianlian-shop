@@ -1,7 +1,10 @@
 "use client";
 
 import { getChildCategories, searchPublicCatalogProducts, type CatalogProductQuery, type CatalogProductResult, type PublicCategory } from "@/lib/supabase/public-catalog";
-import { findVisibleStorefrontPrimaryCategory } from "@/lib/catalog/visible-storefront-category-routes";
+import {
+  findVisibleStorefrontPrimaryCategory,
+  parseDynamicCategorySlugFromHref,
+} from "@/lib/catalog/visible-storefront-category-routes";
 import { buildPublicProductCountKey, rememberPublicProductCount } from "@/lib/catalog/public-product-count-cache";
 import { rememberPublicProductPreview, clearPublicProductPreviews } from "@/lib/catalog/public-product-preview";
 
@@ -41,7 +44,26 @@ export function peekPublicProductPage(query: CatalogProductQuery, now = Date.now
   return state === "fresh" || state === "stale" ? entry?.result : undefined;
 }
 
-function refreshPublicProductPage(query: CatalogProductQuery, key: string, entry: PageEntry = { savedAt: 0 }) {
+function refreshPublicProductPage(
+  query: CatalogProductQuery,
+  key: string,
+  entry: PageEntry = { savedAt: 0 },
+  options: { signal?: AbortSignal } = {}
+) {
+  // When an abortable live-search request is issued, run it with its own AbortSignal
+  // so stale keystrokes cancel cleanly without aborting shared background prefetches.
+  if (options.signal) {
+    const abortablePromise = searchPublicCatalogProducts(query, { signal: options.signal }).then((result) => {
+      result.products.forEach((product) => rememberPublicProductPreview(product));
+      const nextEntry: PageEntry = { result, savedAt: Date.now() };
+      entries.delete(key);
+      entries.set(key, nextEntry);
+      while (entries.size > MAX_ENTRIES) entries.delete(entries.keys().next().value!);
+      return result;
+    });
+    return abortablePromise;
+  }
+
   if (entry.promise) return entry.promise;
   const promise = searchPublicCatalogProducts(query).then((result) => {
     if (entries.get(key) === entry) {
@@ -67,16 +89,26 @@ function refreshPublicProductPage(query: CatalogProductQuery, key: string, entry
   return promise;
 }
 
-export function getPublicProductPage(query: CatalogProductQuery, force = false): Promise<CatalogProductResult> {
+export function getPublicProductPage(
+  query: CatalogProductQuery,
+  force = false,
+  options: { signal?: AbortSignal } = {}
+): Promise<CatalogProductResult> {
   const key = publicProductQueryKey(query);
   const entry = entries.get(key);
   const state = cacheState(entry);
-  if (!force && state === "fresh" && entry?.result) return Promise.resolve(entry.result);
+  if (!force && state === "fresh" && entry?.result) {
+    // Refresh LRU recency on hit
+    entries.delete(key);
+    entries.set(key, entry);
+    return Promise.resolve(entry.result);
+  }
 
-  const request = refreshPublicProductPage(query, key, entry);
+  const request = refreshPublicProductPage(query, key, entry, options);
   if (force || state !== "stale" || !entry) return request;
 
   return request.catch((error: unknown) => {
+    if ((error as { name?: string })?.name === "AbortError") throw error;
     if (entries.get(key) === entry && cacheState(entry) === "stale" && entry.result) return entry.result;
     throw error;
   });
@@ -110,14 +142,49 @@ export async function prefetchPublicProductPage(query: CatalogProductQuery) {
   finally { backgroundInFlight -= 1; }
 }
 
+function resolveDefaultRouteTarget(href: string, rows: PublicCategory[]) {
+  const [rawPath, rawQuery = ""] = String(href ?? "").split("#")[0].split("?");
+  const cleanHref = rawPath || "";
+  const dynamicSlug = parseDynamicCategorySlugFromHref(cleanHref);
+  const productCategory = categoryToRoute.get(cleanHref) ?? (dynamicSlug ? `category/${dynamicSlug}` : undefined);
+  if (!productCategory) return null;
+  const primary = findVisibleStorefrontPrimaryCategory(cleanHref, rows);
+  if (!primary) return null;
+  const children = getChildCategories(rows, primary.id);
+  const params = new URLSearchParams(rawQuery);
+  const queryKey = cleanHref === "/products/sim-cards" || cleanHref === "/products/sms-code" ? "country" : "category";
+  const requestedSlug = (params.get(queryKey) ?? params.get("category") ?? params.get("country") ?? "").trim().toLowerCase();
+  const matchedChild = requestedSlug
+    ? children.find(
+        (child) =>
+          child.slug.trim().toLowerCase() === requestedSlug ||
+          child.id === requestedSlug ||
+          child.name.trim().toLowerCase() === requestedSlug
+      )
+    : undefined;
+  const targetChild = matchedChild ?? children[0];
+  const selected = targetChild ?? primary;
+  const query: CatalogProductQuery = {
+    primaryCategoryId: primary.id,
+    secondaryCategoryId: targetChild?.id ?? "",
+    keyword: "",
+    page: 1,
+    pageSize: 500,
+  };
+  return { cleanHref, productCategory, selected, query };
+}
+
+export function peekDefaultPublicProductPage(href: string, rows: PublicCategory[] | null | undefined) {
+  if (!rows) return undefined;
+  const target = resolveDefaultRouteTarget(href, rows);
+  if (!target) return undefined;
+  return peekPublicProductPage(target.query);
+}
+
 export function prefetchDefaultPublicProductPage(href: string, rows: PublicCategory[], background = false) {
-  const productCategory = categoryToRoute.get(href);
-  if (!productCategory || (background && (!mayBackgroundPrefetch() || backgroundInFlight >= 2))) return Promise.resolve(false);
-  const primary = findVisibleStorefrontPrimaryCategory(href, rows);
-  if (!primary) return Promise.resolve(false);
-  const first = getChildCategories(rows, primary.id)[0];
-  const selected = first ?? primary;
-  const query = { primaryCategoryId: primary.id, secondaryCategoryId: first?.id ?? "", keyword: "", page: 1, pageSize: 500 };
+  const target = resolveDefaultRouteTarget(href, rows);
+  if (!target || (background && (!mayBackgroundPrefetch() || backgroundInFlight >= 2))) return Promise.resolve(false);
+  const { cleanHref, productCategory, selected, query } = target;
   const key = publicProductQueryKey(query);
   const entry = entries.get(key);
   if (background) backgroundInFlight += 1;
@@ -130,7 +197,7 @@ export function prefetchDefaultPublicProductPage(href: string, rows: PublicCateg
     // Count hints use the exact same filters and route identity as the page.
     rememberPublicProductCount(
       buildPublicProductCountKey(productCategory, selected.id, "", "", 1, 500),
-      href,
+      cleanHref,
       selected.id,
       result.products.length
     );

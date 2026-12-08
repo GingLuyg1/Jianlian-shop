@@ -20,6 +20,8 @@ export type RateLimitPolicyName =
   | "refund_create"
   | "admin_write"
   | "ticket_write"
+  | "ticket_message"
+  | "ticket_read_sync"
   | "inventory_import"
   | "media_upload"
   | "internal_task"
@@ -64,7 +66,9 @@ const RATE_LIMIT_POLICIES: Record<RateLimitPolicyName, RateLimitPolicy> = {
   recharge_create_ip: { windowMs: 60_000, max: 10, message: "当前网络充值请求过于频繁，请稍后再试。" },
   refund_create: { windowMs: 300_000, max: 5, message: "退款申请过于频繁，请稍后再试。" },
   admin_write: { windowMs: 60_000, max: 30, message: "后台操作过于频繁，请稍后再试。" },
-  ticket_write: { windowMs: 300_000, max: 10, message: "工单操作过于频繁，请 5 分钟后再试。" },
+  ticket_write: { windowMs: 300_000, max: 15, message: "新建工单过于频繁，请稍后再试。" },
+  ticket_message: { windowMs: 60_000, max: 60, message: "发送消息过于频繁，请稍候片刻再试。" },
+  ticket_read_sync: { windowMs: 60_000, max: 120, message: "状态同步过于频繁，请稍候片刻再试。" },
   inventory_import: { windowMs: 300_000, max: 6, message: "库存导入过于频繁，请稍后再试。" },
   media_upload: { windowMs: 300_000, max: 10, message: "媒体上传过于频繁，请稍后再试。" },
   internal_task: { windowMs: 300_000, max: 3, message: "内部任务触发过于频繁，请稍后再试。" },

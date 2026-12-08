@@ -6,7 +6,7 @@
  * without a floating close "X" button (tap outside backdrop to dismiss).
  */
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -15,6 +15,7 @@ import {
   CreditCard,
   Gift,
   KeyRound,
+  Layers,
   LayoutGrid,
   Sparkles,
   Wallet,
@@ -25,17 +26,19 @@ import {
   Wrench,
   UserCircle,
   ChevronRight,
+  Zap,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useMobileStorefront } from "@/hooks/use-mobile-storefront";
 import { fallbackCategoriesByPath, simRegionCode } from "@/lib/catalog/storefront-category-visuals";
 import {
   findVisibleStorefrontPrimaryCategory,
+  formatStorefrontCategoryNavLabel,
   sortStorefrontCategoryItems,
 } from "@/lib/catalog/visible-storefront-category-routes";
 import { isCatalogCategoryHref, useVisibleStorefrontCategoryHrefs } from "@/hooks/use-visible-storefront-categories";
 import { refreshPublicCategories } from "@/lib/catalog/public-category-snapshot";
-import { prefetchDefaultPublicProductPage } from "@/lib/catalog/public-product-query-cache";
+import { peekDefaultPublicProductPage, prefetchDefaultPublicProductPage } from "@/lib/catalog/public-product-query-cache";
 import {
   getCatalogRoutePending,
   getServerCatalogRoutePending,
@@ -45,6 +48,7 @@ import {
 import { startStorefrontPageExit } from "@/lib/motion/storefront-page-transition";
 import { getChildCategories, normalizeText } from "@/lib/supabase/public-catalog";
 import HoverMarqueeText from "@/components/ui/HoverMarqueeText";
+import OptionLoadingSpinner from "@/components/ui/OptionLoadingSpinner";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -82,6 +86,8 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [expandedPrimaryHref, setExpandedPrimaryHref] = useState<string>("");
+  const [loadingHref, setLoadingHref] = useState<string>("");
+  const navTokenRef = useRef(0);
   const { isMobile, isProMax } = useMobileStorefront();
 
   const pendingRoute = useSyncExternalStore(
@@ -90,32 +96,51 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
     getServerCatalogRoutePending
   );
   const pendingCategoryHref = pendingRoute?.source === pathname ? pendingRoute.target : "";
-  const { visibleHrefs, confirmed, status, rows } = useVisibleStorefrontCategoryHrefs();
+  const { visibleHrefs, primaryCategories, confirmed, status, rows } = useVisibleStorefrontCategoryHrefs();
 
-  const visibleMenuItems = sortStorefrontCategoryItems(
-    menuItems
-      .filter((item) => !isCatalogCategoryHref(item.href) || !confirmed || visibleHrefs.has(item.href))
-      .map((item) => {
-        if (rows && isCatalogCategoryHref(item.href)) {
-          const primary = findVisibleStorefrontPrimaryCategory(item.href, rows);
-          if (primary?.name) {
-            const normalizedLabel = primary.name
-              .replace(/国际\s*sim\s*卡|国际电话卡/gi, "国际 SIM 卡")
-              .replace(/数字\s*\/\s*社媒账号/g, "数字 / 社媒账号")
-              .replace(/礼品卡\s*\/\s*充值卡/g, "礼品卡 / 充值卡");
-            return { ...item, label: normalizedLabel };
-          }
+  const baseMenuItems = menuItems
+    .filter((item) => !isCatalogCategoryHref(item.href) || !confirmed || visibleHrefs.has(item.href))
+    .map((item) => {
+      if (rows && isCatalogCategoryHref(item.href)) {
+        const primary = findVisibleStorefrontPrimaryCategory(item.href, rows);
+        if (primary?.name) {
+          return { ...item, label: formatStorefrontCategoryNavLabel(primary.name) };
         }
-        return item;
-      }),
+      }
+      return item;
+    });
+  const existingHrefs = new Set(baseMenuItems.map((item) => item.href));
+  const dynamicPrimaryItems = primaryCategories
+    .filter((entry) => !entry.isBuiltIn && !existingHrefs.has(entry.href))
+    .map((entry) => ({
+      label: entry.label,
+      href: entry.href,
+      icon: Layers,
+    }));
+  const visibleMenuItems = sortStorefrontCategoryItems(
+    [...baseMenuItems, ...dynamicPrimaryItems],
     rows
   );
+
+  const resourceCenterItems = visibleMenuItems.filter(
+    (item) => item.href === "/products/all" || isCatalogCategoryHref(item.href)
+  );
+  const firstDynamicIdx = resourceCenterItems.findIndex((item) => item.href.startsWith("/products/category/"));
+  const apiOtpNavItem = { label: "API 接码", href: "/api-otp", icon: Zap };
+  const resourceItemsWithApiOtp =
+    firstDynamicIdx >= 0
+      ? [
+          ...resourceCenterItems.slice(0, firstDynamicIdx),
+          apiOtpNavItem,
+          ...resourceCenterItems.slice(firstDynamicIdx),
+        ]
+      : [...resourceCenterItems, apiOtpNavItem];
 
   const navigationGroups = [
     { title: "", items: visibleMenuItems.filter((item) => item.href === "/") },
     {
       title: "资源中心",
-      items: visibleMenuItems.filter((item) => item.href === "/products/all" || isCatalogCategoryHref(item.href)),
+      items: resourceItemsWithApiOtp,
     },
     { title: "帮助中心", items: helpItems },
     {
@@ -132,15 +157,13 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
       Array<{ id: string; name: string; slug: string; image?: string; code?: string }>
     >();
     if (!rows) return map;
-    for (const item of menuItems) {
-      if (!isCatalogCategoryHref(item.href)) continue;
-      const primary = findVisibleStorefrontPrimaryCategory(item.href, rows);
-      if (!primary) continue;
+    for (const entry of primaryCategories) {
+      const primary = entry.category;
       const children = getChildCategories(rows, primary.id);
       if (children.length === 0) continue;
-      const visuals = fallbackCategoriesByPath[item.href] ?? [];
+      const visuals = fallbackCategoriesByPath[entry.href] ?? [];
       map.set(
-        item.href,
+        entry.href,
         children.map((child) => {
           const normalizedSlug = normalizeText(child.slug);
           const normalizedName = normalizeText(child.name);
@@ -155,13 +178,13 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
             name: child.name,
             slug: child.slug,
             image: visual?.image,
-            code: item.href === "/products/sim-cards" ? simRegionCode(child.slug, child.name) : undefined,
+            code: entry.href === "/products/sim-cards" ? simRegionCode(child.slug, child.name) : undefined,
           };
         })
       );
     }
     return map;
-  }, [rows]);
+  }, [primaryCategories, rows]);
 
   const expandedSecondaries = expandedPrimaryHref ? secondaryByPrimaryHref.get(expandedPrimaryHref) ?? [] : [];
   const expandedPrimaryLabel = visibleMenuItems.find((item) => item.href === expandedPrimaryHref)?.label ?? "全部分类";
@@ -187,7 +210,11 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
       open={open}
       onOpenChange={(nextOpen) => {
         setOpen(nextOpen);
-        if (!nextOpen) setExpandedPrimaryHref("");
+        if (!nextOpen) {
+          navTokenRef.current += 1;
+          setLoadingHref("");
+          setExpandedPrimaryHref("");
+        }
       }}
     >
       <SheetTrigger asChild>
@@ -302,12 +329,31 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
                               }
                             }}
                             onClick={(event) => {
-                              if (rows && isCatalogCategoryHref(item.href)) {
-                                void prefetchDefaultPublicProductPage(item.href, rows);
-                              }
                               if (hasSubItems) {
                                 event.preventDefault();
+                                if (rows && isCatalogCategoryHref(item.href)) {
+                                  void prefetchDefaultPublicProductPage(item.href, rows, true);
+                                }
                                 setExpandedPrimaryHref((prev) => (prev === item.href ? "" : item.href));
+                                return;
+                              }
+                              const navToken = ++navTokenRef.current;
+                              if (rows && isCatalogCategoryHref(item.href) && item.href !== pathname && !peekDefaultPublicProductPage(item.href, rows)) {
+                                event.preventDefault();
+                                setLoadingHref(item.href);
+                                router.prefetch(item.href);
+                                void Promise.race([
+                                  prefetchDefaultPublicProductPage(item.href, rows, false),
+                                  new Promise<boolean>((resolve) => window.setTimeout(() => resolve(false), 3000)),
+                                ]).then(() => {
+                                  if (navTokenRef.current !== navToken) return;
+                                  setLoadingHref("");
+                                  setExpandedPrimaryHref("");
+                                  setOpen(false);
+                                  const syntheticEvent = { button: 0, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, preventDefault() {} };
+                                  const handled = startCatalogRouteExit(syntheticEvent, pathname, item.href, () => router.push(item.href));
+                                  if (!handled) router.push(item.href);
+                                });
                                 return;
                               }
                               setExpandedPrimaryHref("");
@@ -357,7 +403,9 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
                                 className="text-left leading-tight"
                               />
                             </span>
-                            {hasSubItems ? (
+                            {loadingHref === item.href ? (
+                              <OptionLoadingSpinner active size="sm" />
+                            ) : hasSubItems ? (
                               <ChevronRight
                                 className={cn(
                                   "h-3.5 w-3.5 shrink-0 transition-transform duration-150",
@@ -386,7 +434,7 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
               className="flex h-9 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-gradient-to-r from-[#eb6f24] to-[#d85814] text-[13px] font-bold text-white shadow-[0_6px_14px_rgba(216,88,20,0.22)] transition-all duration-150 hover:brightness-105 active:scale-[0.98]"
             >
               <Headphones className="h-4 w-4 shrink-0" />
-              <span>在线客服</span>
+              <span>联系我们</span>
             </button>
           </div>
         </div>
@@ -433,16 +481,42 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
                         href={targetHref}
                         data-testid={`mobile-menu-secondary-${sub.slug}`}
                         onClick={(event) => {
+                          const navToken = ++navTokenRef.current;
+                          const commitSubNav = (alreadyPrevented: boolean) => {
+                            setLoadingHref("");
+                            if (pathname === expandedPrimaryHref) {
+                              window.history.replaceState(window.history.state, "", targetHref);
+                              window.dispatchEvent(new PopStateEvent("popstate"));
+                              router.replace(targetHref, { scroll: false });
+                            } else {
+                              const ev = alreadyPrevented
+                                ? { button: 0, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, preventDefault() {} }
+                                : event;
+                              const handled = startCatalogRouteExit(ev, pathname, targetHref, () => router.push(targetHref));
+                              if (!handled && alreadyPrevented) router.push(targetHref);
+                            }
+                            setOpen(false);
+                            setExpandedPrimaryHref("");
+                          };
+
+                          if (rows && !peekDefaultPublicProductPage(targetHref, rows)) {
+                            event.preventDefault();
+                            setLoadingHref(targetHref);
+                            if (pathname !== expandedPrimaryHref) router.prefetch(targetHref);
+                            void Promise.race([
+                              prefetchDefaultPublicProductPage(targetHref, rows, false),
+                              new Promise<boolean>((resolve) => window.setTimeout(() => resolve(false), 3000)),
+                            ]).then(() => {
+                              if (navTokenRef.current !== navToken) return;
+                              commitSubNav(true);
+                            });
+                            return;
+                          }
+
                           if (pathname === expandedPrimaryHref) {
                             event.preventDefault();
-                            window.history.replaceState(window.history.state, "", targetHref);
-                            window.dispatchEvent(new PopStateEvent("popstate"));
-                            router.replace(targetHref, { scroll: false });
-                          } else {
-                            startCatalogRouteExit(event, pathname, targetHref, () => router.push(targetHref));
                           }
-                          setOpen(false);
-                          setExpandedPrimaryHref("");
+                          commitSubNav(false);
                         }}
                         className={cn(
                           "flex items-center gap-2 rounded-xl px-2 py-2 text-[12.5px] transition-all duration-150 [-webkit-tap-highlight-color:transparent]",
@@ -473,6 +547,7 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
                           speedPxPerSec={22}
                           className="text-left leading-tight"
                         />
+                        {loadingHref === targetHref ? <OptionLoadingSpinner active size="sm" className="ml-auto shrink-0" /> : null}
                       </Link>
                     </li>
                   );

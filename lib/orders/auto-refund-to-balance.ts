@@ -1,0 +1,361 @@
+import "server-only";
+
+import crypto from "crypto";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import { closeUndeliveredRecordsForRefundedOrder } from "@/lib/orders/refund-closure";
+import { notifyTelegramRefund } from "@/lib/notifications/telegram";
+
+export type AutoRefundOrderResult = {
+  ok: boolean;
+  idempotent: boolean;
+  refundNo: string | null;
+  transactionNo: string | null;
+  refundAmount: number;
+  fullRefund: boolean;
+  error?: string;
+};
+
+function roundMoney(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+function isMissingRpcError(err: { code?: string; message?: string } | null | undefined): boolean {
+  const code = String(err?.code ?? "");
+  const msg = String(err?.message ?? "").toLowerCase();
+  return (
+    code === "42883" ||
+    code === "PGRST202" ||
+    msg.includes("could not find the function") ||
+    msg.includes("system_auto_refund_order_to_balance")
+  );
+}
+
+/**
+ * Atomic, idempotent system auto-refund to customer's site balance.
+ * Used when an upstream supplier deterministically rejects a request BEFORE charging
+ * (e.g. 5mail FIVEMAIL_OUT_OF_STOCK / FIVEMAIL_PROJECT_DISABLED) or for undelivered
+ * units of a batch partial allocation.
+ *
+ * - Prefers Postgres RPC `system_auto_refund_order_to_balance` when installed.
+ * - Falls back to a DB-unique-locked (`refund_requests(user_id, client_request_id)`) +
+ *   optimistic CAS (`profiles.balance`) flow so it works immediately with zero double-refund risk.
+ */
+export async function autoRefundOrderToBalance(
+  service: SupabaseClient,
+  input: {
+    orderId: string;
+    amount: number;
+    requestId: string;
+    reason: string;
+    userVisibleNote?: string;
+  }
+): Promise<AutoRefundOrderResult> {
+  const amount = roundMoney(Number(input.amount));
+  if (!input.orderId || !Number.isFinite(amount) || amount <= 0) {
+    return { ok: false, idempotent: false, refundNo: null, transactionNo: null, refundAmount: 0, fullRefund: false, error: "INVALID_AMOUNT" };
+  }
+
+  const requestId = input.requestId.trim().slice(0, 80);
+  const reason = input.reason.trim() || "上游通道暂时缺货，系统自动退回站内余额";
+  const userVisibleNote =
+    input.userVisibleNote?.trim() ||
+    `上游通道暂时缺货，系统已自动将 ¥${amount.toFixed(2)} 退回至您的站内余额`;
+
+  // 1. Try canonical Postgres RPC first
+  try {
+    const { data: rpcData, error: rpcErr } = await service.rpc("system_auto_refund_order_to_balance", {
+      p_order_id: input.orderId,
+      p_refund_amount: amount,
+      p_reason: reason,
+      p_request_id: requestId,
+      p_user_visible_note: userVisibleNote,
+    });
+
+    if (!rpcErr && rpcData && typeof rpcData === "object") {
+      const rec = rpcData as Record<string, unknown>;
+      const fullRefund = rec.fully_refunded === true || rec.full_refund === true;
+      const idempotent = rec.idempotent === true;
+      const refundNo = typeof rec.refund_no === "string" ? rec.refund_no : null;
+      const transactionNo = typeof rec.transaction_no === "string" ? rec.transaction_no : null;
+      const refundedAmt = Number(rec.refund_amount ?? rec.refunded_amount ?? amount) || amount;
+
+      if (fullRefund) {
+        await closeUndeliveredRecordsForRefundedOrder(service, {
+          orderId: input.orderId,
+          operatorId: null,
+          reason,
+        });
+      }
+
+      if (!idempotent) {
+        void notifyTelegramRefund(
+          {
+            refundNo,
+            orderNo: typeof rec.order_no === "string" ? rec.order_no : input.orderId,
+            actionLabel: fullRefund ? "缺货自动秒退（全额退余额）" : "部分缺货自动退差价（退余额）",
+            amount: refundedAmt,
+            currency: "CNY",
+            refundMethod: "balance",
+            reason,
+            operatorEmail: "system-auto-refund",
+          },
+          service
+        ).catch(() => undefined);
+      }
+
+      return {
+        ok: true,
+        idempotent,
+        refundNo,
+        transactionNo,
+        refundAmount: refundedAmt,
+        fullRefund,
+      };
+    }
+
+    if (rpcErr && !isMissingRpcError(rpcErr)) {
+      console.error("[AutoRefund] RPC failed", { orderId: input.orderId, message: rpcErr.message });
+      return {
+        ok: false,
+        idempotent: false,
+        refundNo: null,
+        transactionNo: null,
+        refundAmount: 0,
+        fullRefund: false,
+        error: rpcErr.message,
+      };
+    }
+  } catch (err) {
+    console.warn("[AutoRefund] RPC exception, trying fallback", {
+      orderId: input.orderId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+
+  // 2. Fallback: DB-unique-locked (`refund_requests.user_id + client_request_id`) + CAS balance credit
+  try {
+    const { data: order, error: orderErr } = await service
+      .from("orders")
+      .select("id,order_no,user_id,status,payment_status,total_amount,refunded_amount,refund_status,currency,admin_note")
+      .eq("id", input.orderId)
+      .maybeSingle();
+
+    if (orderErr || !order) {
+      return { ok: false, idempotent: false, refundNo: null, transactionNo: null, refundAmount: 0, fullRefund: false, error: "ORDER_NOT_FOUND" };
+    }
+    if (!order.user_id) {
+      return { ok: false, idempotent: false, refundNo: null, transactionNo: null, refundAmount: 0, fullRefund: false, error: "NO_USER_ACCOUNT" };
+    }
+    if (!["paid", "partially_refunded"].includes(String(order.payment_status ?? ""))) {
+      return { ok: false, idempotent: false, refundNo: null, transactionNo: null, refundAmount: 0, fullRefund: false, error: "ORDER_NOT_PAID" };
+    }
+
+    const { data: existingTx } = await service
+      .from("balance_transactions")
+      .select("transaction_no,amount,metadata")
+      .eq("business_type", "refund")
+      .eq("business_id", requestId)
+      .eq("status", "completed")
+      .maybeSingle();
+
+    if (existingTx) {
+      return {
+        ok: true,
+        idempotent: true,
+        refundNo:
+          existingTx.metadata && typeof existingTx.metadata === "object"
+            ? String((existingTx.metadata as Record<string, unknown>).refund_no ?? "") || null
+            : null,
+        transactionNo: String(existingTx.transaction_no ?? "") || null,
+        refundAmount: Number(existingTx.amount ?? amount) || amount,
+        fullRefund: String(order.refund_status ?? "") === "full",
+      };
+    }
+
+    const totalAmount = Number(order.total_amount ?? 0);
+    const alreadyRefunded = Number(order.refunded_amount ?? 0);
+    const refundable = roundMoney(Math.max(0, totalAmount - alreadyRefunded));
+    const effectiveAmount = roundMoney(Math.min(refundable, amount));
+    if (effectiveAmount <= 0) {
+      return { ok: false, idempotent: false, refundNo: null, transactionNo: null, refundAmount: 0, fullRefund: false, error: "ALREADY_REFUNDED" };
+    }
+
+    const nowIso = new Date().toISOString();
+    const stamp = nowIso.replace(/[-:TZ.]/g, "").slice(0, 14);
+    const refundNo = `RF${stamp}${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+    const txNo = `BT${stamp}${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
+
+    // Acquire atomic idempotency lock via unique index refund_requests_user_client_request_unique
+    const { data: insertedRefund, error: refundInsertErr } = await service
+      .from("refund_requests")
+      .insert({
+        refund_no: refundNo,
+        order_id: order.id,
+        user_id: order.user_id,
+        request_type: "refund",
+        reason_code: "auto_out_of_stock_refund",
+        reason_detail: reason,
+        requested_amount: effectiveAmount,
+        approved_amount: effectiveAmount,
+        currency: order.currency || "CNY",
+        status: "succeeded",
+        refund_method: "balance",
+        provider_status: "system_balance_refunded",
+        review_note: reason,
+        user_visible_note: userVisibleNote,
+        reviewed_by: null,
+        reviewed_at: nowIso,
+        completed_at: nowIso,
+        client_request_id: requestId,
+      })
+      .select("id,refund_no")
+      .single();
+
+    if (refundInsertErr) {
+      if (refundInsertErr.code === "23505") {
+        return {
+          ok: true,
+          idempotent: true,
+          refundNo: null,
+          transactionNo: null,
+          refundAmount: effectiveAmount,
+          fullRefund: String(order.refund_status ?? "") === "full",
+        };
+      }
+      console.error("[AutoRefund] refund_requests insert failed", refundInsertErr.message);
+      return { ok: false, idempotent: false, refundNo: null, transactionNo: null, refundAmount: 0, fullRefund: false, error: refundInsertErr.message };
+    }
+
+    // Optimistic CAS loop to credit profiles.balance without losing concurrent balance changes
+    let balanceBefore = 0;
+    let balanceAfter = 0;
+    let credited = false;
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const { data: prof } = await service
+        .from("profiles")
+        .select("id,balance")
+        .eq("id", order.user_id)
+        .maybeSingle();
+      if (!prof) break;
+      balanceBefore = Number(prof.balance ?? 0);
+      balanceAfter = Number((balanceBefore + effectiveAmount).toFixed(6));
+      const { data: updatedRows } = await service
+        .from("profiles")
+        .update({ balance: balanceAfter, updated_at: nowIso })
+        .eq("id", order.user_id)
+        .eq("balance", prof.balance)
+        .select("id");
+      if (Array.isArray(updatedRows) && updatedRows.length === 1) {
+        credited = true;
+        break;
+      }
+    }
+
+    if (!credited) {
+      console.error("[AutoRefund] CAS balance credit failed", { orderId: order.id, userId: order.user_id });
+      return { ok: false, idempotent: false, refundNo, transactionNo: null, refundAmount: 0, fullRefund: false, error: "BALANCE_CAS_FAILED" };
+    }
+
+    await Promise.all([
+      service.from("refund_status_logs").insert({
+        refund_id: insertedRefund.id,
+        order_id: order.id,
+        from_status: null,
+        to_status: "succeeded",
+        operator_id: null,
+        operator_type: "system",
+        note: reason,
+      }),
+      service.from("balance_transactions").insert({
+        user_id: order.user_id,
+        transaction_no: txNo,
+        business_type: "refund",
+        business_id: requestId,
+        direction: "credit",
+        amount: effectiveAmount,
+        balance_before: balanceBefore,
+        balance_after: balanceAfter,
+        currency: order.currency || "CNY",
+        status: "completed",
+        remark: `订单退款：${order.order_no}（${reason}）`,
+        metadata: {
+          refund_id: insertedRefund.id,
+          refund_no: refundNo,
+          order_id: order.id,
+          order_no: order.order_no,
+          request_id: requestId,
+          source: "auto_out_of_stock_refund",
+        },
+      }),
+    ]);
+
+    const newRefunded = Number((alreadyRefunded + effectiveAmount).toFixed(6));
+    const fullRefund = newRefunded + 1e-6 >= totalAmount;
+    const prevNote = String(order.admin_note ?? "").trim();
+    const nextAdminNote = prevNote ? `${prevNote}\n[自动退款] ${reason}` : `[自动退款] ${reason}`;
+
+    await service
+      .from("orders")
+      .update({
+        refunded_amount: newRefunded,
+        refund_status: fullRefund ? "full" : "partial",
+        status: fullRefund ? "refunded" : order.status,
+        payment_status: fullRefund ? "refunded" : order.payment_status,
+        admin_note: nextAdminNote,
+        updated_at: nowIso,
+      })
+      .eq("id", order.id);
+
+    if (fullRefund) {
+      await closeUndeliveredRecordsForRefundedOrder(service, {
+        orderId: order.id,
+        operatorId: null,
+        fromStatus: String(order.status ?? ""),
+        reason,
+      });
+      await service
+        .from("referral_commissions")
+        .update({ status: "cancelled", updated_at: nowIso })
+        .eq("order_id", order.id)
+        .in("status", ["pending", "available"]);
+    }
+
+    void notifyTelegramRefund(
+      {
+        refundNo,
+        orderNo: String(order.order_no ?? order.id),
+        actionLabel: fullRefund ? "缺货自动秒退（全额退余额）" : "部分缺货自动退差价（退余额）",
+        amount: effectiveAmount,
+        currency: String(order.currency || "CNY"),
+        refundMethod: "balance",
+        reason,
+        operatorEmail: "system-auto-refund",
+      },
+      service
+    ).catch(() => undefined);
+
+    return {
+      ok: true,
+      idempotent: false,
+      refundNo,
+      transactionNo: txNo,
+      refundAmount: effectiveAmount,
+      fullRefund,
+    };
+  } catch (err) {
+    console.error("[AutoRefund] fallback error", {
+      orderId: input.orderId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return {
+      ok: false,
+      idempotent: false,
+      refundNo: null,
+      transactionNo: null,
+      refundAmount: 0,
+      fullRefund: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}

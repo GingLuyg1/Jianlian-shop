@@ -59,6 +59,9 @@ export type PublicSiteSettings = {
 
 export type PublicSettingsResponse = PublicSiteSettings & {
   announcements?: PublicAnnouncement[];
+  usdt_display_rate?: number;
+  usdt_rate_effective_date?: string;
+  usdt_rate_source?: string;
 };
 
 export type AdminSiteSettings = PublicSiteSettings & {

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { resolveStorefrontUsdtRate } from "@/lib/payments/storefront-usdt-rate";
 import { readPublicSettings } from "@/lib/settings/server";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { DEFAULT_PUBLIC_SETTINGS, type PublicAnnouncement } from "@/lib/settings/types";
@@ -8,9 +9,18 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   if (!hasSupabaseServerConfig()) {
+    const rateInfo = await resolveStorefrontUsdtRate({ service: null }).catch(() => null);
     return NextResponse.json(
       {
-        settings: DEFAULT_PUBLIC_SETTINGS,
+        settings: {
+          ...DEFAULT_PUBLIC_SETTINGS,
+          ...(rateInfo
+            ? {
+                usdt_display_rate: rateInfo.rate,
+                usdt_rate_effective_date: rateInfo.effectiveDate,
+              }
+            : {}),
+        },
         warning: "Supabase 环境变量未配置，已使用默认公开配置。",
       },
       { headers: { "Cache-Control": "no-store" } }
@@ -19,7 +29,7 @@ export async function GET() {
 
   const supabase = getSupabaseServerClient();
   const now = new Date().toISOString();
-  const [result, announcementsResult] = await Promise.all([
+  const [result, announcementsResult, rateInfo] = await Promise.all([
     readPublicSettings(supabase),
     supabase
       .from("announcements")
@@ -29,6 +39,7 @@ export async function GET() {
       .or(`ends_at.is.null,ends_at.gte.${now}`)
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: false }),
+    resolveStorefrontUsdtRate().catch(() => null),
   ]);
   const announcements = announcementsResult.error
     ? []
@@ -36,7 +47,16 @@ export async function GET() {
 
   return NextResponse.json(
     {
-      settings: { ...result.settings, announcements },
+      settings: {
+        ...result.settings,
+        announcements,
+        ...(rateInfo
+          ? {
+              usdt_display_rate: rateInfo.rate,
+              usdt_rate_effective_date: rateInfo.effectiveDate,
+            }
+          : {}),
+      },
       needsMigration: result.needsMigration,
       warning: result.error,
     },

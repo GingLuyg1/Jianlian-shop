@@ -69,6 +69,10 @@ function CheckoutPageContent() {
     amountLimitDialogOpen,
     setAmountLimitDialogOpen,
     setPaymentMethod,
+    paymentLimitProfile,
+    riskDialogState,
+    paymentChannels,
+    isGuestUser,
   } = checkout;
 
   if (productLoading || !detailReady) {
@@ -206,6 +210,10 @@ function CheckoutPageContent() {
         amountLimitDialogOpen={amountLimitDialogOpen}
         setAmountLimitDialogOpen={setAmountLimitDialogOpen}
         setPaymentMethod={setPaymentMethod}
+        riskDialogState={riskDialogState}
+        paymentLimitProfile={paymentLimitProfile}
+        paymentChannels={paymentChannels}
+        isGuestUser={isGuestUser}
       />
     </>
   );

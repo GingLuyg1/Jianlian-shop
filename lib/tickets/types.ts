@@ -129,6 +129,14 @@ export interface TicketMessage {
   images?: string[];
   attachments?: TicketAttachment[];
   createdAt: string;
+  recalled?: boolean;
+  recalledAt?: string;
+  recalledBy?: "user" | "support";
+  deletedByUser?: boolean;
+  deletedAt?: string;
+  originalContent?: string;
+  originalImages?: string[];
+  originalAttachments?: TicketAttachment[];
 }
 
 export interface TicketItem {

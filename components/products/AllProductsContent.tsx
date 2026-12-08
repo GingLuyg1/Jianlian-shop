@@ -12,6 +12,7 @@ import { loadPublicRechargeChannels } from "@/lib/catalog/public-recharge-channe
 import { fetchCurrentLegalDocuments } from "@/lib/legal/client-legal-cache";
 import { setRouteDocumentTitle } from "@/lib/navigation/document-title";
 import { usePublicSettings } from "@/components/settings/SettingsProvider";
+import { useDynamicScrollFade } from "@/hooks/use-dynamic-scroll-fade";
 import { useMobileStorefront } from "@/hooks/use-mobile-storefront";
 import { usePublicCategorySnapshot } from "@/lib/catalog/public-category-snapshot";
 import { getPublicProductPage, peekPublicProductPage } from "@/lib/catalog/public-product-query-cache";
@@ -189,7 +190,10 @@ export default function AllProductsContent() {
     initialCached ? { key: initialRenderKey, result: initialCached } : null
   );
   const appliedSearchRef = useRef("");
-  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const isComposingRef = useRef(false);
+  const searchDebounceRef = useRef<number | null>(null);
+  const productListFade = useDynamicScrollFade<HTMLDivElement>([loadedRenderKey, products.length, page, isMobile]);
+  const scrollRef = productListFade.ref;
   const sortDropdownRef = useRef<HTMLDivElement | null>(null);
   const tabTrackRef = useRef<HTMLDivElement | null>(null);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -265,17 +269,36 @@ export default function AllProductsContent() {
     setRouteDocumentTitle("全部商品 · 资源中心 | Jianlian Shop");
   }, []);
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      const next = draftSearch.trim();
+  const scheduleSearchCommit = useCallback((rawValue: string, immediate = false) => {
+    if (searchDebounceRef.current !== null) {
+      window.clearTimeout(searchDebounceRef.current);
+      searchDebounceRef.current = null;
+    }
+    const commit = () => {
+      const next = rawValue.trim();
       if (appliedSearchRef.current !== next) {
         appliedSearchRef.current = next;
         setAppliedSearch(next);
         setPage(1);
       }
-    }, 240);
-    return () => window.clearTimeout(timer);
-  }, [draftSearch]);
+    };
+    if (immediate) {
+      commit();
+      return;
+    }
+    searchDebounceRef.current = window.setTimeout(commit, 260);
+  }, []);
+
+  useEffect(() => {
+    if (isComposingRef.current) return;
+    scheduleSearchCommit(draftSearch, draftSearch === "");
+    return () => {
+      if (searchDebounceRef.current !== null) {
+        window.clearTimeout(searchDebounceRef.current);
+        searchDebounceRef.current = null;
+      }
+    };
+  }, [draftSearch, scheduleSearchCommit]);
 
   const listRenderKey = `${primaryCategoryId || "all"}-${sortMode}-${inStockOnly ? "1" : "0"}-${appliedSearch}-${page}`;
   const isSwitchingView = loading && loadedRenderKey !== listRenderKey;
@@ -294,6 +317,7 @@ export default function AllProductsContent() {
     const reqId = requestIdRef.current + 1;
     requestIdRef.current = reqId;
     const currentKey = listRenderKey;
+    const controller = new AbortController();
 
     const query = {
       primaryCategoryId: primaryCategoryId || undefined,
@@ -328,9 +352,9 @@ export default function AllProductsContent() {
       setError("");
     }
 
-    void getPublicProductPage(query)
+    void getPublicProductPage(query, false, { signal: controller.signal })
       .then((result) => {
-        if (!mounted || reqId !== requestIdRef.current) return;
+        if (!mounted || controller.signal.aborted || reqId !== requestIdRef.current) return;
         if (
           lastCommittedRef.current?.key === currentKey &&
           lastCommittedRef.current?.result === result
@@ -352,7 +376,14 @@ export default function AllProductsContent() {
         lastCommittedRef.current = { key: currentKey, result };
       })
       .catch((loadError) => {
-        if (!mounted || reqId !== requestIdRef.current) return;
+        if (
+          !mounted ||
+          controller.signal.aborted ||
+          (loadError as { name?: string })?.name === "AbortError" ||
+          reqId !== requestIdRef.current
+        ) {
+          return;
+        }
         lastCommittedRef.current = null;
         setProducts([]);
         setTotal(0);
@@ -361,13 +392,14 @@ export default function AllProductsContent() {
         setError(getErrorText(loadError, "商品读取失败，请稍后重试。"));
       })
       .finally(() => {
-        if (mounted && reqId === requestIdRef.current) {
+        if (mounted && !controller.signal.aborted && reqId === requestIdRef.current) {
           setLoading(false);
         }
       });
 
     return () => {
       mounted = false;
+      controller.abort();
     };
   }, [primaryCategoryId, sortMode, inStockOnly, appliedSearch, page, retryNonce, listRenderKey]);
 
@@ -492,6 +524,23 @@ export default function AllProductsContent() {
                   <MarqueePlaceholderInput
                     value={draftSearch}
                     onChange={(event) => setDraftSearch(event.target.value)}
+                    onCompositionStart={() => {
+                      isComposingRef.current = true;
+                    }}
+                    onCompositionEnd={(event) => {
+                      isComposingRef.current = false;
+                      scheduleSearchCommit(event.currentTarget.value);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape" && draftSearch) {
+                        event.preventDefault();
+                        setDraftSearch("");
+                        scheduleSearchCommit("", true);
+                      } else if (event.key === "Enter" && !isComposingRef.current) {
+                        event.preventDefault();
+                        scheduleSearchCommit(draftSearch, true);
+                      }
+                    }}
                     placeholder={
                       selectedPrimaryCategory
                         ? `在「${formatPrimaryLabel(selectedPrimaryCategory.name)}」中搜索（支持多词空格）...`
@@ -809,8 +858,10 @@ export default function AllProductsContent() {
             <div
               key={loadedRenderKey || listRenderKey}
               ref={scrollRef}
+              {...(!isMobile ? productListFade.scrollFadeProps : {})}
               className={cn(
-                "page-turn-enter grid min-h-0 flex-1 grid-cols-1 content-start gap-2.5 overflow-y-auto pr-1 sidebar-scroll scroll-fade-y xl:grid-cols-2",
+                "page-turn-enter grid min-h-0 flex-1 grid-cols-1 content-start gap-2.5 overflow-y-auto pr-1 sidebar-scroll xl:grid-cols-2",
+                !isMobile && "detail-scroll-fade",
                 showOverlayLoader && "pointer-events-none opacity-0 transition-opacity duration-100",
                 isMobile && "!overflow-visible !pr-0"
               )}
@@ -1008,12 +1059,12 @@ export default function AllProductsContent() {
             </div>
           )}
 
-          {/* 底部分页 */}
+          {/* 底部分页（紧凑省高，释放更多空间给上方商品内容框） */}
           {totalPages > 1 ? (
-            <div className="mt-3 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-orange-100/80 pt-3 text-xs text-slate-500">
+            <div className="mt-1.5 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-orange-100/80 pt-1.5 text-xs text-slate-500">
               <span className="inline-flex items-center gap-2">
-                <span>
-                  第 <strong className="text-slate-800">{page}</strong> / {totalPages} 页（共 {total} 个商品）
+                <span className="font-medium text-slate-600">
+                  {`第 ${page} / ${totalPages} 页（共 ${total} 个商品）`}
                 </span>
                 {loading ? <OptionLoadingSpinner active size="sm" /> : null}
               </span>
@@ -1024,7 +1075,7 @@ export default function AllProductsContent() {
                   size="sm"
                   disabled={page <= 1 || loading}
                   onClick={() => handlePageChange(page - 1)}
-                  className="h-8 rounded-lg border-orange-200/80 px-2.5 text-xs transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-x-0.5 hover:border-orange-300 hover:bg-orange-50/70 active:scale-95"
+                  className="h-7 rounded-lg border-orange-200/80 px-2 text-xs transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-x-0.5 hover:border-orange-300 hover:bg-orange-50/70 active:scale-95"
                 >
                   <ChevronLeft className="mr-0.5 h-3.5 w-3.5" />
                   上一页
@@ -1042,7 +1093,7 @@ export default function AllProductsContent() {
                         disabled={loading || item === page}
                         onClick={() => handlePageChange(item)}
                         className={cn(
-                          "h-8 min-w-[32px] rounded-lg px-2 text-xs font-semibold transition-all duration-150",
+                          "h-7 min-w-[28px] rounded-lg px-2 text-xs font-semibold transition-all duration-150",
                           item === page
                             ? "bg-[#df7334] text-white shadow-xs"
                             : "border border-orange-200/70 bg-white text-slate-600 hover:border-orange-300 hover:bg-orange-50/70 hover:text-[#c85e22]"
@@ -1059,7 +1110,7 @@ export default function AllProductsContent() {
                   size="sm"
                   disabled={page >= totalPages || loading}
                   onClick={() => handlePageChange(page + 1)}
-                  className="h-8 rounded-lg border-orange-200/80 px-2.5 text-xs transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:translate-x-0.5 hover:border-orange-300 hover:bg-orange-50/70 active:scale-95"
+                  className="h-7 rounded-lg border-orange-200/80 px-2 text-xs transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:translate-x-0.5 hover:border-orange-300 hover:bg-orange-50/70 active:scale-95"
                 >
                   下一页
                   <ChevronRight className="ml-0.5 h-3.5 w-3.5" />

@@ -82,10 +82,10 @@ export default function BrandGiftCardProductDetails({
           <div className="relative z-10">
             <div className="flex flex-wrap items-center gap-2">
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold backdrop-blur-sm ${theme.badgeClass}`}
+                className={`inline-flex max-w-full items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold leading-snug backdrop-blur-sm ${theme.badgeClass}`}
               >
-                <Gift className="h-3.5 w-3.5" />
-                {brand.englishBadge} · {region.regionLabel} ({region.code})
+                <Gift className="h-3.5 w-3.5 shrink-0" />
+                <span className="break-words">{brand.englishBadge} · {region.regionLabel} ({region.code})</span>
               </span>
               <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-200">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
@@ -153,10 +153,10 @@ export default function BrandGiftCardProductDetails({
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className={`inline-flex h-8 w-8 items-center justify-center rounded-lg ${theme.accentIconBg}`}>
+                    <span className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${theme.accentIconBg}`}>
                       <Icon className="h-4 w-4" />
                     </span>
-                    <span className={`rounded-full border ${theme.accentBorder} bg-white px-2 py-0.5 text-[10px] font-semibold ${theme.accentText}`}>
+                    <span className={`max-w-[72%] truncate rounded-full border ${theme.accentBorder} bg-white px-2 py-0.5 text-[10px] font-semibold ${theme.accentText}`}>
                       {item.tag}
                     </span>
                   </div>
@@ -178,8 +178,8 @@ export default function BrandGiftCardProductDetails({
         <div className="mt-4 divide-y divide-slate-100 rounded-xl border border-slate-100 text-xs sm:text-sm">
           {specs.map(([label, value]) => (
             <div key={label} className="flex flex-col gap-1 p-3.5 sm:flex-row sm:items-center sm:gap-4">
-              <span className="w-32 shrink-0 font-semibold text-slate-500">{label}</span>
-              <span className="font-medium leading-6 text-slate-800">{value}</span>
+              <span className="w-full shrink-0 font-semibold text-slate-500 sm:w-40">{label}</span>
+              <span className="min-w-0 break-words font-medium leading-6 text-slate-800">{value}</span>
             </div>
           ))}
         </div>
@@ -202,7 +202,7 @@ export default function BrandGiftCardProductDetails({
           </div>
           <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-100 pt-2.5 font-sans text-[11px] font-medium text-slate-600 sm:grid-cols-4">
             {brand.codeFormat.anatomy.map((part) => (
-              <div key={part}>{part}</div>
+              <div key={part} className="min-w-0 break-words">{part}</div>
             ))}
           </div>
         </div>
@@ -251,12 +251,12 @@ export default function BrandGiftCardProductDetails({
         <div className="mt-4 grid gap-3.5 md:grid-cols-2">
           {brand.useCases.map((cat) => (
             <div key={cat.title} className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-4">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                  <Gamepad2 className={`h-4 w-4 ${theme.accentText}`} />
-                  <span>{cat.title}</span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-1 items-center gap-2 text-sm font-bold text-slate-900">
+                  <Gamepad2 className={`h-4 w-4 shrink-0 ${theme.accentText}`} />
+                  <span className="break-words leading-snug">{cat.title}</span>
                 </div>
-                <span className={`rounded-full border ${theme.accentBorder} bg-white px-2.5 py-0.5 text-[10px] font-semibold ${theme.accentText}`}>
+                <span className={`shrink-0 whitespace-nowrap rounded-full border ${theme.accentBorder} bg-white px-2.5 py-0.5 text-[10px] font-semibold ${theme.accentText}`}>
                   {cat.badge}
                 </span>
               </div>
@@ -286,11 +286,11 @@ export default function BrandGiftCardProductDetails({
             </div>
           </div>
 
-          <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1 text-xs">
+          <div className="grid w-full grid-cols-2 items-stretch gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1 text-xs sm:inline-flex sm:w-auto sm:items-center">
             <button
               type="button"
               onClick={() => setTab("primary")}
-              className={`rounded-lg px-3 py-1.5 font-semibold transition-all ${
+              className={`rounded-lg px-2.5 py-1.5 text-center font-semibold leading-snug transition-all sm:px-3 ${
                 tab === "primary" ? "bg-white text-slate-950 shadow-xs" : "text-slate-600 hover:text-slate-900"
               }`}
             >
@@ -299,7 +299,7 @@ export default function BrandGiftCardProductDetails({
             <button
               type="button"
               onClick={() => setTab("secondary")}
-              className={`rounded-lg px-3 py-1.5 font-semibold transition-all ${
+              className={`rounded-lg px-2.5 py-1.5 text-center font-semibold leading-snug transition-all sm:px-3 ${
                 tab === "secondary" ? "bg-white text-slate-950 shadow-xs" : "text-slate-600 hover:text-slate-900"
               }`}
             >

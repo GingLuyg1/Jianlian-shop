@@ -18,11 +18,15 @@ import { providerAmountWithinLimits, providerSupportsChannel } from "@/lib/payme
 import {
   calculateSiteFeeBreakdown,
   expectedSiteFeeRateForChannel,
+  formatOnlinePaymentLimitMessage,
   isOnlineCnyOverLimit,
+  isOnlineFiatChannel,
   maxApiPayableForChannel,
+  ONLINE_CNY_MAXIMUM,
   ONLINE_PAYMENT_LIMIT_MESSAGE,
 } from "@/lib/payments/online-payment-policy.mjs";
 import { assertLiuhaoyiAmountBreakdown, isLiuhaoyiPaymentMethod } from "@/lib/payments/liuhaoyi-limits.mjs";
+import { resolveUserPaymentTrustProfile } from "@/lib/risk/customer-trust-service";
 import { getPaymentProviderCapabilities, resolveProviderForExistingSession, resolveProviderForNewPayment } from "@/lib/payments/providers";
 import { normalizeLiuhaoyiSessionPresentation } from "@/lib/payments/providers/liuhaoyi-core.mjs";
 import { normalizeLiuhaoyiSubmitForm } from "@/lib/payments/providers/liuhaoyi-submit.mjs";
@@ -54,6 +58,8 @@ export type CreatePaymentSessionInput = {
   userId: string;
   clientIp?: string | null;
   clientDevice?: PaymentClientDevice;
+  /** Optional pre-resolved customer fiat single-payment cap (CNY principal). */
+  singleLimitCny?: number | null;
   /** Internal server-only canary context. Public callers must omit this. */
   mode?: "public" | "internal_canary";
 };
@@ -225,12 +231,32 @@ export async function createPaymentSession(input: CreatePaymentSessionInput): Pr
     business.feeAmount = Number(breakdown.siteFee);
     business.payableAmount = Number(breakdown.apiPayable);
   }
+  let effectiveSingleLimitCny =
+    typeof input.singleLimitCny === "number" && Number.isFinite(input.singleLimitCny) && input.singleLimitCny > 0
+      ? input.singleLimitCny
+      : ONLINE_CNY_MAXIMUM;
+  let resolvedTrustIsNewRestricted = false;
+  if (business.currency === "CNY" && isOnlineFiatChannel(channel.code) && mode !== "internal_canary") {
+    if (!(typeof input.singleLimitCny === "number" && Number.isFinite(input.singleLimitCny) && input.singleLimitCny > 0)) {
+      const trustProfile = await resolveUserPaymentTrustProfile(service, { userId: input.userId }).catch(() => null);
+      if (trustProfile) {
+        if (businessType === "order" && trustProfile.blockFiatOrder) {
+          throw new PaymentSessionError("ACCOUNT_FIAT_ORDER_BLOCKED", "当前账号暂不支持微信/支付宝在线支付，请联系客服处理或切换余额 / USDT 支付");
+        }
+        if (businessType === "recharge" && trustProfile.blockFiatRecharge) {
+          throw new PaymentSessionError("ACCOUNT_FIAT_RECHARGE_BLOCKED", "当前账号暂不支持微信/支付宝在线充值，请联系客服处理或切换 USDT 渠道");
+        }
+        effectiveSingleLimitCny = trustProfile.singleLimitCny;
+        resolvedTrustIsNewRestricted = trustProfile.newAccountRestricted;
+      }
+    }
+  }
   if (channel.provider === "liuhaoyi") {
     if (business.currency !== "CNY") {
       throw new PaymentSessionError("LIUHAOYI_CURRENCY_INVALID", "支付宝/微信支付仅支持人民币订单");
     }
     try {
-      assertLiuhaoyiAmountBreakdown(business.requestedAmount, business.feeAmount, business.payableAmount);
+      assertLiuhaoyiAmountBreakdown(business.requestedAmount, business.feeAmount, business.payableAmount, effectiveSingleLimitCny);
     } catch (error) {
       throw new PaymentSessionError("LIUHAOYI_AMOUNT_LIMIT_EXCEEDED", getSafeErrorMessage(error, "支付宝/微信支付金额无效"));
     }
@@ -247,8 +273,11 @@ export async function createPaymentSession(input: CreatePaymentSessionInput): Pr
     }
   }
   const capability = getPaymentProviderCapabilities(channel.provider);
-  if (business.currency === "CNY" && isOnlineCnyOverLimit(business.requestedAmount)) {
-    throw new PaymentSessionError("ONLINE_PAYMENT_LIMIT_EXCEEDED", ONLINE_PAYMENT_LIMIT_MESSAGE);
+  if (business.currency === "CNY" && isOnlineCnyOverLimit(business.requestedAmount, effectiveSingleLimitCny)) {
+    throw new PaymentSessionError(
+      "ONLINE_PAYMENT_LIMIT_EXCEEDED",
+      formatOnlinePaymentLimitMessage(effectiveSingleLimitCny, { isNewAccountRestricted: resolvedTrustIsNewRestricted })
+    );
   }
   if (channel.provider === "snpay") {
     const expectedFeeRate = expectedSiteFeeRateForChannel(channel.code);
@@ -268,7 +297,7 @@ export async function createPaymentSession(input: CreatePaymentSessionInput): Pr
     ...channel,
     minimumAmount: channel.currency === "CNY" ? 0.01 : channel.minimumAmount,
     maximumAmount: channel.currency === "CNY"
-      ? maxApiPayableForChannel(channel.code)
+      ? maxApiPayableForChannel(channel.code, effectiveSingleLimitCny)
       : channel.maximumAmount,
   };
   if (!providerSupportsChannel(capability, channel.code, business.currency)

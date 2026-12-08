@@ -202,6 +202,8 @@ export function normalizeOrder(row: Record<string, unknown>): OrderRecord {
     subtotal: normalizeNumber(row.subtotal),
     discount_amount: normalizeNumber(row.discount_amount),
     total_amount: normalizeNumber(row.total_amount),
+    refund_status: row.refund_status ? String(row.refund_status) : null,
+    refunded_amount: row.refunded_amount === null || row.refunded_amount === undefined ? 0 : normalizeNumber(row.refunded_amount),
     currency: String(row.currency ?? "CNY"),
     customer_email: row.customer_email ? String(row.customer_email) : null,
     customer_name: row.customer_name ? String(row.customer_name) : null,
@@ -340,7 +342,35 @@ export async function listUserOrders(
   }
 
   const search = options.search?.trim();
-  if (search) query = query.ilike("order_no", `%${escapeIlikePattern(search)}%`);
+  if (search) {
+    const cleanTerm = escapeIlikePattern(search.slice(0, 100).replace(/[(),*]/g, " ").replace(/\s+/g, " ").trim());
+    if (cleanTerm) {
+      // Match either order_no OR any order_item product_name / sku_title / sku_code owned by this user
+      const [{ data: orderNoRows }, { data: itemRows }] = await Promise.all([
+        supabase
+          .from("orders")
+          .select("id")
+          .eq("user_id", userId)
+          .ilike("order_no", `%${cleanTerm}%`)
+          .limit(500),
+        supabase
+          .from("order_items")
+          .select("order_id,orders!inner(user_id)")
+          .eq("orders.user_id", userId)
+          .or(`product_name.ilike.%${cleanTerm}%,sku_code.ilike.%${cleanTerm}%,sku_title.ilike.%${cleanTerm}%`)
+          .limit(500),
+      ]);
+      const matchedIds = Array.from(
+        new Set([
+          ...((orderNoRows ?? []) as Array<{ id?: string }>).map((row) => row.id).filter(Boolean),
+          ...((itemRows ?? []) as Array<{ order_id?: string }>).map((row) => row.order_id).filter(Boolean),
+        ])
+      ) as string[];
+      query = matchedIds.length
+        ? query.in("id", matchedIds)
+        : query.eq("id", "00000000-0000-0000-0000-000000000000");
+    }
+  }
 
   if (options.startDate) query = query.gte("created_at", options.startDate);
   if (options.endDate) query = query.lte("created_at", options.endDate);

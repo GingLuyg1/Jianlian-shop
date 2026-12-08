@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { isAutoDeliveryType } from "@/lib/orders/delivery-attention";
 import { isDidipifaAutoPurchaseEnabled } from "@/lib/providers/didipifa/client";
 import { isXingxuanAutoPurchaseEnabled } from "@/lib/providers/xingxuan/client";
+import { isFivemailAutoPurchaseEnabled } from "@/lib/providers/fivemail/client";
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -116,6 +117,12 @@ export async function verifySupplierOrderFulfillmentReadiness(
       process.env.DAJU_AUTO_PURCHASE_MODE !== "disabled" &&
       Boolean(process.env.DAJU_API_KEY?.trim()) &&
       Boolean(supplierProductId);
+  } else if (supplier === "fivemail") {
+    supplierChannelReady =
+      globalEnabled &&
+      skuAutoFlag &&
+      isFivemailAutoPurchaseEnabled() &&
+      Boolean(supplierProductId || supplierSku);
   }
 
   if (supplierChannelReady) {

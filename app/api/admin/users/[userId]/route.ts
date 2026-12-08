@@ -12,6 +12,7 @@ import {
 import { POSTGREST_PAGE_SIZE, selectAllPaginated } from "@/lib/supabase/paginated-select";
 import { escapeIlikePattern } from "@/lib/security/postgrest-sanitize";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
+import { resolveUserPaymentTrustProfile } from "@/lib/risk/customer-trust-service";
 
 export const dynamic = "force-dynamic";
 
@@ -72,7 +73,7 @@ export async function GET(request: Request, context: RouteContext) {
       balance: Number((baseProfile.balance + linkedScope.extraBalance).toFixed(6)),
     };
 
-    const [compatibility, orders, recharges, transactions, deliveries, statusHistory, riskRecords, riskEvents, auditLogs] = await Promise.all([
+    const [compatibility, orders, recharges, transactions, deliveries, statusHistory, riskRecords, riskEvents, auditLogs, paymentTrustProfile] = await Promise.all([
       loadUserManagementCompatibility(admin.supabase),
       loadPaginatedRowsForUsers(supabase, "orders", "id,order_no,status,payment_status,total_amount,currency,delivery_type,created_at,updated_at", targetUserIds, "created_at"),
       loadPaginatedRowsForUsers(supabase, "account_recharges", "id,recharge_no,channel_name,channel_code,currency,amount,requested_amount,credited_amount,status,created_at,paid_at", targetUserIds, "created_at"),
@@ -82,6 +83,12 @@ export async function GET(request: Request, context: RouteContext) {
       loadRowsByColumnIn(supabase, "user_risk_records", "id,old_risk_status,new_risk_status,reason,admin_email,request_id,created_at", "user_id", targetUserIds, "created_at"),
       loadRowsByColumnIn(supabase, "risk_events", "id,rule_code,risk_level,risk_score,recommended_action,business_type,business_id,summary,status,occurrences,last_seen_at,created_at", "user_id", targetUserIds, "last_seen_at"),
       loadAuditLogs(supabase, targetUserIds),
+      resolveUserPaymentTrustProfile(supabase, {
+        userId,
+        isGuest: baseProfile.isGuest,
+        accountCreatedAt: baseProfile.createdAt,
+        bypassOverrideCache: true,
+      }).catch(() => null),
     ]);
 
     const truncated = Boolean(orders.truncated || recharges.truncated || transactions.truncated);
@@ -106,6 +113,7 @@ export async function GET(request: Request, context: RouteContext) {
 
     return json({
       profile: effectiveProfile,
+      paymentTrustProfile,
       mergedUserIds: linkedScope.mergedGuestIds,
       summary: buildSummary(effectiveProfile, orders.rows, recharges.rows, riskEvents.rows),
       orders: orders.rows.slice(0, DETAIL_DISPLAY_LIMIT).map(normalizeOrder),

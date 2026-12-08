@@ -614,7 +614,33 @@ export async function POST(request: Request, context: RouteContext) {
         return NextResponse.json({ error: "服务端交付权限未配置" }, { status: 503 });
       }
       try {
-        const result = await deliverDigitalOrder(serviceClient, (await context.params).orderId, "admin_retry");
+        const targetOrderId = (await context.params).orderId;
+        const { data: targetOrderRow } = await serviceClient
+          .from("orders")
+          .select("status,refund_status")
+          .eq("id", targetOrderId)
+          .maybeSingle();
+        const isAlreadyRefunded =
+          String(targetOrderRow?.status ?? "") === "refunded" ||
+          ["full", "partial"].includes(String(targetOrderRow?.refund_status ?? ""));
+        // Re-enable retry only on non-refunded pre-purchase supplier rejections (where no upstream order was created)
+        if (!isAlreadyRefunded) {
+          await serviceClient
+            .from("supplier_fulfillment_requests")
+            .update({ retryable: true })
+            .eq("order_id", targetOrderId)
+            .eq("status", "FAILED")
+            .eq("retryable", false)
+            .is("provider_order_code", null)
+            .in("last_error_code", [
+              "FIVEMAIL_OUT_OF_STOCK",
+              "FIVEMAIL_INSUFFICIENT_BALANCE",
+              "FIVEMAIL_PROJECT_DISABLED",
+              "SUPPLIER_OUT_OF_STOCK",
+              "SUPPLIER_INSUFFICIENT_BALANCE",
+            ]);
+        }
+        const result = await deliverDigitalOrder(serviceClient, targetOrderId, "admin_retry");
         const { error: paymentErrorCleanupError } = await serviceClient
           .from("payment_sessions")
           .update({ last_error: null })

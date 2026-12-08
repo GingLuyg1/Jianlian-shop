@@ -35,8 +35,11 @@ function formatDate(value?: string | null) {
   return new Date(value).toLocaleString("zh-CN", { hour12: false });
 }
 
-function getMatchedTutorialForProduct(productName?: string | null): { href: string; label: string } {
+function getMatchedTutorialForProduct(productName?: string | null): { href: string; label: string } | null {
   const normalized = String(productName ?? "").toLowerCase();
+  if (/api[\s-]?otp|api\s*原生|接码|fivemail/.test(normalized)) {
+    return null;
+  }
   if (/gemini|google\s*ai|学生认证|sheerid/.test(normalized)) {
     return /学生|sheerid|认证/.test(normalized)
       ? { href: "/tutorials?topic=google-region&guide=student-discount", label: "查看学生认证教程" }
@@ -117,7 +120,11 @@ export function SecureOrderDelivery({
     !cancelled &&
     !expired &&
     (normalizedPaymentStatus === "paid" || normalizedPaymentStatus === "partially_refunded");
-  const failed = !refunded && !cancelled && !expired && (normalizedOrderStatus === "failed" || deliveryStatus === "failed");
+  const failed = !refunded && !cancelled && !expired && (
+    normalizedOrderStatus === "failed" ||
+    deliveryStatus === "failed" ||
+    fulfillmentStatus === "delivery_failed"
+  );
   const deliveredHint = fulfillmentStatus === "delivered"
     || normalizedOrderStatus === "delivered"
     || deliveryStatus === "delivered";
@@ -194,7 +201,12 @@ export function SecureOrderDelivery({
     if (!pollUntilDelivered || !canLoadPaidDelivery || delivered || cancelled || expired || refunded || failed) return;
     const controller = new AbortController();
     setPollOutcome("polling");
-    void pollForPaymentDelivery({ load: loadDelivery, signal: controller.signal }).then((result) => {
+    void pollForPaymentDelivery({
+      load: loadDelivery,
+      signal: controller.signal,
+      intervalMs: 2000,
+      timeoutMs: 60000,
+    }).then((result) => {
       if (controller.signal.aborted || result.kind === "cancelled") return;
       if (result.kind === "delivered" || result.kind === "timeout" || result.kind === "error") {
         setPollOutcome(result.kind);
@@ -234,7 +246,37 @@ export function SecureOrderDelivery({
       ) : expired ? (
         <div className="rounded-lg bg-slate-50 p-3 text-muted-foreground">订单已超时过期，未完成支付，无交付内容。</div>
       ) : failed ? (
-        <div className="rounded-lg bg-amber-50 p-3 text-amber-700">交付失败，请联系客服处理。</div>
+        <div className="space-y-3 rounded-xl border border-amber-200/90 bg-amber-50/85 p-3.5 text-amber-900">
+          <div className="space-y-1">
+            <div className="text-xs font-bold text-amber-950 sm:text-sm">自动发货暂未完成（款项已安全入账）</div>
+            <p className="text-xs leading-5 text-amber-800">
+              上游通道当前暂时缺货或繁忙，未能即时出号。请联系在线客服优先为您补发，或申请全额退回站内余额。
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => openPublicSupport()}
+              className="rounded-lg bg-gradient-to-r from-orange-500 to-orange-600 text-xs font-semibold text-white shadow-xs hover:from-orange-600 hover:to-orange-700"
+            >
+              <Headphones className="mr-1.5 h-3.5 w-3.5" />
+              立即联系在线客服
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                void copyContent(`您好，订单【${orderNo}】已支付但自动发货失败，麻烦帮我核查补发或退回余额～`)
+              }
+              className="rounded-lg border-amber-300/90 bg-white/90 text-xs font-semibold text-amber-950 hover:bg-white"
+            >
+              <Clipboard className="mr-1.5 h-3.5 w-3.5" />
+              复制售后话术
+            </Button>
+          </div>
+        </div>
       ) : !canLoadPaidDelivery ? (
         <div className="rounded-lg bg-slate-50 p-3 text-muted-foreground">订单支付完成后可查看交付内容。</div>
       ) : error ? (
@@ -242,17 +284,44 @@ export function SecureOrderDelivery({
           交付信息加载失败，请刷新后重试
         </div>
       ) : loading && !requested ? (
-        <div className="rounded-lg bg-slate-50 p-3 text-muted-foreground">正在读取交付信息...</div>
+        <div className="flex items-center gap-2 rounded-lg bg-slate-50 p-3 text-muted-foreground">
+          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-orange-500" />
+          <span>正在读取交付信息...</span>
+        </div>
       ) : delivered ? (
-        <div data-testid="card-secret-content" className="divide-y divide-slate-200/70 overflow-hidden rounded-lg bg-slate-50 px-3">
+        <div
+          data-testid="card-secret-content"
+          className={cn(
+            "divide-y divide-slate-200/70 rounded-xl border border-slate-200/70 bg-slate-50/70 px-3",
+            deliveredRows.length > 1
+              ? "h-[240px] min-h-[140px] max-h-[68vh] resize-y overflow-y-auto"
+              : "overflow-visible"
+          )}
+        >
           {deliveredRows.map((delivery) => {
             const visible = Boolean(visibleIds[delivery.id]);
             const tutorialAction = getMatchedTutorialForProduct(delivery.product_name ?? fallbackProductName);
+            const displayValue = visible
+              ? delivery.content || delivery.masked_content || "—"
+              : delivery.masked_content || "••••••••";
+            const isMultiLineContent = displayValue.includes("\n") || displayValue.length > 120;
             return (
               <div key={delivery.id} data-testid="card-secret-row" className="min-w-0 py-3">
-                {delivery.product_name ? <div className="mb-2 font-medium text-slate-900">{delivery.product_name}</div> : null}
-                <div data-testid="card-secret-value" className="whitespace-pre-wrap break-words font-mono text-slate-900">
-                  {visible ? delivery.content || delivery.masked_content || "—" : delivery.masked_content || "••••••••"}
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  {delivery.product_name ? (
+                    <div className="truncate font-medium text-slate-900">{delivery.product_name}</div>
+                  ) : (
+                    <span />
+                  )}
+                </div>
+                <div
+                  data-testid="card-secret-value"
+                  className={cn(
+                    "min-h-[52px] max-h-[60vh] resize-y overflow-y-auto whitespace-pre-wrap break-words rounded-xl border border-slate-200/80 bg-white/90 px-3.5 py-2.5 font-mono text-xs leading-6 text-slate-900 shadow-inner sm:text-sm",
+                    isMultiLineContent && "h-[140px]"
+                  )}
+                >
+                  {displayValue}
                 </div>
                 <div className="mt-2 text-xs text-muted-foreground">交付时间：{formatDate(delivery.delivered_at)}</div>
                 {delivery.delivery_note ? <div className="mt-2 text-xs text-muted-foreground">{delivery.delivery_note}</div> : null}
@@ -270,12 +339,14 @@ export function SecureOrderDelivery({
                     <Clipboard className="mr-2 h-4 w-4" />
                     复制
                   </Button>
-                  <Button type="button" size="sm" variant="ghost" className="text-primary hover:bg-orange-50 hover:text-primary" asChild>
-                    <Link href={tutorialAction.href}>
-                      <BookOpen className="mr-1.5 h-4 w-4" />
-                      {tutorialAction.label} →
-                    </Link>
-                  </Button>
+                  {tutorialAction ? (
+                    <Button type="button" size="sm" variant="ghost" className="text-primary hover:bg-orange-50 hover:text-primary" asChild>
+                      <Link href={tutorialAction.href}>
+                        <BookOpen className="mr-1.5 h-4 w-4" />
+                        {tutorialAction.label} →
+                      </Link>
+                    </Button>
+                  ) : null}
                 </div>
               </div>
             );
@@ -296,15 +367,20 @@ export function SecureOrderDelivery({
           </div>
         </div>
       ) : (
-        <div className="space-y-3 rounded-lg bg-slate-50 p-3 text-muted-foreground">
-          <div>
-            {pollOutcome === "timeout"
-              ? "支付成功，交付内容仍在准备中。如等待较久可点击刷新或联系在线客服。"
-              : deliveredHint
-                ? "正在同步交付内容……"
-                : ["manual", "manual_delivery"].includes(String(deliveryType ?? ""))
-                  ? "支付已完成，等待人工交付。"
-                  : "支付成功，正在准备交付内容……"}
+        <div className="space-y-3 rounded-xl border border-slate-200/70 bg-slate-50/85 p-3.5 text-slate-600">
+          <div className="flex items-center gap-2">
+            {pollOutcome === "polling" ? (
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin text-orange-500" />
+            ) : null}
+            <span>
+              {pollOutcome === "timeout"
+                ? "支付成功，交付内容仍在准备中。如等待较久可点击刷新或联系在线客服。"
+                : deliveredHint
+                  ? "正在同步交付内容……"
+                  : ["manual", "manual_delivery"].includes(String(deliveryType ?? ""))
+                    ? "支付已完成，等待人工交付。"
+                    : "支付成功，正在自动提取交付内容（通常几秒内自动显示，无需手动刷新）……"}
+            </span>
           </div>
           {pollOutcome === "timeout" ? (
             <div className="flex flex-wrap gap-2">

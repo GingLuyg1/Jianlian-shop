@@ -1,15 +1,34 @@
+import { useId, type ReactNode } from "react";
 import Link from "next/link";
-import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
 type TrendValue = number | null;
+
+export type MetricAccent = "blue" | "emerald" | "orange" | "violet" | "sky" | "amber";
+
+export type MetricDelta = {
+  prefix: string;
+  deltaText: string;
+  direction: "up" | "down" | "flat";
+};
+
+const ACCENT_COLORS: Record<MetricAccent, { stroke: string; fill: string; hoverBorder: string }> = {
+  blue: { stroke: "#2563eb", fill: "#3b82f6", hoverBorder: "hover:border-blue-300" },
+  emerald: { stroke: "#059669", fill: "#10b981", hoverBorder: "hover:border-emerald-300" },
+  orange: { stroke: "#ea580c", fill: "#f97316", hoverBorder: "hover:border-orange-300" },
+  violet: { stroke: "#8b5cf6", fill: "#a78bfa", hoverBorder: "hover:border-violet-300" },
+  sky: { stroke: "#0284c7", fill: "#38bdf8", hoverBorder: "hover:border-sky-300" },
+  amber: { stroke: "#d97706", fill: "#f59e0b", hoverBorder: "hover:border-amber-300" },
+};
 
 type MetricCardBaseProps = {
   label: string;
   value: string;
   description: string;
   comparison?: string | null;
+  delta?: MetricDelta | null;
+  accent?: MetricAccent;
   href?: string;
   loading?: boolean;
 };
@@ -23,25 +42,35 @@ type AdminMetricValueCardProps = MetricCardBaseProps & {
   compact?: boolean;
 };
 
-function metricSurfaceClassName(interactive: boolean, compact = false) {
+function metricSurfaceClassName(interactive: boolean, compact = false, accent: MetricAccent = "blue") {
   return cn(
     "block min-w-0 bg-[var(--admin-v2-surface)] shadow-none",
     compact ? "h-full" : "rounded-[var(--admin-v2-surface-radius)] border border-[var(--admin-v2-border)]",
     interactive && "group transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-v2-primary)] focus-visible:ring-offset-2",
-    interactive && (compact ? "hover:bg-[var(--admin-v2-selected)]" : "hover:border-blue-300"),
+    interactive && (compact ? "hover:bg-[var(--admin-v2-selected)]" : ACCENT_COLORS[accent].hoverBorder)
   );
 }
 
-function MetricSurface({ href, children, compact = false }: { href?: string; children: ReactNode; compact?: boolean }) {
+function MetricSurface({
+  href,
+  children,
+  compact = false,
+  accent = "blue",
+}: {
+  href?: string;
+  children: ReactNode;
+  compact?: boolean;
+  accent?: MetricAccent;
+}) {
   if (href) {
     return (
-      <Link href={href} className={metricSurfaceClassName(true, compact)}>
+      <Link href={href} className={metricSurfaceClassName(true, compact, accent)}>
         {children}
       </Link>
     );
   }
 
-  return <div className={metricSurfaceClassName(false, compact)}>{children}</div>;
+  return <div className={metricSurfaceClassName(false, compact, accent)}>{children}</div>;
 }
 
 export function AdminMetricTrendCard({
@@ -49,23 +78,53 @@ export function AdminMetricTrendCard({
   value,
   description,
   comparison,
+  delta,
+  accent = "blue",
   href,
   loading = false,
   trend,
 }: AdminMetricTrendCardProps) {
   return (
-    <MetricSurface href={href}>
-      <div className="flex min-h-[112px] flex-col px-3 py-2.5 sm:px-3.5">
-        <div className="truncate text-xs leading-[18px] text-[var(--admin-v2-text-muted)]">{label}</div>
-        <div title={value} className="mt-1 break-all text-xl font-semibold leading-7 tracking-tight tabular-nums text-[var(--admin-v2-text-primary)] sm:truncate sm:text-[22px]">
+    <MetricSurface href={href} accent={accent}>
+      <div className="flex min-h-[116px] flex-col px-3 py-2.5 sm:px-3.5">
+        <div className="truncate text-xs font-medium leading-[18px] text-[var(--admin-v2-text-muted)]">
+          {label}
+        </div>
+        <div
+          title={value}
+          className="mt-1 break-all text-xl font-bold leading-7 tracking-tight tabular-nums text-[var(--admin-v2-text-primary)] sm:truncate sm:text-[23px]"
+        >
           {loading ? "..." : value}
         </div>
-        <div className="mt-auto flex min-w-0 flex-col gap-1 pt-2 sm:grid sm:grid-cols-[minmax(0,1fr)_72px] sm:items-end sm:gap-2">
-          <div className="min-w-0 text-[11px] leading-4 text-[var(--admin-v2-text-muted)]">
-            <div className="break-words sm:truncate">{comparison || "暂无对比"}</div>
-            <div className="break-words sm:truncate">{description}</div>
+        <div className="mt-auto flex min-w-0 flex-col gap-1 pt-2 sm:grid sm:grid-cols-[minmax(0,1fr)_68px] sm:items-end sm:gap-2">
+          <div className="min-w-0 space-y-0.5 text-[11px] leading-4 text-[var(--admin-v2-text-muted)]">
+            {delta ? (
+              <div className="flex min-w-0 items-center gap-1 truncate tabular-nums">
+                <span className="truncate">{delta.prefix}</span>
+                {delta.deltaText ? (
+                  <>
+                    <span aria-hidden="true" className="text-slate-300">·</span>
+                    <span
+                      className={cn(
+                        "shrink-0 font-semibold",
+                        delta.direction === "up"
+                          ? "text-emerald-600"
+                          : delta.direction === "down"
+                            ? "text-rose-600"
+                            : "text-slate-500"
+                      )}
+                    >
+                      {delta.deltaText}
+                    </span>
+                  </>
+                ) : null}
+              </div>
+            ) : (
+              <div className="break-words sm:truncate">{comparison || "暂无对比"}</div>
+            )}
+            <div className="break-words text-slate-400 sm:truncate">{description}</div>
           </div>
-          <AdminMiniTrendChart values={trend} label={label} loading={loading} />
+          <AdminMiniTrendChart values={trend} label={label} loading={loading} accent={accent} />
         </div>
       </div>
     </MetricSurface>
@@ -111,20 +170,25 @@ export function AdminMiniTrendChart({
   values,
   label,
   loading = false,
+  accent = "blue",
 }: {
   values: TrendValue[];
   label: string;
   loading?: boolean;
+  accent?: MetricAccent;
 }) {
+  const gradientId = useId();
+  const palette = ACCENT_COLORS[accent];
+
   if (loading) {
-    return <div className="h-10 w-[72px] animate-pulse rounded bg-[var(--admin-v2-surface-muted)]" />;
+    return <div className="h-9 w-[68px] animate-pulse rounded bg-[var(--admin-v2-surface-muted)]" />;
   }
 
   const finiteValues = values.filter((value): value is number => value !== null && Number.isFinite(value));
   if (finiteValues.length < 2) {
     return (
-      <div className="flex h-10 w-[72px] items-end justify-end text-[10px] text-[var(--admin-v2-text-muted)]">
-        暂无趋势
+      <div className="flex h-9 w-[68px] items-end justify-end text-[10px] text-slate-300">
+        —
       </div>
     );
   }
@@ -132,42 +196,78 @@ export function AdminMiniTrendChart({
   const min = Math.min(...finiteValues);
   const max = Math.max(...finiteValues);
   const range = max - min || 1;
-  const width = 72;
-  const height = 40;
+  const width = 68;
+  const height = 34;
   const padding = 3;
   const xStep = values.length > 1 ? (width - padding * 2) / (values.length - 1) : 0;
   const points = values.map((value, index) => {
     if (value === null || !Number.isFinite(value)) return null;
     return {
       x: padding + index * xStep,
-      y: height - padding - ((value - min) / range) * (height - padding * 2),
+      y: height - padding - ((value - min) / range) * (height - padding * 2 - 2),
     };
   });
-  const paths: string[] = [];
-  let currentPath = "";
+
+  const segments: Array<Array<{ x: number; y: number }>> = [];
+  let currentSeg: Array<{ x: number; y: number }> = [];
   points.forEach((point) => {
     if (!point) {
-      if (currentPath) paths.push(currentPath);
-      currentPath = "";
+      if (currentSeg.length > 0) segments.push(currentSeg);
+      currentSeg = [];
       return;
     }
-    currentPath += `${currentPath ? " L" : "M"}${point.x.toFixed(2)} ${point.y.toFixed(2)}`;
+    currentSeg.push(point);
   });
-  if (currentPath) paths.push(currentPath);
+  if (currentSeg.length > 0) segments.push(currentSeg);
+
   const lastPoint = [...points].reverse().find((point) => point !== null);
+  const baselineY = height - padding;
 
   return (
     <svg
       viewBox={`0 0 ${width} ${height}`}
-      className="h-10 w-[72px] overflow-visible"
+      className="h-9 w-[68px] overflow-visible"
       role="img"
-      aria-label={`${label}近 7 天趋势`}
+      aria-label={`${label}趋势`}
     >
-      <path d={`M${padding} ${height - padding} H${width - padding}`} fill="none" stroke="#dbeafe" strokeWidth="1" />
-      {paths.map((path, index) => (
-        <path key={index} d={path} fill="none" stroke="var(--admin-v2-primary)" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" />
-      ))}
-      {lastPoint ? <circle cx={lastPoint.x} cy={lastPoint.y} r="2.25" fill="var(--admin-v2-primary)" /> : null}
+      <defs>
+        <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={palette.fill} stopOpacity="0.24" />
+          <stop offset="100%" stopColor={palette.fill} stopOpacity="0.02" />
+        </linearGradient>
+      </defs>
+      {segments.map((seg, index) => {
+        const linePath = seg
+          .map((pt, i) => `${i === 0 ? "M" : "L"}${pt.x.toFixed(2)} ${pt.y.toFixed(2)}`)
+          .join(" ");
+        const areaPath =
+          seg.length >= 2
+            ? `${linePath} L${seg[seg.length - 1].x.toFixed(2)} ${baselineY} L${seg[0].x.toFixed(2)} ${baselineY} Z`
+            : "";
+        return (
+          <g key={index}>
+            {areaPath ? <path d={areaPath} fill={`url(#${gradientId})`} /> : null}
+            <path
+              d={linePath}
+              fill="none"
+              stroke={palette.stroke}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth="1.75"
+            />
+          </g>
+        );
+      })}
+      {lastPoint ? (
+        <circle
+          cx={lastPoint.x}
+          cy={lastPoint.y}
+          r="2.4"
+          fill={palette.stroke}
+          stroke="#ffffff"
+          strokeWidth="1"
+        />
+      ) : null}
     </svg>
   );
 }

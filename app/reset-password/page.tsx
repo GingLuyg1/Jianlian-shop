@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import StorefrontLocaleToggle from "@/components/i18n/StorefrontLocaleToggle";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -88,6 +89,9 @@ export default function ResetPasswordPage() {
   return (
     <main className="min-h-screen bg-[#fff4e7] px-4 py-8">
       <div className="mx-auto max-w-md">
+        <div className="mb-4 flex items-center justify-end">
+          <StorefrontLocaleToggle variant="auth" />
+        </div>
         <Card className="rounded-2xl">
           <CardHeader>
             <CardTitle>重置密码</CardTitle>

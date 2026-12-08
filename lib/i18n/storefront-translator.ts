@@ -1,9 +1,22 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { DYNAMIC_EN_PATTERNS, type DynamicPatternRule } from "./dynamic-patterns";
+import {
+  convertCnyTextToUsd,
+  convertSplitCurrencyPair,
+  DEFAULT_STOREFRONT_USDT_RATE,
+  isValidUsdtCnyRate,
+  normalizeUsdtCnyRate,
+  STOREFRONT_USDT_RATE_STORAGE_KEY,
+  type StorefrontUsdtRateMeta,
+} from "./storefront-currency";
+
 export type StorefrontLocale = "zh-CN" | "en";
 
 export const STOREFRONT_LOCALE_STORAGE_KEY = "jianlian_storefront_locale";
 export const STOREFRONT_LOCALE_CHANGE_EVENT = "jianlian:storefront-locale-change";
+export const STOREFRONT_USDT_RATE_CHANGE_EVENT = "jianlian:storefront-usdt-rate-change";
 
 export const STOREFRONT_LOCALE_OPTIONS: ReadonlyArray<{
   code: StorefrontLocale;
@@ -15,28 +28,38 @@ export const STOREFRONT_LOCALE_OPTIONS: ReadonlyArray<{
 ];
 
 /**
- * Exact full-string Chinese -> English translations for storefront UI.
+ * Lightweight synchronous core map kept in the initial bundle so global nav,
+ * headers, buttons, and common labels flip in <1ms with zero layout flash.
+ * Full page-level dictionaries are lazy-loaded on demand only when locale === "en".
  */
-const EXACT_EN_MAP: Record<string, string> = {
+const CORE_EXACT_EN_MAP: Record<string, string> = {
   // Brand & Global Navigation
   "数字商品服务": "Digital Goods Service",
   "首页": "Home",
   "资源中心": "Catalog",
   "全部商品": "All Products",
-  "国际 SIM 卡": "Global SIM Cards",
-  "数字 / 社媒账号": "Digital & Social",
-  "AI 会员充值": "AI Subscriptions",
-  "礼品卡 / 充值卡": "Gift & Top-up Cards",
+  "国际 SIM 卡": "Global SIMs",
+  "数字 / 社媒账号": "Digital IDs",
+  "数字账号": "Digital IDs",
+  "AI 会员充值": "AI Plans",
+  "AI会员充值": "AI Plans",
+  "礼品卡 / 充值卡": "Gift Cards",
+  "API 接码": "API OTP",
+  "其他服务": "More Services",
+  "SIM 卡服务": "SIM Services",
+  "全球流量卡": "Global Data SIM",
   "帮助中心": "Help Center",
   "使用教程": "Tutorials",
   "工单中心": "Support Tickets",
   "实用工具": "Utilities",
   "我的": "My Account",
   "账号充值": "Top Up Balance",
+  "账户充值": "Top Up Balance",
   "订单查询": "Order Lookup",
   "推广中心": "Affiliates",
   "个人中心": "Profile",
   "在线客服": "Live Support",
+  "联系我们": "Contact Us",
   "公告": "Notice",
   "余额": "Balance",
   "登录 / 注册": "Sign In",
@@ -52,9 +75,19 @@ const EXACT_EN_MAP: Record<string, string> = {
   "用户协议": "Terms of Service",
   "隐私政策": "Privacy Policy",
 
-  // Home Page
+  // High-frequency Home, Catalog & Common Controls
   "精选商品分类": "Featured Categories",
   "热门分类": "Popular Categories",
+  "免登极速下单": "Guest Checkout",
+  "选择类目直达实时现货列表，库存与售价以商品详情页为准": "Pick a category for live stock & real-time pricing",
+  "点击任意子分类直接进入对应商品列表": "Tap any subcategory to browse live products",
+  "跨分类一站式检索 · 有库存与预约发货置顶，暂无库存自动沉底": "Search across all categories · In-stock & pre-order items first",
+  "登录后查看充值记录": "Sign in to view top-up history",
+  "请填写必要的订单备注。": "Enter any required order note.",
+  "375 小屏": "375 S",
+  "390 标屏": "390 M",
+  "430 大屏": "430 L",
+  "1366 笔记本": "1366 Laptop",
   "一站式数字商品服务": "One-Stop Digital Goods Store",
   "精选海外资源，支持即时履约与自助查单": "Curated global digital goods with instant delivery & self-service lookup",
   "查看全部": "View All",
@@ -87,7 +120,7 @@ const EXACT_EN_MAP: Record<string, string> = {
   "英国原生实体卡，0 月租长期保号": "UK native physical SIM, zero monthly fee",
   "全天候自助交付与售后保障": "24/7 Auto Delivery & Support",
 
-  // Categories & Subcategories
+  // Categories & Regions
   "Gmail 邮箱": "Gmail",
   "Outlook 邮箱": "Outlook",
   "Apple 礼品卡": "Apple Gift Cards",
@@ -114,9 +147,9 @@ const EXACT_EN_MAP: Record<string, string> = {
   "法国": "France",
   "SIM 卡充值": "SIM Top-Up",
 
-  // Catalog, Search & Filters
+  // Common Actions & Statuses
   "搜索": "Search",
-  "搜索商品、SKU、规格或分类": "Search products, SKU, specs or category...",
+  "搜索商品、SKU、规格或分类": "Search products or SKUs",
   "搜索商品名称、关键词...": "Search products or keywords...",
   "商品加载中...": "Loading products...",
   "仅看有货": "In Stock Only",
@@ -130,12 +163,20 @@ const EXACT_EN_MAP: Record<string, string> = {
   "热销商品优先展示": "Best-selling products first",
   "低价商品优先展示": "Lowest price first",
   "高价商品优先展示": "Highest price first",
+  "库存充裕": "In Stock",
   "库存充足": "In Stock",
   "库存紧张": "Low Stock",
   "暂无库存": "Out of Stock",
+  "预约发货": "Pre-Order",
   "已售罄": "Sold Out",
+  "销量": "Sold",
   "自动发货": "Auto Delivery",
   "人工发货": "Manual Delivery",
+  "物流发货": "Physical Shipping",
+  "下单48小时内物流发货": "Ships within 48h",
+  "24小时内": "within 24h",
+  "拿到账号第一时间检查账号": "Inspect your account immediately upon delivery",
+  "严禁用于违法犯罪活动": "Strictly prohibited for illegal activities",
   "立即购买": "Buy Now",
   "查看详情": "View Details",
   "全部": "All",
@@ -156,8 +197,154 @@ const EXACT_EN_MAP: Record<string, string> = {
   "暂无分类": "No categories",
   "清空筛选": "Clear Filters",
   "分类": "Categories",
-
-  // Utilities (/tools)
+  "提交订单": "Place Order",
+  "去支付": "Pay Now",
+  "立即支付": "Pay Now",
+  "支付方式": "Payment Method",
+  "余额支付": "Account Balance",
+  "支付宝": "Alipay",
+  "微信支付": "WeChat Pay",
+  "订单总额": "Order Total",
+  "实付金额": "Amount Due",
+  "商品总价": "Subtotal",
+  "优惠减免": "Discount",
+  "通道手续费": "Gateway Fee",
+  "应付总额": "Total Payable",
+  "应付金额": "Total Due",
+  "账户余额": "Account Balance",
+  "当前余额": "Current Balance",
+  "充值金额": "Top-Up Amount",
+  "确认充值": "Top Up Now",
+  "立即充值": "Top Up Now",
+  "充值记录": "Top-Up History",
+  "订单号": "Order No.",
+  "支付状态": "Payment Status",
+  "订单状态": "Order Status",
+  "下单时间": "Order Time",
+  "已支付": "Paid",
+  "待支付": "Unpaid",
+  "已完成": "Completed",
+  "处理中": "Processing",
+  "已取消": "Cancelled",
+  "已过期": "Expired",
+  "已退款": "Refunded",
+  "查询订单": "Lookup Order",
+  "输入订单号或下单邮箱": "Enter order number or email",
+  "忘记密码": "Forgot Password",
+  "记住我": "Remember Me",
+  "邮箱地址": "Email Address",
+  "密码": "Password",
+  "确认密码": "Confirm Password",
+  "发送验证码": "Send Code",
+  "验证码": "Verification Code",
+  "选择规格": "Select Option",
+  "购买数量": "Quantity",
+  "收货邮箱": "Delivery Email",
+  "接收卡密邮箱": "Delivery Email",
+  "请输入接收卡密的邮箱地址": "Enter email to receive your order",
+  "优惠券": "Coupon",
+  "使用优惠券": "Apply Coupon",
+  "输入优惠码": "Enter coupon code",
+  "商品详情": "Product Details",
+  "商品说明": "Description",
+  "购买须知": "Buyer Notice",
+  "售后保障": "After-Sales Support",
+  "配套图文教程": "Illustrated Guides",
+  "前往教程中心": "Open Tutorials",
+  "立即查看": "Read Guide",
+  "使用步骤": "How to Use",
+  "常见问题": "FAQ",
+  "商品说明、质保与交付规则": "Specifications, Warranty & Delivery",
+  "定制说明、交付时效与质保规则": "Custom Specs, Delivery Time & Warranty",
+  "定制与使用流程": "Custom Order & Setup Steps",
+  "售后与风控注意事项": "After-Sales & Risk Warnings",
+  "注意事项": "Important Notes",
+  "重要使用限制": "Critical Usage Restrictions",
+  "质保政策": "Warranty Policy",
+  "发货格式": "Delivery Format",
+  "适用场景": "Use Cases",
+  "商品内容": "Included",
+  "定制内容": "Custom Package",
+  "发货方式与时效": "Delivery Method & ETA",
+  "交付资料格式": "Delivery Format",
+  "改密与安全建议": "Security & Password Tips",
+  "改密与养号建议": "Security & Warm-Up Tips",
+  "专属定制 · 纯净手工注册": "Custom Made · Clean Manual Setup",
+  "人工发货 · 24 小时内交付": "Manual Delivery · Within 24h",
+  "质保首次登录 · 建议 7 天后改密": "First-Login Warranty · Change Password After 7 Days",
+  "下单后点此联系客服提交定制要求": "Contact Support After Checkout to Submit Specs",
+  "一对一按需定制": "1-on-1 Custom Registration",
+  "人工发货 · 24 小时内": "Manual Delivery · Within 24h",
+  "质保首次登录": "First-Login Warranty",
+  "建议 7 天后再改密": "Change Password After 7 Days",
+  "仅限 App Store 登录": "App Store Login Only",
+  "独享成品账号": "Dedicated Ready Account",
+  "全套信息秒级发货": "Instant Full Credentials",
+  "商品 / 充值均返 3%": "3% on Orders & Top-Ups",
+  "0 手续费转入余额": "0% Fee to Balance",
+  "累计佣金": "Total Commission",
+  "冻结待结算 (72h)": "Pending (72h)",
+  "累计已转入": "Transferred",
+  "可转余额": "Available",
+  "转入余额": "Transfer",
+  "最低转入余额门槛进度": "Transfer Threshold Progress",
+  "立即转入 →": "Transfer Now →",
+  "专属二维码海报": "QR Referral Posters",
+  "专属推广工作台": "Referral Workbench",
+  "固定唯一邀请码，短链与左侧 4 套二维码海报实时同步": "Permanent invite code synced with all 4 QR posters",
+  "定制素材联系客服": "Custom Assets Support",
+  "专属推广短链": "Your Referral Link",
+  "永久绑定推荐关系": "Permanent Attribution",
+  "复制短链": "Copy Link",
+  "快捷推广话术（搭配海报转发）": "Quick Share Copy (Pair with Poster)",
+  "复制话术": "Copy Text",
+  "已复制话术": "Copied",
+  "邀请注册": "Sign-Ups",
+  "有效返佣笔数": "Qualified Orders",
+  "有效计佣金额": "Qualified Volume",
+  "固定返佣率": "Commission Rate",
+  "推广流程与返佣规则": "How It Works & Rules",
+  "商品返佣 3%": "3% Product Commission",
+  "充值提佣 3% · 已开放": "3% Top-Up Commission · Live",
+  "分享海报或短链": "Share Poster or Link",
+  "好友独立注册": "Friend Registers",
+  "消费或充值返 3%": "Earn 3% Commission",
+  "右键复制含码海报或转发专属短链": "Copy QR poster or share your referral link",
+  "系统自动绑定推广关系并校验 IP": "Auto-binds referral & verifies IP",
+  "满额一键 0 手续费转入本站余额": "Transfer to store balance with 0% fee",
+  "返佣记录": "Commission History",
+  "转入余额记录": "Transfer History",
+  "刷新记录": "Refresh",
+  "被邀请好友": "Invited User",
+  "来源 / 单号": "Source / Order No.",
+  "计佣金额": "Base Amount",
+  "佣金率": "Rate",
+  "返佣金额": "Commission",
+  "状态 · 全部": "Status · All",
+  "时间": "Time",
+  "一键复制海报": "Copy Poster",
+  "下载高清原图": "Download HD",
+  "大图": "Preview",
+  "搜索好友 / 订单号 / 充值单号": "Search user / order / top-up no.",
+  "Telegram 客服": "Telegram Support",
+  "Telegram 官方群组": "Telegram Group",
+  "Telegram 通知频道": "Telegram Channel",
+  "加入群组": "Join Group",
+  "订阅频道": "Subscribe",
+  "客服工作时间": "Support Hours",
+  "提交工单": "Submit Ticket",
+  "我的工单": "My Tickets",
+  "新建工单": "New Ticket",
+  "工单标题": "Ticket Subject",
+  "问题描述": "Issue Details",
+  "上传附件": "Upload Attachment",
+  "使用指南": "User Guide",
+  "新手必看": "Beginner's Guide",
+  "Apple ID 配套图文教程（新手必看）": "Apple ID Illustrated Guides (Must Read)",
+  "Apple ID 使用与 7 天后改密指南": "Apple ID Setup & 7-Day Password Change Guide",
+  "Apple ID异常处理": "Apple ID Troubleshooting",
+  "登录验证失败 / 未知错误解决": "Fix Verification Failed / Unknown Error",
+  "礼品卡充值后订阅失败解决攻略": "Fix Gift Card Subscription Purchase Failed",
   "纯浏览器本地优先 · 隐私零留存": "Local-First in Browser · Zero Data Stored",
   "专为数字账号、海外订阅与国际 eSIM 打造的轻量级工具箱，点击任意卡片即可在液态玻璃弹窗中即时使用。": "Lightweight toolkit for digital accounts, global subscriptions & eSIMs. Click any card to launch instantly.",
   "纯本地零上传": "100% Local · Zero Upload",
@@ -235,156 +422,6 @@ const EXACT_EN_MAP: Record<string, string> = {
   "浏览器一键查账": "1-Click Explorer",
   "转账前核对链类型，彻底防跨链丢币": "Verify chain before transfer to prevent loss",
   "校验查账": "Validate Now",
-
-  // Product Detail & Checkout
-  "选择规格": "Select Option",
-  "购买数量": "Quantity",
-  "收货邮箱": "Delivery Email",
-  "接收卡密邮箱": "Delivery Email",
-  "请输入接收卡密的邮箱地址": "Enter email to receive your order",
-  "优惠券": "Coupon",
-  "使用优惠券": "Apply Coupon",
-  "输入优惠码": "Enter coupon code",
-  "商品详情": "Product Details",
-  "商品说明": "Description",
-  "购买须知": "Buyer Notice",
-  "售后保障": "After-Sales Support",
-  "配套图文教程": "Illustrated Guides",
-  "前往教程中心": "Open Tutorials",
-  "立即查看": "Read Guide",
-  "使用步骤": "How to Use",
-  "常见问题": "FAQ",
-  "商品说明、质保与交付规则": "Specifications, Warranty & Delivery",
-  "定制说明、交付时效与质保规则": "Custom Specs, Delivery Time & Warranty",
-  "定制与使用流程": "Custom Order & Setup Steps",
-  "售后与风控注意事项": "After-Sales & Risk Warnings",
-  "注意事项": "Important Notes",
-  "重要使用限制": "Critical Usage Restrictions",
-  "质保政策": "Warranty Policy",
-  "发货格式": "Delivery Format",
-  "适用场景": "Use Cases",
-  "商品内容": "Included",
-  "定制内容": "Custom Package",
-  "发货方式与时效": "Delivery Method & ETA",
-  "交付资料格式": "Delivery Format",
-  "改密与安全建议": "Security & Password Tips",
-  "改密与养号建议": "Security & Warm-Up Tips",
-  "专属定制 · 纯净手工注册": "Custom Made · Clean Manual Setup",
-  "人工发货 · 24 小时内交付": "Manual Delivery · Within 24h",
-  "质保首次登录 · 建议 7 天后改密": "First-Login Warranty · Change Password After 7 Days",
-  "下单后点此联系客服提交定制要求": "Contact Support After Checkout to Submit Specs",
-  "一对一按需定制": "1-on-1 Custom Registration",
-  "人工发货 · 24 小时内": "Manual Delivery · Within 24h",
-  "质保首次登录": "First-Login Warranty",
-  "建议 7 天后再改密": "Change Password After 7 Days",
-  "仅限 App Store 登录": "App Store Login Only",
-  "独享成品账号": "Dedicated Ready Account",
-  "全套信息秒级发货": "Instant Full Credentials",
-  "提交订单": "Place Order",
-  "去支付": "Pay Now",
-  "立即支付": "Pay Now",
-  "支付方式": "Payment Method",
-  "余额支付": "Account Balance",
-  "支付宝": "Alipay",
-  "微信支付": "WeChat Pay",
-  "订单总额": "Order Total",
-  "实付金额": "Amount Due",
-  "商品总价": "Subtotal",
-  "优惠减免": "Discount",
-  "通道手续费": "Gateway Fee",
-  "应付总额": "Total Payable",
-  "应付金额": "Total Due",
-
-  // Account Recharge & Orders & Auth
-  "账户余额": "Account Balance",
-  "当前余额": "Current Balance",
-  "充值金额": "Top-Up Amount",
-  "确认充值": "Top Up Now",
-  "立即充值": "Top Up Now",
-  "充值记录": "Top-Up History",
-  "订单号": "Order No.",
-  "支付状态": "Payment Status",
-  "订单状态": "Order Status",
-  "下单时间": "Order Time",
-  "已支付": "Paid",
-  "待支付": "Unpaid",
-  "已完成": "Completed",
-  "处理中": "Processing",
-  "已取消": "Cancelled",
-  "已过期": "Expired",
-  "已退款": "Refunded",
-  "查询订单": "Lookup Order",
-  "输入订单号或下单邮箱": "Enter order number or email",
-  "忘记密码": "Forgot Password",
-  "记住我": "Remember Me",
-  "邮箱地址": "Email Address",
-  "密码": "Password",
-  "确认密码": "Confirm Password",
-  "发送验证码": "Send Code",
-  "验证码": "Verification Code",
-
-  // Promotion Center
-  "商品 / 充值均返 3%": "3% on Orders & Top-Ups",
-  "0 手续费转入余额": "0% Fee to Balance",
-  "累计佣金": "Total Commission",
-  "冻结待结算 (72h)": "Pending (72h)",
-  "累计已转入": "Transferred",
-  "可转余额": "Available",
-  "转入余额": "Transfer",
-  "最低转入余额门槛进度": "Transfer Threshold Progress",
-  "立即转入 →": "Transfer Now →",
-  "专属二维码海报": "QR Referral Posters",
-  "专属推广工作台": "Referral Workbench",
-  "固定唯一邀请码，短链与左侧 4 套二维码海报实时同步": "Permanent invite code synced with all 4 QR posters",
-  "定制素材联系客服": "Custom Assets Support",
-  "专属推广短链": "Your Referral Link",
-  "永久绑定推荐关系": "Permanent Attribution",
-  "复制短链": "Copy Link",
-  "快捷推广话术（搭配海报转发）": "Quick Share Copy (Pair with Poster)",
-  "复制话术": "Copy Text",
-  "已复制话术": "Copied",
-  "邀请注册": "Sign-Ups",
-  "有效返佣笔数": "Qualified Orders",
-  "有效计佣金额": "Qualified Volume",
-  "固定返佣率": "Commission Rate",
-  "推广流程与返佣规则": "How It Works & Rules",
-  "商品返佣 3%": "3% Product Commission",
-  "充值提佣 3% · 已开放": "3% Top-Up Commission · Live",
-  "分享海报或短链": "Share Poster or Link",
-  "好友独立注册": "Friend Registers",
-  "消费或充值返 3%": "Earn 3% Commission",
-  "右键复制含码海报或转发专属短链": "Copy QR poster or share your referral link",
-  "系统自动绑定推广关系并校验 IP": "Auto-binds referral & verifies IP",
-  "满额一键 0 手续费转入本站余额": "Transfer to store balance with 0% fee",
-  "返佣记录": "Commission History",
-  "转入余额记录": "Transfer History",
-  "刷新记录": "Refresh",
-  "被邀请好友": "Invited User",
-  "来源 / 单号": "Source / Order No.",
-  "计佣金额": "Base Amount",
-  "佣金率": "Rate",
-  "返佣金额": "Commission",
-  "状态 · 全部": "Status · All",
-  "时间": "Time",
-  "一键复制海报": "Copy Poster",
-  "下载高清原图": "Download HD",
-  "大图": "Preview",
-  "搜索好友 / 订单号 / 充值单号": "Search user / order / top-up no.",
-
-  // Support & Tickets & Tutorials
-  "客服工作时间": "Support Hours",
-  "提交工单": "Submit Ticket",
-  "我的工单": "My Tickets",
-  "新建工单": "New Ticket",
-  "工单标题": "Ticket Subject",
-  "问题描述": "Issue Details",
-  "上传附件": "Upload Attachment",
-  "使用指南": "User Guide",
-  "新手必看": "Beginner's Guide",
-  "Apple ID 配套图文教程（新手必看）": "Apple ID Illustrated Guides (Must Read)",
-  "Apple ID 使用与 7 天后改密指南": "Apple ID Setup & 7-Day Password Change Guide",
-  "登录验证失败 / 未知错误解决": "Fix Verification Failed / Unknown Error",
-  "礼品卡充值后订阅失败解决攻略": "Fix Gift Card Subscription Purchase Failed",
 };
 
 /**
@@ -412,11 +449,12 @@ const PHRASE_EN_PAIRS: ReadonlyArray<[string, string]> = [
   ["按需定制 · 下单联系客服", "Custom Order · Contact Support"],
   ["按需定制 · 24小时内人工交付", "Custom Order · 24h Manual Delivery"],
   ["独享定制 · 24小时内人工交付", "Dedicated Custom · 24h Manual Delivery"],
-  ["国际 SIM 卡（不含 SIM 卡服务）", "Global SIM Cards (excl. SIM services)"],
-  ["数字 / 社媒账号", "Digital & Social"],
-  ["礼品卡 / 充值卡", "Gift & Top-up Cards"],
-  ["国际 SIM 卡", "Global SIM Cards"],
-  ["AI 会员充值", "AI Subscriptions"],
+  ["国际 SIM 卡（不含 SIM 卡服务）", "Global SIMs (excl. SIM services)"],
+  ["数字 / 社媒账号", "Digital IDs"],
+  ["礼品卡 / 充值卡", "Gift Cards"],
+  ["国际 SIM 卡", "Global SIMs"],
+  ["AI 会员充值", "AI Plans"],
+  ["其他服务", "More Services"],
   ["账号充值", "Top Up Balance"],
   ["全部商品", "All Products"],
   ["订单查询", "Order Lookup"],
@@ -445,9 +483,12 @@ const PHRASE_EN_PAIRS: ReadonlyArray<[string, string]> = [
   ["人工发货", "Manual Delivery"],
   ["下单联系客服", "Contact Support"],
   ["按需定制", "Custom"],
+  ["库存充裕", "In Stock"],
   ["库存充足", "In Stock"],
   ["库存紧张", "Low Stock"],
   ["暂无库存", "Out of Stock"],
+  ["预约发货", "Pre-Order"],
+  ["物流发货", "Physical Shipping"],
   ["全新邮箱", "Fresh Mail"],
   ["长效使用", "Long-Term"],
   ["使用网页登录", "Web Login"],
@@ -500,62 +541,289 @@ const PHRASE_EN_PAIRS: ReadonlyArray<[string, string]> = [
   ["以色列", "Israel "],
   ["邀请码：", "Invite Code: "],
   ["面额", "Face Value"],
-  ["单", " orders"],
-  ["人", " users"],
-  ["笔", ""],
+  ["个月", " Months"],
 ];
 
 const CJK_REGEX = /[\u4e00-\u9fff]/;
+const CNY_SYMBOL_REGEX = /[¥￥]/;
+const SPLIT_CNY_TAIL_REGEX = /(?:CN)?[¥￥]\s*$/;
+const TRANSLATABLE_ATTRS = ["placeholder", "title", "aria-label", "alt"] as const;
+
+const mergedEnMap: Record<string, string> = { ...CORE_EXACT_EN_MAP };
+const activeDynamicPatterns: DynamicPatternRule[] = [...DYNAMIC_EN_PATTERNS];
+const activePhrasePairs: Array<[string, string]> = [...PHRASE_EN_PAIRS];
+let extendedDictionariesLoaded = false;
+let extendedDictionariesPromise: Promise<void> | null = null;
+
+function readSavedUsdtRateMeta(): StorefrontUsdtRateMeta {
+  if (typeof window === "undefined") {
+    return { rate: DEFAULT_STOREFRONT_USDT_RATE, effectiveDate: "", source: "default" };
+  }
+  try {
+    const raw = window.localStorage.getItem(STOREFRONT_USDT_RATE_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<StorefrontUsdtRateMeta> & { savedAt?: number };
+      if (isValidUsdtCnyRate(parsed?.rate)) {
+        return {
+          rate: normalizeUsdtCnyRate(parsed.rate),
+          effectiveDate: typeof parsed.effectiveDate === "string" ? parsed.effectiveDate : "",
+          source: typeof parsed.source === "string" ? parsed.source : "cached",
+          updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : null,
+        };
+      }
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return { rate: DEFAULT_STOREFRONT_USDT_RATE, effectiveDate: "", source: "default" };
+}
+
+let activeUsdtRateMeta: StorefrontUsdtRateMeta = readSavedUsdtRateMeta();
+let usdtRateHydratedFromStorage = false;
+
+function ensureUsdtRateHydrated() {
+  if (usdtRateHydratedFromStorage || typeof window === "undefined") return;
+  usdtRateHydratedFromStorage = true;
+  if (activeUsdtRateMeta.source === "default") {
+    activeUsdtRateMeta = readSavedUsdtRateMeta();
+  }
+}
+
+export function getStorefrontUsdtRate(): number {
+  ensureUsdtRateHydrated();
+  return activeUsdtRateMeta.rate;
+}
+
+export function getStorefrontUsdtRateMeta(): StorefrontUsdtRateMeta {
+  ensureUsdtRateHydrated();
+  return activeUsdtRateMeta;
+}
+
+export function setStorefrontUsdtRate(
+  rate: number,
+  meta?: { effectiveDate?: string; source?: string; updatedAt?: string | null }
+) {
+  if (!isValidUsdtCnyRate(rate)) return;
+  const normalized = normalizeUsdtCnyRate(rate);
+  const nextMeta: StorefrontUsdtRateMeta = {
+    rate: normalized,
+    effectiveDate: meta?.effectiveDate ?? activeUsdtRateMeta.effectiveDate ?? "",
+    source: meta?.source ?? "binance_c2c_daily",
+    updatedAt: meta?.updatedAt ?? null,
+  };
+  const changed =
+    Math.abs(activeUsdtRateMeta.rate - nextMeta.rate) > 1e-6 ||
+    activeUsdtRateMeta.effectiveDate !== nextMeta.effectiveDate ||
+    activeUsdtRateMeta.source !== nextMeta.source;
+
+  activeUsdtRateMeta = nextMeta;
+  usdtRateHydratedFromStorage = true;
+
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(
+        STOREFRONT_USDT_RATE_STORAGE_KEY,
+        JSON.stringify({ ...nextMeta, savedAt: Date.now() })
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  if (changed && typeof window !== "undefined" && typeof document !== "undefined") {
+    if (activeLocale !== "zh-CN" && !isAdminPath()) {
+      applyLocaleToRoot(document.body, activeLocale);
+    }
+    window.dispatchEvent(
+      new CustomEvent(STOREFRONT_USDT_RATE_CHANGE_EVENT, { detail: nextMeta })
+    );
+  }
+}
 
 const originalTextByNode = new WeakMap<Text, string>();
+const lastTranslatedByNode = new WeakMap<Text, string>();
 const originalAttrsByEl = new WeakMap<Element, Record<string, string>>();
-const TRANSLATABLE_ATTRS = ["placeholder", "title", "aria-label"] as const;
+const lastTranslatedAttrsByEl = new WeakMap<Element, Record<string, string>>();
 
+let originalDocumentTitle: string | null = null;
+let lastTranslatedDocumentTitle: string | null = null;
 let activeLocale: StorefrontLocale = "zh-CN";
 let observer: MutationObserver | null = null;
+let titleObserver: MutationObserver | null = null;
 let rafHandle = 0;
+let isApplyingDom = false;
 
-function translateString(original: string, locale: StorefrontLocale): string {
-  if (locale === "zh-CN") return original;
+export function registerEnglishDictionary(entries: Record<string, string>) {
+  Object.assign(mergedEnMap, entries);
+}
+
+export function registerDynamicPatterns(rules: ReadonlyArray<DynamicPatternRule>) {
+  activeDynamicPatterns.push(...rules);
+}
+
+export function registerPhrasePairs(pairs: ReadonlyArray<[string, string]>) {
+  const existingKeys = new Set(activePhrasePairs.map(([zh]) => zh));
+  for (const pair of pairs) {
+    if (!pair[0] || pair[0].length < 2 || existingKeys.has(pair[0])) continue;
+    existingKeys.add(pair[0]);
+    activePhrasePairs.push(pair);
+  }
+  activePhrasePairs.sort((a, b) => b[0].length - a[0].length);
+}
+
+export async function loadExtendedEnglishDictionaries(): Promise<void> {
+  if (extendedDictionariesLoaded) return;
+  if (!extendedDictionariesPromise) {
+    extendedDictionariesPromise = Promise.all([
+      import("./dictionaries/core-ui"),
+      import("./dictionaries/checkout-payment"),
+      import("./dictionaries/account-promo"),
+      import("./dictionaries/tools-tutorials"),
+      import("./dictionaries/catalog-products"),
+      import("./dictionaries/product-details"),
+      import("./dictionaries/api-otp-docs"),
+      import("./dictionaries/sim-details"),
+      import("./dictionaries/giftcard-sim-extra"),
+      import("./dictionaries/giftcard-brands-static"),
+      import("./dictionaries/giftcard-brands-dynamic"),
+    ])
+      .then(([coreUi, checkoutPayment, accountPromo, toolsTutorials, catalogProducts, productDetails, apiOtpDocs, simDetails, giftcardSimExtra, giftcardBrandsStatic, giftcardBrandsDynamic]) => {
+        registerEnglishDictionary(coreUi.CORE_UI_EN_MAP);
+        registerEnglishDictionary(checkoutPayment.CHECKOUT_PAYMENT_EN_MAP);
+        registerEnglishDictionary(accountPromo.ACCOUNT_PROMO_EN_MAP);
+        registerEnglishDictionary(toolsTutorials.TOOLS_TUTORIALS_EN_MAP);
+        registerEnglishDictionary(catalogProducts.CATALOG_EXACT_EN_MAP);
+        registerEnglishDictionary(productDetails.PRODUCT_DETAILS_EN_MAP);
+        registerEnglishDictionary(apiOtpDocs.API_OTP_AND_DOCS_EN_MAP);
+        registerEnglishDictionary(simDetails.SIM_DETAILS_EN_MAP);
+        registerEnglishDictionary(giftcardSimExtra.GIFTCARD_SIM_EXTRA_EN_MAP);
+        registerEnglishDictionary(giftcardBrandsStatic.GIFTCARD_BRANDS_STATIC_EN_MAP);
+        registerDynamicPatterns(catalogProducts.CATALOG_DYNAMIC_PATTERNS);
+        registerDynamicPatterns(giftcardBrandsDynamic.GIFTCARD_BRANDS_DYNAMIC_PATTERNS);
+        registerPhrasePairs(catalogProducts.CATALOG_PHRASE_PAIRS);
+        extendedDictionariesLoaded = true;
+      })
+      .catch(() => {
+        extendedDictionariesPromise = null;
+      });
+  }
+  await extendedDictionariesPromise;
+}
+
+function lookupExactEn(trimmed: string): string | undefined {
+  const direct = mergedEnMap[trimmed];
+  if (direct) return direct;
+  const normalized = trimmed.replace(/[\u200B-\u200D\uFEFF\uFE0F]/g, "").replace(/\s+/g, " ");
+  return normalized !== trimmed ? mergedEnMap[normalized] : undefined;
+}
+
+function translateSingleSegment(original: string): string {
   const trimmed = original.trim();
   if (!trimmed || !CJK_REGEX.test(trimmed)) return original;
 
-  if (EXACT_EN_MAP[trimmed]) {
-    return original.replace(trimmed, EXACT_EN_MAP[trimmed]);
+  const exact = lookupExactEn(trimmed);
+  if (exact) {
+    return original.replace(trimmed, exact);
   }
 
-  // Dynamic numeric patterns
-  const countMatch = trimmed.match(/^当前\s*(\d+)\s*个商品$/);
-  if (countMatch) return original.replace(trimmed, `${countMatch[1]} products`);
-
-  const toolsCountMatch = trimmed.match(/^共\s*(\d+)\s*款跨境常用工具$/);
-  if (toolsCountMatch) return original.replace(trimmed, `${toolsCountMatch[1]} Cross-Border Tools`);
-
-  const soldMatch = trimmed.match(/^销量\s*(\d+)$/);
-  if (soldMatch) return original.replace(trimmed, `Sold ${soldMatch[1]}`);
-
-  const stockMatch = trimmed.match(/^库存\s*(\d+)$/);
-  if (stockMatch) return original.replace(trimmed, `Stock ${stockMatch[1]}`);
-
-  const pageMatch = trimmed.match(/^第\s*(\d+)\s*\/\s*(\d+)\s*页$/);
-  if (pageMatch) return original.replace(trimmed, `Page ${pageMatch[1]} / ${pageMatch[2]}`);
-
-  const totalMatch = trimmed.match(/^共\s*(\d+)\s*条$/);
-  if (totalMatch) return original.replace(trimmed, `${totalMatch[1]} total`);
-
-  const shortfallMatch = trimmed.match(/^还差\s*([¥$]?[\d.,]+)\s*即可转入（即时到账\s*·\s*0\s*手续费）$/);
-  if (shortfallMatch) {
-    return original.replace(trimmed, `${shortfallMatch[1]} more to transfer (Instant · 0% fee)`);
-  }
-
-  // Phrase-level fallback replacement
-  let result = original;
-  for (const [zh, en] of PHRASE_EN_PAIRS) {
-    if (result.includes(zh)) {
-      result = result.split(zh).join(en);
+  // Dynamic regex rules (counts, trust-tier caps, countdowns, alerts, catalog templates)
+  for (const rule of activeDynamicPatterns) {
+    const match = trimmed.match(rule.pattern);
+    if (match) {
+      return original.replace(trimmed, rule.replace(match, translateSingleSegment));
     }
   }
+
+  // Phrase-level fallback replacement (multi-char safe phrases only, longest-first)
+  let result = original;
+  let replaced = false;
+  for (const [zh, en] of activePhrasePairs) {
+    if (result.includes(zh)) {
+      result = result.split(zh).join(en);
+      replaced = true;
+    }
+  }
+  if (replaced && !CJK_REGEX.test(result)) {
+    result = result
+      .replace(/(\+\d+)([A-Za-z])/g, "$1 $2")
+      .replace(/([a-z])(Apple\s*ID|Gmail|Outlook|Facebook|Instagram|Threads|Telegram|Twitter|TikTok|Discord|Steam|LinkedIn|YouTube|WhatsApp|First-Time|Aged|Fresh|Ready|Dedicated)/g, "$1 $2")
+      .replace(/：/g, ": ")
+      .replace(/，/g, ", ")
+      .replace(/。/g, ".")
+      .replace(/、/g, ", ")
+      .replace(/（/g, " (")
+      .replace(/）/g, ")")
+      .replace(/【/g, "[")
+      .replace(/】/g, "]")
+      .replace(/[｜丨]/g, " | ")
+      .replace(/,([A-Za-z])/g, ", $1")
+      .replace(/\(\s+/g, "(")
+      .replace(/\s+\)/g, ")")
+      .replace(/\s{2,}/g, " ");
+  }
   return result;
+}
+
+/**
+ * Translate a Chinese storefront UI string into the target locale, and when
+ * `locale === "en"` convert CNY (`¥`) display prices into USD/USDT (`$`) using
+ * the backend's daily Binance C2C rate (unless opted out via `convertCurrency: false`).
+ * Supports multi-line text (e.g. toast / dialog descriptions) line-by-line.
+ */
+export function translateStorefrontText(
+  original: string,
+  locale: StorefrontLocale,
+  options?: { convertCurrency?: boolean; usdtRate?: number }
+): string {
+  if (locale === "zh-CN") return original;
+  const trimmed = original.trim();
+  if (!trimmed) return original;
+
+  const shouldConvertCurrency = options?.convertCurrency !== false;
+  const hasCjk = CJK_REGEX.test(trimmed);
+  const hasCny = shouldConvertCurrency && CNY_SYMBOL_REGEX.test(trimmed);
+  if (!hasCjk && !hasCny) return original;
+
+  let translated = original;
+
+  if (hasCjk) {
+    // Check whole string first (exact + dynamic patterns)
+    const exact = lookupExactEn(trimmed);
+    if (exact) {
+      translated = original.replace(trimmed, exact);
+    } else {
+      let matchedDynamic = false;
+      for (const rule of activeDynamicPatterns) {
+        const match = trimmed.match(rule.pattern);
+        if (match) {
+          translated = original.replace(trimmed, rule.replace(match, translateSingleSegment));
+          matchedDynamic = true;
+          break;
+        }
+      }
+      if (!matchedDynamic) {
+        // Multi-line strings: translate each line cleanly
+        translated = original.includes("\n")
+          ? original
+              .split("\n")
+              .map((line) => translateSingleSegment(line))
+              .join("\n")
+          : translateSingleSegment(original);
+      }
+    }
+  }
+
+  if (shouldConvertCurrency && CNY_SYMBOL_REGEX.test(translated)) {
+    const rate = options?.usdtRate ?? getStorefrontUsdtRate();
+    translated = convertCnyTextToUsd(translated, rate);
+  }
+
+  return translated;
+}
+
+function isAdminPath(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.location.pathname.startsWith("/admin");
 }
 
 function shouldSkipElement(el: Element | null): boolean {
@@ -572,26 +840,75 @@ function shouldSkipElement(el: Element | null): boolean {
   ) {
     return true;
   }
-  return Boolean(el.closest("[data-no-translate='true']"));
+  return Boolean(el.closest("[data-no-translate='true'],[data-admin-ui='true']"));
+}
+
+function shouldSkipCurrencyConversion(el: Element | null): boolean {
+  if (!el) return true;
+  return Boolean(el.closest("[data-no-currency-convert='true']"));
+}
+
+function findNextSiblingTextNode(node: Text): Text | null {
+  let sib: ChildNode | null = node.nextSibling;
+  while (sib && sib.nodeType === Node.COMMENT_NODE) {
+    sib = sib.nextSibling;
+  }
+  return sib && sib.nodeType === Node.TEXT_NODE ? (sib as Text) : null;
+}
+
+function applyLocaleToDocumentTitle(locale: StorefrontLocale) {
+  if (typeof document === "undefined") return;
+  const current = document.title ?? "";
+  if (locale === "zh-CN") {
+    if (originalDocumentTitle !== null && current === lastTranslatedDocumentTitle) {
+      document.title = originalDocumentTitle;
+    }
+    lastTranslatedDocumentTitle = null;
+    return;
+  }
+  if (originalDocumentTitle === null || current !== lastTranslatedDocumentTitle) {
+    originalDocumentTitle = current;
+  }
+  const baseTitle = originalDocumentTitle ?? current;
+  const translated = translateStorefrontText(baseTitle, locale);
+  if (translated !== current) {
+    document.title = translated;
+  }
+  lastTranslatedDocumentTitle = translated;
 }
 
 function applyLocaleToAttributes(root: Node, locale: StorefrontLocale) {
   if (!(root instanceof Element || root instanceof Document)) return;
-  const elements = root.querySelectorAll("[placeholder],[title],[aria-label]");
+  const elements = root.querySelectorAll("[placeholder],[title],[aria-label],[alt]");
   elements.forEach((el) => {
-    if (el.closest("[data-no-translate='true']")) return;
+    if (el.closest("[data-no-translate='true'],[data-admin-ui='true']")) return;
     let saved = originalAttrsByEl.get(el);
     if (!saved) {
       saved = {};
       originalAttrsByEl.set(el, saved);
     }
+    let lastTranslated = lastTranslatedAttrsByEl.get(el);
+    if (!lastTranslated) {
+      lastTranslated = {};
+      lastTranslatedAttrsByEl.set(el, lastTranslated);
+    }
     for (const attr of TRANSLATABLE_ATTRS) {
       const current = el.getAttribute(attr);
       if (current === null) continue;
-      if (saved[attr] === undefined) {
+      if (locale === "zh-CN") {
+        if (saved[attr] !== undefined && current === lastTranslated[attr]) {
+          el.setAttribute(attr, saved[attr]);
+        }
+        delete lastTranslated[attr];
+        continue;
+      }
+      if (saved[attr] === undefined || current !== lastTranslated[attr]) {
         saved[attr] = current;
       }
-      const next = translateString(saved[attr], locale);
+      const next = translateStorefrontText(saved[attr], locale, {
+        convertCurrency: !shouldSkipCurrencyConversion(el),
+      });
+      lastTranslated[attr] = next;
       if (current !== next) {
         el.setAttribute(attr, next);
       }
@@ -601,24 +918,117 @@ function applyLocaleToAttributes(root: Node, locale: StorefrontLocale) {
 
 function applyLocaleToRoot(root: Node, locale: StorefrontLocale) {
   if (typeof document === "undefined") return;
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  let node = walker.nextNode() as Text | null;
-  while (node) {
-    const parent = node.parentElement;
-    if (!shouldSkipElement(parent) && parent?.tagName !== "INPUT") {
-      let base = originalTextByNode.get(node);
-      if (base === undefined) {
-        base = node.nodeValue ?? "";
-        originalTextByNode.set(node, base);
+  isApplyingDom = true;
+  try {
+    const processedPairSecondNodes = new Set<Text>();
+    const activeRate = locale !== "zh-CN" ? getStorefrontUsdtRate() : DEFAULT_STOREFRONT_USDT_RATE;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let node = walker.nextNode() as Text | null;
+    while (node) {
+      if (processedPairSecondNodes.has(node)) {
+        node = walker.nextNode() as Text | null;
+        continue;
       }
-      const nextValue = translateString(base, locale);
-      if (node.nodeValue !== nextValue) {
-        node.nodeValue = nextValue;
+      const parent = node.parentElement;
+      if (!shouldSkipElement(parent) && parent?.tagName !== "INPUT") {
+        const current = node.nodeValue ?? "";
+        if (locale === "zh-CN") {
+          const base = originalTextByNode.get(node);
+          const prevTranslated = lastTranslatedByNode.get(node);
+          if (base !== undefined && current === prevTranslated) {
+            node.nodeValue = base;
+          }
+          lastTranslatedByNode.delete(node);
+        } else {
+          const prevTranslated = lastTranslatedByNode.get(node);
+          let base = originalTextByNode.get(node);
+          if (base === undefined || current !== prevTranslated) {
+            base = current;
+            originalTextByNode.set(node, base);
+          }
+
+          const convertCurrency = !shouldSkipCurrencyConversion(parent);
+          let handledAsSplitPair = false;
+
+          // Handle React JSX split text nodes such as `¥{amount}` -> ["¥", <!-- -->, "26.93"]
+          if (convertCurrency && SPLIT_CNY_TAIL_REGEX.test(base)) {
+            const nextTextNode = findNextSiblingTextNode(node);
+            if (nextTextNode) {
+              const nextCurrent = nextTextNode.nodeValue ?? "";
+              const nextPrevTranslated = lastTranslatedByNode.get(nextTextNode);
+              let nextBase = originalTextByNode.get(nextTextNode);
+              if (nextBase === undefined || nextCurrent !== nextPrevTranslated) {
+                nextBase = nextCurrent;
+                originalTextByNode.set(nextTextNode, nextBase);
+              }
+              const pair = convertSplitCurrencyPair(base, nextBase, activeRate);
+              if (pair) {
+                const translatedPrefix = translateStorefrontText(pair.nextPrefix, locale, {
+                  convertCurrency: true,
+                  usdtRate: activeRate,
+                });
+                const translatedNumeric = translateStorefrontText(pair.nextNumeric, locale, {
+                  convertCurrency: true,
+                  usdtRate: activeRate,
+                });
+                lastTranslatedByNode.set(node, translatedPrefix);
+                if (current !== translatedPrefix) {
+                  node.nodeValue = translatedPrefix;
+                }
+                lastTranslatedByNode.set(nextTextNode, translatedNumeric);
+                if (nextCurrent !== translatedNumeric) {
+                  nextTextNode.nodeValue = translatedNumeric;
+                }
+                processedPairSecondNodes.add(nextTextNode);
+                handledAsSplitPair = true;
+              }
+            }
+          }
+
+          if (!handledAsSplitPair) {
+            const nextValue = translateStorefrontText(base, locale, {
+              convertCurrency,
+              usdtRate: activeRate,
+            });
+            lastTranslatedByNode.set(node, nextValue);
+            if (current !== nextValue) {
+              node.nodeValue = nextValue;
+            }
+          }
+        }
       }
+      node = walker.nextNode() as Text | null;
     }
-    node = walker.nextNode() as Text | null;
+    applyLocaleToAttributes(root, locale);
+    applyLocaleToDocumentTitle(locale);
+  } finally {
+    isApplyingDom = false;
   }
-  applyLocaleToAttributes(root, locale);
+}
+
+function disconnectObservers() {
+  if (observer) {
+    observer.disconnect();
+    observer = null;
+  }
+  if (titleObserver) {
+    titleObserver.disconnect();
+    titleObserver = null;
+  }
+  if (rafHandle && typeof window !== "undefined") {
+    window.cancelAnimationFrame(rafHandle);
+    rafHandle = 0;
+  }
+}
+
+function scheduleDomReapply() {
+  if (isApplyingDom || activeLocale === "zh-CN" || isAdminPath()) return;
+  if (rafHandle) return;
+  rafHandle = window.requestAnimationFrame(() => {
+    rafHandle = 0;
+    if (activeLocale === "zh-CN" || isAdminPath()) return;
+    applyLocaleToRoot(document.body, activeLocale);
+  });
 }
 
 export function getSavedStorefrontLocale(): StorefrontLocale {
@@ -632,36 +1042,155 @@ export function getSavedStorefrontLocale(): StorefrontLocale {
   return "zh-CN";
 }
 
+export function getActiveStorefrontLocale(): StorefrontLocale {
+  return activeLocale;
+}
+
+/**
+ * Cleanly pause storefront translation and restore Chinese DOM when navigating to /admin.
+ * Does NOT overwrite the user's saved storefront locale preference in localStorage.
+ */
+export function suspendStorefrontTranslationForAdmin() {
+  if (typeof window === "undefined" || typeof document === "undefined") return;
+  disconnectObservers();
+  if (activeLocale !== "zh-CN") {
+    applyLocaleToRoot(document.body, "zh-CN");
+  }
+  activeLocale = "zh-CN";
+  document.documentElement.lang = "zh-CN";
+}
+
 export function applyStorefrontLocale(locale: StorefrontLocale) {
   if (typeof window === "undefined" || typeof document === "undefined") return;
-  activeLocale = locale;
   try {
     window.localStorage.setItem(STOREFRONT_LOCALE_STORAGE_KEY, locale);
   } catch {
     // ignore
   }
-  document.documentElement.lang = locale;
 
-  if (observer) {
-    observer.disconnect();
-    observer = null;
+  if (isAdminPath()) {
+    suspendStorefrontTranslationForAdmin();
+    return;
   }
+
+  activeLocale = locale;
+  document.documentElement.lang = locale;
+  disconnectObservers();
 
   applyLocaleToRoot(document.body, locale);
 
   if (locale !== "zh-CN") {
     observer = new MutationObserver(() => {
-      if (rafHandle) return;
-      rafHandle = window.requestAnimationFrame(() => {
-        rafHandle = 0;
-        applyLocaleToRoot(document.body, activeLocale);
-      });
+      if (isApplyingDom) return;
+      scheduleDomReapply();
     });
     observer.observe(document.body, {
       childList: true,
       subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ["placeholder", "title", "aria-label", "alt"],
     });
+
+    const titleEl = document.querySelector("title");
+    if (titleEl) {
+      titleObserver = new MutationObserver(() => {
+        if (isApplyingDom || activeLocale === "zh-CN" || isAdminPath()) return;
+        applyLocaleToDocumentTitle(activeLocale);
+      });
+      titleObserver.observe(titleEl, { childList: true, characterData: true, subtree: true });
+    }
+
+    // Lazy-load full domain dictionaries on demand and re-apply once ready
+    if (!extendedDictionariesLoaded) {
+      void loadExtendedEnglishDictionaries().then(() => {
+        if (activeLocale !== "zh-CN" && !isAdminPath()) {
+          applyLocaleToRoot(document.body, activeLocale);
+        }
+      });
+    }
   }
 
   window.dispatchEvent(new CustomEvent(STOREFRONT_LOCALE_CHANGE_EVENT, { detail: { locale } }));
+}
+
+export function useStorefrontLocale() {
+  const [locale, setLocale] = useState<StorefrontLocale>("zh-CN");
+
+  useEffect(() => {
+    setLocale(getSavedStorefrontLocale());
+
+    const handleLocaleEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ locale?: StorefrontLocale }>).detail;
+      if (detail?.locale === "en" || detail?.locale === "zh-CN") {
+        setLocale(detail.locale);
+      } else {
+        setLocale(getSavedStorefrontLocale());
+      }
+    };
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== STOREFRONT_LOCALE_STORAGE_KEY) return;
+      const next = getSavedStorefrontLocale();
+      setLocale(next);
+      applyStorefrontLocale(next);
+    };
+
+    window.addEventListener(STOREFRONT_LOCALE_CHANGE_EVENT, handleLocaleEvent);
+    window.addEventListener("storage", handleStorage);
+    return () => {
+      window.removeEventListener(STOREFRONT_LOCALE_CHANGE_EVENT, handleLocaleEvent);
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, []);
+
+  const toggleLocale = () => {
+    const next: StorefrontLocale = locale === "zh-CN" ? "en" : "zh-CN";
+    setLocale(next);
+    applyStorefrontLocale(next);
+  };
+
+  return {
+    locale,
+    setLocale: (next: StorefrontLocale) => {
+      setLocale(next);
+      applyStorefrontLocale(next);
+    },
+    toggleLocale,
+  };
+}
+
+export function useStorefrontUsdtRate(): StorefrontUsdtRateMeta {
+  const [meta, setMeta] = useState<StorefrontUsdtRateMeta>({
+    rate: DEFAULT_STOREFRONT_USDT_RATE,
+    effectiveDate: "",
+    source: "default",
+  });
+
+  useEffect(() => {
+    setMeta(getStorefrontUsdtRateMeta());
+
+    const handleRateEvent = (event: Event) => {
+      const detail = (event as CustomEvent<StorefrontUsdtRateMeta>).detail;
+      if (detail && isValidUsdtCnyRate(detail.rate)) {
+        setMeta(detail);
+      } else {
+        setMeta(getStorefrontUsdtRateMeta());
+      }
+    };
+
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== STOREFRONT_USDT_RATE_STORAGE_KEY) return;
+      const saved = readSavedUsdtRateMeta();
+      setMeta(saved);
+    };
+
+    window.addEventListener(STOREFRONT_USDT_RATE_CHANGE_EVENT, handleRateEvent);
+    window.addEventListener("storage", handleStorage);
+    return () => {
+      window.removeEventListener(STOREFRONT_USDT_RATE_CHANGE_EVENT, handleRateEvent);
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, []);
+
+  return meta;
 }

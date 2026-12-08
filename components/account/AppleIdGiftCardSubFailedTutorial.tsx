@@ -334,15 +334,15 @@ export default function AppleIdGiftCardSubFailedTutorial({
             }
           >
             <p>
-              在浏览器打开 Apple 官方支持入口：
+              在浏览器打开{" "}
               <AppleLink href="https://getsupport.apple.com/solutions">
-                https://getsupport.apple.com/solutions
+                Apple 官方支持解决方案页面
               </AppleLink>
               。若页面默认显示中文，请拉到下方将语言点击切换为 <strong>English</strong>（这一步非常关键，中文通道通常无法受理外区账户的支付解限）。
             </p>
             <p>
               如果你的 Apple ID 属于美区以外的区域（例如港区、日区、土区等），可以先访问{" "}
-              <AppleLink href="https://support.apple.com/">https://support.apple.com/</AppleLink>
+              <AppleLink href="https://support.apple.com/">Apple 官方支持首页</AppleLink>
               ，滚动到网页最底部右下角点击当前地区名称，将其切换为与你账号一致的国家/地区，再保持英文界面操作。
             </p>
           </StepCard>
@@ -569,7 +569,7 @@ export default function AppleIdGiftCardSubFailedTutorial({
                       onClick={onSwitchToVerifyFailed}
                       className="font-semibold text-sky-700 underline underline-offset-4 hover:text-sky-900"
                     >
-                      遇到登录验证失败？查看 2FA 解决教程 →
+                      遇到登录异常或账号被禁用？查看「Apple ID异常处理」教程 →
                     </button>
                   ) : null}
                 </div>

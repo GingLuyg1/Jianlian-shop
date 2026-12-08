@@ -1,0 +1,269 @@
+import type { Metadata } from "next";
+import { notFound, permanentRedirect } from "next/navigation";
+
+import { InitialProductProvider } from "@/components/products/InitialProductContext";
+import {
+  buildPageMetadata,
+  findCanonicalActiveReplacementProduct,
+  getSeoProduct,
+  listSeoCategories,
+  productBreadcrumbJsonLd,
+  productJsonLd,
+  type SeoCategory,
+  type SeoLocale,
+  type SeoProduct,
+  SITE_NAME,
+} from "@/lib/seo";
+import {
+  buildEnglishProductSeoDescription,
+  buildEnglishProductSeoTitle,
+  formatApproxUsdtHint,
+  translateSeoTextToEnglish,
+} from "@/lib/seo-i18n";
+import { formatCnyAsUsd } from "@/lib/i18n/storefront-currency";
+import { resolveStorefrontUsdtRate } from "@/lib/payments/storefront-usdt-rate";
+import { resolveLegacyProductSlugFallbackPath } from "@/lib/seo-redirects.mjs";
+import type { PublicCategory, PublicProductRow } from "@/lib/supabase/public-catalog";
+
+function pickPublicProductMetadata(raw: Record<string, unknown> | null | undefined): Record<string, unknown> | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const safe: Record<string, unknown> = {};
+  for (const key of [
+    "preorder",
+    "is_preorder",
+    "fulfillment_mode",
+    "delivery_mode",
+    "subcategory",
+    "badge",
+    "region",
+    "country",
+    "sales_boost",
+  ]) {
+    if (key in raw) safe[key] = raw[key];
+  }
+  return Object.keys(safe).length > 0 ? safe : null;
+}
+
+function toInitialPublicProduct(product: SeoProduct): PublicProductRow {
+  return {
+    id: product.id,
+    category_id: product.category_id,
+    name: product.name,
+    slug: product.slug,
+    short_description: product.short_description,
+    description: product.description,
+    image_url: product.image_url,
+    price: Number(product.price ?? 0),
+    original_price: product.original_price !== null ? Number(product.original_price) : null,
+    stock: Number(product.effective_stock ?? product.stock ?? 0),
+    has_skus: Boolean(product.has_skus),
+    delivery_type: String(product.delivery_type || "manual"),
+    status: product.status,
+    sort_order: 0,
+    metadata: pickPublicProductMetadata(product.metadata),
+    created_at: null,
+    updated_at: product.updated_at,
+  };
+}
+
+function toInitialPublicCategories(categories: SeoCategory[]): PublicCategory[] {
+  return categories.map((c) => ({
+    id: c.id,
+    parent_id: c.parent_id,
+    level: (c.level === 1 || c.level === 2 || c.level === 3 ? c.level : 1) as 1 | 2 | 3,
+    name: c.name,
+    slug: c.slug,
+    icon: null,
+    description: c.description,
+    sort_order: 0,
+    is_active: c.is_active,
+    updated_at: c.updated_at,
+  }));
+}
+
+export function isIndexableProduct(status: string) {
+  return status === "active" || status === "sold_out";
+}
+
+export function safeDecodeSegment(value: string) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+function resolveCategoryContext(product: SeoProduct, categories: SeoCategory[]) {
+  let categoryPath = "";
+  let primaryBreadcrumb: { name: string; path: string } | null = null;
+  if (product.category_id && categories.length > 0) {
+    const byId = new Map(categories.map((c) => [c.id, c]));
+    const chain: SeoCategory[] = [];
+    let cursor = byId.get(product.category_id) ?? null;
+    const seen = new Set<string>();
+    while (cursor && !seen.has(cursor.id)) {
+      seen.add(cursor.id);
+      chain.unshift(cursor);
+      cursor = cursor.parent_id ? byId.get(cursor.parent_id) ?? null : null;
+    }
+    if (chain.length > 0) {
+      categoryPath = chain.map((c) => c.name).join(" / ");
+      const rootSlug = chain[0].slug;
+      const rootPathMap: Record<string, string> = {
+        "digital-accounts": "/products/digital-accounts",
+        "ai-membership": "/products/ai-membership",
+        "gift-cards": "/products/gift-cards",
+        "sim-cards": "/products/sim-cards",
+        "account-recharge": "/products/account-recharge",
+      };
+      if (rootSlug && rootPathMap[rootSlug]) {
+        primaryBreadcrumb = { name: chain[0].name, path: rootPathMap[rootSlug] };
+      }
+    }
+  }
+  return { categoryPath, primaryBreadcrumb };
+}
+
+export async function generateLocalizedProductMetadata(
+  rawId: string,
+  locale: SeoLocale
+): Promise<Metadata> {
+  const decodedId = safeDecodeSegment(rawId);
+  const [product, categories, rateInfo] = await Promise.all([
+    getSeoProduct(decodedId).catch(() => null),
+    listSeoCategories().catch(() => []),
+    resolveStorefrontUsdtRate().catch(() => null),
+  ]);
+  const usdtRate = rateInfo?.rate ?? null;
+  const prefix = locale === "en" ? "/en" : "";
+
+  if (!product || !isIndexableProduct(product.status)) {
+    return buildPageMetadata({
+      title: locale === "en" ? "Product Unavailable" : "商品不存在",
+      description: locale === "en" ? "This product is unavailable or retired." : "商品不存在或已下架。",
+      path: `${prefix}/products/${encodeURIComponent(decodedId)}`,
+      locale,
+      noIndex: true,
+    });
+  }
+
+  const canonicalSlug = product.slug || product.id;
+  const zhPath = `/products/${encodeURIComponent(canonicalSlug)}`;
+  const enPath = `/en/products/${encodeURIComponent(canonicalSlug)}`;
+  const { categoryPath } = resolveCategoryContext(product, categories);
+  const isSoldOut = product.status === "sold_out";
+
+  if (locale === "en") {
+    return buildPageMetadata({
+      title: buildEnglishProductSeoTitle(product.name, isSoldOut),
+      description: buildEnglishProductSeoDescription({
+        name: product.name,
+        shortDescription: product.short_description,
+        description: product.description,
+        categoryPath,
+        price: product.price,
+        deliveryType: product.delivery_type,
+        usdtRate,
+      }),
+      path: enPath,
+      image: product.image_url,
+      locale: "en",
+      alternatePaths: { zhPath, enPath },
+      noIndex: false,
+    });
+  }
+
+  const usdHint = formatApproxUsdtHint(product.price, usdtRate);
+  const title = `${product.name}${isSoldOut ? "（已售罄）" : ""}`;
+  const rawDesc =
+    product.short_description ||
+    product.description ||
+    `${product.name} | ${SITE_NAME} 数字商品服务`;
+  const enrichedDesc = `${rawDesc}${categoryPath ? ` · ${categoryPath}` : ""} · 售价 ¥${Number(product.price ?? 0).toFixed(2)}${usdHint ? ` (${usdHint})` : ""} · 支持支付宝/微信/USDT 自动发货`;
+
+  return buildPageMetadata({
+    title,
+    description: enrichedDesc,
+    path: zhPath,
+    image: product.image_url,
+    locale: "zh-CN",
+    alternatePaths: { zhPath, enPath },
+    noIndex: false,
+  });
+}
+
+export async function ProductSeoLayoutShell(props: {
+  rawId: string;
+  locale: SeoLocale;
+  children: React.ReactNode;
+}) {
+  const { rawId, locale, children } = props;
+  const decodedId = safeDecodeSegment(rawId);
+  const prefix = locale === "en" ? "/en" : "";
+
+  const [product, categories, rateInfo] = await Promise.all([
+    getSeoProduct(decodedId).catch(() => null),
+    listSeoCategories().catch(() => []),
+    resolveStorefrontUsdtRate().catch(() => null),
+  ]);
+  const usdtRate = rateInfo?.rate ?? null;
+
+  // 1. Consolidate inactive/retired product URLs onto live replacement product (308)
+  //    to eliminate GSC "Duplicate, Google chose different canonical than user" conflicts.
+  if (!product || !isIndexableProduct(product.status)) {
+    const replacement = await findCanonicalActiveReplacementProduct(product, decodedId).catch(() => null);
+    if (replacement?.slug && replacement.slug !== decodedId) {
+      permanentRedirect(`${prefix}/products/${encodeURIComponent(replacement.slug)}`);
+    }
+    const legacyFallback = resolveLegacyProductSlugFallbackPath(decodedId, locale);
+    if (legacyFallback) {
+      permanentRedirect(legacyFallback);
+    }
+    notFound();
+  }
+
+  // 2. Consolidate UUID URLs onto canonical slug URL (308)
+  if (product.slug && decodedId !== product.slug && decodedId.toLowerCase() === product.id.toLowerCase()) {
+    permanentRedirect(`${prefix}/products/${encodeURIComponent(product.slug)}`);
+  }
+
+  const { categoryPath, primaryBreadcrumb } = resolveCategoryContext(product, categories);
+  const initialProduct = toInitialPublicProduct(product);
+  const initialCategories = toInitialPublicCategories(categories);
+  const usdHint = formatApproxUsdtHint(product.price, usdtRate);
+  const usdDisplay = usdtRate ? formatCnyAsUsd(Number(product.price ?? 0), usdtRate, { unit: "usd" }) : usdHint;
+  const displayName = locale === "en" ? translateSeoTextToEnglish(product.name) || product.name : product.name;
+  const displayCategory =
+    locale === "en" && categoryPath ? translateSeoTextToEnglish(categoryPath) : categoryPath;
+  const displayDesc =
+    locale === "en"
+      ? translateSeoTextToEnglish(product.description || product.short_description || "")
+      : (product.description || product.short_description || "");
+  const stockCount = Number(product.effective_stock ?? product.stock ?? 0);
+
+  return (
+    <InitialProductProvider product={initialProduct} categories={initialCategories}>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify([
+            productJsonLd(product, categoryPath, locale, usdtRate),
+            productBreadcrumbJsonLd(product, primaryBreadcrumb, locale),
+          ]).replace(/</g, "\\u003c"),
+        }}
+      />
+      {/* Server-rendered semantic product summary ensures search crawlers immediately receive
+          unique, non-thin localized content before client hydration without altering visual UI. */}
+      <article className="sr-only" lang={locale} aria-label={displayName}>
+        <h1>{displayName}</h1>
+        <p>
+          {locale === "en"
+            ? `Catalog SKU: ${product.slug || product.id}. Category: ${displayCategory || "Digital Goods"}. Price: ${usdDisplay || `$${Number(product.price ?? 0).toFixed(2)}`} (USDT). Stock: ${stockCount > 0 ? `${stockCount} available` : "Currently out of stock"}. Payment methods: USDT (BEP20 / TRC20), Alipay, WeChat Pay. Instant automated fulfillment on Jianlian Shop.`
+            : `商品编号：${product.slug || product.id}。所属类目：${displayCategory || "数字商品服务"}。售价：¥${Number(product.price ?? 0).toFixed(2)}${usdHint ? `（约合 ${usdHint}，仅供参考）` : ""}。库存状态：${stockCount > 0 ? `现货 ${stockCount} 件` : "暂缺货"}。支付方式：支持支付宝、微信支付、USDT（BEP20 / TRC20）自动发货与自助查单。`}
+        </p>
+        {displayDesc ? <p>{displayDesc.slice(0, 1200)}</p> : null}
+      </article>
+      {children}
+    </InitialProductProvider>
+  );
+}
