@@ -431,4 +431,9 @@ Didi、Xingxuan、KuajingZY、SNPay、Bitrefill 均可能依赖 API base、回�
 - 最新 HEAD `5cf8e0e8bfdc0b504b5a72ca33f2903aa6c50978`；补齐支付创建/充值路由在 Node 20 隔离 harness 中直接加载 customer-trust service 的离线桩。
 - 上一轮隔离失败为 `UNMOCKED_IMPORT:@/lib/risk/customer-trust-service`，不是支付运行时回归；已最小修复并重新推送，生产与数据库仍未改动。
 
+### 2026-12-08 · PR176 reconciliation matrix 依赖桩补齐
+
+- 最新 HEAD `6f2cc344fef6d047d0f980bc669c32fbfa5f3dba`；补齐 SNPay reconciliation DB matrix 的 email delivery 与 customer-trust 离线桩。
+- 上一轮 paid-before-expiry 隔离失败同样是 `UNMOCKED_IMPORT` 装载问题；已最小修复并重新推送，未修改支付逻辑、Migration 或 Production。
+
 
