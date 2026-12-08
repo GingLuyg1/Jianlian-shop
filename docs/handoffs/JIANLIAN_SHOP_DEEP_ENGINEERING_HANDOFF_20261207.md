@@ -416,4 +416,9 @@ Didi、Xingxuan、KuajingZY、SNPay、Bitrefill 均可能依赖 API base、回�
 - 相关安全/风险定向测试 10/10 PASS，`git diff --check` PASS；已推送 GitHub，等待 required checks。
 - 上一轮 Bitrefill PG 失败为既有 `BITREFILL_PIN_ORDER_BASELINE_DRIFT`，不修改迁移 hash、不放宽基线、不触碰 Production。
 
+### 2026-12-08 · PR176 Bitrefill fixture 路由桩补齐
+
+- 最新 HEAD `911c76a351160a48b7e6a550746f2cefc67b8f9c`；Bitrefill 离线 delivery fixture 已替换新注册 fivemail fulfillment，避免 data URL 解析真实相对 import。
+- 本地装载 smoke PASS；已推送 GitHub，等待 required checks。Bitrefill PG baseline drift 继续 fail-closed，不改 migration/hash。
+
 
