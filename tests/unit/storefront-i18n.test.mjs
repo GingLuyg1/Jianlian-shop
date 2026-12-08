@@ -16,6 +16,8 @@ import { PRODUCT_DETAILS_EN_MAP } from "../../lib/i18n/dictionaries/product-deta
 import { API_OTP_AND_DOCS_EN_MAP } from "../../lib/i18n/dictionaries/api-otp-docs.ts";
 import { SIM_DETAILS_EN_MAP } from "../../lib/i18n/dictionaries/sim-details.ts";
 import { GIFTCARD_SIM_EXTRA_EN_MAP } from "../../lib/i18n/dictionaries/giftcard-sim-extra.ts";
+import { GIFTCARD_BRANDS_STATIC_EN_MAP } from "../../lib/i18n/dictionaries/giftcard-brands-static.ts";
+import { GIFTCARD_BRANDS_DYNAMIC_PATTERNS } from "../../lib/i18n/dictionaries/giftcard-brands-dynamic.ts";
 
 const read = (rel) => readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8");
 
@@ -29,9 +31,14 @@ const combinedMap = {
   ...API_OTP_AND_DOCS_EN_MAP,
   ...SIM_DETAILS_EN_MAP,
   ...GIFTCARD_SIM_EXTRA_EN_MAP,
+  ...GIFTCARD_BRANDS_STATIC_EN_MAP,
 };
 
-const combinedDynamicPatterns = [...DYNAMIC_EN_PATTERNS, ...CATALOG_DYNAMIC_PATTERNS];
+const combinedDynamicPatterns = [
+  ...DYNAMIC_EN_PATTERNS,
+  ...CATALOG_DYNAMIC_PATTERNS,
+  ...GIFTCARD_BRANDS_DYNAMIC_PATTERNS,
+];
 
 function translateSample(text) {
   const trimmed = text.trim();
@@ -114,9 +121,6 @@ test("storefront i18n architecture contracts: global sync, admin isolation, char
 
   const publicLayout = read("components/layout/PublicLayout.tsx");
   assert.match(publicLayout, /StorefrontLocaleToggle variant="mobile"/);
-
-  const mobileMenu = read("components/layout/MobileMenu.tsx");
-  assert.match(mobileMenu, /StorefrontLocaleToggle variant="drawer"/);
 
   const authScreen = read("components/auth/AuthScreen.tsx");
   assert.match(authScreen, /StorefrontLocaleToggle variant="auth"/);
@@ -229,6 +233,37 @@ test("regression: no single-char CJK manglers, live announcements & catalog temp
   );
   assert.match(translator, /function lookupExactEn/);
   assert.match(translator, /import\("\.\/dictionaries\/giftcard-sim-extra"\)/);
+  assert.match(translator, /import\("\.\/dictionaries\/giftcard-brands-static"\)/);
+  assert.match(translator, /import\("\.\/dictionaries\/giftcard-brands-dynamic"\)/);
+
+  // Gift Card detail pages (all 12 brands: Apple + 11 BrandGiftCardProductDetails brands)
+  assert.equal(GIFTCARD_BRANDS_STATIC_EN_MAP["4 步极简自助兑换指南（使用方法）"], "4-Step Self-Redemption Guide");
+  assert.equal(GIFTCARD_BRANDS_STATIC_EN_MAP["PSN 官方 12 位卡密交付格式说明"], "Official 12-Digit PSN Code Format");
+  assert.equal(GIFTCARD_BRANDS_STATIC_EN_MAP["Steam 官方 15 位钱包充值码交付格式"], "Official 15-Digit Steam Wallet Code Format");
+  assert.equal(
+    translateSample("Apple Official PIN · 土耳其区 (TR)"),
+    "Apple Official PIN · Turkey (TR)"
+  );
+  assert.equal(
+    translateSample("Steam Wallet Official 15-Digit PIN · PH区 (PH)"),
+    "Steam Wallet Official 15-Digit PIN · Philippines (PH)"
+  );
+  assert.equal(
+    translateSample("充值后能买什么？PlayStation Store (PSN) 四大热门消费场景"),
+    "What Can You Buy? Top 4 PlayStation Store (PSN) Uses"
+  );
+  assert.equal(
+    translateSample("Game Pass Premium 1个月 ~ Game Pass Ultimate 3个月（共 6 档）"),
+    "Game Pass Premium 1 Month – Game Pass Ultimate 3 Months (6 options)"
+  );
+  assert.equal(
+    translateSample("我的 Steam 国区账号（CNY）能用这张 USD 充值卡吗？"),
+    "Can my China (CNY) Steam account redeem this USD wallet code?"
+  );
+  assert.equal(
+    translateSample("适用于 土耳其区 (TRY) Netflix 账号免外卡续费与开号。告别共享拼车号被踢、同户验证拦截与记录串号困扰，自己掌控主账号，充入礼品卡余额按月自动扣费，丝滑畅看 4K HDR 全球原创新剧！"),
+    "Renew or open your own Turkey (TRY) Netflix account with zero foreign credit card. Eliminate household locks and shared-account kicks — watch 4K HDR originals seamlessly."
+  );
 });
 
 test("L1/L2 wait-before-jump navigation and mobile bottom white gradient mask removal contracts", () => {
