@@ -410,4 +410,10 @@ Didi、Xingxuan、KuajingZY、SNPay、Bitrefill 均可能依赖 API base、回�
 - 本地最终：`npm test` 1776/1776 PASS；SEO + red-team 定向 11/11 PASS；typecheck PASS；build PASS（仅既有非阻塞 warning）。
 - 未修改 Production DB、Migration、env、PM2、支付渠道、采购 gate、订单、付款或 supplier POST；等待 GitHub required checks。
 
+### 2026-12-08 · PR176 CI 隔离桩补齐
+
+- 最新 HEAD `f47024a22aaef47c8597a3509bbdcdb953da180c`；补齐 customer-trust、fivemail 和 Bitrefill fulfillment 的离线测试桩，避免新 provider 注册后 CI `UNMOCKED_IMPORT`。
+- 相关安全/风险定向测试 10/10 PASS，`git diff --check` PASS；已推送 GitHub，等待 required checks。
+- 上一轮 Bitrefill PG 失败为既有 `BITREFILL_PIN_ORDER_BASELINE_DRIFT`，不修改迁移 hash、不放宽基线、不触碰 Production。
+
 
