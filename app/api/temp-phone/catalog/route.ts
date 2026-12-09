@@ -45,7 +45,7 @@ async function resolveUsdtCnyRate(): Promise<number> {
 }
 
 /**
- * 临时号码（5SIM）公开实时目录与报价接口
+ * 全球接码（5SIM）公开实时目录与报价接口
  * - 查询参数：?product=telegram（默认 telegram）&country=（可选过滤）&inStockOnly=true
  * - 返回热门应用列表 + 所选应用下所有国家/运营商的实时库存、历史接码成功率、站内 CNY 零售价（不暴露上游成本价与凭证）
  */
@@ -128,7 +128,7 @@ export async function GET(request: Request) {
     console.error("[TempPhone Catalog] failed", err instanceof Error ? err.message : String(err));
     return NextResponse.json(
       {
-        error: "临时号码实时目录读取失败，请稍后重试",
+        error: "全球接码实时目录读取失败，请稍后重试",
         configured,
         autoPurchaseReady,
         popularProducts: FIVESIM_POPULAR_PRODUCTS,

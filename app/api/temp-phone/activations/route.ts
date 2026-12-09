@@ -62,7 +62,7 @@ export async function GET(request: Request) {
     if (isTempPhoneSchemaMissing(error)) {
       return NextResponse.json({ activations: [], total: 0, schemaReady: false });
     }
-    return NextResponse.json({ error: "临时号码记录读取失败" }, { status: 500 });
+    return NextResponse.json({ error: "全球接码记录读取失败" }, { status: 500 });
   }
 
   const activations = (Array.isArray(data) ? data : [])

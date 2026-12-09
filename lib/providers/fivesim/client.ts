@@ -49,7 +49,7 @@ function mapTextError(rawText: string, httpStatus: number): FivesimError {
     return new FivesimError("FIVESIM_NO_FREE_PHONES", "当前国家/运营商暂时无可用号码，请更换其他运营商或国家", 409);
   }
   if (lower.includes("not enough user balance")) {
-    return new FivesimError("FIVESIM_INSUFFICIENT_BALANCE", "临时号码上游余额不足，已暂停出号，请稍后重试或联系客服", 503);
+    return new FivesimError("FIVESIM_INSUFFICIENT_BALANCE", "全球接码上游余额不足，已暂停出号，请稍后重试或联系客服", 503);
   }
   if (lower.includes("not enough rating")) {
     return new FivesimError("FIVESIM_RATING_RESTRICTED", "当前通道受限，请更换其他国家或运营商", 503);
@@ -64,7 +64,7 @@ function mapTextError(rawText: string, httpStatus: number): FivesimError {
     return new FivesimError("FIVESIM_BAD_PRODUCT", "所选接码应用暂不支持", 400);
   }
   if (lower.includes("order not found")) {
-    return new FivesimError("FIVESIM_ORDER_NOT_FOUND", "未找到对应的临时号码激活记录", 404);
+    return new FivesimError("FIVESIM_ORDER_NOT_FOUND", "未找到对应的全球接码激活记录", 404);
   }
   if (lower.includes("order has sms")) {
     return new FivesimError("FIVESIM_ORDER_HAS_SMS", "该号码已收到短信验证码，无法取消退款", 409);
@@ -73,14 +73,14 @@ function mapTextError(rawText: string, httpStatus: number): FivesimError {
     return new FivesimError("FIVESIM_ORDER_EXPIRED", "该号码已过期", 409);
   }
   if (httpStatus === 401 || httpStatus === 403) {
-    return new FivesimError("FIVESIM_AUTH_FAILED", "临时号码通道认证失败，请联系管理员检查配置", 502);
+    return new FivesimError("FIVESIM_AUTH_FAILED", "全球接码通道认证失败，请联系管理员检查配置", 502);
   }
   if (httpStatus === 429) {
     return new FivesimError("FIVESIM_RATE_LIMITED", "请求过于频繁，请稍后再试", 429);
   }
   return new FivesimError(
     "FIVESIM_UPSTREAM_ERROR",
-    "临时号码通道暂时繁忙，请稍后重试",
+    "全球接码通道暂时繁忙，请稍后重试",
     httpStatus >= 500 ? 503 : 502
   );
 }
@@ -100,7 +100,7 @@ async function requestFivesim<T>(
   if (needsAuth) {
     const apiKey = getFivesimApiKey();
     if (!apiKey) {
-      throw new FivesimError("FIVESIM_NOT_CONFIGURED", "临时号码通道尚未配置上游凭证", 503);
+      throw new FivesimError("FIVESIM_NOT_CONFIGURED", "全球接码通道尚未配置上游凭证", 503);
     }
     headers.Authorization = `Bearer ${apiKey}`;
   }
@@ -118,18 +118,18 @@ async function requestFivesim<T>(
       signal: controller.signal,
     });
     if (response.status >= 300 && response.status < 400) {
-      throw new FivesimError("FIVESIM_REDIRECT_REJECTED", "临时号码通道返回异常重定向", 502);
+      throw new FivesimError("FIVESIM_REDIRECT_REJECTED", "全球接码通道返回异常重定向", 502);
     }
     const text = await response.text();
     if (text.length > 12_000_000) {
-      throw new FivesimError("FIVESIM_RESPONSE_TOO_LARGE", "临时号码通道响应过大", 502);
+      throw new FivesimError("FIVESIM_RESPONSE_TOO_LARGE", "全球接码通道响应过大", 502);
     }
     if (!response.ok) {
       throw mapTextError(text, response.status);
     }
     const trimmed = text.trim();
     if (!trimmed) {
-      throw new FivesimError("FIVESIM_EMPTY_RESPONSE", "临时号码通道返回空内容", 502);
+      throw new FivesimError("FIVESIM_EMPTY_RESPONSE", "全球接码通道返回空内容", 502);
     }
     try {
       return JSON.parse(trimmed) as T;
@@ -140,9 +140,9 @@ async function requestFivesim<T>(
   } catch (err) {
     if (err instanceof FivesimError) throw err;
     if ((err as { name?: string })?.name === "AbortError") {
-      throw new FivesimError("FIVESIM_TIMEOUT", "临时号码通道请求超时，请稍后重试", 504);
+      throw new FivesimError("FIVESIM_TIMEOUT", "全球接码通道请求超时，请稍后重试", 504);
     }
-    throw new FivesimError("FIVESIM_NETWORK_ERROR", "临时号码通道网络连接失败", 503);
+    throw new FivesimError("FIVESIM_NETWORK_ERROR", "全球接码通道网络连接失败", 503);
   } finally {
     clearTimeout(timer);
   }
@@ -434,7 +434,7 @@ export async function buyFivesimActivation(input: {
 export async function checkFivesimOrder(upstreamOrderId: string | number): Promise<FivesimOrderSnapshot> {
   const cleanId = String(upstreamOrderId ?? "").trim();
   if (!/^\d{1,24}$/.test(cleanId)) {
-    throw new FivesimError("FIVESIM_INVALID_ORDER_ID", "无效的临时号码激活单号", 400);
+    throw new FivesimError("FIVESIM_INVALID_ORDER_ID", "无效的全球接码激活单号", 400);
   }
   const data = await requestFivesim<Record<string, unknown>>(`/user/check/${cleanId}`, {
     auth: true,
@@ -446,7 +446,7 @@ export async function checkFivesimOrder(upstreamOrderId: string | number): Promi
 export async function cancelFivesimOrder(upstreamOrderId: string | number): Promise<FivesimOrderSnapshot> {
   const cleanId = String(upstreamOrderId ?? "").trim();
   if (!/^\d{1,24}$/.test(cleanId)) {
-    throw new FivesimError("FIVESIM_INVALID_ORDER_ID", "无效的临时号码激活单号", 400);
+    throw new FivesimError("FIVESIM_INVALID_ORDER_ID", "无效的全球接码激活单号", 400);
   }
   const data = await requestFivesim<Record<string, unknown>>(`/user/cancel/${cleanId}`, {
     auth: true,
@@ -458,7 +458,7 @@ export async function cancelFivesimOrder(upstreamOrderId: string | number): Prom
 export async function finishFivesimOrder(upstreamOrderId: string | number): Promise<FivesimOrderSnapshot> {
   const cleanId = String(upstreamOrderId ?? "").trim();
   if (!/^\d{1,24}$/.test(cleanId)) {
-    throw new FivesimError("FIVESIM_INVALID_ORDER_ID", "无效的临时号码激活单号", 400);
+    throw new FivesimError("FIVESIM_INVALID_ORDER_ID", "无效的全球接码激活单号", 400);
   }
   const data = await requestFivesim<Record<string, unknown>>(`/user/finish/${cleanId}`, {
     auth: true,
@@ -470,7 +470,7 @@ export async function finishFivesimOrder(upstreamOrderId: string | number): Prom
 export async function banFivesimOrder(upstreamOrderId: string | number): Promise<FivesimOrderSnapshot> {
   const cleanId = String(upstreamOrderId ?? "").trim();
   if (!/^\d{1,24}$/.test(cleanId)) {
-    throw new FivesimError("FIVESIM_INVALID_ORDER_ID", "无效的临时号码激活单号", 400);
+    throw new FivesimError("FIVESIM_INVALID_ORDER_ID", "无效的全球接码激活单号", 400);
   }
   const data = await requestFivesim<Record<string, unknown>>(`/user/ban/${cleanId}`, {
     auth: true,

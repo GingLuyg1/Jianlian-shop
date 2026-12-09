@@ -110,7 +110,7 @@ async function resolveUsdtCnyRate(): Promise<number> {
 }
 
 /**
- * 「临时号码」下单接口（5SIM）
+ * 「全球接码」下单接口（5SIM）
  * - 支持余额 + 支付宝 + 微信支付 + USDT (BEP20 / TRC20)
  * - 服务端实时查询 5SIM 库存与成本并按统一规则计算 CNY 售价（严禁信任前端传入金额）
  * - 余额支付成功即秒取号返回；在线支付跳转收银台，支付成功后由统一供应商履约路由自动取号
@@ -129,7 +129,7 @@ export async function POST(request: Request) {
     } = await supabase.auth.getUser();
 
     if (userError || !user) {
-      return NextResponse.json({ error: "请先登录后再购买临时号码" }, { status: 401 });
+      return NextResponse.json({ error: "请先登录后再购买全球接码" }, { status: 401 });
     }
 
     const isWhitelistedAdmin = await isActiveRiskWhitelistedAdmin(supabase, user.id);
@@ -154,7 +154,7 @@ export async function POST(request: Request) {
 
     if (!isFivesimAutoPurchaseEnabled()) {
       return NextResponse.json(
-        { error: "临时号码通道尚未启用，请稍后再试或联系客服", code: "FIVESIM_NOT_ENABLED" },
+        { error: "全球接码通道尚未启用，请稍后再试或联系客服", code: "FIVESIM_NOT_ENABLED" },
         { status: 503 }
       );
     }
@@ -169,7 +169,7 @@ export async function POST(request: Request) {
       .limit(1);
     if (schemaCheckErr) {
       return NextResponse.json(
-        { error: "临时号码数据库表尚未就绪，请联系管理员初始化后再下单", code: "TEMP_PHONE_SCHEMA_UNAVAILABLE" },
+        { error: "全球接码数据库表尚未就绪，请联系管理员初始化后再下单", code: "TEMP_PHONE_SCHEMA_UNAVAILABLE" },
         { status: 503 }
       );
     }
@@ -215,7 +215,7 @@ export async function POST(request: Request) {
 
     if (isGuestAuthUser(user)) {
       return NextResponse.json(
-        { error: "临时号码未收到短信时将自动全额退回站内余额，请先登录正式账号后再下单", code: "TEMP_PHONE_LOGIN_REQUIRED" },
+        { error: "全球接码未收到短信时将自动全额退回站内余额，请先登录正式账号后再下单", code: "TEMP_PHONE_LOGIN_REQUIRED" },
         { status: 403 }
       );
     }
@@ -281,14 +281,14 @@ export async function POST(request: Request) {
 
     if (!matchedQuote || matchedQuote.count <= 0) {
       return NextResponse.json(
-        { error: "当前所选国家/运营商暂无可用临时号码，请更换其他运营商或国家", code: "FIVESIM_NO_FREE_PHONES" },
+        { error: "当前所选国家/运营商暂无可用全球接码，请更换其他运营商或国家", code: "FIVESIM_NO_FREE_PHONES" },
         { status: 409 }
       );
     }
 
     if (upstreamBalance !== null && upstreamBalance + 1e-6 < matchedQuote.cost) {
       return NextResponse.json(
-        { error: "临时号码上游额度暂时不足，请联系客服或稍后重试", code: "FIVESIM_INSUFFICIENT_BALANCE" },
+        { error: "全球接码上游额度暂时不足，请联系客服或稍后重试", code: "FIVESIM_INSUFFICIENT_BALANCE" },
         { status: 503 }
       );
     }
@@ -387,9 +387,9 @@ export async function POST(request: Request) {
       const { data: createdParent, error: parentErr } = await service
         .from("products")
         .insert({
-          name: "临时号码接码服务",
+          name: "全球接码服务",
           slug: TEMP_PHONE_PARENT_SLUG,
-          short_description: "全球 150+ 国家/地区实时临时号码接码，未收到短信取消或超时自动全额退回站内余额",
+          short_description: "全球 150+ 国家/地区实时全球接码，未收到短信取消或超时自动全额退回站内余额",
           price: 1.0,
           stock: 9999,
           status: "active",
@@ -406,7 +406,7 @@ export async function POST(request: Request) {
         .select("id")
         .single();
       if (parentErr || !createdParent?.id) {
-        return NextResponse.json({ error: "初始化临时号码商品档案失败" }, { status: 500 });
+        return NextResponse.json({ error: "初始化全球接码商品档案失败" }, { status: 500 });
       }
       parentProduct = createdParent;
     }
@@ -432,7 +432,7 @@ export async function POST(request: Request) {
           total_amount: totalAmountCny,
           currency: "CNY",
           customer_email: customerEmail,
-          customer_note: `临时号码：${countryLabel} · ${productLabel} (${resolvedOperator})`,
+          customer_note: `全球接码：${countryLabel} · ${productLabel} (${resolvedOperator})`,
           delivery_type: "automatic",
           fulfillment_status: "pending",
           client_request_id: clientRequestId,
@@ -441,13 +441,13 @@ export async function POST(request: Request) {
         .single();
 
       if (insertOrderErr || !insertedOrder?.id) {
-        return NextResponse.json({ error: "临时号码订单创建失败，请重试" }, { status: 500 });
+        return NextResponse.json({ error: "全球接码订单创建失败，请重试" }, { status: 500 });
       }
 
       orderId = String(insertedOrder.id);
       orderNo = String(insertedOrder.order_no);
 
-      const displayName = `${countryLabel} · ${productLabel} 临时号码`;
+      const displayName = `${countryLabel} · ${productLabel} 全球接码`;
       const { error: itemInsertErr } = await service.from("order_items").insert({
         order_id: orderId,
         product_id: parentProductId,
@@ -457,7 +457,7 @@ export async function POST(request: Request) {
         product_name: displayName,
         product_slug: TEMP_PHONE_PARENT_SLUG,
         product_image_url: null,
-        category_name: "临时号码",
+        category_name: "全球接码",
         unit_price: totalAmountCny,
         quantity: 1,
         line_total: totalAmountCny,
@@ -471,7 +471,7 @@ export async function POST(request: Request) {
           slug: TEMP_PHONE_PARENT_SLUG,
           price: totalAmountCny,
           currency: "CNY",
-          category_name: "临时号码",
+          category_name: "全球接码",
           delivery_type: "automatic",
           supplier_binding: {
             supplier: "fivesim",
@@ -627,7 +627,7 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error("[TempPhone Checkout] unexpected error", error);
     return NextResponse.json(
-      { error: getOrderErrorMessage(error, "临时号码下单失败，请稍后重试") },
+      { error: getOrderErrorMessage(error, "全球接码下单失败，请稍后重试") },
       { status: 500 }
     );
   }

@@ -59,7 +59,7 @@ export async function POST(
     .maybeSingle();
 
   if (error || !row) {
-    return NextResponse.json({ error: "未找到该临时号码记录" }, { status: 404 });
+    return NextResponse.json({ error: "未找到该全球接码记录" }, { status: 404 });
   }
 
   const activation = row as TempPhoneActivationRow;
@@ -150,8 +150,8 @@ export async function POST(
     const current = (updatedRow as TempPhoneActivationRow | null) ?? activation;
     const label = `${current.country_label || current.country} · ${current.product_label || current.product_code}`;
     const refundRes = await refundTempPhoneActivationIfEligible(service, current, {
-      reason: `用户取消未收码临时号码（${current.phone}），自动全额退回站内余额`,
-      userVisibleNote: `您已取消未收到短信的临时号码（${label}，${current.phone}），实付金额 ¥${Number(current.sell_price_cny).toFixed(2)} 已全额退回您的站内余额`,
+      reason: `用户取消未收码全球接码（${current.phone}），自动全额退回站内余额`,
+      userVisibleNote: `您已取消未收到短信的全球接码（${label}，${current.phone}），实付金额 ¥${Number(current.sell_price_cny).toFixed(2)} 已全额退回您的站内余额`,
     });
 
     const { data: finalRow } = await service
@@ -173,6 +173,6 @@ export async function POST(
     if (err instanceof FivesimError) {
       return NextResponse.json({ error: err.message, code: err.code }, { status: err.status });
     }
-    return NextResponse.json({ error: "取消临时号码失败，请稍后重试" }, { status: 502 });
+    return NextResponse.json({ error: "取消全球接码失败，请稍后重试" }, { status: 502 });
   }
 }

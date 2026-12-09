@@ -134,7 +134,7 @@ function parseClaim(value: unknown): SupplierClaim {
 }
 
 /**
- * 未收到短信的临时号码取消或超时后，幂等原子全额退回客户站内余额。
+ * 未收到短信的全球接码取消或超时后，幂等原子全额退回客户站内余额。
  * - 先在 temp_phone_activations 上检查无短信且未退款，乐观锁抢占后再调用 `autoRefundOrderToBalance`（DB 幂等）。
  */
 export async function refundTempPhoneActivationIfEligible(
@@ -252,8 +252,8 @@ export async function syncTempPhoneActivationWithUpstream(
   ) {
     const label = `${current.country_label || current.country} · ${current.product_label || current.product_code}`;
     const refundRes = await refundTempPhoneActivationIfEligible(service, current, {
-      reason: `临时号码未收到短信（${current.upstream_status}），自动全额退回客户站内余额`,
-      userVisibleNote: `临时号码（${label}，${current.phone}）在有效期内未收到验证码，实付金额 ¥${Number(current.sell_price_cny).toFixed(2)} 已自动全额退回您的站内余额`,
+      reason: `全球接码未收到短信（${current.upstream_status}），自动全额退回客户站内余额`,
+      userVisibleNote: `全球接码（${label}，${current.phone}）在有效期内未收到验证码，实付金额 ¥${Number(current.sell_price_cny).toFixed(2)} 已自动全额退回您的站内余额`,
     });
     if (refundRes.refunded) {
       autoRefunded = !refundRes.alreadyRefunded;
@@ -421,7 +421,7 @@ export async function fulfillFivesimOrderWithSupabase(
         });
         throw new FivesimError(
           "TEMP_PHONE_SCHEMA_UNAVAILABLE",
-          "临时号码记录表暂不可用，已中止向上游取号以防扣费丢单",
+          "全球接码记录表暂不可用，已中止向上游取号以防扣费丢单",
           503
         );
       }
@@ -481,7 +481,7 @@ export async function fulfillFivesimOrderWithSupabase(
         retryable: false,
         code: null,
         orderCode: `fivesim_${upstreamOrderId}`,
-        deliveredContent: `临时号码：${phone}\n应用：${productLabel}（${countryLabel} / ${operator}）\n请前往「临时号码」工作台实时接收短信验证码；未收到短信可取消自动全额退回站内余额。`,
+        deliveredContent: `全球接码：${phone}\n应用：${productLabel}（${countryLabel} / ${operator}）\n请前往「全球接码」工作台实时接收短信验证码；未收到短信可取消自动全额退回站内余额。`,
         supplierTotalPrice: unitCostCny,
         supplierUnitPrice: unitCostCny,
       });
@@ -525,15 +525,15 @@ export async function fulfillFivesimOrderWithSupabase(
           orderId,
           amount: sellPriceCny,
           requestId: `TEMP-PHONE-OOS-RF:${orderId}`,
-          reason: `临时号码（${countryLabel} · ${productLabel}）取号失败（${code}），自动全额退回客户站内余额`,
-          userVisibleNote: `临时号码（${countryLabel} · ${productLabel}）当前通道暂无可用号码，实付金额 ¥${sellPriceCny.toFixed(2)} 已自动全额退回您的站内余额，请更换其他国家/运营商重试`,
+          reason: `全球接码（${countryLabel} · ${productLabel}）取号失败（${code}），自动全额退回客户站内余额`,
+          userVisibleNote: `全球接码（${countryLabel} · ${productLabel}）当前通道暂无可用号码，实付金额 ¥${sellPriceCny.toFixed(2)} 已自动全额退回您的站内余额，请更换其他国家/运营商重试`,
         });
       }
 
       if (isSupplierInsufficientBalanceError(error) || code === "FIVESIM_INSUFFICIENT_BALANCE") {
         void notifySupplierInsufficientBalance({
           supplierCode: "fivesim",
-          supplierName: "5SIM 临时号码",
+          supplierName: "5SIM 全球接码",
           orderId,
           orderItemId,
           productId: `${country}:${operator}:${productCode}`,

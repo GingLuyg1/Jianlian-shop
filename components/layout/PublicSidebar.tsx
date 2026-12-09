@@ -140,7 +140,7 @@ export default function PublicSidebar({ onSupportOpen, mobileNavigationUntilLg =
   );
   const firstDynamicIdx = resourceCenterItems.findIndex((item) => item.href.startsWith("/products/category/"));
   const apiOtpNavItem = { label: "API 接码", href: "/api-otp", icon: Zap };
-  const tempPhoneNavItem = { label: "临时号码", href: "/temp-phone", icon: Smartphone };
+  const tempPhoneNavItem = { label: "全球接码", href: "/temp-phone", icon: Smartphone };
   const resourceItemsWithApiOtp =
     firstDynamicIdx >= 0
       ? [

@@ -12,7 +12,7 @@ function TempPhonePageInner() {
   const { isMobile } = useMobileStorefront();
 
   useEffect(() => {
-    setRouteDocumentTitle("临时号码 | Jianlian Shop");
+    setRouteDocumentTitle("全球接码 | Jianlian Shop");
   }, []);
 
   return (
@@ -29,7 +29,7 @@ function TempPhonePageInner() {
           isMobile && "!h-auto !min-h-0 !overflow-visible"
         )}
       >
-        <Suspense fallback={<div className="p-6 text-center text-sm text-slate-500">正在加载临时号码工作台...</div>}>
+        <Suspense fallback={<div className="p-6 text-center text-sm text-slate-500">正在加载全球接码工作台...</div>}>
           <TempPhoneWorkspaceClient />
         </Suspense>
       </div>

@@ -53,7 +53,7 @@ export async function POST(
     .maybeSingle();
 
   if (error || !row) {
-    return NextResponse.json({ error: "未找到该临时号码记录" }, { status: 404 });
+    return NextResponse.json({ error: "未找到该全球接码记录" }, { status: 404 });
   }
 
   const activation = row as TempPhoneActivationRow;

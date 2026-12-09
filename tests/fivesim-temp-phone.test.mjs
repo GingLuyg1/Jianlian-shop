@@ -76,7 +76,7 @@ test("[5SIM-SQL] temp_phone_activations Migration 具备事务、超时、RLS、
   assert.match(sql, /revoke all on table public\.temp_phone_activations from public, anon, authenticated/i);
 });
 
-test("[5SIM-API-UI] 下单/轮询/取消退款 API 完整鉴权防薅，导航包含「临时号码」分类", () => {
+test("[5SIM-API-UI] 下单/轮询/取消退款 API 完整鉴权防薅，导航包含「全球接码」分类", () => {
   const checkout = read("app/api/temp-phone/checkout/route.ts");
   assert.match(checkout, /computeFivesimRetailPrice/);
   assert.match(checkout, /payOrderWithBalance/);
@@ -95,7 +95,7 @@ test("[5SIM-API-UI] 下单/轮询/取消退款 API 完整鉴权防薅，导航�
   assert.match(pollRoute, /\.eq\("user_id",\s*user\.id\)/);
   assert.match(pollRoute, /syncTempPhoneActivationWithUpstream/);
 
-  assert.match(read("components/layout/PublicSidebar.tsx"), /label:\s*"临时号码",\s*href:\s*"\/temp-phone"/);
-  assert.match(read("components/layout/MobileMenu.tsx"), /label:\s*"临时号码",\s*href:\s*"\/temp-phone"/);
+  assert.match(read("components/layout/PublicSidebar.tsx"), /label:\s*"全球接码",\s*href:\s*"\/temp-phone"/);
+  assert.match(read("components/layout/MobileMenu.tsx"), /label:\s*"全球接码",\s*href:\s*"\/temp-phone"/);
   assert.match(read("app/temp-phone/page.tsx"), /TempPhoneWorkspaceClient/);
 });

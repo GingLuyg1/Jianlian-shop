@@ -4,36 +4,46 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
+  ArrowRight,
   CheckCircle2,
   Clock3,
   Copy,
+  Globe2,
+  Inbox,
   Loader2,
+  Maximize2,
   MessageSquareText,
-  RefreshCcw,
+  Radio,
+  RefreshCw,
   RotateCcw,
   Search,
   ShieldCheck,
   Smartphone,
   Wallet,
-  XCircle,
+  X,
+  Zap,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { usePublicAuthProfile } from "@/components/auth/AuthProfileProvider";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { PaymentMethodSelect } from "@/components/checkout/CheckoutPaymentMethodSelect";
+import { REQUIRED_AGREEMENT_TYPES } from "@/components/checkout/checkout-helpers";
+import { useSlidingIndicator } from "@/components/ui/use-sliding-indicator";
+import { useDynamicScrollFade } from "@/hooks/use-dynamic-scroll-fade";
 import { notifyAccountBalanceUpdated } from "@/lib/account/balance-events";
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { createSafeUuid } from "@/lib/browser/safe-storage";
+import { loadPublicRechargeChannels, peekPublicRechargeChannels } from "@/lib/catalog/public-recharge-channels";
 import { fetchCurrentLegalDocuments } from "@/lib/legal/client-legal-cache";
 import { fetchWithTimeout } from "@/lib/network/fetch-with-timeout";
+import type { PaymentChannel, PaymentSubmitForm } from "@/lib/payments/channel-types";
+import type { PaymentMethodCode } from "@/lib/payments/payment-methods";
 import { submitPaymentForm } from "@/lib/payments/submit-payment-form.mjs";
-import type { PaymentSubmitForm } from "@/lib/payments/channel-types";
+import { FIVESIM_POPULAR_PRODUCTS } from "@/lib/providers/fivesim/pricing.mjs";
 import { cn } from "@/lib/utils";
+import glass from "@/components/account/AccountGlass.module.css";
 
-type PopularProduct = {
+export type PopularProduct = {
   code: string;
   name: string;
   category: string;
@@ -41,7 +51,7 @@ type PopularProduct = {
   aliases: string[];
 };
 
-type TempPhoneOffer = {
+export type TempPhoneOffer = {
   country: string;
   countryLabel: string;
   countryEn: string;
@@ -55,7 +65,7 @@ type TempPhoneOffer = {
   sellPriceCny: number;
 };
 
-type TempPhoneSms = {
+export type TempPhoneSms = {
   created_at: string | null;
   date: string | null;
   sender: string;
@@ -63,7 +73,7 @@ type TempPhoneSms = {
   code: string;
 };
 
-type TempPhoneActivation = {
+export type TempPhoneActivation = {
   id: string;
   order_id: string;
   order_no: string;
@@ -93,47 +103,99 @@ type LegalDoc = {
   content_hash: string;
 };
 
-const PAYMENT_OPTIONS = [
-  { code: "balance", label: "账户余额（秒出号）" },
-  { code: "alipay", label: "支付宝" },
-  { code: "wechat_pay", label: "微信支付" },
-  { code: "usdt_bep20", label: "USDT (BEP20)" },
-  { code: "usdt_trc20", label: "USDT (TRC20)" },
-] as const;
+type SortMode = "recommended" | "price_asc" | "rate_desc" | "stock_desc";
+type InboxFilter = "all" | "pending" | "received" | "refunded";
 
-const REQUIRED_AGREEMENT_TYPES = [
-  "terms_of_service",
-  "privacy_policy",
-  "refund_policy",
-  "delivery_policy",
-];
+const APP_BADGE_THEME: Record<string, { abbr: string; bg: string }> = {
+  telegram: { abbr: "TG", bg: "bg-sky-500 text-white" },
+  openai: { abbr: "AI", bg: "bg-emerald-600 text-white" },
+  google: { abbr: "G", bg: "bg-blue-600 text-white" },
+  whatsapp: { abbr: "WA", bg: "bg-green-600 text-white" },
+  discord: { abbr: "DC", bg: "bg-indigo-600 text-white" },
+  claude: { abbr: "CL", bg: "bg-amber-600 text-white" },
+  apple: { abbr: "AP", bg: "bg-slate-900 text-white" },
+  tiktok: { abbr: "TT", bg: "bg-zinc-900 text-white" },
+  twitter: { abbr: "X", bg: "bg-neutral-900 text-white" },
+  instagram: { abbr: "IG", bg: "bg-pink-600 text-white" },
+  facebook: { abbr: "FB", bg: "bg-blue-700 text-white" },
+  microsoft: { abbr: "MS", bg: "bg-cyan-600 text-white" },
+  amazon: { abbr: "AZ", bg: "bg-orange-500 text-white" },
+  line: { abbr: "LN", bg: "bg-emerald-500 text-white" },
+  wechat: { abbr: "WX", bg: "bg-green-500 text-white" },
+  steam: { abbr: "ST", bg: "bg-slate-800 text-white" },
+  paypal: { abbr: "PP", bg: "bg-blue-800 text-white" },
+  binance: { abbr: "BN", bg: "bg-yellow-500 text-slate-950" },
+  uber: { abbr: "UB", bg: "bg-slate-900 text-white" },
+  netflix: { abbr: "NF", bg: "bg-red-600 text-white" },
+  spotify: { abbr: "SP", bg: "bg-emerald-500 text-white" },
+  snapchat: { abbr: "SC", bg: "bg-yellow-400 text-slate-950" },
+  linkedin: { abbr: "IN", bg: "bg-sky-700 text-white" },
+  reddit: { abbr: "RD", bg: "bg-orange-600 text-white" },
+};
+
+function getAppBadge(code: string) {
+  return APP_BADGE_THEME[code] ?? { abbr: code.slice(0, 2).toUpperCase(), bg: "bg-orange-500 text-white" };
+}
 
 function statusMeta(act: TempPhoneActivation) {
   if (act.refunded) {
-    return { label: "已退回余额", className: "border-emerald-200 bg-emerald-50 text-emerald-700" };
+    return {
+      key: "refunded" as const,
+      label: "未收码已退款",
+      badgeClass: "bg-slate-100/80 text-slate-600 ring-1 ring-slate-200/80",
+      cardBorder: "border-[#ebd8c7]/75 opacity-95",
+    };
   }
   if (act.status === "received" || act.latest_code) {
-    return { label: "已收验证码", className: "border-emerald-200 bg-emerald-50 text-emerald-700" };
+    return {
+      key: "received" as const,
+      label: "已收验证码",
+      badgeClass: "bg-emerald-50/90 text-emerald-700 ring-1 ring-emerald-200/85",
+      cardBorder: "border-emerald-300/75 shadow-[inset_0_1px_0_#fff,0_10px_24px_-16px_rgba(16,185,129,0.34)]",
+    };
   }
   if (act.status === "finished") {
-    return { label: "已完成", className: "border-blue-200 bg-blue-50 text-blue-700" };
+    return {
+      key: "finished" as const,
+      label: "已完成",
+      badgeClass: "bg-sky-50/90 text-sky-700 ring-1 ring-sky-200/85",
+      cardBorder: "border-[#ebd8c7]/75",
+    };
   }
   if (act.status === "canceled") {
-    return { label: "已取消", className: "border-slate-200 bg-slate-100 text-slate-600" };
+    return {
+      key: "canceled" as const,
+      label: "已取消",
+      badgeClass: "bg-slate-100/80 text-slate-600 ring-1 ring-slate-200/80",
+      cardBorder: "border-[#ebd8c7]/70 opacity-90",
+    };
   }
   if (act.status === "timeout" || act.status === "banned") {
-    return { label: "已超时关闭", className: "border-amber-200 bg-amber-50 text-amber-700" };
+    return {
+      key: "timeout" as const,
+      label: "已超时关闭",
+      badgeClass: "bg-amber-50/90 text-amber-700 ring-1 ring-amber-200/85",
+      cardBorder: "border-amber-200/80",
+    };
   }
-  return { label: "等待短信中", className: "border-orange-200 bg-orange-50 text-orange-700" };
+  return {
+    key: "pending" as const,
+    label: "等待短信中",
+    badgeClass: "bg-orange-50/90 text-[#c2410c] ring-1 ring-orange-200/85",
+    cardBorder: "border-[#df7334]/55 shadow-[inset_0_1px_0_#fff,0_10px_24px_-16px_rgba(223,115,52,0.32)]",
+  };
 }
 
-function formatRemaining(expiresAt: string | null, nowMs: number): string {
-  if (!expiresAt) return "—";
-  const diff = Math.floor((Date.parse(expiresAt) - nowMs) / 1000);
-  if (!Number.isFinite(diff) || diff <= 0) return "已到期";
-  const m = Math.floor(diff / 60);
-  const s = diff % 60;
-  return `${m}分${String(s).padStart(2, "0")}秒`;
+function formatCountdown(expiresAt: string | null, nowMs: number): { label: string; pct: number } {
+  if (!expiresAt) return { label: "—", pct: 0 };
+  if (!nowMs) return { label: "20:00", pct: 100 };
+  const diffMs = Date.parse(expiresAt) - nowMs;
+  if (!Number.isFinite(diffMs) || diffMs <= 0) return { label: "已到期", pct: 0 };
+  const diffSec = Math.floor(diffMs / 1000);
+  const m = Math.floor(diffSec / 60);
+  const s = diffSec % 60;
+  const pct = Math.max(0, Math.min(100, (diffMs / (20 * 60 * 1000)) * 100));
+  return { label: `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`, pct };
 }
 
 async function copyText(text: string, label = "已复制") {
@@ -145,24 +207,84 @@ async function copyText(text: string, label = "已复制") {
   }
 }
 
+function CountryIsoBadge({ iso, active }: { iso?: string; active?: boolean }) {
+  return (
+    <span
+      className={cn(
+        "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-mono text-xs font-black tracking-tight transition",
+        active
+          ? "bg-gradient-to-br from-[#df7334] to-[#ea580c] text-white shadow-[0_6px_14px_-8px_rgba(223,115,52,0.75)]"
+          : "border border-[#f1dac4]/90 bg-gradient-to-br from-white/90 to-[#ffeedd]/75 text-[#b8561e] shadow-[inset_0_1px_0_#fff]"
+      )}
+    >
+      {(iso || "GL").toUpperCase().slice(0, 2)}
+    </span>
+  );
+}
+
+function RatePill({ rate }: { rate: number | null }) {
+  if (rate === null) return null;
+  const high = rate >= 60;
+  const mid = rate >= 35;
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-bold tabular-nums backdrop-blur-xs",
+        high
+          ? "bg-emerald-50/85 text-emerald-700 ring-1 ring-emerald-200/80"
+          : mid
+            ? "bg-amber-50/85 text-amber-700 ring-1 ring-amber-200/80"
+            : "bg-white/70 text-slate-600 ring-1 ring-slate-200/80"
+      )}
+    >
+      <span
+        className={cn(
+          "h-1.5 w-1.5 rounded-full",
+          high ? "bg-emerald-500" : mid ? "bg-amber-500" : "bg-slate-400"
+        )}
+      />
+      接码率 {rate.toFixed(0)}%
+    </span>
+  );
+}
+
 export default function TempPhoneWorkspaceClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user, balance, authReady } = usePublicAuthProfile();
   const isLoggedIn = Boolean(user && !isGuestAuthUser(user));
 
+  const initialTab = searchParams?.get("tab") === "workbench" ? "workbench" : "buy";
+  const [activeTab, setActiveTab] = useState<"buy" | "workbench">(initialTab);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [inboxFilter, setInboxFilter] = useState<InboxFilter>("all");
+
   const [selectedProduct, setSelectedProduct] = useState("telegram");
-  const [customProductInput, setCustomProductInput] = useState("");
+  const [appSearch, setAppSearch] = useState("");
   const [countrySearch, setCountrySearch] = useState("");
-  const [popularProducts, setPopularProducts] = useState<PopularProduct[]>([]);
+  const [sortMode, setSortMode] = useState<SortMode>("recommended");
+
+  const [popularProducts, setPopularProducts] = useState<PopularProduct[]>(
+    () => FIVESIM_POPULAR_PRODUCTS as PopularProduct[]
+  );
   const [offers, setOffers] = useState<TempPhoneOffer[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState("");
   const [channelReady, setChannelReady] = useState(true);
 
-  const [selectedOffer, setSelectedOffer] = useState<TempPhoneOffer | null>(null);
-  const [paymentMethod, setPaymentMethod] = useState<(typeof PAYMENT_OPTIONS)[number]["code"]>("balance");
+  const [selectedOfferKey, setSelectedOfferKey] = useState<string>("");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodCode>("balance");
+  const [paymentSelectOpen, setPaymentSelectOpen] = useState(false);
+  const paymentSelectRootRef = useRef<HTMLDivElement>(null);
+  const [rechargeChannels, setRechargeChannels] = useState<PaymentChannel[]>(
+    () => peekPublicRechargeChannels() ?? []
+  );
+
   const [contactEmail, setContactEmail] = useState("");
+  const [emailError, setEmailError] = useState(false);
+  const emailAutoFilledRef = useRef(false);
+  const emailInputRef = useRef<HTMLInputElement>(null);
+
   const [legalDocs, setLegalDocs] = useState<LegalDoc[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
@@ -170,21 +292,46 @@ export default function TempPhoneWorkspaceClient() {
   const [activationsLoading, setActivationsLoading] = useState(false);
   const [pollingId, setPollingId] = useState<string | null>(null);
   const [actionId, setActionId] = useState<string | null>(null);
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [nowMs, setNowMs] = useState(0);
   const pollLockRef = useRef(false);
 
+  const appListFade = useDynamicScrollFade<HTMLDivElement>([appSearch, popularProducts.length]);
+  const offerListFade = useDynamicScrollFade<HTMLDivElement>([selectedProduct, countrySearch, sortMode, offers.length, catalogLoading]);
+  const workbenchFade = useDynamicScrollFade<HTMLDivElement>([activeTab, inboxFilter, activations.length]);
+  const drawerFade = useDynamicScrollFade<HTMLDivElement>([drawerOpen, activations.length]);
+
+  const {
+    containerRef: dualTabRef,
+    setItemRef: setDualTabItemRef,
+    indicator: dualTabIndicator,
+  } = useSlidingIndicator<"buy" | "workbench">(activeTab, [activations.length]);
+
+  // Sync URL ?tab=workbench
   useEffect(() => {
-    if (user?.email && !contactEmail) {
-      setContactEmail(user.email);
+    if (searchParams?.get("tab") === "workbench") {
+      setActiveTab("workbench");
     }
-  }, [contactEmail, user?.email]);
+  }, [searchParams]);
+
+  // Auto-fill contact email ONCE when logged in so user can freely clear/edit it
+  useEffect(() => {
+    if (user?.email && !emailAutoFilledRef.current) {
+      emailAutoFilledRef.current = true;
+      setContactEmail(user.email);
+      setEmailError(false);
+    }
+  }, [user?.email]);
 
   useEffect(() => {
+    setNowMs(Date.now());
     const t = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(t);
   }, []);
 
   useEffect(() => {
+    void loadPublicRechargeChannels().then((list) => {
+      if (Array.isArray(list)) setRechargeChannels(list);
+    });
     void fetchCurrentLegalDocuments()
       .then((docs) => setLegalDocs(docs as LegalDoc[]))
       .catch(() => setLegalDocs([]));
@@ -204,16 +351,21 @@ export default function TempPhoneWorkspaceClient() {
         autoPurchaseReady?: boolean;
         error?: string;
       } | null;
-      if (!res.ok) throw new Error(payload?.error || "临时号码目录加载失败");
-      if (payload && Array.isArray(payload.popularProducts)) setPopularProducts(payload.popularProducts);
+      if (!res.ok) throw new Error(payload?.error || "全球接码目录加载失败");
+      if (payload && Array.isArray(payload.popularProducts) && payload.popularProducts.length > 0) {
+        setPopularProducts(payload.popularProducts);
+      }
       const nextOffers = payload && Array.isArray(payload.offers) ? payload.offers : [];
       setOffers(nextOffers);
       setChannelReady(payload?.autoPurchaseReady !== false);
-      setSelectedOffer(nextOffers.find((o) => o.stock > 0) ?? nextOffers[0] ?? null);
+      const firstOffer = nextOffers.find((o) => o.stock > 0) ?? nextOffers[0] ?? null;
+      setSelectedOfferKey(
+        firstOffer ? `${firstOffer.country}:${firstOffer.operator}:${firstOffer.product}` : ""
+      );
     } catch (err) {
-      setCatalogError(err instanceof Error ? err.message : "临时号码目录加载失败");
+      setCatalogError(err instanceof Error ? err.message : "全球接码目录加载失败");
       setOffers([]);
-      setSelectedOffer(null);
+      setSelectedOfferKey("");
     } finally {
       setCatalogLoading(false);
     }
@@ -250,46 +402,47 @@ export default function TempPhoneWorkspaceClient() {
     }
   }, [authReady, loadActivations, searchParams]);
 
-  const pollActivation = useCallback(async (id: string, silent = false) => {
-    if (pollLockRef.current && silent) return;
-    pollLockRef.current = true;
-    if (!silent) setPollingId(id);
-    try {
-      const res = await fetchWithTimeout(`/api/temp-phone/activations/${id}/poll`, {
-        method: "POST",
-      });
-      const payload = (await res.json().catch(() => null)) as {
-        activation?: TempPhoneActivation;
-        autoRefunded?: boolean;
-        error?: string;
-      } | null;
-      if (!res.ok) {
-        if (!silent) toast.error(payload?.error || "拉取短信失败");
-        return;
-      }
-      if (payload?.activation) {
-        setActivations((prev) =>
-          prev.map((item) => (item.id === id ? payload.activation! : item))
-        );
-        if (payload.autoRefunded) {
-          notifyAccountBalanceUpdated();
-          toast.success("号码超时未收码，实付金额已自动全额退回您的站内余额");
-        } else if (!silent && payload.activation.latest_code) {
-          toast.success(`已收到验证码：${payload.activation.latest_code}`);
+  const pollActivation = useCallback(
+    async (id: string, silent = false) => {
+      if (pollLockRef.current && silent) return;
+      pollLockRef.current = true;
+      if (!silent) setPollingId(id);
+      try {
+        const res = await fetchWithTimeout(`/api/temp-phone/activations/${id}/poll`, {
+          method: "POST",
+        });
+        const payload = (await res.json().catch(() => null)) as {
+          activation?: TempPhoneActivation;
+          autoRefunded?: boolean;
+          error?: string;
+        } | null;
+        if (!res.ok) {
+          if (!silent) toast.error(payload?.error || "拉取短信失败");
+          return;
         }
+        if (payload?.activation) {
+          setActivations((prev) =>
+            prev.map((item) => (item.id === id ? payload.activation! : item))
+          );
+          if (payload.autoRefunded) {
+            notifyAccountBalanceUpdated();
+            toast.success("号码超时未收码，实付金额已自动全额退回您的站内余额");
+          } else if (!silent && payload.activation.latest_code) {
+            toast.success(`已收到验证码：${payload.activation.latest_code}`);
+          }
+        }
+      } finally {
+        pollLockRef.current = false;
+        if (!silent) setPollingId(null);
       }
-    } finally {
-      pollLockRef.current = false;
-      if (!silent) setPollingId(null);
-    }
-  }, []);
+    },
+    []
+  );
 
   // Auto-poll pending activations every 4 seconds
   useEffect(() => {
     if (!isLoggedIn) return;
-    const pendingList = activations.filter(
-      (a) => a.status === "pending" && !a.refunded
-    );
+    const pendingList = activations.filter((a) => a.status === "pending" && !a.refunded);
     if (pendingList.length === 0) return;
 
     const timer = window.setInterval(() => {
@@ -299,33 +452,124 @@ export default function TempPhoneWorkspaceClient() {
     return () => window.clearInterval(timer);
   }, [activations, isLoggedIn, pollActivation]);
 
+  const currentProductObj = useMemo(() => {
+    return (
+      popularProducts.find((p) => p.code === selectedProduct) ?? {
+        code: selectedProduct,
+        name: selectedProduct.toUpperCase(),
+        category: "other",
+        isHot: false,
+        aliases: [],
+      }
+    );
+  }, [popularProducts, selectedProduct]);
+
+  const filteredProducts = useMemo(() => {
+    const q = appSearch.trim().toLowerCase();
+    if (!q) return popularProducts;
+    return popularProducts.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        p.code.toLowerCase().includes(q) ||
+        p.aliases.some((a) => a.toLowerCase().includes(q))
+    );
+  }, [appSearch, popularProducts]);
+
+  const customQueryCandidate = useMemo(() => {
+    const q = appSearch.trim().toLowerCase();
+    if (!q || !/^[a-z0-9_-]{2,28}$/.test(q)) return null;
+    if (popularProducts.some((p) => p.code === q)) return null;
+    return q;
+  }, [appSearch, popularProducts]);
+
   const filteredOffers = useMemo(() => {
     const q = countrySearch.trim().toLowerCase();
-    if (!q) return offers;
-    return offers.filter(
-      (o) =>
-        o.countryLabel.toLowerCase().includes(q) ||
-        o.countryEn.toLowerCase().includes(q) ||
-        o.country.toLowerCase().includes(q) ||
-        o.operator.toLowerCase().includes(q) ||
-        o.prefix.includes(q)
+    let list = offers;
+    if (q) {
+      list = offers.filter(
+        (o) =>
+          o.countryLabel.toLowerCase().includes(q) ||
+          o.countryEn.toLowerCase().includes(q) ||
+          o.country.toLowerCase().includes(q) ||
+          o.operator.toLowerCase().includes(q) ||
+          o.prefix.includes(q) ||
+          o.iso.toLowerCase().includes(q)
+      );
+    }
+    const sorted = [...list];
+    if (sortMode === "price_asc") {
+      sorted.sort((a, b) => a.sellPriceCny - b.sellPriceCny);
+    } else if (sortMode === "rate_desc") {
+      sorted.sort((a, b) => (b.rate ?? -1) - (a.rate ?? -1));
+    } else if (sortMode === "stock_desc") {
+      sorted.sort((a, b) => b.stock - a.stock);
+    }
+    return sorted;
+  }, [countrySearch, offers, sortMode]);
+
+  const selectedOffer = useMemo(() => {
+    return (
+      filteredOffers.find((o) => `${o.country}:${o.operator}:${o.product}` === selectedOfferKey) ??
+      offers.find((o) => `${o.country}:${o.operator}:${o.product}` === selectedOfferKey) ??
+      filteredOffers[0] ??
+      offers[0] ??
+      null
     );
-  }, [countrySearch, offers]);
+  }, [filteredOffers, offers, selectedOfferKey]);
+
+  const pendingCount = useMemo(
+    () => activations.filter((a) => a.status === "pending" && !a.refunded).length,
+    [activations]
+  );
+
+  const receivedCount = useMemo(
+    () => activations.filter((a) => !a.refunded && (a.status === "received" || Boolean(a.latest_code))).length,
+    [activations]
+  );
+
+  const refundedCount = useMemo(
+    () => activations.filter((a) => a.refunded).length,
+    [activations]
+  );
+
+  const filteredActivations = useMemo(() => {
+    if (inboxFilter === "all") return activations;
+    if (inboxFilter === "pending") return activations.filter((a) => a.status === "pending" && !a.refunded);
+    if (inboxFilter === "received") {
+      return activations.filter((a) => !a.refunded && (a.status === "received" || Boolean(a.latest_code)));
+    }
+    return activations.filter((a) => a.refunded);
+  }, [activations, inboxFilter]);
+
+  const availableBalance =
+    typeof balance === "number" && Number.isFinite(balance) ? balance : null;
+  const balanceInsufficient = Boolean(
+    paymentMethod === "balance" &&
+      availableBalance !== null &&
+      selectedOffer &&
+      availableBalance < selectedOffer.sellPriceCny
+  );
 
   const handleCheckout = async () => {
+    if (!selectedOffer || selectedOffer.stock <= 0) {
+      toast.warning("请选择一个当前有库存的国家/运营商通道");
+      return;
+    }
+    const cleanEmail = contactEmail.trim();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setEmailError(true);
+      emailInputRef.current?.focus();
+      toast.warning("请填写有效的收货与查单邮箱");
+      return;
+    }
+    setEmailError(false);
+
     if (!isLoggedIn) {
-      toast.info("请先登录后再获取临时号码（未收码将自动全额退回站内余额）");
+      toast.info("请先登录后再使用全球接码（未收码将自动全额退回站内余额）");
       router.push(`/login?redirect=${encodeURIComponent("/temp-phone")}`);
       return;
     }
-    if (!selectedOffer || selectedOffer.stock <= 0) {
-      toast.warning("请选择一个当前有库存的国家/运营商");
-      return;
-    }
-    if (!contactEmail.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail.trim())) {
-      toast.warning("请填写有效的联系邮箱");
-      return;
-    }
+
     const agreementPayload = REQUIRED_AGREEMENT_TYPES.map((t) =>
       legalDocs.find((d) => d.document_type === t)
     )
@@ -351,7 +595,7 @@ export default function TempPhoneWorkspaceClient() {
           operator: selectedOffer.operator,
           product: selectedOffer.product,
           payment_method: paymentMethod,
-          customer_email: contactEmail.trim(),
+          customer_email: cleanEmail,
           client_request_id: `tp-${createSafeUuid()}`,
           agreements: agreementPayload,
           agreement_version_ids: agreementPayload,
@@ -365,7 +609,7 @@ export default function TempPhoneWorkspaceClient() {
       } | null;
 
       if (!res.ok) {
-        throw new Error(payload?.error || "临时号码下单失败");
+        throw new Error(payload?.error || "全球接码下单失败");
       }
 
       if (paymentMethod === "balance") {
@@ -376,9 +620,11 @@ export default function TempPhoneWorkspaceClient() {
             ...prev.filter((a) => a.id !== payload.activation!.id),
           ]);
           toast.success(`取号成功：${payload.activation.phone}`);
+          setDrawerOpen(true);
         } else {
-          toast.success("支付成功，正在同步临时号码...");
+          toast.success("支付成功，正在同步接码号码...");
           await loadActivations();
+          setDrawerOpen(true);
         }
         return;
       }
@@ -454,446 +700,927 @@ export default function TempPhoneWorkspaceClient() {
     }
   };
 
-  return (
-    <div data-testid="temp-phone-workspace" className="flex min-h-0 flex-1 flex-col gap-3">
-      {/* 顶部摘要条 */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-100 bg-white/90 px-4 py-3 shadow-xs">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-100 text-primary">
-            <Smartphone className="h-5 w-5" />
-          </span>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-base font-extrabold text-slate-900">临时号码 · 实时短信接码</h1>
-              <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-[11px] text-emerald-700">
-                未收码自动退余额
-              </Badge>
+  const renderActivationCard = (act: TempPhoneActivation, compact = false) => {
+    const meta = statusMeta(act);
+    const isPending = act.status === "pending" && !act.refunded;
+    const canCancel =
+      !act.refunded &&
+      !act.latest_code &&
+      (!act.sms_messages || act.sms_messages.length === 0) &&
+      ["pending", "timeout"].includes(act.status);
+    const canFinish =
+      !act.refunded &&
+      (act.status === "received" || Boolean(act.latest_code)) &&
+      act.status !== "finished";
+    const countdown = formatCountdown(act.expires_at, nowMs);
+    const countryIso = offers.find((o) => o.country === act.country)?.iso || act.country.slice(0, 2);
+
+    return (
+      <div
+        key={act.id}
+        className={cn(
+          glass.inset,
+          "rounded-2xl backdrop-blur-md transition-all",
+          meta.cardBorder,
+          compact ? "space-y-2.5 p-3.5" : "space-y-3 p-4"
+        )}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <CountryIsoBadge iso={countryIso} active={isPending || meta.key === "received"} />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="truncate text-xs font-extrabold text-slate-900">
+                  {act.country_label || act.country} · {act.product_label || act.product_code}
+                </span>
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold",
+                    meta.badgeClass
+                  )}
+                >
+                  {isPending ? <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-orange-500" /> : null}
+                  {meta.label}
+                </span>
+              </div>
+              <div className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-slate-500">
+                <span className="font-mono">{act.operator}</span>
+                <span>·</span>
+                <span className="truncate font-mono">{act.order_no}</span>
+              </div>
             </div>
-            <p className="text-xs text-slate-500">
-              覆盖 150+ 国家/地区实时临时手机号，支持余额秒取号与支付宝/微信/USDT；有效期内未收到短信取消或超时自动全额退回站内余额。
+          </div>
+          <span className="shrink-0 font-mono text-xs font-black text-slate-800">
+            ¥{Number(act.sell_price_cny).toFixed(2)}
+          </span>
+        </div>
+
+        {/* 手机号大卡片（通透磨砂内嵌） */}
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-[#ebd8c7]/80 bg-white/65 px-3 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-sm">
+          <button
+            type="button"
+            onClick={() => void copyText(act.phone, `已复制号码 ${act.phone}`)}
+            className="group flex min-w-0 items-center gap-2 text-left"
+          >
+            <span
+              className={cn(
+                "font-mono font-black tracking-wide text-slate-950 group-hover:text-primary",
+                compact ? "text-sm" : "text-base"
+              )}
+            >
+              {act.phone}
+            </span>
+            <span className="inline-flex items-center gap-0.5 rounded-md bg-white/85 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 ring-1 ring-[#ebd8c7] group-hover:text-primary">
+              <Copy className="h-3 w-3" />
+              复制
+            </span>
+          </button>
+          {isPending ? (
+            <span className="inline-flex shrink-0 items-center gap-1 font-mono text-xs font-bold text-[#c2410c]">
+              <Clock3 className="h-3.5 w-3.5" />
+              {countdown.label}
+            </span>
+          ) : null}
+        </div>
+
+        {/* 倒计时进度条 */}
+        {isPending ? (
+          <div className="space-y-1">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-orange-100/75">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#df7334] to-[#f59e0b] transition-all duration-700"
+                style={{ width: `${countdown.pct}%` }}
+              />
+            </div>
+            <p className="flex items-center justify-between text-[10.5px] text-slate-500">
+              <span className="inline-flex items-center gap-1">
+                <Radio className="h-3 w-3 animate-pulse text-orange-500" />
+                每 4 秒自动监听短信到达…
+              </span>
+              <span>超时未收自动退余额</span>
             </p>
           </div>
-        </div>
-        <div className="flex items-center gap-2">
-          {isLoggedIn ? (
-            <Button variant="outline" size="sm" asChild className="h-8 rounded-xl text-xs">
-              <Link href="/products/account-recharge?returnTo=%2Ftemp-phone">
-                <Wallet className="mr-1.5 h-3.5 w-3.5 text-primary" />
-                余额 ¥{Number(balance ?? 0).toFixed(2)} · 充值
-              </Link>
-            </Button>
-          ) : (
-            <Button size="sm" asChild className="h-8 rounded-xl text-xs">
-              <Link href="/login?redirect=%2Ftemp-phone">登录使用临时号码</Link>
-            </Button>
-          )}
-        </div>
+        ) : null}
+
+        {/* 验证码展示区 */}
+        {act.latest_code || (act.sms_messages && act.sms_messages.length > 0) ? (
+          <div className="space-y-1.5 rounded-xl border border-emerald-200/85 bg-emerald-50/65 p-2.5 backdrop-blur-xs">
+            {act.latest_code ? (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-emerald-800">实时短信验证码</span>
+                <button
+                  type="button"
+                  onClick={() => void copyText(act.latest_code!, `已复制验证码 ${act.latest_code}`)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-white/90 px-3 py-1 font-mono text-base font-black tracking-widest text-emerald-700 shadow-2xs ring-1 ring-emerald-200/90 transition hover:bg-emerald-600 hover:text-white"
+                >
+                  {act.latest_code}
+                  <Copy className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ) : null}
+            {(act.sms_messages ?? []).map((sms, idx) => (
+              <p key={idx} className="rounded-lg bg-white/75 px-2.5 py-1.5 text-[11px] leading-relaxed text-slate-700">
+                {sms.sender ? <strong className="mr-1 text-slate-900">[{sms.sender}]</strong> : null}
+                {sms.text || sms.code}
+              </p>
+            ))}
+          </div>
+        ) : act.refunded ? (
+          <div className="flex items-center gap-1.5 rounded-xl border border-emerald-200/75 bg-emerald-50/55 px-2.5 py-2 text-[11px] font-medium text-emerald-800">
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+            未收到短信，实付 ¥{Number(act.sell_price_cny).toFixed(2)} 已全额退回站内余额
+          </div>
+        ) : null}
+
+        {/* 操作按钮 */}
+        {isPending || canCancel || canFinish ? (
+          <div className="flex flex-wrap items-center justify-end gap-1.5 pt-0.5">
+            {isPending ? (
+              <button
+                type="button"
+                disabled={pollingId === act.id}
+                onClick={() => void pollActivation(act.id, false)}
+                className={cn(
+                  glass.button,
+                  "inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold text-slate-700 transition hover:border-orange-300 hover:text-primary disabled:opacity-50"
+                )}
+              >
+                {pollingId === act.id ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-3 w-3" />
+                )}
+                立即查码
+              </button>
+            ) : null}
+            {canCancel ? (
+              <button
+                type="button"
+                disabled={actionId === act.id}
+                onClick={() => void handleCancel(act)}
+                className="inline-flex h-7 items-center gap-1 rounded-lg border border-rose-200/85 bg-rose-50/75 px-2.5 text-[11px] font-semibold text-rose-600 transition hover:bg-rose-100/85 disabled:opacity-50"
+              >
+                {actionId === act.id ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <RotateCcw className="h-3 w-3" />
+                )}
+                取消秒退余额
+              </button>
+            ) : null}
+            {canFinish ? (
+              <button
+                type="button"
+                disabled={actionId === act.id}
+                onClick={() => void handleFinish(act)}
+                className="inline-flex h-7 items-center gap-1 rounded-lg border border-emerald-200/85 bg-emerald-50/75 px-2.5 text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-100/85 disabled:opacity-50"
+              >
+                <CheckCircle2 className="h-3 w-3" />
+                完成接码
+              </button>
+            ) : null}
+          </div>
+        ) : null}
       </div>
+    );
+  };
+
+  return (
+    <div data-testid="temp-phone-workspace" className="relative flex min-h-0 flex-1 flex-col gap-3.5">
+      {/* 统一通透磨砂玻璃顶栏（对标账号充值 / 推广中心 / API 接码家族） */}
+      <section
+        data-testid="global-sms-unified-header"
+        className={cn(
+          glass.surface,
+          "shrink-0 overflow-hidden backdrop-blur-md"
+        )}
+      >
+        <div
+          className={cn(
+            glass.hero,
+            "flex flex-col justify-between gap-3 px-4 py-3 sm:px-5 lg:min-h-[82px] lg:flex-row lg:items-center"
+          )}
+        >
+          <div className="flex min-w-0 items-center gap-3.5">
+            <div className={cn(glass.icon, "hidden h-11 w-11 sm:flex")}>
+              <Globe2 className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200/85 bg-emerald-50/80 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 backdrop-blur-xs">
+                  <ShieldCheck className="h-3 w-3" />
+                  未收码自动全额退余额
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full border border-sky-200/85 bg-sky-50/80 px-2.5 py-0.5 text-[11px] font-bold text-sky-700 backdrop-blur-xs">
+                  <Globe2 className="h-3 w-3" />
+                  覆盖 150+ 国家/地区 · 秒级出号
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#ebd8c7]/90 bg-white/65 px-2.5 py-0.5 text-[11px] font-bold text-[#c2410c] backdrop-blur-xs">
+                  每 4 秒自动收码
+                </span>
+              </div>
+              <div className="mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <h1 className="text-xl font-black tracking-tight text-slate-950 sm:text-2xl">
+                  {activeTab === "buy" ? "全球接码专区" : "全球接码实时工作台"}
+                </h1>
+                <p className="text-xs text-slate-600 sm:text-[13px]">
+                  {activeTab === "buy"
+                    ? "按应用与国家/运营商快速检索，支付即分配真实海外号码接收短信验证码。"
+                    : "实时监听已购号码短信到达，一键复制验证码；有效期内未收到短信随时取消秒退余额。"}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* 统一磨砂滑动双 Tab 切换器 */}
+          <div
+            ref={dualTabRef}
+            className="relative inline-flex shrink-0 items-center rounded-2xl border border-[#ebd8c7]/85 bg-white/45 p-1 shadow-[inset_0_1px_2px_rgba(115,76,43,0.08)] backdrop-blur-md"
+          >
+            {dualTabIndicator.visible ? (
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "pointer-events-none absolute bottom-1 top-1 rounded-xl border border-[#f2d6bc]/90 bg-gradient-to-b from-white via-[#fffdfa] to-[#fff7f0] shadow-[0_3px_10px_-3px_rgba(161,92,42,0.18),inset_0_1px_0_#fff]",
+                  dualTabIndicator.animated && "transition-[left,width,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+                )}
+                style={{ left: `${dualTabIndicator.left}px`, width: `${dualTabIndicator.width}px` }}
+              />
+            ) : null}
+            <button
+              ref={setDualTabItemRef("buy")}
+              type="button"
+              onClick={() => setActiveTab("buy")}
+              className={cn(
+                "relative z-10 inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-bold transition-colors duration-200 sm:text-[13px]",
+                activeTab === "buy" ? "text-slate-950" : "text-slate-600 hover:text-slate-900"
+              )}
+            >
+              <Smartphone
+                className={cn(
+                  "h-3.5 w-3.5 transition-colors duration-200",
+                  activeTab === "buy" ? "text-primary" : "text-slate-500"
+                )}
+              />
+              选购接码号码
+            </button>
+            <button
+              ref={setDualTabItemRef("workbench")}
+              type="button"
+              onClick={() => setActiveTab("workbench")}
+              className={cn(
+                "relative z-10 inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-bold transition-colors duration-200 sm:text-[13px]",
+                activeTab === "workbench" ? "text-slate-950" : "text-slate-600 hover:text-slate-900"
+              )}
+            >
+              <Inbox
+                className={cn(
+                  "h-3.5 w-3.5 transition-colors duration-200",
+                  activeTab === "workbench" ? "text-primary" : "text-slate-500"
+                )}
+              />
+              我的接码箱
+              {activations.length > 0 ? (
+                <span
+                  className={cn(
+                    "rounded-full px-1.5 py-0.2 font-mono text-[10px] font-black",
+                    pendingCount > 0
+                      ? "bg-rose-500 text-white"
+                      : "bg-orange-100/90 text-[#c2410c]"
+                  )}
+                >
+                  {activations.length}
+                </span>
+              ) : null}
+            </button>
+          </div>
+        </div>
+      </section>
 
       {!channelReady ? (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
-          临时号码通道正在等待生产凭证启用，当前可先实时预览全球国家/运营商库存与价格。
+        <div className="shrink-0 rounded-2xl border border-amber-200/85 bg-amber-50/80 px-4 py-2 text-xs font-medium text-amber-900 backdrop-blur-md">
+          全球接码通道正在等待生产凭证启用，当前可先实时预览全球国家/运营商库存与价格。
         </div>
       ) : null}
 
-      {/* 双栏主工作区 */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.15fr)_minmax(340px,0.85fr)]">
-        {/* 左栏：选应用 + 选国家运营商 + 下单 */}
-        <Card className="flex min-h-0 flex-col overflow-hidden rounded-2xl border-orange-100/90 bg-white">
-          <CardHeader className="shrink-0 space-y-2.5 border-b border-slate-100 px-4 py-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle className="text-sm font-bold text-slate-900">1. 选择接码应用与国家</CardTitle>
-              <div className="flex items-center gap-1.5">
-                <Input
-                  value={customProductInput}
-                  onChange={(e) => setCustomProductInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && customProductInput.trim()) {
-                      setSelectedProduct(customProductInput.trim().toLowerCase());
-                    }
-                  }}
-                  placeholder="输入任意应用英文名，如 discord"
-                  className="h-8 w-48 rounded-lg text-xs"
-                />
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="h-8 rounded-lg px-2.5 text-xs"
-                  onClick={() => {
-                    if (customProductInput.trim()) {
-                      setSelectedProduct(customProductInput.trim().toLowerCase());
-                    } else {
-                      void loadCatalog(selectedProduct);
-                    }
-                  }}
-                >
-                  查询
-                </Button>
-              </div>
+      {activeTab === "buy" ? (
+        /* 融合三列磨砂玻璃选购工作台：1. 应用雷达 (226px) | 2. 国家与通道矩阵 (1fr) | 3. 磨砂玻璃下单台 (358px) */
+        <div className="grid min-h-0 flex-1 grid-cols-1 items-stretch gap-3.5 md:overflow-hidden lg:grid-cols-[226px_minmax(0,1fr)_358px]">
+          {/* 列 1：选择应用 */}
+          <section
+            className={cn(
+              glass.surface,
+              "flex min-h-[280px] flex-col gap-2.5 p-3.5 backdrop-blur-md md:h-full md:min-h-0"
+            )}
+          >
+            <div className="flex items-center justify-between px-1">
+              <span className="text-xs font-black tracking-tight text-slate-900">1. 选择应用</span>
+              <span className="rounded-full border border-[#ebd8c7]/80 bg-white/65 px-2 py-0.5 text-[10px] font-bold text-[#c2410c]">
+                {filteredProducts.length} 项
+              </span>
             </div>
 
-            <div className="flex flex-wrap gap-1.5">
-              {popularProducts.slice(0, 14).map((prod) => {
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <input
+                value={appSearch}
+                onChange={(e) => setAppSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && customQueryCandidate) {
+                    setSelectedProduct(customQueryCandidate);
+                  }
+                }}
+                placeholder="搜应用 / 别名 (tg/gpt)"
+                className="h-9 w-full rounded-xl border border-[#ebd8c7]/85 bg-white/60 pl-8 pr-7 text-xs leading-normal text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] outline-none backdrop-blur-sm transition placeholder:text-slate-400 focus:border-primary focus:bg-white/90 focus:ring-2 focus:ring-primary/15"
+              />
+              {appSearch ? (
+                <button
+                  type="button"
+                  onClick={() => setAppSearch("")}
+                  aria-label="清空应用搜索"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              ) : null}
+            </div>
+
+            {customQueryCandidate ? (
+              <button
+                type="button"
+                onClick={() => setSelectedProduct(customQueryCandidate)}
+                className="flex items-center justify-between rounded-xl border border-dashed border-orange-300/90 bg-orange-50/70 px-2.5 py-2 text-left text-[11px] font-bold text-[#c2410c] backdrop-blur-xs transition hover:bg-orange-100/75"
+              >
+                <span className="truncate">查任意应用：{customQueryCandidate}</span>
+                <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+              </button>
+            ) : null}
+
+            <div
+              ref={appListFade.ref}
+              {...appListFade.scrollFadeProps}
+              className="detail-scroll-fade sidebar-scroll min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-0.5"
+            >
+              {filteredProducts.map((prod) => {
                 const active = selectedProduct === prod.code;
+                const badge = getAppBadge(prod.code);
                 return (
                   <button
                     key={prod.code}
                     type="button"
-                    onClick={() => {
-                      setSelectedProduct(prod.code);
-                      setCustomProductInput("");
-                    }}
+                    onClick={() => setSelectedProduct(prod.code)}
                     className={cn(
-                      "rounded-full border px-2.5 py-1 text-xs font-medium transition",
+                      "flex w-full items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left text-xs font-bold transition-all",
                       active
-                        ? "border-primary bg-primary text-white shadow-2xs"
-                        : "border-slate-200 bg-slate-50 text-slate-700 hover:border-orange-200 hover:bg-orange-50/70"
+                        ? "border-[#df7334] bg-gradient-to-r from-[#df7334] to-[#ea580c] text-white shadow-[0_6px_16px_-8px_rgba(223,115,52,0.75)]"
+                        : "border-[#ebd8c7]/65 bg-white/45 text-slate-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.7)] backdrop-blur-xs hover:border-orange-300/80 hover:bg-white/75 hover:text-slate-950"
                     )}
                   >
-                    {prod.name}
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span
+                        className={cn(
+                          "flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[10px] font-black",
+                          active ? "bg-white/20 text-white" : badge.bg
+                        )}
+                      >
+                        {badge.abbr}
+                      </span>
+                      <span className="truncate">{prod.name}</span>
+                    </span>
+                    {prod.isHot ? (
+                      <span
+                        className={cn(
+                          "shrink-0 rounded px-1 py-0.2 text-[9px] font-black",
+                          active ? "bg-white/25 text-white" : "bg-orange-100/85 text-[#c2410c]"
+                        )}
+                      >
+                        HOT
+                      </span>
+                    ) : null}
                   </button>
                 );
               })}
             </div>
+          </section>
+
+          {/* 列 2：选择国家与通道 */}
+          <section
+            className={cn(
+              glass.surface,
+              "flex min-h-[380px] flex-col gap-2.5 p-3.5 sm:p-4 backdrop-blur-md md:h-full md:min-h-0"
+            )}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <h2 className="shrink-0 text-sm font-black text-slate-950">2. 选择国家与通道</h2>
+                <span className="truncate rounded-full border border-[#f2d6bc]/90 bg-white/70 px-2.5 py-0.5 text-[11px] font-bold text-[#c2410c] shadow-[inset_0_1px_0_#fff]">
+                  {currentProductObj.name}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <div className="inline-flex items-center gap-0.5 rounded-xl border border-[#ebd8c7]/80 bg-white/45 p-0.5 text-[11px] backdrop-blur-sm">
+                  {(
+                    [
+                      { id: "recommended", label: "推荐" },
+                      { id: "price_asc", label: "低价" },
+                      { id: "rate_desc", label: "接码率" },
+                      { id: "stock_desc", label: "库存" },
+                    ] as const
+                  ).map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => setSortMode(s.id)}
+                      className={cn(
+                        "rounded-lg px-2 py-1 font-bold transition",
+                        sortMode === s.id
+                          ? "bg-gradient-to-r from-[#df7334] to-[#ea580c] text-white shadow-2xs"
+                          : "text-slate-600 hover:bg-white/70 hover:text-primary"
+                      )}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void loadCatalog(selectedProduct)}
+                  disabled={catalogLoading}
+                  title="刷新实时报价"
+                  className={cn(
+                    glass.button,
+                    "flex h-8 w-8 items-center justify-center rounded-xl border text-slate-600 backdrop-blur-sm transition hover:border-orange-300 hover:text-primary disabled:opacity-50"
+                  )}
+                >
+                  <RefreshCw className={cn("h-3.5 w-3.5", catalogLoading && "animate-spin")} />
+                </button>
+              </div>
+            </div>
 
             <div className="flex items-center gap-2">
-              <div className="relative flex-1">
-                <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
-                <Input
+              <div className="relative min-w-0 flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
                   value={countrySearch}
                   onChange={(e) => setCountrySearch(e.target.value)}
-                  placeholder="搜索国家/区号/运营商（如 英国、美国、+44、virtual）"
-                  className="h-8 rounded-lg pl-8 text-xs"
+                  placeholder="搜索国家、区号 (+44 / +1) 或运营商…"
+                  className="h-9 w-full rounded-xl border border-[#ebd8c7]/85 bg-white/60 pl-8 pr-7 text-xs leading-normal text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] outline-none backdrop-blur-sm transition placeholder:text-slate-400 focus:border-primary focus:bg-white/90 focus:ring-2 focus:ring-primary/15"
                 />
+                {countrySearch ? (
+                  <button
+                    type="button"
+                    onClick={() => setCountrySearch("")}
+                    aria-label="清空国家搜索"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                ) : null}
               </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-8 rounded-lg text-xs"
-                onClick={() => void loadCatalog(selectedProduct)}
-                disabled={catalogLoading}
-              >
-                <RefreshCcw className={cn("mr-1 h-3.5 w-3.5", catalogLoading && "animate-spin")} />
-                刷新报价
-              </Button>
-            </div>
-          </CardHeader>
 
-          <CardContent className="flex min-h-0 flex-1 flex-col gap-3 p-3">
-            {/* 国家/运营商实时报价列表 */}
-            <div className="min-h-[260px] flex-1 space-y-1.5 overflow-y-auto pr-1">
+              <div className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-emerald-200/85 bg-emerald-50/75 px-2.5 py-2 text-[11px] font-bold text-emerald-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] backdrop-blur-sm">
+                <span className="relative flex h-2 w-2">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                </span>
+                可用通道 <strong className="font-mono">{filteredOffers.length}</strong>
+              </div>
+            </div>
+
+            <div
+              ref={offerListFade.ref}
+              {...offerListFade.scrollFadeProps}
+              className="detail-scroll-fade sidebar-scroll min-h-0 flex-1 space-y-2 overflow-y-auto pr-1"
+            >
               {catalogLoading ? (
-                <div className="flex items-center justify-center py-12 text-xs text-slate-500">
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin text-primary" />
-                  正在实时查询全球号码库存与报价...
+                <div className="flex h-48 items-center justify-center gap-2 text-xs text-slate-500">
+                  <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                  正在实时查询 {currentProductObj.name} 全球库存与报价…
                 </div>
               ) : catalogError ? (
-                <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-center text-xs text-red-700">
+                <div className="rounded-xl border border-rose-200/85 bg-rose-50/80 p-4 text-center text-xs text-rose-700 backdrop-blur-sm">
                   {catalogError}
                 </div>
               ) : filteredOffers.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-200 py-10 text-center text-xs text-slate-500">
-                  当前筛选条件下暂无可用号码，请更换应用或国家关键词。
+                <div className="rounded-xl border border-dashed border-[#ebd8c7] bg-white/35 py-12 text-center text-xs text-slate-500">
+                  当前筛选条件下暂无可用通道，请更换国家关键词或左侧应用。
                 </div>
               ) : (
                 filteredOffers.slice(0, 80).map((offer) => {
                   const key = `${offer.country}:${offer.operator}:${offer.product}`;
-                  const isSelected =
-                    selectedOffer?.country === offer.country &&
-                    selectedOffer?.operator === offer.operator &&
-                    selectedOffer?.product === offer.product;
+                  const active =
+                    selectedOffer &&
+                    `${selectedOffer.country}:${selectedOffer.operator}:${selectedOffer.product}` === key;
                   return (
                     <button
                       key={key}
                       type="button"
-                      onClick={() => setSelectedOffer(offer)}
+                      onClick={() => setSelectedOfferKey(key)}
                       className={cn(
-                        "flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left transition",
-                        isSelected
-                          ? "border-primary bg-orange-50/70 shadow-2xs"
-                          : "border-slate-200/80 bg-white hover:border-orange-200 hover:bg-slate-50/70"
+                        "flex w-full items-center justify-between gap-2.5 rounded-2xl border px-3 py-2.5 text-left transition-all",
+                        active
+                          ? "border-[#df7334]/85 bg-gradient-to-r from-[#fff3e6]/90 via-white/80 to-[#fff7ee]/75 shadow-[inset_0_1px_0_#fff,0_8px_20px_-14px_rgba(223,115,52,0.5)] ring-1 ring-[#df7334]/25 backdrop-blur-sm"
+                          : "border-[#ebd8c7]/70 bg-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] backdrop-blur-xs hover:border-orange-300/80 hover:bg-white/75"
                       )}
                     >
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-xs font-bold text-slate-900">{offer.countryLabel}</span>
-                          {offer.prefix ? (
-                            <span className="font-mono text-[11px] text-slate-500">{offer.prefix}</span>
-                          ) : null}
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600">
-                            {offer.operator}
-                          </span>
-                          {offer.rate !== null ? (
-                            <span
-                              className={cn(
-                                "rounded px-1.5 py-0.5 text-[10px] font-semibold",
-                                offer.rate >= 40
-                                  ? "bg-emerald-50 text-emerald-700"
-                                  : "bg-amber-50 text-amber-700"
-                              )}
-                            >
-                              接码率 {offer.rate.toFixed(0)}%
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <CountryIsoBadge iso={offer.iso} active={Boolean(active)} />
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="truncate text-xs font-extrabold text-slate-900">
+                              {offer.countryLabel}
                             </span>
-                          ) : null}
-                        </div>
-                        <div className="mt-0.5 text-[11px] text-slate-500">
-                          实时库存 {offer.stock.toLocaleString("zh-CN")} 个 · {offer.productLabel}
+                            {offer.prefix ? (
+                              <span className="font-mono text-[11px] font-semibold text-slate-500">
+                                {offer.prefix}
+                              </span>
+                            ) : null}
+                            <span className="rounded-md border border-[#ebd8c7]/70 bg-white/70 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                              {offer.operator}
+                            </span>
+                            <RatePill rate={offer.rate} />
+                          </div>
+                          <div className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-slate-500">
+                            <span>实时库存 {offer.stock.toLocaleString("zh-CN")} 个</span>
+                            <span>·</span>
+                            <span>20 分钟有效</span>
+                          </div>
                         </div>
                       </div>
                       <div className="shrink-0 text-right">
-                        <div className="font-mono text-sm font-extrabold text-[#c85e22]">
+                        <div className="font-mono text-sm font-black text-[#c85e22]">
                           ¥{offer.sellPriceCny.toFixed(2)}
+                          <span className="ml-0.5 text-[10px] font-semibold text-slate-400">/ 次</span>
                         </div>
-                        <div className="text-[10px] text-emerald-600">可立即取号</div>
+                        <div className="text-[10px] font-semibold text-emerald-600">秒出号</div>
                       </div>
                     </button>
                   );
                 })
               )}
             </div>
+          </section>
 
-            {/* 底部快捷下单栏 */}
-            <div className="shrink-0 space-y-2.5 rounded-xl border border-orange-100 bg-orange-50/40 p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-semibold text-slate-800">
-                  {selectedOffer
-                    ? `已选：${selectedOffer.countryLabel} (${selectedOffer.operator}) · ${selectedOffer.productLabel}`
-                    : "请在上方选择一个国家/运营商"}
-                </span>
-                {selectedOffer ? (
-                  <span className="font-mono text-base font-black text-primary">
-                    ¥{selectedOffer.sellPriceCny.toFixed(2)}
+          {/* 列 3：磨砂玻璃下单台 + 7:3 接码箱快捷入口 */}
+          <section
+            className={cn(
+              glass.surface,
+              "flex flex-col justify-between gap-3 p-4 backdrop-blur-md md:h-full md:min-h-0"
+            )}
+          >
+            <div className="space-y-2.5">
+              {/* 已选摘要磨砂内嵌卡 */}
+              {selectedOffer ? (
+                <div className={cn(glass.inset, "rounded-2xl p-3.5 backdrop-blur-md")}>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <CountryIsoBadge iso={selectedOffer.iso} active />
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-black text-slate-950">
+                          {selectedOffer.countryLabel} {selectedOffer.prefix}
+                        </div>
+                        <div className="truncate text-[11px] text-slate-500">
+                          {selectedOffer.productLabel} · <span className="font-mono">{selectedOffer.operator}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className="font-mono text-lg font-black text-[#c85e22]">
+                        ¥{selectedOffer.sellPriceCny.toFixed(2)}
+                      </div>
+                      <div className="text-[10px] text-slate-500">单次接码</div>
+                    </div>
+                  </div>
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[#ebd8c7]/70 pt-2.5 text-[10.5px]">
+                    <RatePill rate={selectedOffer.rate} />
+                    <span className="rounded-full border border-[#ebd8c7]/80 bg-white/75 px-2 py-0.5 font-semibold text-slate-600">
+                      在库 {selectedOffer.stock.toLocaleString("zh-CN")}
+                    </span>
+                    <span className="rounded-full bg-emerald-50/85 px-2 py-0.5 font-semibold text-emerald-700 ring-1 ring-emerald-200/80">
+                      未收码秒退
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-2xl border border-dashed border-[#ebd8c7] bg-white/40 p-4 text-center text-xs text-slate-500">
+                  请在左侧选择应用与国家通道
+                </div>
+              )}
+
+              {/* 通透磨砂接码保障条 */}
+              <div className={cn(glass.inset, "rounded-2xl px-3 py-2.5 text-xs backdrop-blur-md")}>
+                <div className="flex items-center justify-between text-[11px] font-bold text-[#9a4b1f]">
+                  <span>实时接码流程</span>
+                  <span className="rounded-full bg-emerald-50/90 px-2 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200/80">
+                    零损退款保障
                   </span>
-                ) : null}
+                </div>
+                <div className="mt-2 grid grid-cols-3 gap-1.5 text-[10.5px]">
+                  <div className="rounded-xl border border-[#ebd8c7]/70 bg-white/60 px-2 py-1.5 shadow-[inset_0_1px_0_#fff]">
+                    <div className="font-extrabold text-slate-900">1. 秒级出号</div>
+                    <div className="mt-0.5 text-[9.5px] text-slate-500">支付即分号</div>
+                  </div>
+                  <div className="rounded-xl border border-[#ebd8c7]/70 bg-white/60 px-2 py-1.5 shadow-[inset_0_1px_0_#fff]">
+                    <div className="font-extrabold text-slate-900">2. 自动收码</div>
+                    <div className="mt-0.5 text-[9.5px] text-slate-500">4 秒自动查码</div>
+                  </div>
+                  <div className="rounded-xl border border-[#ebd8c7]/70 bg-white/60 px-2 py-1.5 shadow-[inset_0_1px_0_#fff]">
+                    <div className="font-extrabold text-slate-900">3. 自动退款</div>
+                    <div className="mt-0.5 text-[9.5px] text-slate-500">未收退余额</div>
+                  </div>
+                </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <Input
-                  value={contactEmail}
-                  onChange={(e) => setContactEmail(e.target.value)}
-                  placeholder="联系邮箱（用于查单与通知）"
-                  className="h-9 rounded-xl bg-white text-xs"
-                />
-                <select
-                  aria-label="支付方式"
-                  value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value as (typeof PAYMENT_OPTIONS)[number]["code"])}
-                  className="h-9 rounded-xl border border-input bg-white px-2.5 text-xs font-medium text-slate-800"
-                >
-                  {PAYMENT_OPTIONS.map((opt) => (
-                    <option key={opt.code} value={opt.code}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {/* 支付方式与必填邮箱（磨砂内嵌卡） */}
+              <div className={cn(glass.inset, "space-y-2.5 rounded-2xl p-3 backdrop-blur-md")}>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-slate-800">支付方式</label>
+                    {isLoggedIn ? (
+                      <Link
+                        href="/products/account-recharge?returnTo=%2Ftemp-phone"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline"
+                      >
+                        <Wallet className="h-3 w-3" />
+                        去充值
+                      </Link>
+                    ) : null}
+                  </div>
+                  <PaymentMethodSelect
+                    open={paymentSelectOpen}
+                    rootRef={paymentSelectRootRef}
+                    selected={paymentMethod}
+                    onOpenChange={setPaymentSelectOpen}
+                    onSelect={(m) => {
+                      setPaymentMethod(m);
+                      setPaymentSelectOpen(false);
+                    }}
+                    channels={rechargeChannels}
+                    rechargeHref="/products/account-recharge?returnTo=%2Ftemp-phone"
+                    isGuestUser={!isLoggedIn}
+                    availableBalance={availableBalance}
+                    balanceInsufficient={balanceInsufficient}
+                  />
+                </div>
 
-              <Button
+                {/* 必填收货与查单邮箱 */}
+                <div className="space-y-1">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                    <span className="text-rose-500">*</span>
+                    <span>收货与查单邮箱</span>
+                    <span className="rounded-full bg-rose-50/90 px-1.5 py-0.2 text-[10px] font-bold text-rose-600 ring-1 ring-rose-200/80">
+                      必填
+                    </span>
+                  </div>
+                  <input
+                    ref={emailInputRef}
+                    type="email"
+                    value={contactEmail}
+                    onChange={(e) => {
+                      setContactEmail(e.target.value);
+                      if (emailError) setEmailError(false);
+                    }}
+                    placeholder="用于查单与自动退款通知"
+                    className={cn(
+                      "h-10 w-full rounded-xl border bg-white/65 px-3 text-xs leading-normal text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] outline-none backdrop-blur-sm transition placeholder:text-slate-400 focus:bg-white/95",
+                      emailError
+                        ? "border-rose-400 ring-2 ring-rose-200"
+                        : "border-[#ebd8c7]/90 focus:border-primary focus:ring-2 focus:ring-primary/20"
+                    )}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* 底部 7:3 行动按钮 */}
+            <div className="grid grid-cols-[7fr_3fr] gap-2 border-t border-[#ebd8c7]/70 pt-2.5">
+              <button
                 type="button"
-                className="h-10 w-full rounded-xl text-sm font-bold"
                 disabled={submitting || !selectedOffer || selectedOffer.stock <= 0 || !channelReady}
                 onClick={() => void handleCheckout()}
+                className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#df7334] to-[#ea580c] px-3 text-sm font-black text-white shadow-md shadow-orange-500/20 transition hover:brightness-105 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {submitting ? (
                   <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    正在分配临时号码...
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    分配中…
                   </>
                 ) : selectedOffer ? (
-                  `立即取号 · ¥${selectedOffer.sellPriceCny.toFixed(2)}`
+                  <>
+                    <Zap className="h-4 w-4" />
+                    立即取号 · ¥{selectedOffer.sellPriceCny.toFixed(2)}
+                  </>
                 ) : (
-                  "请先选择国家/运营商"
+                  "请选择通道"
                 )}
-              </Button>
+              </button>
+              <button
+                type="button"
+                data-testid="global-sms-open-inbox-drawer"
+                onClick={() => setDrawerOpen(true)}
+                className={cn(
+                  glass.button,
+                  "relative inline-flex h-11 items-center justify-center gap-1 rounded-xl border px-2.5 text-xs font-bold text-[#9a4b1f] backdrop-blur-sm transition hover:border-primary hover:bg-white/95 hover:text-primary"
+                )}
+              >
+                <Inbox className="h-4 w-4 text-primary" />
+                接码箱
+                {activations.length > 0 ? (
+                  <span
+                    className={cn(
+                      "absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-[10px] font-black text-white ring-2 ring-white",
+                      pendingCount > 0 ? "bg-rose-500" : "bg-emerald-500"
+                    )}
+                  >
+                    {pendingCount > 0 ? pendingCount : activations.length}
+                  </span>
+                ) : null}
+              </button>
             </div>
-          </CardContent>
-        </Card>
-
-        {/* 右栏：我的临时号码实时接码台 */}
-        <Card className="flex min-h-0 flex-col overflow-hidden rounded-2xl border-orange-100/90 bg-white">
-          <CardHeader className="flex shrink-0 flex-row items-center justify-between border-b border-slate-100 px-4 py-3">
-            <div>
-              <CardTitle className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
-                <MessageSquareText className="h-4 w-4 text-primary" />
-                2. 实时短信验证码工作台
-              </CardTitle>
-              <p className="mt-0.5 text-[11px] text-slate-500">
-                等待中号码每 4 秒自动刷新短信；未收码随时可取消并秒退余额
-              </p>
+          </section>
+        </div>
+      ) : (
+        /* 宽屏磨砂玻璃接码箱工作台 */
+        <section
+          data-testid="global-sms-workbench-panel"
+          className={cn(glass.surface, "flex min-h-0 flex-1 flex-col gap-3 p-4 sm:p-5 backdrop-blur-md")}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: "all", label: `全部 (${activations.length})` },
+                  { id: "pending", label: `等待短信 (${pendingCount})` },
+                  { id: "received", label: `已收验证码 (${receivedCount})` },
+                  { id: "refunded", label: `已退款 (${refundedCount})` },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setInboxFilter(f.id)}
+                  className={cn(
+                    "rounded-full border px-3 py-1 text-xs font-bold transition",
+                    inboxFilter === f.id
+                      ? "border-primary bg-gradient-to-r from-[#df7334] to-[#ea580c] text-white shadow-2xs"
+                      : "border-[#ebd8c7]/80 bg-white/55 text-slate-600 backdrop-blur-xs hover:border-orange-300 hover:bg-white/85"
+                  )}
+                >
+                  {f.label}
+                </button>
+              ))}
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-8 rounded-lg text-xs"
-              onClick={() => void loadActivations()}
-              disabled={activationsLoading}
-            >
-              <RefreshCcw className={cn("mr-1 h-3.5 w-3.5", activationsLoading && "animate-spin")} />
-              刷新
-            </Button>
-          </CardHeader>
 
-          <CardContent className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void loadActivations()}
+                disabled={activationsLoading}
+                className={cn(
+                  glass.button,
+                  "inline-flex h-8 items-center gap-1 rounded-xl border px-3 text-xs font-bold text-slate-700 backdrop-blur-sm transition hover:border-primary hover:text-primary"
+                )}
+              >
+                <RefreshCw className={cn("h-3.5 w-3.5", activationsLoading && "animate-spin")} />
+                刷新记录
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("buy")}
+                className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#df7334] to-[#ea580c] px-3.5 text-xs font-bold text-white shadow-xs transition hover:brightness-105"
+              >
+                <Zap className="h-3.5 w-3.5" />
+                继续取新号
+              </button>
+            </div>
+          </div>
+
+          <div
+            ref={workbenchFade.ref}
+            {...workbenchFade.scrollFadeProps}
+            className="detail-scroll-fade sidebar-scroll grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto pr-1 lg:grid-cols-2"
+          >
             {!isLoggedIn ? (
-              <div className="rounded-xl border border-dashed border-slate-200 px-4 py-12 text-center text-xs text-slate-500">
-                登录后可在此查看已购买的临时号码、实时接收短信验证码及一键取消退款。
+              <div className={cn(glass.inset, "col-span-full flex flex-col items-center justify-center gap-3 rounded-2xl py-16 text-center backdrop-blur-md")}>
+                <div className={cn(glass.icon, "h-12 w-12")}>
+                  <Inbox className="h-6 w-6" />
+                </div>
+                <p className="text-xs font-medium text-slate-600">
+                  登录后可在此查看已购买的全球接码号码、实时接收短信验证码及一键取消秒退余额。
+                </p>
+                <Link
+                  href="/login?redirect=%2Ftemp-phone%3Ftab%3Dworkbench"
+                  className="inline-flex h-9 items-center rounded-xl bg-gradient-to-r from-[#df7334] to-[#ea580c] px-4 text-xs font-bold text-white shadow-xs"
+                >
+                  立即登录查看接码箱
+                </Link>
               </div>
-            ) : activations.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-slate-200 px-4 py-12 text-center text-xs text-slate-500">
-                暂无临时号码记录，在左侧选择应用与国家后点击「立即取号」即可开始接码。
+            ) : filteredActivations.length === 0 ? (
+              <div className={cn(glass.inset, "col-span-full flex flex-col items-center justify-center gap-2 rounded-2xl py-16 text-center text-xs text-slate-600 backdrop-blur-md")}>
+                <div className={cn(glass.icon, "h-11 w-11")}>
+                  <Inbox className="h-5 w-5" />
+                </div>
+                <span>暂无符合条件的全球接码记录，点击右上角「继续取新号」立即开始。</span>
               </div>
             ) : (
-              activations.map((act) => {
-                const badge = statusMeta(act);
-                const canCancel =
-                  !act.refunded &&
-                  !act.latest_code &&
-                  (!act.sms_messages || act.sms_messages.length === 0) &&
-                  ["pending", "timeout"].includes(act.status);
-                const canFinish =
-                  (act.status === "received" || Boolean(act.latest_code)) &&
-                  act.status !== "finished";
-
-                return (
-                  <div
-                    key={act.id}
-                    className="space-y-2 rounded-xl border border-slate-200/90 bg-slate-50/50 p-3 text-xs"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-bold text-slate-900">
-                          {act.country_label || act.country} · {act.product_label || act.product_code}
-                        </span>
-                        <Badge variant="outline" className={cn("text-[10px]", badge.className)}>
-                          {badge.label}
-                        </Badge>
-                      </div>
-                      <span className="font-mono text-[11px] font-semibold text-slate-700">
-                        ¥{Number(act.sell_price_cny).toFixed(2)}
-                      </span>
-                    </div>
-
-                    {/* 号码大卡片 */}
-                    <div className="flex items-center justify-between gap-2 rounded-lg border border-orange-200/80 bg-white px-3 py-2">
-                      <div className="min-w-0">
-                        <div className="text-[10px] text-slate-400">临时手机号（点击复制）</div>
-                        <button
-                          type="button"
-                          onClick={() => void copyText(act.phone, `已复制号码 ${act.phone}`)}
-                          className="mt-0.5 flex items-center gap-1.5 font-mono text-base font-black tracking-wide text-slate-950 hover:text-primary"
-                        >
-                          <span>{act.phone}</span>
-                          <Copy className="h-3.5 w-3.5 text-slate-400" />
-                        </button>
-                      </div>
-                      {act.status === "pending" && !act.refunded ? (
-                        <div className="shrink-0 text-right">
-                          <div className="flex items-center justify-end gap-1 text-[11px] font-semibold text-orange-600">
-                            <Clock3 className="h-3.5 w-3.5" />
-                            {formatRemaining(act.expires_at, nowMs)}
-                          </div>
-                          <div className="text-[10px] text-slate-400">{act.operator}</div>
-                        </div>
-                      ) : null}
-                    </div>
-
-                    {/* 短信验证码展示区 */}
-                    {act.latest_code || (act.sms_messages && act.sms_messages.length > 0) ? (
-                      <div className="space-y-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 p-2.5">
-                        {act.latest_code ? (
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-semibold text-emerald-800">短信验证码</span>
-                            <button
-                              type="button"
-                              onClick={() => void copyText(act.latest_code!, `已复制验证码 ${act.latest_code}`)}
-                              className="inline-flex items-center gap-1 rounded-md bg-white px-2.5 py-1 font-mono text-sm font-black text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-50"
-                            >
-                              {act.latest_code}
-                              <Copy className="h-3 w-3" />
-                            </button>
-                          </div>
-                        ) : null}
-                        {(act.sms_messages ?? []).map((sms, idx) => (
-                          <div key={idx} className="rounded bg-white/90 px-2 py-1.5 text-[11px] text-slate-700">
-                            {sms.sender ? <span className="mr-1 font-semibold text-slate-900">[{sms.sender}]</span> : null}
-                            <span>{sms.text || sms.code}</span>
-                          </div>
-                        ))}
-                      </div>
-                    ) : act.refunded ? (
-                      <div className="flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/60 px-2.5 py-1.5 text-[11px] text-emerald-800">
-                        <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                        <span>未收到短信，实付 ¥{Number(act.sell_price_cny).toFixed(2)} 已全额退回站内余额</span>
-                      </div>
-                    ) : (
-                      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
-                        <span>暂未收到短信，请在目标应用发送验证码后等待数秒...</span>
-                      </div>
-                    )}
-
-                    {/* 操作按钮 */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                      <span className="font-mono text-[10px] text-slate-400">单号：{act.order_no}</span>
-                      <div className="flex items-center gap-1.5">
-                        {act.status === "pending" && !act.refunded ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            className="h-7 rounded-lg px-2.5 text-[11px]"
-                            disabled={pollingId === act.id}
-                            onClick={() => void pollActivation(act.id, false)}
-                          >
-                            {pollingId === act.id ? (
-                              <Loader2 className="mr-1 h-3 w-3 animate-spin" />
-                            ) : (
-                              <RefreshCcw className="mr-1 h-3 w-3" />
-                            )}
-                            立即查码
-                          </Button>
-                        ) : null}
-                        {canCancel ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            className="h-7 rounded-lg border-rose-200 px-2.5 text-[11px] text-rose-600 hover:bg-rose-50"
-                            disabled={actionId === act.id}
-                            onClick={() => void handleCancel(act)}
-                          >
-                            {actionId === act.id ? (
-                              <Loader2 className="mr-1 h-3 w-3 animate-spin" />
-                            ) : (
-                              <RotateCcw className="mr-1 h-3 w-3" />
-                            )}
-                            取消并退余额
-                          </Button>
-                        ) : null}
-                        {canFinish ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            className="h-7 rounded-lg border-emerald-200 px-2.5 text-[11px] text-emerald-700 hover:bg-emerald-50"
-                            disabled={actionId === act.id}
-                            onClick={() => void handleFinish(act)}
-                          >
-                            <CheckCircle2 className="mr-1 h-3 w-3" />
-                            完成接码
-                          </Button>
-                        ) : null}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })
+              filteredActivations.map((act) => renderActivationCard(act, false))
             )}
-          </CardContent>
-        </Card>
-      </div>
+          </div>
+        </section>
+      )}
+
+      {/* 右侧滑出通透磨砂玻璃接码箱抽屉 */}
+      {drawerOpen ? (
+        <div
+          data-testid="global-sms-inbox-drawer"
+          className="fixed inset-0 z-50 flex justify-end bg-stone-950/35 backdrop-blur-[3px]"
+          onClick={() => setDrawerOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex h-full w-full max-w-[450px] flex-col border-l border-[#ebd8c7]/85 bg-[#fffaf4]/84 shadow-[inset_1px_0_0_rgba(255,255,255,0.85),-20px_0_48px_-24px_rgba(115,76,43,0.35)] backdrop-blur-2xl animate-in slide-in-from-right duration-200"
+          >
+            <div className={cn(glass.hero, "flex items-center justify-between border-b border-[#ebd8c7]/75 px-5 py-4")}>
+              <div className="flex items-center gap-2.5">
+                <div className={cn(glass.icon, "h-9 w-9")}>
+                  <MessageSquareText className="h-4.5 w-4.5" />
+                </div>
+                <div>
+                  <h2 className="flex items-center gap-2 text-base font-black text-slate-950">
+                    我的全球接码箱
+                    {pendingCount > 0 ? (
+                      <span className="rounded-full bg-orange-100/90 px-2 py-0.5 text-[10.5px] font-bold text-[#c2410c]">
+                        {pendingCount} 个等码中
+                      </span>
+                    ) : null}
+                  </h2>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    每 4 秒自动监听短信 · 未收码随时取消并全额退余额
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  title="展开全屏工作台"
+                  onClick={() => {
+                    setDrawerOpen(false);
+                    setActiveTab("workbench");
+                  }}
+                  className={cn(
+                    glass.button,
+                    "flex h-8 w-8 items-center justify-center rounded-xl border text-slate-600 transition hover:border-primary hover:text-primary"
+                  )}
+                >
+                  <Maximize2 className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="关闭接码箱"
+                  onClick={() => setDrawerOpen(false)}
+                  className={cn(
+                    glass.button,
+                    "flex h-8 w-8 items-center justify-center rounded-xl border text-slate-500 transition hover:text-slate-900"
+                  )}
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div
+              ref={drawerFade.ref}
+              {...drawerFade.scrollFadeProps}
+              className="detail-scroll-fade sidebar-scroll flex-1 space-y-2.5 overflow-y-auto p-4"
+            >
+              {!isLoggedIn ? (
+                <div className={cn(glass.inset, "flex flex-col items-center justify-center gap-3 rounded-2xl py-16 text-center backdrop-blur-md")}>
+                  <div className={cn(glass.icon, "h-11 w-11")}>
+                    <Inbox className="h-5 w-5" />
+                  </div>
+                  <p className="px-4 text-xs text-slate-600">登录后即可实时查看已购号码与短信验证码</p>
+                  <Link
+                    href="/login?redirect=%2Ftemp-phone"
+                    className="inline-flex h-8 items-center rounded-xl bg-gradient-to-r from-[#df7334] to-[#ea580c] px-4 text-xs font-bold text-white"
+                  >
+                    前往登录
+                  </Link>
+                </div>
+              ) : activations.length === 0 ? (
+                <div className={cn(glass.inset, "flex flex-col items-center justify-center gap-2 rounded-2xl py-16 text-center text-xs text-slate-600 backdrop-blur-md")}>
+                  <div className={cn(glass.icon, "h-11 w-11")}>
+                    <Inbox className="h-5 w-5" />
+                  </div>
+                  <span>暂无接码记录，在左侧选择应用与国家后点击「立即取号」即可开始。</span>
+                </div>
+              ) : (
+                activations.map((act) => renderActivationCard(act, true))
+              )}
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
