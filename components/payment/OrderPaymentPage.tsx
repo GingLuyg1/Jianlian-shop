@@ -194,9 +194,17 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
       String(firstSnapshot?.slug ?? "") === "api-otp-gmail-service" ||
       String(firstSupplierBinding?.supplier ?? "").trim() === "fivemail"
   );
+  const isTempPhoneOrder = Boolean(
+    productSlug === "temp-phone-5sim-service" ||
+      String(firstSnapshot?.slug ?? "") === "temp-phone-5sim-service" ||
+      String(firstSupplierBinding?.supplier ?? "").trim() === "fivesim"
+  );
   const apiOtpWorkbenchHref = order?.order_no
     ? `/api-otp?tab=workbench&order=${encodeURIComponent(order.order_no)}`
     : "/api-otp?tab=workbench";
+  const tempPhoneWorkbenchHref = order?.order_no
+    ? `/temp-phone?tab=workbench&order=${encodeURIComponent(order.order_no)}`
+    : "/temp-phone?tab=workbench";
   const refundedAmount = Number(order?.refunded_amount ?? 0);
   const isPartialRefunded = order?.refund_status === "partial" && refundedAmount > 0;
   const rawDeliveryType = order?.delivery_type ?? firstItem?.delivery_type ?? null;
@@ -583,8 +591,13 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                   </Link>
                 </Button>
                 <Button className="flex-1 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 text-white shadow-sm hover:from-orange-600 hover:to-orange-700" asChild>
-                  <Link href={isApiOtpOrder ? apiOtpWorkbenchHref : "/products/all"}>
-                    {isApiOtpOrder ? (
+                  <Link href={isTempPhoneOrder ? tempPhoneWorkbenchHref : isApiOtpOrder ? apiOtpWorkbenchHref : "/products/all"}>
+                    {isTempPhoneOrder ? (
+                      <>
+                        <Rocket className="mr-2 h-4 w-4" />
+                        全球接码工作台
+                      </>
+                    ) : isApiOtpOrder ? (
                       <>
                         <Rocket className="mr-2 h-4 w-4" />
                         接码工作台
@@ -707,8 +720,13 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                     </Link>
                   </Button>
                   <Button size="sm" className="flex-1 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 text-xs text-white shadow-xs" asChild>
-                    <Link href={isApiOtpOrder ? apiOtpWorkbenchHref : "/products/all"}>
-                      {isApiOtpOrder ? (
+                    <Link href={isTempPhoneOrder ? tempPhoneWorkbenchHref : isApiOtpOrder ? apiOtpWorkbenchHref : "/products/all"}>
+                      {isTempPhoneOrder ? (
+                        <>
+                          <Rocket className="mr-1.5 h-3.5 w-3.5" />
+                          全球接码工作台
+                        </>
+                      ) : isApiOtpOrder ? (
                         <>
                           <Rocket className="mr-1.5 h-3.5 w-3.5" />
                           接码工作台

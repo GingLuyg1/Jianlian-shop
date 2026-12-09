@@ -5,11 +5,16 @@ import path from "node:path";
 
 import {
   computeFivesimRetailPrice,
+  FIVESIM_POPULAR_PRODUCTS,
   getFivesimCountryLabel,
   getFivesimProductLabel,
   resolveFivesimPricingPolicy,
 } from "../lib/providers/fivesim/pricing.mjs";
 import { discoverSupplierProvider } from "../lib/providers/core/supplier-router-core.mjs";
+import {
+  buildOrderSuccessGuide,
+  resolveTutorialForOrderProduct,
+} from "../lib/orders/order-success-guide.mjs";
 
 const root = process.cwd();
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
@@ -98,4 +103,33 @@ test("[5SIM-API-UI] 下单/轮询/取消退款 API 完整鉴权防薅，导航�
   assert.match(read("components/layout/PublicSidebar.tsx"), /label:\s*"全球接码",\s*href:\s*"\/temp-phone"/);
   assert.match(read("components/layout/MobileMenu.tsx"), /label:\s*"全球接码",\s*href:\s*"\/temp-phone"/);
   assert.match(read("app/temp-phone/page.tsx"), /TempPhoneWorkspaceClient/);
+});
+
+test("[5SIM-PAYMENT-GUIDE] 全球接码热门字典、支付成功直跳与专属上手指引闭环正确", () => {
+  // 94 verified popular apps, using real 5SIM slug claudeai (not dead claude)
+  assert.ok(FIVESIM_POPULAR_PRODUCTS.length >= 80, `expected >= 80 popular apps, got ${FIVESIM_POPULAR_PRODUCTS.length}`);
+  assert.ok(FIVESIM_POPULAR_PRODUCTS.some((p) => p.code === "claudeai"), "must use real 5SIM slug claudeai");
+  assert.ok(!FIVESIM_POPULAR_PRODUCTS.some((p) => p.code === "claude"), "must not keep dead slug claude");
+
+  // Order-success guide must treat temp-phone-5sim-service as Global SMS (never API OTP Gmail)
+  const guide = buildOrderSuccessGuide({
+    orderNo: "JL2026120901",
+    productName: "英国 · Claude AI 全球接码",
+    productSlug: "temp-phone-5sim-service",
+    deliveryType: "automatic",
+  });
+  assert.equal(guide.mode, "automatic");
+  assert.equal(guide.badgeText, "全球号码已分配");
+  assert.match(guide.title, /全球接码号码已就绪/);
+  assert.equal(guide.tiles.length, 0);
+  assert.equal(resolveTutorialForOrderProduct("英国 · Google / Gmail 全球接码"), null);
+
+  // Payment hook, payment page, and order-success page all link to /temp-phone?tab=workbench
+  assert.match(read("hooks/payment/useOrderPayment.ts"), /\/temp-phone\?tab=workbench&order=/);
+  assert.match(read("app/order-success/page.tsx"), /\/temp-phone\?tab=workbench&order=/);
+  assert.match(read("app/order-success/page.tsx"), /全球接码工作台/);
+  assert.match(read("components/payment/OrderPaymentPage.tsx"), /\/temp-phone\?tab=workbench&order=/);
+  assert.match(read("components/payment/OrderPaymentPage.tsx"), /全球接码工作台/);
+  assert.match(read("components/temp-phone/TempPhoneWorkspaceClient.tsx"), /global-sms-auto-import-banner/);
+  assert.match(read("components/temp-phone/TempPhoneWorkspaceClient.tsx"), /global-sms-offer-skeleton/);
 });

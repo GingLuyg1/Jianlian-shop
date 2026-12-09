@@ -213,9 +213,17 @@ function OrderSuccessPageContent() {
       String(firstSnapshot?.slug ?? "") === "api-otp-gmail-service" ||
       String(firstSupplierBinding?.supplier ?? "").trim() === "fivemail"
   );
+  const isTempPhoneOrder = Boolean(
+    productSlug === "temp-phone-5sim-service" ||
+      String(firstSnapshot?.slug ?? "") === "temp-phone-5sim-service" ||
+      String(firstSupplierBinding?.supplier ?? "").trim() === "fivesim"
+  );
   const apiOtpWorkbenchHref = order?.order_no
     ? `/api-otp?tab=workbench&order=${encodeURIComponent(order.order_no)}`
     : "/api-otp?tab=workbench";
+  const tempPhoneWorkbenchHref = order?.order_no
+    ? `/temp-phone?tab=workbench&order=${encodeURIComponent(order.order_no)}`
+    : "/temp-phone?tab=workbench";
   const quantity =
     orderItems.length > 0
       ? orderItems.reduce((sum, item) => sum + Math.max(1, Number(item.quantity ?? 1) || 1), 0)
@@ -242,11 +250,20 @@ function OrderSuccessPageContent() {
   const shouldRedirectToApiOtpWorkbench = Boolean(
     order?.order_no && isApiOtpOrder && isPaid && !isClosedAbnormal && !isDeliveryFailed && !stayOnSuccessPage
   );
+  const shouldRedirectToTempPhoneWorkbench = Boolean(
+    order?.order_no && isTempPhoneOrder && isPaid && !isClosedAbnormal && !isDeliveryFailed && !stayOnSuccessPage
+  );
 
   useEffect(() => {
-    if (!shouldRedirectToApiOtpWorkbench || !order?.order_no) return;
-    router.replace(`/api-otp?tab=workbench&order=${encodeURIComponent(order.order_no)}`);
-  }, [order?.order_no, router, shouldRedirectToApiOtpWorkbench]);
+    if (!order?.order_no) return;
+    if (shouldRedirectToTempPhoneWorkbench) {
+      router.replace(`/temp-phone?tab=workbench&order=${encodeURIComponent(order.order_no)}`);
+      return;
+    }
+    if (shouldRedirectToApiOtpWorkbench) {
+      router.replace(`/api-otp?tab=workbench&order=${encodeURIComponent(order.order_no)}`);
+    }
+  }, [order?.order_no, router, shouldRedirectToApiOtpWorkbench, shouldRedirectToTempPhoneWorkbench]);
 
   const handleDelivered = useCallback(() => {
     if (orderStatus === "delivered" || orderStatus === "completed") return;
@@ -373,11 +390,13 @@ function OrderSuccessPageContent() {
         className="lg:[scrollbar-gutter:stable_both-edges]"
         innerClassName="min-h-full max-w-[1040px] py-4 pb-6"
       >
-        {loading || shouldRedirectToApiOtpWorkbench ? (
+        {loading || shouldRedirectToApiOtpWorkbench || shouldRedirectToTempPhoneWorkbench ? (
           <div className="mx-auto my-auto w-full max-w-2xl rounded-[26px] border border-white/80 bg-white/65 p-8 text-center text-sm text-muted-foreground shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-2xl">
-            {shouldRedirectToApiOtpWorkbench
-              ? "支付成功！正在自动跳转 API 批量接码工作台并导入发货内容..."
-              : "正在读取订单..."}
+            {shouldRedirectToTempPhoneWorkbench
+              ? "支付成功！正在自动跳转全球接码工作台并同步专属号码..."
+              : shouldRedirectToApiOtpWorkbench
+                ? "支付成功！正在自动跳转 API 批量接码工作台并导入发货内容..."
+                : "正在读取订单..."}
           </div>
         ) : error ? (
           <div className="mx-auto my-auto w-full max-w-2xl space-y-4 rounded-[26px] border border-red-200/80 bg-white/75 p-6 text-center text-sm text-red-700 shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-2xl">
@@ -607,8 +626,13 @@ function OrderSuccessPageContent() {
                   </Link>
                 </Button>
                 <Button className="flex-1 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 text-white shadow-sm hover:from-orange-600 hover:to-orange-700" asChild>
-                  <Link href={isApiOtpOrder ? apiOtpWorkbenchHref : "/"}>
-                    {isApiOtpOrder ? (
+                  <Link href={isTempPhoneOrder ? tempPhoneWorkbenchHref : isApiOtpOrder ? apiOtpWorkbenchHref : "/"}>
+                    {isTempPhoneOrder ? (
+                      <>
+                        <Rocket className="mr-2 h-4 w-4" />
+                        全球接码工作台
+                      </>
+                    ) : isApiOtpOrder ? (
                       <>
                         <Rocket className="mr-2 h-4 w-4" />
                         接码工作台
@@ -705,8 +729,13 @@ function OrderSuccessPageContent() {
                     </Link>
                   </Button>
                   <Button size="sm" className="flex-1 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 text-xs text-white shadow-xs" asChild>
-                    <Link href={isApiOtpOrder ? apiOtpWorkbenchHref : "/"}>
-                      {isApiOtpOrder ? (
+                    <Link href={isTempPhoneOrder ? tempPhoneWorkbenchHref : isApiOtpOrder ? apiOtpWorkbenchHref : "/"}>
+                      {isTempPhoneOrder ? (
+                        <>
+                          <Rocket className="mr-1.5 h-3.5 w-3.5" />
+                          全球接码工作台
+                        </>
+                      ) : isApiOtpOrder ? (
                         <>
                           <Rocket className="mr-1.5 h-3.5 w-3.5" />
                           接码工作台

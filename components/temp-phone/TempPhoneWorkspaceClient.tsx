@@ -430,6 +430,8 @@ export default function TempPhoneWorkspaceClient() {
   const [actionId, setActionId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(0);
   const pollLockRef = useRef(false);
+  const incomingOrderNo = (searchParams?.get("order") ?? "").trim();
+  const [incomingOrderWaiting, setIncomingOrderWaiting] = useState(false);
 
   const appListFade = useDynamicScrollFade<HTMLDivElement>([appSearch, appCategory, popularProducts.length]);
   const offerListFade = useDynamicScrollFade<HTMLDivElement>([selectedProduct, countrySearch, sortMode, offers.length, catalogLoading, offerBatchKey]);
@@ -561,6 +563,30 @@ export default function TempPhoneWorkspaceClient() {
       void loadActivations();
     }
   }, [authReady, loadActivations, searchParams]);
+
+  // Auto-poll newly paid online order (?order=JL...) until synced into inbox
+  useEffect(() => {
+    if (!incomingOrderNo || !isLoggedIn) {
+      setIncomingOrderWaiting(false);
+      return;
+    }
+    const alreadySynced = activations.some((a) => a.order_no === incomingOrderNo);
+    if (alreadySynced) {
+      setIncomingOrderWaiting(false);
+      return;
+    }
+    setIncomingOrderWaiting(true);
+    let attempts = 0;
+    const timer = window.setInterval(() => {
+      attempts += 1;
+      void loadActivations();
+      if (attempts >= 6) {
+        window.clearInterval(timer);
+        setIncomingOrderWaiting(false);
+      }
+    }, 2500);
+    return () => window.clearInterval(timer);
+  }, [activations, incomingOrderNo, isLoggedIn, loadActivations]);
 
   const pollActivation = useCallback(
     async (id: string, silent = false) => {
@@ -1713,6 +1739,26 @@ export default function TempPhoneWorkspaceClient() {
               </button>
             </div>
           </div>
+
+          {incomingOrderNo && incomingOrderWaiting ? (
+            <div
+              data-testid="global-sms-auto-import-banner"
+              className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200/85 bg-emerald-50/80 px-4 py-2.5 text-xs text-emerald-900 backdrop-blur-sm"
+            >
+              <div className="flex items-center gap-2 font-semibold">
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-emerald-600" />
+                <span>
+                  订单 {incomingOrderNo} 已支付成功，正在同步您的全球接码专属号码...
+                </span>
+              </div>
+              <Link
+                href={`/order-success?order_no=${encodeURIComponent(incomingOrderNo)}&stay=1`}
+                className="rounded-lg border border-emerald-200 bg-white/85 px-2.5 py-1 text-[11px] font-bold text-emerald-800 transition hover:bg-white"
+              >
+                查看发货单
+              </Link>
+            </div>
+          ) : null}
 
           <div
             ref={workbenchFade.ref}
