@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { requireApiAdmin } from "@/lib/admin/api-auth";
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
+import { extractMetadataCostCny } from "@/lib/admin/metadata-cost.mjs";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
@@ -29,12 +30,8 @@ function toFiniteNumber(value: unknown): number | null {
 }
 
 function extractCurrentCostPrice(metadata: unknown): number | null {
-  const meta = asPlainObject(metadata);
-  const explicit =
-    toFiniteNumber(meta.cost_price) ??
-    toFiniteNumber(meta.cost_price_cny) ??
-    toFiniteNumber(meta.supplier_cost_cny);
-  return explicit !== null && explicit >= 0 ? explicit : null;
+  const extracted = extractMetadataCostCny(metadata, { allowZero: true });
+  return extracted ? extracted.costCny : null;
 }
 
 function parseCostInput(value: unknown): { ok: true; value: number | null } | { ok: false; error: string } {

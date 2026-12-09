@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
 
 import { requireApiAdmin } from "@/lib/admin/api-auth";
+import { extractMetadataCostCny } from "@/lib/admin/metadata-cost.mjs";
 import {
   computeFinanceCostSummary,
   isFiatOnlineGatewayMethod,
   type FinanceCostDataPayload,
   type LockedFeeRecord,
 } from "@/lib/admin/finance-cost";
+import { resolveStorefrontUsdtRate } from "@/lib/payments/storefront-usdt-rate";
 import {
   extractLockedFeeSnapshot,
   FINANCE_CHANNEL_ORDER,
@@ -47,31 +49,11 @@ function safeNumber(value: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-function extractExplicitCostCny(metadata: unknown): { costCny: number; source: string } | null {
-  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return null;
-  const meta = metadata as Record<string, unknown>;
-
-  const directCny =
-    toFiniteNumber(meta.cost_price_cny) ??
-    toFiniteNumber(meta.supplier_cost_cny) ??
-    toFiniteNumber(meta.cost_price);
-  if (directCny !== null && directCny > 0) {
-    return { costCny: directCny, source: "metadata_cost" };
-  }
-
-  const supplierCost = toFiniteNumber(meta.supplier_cost) ?? toFiniteNumber(meta.supplier_unit_cost);
-  if (supplierCost !== null && supplierCost > 0) {
-    const currency = String(
-      meta.supplier_cost_currency ?? meta.supplier_currency ?? "CNY"
-    )
-      .trim()
-      .toUpperCase();
-    const costCny =
-      currency === "USD" || currency === "USDT" ? supplierCost * DEFAULT_USD_CNY_RATE : supplierCost;
-    return { costCny, source: "supplier_sku_cost" };
-  }
-
-  return null;
+function extractExplicitCostCny(
+  metadata: unknown,
+  fallbackUsdCnyRate: number
+): { costCny: number; source: string } | null {
+  return extractMetadataCostCny(metadata, { fallbackUsdCnyRate });
 }
 
 export async function GET(request: Request) {
@@ -301,11 +283,15 @@ export async function GET(request: Request) {
     }
   }
 
+  const liveUsdCnyRate = await resolveStorefrontUsdtRate({ service })
+    .then((r) => (Number.isFinite(r?.rate) && r.rate >= 5 && r.rate <= 12 ? r.rate : DEFAULT_USD_CNY_RATE))
+    .catch(() => DEFAULT_USD_CNY_RATE);
+
   const skuCostBySkuId: FinanceCostDataPayload["skuCostBySkuId"] = {};
   for (const res of skuChunkResults) {
     if (!res.error && Array.isArray(res.data)) {
       for (const row of res.data as Array<{ id: string; metadata: unknown }>) {
-        const extracted = extractExplicitCostCny(row.metadata);
+        const extracted = extractExplicitCostCny(row.metadata, liveUsdCnyRate);
         if (extracted) {
           skuCostBySkuId[row.id] = extracted;
         }
@@ -329,7 +315,7 @@ export async function GET(request: Request) {
           price: row.price ?? null,
           metadata: row.metadata ?? null,
         });
-        const extracted = extractExplicitCostCny(row.metadata);
+        const extracted = extractExplicitCostCny(row.metadata, liveUsdCnyRate);
         if (extracted) {
           productCostByProductId[row.id] = extracted;
         }

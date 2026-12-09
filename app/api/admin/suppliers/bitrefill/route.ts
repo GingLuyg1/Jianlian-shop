@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 
 import { getServerSuperAdminContext } from "@/lib/auth/require-admin";
+import { resolveStorefrontUsdtRate } from "@/lib/payments/storefront-usdt-rate";
 import { getPersonalCatalogManager } from "@/lib/providers/bitrefill/catalog-server";
 import type { CatalogProduct } from "@/lib/providers/bitrefill/catalog-management.mjs";
 import { createBitrefillMcpReadonlyClient } from "@/lib/providers/bitrefill/mcp-readonly-client.mjs";
@@ -26,16 +27,17 @@ function readonlyMcp() {
   });
 }
 
-let dailyRateCache: { dateKey: string; rate: number } | null = null;
-function getDailyUsdtCnyRate(): number {
-  const dateKey = new Date().toISOString().slice(0, 10);
-  if (dailyRateCache && dailyRateCache.dateKey === dateKey) {
-    return dailyRateCache.rate;
+async function getDailyUsdtCnyRate(): Promise<number> {
+  try {
+    const resolved = await resolveStorefrontUsdtRate();
+    if (Number.isFinite(resolved?.rate) && resolved.rate >= 5 && resolved.rate <= 12) {
+      return resolved.rate;
+    }
+  } catch {
+    // Fallback to env rate when daily rate lookup fails
   }
   const raw = Number(process.env.BITREFILL_USD_CNY_RATE ?? process.env.CNY_USDT_FIXED_RATE ?? 7.0);
-  const rate = Number.isFinite(raw) && raw > 0 ? raw : 7.0;
-  dailyRateCache = { dateKey, rate };
-  return rate;
+  return Number.isFinite(raw) && raw > 0 ? raw : 7.0;
 }
 
 const COUNTRY_ZH: Record<string, string> = {
@@ -305,7 +307,7 @@ export async function GET(request: Request) {
   try {
     const params = new URL(request.url).searchParams;
     const resource = params.get("resource") ?? "balance";
-    const usdtCnyRate = getDailyUsdtCnyRate();
+    const usdtCnyRate = await getDailyUsdtCnyRate();
 
     if (resource === "balance") {
       const result = await readonlyMcp().readBalances();

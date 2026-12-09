@@ -580,6 +580,10 @@ export async function syncBitrefillCostsAndRates(
       const nextMetadata: Record<string, unknown> = {
         ...meta,
         supplier_max_unit_cost: recommendedMaxUnitCostUsd,
+        supplier_cost: String(Math.round(liveUsdCost * 10000) / 10000),
+        supplier_cost_cny: String(Number(liveCostCny.toFixed(2))),
+        usd_cost: Math.round(liveUsdCost * 10000) / 10000,
+        usd_cny_rate: usdCnyRate,
         supplier_last_synced_usd_cost: liveUsdCost,
         supplier_last_synced_cost_cny: liveCostCny,
         supplier_last_synced_rate: usdCnyRate,

@@ -8,6 +8,7 @@ import {
 import { zeroSupplierSummary } from "../core/supplier-router-core.mjs";
 import type { SupplierFulfillmentSummary } from "../core/types";
 import { notifySupplierInsufficientBalance } from "../core/supplier-balance-alert";
+import { resolveStorefrontUsdtRate } from "../../payments/storefront-usdt-rate";
 import { notifyBitrefillCostAnomaly } from "./cost-sync-service";
 import {
   BITREFILL_DAILY_SPEND_COUNTED_STATUSES,
@@ -43,8 +44,25 @@ function createBitrefillLogicalKey(orderId: string, orderItemId: string) {
 }
 
 function getUsdCnyRate(env: NodeJS.ProcessEnv): number {
-  const raw = Number(env.BITREFILL_USD_CNY_RATE ?? env.CNY_USDT_FIXED_RATE ?? 7.2);
-  return Number.isFinite(raw) && raw > 0 ? raw : 7.2;
+  const raw = Number(env.BITREFILL_USD_CNY_RATE ?? env.CNY_USDT_FIXED_RATE ?? 7.0);
+  return Number.isFinite(raw) && raw > 0 ? raw : 7.0;
+}
+
+async function resolveLiveBitrefillUsdCnyRate(
+  service: SupabaseClient,
+  env: NodeJS.ProcessEnv
+): Promise<number> {
+  // Prefer the exact daily Binance C2C / recharge_daily_rates rate used to price Bitrefill SKUs
+  // so recorded supplier CNY cost matches retail pricing & real USDT settlement cost.
+  try {
+    const resolved = await resolveStorefrontUsdtRate({ service });
+    if (Number.isFinite(resolved?.rate) && resolved.rate >= 5 && resolved.rate <= 12) {
+      return resolved.rate;
+    }
+  } catch {
+    // Fall back to explicit env rate when DB/network lookup fails
+  }
+  return getUsdCnyRate(env);
 }
 
 function isLiveEnabled(env: NodeJS.ProcessEnv): boolean {
@@ -320,7 +338,7 @@ export async function reconcileBitrefillOrder(
   if (!candidates.length) return summary;
 
   const client = createBitrefillLiveClient({ apiKey: env.BITREFILL_API_KEY });
-  const usdCnyRate = getUsdCnyRate(env);
+  const usdCnyRate = await resolveLiveBitrefillUsdCnyRate(service, env);
 
   for (const candidate of candidates) {
     const logicalKey = createBitrefillLogicalKey(candidate.orderId, candidate.orderItemId);
@@ -395,7 +413,7 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
   if (!candidates.length) return summary;
 
   const client = createBitrefillLiveClient({ apiKey: env.BITREFILL_API_KEY! });
-  const usdCnyRate = getUsdCnyRate(env);
+  const usdCnyRate = await resolveLiveBitrefillUsdCnyRate(service, env);
 
   for (const candidate of candidates) {
     summary.handled++;
@@ -455,7 +473,7 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
       if (candidate.maxUnitCostUsd != null && unitUsdCost > candidate.maxUnitCostUsd) {
         void notifyBitrefillCostAnomaly({
           reason: "自动采购触发单件成本上限拦截 (supplier_max_unit_cost)",
-          usdCnyRate: getUsdCnyRate(env),
+          usdCnyRate,
           orderId: candidate.orderId,
           anomalies: [
             {
@@ -467,7 +485,7 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
               currentMaxUnitCostUsd: candidate.maxUnitCostUsd,
               liveUsdCost: unitUsdCost,
               currentRetailCny: candidate.lineTotalCny,
-              liveCostCny: Number((unitUsdCost * getUsdCnyRate(env)).toFixed(2)),
+              liveCostCny: Number((unitUsdCost * usdCnyRate).toFixed(2)),
               detail: `实时单价 $${unitUsdCost} 超过上限 $${candidate.maxUnitCostUsd}`,
             },
           ],

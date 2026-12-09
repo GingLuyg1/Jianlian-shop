@@ -2,7 +2,9 @@ import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
+import { extractMetadataCostCny } from "@/lib/admin/metadata-cost.mjs";
 import { getServerAdminContext, getServerSuperAdminContext } from "@/lib/auth/require-admin";
+import { resolveStorefrontUsdtRate } from "@/lib/payments/storefront-usdt-rate";
 import {
   EFFECTIVE_PAID_PAYMENT_STATUSES,
   getEffectiveOrderNetAmount,
@@ -44,21 +46,9 @@ function toFiniteNumber(value: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-function extractExplicitCostCny(metadata: unknown): number | null {
-  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return null;
-  const meta = metadata as Record<string, unknown>;
-  const directCny =
-    toFiniteNumber(meta.cost_price_cny) ??
-    toFiniteNumber(meta.supplier_cost_cny) ??
-    toFiniteNumber(meta.cost_price);
-  if (directCny !== null && directCny >= 0) return directCny;
-
-  const supplierCost = toFiniteNumber(meta.supplier_cost) ?? toFiniteNumber(meta.supplier_unit_cost);
-  if (supplierCost !== null && supplierCost >= 0) {
-    const currency = String(meta.supplier_cost_currency ?? meta.supplier_currency ?? "CNY").trim().toUpperCase();
-    return currency === "USD" || currency === "USDT" ? supplierCost * DEFAULT_USD_CNY_RATE : supplierCost;
-  }
-  return null;
+function extractExplicitCostCny(metadata: unknown, fallbackUsdCnyRate: number): number | null {
+  const extracted = extractMetadataCostCny(metadata, { fallbackUsdCnyRate, allowZero: true });
+  return extracted ? extracted.costCny : null;
 }
 
 function formatDateTime(value: unknown) {
@@ -251,17 +241,21 @@ export async function GET(request: Request) {
         if (total !== null && total >= 0) sfrCostByItem.set(String(row.order_item_id), total);
       }
     }
+    const liveUsdCnyRate = await resolveStorefrontUsdtRate({ service })
+      .then((r) => (Number.isFinite(r?.rate) && r.rate >= 5 && r.rate <= 12 ? r.rate : DEFAULT_USD_CNY_RATE))
+      .catch(() => DEFAULT_USD_CNY_RATE);
+
     const skuCostById = new Map<string, number>();
     for (const res of skuChunks) {
       for (const row of (res.data ?? []) as Array<Record<string, unknown>>) {
-        const c = extractExplicitCostCny(row.metadata);
+        const c = extractExplicitCostCny(row.metadata, liveUsdCnyRate);
         if (c !== null) skuCostById.set(String(row.id), c);
       }
     }
     const prodCostById = new Map<string, number>();
     for (const res of prodChunks) {
       for (const row of (res.data ?? []) as Array<Record<string, unknown>>) {
-        const c = extractExplicitCostCny(row.metadata);
+        const c = extractExplicitCostCny(row.metadata, liveUsdCnyRate);
         if (c !== null) prodCostById.set(String(row.id), c);
       }
     }
