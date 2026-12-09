@@ -105,36 +105,167 @@ type LegalDoc = {
 
 type SortMode = "recommended" | "price_asc" | "rate_desc" | "stock_desc";
 type InboxFilter = "all" | "pending" | "received" | "refunded";
+type AppCategoryFilter = "all" | "hot" | "ai" | "social" | "mail" | "shopping" | "finance" | "life";
+
+const APP_CATEGORY_TABS: ReadonlyArray<{ id: AppCategoryFilter; label: string }> = [
+  { id: "all", label: "全部" },
+  { id: "hot", label: "热门" },
+  { id: "ai", label: "AI/云" },
+  { id: "social", label: "社媒" },
+  { id: "shopping", label: "电商" },
+  { id: "finance", label: "金融" },
+  { id: "life", label: "影音/出行" },
+];
 
 const APP_BADGE_THEME: Record<string, { abbr: string; bg: string }> = {
   telegram: { abbr: "TG", bg: "bg-sky-500 text-white" },
   openai: { abbr: "AI", bg: "bg-emerald-600 text-white" },
   google: { abbr: "G", bg: "bg-blue-600 text-white" },
+  googlevoice: { abbr: "GV", bg: "bg-emerald-500 text-white" },
   whatsapp: { abbr: "WA", bg: "bg-green-600 text-white" },
   discord: { abbr: "DC", bg: "bg-indigo-600 text-white" },
-  claude: { abbr: "CL", bg: "bg-amber-600 text-white" },
+  claudeai: { abbr: "CL", bg: "bg-amber-600 text-white" },
+  perplexity: { abbr: "PX", bg: "bg-teal-600 text-white" },
+  poeai: { abbr: "PO", bg: "bg-violet-600 text-white" },
+  deepseek: { abbr: "DS", bg: "bg-blue-700 text-white" },
   apple: { abbr: "AP", bg: "bg-slate-900 text-white" },
   tiktok: { abbr: "TT", bg: "bg-zinc-900 text-white" },
   twitter: { abbr: "X", bg: "bg-neutral-900 text-white" },
   instagram: { abbr: "IG", bg: "bg-pink-600 text-white" },
   facebook: { abbr: "FB", bg: "bg-blue-700 text-white" },
+  redbook: { abbr: "红", bg: "bg-rose-600 text-white" },
   microsoft: { abbr: "MS", bg: "bg-cyan-600 text-white" },
   amazon: { abbr: "AZ", bg: "bg-orange-500 text-white" },
   line: { abbr: "LN", bg: "bg-emerald-500 text-white" },
   wechat: { abbr: "WX", bg: "bg-green-500 text-white" },
+  tencentqq: { abbr: "QQ", bg: "bg-sky-600 text-white" },
   steam: { abbr: "ST", bg: "bg-slate-800 text-white" },
   paypal: { abbr: "PP", bg: "bg-blue-800 text-white" },
-  binance: { abbr: "BN", bg: "bg-yellow-500 text-slate-950" },
+  wise: { abbr: "WS", bg: "bg-lime-600 text-white" },
+  revolut: { abbr: "RV", bg: "bg-slate-900 text-white" },
+  coinbase: { abbr: "CB", bg: "bg-blue-600 text-white" },
+  cryptocom: { abbr: "CR", bg: "bg-indigo-900 text-white" },
+  alipay: { abbr: "支", bg: "bg-sky-600 text-white" },
   uber: { abbr: "UB", bg: "bg-slate-900 text-white" },
+  airbnb: { abbr: "AB", bg: "bg-rose-500 text-white" },
+  grabtaxi: { abbr: "GR", bg: "bg-emerald-600 text-white" },
   netflix: { abbr: "NF", bg: "bg-red-600 text-white" },
   spotify: { abbr: "SP", bg: "bg-emerald-500 text-white" },
+  twitch: { abbr: "TW", bg: "bg-purple-600 text-white" },
+  bilibili: { abbr: "B", bg: "bg-pink-500 text-white" },
   snapchat: { abbr: "SC", bg: "bg-yellow-400 text-slate-950" },
   linkedin: { abbr: "IN", bg: "bg-sky-700 text-white" },
   reddit: { abbr: "RD", bg: "bg-orange-600 text-white" },
+  bluesky: { abbr: "BS", bg: "bg-sky-500 text-white" },
+  tinder: { abbr: "TD", bg: "bg-rose-500 text-white" },
+  bumble: { abbr: "BM", bg: "bg-amber-400 text-slate-950" },
+  ebay: { abbr: "EB", bg: "bg-red-500 text-white" },
+  shopee: { abbr: "SH", bg: "bg-orange-600 text-white" },
+  lazada: { abbr: "LZ", bg: "bg-indigo-600 text-white" },
+  temu: { abbr: "TM", bg: "bg-orange-500 text-white" },
+  shein: { abbr: "SN", bg: "bg-zinc-900 text-white" },
+  taobao: { abbr: "淘", bg: "bg-orange-600 text-white" },
+  jd: { abbr: "JD", bg: "bg-red-600 text-white" },
+  yahoo: { abbr: "YH", bg: "bg-purple-700 text-white" },
+  protonmail: { abbr: "PM", bg: "bg-violet-700 text-white" },
+  naver: { abbr: "NV", bg: "bg-green-600 text-white" },
+  kakaotalk: { abbr: "KK", bg: "bg-yellow-400 text-slate-950" },
+  zalo: { abbr: "ZL", bg: "bg-blue-500 text-white" },
+  signal: { abbr: "SG", bg: "bg-blue-600 text-white" },
+  viber: { abbr: "VB", bg: "bg-purple-600 text-white" },
 };
 
+const FALLBACK_BADGE_PALETTE = [
+  "bg-orange-500 text-white",
+  "bg-sky-600 text-white",
+  "bg-emerald-600 text-white",
+  "bg-indigo-600 text-white",
+  "bg-rose-500 text-white",
+  "bg-teal-600 text-white",
+  "bg-violet-600 text-white",
+  "bg-amber-600 text-white",
+];
+
 function getAppBadge(code: string) {
-  return APP_BADGE_THEME[code] ?? { abbr: code.slice(0, 2).toUpperCase(), bg: "bg-orange-500 text-white" };
+  const exact = APP_BADGE_THEME[code];
+  if (exact) return exact;
+  let hash = 0;
+  for (let i = 0; i < code.length; i += 1) {
+    hash = (hash * 31 + code.charCodeAt(i)) >>> 0;
+  }
+  return {
+    abbr: code.slice(0, 2).toUpperCase(),
+    bg: FALLBACK_BADGE_PALETTE[hash % FALLBACK_BADGE_PALETTE.length],
+  };
+}
+
+function OfferListSkeleton({ count = 8, leaving = false }: { count?: number; leaving?: boolean }) {
+  return (
+    <div
+      data-testid={leaving ? "global-sms-offer-skeleton-leaving" : "global-sms-offer-skeleton"}
+      role={leaving ? undefined : "status"}
+      aria-hidden={leaving ? true : undefined}
+      aria-label={leaving ? undefined : "正在加载全球国家与通道报价"}
+      className={cn(
+        "space-y-2",
+        leaving && "catalog-placeholder-leaving pointer-events-none absolute inset-0 z-0 overflow-hidden pr-1"
+      )}
+    >
+      {Array.from({ length: count }).map((_, index) => (
+        <div
+          key={index}
+          data-testid="global-sms-offer-skeleton-row"
+          className="catalog-placeholder flex h-[62px] items-center justify-between gap-2.5 rounded-2xl border border-[#ebd8c7]/75 px-3 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.7)]"
+          style={{ animationDelay: `${index * 35}ms` }}
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <div className="h-9 w-9 shrink-0 rounded-xl bg-[#f3e4d5]/85" />
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="flex items-center gap-1.5">
+                <div className="h-3.5 w-16 rounded-md bg-[#eddaca]/90" />
+                <div className="h-3.5 w-10 rounded-md bg-[#f2e5d8]/85" />
+                <div className="h-4 w-14 rounded-full bg-[#f4e8dc]/80" />
+              </div>
+              <div className="h-2.5 w-32 rounded bg-[#f2e6da]/80" />
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-col items-end gap-1.5">
+            <div className="h-4 w-16 rounded-md bg-[#eddaca]/90" />
+            <div className="h-2.5 w-9 rounded bg-[#f2e6da]/80" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function OfferSummarySkeleton() {
+  return (
+    <div
+      data-testid="global-sms-summary-skeleton"
+      aria-hidden="true"
+      className="catalog-placeholder rounded-2xl border border-[#ebd8c7]/80 p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="h-9 w-9 shrink-0 rounded-xl bg-[#f3e4d5]/85" />
+          <div className="space-y-1.5">
+            <div className="h-4 w-24 rounded-md bg-[#eddaca]/90" />
+            <div className="h-3 w-32 rounded bg-[#f2e6da]/80" />
+          </div>
+        </div>
+        <div className="flex flex-col items-end gap-1.5">
+          <div className="h-5 w-14 rounded-md bg-[#eddaca]/90" />
+          <div className="h-2.5 w-10 rounded bg-[#f2e6da]/80" />
+        </div>
+      </div>
+      <div className="mt-2.5 flex items-center gap-1.5 border-t border-[#ebd8c7]/60 pt-2.5">
+        <div className="h-5 w-16 rounded-full bg-[#f2e5d8]/85" />
+        <div className="h-5 w-16 rounded-full bg-[#f2e5d8]/85" />
+        <div className="h-5 w-14 rounded-full bg-[#f2e5d8]/85" />
+      </div>
+    </div>
+  );
 }
 
 function statusMeta(act: TempPhoneActivation) {
@@ -260,6 +391,7 @@ export default function TempPhoneWorkspaceClient() {
   const [inboxFilter, setInboxFilter] = useState<InboxFilter>("all");
 
   const [selectedProduct, setSelectedProduct] = useState("telegram");
+  const [appCategory, setAppCategory] = useState<AppCategoryFilter>("all");
   const [appSearch, setAppSearch] = useState("");
   const [countrySearch, setCountrySearch] = useState("");
   const [sortMode, setSortMode] = useState<SortMode>("recommended");
@@ -269,8 +401,12 @@ export default function TempPhoneWorkspaceClient() {
   );
   const [offers, setOffers] = useState<TempPhoneOffer[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
+  const [skeletonLeaving, setSkeletonLeaving] = useState(false);
+  const [offerBatchKey, setOfferBatchKey] = useState(0);
   const [catalogError, setCatalogError] = useState("");
   const [channelReady, setChannelReady] = useState(true);
+  const catalogSeqRef = useRef(0);
+  const skeletonLeaveTimerRef = useRef<number | null>(null);
 
   const [selectedOfferKey, setSelectedOfferKey] = useState<string>("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodCode>("balance");
@@ -295,8 +431,8 @@ export default function TempPhoneWorkspaceClient() {
   const [nowMs, setNowMs] = useState(0);
   const pollLockRef = useRef(false);
 
-  const appListFade = useDynamicScrollFade<HTMLDivElement>([appSearch, popularProducts.length]);
-  const offerListFade = useDynamicScrollFade<HTMLDivElement>([selectedProduct, countrySearch, sortMode, offers.length, catalogLoading]);
+  const appListFade = useDynamicScrollFade<HTMLDivElement>([appSearch, appCategory, popularProducts.length]);
+  const offerListFade = useDynamicScrollFade<HTMLDivElement>([selectedProduct, countrySearch, sortMode, offers.length, catalogLoading, offerBatchKey]);
   const workbenchFade = useDynamicScrollFade<HTMLDivElement>([activeTab, inboxFilter, activations.length]);
   const drawerFade = useDynamicScrollFade<HTMLDivElement>([drawerOpen, activations.length]);
 
@@ -337,7 +473,21 @@ export default function TempPhoneWorkspaceClient() {
       .catch(() => setLegalDocs([]));
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (skeletonLeaveTimerRef.current !== null) {
+        window.clearTimeout(skeletonLeaveTimerRef.current);
+      }
+    };
+  }, []);
+
   const loadCatalog = useCallback(async (productCode: string) => {
+    const seq = ++catalogSeqRef.current;
+    if (skeletonLeaveTimerRef.current !== null) {
+      window.clearTimeout(skeletonLeaveTimerRef.current);
+      skeletonLeaveTimerRef.current = null;
+    }
+    setSkeletonLeaving(false);
     setCatalogLoading(true);
     setCatalogError("");
     try {
@@ -351,6 +501,7 @@ export default function TempPhoneWorkspaceClient() {
         autoPurchaseReady?: boolean;
         error?: string;
       } | null;
+      if (seq !== catalogSeqRef.current) return;
       if (!res.ok) throw new Error(payload?.error || "全球接码目录加载失败");
       if (payload && Array.isArray(payload.popularProducts) && payload.popularProducts.length > 0) {
         setPopularProducts(payload.popularProducts);
@@ -362,12 +513,21 @@ export default function TempPhoneWorkspaceClient() {
       setSelectedOfferKey(
         firstOffer ? `${firstOffer.country}:${firstOffer.operator}:${firstOffer.product}` : ""
       );
+      setOfferBatchKey((k) => k + 1);
     } catch (err) {
+      if (seq !== catalogSeqRef.current) return;
       setCatalogError(err instanceof Error ? err.message : "全球接码目录加载失败");
       setOffers([]);
       setSelectedOfferKey("");
     } finally {
-      setCatalogLoading(false);
+      if (seq === catalogSeqRef.current) {
+        setSkeletonLeaving(true);
+        setCatalogLoading(false);
+        skeletonLeaveTimerRef.current = window.setTimeout(() => {
+          setSkeletonLeaving(false);
+          skeletonLeaveTimerRef.current = null;
+        }, 280);
+      }
     }
   }, []);
 
@@ -466,14 +626,27 @@ export default function TempPhoneWorkspaceClient() {
 
   const filteredProducts = useMemo(() => {
     const q = appSearch.trim().toLowerCase();
-    if (!q) return popularProducts;
-    return popularProducts.filter(
+    // 输入关键词时跨全部分类搜索，避免误漏
+    let list = popularProducts;
+    if (!q && appCategory !== "all") {
+      if (appCategory === "hot") {
+        list = popularProducts.filter((p) => p.isHot);
+      } else if (appCategory === "ai") {
+        list = popularProducts.filter((p) => p.category === "ai" || p.category === "mail");
+      } else if (appCategory === "life") {
+        list = popularProducts.filter((p) => p.category === "media" || p.category === "life" || p.category === "other");
+      } else {
+        list = popularProducts.filter((p) => p.category === appCategory);
+      }
+    }
+    if (!q) return list;
+    return list.filter(
       (p) =>
         p.name.toLowerCase().includes(q) ||
         p.code.toLowerCase().includes(q) ||
         p.aliases.some((a) => a.toLowerCase().includes(q))
     );
-  }, [appSearch, popularProducts]);
+  }, [appCategory, appSearch, popularProducts]);
 
   const customQueryCandidate = useMemo(() => {
     const q = appSearch.trim().toLowerCase();
@@ -1030,7 +1203,7 @@ export default function TempPhoneWorkspaceClient() {
                     setSelectedProduct(customQueryCandidate);
                   }
                 }}
-                placeholder="搜应用 / 别名 (tg/gpt)"
+                placeholder="搜应用 / 别名 (tg/小红书/gpt)"
                 className="h-9 w-full rounded-xl border border-[#ebd8c7]/85 bg-white/60 pl-8 pr-7 text-xs leading-normal text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] outline-none backdrop-blur-sm transition placeholder:text-slate-400 focus:border-primary focus:bg-white/90 focus:ring-2 focus:ring-primary/15"
               />
               {appSearch ? (
@@ -1043,6 +1216,31 @@ export default function TempPhoneWorkspaceClient() {
                   <X className="h-3.5 w-3.5" />
                 </button>
               ) : null}
+            </div>
+
+            {/* 精简常用应用分类胶囊 */}
+            <div data-testid="global-sms-app-category-pills" className="flex flex-wrap gap-1">
+              {APP_CATEGORY_TABS.map((cat) => {
+                const active = !appSearch.trim() && appCategory === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => {
+                      setAppCategory(cat.id);
+                      if (appSearch) setAppSearch("");
+                    }}
+                    className={cn(
+                      "rounded-full border px-2 py-0.5 text-[10.5px] font-bold transition-all",
+                      active
+                        ? "border-[#df7334] bg-gradient-to-r from-[#df7334] to-[#ea580c] text-white shadow-2xs"
+                        : "border-[#ebd8c7]/75 bg-white/50 text-slate-600 hover:border-orange-300 hover:bg-white/85 hover:text-primary"
+                    )}
+                  >
+                    {cat.label}
+                  </button>
+                );
+              })}
             </div>
 
             {customQueryCandidate ? (
@@ -1184,80 +1382,95 @@ export default function TempPhoneWorkspaceClient() {
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
                   <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
                 </span>
-                可用通道 <strong className="font-mono">{filteredOffers.length}</strong>
+                可用通道{" "}
+                {catalogLoading ? (
+                  <span className="inline-block h-3 w-7 animate-pulse rounded bg-emerald-200/80 align-middle" />
+                ) : (
+                  <strong className="font-mono">{filteredOffers.length}</strong>
+                )}
               </div>
             </div>
 
             <div
               ref={offerListFade.ref}
               {...offerListFade.scrollFadeProps}
-              className="detail-scroll-fade sidebar-scroll min-h-0 flex-1 space-y-2 overflow-y-auto pr-1"
+              className="detail-scroll-fade sidebar-scroll relative min-h-0 flex-1 overflow-y-auto pr-1"
             >
               {catalogLoading ? (
-                <div className="flex h-48 items-center justify-center gap-2 text-xs text-slate-500">
-                  <Loader2 className="h-4 w-4 animate-spin text-primary" />
-                  正在实时查询 {currentProductObj.name} 全球库存与报价…
-                </div>
-              ) : catalogError ? (
-                <div className="rounded-xl border border-rose-200/85 bg-rose-50/80 p-4 text-center text-xs text-rose-700 backdrop-blur-sm">
-                  {catalogError}
-                </div>
-              ) : filteredOffers.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[#ebd8c7] bg-white/35 py-12 text-center text-xs text-slate-500">
-                  当前筛选条件下暂无可用通道，请更换国家关键词或左侧应用。
-                </div>
+                <OfferListSkeleton count={8} />
               ) : (
-                filteredOffers.slice(0, 80).map((offer) => {
-                  const key = `${offer.country}:${offer.operator}:${offer.product}`;
-                  const active =
-                    selectedOffer &&
-                    `${selectedOffer.country}:${selectedOffer.operator}:${selectedOffer.product}` === key;
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => setSelectedOfferKey(key)}
-                      className={cn(
-                        "flex w-full items-center justify-between gap-2.5 rounded-2xl border px-3 py-2.5 text-left transition-all",
-                        active
-                          ? "border-[#df7334]/85 bg-gradient-to-r from-[#fff3e6]/90 via-white/80 to-[#fff7ee]/75 shadow-[inset_0_1px_0_#fff,0_8px_20px_-14px_rgba(223,115,52,0.5)] ring-1 ring-[#df7334]/25 backdrop-blur-sm"
-                          : "border-[#ebd8c7]/70 bg-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] backdrop-blur-xs hover:border-orange-300/80 hover:bg-white/75"
-                      )}
-                    >
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <CountryIsoBadge iso={offer.iso} active={Boolean(active)} />
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="truncate text-xs font-extrabold text-slate-900">
-                              {offer.countryLabel}
-                            </span>
-                            {offer.prefix ? (
-                              <span className="font-mono text-[11px] font-semibold text-slate-500">
-                                {offer.prefix}
-                              </span>
-                            ) : null}
-                            <span className="rounded-md border border-[#ebd8c7]/70 bg-white/70 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
-                              {offer.operator}
-                            </span>
-                            <RatePill rate={offer.rate} />
-                          </div>
-                          <div className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-slate-500">
-                            <span>实时库存 {offer.stock.toLocaleString("zh-CN")} 个</span>
-                            <span>·</span>
-                            <span>20 分钟有效</span>
-                          </div>
-                        </div>
-                      </div>
-                      <div className="shrink-0 text-right">
-                        <div className="font-mono text-sm font-black text-[#c85e22]">
-                          ¥{offer.sellPriceCny.toFixed(2)}
-                          <span className="ml-0.5 text-[10px] font-semibold text-slate-400">/ 次</span>
-                        </div>
-                        <div className="text-[10px] font-semibold text-emerald-600">秒出号</div>
-                      </div>
-                    </button>
-                  );
-                })
+                <div className="relative min-h-full">
+                  {skeletonLeaving ? <OfferListSkeleton count={8} leaving /> : null}
+                  {catalogError ? (
+                    <div className="catalog-enter-item relative z-10 rounded-2xl border border-rose-200/85 bg-rose-50/85 p-4 text-center text-xs text-rose-700 backdrop-blur-sm">
+                      {catalogError}
+                    </div>
+                  ) : filteredOffers.length === 0 ? (
+                    <div className="catalog-enter-item relative z-10 rounded-2xl border border-dashed border-[#ebd8c7] bg-white/45 py-12 text-center text-xs text-slate-500">
+                      当前筛选条件下暂无可用通道，请更换国家关键词或左侧应用。
+                    </div>
+                  ) : (
+                    <div key={offerBatchKey} className="relative z-10 space-y-2">
+                      {filteredOffers.slice(0, 80).map((offer, index) => {
+                        const key = `${offer.country}:${offer.operator}:${offer.product}`;
+                        const active =
+                          selectedOffer &&
+                          `${selectedOffer.country}:${selectedOffer.operator}:${selectedOffer.product}` === key;
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => setSelectedOfferKey(key)}
+                            style={
+                              index < 14
+                                ? { animationDelay: `${Math.min(index * 18, 216)}ms` }
+                                : undefined
+                            }
+                            className={cn(
+                              "flex w-full items-center justify-between gap-2.5 rounded-2xl border px-3 py-2.5 text-left transition-all",
+                              index < 14 && "catalog-enter-item",
+                              active
+                                ? "border-[#df7334]/85 bg-gradient-to-r from-[#fff3e6]/90 via-white/80 to-[#fff7ee]/75 shadow-[inset_0_1px_0_#fff,0_8px_20px_-14px_rgba(223,115,52,0.5)] ring-1 ring-[#df7334]/25 backdrop-blur-sm"
+                                : "border-[#ebd8c7]/70 bg-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] backdrop-blur-xs hover:border-orange-300/80 hover:bg-white/75"
+                            )}
+                          >
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <CountryIsoBadge iso={offer.iso} active={Boolean(active)} />
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="truncate text-xs font-extrabold text-slate-900">
+                                    {offer.countryLabel}
+                                  </span>
+                                  {offer.prefix ? (
+                                    <span className="font-mono text-[11px] font-semibold text-slate-500">
+                                      {offer.prefix}
+                                    </span>
+                                  ) : null}
+                                  <span className="rounded-md border border-[#ebd8c7]/70 bg-white/70 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                                    {offer.operator}
+                                  </span>
+                                  <RatePill rate={offer.rate} />
+                                </div>
+                                <div className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-slate-500">
+                                  <span>实时库存 {offer.stock.toLocaleString("zh-CN")} 个</span>
+                                  <span>·</span>
+                                  <span>20 分钟有效</span>
+                                </div>
+                              </div>
+                            </div>
+                            <div className="shrink-0 text-right">
+                              <div className="font-mono text-sm font-black text-[#c85e22]">
+                                ¥{offer.sellPriceCny.toFixed(2)}
+                                <span className="ml-0.5 text-[10px] font-semibold text-slate-400">/ 次</span>
+                              </div>
+                              <div className="text-[10px] font-semibold text-emerald-600">秒出号</div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           </section>
@@ -1270,9 +1483,14 @@ export default function TempPhoneWorkspaceClient() {
             )}
           >
             <div className="space-y-2.5">
-              {/* 已选摘要磨砂内嵌卡 */}
-              {selectedOffer ? (
-                <div className={cn(glass.inset, "rounded-2xl p-3.5 backdrop-blur-md")}>
+              {/* 已选摘要磨砂内嵌卡（加载期同款骨架占位，就绪后细腻覆盖动画） */}
+              {catalogLoading ? (
+                <OfferSummarySkeleton />
+              ) : selectedOffer ? (
+                <div
+                  key={`${offerBatchKey}:${selectedOffer.country}:${selectedOffer.operator}:${selectedOffer.product}`}
+                  className={cn(glass.inset, "catalog-enter-item rounded-2xl p-3.5 backdrop-blur-md")}
+                >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2.5">
                       <CountryIsoBadge iso={selectedOffer.iso} active />
