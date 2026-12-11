@@ -31,6 +31,12 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 let overridesCache: { expiresAt: number; map: Record<string, UserPaymentRiskOverride> } | null = null;
 
+function readOverrideUsers(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value) || !("users" in value)) return {};
+  const users = value.users;
+  return users && typeof users === "object" && !Array.isArray(users) ? (users as Record<string, unknown>) : {};
+}
+
 export function invalidateUserPaymentRiskOverridesCache() {
   overridesCache = null;
 }
@@ -57,14 +63,8 @@ export async function loadAllUserPaymentRiskOverrides(
       return {};
     }
 
-    const rawValue = data.setting_value as Record<string, unknown> | null;
-    const rawUsers =
-      rawValue && typeof rawValue === "object" && !Array.isArray(rawValue) && rawValue.users && typeof rawValue.users === "object"
-        ? (rawValue.users as Record<string, unknown>)
-        : {};
-
     const map: Record<string, UserPaymentRiskOverride> = {};
-    for (const [uid, entry] of Object.entries(rawUsers)) {
+    for (const [uid, entry] of Object.entries(readOverrideUsers(data.setting_value))) {
       if (!UUID_PATTERN.test(uid)) continue;
       const normalized = normalizeUserPaymentRiskOverride(entry);
       if (normalized) {
@@ -110,8 +110,16 @@ export async function saveUserPaymentRiskOverride(
     return { ok: false, error: "用户编号格式无效" };
   }
 
-  const currentMap = await loadAllUserPaymentRiskOverrides(writer, { bypassCache: true });
-  const nextMap: Record<string, UserPaymentRiskOverride> = { ...currentMap };
+  const settings = writer.from("site_settings");
+  const { data: current, error: readError } = await settings
+    .select("setting_value,updated_at")
+    .eq("setting_key", USER_PAYMENT_RISK_OVERRIDES_SETTING_KEY)
+    .maybeSingle();
+  if (readError) {
+    console.error("[UserPaymentRisk] Cannot read current settings", { code: readError.code });
+    return { ok: false, error: "无法读取现有支付风控配置，请重试。" };
+  }
+  const nextMap = { ...readOverrideUsers(current?.setting_value) };
 
   const candidate = normalizeUserPaymentRiskOverride({
     bypassNewAccountRisk: input.bypassNewAccountRisk,
@@ -133,6 +141,7 @@ export async function saveUserPaymentRiskOverride(
   const nowIso = new Date().toISOString();
   const payload = {
     setting_key: USER_PAYMENT_RISK_OVERRIDES_SETTING_KEY,
+    setting_type: "json",
     setting_group: "security",
     setting_value: {
       version: 1,
@@ -146,12 +155,17 @@ export async function saveUserPaymentRiskOverride(
     updated_by: UUID_PATTERN.test(input.adminId) ? input.adminId : null,
   };
 
-  const { error } = await writer
-    .from("site_settings")
-    .upsert(payload, { onConflict: "setting_key" });
+  const write = current
+    ? settings.update(payload).eq("setting_key", payload.setting_key).eq("updated_at", current.updated_at)
+    : settings.insert(payload);
+  const { data: saved, error } = await write.select("setting_key").maybeSingle();
 
+  if ((!current && error?.code === "23505") || (!error && !saved)) {
+    return { ok: false, error: "支付风控配置已被其他操作更新，请刷新页面后重试。" };
+  }
   if (error) {
-    return { ok: false, error: `保存用户支付风控配置失败：${error.message}` };
+    console.error("[UserPaymentRisk] Cannot save settings", { code: error.code });
+    return { ok: false, error: "保存用户支付风控配置失败，请重试。" };
   }
 
   invalidateUserPaymentRiskOverridesCache();

@@ -37,6 +37,7 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
   const [loading, setLoading] = useState(true);
   const [creatingSession, setCreatingSession] = useState(false);
   const [error, setError] = useState("");
+  const [sessionReviewOrder, setSessionReviewOrder] = useState("");
   const pollTimer = useRef<number | null>(null);
   const bep20PollTimer = useRef<number | null>(null);
   const bep20PollStartedAt = useRef(0);
@@ -144,9 +145,10 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
 
   const createSessionInFlight = useRef(false);
   const [refreshingStatus, setRefreshingStatus] = useState(false);
+  const sessionRequiresReview = Boolean(order && sessionReviewOrder === order.order_no);
 
   async function createSession(channelCode = selectedChannel) {
-    if (!order || !channelCode || creatingSession || createSessionInFlight.current) return;
+    if (!order || !canPay || !channelCode || creatingSession || createSessionInFlight.current || sessionRequiresReview) return;
     createSessionInFlight.current = true;
     setCreatingSession(true);
     setError("");
@@ -166,12 +168,14 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
         router.push(`/login?redirect=${encodeURIComponent(`/payment?order=${order.order_no}`)}`);
         return;
       }
-      const result = (await response.json().catch(() => null)) as (PaymentSession & { error?: string }) | null;
-      if (!response.ok) throw new Error(result?.error ?? "支付会话创建失败");
+      const result = (await response.json().catch(() => null)) as (PaymentSession & { error?: string; code?: string }) | null;
+      if (result?.code === "SESSION_FAILED_REQUIRES_REVIEW") {
+        setSessionReviewOrder(order.order_no);
+      }
+      if (!response.ok || !result?.sessionNo) throw new Error(result?.error ?? "支付会话创建失败");
       setSession(result);
     } catch (sessionError) {
-      externalSessionStarted.current = "";
-      toast.error(getOrderErrorMessage(sessionError, "支付会话创建失败"));
+      setError(getOrderErrorMessage(sessionError, "支付会话创建失败，请稍后重试。"));
     } finally {
       createSessionInFlight.current = false;
       setCreatingSession(false);
@@ -620,6 +624,7 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
     switchingChain,
     loading,
     creatingSession,
+    sessionRequiresReview,
     error,
     firstItem,
     orderStatus,

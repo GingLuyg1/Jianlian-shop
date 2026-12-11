@@ -38,6 +38,8 @@ import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 const ACTIVE_SESSION_STATUSES: PaymentSessionStatus[] = ["pending", "processing"];
 const INITIALIZATION_WAIT_ATTEMPTS = 8;
 const INITIALIZATION_WAIT_MS = 250;
+const SNPAY_UNVERIFIED_RESPONSE = "SNPAY_RESPONSE_SIGNATURE_INVALID";
+const ORDER_SESSION_REVIEW_MESSAGE = "支付渠道尚未确认这次请求，请联系客服核实订单状态，避免重复付款。";
 
 export const PAYMENT_SESSION_REUSE_IMPLEMENTED = true;
 
@@ -141,6 +143,9 @@ export async function createPaymentSession(input: CreatePaymentSessionInput): Pr
         "ORDER_CHANNEL_MISMATCH",
         "该订单已绑定原支付方式，不支持切换至其他外部支付渠道，请返回重新下单"
       );
+    }
+    if (isOnlineFiatChannel(channelCode)) {
+      await assertNoUnverifiedSnpayOrderSession(service, business, channelCode);
     }
   } else if (businessType === "recharge" && business.channelCode && business.channelCode !== channelCode) {
     throw new PaymentSessionError(
@@ -331,6 +336,10 @@ export async function createPaymentSession(input: CreatePaymentSessionInput): Pr
   }
 
   try {
+    // An earlier request can fail while this request waits for the active-session slot.
+    if (businessType === "order" && isOnlineFiatChannel(channel.code)) {
+      await assertNoUnverifiedSnpayOrderSession(service, business, channel.code);
+    }
     const providerResult = (await resolveProviderForNewPayment(channel).createPayment({
       sessionNo,
       businessType,
@@ -368,6 +377,7 @@ export async function createPaymentSession(input: CreatePaymentSessionInput): Pr
     if (error) throw error;
     return toSessionResponse(data);
   } catch (error) {
+    const failureCode = errorCode(error);
     const message = getSafeErrorMessage(error, "支付渠道创建支付失败");
     await service
       .from("payment_sessions")
@@ -379,13 +389,16 @@ export async function createPaymentSession(input: CreatePaymentSessionInput): Pr
             ...(reserved.session.metadata && typeof reserved.session.metadata === "object"
               && !Array.isArray(reserved.session.metadata) ? reserved.session.metadata : {}),
             initializing: false,
-            errorCode: errorCode(error),
+            errorCode: failureCode,
             ...getSnpayBusinessErrorDiagnostics(error),
           }
-          : { initializing: false, errorCode: errorCode(error) },
+          : { initializing: false, errorCode: failureCode },
       })
       .eq("session_no", sessionNo)
       .neq("status", "paid");
+    if (businessType === "order" && channel.provider === "snpay" && failureCode === SNPAY_UNVERIFIED_RESPONSE) {
+      throw new PaymentSessionError("SESSION_FAILED_REQUIRES_REVIEW", ORDER_SESSION_REVIEW_MESSAGE);
+    }
     throw error;
   }
 }
@@ -738,6 +751,26 @@ type ReusableSessionIdentity = {
   channelCode: string;
   provider?: string;
 };
+
+async function assertNoUnverifiedSnpayOrderSession(
+  service: SupabaseClient,
+  business: BusinessRecord,
+  channelCode: string,
+) {
+  const { data, error } = await service.from("payment_sessions").select("id")
+    .eq("business_type", "order")
+    .eq("business_id", business.id)
+    .eq("business_no", business.businessNo)
+    .eq("user_id", business.userId)
+    .eq("channel_code", channelCode)
+    .eq("provider", "snpay")
+    .eq("status", "failed")
+    .contains("metadata", { errorCode: SNPAY_UNVERIFIED_RESPONSE })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  if (data) throw new PaymentSessionError("SESSION_FAILED_REQUIRES_REVIEW", ORDER_SESSION_REVIEW_MESSAGE);
+}
 
 async function getReusableSession(service: SupabaseClient, identity: ReusableSessionIdentity) {
   let query = service

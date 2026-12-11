@@ -351,8 +351,7 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
           return;
         }
         setOtpCountdown(60);
-        setMessage("验证码已重新发送至您的邮箱，请查收（如未收到请检查垃圾箱）。");
-        toast.success("验证码已重新发送至您的邮箱，请查收。");
+        setMessage("已提交重发请求，请留意收件箱。如邮箱已验证，请到登录页使用「忘记密码」。");
         return;
       }
 
@@ -488,12 +487,17 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
         });
         if (updatePwdError) {
           await supabase.auth.signOut({ scope: "local" });
-          setError(
-            getSafeAuthErrorMessage(
-              updatePwdError,
-              "密码设置失败，请稍后重试。"
-            )
-          );
+          // Verification already consumed the signup code and confirmed the email.
+          // Clear the old registration state so the form cannot reuse that code.
+          pendingDesiredPasswordRef.current = "";
+          forgetPendingSignup();
+          setRegistration(null);
+          setInlinePendingSignup(null);
+          setEmailOtp("");
+          setPassword("");
+          setOtpCountdown(0);
+          switchMode("login");
+          setError("邮箱已验证，但密码设置未成功。请使用「忘记密码」重新设置密码。");
           return;
         }
       }
@@ -568,7 +572,7 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
         );
         return;
       }
-      setMessage("验证码已重新发送，请使用最新一封邮件。");
+      setMessage("已提交重发请求。如收到新邮件，请使用最新验证码。邮箱如已验证，请到登录页使用「忘记密码」。");
     } catch {
       setError("暂时无法重发验证码，请稍后重试。");
     } finally {
