@@ -125,6 +125,7 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
     switchingChain,
     loading,
     creatingSession,
+    sessionRequiresReview,
     error,
     firstItem,
     orderStatus,
@@ -1065,6 +1066,14 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                             支付结果以服务端实时回调为准；扫码完成后静候数秒即可自动跳转交付，切勿重复付款。
                           </p>
                         ) : null}
+                      </div>
+                    ) : sessionRequiresReview ? (
+                      <div className="w-full max-w-md space-y-3 rounded-2xl border border-amber-200 bg-amber-50/90 p-4 text-sm text-amber-900">
+                        <div>支付渠道尚未确认这次请求，请联系客服核实订单状态，避免重复付款。</div>
+                        <Button type="button" size="sm" onClick={openPublicSupport} className="rounded-xl text-xs">
+                          <Headphones className="mr-1.5 h-3.5 w-3.5" />
+                          联系在线客服
+                        </Button>
                       </div>
                     ) : selectedChannelInfo?.configured === false ? (
                       <div className="w-full max-w-md rounded-2xl border border-amber-200 bg-amber-50/90 p-4 text-sm text-amber-800">
