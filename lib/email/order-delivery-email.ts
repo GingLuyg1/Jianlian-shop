@@ -88,8 +88,8 @@ export function buildOrderDeliveryEmailContent(input: OrderDeliveryEmailPayload)
         : "";
       const displayText = showFull && entry.fullContent ? entry.fullContent : entry.maskedContent;
       return `
-        <div style="margin-top:${idx === 0 ? "0" : "10px"};padding:12px 14px;border-radius:10px;background:#ffffff;border:1px solid #e2e8f0;">
-          <div style="font-size:11px;font-weight:600;color:#64748b;letter-spacing:0.4px;text-transform:uppercase;">
+        <div style="margin-top:${idx === 0 ? "0" : "10px"};padding:12px 14px;border-radius:10px;background:#ffffff;border:1px solid #f3e3d3;">
+          <div style="font-size:11px;font-weight:600;color:#78716c;letter-spacing:0.4px;text-transform:uppercase;">
             ${showFull ? "发货内容" : "交付凭证"} #${idx + 1}${entry.productName ? ` · ${escapeHtml(entry.productName)}` : ""}
           </div>
           <div style="margin-top:6px;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:13.5px;font-weight:600;color:#0f172a;line-height:1.6;white-space:pre-wrap;word-break:break-all;">
@@ -107,29 +107,29 @@ export function buildOrderDeliveryEmailContent(input: OrderDeliveryEmailPayload)
   <meta name="viewport" content="width=device-width,initial-scale=1.0">
   <title>${escapeHtml(subject)}</title>
 </head>
-<body style="margin:0;padding:0;background-color:#f6f7fb;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei','Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;-webkit-font-smoothing:antialiased;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#f6f7fb;padding:28px 14px;">
+<body style="margin:0;padding:0;background-color:#fbf7f1;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei','Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1c1917;-webkit-font-smoothing:antialiased;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#fbf7f1;padding:28px 14px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;border-radius:20px;border:1px solid #e6ebf2;overflow:hidden;box-shadow:0 12px 32px rgba(15,23,42,0.06);">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;border-radius:20px;border:1px solid #f0e2d4;overflow:hidden;box-shadow:0 12px 32px rgba(180,83,9,0.08);">
           <!-- Header -->
           <tr>
-            <td style="padding:28px 28px 22px;background:linear-gradient(135deg,#0f172a 0%,#1e3a8a 60%,#2563eb 100%);color:#ffffff;">
+            <td style="padding:28px 28px 22px;background:linear-gradient(135deg,#c2410c 0%,#ea580c 52%,#f97316 100%);color:#ffffff;">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                 <tr>
                   <td>
                     <div style="font-size:19px;font-weight:700;letter-spacing:-0.3px;">Jianlian Shop</div>
-                    <div style="margin-top:4px;font-size:12px;color:rgba(255,255,255,0.78);">全球数字礼品卡 · 自动极速交付中心</div>
+                    <div style="margin-top:4px;font-size:12px;color:rgba(255,255,255,0.85);">全球数字商品与礼品卡 · 自动极速交付中心</div>
                   </td>
                   <td align="right" style="vertical-align:top;">
-                    <span style="display:inline-block;padding:5px 12px;border-radius:999px;background:rgba(16,185,129,0.22);border:1px solid rgba(110,231,183,0.45);color:#d1fae5;font-size:12px;font-weight:600;white-space:nowrap;">
+                    <span style="display:inline-block;padding:5px 12px;border-radius:999px;background:rgba(255,255,255,0.18);border:1px solid rgba(255,255,255,0.42);color:#ffffff;font-size:12px;font-weight:600;white-space:nowrap;">
                       ✓ ${escapeHtml(badgeText)}
                     </span>
                   </td>
                 </tr>
               </table>
               <div style="margin-top:20px;font-size:21px;font-weight:700;line-height:1.35;">您的商品已发货，可随时一键查收卡密</div>
-              <div style="margin-top:6px;font-size:13px;color:rgba(255,255,255,0.84);line-height:1.6;">
+              <div style="margin-top:6px;font-size:13px;color:rgba(255,255,255,0.9);line-height:1.6;">
                 即使已关闭下单页面或使用游客购买，通过下方专属安全短链即可直接查看并一键复制完整卡密。
               </div>
             </td>
@@ -138,16 +138,16 @@ export function buildOrderDeliveryEmailContent(input: OrderDeliveryEmailPayload)
           <!-- Order Summary Meta -->
           <tr>
             <td style="padding:24px 28px 8px;">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#fffaf5;border:1px solid #f3e3d3;border-radius:14px;">
                 <tr>
-                  <td style="padding:14px 16px;width:55%;border-right:1px solid #e2e8f0;">
-                    <div style="font-size:11px;color:#64748b;">订单编号</div>
-                    <div style="margin-top:4px;font-family:'SFMono-Regular',Consolas,monospace;font-size:14px;font-weight:700;color:#0f172a;word-break:break-all;">${escapeHtml(input.orderNo)}</div>
+                  <td style="padding:14px 16px;width:55%;border-right:1px solid #f3e3d3;">
+                    <div style="font-size:11px;color:#78716c;">订单编号</div>
+                    <div style="margin-top:4px;font-family:'SFMono-Regular',Consolas,monospace;font-size:14px;font-weight:700;color:#1c1917;word-break:break-all;">${escapeHtml(input.orderNo)}</div>
                   </td>
                   <td style="padding:14px 16px;width:45%;">
-                    <div style="font-size:11px;color:#64748b;">实付金额 · 交付时间</div>
+                    <div style="font-size:11px;color:#78716c;">实付金额 · 交付时间</div>
                     <div style="margin-top:4px;font-size:15px;font-weight:700;color:#ea580c;">${escapeHtml(formatMoney(input.totalAmount, input.currency))}</div>
-                    <div style="margin-top:2px;font-size:11px;color:#64748b;">${escapeHtml(input.deliveredAtText)}</div>
+                    <div style="margin-top:2px;font-size:11px;color:#78716c;">${escapeHtml(input.deliveredAtText)}</div>
                   </td>
                 </tr>
               </table>
@@ -157,23 +157,23 @@ export function buildOrderDeliveryEmailContent(input: OrderDeliveryEmailPayload)
           <!-- CTA Card: Secure Short Link -->
           <tr>
             <td style="padding:16px 28px;">
-              <div style="padding:20px;border-radius:16px;background:linear-gradient(180deg,#eff6ff 0%,#f8fbff 100%);border:1px solid #bfdbfe;">
-                <div style="font-size:14px;font-weight:700;color:#1e3a8a;">${showFull ? "📦 您的发货内容与查单通道" : "🔐 安全卡密与查单直达通道"}</div>
-                <div style="margin-top:6px;font-size:12.5px;color:#475569;line-height:1.6;">
+              <div style="padding:20px;border-radius:16px;background:linear-gradient(180deg,#fff7ed 0%,#fffbf7 100%);border:1px solid #fed7aa;">
+                <div style="font-size:14px;font-weight:700;color:#9a3412;">${showFull ? "📦 您的发货内容与查单通道" : "🔐 安全卡密与查单直达通道"}</div>
+                <div style="margin-top:6px;font-size:12.5px;color:#57534e;line-height:1.6;">
                   ${showFull ? "以下为您本次订单的完整发货内容，请妥善保存；也可随时通过下方专属短链在官网免登录查单。" : "为防止邮件转发导致卡密泄露，正文仅展示脱敏摘要。点击下方专属加密短链即可在官网秒开完整卡密（有效期内免登录，支持一键复制）。"}
                 </div>
 
                 ${previewHtml ? `<div style="margin-top:14px;">${previewHtml}</div>` : ""}
 
                 <div style="margin-top:18px;text-align:center;">
-                  <a href="${escapeHtml(input.queryUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:13px 28px;border-radius:12px;background:linear-gradient(135deg,#2563eb 0%,#1d4ed8 100%);color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;box-shadow:0 6px 16px rgba(37,99,235,0.28);">
+                  <a href="${escapeHtml(input.queryUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:13px 28px;border-radius:12px;background:linear-gradient(135deg,#ea580c 0%,#f97316 100%);color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;box-shadow:0 6px 16px rgba(234,88,12,0.28);">
                     立即查看并复制完整卡密 →
                   </a>
                 </div>
 
-                <div style="margin-top:14px;padding-top:12px;border-top:1px dashed #bfdbfe;font-size:11.5px;color:#64748b;line-height:1.6;word-break:break-all;">
-                  <div><strong>备用直达链接：</strong><a href="${escapeHtml(input.queryUrl)}" style="color:#2563eb;text-decoration:underline;">${escapeHtml(input.queryUrl)}</a></div>
-                  <div style="margin-top:4px;"><strong>查单凭证（30 天有效）：</strong><code style="padding:2px 6px;border-radius:6px;background:#e0ecff;color:#1e40af;font-family:monospace;">${escapeHtml(input.queryToken)}</code></div>
+                <div style="margin-top:14px;padding-top:12px;border-top:1px dashed #fed7aa;font-size:11.5px;color:#78716c;line-height:1.6;word-break:break-all;">
+                  <div><strong>备用直达链接：</strong><a href="${escapeHtml(input.queryUrl)}" style="color:#c2410c;text-decoration:underline;">${escapeHtml(input.queryUrl)}</a></div>
+                  <div style="margin-top:4px;"><strong>查单凭证（30 天有效）：</strong><code style="padding:2px 6px;border-radius:6px;background:#ffedd5;color:#9a3412;font-family:monospace;">${escapeHtml(input.queryToken)}</code></div>
                 </div>
               </div>
             </td>
@@ -182,13 +182,13 @@ export function buildOrderDeliveryEmailContent(input: OrderDeliveryEmailPayload)
           <!-- Order Items Table -->
           <tr>
             <td style="padding:6px 28px 20px;">
-              <div style="margin-bottom:10px;font-size:13px;font-weight:700;color:#334155;">订单商品明细</div>
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;border-collapse:separate;">
+              <div style="margin-bottom:10px;font-size:13px;font-weight:700;color:#44403c;">订单商品明细</div>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #f3e3d3;border-radius:12px;overflow:hidden;border-collapse:separate;">
                 <thead>
-                  <tr style="background:#f8fafc;">
-                    <th style="padding:9px 14px;text-align:left;font-size:11.5px;font-weight:600;color:#64748b;border-bottom:1px solid #e2e8f0;">商品 / 规格</th>
-                    <th style="padding:9px 10px;text-align:center;font-size:11.5px;font-weight:600;color:#64748b;border-bottom:1px solid #e2e8f0;">数量</th>
-                    <th style="padding:9px 14px;text-align:right;font-size:11.5px;font-weight:600;color:#64748b;border-bottom:1px solid #e2e8f0;">小计</th>
+                  <tr style="background:#fffaf5;">
+                    <th style="padding:9px 14px;text-align:left;font-size:11.5px;font-weight:600;color:#78716c;border-bottom:1px solid #f3e3d3;">商品 / 规格</th>
+                    <th style="padding:9px 10px;text-align:center;font-size:11.5px;font-weight:600;color:#78716c;border-bottom:1px solid #f3e3d3;">数量</th>
+                    <th style="padding:9px 14px;text-align:right;font-size:11.5px;font-weight:600;color:#78716c;border-bottom:1px solid #f3e3d3;">小计</th>
                   </tr>
                 </thead>
                 <tbody>${itemsHtml}</tbody>
@@ -198,14 +198,14 @@ export function buildOrderDeliveryEmailContent(input: OrderDeliveryEmailPayload)
 
           <!-- Security Notice & Footer -->
           <tr>
-            <td style="padding:18px 28px 26px;background:#f8fafc;border-top:1px solid #e2e8f0;">
-              <div style="font-size:12px;color:#475569;line-height:1.7;">
-                <strong style="color:#0f172a;">安全与售后提示：</strong><br>
+            <td style="padding:18px 28px 26px;background:#fffaf5;border-top:1px solid #f3e3d3;">
+              <div style="font-size:12px;color:#57534e;line-height:1.7;">
+                <strong style="color:#1c1917;">安全与售后提示：</strong><br>
                 1. 请妥善保管本邮件中的安全短链与查单凭证，切勿泄露给他人，数字卡密一经兑换无法退换。<br>
-                2. 如需永久保存历史订单，可使用同一邮箱注册/登录 <a href="${escapeHtml(SITE_BASE_URL)}/account/orders" style="color:#2563eb;text-decoration:none;">Jianlian 用户中心</a>。<br>
+                2. 如需永久保存历史订单，可使用同一邮箱注册/登录 <a href="${escapeHtml(SITE_BASE_URL)}/account/orders" style="color:#c2410c;text-decoration:none;font-weight:600;">Jianlian 用户中心</a>。<br>
                 3. 如有激活或售后疑问，请携带订单号 <strong>${escapeHtml(input.orderNo)}</strong> 联系官网在线客服。
               </div>
-              <div style="margin-top:16px;padding-top:14px;border-top:1px solid #e2e8f0;font-size:11px;color:#94a3b8;text-align:center;">
+              <div style="margin-top:16px;padding-top:14px;border-top:1px solid #f3e3d3;font-size:11px;color:#a8a29e;text-align:center;">
                 本邮件由系统自动发送，请勿直接回复 · © ${new Date().getFullYear()} Jianlian Shop
               </div>
             </td>

@@ -1427,63 +1427,84 @@ export default function TempPhoneWorkspaceClient() {
                       当前筛选条件下暂无可用通道，请更换国家关键词或左侧应用。
                     </div>
                   ) : (
-                    <div key={offerBatchKey} className="relative z-10 space-y-2">
+                    <div key={offerBatchKey} className="relative space-y-2">
+                      <SecondarySlidingIndicator
+                        containerRef={offerListFade.ref}
+                        activeId={
+                          selectedOffer
+                            ? `${selectedOffer.country}:${selectedOffer.operator}:${selectedOffer.product}`
+                            : ""
+                        }
+                        ready={!catalogLoading && filteredOffers.length > 0}
+                        layoutKey={`${offerBatchKey}:${countrySearch}:${sortMode}:${filteredOffers.length}`}
+                      />
                       {filteredOffers.slice(0, 80).map((offer, index) => {
                         const key = `${offer.country}:${offer.operator}:${offer.product}`;
                         const active =
                           selectedOffer &&
                           `${selectedOffer.country}:${selectedOffer.operator}:${selectedOffer.product}` === key;
                         return (
-                          <button
+                          <div
                             key={key}
-                            type="button"
-                            onClick={() => setSelectedOfferKey(key)}
+                            data-wheel-item={key}
+                            className={index < 14 ? "catalog-enter-item" : undefined}
                             style={
                               index < 14
                                 ? { animationDelay: `${Math.min(index * 18, 216)}ms` }
                                 : undefined
                             }
-                            className={cn(
-                              selectionMotion.item,
-                              "flex w-full items-center justify-between gap-2.5 rounded-2xl border px-3 py-2.5 text-left transition-all",
-                              index < 14 && "catalog-enter-item",
-                              active
-                                ? "border-[#df7334]/85 bg-gradient-to-r from-[#fff3e6]/90 via-white/80 to-[#fff7ee]/75 shadow-[inset_0_1px_0_#fff,0_8px_20px_-14px_rgba(223,115,52,0.5)] ring-1 ring-[#df7334]/25 backdrop-blur-sm"
-                                : "border-slate-100/80 bg-white/70 shadow-[0_2px_10px_-6px_rgba(15,23,42,0.08)]"
-                            )}
                           >
-                            <div className="flex min-w-0 items-center gap-2.5">
-                              <CountryIsoBadge iso={offer.iso} active={Boolean(active)} />
-                              <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <span className="truncate text-xs font-extrabold text-slate-900">
-                                    {offer.countryLabel}
-                                  </span>
-                                  {offer.prefix ? (
-                                    <span className="font-mono text-[11px] font-semibold text-slate-500">
-                                      {offer.prefix}
+                            <button
+                              type="button"
+                              aria-pressed={Boolean(active)}
+                              onClick={() => setSelectedOfferKey(key)}
+                              className={cn(
+                                selectionMotion.item,
+                                "relative z-10 flex w-full items-center justify-between gap-2.5 rounded-2xl border px-3 py-2.5 text-left transition-colors",
+                                active
+                                  ? "border-transparent bg-transparent text-[#c2410c]"
+                                  : "border-slate-100/80 bg-white/70 shadow-[0_2px_10px_-6px_rgba(15,23,42,0.08)]"
+                              )}
+                            >
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <CountryIsoBadge iso={offer.iso} active={Boolean(active)} />
+                                <div className="min-w-0">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span
+                                      data-selection-title
+                                      className={cn(
+                                        "truncate text-xs font-extrabold",
+                                        active ? "text-[#c2410c]" : "text-slate-900"
+                                      )}
+                                    >
+                                      {offer.countryLabel}
                                     </span>
-                                  ) : null}
-                                  <span className="rounded-md border border-[#ebd8c7]/70 bg-white/70 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
-                                    {offer.operator}
-                                  </span>
-                                  <RatePill rate={offer.rate} />
-                                </div>
-                                <div className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-slate-500">
-                                  <span>实时库存 {offer.stock.toLocaleString("zh-CN")} 个</span>
-                                  <span>·</span>
-                                  <span>20 分钟有效</span>
+                                    {offer.prefix ? (
+                                      <span className="font-mono text-[11px] font-semibold text-slate-500">
+                                        {offer.prefix}
+                                      </span>
+                                    ) : null}
+                                    <span className="rounded-md border border-[#ebd8c7]/70 bg-white/70 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                                      {offer.operator}
+                                    </span>
+                                    <RatePill rate={offer.rate} />
+                                  </div>
+                                  <div className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-slate-500">
+                                    <span>实时库存 {offer.stock.toLocaleString("zh-CN")} 个</span>
+                                    <span>·</span>
+                                    <span>20 分钟有效</span>
+                                  </div>
                                 </div>
                               </div>
-                            </div>
-                            <div className="shrink-0 text-right">
-                              <div className="font-mono text-sm font-black text-[#c85e22]">
-                                ¥{offer.sellPriceCny.toFixed(2)}
-                                <span className="ml-0.5 text-[10px] font-semibold text-slate-400">/ 次</span>
+                              <div className="shrink-0 text-right">
+                                <div className="font-mono text-sm font-black text-[#c85e22]">
+                                  ¥{offer.sellPriceCny.toFixed(2)}
+                                  <span className="ml-0.5 text-[10px] font-semibold text-slate-400">/ 次</span>
+                                </div>
+                                <div className="text-[10px] font-semibold text-emerald-600">秒出号</div>
                               </div>
-                              <div className="text-[10px] font-semibold text-emerald-600">秒出号</div>
-                            </div>
-                          </button>
+                            </button>
+                          </div>
                         );
                       })}
                     </div>
