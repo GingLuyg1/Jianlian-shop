@@ -2,6 +2,8 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { createDajuClient } from "@/lib/providers/daju/client";
+import { resolveDajuEffectiveStock } from "@/lib/providers/daju/stock.mjs";
 import { isAutoDeliveryType } from "@/lib/orders/delivery-attention";
 import { isDidipifaAutoPurchaseEnabled } from "@/lib/providers/didipifa/client";
 import { isXingxuanAutoPurchaseEnabled } from "@/lib/providers/xingxuan/client";
@@ -37,22 +39,23 @@ export async function verifySupplierOrderFulfillmentReadiness(
     .maybeSingle();
 
   if (productError || !product) {
-    return { ok: true };
+    return { ok: false, code: "PRODUCT_CHECK_UNAVAILABLE", message: "暂时无法核对商品，请稍后再试", status: 503 };
   }
 
   let skuMeta: Record<string, unknown> = {};
   let skuDeliveryType: unknown = null;
   if (input.skuId) {
-    const { data: sku } = await trustedClient
+    const { data: sku, error: skuError } = await trustedClient
       .from("product_skus")
       .select("id,delivery_type,metadata")
       .eq("id", input.skuId)
       .eq("product_id", input.productId)
       .maybeSingle();
-    if (sku) {
-      skuMeta = asRecord(sku.metadata);
-      skuDeliveryType = sku.delivery_type;
+    if (skuError || !sku) {
+      return { ok: false, code: "SKU_CHECK_UNAVAILABLE", message: "暂时无法核对商品规格，请稍后再试", status: 503 };
     }
+    skuMeta = asRecord(sku.metadata);
+    skuDeliveryType = sku.delivery_type;
   }
 
   const prodMeta = asRecord(product.metadata);
@@ -117,6 +120,18 @@ export async function verifySupplierOrderFulfillmentReadiness(
       process.env.DAJU_AUTO_PURCHASE_MODE !== "disabled" &&
       Boolean(process.env.DAJU_API_KEY?.trim()) &&
       Boolean(supplierProductId);
+    // A configured key is insufficient when the upstream has stopped accepting orders.
+    // Use only product reads before checkout. Preserve the existing local stock fallback.
+    if (supplierChannelReady) {
+      try {
+        const id = Number(supplierProductId);
+        const detail = await createDajuClient({ timeoutMs: 5000 }).getProduct(id);
+        const live = resolveDajuEffectiveStock(detail, supplierSku);
+        supplierChannelReady = Number(detail.id) === id && live.ok && live.stock >= input.quantity;
+      } catch {
+        supplierChannelReady = false;
+      }
+    }
   } else if (supplier === "fivemail") {
     supplierChannelReady =
       globalEnabled &&
