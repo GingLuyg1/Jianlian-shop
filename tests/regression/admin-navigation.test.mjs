@@ -105,7 +105,8 @@ test("Admin V2 sidebar and topbar use scoped tokens without fake notification UI
   assert.doesNotMatch(sidebar + topBar + globalSearch, /(?:hover|active):scale-|shadow-sm/);
 
   assert.doesNotMatch(topBar, /<Badge|>\s*3\s*</);
-  assert.match(topBar, /通知功能未接入/);
+  assert.doesNotMatch(topBar, /通知功能未接入/);
+  assert.match(topBar, /<AdminAttentionBell \/>/);
   assert.doesNotMatch(topBar, /notification(?:s|List|Menu)|通知列表|假通知/i);
   assert.doesNotMatch(topBar, /Bell[\s\S]{0,200}onClick/);
 

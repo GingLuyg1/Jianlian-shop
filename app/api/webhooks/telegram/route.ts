@@ -515,7 +515,7 @@ export async function POST(request: Request) {
           `✅ <b>已回复客户工单</b>`,
           `• 工单号：<code>${escapeTelegramHtml(result.ticket.id)}</code>`,
           `• 标题：${escapeTelegramHtml(result.ticket.title)}`,
-          `• 状态：已标记为「已完成」并向客户显示未读答复`,
+          `• 状态：${result.ticket.status === "completed" ? "已完成" : "处理中，解决后可回复「结单」"}`,
         ].join("\n"),
       });
       return NextResponse.json({ ok: true, handled: "ticket_reply", ticketId: result.ticket.id });

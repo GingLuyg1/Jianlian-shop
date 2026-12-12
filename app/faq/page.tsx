@@ -1,5 +1,8 @@
 "use client";
 
+import { useTicketReceipts } from "@/hooks/use-ticket-receipts";
+import { isUnreadMessage } from "@/lib/tickets/types";
+
 import React, { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -63,7 +66,7 @@ import {
   TICKET_TYPES,
   TICKET_PRIORITIES,
   TICKET_STATUSES,
-  TICKET_RETENTION_DAYS,
+  TICKET_RETENTION_NOTICE,
   TICKET_ALLOWED_ATTACHMENT_ACCEPT,
   TICKET_MAX_FILE_BYTES,
   classifyTicketFile,
@@ -261,6 +264,7 @@ export default function FAQPage() {
     clearLegacyLocalTickets();
     if (!options?.silent) setTicketsLoading(true);
     try {
+      const before = ticketsRef.current;
       const response = await fetch("/api/tickets", { cache: "no-store" });
       if (response.status === 401) {
         setIsAuthenticated(false);
@@ -270,6 +274,7 @@ export default function FAQPage() {
       if (!response.ok) return;
       const payload = (await response.json().catch(() => ({}))) as { tickets?: TicketItem[] };
       const list = Array.isArray(payload.tickets) ? payload.tickets : [];
+      if (options?.silent && before !== ticketsRef.current) return;
       setIsAuthenticated(true);
       setTickets(list);
       if (list.length > 0 && !options?.silent) {
@@ -340,19 +345,15 @@ export default function FAQPage() {
     return tickets.find((t) => t.id === selectedTicketId) || null;
   }, [tickets, selectedTicketId]);
 
-  // 标记未读回复为已读（同步服务端）
+  useTicketReceipts("faq", isCreating ? undefined : currentTicket?.id, tickets, setTickets, "mark_read");
+
   useEffect(() => {
-    if (!currentTicket || !currentTicket.hasUnreadReply) return;
-    const ticketId = currentTicket.id;
-    setTickets((prev) =>
-      prev.map((t) => (t.id === ticketId ? { ...t, hasUnreadReply: false } : t))
-    );
-    void fetch("/api/tickets", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "mark_read", ticketId }),
-    }).catch(() => {});
-  }, [currentTicket]);
+    if (!selectedTicketId || isCreating || submitting) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void loadUserTickets({ silent: true });
+    }, 10000);
+    return () => window.clearInterval(timer);
+  }, [selectedTicketId, isCreating, submitting, loadUserTickets]);
 
   // 滚动到最新消息
   useEffect(() => {
@@ -678,7 +679,7 @@ export default function FAQPage() {
               <p className="text-xs font-medium text-slate-600">
                 这里集中查看工单列表、客服回复和售后处理进度。工单会在{" "}
                 <strong className="text-orange-600 font-bold">12 小时内回复</strong>
-                ，后台答复后会同步更新状态。
+                ，客服确认问题解决后才会结单。
               </p>
             </div>
 
@@ -1274,6 +1275,9 @@ export default function FAQPage() {
                         return (
                           <div
                             key={msg.id}
+                          data-receipt-surface="faq"
+                          data-source-ticket={currentTicket.id}
+                          data-receipt-message={isUnreadMessage(msg, "user") ? msg.id : undefined}
                             onContextMenu={(event) => {
                               if (isRecalled && !isUser) return;
                               event.preventDefault();
@@ -1303,6 +1307,7 @@ export default function FAQPage() {
                                   {!isUser && <span className="font-bold text-orange-700">{msg.senderName}</span>}
                                   <span>{msg.createdAt}</span>
                                   {isUser && <span className="font-bold text-slate-600">{msg.senderName}</span>}
+                                  {isUser && <span className="ml-auto pl-1 text-[10px] text-slate-500" title={msg.readAt}>{msg.id.startsWith("optimistic-") ? "发送中" : msg.readAt ? "已读" : "未读"}</span>}
                                 </div>
 
                                 {/* 消息气泡 */}
@@ -1556,18 +1561,18 @@ export default function FAQPage() {
 
                     <div className="relative">
                       <div className="absolute -left-3.5 top-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500 shadow-xs" />
-                      <div className="text-[11px] font-bold text-slate-800">3. 答复完成</div>
-                      <div className="text-[10px] text-slate-500">12 小时内回复并更新处理结果</div>
+                      <div className="text-[11px] font-bold text-slate-800">3. 确认解决</div>
+                      <div className="text-[10px] text-slate-500">客服回复后，您仍可补充问题</div>
                     </div>
                   </div>
 
                   <div className="mt-3.5 rounded-xl border border-orange-200/75 bg-orange-50/75 px-3 py-2.5 text-[11px] leading-relaxed text-orange-900">
                     <div className="flex items-center gap-1.5 font-bold text-orange-800">
                       <Clock className="h-3.5 w-3.5 shrink-0 text-orange-600" />
-                      <span>工单记录保存 {TICKET_RETENTION_DAYS} 天</span>
+                      <span>工单与聊天记录保留期限</span>
                     </div>
                     <p className="mt-0.5 text-[10.5px] text-orange-700/90">
-                      工单对话与附件记录默认保存 {TICKET_RETENTION_DAYS} 天，超期系统将自动归档清理，重要卡密或处理结果请及时保存。
+                      {TICKET_RETENTION_NOTICE}
                     </p>
                   </div>
                 </section>

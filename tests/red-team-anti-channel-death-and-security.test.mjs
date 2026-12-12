@@ -101,7 +101,7 @@ test("P2 cross-account caches, ILIKE wildcards, network-check private IP, coupon
   assert.ok(read("app/api/admin/users/[userId]/route.ts").includes("escapeIlikePattern(email)"), "user sibling lookup must escape ILIKE wildcards");
   assert.ok(read("app/api/admin/agents/route.ts").includes("escapeIlikePattern(email)"), "agent whitelist lookup must escape ILIKE wildcards");
   assert.ok(read("app/api/admin/notifications/email-deliveries/route.ts").includes("escapeIlikePattern(businessNo)"), "email deliveries lookup must escape ILIKE wildcards");
-  assert.ok(read("lib/orders/order-queries.ts").includes("escapeIlikePattern(search)"), "user order lookup must escape ILIKE wildcards");
+  assert.ok(read("lib/orders/order-queries.ts").includes("escapeIlikePattern(search.slice(0, 100)"), "user order lookup must escape ILIKE wildcards");
   assert.ok(read("app/api/tools/network-check/route.ts").includes('ip.startsWith("169.254.")'), "network-check must block link-local & CGNAT ranges");
   assert.ok(read("lib/coupons/coupon-service.ts").includes('"COUPON_UNAVAILABLE"'), "coupon validation must not leak existence via distinct status/codes");
   assert.ok(!read("app/account/refunds/page.tsx").includes("PublicLayout"), "/account/refunds must not double-wrap PublicLayout");

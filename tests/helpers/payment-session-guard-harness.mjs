@@ -27,6 +27,11 @@ export function loadTs(file, imports, text = source(file), globals = {}) {
     if (name === "server-only") return {};
     if (name === "@/lib/payments/online-payment-policy.mjs") return onlinePolicy;
     if (Object.hasOwn(imports, name)) return imports[name];
+    if (name === "@/lib/payments/manual-channel-readiness.mjs") return readiness;
+    if (name === "@/lib/risk/customer-trust-service") return { resolveUserPaymentTrustProfile: async () => ({ singleLimitCny: 2000, blockFiatRecharge: false, newAccountRestricted: false }) };
+    if (name === "@/lib/auth/guest-user") return { isGuestAuthUser: () => false };
+    if (name === "@/lib/security/guest-order-cookie") return { hasGuestOrderAccess: () => false };
+    if (name === "@/lib/payments/expire-stale-records") return { expireOverduePaymentsAndRecharges: async () => {} };
     throw Error("UNMOCKED_IMPORT:" + name);
   }, m, m.exports, fetchImpl, ...Object.values(extra));
   return m.exports;
@@ -34,13 +39,14 @@ export function loadTs(file, imports, text = source(file), globals = {}) {
 export const uid = "10000000-0000-4000-8000-000000000001";
 export const rid = "10000000-0000-4000-8000-000000000002";
 export function fixture(provider = "snpay", channel = "alipay") {
+  const wx = provider === "snpay" && channel === "wechat";
   return { account_recharges: [{ id: rid, recharge_no: "RC_TEST_GUARD", user_id: uid,
     status: "pending", provider, channel_code: channel, currency: "CNY", amount: 1,
-    requested_amount: 1, fee_amount: 0, payable_amount: 1, credited_amount: 0,
+    requested_amount: 1, fee_amount: wx ? 0.02 : 0, payable_amount: wx ? 1.02 : 1, credited_amount: 0,
     expires_at: new Date(Date.now() + 900000).toISOString(), client_request_id: "guard-request" }],
     payment_sessions: [], orders: [],
     payment_channels: [{ channel, code: channel, provider, provider_name: provider, currency: "CNY",
-      enabled: true, configured: true, minimum_amount: 1, min_amount: 1, fee_rate: 0,
+      enabled: true, configured: true, minimum_amount: 1, min_amount: 1, fee_rate: wx ? 0.015 : 0,
       public_config: { review_mode: "provider", maximum_amount: 2000 }, sort_order: 1 }],
     profiles: [{ id: uid, balance: 29 }], balance_transactions: [], payment_reconciliations: [] };
 }
@@ -145,7 +151,7 @@ export function harness({ data = fixture(), backend, beforeReserve = async () =>
     "@/lib/supabase/service-role":{getSupabaseServiceRoleClient:()=>client},
   });
   const auth={ok:true,user:{id:uid},supabase:client};
-  const security={checkRequestSize:()=>null,checkRateLimit:()=>({allowed:true}),getUserRateLimitKey:()=>"test-user",getBusinessRateLimitKey:()=>"test-business"};
+  const security={getRequestSourceKey:()=>"test-source",checkRequestSize:()=>null,checkRateLimit:()=>({allowed:true}),getUserRateLimitKey:()=>"test-user",getBusinessRateLimitKey:()=>"test-business"};
   const risk={evaluatePaymentRisk:async()=>({}),evaluateRechargeRisk:async()=>({}),shouldBlockRisk:()=>false,riskResponseMessage:()=>"test-only"};
   const guard={assertUserBusinessAllowed:async()=>{},isAccountRestrictionError:()=>false};
   const response={NextResponse:{json:(body,options)=>Response.json(body,options)}};

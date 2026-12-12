@@ -1,5 +1,5 @@
 // Execute actual TS delivery/router implementations in Node without Next runtime.
-// Only Daju's network handler is replaced with a zero-summary offline stub.
+// No external supplier, email or Telegram calls are allowed in this fixture.
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
@@ -18,9 +18,28 @@ export async function loadActualLocalDeliveryEntry(root) {
   router = router.replaceAll('"./supplier-router-core.mjs"', JSON.stringify(moduleUrl("lib/providers/core/supplier-router-core.mjs")));
   router = router.replaceAll('"../bitrefill/pin-runtime.mjs"', JSON.stringify(moduleUrl("lib/providers/bitrefill/pin-runtime.mjs")));
   router = router.replace('import { ensureBitrefillProductionRuntime } from "../bitrefill/production-server";', 'const ensureBitrefillProductionRuntime = () => {}; // closed production composition; synthetic handler injected below');
+  for (const [provider, path] of [
+    ["Didipifa", "didipifa/fulfillment"], ["Xingxuan", "xingxuan/fulfillment"],
+    ["Fivemail", "fivemail/fulfillment"], ["Fivesim", "fivesim/fulfillment"],
+    ["BitrefillLive", "bitrefill/live-fulfillment"],
+  ]) {
+    const fn = "fulfill" + provider + "OrderWithSupabase";
+    router = router.replace(`import { ${fn} } from "../${path}";`,
+      `const ${fn} = async () => { throw new Error("LIVE_SUPPLIER_FORBIDDEN"); };`);
+  }
   const routerUrl = compile(router);
+  const breaker = readFileSync(resolve(root, "lib/security/auto-delivery-circuit-breaker.ts"), "utf8")
+    .replace('import "server-only";', "")
+    .replace('"@/lib/payments/online-payment-policy.mjs"', JSON.stringify(moduleUrl("lib/payments/online-payment-policy.mjs")))
+    .replace('import { notifyPaymentSecurityAlert } from "@/lib/security/payment-security-alert";',
+      'const notifyPaymentSecurityAlert = async () => {};');
   let delivery = readFileSync(resolve(root, "lib/delivery/delivery-service.ts"), "utf8");
   delivery = delivery.replace('"@/lib/providers/core/supplier-router"', JSON.stringify(routerUrl))
     .replace('"./local-stock-priority.mjs"', JSON.stringify(moduleUrl("lib/delivery/local-stock-priority.mjs")));
+  delivery = delivery.replace('"@/lib/security/auto-delivery-circuit-breaker"', JSON.stringify(compile(breaker)))
+    .replace('import { sendOrderDeliveryEmail } from "@/lib/email/order-delivery-email";',
+      'const sendOrderDeliveryEmail = async () => {};')
+    .replace('import { checkAndNotifyTelegramLowStockForOrder } from "@/lib/notifications/telegram";',
+      'const checkAndNotifyTelegramLowStockForOrder = async () => {};');
   return import(compile(delivery));
 }

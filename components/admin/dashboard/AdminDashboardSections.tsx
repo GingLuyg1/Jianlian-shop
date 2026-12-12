@@ -189,7 +189,7 @@ export function DashboardHeroMetricsSection({ dashboard }: { dashboard: AdminDas
                     label={`${periodLabel}支付金额`}
                     value={periodStats ? (periodStats.payAmount === null ? "—" : formatMoney(periodStats.payAmount)) : formatNumber(todayPayMetric?.value ?? null)}
                     delta={buildPeriodDelta(prevLabel, formatMoney(periodStats?.prev?.payAmount ?? 0), curPay, periodStats?.prev?.payAmount)}
-                    description={`客单价 ${avgOrderValue} · 成交 ${curPaidOrders ?? 0} 笔`}
+                    description={`客单价 ${avgOrderValue} · 成交 ${curPaidOrders ?? "—"} 笔`}
                     comparison={dateFilter.preset === "today" ? todayPayMetric?.change : `${periodLabel}累计 GMV`}
                     accent="blue"
                     href={todayPayMetric?.href ?? "/admin/orders"}

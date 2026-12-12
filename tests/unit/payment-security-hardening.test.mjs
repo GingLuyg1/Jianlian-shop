@@ -452,7 +452,7 @@ test("security source contracts: callback rate limit, guest IP capture, global s
   assert.match(riskSrc, /extractTrustedClientIp\(request\)/);
 
   const ordersRoute = readRepo("app/api/orders/route.ts");
-  assert.match(ordersRoute, /customerEmail,\s*\r?\n\s*riskContext:/);
+  assert.match(ordersRoute, /customerEmail,\s*trustProfile,\s*riskContext:/);
 
   const deliverySrc = readRepo("lib/delivery/delivery-service.ts");
   assert.match(deliverySrc, /enforceAutoDeliveryCircuitBreaker/);

@@ -157,7 +157,8 @@ test("operational hardening contracts: auto-expiry wiring, cancelled-order reven
   assert.match(dashboardSummary, /countLatestReconciliationExceptions/);
   assert.match(dashboardSummary, /isEffectivePaidOrder/);
   assert.match(dashboardSummary, /getEffectiveOrderNetAmount/);
-  assert.match(dashboardSummary, /\.not\("status",\s*"in",\s*"\(paid,closed,cancelled,expired,refunded\)"\)/);
+  assert.match(dashboardSummary, /\.not\("status",\s*"in",\s*CLOSED_ORDER_PAYMENTS\)/);
+  assert.match(read("lib/admin/attention-counts.ts"), /CLOSED_ORDER_PAYMENTS = "\(paid,closed,cancelled,expired,refunded\)"/);
 
   const orderPatch = read("app/api/admin/orders/[orderId]/route.ts");
   assert.match(orderPatch, /from\("supplier_fulfillment_requests"\)/);

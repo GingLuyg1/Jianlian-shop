@@ -1,3 +1,4 @@
+import { CLOSED_ORDER_PAYMENTS, CLOSED_RECHARGES, sumActiveSkuStock, productUnits, lowStock } from "@/lib/admin/attention-counts";
 import { NextResponse } from "next/server";
 
 import { requireApiAdmin } from "@/lib/admin/api-auth";
@@ -222,12 +223,12 @@ export async function GET(request: Request) {
       .from("order_payments")
       .select("id", { count: "exact", head: true })
       .not("exception_type", "is", null)
-      .not("status", "in", "(paid,closed,cancelled,expired,refunded)"),
+      .not("status", "in", CLOSED_ORDER_PAYMENTS),
     service
       .from("account_recharges")
       .select("id", { count: "exact", head: true })
       .not("exception_type", "is", null)
-      .not("status", "in", "(succeeded,paid,completed,closed,cancelled,expired,rejected)"),
+      .not("status", "in", CLOSED_RECHARGES),
     selectAllPaginated<Record<string, unknown>>(
       (from, to) =>
         service
@@ -379,20 +380,11 @@ export async function GET(request: Request) {
   const pendingTickets = ticketCounts.processing;
   const resolvedTickets = ticketCounts.completed;
 
-  const activeSkuStockByProduct = new Map<string, number>();
-  for (const sku of activeSkusRes.rows) {
-    const pid = String(sku.product_id ?? "").trim();
-    if (!pid) continue;
-    const skuStock = Math.max(0, Math.trunc(safeNum(sku.stock)));
-    activeSkuStockByProduct.set(pid, (activeSkuStockByProduct.get(pid) ?? 0) + skuStock);
-  }
+  const activeSkuStockByProduct = sumActiveSkuStock(activeSkusRes.rows);
 
   const catalogProducts: DashboardCatalogItem[] = allProductsRes.rows.map((p) => {
     const id = String(p.id ?? "");
-    const hasSkus = p.has_skus === true;
-    const effectiveStock = hasSkus
-      ? (activeSkuStockByProduct.get(id) ?? 0)
-      : Math.max(0, Math.trunc(safeNum(p.stock)));
+    const effectiveStock = productUnits(p, activeSkuStockByProduct);
     return {
       id,
       name: String(p.name ?? ""),
@@ -406,7 +398,7 @@ export async function GET(request: Request) {
     };
   });
 
-  const lowStockItems = catalogProducts.filter((p) => p.stock > 0 && p.stock <= 5);
+  const lowStockItems = catalogProducts.filter((p) => lowStock(p.stock));
   const soldOutItems = catalogProducts.filter((p) => p.status === "sold_out" || p.stock <= 0);
   const lowStockProducts = lowStockItems.length;
   const activeProducts = catalogProducts.filter((p) => p.status === "active").length;

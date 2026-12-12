@@ -1,5 +1,8 @@
 "use client";
 
+import { useTicketReceipts } from "@/hooks/use-ticket-receipts";
+import { isUnreadMessage, conversationKey, conversationMessages, groupConversations } from "@/lib/tickets/types";
+
 import React, { FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -218,7 +221,12 @@ export default function AdminTicketsPage() {
     }
   }, [activeTab]);
 
+  const loadingRef = useRef(false);
+  const appliedParams = useRef<string | null>(null);
   const loadTicketsFromServer = useCallback(async (quiet = false) => {
+    if (loadingRef.current) return;
+    loadingRef.current = true;
+    const before = ticketsRef.current;
     if (!quiet) setLoadingTickets(true);
     try {
       clearLegacyLocalTickets();
@@ -229,14 +237,16 @@ export default function AdminTicketsPage() {
       }
       const data = (await response.json()) as { tickets?: TicketItem[] };
       const loaded = Array.isArray(data.tickets) ? data.tickets : [];
+      if (before !== ticketsRef.current) return;
       setTickets(loaded);
       setSelectedTicketId((prev) => {
         if (prev && loaded.some((t) => t.id === prev)) return prev;
-        return loaded.length > 0 ? loaded[0].id : null;
+        return null;
       });
     } catch {
       if (!quiet) toast.error("工单列表加载失败，请稍后重试");
     } finally {
+      loadingRef.current = false;
       if (!quiet) setLoadingTickets(false);
     }
   }, []);
@@ -247,6 +257,8 @@ export default function AdminTicketsPage() {
   }, [loadTicketsFromServer]);
 
   useEffect(() => {
+    if (!tickets.length || appliedParams.current === searchParams.toString()) return;
+    appliedParams.current = searchParams.toString();
     const paramTicket = searchParams.get("ticket") || searchParams.get("ticketId");
     const paramQuery = searchParams.get("q");
     const paramTab = searchParams.get("tab");
@@ -261,6 +273,17 @@ export default function AdminTicketsPage() {
     }
   }, [searchParams, tickets]);
 
+  useEffect(() => {
+    if (submittingReply || modifyingMsgId) return;
+    const refresh = () => { if (!document.hidden) void loadTicketsFromServer(true); };
+    const timer = window.setInterval(refresh, 9000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [loadTicketsFromServer, submittingReply, modifyingMsgId]);
+
   // 通知侧边栏和控制台刷新未处理徽章
   const syncAdminTicketsState = (newTickets: TicketItem[]) => {
     setTickets(newTickets);
@@ -274,26 +297,41 @@ export default function AdminTicketsPage() {
     return tickets.find((t) => t.id === selectedTicketId) || null;
   }, [tickets, selectedTicketId]);
 
-  // 滚动到底部
+  const conversations = useMemo(() => groupConversations(tickets), [tickets]);
+  const activeGroup = currentTicket ? conversationKey(currentTicket) : "";
+  const sources = useMemo(() => conversations.get(activeGroup) ?? [], [conversations, activeGroup]);
+  const timeline = useMemo(() => conversationMessages(sources), [sources]);
+  useTicketReceipts("admin", currentTicket?.id, tickets, setTickets, "mark_read");
+  const followLatest = useRef(true);
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [currentTicket?.messages.length]);
+    followLatest.current = true;
+    messagesEndRef.current?.scrollIntoView({ block: "nearest" });
+  }, [activeGroup]);
+  useEffect(() => {
+    if (followLatest.current) messagesEndRef.current?.scrollIntoView({ block: "nearest" });
+  }, [timeline.length]);
 
-  // 统计指标
+  const selectSource = (ticket: TicketItem) => {
+    if (submittingReply || ticket.id === selectedTicketId) return;
+    if (replyText.trim() || replyImages.length || replyAttachments.length) {
+      toast.warning("请先发送或清空当前草稿，再切换回复对象");
+      return;
+    }
+    setContextMenu(null);
+    setSelectedTicketId(ticket.id);
+  };
+
   const stats = useMemo(() => {
-    const processing = tickets.filter((t) => t.status === "processing").length;
-    const completed = tickets.filter((t) => t.status === "completed").length;
-    const flagged = tickets.filter((t) => Boolean(t.isFlagged)).length;
-    const urgent = tickets.filter((t) => t.priority === "urgent" || t.priority === "emergency").length;
+    const groups = Array.from(conversations.values());
     return {
-      all: tickets.length,
-      total: tickets.length,
-      processing,
-      completed,
-      flagged,
-      urgent,
+      all: groups.length,
+      total: groups.length,
+      processing: groups.filter(group => group.some(t => t.status === "processing")).length,
+      completed: groups.filter(group => group.every(t => t.status === "completed")).length,
+      flagged: groups.filter(group => group.some(t => t.isFlagged)).length,
+      urgent: groups.filter(group => group.some(t => t.priority !== "normal")).length,
     };
-  }, [tickets]);
+  }, [conversations]);
 
   useIsomorphicLayoutEffect(() => {
     updateTabGeometry();
@@ -310,21 +348,16 @@ export default function AdminTicketsPage() {
 
   // 过滤工单
   const filteredTickets = useMemo(() => {
-    return tickets.filter((t) => {
-      if (activeTab === "processing" && t.status !== "processing") return false;
-      if (activeTab === "completed" && t.status !== "completed") return false;
-      if (activeTab === "flagged" && !t.isFlagged) return false;
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase().trim();
-        const matchId = t.id.toLowerCase().includes(q);
-        const matchEmail = t.email.toLowerCase().includes(q);
-        const matchTitle = t.title.toLowerCase().includes(q);
-        const matchOrder = t.orderNo?.toLowerCase().includes(q) ?? false;
-        if (!matchId && !matchEmail && !matchTitle && !matchOrder) return false;
-      }
-      return true;
+    const query = searchQuery.trim().toLowerCase();
+    return Array.from(conversations.values()).flatMap(group => {
+      const pending = group.some(ticket => ticket.status === "processing");
+      if ((activeTab === "completed" && pending) || (activeTab === "processing" && !pending)) return [];
+      const match = group.filter(ticket => (activeTab !== "flagged" || ticket.isFlagged)
+        && (!query || [ticket.id, ticket.email, ticket.title, ticket.orderNo].some(value => value?.toLowerCase().includes(query))));
+      const target = match.find(ticket => ticket.status === "processing") ?? match[0];
+      return target ? [target] : [];
     });
-  }, [tickets, activeTab, searchQuery]);
+  }, [conversations, activeTab, searchQuery]);
 
   // 时间格式化
   const getNowFormatted = () => {
@@ -397,7 +430,7 @@ export default function AdminTicketsPage() {
     e.target.value = "";
   };
 
-  // 管理员发送官方答复（乐观更新 + 自动转换为已解决/已处理状态，实时写入服务端数据库）
+  // 发送官方答复时保留当前工单状态，结单需单独操作。
   const handleAdminReply = async (e: FormEvent) => {
     e.preventDefault();
     if (!currentTicket || submittingReply) return;
@@ -424,7 +457,6 @@ export default function AdminTicketsPage() {
         t.id === ticketId
           ? {
               ...t,
-              status: "completed",
               updatedAt: nowStr,
               hasUnreadReply: true,
               messages: [
@@ -468,7 +500,7 @@ export default function AdminTicketsPage() {
         return;
       }
       syncAdminTicketsState(payload.tickets);
-      toast.success(`答复已发送，工单【${ticketId}】状态已自动更新为「已处理」！`);
+      toast.success(`已回复工单【${ticketId}】`);
     } catch {
       setTickets(prevSnapshot);
       setReplyText(prevText);
@@ -530,7 +562,7 @@ export default function AdminTicketsPage() {
         return;
       }
       syncAdminTicketsState(payload.tickets);
-      toast.success(nextStatus === "completed" ? "已将工单标记为已解决归档" : "已将工单恢复为处理中");
+      toast.success(nextStatus === "completed" ? "已将工单标记为已解决" : "已将工单恢复为处理中");
     } catch {
       toast.error("网络异常，更新工单状态失败");
     }
@@ -548,7 +580,7 @@ export default function AdminTicketsPage() {
       description="统一处理前台用户提交的订单售后、充值异常、账号咨询与接口对接工单，12 小时内快速答复并闭环解决。"
     >
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
-        {/* 顶部 Tab 切换与搜索栏（带精确 DOM 测量的丝滑滑动指示器：全部工单 · 待处理 · 已处理 · 标记） */}
+        {/* 顶部 Tab 切换与搜索栏（带精确 DOM 测量的丝滑滑动指示器：全部工单 · 待处理 · 已解决 · 标记） */}
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 pb-3">
           <div
             ref={tabBarRef}
@@ -606,7 +638,7 @@ export default function AdminTicketsPage() {
               </span>
             </button>
 
-            {/* 3. 已处理（绿色） */}
+            {/* 3. 已解决（绿色） */}
             <button
               ref={(el) => { tabBtnRefs.current.completed = el; }}
               type="button"
@@ -619,7 +651,7 @@ export default function AdminTicketsPage() {
               )}
             >
               <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-              <span>已处理</span>
+              <span>已解决</span>
               <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-emerald-100 text-emerald-700 px-1.5 text-[10px] font-mono font-bold">
                 {stats.completed}
               </span>
@@ -681,7 +713,7 @@ export default function AdminTicketsPage() {
             {/* 左侧：工单列表栏 */}
             <div className="border-r border-slate-100 flex flex-col h-full overflow-hidden bg-slate-50/40">
               <div className="p-3 border-b border-slate-100 flex items-center justify-between text-xs font-bold text-slate-700 shrink-0">
-                <span>工单列表 ({filteredTickets.length})</span>
+                <span>用户会话 ({filteredTickets.length})</span>
                 <button
                   type="button"
                   onClick={() => void loadTicketsFromServer()}
@@ -707,7 +739,9 @@ export default function AdminTicketsPage() {
                   </div>
                 ) : (
                   filteredTickets.map((t) => {
-                    const isSelected = selectedTicketId === t.id;
+                    const group = conversations.get(conversationKey(t)) ?? [t];
+                    const isSelected = activeGroup === conversationKey(t);
+                    const unread = group.reduce((sum, item) => sum + item.messages.filter(m => isUnreadMessage(m, "support")).length, 0);
                     const typeObj = TICKET_TYPES.find((item) => item.value === t.type);
                     const prioObj = TICKET_PRIORITIES.find((p) => p.value === t.priority);
                     const statusObj = TICKET_STATUSES.find((s) => s.value === t.status);
@@ -715,7 +749,7 @@ export default function AdminTicketsPage() {
                     return (
                       <div
                         key={t.id}
-                        onClick={() => setSelectedTicketId(t.id)}
+                        onClick={() => selectSource(t)}
                         className={cn(
                           "cursor-pointer rounded-xl p-3 transition-all",
                           isSelected
@@ -740,6 +774,8 @@ export default function AdminTicketsPage() {
                         </div>
 
                         <div className="text-xs font-bold text-slate-800 line-clamp-1 mb-1">
+                          {unread > 0 && <span className="mr-1 rounded bg-orange-100 px-1 text-orange-800">{unread} 未读</span>}
+                          {group.length > 1 && <span className="mr-1 text-slate-500">{group.length} 条工单 / 咨询</span>}
                           {t.title}
                         </div>
 
@@ -848,62 +884,32 @@ export default function AdminTicketsPage() {
                     </div>
                   </div>
 
-                  {/* 消息对话与用户原始诉求 */}
-                  <div className="flex-1 overflow-x-hidden overflow-y-auto p-4 space-y-3.5 text-xs">
-                    {/* 问题摘要卡片 */}
-                    <div className="min-w-0 rounded-xl border border-orange-100 bg-orange-50/40 p-3.5">
-                      <div className="font-bold text-slate-900 mb-1 text-sm break-words">{currentTicket.title}</div>
-                      <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-slate-700 leading-relaxed text-xs">
-                        {currentTicket.description}
-                      </p>
-
-                      {currentTicket.images && currentTicket.images.length > 0 && (
-                        <div className="mt-3 flex flex-wrap gap-2">
-                          {currentTicket.images.map((img, i) => (
-                            <img
-                              key={i}
-                              src={img}
-                              alt="截图"
-                              onClick={() => setPreviewImage(img)}
-                              className="h-16 w-16 cursor-zoom-in rounded-xl border border-orange-200 object-cover hover:scale-105 transition-transform"
-                            />
-                          ))}
-                        </div>
-                      )}
-                      {currentTicket.attachments && currentTicket.attachments.length > 0 && (
-                        <div className="mt-2.5 flex flex-wrap gap-2">
-                          {currentTicket.attachments.map((att, i) => {
-                            const excel = isExcelAttachment(att);
-                            const sizeLabel = formatAttachmentSize(att.size);
-                            return (
-                              <a
-                                key={i}
-                                href={att.url}
-                                download={att.name}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-orange-200/80 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-orange-50 transition-colors"
-                              >
-                                {excel ? (
-                                  <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                                ) : (
-                                  <FileText className="h-3.5 w-3.5 shrink-0 text-primary" />
-                                )}
-                                <span className="max-w-[180px] truncate">{att.name}</span>
-                                {sizeLabel && <span className="text-[10px] text-slate-400">{sizeLabel}</span>}
-                                <Download className="h-3 w-3 shrink-0 text-slate-400" />
-                              </a>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-
+                  <label className="flex min-w-0 items-center gap-2 border-b px-4 py-2 text-xs text-slate-600">
+                    <span className="shrink-0 font-semibold">回复至</span>
+                    <select className="min-w-0 flex-1 rounded-lg border bg-white px-2 py-2" value={currentTicket.id}
+                      disabled={submittingReply} onChange={event => {
+                        const source = sources.find(item => item.id === event.target.value);
+                        if (source) selectSource(source);
+                      }}>
+                      {sources.map(source => (
+                        <option key={source.id} value={source.id}>
+                          {source.channel === "live_chat" ? "在线咨询" : "工单"} · {source.id} · {source.title} {source.orderNo ?? ""}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="flex-1 overflow-x-hidden overflow-y-auto p-4 space-y-3.5 text-xs"
+                    onScroll={event => {
+                      const el = event.currentTarget;
+                      followLatest.current = el.scrollHeight - el.scrollTop - el.clientHeight < 90;
+                    }}>
                     {/* 对话沟通历史 */}
                     <div className="space-y-3 pt-2">
                       <div className="flex items-center justify-between text-[11px] font-bold text-slate-400">
-                        <span>沟通处理进度</span>
+                        <span>会话记录 · 按时间排列</span>
                         <span className="font-normal text-slate-400">右键消息可复制、撤回或删除</span>
                       </div>
-                      {currentTicket.messages.map((msg) => {
+                      {timeline.map(({ ticket: source, message: msg }, index) => {
                         const isSupport = msg.sender === "support";
                         const isRecalled = Boolean(msg.recalled);
                         const isDeletedByUser = Boolean(msg.deletedByUser);
@@ -923,13 +929,16 @@ export default function AdminTicketsPage() {
                         );
                         return (
                           <div
-                            key={msg.id}
+                            key={source.id + ":" + msg.id}
+                          data-receipt-surface="admin"
+                          data-source-ticket={source.id}
+                          data-receipt-message={isUnreadMessage(msg, "support") ? msg.id : undefined}
                             onContextMenu={(event) => {
                               event.preventDefault();
                               setContextMenu({
                                 x: event.clientX,
                                 y: event.clientY,
-                                ticketId: currentTicket.id,
+                                ticketId: source.id,
                                 messageId: msg.id,
                                 content: displayContent,
                                 canRecall: !isRecalled,
@@ -942,11 +951,25 @@ export default function AdminTicketsPage() {
                               isSupport ? "items-end" : "items-start"
                             )}
                           >
+                            {timeline[index - 1]?.ticket.id !== source.id && (
+                              <button type="button" onClick={() => selectSource(source)}
+                                className={cn("mb-2 max-w-full self-center break-all rounded-lg border px-2 py-1 text-[11px]",
+                                  source.id === currentTicket.id ? "border-orange-200 bg-orange-50 text-orange-800" : "bg-white text-slate-600")}>
+                                {source.channel === "live_chat" ? "咨询" : "工单"} · {source.id} · {source.title}
+                                {source.orderNo && " · " + source.orderNo}
+                                {source.id === currentTicket.id ? " · 当前回复" : " · 切换回复"}
+                              </button>
+                            )}
                             <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-400">
                               <span className={cn("font-bold", isSupport ? "text-primary" : "text-slate-700")}>
                                 {isSupport ? "官方客服（我方）" : `客户（${msg.senderName}）`}
                               </span>
                               <span>{msg.createdAt}</span>
+                              {isSupport && !isRecalled && !msg.id.startsWith("msg-ack-") && (
+                                <span className="ml-auto pl-1 text-[11px] text-slate-600" title={msg.readAt}>
+                                  {msg.id.startsWith("optimistic-") ? "发送中" : msg.readAt ? "已读" : "未读"}
+                                </span>
+                              )}
                               {isDeletedByUser ? (
                                 <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.2 text-[10px] font-bold text-rose-600">
                                   客户已删除（留存原内容）
@@ -1125,7 +1148,7 @@ export default function AdminTicketsPage() {
                           />
                         </label>
                         <span className="text-xs text-slate-500 font-medium">
-                          💡 发送官方答复后，此工单处理状态将<strong className="text-emerald-700 font-bold">自动转换为「已处理」</strong>
+                          回复不会自动结单。问题解决后请点击<strong className="text-emerald-700 font-bold">「标记已解决」</strong>。
                         </span>
                       </div>
 

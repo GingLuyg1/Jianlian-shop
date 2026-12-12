@@ -112,6 +112,7 @@ export const CORE_UI_EN_MAP: Record<string, string> = {
   "前往完整工单中心": "Open full Ticket Center",
   "关闭客服窗口": "Close support chat",
   "已回复": "Replied",
+  "已解决": "Resolved",
   "Jianlian 官方客服": "Jianlian Support",
   "我": "Me",
   "聊天截图附件": "Chat screenshot",
@@ -249,7 +250,8 @@ export const CORE_UI_EN_MAP: Record<string, string> = {
   "本站仅使用维持登录会话（Session）、防跨站请求伪造（CSRF）及记住基础界面偏好的必要 Cookie 与本地缓存。": "We only use essential cookies & local storage for sessions, CSRF protection, and UI preferences.",
   "我们不会向任何第三方广告联盟出售、出租或共享您的个人浏览轨迹、邮箱地址或历史订单数据。": "We never sell, rent, or share your email, browsing history, or order records with ad networks.",
   "登录后，您可以随时前往「个人中心 → 隐私设置」自助申请导出个人账户数据摘要，或提交账户数据匿名化/注销请求。": "Signed-in users can export personal data or request anonymization/deletion under Profile → Privacy.",
-  "售后工单记录默认保留 7 天以便跟进处理，超期后系统将自动清理附件与冗余对话记录，全方位保障您的隐私安全。": "Support ticket attachments and logs are retained for 7 days for resolution and automatically purged afterward.",
+  "工单与聊天记录保留期限": "Ticket and chat retention",
+  "未解决的售后工单不会自动清理。已解决的工单默认保留 90 天。未关联订单的纯聊天连续 7 天没有新消息后自动删除。": "Unresolved support tickets are kept until resolved. Resolved tickets are retained for 90 days by default. General chats without a linked order are deleted after 7 days without a new message.",
 
   // Auth extra strings & password/disposable email server policies
   "返回登录": "Back to Sign In",

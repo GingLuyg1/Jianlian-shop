@@ -32,6 +32,7 @@ import {
   type DashboardFastSummary,
 } from "@/components/admin/dashboard/admin-dashboard-types";
 import { loadDashboardData } from "@/components/admin/dashboard/admin-dashboard-loader";
+import { retainLastSuccess } from "@/lib/admin/dashboard-health";
 
 export function useAdminDashboard() {
   const [data, setData] = useState<DashboardData | null>(null);
@@ -119,8 +120,11 @@ export function useAdminDashboard() {
     void loadFastSummary(!quiet && Boolean(lastRefreshTimeRef.current));
 
     try {
-      const nextData = await loadDashboardData(sinceDate, { skipReadiness: quiet });
-      setData(nextData);
+      const nextData = await loadDashboardData(sinceDate, { forceRefresh: !quiet && Boolean(lastRefreshTimeRef.current) });
+      setData((previous) => ({
+        ...nextData,
+        systemStatuses: retainLastSuccess(nextData.systemStatuses, previous?.systemStatuses),
+      }));
       lastRefreshTimeRef.current = Date.now();
       setLastRefreshedAt(new Date().toLocaleString("zh-CN", { hour12: false }));
     } catch (dashboardError) {
@@ -239,8 +243,8 @@ export function useAdminDashboard() {
     const users = data.rawSeries.users?.filter((row) => inDateFilterRange(row.created_at)) ?? null;
     const referrals = data.rawSeries.referrals?.filter((row) => inDateFilterRange(row.created_at)) ?? null;
 
-    const payAmount = sumRows(orders, isEffectivePaidOrder, (o) => getEffectiveOrderNetAmount(o));
-    const paidOrderRows = orders ? orders.filter(isEffectivePaidOrder) : null;
+    const paidOrderRows = orders?.filter((order) => isEffectivePaidOrder(order)) ?? null;
+    const payAmount = paidOrderRows?.reduce((sum, order) => sum + getEffectiveOrderNetAmount(order), 0) ?? null;
     const paidOrders = paidOrderRows ? paidOrderRows.length : null;
     const payingUsers = paidOrderRows
       ? new Set(paidOrderRows.map((o) => o.customer_email).filter(Boolean)).size
@@ -273,8 +277,8 @@ export function useAdminDashboard() {
     const prevRecharges = data.rawSeries.recharges?.filter((row) => inPrevRange(row.created_at)) ?? null;
     const prevVisits = data.rawSeries.visits?.filter((row) => inPrevRange(row.visit_date)) ?? null;
     const prevUsers = data.rawSeries.users?.filter((row) => inPrevRange(row.created_at)) ?? null;
-    const prevPaidOrderRows = prevOrders ? prevOrders.filter(isEffectivePaidOrder) : null;
-    const prevPayAmount = sumRows(prevOrders, isEffectivePaidOrder, (o) => getEffectiveOrderNetAmount(o));
+    const prevPaidOrderRows = prevOrders?.filter((order) => isEffectivePaidOrder(order)) ?? null;
+    const prevPayAmount = prevPaidOrderRows?.reduce((sum, order) => sum + getEffectiveOrderNetAmount(order), 0) ?? null;
     const prevRechargeAmount = sumRows(prevRecharges, (r) => isRechargeSucceeded(r.status), (r) => safeNumber(r.credited_amount ?? r.amount ?? r.requested_amount));
     const prevOrderCount = prevOrders ? prevOrders.length : null;
     const prevPaidOrderCount = prevPaidOrderRows ? prevPaidOrderRows.length : null;
@@ -334,10 +338,8 @@ export function useAdminDashboard() {
   const activeNewUserValue = dateFilter.preset === "today" ? (todayNewUserMetric?.value ?? periodStats?.newUsers ?? null) : (periodStats?.newUsers ?? null);
 
   const avgOrderValue =
-    activePayValue !== null && activeOrderValue !== null
-      ? activeOrderValue > 0
-        ? formatMoney(activePayValue / activeOrderValue)
-        : "¥0.00"
+    activePayValue !== null && activePaidOrderValue !== null && activePaidOrderValue > 0
+      ? formatMoney(Math.round(Math.round(activePayValue * 100) / activePaidOrderValue) / 100)
       : "—";
   const rangeGmv = activePayValue ?? 0;
   const rangeRecharge = activeRechargeValue ?? 0;

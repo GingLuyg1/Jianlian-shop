@@ -15,6 +15,13 @@ import {
 import { listProducts, type AdminProduct } from "@/lib/supabase/admin-catalog";
 import { requiresRechargeAdminAttention } from "@/lib/recharges/admin-attention";
 import type { FinanceCostDataPayload } from "@/lib/admin/finance-cost";
+import {
+  buildDashboardStatuses,
+  fetchDashboardProbe,
+  type DashboardReadiness,
+  type DashboardSeriesCheck,
+  type DashboardVersion,
+} from "@/lib/admin/dashboard-health";
 import type { RawOrderItemForDetail } from "@/components/admin/dashboard/AdminProductDetailDialog";
 import {
   addDays,
@@ -44,38 +51,36 @@ import {
   type MetricCard,
   type MetricValue,
   type ProductRank,
-  type SystemStatus,
   type TodoItem,
   type TrendMetricCard,
 } from "@/components/admin/dashboard/admin-dashboard-types";
 
-let cachedDashboardReadiness: any = null;
-let cachedDashboardReadinessAt = 0;
-const READINESS_CLIENT_CACHE_MS = 120_000;
-
-export async function loadDashboardData(sinceDate?: Date, options?: { skipReadiness?: boolean }): Promise<DashboardData> {
+export async function loadDashboardData(sinceDate?: Date, options?: { forceRefresh?: boolean }): Promise<DashboardData> {
   const today = startOfToday();
   const yesterday = addDays(today, -1);
   const thirtyDaysAgo = addDays(today, -29);
   const queryStart = sinceDate && sinceDate < thirtyDaysAgo ? sinceDate : thirtyDaysAgo;
   const weekAgo = addDays(today, -6);
 
-  const shouldFetchReadiness =
-    !options?.skipReadiness &&
-    (!cachedDashboardReadiness || Date.now() - cachedDashboardReadinessAt > READINESS_CLIENT_CACHE_MS);
+  const force = options?.forceRefresh;
 
   const [
     seriesResult,
     productsResult,
     readinessResult,
+    versionResult,
     lowStockResult,
     financeCostResult,
     recentOrdersResult,
   ] = await Promise.allSettled([
-    fetch(`/api/admin/dashboard/series?since=${encodeURIComponent(queryStart.toISOString())}`, { cache: "no-store" }).then(
+    fetch(`/api/admin/dashboard/series?since=${encodeURIComponent(queryStart.toISOString())}${force ? "&refresh=1" : ""}`, { cache: "no-store", signal: AbortSignal.timeout(45_000) }).then(
       async (response) => {
         if (!response.ok) throw new Error("DASHBOARD_SERIES_UNAVAILABLE");
-        return (await response.json()) as {
+        const payload = await response.json();
+        for (const key of ["orders", "recharges", "users", "sessions", "channels", "callbacks", "reconciliations", "deliveries", "visits", "orderItems", "recentRecharges"]) {
+          if (!payload?.[key]?.error && !Array.isArray(payload?.[key]?.data)) throw new Error("DASHBOARD_SERIES_INVALID");
+        }
+        return payload as DashboardSeriesCheck & {
           orders: { data: DashboardOrder[] | null; error: unknown };
           recharges: { data: DashboardRecharge[] | null; error: unknown };
           users: { data: Array<{ id: string; role?: string | null; created_at?: string | null }> | null; error: unknown };
@@ -88,20 +93,12 @@ export async function loadDashboardData(sinceDate?: Date, options?: { skipReadin
           orderItems: { data: Array<Record<string, unknown>> | null; error: unknown };
           recentRecharges: { data: DashboardRecharge[] | null; error: unknown };
           referrals?: { data: Array<{ referred_user_id: string; created_at?: string | null }> | null; error: unknown };
-          truncated?: boolean;
         };
       }
     ),
     listProducts({ page: 1, pageSize: 500, sortBy: "updated_at", lite: true }),
-    shouldFetchReadiness
-      ? fetch("/api/admin/payments/readiness", { cache: "no-store" }).then(async (response) => {
-          if (!response.ok) throw new Error("readiness unavailable");
-          const data = await response.json();
-          cachedDashboardReadiness = data;
-          cachedDashboardReadinessAt = Date.now();
-          return data;
-        })
-      : Promise.resolve(cachedDashboardReadiness),
+    fetchDashboardProbe<DashboardReadiness>(`/api/admin/payments/readiness${force ? "?refresh=1" : ""}`),
+    fetchDashboardProbe<DashboardVersion>("/api/admin/system/version"),
     listProducts({ page: 1, pageSize: 1, stockLevel: "low", sortBy: "updated_at" }),
     fetch(`/api/admin/finance/cost-data?since=${encodeURIComponent(queryStart.toISOString())}`, { cache: "no-store" }).then(
       async (response) => {
@@ -170,7 +167,6 @@ export async function loadDashboardData(sinceDate?: Date, options?: { skipReadin
   const visitsFailed =
     visitsResult.status === "rejected" ||
     (visitsResult.status === "fulfilled" && Boolean(visitsResult.value.error) && !visitsMissing);
-  const readiness = readinessResult.status === "fulfilled" ? readinessResult.value : null;
   const financeCostData = financeCostResult.status === "fulfilled" ? financeCostResult.value : null;
 
   const todayOrders = orders ? orders.filter((order) => new Date(order.created_at) >= today) : null;
@@ -221,7 +217,7 @@ export async function loadDashboardData(sinceDate?: Date, options?: { skipReadin
     };
   });
 
-  const paidOrderIds = new Set((orders ?? []).filter(isEffectivePaidOrder).map((order) => order.id));
+  const paidOrderIds = new Set((orders ?? []).filter((order) => isEffectivePaidOrder(order)).map((order) => order.id));
   const orderItemRowsResult =
     orderItemsResult.status === "fulfilled"
       ? orderItemsResult.value
@@ -282,35 +278,19 @@ export async function loadDashboardData(sinceDate?: Date, options?: { skipReadin
       ? ((recentRechargesResult.value.data ?? []) as DashboardRecharge[])
       : recharges?.slice(0, 7) ?? [];
 
-  const callbackReady = Boolean(
-    readiness?.codeChecks?.unifiedCallbackRoute ?? readiness?.checks?.callbackRoute?.ok
-  );
-  const rechargeRpcReady = Boolean(
-    readiness?.coreDatabase?.checks?.completeRechargeRpc ?? readiness?.checks?.rechargeRpc?.ok
-  );
-  const orderPaymentReady = Boolean(
-    (readiness?.codeChecks?.completePaymentService &&
-      readiness?.coreDatabase?.checks?.completeOrderRpc &&
-      readiness?.coreDatabase?.checks?.completePaymentSessionRpc) ??
-      readiness?.checks?.orderPaymentService?.ok
-  );
-  const reconciliationReady = Boolean(
-    readiness?.codeChecks?.reconciliationRecoveryUsesCompletePayment ??
-      readiness?.checks?.reconciliationUsesCompletePayment?.ok
-  );
-
-  const systemStatuses: SystemStatus[] = [
-    { label: "数据库连接", value: orders || products || users ? "正常" : "异常" },
-    { label: "支付平台接入", value: readiness?.status === "ready" ? "正常" : readiness?.status === "partial" ? "部分配置" : "未接入", href: "/admin/payments" },
-    { label: "支付回调接口", value: callbackReady ? "正常" : "部分配置", href: "/admin/payments" },
-    { label: "充值入账事务", value: rechargeRpcReady ? "正常" : readiness ? "异常" : "部分配置", href: "/admin/recharges" },
-    { label: "订单支付事务", value: orderPaymentReady ? "正常" : "部分配置", href: "/admin/orders" },
-    { label: "自动发货服务", value: deliveries === null ? "部分配置" : "正常", href: "/admin/inventory" },
-    { label: "支付对账服务", value: reconciliationReady ? "正常" : "部分配置", href: "/admin/payments" },
-    { label: "审计日志", value: "正常", href: "/admin/audit-logs" },
-    { label: "最近部署版本", value: "正常" },
-    { label: "系统刷新状态", value: "正常" },
-  ];
+  const systemStatuses = buildDashboardStatuses({
+    readiness: readinessResult,
+    version: versionResult,
+    series,
+    deliveryFailed: deliveries ? deliveries.some((row) => isAutoDeliveryFailed(row)) : null,
+    refreshFailed: !series || Boolean(
+      series.orders.error || series.recharges.error || series.users.error || series.sessions.error ||
+      series.channels.error || series.callbacks.error || series.reconciliations.error || series.deliveries.error ||
+      series.visits.error || series.orderItems.error || series.recentRecharges.error || series.referrals?.error ||
+      productsResult.status === "rejected" || lowStockResult.status === "rejected" ||
+      financeCostResult.status === "rejected" || recentOrdersResult.status === "rejected"
+    ),
+  });
 
   const trend7 = makeTrend(7, orders, recharges, visits, users);
   const trend30 = makeTrend(30, orders, recharges, visits, users);

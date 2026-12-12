@@ -125,6 +125,7 @@ export interface TicketMessage {
   id: string;
   sender: "user" | "support";
   senderName: string;
+  readAt?: string;
   content: string;
   images?: string[];
   attachments?: TicketAttachment[];
@@ -142,6 +143,7 @@ export interface TicketMessage {
 export interface TicketItem {
   id: string;
   userId?: string;
+  channel?: "live_chat" | "ticket";
   title: string;
   type: TicketType;
   priority: TicketPriority;
@@ -153,6 +155,7 @@ export interface TicketItem {
   attachments?: TicketAttachment[];
   createdAt: string;
   updatedAt: string;
+  resolvedAt?: string;
   hasUnreadReply?: boolean;
   isFlagged?: boolean;
   messages: TicketMessage[];
@@ -167,7 +170,9 @@ export interface TicketCounts {
 }
 
 export const STORAGE_KEY = "jianlian_shop_tickets_v1";
-export const TICKET_RETENTION_DAYS = 7;
+export const TICKET_RETENTION_DAYS = 90;
+export const LIVE_CHAT_RETENTION_DAYS = 7;
+export const TICKET_RETENTION_NOTICE = `未解决的售后工单不会自动清理。已解决的工单默认保留 ${TICKET_RETENTION_DAYS} 天。未关联订单的纯聊天连续 ${LIVE_CHAT_RETENTION_DAYS} 天没有新消息后自动删除。`;
 export const TICKET_RETENTION_MS = TICKET_RETENTION_DAYS * 24 * 60 * 60 * 1000;
 
 export const FAKE_DEMO_TICKET_IDS = new Set([
@@ -188,7 +193,7 @@ export function isFakeDemoTicket(ticket: Partial<TicketItem> | null | undefined)
 }
 
 export function normalizeTicketStatus(raw: unknown): TicketStatus {
-  return raw === "completed" || raw === "replied" ? "completed" : "processing";
+  return raw === "completed" ? "completed" : "processing";
 }
 
 export function formatTicketTimestamp(date = new Date()): string {
@@ -215,15 +220,38 @@ export function generateTicketId(date = new Date()): string {
   return `GD-${dateStr}-${timeStr}-${rand}`;
 }
 
-export function isTicketWithinRetention(ticket: Partial<TicketItem> | null | undefined, nowMs = Date.now()): boolean {
-  if (!ticket || isFakeDemoTicket(ticket)) return false;
-  const rawTime = ticket.updatedAt || ticket.createdAt;
-  if (!rawTime) return true;
-  const normalized = String(rawTime).trim().replace(" ", "T");
+export function parseTicketTimeMs(raw?: string): number {
+  if (!raw) return NaN;
+  const normalized = String(raw).trim().replace(" ", "T");
   const withTz = /(?:Z|[+-]\d{2}:?\d{2})$/.test(normalized) ? normalized : `${normalized}+08:00`;
-  const parsedMs = new Date(withTz).getTime();
-  if (!Number.isFinite(parsedMs)) return true;
-  return nowMs - parsedMs <= TICKET_RETENTION_MS;
+  return Date.parse(withTz);
+}
+
+export function ticketExpiresAtMs(ticket: Partial<TicketItem>): number {
+  const chatOnly = ticket.channel === "live_chat" && ticket.type === "other" && !ticket.orderNo?.trim();
+  if (!chatOnly && ticket.status !== "completed") return Infinity;
+
+  // Receipts, flags, recalls and automatic acknowledgements are not new messages.
+  let latest = -Infinity;
+  for (const message of ticket.messages ?? []) {
+    if (message.id?.startsWith("msg-ack-") || message.id?.startsWith("optimistic-")) continue;
+    const sent = parseTicketTimeMs(message.createdAt);
+    if (!Number.isFinite(sent)) return Infinity;
+    latest = Math.max(latest, sent);
+  }
+  if (latest === -Infinity) latest = parseTicketTimeMs(ticket.createdAt);
+  if (chatOnly) {
+    return Number.isFinite(latest) ? latest + LIVE_CHAT_RETENTION_DAYS * 86_400_000 : Infinity;
+  }
+
+  // Previously even an ordinary staff reply set completed. Never infer intentional closure.
+  const resolved = parseTicketTimeMs(ticket.resolvedAt);
+  if (!Number.isFinite(resolved)) return Infinity;
+  return Math.max(resolved, latest || resolved) + TICKET_RETENTION_MS;
+}
+
+export function isTicketWithinRetention(ticket: Partial<TicketItem> | null | undefined, nowMs = Date.now()): boolean {
+  return Boolean(ticket && !isFakeDemoTicket(ticket) && nowMs < ticketExpiresAtMs(ticket));
 }
 
 export function filterRetainedTickets<T extends Partial<TicketItem>>(tickets: T[], nowMs = Date.now()): T[] {
@@ -290,4 +318,48 @@ export function getAdminTicketCounts(): { processing: number; completed: number;
     completed: counts.completed,
     total: counts.total,
   };
+}
+
+// Old tickets without a verified owner stay isolated, even if contact emails match.
+export function conversationKey(ticket: TicketItem) {
+  return ticket.userId?.trim() ? "user:" + ticket.userId : "ticket:" + ticket.id;
+}
+
+export function groupConversations(tickets: TicketItem[]) {
+  const groups = new Map<string, TicketItem[]>();
+  for (const ticket of tickets) {
+    const key = conversationKey(ticket);
+    const group = groups.get(key);
+    if (group) group.push(ticket);
+    else groups.set(key, [ticket]);
+  }
+  return groups;
+}
+
+export function conversationMessages(tickets: TicketItem[]) {
+  return tickets.flatMap(ticket =>
+    ticket.messages.map(message => ({ ticket, message }))
+  ).sort((a, b) => a.message.createdAt.localeCompare(b.message.createdAt)
+    || a.ticket.createdAt.localeCompare(b.ticket.createdAt));
+}
+
+export function isUnreadMessage(message: TicketMessage, reader: TicketMessage["sender"]) {
+  return message.sender !== reader && !message.readAt && !message.recalled && !message.deletedByUser
+    && !message.id.startsWith("msg-ack-") && !message.id.startsWith("optimistic-");
+}
+
+export type TicketReceipt = { ticketId: string; messageId: string };
+
+export function applyTicketReceipts(ticket: TicketItem, ids: Set<string>, reader: TicketMessage["sender"], readAt: string) {
+  let changed = false;
+  const messages = ticket.messages.map(message => {
+    if (!ids.has(message.id) || !isUnreadMessage(message, reader)) return message;
+    changed = true;
+    return { ...message, readAt };
+  });
+  if (!changed) return ticket;
+  const hasUnreadReply = reader === "user"
+    ? Boolean(ticket.hasUnreadReply && messages.some(message => isUnreadMessage(message, "user")))
+    : ticket.hasUnreadReply;
+  return { ...ticket, messages, hasUnreadReply };
 }

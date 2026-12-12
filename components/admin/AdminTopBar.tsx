@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Bell, ChevronDown, Menu, SearchCode, User } from "lucide-react";
+import { ChevronDown, Menu, SearchCode, User } from "lucide-react";
 
+import { AdminAttentionBell } from "./AdminAttentionBell";
 import AdminGlobalSearch from "./AdminGlobalSearch";
 import {
   adminNavigationItems,
@@ -168,9 +169,7 @@ export default function AdminTopBar() {
             <SearchCode className="h-3.5 w-3.5 shrink-0" />
             <span>查单工作台</span>
           </Link>
-          <span className="hidden h-9 w-9 cursor-default items-center justify-center text-[var(--admin-v2-text-muted)] sm:flex" role="img" aria-label="通知功能未接入" title="通知功能未接入">
-            <Bell className="h-4 w-4" aria-hidden="true" />
-          </span>
+          <AdminAttentionBell />
           <div className="flex items-center gap-2">
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--admin-v2-surface-muted)]">
               <User className="h-4 w-4 text-[var(--admin-v2-text-muted)]" />

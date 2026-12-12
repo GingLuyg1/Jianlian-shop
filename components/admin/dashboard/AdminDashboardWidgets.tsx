@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { currentDashboardStatus } from "@/lib/admin/dashboard-health";
 import { ArrowRight, Database, ExternalLink } from "lucide-react";
 import { statusLabel } from "@/lib/admin/display-labels";
 import AdminEmptyState from "@/components/admin/AdminEmptyState";
@@ -531,12 +532,12 @@ export function FinanceOverviewCard({
         ) : (
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
             <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
-              <div className="text-xs text-slate-500">总营收流水</div>
+              <div className="text-xs text-slate-500">去重实收现金流入</div>
               <div className="mt-1 text-lg font-bold tabular-nums text-slate-900">
                 {formatMoney(stats.revenue)}
               </div>
               <div className="mt-1 text-[10px] text-slate-400">
-                GMV {formatMoney(stats.gmv)} + 充值 {formatMoney(stats.recharge)}
+                GMV {formatMoney(stats.gmv)} − 余额支付 {formatMoney(stats.balancePaidAmount)} + 成功充值 {formatMoney(stats.recharge)}
               </div>
             </div>
 
@@ -662,12 +663,22 @@ export function FinanceOverviewCard({
 }
 
 export function SystemStatusCard({ rows, lastRefreshedAt, loading }: { rows: SystemStatus[]; lastRefreshedAt: string | null; loading: boolean }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const update = () => setNow(Date.now());
+    const timer = window.setInterval(update, 15_000);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, []);
   return (
     <Card className="shrink-0 overflow-hidden border-[var(--admin-v2-border)] shadow-none">
       <CardHeader className="flex flex-row items-center justify-between px-4 py-3">
         <div>
           <CardTitle className="text-base">系统运行状态</CardTitle>
-          <p className="text-xs text-slate-500">最近刷新：{lastRefreshedAt ?? "—"}</p>
+          <p className="text-xs text-slate-500">最近刷新尝试 {lastRefreshedAt ?? "—"} · 本页记录各项检查最近成功时间，超过 3 分钟未更新会标记过期。</p>
         </div>
         <Database className="h-5 w-5 text-slate-400" />
       </CardHeader>
@@ -675,19 +686,22 @@ export function SystemStatusCard({ rows, lastRefreshedAt, loading }: { rows: Sys
         {loading ? Array.from({ length: 10 }).map((_, index) => (
           <div key={index} className="h-14 animate-pulse rounded-xl bg-slate-100" />
         )) : rows.map((row) => (
-          <StatusItem key={row.label} row={row} />
+          <StatusItem key={row.label} row={row} now={now} />
         ))}
       </CardContent>
     </Card>
   );
 }
 
-export function StatusItem({ row }: { row: SystemStatus }) {
-  const tone = row.value === "正常" ? "text-green-600 bg-green-50" : row.value === "异常" ? "text-red-600 bg-red-50" : row.value === "部分配置" ? "text-orange-600 bg-orange-50" : "text-slate-500 bg-slate-100";
+export function StatusItem({ row, now }: { row: SystemStatus; now: number }) {
+  const value = currentDashboardStatus(row, now);
+  const tone = value === "正常" ? "text-green-600 bg-green-50" : value === "异常" ? "text-red-600 bg-red-50" : ["部分配置", "已过期", "数据不完整"].includes(value) ? "text-orange-600 bg-orange-50" : "text-slate-500 bg-slate-100";
   const content = (
     <div className="rounded-xl border bg-white px-3 py-2">
       <div className="truncate text-xs text-slate-500">{row.label}</div>
-      <div className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${tone}`}>{row.value}</div>
+      <div className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${tone}`}>{value}</div>
+      {row.detail ? <div className="mt-1 font-mono text-xs text-slate-600">{row.detail}</div> : null}
+      <div className="mt-1 text-[11px] tabular-nums text-slate-500">最近成功 {formatDateTime(row.lastSuccessAt)}</div>
     </div>
   );
   return row.href ? <Link href={row.href}>{content}</Link> : content;

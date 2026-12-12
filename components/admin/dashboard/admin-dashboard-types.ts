@@ -35,6 +35,7 @@ export type DashboardOrder = {
   refunded_amount?: number | string | null;
   status: string;
   payment_status: string;
+  payment_method?: string | null;
   delivery_type: string | null;
   paid_at: string | null;
   created_at: string;
@@ -102,7 +103,10 @@ export type ProductRank = {
 
 export type SystemStatus = {
   label: string;
-  value: "正常" | "部分配置" | "未接入" | "异常";
+  value: "正常" | "部分配置" | "未接入" | "异常" | "未知" | "已过期" | "数据不完整" | "无权限";
+  checkedAt: string | null;
+  lastSuccessAt: string | null;
+  detail?: string;
   href?: string;
 };
 
@@ -247,12 +251,13 @@ export function aggregateByDate<T extends Record<string, unknown>>(
 
 export function sumRows<T>(rows: T[] | null, predicate: (row: T) => boolean, mapper: (row: T) => number) {
   if (!rows) return null;
-  return rows.filter(predicate).reduce((sum, row) => sum + mapper(row), 0);
+  // A second argument to isEffectivePaidOrder is a refund amount, never the array index.
+  return rows.filter((row) => predicate(row)).reduce((sum, row) => sum + mapper(row), 0);
 }
 
 export function countRows<T>(rows: T[] | null, predicate: (row: T) => boolean) {
   if (!rows) return null;
-  return rows.filter(predicate).length;
+  return rows.filter((row) => predicate(row)).length;
 }
 
 export function createEmptyTrend(days: number) {

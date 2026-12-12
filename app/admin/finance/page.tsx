@@ -592,7 +592,7 @@ export default function AdminFinancePage() {
                 {loading ? "…" : formatMoney(metrics.totalRevenue)}
               </div>
               <div className="mt-0.5 text-[10px] text-slate-400">
-                GMV {formatMoney(metrics.rangeGmv)} · 充值 {formatMoney(metrics.rangeRechargeAmount)}（已去重余额消费）
+                GMV {formatMoney(metrics.rangeGmv)} − 余额支付 {formatMoney(metrics.balancePaidAmount)} + 成功充值 {formatMoney(metrics.rangeRechargeAmount)}
               </div>
             </div>
 
