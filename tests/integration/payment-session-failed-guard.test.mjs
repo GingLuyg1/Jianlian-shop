@@ -114,7 +114,11 @@ for(const kind of ["remount","reload"]){
 test("ordinary product order failed retry semantics remain unchanged",async()=>{
   const data=fixture();data.orders=[{id:"order-test",order_no:"ORDER_TEST",user_id:data.account_recharges[0].user_id,
     status:"pending_payment",payment_status:"unpaid",total_amount:1,currency:"CNY"}];
+  const previous = failedRow(data, {business_type:"order", business_id:"order-test", business_no:"ORDER_TEST"});
+  data.payment_sessions.push(previous);
   const h=harness({data});await h.create({businessType:"order",businessNo:"ORDER_TEST"});assert.equal(h.stats.provider,1);
+  assert.equal(data.payment_sessions.length, 2);
+  assert.equal(previous.status, "failed");
 });
 test("BEP20 is outside the guarded external gateway predicate",()=>{
   const s=source("lib/payments/payment-session-service.ts");assert.match(s,/input\.businessType === "recharge" && isLiuhaoyiPaymentMethod\(input\.channel\.code\)/);

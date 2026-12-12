@@ -127,7 +127,7 @@ async function harness(scenario = {}, work = async h => h.call()) {
     "@/lib/auth/require-admin": {
       getServerAdminContext: async () => scenario.nonAdmin
         ? { ok: false, message: "unauthorized", status: 403 } : { ok: true, user: { id: "admin-test" } },
-      getServerSuperAdminContext: async () => scenario.nonAdmin
+      getServerSuperAdminContext: async () => scenario.nonAdmin || scenario.ordinaryAdmin
         ? { ok: false, message: "unauthorized", status: 403 } : { ok: true, user: { id: "admin-test" } },
     },
     "@/lib/security/rate-limit": {
@@ -181,6 +181,7 @@ for (const [name, scenario, queries] of [
   ["provider order missing", { mutate: d => { d.sessions[0].provider_order_no = null; } }, 0],
   ["non SNPAY", { mutate: d => { d.recharge.provider = "liuhaoyi"; } }, 0],
   ["non admin", { nonAdmin: true }, 0],
+  ["ordinary admin cannot approve", { ordinaryAdmin: true }, 0],
   ["empty reason", { reason: " " }, 0],
   ["credential in reason", { reason: "sb_secret_TEST_ONLY" }, 0],
   ["intent audit failure", { auditFail: true }, 0],
@@ -189,7 +190,7 @@ for (const [name, scenario, queries] of [
     assert.ok((await h.call()).status >= 400);
     assert.equal(h.rpcCalls.length, 0); assert.equal(h.counts().queryCalls, queries);
     assert.deepEqual(h.data, h.before);
-    if (!scenario.nonAdmin) assert.ok(h.audits.some(x => x.result === "failed"));
+    if (!scenario.nonAdmin && !scenario.ordinaryAdmin) assert.ok(h.audits.some(x => x.result === "failed"));
     else assert.ok(h.audits.some(x => x.result === "denied"));
   }));
 }

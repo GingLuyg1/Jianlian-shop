@@ -20,9 +20,12 @@ function latestDefinition(name, argumentsPattern = "\\(") {
   for (const file of files) {
     const source = readFileSync(file, "utf8");
     for (const match of source.matchAll(pattern)) {
-      const end = source.indexOf("$$;", match.index);
-      assert.ok(end > match.index, `Unterminated canonical function ${name} in ${file}`);
-      latest = { file, sql: source.slice(match.index, end + 3) };
+      const body = /\bas\s+(\$(?:[a-z_][a-z_0-9]*)?\$)/i.exec(source.slice(match.index));
+      assert.ok(body && !source.slice(match.index, match.index + body.index).includes(";"), "Missing dollar-quoted function body");
+      const delimiter = body[1];
+      const end = source.indexOf(delimiter, match.index + body.index + body[0].length);
+      assert.ok(end > match.index && source[end + delimiter.length] === ";", `Unterminated canonical function ${name} in ${file}`);
+      latest = { file, sql: source.slice(match.index, end + delimiter.length + 1) };
     }
   }
   assert.ok(latest, `Missing canonical function: ${name}`);
@@ -33,17 +36,17 @@ const definitions = new Map([
   ["is_admin", latestDefinition("is_admin")],
   ["credit_account_recharge_balance", latestDefinition("credit_account_recharge_balance")],
   ["complete_account_recharge_trusted_paid_at", latestDefinition("complete_account_recharge",
-    "\\([\\s\\S]*?p_paid_at\\s+timestamptz[\\s\\S]*?\\)")],
+    "\\([^)]*p_paid_at\\s+(?:timestamptz|timestamp with time zone)[^)]*\\)")],
   ["complete_account_recharge_compat", latestDefinition("complete_account_recharge",
-    "\\([\\s\\S]*?p_currency\\s+text\\s+default\\s+'CNY'\\s*\\)")],
+    "\\([^)]*p_currency\\s+text\\s+default\\s+'CNY'(?:::text)?\\s*\\)")],
   ["complete_payment_session", latestDefinition("complete_payment_session")],
 ]);
 const expected = {
   is_admin: "20260715_admin_users_super_admin_model.sql",
-  credit_account_recharge_balance: "20260916170000_account_recharge_completed_at_forward_repair.sql",
-  complete_account_recharge_trusted_paid_at: "20260926130000_liuhaoyi_paid_before_expiry_completion.sql",
-  complete_account_recharge_compat: "20260926130000_liuhaoyi_paid_before_expiry_completion.sql",
-  complete_payment_session: "20260926130000_liuhaoyi_paid_before_expiry_completion.sql",
+  credit_account_recharge_balance: "20261008103916_paid_before_expiry_expired_state_completion.sql",
+  complete_account_recharge_trusted_paid_at: "20261008103916_paid_before_expiry_expired_state_completion.sql",
+  complete_account_recharge_compat: "20261008103916_paid_before_expiry_expired_state_completion.sql",
+  complete_payment_session: "20261008103916_paid_before_expiry_expired_state_completion.sql",
 };
 for (const [name, entry] of definitions) {
   assert.equal(path.basename(entry.file), expected[name], `Canonical ${name} source changed: re-audit fixture dependencies`);
