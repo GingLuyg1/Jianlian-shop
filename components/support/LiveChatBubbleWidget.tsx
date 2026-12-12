@@ -1,5 +1,8 @@
 "use client";
 
+import { useTicketReceipts } from "@/hooks/use-ticket-receipts";
+import { isUnreadMessage } from "@/lib/tickets/types";
+
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type ChangeEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -171,7 +174,7 @@ export default function LiveChatBubbleWidget({
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
-  const markingReadRef = useRef<Set<string>>(new Set());
+
   const mutationEpochRef = useRef<number>(0);
   const inFlightMutationsRef = useRef<number>(0);
   const lastRevisionRef = useRef<number | null>(null);
@@ -683,37 +686,13 @@ export default function LiveChatBubbleWidget({
     return () => window.clearInterval(timer);
   }, [user, open, fetchTickets, hasLoadedOnce]);
 
-  // Auto mark unread reply as read when viewing that conversation
+  const action: "mark_read" = "mark_read";
+  useTicketReceipts("chat", open && view === "chat" && user ? activeTicket?.id : undefined, tickets, setTickets, action);
+
   useEffect(() => {
-    if (!open || view !== "chat" || !user || !activeTicket?.hasUnreadReply) return;
-    if (markingReadRef.current.has(activeTicket.id)) return;
-    const ticketId = activeTicket.id;
-    markingReadRef.current.add(ticketId);
-    // Clear unread badge locally immediately
-    setTickets((prev) => prev.map((t) => (t.id === ticketId ? { ...t, hasUnreadReply: false } : t)));
-    const reqEpoch = mutationEpochRef.current;
-    void (async () => {
-      try {
-        const res = await fetch("/api/tickets", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "mark_read", ticketId }),
-        });
-        if (res.ok) {
-          const data = (await res.json()) as { tickets?: TicketItem[]; counts?: TicketCounts; revision?: number };
-          if (typeof data.revision === "number") lastRevisionRef.current = data.revision;
-          if (mutationEpochRef.current === reqEpoch && inFlightMutationsRef.current === 0) {
-            if (Array.isArray(data.tickets)) setTickets(data.tickets);
-            if (data.counts) setCounts(data.counts);
-          }
-        }
-      } catch {
-        // ignore read sync failures
-      } finally {
-        markingReadRef.current.delete(ticketId);
-      }
-    })();
-  }, [open, view, user, activeTicket]);
+    const unread = tickets.filter(ticket => ticket.hasUnreadReply).length;
+    setCounts(previous => previous.unread === unread ? previous : { ...previous, unread });
+  }, [tickets]);
 
   // Scroll to newest message when opening chat or receiving messages
   const messageCount = activeTicket?.messages.length ?? 0;
@@ -1129,7 +1108,7 @@ export default function LiveChatBubbleWidget({
                                   : "bg-amber-50 text-amber-700"
                               )}
                             >
-                              {ticket.status === "completed" ? "已回复" : "处理中"}
+                              {ticket.status === "completed" ? "已解决" : "处理中"}
                             </span>
                           </div>
                           <p className="mt-1 line-clamp-1 text-xs text-slate-500">
@@ -1160,7 +1139,7 @@ export default function LiveChatBubbleWidget({
                             : "bg-amber-100/80 text-amber-800"
                         )}
                       >
-                        {activeTicket.status === "completed" ? "已回复" : "处理中"}
+                        {activeTicket.status === "completed" ? "已解决" : "处理中"}
                       </span>
                       <span className="truncate font-mono text-[11px] text-slate-600">{activeTicket.id}</span>
                       {activeTicket.orderNo ? (
@@ -1216,6 +1195,9 @@ export default function LiveChatBubbleWidget({
                       return (
                         <div
                           key={msg.id}
+                          data-receipt-surface="chat"
+                          data-source-ticket={activeTicket.id}
+                          data-receipt-message={isUnreadMessage(msg, "user") ? msg.id : undefined}
                           onContextMenu={(event) => {
                             if (isOptimistic || (isRecalled && !canManageOwn)) return;
                             event.preventDefault();
@@ -1245,6 +1227,7 @@ export default function LiveChatBubbleWidget({
                                 <span>{isSupport ? msg.senderName || "Jianlian 官方客服" : "我"}</span>
                                 <span>·</span>
                                 <span>{formatShortTime(msg.createdAt)}</span>
+                                {!isSupport && <span className="ml-auto pl-1 text-[10px] text-slate-500" title={msg.readAt}>{msg.id.startsWith("optimistic-") ? "发送中" : msg.readAt ? "已读" : "未读"}</span>}
                               </div>
                               <div
                                 title={canManageOwn ? "右键可复制、撤回或删除此消息" : "右键可复制消息内容"}

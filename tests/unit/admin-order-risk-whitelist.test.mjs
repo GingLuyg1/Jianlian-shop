@@ -6,7 +6,7 @@ import vm from "node:vm";
 import { createRequire } from "node:module";
 import ts from "typescript";
 
-const repoRoot = path.resolve("d:/Jianlian/Jianlian-checkout-polish-20261123");
+const repoRoot = path.resolve(import.meta.dirname, "../..");
 const require = createRequire(import.meta.url);
 
 function loadTsModule(relativePath, mocks = {}) {
@@ -112,6 +112,7 @@ function loadRiskService(serviceRoleClient) {
       isOnlineFiatChannel: (ch) => ["alipay", "alipay_invoice", "wechat", "wechat_pay"].includes(String(ch ?? "").toLowerCase()),
       policyPath,
     },
+    "@/lib/risk/customer-trust-service": { resolveUserPaymentTrustProfile: async () => null },
     "@/lib/supabase/service-role": {
       getSupabaseServiceRoleClient: () => serviceRoleClient,
     },

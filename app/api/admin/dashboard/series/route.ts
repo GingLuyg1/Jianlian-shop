@@ -81,7 +81,7 @@ export async function GET(request: Request) {
       (from, to) =>
         service
           .from("orders")
-          .select("id,order_no,customer_email,total_amount,refunded_amount,status,payment_status,delivery_type,paid_at,created_at,updated_at")
+          .select("id,order_no,customer_email,total_amount,refunded_amount,status,payment_status,payment_method,delivery_type,paid_at,created_at,updated_at")
           .gte("created_at", queryStartIso)
           .order("created_at", { ascending: false })
           .range(from, to) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: { message?: string } | null }>,
@@ -202,6 +202,8 @@ export async function GET(request: Request) {
   );
 
       return {
+        checkedAt: new Date().toISOString(),
+        deliveriesTruncated: deliveriesRes.truncated,
         queryStartIso,
         orders: { data: ordersRes.error ? null : ordersRes.rows, error: ordersRes.error ?? null },
         recharges: { data: rechargesRes.error ? null : rechargesRes.rows, error: rechargesRes.error ?? null },
@@ -227,5 +229,18 @@ export async function GET(request: Request) {
     forceFresh
   );
 
-  return NextResponse.json(payload, { headers: { "Cache-Control": "no-store" } });
+  // Keep the privileged probe outside the shared series cache. Never return audit records.
+  let auditReadable: boolean | null = null;
+  if (admin.adminAuthorization?.admin_level === "super_admin") {
+    try {
+      const { error } = await service.from("admin_audit_logs").select("id", { head: true }).limit(1);
+      auditReadable = !error;
+    } catch {
+      auditReadable = false;
+    }
+  }
+  return NextResponse.json(
+    { ...payload, auditReadable, auditCheckedAt: auditReadable === null ? null : new Date().toISOString() },
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }

@@ -6,6 +6,7 @@ import PublicLayout from "@/components/layout/PublicLayout";
 import { publicMainPanelHeightClassName } from "@/components/layout/public-content";
 import { Card, CardContent } from "@/components/ui/card";
 import { buildPageMetadata } from "@/lib/seo";
+import { TICKET_RETENTION_NOTICE } from "@/lib/tickets/types";
 
 export const metadata: Metadata = buildPageMetadata({
   title: "隐私政策",
@@ -45,7 +46,7 @@ const sections = [
     title: "四、您的隐私权利与数据管理",
     items: [
       "登录后，您可以随时前往「个人中心 → 隐私设置」自助申请导出个人账户数据摘要，或提交账户数据匿名化/注销请求。",
-      "售后工单记录默认保留 7 天以便跟进处理，超期后系统将自动清理附件与冗余对话记录，全方位保障您的隐私安全。",
+      TICKET_RETENTION_NOTICE,
     ],
   },
 ];

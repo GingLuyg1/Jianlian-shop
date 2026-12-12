@@ -1,6 +1,8 @@
 import { randomUUID } from "crypto";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import {
+  applyTicketReceipts,
+  isUnreadMessage,
   TICKET_PRIORITIES,
   TICKET_TYPES,
   computeTicketCounts,
@@ -9,24 +11,24 @@ import {
   generateTicketId,
   isFakeDemoTicket,
   normalizeTicketStatus,
+  parseTicketTimeMs,
+  ticketExpiresAtMs,
   type TicketAttachment,
   type TicketCounts,
   type TicketItem,
   type TicketMessage,
   type TicketPriority,
-  type TicketStatus,
   type TicketType,
 } from "@/lib/tickets/types";
 
 const TICKETS_SETTING_KEY = "support_tickets_store_v1";
 const TICKETS_COUNTS_SETTING_KEY = "support_tickets_counts_v1";
 export const TICKET_MEDIA_BUCKET = "payment-proofs";
-const MAX_STORED_TICKETS = 500;
 const MAX_IMAGES_PER_ENTRY = 6;
 const MAX_ATTACHMENTS_PER_ENTRY = 6;
 const MAX_DATA_URL_LENGTH = 7_500_000;
 const STORAGE_OFFLOAD_MIN_CHARS = 24_000;
-const TICKETS_CACHE_TTL_MS = 120_000;
+const TICKETS_CACHE_TTL_MS = 5_000;
 
 const VALID_TYPES = new Set<TicketType>(TICKET_TYPES.map((t) => t.value));
 const VALID_PRIORITIES = new Set<TicketPriority>(TICKET_PRIORITIES.map((p) => p.value));
@@ -36,7 +38,10 @@ const VALID_PRIORITIES = new Set<TicketPriority>(TICKET_PRIORITIES.map((p) => p.
 let ticketsCache: TicketItem[] | null = null;
 let ticketsCacheExpiresAt = 0;
 let ticketsInFlightRead: Promise<TicketItem[]> | null = null;
-let ticketsStoreRevision = 1;
+let ticketsStoreRevision = Date.now();
+let mutationVersion: string | null = null;
+
+class TicketWriteConflict extends Error {}
 let ticketsMutationQueue: Promise<unknown> = Promise.resolve();
 let legacyCompactionScheduled = false;
 
@@ -45,20 +50,20 @@ export function getTicketsStoreRevision(): number {
 }
 
 function enqueueTicketMutation<T>(fn: () => Promise<T>): Promise<T> {
-  const run = ticketsMutationQueue.then(fn, fn);
+  const run = ticketsMutationQueue.then(async () => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await fn();
+      } catch (error) {
+        if (!(error instanceof TicketWriteConflict) || attempt >= 2) throw error;
+      }
+    }
+  });
   ticketsMutationQueue = run.then(
     () => undefined,
     () => undefined
   );
   return run;
-}
-
-function parseTicketTimeMs(raw: string | undefined): number {
-  if (!raw) return 0;
-  const normalized = String(raw).trim().replace(" ", "T");
-  const withTz = /(?:Z|[+-]\d{2}:?\d{2})$/.test(normalized) ? normalized : `${normalized}+08:00`;
-  const ms = new Date(withTz).getTime();
-  return Number.isFinite(ms) ? ms : 0;
 }
 
 const SAFE_TICKET_IMAGE_DATA_PREFIX = /^data:image\/(png|jpe?g|webp|gif);base64,/i;
@@ -299,6 +304,7 @@ function normalizeTicketRecord(raw: unknown): TicketItem | null {
             images: recalled ? undefined : cleanImages,
             attachments: recalled ? undefined : cleanAttachments,
             createdAt: mCreatedAt,
+            readAt: typeof mr.readAt === "string" && Number.isFinite(Date.parse(mr.readAt)) ? mr.readAt : undefined,
             ...(recalled ? { recalled: true, recalledAt, recalledBy } : {}),
             ...(deletedByUser ? { deletedByUser: true, deletedAt } : {}),
             ...(originalContent !== undefined ? { originalContent } : {}),
@@ -311,6 +317,11 @@ function normalizeTicketRecord(raw: unknown): TicketItem | null {
 
   const normalized: TicketItem = {
     id,
+    // Legacy titles were user-editable. Only the server's original acknowledgement proves chat origin.
+    channel: rec.channel === "live_chat" || (!rec.channel && messages.some((message) =>
+      message.sender === "support" && message.id.startsWith("msg-ack-") &&
+      message.content.startsWith(`您好！已接入在线客服（工单号【${id}】）`)
+    )) ? "live_chat" : "ticket",
     userId: typeof rec.userId === "string" && rec.userId.trim() ? rec.userId.trim() : undefined,
     title: title || "售后咨询工单",
     type,
@@ -323,6 +334,9 @@ function normalizeTicketRecord(raw: unknown): TicketItem | null {
     attachments: sanitizeAttachments(rec.attachments),
     createdAt,
     updatedAt,
+    resolvedAt: status === "completed"
+      ? (typeof rec.resolvedAt === "string" && rec.resolvedAt.trim()) || undefined
+      : undefined,
     hasUnreadReply: Boolean(rec.hasUnreadReply),
     isFlagged: Boolean(rec.isFlagged),
     messages,
@@ -344,6 +358,22 @@ function getServiceClientOrThrow() {
   return client;
 }
 
+async function readTicketSnapshot() {
+  const { data, error } = await getServiceClientOrThrow()
+    .from("site_settings")
+    .select("setting_value,updated_at")
+    .eq("setting_key", TICKETS_SETTING_KEY)
+    .maybeSingle();
+  if (error) throw new Error(`READ_TICKETS_FAILED: ${error.message}`);
+  const rawList: unknown[] = data && Array.isArray(data.setting_value) ? data.setting_value : [];
+  const normalized = rawList.map(normalizeTicketRecord).filter((item): item is TicketItem => Boolean(item));
+  return { normalized, version: data?.updated_at ?? null };
+}
+
+function ticketCacheDeadline(tickets: TicketItem[], ttl: number) {
+  return tickets.reduce((limit, ticket) => Math.min(limit, ticketExpiresAtMs(ticket)), Date.now() + ttl);
+}
+
 export async function readAllServerTickets(options?: { forceFresh?: boolean }): Promise<TicketItem[]> {
   const now = Date.now();
   if (!options?.forceFresh && ticketsCache && now < ticketsCacheExpiresAt) {
@@ -355,26 +385,23 @@ export async function readAllServerTickets(options?: { forceFresh?: boolean }): 
   }
 
   const readPromise = (async () => {
-    const service = getServiceClientOrThrow();
-    const { data, error } = await service
-      .from("site_settings")
-      .select("setting_value")
-      .eq("setting_key", TICKETS_SETTING_KEY)
-      .maybeSingle();
-
-    if (error) {
-      throw new Error(`READ_TICKETS_FAILED: ${error.message}`);
-    }
-
-    const rawValue = data?.setting_value;
-    const rawList = Array.isArray(rawValue) ? rawValue : [];
-    const normalized = rawList
-      .map((item) => normalizeTicketRecord(item))
-      .filter((item): item is TicketItem => Boolean(item));
-
+    const revision = ticketsStoreRevision;
+    const { normalized, version } = await readTicketSnapshot();
+    if (options?.forceFresh) mutationVersion = version;
+    if (revision !== ticketsStoreRevision && ticketsCache && !options?.forceFresh) return ticketsCache;
     const retained = sortTicketsNewestFirst(filterRetainedTickets(normalized));
+    if (!options?.forceFresh && retained.length < normalized.length) {
+      // Persist expiration even when everyone only polls. Re-read inside the queue
+      // so a concurrent reply or reopen survives optimistic-lock retries.
+      return enqueueTicketMutation(async () => {
+        const fresh = await readTicketSnapshot();
+        mutationVersion = fresh.version;
+        return writeAllServerTickets(fresh.normalized);
+      });
+    }
+    if (version) ticketsStoreRevision = Date.parse(version) || ticketsStoreRevision;
     ticketsCache = retained;
-    ticketsCacheExpiresAt = Date.now() + TICKETS_CACHE_TTL_MS;
+    ticketsCacheExpiresAt = ticketCacheDeadline(ticketsCache, TICKETS_CACHE_TTL_MS);
 
     // One-time background compaction: offload legacy multi-MB base64 blobs to private Storage
     // so subsequent reads & writes drop from ~5.8MB (3-8s) to ~15KB (<150ms).
@@ -403,9 +430,8 @@ export async function readAllServerTickets(options?: { forceFresh?: boolean }): 
 
 async function writeAllServerTickets(tickets: TicketItem[], updatedBy?: string | null): Promise<TicketItem[]> {
   const service = getServiceClientOrThrow();
-  const clean = sortTicketsNewestFirst(
-    filterRetainedTickets(tickets).filter((t) => !isFakeDemoTicket(t))
-  ).slice(0, MAX_STORED_TICKETS);
+  // Age and resolution alone determine retention. Never evict older open tickets by count.
+  const clean = sortTicketsNewestFirst(filterRetainedTickets(tickets));
 
   const row: Record<string, unknown> = {
     setting_key: TICKETS_SETTING_KEY,
@@ -413,15 +439,19 @@ async function writeAllServerTickets(tickets: TicketItem[], updatedBy?: string |
     setting_type: "json",
     setting_group: "order",
     is_public: false,
-    description: "Server-synced support tickets store (7-day retention)",
+    description: "Server-synced support tickets and live chats",
   };
   if (updatedBy) {
     row.updated_by = updatedBy;
   }
 
-  const { error } = await service
-    .from("site_settings")
-    .upsert(row, { onConflict: "setting_key" });
+  // Use the exact timestamp read inside the mutation queue, including microseconds.
+  // A concurrent worker may have appended a reply while this worker marked a message read.
+  const { data, error } = mutationVersion
+    ? await service.from("site_settings").update(row).eq("setting_key", TICKETS_SETTING_KEY)
+        .eq("updated_at", mutationVersion).select("updated_at").maybeSingle()
+    : await service.from("site_settings").insert(row).select("updated_at").single();
+  if ((!error && !data) || error?.code === "23505") throw new TicketWriteConflict("WRITE_TICKETS_CONFLICT");
 
   if (error) {
     throw new Error(`WRITE_TICKETS_FAILED: ${error.message}`);
@@ -429,8 +459,8 @@ async function writeAllServerTickets(tickets: TicketItem[], updatedBy?: string |
 
   // Immediately refresh warm cache and bump revision
   ticketsCache = clean;
-  ticketsCacheExpiresAt = Date.now() + TICKETS_CACHE_TTL_MS;
-  ticketsStoreRevision += 1;
+  ticketsCacheExpiresAt = ticketCacheDeadline(ticketsCache, TICKETS_CACHE_TTL_MS);
+  ticketsStoreRevision = Date.parse(data?.updated_at ?? "") || Date.now();
 
   // Persist lightweight summary row asynchronously so mutations don't block on a 2nd DB round-trip
   const counts = computeTicketCounts(clean);
@@ -439,7 +469,7 @@ async function writeAllServerTickets(tickets: TicketItem[], updatedBy?: string |
     .upsert(
       {
         setting_key: TICKETS_COUNTS_SETTING_KEY,
-        setting_value: { ...counts, updatedAt: new Date().toISOString() },
+        setting_value: { ...counts, validUntil: ticketCacheDeadline(clean, TICKET_COUNTS_CACHE_MAX_AGE_MS) },
         setting_type: "json",
         setting_group: "order",
         is_public: false,
@@ -482,7 +512,7 @@ export async function canAccessTicketMedia(
 
 const TICKET_COUNTS_CACHE_MAX_AGE_MS = 60 * 60 * 1000;
 
-export async function getAdminTicketCountsFast(): Promise<TicketCounts> {
+export async function getAdminTicketCountsFast(options?: { readOnly?: boolean }): Promise<TicketCounts> {
   const service = getServiceClientOrThrow();
   const { data, error } = await service
     .from("site_settings")
@@ -497,8 +527,7 @@ export async function getAdminTicketCountsFast(): Promise<TicketCounts> {
     const total = Number(raw.total);
     const flagged = Number(raw.flagged ?? 0);
     const unread = Number(raw.unread ?? 0);
-    const updatedAtMs = Date.parse(String(raw.updatedAt ?? ""));
-    const isFresh = Number.isFinite(updatedAtMs) && Date.now() - updatedAtMs < TICKET_COUNTS_CACHE_MAX_AGE_MS;
+    const isFresh = typeof raw.validUntil === "number" && Date.now() < raw.validUntil;
     if (isFresh && Number.isFinite(processing) && Number.isFinite(completed) && Number.isFinite(total)) {
       return {
         processing,
@@ -510,6 +539,11 @@ export async function getAdminTicketCountsFast(): Promise<TicketCounts> {
     }
   }
 
+  if (options?.readOnly) {
+    if (error) throw new Error(`READ_TICKETS_FAILED: ${error.message}`);
+    // Badge reads must not trigger cleanup, media offloading, or summary writes.
+    return computeTicketCounts(filterRetainedTickets((await readTicketSnapshot()).normalized));
+  }
   const all = await readAllServerTickets();
   const counts = computeTicketCounts(all);
   await service
@@ -517,7 +551,7 @@ export async function getAdminTicketCountsFast(): Promise<TicketCounts> {
     .upsert(
       {
         setting_key: TICKETS_COUNTS_SETTING_KEY,
-        setting_value: { ...counts, updatedAt: new Date().toISOString() },
+        setting_value: { ...counts, validUntil: ticketCacheDeadline(all, TICKET_COUNTS_CACHE_MAX_AGE_MS) },
         setting_type: "json",
         setting_group: "order",
         is_public: false,
@@ -550,6 +584,7 @@ function sanitizeTicketForCustomer(ticket: TicketItem): TicketItem {
       images: m.recalled ? undefined : m.images,
       attachments: m.recalled ? undefined : m.attachments,
       createdAt: m.createdAt,
+      readAt: m.readAt,
       ...(m.recalled ? { recalled: true, recalledAt: m.recalledAt, recalledBy: m.recalledBy } : {}),
     });
   }
@@ -574,23 +609,7 @@ export async function listAdminServerTickets(): Promise<{
 }> {
   const all = await readAllServerTickets();
   const counts = computeTicketCounts(all);
-  const service = getSupabaseServiceRoleClient();
-  if (service) {
-    void service
-      .from("site_settings")
-      .upsert(
-        {
-          setting_key: TICKETS_COUNTS_SETTING_KEY,
-          setting_value: { ...counts, updatedAt: new Date().toISOString() },
-          setting_type: "json",
-          setting_group: "order",
-          is_public: false,
-          description: "Lightweight ticket counts summary for admin sidebar",
-        },
-        { onConflict: "setting_key" }
-      )
-      .then(() => undefined, () => undefined);
-  }
+  // TICKETS_COUNTS_SETTING_KEY is refreshed on writes and on stale summary reads.
   return {
     tickets: all,
     counts,
@@ -653,6 +672,7 @@ export async function createUserServerTicket(
   const newTicket: TicketItem = {
     id,
     userId: user.id,
+    channel: isLiveChat ? "live_chat" : "ticket",
     title,
     type,
     priority,
@@ -690,7 +710,7 @@ export async function createUserServerTicket(
   const readyTicket = offloaded.ticket;
 
   return enqueueTicketMutation(async () => {
-    const existing = await readAllServerTickets();
+    const existing = await readAllServerTickets({ forceFresh: true });
     const savedAll = await writeAllServerTickets([readyTicket, ...existing]);
     const owned = savedAll.filter((t) => isTicketOwnedByUser(t, user)).map(sanitizeTicketForCustomer);
     return {
@@ -731,7 +751,7 @@ export async function appendUserServerTicketReply(
     : undefined;
 
   return enqueueTicketMutation(async () => {
-    const existing = await readAllServerTickets();
+    const existing = await readAllServerTickets({ forceFresh: true });
     const target = existing.find((t) => t.id === ticketId);
     if (!target || !isTicketOwnedByUser(target, user)) {
       throw new Error("未找到对应工单或无权操作");
@@ -752,6 +772,7 @@ export async function appendUserServerTicketReply(
       ...target,
       userId: target.userId || user.id,
       status: "processing",
+      resolvedAt: undefined,
       updatedAt: now,
       messages: [...target.messages, newMsg],
     };
@@ -767,25 +788,31 @@ export async function appendUserServerTicketReply(
   });
 }
 
-export async function markUserServerTicketRead(
-  user: { id: string; email?: string | null },
-  ticketId: string
-): Promise<{ tickets: TicketItem[]; counts: TicketCounts }> {
-  const cleanId = ticketId.trim();
+export async function markTicketMessagesRead(
+  reader: { role: "user" | "support"; id: string; email?: string | null },
+  input: unknown,
+) {
+  if (!Array.isArray(input) || input.length === 0 || input.length > 100) throw new Error("无效的已读请求");
+  const grouped = new Map<string, Set<string>>();
+  for (const entry of input) {
+    if (!entry || typeof entry.ticketId !== "string" || typeof entry.messageId !== "string" ||
+        entry.ticketId.length > 128 || entry.messageId.length > 128) throw new Error("无效的消息编号");
+    const ids = grouped.get(entry.ticketId) ?? new Set<string>();
+    ids.add(entry.messageId);
+    grouped.set(entry.ticketId, ids);
+  }
   return enqueueTicketMutation(async () => {
-    const existing = await readAllServerTickets();
-    const target = existing.find((t) => t.id === cleanId);
-    if (!target || !isTicketOwnedByUser(target, user) || !target.hasUnreadReply) {
-      const owned = existing.filter((t) => isTicketOwnedByUser(t, user)).map(sanitizeTicketForCustomer);
-      return { tickets: owned, counts: computeTicketCounts(owned) };
+    const existing = await readAllServerTickets({ forceFresh: true });
+    const readAt = new Date().toISOString();
+    const next = existing.map(ticket => {
+      const ids = grouped.get(ticket.id);
+      if (!ids || (reader.role === "user" && !isTicketOwnedByUser(ticket, reader))) return ticket;
+      return applyTicketReceipts(ticket, ids, reader.role, readAt);
+    });
+    if (next.some((ticket, index) => ticket !== existing[index])) {
+      await writeAllServerTickets(next, reader.role === "support" ? reader.id : null);
     }
-
-    const nextAll = existing.map((t) =>
-      t.id === cleanId ? { ...t, hasUnreadReply: false } : t
-    );
-    const savedAll = await writeAllServerTickets(nextAll);
-    const owned = savedAll.filter((t) => isTicketOwnedByUser(t, user)).map(sanitizeTicketForCustomer);
-    return { tickets: owned, counts: computeTicketCounts(owned) };
+    return { readAt };
   });
 }
 
@@ -821,7 +848,7 @@ export async function adminReplyServerTicket(
     : undefined;
 
   return enqueueTicketMutation(async () => {
-    const existing = await readAllServerTickets();
+    const existing = await readAllServerTickets({ forceFresh: true });
     const target = existing.find((t) => t.id === ticketId);
     if (!target) {
       throw new Error("未找到对应工单");
@@ -840,7 +867,6 @@ export async function adminReplyServerTicket(
 
     const updatedTicket: TicketItem = {
       ...target,
-      status: "completed",
       updatedAt: now,
       hasUnreadReply: true,
       messages: [...target.messages, newMsg],
@@ -868,17 +894,20 @@ export async function adminUpdateServerTicket(
   if (!ticketId) throw new Error("缺少工单编号");
 
   return enqueueTicketMutation(async () => {
-    const existing = await readAllServerTickets();
+    const existing = await readAllServerTickets({ forceFresh: true });
     const target = existing.find((t) => t.id === ticketId);
     if (!target) {
       throw new Error("未找到对应工单");
     }
 
+    const now = formatTicketTimestamp();
+    const status = input.status === "processing" || input.status === "completed" ? input.status : target.status;
     const updatedTicket: TicketItem = {
       ...target,
       ...(typeof input.isFlagged === "boolean" ? { isFlagged: input.isFlagged } : {}),
-      ...(input.status === "processing" || input.status === "completed" ? { status: input.status } : {}),
-      updatedAt: formatTicketTimestamp(),
+      status,
+      resolvedAt: input.status === "completed" ? target.resolvedAt ?? now : status === "processing" ? undefined : target.resolvedAt,
+      updatedAt: now,
     };
 
     const nextAll = existing.map((t) => (t.id === ticketId ? updatedTicket : t));
@@ -904,7 +933,7 @@ export async function modifyUserServerTicketMessage(
   if (!ticketId || !messageId) throw new Error("缺少工单或消息编号");
 
   return enqueueTicketMutation(async () => {
-    const existing = await readAllServerTickets();
+    const existing = await readAllServerTickets({ forceFresh: true });
     const target = existing.find((t) => t.id === ticketId);
     if (!target || !isTicketOwnedByUser(target, user)) {
       throw new Error("未找到对应工单或无权操作");
@@ -953,6 +982,7 @@ export async function modifyUserServerTicketMessage(
       ...target,
       updatedAt: now,
       messages: nextMessages,
+      hasUnreadReply: Boolean(target.hasUnreadReply && nextMessages.some(message => isUnreadMessage(message, "user"))),
     };
 
     const nextAll = existing.map((t) => (t.id === ticketId ? updatedTicket : t));
@@ -979,7 +1009,7 @@ export async function adminModifyServerTicketMessage(
   if (!ticketId || !messageId) throw new Error("缺少工单或消息编号");
 
   return enqueueTicketMutation(async () => {
-    const existing = await readAllServerTickets();
+    const existing = await readAllServerTickets({ forceFresh: true });
     const target = existing.find((t) => t.id === ticketId);
     if (!target) throw new Error("未找到对应工单");
 
@@ -1013,6 +1043,7 @@ export async function adminModifyServerTicketMessage(
       ...target,
       updatedAt: now,
       messages: nextMessages,
+      hasUnreadReply: Boolean(target.hasUnreadReply && nextMessages.some(message => isUnreadMessage(message, "user"))),
     };
 
     const nextAll = existing.map((t) => (t.id === ticketId ? updatedTicket : t));

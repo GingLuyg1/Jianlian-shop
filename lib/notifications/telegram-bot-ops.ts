@@ -75,11 +75,11 @@ export async function queryPendingTicketsForTelegram(): Promise<string> {
     const { tickets, counts } = await listAdminServerTickets();
     const pending = tickets.filter((t) => t.status === "processing");
     const lines = [
-      `📋 <b>待处理工单（共 ${counts.processing} 条 / 7日总计 ${counts.total} 条）</b>`,
+      `📋 <b>待处理工单（共 ${counts.processing} 条 / 当前共保留 ${counts.total} 条）</b>`,
     ];
 
     if (pending.length === 0) {
-      lines.push("✅ 当前没有待处理工单，全部已回复完成！");
+      lines.push("✅ 当前没有待处理工单。");
     } else {
       for (const t of pending.slice(0, 8)) {
         const lastUserMsg = [...t.messages].reverse().find((m) => m.sender === "user");

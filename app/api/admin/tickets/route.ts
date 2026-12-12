@@ -5,6 +5,7 @@ import { invalidateDashboardSummaryCache } from "@/lib/admin/dashboard-summary-c
 import { getServerAdminContext } from "@/lib/auth/require-admin";
 import { enforceAdminWriteGuard } from "@/lib/security/rate-limit";
 import {
+  markTicketMessagesRead,
   adminModifyServerTicketMessage,
   adminReplyServerTicket,
   adminUpdateServerTicket,
@@ -110,6 +111,9 @@ export async function PATCH(request: Request) {
 
   try {
     const patchAction = typeof body.action === "string" ? body.action : "";
+    if (patchAction === "mark_read") {
+      return NextResponse.json(await markTicketMessagesRead({ role: "support", id: admin.user.id }, body.receipts));
+    }
     if (patchAction === "recall_message" || patchAction === "delete_message") {
       const mode = patchAction === "recall_message" ? "recall" : "delete";
       const result = await adminModifyServerTicketMessage(admin.user.id, {
