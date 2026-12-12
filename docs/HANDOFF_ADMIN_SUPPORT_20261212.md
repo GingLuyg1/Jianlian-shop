@@ -20,6 +20,12 @@
 node --test tests/unit/ticket-*.test.mjs tests/unit/admin-*.test.mjs tests/unit/payment-ops-hardening.test.mjs tests/unit/order-revenue-metrics.test.mjs tests/unit/contact-us-and-live-chat-bubble.test.mjs tests/delivery-attention-consistency.test.mjs tests/regression/admin-navigation.test.mjs tests/cross-page-linkage-sweep.test.mjs tests/unit/server-egress-cache.test.mjs tests/unit/fivemail-api-otp.test.mjs
 ```
 
+## CI 复验补充
+
+GitHub 首轮 3 条工作流失败。主测试与支付回归的 Node 20 无法直接导入 TypeScript，调整这两条 CI 使用 Node 22。恢复被移除但仍由工作流调用的三个测试，更新当前组件及支付策略的测试数据。修正历史测试中的源码路径和断言，隔离 Bitrefill 测试中的外部通知与供应商调用。业务代码不随此补充提交更改。
+
+本地 Node 26 在合成测试配置下运行 `node --test --test-concurrency=4`，1,878 项通过，0 失败、0 跳过。远端构建及 PostgreSQL 隔离任务以 PR 最新检查为准。独立审查已验证旧记录保护、数据截断和首个提交的交接范围。
+
 ## 上线前与回滚
 
 - 在测试环境分别用普通管理员及超级管理员验证铃铛、退款可见性、监控失败与恢复、工单选择、已读标记和跨端回复。核对所选日期订单及退款口径。未进行生产登录、真实支付或 Telegram 试发。

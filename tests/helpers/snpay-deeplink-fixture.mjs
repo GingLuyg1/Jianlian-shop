@@ -18,7 +18,7 @@ export function fixtureProvider(payType = 'urlscheme') {
     assert.equal(new URL(url).pathname,'/api/pay/create');
     const request=Object.fromEntries(new URLSearchParams(init.body));
     assert.equal(core.verifySnpaySignedPayload(request,merchant.publicKey,{now:Date.now()}),true);
-    assert.equal(request.money,'1.00');calls.push(request.type);
+    assert.equal(request.money,request.type === 'wxpay' ? '1.02' : '1.00');calls.push(request.type);
     const payload={code:0,trade_no:'SN_FIXTURE_ORDER',pay_type:payType,pay_info:artifact,
       timestamp:String(Math.floor(Date.now()/1000)),sign_type:'RSA'};
     payload.sign=core.createSnpaySignature(payload,platform.privateKey);
