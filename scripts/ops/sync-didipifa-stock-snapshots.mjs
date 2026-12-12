@@ -120,6 +120,8 @@ async function fetchDidipifaGoods() {
   for (const item of list) {
     const id = item?.id ?? item?.goods_id ?? item?.product_id;
     if (id !== undefined && id !== null && id !== "") {
+      const qty = item.stock ?? item.in_stock ?? item.carmi_count;
+      if (qty == null || qty === "" || !Number.isFinite(Number(qty))) continue;
       byId.set(String(id), {
         id: String(id),
         title: String(item.title ?? item.name ?? item.goods_name ?? ""),
@@ -269,6 +271,7 @@ async function main() {
     fetchDidipifaManagedSkus(),
   ]);
 
+  if (!didiGoods.size) throw new Error("DIDIPIFA_EMPTY_CATALOG");
   const balanceAlert = await maybeSendLowBalanceEmail(account);
   const syncedAt = new Date().toISOString();
 
@@ -280,7 +283,10 @@ async function main() {
     const didiStock = didiItem ? didiItem.stock : 0;
     return didiStock <= 0 && meta.backup_supplier === "kuajingzy" && Boolean(meta.backup_supplier_product_id);
   });
-  const kuajingzyCatalog = needsBackupCatalog ? await fetchAllKuajingZyCatalog() : new Map();
+  const kuajingzyCatalog = needsBackupCatalog ? await fetchAllKuajingZyCatalog().catch(() => {
+    console.warn("[didipifa-sync] Backup catalog unavailable, continuing with primary items");
+    return new Map();
+  }) : new Map();
 
   let updated = 0;
   let primaryActive = 0;
@@ -302,9 +308,12 @@ async function main() {
         const primaryId = String(meta.primary_supplier_product_id ?? meta.supplier_product_id ?? "").trim();
         if (!primaryId) return;
         const didiItem = didiGoods.get(primaryId);
+        if (!didiItem) { failed++; return; }
         const primaryStock = didiItem ? didiItem.stock : 0;
         const primaryCost = didiItem?.price ?? toPositiveNumber(meta.primary_supplier_cost ?? meta.supplier_cost);
 
+        if (primaryStock <= 0 && meta.backup_supplier === "kuajingzy" && meta.backup_supplier_product_id &&
+            !kuajingzyCatalog.has(String(meta.backup_supplier_product_id))) { failed++; return; }
         let backupStock = 0;
         let backupCost = toPositiveNumber(meta.backup_supplier_cost);
         if (meta.backup_supplier === "kuajingzy" && meta.backup_supplier_product_id && kuajingzyCatalog.size > 0) {
@@ -344,7 +353,6 @@ async function main() {
           supplier_max_unit_cost: decision.activeMaxUnitCost ?? meta.supplier_max_unit_cost ?? null,
           supplier_currency: "CNY",
           supplier_cost_currency: "CNY",
-          supplier_auto_purchase_enabled: true,
           supplier_binding_status: "configured",
           supplier_stock_snapshot: decision.effectiveStock,
           supplier_stock_stale: !didiItem && !decision.failoverActive,
@@ -443,11 +451,11 @@ async function main() {
     );
   }
 
+  if (failed) process.exitCode = 1;
   console.log(
     JSON.stringify(
       {
-        OK: true,
-        ACCOUNT_BALANCE_CNY: account.balance,
+        OK: failed === 0,
         LOW_BALANCE_THRESHOLD_CNY: LOW_BALANCE_THRESHOLD,
         BALANCE_ALERT: balanceAlert,
         DIDIPIFA_GOODS: didiGoods.size,

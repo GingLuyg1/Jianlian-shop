@@ -85,7 +85,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const client = getKuajingZyReadonlyRuntime();
+    const client = getKuajingZyReadonlyRuntime(25000);
     const params = new URL(request.url).searchParams;
     const resource = params.get("resource") ?? "balance";
 
@@ -259,6 +259,9 @@ export async function GET(request: Request) {
 
     return json({ error: "不支持的供应商查询", code: "KUAJINGZY_RESOURCE_INVALID", requestId }, 400);
   } catch (error) {
+    if (error && typeof error === "object" && "status" in error && error.status === 522) {
+      return json({ error: "跨境资源网上游连接超时（HTTP 522），余额和库存暂时无法确认。", code: "KUAJINGZY_ORIGIN_TIMEOUT", requestId }, 503);
+    }
     const code = safeCode(error);
     console.error("[KuajingZyAdmin] read failed", { requestId, code });
     const status = /AUTH|PERMISSION/.test(code)

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { init, use, type EChartsType } from "echarts/core";
+import { init, use as registerChartModules, type EChartsType } from "echarts/core";
 import { LineChart } from "echarts/charts";
 import { AriaComponent, GridComponent, TooltipComponent } from "echarts/components";
 import { CanvasRenderer } from "echarts/renderers";
@@ -20,7 +20,7 @@ import {
 } from "@/components/admin/dashboard/AdminDateRangeFilter";
 import { cn } from "@/lib/utils";
 
-use([LineChart, GridComponent, TooltipComponent, AriaComponent, CanvasRenderer]);
+registerChartModules([LineChart, GridComponent, TooltipComponent, AriaComponent, CanvasRenderer]);
 
 export type ProductDetailModalData = {
   id: string;

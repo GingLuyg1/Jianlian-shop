@@ -205,6 +205,8 @@ export async function syncBitrefillCostsAndRates(
     mode?: "dry_run" | "apply";
     updateRetailPrice?: boolean;
     syncStock?: boolean;
+    stockOnly?: boolean;
+    beforeCatalog?: () => Promise<void>;
     capBufferPercent?: number;
     markupPercent?: number;
     simMarkupPercent?: number;
@@ -214,7 +216,8 @@ export async function syncBitrefillCostsAndRates(
   env: NodeJS.ProcessEnv = process.env
 ): Promise<BitrefillCostSyncReport> {
   const mode = options.mode === "apply" ? "apply" : "dry_run";
-  const updateRetailPrice = Boolean(options.updateRetailPrice);
+  const stockOnly = options.stockOnly === true;
+  const updateRetailPrice = !stockOnly && Boolean(options.updateRetailPrice);
   const syncStock = options.syncStock !== false;
   const capBufferPercent = clampNumber(options.capBufferPercent, 5, 0, 30);
   const markupPercent = clampNumber(options.markupPercent, 10, 0, 100);
@@ -270,7 +273,7 @@ export async function syncBitrefillCostsAndRates(
   let rateSource = `env_fallback:raw=${Number.isFinite(envFallbackRaw) ? envFallbackRaw : 7.0}->ceil=${usdCnyRate.toFixed(1)}`;
   let resolvedFromBinance = false;
 
-  try {
+  if (!stockOnly) try {
     const c2c = await fetchBinanceC2cUsdtCnyBuyRate({ timeoutMs: 8000 });
     usdCnyRate = c2c.roundedRate;
     rateSource = c2c.source;
@@ -279,7 +282,7 @@ export async function syncBitrefillCostsAndRates(
     // Fallback to daily_rate table (still rounded up to 0.1) if Binance C2C is unreachable
   }
 
-  if (!resolvedFromBinance) {
+  if (!stockOnly && !resolvedFromBinance) {
     try {
       const dailyRate = await loadLatestRechargeDailyRate(service);
       const parsedMarket = Number(dailyRate?.market_rate ?? 0);
@@ -294,6 +297,7 @@ export async function syncBitrefillCostsAndRates(
   }
   if (!Number.isFinite(usdCnyRate) || usdCnyRate <= 0) usdCnyRate = 7.0;
 
+  await options.beforeCatalog?.();
   const skus: Array<{
     id: string;
     product_id: string;
@@ -469,7 +473,8 @@ export async function syncBitrefillCostsAndRates(
             metadata: nextMetadata,
             updated_at: new Date().toISOString(),
           })
-          .eq("id", row.id);
+          .eq("id", row.id).eq("status", currentStatus).eq("stock", currentStock).select("id").single();
+        if (stockOnly && oosErr) throw new Error("BIT_STOCK_WRITE_FAILED");
         if (!oosErr) {
           stockMarkedSoldOut = true;
           updatedSkus += 1;
@@ -520,6 +525,23 @@ export async function syncBitrefillCostsAndRates(
         anomaly: anomalyKind,
         detail: friendlyDetail,
       });
+      continue;
+    }
+
+    if (stockOnly) {
+      if (syncStock && mode === "apply" && (currentStatus === "sold_out" || currentStock <= 0)) {
+        const { error } = await service.from("product_skus").update({
+          stock: BITREFILL_DEFAULT_RESTOCK_QTY, status: "active",
+          metadata: { ...meta, supplier_stock_status: "in_stock", supplier_stock_reason: null,
+            supplier_stock_synced_at: new Date().toISOString() },
+          updated_at: new Date().toISOString(),
+        }).eq("id", row.id).eq("status", currentStatus).eq("stock", currentStock).select("id").single();
+        if (error) throw new Error("BIT_STOCK_WRITE_FAILED");
+        affectedProductIds.add(String(row.product_id));
+        updatedSkus++;
+        stockSyncedSkus++;
+        restockedSkus++;
+      }
       continue;
     }
 
@@ -588,8 +610,8 @@ export async function syncBitrefillCostsAndRates(
         supplier_last_synced_cost_cny: liveCostCny,
         supplier_last_synced_rate: usdCnyRate,
         supplier_last_synced_at: new Date().toISOString(),
-        supplier_stock_status: "in_stock",
-        supplier_stock_synced_at: new Date().toISOString(),
+        ...(syncStock ? { supplier_stock_status: "in_stock",
+          supplier_stock_synced_at: new Date().toISOString() } : {}),
       };
       const patch: Record<string, unknown> = {
         metadata: nextMetadata,
@@ -666,11 +688,12 @@ export async function syncBitrefillCostsAndRates(
   if (mode === "apply" && affectedProductIds.size > 0) {
     for (const productId of Array.from(affectedProductIds)) {
       try {
-        const { data: productSkus } = await service
+        const { data: productSkus, error: aggregateReadError } = await service
           .from("product_skus")
           .select("price,stock,status")
           .eq("product_id", productId)
           .eq("status", "active");
+        if (aggregateReadError || !productSkus) throw new Error("BIT_STOCK_READ_FAILED");
         const activeRows = (productSkus ?? []) as Array<{ price?: unknown; stock?: unknown }>;
         const prices = activeRows
           .map((s) => Number(s.price ?? 0))
@@ -680,14 +703,16 @@ export async function syncBitrefillCostsAndRates(
           return sum + (Number.isFinite(qty) && qty > 0 ? qty : 0);
         }, 0);
         const prodPatch: Record<string, unknown> = {
-          stock: totalStock,
+          ...(syncStock ? { stock: totalStock } : {}),
           updated_at: new Date().toISOString(),
         };
-        if (prices.length > 0) {
+        if (!stockOnly && prices.length > 0) {
           prodPatch.price = Math.min(...prices);
         }
-        await service.from("products").update(prodPatch).eq("id", productId);
-      } catch {
+        const { error } = await service.from("products").update(prodPatch).eq("id", productId);
+        if (error) throw new Error("BIT_PARENT_WRITE_FAILED");
+      } catch (error) {
+        if (stockOnly) throw error;
         // Keep SKU updates intact even if parent display price/stock sync fails
       }
     }
@@ -698,7 +723,7 @@ export async function syncBitrefillCostsAndRates(
   const shouldSendUnifiedSummary =
     (mode === "apply" && (priceAdjustments.length > 0 || stockAdjustments.length > 0)) ||
     (notifyOnAnomaly && anomalies.length > 0);
-  if (shouldSendUnifiedSummary) {
+  if (!stockOnly && shouldSendUnifiedSummary) {
     priceReportSent = await notifyBitrefillPriceSyncSummary({
       mode,
       usdCnyRate,
@@ -715,7 +740,7 @@ export async function syncBitrefillCostsAndRates(
     emailAlertSent = priceReportSent && anomalies.length > 0;
   }
 
-  if (mode === "apply") {
+  if (!stockOnly && mode === "apply") {
     invalidateStorefrontUsdtRateCache();
   }
 

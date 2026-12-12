@@ -499,7 +499,7 @@ export function CheckoutPurchasePanel({
                 type="button"
                 className="h-10 min-w-0 rounded-full px-3 text-sm font-semibold"
                 onClick={handleSubmit}
-                disabled={productLoading || submitLoading || (Boolean(balanceSubmissionBlockReason) && balanceSubmissionBlockReason !== "BALANCE_INSUFFICIENT")}
+                disabled={productLoading || submitLoading || couponLoading || (Boolean(balanceSubmissionBlockReason) && balanceSubmissionBlockReason !== "BALANCE_INSUFFICIENT")}
                 aria-describedby="checkout-submit-feedback"
               >
                 <span className="min-w-0 truncate">{submitButtonLabel}</span>

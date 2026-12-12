@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { init, use } from "echarts/core";
+import { init, use as registerChartModules } from "echarts/core";
 import { LineChart } from "echarts/charts";
 import { GridComponent, TooltipComponent, AriaComponent } from "echarts/components";
 import { CanvasRenderer } from "echarts/renderers";
@@ -9,7 +9,7 @@ import AdminEmptyState from "@/components/admin/AdminEmptyState";
 import { cn } from "@/lib/utils";
 
 // Apache ECharts (Apache-2.0): https://github.com/apache/echarts
-use([LineChart, GridComponent, TooltipComponent, AriaComponent, CanvasRenderer]);
+registerChartModules([LineChart, GridComponent, TooltipComponent, AriaComponent, CanvasRenderer]);
 
 export type DashboardTrendPoint = {
   date: string;

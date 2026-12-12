@@ -206,7 +206,7 @@ function LoginSection() {
         </p>
 
         <div className="mt-3 overflow-x-auto rounded-xl border border-orange-200 bg-white/90 p-3 font-mono text-xs text-slate-800 shadow-inner">
-          <div className="text-slate-400">// 标准交付格式示例</div>
+          <div className="text-slate-400">{"//"} 标准交付格式示例</div>
           <div className="mt-1 font-semibold text-primary">
             user_example@gmail.com ---- Passwd1234 ---- JBSWY3DPEHPK3PXPEXAMPLESECRET2FA ---- EmailPasswd
           </div>

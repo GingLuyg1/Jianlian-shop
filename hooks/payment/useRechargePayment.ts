@@ -27,7 +27,8 @@ export function useRechargePayment({
 }) {
   const router = useRouter();
   const [returnTo, setReturnTo] = useState(() => sanitizePaymentReturnTo(returnToParam));
-  const [recharge, setRecharge] = useState<RechargeRecord | null>(null);
+  const [record, setRecharge] = useState<RechargeRecord | null>(null);
+  const recharge = record?.rechargeNo === rechargeNo ? record : null;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [txHash, setTxHash] = useState("");
@@ -37,7 +38,8 @@ export function useRechargePayment({
   const [verifyMessage, setVerifyMessage] = useState("");
   const pollTimer = useRef<number | null>(null);
   const pollStartedAt = useRef(0);
-  const pollInFlight = useRef(false);
+  const [pollGeneration, restartPoll] = useState(0);
+  const expectedNetwork = useRef<{ no: string; chain: string } | null>(null);
   const statusRef = useRef("");
   const verifyRechargeInFlight = useRef(false);
   const switchRechargeInFlight = useRef(false);
@@ -82,6 +84,13 @@ export function useRechargePayment({
         throw new Error(payload?.error ?? "充值单读取失败");
       }
 
+      const expected = expectedNetwork.current;
+      if (payload.data.rechargeNo !== rechargeNo ||
+          (expected?.no === rechargeNo && payload.data.channelCode !== expected.chain)) {
+        setRecharge(null);
+        throw new Error("充值单号或网络不匹配，请重新读取");
+      }
+      setError("");
       statusRef.current = String(payload.data.status);
       setRecharge(payload.data);
       return payload.data;
@@ -102,6 +111,8 @@ export function useRechargePayment({
 
   useEffect(() => {
     let stopped = false;
+    let pollInFlight = false;
+    statusRef.current = "";
     pollStartedAt.current = Date.now();
 
     const schedule = () => {
@@ -112,14 +123,14 @@ export function useRechargePayment({
       pollTimer.current = window.setTimeout(() => void tick(true), delay);
     };
     const tick = async (silent: boolean) => {
-      if (stopped || pollInFlight.current || switchRechargeInFlight.current) return;
-      pollInFlight.current = true;
+      if (stopped || pollInFlight || switchRechargeInFlight.current) return;
+      pollInFlight = true;
       try {
         const latest = await loadRecharge({ silent });
         if (stopped || switchRechargeInFlight.current) return;
         if (latest && RECHARGE_TERMINAL_STATUSES.has(String(latest.status))) return;
       } finally {
-        pollInFlight.current = false;
+        pollInFlight = false;
       }
       schedule();
     };
@@ -141,7 +152,7 @@ export function useRechargePayment({
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       if (pollTimer.current !== null) window.clearTimeout(pollTimer.current);
     };
-  }, [loadRecharge, rechargeNo]);
+  }, [loadRecharge, rechargeNo, pollGeneration]);
 
   const rechargeStatus = String(recharge?.status ?? "");
   const terminal = RECHARGE_TERMINAL_STATUSES.has(rechargeStatus);
@@ -149,7 +160,7 @@ export function useRechargePayment({
   const isCnyGatewayRecharge = ["alipay", "alipay_invoice", "wechat", "wechat_pay"].includes(recharge?.channelCode ?? "");
   const rechargeExpiredByClock = useExpiryFlag(recharge?.expiresAt);
   const expiredByTime = Boolean(isCnyGatewayRecharge && recharge?.expiresAt && (rechargeExpiredByClock || isRechargePastDue(recharge.expiresAt)));
-  const canTransfer = ["pending", "waiting_payment"].includes(rechargeStatus) && !rechargeExpiredByClock && secondsLeft(recharge?.expiresAt) > 0;
+  const canTransfer = !switchingChain && ["pending", "waiting_payment"].includes(rechargeStatus) && !rechargeExpiredByClock && secondsLeft(recharge?.expiresAt) > 0;
   const isTrc20Recharge = recharge?.channelCode === "usdt_trc20";
   const isUsdtChainRecharge = recharge?.channelCode === "usdt_bep20" || isTrc20Recharge;
   const canSubmitRechargeTxHash = isUsdtChainRecharge && canTransfer;
@@ -229,6 +240,7 @@ export function useRechargePayment({
           body: JSON.stringify({ targetChain }),
         }
       );
+      if (activeRechargeNoRef.current !== rechargeNo) return;
       const switchPayload = (await switchRes.json().catch(() => null)) as
         | {
             ok?: boolean;
@@ -249,6 +261,9 @@ export function useRechargePayment({
         return;
       }
       oldRechargeClosed = true;
+      setRecharge(null);
+      setTxHash("");
+      statusRef.current = "";
 
       const cnyAmount =
         switchPayload.requestedCnyAmount ??
@@ -273,7 +288,7 @@ export function useRechargePayment({
         | { data?: { rechargeNo?: string }; rechargeNo?: string; error?: string }
         | null;
       const newRechargeNo = createPayload?.data?.rechargeNo ?? createPayload?.rechargeNo ?? "";
-      if (!createRes.ok || !newRechargeNo) {
+      if (!createRes.ok || !newRechargeNo || newRechargeNo === rechargeNo) {
         throw new Error(createPayload?.error ?? "新网络充值单创建失败，请返回充值页重试");
       }
 
@@ -284,22 +299,20 @@ export function useRechargePayment({
       const freshPayload = freshRes
         ? ((await freshRes.json().catch(() => null)) as { data?: RechargeRecord } | null)
         : null;
+      if (activeRechargeNoRef.current !== rechargeNo) return;
       activeRechargeNoRef.current = newRechargeNo;
-      seamlessSwitchRechargeNoRef.current = newRechargeNo;
-      if (freshRes?.ok && freshPayload?.data) {
+      expectedNetwork.current = { no: newRechargeNo, chain: targetChain };
+      switchedSuccessfully = true;
+      if (freshRes?.ok && freshPayload?.data?.rechargeNo === newRechargeNo &&
+          freshPayload.data.channelCode === targetChain) {
+        seamlessSwitchRechargeNoRef.current = newRechargeNo;
         statusRef.current = String(freshPayload.data.status);
         setRecharge(freshPayload.data);
+        toast.success("新充值单已读取，请核对转账网络、地址与金额", { id: USDT_SWITCH_TOAST_ID });
+      } else {
+        toast.dismiss(USDT_SWITCH_TOAST_ID);
+        setError("新充值单暂未读取，请刷新后核对转账网络与地址");
       }
-      switchedSuccessfully = true;
-
-      setTxHash("");
-      setVerifyMessage("");
-      toast.success(
-        targetChain === "usdt_trc20"
-          ? "已切换为 TRON Network (TRC20)，请核对新收款地址与金额"
-          : "已切换为 BNB Smart Chain (BEP20)，请核对新收款地址与金额",
-        { id: USDT_SWITCH_TOAST_ID }
-      );
       const nextParams = new URLSearchParams({ recharge: newRechargeNo });
       if (returnTo) nextParams.set("returnTo", returnTo);
       router.replace(`/payment?${nextParams.toString()}`, { scroll: false });
@@ -307,16 +320,13 @@ export function useRechargePayment({
       toast.error(getOrderErrorMessage(switchError, "切换支付网络失败，请稍后重试"), {
         id: USDT_SWITCH_TOAST_ID,
       });
-      if (oldRechargeClosed) {
-        switchRechargeInFlight.current = false;
-        await loadRecharge({ silent: true });
-      }
     } finally {
       switchRechargeInFlight.current = false;
       setSwitchingChain(false);
       setSwitchingTargetChain(null);
-      if (!switchedSuccessfully && !oldRechargeClosed) {
-        void loadRecharge({ silent: true });
+      if (activeRechargeNoRef.current === rechargeNo && !switchedSuccessfully && !oldRechargeClosed) {
+        setRecharge(null);
+        restartPoll((generation) => generation + 1);
       }
     }
   }

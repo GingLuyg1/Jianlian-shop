@@ -34,6 +34,7 @@ function sanitizeDeliverError(error: unknown) {
   }
   if (message.includes("empty") || message.includes("空")) return "发货内容不能为空";
   if (message.includes("paid") || message.includes("未支付")) return "订单未支付，不能发货";
+  if (message.startsWith("该卡密")) return message;
   if (message.includes("duplicate") || message.includes("重复")) return "该订单项已发货完成，不支持重复提交";
   if (message.includes("not found") || message.includes("不存在")) return "订单或订单项不存在";
   return message || "手动发货失败";

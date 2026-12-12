@@ -1,5 +1,6 @@
 import { ReactNode } from "react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import AdminLayout from "@/components/admin/AdminLayout";
@@ -37,12 +38,12 @@ function AdminAccessDenied({ message }: { message: string }) {
         <p className="mt-3 text-sm leading-6 text-slate-500">
           {message || "当前账号没有管理员权限。"}
         </p>
-        <a
+        <Link
           href="/"
           className="mt-6 inline-flex h-10 items-center justify-center rounded-lg bg-slate-950 px-4 text-sm font-medium text-white hover:bg-slate-800"
         >
           返回首页
-        </a>
+        </Link>
       </div>
     </div>
   );

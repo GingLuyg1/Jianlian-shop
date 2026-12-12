@@ -147,8 +147,8 @@ export default function AccountRechargeContent() {
     ? compareRechargeDecimals(expectedUsdtAmount, String(selectedChannel.minimumAmount))
     : null;
   const reachesMin = isUsdtCnyRecharge
-    ? Boolean(requestedCnyAmount && Number(requestedCnyAmount) > 0)
-    : Boolean(selectedChannel && summary && summary.amount > 0);
+    ? minimumComparison !== null && minimumComparison >= 0
+    : Boolean(selectedChannel && summary && summary.amount > 0 && summary.payableAmount >= selectedChannel.minimumAmount);
   const hasValidAmount = isUsdtCnyRecharge
     ? Boolean(requestedCnyAmount && expectedUsdtAmount && dailyRate && reachesMin)
     : Boolean(summary && summary.amount > 0 && reachesMin);
@@ -642,7 +642,7 @@ export default function AccountRechargeContent() {
                     </span>
                   ) : null}
                 </div>
-                {(isUsdtCnyRecharge ? requestedCnyAmount !== null : legacyChannelAmount > 0) && !reachesMin ? (
+                {(isUsdtCnyRecharge ? minimumComparison !== null : legacyChannelAmount > 0) && !reachesMin ? (
                   <p className="mt-2 text-xs text-red-500">
                     {isUsdtCnyRecharge ? `当前渠道最低充值金额需折合不少于 ${selectedChannel?.minimumAmount ?? 1} USDT。` : <>当前方式最低充值金额为 {selectedChannel ? formatPaymentAmount(selectedChannel.minimumAmount, selectedChannel.currency) : "—"}。</>}
                   </p>

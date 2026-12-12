@@ -24,7 +24,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
             {error.digest ? <p className="mt-2 text-xs text-slate-400">参考编号：{error.digest.slice(0, 12)}</p> : null}
             <div className="mt-6 flex justify-center gap-3" style={{ marginTop: "24px", display: "flex", justifyContent: "center", gap: "12px" }}>
               <button type="button" onClick={reset} className="h-10 rounded-lg bg-orange-600 px-4 text-sm font-medium text-white hover:bg-orange-700" style={{ height: "40px", padding: "0 16px", borderRadius: "8px", backgroundColor: "#ea580c", color: "#fff", border: "none", cursor: "pointer", fontSize: "14px" }}>重试</button>
-              <a href="/" className="inline-flex h-10 items-center rounded-lg border border-orange-200 px-4 text-sm text-orange-700" style={{ height: "40px", padding: "0 16px", borderRadius: "8px", border: "1px solid #fed7aa", color: "#c2410c", textDecoration: "none", display: "inline-flex", alignItems: "center", fontSize: "14px" }}>返回首页</a>
+              <button type="button" onClick={() => window.location.assign("/")} className="inline-flex h-10 items-center rounded-lg border border-orange-200 px-4 text-sm text-orange-700" style={{ height: "40px", padding: "0 16px", borderRadius: "8px", border: "1px solid #fed7aa", color: "#c2410c", textDecoration: "none", display: "inline-flex", alignItems: "center", fontSize: "14px" }}>返回首页</button>
             </div>
           </section>
         </main>

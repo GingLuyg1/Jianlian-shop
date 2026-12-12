@@ -47,6 +47,17 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
   const refreshedOverpaymentCredit = useRef<string | null>(null);
   const externalSessionStarted = useRef("");
 
+  useEffect(() => {
+    orderSwitchEpochRef.current += 1;
+    externalSessionStarted.current = "";
+    setSession(null);
+    setPaymentStatus(null);
+    setBep20Session(null);
+    setTxHash("");
+    setOrder(null);
+    setSelectedChannel("");
+  }, [orderNo]);
+
   const firstItem = order?.order_items?.[0] ?? null;
   const orderStatus = normalizeOrderStatus(order?.status);
   const normalizedPaymentStatus = normalizePaymentStatus(order?.payment_status);
@@ -103,7 +114,8 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
       }
 
       if (!response.ok) throw new Error(result?.error ?? "订单读取失败");
-      setOrder(result?.order ?? null);
+      if (!result?.order || result.order.order_no !== orderNo) throw new Error("订单编号不匹配，请刷新后重试");
+      setOrder(result.order);
       const orderPaymentMethod = result?.order?.payment_method;
       if (orderPaymentMethod === "usdt_bep20") setSelectedChannel("usdt_bep20");
       else if (orderPaymentMethod === "usdt_trc20") setSelectedChannel("usdt_trc20");
@@ -111,7 +123,10 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
       else if (orderPaymentMethod === "alipay_invoice") setSelectedChannel("alipay_invoice");
       else if (orderPaymentMethod === "alipay") setSelectedChannel("alipay");
     } catch (loadError) {
-      if (!options.silent) setError(getOrderErrorMessage(loadError, "订单读取失败"));
+      if (!options.silent && requestEpoch === orderSwitchEpochRef.current) {
+        setOrder(null);
+        setError(getOrderErrorMessage(loadError, "订单读取失败"));
+      }
     } finally {
       if (!options.silent) setLoading(false);
     }
@@ -145,8 +160,12 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
   const createSessionInFlight = useRef(false);
   const [refreshingStatus, setRefreshingStatus] = useState(false);
 
-  async function createSession(channelCode = selectedChannel) {
-    if (!order || !channelCode || creatingSession || createSessionInFlight.current) return;
+  const [sessionReviewOrder, setSessionReviewOrder] = useState("");
+  const sessionRequiresReview = Boolean(order && sessionReviewOrder === order.order_no);
+  const createSession = useCallback(async (channelCode = selectedChannel) => {
+    if (!order || !canPay || !channelCode || creatingSession || createSessionInFlight.current || sessionRequiresReview) return;
+    if (order.order_no !== orderNo) return;
+    const epoch = orderSwitchEpochRef.current;
     createSessionInFlight.current = true;
     setCreatingSession(true);
     setError("");
@@ -166,24 +185,29 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
         router.push(`/login?redirect=${encodeURIComponent(`/payment?order=${order.order_no}`)}`);
         return;
       }
-      const result = (await response.json().catch(() => null)) as (PaymentSession & { error?: string }) | null;
+      const result = (await response.json().catch(() => null)) as (PaymentSession & { error?: string; code?: string }) | null;
+      if (epoch !== orderSwitchEpochRef.current) return;
+      if (result?.code === "SESSION_FAILED_REQUIRES_REVIEW") setSessionReviewOrder(order.order_no);
       if (!response.ok) throw new Error(result?.error ?? "支付会话创建失败");
+      if (epoch !== orderSwitchEpochRef.current) return;
+      if (!result?.sessionNo) throw new Error("支付会话无效，请手动重试");
       setSession(result);
     } catch (sessionError) {
-      externalSessionStarted.current = "";
-      toast.error(getOrderErrorMessage(sessionError, "支付会话创建失败"));
+      // A failed automatic POST must wait for an explicit retry.
+      if (epoch !== orderSwitchEpochRef.current) return;
+      setError(getOrderErrorMessage(sessionError, "支付会话创建失败，请稍后重试。"));
     } finally {
       createSessionInFlight.current = false;
       setCreatingSession(false);
     }
-  }
+  }, [order, orderNo, selectedChannel, creatingSession, router, canPay, sessionRequiresReview]);
 
   useEffect(() => {
-    if (!order?.order_no || !preferredExternalChannel || !canPay || session || creatingSession) return;
+    if (!order?.order_no || order.order_no !== orderNo || !preferredExternalChannel || !canPay || session || creatingSession) return;
     if (externalSessionStarted.current === order.order_no) return;
     externalSessionStarted.current = order.order_no;
     void createSession(preferredExternalChannel);
-  }, [canPay, creatingSession, order?.order_no, preferredExternalChannel, session]);
+  }, [canPay, createSession, creatingSession, order?.order_no, orderNo, preferredExternalChannel, session]);
 
   const loadBep20Session = useCallback(async (options: { create?: boolean; silent?: boolean } = {}) => {
     if (!order?.order_no || creatingSession) return false;
@@ -237,7 +261,8 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
     const hashValid = trc20
       ? /^[0-9a-fA-F]{64}$/.test(candidateTxHash)
       : /^0x[0-9a-fA-F]{64}$/.test(candidateTxHash);
-    if (!order?.order_no || bep20VerifyInFlight.current || !hashValid) return false;
+    if (!order?.order_no || switchChainInFlight.current || bep20VerifyInFlight.current || !hashValid) return false;
+    const requestEpoch = orderSwitchEpochRef.current;
     bep20VerifyInFlight.current = true;
     if (!options.silent) {
       setVerifyingTx(true);
@@ -254,6 +279,7 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
         }),
       });
       const result = (await response.json().catch(() => null)) as (Bep20ChainSession & { error?: string }) | null;
+      if (switchChainInFlight.current || requestEpoch !== orderSwitchEpochRef.current) return false;
       if (!response.ok) throw new Error(result?.error ?? "链上交易校验失败");
       setBep20Session(result);
       if (result?.status === "paid") {
@@ -305,7 +331,7 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
         router.push(`/login?redirect=${encodeURIComponent(`/payment?order=${order.order_no}`)}`);
         return;
       }
-      if (!response.ok || !payload?.ok || !payload.session) {
+      if (!response.ok || !payload?.ok || payload.paymentMethod !== targetChain || !payload.session) {
         throw new Error(payload?.error ?? "切换支付网络失败，请稍后重试");
       }
       setOrder((prev) => (prev ? { ...prev, payment_method: targetChain } : prev));
@@ -319,6 +345,12 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
         { id: USDT_SWITCH_TOAST_ID }
       );
     } catch (switchError) {
+      // A timed-out switch may already have committed. Reload the authoritative
+      // order before exposing any payment address again.
+      setBep20Session(null);
+      setTxHash("");
+      switchChainInFlight.current = false;
+      await loadOrder();
       toast.error(getOrderErrorMessage(switchError, "切换支付网络失败，请稍后重试"), {
         id: USDT_SWITCH_TOAST_ID,
       });
@@ -326,7 +358,7 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
       switchChainInFlight.current = false;
       setSwitchingChain(false);
     }
-  }, [creatingSession, order?.order_no, order?.payment_method, router, switchingChain, verifyingTx]);
+  }, [creatingSession, loadOrder, order?.order_no, order?.payment_method, router, switchingChain, verifyingTx]);
 
   async function queryStatus(sessionNo: string) {
     const response = await fetchWithTimeout(`/api/payments/status/${encodeURIComponent(sessionNo)}`, { cache: "no-store" });
@@ -387,14 +419,16 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
   }, [session?.sessionNo]);
 
   useEffect(() => {
-    if (isChainOrder && order?.order_no && !bep20Session && !loading) {
+    if (!switchingChain && isChainOrder && order?.order_no && !bep20Session && !loading) {
       void loadBep20Session();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isChainOrder, order?.order_no, loading]);
+  }, [isChainOrder, order?.order_no, loading, switchingChain]);
 
+  const chainStatus = bep20Session?.status;
+  const submittedHash = bep20Session?.submittedTxHash;
   useEffect(() => {
-    if (!isChainOrder || !order?.order_no || !bep20Session) return;
+    if (switchingChain || !isChainOrder || !order?.order_no || !chainStatus) return;
     const liveOrderStatus = normalizeOrderStatus(order.status);
     const livePaymentStatus = normalizePaymentStatus(order.payment_status);
     if (["delivered", "completed", "expired", "failed", "cancelled"].includes(liveOrderStatus)) return;
@@ -414,16 +448,17 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
       if (!document.hidden && !bep20PollInFlight.current) {
         bep20PollInFlight.current = true;
         try {
-          const submittedTxHash = String(bep20Session.submittedTxHash ?? "").trim();
+          const submittedTxHash = String(submittedHash ?? "").trim();
           const validHash = isTrc20Order
             ? /^[0-9a-fA-F]{64}$/.test(submittedTxHash)
             : /^0x[0-9a-fA-F]{64}$/.test(submittedTxHash);
           const shouldRecheckSubmittedTransaction = !isTrc20Order
-            && ["submitted", "confirming"].includes(bep20Session.status)
+            && ["submitted", "confirming"].includes(chainStatus)
             && validHash;
           if (shouldRecheckSubmittedTransaction) {
             await verifyBep20TxHash({ txHash: submittedTxHash, silent: true });
           }
+          if (stopped) return;
           await Promise.all([loadOrder({ silent: true }), loadBep20Session({ silent: true })]);
         } finally {
           bep20PollInFlight.current = false;
@@ -451,7 +486,9 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
   }, [
     bep20Session?.chainSessionId,
     bep20Session?.paymentAction,
-    bep20Session?.status,
+    chainStatus,
+    submittedHash,
+    switchingChain,
     isChainOrder,
     isTrc20Order,
     loadBep20Session,
@@ -597,7 +634,7 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
     }
 
     return { detailHref, tutorial };
-  }, [firstItem, isApiOtpOrder]);
+  }, [firstItem, isApiOtpOrder, isTempPhoneOrder]);
 
   const isUsdtOrderStage = Boolean(!isPaidSuccessView && isChainOrder && order);
 
@@ -620,6 +657,7 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
     switchingChain,
     loading,
     creatingSession,
+    sessionRequiresReview,
     error,
     firstItem,
     orderStatus,

@@ -603,6 +603,13 @@ export async function POST(request: Request) {
     let couponAlreadyAppliedOnExistingOrder = false;
     let existingOrderIdForReq: string | null = null;
 
+    // The order RPC can return an existing order on a retry, including orders without coupons.
+    let notifyOnCreation = true;
+    if (!normalizedCouponCode && clientRequestId) {
+      const { data, error } = await trustedReader.from("orders").select("id")
+        .eq("user_id", user.id).eq("client_request_id", clientRequestId).maybeSingle();
+      notifyOnCreation = !error && !data;
+    }
     if (normalizedCouponCode) {
       if (!isValidCouponCodeFormat(normalizedCouponCode)) {
         return NextResponse.json({ error: "优惠券码格式无效", code: "COUPON_INVALID_FORMAT" }, { status: 400 });
@@ -614,13 +621,16 @@ export async function POST(request: Request) {
 
       // If retrying an existing unpaid order with the same client_request_id + same coupon,
       // do not block with COUPON_EXHAUSTED (e.g. balance insufficient retry on a single-use coupon).
-      const { data: existingOrderByReq } = await precheckService
+      const { data: existingOrderByReq, error: lookupError } = await precheckService
         .from("orders")
         .select("id,coupon_code,discount_amount")
         .eq("user_id", user.id)
         .eq("client_request_id", clientRequestId)
         .maybeSingle();
 
+      if (lookupError) {
+        return NextResponse.json({ error: "暂时无法核对原订单，请稍后重试", code: "ORDER_LOOKUP_UNAVAILABLE" }, { status: 503 });
+      }
       if (existingOrderByReq?.id) {
         existingOrderIdForReq = String(existingOrderByReq.id);
       }
@@ -1085,6 +1095,9 @@ export async function POST(request: Request) {
     if (normalizedCouponCode && !couponAlreadyAppliedOnExistingOrder) {
       const couponService = getSupabaseServiceRoleClient();
       if (!couponService) {
+        if (existingOrderIdForReq) {
+          return NextResponse.json({ error: "优惠券核销服务暂不可用", code: "COUPON_SERVICE_UNAVAILABLE" }, { status: 503 });
+        }
         try {
           await supabase.rpc("cancel_unpaid_order", {
             p_order_id: orderId,
@@ -1184,7 +1197,7 @@ export async function POST(request: Request) {
       orderNo: completedOrder.orderNo,
     });
 
-    if (!existingOrderIdForReq && completedOrder.orderNo) {
+    if (notifyOnCreation && !existingOrderIdForReq && completedOrder.orderNo) {
       void notifyTelegramNewOrder(
         {
           orderId,

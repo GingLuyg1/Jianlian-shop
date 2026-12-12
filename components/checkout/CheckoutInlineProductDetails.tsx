@@ -1534,7 +1534,7 @@ export function GptPremadeAccountDetails({ product }: { product: Product }) {
         </p>
 
         <div className="mt-3 overflow-x-auto rounded-xl border border-emerald-200 bg-white/95 p-3.5 font-mono text-xs text-slate-800 shadow-inner">
-          <div className="text-slate-400">// 独享成品号标准交付格式</div>
+          <div className="text-slate-400">{"//"} 独享成品号标准交付格式</div>
           <div className="mt-1 font-semibold text-emerald-700">
             user_example@gmail.com ---- Passwd1234 ---- 3H5HRIM7SZHRFSJ22YMHO ---- EmailPasswd
           </div>
@@ -1672,7 +1672,7 @@ export function GptPremadeAccountDetails({ product }: { product: Product }) {
             </div>
           </div>
           <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3.5">
-            <div className="font-bold text-slate-900">Q: 为什么有时打开页面提示 "Access denied" (403)？</div>
+            <div className="font-bold text-slate-900">Q: 为什么有时打开页面提示 &quot;Access denied&quot; (403)？</div>
             <div className="mt-1 text-slate-600">
               这是 OpenAI 安全防护系统对您当前网络出口 IP 的临时拦截，与账号本身无关。请切换至纯净稳定的海外网络环境，或开启浏览器无痕窗口重新刷新即可正常访问。
             </div>

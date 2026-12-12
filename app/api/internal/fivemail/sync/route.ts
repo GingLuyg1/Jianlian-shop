@@ -49,6 +49,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "服务端配置未就绪" }, { status: 500 });
   }
 
+  const priceOnly = isInternal && new URL(request.url).searchParams.get("syncStock") === "0";
   let usdtCnyRate = Number(process.env.CNY_USDT_FIXED_RATE ?? "");
   let rateSource = "env_fallback";
   if (!Number.isFinite(usdtCnyRate) || usdtCnyRate < 5 || usdtCnyRate > 10) {
@@ -83,7 +84,7 @@ export async function POST(request: Request) {
         slug: API_OTP_PARENT_PRODUCT_SLUG,
         short_description: "134+ 平台原生 Gmail API 自动并发出号，交付格式 邮箱----API，支持 Jianlian 自有中转一键实时取码",
         price: minPricing.sellPriceCny,
-        stock: 9999,
+        stock: 0,
         status: "active",
         delivery_type: "automatic",
         has_skus: true,
@@ -119,11 +120,14 @@ export async function POST(request: Request) {
     // Fallback to existing DB stock when upstream list endpoint temporarily times out
   }
 
+  const { data: knownServices, error: serviceReadError } = await service.from("fivemail_services").select("code");
+  if (serviceReadError) return NextResponse.json({ ok: false }, { status: 503 });
+  const knownCodes = new Set((knownServices ?? []).map(row => row.code));
   for (const item of FIVEMAIL_CATALOG_SEED) {
     const liveEntry = liveShopMap.get(item.code);
     const effectiveUpstreamPriceUsd =
       liveEntry && liveEntry.price > 0 ? liveEntry.price : item.upstreamPriceUsd;
-    const effectiveStock = liveStockSynced ? (liveEntry?.stock ?? 0) : 999;
+    const effectiveStock = !priceOnly && liveEntry ? liveEntry.stock : undefined;
     const pricing = computeFivemailRetailPrice({
       upstreamPriceUsd: effectiveUpstreamPriceUsd,
       serviceCode: item.code,
@@ -159,7 +163,7 @@ export async function POST(request: Request) {
           sku_title: item.name,
           combination_key: skuCode,
           price: pricing.sellPriceCny,
-          stock: effectiveStock,
+          ...(effectiveStock === undefined ? {} : { stock: effectiveStock }),
           status: "active",
           delivery_type: "automatic",
           sort_order: item.sortOrder,
@@ -181,7 +185,7 @@ export async function POST(request: Request) {
           sku_title: item.name,
           combination_key: skuCode,
           price: pricing.sellPriceCny,
-          stock: effectiveStock,
+          stock: effectiveStock ?? 0,
           status: "active",
           delivery_type: "automatic",
           sort_order: item.sortOrder,
@@ -213,7 +217,7 @@ export async function POST(request: Request) {
         sell_price_usd: pricing.sellPriceUsd,
         exchange_rate: pricing.exchangeRate,
         sell_price_cny: pricing.sellPriceCny,
-        stock: effectiveStock,
+        ...(effectiveStock === undefined && knownCodes.has(item.code) ? {} : { stock: effectiveStock ?? 0 }),
         is_hot: Boolean(item.isHot),
         enabled: true,
         sort_order: item.sortOrder,
@@ -225,6 +229,7 @@ export async function POST(request: Request) {
       { onConflict: "code" }
     );
     if (!upsertErr) syncedCount += 1;
+    else skuErrorCount += 1;
   }
 
   // 2. 自动下线不在最新官方 5mail 真实列表中的旧短代码记录（保留历史订单外键引用）
@@ -273,7 +278,7 @@ export async function POST(request: Request) {
     skuErrorCount,
     retiredServicesCount,
     retiredSkusCount,
-    liveStockSynced,
+    liveStockSynced: liveStockSynced && !priceOnly,
     usdtCnyRate,
     rateSource,
     parentProductId,
