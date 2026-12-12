@@ -66,6 +66,9 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: "缺少要保存的配置" }, { status: 400 });
   }
 
+  const beforeResult = await readAdminSettings(admin.supabase);
+  const previousAnnouncement = String(beforeResult.settings?.top_announcement ?? "").trim();
+
   const saved = await saveAdminSettings(admin.supabase, admin.user.id, body.settings);
   if (!saved.ok) {
     await writeAdminAuditLog({
@@ -87,10 +90,14 @@ export async function PATCH(request: Request) {
   revalidateSiteSettingsCache();
   invalidateTelegramNotificationConfigCache();
   invalidateTelegramAiKnowledgeCache();
-  if (typeof body.settings.top_announcement === "string" && body.settings.top_announcement.trim()) {
+  const nextAnnouncement =
+    typeof body.settings.top_announcement === "string"
+      ? body.settings.top_announcement.trim()
+      : "";
+  if (nextAnnouncement && nextAnnouncement !== previousAnnouncement) {
     void broadcastTelegramAnnouncement({
       title: "站点公告更新",
-      content: body.settings.top_announcement.trim(),
+      content: nextAnnouncement,
       announcementType: "important",
     }).catch(() => undefined);
   }

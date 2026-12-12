@@ -367,15 +367,15 @@ function BasicSettings({ settings, saving, dirty, onChange, onSave }: SettingsSe
   return (
     <Section>
       <SettingsCard
-        title="站点品牌与 SEO 标识"
-        description="实时同步前台导航栏品牌名、页脚版权以及搜索引擎标题与摘要。"
+        title="页头与页脚显示名称（不影响 SEO）"
+        description="实时同步前台导航栏品牌名、页脚版权与 Telegram 通知署名为准；页面 SEO 标题与摘要由代码统一维护。"
         badge={<LiveBadge />}
       >
         <div className="grid gap-4 md:grid-cols-2">
-          <Field label="网站名称" hint="例如 Jianlian，展示在页头、页脚和浏览器标题中">
+          <Field label="网站名称" hint="例如 Jianlian，展示在页头、页脚和通知消息中（不影响 SEO 标题）">
             <Input value={settings.site_name} onChange={(e) => onChange({ site_name: e.target.value })} />
           </Field>
-          <Field label="网站副标题 / SEO 描述" hint="展示在导航副标题及搜索引擎结果摘要中">
+          <Field label="网站副标题" hint="展示在导航栏副标题中（不影响 SEO 摘要）">
             <Input
               value={settings.site_description}
               onChange={(e) => onChange({ site_description: e.target.value, site_subtitle: e.target.value })}
@@ -466,10 +466,14 @@ function OrderSettings({ settings, saving, dirty, onChange, onSave }: SettingsSe
           onCheckedChange={(checked) => onChange({ promotion_enabled: checked })}
         />
         <div className="grid gap-4 md:grid-cols-2">
-          <Field label="默认推广返佣比例（%）" hint="例如填写 3 表示 3% 返佣，支持 0 ~ 100">
+          <Field
+            label="默认推广返佣比例（%）"
+            hint="注意：当前实际计提比例由服务端财务规则固定为 3%，此处仅作展示说明，修改资金比例需走独立变更"
+          >
             <div className="relative">
               <Input
                 type="number"
+                disabled
                 min={0}
                 max={100}
                 step={0.5}

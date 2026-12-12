@@ -565,6 +565,7 @@ export default function PaymentSettingsPanel() {
                 <Field label="最低金额">
                   <Input
                     inputMode="decimal"
+                    disabled={channel.channel === "alipay" || channel.channel === "wechat"}
                     value={numericDrafts[channel.channel]?.minimum_amount ?? ""}
                     onChange={(event) => {
                       updateNumericDraft(
@@ -579,11 +580,17 @@ export default function PaymentSettingsPanel() {
                       );
                     }}
                   />
+                  {(channel.channel === "alipay" || channel.channel === "wechat") && (
+                    <span className="block text-[11px] leading-4 text-slate-500">
+                      法币渠道限额由风控信任额度控制，此处不生效
+                    </span>
+                  )}
                 </Field>
 
                 <Field label="最高金额">
                   <Input
                     inputMode="decimal"
+                    disabled={channel.channel === "alipay" || channel.channel === "wechat"}
                     value={numericDrafts[channel.channel]?.maximum_amount ?? ""}
                     onChange={(event) =>
                       updateNumericDraft(
@@ -593,11 +600,17 @@ export default function PaymentSettingsPanel() {
                       )
                     }
                   />
+                  {(channel.channel === "alipay" || channel.channel === "wechat") && (
+                    <span className="block text-[11px] leading-4 text-slate-500">
+                      由风控信任额度控制（不可在此覆盖）
+                    </span>
+                  )}
                 </Field>
 
                 <Field label="手续费率">
                   <Input
                     inputMode="decimal"
+                    disabled={channel.provider === "snpay"}
                     value={numericDrafts[channel.channel]?.fee_rate ?? ""}
                     onChange={(event) =>
                       updateNumericDraft(
@@ -607,6 +620,11 @@ export default function PaymentSettingsPanel() {
                       )
                     }
                   />
+                  {channel.provider === "snpay" && (
+                    <span className="block text-[11px] leading-4 text-amber-700">
+                      已锁定：SNPay 费率须与代码及数据库规则一致，修改将导致下单 503
+                    </span>
+                  )}
                 </Field>
 
                 <Field label="支付币种">
@@ -676,6 +694,11 @@ export default function PaymentSettingsPanel() {
                           )
                         }
                       />
+                      {channel.channel === "usdt_bep20" && (
+                        <span className="block text-[11px] leading-4 text-amber-700">
+                          仅影响充值页展示；订单 BEP20 收款地址读取服务器环境变量
+                        </span>
+                      )}
                     </Field>
 
                     <Field label="代币合约 / Token 合约">
@@ -839,6 +862,7 @@ export default function PaymentSettingsPanel() {
                     <Field label="超时时间">
                       <Input
                         inputMode="numeric"
+                        disabled
                         value={numericDrafts[channel.channel]?.timeout_minutes ?? ""}
                         onChange={(event) =>
                           updateNumericDraft(
@@ -848,6 +872,9 @@ export default function PaymentSettingsPanel() {
                           )
                         }
                       />
+                      <span className="block text-[11px] leading-4 text-slate-500">
+                        订单/会话超时由服务器环境变量控制
+                      </span>
                     </Field>
                   </div>
 

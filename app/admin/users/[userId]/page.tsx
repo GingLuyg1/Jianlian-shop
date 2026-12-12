@@ -11,6 +11,7 @@ import AdminEmptyState from "@/components/admin/AdminEmptyState";
 import AdminErrorState from "@/components/admin/AdminErrorState";
 import AdminPageShell from "@/components/admin/AdminPageShell";
 import AdminTableSkeleton from "@/components/admin/AdminTableSkeleton";
+import AdminUserGovernanceCard from "@/components/admin/users/AdminUserGovernanceCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AdminDetailBackLink, AdminRelatedLink, AdminTimeline } from "@/components/admin/v2/AdminDetail";
@@ -289,6 +290,14 @@ export default function AdminUserDetailPage() {
                 <AdminInfoItem label="累计充值" value={money(detail.summary.totalRecharge)} className="tabular-nums" />
               </AdminInfoGrid>
             </AdminSection>
+
+            <AdminUserGovernanceCard
+              userId={profile.id}
+              accountStatus={profile.accountStatus}
+              riskStatus={profile.riskStatus}
+              balance={detail.summary.balance}
+              onUpdated={loadDetail}
+            />
 
             {detail.paymentTrustProfile ? (
               <AdminSection

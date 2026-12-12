@@ -86,7 +86,7 @@ function statusTone(status: string | null | undefined): GlassPillTone {
 type ConfirmActionState =
   | null
   | {
-      type: "expire_unpaid" | "refund_order" | "recharge_approve" | "recharge_reject";
+      type: "expire_unpaid" | "mark_failed" | "refund_order" | "recharge_approve" | "recharge_reject";
       title: string;
       description: string;
       tone: "warning" | "danger";
@@ -271,6 +271,15 @@ export default function AdminLookupWorkspace() {
         const data = (await res.json().catch(() => null)) as { error?: string } | null;
         if (!res.ok) throw new Error(data?.error ?? "关闭未支付订单失败");
         toast.success("未支付订单已关闭并释放预占库存");
+      } else if (confirmState.type === "mark_failed" && payload.selected.kind === "order") {
+        const res = await fetch(`/api/admin/orders/${payload.selected.id}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "mark_failed", note: reason }),
+        });
+        const data = (await res.json().catch(() => null)) as { error?: string } | null;
+        if (!res.ok) throw new Error(data?.error ?? "标记交付失败未成功");
+        toast.success("已标记订单交付失败并记录原因");
       } else if (confirmState.type === "refund_order" && payload.selected.kind === "order") {
         const parsedAmt = refundAmountInput.trim() ? Number(refundAmountInput.trim()) : null;
         const res = await fetch(`/api/admin/orders/${payload.selected.id}/refund`, {
@@ -460,6 +469,17 @@ export default function AdminLookupWorkspace() {
               confirmLabel: "确认关闭订单",
               requireReason: true,
               defaultReason: "核实渠道未付款，后台关闭未支付订单",
+            })
+          }
+          onOpenMarkFailed={() =>
+            setConfirmState({
+              type: "mark_failed",
+              title: `标记交付失败 ${selected.orderNo}`,
+              description: "仅用于已支付但供应商/库存无法交付的订单，便于后续人工补发或发起退款。",
+              tone: "warning",
+              confirmLabel: "确认标记失败",
+              requireReason: true,
+              defaultReason: "",
             })
           }
           onOpenRefund={() =>
@@ -751,6 +771,7 @@ function OrderLookupView({
   onCopy,
   onRetryAutoDelivery,
   onOpenCloseUnpaid,
+  onOpenMarkFailed,
   onOpenRefund,
   onOpenManualDeliver,
   onRecheckReconciliation,
@@ -764,6 +785,7 @@ function OrderLookupView({
   onCopy: (v: string, label: string) => void;
   onRetryAutoDelivery: () => void;
   onOpenCloseUnpaid: () => void;
+  onOpenMarkFailed: () => void;
   onOpenRefund: () => void;
   onOpenManualDeliver: (itemId: string, productName: string) => void;
   onRecheckReconciliation: (id: string) => void;
@@ -822,20 +844,35 @@ function OrderLookupView({
           {/* 就地操作栏 */}
           <div className="flex flex-wrap items-center gap-2 pt-1">
             {canRetryDelivery && (
-              <Button
-                type="button"
-                size="sm"
-                disabled={Boolean(actionBusy)}
-                onClick={onRetryAutoDelivery}
-                className="rounded-xl bg-[#3f63dc] text-xs text-white hover:bg-[#3152c4]"
-              >
-                {actionBusy === "retry_auto_delivery" ? (
-                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+              <>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={Boolean(actionBusy)}
+                  onClick={onRetryAutoDelivery}
+                  className="rounded-xl bg-[#3f63dc] text-xs text-white hover:bg-[#3152c4]"
+                >
+                  {actionBusy === "retry_auto_delivery" ? (
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+                  )}
+                  重试自动发货
+                </Button>
+                {!["delivered", "completed"].includes(String(order.deliveryStatus ?? "")) && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={Boolean(actionBusy)}
+                    onClick={onOpenMarkFailed}
+                    className="rounded-xl border-amber-300 bg-amber-50/80 text-xs text-amber-800 hover:bg-amber-100"
+                  >
+                    <AlertTriangle className="mr-1.5 h-3.5 w-3.5" />
+                    标记交付失败
+                  </Button>
                 )}
-                重试自动发货
-              </Button>
+              </>
             )}
             {canCloseUnpaid && (
               <Button

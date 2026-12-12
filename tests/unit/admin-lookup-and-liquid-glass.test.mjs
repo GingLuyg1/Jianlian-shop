@@ -106,3 +106,31 @@ test("[LIQUID-GLASS-P1] glass primitives are pure CSS with reduced-motion fallba
   assert.match(nav, /key: "system"[\s\S]*label: "系统运维"/);
   assert.match(topBar, /href="\/admin\/lookup"/);
 });
+
+test("[P3-GOVERNANCE-AND-SAFETY] wires user governance, risk decisions, mark_failed, SNPay fee lock, and deduped TG announcement", () => {
+  const userPage = read("app/admin/users/[userId]/page.tsx");
+  const userGov = read("components/admin/users/AdminUserGovernanceCard.tsx");
+  const riskPage = read("app/admin/risk/[id]/page.tsx");
+  const riskBar = read("components/admin/risk/AdminRiskDecisionBar.tsx");
+  const lookupUi = read("components/admin/lookup/AdminLookupWorkspace.tsx");
+  const payPanel = read("components/admin/payments/PaymentSettingsPanel.tsx");
+  const settingsApi = read("app/api/admin/settings/route.ts");
+  const settingsPage = read("app/admin/settings/page.tsx");
+
+  assert.match(userPage, /AdminUserGovernanceCard/);
+  assert.match(userGov, /\/api\/admin\/users\/\$\{userId\}\/actions/);
+  assert.match(userGov, /update_account_status/);
+  assert.match(userGov, /update_risk_status/);
+  assert.match(userGov, /adjust_balance/);
+  assert.match(userGov, /confirmKeyword: "CONFIRM"/);
+
+  assert.match(riskPage, /AdminRiskDecisionBar/);
+  assert.match(riskBar, /\/api\/admin\/risk\/\$\{eventId\}/);
+  assert.match(riskBar, /confirmHighRisk: isHighRisk/);
+
+  assert.match(lookupUi, /action: "mark_failed"/);
+  assert.match(payPanel, /disabled=\{channel\.provider === "snpay"\}/);
+  assert.match(payPanel, /订单 BEP20 收款地址读取服务器环境变量/);
+  assert.match(settingsApi, /nextAnnouncement !== previousAnnouncement/);
+  assert.match(settingsPage, /页头与页脚显示名称（不影响 SEO）/);
+});

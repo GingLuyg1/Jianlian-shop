@@ -20,6 +20,7 @@ import AdminEmptyState from "@/components/admin/AdminEmptyState";
 import AdminErrorState from "@/components/admin/AdminErrorState";
 import AdminPageShell from "@/components/admin/AdminPageShell";
 import AdminTableSkeleton from "@/components/admin/AdminTableSkeleton";
+import AdminRiskDecisionBar from "@/components/admin/risk/AdminRiskDecisionBar";
 import { AdminDetailBackLink, AdminRelatedLink, AdminTimeline } from "@/components/admin/v2/AdminDetail";
 import { AdminInfoGrid, AdminInfoItem } from "@/components/admin/v2/AdminInfoGrid";
 import AdminReadOnlyBadge from "@/components/admin/v2/AdminReadOnlyBadge";
@@ -198,6 +199,13 @@ export default function AdminRiskDetailPage() {
                 />
               </AdminInfoGrid>
             </AdminSection>
+
+            <AdminRiskDecisionBar
+              eventId={event.id}
+              riskLevel={event.riskLevel}
+              currentStatus={event.status}
+              onUpdated={loadEvent}
+            />
 
             <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
               <div className="min-w-0 space-y-4">
