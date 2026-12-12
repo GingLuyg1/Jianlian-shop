@@ -25,6 +25,8 @@ const ACCENT_COLORS: Record<MetricAccent, { stroke: string; fill: string; hoverB
 type MetricCardBaseProps = {
   label: string;
   value: string;
+  subNote?: string | null;
+  subNoteTone?: "muted" | "danger" | "emerald";
   description: string;
   comparison?: string | null;
   delta?: MetricDelta | null;
@@ -76,6 +78,8 @@ function MetricSurface({
 export function AdminMetricTrendCard({
   label,
   value,
+  subNote,
+  subNoteTone = "muted",
   description,
   comparison,
   delta,
@@ -96,6 +100,20 @@ export function AdminMetricTrendCard({
         >
           {loading ? "..." : value}
         </div>
+        {subNote && !loading ? (
+          <div
+            className={cn(
+              "mt-0.5 truncate text-[11px] font-medium leading-4 tabular-nums",
+              subNoteTone === "danger"
+                ? "text-rose-600"
+                : subNoteTone === "emerald"
+                  ? "text-emerald-700"
+                  : "text-slate-500"
+            )}
+          >
+            {subNote}
+          </div>
+        ) : null}
         <div className="mt-auto flex min-w-0 flex-col gap-1 pt-2 sm:grid sm:grid-cols-[minmax(0,1fr)_68px] sm:items-end sm:gap-2">
           <div className="min-w-0 space-y-0.5 text-[11px] leading-4 text-[var(--admin-v2-text-muted)]">
             {delta ? (

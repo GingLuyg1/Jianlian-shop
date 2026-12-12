@@ -28,9 +28,18 @@ export default function AdminSidebar() {
   const productView = searchParams.get("view");
   const agentTab = searchParams.get("tab");
   const routeGroup = getAdminNavigationGroup(pathname);
-  const [openSections, setOpenSections] = useState<Record<string, boolean>>(() =>
-    routeGroup ? { [routeGroup]: true } : {}
-  );
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>(() => {
+    const initial: Record<string, boolean> = {};
+    for (const item of adminNavigationItems) {
+      if (item.type === "group") {
+        initial[item.key] = true;
+      }
+    }
+    if (routeGroup) {
+      initial[routeGroup] = true;
+    }
+    return initial;
+  });
   const [pendingBadges, setPendingBadges] = useState<{
     apiApplications: number;
     tickets: number;

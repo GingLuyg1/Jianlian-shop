@@ -41,6 +41,7 @@ import {
 } from "@/lib/orders/order-status";
 import type { OrderRecord } from "@/lib/orders/order-types";
 import { OrderAddonsSummaryCard } from "@/components/orders/OrderAddonsSummaryCard";
+import { extractFaceValueParts, isGiftCardOrderProduct } from "@/lib/orders/gift-card-delivery";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 import { cn } from "@/lib/utils";
 
@@ -429,10 +430,10 @@ function OrderSuccessPageContent() {
             {/* 左栏（桌面端方案 C 主交付 + 订单凭证 / 移动端方案 B 顶部与第 1 步） */}
             <div className="flex flex-col justify-between gap-5 bg-white/60 px-5 py-6 backdrop-blur-xl sm:px-7 lg:px-8 lg:py-7">
               <div className="space-y-5">
-                {/* 成功状态头（移动端带柔和翡翠/琥珀微光底，桌面端极简清爽） */}
+                {/* 成功状态头（移动端双层全宽防挤压，桌面端极简清爽） */}
                 <div
                   className={cn(
-                    "flex items-start justify-between gap-3 rounded-2xl border p-4 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0",
+                    "space-y-2.5 rounded-2xl border p-4 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0",
                     isClosedAbnormal || isDeliveryFailed
                       ? "border-amber-200/80 bg-amber-50/75"
                       : isManualOrder && isPaid
@@ -440,55 +441,55 @@ function OrderSuccessPageContent() {
                         : "border-emerald-200/80 bg-gradient-to-r from-emerald-50/85 via-white/70 to-white/60"
                   )}
                 >
-                  <div className="flex items-start gap-3">
-                    <div
-                      className={cn(
-                        "flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl shadow-xs",
-                        isClosedAbnormal
-                          ? "bg-amber-100 text-amber-700"
-                          : isDeliveryFailed
-                            ? "bg-gradient-to-br from-amber-500 to-orange-500 text-white"
-                            : isManualOrder && isPaid
-                              ? "bg-gradient-to-br from-orange-500 to-amber-500 text-white"
-                              : "bg-gradient-to-br from-emerald-500 to-teal-600 text-white"
-                      )}
-                    >
-                      {isDeliveryFailed ? (
-                        <AlertTriangle className="h-5 w-5" />
-                      ) : isManualOrder && isPaid ? (
-                        <Headphones className="h-5 w-5" />
-                      ) : isShippingOrder && isPaid ? (
-                        <Truck className="h-5 w-5" />
-                      ) : (
-                        <CheckCircle2 className="h-5 w-5" />
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <h1 className="text-lg font-extrabold tracking-tight text-slate-900 sm:text-xl">
+                  <div className="flex items-center justify-between gap-2.5">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div
+                        className={cn(
+                          "flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl shadow-xs sm:h-11 sm:w-11",
+                          isClosedAbnormal
+                            ? "bg-amber-100 text-amber-700"
+                            : isDeliveryFailed
+                              ? "bg-gradient-to-br from-amber-500 to-orange-500 text-white"
+                              : isManualOrder && isPaid
+                                ? "bg-gradient-to-br from-orange-500 to-amber-500 text-white"
+                                : "bg-gradient-to-br from-emerald-500 to-teal-600 text-white"
+                        )}
+                      >
+                        {isDeliveryFailed ? (
+                          <AlertTriangle className="h-5 w-5" />
+                        ) : isManualOrder && isPaid ? (
+                          <Headphones className="h-5 w-5" />
+                        ) : isShippingOrder && isPaid ? (
+                          <Truck className="h-5 w-5" />
+                        ) : (
+                          <CheckCircle2 className="h-5 w-5" />
+                        )}
+                      </div>
+                      <h1 className="min-w-0 text-base font-extrabold leading-snug tracking-tight text-slate-900 sm:text-xl">
                         {headline}
                       </h1>
-                      <p className="mt-1 text-xs leading-5 text-slate-600">
-                        {subheadline}
-                      </p>
                     </div>
-                  </div>
-                  <Badge
-                    variant="outline"
-                    className={cn(
-                      "shrink-0 text-xs font-bold",
-                      isDeliveryFailed
-                        ? "border-amber-200 bg-amber-50 text-amber-800"
-                        : isManualOrder && isPaid && !isClosedAbnormal
+                    <Badge
+                      variant="outline"
+                      className={cn(
+                        "shrink-0 whitespace-nowrap text-xs font-bold",
+                        isDeliveryFailed
                           ? "border-amber-200 bg-amber-50 text-amber-800"
-                          : ORDER_STATUS_STYLES[orderStatus]
-                    )}
-                  >
-                    {isDeliveryFailed
-                      ? "待客服补发"
-                      : isManualOrder && isPaid && !isClosedAbnormal
-                        ? "待客服交付"
-                        : getOrderStatusLabel(order.status)}
-                  </Badge>
+                          : isManualOrder && isPaid && !isClosedAbnormal
+                            ? "border-amber-200 bg-amber-50 text-amber-800"
+                            : ORDER_STATUS_STYLES[orderStatus]
+                      )}
+                    >
+                      {isDeliveryFailed
+                        ? "待客服补发"
+                        : isManualOrder && isPaid && !isClosedAbnormal
+                          ? "待客服交付"
+                          : getOrderStatusLabel(order.status)}
+                    </Badge>
+                  </div>
+                  <p className="text-xs leading-5 text-slate-600 sm:text-[13px]">
+                    {subheadline}
+                  </p>
                 </div>
 
                 {/* 移动端方案 B 第 1 步标签 */}
@@ -536,11 +537,11 @@ function OrderSuccessPageContent() {
                       <div className="rounded-xl border border-orange-200/75 bg-white/90 px-3.5 py-2.5 text-xs leading-5 text-slate-800 select-text">
                         {guide.manualScript}
                       </div>
-                      <div className="flex flex-wrap gap-2.5 pt-1">
+                      <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
                         <Button
                           type="button"
                           onClick={() => openPublicSupport()}
-                          className="flex-1 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 text-xs font-bold text-white shadow-sm hover:from-orange-600 hover:to-orange-700 sm:min-w-[180px]"
+                          className="h-10 w-full rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 text-xs font-bold text-white shadow-sm hover:from-orange-600 hover:to-orange-700"
                         >
                           <Headphones className="mr-1.5 h-4 w-4" />
                           立即联系在线客服
@@ -549,7 +550,7 @@ function OrderSuccessPageContent() {
                           type="button"
                           variant="outline"
                           onClick={() => void copyManualScript()}
-                          className="rounded-xl border-orange-200/90 bg-white/85 text-xs font-semibold text-slate-800 hover:bg-white"
+                          className="h-10 w-full rounded-xl border-orange-200/90 bg-white/85 text-xs font-semibold text-slate-800 hover:bg-white"
                         >
                           <Copy className="mr-1.5 h-3.5 w-3.5" />
                           复制对接话术
@@ -565,6 +566,42 @@ function OrderSuccessPageContent() {
                       deliveryStatus={firstItem?.delivery_status ?? order.order_deliveries?.[0]?.delivery_status ?? null}
                       deliveryType={rawDeliveryType}
                       fallbackProductName={productName}
+                      giftCardSummary={
+                        isGiftCardOrderProduct({
+                          productName,
+                          productSlug: firstItem?.product_slug,
+                          skuTitle: firstItem?.sku_title,
+                        })
+                          ? (() => {
+                              const face = extractFaceValueParts(
+                                `${productName} ${firstItem?.sku_title ?? ""}`,
+                                Number(firstItem?.unit_price ?? order.total_amount)
+                              );
+                              const paymentMethodMap: Record<string, string> = {
+                                balance: "站内余额支付",
+                                alipay: "支付宝",
+                                alipay_invoice: "支付宝",
+                                wechat: "微信支付",
+                                wechat_pay: "微信支付",
+                                usdt_bep20: "USDT (BEP20)",
+                                usdt_trc20: "USDT (TRC20)",
+                              };
+                              const pmKey = String(order.payment_method ?? "").trim().toLowerCase();
+                              return {
+                                orderNo: order.order_no,
+                                customerEmail: order.customer_email || "未填写",
+                                paymentMethodLabel: paymentMethodMap[pmKey] || order.payment_method || "在线支付",
+                                purchasedAtLabel: formatDate(order.paid_at ?? order.created_at),
+                                productName,
+                                quantity: Math.max(1, Number(firstItem?.quantity ?? 1) || 1),
+                                unitFaceValueLabel: face.currency
+                                  ? `${face.amount} ${face.currency} 面值`
+                                  : face.amount,
+                                totalAmountLabel: formatMoney(order.total_amount),
+                              };
+                            })()
+                          : null
+                      }
                       pollUntilDelivered
                       onDelivered={handleDelivered}
                       className="rounded-2xl border-white/85 bg-white/80 text-left shadow-xs backdrop-blur-md"

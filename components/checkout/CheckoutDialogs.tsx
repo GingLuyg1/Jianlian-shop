@@ -189,9 +189,9 @@ export function CheckoutDialogs({
         </DialogContent>
       </Dialog>
       <Dialog open={amountLimitDialogOpen} onOpenChange={setAmountLimitDialogOpen}>
-        <DialogContent overlayClassName="z-[94]" className="z-[95] max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-base font-bold text-slate-900">
+        <DialogContent overlayClassName="z-[94]" className="z-[95] max-w-[440px] gap-4 rounded-2xl p-6">
+          <DialogHeader className="space-y-0">
+            <DialogTitle className="flex items-center gap-2.5 pr-6 text-base font-bold text-slate-900">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
                 <ShieldAlert className="h-4 w-4" />
               </span>
@@ -200,9 +200,9 @@ export function CheckoutDialogs({
           </DialogHeader>
 
           {effectiveTierLabel ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-amber-50/70 px-3.5 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-amber-50/75 px-3.5 py-2.5 text-xs">
               <span className="font-medium text-amber-900">当前账户风控等级：{effectiveTierLabel}</span>
-              <span className="rounded-full bg-white px-2 py-0.5 font-semibold text-amber-800 ring-1 ring-amber-200/80">
+              <span className="rounded-full bg-white px-2.5 py-0.5 font-semibold text-amber-800 ring-1 ring-amber-200/80">
                 {`单笔法币上限 ¥${effectiveLimit}`}
               </span>
             </div>
@@ -215,16 +215,16 @@ export function CheckoutDialogs({
           </div>
 
           {effectiveNextHint ? (
-            <div className="rounded-xl border border-slate-200/80 bg-slate-50 px-3.5 py-2.5 text-xs leading-5 text-slate-600">
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/90 px-3.5 py-2.5 text-xs leading-5 text-slate-600">
               <span className="font-semibold text-slate-800">提额与解除说明：</span>
               {effectiveNextHint}
             </div>
           ) : null}
 
-          <div className="flex flex-col gap-2 pt-1">
+          <div className="flex flex-col gap-2.5 pt-1">
             <Button
               type="button"
-              className="w-full rounded-xl font-semibold"
+              className="h-11 w-full rounded-xl text-sm font-semibold"
               onClick={() => {
                 setAmountLimitDialogOpen(false);
                 openPublicSupport();
@@ -233,42 +233,50 @@ export function CheckoutDialogs({
               <Headphones className="mr-1.5 h-4 w-4" />
               {isNewAccountRisk ? "联系客服解除新账号风控" : "联系客服解除风控 / 申请提额"}
             </Button>
-            <div className="flex flex-wrap justify-end gap-2">
-              {availableUsdtMethod ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setPaymentMethod(availableUsdtMethod);
-                    setAmountLimitDialogOpen(false);
-                  }}
-                >
-                  切换 USDT 支付（无上限）
-                </Button>
-              ) : null}
-              {!isGuestUser ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setPaymentMethod("balance");
-                    setAmountLimitDialogOpen(false);
-                  }}
-                >
-                  使用余额支付
-                </Button>
-              ) : null}
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setAmountLimitDialogOpen(false)}
+            {(availableUsdtMethod || !isGuestUser) ? (
+              <div
+                className={
+                  availableUsdtMethod && !isGuestUser
+                    ? "grid grid-cols-1 gap-2 sm:grid-cols-2"
+                    : "grid grid-cols-1"
+                }
               >
-                返回商品页
-              </Button>
-            </div>
+                {availableUsdtMethod ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-10 w-full rounded-xl border-slate-200 bg-white text-xs font-medium text-slate-800 hover:bg-slate-50"
+                    onClick={() => {
+                      setPaymentMethod(availableUsdtMethod);
+                      setAmountLimitDialogOpen(false);
+                    }}
+                  >
+                    切换 USDT 支付（无上限）
+                  </Button>
+                ) : null}
+                {!isGuestUser ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-10 w-full rounded-xl border-slate-200 bg-white text-xs font-medium text-slate-800 hover:bg-slate-50"
+                    onClick={() => {
+                      setPaymentMethod("balance");
+                      setAmountLimitDialogOpen(false);
+                    }}
+                  >
+                    使用余额支付
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-9 w-full rounded-xl text-xs font-medium text-slate-500 hover:bg-slate-100/80 hover:text-slate-800"
+              onClick={() => setAmountLimitDialogOpen(false)}
+            >
+              返回商品页
+            </Button>
           </div>
         </DialogContent>
       </Dialog>

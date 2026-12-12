@@ -136,14 +136,16 @@ export function DashboardHeroMetricsSection({ dashboard }: { dashboard: AdminDas
       ? formatMoney(curRecharge / periodStats.rechargeCount)
       : null;
 
-  const invitedCount = periodStats?.invitedNewUsers;
-  const totalUsersCount = periodStats?.totalUsers;
+  const invitedCount = periodStats?.invitedNewUsers ?? 0;
+  const totalInvitedCount = periodStats?.totalInvitedUsers;
   const newUsersSubLine =
-    invitedCount !== null && invitedCount !== undefined && totalUsersCount !== null && totalUsersCount !== undefined
-      ? `受邀注册 ${invitedCount.toLocaleString("zh-CN")} · 累计用户 ${totalUsersCount.toLocaleString("zh-CN")}`
-      : totalUsersCount !== null && totalUsersCount !== undefined
-        ? `受邀注册 0 · 累计用户 ${totalUsersCount.toLocaleString("zh-CN")}`
-        : `${periodLabel}新增注册`;
+    totalInvitedCount !== null && totalInvitedCount !== undefined
+      ? `受邀请注册 ${invitedCount.toLocaleString("zh-CN")} · 累计邀请注册 ${totalInvitedCount.toLocaleString("zh-CN")}`
+      : `受邀请注册 ${invitedCount.toLocaleString("zh-CN")} · 累计邀请注册 0`;
+
+  const heroLoading = loading && !(dateFilter.preset === "today" && Boolean(fastSummary));
+  const curRefundAmount = periodStats?.refundAmount ?? 0;
+  const curBalanceConsumeAmount = periodStats?.balanceConsumeAmount ?? 0;
 
   return (
     <>
@@ -188,17 +190,21 @@ export function DashboardHeroMetricsSection({ dashboard }: { dashboard: AdminDas
                   <AdminMetricTrendCard
                     label={`${periodLabel}支付金额`}
                     value={periodStats ? (periodStats.payAmount === null ? "—" : formatMoney(periodStats.payAmount)) : formatNumber(todayPayMetric?.value ?? null)}
+                    subNote={`${periodLabel}退款金额 ${formatMoney(curRefundAmount)}`}
+                    subNoteTone={curRefundAmount > 0 ? "danger" : "muted"}
                     delta={buildPeriodDelta(prevLabel, formatMoney(periodStats?.prev?.payAmount ?? 0), curPay, periodStats?.prev?.payAmount)}
                     description={`客单价 ${avgOrderValue} · 成交 ${curPaidOrders ?? "—"} 笔`}
                     comparison={dateFilter.preset === "today" ? todayPayMetric?.change : `${periodLabel}累计 GMV`}
                     accent="blue"
                     href={todayPayMetric?.href ?? "/admin/orders"}
-                    loading={loading}
+                    loading={heroLoading}
                     trend={payTrend.length >= 2 ? payTrend : (todayPayMetric?.trend ?? [])}
                   />
                   <AdminMetricTrendCard
                     label={`${periodLabel}充值金额`}
                     value={periodStats ? (periodStats.rechargeAmount === null ? "—" : formatMoney(periodStats.rechargeAmount)) : formatNumber(todayRechargeMetric?.value ?? null)}
+                    subNote={`${periodLabel}充值消费金额 ${formatMoney(curBalanceConsumeAmount)}`}
+                    subNoteTone={curBalanceConsumeAmount > 0 ? "emerald" : "muted"}
                     delta={buildPeriodDelta(prevLabel, formatMoney(periodStats?.prev?.rechargeAmount ?? 0), curRecharge, periodStats?.prev?.rechargeAmount)}
                     description={
                       periodStats?.rechargeCount !== null && periodStats?.rechargeCount !== undefined
@@ -208,7 +214,7 @@ export function DashboardHeroMetricsSection({ dashboard }: { dashboard: AdminDas
                     comparison={dateFilter.preset === "today" ? todayRechargeMetric?.change : `${periodLabel}累计充值`}
                     accent="emerald"
                     href={todayRechargeMetric?.href ?? "/admin/recharges"}
-                    loading={loading}
+                    loading={heroLoading}
                     trend={rechargeTrend.length >= 2 ? rechargeTrend : (todayRechargeMetric?.trend ?? [])}
                   />
                   <AdminMetricTrendCard
@@ -223,7 +229,7 @@ export function DashboardHeroMetricsSection({ dashboard }: { dashboard: AdminDas
                     comparison={dateFilter.preset === "today" ? todayOrderMetric?.change : `${periodLabel}下单笔数`}
                     accent="orange"
                     href={todayOrderMetric?.href ?? "/admin/orders"}
-                    loading={loading}
+                    loading={heroLoading}
                     trend={orderTrend.length >= 2 ? orderTrend : (todayOrderMetric?.trend ?? [])}
                   />
                   <AdminMetricTrendCard
@@ -238,7 +244,7 @@ export function DashboardHeroMetricsSection({ dashboard }: { dashboard: AdminDas
                     }
                     accent="emerald"
                     href="/admin/orders?paymentStatus=paid"
-                    loading={loading}
+                    loading={heroLoading}
                     trend={paidOrderTrend}
                   />
                   <AdminMetricTrendCard
@@ -253,7 +259,7 @@ export function DashboardHeroMetricsSection({ dashboard }: { dashboard: AdminDas
                     comparison={`${periodLabel}成交买家数`}
                     accent="amber"
                     href="/admin/users"
-                    loading={loading}
+                    loading={heroLoading}
                     trend={[]}
                   />
                   <Link
@@ -300,7 +306,7 @@ export function DashboardHeroMetricsSection({ dashboard }: { dashboard: AdminDas
                     comparison={dateFilter.preset === "today" ? todaySuccessRateMetric?.change : `${periodLabel}支付转化`}
                     accent="emerald"
                     href={todaySuccessRateMetric?.href ?? "/admin/payments"}
-                    loading={loading}
+                    loading={heroLoading}
                     trend={successRateTrend.filter((v) => v !== null).length >= 2 ? successRateTrend : (todaySuccessRateMetric?.trend ?? [])}
                   />
                   <AdminMetricTrendCard
@@ -311,7 +317,7 @@ export function DashboardHeroMetricsSection({ dashboard }: { dashboard: AdminDas
                     comparison={dateFilter.preset === "today" ? todayUvMetric?.change : `${periodLabel}独立访客`}
                     accent="sky"
                     href={todayUvMetric?.href}
-                    loading={loading}
+                    loading={heroLoading}
                     trend={uvTrend.length >= 2 ? uvTrend : (todayUvMetric?.trend ?? [])}
                   />
                   <AdminMetricTrendCard
@@ -322,7 +328,7 @@ export function DashboardHeroMetricsSection({ dashboard }: { dashboard: AdminDas
                     comparison={dateFilter.preset === "today" ? todayPvMetric?.change : `${periodLabel}页面浏览`}
                     accent="blue"
                     href={todayPvMetric?.href}
-                    loading={loading}
+                    loading={heroLoading}
                     trend={pvTrend.length >= 2 ? pvTrend : (todayPvMetric?.trend ?? [])}
                   />
                   <AdminMetricTrendCard
@@ -333,7 +339,7 @@ export function DashboardHeroMetricsSection({ dashboard }: { dashboard: AdminDas
                     comparison={dateFilter.preset === "today" ? todayNewUserMetric?.change : `${periodLabel}新增账号`}
                     accent="violet"
                     href={todayNewUserMetric?.href ?? "/admin/users"}
-                    loading={loading}
+                    loading={heroLoading}
                     trend={newUserTrend.length >= 2 ? newUserTrend : (todayNewUserMetric?.trend ?? [])}
                   />
                   <AdminMetricTrendCard
@@ -356,7 +362,7 @@ export function DashboardHeroMetricsSection({ dashboard }: { dashboard: AdminDas
                     comparison={`${periodLabel}访客成交转化`}
                     accent="orange"
                     href="/admin/orders"
-                    loading={loading}
+                    loading={heroLoading}
                     trend={[]}
                   />
                 </div>

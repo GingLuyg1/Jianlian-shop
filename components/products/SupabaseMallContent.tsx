@@ -2136,7 +2136,7 @@ function ProductPanel({
                       disabled={false}
                       selected={selectedProductId === product.id}
                       isMobile={isMobile}
-                      priority={index < 8}
+                      priority
                       onSelect={() => {
                         setSelectedProductId(product.id);
                         centerItem(product.id);
@@ -2268,7 +2268,8 @@ function CatalogProductIcon({ product, category, isMobile, priority = false }: {
         alt={product.name}
         width={pxSize}
         height={pxSize}
-        loading={priority ? "eager" : "lazy"}
+        loading="eager"
+        fetchPriority={priority ? "high" : "auto"}
         decoding="async"
         className="h-full w-full scale-[1.04] object-cover"
         onError={() => setFailed(values => [...values, source])}

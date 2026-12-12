@@ -211,7 +211,7 @@ export default function AccountOrderDetailPage() {
                     {(order.order_items ?? []).length ? (
                       order.order_items!.map((item) => (
                         <div key={item.id} className="rounded-xl border border-orange-100 bg-orange-50/30 p-4">
-                          <div className="grid items-center gap-3 text-sm md:grid-cols-[minmax(0,1fr)_120px_80px]">
+                          <div className="flex flex-col gap-2 text-sm md:grid md:grid-cols-[minmax(0,1fr)_120px_80px] md:items-center md:gap-3">
                             <div className="min-w-0">
                               <div className="truncate font-semibold text-slate-900" title={item.product_name}>{item.product_name}</div>
                               {item.sku_title ? <div className="mt-1 text-sm text-muted-foreground">SKU：{item.sku_title}</div> : null}
@@ -219,9 +219,11 @@ export default function AccountOrderDetailPage() {
                                 <div className="mt-1 text-xs text-muted-foreground">商品快照已保存</div>
                               ) : null}
                             </div>
-                            <div className="text-center font-semibold text-orange-600">{formatMoney(item.unit_price, order.currency)}</div>
-                            <div className="text-center text-sm text-muted-foreground">
-                              × {item.quantity}
+                            <div className="flex items-center justify-between border-t border-orange-100/70 pt-2 md:contents md:border-0 md:pt-0">
+                              <div className="font-semibold text-orange-600 md:text-center">{formatMoney(item.unit_price, order.currency)}</div>
+                              <div className="text-sm text-muted-foreground md:text-center">
+                                × {item.quantity}
+                              </div>
                             </div>
                           </div>
                         </div>

@@ -76,6 +76,7 @@ export async function GET(request: Request) {
         orderItemsRes,
         recentRechargesRes,
         referralsRes,
+        refundRequestsRes,
       ] = await Promise.all([
     selectAllPaginated<Record<string, unknown>>(
       (from, to) =>
@@ -187,6 +188,17 @@ export async function GET(request: Request) {
           .range(from, to) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: { message?: string } | null }>,
       { pageSize: POSTGREST_PAGE_SIZE, maxRows: MAX_SERIES_ROWS }
     ),
+    selectAllPaginated<Record<string, unknown>>(
+      (from, to) =>
+        service
+          .from("refund_requests")
+          .select("id,order_id,requested_amount,approved_amount,status,completed_at,created_at")
+          .in("status", ["refunded", "completed"])
+          .gte("created_at", queryStartIso)
+          .order("created_at", { ascending: false })
+          .range(from, to) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: { message?: string } | null }>,
+      { pageSize: POSTGREST_PAGE_SIZE, maxRows: MAX_SERIES_ROWS }
+    ),
   ]);
 
   const truncated = Boolean(
@@ -222,6 +234,10 @@ export async function GET(request: Request) {
         referrals: {
           data: referralsRes.error ? null : referralsRes.rows,
           error: referralsRes.error ?? null,
+        },
+        refundRequests: {
+          data: refundRequestsRes.error ? null : refundRequestsRes.rows,
+          error: refundRequestsRes.error ?? null,
         },
         truncated,
       };

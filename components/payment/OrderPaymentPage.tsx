@@ -364,7 +364,7 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
               <div className="space-y-5">
                 <div
                   className={cn(
-                    "flex items-start justify-between gap-3 rounded-2xl border p-4 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0",
+                    "space-y-2.5 rounded-2xl border p-4 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0",
                     isDeliveryFailed
                       ? "border-amber-200/80 bg-amber-50/75"
                       : isManualDeliveryOrder
@@ -372,32 +372,32 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                         : "border-emerald-200/80 bg-gradient-to-r from-emerald-50/85 via-white/70 to-white/60"
                   )}
                 >
-                  <div className="flex items-start gap-3">
-                    <div
-                      className={cn(
-                        "flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white shadow-xs",
-                        isDeliveryFailed
-                          ? "bg-gradient-to-br from-amber-500 to-orange-500"
-                          : isManualDeliveryOrder
-                            ? "bg-gradient-to-br from-orange-500 to-amber-500"
-                            : "bg-gradient-to-br from-emerald-500 to-teal-600"
-                      )}
-                    >
-                      {isDeliveryFailed ? (
-                        <AlertTriangle className="h-5 w-5" />
-                      ) : isManualDeliveryOrder ? (
-                        <Headphones className="h-5 w-5" />
-                      ) : isShippingDeliveryOrder ? (
-                        <Truck className="h-5 w-5" />
-                      ) : isDeliveredOrder ? (
-                        <PackageCheck className="h-5 w-5" />
-                      ) : (
-                        <CheckCircle2 className="h-5 w-5" />
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h1 className="text-lg font-extrabold tracking-tight text-slate-900 sm:text-xl">
+                  <div className="flex items-center justify-between gap-2.5">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div
+                        className={cn(
+                          "flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-white shadow-xs sm:h-11 sm:w-11",
+                          isDeliveryFailed
+                            ? "bg-gradient-to-br from-amber-500 to-orange-500"
+                            : isManualDeliveryOrder
+                              ? "bg-gradient-to-br from-orange-500 to-amber-500"
+                              : "bg-gradient-to-br from-emerald-500 to-teal-600"
+                        )}
+                      >
+                        {isDeliveryFailed ? (
+                          <AlertTriangle className="h-5 w-5" />
+                        ) : isManualDeliveryOrder ? (
+                          <Headphones className="h-5 w-5" />
+                        ) : isShippingDeliveryOrder ? (
+                          <Truck className="h-5 w-5" />
+                        ) : isDeliveredOrder ? (
+                          <PackageCheck className="h-5 w-5" />
+                        ) : (
+                          <CheckCircle2 className="h-5 w-5" />
+                        )}
+                      </div>
+                      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                        <h1 className="text-base font-extrabold leading-snug tracking-tight text-slate-900 sm:text-xl">
                           {isDeliveryFailed
                             ? "支付成功 · 自动发货暂未完成"
                             : isDeliveredOrder
@@ -408,34 +408,34 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                                   ? "支付成功 · 请联系客服交付"
                                   : "支付成功 · 正在为您交付"}
                         </h1>
-                        <span className="inline-flex items-center rounded-full bg-emerald-100/90 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                        <span className="inline-flex items-center rounded-full bg-emerald-100/90 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
                           {paymentMethodLabel}
                         </span>
                       </div>
-                      <p className="mt-1 text-xs leading-5 text-slate-600">
-                        {isDeliveryFailed
-                          ? "款项已安全入账，但上游通道当前暂时缺货或繁忙未能自动出号。请联系在线客服优先补发，或申请全额退回站内余额。"
-                          : isDeliveredOrder
-                            ? "交付内容已在下方就绪，请点击显示或一键复制并妥善保存。"
-                            : isShippingDeliveryOrder
-                              ? "您的实物订单已确认收款，我们将尽快安排物流发出。"
-                              : isManualDeliveryOrder
-                                ? "已确认收款，请复制下方含订单号的对接话术并联系在线客服优先安排处理。"
-                                : "系统已确认收款，正在自动提取并校验交付内容，通常几秒内自动显示，无需手动刷新。"}
-                      </p>
                     </div>
+                    <Badge
+                      variant="outline"
+                      className={cn(
+                        "shrink-0 whitespace-nowrap text-xs font-bold",
+                        isDeliveryFailed || isManualDeliveryOrder
+                          ? "border-amber-200 bg-amber-50 text-amber-800"
+                          : ORDER_STATUS_STYLES[orderStatus]
+                      )}
+                    >
+                      {isDeliveryFailed ? "待客服补发" : isManualDeliveryOrder ? "待客服交付" : getOrderStatusLabel(order.status)}
+                    </Badge>
                   </div>
-                  <Badge
-                    variant="outline"
-                    className={cn(
-                      "shrink-0 text-xs font-bold",
-                      isDeliveryFailed || isManualDeliveryOrder
-                        ? "border-amber-200 bg-amber-50 text-amber-800"
-                        : ORDER_STATUS_STYLES[orderStatus]
-                    )}
-                  >
-                    {isDeliveryFailed ? "待客服补发" : isManualDeliveryOrder ? "待客服交付" : getOrderStatusLabel(order.status)}
-                  </Badge>
+                  <p className="text-xs leading-5 text-slate-600 sm:text-[13px]">
+                    {isDeliveryFailed
+                      ? "款项已安全入账，但上游通道当前暂时缺货或繁忙未能自动出号。请联系在线客服优先补发，或申请全额退回站内余额。"
+                      : isDeliveredOrder
+                        ? "交付内容已在下方就绪，请点击显示或一键复制并妥善保存。"
+                        : isShippingDeliveryOrder
+                          ? "您的实物订单已确认收款，我们将尽快安排物流发出。"
+                          : isManualDeliveryOrder
+                            ? "已确认收款，请复制下方含订单号的对接话术并联系在线客服优先安排处理。"
+                            : "系统已确认收款，正在自动提取并校验交付内容，通常几秒内自动显示，无需手动刷新。"}
+                  </p>
                 </div>
 
                 {/* 移动端方案 B 第 1 步标签 */}

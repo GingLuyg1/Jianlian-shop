@@ -34,6 +34,21 @@ type DeliveryRow = {
   delivery_note: string | null;
 };
 
+function sanitizeCustomerDeliveryText(value: string | null | undefined): string | null {
+  if (typeof value !== "string") return null;
+  const cleanedLines = value
+    .split(/\r?\n/)
+    .filter((line) => !/^\s*兑换链接\s*[:：]\s*https?:\/\/(?:www\.)?bitrefill\.com/i.test(line))
+    .map((line) =>
+      line
+        .replace(/https?:\/\/(?:www\.)?bitrefill\.com\/\S*/gi, "")
+        .replace(/\bbitrefill\b/gi, "")
+        .trimEnd()
+    )
+    .filter((line) => line.trim().length > 0);
+  return cleanedLines.length > 0 ? cleanedLines.join("\n") : null;
+}
+
 function json(body: unknown, init?: ResponseInit) {
   const response = NextResponse.json(body, init);
   response.headers.set("Cache-Control", "no-store, max-age=0");
@@ -258,9 +273,9 @@ export async function GET(request: Request, context: RouteContext) {
         delivery_type: row.delivery_type ?? "—",
         delivered_at: row.delivered_at,
         viewed_at: row.viewed_at,
-        masked_content: row.masked_content ?? "—",
-        content: row.content ?? null,
-        delivery_note: row.delivery_note ?? null,
+        masked_content: sanitizeCustomerDeliveryText(row.masked_content) ?? "—",
+        content: sanitizeCustomerDeliveryText(row.content),
+        delivery_note: sanitizeCustomerDeliveryText(row.delivery_note),
       })),
     });
   } catch (error) {

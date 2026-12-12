@@ -770,9 +770,9 @@ export default function AccountRechargeContent() {
               {rechargeRiskDialog?.nextTierHint ?? paymentLimitProfile?.nextTierHint}
             </div>
           ) : null}
-          <div className="flex flex-col gap-2 pt-1">
+          <div className="flex flex-col gap-2.5 pt-1">
             <Button
-              className="w-full rounded-xl font-semibold"
+              className="h-11 w-full rounded-xl text-sm font-semibold"
               onClick={() => {
                 setAmountLimitDialogOpen(false);
                 openPublicSupport();
@@ -783,37 +783,53 @@ export default function AccountRechargeContent() {
                 ? "联系客服解除新账号风控"
                 : "联系客服解除风控 / 提额"}
             </Button>
-            <div className="flex flex-wrap justify-end gap-2">
-              {paymentChannels.some((ch) => (ch.code === "usdt_bep20" || ch.code === "usdt_trc20") && ch.enabled) ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    const usdtChannel = paymentChannels.find(
-                      (ch) => (ch.code === "usdt_bep20" || ch.code === "usdt_trc20") && ch.enabled
-                    );
-                    if (usdtChannel) selectChannel(usdtChannel.code);
-                    setAmountLimitDialogOpen(false);
-                  }}
-                >
-                  切换 USDT（无上限）
-                </Button>
-              ) : null}
-              {rechargeRiskDialog?.kind !== "fiat_blocked" && rechargeRiskDialog?.kind !== "risk_blocked" ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setAmountText(isFiatOnlineChannel ? maxPrincipalForCap : String(maximumAmount ?? effectiveSingleLimitCny));
-                    clientRequestIdRef.current = null;
-                    setAmountLimitDialogOpen(false);
-                  }}
-                >
-                  {`改为上限 ¥${effectiveSingleLimitCny}`}
-                </Button>
-              ) : null}
-              <Button variant="ghost" size="sm" onClick={() => setAmountLimitDialogOpen(false)}>取消</Button>
-            </div>
+            {(() => {
+              const hasUsdt = paymentChannels.some(
+                (ch) => (ch.code === "usdt_bep20" || ch.code === "usdt_trc20") && ch.enabled
+              );
+              const canAdjustCap =
+                rechargeRiskDialog?.kind !== "fiat_blocked" && rechargeRiskDialog?.kind !== "risk_blocked";
+              if (!hasUsdt && !canAdjustCap) return null;
+              return (
+                <div className={hasUsdt && canAdjustCap ? "grid grid-cols-1 gap-2 sm:grid-cols-2" : "grid grid-cols-1"}>
+                  {hasUsdt ? (
+                    <Button
+                      variant="outline"
+                      className="h-10 w-full rounded-xl border-slate-200 bg-white text-xs font-medium text-slate-800 hover:bg-slate-50"
+                      onClick={() => {
+                        const usdtChannel = paymentChannels.find(
+                          (ch) => (ch.code === "usdt_bep20" || ch.code === "usdt_trc20") && ch.enabled
+                        );
+                        if (usdtChannel) selectChannel(usdtChannel.code);
+                        setAmountLimitDialogOpen(false);
+                      }}
+                    >
+                      切换 USDT（无上限）
+                    </Button>
+                  ) : null}
+                  {canAdjustCap ? (
+                    <Button
+                      variant="outline"
+                      className="h-10 w-full rounded-xl border-slate-200 bg-white text-xs font-medium text-slate-800 hover:bg-slate-50"
+                      onClick={() => {
+                        setAmountText(isFiatOnlineChannel ? maxPrincipalForCap : String(maximumAmount ?? effectiveSingleLimitCny));
+                        clientRequestIdRef.current = null;
+                        setAmountLimitDialogOpen(false);
+                      }}
+                    >
+                      {`改为上限 ¥${effectiveSingleLimitCny}`}
+                    </Button>
+                  ) : null}
+                </div>
+              );
+            })()}
+            <Button
+              variant="ghost"
+              className="h-9 w-full rounded-xl text-xs font-medium text-slate-500 hover:bg-slate-100/80 hover:text-slate-800"
+              onClick={() => setAmountLimitDialogOpen(false)}
+            >
+              取消
+            </Button>
           </div>
         </DialogContent>
       </Dialog>

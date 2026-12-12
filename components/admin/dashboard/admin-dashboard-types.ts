@@ -110,6 +110,16 @@ export type SystemStatus = {
   href?: string;
 };
 
+export type DashboardRefundRequest = {
+  id: string;
+  order_id: string | null;
+  requested_amount: number | string | null;
+  approved_amount: number | string | null;
+  status: string | null;
+  completed_at: string | null;
+  created_at: string | null;
+};
+
 export type DashboardData = {
   trendMetrics: TrendMetricCard[];
   statusMetrics: MetricCard[];
@@ -134,6 +144,7 @@ export type DashboardData = {
     visits: Array<{ visit_date: string; visitor_key?: string | null; page_path?: string | null }> | null;
     users: Array<{ id: string; role?: string | null; created_at?: string | null }> | null;
     referrals?: Array<{ referred_user_id: string; created_at?: string | null }> | null;
+    refundRequests?: DashboardRefundRequest[] | null;
     sessions: Array<Record<string, unknown>> | null;
     channelConfigs: ReturnType<typeof normalizeDashboardPaymentChannel>[] | null;
     sessionsFailed: boolean;
@@ -175,19 +186,19 @@ export function formatDateKey(date: Date) {
   return date.toISOString().slice(0, 10);
 }
 
+const BUSINESS_DATE_FORMATTER = new Intl.DateTimeFormat("en-CA", {
+  timeZone: BUSINESS_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
 export function formatBusinessDateKey(value: Date | string) {
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: BUSINESS_TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(date);
-  const year = parts.find((part) => part.type === "year")?.value;
-  const month = parts.find((part) => part.type === "month")?.value;
-  const day = parts.find((part) => part.type === "day")?.value;
-  return year && month && day ? `${year}-${month}-${day}` : formatDateKey(date);
+  const formatted = BUSINESS_DATE_FORMATTER.format(date);
+  return /^\d{4}-\d{2}-\d{2}$/.test(formatted) ? formatted : formatDateKey(date);
 }
 
 export function formatMoney(value: number | null | undefined) {
@@ -344,8 +355,10 @@ export type DashboardFastSummary = {
   today: {
     payAmount: number;
     yesterdayPayAmount: number;
+    refundAmount?: number;
     rechargeAmount: number;
     yesterdayRechargeAmount: number;
+    balanceConsumeAmount?: number;
     orderCount: number;
     yesterdayOrderCount: number;
     paidOrderCount: number;
@@ -358,6 +371,7 @@ export type DashboardFastSummary = {
     newUsers: number;
     yesterdayNewUsers: number;
     invitedNewUsers?: number;
+    totalInvitedUsers?: number;
     totalUsers?: number;
   };
   todos: {

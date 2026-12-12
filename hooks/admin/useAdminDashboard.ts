@@ -209,7 +209,9 @@ export function useAdminDashboard() {
       const visitorConversionRate = visitorConversionNum !== null ? `${visitorConversionNum.toFixed(1)}%` : "—";
       return {
         payAmount: t.payAmount,
+        refundAmount: typeof t.refundAmount === "number" ? t.refundAmount : 0,
         rechargeAmount: t.rechargeAmount,
+        balanceConsumeAmount: typeof t.balanceConsumeAmount === "number" ? t.balanceConsumeAmount : 0,
         rechargeCount: null as number | null,
         orderCount: t.orderCount,
         paidOrderCount: t.paidOrderCount,
@@ -222,6 +224,7 @@ export function useAdminDashboard() {
         pv: t.pv,
         newUsers: t.newUsers,
         invitedNewUsers: t.invitedNewUsers ?? null,
+        totalInvitedUsers: t.totalInvitedUsers ?? null,
         totalUsers: t.totalUsers ?? null,
         prev: {
           payAmount: t.yesterdayPayAmount as number | null,
@@ -245,6 +248,36 @@ export function useAdminDashboard() {
 
     const paidOrderRows = orders?.filter((order) => isEffectivePaidOrder(order)) ?? null;
     const payAmount = paidOrderRows?.reduce((sum, order) => sum + getEffectiveOrderNetAmount(order), 0) ?? null;
+    const balanceConsumeAmount = paidOrderRows
+      ? paidOrderRows
+          .filter((order) => String(order.payment_method ?? "").trim().toLowerCase() === "balance")
+          .reduce((sum, order) => sum + getEffectiveOrderNetAmount(order), 0)
+      : null;
+
+    // 周期内退款金额：优先合并已完成 refund_requests（按 completed_at/created_at），再补齐 orders.refunded_amount（防重）
+    const refundedOrderIdsInRange = new Set<string>();
+    let refundAmount = 0;
+    const periodRefundReqs = data.rawSeries.refundRequests?.filter((req) =>
+      inDateFilterRange(req.completed_at ?? req.created_at)
+    ) ?? [];
+    for (const req of periodRefundReqs) {
+      const amt = safeNumber(req.approved_amount ?? req.requested_amount);
+      if (amt > 0) {
+        refundAmount += amt;
+        if (req.order_id) refundedOrderIdsInRange.add(req.order_id);
+      }
+    }
+    const allOrdersForRefund = data.rawSeries.orders ?? [];
+    for (const order of allOrdersForRefund) {
+      const amt = safeNumber(order.refunded_amount);
+      if (amt <= 0) continue;
+      if (order.id && refundedOrderIdsInRange.has(order.id)) continue;
+      if (inDateFilterRange(order.updated_at ?? order.created_at)) {
+        refundAmount += amt;
+      }
+    }
+    refundAmount = Number(refundAmount.toFixed(2));
+
     const paidOrders = paidOrderRows ? paidOrderRows.length : null;
     const payingUsers = paidOrderRows
       ? new Set(paidOrderRows.map((o) => o.customer_email).filter(Boolean)).size
@@ -259,6 +292,7 @@ export function useAdminDashboard() {
     const pv = visits ? visits.length : null;
     const newUsers = users ? users.length : null;
     const invitedNewUsers = referrals ? referrals.length : null;
+    const totalInvitedUsers = data.rawSeries.referrals ? data.rawSeries.referrals.length : null;
     const totalUsers = data.rawSeries.users ? data.rawSeries.users.length : null;
     const visitorConversionNum = uv !== null && uv > 0 && payingUsers !== null ? (payingUsers / uv) * 100 : null;
     const visitorConversionRate = visitorConversionNum !== null ? `${visitorConversionNum.toFixed(1)}%` : "—";
@@ -293,7 +327,9 @@ export function useAdminDashboard() {
 
     return {
       payAmount,
+      refundAmount,
       rechargeAmount,
+      balanceConsumeAmount,
       rechargeCount,
       orderCount,
       paidOrderCount: paidOrders,
@@ -306,6 +342,7 @@ export function useAdminDashboard() {
       pv,
       newUsers,
       invitedNewUsers,
+      totalInvitedUsers,
       totalUsers,
       prev: {
         payAmount: prevPayAmount,

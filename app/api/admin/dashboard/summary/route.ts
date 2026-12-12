@@ -49,8 +49,10 @@ type DashboardFastSummaryPayload = {
   today: {
     payAmount: number;
     yesterdayPayAmount: number;
+    refundAmount: number;
     rechargeAmount: number;
     yesterdayRechargeAmount: number;
+    balanceConsumeAmount: number;
     orderCount: number;
     yesterdayOrderCount: number;
     paidOrderCount: number;
@@ -63,6 +65,7 @@ type DashboardFastSummaryPayload = {
     newUsers: number;
     yesterdayNewUsers: number;
     invitedNewUsers: number;
+    totalInvitedUsers: number;
     totalUsers: number;
   };
   todos: {
@@ -130,7 +133,7 @@ export async function GET(request: Request) {
   }
 
   const service = getSupabaseServiceRoleClient() ?? admin.supabase;
-  await expireOverduePaymentsAndRecharges(getSupabaseServiceRoleClient()).catch(() => null);
+  void expireOverduePaymentsAndRecharges(getSupabaseServiceRoleClient()).catch(() => null);
   const todayIso = shanghaiDayStartIso(0);
   const yesterdayIso = shanghaiDayStartIso(-1);
   const tomorrowIso = shanghaiDayStartIso(1);
@@ -153,12 +156,14 @@ export async function GET(request: Request) {
     ticketCounts,
     totalUsersCountRes,
     todayReferralsCountRes,
+    totalReferralsCountRes,
+    recentRefundRequestsRes,
   ] = await Promise.all([
     selectAllPaginated<Record<string, unknown>>(
       (from, to) =>
         service
           .from("orders")
-          .select("id,customer_email,total_amount,refunded_amount,status,payment_status,created_at,paid_at")
+          .select("id,customer_email,total_amount,refunded_amount,status,payment_status,payment_method,created_at,paid_at,updated_at")
           .gte("created_at", yesterdayIso)
           .lt("created_at", tomorrowIso)
           .order("created_at", { ascending: false })
@@ -284,6 +289,20 @@ export async function GET(request: Request) {
       .select("id", { count: "exact", head: true })
       .gte("created_at", todayIso)
       .lt("created_at", tomorrowIso),
+    service
+      .from("referrals")
+      .select("id", { count: "exact", head: true }),
+    selectAllPaginated<Record<string, unknown>>(
+      (from, to) =>
+        service
+          .from("refund_requests")
+          .select("id,order_id,requested_amount,approved_amount,status,completed_at,created_at")
+          .in("status", ["refunded", "completed"])
+          .gte("created_at", thirtyDaysAgoIso)
+          .order("created_at", { ascending: false })
+          .range(from, to) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: { message?: string } | null }>,
+      { pageSize: POSTGREST_PAGE_SIZE, maxRows: 5000 }
+    ),
   ]);
 
   const todayMs = Date.parse(todayIso);
@@ -291,11 +310,26 @@ export async function GET(request: Request) {
 
   let payAmount = 0;
   let yesterdayPayAmount = 0;
+  let balanceConsumeAmount = 0;
+  let refundAmount = 0;
+  const refundedOrderIdsFromRequests = new Set<string>();
   let orderCount = 0;
   let yesterdayOrderCount = 0;
   let paidOrderCount = 0;
   let yesterdayPaidOrderCount = 0;
   const todayBuyers = new Set<string>();
+
+  for (const row of recentRefundRequestsRes.rows) {
+    const completedMs = Date.parse(String(row.completed_at ?? row.created_at ?? ""));
+    if (!Number.isFinite(completedMs) || completedMs < todayMs) continue;
+    const amt = safeNum(row.approved_amount ?? row.requested_amount);
+    if (amt > 0) {
+      refundAmount += amt;
+      if (typeof row.order_id === "string" && row.order_id) {
+        refundedOrderIdsFromRequests.add(row.order_id);
+      }
+    }
+  }
 
   for (const row of recentOrdersRes.rows) {
     const createdMs = Date.parse(String(row.created_at ?? ""));
@@ -303,6 +337,15 @@ export async function GET(request: Request) {
     const isYesterday = Number.isFinite(createdMs) && createdMs >= yesterdayMs && createdMs < todayMs;
     if (isToday) orderCount += 1;
     else if (isYesterday) yesterdayOrderCount += 1;
+
+    const refundedAmt = safeNum(row.refunded_amount);
+    if (refundedAmt > 0) {
+      const refundTs = Date.parse(String(row.updated_at ?? row.created_at ?? ""));
+      const orderId = typeof row.id === "string" ? row.id : "";
+      if (Number.isFinite(refundTs) && refundTs >= todayMs && (!orderId || !refundedOrderIdsFromRequests.has(orderId))) {
+        refundAmount += refundedAmt;
+      }
+    }
 
     const orderRevenueRow = {
       status: typeof row.status === "string" ? row.status : null,
@@ -315,6 +358,9 @@ export async function GET(request: Request) {
       if (isToday) {
         paidOrderCount += 1;
         payAmount += netAmount;
+        if (String(row.payment_method ?? "").trim().toLowerCase() === "balance") {
+          balanceConsumeAmount += netAmount;
+        }
         if (typeof row.customer_email === "string" && row.customer_email) {
           todayBuyers.add(row.customer_email);
         }
@@ -421,8 +467,10 @@ export async function GET(request: Request) {
     today: {
       payAmount,
       yesterdayPayAmount,
+      refundAmount: Number(refundAmount.toFixed(2)),
       rechargeAmount,
       yesterdayRechargeAmount,
+      balanceConsumeAmount: Number(balanceConsumeAmount.toFixed(2)),
       orderCount,
       yesterdayOrderCount,
       paidOrderCount,
@@ -435,6 +483,7 @@ export async function GET(request: Request) {
       newUsers,
       yesterdayNewUsers,
       invitedNewUsers: todayReferralsCountRes.error ? 0 : (todayReferralsCountRes.count ?? 0),
+      totalInvitedUsers: totalReferralsCountRes.error ? 0 : (totalReferralsCountRes.count ?? 0),
       totalUsers: totalUsersCountRes.error ? 0 : (totalUsersCountRes.count ?? 0),
     },
     todos: {

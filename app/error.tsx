@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle } from "lucide-react";
+import { humanizeErrorMessage } from "@/lib/errors/humanize-error.mjs";
 
 const CHUNK_RELOAD_GUARD_KEY = "jianlian_chunk_reload_ts";
 
@@ -68,7 +69,9 @@ export default function ErrorBoundary({ error, reset }: { error: Error & { diges
       <div className="w-full max-w-md rounded-xl border border-red-100 bg-white p-6 text-center shadow-sm">
         <AlertTriangle className="mx-auto h-8 w-8 text-red-500" />
         <h2 className="mt-3 text-lg font-semibold text-slate-950">当前模块加载失败</h2>
-        <p className="mt-2 text-sm text-slate-500">请重试当前操作。已填写内容会尽可能保留。</p>
+        <p className="mt-2 text-sm text-slate-500">
+          {humanizeErrorMessage(error, "页面加载遇到临时异常，请重试当前操作，已填写内容会尽可能保留。")}
+        </p>
         {error.digest ? <p className="mt-2 text-xs text-slate-400">参考编号：{error.digest.slice(0, 12)}</p> : null}
         <div className="mt-5 flex items-center justify-center gap-3">
           <button type="button" onClick={handleReload} className="h-10 rounded-lg bg-orange-600 px-4 text-sm font-medium text-white hover:bg-orange-700">重新加载</button>

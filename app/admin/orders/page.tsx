@@ -13,8 +13,12 @@ import AdminEmptyState from "@/components/admin/AdminEmptyState";
 import AdminErrorState from "@/components/admin/AdminErrorState";
 import AdminPageShell from "@/components/admin/AdminPageShell";
 import AdminTableSkeleton from "@/components/admin/AdminTableSkeleton";
-import { GlassOpsHintBanner } from "@/components/admin/glass";
 import OrderFulfillmentPanel from "@/components/admin/orders/OrderFulfillmentPanel";
+import {
+  deriveCombinedStatusFilterValue,
+  getCombinedOrderStatusBadge,
+  mapCombinedStatusFilterToParams,
+} from "@/lib/orders/combined-order-status.mjs";
 import { AdminConfirmDialog } from "@/components/admin/v2/AdminConfirmDialog";
 import { AdminDetailDrawer } from "@/components/admin/v2/AdminDetail";
 import {
@@ -275,11 +279,6 @@ export default function AdminOrdersPage() {
       )}
     >
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <GlassOpsHintBanner
-        title="订单处理指引"
-        hint="排查掉单、重发或售后退款建议直接进入查单工作台一屏查看支付/回调/对账；关闭未支付前请先确认渠道无付款。"
-        lookupHref="/admin/lookup"
-      />
       <AdminListSurface className={cn(glass.liquidTableShell, "rounded-2xl")}>
         <div className={cn(glass.liquidFilterDock, "flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/70 px-4 py-2.5")}>
           <div className={cn(glass.liquidPillGroup, "flex flex-wrap items-center gap-1 rounded-xl p-1")}>
@@ -317,9 +316,9 @@ export default function AdminOrdersPage() {
           ) : null}
         </div>
         <AdminFilterBar
-          className="sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-[minmax(240px,1fr)_170px_170px_170px_180px_180px_auto]"
+          className="sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[minmax(180px,1fr)_136px_124px_124px_132px_auto]"
           primary={<>
-            <label className="relative sm:col-span-2 lg:col-span-2 2xl:col-span-1">
+            <label className="relative sm:col-span-2 lg:col-span-1">
               <span className="sr-only">搜索订单</span>
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <Input
@@ -345,34 +344,27 @@ export default function AdminOrdersPage() {
                 </button>
               ) : null}
             </label>
-            <NativeSelect value={attention} onChange={(value) => { setAttention(value as typeof initialAttention); setPage(1); }} label="运营待办">
-              <option value={ALL_VALUE}>全部运营待办</option>
-              <option value="pending_orders">待处理订单</option>
-              <option value="manual_delivery">待人工交付</option>
-              <option value="auto_delivery_failed">自动发货失败</option>
-              <option value="inventory_shortage">库存不足订单</option>
-            </NativeSelect>
-            <NativeSelect value={status} onChange={(value) => { setStatus(value); setPage(1); }} label="订单状态">
-              <option value={ALL_VALUE}>全部订单状态</option>
+            <NativeSelect
+              value={deriveCombinedStatusFilterValue(status, paymentStatus)}
+              onChange={(value) => {
+                const mapped = mapCombinedStatusFilterToParams(value);
+                setStatus(mapped.status);
+                setPaymentStatus(mapped.paymentStatus);
+                setPage(1);
+              }}
+              label="订单状态"
+            >
+              <option value="all">全部状态</option>
               <option value="pending_payment">待支付</option>
-              <option value="paid">已支付</option>
-              <option value="processing">处理中</option>
+              <option value="paid_pending">已支付</option>
               <option value="completed">已完成</option>
-              <option value="cancelled">已取消</option>
               <option value="expired">已过期</option>
+              <option value="cancelled">已取消</option>
               <option value="refunded">已退款</option>
-              <option value="failed">失败</option>
+              <option value="payment_failed">支付失败</option>
             </NativeSelect>
           </>}
           advanced={<>
-            <NativeSelect value={paymentStatus} onChange={(value) => { setPaymentStatus(value); setPage(1); }} label="支付状态">
-              <option value={ALL_VALUE}>全部支付状态</option>
-              <option value="unpaid">未支付</option>
-              <option value="paid">已支付</option>
-              <option value="pending">处理中</option>
-              <option value="refunded">已退款</option>
-              <option value="failed">失败</option>
-            </NativeSelect>
             <NativeSelect value={deliveryType} onChange={(value) => { setDeliveryType(value); setPage(1); }} label="交付方式">
               <option value={ALL_VALUE}>全部交付方式</option>
               <option value="automatic">自动发货</option>
@@ -382,9 +374,9 @@ export default function AdminOrdersPage() {
               <option value="manual">人工处理</option>
             </NativeSelect>
             <NativeSelect value={hasAddonsFilter} onChange={(value) => { setHasAddonsFilter(value); setPage(1); }} label="增值服务">
-              <option value={ALL_VALUE}>全部订单（含/不含增值）</option>
-              <option value="true">仅看含增值服务</option>
-              <option value="false">仅看标准订单</option>
+              <option value={ALL_VALUE}>全部增值状态</option>
+              <option value="true">含增值服务</option>
+              <option value="false">不含增值服务</option>
             </NativeSelect>
             <NativeSelect value={sort} onChange={(value) => { setSort(value); setPage(1); }} label="排序">
               <option value="created_at_desc">下单时间倒序</option>
@@ -393,7 +385,7 @@ export default function AdminOrdersPage() {
               <option value="amount_desc">金额从高到低</option>
               <option value="amount_asc">金额从低到高</option>
             </NativeSelect>
-            <Button variant="ghost" size="sm" onClick={resetFilters}>重置</Button>
+            <Button variant="ghost" size="sm" className="h-9 whitespace-nowrap px-3 text-xs" onClick={resetFilters}>重置</Button>
           </>}
         />
           {error ? (
@@ -409,7 +401,7 @@ export default function AdminOrdersPage() {
               <thead className={adminListTableHeadClass}>
                 <tr>
                   {["订单编号", "用户邮箱", "商品摘要"].map((heading) => <th scope="col" key={heading} className="whitespace-nowrap px-3 py-3 text-left">{heading}</th>)}
-                  {["金额", "订单状态", "支付状态", "交付方式", "下单时间"].map((heading) => <th scope="col" key={heading} className="whitespace-nowrap px-3 py-3 text-center">{heading}</th>)}
+                  {["金额", "状态", "交付方式", "下单时间"].map((heading) => <th scope="col" key={heading} className="whitespace-nowrap px-3 py-3 text-center">{heading}</th>)}
                   <th scope="col" className="sticky right-0 whitespace-nowrap bg-[var(--admin-v2-surface-muted)] px-3 py-3 text-center shadow-[-6px_0_10px_-6px_rgba(0,0,0,0.08)]">操作</th>
                 </tr>
               </thead>
@@ -418,6 +410,7 @@ export default function AdminOrdersPage() {
                   orders.map((order) => {
                     const orderStatus = normalizeOrderStatus(order.status);
                     const payStatus = normalizePaymentStatus(order.payment_status);
+                    const combinedBadge = getCombinedOrderStatusBadge(orderStatus, payStatus);
                     const itemSummary = order.order_items?.map((item) => `${item.product_name} x ${item.quantity}`).join("、") || "—";
                     const orderNoText = getOrderNo(order);
                     return (
@@ -451,8 +444,9 @@ export default function AdminOrdersPage() {
                           ) : null}
                         </td>
                         <td className="whitespace-nowrap px-3 py-3 text-center font-semibold tabular-nums text-slate-950">{formatMoney(order.total_amount, order.currency)}</td>
-                        <td className="whitespace-nowrap px-3 py-3 text-center"><AdminStatusBadge tone={orderStatusTone(orderStatus)}>{getOrderStatusLabel(orderStatus)}</AdminStatusBadge></td>
-                        <td className="whitespace-nowrap px-3 py-3 text-center"><AdminStatusBadge tone={paymentStatusTone(payStatus)}>{getPaymentStatusLabel(payStatus)}</AdminStatusBadge></td>
+                        <td className="whitespace-nowrap px-3 py-3 text-center">
+                          <AdminStatusBadge tone={combinedBadge.tone}>{combinedBadge.label}</AdminStatusBadge>
+                        </td>
                         <td className="whitespace-nowrap px-3 py-3 text-center text-slate-600">{getDeliveryLabel(order.delivery_type)}</td>
                         <td className="whitespace-nowrap px-3 py-3 text-center text-xs text-slate-500">{formatDate(order.created_at)}</td>
                         <td className="sticky right-0 border-l border-[var(--admin-v2-border)] bg-white px-3 py-3 text-center whitespace-nowrap">
@@ -474,7 +468,7 @@ export default function AdminOrdersPage() {
                   })
                 ) : (
                   <tr>
-                    <td colSpan={9} className="h-72">
+                    <td colSpan={8} className="h-72">
                       <AdminEmptyState
                         title={hasFilters ? "没有符合条件的订单" : "暂无订单"}
                         description={hasFilters ? "请调整筛选条件后再试。" : "新订单创建后会显示在这里。"}

@@ -1,4 +1,5 @@
 ﻿import type { SupabaseClient } from "@supabase/supabase-js";
+import { humanizeErrorMessage } from "@/lib/errors/humanize-error.mjs";
 import { escapeIlikePattern } from "@/lib/security/postgrest-sanitize";
 import {
   ACTIVE_DELIVERY_ATTENTION_ORDER_STATUSES,
@@ -111,7 +112,7 @@ export function getOrderErrorMessage(
   ) {
     return "订单数据表已创建但接口缓存可能尚未刷新，请稍后重试或重新加载。";
   }
-  return message || fallback;
+  return humanizeErrorMessage(message || error, fallback);
 }
 
 function normalizeNumber(value: unknown, fallback = 0) {

@@ -8,6 +8,11 @@ import {
   deriveOrderLookupAdvice,
   deriveRechargeLookupAdvice,
 } from "../../lib/admin/lookup-classifier.mjs";
+import {
+  getCombinedOrderStatusBadge,
+  mapCombinedStatusFilterToParams,
+} from "../../lib/orders/combined-order-status.mjs";
+import { humanizeErrorMessage } from "../../lib/errors/humanize-error.mjs";
 
 function read(rel) {
   return readFileSync(join(process.cwd(), rel), "utf8");
@@ -145,8 +150,27 @@ test("[P4-P5-TRADE-AND-OPS-POLISH] trade and operations pages embed GlassOpsHint
   const coupons = read("app/admin/coupons/page.tsx");
 
   assert.match(shell, /\{description \?/);
-  for (const src of [orders, payments, refunds, inventory, risk, coupons]) {
+  assert.doesNotMatch(orders, /GlassOpsHintBanner/);
+  assert.match(orders, /getCombinedOrderStatusBadge/);
+  for (const src of [payments, refunds, inventory, risk, coupons]) {
     assert.match(src, /GlassOpsHintBanner/);
     assert.match(src, /lookupHref="\/admin\/lookup"/);
   }
+});
+
+test("[ORDERS-COMBINED-STATUS-AND-ZH-ERRORS] combines order/payment statuses without hiding anomalies and humanizes English error codes", () => {
+  assert.equal(getCombinedOrderStatusBadge("pending_payment", "unpaid").label, "待支付");
+  assert.equal(getCombinedOrderStatusBadge("completed", "paid").label, "已完成");
+  assert.equal(getCombinedOrderStatusBadge("expired", "failed").label, "已过期");
+  assert.equal(getCombinedOrderStatusBadge("refunded", "refunded").label, "已退款");
+  assert.equal(getCombinedOrderStatusBadge("cancelled", "paid").label, "已取消 · 已支付");
+  assert.equal(getCombinedOrderStatusBadge("cancelled", "paid").tone, "danger");
+  assert.equal(getCombinedOrderStatusBadge("processing", "paid").label, "已支付 · 待发货");
+  assert.deepEqual(mapCombinedStatusFilterToParams("payment_failed"), { status: "all", paymentStatus: "failed" });
+
+  assert.match(humanizeErrorMessage("ORDER_SESSION_FROZEN_CONTEXT_BOUNDARY"), /支付金额、手续费或渠道限额/);
+  assert.match(humanizeErrorMessage("Invalid Refresh Token: Refresh Token Not Found"), /登录状态已过期/);
+  assert.match(humanizeErrorMessage("Failed to fetch"), /网络连接异常/);
+  assert.match(humanizeErrorMessage("record \"v_sku\" is not assigned yet"), /数据库下单记录校验异常/);
+  assert.equal(humanizeErrorMessage("商品库存不足，请调整数量"), "商品库存不足，请调整数量");
 });

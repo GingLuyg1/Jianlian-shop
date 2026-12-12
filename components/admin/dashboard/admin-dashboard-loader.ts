@@ -48,6 +48,7 @@ import {
   type DashboardData,
   type DashboardOrder,
   type DashboardRecharge,
+  type DashboardRefundRequest,
   type MetricCard,
   type MetricValue,
   type ProductRank,
@@ -93,6 +94,7 @@ export async function loadDashboardData(sinceDate?: Date, options?: { forceRefre
           orderItems: { data: Array<Record<string, unknown>> | null; error: unknown };
           recentRecharges: { data: DashboardRecharge[] | null; error: unknown };
           referrals?: { data: Array<{ referred_user_id: string; created_at?: string | null }> | null; error: unknown };
+          refundRequests?: { data: DashboardRefundRequest[] | null; error: unknown };
         };
       }
     ),
@@ -446,6 +448,7 @@ export async function loadDashboardData(sinceDate?: Date, options?: { forceRefre
       visits,
       users,
       referrals: series?.referrals && !series.referrals.error ? (series.referrals.data ?? []) : null,
+      refundRequests: series?.refundRequests && !series.refundRequests.error ? (series.refundRequests.data ?? []) : null,
       sessions,
       channelConfigs: channels,
       sessionsFailed: paymentSessionsResult.status === "rejected" || (paymentSessionsResult.status === "fulfilled" && Boolean(paymentSessionsResult.value.error)),

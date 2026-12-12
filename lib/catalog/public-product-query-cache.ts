@@ -7,6 +7,22 @@ import {
 } from "@/lib/catalog/visible-storefront-category-routes";
 import { buildPublicProductCountKey, rememberPublicProductCount } from "@/lib/catalog/public-product-count-cache";
 import { rememberPublicProductPreview, clearPublicProductPreviews } from "@/lib/catalog/public-product-preview";
+import { resolveProductImageSrc } from "@/components/products/product-ui";
+
+const preloadedImageUrls = new Set<string>();
+function preloadProductImages(products: Array<{ image_url?: string | null }> | undefined) {
+  if (typeof window === "undefined" || !Array.isArray(products) || products.length === 0) return;
+  for (const product of products) {
+    const raw = product.image_url?.trim();
+    if (!raw) continue;
+    const src = resolveProductImageSrc(raw);
+    if (!src || preloadedImageUrls.has(src)) continue;
+    preloadedImageUrls.add(src);
+    const img = new window.Image();
+    img.decoding = "async";
+    img.src = src;
+  }
+}
 
 // Public listing data only. Neither prices nor stock in this cache authorize a purchase.
 // Paint cached rows for up to 30 minutes and revalidate on access after 15 seconds.
@@ -55,6 +71,7 @@ function refreshPublicProductPage(
   if (options.signal) {
     const abortablePromise = searchPublicCatalogProducts(query, { signal: options.signal }).then((result) => {
       result.products.forEach((product) => rememberPublicProductPreview(product));
+      preloadProductImages(result.products);
       const nextEntry: PageEntry = { result, savedAt: Date.now() };
       entries.delete(key);
       entries.set(key, nextEntry);
@@ -68,6 +85,7 @@ function refreshPublicProductPage(
   const promise = searchPublicCatalogProducts(query).then((result) => {
     if (entries.get(key) === entry) {
       result.products.forEach((product) => rememberPublicProductPreview(product));
+      preloadProductImages(result.products);
       entry.result = result;
       entry.savedAt = Date.now();
       entry.promise = undefined;

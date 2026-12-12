@@ -6,6 +6,8 @@ import { BookOpen, Clipboard, Eye, EyeOff, Headphones, Loader2, RefreshCw } from
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { GiftCardDeliveryView, type GiftCardOrderSummary } from "@/components/orders/GiftCardDeliveryView";
+import { isGiftCardOrderProduct, parseGiftCardDeliveries } from "@/lib/orders/gift-card-delivery";
 import { pollForPaymentDelivery } from "@/lib/orders/delivery-polling.mjs";
 import { normalizeOrderStatus, normalizePaymentStatus } from "@/lib/orders/order-status";
 import { openPublicSupport } from "@/lib/support/open-public-support";
@@ -83,6 +85,7 @@ export function SecureOrderDelivery({
   deliveryStatus,
   deliveryType,
   fallbackProductName,
+  giftCardSummary,
   pollUntilDelivered = false,
   onDelivered,
   className,
@@ -94,6 +97,7 @@ export function SecureOrderDelivery({
   deliveryStatus?: string | null;
   deliveryType?: string | null;
   fallbackProductName?: string | null;
+  giftCardSummary?: GiftCardOrderSummary | null;
   pollUntilDelivered?: boolean;
   onDelivered?: () => void | Promise<void>;
   className?: string;
@@ -227,6 +231,21 @@ export function SecureOrderDelivery({
     }
   }
 
+  const parsedGiftCards =
+    delivered &&
+    giftCardSummary &&
+    isGiftCardOrderProduct({ productName: giftCardSummary.productName || fallbackProductName })
+      ? parseGiftCardDeliveries(deliveredRows, giftCardSummary.productName || fallbackProductName || "")
+      : [];
+
+  if (parsedGiftCards.length > 0 && giftCardSummary) {
+    return (
+      <div data-testid="card-secret-panel" className="w-full">
+        <GiftCardDeliveryView summary={giftCardSummary} cards={parsedGiftCards} />
+      </div>
+    );
+  }
+
   return (
     <section data-testid="card-secret-panel" className={cn("rounded-xl border border-orange-100 bg-white p-4 text-sm", className)}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -253,12 +272,12 @@ export function SecureOrderDelivery({
               上游通道当前暂时缺货或繁忙，未能即时出号。请联系在线客服优先为您补发，或申请全额退回站内余额。
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-1 gap-2 pt-0.5 sm:grid-cols-2">
             <Button
               type="button"
               size="sm"
               onClick={() => openPublicSupport()}
-              className="rounded-lg bg-gradient-to-r from-orange-500 to-orange-600 text-xs font-semibold text-white shadow-xs hover:from-orange-600 hover:to-orange-700"
+              className="h-10 w-full rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 text-xs font-semibold text-white shadow-xs hover:from-orange-600 hover:to-orange-700"
             >
               <Headphones className="mr-1.5 h-3.5 w-3.5" />
               立即联系在线客服
@@ -270,7 +289,7 @@ export function SecureOrderDelivery({
               onClick={() =>
                 void copyContent(`您好，订单【${orderNo}】已支付但自动发货失败，麻烦帮我核查补发或退回余额～`)
               }
-              className="rounded-lg border-amber-300/90 bg-white/90 text-xs font-semibold text-amber-950 hover:bg-white"
+              className="h-10 w-full rounded-xl border-amber-300/90 bg-white/90 text-xs font-semibold text-amber-950 hover:bg-white"
             >
               <Clipboard className="mr-1.5 h-3.5 w-3.5" />
               复制售后话术

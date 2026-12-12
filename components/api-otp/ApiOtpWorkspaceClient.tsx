@@ -1103,8 +1103,8 @@ export default function ApiOtpWorkspaceClient() {
 
       {activeTab === "buy" ? (
         <>
-          {/* 主工作区：严格左右等高且上下高度与账号充值页保持一致 */}
-          <div className="grid min-h-0 flex-1 grid-cols-1 items-stretch gap-3.5 md:overflow-hidden lg:grid-cols-[minmax(0,1.42fr)_minmax(360px,1fr)]">
+          {/* 主工作区：严格左右等高且上下高度与账号充值页保持一致，右侧结算框收窄约 100px */}
+          <div className="grid min-h-0 flex-1 grid-cols-1 items-stretch gap-3.5 md:overflow-hidden lg:grid-cols-[minmax(0,1fr)_356px] xl:grid-cols-[minmax(0,1fr)_372px]">
             {/* 左栏：搜索 + 5 分类胶囊 + 通透磨砂单列平台列表 */}
             <section
               className={cn(

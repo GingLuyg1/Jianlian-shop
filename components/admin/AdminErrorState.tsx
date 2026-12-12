@@ -2,6 +2,7 @@ import { ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { humanizeErrorMessage } from "@/lib/errors/humanize-error.mjs";
 import glass from "./v2/AdminPremiumGlass.module.css";
 import { cn } from "@/lib/utils";
 
@@ -31,7 +32,7 @@ export default function AdminErrorState({
         <AlertTriangle className="h-5 w-5" />
       </div>
       <div className="text-sm font-semibold text-slate-900">{title}</div>
-      <p className="mt-1 max-w-sm text-sm text-slate-500">{description}</p>
+      <p className="mt-1 max-w-sm text-sm text-slate-500">{humanizeErrorMessage(description, "请稍后重试")}</p>
       <div className="mt-4">
         {action ?? (onRetry ? <Button variant="outline" size="sm" onClick={onRetry}>重新加载</Button> : null)}
       </div>

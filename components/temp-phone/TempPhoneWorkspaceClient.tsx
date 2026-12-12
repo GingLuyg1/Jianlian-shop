@@ -1203,24 +1203,24 @@ export default function TempPhoneWorkspaceClient() {
       ) : null}
 
       {activeTab === "buy" ? (
-        /* 融合三列磨砂玻璃选购工作台：1. 应用雷达 (226px) | 2. 国家与通道矩阵 (1fr) | 3. 磨砂玻璃下单台 (358px) */
-        <div className="grid min-h-0 flex-1 grid-cols-1 items-stretch gap-3.5 md:overflow-hidden lg:grid-cols-[226px_minmax(0,1fr)_358px]">
+        /* 融合三列磨砂玻璃选购工作台：1. 应用雷达 (296px，较原版 +70px 等比放大) | 2. 国家与通道矩阵 (1fr，收窄 70px) | 3. 磨砂玻璃下单台 (358px) */
+        <div className="grid min-h-0 flex-1 grid-cols-1 items-stretch gap-3.5 md:overflow-hidden lg:grid-cols-[296px_minmax(0,1fr)_358px]">
           {/* 列 1：选择应用 */}
           <section
             className={cn(
               glass.surface,
-              "flex min-h-[280px] flex-col gap-2.5 p-3.5 backdrop-blur-md md:h-full md:min-h-0"
+              "flex min-h-[280px] flex-col gap-3 p-4 backdrop-blur-md md:h-full md:min-h-0"
             )}
           >
             <div className="flex items-center justify-between px-1">
-              <span className="text-xs font-black tracking-tight text-slate-900">1. 选择应用</span>
-              <span className="rounded-full border border-[#ebd8c7]/80 bg-white/65 px-2 py-0.5 text-[10px] font-bold text-[#c2410c]">
+              <span className="text-sm font-black tracking-tight text-slate-900">1. 选择应用</span>
+              <span className="rounded-full border border-[#ebd8c7]/80 bg-white/65 px-2.5 py-0.5 text-[11px] font-bold text-[#c2410c]">
                 {filteredProducts.length} 项
               </span>
             </div>
 
             <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
                 value={appSearch}
                 onChange={(e) => setAppSearch(e.target.value)}
@@ -1230,22 +1230,22 @@ export default function TempPhoneWorkspaceClient() {
                   }
                 }}
                 placeholder="搜应用 / 别名 (tg/小红书/gpt)"
-                className="h-9 w-full rounded-xl border border-[#ebd8c7]/85 bg-white/60 pl-8 pr-7 text-xs leading-normal text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] outline-none backdrop-blur-sm transition placeholder:text-slate-400 focus:border-primary focus:bg-white/90 focus:ring-2 focus:ring-primary/15"
+                className="h-10 w-full rounded-xl border border-[#ebd8c7]/85 bg-white/60 pl-9 pr-8 text-[13px] leading-normal text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] outline-none backdrop-blur-sm transition placeholder:text-slate-400 focus:border-primary focus:bg-white/90 focus:ring-2 focus:ring-primary/15"
               />
               {appSearch ? (
                 <button
                   type="button"
                   onClick={() => setAppSearch("")}
                   aria-label="清空应用搜索"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
                 >
-                  <X className="h-3.5 w-3.5" />
+                  <X className="h-4 w-4" />
                 </button>
               ) : null}
             </div>
 
             {/* 精简常用应用分类胶囊 */}
-            <div data-testid="global-sms-app-category-pills" className="flex flex-wrap gap-1">
+            <div data-testid="global-sms-app-category-pills" className="flex flex-wrap gap-1.5">
               {APP_CATEGORY_TABS.map((cat) => {
                 const active = !appSearch.trim() && appCategory === cat.id;
                 return (
@@ -1257,7 +1257,7 @@ export default function TempPhoneWorkspaceClient() {
                       if (appSearch) setAppSearch("");
                     }}
                     className={cn(
-                      "rounded-full border px-2 py-0.5 text-[10.5px] font-bold transition-all",
+                      "rounded-full border px-2.5 py-1 text-xs font-bold transition-all",
                       active
                         ? "border-[#df7334] bg-gradient-to-r from-[#df7334] to-[#ea580c] text-white shadow-2xs"
                         : "border-[#ebd8c7]/75 bg-white/50 text-slate-600 hover:border-orange-300 hover:bg-white/85 hover:text-primary"
@@ -1273,17 +1273,17 @@ export default function TempPhoneWorkspaceClient() {
               <button
                 type="button"
                 onClick={() => setSelectedProduct(customQueryCandidate)}
-                className="flex items-center justify-between rounded-xl border border-dashed border-orange-300/90 bg-orange-50/70 px-2.5 py-2 text-left text-[11px] font-bold text-[#c2410c] backdrop-blur-xs transition hover:bg-orange-100/75"
+                className="flex items-center justify-between rounded-xl border border-dashed border-orange-300/90 bg-orange-50/70 px-3 py-2.5 text-left text-xs font-bold text-[#c2410c] backdrop-blur-xs transition hover:bg-orange-100/75"
               >
                 <span className="truncate">查任意应用：{customQueryCandidate}</span>
-                <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                <ArrowRight className="h-4 w-4 shrink-0" />
               </button>
             ) : null}
 
             <div
               ref={appListFade.ref}
               {...appListFade.scrollFadeProps}
-              className="detail-scroll-fade sidebar-scroll min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-0.5"
+              className="detail-scroll-fade sidebar-scroll min-h-0 flex-1 space-y-2 overflow-y-auto pr-0.5"
             >
               {filteredProducts.map((prod) => {
                 const active = selectedProduct === prod.code;
@@ -1294,16 +1294,16 @@ export default function TempPhoneWorkspaceClient() {
                     type="button"
                     onClick={() => setSelectedProduct(prod.code)}
                     className={cn(
-                      "flex w-full items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left text-xs font-bold transition-all",
+                      "flex w-full items-center justify-between gap-2.5 rounded-xl border px-3 py-2.5 text-left text-[13px] font-bold transition-all",
                       active
                         ? "border-[#df7334] bg-gradient-to-r from-[#df7334] to-[#ea580c] text-white shadow-[0_6px_16px_-8px_rgba(223,115,52,0.75)]"
                         : "border-[#ebd8c7]/65 bg-white/45 text-slate-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.7)] backdrop-blur-xs hover:border-orange-300/80 hover:bg-white/75 hover:text-slate-950"
                     )}
                   >
-                    <span className="flex min-w-0 items-center gap-2">
+                    <span className="flex min-w-0 items-center gap-2.5">
                       <span
                         className={cn(
-                          "flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[10px] font-black",
+                          "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xs font-black",
                           active ? "bg-white/20 text-white" : badge.bg
                         )}
                       >
@@ -1314,7 +1314,7 @@ export default function TempPhoneWorkspaceClient() {
                     {prod.isHot ? (
                       <span
                         className={cn(
-                          "shrink-0 rounded px-1 py-0.2 text-[9px] font-black",
+                          "shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-black",
                           active ? "bg-white/25 text-white" : "bg-orange-100/85 text-[#c2410c]"
                         )}
                       >
@@ -1581,15 +1581,6 @@ export default function TempPhoneWorkspaceClient() {
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-bold text-slate-800">支付方式</label>
-                    {isLoggedIn ? (
-                      <Link
-                        href="/products/account-recharge?returnTo=%2Ftemp-phone"
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline"
-                      >
-                        <Wallet className="h-3 w-3" />
-                        去充值
-                      </Link>
-                    ) : null}
                   </div>
                   <PaymentMethodSelect
                     open={paymentSelectOpen}
