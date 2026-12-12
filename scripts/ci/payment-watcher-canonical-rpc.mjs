@@ -34,7 +34,10 @@ function latestDefinition(name, argumentsPattern = "\\(") {
 
 const definitions = new Map([
   ["is_admin", latestDefinition("is_admin")],
-  ["credit_account_recharge_balance", latestDefinition("credit_account_recharge_balance")],
+  ["credit_account_recharge_balance_compat", latestDefinition("credit_account_recharge_balance",
+    "\\([^)]*p_currency\\s+text\\s+default\\s+'CNY'(?:::text)?\\s*\\)")],
+  ["credit_account_recharge_balance", latestDefinition("credit_account_recharge_balance",
+    "\\([^)]*p_paid_at\\s+(?:timestamptz|timestamp with time zone)[^)]*\\)")],
   ["complete_account_recharge_trusted_paid_at", latestDefinition("complete_account_recharge",
     "\\([^)]*p_paid_at\\s+(?:timestamptz|timestamp with time zone)[^)]*\\)")],
   ["complete_account_recharge_compat", latestDefinition("complete_account_recharge",
@@ -43,6 +46,7 @@ const definitions = new Map([
 ]);
 const expected = {
   is_admin: "20260715_admin_users_super_admin_model.sql",
+  credit_account_recharge_balance_compat: "20260916170000_account_recharge_completed_at_forward_repair.sql",
   credit_account_recharge_balance: "20261008103916_paid_before_expiry_expired_state_completion.sql",
   complete_account_recharge_trusted_paid_at: "20261008103916_paid_before_expiry_expired_state_completion.sql",
   complete_account_recharge_compat: "20261008103916_paid_before_expiry_expired_state_completion.sql",
