@@ -1,0 +1,196 @@
+/* Lightweight pure-CSS Apple Liquid Glass tokens & primitives for Admin (React 18 + Tailwind 3). */
+
+.glassCard {
+  position: relative;
+  border: 1px solid rgb(255 255 255 / 92%);
+  border-radius: 20px;
+  background: linear-gradient(155deg, rgb(255 255 255 / 86%), rgb(245 248 255 / 74%));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 96%),
+    inset 0 -1px 0 rgb(219 228 244 / 45%),
+    0 14px 34px -22px rgb(34 52 88 / 26%),
+    0 3px 12px rgb(39 54 88 / 5%);
+  backdrop-filter: blur(18px) saturate(155%);
+  -webkit-backdrop-filter: blur(18px) saturate(155%);
+}
+
+.glassCardElevated {
+  background: linear-gradient(155deg, rgb(255 255 255 / 92%), rgb(242 246 255 / 82%));
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    inset 0 -1px 0 rgb(206 218 242 / 55%),
+    0 20px 44px -22px rgb(34 52 88 / 30%),
+    0 6px 18px rgb(39 54 88 / 6%);
+}
+
+.glassCardSubtle {
+  border-color: rgb(224 232 245 / 90%);
+  border-radius: 16px;
+  background: rgb(255 255 255 / 72%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 88%), 0 6px 18px -14px rgb(34 52 88 / 20%);
+  backdrop-filter: blur(12px) saturate(135%);
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
+}
+
+.glassCardInteractive {
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    background-color 180ms ease;
+}
+
+.glassCardInteractive:hover {
+  border-color: rgb(196 212 246 / 95%);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 18px 38px -20px rgb(53 84 191 / 24%),
+    0 4px 14px rgb(53 84 191 / 7%);
+}
+
+.glassCapsule {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid rgb(255 255 255 / 92%);
+  border-radius: 9999px;
+  background: linear-gradient(145deg, rgb(255 255 255 / 88%), rgb(238 244 255 / 76%));
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 6px 16px -10px rgb(38 59 107 / 28%);
+  backdrop-filter: blur(14px) saturate(145%);
+  -webkit-backdrop-filter: blur(14px) saturate(145%);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid;
+  border-radius: 9999px;
+  padding: 2px 10px;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 80%);
+}
+
+.pill[data-tone="neutral"] {
+  border-color: #dce3ee;
+  background: rgb(246 248 252 / 90%);
+  color: #475569;
+}
+
+.pill[data-tone="info"] {
+  border-color: #cddbf8;
+  background: linear-gradient(135deg, #eef4ff, #f6f9ff);
+  color: #2f51bc;
+}
+
+.pill[data-tone="success"] {
+  border-color: #c5e8d5;
+  background: linear-gradient(135deg, #ecfaf2, #f5fcf8);
+  color: #1f6f4f;
+}
+
+.pill[data-tone="warning"] {
+  border-color: #f1ddb2;
+  background: linear-gradient(135deg, #fff8e8, #fffdf6);
+  color: #965d12;
+}
+
+.pill[data-tone="danger"] {
+  border-color: #f5c9cc;
+  background: linear-gradient(135deg, #fff0f1, #fff7f8);
+  color: #b4232c;
+}
+
+.segmentedTrack {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid rgb(222 230 244 / 95%);
+  border-radius: 14px;
+  background: rgb(238 243 252 / 78%);
+  box-shadow: inset 0 1px 2px rgb(34 52 88 / 6%);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.segmentedIndicator {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  z-index: 0;
+  pointer-events: none;
+  border: 1px solid rgb(255 255 255 / 98%);
+  border-radius: 10px;
+  background: linear-gradient(145deg, #ffffff, #f3f7ff);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 6px 16px -8px rgb(47 81 188 / 32%),
+    0 1px 3px rgb(30 41 59 / 8%);
+  opacity: 0;
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 140ms ease-out;
+}
+
+.segmentedIndicator[data-visible="true"] {
+  opacity: 1;
+}
+
+.segmentedButton {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 5px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: #52627b;
+  white-space: nowrap;
+  transition: color 160ms ease;
+}
+
+.segmentedButton:hover {
+  color: #202d42;
+}
+
+.segmentedButton[aria-selected="true"] {
+  color: #2f51bc;
+  font-weight: 600;
+}
+
+.segmentedButton:focus-visible {
+  outline: 2px solid #3f63dc;
+  outline-offset: 2px;
+}
+
+.confirmDialog {
+  border: 1px solid rgb(255 255 255 / 95%);
+  border-radius: 22px;
+  background: linear-gradient(160deg, rgb(255 255 255 / 95%), rgb(243 247 255 / 90%));
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 24px 60px -20px rgb(24 39 75 / 32%);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glassCardInteractive,
+  .segmentedIndicator,
+  .segmentedButton {
+    transition: none !important;
+  }
+}

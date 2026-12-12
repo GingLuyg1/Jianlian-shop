@@ -151,8 +151,8 @@ export default function AdminSidebar() {
   }, [pathname, productView, agentTab, openSections]);
 
   const getGroupBadgeCount = (key: AdminNavigationGroupKey) => {
-    if (key === "trade") return pendingBadges.tickets + pendingBadges.refunds;
-    if (key === "users") return pendingBadges.apiApplications + pendingBadges.privacyRequests;
+    if (key === "trade") return pendingBadges.refunds;
+    if (key === "users") return pendingBadges.tickets + pendingBadges.apiApplications + pendingBadges.privacyRequests;
     return 0;
   };
 

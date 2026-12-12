@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Bell, ChevronDown, Menu, User } from "lucide-react";
+import { Bell, ChevronDown, Menu, SearchCode, User } from "lucide-react";
 
 import AdminGlobalSearch from "./AdminGlobalSearch";
 import {
@@ -154,6 +154,20 @@ export default function AdminTopBar() {
         </div>
 
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          <Link
+            prefetch={false}
+            href="/admin/lookup"
+            aria-current={pathname === "/admin/lookup" ? "page" : undefined}
+            className={cn(
+              "hidden h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors duration-150 sm:inline-flex",
+              pathname === "/admin/lookup"
+                ? "border-[#cddbf8] bg-[var(--admin-v2-selected)] text-[var(--admin-v2-primary)]"
+                : "border-[var(--admin-v2-border)] bg-[var(--admin-v2-surface-muted)] text-[var(--admin-v2-text-secondary)] hover:text-[var(--admin-v2-text-primary)]"
+            )}
+          >
+            <SearchCode className="h-3.5 w-3.5 shrink-0" />
+            <span>查单工作台</span>
+          </Link>
           <span className="hidden h-9 w-9 cursor-default items-center justify-center text-[var(--admin-v2-text-muted)] sm:flex" role="img" aria-label="通知功能未接入" title="通知功能未接入">
             <Bell className="h-4 w-4" aria-hidden="true" />
           </span>

@@ -81,11 +81,18 @@
   padding-inline: 14px;
   border: 1px solid rgb(255 255 255 / 95%);
   border-radius: 20px;
-  background: rgb(255 255 255 / 78%);
-  box-shadow: var(--glass-shadow);
-  backdrop-filter: blur(18px);
+  background: linear-gradient(145deg, rgb(255 255 255 / 86%), rgb(243 247 255 / 74%));
+  box-shadow: inset 0 1px 0 #ffffff, 0 14px 34px -22px rgb(34 52 88 / 26%), 0 3px 12px rgb(39 54 88 / 5%);
+  backdrop-filter: blur(20px) saturate(155%);
+  -webkit-backdrop-filter: blur(20px) saturate(155%);
 }
-.shell.shell.shell [data-admin-shell-topbar] input { border-radius: 12px; background: #f3f6fc; border-color: #dce3ee; }
+.shell.shell.shell [data-admin-shell-topbar] input { border-radius: 12px; background: rgb(243 246 252 / 88%); border-color: #dce3ee; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebarSlideIndicator {
+    transition: none !important;
+  }
+}
 
 .filterBar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .filterBar > div { flex: 1 1 200px; max-width: 240px; position: relative; }
