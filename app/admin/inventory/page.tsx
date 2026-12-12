@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import AdminEmptyState from "@/components/admin/AdminEmptyState";
 import AdminErrorState from "@/components/admin/AdminErrorState";
 import AdminPageShell from "@/components/admin/AdminPageShell";
+import { GlassOpsHintBanner } from "@/components/admin/glass";
 import AdminTableSkeleton from "@/components/admin/AdminTableSkeleton";
 import glass from "@/components/admin/v2/AdminPremiumGlass.module.css";
 import { Badge } from "@/components/ui/badge";
@@ -395,6 +396,11 @@ export default function AdminInventoryPage() {
         </Button>
       )}
     >
+      <GlassOpsHintBanner
+        title="卡密库存规范"
+        hint="批量导入前请确认对应商品与规格；已预留或已发出的卡密禁止直接删除，请通过查单工作台核验关联订单。"
+        lookupHref="/admin/lookup"
+      />
       <div className="grid min-h-0 flex-1 gap-4 2xl:grid-cols-[minmax(0,1fr)_350px]">
         <Card className={cn(glass.liquidTableShell, "flex min-h-0 flex-1 flex-col overflow-hidden")}>
           <CardHeader className="shrink-0 border-b border-slate-200/70 bg-white/50 px-4 py-3.5">

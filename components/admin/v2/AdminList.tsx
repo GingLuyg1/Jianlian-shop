@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 
 export function AdminListStats({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn(glass.sharedStats, "mb-3 grid shrink-0 overflow-hidden rounded-[var(--admin-v2-surface-radius)] border border-[var(--admin-v2-border)] bg-[var(--admin-v2-surface)] grid-cols-2 xl:grid-cols-4", className)}>
+    <div className={cn(glass.sharedStats, "mb-3 grid shrink-0 overflow-hidden rounded-2xl border border-white/90 bg-[var(--admin-v2-surface)] grid-cols-2 xl:grid-cols-4", className)}>
       {children}
     </div>
   );
@@ -38,7 +38,7 @@ export function AdminListStat({
 
 export function AdminListSurface({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <section className={cn(glass.surface, "flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--admin-v2-surface-radius)] border border-[var(--admin-v2-border)] bg-[var(--admin-v2-surface)] shadow-none", className)}>
+    <section className={cn(glass.surface, "flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-white/90 bg-[var(--admin-v2-surface)] shadow-none", className)}>
       {children}
     </section>
   );

@@ -19,6 +19,7 @@ import { toast } from "sonner";
 import AdminEmptyState from "@/components/admin/AdminEmptyState";
 import AdminErrorState from "@/components/admin/AdminErrorState";
 import AdminPageShell from "@/components/admin/AdminPageShell";
+import { GlassOpsHintBanner } from "@/components/admin/glass";
 import AdminTableSkeleton from "@/components/admin/AdminTableSkeleton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -355,6 +356,12 @@ export default function AdminCouponsPage() {
       }
     >
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+        <GlassOpsHintBanner
+          title="优惠券核销口径"
+          hint="优惠券仅抵扣商品本身售价，不抵扣不可退的增值服务费；如遇异常核销可在查单工作台按订单号核对。"
+          lookupHref="/admin/lookup"
+          className="mb-0"
+        />
         {/* KPI 概览 */}
         <div className="grid shrink-0 grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
           <Card className="p-3.5">

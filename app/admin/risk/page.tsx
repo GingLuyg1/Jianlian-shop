@@ -8,6 +8,7 @@ import { CheckCircle2, RefreshCcw, Search, ShieldAlert, ShieldCheck } from "luci
 import AdminEmptyState from "@/components/admin/AdminEmptyState";
 import AdminErrorState from "@/components/admin/AdminErrorState";
 import AdminPageShell from "@/components/admin/AdminPageShell";
+import { GlassOpsHintBanner } from "@/components/admin/glass";
 import AdminTableSkeleton from "@/components/admin/AdminTableSkeleton";
 import {
   AdminFilterBar,
@@ -236,6 +237,12 @@ export default function AdminRiskPage() {
         </Button>
       }
     >
+      <GlassOpsHintBanner
+        tone="warning"
+        title="风控处置指引"
+        hint="点击任一风险事件进入详情页，可按核查结果执行「通过 / 观察 / 解除 / 拒绝」（高风险操作需二次确认并记录审计原因）。"
+        lookupHref="/admin/lookup"
+      />
       <AdminListStats>
         {cards.map(([label, value]) => (
           <AdminListStat

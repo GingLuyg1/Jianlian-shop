@@ -134,3 +134,19 @@ test("[P3-GOVERNANCE-AND-SAFETY] wires user governance, risk decisions, mark_fai
   assert.match(settingsApi, /nextAnnouncement !== previousAnnouncement/);
   assert.match(settingsPage, /页头与页脚显示名称（不影响 SEO）/);
 });
+
+test("[P4-P5-TRADE-AND-OPS-POLISH] trade and operations pages embed GlassOpsHintBanner and AdminPageShell renders description", () => {
+  const shell = read("components/admin/AdminPageShell.tsx");
+  const orders = read("app/admin/orders/page.tsx");
+  const payments = read("components/admin/payments/AdminPaymentRecordsPage.tsx");
+  const refunds = read("app/admin/refunds/page.tsx");
+  const inventory = read("app/admin/inventory/page.tsx");
+  const risk = read("app/admin/risk/page.tsx");
+  const coupons = read("app/admin/coupons/page.tsx");
+
+  assert.match(shell, /\{description \?/);
+  for (const src of [orders, payments, refunds, inventory, risk, coupons]) {
+    assert.match(src, /GlassOpsHintBanner/);
+    assert.match(src, /lookupHref="\/admin\/lookup"/);
+  }
+});
