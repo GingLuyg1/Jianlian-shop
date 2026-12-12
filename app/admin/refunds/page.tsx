@@ -12,6 +12,7 @@ import AdminEmptyState from "@/components/admin/AdminEmptyState";
 import AdminErrorState from "@/components/admin/AdminErrorState";
 import AdminPageShell from "@/components/admin/AdminPageShell";
 import AdminTableSkeleton from "@/components/admin/AdminTableSkeleton";
+import { GlassOpsHintBanner } from "@/components/admin/glass";
 import { AdminConfirmDialog } from "@/components/admin/v2/AdminConfirmDialog";
 import { AdminListPagination } from "@/components/admin/v2/AdminList";
 import glass from "@/components/admin/v2/AdminPremiumGlass.module.css";
@@ -249,13 +250,30 @@ export default function AdminRefundsPage() {
       title="售后退款"
       description="审核用户退款申请，登记余额退款或外部渠道人工退款。"
       actions={(
-        <Button variant="outline" size="sm" onClick={loadRefunds} disabled={loading}>
-          <RefreshCcw className={cn("mr-2 h-4 w-4", loading && "animate-spin")} />
-          刷新
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            prefetch={false}
+            href="/admin/lookup"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#cddbf8] bg-[#eef4ff]/90 px-3 text-xs font-medium text-[#2f51bc] transition-colors hover:bg-[#e1ecff]"
+          >
+            <Search className="h-3.5 w-3.5" />
+            <span>查单工作台</span>
+          </Link>
+          <Button variant="outline" size="sm" onClick={loadRefunds} disabled={loading}>
+            <RefreshCcw className={cn("mr-2 h-4 w-4", loading && "animate-spin")} />
+            刷新
+          </Button>
+        </div>
       )}
     >
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+        <GlassOpsHintBanner
+          tone="warning"
+          title="退款边界提醒"
+          hint="退款仅退还商品实付净额至客户站内余额，增值服务费不参与退款；退款审核与执行仅限超级管理员。"
+          lookupHref="/admin/lookup"
+          className="mb-0"
+        />
 
       <div className="grid shrink-0 grid-cols-1 gap-3 sm:grid-cols-3">
         <StatCard

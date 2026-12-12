@@ -13,6 +13,7 @@ import AdminEmptyState from "@/components/admin/AdminEmptyState";
 import AdminErrorState from "@/components/admin/AdminErrorState";
 import AdminPageShell from "@/components/admin/AdminPageShell";
 import AdminTableSkeleton from "@/components/admin/AdminTableSkeleton";
+import { GlassOpsHintBanner } from "@/components/admin/glass";
 import OrderFulfillmentPanel from "@/components/admin/orders/OrderFulfillmentPanel";
 import { AdminConfirmDialog } from "@/components/admin/v2/AdminConfirmDialog";
 import { AdminDetailDrawer } from "@/components/admin/v2/AdminDetail";
@@ -257,13 +258,28 @@ export default function AdminOrdersPage() {
       title="订单管理"
       description="查看真实订单、关联业务和处理时间线。"
       actions={(
-        <Button className="h-11 sm:h-9" variant="outline" size="sm" onClick={() => void loadOrders()} disabled={loading}>
-          <RefreshCcw className={cn("mr-2 h-4 w-4", loading && "animate-spin")} />
-          重新加载
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            prefetch={false}
+            href="/admin/lookup"
+            className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-[#cddbf8] bg-[#eef4ff]/90 px-3 text-xs font-medium text-[#2f51bc] transition-colors hover:bg-[#e1ecff] sm:h-9"
+          >
+            <Search className="h-3.5 w-3.5" />
+            <span>查单工作台</span>
+          </Link>
+          <Button className="h-11 sm:h-9" variant="outline" size="sm" onClick={() => void loadOrders()} disabled={loading}>
+            <RefreshCcw className={cn("mr-2 h-4 w-4", loading && "animate-spin")} />
+            重新加载
+          </Button>
+        </div>
       )}
     >
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <GlassOpsHintBanner
+        title="订单处理指引"
+        hint="排查掉单、重发或售后退款建议直接进入查单工作台一屏查看支付/回调/对账；关闭未支付前请先确认渠道无付款。"
+        lookupHref="/admin/lookup"
+      />
       <AdminListSurface className={cn(glass.liquidTableShell, "rounded-2xl")}>
         <div className={cn(glass.liquidFilterDock, "flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/70 px-4 py-2.5")}>
           <div className={cn(glass.liquidPillGroup, "flex flex-wrap items-center gap-1 rounded-xl p-1")}>

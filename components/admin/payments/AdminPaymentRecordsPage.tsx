@@ -2,6 +2,7 @@
 import { statusLabel, detailLabel } from '@/lib/admin/display-labels';
 
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { AlertTriangle, Copy, Eye, RefreshCcw, Search } from "lucide-react";
@@ -10,6 +11,8 @@ import { toast } from "sonner";
 import AdminEmptyState from "@/components/admin/AdminEmptyState";
 import AdminErrorState from "@/components/admin/AdminErrorState";
 import AdminPageShell from "@/components/admin/AdminPageShell";
+import { GlassOpsHintBanner } from "@/components/admin/glass";
+import glass from "@/components/admin/v2/AdminPremiumGlass.module.css";
 import AdminTableSkeleton from "@/components/admin/AdminTableSkeleton";
 import AdminBep20UnderpaymentPanel from "@/components/admin/payments/AdminBep20UnderpaymentPanel";
 import AdminPaymentCallbackPanel from "@/components/admin/payments/AdminPaymentCallbackPanel";
@@ -364,8 +367,37 @@ export default function AdminPaymentRecordsPage({ mode }: Props) {
   };
 
   return (
-    <AdminPageShell variant="v2" title={isRechargePage ? "充值管理" : "支付管理"} description={isRechargePage ? "统一查看账户充值记录，并通过受控审核流程处理需要人工介入的充值。" : "统一查看商品订单和账户充值支付记录，异常支付仅做只读追踪。"} actions={<Button className="h-11 sm:h-9" variant="outline" size="sm" onClick={loadPayments} disabled={loading}><RefreshCcw className={cn("mr-2 h-4 w-4", loading && "animate-spin")} />刷新</Button>}>
-      <AdminListSurface>
+    <AdminPageShell
+      variant="v2"
+      title={isRechargePage ? "充值管理" : "支付管理"}
+      description={isRechargePage ? "统一查看账户充值记录，并通过受控审核流程处理需要人工介入的充值。" : "统一查看商品订单和账户充值支付记录，异常支付仅做只读追踪。"}
+      actions={(
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            prefetch={false}
+            href="/admin/lookup"
+            className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-[#cddbf8] bg-[#eef4ff]/90 px-3 text-xs font-medium text-[#2f51bc] transition-colors hover:bg-[#e1ecff] sm:h-9"
+          >
+            <Search className="h-3.5 w-3.5" />
+            <span>查单工作台</span>
+          </Link>
+          <Button className="h-11 sm:h-9" variant="outline" size="sm" onClick={loadPayments} disabled={loading}>
+            <RefreshCcw className={cn("mr-2 h-4 w-4", loading && "animate-spin")} />
+            刷新
+          </Button>
+        </div>
+      )}
+    >
+      <GlassOpsHintBanner
+        title={isRechargePage ? "充值审核规范" : "支付排错指引"}
+        hint={
+          isRechargePage
+            ? "人工审核通过前须核实渠道真实到账金额与时间；过期后付款不可自动入账，需超管核验后再处置。"
+            : "遇到渠道已付但本站未付，请优先在查单工作台或对账页点击「对账重查」，切勿跳过支付流程直接改状态。"
+        }
+        lookupHref="/admin/lookup"
+      />
+      <AdminListSurface className={cn(glass.liquidTableShell, "rounded-2xl")}>
         {isRechargePage ? (
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--admin-v2-border)] px-4 py-2">
             <div className="flex items-center gap-2">
