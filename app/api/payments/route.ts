@@ -63,7 +63,7 @@ export async function GET(request: Request) {
       query = query.eq("orders.order_no", orderNo);
     }
 
-    const { data, error } = await query;
+    const { data, error } = await query.limit(200);
     if (error) throw error;
 
     return NextResponse.json({ payments: normalizePaymentRows(data) });

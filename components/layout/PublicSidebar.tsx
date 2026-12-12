@@ -372,7 +372,11 @@ export default function PublicSidebar({ onSupportOpen, mobileNavigationUntilLg =
           className="sidebar-scroll detail-scroll-fade flex-1 overflow-y-auto px-2 pb-4 pt-0"
         >
           {navigationGroups.map((group) => group.items.length > 0 ? (
-            <section key={group.title || "home"} aria-label={group.title || "首页"}>
+            <section
+              key={group.title || "home"}
+              aria-label={group.title || "首页"}
+              className={group.title === "资源中心" ? "catalog-enter-item" : undefined}
+            >
               {group.title ? <h2 className={styles.groupTitle}>{group.title}</h2> : null}
               <ul className="space-y-1.5">{group.items.map(renderLink)}</ul>
             </section>

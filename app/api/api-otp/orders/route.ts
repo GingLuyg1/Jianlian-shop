@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import {
   hydrateFivemailLatestMailByMailboxIds,
   isInboxStyleFivemailMailbox,
@@ -46,6 +47,14 @@ export async function GET(request: Request) {
 
   if (authError || !user) {
     return NextResponse.json({ error: "请先登录后查看您的 API 接码订单" }, { status: 401 });
+  }
+
+  // Guests share synthetic contact-email accounts; never enumerate historical mailboxes across guest sessions.
+  if (isGuestAuthUser(user)) {
+    return NextResponse.json({
+      orders: [],
+      totals: { orders: 0, mailboxes: 0, done: 0, pending: 0 },
+    });
   }
 
   const rate = checkRateLimit("payment_status_query", getUserRateLimitKey(user.id, "api_otp_orders"));

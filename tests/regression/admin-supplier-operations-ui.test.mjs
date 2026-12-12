@@ -26,7 +26,8 @@ test("supplier operations UI uses existing admin APIs without changing fulfillme
   assert.match(supplierWorkspace, /import AdminPageShell from "@\/components\/admin\/AdminPageShell"/);
   assert.match(supplierWorkspace, /<AdminPageShell/);
 
-  assert.match(uiRegistry, /adminEndpoint: "\/api\/admin\/suppliers\/daju"/);
+  assert.match(uiRegistry, /adminEndpoint: "\/api\/admin\/suppliers\/didipifa"/);
+  assert.match(uiRegistry, /adminEndpoint: "\/api\/admin\/suppliers\/xingxuan"/);
   assert.match(uiRegistry, /adminEndpoint: "\/api\/admin\/suppliers\/bitrefill"/);
   assert.match(uiRegistry, /adminEndpoint: "\/api\/admin\/suppliers\/kuajingzy"/);
   assert.match(supplierWorkspace, /activeSupplier\.adminEndpoint}\?resource=balance/);

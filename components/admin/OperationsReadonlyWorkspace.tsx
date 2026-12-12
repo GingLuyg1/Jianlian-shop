@@ -46,15 +46,20 @@ const COPYABLE_QUEUE_KEYS = new Set(['order_item_id', 'request_id', 'provider_or
 const SUPPLIER_BADGE_CLASS: Record<string, string> = {
   bitrefill: 'bg-indigo-50 text-indigo-700 border-indigo-200',
   kuajingzy: 'bg-sky-50 text-sky-700 border-sky-200',
-  daju: 'bg-amber-50 text-amber-700 border-amber-200',
+  daju: 'bg-slate-100 text-slate-600 border-slate-200',
   didipifa: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   xingxuan: 'bg-violet-50 text-violet-700 border-violet-200',
+  fivemail: 'bg-amber-50 text-amber-700 border-amber-200',
+  fivesim: 'bg-cyan-50 text-cyan-700 border-cyan-200',
+  manual_proxy: 'bg-slate-100 text-slate-700 border-slate-200',
 };
 const SUPPLIER_ERROR_CODE_LABELS: Record<string, string> = {
   REDACTED_ERROR: '上游错误（已脱敏）',
   INSUFFICIENT_BALANCE: '上游账户余额不足',
   OUT_OF_STOCK: '上游商品缺货',
   INSUFFICIENT_STOCK: '上游库存不足',
+  FIVEMAIL_OUT_OF_STOCK: '5mail 库存不足',
+  FIVEMAIL_CODE_902: '5mail 通道暂不可用 (902)',
   SUPPLIER_TIMEOUT: '上游接口超时',
   SUPPLIER_NETWORK_ERROR: '上游网络连接失败',
   SUPPLIER_HTTP_ERROR: '上游接口返回错误',
@@ -66,10 +71,22 @@ const SUPPLIER_ERROR_CODE_LABELS: Record<string, string> = {
 
 function value(v: unknown) { return v == null || v === '' ? '—' : typeof v === 'boolean' ? booleanLabel(v) : String(v); }
 
-function formatTimestamp(v: unknown) {
+function formatTimestamp(v: unknown, compact = false) {
   if (v == null || v === '') return '—';
   const date = new Date(String(v));
   if (Number.isNaN(date.getTime())) return String(v);
+  if (compact) {
+    const parts = new Intl.DateTimeFormat('zh-CN', {
+      timeZone: 'Asia/Shanghai',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(date);
+    const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+    return `${get('month')}-${get('day')} ${get('hour')}:${get('minute')}`;
+  }
   return date.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false });
 }
 
@@ -132,8 +149,8 @@ function displayValue(kind: Kind, key: string, row: Row) {
       const sku = String(row.supplier_sku ?? '').trim();
       if (!pid && !sku) return <span className="text-slate-400">—</span>;
       return (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {pid ? <CopyableCodeCell text={pid} maxWidthClass="max-w-[120px]" /> : null}
+        <div className="flex flex-wrap items-center gap-1">
+          {pid ? <CopyableCodeCell text={pid} maxWidthClass="max-w-[96px]" /> : null}
           {sku ? (
             <span className="inline-flex items-center whitespace-nowrap rounded bg-orange-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-orange-700 ring-1 ring-inset ring-orange-200/80">
               {sku}
@@ -157,7 +174,7 @@ function displayValue(kind: Kind, key: string, row: Row) {
       return (
         <CopyableCodeCell
           text={s}
-          maxWidthClass={key === 'provider_order_code' ? 'max-w-[200px]' : key === 'request_id' ? 'max-w-[180px]' : 'max-w-[150px]'}
+          maxWidthClass={key === 'provider_order_code' ? 'max-w-[120px]' : key === 'request_id' ? 'max-w-[116px]' : 'max-w-[100px]'}
         />
       );
     }
@@ -174,7 +191,7 @@ function displayValue(kind: Kind, key: string, row: Row) {
       if (!s) return <span className="text-slate-400">—</span>;
       const localized = SUPPLIER_ERROR_CODE_LABELS[s.toUpperCase()] ?? s;
       return (
-        <span title={s} className="inline-block max-w-[200px] truncate rounded bg-rose-50 px-1.5 py-0.5 text-[11px] text-rose-700">
+        <span title={s} className="inline-block max-w-[136px] truncate rounded bg-rose-50 px-1.5 py-0.5 text-[11px] text-rose-700">
           {localized}
         </span>
       );
@@ -200,7 +217,15 @@ function displayValue(kind: Kind, key: string, row: Row) {
   if (key === 'heartbeat_status') return workerStatusLabel(v);
   if (['timer_enabled','timer_active','snapshot_fresh','heartbeat_stale','retryable'].includes(key)) return booleanLabel(v);
   if (key.endsWith('_at') || key === 'last_successful_run') {
-    return <span className="whitespace-nowrap font-mono text-xs tabular-nums text-slate-600">{formatTimestamp(v)}</span>;
+    const isCompactQueue = kind === 'supplier-queue';
+    return (
+      <span
+        title={formatTimestamp(v, false)}
+        className="whitespace-nowrap font-mono text-[11px] tabular-nums text-slate-600"
+      >
+        {formatTimestamp(v, isCompactQueue)}
+      </span>
+    );
   }
   return value(v);
 }
@@ -444,7 +469,10 @@ export default function OperationsReadonlyWorkspace({ kind }: { kind: Kind }) {
                   {columns.map(([key, label]) => (
                     <th
                       key={key}
-                      className="whitespace-nowrap px-3.5 py-2.5 text-xs font-semibold text-slate-600"
+                      className={cn(
+                        'whitespace-nowrap py-2.5 text-xs font-semibold text-slate-600',
+                        kind === 'supplier-queue' ? 'px-2.5' : 'px-3.5'
+                      )}
                     >
                       {label}
                     </th>
@@ -457,7 +485,10 @@ export default function OperationsReadonlyWorkspace({ kind }: { kind: Kind }) {
                     {columns.map(([key]) => (
                       <td
                         key={key}
-                        className="whitespace-nowrap px-3.5 py-2.5 align-middle text-xs text-slate-700"
+                        className={cn(
+                          'whitespace-nowrap py-2.5 align-middle text-xs text-slate-700',
+                          kind === 'supplier-queue' ? 'px-2.5' : 'px-3.5'
+                        )}
                       >
                         {key === 'order_no' && row.order_id ? (
                           <Link

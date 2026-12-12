@@ -28,6 +28,8 @@ import { toast } from "sonner";
 import { usePublicAuthProfile } from "@/components/auth/AuthProfileProvider";
 import { PaymentMethodSelect } from "@/components/checkout/CheckoutPaymentMethodSelect";
 import { REQUIRED_AGREEMENT_TYPES } from "@/components/checkout/checkout-helpers";
+import SecondarySlidingIndicator from "@/components/products/SecondarySlidingIndicator";
+import selectionMotion from "@/components/ui/SelectionMotion.module.css";
 import { useSlidingIndicator } from "@/components/ui/use-sliding-indicator";
 import { useDynamicScrollFade } from "@/hooks/use-dynamic-scroll-fade";
 import { notifyAccountBalanceUpdated } from "@/lib/account/balance-events";
@@ -1244,31 +1246,6 @@ export default function TempPhoneWorkspaceClient() {
               ) : null}
             </div>
 
-            {/* 精简常用应用分类胶囊 */}
-            <div data-testid="global-sms-app-category-pills" className="flex flex-wrap gap-1.5">
-              {APP_CATEGORY_TABS.map((cat) => {
-                const active = !appSearch.trim() && appCategory === cat.id;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => {
-                      setAppCategory(cat.id);
-                      if (appSearch) setAppSearch("");
-                    }}
-                    className={cn(
-                      "rounded-full border px-2.5 py-1 text-xs font-bold transition-all",
-                      active
-                        ? "border-[#df7334] bg-gradient-to-r from-[#df7334] to-[#ea580c] text-white shadow-2xs"
-                        : "border-[#ebd8c7]/75 bg-white/50 text-slate-600 hover:border-orange-300 hover:bg-white/85 hover:text-primary"
-                    )}
-                  >
-                    {cat.label}
-                  </button>
-                );
-              })}
-            </div>
-
             {customQueryCandidate ? (
               <button
                 type="button"
@@ -1283,45 +1260,59 @@ export default function TempPhoneWorkspaceClient() {
             <div
               ref={appListFade.ref}
               {...appListFade.scrollFadeProps}
-              className="detail-scroll-fade sidebar-scroll min-h-0 flex-1 space-y-2 overflow-y-auto pr-0.5"
+              className="detail-scroll-fade sidebar-scroll relative min-h-0 flex-1 space-y-2 overflow-y-auto pr-0.5"
             >
-              {filteredProducts.map((prod) => {
+              <SecondarySlidingIndicator
+                containerRef={appListFade.ref}
+                activeId={selectedProduct}
+                ready={filteredProducts.length > 0}
+                layoutKey={`${appSearch}:${filteredProducts.length}`}
+              />
+              {filteredProducts.map((prod, index) => {
                 const active = selectedProduct === prod.code;
                 const badge = getAppBadge(prod.code);
                 return (
-                  <button
+                  <div
                     key={prod.code}
-                    type="button"
-                    onClick={() => setSelectedProduct(prod.code)}
-                    className={cn(
-                      "flex w-full items-center justify-between gap-2.5 rounded-xl border px-3 py-2.5 text-left text-[13px] font-bold transition-all",
-                      active
-                        ? "border-[#df7334] bg-gradient-to-r from-[#df7334] to-[#ea580c] text-white shadow-[0_6px_16px_-8px_rgba(223,115,52,0.75)]"
-                        : "border-[#ebd8c7]/65 bg-white/45 text-slate-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.7)] backdrop-blur-xs hover:border-orange-300/80 hover:bg-white/75 hover:text-slate-950"
-                    )}
+                    data-wheel-item={prod.code}
+                    className={index < 14 ? "catalog-enter-item" : undefined}
+                    style={index < 14 ? { animationDelay: `${Math.min(index * 16, 192)}ms` } : undefined}
                   >
-                    <span className="flex min-w-0 items-center gap-2.5">
-                      <span
-                        className={cn(
-                          "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xs font-black",
-                          active ? "bg-white/20 text-white" : badge.bg
-                        )}
-                      >
-                        {badge.abbr}
+                    <button
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setSelectedProduct(prod.code)}
+                      className={cn(
+                        selectionMotion.item,
+                        "relative z-10 flex w-full items-center justify-between gap-2.5 rounded-xl border px-3 py-2.5 text-left text-[13px] font-bold transition-colors",
+                        active
+                          ? "border-transparent bg-transparent text-[#c2410c]"
+                          : "border-slate-100/80 bg-white/70 text-slate-700 shadow-[0_2px_10px_-6px_rgba(15,23,42,0.08)]"
+                      )}
+                    >
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          className={cn(
+                            "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xs font-black shadow-2xs",
+                            badge.bg
+                          )}
+                        >
+                          {badge.abbr}
+                        </span>
+                        <span data-selection-title className="truncate">{prod.name}</span>
                       </span>
-                      <span className="truncate">{prod.name}</span>
-                    </span>
-                    {prod.isHot ? (
-                      <span
-                        className={cn(
-                          "shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-black",
-                          active ? "bg-white/25 text-white" : "bg-orange-100/85 text-[#c2410c]"
-                        )}
-                      >
-                        HOT
-                      </span>
-                    ) : null}
-                  </button>
+                      {prod.isHot ? (
+                        <span
+                          className={cn(
+                            "shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-black",
+                            active ? "bg-orange-100/90 text-[#c2410c]" : "bg-orange-50 text-[#c2410c]"
+                          )}
+                        >
+                          HOT
+                        </span>
+                      ) : null}
+                    </button>
+                  </div>
                 );
               })}
             </div>
@@ -1453,11 +1444,12 @@ export default function TempPhoneWorkspaceClient() {
                                 : undefined
                             }
                             className={cn(
+                              selectionMotion.item,
                               "flex w-full items-center justify-between gap-2.5 rounded-2xl border px-3 py-2.5 text-left transition-all",
                               index < 14 && "catalog-enter-item",
                               active
                                 ? "border-[#df7334]/85 bg-gradient-to-r from-[#fff3e6]/90 via-white/80 to-[#fff7ee]/75 shadow-[inset_0_1px_0_#fff,0_8px_20px_-14px_rgba(223,115,52,0.5)] ring-1 ring-[#df7334]/25 backdrop-blur-sm"
-                                : "border-[#ebd8c7]/70 bg-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] backdrop-blur-xs hover:border-orange-300/80 hover:bg-white/75"
+                                : "border-slate-100/80 bg-white/70 shadow-[0_2px_10px_-6px_rgba(15,23,42,0.08)]"
                             )}
                           >
                             <div className="flex min-w-0 items-center gap-2.5">

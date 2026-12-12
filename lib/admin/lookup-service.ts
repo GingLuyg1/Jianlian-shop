@@ -322,9 +322,7 @@ async function loadOrderDetail(
   const orderRows = await safeRows(() =>
     supabase
       .from("orders")
-      .select(
-        "id,order_no,user_id,customer_email,customer_name,customer_note,admin_note,status,payment_status,delivery_status,delivery_type,payment_method,currency,subtotal,discount_amount,addon_amount,total_amount,refunded_amount,created_at,paid_at,completed_at,cancelled_at"
-      )
+      .select("*")
       .eq("id", orderId)
       .limit(1)
   );
@@ -346,36 +344,37 @@ async function loadOrderDetail(
     safeRows(() =>
       supabase
         .from("order_items")
-        .select("id,product_name,sku_title,quantity,unit_price,total_price,delivery_type,delivery_status")
+        .select("*")
         .eq("order_id", orderId)
         .order("created_at", { ascending: true })
     ),
     safeRows(() =>
       supabase
         .from("order_addons")
-        .select("id,service_name,price,service_status,warranty_expires_at")
+        .select("*")
         .eq("order_id", orderId)
         .order("created_at", { ascending: true })
     ),
     safeRows(() =>
       supabase
         .from("order_deliveries")
-        .select("id,order_item_id,delivery_type,delivery_status,failure_reason,delivery_content,delivered_at")
+        .select("*")
         .eq("order_id", orderId)
         .order("created_at", { ascending: false })
     ),
     safeRows(() =>
       supabase
         .from("payment_sessions")
-        .select("id,session_no,provider,channel,status,amount,payable_amount,fee_amount,provider_order_no,expires_at,paid_at,created_at")
-        .eq("order_id", orderId)
+        .select("*")
+        .eq("business_type", "order")
+        .eq("business_id", orderId)
         .order("created_at", { ascending: false })
         .limit(20)
     ),
     safeRows(() =>
       supabase
         .from("payment_reconciliations")
-        .select("id,reconciliation_no,provider,result,local_status,provider_status,local_amount,provider_amount,provider_trade_no,error_message,checked_at,resolved_at")
+        .select("*")
         .eq("business_type", "order")
         .eq("business_id", orderId)
         .order("created_at", { ascending: false })
@@ -384,7 +383,7 @@ async function loadOrderDetail(
     safeRows(() =>
       supabase
         .from("refund_requests")
-        .select("id,refund_no,amount,status,reason,created_at,processed_at")
+        .select("*")
         .eq("order_id", orderId)
         .order("created_at", { ascending: false })
         .limit(20)
@@ -392,8 +391,9 @@ async function loadOrderDetail(
     safeRows(() =>
       supabase
         .from("balance_transactions")
-        .select("id,transaction_no,direction,business_type,amount,balance_after,remark,created_at")
-        .eq("related_order_id", orderId)
+        .select("*")
+        .in("business_type", ["order", "order_payment", "refund", "order_refund"])
+        .eq("business_id", orderId)
         .order("created_at", { ascending: false })
         .limit(20)
     ),
@@ -406,9 +406,9 @@ async function loadOrderDetail(
     ? await safeRows(() =>
         supabase
           .from("payment_callback_logs")
-          .select("id,provider,channel,session_no,verification_status,process_status,http_status,error_message,created_at")
+          .select("*")
           .in("session_no", sessionNos)
-          .order("created_at", { ascending: false })
+          .order("received_at", { ascending: false })
           .limit(30)
       )
     : [];
@@ -421,13 +421,19 @@ async function loadOrderDetail(
     ["paid", "success", "completed", "trade_success"].includes(String(r.provider_status ?? "").toLowerCase())
   );
   const hasPendingRefund = refunds.some((r) =>
-    ["pending", "reviewing", "submitted"].includes(String(r.status ?? "").toLowerCase())
+    ["requested", "pending", "reviewing", "approved", "processing", "submitted"].includes(String(r.status ?? "").toLowerCase())
   );
+
+  const resolvedDeliveryStatus =
+    str(order.fulfillment_status) ??
+    str(order.delivery_status) ??
+    str(deliveries[0]?.delivery_status) ??
+    str(items[0]?.delivery_status);
 
   const advice = deriveOrderLookupAdvice({
     status: str(order.status),
     paymentStatus: str(order.payment_status),
-    deliveryStatus: str(order.delivery_status),
+    deliveryStatus: resolvedDeliveryStatus,
     hasMismatchedReconciliation,
     hasProviderPaidSignal,
     hasPendingRefund,
@@ -439,7 +445,7 @@ async function loadOrderDetail(
     orderNo: str(order.order_no) ?? String(order.id),
     status: str(order.status),
     paymentStatus: str(order.payment_status),
-    deliveryStatus: str(order.delivery_status),
+    deliveryStatus: resolvedDeliveryStatus,
     deliveryType: str(order.delivery_type),
     paymentMethod: str(order.payment_method),
     currency: str(order.currency) ?? "CNY",
@@ -464,7 +470,7 @@ async function loadOrderDetail(
       skuTitle: str(row.sku_title),
       quantity: num(row.quantity, 1),
       unitPrice: num(row.unit_price),
-      totalPrice: num(row.total_price),
+      totalPrice: num(row.line_total ?? row.total_price),
       deliveryType: str(row.delivery_type),
       deliveryStatus: str(row.delivery_status),
     })),
@@ -481,16 +487,16 @@ async function loadOrderDetail(
       deliveryType: str(row.delivery_type),
       deliveryStatus: str(row.delivery_status),
       failureReason: str(row.failure_reason),
-      hasContent: Boolean(str(row.delivery_content)),
+      hasContent: Boolean(str(row.content ?? row.delivery_content)),
       deliveredAt: str(row.delivered_at),
     })),
     sessions: sessions.map((row) => ({
       id: String(row.id),
       sessionNo: str(row.session_no) ?? String(row.id),
-      provider: str(row.provider),
-      channel: str(row.channel),
+      provider: str(row.provider_code ?? row.provider),
+      channel: str(row.channel_code ?? row.channel),
       status: str(row.status),
-      amount: nullableNum(row.amount),
+      amount: nullableNum(row.requested_amount ?? row.amount),
       payableAmount: nullableNum(row.payable_amount),
       feeAmount: nullableNum(row.fee_amount),
       providerOrderNo: str(row.provider_order_no),
@@ -500,14 +506,14 @@ async function loadOrderDetail(
     })),
     callbacks: callbacks.map((row) => ({
       id: String(row.id),
-      provider: str(row.provider),
-      channel: str(row.channel),
+      provider: str(row.provider_code ?? row.provider),
+      channel: str(row.channel_code ?? row.channel),
       sessionNo: str(row.session_no),
-      verificationStatus: str(row.verification_status),
-      processStatus: str(row.process_status),
+      verificationStatus: str(row.signature_result ?? row.verification_status),
+      processStatus: str(row.process_result ?? row.process_status),
       httpStatus: nullableNum(row.http_status),
-      errorMessage: str(row.error_message),
-      createdAt: str(row.created_at),
+      errorMessage: str(row.error_summary ?? row.error_message),
+      createdAt: str(row.received_at ?? row.created_at),
     })),
     reconciliations: reconciliations.map((row) => ({
       id: String(row.id),
@@ -526,11 +532,11 @@ async function loadOrderDetail(
     refunds: refunds.map((row) => ({
       id: String(row.id),
       refundNo: str(row.refund_no) ?? String(row.id),
-      amount: num(row.amount),
+      amount: num(row.approved_amount ?? row.requested_amount ?? row.amount),
       status: str(row.status),
-      reason: str(row.reason),
+      reason: str(row.reason_detail ?? row.reason_code ?? row.reason),
       createdAt: str(row.created_at),
-      processedAt: str(row.processed_at),
+      processedAt: str(row.completed_at ?? row.reviewed_at ?? row.processed_at),
     })),
     balanceTransactions: balanceTxs.map((row) => ({
       id: String(row.id),
@@ -554,9 +560,7 @@ async function loadRechargeDetail(
   const rows = await safeRows(() =>
     supabase
       .from("account_recharges")
-      .select(
-        "id,recharge_no,user_id,user_email,provider,channel_code,channel_name,currency,amount,payable_amount,credited_amount,status,review_mode,review_reason,transaction_reference,exception_type,error_summary,created_at,expires_at,completed_at"
-      )
+      .select("*")
       .eq("id", rechargeId)
       .limit(1)
   );
@@ -568,7 +572,7 @@ async function loadRechargeDetail(
     safeRows(() =>
       supabase
         .from("payment_sessions")
-        .select("id,session_no,provider,channel,status,amount,payable_amount,fee_amount,provider_order_no,expires_at,paid_at,created_at")
+        .select("*")
         .eq("business_type", "recharge")
         .eq("business_id", rechargeId)
         .order("created_at", { ascending: false })
@@ -577,7 +581,7 @@ async function loadRechargeDetail(
     safeRows(() =>
       supabase
         .from("payment_reconciliations")
-        .select("id,reconciliation_no,provider,result,local_status,provider_status,local_amount,provider_amount,provider_trade_no,error_message,checked_at,resolved_at")
+        .select("*")
         .eq("business_type", "recharge")
         .eq("business_id", rechargeId)
         .order("created_at", { ascending: false })
@@ -586,7 +590,7 @@ async function loadRechargeDetail(
     safeRows(() =>
       supabase
         .from("recharge_review_events")
-        .select("id,action,from_status,to_status,reason,created_at")
+        .select("*")
         .eq("recharge_id", rechargeId)
         .order("created_at", { ascending: false })
         .limit(30)
@@ -594,8 +598,9 @@ async function loadRechargeDetail(
     safeRows(() =>
       supabase
         .from("balance_transactions")
-        .select("id,transaction_no,direction,business_type,amount,balance_after,remark,created_at")
-        .eq("related_recharge_id", rechargeId)
+        .select("*")
+        .in("business_type", ["recharge", "account_recharge"])
+        .eq("business_id", rechargeId)
         .order("created_at", { ascending: false })
         .limit(20)
     ),
@@ -607,9 +612,9 @@ async function loadRechargeDetail(
     ? await safeRows(() =>
         supabase
           .from("payment_callback_logs")
-          .select("id,provider,channel,session_no,verification_status,process_status,http_status,error_message,created_at")
+          .select("*")
           .in("session_no", sessionNos)
-          .order("created_at", { ascending: false })
+          .order("received_at", { ascending: false })
           .limit(30)
       )
     : [];
@@ -625,7 +630,7 @@ async function loadRechargeDetail(
   };
   pushEvent(`rc-create-${rechargeId}`, "充值", "创建充值单", `${str(rec.recharge_no) ?? rechargeId}`, str(rec.status), str(rec.created_at));
   for (const s of sessions) {
-    pushEvent(`ps-${s.id}`, "支付会话", `会话 ${str(s.session_no) ?? ""}`, `${str(s.provider) ?? ""} / ${str(s.channel) ?? ""}`, str(s.status), str(s.created_at));
+    pushEvent(`ps-${s.id}`, "支付会话", `会话 ${str(s.session_no) ?? ""}`, `${str(s.provider_code ?? s.provider) ?? ""} / ${str(s.channel_code ?? s.channel) ?? ""}`, str(s.status), str(s.created_at));
   }
   for (const ev of reviewEvents) {
     pushEvent(`rev-${ev.id}`, "人工审核", str(ev.action) ?? "审核变更", str(ev.reason) ?? `${str(ev.from_status) ?? ""} → ${str(ev.to_status) ?? ""}`, str(ev.to_status), str(ev.created_at));
@@ -663,10 +668,10 @@ async function loadRechargeDetail(
     sessions: sessions.map((row) => ({
       id: String(row.id),
       sessionNo: str(row.session_no) ?? String(row.id),
-      provider: str(row.provider),
-      channel: str(row.channel),
+      provider: str(row.provider_code ?? row.provider),
+      channel: str(row.channel_code ?? row.channel),
       status: str(row.status),
-      amount: nullableNum(row.amount),
+      amount: nullableNum(row.requested_amount ?? row.amount),
       payableAmount: nullableNum(row.payable_amount),
       feeAmount: nullableNum(row.fee_amount),
       providerOrderNo: str(row.provider_order_no),
@@ -676,14 +681,14 @@ async function loadRechargeDetail(
     })),
     callbacks: callbacks.map((row) => ({
       id: String(row.id),
-      provider: str(row.provider),
-      channel: str(row.channel),
+      provider: str(row.provider_code ?? row.provider),
+      channel: str(row.channel_code ?? row.channel),
       sessionNo: str(row.session_no),
-      verificationStatus: str(row.verification_status),
-      processStatus: str(row.process_status),
+      verificationStatus: str(row.signature_result ?? row.verification_status),
+      processStatus: str(row.process_result ?? row.process_status),
       httpStatus: nullableNum(row.http_status),
-      errorMessage: str(row.error_message),
-      createdAt: str(row.created_at),
+      errorMessage: str(row.error_summary ?? row.error_message),
+      createdAt: str(row.received_at ?? row.created_at),
     })),
     reconciliations: reconciliations.map((row) => ({
       id: String(row.id),
@@ -858,14 +863,16 @@ export async function runAdminLookup(
     const sessions = await safeRows(() =>
       supabase
         .from("payment_sessions")
-        .select("id,session_no,order_id,business_type,business_id")
+        .select("id,session_no,business_type,business_id")
         .ilike("session_no", likePattern)
         .order("created_at", { ascending: false })
         .limit(12)
     );
     for (const s of sessions) {
-      if (str(s.order_id)) orderIdsToFetch.set(String(s.order_id), `支付会话 ${str(s.session_no) ?? ""}`);
-      if (s.business_type === "recharge" && str(s.business_id)) {
+      if (s.business_type === "order" && str(s.business_id)) {
+        orderIdsToFetch.set(String(s.business_id), `支付会话 ${str(s.session_no) ?? ""}`);
+      }
+      if ((s.business_type === "recharge" || s.business_type === "account_recharge") && str(s.business_id)) {
         rechargeIdsToFetch.set(String(s.business_id), `支付会话 ${str(s.session_no) ?? ""}`);
       }
     }
@@ -884,13 +891,19 @@ export async function runAdminLookup(
     const txs = await safeRows(() =>
       supabase
         .from("balance_transactions")
-        .select("id,transaction_no,related_order_id,related_recharge_id")
+        .select("id,transaction_no,business_type,business_id")
         .ilike("transaction_no", likePattern)
         .limit(12)
     );
     for (const t of txs) {
-      if (str(t.related_order_id)) orderIdsToFetch.set(String(t.related_order_id), `余额流水 ${str(t.transaction_no) ?? ""}`);
-      if (str(t.related_recharge_id)) rechargeIdsToFetch.set(String(t.related_recharge_id), `余额流水 ${str(t.transaction_no) ?? ""}`);
+      const bType = String(t.business_type ?? "");
+      const bId = str(t.business_id);
+      if (!bId) continue;
+      if (["order", "order_payment", "refund", "order_refund"].includes(bType)) {
+        orderIdsToFetch.set(bId, `余额流水 ${str(t.transaction_no) ?? ""}`);
+      } else if (["recharge", "account_recharge"].includes(bType)) {
+        rechargeIdsToFetch.set(bId, `余额流水 ${str(t.transaction_no) ?? ""}`);
+      }
     }
   } else if (classified.kind === "reconciliation_no") {
     const recs = await safeRows(() =>
@@ -976,7 +989,7 @@ export async function runAdminLookup(
       safeRows(() =>
         supabase
           .from("payment_sessions")
-          .select("id,session_no,order_id,business_type,business_id")
+          .select("id,session_no,business_type,business_id")
           .eq("id", classified.normalized)
           .limit(5)
       ),
@@ -984,7 +997,7 @@ export async function runAdminLookup(
     oRows.forEach((r) => addOrderRow(r, "UUID 匹配"));
     rRows.forEach((r) => addRechargeRow(r, "UUID 匹配"));
     for (const s of sRows) {
-      if (str(s.order_id)) orderIdsToFetch.set(String(s.order_id), "支付会话 UUID");
+      if (s.business_type === "order" && str(s.business_id)) orderIdsToFetch.set(String(s.business_id), "支付会话 UUID");
       if (s.business_type === "recharge" && str(s.business_id)) rechargeIdsToFetch.set(String(s.business_id), "支付会话 UUID");
     }
   } else {
@@ -1009,7 +1022,7 @@ export async function runAdminLookup(
       safeRows(() =>
         supabase
           .from("payment_sessions")
-          .select("id,session_no,order_id,business_type,business_id,provider_order_no")
+          .select("id,session_no,business_type,business_id,provider_order_no")
           .or(`session_no.ilike.${likePattern},provider_order_no.ilike.${likePattern}`)
           .order("created_at", { ascending: false })
           .limit(10)
@@ -1025,7 +1038,7 @@ export async function runAdminLookup(
     oRows.forEach((r) => addOrderRow(r, "关键词匹配"));
     rRows.forEach((r) => addRechargeRow(r, "充值单 / 流水匹配"));
     for (const s of sRows) {
-      if (str(s.order_id)) orderIdsToFetch.set(String(s.order_id), `渠道单号 ${str(s.provider_order_no) ?? str(s.session_no) ?? ""}`);
+      if (s.business_type === "order" && str(s.business_id)) orderIdsToFetch.set(String(s.business_id), `渠道单号 ${str(s.provider_order_no) ?? str(s.session_no) ?? ""}`);
       if (s.business_type === "recharge" && str(s.business_id)) {
         rechargeIdsToFetch.set(String(s.business_id), `渠道单号 ${str(s.provider_order_no) ?? str(s.session_no) ?? ""}`);
       }

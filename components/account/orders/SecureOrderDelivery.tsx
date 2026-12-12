@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { GiftCardDeliveryView, type GiftCardOrderSummary } from "@/components/orders/GiftCardDeliveryView";
+import { isMuseBoostOrderProductName, MuseBoostStatusCard } from "@/components/orders/MuseBoostStatusCard";
 import { isGiftCardOrderProduct, parseGiftCardDeliveries } from "@/lib/orders/gift-card-delivery";
 import { pollForPaymentDelivery } from "@/lib/orders/delivery-polling.mjs";
 import { normalizeOrderStatus, normalizePaymentStatus } from "@/lib/orders/order-status";
@@ -86,6 +87,7 @@ export function SecureOrderDelivery({
   deliveryType,
   fallbackProductName,
   giftCardSummary,
+  compactGiftCardView = false,
   pollUntilDelivered = false,
   onDelivered,
   className,
@@ -98,6 +100,7 @@ export function SecureOrderDelivery({
   deliveryType?: string | null;
   fallbackProductName?: string | null;
   giftCardSummary?: GiftCardOrderSummary | null;
+  compactGiftCardView?: boolean;
   pollUntilDelivered?: boolean;
   onDelivered?: () => void | Promise<void>;
   className?: string;
@@ -241,7 +244,7 @@ export function SecureOrderDelivery({
   if (parsedGiftCards.length > 0 && giftCardSummary) {
     return (
       <div data-testid="card-secret-panel" className="w-full">
-        <GiftCardDeliveryView summary={giftCardSummary} cards={parsedGiftCards} />
+        <GiftCardDeliveryView summary={giftCardSummary} cards={parsedGiftCards} compact={compactGiftCardView} />
       </div>
     );
   }
@@ -308,15 +311,19 @@ export function SecureOrderDelivery({
           <span>正在读取交付信息...</span>
         </div>
       ) : delivered ? (
-        <div
-          data-testid="card-secret-content"
-          className={cn(
-            "divide-y divide-slate-200/70 rounded-xl border border-slate-200/70 bg-slate-50/70 px-3",
-            deliveredRows.length > 1
-              ? "h-[240px] min-h-[140px] max-h-[68vh] resize-y overflow-y-auto"
-              : "overflow-visible"
-          )}
-        >
+        <div className="space-y-3">
+          {isMuseBoostOrderProductName(deliveredRows[0]?.product_name ?? fallbackProductName) ? (
+            <MuseBoostStatusCard orderNo={orderNo} />
+          ) : null}
+          <div
+            data-testid="card-secret-content"
+            className={cn(
+              "divide-y divide-slate-200/70 rounded-xl border border-slate-200/70 bg-slate-50/70 px-3",
+              deliveredRows.length > 1
+                ? "h-[240px] min-h-[140px] max-h-[68vh] resize-y overflow-y-auto"
+                : "overflow-visible"
+            )}
+          >
           {deliveredRows.map((delivery) => {
             const visible = Boolean(visibleIds[delivery.id]);
             const tutorialAction = getMatchedTutorialForProduct(delivery.product_name ?? fallbackProductName);
@@ -370,6 +377,7 @@ export function SecureOrderDelivery({
               </div>
             );
           })}
+          </div>
         </div>
       ) : manualSupportMessage ? (
         <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/90 p-4 text-amber-900">
@@ -386,32 +394,37 @@ export function SecureOrderDelivery({
           </div>
         </div>
       ) : (
-        <div className="space-y-3 rounded-xl border border-slate-200/70 bg-slate-50/85 p-3.5 text-slate-600">
-          <div className="flex items-center gap-2">
-            {pollOutcome === "polling" ? (
-              <Loader2 className="h-4 w-4 shrink-0 animate-spin text-orange-500" />
-            ) : null}
-            <span>
-              {pollOutcome === "timeout"
-                ? "支付成功，交付内容仍在准备中。如等待较久可点击刷新或联系在线客服。"
-                : deliveredHint
-                  ? "正在同步交付内容……"
-                  : ["manual", "manual_delivery"].includes(String(deliveryType ?? ""))
-                    ? "支付已完成，等待人工交付。"
-                    : "支付成功，正在自动提取交付内容（通常几秒内自动显示，无需手动刷新）……"}
-            </span>
-          </div>
-          {pollOutcome === "timeout" ? (
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" size="sm" variant="outline" asChild>
-                <Link href="/account/orders">查看我的订单</Link>
-              </Button>
-              <Button type="button" size="sm" variant="outline" onClick={openPublicSupport}>
-                <Headphones className="mr-1.5 h-3.5 w-3.5" />
-                联系在线客服
-              </Button>
-            </div>
+        <div className="space-y-3">
+          {isMuseBoostOrderProductName(fallbackProductName) ? (
+            <MuseBoostStatusCard orderNo={orderNo} />
           ) : null}
+          <div className="space-y-3 rounded-xl border border-slate-200/70 bg-slate-50/85 p-3.5 text-slate-600">
+            <div className="flex items-center gap-2">
+              {pollOutcome === "polling" ? (
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-orange-500" />
+              ) : null}
+              <span>
+                {pollOutcome === "timeout"
+                  ? "支付成功，交付内容仍在准备中。如等待较久可点击刷新或联系在线客服。"
+                  : deliveredHint
+                    ? "正在同步交付内容……"
+                    : ["manual", "manual_delivery"].includes(String(deliveryType ?? ""))
+                      ? "支付已完成，等待人工交付。"
+                      : "支付成功，正在自动提取交付内容（通常几秒内自动显示，无需手动刷新）……"}
+              </span>
+            </div>
+            {pollOutcome === "timeout" ? (
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" size="sm" variant="outline" asChild>
+                  <Link href="/account/orders">查看我的订单</Link>
+                </Button>
+                <Button type="button" size="sm" variant="outline" onClick={openPublicSupport}>
+                  <Headphones className="mr-1.5 h-3.5 w-3.5" />
+                  联系在线客服
+                </Button>
+              </div>
+            ) : null}
+          </div>
         </div>
       )}
     </section>

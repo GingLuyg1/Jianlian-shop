@@ -9,7 +9,13 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 
 import { Bep20OrderPaymentSummary } from "@/components/account/orders/Bep20OrderPaymentSummary";
 import { OrderAddonsSummaryCard } from "@/components/orders/OrderAddonsSummaryCard";
+import { GiftCardDeliveryView } from "@/components/orders/GiftCardDeliveryView";
 import { SecureOrderDelivery } from "@/components/account/orders/SecureOrderDelivery";
+import {
+  extractFaceValueParts,
+  isGiftCardOrderProduct,
+  parseGiftCardDeliveries,
+} from "@/lib/orders/gift-card-delivery";
 import { usePublicAuthProfile } from "@/components/auth/AuthProfileProvider";
 import TurnstileWidget from "@/components/security/TurnstileWidget";
 import { Badge } from "@/components/ui/badge";
@@ -176,14 +182,26 @@ function MyOrdersContent() {
   const [otpCountdown, setOtpCountdown] = useState(0);
   const [otpSentEmail, setOtpSentEmail] = useState("");
   const [guestSearching, setGuestSearching] = useState(false);
-  const [guestError, setGuestError] = useState("");
+  const [guestError, setGuestErrorState] = useState("");
+  const setGuestError = useCallback((message: string) => {
+    setGuestErrorState(message);
+    if (message.trim()) {
+      toast.error(message);
+    }
+  }, []);
 
   // OrderNo + Security Token credential lookup state (merged from /order-query)
   const [tokenOrderNoInput, setTokenOrderNoInput] = useState("");
   const [tokenInput, setTokenInput] = useState("");
   const [tokenOrder, setTokenOrder] = useState<GuestLookupOrder | null>(null);
   const [tokenSearching, setTokenSearching] = useState(false);
-  const [tokenError, setTokenError] = useState("");
+  const [tokenError, setTokenErrorState] = useState("");
+  const setTokenError = useCallback((message: string) => {
+    setTokenErrorState(message);
+    if (message.trim()) {
+      toast.error(message);
+    }
+  }, []);
   const [revealedDeliveryIds, setRevealedDeliveryIds] = useState<Record<string, boolean>>({});
   const [copiedDeliveryId, setCopiedDeliveryId] = useState<string | null>(null);
   const autoTokenQueriedRef = useRef(false);
@@ -708,14 +726,14 @@ function MyOrdersContent() {
                 )}>
                 <div
                   data-testid="guest-orders-query-card"
-                  className={cn(glass.inset, "w-full rounded-2xl border border-orange-100/90 bg-white/85 p-6 shadow-sm sm:p-7")}
+                  className="w-full rounded-2xl border border-[#ebd8c7]/80 bg-white/55 p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.88),0_14px_30px_-22px_rgba(115,76,43,0.24)] backdrop-blur-md sm:p-7"
                 >
                   {/* 统一双模式切换：游客邮箱查单 | 订单号+凭证查单（带丝滑滑块指示器） */}
-                  <div className="relative mb-5 grid grid-cols-2 rounded-xl bg-orange-50/85 p-1 ring-1 ring-orange-100/80">
+                  <div className="relative mb-5 grid grid-cols-2 rounded-xl bg-[#fff4e8]/75 p-1 ring-1 ring-[#ebd8c7]/75 backdrop-blur-xs">
                     <span
                       aria-hidden="true"
                       className={cn(
-                        "pointer-events-none absolute bottom-1 top-1 left-1 w-[calc(50%-4px)] rounded-lg bg-white shadow-xs transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                        "pointer-events-none absolute bottom-1 top-1 left-1 w-[calc(50%-4px)] rounded-lg bg-white/95 shadow-xs transition-transform duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]",
                         guestQueryTab === "token" ? "translate-x-full" : "translate-x-0"
                       )}
                     />
@@ -755,8 +773,21 @@ function MyOrdersContent() {
                     </button>
                   </div>
 
-                  {guestQueryTab === "email" ? (
-                  <>
+                  {/* 丝滑横向滚动切换轨道：游客邮箱查单 <-> 订单号+凭证查单 */}
+                  <div className="overflow-hidden">
+                    <div
+                      className={cn(
+                        "flex w-[200%] items-start transition-transform duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform",
+                        guestQueryTab === "token" ? "-translate-x-1/2" : "translate-x-0"
+                      )}
+                    >
+                      <div
+                        aria-hidden={guestQueryTab !== "email"}
+                        className={cn(
+                          "w-1/2 shrink-0 pr-0.5 transition-opacity duration-300",
+                          guestQueryTab === "email" ? "opacity-100" : "pointer-events-none opacity-35"
+                        )}
+                      >
                   <div className="mb-5 flex items-center gap-3">
                     <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-orange-600 ring-1 ring-orange-100">
                       <Mail className="h-5 w-5" />
@@ -900,12 +931,6 @@ function MyOrdersContent() {
                       </div>
                     </div>
 
-                    {guestError ? (
-                      <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-                        {guestError}
-                      </div>
-                    ) : null}
-
                     <div className="flex flex-col gap-2.5 sm:flex-row">
                       <Button type="submit" className="h-11 flex-1 rounded-xl font-semibold" disabled={guestSearching}>
                         <Search className="mr-2 h-4 w-4" />
@@ -917,9 +942,14 @@ function MyOrdersContent() {
                       </Button>
                     </div>
                   </form>
-                  </>
-                  ) : (
-                  <>
+                      </div>
+                      <div
+                        aria-hidden={guestQueryTab !== "token"}
+                        className={cn(
+                          "w-1/2 shrink-0 pl-0.5 transition-opacity duration-300",
+                          guestQueryTab === "token" ? "opacity-100" : "pointer-events-none opacity-35"
+                        )}
+                      >
                   <div className="mb-5 flex items-center gap-3">
                     <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-orange-600 ring-1 ring-orange-100">
                       <ShieldCheck className="h-5 w-5" />
@@ -969,12 +999,6 @@ function MyOrdersContent() {
                       </p>
                     </div>
 
-                    {tokenError ? (
-                      <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-                        {tokenError}
-                      </div>
-                    ) : null}
-
                     <div className="flex flex-col gap-2.5 sm:flex-row">
                       <Button type="submit" className="h-11 flex-1 rounded-xl font-semibold" disabled={tokenSearching}>
                         {tokenSearching ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Search className="mr-2 h-4 w-4" />}
@@ -986,8 +1010,9 @@ function MyOrdersContent() {
                       </Button>
                     </div>
                   </form>
-                  </>
-                  )}
+                      </div>
+                    </div>
+                  </div>
 
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-orange-100/80 pt-3 text-xs text-slate-500">
                     <span>已有账号？登录后可查看历史全部订单与站内卡密</span>
@@ -1056,7 +1081,52 @@ function MyOrdersContent() {
                       ))}
                     </div>
 
-                    {Array.isArray(tokenOrder.deliveries) && tokenOrder.deliveries.length > 0 ? (
+                    {Array.isArray(tokenOrder.deliveries) && tokenOrder.deliveries.length > 0 ? (() => {
+                      const firstTokenItem = tokenOrder.items?.[0];
+                      const tokenProductName = firstTokenItem?.productName || "数字礼品卡";
+                      const tokenGiftCards = isGiftCardOrderProduct({
+                        productName: tokenProductName,
+                        skuTitle: firstTokenItem?.skuTitle,
+                      })
+                        ? parseGiftCardDeliveries(
+                            tokenOrder.deliveries.map((del, idx) => ({
+                              id: del.id || `token-del-${idx}`,
+                              product_name: tokenProductName,
+                              content: del.content,
+                              delivered_at: del.deliveredAt,
+                              delivery_note: del.deliveryNote,
+                            })),
+                            tokenProductName,
+                            Number(firstTokenItem?.unitPrice ?? tokenOrder.totalAmount)
+                          )
+                        : [];
+
+                      if (tokenGiftCards.length > 0) {
+                        const face = extractFaceValueParts(
+                          `${tokenProductName} ${firstTokenItem?.skuTitle ?? ""}`,
+                          Number(firstTokenItem?.unitPrice ?? tokenOrder.totalAmount)
+                        );
+                        return (
+                          <div className="mb-4">
+                            <GiftCardDeliveryView
+                              compact
+                              summary={{
+                                orderNo: tokenOrder.orderNo,
+                                customerEmail: "已验证查单邮箱",
+                                paymentMethodLabel: "在线支付",
+                                purchasedAtLabel: formatDate(tokenOrder.createdAt),
+                                productName: tokenProductName,
+                                quantity: Math.max(1, Number(firstTokenItem?.quantity ?? tokenGiftCards.length) || 1),
+                                unitFaceValueLabel: face.currency ? `${face.amount} ${face.currency} 面值` : face.amount,
+                                totalAmountLabel: `¥${Number(tokenOrder.totalAmount ?? 0).toFixed(2)}`,
+                              }}
+                              cards={tokenGiftCards}
+                            />
+                          </div>
+                        );
+                      }
+
+                      return (
                       <div className="mb-4 rounded-2xl border border-emerald-200/90 bg-emerald-50/55 p-4">
                         <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                           <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800">
@@ -1108,7 +1178,8 @@ function MyOrdersContent() {
                           })}
                         </div>
                       </div>
-                    ) : (
+                      );
+                    })() : (
                       <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50/85 px-3.5 py-2.5 text-xs leading-5 text-amber-800">
                         {tokenOrder.status === "refunded" || tokenOrder.paymentStatus === "refunded"
                           ? "该订单已完成退款处理，无数字交付内容；如有疑问请联系在线客服。"
@@ -2173,6 +2244,33 @@ function UserOrderDrawer({
               fulfillmentStatus={order.fulfillment_status}
               deliveryStatus={delivery?.delivery_status}
               deliveryType={order.delivery_type ?? firstItem?.delivery_type}
+              fallbackProductName={firstItem?.product_name}
+              compactGiftCardView
+              giftCardSummary={
+                isGiftCardOrderProduct({
+                  productName: firstItem?.product_name,
+                  productSlug: firstItem?.product_slug,
+                  skuTitle: firstItem?.sku_title,
+                })
+                  ? (() => {
+                      const pName = firstItem?.product_name || "数字礼品卡";
+                      const face = extractFaceValueParts(
+                        `${pName} ${firstItem?.sku_title ?? ""}`,
+                        Number(firstItem?.unit_price ?? order.total_amount)
+                      );
+                      return {
+                        orderNo: order.order_no,
+                        customerEmail: order.customer_email || "未填写",
+                        paymentMethodLabel: order.payment_method === "balance" ? "站内余额支付" : (order.payment_method || "在线支付"),
+                        purchasedAtLabel: formatDate(order.paid_at ?? order.created_at),
+                        productName: pName,
+                        quantity: Math.max(1, Number(firstItem?.quantity ?? 1) || 1),
+                        unitFaceValueLabel: face.currency ? `${face.amount} ${face.currency} 面值` : face.amount,
+                        totalAmountLabel: `¥${Number(order.total_amount ?? 0).toFixed(2)}`,
+                      };
+                    })()
+                  : null
+              }
             />
           ) : null}
         </div>

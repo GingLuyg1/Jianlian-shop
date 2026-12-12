@@ -254,13 +254,15 @@ export async function POST(request: Request) {
     if (existingOrder?.id && existingOrder.payment_status === "paid") {
       const { data: existingActivation } = await service
         .from("temp_phone_activations")
-        .select("*")
+        .select(TEMP_PHONE_PUBLIC_SELECT)
         .eq("order_id", String(existingOrder.id))
         .maybeSingle();
       return NextResponse.json({
         request_id: clientRequestId,
         order: existingOrder,
-        activation: existingActivation ?? null,
+        activation: existingActivation
+          ? sanitizeTempPhoneActivationForClient(existingActivation as unknown as Record<string, unknown>)
+          : null,
       });
     }
 

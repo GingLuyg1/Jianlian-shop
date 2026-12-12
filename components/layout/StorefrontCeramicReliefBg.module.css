@@ -33,7 +33,7 @@
   position: absolute;
   top: 0;
   left: 0;
-  contain: layout style paint;
+  contain: layout style;
   transform: translate3d(0, 0, 0);
   transition: transform 640ms cubic-bezier(0.22, 1, 0.36, 1);
 }

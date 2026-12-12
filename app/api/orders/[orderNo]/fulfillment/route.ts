@@ -1,6 +1,7 @@
 ﻿import { NextResponse } from "next/server";
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { loadVerifiedGuestFulfillment } from "@/lib/orders/guest-verified-delivery";
+import { sanitizeCustomerDeliveryText } from "@/lib/orders/sanitize-customer-delivery";
 import { assertUserBusinessAllowed, isAccountRestrictionError } from "@/lib/users/account-guard";
 import { getOrderErrorMessage } from "@/lib/orders/order-queries";
 import { hasGuestOrderAccess } from "@/lib/security/guest-order-cookie";
@@ -94,9 +95,9 @@ export async function GET(request: Request, context: RouteContext) {
         quantity: Number(row.quantity ?? 1),
         delivered_quantity: Number(row.delivered_quantity ?? 0),
         delivered_at: row.delivered_at,
-        masked_content: row.masked_content ?? null,
-        content: row.content ?? null,
-        delivery_note: row.delivery_note ?? null,
+        masked_content: sanitizeCustomerDeliveryText(row.masked_content),
+        content: sanitizeCustomerDeliveryText(row.content),
+        delivery_note: sanitizeCustomerDeliveryText(row.delivery_note),
       })),
     });
   } catch (error) {

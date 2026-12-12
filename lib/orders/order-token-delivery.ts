@@ -1,6 +1,7 @@
 import "server-only";
 
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
+import { sanitizeCustomerDeliveryText } from "@/lib/orders/sanitize-customer-delivery";
 import type { PublicOrderDeliveryItem } from "./order-query-service";
 
 /**
@@ -61,14 +62,14 @@ export async function loadVerifiedTokenDeliveries(
   return deliveryRows
     .map((d) => {
       const id = String(d.id ?? "");
-      const content = secretByDeliveryId.get(id) ?? null;
+      const content = sanitizeCustomerDeliveryText(secretByDeliveryId.get(id) ?? null);
       return {
         id,
         orderItemId: d.order_item_id ? String(d.order_item_id) : null,
         deliveryType: d.delivery_type ? String(d.delivery_type) : null,
         deliveryStatus: String(d.delivery_status ?? "delivered"),
         content,
-        deliveryNote: d.delivery_note ? String(d.delivery_note) : null,
+        deliveryNote: sanitizeCustomerDeliveryText(d.delivery_note ? String(d.delivery_note) : null),
         deliveredAt: d.delivered_at ? String(d.delivered_at) : null,
       };
     })

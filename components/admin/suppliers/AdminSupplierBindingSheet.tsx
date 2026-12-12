@@ -76,7 +76,7 @@ function getSupplierError(payload: unknown, fallback: string): SupplierError {
 }
 
 export default function AdminSupplierBindingSheet({ open, product, sku = null, onOpenChange, onSaved }: Props) {
-  const [provider, setProvider] = useState("daju");
+  const [provider, setProvider] = useState("didipifa");
   const [query, setQuery] = useState("");
   const [products, setProducts] = useState<DajuProduct[]>([]);
   const [searching, setSearching] = useState(false);
@@ -96,13 +96,11 @@ export default function AdminSupplierBindingSheet({ open, product, sku = null, o
     const metadata = sourceMetadata && typeof sourceMetadata === "object" && !Array.isArray(sourceMetadata) ? sourceMetadata : {};
     const existingProductId = Number(metadata.supplier_product_id);
     setProvider(
-      metadata.supplier === "didipifa" || metadata.primary_supplier === "didipifa"
-        ? "didipifa"
-        : metadata.supplier === "kuajingzy"
-          ? "kuajingzy"
-          : metadata.supplier === "bitrefill" || metadata.supplier_binding_candidate
-            ? "bitrefill"
-            : "daju"
+      metadata.supplier === "kuajingzy"
+        ? "kuajingzy"
+        : metadata.supplier === "bitrefill" || metadata.supplier_binding_candidate
+          ? "bitrefill"
+          : "didipifa"
     );
     setQuery("");
     setProducts([]);
@@ -286,7 +284,6 @@ export default function AdminSupplierBindingSheet({ open, product, sku = null, o
                 {[
                   { value: "didipifa", name: "滴滴批发网", note: "Didipifa · 自动发货与方案C熔断" },
                   { value: "kuajingzy", name: "跨境资源网", note: "KuajingZY · 商品与规格绑定" },
-                  { value: "daju", name: "大橘 AI", note: "Daju · 商品与规格绑定" },
                   { value: "bitrefill", name: "Bitrefill", note: "礼品卡与话费卡规格绑定" },
                 ].map(option => (
                   <button key={option.value} type="button" aria-pressed={provider === option.value} disabled={saving} onClick={() => setProvider(option.value)}>

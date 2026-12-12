@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
+import { hasGuestOrderAccess } from "@/lib/security/guest-order-cookie";
 import {
   cacheFivemailLatestMailForMailbox,
   fetchFivemailOtpCode,
@@ -53,6 +55,10 @@ export async function POST(request: Request, context: RouteContext) {
     return NextResponse.json({ error: "缺少订单号" }, { status: 400 });
   }
 
+  if (isGuestAuthUser(user) && !hasGuestOrderAccess(request, user.id, orderNo)) {
+    return NextResponse.json({ error: "订单不存在或无权查看" }, { status: 404 });
+  }
+
   const body = (await request.json().catch(() => ({}))) as { mailboxId?: string };
   const targetMailboxId = typeof body?.mailboxId === "string" && body.mailboxId.trim() ? body.mailboxId.trim() : null;
 
@@ -61,7 +67,8 @@ export async function POST(request: Request, context: RouteContext) {
     .select("id,email,service_code,upstream_uid,upstream_url,otp_code,otp_status,fetch_count,received_at")
     .eq("order_no", orderNo)
     .eq("user_id", user.id)
-    .order("seq_no", { ascending: true });
+    .order("seq_no", { ascending: true })
+    .limit(500);
 
   if (targetMailboxId) {
     query = query.eq("id", targetMailboxId);

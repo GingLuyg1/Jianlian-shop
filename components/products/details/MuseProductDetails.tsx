@@ -68,10 +68,10 @@ export default function MuseProductDetails({ product }: { product: Product }) {
             <div className="rounded-xl border border-blue-100 bg-white/90 p-3">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-800">
                 <Zap className="h-3.5 w-3.5 text-amber-500" />
-                <span>自动队列快速处理</span>
+                <span>进度实时可查</span>
               </div>
               <p className="mt-1 text-xs leading-5 text-slate-500">
-                下单自动核验 6 位邀请码格式并进入助力流程，完成后邮件通知。
+                下单自动核验 6 位邀请码并进入助力队列，可在「我的订单」实时追踪执行状态。
               </p>
             </div>
           </div>
@@ -93,7 +93,7 @@ export default function MuseProductDetails({ product }: { product: Product }) {
             </li>
             <li className="flex gap-2.5">
               <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-100 text-[11px] font-bold text-blue-700">3</span>
-              <span>完成支付后系统自动触发助力，完成后可在订单查询页及收货邮箱查看回执，刷新 Muse 余额即可看到到账 Token。</span>
+              <span>完成支付后系统自动触发助力，您可在「我的订单 / 订单查询」页实时查看助力执行状态与完成进度，刷新 Muse 余额即可看到到账 Token。</span>
             </li>
           </ol>
         </section>
@@ -113,38 +113,45 @@ export default function MuseProductDetails({ product }: { product: Product }) {
     );
   }
 
-  // Muse 成品号（10亿 Token · 质保首次登录）
+  // Muse 成品号（自动适配 310亿 Token / 10亿 Token · 质保首次登录）
+  const productIdentity = `${product.name ?? ""} ${product.slug ?? ""}`.toLowerCase();
+  const is31Billion = productIdentity.includes("310") || productIdentity.includes("31b");
+  const tokenLabel = is31Billion ? "310 亿 Token" : "10 亿 Token";
+  const tokenBadgeLabel = is31Billion ? "310 亿超高 Token 成品号" : "10 亿 Token 成品号";
+
   return (
     <div className="mt-6 space-y-4">
       <section className="rounded-2xl border border-blue-200/80 bg-gradient-to-br from-blue-50/85 via-white to-indigo-50/50 p-4 sm:p-5">
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1 rounded-full bg-blue-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">
             <Sparkles className="h-3 w-3" />
-            10 亿 Token 成品号
+            {tokenBadgeLabel}
           </span>
           <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
             <ShieldCheck className="h-3 w-3" />
             质保首次登录
           </span>
           <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-white px-2.5 py-0.5 text-[11px] font-medium text-blue-700">
-            独立账号 · 即买即用
+            独立账号 · 自动秒发
           </span>
         </div>
         <h2 className="mt-3 text-base font-bold text-slate-900 sm:text-lg">
-          Muse 成品号丨10 亿 Token丨质保首次登录
+          Muse 成品号丨{tokenLabel}丨质保首次登录
         </h2>
         <p className="mt-1.5 text-xs leading-6 text-slate-600 sm:text-sm">
-          精选已预置 <strong>10 亿 Token</strong> 额度的 Muse 独享成品账号，下单完成即交付完整登录信息与邮箱凭证，到手即可登录使用，省去自行注册与攒额度流程。
+          精选已预置 <strong>{tokenLabel}</strong> 额度的 Muse 独享成品账号，下单完成即自动交付完整登录凭证，到手即可登录使用，省去自行注册与漫长攒额度流程。
         </p>
 
         <div className="mt-4 grid gap-2.5 sm:grid-cols-3">
           <div className="rounded-xl border border-blue-100 bg-white/90 p-3">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-800">
               <Sparkles className="h-3.5 w-3.5 text-blue-600" />
-              <span>10 亿海量 Token</span>
+              <span>{tokenLabel}海量额度</span>
             </div>
             <p className="mt-1 text-xs leading-5 text-slate-500">
-              账号自带 10 亿 Token 额度，满足高频对话、长文本与重度创作需求。
+              {is31Billion
+                ? "账号自带 310 亿旗舰级 Token 额度，专为重度高频对话、长文本与深度创作打造。"
+                : "账号自带 10 亿 Token 额度，满足日常高频对话、长文本与多场景创作需求。"}
             </p>
           </div>
           <div className="rounded-xl border border-blue-100 bg-white/90 p-3">
@@ -162,7 +169,7 @@ export default function MuseProductDetails({ product }: { product: Product }) {
               <span>首登质保无忧</span>
             </div>
             <p className="mt-1 text-xs leading-5 text-slate-500">
-              质保首次正常登录及 10 亿 Token 初始额度核验，首登异常包换。
+              质保首次正常登录及 {tokenLabel} 初始额度核验，首登异常包换。
             </p>
           </div>
         </div>
@@ -174,8 +181,8 @@ export default function MuseProductDetails({ product }: { product: Product }) {
           交付内容与使用建议
         </h3>
         <ol className="mt-3 space-y-2 text-xs leading-6 text-slate-600 sm:text-sm">
-          <li>1. 付款成功后，账号登录凭证将同步展示在「订单查询」页并发送至您填写的联系邮箱。</li>
-          <li>2. 请在收到账号后 <strong>24 小时内</strong> 完成首次登录，核对账号内 10 亿 Token 额度无误。</li>
+          <li>1. 付款成功后，账号登录凭证将同步展示在「我的订单 / 订单查询」页并发送至您填写的联系邮箱。</li>
+          <li>2. 请在收到账号后 <strong>1 小时内</strong> 完成首次登录，核对账号内 {tokenLabel} 额度无误。</li>
           <li>3. 首次登录确认正常后，建议及时修改登录密码并绑定您个人安全信息，妥善保管账号。</li>
         </ol>
       </section>
@@ -186,7 +193,7 @@ export default function MuseProductDetails({ product }: { product: Product }) {
           质保说明（购买前请知悉）
         </h3>
         <ul className="mt-2 space-y-1.5 text-xs leading-5 text-amber-950/80">
-          <li>• 本商品承诺 <strong>质保首次登录</strong>：首登遇到密码错误、账号封禁或额度不符，请保留截图并携带订单号联系客服补换。</li>
+          <li>• 本商品承诺 <strong>质保首次登录（1 小时内首登核验）</strong>：首登遇到密码错误、账号封禁或额度不符，请保留截图并携带订单号联系客服补换。</li>
           <li>• 虚拟数字账号一经首次登录成功或密码已修改，不支持无理由退换；请勿使用违规脚本或高风险 IP 触发风控。</li>
         </ul>
       </section>

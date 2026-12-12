@@ -85,7 +85,7 @@ test("[LOOKUP-SECURITY] /api/admin/lookup is strictly read-only, admin-guarded, 
   const serviceSrc = read("lib/admin/lookup-service.ts");
 
   assert.match(routeSrc, /getServerAdminContext\(\)/);
-  assert.match(routeSrc, /checkRateLimit\("order_lookup"/);
+  assert.match(routeSrc, /checkRateLimit\("admin_lookup"/);
   assert.match(routeSrc, /writeAdminAuditLog/);
   assert.match(routeSrc, /Cache-Control": "no-store/);
   assert.doesNotMatch(routeSrc, /export async function (POST|PATCH|PUT|DELETE)/);

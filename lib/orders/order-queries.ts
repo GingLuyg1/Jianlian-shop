@@ -354,7 +354,8 @@ async function attachBep20PaymentStates(supabase: SupabaseClient, orders: OrderR
     .select("order_id,status,manual_review_decision,expires_at,submitted_tx_hash,failure_reason,created_at")
     .in("order_id", orderIds)
     .in("payment_method", ["usdt_bep20", "usdt_trc20"])
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false })
+    .limit(500);
 
   if (error) {
     if (!isBep20SchemaMissing(error)) throw error;

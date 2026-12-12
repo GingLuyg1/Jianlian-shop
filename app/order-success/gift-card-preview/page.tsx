@@ -104,8 +104,8 @@ export default function GiftCardDeliveryPreviewPage() {
 
   return (
     <PublicLayout>
-      <div className="min-h-[calc(100vh-140px)] bg-[#f8fafc] px-4 py-6 sm:px-6 sm:py-8">
-        <div className="mx-auto mb-5 max-w-[1060px] rounded-2xl border border-slate-200/85 bg-white p-3.5 shadow-2xs">
+      <div className="min-h-[calc(100vh-140px)] px-4 py-6 sm:px-6 sm:py-8">
+        <div className="mx-auto mb-5 max-w-[1080px] rounded-2xl border border-[#ebd8c7]/85 bg-white/88 p-3.5 shadow-2xs backdrop-blur-md">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
               {(["manual_inventory", "api_auto"] as PreviewMode[]).map((key) => {
@@ -118,8 +118,8 @@ export default function GiftCardDeliveryPreviewPage() {
                     className={cn(
                       "rounded-xl px-3.5 py-2 text-xs font-bold transition",
                       active
-                        ? "bg-slate-900 text-white shadow-xs"
-                        : "bg-slate-100 text-slate-600 hover:bg-slate-200/80 hover:text-slate-900"
+                        ? "bg-gradient-to-r from-[#df7334] to-[#ea580c] text-white shadow-xs"
+                        : "bg-white text-slate-600 ring-1 ring-[#ebd8c7]/80 hover:bg-[#fff8f1] hover:text-[#c2410c]"
                     )}
                   >
                     {MODE_CONFIG[key].label}

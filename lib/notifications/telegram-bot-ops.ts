@@ -1,7 +1,6 @@
 import "server-only";
 
 import { createBitrefillMcpReadonlyClient } from "@/lib/providers/bitrefill/mcp-readonly-client.mjs";
-import { createDajuClient } from "@/lib/providers/daju/client";
 import { createDidipifaClient } from "@/lib/providers/didipifa/client";
 import { getKuajingZyReadonlyRuntime } from "@/lib/providers/kuajingzy/production-server";
 import { createXingxuanClient } from "@/lib/providers/xingxuan/client";
@@ -132,10 +131,6 @@ export async function collectSupplierBalancesData(): Promise<SupplierBalanceRow[
   const didipifaThreshold = Number(process.env.DIDIPIFA_LOW_BALANCE_THRESHOLD_CNY) || 20;
 
   return Promise.all([
-    fetchOneSupplierBalance("大橘AI", async () => {
-      const bal = await createDajuClient().getBalance();
-      return { amount: bal?.balance ?? null, currency: "CNY", lowThreshold: 10 };
-    }),
     fetchOneSupplierBalance("滴滴批发网", async () => {
       const bal = await createDidipifaClient().getBalance();
       return { amount: bal?.balance ?? null, currency: bal?.currency || "CNY", lowThreshold: didipifaThreshold };

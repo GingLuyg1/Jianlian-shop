@@ -47,7 +47,6 @@ import {
 } from "@/lib/auth/password-policy";
 import { cn } from "@/lib/utils";
 import { createSafeUuid, safeLocalStorageGet, safeLocalStorageSet } from "@/lib/browser/safe-storage";
-import { triggerWaterRippleTransition } from "@/lib/motion/water-ripple-transition";
 import dynamic from "next/dynamic";
 import AlternateLoginMethods from "@/components/auth/AlternateLoginMethods";
 import EmailVerificationForm from "@/components/auth/EmailVerificationForm";
@@ -160,12 +159,8 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
   const authMainRef = useRef<HTMLElement>(null);
   const submitBtnRef = useRef<HTMLButtonElement>(null);
 
-  const triggerSuccessWithButtonRipple = (originEl?: HTMLElement | null) => {
+  const triggerSuccessWithButtonRipple = () => {
     setLoginSuccess(true);
-    triggerWaterRippleTransition({
-      originEl: originEl ?? submitBtnRef.current,
-      snapshotEl: authMainRef.current,
-    });
   };
 
   // 当外部传入的 initialMode 变更时同步，并预热真实首页路由
@@ -849,17 +844,6 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
         <div className="flex items-center justify-between gap-2">
           <Link
             href="/"
-            onClick={(event) => {
-              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
-                return;
-              }
-              event.preventDefault();
-              triggerWaterRippleTransition({
-                originEl: event.currentTarget,
-                snapshotEl: authMainRef.current,
-              });
-              router.push("/");
-            }}
             className="inline-flex items-center gap-2 rounded-full bg-white/80 px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm ring-1 ring-orange-200/60 backdrop-blur transition-all hover:scale-[1.02] hover:bg-white hover:text-primary"
           >
             <ArrowLeft className="h-4 w-4" />

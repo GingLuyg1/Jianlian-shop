@@ -21,7 +21,13 @@ export default function ResetPasswordPage() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState("");
+  const [, setErrorState] = useState("");
+  const setError = (message: string) => {
+    setErrorState(message);
+    if (message.trim()) {
+      toast.error(message);
+    }
+  };
   const [submitting, setSubmitting] = useState(false);
   const submitLockRef = useRef(false);
 
@@ -115,15 +121,6 @@ export default function ResetPasswordPage() {
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-4">
-                {error ? (
-                  <div
-                    role="alert"
-                    aria-live="polite"
-                    className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-                  >
-                    {error}
-                  </div>
-                ) : null}
                 <PasswordInput
                   id="password"
                   label="新密码"

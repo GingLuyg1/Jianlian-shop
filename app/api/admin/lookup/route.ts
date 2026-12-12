@@ -23,7 +23,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: admin.message }, { status: admin.status });
   }
 
-  const limit = checkRateLimit("order_lookup", getAdminRateLimitKey(admin.user.id, "admin_lookup"));
+  const limit = checkRateLimit("admin_lookup", getAdminRateLimitKey(admin.user.id, "admin_lookup"));
   if (!limit.allowed) return limit.response!;
 
   const url = new URL(request.url);
@@ -84,7 +84,8 @@ export async function GET(request: Request) {
         "Cache-Control": "no-store, max-age=0",
       },
     });
-  } catch {
+  } catch (err) {
+    console.error("[AdminLookup] failed", err instanceof Error ? err.message : err);
     await writeAdminAuditLog({
       request,
       admin: { id: admin.user.id, email: admin.user.email },

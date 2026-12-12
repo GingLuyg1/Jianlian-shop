@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Loader2, Mail } from "lucide-react";
+import { toast } from "sonner";
 
 import TurnstileWidget from "@/components/security/TurnstileWidget";
 import StorefrontLocaleToggle from "@/components/i18n/StorefrontLocaleToggle";
@@ -27,7 +28,13 @@ export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
-  const [error, setError] = useState("");
+  const [, setErrorState] = useState("");
+  const setError = (message: string) => {
+    setErrorState(message);
+    if (message.trim()) {
+      toast.error(message);
+    }
+  };
   const [cooldown, setCooldown] = useState(0);
   const [turnstileSiteKey, setTurnstileSiteKey] = useState("");
   const [turnstileEnabled, setTurnstileEnabled] = useState(false);
@@ -167,15 +174,6 @@ export default function ForgotPasswordPage() {
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-4">
-                {error ? (
-                  <div
-                    role="alert"
-                    aria-live="polite"
-                    className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-                  >
-                    {error}
-                  </div>
-                ) : null}
                 <div>
                   <Label htmlFor="email">邮箱</Label>
                   <div className="relative mt-2">

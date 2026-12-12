@@ -90,10 +90,10 @@ test("missing API credentials fail fast on 1st attempt without useless retry", a
   assert.equal(res.display, "未配置密钥");
 });
 
-test("telegram-bot-ops wires all 5 suppliers through runSupplierBalanceCheck", () => {
+test("telegram-bot-ops wires active suppliers through runSupplierBalanceCheck", () => {
   const src = read("lib/notifications/telegram-bot-ops.ts");
   assert.match(src, /runSupplierBalanceCheck/);
-  for (const label of ["大橘AI", "滴滴批发网", "星选AI", "跨境资源网", "Bitrefill"]) {
+  for (const label of ["滴滴批发网", "星选AI", "跨境资源网", "Bitrefill"]) {
     assert.match(src, new RegExp(`fetchOneSupplierBalance\\("${label}"`));
   }
 });

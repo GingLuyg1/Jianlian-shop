@@ -387,9 +387,6 @@ export function ProductTable({
                         <DropdownMenuItem onClick={() => onSupplierBinding(product)}>
                           供应商绑定
                         </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => onSupplierStockSync(product)} disabled={product.metadata?.supplier !== "daju"}>
-                          同步库存
-                        </DropdownMenuItem>
                         <DropdownMenuItem
                           className="text-orange-600"
                           onClick={() => onStatusChange(product.id, "sold_out")}

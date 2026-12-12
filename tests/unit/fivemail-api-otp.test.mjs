@@ -191,7 +191,7 @@ test("5mail supplier router, proxy gateway, migration, and UI contracts enforce 
 
   const dashboardSections = readSource("components/admin/dashboard/AdminDashboardSections.tsx");
   const dashboardCards = readSource("components/admin/dashboard/AdminDashboardMetricCards.tsx");
-  assert.match(dashboardSections, /受邀注册/);
+  assert.match(dashboardSections, /受邀请注册/);
   assert.match(dashboardSections, /buildPeriodDelta/);
   assert.match(dashboardCards, /linearGradient/);
 

@@ -29,6 +29,8 @@ import { PaymentMethodSelect } from "@/components/checkout/CheckoutPaymentMethod
 import { ORDER_ENABLED_PAYMENT_METHODS, REQUIRED_AGREEMENT_TYPES } from "@/components/checkout/checkout-helpers";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import SecondarySlidingIndicator from "@/components/products/SecondarySlidingIndicator";
+import selectionMotion from "@/components/ui/SelectionMotion.module.css";
 import { useSlidingIndicator } from "@/components/ui/use-sliding-indicator";
 import { useDynamicScrollFade } from "@/hooks/use-dynamic-scroll-fade";
 import { notifyAccountBalanceUpdated } from "@/lib/account/balance-events";
@@ -1103,8 +1105,8 @@ export default function ApiOtpWorkspaceClient() {
 
       {activeTab === "buy" ? (
         <>
-          {/* 主工作区：严格左右等高且上下高度与账号充值页保持一致，右侧结算框收窄约 100px */}
-          <div className="grid min-h-0 flex-1 grid-cols-1 items-stretch gap-3.5 md:overflow-hidden lg:grid-cols-[minmax(0,1fr)_356px] xl:grid-cols-[minmax(0,1fr)_372px]">
+          {/* 主工作区：严格左右等高且上下高度与账号充值页保持一致，右侧精准贴合发货格式预览宽度 */}
+          <div className="grid min-h-0 flex-1 grid-cols-1 items-stretch gap-3.5 md:overflow-hidden lg:grid-cols-[minmax(0,1fr)_476px] xl:grid-cols-[minmax(0,1fr)_496px]">
             {/* 左栏：搜索 + 5 分类胶囊 + 通透磨砂单列平台列表 */}
             <section
               className={cn(
@@ -1154,34 +1156,18 @@ export default function ApiOtpWorkspaceClient() {
                 </div>
               </div>
 
-              {/* 精简 5 个分类胶囊（已删「万能通用 / 成品号」） */}
-              <div data-testid="api-otp-category-pills" className="flex flex-wrap gap-1.5">
-                {FIVEMAIL_CATEGORIES.map((cat) => {
-                  const active = category === cat.id;
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => setCategory(cat.id)}
-                      className={cn(
-                        "rounded-full border px-3 py-1 text-xs font-semibold transition-all",
-                        active
-                          ? "border-primary bg-gradient-to-r from-[#df7334] to-[#ea580c] text-white shadow-xs"
-                          : "border-[#ebd8c7]/80 bg-white/55 text-slate-600 shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] backdrop-blur-xs hover:border-orange-300 hover:bg-white/85 hover:text-primary"
-                      )}
-                    >
-                      {cat.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* 单列平台列表（动态顶底渐隐遮罩：未滚动无顶部遮罩，滚到底部退出底部遮罩） */}
+              {/* 单列平台列表（动态顶底渐隐遮罩 + 一级选项同款丝滑滑块与细腻进场动画） */}
               <div
                 ref={catalogListFade.ref}
                 {...catalogListFade.scrollFadeProps}
-                className="sidebar-scroll detail-scroll-fade min-h-0 flex-1 space-y-2 overflow-y-auto pr-1"
+                className="sidebar-scroll detail-scroll-fade relative min-h-0 flex-1 space-y-2 overflow-y-auto pr-1"
               >
+                <SecondarySlidingIndicator
+                  containerRef={catalogListFade.ref}
+                  activeId={selectedService?.code ?? ""}
+                  ready={!catalogLoading && filteredCatalog.length > 0}
+                  layoutKey={`${searchQuery}:${filteredCatalog.length}`}
+                />
                 {catalogLoading ? (
                   <div className="flex h-40 items-center justify-center gap-2 text-sm text-slate-500">
                     <Loader2 className="h-4 w-4 animate-spin text-primary" />
@@ -1193,62 +1179,71 @@ export default function ApiOtpWorkspaceClient() {
                     <p className="text-xs text-slate-400">可尝试搜索「万能」或「AnyMail」使用全平台通用通道</p>
                   </div>
                 ) : (
-                  filteredCatalog.map((item) => {
+                  filteredCatalog.map((item, index) => {
                     const isSelected = selectedService?.code === item.code;
                     const inCartQty = cartQtyByCode.get(item.code) ?? 0;
                     const isOutOfStock = item.stock <= 0;
                     return (
                       <div
                         key={item.code}
-                        role="button"
-                        tabIndex={0}
-                        data-testid={`api-otp-service-${item.code}`}
-                        onClick={() => handleSelectService(item.code)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            handleSelectService(item.code);
-                          }
-                        }}
-                        className={cn(
-                          "flex w-full cursor-pointer items-center gap-3 rounded-2xl border px-3.5 py-2.5 text-left transition-all",
-                          isSelected
-                            ? "border-[#df7334]/85 bg-gradient-to-r from-[#fff3e6]/90 via-white/80 to-[#fff7ee]/75 shadow-[inset_0_1px_0_#fff,0_8px_22px_-14px_rgba(223,115,52,0.55)] ring-1 ring-[#df7334]/25 backdrop-blur-sm"
-                            : "border-[#ebd8c7]/70 bg-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] backdrop-blur-xs hover:border-orange-300/80 hover:bg-white/75"
-                        )}
+                        data-wheel-item={item.code}
+                        className={cn("relative", index < 14 && "catalog-enter-item")}
+                        style={index < 14 ? { animationDelay: `${Math.min(index * 18, 216)}ms` } : undefined}
                       >
-                        <span
-                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-black text-white shadow-xs"
-                          style={{ background: item.color }}
+                        <button
+                          type="button"
+                          aria-pressed={isSelected}
+                          data-testid={`api-otp-service-${item.code}`}
+                          onClick={() => handleSelectService(item.code)}
+                          className={cn(
+                            selectionMotion.item,
+                            "relative z-10 flex w-full cursor-pointer items-center gap-3 rounded-2xl border py-2.5 pl-3.5 pr-14 text-left transition-colors",
+                            isSelected
+                              ? "border-transparent bg-transparent"
+                              : "border-slate-100/80 bg-white/70 shadow-[0_2px_10px_-6px_rgba(15,23,42,0.08)]"
+                          )}
                         >
-                          {item.abbr}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
-                            <span className="truncate text-sm font-bold text-slate-900">{item.name}</span>
-                            <span className="shrink-0 rounded-full border border-[#f2d6bc]/80 bg-white/70 px-2 py-0.2 text-[10px] font-semibold text-[#c2410c]">
-                              {item.badge}
-                            </span>
-                          </div>
-                          <p className="mt-0.5 truncate text-[11.5px] text-slate-500">{item.description}</p>
-                        </div>
-                        <div className="shrink-0 text-right">
-                          <div className="font-mono text-[15px] font-extrabold text-[#c85e22]">
-                            {`¥${item.sellPriceCny.toFixed(2)}`}
-                          </div>
-                          <div
-                            className={cn(
-                              "text-[10.5px] font-semibold tabular-nums",
-                              isOutOfStock
-                                ? "text-slate-400"
-                                : item.stock <= 50
-                                  ? "text-amber-600"
-                                  : "text-emerald-600"
-                            )}
+                          <span
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-black text-white shadow-xs"
+                            style={{ background: item.color }}
                           >
-                            {isOutOfStock ? "暂时缺货" : `库存 ${item.stock.toLocaleString("zh-CN")}`}
+                            {item.abbr}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                data-selection-title
+                                className={cn(
+                                  "truncate text-sm font-bold",
+                                  isSelected ? "text-[#c2410c]" : "text-slate-900"
+                                )}
+                              >
+                                {item.name}
+                              </span>
+                              <span className="shrink-0 rounded-full border border-[#f2d6bc]/80 bg-white/75 px-2 py-0.2 text-[10px] font-semibold text-[#c2410c]">
+                                {item.badge}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 truncate text-[11.5px] text-slate-500">{item.description}</p>
                           </div>
-                        </div>
+                          <div className="shrink-0 text-right">
+                            <div className="font-mono text-[15px] font-extrabold text-[#c85e22]">
+                              {`¥${item.sellPriceCny.toFixed(2)}`}
+                            </div>
+                            <div
+                              className={cn(
+                                "text-[10.5px] font-semibold tabular-nums",
+                                isOutOfStock
+                                  ? "text-slate-400"
+                                  : item.stock <= 50
+                                    ? "text-amber-600"
+                                    : "text-emerald-600"
+                              )}
+                            >
+                              {isOutOfStock ? "暂时缺货" : `库存 ${item.stock.toLocaleString("zh-CN")}`}
+                            </div>
+                          </div>
+                        </button>
                         <button
                           type="button"
                           disabled={isOutOfStock}
@@ -1260,12 +1255,12 @@ export default function ApiOtpWorkspaceClient() {
                             handleAddToCart(item, 1);
                           }}
                           className={cn(
-                            "relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-all active:scale-95",
+                            "absolute right-3 top-1/2 z-20 flex h-9 w-9 -translate-y-1/2 shrink-0 items-center justify-center rounded-xl border transition-all active:scale-95",
                             isOutOfStock
                               ? "cursor-not-allowed border-slate-200/80 bg-slate-100/70 text-slate-300"
                               : inCartQty > 0
                                 ? "border-primary/70 bg-orange-50/85 text-primary shadow-2xs hover:bg-orange-100/90"
-                                : "border-[#ebd8c7]/90 bg-white/70 text-[#c85e22] shadow-[inset_0_1px_0_#fff] hover:border-primary hover:bg-white/95"
+                                : "border-[#ebd8c7]/90 bg-white/85 text-[#c85e22] shadow-[inset_0_1px_0_#fff] hover:border-primary hover:bg-white"
                           )}
                         >
                           <ShoppingCart className="h-4 w-4" />
@@ -1430,7 +1425,7 @@ export default function ApiOtpWorkspaceClient() {
                           独立安全中转
                         </span>
                       </div>
-                      <div className="overflow-x-auto px-3 py-2 font-mono text-[11px] leading-[1.55] text-slate-100">
+                      <div className="overflow-x-auto px-3 py-2 font-mono text-[10.5px] leading-[1.55] text-slate-100 xl:text-[11px]">
                         {PREVIEW_SAMPLE_EMAILS.slice(0, Math.min(2, Math.max(1, checkoutTotalQty || quantity || 2))).map((mail, idx) => (
                           <div key={mail} className="whitespace-nowrap">
                             <span className="text-sky-300">{mail}</span>

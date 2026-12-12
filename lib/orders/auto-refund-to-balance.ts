@@ -137,7 +137,7 @@ export async function autoRefundOrderToBalance(
   try {
     const { data: order, error: orderErr } = await service
       .from("orders")
-      .select("id,order_no,user_id,status,payment_status,total_amount,refunded_amount,refund_status,currency,admin_note")
+      .select("id,order_no,user_id,status,payment_status,total_amount,addon_amount,refunded_amount,refund_status,currency,admin_note")
       .eq("id", input.orderId)
       .maybeSingle();
 
@@ -174,8 +174,10 @@ export async function autoRefundOrderToBalance(
     }
 
     const totalAmount = Number(order.total_amount ?? 0);
+    const addonAmount = Math.max(0, Number(order.addon_amount ?? 0) || 0);
+    const productCap = roundMoney(Math.max(0, totalAmount - addonAmount));
     const alreadyRefunded = Number(order.refunded_amount ?? 0);
-    const refundable = roundMoney(Math.max(0, totalAmount - alreadyRefunded));
+    const refundable = roundMoney(Math.max(0, productCap - alreadyRefunded));
     const effectiveAmount = roundMoney(Math.min(refundable, amount));
     if (effectiveAmount <= 0) {
       return { ok: false, idempotent: false, refundNo: null, transactionNo: null, refundAmount: 0, fullRefund: false, error: "ALREADY_REFUNDED" };
@@ -291,7 +293,7 @@ export async function autoRefundOrderToBalance(
     ]);
 
     const newRefunded = Number((alreadyRefunded + effectiveAmount).toFixed(6));
-    const fullRefund = newRefunded + 1e-6 >= totalAmount;
+    const fullRefund = newRefunded + 1e-6 >= productCap;
     const prevNote = String(order.admin_note ?? "").trim();
     const nextAdminNote = prevNote ? `${prevNote}\n[自动退款] ${reason}` : `[自动退款] ${reason}`;
 

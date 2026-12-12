@@ -396,7 +396,20 @@ export async function fulfillXingxuanOrderWithSupabase(
         });
         summary.fulfilled += 1;
       } else if (meta.content) {
-        const sanitizedContent = sanitizeCustomerDeliveryContent(meta.content) || meta.content;
+        const sanitizedContent = sanitizeCustomerDeliveryContent(meta.content);
+        if (!sanitizedContent) {
+          await recordOutcome({
+            state: "UNCERTAIN",
+            retryable: false,
+            code: "XINGXUAN_DELIVERY_CONTENT_EMPTY_AFTER_SANITIZE",
+            orderCode: resolvedOrderCode,
+            deliveredContent: null,
+            supplierTotalPrice: meta.totalPrice,
+            supplierUnitPrice: unitPrice,
+          });
+          summary.uncertain += 1;
+          continue;
+        }
         await recordOutcome({
           state: "FULFILLED",
           retryable: false,

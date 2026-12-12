@@ -22,8 +22,10 @@ function verifyInternalSecret(request: Request): boolean {
   const auth = String(request.headers.get("authorization") ?? "").trim();
   const headerSecret = String(request.headers.get("x-internal-job-secret") ?? "").trim();
   const candidate = auth.startsWith("Bearer ") ? auth.slice(7).trim() : headerSecret;
-  if (!candidate || candidate.length !== expected.length) return false;
-  return timingSafeEqual(Buffer.from(candidate), Buffer.from(expected));
+  const candidateBuf = Buffer.from(candidate, "utf8");
+  const expectedBuf = Buffer.from(expected, "utf8");
+  if (!candidate || candidateBuf.length !== expectedBuf.length) return false;
+  return timingSafeEqual(candidateBuf, expectedBuf);
 }
 
 /**

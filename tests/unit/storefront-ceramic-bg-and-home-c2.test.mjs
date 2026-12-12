@@ -60,7 +60,7 @@ test("Storefront outermost content containers use translucent surfaces without h
   const topBar = read("components/layout/PublicTopInfoBar.tsx");
   const wheelHook = read("hooks/use-progressive-wheel-motion.ts");
 
-  assert.match(accountGlass, /rgb\(255 255 255 \/ 26%\)/);
+  assert.match(accountGlass, /rgb\(255 255 255 \/ 70%\)/);
   assert.doesNotMatch(accountGlass, /backdrop-filter:\s*blur/);
   assert.match(accountCenter, /rgb\(255 255 255 \/ 45%\)/);
   assert.match(sidebarGlass, /rgb\(255 255 255 \/ 45%\)/);
@@ -71,8 +71,8 @@ test("Storefront outermost content containers use translucent surfaces without h
   assert.doesNotMatch(layout, /md:bg-\[#fbf7f1\]/);
   assert.match(allProducts, /bg-white\/\[0\.45\]/);
   assert.doesNotMatch(allProducts, /bg-white\/(?:45|65)\b/);
-  assert.match(mallContent, /storefront-secondary-categories[\s\S]*?bg-white\/\[0\.45\]/);
-  assert.match(mallContent, /storefront-product-list[\s\S]*?bg-white\/\[0\.45\]/);
+  assert.match(mallContent, /storefront-secondary-categories[\s\S]*?bg-white\/70/);
+  assert.match(mallContent, /storefront-product-list[\s\S]*?bg-white\/70/);
   assert.doesNotMatch(mallContent, /products-scroll-fade-top/);
   assert.doesNotMatch(mallContent, /products-scroll-fade-bottom/);
   assert.match(topBar, /mobile-header-inline-announcement[\s\S]*?bg-white\/\[0\.45\]/);
