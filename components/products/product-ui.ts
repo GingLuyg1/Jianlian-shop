@@ -50,10 +50,6 @@ export function resolveProductImageSrc(url?: string | null): string {
   if (url === "/assets/giftcard-netflix.png" || url === "/assets/giftcard-netflix.svg") {
     return "/assets/giftcard-netflix-v2.png";
   }
-  if (url.includes("/storage/v1/object/public/product-images/")) {
-    const filename = url.split("/").pop();
-    if (filename) return `/assets/products/${filename}`;
-  }
   return url;
 }
 

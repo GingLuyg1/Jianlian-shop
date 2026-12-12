@@ -22,5 +22,5 @@ function PaymentPageContent() {
 
   return paymentMode === "recharge"
     ? <RechargePaymentPage rechargeNo={rechargeNo} returnToParam={returnToParam} />
-    : <OrderPaymentPage orderNo={orderNo} />;
+    : <OrderPaymentPage key={orderNo} orderNo={orderNo} />;
 }

@@ -36,7 +36,7 @@ test("[SEC-P1-5] payment creation validates known channel code and blocks rechar
 
 test("[SEC-P2-7/8/9] JSON-LD escapes <, prod CSP drops unsafe-eval, readiness trims public output, ticket URLs validate scheme", () => {
   assert.match(read("app/layout.tsx"), /\.replace\(\/<\/g,\s*"\\\\u003c"\)/);
-  assert.match(read("app/products/[id]/layout.tsx"), /\.replace\(\/<\/g,\s*"\\\\u003c"\)/);
+  assert.match(read("components/products/ProductSeoShell.tsx"), /\.replace\(\/<\/g,\s*"\\\\u003c"\)/);
 
   const nextCfg = read("next.config.js");
   assert.match(nextCfg, /isProd\s*=\s*process\.env\.NODE_ENV === "production"/);

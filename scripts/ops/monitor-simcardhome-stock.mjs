@@ -563,8 +563,9 @@ async function applyLocalStockSync(supabaseUrl, sbHeaders, scannedProducts, upst
 
     // Multi-SKU products keep SKU-level stock intact unless upstream total stock drops below critical threshold
     const rawStock = upstream.inStock;
+    if (!Number.isSafeInteger(rawStock) || rawStock < -1) continue;
     const isUnlimited = rawStock === -1;
-    const effectiveStock = isUnlimited ? 99 : rawStock === null ? 0 : Math.min(999, Math.max(0, rawStock));
+    const effectiveStock = isUnlimited ? 99 : Math.min(999, Math.max(0, rawStock));
     if (product.has_skus && effectiveStock >= criticalThreshold) continue;
 
     const nextStock = effectiveStock < criticalThreshold ? 0 : effectiveStock;

@@ -1,5 +1,8 @@
 "use client";
 
+import { useTicketReceipts } from "@/hooks/use-ticket-receipts";
+import { isUnreadMessage } from "@/lib/tickets/types";
+
 import React, { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -261,6 +264,7 @@ export default function FAQPage() {
     clearLegacyLocalTickets();
     if (!options?.silent) setTicketsLoading(true);
     try {
+      const before = ticketsRef.current;
       const response = await fetch("/api/tickets", { cache: "no-store" });
       if (response.status === 401) {
         setIsAuthenticated(false);
@@ -270,6 +274,7 @@ export default function FAQPage() {
       if (!response.ok) return;
       const payload = (await response.json().catch(() => ({}))) as { tickets?: TicketItem[] };
       const list = Array.isArray(payload.tickets) ? payload.tickets : [];
+      if (options?.silent && before !== ticketsRef.current) return;
       setIsAuthenticated(true);
       setTickets(list);
       if (list.length > 0 && !options?.silent) {
@@ -340,19 +345,15 @@ export default function FAQPage() {
     return tickets.find((t) => t.id === selectedTicketId) || null;
   }, [tickets, selectedTicketId]);
 
-  // 标记未读回复为已读（同步服务端）
+  useTicketReceipts("faq", isCreating ? undefined : currentTicket?.id, tickets, setTickets, "mark_read");
+
   useEffect(() => {
-    if (!currentTicket || !currentTicket.hasUnreadReply) return;
-    const ticketId = currentTicket.id;
-    setTickets((prev) =>
-      prev.map((t) => (t.id === ticketId ? { ...t, hasUnreadReply: false } : t))
-    );
-    void fetch("/api/tickets", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "mark_read", ticketId }),
-    }).catch(() => {});
-  }, [currentTicket]);
+    if (!selectedTicketId || isCreating || submitting) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void loadUserTickets({ silent: true });
+    }, 10000);
+    return () => window.clearInterval(timer);
+  }, [selectedTicketId, isCreating, submitting, loadUserTickets]);
 
   // 滚动到最新消息
   useEffect(() => {
@@ -1274,6 +1275,9 @@ export default function FAQPage() {
                         return (
                           <div
                             key={msg.id}
+                          data-receipt-surface="faq"
+                          data-source-ticket={currentTicket.id}
+                          data-receipt-message={isUnreadMessage(msg, "user") ? msg.id : undefined}
                             onContextMenu={(event) => {
                               if (isRecalled && !isUser) return;
                               event.preventDefault();
@@ -1303,6 +1307,7 @@ export default function FAQPage() {
                                   {!isUser && <span className="font-bold text-orange-700">{msg.senderName}</span>}
                                   <span>{msg.createdAt}</span>
                                   {isUser && <span className="font-bold text-slate-600">{msg.senderName}</span>}
+                                  {isUser && <span className="ml-auto pl-1 text-[10px] text-slate-500" title={msg.readAt}>{msg.id.startsWith("optimistic-") ? "发送中" : msg.readAt ? "已读" : "未读"}</span>}
                                 </div>
 
                                 {/* 消息气泡 */}

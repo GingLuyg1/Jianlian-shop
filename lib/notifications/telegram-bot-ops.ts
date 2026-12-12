@@ -121,8 +121,9 @@ async function fetchOneSupplierBalance(
   return runSupplierBalanceCheck({
     name,
     fn,
-    timeoutMs: SUPPLIER_TIMEOUT_MS,
-    maxAttempts: SUPPLIER_MAX_ATTEMPTS,
+    // A 522 normally arrives after the generic 8s timer. Avoid overlapping balance requests.
+    timeoutMs: name === "跨境资源网" ? 26000 : SUPPLIER_TIMEOUT_MS,
+    maxAttempts: name === "跨境资源网" ? 1 : SUPPLIER_MAX_ATTEMPTS,
     retryDelayMs: SUPPLIER_RETRY_DELAY_MS,
   });
 }
@@ -144,7 +145,7 @@ export async function collectSupplierBalancesData(): Promise<SupplierBalanceRow[
       return { amount: bal?.balance ?? null, currency: bal?.currency || "CNY", lowThreshold: 10 };
     }),
     fetchOneSupplierBalance("跨境资源网", async () => {
-      const bal = await getKuajingZyReadonlyRuntime().readBalance();
+      const bal = await getKuajingZyReadonlyRuntime(25000).readBalance();
       return { amount: bal?.availableBalance ?? null, currency: "CNY", lowThreshold: 10 };
     }),
     fetchOneSupplierBalance("Bitrefill", async () => {

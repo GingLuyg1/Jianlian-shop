@@ -10,7 +10,7 @@ import {
   createUserServerTicket,
   getTicketsStoreRevision,
   listUserServerTickets,
-  markUserServerTicketRead,
+  markTicketMessagesRead,
   modifyUserServerTicketMessage,
 } from "@/lib/tickets/server";
 
@@ -47,6 +47,7 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const sinceRevRaw = url.searchParams.get("sinceRev");
     const sinceRev = sinceRevRaw ? Number(sinceRevRaw) : NaN;
+    const result = await listUserServerTickets({ id: auth.user.id, email: auth.user.email });
     const currentRev = getTicketsStoreRevision();
     if (Number.isFinite(sinceRev) && sinceRev > 0 && sinceRev === currentRev) {
       return NextResponse.json(
@@ -55,10 +56,6 @@ export async function GET(request: Request) {
       );
     }
 
-    const result = await listUserServerTickets({
-      id: auth.user.id,
-      email: auth.user.email,
-    });
     return NextResponse.json(
       { ...result, revision: getTicketsStoreRevision() },
       { headers: { "Cache-Control": "no-store" } }
@@ -126,9 +123,7 @@ export async function POST(request: Request) {
     }
 
     if (action === "mark_read") {
-      const ticketId = typeof body.ticketId === "string" ? body.ticketId : "";
-      const result = await markUserServerTicketRead(userInfo, ticketId);
-      return NextResponse.json({ ...result, revision: getTicketsStoreRevision() });
+      return NextResponse.json(await markTicketMessagesRead({ role: "user", ...userInfo }, body.receipts));
     }
 
     if (action === "recall_message" || action === "delete_message") {

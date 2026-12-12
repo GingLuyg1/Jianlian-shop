@@ -555,7 +555,8 @@ export async function fetchFivemailShopProductList(
     const code = String(row?.code ?? "").trim();
     if (!code) continue;
     const priceNum = Number(row?.price ?? 0);
-    const stockNum = Number(row?.stock ?? 0);
+    const stockNum = Number(row?.stock);
+    if (row?.stock == null || row.stock === "" || !Number.isFinite(stockNum) || stockNum < 0) continue;
     items.push({
       code,
       name: String(row?.name ?? code).trim(),

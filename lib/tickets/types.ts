@@ -125,6 +125,7 @@ export interface TicketMessage {
   id: string;
   sender: "user" | "support";
   senderName: string;
+  readAt?: string;
   content: string;
   images?: string[];
   attachments?: TicketAttachment[];
@@ -142,6 +143,7 @@ export interface TicketMessage {
 export interface TicketItem {
   id: string;
   userId?: string;
+  channel?: "live_chat" | "ticket";
   title: string;
   type: TicketType;
   priority: TicketPriority;
@@ -290,4 +292,48 @@ export function getAdminTicketCounts(): { processing: number; completed: number;
     completed: counts.completed,
     total: counts.total,
   };
+}
+
+// Old tickets without a verified owner stay isolated, even if contact emails match.
+export function conversationKey(ticket: TicketItem) {
+  return ticket.userId?.trim() ? "user:" + ticket.userId : "ticket:" + ticket.id;
+}
+
+export function groupConversations(tickets: TicketItem[]) {
+  const groups = new Map<string, TicketItem[]>();
+  for (const ticket of tickets) {
+    const key = conversationKey(ticket);
+    const group = groups.get(key);
+    if (group) group.push(ticket);
+    else groups.set(key, [ticket]);
+  }
+  return groups;
+}
+
+export function conversationMessages(tickets: TicketItem[]) {
+  return tickets.flatMap(ticket =>
+    ticket.messages.map(message => ({ ticket, message }))
+  ).sort((a, b) => a.message.createdAt.localeCompare(b.message.createdAt)
+    || a.ticket.createdAt.localeCompare(b.ticket.createdAt));
+}
+
+export function isUnreadMessage(message: TicketMessage, reader: TicketMessage["sender"]) {
+  return message.sender !== reader && !message.readAt && !message.recalled && !message.deletedByUser
+    && !message.id.startsWith("msg-ack-") && !message.id.startsWith("optimistic-");
+}
+
+export type TicketReceipt = { ticketId: string; messageId: string };
+
+export function applyTicketReceipts(ticket: TicketItem, ids: Set<string>, reader: TicketMessage["sender"], readAt: string) {
+  let changed = false;
+  const messages = ticket.messages.map(message => {
+    if (!ids.has(message.id) || !isUnreadMessage(message, reader)) return message;
+    changed = true;
+    return { ...message, readAt };
+  });
+  if (!changed) return ticket;
+  const hasUnreadReply = reader === "user"
+    ? Boolean(ticket.hasUnreadReply && messages.some(message => isUnreadMessage(message, "user")))
+    : ticket.hasUnreadReply;
+  return { ...ticket, messages, hasUnreadReply };
 }

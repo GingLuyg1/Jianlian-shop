@@ -59,7 +59,7 @@ test("listing refresh bypasses the browser HTTP cache and reads the current rows
   assert.equal((await api.searchPublicCatalogProducts({ primaryCategoryId: "p" })).products[0].stock, 0);
   assert.deepEqual(requests, Array.from({ length: 2 }, () => ({
     url: "/api/catalog/products?primaryCategoryId=p",
-    options: { cache: "no-store" },
+    options: { cache: "no-store", signal: undefined },
   })));
 });
 

@@ -79,33 +79,19 @@ async function signedGet(pathWithQuery) {
   return res.json();
 }
 
-async function fetchXingxuanCatalogMap() {
-  const byId = new Map();
-  for (let page = 1; page <= 6; page += 1) {
-    const data = await signedGet(`/api/v1/upstream/products?page=${page}&page_size=50`);
-    const list = Array.isArray(data?.items)
-      ? data.items
-      : Array.isArray(data?.data?.items)
-        ? data.data.items
-        : Array.isArray(data?.data)
-          ? data.data
-          : [];
-    for (const item of list) {
-      const id = item?.id ?? item?.product_id;
-      if (id === undefined || id === null || id === "") continue;
-      const skus = Array.isArray(item?.skus) ? item.skus : [];
-      const totalStock = skus.length > 0
-        ? skus.reduce((sum, s) => sum + Math.max(0, Math.trunc(Number(s?.stock ?? 0) || 0)), 0)
-        : Math.max(0, Math.trunc(Number(item?.stock ?? 0) || 0));
-      byId.set(String(id), {
-        id: String(id),
-        stock: totalStock,
-        price: Number(item?.price ?? skus[0]?.price ?? 0) || null,
-      });
-    }
-    if (list.length < 50) break;
+export function xingxuanStock(product, variantId) {
+  const rows = Array.isArray(product.skus) && product.skus.length ? product.skus : [product];
+  const targets = variantId && rows[0] !== product ? rows.filter(row => String(row.id) === String(variantId)) : rows;
+  if (!targets.length) return null;
+  let total = 0;
+  for (const row of targets) {
+    if (row.is_active === false || row.stock_status === "out_of_stock") continue;
+    const qty = row.stock_quantity ?? row.stock;
+    if (row.stock_status === "unlimited" || Number(qty) === -1) return 999;
+    if (qty == null || qty === "" || !Number.isSafeInteger(Number(qty)) || Number(qty) < 0) return null;
+    total += Number(qty);
   }
-  return byId;
+  return total;
 }
 
 async function supabaseGet(table, query) {
@@ -131,7 +117,8 @@ export async function runXingxuanStockSync() {
   if (!SUPABASE_URL || !SUPABASE_KEY || !XINGXUAN_API_KEY || !XINGXUAN_API_SECRET) {
     throw new Error("XINGXUAN_SYNC_MISSING_ENV");
   }
-  const catalog = await fetchXingxuanCatalogMap();
+  const catalog = new Map();
+  let failed = 0;
   const nowIso = new Date().toISOString();
   let updatedProducts = 0;
   let updatedSkus = 0;
@@ -141,41 +128,36 @@ export async function runXingxuanStockSync() {
     supabaseGet("product_skus", "select=id,product_id,stock,metadata&metadata->>supplier=eq.xingxuan"),
   ]);
 
-  for (const prod of Array.isArray(products) ? products : []) {
-    const meta = prod?.metadata && typeof prod.metadata === "object" ? prod.metadata : {};
-    const supplierProdId = String(meta.supplier_product_id ?? "").trim();
-    const remote = catalog.get(supplierProdId);
-    if (!remote) continue;
-    await supabasePatch("products", prod.id, {
-      stock: remote.stock,
-      metadata: {
-        ...meta,
-        supplier_stock_snapshot: remote.stock,
-        supplier_stock_stale: false,
-        supplier_stock_sync_status: "synced",
-        supplier_stock_last_success_at: nowIso,
-      },
-    });
-    updatedProducts += 1;
+  for (const [table, rows] of [["products", products], ["product_skus", skus]]) {
+    for (const row of rows) {
+      const meta = row.metadata;
+      const id = String(meta.supplier_product_id ?? "").trim();
+      if (!/^[a-zA-Z0-9_-]{1,64}$/.test(id)) { failed++; continue; }
+      try {
+        if (!catalog.has(id)) {
+          const data = await signedGet("/api/v1/upstream/products/" + id);
+          const product = data.product ?? data.data?.product ?? data.data ?? data;
+          if (data.ok === false || String(product?.id) !== id) throw new Error("INVALID_PRODUCT");
+          catalog.set(id, product);
+        }
+        const stock = xingxuanStock(catalog.get(id), meta.supplier_sku);
+        if (stock === null) { failed++; continue; }
+        await supabasePatch(table, row.id, {
+          stock,
+          metadata: {
+            ...meta,
+            supplier_stock_snapshot: stock,
+            supplier_stock_stale: false,
+            supplier_stock_sync_status: "synced",
+            supplier_stock_last_success_at: nowIso,
+          },
+        });
+        if (table === "products") updatedProducts++;
+        else updatedSkus++;
+      } catch { failed++; }
+    }
   }
-
-  for (const sku of Array.isArray(skus) ? skus : []) {
-    const meta = sku?.metadata && typeof sku.metadata === "object" ? sku.metadata : {};
-    const supplierProdId = String(meta.supplier_product_id ?? "").trim();
-    const remote = catalog.get(supplierProdId);
-    if (!remote) continue;
-    await supabasePatch("product_skus", sku.id, {
-      stock: remote.stock,
-      metadata: {
-        ...meta,
-        supplier_stock_snapshot: remote.stock,
-        supplier_stock_stale: false,
-        supplier_stock_sync_status: "synced",
-        supplier_stock_last_success_at: nowIso,
-      },
-    });
-    updatedSkus += 1;
-  }
+  if (failed) throw new Error("XINGXUAN_INCOMPLETE " + failed);
 
   return { catalogCount: catalog.size, updatedProducts, updatedSkus, syncedAt: nowIso };
 }

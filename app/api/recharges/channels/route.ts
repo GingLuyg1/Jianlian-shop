@@ -62,18 +62,26 @@ export async function GET() {
           ),
       );
     const effectiveChannels = channels.filter((channel) => {
+      // The BEP20 session service cannot quote provider_rate yet.
+      if (channel.code === "usdt_bep20" && process.env.USDT_PRICING_MODE?.trim() === "provider_rate") return false;
       if (channel.code === "usdt_bep20" || channel.code === "usdt_trc20") return true; // Chain watchers are not PaymentProvider adapters.
       const capability = getPaymentProviderCapabilities(channel.provider);
       return capability.supportsCreate && providerSupportsChannel(capability, channel.code, channel.currency);
     }).map((channel) => {
       const capability = getPaymentProviderCapabilities(channel.provider);
       const isUsdtChainChannel = channel.code === "usdt_bep20" || channel.code === "usdt_trc20";
+      // Match the server's fiat floor and the configured USDT minimum.
+      // The public response cannot determine a customer's personal limit.
       const normalizedMin = isUsdtChainChannel
-        ? 0.01
-        : Math.min(0.01, Math.max(channel.minimumAmount, capability.minimumAmount ?? 0));
+        ? channel.minimumAmount
+        : channel.currency === "CNY"
+          ? Math.max(0.01, capability.minimumAmount ?? 0)
+          : Math.max(channel.minimumAmount, capability.minimumAmount ?? 0);
       const normalizedMax = isUsdtChainChannel
         ? undefined
-        : Math.max(1000000, Math.min(channel.maximumAmount ?? capability.maximumAmount ?? Number.POSITIVE_INFINITY, capability.maximumAmount ?? Number.POSITIVE_INFINITY));
+        : channel.currency === "CNY"
+          ? capability.maximumAmount ?? undefined
+          : Math.min(channel.maximumAmount ?? Infinity, capability.maximumAmount ?? Infinity);
       return {
         ...channel,
         minimum_amount: normalizedMin,

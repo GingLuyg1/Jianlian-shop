@@ -763,7 +763,7 @@ export default function AppleGiftCardProductDetails({
         </p>
 
         <div className="mt-3 overflow-x-auto rounded-xl border border-orange-200 bg-white/95 p-4 font-mono text-xs text-slate-800 shadow-inner">
-          <div className="text-slate-400">// Apple App Store &amp; iTunes 16 位官方兑换码（示例格式）</div>
+          <div className="text-slate-400">{"//"} Apple App Store &amp; iTunes 16 位官方兑换码（示例格式）</div>
           <div className="mt-1.5 text-sm font-bold tracking-wider text-orange-700 sm:text-base">
             X123-ABCD-4567-EFGH
           </div>

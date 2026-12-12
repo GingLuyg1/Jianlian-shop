@@ -69,20 +69,29 @@ async function fetchAllKuajingZyCatalog() {
     pages++;
     const params = new URLSearchParams({ limit: "200" });
     if (cursor) params.set("cursor", cursor);
-    const res = await fetch(`https://888.kuajing.one/api/open/v1/catalog/mall?${params.toString()}`, {
-      headers: kjHeaders,
-      cache: "no-store",
-    });
-    if (!res.ok) {
-      throw new Error(`KuajingZY catalog HTTP ${res.status} on page ${pages}`);
+    // Retry the read only. Never retry a purchase or replace inventory with a failed page.
+    let res;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        res = await fetch("https://888.kuajing.one/api/open/v1/catalog/mall?" + params.toString(), {
+          headers: kjHeaders, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(25000),
+        });
+        if (res.ok || res.status < 500) break;
+        await res.body?.cancel();
+      } catch (error) {
+        if (attempt) throw error;
+      }
+      if (!attempt) await new Promise(resolve => setTimeout(resolve, 3000));
     }
+    if (!res?.ok) throw new Error("KuajingZY catalog HTTP " + res?.status + " on page " + pages);
     const json = await res.json();
     const items = json?.data?.items || [];
     for (const item of items) {
       if (item?.id) byId.set(item.id, item);
     }
     const nextCursor = json?.data?.nextCursor ?? null;
-    if (!nextCursor || nextCursor === cursor || items.length === 0) break;
+    if (!nextCursor) break;
+    if (nextCursor === cursor || !items.length || pages === maxPages) throw new Error("KUAJINGZY_PARTIAL_CATALOG");
     cursor = nextCursor;
     // Gentle throttle to stay well under KuajingZY rate limits
     await new Promise((r) => setTimeout(r, 350));
@@ -116,6 +125,7 @@ async function fetchAllKuajingZySkus() {
 async function main() {
   const startedAt = Date.now();
   const { byId, pages } = await fetchAllKuajingZyCatalog();
+  if (!byId.size) throw new Error("KUAJINGZY_EMPTY_CATALOG");
   const skus = await fetchAllKuajingZySkus();
   const syncedAt = new Date().toISOString();
 
@@ -134,21 +144,18 @@ async function main() {
     await Promise.all(
       chunk.map(async (sku) => {
         const meta = sku.metadata || {};
+        // Didipifa owns failover rows even while they point at the backup catalog.
+        if (meta.primary_supplier === "didipifa" || (meta.fulfillment_source && meta.fulfillment_source !== "supplier")) return;
         const itemId = meta.supplier_product_id;
         const variantId = meta.supplier_sku ?? null;
         const item = itemId ? byId.get(itemId) : null;
 
         let effectiveStock = 0;
-        let syncStatus = "synced";
-        let stale = false;
-
-        if (!item) {
+        if (!item || !Number.isSafeInteger(item.stock)) {
           missingInCatalog++;
-          effectiveStock = 0;
-          syncStatus = "not_found";
-          stale = true;
+          return;
         } else {
-          const topStock = Number.isSafeInteger(item.stock) ? item.stock : 0;
+          const topStock = item.stock;
           const purchasable = item.purchasable !== false;
           let variantStock = topStock;
           if (Array.isArray(item.variants) && item.variants.length > 0) {
@@ -163,10 +170,9 @@ async function main() {
 
         const nextMeta = {
           ...meta,
-          supplier_auto_purchase_enabled: true,
           supplier_stock_snapshot: effectiveStock,
-          supplier_stock_stale: stale,
-          supplier_stock_sync_status: syncStatus,
+          supplier_stock_stale: false,
+          supplier_stock_sync_status: "synced",
           supplier_stock_last_success_at: syncedAt,
         };
 
@@ -254,10 +260,11 @@ async function main() {
     );
   }
 
+  if (failed || missingInCatalog) process.exitCode = 1;
   console.log(
     JSON.stringify(
       {
-        OK: true,
+        OK: failed === 0 && missingInCatalog === 0,
         CATALOG_PAGES: pages,
         CATALOG_ITEMS: byId.size,
         SKUS_TOTAL: skus.length,

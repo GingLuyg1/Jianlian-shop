@@ -156,6 +156,7 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
   const [confirmed, setConfirmed] = useState(true);
   const [couponCode, setCouponCode] = useState(() => (searchParams.get("coupon") || "").trim().toUpperCase());
   const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(null);
+  const couponGeneration = useRef(0);
   const [couponLoading, setCouponLoading] = useState(false);
   const [couponError, setCouponError] = useState("");
   const [termsOpen, setTermsOpen] = useState(false);
@@ -846,9 +847,11 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
   ]);
 
   useEffect(() => {
+    couponGeneration.current += 1;
+    setCouponLoading(false);
     setAppliedCoupon(null);
     setCouponError("");
-  }, [productId, selectedSku?.id, quantity]);
+  }, [productId, selectedSku?.id, quantity, orderAmount]);
 
   const handleApplyCoupon = async () => {
     const trimmed = couponCode.trim().toUpperCase();
@@ -857,6 +860,7 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
       return;
     }
     if (orderAmount <= 0) return;
+    const generation = ++couponGeneration.current;
     setCouponLoading(true);
     setCouponError("");
     try {
@@ -870,6 +874,7 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
         error?: string;
         coupon?: { code: string; name: string; appliedDiscount: number; finalAmount: number };
       } | null;
+      if (generation !== couponGeneration.current) return;
       if (!response.ok || !payload?.valid || !payload.coupon) {
         setAppliedCoupon(null);
         setCouponError(payload?.error || "优惠券不可用");
@@ -880,10 +885,11 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
       setCouponError("");
       toast.success(`已使用优惠券，立减 ¥${payload.coupon.appliedDiscount.toFixed(2)}`);
     } catch {
+      if (generation !== couponGeneration.current) return;
       setAppliedCoupon(null);
       setCouponError("优惠券校验失败，请稍后重试");
     } finally {
-      setCouponLoading(false);
+      if (generation === couponGeneration.current) setCouponLoading(false);
     }
   };
   const balanceSubmissionBlockReason = hasSelectedPaymentMethod
@@ -979,6 +985,11 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
     if (productLoading) return;
     if (!productRow || !product || submitLoading || submissionGuardRef.current.isActive()) return;
 
+    if (couponLoading) return;
+    if (!pendingBalanceOrder && couponCode.trim() && !appliedCoupon) {
+      toast.warning("请先核验优惠券或清空优惠码，再确认金额下单");
+      return;
+    }
     if (hasSku && !selectedSku) {
       toast.warning("请选择 SKU");
       return;
@@ -1120,7 +1131,7 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
           throw new Error(guestPayload?.error || "游客下单通道初始化失败，请稍后重试或登录购买");
         }
       }
-      const activeCouponCode = appliedCoupon?.code ?? (couponCode.trim() ? couponCode.trim().toUpperCase() : "");
+      const activeCouponCode = appliedCoupon?.code ?? "";
       const activeAddonIds = quantity === 1 ? selectedAddons.map((s) => s.id) : [];
       const addonFingerprint = activeAddonIds.slice().sort().join(",");
       const configFingerprint = `${productRow.id}:${selectedDatabaseSkuId ?? ""}:${quantity}:${paymentMethod}:${activeCouponCode}:${addonFingerprint}`;
