@@ -1431,29 +1431,38 @@ export default function ApiOtpWorkspaceClient() {
                       </div>
                     </div>
 
-                    {/* 卡片 2：烟熏磨砂玻璃终端发货格式预览 */}
-                    <div className="overflow-hidden rounded-2xl border border-slate-700/65 bg-slate-900/82 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-md">
-                      <div className="flex items-center justify-between border-b border-white/10 bg-slate-950/40 px-3 py-1.5 text-[10.5px]">
-                        <span className="font-semibold text-slate-200">
-                          发货格式预览 · <code className="font-mono text-orange-300">邮箱{separator}API</code>
+                    {/* 卡片 2：暖瓷玻璃发货格式预览（清晰语法高亮，与全站通透暖瓷风格统一） */}
+                    <div className="overflow-hidden rounded-2xl border border-[#ebd8c7]/90 bg-white/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_2px_10px_-6px_rgba(145,92,48,0.14)] backdrop-blur-md">
+                      <div className="flex items-center justify-between gap-2 border-b border-[#f0dfd0]/85 bg-gradient-to-r from-[#fff6ec] via-[#fff9f2] to-[#fffaf5] px-3 py-1.5 text-[11px]">
+                        <span className="inline-flex items-center gap-1.5 font-bold text-slate-800">
+                          <span className="h-1.5 w-1.5 rounded-full bg-[#ea580c]" aria-hidden="true" />
+                          <span>发货格式预览</span>
+                          <code className="rounded-md bg-orange-100/80 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#c2410c]">
+                            邮箱{separator}API
+                          </code>
                         </span>
-                        <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
+                        <span className="shrink-0 rounded-full border border-emerald-200/85 bg-emerald-50/90 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
                           独立安全中转
                         </span>
                       </div>
-                      <div className="overflow-x-auto px-2.5 py-1.5 font-mono text-[10px] leading-[1.5] text-slate-100 xl:text-[10.5px]">
+                      <div className="overflow-x-auto bg-[#fffdf9]/90 px-3 py-2 font-mono text-[10.5px] leading-[1.65] xl:text-[11px]">
                         {PREVIEW_SAMPLE_EMAILS.slice(0, Math.min(2, Math.max(1, checkoutTotalQty || quantity || 2))).map((mail, idx) => (
-                          <div key={mail} className="whitespace-nowrap">
-                            <span className="text-sky-300">{mail}</span>
-                            <span className="text-orange-300">{separator}</span>
-                            <span className="text-emerald-300">
-                              https://www.jianlian.shop/api/otp/k_{selectedService.code.slice(0, 3)}
-                              {idx + 1}9f2a8c
+                          <div key={mail} className="flex items-baseline gap-2 whitespace-nowrap">
+                            <span className="select-none text-[10px] font-semibold text-slate-300">
+                              0{idx + 1}
+                            </span>
+                            <span>
+                              <span className="font-semibold text-[#0369a1]">{mail}</span>
+                              <span className="font-black text-[#ea580c]">{separator}</span>
+                              <span className="font-medium text-[#047857]">
+                                https://www.jianlian.shop/api/otp/k_{selectedService.code.slice(0, 3)}
+                                {idx + 1}9f2a8c
+                              </span>
                             </span>
                           </div>
                         ))}
-                        <div className="mt-1 text-[10px] text-slate-400">
-                          # 支付后并发生成完整 {Math.max(1, checkoutTotalQty)} 行，单号永久留存并支持工作台一键批量取码
+                        <div className="mt-1.5 border-t border-dashed border-[#efe2d5] pt-1.5 font-sans text-[10.5px] text-slate-500">
+                          支付后并发生成完整 <strong className="font-mono font-bold text-[#c2410c]">{Math.max(1, checkoutTotalQty)}</strong> 行，单号永久留存并支持工作台一键批量取码
                         </div>
                       </div>
                     </div>
