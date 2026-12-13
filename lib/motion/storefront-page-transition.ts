@@ -12,13 +12,13 @@ type PlainNavClickEvent = {
  * - 退场缓冲 220ms（轻柔顺滑收尾，减少切换等待感），同时并发 prefetch 抢跑加载目标页面；
  * - 入场 460ms cubic-bezier(0.19, 1, 0.22, 1)，根据侧边栏菜单上下顺序智能决定上滑/下滑方向。
  */
-export const STOREFRONT_PAGE_EXIT_DURATION_MS = 220;
+export const STOREFRONT_PAGE_EXIT_DURATION_MS = 90;
 /**
- * 首页专属 C2 · 经典轻浮淡入（细腻微缩放版）：
- * - 离开首页 180ms 轻柔上推 8px + 0.996 微缩淡出，同时并发 prefetch 抢跑目标页；
- * - 进入首页 400ms 下方 10px + 0.994→1 丝滑落位（globals.css `.storefront-home-enter`）。
+ * 首页专属 C2 · 经典轻浮淡入（轻快无闪烁版）：
+ * - 离开首页 80ms 轻柔淡出并并发 prefetch 目标页；
+ * - 进入首页 220ms 轻浮落位。
  */
-export const HOME_PAGE_EXIT_DURATION_MS = 180;
+export const HOME_PAGE_EXIT_DURATION_MS = 80;
 
 export type StorefrontPageDirection = "down" | "up";
 

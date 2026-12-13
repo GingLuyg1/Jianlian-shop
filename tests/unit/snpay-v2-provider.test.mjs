@@ -687,10 +687,11 @@ test("exactly-once callback path retains row locks and provider transaction uniq
   assert.match(migration, /already_paid|idempotent/);
 });
 
-test("SNPAY adapter has safe unsupported close and no refund implementation", () => {
+test("SNPAY adapter retains safe unsupported close and exposes verified V2 refund & refund-query helpers", () => {
   const source = readFileSync(new URL("../../lib/payments/providers/snpay.ts", import.meta.url), "utf8");
   assert.match(source, /SNPAY_CLOSE_UNSUPPORTED/);
-  assert.doesNotMatch(source, /createRefund|queryRefund/);
+  assert.match(source, /export async function refundSnpayPayment/);
+  assert.match(source, /export async function querySnpayRefund/);
 });
 
 test("SNPAY implementation never disables TLS verification or shells out to curl", () => {

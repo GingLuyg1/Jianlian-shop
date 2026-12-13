@@ -6,6 +6,7 @@ import { invalidateDashboardSummaryCache } from "@/lib/admin/dashboard-summary-c
 import { closeUndeliveredRecordsForRefundedOrder } from "@/lib/orders/refund-closure";
 import { computeOrderRefundableProductCap, isValueAddedServiceSchemaMissing } from "@/lib/addons/value-added-service";
 import { notifyTelegramRefund } from "@/lib/notifications/telegram";
+import { refundSnpayPayment, SnpayProviderError } from "@/lib/payments/providers/snpay";
 import { checkRateLimit, getAdminRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
@@ -68,13 +69,17 @@ export async function POST(request: Request, context: RouteContext) {
     amount?: number | string | null;
     reason?: string;
     requestId?: string;
-    refundMethod?: "balance" | "external";
+    refundMethod?: "balance" | "external" | "snpay_api";
     externalChannel?: "alipay" | "wechat" | "usdt" | "other";
     providerRefundId?: string;
   } | null;
 
-  const refundMethod: "balance" | "external" =
-    body?.refundMethod === "external" ? "external" : "balance";
+  const refundMethod: "balance" | "external" | "snpay_api" =
+    body?.refundMethod === "snpay_api"
+      ? "snpay_api"
+      : body?.refundMethod === "external"
+        ? "external"
+        : "balance";
 
   const reason = typeof body?.reason === "string" ? body.reason.trim() : "";
   if (!reason) {
@@ -120,6 +125,299 @@ export async function POST(request: Request, context: RouteContext) {
       }
     } else if (orderCapErr && !isValueAddedServiceSchemaMissing(orderCapErr)) {
       console.warn("[Admin Direct Refund] order cap precheck skipped", orderCapErr);
+    }
+
+    if (refundMethod === "snpay_api") {
+      if (!serviceClient) {
+        return NextResponse.json({ error: "服务端权限未配置，无法发起德云付原路退款。" }, { status: 503 });
+      }
+      if (!orderCapRow) {
+        return NextResponse.json({ error: "订单不存在。" }, { status: 404 });
+      }
+      const orderRow = orderCapRow as Record<string, unknown>;
+      const paymentStatus = String(orderRow.payment_status ?? "").trim().toLowerCase();
+      const orderStatus = String(orderRow.status ?? "").trim().toLowerCase();
+      if (!["paid", "partially_refunded"].includes(paymentStatus) || orderStatus === "refunded") {
+        return NextResponse.json({ error: "仅已支付且未全额退款的订单可发起德云付原路退款。" }, { status: 400 });
+      }
+      const orderUserId = typeof orderRow.user_id === "string" && orderRow.user_id.trim() ? orderRow.user_id.trim() : null;
+      if (!orderUserId) {
+        return NextResponse.json({ error: "该游客订单暂无关联账户 ID，暂不支持直连退款，请核查后登记外部退款。" }, { status: 400 });
+      }
+      const cap = computeOrderRefundableProductCap(orderRow);
+      if (cap.remainingRefundable <= 0) {
+        return NextResponse.json({ error: "该订单商品金额已全额退完，不可重复退款。" }, { status: 409 });
+      }
+      const refundAmount = Number((parsedAmount ?? cap.remainingRefundable).toFixed(2));
+      if (refundAmount <= 0 || refundAmount > cap.remainingRefundable + 0.0001) {
+        return NextResponse.json({ error: `退款金额超出当前可退上限 ¥${cap.remainingRefundable.toFixed(2)}。` }, { status: 400 });
+      }
+
+      // Idempotency check
+      const { data: existingRefund } = await serviceClient
+        .from("refund_requests")
+        .select("id,refund_no,approved_amount,status,provider_refund_id,provider_status")
+        .eq("user_id", orderUserId)
+        .eq("client_request_id", requestId)
+        .maybeSingle();
+      if (existingRefund && existingRefund.status === "succeeded") {
+        return NextResponse.json({
+          ok: true,
+          result: {
+            ok: true,
+            idempotent: true,
+            refund_no: existingRefund.refund_no,
+            order_no: orderRow.order_no,
+            refund_amount: Number(existingRefund.approved_amount ?? refundAmount),
+            refund_method: "snpay_api",
+            provider_refund_id: existingRefund.provider_refund_id,
+          },
+        });
+      }
+
+      // Verify pinned SNPAY paid payment_session for this order
+      const { data: snpaySessions, error: snpaySessionErr } = await serviceClient
+        .from("payment_sessions")
+        .select("id,session_no,provider,channel_code,status,provider_order_no,provider_transaction_id,payable_amount,currency")
+        .eq("business_type", "order")
+        .eq("business_id", orderId)
+        .eq("provider", "snpay")
+        .eq("status", "paid")
+        .order("paid_at", { ascending: false })
+        .limit(1);
+
+      if (snpaySessionErr || !snpaySessions || snpaySessions.length === 0) {
+        return NextResponse.json(
+          { error: "未找到该订单对应的德云付（SNPAY）已支付会话，无法发起德云付原路退款。" },
+          { status: 400 }
+        );
+      }
+      const snpaySession = snpaySessions[0] as Record<string, unknown>;
+      const tradeNo =
+        typeof snpaySession.provider_order_no === "string" && snpaySession.provider_order_no.trim()
+          ? snpaySession.provider_order_no.trim()
+          : typeof snpaySession.provider_transaction_id === "string" && snpaySession.provider_transaction_id.trim()
+            ? snpaySession.provider_transaction_id.trim()
+            : null;
+      const outTradeNo =
+        typeof snpaySession.session_no === "string" && snpaySession.session_no.trim()
+          ? snpaySession.session_no.trim()
+          : null;
+      if (!tradeNo && !outTradeNo) {
+        return NextResponse.json({ error: "该德云付支付会话缺少平台订单号与商户会话号，无法发起原路退款。" }, { status: 400 });
+      }
+      const sessionPayable = Number(snpaySession.payable_amount ?? 0);
+      if (sessionPayable > 0 && refundAmount > sessionPayable + 0.0001) {
+        return NextResponse.json(
+          { error: `退款金额 ¥${refundAmount.toFixed(2)} 超出德云付实收金额 ¥${sessionPayable.toFixed(2)}。` },
+          { status: 400 }
+        );
+      }
+
+      const externalChannel = resolveExternalChannel(
+        body?.externalChannel,
+        String(snpaySession.channel_code ?? orderRow.payment_method ?? "")
+      );
+      const channelLabel = EXTERNAL_CHANNEL_LABELS[externalChannel] ?? "德云付原路退回";
+      const nowIso = new Date().toISOString();
+      const stamp = nowIso.replace(/[-:T.Z]/g, "").slice(0, 14);
+      const refundNo = `RF${stamp}${crypto.randomUUID().replace(/-/g, "").slice(0, 6).toUpperCase()}`;
+      const currency = String(orderRow.currency ?? "CNY");
+
+      // Step 1: Insert processing lock record first (enforced by refund_requests_active_order_unique)
+      const { data: processingRefund, error: lockInsertErr } = await serviceClient
+        .from("refund_requests")
+        .insert({
+          refund_no: refundNo,
+          order_id: orderId,
+          user_id: orderUserId,
+          request_type: "refund",
+          reason_code: "admin_snpay_api_refund",
+          reason_detail: reason,
+          requested_amount: refundAmount,
+          approved_amount: refundAmount,
+          currency,
+          status: "processing",
+          refund_method: "external",
+          provider_status: `snpay_${externalChannel}_processing`,
+          review_note: `德云付 API ${channelLabel}：${reason}`,
+          user_visible_note: `管理员已发起${channelLabel}，资金将按原支付通道退回`,
+          reviewed_by: admin.user.id,
+          reviewed_at: nowIso,
+          client_request_id: requestId,
+        })
+        .select("id,refund_no")
+        .single();
+
+      if (lockInsertErr || !processingRefund) {
+        const isConflict = lockInsertErr?.code === "23505";
+        return NextResponse.json(
+          { error: isConflict ? "该订单已有正在处理中的退款请求，请勿重复点击。" : "创建德云付退款处理记录失败，请稍后重试。" },
+          { status: isConflict ? 409 : 500 }
+        );
+      }
+
+      // Step 2: Call official SNPAY V2 POST /api/pay/refund
+      let snpayRes;
+      try {
+        snpayRes = await refundSnpayPayment({
+          tradeNo,
+          outTradeNo,
+          money: refundAmount,
+          outRefundNo: refundNo,
+        });
+      } catch (snpayErr) {
+        const providerMsg =
+          snpayErr instanceof SnpayProviderError
+            ? snpayErr.providerBusinessMessageSafe
+              ? `德云付拒绝退款：${snpayErr.providerBusinessMessageSafe}`
+              : snpayErr.message
+            : "德云付退款接口调用失败，请检查商户后台是否已开启「订单退款API接口」及余额是否充足。";
+        const errCode = snpayErr instanceof SnpayProviderError ? snpayErr.code : "SNPAY_REFUND_FAILED";
+        const failIso = new Date().toISOString();
+        await serviceClient
+          .from("refund_requests")
+          .update({
+            status: "failed",
+            failed_at: failIso,
+            provider_status: `snpay_failed:${errCode}`.slice(0, 64),
+            review_note: `德云付 API 退款失败（${errCode}）：${providerMsg}`.slice(0, 500),
+          })
+          .eq("id", processingRefund.id);
+        await serviceClient.from("refund_status_logs").insert({
+          refund_id: processingRefund.id,
+          order_id: orderId,
+          from_status: "processing",
+          to_status: "failed",
+          operator_id: admin.user.id,
+          operator_type: "provider",
+          note: providerMsg.slice(0, 500),
+        });
+        await writeAdminAuditLog({
+          request,
+          admin: { id: admin.user.id, email: admin.user.email },
+          action: "order_snpay_api_refund",
+          module: "orders",
+          targetType: "order",
+          targetId: orderId,
+          targetLabel: String(orderRow.order_no ?? orderId),
+          result: "failed",
+          errorCode: errCode,
+          errorMessage: providerMsg,
+          metadata: { refundNo, refundAmount, tradeNo, outTradeNo, externalChannel },
+        });
+        return NextResponse.json({ error: providerMsg, code: errCode }, { status: 400 });
+      }
+
+      // Step 3: SNPAY confirmed refund succeeded -> update refund_requests + orders atomically
+      const completedIso = new Date().toISOString();
+      const confirmedProviderRefundId = snpayRes.refundNo || refundNo;
+      const previousRefunded = Number(orderRow.refunded_amount ?? 0);
+      const newRefunded = Number((previousRefunded + refundAmount).toFixed(2));
+      const fullyRefunded = newRefunded >= cap.productCap - 0.0001;
+      const nextOrderStatus = fullyRefunded ? "refunded" : String(orderRow.status ?? "processing");
+      const nextPaymentStatus = fullyRefunded ? "refunded" : "partially_refunded";
+      const nextRefundStatus = fullyRefunded ? "full" : "partial";
+
+      await serviceClient
+        .from("refund_requests")
+        .update({
+          status: "succeeded",
+          provider_refund_id: confirmedProviderRefundId,
+          provider_status: `external_${externalChannel}_refunded`,
+          completed_at: completedIso,
+          review_note: `德云付 API ${channelLabel}成功（平台退款单号：${confirmedProviderRefundId}）：${reason}`.slice(0, 500),
+        })
+        .eq("id", processingRefund.id);
+
+      await serviceClient
+        .from("orders")
+        .update({
+          refunded_amount: newRefunded,
+          refund_status: nextRefundStatus,
+          status: nextOrderStatus,
+          payment_status: nextPaymentStatus,
+          updated_at: completedIso,
+        })
+        .eq("id", orderId);
+
+      await serviceClient.from("refund_status_logs").insert({
+        refund_id: processingRefund.id,
+        order_id: orderId,
+        from_status: "processing",
+        to_status: "succeeded",
+        operator_id: admin.user.id,
+        operator_type: "provider",
+        note: `德云付 API ${channelLabel}成功（平台退款单号：${confirmedProviderRefundId}${snpayRes.reduceMoney !== null ? `，扣减商户余额 ¥${snpayRes.reduceMoney.toFixed(2)}` : ""}）：${reason}`,
+      });
+
+      await serviceClient.rpc("sync_referral_commission_for_order", { p_order_id: orderId }).then(() => undefined, () => undefined);
+
+      if (fullyRefunded) {
+        await closeUndeliveredRecordsForRefundedOrder(serviceClient, {
+          orderId,
+          operatorId: admin.user.id,
+          reason: `德云付 API ${channelLabel}：${reason}`,
+        });
+      }
+      invalidateDashboardSummaryCache();
+
+      const resultObj = {
+        ok: true,
+        idempotent: false,
+        refund_no: refundNo,
+        order_no: String(orderRow.order_no ?? orderId),
+        refund_amount: refundAmount,
+        total_refunded: newRefunded,
+        fully_refunded: fullyRefunded,
+        order_status: nextOrderStatus,
+        payment_status: nextPaymentStatus,
+        refund_method: "snpay_api",
+        external_channel: externalChannel,
+        provider_refund_id: confirmedProviderRefundId,
+        reduce_money: snpayRes.reduceMoney,
+        currency,
+      };
+
+      void notifyTelegramRefund(
+        {
+          refundNo,
+          orderNo: resultObj.order_no,
+          actionLabel: fullyRefunded ? `德云付直连${channelLabel}（全额）` : `德云付直连${channelLabel}（部分）`,
+          amount: refundAmount,
+          currency,
+          refundMethod: "external",
+          reason: `${reason}（德云付退款单号：${confirmedProviderRefundId}）`,
+          operatorEmail: admin.user.email ?? null,
+        },
+        serviceClient
+      ).catch(() => undefined);
+
+      const audit = await writeAdminAuditLog({
+        request,
+        admin: { id: admin.user.id, email: admin.user.email },
+        action: "order_snpay_api_refund",
+        module: "orders",
+        targetType: "order",
+        targetId: orderId,
+        targetLabel: resultObj.order_no,
+        result: "success",
+        afterSummary: resultObj,
+        metadata: {
+          refundAmount,
+          reason,
+          requestId,
+          externalChannel,
+          providerRefundId: confirmedProviderRefundId,
+          reduceMoney: snpayRes.reduceMoney,
+        },
+      });
+
+      return NextResponse.json({
+        ok: true,
+        result: resultObj,
+        ...(audit.ok ? {} : { auditWarning: "德云付原路退款已成功，但审计日志写入失败，请复核。" }),
+      });
     }
 
     if (refundMethod === "external") {

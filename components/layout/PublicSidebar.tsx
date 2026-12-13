@@ -271,7 +271,7 @@ export default function PublicSidebar({ onSupportOpen, mobileNavigationUntilLg =
               router.prefetch(item.href);
               void Promise.race([
                 prefetchApiOtpCatalog(false),
-                new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 2500)),
+                new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 150)),
               ]).then(() => {
                 if (navTokenRef.current !== navToken) return;
                 const syntheticEvent = {
@@ -304,7 +304,7 @@ export default function PublicSidebar({ onSupportOpen, mobileNavigationUntilLg =
                 router.prefetch(item.href);
                 void Promise.race([
                   prefetchDefaultPublicProductPage(item.href, rows, false),
-                  new Promise<boolean>((resolve) => window.setTimeout(() => resolve(false), 3200)),
+                  new Promise<boolean>((resolve) => window.setTimeout(() => resolve(false), 150)),
                 ]).then(() => {
                   if (navTokenRef.current !== navToken) return;
                   const syntheticEvent = {
@@ -375,7 +375,6 @@ export default function PublicSidebar({ onSupportOpen, mobileNavigationUntilLg =
             <section
               key={group.title || "home"}
               aria-label={group.title || "首页"}
-              className={group.title === "资源中心" ? "catalog-enter-item" : undefined}
             >
               {group.title ? <h2 className={styles.groupTitle}>{group.title}</h2> : null}
               <ul className="space-y-1.5">{group.items.map(renderLink)}</ul>

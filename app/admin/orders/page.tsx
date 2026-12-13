@@ -675,7 +675,7 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
     | null
   >(null);
   const [refundDialogOpen, setRefundDialogOpen] = useState(false);
-  const [refundMethodChoice, setRefundMethodChoice] = useState<"balance" | "external">("balance");
+  const [refundMethodChoice, setRefundMethodChoice] = useState<"balance" | "external" | "snpay_api">("balance");
   const [externalRefundChannel, setExternalRefundChannel] = useState<"alipay" | "wechat" | "usdt" | "other">("alipay");
   const [externalRefundRefInput, setExternalRefundRefInput] = useState("");
   const [refundAmountInput, setRefundAmountInput] = useState("");
@@ -798,7 +798,9 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
     refundableAmount > 0 &&
     Boolean(order.user_id);
 
-  function openRefundDialog(defaultMethod: "balance" | "external" = "balance") {
+  const isSnpayOrder = relations?.paymentMeta?.provider === "snpay";
+
+  function openRefundDialog(defaultMethod: "balance" | "external" | "snpay_api" = "balance") {
     if (!canDirectRefund) {
       toast.error("当前订单不可发起退款");
       return;
@@ -862,6 +864,7 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
         order_status?: string;
         payment_status?: string;
         refund_method?: string;
+        provider_refund_id?: string | null;
       };
       const fullyRefunded = res.fully_refunded === true || roundedAmount >= refundableAmount - 0.0001;
       const nextOrder = {
@@ -874,7 +877,11 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
       onUpdated(nextOrder);
       onRefresh();
       setRefundDialogOpen(false);
-      if (refundMethodChoice === "external") {
+      if (refundMethodChoice === "snpay_api") {
+        toast.success(
+          `德云付原路退款 ${formatMoney(res.refund_amount ?? roundedAmount, order.currency)} 已成功${res.provider_refund_id ? `（平台退款单号 ${res.provider_refund_id}）` : ""}`
+        );
+      } else if (refundMethodChoice === "external") {
         const chName =
           externalRefundChannel === "alipay"
             ? "支付宝原路退回"
@@ -1231,6 +1238,17 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
                 ) : null}
                 {canDirectRefund ? (
                   <>
+                    {isSnpayOrder ? (
+                      <Button
+                        size="sm"
+                        className="bg-sky-600 text-white hover:bg-sky-700"
+                        disabled={working || refundSubmitting}
+                        onClick={() => openRefundDialog("snpay_api")}
+                      >
+                        {refundSubmitting ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="mr-1.5 h-3.5 w-3.5" />}
+                        德云付一键原路退回
+                      </Button>
+                    ) : null}
                     <Button
                       size="sm"
                       variant="destructive"
@@ -1249,7 +1267,7 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
                       onClick={() => openRefundDialog("external")}
                     >
                       <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
-                      登记原路退回（支付宝/微信）
+                      补录已原路退回
                     </Button>
                   </>
                 ) : null}
@@ -1363,23 +1381,44 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2 text-slate-950">
                   <RotateCcw className="h-4 w-4 text-rose-600" />
-                  {refundMethodChoice === "external" ? "登记外部原路退回（支付宝 / 微信等）" : "订单退款至客户账户余额"}
+                  {refundMethodChoice === "snpay_api"
+                    ? "德云付 API 一键原路退回"
+                    : refundMethodChoice === "external"
+                      ? "补录外部原路退回（支付宝 / 微信等）"
+                      : "订单退款至客户账户余额"}
                 </DialogTitle>
                 <DialogDescription>
-                  {refundMethodChoice === "external"
-                    ? "已在德云付 / 支付宝 / 微信完成原路退款后，在此登记入账：订单将标为已退款并计入对应渠道退款统计，绝不会重复退回客户站内余额。"
-                    : "仅退还产品订单金额至客户本站账户余额，不会自动恢复已发放的数字卡密库存；若该订单已产生未结算推广返佣，将同步撤销。"}
+                  {refundMethodChoice === "snpay_api"
+                    ? "直接调用德云付 V2 订单退款接口将款项原路退回客户支付宝/微信账户（需已在德云付商户后台开启「订单退款API接口」且商户余额充足）；成功后自动更新订单状态与渠道退款统计，绝不重复加站内余额。"
+                    : refundMethodChoice === "external"
+                      ? "已在德云付 / 支付宝 / 微信手动退完款后，在此补录登记：订单将标为已退款并计入对应渠道退款统计，不调用外部接口，绝不会重复退回客户站内余额。"
+                      : "仅退还产品订单金额至客户本站账户余额，不会自动恢复已发放的数字卡密库存；若该订单已产生未结算推广返佣，将同步撤销。"}
                 </DialogDescription>
               </DialogHeader>
 
               <div className="space-y-3.5 py-1 text-sm">
-                <div className="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-100/70 p-1">
+                <div className={cn("grid gap-1.5 rounded-xl border border-slate-200 bg-slate-100/70 p-1", isSnpayOrder ? "grid-cols-3" : "grid-cols-2")}>
+                  {isSnpayOrder ? (
+                    <button
+                      type="button"
+                      disabled={refundSubmitting}
+                      onClick={() => setRefundMethodChoice("snpay_api")}
+                      className={cn(
+                        "rounded-lg px-2 py-2 text-xs font-semibold transition-all",
+                        refundMethodChoice === "snpay_api"
+                          ? "bg-white text-sky-700 shadow-sm"
+                          : "text-slate-600 hover:text-slate-900"
+                      )}
+                    >
+                      德云付原路退
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     disabled={refundSubmitting}
                     onClick={() => setRefundMethodChoice("balance")}
                     className={cn(
-                      "rounded-lg px-2.5 py-2 text-xs font-semibold transition-all",
+                      "rounded-lg px-2 py-2 text-xs font-semibold transition-all",
                       refundMethodChoice === "balance"
                         ? "bg-white text-slate-900 shadow-sm"
                         : "text-slate-600 hover:text-slate-900"
@@ -1392,15 +1431,21 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
                     disabled={refundSubmitting}
                     onClick={() => setRefundMethodChoice("external")}
                     className={cn(
-                      "rounded-lg px-2.5 py-2 text-xs font-semibold transition-all",
+                      "rounded-lg px-2 py-2 text-xs font-semibold transition-all",
                       refundMethodChoice === "external"
                         ? "bg-white text-rose-700 shadow-sm"
                         : "text-slate-600 hover:text-slate-900"
                     )}
                   >
-                    登记原路退回（支付宝/微信）
+                    补录原路退回
                   </button>
                 </div>
+
+                {refundMethodChoice === "snpay_api" ? (
+                  <div className="rounded-xl border border-sky-200 bg-sky-50/70 px-3 py-2 text-xs text-sky-900">
+                    将直连德云付接口 <code className="font-mono">/api/pay/refund</code> 发起原路退款（平台单号：<strong className="font-mono">{relations?.paymentMeta?.providerOrderNo || "自动匹配"}</strong>）。请确认德云付后台已开启「订单退款API接口」且账户余额充足。
+                  </div>
+                ) : null}
 
                 {refundMethodChoice === "external" ? (
                   <div className="grid gap-2.5 rounded-xl border border-rose-200/80 bg-rose-50/50 p-3 text-xs sm:grid-cols-2">
@@ -1524,7 +1569,11 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
                   onClick={() => void executeDirectRefund()}
                 >
                   {refundSubmitting ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null}
-                  {refundMethodChoice === "external" ? "确认登记原路退回" : "确认退回客户余额"}
+                  {refundMethodChoice === "snpay_api"
+                    ? "确认调用德云付原路退款"
+                    : refundMethodChoice === "external"
+                      ? "确认补录原路退回"
+                      : "确认退回客户余额"}
                 </Button>
               </DialogFooter>
             </DialogContent>

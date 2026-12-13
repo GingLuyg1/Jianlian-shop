@@ -229,6 +229,82 @@ function boundedOptional(value: unknown, maxLength: number) {
   return text && text.length <= maxLength ? text : undefined;
 }
 
+export type SnpayRefundRequestInput = {
+  tradeNo?: string | null;
+  outTradeNo?: string | null;
+  money: number | string;
+  outRefundNo: string;
+  timeoutMs?: number;
+};
+
+export type SnpayRefundResult = {
+  refundNo: string | null;
+  outRefundNo: string;
+  tradeNo: string | null;
+  money: number;
+  reduceMoney: number | null;
+};
+
+export type SnpayRefundQueryResult = {
+  succeeded: boolean;
+  status: "succeeded" | "failed";
+  refundNo: string | null;
+  outRefundNo: string | null;
+  tradeNo: string | null;
+  outTradeNo: string | null;
+  money: number | null;
+  reduceMoney: number | null;
+  addTime: string | null;
+};
+
+export async function refundSnpayPayment(input: SnpayRefundRequestInput): Promise<SnpayRefundResult> {
+  try {
+    const res = await client().refundPayment({
+      tradeNo: input.tradeNo ?? undefined,
+      outTradeNo: input.outTradeNo ?? undefined,
+      money: input.money,
+      outRefundNo: input.outRefundNo,
+      options: { timeoutMs: input.timeoutMs },
+    });
+    return {
+      refundNo: res.refundNo ?? null,
+      outRefundNo: res.outRefundNo,
+      tradeNo: res.tradeNo ?? null,
+      money: res.money,
+      reduceMoney: res.reduceMoney ?? null,
+    };
+  } catch (error) {
+    throw providerError(error);
+  }
+}
+
+export async function querySnpayRefund(input: {
+  refundNo?: string | null;
+  outRefundNo?: string | null;
+  timeoutMs?: number;
+}): Promise<SnpayRefundQueryResult> {
+  try {
+    const res = await client().queryRefund({
+      refundNo: input.refundNo ?? undefined,
+      outRefundNo: input.outRefundNo ?? undefined,
+      options: { timeoutMs: input.timeoutMs },
+    });
+    return {
+      succeeded: res.succeeded,
+      status: res.status,
+      refundNo: res.refundNo ?? null,
+      outRefundNo: res.outRefundNo ?? null,
+      tradeNo: res.tradeNo ?? null,
+      outTradeNo: res.outTradeNo ?? null,
+      money: res.money ?? null,
+      reduceMoney: res.reduceMoney ?? null,
+      addTime: res.addTime ?? null,
+    };
+  } catch (error) {
+    throw providerError(error);
+  }
+}
+
 export const snpayProvider: PaymentProvider = {
   createPayment,
   queryPayment,

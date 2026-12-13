@@ -1313,7 +1313,7 @@ function CategoryPanel({
               const isExpanded = hasSubcategories && expandedCategoryIds.includes(category.id);
               return (
               <div key={`${pageRoute}-${category.id}`} data-wheel-item={category.id} className={cn("catalog-wheel-item relative z-10 shrink-0 lg:shrink", isMobile && "!w-full")}>
-                <div className={isMobile || skipEnterAnimation ? undefined : "catalog-enter-item"} style={isMobile || skipEnterAnimation ? undefined : { animationDelay: `${Math.min(index * 16, 112)}ms` }}>
+                <div className={isMobile || skipEnterAnimation ? undefined : "catalog-enter-item"} style={isMobile || skipEnterAnimation ? undefined : { animationDelay: `${Math.min(index * 8, 48)}ms` }}>
                   <CategoryButton
                     category={category}
                     active={isSelected}
@@ -2126,7 +2126,7 @@ function ProductPanel({
             >
               {currentProducts.map((product, index) => (
                 <div key={`${loadedProductKey || activeCategory?.id || "list"}-${product.id}`} data-wheel-item={product.id} className="catalog-wheel-item">
-                  <div className={isMobile ? undefined : "catalog-enter-item"} style={isMobile ? undefined : { animationDelay: `${Math.min(index * 18, 126)}ms` }}>
+                  <div className={isMobile ? undefined : "catalog-enter-item"} style={isMobile ? undefined : { animationDelay: `${Math.min(index * 10, 60)}ms` }}>
                     <ProductRowCompact
                       product={product}
                       category={activeCategory}

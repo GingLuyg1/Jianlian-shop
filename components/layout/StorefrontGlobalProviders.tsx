@@ -1,25 +1,39 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
+import { usePathname } from "next/navigation";
 
 import { AuthProfileProvider } from "@/components/auth/AuthProfileProvider";
 import { SettingsProvider } from "@/components/settings/SettingsProvider";
+import StorefrontCeramicReliefBg from "./StorefrontCeramicReliefBg";
 
 /**
- * Root-level persistent storefront providers.
- * Both SettingsProvider and AuthProfileProvider have built-in mounted-context
- * guards, so nested providers in PublicLayout / ProductsPersistentProviders
- * become zero-cost pass-throughs and top-bar balance/auth never flash across
- * cross-section route navigations (e.g. /products/* <-> /api-otp <-> /account).
+ * Root-level persistent storefront providers and background canvas.
+ * Mounting StorefrontCeramicReliefBg here keeps the backdrop alive across every
+ * storefront route change (eliminating white flash & GPU blur re-rasterization).
  */
 export default function StorefrontGlobalProviders({
   children,
 }: {
   children: ReactNode;
 }) {
+  const pathname = usePathname();
+  const isAdminRoute = Boolean(pathname && pathname.startsWith("/admin"));
+
+  useEffect(() => {
+    if (isAdminRoute) {
+      delete document.documentElement.dataset.storefrontActive;
+    } else {
+      document.documentElement.dataset.storefrontActive = "true";
+    }
+  }, [isAdminRoute]);
+
   return (
     <SettingsProvider>
-      <AuthProfileProvider>{children}</AuthProfileProvider>
+      <AuthProfileProvider>
+        {!isAdminRoute ? <StorefrontCeramicReliefBg /> : null}
+        {children}
+      </AuthProfileProvider>
     </SettingsProvider>
   );
 }

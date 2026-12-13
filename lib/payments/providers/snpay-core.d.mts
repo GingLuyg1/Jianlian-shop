@@ -68,6 +68,36 @@ export function createSnpayClient(configuration: {
     amount: number;
     options?: { timeoutMs?: number };
   }): Promise<Record<string, unknown> & { found: boolean; paid: boolean; status: PaymentSessionStatus; paidAt: string | null }>;
+  refundPayment(input: {
+    tradeNo?: string;
+    outTradeNo?: string;
+    money: number | string;
+    outRefundNo: string;
+    options?: { timeoutMs?: number };
+  }): Promise<{
+    payload: Record<string, unknown>;
+    refundNo: string | null;
+    outRefundNo: string;
+    tradeNo: string | null;
+    money: number;
+    reduceMoney: number | null;
+  }>;
+  queryRefund(input: {
+    refundNo?: string;
+    outRefundNo?: string;
+    options?: { timeoutMs?: number };
+  }): Promise<{
+    payload: Record<string, unknown>;
+    succeeded: boolean;
+    status: "succeeded" | "failed";
+    refundNo: string | null;
+    outRefundNo: string | null;
+    tradeNo: string | null;
+    outTradeNo: string | null;
+    money: number | null;
+    reduceMoney: number | null;
+    addTime: string | null;
+  }>;
   verifyCallback(rawBody: string, expected?: { channelCode?: PaymentChannelCode }): boolean;
   parseCallback(rawBody: string, expected?: { channelCode?: PaymentChannelCode }): Record<string, unknown> & {
     sessionNo: string;

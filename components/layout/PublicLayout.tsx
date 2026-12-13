@@ -17,7 +17,6 @@ import PublicSidebar from "./PublicSidebar";
 import PublicTopInfoBar, { InlineMobileAnnouncementPill } from "./PublicTopInfoBar";
 import StorefrontLocaleToggle from "@/components/i18n/StorefrontLocaleToggle";
 import RouteLoadingIndicator from "./RouteLoadingIndicator";
-import StorefrontCeramicReliefBg from "./StorefrontCeramicReliefBg";
 import { OPEN_PUBLIC_SUPPORT_EVENT, openLiveChat } from "@/lib/support/open-public-support";
 import { clearCatalogRoutePending, getCatalogRoutePending, rebaseCatalogRoutePending, startCatalogPopstate } from "@/lib/motion/catalog-route-exit";
 import {
@@ -100,9 +99,6 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
     if (savedLocale !== "zh-CN") {
       applyStorefrontLocale(savedLocale);
     }
-    return () => {
-      delete document.documentElement.dataset.storefrontActive;
-    };
   }, []);
   useEffect(() => {
     if (!hasSupabaseConfig()) return;
@@ -195,7 +191,6 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
         mobilePreview && "mx-auto w-full border-x border-orange-200/80 shadow-[0_0_0_1px_rgba(214,180,148,0.45),0_20px_50px_-12px_rgba(89,56,30,0.28)]",
       )}
     >
-      <StorefrontCeramicReliefBg />
       <Suspense fallback={null}>
         <RouteLoadingIndicator />
       </Suspense>
