@@ -5,11 +5,13 @@ import { getServerAdminContext, getServerSuperAdminContext } from "@/lib/auth/re
 import {
   adminOrderPaymentSelect,
   adminRechargeSelect,
+  attachPaymentSessionRefs,
   isPaymentSchemaMissing,
   normalizeOrderPaymentRow,
   normalizeRechargeRow,
   sanitizePaymentError,
 } from "@/lib/payments/admin-payment-queries";
+import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import {
   approveLateBep20PaymentSession,
   getAdminBep20ChainPaymentDetail,
@@ -100,10 +102,12 @@ export async function GET(request: Request, props: RouteContext) {
     }
 
     const rawPaymentRow = paymentResult.data as Record<string, unknown>;
-    const payment =
+    const serviceClient = getSupabaseServiceRoleClient();
+    const basePayment =
       source === "account_recharges"
         ? normalizeRechargeRow(rawPaymentRow)
-        : await enrichAdminOrderSessionEvidence(admin.supabase,rawPaymentRow,normalizeOrderPaymentRow(rawPaymentRow));
+        : await enrichAdminOrderSessionEvidence(admin.supabase, rawPaymentRow, normalizeOrderPaymentRow(rawPaymentRow));
+    const [payment] = await attachPaymentSessionRefs(serviceClient ?? admin.supabase, [basePayment]);
 
     let callbacks: AdminPaymentCallback[] = [];
     let callbackError = "";

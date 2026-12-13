@@ -91,6 +91,11 @@ type TimelineEvent = {
 type RelationsPayload = {
   orderId: string;
   orderNo: string;
+  paymentMeta?: {
+    providerOrderNo: string | null;
+    paymentSessionNo: string | null;
+    provider: string | null;
+  };
   groups: RelationGroup[];
   timeline: TimelineEvent[];
 };
@@ -1100,6 +1105,40 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
               <InfoRow label="支付方式" value={order.payment_method ? getPaymentMethodLabel(order.payment_method) : "—"} />
               <InfoRow label="实付金额" value={formatMoney(order.paid_at ? order.total_amount : 0, order.currency)} />
               <InfoRow label="退款金额" value={formatMoney(refundedAmount, order.currency)} />
+              {relations?.paymentMeta?.providerOrderNo ? (
+                <InfoRow
+                  label="平台单号"
+                  mono
+                  value={
+                    <button
+                      type="button"
+                      onClick={() => void copyToClipboard(relations.paymentMeta?.providerOrderNo ?? "", "平台单号")}
+                      className="inline-flex max-w-full items-center gap-1.5 text-left font-mono text-xs text-slate-800 hover:text-primary"
+                      title="点击复制平台单号"
+                    >
+                      <span className="truncate">{relations.paymentMeta.providerOrderNo}</span>
+                      <Copy className="h-3 w-3 shrink-0 text-slate-400" />
+                    </button>
+                  }
+                />
+              ) : null}
+              {relations?.paymentMeta?.paymentSessionNo ? (
+                <InfoRow
+                  label="支付会话号"
+                  mono
+                  value={
+                    <button
+                      type="button"
+                      onClick={() => void copyToClipboard(relations.paymentMeta?.paymentSessionNo ?? "", "支付会话号")}
+                      className="inline-flex max-w-full items-center gap-1.5 text-left font-mono text-xs text-slate-800 hover:text-primary"
+                      title="点击复制支付会话号"
+                    >
+                      <span className="truncate">{relations.paymentMeta.paymentSessionNo}</span>
+                      <Copy className="h-3 w-3 shrink-0 text-slate-400" />
+                    </button>
+                  }
+                />
+              ) : null}
               <InfoRow label="创建时间" value={formatDate(order.created_at)} />
               <InfoRow label="更新时间" value={formatDate(order.updated_at)} />
             </InfoCard>

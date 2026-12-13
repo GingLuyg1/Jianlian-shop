@@ -423,7 +423,7 @@ export default function AdminPaymentRecordsPage({ mode }: Props) {
         <AdminFilterBar
           className="sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-8"
           primary={<>
-            <label className="relative sm:col-span-2 lg:col-span-2 2xl:col-span-1"><span className="sr-only">搜索支付记录</span><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><Input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder={isRechargePage ? "支付单号 / 充值单号 / 用户邮箱" : "支付单号 / 业务单号 / 用户邮箱"} className={cn(adminListControlClass, "pl-9")} /></label>
+            <label className="relative sm:col-span-2 lg:col-span-2 2xl:col-span-1"><span className="sr-only">搜索支付记录</span><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><Input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder={isRechargePage ? "充值单号 / 平台单号 / 用户邮箱" : "支付单号 / 业务单号 / 平台单号 / 用户邮箱"} className={cn(adminListControlClass, "pl-9")} /></label>
             <select aria-label="支付渠道" value={channel} onChange={(event) => { setChannel(event.target.value); setPage(1); }} className={cn(adminListControlClass, "px-3")}><option value="all">全部渠道</option>{PAYMENT_CHANNELS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select>
             <select aria-label="支付状态" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }} className={cn(adminListControlClass, "px-3")}><option value="all">全部状态</option>{PAYMENT_STATUS_VALUES.map((item) => <option key={item} value={item}>{getUnifiedPaymentStatusLabel(item)}</option>)}</select>
           </>}
@@ -448,7 +448,7 @@ function PaymentTable({ isRechargePage, isReviewTab, payments, copyText, loadDet
   return (
     <table className="w-full min-w-[1000px] table-fixed text-sm">
       <colgroup>
-        <col className="w-[136px]" />
+        <col className="w-[168px]" />
         {!isRechargePage ? <col className="w-[58px]" /> : null}
         {!isRechargePage ? <col className="w-[130px]" /> : null}
         <col className="w-[148px]" />
@@ -498,6 +498,17 @@ function PaymentTable({ isRechargePage, isReviewTab, payments, copyText, loadDet
                 <span className="truncate font-mono text-xs">{payment.payment_no}</span>
                 <Copy className="h-3 w-3 shrink-0 text-slate-400" />
               </button>
+              {payment.provider_trade_no ? (
+                <button
+                  type="button"
+                  onClick={() => copyText(payment.provider_trade_no)}
+                  className="mt-0.5 flex max-w-full items-center gap-1 text-left text-[11px] text-slate-500 hover:text-primary"
+                  title={`点击复制平台单号：${payment.provider_trade_no}`}
+                >
+                  <span className="truncate font-mono">平台 {payment.provider_trade_no}</span>
+                  <Copy className="h-2.5 w-2.5 shrink-0 text-slate-400" />
+                </button>
+              ) : null}
             </Td>
             {!isRechargePage ? <Td>{getBusinessTypeLabel(payment.business_type)}</Td> : null}
             {!isRechargePage ? <Td mono title={payment.business_no ?? ""}>{payment.business_no ?? "—"}</Td> : null}
@@ -552,7 +563,7 @@ function PaymentDrawer({ isRechargePage, selected, detail, callbacks, callbackEr
                 {detail.business_type === "order" ? <DetailGroup title="订单支付会话与履约" rows={[["支付会话", detail.payment_session_no ?? "未提供"], ["会话状态", statusLabel(detail.payment_session_status)], ["对账状态", statusLabel(detail.reconciliation_status)], ["履约状态", statusLabel(detail.fulfillment_status)], ["支付/履约错误", detail.payment_session_error ?? "—"], ["历史身份绑定", detail.session_evidence_status ?? "未提供"], ["实际收银台手续费/总额", ["snpay", "liuhaoyi"].includes(detail.provider ?? "") ? (["wechat", "wechat_pay"].includes(detail.channel ?? "") ? "未提供；预计约 4.5%，以收银台实际金额为准" : "未提供；预计约 3%，以收银台实际金额为准") : "未提供"]]} /> : null}
                 <DetailGroup title="关联业务" rows={[["业务单号", detail.business_no ?? "—"], ["用户邮箱", detail.user_email ?? "—"], ["用户备注", detail.user_note ?? "—"], ["管理员备注", detail.admin_note ?? "—"]]} />
                 {isRechargePage ? <DetailGroup title="金额与汇率" rows={[["申请充值", formatRechargeRequested(detail)], ["应付", formatRechargeExpected(detail)], ["实际到账", formatRechargeActual(detail)], ["入账", formatRechargeCredited(detail)]]} /> : <DetailGroup title="金额与费率" rows={[["订单本金", formatPaymentMoney(detail.business_amount, detail.business_currency)], ["本站手续费", formatPaymentMoney(detail.fee_amount, detail.payable_currency ?? detail.business_currency)], ["本站应付金额", formatPaymentMoney(detail.payable_amount, detail.payable_currency)], ["支付服务商记录到账金额", formatPaymentMoney(detail.received_amount, detail.received_currency)], ["本站到账减本站手续费（非上游结算净额）", formatPaymentMoney(detail.platform_net_amount, detail.received_currency)]]} />}
-                <DetailGroup title="渠道信息" rows={[["网络", detail.channel === "alipay" || detail.channel === "wechat" ? "—" : detail.network ?? "—"], ["渠道交易号", detail.provider_trade_no ?? "—", detail.provider_trade_no ? () => copyText(detail.provider_trade_no) : undefined], ["交易参考号", detail.transaction_reference ?? "—"], ["钱包地址", maskWallet(chainPayment?.receiveAddress ?? chainPayment?.transaction?.toAddress ?? null)]]} />
+                <DetailGroup title="渠道信息" rows={[["网络", detail.channel === "alipay" || detail.channel === "wechat" ? "—" : detail.network ?? "—"], ["平台单号 / 渠道交易号", detail.provider_trade_no ?? "—", detail.provider_trade_no ? () => copyText(detail.provider_trade_no) : undefined], ["支付会话号", detail.payment_session_no ?? "—", detail.payment_session_no ? () => copyText(detail.payment_session_no) : undefined], ["交易参考号", detail.transaction_reference ?? "—"], ["钱包地址", maskWallet(chainPayment?.receiveAddress ?? chainPayment?.transaction?.toAddress ?? null)]]} />
               </div>
               {chainPayment || chainPaymentError ? <Bep20ChainPaymentPanel detail={detail} chainPayment={chainPayment} chainPaymentError={chainPaymentError} overpaymentWallet={overpaymentWallet} copyText={copyText} onChanged={onChanged} /> : null}
               <div className="space-y-4">

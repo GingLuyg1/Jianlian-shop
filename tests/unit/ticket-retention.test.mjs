@@ -84,23 +84,27 @@ function store(rows) {
   return { api, state };
 }
 
-test("replies preserve status, only explicit resolution starts retention, reopening clears it", async () => {
-  const { api, state } = store([{ ...old, status: "replied" }]);
+test("admin reply marks ticket as completed (已处理) while preserving flag, reopening clears resolvedAt", async () => {
+  const { api, state } = store([{ ...old, status: "replied", isFlagged: true }]);
   const input = { ticketId: old.id, content: "Checking" };
   const { ticket } = await api.adminReplyServerTicket("admin", input);
-  assert.equal(ticket.status, "processing");
+  assert.equal(ticket.status, "completed");
   assert.equal(ticket.hasUnreadReply, true);
-  assert.equal(ticket.resolvedAt, undefined);
+  assert.equal(ticket.isFlagged, true);
+  assert.ok(ticket.resolvedAt);
+  const firstResolvedAt = ticket.resolvedAt;
   const toggle = status => api.adminUpdateServerTicket("admin", { ticketId: old.id, status });
-  const closed = (await toggle("completed")).ticket;
-  assert.ok(closed.resolvedAt);
-  await api.adminUpdateServerTicket("admin", { ticketId: old.id, isFlagged: true });
+  await api.adminUpdateServerTicket("admin", { ticketId: old.id, isFlagged: false });
+  assert.equal(state.rows[0].isFlagged, false);
   await api.adminReplyServerTicket("", input);
   assert.equal(state.rows[0].status, "completed");
-  assert.equal(state.rows[0].resolvedAt, closed.resolvedAt);
+  assert.equal(state.rows[0].resolvedAt, firstResolvedAt);
+  assert.equal(state.rows[0].isFlagged, false);
   await toggle("processing");
+  assert.equal(state.rows[0].status, "processing");
   assert.equal(state.rows[0].resolvedAt, undefined);
   await toggle("completed");
+  assert.ok(state.rows[0].resolvedAt);
   await api.appendUserServerTicketReply({ id: "u" }, input);
   assert.equal(state.rows[0].status, "processing");
   assert.equal(state.rows[0].resolvedAt, undefined);
@@ -147,10 +151,10 @@ test("a concurrent incoming message wins over cleanup on a stale snapshot", asyn
   assert.equal(state.rows[0].messages[0].id, "new");
 });
 
-test("support UI and Telegram report reply and closure separately", () => {
-  for (const file of ["app/admin/tickets/page.tsx", "app/api/webhooks/telegram/route.ts"]) {
-    assert.doesNotMatch(readFileSync(file, "utf8"), /状态已自动更新|自动转换为「已处理」|已标记为「已完成」并向客户/);
-  }
+test("support UI and Telegram report handled status and retention notices", () => {
+  assert.equal(policy.TICKET_STATUSES.find((s) => s.value === "completed")?.label, "已处理");
+  assert.match(readFileSync("app/admin/tickets/page.tsx", "utf8"), /发送回复后工单将显示为/);
+  assert.match(readFileSync("app/api/webhooks/telegram/route.ts", "utf8"), /已处理/);
   for (const file of ["app/faq/page.tsx", "app/privacy/page.tsx"]) {
     assert.match(readFileSync(file, "utf8"), /TICKET_RETENTION_NOTICE/);
   }

@@ -5,6 +5,7 @@ import { expireOverduePaymentsAndRecharges } from "@/lib/payments/expire-stale-r
 import {
   adminOrderPaymentSelect,
   adminRechargeSelect,
+  attachPaymentSessionRefs,
   filterPaymentRecords,
   isPaymentSchemaMissing,
   normalizeOrderPaymentRow,
@@ -102,10 +103,11 @@ export async function GET(request: Request) {
     if (orderResult.error) throw orderResult.error;
     if (rechargeResult.error && !isPaymentSchemaMissing(rechargeResult.error)) throw rechargeResult.error;
 
-    const rows: AdminPaymentRecord[] = [
+    const rawRows: AdminPaymentRecord[] = [
       ...orderResult.rows.map(normalizeOrderPaymentRow),
       ...rechargeResult.rows.map(normalizeRechargeRow),
     ];
+    const rows = await attachPaymentSessionRefs(service ?? admin.supabase, rawRows);
     const filtered = sortPaymentRecords(filterPaymentRecords(rows, filters), filters.sort);
     const from = (page - 1) * pageSize;
     const payments = filtered.slice(from, from + pageSize);

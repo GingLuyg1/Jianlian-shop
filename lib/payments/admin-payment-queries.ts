@@ -261,3 +261,81 @@ export function sanitizePaymentError(error: unknown, fallback = "支付数据加
   if (isPaymentSchemaMissing(error)) return "支付数据库尚未初始化，请先执行支付管理 migration。";
   return fallback;
 }
+
+type PaymentSessionLookupClient = {
+  from: (table: string) => any;
+};
+
+export async function attachPaymentSessionRefs(
+  client: PaymentSessionLookupClient | null | undefined,
+  records: AdminPaymentRecord[],
+): Promise<AdminPaymentRecord[]> {
+  if (!client || records.length === 0) return records;
+
+  const missingBusinessIds = new Set<string>();
+  for (const record of records) {
+    if (record.provider_trade_no && record.payment_session_no) continue;
+    const bizId = record.source === "account_recharges" ? record.id : record.order_id;
+    if (bizId) missingBusinessIds.add(bizId);
+  }
+  if (missingBusinessIds.size === 0) return records;
+
+  const sessionMap = new Map<string, { providerOrderNo: string | null; sessionNo: string | null; paid: boolean }>();
+  const idList = Array.from(missingBusinessIds);
+  const chunkSize = 200;
+
+  try {
+    for (let i = 0; i < idList.length; i += chunkSize) {
+      const chunk = idList.slice(i, i + chunkSize);
+      const { data, error } = await client
+        .from("payment_sessions")
+        .select("business_type,business_id,session_no,provider_order_no,provider_transaction_id,status,created_at")
+        .in("business_id", chunk)
+        .order("created_at", { ascending: false });
+      if (error || !Array.isArray(data)) continue;
+      for (const row of data as Record<string, unknown>[]) {
+        const bType = stringOrNull(row.business_type);
+        const bId = stringOrNull(row.business_id);
+        if (!bType || !bId) continue;
+        const key = `${bType}:${bId}`;
+        const providerOrderNo = stringOrNull(row.provider_order_no) ?? stringOrNull(row.provider_transaction_id);
+        const sessionNo = stringOrNull(row.session_no);
+        const paid = row.status === "paid";
+        const current = sessionMap.get(key);
+        if (!current) {
+          sessionMap.set(key, { providerOrderNo, sessionNo, paid });
+        } else if ((!current.providerOrderNo && providerOrderNo) || (paid && providerOrderNo && !current.paid)) {
+          sessionMap.set(key, {
+            providerOrderNo: providerOrderNo ?? current.providerOrderNo,
+            sessionNo: sessionNo ?? current.sessionNo,
+            paid: paid || current.paid,
+          });
+        } else if (!current.sessionNo && sessionNo) {
+          sessionMap.set(key, { ...current, sessionNo });
+        }
+      }
+    }
+  } catch {
+    return records;
+  }
+
+  if (sessionMap.size === 0) return records;
+
+  return records.map((record) => {
+    const bizType = record.source === "account_recharges" ? "recharge" : "order";
+    const bizId = record.source === "account_recharges" ? record.id : record.order_id;
+    if (!bizId) return record;
+    const match = sessionMap.get(`${bizType}:${bizId}`);
+    if (!match) return record;
+    const nextProviderTradeNo = record.provider_trade_no ?? match.providerOrderNo;
+    const nextSessionNo = record.payment_session_no ?? match.sessionNo;
+    if (nextProviderTradeNo === record.provider_trade_no && nextSessionNo === record.payment_session_no) {
+      return record;
+    }
+    return {
+      ...record,
+      provider_trade_no: nextProviderTradeNo,
+      payment_session_no: nextSessionNo,
+    };
+  });
+}

@@ -48,9 +48,16 @@ export type BusinessTimelineEvent = {
   href: string | null;
 };
 
+export type OrderRelationsPaymentMeta = {
+  providerOrderNo: string | null;
+  paymentSessionNo: string | null;
+  provider: string | null;
+};
+
 export type OrderRelationsPayload = {
   orderId: string;
   orderNo: string;
+  paymentMeta?: OrderRelationsPaymentMeta;
   groups: BusinessRelationGroup[];
   timeline: BusinessTimelineEvent[];
 };
@@ -286,16 +293,19 @@ export async function loadAdminOrderRelations(
     if (text(item.delivery_completed_at)) addEvent(events, { source: "订单项", title: "交付完成", summary: text(item.product_name) ?? "订单商品", status: text(item.delivery_status), occurredAt: text(item.delivery_completed_at)!, href: null });
   }
 
-  groups.push(group("payment_sessions", sessionsResult.rows.map((session) => relationItem({
-    id: String(session.id),
-    label: "支付会话",
-    businessNo: text(session.session_no) ?? text(session.provider_order_no),
-    summary: `${session.provider ? statusLabel(session.provider) : "支付渠道"}${text(session.provider_transaction_id) ? ` / ${text(session.provider_transaction_id)}` : ""}`,
-    status: text(session.status),
-    amount: money(session.payable_amount, session.currency),
-    createdAt: text(session.paid_at) ?? text(session.created_at),
-    href: `/admin/payments?search=${encodeURIComponent(orderNo)}`,
-  })), sessionsResult.error));
+  groups.push(group("payment_sessions", sessionsResult.rows.map((session) => {
+    const providerNo = text(session.provider_order_no) ?? text(session.provider_transaction_id);
+    return relationItem({
+      id: String(session.id),
+      label: "支付会话",
+      businessNo: text(session.session_no) ?? providerNo,
+      summary: `${session.provider ? statusLabel(session.provider) : "支付渠道"}${providerNo ? ` / 平台单号 ${providerNo}` : ""}`,
+      status: text(session.status),
+      amount: money(session.payable_amount, session.currency),
+      createdAt: text(session.paid_at) ?? text(session.created_at),
+      href: `/admin/payments?search=${encodeURIComponent(orderNo)}`,
+    });
+  }), sessionsResult.error));
   for (const session of sessionsResult.rows) {
     addEvent(events, { source: "支付会话", title: "支付会话创建", summary: text(session.session_no) ?? "支付会话", status: text(session.status), occurredAt: text(session.created_at) ?? "", href: `/admin/payments?search=${encodeURIComponent(orderNo)}` });
     if (text(session.paid_at)) addEvent(events, { source: "支付会话", title: "支付成功", summary: text(session.session_no) ?? "支付会话", status: text(session.status), occurredAt: text(session.paid_at)!, href: `/admin/payments?search=${encodeURIComponent(orderNo)}` });
@@ -489,11 +499,29 @@ export async function loadAdminOrderRelations(
     }
   }
 
+  const primarySession =
+    sessionsResult.rows.find((s) => s.status === "paid" && (text(s.provider_order_no) || text(s.provider_transaction_id))) ??
+    sessionsResult.rows.find((s) => text(s.provider_order_no) || text(s.provider_transaction_id)) ??
+    sessionsResult.rows[0] ??
+    null;
+  const primaryPayment =
+    paymentsResult.rows.find((p) => p.status === "paid" && text(p.provider_trade_no)) ??
+    paymentsResult.rows.find((p) => text(p.provider_trade_no)) ??
+    null;
+  const paymentMeta: OrderRelationsPaymentMeta = {
+    providerOrderNo:
+      text(primarySession?.provider_order_no) ??
+      text(primarySession?.provider_transaction_id) ??
+      text(primaryPayment?.provider_trade_no),
+    paymentSessionNo: text(primarySession?.session_no),
+    provider: text(primarySession?.provider),
+  };
+
   const timeline = events
     .filter((event) => Boolean(event.occurredAt))
     .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
 
-  return { orderId: String(order.id), orderNo, groups, timeline };
+  return { orderId: String(order.id), orderNo, paymentMeta, groups, timeline };
 }
 
 

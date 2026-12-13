@@ -156,7 +156,7 @@ export default function AdminGlobalSearch() {
             openActiveResult();
           }
         }}
-        placeholder="搜索订单号、支付单号、用户邮箱、商品名称..."
+        placeholder="搜索订单号、支付/平台单号、用户邮箱、商品名称..."
         className="h-9 w-full rounded-[var(--admin-v2-control-radius)] border-[var(--admin-v2-border)] bg-[var(--admin-v2-surface-muted)] pl-9 pr-9 text-sm text-[var(--admin-v2-text-primary)] transition-colors duration-150 placeholder:text-[var(--admin-v2-text-muted)] focus-visible:border-[var(--admin-v2-primary)] focus-visible:bg-[var(--admin-v2-surface)] focus-visible:ring-[var(--admin-v2-primary)]"
       />
       {loading ? <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[var(--admin-v2-text-muted)]" /> : null}

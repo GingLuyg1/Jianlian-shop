@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { extractMetadataCostCny } from "@/lib/admin/metadata-cost.mjs";
 import { getServerAdminContext, getServerSuperAdminContext } from "@/lib/auth/require-admin";
+import { sendAgentApprovalEmail } from "@/lib/email/agent-approval-email";
 import { resolveStorefrontUsdtRate } from "@/lib/payments/storefront-usdt-rate";
 import {
   EFFECTIVE_PAID_PAYMENT_STATUSES,
@@ -404,6 +405,17 @@ export async function POST(request: Request) {
         );
       }
 
+      const recipientEmail = String(existing.email ?? "").trim();
+      const emailResult = recipientEmail
+        ? await sendAgentApprovalEmail({
+            applicationId: id,
+            recipientEmail,
+            merchantName: String(existing.merchant_name ?? recipientEmail),
+            appId,
+            whitelistedIpCount: ips.length,
+          }).catch(() => ({ sent: false, reason: "send_exception" }))
+        : { sent: false, reason: "missing_email" };
+
       await writeAdminAuditLog({
         request,
         admin: auditActor,
@@ -413,10 +425,21 @@ export async function POST(request: Request) {
         targetId: id,
         targetLabel: String(existing.merchant_name ?? existing.email ?? id),
         result: "success",
-        afterSummary: { status: "approved", app_id: appId, auto_whitelisted_ips: ips.length },
+        afterSummary: {
+          status: "approved",
+          app_id: appId,
+          auto_whitelisted_ips: ips.length,
+          email_notified: emailResult.sent,
+        },
       });
 
-      return NextResponse.json({ ok: true, appId, issuedSecret: secret.raw, secretPrefix: secret.prefix });
+      return NextResponse.json({
+        ok: true,
+        appId,
+        issuedSecret: secret.raw,
+        secretPrefix: secret.prefix,
+        emailNotified: emailResult.sent,
+      });
     }
 
     if (action === "reject") {

@@ -18,7 +18,7 @@ export const TICKET_PRIORITIES: { value: TicketPriority; label: string; color: s
 
 export const TICKET_STATUSES: { value: TicketStatus; label: string; badgeClass: string }[] = [
   { value: "processing", label: "处理中", badgeClass: "bg-amber-50 text-amber-700 border-amber-200/80" },
-  { value: "completed", label: "已完成", badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200/80" },
+  { value: "completed", label: "已处理", badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200/80" },
 ];
 
 export interface TicketAttachment {

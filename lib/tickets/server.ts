@@ -867,6 +867,8 @@ export async function adminReplyServerTicket(
 
     const updatedTicket: TicketItem = {
       ...target,
+      status: "completed",
+      resolvedAt: target.resolvedAt ?? now,
       updatedAt: now,
       hasUnreadReply: true,
       messages: [...target.messages, newMsg],

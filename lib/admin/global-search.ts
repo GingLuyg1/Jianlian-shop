@@ -171,7 +171,7 @@ export async function runAdminGlobalSearch(
     safeQuery<Record<string, unknown>>(() =>
       supabase
         .from("products")
-        .select("id,name,slug,status,price,currency,created_at")
+        .select("id,name,slug,status,price,created_at")
         .or(`name.ilike.${like},slug.ilike.${like}`)
         .order("updated_at", { ascending: false })
         .limit(8)
@@ -208,6 +208,42 @@ export async function runAdminGlobalSearch(
     ),
   ]);
 
+  const linkedBusinessIds = Array.from(
+    new Set(
+      [
+        ...orderRows.rows.map((row) => String(row.id ?? "")),
+        ...rechargeRows.rows.map((row) => String(row.id ?? "")),
+      ].filter(Boolean)
+    )
+  );
+  const linkedSessionMap = new Map<string, { providerOrderNo: string | null; sessionNo: string | null }>();
+  if (linkedBusinessIds.length > 0) {
+    const linkedSessions = await safeQuery<Record<string, unknown>>(() =>
+      supabase
+        .from("payment_sessions")
+        .select("business_type,business_id,session_no,provider_order_no,provider_transaction_id,status,created_at")
+        .in("business_id", linkedBusinessIds)
+        .order("created_at", { ascending: false })
+        .limit(60)
+    );
+    for (const row of linkedSessions.rows) {
+      const bType = text(row.business_type);
+      const bId = text(row.business_id);
+      if (!bType || !bId) continue;
+      const key = `${bType}:${bId}`;
+      const providerOrderNo = text(row.provider_order_no) ?? text(row.provider_transaction_id);
+      const sessionNo = text(row.session_no);
+      const existing = linkedSessionMap.get(key);
+      if (!existing) {
+        linkedSessionMap.set(key, { providerOrderNo, sessionNo });
+      } else if (!existing.providerOrderNo && providerOrderNo) {
+        linkedSessionMap.set(key, { providerOrderNo, sessionNo: sessionNo ?? existing.sessionNo });
+      } else if (row.status === "paid" && providerOrderNo) {
+        linkedSessionMap.set(key, { providerOrderNo, sessionNo: sessionNo ?? existing.sessionNo });
+      }
+    }
+  }
+
   const groups: GlobalSearchResponse["groups"] = [
     {
       group: "orders",
@@ -216,13 +252,20 @@ export async function runAdminGlobalSearch(
       results: sortResults(
         orderRows.rows.map((row) => {
           const no = text(row.order_no) ?? String(row.id ?? "");
+          const linked = linkedSessionMap.get(`order:${String(row.id)}`);
+          const providerNo = linked?.providerOrderNo ?? null;
           return {
             id: String(row.id),
             group: "orders" as const,
             typeLabel: "订单",
             businessNo: no,
             title: `订单 ${no}`,
-            subtitle: `订单状态：${statusLabel(row.status)} / 支付：${statusLabel(row.payment_status)}`,
+            subtitle: [
+              `订单状态：${statusLabel(row.status)} / 支付：${statusLabel(row.payment_status)}`,
+              providerNo ? `平台单号：${providerNo}` : null,
+            ]
+              .filter(Boolean)
+              .join(" · "),
             userLabel: emailLabel(row.customer_email),
             amountLabel: money(row.total_amount, row.currency),
             status: text(row.status),
@@ -240,18 +283,29 @@ export async function runAdminGlobalSearch(
       results: sortResults([
         ...sessionRows.rows.map((row) => {
           const no = text(row.session_no) ?? text(row.provider_order_no) ?? String(row.id ?? "");
+          const providerNo = text(row.provider_order_no) ?? text(row.provider_transaction_id);
+          const bizNo = text(row.business_no);
+          const targetHref =
+            row.business_type === "recharge" && bizNo
+              ? `/admin/recharges?search=${encodeURIComponent(bizNo)}`
+              : row.business_type === "order" && bizNo
+                ? `/admin/orders?search=${encodeURIComponent(bizNo)}`
+                : `/admin/payments?search=${encodeURIComponent(bizNo ?? providerNo ?? no)}`;
           return {
             id: `session-${String(row.id)}`,
             group: "payments" as const,
             typeLabel: "支付会话",
             businessNo: no,
             title: `${businessTypeLabel(row.business_type)} ${no}`,
-            subtitle: text(row.provider_transaction_id) ? `渠道单号：${text(row.provider_transaction_id)}` : text(row.business_no),
+            subtitle:
+              [providerNo ? `平台单号：${providerNo}` : null, bizNo ? `业务单号：${bizNo}` : null]
+                .filter(Boolean)
+                .join(" · ") || null,
             userLabel: text(row.user_id),
             amountLabel: money(row.payable_amount, row.currency),
             status: text(row.status),
             createdAt: text(row.created_at),
-            href: `/admin/payments?search=${encodeURIComponent(text(row.business_no) ?? text(row.provider_order_no) ?? no)}`,
+            href: targetHref,
             exact: exactCandidate ? [row.session_no, row.provider_order_no, row.provider_transaction_id].some((v) => text(v)?.toLowerCase() === exactCandidate) : false,
           };
         }),
@@ -263,7 +317,7 @@ export async function runAdminGlobalSearch(
             typeLabel: "支付记录",
             businessNo: no,
             title: `支付 ${no}`,
-            subtitle: text(row.provider_trade_no),
+            subtitle: text(row.provider_trade_no) ? `平台单号：${text(row.provider_trade_no)}` : null,
             userLabel: text(row.user_id),
             amountLabel: money(row.amount, row.currency),
             status: text(row.status),
@@ -281,19 +335,24 @@ export async function runAdminGlobalSearch(
       results: sortResults(
         rechargeRows.rows.map((row) => {
           const no = text(row.recharge_no) ?? String(row.id ?? "");
+          const linked = linkedSessionMap.get(`recharge:${String(row.id)}`);
+          const providerNo = text(row.provider_trade_no) ?? linked?.providerOrderNo ?? null;
+          const channelLabel = text(row.channel_name) ?? (row.channel_code ? statusLabel(row.channel_code) : null);
           return {
             id: String(row.id),
             group: "recharges" as const,
             typeLabel: "充值",
             businessNo: no,
             title: `充值 ${no}`,
-            subtitle: text(row.channel_name) ?? (row.channel_code ? statusLabel(row.channel_code) : null),
+            subtitle: [channelLabel, providerNo ? `平台单号：${providerNo}` : null].filter(Boolean).join(" · ") || null,
             userLabel: emailLabel(row.user_email) ?? text(row.user_id),
             amountLabel: money(row.payable_amount ?? row.amount, row.currency),
             status: text(row.status),
             createdAt: text(row.paid_at) ?? text(row.created_at),
             href: `/admin/recharges?search=${encodeURIComponent(no)}`,
-            exact: exactCandidate ? [row.recharge_no, row.provider_trade_no].some((v) => text(v)?.toLowerCase() === exactCandidate) : false,
+            exact: exactCandidate
+              ? [row.recharge_no, row.provider_trade_no, providerNo].some((v) => text(v)?.toLowerCase() === exactCandidate)
+              : false,
           };
         })
       ),
@@ -363,7 +422,7 @@ export async function runAdminGlobalSearch(
           title: text(row.name) ?? "未命名商品",
           subtitle: text(row.slug),
           userLabel: null,
-          amountLabel: money(row.price, row.currency),
+          amountLabel: money(row.price, "CNY"),
           status: text(row.status),
           createdAt: text(row.created_at),
           href: `/admin/products?search=${encodeURIComponent(text(row.name) ?? text(row.slug) ?? String(row.id))}`,

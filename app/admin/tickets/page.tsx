@@ -430,7 +430,7 @@ export default function AdminTicketsPage() {
     e.target.value = "";
   };
 
-  // 发送官方答复时保留当前工单状态，结单需单独操作。
+  // 发送官方答复后自动将工单显示为「已处理」（标记状态保持不变；客户再次回复会自动回到待处理）。
   const handleAdminReply = async (e: FormEvent) => {
     e.preventDefault();
     if (!currentTicket || submittingReply) return;
@@ -457,6 +457,8 @@ export default function AdminTicketsPage() {
         t.id === ticketId
           ? {
               ...t,
+              status: "completed" as const,
+              resolvedAt: t.resolvedAt ?? nowStr,
               updatedAt: nowStr,
               hasUnreadReply: true,
               messages: [
@@ -500,7 +502,7 @@ export default function AdminTicketsPage() {
         return;
       }
       syncAdminTicketsState(payload.tickets);
-      toast.success(`已回复工单【${ticketId}】`);
+      toast.success(`已回复工单【${ticketId}】，已更新为「已处理」`);
     } catch {
       setTickets(prevSnapshot);
       setReplyText(prevText);
@@ -562,7 +564,7 @@ export default function AdminTicketsPage() {
         return;
       }
       syncAdminTicketsState(payload.tickets);
-      toast.success(nextStatus === "completed" ? "已将工单标记为已解决" : "已将工单恢复为处理中");
+      toast.success(nextStatus === "completed" ? "已将工单标记为已处理" : "已将工单恢复为处理中");
     } catch {
       toast.error("网络异常，更新工单状态失败");
     }
@@ -651,7 +653,7 @@ export default function AdminTicketsPage() {
               )}
             >
               <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-              <span>已解决</span>
+              <span>已处理</span>
               <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-emerald-100 text-emerald-700 px-1.5 text-[10px] font-mono font-bold">
                 {stats.completed}
               </span>
@@ -864,7 +866,7 @@ export default function AdminTicketsPage() {
                             : "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
                         )}
                       >
-                        {currentTicket.status === "completed" ? "恢复处理中" : "标记已解决"}
+                        {currentTicket.status === "completed" ? "恢复处理中" : "标记已处理"}
                       </Button>
                       <Button
                         type="button"
@@ -1148,7 +1150,7 @@ export default function AdminTicketsPage() {
                           />
                         </label>
                         <span className="text-xs text-slate-500 font-medium">
-                          回复不会自动结单。问题解决后请点击<strong className="text-emerald-700 font-bold">「标记已解决」</strong>。
+                          发送回复后工单将显示为<strong className="text-emerald-700 font-bold">「已处理」</strong>；标记逻辑保持不变，客户追问会自动回到待处理。
                         </span>
                       </div>
 

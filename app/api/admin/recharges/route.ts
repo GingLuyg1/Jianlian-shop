@@ -4,6 +4,7 @@ import { getServerAdminContext } from "@/lib/auth/require-admin";
 import { expireOverduePaymentsAndRecharges } from "@/lib/payments/expire-stale-records";
 import {
   adminRechargeSelect,
+  attachPaymentSessionRefs,
   filterPaymentRecords,
   isPaymentSchemaMissing,
   normalizeRechargeRow,
@@ -66,10 +67,11 @@ export async function GET(request: Request) {
     );
     if (result.error) throw result.error;
     const sourceRows = result.rows;
-    const rows = (reviewOnly
+    const normalizedRows = (reviewOnly
       ? sourceRows.filter(requiresRechargeAdminAttention)
       : sourceRows
     ).map(normalizeRechargeRow);
+    const rows = await attachPaymentSessionRefs(service ?? admin.supabase, normalizedRows);
     const filtered = sortPaymentRecords(filterPaymentRecords(rows, filters), filters.sort);
     const from = (page - 1) * pageSize;
     return NextResponse.json({ payments: filtered.slice(from, from + pageSize), count: filtered.length });
