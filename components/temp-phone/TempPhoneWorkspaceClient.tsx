@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { TempPhoneAppLogo } from "@/components/temp-phone/TempPhoneAppLogo";
 import { usePublicAuthProfile } from "@/components/auth/AuthProfileProvider";
 import { PaymentMethodSelect } from "@/components/checkout/CheckoutPaymentMethodSelect";
 import { REQUIRED_AGREEMENT_TYPES } from "@/components/checkout/checkout-helpers";
@@ -118,88 +119,6 @@ const APP_CATEGORY_TABS: ReadonlyArray<{ id: AppCategoryFilter; label: string }>
   { id: "finance", label: "金融" },
   { id: "life", label: "影音/出行" },
 ];
-
-const APP_BADGE_THEME: Record<string, { abbr: string; bg: string }> = {
-  telegram: { abbr: "TG", bg: "bg-sky-500 text-white" },
-  openai: { abbr: "AI", bg: "bg-emerald-600 text-white" },
-  google: { abbr: "G", bg: "bg-blue-600 text-white" },
-  googlevoice: { abbr: "GV", bg: "bg-emerald-500 text-white" },
-  whatsapp: { abbr: "WA", bg: "bg-green-600 text-white" },
-  discord: { abbr: "DC", bg: "bg-indigo-600 text-white" },
-  claudeai: { abbr: "CL", bg: "bg-amber-600 text-white" },
-  perplexity: { abbr: "PX", bg: "bg-teal-600 text-white" },
-  poeai: { abbr: "PO", bg: "bg-violet-600 text-white" },
-  deepseek: { abbr: "DS", bg: "bg-blue-700 text-white" },
-  apple: { abbr: "AP", bg: "bg-slate-900 text-white" },
-  tiktok: { abbr: "TT", bg: "bg-zinc-900 text-white" },
-  twitter: { abbr: "X", bg: "bg-neutral-900 text-white" },
-  instagram: { abbr: "IG", bg: "bg-pink-600 text-white" },
-  facebook: { abbr: "FB", bg: "bg-blue-700 text-white" },
-  redbook: { abbr: "红", bg: "bg-rose-600 text-white" },
-  microsoft: { abbr: "MS", bg: "bg-cyan-600 text-white" },
-  amazon: { abbr: "AZ", bg: "bg-orange-500 text-white" },
-  line: { abbr: "LN", bg: "bg-emerald-500 text-white" },
-  wechat: { abbr: "WX", bg: "bg-green-500 text-white" },
-  tencentqq: { abbr: "QQ", bg: "bg-sky-600 text-white" },
-  steam: { abbr: "ST", bg: "bg-slate-800 text-white" },
-  paypal: { abbr: "PP", bg: "bg-blue-800 text-white" },
-  wise: { abbr: "WS", bg: "bg-lime-600 text-white" },
-  revolut: { abbr: "RV", bg: "bg-slate-900 text-white" },
-  coinbase: { abbr: "CB", bg: "bg-blue-600 text-white" },
-  cryptocom: { abbr: "CR", bg: "bg-indigo-900 text-white" },
-  alipay: { abbr: "支", bg: "bg-sky-600 text-white" },
-  uber: { abbr: "UB", bg: "bg-slate-900 text-white" },
-  airbnb: { abbr: "AB", bg: "bg-rose-500 text-white" },
-  grabtaxi: { abbr: "GR", bg: "bg-emerald-600 text-white" },
-  netflix: { abbr: "NF", bg: "bg-red-600 text-white" },
-  spotify: { abbr: "SP", bg: "bg-emerald-500 text-white" },
-  twitch: { abbr: "TW", bg: "bg-purple-600 text-white" },
-  bilibili: { abbr: "B", bg: "bg-pink-500 text-white" },
-  snapchat: { abbr: "SC", bg: "bg-yellow-400 text-slate-950" },
-  linkedin: { abbr: "IN", bg: "bg-sky-700 text-white" },
-  reddit: { abbr: "RD", bg: "bg-orange-600 text-white" },
-  bluesky: { abbr: "BS", bg: "bg-sky-500 text-white" },
-  tinder: { abbr: "TD", bg: "bg-rose-500 text-white" },
-  bumble: { abbr: "BM", bg: "bg-amber-400 text-slate-950" },
-  ebay: { abbr: "EB", bg: "bg-red-500 text-white" },
-  shopee: { abbr: "SH", bg: "bg-orange-600 text-white" },
-  lazada: { abbr: "LZ", bg: "bg-indigo-600 text-white" },
-  temu: { abbr: "TM", bg: "bg-orange-500 text-white" },
-  shein: { abbr: "SN", bg: "bg-zinc-900 text-white" },
-  taobao: { abbr: "淘", bg: "bg-orange-600 text-white" },
-  jd: { abbr: "JD", bg: "bg-red-600 text-white" },
-  yahoo: { abbr: "YH", bg: "bg-purple-700 text-white" },
-  protonmail: { abbr: "PM", bg: "bg-violet-700 text-white" },
-  naver: { abbr: "NV", bg: "bg-green-600 text-white" },
-  kakaotalk: { abbr: "KK", bg: "bg-yellow-400 text-slate-950" },
-  zalo: { abbr: "ZL", bg: "bg-blue-500 text-white" },
-  signal: { abbr: "SG", bg: "bg-blue-600 text-white" },
-  viber: { abbr: "VB", bg: "bg-purple-600 text-white" },
-};
-
-const FALLBACK_BADGE_PALETTE = [
-  "bg-orange-500 text-white",
-  "bg-sky-600 text-white",
-  "bg-emerald-600 text-white",
-  "bg-indigo-600 text-white",
-  "bg-rose-500 text-white",
-  "bg-teal-600 text-white",
-  "bg-violet-600 text-white",
-  "bg-amber-600 text-white",
-];
-
-function getAppBadge(code: string) {
-  const exact = APP_BADGE_THEME[code];
-  if (exact) return exact;
-  let hash = 0;
-  for (let i = 0; i < code.length; i += 1) {
-    hash = (hash * 31 + code.charCodeAt(i)) >>> 0;
-  }
-  return {
-    abbr: code.slice(0, 2).toUpperCase(),
-    bg: FALLBACK_BADGE_PALETTE[hash % FALLBACK_BADGE_PALETTE.length],
-  };
-}
 
 function OfferListSkeleton({ count = 8, leaving = false }: { count?: number; leaving?: boolean }) {
   return (
@@ -931,6 +850,7 @@ export default function TempPhoneWorkspaceClient() {
             <CountryIsoBadge iso={countryIso} active={isPending || meta.key === "received"} />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
+                <TempPhoneAppLogo code={act.product_code} name={act.product_label || act.product_code} size="xs" />
                 <span className="truncate text-xs font-extrabold text-slate-900">
                   {act.country_label || act.country} · {act.product_label || act.product_code}
                 </span>
@@ -1270,7 +1190,6 @@ export default function TempPhoneWorkspaceClient() {
               />
               {filteredProducts.map((prod, index) => {
                 const active = selectedProduct === prod.code;
-                const badge = getAppBadge(prod.code);
                 return (
                   <div
                     key={prod.code}
@@ -1291,14 +1210,7 @@ export default function TempPhoneWorkspaceClient() {
                       )}
                     >
                       <span className="flex min-w-0 items-center gap-2.5">
-                        <span
-                          className={cn(
-                            "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xs font-black shadow-2xs",
-                            badge.bg
-                          )}
-                        >
-                          {badge.abbr}
-                        </span>
+                        <TempPhoneAppLogo code={prod.code} name={prod.name} size="md" />
                         <span data-selection-title className="truncate">{prod.name}</span>
                       </span>
                       {prod.isHot ? (
@@ -1328,8 +1240,9 @@ export default function TempPhoneWorkspaceClient() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
                 <h2 className="shrink-0 text-sm font-black text-slate-950">2. 选择国家与通道</h2>
-                <span className="truncate rounded-full border border-[#f2d6bc]/90 bg-white/70 px-2.5 py-0.5 text-[11px] font-bold text-[#c2410c] shadow-[inset_0_1px_0_#fff]">
-                  {currentProductObj.name}
+                <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-[#f2d6bc]/90 bg-white/75 py-0.5 pl-1 pr-2.5 text-[11px] font-bold text-[#c2410c] shadow-[inset_0_1px_0_#fff]">
+                  <TempPhoneAppLogo code={currentProductObj.code} name={currentProductObj.name} size="xs" />
+                  <span className="truncate">{currentProductObj.name}</span>
                 </span>
               </div>
 
@@ -1537,8 +1450,11 @@ export default function TempPhoneWorkspaceClient() {
                         <div className="truncate text-sm font-black text-slate-950">
                           {selectedOffer.countryLabel} {selectedOffer.prefix}
                         </div>
-                        <div className="truncate text-[11px] text-slate-500">
-                          {selectedOffer.productLabel} · <span className="font-mono">{selectedOffer.operator}</span>
+                        <div className="flex items-center gap-1.5 truncate text-[11px] text-slate-500">
+                          <TempPhoneAppLogo code={selectedOffer.product} name={selectedOffer.productLabel} size="xs" />
+                          <span className="truncate">
+                            {selectedOffer.productLabel} · <span className="font-mono">{selectedOffer.operator}</span>
+                          </span>
                         </div>
                       </div>
                     </div>

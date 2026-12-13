@@ -1313,7 +1313,7 @@ function CategoryPanel({
               const isExpanded = hasSubcategories && expandedCategoryIds.includes(category.id);
               return (
               <div key={`${pageRoute}-${category.id}`} data-wheel-item={category.id} className={cn("catalog-wheel-item relative z-10 shrink-0 lg:shrink", isMobile && "!w-full")}>
-                <div className={isMobile ? undefined : "catalog-secondary-enter"} style={isMobile ? undefined : { animationDelay: `${Math.min(index * 32, 224)}ms` }}>
+                <div className={isMobile ? undefined : "catalog-secondary-enter"} style={isMobile ? undefined : { animationDelay: `${Math.min(index * 28, 280)}ms` }}>
                   <CategoryButton
                     category={category}
                     active={isSelected}
@@ -1472,8 +1472,8 @@ function SubcategorySlidingList({
             type="button"
             tabIndex={isExpanded ? 0 : -1}
             style={{
-              transitionDelay: isExpanded ? `${Math.min(subIdx * 28, 196)}ms` : "0ms",
-              animationDelay: isExpanded ? `${65 + Math.min(subIdx * 28, 196)}ms` : undefined,
+              transitionDelay: isExpanded ? `${Math.min(subIdx * 28, 224)}ms` : "0ms",
+              animationDelay: isExpanded ? `${40 + Math.min(subIdx * 28, 224)}ms` : undefined,
             }}
             onMouseEnter={() => setHoveredSubKey(subKey)}
             onMouseLeave={() => setHoveredSubKey((prev) => (prev === subKey ? "" : prev))}
@@ -1482,7 +1482,7 @@ function SubcategorySlidingList({
             onClick={() => onPick(sub.name)}
             className={cn(
               "group relative z-10 flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs sm:text-[13px] transition-[transform,opacity,background-color,color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
-              isExpanded ? "catalog-subitem-enter translate-x-0 opacity-100" : "-translate-x-1.5 opacity-0",
+              isExpanded ? "catalog-subitem-enter translate-y-0 opacity-100" : "-translate-y-1.5 opacity-0",
               subActive
                 ? "font-bold text-[#ac5624]"
                 : "font-medium text-slate-600 hover:translate-x-[2px] hover:bg-[#fff5eb]/65 hover:text-[#332920]"
