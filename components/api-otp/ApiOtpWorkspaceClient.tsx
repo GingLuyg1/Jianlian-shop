@@ -30,6 +30,7 @@ import { ORDER_ENABLED_PAYMENT_METHODS, REQUIRED_AGREEMENT_TYPES } from "@/compo
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import SecondarySlidingIndicator from "@/components/products/SecondarySlidingIndicator";
+import { TempPhoneAppLogo } from "@/components/temp-phone/TempPhoneAppLogo";
 import selectionMotion from "@/components/ui/SelectionMotion.module.css";
 import { useSlidingIndicator } from "@/components/ui/use-sliding-indicator";
 import { useDynamicScrollFade } from "@/hooks/use-dynamic-scroll-fade";
@@ -1213,12 +1214,13 @@ export default function ApiOtpWorkspaceClient() {
                               : "border-slate-100/80 bg-white/70 shadow-[0_2px_10px_-6px_rgba(15,23,42,0.08)]"
                           )}
                         >
-                          <span
-                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-black text-white shadow-xs"
-                            style={{ background: item.color }}
-                          >
-                            {item.abbr}
-                          </span>
+                          <TempPhoneAppLogo
+                            code={item.code}
+                            name={item.name}
+                            size="lg"
+                            fallbackAbbr={item.abbr}
+                            fallbackColor={item.color}
+                          />
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5">
                               <span
@@ -1305,12 +1307,13 @@ export default function ApiOtpWorkspaceClient() {
                 <>
                   {/* 顶部选中项目磨砂内嵌卡 */}
                   <div className={cn(glass.inset, "flex shrink-0 items-center gap-3 rounded-2xl px-3.5 py-2.5 backdrop-blur-md")}>
-                    <span
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-black text-white shadow-sm"
-                      style={{ background: selectedService.color }}
-                    >
-                      {selectedService.abbr}
-                    </span>
+                    <TempPhoneAppLogo
+                      code={selectedService.code}
+                      name={selectedService.name}
+                      size="xl"
+                      fallbackAbbr={selectedService.abbr}
+                      fallbackColor={selectedService.color}
+                    />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
                         <span className="truncate text-[15px] font-extrabold text-slate-950">
@@ -2136,12 +2139,13 @@ export default function ApiOtpWorkspaceClient() {
                   data-testid={`api-otp-cart-row-${line.code}`}
                   className={cn(glass.inset, "flex h-[54px] items-center gap-3 rounded-xl px-3 backdrop-blur-sm")}
                 >
-                  <span
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-black text-white"
-                    style={{ background: line.service.color }}
-                  >
-                    {line.service.abbr}
-                  </span>
+                  <TempPhoneAppLogo
+                    code={line.service.code}
+                    name={line.service.name}
+                    size="md"
+                    fallbackAbbr={line.service.abbr}
+                    fallbackColor={line.service.color}
+                  />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-xs font-bold text-slate-900">
                       {line.service.name}
