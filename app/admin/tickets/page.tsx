@@ -366,18 +366,19 @@ export default function AdminTicketsPage() {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   };
 
-  // 粘贴图片支持 (Ctrl+V)
+  // 粘贴图片支持 (Ctrl+V)：单次粘贴仅取一张图片并阻止冒泡，避免重复粘贴两张
   const handlePasteImages = (e: React.ClipboardEvent) => {
     const items = e.clipboardData?.items;
     if (!items) return;
     for (let i = 0; i < items.length; i++) {
       if (items[i].type.indexOf("image") !== -1) {
         e.preventDefault();
+        e.stopPropagation();
         const file = items[i].getAsFile();
         if (!file) continue;
         if (file.size > 10 * 1024 * 1024) {
           toast.error("粘贴的截图不能超过 10MB");
-          continue;
+          break;
         }
         const reader = new FileReader();
         reader.onload = async (event) => {
@@ -389,6 +390,7 @@ export default function AdminTicketsPage() {
           }
         };
         reader.readAsDataURL(file);
+        break;
       }
     }
   };
@@ -1082,7 +1084,6 @@ export default function AdminTicketsPage() {
                       rows={3}
                       value={replyText}
                       onChange={(e) => setReplyText(e.target.value)}
-                      onPaste={handlePasteImages}
                       placeholder="输入官方处理结果、答复方案或操作指引（支持直接 Ctrl+V 粘贴截图，或点击左下方添加图片/文件附件）..."
                       className="rounded-xl border-slate-200 bg-white text-xs shadow-none resize-none"
                     />

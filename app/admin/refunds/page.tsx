@@ -21,6 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import type { RefundBreakdownSummary } from "@/lib/refunds/refund-breakdown";
 import { REFUND_METHOD_LABELS, REFUND_STATUS_LABELS, formatMoney } from "@/lib/refunds/refund-utils";
 import { cn } from "@/lib/utils";
 
@@ -90,6 +91,8 @@ export default function AdminRefundsPage() {
   const [query, setQuery] = useState(initialQuery);
   const [debouncedQuery, setDebouncedQuery] = useState(initialQuery);
   const [status, setStatus] = useState(searchParams.get("status") ?? "all");
+  const [channelFilter, setChannelFilter] = useState(searchParams.get("channel") ?? "all");
+  const [refundSummary, setRefundSummary] = useState<RefundBreakdownSummary | null>(null);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const pageSize = 50;
@@ -133,6 +136,7 @@ export default function AdminRefundsPage() {
     setLoading(true);
     setError(null);
     const params = new URLSearchParams({ status, page: String(page), pageSize: String(pageSize) });
+    if (channelFilter !== "all") params.set("channel", channelFilter);
     if (debouncedQuery.trim()) params.set("q", debouncedQuery.trim());
     try {
       const response = await fetch(`/api/admin/refunds?${params.toString()}`, { cache: "no-store", signal: controller.signal });
@@ -141,6 +145,9 @@ export default function AdminRefundsPage() {
       if (!response.ok) throw new Error(payload.error || "退款列表读取失败");
       setRefunds(Array.isArray(payload.refunds) ? payload.refunds : []);
       setTotal(listPagination(payload.total, page, pageSize).count);
+      if (payload.summary && typeof payload.summary === "object") {
+        setRefundSummary(payload.summary as RefundBreakdownSummary);
+      }
     } catch (err) {
       if (controller.signal.aborted || version !== requestVersion.current) return;
       const message = err instanceof Error ? err.message : "退款列表读取失败";
@@ -150,7 +157,7 @@ export default function AdminRefundsPage() {
     } finally {
       if (version === requestVersion.current && !controller.signal.aborted) setLoading(false);
     }
-  }, [debouncedQuery, status, page]);
+  }, [channelFilter, debouncedQuery, status, page]);
 
   useEffect(() => {
     loadRefunds();
@@ -168,7 +175,7 @@ export default function AdminRefundsPage() {
       { total: 0, pending: 0, processing: 0 }
     );
   }, [refunds]);
-  const hasFilters = Boolean(query.trim() || status !== "all");
+  const hasFilters = Boolean(query.trim() || status !== "all" || channelFilter !== "all");
   const pagination = listPagination(total, page, pageSize);
   const isDestructiveAction = ["reject", "cancel", "fail"].includes(action);
 
@@ -270,32 +277,73 @@ export default function AdminRefundsPage() {
         <GlassOpsHintBanner
           tone="warning"
           title="退款边界提醒"
-          hint="退款仅退还商品实付净额至客户站内余额，增值服务费不参与退款；退款审核与执行仅限超级管理员。"
+          hint="订单详情支持「退回平台余额」或「登记原路退回（支付宝/微信等）」，增值服务费不参与退款；下方按退款去向分别统计全站累计已退金额。"
           lookupHref="/admin/lookup"
           className="mb-0"
         />
 
-      <div className="grid shrink-0 grid-cols-1 gap-3 sm:grid-cols-3">
-        <StatCard
-          label="本页记录"
-          value={counts.total}
-          active={status === "all"}
-          onClick={() => { setStatus("all"); setPage(1); }}
-        />
-        <StatCard
-          label="本页待审核"
-          value={counts.pending}
-          tone="amber"
-          active={status === "requested"}
-          onClick={() => { setStatus("requested"); setPage(1); }}
-        />
-        <StatCard
-          label="本页处理中"
-          value={counts.processing}
-          tone="orange"
-          active={status === "processing"}
-          onClick={() => { setStatus("processing"); setPage(1); }}
-        />
+      <div className="grid shrink-0 grid-cols-2 gap-2.5 lg:grid-cols-5">
+        <div className={cn(glass.liquidCard, "rounded-2xl border-white/75 p-3")}>
+          <div className="text-[11px] font-medium text-slate-500">累计已退款总额</div>
+          <div className="mt-1 text-lg font-bold tabular-nums text-slate-900">
+            {formatMoney(refundSummary?.totalAmount ?? 0, "CNY")}
+          </div>
+          <div className="mt-0.5 text-[11px] text-slate-400">
+            共 {refundSummary?.totalCount ?? 0} 笔 · 本页待审 {counts.pending} / 处理中 {counts.processing}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => { setChannelFilter(channelFilter === "balance" ? "all" : "balance"); setPage(1); }}
+          className={cn(
+            glass.liquidCard,
+            "rounded-2xl border-white/75 p-3 text-left transition-all hover:border-orange-200",
+            channelFilter === "balance" && "ring-2 ring-orange-400/70"
+          )}
+        >
+          <div className="text-[11px] font-medium text-orange-700">退回平台余额</div>
+          <div className="mt-1 text-lg font-bold tabular-nums text-orange-700">
+            {formatMoney(refundSummary?.balanceAmount ?? 0, "CNY")}
+          </div>
+          <div className="mt-0.5 text-[11px] text-slate-500">{refundSummary?.balanceCount ?? 0} 笔（站内钱包）</div>
+        </button>
+        <button
+          type="button"
+          onClick={() => { setChannelFilter(channelFilter === "external" ? "all" : "external"); setPage(1); }}
+          className={cn(
+            glass.liquidCard,
+            "rounded-2xl border-white/75 p-3 text-left transition-all hover:border-sky-200",
+            channelFilter === "external" && "ring-2 ring-sky-400/70"
+          )}
+        >
+          <div className="text-[11px] font-medium text-sky-700">支付宝原路退回</div>
+          <div className="mt-1 text-lg font-bold tabular-nums text-sky-700">
+            {formatMoney(refundSummary?.alipayAmount ?? 0, "CNY")}
+          </div>
+          <div className="mt-0.5 text-[11px] text-slate-500">{refundSummary?.alipayCount ?? 0} 笔（原路退回）</div>
+        </button>
+        <button
+          type="button"
+          onClick={() => { setChannelFilter(channelFilter === "external" ? "all" : "external"); setPage(1); }}
+          className={cn(
+            glass.liquidCard,
+            "rounded-2xl border-white/75 p-3 text-left transition-all hover:border-emerald-200",
+            channelFilter === "external" && "ring-2 ring-emerald-400/70"
+          )}
+        >
+          <div className="text-[11px] font-medium text-emerald-700">微信原路退回</div>
+          <div className="mt-1 text-lg font-bold tabular-nums text-emerald-700">
+            {formatMoney(refundSummary?.wechatAmount ?? 0, "CNY")}
+          </div>
+          <div className="mt-0.5 text-[11px] text-slate-500">{refundSummary?.wechatCount ?? 0} 笔（原路退回）</div>
+        </button>
+        <div className={cn(glass.liquidCard, "rounded-2xl border-white/75 p-3")}>
+          <div className="text-[11px] font-medium text-slate-600">其他外部 / 人工退回</div>
+          <div className="mt-1 text-lg font-bold tabular-nums text-slate-800">
+            {formatMoney(refundSummary?.otherAmount ?? 0, "CNY")}
+          </div>
+          <div className="mt-0.5 text-[11px] text-slate-500">{refundSummary?.otherCount ?? 0} 笔（USDT / 线下等）</div>
+        </div>
       </div>
 
       <div className={cn(glass.liquidFilterDock, "flex shrink-0 flex-col gap-3 rounded-2xl p-3")}>
@@ -324,19 +372,19 @@ export default function AdminRefundsPage() {
               variant="ghost"
               size="sm"
               className="h-8 rounded-lg px-2.5 text-xs text-slate-600 hover:bg-white/70"
-              onClick={() => { setQuery(""); setStatus("all"); setPage(1); }}
+              onClick={() => { setQuery(""); setStatus("all"); setChannelFilter("all"); setPage(1); }}
             >
               重置筛选
             </Button>
           ) : null}
         </div>
-        <div className="grid gap-3 md:grid-cols-[minmax(280px,1fr)_180px]">
+        <div className="grid gap-3 md:grid-cols-[minmax(260px,1fr)_160px_160px]">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <Input
               value={query}
               onChange={(event) => { setQuery(event.target.value); setPage(1); }}
-              placeholder="搜索退款单号、订单号、用户邮箱"
+              placeholder="搜索退款单号 / 订单号 / 平台单号 / 用户邮箱"
               className="h-9 rounded-xl border-white/80 bg-white/75 pl-9 pr-8 shadow-sm backdrop-blur-sm"
             />
             {query ? (
@@ -350,6 +398,17 @@ export default function AdminRefundsPage() {
               </button>
             ) : null}
           </div>
+          <select
+            aria-label="退款去向"
+            value={channelFilter}
+            onChange={(event) => { setChannelFilter(event.target.value); setPage(1); }}
+            className="h-9 rounded-xl border border-white/80 bg-white/75 px-3 text-sm text-slate-800 shadow-sm backdrop-blur-sm focus:border-orange-300 focus:outline-none"
+          >
+            <option value="all">全部退款去向</option>
+            <option value="balance">退回平台余额</option>
+            <option value="external">外部原路退回</option>
+            <option value="manual">人工线下退回</option>
+          </select>
           <select
             value={status}
             onChange={(event) => { setStatus(event.target.value); setPage(1); }}

@@ -29,6 +29,10 @@ import {
   POSTGREST_PAGE_SIZE,
   selectAllPaginated,
 } from "@/lib/supabase/paginated-select";
+import {
+  SUCCEEDED_REFUND_STATUSES,
+  summarizeRefundBreakdown,
+} from "@/lib/refunds/refund-breakdown";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
@@ -79,7 +83,7 @@ export async function GET(request: Request) {
   const service = getSupabaseServiceRoleClient() ?? admin.supabase;
   const warnings: string[] = [];
 
-  const [ordersRes, rechargesRes, sessionsRes, feeConfig] = await Promise.all([
+  const [ordersRes, rechargesRes, sessionsRes, feeConfig, rangeRefundsRes] = await Promise.all([
     selectAllPaginated<{
       id: string;
       total_amount: number | string | null;
@@ -141,7 +145,23 @@ export async function GET(request: Request) {
       { pageSize: POSTGREST_PAGE_SIZE, maxRows: SUMMARY_MAX_ROWS }
     ),
     loadFinanceChannelFeeConfig(service),
+    selectAllPaginated<Record<string, unknown>>(
+      (from, to) =>
+        service
+          .from("refund_requests")
+          .select("id,order_id,status,refund_method,provider_status,approved_amount,requested_amount,completed_at,created_at,orders(payment_method)")
+          .in("status", [...SUCCEEDED_REFUND_STATUSES])
+          .or(`and(completed_at.gte.${startIso},completed_at.lte.${endIso}),and(completed_at.is.null,created_at.gte.${startIso},created_at.lte.${endIso})`)
+          .order("created_at", { ascending: false })
+          .range(from, to) as unknown as PromiseLike<{
+          data: Record<string, unknown>[] | null;
+          error: { code?: string; message?: string } | null;
+        }>,
+      { pageSize: POSTGREST_PAGE_SIZE, maxRows: SUMMARY_MAX_ROWS }
+    ),
   ]);
+
+  const refundStats = summarizeRefundBreakdown(rangeRefundsRes.error ? [] : rangeRefundsRes.rows);
 
   if (ordersRes.error) warnings.push("已支付订单读取失败");
   if (rechargesRes.error) warnings.push("充值流水读取失败");
@@ -493,6 +513,7 @@ export async function GET(request: Request) {
       unconfiguredCostItemCount: summary.unconfiguredCostItemCount,
       productCostRows: summary.productCostRows,
       channelStats,
+      refundStats,
     },
     truncated: Boolean(ordersRes.truncated || rechargesRes.truncated || sessionsRes.truncated),
     warnings: Array.from(new Set(warnings)),

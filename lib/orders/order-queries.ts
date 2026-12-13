@@ -592,6 +592,39 @@ export async function listAdminOrders(
   const sortBy = options.sortBy && ALLOWED_SORT_COLUMNS.has(options.sortBy) ? options.sortBy : "created_at";
   const sortDirection = options.sortDirection === "asc" ? "asc" : "desc";
 
+  const rawSearch = options.search?.trim() ?? "";
+  const isUuidSearch = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawSearch);
+  const cleanAdminSearchTerm = !isUuidSearch
+    ? rawSearch.slice(0, 120).replace(/[\\%*(),]/g, " ").replace(/\s+/g, " ").trim()
+    : "";
+
+  // Also resolve orders by third-party payment platform order no. / payment session no. / payment no.
+  let matchedOrderIdsByPayment: string[] = [];
+  if (cleanAdminSearchTerm && cleanAdminSearchTerm.length >= 4 && !cleanAdminSearchTerm.includes("@")) {
+    const likeTerm = `%${cleanAdminSearchTerm}%`;
+    const [sessionHits, paymentHits] = await Promise.all([
+      supabase
+        .from("payment_sessions")
+        .select("business_id")
+        .eq("business_type", "order")
+        .or(`provider_order_no.ilike.${likeTerm},provider_transaction_id.ilike.${likeTerm},session_no.ilike.${likeTerm}`)
+        .limit(50),
+      supabase
+        .from("order_payments")
+        .select("order_id")
+        .or(`provider_trade_no.ilike.${likeTerm},payment_no.ilike.${likeTerm}`)
+        .limit(50),
+    ]);
+    const idSet = new Set<string>();
+    for (const row of (sessionHits.data ?? []) as Array<{ business_id?: string | null }>) {
+      if (row.business_id) idSet.add(row.business_id);
+    }
+    for (const row of (paymentHits.data ?? []) as Array<{ order_id?: string | null }>) {
+      if (row.order_id) idSet.add(row.order_id);
+    }
+    matchedOrderIdsByPayment = Array.from(idSet);
+  }
+
   const runAdminList = (legacyMode: boolean) => {
     const baseSelect = legacyMode
       ? (options.includeRestrictedDeliveryColumns === false ? adminAuthenticatedOrderSelectLegacy : adminOrderSelectLegacy)
@@ -641,13 +674,17 @@ export async function listAdminOrders(
         .or(INVENTORY_SHORTAGE_POSTGREST_OR, { foreignTable: "attention_deliveries" });
     }
 
-    const rawSearch = options.search?.trim() ?? "";
-    const isUuidSearch = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawSearch);
     if (isUuidSearch) {
       query = query.or(`id.eq.${rawSearch},user_id.eq.${rawSearch},order_no.ilike.%${rawSearch}%`);
-    } else {
-      const searchTerm = rawSearch.slice(0, 120).replace(/[\\%*(),]/g, " ").replace(/\s+/g, " ").trim();
-      if (searchTerm) query = query.or(`order_no.ilike.%${searchTerm}%,customer_email.ilike.%${searchTerm}%`);
+    } else if (cleanAdminSearchTerm) {
+      const orClauses = [
+        `order_no.ilike.%${cleanAdminSearchTerm}%`,
+        `customer_email.ilike.%${cleanAdminSearchTerm}%`,
+      ];
+      if (matchedOrderIdsByPayment.length > 0) {
+        orClauses.push(`id.in.(${matchedOrderIdsByPayment.join(",")})`);
+      }
+      query = query.or(orClauses.join(","));
     }
 
     return query

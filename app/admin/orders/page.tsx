@@ -332,7 +332,7 @@ export default function AdminOrdersPage() {
                   setSearch(event.target.value);
                   setPage(1);
                 }}
-                placeholder="搜索订单编号或用户邮箱"
+                placeholder="搜索订单号 / 平台单号 / 用户邮箱"
                 className={cn(adminListControlClass, "pl-9 pr-8")}
               />
               {search ? (
@@ -675,6 +675,9 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
     | null
   >(null);
   const [refundDialogOpen, setRefundDialogOpen] = useState(false);
+  const [refundMethodChoice, setRefundMethodChoice] = useState<"balance" | "external">("balance");
+  const [externalRefundChannel, setExternalRefundChannel] = useState<"alipay" | "wechat" | "usdt" | "other">("alipay");
+  const [externalRefundRefInput, setExternalRefundRefInput] = useState("");
   const [refundAmountInput, setRefundAmountInput] = useState("");
   const [refundReasonInput, setRefundReasonInput] = useState("");
   const [refundSubmitting, setRefundSubmitting] = useState(false);
@@ -790,17 +793,28 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
   const refundableAmount = refundCap.remainingRefundable;
 
   const canDirectRefund =
-    paymentStatus === "paid" &&
+    (paymentStatus === "paid" || paymentStatus === "partially_refunded") &&
     orderStatus !== "refunded" &&
     refundableAmount > 0 &&
     Boolean(order.user_id);
 
-  function openRefundDialog() {
+  function openRefundDialog(defaultMethod: "balance" | "external" = "balance") {
     if (!canDirectRefund) {
-      toast.error("当前订单不可发起余额退款");
+      toast.error("当前订单不可发起退款");
       return;
     }
+    const pm = String(order.payment_method ?? "").toLowerCase();
+    const detectedChannel: "alipay" | "wechat" | "usdt" | "other" = pm.startsWith("alipay")
+      ? "alipay"
+      : pm.startsWith("wechat")
+        ? "wechat"
+        : pm.startsWith("usdt")
+          ? "usdt"
+          : "other";
     refundRequestIdRef.current = `ADMIN-RF-${order.id}-${createSafeUuid().slice(0, 8)}`;
+    setRefundMethodChoice(defaultMethod);
+    setExternalRefundChannel(detectedChannel);
+    setExternalRefundRefInput(relations?.paymentMeta?.providerOrderNo ?? "");
     setRefundAmountInput(refundableAmount.toFixed(2));
     setRefundReasonInput("");
     setRefundDialogOpen(true);
@@ -831,6 +845,9 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
           amount: roundedAmount,
           reason: cleanReason,
           requestId: refundRequestIdRef.current || undefined,
+          refundMethod: refundMethodChoice,
+          externalChannel: refundMethodChoice === "external" ? externalRefundChannel : undefined,
+          providerRefundId: refundMethodChoice === "external" ? externalRefundRefInput.trim() || undefined : undefined,
         }),
       });
       const payload = await response.json().catch(() => null);
@@ -844,22 +861,36 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
         balance_after?: number;
         order_status?: string;
         payment_status?: string;
+        refund_method?: string;
       };
       const fullyRefunded = res.fully_refunded === true || roundedAmount >= refundableAmount - 0.0001;
       const nextOrder = {
         ...order,
         status: res.order_status ?? (fullyRefunded ? "refunded" : order.status),
         payment_status: res.payment_status ?? (fullyRefunded ? "refunded" : order.payment_status),
+        refunded_amount: res.total_refunded ?? refundedAmount + roundedAmount,
         updated_at: new Date().toISOString(),
       } as OrderRecord;
       onUpdated(nextOrder);
       onRefresh();
       setRefundDialogOpen(false);
-      const balanceText =
-        typeof res.balance_after === "number"
-          ? `，客户最新余额 ${formatMoney(res.balance_after, order.currency)}`
-          : "";
-      toast.success(`已退款 ${formatMoney(res.refund_amount ?? roundedAmount, order.currency)} 至客户账户余额${balanceText}`);
+      if (refundMethodChoice === "external") {
+        const chName =
+          externalRefundChannel === "alipay"
+            ? "支付宝原路退回"
+            : externalRefundChannel === "wechat"
+              ? "微信原路退回"
+              : externalRefundChannel === "usdt"
+                ? "USDT 原路退回"
+                : "外部原路退回";
+        toast.success(`已登记${chName} ${formatMoney(res.refund_amount ?? roundedAmount, order.currency)}（未加客户站内余额）`);
+      } else {
+        const balanceText =
+          typeof res.balance_after === "number"
+            ? `，客户最新余额 ${formatMoney(res.balance_after, order.currency)}`
+            : "";
+        toast.success(`已退款 ${formatMoney(res.refund_amount ?? roundedAmount, order.currency)} 至客户账户余额${balanceText}`);
+      }
       if (payload?.auditWarning) {
         toast.warning(String(payload.auditWarning));
       }
@@ -1199,16 +1230,28 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
                   </Button>
                 ) : null}
                 {canDirectRefund ? (
-                  <Button
-                    size="sm"
-                    variant="destructive"
-                    disabled={working || refundSubmitting}
-                    onClick={openRefundDialog}
-                    data-testid="admin-order-direct-refund-btn"
-                  >
-                    {refundSubmitting ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="mr-1.5 h-3.5 w-3.5" />}
-                    退款至客户余额
-                  </Button>
+                  <>
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      disabled={working || refundSubmitting}
+                      onClick={() => openRefundDialog("balance")}
+                      data-testid="admin-order-direct-refund-btn"
+                    >
+                      {refundSubmitting ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="mr-1.5 h-3.5 w-3.5" />}
+                      退款至客户余额
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="border-rose-200 bg-rose-50/80 text-rose-700 hover:bg-rose-100 hover:text-rose-800"
+                      disabled={working || refundSubmitting}
+                      onClick={() => openRefundDialog("external")}
+                    >
+                      <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+                      登记原路退回（支付宝/微信）
+                    </Button>
+                  </>
                 ) : null}
                 <Button size="sm" variant="ghost" disabled={working || relationsLoading} onClick={() => void loadRelations()}>
                   重新读取处理记录
@@ -1320,14 +1363,74 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2 text-slate-950">
                   <RotateCcw className="h-4 w-4 text-rose-600" />
-                  订单退款至客户账户余额
+                  {refundMethodChoice === "external" ? "登记外部原路退回（支付宝 / 微信等）" : "订单退款至客户账户余额"}
                 </DialogTitle>
                 <DialogDescription>
-                  仅退还产品订单金额至客户本站账户余额，不会自动恢复已发放的数字卡密库存；若该订单已产生未结算推广返佣，将同步撤销。
+                  {refundMethodChoice === "external"
+                    ? "已在德云付 / 支付宝 / 微信完成原路退款后，在此登记入账：订单将标为已退款并计入对应渠道退款统计，绝不会重复退回客户站内余额。"
+                    : "仅退还产品订单金额至客户本站账户余额，不会自动恢复已发放的数字卡密库存；若该订单已产生未结算推广返佣，将同步撤销。"}
                 </DialogDescription>
               </DialogHeader>
 
               <div className="space-y-3.5 py-1 text-sm">
+                <div className="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-100/70 p-1">
+                  <button
+                    type="button"
+                    disabled={refundSubmitting}
+                    onClick={() => setRefundMethodChoice("balance")}
+                    className={cn(
+                      "rounded-lg px-2.5 py-2 text-xs font-semibold transition-all",
+                      refundMethodChoice === "balance"
+                        ? "bg-white text-slate-900 shadow-sm"
+                        : "text-slate-600 hover:text-slate-900"
+                    )}
+                  >
+                    退回平台余额
+                  </button>
+                  <button
+                    type="button"
+                    disabled={refundSubmitting}
+                    onClick={() => setRefundMethodChoice("external")}
+                    className={cn(
+                      "rounded-lg px-2.5 py-2 text-xs font-semibold transition-all",
+                      refundMethodChoice === "external"
+                        ? "bg-white text-rose-700 shadow-sm"
+                        : "text-slate-600 hover:text-slate-900"
+                    )}
+                  >
+                    登记原路退回（支付宝/微信）
+                  </button>
+                </div>
+
+                {refundMethodChoice === "external" ? (
+                  <div className="grid gap-2.5 rounded-xl border border-rose-200/80 bg-rose-50/50 p-3 text-xs sm:grid-cols-2">
+                    <div className="space-y-1">
+                      <label className="block font-semibold text-slate-700">原路退回渠道 *</label>
+                      <select
+                        value={externalRefundChannel}
+                        onChange={(e) => setExternalRefundChannel(e.target.value as "alipay" | "wechat" | "usdt" | "other")}
+                        disabled={refundSubmitting}
+                        className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-800"
+                      >
+                        <option value="alipay">支付宝原路退回</option>
+                        <option value="wechat">微信支付原路退回</option>
+                        <option value="usdt">USDT 原路退回</option>
+                        <option value="other">其他外部渠道退回</option>
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="block font-semibold text-slate-700">平台单号 / 退款参考号</label>
+                      <Input
+                        value={externalRefundRefInput}
+                        onChange={(e) => setExternalRefundRefInput(e.target.value)}
+                        placeholder="德云付平台单号或退款流水号（选填）"
+                        disabled={refundSubmitting}
+                        className="h-9 bg-white font-mono text-xs"
+                        maxLength={120}
+                      />
+                    </div>
+                  </div>
+                ) : null}
                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
                   <div className="flex items-center justify-between py-0.5">
                     <span className="text-slate-500">订单编号</span>
@@ -1421,7 +1524,7 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
                   onClick={() => void executeDirectRefund()}
                 >
                   {refundSubmitting ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null}
-                  确认退回客户余额
+                  {refundMethodChoice === "external" ? "确认登记原路退回" : "确认退回客户余额"}
                 </Button>
               </DialogFooter>
             </DialogContent>

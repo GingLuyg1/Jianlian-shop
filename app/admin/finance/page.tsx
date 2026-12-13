@@ -47,6 +47,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type { FinanceProductCostRow } from "@/lib/admin/finance-cost";
+import type { RefundBreakdownSummary } from "@/lib/refunds/refund-breakdown";
 import {
   FINANCE_CHANNEL_ORDER,
   type FinanceChannelCode,
@@ -115,6 +116,7 @@ type FinanceSummaryMetrics = {
   unconfiguredCostItemCount: number;
   productCostRows: FinanceProductCostRow[];
   channelStats: ChannelStatRow[];
+  refundStats?: RefundBreakdownSummary;
 };
 
 const EMPTY_SUMMARY_METRICS: FinanceSummaryMetrics = {
@@ -659,6 +661,37 @@ export default function AdminFinancePage() {
                 扣除采购成本与通道手续费
               </div>
             </div>
+          </div>
+
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200/70 bg-rose-50/40 px-3.5 py-2 text-xs">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-700">
+              <span className="font-semibold text-rose-800">
+                {periodLabel}退款统计：{loading ? "…" : formatMoney(metrics.refundStats?.totalAmount ?? 0)}
+                <span className="ml-1 font-normal text-rose-600">({metrics.refundStats?.totalCount ?? 0} 笔)</span>
+              </span>
+              <span>
+                退回平台余额：<strong className="tabular-nums text-orange-700">{formatMoney(metrics.refundStats?.balanceAmount ?? 0)}</strong>
+                <span className="ml-0.5 text-slate-400">({metrics.refundStats?.balanceCount ?? 0} 笔)</span>
+              </span>
+              <span>
+                支付宝原路退回：<strong className="tabular-nums text-sky-700">{formatMoney(metrics.refundStats?.alipayAmount ?? 0)}</strong>
+                <span className="ml-0.5 text-slate-400">({metrics.refundStats?.alipayCount ?? 0} 笔)</span>
+              </span>
+              <span>
+                微信原路退回：<strong className="tabular-nums text-emerald-700">{formatMoney(metrics.refundStats?.wechatAmount ?? 0)}</strong>
+                <span className="ml-0.5 text-slate-400">({metrics.refundStats?.wechatCount ?? 0} 笔)</span>
+              </span>
+              {(metrics.refundStats?.otherCount ?? 0) > 0 ? (
+                <span>
+                  其他外部退回：<strong className="tabular-nums text-slate-800">{formatMoney(metrics.refundStats?.otherAmount ?? 0)}</strong>
+                  <span className="ml-0.5 text-slate-400">({metrics.refundStats?.otherCount ?? 0} 笔)</span>
+                </span>
+              ) : null}
+            </div>
+            <Link href="/admin/refunds" className="inline-flex items-center gap-1 font-medium text-rose-700 hover:underline">
+              查看退款明细
+              <ExternalLink className="h-3 w-3" />
+            </Link>
           </div>
 
           <Tabs defaultValue="products" className="flex min-h-0 flex-1 flex-col space-y-2">

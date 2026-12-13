@@ -25,6 +25,10 @@ import {
   getEffectiveOrderNetAmount,
   isEffectivePaidOrder,
 } from "@/lib/reports/order-revenue-metrics";
+import {
+  classifyRefundChannel,
+  SUCCEEDED_REFUND_STATUSES,
+} from "@/lib/refunds/refund-breakdown";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { requiresRechargeAdminAttention } from "@/lib/recharges/admin-attention";
 import { getAdminTicketCountsFast } from "@/lib/tickets/server";
@@ -50,6 +54,8 @@ type DashboardFastSummaryPayload = {
     payAmount: number;
     yesterdayPayAmount: number;
     refundAmount: number;
+    refundBalanceAmount: number;
+    refundExternalAmount: number;
     rechargeAmount: number;
     yesterdayRechargeAmount: number;
     balanceConsumeAmount: number;
@@ -296,8 +302,8 @@ export async function GET(request: Request) {
       (from, to) =>
         service
           .from("refund_requests")
-          .select("id,order_id,requested_amount,approved_amount,status,completed_at,created_at")
-          .in("status", ["refunded", "completed"])
+          .select("id,order_id,requested_amount,approved_amount,status,refund_method,provider_status,completed_at,created_at,orders(payment_method)")
+          .in("status", [...SUCCEEDED_REFUND_STATUSES])
           .gte("created_at", thirtyDaysAgoIso)
           .order("created_at", { ascending: false })
           .range(from, to) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: { message?: string } | null }>,
@@ -312,6 +318,8 @@ export async function GET(request: Request) {
   let yesterdayPayAmount = 0;
   let balanceConsumeAmount = 0;
   let refundAmount = 0;
+  let refundBalanceAmount = 0;
+  let refundExternalAmount = 0;
   const refundedOrderIdsFromRequests = new Set<string>();
   let orderCount = 0;
   let yesterdayOrderCount = 0;
@@ -325,6 +333,8 @@ export async function GET(request: Request) {
     const amt = safeNum(row.approved_amount ?? row.requested_amount);
     if (amt > 0) {
       refundAmount += amt;
+      if (classifyRefundChannel(row) === "balance") refundBalanceAmount += amt;
+      else refundExternalAmount += amt;
       if (typeof row.order_id === "string" && row.order_id) {
         refundedOrderIdsFromRequests.add(row.order_id);
       }
@@ -468,6 +478,8 @@ export async function GET(request: Request) {
       payAmount,
       yesterdayPayAmount,
       refundAmount: Number(refundAmount.toFixed(2)),
+      refundBalanceAmount: Number(refundBalanceAmount.toFixed(2)),
+      refundExternalAmount: Number(refundExternalAmount.toFixed(2)),
       rechargeAmount,
       yesterdayRechargeAmount,
       balanceConsumeAmount: Number(balanceConsumeAmount.toFixed(2)),

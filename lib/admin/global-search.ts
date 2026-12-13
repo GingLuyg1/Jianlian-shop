@@ -127,7 +127,7 @@ export async function runAdminGlobalSearch(
     safeQuery<Record<string, unknown>>(() =>
       supabase
         .from("payment_sessions")
-        .select("id,session_no,business_type,business_no,provider_order_no,provider_transaction_id,user_id,status,payable_amount,currency,created_at")
+        .select("id,session_no,business_type,business_id,business_no,provider_order_no,provider_transaction_id,user_id,status,payable_amount,currency,created_at")
         .or(`session_no.ilike.${like},business_no.ilike.${like},provider_order_no.ilike.${like},provider_transaction_id.ilike.${like}`)
         .order("created_at", { ascending: false })
         .limit(8)
@@ -208,11 +208,55 @@ export async function runAdminGlobalSearch(
     ),
   ]);
 
+  // If searching by third-party platform order no. / payment session no., also pull linked orders & recharges
+  const existingOrderIds = new Set(orderRows.rows.map((r) => String(r.id ?? "")));
+  const extraOrderIds = Array.from(
+    new Set(
+      [
+        ...sessionRows.rows
+          .filter((r) => r.business_type === "order" && text(r.business_id))
+          .map((r) => String(r.business_id)),
+        ...paymentRows.rows.filter((r) => text(r.order_id)).map((r) => String(r.order_id)),
+      ].filter((id) => id && !existingOrderIds.has(id))
+    )
+  ).slice(0, 8);
+  const existingRechargeIds = new Set(rechargeRows.rows.map((r) => String(r.id ?? "")));
+  const extraRechargeIds = Array.from(
+    new Set(
+      sessionRows.rows
+        .filter((r) => r.business_type === "recharge" && text(r.business_id))
+        .map((r) => String(r.business_id))
+        .filter((id) => id && !existingRechargeIds.has(id))
+    )
+  ).slice(0, 8);
+
+  const [extraOrderRes, extraRechargeRes] = await Promise.all([
+    extraOrderIds.length > 0
+      ? safeQuery<Record<string, unknown>>(() =>
+          supabase
+            .from("orders")
+            .select("id,order_no,customer_email,total_amount,currency,status,payment_status,created_at")
+            .in("id", extraOrderIds)
+        )
+      : Promise.resolve({ rows: [] as Record<string, unknown>[] }),
+    extraRechargeIds.length > 0
+      ? safeQuery<Record<string, unknown>>(() =>
+          supabase
+            .from("account_recharges")
+            .select("id,recharge_no,user_email,user_id,channel_name,channel_code,status,amount,payable_amount,currency,provider_trade_no,created_at,paid_at")
+            .in("id", extraRechargeIds)
+        )
+      : Promise.resolve({ rows: [] as Record<string, unknown>[] }),
+  ]);
+
+  const mergedOrderRows = [...orderRows.rows, ...extraOrderRes.rows];
+  const mergedRechargeRows = [...rechargeRows.rows, ...extraRechargeRes.rows];
+
   const linkedBusinessIds = Array.from(
     new Set(
       [
-        ...orderRows.rows.map((row) => String(row.id ?? "")),
-        ...rechargeRows.rows.map((row) => String(row.id ?? "")),
+        ...mergedOrderRows.map((row) => String(row.id ?? "")),
+        ...mergedRechargeRows.map((row) => String(row.id ?? "")),
       ].filter(Boolean)
     )
   );
@@ -250,7 +294,7 @@ export async function runAdminGlobalSearch(
       label: GROUP_LABELS.orders,
       error: orderRows.error,
       results: sortResults(
-        orderRows.rows.map((row) => {
+        mergedOrderRows.map((row) => {
           const no = text(row.order_no) ?? String(row.id ?? "");
           const linked = linkedSessionMap.get(`order:${String(row.id)}`);
           const providerNo = linked?.providerOrderNo ?? null;
@@ -271,7 +315,7 @@ export async function runAdminGlobalSearch(
             status: text(row.status),
             createdAt: text(row.created_at),
             href: `/admin/orders?search=${encodeURIComponent(no)}`,
-            exact: exactCandidate ? no.toLowerCase() === exactCandidate : false,
+            exact: exactCandidate ? [no, providerNo].some((v) => text(v)?.toLowerCase() === exactCandidate) : false,
           };
         })
       ),
@@ -333,7 +377,7 @@ export async function runAdminGlobalSearch(
       label: GROUP_LABELS.recharges,
       error: rechargeRows.error,
       results: sortResults(
-        rechargeRows.rows.map((row) => {
+        mergedRechargeRows.map((row) => {
           const no = text(row.recharge_no) ?? String(row.id ?? "");
           const linked = linkedSessionMap.get(`recharge:${String(row.id)}`);
           const providerNo = text(row.provider_trade_no) ?? linked?.providerOrderNo ?? null;

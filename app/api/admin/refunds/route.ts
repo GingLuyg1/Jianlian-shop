@@ -6,6 +6,10 @@ import { requireApiSuperAdmin } from "@/lib/admin/api-auth";
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { pickPreferredEmail } from "@/lib/admin/guest-email";
 import { boundedListInteger } from "@/lib/admin/list-pagination.mjs";
+import {
+  SUCCEEDED_REFUND_STATUSES,
+  summarizeRefundBreakdown,
+} from "@/lib/refunds/refund-breakdown";
 import { maskEmail, normalizeRefundError } from "@/lib/refunds/refund-utils";
 import { escapeIlikePattern } from "@/lib/security/postgrest-sanitize";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -58,8 +62,15 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 async function findRefundIdsForSearch(supabase: SupabaseClient, q: string) {
   const pattern = `%${escapeIlikePattern(q)}%`;
   const isUuid = UUID_PATTERN.test(q);
-  const [refundMatches, orderMatches, orderEmailMatches, profileMatches, uuidRefundMatches] = await Promise.all([
+  const [refundMatches, providerRefundMatches, sessionMatches, orderMatches, orderEmailMatches, profileMatches, uuidRefundMatches] = await Promise.all([
     supabase.from("refund_requests").select("id").ilike("refund_no", pattern).limit(SEARCH_MATCH_LIMIT + 1),
+    supabase.from("refund_requests").select("id").ilike("provider_refund_id", pattern).limit(SEARCH_MATCH_LIMIT + 1),
+    supabase
+      .from("payment_sessions")
+      .select("business_id")
+      .eq("business_type", "order")
+      .or(`provider_order_no.ilike.${pattern},provider_transaction_id.ilike.${pattern},session_no.ilike.${pattern}`)
+      .limit(SEARCH_MATCH_LIMIT + 1),
     supabase.from("orders").select("id").ilike("order_no", pattern).limit(SEARCH_MATCH_LIMIT + 1),
     supabase.from("orders").select("id").ilike("customer_email", pattern).limit(SEARCH_MATCH_LIMIT + 1),
     supabase.from("profiles").select("id").ilike("email", pattern).limit(SEARCH_MATCH_LIMIT + 1),
@@ -69,6 +80,7 @@ async function findRefundIdsForSearch(supabase: SupabaseClient, q: string) {
   ]);
 
   if (refundMatches.error) throw refundMatches.error;
+  if (providerRefundMatches.error) throw providerRefundMatches.error;
   if (orderMatches.error) throw orderMatches.error;
   if (orderEmailMatches.error) throw orderEmailMatches.error;
   if (profileMatches.error) throw profileMatches.error;
@@ -76,11 +88,16 @@ async function findRefundIdsForSearch(supabase: SupabaseClient, q: string) {
 
   const directRefundIds = Array.from(new Set([
     ...boundedRowIds(refundMatches.data as Row[] | null),
+    ...boundedRowIds(providerRefundMatches.data as Row[] | null),
     ...boundedRowIds(uuidRefundMatches.data as Row[] | null),
   ]));
+  const sessionOrderIds = ((sessionMatches.data ?? []) as Row[])
+    .map((row) => String(row.business_id ?? "").trim())
+    .filter(Boolean);
   const orderIds = Array.from(new Set([
     ...boundedRowIds(orderMatches.data as Row[] | null),
     ...boundedRowIds(orderEmailMatches.data as Row[] | null),
+    ...sessionOrderIds,
   ]));
   if (orderIds.length > SEARCH_MATCH_LIMIT) throw new RefundSearchTooBroadError();
   const userIds = boundedRowIds(profileMatches.data as Row[] | null);
@@ -156,8 +173,19 @@ export async function GET(request: Request) {
     if (end) query = query.lte("created_at", end);
     if (matchingRefundIds) query = query.in("id", matchingRefundIds);
 
-    const { data, error, count } = await query;
+    const [{ data, error, count }, summaryRes] = await Promise.all([
+      query,
+      supabase
+        .from("refund_requests")
+        .select("status,refund_method,provider_status,approved_amount,requested_amount,orders(payment_method)")
+        .in("status", [...SUCCEEDED_REFUND_STATUSES])
+        .limit(5000),
+    ]);
     if (error) return refundReadError(error);
+
+    const summary = summarizeRefundBreakdown(
+      summaryRes.error ? [] : ((summaryRes.data ?? []) as Row[])
+    );
 
     const refundRows = (data ?? []) as Row[];
     const profilesById = await loadProfilesById(supabase, refundRows);
@@ -170,7 +198,7 @@ export async function GET(request: Request) {
       return true;
     });
 
-    return json({ refunds: rows, total: count ?? rows.length, page, pageSize });
+    return json({ refunds: rows, total: count ?? rows.length, page, pageSize, summary });
   } catch (error) {
     if (error instanceof RefundSearchTooBroadError) {
       return json({ error: SEARCH_TOO_BROAD_MESSAGE }, { status: 400 });
