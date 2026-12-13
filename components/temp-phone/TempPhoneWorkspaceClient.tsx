@@ -1185,7 +1185,7 @@ export default function TempPhoneWorkspaceClient() {
             <div
               ref={appListFade.ref}
               {...appListFade.scrollFadeProps}
-              className="detail-scroll-fade sidebar-scroll relative min-h-0 flex-1 space-y-2 overflow-y-auto pr-0.5"
+              className="detail-scroll-fade sidebar-scroll relative isolate min-h-0 flex-1 space-y-2 overflow-y-auto pr-0.5"
             >
               {filteredProducts.map((prod, index) => {
                 const active = selectedProduct === prod.code;
@@ -1193,7 +1193,7 @@ export default function TempPhoneWorkspaceClient() {
                   <div
                     key={prod.code}
                     data-wheel-item={prod.code}
-                    className={index < 14 ? "catalog-enter-item" : undefined}
+                    className={cn("relative z-10", index < 14 && "catalog-enter-item")}
                     style={index < 14 ? { animationDelay: `${Math.min(index * 16, 192)}ms` } : undefined}
                   >
                     <button
@@ -1363,7 +1363,7 @@ export default function TempPhoneWorkspaceClient() {
                       当前筛选条件下暂无可用通道，请更换国家关键词或左侧应用。
                     </div>
                   ) : (
-                    <div key={offerBatchKey} className="relative space-y-2">
+                    <div key={offerBatchKey} className="relative isolate space-y-2">
                       {filteredOffers.slice(0, 80).map((offer, index) => {
                         const key = `${offer.country}:${offer.operator}:${offer.product}`;
                         const active =
@@ -1373,7 +1373,7 @@ export default function TempPhoneWorkspaceClient() {
                           <div
                             key={key}
                             data-wheel-item={key}
-                            className={index < 14 ? "catalog-enter-item" : undefined}
+                            className={cn("relative z-10", index < 14 && "catalog-enter-item")}
                             style={
                               index < 14
                                 ? { animationDelay: `${Math.min(index * 18, 216)}ms` }

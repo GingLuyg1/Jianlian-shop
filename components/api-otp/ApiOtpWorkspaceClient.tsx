@@ -1160,7 +1160,7 @@ export default function ApiOtpWorkspaceClient() {
               <div
                 ref={catalogListFade.ref}
                 {...catalogListFade.scrollFadeProps}
-                className="sidebar-scroll detail-scroll-fade relative min-h-0 flex-1 space-y-2 overflow-y-auto pr-1"
+                className="sidebar-scroll detail-scroll-fade relative isolate min-h-0 flex-1 space-y-2 overflow-y-auto pr-1"
               >
                 {catalogLoading ? (
                   <div className="space-y-2 py-1" role="status" aria-label="正在加载接码项目">
@@ -1197,7 +1197,7 @@ export default function ApiOtpWorkspaceClient() {
                       <div
                         key={item.code}
                         data-wheel-item={item.code}
-                        className={cn("relative", index < 14 && "catalog-enter-item")}
+                        className={cn("relative z-10", index < 14 && "catalog-enter-item")}
                         style={index < 14 ? { animationDelay: `${Math.min(index * 18, 216)}ms` } : undefined}
                       >
                         <button
