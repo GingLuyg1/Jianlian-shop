@@ -423,8 +423,18 @@ html[data-mobile-preview="true"] .detail-scroll-fade,
 }
 
 @keyframes catalog-item-enter {
-  0% { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.996); }
+  0% { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.992); }
   100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes catalog-secondary-enter {
+  0% { opacity: 0; transform: translate3d(-8px, 10px, 0) scale(0.988); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes catalog-subitem-enter {
+  0% { opacity: 0; transform: translate3d(-10px, 5px, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
 @keyframes catalog-content-exit {
@@ -465,15 +475,23 @@ html[data-mobile-preview="true"] .detail-scroll-fade,
 }
 
 .catalog-enter-item {
-  animation: catalog-item-enter 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: catalog-item-enter 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.catalog-secondary-enter {
+  animation: catalog-secondary-enter 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.catalog-subitem-enter {
+  animation: catalog-subitem-enter 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .catalog-title-enter {
-  animation: catalog-item-enter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: catalog-item-enter 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .page-turn-enter {
-  animation: page-turn-enter 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: page-turn-enter 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .auth-panel-enter {
@@ -535,15 +553,15 @@ html[data-mobile-preview="true"] .detail-scroll-fade,
 
 .storefront-page-enter,
 .storefront-page-enter-down {
-  animation: storefront-page-enter-down 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: storefront-page-enter-down 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .storefront-page-enter-up {
-  animation: storefront-page-enter-up 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: storefront-page-enter-up 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 [data-storefront-page-stage="true"] {
-  transition: opacity 90ms cubic-bezier(0.32, 0, 0.67, 0), transform 90ms cubic-bezier(0.32, 0, 0.67, 0);
+  transition: opacity 180ms cubic-bezier(0.32, 0, 0.67, 0), transform 180ms cubic-bezier(0.32, 0, 0.67, 0);
 }
 
 [data-storefront-page-stage="true"][data-page-exiting="true"],
@@ -572,13 +590,13 @@ html[data-mobile-preview="true"] .detail-scroll-fade,
 }
 
 .storefront-home-enter {
-  animation: storefront-home-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: storefront-home-enter 400ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 [data-storefront-page-stage="true"][data-home-exiting="true"] {
-  transition: opacity 80ms cubic-bezier(0.32, 0, 0.67, 0), transform 80ms cubic-bezier(0.32, 0, 0.67, 0);
+  transition: opacity 160ms cubic-bezier(0.32, 0, 0.67, 0), transform 160ms cubic-bezier(0.32, 0, 0.67, 0);
   opacity: 0;
-  transform: translate3d(0, -6px, 0) scale(0.997);
+  transform: translate3d(0, -8px, 0) scale(0.996);
   pointer-events: none;
 }
 
@@ -595,7 +613,7 @@ html[data-mobile-preview="true"] .detail-scroll-fade,
 
 @media (prefers-reduced-motion: reduce) {
   .catalog-wheel-item { transform: none !important; opacity: 1 !important; will-change: auto; }
-  .catalog-enter-item, .catalog-title-enter, .page-turn-enter, .auth-panel-enter, .auth-panel-leave, .catalog-exiting, .catalog-placeholder, .storefront-page-enter, .storefront-page-enter-down, .storefront-page-enter-up, .storefront-home-enter, .product-artwork-pop { animation: none !important; }
+  .catalog-enter-item, .catalog-secondary-enter, .catalog-subitem-enter, .catalog-title-enter, .page-turn-enter, .auth-panel-enter, .auth-panel-leave, .catalog-exiting, .catalog-placeholder, .storefront-page-enter, .storefront-page-enter-down, .storefront-page-enter-up, .storefront-home-enter, .product-artwork-pop { animation: none !important; }
   .catalog-placeholder-leaving, [data-storefront-page-stage="true"] { transition: none !important; }
   [data-storefront-page-stage="true"][data-page-exiting="true"],
   [data-storefront-page-stage="true"][data-home-exiting="true"] { opacity: 1 !important; transform: none !important; }

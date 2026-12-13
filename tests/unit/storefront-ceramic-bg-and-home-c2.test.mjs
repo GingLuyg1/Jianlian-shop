@@ -13,27 +13,28 @@ import {
 const root = process.cwd();
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
-test("B1 light ceramic relief background mounts inside PublicLayout with randomized route presets and reduced-motion support", () => {
-  const layout = read("components/layout/PublicLayout.tsx");
+test("B1 light ceramic relief background mounts persistently inside StorefrontGlobalProviders with static GPU layers and reduced-motion support", () => {
+  const providers = read("components/layout/StorefrontGlobalProviders.tsx");
   const bgTsx = read("components/layout/StorefrontCeramicReliefBg.tsx");
   const bgCss = read("components/layout/StorefrontCeramicReliefBg.module.css");
 
-  assert.match(layout, /import StorefrontCeramicReliefBg from "\.\/StorefrontCeramicReliefBg";/);
-  assert.match(layout, /<StorefrontCeramicReliefBg \/>/);
+  assert.match(providers, /import StorefrontCeramicReliefBg from "\.\/StorefrontCeramicReliefBg";/);
+  assert.match(providers, /<StorefrontCeramicReliefBg \/>/);
   assert.match(bgTsx, /data-relief-preset="b1-light"/);
-  assert.match(bgTsx, /RELIEF_PRESETS/);
-  assert.match(bgTsx, /Math\.random\(\)/);
+  assert.match(bgTsx, /STATIC_TRANSFORMS/);
+  assert.doesNotMatch(bgTsx, /Math\.random\(\)/);
   assert.match(bgCss, /--relief-opacity:\s*0\.74/);
   assert.match(bgCss, /@media \(prefers-reduced-motion: reduce\)/);
 });
 
-test("Homepage C2 fade-up enter/exit choreography is wired cleanly without altering help/account page transition timing", () => {
-  assert.equal(HOME_PAGE_EXIT_DURATION_MS, 180);
-  assert.equal(STOREFRONT_PAGE_EXIT_DURATION_MS, 220);
+test("Homepage C2 fade-up enter/exit choreography and smooth page transition timing are wired cleanly", () => {
+  assert.equal(HOME_PAGE_EXIT_DURATION_MS, 160);
+  assert.equal(STOREFRONT_PAGE_EXIT_DURATION_MS, 180);
   assert.equal(isHomeStorefrontPath("/"), true);
   assert.equal(isHomeStorefrontPath("/?from=nav"), true);
   assert.equal(isHomeStorefrontPath("/products/all"), false);
   assert.equal(isAnimatedStorefrontPagePath("/tutorials"), true);
+  assert.equal(isAnimatedStorefrontPagePath("/temp-phone"), true);
   assert.equal(isAnimatedStorefrontPagePath("/"), false);
 
   const globals = read("app/globals.css");
@@ -41,6 +42,8 @@ test("Homepage C2 fade-up enter/exit choreography is wired cleanly without alter
   const homePage = read("app/page.tsx");
 
   assert.match(globals, /@keyframes storefront-home-enter/);
+  assert.match(globals, /@keyframes catalog-secondary-enter/);
+  assert.match(globals, /@keyframes catalog-subitem-enter/);
   assert.match(globals, /\.storefront-home-enter\s*\{/);
   assert.match(globals, /\[data-home-exiting="true"\]/);
   assert.match(layout, /isHomeStorefrontPath\(pathname\)/);

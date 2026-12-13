@@ -126,7 +126,7 @@ test("catalog query prefetch, SupabaseMallContent, AllProductsContent, and /prod
   assert.match(mall, /buildPublicProductCountKey\(/);
   assert.match(mall, /isRecentCatalogRouteHandoff\(pathname\)/);
   assert.match(mall, /skipMountEnterAnimation=\{handedOffFromCatalog\}/);
-  assert.match(mall, /isMobile \|\| skipEnterAnimation \? undefined : "catalog-enter-item"/);
+  assert.match(mall, /isMobile \? undefined : "catalog-secondary-enter"/);
   assert.match(mall, /lastCommittedQueryRef\.current\?\.result === result/);
 
   assert.match(allProducts, /lastCommittedRef\.current\?\.result === result/);

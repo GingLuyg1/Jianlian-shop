@@ -12,18 +12,20 @@ type PlainNavClickEvent = {
  * - 退场缓冲 220ms（轻柔顺滑收尾，减少切换等待感），同时并发 prefetch 抢跑加载目标页面；
  * - 入场 460ms cubic-bezier(0.19, 1, 0.22, 1)，根据侧边栏菜单上下顺序智能决定上滑/下滑方向。
  */
-export const STOREFRONT_PAGE_EXIT_DURATION_MS = 90;
+export const STOREFRONT_PAGE_EXIT_DURATION_MS = 180;
 /**
- * 首页专属 C2 · 经典轻浮淡入（轻快无闪烁版）：
- * - 离开首页 80ms 轻柔淡出并并发 prefetch 目标页；
- * - 进入首页 220ms 轻浮落位。
+ * 首页专属 C2 · 经典轻浮淡入（细腻丝滑版）：
+ * - 离开首页 160ms 轻柔上推 8px + 0.996 微缩淡出，同时并发 prefetch 抢跑目标页；
+ * - 进入首页 400ms cubic-bezier(0.16, 1, 0.3, 1) 从容柔滑落位。
  */
-export const HOME_PAGE_EXIT_DURATION_MS = 80;
+export const HOME_PAGE_EXIT_DURATION_MS = 160;
 
 export type StorefrontPageDirection = "down" | "up";
 
 const ANIMATED_PAGE_PREFIXES = [
+  "/products/all",
   "/api-otp",
+  "/temp-phone",
   "/tutorials",
   "/faq",
   "/tools",
@@ -51,7 +53,9 @@ export function isAnimatedStorefrontPagePath(pathname: string | null | undefined
  */
 export function getStorefrontPageTransitionGroup(pathname: string | null | undefined): string {
   const clean = (pathname ?? "").split("?")[0];
+  if (clean === "/products/all" || clean.startsWith("/products/all/")) return "products-all";
   if (clean === "/api-otp" || clean.startsWith("/api-otp/")) return "api-otp";
+  if (clean === "/temp-phone" || clean.startsWith("/temp-phone/")) return "temp-phone";
   if (clean === "/tutorials" || clean.startsWith("/tutorials/")) return "tutorials";
   if (clean === "/faq" || clean.startsWith("/faq/")) return "faq";
   if (clean === "/tools" || clean.startsWith("/tools/")) return "tools";
@@ -67,10 +71,11 @@ function getStorefrontSidebarRank(pathname: string | null | undefined): number {
   if (clean === "/") return 0;
   if (clean === "/products/all" || clean.startsWith("/products/all/")) return 1;
   if (clean.startsWith("/products/sim-cards")) return 2;
-  if (clean.startsWith("/products/gift-cards")) return 3;
-  if (clean.startsWith("/products/digital-accounts")) return 4;
-  if (clean.startsWith("/products/ai-membership")) return 5;
+  if (clean.startsWith("/products/digital-accounts")) return 3;
+  if (clean.startsWith("/products/ai-membership")) return 4;
+  if (clean.startsWith("/products/gift-cards")) return 5;
   if (clean === "/api-otp" || clean.startsWith("/api-otp/")) return 6;
+  if (clean === "/temp-phone" || clean.startsWith("/temp-phone/")) return 7;
   if (clean === "/tutorials" || clean.startsWith("/tutorials/")) return 10;
   if (clean === "/faq" || clean.startsWith("/faq/")) return 11;
   if (clean === "/tools" || clean.startsWith("/tools/")) return 12;
