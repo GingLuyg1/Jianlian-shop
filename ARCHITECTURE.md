@@ -23,6 +23,17 @@
 
 ## 3. 已完成拆分的模块索引
 
+- **旗舰首页、全站液态玻璃壳层与法币防投诉付款页 (`app/page.tsx` — 纯数据编排)**
+  - 旗舰首页 5 幕主体与连续滚动联动剧场：`components/home/FlagshipHomeExperience.tsx`、`FlagshipHomeExperience.module.css`
+  - 首屏多范式候选组件（待定版清理未选范式）：`components/home/FlagshipHeroVariants.tsx`
+  - 关联生态项目广告位与首页配置：`lib/home-showcase-projects.ts`
+  - 全站悬浮滚动变形顶栏、全局实时搜索与双栏公告弹窗：`components/layout/PublicTopInfoBar.tsx`、`LiquidGlassTopBar.module.css`、`LiquidGlobalSearchBar.tsx`、`StorefrontAnnouncementModal.tsx`
+  - 侧边栏与正式定版高定焦糖竖签（`caramel`）：`components/layout/PublicSidebar.tsx`、`PublicSidebarGlass.module.css`、`PublicLayout.tsx`
+  - 确定性 5 件陶瓷浮雕动态背景：`components/layout/StorefrontCeramicReliefBg.tsx`、`StorefrontCeramicReliefBg.module.css`
+  - 法币防投诉安全弹窗与本地独立演示付款页：`components/payment/FiatPaymentSafetyNoticeModal.tsx`、`DemoFiatPaymentPage.tsx`、`app/payment/demo/page.tsx`
+  - 仅开发环境只读线上公共目录镜像：`lib/dev/public-storefront-mirror.ts`、`app/api/dev/public-categories/route.ts`
+  - 源码与交互契约单测：`tests/unit/flagship-home-and-modal-polish.test.mjs`
+
 - **结账页与商品直购详情页 (`app/checkout/page.tsx`, 226 行 & `app/products/[id]/page.tsx`, 418 行 — 统一结账桥梁)**
   - 唯一结账状态/风控/价格/优惠券/预订 0 库存/下单提交：`hooks/checkout/useCheckoutState.ts`（支持 `productId` / `initialProduct` / `initialCategories` / `checkoutPath`）
   - 纯辅助常量与商品匹配：`components/checkout/checkout-helpers.ts`
