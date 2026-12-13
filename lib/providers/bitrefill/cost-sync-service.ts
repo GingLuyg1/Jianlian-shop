@@ -451,6 +451,7 @@ export async function syncBitrefillCostsAndRates(
       const isOutOfStock =
         detailText.includes("OUT_OF_STOCK") ||
         detailText.includes("PACKAGE_NOT_FOUND") ||
+        detailText.includes("PACKAGE_UNAVAILABLE") ||
         detailText.includes("NO_PACKAGES");
       const anomalyKind: BitrefillCostAnomalyKind = isOutOfStock ? "OUT_OF_STOCK" : "UPSTREAM_FETCH_FAILED";
       const friendlyDetail = isOutOfStock

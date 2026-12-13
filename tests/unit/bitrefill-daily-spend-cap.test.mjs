@@ -87,6 +87,7 @@ test("Bitrefill cost-sync-service integrates stock sync (sold_out/restock) and d
   );
   assert.match(costSyncSource, /\.in\("status",\s*\["active",\s*"sold_out"\]\)/);
   assert.match(costSyncSource, /OUT_OF_STOCK/);
+  assert.match(costSyncSource, /PACKAGE_UNAVAILABLE/);
   assert.match(costSyncSource, /status:\s*"sold_out"/);
   assert.match(costSyncSource, /stockNeedsRestock/);
   assert.match(costSyncSource, /dailySpendCap/);
