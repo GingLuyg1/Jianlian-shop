@@ -76,6 +76,7 @@ export type SupplierFulfillmentSummary = {
   failed: number;
   uncertain: number;
   needsInput: number;
+  lastErrorCode?: string | null;
 };
 
 export type SupplierPurchaseInput<

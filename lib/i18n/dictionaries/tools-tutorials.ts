@@ -522,4 +522,24 @@ export const TOOLS_TUTORIALS_EN_MAP: Record<string, string> = {
   "联系在线客服可协助确认库存、批次价格、适用地区与专属交付方案；也可先查阅工单与常见问题中心。":
     "Contact Live Support for live stock checks, bulk pricing, region matching, or browse Support Tickets & FAQ.",
   "工单与常见问题": "Support Tickets & FAQ",
+
+  // Tools, FAQ, Promotion & Auth Remaining Labels
+  "API 批量接码": "API Bulk OTP",
+  "粘贴多行 邮箱----API 并发轮询极速取码": "Paste multiple email----API lines to poll codes concurrently",
+  "并发取码": "Batch Poll",
+  "专为批量购买 API 接码邮箱的工作室打造，粘贴多行 邮箱----https://www.jianlian.shop/api/otp/... 即可一键并发轮询验证码，支持单行刷新、复制 邮箱----验证码 与导出 TXT。":
+    "Built for studios buying API OTP mailboxes in bulk. Paste multiple email----https://www.jianlian.shop/api/otp/... lines to poll OTPs concurrently, refresh rows, copy email----code, or export TXT.",
+  "多行并发轮询": "Multi-Line Concurrent Polling",
+  "单行刷新": "Single-Row Refresh",
+  "配套「API 接码」专区，零跳转批量出码": "Pairs with API OTP — zero-redirect bulk verification",
+  "打开工作台": "Open Workbench",
+  "网络异常，请稍后重试": "Network error, please try again shortly",
+  "正在加载工单记录": "Loading support tickets",
+  "发送中": "Sending",
+  "已读": "Read",
+  "未读": "Unread",
+  "待结算": "Pending Settlement",
+  "待结算 (72h)": "Pending (72h)",
+  "已达门槛，可立即一键转入本站余额": "Threshold reached — transfer to your site balance instantly",
+  "Supabase URL 或 Key 未配置，请检查环境变量。": "Supabase URL or Key is not configured.",
 };

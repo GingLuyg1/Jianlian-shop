@@ -903,7 +903,7 @@ function MyOrdersContent() {
                                 if (guestError) setGuestError("");
                               }}
                               placeholder="请输入 6 位邮箱验证码"
-                              className="h-10 bg-white font-mono tracking-[0.2em]"
+                              className="h-10 bg-white font-mono tracking-[0.2em] placeholder:font-sans placeholder:tracking-normal"
                             />
                             <Button
                               type="button"

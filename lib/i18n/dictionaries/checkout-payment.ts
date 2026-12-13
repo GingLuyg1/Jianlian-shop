@@ -459,4 +459,40 @@ export const CHECKOUT_PAYMENT_EN_MAP: Record<string, string> = {
     "has been refunded automatically to your balance. Delivered mailboxes are shown below.",
   "接码工作台": "OTP Workbench",
   "专属上手指南": "Quick-Start Guide",
+
+  // Checkout Add-ons (Value-Added Services) & Remaining Checkout/Payment/Order Labels
+  "增值保障服务": "Value-Added Protection",
+  "按需可选": "Optional",
+  "权益对比": "Compare Benefits",
+  "仅对单品进行增值服务": "Add-on services apply to single-item orders only",
+  "数量调回 1 件可恢复可选（不自动勾选）": "Set quantity back to 1 to re-enable (not auto-selected)",
+  "如需批量联系客服": "Bulk? Contact Support",
+  "标准订单（不开启开关）": "Standard Order (Switch Off)",
+  "标准自动发货 / 卡密交付，按商品基础价结算": "Standard auto-delivery / code fulfillment at base product price",
+  "享有商品页标注的基础首登质量保障，适合熟悉使用流程与多件批量采购客户":
+    "Includes standard first-login guarantee; ideal for experienced users & bulk buyers",
+  "开启增值保障服务（仅限单件订单）": "With Add-On Protection (Single-Item Only)",
+  "退款与适用说明：": "Refund & Eligibility Notice: ",
+  "单笔上限 30 件": "Max 30 / order",
+  "单笔限购 15 张": "Max 15 cards / order",
+  "白t": "White T",
+  "红包卡": "Red Pack",
+  "红白": "Red/White",
+  "橙卡": "Orange",
+  "接码": "OTP",
+  "API 原生 Gmail 接码邮箱": "API Native Gmail OTP Mailbox",
+  "支付成功 · 自动发货暂未完成": "Paid · Auto-Delivery Pending",
+  "待客服补发": "Awaiting Manual Dispatch",
+  "款项已安全入账，但上游通道当前暂时缺货或繁忙未能自动出号。请联系在线客服优先补发，或申请全额退回站内余额。":
+    "Payment received safely, but the upstream channel is temporarily busy or out of stock. Contact Live Support for priority fulfillment or a full balance refund.",
+  "含增值服务": "Includes Add-On",
+  "支付渠道尚未确认这次请求，请联系客服核实订单状态，避免重复付款。":
+    "The payment gateway has not confirmed this request yet. Please contact support to verify before paying again.",
+  "自动发货暂未完成（款项已安全入账）": "Auto-Delivery Incomplete (Payment Received Safely)",
+  "数字礼品卡": "Digital Gift Card",
+  "已验证查单邮箱": "Verified Lookup Email",
+  "在线支付": "Online Payment",
+  "站内余额支付": "Balance Payment",
+  "支付成功！正在自动跳转全球接码工作台并同步专属号码...":
+    "Payment successful! Redirecting to Global SMS Inbox and syncing your number...",
 };

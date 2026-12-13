@@ -797,13 +797,15 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
         summary.uncertain++;
       }
     } catch (err) {
+      const errorCode = err instanceof Error ? err.message : String(err);
       console.error("[Bitrefill] fulfillment error", {
         orderId: candidate.orderId,
         productId: candidate.supplierProductId,
         sku: candidate.supplierSku,
-        error: err instanceof Error ? err.message : String(err),
+        error: errorCode,
       });
       summary.failed++;
+      summary.lastErrorCode = errorCode;
     }
   }
 

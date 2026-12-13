@@ -186,6 +186,19 @@ export async function deliverDigitalOrder(
     throw new Error("供应商采购结果不明确，禁止自动重试，请人工核对");
   }
   if (supplier.failed > 0 || supplier.needsInput > 0) {
+    const code = String(supplier.lastErrorCode ?? "").trim().toUpperCase();
+    if (code === "BITREFILL_PACKAGE_UNAVAILABLE") {
+      throw new Error("上游该面值当前暂时缺货或已下架，请在后台停售该规格，或人工改发其他面值 / 退款");
+    }
+    if (code === "BITREFILL_PRODUCT_OUT_OF_STOCK") {
+      throw new Error("上游该商品当前暂时缺货，请稍后重试或在后台人工处理");
+    }
+    if (code === "BITREFILL_INSUFFICIENT_BALANCE") {
+      throw new Error("Bitrefill 上游账户余额不足，请补充余额后重试自动发货");
+    }
+    if (code.includes("COST_EXCEEDED") || code.includes("CAP_EXCEEDED")) {
+      throw new Error("上游实时进价超出成本风控上限，已自动拦截防亏损，请核对最新报价后人工处理");
+    }
     throw new Error("供应商自动发货未完成，请在后台人工处理");
   }
 

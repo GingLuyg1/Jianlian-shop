@@ -1489,10 +1489,10 @@ export default function TempPhoneWorkspaceClient() {
                                     </span>
                                     <RatePill rate={offer.rate} />
                                   </div>
-                                  <div className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-slate-500">
-                                    <span>实时库存 {offer.stock.toLocaleString("zh-CN")} 个</span>
+                                  <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10.5px] text-slate-500">
+                                    <span className="whitespace-nowrap">实时库存 {offer.stock.toLocaleString("zh-CN")} 个</span>
                                     <span>·</span>
-                                    <span>20 分钟有效</span>
+                                    <span className="whitespace-nowrap">20 分钟有效</span>
                                   </div>
                                 </div>
                               </div>

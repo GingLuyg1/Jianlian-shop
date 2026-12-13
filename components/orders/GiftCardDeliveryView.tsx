@@ -443,9 +443,9 @@ export function GiftCardDeliveryView({
 
       {/* 右侧固定「订单详情」简联奶油玻璃侧栏（compact 模式下省略以避免与弹窗信息重复） */}
       {!compact ? (
-      <aside className={cn(glass.surface, "p-6 backdrop-blur-md lg:sticky lg:top-6")}>
+      <aside className={cn(glass.surface, "p-5 backdrop-blur-md lg:sticky lg:top-4")}>
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-lg font-extrabold tracking-tight text-slate-950">订单详情</h2>
+          <h2 className="text-base font-extrabold tracking-tight text-slate-950">订单详情</h2>
           {summary.isPreview ? (
             <span className="rounded-full bg-orange-50 px-2.5 py-0.5 text-[10px] font-bold text-[#c2410c] ring-1 ring-orange-200/80">
               本地预览
@@ -453,7 +453,7 @@ export function GiftCardDeliveryView({
           ) : null}
         </div>
 
-        <dl className="mt-5 space-y-4 text-sm">
+        <dl className="mt-4 space-y-3 text-sm">
           <div>
             <dt className="text-xs font-medium text-slate-400">邮箱地址</dt>
             <dd className="mt-1 break-all font-medium text-slate-900">{summary.customerEmail || "未填写"}</dd>
@@ -488,7 +488,7 @@ export function GiftCardDeliveryView({
         </dl>
 
         {/* 商品明细 */}
-        <div className="mt-6 border-t border-[#ebd8c7]/75 pt-5">
+        <div className="mt-4 border-t border-[#ebd8c7]/75 pt-4">
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2.5">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-orange-100 bg-white">
@@ -512,7 +512,7 @@ export function GiftCardDeliveryView({
             </div>
           </div>
 
-          <div className="mt-5 flex items-baseline justify-between border-t border-[#ebd8c7]/75 pt-4">
+          <div className="mt-4 flex items-baseline justify-between border-t border-[#ebd8c7]/75 pt-3.5">
             <span className="text-base font-extrabold text-slate-950">总计</span>
             <span className="text-xl font-extrabold tracking-tight text-[#c2410c] tabular-nums">
               {summary.totalAmountLabel}
@@ -521,7 +521,7 @@ export function GiftCardDeliveryView({
         </div>
 
         {/* 底部操作按钮（移除兑换教程，保留客服与我的订单） */}
-        <div className="mt-6 space-y-2.5">
+        <div className="mt-4 space-y-2">
           <Button
             type="button"
             onClick={() => openPublicSupport()}
