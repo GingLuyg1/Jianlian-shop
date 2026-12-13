@@ -570,13 +570,13 @@ export default function PromotionPosterCarousel({
         </div>
 
         {/* Studio Action Bar directly replacing the old small hint text beneath the poster */}
-        <div className="mt-2.5 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-1.5 sm:gap-2">
+        <div className="mt-2.5 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-1.5">
           <button
             type="button"
             data-testid="promotion-poster-copy-btn"
             onClick={() => void handleCopyPosterImage()}
             disabled={copyingImage || !activeComposited}
-            className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-gradient-to-r from-[#ea580c] to-[#f97316] px-2.5 text-xs font-semibold text-white shadow-sm transition hover:brightness-105 active:scale-[0.98] disabled:opacity-60 sm:px-3"
+            className="inline-flex h-9 items-center justify-center gap-1 whitespace-nowrap rounded-xl bg-gradient-to-r from-[#ea580c] to-[#f97316] px-2 text-xs font-semibold text-white shadow-sm transition hover:brightness-105 active:scale-[0.98] disabled:opacity-60"
           >
             {copyingImage ? (
               <>
@@ -586,12 +586,12 @@ export default function PromotionPosterCarousel({
             ) : copiedPosterId === poster.id ? (
               <>
                 <Check className="h-3.5 w-3.5 shrink-0" />
-                <span>已复制海报</span>
+                <span>已复制</span>
               </>
             ) : (
               <>
                 <Copy className="h-3.5 w-3.5 shrink-0" />
-                <span>一键复制海报</span>
+                <span>复制海报</span>
               </>
             )}
           </button>
@@ -601,7 +601,7 @@ export default function PromotionPosterCarousel({
             data-testid="promotion-poster-download-btn"
             onClick={() => void handleDownloadPoster()}
             disabled={downloading || !activeComposited}
-            className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-orange-200 bg-white px-2.5 text-xs font-semibold text-slate-800 shadow-2xs transition hover:border-primary/45 hover:bg-orange-50/70 hover:text-primary active:scale-[0.98] disabled:opacity-60 sm:px-3"
+            className="inline-flex h-9 items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-orange-200 bg-white px-2 text-xs font-semibold text-slate-800 shadow-2xs transition hover:border-primary/45 hover:bg-orange-50/70 hover:text-primary active:scale-[0.98] disabled:opacity-60"
           >
             {downloading ? (
               <>
@@ -611,7 +611,7 @@ export default function PromotionPosterCarousel({
             ) : (
               <>
                 <Download className="h-3.5 w-3.5 shrink-0" />
-                <span>下载高清原图</span>
+                <span>下载原图</span>
               </>
             )}
           </button>
@@ -622,7 +622,7 @@ export default function PromotionPosterCarousel({
             onClick={() => setLightboxOpen(true)}
             disabled={!activeComposited}
             aria-label="查看大图"
-            className="inline-flex h-9 items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-orange-200/80 bg-orange-50/60 px-2.5 text-xs font-semibold text-primary transition hover:border-primary/45 hover:bg-orange-100/70 active:scale-[0.98] disabled:opacity-60 sm:px-3"
+            className="inline-flex h-9 items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-orange-200/80 bg-orange-50/60 px-2.5 text-xs font-semibold text-primary transition hover:border-primary/45 hover:bg-orange-100/70 active:scale-[0.98] disabled:opacity-60"
           >
             <ZoomIn className="h-3.5 w-3.5 shrink-0" />
             <span>大图</span>

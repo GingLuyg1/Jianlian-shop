@@ -324,37 +324,38 @@ export function CheckoutPurchasePanel({
                 该支付方式暂未开放，不会生成二维码、钱包地址或假支付结果。
               </p>
             ) : null}
-            {!selectedPaymentUnavailable && isOnlineFiatChannel(paymentMethod) && paymentLimitProfile ? (
+            {!selectedPaymentUnavailable &&
+            isOnlineFiatChannel(paymentMethod) &&
+            paymentLimitProfile &&
+            (paymentLimitProfile.newAccountRestricted || paymentLimitProfile.blockFiatOrder) ? (
               <div className="mt-1.5 flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1 text-[11px] text-slate-600">
                 <span className="truncate">
                   {paymentLimitProfile.blockFiatOrder
                     ? "当前账号暂不支持法币在线支付"
                     : `${paymentLimitProfile.tierLabel} · 单笔上限 ¥${effectiveFiatSingleLimitCny}`}
                 </span>
-                {(paymentLimitProfile.newAccountRestricted || paymentLimitProfile.blockFiatOrder) ? (
-                  <button
-                    type="button"
-                    className="shrink-0 font-medium text-primary hover:underline"
-                    onClick={() => {
-                      setRiskDialogState({
-                        kind: paymentLimitProfile.blockFiatOrder ? "fiat_blocked" : "new_account_risk",
-                        title: paymentLimitProfile.blockFiatOrder
-                          ? "当前账号暂不支持法币在线支付"
-                          : `新账号风控保护（单笔上限 ¥${effectiveFiatSingleLimitCny}）`,
-                        message: paymentLimitProfile.blockFiatOrder
-                          ? "当前账号已开启法币支付保护，请联系客服处理或切换余额 / USDT 支付。"
-                          : `新注册账号在 24 小时保护期内单笔微信 / 支付宝限额为 ¥${effectiveFiatSingleLimitCny}（不含手续费），联系客服核验后可提前解除。`,
-                        limitCny: effectiveFiatSingleLimitCny,
-                        tierLabel: paymentLimitProfile.tierLabel,
-                        nextTierHint: paymentLimitProfile.nextTierHint,
-                        isNewAccountRisk: paymentLimitProfile.newAccountRestricted,
-                      });
-                      setAmountLimitDialogOpen(true);
-                    }}
-                  >
-                    联系客服解除
-                  </button>
-                ) : null}
+                <button
+                  type="button"
+                  className="shrink-0 font-medium text-primary hover:underline"
+                  onClick={() => {
+                    setRiskDialogState({
+                      kind: paymentLimitProfile.blockFiatOrder ? "fiat_blocked" : "new_account_risk",
+                      title: paymentLimitProfile.blockFiatOrder
+                        ? "当前账号暂不支持法币在线支付"
+                        : `新账号风控保护（单笔上限 ¥${effectiveFiatSingleLimitCny}）`,
+                      message: paymentLimitProfile.blockFiatOrder
+                        ? "当前账号已开启法币支付保护，请联系客服处理或切换余额 / USDT 支付。"
+                        : `新注册账号在 24 小时保护期内单笔微信 / 支付宝限额为 ¥${effectiveFiatSingleLimitCny}（不含手续费），联系客服核验后可提前解除。`,
+                      limitCny: effectiveFiatSingleLimitCny,
+                      tierLabel: paymentLimitProfile.tierLabel,
+                      nextTierHint: paymentLimitProfile.nextTierHint,
+                      isNewAccountRisk: paymentLimitProfile.newAccountRestricted,
+                    });
+                    setAmountLimitDialogOpen(true);
+                  }}
+                >
+                  联系客服解除
+                </button>
               </div>
             ) : null}
             {selectedPaymentChannel?.providerExternalFeeDisclosure ? (
@@ -429,17 +430,6 @@ export function CheckoutPurchasePanel({
           </div>
 
           <div className="shrink-0 border-t border-border pt-2.5">
-            {isMuseBoostOrder ? (
-              <div className="mb-1.5 flex items-center justify-between text-[11px] text-slate-500">
-                <span>支持点击数字手动输入件数</span>
-                <span className="font-medium text-orange-600">单笔上限 30 件</span>
-              </div>
-            ) : isBitrefillOrder ? (
-              <div className="mb-1.5 flex items-center justify-between text-[11px] text-slate-500">
-                <span>支持点击数字手动输入张数</span>
-                <span className="font-medium text-orange-600">单笔限购 15 张</span>
-              </div>
-            ) : null}
             <div data-testid="checkout-submit-controls" className="grid grid-cols-[110px_minmax(0,1fr)] items-center gap-2">
               <div className="flex h-10 items-center rounded-full border border-border bg-white">
                 <button
@@ -456,6 +446,7 @@ export function CheckoutPurchasePanel({
                   inputMode="numeric"
                   pattern="[0-9]*"
                   aria-label="购买数量"
+                  title={isBitrefillOrder ? "单笔限购 15 张" : isMuseBoostOrder ? "单笔上限 30 件" : "点击数字可手动输入数量"}
                   data-testid="checkout-quantity-input"
                   value={quantityDraft}
                   disabled={orderConfigurationLocked}

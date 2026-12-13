@@ -500,7 +500,7 @@ function PromotionPageContent() {
       <div
         data-testid="promotion-center-page"
         className={cn(
-          "mx-auto flex w-full max-w-[1490px] flex-col gap-4 pb-10",
+          "mx-auto flex w-full max-w-[1490px] flex-col gap-4 pb-12 md:pb-14",
           isMobile && "!h-auto !overflow-visible"
         )}
       >
@@ -628,7 +628,7 @@ function PromotionPageContent() {
 
         {/* 2. 主工作区：左侧海报 + 右侧工作台自然对齐，无拉伸白缝 */}
         <section
-          className="grid items-start gap-4 xl:grid-cols-[316px_minmax(0,1fr)] 2xl:grid-cols-[336px_minmax(0,1fr)]"
+          className="grid items-start gap-4 xl:grid-cols-[332px_minmax(0,1fr)] 2xl:grid-cols-[348px_minmax(0,1fr)]"
         >
           {/* 左侧旗舰海报工作台 */}
           <div
@@ -989,7 +989,7 @@ function PromotionPageContent() {
             <>
               <div
                 data-testid="promotion-commissions-table-box"
-                className={cn(glass.table, "mt-3.5 min-h-[468px] overflow-x-auto rounded-xl")}
+                className={cn(glass.table, "mt-3.5 min-h-[240px] overflow-x-auto rounded-xl")}
                 data-empty={filteredRecords.length === 0 ? "true" : undefined}
               >
                 <table className="w-full min-w-[720px] text-left text-[13px] sm:text-sm">
@@ -1056,13 +1056,13 @@ function PromotionPageContent() {
                   <tbody className="divide-y divide-orange-100/60">
                     {loading ? (
                       <tr>
-                        <td colSpan={7} className="h-[416px] text-center align-middle text-sm text-slate-400">
+                        <td colSpan={7} className="h-[188px] text-center align-middle text-sm text-slate-400">
                           正在读取返佣记录...
                         </td>
                       </tr>
                     ) : filteredRecords.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="h-[416px] text-center align-middle text-sm text-slate-500">
+                        <td colSpan={7} className="h-[188px] text-center align-middle text-sm text-slate-500">
                           暂无匹配返佣记录，分享您的专属短链或海报给好友即可开始赚取 3% 返佣
                         </td>
                       </tr>
@@ -1138,7 +1138,7 @@ function PromotionPageContent() {
           ) : (
             <div
               data-testid="promotion-transfers-table-box"
-              className={cn(glass.table, "mt-3.5 min-h-[468px] overflow-x-auto rounded-xl")}
+              className={cn(glass.table, "mt-3.5 min-h-[240px] overflow-x-auto rounded-xl")}
               data-empty={filteredTransfers.length === 0 ? "true" : undefined}
             >
               <table className="w-full min-w-[660px] text-left text-[13px] sm:text-sm">
@@ -1155,13 +1155,13 @@ function PromotionPageContent() {
                 <tbody className="divide-y divide-orange-100/60">
                   {loading ? (
                     <tr>
-                      <td colSpan={6} className="h-[416px] text-center align-middle text-sm text-slate-400">
+                      <td colSpan={6} className="h-[188px] text-center align-middle text-sm text-slate-400">
                         正在读取转入余额记录...
                       </td>
                     </tr>
                   ) : filteredTransfers.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="h-[416px] text-center align-middle text-sm text-slate-500">
+                      <td colSpan={6} className="h-[188px] text-center align-middle text-sm text-slate-500">
                         暂无转入余额记录
                       </td>
                     </tr>

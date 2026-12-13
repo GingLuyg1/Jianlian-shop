@@ -39,20 +39,22 @@ export function SkuSelector({
               key={sku.id}
               onClick={() => onSelectSku(sku.id)}
               disabled={disabled || skuUnavailable}
+              aria-label={skuUnavailable ? `${sku.label} ¥${sku.rmb.toFixed(2)}（暂无库存）` : undefined}
               className={cn(
-                "min-w-0 rounded-xl border bg-white px-2.5 py-2 text-center transition-colors disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400 disabled:opacity-70",
-                selected
-                  ? "border-primary bg-primary/5"
-                  : "border-border hover:border-primary/30"
+                "min-w-0 rounded-xl border px-2.5 py-2 text-center transition-colors",
+                skuUnavailable
+                  ? "cursor-not-allowed border-slate-200/80 bg-slate-100/85 text-slate-400 opacity-75"
+                  : selected
+                    ? "border-primary bg-primary/5"
+                    : "border-border bg-white hover:border-primary/30"
               )}
             >
-              <div className="truncate text-sm font-bold text-foreground">
+              <div className={cn("truncate text-sm font-bold", skuUnavailable ? "text-slate-400" : "text-foreground")}>
                 {sku.label}
               </div>
-              <div className="mt-0.5 break-words text-xs font-bold leading-tight text-slate-950">
+              <div className={cn("mt-0.5 break-words text-xs font-bold leading-tight", skuUnavailable ? "text-slate-400" : "text-slate-950")}>
                 {`¥${sku.rmb.toFixed(2)}`}
               </div>
-              {skuUnavailable ? <div className="mt-0.5 text-[11px] text-slate-500">已售罄</div> : null}
             </button>
           );
         })}

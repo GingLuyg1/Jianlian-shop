@@ -668,21 +668,17 @@ export default function AccountApiPage() {
             panelLeaving ? "auth-panel-leave" : "auth-panel-enter"
           )}
         >
-          <div className="mx-auto w-full max-w-xl space-y-6 text-left">
+          <div className="mx-auto w-full max-w-2xl space-y-6 text-left">
           {wasRevoked && (
             <div className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50/90 px-4 py-3 text-xs text-rose-800 shadow-2xs">
               <ShieldAlert className="h-4 w-4 shrink-0 text-rose-600 mt-0.5" />
-              <div className="space-y-0.5">
+              <div className="min-w-0 space-y-0.5">
                 <p className="font-bold text-rose-900">您的 API 接入权限已被管理员收回</p>
-                <p className="text-rose-700/90">原 AppID、AppSecret 与白名单 IP 均已停用失效，如需继续对接开放平台接口，请重新提交接入申请。</p>
+                <p className="text-rose-700/90 md:whitespace-nowrap">原 AppID、AppSecret 与白名单 IP 均已停用失效，如需继续对接开放平台接口，请重新提交接入申请。</p>
               </div>
             </div>
           )}
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-orange-50 px-3 py-1 text-xs font-bold text-primary">
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>开放平台接入申请</span>
-            </div>
             <h2 className="text-2xl font-black text-slate-900 tracking-tight">
               申请开通 API 接口权限
             </h2>
