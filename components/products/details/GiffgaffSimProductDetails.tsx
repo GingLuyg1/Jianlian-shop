@@ -255,8 +255,8 @@ export default function GiffgaffSimProductDetails({ product }: GiffgaffSimProduc
             </span>
           </div>
 
-          <h2 className="relative mt-4 text-2xl font-black tracking-tight sm:text-3xl text-white">
-            {product.name}
+          <h2 className="relative mt-4 text-balance text-2xl font-black tracking-tight sm:text-3xl text-white">
+            {product.name.split(/\s*[|｜]\s*/)[0]?.trim() || product.name}
           </h2>
 
           <p className="relative mt-2 text-sm font-semibold text-amber-200/95 sm:text-base">

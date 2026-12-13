@@ -10,6 +10,7 @@ declare global {
         options: {
           sitekey: string;
           theme?: "light" | "dark" | "auto";
+          size?: "normal" | "flexible" | "compact";
           callback?: (token: string) => void;
           "expired-callback"?: () => void;
           "error-callback"?: () => void;
@@ -60,6 +61,7 @@ export default function TurnstileWidget({
       widgetIdRef.current = window.turnstile.render(containerRef.current, {
         sitekey: siteKey,
         theme: "light",
+        size: "flexible",
         callback: (token) => onVerifyRef.current(token),
         "expired-callback": () => onExpireRef.current?.(),
         "error-callback": () => {
@@ -128,8 +130,11 @@ export default function TurnstileWidget({
   if (!siteKey) return null;
 
   return (
-    <div className="space-y-1.5">
-      <div ref={containerRef} className="min-h-[65px]" />
+    <div className="relative isolate w-full min-w-0 space-y-1.5 overflow-hidden">
+      <div
+        ref={containerRef}
+        className="min-h-[65px] w-full min-w-0 overflow-hidden rounded-lg bg-white"
+      />
       {loadError ? (
         <p className="text-xs text-amber-700">Cloudflare 验证组件加载异常，请关闭广告拦截或刷新重试。</p>
       ) : null}

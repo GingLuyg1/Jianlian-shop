@@ -2,7 +2,9 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { Space_Grotesk } from "next/font/google";
+import { startStorefrontPageExit } from "@/lib/motion/storefront-page-transition";
 import { cn } from "@/lib/utils";
 import styles from "./JianlianBrandLockup.module.css";
 
@@ -55,6 +57,8 @@ export const JianlianBrandLockup: React.FC<JianlianBrandLockupProps> = ({
   subtitle,
   className = "",
 }) => {
+  const pathname = usePathname();
+  const router = useRouter();
   const primaryColor = dark ? "#F8FAFC" : "#161D2F";
   const accentColor = dark ? "#3B82F6" : "#1D56D8";
   const [animDelay, setAnimDelay] = useState<number>(() =>
@@ -73,6 +77,16 @@ export const JianlianBrandLockup: React.FC<JianlianBrandLockupProps> = ({
     <Link
       href="/"
       data-no-translate="true"
+      onClick={(event) => {
+        if (!pathname || pathname === "/") return;
+        startStorefrontPageExit(
+          event,
+          pathname,
+          "/",
+          () => router.push("/"),
+          () => router.prefetch("/")
+        );
+      }}
       className={cn(
         "inline-flex items-center justify-center gap-2.5 select-none rounded-xl px-2.5 py-1.5 transition-transform duration-200 hover:-translate-y-[1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         className

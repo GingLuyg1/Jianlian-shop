@@ -175,12 +175,12 @@ export default function AdminUsersPage() {
 
       <AdminListSurface className={cn(glass.liquidTableShell, "rounded-2xl")}>
         <AdminFilterBar
-          className="sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-5"
+          className="sm:grid-cols-2 lg:grid-cols-4 xl:flex xl:flex-nowrap xl:items-center"
           primary={<>
-            <label className="relative sm:col-span-2 lg:col-span-2 2xl:col-span-1">
+            <label className="relative sm:col-span-2 lg:col-span-2 xl:min-w-[170px] xl:flex-1">
               <span className="sr-only">搜索用户</span>
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜索用户邮箱或 ID" className={cn(adminListControlClass, "pl-9 pr-8")} />
+              <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜索用户邮箱或 ID" className={cn(adminListControlClass, "w-full pl-9 pr-8")} />
               {search ? (
                 <button
                   type="button"
@@ -192,21 +192,21 @@ export default function AdminUsersPage() {
                 </button>
               ) : null}
             </label>
-            <Select label="账户状态" value={status} onChange={setStatus}><option value="all">全部账户状态</option>{Object.entries(ACCOUNT_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select>
-            <Select label="角色" value={role} onChange={setRole}><option value="all">全部角色</option>{Object.entries(ROLE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select>
+            <Select label="账户状态" value={status} onChange={setStatus} className="xl:w-[118px] xl:shrink-0"><option value="all">全部账户状态</option>{Object.entries(ACCOUNT_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select>
+            <Select label="角色" value={role} onChange={setRole} className="xl:w-[96px] xl:shrink-0"><option value="all">全部角色</option>{Object.entries(ROLE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select>
           </>}
           advanced={<>
-            <Select label="风险状态" value={risk} onChange={setRisk}><option value="all">全部风险状态</option>{Object.entries(RISK_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select>
-            <label className="flex items-center gap-1.5 rounded-[var(--admin-v2-control-radius)] border border-[var(--admin-v2-border)] bg-white px-2.5 text-xs text-slate-500">
+            <Select label="风险状态" value={risk} onChange={setRisk} className="xl:w-[118px] xl:shrink-0"><option value="all">全部风险状态</option>{Object.entries(RISK_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select>
+            <label className="flex items-center gap-1 rounded-[var(--admin-v2-control-radius)] border border-[var(--admin-v2-border)] bg-white px-2 text-xs text-slate-500 xl:w-[138px] xl:shrink-0">
               <span className="shrink-0">起</span>
-              <input aria-label="注册开始日期" title="注册开始日期" type="date" value={registeredFrom} onChange={(event) => setRegisteredFrom(event.target.value)} className="h-10 min-w-0 flex-1 bg-transparent text-sm text-slate-800 focus:outline-none sm:h-8" />
+              <input aria-label="注册开始日期" title="注册开始日期" type="date" value={registeredFrom} onChange={(event) => setRegisteredFrom(event.target.value)} className="h-10 min-w-0 flex-1 bg-transparent text-xs text-slate-800 focus:outline-none sm:h-8" />
             </label>
-            <label className="flex items-center gap-1.5 rounded-[var(--admin-v2-control-radius)] border border-[var(--admin-v2-border)] bg-white px-2.5 text-xs text-slate-500">
+            <label className="flex items-center gap-1 rounded-[var(--admin-v2-control-radius)] border border-[var(--admin-v2-border)] bg-white px-2 text-xs text-slate-500 xl:w-[138px] xl:shrink-0">
               <span className="shrink-0">止</span>
-              <input aria-label="注册结束日期" title="注册结束日期" type="date" value={registeredTo} onChange={(event) => setRegisteredTo(event.target.value)} className="h-10 min-w-0 flex-1 bg-transparent text-sm text-slate-800 focus:outline-none sm:h-8" />
+              <input aria-label="注册结束日期" title="注册结束日期" type="date" value={registeredTo} onChange={(event) => setRegisteredTo(event.target.value)} className="h-10 min-w-0 flex-1 bg-transparent text-xs text-slate-800 focus:outline-none sm:h-8" />
             </label>
-            <Select label="排序" value={sort} onChange={setSort}><option value="newest">最新注册</option><option value="oldest">最早注册</option><option value="spend_desc">累计消费从高到低</option><option value="spend_asc">累计消费从低到高</option><option value="balance_desc">余额从高到低</option><option value="balance_asc">余额从低到高</option></Select>
-            <Button variant="outline" className="h-11 sm:h-9" onClick={resetFilters}>重置</Button>
+            <Select label="排序" value={sort} onChange={setSort} className="xl:w-[112px] xl:shrink-0"><option value="newest">最新注册</option><option value="oldest">最早注册</option><option value="spend_desc">累计消费从高到低</option><option value="spend_asc">累计消费从低到高</option><option value="balance_desc">余额从高到低</option><option value="balance_asc">余额从低到高</option></Select>
+            <Button variant="outline" className="h-11 whitespace-nowrap px-3 sm:h-9 xl:shrink-0" onClick={resetFilters}>重置</Button>
           </>}
         />
 
@@ -306,7 +306,7 @@ export default function AdminUsersPage() {
   );
 }
 
-function Select({ children, label, value, onChange }: { children: React.ReactNode; label: string; value: string; onChange: (value: string) => void }) { return <select aria-label={label} className={cn(adminListControlClass, "px-3")} value={value} onChange={(event) => onChange(event.target.value)}>{children}</select>; }
+function Select({ children, label, value, onChange, className }: { children: React.ReactNode; label: string; value: string; onChange: (value: string) => void; className?: string }) { return <select aria-label={label} className={cn(adminListControlClass, "px-2.5", className)} value={value} onChange={(event) => onChange(event.target.value)}>{children}</select>; }
 function Notice({ children }: { children: React.ReactNode }) { return <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{children}</div>; }
 function StatusBadge({ value, labels, kind }: { value: string; labels: Record<string, string>; kind: "account" | "risk" }) { const good = kind === "account" ? value === "active" : value === "normal"; const warn = kind === "account" ? value === "restricted" : value === "watch"; const tone: AdminStatusTone = good ? "success" : warn ? "warning" : "danger"; return <AdminStatusBadge tone={tone}>{labels[value] ?? adminUnknownStatusLabel(value)}</AdminStatusBadge>; }
 function money(value: unknown) { const parsed = Number(value); return `¥${Number.isFinite(parsed) ? parsed.toFixed(2) : "0.00"}`; }

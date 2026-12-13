@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isDevPublicMirrorEnabled, proxyDevPublicMirrorJson } from "@/lib/dev/public-storefront-mirror";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { checkRateLimit, getRequestSourceKey } from "@/lib/security/rate-limit";
 import { filterEffectivelyVisibleCategories } from "@/lib/catalog/effective-category-visibility.mjs";
@@ -13,6 +14,9 @@ type Product = { id: string; category_id: string | null };
 export async function GET(request: Request) {
   const limit = checkRateLimit("catalog_read", getRequestSourceKey(request));
   if (!limit.allowed) return limit.response!;
+  if (isDevPublicMirrorEnabled()) {
+    return proxyDevPublicMirrorJson("/api/catalog/product-counts");
+  }
   const headers = { "Cache-Control": "private, no-store" };
   try {
     const supabase = getSupabaseServerClient();

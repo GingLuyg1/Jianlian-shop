@@ -388,14 +388,14 @@ export function CheckoutPurchasePanel({
             onToggle={toggleAddon}
           />
 
-          <div id="checkout-submit-feedback" aria-live="polite" className="shrink-0">
+          <div id="checkout-submit-feedback" aria-live="polite" className="relative z-10 isolate shrink-0">
             {pendingBalanceOrder ? (
               <div className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] leading-4 text-amber-800">
                 原订单 {pendingBalanceOrder.orderNo} 已保留；余额充足后将继续处理该订单，不会创建第二个订单。
               </div>
             ) : null}
             {needsGuestTurnstile ? (
-              <div className="mt-1.5 rounded-xl border border-orange-100/90 bg-orange-50/40 px-2.5 py-2">
+              <div className="mt-1.5 overflow-hidden rounded-xl border border-orange-100/90 bg-orange-50/40 px-2.5 py-2">
                 <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-slate-600">
                   <span>游客安全校验（Cloudflare）</span>
                   {guestTurnstileToken ? (

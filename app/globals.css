@@ -536,7 +536,7 @@ html[data-mobile-preview="true"] .detail-scroll-fade,
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: none;
   }
 }
 
@@ -547,17 +547,32 @@ html[data-mobile-preview="true"] .detail-scroll-fade,
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: none;
+  }
+}
+
+@keyframes storefront-page-enter-from-home {
+  0% {
+    opacity: 0;
+    transform: translate3d(18px, 14px, 0) scale(0.986);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
   }
 }
 
 .storefront-page-enter,
 .storefront-page-enter-down {
-  animation: storefront-page-enter-down 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: storefront-page-enter-down 420ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .storefront-page-enter-up {
-  animation: storefront-page-enter-up 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: storefront-page-enter-up 420ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.storefront-page-enter-from-home {
+  animation: storefront-page-enter-from-home 480ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 [data-storefront-page-stage="true"] {
@@ -577,26 +592,34 @@ html[data-mobile-preview="true"] .detail-scroll-fade,
   pointer-events: none;
 }
 
-/* Homepage C2 · 细腻轻浮淡入 / 淡出 */
+/* 其他页面离开并回到首页的柔和缩淡退场 */
+[data-storefront-page-stage="true"][data-returning-home="true"] {
+  transition: opacity 180ms cubic-bezier(0.32, 0, 0.67, 0), transform 180ms cubic-bezier(0.32, 0, 0.67, 0);
+  opacity: 0;
+  transform: translate3d(-12px, 12px, 0) scale(0.988);
+  pointer-events: none;
+}
+
+/* Homepage C2 · 细腻轻浮淡入 / 淡出（结束帧释放 transform，避免劫持后代 position: fixed 包含块） */
 @keyframes storefront-home-enter {
   0% {
     opacity: 0;
-    transform: translate3d(0, 10px, 0) scale(0.994);
+    transform: translate3d(0, 18px, 0) scale(0.988);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: none;
   }
 }
 
 .storefront-home-enter {
-  animation: storefront-home-enter 400ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: storefront-home-enter 480ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 [data-storefront-page-stage="true"][data-home-exiting="true"] {
   transition: opacity 160ms cubic-bezier(0.32, 0, 0.67, 0), transform 160ms cubic-bezier(0.32, 0, 0.67, 0);
   opacity: 0;
-  transform: translate3d(0, -8px, 0) scale(0.996);
+  transform: translate3d(0, -12px, 0) scale(0.992);
   pointer-events: none;
 }
 
@@ -613,9 +636,10 @@ html[data-mobile-preview="true"] .detail-scroll-fade,
 
 @media (prefers-reduced-motion: reduce) {
   .catalog-wheel-item { transform: none !important; opacity: 1 !important; will-change: auto; }
-  .catalog-enter-item, .catalog-secondary-enter, .catalog-subitem-enter, .catalog-title-enter, .page-turn-enter, .auth-panel-enter, .auth-panel-leave, .catalog-exiting, .catalog-placeholder, .storefront-page-enter, .storefront-page-enter-down, .storefront-page-enter-up, .storefront-home-enter, .product-artwork-pop { animation: none !important; }
+  .catalog-enter-item, .catalog-secondary-enter, .catalog-subitem-enter, .catalog-title-enter, .page-turn-enter, .auth-panel-enter, .auth-panel-leave, .catalog-exiting, .catalog-placeholder, .storefront-page-enter, .storefront-page-enter-down, .storefront-page-enter-up, .storefront-page-enter-from-home, .storefront-home-enter, .product-artwork-pop { animation: none !important; }
   .catalog-placeholder-leaving, [data-storefront-page-stage="true"] { transition: none !important; }
   [data-storefront-page-stage="true"][data-page-exiting="true"],
+  [data-storefront-page-stage="true"][data-returning-home="true"],
   [data-storefront-page-stage="true"][data-home-exiting="true"] { opacity: 1 !important; transform: none !important; }
 }
 

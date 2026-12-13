@@ -92,6 +92,7 @@ function server({ products = [], categories, fail = false, limited = false } = {
     return builder;
   } };
   const require = id => id === "next/server" ? { NextResponse: { json: Response.json } } : id.endsWith("/supabase/server") ? { getSupabaseServerClient: () => supabase } :
+    id.endsWith("/dev/public-storefront-mirror") ? { isDevPublicMirrorEnabled: () => false, proxyLivePublicGet: async () => null } :
     id.endsWith("/security/rate-limit") ? { getRequestSourceKey: () => "isolated", checkRateLimit: () => limited ? { allowed: false, response: new Response(null, { status: 429 }) } : { allowed: true } } : visibility;
   new Function("require", "module", "exports", compile("../../app/api/catalog/product-counts/route.ts"))(require, module, module.exports);
   return { api: module.exports, reads };

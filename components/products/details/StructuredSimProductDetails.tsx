@@ -209,8 +209,8 @@ export default function StructuredSimProductDetails({
                 </span>
               </div>
 
-              <h2 className="text-2xl font-black tracking-tight text-white sm:text-3xl">
-                {product.name}
+              <h2 className="text-balance text-2xl font-black tracking-tight text-white sm:text-3xl">
+                {product.name.split(/\s*[|｜]\s*/)[0]?.trim() || product.name}
               </h2>
               {parsed.summary ? (
                 <p className="text-xs leading-relaxed text-slate-300 sm:text-sm">
@@ -358,8 +358,8 @@ export default function StructuredSimProductDetails({
             </div>
 
             <div className="space-y-2">
-              <h2 className="text-2xl font-black tracking-tight text-white sm:text-3xl">
-                {product.name}
+              <h2 className="text-balance text-2xl font-black tracking-tight text-white sm:text-3xl">
+                {product.name.split(/\s*[|｜]\s*/)[0]?.trim() || product.name}
               </h2>
               {parsed.summary ? (
                 <p className="max-w-3xl text-xs leading-relaxed text-sky-100/90 sm:text-sm">
@@ -490,8 +490,8 @@ export default function StructuredSimProductDetails({
             </div>
 
             <div className="space-y-2">
-              <h2 className="text-2xl font-black tracking-tight text-white sm:text-3xl">
-                {product.name}
+              <h2 className="text-balance text-2xl font-black tracking-tight text-white sm:text-3xl">
+                {product.name.split(/\s*[|｜]\s*/)[0]?.trim() || product.name}
               </h2>
               {parsed.summary ? (
                 <p className="max-w-3xl text-xs leading-relaxed text-indigo-100/90 sm:text-sm">
@@ -632,8 +632,8 @@ export default function StructuredSimProductDetails({
             </div>
 
             <div className="space-y-2">
-              <h2 className="text-2xl font-black tracking-tight text-white sm:text-3xl">
-                {product.name}
+              <h2 className="text-balance text-2xl font-black tracking-tight text-white sm:text-3xl">
+                {product.name.split(/\s*[|｜]\s*/)[0]?.trim() || product.name}
               </h2>
               {parsed.summary ? (
                 <p className="max-w-3xl text-xs leading-relaxed text-zinc-300 sm:text-sm">

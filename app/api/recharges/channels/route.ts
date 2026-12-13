@@ -12,6 +12,7 @@ import {
 } from "@/lib/payments/recharge-utils";
 import { getPaymentProviderCapabilities } from "@/lib/payments/providers";
 import { providerSupportsChannel } from "@/lib/payments/provider-contracts.mjs";
+import { isDevPublicMirrorEnabled, proxyDevPublicMirrorJson } from "@/lib/dev/public-storefront-mirror";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -27,6 +28,9 @@ export async function GET() {
     return NextResponse.json(channelCache.body);
   }
   if (!hasSupabaseServerConfig()) {
+    if (isDevPublicMirrorEnabled()) {
+      return proxyDevPublicMirrorJson("/api/recharges/channels");
+    }
     const publicError = getSafePublicPaymentChannelError(
       "service_unavailable",
     );

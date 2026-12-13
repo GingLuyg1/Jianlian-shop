@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { PaymentRemainingText, useExpiryFlag } from "@/components/payment/PaymentCountdown";
+import { FiatPaymentSafetyNoticeModal } from "@/components/payment/FiatPaymentSafetyNoticeModal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -108,6 +109,8 @@ export function LiuhaoyiRechargePaymentPanel({
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshingStatus, setRefreshingStatus] = useState(false);
+  const [safetyNoticeOpen, setSafetyNoticeOpen] = useState(false);
+  const [safetyNoticeAckNo, setSafetyNoticeAckNo] = useState("");
   const createStarted = useRef(false);
   const channel = recharge.channelCode === "wechat_pay" ? "wechat" : recharge.channelCode;
   const completed = Boolean(externalSucceeded) || String(recharge.status) === "succeeded";
@@ -123,6 +126,13 @@ export function LiuhaoyiRechargePaymentPanel({
     : session
       ? session.payableAmount.toFixed(2)
       : principalText;
+
+  const shouldShowSafetyNotice = Boolean(!completed && !expired && !providerPaid && !error);
+  useEffect(() => {
+    if (!shouldShowSafetyNotice || !recharge.rechargeNo) return;
+    if (safetyNoticeAckNo === recharge.rechargeNo) return;
+    setSafetyNoticeOpen(true);
+  }, [shouldShowSafetyNotice, recharge.rechargeNo, safetyNoticeAckNo]);
 
   useEffect(() => {
     if (completed || expired) {
@@ -506,6 +516,20 @@ export function LiuhaoyiRechargePaymentPanel({
           </div>
 
           <div className="space-y-3">
+            <div className="rounded-xl border border-rose-200/80 bg-rose-50/75 px-3 py-2 text-[11.5px] leading-5 text-rose-800">
+              <div className="flex items-start justify-between gap-2">
+                <span className="font-semibold">
+                  如有未到账或售后问题请直接联系本站客服，切勿点击账单「对订单有疑问」发起通道投诉。
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSafetyNoticeOpen(true)}
+                  className="shrink-0 font-bold text-rose-700 underline underline-offset-2 hover:text-rose-900"
+                >
+                  查看提示
+                </button>
+              </div>
+            </div>
             <div className="space-y-1 text-[11.5px] leading-5 text-slate-600">
               <div>• 渠道手续费不计入余额本金，实际付款金额以扫码页显示为准。</div>
               <div>• 如已扣款超过 1 分钟未到账，请凭充值单号联系在线客服。</div>
@@ -542,6 +566,16 @@ export function LiuhaoyiRechargePaymentPanel({
           </div>
         </div>
       </div>
+      <FiatPaymentSafetyNoticeModal
+        open={safetyNoticeOpen && shouldShowSafetyNotice}
+        onAcknowledge={() => {
+          setSafetyNoticeAckNo(recharge.rechargeNo);
+          setSafetyNoticeOpen(false);
+        }}
+        amountDisplay={`¥${estimatedCustomerTotal}`}
+        referenceNo={recharge.rechargeNo}
+        channelLabel={visual.label}
+      />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import {
@@ -53,6 +54,7 @@ import {
   LocalPaymentQr,
 } from "@/components/payment/PaymentQrWidgets";
 import { Bep20PaymentPanel } from "@/components/payment/Bep20PaymentPanel";
+import { FiatPaymentSafetyNoticeModal } from "@/components/payment/FiatPaymentSafetyNoticeModal";
 import { useOrderPayment } from "@/hooks/payment/useOrderPayment";
 
 function GuideTileIcon({ icon }: { icon: OrderSuccessGuideTile["icon"] }) {
@@ -230,6 +232,25 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
   const visibleChannels = channels.filter(
     (channel) => !preferredExternalChannel || (channel.code || channel.channel_code) === preferredExternalChannel
   );
+
+  // 法币支付页内嵌防投诉与售后保障温馨提示弹窗：每笔待支付法币订单首次自动弹出确认
+  const [safetyNoticeOpen, setSafetyNoticeOpen] = useState(false);
+  const [safetyNoticeAckKey, setSafetyNoticeAckKey] = useState<string>("");
+  const isPendingFiatCheckout = Boolean(
+    order &&
+      !isPaidSuccessView &&
+      !isChainOrder &&
+      canPay &&
+      normalizedPaymentStatus !== "paid" &&
+      !sessionPaymentBlocked
+  );
+  const currentNoticeKey = order?.order_no ? `${order.order_no}:${session?.sessionNo ?? "init"}` : "";
+
+  useEffect(() => {
+    if (!isPendingFiatCheckout || !currentNoticeKey) return;
+    if (safetyNoticeAckKey === currentNoticeKey) return;
+    setSafetyNoticeOpen(true);
+  }, [isPendingFiatCheckout, currentNoticeKey, safetyNoticeAckKey]);
 
   function renderGuideTile(tile: OrderSuccessGuideTile) {
     const baseClass =
@@ -1192,6 +1213,20 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
               </div>
 
               <div className="space-y-3">
+                <div className="rounded-xl border border-rose-200/80 bg-rose-50/75 px-3 py-2 text-[11.5px] leading-5 text-rose-800">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="font-semibold">
+                      如有未发货或售后问题请直接联系本站客服，切勿点击账单「对订单有疑问」发起通道投诉。
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSafetyNoticeOpen(true)}
+                      className="shrink-0 font-bold text-rose-700 underline underline-offset-2 hover:text-rose-900"
+                    >
+                      查看提示
+                    </button>
+                  </div>
+                </div>
                 <div className="text-[11.5px] leading-5 text-slate-600">
                   🔒 安全加密收银通道 · 付款成功后页面自动切换并展示交付内容。
                 </div>
@@ -1242,6 +1277,16 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
           </div>
         )}
       </StorefrontScrollFadePanel>
+      <FiatPaymentSafetyNoticeModal
+        open={safetyNoticeOpen && isPendingFiatCheckout}
+        onAcknowledge={() => {
+          setSafetyNoticeAckKey(currentNoticeKey);
+          setSafetyNoticeOpen(false);
+        }}
+        amountDisplay={order ? formatMoney(session?.payableAmount ?? order.total_amount, session?.currency ?? order.currency) : null}
+        referenceNo={order?.order_no ?? orderNo}
+        channelLabel={fiatVisual.label}
+      />
     </PublicLayout>
   );
 }

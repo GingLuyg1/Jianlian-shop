@@ -9,6 +9,7 @@ import {
 } from "@/lib/addons/value-added-service";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { isDevPublicMirrorEnabled, proxyDevPublicMirrorJson } from "@/lib/dev/public-storefront-mirror";
 import { checkRateLimit, getRequestSourceKey } from "@/lib/security/rate-limit";
 import {
   buildEffectiveCategoryVisibility,
@@ -80,6 +81,10 @@ export async function GET(
 
   if (!identifier || identifier.length > 160) {
     return jsonError(400, "INVALID_PRODUCT_IDENTIFIER", "Invalid product identifier", requestId);
+  }
+
+  if (isDevPublicMirrorEnabled()) {
+    return proxyDevPublicMirrorJson(`/api/catalog/products/${encodeURIComponent(identifier)}`);
   }
 
   try {

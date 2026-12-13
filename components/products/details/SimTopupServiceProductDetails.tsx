@@ -1464,8 +1464,8 @@ export default function SimTopupServiceProductDetails({
               </span>
             </div>
 
-            <h2 className="mt-4 text-2xl font-black tracking-tight text-white sm:text-3xl">
-              {product.name}
+            <h2 className="mt-4 text-balance text-2xl font-black tracking-tight text-white sm:text-3xl">
+              {product.name.split(/\s*[|｜]\s*/)[0]?.trim() || product.name}
             </h2>
             <p className="mt-2 text-sm font-semibold text-white/90 sm:text-base">
               {profile.tagline}

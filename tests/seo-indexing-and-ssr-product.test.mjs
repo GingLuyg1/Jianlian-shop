@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 const ROOT = process.cwd();
@@ -46,4 +46,25 @@ test("middleware.ts no longer sends stale Clear-Site-Data cache purge header to 
   const mw = readRepoFile("middleware.ts");
   assert.doesNotMatch(mw, /Clear-Site-Data/);
   assert.doesNotMatch(mw, /jl_cache_purge_20261126/);
+});
+
+test("SEO OG covers use v2 bilingual PNG assets and fall back from SVG images", () => {
+  const seo = readRepoFile("lib/seo.ts");
+  assert.match(seo, /DEFAULT_OG_IMAGE\s*=\s*"\/assets\/og-cover-v2\.png"/);
+  assert.match(seo, /DEFAULT_OG_IMAGE_EN\s*=\s*"\/assets\/og-cover-en-v2\.png"/);
+  assert.match(seo, /isSvgImageUrl/);
+
+  for (const rel of [
+    "public/assets/og-cover-v2.png",
+    "public/assets/og-cover-en-v2.png",
+    "public/assets/og-cover.png",
+  ]) {
+    const abs = path.join(ROOT, rel);
+    assert.equal(existsSync(abs), true, `${rel} should exist`);
+    const buf = readFileSync(abs);
+    // PNG magic header + IHDR 1200x630 dimensions
+    assert.equal(buf.subarray(0, 8).toString("hex"), "89504e470d0a1a0a", `${rel} must be a valid PNG`);
+    assert.equal(buf.readUInt32BE(16), 1200, `${rel} width must be 1200`);
+    assert.equal(buf.readUInt32BE(20), 630, `${rel} height must be 630`);
+  }
 });

@@ -1,0 +1,3382 @@
+"use client";
+
+import {
+  type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import Link from "next/link";
+import {
+  ArrowDown,
+  ArrowRight,
+  ArrowUpRight,
+  BookOpen,
+  Check,
+  CheckCircle2,
+  ClipboardList,
+  Code2,
+  Copy,
+  Gift,
+  Globe,
+  Headphones,
+  KeyRound,
+  Layers,
+  Radio,
+  Server,
+  Share2,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
+  Terminal,
+  Timer,
+  Wallet,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
+
+import {
+  HOME_HERO_FEATURE_IMAGE,
+  HOME_PARTNER_PROMO_SLOTS,
+  HOME_SHOWCASE_PROJECTS,
+  type HomeShowcaseProject,
+  type PartnerPromoSlot,
+} from "@/lib/home-showcase-projects";
+import { openPublicSupport } from "@/lib/support/open-public-support";
+import { cn } from "@/lib/utils";
+import FlagshipHeroVariants, { type HeroTemplateVariant } from "./FlagshipHeroVariants";
+import styles from "./FlagshipHomeExperience.module.css";
+
+export interface FlagshipCategoryItem {
+  primaryCategoryId?: string;
+  title: string;
+  desc: string;
+  href: string;
+  icon: LucideIcon;
+  badge?: string;
+  tags?: string[];
+}
+
+export interface FlagshipHotLinkItem {
+  key: string;
+  title: string;
+  desc: string;
+  tag: string;
+  href: string;
+}
+
+export interface FlagshipMobileSecondaryItem {
+  id: string;
+  name: string;
+  targetUrl: string;
+  image?: string | null;
+  code?: string | null;
+}
+
+interface FlagshipHomeExperienceProps {
+  isMobile: boolean;
+  categories: FlagshipCategoryItem[];
+  hotLinks: FlagshipHotLinkItem[];
+  mobileSecondaryItems: FlagshipMobileSecondaryItem[];
+  onNavigateClick: (event: ReactMouseEvent<HTMLAnchorElement>, href: string) => void;
+}
+
+interface LiveCatalogCountsState {
+  totalProducts: number;
+  totalCategories: number;
+  byPrimaryId: Record<string, number>;
+}
+
+interface LivingMarqueeProduct {
+  id: string;
+  name: string;
+  priceText: string;
+  href: string;
+}
+
+/** 首屏右侧精密交互控制台：4 款核心爆款实景切换 */
+const HERO_CONSOLE_SPOTLIGHTS = [
+  {
+    id: "apple-id",
+    tabLabel: "Apple ID",
+    name: "美区 / 多地区 Apple ID",
+    badge: "现货秒发",
+    price: "¥7.80",
+    sub: "无密保可改密 · 独立专属新号，覆盖美 / 日 / 港 / 台多区服",
+    delivery: "自动发卡",
+    eta: "< 5 秒",
+    icon: "/assets/apple-id-icon.jpg",
+    href: "/products/digital-accounts?category=apple-id",
+    recentOrder: "美区 Apple ID · 已自动交付",
+    recentTime: "2.4s",
+  },
+  {
+    id: "ai-member",
+    tabLabel: "AI 会员",
+    name: "ChatGPT Plus / Gemini Pro",
+    badge: "热门订阅",
+    price: "多档期",
+    sub: "独享成品号与官方直充可选，配套图文指引 2 分钟顺畅开启",
+    delivery: "即买即用",
+    eta: "全天候",
+    icon: "/assets/ai-chatgpt-icon.jpg",
+    href: "/products/ai-membership",
+    recentOrder: "ChatGPT Plus · 已完成开通",
+    recentTime: "3.1s",
+  },
+  {
+    id: "giffgaff",
+    tabLabel: "国际 SIM",
+    name: "Giffgaff 英国原生实体",
+    badge: "赠 £5 话费",
+    price: "¥68.00",
+    sub: "英国原生号段，中国大陆漫游免费收短信，长期低成本稳定保号",
+    delivery: "顺丰包邮",
+    eta: "当日发出",
+    icon: "/assets/giffgaff-icon.svg",
+    href: "/products/sim-cards?country=uk",
+    recentOrder: "Giffgaff 英国 · 已录入运单",
+    recentTime: "包邮",
+  },
+  {
+    id: "gift-card",
+    tabLabel: "礼品卡",
+    name: "Apple / Steam 官方礼品卡",
+    badge: "官方卡密",
+    price: "多面额",
+    sub: "直接充值外区 App Store、Steam、PSN 与 Nintendo 账户余额",
+    delivery: "自动发卡",
+    eta: "< 3 秒",
+    icon: "/assets/apple-gift-card-icon.jpg",
+    href: "/products/gift-cards",
+    recentOrder: "美区 Apple 礼品卡 · 已交付",
+    recentTime: "1.9s",
+  },
+] as const;
+
+interface SyncedConveyorProduct {
+  id: string;
+  code: string;
+  name: string;
+  highlight: string;
+  detail: string;
+  logo: string;
+  href: string;
+  tagHeading: string;
+  tags: readonly string[];
+  perks: readonly [
+    { title: string; sub: string },
+    { title: string; sub: string },
+    { title: string; sub: string },
+  ];
+}
+
+/** 国际 SIM 实体品牌列表（8 大真实海外运营商官方 Logo，无卡字、无芯片图标，步进滚入焦点同步下方详情） */
+const SIM_BRAND_SPECS: readonly SyncedConveyorProduct[] = [
+  {
+    id: "giffgaff",
+    code: "UK",
+    name: "Giffgaff 英国",
+    highlight: "激活赠 £5 话费",
+    detail: "英国原生号段 · 中国大陆漫游免费收短信 · 长期低成本保号",
+    logo: "/assets/giffgaff-icon.svg",
+    href: "/products/sim-cards?country=uk",
+    tagHeading: "适用验证：",
+    tags: ["Apple", "OpenAI", "Telegram", "WhatsApp", "海外银行"],
+    perks: [
+      { title: "免费收短信", sub: "大陆漫游直收" },
+      { title: "长期低成本", sub: "半年消费一次保号" },
+      { title: "顺丰包邮", sub: "附完整激活指引" },
+    ],
+  },
+  {
+    id: "ultra-mobile",
+    code: "US",
+    name: "Ultra Mobile 美国",
+    highlight: "PayGo 经典保号",
+    detail: "美国原生实体号码 · 支持 Wi-Fi Calling 与主流海外平台注册",
+    logo: "/assets/ultra-mobile-icon.svg",
+    href: "/products/sim-cards?country=us",
+    tagHeading: "适用验证：",
+    tags: ["美国 Apple", "PayPal", "OpenAI", "Amazon", "美股券商"],
+    perks: [
+      { title: "美国原生号", sub: "非虚拟 VoIP 号段" },
+      { title: "Wi-Fi 通话", sub: "境内稳定收发短信" },
+      { title: "月租低廉", sub: "PayGo 长期持有" },
+    ],
+  },
+  {
+    id: "one-nz",
+    code: "NZ",
+    name: "One NZ 新西兰",
+    highlight: "纯净原生号段",
+    detail: "新西兰本地原生实体号码 · 全球漫游免费接收验证码短信",
+    logo: "/assets/one-nz-card.png",
+    href: "/products/sim-cards?country=nz",
+    tagHeading: "适用验证：",
+    tags: ["Google", "Telegram", "Apple", "Instagram", "海外钱包"],
+    perks: [
+      { title: "纯净低风控", sub: "新西兰本地原生段" },
+      { title: "全球漫游", sub: "大陆直连免月租收码" },
+      { title: "顺丰包邮", sub: "插卡即用附教程" },
+    ],
+  },
+  {
+    id: "three-uk",
+    code: "UK / HK",
+    name: "Three 英国 / 香港",
+    highlight: "大流量漫游优选",
+    detail: "覆盖英国与香港原生运营商网络 · 支持长期收码与出境流量",
+    logo: "/assets/carriers/three.svg",
+    href: "/products/sim-cards",
+    tagHeading: "适用验证：",
+    tags: ["港区服务", "出境漫游", "Telegram", "海外电商", "社交账号"],
+    perks: [
+      { title: "多地漫游", sub: "英港主流原生网络" },
+      { title: "流量灵活", sub: "支持按需叠加套餐" },
+      { title: "现货直发", sub: "提供中文激活文档" },
+    ],
+  },
+  {
+    id: "lebara",
+    code: "EU / UK",
+    name: "Lebara 欧洲 / 英国",
+    highlight: "多国验证友好",
+    detail: "欧洲老牌虚拟运营商 · 实体号段稳定，适合多平台账号长期绑定",
+    logo: "/assets/carriers/lebara.svg",
+    href: "/products/sim-cards",
+    tagHeading: "适用验证：",
+    tags: ["欧洲区服", "Telegram", "WhatsApp", "电商平台", "跨境收款"],
+    perks: [
+      { title: "欧洲稳号", sub: "老牌实体运营商" },
+      { title: "漫游直收", sub: "验证码到达迅速" },
+      { title: "图文指引", sub: "售后专员随时协助" },
+    ],
+  },
+  {
+    id: "lycamobile",
+    code: "INTL",
+    name: "Lycamobile 国际",
+    highlight: "覆盖欧美多国",
+    detail: "全球多国实体原生号段 · 资费清晰透明、开卡激活便捷",
+    logo: "/assets/carriers/lycamobile.svg",
+    href: "/products/sim-cards",
+    tagHeading: "适用验证：",
+    tags: ["国际业务", "Apple", "Google", "海外社媒", "多国测试"],
+    perks: [
+      { title: "全球覆盖", sub: "欧美多国号段可选" },
+      { title: "便捷激活", sub: "快速完成开卡入网" },
+      { title: "透明资费", sub: "无隐形扣费陷阱" },
+    ],
+  },
+  {
+    id: "mint-mobile",
+    code: "US",
+    name: "Mint Mobile 美国",
+    highlight: "北美高速套餐",
+    detail: "美国 T-Mobile 底层网络 · 支持原生短信收发与高清语音",
+    logo: "/assets/carriers/mint-mobile.webp",
+    href: "/products/sim-cards?country=us",
+    tagHeading: "适用验证：",
+    tags: ["北美应用", "AI 订阅", "电商账号", "金融服务", "社媒认证"],
+    perks: [
+      { title: "T-Mobile 网络", sub: "美国本土高速信号" },
+      { title: "原生短信", sub: "高通过率稳定验证" },
+      { title: "多周期选", sub: "适配旅美与跨境" },
+    ],
+  },
+  {
+    id: "att-us",
+    code: "US",
+    name: "AT&T 美国原生",
+    highlight: "一线运营商号段",
+    detail: "北美一线原生运营商号段 · 广泛适配金融、电商与社媒风控校验",
+    logo: "/assets/carriers/att.svg",
+    href: "/products/sim-cards?country=us",
+    tagHeading: "适用验证：",
+    tags: ["美区银行", "PayPal", "TikTok US", "Apple ID", "Stripe"],
+    perks: [
+      { title: "一线大网", sub: "AT&T 顶级原生信誉" },
+      { title: "严格过检", sub: "金融级风控友好" },
+      { title: "全程护航", sub: "在线客服协助开卡" },
+    ],
+  },
+];
+
+const SIM_SCROLL_SPECS_TICKER = [
+  "Giffgaff 白卡包邮 · ¥68",
+  "Giffgaff 已激活余额 15 英镑",
+  "Ultra Mobile PayGo 经典保号",
+  "One NZ 纯净原生号段",
+  "Three / Lebara / Lycamobile",
+  "大陆漫游免费收短信",
+  "顺丰包邮 · 附激活指南",
+] as const;
+
+/** 数字 / 社媒账号同步传送带数据（基于图 3 模式统一架构） */
+const DIGITAL_CONVEYOR_SPECS: readonly SyncedConveyorProduct[] = [
+  {
+    id: "apple-id-multi",
+    code: "US / JP / HK",
+    name: "多地区 Apple ID",
+    highlight: "¥7.80 起 · 秒发",
+    detail: "覆盖美区 / 日区 / 港区 / 台区 / 韩区独立新号，支持自助改密与外区应用下载",
+    logo: "/assets/apple-id-icon.jpg",
+    href: "/products/digital-accounts?category=apple-id",
+    tagHeading: "可选区服：",
+    tags: ["美区 ¥7.80", "日区 ¥7.80", "港区 ¥7.80", "台区 ¥12.68", "韩区 19+"],
+    perks: [
+      { title: "独享归属", sub: "一人一号安全独立" },
+      { title: "支持改密", sub: "无密保或全套资料" },
+      { title: "自动发卡", sub: "付款数秒交付账密" },
+    ],
+  },
+  {
+    id: "gmail-account",
+    code: "GOOGLE",
+    name: "Gmail 海外邮箱",
+    highlight: "新号 / 多年老号",
+    detail: "Google 国际纯净邮箱账号，提供新号与高权重年份老号，广泛适配海外注册",
+    logo: "/assets/digital-gmail.svg",
+    href: "/products/digital-accounts?category=gmail",
+    tagHeading: "适用场景：",
+    tags: ["AI 注册", "Google Play", "YouTube", "跨境电商", "开发者工具"],
+    perks: [
+      { title: "年份齐全", sub: "新号至 10 年老号" },
+      { title: "独立纯净", sub: "带辅助邮箱可改密" },
+      { title: "即买即用", sub: "7×24h 自动发卡" },
+    ],
+  },
+  {
+    id: "outlook-account",
+    code: "MICROSOFT",
+    name: "Outlook 国际邮箱",
+    highlight: "高性价比现货",
+    detail: "微软官方国际邮箱账号，稳定可靠，适合多平台账号绑定与日常国际收发信",
+    logo: "/assets/digital-outlook.svg",
+    href: "/products/digital-accounts?category=outlook",
+    tagHeading: "适用场景：",
+    tags: ["Microsoft 365", "ChatGPT", "游戏注册", "社交验证", "批量办公"],
+    perks: [
+      { title: "稳定耐用", sub: "微软国际官方通道" },
+      { title: "即买即发", sub: "下单后自动展示" },
+      { title: "规格透明", sub: "清晰标注验证状态" },
+    ],
+  },
+  {
+    id: "steam-account",
+    code: "GAMING",
+    name: "Steam 多区账号",
+    highlight: "美 / 港 / 土 / 阿区",
+    detail: "覆盖热门低价区与国际区服 Steam 独立账号，配套改密与防红信安全使用指引",
+    logo: "/assets/digital-steam.png",
+    href: "/products/digital-accounts?category=steam",
+    tagHeading: "热门区服：",
+    tags: ["美区", "港区", "日区", "低价区", "可改初始邮箱"],
+    perks: [
+      { title: "多区可选", sub: "畅玩全球锁区游戏" },
+      { title: "自带初邮", sub: "归属清晰安全稳妥" },
+      { title: "快速交付", sub: "全自动极速出号" },
+    ],
+  },
+  {
+    id: "telegram-account",
+    code: "SOCIAL",
+    name: "Telegram 账号",
+    highlight: "多国注册成品",
+    detail: "纯净海外号码注册 Telegram 成品账号，支持直登与二级密码接管，附登录说明",
+    logo: "/assets/digital-telegram.svg",
+    href: "/products/digital-accounts?category=telegram",
+    tagHeading: "账号特点：",
+    tags: ["海外原生号", "可设二级密", "防封指引", "多端登录"],
+    perks: [
+      { title: "接管简便", sub: "附详细登录步骤" },
+      { title: "独立纯净", sub: "下单即刻专属交付" },
+      { title: "售后协助", sub: "人工客服随时答疑" },
+    ],
+  },
+  {
+    id: "discord-account",
+    code: "COMMUNITY",
+    name: "Discord 社区账号",
+    highlight: "邮箱/手机双验",
+    detail: "适配 Midjourney、AI 开发者社群与海外游戏社区，提供老号与全验证成品号",
+    logo: "/assets/digital-discord.png",
+    href: "/products/digital-accounts",
+    tagHeading: "适用场景：",
+    tags: ["Midjourney", "AI 社群", "Web3 社区", "游戏语音频道"],
+    perks: [
+      { title: "高通过率", sub: "邮箱/手机已核验" },
+      { title: "年份老号", sub: "稳定抗风控可选" },
+      { title: "自动发卡", sub: "付款秒见完整资料" },
+    ],
+  },
+  {
+    id: "x-twitter-account",
+    code: "MEDIA",
+    name: "X / Twitter 账号",
+    highlight: "多档年份老号",
+    detail: "海外社媒信息获取与品牌运营必备，提供新号与高活跃年份老号，支持绑定修改",
+    logo: "/assets/digital-x.svg",
+    href: "/products/digital-accounts",
+    tagHeading: "可选规格：",
+    tags: ["新号成品", "多年老号", "带 2FA 密钥", "品牌运营"],
+    perks: [
+      { title: "资料完整", sub: "含登录与验证信息" },
+      { title: "规格明晰", sub: "年份库存实时可见" },
+      { title: "安全交付", sub: "站内查单随时找回" },
+    ],
+  },
+  {
+    id: "github-account",
+    code: "DEV",
+    name: "GitHub / 社媒综合",
+    highlight: "50+ 细分专区",
+    detail: "同步涵盖 GitHub、Instagram、TikTok、YouTube 与 Facebook 等 50+ 细分数字账号",
+    logo: "/assets/digital-github.png",
+    href: "/products/digital-accounts",
+    tagHeading: "更多专区：",
+    tags: ["GitHub", "Instagram", "TikTok", "YouTube", "Facebook"],
+    perks: [
+      { title: "品类齐全", sub: "50+ 热门平台覆盖" },
+      { title: "实时库存", sub: "有货即拍自动发货" },
+      { title: "一站管理", sub: "统一订单中心查询" },
+    ],
+  },
+];
+
+const DIGITAL_SCROLL_TICKER = [
+  "美区 Apple ID · ¥7.80",
+  "日区 / 港区 Apple ID · ¥7.80",
+  "Gmail 多年权重老号现货",
+  "Steam / Telegram / Discord",
+  "50+ 海外账号细分专区",
+  "7×24h 自动发卡秒交付",
+] as const;
+
+/** AI 会员充值同步传送带数据（基于图 3 模式统一架构） */
+const AI_CONVEYOR_SPECS: readonly SyncedConveyorProduct[] = [
+  {
+    id: "chatgpt-plus",
+    code: "OPENAI",
+    name: "ChatGPT Plus / Pro",
+    highlight: "独享成品 · 官方直充",
+    detail: "完整解锁 GPT-4o / o3 推理、多模态识图与深度研究配额，成品号与代充任选",
+    logo: "/assets/ai-chatgpt-icon.jpg",
+    href: "/products/ai-membership",
+    tagHeading: "支持能力：",
+    tags: ["GPT-4o", "o3 深度推理", "Deep Research", "Sora / 图像", "独享账号"],
+    perks: [
+      { title: "无需海外卡", sub: "支付宝/微信/USDT" },
+      { title: "独享稳健", sub: "独立会话隐私无忧" },
+      { title: "极速开通", sub: "成品秒发/专员代充" },
+    ],
+  },
+  {
+    id: "gemini-pro",
+    code: "GOOGLE AI",
+    name: "Gemini 2.5 Pro",
+    highlight: "Google AI 进阶权益",
+    detail: "畅享 Gemini 2.5 Pro 超长上下文、编程辅助与 Google Workspace 生态联动",
+    logo: "/assets/ai-gemini-icon.jpg",
+    href: "/products/ai-membership",
+    tagHeading: "支持能力：",
+    tags: ["Gemini 2.5 Pro", "百万上下文", "Deep Research", "Google 生态"],
+    perks: [
+      { title: "2 分钟上手", sub: "配套图文登录指引" },
+      { title: "长文利器", sub: "超长代码与文档分析" },
+      { title: "售后护航", sub: "遇问题人工即时协助" },
+    ],
+  },
+  {
+    id: "claude-pro",
+    code: "ANTHROPIC",
+    name: "Claude Pro 订阅",
+    highlight: "开发者编码首选",
+    detail: "解锁 Claude 3.7 Sonnet 高频额度与扩展思考模式，代码工程与深度写作天花板",
+    logo: "/assets/ai-claude-icon.jpg",
+    href: "/products/ai-membership",
+    tagHeading: "支持能力：",
+    tags: ["Claude 3.7", "代码工程", "Artifacts 预览", "长篇深度写作"],
+    perks: [
+      { title: "编码神器", sub: "深受全栈开发者青睐" },
+      { title: "多档期选", sub: "按需灵活选购订阅" },
+      { title: "规范指引", sub: "附网络与登录建议" },
+    ],
+  },
+  {
+    id: "grok-ai",
+    code: "XAI",
+    name: "Grok 3 会员服务",
+    highlight: "实时全网检索推理",
+    detail: "直连 xAI 前沿大模型与实时资讯流，支持深度搜索与多模态内容创作",
+    logo: "/assets/ai-grok-icon.jpg",
+    href: "/products/ai-membership",
+    tagHeading: "支持能力：",
+    tags: ["Grok 3", "DeepSearch", "实时资讯", "图像生成"],
+    perks: [
+      { title: "前沿模型", sub: "实时信息敏锐度极高" },
+      { title: "支付便捷", sub: "国内常用渠道直付" },
+      { title: "现货充足", sub: "下单自动交付查单" },
+    ],
+  },
+  {
+    id: "muse-ai-tools",
+    code: "CREATIVE",
+    name: "Muse / AI 效率套件",
+    highlight: "创作工具与邀请码",
+    detail: "持续上新热门海外 AI 效率工具、创意生成平台邀请助力与会员权益",
+    logo: "/assets/ai-muse-icon.png",
+    href: "/products/ai-membership",
+    tagHeading: "热门应用：",
+    tags: ["Muse 助力", "AI 绘图", "效率工具", "持续上新"],
+    perks: [
+      { title: "紧跟新品", sub: "热门 AI 工具同步上新" },
+      { title: "门槛极低", sub: "无需复杂海外绑卡" },
+      { title: "自动交付", sub: "付款完成即刻可用" },
+    ],
+  },
+];
+
+const AI_SCROLL_TICKER = [
+  "ChatGPT Plus 成品号现货",
+  "Gemini 2.5 Pro 会员开通",
+  "Claude 3.7 开发者订阅",
+  "Grok 3 前沿推理体验",
+  "无需海外银行卡 · 附图文指引",
+] as const;
+
+/** 礼品卡 / 充值卡同步传送带数据（基于图 3 模式统一架构） */
+const GIFT_CONVEYOR_SPECS: readonly SyncedConveyorProduct[] = [
+  {
+    id: "apple-gift",
+    code: "US / JP",
+    name: "Apple 官方礼品卡",
+    highlight: "多面额 · 付款秒发",
+    detail: "直接充值美区 / 日区 App Store 账户余额，安全订阅海外软件、AI 与游戏内购",
+    logo: "/assets/apple-gift-card-icon.jpg",
+    href: "/products/gift-cards",
+    tagHeading: "适用消费：",
+    tags: ["美区 App Store", "日区 App Store", "付费应用", "iCloud / AI 订阅"],
+    perks: [
+      { title: "官方正卡", sub: "直接兑换至官方余额" },
+      { title: "耗时 < 3 秒", sub: "支付完成自动显密" },
+      { title: "多面额选", sub: "按需购买不浪费" },
+    ],
+  },
+  {
+    id: "steam-gift",
+    code: "GLOBAL",
+    name: "Steam 钱包储值卡",
+    highlight: "多区服 · 即兑即玩",
+    detail: "支持美区、港区、全球多区服 Steam 钱包充值，购买 3A 大作与创意工坊饰品",
+    logo: "/assets/digital-steam.png",
+    href: "/products/gift-cards",
+    tagHeading: "适用区服：",
+    tags: ["美区 USD", "港区 HKD", "全球通用", "大作特卖直充"],
+    perks: [
+      { title: "官方卡密", sub: "兑换即刻到账钱包" },
+      { title: "自动发卡", sub: "全天候无需等待人工" },
+      { title: "订单可溯", sub: "凭单号随时找回卡密" },
+    ],
+  },
+  {
+    id: "psn-gift",
+    code: "HK / US / JP",
+    name: "PlayStation 储值卡",
+    highlight: "PS5 主机商店直充",
+    detail: "覆盖港服、美服、日服 PSN 钱包储值与 PS Plus 会员续费，面额清晰透明",
+    logo: "/assets/giftcard-playstation.svg",
+    href: "/products/gift-cards",
+    tagHeading: "支持用途：",
+    tags: ["PS5 / PS4", "PS Plus 会员", "港服点卡", "数字版游戏"],
+    perks: [
+      { title: "主机必备", sub: "港美日三服现货齐" },
+      { title: "附兑换步", sub: "手机/主机均可速兑" },
+      { title: "秒级交付", sub: "下单即刻查看卡密" },
+    ],
+  },
+  {
+    id: "nintendo-gift",
+    code: "JP / HK / US",
+    name: "Nintendo eShop",
+    highlight: "Switch 官方点卡",
+    detail: "任天堂 Switch 官方数字游戏商店充值卡与任亏券余额储值，安全稳妥无风控",
+    logo: "/assets/giftcard-nintendo.svg",
+    href: "/products/gift-cards",
+    tagHeading: "支持用途：",
+    tags: ["Switch eShop", "日服点卡", "港服点卡", "NSO 会员"],
+    perks: [
+      { title: "官方正卡", sub: "正规官方储值卡密" },
+      { title: "自动发货", sub: "深夜下单同样秒发" },
+      { title: "售后在线", sub: "兑换疑问随时解答" },
+    ],
+  },
+  {
+    id: "google-play-gift",
+    code: "US / JP",
+    name: "Google Play 礼品卡",
+    highlight: "海外安卓余额直充",
+    detail: "充值美区 / 日区 Google Play 官方账户余额，订阅海外安卓应用与手游内购",
+    logo: "/assets/giftcard-google-play-v2.png",
+    href: "/products/gift-cards",
+    tagHeading: "适用消费：",
+    tags: ["Google Play", "海外手游", "YouTube", "Google One"],
+    perks: [
+      { title: "多档面额", sub: "小额大额按需选购" },
+      { title: "即时交付", sub: "付款成功自动展示" },
+      { title: "清晰指引", sub: "附区服兑换注意事项" },
+    ],
+  },
+  {
+    id: "xbox-gift",
+    code: "XBOX / PC",
+    name: "Xbox / Game Pass",
+    highlight: "主机与 PC 畅玩",
+    detail: "适用于 Xbox 主机商店储值与 XGP 会员订阅续费，畅玩数百款正版游戏大作",
+    logo: "/assets/giftcard-xbox.svg",
+    href: "/products/gift-cards",
+    tagHeading: "支持平台：",
+    tags: ["Xbox Series", "PC Game Pass", "微软商店", "数字游戏"],
+    perks: [
+      { title: "双端通用", sub: "主机与 PC 皆可使用" },
+      { title: "付款秒发", sub: "系统自动出卡零等待" },
+      { title: "透明标价", sub: "无额外隐性手续费" },
+    ],
+  },
+  {
+    id: "netflix-gift",
+    code: "STREAMING",
+    name: "Netflix 影音礼品卡",
+    highlight: "4K 剧集安全续费",
+    detail: "通过官方礼品卡安全续费 Netflix 账户余额，无需绑定海外信用卡轻松追剧",
+    logo: "/assets/giftcard-netflix-v2.png",
+    href: "/products/gift-cards",
+    tagHeading: "适用场景：",
+    tags: ["4K HDR 影音", "老号续费", "免绑海外卡", "多区可选"],
+    perks: [
+      { title: "免绑外卡", sub: "输入卡密即刻抵扣" },
+      { title: "稳定续费", sub: "告别支付风控烦恼" },
+      { title: "7×24h 发货", sub: "随时买随时续看" },
+    ],
+  },
+  {
+    id: "amazon-gift",
+    code: "US / JP",
+    name: "Amazon 官方礼品卡",
+    highlight: "海淘购物与数字消费",
+    detail: "适用于美亚、日亚购物结算与 Kindle / Prime 会员消费，即时发货可溯源",
+    logo: "/assets/giftcard-amazon.svg",
+    href: "/products/gift-cards",
+    tagHeading: "支持站点：",
+    tags: ["美国亚马逊", "日本亚马逊", "Kindle 书城", "Prime 会员"],
+    perks: [
+      { title: "海淘直充", sub: "账户余额长期有效" },
+      { title: "自动交付", sub: "完成支付数秒显密" },
+      { title: "人工护航", sub: "在线客服全程支持" },
+    ],
+  },
+];
+
+const GIFT_SCROLL_TICKER = [
+  "美区 / 日区 Apple 官方礼品卡",
+  "Steam 全球钱包储值卡秒发",
+  "PSN / Switch / Xbox 主机点卡",
+  "Google Play / Netflix / Amazon",
+  "完成支付 2.4 秒自动展示卡密",
+] as const;
+
+const API_SMS_ENDPOINTS = [
+  {
+    id: "order",
+    label: "申请号码",
+    method: "POST",
+    path: "/v1/sms/order",
+    request: '{ "country": "uk", "service": "apple", "auto_release": true }',
+    response: '{ "code": 200, "order_id": "SMS9184", "phone": "+4474••••821" }',
+  },
+  {
+    id: "poll",
+    label: "获取验证码",
+    method: "GET",
+    path: "/v1/sms/code?order_id=SMS9184",
+    request: "Authorization: Bearer jl_live_••••••••••••",
+    response: '{ "status": "received", "sms_code": "682914", "latency_ms": 3120 }',
+  },
+  {
+    id: "release",
+    label: "释放号码",
+    method: "POST",
+    path: "/v1/sms/release",
+    request: '{ "order_id": "SMS9184", "reason": "done" }',
+    response: '{ "status": "released", "refunded": false }',
+  },
+  {
+    id: "balance",
+    label: "查询余额",
+    method: "GET",
+    path: "/v1/account/balance",
+    request: "Authorization: Bearer jl_live_••••••••••••",
+    response: '{ "currency": "CNY", "available": "1280.00", "status": "active" }',
+  },
+] as const;
+
+const API_CAPABILITY_REEL = [
+  { title: "高并发接入", desc: "支持多业务批量自动化取码" },
+  { title: "未收不扣费", desc: "超时自动释放余额原路退回" },
+  { title: "180+ 国家池", desc: "多国高质量号段实时动态调度" },
+  { title: "标准 REST JSON", desc: "任意语言 5 分钟快速完成集成" },
+  { title: "Webhook 推送", desc: "免轮询即时回调短信内容" },
+  { title: "7×24h 稳定在线", desc: "多线路冗余保障全天候可用" },
+] as const;
+
+const MARQUEE_FALLBACK_PRODUCTS: LivingMarqueeProduct[] = [
+  { id: "fb-1", name: "美区 Apple ID", priceText: "¥7.80", href: "/products/digital-accounts?category=apple-id" },
+  { id: "fb-2", name: "日本 Apple ID", priceText: "¥7.80", href: "/products/digital-accounts?category=apple-id" },
+  { id: "fb-3", name: "ChatGPT Plus", priceText: "AI 会员", href: "/products/ai-membership" },
+  { id: "fb-4", name: "Giffgaff 英国", priceText: "赠 £5 话费", href: "/products/sim-cards?country=uk" },
+  { id: "fb-5", name: "Apple 官方礼品卡", priceText: "多面额可选", href: "/products/gift-cards" },
+  { id: "fb-6", name: "香港 Apple ID", priceText: "¥7.80", href: "/products/digital-accounts?category=apple-id" },
+  { id: "fb-7", name: "Gemini Pro 会员", priceText: "Google AI", href: "/products/ai-membership" },
+  { id: "fb-8", name: "Ultra Mobile 美国", priceText: "原生实体", href: "/products/sim-cards?country=us" },
+];
+
+const ATELIER_BRAND_STREAM = [
+  "APPLE ID",
+  "CHATGPT",
+  "GEMINI",
+  "CLAUDE",
+  "GIFFGAFF 英国",
+  "ULTRA MOBILE",
+  "ONE NZ",
+  "STEAM 礼品卡",
+  "PLAYSTATION",
+  "NINTENDO",
+  "全球云端接码",
+  "支付宝 · 微信 · USDT",
+] as const;
+
+const SERVICE_STANDARD_ITEMS = [
+  {
+    index: "01",
+    title: "规格透明",
+    desc: "国家地区、账号类型与实时库存清晰标注，下单前一目了然。",
+    icon: ShieldCheck,
+  },
+  {
+    index: "02",
+    title: "付款秒发",
+    desc: "7×24 小时自动发卡系统，完成支付数秒即可查看账密与卡密。",
+    icon: Timer,
+  },
+  {
+    index: "03",
+    title: "售后在线",
+    desc: "配套站内图文使用指南与在线人工客服，遇到问题随时协助处理。",
+    icon: CheckCircle2,
+  },
+] as const;
+
+/** 完整 6 分类（100% 对齐侧边栏图 2 · 彻底去除页面序列号） */
+const STICKY_CHAPTERS = [
+  {
+    id: "sticky-chapter-sim",
+    shortLabel: "国际 SIM 卡",
+    tabLabel: "国际 SIM 卡",
+    icon: Smartphone,
+    categoryHref: "/products/sim-cards",
+    title: "海外原生实体号码，长期稳定保号。",
+    desc: "涵盖 Giffgaff 英国、Ultra Mobile 美国与 One NZ 新西兰等海外原生实体号码，中国大陆漫游免费收短信，轻松应对海外长期验证。",
+    primaryLabel: "选购国际 SIM 卡",
+    primaryHref: "/products/sim-cards",
+    secondaryLabel: "查看保号指南",
+    secondaryHref: "/tutorials",
+  },
+  {
+    id: "sticky-chapter-accounts",
+    shortLabel: "数字 / 社媒账号",
+    tabLabel: "数字账号",
+    icon: KeyRound,
+    categoryHref: "/products/digital-accounts",
+    title: "多地区数字与社媒账号，纯净独立可用。",
+    desc: "覆盖美区 / 日区 / 港区 / 台区 / 韩区 Apple ID，以及 Gmail、Outlook、Steam、Telegram 等 50+ 细分常用海外账号。",
+    primaryLabel: "进入数字账号专区",
+    primaryHref: "/products/digital-accounts",
+    secondaryLabel: "直达 Apple ID",
+    secondaryHref: "/products/digital-accounts?category=apple-id",
+  },
+  {
+    id: "sticky-chapter-ai",
+    shortLabel: "AI 会员充值",
+    tabLabel: "AI 会员",
+    icon: Sparkles,
+    categoryHref: "/products/ai-membership",
+    title: "前沿 AI 会员充值，付款即刻开启。",
+    desc: "聚合 ChatGPT Plus / Pro、Gemini Pro、Claude 与 Grok 主流海外 AI 服务，无需海外银行卡，配套图文教程 2 分钟顺畅上手。",
+    primaryLabel: "进入 AI 会员专区",
+    primaryHref: "/products/ai-membership",
+    secondaryLabel: "查看使用指南",
+    secondaryHref: "/tutorials",
+  },
+  {
+    id: "sticky-chapter-gifts",
+    shortLabel: "礼品卡 / 充值卡",
+    tabLabel: "礼品卡",
+    icon: Gift,
+    categoryHref: "/products/gift-cards",
+    title: "全球官方礼品卡，多面额秒发即兑。",
+    desc: "美区 / 日区 Apple 官方礼品卡、Steam 全球钱包、PlayStation 与 Nintendo eShop 储值卡，完成支付数秒内自动交付卡密。",
+    primaryLabel: "进入礼品卡专区",
+    primaryHref: "/products/gift-cards",
+    secondaryLabel: "订单查询中心",
+    secondaryHref: "/account/orders",
+  },
+  {
+    id: "sticky-chapter-api-sms",
+    shortLabel: "API 接码",
+    tabLabel: "API 接码",
+    icon: Zap,
+    categoryHref: "/api-otp",
+    title: "标准 REST API 接码，自动化批量接入。",
+    desc: "为开发团队与业务系统提供高并发短信验证码开放接口，支持按需拉号、自动回调与余额查询，未收到验证码不扣费。",
+    primaryLabel: "进入 API 接码",
+    primaryHref: "/api-otp",
+    secondaryLabel: "查看接口文档",
+    secondaryHref: "/api-docs",
+  },
+  {
+    id: "sticky-chapter-global-sms",
+    shortLabel: "全球接码",
+    tabLabel: "全球接码",
+    icon: Radio,
+    categoryHref: "/temp-phone",
+    title: "180+ 国家云端接码，网页即开即收。",
+    desc: "无需实体 SIM 卡与额外设备，网页端一键获取英国、美国、新加坡等 180+ 国家临时号码，验证码平均 3–5 秒实时到达。",
+    primaryLabel: "打开全球接码",
+    primaryHref: "/temp-phone",
+    secondaryLabel: "API 接码文档",
+    secondaryHref: "/api-docs",
+  },
+] as const;
+
+const LIVE_SMS_DEMOS = [
+  {
+    regionTag: "英国 +44",
+    phone: "+44 74•• •••821",
+    latency: "3.2s 已送达",
+    code: "682 914",
+    service: "Apple 验证码",
+    standbyTag: "美国 +1",
+    standbyPhone: "+1 (415) •••-0932",
+  },
+  {
+    regionTag: "美国 +1",
+    phone: "+1 (415) •••-0932",
+    latency: "2.8s 已送达",
+    code: "419 805",
+    service: "OpenAI 验证码",
+    standbyTag: "新加坡 +65",
+    standbyPhone: "+65 89•• ••47",
+  },
+  {
+    regionTag: "新加坡 +65",
+    phone: "+65 89•• ••47",
+    latency: "3.5s 已送达",
+    code: "937 261",
+    service: "Google 验证码",
+    standbyTag: "香港 +852",
+    standbyPhone: "+852 63•• ••19",
+  },
+  {
+    regionTag: "香港 +852",
+    phone: "+852 63•• ••19",
+    latency: "2.9s 已送达",
+    code: "504 718",
+    service: "Telegram 验证码",
+    standbyTag: "日本 +81",
+    standbyPhone: "+81 90 •••• 3042",
+  },
+  {
+    regionTag: "日本 +81",
+    phone: "+81 90 •••• 3042",
+    latency: "3.8s 已送达",
+    code: "728 450",
+    service: "Apple 验证码",
+    standbyTag: "韩国 +82",
+    standbyPhone: "+82 10 •••• 8810",
+  },
+  {
+    regionTag: "韩国 +82",
+    phone: "+82 10 •••• 8810",
+    latency: "3.4s 已送达",
+    code: "316 902",
+    service: "X / Twitter 验证码",
+    standbyTag: "德国 +49",
+    standbyPhone: "+49 176 •••• 4521",
+  },
+  {
+    regionTag: "德国 +49",
+    phone: "+49 176 •••• 4521",
+    latency: "4.1s 已送达",
+    code: "884 129",
+    service: "OpenAI 验证码",
+    standbyTag: "加拿大 +1",
+    standbyPhone: "+1 (647) •••-2910",
+  },
+  {
+    regionTag: "加拿大 +1",
+    phone: "+1 (647) •••-2910",
+    latency: "3.1s 已送达",
+    code: "249 630",
+    service: "Google 验证码",
+    standbyTag: "英国 +44",
+    standbyPhone: "+44 74•• •••821",
+  },
+] as const;
+
+const LIVE_API_DEMOS = [
+  {
+    method: "POST /v1/sms/order",
+    payload: '{ "region": "uk", "auto": true }',
+    response: "→ 200 OK · #SMS9184",
+  },
+  {
+    method: "GET /v1/sms/code?id=SMS9184",
+    payload: '{ "wait": 5000, "format": "json" }',
+    response: "→ 200 OK · 682914 (3.2s)",
+  },
+  {
+    method: "GET /v1/account/balance",
+    payload: '{ "currency": "CNY" }',
+    response: "→ 200 OK · ready: true",
+  },
+] as const;
+
+/** 最后一页右侧放大版无框三行错向连续滚动品牌墙：第一行左→右、第二行右→左、第三行左→右 */
+const CLOSING_BRAND_ROW_1 = [
+  { name: "Apple ID", sub: "美 / 日 / 港 / 台多区", src: "/assets/apple-id-icon.jpg", href: "/products/digital-accounts?category=apple-id" },
+  { name: "ChatGPT", sub: "Plus / Pro 订阅", src: "/assets/ai-chatgpt-icon.jpg", href: "/products/ai-membership" },
+  { name: "Gemini", sub: "Google AI 进阶", src: "/assets/ai-gemini-icon.jpg", href: "/products/ai-membership" },
+  { name: "Claude", sub: "开发者工程首选", src: "/assets/ai-claude-icon.jpg", href: "/products/ai-membership" },
+  { name: "Grok", sub: "xAI 实时推理", src: "/assets/ai-grok-icon.jpg", href: "/products/ai-membership" },
+  { name: "Gmail", sub: "纯净新号 / 老号", src: "/assets/digital-gmail.svg", href: "/products/digital-accounts?category=gmail" },
+  { name: "Outlook", sub: "微软国际邮箱", src: "/assets/digital-outlook.svg", href: "/products/digital-accounts?category=outlook" },
+  { name: "GitHub", sub: "开发者专属号", src: "/assets/digital-github.png", href: "/products/digital-accounts" },
+] as const;
+
+const CLOSING_BRAND_ROW_2 = [
+  { name: "Giffgaff", sub: "英国原生 · 赠 £5", src: "/assets/giffgaff-icon.svg", href: "/products/sim-cards?country=uk" },
+  { name: "Ultra Mobile", sub: "美国 PayGo 保号", src: "/assets/ultra-mobile-icon.svg", href: "/products/sim-cards?country=us" },
+  { name: "One NZ", sub: "新西兰纯净号段", src: "/assets/one-nz-card.png", href: "/products/sim-cards?country=nz" },
+  { name: "Three", sub: "英港原生大流量", src: "/assets/carriers/three.svg", href: "/products/sim-cards" },
+  { name: "Lebara", sub: "欧洲稳定实体号", src: "/assets/carriers/lebara.svg", href: "/products/sim-cards" },
+  { name: "Telegram", sub: "海外社群成品", src: "/assets/digital-telegram.svg", href: "/products/digital-accounts?category=telegram" },
+  { name: "Discord", sub: "老号 / 社区号", src: "/assets/digital-discord.png", href: "/products/digital-accounts" },
+  { name: "X / Twitter", sub: "社媒运营多档", src: "/assets/digital-x.svg", href: "/products/digital-accounts" },
+] as const;
+
+const CLOSING_BRAND_ROW_3 = [
+  { name: "Apple 礼品卡", sub: "美 / 日区官方直充", src: "/assets/apple-gift-card-icon.jpg", href: "/products/gift-cards" },
+  { name: "Steam", sub: "全球钱包秒发", src: "/assets/digital-steam.png", href: "/products/gift-cards" },
+  { name: "PlayStation", sub: "港 / 美 / 日服点卡", src: "/assets/giftcard-playstation.svg", href: "/products/gift-cards" },
+  { name: "Nintendo", sub: "Switch eShop 点卡", src: "/assets/giftcard-nintendo.svg", href: "/products/gift-cards" },
+  { name: "Google Play", sub: "安卓外区储值", src: "/assets/giftcard-google-play-v2.png", href: "/products/gift-cards" },
+  { name: "Xbox", sub: "Game Pass 储值", src: "/assets/giftcard-xbox.svg", href: "/products/gift-cards" },
+  { name: "Netflix", sub: "4K 流媒体续费", src: "/assets/giftcard-netflix-v2.png", href: "/products/gift-cards" },
+  { name: "Amazon", sub: "美亚 / 日亚官卡", src: "/assets/giftcard-amazon.svg", href: "/products/gift-cards" },
+] as const;
+
+/**
+ * 图 3 连续丝滑从右向左滚动 + 像素级完整露卡同步联动展台（用于国际 SIM 卡 / 数字账号 / AI 会员 / 礼品卡四大分类）：
+ * 顶部商品卡匀速持续从右向左滚动：品牌 Logo 先从右边界露头，待整张卡片完整展露进视口的那一帧，
+ * 下方商品详情面板立刻以细腻物理动画同步切换为该商品，无缝无限循环。
+ */
+function SyncedProductConveyorStage({
+  testIdPrefix,
+  items,
+  tickerItems,
+  allHref,
+  allLabel,
+  isSceneActive,
+  onNavigateClick,
+}: {
+  testIdPrefix: string;
+  items: readonly SyncedConveyorProduct[];
+  tickerItems: readonly string[];
+  allHref: string;
+  allLabel: string;
+  isSceneActive: boolean;
+  onNavigateClick: (event: ReactMouseEvent<HTMLAnchorElement>, href: string) => void;
+}) {
+  const CARD_W = 186;
+  const CARD_GAP = 12;
+  const STEP_PX = CARD_W + CARD_GAP;
+  const SPEED_PX_PER_SEC = 58; // 约每 3.4 秒有一张新卡片从右侧完整露入视口并驱动下方详情同步切换
+  const loopWidth = items.length * STEP_PX;
+
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const viewportWidthRef = useRef<number>(580);
+  const offsetRef = useRef<number>(0);
+  const initializedRef = useRef<boolean>(false);
+  const pausedRef = useRef<boolean>(false);
+  const initialSnapPendingRef = useRef<boolean>(false);
+  const exitClearTimerRef = useRef<number | null>(null);
+  const manualPinRef = useRef<{ rawIdx: number; itemIdx: number; baseAutoRaw: number } | null>(null);
+  const lastStateRef = useRef<{ rawIdx: number; itemIdx: number }>({
+    rawIdx: items.length,
+    itemIdx: 0,
+  });
+
+  const [paused, setPaused] = useState(false);
+  const [activeState, setActiveState] = useState<{ rawIdx: number; itemIdx: number }>({
+    rawIdx: items.length,
+    itemIdx: 0,
+  });
+  const [detailTransition, setDetailTransition] = useState<{
+    current: SyncedConveyorProduct;
+    exiting: SyncedConveyorProduct | null;
+    seq: number;
+  }>(() => ({
+    current: items[0],
+    exiting: null,
+    seq: 0,
+  }));
+
+  const tripledItems = useMemo(() => [...items, ...items, ...items], [items]);
+
+  const computeCompletedRaw = useCallback(
+    (offset: number, vpWidth: number) => {
+      const revealEdge = Math.max(CARD_W + 8, vpWidth - 6);
+      return Math.floor((offset + revealEdge - CARD_W) / STEP_PX);
+    },
+    [CARD_W, STEP_PX]
+  );
+
+  // 客户端首次挂载随机选取起始商品索引（水合安全），使每次访问/刷新均从不同商品启程轮播
+  const alignInitialOffset = useCallback(
+    (vpWidth: number, startItemIdx: number) => {
+      if (loopWidth <= 0) return;
+      const revealEdge = Math.max(CARD_W + 8, vpWidth - 6);
+      const rawInit = (items.length + startItemIdx) * STEP_PX - (revealEdge - CARD_W) + 18;
+      const wrapped = ((rawInit % loopWidth) + loopWidth) % loopWidth;
+      offsetRef.current = wrapped;
+      if (trackRef.current) {
+        trackRef.current.style.transform = `translate3d(${-wrapped.toFixed(2)}px, 0, 0)`;
+      }
+      const rawIdx = computeCompletedRaw(wrapped, vpWidth);
+      const itemIdx = ((rawIdx % items.length) + items.length) % items.length;
+      lastStateRef.current = { rawIdx, itemIdx };
+      initialSnapPendingRef.current = true;
+      setActiveState({ rawIdx, itemIdx });
+    },
+    [CARD_W, STEP_PX, computeCompletedRaw, items.length, loopWidth]
+  );
+
+  // 监听视口真实宽度变化，并在客户端首次完成测量时为本分类随机定位起跑商品
+  useEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const syncWidth = () => {
+      const w = vp.clientWidth;
+      if (w > 0) {
+        viewportWidthRef.current = w;
+        if (!initializedRef.current) {
+          initializedRef.current = true;
+          const randomStartIdx = items.length > 1 ? Math.floor(Math.random() * items.length) : 0;
+          alignInitialOffset(w, randomStartIdx);
+        }
+      }
+    };
+    syncWidth();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(syncWidth);
+    ro.observe(vp);
+    return () => ro.disconnect();
+  }, [alignInitialOffset, items.length]);
+
+  // 同步暂停标记（使用 ref 让 rAF 零重创建）
+  useEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
+
+  // 60/120fps 纯 GPU requestAnimationFrame 连续向左滚动 + 像素级入场完成同步驱动
+  useEffect(() => {
+    if (!isSceneActive || typeof window === "undefined" || loopWidth <= 0) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+
+    let rafId = 0;
+    let lastTs = 0;
+
+    const tick = (ts: number) => {
+      if (!lastTs) lastTs = ts;
+      const dt = Math.min(0.06, Math.max(0, (ts - lastTs) / 1000));
+      lastTs = ts;
+
+      if (!pausedRef.current) {
+        let nextOffset = offsetRef.current + SPEED_PX_PER_SEC * dt;
+        let wrappedShift = 0;
+        if (nextOffset >= loopWidth) {
+          nextOffset -= loopWidth;
+          wrappedShift = items.length;
+        }
+        offsetRef.current = nextOffset;
+
+        if (trackRef.current) {
+          trackRef.current.style.transform = `translate3d(${-nextOffset.toFixed(2)}px, 0, 0)`;
+        }
+
+        const autoRaw = computeCompletedRaw(nextOffset, viewportWidthRef.current);
+        const autoItem = ((autoRaw % items.length) + items.length) % items.length;
+
+        // 若用户曾手动点选某卡，待下一张新卡片从右侧完整展示进场时自动交回连续同步
+        if (manualPinRef.current) {
+          if (wrappedShift > 0) {
+            manualPinRef.current.rawIdx -= wrappedShift;
+            manualPinRef.current.baseAutoRaw -= wrappedShift;
+          }
+          if (autoRaw !== manualPinRef.current.baseAutoRaw) {
+            manualPinRef.current = null;
+          }
+        }
+
+        const nextRaw = manualPinRef.current ? manualPinRef.current.rawIdx : autoRaw;
+        const nextItem = manualPinRef.current ? manualPinRef.current.itemIdx : autoItem;
+
+        if (
+          nextRaw !== lastStateRef.current.rawIdx ||
+          nextItem !== lastStateRef.current.itemIdx
+        ) {
+          lastStateRef.current = { rawIdx: nextRaw, itemIdx: nextItem };
+          setActiveState({ rawIdx: nextRaw, itemIdx: nextItem });
+        }
+      }
+
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [computeCompletedRaw, isSceneActive, items.length, loopWidth]);
+
+  const activeItem = items[activeState.itemIdx] ?? items[0];
+
+  // 下方商品详情双阶段「离开 + 进入」交错过渡：旧详情向左柔和退场，新详情从右侧丝滑入场
+  useEffect(() => {
+    setDetailTransition((prev) => {
+      if (prev.current.id === activeItem.id) return prev;
+      if (initialSnapPendingRef.current) {
+        initialSnapPendingRef.current = false;
+        return { current: activeItem, exiting: null, seq: prev.seq };
+      }
+      return { current: activeItem, exiting: prev.current, seq: prev.seq + 1 };
+    });
+  }, [activeItem]);
+
+  useEffect(() => {
+    if (!detailTransition.exiting) return;
+    if (exitClearTimerRef.current !== null) {
+      window.clearTimeout(exitClearTimerRef.current);
+    }
+    exitClearTimerRef.current = window.setTimeout(() => {
+      setDetailTransition((prev) => (prev.exiting ? { ...prev, exiting: null } : prev));
+      exitClearTimerRef.current = null;
+    }, 380);
+    return () => {
+      if (exitClearTimerRef.current !== null) {
+        window.clearTimeout(exitClearTimerRef.current);
+        exitClearTimerRef.current = null;
+      }
+    };
+  }, [detailTransition.exiting, detailTransition.seq]);
+
+  const handleManualSelect = (globalIdx: number) => {
+    const itemIdx = ((globalIdx % items.length) + items.length) % items.length;
+    const currentAutoRaw = computeCompletedRaw(offsetRef.current, viewportWidthRef.current);
+    manualPinRef.current = { rawIdx: globalIdx, itemIdx, baseAutoRaw: currentAutoRaw };
+    lastStateRef.current = { rawIdx: globalIdx, itemIdx };
+    setActiveState({ rawIdx: globalIdx, itemIdx });
+  };
+
+  const renderDetailCard = (item: SyncedConveyorProduct, mode: "entering" | "exiting", seq: number) => {
+    const animateEnter = mode === "entering" && seq > 0;
+    return (
+      <div
+        key={`${mode}-${item.id}-${seq}`}
+        data-testid={mode === "entering" ? `sticky-${testIdPrefix}-detail` : undefined}
+        data-active-product-id={mode === "entering" ? item.id : undefined}
+        aria-hidden={mode === "exiting" ? true : undefined}
+        className={cn(
+          "flex h-full flex-col justify-between rounded-[22px] border border-[#8A5E3A]/15 bg-white/95 p-4 shadow-sm",
+          mode === "exiting"
+            ? cn("pointer-events-none absolute inset-0 z-0", styles.syncDetailLeave)
+            : cn("relative z-10", animateEnter && styles.syncDetailEnter)
+        )}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[#EFE3D6] bg-white p-1 shadow-sm">
+              <img src={item.logo} alt={item.name} className="h-full w-full rounded-xl object-contain" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-base font-extrabold text-[#17120E]">{item.name}</span>
+                <span className="rounded-full bg-[#FAF0E4] px-2.5 py-0.5 text-[10.5px] font-bold text-[#9A4B24]">
+                  {item.highlight}
+                </span>
+              </div>
+              <p className="mt-0.5 truncate text-xs text-[#645345]">{item.detail}</p>
+            </div>
+          </div>
+          <Link
+            href={item.href}
+            tabIndex={mode === "exiting" ? -1 : undefined}
+            onClick={(e) => onNavigateClick(e, item.href)}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#D96325] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#C24D18]"
+          >
+            <span>前往选购</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+
+        <div
+          className={cn(
+            "flex flex-wrap items-center gap-1.5 border-y border-[#EFE4D7] py-2 text-[11px] font-semibold text-[#6E5C4E]",
+            animateEnter && styles.syncDetailChild1
+          )}
+        >
+          <span className="mr-1 text-[#9A7A62]">{item.tagHeading}</span>
+          {item.tags.map((tag) => (
+            <span
+              key={tag}
+              className="rounded-full border border-[#EDE2D6] bg-[#FCF9F4] px-2.5 py-0.5 text-[#3C2F26]"
+            >
+              {tag}
+            </span>
+          ))}
+        </div>
+
+        <div className={cn("grid grid-cols-3 gap-2 text-center text-xs", animateEnter && styles.syncDetailChild2)}>
+          {item.perks.map((perk) => (
+            <div key={perk.title} className="rounded-xl bg-[#FCF9F4] px-2.5 py-2 ring-1 ring-[#EDE2D6]">
+              <div className="font-extrabold text-[#17120E]">{perk.title}</div>
+              <div className="mt-0.5 truncate text-[10.5px] text-[#7A685B]">{perk.sub}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      className="flex h-full flex-col justify-between gap-3"
+    >
+      {/* 上面第一栏：连续匀速从右向左滚动带（右侧 Logo 先露头，整张卡完整展露瞬间驱动下方详情同步切换） */}
+      <div
+        ref={viewportRef}
+        data-testid={`sticky-${testIdPrefix}-reel`}
+        className={cn("relative w-full overflow-hidden py-0.5", styles.conveyorContinuousViewport)}
+      >
+        <div
+          ref={trackRef}
+          className={styles.conveyorContinuousTrack}
+        >
+          {tripledItems.map((item, idx) => {
+            const isFocus = idx === activeState.rawIdx;
+            return (
+              <button
+                key={`${item.id}-${idx}`}
+                type="button"
+                data-conveyor-focus={isFocus ? "true" : "false"}
+                onClick={() => handleManualSelect(idx)}
+                className={cn(
+                  "group relative flex w-[186px] shrink-0 flex-col justify-between overflow-hidden rounded-[20px] border p-3 text-left transition-[border-color,background-color,box-shadow,opacity] duration-300",
+                  isFocus
+                    ? "border-[#D96325]/60 bg-white opacity-100 shadow-[0_14px_28px_-16px_rgba(184,69,20,0.45)]"
+                    : "border-[#8A5E3A]/15 bg-white/85 opacity-85 hover:border-[#D96325]/35 hover:bg-white hover:opacity-100"
+                )}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#EFE3D6] bg-white p-0.5 shadow-sm">
+                    <img src={item.logo} alt={item.name} className="h-full w-full rounded-lg object-contain" />
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 truncate font-mono text-[10px] font-black text-[#9A7A62]">
+                    {isFocus ? (
+                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#D96325]" />
+                    ) : null}
+                    <span>{item.code}</span>
+                  </span>
+                </div>
+                <div className="mt-2.5">
+                  <div className="truncate text-[13.5px] font-extrabold text-[#17120E]">{item.name}</div>
+                  <div className="mt-0.5 truncate text-[11px] font-bold text-[#C24D18]">{item.highlight}</div>
+                </div>
+                {/* 当前完整展露焦点的底缘焦糖微光丝 */}
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "pointer-events-none absolute inset-x-3 bottom-0 h-[2.5px] rounded-full bg-gradient-to-r from-[#D96325] to-[#E99455] transition-opacity duration-300",
+                    isFocus ? "opacity-100" : "opacity-0"
+                  )}
+                />
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 下面对应商品详情双阶段过渡舞台：旧详情向左温柔退场，新详情从右侧细腻滑入 */}
+      <div className="relative min-h-[218px] flex-1 overflow-hidden rounded-[22px]">
+        {detailTransition.exiting
+          ? renderDetailCard(detailTransition.exiting, "exiting", detailTransition.seq)
+          : null}
+        {renderDetailCard(detailTransition.current, "entering", detailTransition.seq)}
+      </div>
+
+      {/* 底部连续滚动现货快讯条 + 查看全部入口 */}
+      <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#8A5E3A]/10 bg-[#FAF4EC]/90 px-3.5 py-2 text-xs">
+        <div className={cn("min-w-0 flex-1", styles.stageReelViewport)}>
+          <div className={styles.stageReelTrackRight}>
+            {[...tickerItems, ...tickerItems].map((text, idx) => (
+              <span key={`${text}-${idx}`} className="inline-flex shrink-0 items-center gap-2 font-semibold text-[#5A493C]">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                <span>{text}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+        <Link
+          href={allHref}
+          onClick={(e) => onNavigateClick(e, allHref)}
+          className="inline-flex shrink-0 items-center gap-1 font-bold text-[#C24D18] hover:underline"
+        >
+          <span>{allLabel}</span>
+          <ArrowRight className="h-3 w-3" />
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+function condenseMarqueeTitle(raw: string): string {
+  const cleaned = raw.replace(/^【[^】]{1,24}】\s*/, "").replace(/（[^）]*）|\([^)]*\)/g, "").trim();
+  const segments = cleaned
+    .split(/\s*[|｜]\s*/)
+    .map((s) => s.trim())
+    .filter((s) => s && !/下单联系|按需定制|联系客服|独享|质保|包邮/.test(s));
+  const head = segments[0] ?? cleaned;
+  return head.length > 18 ? head.slice(0, 18) : head;
+}
+
+function useAnimatedCount(target: number, durationMs = 850): number {
+  const [value, setValue] = useState(target);
+  const prevRef = useRef(0);
+
+  useEffect(() => {
+    if (target <= 0 || typeof window === "undefined") {
+      setValue(target);
+      return;
+    }
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
+      prevRef.current = target;
+      setValue(target);
+      return;
+    }
+    const startVal = prevRef.current;
+    const diff = target - startVal;
+    if (diff === 0) return;
+
+    let rafId = 0;
+    const startAt = performance.now();
+    const tick = (now: number) => {
+      const elapsed = Math.min(1, (now - startAt) / durationMs);
+      const eased = 1 - Math.pow(2, -10 * elapsed);
+      const current = Math.round(startVal + diff * eased);
+      setValue(current);
+      if (elapsed < 1) {
+        rafId = window.requestAnimationFrame(tick);
+      } else {
+        prevRef.current = target;
+      }
+    };
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [target, durationMs]);
+
+  return value;
+}
+
+function handleSpotlightMove(event: ReactPointerEvent<HTMLElement>) {
+  const target = event.currentTarget;
+  const rect = target.getBoundingClientRect();
+  target.style.setProperty("--mx", `${event.clientX - rect.left}px`);
+  target.style.setProperty("--my", `${event.clientY - rect.top}px`);
+}
+
+function handleTiltMove(event: ReactPointerEvent<HTMLElement>, maxDeg = 4.5) {
+  const target = event.currentTarget;
+  const rect = target.getBoundingClientRect();
+  const x = event.clientX - rect.left;
+  const y = event.clientY - rect.top;
+  const px = x / rect.width - 0.5;
+  const py = y / rect.height - 0.5;
+  target.style.setProperty("--mx", `${x}px`);
+  target.style.setProperty("--my", `${y}px`);
+  target.style.setProperty("--rx", `${(-py * maxDeg * 2).toFixed(2)}deg`);
+  target.style.setProperty("--ry", `${(px * maxDeg * 2).toFixed(2)}deg`);
+}
+
+function handleTiltLeave(event: ReactPointerEvent<HTMLElement>, restRx = "0deg", restRy = "0deg") {
+  const target = event.currentTarget;
+  target.style.setProperty("--rx", restRx);
+  target.style.setProperty("--ry", restRy);
+}
+
+function SimGoldChipIcon({ dark }: { dark?: boolean }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 36 28"
+      className={cn(
+        "h-7 w-9 shrink-0 rounded-md border",
+        dark
+          ? "border-[#E8B884]/45 bg-gradient-to-br from-[#E2BC8E] via-[#C38E59] to-[#8C5F32]"
+          : "border-[#D6A672]/60 bg-gradient-to-br from-[#F7DFBE] via-[#DFB482] to-[#C28D54] shadow-[inset_0_1px_1px_rgba(255,255,255,0.7)]"
+      )}
+    >
+      <path
+        d="M12 1v26M24 1v26M1 9h11M24 9h11M1 19h11M24 19h11M12 14h12"
+        stroke={dark ? "rgba(28,18,10,0.52)" : "rgba(92,58,24,0.42)"}
+        strokeWidth="1.2"
+        fill="none"
+      />
+    </svg>
+  );
+}
+
+function ShowcaseActionLink({
+  href,
+  label,
+  external,
+  variant,
+  darkSurface,
+  onNavigateClick,
+}: {
+  href: string;
+  label: string;
+  external?: boolean;
+  variant: "primary" | "secondary";
+  darkSurface: boolean;
+  onNavigateClick: (event: ReactMouseEvent<HTMLAnchorElement>, href: string) => void;
+}) {
+  const className = cn(
+    "inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition-all duration-200 active:scale-[0.98]",
+    variant === "primary"
+      ? darkSurface
+        ? "bg-white text-[#18181B] shadow-sm hover:bg-zinc-100"
+        : "bg-[#1C1917] text-[#FAF6EF] shadow-[0_14px_28px_-14px_rgba(28,25,23,0.55)] hover:bg-[#2E2925]"
+      : darkSurface
+        ? "border border-white/20 bg-white/8 text-white hover:border-white/38 hover:bg-white/15"
+        : "border border-[#241B15]/15 bg-white/90 text-[#241B15] shadow-[0_4px_12px_-8px_rgba(89,56,30,0.2)] hover:border-[#241B15]/32 hover:bg-white"
+  );
+
+  if (external) {
+    return (
+      <a href={href} target="_blank" rel="noopener noreferrer" className={className}>
+        <span>{label}</span>
+        <ArrowUpRight className="h-4 w-4 shrink-0" />
+      </a>
+    );
+  }
+
+  return (
+    <Link href={href} onClick={(e) => onNavigateClick(e, href)} className={className}>
+      <span>{label}</span>
+      <ArrowRight className="h-4 w-4 shrink-0" />
+    </Link>
+  );
+}
+
+/** 关联生态引流广告模板可视化组件 */
+function PartnerPromoVisual({ slot }: { slot: PartnerPromoSlot }) {
+  if (slot.coverImage) {
+    return (
+      <div className="relative h-[164px] w-full overflow-hidden rounded-2xl border border-[#8A5E3A]/12 bg-[#FAF4EC]">
+        <img src={slot.coverImage} alt={slot.title} className="h-full w-full object-cover" />
+      </div>
+    );
+  }
+
+  if (slot.visualKind === "token-relay") {
+    return (
+      <div className="rounded-2xl border border-[#8A5E3A]/12 bg-[#FCF9F4] p-4">
+        <div className="flex items-center justify-between text-[11px] font-semibold text-[#7A685B]">
+          <span className="inline-flex items-center gap-1.5 text-[#17120E]">
+            <Server className="h-3.5 w-3.5 text-[#C24D18]" />
+            <span>Unified API Gateway</span>
+          </span>
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-700">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+            99.9% SLA
+          </span>
+        </div>
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          {[
+            { name: "OpenAI", model: "GPT-4o / o3", icon: "/assets/ai-chatgpt-icon.jpg" },
+            { name: "Anthropic", model: "Claude 3.7", icon: "/assets/ai-claude-icon.jpg" },
+            { name: "Google", model: "Gemini 2.5", icon: "/assets/ai-gemini-icon.jpg" },
+          ].map((m) => (
+            <div key={m.name} className="rounded-xl border border-[#EDE2D6] bg-white px-2.5 py-2">
+              <div className="flex items-center gap-1.5">
+                <img src={m.icon} alt={m.name} className="h-4 w-4 rounded object-cover" />
+                <span className="truncate text-[11px] font-bold text-[#17120E]">{m.name}</span>
+              </div>
+              <div className="mt-1 truncate font-mono text-[10px] text-[#8E7866]">{m.model}</div>
+            </div>
+          ))}
+        </div>
+        <div className="mt-2.5 flex items-center justify-between rounded-xl border border-dashed border-[#D8C2AC] bg-white/80 px-3 py-1.5 font-mono text-[10.5px] text-[#7A6454]">
+          <span>POST /v1/chat/completions</span>
+          <span className="font-bold text-[#C24D18]">按量计费 · 统一 Key</span>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-2xl border border-[#8A5E3A]/12 bg-[#FCF9F4] p-4">
+      <div className="flex items-center justify-between text-[11px] font-semibold text-[#7A685B]">
+        <span className="inline-flex items-center gap-1.5 text-[#17120E]">
+          <Globe className="h-3.5 w-3.5 text-[#C24D18]" />
+          <span>全球低延迟原生节点</span>
+        </span>
+        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-700">
+          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+          IEPL 专线
+        </span>
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        {[
+          { code: "HK", name: "中国香港", ping: "28 ms" },
+          { code: "JP", name: "日本东京", ping: "42 ms" },
+          { code: "SG", name: "新加坡", ping: "54 ms" },
+          { code: "US", name: "美国西岸", ping: "118 ms" },
+        ].map((node) => (
+          <div
+            key={node.code}
+            className="flex items-center justify-between rounded-xl border border-[#EDE2D6] bg-white px-3 py-2 text-xs"
+          >
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-[10px] font-extrabold text-[#9A5328]">{node.code}</span>
+              <span className="font-bold text-[#17120E]">{node.name}</span>
+            </div>
+            <span className="inline-flex items-center gap-1 font-mono text-[10.5px] font-bold text-emerald-700">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              {node.ping}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export default function FlagshipHomeExperience({
+  isMobile,
+  categories,
+  hotLinks,
+  mobileSecondaryItems,
+  onNavigateClick,
+}: FlagshipHomeExperienceProps) {
+  const [heroVariant, setHeroVariant] = useState<HeroTemplateVariant>("C");
+  const [activeSectionIndex, setActiveSectionIndex] = useState(0);
+  const [stickyChapterIndex, setStickyChapterIndex] = useState(0);
+  const [selectedApiEndpointId, setSelectedApiEndpointId] = useState<string>(API_SMS_ENDPOINTS[0].id);
+  const [smsDemoIndex, setSmsDemoIndex] = useState(0);
+  const [smsPaused, setSmsPaused] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [apiDemoIndex, setApiDemoIndex] = useState(0);
+  const [liveCounts, setLiveCounts] = useState<LiveCatalogCountsState | null>(null);
+  const [marqueeProducts, setMarqueeProducts] = useState<LivingMarqueeProduct[]>(MARQUEE_FALLBACK_PRODUCTS);
+
+  const stageRootRef = useRef<HTMLDivElement | null>(null);
+  const heroDriftRef = useRef<HTMLDivElement | null>(null);
+  const sectionRefs = useRef<Array<HTMLElement | null>>([]);
+  const chapterRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const progressBarRef = useRef<HTMLDivElement | null>(null);
+  const stickyTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const stickyTabsWrapRef = useRef<HTMLDivElement | null>(null);
+  const stickyGridRef = useRef<HTMLDivElement | null>(null);
+  const stickyLeftColRef = useRef<HTMLDivElement | null>(null);
+  const stickyStageWrapRef = useRef<HTMLDivElement | null>(null);
+  const bottomSidebarAutoOpenRef = useRef<boolean>(false);
+  const chapterLockRef = useRef<{ target: number; lockedAt: number; expiresAt: number } | null>(null);
+  const sectionLockRef = useRef<{ target: number; lockedAt: number; expiresAt: number } | null>(null);
+  const [pillStyle, setPillStyle] = useState<{ left: number; width: number }>({ left: 4, width: 0 });
+  const [mirrorOffsets, setMirrorOffsets] = useState<{ textShiftX: number; stageShiftX: number }>({
+    textShiftX: 0,
+    stageShiftX: 0,
+  });
+
+  // 切换到 API 接码 / 全球接码（index 4 / 5）时，左右两栏纯 GPU 优雅镜像互换，保持 Sticky 垂直居中纹丝不动
+  const isMirrorSwapped = stickyChapterIndex >= 4;
+
+  useEffect(() => {
+    if (isMobile || typeof window === "undefined") return;
+    const syncMirrorOffsets = () => {
+      const leftEl = stickyLeftColRef.current;
+      const stageEl = stickyStageWrapRef.current;
+      if (!leftEl || !stageEl || window.innerWidth < 1024) {
+        setMirrorOffsets({ textShiftX: 0, stageShiftX: 0 });
+        return;
+      }
+      const leftW = leftEl.offsetWidth;
+      const stageW = stageEl.offsetWidth;
+      const stageLeft = stageEl.offsetLeft;
+      const leftLeft = leftEl.offsetLeft;
+      const gapX = stageLeft - (leftLeft + leftW);
+      if (stageLeft <= leftLeft + 40 || leftW <= 0 || stageW <= 0) {
+        setMirrorOffsets({ textShiftX: 0, stageShiftX: 0 });
+        return;
+      }
+      const nextTextShift = Math.round(stageW + gapX);
+      const nextStageShift = -Math.round(leftW + gapX);
+      setMirrorOffsets((prev) =>
+        prev.textShiftX === nextTextShift && prev.stageShiftX === nextStageShift
+          ? prev
+          : { textShiftX: nextTextShift, stageShiftX: nextStageShift }
+      );
+    };
+
+    syncMirrorOffsets();
+    window.addEventListener("resize", syncMirrorOffsets, { passive: true });
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined" && stickyGridRef.current) {
+      ro = new ResizeObserver(syncMirrorOffsets);
+      ro.observe(stickyGridRef.current);
+    }
+    return () => {
+      window.removeEventListener("resize", syncMirrorOffsets);
+      ro?.disconnect();
+    };
+  }, [isMobile]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const param = new URLSearchParams(window.location.search).get("hero")?.toUpperCase();
+    if (param === "C" || param === "E" || param === "F" || param === "G") {
+      setHeroVariant(param);
+    }
+    const onVariant = (event: Event) => {
+      const next = (event as CustomEvent<{ variant?: string }>).detail?.variant?.toUpperCase();
+      if (next === "C" || next === "E" || next === "F" || next === "G") {
+        setHeroVariant(next);
+      }
+    };
+    window.addEventListener("jianlian:home-hero-variant", onVariant);
+    return () => window.removeEventListener("jianlian:home-hero-variant", onVariant);
+  }, []);
+
+  const animatedTotalProducts = useAnimatedCount(liveCounts?.totalProducts ?? 0, 900);
+
+  const navSections = useMemo(
+    () => [
+      { id: "screen-storefront", num: "01", label: "首页" },
+      { id: "showcase-sticky-story", num: "02", label: "全部分类" },
+      { id: "showcase-partner-ecosystem", num: "03", label: "生态与接口" },
+      { id: "showcase-partner-ads", num: "04", label: "关联项目" },
+      { id: "screen-assurance", num: "05", label: "服务保障" },
+    ],
+    []
+  );
+
+  const activeApiEndpoint =
+    API_SMS_ENDPOINTS.find((ep) => ep.id === selectedApiEndpointId) ?? API_SMS_ENDPOINTS[0];
+  const activeSmsDemo = LIVE_SMS_DEMOS[smsDemoIndex % LIVE_SMS_DEMOS.length];
+  const activeApiDemo = LIVE_API_DEMOS[apiDemoIndex % LIVE_API_DEMOS.length];
+
+  const scrollToSection = useCallback((idx: number) => {
+    const el = sectionRefs.current[idx];
+    if (!el) return;
+    setActiveSectionIndex(idx);
+    const now = performance.now();
+    sectionLockRef.current = { target: idx, lockedAt: now, expiresAt: now + 1000 };
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, []);
+
+  const scrollToStickyChapter = useCallback((chapterIdx: number) => {
+    // 立即切换激活选项卡与右侧舞台，并锁定 Scroll Spy，彻底避免平滑滚动途中沿途章节回弹闪烁
+    setStickyChapterIndex(chapterIdx);
+    const el = chapterRefs.current[chapterIdx];
+    if (!el || typeof window === "undefined") return;
+    const vh = window.innerHeight || 900;
+    const rect = el.getBoundingClientRect();
+    let targetY = Math.max(0, window.scrollY + rect.top + rect.height * 0.5 - vh * 0.52);
+
+    // 将滚动落点钳位在右侧 Sticky 吸顶稳态区间内，确保连点 6 个选项卡时选项卡栏在鼠标下 0px 漂移
+    const gridEl = stickyGridRef.current;
+    const stageEl = stickyStageWrapRef.current;
+    if (gridEl && stageEl) {
+      const stickyTop = Math.max(92, vh * 0.5 - 236);
+      const gridRect = gridEl.getBoundingClientRect();
+      const gridDocTop = window.scrollY + gridRect.top;
+      const stageHeight = stageEl.offsetHeight || 520;
+      const minStickyY = Math.max(0, gridDocTop - stickyTop);
+      const maxStickyY = Math.max(minStickyY, gridDocTop + gridRect.height - stickyTop - stageHeight);
+      targetY = Math.min(maxStickyY, Math.max(minStickyY, targetY));
+    }
+
+    if (Math.abs(targetY - window.scrollY) > 16) {
+      const now = performance.now();
+      chapterLockRef.current = { target: chapterIdx, lockedAt: now, expiresAt: now + 1100 };
+      window.scrollTo({ top: targetY, behavior: "smooth" });
+    } else {
+      chapterLockRef.current = null;
+    }
+  }, []);
+
+  const handleCopyDemoCode = useCallback(() => {
+    const clean = activeSmsDemo.code.replace(/\s+/g, "");
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(clean).catch(() => undefined);
+    }
+    setCopiedCode(true);
+    window.setTimeout(() => setCopiedCode(false), 1600);
+  }, [activeSmsDemo.code]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const controller = new AbortController();
+    fetch("/api/catalog/product-counts", { cache: "no-store", signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload: { complete?: boolean; counts?: Array<{ primaryCategoryId?: string; total?: number }> } | null) => {
+        if (cancelled || !payload || !Array.isArray(payload.counts) || payload.counts.length === 0) return;
+        const byPrimaryId: Record<string, number> = {};
+        let totalProducts = 0;
+        let activeSecondaries = 0;
+        for (const row of payload.counts) {
+          const primaryId = typeof row.primaryCategoryId === "string" ? row.primaryCategoryId : "";
+          const total = Number(row.total ?? 0);
+          if (!primaryId || !Number.isFinite(total) || total <= 0) continue;
+          byPrimaryId[primaryId] = (byPrimaryId[primaryId] ?? 0) + total;
+          totalProducts += total;
+          activeSecondaries += 1;
+        }
+        if (totalProducts > 0) {
+          setLiveCounts({
+            totalProducts,
+            totalCategories: activeSecondaries,
+            byPrimaryId,
+          });
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (isMobile) return;
+    let cancelled = false;
+    const controller = new AbortController();
+    fetch("/api/catalog/products?pageSize=24&sort=sales", { cache: "no-store", signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload: {
+        success?: boolean;
+        data?: {
+          products?: Array<{
+            id?: string;
+            slug?: string;
+            name?: string;
+            price?: number;
+            min_price?: number;
+          }>;
+        };
+      } | null) => {
+        const rows = payload?.data?.products;
+        if (cancelled || !payload?.success || !Array.isArray(rows)) return;
+        const mapped: LivingMarqueeProduct[] = [];
+        const seenNames = new Set<string>();
+        for (const item of rows) {
+          const rawName = typeof item.name === "string" ? item.name.trim() : "";
+          const slugOrId =
+            (typeof item.slug === "string" && item.slug.trim()) ||
+            (typeof item.id === "string" ? item.id.trim() : "");
+          if (!rawName || !slugOrId || /定制|补差价|专拍|解决|教程|修复/.test(rawName)) continue;
+          const title = condenseMarqueeTitle(rawName);
+          if (!title || seenNames.has(title)) continue;
+          seenNames.add(title);
+          const rawPrice = Number(item.min_price ?? item.price ?? 0);
+          const priceText = Number.isFinite(rawPrice) && rawPrice > 0 ? `¥${rawPrice.toFixed(2)}` : "现货";
+          mapped.push({
+            id: slugOrId,
+            name: title,
+            priceText,
+            href: `/products/${encodeURIComponent(slugOrId)}`,
+          });
+          if (mapped.length >= 10) break;
+        }
+        if (mapped.length >= 4) {
+          setMarqueeProducts(mapped);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [isMobile]);
+
+  useEffect(() => {
+    if (isMobile || typeof window === "undefined") return;
+    const bgPresetIdx = activeSectionIndex === 1 ? stickyChapterIndex + 1 : activeSectionIndex;
+    window.dispatchEvent(new CustomEvent("jianlian:home-section-change", { detail: { index: bgPresetIdx } }));
+  }, [activeSectionIndex, stickyChapterIndex, isMobile]);
+
+  useEffect(() => {
+    if (isMobile || typeof window === "undefined") return;
+    const onScrollTo = (event: Event) => {
+      const idx = (event as CustomEvent<{ index?: number }>).detail?.index;
+      if (typeof idx === "number" && Number.isInteger(idx)) {
+        scrollToSection(idx);
+      }
+    };
+    window.addEventListener("jianlian:home-scroll-to", onScrollTo);
+    return () => window.removeEventListener("jianlian:home-scroll-to", onScrollTo);
+  }, [isMobile, scrollToSection]);
+
+  useEffect(() => {
+    if (isMobile) return;
+    const syncPill = () => {
+      const btn = stickyTabRefs.current[stickyChapterIndex];
+      if (!btn) return;
+      setPillStyle({ left: btn.offsetLeft, width: btn.offsetWidth });
+    };
+    syncPill();
+    window.addEventListener("resize", syncPill, { passive: true });
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined" && stickyTabsWrapRef.current) {
+      ro = new ResizeObserver(syncPill);
+      ro.observe(stickyTabsWrapRef.current);
+    }
+    return () => {
+      window.removeEventListener("resize", syncPill);
+      ro?.disconnect();
+    };
+  }, [stickyChapterIndex, isMobile]);
+
+  useEffect(() => {
+    if (isMobile || typeof window === "undefined") return;
+    const root = stageRootRef.current;
+    if (!root) return;
+    const nodes = Array.from(root.querySelectorAll<HTMLElement>('[data-reveal="true"]'));
+    if (nodes.length === 0) return;
+
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
+    if (reducedMotion || typeof IntersectionObserver === "undefined") {
+      nodes.forEach((node) => {
+        node.dataset.visible = "true";
+      });
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            (entry.target as HTMLElement).dataset.visible = "true";
+            observer.unobserve(entry.target);
+          }
+        }
+      },
+      { threshold: 0.08, rootMargin: "0px 0px -6% 0px" }
+    );
+
+    nodes.forEach((node) => {
+      const rect = node.getBoundingClientRect();
+      if (rect.top < window.innerHeight * 0.96) {
+        node.dataset.visible = "true";
+      } else {
+        observer.observe(node);
+      }
+    });
+
+    return () => observer.disconnect();
+  }, [isMobile]);
+
+  useEffect(() => {
+    if (isMobile || smsPaused || typeof window === "undefined") return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+    const timer = window.setInterval(() => {
+      setSmsDemoIndex((prev) => (prev + 1) % LIVE_SMS_DEMOS.length);
+    }, 3400);
+    return () => window.clearInterval(timer);
+  }, [isMobile, smsPaused]);
+
+  useEffect(() => {
+    if (isMobile || typeof window === "undefined") return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+    const timer = window.setInterval(() => {
+      setApiDemoIndex((prev) => (prev + 1) % LIVE_API_DEMOS.length);
+    }, 3800);
+    return () => window.clearInterval(timer);
+  }, [isMobile]);
+
+  useEffect(() => {
+    if (isMobile || typeof window === "undefined") return;
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
+    const cachedDepthNodes = stageRootRef.current
+      ? Array.from(stageRootRef.current.querySelectorAll<HTMLElement>('[data-scroll-depth="true"]'))
+      : [];
+
+    const releaseLocksOnUserInput = () => {
+      chapterLockRef.current = null;
+      sectionLockRef.current = null;
+    };
+
+    const releaseLocksOnScrollEnd = () => {
+      const now = performance.now();
+      if (chapterLockRef.current && now - chapterLockRef.current.lockedAt > 140) {
+        chapterLockRef.current = null;
+      }
+      if (sectionLockRef.current && now - sectionLockRef.current.lockedAt > 140) {
+        sectionLockRef.current = null;
+      }
+    };
+
+    let rafId = 0;
+    const syncScrollChoreography = () => {
+      rafId = 0;
+      const now = performance.now();
+      const vh = window.innerHeight || 900;
+      const docHeight = Math.max(1, document.documentElement.scrollHeight - vh);
+      const progress = Math.max(0, Math.min(1, window.scrollY / docHeight));
+      if (progressBarRef.current) {
+        progressBarRef.current.style.transform = `scaleX(${progress.toFixed(4)})`;
+      }
+
+      const midY = vh * 0.46;
+      let nextIdx = 0;
+      for (let i = 0; i < sectionRefs.current.length; i += 1) {
+        const node = sectionRefs.current[i];
+        if (!node) continue;
+        const rect = node.getBoundingClientRect();
+        if (rect.top <= midY && rect.bottom > midY * 0.45) {
+          nextIdx = i;
+        }
+      }
+      const secLock = sectionLockRef.current;
+      if (!secLock || now >= secLock.expiresAt || nextIdx === secLock.target) {
+        if (secLock) sectionLockRef.current = null;
+        setActiveSectionIndex((prev) => (prev === nextIdx ? prev : nextIdx));
+      }
+
+      let bestChapter = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < chapterRefs.current.length; i += 1) {
+        const ch = chapterRefs.current[i];
+        if (!ch) continue;
+        const rect = ch.getBoundingClientRect();
+        const chCenter = rect.top + rect.height * 0.5;
+        const dist = Math.abs(chCenter - vh * 0.5);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestChapter = i;
+        }
+      }
+      const chLock = chapterLockRef.current;
+      if (chLock) {
+        if (now >= chLock.expiresAt || (bestChapter === chLock.target && bestDist < 120)) {
+          chapterLockRef.current = null;
+          setStickyChapterIndex((prev) => (prev === bestChapter ? prev : bestChapter));
+        }
+      } else {
+        setStickyChapterIndex((prev) => (prev === bestChapter ? prev : bestChapter));
+      }
+
+      // 最后一页滚动至最下方居中时自动弹出左侧栏；向上滚离开底部时自动收回左侧栏（带 120px 迟滞防抖）
+      const lastSection = sectionRefs.current[4];
+      const distFromBottom = document.documentElement.scrollHeight - (window.scrollY + vh);
+      const lastRect = lastSection ? lastSection.getBoundingClientRect() : null;
+      const shouldOpenBottomSidebar =
+        distFromBottom <= 240 || (lastRect !== null && lastRect.top <= vh * 0.28);
+      const shouldCloseBottomSidebar =
+        distFromBottom > 380 && (lastRect === null || lastRect.top > vh * 0.42);
+
+      if (shouldOpenBottomSidebar && !bottomSidebarAutoOpenRef.current) {
+        bottomSidebarAutoOpenRef.current = true;
+        window.dispatchEvent(new CustomEvent("jianlian:home-auto-sidebar", { detail: { open: true } }));
+      } else if (shouldCloseBottomSidebar && bottomSidebarAutoOpenRef.current) {
+        bottomSidebarAutoOpenRef.current = false;
+        window.dispatchEvent(new CustomEvent("jianlian:home-auto-sidebar", { detail: { open: false } }));
+      }
+
+      if (!reducedMotion) {
+        if (heroDriftRef.current) {
+          const heroExit = Math.max(0, Math.min(1, window.scrollY / (vh * 0.72)));
+          heroDriftRef.current.style.setProperty("--hero-exit", heroExit.toFixed(4));
+        }
+
+        for (let i = 0; i < cachedDepthNodes.length; i += 1) {
+          const el = cachedDepthNodes[i];
+          const rect = el.getBoundingClientRect();
+          const centerOffset = (rect.top + rect.height * 0.5 - vh * 0.5) / vh;
+          const clamped = Math.max(-1, Math.min(1, centerOffset));
+          el.style.setProperty("--p", clamped.toFixed(4));
+          el.style.setProperty("--p-abs", Math.abs(clamped).toFixed(4));
+        }
+      }
+    };
+
+    const onScroll = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(syncScrollChoreography);
+    };
+
+    syncScrollChoreography();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    window.addEventListener("wheel", releaseLocksOnUserInput, { passive: true });
+    window.addEventListener("touchstart", releaseLocksOnUserInput, { passive: true });
+    window.addEventListener("scrollend", releaseLocksOnScrollEnd, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      window.removeEventListener("wheel", releaseLocksOnUserInput);
+      window.removeEventListener("touchstart", releaseLocksOnUserInput);
+      window.removeEventListener("scrollend", releaseLocksOnScrollEnd);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [isMobile]);
+
+  // =========================================================================
+  // 移动端专属竖屏体验
+  // =========================================================================
+  if (isMobile) {
+    return (
+      <div data-testid="flagship-home-mobile" className="w-full space-y-5 bg-transparent px-3 pb-10 pt-3">
+        <section className={cn("relative overflow-hidden rounded-[28px] p-5", styles.porcelainCard)}>
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-[#E8D5C0] bg-[#FAF4EC] px-2.5 py-1 text-[10.5px] font-bold tracking-wider text-[#9A4B24]">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+            <span>Jianlian Shop · 7×24h 自动发货</span>
+          </div>
+          <h1 className="mt-3 text-[25px] font-extrabold leading-tight tracking-tight text-[#1A1410]">
+            全球数字商品，
+            <span className={cn("mt-0.5 block", styles.heroGradientText)}>
+              即买即用。
+            </span>
+          </h1>
+          <p className="mt-2 text-xs leading-5 text-[#625144]">
+            多地区 Apple ID、AI 会员订阅、海外实体号码与官方礼品卡。
+          </p>
+          <div className="mt-4 flex items-center gap-2">
+            <Link
+              href="/products/all"
+              onClick={(e) => onNavigateClick(e, "/products/all")}
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#D96325] to-[#C24D18] px-4 py-2.5 text-xs font-semibold text-white shadow-sm"
+            >
+              <span>浏览全部商品</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+            <Link
+              href="/account/orders"
+              onClick={(e) => onNavigateClick(e, "/account/orders")}
+              className="inline-flex items-center justify-center gap-1 rounded-full border border-[#241B15]/14 bg-white px-3.5 py-2.5 text-xs font-semibold text-[#241B15]"
+            >
+              <ClipboardList className="h-3.5 w-3.5" />
+              <span>查单</span>
+            </Link>
+          </div>
+        </section>
+
+        <section
+          data-testid="home-categories-bento"
+          className={cn("rounded-[24px] p-3.5", styles.porcelainCard)}
+        >
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-[15px] font-bold tracking-tight text-[#241B15]">精选分类</h2>
+              <p className="mt-0.5 text-[11px] text-[#7A6A5E]">点击类目进入对应专区</p>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {categories.map((cat) => {
+              const Icon = cat.icon;
+              return (
+                <Link
+                  key={cat.href}
+                  href={cat.href}
+                  onClick={(e) => onNavigateClick(e, cat.href)}
+                  className="group flex min-h-[76px] items-center gap-2.5 rounded-2xl border border-[#EAE0D4] bg-white/95 p-2.5 shadow-[0_6px_14px_-10px_rgba(89,56,30,0.2)] transition-all active:scale-[0.98]"
+                >
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FAF1E6] text-[#B85327]">
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[13px] font-bold text-[#241B15]">{cat.title}</div>
+                    <div className="mt-0.5 truncate text-[10.5px] text-[#7A6A5E]">{cat.desc}</div>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+
+        {mobileSecondaryItems.length > 0 ? (
+          <section
+            data-testid="mobile-secondary-direct-grid"
+            className={cn("rounded-[24px] p-3.5", styles.porcelainCard)}
+          >
+            <div className="mb-2.5 flex items-center justify-between">
+              <h2 className="text-[15px] font-bold text-[#241B15]">专区直达</h2>
+              <span className="font-mono text-[11px] font-semibold text-[#B45328]">{mobileSecondaryItems.length}</span>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {mobileSecondaryItems.map((item) => (
+                <Link
+                  key={item.id}
+                  href={item.targetUrl}
+                  onClick={(e) => onNavigateClick(e, item.targetUrl)}
+                  className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-[#EDE3D7] bg-white/95 px-2 py-2.5 text-center active:scale-[0.98]"
+                >
+                  {item.code ? (
+                    <span className="grid h-8 w-8 place-items-center rounded-lg bg-[#FAF1E6] text-xs font-bold text-[#B85327]">
+                      {item.code}
+                    </span>
+                  ) : item.image ? (
+                    <img
+                      src={item.image}
+                      alt={item.name}
+                      className="h-8 w-8 rounded-lg bg-white object-cover ring-1 ring-black/5"
+                    />
+                  ) : (
+                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#FAF1E6] text-[#B85327]">
+                      <KeyRound className="h-4 w-4" />
+                    </span>
+                  )}
+                  <span className="w-full truncate text-[11.5px] font-semibold text-[#241B15]">{item.name}</span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        <section className="space-y-3">
+          {HOME_SHOWCASE_PROJECTS.map((project: HomeShowcaseProject) => (
+            <article
+              key={project.id}
+              className={cn("overflow-hidden rounded-[24px] p-4", styles.porcelainCard)}
+            >
+              <h3 className="text-[17px] font-extrabold leading-snug text-[#241B15]">
+                {project.title}
+              </h3>
+              <p className="mt-1.5 text-xs leading-5 text-[#635244]">{project.description}</p>
+              <div className="mt-3.5 flex flex-wrap items-center gap-2">
+                <ShowcaseActionLink
+                  href={project.href}
+                  label={project.ctaLabel}
+                  external={project.external}
+                  variant="primary"
+                  darkSurface={false}
+                  onNavigateClick={onNavigateClick}
+                />
+              </div>
+            </article>
+          ))}
+        </section>
+
+        <section className={cn("rounded-[24px] p-4", styles.porcelainCard)}>
+          <div className="space-y-2.5">
+            {SERVICE_STANDARD_ITEMS.map((g) => {
+              const Icon = g.icon;
+              return (
+                <div key={g.index} className="flex items-start gap-2.5 rounded-xl bg-[#FAF6EF]/90 p-3">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-[#B85327] shadow-2xs">
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <div className="text-xs font-bold text-[#241B15]">{g.title}</div>
+                    <p className="mt-0.5 text-[11px] leading-4 text-[#6B5B4F]">{g.desc}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#EFE4D7] pt-3.5 text-[11px] text-[#7A6A5E]">
+            <span>© 2026 Jianlian.shop</span>
+            <div className="flex items-center gap-3">
+              <Link href="/terms" className="hover:text-[#241B15]">用户协议</Link>
+              <Link href="/privacy" className="hover:text-[#241B15]">隐私政策</Link>
+              <button type="button" onClick={() => openPublicSupport()} className="font-semibold text-[#B45328]">
+                联系我们
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // 桌面端 v17：精密多层景深交互首屏 × 双轨丝绸光带 × 6 分类无序号垂直居中 Sticky 剧场 × 双生态广告位 × 倒数第二页生态三联 × 品牌全品类信任收官页
+  // =========================================================================
+  const ecosystemProject = HOME_SHOWCASE_PROJECTS[2];
+
+  const getCategoryCount = (href: string): number | undefined => {
+    const matched = categories.find((c) => c.href === href);
+    if (matched?.primaryCategoryId && liveCounts) {
+      return liveCounts.byPrimaryId[matched.primaryCategoryId];
+    }
+    return undefined;
+  };
+
+  const digitalCount = getCategoryCount("/products/digital-accounts");
+  const aiCount = getCategoryCount("/products/ai-membership");
+  const simCount = getCategoryCount("/products/sim-cards");
+  const giftCount = getCategoryCount("/products/gift-cards");
+
+  return (
+    <div
+      ref={stageRootRef}
+      data-testid="flagship-home-desktop"
+      data-hero-asset={HOME_HERO_FEATURE_IMAGE}
+      className={cn(
+        "relative w-full scroll-smooth bg-transparent text-[#241B15]",
+        styles.stageRoot
+      )}
+    >
+      {/* 顶部极细焦糖阅读进度光丝 */}
+      <div aria-hidden="true" data-testid="flagship-scroll-progress" className={styles.scrollProgressTrack}>
+        <div ref={progressBarRef} className={styles.scrollProgressBar} />
+      </div>
+
+      {/* 右侧极简 5 幕章节导航刻度 */}
+      <nav
+        aria-label="首页章节导航"
+        data-testid="flagship-section-rail"
+        className="fixed right-3.5 top-1/2 z-40 hidden -translate-y-1/2 flex-col items-end gap-2.5 xl:flex"
+      >
+        {navSections.map((sec, idx) => {
+          const active = activeSectionIndex === idx;
+          return (
+            <button
+              key={sec.id}
+              type="button"
+              onClick={() => scrollToSection(idx)}
+              aria-label={`跳转到第 ${sec.num} 屏：${sec.label}`}
+              className="group relative flex items-center justify-end py-1 focus:outline-none"
+            >
+              <span className="pointer-events-none absolute right-5 whitespace-nowrap rounded-full border border-[#241B15]/10 bg-[#1B1511] px-2.5 py-0.5 text-[11px] font-semibold tracking-wide text-[#FAF6EF] opacity-0 shadow-lg transition-all duration-200 group-hover:opacity-100 group-focus-visible:opacity-100">
+                {sec.label}
+              </span>
+              <span
+                className={cn(
+                  "block rounded-full transition-all duration-300",
+                  active
+                    ? "h-7 w-1.5 bg-[#C85A26] shadow-[0_0_12px_rgba(200,90,38,0.5)]"
+                    : "h-2.5 w-1.5 bg-[#241B15]/28 group-hover:bg-[#241B15]/75"
+                )}
+              />
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* =====================================================================
+          SCREEN 01 · 4 套不设限旗舰首屏范式（C 居中巨幕+六类展廊 / E 3D堆叠实体卡扇 / F 活商店实盘瀑布 / G 上下建筑全景）
+         ===================================================================== */}
+      <section
+        id="screen-storefront"
+        data-screen-index="0"
+        data-hero-variant={heroVariant}
+        data-testid="flagship-hero-showcase-grid"
+        ref={(el) => {
+          sectionRefs.current[0] = el;
+        }}
+        className="relative flex min-h-[100dvh] w-full flex-col justify-between bg-transparent px-6 pb-5 pt-[92px] xl:px-14"
+      >
+        <div
+          data-testid="flagship-ticker"
+          className="relative z-10 mx-auto flex w-full max-w-[1320px] flex-1 items-center"
+        >
+          <FlagshipHeroVariants
+            variant={heroVariant}
+            heroDriftRef={heroDriftRef}
+            animatedTotalProducts={animatedTotalProducts}
+            hasLiveCounts={Boolean(liveCounts)}
+            counts={{
+              sim: simCount,
+              digital: digitalCount,
+              ai: aiCount,
+              gift: giftCount,
+            }}
+            spotlights={HERO_CONSOLE_SPOTLIGHTS}
+            liveProducts={marqueeProducts}
+            activeSmsDemo={activeSmsDemo}
+            hotLinks={hotLinks}
+            onNavigateClick={onNavigateClick}
+          />
+        </div>
+
+        {/* 极简呼吸垂丝 */}
+        <div className="relative z-10 mx-auto flex w-full max-w-[1320px] items-center justify-center pt-4">
+          <button
+            type="button"
+            onClick={() => scrollToSection(1)}
+            aria-label="向下浏览全部分类"
+            className="group flex flex-col items-center gap-1 text-[11px] font-semibold tracking-[0.2em] text-[#8E7866] transition-colors hover:text-[#241B15]"
+          >
+            <span>向下探索</span>
+            <span aria-hidden="true" className={styles.scrollDropLine} />
+            <ArrowDown className="h-3 w-3 opacity-65 transition-transform duration-300 group-hover:translate-y-0.5 group-hover:opacity-100" />
+          </button>
+        </div>
+      </section>
+
+      {/* =====================================================================
+          LIVING RIBBON · 双轨反向丝绸动态光带
+         ===================================================================== */}
+      <section
+        aria-label="精选单品与全球生态动态光带"
+        data-testid="flagship-living-marquee"
+        className="relative z-10 w-full overflow-hidden py-8"
+      >
+        <div className="mx-auto w-full max-w-[1440px] space-y-5 px-2">
+          <div className={styles.marqueeViewport}>
+            <div className={styles.marqueeTrackLeft}>
+              {[...marqueeProducts, ...marqueeProducts].map((item, idx) => (
+                <Link
+                  key={`${item.id}-${idx}`}
+                  href={item.href}
+                  onClick={(e) => onNavigateClick(e, item.href)}
+                  className="group inline-flex shrink-0 items-center gap-3 rounded-full border border-white/86 bg-white/70 px-5 py-2 text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_10px_24px_-18px_rgba(89,56,30,0.3)] backdrop-blur-xl transition-all duration-200 hover:-translate-y-0.5 hover:border-[#C85A26]/40 hover:bg-white"
+                >
+                  <span className="font-semibold tracking-tight text-[#1E1713] transition-colors group-hover:text-[#C24D18]">
+                    {item.name}
+                  </span>
+                  <span className="text-[#C85A26]/45">/</span>
+                  <span className="font-mono text-[11.5px] font-bold text-[#9A5A32]">
+                    {item.priceText}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </div>
+
+          <div className={styles.marqueeViewport}>
+            <div className={styles.marqueeTrackRight}>
+              {[...ATELIER_BRAND_STREAM, ...ATELIER_BRAND_STREAM].map((brand, idx) => (
+                <div
+                  key={`${brand}-${idx}`}
+                  className="inline-flex shrink-0 items-center gap-7 text-[11.5px] font-bold tracking-[0.34em] text-[#7D6654]/62"
+                >
+                  <span>{brand}</span>
+                  <span className="text-[8px] text-[#C85A26]/45">◆</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* =====================================================================
+          SCREEN 02 · 完整 6 分类无序号 Sticky 滚轮剧场（右侧垂直居中吸顶 · SIM 品牌 Logo · 无卡字）
+         ===================================================================== */}
+      <section
+        id="showcase-sticky-story"
+        data-screen-index="1"
+        data-testid="flagship-sticky-theater"
+        ref={(el) => {
+          sectionRefs.current[1] = el;
+        }}
+        className="relative w-full scroll-mt-20 bg-transparent px-6 py-16 text-[#241B15] xl:px-14 xl:py-24"
+      >
+        <div
+          ref={stickyGridRef}
+          data-testid="flagship-showcase-02"
+          data-mirror-swapped={isMirrorSwapped ? "true" : "false"}
+          className="mx-auto grid w-full max-w-[1320px] items-start gap-10 lg:grid-cols-12 xl:gap-14"
+        >
+          {/* 左 5 列：6 个完整侧边栏分类章节（切至 API 接码 / 全球接码时平滑镜像滑移至右侧 5 列） */}
+          <div
+            ref={stickyLeftColRef}
+            data-testid="sticky-chapters-column"
+            style={{
+              transform:
+                isMirrorSwapped && mirrorOffsets.textShiftX !== 0
+                  ? `translate3d(${mirrorOffsets.textShiftX}px, 0, 0)`
+                  : "translate3d(0, 0, 0)",
+            }}
+            className={cn("relative z-10 space-y-4 pb-20 lg:col-span-5", styles.stickyMirrorColumn)}
+          >
+            {STICKY_CHAPTERS.map((chapter, idx) => {
+              const isActive = stickyChapterIndex === idx;
+              const Icon = chapter.icon;
+              const liveChapterCount = getCategoryCount(chapter.categoryHref);
+              return (
+                <div
+                  key={chapter.id}
+                  id={chapter.id}
+                  ref={(el) => {
+                    chapterRefs.current[idx] = el;
+                  }}
+                  data-active={isActive ? "true" : "false"}
+                  onClick={() => scrollToStickyChapter(idx)}
+                  className={cn(
+                    "cursor-pointer flex flex-col justify-center py-8 lg:min-h-[390px]",
+                    styles.chapterBlock
+                  )}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className={cn(
+                        "flex h-8 w-8 items-center justify-center rounded-xl transition-colors",
+                        isActive ? "bg-[#C85A26] text-white" : "bg-[#8A5E3A]/12 text-[#8E725C]"
+                      )}
+                    >
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <span className="text-xs font-bold tracking-[0.08em] text-[#9A5328]">
+                      {chapter.shortLabel}
+                    </span>
+                    {typeof liveChapterCount === "number" && liveChapterCount > 0 ? (
+                      <span className="font-mono text-xs font-bold text-[#9A7A62]">
+                        · {liveChapterCount} 款
+                      </span>
+                    ) : null}
+                  </div>
+
+                  <h2 className="mt-4 text-balance text-3xl font-extrabold leading-[1.16] tracking-[-0.032em] text-[#17120E] xl:text-[36px]">
+                    {chapter.title}
+                  </h2>
+
+                  <p className="mt-3.5 text-[15px] leading-7 text-[#625144]">
+                    {chapter.desc}
+                  </p>
+
+                  <div className="mt-5 flex flex-wrap items-center gap-2.5">
+                    <ShowcaseActionLink
+                      href={chapter.primaryHref}
+                      label={chapter.primaryLabel}
+                      variant="primary"
+                      darkSurface={false}
+                      onNavigateClick={onNavigateClick}
+                    />
+                    <ShowcaseActionLink
+                      href={chapter.secondaryHref}
+                      label={chapter.secondaryLabel}
+                      variant="secondary"
+                      darkSurface={false}
+                      onNavigateClick={onNavigateClick}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* 右 7 列：垂直居中吸顶高定白瓷交互内容框（切至 API 接码 / 全球接码时平滑镜像滑移至左侧 7 列，保持 Sticky 纹丝不动） */}
+          <div
+            ref={stickyStageWrapRef}
+            data-testid="sticky-stage-wrapper"
+            style={{
+              transform:
+                isMirrorSwapped && mirrorOffsets.stageShiftX !== 0
+                  ? `translate3d(${mirrorOffsets.stageShiftX}px, 0, 0)`
+                  : "translate3d(0, 0, 0)",
+            }}
+            className={cn("relative z-20 lg:sticky lg:top-[max(92px,calc(50dvh-236px))] lg:col-span-7", styles.stickyMirrorColumn)}
+          >
+            <div
+              onPointerMove={handleSpotlightMove}
+              className={cn("flex flex-col rounded-[34px] p-6 xl:p-7", styles.ivoryStageShell, styles.spotlightCard)}
+            >
+              {/* 顶轨：6 分类无序号物理弹簧滑动胶囊 */}
+              <div className="relative z-10 flex items-center justify-center border-b border-[#8A5E3A]/10 pb-4">
+                <div
+                  ref={stickyTabsWrapRef}
+                  data-testid="flagship-theater-tabs"
+                  className="relative inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full bg-[#FAF4EC]/95 p-1 ring-1 ring-[#8A5E3A]/10"
+                >
+                  {pillStyle.width > 0 ? (
+                    <span
+                      aria-hidden="true"
+                      data-testid="theater-sliding-pill"
+                      className={styles.slidingPill}
+                      style={{
+                        width: `${pillStyle.width}px`,
+                        transform: `translate3d(${pillStyle.left}px, 0, 0)`,
+                      }}
+                    />
+                  ) : null}
+                  {STICKY_CHAPTERS.map((ch, idx) => (
+                    <button
+                      key={ch.id}
+                      ref={(el) => {
+                        stickyTabRefs.current[idx] = el;
+                      }}
+                      type="button"
+                      data-testid={`sticky-stage-dot-${idx}`}
+                      onClick={() => scrollToStickyChapter(idx)}
+                      className={cn(
+                        "relative z-10 inline-flex shrink-0 cursor-pointer select-none items-center whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors duration-200 active:scale-[0.97]",
+                        stickyChapterIndex === idx ? "text-white" : "text-[#6E5C4E] hover:text-[#1C1917]"
+                      )}
+                    >
+                      <span>{ch.tabLabel}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 原地 Cross-Morph 6 分类展台：前 4 类统一采用顶部步进焦点滚动 + 同步细腻联动下方详情；后 2 类采用清透浅色科技面板 */}
+              <div className="relative z-10 mt-5 h-[424px] overflow-hidden">
+                {/* Scene 0：国际 SIM 卡（步进焦点滚动 + 下方详情同步细腻切换） */}
+                <div
+                  data-testid="sticky-scene-0"
+                  data-state={stickyChapterIndex === 0 ? "active" : "above"}
+                  className={cn("flex flex-col", styles.stickyStageLayer)}
+                >
+                  <SyncedProductConveyorStage
+                    testIdPrefix="sim"
+                    items={SIM_BRAND_SPECS}
+                    tickerItems={SIM_SCROLL_SPECS_TICKER}
+                    allHref="/products/sim-cards"
+                    allLabel={simCount ? `全部 ${simCount} 款` : "全部 SIM"}
+                    isSceneActive={stickyChapterIndex === 0}
+                    onNavigateClick={onNavigateClick}
+                  />
+                </div>
+
+                {/* Scene 1：数字 / 社媒账号（基于图 3 模式统一同步联动升级） */}
+                <div
+                  data-testid="sticky-scene-1"
+                  data-state={stickyChapterIndex === 1 ? "active" : stickyChapterIndex < 1 ? "below" : "above"}
+                  className={cn("flex flex-col", styles.stickyStageLayer)}
+                >
+                  <SyncedProductConveyorStage
+                    testIdPrefix="digital"
+                    items={DIGITAL_CONVEYOR_SPECS}
+                    tickerItems={DIGITAL_SCROLL_TICKER}
+                    allHref="/products/digital-accounts"
+                    allLabel={digitalCount ? `全部 ${digitalCount} 款` : "全部账号"}
+                    isSceneActive={stickyChapterIndex === 1}
+                    onNavigateClick={onNavigateClick}
+                  />
+                </div>
+
+                {/* Scene 2：AI 会员充值（基于图 3 模式统一同步联动升级） */}
+                <div
+                  data-testid="sticky-scene-2"
+                  data-state={stickyChapterIndex === 2 ? "active" : stickyChapterIndex < 2 ? "below" : "above"}
+                  className={cn("flex flex-col", styles.stickyStageLayer)}
+                >
+                  <SyncedProductConveyorStage
+                    testIdPrefix="ai"
+                    items={AI_CONVEYOR_SPECS}
+                    tickerItems={AI_SCROLL_TICKER}
+                    allHref="/products/ai-membership"
+                    allLabel={aiCount ? `全部 ${aiCount} 款` : "全部 AI"}
+                    isSceneActive={stickyChapterIndex === 2}
+                    onNavigateClick={onNavigateClick}
+                  />
+                </div>
+
+                {/* Scene 3：礼品卡 / 充值卡（基于图 3 模式统一同步联动升级） */}
+                <div
+                  data-testid="sticky-scene-3"
+                  data-state={stickyChapterIndex === 3 ? "active" : stickyChapterIndex < 3 ? "below" : "above"}
+                  className={cn("flex flex-col", styles.stickyStageLayer)}
+                >
+                  <SyncedProductConveyorStage
+                    testIdPrefix="gift"
+                    items={GIFT_CONVEYOR_SPECS}
+                    tickerItems={GIFT_SCROLL_TICKER}
+                    allHref="/products/gift-cards"
+                    allLabel={giftCount ? `全部 ${giftCount} 款` : "全部礼品卡"}
+                    isSceneActive={stickyChapterIndex === 3}
+                    onNavigateClick={onNavigateClick}
+                  />
+                </div>
+
+                {/* Scene 4：API 接码（与全球接码完全同步晨雾香槟暖瓷配色，风格高度一致） */}
+                <div
+                  data-testid="sticky-scene-4"
+                  data-state={stickyChapterIndex === 4 ? "active" : stickyChapterIndex < 4 ? "below" : "above"}
+                  className={cn("flex flex-col justify-between gap-3", styles.stickyStageLayer)}
+                >
+                  <div
+                    data-testid="api-sms-light-panel"
+                    className={cn("flex flex-1 flex-col justify-between rounded-[22px] p-4 text-[#241B15]", styles.champagneInboxSurface)}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#8A5E3A]/10 pb-3">
+                      <div className="inline-flex items-center gap-2 text-xs font-extrabold text-[#17120E]">
+                        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-[#C24D18] shadow-sm">
+                          <Terminal className="h-4 w-4" />
+                        </span>
+                        <span>REST API 接码实时调试</span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1 rounded-full bg-white/85 p-0.5 shadow-sm ring-1 ring-[#E6D8C8]">
+                        {API_SMS_ENDPOINTS.map((ep) => (
+                          <button
+                            key={ep.id}
+                            type="button"
+                            onClick={() => setSelectedApiEndpointId(ep.id)}
+                            className={cn(
+                              "rounded-full px-2.5 py-1 text-[11px] font-bold transition",
+                              selectedApiEndpointId === ep.id
+                                ? "bg-[#1C1917] text-white shadow-sm"
+                                : "text-[#6E5C4E] hover:text-[#17120E]"
+                            )}
+                          >
+                            {ep.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div key={activeApiEndpoint.id} className={cn("my-3 space-y-2.5 font-mono text-xs", styles.syncDetailEnter)}>
+                      <div className="flex items-center gap-2 rounded-xl border border-[#E6D8C8] bg-white px-3.5 py-2 shadow-sm">
+                        <span
+                          className={cn(
+                            "rounded-md px-2 py-0.5 text-[10.5px] font-black",
+                            activeApiEndpoint.method === "POST"
+                              ? "bg-[#FAF0E4] text-[#9A4B24]"
+                              : "bg-emerald-50 text-emerald-700"
+                          )}
+                        >
+                          {activeApiEndpoint.method}
+                        </span>
+                        <span className="truncate font-semibold text-[#17120E]">{activeApiEndpoint.path}</span>
+                      </div>
+                      <div className="rounded-xl border border-[#E6D8C8] bg-white/95 p-3 leading-5 shadow-sm">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-[#8E7866]">Request</div>
+                        <div className="mt-0.5 break-all text-[#3C2F26]">{activeApiEndpoint.request}</div>
+                        <div className="mt-2.5 flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-[#8E7866]">
+                          <span>Response</span>
+                          <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-700">200 OK</span>
+                        </div>
+                        <div className="mt-0.5 break-all font-semibold text-emerald-700">{activeApiEndpoint.response}</div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between text-xs text-[#6E5C4E]">
+                      <span className="font-medium">标准 JSON 协议 · 毫秒级响应</span>
+                      <Link
+                        href="/api-docs"
+                        onClick={(e) => onNavigateClick(e, "/api-docs")}
+                        className="inline-flex items-center gap-1 font-extrabold text-[#C24D18] hover:underline"
+                      >
+                        <span>打开完整接口文档</span>
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </Link>
+                    </div>
+                  </div>
+
+                  {/* 连续滚动开发者能力带 */}
+                  <div className={styles.stageReelViewport}>
+                    <div className={styles.stageReelTrackLeft}>
+                      {[...API_CAPABILITY_REEL, ...API_CAPABILITY_REEL].map((cap, idx) => (
+                        <div
+                          key={`${cap.title}-${idx}`}
+                          className="w-[186px] shrink-0 rounded-2xl border border-[#8A5E3A]/15 bg-white/95 px-3.5 py-2.5 text-center text-xs"
+                        >
+                          <div className="font-extrabold text-[#17120E]">{cap.title}</div>
+                          <div className="mt-0.5 truncate text-[11px] text-[#7A685B]">{cap.desc}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Scene 5：全球接码（换色为晨雾香槟暖瓷浅色云端收件箱，彻底告别黑框） */}
+                <div
+                  data-testid="sticky-scene-5"
+                  data-state={stickyChapterIndex === 5 ? "active" : "below"}
+                  onMouseEnter={() => setSmsPaused(true)}
+                  onMouseLeave={() => setSmsPaused(false)}
+                  className={cn("flex flex-col justify-between gap-3", styles.stickyStageLayer)}
+                >
+                  {/* 上：8 国实时延迟连续横向滚动节点带 */}
+                  <div className={styles.stageReelViewport}>
+                    <div className={styles.stageReelTrackLeft}>
+                      {[...LIVE_SMS_DEMOS, ...LIVE_SMS_DEMOS].map((item, idx) => {
+                        const realIdx = idx % LIVE_SMS_DEMOS.length;
+                        const selected = realIdx === smsDemoIndex;
+                        return (
+                          <button
+                            key={`${item.regionTag}-${idx}`}
+                            type="button"
+                            onClick={() => setSmsDemoIndex(realIdx)}
+                            className={cn(
+                              "w-[152px] shrink-0 rounded-2xl border px-3.5 py-2.5 text-left transition-all",
+                              selected
+                                ? "border-[#D96325]/55 bg-white shadow-sm"
+                                : "border-[#8A5E3A]/15 bg-white/90 hover:bg-white"
+                            )}
+                          >
+                            <div className="text-xs font-extrabold text-[#17120E]">{item.regionTag}</div>
+                            <div className="mt-0.5 font-mono text-[11px] font-bold text-emerald-700">{item.latency}</div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div
+                    data-testid="flagship-showcase-03"
+                    className={cn("flex flex-1 flex-col justify-between rounded-[22px] p-4 text-[#241B15]", styles.champagneInboxSurface)}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="inline-flex items-center gap-2 text-xs font-extrabold text-[#17120E]">
+                        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-emerald-600 shadow-sm">
+                          <Radio className="h-4 w-4" />
+                        </span>
+                        <span>全球云端实时收件箱 · 180+ 国家</span>
+                      </div>
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 font-mono text-[10.5px] font-bold text-emerald-700 ring-1 ring-emerald-200">
+                        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                        在线演示
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 border-y border-[#8A5E3A]/10 py-2 text-[11px]">
+                      <span className="mr-1 font-semibold text-[#8E7866]">热门项目：</span>
+                      {["Apple", "OpenAI", "Google", "Telegram", "X / Twitter"].map((proj) => (
+                        <span
+                          key={proj}
+                          className="inline-flex items-center gap-1 rounded-full border border-[#EDE2D6] bg-white px-2.5 py-0.5 font-semibold text-[#3C2F26]"
+                        >
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                          <span>{proj}</span>
+                        </span>
+                      ))}
+                    </div>
+
+                    <div key={activeSmsDemo.regionTag} className={cn("space-y-2.5", styles.syncDetailEnter)}>
+                      <div className="flex items-center justify-between rounded-xl border border-[#E6D8C8] bg-white px-4 py-3 shadow-sm">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="rounded-md bg-[#FAF0E4] px-2 py-0.5 font-mono text-[10px] font-extrabold text-[#9A4B24]">
+                              {activeSmsDemo.regionTag}
+                            </span>
+                            <span className="font-mono text-xs font-extrabold text-[#17120E]">{activeSmsDemo.phone}</span>
+                          </div>
+                          <div className="mt-1 font-mono text-[11px] text-[#7A685B]">{activeSmsDemo.service}</div>
+                        </div>
+                        <div className="flex items-center gap-2.5">
+                          <span className="font-mono text-xl font-black tracking-[0.16em] text-[#C24D18]">
+                            {activeSmsDemo.code}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={handleCopyDemoCode}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#E6D8C8] bg-[#FCF9F4] px-2.5 py-1 text-[11px] font-bold text-[#3C2F26] transition hover:border-[#D96325]/45 hover:bg-white hover:text-[#C24D18]"
+                          >
+                            {copiedCode ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
+                            <span>{copiedCode ? "已复制" : "复制"}</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between rounded-xl border border-[#EDE2D6] bg-white/75 px-4 py-2 text-[11.5px] text-[#6E5C4E]">
+                        <span className="font-mono">{activeSmsDemo.standbyTag} · {activeSmsDemo.standbyPhone}</span>
+                        <span className="font-semibold text-emerald-700">网页直收 · 未收到不扣费</span>
+                      </div>
+                    </div>
+
+                    {!smsPaused ? (
+                      <div aria-hidden="true" className="h-[2.5px] w-full overflow-hidden rounded-full bg-[#E6D8C8]">
+                        <div key={smsDemoIndex} className={cn("h-full w-full bg-gradient-to-r from-[#D96325] to-emerald-500", styles.liveProgressFill)} />
+                      </div>
+                    ) : (
+                      <div className="h-[2.5px] w-full rounded-full bg-[#E6D8C8]" />
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* =====================================================================
+          SCREEN 03 · 推广返佣、余额预存与 API 接口。
+         ===================================================================== */}
+      {ecosystemProject ? (
+        <section
+          id={ecosystemProject.id}
+          data-screen-index="2"
+          data-testid="flagship-showcase-04"
+          ref={(el) => {
+            sectionRefs.current[2] = el;
+          }}
+          className="relative w-full scroll-mt-20 bg-transparent px-6 py-16 text-[#241B15] xl:px-14 xl:py-24"
+        >
+          <div className="mx-auto w-full max-w-[1320px] space-y-8">
+            <div data-reveal="true" className={cn("flex flex-wrap items-end justify-between gap-6", styles.scrollReveal)}>
+              <h2 className="max-w-2xl text-balance text-3xl font-extrabold leading-[1.14] tracking-[-0.032em] text-[#1A1410] xl:text-[42px]">
+                {ecosystemProject.title}
+              </h2>
+            </div>
+
+            <div data-reveal="true" className={cn("grid items-stretch gap-5 lg:grid-cols-12", styles.scrollReveal, styles.revealDelay1)}>
+              <div
+                data-scroll-depth="true"
+                style={{ "--scroll-y-factor": "24px" } as CSSProperties}
+                onPointerMove={handleSpotlightMove}
+                className={cn(
+                  "group relative flex flex-col justify-between overflow-hidden rounded-[30px] bg-gradient-to-br from-white/94 via-[#FFF9F2]/90 to-[#F9E9D8]/86 p-7 lg:col-span-5 xl:p-8",
+                  styles.porcelainCard,
+                  styles.spotlightCard,
+                  styles.scrollOffsetLayer
+                )}
+              >
+                <div className="relative z-10 flex items-center justify-between gap-3">
+                  <span className="inline-flex items-center gap-2 rounded-full border border-[#E5CCB2] bg-white/92 px-3 py-1 text-xs font-bold text-[#9A4B24]">
+                    <Share2 className="h-3.5 w-3.5 text-[#C85A26]" />
+                    <span>推广返佣</span>
+                  </span>
+                </div>
+
+                <div className="relative z-10 my-8 flex items-end justify-between gap-4">
+                  <div>
+                    <div className="bg-gradient-to-br from-[#C85A26] via-[#B44A18] to-[#7D3212] bg-clip-text text-[68px] font-black leading-none tracking-[-0.04em] text-transparent xl:text-[78px]">
+                      3%+
+                    </div>
+                    <div className="mt-3 text-[15px] font-bold text-[#241B15]">
+                      邀请好友下单，实时分成入账
+                    </div>
+                    <p className="mt-1.5 max-w-xs text-xs leading-5 text-[#7A685B]">
+                      专属推广链接自动绑定，成单后分成自动计入账户。
+                    </p>
+                  </div>
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 120 56"
+                    className="h-16 w-32 shrink-0 text-[#C85A26]/75 transition-transform duration-500 group-hover:scale-105"
+                  >
+                    <defs>
+                      <linearGradient id="rebateFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#D96325" stopOpacity="0.28" />
+                        <stop offset="100%" stopColor="#D96325" stopOpacity="0" />
+                      </linearGradient>
+                    </defs>
+                    <path
+                      d="M4 48 C 24 44, 36 30, 56 32 C 74 34, 86 16, 114 8 L 114 54 L 4 54 Z"
+                      fill="url(#rebateFill)"
+                    />
+                    <path
+                      d="M4 48 C 24 44, 36 30, 56 32 C 74 34, 86 16, 114 8"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                    />
+                    <circle cx="114" cy="8" r="6" fill="#D96325" opacity="0.28" className={styles.chartPulseDot} style={{ transformOrigin: "114px 8px" }} />
+                    <circle cx="114" cy="8" r="3.5" fill="#C85A26" />
+                  </svg>
+                </div>
+
+                <div className="relative z-10 mt-2">
+                  <ShowcaseActionLink
+                    href="/promotion"
+                    label="进入推广返佣中心"
+                    variant="primary"
+                    darkSurface={false}
+                    onNavigateClick={onNavigateClick}
+                  />
+                </div>
+              </div>
+
+              <div
+                data-scroll-depth="true"
+                style={{ "--scroll-y-factor": "-12px" } as CSSProperties}
+                onPointerMove={handleSpotlightMove}
+                className={cn(
+                  "group relative flex flex-col justify-between overflow-hidden rounded-[30px] p-7 lg:col-span-4 xl:p-8",
+                  styles.porcelainCard,
+                  styles.spotlightCard,
+                  styles.scrollOffsetLayer
+                )}
+              >
+                <div className="relative z-10 flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-2 rounded-full border border-emerald-200/90 bg-emerald-50/90 px-3 py-1 text-xs font-bold text-emerald-800">
+                    <Wallet className="h-3.5 w-3.5" />
+                    <span>账户余额</span>
+                  </span>
+                </div>
+
+                <div className="relative z-10 my-6">
+                  <div
+                    onPointerMove={(e) => handleTiltMove(e, 6.5)}
+                    onPointerLeave={(e) => handleTiltLeave(e, "4deg", "-6deg")}
+                    className={cn("cursor-pointer rounded-2xl border border-white/95 p-5", styles.metalBalanceCard)}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10.5px] font-bold tracking-[0.2em] text-[#8B532C]">
+                        账户余额卡
+                      </span>
+                    </div>
+                    <div className="mt-5 flex items-center justify-between">
+                      <SimGoldChipIcon dark={false} />
+                      <span className="font-mono text-[11px] font-bold tracking-[0.22em] text-[#8B532C]/65">
+                        •••• 2026
+                      </span>
+                    </div>
+                    <div className="mt-5 text-xl font-black tracking-tight text-[#241B15]">
+                      预存秒付 · 便捷结账
+                    </div>
+                  </div>
+                </div>
+
+                <div className="relative z-10 space-y-4">
+                  <p className="text-[13px] leading-6 text-[#645345]">
+                    支持支付宝、微信与 USDT 充值入账。
+                  </p>
+                  <ShowcaseActionLink
+                    href="/products/account-recharge"
+                    label="前往账户充值"
+                    variant="secondary"
+                    darkSurface={false}
+                    onNavigateClick={onNavigateClick}
+                  />
+                </div>
+              </div>
+
+              <div
+                data-scroll-depth="true"
+                style={{ "--scroll-y-factor": "28px" } as CSSProperties}
+                onPointerMove={handleSpotlightMove}
+                className={cn(
+                  "group relative flex flex-col justify-between overflow-hidden rounded-[30px] p-7 text-white lg:col-span-3",
+                  styles.graphiteCleanSurface,
+                  styles.spotlightCard,
+                  styles.scrollOffsetLayer
+                )}
+              >
+                <div className="relative z-10 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/12 bg-white/[0.07] text-zinc-200">
+                      <Code2 className="h-5 w-5" />
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2.5 py-0.5 text-[10.5px] font-semibold text-emerald-300">
+                      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+                      接口在线
+                    </span>
+                  </div>
+                  <h3 className="pt-2 text-lg font-extrabold tracking-tight text-white">
+                    开发者 API 接口
+                  </h3>
+                  <p className="text-xs leading-5 text-zinc-400">
+                    标准 REST 接口与详尽文档，支持自动化业务与批量对接。
+                  </p>
+                </div>
+
+                <div className="relative z-10 my-5 rounded-2xl border border-white/10 bg-black/45 p-3.5 font-mono text-[11px] leading-5">
+                  <div className="flex items-center justify-between pb-2 text-[10px] text-white/42">
+                    <div className="flex items-center gap-1.5">
+                      <span className="h-2 w-2 rounded-full bg-rose-400/75" />
+                      <span className="h-2 w-2 rounded-full bg-amber-400/75" />
+                      <span className="h-2 w-2 rounded-full bg-emerald-400/75" />
+                      <span className="ml-1">REST v1</span>
+                    </div>
+                    <span>{`0${apiDemoIndex + 1}/03`}</span>
+                  </div>
+                  <div key={activeApiDemo.method} className={styles.liveFeedEnter}>
+                    <div className="truncate text-zinc-100">
+                      {activeApiDemo.method}
+                      <span aria-hidden="true" className={styles.terminalCursor} />
+                    </div>
+                    <div className="truncate text-zinc-400">{activeApiDemo.payload}</div>
+                    <div className="mt-1.5 truncate text-emerald-300">{activeApiDemo.response}</div>
+                  </div>
+                </div>
+
+                <div className="relative z-10 flex flex-col gap-2">
+                  <Link
+                    href="/api-docs"
+                    onClick={(e) => onNavigateClick(e, "/api-docs")}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-full bg-white px-4 py-2.5 text-xs font-bold text-[#18181B] transition hover:bg-zinc-100"
+                  >
+                    <span>接口文档</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => openPublicSupport()}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-full border border-white/16 bg-white/[0.06] px-4 py-2 text-xs font-medium text-zinc-200 transition hover:bg-white/[0.12]"
+                  >
+                    <span>定制合作</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div data-reveal="true" className={cn("grid grid-cols-2 gap-3.5 sm:grid-cols-4", styles.scrollReveal, styles.revealDelay2)}>
+              {[
+                { label: "使用指南", sub: "从容上手每一项服务", href: "/tutorials", icon: BookOpen },
+                { label: "订单追踪", sub: "凭单号随时核验进度", href: "/account/orders", icon: ClipboardList },
+                { label: "云端接码", sub: "180+ 国家实时可达", href: "/temp-phone", icon: Radio },
+                { label: "实用工具", sub: "精选数字效率套件", href: "/tools", icon: Layers },
+              ].map((entry) => {
+                const Icon = entry.icon;
+                return (
+                  <Link
+                    key={entry.href}
+                    href={entry.href}
+                    onPointerMove={handleSpotlightMove}
+                    onClick={(e) => onNavigateClick(e, entry.href)}
+                    className={cn(
+                      "group flex items-center gap-3 rounded-2xl px-4 py-3.5 transition-all duration-200 hover:-translate-y-0.5",
+                      styles.porcelainCard,
+                      styles.spotlightCard
+                    )}
+                  >
+                    <span className="relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#EAD9C6] bg-[#FAF2E8] text-[#B45328] transition-colors group-hover:border-[#1C1917] group-hover:bg-[#1C1917] group-hover:text-white">
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <div className="relative z-10 min-w-0">
+                      <div className="truncate text-xs font-bold text-[#1E1713] group-hover:text-[#C24D18]">
+                        {entry.label}
+                      </div>
+                      <div className="truncate text-[11px] text-[#736153]">{entry.sub}</div>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      {/* =====================================================================
+          SCREEN 04（倒数第二页）· 关联生态项目引流广告位模板
+         ===================================================================== */}
+      <section
+        id="showcase-partner-ads"
+        data-screen-index="3"
+        data-testid="flagship-partner-ad-slots"
+        ref={(el) => {
+          sectionRefs.current[3] = el;
+        }}
+        className="relative w-full scroll-mt-20 bg-transparent px-6 py-16 text-[#241B15] xl:px-14 xl:py-20"
+      >
+        <div className="mx-auto w-full max-w-[1320px] space-y-8">
+          <div data-reveal="true" className={cn("flex flex-wrap items-end justify-between gap-4", styles.scrollReveal)}>
+            <h2 className="text-balance text-3xl font-extrabold leading-[1.14] tracking-[-0.032em] text-[#1A1410] xl:text-[40px]">
+              关联生态项目
+            </h2>
+          </div>
+
+          <div data-reveal="true" className={cn("grid gap-6 lg:grid-cols-2", styles.scrollReveal, styles.revealDelay1)}>
+            {HOME_PARTNER_PROMO_SLOTS.map((slot) => {
+              const hasLink = Boolean(slot.href && slot.href.trim().length > 0);
+              return (
+                <article
+                  key={slot.id}
+                  data-testid={`partner-ad-slot-${slot.id}`}
+                  onPointerMove={handleSpotlightMove}
+                  className={cn(
+                    "group flex flex-col justify-between rounded-[32px] p-7 xl:p-8",
+                    styles.ivoryStageShell,
+                    styles.spotlightCard
+                  )}
+                >
+                  <div className="relative z-10 space-y-5">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="inline-flex items-center gap-2 rounded-full border border-[#E5CCB2] bg-[#FAF4EC] px-3 py-1 text-xs font-bold text-[#9A4B24]">
+                        {slot.visualKind === "token-relay" ? (
+                          <Server className="h-3.5 w-3.5 text-[#C85A26]" />
+                        ) : (
+                          <Globe className="h-3.5 w-3.5 text-[#C85A26]" />
+                        )}
+                        <span>{slot.slotTag}</span>
+                      </span>
+                      <span className="rounded-full border border-[#8A5E3A]/14 bg-white/90 px-3 py-1 text-[11px] font-bold text-[#8E725C]">
+                        {slot.badge}
+                      </span>
+                    </div>
+
+                    <div>
+                      <h3 className="text-2xl font-extrabold tracking-tight text-[#17120E]">
+                        {slot.title}
+                      </h3>
+                      <p className="mt-2 text-sm leading-6 text-[#645345]">
+                        {slot.subtitle}
+                      </p>
+                    </div>
+
+                    <PartnerPromoVisual slot={slot} />
+                  </div>
+
+                  <div className="relative z-10 mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[#8A5E3A]/12 pt-5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {slot.highlights.map((tag) => (
+                        <span
+                          key={tag}
+                          className="rounded-full border border-[#8A5E3A]/12 bg-white/85 px-2.5 py-1 text-[11px] font-semibold text-[#5E4D40]"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+
+                    {hasLink ? (
+                      <a
+                        href={slot.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#1C1917] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#312C28]"
+                      >
+                        <span>{slot.ctaLabel}</span>
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => openPublicSupport()}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-[#241B15]/16 bg-white/90 px-4 py-2 text-xs font-bold text-[#241B15] transition hover:border-[#C85A26]/40 hover:text-[#C24D18]"
+                      >
+                        <span>{slot.ctaLabel}</span>
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* =====================================================================
+          SCREEN 05（最后一页）· 滚到最下方居中自动弹出左侧栏，往上滚自动收回；右侧无框三行错向滚动品牌墙
+         ===================================================================== */}
+      <section
+        id="screen-assurance"
+        data-screen-index="4"
+        data-testid="flagship-closing-stage"
+        ref={(el) => {
+          sectionRefs.current[4] = el;
+        }}
+        className="relative flex min-h-[100dvh] w-full scroll-mt-20 flex-col justify-between bg-transparent px-6 pb-10 pt-24 xl:px-14"
+      >
+        <div className="mx-auto flex w-full max-w-[1320px] flex-1 items-center">
+          <div
+            data-reveal="true"
+            className={cn("grid w-full items-center gap-10 lg:grid-cols-12 xl:gap-12", styles.scrollReveal)}
+          >
+            {/* 左 6 列：品牌承诺宣言 × 3 项事实条 × 主次转化按钮 × 真实支付宝/微信/官方 Tether USDT 图标 */}
+            <div className="space-y-7 lg:col-span-6">
+              <div>
+                <h2 className="text-balance text-4xl font-black leading-[1.08] tracking-[-0.04em] text-[#17120E] lg:text-[52px]">
+                  选好即买，
+                  <span className={cn("mt-1 block", styles.heroGradientText)}>
+                    全程安心交付。
+                  </span>
+                </h2>
+                <p className="mt-4 max-w-xl text-[15px] leading-7 text-[#625144]">
+                  每一款商品都清晰标明国家地区、规格与实时库存；支付完成后自动极速发卡，并配备图文使用指引与在线人工客服随时协助。
+                </p>
+              </div>
+
+              {/* 3 项无盒轻图标事实条 */}
+              <div className="grid grid-cols-1 gap-4 border-y border-[#8A5E3A]/15 py-5 md:grid-cols-3">
+                {SERVICE_STANDARD_ITEMS.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <div key={item.index} className="flex items-start gap-2.5">
+                      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/90 text-[#C24D18] shadow-sm ring-1 ring-[#8A5E3A]/15">
+                        <Icon className="h-4 w-4" />
+                      </span>
+                      <div>
+                        <div className="text-sm font-extrabold text-[#17120E]">{item.title}</div>
+                        <p className="mt-0.5 text-xs leading-5 text-[#736153]">{item.desc}</p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* 真实支付方式背书（官方翠绿 Tether USDT 图标）+ 主次转化按钮 */}
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex flex-wrap items-center gap-3">
+                  <Link
+                    href="/products/all"
+                    onClick={(e) => onNavigateClick(e, "/products/all")}
+                    className={cn(
+                      "inline-flex h-12 items-center gap-2.5 rounded-full bg-gradient-to-r from-[#D96325] to-[#BC4715] pl-7 pr-5 text-sm font-semibold text-white shadow-[0_18px_36px_-14px_rgba(188,71,21,0.75)] transition-all duration-200 hover:-translate-y-0.5 hover:brightness-105",
+                      styles.ctaShimmerBtn
+                    )}
+                  >
+                    <span>浏览全部商品</span>
+                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/20">
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </span>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => openPublicSupport()}
+                    className="inline-flex h-12 items-center gap-2 rounded-full border border-white/90 bg-white/85 px-6 text-sm font-semibold text-[#1C1917] shadow-sm backdrop-blur-md transition hover:-translate-y-0.5 hover:border-[#241B15]/30 hover:bg-white"
+                  >
+                    <Headphones className="h-4 w-4 text-[#8C6E58]" />
+                    <span>联系在线客服</span>
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2 rounded-full border border-white/90 bg-white/70 px-3.5 py-2 text-xs font-semibold text-[#6E5C4E] backdrop-blur-md">
+                  <span className="text-[11px] text-[#8E7866]">支持</span>
+                  <img src="/assets/alipay-icon.jpg" alt="支付宝" className="h-5 w-5 rounded object-cover" />
+                  <img src="/assets/wechat-pay-icon.jpg" alt="微信支付" className="h-5 w-5 rounded object-cover" />
+                  <img src="/assets/usdt-icon.svg" alt="USDT" className="h-5 w-5 rounded object-contain" />
+                </div>
+              </div>
+            </div>
+
+            {/* 右 6 列：图 1 放大大气版无框三行错向连续滚动立体品牌墙（充裕上下投影留白，零阴影裁切硬边） */}
+            <div
+              data-testid="closing-brand-marquee-wall"
+              className="min-w-0 space-y-2 py-4 lg:col-span-6"
+            >
+              {/* 第一行：从左到右 */}
+              <div data-testid="closing-marquee-row-1" className={styles.closingReelViewport}>
+                <div className={styles.closingRowLTR}>
+                  {[...CLOSING_BRAND_ROW_1, ...CLOSING_BRAND_ROW_1].map((brand, idx) => (
+                    <Link
+                      key={`r1-${brand.name}-${idx}`}
+                      href={brand.href}
+                      onClick={(e) => onNavigateClick(e, brand.href)}
+                      className={cn(
+                        "group flex min-w-[236px] shrink-0 items-center gap-4 rounded-[26px] px-5 py-4",
+                        styles.closingBrandTileLarge
+                      )}
+                    >
+                      <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[#EFE3D6] bg-white p-1.5 shadow-sm">
+                        <img src={brand.src} alt={brand.name} className="h-full w-full rounded-xl object-contain" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="truncate text-[15px] font-black text-[#17120E] group-hover:text-[#C24D18]">
+                          {brand.name}
+                        </div>
+                        <div className="mt-0.5 truncate text-xs font-medium text-[#7A685B]">{brand.sub}</div>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+
+              {/* 第二行：从右到左 */}
+              <div data-testid="closing-marquee-row-2" className={styles.closingReelViewport}>
+                <div className={styles.closingRowRTL}>
+                  {[...CLOSING_BRAND_ROW_2, ...CLOSING_BRAND_ROW_2].map((brand, idx) => (
+                    <Link
+                      key={`r2-${brand.name}-${idx}`}
+                      href={brand.href}
+                      onClick={(e) => onNavigateClick(e, brand.href)}
+                      className={cn(
+                        "group flex min-w-[236px] shrink-0 items-center gap-4 rounded-[26px] px-5 py-4",
+                        styles.closingBrandTileLarge
+                      )}
+                    >
+                      <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[#EFE3D6] bg-white p-1.5 shadow-sm">
+                        <img src={brand.src} alt={brand.name} className="h-full w-full rounded-xl object-contain" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="truncate text-[15px] font-black text-[#17120E] group-hover:text-[#C24D18]">
+                          {brand.name}
+                        </div>
+                        <div className="mt-0.5 truncate text-xs font-medium text-[#7A685B]">{brand.sub}</div>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+
+              {/* 第三行：从左到右 */}
+              <div data-testid="closing-marquee-row-3" className={styles.closingReelViewport}>
+                <div className={styles.closingRowLTRSlow}>
+                  {[...CLOSING_BRAND_ROW_3, ...CLOSING_BRAND_ROW_3].map((brand, idx) => (
+                    <Link
+                      key={`r3-${brand.name}-${idx}`}
+                      href={brand.href}
+                      onClick={(e) => onNavigateClick(e, brand.href)}
+                      className={cn(
+                        "group flex min-w-[236px] shrink-0 items-center gap-4 rounded-[26px] px-5 py-4",
+                        styles.closingBrandTileLarge
+                      )}
+                    >
+                      <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[#EFE3D6] bg-white p-1.5 shadow-sm">
+                        <img src={brand.src} alt={brand.name} className="h-full w-full rounded-xl object-contain" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="truncate text-[15px] font-black text-[#17120E] group-hover:text-[#C24D18]">
+                          {brand.name}
+                        </div>
+                        <div className="mt-0.5 truncate text-xs font-medium text-[#7A685B]">{brand.sub}</div>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* 首页唯一旗舰页脚 */}
+        <footer
+          data-testid="flagship-home-footer"
+          className="mx-auto mt-10 w-full max-w-[1320px] border-t border-[#8A5E3A]/15 pt-5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-4 text-xs text-[#6E5C4E]">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="font-bold text-[#241B15]">© 2026 Jianlian.shop</span>
+              <span className="text-[#B8A696]">·</span>
+              <span>一站式数字商品服务</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-5">
+              <Link href="/products/digital-accounts" onClick={(e) => onNavigateClick(e, "/products/digital-accounts")} className="transition hover:text-[#241B15]">
+                数字账号
+              </Link>
+              <Link href="/products/ai-membership" onClick={(e) => onNavigateClick(e, "/products/ai-membership")} className="transition hover:text-[#241B15]">
+                AI 会员
+              </Link>
+              <Link href="/account/orders" onClick={(e) => onNavigateClick(e, "/account/orders")} className="transition hover:text-[#241B15]">
+                订单查询
+              </Link>
+              <Link href="/tutorials" onClick={(e) => onNavigateClick(e, "/tutorials")} className="transition hover:text-[#241B15]">
+                使用指南
+              </Link>
+              <Link href="/terms" onClick={(e) => onNavigateClick(e, "/terms")} className="transition hover:text-[#241B15]">
+                用户协议
+              </Link>
+              <Link href="/privacy" onClick={(e) => onNavigateClick(e, "/privacy")} className="transition hover:text-[#241B15]">
+                隐私政策
+              </Link>
+              <button
+                type="button"
+                onClick={() => openPublicSupport()}
+                className="font-semibold text-[#B45328] transition hover:underline"
+              >
+                联系我们
+              </button>
+            </div>
+          </div>
+        </footer>
+      </section>
+    </div>
+  );
+}

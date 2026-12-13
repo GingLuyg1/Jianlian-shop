@@ -2415,10 +2415,10 @@ function ProductRowCompact({ currencySymbol, product, category, showStock, hideS
       onClick={handleCardClick}
       className={cn(compactProductRowClassName, selectionMotion.item, catalogMotion.card, "group")}
     >
-      <div className="flex h-full min-w-0 items-center gap-3 sm:gap-5">
+      <div className="flex h-full min-w-0 items-center gap-3 sm:gap-4">
         <CatalogProductIcon product={product} category={category} priority={priority} />
         <div className="min-w-0 flex-1 text-left">
-          <div data-selection-title className="min-w-0 text-sm font-semibold text-slate-700 sm:text-base">
+          <div data-selection-title className="min-w-0 text-sm font-semibold text-slate-800 sm:text-[15px]">
             <HoverMarqueeText text={product.name} hovered={hovered} enabled={!isMobile} />
           </div>
           {product.description ? (
@@ -2437,21 +2437,35 @@ function ProductRowCompact({ currencySymbol, product, category, showStock, hideS
             </div>
           ) : null}
         </div>
-        {showStock ? (
-          <div className="hidden min-w-[90px] shrink-0 items-center justify-center text-center md:flex">
-            <span className={cn("rounded-full border px-2.5 py-0.5 text-xs font-semibold", stockDisplay.badgeClassName)}>
-              {stockDisplay.label}
-            </span>
+        <div className="flex shrink-0 flex-col items-end justify-center gap-1 pr-1.5 text-right">
+          <div
+            className={cn(
+              "whitespace-nowrap text-base font-extrabold leading-tight tracking-tight tabular-nums",
+              hasStock ? "text-slate-950" : "text-slate-400"
+            )}
+          >
+            {hasStock ? priceText : "暂无库存"}
           </div>
-        ) : null}
-        {!hideSales ? (
-          <div className="hidden min-w-[80px] shrink-0 items-center justify-center gap-1 text-center text-sm font-semibold text-[#9a552b] md:flex">
-            <span>销量</span>
-            <span className="rounded-full bg-orange-50 px-2 py-0.5 text-xs text-[#9a552b]">{salesCount}</span>
-          </div>
-        ) : null}
-        <div className={cn("shrink-0 text-right text-base font-bold min-w-[120px] sm:min-w-[140px] sm:text-right pr-2", hasStock ? "text-slate-950" : "text-slate-400")}>
-          {hasStock ? priceText : "暂无库存"}
+          {showStock || !hideSales ? (
+            <div className="hidden items-center justify-end gap-1.5 md:flex">
+              {showStock ? (
+                <span
+                  className={cn(
+                    "whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold leading-none",
+                    stockDisplay.badgeClassName
+                  )}
+                >
+                  {stockDisplay.label}
+                </span>
+              ) : null}
+              {!hideSales ? (
+                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-orange-50/90 px-2 py-0.5 text-[11px] font-semibold leading-none text-[#9a552b] ring-1 ring-inset ring-orange-200/60">
+                  <span>销量</span>
+                  <span className="tabular-nums">{salesCount}</span>
+                </span>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       </div>
     </button>

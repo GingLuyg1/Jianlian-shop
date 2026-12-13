@@ -1,4 +1,4 @@
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { getSupabaseBrowserClient, hasSupabaseConfig } from "@/lib/supabase/client";
 import { getPublicDeliveryLabel, getPublicStockDisplay } from "@/lib/products/delivery-and-stock";
 import {
   buildEffectiveCategoryVisibility,
@@ -262,6 +262,18 @@ export function isPublicCategoryEnabled(category: PublicCategory) {
 }
 
 export async function listPublicCategories() {
+  if (process.env.NODE_ENV === "development" && !hasSupabaseConfig()) {
+    const response = await fetch("/api/dev/public-categories", { cache: "no-store" });
+    const payload = (await response.json().catch(() => null)) as { categories?: unknown[] } | null;
+    const rawCategories = payload?.categories;
+    if (!response.ok || !Array.isArray(rawCategories)) {
+      throw new Error("分类读取失败，请检查本地开发公开镜像连接");
+    }
+    return filterEffectivelyVisibleCategories(
+      (rawCategories as Array<Record<string, unknown>>).map(normalizeCategory)
+    );
+  }
+
   const { data, error } = await getSupabaseBrowserClient()
     .from("categories")
     .select("*")

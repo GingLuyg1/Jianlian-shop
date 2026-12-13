@@ -115,7 +115,7 @@ export default function MobileTopBarAuth() {
     <div className="flex shrink-0 items-center">
       <Button
         size="sm"
-        className="h-7 rounded-full bg-primary px-3 text-[11px] font-semibold text-primary-foreground shadow-sm hover:bg-primary/90"
+        className="h-7 rounded-full border border-[#241B15]/90 bg-[#241B15] px-3 text-[11px] font-semibold text-[#FAF6EF] shadow-sm hover:bg-[#382B22]"
         asChild
       >
         <Link href="/login">

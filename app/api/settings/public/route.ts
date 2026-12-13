@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { resolveStorefrontUsdtRate } from "@/lib/payments/storefront-usdt-rate";
+import { tryProxyDevPublicMirrorJson } from "@/lib/dev/public-storefront-mirror";
 import { readPublicSettings } from "@/lib/settings/server";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { DEFAULT_PUBLIC_SETTINGS, type PublicAnnouncement } from "@/lib/settings/types";
@@ -9,6 +10,9 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   if (!hasSupabaseServerConfig()) {
+    const mirrored = await tryProxyDevPublicMirrorJson("/api/settings/public");
+    if (mirrored) return mirrored;
+
     const rateInfo = await resolveStorefrontUsdtRate({ service: null }).catch(() => null);
     return NextResponse.json(
       {

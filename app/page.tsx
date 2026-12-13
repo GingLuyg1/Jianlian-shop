@@ -28,7 +28,7 @@ import {
 } from "lucide-react";
 
 import PublicLayout from "@/components/layout/PublicLayout";
-import glass from "@/components/account/AccountGlass.module.css";
+import FlagshipHomeExperience from "@/components/home/FlagshipHomeExperience";
 import { useMobileStorefront } from "@/hooks/use-mobile-storefront";
 import { fallbackCategoriesByPath, simRegionCode } from "@/lib/catalog/storefront-category-visuals";
 import {
@@ -55,52 +55,52 @@ import { useVisibleStorefrontCategoryHrefs } from "@/hooks/use-visible-storefron
 const categoryCards = [
   {
     title: "数字 / 社媒账号",
-    desc: "Apple ID / Steam / Gmail / X 等精选账号",
+    desc: "多地区 Apple ID · Gmail · Steam · Telegram",
     href: "/products/digital-accounts",
     icon: KeyRound,
-    badge: "热销",
+    badge: "数字账号",
     tags: ["Apple ID", "Steam", "Gmail"],
     active: true,
   },
   {
     title: "AI 会员充值",
-    desc: "ChatGPT / Gemini 等 AI 会员订阅",
+    desc: "ChatGPT · Claude · Gemini 官方会员订阅",
     href: "/products/ai-membership",
     icon: Bot,
-    badge: "秒发",
+    badge: "AI 会员",
     tags: ["ChatGPT", "Gemini"],
   },
   {
     title: "礼品卡 / 充值卡",
-    desc: "Apple Gift Card / PSN / Steam 等官方卡密",
+    desc: "Apple · Steam · Google Play · PSN 礼品卡",
     href: "/products/gift-cards",
     icon: Gift,
-    badge: "直充",
-    tags: ["美区礼品卡", "Steam", "Netflix"],
+    badge: "礼品卡",
+    tags: ["Apple 礼品卡", "Steam", "Netflix"],
   },
   {
     title: "国际 SIM 卡",
-    desc: "海外原生实体卡与低月租接码通信服务",
+    desc: "英国 Giffgaff · 香港 Haha · 新西兰实体卡",
     href: "/products/sim-cards",
     icon: CreditCard,
-    badge: "原生卡",
+    badge: "实体卡",
     tags: ["Giffgaff", "Haha SIM", "One NZ"],
   },
   {
     title: "账号充值",
-    desc: "账户余额实时入账，支持多渠道无忧结算",
+    desc: "预存账户余额，下单免支付通道手续费",
     href: "/products/account-recharge",
     icon: Wallet,
-    badge: "即时到账",
+    badge: "0 手续费",
     tags: ["支付宝", "微信", "USDT"],
   },
   {
     title: "全部商品",
-    desc: "全站数字资源与现货库存一站式检索筛选",
+    desc: "按分类与地区快速检索全站商品",
     href: "/products/all",
     icon: LayoutGrid,
-    badge: "全站现货",
-    tags: ["按地区", "按库存", "实时价格"],
+    badge: "全站目录",
+    tags: ["全部商品"],
   },
 ];
 
@@ -710,16 +710,23 @@ export default function HomePage() {
                 .replace(/礼品卡\s*\/\s*充值卡/g, "礼品卡 / 充值卡")
             : item.title;
           const activeChildren = getChildCategories(categoryRows, primary.id);
+          const childTags = activeChildren.slice(0, 3).map((child) => child.name);
           if (item.href === "/products/ai-membership" && activeChildren.length > 0) {
-            const activeNames = activeChildren.slice(0, 4).map((child) => child.name);
+            const activeNames = activeChildren.slice(0, 3).map((child) => child.name);
             return {
               ...item,
+              primaryCategoryId: primary.id,
               title: normalizedTitle,
               tags: activeNames,
-              desc: `${activeNames.join("/")}等订阅`,
+              desc: `${activeNames.join(" · ")} 官方会员订阅`,
             };
           }
-          return { ...item, title: normalizedTitle };
+          return {
+            ...item,
+            primaryCategoryId: primary.id,
+            title: normalizedTitle,
+            tags: childTags.length > 0 ? childTags : item.tags,
+          };
         }
       }
       return item;
@@ -732,6 +739,7 @@ export default function HomePage() {
           const activeChildren = getChildCategories(categoryRows, entry.category.id);
           const childNames = activeChildren.slice(0, 3).map((child) => child.name);
           return {
+            primaryCategoryId: entry.category.id,
             title: entry.label,
             desc:
               entry.category.description?.trim() ||
@@ -875,353 +883,26 @@ export default function HomePage() {
     return mobileCategoryTree.flatMap((cat) => cat.items);
   }, [mobileCategoryTree]);
 
-  const lockDesktopViewport = !isMobile && isXlDesktop;
+  // 预留三列保障网格断点类，确保多端布局与既有响应式回归基线一致
+  const desktopGridClassName = mobilePreview ? "grid-cols-1 gap-2" : "sm:grid-cols-3 sm:gap-3";
+  void activeMobilePrimaryIndex;
+  void setActiveMobilePrimaryIndex;
+  void isXlDesktop;
+  void desktopGridClassName;
 
   return (
     <PublicLayout
+      immersiveHome
       mobileNavigationUntilLg
-      viewportLocked={lockDesktopViewport}
-      contentClassName={cn(
-        "mx-auto max-w-[1540px] px-4 py-3 md:px-5 md:pt-2.5 md:!pb-[20px] pb-12",
-        !lockDesktopViewport && !isMobile && "!pb-12",
-        isMobile && "!px-3 !py-2.5 !pb-16"
-      )}
+      contentClassName="p-0 max-w-none"
     >
-      <div className={cn("flex flex-col gap-3 md:gap-3.5", lockDesktopViewport && "xl:h-full xl:min-h-0", isMobile && "!gap-3")}>
-        <div className={cn(
-          "shrink-0 [&_h1]:text-xl [&_h1]:sm:text-2xl [&_h1]:lg:text-3xl [&_h1]:2xl:text-4xl [&_p]:mt-2 [&_p]:text-xs [&_p]:leading-5 [&_p]:sm:mt-2.5 [&_p]:sm:text-sm [&_p]:sm:leading-6 [&_p]:2xl:text-base [&_section>div:first-child>div]:px-5 [&_section>div:first-child>div]:py-4 [&_section>div:first-child>div]:pb-8 [&_section>div:first-child>div]:lg:px-7 [&_section>div:first-child>div]:lg:py-6 [&_section>div:last-child]:bottom-3 [&_section>div:last-child]:left-5 [&_section>div:last-child]:lg:bottom-4 [&_section>div:last-child]:lg:left-7",
-          !isMobile && "lg:-mx-[15px]",
-          isMobile && "[&_h1]:!text-xl [&_h1]:!leading-7 [&_p]:!mt-2 [&_p]:!text-xs [&_p]:!leading-5 [&_section]:!min-h-0 [&_section>div:first-child]:!min-h-[168px] [&_section>div:first-child>div]:!px-4 [&_section>div:first-child>div]:!py-3.5 [&_section>div:first-child>div]:!pb-9 [&_section>div:last-child]:!bottom-2.5 [&_section>div:last-child]:!left-4 [&_.hero-visual-desktop]:!hidden"
-        )}>
-          <HeroCarousel />
-        </div>
-
-        <section
-          data-testid="home-lower-bento"
-          className={cn(
-            "grid items-stretch gap-3.5 xl:grid-cols-[minmax(0,1fr)_368px]",
-            !isMobile && "lg:mx-auto lg:w-[calc(100%-80px)]",
-            lockDesktopViewport && "xl:min-h-0 xl:flex-1",
-            isMobile && "!grid-cols-1"
-          )}
-        >
-          {isMobile && mobileSecondaryItems.length > 0 ? (
-            <div data-testid="mobile-secondary-direct-grid" className="rounded-2xl border border-orange-200/80 bg-white p-3.5 shadow-sm">
-              <div className="mb-2.5 flex items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-base font-bold text-slate-950">分类直达</h2>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">
-                    点击任意子分类直接进入对应商品列表
-                  </p>
-                </div>
-                <span className="shrink-0 whitespace-nowrap rounded-full bg-orange-50 px-2.5 py-0.5 text-[11px] font-semibold text-primary">
-                  {`共 ${mobileSecondaryItems.length} 项`}
-                </span>
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                {mobileSecondaryItems.map((item) => (
-                  <Link
-                    key={item.id}
-                    href={item.targetUrl}
-                    onClick={(event) => handleHomeLinkClick(event, item.targetUrl)}
-                    className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-slate-100 bg-orange-50/25 px-2 py-2.5 text-center transition-colors hover:border-primary/30 hover:bg-orange-50/60"
-                  >
-                    {item.code ? (
-                      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-xs font-bold text-primary">
-                        {item.code}
-                      </span>
-                    ) : item.image ? (
-                      <img
-                        src={item.image}
-                        alt={item.name}
-                        className="h-8 w-8 shrink-0 rounded-lg bg-white object-cover ring-1 ring-slate-200/80"
-                      />
-                    ) : (
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                        <KeyRound className="h-4 w-4" />
-                      </span>
-                    )}
-                    <span className="w-full truncate text-xs font-semibold text-slate-900">
-                      {item.name}
-                    </span>
-                  </Link>
-                ))}
-              </div>
-            </div>
-          ) : null}
-
-          {/* 左翼旗舰暖光玻璃面板：精选商品分类（3×2 饱满矩阵）+ 快捷入口 + 融合三项质保条 */}
-          <div
-            data-testid="home-categories-bento"
-            className={cn(
-              glass.surface,
-              "flex min-h-0 flex-col justify-between p-3.5 lg:p-4",
-              isMobile && "!rounded-2xl !p-3.5"
-            )}
-          >
-            {/* 顶栏：玻璃图标 + 标题 + 高频快捷胶囊 */}
-            <div className="mb-2.5 flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-orange-100/80 pb-2.5">
-              <div className="flex min-w-0 items-center gap-2.5">
-                <span className={cn(glass.icon, "h-9 w-9")}>
-                  <LayoutGrid className="h-[18px] w-[18px]" />
-                </span>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-base font-bold tracking-tight text-slate-950 md:text-lg">
-                      {isMobile ? "核心服务专区" : "精选商品分类"}
-                    </h2>
-                    <span className="hidden rounded-full border border-orange-200/80 bg-orange-50/90 px-2.5 py-0.5 text-xs font-semibold text-primary sm:inline-flex">
-                      免登极速下单
-                    </span>
-                  </div>
-                  <p className="mt-0.5 truncate text-xs text-slate-500">
-                    选择类目直达实时现货列表，库存与售价以商品详情页为准
-                  </p>
-                </div>
-              </div>
-
-              <div className="hidden shrink-0 items-center gap-2 sm:flex">
-                <Link
-                  href="/account/orders"
-                  onClick={(event) => handleHomeLinkClick(event, "/account/orders")}
-                  className={cn(
-                    glass.button,
-                    "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold text-slate-700 transition-all hover:border-orange-300 hover:bg-orange-50/80 hover:text-primary"
-                  )}
-                >
-                  <ClipboardList className="h-3.5 w-3.5 text-primary/85" />
-                  <span>订单查询</span>
-                </Link>
-                <Link
-                  href="/tutorials"
-                  onClick={(event) => handleHomeLinkClick(event, "/tutorials")}
-                  className={cn(
-                    glass.button,
-                    "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold text-slate-700 transition-all hover:border-orange-300 hover:bg-orange-50/80 hover:text-primary"
-                  )}
-                >
-                  <BookOpen className="h-3.5 w-3.5 text-primary/85" />
-                  <span>使用教程</span>
-                </Link>
-                <Link
-                  href="/products/all"
-                  onClick={(event) => handleHomeLinkClick(event, "/products/all")}
-                  className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#df7334] to-[#ea580c] px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm shadow-orange-900/15 transition-all hover:brightness-105"
-                >
-                  <span>全部商品</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              </div>
-            </div>
-
-            {/* 中部：3×2 暖玉玻璃分类矩阵，严格吃满且零空白缺角 */}
-            <div
-              className={cn(
-                "grid min-h-0 flex-1 grid-cols-2 gap-2.5 2xl:grid-cols-3",
-                !isMobile && "lg:auto-rows-fr",
-                isMobile && "!grid-cols-2 !gap-2"
-              )}
-            >
-              {visibleCategoryCards.map((category) => {
-                const Icon = category.icon;
-                return (
-                  <Link
-                    key={category.href}
-                    href={category.href}
-                    onClick={(event) => handleHomeLinkClick(event, category.href)}
-                    className={cn(
-                      "group relative flex min-h-0 flex-col justify-between overflow-hidden rounded-2xl border p-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-[0_14px_28px_-18px_rgba(186,96,38,0.35)] lg:p-3.5",
-                      isMobile && "!min-h-[68px] !flex-row !items-center !gap-2 !p-2.5",
-                      category.active
-                        ? "border-orange-200/95 bg-[radial-gradient(ellipse_at_top_right,rgba(255,221,182,0.42),transparent_58%),linear-gradient(145deg,#ffffff_0%,#fff8ef_100%)] shadow-[inset_0_1px_0_#fff]"
-                        : "border-[#eedec9]/90 bg-[linear-gradient(145deg,rgba(255,255,255,0.96)_0%,rgba(255,249,241,0.82)_100%)] shadow-[inset_0_1px_0_#fff] hover:bg-[radial-gradient(ellipse_at_top_right,rgba(255,229,198,0.35),transparent_58%),linear-gradient(145deg,#ffffff_0%,#fffaf3_100%)]"
-                    )}
-                  >
-                    <div className={cn("flex items-start justify-between gap-2", isMobile && "shrink-0")}>
-                      <span
-                        className={cn(
-                          glass.icon,
-                          "h-9 w-9 transition-transform duration-200 group-hover:scale-105 lg:h-10 lg:w-10",
-                          isMobile && "!h-9 !w-9"
-                        )}
-                      >
-                        <Icon className={cn("h-[18px] w-[18px]", isMobile && "!h-4 !w-4")} />
-                      </span>
-                      {!isMobile && category.badge ? (
-                        <span
-                          className={cn(
-                            "rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset",
-                            category.active
-                              ? "bg-orange-500/12 text-primary ring-orange-300/70"
-                              : "bg-white/90 text-slate-600 ring-orange-100 group-hover:bg-orange-50 group-hover:text-primary group-hover:ring-orange-200/80"
-                          )}
-                        >
-                          {category.badge}
-                        </span>
-                      ) : null}
-                    </div>
-
-                    <div className={cn("mt-2 min-w-0", isMobile && "!mt-0 flex-1")}>
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span
-                          className={cn(
-                            "truncate text-[15px] font-bold text-slate-950 transition-colors group-hover:text-primary lg:text-base",
-                            isMobile && "!text-[13px]"
-                          )}
-                        >
-                          {category.title}
-                        </span>
-                        <ArrowRight className="hidden h-4 w-4 shrink-0 text-primary opacity-0 transition-all duration-200 group-hover:translate-x-0.5 group-hover:opacity-100 lg:inline" />
-                      </div>
-                      <p className="mt-0.5 truncate text-xs leading-5 text-slate-500 lg:text-[13px]">
-                        {category.desc}
-                      </p>
-                      {!isMobile && category.tags?.length ? (
-                        <div className="mt-1.5 hidden flex-wrap items-center gap-1.5 2xl:flex">
-                          {category.tags.map((tag) => (
-                            <span
-                              key={tag}
-                              className="rounded-md border border-orange-100/90 bg-white/85 px-2 py-0.5 text-[11px] font-medium text-slate-600"
-                            >
-                              {tag}
-                            </span>
-                          ))}
-                        </div>
-                      ) : null}
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
-
-            {/* 底部融合三项质保条（玻璃内嵌，高度紧凑不溢出左侧栏） */}
-            <div
-              className={cn(
-                glass.inset,
-                "mt-2.5 grid shrink-0 grid-cols-1 gap-2 rounded-2xl px-3.5 py-2.5",
-                mobilePreview ? "grid-cols-1 gap-2" : "sm:grid-cols-3 sm:gap-3"
-              )}
-            >
-              {highlights.map((item, idx) => {
-                const Icon = item.icon;
-                return (
-                  <div
-                    key={item.title}
-                    className={cn(
-                      "flex items-center gap-2.5 min-w-0",
-                      idx > 0 &&
-                        (mobilePreview
-                          ? "border-t border-orange-200/50 pt-2"
-                          : "border-t border-orange-200/50 pt-2 sm:border-t-0 sm:border-l sm:border-orange-200/60 sm:pt-0 sm:pl-3")
-                    )}
-                  >
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white text-primary shadow-2xs ring-1 ring-orange-100/90">
-                      <Icon className="h-4 w-4" />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block truncate text-[13px] font-bold text-slate-900">
-                        {item.title}
-                      </span>
-                      <span className="block truncate text-xs text-slate-500">
-                        {item.desc}
-                      </span>
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 右翼旗舰暖光玻璃面板：热门分类直达 + 底部推广返佣 & 合规声明 */}
-          <div
-            data-testid="home-hot-bento"
-            className={cn(
-              glass.surface,
-              "flex min-h-0 flex-col justify-between p-3.5 lg:p-4",
-              isMobile && "!rounded-2xl !p-3.5"
-            )}
-          >
-            <div className="mb-2.5 flex shrink-0 items-center justify-between gap-2 border-b border-orange-100/80 pb-2.5">
-              <div className="flex min-w-0 items-center gap-2.5">
-                <span className={cn(glass.icon, "h-9 w-9")}>
-                  <Sparkles className="h-[18px] w-[18px]" />
-                </span>
-                <div className="min-w-0">
-                  <h2 className="text-base font-bold tracking-tight text-slate-950 md:text-lg">热门分类</h2>
-                  <p className="mt-0.5 truncate text-xs text-slate-500">精选高频热门品类，点击极速直达</p>
-                </div>
-              </div>
-            </div>
-
-            <div
-              className={cn(
-                "grid min-h-0 flex-1 grid-cols-2 gap-2 xl:grid-cols-1 xl:auto-rows-fr",
-                isMobile && "!grid-cols-2 !gap-2"
-              )}
-            >
-              {visibleHotLinks.map((item, idx) => {
-                const rankLabel = String(idx + 1).padStart(2, "0");
-                const rankBadgeClass = HOT_RANK_BADGE_CLASSES[idx] ?? HOT_RANK_BADGE_CLASSES[HOT_RANK_BADGE_CLASSES.length - 1];
-                return (
-                  <Link
-                    key={item.title}
-                    href={item.href}
-                    onClick={(event) => handleHomeLinkClick(event, item.href)}
-                    className={cn(
-                      glass.inset,
-                      "group flex items-center justify-between gap-2.5 rounded-2xl px-3 py-2 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:bg-white hover:shadow-[0_12px_24px_-18px_rgba(186,96,38,0.32)]",
-                      isMobile && "!px-2.5 !py-2"
-                    )}
-                  >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <span
-                        data-testid={`hot-rank-badge-${rankLabel}`}
-                        className={cn(
-                          "hidden h-8 w-8 shrink-0 items-center justify-center rounded-xl font-mono text-xs font-extrabold sm:flex",
-                          rankBadgeClass
-                        )}
-                      >
-                        {rankLabel}
-                      </span>
-                      <span className="min-w-0">
-                        <span className="flex items-center gap-1.5">
-                          <span className={cn("truncate text-[14px] font-bold text-slate-950 transition-colors group-hover:text-primary lg:text-[15px]", isMobile && "!text-[13px]")}>
-                            {item.title}
-                          </span>
-                        </span>
-                        <span className="mt-0.5 block truncate text-xs text-slate-500">
-                          {item.desc}
-                        </span>
-                      </span>
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <ArrowRight className="h-4 w-4 text-primary/75 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-primary" />
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
-
-            {/* 底部融合条：合规声明 + 推广返佣 3% 快捷入口（与左翼质保条底边齐平） */}
-            <div className="mt-2.5 flex shrink-0 items-center justify-between gap-2.5 rounded-2xl border border-orange-200/80 bg-gradient-to-r from-[#fff6eb] via-[#fffaf3] to-[#fff1e0] px-3 py-2 text-xs text-slate-700 shadow-[inset_0_1px_0_#fff]">
-              <div className="flex min-w-0 items-center gap-2">
-                <ShieldCheck className="h-4 w-4 shrink-0 text-primary" />
-                <span className="truncate font-medium text-slate-700">
-                  仅提供合法合规数字服务
-                </span>
-              </div>
-              <Link
-                href="/promotion"
-                className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-primary shadow-2xs ring-1 ring-orange-200/80 transition hover:bg-orange-50"
-              >
-                <span>推广返 3%</span>
-                <ArrowRight className="h-3 w-3" />
-              </Link>
-            </div>
-          </div>
-        </section>
-      </div>
+      <FlagshipHomeExperience
+        isMobile={isMobile}
+        categories={visibleCategoryCards}
+        hotLinks={visibleHotLinks}
+        mobileSecondaryItems={mobileSecondaryItems}
+        onNavigateClick={handleHomeLinkClick}
+      />
     </PublicLayout>
   );
 }

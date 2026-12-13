@@ -1,4 +1,4 @@
-/* B1 极简陶瓷立体浮雕 · 轻盈浮雕档位（高性能 GPU 合成优化版，仅限前台 [data-storefront-ui]） */
+/* B1 极简陶瓷立体浮雕 · 五件大小错落雕塑构图（彻底移除节点 paint 裁切，投影自然淡散零方框） */
 .backdrop {
   position: fixed;
   inset: 0;
@@ -18,46 +18,90 @@
   position: absolute;
   inset: 0;
   opacity: var(--relief-opacity);
-  contain: layout style paint;
 }
 
 .skylightBeam {
   position: absolute;
   inset: -12%;
   background:
-    radial-gradient(62% 50% at 12% 4%, rgba(255, 255, 255, 0.72), transparent 68%),
+    radial-gradient(62% 50% at 12% 4%, rgba(255, 255, 255, 0.74), transparent 68%),
     radial-gradient(46% 42% at 88% 92%, rgba(164, 122, 82, 0.14), transparent 72%);
 }
 
+/* 关键：严禁在 .node 上加 contain: paint，否则外扩散柔光阴影会被方形边界硬切 */
 .node {
   position: absolute;
   top: 0;
   left: 0;
-  contain: layout style paint;
   transform: translate3d(0, 0, 0);
+  will-change: transform;
+  transition: transform 1400ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* 极细腻的呼吸漂浮层，仅做纯 GPU translate3d 位移，赋予背景建筑光影生命力 */
+.driftSlow {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  animation: ceramic-drift-a 22s ease-in-out infinite alternate;
+}
+
+.driftMedium {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  animation: ceramic-drift-b 18s ease-in-out infinite alternate;
+}
+
+.driftGentle {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  animation: ceramic-drift-c 25s ease-in-out infinite alternate;
+}
+
+@keyframes ceramic-drift-a {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(8px, -10px, 0); }
+}
+
+@keyframes ceramic-drift-b {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-10px, 8px, 0); }
+}
+
+@keyframes ceramic-drift-c {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(6px, 9px, 0); }
+}
+
+/* 五件大小错落的立体陶瓷雕塑尺寸 */
 .pieceLarge {
-  width: clamp(320px, 36vw, 560px);
-  height: clamp(320px, 36vw, 560px);
+  width: clamp(320px, 34vw, 520px);
+  height: clamp(320px, 34vw, 520px);
 }
 
 .pieceMedium {
-  width: clamp(230px, 26vw, 410px);
-  height: clamp(230px, 26vw, 410px);
+  width: clamp(230px, 25vw, 385px);
+  height: clamp(230px, 25vw, 385px);
 }
 
 .pieceDish {
-  width: clamp(170px, 19vw, 290px);
-  height: clamp(170px, 19vw, 290px);
+  width: clamp(168px, 18vw, 276px);
+  height: clamp(168px, 18vw, 276px);
 }
 
 .pieceLens {
-  width: clamp(120px, 13vw, 196px);
-  height: clamp(120px, 13vw, 196px);
+  width: clamp(118px, 12.5vw, 188px);
+  height: clamp(118px, 12.5vw, 188px);
 }
 
-/* Reduced shadow spread radii keep identical soft ceramic depth with >50% lower raster cost */
+.piecePebble {
+  width: clamp(74px, 7.6vw, 118px);
+  height: clamp(74px, 7.6vw, 118px);
+}
+
+/* 1. 双层同心台阶圆盘（外盘 + 赤陶细金嵌线 + 内凸圆台） */
 .plinthOuter {
   position: absolute;
   inset: 0;
@@ -65,8 +109,8 @@
   background: linear-gradient(142deg, #fffdf9 0%, #f4e8da 52%, #e2ceb7 100%);
   border: 1px solid rgba(255, 255, 255, var(--rim-alpha));
   box-shadow:
-    18px 24px 38px rgba(72, 46, 22, var(--shadow-alpha)),
-    -10px -10px 24px rgba(255, 255, 255, var(--hi-alpha)),
+    18px 24px 44px rgba(72, 46, 22, var(--shadow-alpha)),
+    -10px -10px 26px rgba(255, 255, 255, var(--hi-alpha)),
     inset 2px 2px 5px rgba(255, 255, 255, 0.94),
     inset -6px -8px 16px rgba(145, 108, 72, 0.15);
 }
@@ -75,7 +119,7 @@
   position: absolute;
   inset: 11.5%;
   border-radius: 9999px;
-  border: 1px solid rgba(223, 115, 52, 0.22);
+  border: 1px solid rgba(223, 115, 52, 0.24);
 }
 
 .plinthInner {
@@ -94,6 +138,7 @@
   inset: 22%;
 }
 
+/* 2. 内凹陶瓷碟 + 中心浮起圆核 */
 .carvedDish {
   position: absolute;
   inset: 0;
@@ -103,7 +148,7 @@
   box-shadow:
     inset 12px 15px 24px rgba(72, 46, 22, var(--shadow-alpha)),
     inset -10px -10px 18px rgba(255, 255, 255, var(--hi-alpha)),
-    8px 12px 20px rgba(72, 46, 22, var(--shadow-far));
+    10px 14px 28px rgba(72, 46, 22, var(--shadow-far));
 }
 
 .carvedCore {
@@ -116,17 +161,38 @@
     -5px -5px 12px rgba(255, 255, 255, 0.9);
 }
 
-/* Pure gradient specular glass lens (zero nested backdrop-filter so foreground blur stays fast on GPU) */
+/* 3. 光学镜片（零 nested backdrop-filter，保证高性能） */
 .glassLens {
   position: absolute;
   inset: 0;
   border-radius: 9999px;
   background:
-    radial-gradient(64% 58% at 30% 28%, rgba(255, 255, 255, 0.76) 0%, rgba(255, 252, 248, 0.36) 52%, rgba(223, 115, 52, 0.08) 100%);
-  border: 1.5px solid rgba(255, 255, 255, 0.88);
+    radial-gradient(64% 58% at 30% 28%, rgba(255, 255, 255, 0.82) 0%, rgba(255, 252, 248, 0.38) 52%, rgba(223, 115, 52, 0.09) 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.9);
   box-shadow:
-    12px 16px 26px rgba(72, 46, 22, var(--shadow-alpha)),
+    12px 16px 32px rgba(72, 46, 22, var(--shadow-alpha)),
     inset 3px 3px 8px rgba(255, 255, 255, 0.92);
+}
+
+/* 4. 极小号温润浮雕圆纽 + 细金环 */
+.pebbleOuter {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: linear-gradient(142deg, #fffdf9 0%, #f3e5d4 58%, #e4cfb8 100%);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    8px 12px 22px rgba(72, 46, 22, var(--shadow-alpha)),
+    -5px -5px 14px rgba(255, 255, 255, 0.82),
+    inset 2px 2px 4px rgba(255, 255, 255, 0.92);
+}
+
+.pebbleCore {
+  position: absolute;
+  inset: 26%;
+  border-radius: 9999px;
+  border: 1px solid rgba(223, 115, 52, 0.25);
+  background: radial-gradient(60% 60% at 34% 30%, #ffffff 0%, #f6ebdd 100%);
 }
 
 @media (max-width: 767px) {
@@ -136,7 +202,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .node {
+  .node,
+  .driftSlow,
+  .driftMedium,
+  .driftGentle {
     transition: none;
+    animation: none !important;
   }
 }

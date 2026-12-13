@@ -28,7 +28,18 @@ export const SITE_DESCRIPTION =
   "轻松连接全球数字生活。Jianlian Shop 为您提供 AI 会员、精选数字账号与全球礼品卡服务，让每一次数字探索都简单、即时。";
 export const SITE_DESCRIPTION_EN =
   "Instant global digital goods store. Buy AI memberships (ChatGPT, Gemini, Claude), verified Apple IDs, global gift cards, and international SIM/eSIM cards with USDT, Alipay, or WeChat Pay.";
-export const DEFAULT_OG_IMAGE = "/assets/og-cover.png";
+export const DEFAULT_OG_IMAGE = "/assets/og-cover-v2.png";
+export const DEFAULT_OG_IMAGE_EN = "/assets/og-cover-en-v2.png";
+const LEGACY_DEFAULT_OG_IMAGE = "/assets/og-cover.png";
+
+function resolveDefaultOgImage(locale: SeoLocale = "zh-CN") {
+  return locale === "en" ? DEFAULT_OG_IMAGE_EN : DEFAULT_OG_IMAGE;
+}
+
+function isSvgImageUrl(value: string) {
+  const clean = value.trim().split(/[?#]/, 1)[0] ?? "";
+  return /\.svg$/i.test(clean);
+}
 
 export type SeoLocale = "zh-CN" | "en";
 
@@ -85,8 +96,19 @@ export function buildPageMetadata(input: {
     .replace(/\s+/g, " ")
     .slice(0, 160);
   const url = input.path === "./" ? "./" : absoluteUrl(input.path || "/");
-  const isDefaultOg = !input.image || input.image.trim() === DEFAULT_OG_IMAGE;
-  const image = absoluteUrl(input.image || DEFAULT_OG_IMAGE);
+  const defaultOgForLocale = resolveDefaultOgImage(locale);
+  const trimmedImage = input.image?.trim() || "";
+  const resolvedImagePath =
+    !trimmedImage ||
+    trimmedImage === DEFAULT_OG_IMAGE ||
+    trimmedImage === DEFAULT_OG_IMAGE_EN ||
+    trimmedImage === LEGACY_DEFAULT_OG_IMAGE ||
+    isSvgImageUrl(trimmedImage)
+      ? defaultOgForLocale
+      : trimmedImage;
+  const isDefaultOg =
+    resolvedImagePath === DEFAULT_OG_IMAGE || resolvedImagePath === DEFAULT_OG_IMAGE_EN;
+  const image = absoluteUrl(resolvedImagePath);
   const formattedTitle =
     input.title.includes(SITE_NAME) ? input.title : `${input.title} | ${SITE_NAME}`;
 

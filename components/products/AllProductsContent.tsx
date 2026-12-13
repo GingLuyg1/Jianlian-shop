@@ -267,6 +267,16 @@ export default function AllProductsContent() {
 
   useEffect(() => {
     setRouteDocumentTitle("全部商品 · 资源中心 | Jianlian Shop");
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const urlKeyword = (params.get("keyword") ?? params.get("q") ?? "").trim();
+      if (urlKeyword) {
+        setDraftSearch(urlKeyword);
+        appliedSearchRef.current = urlKeyword;
+        setAppliedSearch(urlKeyword);
+        setPage(1);
+      }
+    }
   }, []);
 
   const scheduleSearchCommit = useCallback((rawValue: string, immediate = false) => {
@@ -1025,30 +1035,34 @@ export default function AllProductsContent() {
                           </div>
                         </div>
 
-                        <div className="flex shrink-0 items-center gap-2">
-                          {settings.show_stock ? (
-                            <span
-                              className={cn(
-                                "hidden rounded-full border px-2 py-0.5 text-[11px] font-semibold sm:inline-flex",
-                                stockDisplay.badgeClassName
-                              )}
-                            >
-                              {stockDisplay.label}
-                            </span>
-                          ) : null}
-                          {!hideSalesBadge ? (
-                            <span className="hidden rounded-full bg-orange-50 px-2 py-0.5 text-[11px] font-semibold text-[#9a552b] md:inline-flex">
-                              销量 {salesCount}
-                            </span>
-                          ) : null}
+                        <div className="flex shrink-0 flex-col items-end justify-center gap-1 text-right">
                           <span
                             className={cn(
-                              "min-w-[80px] text-right text-sm font-extrabold",
+                              "whitespace-nowrap text-[15px] font-extrabold leading-tight tracking-tight tabular-nums",
                               hasStock ? "text-slate-950" : "text-slate-400"
                             )}
                           >
                             {hasStock ? priceText : "暂无库存"}
                           </span>
+                          {settings.show_stock || !hideSalesBadge ? (
+                            <div className="hidden items-center justify-end gap-1.5 sm:flex">
+                              {settings.show_stock ? (
+                                <span
+                                  className={cn(
+                                    "whitespace-nowrap rounded-full border px-2 py-0.5 text-[10.5px] font-semibold leading-none",
+                                    stockDisplay.badgeClassName
+                                  )}
+                                >
+                                  {stockDisplay.label}
+                                </span>
+                              ) : null}
+                              {!hideSalesBadge ? (
+                                <span className="hidden whitespace-nowrap rounded-full bg-orange-50/90 px-2 py-0.5 text-[10.5px] font-semibold leading-none text-[#9a552b] ring-1 ring-inset ring-orange-200/60 md:inline-flex">
+                                  销量 {salesCount}
+                                </span>
+                              ) : null}
+                            </div>
+                          ) : null}
                         </div>
                       </button>
                     )}

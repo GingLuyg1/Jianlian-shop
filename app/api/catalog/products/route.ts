@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { CACHE_REVALIDATE_SECONDS } from "@/lib/cache/cache-tags";
 import { createSingletonTtlCache } from "@/lib/cache/server-memory-cache";
+import { isDevPublicMirrorEnabled, proxyDevPublicMirrorJson } from "@/lib/dev/public-storefront-mirror";
 import { checkRateLimit, getRequestSourceKey } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -209,6 +210,11 @@ export async function GET(request: Request) {
   try {
     const rateLimit = checkRateLimit("catalog_read", getRequestSourceKey(request));
     if (!rateLimit.allowed) return rateLimit.response!;
+
+    if (isDevPublicMirrorEnabled()) {
+      const mirrorUrl = new URL(request.url);
+      return proxyDevPublicMirrorJson(`/api/catalog/products${mirrorUrl.search}`);
+    }
 
     const url = new URL(request.url);
     const primaryCategoryId = normalizeCategoryId(url.searchParams.get("primaryCategoryId"));

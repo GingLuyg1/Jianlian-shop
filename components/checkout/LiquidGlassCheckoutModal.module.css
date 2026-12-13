@@ -47,8 +47,7 @@
     inset 0 -1px 0 rgba(251, 146, 60, 0.14),
     0 34px 90px -22px rgba(15, 23, 42, 0.34),
     0 12px 32px -12px rgba(154, 78, 22, 0.15);
-  animation: lgShellIn 280ms cubic-bezier(0.19, 1, 0.22, 1) forwards;
-  will-change: transform, opacity;
+  animation: lgShellIn 280ms cubic-bezier(0.19, 1, 0.22, 1) both;
 }
 
 .shellClosing {
@@ -105,6 +104,7 @@
 
 /* Purchase panel keeps refined 78% glass surface aligned to top/right/bottom margins */
 .body :global([data-testid="checkout-purchase-panel"]) {
+  isolation: isolate;
   background: rgba(255, 255, 255, 0.78) !important;
   border-color: rgba(255, 255, 255, 0.86) !important;
   box-shadow:
@@ -239,7 +239,7 @@
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: none;
   }
 }
 
@@ -277,13 +277,11 @@
 }
 
 .contentEnter {
-  animation: lgContentEnter 320ms cubic-bezier(0.19, 1, 0.22, 1) forwards;
-  will-change: transform, opacity;
+  animation: lgContentEnter 320ms cubic-bezier(0.19, 1, 0.22, 1) both;
 }
 
 .loadingBoxEnter {
-  animation: lgLoadingBoxEnter 220ms cubic-bezier(0.19, 1, 0.22, 1) forwards;
-  will-change: transform, opacity;
+  animation: lgLoadingBoxEnter 220ms cubic-bezier(0.19, 1, 0.22, 1) both;
 }
 
 @keyframes lgContentEnter {
@@ -293,7 +291,7 @@
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: none;
   }
 }
 

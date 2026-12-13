@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { listPublishedLegalDocuments } from "@/lib/legal/legal-service";
+import { isDevPublicMirrorEnabled, proxyDevPublicMirrorJson } from "@/lib/dev/public-storefront-mirror";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleConfiguration } from "@/lib/supabase/service-role";
 
@@ -102,6 +103,9 @@ function logLegalError(error: unknown) {
 
 export async function GET() {
   if (!hasSupabaseServerConfig()) {
+    if (isDevPublicMirrorEnabled()) {
+      return proxyDevPublicMirrorJson("/api/legal/current");
+    }
     return NextResponse.json({ error: "Supabase 环境变量未配置" }, { status: 500 });
   }
 

@@ -17,6 +17,7 @@ import {
   RotateCw,
   Search,
   Share,
+  ShieldAlert,
   Smartphone,
   Sparkles,
   SplitSquareVertical,
@@ -24,6 +25,7 @@ import {
   Wifi,
 } from "lucide-react";
 import { toast } from "sonner";
+import { FiatPaymentSafetyNoticeModal } from "@/components/payment/FiatPaymentSafetyNoticeModal";
 import { cn } from "@/lib/utils";
 
 type DeviceCategory = "phone" | "laptop" | "desktop";
@@ -116,28 +118,28 @@ const DEVICE_PRESETS: DevicePreset[] = [
 ];
 
 const QUICK_PAGES = [
-  { label: "📱 图1: Apple ID 商品列表", path: "/products/digital-accounts?category=apple-id" },
-  { label: "🏠 商城首页", path: "/" },
-  { label: "📘 Google 换区教程", path: "/tutorials?topic=google-region" },
+  { label: "🏠 新版旗舰首页", path: "/" },
+  { label: "📱 Apple ID 列表", path: "/products/digital-accounts?category=apple-id" },
+  { label: "💎 无密保弹窗", path: "/products/digital-accounts?category=apple-id&p=appleid-new-us" },
+  { label: "🛍️ 全部商品", path: "/products/all" },
   { label: "📶 国际电话卡", path: "/products/sim-cards" },
   { label: "🤖 AI会员充值", path: "/products/ai-membership" },
   { label: "🎁 礼品卡充值卡", path: "/products/gift-cards" },
   { label: "📚 全部使用教程", path: "/tutorials" },
-  { label: "👤 登录 / 注册", path: "/login" },
 ];
 
 export default function ResponsiveStudioPage() {
-  // 默认直接选中用户的 iPhone 13 Pro Max 自用机！
-  const [selectedDevice, setSelectedDevice] = useState<DevicePreset>(DEVICE_PRESETS[0]);
+  // 默认展示桌面轻薄本/旗舰首页，一键切换手机/笔记本/1K/2K 与多屏并列审核
+  const [selectedDevice, setSelectedDevice] = useState<DevicePreset>(DEVICE_PRESETS[4]);
   const [showSafariChrome, setShowSafariChrome] = useState(true); // 真实 Safari 仿真外壳
   const [isLandscape, setIsLandscape] = useState(false);
-  // 默认直接打开图 1 的 Apple ID 商品列表！
-  const [currentPath, setCurrentPath] = useState("/products/digital-accounts?category=apple-id");
-  const [inputUrl, setInputUrl] = useState("/products/digital-accounts?category=apple-id");
+  const [currentPath, setCurrentPath] = useState("/");
+  const [inputUrl, setInputUrl] = useState("/");
   const [scaleMode, setScaleMode] = useState<"auto" | number>("auto");
   const [calculatedScale, setCalculatedScale] = useState(1);
   const [isMultiView, setIsMultiView] = useState(false);
   const [iframeKey, setIframeKey] = useState(0);
+  const [paymentNoticeDemoOpen, setPaymentNoticeDemoOpen] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -269,6 +271,16 @@ export default function ResponsiveStudioPage() {
 
         {/* 右侧：单屏/多屏切换 & 快捷操作 */}
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setPaymentNoticeDemoOpen(true)}
+            className="flex h-8 items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/15 px-2.5 text-xs font-semibold text-rose-200 transition-colors hover:bg-rose-500/25 hover:text-white"
+            title="预览站内支付页「防投诉与售后保障温馨提示」弹窗效果"
+          >
+            <ShieldAlert className="h-3.5 w-3.5" />
+            <span>支付提示弹窗预览</span>
+          </button>
+
           {/* 模式切换 */}
           <div className="flex items-center rounded-lg border border-slate-800 bg-slate-950 p-0.5">
             <button
@@ -651,6 +663,14 @@ export default function ResponsiveStudioPage() {
           </div>
         )}
       </main>
+      <FiatPaymentSafetyNoticeModal
+        open={paymentNoticeDemoOpen}
+        onAcknowledge={() => setPaymentNoticeDemoOpen(false)}
+        amountDisplay="¥20.50"
+        referenceNo="2026121318101899916"
+        channelLabel="微信支付（演示预览）"
+        countdownSeconds={3}
+      />
     </div>
   );
 }

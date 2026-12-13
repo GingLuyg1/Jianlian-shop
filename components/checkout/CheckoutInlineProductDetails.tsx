@@ -25,6 +25,44 @@ import { cn } from "@/lib/utils";
 import { GEMINI_RECHARGE_PRODUCT_IDS } from "@/components/checkout/checkout-helpers";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 
+/**
+ * 详情横幅主标题精炼器：顶部商品卡片已经完整展示了带 `|` 规格串的 SKU 全名，
+ * 下方横幅仅提取纯净核心名称，避免重复刷屏和长标题折行出孤字。
+ */
+function formatDetailBannerHeading(rawName: string | null | undefined, fallback: string): string {
+  const clean = String(rawName ?? "").replace(/\s+/g, " ").trim();
+  if (!clean) return fallback;
+  const segments = clean.split(/\s*[|｜]\s*/).map((s) => s.trim()).filter(Boolean);
+  if (segments.length >= 2) {
+    const first = segments[0];
+    if (first.length >= 6) return first;
+    return `${first} · ${segments[1]}`;
+  }
+  return clean;
+}
+
+function parseAppleIdProfile(product: Product) {
+  const combined = `${product.name ?? ""} ${product.description ?? ""} ${String(product.metadata?.short_description ?? "")}`;
+  const isNoSecurity = /无密保|不带密保|不含密保/.test(combined);
+  const isOldAccount = /老号|老账号|满年|高权重/.test(combined);
+  const isNewAccount = !isOldAccount && /新号|养号/.test(combined);
+  const baseName = formatDetailBannerHeading(product.name, "Apple ID 独享成品账号")
+    .replace(/([A-Za-z])([\u4e00-\u9fa5])/g, "$1 $2")
+    .replace(/([\u4e00-\u9fa5])(Apple\s*ID)/gi, "$1 Apple ID")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const tierLabel = isOldAccount ? "高权重老号" : isNewAccount ? "稳定养号成品" : "独享成品号";
+  const bannerTitle = baseName.includes("成品") ? baseName : `${baseName} · ${tierLabel}`;
+
+  return {
+    isNoSecurity,
+    isOldAccount,
+    isNewAccount,
+    bannerTitle,
+  };
+}
+
 export function GeminiIosOfficialDetails({ product }: { product: Product }) {
   const lowerName = product.name.toLowerCase();
   const slug = String(product.metadata?.slug ?? "").toLowerCase();
@@ -148,8 +186,8 @@ export function GeminiIosOfficialDetails({ product }: { product: Product }) {
               无兑换站 · 客服协助
             </span>
           </div>
-          <h2 className="mt-3.5 text-2xl font-black tracking-tight sm:text-3xl">
-            {product.name}
+          <h2 className="mt-3.5 text-balance text-2xl font-black tracking-tight sm:text-3xl">
+            {formatDetailBannerHeading(product.name, `${activeTier.name} 官方正价代充`)}
           </h2>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-100/90">
             通过正规 Apple iOS 正价渠道为您的个人 Google 账号开通 <strong>{activeTier.name}</strong> 订阅。
@@ -397,8 +435,8 @@ export function GeminiPro3mWesubDetails({ product }: { product: Product }) {
               3～8 分钟自动完成
             </span>
           </div>
-          <h2 className="mt-3.5 text-2xl font-black tracking-tight sm:text-3xl">
-            {product.name || "3个月 Gemini AI Pro 会员代订阅（含订阅绑卡）"}
+          <h2 className="mt-3.5 text-balance text-2xl font-black tracking-tight sm:text-3xl">
+            {formatDetailBannerHeading(product.name, "3个月 Gemini AI Pro 会员代订阅")}
           </h2>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-sky-50/95">
             下单后自动发放 CDK，给自己名下的 Gemini 账号单独订阅 3 个月 Google AI Pro 会员（包含订阅绑卡，非家庭组），全程网站自助提交。
@@ -621,8 +659,8 @@ export function AntigravityVerifyPassDetails({ product }: { product: Product }) 
               只过反重力扫码 / 短信验证
             </span>
           </div>
-          <h2 className="mt-3.5 text-2xl font-black tracking-tight sm:text-3xl">
-            {product.name || "反重力Antigravity 24小时自助代过"}
+          <h2 className="mt-3.5 text-balance text-2xl font-black tracking-tight sm:text-3xl">
+            {formatDetailBannerHeading(product.name, "反重力 Antigravity 24 小时自助代过")}
           </h2>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-sky-50/95">
             专为 Antigravity 登录时被卡设备扫码或接码验证的 Google 账号打造。提交账号密码与备用码 / 2FA 至兑换站即可全自动过验。
@@ -770,8 +808,8 @@ export function GeminiGmailFixGuideDetails({ product }: { product: Product }) {
               4 套亲测过验方案 · 附开源工具直链
             </span>
           </div>
-          <h2 className="mt-3.5 text-2xl font-black tracking-tight sm:text-3xl">
-            {product.name || "解决Gmail谷歌邮箱无法使用Gemini"}
+          <h2 className="mt-3.5 text-balance text-2xl font-black tracking-tight sm:text-3xl">
+            {formatDetailBannerHeading(product.name, "解决 Gmail 谷歌邮箱无法使用 Gemini")}
           </h2>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-sky-50/95">
             专治谷歌号登录卡手机二维码验证（扫码无反应）、收不到短信验证码、无法正常进入 Gemini 等高频风控卡死问题。下单自动发送完整文字教程，支持一键复制。
@@ -982,8 +1020,8 @@ export function AppleIdCustomDetails({ product }: { product: Product }) {
               质保首次登录 · 建议 7 天后改密
             </span>
           </div>
-          <h2 className="mt-4 text-3xl font-black tracking-tight">
-            {product.name || "【定制】Apple ID 专属成品账号"}
+          <h2 className="mt-4 text-balance text-2xl font-black tracking-tight sm:text-3xl">
+            {formatDetailBannerHeading(product.name, "Apple ID 专属人工定制服务")}
           </h2>
           <p className="mt-2 text-base font-semibold text-sky-100">
             按需指定地区 · 100% 独立全新注册 · 全套密保与生日资料
@@ -1133,6 +1171,9 @@ export function AppleIdCustomDetails({ product }: { product: Product }) {
 }
 
 export function AppleIdDetails({ product }: { product: Product }) {
+  const profile = parseAppleIdProfile(product);
+  const { isNoSecurity, bannerTitle } = profile;
+
   const highlights = [
     {
       icon: ShieldCheck,
@@ -1147,7 +1188,9 @@ export function AppleIdDetails({ product }: { product: Product }) {
     {
       icon: KeyRound,
       title: "建议 7 天后再改密",
-      text: "带完整密保与生日信息支持改密；为降低风控锁定概率，建议稳定使用 7 天后再修改密码与密保。",
+      text: isNoSecurity
+        ? "无密保成品号支持自主改密与绑定个人安全信息；为降低风控锁定概率，建议稳定使用 7 天后再修改密码或开启双重认证。"
+        : "带完整密保与生日信息支持改密；为降低风控锁定概率，建议稳定使用 7 天后再修改密码与密保。",
     },
     {
       icon: Smartphone,
@@ -1156,8 +1199,10 @@ export function AppleIdDetails({ product }: { product: Product }) {
     },
     {
       icon: CheckCircle2,
-      title: "全套信息秒级发货",
-      text: "支付后自动发放账号、密码、3 组密保答案与出生日期，支持全天候自助查询。",
+      title: isNoSecurity ? "账号密码秒级发货" : "全套信息秒级发货",
+      text: isNoSecurity
+        ? "支付后自动发放独享账号与密码（无密保可改密），支持全天候自助查询，到手即用。"
+        : "支付后自动发放账号、密码、3 组密保答案与出生日期，支持全天候自助查询。",
     },
     {
       icon: BookOpen,
@@ -1167,9 +1212,19 @@ export function AppleIdDetails({ product }: { product: Product }) {
   ];
 
   const rules = [
-    ["商品内容", `${product.name}，独享成品账号，附完整密保问题答案与生日信息。`],
+    [
+      "商品内容",
+      isNoSecurity
+        ? `${product.name}，独享成品账号（无密保可改密，到手即可在 App Store 登录下载）。`
+        : `${product.name}，独享成品账号，附完整密保问题答案与生日信息。`,
+    ],
     ["适用场景", "用于 App Store 下载对应国家/地区上架的海外 App、AI 应用（如 ChatGPT / Claude / TikTok）或游戏。"],
-    ["发货格式", "账号（邮箱） ---- 密码 ---- 密保问题与答案（3 组） ---- 出生日期（具体以订单卡密回执为准）。"],
+    [
+      "发货格式",
+      isNoSecurity
+        ? "账号（邮箱） ---- 密码（无密保可改密，具体以订单卡密回执为准）。"
+        : "账号（邮箱） ---- 密码 ---- 密保问题与答案（3 组） ---- 出生日期（具体以订单卡密回执为准）。",
+    ],
     ["质保政策", "质保首次登录可用。收到账号后请先在 App Store 验证登录；如遇首次登录异常、停用或提示验证失败，请联系在线客服协助核实处理。"],
     [
       "改密与安全建议",
@@ -1183,19 +1238,26 @@ export function AppleIdDetails({ product }: { product: Product }) {
         >
           Apple ID 官网
         </a>{" "}
-        修改密码、密保与绑定手机号。为避免刚拿到新环境立即修改敏感信息触发苹果风控，强烈建议先正常登录使用 7 天后再修改密码、密保等问题。
+        {isNoSecurity
+          ? "自主修改密码、补充安全设置或绑定个人手机号。为避免刚拿到新环境立即修改敏感信息触发苹果风控，强烈建议先正常登录使用 7 天后再进行改密或开启双重认证。"
+          : "修改密码、密保与绑定手机号。为避免刚拿到新环境立即修改敏感信息触发苹果风控，强烈建议先正常登录使用 7 天后再修改密码、密保等问题。"}
       </>,
     ],
     ["重要使用限制", "严禁在系统“设置 / iCloud / 查找我的 iPhone”中登录，以免触发设备锁或个人隐私同步风险；请勿用于违规用途或多人共享。"],
   ];
 
   const steps = [
-    ["第一步：下单获取完整卡密", "选择目标国家/地区 Apple ID 完成下单，在订单详情或收件邮箱中查看账号、密码、密保与生日信息。"],
+    [
+      "第一步：下单获取交付卡密",
+      isNoSecurity
+        ? "选择目标国家/地区 Apple ID 完成下单，在订单详情或收件邮箱中查看独享账号与密码信息。"
+        : "选择目标国家/地区 Apple ID 完成下单，在订单详情或收件邮箱中查看账号、密码、密保与生日信息。",
+    ],
     ["第二步：仅在 App Store 登录", "打开手机桌面「App Store」→ 点击右上角头像 → 下拉退出原账号 → 输入新账号与密码登录（切勿在系统设置/iCloud 登录）。"],
     ["第三步：跳过双重认证弹窗", "如弹出「Apple ID 安全」提示，请点击「其他选项」→「不升级」，避免强行绑定他人或异常手机号。"],
     ["第四步：正常下载应用并养号 7 天", "登录成功后即可直接搜索下载海外 App；建议保持当前设备稳定使用 7 天，让苹果信任当前设备环境。"],
     [
-      "第五步：7 天后自主修改密码与密保",
+      isNoSecurity ? "第五步：7 天后自主改密与绑定" : "第五步：7 天后自主修改密码与密保",
       <>
         稳定使用满 7 天后，可访问{" "}
         <a
@@ -1206,14 +1268,18 @@ export function AppleIdDetails({ product }: { product: Product }) {
         >
           Apple ID 官网
         </a>
-        ，使用交付的密保问题与生日验证身份后，修改为您自己的密码、密保问题或开启双重认证。
+        {isNoSecurity
+          ? "，自主修改为您自己的密码、补充安全资料或开启双重认证。"
+          : "，使用交付的密保问题与生日验证身份后，修改为您自己的密码、密保问题或开启双重认证。"}
       </>,
     ],
   ];
 
   const notices = [
     "质保范围：质保首次登录。首次登录如遇密码错误、账号锁定或异常验证，请保留截图并第一时间联系在线客服协助处理。",
-    "关于修改密码/密保：账号完全独享，但刚切换新设备/新 IP 立刻修改密码或密保极易触发苹果自动风控，建议先正常使用 7 天后再修改。",
+    isNoSecurity
+      ? "关于修改密码：本规格为无密保可改密成品号，账号完全独享；刚切换新设备/新 IP 立刻修改密码极易触发苹果自动风控，建议先正常使用 7 天后再改密。"
+      : "关于修改密码/密保：账号完全独享，但刚切换新设备/新 IP 立刻修改密码或密保极易触发苹果自动风控，建议先正常使用 7 天后再修改。",
     "切勿登录系统设置与 iCloud：仅在 App Store 内登录下载应用；登录 iCloud 导致的锁机或数据同步风险需自行承担。",
     "登录弹窗处理：遇到“升级账号安全性”提示时请选择「其他选项 → 不升级」；若遇到“登录验证失败 / 发生未知错误”，请查看下方配套排障教程。",
     "更新老 App 提示：手机里原先用其他 ID 下载的 App 无法直接用新 ID 更新，卸载后使用当前 ID 重新下载即可。",
@@ -1221,7 +1287,12 @@ export function AppleIdDetails({ product }: { product: Product }) {
 
   const faqs = [
     ["质保多久？遇到登录异常怎么办？", "本商品质保首次登录。拿到账号后请尽快在 App Store 测试首次登录，若出现无法登录、停用或异常报错，直接联系在线客服协助排查或处理。"],
-    ["拿到手可以立刻改密码和密保吗？", "账号归您独享且支持改密/改密保，但苹果对新设备立即变更安全资料非常敏感，容易触发风控停用。强烈建议稳定使用 7 天后再前往 Apple ID 官网修改密码、密保问题。"],
+    [
+      isNoSecurity ? "无密保账号可以修改密码吗？" : "拿到手可以立刻改密码和密保吗？",
+      isNoSecurity
+        ? "可以！无密保规格归您独享且支持自主改密与绑定个人安全资料；但苹果对新设备立即变更密码非常敏感，强烈建议稳定使用 7 天后再前往 Apple ID 官网修改密码。"
+        : "账号归您独享且支持改密/改密保，但苹果对新设备立即变更安全资料非常敏感，容易触发风控停用。强烈建议稳定使用 7 天后再前往 Apple ID 官网修改密码、密保问题。",
+    ],
     ["可以登录系统设置里的 iCloud 吗？", "不可以！请务必只在 App Store 商店中登录，千万不要在手机“设置 → iCloud”中登录，防止引发激活锁或通讯录/相册混串。"],
     ["充值礼品卡后订阅提示“你的购买无法完成”怎么办？", "这属于苹果对新号/无绑卡礼品卡余额订阅的常见风控提示，余额不会丢失。可点击下方《礼品卡充值后订阅失败解决攻略》按步骤联系苹果客服一键解除限制。"],
   ];
@@ -1230,7 +1301,7 @@ export function AppleIdDetails({ product }: { product: Product }) {
     {
       href: "/tutorials?topic=apple-id&guide=usage",
       title: "Apple ID 使用与 7 天后改密指南",
-      desc: "App Store 正确登录步骤、卡密格式解读及密保/改密完整图文教程",
+      desc: "App Store 正确登录步骤、卡密格式解读及改密/安全设置完整图文教程",
     },
     {
       href: "/tutorials?topic=apple-id&guide=verify-failed",
@@ -1247,7 +1318,7 @@ export function AppleIdDetails({ product }: { product: Product }) {
   return (
     <div className="mt-8 w-full space-y-5">
       <section className="overflow-hidden rounded-2xl border border-sky-200 bg-white">
-        <div className="relative bg-gradient-to-br from-sky-500 via-blue-600 to-blue-900 px-6 py-8 text-white">
+        <div className="relative bg-gradient-to-br from-sky-500 via-blue-600 to-blue-900 px-6 py-7 text-white">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex rounded-full border border-white/30 bg-white/15 px-3 py-1 text-xs font-semibold">
               海外 App Store · 独享成品号
@@ -1256,17 +1327,21 @@ export function AppleIdDetails({ product }: { product: Product }) {
               质保首次登录 · 客服协助
             </span>
             <span className="inline-flex rounded-full border border-amber-300/40 bg-amber-400/20 px-3 py-1 text-xs font-semibold text-amber-50">
-              建议 7 天后改密/密保
+              {isNoSecurity ? "无密保可改密 · 建议 7 天后改密" : "建议 7 天后改密/密保"}
             </span>
           </div>
-          <h2 className="mt-4 text-3xl font-black tracking-tight">
-            {product.name || "Apple ID 独享成品账号"}
+          <h2 className="mt-4 text-balance text-2xl font-black tracking-tight sm:text-3xl">
+            {bannerTitle}
           </h2>
           <p className="mt-2 text-base font-semibold text-sky-100">
-            带完整密保与生日 · 仅限 App Store 下载使用 · 自动秒发
+            {isNoSecurity
+              ? "无密保支持自行改密 · 仅限 App Store 下载使用 · 自动秒发"
+              : "带完整密保与生日 · 仅限 App Store 下载使用 · 自动秒发"}
           </p>
-          <p className="mt-4 max-w-3xl text-sm leading-7 text-sky-50/90">
-            专为海外 App Store 应用与游戏下载打造。质保首次登录，遇异常可联系在线客服协助处理；为保障账号长期稳定，建议先正常使用 7 天后再修改密码与密保问题。
+          <p className="mt-3 max-w-3xl text-sm leading-7 text-sky-50/90">
+            {isNoSecurity
+              ? "专为海外 App Store 应用与游戏下载打造。本规格为无密保独享号，质保首次登录，遇异常可联系在线客服协助处理；为保障账号长期稳定，建议先正常使用 7 天后再修改密码或绑定个人资料。"
+              : "专为海外 App Store 应用与游戏下载打造。质保首次登录，遇异常可联系在线客服协助处理；为保障账号长期稳定，建议先正常使用 7 天后再修改密码与密保问题。"}
           </p>
         </div>
 
@@ -1484,8 +1559,8 @@ export function GptPremadeAccountDetails({ product }: { product: Product }) {
             {product.deliveryMethod === "hybrid" ? "人工发货" : "自动发货"} · 质保 24 小时
           </span>
         </div>
-        <h2 className="mt-3 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-          {product.name}
+        <h2 className="mt-3 text-balance text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+          {formatDetailBannerHeading(product.name, "ChatGPT Plus 独享成品账号")}
         </h2>
         <p className="mt-2 text-sm leading-6 text-slate-600">
           已开通 ChatGPT Plus 会员服务，独享账号直接上手使用。纯手工家宽环境注册，无共享风险，支持修改密码与长期保号。
@@ -1775,8 +1850,8 @@ export function GptRechargeDetails({ product }: { product: Product }) {
           </span>
           <span className="text-xs font-semibold text-orange-700">商品说明与交付规则 · 极速兑换</span>
         </div>
-        <h2 className="mt-3 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-          {product.name}
+        <h2 className="mt-3 text-balance text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+          {formatDetailBannerHeading(product.name, "ChatGPT Plus 官方直充服务")}
         </h2>
         <p className="mt-2 text-sm leading-6 text-slate-600">
           {product.description || "全自动卡密充值，支持个人免费号升级续费。正规官方渠道结算，畅享 GPT-4o / o1 全模型高速算力与高级数据分析。"}
@@ -2004,8 +2079,8 @@ export function GrokRechargeDetails({ product }: { product: Product }) {
         <div className="inline-flex rounded-full border border-sky-200 bg-white px-3 py-1 text-xs font-semibold text-sky-700">
           Grok Super | CDK 自动充值
         </div>
-        <h2 className="mt-3 text-2xl font-bold text-slate-950">
-          {product.name}
+        <h2 className="mt-3 text-balance text-2xl font-bold text-slate-950">
+          {formatDetailBannerHeading(product.name, "Grok Super 自动充值")}
         </h2>
         <p className="mt-2 max-w-3xl text-sm leading-7 text-slate-600">
           面向已有账号的 Grok Super 自动充值服务。下单后在 Grok 充值页面自助兑换即可自动到账，支持安卓、iOS 和网页端使用。
@@ -2322,8 +2397,8 @@ export function GeminiRechargeDetails({ product }: { product: Product }) {
         <div className="inline-flex rounded-full border border-indigo-200 bg-white px-3 py-1 text-xs font-semibold text-indigo-700">
           Gemini | Google One Pro 自助激活
         </div>
-        <h2 className="mt-3 text-2xl font-bold text-slate-950">
-          {product.name}
+        <h2 className="mt-3 text-balance text-2xl font-bold text-slate-950">
+          {formatDetailBannerHeading(product.name, "Gemini / Google One Pro 自助激活")}
         </h2>
         <p className="mt-2 max-w-3xl text-sm leading-7 text-slate-600">
           面向 Gemini / Google One Pro 相关权益的自助激活商品。下单后根据交付信息进入激活网站处理，
@@ -2552,8 +2627,8 @@ export function ClaudeManualServiceDetails({ product }: { product: Product }) {
               </span>
             ))}
           </div>
-          <h2 className="mt-3.5 text-2xl font-black tracking-tight sm:text-3xl">
-            {product.name || "Claude 人工专属服务"}
+          <h2 className="mt-3.5 text-balance text-2xl font-black tracking-tight sm:text-3xl">
+            {formatDetailBannerHeading(product.name, "Claude 人工专属服务")}
           </h2>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-orange-50/90">{configMap.subtitle}</p>
           <div className="mt-5 flex flex-wrap items-center gap-3">
