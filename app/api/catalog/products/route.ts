@@ -86,26 +86,46 @@ type CatalogSnapshot = {
 
 const publicCatalogSnapshotCache = createSingletonTtlCache<CatalogSnapshot>({
   ttlMs: 60_000,
+  staleWhileRevalidateMs: 600_000,
   namespaces: ["catalog"],
 });
 
 const verifiedOrderSalesCache = createSingletonTtlCache<Map<string, number>>({
   ttlMs: 120_000,
+  staleWhileRevalidateMs: 600_000,
   namespaces: ["catalog", "dashboard"],
 });
 
+function extractPublicProductMetadata(rawMeta: unknown): PublicProductMetadata | null {
+  const mode = extractDeliveryModeFromMetadata(rawMeta);
+  const metaObj =
+    rawMeta && typeof rawMeta === "object" && !Array.isArray(rawMeta)
+      ? (rawMeta as Record<string, unknown>)
+      : null;
+  const rawSub = typeof metaObj?.subcategory === "string" ? metaObj.subcategory.trim() : "";
+  const subcategory = rawSub || null;
+  const pinAllSubcategories = Boolean(metaObj?.pin_all_subcategories || metaObj?.pinned_top);
+  const rawBoost = Number(metaObj?.sales_boost ?? metaObj?.salesCount ?? 0);
+  const salesBoost = Number.isSafeInteger(rawBoost) && rawBoost > 0 ? rawBoost : 0;
+  if (!mode && !subcategory && !pinAllSubcategories && salesBoost <= 0) {
+    return null;
+  }
+  return { deliveryMode: mode ?? null, subcategory, pinAllSubcategories, salesBoost };
+}
+
 async function loadPublicCatalogSnapshot(): Promise<CatalogSnapshot> {
   return publicCatalogSnapshotCache.getOrLoad(async () => {
-    const supabase = getSupabaseServiceRoleClient() ?? getSupabaseServerClient();
-    const [categoriesRes, productsRes, allSkus, publicMetaByProduct] = await Promise.all([
+    const service = getSupabaseServiceRoleClient();
+    const supabase = service ?? getSupabaseServerClient();
+    const includeMetadata = Boolean(service);
+    const [categoriesRes, productsRes, allSkus] = await Promise.all([
       supabase
         .from("categories")
         .select("id,parent_id,level,name,slug,sort_order,is_active")
         .order("level", { ascending: true })
         .order("sort_order", { ascending: true }),
-      loadAllProducts(supabase, []),
+      loadAllProducts(supabase, [], includeMetadata),
       loadAllPublicSkus(supabase),
-      loadAllPublicProductMetadata(),
     ]);
 
     if (categoriesRes.error) throw categoriesRes.error;
@@ -115,7 +135,7 @@ async function loadPublicCatalogSnapshot(): Promise<CatalogSnapshot> {
       allCategories: (categoriesRes.data ?? []) as CategoryRow[],
       allProducts: (productsRes.data ?? []) as ProductRow[],
       skuMap: groupSkusByProduct(allSkus),
-      publicMetaByProduct,
+      publicMetaByProduct: productsRes.publicMetaByProduct,
     };
   });
 }
@@ -135,46 +155,6 @@ async function loadAllPublicSkus(supabase: ReturnType<typeof getSupabaseServerCl
     if (batch.length < PRODUCT_PAGE_CHUNK) break;
   }
   return allSkus;
-}
-
-async function loadAllPublicProductMetadata(): Promise<Map<string, PublicProductMetadata>> {
-  const output = new Map<string, PublicProductMetadata>();
-  const service = getSupabaseServiceRoleClient();
-  if (!service) return output;
-
-  try {
-    for (let offset = 0; offset < MAX_INTERNAL_PRODUCTS; offset += PRODUCT_PAGE_CHUNK) {
-      const { data, error } = await service
-        .from("products")
-        .select("id,metadata")
-        .in("status", PRODUCT_STATUSES)
-        .order("id", { ascending: true })
-        .range(offset, offset + PRODUCT_PAGE_CHUNK - 1);
-      if (error) break;
-      const batch = (data ?? []) as Array<{ id?: unknown; metadata?: unknown }>;
-      for (const row of batch) {
-        const pid = typeof row.id === "string" ? row.id : "";
-        if (!pid) continue;
-        const mode = extractDeliveryModeFromMetadata(row.metadata);
-        const metaObj =
-          row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata)
-            ? (row.metadata as Record<string, unknown>)
-            : null;
-        const rawSub = typeof metaObj?.subcategory === "string" ? metaObj.subcategory.trim() : "";
-        const subcategory = rawSub || null;
-        const pinAllSubcategories = Boolean(metaObj?.pin_all_subcategories || metaObj?.pinned_top);
-        const rawBoost = Number(metaObj?.sales_boost ?? metaObj?.salesCount ?? 0);
-        const salesBoost = Number.isSafeInteger(rawBoost) && rawBoost > 0 ? rawBoost : 0;
-        if (mode || subcategory || pinAllSubcategories || salesBoost > 0) {
-          output.set(pid, { deliveryMode: mode ?? null, subcategory, pinAllSubcategories, salesBoost });
-        }
-      }
-      if (batch.length < PRODUCT_PAGE_CHUNK) break;
-    }
-  } catch {
-    // Best-effort public metadata enrichment
-  }
-  return output;
 }
 
 async function loadAllVerifiedOrderSales(): Promise<Map<string, number>> {
@@ -317,12 +297,24 @@ export async function GET(request: Request) {
   }
 }
 
-async function loadAllProducts(supabase: ReturnType<typeof getSupabaseServerClient>, categoryIds: string[]) {
+async function loadAllProducts(
+  supabase: ReturnType<typeof getSupabaseServerClient>,
+  categoryIds: string[],
+  includeMetadata = false
+) {
   const allRows: ProductRow[] = [];
+  const publicMetaByProduct = new Map<string, PublicProductMetadata>();
+
   for (let offset = 0; offset < MAX_INTERNAL_PRODUCTS; offset += PRODUCT_PAGE_CHUNK) {
-    let query = supabase
-      .from("products")
-      .select("id,category_id,name,slug,short_description,price,original_price,stock,has_skus,status,delivery_type,image_url,sort_order,updated_at")
+    let query = includeMetadata
+      ? supabase
+          .from("products")
+          .select("id,category_id,name,slug,short_description,price,original_price,stock,has_skus,status,delivery_type,image_url,sort_order,updated_at,metadata")
+      : supabase
+          .from("products")
+          .select("id,category_id,name,slug,short_description,price,original_price,stock,has_skus,status,delivery_type,image_url,sort_order,updated_at");
+
+    query = query
       .in("status", PRODUCT_STATUSES)
       .order("sort_order", { ascending: true })
       .order("id", { ascending: true })
@@ -330,12 +322,21 @@ async function loadAllProducts(supabase: ReturnType<typeof getSupabaseServerClie
 
     if (categoryIds.length > 0) query = query.in("category_id", categoryIds);
     const { data, error } = await query;
-    if (error) return { data: null, error };
-    const batch = (data ?? []) as ProductRow[];
-    allRows.push(...batch);
+    if (error) return { data: null, error, publicMetaByProduct };
+    const batch = (data ?? []) as Array<ProductRow & { metadata?: unknown }>;
+    for (const rawRow of batch) {
+      const { metadata, ...cleanRow } = rawRow;
+      allRows.push(cleanRow);
+      if (includeMetadata && cleanRow.id) {
+        const publicMeta = extractPublicProductMetadata(metadata);
+        if (publicMeta) {
+          publicMetaByProduct.set(cleanRow.id, publicMeta);
+        }
+      }
+    }
     if (batch.length < PRODUCT_PAGE_CHUNK) break;
   }
-  return { data: allRows, error: null };
+  return { data: allRows, error: null, publicMetaByProduct };
 }
 
 type PublicProductMetadata = {

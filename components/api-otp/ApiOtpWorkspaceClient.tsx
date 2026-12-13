@@ -1162,16 +1162,26 @@ export default function ApiOtpWorkspaceClient() {
                 {...catalogListFade.scrollFadeProps}
                 className="sidebar-scroll detail-scroll-fade relative min-h-0 flex-1 space-y-2 overflow-y-auto pr-1"
               >
-                <SecondarySlidingIndicator
-                  containerRef={catalogListFade.ref}
-                  activeId={selectedService?.code ?? ""}
-                  ready={!catalogLoading && filteredCatalog.length > 0}
-                  layoutKey={`${searchQuery}:${filteredCatalog.length}`}
-                />
                 {catalogLoading ? (
-                  <div className="flex h-40 items-center justify-center gap-2 text-sm text-slate-500">
-                    <Loader2 className="h-4 w-4 animate-spin text-primary" />
-                    正在加载接码项目...
+                  <div className="space-y-2 py-1" role="status" aria-label="正在加载接码项目">
+                    {Array.from({ length: 7 }).map((_, index) => (
+                      <div
+                        key={index}
+                        className="catalog-placeholder flex h-[60px] items-center justify-between gap-3 rounded-2xl border px-3.5"
+                        style={{ animationDelay: `${Math.min(index * 110, 660)}ms` }}
+                      >
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-orange-50/90">
+                            <span className="h-2 w-2 rounded-full bg-[#ea580c]/35" />
+                          </div>
+                          <div className="min-w-0 flex-1 space-y-2">
+                            <div className="h-3.5 rounded-md bg-gradient-to-r from-[#f3e5d7] to-[#faf2ea]" style={{ width: `${[54, 66, 60, 48, 62][index % 5]}%` }} />
+                            <div className="h-2.5 rounded-md bg-[#f7eee4]" style={{ width: `${[36, 44, 40, 32, 42][index % 5]}%` }} />
+                          </div>
+                        </div>
+                        <div className="h-5 w-14 shrink-0 rounded-full bg-orange-50/95" />
+                      </div>
+                    ))}
                   </div>
                 ) : filteredCatalog.length === 0 ? (
                   <div className="flex h-40 flex-col items-center justify-center gap-1.5 text-center text-sm text-slate-500">
@@ -1274,6 +1284,12 @@ export default function ApiOtpWorkspaceClient() {
                     );
                   })
                 )}
+                <SecondarySlidingIndicator
+                  containerRef={catalogListFade.ref}
+                  activeId={selectedService?.code ?? ""}
+                  ready={!catalogLoading && filteredCatalog.length > 0}
+                  layoutKey={`${searchQuery}:${filteredCatalog.length}`}
+                />
               </div>
             </section>
 

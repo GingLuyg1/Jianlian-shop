@@ -7,38 +7,41 @@ import { cn } from "@/lib/utils";
 
 type LocalAssetLogo = {
   src: string;
-  padded?: boolean;
-  bg?: string;
+  /** true 表示满底方形图（如 Claude / WeChat / Alipay / Netflix），内芯需裁圆角以与透明矢量图标等大 */
+  fullBleed?: boolean;
+  /** 针对自带白边的图标做轻量光学放大，确保视觉大小 100% 统一 */
+  scaleClass?: string;
 };
 
 /**
  * 复用站点 public/assets/ 已有高清品牌 Logo（零外部 CDN 依赖）
+ * 所有 Logo 统一置于相同尺寸白底圆角框内的等大光学安全区（md=20px / sm=16px / xs=12px）
  */
 const LOCAL_ASSET_LOGOS: Record<string, LocalAssetLogo> = {
-  telegram: { src: "/assets/digital-telegram.svg", padded: true, bg: "bg-white" },
-  openai: { src: "/assets/ai-chatgpt-icon.jpg", padded: false, bg: "bg-white" },
-  whatsapp: { src: "/assets/digital-whatsapp.svg", padded: true, bg: "bg-white" },
-  discord: { src: "/assets/digital-discord.png", padded: true, bg: "bg-white" },
-  claudeai: { src: "/assets/ai-claude-icon.jpg", padded: false, bg: "bg-white" },
-  apple: { src: "/assets/digital-apple-id.svg", padded: true, bg: "bg-white" },
-  tiktok: { src: "/assets/digital-tiktok.svg", padded: true, bg: "bg-white" },
-  twitter: { src: "/assets/digital-x.svg", padded: true, bg: "bg-white" },
-  instagram: { src: "/assets/digital-instagram.svg", padded: true, bg: "bg-white" },
-  facebook: { src: "/assets/digital-facebook.svg", padded: true, bg: "bg-white" },
-  microsoft: { src: "/assets/digital-outlook.svg", padded: true, bg: "bg-white" },
-  amazon: { src: "/assets/giftcard-amazon.svg", padded: true, bg: "bg-white" },
-  wechat: { src: "/assets/wechat-pay-icon.jpg", padded: false, bg: "bg-white" },
-  alipay: { src: "/assets/alipay-icon.jpg", padded: false, bg: "bg-white" },
-  linkedin: { src: "/assets/digital-linkedin.png", padded: true, bg: "bg-white" },
-  steam: { src: "/assets/digital-steam.svg", padded: true, bg: "bg-white" },
-  twitch: { src: "/assets/digital-twitch.svg", padded: true, bg: "bg-white" },
-  netflix: { src: "/assets/giftcard-netflix-v2.png", padded: false, bg: "bg-black" },
-  airbnb: { src: "/assets/giftcard-airbnb.svg", padded: true, bg: "bg-white" },
-  blizzard: { src: "/assets/giftcard-blizzard.svg", padded: true, bg: "bg-white" },
-  youtube: { src: "/assets/digital-youtube.svg", padded: true, bg: "bg-white" },
-  github: { src: "/assets/digital-github.png", padded: true, bg: "bg-white" },
-  threads: { src: "/assets/digital-threads.png", padded: true, bg: "bg-white" },
-  binance: { src: "/assets/binance-pay-icon.jpg", padded: false, bg: "bg-white" },
+  telegram: { src: "/assets/digital-telegram.svg" },
+  openai: { src: "/assets/ai-chatgpt-icon.jpg", fullBleed: true, scaleClass: "scale-[1.12]" },
+  whatsapp: { src: "/assets/digital-whatsapp.svg" },
+  discord: { src: "/assets/digital-discord.png" },
+  claudeai: { src: "/assets/ai-claude-icon.jpg", fullBleed: true },
+  apple: { src: "/assets/digital-apple-id.svg" },
+  tiktok: { src: "/assets/digital-tiktok.svg" },
+  twitter: { src: "/assets/digital-x.svg" },
+  instagram: { src: "/assets/digital-instagram.svg" },
+  facebook: { src: "/assets/digital-facebook.svg" },
+  microsoft: { src: "/assets/digital-outlook.svg" },
+  amazon: { src: "/assets/giftcard-amazon.svg" },
+  wechat: { src: "/assets/wechat-pay-icon.jpg", fullBleed: true },
+  alipay: { src: "/assets/alipay-icon.jpg", fullBleed: true },
+  linkedin: { src: "/assets/digital-linkedin.png" },
+  steam: { src: "/assets/digital-steam.svg" },
+  twitch: { src: "/assets/digital-twitch.svg" },
+  netflix: { src: "/assets/giftcard-netflix-v2.png", fullBleed: true },
+  airbnb: { src: "/assets/giftcard-airbnb.svg" },
+  blizzard: { src: "/assets/giftcard-blizzard.svg" },
+  youtube: { src: "/assets/digital-youtube.svg" },
+  github: { src: "/assets/digital-github.png" },
+  threads: { src: "/assets/digital-threads.png" },
+  binance: { src: "/assets/binance-pay-icon.jpg", fullBleed: true },
 };
 
 const APP_FALLBACK_THEME: Record<string, { abbr: string; bg: string }> = {
@@ -130,7 +133,7 @@ function renderInlineBrandSvg(code: string): ReactNode | null {
   switch (code) {
     case "google":
       return (
-        <svg viewBox="0 0 24 24" className="h-[68%] w-[68%]" aria-hidden="true">
+        <svg viewBox="0 0 24 24" className="h-full w-full" aria-hidden="true">
           <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47a5.54 5.54 0 0 1-2.4 3.63v3h3.88c2.27-2.09 3.54-5.17 3.54-8.87Z" />
           <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.94-2.86l-3.88-3c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.96H1.29v3.09A12 12 0 0 0 12 24Z" />
           <path fill="#FBBC05" d="M5.28 14.33A7.22 7.22 0 0 1 4.9 12c0-.81.14-1.6.38-2.33V6.58H1.29A12 12 0 0 0 0 12c0 1.94.46 3.77 1.29 5.42l3.99-3.09Z" />
@@ -429,66 +432,72 @@ export function TempPhoneAppLogo({
   const normalized = code.trim().toLowerCase();
   const [imgFailed, setImgFailed] = useState(false);
 
-  const sizeClass =
+  // 严格统一所有图标外框与内芯视觉占比，彻底避免大小不一
+  const frameClass =
     size === "xs"
-      ? "h-4 w-4 rounded-md text-[9px]"
+      ? "h-4 w-4 rounded-[5px]"
       : size === "sm"
-        ? "h-6 w-6 rounded-lg text-[10px]"
-        : "h-8 w-8 rounded-xl text-xs";
+        ? "h-6 w-6 rounded-lg"
+        : "h-8 w-8 rounded-xl";
+
+  const innerClass =
+    size === "xs"
+      ? "h-3 w-3 rounded-[3px] text-[7px]"
+      : size === "sm"
+        ? "h-4 w-4 rounded-[4px] text-[9px]"
+        : "h-5 w-5 rounded-[5px] text-[10px]";
+
+  const baseFrame = cn(
+    "relative inline-flex shrink-0 items-center justify-center overflow-hidden border border-slate-200/75 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.06)]",
+    frameClass,
+    className
+  );
 
   const localAsset = LOCAL_ASSET_LOGOS[normalized];
   if (localAsset && !imgFailed) {
     return (
-      <span
-        className={cn(
-          "relative inline-flex shrink-0 items-center justify-center overflow-hidden border border-slate-200/75 shadow-[0_1px_3px_rgba(15,23,42,0.08)]",
-          localAsset.bg || "bg-white",
-          localAsset.padded && (size === "xs" ? "p-[1.5px]" : size === "sm" ? "p-1" : "p-1.5"),
-          sizeClass,
-          className
-        )}
-      >
-        <img
-          src={localAsset.src}
-          alt={name || code}
-          loading="lazy"
-          decoding="async"
-          onError={() => setImgFailed(true)}
-          className={cn("h-full w-full", localAsset.padded ? "object-contain" : "object-cover")}
-        />
+      <span className={baseFrame}>
+        <span className={cn("inline-flex items-center justify-center overflow-hidden", innerClass)}>
+          <img
+            src={localAsset.src}
+            alt={name || code}
+            loading="lazy"
+            decoding="async"
+            onError={() => setImgFailed(true)}
+            className={cn(
+              "h-full w-full",
+              localAsset.fullBleed ? "object-cover" : "object-contain",
+              localAsset.scaleClass
+            )}
+          />
+        </span>
       </span>
     );
   }
 
   const inlineSvg = renderInlineBrandSvg(normalized);
   if (inlineSvg) {
-    const needsLightBg = normalized === "google" || normalized === "ebay" || normalized === "gitlab" || normalized === "other";
     return (
-      <span
-        className={cn(
-          "relative inline-flex shrink-0 items-center justify-center overflow-hidden shadow-[0_1px_3px_rgba(15,23,42,0.08)]",
-          needsLightBg && "border border-slate-200/80 bg-white",
-          normalized === "other" && "bg-orange-50/90 border-orange-200/80",
-          sizeClass,
-          className
-        )}
-      >
-        {inlineSvg}
+      <span className={baseFrame}>
+        <span className={cn("inline-flex items-center justify-center overflow-hidden", innerClass)}>
+          {inlineSvg}
+        </span>
       </span>
     );
   }
 
   const fallback = getFallbackBadge(normalized);
   return (
-    <span
-      className={cn(
-        "inline-flex shrink-0 items-center justify-center font-black shadow-2xs",
-        fallback.bg,
-        sizeClass,
-        className
-      )}
-    >
-      {fallback.abbr}
+    <span className={baseFrame}>
+      <span
+        className={cn(
+          "inline-flex items-center justify-center font-black leading-none",
+          fallback.bg,
+          innerClass
+        )}
+      >
+        {fallback.abbr}
+      </span>
     </span>
   );
 }

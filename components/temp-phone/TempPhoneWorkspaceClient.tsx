@@ -128,7 +128,7 @@ function OfferListSkeleton({ count = 8, leaving = false }: { count?: number; lea
       aria-hidden={leaving ? true : undefined}
       aria-label={leaving ? undefined : "正在加载全球国家与通道报价"}
       className={cn(
-        "space-y-2",
+        "space-y-2 py-1",
         leaving && "catalog-placeholder-leaving pointer-events-none absolute inset-0 z-0 overflow-hidden pr-1"
       )}
     >
@@ -136,23 +136,25 @@ function OfferListSkeleton({ count = 8, leaving = false }: { count?: number; lea
         <div
           key={index}
           data-testid="global-sms-offer-skeleton-row"
-          className="catalog-placeholder flex h-[62px] items-center justify-between gap-2.5 rounded-2xl border border-[#ebd8c7]/75 px-3 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.7)]"
-          style={{ animationDelay: `${index * 35}ms` }}
+          className="catalog-placeholder flex h-[62px] items-center justify-between gap-2.5 rounded-2xl border px-3 py-2.5"
+          style={{ animationDelay: `${Math.min(index * 110, 770)}ms` }}
         >
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
-            <div className="h-9 w-9 shrink-0 rounded-xl bg-[#f3e4d5]/85" />
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-orange-50/90">
+              <span className="h-2 w-2 rounded-full bg-[#ea580c]/35" />
+            </div>
             <div className="min-w-0 flex-1 space-y-2">
               <div className="flex items-center gap-1.5">
-                <div className="h-3.5 w-16 rounded-md bg-[#eddaca]/90" />
-                <div className="h-3.5 w-10 rounded-md bg-[#f2e5d8]/85" />
-                <div className="h-4 w-14 rounded-full bg-[#f4e8dc]/80" />
+                <div className="h-3.5 w-16 rounded-md bg-gradient-to-r from-[#f3e5d7] to-[#faf2ea]" />
+                <div className="h-3.5 w-10 rounded-md bg-[#f7eee4]" />
+                <div className="h-4 w-14 rounded-full bg-orange-50/90" />
               </div>
-              <div className="h-2.5 w-32 rounded bg-[#f2e6da]/80" />
+              <div className="h-2.5 w-32 rounded bg-[#f7eee4]" />
             </div>
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1.5">
-            <div className="h-4 w-16 rounded-md bg-[#eddaca]/90" />
-            <div className="h-2.5 w-9 rounded bg-[#f2e6da]/80" />
+            <div className="h-4 w-16 rounded-full bg-orange-50/95" />
+            <div className="h-2.5 w-9 rounded bg-[#f7eee4]" />
           </div>
         </div>
       ))}
@@ -165,18 +167,20 @@ function OfferSummarySkeleton() {
     <div
       data-testid="global-sms-summary-skeleton"
       aria-hidden="true"
-      className="catalog-placeholder rounded-2xl border border-[#ebd8c7]/80 p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]"
+      className="catalog-placeholder rounded-2xl border p-3.5"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2.5">
-          <div className="h-9 w-9 shrink-0 rounded-xl bg-[#f3e4d5]/85" />
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-orange-50/90">
+            <span className="h-2 w-2 rounded-full bg-[#ea580c]/35" />
+          </div>
           <div className="space-y-1.5">
-            <div className="h-4 w-24 rounded-md bg-[#eddaca]/90" />
-            <div className="h-3 w-32 rounded bg-[#f2e6da]/80" />
+            <div className="h-4 w-24 rounded-md bg-gradient-to-r from-[#f3e5d7] to-[#faf2ea]" />
+            <div className="h-3 w-32 rounded bg-[#f7eee4]" />
           </div>
         </div>
         <div className="flex flex-col items-end gap-1.5">
-          <div className="h-5 w-14 rounded-md bg-[#eddaca]/90" />
+          <div className="h-5 w-14 rounded-full bg-orange-50/95" />
           <div className="h-2.5 w-10 rounded bg-[#f2e6da]/80" />
         </div>
       </div>
@@ -316,6 +320,7 @@ export default function TempPhoneWorkspaceClient() {
   const [appSearch, setAppSearch] = useState("");
   const [countrySearch, setCountrySearch] = useState("");
   const [sortMode, setSortMode] = useState<SortMode>("recommended");
+  const sortSlider = useSlidingIndicator<SortMode>(sortMode, [activeTab]);
 
   const [popularProducts, setPopularProducts] = useState<PopularProduct[]>(
     () => FIVESIM_POPULAR_PRODUCTS as PopularProduct[]
@@ -1182,12 +1187,6 @@ export default function TempPhoneWorkspaceClient() {
               {...appListFade.scrollFadeProps}
               className="detail-scroll-fade sidebar-scroll relative min-h-0 flex-1 space-y-2 overflow-y-auto pr-0.5"
             >
-              <SecondarySlidingIndicator
-                containerRef={appListFade.ref}
-                activeId={selectedProduct}
-                ready={filteredProducts.length > 0}
-                layoutKey={`${appSearch}:${filteredProducts.length}`}
-              />
               {filteredProducts.map((prod, index) => {
                 const active = selectedProduct === prod.code;
                 return (
@@ -1227,6 +1226,12 @@ export default function TempPhoneWorkspaceClient() {
                   </div>
                 );
               })}
+              <SecondarySlidingIndicator
+                containerRef={appListFade.ref}
+                activeId={selectedProduct}
+                ready={filteredProducts.length > 0}
+                layoutKey={`${appSearch}:${filteredProducts.length}`}
+              />
             </div>
           </section>
 
@@ -1247,7 +1252,23 @@ export default function TempPhoneWorkspaceClient() {
               </div>
 
               <div className="flex items-center gap-1.5">
-                <div className="inline-flex items-center gap-0.5 rounded-xl border border-[#ebd8c7]/80 bg-white/45 p-0.5 text-[11px] backdrop-blur-sm">
+                <div
+                  ref={sortSlider.containerRef}
+                  className="relative inline-flex items-center gap-0.5 rounded-full border border-[#ebd8c7]/80 bg-white/60 p-0.5 text-[11px] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] backdrop-blur-sm"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "pointer-events-none absolute top-0.5 bottom-0.5 left-0 z-0 rounded-full bg-gradient-to-r from-[#df7334] to-[#ea580c] shadow-[0_3px_10px_-3px_rgba(234,88,12,0.55)]",
+                      sortSlider.indicator.animated &&
+                        "transition-[transform,width] duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)]",
+                      sortSlider.indicator.visible ? "opacity-100" : "opacity-0"
+                    )}
+                    style={{
+                      width: `${sortSlider.indicator.width}px`,
+                      transform: `translate3d(${sortSlider.indicator.left}px, 0, 0)`,
+                    }}
+                  />
                   {(
                     [
                       { id: "recommended", label: "推荐" },
@@ -1258,13 +1279,15 @@ export default function TempPhoneWorkspaceClient() {
                   ).map((s) => (
                     <button
                       key={s.id}
+                      ref={sortSlider.setItemRef(s.id)}
                       type="button"
+                      aria-pressed={sortMode === s.id}
                       onClick={() => setSortMode(s.id)}
                       className={cn(
-                        "rounded-lg px-2 py-1 font-bold transition",
+                        "relative z-10 rounded-full px-2.5 py-1 font-bold transition-colors duration-200",
                         sortMode === s.id
-                          ? "bg-gradient-to-r from-[#df7334] to-[#ea580c] text-white shadow-2xs"
-                          : "text-slate-600 hover:bg-white/70 hover:text-primary"
+                          ? "text-white"
+                          : "text-slate-600 hover:text-[#c2410c]"
                       )}
                     >
                       {s.label}
@@ -1341,16 +1364,6 @@ export default function TempPhoneWorkspaceClient() {
                     </div>
                   ) : (
                     <div key={offerBatchKey} className="relative space-y-2">
-                      <SecondarySlidingIndicator
-                        containerRef={offerListFade.ref}
-                        activeId={
-                          selectedOffer
-                            ? `${selectedOffer.country}:${selectedOffer.operator}:${selectedOffer.product}`
-                            : ""
-                        }
-                        ready={!catalogLoading && filteredOffers.length > 0}
-                        layoutKey={`${offerBatchKey}:${countrySearch}:${sortMode}:${filteredOffers.length}`}
-                      />
                       {filteredOffers.slice(0, 80).map((offer, index) => {
                         const key = `${offer.country}:${offer.operator}:${offer.product}`;
                         const active =
@@ -1420,6 +1433,16 @@ export default function TempPhoneWorkspaceClient() {
                           </div>
                         );
                       })}
+                      <SecondarySlidingIndicator
+                        containerRef={offerListFade.ref}
+                        activeId={
+                          selectedOffer
+                            ? `${selectedOffer.country}:${selectedOffer.operator}:${selectedOffer.product}`
+                            : ""
+                        }
+                        ready={!catalogLoading && filteredOffers.length > 0}
+                        layoutKey={`${offerBatchKey}:${countrySearch}:${sortMode}:${filteredOffers.length}`}
+                      />
                     </div>
                   )}
                 </div>

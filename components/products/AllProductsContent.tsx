@@ -771,15 +771,17 @@ export default function AllProductsContent() {
               {Array.from({ length: 20 }).map((_, idx) => (
                 <div
                   key={idx}
-                  className="catalog-placeholder flex h-[74px] items-center gap-3 rounded-2xl border border-orange-100/70 px-4"
-                  style={{ animationDelay: `${(idx % 10) * 45}ms` }}
+                  className="catalog-placeholder flex h-[74px] items-center gap-3 rounded-2xl border px-4"
+                  style={{ animationDelay: `${Math.min((idx % 10) * 110, 770)}ms` }}
                 >
-                  <div className="h-11 w-11 shrink-0 rounded-xl bg-orange-100/55" />
-                  <div className="flex-1 space-y-2">
-                    <div className="h-4 w-2/3 rounded-md bg-orange-100/60" />
-                    <div className="h-3 w-1/2 rounded-md bg-orange-50/90" />
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-orange-50/90">
+                    <span className="h-2.5 w-2.5 rounded-full bg-[#ea580c]/35" />
                   </div>
-                  <div className="h-5 w-16 rounded-md bg-orange-100/60" />
+                  <div className="flex-1 space-y-2">
+                    <div className="h-3.5 rounded-md bg-gradient-to-r from-[#f3e5d7] to-[#faf2ea]" style={{ width: `${[60, 68, 74, 54, 64][idx % 5]}%` }} />
+                    <div className="h-2.5 rounded-md bg-[#f7eee4]" style={{ width: `${[40, 48, 52, 36, 44][idx % 5]}%` }} />
+                  </div>
+                  <div className="h-5 w-16 rounded-full bg-orange-50/95" />
                 </div>
               ))}
             </div>
@@ -842,15 +844,17 @@ export default function AllProductsContent() {
                   {Array.from({ length: 20 }).map((_, idx) => (
                     <div
                       key={idx}
-                      className="catalog-placeholder flex h-[74px] items-center gap-3 rounded-2xl border border-orange-100/70 px-4"
-                      style={{ animationDelay: `${(idx % 10) * 40}ms` }}
+                      className="catalog-placeholder flex h-[74px] items-center gap-3 rounded-2xl border px-4"
+                      style={{ animationDelay: `${Math.min((idx % 10) * 110, 770)}ms` }}
                     >
-                      <div className="h-11 w-11 shrink-0 rounded-xl bg-orange-100/55" />
-                      <div className="flex-1 space-y-2">
-                        <div className="h-4 w-2/3 rounded-md bg-orange-100/60" />
-                        <div className="h-3 w-1/2 rounded-md bg-orange-50/90" />
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-orange-50/90">
+                        <span className="h-2.5 w-2.5 rounded-full bg-[#ea580c]/35" />
                       </div>
-                      <div className="h-5 w-16 rounded-md bg-orange-100/60" />
+                      <div className="flex-1 space-y-2">
+                        <div className="h-3.5 rounded-md bg-gradient-to-r from-[#f3e5d7] to-[#faf2ea]" style={{ width: `${[60, 68, 74, 54, 64][idx % 5]}%` }} />
+                        <div className="h-2.5 rounded-md bg-[#f7eee4]" style={{ width: `${[40, 48, 52, 36, 44][idx % 5]}%` }} />
+                      </div>
+                      <div className="h-5 w-16 rounded-full bg-orange-50/95" />
                     </div>
                   ))}
                 </div>
