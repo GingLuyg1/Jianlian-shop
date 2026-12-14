@@ -566,10 +566,11 @@ html[data-mobile-preview="true"] .detail-scroll-fade,
   }
 }
 
+/* 方案 C · 视差方位推入（Directional Parallax）：首页 → 内页右入 + 侧栏迎面滑入，内页 → 首页左回 + 侧栏优雅抽离 */
 @keyframes storefront-page-enter-from-home {
   0% {
     opacity: 0;
-    transform: translate3d(18px, 14px, 0) scale(0.986);
+    transform: translate3d(38px, 0, 0) scale(0.99);
   }
   100% {
     opacity: 1;
@@ -587,7 +588,7 @@ html[data-mobile-preview="true"] .detail-scroll-fade,
 }
 
 .storefront-page-enter-from-home {
-  animation: storefront-page-enter-from-home 480ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation: storefront-page-enter-from-home 520ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 [data-storefront-page-stage="true"] {
@@ -607,19 +608,19 @@ html[data-mobile-preview="true"] .detail-scroll-fade,
   pointer-events: none;
 }
 
-/* 其他页面离开并回到首页的柔和缩淡退场 */
+/* 方案 C · 其他页面离开并回到首页：内容向右轻推淡出 + 左侧栏同步向左优雅抽离 */
 [data-storefront-page-stage="true"][data-returning-home="true"] {
   transition: opacity 180ms cubic-bezier(0.32, 0, 0.67, 0), transform 180ms cubic-bezier(0.32, 0, 0.67, 0);
   opacity: 0;
-  transform: translate3d(-12px, 12px, 0) scale(0.988);
+  transform: translate3d(32px, 0, 0) scale(0.985);
   pointer-events: none;
 }
 
-/* Homepage C2 · 细腻轻浮淡入 / 淡出（结束帧释放 transform，避免劫持后代 position: fixed 包含块） */
+/* 方案 C · 首页入场 / 退场（结束帧释放 transform，避免劫持后代 position: fixed 包含块） */
 @keyframes storefront-home-enter {
   0% {
     opacity: 0;
-    transform: translate3d(0, 18px, 0) scale(0.988);
+    transform: translate3d(-36px, 0, 0) scale(0.99);
   }
   100% {
     opacity: 1;
@@ -628,13 +629,13 @@ html[data-mobile-preview="true"] .detail-scroll-fade,
 }
 
 .storefront-home-enter {
-  animation: storefront-home-enter 480ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation: storefront-home-enter 520ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 [data-storefront-page-stage="true"][data-home-exiting="true"] {
   transition: opacity 160ms cubic-bezier(0.32, 0, 0.67, 0), transform 160ms cubic-bezier(0.32, 0, 0.67, 0);
   opacity: 0;
-  transform: translate3d(0, -12px, 0) scale(0.992);
+  transform: translate3d(-32px, 0, 0) scale(0.985);
   pointer-events: none;
 }
 

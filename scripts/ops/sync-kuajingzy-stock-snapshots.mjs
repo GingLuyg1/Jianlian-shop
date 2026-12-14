@@ -71,17 +71,17 @@ async function fetchAllKuajingZyCatalog() {
     if (cursor) params.set("cursor", cursor);
     // Retry the read only. Never retry a purchase or replace inventory with a failed page.
     let res;
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (let attempt = 0; attempt < 3; attempt++) {
       try {
         res = await fetch("https://888.kuajing.one/api/open/v1/catalog/mall?" + params.toString(), {
-          headers: kjHeaders, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(25000),
+          headers: kjHeaders, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(30000),
         });
         if (res.ok || res.status < 500) break;
         await res.body?.cancel();
       } catch (error) {
-        if (attempt) throw error;
+        if (attempt === 2) throw error;
       }
-      if (!attempt) await new Promise(resolve => setTimeout(resolve, 3000));
+      if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 3000 * (attempt + 1)));
     }
     if (!res?.ok) throw new Error("KuajingZY catalog HTTP " + res?.status + " on page " + pages);
     const json = await res.json();
@@ -151,9 +151,13 @@ async function main() {
         const item = itemId ? byId.get(itemId) : null;
 
         let effectiveStock = 0;
+        let isUpstreamMissing = false;
         if (!item || !Number.isSafeInteger(item.stock)) {
           missingInCatalog++;
-          return;
+          // Full catalog verified (>= 500 items): if a bound item vanished upstream, mark 0 / sold_out safely
+          if (byId.size < 500) return;
+          isUpstreamMissing = true;
+          effectiveStock = 0;
         } else {
           const topStock = item.stock;
           const purchasable = item.purchasable !== false;
@@ -172,7 +176,7 @@ async function main() {
           ...meta,
           supplier_stock_snapshot: effectiveStock,
           supplier_stock_stale: false,
-          supplier_stock_sync_status: "synced",
+          supplier_stock_sync_status: isUpstreamMissing ? "upstream_missing" : "synced",
           supplier_stock_last_success_at: syncedAt,
         };
 
@@ -260,11 +264,11 @@ async function main() {
     );
   }
 
-  if (failed || missingInCatalog) process.exitCode = 1;
+  if (failed) process.exitCode = 1;
   console.log(
     JSON.stringify(
       {
-        OK: failed === 0 && missingInCatalog === 0,
+        OK: failed === 0,
         CATALOG_PAGES: pages,
         CATALOG_ITEMS: byId.size,
         SKUS_TOTAL: skus.length,

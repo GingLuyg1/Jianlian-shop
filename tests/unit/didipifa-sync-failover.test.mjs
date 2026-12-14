@@ -191,3 +191,22 @@ test("Local inventory switch and KuajingZY rebind clear Didipifa primary/failove
   assert.match(syncSrc, /meta\.fulfillment_source !== "supplier"/);
   assert.match(syncSrc, /supplier_min_margin_bps: 0/);
 });
+
+test("Low-balance threshold notice stays concise when no fulfillment failure occurred", () => {
+  const alertSrc = readFileSync(join(process.cwd(), "lib/providers/core/supplier-balance-alert.ts"), "utf8");
+  const fulfillSrc = readFileSync(join(process.cwd(), "lib/providers/didipifa/fulfillment.ts"), "utf8");
+  const syncSrc = readFileSync(join(process.cwd(), "scripts/ops/sync-didipifa-stock-snapshots.mjs"), "utf8");
+
+  assert.match(alertSrc, /export function isLowBalanceThresholdNotice/);
+  assert.match(alertSrc, /export function buildSupplierBalanceAlertPayload/);
+  assert.match(alertSrc, /title:\s*`上游供应商「\$\{input\.supplierName\}」余额不足`/);
+  assert.match(alertSrc, /actionHint:\s*"请及时充值。"/);
+  // Real fulfillment failures must keep pending-fulfillment guidance
+  assert.match(alertSrc, /客户已支付订单会保留在待履约状态，不会丢单/);
+  // Post-fulfillment threshold check must not attach order/item/product IDs
+  const postBlock = fulfillSrc.slice(fulfillSrc.indexOf("Post-purchase low-balance alert"));
+  const postAlertCall = postBlock.slice(0, postBlock.indexOf("});") + 3);
+  assert.doesNotMatch(postAlertCall, /orderId|orderItemId|productId/);
+  assert.match(syncSrc, /title:\s*"上游供应商「滴滴批发网」余额不足"/);
+  assert.doesNotMatch(syncSrc, /系统巡检检测到/);
+});

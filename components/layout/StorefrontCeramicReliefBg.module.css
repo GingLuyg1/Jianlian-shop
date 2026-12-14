@@ -18,11 +18,13 @@
   position: absolute;
   inset: 0;
   opacity: var(--relief-opacity);
+  will-change: transform;
 }
 
 .skylightBeam {
   position: absolute;
   inset: -12%;
+  will-change: transform;
   background:
     radial-gradient(62% 50% at 12% 4%, rgba(255, 255, 255, 0.74), transparent 68%),
     radial-gradient(46% 42% at 88% 92%, rgba(164, 122, 82, 0.14), transparent 72%);
@@ -34,7 +36,13 @@
   top: 0;
   left: 0;
   transform: translate3d(0, 0, 0);
-  transition: transform 1400ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+  transition: transform 950ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 首页持续滚轮滚动模式由 rAF 阻尼样条逐帧直驱 GPU transform，禁用 CSS transition 避免双阻尼粘滞或回弹 */
+.backdrop[data-scroll-mode="continuous"] .node {
+  transition: none;
 }
 
 /* 静态雕塑承载层：静止时不触发 60fps 无限重绘，仅随路由与首屏章节平滑过渡，显著降低低配核显 GPU 占用 */

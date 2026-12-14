@@ -455,17 +455,48 @@ export default function FlagshipHeroVariants({
       className={cn("w-full space-y-5", styles.heroStagger1, styles.scrollHeroDrift)}
     >
         <div className="mx-auto max-w-[960px] text-center">
-          <div className="inline-flex items-center gap-2 rounded-full border border-white/95 bg-white/80 px-4 py-1 text-xs font-bold text-[#7A583E] shadow-sm backdrop-blur-md">
-            <span className="h-2 w-2 rounded-full bg-emerald-500" />
-            <span>
-              {hasLiveCounts
-                ? `全站 ${animatedTotalProducts.toLocaleString("en-US")} 款实时现货 · 6 大专区`
-                : "全站 6 大数字商品专区 · 全天候自动发卡"}
+          <h1 className="mx-auto inline-flex max-w-full flex-col items-stretch text-left select-none">
+            {/* 上行：克制建筑感中字号 + 疏朗字距 + 右侧极细焦糖装饰线，左上起势 */}
+            <span className={cn("flex items-center gap-3.5 pr-10 sm:pr-20 xl:pr-28", styles.heroStaggerTop)}>
+              <span
+                className={cn(
+                  "text-[24px] font-extrabold leading-none tracking-[0.12em] text-[#241B15] sm:text-[32px] xl:text-[38px]",
+                  styles.heroStaggerTopText
+                )}
+              >
+                全球数字服务
+              </span>
+              <span
+                aria-hidden="true"
+                className="hidden h-[1.5px] w-10 shrink-0 rounded-full bg-gradient-to-r from-[#D96325]/65 to-[#D96325]/10 sm:inline-block xl:w-14"
+              />
+              <span
+                aria-hidden="true"
+                className="hidden shrink-0 font-mono text-[10px] font-bold uppercase tracking-[0.26em] text-[#9E7B60]/85 sm:inline-block"
+              >
+                GLOBAL DIGITAL
+              </span>
             </span>
-          </div>
-          <h1 className="mt-3 text-balance text-[42px] font-black leading-[1.08] tracking-[-0.044em] text-[#17120E] xl:text-[56px]">
-            全球数字服务，
-            <span className={cn("whitespace-nowrap", styles.heroGradientText)}>一站直达。</span>
+
+            {/* 下行：近两倍超大体量焦点字号 + 紧致雕塑字距 + 右下错落收势，形成菱形视觉重心 */}
+            <span className={cn("mt-1 flex items-baseline justify-end gap-3.5 pl-10 sm:mt-0.5 sm:pl-24 xl:pl-36", styles.heroStaggerBottom)}>
+              <span
+                aria-hidden="true"
+                className="hidden shrink-0 items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.24em] text-[#9E7B60]/85 sm:inline-flex"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-[#D96325]/80" />
+                <span>24/7 INSTANT</span>
+              </span>
+              <span
+                className={cn(
+                  "whitespace-nowrap text-[50px] font-black leading-[1.02] tracking-[-0.048em] drop-shadow-[0_10px_22px_rgba(184,69,20,0.14)] sm:text-[66px] xl:text-[78px]",
+                  styles.heroGradientText,
+                  styles.heroStaggerBottomText
+                )}
+              >
+                一站直达。
+              </span>
+            </span>
           </h1>
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
             <form
@@ -586,15 +617,15 @@ export default function FlagshipHeroVariants({
                       </span>
                     </div>
                   ) : (
-                    /* 左真标叠放 × 右严格 2×2 等宽规格铭牌（告别参差折行） */
-                    <div className="flex items-center justify-between gap-4">
-                      <div className="flex shrink-0 items-center -space-x-2.5">
+                    /* 左真标叠放（等比放大 30%）× 右严格 2×2 等宽规格铭牌（告别参差折行） */
+                    <div className="flex items-center justify-between gap-3.5">
+                      <div className="flex shrink-0 items-center -space-x-3">
                         {item.icons.map((src) => (
                           <span
                             key={src}
-                            className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-2xl border-2 border-white bg-white p-1 shadow-md"
+                            className="flex h-[62px] w-[62px] items-center justify-center overflow-hidden rounded-[20px] border-2 border-white bg-white p-1.5 shadow-md"
                           >
-                            <img src={src} alt={item.title} className="h-10 w-10 rounded-xl object-contain" />
+                            <img src={src} alt={item.title} className="h-[52px] w-[52px] rounded-2xl object-contain" />
                           </span>
                         ))}
                       </div>
@@ -605,7 +636,7 @@ export default function FlagshipHeroVariants({
                         {item.specs.map((spec) => (
                           <span
                             key={spec}
-                            className="truncate whitespace-nowrap rounded-xl border border-[#EAE0D4] bg-[#FCF9F4] px-2.5 py-1 text-center text-[10.5px] font-bold text-[#4A3A2F]"
+                            className="truncate whitespace-nowrap rounded-xl border border-[#EAE0D4] bg-[#FCF9F4] px-2 py-1 text-center text-[10.5px] font-bold text-[#4A3A2F]"
                           >
                             {spec}
                           </span>
@@ -619,10 +650,10 @@ export default function FlagshipHeroVariants({
                 </div>
 
                 <div className="flex items-center justify-between border-t border-[#8A5E3A]/10 pt-3">
-                  <div className="flex items-center gap-1.5">
-                    <img src="/assets/alipay-icon.jpg" alt="支付宝" className="h-4 w-4 rounded object-cover" />
-                    <img src="/assets/wechat-pay-icon.jpg" alt="微信支付" className="h-4 w-4 rounded object-cover" />
-                    <img src="/assets/usdt-icon.svg" alt="USDT" className="h-4 w-4 rounded object-contain" />
+                  <div className="flex items-center gap-2">
+                    <img src="/assets/alipay-icon.jpg" alt="支付宝" className="h-[21px] w-[21px] rounded-[5px] object-cover" />
+                    <img src="/assets/wechat-pay-icon.jpg" alt="微信支付" className="h-[21px] w-[21px] rounded-[5px] object-cover" />
+                    <img src="/assets/usdt-icon.svg" alt="USDT" className="h-[21px] w-[21px] rounded-[5px] object-contain" />
                   </div>
                   {diff === 0 ? (
                     <Link

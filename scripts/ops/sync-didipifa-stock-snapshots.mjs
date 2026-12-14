@@ -81,11 +81,32 @@ const didiHeaders = {
   Accept: "application/json",
 };
 
+async function fetchReadOnlyWithRetry(url, init, { attempts = 3, timeoutMs = 25_000, backoffMs = 2_000 } = {}) {
+  let lastError = null;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      const res = await fetch(url, {
+        ...init,
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (res.ok || res.status < 500 || attempt === attempts) {
+        return res;
+      }
+      await res.body?.cancel().catch(() => {});
+      lastError = new Error(`HTTP ${res.status}`);
+    } catch (error) {
+      lastError = error;
+      if (attempt === attempts) throw error;
+    }
+    await new Promise((r) => setTimeout(r, backoffMs * attempt));
+  }
+  throw lastError || new Error("READ_RETRY_EXHAUSTED");
+}
+
 async function fetchDidipifaAccount() {
-  const res = await fetch(`${DIDIPIFA_API_BASE_URL}/account`, {
+  const res = await fetchReadOnlyWithRetry(`${DIDIPIFA_API_BASE_URL}/account`, {
     headers: didiHeaders,
     cache: "no-store",
-    signal: AbortSignal.timeout(12_000),
   });
   if (!res.ok) throw new Error(`Didipifa /account HTTP ${res.status}`);
   const json = await res.json();
@@ -99,10 +120,9 @@ async function fetchDidipifaAccount() {
 }
 
 async function fetchDidipifaGoods() {
-  const res = await fetch(`${DIDIPIFA_API_BASE_URL}/goods`, {
+  const res = await fetchReadOnlyWithRetry(`${DIDIPIFA_API_BASE_URL}/goods`, {
     headers: didiHeaders,
     cache: "no-store",
-    signal: AbortSignal.timeout(15_000),
   });
   if (!res.ok) throw new Error(`Didipifa /goods HTTP ${res.status}`);
   const json = await res.json();
@@ -142,11 +162,14 @@ async function fetchAllKuajingZyCatalog() {
     pages++;
     const params = new URLSearchParams({ limit: "200" });
     if (cursor) params.set("cursor", cursor);
-    const res = await fetch(`https://888.kuajing.one/api/open/v1/catalog/mall?${params.toString()}`, {
-      headers: { Authorization: `Bearer ${KUAJINGZY_API_KEY}`, Accept: "application/json" },
-      cache: "no-store",
-      signal: AbortSignal.timeout(15_000),
-    });
+    const res = await fetchReadOnlyWithRetry(
+      `https://888.kuajing.one/api/open/v1/catalog/mall?${params.toString()}`,
+      {
+        headers: { Authorization: `Bearer ${KUAJINGZY_API_KEY}`, Accept: "application/json" },
+        cache: "no-store",
+      },
+      { attempts: 3, timeoutMs: 25_000, backoffMs: 2_500 }
+    );
     if (!res.ok) throw new Error(`KuajingZY catalog HTTP ${res.status}`);
     const json = await res.json();
     const items = json?.data?.items || [];
@@ -231,15 +254,12 @@ async function maybeSendLowBalanceEmail(account) {
   const html = formatTelegramNotificationMessage({
     type: "admin_alert",
     severity: "warning",
-    category: "滴滴批发网余额预警",
-    title: `滴滴批发网余额低于 ¥${LOW_BALANCE_THRESHOLD}（当前 ¥${account.balance.toFixed(2)}）`,
-    summary: `系统巡检检测到 滴滴批发网（didipifa）当前可用余额已低于预警阈值 ¥${LOW_BALANCE_THRESHOLD}，请及时充值以避免影响自动采购发货。`,
+    category: "",
+    title: "上游供应商「滴滴批发网」余额不足",
     details: [
-      { label: "上游账号", value: account.username },
-      { label: "当前余额", value: `¥${account.balance.toFixed(2)} ${account.currency}` },
-      { label: "预警阈值", value: `¥${LOW_BALANCE_THRESHOLD} ${account.currency}` },
+      { label: "当前余额", value: `${account.balance.toFixed(2)} ${account.currency}（低于 ${LOW_BALANCE_THRESHOLD} ${account.currency}）` },
     ],
-    actionHint: "请及时前往滴滴批发网充值，以免影响自动发货。",
+    actionHint: "请及时充值。",
     timestamp: new Date(now),
   });
 
@@ -293,6 +313,7 @@ async function main() {
   let failoverActiveCount = 0;
   let circuitBreakerCount = 0;
   let soldOutCount = 0;
+  let upstreamMissingCount = 0;
   let failed = 0;
 
   const touchedProductIds = new Set();
@@ -308,19 +329,30 @@ async function main() {
         const primaryId = String(meta.primary_supplier_product_id ?? meta.supplier_product_id ?? "").trim();
         if (!primaryId) return;
         const didiItem = didiGoods.get(primaryId);
-        if (!didiItem) { failed++; return; }
+        if (!didiItem) {
+          upstreamMissingCount++;
+          // Guard against truncated upstream catalog before marking missing items as 0/sold_out
+          if (didiGoods.size < 30) {
+            failed++;
+            return;
+          }
+        }
         const primaryStock = didiItem ? didiItem.stock : 0;
         const primaryCost = didiItem?.price ?? toPositiveNumber(meta.primary_supplier_cost ?? meta.supplier_cost);
 
-        if (primaryStock <= 0 && meta.backup_supplier === "kuajingzy" && meta.backup_supplier_product_id &&
-            !kuajingzyCatalog.has(String(meta.backup_supplier_product_id))) { failed++; return; }
         let backupStock = 0;
         let backupCost = toPositiveNumber(meta.backup_supplier_cost);
         if (meta.backup_supplier === "kuajingzy" && meta.backup_supplier_product_id && kuajingzyCatalog.size > 0) {
           const kjItem = kuajingzyCatalog.get(String(meta.backup_supplier_product_id));
-          const parsed = readKuajingzyItemStockAndCost(kjItem, meta.backup_supplier_sku, meta.backup_supplier_cost);
-          backupStock = parsed.stock;
-          backupCost = parsed.cost;
+          if (kjItem) {
+            const parsed = readKuajingzyItemStockAndCost(kjItem, meta.backup_supplier_sku, meta.backup_supplier_cost);
+            backupStock = parsed.stock;
+            backupCost = parsed.cost;
+          } else if (kuajingzyCatalog.size < 500 && primaryStock <= 0) {
+            // Partial backup catalog: do not overwrite with false sold_out
+            failed++;
+            return;
+          }
         }
 
         const decision = evaluatePlanCFailover({
@@ -466,6 +498,7 @@ async function main() {
         FAILOVER_ACTIVE: failoverActiveCount,
         CIRCUIT_BREAKER_SOLD_OUT: circuitBreakerCount,
         SOLD_OUT_TOTAL: soldOutCount,
+        UPSTREAM_MISSING: upstreamMissingCount,
         PRODUCTS_UPDATED: prodUpdated,
         SYNCED_AT: syncedAt,
         ELAPSED_MS: Date.now() - startedAt,

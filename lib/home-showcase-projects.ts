@@ -77,12 +77,12 @@ export interface PartnerPromoSlot {
 export const HOME_PARTNER_PROMO_SLOTS: PartnerPromoSlot[] = [
   {
     id: "api-token-relay",
-    slotTag: "自研生态 · API Token 中转站",
+    slotTag: "API Token 中转站",
     badge: "weavetok.com",
     title: "Weave Tok",
     tagline: "统一多模型 AI 中转网关",
-    subtitle: "中立高可用多模型 AI 网关，透明倍率、多渠道自动容灾，主流开发与对话客户端一键接入。",
-    highlights: ["OpenAI / Claude / Gemini 兼容", "多渠道自动容灾", "透明倍率按量计费"],
+    subtitle: "多模型 AI 网关，透明倍率、多渠道自动容灾，主流开发/对话客户端一键接入。",
+    highlights: ["OpenAI / Claude / Gemini / DeepSeek", "多渠道自动容灾", "透明倍率按量计费"],
     metrics: [
       { value: "102+", label: "已启用模型" },
       { value: "99.95%", label: "服务可用率" },
@@ -97,11 +97,11 @@ export const HOME_PARTNER_PROMO_SLOTS: PartnerPromoSlot[] = [
   },
   {
     id: "global-network-node",
-    slotTag: "自研生态 · 全球高速网络",
+    slotTag: "全球高速网络",
     badge: "naifuair.com",
     title: "奶芙云",
     tagline: "全平台一键订阅 · 极速跨境网络",
-    subtitle: "面向海外 AI 与跨境办公的高速纯净专线，全平台客户端一键导入订阅，多设备低延迟畅连。",
+    subtitle: "跨境多地区覆盖高速低延迟纯净节点。定制 Tk Claude 独享专线 IP VPN",
     highlights: ["iOS / Android / Win / macOS", "多地区原生纯净 IP", "客户端一键导入订阅"],
     metrics: [
       { value: "IEPL", label: "低延迟专线" },

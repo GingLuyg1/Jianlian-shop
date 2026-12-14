@@ -1912,53 +1912,27 @@ function ShowcaseActionLink({
   );
 }
 
-/** 关联生态品牌专属矢量微标 */
+/** 关联生态品牌专属图标 Logo（等比放大 30%） */
 function PartnerBrandGlyph({ kind }: { kind: PartnerPromoSlot["visualKind"] }) {
   if (kind === "token-relay") {
     return (
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-[#DCE5F4] bg-gradient-to-br from-[#F2FBFA] via-white to-[#F2EEFC] shadow-[0_6px_16px_-10px_rgba(92,118,196,0.42)]">
-        <svg viewBox="0 0 32 32" className="h-6 w-6" fill="none" aria-hidden="true">
-          <defs>
-            <linearGradient id="wt-ribbon-grad" x1="3" y1="18" x2="29" y2="12" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#7ADCCB" />
-              <stop offset="48%" stopColor="#8BB6F8" />
-              <stop offset="100%" stopColor="#A68FF0" />
-            </linearGradient>
-          </defs>
-          <path
-            d="M4.5 18.8c3.6.6 5.8-1.8 7.8-6.4 1.5-3.4 3.4-5.1 5.4-5.1 2.5 0 3.7 2.6 3.0 6.8-.7 4.2-2.9 8.7-5.9 8.7-2.2 0-3.3-2.3-2.6-6.2.8-4.2 3.1-7.8 5.6-7.8"
-            stroke="url(#wt-ribbon-grad)"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M15.6 22.7c2.4-.1 4.1-2.6 5.6-5.3 1.7-2.9 3.7-4.4 6.5-3.9"
-            stroke="url(#wt-ribbon-grad)"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
+      <span className="flex h-[58px] w-[58px] shrink-0 items-center justify-center">
+        <img
+          src="/assets/showcase/weavetok-logo.png?v=20261214b"
+          alt="Weave Tok Logo"
+          className="h-full w-full object-contain drop-shadow-[0_4px_10px_rgba(92,118,196,0.22)]"
+        />
       </span>
     );
   }
 
   return (
-    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-[#E5DDF5] bg-gradient-to-br from-[#FFF9F2] via-white to-[#F4EEFD] shadow-[0_6px_16px_-10px_rgba(124,92,196,0.4)]">
-      <svg viewBox="0 0 28 28" className="h-5 w-5" fill="none" aria-hidden="true">
-        <defs>
-          <linearGradient id="nf-cloud-grad" x1="6" y1="10" x2="23" y2="22" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#9A82F4" />
-            <stop offset="100%" stopColor="#7265E8" />
-          </linearGradient>
-        </defs>
-        <circle cx="17.5" cy="10.2" r="4.1" fill="#F9B872" fillOpacity="0.88" />
-        <path
-          d="M8.8 20.5h10.8a3.9 3.9 0 0 0 .6-7.75 5.2 5.2 0 0 0-9.95-1.15A4.1 4.1 0 0 0 8.8 20.5Z"
-          fill="url(#nf-cloud-grad)"
-        />
-      </svg>
+    <span className="flex h-[58px] w-[58px] shrink-0 items-center justify-center">
+      <img
+        src="/assets/showcase/naifu-cloud-logo.png?v=20261214b"
+        alt="奶芙云 Logo"
+        className="h-full w-full object-contain drop-shadow-[0_4px_10px_rgba(124,92,196,0.2)]"
+      />
     </span>
   );
 }
@@ -2058,19 +2032,20 @@ function PartnerPromoVisual({ slot }: { slot: PartnerPromoSlot }) {
 
       {isTokenRelay ? (
         <div className="rounded-2xl border border-[#8A5E3A]/12 bg-[#FCF9F4] p-3.5">
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-5 gap-1.5">
             {[
               { name: "OpenAI", icon: "/assets/ai-chatgpt-icon.jpg" },
               { name: "Claude", icon: "/assets/ai-claude-icon.jpg" },
               { name: "Gemini", icon: "/assets/ai-gemini-icon.jpg" },
               { name: "Grok", icon: "/assets/ai-grok-icon.jpg" },
+              { name: "DeepSeek", icon: "/assets/ai-deepseek-icon.svg" },
             ].map((m) => (
               <div
                 key={m.name}
-                className="flex items-center gap-1.5 rounded-xl border border-[#EDE2D6] bg-white px-2.5 py-2"
+                className="flex h-9 items-center justify-center gap-1 rounded-xl border border-[#EDE2D6] bg-white px-2"
               >
                 <img src={m.icon} alt={m.name} className="h-4 w-4 shrink-0 rounded object-cover" />
-                <span className="truncate text-[11px] font-bold text-[#17120E]">{m.name}</span>
+                <span className="truncate text-[10.5px] font-bold text-[#17120E]">{m.name}</span>
               </div>
             ))}
           </div>
@@ -2101,7 +2076,7 @@ function PartnerPromoVisual({ slot }: { slot: PartnerPromoSlot }) {
             ].map((node) => (
               <div
                 key={node.code}
-                className="flex items-center justify-between rounded-xl border border-[#EDE2D6] bg-white px-2.5 py-2 text-[11px]"
+                className="flex h-9 items-center justify-between rounded-xl border border-[#EDE2D6] bg-white px-2.5 text-[11px]"
               >
                 <span className="truncate font-bold text-[#17120E]">{node.name}</span>
                 <span className="shrink-0 font-mono text-[10px] font-extrabold text-[#7B61C9]">
@@ -2146,6 +2121,54 @@ export default function FlagshipHomeExperience({
   const [smsDemoIndex, setSmsDemoIndex] = useState(0);
   const [copiedCode, setCopiedCode] = useState(false);
   const [apiDemoIndex, setApiDemoIndex] = useState(0);
+  const [balanceCardAutoSweeping, setBalanceCardAutoSweeping] = useState(false);
+  const balanceCardHoveredRef = useRef(false);
+  const balanceSweepTimerRef = useRef<number | null>(null);
+  const balanceSweepEndTimerRef = useRef<number | null>(null);
+
+  const clearBalanceCardSweepTimers = useCallback(() => {
+    if (balanceSweepTimerRef.current !== null) {
+      window.clearTimeout(balanceSweepTimerRef.current);
+      balanceSweepTimerRef.current = null;
+    }
+    if (balanceSweepEndTimerRef.current !== null) {
+      window.clearTimeout(balanceSweepEndTimerRef.current);
+      balanceSweepEndTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleBalanceCardSweep = useCallback(() => {
+    if (typeof window === "undefined") return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+    clearBalanceCardSweepTimers();
+    balanceSweepTimerRef.current = window.setTimeout(() => {
+      balanceSweepTimerRef.current = null;
+      if (balanceCardHoveredRef.current) return;
+      setBalanceCardAutoSweeping(true);
+      balanceSweepEndTimerRef.current = window.setTimeout(() => {
+        balanceSweepEndTimerRef.current = null;
+        setBalanceCardAutoSweeping(false);
+        if (!balanceCardHoveredRef.current) {
+          scheduleBalanceCardSweep();
+        }
+      }, 920);
+    }, 6000);
+  }, [clearBalanceCardSweepTimers]);
+
+  const handleBalanceCardPointerEnter = useCallback(() => {
+    balanceCardHoveredRef.current = true;
+    clearBalanceCardSweepTimers();
+    setBalanceCardAutoSweeping(false);
+  }, [clearBalanceCardSweepTimers]);
+
+  const handleBalanceCardPointerLeave = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      handleTiltLeave(event, "4deg", "-6deg");
+      balanceCardHoveredRef.current = false;
+      scheduleBalanceCardSweep();
+    },
+    [scheduleBalanceCardSweep]
+  );
   const [liveCounts, setLiveCounts] = useState<LiveCatalogCountsState | null>(null);
   const [marqueeProducts, setMarqueeProducts] = useState<LivingMarqueeProduct[]>(MARQUEE_FALLBACK_PRODUCTS);
 
@@ -2455,6 +2478,12 @@ export default function FlagshipHomeExperience({
     }, 6500);
     return () => window.clearInterval(timer);
   }, [isMobile]);
+
+  useEffect(() => {
+    if (isMobile || typeof window === "undefined") return;
+    scheduleBalanceCardSweep();
+    return () => clearBalanceCardSweepTimers();
+  }, [isMobile, scheduleBalanceCardSweep, clearBalanceCardSweepTimers]);
 
   useEffect(() => {
     if (isMobile || typeof window === "undefined") return;
@@ -3267,53 +3296,84 @@ export default function FlagshipHomeExperience({
                   styles.scrollOffsetLayer
                 )}
               >
-                <div className="relative z-10 flex items-center justify-between gap-3">
-                  <span className="inline-flex items-center gap-2 rounded-full border border-[#E5CCB2] bg-white/92 px-3 py-1 text-xs font-bold text-[#9A4B24]">
+                <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex shrink-0 items-center gap-2 rounded-full border border-[#E5CCB2] bg-white/92 px-3 py-1 text-xs font-bold text-[#9A4B24]">
                     <Share2 className="h-3.5 w-3.5 text-[#C85A26]" />
                     <span>推广返佣</span>
                   </span>
+                  <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#EDD7C2]/90 bg-white/78 px-2.5 py-1 text-[11px] font-semibold text-[#8A5332]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                    <span>自动结算 · 即时入账</span>
+                  </span>
                 </div>
 
-                <div className="relative z-10 my-8 flex items-end justify-between gap-4">
-                  <div>
-                    <div className="bg-gradient-to-br from-[#C85A26] via-[#B44A18] to-[#7D3212] bg-clip-text text-[68px] font-black leading-none tracking-[-0.04em] text-transparent xl:text-[78px]">
-                      3%+
+                <div className="relative z-10 my-6 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-baseline gap-2">
+                      <div className="bg-gradient-to-br from-[#C85A26] via-[#B44A18] to-[#7D3212] bg-clip-text text-[64px] font-black leading-none tracking-[-0.04em] text-transparent xl:text-[74px]">
+                        3%+
+                      </div>
+                      <span className="shrink-0 whitespace-nowrap rounded-full border border-[#E7C8AA] bg-[#FFF5EA] px-2.5 py-0.5 text-[11px] font-bold text-[#B44A18]">
+                        阶梯上浮
+                      </span>
                     </div>
-                    <div className="mt-3 text-[15px] font-bold text-[#241B15]">
+                    <div className="mt-3 text-[15px] font-bold leading-snug text-[#241B15]">
                       邀请好友下单，实时分成入账
                     </div>
                     <p className="mt-1.5 max-w-xs text-xs leading-5 text-[#7A685B]">
-                      专属推广链接自动绑定，成单后分成自动计入账户。
+                      专属推广链接自动绑定，成单后分成自动计入账户余额，可直接用于全站消费。
                     </p>
                   </div>
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 120 56"
-                    className="h-16 w-32 shrink-0 text-[#C85A26]/75 transition-transform duration-500 group-hover:scale-105"
-                  >
-                    <defs>
-                      <linearGradient id="rebateFill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#D96325" stopOpacity="0.28" />
-                        <stop offset="100%" stopColor="#D96325" stopOpacity="0" />
-                      </linearGradient>
-                    </defs>
-                    <path
-                      d="M4 48 C 24 44, 36 30, 56 32 C 74 34, 86 16, 114 8 L 114 54 L 4 54 Z"
-                      fill="url(#rebateFill)"
-                    />
-                    <path
-                      d="M4 48 C 24 44, 36 30, 56 32 C 74 34, 86 16, 114 8"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                    />
-                    <circle cx="114" cy="8" r="6" fill="#D96325" opacity="0.28" className={styles.chartPulseDot} style={{ transformOrigin: "114px 8px" }} />
-                    <circle cx="114" cy="8" r="3.5" fill="#C85A26" />
-                  </svg>
+
+                  <div className="w-full shrink-0 rounded-2xl border border-[#ECD6C1]/85 bg-white/75 p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_10px_24px_-18px_rgba(145,82,36,0.28)] sm:w-[186px]">
+                    <div className="flex items-center justify-between gap-2 text-[10.5px] font-semibold text-[#8B6A54]">
+                      <span className="truncate">佣金成长曲线</span>
+                      <span className="shrink-0 font-mono font-bold text-[#C85A26]">3% → 8%</span>
+                    </div>
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 144 62"
+                      className="mt-2 h-[60px] w-full text-[#C85A26]/85 transition-transform duration-500 group-hover:scale-[1.03]"
+                    >
+                      <defs>
+                        <linearGradient id="rebateFill" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#D96325" stopOpacity="0.32" />
+                          <stop offset="100%" stopColor="#D96325" stopOpacity="0.02" />
+                        </linearGradient>
+                      </defs>
+                      <line x1="4" y1="16" x2="140" y2="16" stroke="#EAD7C5" strokeWidth="1" strokeDasharray="3 3" />
+                      <line x1="4" y1="34" x2="140" y2="34" stroke="#EAD7C5" strokeWidth="1" strokeDasharray="3 3" />
+                      <line x1="4" y1="52" x2="140" y2="52" stroke="#E5CEB8" strokeWidth="1" />
+                      <path
+                        d="M6 50 C 28 46, 44 34, 68 35 C 90 36, 108 18, 134 10 L 134 52 L 6 52 Z"
+                        fill="url(#rebateFill)"
+                      />
+                      <path
+                        d="M6 50 C 28 46, 44 34, 68 35 C 90 36, 108 18, 134 10"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.6"
+                        strokeLinecap="round"
+                      />
+                      <circle cx="68" cy="35" r="2.4" fill="#FFFFFF" stroke="#C85A26" strokeWidth="1.6" />
+                      <circle cx="134" cy="10" r="6.5" fill="#D96325" opacity="0.26" className={styles.chartPulseDot} style={{ transformOrigin: "134px 10px" }} />
+                      <circle cx="134" cy="10" r="3.6" fill="#C85A26" />
+                    </svg>
+                  </div>
                 </div>
 
-                <div className="relative z-10 mt-2">
+                <div className="relative z-10 mb-5 flex flex-wrap gap-2">
+                  {["专属链接自动锁客", "成单秒级计入余额", "明细后台实时可查"].map((tag) => (
+                    <span
+                      key={tag}
+                      className="inline-flex items-center rounded-full border border-[#EAD7C4]/85 bg-white/72 px-2.5 py-1 text-[11px] font-medium text-[#6C5646]"
+                    >
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+
+                <div className="relative z-10 mt-auto">
                   <ShowcaseActionLink
                     href="/promotion"
                     label="进入推广返佣中心"
@@ -3344,9 +3404,14 @@ export default function FlagshipHomeExperience({
 
                 <div className="relative z-10 my-6">
                   <div
+                    onPointerEnter={handleBalanceCardPointerEnter}
                     onPointerMove={(e) => handleTiltMove(e, 6.5)}
-                    onPointerLeave={(e) => handleTiltLeave(e, "4deg", "-6deg")}
-                    className={cn("cursor-pointer rounded-2xl border border-white/95 p-5", styles.metalBalanceCard)}
+                    onPointerLeave={handleBalanceCardPointerLeave}
+                    className={cn(
+                      "cursor-pointer rounded-2xl border border-white/95 p-5",
+                      styles.metalBalanceCard,
+                      balanceCardAutoSweeping && styles.metalBalanceCardAutoSweep
+                    )}
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-[10.5px] font-bold tracking-[0.2em] text-[#8B532C]">
@@ -3359,7 +3424,7 @@ export default function FlagshipHomeExperience({
                         •••• 2026
                       </span>
                     </div>
-                    <div className="mt-5 text-xl font-black tracking-tight text-[#241B15]">
+                    <div className="mt-5 text-[19px] font-black leading-snug tracking-tight text-[#241B15]">
                       预存秒付 · 便捷结账
                     </div>
                   </div>
@@ -3395,7 +3460,7 @@ export default function FlagshipHomeExperience({
                     <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/12 bg-white/[0.07] text-zinc-200">
                       <Code2 className="h-5 w-5" />
                     </span>
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2.5 py-0.5 text-[10.5px] font-semibold text-emerald-300">
+                    <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2.5 py-0.5 text-[10.5px] font-semibold text-emerald-300">
                       <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                       接口在线
                     </span>
@@ -3540,12 +3605,10 @@ export default function FlagshipHomeExperience({
 
                     <PartnerPromoVisual slot={slot} />
 
-                    <p className="text-[13.5px] leading-6 text-[#5E4E41]">
+                    <p className="min-h-[2.75rem] text-[13.5px] leading-6 text-[#5E4E41]">
                       {slot.subtitle}
                     </p>
-                  </div>
 
-                  <div className="relative z-10 mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#8A5E3A]/12 pt-4">
                     <div className="flex flex-wrap items-center gap-2">
                       {slot.highlights.map((tag) => (
                         <span
@@ -3556,13 +3619,20 @@ export default function FlagshipHomeExperience({
                         </span>
                       ))}
                     </div>
+                  </div>
+
+                  <div className="relative z-10 mt-5 flex items-center justify-between gap-3 border-t border-[#8A5E3A]/12 pt-4">
+                    <span className="inline-flex min-w-0 items-center gap-2 font-mono text-xs font-semibold text-[#8A7565]">
+                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500/80" />
+                      <span className="truncate">{slot.domainLabel || slot.badge}</span>
+                    </span>
 
                     {hasLink ? (
                       <a
                         href={slot.href}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-full bg-[#1C1917] px-5 py-2.5 text-xs font-bold text-white shadow-[0_12px_24px_-14px_rgba(28,25,23,0.65)] transition-colors duration-200 hover:bg-[#C85A26]"
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#1C1917] px-5 py-2.5 text-xs font-bold text-white shadow-[0_12px_24px_-14px_rgba(28,25,23,0.65)] transition-colors duration-200 hover:bg-[#C85A26]"
                       >
                         <span>{slot.ctaLabel}</span>
                         <ArrowUpRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
@@ -3571,7 +3641,7 @@ export default function FlagshipHomeExperience({
                       <button
                         type="button"
                         onClick={() => openPublicSupport()}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-[#241B15]/16 bg-white/90 px-4 py-2 text-xs font-bold text-[#241B15] transition hover:border-[#C85A26]/40 hover:text-[#C24D18]"
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#241B15]/16 bg-white/90 px-4 py-2 text-xs font-bold text-[#241B15] transition hover:border-[#C85A26]/40 hover:text-[#C24D18]"
                       >
                         <span>{slot.ctaLabel}</span>
                         <ArrowRight className="h-3.5 w-3.5" />
@@ -3605,7 +3675,7 @@ export default function FlagshipHomeExperience({
             {/* 左 6 列：品牌承诺宣言 × 3 项事实条 × 主次转化按钮 × 真实支付宝/微信/官方 Tether USDT 图标 */}
             <div className="space-y-7 lg:col-span-6">
               <div>
-                <h2 className="text-balance text-4xl font-black leading-[1.08] tracking-[-0.04em] text-[#17120E] lg:text-[52px]">
+                <h2 className={cn("text-balance text-4xl font-black leading-[1.08] tracking-[-0.04em] text-[#17120E] lg:text-[52px]", styles.closingHeadline)}>
                   选好即买，
                   <span className={cn("mt-1 block", styles.heroGradientText)}>
                     全程安心交付。

@@ -1720,7 +1720,7 @@ export default function TempPhoneWorkspaceClient() {
         data-testid="global-sms-unified-header"
         className={cn(
           glass.surface,
-          "shrink-0 overflow-hidden"
+          "catalog-secondary-enter shrink-0 overflow-hidden"
         )}
       >
         <div

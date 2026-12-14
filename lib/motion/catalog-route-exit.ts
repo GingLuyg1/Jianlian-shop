@@ -16,9 +16,25 @@ const catalogCategoryPaths = new Set([
   "/products/ai-membership",
 ]);
 
+const catalogStyleTransitionPaths = new Set([
+  "/products/all",
+  "/products/sim-cards",
+  "/products/gift-cards",
+  "/products/digital-accounts",
+  "/products/ai-membership",
+  "/api-otp",
+  "/temp-phone",
+]);
+
 export function isCatalogCategoryPath(pathname: string) {
   const clean = String(pathname ?? "").split(/[?#]/)[0];
   if (catalogCategoryPaths.has(clean)) return true;
+  return clean.startsWith("/products/category/") && clean.length > "/products/category/".length;
+}
+
+export function isCatalogStyleTransitionPath(pathname: string) {
+  const clean = String(pathname ?? "").split(/[?#]/)[0];
+  if (catalogStyleTransitionPaths.has(clean)) return true;
   return clean.startsWith("/products/category/") && clean.length > "/products/category/".length;
 }
 

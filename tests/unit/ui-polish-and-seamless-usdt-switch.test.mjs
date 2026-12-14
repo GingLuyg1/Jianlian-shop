@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import test from "node:test";
+
+const read = (rel) => readFileSync(join(process.cwd(), rel), "utf8");
+
+test("Checkout payment method select merges USDT into one card for 2x2 grid defaulting to BEP20", () => {
+  const src = read("components/checkout/CheckoutPaymentMethodSelect.tsx");
+  assert.match(src, /shortLabel:\s*"USDT"/);
+  assert.match(src, /isUsdtGroup:\s*true/);
+  assert.doesNotMatch(src, /shortLabel:\s*"USDT · TRC"/);
+  assert.doesNotMatch(src, /fullRow:\s*true/);
+  assert.match(src, /isMethodAvailable\("usdt_bep20"\)\s*\?\s*"usdt_bep20"/);
+});
+
+test("Recharge USDT chain switch preserves original expires_at atomically and never blanks UI on client", () => {
+  const routeSrc = read("app/api/recharges/[rechargeNo]/switch-usdt-chain/route.ts");
+  assert.match(routeSrc, /p_expires_at:\s*originalExpiresAt/);
+  assert.match(routeSrc, /expiresAt:\s*originalExpiresAt/);
+  assert.match(routeSrc, /createdAt:\s*originalCreatedAt/);
+  assert.match(routeSrc, /recharge:\s*newRow\s*\?\s*normalizeRechargeRow/);
+
+  const hookSrc = read("hooks/payment/useRechargePayment.ts");
+  assert.match(hookSrc, /switchedRechargeNo/);
+  assert.doesNotMatch(hookSrc, /oldRechargeClosed\s*=\s*true[\s\S]*?setRecharge\(null\)/);
+});
+
+test("Sidebar top cards use warm ceramic border matching right pane and enlarged brand logo", () => {
+  const css = read("components/layout/PublicSidebarGlass.module.css");
+  assert.match(css, /\.brandCard\s*\{[^}]*border:\s*1px solid #ead8c8/);
+  assert.match(css, /\.navCard\s*\{[^}]*border:\s*1px solid #ead8c8/);
+
+  const sidebar = read("components/layout/PublicSidebar.tsx");
+  assert.match(sidebar, /JianlianBrandLockup\s+iconSize=\{41\}\s+fontSize=\{28\}/);
+});
+
+test("Homepage balance card sweeps every 6s and resets timer on hover; affiliate card has upgraded chart panel", () => {
+  const home = read("components/home/FlagshipHomeExperience.tsx");
+  const css = read("components/home/FlagshipHomeExperience.module.css");
+  assert.match(home, /6000/);
+  assert.match(home, /handleBalanceCardPointerEnter/);
+  assert.match(home, /handleBalanceCardPointerLeave/);
+  assert.match(home, /metalBalanceCardAutoSweep/);
+  assert.match(css, /@keyframes metal-balance-card-sheen/);
+  assert.match(home, /佣金成长曲线/);
+  assert.match(home, /专属链接自动锁客/);
+});
+
+
+test("Storefront ceramic relief background uses continuous damped Catmull-Rom scroll gliding on home without React re-renders or CSS transition fighting", () => {
+  const bgTsx = read("components/layout/StorefrontCeramicReliefBg.tsx");
+  const bgCss = read("components/layout/StorefrontCeramicReliefBg.module.css");
+
+  assert.match(bgTsx, /sampleCatmullRom/);
+  assert.match(bgTsx, /interpolatePoseSet/);
+  assert.match(bgTsx, /data-scroll-mode=\{isHome \? "continuous" : "route"\}/);
+  assert.match(bgTsx, /window\.requestAnimationFrame\(tick\)/);
+  assert.match(bgTsx, /Math\.exp\(-dt \* smoothing\)/);
+  assert.doesNotMatch(bgTsx, /setHomeSectionIndex/);
+  assert.match(bgCss, /\.backdrop\[data-scroll-mode="continuous"\]\s+\.node\s*\{\s*transition:\s*none;/);
+  assert.match(bgCss, /\.node\s*\{[^}]*will-change:\s*transform;/s);
+});
+
+
+test("Variant C directional parallax home <-> inner page transition and animated brand lockup are wired", () => {
+  const globals = read("app/globals.css");
+  assert.match(globals, /@keyframes storefront-page-enter-from-home[\s\S]*?translate3d\(38px, 0, 0\) scale\(0\.99\)/);
+  assert.match(globals, /\[data-returning-home="true"\][\s\S]*?translate3d\(32px, 0, 0\) scale\(0\.985\)/);
+  assert.match(globals, /@keyframes storefront-home-enter[\s\S]*?translate3d\(-36px, 0, 0\) scale\(0\.99\)/);
+  assert.match(globals, /\[data-home-exiting="true"\][\s\S]*?translate3d\(-32px, 0, 0\) scale\(0\.985\)/);
+
+  const sidebar = read("components/layout/PublicSidebar.tsx");
+  const layout = read("components/layout/PublicLayout.tsx");
+  assert.match(sidebar, /JianlianBrandLockup\s+iconSize=\{41\}\s+fontSize=\{28\}\s+animated/);
+  assert.match(layout, /JianlianBrandLockup\s+iconSize=\{26\}\s+fontSize=\{19\}\s+animated/);
+});

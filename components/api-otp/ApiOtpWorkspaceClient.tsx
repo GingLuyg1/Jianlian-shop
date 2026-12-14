@@ -2138,8 +2138,9 @@ export default function ApiOtpWorkspaceClient() {
             <section
               className={cn(
                 glass.surface,
-                "flex min-h-[420px] flex-col gap-2.5 p-3.5 sm:p-4 md:h-full md:min-h-0"
+                "catalog-secondary-enter flex min-h-[420px] flex-col gap-2.5 p-3.5 sm:p-4 md:h-full md:min-h-0"
               )}
+              style={{ animationDelay: "40ms" }}
             >
               <div className="flex items-center gap-2">
                 <div className="relative min-w-0 flex-1">

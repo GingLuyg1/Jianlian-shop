@@ -40,7 +40,13 @@ import { peekApiOtpCatalog, prefetchApiOtpCatalog } from "@/lib/catalog/api-otp-
 import { refreshPublicCategories } from "@/lib/catalog/public-category-snapshot";
 import { peekDefaultPublicProductPage, prefetchDefaultPublicProductPage } from "@/lib/catalog/public-product-query-cache";
 import { prefetchPublicProductCounts } from "@/lib/catalog/public-product-count-cache";
-import { getCatalogRoutePending, getServerCatalogRoutePending, startCatalogRouteExit, subscribeCatalogRoutePending } from "@/lib/motion/catalog-route-exit";
+import {
+  getCatalogRoutePending,
+  getServerCatalogRoutePending,
+  isCatalogStyleTransitionPath,
+  startCatalogRouteExit,
+  subscribeCatalogRoutePending,
+} from "@/lib/motion/catalog-route-exit";
 import { startStorefrontPageExit } from "@/lib/motion/storefront-page-transition";
 import OptionLoadingSpinner from "@/components/ui/OptionLoadingSpinner";
 import { JianlianBrandLockup } from "@/components/brand/JianlianBrandLockup";
@@ -302,6 +308,10 @@ export default function PublicSidebar({
                 new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 150)),
               ]).then(() => {
                 if (navTokenRef.current !== navToken) return;
+                if (isCatalogStyleTransitionPath(pathname)) {
+                  router.push(item.href);
+                  return;
+                }
                 const syntheticEvent = {
                   button: 0,
                   altKey: false,
@@ -355,6 +365,15 @@ export default function PublicSidebar({
             setClickedHref(item.href);
             const handledCatalog = startCatalogRouteExit(event, pathname, item.href, () => router.push(item.href));
             if (!handledCatalog) {
+              if (
+                (item.href === "/api-otp" || item.href === "/temp-phone" || pathname === "/api-otp" || pathname === "/temp-phone") &&
+                isCatalogStyleTransitionPath(pathname) &&
+                isCatalogStyleTransitionPath(item.href)
+              ) {
+                event.preventDefault();
+                router.push(item.href);
+                return;
+              }
               startStorefrontPageExit(
                 event,
                 pathname,
@@ -496,9 +515,8 @@ export default function PublicSidebar({
                   drawerOpen ? "rotate-180 group-hover:-translate-x-0.5" : "group-hover:translate-x-0.5"
                 )}
               />
-              <span className="relative z-10 flex flex-col items-center gap-0.5 text-[11px] font-extrabold leading-none tracking-[0.16em]">
-                <span>{drawerOpen ? "收" : "分"}</span>
-                <span>{drawerOpen ? "起" : "类"}</span>
+              <span className="relative z-10 text-[11px] font-extrabold leading-none tracking-[0.16em] [writing-mode:vertical-rl]">
+                {drawerOpen ? "收起" : "分类"}
               </span>
             </>
           ) : edgeHandleVariant === "obsidian" ? (
@@ -507,9 +525,8 @@ export default function PublicSidebar({
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-65" />
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
               </span>
-              <span className="flex flex-col items-center text-[11px] font-bold leading-[1.2] tracking-widest">
-                <span>{drawerOpen ? "收" : "目"}</span>
-                <span>{drawerOpen ? "起" : "录"}</span>
+              <span className="text-[11px] font-bold leading-none tracking-widest [writing-mode:vertical-rl]">
+                {drawerOpen ? "收起" : "目录"}
               </span>
               <ChevronRight
                 className={cn(
@@ -579,7 +596,7 @@ export default function PublicSidebar({
         )}
       >
         <div className={cn(styles.brandCard, "relative")}>
-          <JianlianBrandLockup iconSize={24} fontSize={17} animated={false} className="!gap-2 !px-1.5 !py-0" />
+          <JianlianBrandLockup iconSize={41} fontSize={28} animated className="!gap-2.5 !px-1.5 !py-0" />
         </div>
 
         <div className={styles.navCard}>

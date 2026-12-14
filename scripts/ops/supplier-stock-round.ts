@@ -25,9 +25,12 @@ async function main() {
         await promisify(execFile)("/usr/bin/flock", ["-w", "1800", "/run/lock/jianlian-bitrefill-stock.lock", "true"]);
       } : undefined,
     });
-    const failures = result.anomalies.filter(row => row.kind === "UPSTREAM_FETCH_FAILED").length;
+    const failed = result.anomalies.filter(row => row.kind === "UPSTREAM_FETCH_FAILED");
+    const failures = failed.length;
+    const missingPackages = failed.filter(row => row.detail.includes("PACKAGE_UNAVAILABLE")).length;
+    const rateLimited = failed.filter(row => row.detail.includes("HTTP_429")).length;
     if (failures || !result.scannedSkus) process.exitCode = 1;
-    return { checked: result.scannedSkus, changed: result.updatedSkus, failures };
+    return { checked: result.scannedSkus, changed: result.updatedSkus, failures, missingPackages, rateLimited };
   }
   if (job === "fivemail-price") {
     const response = await syncMailPrices(new Request("http://localhost/api/internal/fivemail/sync?syncStock=0", {
@@ -60,12 +63,21 @@ async function main() {
     return { products: ids.size, updated, failures };
   }
   if (job === "fivemail") {
-    const live = await fetchFivemailShopProductList("gmail-api", 8000);
+    let live: Awaited<ReturnType<typeof fetchFivemailShopProductList>> = [];
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        live = await fetchFivemailShopProductList("gmail-api", 15000);
+        if (live.length) break;
+      } catch (err) {
+        if (attempt === 3) throw err;
+      }
+      await delay(2000 * attempt);
+    }
     const levels = new Map(live.map(item => [item.code, item.stock]));
     if (!levels.size) throw new Error("catalog");
-    const { data, error } = await db.from("fivemail_services").select("code,sku_id,stock,product_skus!inner(stock,metadata)").eq("enabled", true);
+    const { data, error } = await db.from("fivemail_services").select("code,sku_id,stock,product_skus!inner(stock,status,metadata)").eq("enabled", true);
     if (error || !data.length) throw new Error("bindings");
-    let updated = 0, missing = 0;
+    let updated = 0, missing = 0, markedSoldOut = 0, restoredActive = 0;
     for (const row of data) {
       const stock = levels.get(row.code);
       const sku = Array.isArray(row.product_skus) ? row.product_skus[0] : row.product_skus;
@@ -73,20 +85,29 @@ async function main() {
         missing++;
         continue;
       }
-      if (stock !== sku.stock) {
-        const write = await db.from("product_skus").update({ stock }).eq("id", row.sku_id)
+      const nextStatus =
+        sku.status === "inactive" || sku.status === "draft"
+          ? sku.status
+          : stock > 0
+            ? "active"
+            : "sold_out";
+      const statusChanged = nextStatus !== sku.status;
+      if (stock !== sku.stock || statusChanged) {
+        const write = await db.from("product_skus").update({ stock, status: nextStatus }).eq("id", row.sku_id)
           .eq("stock", sku.stock).select("id").single();
         if (write.error) { missing++; continue; }
+        if (sku.status === "active" && nextStatus === "sold_out") markedSoldOut++;
+        if (sku.status === "sold_out" && nextStatus === "active") restoredActive++;
       }
       if (stock !== row.stock) {
         const write = await db.from("fivemail_services").update({ stock }).eq("code", row.code)
           .eq("sku_id", row.sku_id).select("code").single();
         if (write.error) { missing++; continue; }
       }
-      if (stock !== row.stock || stock !== sku.stock) updated++;
+      if (stock !== row.stock || stock !== sku.stock || statusChanged) updated++;
     }
     if (missing) process.exitCode = 1;
-    return { checked: data.length, updated, missing };
+    return { checked: data.length, updated, markedSoldOut, restoredActive, missing };
   }
   if (job === "fivesim") {
     // Dynamic offers have no local SKUs. Check availability without reserving numbers.

@@ -258,9 +258,6 @@ export async function fulfillDidipifaOrderWithSupabase(
                 supplierName: "滴滴批发网",
                 availableBalance: bal.balance,
                 currency: bal.currency || "CNY",
-                orderId,
-                orderItemId,
-                productId: String(goodsId),
                 reason: `LOW_BALANCE_THRESHOLD (< ${lowBalanceThreshold} CNY)`,
               });
             }

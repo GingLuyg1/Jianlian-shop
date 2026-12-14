@@ -400,10 +400,10 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
                 <div
                   className={cn(
                     "hidden items-center overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] md:inline-flex",
-                    homeSidebarOpen ? "max-w-0 opacity-0 px-0" : "max-w-[150px] opacity-100 px-1 py-0"
+                    homeSidebarOpen ? "max-w-0 opacity-0 px-0" : "max-w-[180px] opacity-100 px-1 py-0"
                   )}
                 >
-                  <JianlianBrandLockup iconSize={22} fontSize={16} animated={false} className="!gap-1.5 !px-1 !py-0" />
+                  <JianlianBrandLockup iconSize={26} fontSize={19} animated className="!gap-2 !px-1 !py-0" />
                 </div>
               </div>
             ) : undefined

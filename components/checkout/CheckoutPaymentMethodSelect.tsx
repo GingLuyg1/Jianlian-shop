@@ -22,12 +22,12 @@ export const THIRD_PARTY_CARD_METHODS: Array<{
   feeTag: string;
   isFree: boolean;
   fullRow?: boolean;
+  isUsdtGroup?: boolean;
 }> = [
   { code: "wechat_pay", shortLabel: "微信支付", feeTag: "（4.5%手续费）", isFree: false },
   { code: "alipay", shortLabel: "支付宝", feeTag: "（3%手续费）", isFree: false },
-  { code: "alipay_invoice", shortLabel: "支付宝开票", feeTag: "（8%手续费）", isFree: false, fullRow: true },
-  { code: "usdt_bep20", shortLabel: "USDT · BSC", feeTag: "（无手续费）", isFree: true },
-  { code: "usdt_trc20", shortLabel: "USDT · TRC", feeTag: "（无手续费）", isFree: true },
+  { code: "alipay_invoice", shortLabel: "支付宝开票", feeTag: "（8%手续费）", isFree: false },
+  { code: "usdt_bep20", shortLabel: "USDT", feeTag: "（无手续费 · BSC / TRC）", isFree: true, isUsdtGroup: true },
 ];
 
 export function getPaymentMethodDisplayMeta(
@@ -38,6 +38,13 @@ export function getPaymentMethodDisplayMeta(
     return {
       label: "余额支付",
       feeTag: availableBalance !== null ? `（可用 ¥${availableBalance.toFixed(2)} · 无手续费）` : "（无手续费）",
+      isFree: true,
+    };
+  }
+  if (code === "usdt_bep20" || code === "usdt_trc20") {
+    return {
+      label: "USDT",
+      feeTag: "（无手续费 · BSC / TRC）",
       isFree: true,
     };
   }
@@ -251,8 +258,20 @@ export function PaymentMethodSelect({
 
             <div data-testid="checkout-payment-cards" className="grid grid-cols-2 gap-2">
               {THIRD_PARTY_CARD_METHODS.map((card) => {
-                const active = selected === card.code;
-                const unavailable = !isMethodAvailable(card.code);
+                const isUsdtCard = Boolean(card.isUsdtGroup);
+                const resolvedCode: PaymentMethodCode = isUsdtCard
+                  ? isMethodAvailable("usdt_bep20")
+                    ? "usdt_bep20"
+                    : isMethodAvailable("usdt_trc20")
+                      ? "usdt_trc20"
+                      : "usdt_bep20"
+                  : card.code;
+                const active = isUsdtCard
+                  ? selected === "usdt_bep20" || selected === "usdt_trc20"
+                  : selected === card.code;
+                const unavailable = isUsdtCard
+                  ? !isMethodAvailable("usdt_bep20") && !isMethodAvailable("usdt_trc20")
+                  : !isMethodAvailable(card.code);
                 const preselected = !unavailable && hoveredMethod === card.code && !active;
                 return (
                   <button
@@ -274,7 +293,7 @@ export function PaymentMethodSelect({
                     onBlur={() => setHoveredMethod((curr) => (curr === card.code ? null : curr))}
                     onClick={() => {
                       if (unavailable) return;
-                      onSelect(card.code);
+                      onSelect(resolvedCode);
                       onOpenChange(false);
                     }}
                     className={cn(

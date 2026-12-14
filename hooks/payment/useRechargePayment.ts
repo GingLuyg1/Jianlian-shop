@@ -28,7 +28,13 @@ export function useRechargePayment({
   const router = useRouter();
   const [returnTo, setReturnTo] = useState(() => sanitizePaymentReturnTo(returnToParam));
   const [record, setRecharge] = useState<RechargeRecord | null>(null);
-  const recharge = record?.rechargeNo === rechargeNo ? record : null;
+  const [switchedRechargeNo, setSwitchedRechargeNo] = useState<string | null>(null);
+  // Keep displaying the newly switched recharge seamlessly while router.replace updates the URL query param.
+  const activeRechargeNo = switchedRechargeNo ?? rechargeNo;
+  const recharge =
+    record && (record.rechargeNo === activeRechargeNo || record.rechargeNo === rechargeNo)
+      ? record
+      : null;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [txHash, setTxHash] = useState("");
@@ -49,10 +55,16 @@ export function useRechargePayment({
   const balanceNotificationRechargeRef = useRef("");
 
   useEffect(() => {
-    activeRechargeNoRef.current = rechargeNo;
-  }, [rechargeNo]);
+    if (switchedRechargeNo && rechargeNo === switchedRechargeNo) {
+      setSwitchedRechargeNo(null);
+    }
+    if (!switchedRechargeNo) {
+      activeRechargeNoRef.current = rechargeNo;
+    }
+  }, [rechargeNo, switchedRechargeNo]);
 
   const loadRecharge = useCallback(async (options: { silent?: boolean } = {}) => {
+    const targetNo = activeRechargeNoRef.current || rechargeNo;
     if (options.silent && switchRechargeInFlight.current) {
       return null;
     }
@@ -62,7 +74,7 @@ export function useRechargePayment({
       setError("");
     }
     try {
-      const response = await fetch(`/api/recharges/${encodeURIComponent(rechargeNo)}`, { cache: "no-store" });
+      const response = await fetch(`/api/recharges/${encodeURIComponent(targetNo)}`, { cache: "no-store" });
       const payload = (await response.json().catch(() => null)) as
         | { data?: RechargeRecord; error?: string; requestId?: string }
         | null;
@@ -71,13 +83,13 @@ export function useRechargePayment({
       if (
         switchRechargeInFlight.current ||
         requestEpoch !== switchEpochRef.current ||
-        activeRechargeNoRef.current !== rechargeNo
+        activeRechargeNoRef.current !== targetNo
       ) {
         return null;
       }
 
       if (response.status === 401) {
-        router.push(`/login?redirect=${encodeURIComponent(`/payment?recharge=${rechargeNo}`)}`);
+        router.push(`/login?redirect=${encodeURIComponent(`/payment?recharge=${targetNo}`)}`);
         return null;
       }
       if (!response.ok || !payload?.data) {
@@ -85,9 +97,8 @@ export function useRechargePayment({
       }
 
       const expected = expectedNetwork.current;
-      if (payload.data.rechargeNo !== rechargeNo ||
-          (expected?.no === rechargeNo && payload.data.channelCode !== expected.chain)) {
-        setRecharge(null);
+      if (payload.data.rechargeNo !== targetNo ||
+          (expected?.no === targetNo && payload.data.channelCode !== expected.chain)) {
         throw new Error("充值单号或网络不匹配，请重新读取");
       }
       setError("");
@@ -99,7 +110,7 @@ export function useRechargePayment({
         !options.silent &&
         !switchRechargeInFlight.current &&
         requestEpoch === switchEpochRef.current &&
-        activeRechargeNoRef.current === rechargeNo
+        activeRechargeNoRef.current === targetNo
       ) {
         setError(getOrderErrorMessage(loadError, "充值单读取失败"));
       }
@@ -218,6 +229,7 @@ export function useRechargePayment({
     ) {
       return;
     }
+    const currentNo = recharge.rechargeNo;
     switchRechargeInFlight.current = true;
     switchEpochRef.current += 1;
     toast.dismiss(USDT_SWITCH_TOAST_ID);
@@ -229,29 +241,33 @@ export function useRechargePayment({
     setSwitchingTargetChain(targetChain);
     setError("");
     setVerifyMessage("");
-    let oldRechargeClosed = false;
     let switchedSuccessfully = false;
     try {
-      const switchRes = await fetchWithTimeout(
-        `/api/recharges/${encodeURIComponent(rechargeNo)}/switch-usdt-chain`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ targetChain }),
-        }
-      );
-      if (activeRechargeNoRef.current !== rechargeNo) return;
+      const switchRes = await (() => {
+        const rechargeNo = currentNo;
+        return fetchWithTimeout(
+          `/api/recharges/${encodeURIComponent(rechargeNo)}/switch-usdt-chain`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ targetChain }),
+          }
+        );
+      })();
+      if (activeRechargeNoRef.current !== currentNo) return;
       const switchPayload = (await switchRes.json().catch(() => null)) as
         | {
             ok?: boolean;
             alreadyOnTarget?: boolean;
+            newRechargeNo?: string;
+            recharge?: RechargeRecord | null;
             requestedCnyAmount?: string | null;
             customerNote?: string;
             error?: string;
           }
         | null;
       if (switchRes.status === 401) {
-        router.push(`/login?redirect=${encodeURIComponent(`/payment?recharge=${rechargeNo}`)}`);
+        router.push(`/login?redirect=${encodeURIComponent(`/payment?recharge=${currentNo}`)}`);
         return;
       }
       if (!switchRes.ok || !switchPayload?.ok) {
@@ -260,57 +276,70 @@ export function useRechargePayment({
       if (switchPayload.alreadyOnTarget) {
         return;
       }
-      oldRechargeClosed = true;
-      setRecharge(null);
-      setTxHash("");
-      statusRef.current = "";
 
-      const cnyAmount =
-        switchPayload.requestedCnyAmount ??
-        String(recharge.requestedCnyAmount ?? recharge.requestedAmount ?? "");
-      const clientRequestId =
-        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-          ? crypto.randomUUID()
-          : `switch_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+      // Single-round-trip atomic switch response: swap recharge in-place with zero flicker
+      // and keep the original countdown deadline intact.
+      let newRechargeNo = switchPayload.newRechargeNo ?? "";
+      let nextRecord: RechargeRecord | null = switchPayload.recharge ?? null;
 
-      const createRes = await fetchWithTimeout("/api/recharges", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          channel: targetChain,
-          currency: "CNY",
-          amount: cnyAmount,
-          customer_note: switchPayload.customerNote ?? "",
-          client_request_id: clientRequestId,
-        }),
-      });
-      const createPayload = (await createRes.json().catch(() => null)) as
-        | { data?: { rechargeNo?: string }; rechargeNo?: string; error?: string }
-        | null;
-      const newRechargeNo = createPayload?.data?.rechargeNo ?? createPayload?.rechargeNo ?? "";
-      if (!createRes.ok || !newRechargeNo || newRechargeNo === rechargeNo) {
-        throw new Error(createPayload?.error ?? "新网络充值单创建失败，请返回充值页重试");
+      if (!newRechargeNo) {
+        const cnyAmount =
+          switchPayload.requestedCnyAmount ??
+          String(recharge.requestedCnyAmount ?? recharge.requestedAmount ?? "");
+        const clientRequestId =
+          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `switch_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+
+        const createRes = await fetchWithTimeout("/api/recharges", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            channel: targetChain,
+            currency: "CNY",
+            amount: cnyAmount,
+            customer_note: switchPayload.customerNote ?? "",
+            client_request_id: clientRequestId,
+          }),
+        });
+        const createPayload = (await createRes.json().catch(() => null)) as
+          | { data?: { rechargeNo?: string }; rechargeNo?: string; error?: string }
+          | null;
+        newRechargeNo = createPayload?.data?.rechargeNo ?? createPayload?.rechargeNo ?? "";
+        if (!createRes.ok || !newRechargeNo || newRechargeNo === currentNo) {
+          throw new Error(createPayload?.error ?? "新网络充值单创建失败，请返回充值页重试");
+        }
       }
 
-      // Preload fresh recharge record in-place before replacing URL so the user jumps straight into the new network
-      const freshRes = await fetchWithTimeout(`/api/recharges/${encodeURIComponent(newRechargeNo)}`, {
-        cache: "no-store",
-      }).catch(() => null);
-      const freshPayload = freshRes
-        ? ((await freshRes.json().catch(() => null)) as { data?: RechargeRecord } | null)
-        : null;
-      if (activeRechargeNoRef.current !== rechargeNo) return;
+      if (!nextRecord || nextRecord.rechargeNo !== newRechargeNo || nextRecord.channelCode !== targetChain) {
+        const freshRes = await fetchWithTimeout(`/api/recharges/${encodeURIComponent(newRechargeNo)}`, {
+          cache: "no-store",
+        }).catch(() => null);
+        const freshPayload = freshRes
+          ? ((await freshRes.json().catch(() => null)) as { data?: RechargeRecord } | null)
+          : null;
+        if (freshRes?.ok && freshPayload?.data?.rechargeNo === newRechargeNo && freshPayload.data.channelCode === targetChain) {
+          nextRecord = freshPayload.data;
+        }
+      }
+
+      if (activeRechargeNoRef.current !== currentNo) return;
       activeRechargeNoRef.current = newRechargeNo;
       expectedNetwork.current = { no: newRechargeNo, chain: targetChain };
+      setSwitchedRechargeNo(newRechargeNo);
+      setTxHash("");
       switchedSuccessfully = true;
-      if (freshRes?.ok && freshPayload?.data?.rechargeNo === newRechargeNo &&
-          freshPayload.data.channelCode === targetChain) {
+      if (nextRecord) {
         seamlessSwitchRechargeNoRef.current = newRechargeNo;
-        statusRef.current = String(freshPayload.data.status);
-        setRecharge(freshPayload.data);
-        toast.success("新充值单已读取，请核对转账网络、地址与金额", { id: USDT_SWITCH_TOAST_ID });
+        statusRef.current = String(nextRecord.status);
+        setRecharge(nextRecord);
+        toast.success(
+          targetChain === "usdt_trc20"
+            ? "已无痛切换至 TRON Network (TRC20)，请核对新的收款地址与金额"
+            : "已无痛切换至 BNB Smart Chain (BEP20)，请核对新的收款地址与金额",
+          { id: USDT_SWITCH_TOAST_ID }
+        );
       } else {
-        toast.dismiss(USDT_SWITCH_TOAST_ID);
         setError("新充值单暂未读取，请刷新后核对转账网络与地址");
       }
       const nextParams = new URLSearchParams({ recharge: newRechargeNo });
@@ -324,8 +353,7 @@ export function useRechargePayment({
       switchRechargeInFlight.current = false;
       setSwitchingChain(false);
       setSwitchingTargetChain(null);
-      if (activeRechargeNoRef.current === rechargeNo && !switchedSuccessfully && !oldRechargeClosed) {
-        setRecharge(null);
+      if (!switchedSuccessfully && activeRechargeNoRef.current === currentNo) {
         restartPoll((generation) => generation + 1);
       }
     }
@@ -338,9 +366,10 @@ export function useRechargePayment({
     setError("");
     setVerifyMessage("");
     try {
+      const targetNo = recharge?.rechargeNo || activeRechargeNo;
       const verifyEndpoint = isTrc20Recharge
-        ? `/api/recharges/${encodeURIComponent(rechargeNo)}/trc20/verify`
-        : `/api/recharges/${encodeURIComponent(rechargeNo)}/bep20/verify`;
+        ? `/api/recharges/${encodeURIComponent(targetNo)}/trc20/verify`
+        : `/api/recharges/${encodeURIComponent(targetNo)}/bep20/verify`;
       const response = await fetchWithTimeout(verifyEndpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },

@@ -55,28 +55,42 @@ const sbHeaders = {
 };
 
 async function signedGet(pathWithQuery) {
-  const timestamp = Math.floor(Date.now() / 1000);
-  const { signature } = signDujiaoNextRequest({
-    method: "GET",
-    path: pathWithQuery,
-    timestamp,
-    rawBody: "",
-    apiSecret: XINGXUAN_API_SECRET,
-  });
-  const res = await fetch(`${XINGXUAN_API_BASE_URL}${pathWithQuery}`, {
-    method: "GET",
-    headers: {
-      Accept: "application/json",
-      "Dujiao-Next-Api-Key": XINGXUAN_API_KEY,
-      "Dujiao-Next-Timestamp": String(timestamp),
-      "Dujiao-Next-Signature": signature,
-    },
-    redirect: "manual",
-    cache: "no-store",
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!res.ok) throw new Error(`Xingxuan GET ${pathWithQuery} HTTP ${res.status}`);
-  return res.json();
+  let lastError = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const timestamp = Math.floor(Date.now() / 1000);
+      const { signature } = signDujiaoNextRequest({
+        method: "GET",
+        path: pathWithQuery,
+        timestamp,
+        rawBody: "",
+        apiSecret: XINGXUAN_API_SECRET,
+      });
+      const res = await fetch(`${XINGXUAN_API_BASE_URL}${pathWithQuery}`, {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          "Dujiao-Next-Api-Key": XINGXUAN_API_KEY,
+          "Dujiao-Next-Timestamp": String(timestamp),
+          "Dujiao-Next-Signature": signature,
+        },
+        redirect: "manual",
+        cache: "no-store",
+        signal: AbortSignal.timeout(25_000),
+      });
+      if (res.ok) return res.json();
+      if (res.status < 500 || attempt === 3) {
+        throw new Error(`Xingxuan GET ${pathWithQuery} HTTP ${res.status}`);
+      }
+      await res.body?.cancel().catch(() => {});
+      lastError = new Error(`Xingxuan GET ${pathWithQuery} HTTP ${res.status}`);
+    } catch (error) {
+      lastError = error;
+      if (attempt === 3) throw error;
+    }
+    await new Promise((r) => setTimeout(r, 2_000 * attempt));
+  }
+  throw lastError || new Error(`Xingxuan GET ${pathWithQuery} failed`);
 }
 
 export function xingxuanStock(product, variantId) {
@@ -113,6 +127,11 @@ async function supabasePatch(table, id, payload) {
   if (!res.ok) throw new Error(`Supabase PATCH ${table}/${id} HTTP ${res.status}`);
 }
 
+export function resolveOnlineStockStatus(currentStatus, stock) {
+  if (currentStatus === "inactive" || currentStatus === "draft") return currentStatus;
+  return stock > 0 ? "active" : "sold_out";
+}
+
 export async function runXingxuanStockSync() {
   if (!SUPABASE_URL || !SUPABASE_KEY || !XINGXUAN_API_KEY || !XINGXUAN_API_SECRET) {
     throw new Error("XINGXUAN_SYNC_MISSING_ENV");
@@ -122,10 +141,13 @@ export async function runXingxuanStockSync() {
   const nowIso = new Date().toISOString();
   let updatedProducts = 0;
   let updatedSkus = 0;
+  let markedSoldOut = 0;
+  let restoredActive = 0;
+  const touchedProductIds = new Set();
 
   const [products, skus] = await Promise.all([
-    supabaseGet("products", "select=id,stock,metadata&metadata->>supplier=eq.xingxuan"),
-    supabaseGet("product_skus", "select=id,product_id,stock,metadata&metadata->>supplier=eq.xingxuan"),
+    supabaseGet("products", "select=id,stock,status,metadata&metadata->>supplier=eq.xingxuan"),
+    supabaseGet("product_skus", "select=id,product_id,stock,status,metadata&metadata->>supplier=eq.xingxuan"),
   ]);
 
   for (const [table, rows] of [["products", products], ["product_skus", skus]]) {
@@ -142,8 +164,10 @@ export async function runXingxuanStockSync() {
         }
         const stock = xingxuanStock(catalog.get(id), meta.supplier_sku);
         if (stock === null) { failed++; continue; }
+        const nextStatus = resolveOnlineStockStatus(row.status, stock);
         await supabasePatch(table, row.id, {
           stock,
+          status: nextStatus,
           metadata: {
             ...meta,
             supplier_stock_snapshot: stock,
@@ -152,14 +176,47 @@ export async function runXingxuanStockSync() {
             supplier_stock_last_success_at: nowIso,
           },
         });
-        if (table === "products") updatedProducts++;
-        else updatedSkus++;
+        if (row.status === "active" && nextStatus === "sold_out") markedSoldOut++;
+        if (row.status === "sold_out" && nextStatus === "active") restoredActive++;
+        if (table === "products") {
+          updatedProducts++;
+        } else {
+          updatedSkus++;
+          if (row.product_id) touchedProductIds.add(String(row.product_id));
+        }
       } catch { failed++; }
     }
   }
+
+  // Reconcile parent products.stock & active/sold_out status from all non-inactive SKUs
+  for (const productId of touchedProductIds) {
+    try {
+      const [prodRows, skuRows] = await Promise.all([
+        supabaseGet("products", `id=eq.${encodeURIComponent(productId)}&select=id,status`),
+        supabaseGet("product_skus", `product_id=eq.${encodeURIComponent(productId)}&select=stock,status`),
+      ]);
+      const prod = Array.isArray(prodRows) ? prodRows[0] : null;
+      if (!prod) continue;
+      const totalStock = (Array.isArray(skuRows) ? skuRows : []).reduce((acc, s) => {
+        if (s.status === "inactive" || s.status === "draft") return acc;
+        return acc + (Number.isFinite(Number(s.stock)) ? Math.max(0, Math.trunc(Number(s.stock))) : 0);
+      }, 0);
+      const nextProdStatus = resolveOnlineStockStatus(prod.status, totalStock);
+      await supabasePatch("products", productId, { stock: totalStock, status: nextProdStatus });
+      if (prod.status === "active" && nextProdStatus === "sold_out") markedSoldOut++;
+      if (prod.status === "sold_out" && nextProdStatus === "active") restoredActive++;
+    } catch { failed++; }
+  }
   if (failed) throw new Error("XINGXUAN_INCOMPLETE " + failed);
 
-  return { catalogCount: catalog.size, updatedProducts, updatedSkus, syncedAt: nowIso };
+  return {
+    catalogCount: catalog.size,
+    updatedProducts,
+    updatedSkus,
+    markedSoldOut,
+    restoredActive,
+    syncedAt: nowIso,
+  };
 }
 
 if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("sync-xingxuan-stock-snapshots.mjs")) {
