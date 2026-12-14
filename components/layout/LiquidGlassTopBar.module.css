@@ -16,10 +16,9 @@
   box-shadow:
     0 14px 40px -20px rgb(133 82 43 / 26%),
     inset 0 1px 0 rgb(255 255 255 / 92%);
-  backdrop-filter: blur(16px) saturate(145%);
-  -webkit-backdrop-filter: blur(16px) saturate(145%);
+  backdrop-filter: blur(10px) saturate(125%);
+  -webkit-backdrop-filter: blur(10px) saturate(125%);
   transform: translate3d(0, 0, 0);
-  will-change: transform, box-shadow;
   transition:
     background 320ms cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 360ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -213,7 +212,6 @@
   background: transparent;
   border: 1px solid transparent;
   box-shadow: none;
-  will-change: transform;
   transition:
     background-color 180ms ease,
     border-color 180ms ease,
@@ -247,7 +245,6 @@
   padding-left: 6px;
   opacity: 1;
   transform: translate3d(0, 0, 0);
-  will-change: transform, opacity;
   transition:
     opacity 260ms cubic-bezier(0.16, 1, 0.3, 1),
     transform 360ms cubic-bezier(0.16, 1, 0.3, 1),

@@ -1805,24 +1805,40 @@ function useAnimatedCount(target: number, durationMs = 850): number {
   return value;
 }
 
+const spotlightRafByEl = new WeakMap<HTMLElement, number>();
+
 function handleSpotlightMove(event: ReactPointerEvent<HTMLElement>) {
   const target = event.currentTarget;
-  const rect = target.getBoundingClientRect();
-  target.style.setProperty("--mx", `${event.clientX - rect.left}px`);
-  target.style.setProperty("--my", `${event.clientY - rect.top}px`);
+  const clientX = event.clientX;
+  const clientY = event.clientY;
+  if (spotlightRafByEl.has(target)) return;
+  const id = window.requestAnimationFrame(() => {
+    spotlightRafByEl.delete(target);
+    const rect = target.getBoundingClientRect();
+    target.style.setProperty("--mx", `${clientX - rect.left}px`);
+    target.style.setProperty("--my", `${clientY - rect.top}px`);
+  });
+  spotlightRafByEl.set(target, id);
 }
 
 function handleTiltMove(event: ReactPointerEvent<HTMLElement>, maxDeg = 4.5) {
   const target = event.currentTarget;
-  const rect = target.getBoundingClientRect();
-  const x = event.clientX - rect.left;
-  const y = event.clientY - rect.top;
-  const px = x / rect.width - 0.5;
-  const py = y / rect.height - 0.5;
-  target.style.setProperty("--mx", `${x}px`);
-  target.style.setProperty("--my", `${y}px`);
-  target.style.setProperty("--rx", `${(-py * maxDeg * 2).toFixed(2)}deg`);
-  target.style.setProperty("--ry", `${(px * maxDeg * 2).toFixed(2)}deg`);
+  const clientX = event.clientX;
+  const clientY = event.clientY;
+  if (spotlightRafByEl.has(target)) return;
+  const id = window.requestAnimationFrame(() => {
+    spotlightRafByEl.delete(target);
+    const rect = target.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    const px = x / rect.width - 0.5;
+    const py = y / rect.height - 0.5;
+    target.style.setProperty("--mx", `${x}px`);
+    target.style.setProperty("--my", `${y}px`);
+    target.style.setProperty("--rx", `${(-py * maxDeg * 2).toFixed(2)}deg`);
+    target.style.setProperty("--ry", `${(px * maxDeg * 2).toFixed(2)}deg`);
+  });
+  spotlightRafByEl.set(target, id);
 }
 
 function handleTiltLeave(event: ReactPointerEvent<HTMLElement>, restRx = "0deg", restRy = "0deg") {
@@ -2416,11 +2432,16 @@ export default function FlagshipHomeExperience({
           heroDriftRef.current.style.setProperty("--hero-exit", heroExit.toFixed(4));
         }
 
+        // Batch all DOM layout reads first, then batch style writes (zero forced synchronous reflows)
+        const depthValues = new Float32Array(cachedDepthNodes.length);
+        for (let i = 0; i < cachedDepthNodes.length; i += 1) {
+          const rect = cachedDepthNodes[i].getBoundingClientRect();
+          const centerOffset = (rect.top + rect.height * 0.5 - vh * 0.5) / vh;
+          depthValues[i] = Math.max(-1, Math.min(1, centerOffset));
+        }
         for (let i = 0; i < cachedDepthNodes.length; i += 1) {
           const el = cachedDepthNodes[i];
-          const rect = el.getBoundingClientRect();
-          const centerOffset = (rect.top + rect.height * 0.5 - vh * 0.5) / vh;
-          const clamped = Math.max(-1, Math.min(1, centerOffset));
+          const clamped = depthValues[i];
           el.style.setProperty("--p", clamped.toFixed(4));
           el.style.setProperty("--p-abs", Math.abs(clamped).toFixed(4));
         }

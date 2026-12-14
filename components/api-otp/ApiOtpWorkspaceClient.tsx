@@ -963,7 +963,7 @@ export default function ApiOtpWorkspaceClient() {
       aria-label="API 接码工作区切换"
       data-testid="api-otp-tab-switcher"
       className={cn(
-        "relative inline-flex max-w-full shrink-0 items-center rounded-2xl border border-[#ebd8c7]/85 bg-white/45 p-1 shadow-[inset_0_1px_2px_rgba(115,76,43,0.08)] backdrop-blur-md",
+        "relative inline-flex max-w-full shrink-0 items-center rounded-2xl border border-[#ebd8c7]/85 bg-white/45 p-1 shadow-[inset_0_1px_2px_rgba(115,76,43,0.08)]",
         isMobile && "flex w-full"
       )}
     >
@@ -1052,7 +1052,7 @@ export default function ApiOtpWorkspaceClient() {
         {/* 移动端紧凑暖瓷玻璃顶卡 */}
         <section
           data-testid="api-otp-unified-header"
-          className={cn(glass.surface, "shrink-0 overflow-hidden rounded-[24px] backdrop-blur-md")}
+          className={cn(glass.surface, "shrink-0 overflow-hidden rounded-[24px]")}
         >
           <div className={cn(glass.hero, "space-y-3 px-3.5 py-3")}>
             <div className="flex items-center justify-between gap-2">
@@ -1086,7 +1086,7 @@ export default function ApiOtpWorkspaceClient() {
         {activeTab === "buy" ? (
           <div data-testid="api-otp-mobile-buy" className="space-y-3">
             {/* 搜索栏 + 实时在库状态 + 5 大分类横滑筛选 */}
-            <div className={cn(glass.surface, "space-y-2.5 rounded-[22px] p-3 backdrop-blur-md")}>
+            <div className={cn(glass.surface, "space-y-2.5 rounded-[22px] p-3")}>
               <div className="flex items-center gap-2">
                 <div className="relative min-w-0 flex-1">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9A7A62]" />
@@ -2049,7 +2049,7 @@ export default function ApiOtpWorkspaceClient() {
         data-testid="api-otp-unified-header"
         className={cn(
           glass.surface,
-          "shrink-0 overflow-hidden backdrop-blur-md"
+          "shrink-0 overflow-hidden"
         )}
       >
         <div
@@ -2065,15 +2065,15 @@ export default function ApiOtpWorkspaceClient() {
               </div>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-emerald-200/85 bg-emerald-50/80 px-2 py-0.5 text-[10.5px] font-bold text-emerald-700 backdrop-blur-xs">
+                  <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-emerald-200/85 bg-emerald-50/80 px-2 py-0.5 text-[10.5px] font-bold text-emerald-700">
                     自动并发出号 · 秒级直达
                   </span>
-                  <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-sky-200/85 bg-sky-50/80 px-2 py-0.5 text-[10.5px] font-bold text-sky-700 backdrop-blur-xs">
+                  <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-sky-200/85 bg-sky-50/80 px-2 py-0.5 text-[10.5px] font-bold text-sky-700">
                     发货格式：邮箱----API（独立安全中转）
                   </span>
                   <Link
                     href="/api-docs#api-otp-proxy"
-                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[#ebd8c7]/90 bg-white/65 px-2 py-0.5 text-[10.5px] font-semibold text-slate-600 backdrop-blur-xs transition hover:border-orange-300 hover:bg-white/90 hover:text-primary"
+                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[#ebd8c7]/90 bg-white/65 px-2 py-0.5 text-[10.5px] font-semibold text-slate-600 transition hover:border-orange-300 hover:bg-white/90 hover:text-primary"
                   >
                     <BookOpen className="h-3 w-3" />
                     API 文档
@@ -2096,20 +2096,20 @@ export default function ApiOtpWorkspaceClient() {
               </div>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="inline-flex items-center gap-1 rounded-full border border-sky-200/85 bg-sky-50/80 px-2.5 py-0.5 text-[11px] font-bold text-sky-700 backdrop-blur-xs">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-sky-200/85 bg-sky-50/80 px-2.5 py-0.5 text-[11px] font-bold text-sky-700">
                     独立于普通商城订单
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200/85 bg-emerald-50/80 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 backdrop-blur-xs">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200/85 bg-emerald-50/80 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
                     已出码 {ordersTotals.done} / {ordersTotals.mailboxes}
                   </span>
                   {ordersTotals.pending > 0 ? (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-orange-200/85 bg-orange-50/80 px-2.5 py-0.5 text-[11px] font-bold text-[#c2410c] backdrop-blur-xs">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-orange-200/85 bg-orange-50/80 px-2.5 py-0.5 text-[11px] font-bold text-[#c2410c]">
                       待取码 {ordersTotals.pending} 个
                     </span>
                   ) : null}
                   <Link
                     href="/api-docs#api-otp-proxy"
-                    className="inline-flex items-center gap-1 rounded-full border border-[#ebd8c7]/90 bg-white/65 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 backdrop-blur-xs transition hover:border-orange-300 hover:bg-white/90 hover:text-primary"
+                    className="inline-flex items-center gap-1 rounded-full border border-[#ebd8c7]/90 bg-white/65 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 transition hover:border-orange-300 hover:bg-white/90 hover:text-primary"
                   >
                     <BookOpen className="h-3 w-3" />
                     API 文档
@@ -2138,7 +2138,7 @@ export default function ApiOtpWorkspaceClient() {
             <section
               className={cn(
                 glass.surface,
-                "flex min-h-[420px] flex-col gap-2.5 p-3.5 sm:p-4 backdrop-blur-md md:h-full md:min-h-0"
+                "flex min-h-[420px] flex-col gap-2.5 p-3.5 sm:p-4 md:h-full md:min-h-0"
               )}
             >
               <div className="flex items-center gap-2">
@@ -2149,14 +2149,14 @@ export default function ApiOtpWorkspaceClient() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="搜索商品、平台或规格"
-                    className="h-10 w-full rounded-xl border border-[#ebd8c7]/85 bg-white/60 pl-9 pr-3 text-xs leading-normal text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] outline-none backdrop-blur-sm transition placeholder:text-slate-400 focus:border-primary focus:bg-white/90 focus:ring-2 focus:ring-primary/20 sm:text-sm"
+                    className="h-10 w-full rounded-xl border border-[#ebd8c7]/85 bg-white/60 pl-9 pr-3 text-xs leading-normal text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] outline-none transition placeholder:text-slate-400 focus:border-primary focus:bg-white/90 focus:ring-2 focus:ring-primary/20 sm:text-sm"
                   />
                 </div>
                 <div
                   data-testid="api-otp-available-projects-badge"
                   title="每 30 秒实时同步上游在库与可发状态，避免下单发不出货"
                   className={cn(
-                    "inline-flex shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] backdrop-blur-sm",
+                    "inline-flex shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold shadow-[inset_0_1px_0_rgba(255,255,255,0.75)]",
                     liveAvailableCount > 0 && upstreamBalanceOk
                       ? "border-emerald-200/85 bg-emerald-50/75 text-emerald-800"
                       : "border-amber-200/85 bg-amber-50/80 text-amber-800"
@@ -2326,13 +2326,13 @@ export default function ApiOtpWorkspaceClient() {
               data-testid="api-otp-order-workbench"
               className={cn(
                 glass.surface,
-                "flex flex-col justify-between gap-2.5 p-3.5 sm:p-4 backdrop-blur-md lg:h-full lg:min-h-0"
+                "flex flex-col justify-between gap-2.5 p-3.5 sm:p-4 lg:h-full lg:min-h-0"
               )}
             >
               {selectedService ? (
                 <>
                   {/* 顶部选中项目磨砂内嵌卡 */}
-                  <div className={cn(glass.inset, "flex shrink-0 items-center gap-3 rounded-2xl px-3.5 py-2.5 backdrop-blur-md")}>
+                  <div className={cn(glass.inset, "flex shrink-0 items-center gap-3 rounded-2xl px-3.5 py-2.5")}>
                     <TempPhoneAppLogo
                       code={selectedService.code}
                       name={selectedService.name}
@@ -2364,7 +2364,7 @@ export default function ApiOtpWorkspaceClient() {
                     className="sidebar-scroll detail-scroll-fade min-h-0 flex-1 space-y-2 overflow-y-auto px-0.5 py-0.5 pb-2"
                   >
                     {/* 卡片 1：批量选购数量、加入购物车 & 分隔符（磨砂内嵌） */}
-                    <div className={cn(glass.inset, "rounded-2xl p-2.5 backdrop-blur-md")}>
+                    <div className={cn(glass.inset, "rounded-2xl p-2.5")}>
                       <div className="mb-2 flex items-center justify-between gap-2">
                         <span className="text-xs font-bold text-slate-800">选购数量与交付格式</span>
                         <button
@@ -2461,7 +2461,7 @@ export default function ApiOtpWorkspaceClient() {
                     </div>
 
                     {/* 卡片 2：暖瓷玻璃发货格式预览（清晰语法高亮，与全站通透暖瓷风格统一） */}
-                    <div className="overflow-hidden rounded-2xl border border-[#ebd8c7]/90 bg-white/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_2px_10px_-6px_rgba(145,92,48,0.14)] backdrop-blur-md">
+                    <div className="overflow-hidden rounded-2xl border border-[#ebd8c7]/90 bg-white/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_2px_10px_-6px_rgba(145,92,48,0.14)]">
                       <div className="flex items-center justify-between gap-2 border-b border-[#f0dfd0]/85 bg-gradient-to-r from-[#fff6ec] via-[#fff9f2] to-[#fffaf5] px-3 py-1.5 text-[11px]">
                         <span className="inline-flex items-center gap-1.5 font-bold text-slate-800">
                           <span className="h-1.5 w-1.5 rounded-full bg-[#ea580c]" aria-hidden="true" />
@@ -2497,7 +2497,7 @@ export default function ApiOtpWorkspaceClient() {
                     </div>
 
                     {/* 卡片 3：支付方式与必填接收邮箱（磨砂内嵌卡） */}
-                    <div className={cn(glass.inset, "space-y-2 rounded-2xl p-2.5 backdrop-blur-md")}>
+                    <div className={cn(glass.inset, "space-y-2 rounded-2xl p-2.5")}>
                       <div className="space-y-1.5">
                         <div className="text-xs font-bold text-slate-800">支付方式</div>
                         <PaymentMethodSelect
@@ -2545,7 +2545,7 @@ export default function ApiOtpWorkspaceClient() {
                             }}
                             placeholder="必填：接收发货邮件与查单凭证的邮箱"
                             className={cn(
-                              "h-9 w-full rounded-xl border bg-white/65 pl-8 pr-3 text-xs leading-normal text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] outline-none backdrop-blur-sm transition focus:bg-white/95 focus:ring-2",
+                              "h-9 w-full rounded-xl border bg-white/65 pl-8 pr-3 text-xs leading-normal text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] outline-none transition focus:bg-white/95 focus:ring-2",
                               emailError
                                 ? "border-red-400 ring-2 ring-red-200 focus:border-red-500 focus:ring-red-200"
                                 : "border-[#ebd8c7]/90 focus:border-primary focus:ring-primary/15"
@@ -2581,7 +2581,7 @@ export default function ApiOtpWorkspaceClient() {
                         onClick={() => setCartOpen(true)}
                         className={cn(
                           glass.button,
-                          "relative h-10 min-w-0 overflow-visible rounded-xl px-2 text-xs font-bold text-[#9a4b1f] backdrop-blur-sm hover:border-primary hover:bg-white/95 hover:text-primary"
+                          "relative h-10 min-w-0 overflow-visible rounded-xl px-2 text-xs font-bold text-[#9a4b1f] hover:border-primary hover:bg-white/95 hover:text-primary"
                         )}
                       >
                         <ShoppingCart className="mr-1 h-3.5 w-3.5 shrink-0 text-primary" />
@@ -2628,7 +2628,7 @@ export default function ApiOtpWorkspaceClient() {
       ) : (
         <div className="flex min-h-0 flex-1 flex-col gap-3">
           {/* 工作台筛选与订单搜索工具条（磨砂玻璃条） */}
-          <div className={cn(glass.surface, "flex shrink-0 flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 backdrop-blur-md")}>
+          <div className={cn(glass.surface, "flex shrink-0 flex-wrap items-center justify-between gap-2.5 px-4 py-2.5")}>
             <div className="flex flex-wrap gap-1.5">
               {(
                 [
@@ -2645,7 +2645,7 @@ export default function ApiOtpWorkspaceClient() {
                     "rounded-full border px-3 py-1 text-xs font-semibold transition",
                     orderStatusFilter === id
                       ? "border-primary bg-gradient-to-r from-[#df7334] to-[#ea580c] text-white shadow-2xs"
-                      : "border-[#ebd8c7]/80 bg-white/55 text-slate-600 backdrop-blur-xs hover:border-orange-300 hover:bg-white/85"
+                      : "border-[#ebd8c7]/80 bg-white/55 text-slate-600 hover:border-orange-300 hover:bg-white/85"
                   )}
                 >
                   {label}
@@ -2658,7 +2658,7 @@ export default function ApiOtpWorkspaceClient() {
                 value={orderSearch}
                 onChange={(e) => setOrderSearch(e.target.value)}
                 placeholder="输入订单号、客户邮箱或 Gmail 搜索..."
-                className="h-9 w-full rounded-xl border border-[#ebd8c7]/85 bg-white/60 pl-8 pr-3 text-xs leading-normal shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] outline-none backdrop-blur-sm transition focus:border-primary focus:bg-white/90"
+                className="h-9 w-full rounded-xl border border-[#ebd8c7]/85 bg-white/60 pl-8 pr-3 text-xs leading-normal shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] outline-none transition focus:border-primary focus:bg-white/90"
               />
             </div>
           </div>
@@ -2774,7 +2774,7 @@ export default function ApiOtpWorkspaceClient() {
                       onClick={() => setSelectedOrderNo(order.orderNo)}
                       className={cn(
                         glass.inset,
-                        "flex flex-col gap-2 rounded-2xl p-3.5 text-left backdrop-blur-md transition-all",
+                        "flex flex-col gap-2 rounded-2xl p-3.5 text-left transition-all",
                         isActive
                           ? "border-[#df7334]/85 bg-gradient-to-r from-[#fff3e6]/90 via-white/85 to-[#fff7ee]/80 ring-1 ring-[#df7334]/25"
                           : "hover:border-orange-300/80 hover:bg-white/80"
@@ -2820,7 +2820,7 @@ export default function ApiOtpWorkspaceClient() {
                 <section
                   className={cn(
                     glass.surface,
-                    "flex min-h-0 flex-col gap-3 p-4 sm:p-5 backdrop-blur-md lg:h-full"
+                    "flex min-h-0 flex-col gap-3 p-4 sm:p-5 lg:h-full"
                   )}
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#ebd8c7]/70 pb-3">
@@ -2926,11 +2926,11 @@ export default function ApiOtpWorkspaceClient() {
                     {...orderTableFade.scrollFadeProps}
                     className={cn(
                       glass.table,
-                      "sidebar-scroll detail-scroll-fade min-h-0 flex-1 overflow-y-auto rounded-2xl backdrop-blur-sm"
+                      "sidebar-scroll detail-scroll-fade min-h-0 flex-1 overflow-y-auto rounded-2xl"
                     )}
                   >
                     <table className="w-full table-fixed text-left text-xs">
-                      <thead className="sticky top-0 z-10 border-b border-[#eee1d4] bg-[#faf5ef]/90 text-[11px] font-bold text-[#8b7868] backdrop-blur-md">
+                      <thead className="sticky top-0 z-10 border-b border-[#eee1d4] bg-[#faf5ef]/90 text-[11px] font-bold text-[#8b7868]">
                         <tr>
                           <th className="w-9 px-2.5 py-2.5 text-center">#</th>
                           <th className="w-[30%] px-2.5 py-2.5">原生 Gmail（点击复制）</th>
@@ -3042,7 +3042,7 @@ export default function ApiOtpWorkspaceClient() {
                                       data-testid="api-otp-mail-summary"
                                       className={cn(
                                         glass.inset,
-                                        "rounded-xl px-3 py-2.5 text-[11.5px] leading-relaxed text-slate-600 backdrop-blur-sm"
+                                        "rounded-xl px-3 py-2.5 text-[11.5px] leading-relaxed text-slate-600"
                                       )}
                                     >
                                       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -3163,7 +3163,7 @@ export default function ApiOtpWorkspaceClient() {
                 <div
                   key={line.code}
                   data-testid={`api-otp-cart-row-${line.code}`}
-                  className={cn(glass.inset, "flex h-[54px] items-center gap-3 rounded-xl px-3 backdrop-blur-sm")}
+                  className={cn(glass.inset, "flex h-[54px] items-center gap-3 rounded-xl px-3")}
                 >
                   <TempPhoneAppLogo
                     code={line.service.code}
@@ -3231,7 +3231,7 @@ export default function ApiOtpWorkspaceClient() {
             )}
           </div>
 
-          <div className={cn(glass.footer, "flex shrink-0 items-center justify-between gap-3 border-t px-5 py-3.5 backdrop-blur-md")}>
+          <div className={cn(glass.footer, "flex shrink-0 items-center justify-between gap-3 border-t px-5 py-3.5")}>
             <div className="font-mono text-xl font-black text-[#c85e22]">
               {`¥${cartTotalNum.toFixed(2)}`}
             </div>

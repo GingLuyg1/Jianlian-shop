@@ -34,45 +34,16 @@
   top: 0;
   left: 0;
   transform: translate3d(0, 0, 0);
-  will-change: transform;
   transition: transform 1400ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* 极细腻的呼吸漂浮层，仅做纯 GPU translate3d 位移，赋予背景建筑光影生命力 */
-.driftSlow {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  animation: ceramic-drift-a 22s ease-in-out infinite alternate;
-}
-
-.driftMedium {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  animation: ceramic-drift-b 18s ease-in-out infinite alternate;
-}
-
+/* 静态雕塑承载层：静止时不触发 60fps 无限重绘，仅随路由与首屏章节平滑过渡，显著降低低配核显 GPU 占用 */
+.driftSlow,
+.driftMedium,
 .driftGentle {
   position: relative;
   width: 100%;
   height: 100%;
-  animation: ceramic-drift-c 25s ease-in-out infinite alternate;
-}
-
-@keyframes ceramic-drift-a {
-  0% { transform: translate3d(0, 0, 0); }
-  100% { transform: translate3d(8px, -10px, 0); }
-}
-
-@keyframes ceramic-drift-b {
-  0% { transform: translate3d(0, 0, 0); }
-  100% { transform: translate3d(-10px, 8px, 0); }
-}
-
-@keyframes ceramic-drift-c {
-  0% { transform: translate3d(0, 0, 0); }
-  100% { transform: translate3d(6px, 9px, 0); }
 }
 
 /* 五件大小错落的立体陶瓷雕塑尺寸 */

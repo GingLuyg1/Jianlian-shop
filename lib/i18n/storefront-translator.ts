@@ -1079,21 +1079,47 @@ function disconnectObservers() {
     titleObserver = null;
   }
   if (rafHandle && typeof window !== "undefined") {
-    window.cancelAnimationFrame(rafHandle);
+    window.clearTimeout(rafHandle);
     rafHandle = 0;
   }
+  pendingDirtyRoots.clear();
+  pendingFullBodyScan = false;
 }
 
-function scheduleDomReapply() {
+const pendingDirtyRoots = new Set<Element>();
+let pendingFullBodyScan = false;
+
+function scheduleDomReapply(dirtyRoot?: Element | null) {
   if (isApplyingDom || activeLocale === "zh-CN" || isAdminPath()) return;
   ensureTutorialDictionariesIfNeeded();
+  if (dirtyRoot && dirtyRoot !== document.body && document.body.contains(dirtyRoot)) {
+    pendingDirtyRoots.add(dirtyRoot);
+  } else {
+    pendingFullBodyScan = true;
+  }
   if (rafHandle) return;
-  rafHandle = window.requestAnimationFrame(() => {
+  rafHandle = window.setTimeout(() => {
     rafHandle = 0;
-    if (activeLocale === "zh-CN" || isAdminPath()) return;
+    if (activeLocale === "zh-CN" || isAdminPath()) {
+      pendingDirtyRoots.clear();
+      pendingFullBodyScan = false;
+      return;
+    }
     ensureTutorialDictionariesIfNeeded();
-    applyLocaleToRoot(document.body, activeLocale);
-  });
+    if (pendingFullBodyScan || pendingDirtyRoots.size > 18) {
+      pendingDirtyRoots.clear();
+      pendingFullBodyScan = false;
+      applyLocaleToRoot(document.body, activeLocale);
+      return;
+    }
+    const roots = Array.from(pendingDirtyRoots);
+    pendingDirtyRoots.clear();
+    for (const root of roots) {
+      if (root.isConnected) {
+        applyLocaleToRoot(root, activeLocale);
+      }
+    }
+  }, 32);
 }
 
 export function getSavedStorefrontLocale(): StorefrontLocale {
@@ -1145,9 +1171,24 @@ export function applyStorefrontLocale(locale: StorefrontLocale) {
   applyLocaleToRoot(document.body, locale);
 
   if (locale !== "zh-CN") {
-    observer = new MutationObserver(() => {
+    observer = new MutationObserver((mutations) => {
       if (isApplyingDom) return;
-      scheduleDomReapply();
+      for (const m of mutations) {
+        if (m.type === "childList" && m.addedNodes.length > 0) {
+          for (let i = 0; i < m.addedNodes.length; i += 1) {
+            const added = m.addedNodes[i];
+            if (added instanceof Element) {
+              scheduleDomReapply(added);
+            } else if (m.target instanceof Element) {
+              scheduleDomReapply(m.target);
+            }
+          }
+        } else if (m.target instanceof Element) {
+          scheduleDomReapply(m.target);
+        } else if (m.target.parentElement) {
+          scheduleDomReapply(m.target.parentElement);
+        }
+      }
     });
     observer.observe(document.body, {
       childList: true,

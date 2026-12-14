@@ -289,7 +289,7 @@ function RatePill({ rate }: { rate: number | null }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-bold tabular-nums backdrop-blur-xs",
+        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-bold tabular-nums",
         high
           ? "bg-emerald-50/85 text-emerald-700 ring-1 ring-emerald-200/80"
           : mid
@@ -855,7 +855,7 @@ export default function TempPhoneWorkspaceClient() {
         key={act.id}
         className={cn(
           glass.inset,
-          "rounded-2xl backdrop-blur-md transition-all",
+          "rounded-2xl transition-all",
           meta.cardBorder,
           compact ? "space-y-2.5 p-3.5" : "space-y-3 p-4"
         )}
@@ -892,7 +892,7 @@ export default function TempPhoneWorkspaceClient() {
         </div>
 
         {/* 手机号大卡片（通透磨砂内嵌） */}
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-[#ebd8c7]/80 bg-white/65 px-3 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-sm">
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-[#ebd8c7]/80 bg-white/65 px-3 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]">
           <button
             type="button"
             onClick={() => void copyText(act.phone, `已复制号码 ${act.phone}`)}
@@ -940,7 +940,7 @@ export default function TempPhoneWorkspaceClient() {
 
         {/* 验证码展示区 */}
         {act.latest_code || (act.sms_messages && act.sms_messages.length > 0) ? (
-          <div className="space-y-1.5 rounded-xl border border-emerald-200/85 bg-emerald-50/65 p-2.5 backdrop-blur-xs">
+          <div className="space-y-1.5 rounded-xl border border-emerald-200/85 bg-emerald-50/65 p-2.5">
             {act.latest_code ? (
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold text-emerald-800">实时短信验证码</span>
@@ -1036,7 +1036,7 @@ export default function TempPhoneWorkspaceClient() {
         {/* 移动端紧凑暖瓷玻璃顶卡 */}
         <section
           data-testid="global-sms-unified-header"
-          className={cn(glass.surface, "shrink-0 overflow-hidden rounded-[24px] backdrop-blur-md")}
+          className={cn(glass.surface, "shrink-0 overflow-hidden rounded-[24px]")}
         >
           <div className={cn(glass.hero, "space-y-3 px-3.5 py-3")}>
             <div className="flex items-center justify-between gap-2">
@@ -1062,7 +1062,7 @@ export default function TempPhoneWorkspaceClient() {
             {/* 全宽等分双 Tab 切换器 */}
             <div
               ref={dualTabRef}
-              className="relative flex w-full items-center rounded-2xl border border-[#ebd8c7]/85 bg-white/50 p-1 shadow-[inset_0_1px_2px_rgba(115,76,43,0.08)] backdrop-blur-md"
+              className="relative flex w-full items-center rounded-2xl border border-[#ebd8c7]/85 bg-white/50 p-1 shadow-[inset_0_1px_2px_rgba(115,76,43,0.08)]"
             >
               {dualTabIndicator.visible ? (
                 <span
@@ -1122,7 +1122,7 @@ export default function TempPhoneWorkspaceClient() {
         {activeTab === "buy" ? (
           <div data-testid="temp-phone-mobile-buy" className="space-y-3">
             {/* Step 1：紧凑当前应用条 + 热门应用横滑快选 + 一键展开全部应用抽屉 */}
-            <div className={cn(glass.surface, "space-y-2.5 rounded-[22px] p-3 backdrop-blur-md")}>
+            <div className={cn(glass.surface, "space-y-2.5 rounded-[22px] p-3")}>
               <div className="flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2.5">
                   <TempPhoneAppLogo code={currentProductObj.code} name={currentProductObj.name} size="lg" />
@@ -1175,7 +1175,7 @@ export default function TempPhoneWorkspaceClient() {
             </div>
 
             {/* Step 2：全屏自然流式国家与运营商通道选择（彻底去除嵌套滚动框） */}
-            <div className={cn(glass.surface, "space-y-2.5 rounded-[22px] p-3 backdrop-blur-md")}>
+            <div className={cn(glass.surface, "space-y-2.5 rounded-[22px] p-3")}>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-black text-[#17120E]">第 2 步 · 选择国家与运营商通道</span>
                 <div className="inline-flex items-center gap-1.5">
@@ -1720,7 +1720,7 @@ export default function TempPhoneWorkspaceClient() {
         data-testid="global-sms-unified-header"
         className={cn(
           glass.surface,
-          "shrink-0 overflow-hidden backdrop-blur-md"
+          "shrink-0 overflow-hidden"
         )}
       >
         <div
@@ -1735,15 +1735,15 @@ export default function TempPhoneWorkspaceClient() {
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200/85 bg-emerald-50/80 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 backdrop-blur-xs">
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200/85 bg-emerald-50/80 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
                   <ShieldCheck className="h-3 w-3" />
                   未收码自动全额退余额
                 </span>
-                <span className="inline-flex items-center gap-1 rounded-full border border-sky-200/85 bg-sky-50/80 px-2.5 py-0.5 text-[11px] font-bold text-sky-700 backdrop-blur-xs">
+                <span className="inline-flex items-center gap-1 rounded-full border border-sky-200/85 bg-sky-50/80 px-2.5 py-0.5 text-[11px] font-bold text-sky-700">
                   <Globe2 className="h-3 w-3" />
                   覆盖 150+ 国家/地区 · 秒级出号
                 </span>
-                <span className="inline-flex items-center gap-1 rounded-full border border-[#ebd8c7]/90 bg-white/65 px-2.5 py-0.5 text-[11px] font-bold text-[#c2410c] backdrop-blur-xs">
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#ebd8c7]/90 bg-white/65 px-2.5 py-0.5 text-[11px] font-bold text-[#c2410c]">
                   每 4 秒自动收码
                 </span>
               </div>
@@ -1763,7 +1763,7 @@ export default function TempPhoneWorkspaceClient() {
           {/* 统一磨砂滑动双 Tab 切换器 */}
           <div
             ref={dualTabRef}
-            className="relative inline-flex shrink-0 items-center rounded-2xl border border-[#ebd8c7]/85 bg-white/45 p-1 shadow-[inset_0_1px_2px_rgba(115,76,43,0.08)] backdrop-blur-md"
+            className="relative inline-flex shrink-0 items-center rounded-2xl border border-[#ebd8c7]/85 bg-white/45 p-1 shadow-[inset_0_1px_2px_rgba(115,76,43,0.08)]"
           >
             {dualTabIndicator.visible ? (
               <span
@@ -1826,7 +1826,7 @@ export default function TempPhoneWorkspaceClient() {
       </section>
 
       {!channelReady ? (
-        <div className="shrink-0 rounded-2xl border border-amber-200/85 bg-amber-50/80 px-4 py-2 text-xs font-medium text-amber-900 backdrop-blur-md">
+        <div className="shrink-0 rounded-2xl border border-amber-200/85 bg-amber-50/80 px-4 py-2 text-xs font-medium text-amber-900">
           全球接码通道正在等待生产凭证启用，当前可先实时预览全球国家/运营商库存与价格。
         </div>
       ) : null}
@@ -1838,7 +1838,7 @@ export default function TempPhoneWorkspaceClient() {
           <section
             className={cn(
               glass.surface,
-              "flex min-h-[280px] flex-col gap-3 p-4 backdrop-blur-md md:h-full md:min-h-0"
+              "flex min-h-[280px] flex-col gap-3 p-4 md:h-full md:min-h-0"
             )}
           >
             <div className="flex items-center justify-between px-1">
@@ -1859,7 +1859,7 @@ export default function TempPhoneWorkspaceClient() {
                   }
                 }}
                 placeholder="搜应用 / 别名 (tg/小红书/gpt)"
-                className="h-10 w-full rounded-xl border border-[#ebd8c7]/85 bg-white/60 pl-9 pr-8 text-[13px] leading-normal text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] outline-none backdrop-blur-sm transition placeholder:text-slate-400 focus:border-primary focus:bg-white/90 focus:ring-2 focus:ring-primary/15"
+                className="h-10 w-full rounded-xl border border-[#ebd8c7]/85 bg-white/60 pl-9 pr-8 text-[13px] leading-normal text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] outline-none transition placeholder:text-slate-400 focus:border-primary focus:bg-white/90 focus:ring-2 focus:ring-primary/15"
               />
               {appSearch ? (
                 <button
@@ -1877,7 +1877,7 @@ export default function TempPhoneWorkspaceClient() {
               <button
                 type="button"
                 onClick={() => setSelectedProduct(customQueryCandidate)}
-                className="flex items-center justify-between rounded-xl border border-dashed border-orange-300/90 bg-orange-50/70 px-3 py-2.5 text-left text-xs font-bold text-[#c2410c] backdrop-blur-xs transition hover:bg-orange-100/75"
+                className="flex items-center justify-between rounded-xl border border-dashed border-orange-300/90 bg-orange-50/70 px-3 py-2.5 text-left text-xs font-bold text-[#c2410c] transition hover:bg-orange-100/75"
               >
                 <span className="truncate">查任意应用：{customQueryCandidate}</span>
                 <ArrowRight className="h-4 w-4 shrink-0" />
@@ -1941,7 +1941,7 @@ export default function TempPhoneWorkspaceClient() {
           <section
             className={cn(
               glass.surface,
-              "flex min-h-[380px] flex-col gap-2.5 p-3.5 sm:p-4 backdrop-blur-md md:h-full md:min-h-0"
+              "flex min-h-[380px] flex-col gap-2.5 p-3.5 sm:p-4 md:h-full md:min-h-0"
             )}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1956,7 +1956,7 @@ export default function TempPhoneWorkspaceClient() {
               <div className="flex items-center gap-1.5">
                 <div
                   ref={sortSlider.containerRef}
-                  className="relative inline-flex items-center gap-0.5 rounded-full border border-[#ebd8c7]/80 bg-white/60 p-0.5 text-[11px] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] backdrop-blur-sm"
+                  className="relative inline-flex items-center gap-0.5 rounded-full border border-[#ebd8c7]/80 bg-white/60 p-0.5 text-[11px] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]"
                 >
                   <span
                     aria-hidden="true"
@@ -2003,7 +2003,7 @@ export default function TempPhoneWorkspaceClient() {
                   title="刷新实时报价"
                   className={cn(
                     glass.button,
-                    "flex h-8 w-8 items-center justify-center rounded-xl border text-slate-600 backdrop-blur-sm transition hover:border-orange-300 hover:text-primary disabled:opacity-50"
+                    "flex h-8 w-8 items-center justify-center rounded-xl border text-slate-600 transition hover:border-orange-300 hover:text-primary disabled:opacity-50"
                   )}
                 >
                   <RefreshCw className={cn("h-3.5 w-3.5", catalogLoading && "animate-spin")} />
@@ -2018,7 +2018,7 @@ export default function TempPhoneWorkspaceClient() {
                   value={countrySearch}
                   onChange={(e) => setCountrySearch(e.target.value)}
                   placeholder="搜索国家、区号 (+44 / +1) 或运营商…"
-                  className="h-9 w-full rounded-xl border border-[#ebd8c7]/85 bg-white/60 pl-8 pr-7 text-xs leading-normal text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] outline-none backdrop-blur-sm transition placeholder:text-slate-400 focus:border-primary focus:bg-white/90 focus:ring-2 focus:ring-primary/15"
+                  className="h-9 w-full rounded-xl border border-[#ebd8c7]/85 bg-white/60 pl-8 pr-7 text-xs leading-normal text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] outline-none transition placeholder:text-slate-400 focus:border-primary focus:bg-white/90 focus:ring-2 focus:ring-primary/15"
                 />
                 {countrySearch ? (
                   <button
@@ -2032,7 +2032,7 @@ export default function TempPhoneWorkspaceClient() {
                 ) : null}
               </div>
 
-              <div className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-emerald-200/85 bg-emerald-50/75 px-2.5 py-2 text-[11px] font-bold text-emerald-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] backdrop-blur-sm">
+              <div className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-emerald-200/85 bg-emerald-50/75 px-2.5 py-2 text-[11px] font-bold text-emerald-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.75)]">
                 <span className="relative flex h-2 w-2">
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
                   <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
@@ -2057,7 +2057,7 @@ export default function TempPhoneWorkspaceClient() {
                 <div className="relative min-h-full">
                   {skeletonLeaving ? <OfferListSkeleton count={8} leaving /> : null}
                   {catalogError ? (
-                    <div className="catalog-enter-item relative z-10 rounded-2xl border border-rose-200/85 bg-rose-50/85 p-4 text-center text-xs text-rose-700 backdrop-blur-sm">
+                    <div className="catalog-enter-item relative z-10 rounded-2xl border border-rose-200/85 bg-rose-50/85 p-4 text-center text-xs text-rose-700">
                       {catalogError}
                     </div>
                   ) : filteredOffers.length === 0 ? (
@@ -2156,7 +2156,7 @@ export default function TempPhoneWorkspaceClient() {
           <section
             className={cn(
               glass.surface,
-              "flex flex-col justify-between gap-3 p-4 backdrop-blur-md md:h-full md:min-h-0"
+              "flex flex-col justify-between gap-3 p-4 md:h-full md:min-h-0"
             )}
           >
             <div className="space-y-2.5">
@@ -2166,7 +2166,7 @@ export default function TempPhoneWorkspaceClient() {
               ) : selectedOffer ? (
                 <div
                   key={`${offerBatchKey}:${selectedOffer.country}:${selectedOffer.operator}:${selectedOffer.product}`}
-                  className={cn(glass.inset, "catalog-enter-item rounded-2xl p-3.5 backdrop-blur-md")}
+                  className={cn(glass.inset, "catalog-enter-item rounded-2xl p-3.5")}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2.5">
@@ -2207,7 +2207,7 @@ export default function TempPhoneWorkspaceClient() {
               )}
 
               {/* 通透磨砂接码保障条 */}
-              <div className={cn(glass.inset, "rounded-2xl px-3 py-2.5 text-xs backdrop-blur-md")}>
+              <div className={cn(glass.inset, "rounded-2xl px-3 py-2.5 text-xs")}>
                 <div className="flex items-center justify-between text-[11px] font-bold text-[#9a4b1f]">
                   <span>实时接码流程</span>
                   <span className="rounded-full bg-emerald-50/90 px-2 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200/80">
@@ -2231,7 +2231,7 @@ export default function TempPhoneWorkspaceClient() {
               </div>
 
               {/* 支付方式与必填邮箱（磨砂内嵌卡） */}
-              <div className={cn(glass.inset, "space-y-2.5 rounded-2xl p-3 backdrop-blur-md")}>
+              <div className={cn(glass.inset, "space-y-2.5 rounded-2xl p-3")}>
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-bold text-slate-800">支付方式</label>
@@ -2272,7 +2272,7 @@ export default function TempPhoneWorkspaceClient() {
                     }}
                     placeholder="用于查单与自动退款通知"
                     className={cn(
-                      "h-10 w-full rounded-xl border bg-white/65 px-3 text-xs leading-normal text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] outline-none backdrop-blur-sm transition placeholder:text-slate-400 focus:bg-white/95",
+                      "h-10 w-full rounded-xl border bg-white/65 px-3 text-xs leading-normal text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] outline-none transition placeholder:text-slate-400 focus:bg-white/95",
                       emailError
                         ? "border-rose-400 ring-2 ring-rose-200"
                         : "border-[#ebd8c7]/90 focus:border-primary focus:ring-2 focus:ring-primary/20"
@@ -2310,7 +2310,7 @@ export default function TempPhoneWorkspaceClient() {
                 onClick={() => setDrawerOpen(true)}
                 className={cn(
                   glass.button,
-                  "relative inline-flex h-11 items-center justify-center gap-1 rounded-xl border px-2.5 text-xs font-bold text-[#9a4b1f] backdrop-blur-sm transition hover:border-primary hover:bg-white/95 hover:text-primary"
+                  "relative inline-flex h-11 items-center justify-center gap-1 rounded-xl border px-2.5 text-xs font-bold text-[#9a4b1f] transition hover:border-primary hover:bg-white/95 hover:text-primary"
                 )}
               >
                 <Inbox className="h-4 w-4 text-primary" />
@@ -2333,7 +2333,7 @@ export default function TempPhoneWorkspaceClient() {
         /* 宽屏磨砂玻璃接码箱工作台 */
         <section
           data-testid="global-sms-workbench-panel"
-          className={cn(glass.surface, "flex min-h-0 flex-1 flex-col gap-3 p-4 sm:p-5 backdrop-blur-md")}
+          className={cn(glass.surface, "flex min-h-0 flex-1 flex-col gap-3 p-4 sm:p-5")}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -2353,7 +2353,7 @@ export default function TempPhoneWorkspaceClient() {
                     "rounded-full border px-3 py-1 text-xs font-bold transition",
                     inboxFilter === f.id
                       ? "border-primary bg-gradient-to-r from-[#df7334] to-[#ea580c] text-white shadow-2xs"
-                      : "border-[#ebd8c7]/80 bg-white/55 text-slate-600 backdrop-blur-xs hover:border-orange-300 hover:bg-white/85"
+                      : "border-[#ebd8c7]/80 bg-white/55 text-slate-600 hover:border-orange-300 hover:bg-white/85"
                   )}
                 >
                   {f.label}
@@ -2368,7 +2368,7 @@ export default function TempPhoneWorkspaceClient() {
                 disabled={activationsLoading}
                 className={cn(
                   glass.button,
-                  "inline-flex h-8 items-center gap-1 rounded-xl border px-3 text-xs font-bold text-slate-700 backdrop-blur-sm transition hover:border-primary hover:text-primary"
+                  "inline-flex h-8 items-center gap-1 rounded-xl border px-3 text-xs font-bold text-slate-700 transition hover:border-primary hover:text-primary"
                 )}
               >
                 <RefreshCw className={cn("h-3.5 w-3.5", activationsLoading && "animate-spin")} />
@@ -2388,7 +2388,7 @@ export default function TempPhoneWorkspaceClient() {
           {incomingOrderNo && incomingOrderWaiting ? (
             <div
               data-testid="global-sms-auto-import-banner"
-              className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200/85 bg-emerald-50/80 px-4 py-2.5 text-xs text-emerald-900 backdrop-blur-sm"
+              className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200/85 bg-emerald-50/80 px-4 py-2.5 text-xs text-emerald-900"
             >
               <div className="flex items-center gap-2 font-semibold">
                 <Loader2 className="h-4 w-4 shrink-0 animate-spin text-emerald-600" />
@@ -2411,7 +2411,7 @@ export default function TempPhoneWorkspaceClient() {
             className="detail-scroll-fade sidebar-scroll grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto pr-1 lg:grid-cols-2"
           >
             {!isLoggedIn ? (
-              <div className={cn(glass.inset, "col-span-full flex flex-col items-center justify-center gap-3 rounded-2xl py-16 text-center backdrop-blur-md")}>
+              <div className={cn(glass.inset, "col-span-full flex flex-col items-center justify-center gap-3 rounded-2xl py-16 text-center")}>
                 <div className={cn(glass.icon, "h-12 w-12")}>
                   <Inbox className="h-6 w-6" />
                 </div>
@@ -2426,7 +2426,7 @@ export default function TempPhoneWorkspaceClient() {
                 </Link>
               </div>
             ) : filteredActivations.length === 0 ? (
-              <div className={cn(glass.inset, "col-span-full flex flex-col items-center justify-center gap-2 rounded-2xl py-16 text-center text-xs text-slate-600 backdrop-blur-md")}>
+              <div className={cn(glass.inset, "col-span-full flex flex-col items-center justify-center gap-2 rounded-2xl py-16 text-center text-xs text-slate-600")}>
                 <div className={cn(glass.icon, "h-11 w-11")}>
                   <Inbox className="h-5 w-5" />
                 </div>
@@ -2504,7 +2504,7 @@ export default function TempPhoneWorkspaceClient() {
               className="detail-scroll-fade sidebar-scroll flex-1 space-y-2.5 overflow-y-auto p-4"
             >
               {!isLoggedIn ? (
-                <div className={cn(glass.inset, "flex flex-col items-center justify-center gap-3 rounded-2xl py-16 text-center backdrop-blur-md")}>
+                <div className={cn(glass.inset, "flex flex-col items-center justify-center gap-3 rounded-2xl py-16 text-center")}>
                   <div className={cn(glass.icon, "h-11 w-11")}>
                     <Inbox className="h-5 w-5" />
                   </div>
@@ -2517,7 +2517,7 @@ export default function TempPhoneWorkspaceClient() {
                   </Link>
                 </div>
               ) : activations.length === 0 ? (
-                <div className={cn(glass.inset, "flex flex-col items-center justify-center gap-2 rounded-2xl py-16 text-center text-xs text-slate-600 backdrop-blur-md")}>
+                <div className={cn(glass.inset, "flex flex-col items-center justify-center gap-2 rounded-2xl py-16 text-center text-xs text-slate-600")}>
                   <div className={cn(glass.icon, "h-11 w-11")}>
                     <Inbox className="h-5 w-5" />
                   </div>

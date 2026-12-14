@@ -579,7 +579,7 @@ export default function PublicSidebar({
         )}
       >
         <div className={cn(styles.brandCard, "relative")}>
-          <JianlianBrandLockup iconSize={24} fontSize={17} animated={true} className="!gap-2 !px-1.5 !py-0" />
+          <JianlianBrandLockup iconSize={24} fontSize={17} animated={false} className="!gap-2 !px-1.5 !py-0" />
         </div>
 
         <div className={styles.navCard}>

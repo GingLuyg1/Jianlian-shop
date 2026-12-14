@@ -242,6 +242,7 @@ export default function PublicTopInfoBar({
       if (pendingTarget) {
         const target = pendingTarget;
         pendingTarget = null;
+        if (target.scrollHeight <= target.clientHeight + 40) return;
         const currentY = target.scrollTop;
         const prevY = scrollTargetPositionsRef.current.get(target) ?? 0;
         if (Math.abs(currentY - prevY) >= 5 || currentY <= 24) {
@@ -261,7 +262,6 @@ export default function PublicTopInfoBar({
       if (!target || target === document || target === window) return;
       if (!(target instanceof HTMLElement)) return;
       if (target.closest('[data-testid="public-desktop-sidebar"]') || target.closest('[role="dialog"]')) return;
-      if (target.scrollHeight <= target.clientHeight + 40) return;
 
       pendingTarget = target;
       if (!rafId) rafId = window.requestAnimationFrame(flushFrame);
@@ -287,10 +287,18 @@ export default function PublicTopInfoBar({
     };
   }, [isMobile]);
 
+  const pointerRafRef = useRef(0);
   const handleLiquidPointerMove = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    event.currentTarget.style.setProperty("--mx", `${event.clientX - rect.left}px`);
-    event.currentTarget.style.setProperty("--my", `${event.clientY - rect.top}px`);
+    const target = event.currentTarget;
+    const clientX = event.clientX;
+    const clientY = event.clientY;
+    if (pointerRafRef.current) return;
+    pointerRafRef.current = window.requestAnimationFrame(() => {
+      pointerRafRef.current = 0;
+      const rect = target.getBoundingClientRect();
+      target.style.setProperty("--mx", `${clientX - rect.left}px`);
+      target.style.setProperty("--my", `${clientY - rect.top}px`);
+    });
   }, []);
 
   if (isMobile && hideMobileAnnouncement) {

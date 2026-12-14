@@ -70,7 +70,7 @@ export function useDynamicScrollFade<T extends HTMLElement = HTMLDivElement>(
     let mo: MutationObserver | null = null;
     if (typeof MutationObserver !== "undefined") {
       mo = new MutationObserver(scheduleMeasure);
-      mo.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style", "aria-expanded", "aria-hidden"] });
+      mo.observe(el, { childList: true });
     }
 
     return () => {
