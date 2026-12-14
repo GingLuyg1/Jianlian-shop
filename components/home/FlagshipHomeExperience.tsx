@@ -98,66 +98,6 @@ interface LivingMarqueeProduct {
   href: string;
 }
 
-/** 首屏右侧精密交互控制台：4 款核心爆款实景切换 */
-const HERO_CONSOLE_SPOTLIGHTS = [
-  {
-    id: "apple-id",
-    tabLabel: "Apple ID",
-    name: "美区 / 多地区 Apple ID",
-    badge: "现货秒发",
-    price: "¥7.80",
-    sub: "无密保可改密 · 独立专属新号，覆盖美 / 日 / 港 / 台多区服",
-    delivery: "自动发卡",
-    eta: "< 5 秒",
-    icon: "/assets/apple-id-icon.jpg",
-    href: "/products/digital-accounts?category=apple-id",
-    recentOrder: "美区 Apple ID · 已自动交付",
-    recentTime: "2.4s",
-  },
-  {
-    id: "ai-member",
-    tabLabel: "AI 会员",
-    name: "ChatGPT Plus / Gemini Pro",
-    badge: "热门订阅",
-    price: "多档期",
-    sub: "独享成品号与官方直充可选，配套图文指引 2 分钟顺畅开启",
-    delivery: "独享直开",
-    eta: "全天候",
-    icon: "/assets/ai-chatgpt-icon.jpg",
-    href: "/products/ai-membership",
-    recentOrder: "ChatGPT Plus · 已完成开通",
-    recentTime: "3.1s",
-  },
-  {
-    id: "giffgaff",
-    tabLabel: "国际 SIM",
-    name: "Giffgaff 英国原生实体",
-    badge: "赠 £5 话费",
-    price: "¥68.00",
-    sub: "英国原生号段，中国大陆漫游免费收短信，长期低成本稳定保号",
-    delivery: "顺丰包邮",
-    eta: "当日发出",
-    icon: "/assets/giffgaff-icon.svg",
-    href: "/products/sim-cards?country=uk",
-    recentOrder: "Giffgaff 英国 · 已录入运单",
-    recentTime: "包邮",
-  },
-  {
-    id: "gift-card",
-    tabLabel: "礼品卡",
-    name: "Apple / Steam 官方礼品卡",
-    badge: "官方卡密",
-    price: "多面额",
-    sub: "直接充值外区 App Store、Steam、PSN 与 Nintendo 账户余额",
-    delivery: "自动发卡",
-    eta: "< 3 秒",
-    icon: "/assets/apple-gift-card-icon.jpg",
-    href: "/products/gift-cards",
-    recentOrder: "美区 Apple 礼品卡 · 已交付",
-    recentTime: "1.9s",
-  },
-] as const;
-
 interface SyncedConveyorProduct {
   id: string;
   code: string;
@@ -2043,7 +1983,6 @@ function PartnerPromoVisual({ slot }: { slot: PartnerPromoSlot }) {
 export default function FlagshipHomeExperience({
   isMobile,
   categories,
-  hotLinks,
   mobileSecondaryItems,
   onNavigateClick,
 }: FlagshipHomeExperienceProps) {
@@ -2550,7 +2489,7 @@ export default function FlagshipHomeExperience({
   }
 
   // =========================================================================
-  // 桌面端 v22：左栏同款通透暖瓷顶栏 × 4 套重塑旗舰首屏 × 双轨丝绸光带 × 6 分类镜像 Sticky 剧场 × 生态三联 × 关联项目 × 收官品牌墙
+  // 桌面端 v22：左栏同款通透暖瓷顶栏 × E 默认 / C 保留候选双首屏 × 双轨丝绸光带 × 6 分类镜像 Sticky 剧场 × 生态三联 × 关联项目 × 收官品牌墙
   // =========================================================================
   const ecosystemProject = HOME_SHOWCASE_PROJECTS[2];
 
@@ -2629,10 +2568,7 @@ export default function FlagshipHomeExperience({
               ai: aiCount,
               gift: giftCount,
             }}
-            spotlights={HERO_CONSOLE_SPOTLIGHTS}
-            liveProducts={marqueeProducts}
             activeSmsDemo={activeSmsDemo}
-            hotLinks={hotLinks}
             onNavigateClick={onNavigateClick}
           />
         </div>

@@ -811,83 +811,6 @@
   }
 }
 
-/* 15.6 v14 电影静物大画幅摄影视窗 × 通透悬浮液态玻璃交互坞 */
-.editorialArtworkFrame {
-  position: relative;
-  overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.95),
-    0 34px 76px -34px rgba(58, 34, 16, 0.44),
-    0 8px 24px -12px rgba(72, 44, 20, 0.16);
-}
-
-.editorialArtworkImg {
-  --p: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  will-change: transform;
-  transform: scale(1.045) translate3d(0, calc(var(--p) * -14px), 0);
-  transition: transform 680ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.editorialArtworkFrame:hover .editorialArtworkImg {
-  transform: scale(1.072) translate3d(0, calc(var(--p) * -14px), 0);
-}
-
-.liquidDockSurface {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 253, 250, 0.84) 0%,
-    rgba(250, 243, 234, 0.72) 100%
-  );
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.98),
-    0 18px 40px -18px rgba(34, 21, 11, 0.38);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-}
-
-.darkGalleryFrame {
-  position: relative;
-  overflow: hidden;
-  border: 1px solid rgba(255, 232, 206, 0.16);
-  background: #120e0b;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 224, 194, 0.22),
-    0 42px 92px -34px rgba(24, 15, 9, 0.7);
-}
-
-.darkGlassItem {
-  background: linear-gradient(
-    155deg,
-    rgba(28, 22, 18, 0.68) 0%,
-    rgba(18, 14, 11, 0.82) 100%
-  );
-  border: 1px solid rgba(255, 236, 214, 0.14);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 236, 214, 0.18),
-    0 20px 44px -24px rgba(0, 0, 0, 0.72);
-  backdrop-filter: blur(20px) saturate(160%);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
-  transition:
-    transform 320ms cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 240ms ease,
-    background-color 240ms ease;
-}
-
-.darkGlassItem:hover {
-  transform: translate3d(0, -3px, 0);
-  border-color: rgba(242, 181, 138, 0.42);
-  background: linear-gradient(
-    155deg,
-    rgba(38, 29, 23, 0.82) 0%,
-    rgba(22, 17, 13, 0.9) 100%
-  );
-}
-
 /* 15.7 v15 极净白瓷交互选品台 × Apple/Stripe 级 Sticky 滚轮叙事剧场（零廉价黑金） */
 .ivoryStageShell {
   position: relative;
@@ -958,74 +881,7 @@
   opacity: 1;
 }
 
-/* 15.8 v16 首屏右侧无外框 3D 悬浮爆款实体卡扇（Apple Wallet × Revolut 级轻盈空气感） */
-.heroFloatCard {
-  position: relative;
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.96) 0%, rgba(253, 249, 244, 0.9) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.96);
-  box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 1),
-    0 2px 6px -2px rgba(72, 44, 20, 0.06),
-    0 24px 54px -26px rgba(72, 44, 20, 0.24);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  will-change: transform;
-  transition:
-    transform 420ms cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 380ms cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 260ms ease;
-}
-
-.heroFloatCard:hover {
-  border-color: rgba(217, 99, 37, 0.34);
-  box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 1),
-    0 34px 70px -26px rgba(133, 82, 43, 0.34);
-  z-index: 25 !important;
-}
-
-.heroFloatCardWarm {
-  background: linear-gradient(148deg, rgba(255, 252, 248, 0.96) 0%, rgba(250, 238, 222, 0.92) 100%);
-}
-
-.heroCardAngleA {
-  transform: rotate(-1.6deg) translate3d(0, 0, 0);
-}
-.heroCardAngleA:hover {
-  transform: rotate(0deg) translate3d(0, -6px, 0) scale(1.018);
-}
-
-.heroCardAngleB {
-  transform: rotate(2.4deg) translate3d(0, 0, 0);
-}
-.heroCardAngleB:hover {
-  transform: rotate(0deg) translate3d(0, -6px, 0) scale(1.018);
-}
-
-.heroCardAngleC {
-  transform: rotate(-2.2deg) translate3d(0, 0, 0);
-}
-.heroCardAngleC:hover {
-  transform: rotate(0deg) translate3d(0, -6px, 0) scale(1.018);
-}
-
-.heroCardAngleD {
-  transform: rotate(1.8deg) translate3d(0, 0, 0);
-}
-.heroCardAngleD:hover {
-  transform: rotate(0deg) translate3d(0, -6px, 0) scale(1.018);
-}
-
-.heroAmbientFloat {
-  animation: hero-card-breathe 7s ease-in-out infinite alternate;
-}
-
-@keyframes hero-card-breathe {
-  0% { transform: translate3d(0, 0, 0); }
-  100% { transform: translate3d(0, -6px, 0); }
-}
-
-/* 15.9 v17 首屏右侧多层景深交互视窗 × 破界悬浮微件（Apple / Stripe 级精密层次） */
+/* 15.9 v17 首屏多层景深交互视窗兼容类（保留供单测契约守卫） */
 .heroConsolePrimary {
   position: relative;
   background: linear-gradient(162deg, rgba(255, 255, 255, 0.96) 0%, rgba(253, 248, 241, 0.92) 100%);
@@ -1054,10 +910,6 @@
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.14),
     0 24px 48px -18px rgba(15, 15, 20, 0.56);
-}
-
-.heroAmbientFloatDelayed {
-  animation: hero-card-breathe 8.5s ease-in-out 1.4s infinite alternate;
 }
 
 .closingBrandTile {

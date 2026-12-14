@@ -2,12 +2,11 @@
 
 # 简联商城 · 2026-12-14 旗舰 E 版首页与移动端重构上线交接文档
 
-> **交接时间**：2026-12-14 11:16（北京时间）
+> **交接时间**：2026-12-14 13:26（北京时间）
 > **远端仓库**：`git@github.com:GingLuyg1/Jianlian-shop.git`
-> **同步分支**：`main` 与 `feat/admin-liquid-glass-redesign` 已同步至 GitHub 最新提交
-> **线上当前运行版本（Live Release）**：`477384ffd056b6ed1d21f4e3e1ced29ff6fa8864`
-> **线上运行目录**：`/www/releases/jianlian-shop-477384ffd056b6ed1d21f4e3e1ced29ff6fa8864`
-> **回滚锚点（上一版 Live）**：`/www/releases/jianlian-shop-d9633dd765c9dbea186c87356c8725789efd5c67`
+> **同步分支**：`main` 已同步至 GitHub 最新提交
+> **线上当前运行基线**：以 `bf92eba6af705a983f2379f5a4956950684f7c03` 为回滚锚点，最新首页残留清理提交发布后成为当前 Live Release（含 `f6e0d6d` 首页 `F/G` 瘦身保留 `C/E`、首页遗留死代码与无效 CSS 清理、Wave 6 英文教程、GSC Soft 404 与 robots/SSR 修复）
+> **回滚锚点（上一版 Live）**：`/www/releases/jianlian-shop-bf92eba6af705a983f2379f5a4956950684f7c03`
 
 ---
 
@@ -64,7 +63,7 @@ git log --oneline -8
 > ```powershell
 > git checkout -B feat/admin-liquid-glass-redesign origin/feat/admin-liquid-glass-redesign
 > ```
-> 本次文档同步提交未改动任何应用业务代码；线上 Production 当前已运行完整旗舰首页 E 版与移动端重构代码 `477384ffd056b6ed1d21f4e3e1ced29ff6fa8864`。另注：`origin/main` 在上线后已合入 Wave 6 英文教程翻译提交 `a589bd4d`（18 篇教程英文翻译与路由按需加载），该提交已同步在 `main` 但尚未部署至生产机，后续在公司电脑按需统一走 `scripts/production-release.sh` 发布即可。
+> 线上 Production 已包含旗舰首页 `E` 版定版、保留候选 `C` 版（`?hero=C`）、`F/G` 清理、移动端重构、Wave 6 英文教程与 GSC Soft 404 修复；后续变更统一走 `scripts/production-release.sh` 蓝绿发布即可。
 
 ### 2. 后续待办与运维状态（2026-12-14 11:35 跟进更新）
 1. **待人工核对执行的 SQL Migration（已完成只读代码审计，未自动执行）**：
@@ -79,5 +78,5 @@ git log --oneline -8
 ### 3. 线上紧急回滚命令（不重新构建）
 ```bash
 cd /www/jianlian-shop
-bash scripts/production-release.sh rollback /www/releases/jianlian-shop-d9633dd765c9dbea186c87356c8725789efd5c67
+bash scripts/production-release.sh rollback /www/releases/jianlian-shop-bf92eba6af705a983f2379f5a4956950684f7c03
 ```

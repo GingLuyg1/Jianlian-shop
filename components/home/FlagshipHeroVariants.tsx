@@ -24,40 +24,12 @@ import styles from "./FlagshipHomeExperience.module.css";
 
 export type HeroTemplateVariant = "C" | "E";
 
-export interface HeroLiveProduct {
-  id: string;
-  name: string;
-  priceText: string;
-  href: string;
-}
-
-export interface HeroSpotlightItem {
-  id: string;
-  tabLabel: string;
-  name: string;
-  badge: string;
-  price: string;
-  sub: string;
-  delivery: string;
-  eta: string;
-  icon: string;
-  href: string;
-  recentOrder: string;
-  recentTime: string;
-}
-
 export interface HeroSmsDemo {
   regionTag: string;
   phone: string;
   latency: string;
   code: string;
   service: string;
-}
-
-export interface HeroHotLink {
-  key: string;
-  title: string;
-  href: string;
 }
 
 interface FlagshipHeroVariantsProps {
@@ -71,10 +43,7 @@ interface FlagshipHeroVariantsProps {
     ai?: number;
     gift?: number;
   };
-  spotlights: readonly HeroSpotlightItem[];
-  liveProducts: readonly HeroLiveProduct[];
   activeSmsDemo: HeroSmsDemo;
-  hotLinks: readonly HeroHotLink[];
   onNavigateClick: (event: ReactMouseEvent<HTMLAnchorElement>, href: string) => void;
 }
 

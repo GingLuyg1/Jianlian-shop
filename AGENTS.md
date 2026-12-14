@@ -2,7 +2,7 @@
 
 ## 旗舰首页、移动端重构与生产构建基线（2026-12-14 · 已上线）
 
-- 当前线上 Live Release：`477384ffd056b6ed1d21f4e3e1ced29ff6fa8864`（`/www/releases/jianlian-shop-477384ffd056b6ed1d21f4e3e1ced29ff6fa8864`，回滚锚点 `/www/releases/jianlian-shop-d9633dd765c9dbea186c87356c8725789efd5c67`）；详细交接见 `docs/HANDOFF_20261214_FLAGSHIP_HOME.md`。
+- 当前线上基线：`bf92eba6af705a983f2379f5a4956950684f7c03` 及后续首页残留清理提交（含 `f6e0d6d` 首页 `F/G` 精简保留 `C/E`、GSC Soft 404 与 robots/SSR 修复；回滚锚点 `/www/releases/jianlian-shop-bf92eba6af705a983f2379f5a4956950684f7c03`）；详细交接见 `docs/HANDOFF_20261214_FLAGSHIP_HOME.md`。
 - **全站分体悬浮液态玻璃顶栏与公告系统**：
   - 下滚显示全局实时搜索（`LiquidGlobalSearchBar.tsx`），上滚显示跑马灯公告；动画走纯 GPU `transform`/`opacity` 与 Grid `1fr ⇄ 0fr` 零死区收缩，**严禁在 `LiquidGlassTopBar.module.css` 对非 `backdrop-filter` 属性使用 `filter: blur()`**。
   - 公告图标统一使用双喇叭（`Megaphone`），禁用 `Bell`；点击弹出放大 30%（`max-w-[1020px]`）的暖瓷液态玻璃双栏站内公告弹窗（`StorefrontAnnouncementModal.tsx`），保留 `2026-05-15` 运营起始留痕并直连 `/api/settings/public`。
