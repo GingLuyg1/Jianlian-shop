@@ -1313,7 +1313,7 @@ function CategoryPanel({
               const isExpanded = hasSubcategories && expandedCategoryIds.includes(category.id);
               return (
               <div key={`${pageRoute}-${category.id}`} data-wheel-item={category.id} className={cn("catalog-wheel-item relative z-10 shrink-0 lg:shrink", isMobile && "!w-full")}>
-                <div className={isMobile ? undefined : "catalog-secondary-enter"} style={isMobile ? undefined : { animationDelay: `${Math.min(index * 32, 224)}ms` }}>
+                <div className={isMobile ? undefined : "catalog-secondary-enter"} style={isMobile ? undefined : { animationDelay: `${Math.min(index * 28, 280)}ms` }}>
                   <CategoryButton
                     category={category}
                     active={isSelected}
@@ -1472,8 +1472,8 @@ function SubcategorySlidingList({
             type="button"
             tabIndex={isExpanded ? 0 : -1}
             style={{
-              transitionDelay: isExpanded ? `${Math.min(subIdx * 28, 196)}ms` : "0ms",
-              animationDelay: isExpanded ? `${65 + Math.min(subIdx * 28, 196)}ms` : undefined,
+              transitionDelay: isExpanded ? `${Math.min(subIdx * 28, 224)}ms` : "0ms",
+              animationDelay: isExpanded ? `${40 + Math.min(subIdx * 28, 224)}ms` : undefined,
             }}
             onMouseEnter={() => setHoveredSubKey(subKey)}
             onMouseLeave={() => setHoveredSubKey((prev) => (prev === subKey ? "" : prev))}
@@ -1482,7 +1482,7 @@ function SubcategorySlidingList({
             onClick={() => onPick(sub.name)}
             className={cn(
               "group relative z-10 flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs sm:text-[13px] transition-[transform,opacity,background-color,color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
-              isExpanded ? "catalog-subitem-enter translate-x-0 opacity-100" : "-translate-x-1.5 opacity-0",
+              isExpanded ? "catalog-subitem-enter translate-y-0 opacity-100" : "-translate-y-1.5 opacity-0",
               subActive
                 ? "font-bold text-[#ac5624]"
                 : "font-medium text-slate-600 hover:translate-x-[2px] hover:bg-[#fff5eb]/65 hover:text-[#332920]"
@@ -1525,12 +1525,20 @@ function SubcategorySlidingList({
 }
 
 function CategoryLoadingPlaceholder({ count }: { count: number }) {
+  const widths = ["w-16 lg:w-28", "w-14 lg:w-24", "w-20 lg:w-32", "w-16 lg:w-24", "w-14 lg:w-28"];
   return (
     <div className="flex gap-2 overflow-hidden lg:block lg:space-y-2.5" role="status" aria-label="二级分类加载中，数量待确认">
       {Array.from({ length: count }).map((_, index) => (
-        <div key={index} data-testid="catalog-secondary-skeleton-item" className="catalog-placeholder flex h-12 shrink-0 items-center gap-2.5 rounded-xl border border-slate-100 bg-white px-3 py-2 lg:h-[70px] lg:gap-3 lg:px-3.5 lg:py-3" style={{ animationDelay: `${index * 35}ms` }}>
-          <div className="h-8 w-8 rounded-lg bg-slate-100 lg:h-11 lg:w-11 lg:rounded-xl" />
-          <div className="h-4 w-16 rounded bg-slate-100 lg:w-28" />
+        <div
+          key={index}
+          data-testid="catalog-secondary-skeleton-item"
+          className="catalog-placeholder flex h-12 shrink-0 items-center gap-2.5 rounded-xl border px-3 py-2 lg:h-[70px] lg:gap-3 lg:px-3.5 lg:py-3"
+          style={{ animationDelay: `${Math.min(index * 110, 660)}ms` }}
+        >
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-orange-50/90 lg:h-11 lg:w-11 lg:rounded-xl">
+            <span className="h-2 w-2 rounded-full bg-[#ea580c]/35" />
+          </div>
+          <div className={cn("h-3.5 rounded-md bg-gradient-to-r from-[#f3e5d7] to-[#faf2ea]", widths[index % widths.length])} />
         </div>
       ))}
     </div>
@@ -2473,18 +2481,37 @@ function ProductRowCompact({ currencySymbol, product, category, showStock, hideS
 }
 
 function ProductSkeleton({ count }: { count: number }) {
+  const titleWidths = ["56%", "66%", "72%", "52%", "62%", "68%"];
+  const subWidths = ["38%", "46%", "50%", "34%", "42%", "44%"];
   return (
     <div className="h-full space-y-2.5 overflow-hidden px-1.5 py-1 pr-2">
       {Array.from({ length: count }).map((_, index) => (
-        <div key={index} data-testid="catalog-product-skeleton-item" className="catalog-placeholder h-[72px] rounded-xl border border-slate-100 bg-slate-50 p-[11px] md:h-[84px] md:p-4" style={{ animationDelay: `${index * 35}ms` }}>
-          <div className="flex items-center gap-4">
-            <div className="h-12 w-12 rounded-xl bg-slate-200" />
-            <div className="flex-1 space-y-2">
-              <div className="h-4 w-1/2 rounded bg-slate-200" />
-              <div className="h-3 w-2/3 rounded bg-slate-100" />
+        <div
+          key={index}
+          data-testid="catalog-product-skeleton-item"
+          className="catalog-placeholder flex h-[72px] items-center justify-between gap-3 rounded-xl border p-[11px] md:h-[84px] md:p-4"
+          style={{ animationDelay: `${Math.min(index * 110, 660)}ms` }}
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-3.5 md:gap-4">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-orange-50/90 md:h-12 md:w-12">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#ea580c]/35" />
             </div>
-            <div className="h-5 w-20 rounded bg-slate-200" />
+            <div className="min-w-0 flex-1 space-y-2">
+              <div
+                className="h-3.5 rounded-md bg-gradient-to-r from-[#f3e5d7] to-[#faf2ea] md:h-4"
+                style={{ width: titleWidths[index % titleWidths.length] }}
+              />
+              <div
+                className="h-2.5 rounded-md bg-[#f7eee4] md:h-3"
+                style={{ width: subWidths[index % subWidths.length] }}
+              />
+            </div>
           </div>
+          <div className="hidden shrink-0 items-center gap-3 md:flex">
+            <div className="h-5 w-16 rounded-full bg-orange-50/90" />
+            <div className="h-4 w-12 rounded-md bg-[#f7eee4]" />
+          </div>
+          <div className="h-5 w-16 shrink-0 rounded-full bg-orange-50/95 md:w-20" />
         </div>
       ))}
     </div>
@@ -2494,7 +2521,7 @@ function ProductSkeleton({ count }: { count: number }) {
 function ProductLoadingPlaceholder({ knownCount }: { knownCount: number | undefined }) {
   if (knownCount === 0) return null;
   if (knownCount !== undefined) return <ProductSkeleton count={knownCount} />;
-  return <div data-testid="catalog-product-count-unknown" role="status" aria-label="商品加载中，三张为临时占位，实际数量待确认"><ProductSkeleton count={3} /></div>;
+  return <div data-testid="catalog-product-count-unknown" role="status" aria-label="商品加载中，实际数量待确认"><ProductSkeleton count={5} /></div>;
 }
 
 function ProductEmptyState({ search, onResetFilters }: { search: string; onResetFilters: () => void }) {

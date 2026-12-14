@@ -4,16 +4,21 @@ import { useRef, type RefObject } from "react";
 import { useIsomorphicLayoutEffect } from "@/hooks/use-isomorphic-layout-effect";
 import styles from "./SecondarySlidingIndicator.module.css";
 
-function measureRelativeToContainer(button: HTMLElement, container: HTMLElement) {
+function measureRelativeToContainer(button: HTMLElement, anchor: HTMLElement) {
   let left = 0;
   let top = 0;
   let node: HTMLElement | null = button;
-  while (node && node !== container) {
+  while (node && node !== anchor) {
     left += node.offsetLeft;
     top += node.offsetTop;
-    node = node.offsetParent as HTMLElement | null;
+    const parent = node.offsetParent as HTMLElement | null;
+    if (parent && parent !== anchor) {
+      left += parent.clientLeft;
+      top += parent.clientTop;
+    }
+    node = parent;
   }
-  if (node === container && button.offsetWidth > 0 && button.offsetHeight > 0) {
+  if (node === anchor && button.offsetWidth > 0 && button.offsetHeight > 0) {
     return {
       left,
       top,
@@ -22,10 +27,10 @@ function measureRelativeToContainer(button: HTMLElement, container: HTMLElement)
     };
   }
   const box = button.getBoundingClientRect();
-  const rail = container.getBoundingClientRect();
+  const rail = anchor.getBoundingClientRect();
   return {
-    left: box.left - rail.left + container.scrollLeft - container.clientLeft,
-    top: box.top - rail.top + container.scrollTop - container.clientTop,
+    left: box.left - rail.left + anchor.scrollLeft - anchor.clientLeft,
+    top: box.top - rail.top + anchor.scrollTop - anchor.clientTop,
     width: box.width,
     height: box.height,
   };
@@ -59,17 +64,18 @@ export default function SecondarySlidingIndicator({ containerRef, activeId, read
     let frame = 0;
     const update = () => {
       frame = 0;
+      const anchor = (indicator.offsetParent as HTMLElement | null) ?? container;
       const targetId = committedId.current || activeId;
       const item = targetId
         ? Array.from(container.querySelectorAll<HTMLElement>("[data-wheel-item]"))
             .find((row) => row.dataset.wheelItem === targetId)
         : undefined;
       const button = item?.querySelector<HTMLElement>("button");
-      if (!button || !container.clientWidth) {
+      if (!button || !anchor.clientWidth) {
         indicator.dataset.visible = "false";
         return;
       }
-      const { left, top, width, height } = measureRelativeToContainer(button, container);
+      const { left, top, width, height } = measureRelativeToContainer(button, anchor);
       if (width <= 0 || height <= 0) {
         indicator.dataset.visible = "false";
         return;
@@ -89,10 +95,10 @@ export default function SecondarySlidingIndicator({ containerRef, activeId, read
     const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
     update();
     const settleFrame = requestAnimationFrame(update);
-    // Re-sync after sibling accordion sub-directory transitions (380ms) complete
-    // so collapsing an upper category tree never leaves the indicator shifted.
+    // Re-sync after entrance animations (380ms) & accordion transitions complete
+    // so neither cascading entry nor collapsing an upper tree leaves the indicator shifted.
     const settleTimerMid = window.setTimeout(schedule, 220);
-    const settleTimerEnd = window.setTimeout(schedule, 430);
+    const settleTimerEnd = window.setTimeout(schedule, 460);
 
     const resize = new ResizeObserver(schedule);
     const observeItems = () => {
@@ -113,16 +119,18 @@ export default function SecondarySlidingIndicator({ containerRef, activeId, read
       }
     });
     mutations.observe(container, { subtree: true, childList: true, attributes: true, attributeFilter: ["style", "class", "aria-hidden"] });
-    const onTransition = (event: Event) => {
+    const onMotion = (event: Event) => {
       if (event.target !== indicator) schedule();
     };
-    container.addEventListener("transitionrun", onTransition, true);
-    container.addEventListener("transitionend", onTransition, true);
+    container.addEventListener("transitionrun", onMotion, true);
+    container.addEventListener("transitionend", onMotion, true);
+    container.addEventListener("animationend", onMotion, true);
     return () => {
       resize.disconnect();
       mutations.disconnect();
-      container.removeEventListener("transitionrun", onTransition, true);
-      container.removeEventListener("transitionend", onTransition, true);
+      container.removeEventListener("transitionrun", onMotion, true);
+      container.removeEventListener("transitionend", onMotion, true);
+      container.removeEventListener("animationend", onMotion, true);
       window.clearTimeout(settleTimerMid);
       window.clearTimeout(settleTimerEnd);
       cancelAnimationFrame(frame);

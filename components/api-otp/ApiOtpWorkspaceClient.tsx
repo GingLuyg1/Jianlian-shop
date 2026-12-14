@@ -34,6 +34,7 @@ import { ORDER_ENABLED_PAYMENT_METHODS, REQUIRED_AGREEMENT_TYPES } from "@/compo
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import SecondarySlidingIndicator from "@/components/products/SecondarySlidingIndicator";
+import { TempPhoneAppLogo } from "@/components/temp-phone/TempPhoneAppLogo";
 import selectionMotion from "@/components/ui/SelectionMotion.module.css";
 import { useSlidingIndicator } from "@/components/ui/use-sliding-indicator";
 import { useDynamicScrollFade } from "@/hooks/use-dynamic-scroll-fade";
@@ -2186,18 +2187,28 @@ export default function ApiOtpWorkspaceClient() {
               <div
                 ref={catalogListFade.ref}
                 {...catalogListFade.scrollFadeProps}
-                className="sidebar-scroll detail-scroll-fade relative min-h-0 flex-1 space-y-2 overflow-y-auto pr-1"
+                className="sidebar-scroll detail-scroll-fade relative isolate min-h-0 flex-1 space-y-2 overflow-y-auto pr-1"
               >
-                <SecondarySlidingIndicator
-                  containerRef={catalogListFade.ref}
-                  activeId={selectedService?.code ?? ""}
-                  ready={!catalogLoading && filteredCatalog.length > 0}
-                  layoutKey={`${searchQuery}:${filteredCatalog.length}`}
-                />
                 {catalogLoading ? (
-                  <div className="flex h-40 items-center justify-center gap-2 text-sm text-slate-500">
-                    <Loader2 className="h-4 w-4 animate-spin text-primary" />
-                    正在加载接码项目...
+                  <div className="space-y-2 py-1" role="status" aria-label="正在加载接码项目">
+                    {Array.from({ length: 7 }).map((_, index) => (
+                      <div
+                        key={index}
+                        className="catalog-placeholder flex h-[60px] items-center justify-between gap-3 rounded-2xl border px-3.5"
+                        style={{ animationDelay: `${Math.min(index * 110, 660)}ms` }}
+                      >
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-orange-50/90">
+                            <span className="h-2 w-2 rounded-full bg-[#ea580c]/35" />
+                          </div>
+                          <div className="min-w-0 flex-1 space-y-2">
+                            <div className="h-3.5 rounded-md bg-gradient-to-r from-[#f3e5d7] to-[#faf2ea]" style={{ width: `${[54, 66, 60, 48, 62][index % 5]}%` }} />
+                            <div className="h-2.5 rounded-md bg-[#f7eee4]" style={{ width: `${[36, 44, 40, 32, 42][index % 5]}%` }} />
+                          </div>
+                        </div>
+                        <div className="h-5 w-14 shrink-0 rounded-full bg-orange-50/95" />
+                      </div>
+                    ))}
                   </div>
                 ) : filteredCatalog.length === 0 ? (
                   <div className="flex h-40 flex-col items-center justify-center gap-1.5 text-center text-sm text-slate-500">
@@ -2213,7 +2224,7 @@ export default function ApiOtpWorkspaceClient() {
                       <div
                         key={item.code}
                         data-wheel-item={item.code}
-                        className={cn("relative", index < 14 && "catalog-enter-item")}
+                        className={cn("relative z-10", index < 14 && "catalog-enter-item")}
                         style={index < 14 ? { animationDelay: `${Math.min(index * 18, 216)}ms` } : undefined}
                       >
                         <button
@@ -2229,12 +2240,13 @@ export default function ApiOtpWorkspaceClient() {
                               : "border-slate-100/80 bg-white/70 shadow-[0_2px_10px_-6px_rgba(15,23,42,0.08)]"
                           )}
                         >
-                          <span
-                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-black text-white shadow-xs"
-                            style={{ background: item.color }}
-                          >
-                            {item.abbr}
-                          </span>
+                          <TempPhoneAppLogo
+                            code={item.code}
+                            name={item.name}
+                            size="lg"
+                            fallbackAbbr={item.abbr}
+                            fallbackColor={item.color}
+                          />
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5">
                               <span
@@ -2300,6 +2312,12 @@ export default function ApiOtpWorkspaceClient() {
                     );
                   })
                 )}
+                <SecondarySlidingIndicator
+                  containerRef={catalogListFade.ref}
+                  activeId={selectedService?.code ?? ""}
+                  ready={!catalogLoading && filteredCatalog.length > 0}
+                  layoutKey={`${searchQuery}:${filteredCatalog.length}`}
+                />
               </div>
             </section>
 
@@ -2315,12 +2333,13 @@ export default function ApiOtpWorkspaceClient() {
                 <>
                   {/* 顶部选中项目磨砂内嵌卡 */}
                   <div className={cn(glass.inset, "flex shrink-0 items-center gap-3 rounded-2xl px-3.5 py-2.5 backdrop-blur-md")}>
-                    <span
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-black text-white shadow-sm"
-                      style={{ background: selectedService.color }}
-                    >
-                      {selectedService.abbr}
-                    </span>
+                    <TempPhoneAppLogo
+                      code={selectedService.code}
+                      name={selectedService.name}
+                      size="xl"
+                      fallbackAbbr={selectedService.abbr}
+                      fallbackColor={selectedService.color}
+                    />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
                         <span className="truncate text-[15px] font-extrabold text-slate-950">
@@ -2441,29 +2460,38 @@ export default function ApiOtpWorkspaceClient() {
                       </div>
                     </div>
 
-                    {/* 卡片 2：烟熏磨砂玻璃终端发货格式预览 */}
-                    <div className="overflow-hidden rounded-2xl border border-slate-700/65 bg-slate-900/82 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-md">
-                      <div className="flex items-center justify-between border-b border-white/10 bg-slate-950/40 px-3 py-1.5 text-[10.5px]">
-                        <span className="font-semibold text-slate-200">
-                          发货格式预览 · <code className="font-mono text-orange-300">邮箱{separator}API</code>
+                    {/* 卡片 2：暖瓷玻璃发货格式预览（清晰语法高亮，与全站通透暖瓷风格统一） */}
+                    <div className="overflow-hidden rounded-2xl border border-[#ebd8c7]/90 bg-white/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_2px_10px_-6px_rgba(145,92,48,0.14)] backdrop-blur-md">
+                      <div className="flex items-center justify-between gap-2 border-b border-[#f0dfd0]/85 bg-gradient-to-r from-[#fff6ec] via-[#fff9f2] to-[#fffaf5] px-3 py-1.5 text-[11px]">
+                        <span className="inline-flex items-center gap-1.5 font-bold text-slate-800">
+                          <span className="h-1.5 w-1.5 rounded-full bg-[#ea580c]" aria-hidden="true" />
+                          <span>发货格式预览</span>
+                          <code className="rounded-md bg-orange-100/80 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#c2410c]">
+                            邮箱{separator}API
+                          </code>
                         </span>
-                        <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
+                        <span className="shrink-0 rounded-full border border-emerald-200/85 bg-emerald-50/90 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
                           独立安全中转
                         </span>
                       </div>
-                      <div className="overflow-x-auto px-2.5 py-1.5 font-mono text-[10px] leading-[1.5] text-slate-100 xl:text-[10.5px]">
+                      <div className="overflow-x-auto bg-[#fffdf9]/90 px-3 py-2 font-mono text-[10.5px] leading-[1.65] xl:text-[11px]">
                         {PREVIEW_SAMPLE_EMAILS.slice(0, Math.min(2, Math.max(1, checkoutTotalQty || quantity || 2))).map((mail, idx) => (
-                          <div key={mail} className="whitespace-nowrap">
-                            <span className="text-sky-300">{mail}</span>
-                            <span className="text-orange-300">{separator}</span>
-                            <span className="text-emerald-300">
-                              https://www.jianlian.shop/api/otp/k_{selectedService.code.slice(0, 3)}
-                              {idx + 1}9f2a8c
+                          <div key={mail} className="flex items-baseline gap-2 whitespace-nowrap">
+                            <span className="select-none text-[10px] font-semibold text-slate-300">
+                              0{idx + 1}
+                            </span>
+                            <span>
+                              <span className="font-semibold text-[#0369a1]">{mail}</span>
+                              <span className="font-black text-[#ea580c]">{separator}</span>
+                              <span className="font-medium text-[#047857]">
+                                https://www.jianlian.shop/api/otp/k_{selectedService.code.slice(0, 3)}
+                                {idx + 1}9f2a8c
+                              </span>
                             </span>
                           </div>
                         ))}
-                        <div className="mt-1 text-[10px] text-slate-400">
-                          # 支付后并发生成完整 {Math.max(1, checkoutTotalQty)} 行，单号永久留存并支持工作台一键批量取码
+                        <div className="mt-1.5 border-t border-dashed border-[#efe2d5] pt-1.5 font-sans text-[10.5px] text-slate-500">
+                          支付后并发生成完整 <strong className="font-mono font-bold text-[#c2410c]">{Math.max(1, checkoutTotalQty)}</strong> 行，单号永久留存并支持工作台一键批量取码
                         </div>
                       </div>
                     </div>
@@ -3137,12 +3165,13 @@ export default function ApiOtpWorkspaceClient() {
                   data-testid={`api-otp-cart-row-${line.code}`}
                   className={cn(glass.inset, "flex h-[54px] items-center gap-3 rounded-xl px-3 backdrop-blur-sm")}
                 >
-                  <span
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-black text-white"
-                    style={{ background: line.service.color }}
-                  >
-                    {line.service.abbr}
-                  </span>
+                  <TempPhoneAppLogo
+                    code={line.service.code}
+                    name={line.service.name}
+                    size="md"
+                    fallbackAbbr={line.service.abbr}
+                    fallbackColor={line.service.color}
+                  />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-xs font-bold text-slate-900">
                       {line.service.name}

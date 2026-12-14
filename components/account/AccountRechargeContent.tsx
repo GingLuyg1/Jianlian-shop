@@ -546,7 +546,19 @@ export default function AccountRechargeContent() {
               <div className={channelGridStyles.grid}>
                 {channelsLoading ? (
                   Array.from({ length: 4 }).map((_, index) => (
-                    <div key={index} className="h-[84px] animate-pulse rounded-xl border bg-slate-100" />
+                    <div
+                      key={index}
+                      className="catalog-placeholder flex h-[84px] items-center gap-3 rounded-xl border px-3.5"
+                      style={{ animationDelay: `${index * 110}ms` }}
+                    >
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-50/90">
+                        <span className="h-2 w-2 rounded-full bg-[#ea580c]/35" />
+                      </div>
+                      <div className="flex-1 space-y-2">
+                        <div className="h-3.5 w-2/3 rounded-md bg-gradient-to-r from-[#f3e5d7] to-[#faf2ea]" />
+                        <div className="h-2.5 w-1/2 rounded-md bg-[#f7eee4]" />
+                      </div>
+                    </div>
                   ))
                 ) : null}
                 {!channelsLoading && channelsError ? (

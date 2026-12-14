@@ -161,7 +161,6 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
 
     const heroParam = params.get("hero")?.toUpperCase();
     if (heroParam === "C" || heroParam === "E" || heroParam === "F" || heroParam === "G") {
-      setHomeHeroVariant(heroParam);
       window.dispatchEvent(new CustomEvent("jianlian:home-hero-variant", { detail: { variant: heroParam } }));
     }
   }, [pathname]);

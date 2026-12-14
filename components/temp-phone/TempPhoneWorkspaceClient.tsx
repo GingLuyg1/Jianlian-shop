@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { TempPhoneAppLogo } from "@/components/temp-phone/TempPhoneAppLogo";
 import { usePublicAuthProfile } from "@/components/auth/AuthProfileProvider";
 import { PaymentMethodSelect } from "@/components/checkout/CheckoutPaymentMethodSelect";
 import { REQUIRED_AGREEMENT_TYPES } from "@/components/checkout/checkout-helpers";
@@ -123,88 +124,6 @@ const APP_CATEGORY_TABS: ReadonlyArray<{ id: AppCategoryFilter; label: string }>
   { id: "life", label: "影音/出行" },
 ];
 
-const APP_BADGE_THEME: Record<string, { abbr: string; bg: string }> = {
-  telegram: { abbr: "TG", bg: "bg-sky-500 text-white" },
-  openai: { abbr: "AI", bg: "bg-emerald-600 text-white" },
-  google: { abbr: "G", bg: "bg-blue-600 text-white" },
-  googlevoice: { abbr: "GV", bg: "bg-emerald-500 text-white" },
-  whatsapp: { abbr: "WA", bg: "bg-green-600 text-white" },
-  discord: { abbr: "DC", bg: "bg-indigo-600 text-white" },
-  claudeai: { abbr: "CL", bg: "bg-amber-600 text-white" },
-  perplexity: { abbr: "PX", bg: "bg-teal-600 text-white" },
-  poeai: { abbr: "PO", bg: "bg-violet-600 text-white" },
-  deepseek: { abbr: "DS", bg: "bg-blue-700 text-white" },
-  apple: { abbr: "AP", bg: "bg-slate-900 text-white" },
-  tiktok: { abbr: "TT", bg: "bg-zinc-900 text-white" },
-  twitter: { abbr: "X", bg: "bg-neutral-900 text-white" },
-  instagram: { abbr: "IG", bg: "bg-pink-600 text-white" },
-  facebook: { abbr: "FB", bg: "bg-blue-700 text-white" },
-  redbook: { abbr: "红", bg: "bg-rose-600 text-white" },
-  microsoft: { abbr: "MS", bg: "bg-cyan-600 text-white" },
-  amazon: { abbr: "AZ", bg: "bg-orange-500 text-white" },
-  line: { abbr: "LN", bg: "bg-emerald-500 text-white" },
-  wechat: { abbr: "WX", bg: "bg-green-500 text-white" },
-  tencentqq: { abbr: "QQ", bg: "bg-sky-600 text-white" },
-  steam: { abbr: "ST", bg: "bg-slate-800 text-white" },
-  paypal: { abbr: "PP", bg: "bg-blue-800 text-white" },
-  wise: { abbr: "WS", bg: "bg-lime-600 text-white" },
-  revolut: { abbr: "RV", bg: "bg-slate-900 text-white" },
-  coinbase: { abbr: "CB", bg: "bg-blue-600 text-white" },
-  cryptocom: { abbr: "CR", bg: "bg-indigo-900 text-white" },
-  alipay: { abbr: "支", bg: "bg-sky-600 text-white" },
-  uber: { abbr: "UB", bg: "bg-slate-900 text-white" },
-  airbnb: { abbr: "AB", bg: "bg-rose-500 text-white" },
-  grabtaxi: { abbr: "GR", bg: "bg-emerald-600 text-white" },
-  netflix: { abbr: "NF", bg: "bg-red-600 text-white" },
-  spotify: { abbr: "SP", bg: "bg-emerald-500 text-white" },
-  twitch: { abbr: "TW", bg: "bg-purple-600 text-white" },
-  bilibili: { abbr: "B", bg: "bg-pink-500 text-white" },
-  snapchat: { abbr: "SC", bg: "bg-yellow-400 text-slate-950" },
-  linkedin: { abbr: "IN", bg: "bg-sky-700 text-white" },
-  reddit: { abbr: "RD", bg: "bg-orange-600 text-white" },
-  bluesky: { abbr: "BS", bg: "bg-sky-500 text-white" },
-  tinder: { abbr: "TD", bg: "bg-rose-500 text-white" },
-  bumble: { abbr: "BM", bg: "bg-amber-400 text-slate-950" },
-  ebay: { abbr: "EB", bg: "bg-red-500 text-white" },
-  shopee: { abbr: "SH", bg: "bg-orange-600 text-white" },
-  lazada: { abbr: "LZ", bg: "bg-indigo-600 text-white" },
-  temu: { abbr: "TM", bg: "bg-orange-500 text-white" },
-  shein: { abbr: "SN", bg: "bg-zinc-900 text-white" },
-  taobao: { abbr: "淘", bg: "bg-orange-600 text-white" },
-  jd: { abbr: "JD", bg: "bg-red-600 text-white" },
-  yahoo: { abbr: "YH", bg: "bg-purple-700 text-white" },
-  protonmail: { abbr: "PM", bg: "bg-violet-700 text-white" },
-  naver: { abbr: "NV", bg: "bg-green-600 text-white" },
-  kakaotalk: { abbr: "KK", bg: "bg-yellow-400 text-slate-950" },
-  zalo: { abbr: "ZL", bg: "bg-blue-500 text-white" },
-  signal: { abbr: "SG", bg: "bg-blue-600 text-white" },
-  viber: { abbr: "VB", bg: "bg-purple-600 text-white" },
-};
-
-const FALLBACK_BADGE_PALETTE = [
-  "bg-orange-500 text-white",
-  "bg-sky-600 text-white",
-  "bg-emerald-600 text-white",
-  "bg-indigo-600 text-white",
-  "bg-rose-500 text-white",
-  "bg-teal-600 text-white",
-  "bg-violet-600 text-white",
-  "bg-amber-600 text-white",
-];
-
-function getAppBadge(code: string) {
-  const exact = APP_BADGE_THEME[code];
-  if (exact) return exact;
-  let hash = 0;
-  for (let i = 0; i < code.length; i += 1) {
-    hash = (hash * 31 + code.charCodeAt(i)) >>> 0;
-  }
-  return {
-    abbr: code.slice(0, 2).toUpperCase(),
-    bg: FALLBACK_BADGE_PALETTE[hash % FALLBACK_BADGE_PALETTE.length],
-  };
-}
-
 function OfferListSkeleton({ count = 8, leaving = false }: { count?: number; leaving?: boolean }) {
   return (
     <div
@@ -213,7 +132,7 @@ function OfferListSkeleton({ count = 8, leaving = false }: { count?: number; lea
       aria-hidden={leaving ? true : undefined}
       aria-label={leaving ? undefined : "正在加载全球国家与通道报价"}
       className={cn(
-        "space-y-2",
+        "space-y-2 py-1",
         leaving && "catalog-placeholder-leaving pointer-events-none absolute inset-0 z-0 overflow-hidden pr-1"
       )}
     >
@@ -221,23 +140,25 @@ function OfferListSkeleton({ count = 8, leaving = false }: { count?: number; lea
         <div
           key={index}
           data-testid="global-sms-offer-skeleton-row"
-          className="catalog-placeholder flex h-[62px] items-center justify-between gap-2.5 rounded-2xl border border-[#ebd8c7]/75 px-3 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.7)]"
-          style={{ animationDelay: `${index * 35}ms` }}
+          className="catalog-placeholder flex h-[62px] items-center justify-between gap-2.5 rounded-2xl border px-3 py-2.5"
+          style={{ animationDelay: `${Math.min(index * 110, 770)}ms` }}
         >
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
-            <div className="h-9 w-9 shrink-0 rounded-xl bg-[#f3e4d5]/85" />
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-orange-50/90">
+              <span className="h-2 w-2 rounded-full bg-[#ea580c]/35" />
+            </div>
             <div className="min-w-0 flex-1 space-y-2">
               <div className="flex items-center gap-1.5">
-                <div className="h-3.5 w-16 rounded-md bg-[#eddaca]/90" />
-                <div className="h-3.5 w-10 rounded-md bg-[#f2e5d8]/85" />
-                <div className="h-4 w-14 rounded-full bg-[#f4e8dc]/80" />
+                <div className="h-3.5 w-16 rounded-md bg-gradient-to-r from-[#f3e5d7] to-[#faf2ea]" />
+                <div className="h-3.5 w-10 rounded-md bg-[#f7eee4]" />
+                <div className="h-4 w-14 rounded-full bg-orange-50/90" />
               </div>
-              <div className="h-2.5 w-32 rounded bg-[#f2e6da]/80" />
+              <div className="h-2.5 w-32 rounded bg-[#f7eee4]" />
             </div>
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1.5">
-            <div className="h-4 w-16 rounded-md bg-[#eddaca]/90" />
-            <div className="h-2.5 w-9 rounded bg-[#f2e6da]/80" />
+            <div className="h-4 w-16 rounded-full bg-orange-50/95" />
+            <div className="h-2.5 w-9 rounded bg-[#f7eee4]" />
           </div>
         </div>
       ))}
@@ -250,18 +171,20 @@ function OfferSummarySkeleton() {
     <div
       data-testid="global-sms-summary-skeleton"
       aria-hidden="true"
-      className="catalog-placeholder rounded-2xl border border-[#ebd8c7]/80 p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]"
+      className="catalog-placeholder rounded-2xl border p-3.5"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2.5">
-          <div className="h-9 w-9 shrink-0 rounded-xl bg-[#f3e4d5]/85" />
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-orange-50/90">
+            <span className="h-2 w-2 rounded-full bg-[#ea580c]/35" />
+          </div>
           <div className="space-y-1.5">
-            <div className="h-4 w-24 rounded-md bg-[#eddaca]/90" />
-            <div className="h-3 w-32 rounded bg-[#f2e6da]/80" />
+            <div className="h-4 w-24 rounded-md bg-gradient-to-r from-[#f3e5d7] to-[#faf2ea]" />
+            <div className="h-3 w-32 rounded bg-[#f7eee4]" />
           </div>
         </div>
         <div className="flex flex-col items-end gap-1.5">
-          <div className="h-5 w-14 rounded-md bg-[#eddaca]/90" />
+          <div className="h-5 w-14 rounded-full bg-orange-50/95" />
           <div className="h-2.5 w-10 rounded bg-[#f2e6da]/80" />
         </div>
       </div>
@@ -404,6 +327,7 @@ export default function TempPhoneWorkspaceClient() {
   const [appSearch, setAppSearch] = useState("");
   const [countrySearch, setCountrySearch] = useState("");
   const [sortMode, setSortMode] = useState<SortMode>("recommended");
+  const sortSlider = useSlidingIndicator<SortMode>(sortMode, [activeTab]);
 
   const [popularProducts, setPopularProducts] = useState<PopularProduct[]>(
     () => FIVESIM_POPULAR_PRODUCTS as PopularProduct[]
@@ -941,6 +865,7 @@ export default function TempPhoneWorkspaceClient() {
             <CountryIsoBadge iso={countryIso} active={isPending || meta.key === "received"} />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
+                <TempPhoneAppLogo code={act.product_code} name={act.product_label || act.product_code} size="xs" />
                 <span className="truncate text-xs font-extrabold text-slate-900">
                   {act.country_label || act.country} · {act.product_label || act.product_code}
                 </span>
@@ -1100,7 +1025,6 @@ export default function TempPhoneWorkspaceClient() {
   // 手机端专属旗舰原生流式体验（彻底消灭三层嵌套滚动盒叠罗汉，两步直达一键取号）
   // =========================================================================
   if (isMobile) {
-    const activeAppBadge = getAppBadge(currentProductObj.code);
     const mobileQuickApps = popularProducts.filter((p) => p.isHot).slice(0, 14);
 
     return (
@@ -1201,14 +1125,7 @@ export default function TempPhoneWorkspaceClient() {
             <div className={cn(glass.surface, "space-y-2.5 rounded-[22px] p-3 backdrop-blur-md")}>
               <div className="flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <span
-                    className={cn(
-                      "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-black shadow-sm",
-                      activeAppBadge.bg
-                    )}
-                  >
-                    {activeAppBadge.abbr}
-                  </span>
+                  <TempPhoneAppLogo code={currentProductObj.code} name={currentProductObj.name} size="lg" />
                   <div className="min-w-0">
                     <div className="text-[10.5px] font-bold text-[#8E7866]">第 1 步 · 已选应用</div>
                     <div className="truncate text-[14.5px] font-black text-[#17120E]">{currentProductObj.name}</div>
@@ -1230,7 +1147,6 @@ export default function TempPhoneWorkspaceClient() {
               <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {mobileQuickApps.map((prod) => {
                   const active = selectedProduct === prod.code;
-                  const badge = getAppBadge(prod.code);
                   return (
                     <button
                       key={prod.code}
@@ -1243,14 +1159,7 @@ export default function TempPhoneWorkspaceClient() {
                           : "border-[#ebd8c7]/90 bg-white/80 text-[#3C2F26]"
                       )}
                     >
-                      <span
-                        className={cn(
-                          "flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[8.5px] font-black",
-                          badge.bg
-                        )}
-                      >
-                        {badge.abbr}
-                      </span>
+                      <TempPhoneAppLogo code={prod.code} name={prod.name} size="xs" />
                       <span>{prod.name}</span>
                     </button>
                   );
@@ -1536,7 +1445,6 @@ export default function TempPhoneWorkspaceClient() {
                   <div className="grid grid-cols-2 gap-2">
                     {filteredProducts.map((prod) => {
                       const active = selectedProduct === prod.code;
-                      const badge = getAppBadge(prod.code);
                       return (
                         <button
                           key={prod.code}
@@ -1552,14 +1460,7 @@ export default function TempPhoneWorkspaceClient() {
                               : "border-[#ebd8c7]/80 bg-white text-[#17120E]"
                           )}
                         >
-                          <span
-                            className={cn(
-                              "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[11px] font-black",
-                              badge.bg
-                            )}
-                          >
-                            {badge.abbr}
-                          </span>
+                          <TempPhoneAppLogo code={prod.code} name={prod.name} size="md" />
                           <span className="truncate text-xs font-extrabold">{prod.name}</span>
                         </button>
                       );
@@ -1986,22 +1887,15 @@ export default function TempPhoneWorkspaceClient() {
             <div
               ref={appListFade.ref}
               {...appListFade.scrollFadeProps}
-              className="detail-scroll-fade sidebar-scroll relative min-h-0 flex-1 space-y-2 overflow-y-auto pr-0.5"
+              className="detail-scroll-fade sidebar-scroll relative isolate min-h-0 flex-1 space-y-2 overflow-y-auto pr-0.5"
             >
-              <SecondarySlidingIndicator
-                containerRef={appListFade.ref}
-                activeId={selectedProduct}
-                ready={filteredProducts.length > 0}
-                layoutKey={`${appSearch}:${filteredProducts.length}`}
-              />
               {filteredProducts.map((prod, index) => {
                 const active = selectedProduct === prod.code;
-                const badge = getAppBadge(prod.code);
                 return (
                   <div
                     key={prod.code}
                     data-wheel-item={prod.code}
-                    className={index < 14 ? "catalog-enter-item" : undefined}
+                    className={cn("relative z-10", index < 14 && "catalog-enter-item")}
                     style={index < 14 ? { animationDelay: `${Math.min(index * 16, 192)}ms` } : undefined}
                   >
                     <button
@@ -2017,14 +1911,7 @@ export default function TempPhoneWorkspaceClient() {
                       )}
                     >
                       <span className="flex min-w-0 items-center gap-2.5">
-                        <span
-                          className={cn(
-                            "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xs font-black shadow-2xs",
-                            badge.bg
-                          )}
-                        >
-                          {badge.abbr}
-                        </span>
+                        <TempPhoneAppLogo code={prod.code} name={prod.name} size="md" />
                         <span data-selection-title className="truncate">{prod.name}</span>
                       </span>
                       {prod.isHot ? (
@@ -2041,6 +1928,12 @@ export default function TempPhoneWorkspaceClient() {
                   </div>
                 );
               })}
+              <SecondarySlidingIndicator
+                containerRef={appListFade.ref}
+                activeId={selectedProduct}
+                ready={filteredProducts.length > 0}
+                layoutKey={`${appSearch}:${filteredProducts.length}`}
+              />
             </div>
           </section>
 
@@ -2054,13 +1947,30 @@ export default function TempPhoneWorkspaceClient() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
                 <h2 className="shrink-0 text-sm font-black text-slate-950">2. 选择国家与通道</h2>
-                <span className="truncate rounded-full border border-[#f2d6bc]/90 bg-white/70 px-2.5 py-0.5 text-[11px] font-bold text-[#c2410c] shadow-[inset_0_1px_0_#fff]">
-                  {currentProductObj.name}
+                <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-[#f2d6bc]/90 bg-white/75 py-0.5 pl-1 pr-2.5 text-[11px] font-bold text-[#c2410c] shadow-[inset_0_1px_0_#fff]">
+                  <TempPhoneAppLogo code={currentProductObj.code} name={currentProductObj.name} size="xs" />
+                  <span className="truncate">{currentProductObj.name}</span>
                 </span>
               </div>
 
               <div className="flex items-center gap-1.5">
-                <div className="inline-flex items-center gap-0.5 rounded-xl border border-[#ebd8c7]/80 bg-white/45 p-0.5 text-[11px] backdrop-blur-sm">
+                <div
+                  ref={sortSlider.containerRef}
+                  className="relative inline-flex items-center gap-0.5 rounded-full border border-[#ebd8c7]/80 bg-white/60 p-0.5 text-[11px] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] backdrop-blur-sm"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "pointer-events-none absolute top-0.5 bottom-0.5 left-0 z-0 rounded-full bg-gradient-to-r from-[#df7334] to-[#ea580c] shadow-[0_3px_10px_-3px_rgba(234,88,12,0.55)]",
+                      sortSlider.indicator.animated &&
+                        "transition-[transform,width] duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)]",
+                      sortSlider.indicator.visible ? "opacity-100" : "opacity-0"
+                    )}
+                    style={{
+                      width: `${sortSlider.indicator.width}px`,
+                      transform: `translate3d(${sortSlider.indicator.left}px, 0, 0)`,
+                    }}
+                  />
                   {(
                     [
                       { id: "recommended", label: "推荐" },
@@ -2071,13 +1981,15 @@ export default function TempPhoneWorkspaceClient() {
                   ).map((s) => (
                     <button
                       key={s.id}
+                      ref={sortSlider.setItemRef(s.id)}
                       type="button"
+                      aria-pressed={sortMode === s.id}
                       onClick={() => setSortMode(s.id)}
                       className={cn(
-                        "rounded-lg px-2 py-1 font-bold transition",
+                        "relative z-10 rounded-full px-2.5 py-1 font-bold transition-colors duration-200",
                         sortMode === s.id
-                          ? "bg-gradient-to-r from-[#df7334] to-[#ea580c] text-white shadow-2xs"
-                          : "text-slate-600 hover:bg-white/70 hover:text-primary"
+                          ? "text-white"
+                          : "text-slate-600 hover:text-[#c2410c]"
                       )}
                     >
                       {s.label}
@@ -2153,17 +2065,7 @@ export default function TempPhoneWorkspaceClient() {
                       当前筛选条件下暂无可用通道，请更换国家关键词或左侧应用。
                     </div>
                   ) : (
-                    <div key={offerBatchKey} className="relative space-y-2">
-                      <SecondarySlidingIndicator
-                        containerRef={offerListFade.ref}
-                        activeId={
-                          selectedOffer
-                            ? `${selectedOffer.country}:${selectedOffer.operator}:${selectedOffer.product}`
-                            : ""
-                        }
-                        ready={!catalogLoading && filteredOffers.length > 0}
-                        layoutKey={`${offerBatchKey}:${countrySearch}:${sortMode}:${filteredOffers.length}`}
-                      />
+                    <div key={offerBatchKey} className="relative isolate space-y-2">
                       {filteredOffers.slice(0, 80).map((offer, index) => {
                         const key = `${offer.country}:${offer.operator}:${offer.product}`;
                         const active =
@@ -2173,7 +2075,7 @@ export default function TempPhoneWorkspaceClient() {
                           <div
                             key={key}
                             data-wheel-item={key}
-                            className={index < 14 ? "catalog-enter-item" : undefined}
+                            className={cn("relative z-10", index < 14 && "catalog-enter-item")}
                             style={
                               index < 14
                                 ? { animationDelay: `${Math.min(index * 18, 216)}ms` }
@@ -2233,6 +2135,16 @@ export default function TempPhoneWorkspaceClient() {
                           </div>
                         );
                       })}
+                      <SecondarySlidingIndicator
+                        containerRef={offerListFade.ref}
+                        activeId={
+                          selectedOffer
+                            ? `${selectedOffer.country}:${selectedOffer.operator}:${selectedOffer.product}`
+                            : ""
+                        }
+                        ready={!catalogLoading && filteredOffers.length > 0}
+                        layoutKey={`${offerBatchKey}:${countrySearch}:${sortMode}:${filteredOffers.length}`}
+                      />
                     </div>
                   )}
                 </div>
@@ -2263,8 +2175,11 @@ export default function TempPhoneWorkspaceClient() {
                         <div className="truncate text-sm font-black text-slate-950">
                           {selectedOffer.countryLabel} {selectedOffer.prefix}
                         </div>
-                        <div className="truncate text-[11px] text-slate-500">
-                          {selectedOffer.productLabel} · <span className="font-mono">{selectedOffer.operator}</span>
+                        <div className="flex items-center gap-1.5 truncate text-[11px] text-slate-500">
+                          <TempPhoneAppLogo code={selectedOffer.product} name={selectedOffer.productLabel} size="xs" />
+                          <span className="truncate">
+                            {selectedOffer.productLabel} · <span className="font-mono">{selectedOffer.operator}</span>
+                          </span>
                         </div>
                       </div>
                     </div>

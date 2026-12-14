@@ -206,10 +206,10 @@ export default function AccountShell({ children }: { children: ReactNode }) {
     return (
       <PublicLayout contentClassName={cn("max-w-none px-4 py-3 md:px-6", isMobile && "!px-3")}>
         <div className="mx-auto w-full max-w-[1540px] space-y-4">
-          <div className="h-12 animate-pulse rounded-xl bg-orange-100" />
+          <div className="catalog-placeholder h-12 rounded-2xl border" style={{ animationDelay: "0ms" }} />
           <div className="grid min-h-0 min-w-0 flex-1 overflow-hidden gap-4 md:grid-cols-[220px_minmax(0,1fr)]">
-            <div className="h-72 animate-pulse rounded-xl bg-white" />
-            <div className="h-96 animate-pulse rounded-xl bg-white" />
+            <div className="catalog-placeholder h-72 rounded-2xl border" style={{ animationDelay: "110ms" }} />
+            <div className="catalog-placeholder h-96 rounded-2xl border" style={{ animationDelay: "220ms" }} />
           </div>
         </div>
       </PublicLayout>

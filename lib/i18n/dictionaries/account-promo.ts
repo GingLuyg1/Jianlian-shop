@@ -571,6 +571,8 @@ export const ACCOUNT_PROMO_EN_MAP: Record<string, string> = {
   "正在合成专属二维码海报...": "Generating QR poster...",
   "复制中...": "Copying...",
   "已复制海报": "Poster Copied",
+  "已复制": "Copied",
+  "复制海报": "Copy Poster",
   "导出中...": "Exporting...",
   "复制海报图片": "Copy Poster",
   "下载原图": "Download HD",

@@ -1173,129 +1173,268 @@ export function AppleIdCustomDetails({ product }: { product: Product }) {
 export function AppleIdDetails({ product }: { product: Product }) {
   const profile = parseAppleIdProfile(product);
   const { isNoSecurity, bannerTitle } = profile;
+  const isShadowrocket = /shadowrocket|小火箭/i.test(
+    `${product.slug ?? ""} ${product.name ?? ""}`
+  );
 
-  const highlights = [
-    {
-      icon: ShieldCheck,
-      title: "独享成品账号",
-      text: "一人一号独立交付，可长期稳定用于对应地区 App Store 应用与游戏下载。",
-    },
-    {
-      icon: Clock3,
-      title: "质保首次登录",
-      text: "质保首次登录可用；如遇登录异常、验证提示等问题，可随时联系在线客服协助处理。",
-    },
-    {
-      icon: KeyRound,
-      title: "建议 7 天后再改密",
-      text: isNoSecurity
-        ? "无密保成品号支持自主改密与绑定个人安全信息；为降低风控锁定概率，建议稳定使用 7 天后再修改密码或开启双重认证。"
-        : "带完整密保与生日信息支持改密；为降低风控锁定概率，建议稳定使用 7 天后再修改密码与密保。",
-    },
-    {
-      icon: Smartphone,
-      title: "仅限 App Store 登录",
-      text: "强烈建议仅在 App Store 商店内登录下载，请勿登录系统“设置 / iCloud / 查找”。",
-    },
-    {
-      icon: CheckCircle2,
-      title: isNoSecurity ? "账号密码秒级发货" : "全套信息秒级发货",
-      text: isNoSecurity
-        ? "支付后自动发放独享账号与密码（无密保可改密），支持全天候自助查询，到手即用。"
-        : "支付后自动发放账号、密码、3 组密保答案与出生日期，支持全天候自助查询。",
-    },
-    {
-      icon: BookOpen,
-      title: "配套图文教程",
-      text: "站内提供完整登录改密指南、验证失败排查与礼品卡订阅风控解锁教程，新手零门槛上手。",
-    },
-  ];
+  const highlights = isShadowrocket
+    ? [
+        {
+          icon: CheckCircle2,
+          title: "已购正版小火箭",
+          text: "美区账号已正版购入 Shadowrocket，登录 App Store「已购项目」即可免费下载，无需二次付款。",
+        },
+        {
+          icon: ShieldCheck,
+          title: "半年独享含密保",
+          text: "一人一号独立交付，半年美区稳定号且未开 iCloud，附完整密保问题答案，归您长期独享。",
+        },
+        {
+          icon: Smartphone,
+          title: "仅限 App Store 登录",
+          text: "强烈建议仅在 App Store 商店内登录下载，严禁登录系统“设置 / iCloud / 查找”，避免锁机。",
+        },
+        {
+          icon: ShieldAlert,
+          title: "仅售软件不含节点",
+          text: "本商品仅提供已购正版 Shadowrocket 软件的成品 Apple ID，不包含任何代理节点或订阅服务。",
+        },
+        {
+          icon: KeyRound,
+          title: "建议 7 天后再改密",
+          text: "附完整密保支持改密；为降低刚换设备触发苹果风控的概率，建议稳定使用 7 天后再修改密码与密保。",
+        },
+        {
+          icon: Clock3,
+          title: "自动秒发 · 质保首登",
+          text: "支付后 24 小时全自动发货，质保首次登录可用；遇登录异常或验证提示可随时联系在线客服。",
+        },
+      ]
+    : [
+        {
+          icon: ShieldCheck,
+          title: "独享成品账号",
+          text: "一人一号独立交付，可长期稳定用于对应地区 App Store 应用与游戏下载。",
+        },
+        {
+          icon: Clock3,
+          title: "质保首次登录",
+          text: "质保首次登录可用；如遇登录异常、验证提示等问题，可随时联系在线客服协助处理。",
+        },
+        {
+          icon: KeyRound,
+          title: "建议 7 天后再改密",
+          text: isNoSecurity
+            ? "无密保成品号支持自主改密与绑定个人安全信息；为降低风控锁定概率，建议稳定使用 7 天后再修改密码或开启双重认证。"
+            : "带完整密保与生日信息支持改密；为降低风控锁定概率，建议稳定使用 7 天后再修改密码与密保。",
+        },
+        {
+          icon: Smartphone,
+          title: "仅限 App Store 登录",
+          text: "强烈建议仅在 App Store 商店内登录下载，请勿登录系统“设置 / iCloud / 查找”。",
+        },
+        {
+          icon: CheckCircle2,
+          title: isNoSecurity ? "账号密码秒级发货" : "全套信息秒级发货",
+          text: isNoSecurity
+            ? "支付后自动发放独享账号与密码（无密保可改密），支持全天候自助查询，到手即用。"
+            : "支付后自动发放账号、密码、3 组密保答案与出生日期，支持全天候自助查询。",
+        },
+        {
+          icon: BookOpen,
+          title: "配套图文教程",
+          text: "站内提供完整登录改密指南、验证失败排查与礼品卡订阅风控解锁教程，新手零门槛上手。",
+        },
+      ];
 
-  const rules = [
-    [
-      "商品内容",
-      isNoSecurity
-        ? `${product.name}，独享成品账号（无密保可改密，到手即可在 App Store 登录下载）。`
-        : `${product.name}，独享成品账号，附完整密保问题答案与生日信息。`,
-    ],
-    ["适用场景", "用于 App Store 下载对应国家/地区上架的海外 App、AI 应用（如 ChatGPT / Claude / TikTok）或游戏。"],
-    [
-      "发货格式",
-      isNoSecurity
-        ? "账号（邮箱） ---- 密码（无密保可改密，具体以订单卡密回执为准）。"
-        : "账号（邮箱） ---- 密码 ---- 密保问题与答案（3 组） ---- 出生日期（具体以订单卡密回执为准）。",
-    ],
-    ["质保政策", "质保首次登录可用。收到账号后请先在 App Store 验证登录；如遇首次登录异常、停用或提示验证失败，请联系在线客服协助核实处理。"],
-    [
-      "改密与安全建议",
-      <>
-        账号支持通过{" "}
-        <a
-          href="https://appleid.apple.com/"
-          target="_blank"
-          rel="noreferrer"
-          className="font-semibold text-sky-700 underline underline-offset-4 hover:text-sky-600"
-        >
-          Apple ID 官网
-        </a>{" "}
-        {isNoSecurity
-          ? "自主修改密码、补充安全设置或绑定个人手机号。为避免刚拿到新环境立即修改敏感信息触发苹果风控，强烈建议先正常登录使用 7 天后再进行改密或开启双重认证。"
-          : "修改密码、密保与绑定手机号。为避免刚拿到新环境立即修改敏感信息触发苹果风控，强烈建议先正常登录使用 7 天后再修改密码、密保等问题。"}
-      </>,
-    ],
-    ["重要使用限制", "严禁在系统“设置 / iCloud / 查找我的 iPhone”中登录，以免触发设备锁或个人隐私同步风险；请勿用于违规用途或多人共享。"],
-  ];
+  const rules = isShadowrocket
+    ? [
+        [
+          "商品内容",
+          `${product.name}，美区独享半年成品号，已正版购买 Shadowrocket（小火箭），未开 iCloud，附完整密保问题答案与生日信息。`,
+        ],
+        [
+          "适用场景",
+          "用于 iPhone / iPad 在美区 App Store「已购项目」直接免费下载与更新正版 Shadowrocket（小火箭），同时可正常下载其他美区免费海外 App。",
+        ],
+        [
+          "下载防坑提示",
+          "登录 App Store 后请点击右上角头像 → 进入「App / 已购项目」找到 Shadowrocket 点击云朵图标免费下载；若直接在搜索页看到 $2.99 价格切勿点付款，回到已购项目列表即可直接免费安装。",
+        ],
+        [
+          "发货格式",
+          "账号（邮箱） ---- 密码 ---- 密保问题与答案（3 组） ---- 出生日期（具体以订单卡密回执为准）。",
+        ],
+        [
+          "质保政策",
+          "质保首次登录可用且确保账号内已购正版 Shadowrocket。收到账号后请第一时间在 App Store 验证登录；如遇首次登录异常、停用或提示验证失败，请联系在线客服协助核实处理。",
+        ],
+        [
+          "改密与安全建议",
+          <>
+            账号支持通过{" "}
+            <a
+              href="https://appleid.apple.com/"
+              target="_blank"
+              rel="noreferrer"
+              className="font-semibold text-[#0071E3] underline underline-offset-4 hover:text-[#005BBF]"
+            >
+              Apple ID 官网
+            </a>{" "}
+            修改密码、密保与绑定手机号。为避免刚切换新设备/新 IP 立即修改敏感资料触发苹果风控，强烈建议先正常登录使用 7 天后再修改密码与密保问题。
+          </>,
+        ],
+        [
+          "重要使用限制",
+          "严禁在系统“设置 / iCloud / 查找我的 iPhone”中登录，以免触发设备锁或个人隐私同步风险；本商品仅售已购软件成品号，不包含任何节点或订阅服务，请勿多人共享或用于违规用途。",
+        ],
+      ]
+    : [
+        [
+          "商品内容",
+          isNoSecurity
+            ? `${product.name}，独享成品账号（无密保可改密，到手即可在 App Store 登录下载）。`
+            : `${product.name}，独享成品账号，附完整密保问题答案与生日信息。`,
+        ],
+        ["适用场景", "用于 App Store 下载对应国家/地区上架的海外 App、AI 应用（如 ChatGPT / Claude / TikTok）或游戏。"],
+        [
+          "发货格式",
+          isNoSecurity
+            ? "账号（邮箱） ---- 密码（无密保可改密，具体以订单卡密回执为准）。"
+            : "账号（邮箱） ---- 密码 ---- 密保问题与答案（3 组） ---- 出生日期（具体以订单卡密回执为准）。",
+        ],
+        ["质保政策", "质保首次登录可用。收到账号后请先在 App Store 验证登录；如遇首次登录异常、停用或提示验证失败，请联系在线客服协助核实处理。"],
+        [
+          "改密与安全建议",
+          <>
+            账号支持通过{" "}
+            <a
+              href="https://appleid.apple.com/"
+              target="_blank"
+              rel="noreferrer"
+              className="font-semibold text-[#0071E3] underline underline-offset-4 hover:text-[#005BBF]"
+            >
+              Apple ID 官网
+            </a>{" "}
+            {isNoSecurity
+              ? "自主修改密码、补充安全设置或绑定个人手机号。为避免刚拿到新环境立即修改敏感信息触发苹果风控，强烈建议先正常登录使用 7 天后再进行改密或开启双重认证。"
+              : "修改密码、密保与绑定手机号。为避免刚拿到新环境立即修改敏感信息触发苹果风控，强烈建议先正常登录使用 7 天后再修改密码、密保等问题。"}
+          </>,
+        ],
+        ["重要使用限制", "严禁在系统“设置 / iCloud / 查找我的 iPhone”中登录，以免触发设备锁或个人隐私同步风险；请勿用于违规用途或多人共享。"],
+      ];
 
-  const steps = [
-    [
-      "第一步：下单获取交付卡密",
-      isNoSecurity
-        ? "选择目标国家/地区 Apple ID 完成下单，在订单详情或收件邮箱中查看独享账号与密码信息。"
-        : "选择目标国家/地区 Apple ID 完成下单，在订单详情或收件邮箱中查看账号、密码、密保与生日信息。",
-    ],
-    ["第二步：仅在 App Store 登录", "打开手机桌面「App Store」→ 点击右上角头像 → 下拉退出原账号 → 输入新账号与密码登录（切勿在系统设置/iCloud 登录）。"],
-    ["第三步：跳过双重认证弹窗", "如弹出「Apple ID 安全」提示，请点击「其他选项」→「不升级」，避免强行绑定他人或异常手机号。"],
-    ["第四步：正常下载应用并养号 7 天", "登录成功后即可直接搜索下载海外 App；建议保持当前设备稳定使用 7 天，让苹果信任当前设备环境。"],
-    [
-      isNoSecurity ? "第五步：7 天后自主改密与绑定" : "第五步：7 天后自主修改密码与密保",
-      <>
-        稳定使用满 7 天后，可访问{" "}
-        <a
-          href="https://appleid.apple.com/"
-          target="_blank"
-          rel="noreferrer"
-          className="font-semibold text-sky-700 underline underline-offset-4 hover:text-sky-600"
-        >
-          Apple ID 官网
-        </a>
-        {isNoSecurity
-          ? "，自主修改为您自己的密码、补充安全资料或开启双重认证。"
-          : "，使用交付的密保问题与生日验证身份后，修改为您自己的密码、密保问题或开启双重认证。"}
-      </>,
-    ],
-  ];
+  const steps = isShadowrocket
+    ? [
+        [
+          "第一步：下单获取完整卡密",
+          "完成付款后系统自动发货，在订单详情页或收件邮箱中查看美区 Apple ID 账号、密码、3 组密保与生日信息。",
+        ],
+        [
+          "第二步：仅在 App Store 退出并登录",
+          "打开手机桌面「App Store」→ 点击右上角头像 → 下拉到最底部点「退出登录」→ 输入新收到的美区账号与密码（切勿在系统设置 / iCloud 登录）。",
+        ],
+        [
+          "第三步：跳过双重认证升级弹窗",
+          "如弹出「Apple ID 安全」提示，请点击「其他选项」→「不升级」，避免强行绑定他人或异常手机号。",
+        ],
+        [
+          "第四步：前往「已购项目」免费下载 Shadowrocket",
+          "登录成功后点击右上角头像 → 进入「App / 已购项目」→ 找到「Shadowrocket」点击右侧云朵图标即可免费下载安装（下载完成后可直接退出并换回您自己的 Apple ID，已装小火箭正常使用）。",
+        ],
+        [
+          "第五步：稳定使用 7 天后再改密码与密保",
+          <>
+            如需长期自持更新，建议稳定使用满 7 天后再访问{" "}
+            <a
+              href="https://appleid.apple.com/"
+              target="_blank"
+              rel="noreferrer"
+              className="font-semibold text-[#0071E3] underline underline-offset-4 hover:text-[#005BBF]"
+            >
+              Apple ID 官网
+            </a>
+            ，使用交付的密保问题与生日验证身份后，修改为您自己的密码与密保问题。
+          </>,
+        ],
+      ]
+    : [
+        [
+          "第一步：下单获取交付卡密",
+          isNoSecurity
+            ? "选择目标国家/地区 Apple ID 完成下单，在订单详情或收件邮箱中查看独享账号与密码信息。"
+            : "选择目标国家/地区 Apple ID 完成下单，在订单详情或收件邮箱中查看账号、密码、密保与生日信息。",
+        ],
+        ["第二步：仅在 App Store 登录", "打开手机桌面「App Store」→ 点击右上角头像 → 下拉退出原账号 → 输入新账号与密码登录（切勿在系统设置/iCloud 登录）。"],
+        ["第三步：跳过双重认证弹窗", "如弹出「Apple ID 安全」提示，请点击「其他选项」→「不升级」，避免强行绑定他人或异常手机号。"],
+        ["第四步：正常下载应用并养号 7 天", "登录成功后即可直接搜索下载海外 App；建议保持当前设备稳定使用 7 天，让苹果信任当前设备环境。"],
+        [
+          isNoSecurity ? "第五步：7 天后自主改密与绑定" : "第五步：7 天后自主修改密码与密保",
+          <>
+            稳定使用满 7 天后，可访问{" "}
+            <a
+              href="https://appleid.apple.com/"
+              target="_blank"
+              rel="noreferrer"
+              className="font-semibold text-[#0071E3] underline underline-offset-4 hover:text-[#005BBF]"
+            >
+              Apple ID 官网
+            </a>
+            {isNoSecurity
+              ? "，自主修改为您自己的密码、补充安全资料或开启双重认证。"
+              : "，使用交付的密保问题与生日验证身份后，修改为您自己的密码、密保问题或开启双重认证。"}
+          </>,
+        ],
+      ];
 
-  const notices = [
-    "质保范围：质保首次登录。首次登录如遇密码错误、账号锁定或异常验证，请保留截图并第一时间联系在线客服协助处理。",
-    isNoSecurity
-      ? "关于修改密码：本规格为无密保可改密成品号，账号完全独享；刚切换新设备/新 IP 立刻修改密码极易触发苹果自动风控，建议先正常使用 7 天后再改密。"
-      : "关于修改密码/密保：账号完全独享，但刚切换新设备/新 IP 立刻修改密码或密保极易触发苹果自动风控，建议先正常使用 7 天后再修改。",
-    "切勿登录系统设置与 iCloud：仅在 App Store 内登录下载应用；登录 iCloud 导致的锁机或数据同步风险需自行承担。",
-    "登录弹窗处理：遇到“升级账号安全性”提示时请选择「其他选项 → 不升级」；若遇到“登录验证失败 / 发生未知错误”，请查看下方配套排障教程。",
-    "更新老 App 提示：手机里原先用其他 ID 下载的 App 无法直接用新 ID 更新，卸载后使用当前 ID 重新下载即可。",
-  ];
+  const notices = isShadowrocket
+    ? [
+        "切勿登录系统设置与 iCloud：仅在 App Store 商店内登录下载应用；在系统设置登录 iCloud 导致的锁机或数据同步风险需自行承担。",
+        "下载方式提醒：请从 App Store 右上角头像 →「App / 已购项目」中点云朵图标免费下载 Shadowrocket，切勿在搜索页看到价格时误点付费。",
+        "不含代理节点：本商品仅出售已购正版 Shadowrocket 软件的独享美区 Apple ID，不包含任何网络节点或机场订阅。",
+        "关于修改密码/密保：账号完全独享，但刚切换新设备/新 IP 立刻修改密码或密保极易触发苹果风控停用，建议稳定使用 7 天后再修改。",
+        "质保范围：质保首次登录可用。首次登录如遇密码错误、账号锁定或异常验证，请保留截图并第一时间联系在线客服处理。",
+      ]
+    : [
+        "质保范围：质保首次登录。首次登录如遇密码错误、账号锁定或异常验证，请保留截图并第一时间联系在线客服协助处理。",
+        isNoSecurity
+          ? "关于修改密码：本规格为无密保可改密成品号，账号完全独享；刚切换新设备/新 IP 立刻修改密码极易触发苹果自动风控，建议先正常使用 7 天后再改密。"
+          : "关于修改密码/密保：账号完全独享，但刚切换新设备/新 IP 立刻修改密码或密保极易触发苹果自动风控，建议先正常使用 7 天后再修改。",
+        "切勿登录系统设置与 iCloud：仅在 App Store 内登录下载应用；登录 iCloud 导致的锁机或数据同步风险需自行承担。",
+        "登录弹窗处理：遇到“升级账号安全性”提示时请选择「其他选项 → 不升级」；若遇到“登录验证失败 / 发生未知错误”，请查看下方配套排障教程。",
+        "更新老 App 提示：手机里原先用其他 ID 下载的 App 无法直接用新 ID 更新，卸载后使用当前 ID 重新下载即可。",
+      ];
 
-  const faqs = [
-    ["质保多久？遇到登录异常怎么办？", "本商品质保首次登录。拿到账号后请尽快在 App Store 测试首次登录，若出现无法登录、停用或异常报错，直接联系在线客服协助排查或处理。"],
-    [
-      isNoSecurity ? "无密保账号可以修改密码吗？" : "拿到手可以立刻改密码和密保吗？",
-      isNoSecurity
-        ? "可以！无密保规格归您独享且支持自主改密与绑定个人安全资料；但苹果对新设备立即变更密码非常敏感，强烈建议稳定使用 7 天后再前往 Apple ID 官网修改密码。"
-        : "账号归您独享且支持改密/改密保，但苹果对新设备立即变更安全资料非常敏感，容易触发风控停用。强烈建议稳定使用 7 天后再前往 Apple ID 官网修改密码、密保问题。",
-    ],
-    ["可以登录系统设置里的 iCloud 吗？", "不可以！请务必只在 App Store 商店中登录，千万不要在手机“设置 → iCloud”中登录，防止引发激活锁或通讯录/相册混串。"],
-    ["充值礼品卡后订阅提示“你的购买无法完成”怎么办？", "这属于苹果对新号/无绑卡礼品卡余额订阅的常见风控提示，余额不会丢失。可点击下方《礼品卡充值后订阅失败解决攻略》按步骤联系苹果客服一键解除限制。"],
-  ];
+  const faqs = isShadowrocket
+    ? [
+        [
+          "登录后在 App Store 搜索 Shadowrocket 还是显示 $2.99 怎么办？",
+          "属于 App Store 缓存延迟的正常现象。请不要直接点价格购买，点击 App Store 右上角头像 → 进入「App / 已购项目」列表即可看到已购的 Shadowrocket，直接点云朵图标即可免费下载。",
+        ],
+        [
+          "下载完小火箭后可以退出换回我自己的国区 Apple ID 吗？",
+          "可以！只要是通过 App Store 登录并下载完成，就可以安全退出并切回您自己的 Apple ID，已安装的 Shadowrocket 可以长期正常使用；以后需要更新版本时，再临时登录本账号更新即可。",
+        ],
+        [
+          "这个商品包含节点/梯子吗？",
+          "不包含。本商品仅提供已经正版购买 Shadowrocket（小火箭）的美区独享 Apple ID 成品账号，不含任何代理节点或订阅服务。",
+        ],
+        [
+          "拿到手可以立刻改密码和密保吗？能登录系统设置/iCloud 吗？",
+          "账号归您独享支持改密，但苹果对新设备立即改密非常敏感，建议先正常使用 7 天后再前往 Apple ID 官网修改密码与密保；另外切记严禁登录系统「设置 / iCloud」，仅限 App Store 使用。",
+        ],
+      ]
+    : [
+        ["质保多久？遇到登录异常怎么办？", "本商品质保首次登录。拿到账号后请尽快在 App Store 测试首次登录，若出现无法登录、停用或异常报错，直接联系在线客服协助排查或处理。"],
+        [
+          isNoSecurity ? "无密保账号可以修改密码吗？" : "拿到手可以立刻改密码和密保吗？",
+          isNoSecurity
+            ? "可以！无密保规格归您独享且支持自主改密与绑定个人安全资料；但苹果对新设备立即变更密码非常敏感，强烈建议稳定使用 7 天后再前往 Apple ID 官网修改密码。"
+            : "账号归您独享且支持改密/改密保，但苹果对新设备立即变更安全资料非常敏感，容易触发风控停用。强烈建议稳定使用 7 天后再前往 Apple ID 官网修改密码、密保问题。",
+        ],
+        ["可以登录系统设置里的 iCloud 吗？", "不可以！请务必只在 App Store 商店中登录，千万不要在手机“设置 → iCloud”中登录，防止引发激活锁或通讯录/相册混串。"],
+        ["充值礼品卡后订阅提示“你的购买无法完成”怎么办？", "这属于苹果对新号/无绑卡礼品卡余额订阅的常见风控提示，余额不会丢失。可点击下方《礼品卡充值后订阅失败解决攻略》按步骤联系苹果客服一键解除限制。"],
+      ];
 
   const tutorialLinks = [
     {
@@ -1321,10 +1460,10 @@ export function AppleIdDetails({ product }: { product: Product }) {
         <div className="relative bg-gradient-to-br from-sky-500 via-blue-600 to-blue-900 px-6 py-7 text-white">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex rounded-full border border-white/30 bg-white/15 px-3 py-1 text-xs font-semibold">
-              海外 App Store · 独享成品号
+              {isShadowrocket ? "美区 App Store · 已购正版小火箭" : "海外 App Store · 独享成品号"}
             </span>
             <span className="inline-flex rounded-full border border-emerald-300/40 bg-emerald-400/20 px-3 py-1 text-xs font-semibold text-emerald-50">
-              质保首次登录 · 客服协助
+              {isShadowrocket ? "半年独享未开 iCloud · 质保首登" : "质保首次登录 · 客服协助"}
             </span>
             <span className="inline-flex rounded-full border border-amber-300/40 bg-amber-400/20 px-3 py-1 text-xs font-semibold text-amber-50">
               {isNoSecurity ? "无密保可改密 · 建议 7 天后改密" : "建议 7 天后改密/密保"}
@@ -1334,13 +1473,17 @@ export function AppleIdDetails({ product }: { product: Product }) {
             {bannerTitle}
           </h2>
           <p className="mt-2 text-base font-semibold text-sky-100">
-            {isNoSecurity
-              ? "无密保支持自行改密 · 仅限 App Store 下载使用 · 自动秒发"
-              : "带完整密保与生日 · 仅限 App Store 下载使用 · 自动秒发"}
+            {isShadowrocket
+              ? "已正版购买 Shadowrocket（小火箭） · 含密保 · 仅限 App Store 下载 · 自动秒发"
+              : isNoSecurity
+                ? "无密保支持自行改密 · 仅限 App Store 下载使用 · 自动秒发"
+                : "带完整密保与生日 · 仅限 App Store 下载使用 · 自动秒发"}
           </p>
           <p className="mt-3 max-w-3xl text-sm leading-7 text-sky-50/90">
-            {isNoSecurity
-              ? "专为海外 App Store 应用与游戏下载打造。本规格为无密保独享号，质保首次登录，遇异常可联系在线客服协助处理；为保障账号长期稳定，建议先正常使用 7 天后再修改密码或绑定个人资料。"
+            {isShadowrocket
+              ? "专为下载正版 Shadowrocket（小火箭）打造的美区独享半年成品号。登录 App Store 后前往「已购项目」点击云朵即可免费下载，无需二次付费；质保首次登录，为保障账号长期稳定，建议正常使用 7 天后再修改密码与密保。"
+              : isNoSecurity
+                ? "专为海外 App Store 应用与游戏下载打造。本规格为无密保独享号，质保首次登录，遇异常可联系在线客服协助处理；为保障账号长期稳定，建议先正常使用 7 天后再修改密码或绑定个人资料。"
               : "专为海外 App Store 应用与游戏下载打造。质保首次登录，遇异常可联系在线客服协助处理；为保障账号长期稳定，建议先正常使用 7 天后再修改密码与密保问题。"}
           </p>
         </div>
@@ -1351,9 +1494,9 @@ export function AppleIdDetails({ product }: { product: Product }) {
             return (
               <div
                 key={item.title}
-                className="rounded-xl border border-sky-100 bg-sky-50/50 p-4 text-center"
+                className="rounded-xl border border-[#0071E3]/15 bg-[#F2F8FF] p-4 text-center"
               >
-                <Icon className="mx-auto h-7 w-7 text-sky-700" />
+                <Icon className="mx-auto h-7 w-7 text-[#0071E3]" />
                 <div className="mt-2 text-sm font-semibold text-slate-950">
                   {item.title}
                 </div>
@@ -1403,9 +1546,9 @@ export function AppleIdDetails({ product }: { product: Product }) {
         </div>
       </section>
 
-      <section className="rounded-2xl border border-sky-200 bg-white p-5">
+      <section className="rounded-2xl border border-[#0071E3]/20 bg-white p-5">
         <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
-          <ShieldCheck className="h-5 w-5 text-sky-700" />
+          <ShieldCheck className="h-5 w-5 text-[#0071E3]" />
           商品说明、质保与交付规则
         </h3>
         <div className="mt-4 space-y-3">
@@ -1418,7 +1561,7 @@ export function AppleIdDetails({ product }: { product: Product }) {
                   "rounded-xl border px-4 py-3 text-sm leading-6",
                   isWarningRule
                     ? "border-red-200 bg-red-50/75"
-                    : "border-sky-100 bg-sky-50/30"
+                    : "border-[#0071E3]/15 bg-[#F5F9FF]"
                 )}
               >
                 <span className={cn("font-semibold", isWarningRule ? "text-red-700" : "text-slate-950")}>
@@ -1436,16 +1579,16 @@ export function AppleIdDetails({ product }: { product: Product }) {
         </div>
       </section>
 
-      <section className="rounded-2xl border border-sky-200 bg-white p-5">
+      <section className="rounded-2xl border border-[#0071E3]/20 bg-white p-5">
         <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
-          <CheckCircle2 className="h-5 w-5 text-sky-700" />
-          使用步骤
+          <CheckCircle2 className="h-5 w-5 text-[#0071E3]" />
+          {isShadowrocket ? "小火箭 Shadowrocket 正确下载与使用步骤" : "使用步骤"}
         </h3>
         <div className="mt-4 space-y-3">
           {steps.map(([title, text]) => (
             <div
               key={String(title)}
-              className="rounded-xl border border-sky-100 bg-sky-50/30 px-4 py-3"
+              className="rounded-xl border border-[#0071E3]/15 bg-[#F5F9FF] px-4 py-3"
             >
               <div className="text-sm font-semibold text-slate-950">
                 {title}
@@ -1474,16 +1617,16 @@ export function AppleIdDetails({ product }: { product: Product }) {
         </ul>
       </section>
 
-      <section className="rounded-2xl border border-sky-200 bg-white p-5">
+      <section className="rounded-2xl border border-[#0071E3]/20 bg-white p-5">
         <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
-          <HelpCircle className="h-5 w-5 text-sky-700" />
+          <HelpCircle className="h-5 w-5 text-[#0071E3]" />
           常见问题（FAQ）
         </h3>
         <div className="mt-4 space-y-3">
           {faqs.map(([question, answer]) => (
             <details
               key={question}
-              className="rounded-xl border border-sky-100 bg-sky-50/30 px-4 py-3"
+              className="rounded-xl border border-[#0071E3]/15 bg-[#F5F9FF] px-4 py-3"
             >
               <summary className="cursor-pointer text-sm font-semibold text-slate-950">
                 {question}
@@ -1494,7 +1637,7 @@ export function AppleIdDetails({ product }: { product: Product }) {
         </div>
       </section>
 
-      <div className="flex flex-col gap-3 rounded-2xl border border-sky-200 bg-gradient-to-r from-sky-50 via-blue-50/70 to-sky-50 p-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-2xl border border-[#0071E3]/20 bg-gradient-to-r from-[#F2F8FF] via-[#E8F3FF]/80 to-[#F2F8FF] p-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="text-sm font-bold text-slate-950">首次登录遇到异常或有地区选择疑问？</div>
           <p className="mt-1 text-xs text-slate-600">
@@ -1504,7 +1647,7 @@ export function AppleIdDetails({ product }: { product: Product }) {
         <button
           type="button"
           onClick={openPublicSupport}
-          className="inline-flex shrink-0 items-center justify-center rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-sky-700 sm:text-sm"
+          className="inline-flex shrink-0 items-center justify-center rounded-xl bg-[#0071E3] px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#005BBF] sm:text-sm"
         >
           联系在线客服
         </button>

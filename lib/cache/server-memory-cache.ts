@@ -5,6 +5,7 @@ export type ServerCacheNamespace = "catalog" | "seo" | "dashboard" | "fivemail";
 type CacheEntry<T> = {
   value: T;
   expiresAt: number;
+  staleUntil: number;
 };
 
 const invalidationListeners = new Map<ServerCacheNamespace, Set<() => void>>();
@@ -41,12 +42,16 @@ export function invalidateServerCache(namespaces: ServerCacheNamespace | ServerC
 
 export function createSingletonTtlCache<T>(options: {
   ttlMs: number;
+  staleWhileRevalidateMs?: number;
   namespaces?: ServerCacheNamespace | ServerCacheNamespace[];
 }) {
+  const swrMs = Math.max(0, options.staleWhileRevalidateMs ?? 0);
   let cached: CacheEntry<T> | null = null;
   let inFlight: Promise<T> | null = null;
+  let generation = 0;
 
   const clear = () => {
+    generation += 1;
     cached = null;
   };
 
@@ -54,27 +59,49 @@ export function createSingletonTtlCache<T>(options: {
     registerServerCacheInvalidator(options.namespaces, clear);
   }
 
+  const startLoad = (loader: () => Promise<T>): Promise<T> => {
+    const loadGen = generation;
+    const promise = loader()
+      .then((value) => {
+        if (loadGen === generation) {
+          const loadedAt = Date.now();
+          cached = {
+            value,
+            expiresAt: loadedAt + options.ttlMs,
+            staleUntil: loadedAt + options.ttlMs + swrMs,
+          };
+        }
+        return value;
+      })
+      .finally(() => {
+        if (inFlight === promise) {
+          inFlight = null;
+        }
+      });
+    inFlight = promise;
+    return promise;
+  };
+
   return {
     async getOrLoad(loader: () => Promise<T>, forceFresh = false): Promise<T> {
       const now = Date.now();
-      if (!forceFresh && cached && cached.expiresAt > now) {
-        return cached.value;
+      if (!forceFresh && cached) {
+        if (cached.expiresAt > now) {
+          return cached.value;
+        }
+        if (swrMs > 0 && cached.staleUntil > now) {
+          if (!inFlight) {
+            void startLoad(loader).catch(() => {
+              // Keep serving the warm stale snapshot if background refresh fails.
+            });
+          }
+          return cached.value;
+        }
       }
       if (!forceFresh && inFlight) {
         return inFlight;
       }
-      const promise = loader()
-        .then((value) => {
-          cached = { value, expiresAt: Date.now() + options.ttlMs };
-          return value;
-        })
-        .finally(() => {
-          if (inFlight === promise) {
-            inFlight = null;
-          }
-        });
-      inFlight = promise;
-      return promise;
+      return startLoad(loader);
     },
     clear,
   };
@@ -82,13 +109,17 @@ export function createSingletonTtlCache<T>(options: {
 
 export function createKeyedTtlCache<T>(options: {
   ttlMs: number;
+  staleWhileRevalidateMs?: number;
   maxEntries: number;
   namespaces?: ServerCacheNamespace | ServerCacheNamespace[];
 }) {
+  const swrMs = Math.max(0, options.staleWhileRevalidateMs ?? 0);
   const store = new Map<string, CacheEntry<T>>();
   const inFlight = new Map<string, Promise<T>>();
+  let generation = 0;
 
   const clear = () => {
+    generation += 1;
     store.clear();
   };
 
@@ -100,7 +131,7 @@ export function createKeyedTtlCache<T>(options: {
     if (store.size <= options.maxEntries) return;
     const now = Date.now();
     store.forEach((entry, key) => {
-      if (entry.expiresAt <= now) {
+      if (entry.staleUntil <= now) {
         store.delete(key);
       }
     });
@@ -111,36 +142,58 @@ export function createKeyedTtlCache<T>(options: {
     }
   };
 
+  const startLoad = (key: string, loader: () => Promise<T>): Promise<T> => {
+    const loadGen = generation;
+    const promise = loader()
+      .then((value) => {
+        if (loadGen === generation) {
+          const loadedAt = Date.now();
+          store.delete(key);
+          store.set(key, {
+            value,
+            expiresAt: loadedAt + options.ttlMs,
+            staleUntil: loadedAt + options.ttlMs + swrMs,
+          });
+          prune();
+        }
+        return value;
+      })
+      .finally(() => {
+        if (inFlight.get(key) === promise) {
+          inFlight.delete(key);
+        }
+      });
+
+    inFlight.set(key, promise);
+    return promise;
+  };
+
   return {
     async getOrLoad(key: string, loader: () => Promise<T>, forceFresh = false): Promise<T> {
       const now = Date.now();
       if (!forceFresh) {
         const hit = store.get(key);
-        if (hit && hit.expiresAt > now) {
-          // Refresh insertion order for LRU behavior
-          store.delete(key);
-          store.set(key, hit);
-          return hit.value;
+        if (hit) {
+          if (hit.expiresAt > now) {
+            // Refresh insertion order for LRU behavior
+            store.delete(key);
+            store.set(key, hit);
+            return hit.value;
+          }
+          if (swrMs > 0 && hit.staleUntil > now) {
+            if (!inFlight.has(key)) {
+              void startLoad(key, loader).catch(() => {
+                // Keep serving stale entry if background refresh fails.
+              });
+            }
+            return hit.value;
+          }
         }
         const pending = inFlight.get(key);
         if (pending) return pending;
       }
 
-      const promise = loader()
-        .then((value) => {
-          store.delete(key);
-          store.set(key, { value, expiresAt: Date.now() + options.ttlMs });
-          prune();
-          return value;
-        })
-        .finally(() => {
-          if (inFlight.get(key) === promise) {
-            inFlight.delete(key);
-          }
-        });
-
-      inFlight.set(key, promise);
-      return promise;
+      return startLoad(key, loader);
     },
     clear,
   };
