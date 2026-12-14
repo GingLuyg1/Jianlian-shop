@@ -263,6 +263,24 @@ export type SeoProductSitemapEntry = {
 /**
  * 分页拉取全部在售商品用于 sitemap.xml（突破 Supabase PostgREST 单次 1000 行上限）。
  */
+function isHiddenCatalogCarrierProduct(row: {
+  slug?: string | null;
+  metadata?: Record<string, unknown> | null;
+}): boolean {
+  if (row.slug === "api-otp-gmail-service") return true;
+  return Boolean(row.metadata && typeof row.metadata === "object" && row.metadata.hidden_from_standard_catalog === true);
+}
+
+function isPreorderProductMetadata(metadata: Record<string, unknown> | null | undefined): boolean {
+  if (!metadata || typeof metadata !== "object") return false;
+  return Boolean(
+    metadata.preorder === true ||
+      metadata.is_preorder === true ||
+      metadata.fulfillment_mode === "preorder" ||
+      metadata.delivery_mode === "preorder"
+  );
+}
+
 export async function listSeoProductSitemapEntries(): Promise<SeoProductSitemapEntry[]> {
   if (!hasSupabaseServerConfig()) return [];
   return seoSitemapProductsMemoryCache.getOrLoad(async () => {
@@ -274,14 +292,25 @@ export async function listSeoProductSitemapEntries(): Promise<SeoProductSitemapE
     for (let offset = 0; offset < maxRows; offset += pageSize) {
       const { data, error } = await supabase
         .from("products")
-        .select("id,slug,updated_at,category_id")
+        .select("id,slug,updated_at,category_id,stock,metadata")
         .eq("status", "active")
         .order("updated_at", { ascending: false })
         .order("id", { ascending: true })
         .range(offset, offset + pageSize - 1);
 
       if (error || !data || data.length === 0) break;
-      all.push(...(data as SeoProductSitemapEntry[]));
+      for (const raw of data as Array<
+        SeoProductSitemapEntry & { stock?: number | null; metadata?: Record<string, unknown> | null }
+      >) {
+        if (isHiddenCatalogCarrierProduct(raw)) continue;
+        if (Number(raw.stock ?? 0) <= 0 && !isPreorderProductMetadata(raw.metadata)) continue;
+        all.push({
+          id: raw.id,
+          slug: raw.slug,
+          updated_at: raw.updated_at,
+          category_id: raw.category_id,
+        });
+      }
       if (data.length < pageSize) break;
     }
 
@@ -299,14 +328,17 @@ export async function listSeoProducts() {
   for (let offset = 0; offset < maxRows; offset += pageSize) {
     const { data, error } = await supabase
       .from("products")
-      .select("id,name,slug,short_description,description,image_url,price,original_price,stock,status,updated_at,category_id")
+      .select("id,name,slug,short_description,description,image_url,price,original_price,stock,status,updated_at,category_id,metadata")
       .eq("status", "active")
       .order("updated_at", { ascending: false })
       .order("id", { ascending: true })
       .range(offset, offset + pageSize - 1);
 
     if (error || !data || data.length === 0) break;
-    all.push(...(data as SeoProduct[]));
+    for (const raw of data as SeoProduct[]) {
+      if (isHiddenCatalogCarrierProduct(raw)) continue;
+      all.push(raw);
+    }
     if (data.length < pageSize) break;
   }
 

@@ -529,13 +529,102 @@ function ProductDetailContent() {
   );
 }
 
+function ProductDetailSsrFallback() {
+  const initialSeo = useInitialSeoProduct();
+  const product = initialSeo.product;
+  if (!product) {
+    return <ProductDetailLoadingCard />;
+  }
+
+  const categoryPath = getCategoryPath(initialSeo.categories, product.category_id ?? null);
+  const stock = Number(product.stock ?? 0);
+  const soldOut = product.status === "sold_out" || stock <= 0;
+
+  return (
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_386px] lg:items-start">
+      <div className="space-y-5">
+        <Card>
+          <CardContent className="grid gap-4 p-4 sm:grid-cols-[240px_minmax(0,1fr)] sm:gap-5 sm:p-5">
+            <div className="mx-auto aspect-square w-full max-w-[180px] overflow-hidden rounded-2xl border border-orange-100 bg-white sm:mx-0 sm:max-w-none">
+              <img
+                src={product.image_url || PRODUCT_IMAGE_FALLBACK}
+                alt={product.name}
+                fetchPriority="high"
+                className="h-full w-full object-cover"
+              />
+            </div>
+            <div className="min-w-0">
+              <div className="mb-2 text-xs text-muted-foreground">{categoryPath}</div>
+              <h1 className="break-words text-2xl font-black leading-tight text-slate-950">
+                {product.name}
+              </h1>
+              {product.short_description ? (
+                <p className="mt-3 text-sm leading-6 text-muted-foreground">
+                  {product.short_description}
+                </p>
+              ) : null}
+              <div className="mt-5 flex flex-wrap items-center gap-3">
+                <span className="text-3xl font-black text-primary">
+                  {formatPrice("¥", product.price)}
+                </span>
+                {product.original_price ? (
+                  <span className="text-sm text-muted-foreground line-through">
+                    {formatPrice("¥", product.original_price)}
+                  </span>
+                ) : null}
+                <Badge
+                  variant="outline"
+                  className={cn(
+                    soldOut
+                      ? "border-slate-200 bg-slate-50 text-slate-500"
+                      : "border-green-200 bg-green-50 text-green-700"
+                  )}
+                >
+                  {getStockLabel(stock, soldOut, product.metadata, product.delivery_type)}
+                </Badge>
+                <Badge variant="outline" className="border-orange-200 bg-orange-50 text-primary">
+                  {getDeliveryLabel(product.delivery_type)}
+                </Badge>
+              </div>
+              <div className="mt-4 grid gap-2.5 sm:grid-cols-3">
+                <InfoItem icon={PackageCheck} title="交付方式" desc={getDeliveryLabel(product.delivery_type)} />
+                <InfoItem icon={ShieldCheck} title="安全保障" desc="支付成功后自动留存订单与交付记录" />
+                <InfoItem icon={Headphones} title="售后支持" desc="遇到问题凭订单编号联系在线客服" />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        {product.description ? (
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">商品说明</CardTitle>
+            </CardHeader>
+            <CardContent className="whitespace-pre-line text-sm leading-7 text-slate-700">
+              {product.description}
+            </CardContent>
+          </Card>
+        ) : null}
+      </div>
+      <Card className="border-orange-100/90 bg-white/95">
+        <CardContent className="space-y-3 p-5">
+          <div className="text-base font-bold text-slate-900">商品购买</div>
+          <div className="text-2xl font-black text-primary">{formatPrice("¥", product.price)}</div>
+          <div className="text-xs text-muted-foreground">
+            {soldOut ? "当前暂缺货，可先查看商品说明" : "支持支付宝 / 微信 / USDT（BEP20 / TRC20）自动发货"}
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 export default function ProductDetailPage() {
   return (
     <Suspense
       fallback={
         <PublicLayout contentClassName="max-w-none px-4 py-3 md:px-6">
           <div className="mx-auto w-full max-w-[1668px]">
-            <ProductDetailLoadingCard />
+            <ProductDetailSsrFallback />
           </div>
         </PublicLayout>
       }

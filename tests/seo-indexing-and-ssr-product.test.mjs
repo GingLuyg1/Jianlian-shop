@@ -9,18 +9,22 @@ function readRepoFile(relPath) {
   return readFileSync(path.join(ROOT, relPath), "utf8");
 }
 
-test("Product detail layout SSR-hydrates initial product, redirects UUID to canonical slug, and keeps sold_out indexable", () => {
+test("Product detail layout SSR-hydrates initial product, redirects UUID & hidden carriers, and marks sold_out noindex to prevent Soft 404s", () => {
   assert.match(readRepoFile("app/products/[id]/layout.tsx"), /ProductSeoLayoutShell/);
   const layout = readRepoFile("components/products/ProductSeoShell.tsx");
   const page = readRepoFile("app/products/[id]/page.tsx");
+  const seo = readRepoFile("lib/seo.ts");
 
   assert.match(layout, /InitialProductProvider/);
   assert.match(layout, /permanentRedirect\(`\$\{prefix\}\/products\/\$\{encodeURIComponent\(product\.slug\)\}`\)/);
   assert.match(layout, /const zhPath =\s*`\/products\/\$\{encodeURIComponent\(canonicalSlug\)\}`/);
-  assert.match(layout, /noIndex:\s*false/);
+  assert.match(layout, /resolveHiddenCatalogProductRedirect/);
+  assert.match(layout, /const noIndex = isSoldOut;/);
   assert.doesNotMatch(layout, /supplier_binding/);
 
+  assert.match(seo, /isHiddenCatalogCarrierProduct/);
   assert.match(page, /useInitialSeoProduct\(\)/);
+  assert.match(page, /ProductDetailSsrFallback/);
   assert.match(page, /initialSeo\.product \? "ready" : "loading"/);
 });
 

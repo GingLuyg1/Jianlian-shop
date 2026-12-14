@@ -85,6 +85,24 @@ export function isIndexableProduct(status: string) {
   return status === "active" || status === "sold_out";
 }
 
+function isHiddenCatalogCarrierProduct(product: SeoProduct | null | undefined): boolean {
+  if (!product) return false;
+  if (product.slug === "api-otp-gmail-service") return true;
+  return Boolean(product.metadata && product.metadata.hidden_from_standard_catalog === true);
+}
+
+function resolveHiddenCatalogProductRedirect(product: SeoProduct, locale: SeoLocale): string | null {
+  const prefix = locale === "en" ? "/en" : "";
+  const slug = String(product.slug ?? "").toLowerCase();
+  if (product.metadata?.api_otp_catalog === true || slug === "api-otp-gmail-service") {
+    return `${prefix}/api-otp`;
+  }
+  if (product.metadata?.temp_phone_catalog === true || slug.includes("temp-phone")) {
+    return `${prefix}/temp-phone`;
+  }
+  return null;
+}
+
 export function safeDecodeSegment(value: string) {
   try {
     return decodeURIComponent(value);
@@ -137,7 +155,7 @@ export async function generateLocalizedProductMetadata(
   const usdtRate = rateInfo?.rate ?? null;
   const prefix = locale === "en" ? "/en" : "";
 
-  if (!product || !isIndexableProduct(product.status)) {
+  if (!product || !isIndexableProduct(product.status) || isHiddenCatalogCarrierProduct(product)) {
     return buildPageMetadata({
       title: locale === "en" ? "Product Unavailable" : "商品不存在",
       description: locale === "en" ? "This product is unavailable or retired." : "商品不存在或已下架。",
@@ -151,7 +169,12 @@ export async function generateLocalizedProductMetadata(
   const zhPath = `/products/${encodeURIComponent(canonicalSlug)}`;
   const enPath = `/en/products/${encodeURIComponent(canonicalSlug)}`;
   const { categoryPath } = resolveCategoryContext(product, categories);
-  const isSoldOut = product.status === "sold_out";
+  const isSoldOut =
+    product.status === "sold_out" ||
+    (!product.is_preorder && Number(product.effective_stock ?? product.stock ?? 0) <= 0);
+  // Prevent GSC Soft 404 flags on temporarily out-of-stock / zero-stock pages while
+  // keeping the URL accessible to visitors and auto-restoring indexation on restock.
+  const noIndex = isSoldOut;
 
   if (locale === "en") {
     return buildPageMetadata({
@@ -169,7 +192,7 @@ export async function generateLocalizedProductMetadata(
       image: product.image_url,
       locale: "en",
       alternatePaths: { zhPath, enPath },
-      noIndex: false,
+      noIndex,
     });
   }
 
@@ -188,7 +211,7 @@ export async function generateLocalizedProductMetadata(
     image: product.image_url,
     locale: "zh-CN",
     alternatePaths: { zhPath, enPath },
-    noIndex: false,
+    noIndex,
   });
 }
 
@@ -207,6 +230,16 @@ export async function ProductSeoLayoutShell(props: {
     resolveStorefrontUsdtRate().catch(() => null),
   ]);
   const usdtRate = rateInfo?.rate ?? null;
+
+  // 0. Internal hidden carrier products (e.g. api-otp-gmail-service) redirect permanently
+  //    to their dedicated storefront experience instead of serving a hollow product page (Soft 404).
+  if (product && isHiddenCatalogCarrierProduct(product)) {
+    const dedicatedPath = resolveHiddenCatalogProductRedirect(product, locale);
+    if (dedicatedPath) {
+      permanentRedirect(dedicatedPath);
+    }
+    notFound();
+  }
 
   // 1. Consolidate inactive/retired product URLs onto live replacement product (308)
   //    to eliminate GSC "Duplicate, Google chose different canonical than user" conflicts.

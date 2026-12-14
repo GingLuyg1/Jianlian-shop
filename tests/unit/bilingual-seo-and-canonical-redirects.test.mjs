@@ -79,6 +79,7 @@ test("resolveLegacyProductSlugFallbackPath recovers GSC 404 link equity without 
   assert.equal(resolveLegacyProductSlugFallbackPath("giffgaff-uk-gbp-10-topup-pin", "en"), "/en/products/sim-cards");
   assert.equal(resolveLegacyProductSlugFallbackPath("dig-steam-in"), "/products/gift-cards");
   assert.equal(resolveLegacyProductSlugFallbackPath("tg-p93-5y"), "/products/digital-accounts");
+  assert.equal(resolveLegacyProductSlugFallbackPath("kj-c8188e7d", "en"), null);
   assert.equal(resolveLegacyProductSlugFallbackPath("totally-unknown-random-slug-xyz"), null);
 });
 
