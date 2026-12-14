@@ -18,6 +18,12 @@ import { SIM_DETAILS_EN_MAP } from "../../lib/i18n/dictionaries/sim-details.ts";
 import { GIFTCARD_SIM_EXTRA_EN_MAP } from "../../lib/i18n/dictionaries/giftcard-sim-extra.ts";
 import { GIFTCARD_BRANDS_STATIC_EN_MAP } from "../../lib/i18n/dictionaries/giftcard-brands-static.ts";
 import { GIFTCARD_BRANDS_DYNAMIC_PATTERNS } from "../../lib/i18n/dictionaries/giftcard-brands-dynamic.ts";
+import { TUTORIAL_BODY_APPLE_EN_MAP } from "../../lib/i18n/dictionaries/tutorial-body-apple.ts";
+import { TUTORIAL_BODY_SIM_EN_MAP } from "../../lib/i18n/dictionaries/tutorial-body-sim.ts";
+import { TUTORIAL_BODY_AI_EN_MAP } from "../../lib/i18n/dictionaries/tutorial-body-ai.ts";
+import { TUTORIAL_BODY_GOOGLE_EN_MAP } from "../../lib/i18n/dictionaries/tutorial-body-google.ts";
+import { TUTORIAL_BODY_SOCIAL_MISC_EN_MAP } from "../../lib/i18n/dictionaries/tutorial-body-social-misc.ts";
+import { TUTORIAL_BODY_DYNAMIC_PATTERNS } from "../../lib/i18n/dictionaries/tutorial-body-dynamic.ts";
 import {
   convertCnyTextToUsd,
   convertCnyToUsd,
@@ -39,12 +45,18 @@ const combinedMap = {
   ...SIM_DETAILS_EN_MAP,
   ...GIFTCARD_SIM_EXTRA_EN_MAP,
   ...GIFTCARD_BRANDS_STATIC_EN_MAP,
+  ...TUTORIAL_BODY_APPLE_EN_MAP,
+  ...TUTORIAL_BODY_SIM_EN_MAP,
+  ...TUTORIAL_BODY_AI_EN_MAP,
+  ...TUTORIAL_BODY_GOOGLE_EN_MAP,
+  ...TUTORIAL_BODY_SOCIAL_MISC_EN_MAP,
 };
 
 const combinedDynamicPatterns = [
   ...DYNAMIC_EN_PATTERNS,
   ...CATALOG_DYNAMIC_PATTERNS,
   ...GIFTCARD_BRANDS_DYNAMIC_PATTERNS,
+  ...TUTORIAL_BODY_DYNAMIC_PATTERNS,
 ];
 
 function translateSample(text) {
@@ -437,4 +449,33 @@ test("English USD/USDT currency conversion linked to backend daily Binance C2C r
     "Message is sending — please wait a moment"
   );
   assert.equal(translateSample("截图不能超过 10MB"), "Screenshot cannot exceed 10MB");
+});
+
+test("Wave 6 tutorial body EN dictionaries cover all 18 tutorials with zero leftover CJK and route-gated lazy loading", () => {
+  const tutorialCombined = {
+    ...TUTORIAL_BODY_APPLE_EN_MAP,
+    ...TUTORIAL_BODY_SIM_EN_MAP,
+    ...TUTORIAL_BODY_AI_EN_MAP,
+    ...TUTORIAL_BODY_GOOGLE_EN_MAP,
+    ...TUTORIAL_BODY_SOCIAL_MISC_EN_MAP,
+  };
+  assert.ok(Object.keys(tutorialCombined).length >= 1400, "Expected 1,400+ tutorial body EN entries");
+
+  for (const [k, v] of Object.entries(tutorialCombined)) {
+    assert.ok(typeof v === "string" && v.trim().length > 0, `Empty tutorial EN translation for: ${k}`);
+    assert.doesNotMatch(v, /[\u4e00-\u9fff]/, `Leftover CJK in tutorial EN translation for "${k}": "${v}"`);
+  }
+
+  // Dynamic template expressions used in tutorials
+  assert.equal(translateSample("已阅读 65%，点击回到顶部"), "65% read — click to scroll to top");
+  assert.equal(translateSample("附加信息 2"), "Extra Info 2");
+  assert.equal(translateSample("查看大图：图 1：登录入口"), "View full image: " + translateSample("图 1：登录入口"));
+  assert.equal(translateSample("已复制 英文申诉模板"), "Copied " + translateSample("英文申诉模板"));
+  assert.equal(translateSample("Apple ID正文"), "Apple ID Guide");
+
+  // Route-gated lazy loader is wired in storefront-translator.ts
+  const translatorSrc = read("lib/i18n/storefront-translator.ts");
+  assert.match(translatorSrc, /loadTutorialBodyEnglishDictionaries/);
+  assert.match(translatorSrc, /isTutorialPath/);
+  assert.match(translatorSrc, /ensureTutorialDictionariesIfNeeded/);
 });
