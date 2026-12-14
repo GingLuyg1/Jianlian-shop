@@ -1,5 +1,15 @@
 # Jianlian Shop 当前项目状态
 
+## 2026-12-15 03:28：全站 60Hz 低配流畅度、暖瓷充值/商城订单重构、首页滚动缩放与旧 release 清理上线
+
+- **线上生产基线**：`8180c49bdc426c284ed8f3952de0dbecb9b8bf57`（`/www/releases/jianlian-shop-8180c49bdc426c284ed8f3952de0dbecb9b8bf57`，回滚基线 `/www/releases/jianlian-shop-8ff8aa5c6ec8d89c844596fcb4b72add2fd11c4b`；`PRODUCTION_SWITCH=PASS`，`PM2_SAVE=PASS`，`CLEANUP_ASSESSMENT=PASS`，服务器磁盘 `30G/49G` / `64%` / 剩 `18G`）。
+- **核心交付**：
+  1. 落地全站 60Hz 低配流畅度专项：`lib/motion/perf-tier.ts` 自动识别低配设备挂 `data-perf-tier="lite"`、后台页签挂 `data-page-hidden="true"`、首页离屏暂停、rAF 合批与 `{ passive: true }`；
+  2. 账号充值页与「商城订单」页统一重构为高定无框通透暖瓷玻璃（悬停/选中显框）、USDT（BEP20/TRC20）单卡合并、状态筛选药丸 + 零截断订单卡片与居中紧凑游客双模式查单台；
+  3. 首页首屏锁定黄金比例 + 滚轮联动缩小/回顶放大 + 图标完整无重叠并排展示 + 5 颗陶瓷背景圆球停滞微浮 + 终屏三排品牌墙左右错落截断视口；
+  4. 全站中英文导航统一更名为 `商城` / `验证码` / `商城订单`，开放平台联系方式文案更新为 `添加客服对接开放（添加Telegram）`（占位 `例如：TG: @jianlian_dev / Whats App`）。
+- **完整交接文档**：见 `docs/HANDOFF_20261215.md`。
+
 ## 2026-12-15：经营趋势曲线重塑、首页大屏/笔记本双密度、分类同域名容灾与全站去上游化上线
 
 - **线上生产基线**：`8ff8aa5c6ec8d89c844596fcb4b72add2fd11c4b`（`/www/releases/jianlian-shop-8ff8aa5c6ec8d89c844596fcb4b72add2fd11c4b`，回滚基线 `/www/releases/jianlian-shop-ae9d4dd8ca1b3329cc313d38de47f95c1be00d53`；`PRODUCTION_SWITCH=PASS`，`PM2_SAVE=PASS`，`/api/health` 返回 `200` / `commit_sha: "8ff8aa5c6ec8"`）。
