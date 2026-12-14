@@ -64,7 +64,7 @@ git log --oneline -8
 > ```powershell
 > git checkout -B feat/admin-liquid-glass-redesign origin/feat/admin-liquid-glass-redesign
 > ```
-> 本次文档同步提交未改动任何应用业务代码；线上 Production 当前已运行完整最新业务代码 `477384ffd056b6ed1d21f4e3e1ced29ff6fa8864`，无需为本文档提交重复发布。
+> 本次文档同步提交未改动任何应用业务代码；线上 Production 当前已运行完整旗舰首页 E 版与移动端重构代码 `477384ffd056b6ed1d21f4e3e1ced29ff6fa8864`。另注：`origin/main` 在上线后已合入 Wave 6 英文教程翻译提交 `a589bd4d`（18 篇教程英文翻译与路由按需加载），该提交已同步在 `main` 但尚未部署至生产机，后续在公司电脑按需统一走 `scripts/production-release.sh` 发布即可。
 
 ### 2. 后续待办与运维提醒（均未在本轮自动执行）
 1. **待人工核对执行的 SQL Migration**：
