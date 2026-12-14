@@ -383,7 +383,7 @@ export default function PublicTopInfoBar({
         <div
           className={cn(
             "mx-auto flex w-full items-center gap-2.5",
-            floatingOverlay ? "max-w-[1320px]" : "max-w-[1490px]"
+            floatingOverlay ? "max-w-[1490px]" : "max-w-[1490px]"
           )}
         >
           {/* 主液态玻璃胶囊岛：左侧入口（如有）+ 中央「公告 ⇄ 全局搜索」高帧率纯 GPU 变形槽 */}

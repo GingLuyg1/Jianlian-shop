@@ -2740,7 +2740,7 @@ export default function FlagshipHomeExperience({
       >
         <div
           data-testid="flagship-ticker"
-          className="relative z-10 mx-auto flex w-full max-w-[1320px] flex-1 items-center"
+          className="relative z-10 mx-auto flex w-full max-w-[1520px] flex-1 items-center"
         >
           <FlagshipHeroVariants
             variant={heroVariant}
@@ -2759,7 +2759,7 @@ export default function FlagshipHomeExperience({
         </div>
 
         {/* 极简呼吸垂丝 */}
-        <div className="relative z-10 mx-auto flex w-full max-w-[1320px] items-center justify-center pt-4">
+        <div className="relative z-10 mx-auto flex w-full max-w-[1520px] items-center justify-center pt-4">
           <button
             type="button"
             onClick={() => scrollToSection(1)}

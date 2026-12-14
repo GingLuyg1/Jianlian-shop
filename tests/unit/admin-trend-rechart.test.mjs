@@ -34,3 +34,16 @@ test("AdminTrendRechart preserves accessible markup and escapes tooltip HTML", (
   assert.match(source, /escapeHtml\(/);
   assert.match(source, /prefers-reduced-motion: reduce/);
 });
+
+test("AdminTrendRechart assigns distinct high-contrast colors across all 10 metrics", () => {
+  const colorMatches = Array.from(source.matchAll(/key:\s*"([^"]+)",\s*label:[^}]+color:\s*"(#[0-9a-fA-F]{6})"/g));
+  assert.equal(colorMatches.length, 10);
+  const byKey = Object.fromEntries(colorMatches.map((m) => [m[1], m[2].toLowerCase()]));
+  assert.equal(new Set(Object.values(byKey)).size, 10, "all 10 series colors must be unique");
+  // Default 5 active series must span 5 clearly separated hue families (blue / purple / rose / orange / emerald)
+  assert.equal(byKey.payAmount, "#2563eb");
+  assert.equal(byKey.orderCount, "#8b5cf6");
+  assert.equal(byKey.paidOrderCount, "#e11d48");
+  assert.equal(byKey.visitors, "#f97316");
+  assert.equal(byKey.views, "#10b981");
+});

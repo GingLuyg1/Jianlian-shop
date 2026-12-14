@@ -46,16 +46,16 @@ const SERIES: ReadonlyArray<{
   yAxisId: "money" | "count" | "percent";
   emphasisWidth?: number;
 }> = [
-  { key: "payAmount", label: "支付金额", color: "#3f63dc", unit: "money", yAxisId: "money", emphasisWidth: 2.75 },
-  { key: "rechargeAmount", label: "充值金额", color: "#0ea5e9", unit: "money", yAxisId: "money" },
-  { key: "orderCount", label: "订单数量", color: "#6366f1", unit: "count", yAxisId: "count" },
-  { key: "paidOrderCount", label: "成功订单数", color: "#16a34a", unit: "count", yAxisId: "count" },
-  { key: "visitors", label: "访客数量", color: "#0d9488", unit: "count", yAxisId: "count" },
+  { key: "payAmount", label: "支付金额", color: "#2563eb", unit: "money", yAxisId: "money", emphasisWidth: 2.75 },
+  { key: "rechargeAmount", label: "充值金额", color: "#06b6d4", unit: "money", yAxisId: "money" },
+  { key: "orderCount", label: "订单数量", color: "#8b5cf6", unit: "count", yAxisId: "count" },
+  { key: "paidOrderCount", label: "成功订单数", color: "#e11d48", unit: "count", yAxisId: "count" },
+  { key: "visitors", label: "访客数量", color: "#f97316", unit: "count", yAxisId: "count" },
   { key: "views", label: "访问量", color: "#10b981", unit: "count", yAxisId: "count", emphasisWidth: 2.5 },
-  { key: "newUsers", label: "新增用户", color: "#8b5cf6", unit: "count", yAxisId: "count" },
-  { key: "conversionRate", label: "访客转化率", color: "#f59e0b", unit: "percent", yAxisId: "percent" },
-  { key: "distributionOrders", label: "分销订单", color: "#ec4899", unit: "count", yAxisId: "count" },
-  { key: "distributionAmount", label: "分销金额", color: "#f43f5e", unit: "money", yAxisId: "money" },
+  { key: "newUsers", label: "新增用户", color: "#d946ef", unit: "count", yAxisId: "count" },
+  { key: "conversionRate", label: "访客转化率", color: "#eab308", unit: "percent", yAxisId: "percent" },
+  { key: "distributionOrders", label: "分销订单", color: "#84cc16", unit: "count", yAxisId: "count" },
+  { key: "distributionAmount", label: "分销金额", color: "#b45309", unit: "money", yAxisId: "money" },
 ];
 
 function hexToRgba(hex: string, alpha: number): string {
@@ -317,15 +317,23 @@ export function AdminTrendRechart({ points, loading }: { points: DashboardTrendP
               className={cn(
                 "inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-all duration-150",
                 isActive
-                  ? "border-slate-200/90 bg-white/95 text-slate-800 shadow-[0_1px_3px_rgba(32,38,49,0.06)] hover:border-slate-300"
+                  ? "text-slate-900 shadow-[0_1px_3px_rgba(32,38,49,0.06)]"
                   : "border-transparent bg-slate-100/80 text-slate-500 hover:bg-slate-200/65 hover:text-slate-700",
               )}
+              style={
+                isActive
+                  ? {
+                      borderColor: hexToRgba(item.color, 0.36),
+                      backgroundColor: hexToRgba(item.color, 0.08),
+                    }
+                  : undefined
+              }
             >
               <span
                 className="h-2 w-2 rounded-full transition-transform duration-150"
                 style={{
-                  backgroundColor: isActive ? item.color : "#cbd5e1",
-                  boxShadow: isActive ? `0 0 0 2.5px ${hexToRgba(item.color, 0.18)}` : "none",
+                  backgroundColor: isActive ? item.color : hexToRgba(item.color, 0.45),
+                  boxShadow: isActive ? `0 0 0 2.5px ${hexToRgba(item.color, 0.2)}` : "none",
                 }}
               />
               {item.label}

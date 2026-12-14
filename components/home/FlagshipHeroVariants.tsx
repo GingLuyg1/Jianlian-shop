@@ -156,24 +156,32 @@ export default function FlagshipHeroVariants({
   const [coverUserInteracted, setCoverUserInteracted] = useState(false);
   const coverflowStageRef = useRef<HTMLDivElement | null>(null);
   const [coverflowStageWidth, setCoverflowStageWidth] = useState(0);
+  const [viewportSize, setViewportSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
 
-  // 实时监听 3D 轮盘展台可用宽度（包括笔记本视口变化与左侧栏展开/收起 252px 挤压动画），自动缩放卡片与扇面间距
+  // 实时监听 3D 轮盘展台可用宽度与视口尺寸：正常桌面大屏舒展至标准饱满比例，笔记本矮屏或展开侧栏时自动等比缩小
   useEffect(() => {
     if (variant !== "E" || typeof window === "undefined") return;
     const node = coverflowStageRef.current;
     if (!node) return;
 
-    const updateWidth = () => {
-      const next = Math.round(node.getBoundingClientRect().width);
-      if (next > 0) {
-        setCoverflowStageWidth((prev) => (Math.abs(prev - next) >= 2 ? next : prev));
+    const updateMetrics = () => {
+      const nextWidth = Math.round(node.getBoundingClientRect().width);
+      if (nextWidth > 0) {
+        setCoverflowStageWidth((prev) => (Math.abs(prev - nextWidth) >= 2 ? nextWidth : prev));
       }
+      const vw = Math.round(window.innerWidth);
+      const vh = Math.round(window.innerHeight);
+      setViewportSize((prev) =>
+        Math.abs(prev.width - vw) >= 2 || Math.abs(prev.height - vh) >= 2
+          ? { width: vw, height: vh }
+          : prev
+      );
     };
 
-    updateWidth();
+    updateMetrics();
+    window.addEventListener("resize", updateMetrics);
     if (typeof ResizeObserver === "undefined") {
-      window.addEventListener("resize", updateWidth);
-      return () => window.removeEventListener("resize", updateWidth);
+      return () => window.removeEventListener("resize", updateMetrics);
     }
 
     const observer = new ResizeObserver((entries) => {
@@ -183,7 +191,10 @@ export default function FlagshipHeroVariants({
       }
     });
     observer.observe(node);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", updateMetrics);
+    };
   }, [variant]);
 
   // E 版仅在用户未手动操作且未悬停时，以舒缓的 8 秒节奏慢巡，彻底避免打断阅读
@@ -435,32 +446,57 @@ export default function FlagshipHeroVariants({
     setCoverIndex((prev) => (prev + delta + total) % total);
   };
 
-  // 按实际可用展台宽度自适应缩放卡片与扇面跨度，避免笔记本展开左侧栏时撞栏或右侧裁切
-  const effectiveStageWidth = coverflowStageWidth > 0 ? coverflowStageWidth : 1240;
-  const cardScale = Math.max(0.72, Math.min(1, effectiveStageWidth / 1240));
+  // 正常桌面显示器（宽 >= 1520 且高 >= 860）舒展为大气标准比例；笔记本（如 1366×768 / 1440×900）或侧栏展开时自动缩小防裁切
+  const effectiveStageWidth = coverflowStageWidth > 0 ? coverflowStageWidth : 1440;
+  const isLaptopCompact =
+    viewportSize.width > 0
+      ? viewportSize.width <= 1500 || viewportSize.height <= 850 || effectiveStageWidth < 1300
+      : false;
+  const widthScale = effectiveStageWidth / 1260;
+  const heightScale =
+    viewportSize.height > 0
+      ? (viewportSize.height - (isLaptopCompact ? 340 : 410)) / 330
+      : 1.14;
+  const maxCardScale = isLaptopCompact ? 0.96 : 1.18;
+  const cardScale = Math.max(0.72, Math.min(maxCardScale, widthScale, heightScale));
   const stageHalfUsable = Math.max(260, effectiveStageWidth / 2 - 14);
   const showOuterCoverflowPair = effectiveStageWidth >= 860;
   const sideHalf1 = 218 * 0.86 * cardScale;
   const sideHalf2 = 218 * 0.72 * cardScale;
-  const tx1 = Math.max(150, Math.min(285 * cardScale, stageHalfUsable - sideHalf1));
-  const tx2 = Math.max(tx1 + 72, Math.min(485 * cardScale, stageHalfUsable - sideHalf2));
-  const coverflowStageHeight = Math.round(328 * Math.max(0.78, cardScale));
+  const tx1 = Math.max(150, Math.min(295 * cardScale, stageHalfUsable - sideHalf1));
+  const tx2 = Math.max(tx1 + 72, Math.min(505 * cardScale, stageHalfUsable - sideHalf2));
+  const coverflowStageHeight = Math.round(332 * Math.max(0.78, cardScale));
 
   return (
     <div
       ref={heroDriftRef}
       data-testid="hero-e-coverflow"
+      data-hero-density={isLaptopCompact ? "laptop" : "desktop"}
       onMouseEnter={() => setCoverPaused(true)}
       onMouseLeave={() => setCoverPaused(false)}
-      className={cn("w-full space-y-5", styles.heroStagger1, styles.scrollHeroDrift)}
+      className={cn(
+        "w-full",
+        isLaptopCompact ? "space-y-4" : "space-y-7",
+        styles.heroStagger1,
+        styles.scrollHeroDrift
+      )}
     >
-        <div className="mx-auto max-w-[960px] text-center">
+        <div className="mx-auto max-w-[1080px] text-center">
           <h1 className="mx-auto inline-flex max-w-full flex-col items-stretch text-left select-none">
             {/* 上行：克制建筑感中字号 + 疏朗字距 + 右侧极细焦糖装饰线，左上起势 */}
-            <span className={cn("flex items-center gap-3.5 pr-10 sm:pr-20 xl:pr-28", styles.heroStaggerTop)}>
+            <span
+              className={cn(
+                "flex items-center gap-3.5",
+                isLaptopCompact ? "pr-10 sm:pr-20 xl:pr-24" : "pr-12 sm:pr-24 xl:pr-32",
+                styles.heroStaggerTop
+              )}
+            >
               <span
                 className={cn(
-                  "text-[24px] font-extrabold leading-none tracking-[0.12em] text-[#241B15] sm:text-[32px] xl:text-[38px]",
+                  "font-extrabold leading-none tracking-[0.12em] text-[#241B15]",
+                  isLaptopCompact
+                    ? "text-[24px] sm:text-[30px] xl:text-[34px]"
+                    : "text-[28px] sm:text-[38px] xl:text-[44px]",
                   styles.heroStaggerTopText
                 )}
               >
@@ -468,28 +504,46 @@ export default function FlagshipHeroVariants({
               </span>
               <span
                 aria-hidden="true"
-                className="hidden h-[1.5px] w-10 shrink-0 rounded-full bg-gradient-to-r from-[#D96325]/65 to-[#D96325]/10 sm:inline-block xl:w-14"
+                className={cn(
+                  "hidden h-[1.5px] shrink-0 rounded-full bg-gradient-to-r from-[#D96325]/65 to-[#D96325]/10 sm:inline-block",
+                  isLaptopCompact ? "w-10 xl:w-12" : "w-12 xl:w-16"
+                )}
               />
               <span
                 aria-hidden="true"
-                className="hidden shrink-0 font-mono text-[10px] font-bold uppercase tracking-[0.26em] text-[#9E7B60]/85 sm:inline-block"
+                className={cn(
+                  "hidden shrink-0 font-mono font-bold uppercase tracking-[0.26em] text-[#9E7B60]/85 sm:inline-block",
+                  isLaptopCompact ? "text-[10px]" : "text-[11px]"
+                )}
               >
                 GLOBAL DIGITAL
               </span>
             </span>
 
             {/* 下行：近两倍超大体量焦点字号 + 紧致雕塑字距 + 右下错落收势，形成菱形视觉重心 */}
-            <span className={cn("mt-1 flex items-baseline justify-end gap-3.5 pl-10 sm:mt-0.5 sm:pl-24 xl:pl-36", styles.heroStaggerBottom)}>
+            <span
+              className={cn(
+                "mt-1 flex items-baseline justify-end gap-3.5 sm:mt-0.5",
+                isLaptopCompact ? "pl-10 sm:pl-20 xl:pl-28" : "pl-12 sm:pl-28 xl:pl-40",
+                styles.heroStaggerBottom
+              )}
+            >
               <span
                 aria-hidden="true"
-                className="hidden shrink-0 items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.24em] text-[#9E7B60]/85 sm:inline-flex"
+                className={cn(
+                  "hidden shrink-0 items-center gap-1.5 font-mono font-bold uppercase tracking-[0.24em] text-[#9E7B60]/85 sm:inline-flex",
+                  isLaptopCompact ? "text-[10px]" : "text-[11px]"
+                )}
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-[#D96325]/80" />
                 <span>24/7 INSTANT</span>
               </span>
               <span
                 className={cn(
-                  "whitespace-nowrap text-[50px] font-black leading-[1.02] tracking-[-0.048em] drop-shadow-[0_10px_22px_rgba(184,69,20,0.14)] sm:text-[66px] xl:text-[78px]",
+                  "whitespace-nowrap font-black leading-[1.02] tracking-[-0.048em] drop-shadow-[0_10px_22px_rgba(184,69,20,0.14)]",
+                  isLaptopCompact
+                    ? "text-[48px] sm:text-[62px] xl:text-[72px]"
+                    : "text-[56px] sm:text-[76px] xl:text-[90px]",
                   styles.heroGradientText,
                   styles.heroStaggerBottomText
                 )}
@@ -498,22 +552,34 @@ export default function FlagshipHeroVariants({
               </span>
             </span>
           </h1>
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+          <div className={cn("flex flex-wrap items-center justify-center gap-3", isLaptopCompact ? "mt-3.5" : "mt-6")}>
             <form
               onSubmit={submitSearch}
-              className={cn("flex w-[320px] items-center gap-2 rounded-full p-1.5 pl-4 sm:w-[390px]", styles.heroSearchShell)}
+              className={cn(
+                "flex items-center gap-2 rounded-full",
+                isLaptopCompact
+                  ? "w-[320px] p-1.5 pl-4 sm:w-[390px]"
+                  : "w-[360px] p-2 pl-5 sm:w-[470px]",
+                styles.heroSearchShell
+              )}
             >
-              <Search className="h-4 w-4 shrink-0 text-[#9A7A62]" />
+              <Search className={cn("shrink-0 text-[#9A7A62]", isLaptopCompact ? "h-4 w-4" : "h-[18px] w-[18px]")} />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="搜 Apple ID、ChatGPT、Giffgaff..."
-                className="w-full bg-transparent text-xs font-medium text-[#17120E] placeholder:text-[#9A8472] focus:outline-none"
+                className={cn(
+                  "w-full bg-transparent font-medium text-[#17120E] placeholder:text-[#9A8472] focus:outline-none",
+                  isLaptopCompact ? "text-xs" : "text-sm"
+                )}
               />
               <button
                 type="submit"
-                className="shrink-0 whitespace-nowrap rounded-full bg-[#1C1917] px-4 py-1.5 text-xs font-bold text-white transition hover:bg-[#C24D18]"
+                className={cn(
+                  "shrink-0 whitespace-nowrap rounded-full bg-[#1C1917] font-bold text-white transition hover:bg-[#C24D18]",
+                  isLaptopCompact ? "px-4 py-1.5 text-xs" : "px-5 py-2 text-sm"
+                )}
               >
                 搜索
               </button>
@@ -522,23 +588,24 @@ export default function FlagshipHeroVariants({
               href="/products/all"
               onClick={(e) => onNavigateClick(e, "/products/all")}
               className={cn(
-                "inline-flex h-10 items-center gap-1.5 rounded-full bg-gradient-to-r from-[#D96325] to-[#BC4715] px-5 text-xs font-bold text-white shadow-md transition hover:brightness-105",
+                "inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#D96325] to-[#BC4715] font-bold text-white shadow-md transition hover:brightness-105",
+                isLaptopCompact ? "h-10 px-5 text-xs" : "h-12 px-6 text-sm",
                 styles.ctaShimmerBtn
               )}
             >
               <span>全部商品</span>
-              <ArrowRight className="h-3.5 w-3.5" />
+              <ArrowRight className={cn(isLaptopCompact ? "h-3.5 w-3.5" : "h-4 w-4")} />
             </Link>
           </div>
         </div>
 
-        {/* 中央 3D 弧面立体藏品展台（随容器与侧栏展开态自动缩放，杜绝遮挡与裁切） */}
+        {/* 中央 3D 弧面立体藏品展台（大屏舒展饱满，笔记本与侧栏展开态自动等比缩小防裁切） */}
         <div
           ref={coverflowStageRef}
           data-coverflow-scale={cardScale.toFixed(3)}
           style={{ height: `${coverflowStageHeight}px` }}
           className={cn(
-            "relative mx-auto w-full max-w-[1320px] overflow-visible transition-[height] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
+            "relative mx-auto w-full max-w-[1520px] overflow-visible transition-[height] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
             styles.coverflowStage
           )}
         >
@@ -674,17 +741,25 @@ export default function FlagshipHeroVariants({
         </div>
 
         {/* 底部 3D 轮盘导航控制器 */}
-        <div className="mx-auto flex max-w-[740px] flex-wrap items-center justify-center gap-2">
+        <div className="mx-auto flex max-w-[820px] flex-wrap items-center justify-center gap-2.5">
           <button
             type="button"
             aria-label="上一张藏品"
             onClick={() => stepCover(-1)}
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-white/95 bg-white/80 text-[#3C2F26] shadow-sm backdrop-blur-md transition hover:border-[#D96325]/45 hover:bg-white hover:text-[#C24D18]"
+            className={cn(
+              "flex items-center justify-center rounded-full border border-white/95 bg-white/80 text-[#3C2F26] shadow-sm backdrop-blur-md transition hover:border-[#D96325]/45 hover:bg-white hover:text-[#C24D18]",
+              isLaptopCompact ? "h-9 w-9" : "h-10 w-10"
+            )}
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
 
-          <div className="inline-flex flex-wrap items-center gap-1 rounded-full border border-white/95 bg-white/75 p-1 shadow-sm backdrop-blur-xl">
+          <div
+            className={cn(
+              "inline-flex flex-wrap items-center gap-1 rounded-full border border-white/95 bg-white/75 shadow-sm backdrop-blur-xl",
+              isLaptopCompact ? "p-1" : "p-1.5"
+            )}
+          >
             {COVERFLOW_SPECIMENS.map((item, idx) => (
               <button
                 key={item.id}
@@ -694,7 +769,8 @@ export default function FlagshipHeroVariants({
                   setCoverIndex(idx);
                 }}
                 className={cn(
-                  "rounded-full px-3.5 py-1.5 text-xs font-bold transition-all",
+                  "rounded-full font-bold transition-all",
+                  isLaptopCompact ? "px-3.5 py-1.5 text-xs" : "px-4 py-2 text-[13px]",
                   coverIndex === idx
                     ? "bg-[#1C1917] text-white shadow-sm"
                     : "text-[#6E5C4E] hover:text-[#17120E]"
@@ -709,7 +785,10 @@ export default function FlagshipHeroVariants({
           type="button"
           aria-label="下一张藏品"
           onClick={() => stepCover(1)}
-          className="flex h-9 w-9 items-center justify-center rounded-full border border-white/95 bg-white/80 text-[#3C2F26] shadow-sm backdrop-blur-md transition hover:border-[#D96325]/45 hover:bg-white hover:text-[#C24D18]"
+          className={cn(
+            "flex items-center justify-center rounded-full border border-white/95 bg-white/80 text-[#3C2F26] shadow-sm backdrop-blur-md transition hover:border-[#D96325]/45 hover:bg-white hover:text-[#C24D18]",
+            isLaptopCompact ? "h-9 w-9" : "h-10 w-10"
+          )}
         >
           <ChevronRight className="h-4 w-4" />
         </button>
