@@ -274,8 +274,23 @@ export async function ProductSeoLayoutShell(props: {
       : (product.description || product.short_description || "");
   const stockCount = Number(product.effective_stock ?? product.stock ?? 0);
 
+  const ssrPriceText =
+    locale === "en"
+      ? usdDisplay || `$${Number(product.price ?? 0).toFixed(2)}`
+      : `¥${Number(product.price ?? 0).toFixed(2)}`;
+
   return (
-    <InitialProductProvider product={initialProduct} categories={initialCategories}>
+    <InitialProductProvider
+      product={initialProduct}
+      categories={initialCategories}
+      localizedSummary={{
+        locale,
+        name: displayName,
+        categoryPath: displayCategory,
+        description: displayDesc,
+        priceText: ssrPriceText,
+      }}
+    >
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
