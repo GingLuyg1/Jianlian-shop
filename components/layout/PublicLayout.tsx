@@ -392,18 +392,18 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
                   onClick={handleManualSidebarToggle}
                   aria-expanded={homeSidebarOpen}
                   aria-label={homeSidebarOpen ? "收起侧边栏导航" : "展开侧边栏导航"}
-                  className="group inline-flex h-9 items-center gap-2 rounded-xl border border-transparent bg-transparent px-3 text-[13px] font-semibold text-[#241B15] transition-all duration-200 hover:border-white/90 hover:bg-white/70 hover:text-[#C24D18] active:scale-[0.97]"
+                  className="group inline-flex h-7 items-center gap-1.5 rounded-lg border border-transparent bg-transparent px-2.5 text-[12px] font-semibold text-[#241B15] transition-all duration-200 hover:border-white/90 hover:bg-white/70 hover:text-[#C24D18] active:scale-[0.97]"
                 >
-                  <PanelLeftOpen className="h-4 w-4 text-[#BD5B2E] transition-transform duration-200 group-hover:scale-105" />
+                  <PanelLeftOpen className="h-3.5 w-3.5 text-[#BD5B2E] transition-transform duration-200 group-hover:scale-105" />
                   <span>导航菜单</span>
                 </button>
                 <div
                   className={cn(
                     "hidden items-center overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] md:inline-flex",
-                    homeSidebarOpen ? "max-w-0 opacity-0 px-0" : "max-w-[160px] opacity-100 px-1.5 py-0.5"
+                    homeSidebarOpen ? "max-w-0 opacity-0 px-0" : "max-w-[150px] opacity-100 px-1 py-0"
                   )}
                 >
-                  <JianlianBrandLockup iconSize={28} fontSize={19} animated={false} />
+                  <JianlianBrandLockup iconSize={22} fontSize={16} animated={false} className="!gap-1.5 !px-1 !py-0" />
                 </div>
               </div>
             ) : undefined
@@ -413,7 +413,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
           <div
             aria-hidden="true"
             className={cn(
-              "hidden h-[92px] shrink-0",
+              "hidden h-[60px] shrink-0",
               mobileNavigationUntilLg ? "lg:block" : "md:block"
             )}
           />
