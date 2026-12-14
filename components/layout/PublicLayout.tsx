@@ -2,7 +2,7 @@
 
 import { ReactNode, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Clock3, Copy, ExternalLink, Headphones, Mail, Megaphone, MessageCircle, Monitor, PanelLeftOpen, Send, Smartphone, Users } from "lucide-react";
+import { ArrowUpRight, Check, Clock3, Copy, Headphones, Mail, Megaphone, MessageCircle, Monitor, PanelLeftOpen, Send, Smartphone, Users } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -91,6 +91,7 @@ function resolveSupportTelegramUrl(value: string | undefined) {
 
 function PublicLayoutContent({ children, contentClassName, viewportLocked = false, mobileViewportLocked = false, mobileNavigationUntilLg = false, immersiveHome = false }: PublicLayoutProps) {
   const [supportOpen, setSupportOpen] = useState(false);
+  const [emailCopied, setEmailCopied] = useState(false);
   const [homeSidebarOpen, setHomeSidebarOpen] = useState(false);
   const [sidebarHandleVariant, setSidebarHandleVariant] = useState<SidebarHandleVariant>("caramel");
   const [copyrightYear, setCopyrightYear] = useState(FALLBACK_COPYRIGHT_YEAR);
@@ -412,7 +413,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
           <div
             aria-hidden="true"
             className={cn(
-              "hidden h-[76px] shrink-0",
+              "hidden h-[92px] shrink-0",
               mobileNavigationUntilLg ? "lg:block" : "md:block"
             )}
           />
@@ -613,81 +614,166 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
       ) : null}
 
       <Dialog open={supportOpen} onOpenChange={setSupportOpen}>
-        <DialogContent overlayClassName="z-[100] bg-stone-950/45 backdrop-blur-[3px]" onCloseAutoFocus={(event) => {
+        <DialogContent overlayClassName="z-[100] bg-[#1C140E]/42 backdrop-blur-[6px]" onCloseAutoFocus={(event) => {
           event.preventDefault();
           const trigger = supportTrigger.current?.isConnected ? supportTrigger.current : document.querySelector<HTMLElement>("[data-storefront-menu-trigger]");
           trigger?.focus();
-        }} className="z-[101] max-h-[85dvh] w-[calc(100%-32px)] max-w-[460px] overflow-y-auto rounded-2xl border-slate-200 bg-white p-5 shadow-2xl sm:rounded-2xl">
-          <DialogHeader className="flex-row items-center gap-3 space-y-0 pr-6 text-left">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-primary"><Headphones className="h-5 w-5" /></div>
-            <div className="min-w-0 space-y-1">
-              <DialogTitle>联系我们</DialogTitle>
-              <DialogDescription>欢迎通过以下方式联系客服，或加入官方社群获取通知</DialogDescription>
-            </div>
-          </DialogHeader>
-          <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-slate-50/50 px-3">
-            <div className="flex min-w-0 items-center gap-3 py-3">
-              <MessageCircle className="h-5 w-5 shrink-0 text-primary" />
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-medium">站内在线客服</div>
-                <p className="mt-1 text-xs text-muted-foreground">实时文字 / 截图聊天，同步工单中心回复</p>
+        }} className="z-[101] max-h-[88dvh] w-[calc(100%-24px)] max-w-[496px] gap-0 overflow-y-auto rounded-[28px] border border-white/85 bg-[#FDFBF7]/95 p-0 shadow-[0_32px_90px_-24px_rgba(32,20,10,0.34),0_10px_28px_-12px_rgba(32,20,10,0.14),inset_0_1px_0_rgba(255,255,255,0.96)] backdrop-blur-2xl sm:rounded-[28px]">
+          <div className="relative overflow-hidden px-6 pt-6 pb-4">
+            <div className="pointer-events-none absolute -top-16 -right-12 h-40 w-40 rounded-full bg-gradient-to-br from-[#F2914B]/22 via-[#FAD2B1]/16 to-transparent blur-2xl" />
+            <div className="pointer-events-none absolute -top-10 left-8 h-28 w-28 rounded-full bg-sky-300/12 blur-2xl" />
+            <DialogHeader className="relative flex-row items-center gap-3.5 space-y-0 pr-8 text-left">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[16px] bg-gradient-to-br from-[#F08236] via-[#DE6720] to-[#BD4A12] text-white shadow-[0_10px_24px_-8px_rgba(208,92,26,0.6),inset_0_1px_0_rgba(255,255,255,0.45)]">
+                <Headphones className="h-5 w-5" />
               </div>
-              <Button
-                type="button"
-                size="sm"
-                className="h-8 shrink-0"
-                onClick={() => {
-                  setSupportOpen(false);
-                  openLiveChat();
-                }}
-              >
-                打开聊天
-              </Button>
-            </div>
-            <div className="flex min-w-0 items-center gap-3 py-3">
-              <Send className="h-5 w-5 shrink-0 text-primary" />
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-medium">Telegram 客服</div>
-                <p className="mt-1 text-xs text-muted-foreground">一对一售后咨询与加急处理</p>
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2 [&_h2]:text-[19px] [&_h2]:font-bold [&_h2]:tracking-[-0.02em] [&_h2]:text-[#1F1711]">
+                  <DialogTitle>联系我们</DialogTitle>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.2)]" />
+                    在线响应
+                  </span>
+                </div>
+                <DialogDescription className="text-[13px] leading-5 text-[#756456]">欢迎通过以下方式联系客服，或加入官方社群获取通知</DialogDescription>
               </div>
-              <Button asChild size="sm" variant="outline" className="h-8 shrink-0"><a href={supportTelegramUrl} target="_blank" rel="noopener noreferrer"><ExternalLink className="mr-1 h-3.5 w-3.5" />打开</a></Button>
-            </div>
-            <div className="flex min-w-0 items-center gap-3 py-3">
-              <Users className="h-5 w-5 shrink-0 text-primary" />
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-medium">Telegram 官方群组</div>
-                <p className="mt-1 text-xs text-muted-foreground">用户交流、问题互助与实时动态</p>
-              </div>
-              <Button asChild size="sm" variant="outline" className="h-8 shrink-0"><a href={SUPPORT_TELEGRAM_GROUP_URL} target="_blank" rel="noopener noreferrer"><ExternalLink className="mr-1 h-3.5 w-3.5" />加入群组</a></Button>
-            </div>
-            <div className="flex min-w-0 items-center gap-3 py-3">
-              <Megaphone className="h-5 w-5 shrink-0 text-primary" />
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-medium">Telegram 通知频道</div>
-                <p className="mt-1 text-xs text-muted-foreground">补货提醒、新品上架与重要公告</p>
-              </div>
-              <Button asChild size="sm" variant="outline" className="h-8 shrink-0"><a href={SUPPORT_TELEGRAM_CHANNEL_URL} target="_blank" rel="noopener noreferrer"><ExternalLink className="mr-1 h-3.5 w-3.5" />订阅频道</a></Button>
-            </div>
-            <div className="flex min-w-0 items-center gap-3 py-3">
-              <Mail className="h-5 w-5 shrink-0 text-primary" />
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-medium">Email</div>
-                <p className="mt-1 break-all text-xs text-muted-foreground">{supportEmail}</p>
-              </div>
-              <Button type="button" size="sm" variant="outline" className="h-8 shrink-0" onClick={async () => {
-                try { await navigator.clipboard.writeText(supportEmail); toast.success("邮箱已复制"); }
-                catch { toast.error("复制失败，请手动复制邮箱"); }
-              }}><Copy className="mr-1 h-3.5 w-3.5" />复制</Button>
-            </div>
-            <div className="flex min-w-0 items-start gap-3 py-3">
-              <Clock3 className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
-              <div className="min-w-0">
-                <div className="text-sm font-medium">上班时间</div>
-                <p className="mt-1 text-xs text-muted-foreground">{supportHours}</p>
-              </div>
-            </div>
+            </DialogHeader>
           </div>
-          <p className="text-center text-xs text-muted-foreground">{supportNote}</p>
+
+          <div className="space-y-3 px-5 pb-5">
+            <div className="group relative overflow-hidden rounded-[22px] border border-[#EA7D35]/30 bg-gradient-to-br from-[#FFF4E8] via-[#FFFAF5] to-white p-4 shadow-[0_12px_30px_-18px_rgba(218,104,35,0.45),inset_0_1px_0_rgba(255,255,255,0.95)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#EA7D35]/55 hover:shadow-[0_18px_36px_-18px_rgba(218,104,35,0.55)]">
+              <div className="flex items-center justify-between gap-3.5">
+                <div className="flex min-w-0 items-center gap-3.5">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[15px] bg-gradient-to-br from-[#F08236] to-[#C85016] text-white shadow-[0_8px_18px_-8px_rgba(208,92,26,0.6)]">
+                    <MessageCircle className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[15px] font-bold tracking-[-0.01em] text-[#1F1711]">站内在线客服</span>
+                      <span className="rounded-full bg-[#EA7D35]/14 px-2 py-0.5 text-[10.5px] font-semibold text-[#B94D14]">推荐</span>
+                    </div>
+                    <p className="mt-0.5 text-[12px] leading-[1.45] text-[#756456]">实时文字 / 截图聊天，同步工单中心回复</p>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-9 shrink-0 rounded-full bg-gradient-to-b from-[#EC7A30] to-[#CF5A19] px-4 text-[12.5px] font-semibold text-white shadow-[0_8px_20px_-8px_rgba(207,90,25,0.7),inset_0_1px_0_rgba(255,255,255,0.3)] transition-all hover:brightness-105 active:scale-[0.98]"
+                  onClick={() => {
+                    setSupportOpen(false);
+                    openLiveChat();
+                  }}
+                >
+                  打开聊天
+                </Button>
+              </div>
+            </div>
+
+            <div className="group flex items-center justify-between gap-3.5 rounded-[20px] border border-[#241B15]/10 bg-white/85 p-3.5 shadow-[0_6px_18px_-14px_rgba(36,27,21,0.28),inset_0_1px_0_rgba(255,255,255,0.95)] transition-all duration-200 hover:-translate-y-0.5 hover:border-sky-400/45 hover:bg-white hover:shadow-[0_14px_28px_-16px_rgba(14,165,233,0.32)]">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-gradient-to-br from-sky-400 to-blue-600 text-white shadow-[0_8px_16px_-8px_rgba(2,132,199,0.55)]">
+                  <Send className="h-[18px] w-[18px]" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[14px] font-semibold text-[#1F1711]">Telegram 客服</div>
+                  <p className="mt-0.5 text-[12px] leading-[1.45] text-[#756456]">一对一售后咨询与加急处理</p>
+                </div>
+              </div>
+              <a
+                href={supportTelegramUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-[#241B15]/12 bg-[#FAF7F2] px-3.5 text-[12.5px] font-semibold text-[#2A2018] transition-all hover:border-sky-400/40 hover:bg-sky-50 hover:text-sky-700"
+              >
+                打开
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </a>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <a
+                href={SUPPORT_TELEGRAM_GROUP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="group flex flex-col justify-between rounded-[20px] border border-[#241B15]/10 bg-white/80 p-3.5 shadow-[0_6px_16px_-14px_rgba(36,27,21,0.25),inset_0_1px_0_rgba(255,255,255,0.9)] transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-400/45 hover:bg-white hover:shadow-[0_14px_26px_-16px_rgba(99,102,241,0.3)]"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-[0_8px_16px_-8px_rgba(99,102,241,0.55)]">
+                      <Users className="h-[17px] w-[17px]" />
+                    </div>
+                    <ArrowUpRight className="h-4 w-4 text-[#9B8A7B] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-indigo-600" />
+                  </div>
+                  <div className="mt-2.5 text-[13.5px] font-semibold text-[#1F1711]">Telegram 官方群组</div>
+                  <p className="mt-1 text-[11.5px] leading-[1.45] text-[#756456]">用户交流、问题互助与实时动态</p>
+                </div>
+                <span className="mt-3 inline-flex w-fit items-center rounded-full bg-indigo-500/10 px-2.5 py-1 text-[11.5px] font-semibold text-indigo-700 transition-colors group-hover:bg-indigo-600 group-hover:text-white">
+                  加入群组
+                </span>
+              </a>
+
+              <a
+                href={SUPPORT_TELEGRAM_CHANNEL_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="group flex flex-col justify-between rounded-[20px] border border-[#241B15]/10 bg-white/80 p-3.5 shadow-[0_6px_16px_-14px_rgba(36,27,21,0.25),inset_0_1px_0_rgba(255,255,255,0.9)] transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-400/50 hover:bg-white hover:shadow-[0_14px_26px_-16px_rgba(245,158,11,0.3)]"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-[0_8px_16px_-8px_rgba(245,158,11,0.55)]">
+                      <Megaphone className="h-[17px] w-[17px]" />
+                    </div>
+                    <ArrowUpRight className="h-4 w-4 text-[#9B8A7B] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-orange-600" />
+                  </div>
+                  <div className="mt-2.5 text-[13.5px] font-semibold text-[#1F1711]">Telegram 通知频道</div>
+                  <p className="mt-1 text-[11.5px] leading-[1.45] text-[#756456]">补货提醒、新品上架与重要公告</p>
+                </div>
+                <span className="mt-3 inline-flex w-fit items-center rounded-full bg-amber-500/12 px-2.5 py-1 text-[11.5px] font-semibold text-amber-800 transition-colors group-hover:bg-orange-500 group-hover:text-white">
+                  订阅频道
+                </span>
+              </a>
+            </div>
+
+            <div className="rounded-[20px] border border-[#241B15]/8 bg-[#F4EFE7]/85 px-4 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.75)]">
+              <div className="flex min-w-0 items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-white/90 text-[#C45C1D] shadow-sm">
+                    <Mail className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8B7869]">Email</div>
+                    <p className="break-all text-[12.5px] font-medium text-[#2A2018]">{supportEmail}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[#241B15]/12 bg-white/95 px-3 text-[12px] font-semibold text-[#2A2018] shadow-xs transition-all hover:border-[#EA7D35]/40 hover:text-[#C45C1D] active:scale-[0.98]"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(supportEmail);
+                      setEmailCopied(true);
+                      toast.success("邮箱已复制");
+                      window.setTimeout(() => setEmailCopied(false), 2000);
+                    } catch {
+                      toast.error("复制失败，请手动复制邮箱");
+                    }
+                  }}
+                >
+                  {emailCopied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                  {emailCopied ? "已复制" : "复制"}
+                </button>
+              </div>
+              <div className="my-2.5 h-px bg-[#241B15]/8" />
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                <div className="flex items-center gap-2 text-[#756456]">
+                  <Clock3 className="h-3.5 w-3.5 shrink-0 text-[#C45C1D]" />
+                  <span>上班时间</span>
+                </div>
+                <span className="font-semibold tabular-nums text-[#2A2018]">{supportHours}</span>
+              </div>
+            </div>
+
+            <p className="pt-0.5 text-center text-[11.5px] leading-5 text-[#8A796B]">{supportNote}</p>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

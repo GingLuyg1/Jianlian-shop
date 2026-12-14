@@ -384,7 +384,7 @@ export default function PublicTopInfoBar({
             data-scrolled={islandScrolled ? "true" : undefined}
             onPointerMove={handleLiquidPointerMove}
             className={cn(
-              "pointer-events-auto flex h-[56px] min-w-0 flex-1 items-center gap-2.5 px-2.5 pl-3",
+              "pointer-events-auto flex h-[68px] min-w-0 flex-1 items-center gap-2.5 px-3",
               liquidStyles.liquidIsland
             )}
           >
@@ -403,7 +403,7 @@ export default function PublicTopInfoBar({
                 aria-hidden={showSearchMode}
                 className={cn(liquidStyles.morphPane, liquidStyles.morphPaneAnnouncement)}
               >
-                <div className="flex h-10 w-full min-w-0 items-center gap-2 rounded-[13px] border border-white/70 bg-white/40 pl-2.5 pr-1.5">
+                <div className="flex h-[46px] w-full min-w-0 items-center gap-2 rounded-[14px] border border-white/70 bg-white/40 pl-3 pr-2">
                   <button
                     type="button"
                     data-testid="liquid-topbar-announcement-trigger"
@@ -442,7 +442,7 @@ export default function PublicTopInfoBar({
                     }}
                     aria-label="展开全站搜索"
                     title="搜索全站商品 (⌘K)"
-                    className="inline-flex h-7 shrink-0 items-center justify-center rounded-lg border border-white/80 bg-white/70 px-2.5 text-[11.5px] font-semibold text-[#5C4B3E] transition hover:border-[#C85A26]/30 hover:bg-white hover:text-[#C24D18]"
+                    className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg border border-white/80 bg-white/70 px-2.5 text-[11.5px] font-semibold text-[#5C4B3E] transition hover:border-[#C85A26]/30 hover:bg-white hover:text-[#C24D18]"
                   >
                     <Search className="h-3.5 w-3.5 shrink-0" />
                     <span className={liquidStyles.collapsibleText} data-compact={isCompactIcons ? "true" : "false"}>
@@ -473,7 +473,7 @@ export default function PublicTopInfoBar({
             data-scrolled={islandScrolled ? "true" : undefined}
             onPointerMove={handleLiquidPointerMove}
             className={cn(
-              "pointer-events-auto flex h-[56px] shrink-0 items-center gap-1.5 px-2",
+              "pointer-events-auto flex h-[68px] shrink-0 items-center gap-1.5 px-2.5",
               liquidStyles.liquidIsland
             )}
           >
@@ -489,7 +489,7 @@ export default function PublicTopInfoBar({
               aria-label="打开站内公告"
               title="站内公告"
               className={cn(
-                "relative z-20 inline-flex h-9 shrink-0 items-center justify-center rounded-xl px-2.5 text-[12.5px] font-semibold text-[#4A3B31]",
+                "relative z-20 inline-flex h-10 shrink-0 items-center justify-center rounded-xl px-2.5 text-[12.5px] font-semibold text-[#4A3B31]",
                 liquidStyles.liquidSubPill
               )}
             >
@@ -509,7 +509,7 @@ export default function PublicTopInfoBar({
             <StorefrontLocaleToggle
               variant="topbar"
               compact={isCompactIcons}
-              className={cn("relative z-10 !h-9", liquidStyles.liquidSubPill)}
+              className={cn("relative z-10 !h-10", liquidStyles.liquidSubPill)}
             />
 
             {/* 3. 账户余额（紧凑态丝滑折叠文字仅显钱包图标） */}
@@ -518,7 +518,7 @@ export default function PublicTopInfoBar({
               title={`账户余额：¥${displayBalance.toFixed(2)}`}
               aria-label={`账户余额 ¥${displayBalance.toFixed(2)}`}
               className={cn(
-                "relative z-10 inline-flex h-9 shrink-0 items-center justify-center rounded-xl px-2.5 text-[12.5px] font-semibold text-[#4A3B31]",
+                "relative z-10 inline-flex h-10 shrink-0 items-center justify-center rounded-xl px-2.5 text-[12.5px] font-semibold text-[#4A3B31]",
                 liquidStyles.liquidSubPill
               )}
             >
@@ -543,9 +543,9 @@ export default function PublicTopInfoBar({
             </Link>
 
             {/* 4. 登录 / 账户入口 */}
-            <div className="relative z-10 flex h-9 items-center">
+            <div className="relative z-10 flex h-10 items-center">
               {!authReady ? (
-                <div className="h-9 w-[96px] animate-pulse rounded-full bg-orange-100/70" aria-hidden="true" />
+                <div className="h-10 w-[96px] animate-pulse rounded-full bg-orange-100/70" aria-hidden="true" />
               ) : user ? (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
@@ -553,7 +553,7 @@ export default function PublicTopInfoBar({
                       variant="outline"
                       size="sm"
                       className={cn(
-                        "group h-9 rounded-full text-[12.5px] font-semibold",
+                        "group h-10 rounded-full text-[12.5px] font-semibold",
                         liquidStyles.liquidSubPill,
                         isCompactIcons ? "max-w-[120px] px-2.5" : "max-w-[168px] px-3.5"
                       )}
@@ -622,7 +622,7 @@ export default function PublicTopInfoBar({
                 <Button
                   size="sm"
                   className={cn(
-                    "h-9 rounded-xl border border-[#241B15]/90 bg-[#241B15] text-[12.5px] font-semibold text-[#FAF6EF] shadow-sm shadow-stone-900/15 transition-colors hover:bg-[#382B22]",
+                    "h-10 rounded-xl border border-[#241B15]/90 bg-[#241B15] text-[12.5px] font-semibold text-[#FAF6EF] shadow-sm shadow-stone-900/15 transition-colors hover:bg-[#382B22]",
                     isCompactIcons ? "px-3.5" : "px-4"
                   )}
                   asChild

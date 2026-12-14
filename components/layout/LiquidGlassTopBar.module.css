@@ -85,7 +85,7 @@
 /* 中央公告 <-> 全局搜索纯 GPU 高帧率双向变形舞台（零 filter: blur 光栅掉帧，120Hz 丝滑合成） */
 .morphStage {
   position: relative;
-  height: 40px;
+  height: 46px;
   min-width: 0;
   flex: 1;
   contain: layout style;
@@ -147,8 +147,8 @@
   position: relative;
   display: flex;
   align-items: center;
-  height: 40px;
-  border-radius: 13px;
+  height: 46px;
+  border-radius: 14px;
   background: rgb(255 255 255 / 42%);
   border: 1px solid rgb(255 255 255 / 72%);
   box-shadow:

@@ -126,24 +126,20 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
   const resourceCenterItems = visibleMenuItems.filter(
     (item) => item.href === "/products/all" || isCatalogCategoryHref(item.href)
   );
-  const firstDynamicIdx = resourceCenterItems.findIndex((item) => item.href.startsWith("/products/category/"));
-  const apiOtpNavItem = { label: "API 接码", href: "/api-otp", icon: Zap };
-  const tempPhoneNavItem = { label: "全球接码", href: "/temp-phone", icon: Smartphone };
-  const resourceItemsWithApiOtp =
-    firstDynamicIdx >= 0
-      ? [
-          ...resourceCenterItems.slice(0, firstDynamicIdx),
-          apiOtpNavItem,
-          tempPhoneNavItem,
-          ...resourceCenterItems.slice(firstDynamicIdx),
-        ]
-      : [...resourceCenterItems, apiOtpNavItem, tempPhoneNavItem];
+  const otpServiceItems = [
+    { label: "API 接码", href: "/api-otp", icon: Zap },
+    { label: "全球接码", href: "/temp-phone", icon: Smartphone },
+  ];
 
   const navigationGroups = [
     { title: "", items: visibleMenuItems.filter((item) => item.href === "/") },
     {
       title: "资源中心",
-      items: resourceItemsWithApiOtp,
+      items: resourceCenterItems,
+    },
+    {
+      title: "接码中心",
+      items: otpServiceItems,
     },
     { title: "帮助中心", items: helpItems },
     {

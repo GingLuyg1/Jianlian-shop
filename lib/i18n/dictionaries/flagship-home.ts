@@ -721,4 +721,10 @@ export const FLAGSHIP_HOME_EN_MAP: Record<string, string> = {
   "余额充值": "Top Up Balance",
   "开放接口": "Open API",
   "查看 API 文档": "View API Docs",
+  "打开聊天": "Open Chat",
+  "在线响应": "Online",
+  "推荐": "Recommended",
+  "已复制": "Copied",
+  "邮箱已复制": "Email copied",
+  "接码中心": "OTP & SMS",
 };

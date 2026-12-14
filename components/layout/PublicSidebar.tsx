@@ -167,22 +167,15 @@ export default function PublicSidebar({
   const resourceCenterItems = visibleMenuItems.filter(
     (item) => item.href === "/products/all" || isCatalogCategoryHref(item.href)
   );
-  const firstDynamicIdx = resourceCenterItems.findIndex((item) => item.href.startsWith("/products/category/"));
-  const apiOtpNavItem = { label: "API 接码", href: "/api-otp", icon: Zap };
-  const tempPhoneNavItem = { label: "全球接码", href: "/temp-phone", icon: Smartphone };
-  const resourceItemsWithApiOtp =
-    firstDynamicIdx >= 0
-      ? [
-          ...resourceCenterItems.slice(0, firstDynamicIdx),
-          apiOtpNavItem,
-          tempPhoneNavItem,
-          ...resourceCenterItems.slice(firstDynamicIdx),
-        ]
-      : [...resourceCenterItems, apiOtpNavItem, tempPhoneNavItem];
+  const otpServiceItems = [
+    { label: "API 接码", href: "/api-otp", icon: Zap },
+    { label: "全球接码", href: "/temp-phone", icon: Smartphone },
+  ];
 
   const navigationGroups = [
     { title: "", items: visibleMenuItems.filter((item) => item.href === "/") },
-    { title: "资源中心", items: resourceItemsWithApiOtp },
+    { title: "资源中心", items: resourceCenterItems },
+    { title: "接码中心", items: otpServiceItems },
     { title: "帮助中心", items: helpItems },
     { title: "我的", items: visibleMenuItems.filter((item) => item.href !== "/" && item.href !== "/products/all" && !isCatalogCategoryHref(item.href)) },
   ];
@@ -585,40 +578,42 @@ export default function PublicSidebar({
           !drawerMode && revealOnMount && styles.panelReveal,
         )}
       >
-        <div className={cn(styles.brand, "relative")}>
-          <JianlianBrandLockup iconSize={41} fontSize={26} animated={true} />
+        <div className={cn(styles.brandCard, "relative")}>
+          <JianlianBrandLockup iconSize={38} fontSize={24} animated={true} />
         </div>
 
-        <SidebarSlidingList activeKey={pathname} layoutKey={layoutSignature}>
-          <nav
-            ref={navScrollFade.ref}
-            {...navScrollFade.scrollFadeProps}
-            className="sidebar-scroll detail-scroll-fade flex-1 overflow-y-auto px-2 pb-4 pt-0"
-          >
-            {navigationGroups.map((group) => group.items.length > 0 ? (
-              <section
-                key={group.title || "home"}
-                aria-label={group.title || "首页"}
-              >
-                {group.title ? <h2 className={styles.groupTitle}>{group.title}</h2> : null}
-                <ul className="space-y-1.5">{group.items.map(renderLink)}</ul>
-              </section>
-            ) : null)}
-          </nav>
-        </SidebarSlidingList>
+        <div className={styles.navCard}>
+          <SidebarSlidingList activeKey={pathname} layoutKey={layoutSignature}>
+            <nav
+              ref={navScrollFade.ref}
+              {...navScrollFade.scrollFadeProps}
+              className="sidebar-scroll detail-scroll-fade flex-1 overflow-y-auto px-2 pb-4 pt-3"
+            >
+              {navigationGroups.map((group) => group.items.length > 0 ? (
+                <section
+                  key={group.title || "home"}
+                  aria-label={group.title || "首页"}
+                >
+                  {group.title ? <h2 className={styles.groupTitle}>{group.title}</h2> : null}
+                  <ul className="space-y-1.5">{group.items.map(renderLink)}</ul>
+                </section>
+              ) : null)}
+            </nav>
+          </SidebarSlidingList>
 
-        <div className="shrink-0 border-t border-orange-100/70 px-3 py-4">
-          <button
-            type="button"
-            onClick={() => {
-              if (drawerMode && drawerOpen) onDrawerClose?.();
-              onSupportOpen();
-            }}
-            className="mx-auto flex w-[calc(100%-6px)] select-none items-center justify-start gap-3 whitespace-nowrap rounded-xl border border-[#241B15]/14 bg-white/80 px-3.5 py-2.5 text-left text-[15px] font-semibold text-[#241B15] shadow-2xs transition-all duration-200 hover:border-[#241B15] hover:bg-[#241B15] hover:text-[#FAF6EF]"
-          >
-            <Headphones className="h-5 w-5 shrink-0" />
-            <span>联系我们</span>
-          </button>
+          <div className="shrink-0 border-t border-orange-100/70 px-3 py-4">
+            <button
+              type="button"
+              onClick={() => {
+                if (drawerMode && drawerOpen) onDrawerClose?.();
+                onSupportOpen();
+              }}
+              className="mx-auto flex w-[calc(100%-6px)] select-none items-center justify-start gap-3 whitespace-nowrap rounded-xl border border-[#241B15]/14 bg-white/80 px-3.5 py-2.5 text-left text-[15px] font-semibold text-[#241B15] shadow-2xs transition-all duration-200 hover:border-[#241B15] hover:bg-[#241B15] hover:text-[#FAF6EF]"
+            >
+              <Headphones className="h-5 w-5 shrink-0" />
+              <span>联系我们</span>
+            </button>
+          </div>
         </div>
       </aside>
     </>
