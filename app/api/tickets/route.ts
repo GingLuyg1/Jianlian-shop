@@ -110,6 +110,7 @@ export async function POST(request: Request) {
         content: body.content,
         images: body.images,
         attachments: body.attachments,
+        replyToMessageId: body.replyToMessageId,
       });
       const latestMsg = result.ticket.messages[result.ticket.messages.length - 1];
       void notifyTelegramTicketReply({

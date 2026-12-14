@@ -85,6 +85,22 @@ export function GiftCardDeliveryView({
     [cards, summary.productName]
   );
 
+  const deliveryNotes = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const card of cards) {
+      const cleaned = String(card.note ?? "")
+        .replace(/上游临时缺货/g, "临时缺货")
+        .replace(/上游/g, "仓库")
+        .trim();
+      if (cleaned && !seen.has(cleaned)) {
+        seen.add(cleaned);
+        list.push(cleaned);
+      }
+    }
+    return list;
+  }, [cards]);
+
   const allRevealed = cards.length > 0 && cards.every((card) => Boolean(revealedIds[card.id]));
   const usedCount = cards.filter((card) => Boolean(usedIds[card.id])).length;
 
@@ -209,6 +225,14 @@ export function GiftCardDeliveryView({
                 <ClipboardCopy className="mr-1.5 h-3.5 w-3.5" />
                 {copiedId === "copy-all" ? "已复制全部" : `复制全部 ${cards.length} 张卡密`}
               </Button>
+            </div>
+          ) : null}
+
+          {deliveryNotes.length > 0 ? (
+            <div className="mt-4 w-full max-w-[460px] rounded-xl border border-amber-200/80 bg-amber-50/85 px-3.5 py-2.5 text-left text-xs leading-5 text-amber-900">
+              {deliveryNotes.map((note, idx) => (
+                <p key={idx}>{note}</p>
+              ))}
             </div>
           ) : null}
         </div>

@@ -42,6 +42,11 @@ import { toast } from "sonner";
 import AdminPageShell from "@/components/admin/AdminPageShell";
 import { AdminListSurface, AdminTableViewport } from "@/components/admin/v2/AdminList";
 import ChatMessageContextMenu, { type ChatContextMenuState } from "@/components/support/ChatMessageContextMenu";
+import {
+  ChatComposerReplyBar,
+  ChatMessageReplyBubble,
+  ChatQuickReplyButton,
+} from "@/components/support/ChatReplyQuote";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -58,10 +63,12 @@ import {
   normalizeTicketDataUrl,
   isExcelAttachment,
   formatAttachmentSize,
+  buildMessageReplyExcerpt,
   clearLegacyLocalTickets,
   type TicketAttachment,
   type TicketItem,
   type TicketMessage,
+  type TicketMessageReplyQuote,
   type TicketStatus,
   type TicketType,
   type TicketPriority,
@@ -117,12 +124,51 @@ export default function AdminTicketsPage() {
   const [replyText, setReplyText] = useState("");
   const [replyImages, setReplyImages] = useState<string[]>([]);
   const [replyAttachments, setReplyAttachments] = useState<TicketAttachment[]>([]);
+  const [replyTarget, setReplyTarget] = useState<TicketMessageReplyQuote | null>(null);
+  const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
   const [markAsCompleted, setMarkAsCompleted] = useState(true);
   const [submittingReply, setSubmittingReply] = useState(false);
   const [contextMenu, setContextMenu] = useState<ChatContextMenuState | null>(null);
   const [modifyingMsgId, setModifyingMsgId] = useState<string | null>(null);
+  const replyTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
   const ticketsRef = useRef<TicketItem[]>([]);
   ticketsRef.current = tickets;
+
+  const startReplyToMessage = useCallback((msg: TicketMessage, fallbackEmail?: string) => {
+    if (msg.recalled || msg.id.startsWith("optimistic-")) return;
+    setReplyTarget({
+      messageId: msg.id,
+      sender: msg.sender,
+      senderName:
+        msg.sender === "support"
+          ? msg.senderName || "Jianlian 官方客服"
+          : msg.senderName || fallbackEmail || "客户",
+      excerpt: buildMessageReplyExcerpt(msg, 120),
+    });
+    window.requestAnimationFrame(() => replyTextareaRef.current?.focus());
+  }, []);
+
+  const jumpToMessage = useCallback((messageId: string) => {
+    const el = document.querySelector<HTMLElement>(`[data-admin-msg-id="${CSS.escape(messageId)}"]`);
+    if (!el) {
+      toast.info("原消息不在当前会话视图中");
+      return;
+    }
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    setHighlightedMsgId(messageId);
+    if (highlightTimerRef.current !== null) window.clearTimeout(highlightTimerRef.current);
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedMsgId((curr) => (curr === messageId ? null : curr));
+      highlightTimerRef.current = null;
+    }, 1600);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current !== null) window.clearTimeout(highlightTimerRef.current);
+    };
+  }, []);
 
   const handleCopyMessageContent = useCallback(async (content: string) => {
     try {
@@ -305,6 +351,7 @@ export default function AdminTicketsPage() {
   const followLatest = useRef(true);
   useEffect(() => {
     followLatest.current = true;
+    setReplyTarget(null);
     messagesEndRef.current?.scrollIntoView({ block: "nearest" });
   }, [activeGroup]);
   useEffect(() => {
@@ -447,6 +494,7 @@ export default function AdminTicketsPage() {
     const prevText = replyText;
     const prevImages = replyImages;
     const prevAttachments = replyAttachments;
+    const prevReplyTarget = replyTarget;
     const optimisticId = `optimistic-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const nowStr = getNowFormatted();
 
@@ -454,6 +502,7 @@ export default function AdminTicketsPage() {
     setReplyText("");
     setReplyImages([]);
     setReplyAttachments([]);
+    setReplyTarget(null);
     setTickets((prev) =>
       prev.map((t) =>
         t.id === ticketId
@@ -472,6 +521,7 @@ export default function AdminTicketsPage() {
                   content: text || (prevImages.length > 0 ? "（已发送图片附件）" : "（已发送文件附件）"),
                   images: prevImages.length > 0 ? prevImages : undefined,
                   attachments: prevAttachments.length > 0 ? prevAttachments : undefined,
+                  ...(prevReplyTarget ? { replyTo: prevReplyTarget } : {}),
                   createdAt: nowStr,
                 },
               ],
@@ -489,6 +539,7 @@ export default function AdminTicketsPage() {
           content: text,
           images: prevImages.length > 0 ? prevImages : undefined,
           attachments: prevAttachments.length > 0 ? prevAttachments : undefined,
+          replyToMessageId: prevReplyTarget?.messageId,
         }),
       });
       const payload = (await response.json().catch(() => ({}))) as {
@@ -500,6 +551,7 @@ export default function AdminTicketsPage() {
         setReplyText(prevText);
         setReplyImages(prevImages);
         setReplyAttachments(prevAttachments);
+        setReplyTarget(prevReplyTarget);
         toast.error(payload.error || "发送官方答复失败，请重试");
         return;
       }
@@ -510,6 +562,7 @@ export default function AdminTicketsPage() {
       setReplyText(prevText);
       setReplyImages(prevImages);
       setReplyAttachments(prevAttachments);
+      setReplyTarget(prevReplyTarget);
       toast.error("网络异常，发送官方答复失败");
     } finally {
       setSubmittingReply(false);
@@ -931,12 +984,20 @@ export default function AdminTicketsPage() {
                             (displayImages && displayImages.length > 0) ||
                             (displayAttachments && displayAttachments.length > 0)
                         );
+                        const referencedRecalled = Boolean(
+                          msg.replyTo &&
+                            timeline.some(
+                              (entry) =>
+                                entry.message.id === msg.replyTo?.messageId && Boolean(entry.message.recalled)
+                            )
+                        );
                         return (
                           <div
                             key={source.id + ":" + msg.id}
-                          data-receipt-surface="admin"
-                          data-source-ticket={source.id}
-                          data-receipt-message={isUnreadMessage(msg, "support") ? msg.id : undefined}
+                            data-admin-msg-id={msg.id}
+                            data-receipt-surface="admin"
+                            data-source-ticket={source.id}
+                            data-receipt-message={isUnreadMessage(msg, "support") ? msg.id : undefined}
                             onContextMenu={(event) => {
                               event.preventDefault();
                               setContextMenu({
@@ -945,13 +1006,20 @@ export default function AdminTicketsPage() {
                                 ticketId: source.id,
                                 messageId: msg.id,
                                 content: displayContent,
+                                sender: msg.sender,
+                                senderName:
+                                  msg.sender === "support"
+                                    ? msg.senderName || "Jianlian 官方客服"
+                                    : msg.senderName || source.email || "客户",
+                                replyExcerpt: buildMessageReplyExcerpt(msg, 120),
+                                canReply: !isRecalled && !msg.id.startsWith("optimistic-"),
                                 canRecall: !isRecalled,
                                 canDelete: true,
                                 recalled: false,
                               });
                             }}
                             className={cn(
-                              "flex flex-col",
+                              "group/msg flex flex-col",
                               isSupport ? "items-end" : "items-start"
                             )}
                           >
@@ -986,20 +1054,35 @@ export default function AdminTicketsPage() {
                             </div>
 
                             <div
-                              title="右键可复制、撤回或彻底删除此消息"
                               className={cn(
-                                "min-w-0 max-w-[85%] overflow-hidden rounded-2xl p-3.5 text-xs leading-relaxed shadow-2xs transition-opacity",
-                                modifyingMsgId === msg.id && "opacity-60",
-                                isDeletedByUser
-                                  ? "border border-dashed border-rose-300 bg-rose-50/55 text-slate-700 rounded-tl-xs"
-                                  : isRecalled
-                                    ? "border border-dashed border-amber-300 bg-amber-50/55 text-slate-700 rounded-tl-xs"
-                                    : isSupport
-                                      ? "bg-slate-900 text-white rounded-tr-xs"
-                                      : "border border-slate-200 bg-slate-50/90 text-slate-800 rounded-tl-xs"
+                                "flex max-w-full items-center gap-1.5",
+                                isSupport ? "flex-row-reverse" : "flex-row"
                               )}
                             >
-                              {hasOriginalBody ? (
+                              <div
+                                title="右键可回复、复制、撤回或彻底删除此消息"
+                                className={cn(
+                                  "min-w-0 max-w-[85%] overflow-hidden rounded-2xl p-3.5 text-xs leading-relaxed shadow-2xs transition-all",
+                                  modifyingMsgId === msg.id && "opacity-60",
+                                  highlightedMsgId === msg.id && "ring-2 ring-[#df7334] ring-offset-2 ring-offset-white",
+                                  isDeletedByUser
+                                    ? "border border-dashed border-rose-300 bg-rose-50/55 text-slate-700 rounded-tl-xs"
+                                    : isRecalled
+                                      ? "border border-dashed border-amber-300 bg-amber-50/55 text-slate-700 rounded-tl-xs"
+                                      : isSupport
+                                        ? "bg-slate-900 text-white rounded-tr-xs"
+                                        : "border border-slate-200 bg-slate-50/90 text-slate-800 rounded-tl-xs"
+                                )}
+                              >
+                                {msg.replyTo && !isRecalled ? (
+                                  <ChatMessageReplyBubble
+                                    replyTo={msg.replyTo}
+                                    isSelfBubble={isSupport && !isDeletedByUser}
+                                    isOriginalRecalled={referencedRecalled}
+                                    onJumpToMessage={jumpToMessage}
+                                  />
+                                ) : null}
+                                {hasOriginalBody ? (
                                 <>
                                   {displayContent ? (
                                     <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
@@ -1059,6 +1142,10 @@ export default function AdminTicketsPage() {
                                   （早期撤回记录未留存原始内容）
                                 </p>
                               )}
+                              </div>
+                              {!isRecalled && !msg.id.startsWith("optimistic-") ? (
+                                <ChatQuickReplyButton onClick={() => startReplyToMessage(msg, source.email)} />
+                              ) : null}
                             </div>
                           </div>
                         );
@@ -1069,6 +1156,15 @@ export default function AdminTicketsPage() {
                       menu={contextMenu}
                       busy={Boolean(modifyingMsgId)}
                       onClose={() => setContextMenu(null)}
+                      onReply={(item) => {
+                        setReplyTarget({
+                          messageId: item.messageId,
+                          sender: item.sender ?? "user",
+                          senderName: item.senderName || (item.sender === "support" ? "Jianlian 官方客服" : "客户"),
+                          excerpt: item.replyExcerpt || item.content.replace(/\s+/g, " ").trim().slice(0, 120) || "[消息]",
+                        });
+                        window.requestAnimationFrame(() => replyTextareaRef.current?.focus());
+                      }}
                       onCopy={(content) => void handleCopyMessageContent(content)}
                       onRecall={(ticketId, messageId) => void handleAdminMessageModify(ticketId, messageId, "recall")}
                       onDelete={(ticketId, messageId) => void handleAdminMessageModify(ticketId, messageId, "delete")}
@@ -1080,10 +1176,24 @@ export default function AdminTicketsPage() {
                     onSubmit={handleAdminReply}
                     className="p-3.5 border-t border-slate-100 bg-slate-50/40 shrink-0 space-y-2.5"
                   >
+                    {replyTarget ? (
+                      <ChatComposerReplyBar
+                        replyTarget={replyTarget}
+                        onCancel={() => setReplyTarget(null)}
+                        className="mb-0"
+                      />
+                    ) : null}
                     <Textarea
+                      ref={replyTextareaRef}
                       rows={3}
                       value={replyText}
                       onChange={(e) => setReplyText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape" && replyTarget) {
+                          e.preventDefault();
+                          setReplyTarget(null);
+                        }
+                      }}
                       placeholder="输入官方处理结果、答复方案或操作指引（支持直接 Ctrl+V 粘贴截图，或点击左下方添加图片/文件附件）..."
                       className="rounded-xl border-slate-200 bg-white text-xs shadow-none resize-none"
                     />

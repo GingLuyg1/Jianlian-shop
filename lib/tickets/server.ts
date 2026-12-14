@@ -2,6 +2,8 @@ import { randomUUID } from "crypto";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import {
   applyTicketReceipts,
+  buildMessageReplyExcerpt,
+  conversationKey,
   isUnreadMessage,
   TICKET_PRIORITIES,
   TICKET_TYPES,
@@ -17,6 +19,7 @@ import {
   type TicketCounts,
   type TicketItem,
   type TicketMessage,
+  type TicketMessageReplyQuote,
   type TicketPriority,
   type TicketType,
 } from "@/lib/tickets/types";
@@ -257,6 +260,51 @@ function sanitizeAttachments(raw: unknown): TicketAttachment[] | undefined {
   return cleaned.length > 0 ? cleaned : undefined;
 }
 
+function sanitizeReplyTo(raw: unknown): TicketMessageReplyQuote | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const rec = raw as Record<string, unknown>;
+  const messageId = typeof rec.messageId === "string" ? rec.messageId.trim().slice(0, 128) : "";
+  if (!messageId) return undefined;
+  const sender = rec.sender === "support" ? "support" : "user";
+  const senderName =
+    typeof rec.senderName === "string" && rec.senderName.trim()
+      ? rec.senderName.trim().slice(0, 80)
+      : sender === "support"
+        ? "Jianlian 官方客服"
+        : "客户";
+  const excerpt =
+    typeof rec.excerpt === "string" && rec.excerpt.trim()
+      ? rec.excerpt.replace(/\s+/g, " ").trim().slice(0, 140)
+      : "[消息]";
+  return { messageId, sender, senderName, excerpt };
+}
+
+function resolveAuthoritativeReplyQuote(
+  replyToMessageIdRaw: unknown,
+  candidateTickets: TicketItem[],
+  allowDeletedByUser: boolean
+): TicketMessageReplyQuote | undefined {
+  const replyToMessageId =
+    typeof replyToMessageIdRaw === "string" ? replyToMessageIdRaw.trim().slice(0, 128) : "";
+  if (!replyToMessageId) return undefined;
+  for (const ticket of candidateTickets) {
+    const found = ticket.messages.find((m) => m.id === replyToMessageId);
+    if (!found) continue;
+    if (found.recalled) return undefined;
+    if (!allowDeletedByUser && found.deletedByUser) return undefined;
+    return {
+      messageId: found.id,
+      sender: found.sender,
+      senderName:
+        found.sender === "support"
+          ? found.senderName || "Jianlian 官方客服"
+          : found.senderName || ticket.email || "客户",
+      excerpt: buildMessageReplyExcerpt(found, 120),
+    };
+  }
+  return undefined;
+}
+
 function normalizeTicketRecord(raw: unknown): TicketItem | null {
   if (!raw || typeof raw !== "object") return null;
   const rec = raw as Record<string, unknown>;
@@ -296,6 +344,7 @@ function normalizeTicketRecord(raw: unknown): TicketItem | null {
           const originalAttachments = sanitizeAttachments(mr.originalAttachments);
           const cleanImages = sanitizeImages(mr.images);
           const cleanAttachments = sanitizeAttachments(mr.attachments);
+          const cleanReplyTo = sanitizeReplyTo(mr.replyTo);
           return {
             id: mid,
             sender,
@@ -305,7 +354,7 @@ function normalizeTicketRecord(raw: unknown): TicketItem | null {
             attachments: recalled ? undefined : cleanAttachments,
             createdAt: mCreatedAt,
             readAt: typeof mr.readAt === "string" && Number.isFinite(Date.parse(mr.readAt)) ? mr.readAt : undefined,
-            ...(recalled ? { recalled: true, recalledAt, recalledBy } : {}),
+            ...(recalled ? { recalled: true, recalledAt, recalledBy } : cleanReplyTo ? { replyTo: cleanReplyTo } : {}),
             ...(deletedByUser ? { deletedByUser: true, deletedAt } : {}),
             ...(originalContent !== undefined ? { originalContent } : {}),
             ...(originalImages ? { originalImages } : {}),
@@ -585,6 +634,7 @@ function sanitizeTicketForCustomer(ticket: TicketItem): TicketItem {
       attachments: m.recalled ? undefined : m.attachments,
       createdAt: m.createdAt,
       readAt: m.readAt,
+      ...(!m.recalled && m.replyTo ? { replyTo: m.replyTo } : {}),
       ...(m.recalled ? { recalled: true, recalledAt: m.recalledAt, recalledBy: m.recalledBy } : {}),
     });
   }
@@ -728,6 +778,7 @@ export async function appendUserServerTicketReply(
     content?: unknown;
     images?: unknown;
     attachments?: unknown;
+    replyToMessageId?: unknown;
   }
 ): Promise<{ ticket: TicketItem; tickets: TicketItem[]; counts: TicketCounts }> {
   const ticketId = typeof input.ticketId === "string" ? input.ticketId.trim() : "";
@@ -757,6 +808,12 @@ export async function appendUserServerTicketReply(
       throw new Error("未找到对应工单或无权操作");
     }
 
+    const ownedCandidates = [
+      target,
+      ...existing.filter((t) => t.id !== target.id && isTicketOwnedByUser(t, user)),
+    ];
+    const replyTo = resolveAuthoritativeReplyQuote(input.replyToMessageId, ownedCandidates, false);
+
     const now = formatTicketTimestamp();
     const newMsg: TicketMessage = {
       id: `msg-${Date.now()}-${randomUUID().slice(0, 6)}`,
@@ -766,6 +823,7 @@ export async function appendUserServerTicketReply(
       images,
       attachments,
       createdAt: now,
+      ...(replyTo ? { replyTo } : {}),
     };
 
     const updatedTicket: TicketItem = {
@@ -823,6 +881,7 @@ export async function adminReplyServerTicket(
     content?: unknown;
     images?: unknown;
     attachments?: unknown;
+    replyToMessageId?: unknown;
   }
 ): Promise<{ ticket: TicketItem; tickets: TicketItem[]; counts: TicketCounts }> {
   const ticketId = typeof input.ticketId === "string" ? input.ticketId.trim() : "";
@@ -854,6 +913,13 @@ export async function adminReplyServerTicket(
       throw new Error("未找到对应工单");
     }
 
+    const targetConvKey = conversationKey(target);
+    const sameConvCandidates = [
+      target,
+      ...existing.filter((t) => t.id !== target.id && conversationKey(t) === targetConvKey),
+    ];
+    const replyTo = resolveAuthoritativeReplyQuote(input.replyToMessageId, sameConvCandidates, true);
+
     const now = formatTicketTimestamp();
     const newMsg: TicketMessage = {
       id: `admin-reply-${Date.now()}-${randomUUID().slice(0, 6)}`,
@@ -863,6 +929,7 @@ export async function adminReplyServerTicket(
       images,
       attachments,
       createdAt: now,
+      ...(replyTo ? { replyTo } : {}),
     };
 
     const updatedTicket: TicketItem = {

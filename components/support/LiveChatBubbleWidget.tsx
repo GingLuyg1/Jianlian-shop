@@ -1,7 +1,7 @@
 "use client";
 
 import { useTicketReceipts } from "@/hooks/use-ticket-receipts";
-import { isUnreadMessage } from "@/lib/tickets/types";
+import { buildMessageReplyExcerpt, isUnreadMessage, type TicketCounts, type TicketItem, type TicketMessage, type TicketMessageReplyQuote } from "@/lib/tickets/types";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type ChangeEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
@@ -26,9 +26,13 @@ import { toast } from "sonner";
 
 import { usePublicAuthProfile } from "@/components/auth/AuthProfileProvider";
 import ChatMessageContextMenu, { type ChatContextMenuState } from "@/components/support/ChatMessageContextMenu";
+import {
+  ChatComposerReplyBar,
+  ChatMessageReplyBubble,
+  ChatQuickReplyButton,
+} from "@/components/support/ChatReplyQuote";
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { OPEN_LIVE_CHAT_EVENT } from "@/lib/support/open-public-support";
-import type { TicketCounts, TicketItem } from "@/lib/tickets/types";
 import { cn } from "@/lib/utils";
 
 interface LiveChatBubbleWidgetProps {
@@ -150,7 +154,10 @@ export default function LiveChatBubbleWidget({
   const [showOrderInput, setShowOrderInput] = useState(false);
   const [draft, setDraft] = useState("");
   const [pendingImages, setPendingImages] = useState<string[]>([]);
+  const [replyTarget, setReplyTarget] = useState<TicketMessageReplyQuote | null>(null);
+  const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const highlightTimerRef = useRef<number | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [lightboxClosing, setLightboxClosing] = useState(false);
   const [contextMenu, setContextMenu] = useState<ChatContextMenuState | null>(null);
@@ -252,12 +259,43 @@ export default function LiveChatBubbleWidget({
     }, LIGHTBOX_EXIT_MS);
   }, [previewImage]);
 
+  const startReplyToMessage = useCallback((msg: TicketMessage) => {
+    if (msg.recalled || msg.id.startsWith("optimistic-")) return;
+    setReplyTarget({
+      messageId: msg.id,
+      sender: msg.sender,
+      senderName: msg.sender === "support" ? msg.senderName || "Jianlian 官方客服" : "我",
+      excerpt: buildMessageReplyExcerpt(msg, 120),
+    });
+    window.requestAnimationFrame(() => composerRef.current?.focus());
+  }, []);
+
+  const jumpToMessage = useCallback((messageId: string) => {
+    const el = document.querySelector<HTMLElement>(`[data-livechat-msg-id="${CSS.escape(messageId)}"]`);
+    if (!el) {
+      toast.info("原消息不在当前会话中");
+      return;
+    }
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    setHighlightedMsgId(messageId);
+    if (highlightTimerRef.current !== null) window.clearTimeout(highlightTimerRef.current);
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedMsgId((curr) => (curr === messageId ? null : curr));
+      highlightTimerRef.current = null;
+    }, 1600);
+  }, []);
+
+  useEffect(() => {
+    setReplyTarget(null);
+  }, [selectedTicketId, creatingNew]);
+
   useEffect(() => {
     return () => {
       if (panelExitTimerRef.current !== null) window.clearTimeout(panelExitTimerRef.current);
       if (lightboxExitTimerRef.current !== null) window.clearTimeout(lightboxExitTimerRef.current);
       if (proximityHideTimerRef.current !== null) window.clearTimeout(proximityHideTimerRef.current);
       if (dropRevealTimerRef.current !== null) window.clearTimeout(dropRevealTimerRef.current);
+      if (highlightTimerRef.current !== null) window.clearTimeout(highlightTimerRef.current);
     };
   }, []);
 
@@ -766,6 +804,7 @@ export default function LiveChatBubbleWidget({
     const prevTicketsSnapshot = ticketsRef.current;
     const prevDraft = draft;
     const prevImages = pendingImages;
+    const prevReplyTarget = isReplyingExisting && !overrideText ? replyTarget : null;
     const optimisticId = `optimistic-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
     mutationEpochRef.current += 1;
@@ -776,6 +815,7 @@ export default function LiveChatBubbleWidget({
     if (!overrideText) {
       setDraft("");
       setPendingImages([]);
+      setReplyTarget(null);
     }
     if (isReplyingExisting && targetTicketId) {
       const nowStr = new Date().toISOString().replace("T", " ").slice(0, 19);
@@ -794,6 +834,7 @@ export default function LiveChatBubbleWidget({
                     senderName: user.email || "我",
                     content: text || "（补充附件截图）",
                     images: imagesToSend.length > 0 ? imagesToSend : undefined,
+                    ...(prevReplyTarget ? { replyTo: prevReplyTarget } : {}),
                     createdAt: nowStr,
                   },
                 ],
@@ -810,6 +851,7 @@ export default function LiveChatBubbleWidget({
             ticketId: targetTicketId!,
             content: text,
             images: imagesToSend.length > 0 ? imagesToSend : undefined,
+            replyToMessageId: prevReplyTarget?.messageId,
           }
         : {
             action: "create",
@@ -838,6 +880,7 @@ export default function LiveChatBubbleWidget({
         if (!overrideText) {
           setDraft(prevDraft);
           setPendingImages(prevImages);
+          setReplyTarget(prevReplyTarget);
         }
         toast.error(data.error || "消息发送失败，请稍后重试");
         return;
@@ -859,6 +902,7 @@ export default function LiveChatBubbleWidget({
       if (!overrideText) {
         setDraft(prevDraft);
         setPendingImages(prevImages);
+        setReplyTarget(prevReplyTarget);
       }
       toast.error("网络异常，消息发送失败，请稍后重试");
     } finally {
@@ -868,6 +912,11 @@ export default function LiveChatBubbleWidget({
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Escape" && replyTarget) {
+      event.preventDefault();
+      setReplyTarget(null);
+      return;
+    }
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
       void handleSend();
@@ -1192,9 +1241,16 @@ export default function LiveChatBubbleWidget({
                       const isRecalled = Boolean(msg.recalled);
                       const isOptimistic = msg.id.startsWith("optimistic-");
                       const canManageOwn = !isSupport && !isOptimistic;
+                      const referencedRecalled = Boolean(
+                        msg.replyTo &&
+                          activeTicket.messages.some(
+                            (m) => m.id === msg.replyTo?.messageId && Boolean(m.recalled)
+                          )
+                      );
                       return (
                         <div
                           key={msg.id}
+                          data-livechat-msg-id={msg.id}
                           data-receipt-surface="chat"
                           data-source-ticket={activeTicket.id}
                           data-receipt-message={isUnreadMessage(msg, "user") ? msg.id : undefined}
@@ -1207,13 +1263,17 @@ export default function LiveChatBubbleWidget({
                               ticketId: activeTicket.id,
                               messageId: msg.id,
                               content: msg.content || "",
+                              sender: msg.sender,
+                              senderName: isSupport ? msg.senderName || "Jianlian 官方客服" : "我",
+                              replyExcerpt: buildMessageReplyExcerpt(msg, 120),
+                              canReply: !isRecalled && !isOptimistic,
                               canRecall: canManageOwn,
                               canDelete: canManageOwn,
                               recalled: isRecalled,
                             });
                           }}
                           className={cn(
-                            "live-chat-msg-enter flex flex-col gap-1",
+                            "group/msg live-chat-msg-enter flex flex-col gap-1",
                             isRecalled ? "items-center" : isSupport ? "items-start" : "items-end"
                           )}
                         >
@@ -1230,35 +1290,55 @@ export default function LiveChatBubbleWidget({
                                 {!isSupport && <span className="ml-auto pl-1 text-[10px] text-slate-500" title={msg.readAt}>{msg.id.startsWith("optimistic-") ? "发送中" : msg.readAt ? "已读" : "未读"}</span>}
                               </div>
                               <div
-                                title={canManageOwn ? "右键可复制、撤回或删除此消息" : "右键可复制消息内容"}
                                 className={cn(
-                                  "max-w-[84%] break-words rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed shadow-2xs transition-opacity",
-                                  modifyingMsgId === msg.id && "opacity-60",
-                                  isOptimistic && "opacity-80",
-                                  isSupport
-                                    ? "rounded-tl-sm border border-orange-100/90 bg-white text-slate-800"
-                                    : "rounded-tr-sm bg-gradient-to-br from-[#eb6f24] to-[#d85814] text-white"
+                                  "flex max-w-full items-center gap-1.5",
+                                  isSupport ? "flex-row" : "flex-row-reverse"
                                 )}
                               >
-                                {msg.content ? <p className="whitespace-pre-wrap">{msg.content}</p> : null}
-                                {msg.images && msg.images.length > 0 ? (
-                                  <div className="mt-2 grid grid-cols-2 gap-1.5">
-                                    {msg.images.map((imgUrl, idx) => (
-                                      <button
-                                        key={`${msg.id}-img-${idx}`}
-                                        type="button"
-                                        onClick={() => openLightbox(imgUrl)}
-                                        className="overflow-hidden rounded-lg border border-black/10 bg-white/80 transition duration-200 hover:scale-[1.02] hover:opacity-95"
-                                      >
-                                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                                        <img
-                                          src={imgUrl}
-                                          alt="聊天截图附件"
-                                          className="h-24 w-full object-cover"
-                                        />
-                                      </button>
-                                    ))}
-                                  </div>
+                                <div
+                                  title={canManageOwn ? "右键可回复、复制、撤回或删除此消息" : "右键可回复或复制消息内容"}
+                                  className={cn(
+                                    "max-w-[84%] break-words rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed shadow-2xs transition-all",
+                                    modifyingMsgId === msg.id && "opacity-60",
+                                    isOptimistic && "opacity-80",
+                                    highlightedMsgId === msg.id && "ring-2 ring-[#df7334] ring-offset-2 ring-offset-white",
+                                    isSupport
+                                      ? "rounded-tl-sm border border-orange-100/90 bg-white text-slate-800"
+                                      : "rounded-tr-sm bg-gradient-to-br from-[#eb6f24] to-[#d85814] text-white"
+                                  )}
+                                >
+                                  {msg.replyTo ? (
+                                    <ChatMessageReplyBubble
+                                      replyTo={msg.replyTo}
+                                      isSelfBubble={!isSupport}
+                                      isOriginalRecalled={referencedRecalled}
+                                      onJumpToMessage={jumpToMessage}
+                                      compact
+                                    />
+                                  ) : null}
+                                  {msg.content ? <p className="whitespace-pre-wrap">{msg.content}</p> : null}
+                                  {msg.images && msg.images.length > 0 ? (
+                                    <div className="mt-2 grid grid-cols-2 gap-1.5">
+                                      {msg.images.map((imgUrl, idx) => (
+                                        <button
+                                          key={`${msg.id}-img-${idx}`}
+                                          type="button"
+                                          onClick={() => openLightbox(imgUrl)}
+                                          className="overflow-hidden rounded-lg border border-black/10 bg-white/80 transition duration-200 hover:scale-[1.02] hover:opacity-95"
+                                        >
+                                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                                          <img
+                                            src={imgUrl}
+                                            alt="聊天截图附件"
+                                            className="h-24 w-full object-cover"
+                                          />
+                                        </button>
+                                      ))}
+                                    </div>
+                                  ) : null}
+                                </div>
+                                {!isOptimistic ? (
+                                  <ChatQuickReplyButton compact onClick={() => startReplyToMessage(msg)} />
                                 ) : null}
                               </div>
                             </>
@@ -1300,6 +1380,13 @@ export default function LiveChatBubbleWidget({
 
                 {/* Composer */}
                 <div className="shrink-0 border-t border-orange-100/90 bg-white p-2.5">
+                  {activeTicket && !creatingNew && replyTarget ? (
+                    <ChatComposerReplyBar
+                      replyTarget={replyTarget}
+                      onCancel={() => setReplyTarget(null)}
+                      compact
+                    />
+                  ) : null}
                   {/* Optional order number binder for new conversation */}
                   {(!activeTicket || creatingNew) && showOrderInput ? (
                     <div className="mb-2 flex items-center gap-1.5">
@@ -1496,6 +1583,15 @@ export default function LiveChatBubbleWidget({
           menu={contextMenu}
           busy={Boolean(modifyingMsgId)}
           onClose={() => setContextMenu(null)}
+          onReply={(item) => {
+            setReplyTarget({
+              messageId: item.messageId,
+              sender: item.sender ?? "support",
+              senderName: item.senderName || (item.sender === "support" ? "Jianlian 官方客服" : "我"),
+              excerpt: item.replyExcerpt || item.content.replace(/\s+/g, " ").trim().slice(0, 120) || "[消息]",
+            });
+            window.requestAnimationFrame(() => composerRef.current?.focus());
+          }}
           onCopy={(content) => void handleCopyMessage(content)}
           onRecall={(ticketId, messageId) => void handleMessageModify(ticketId, messageId, "recall")}
           onDelete={(ticketId, messageId) => void handleMessageModify(ticketId, messageId, "delete")}

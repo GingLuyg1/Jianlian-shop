@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Copy, Trash2, Undo2 } from "lucide-react";
+import { Copy, Reply, Trash2, Undo2 } from "lucide-react";
 
 export interface ChatContextMenuState {
   x: number;
@@ -10,6 +10,10 @@ export interface ChatContextMenuState {
   ticketId: string;
   messageId: string;
   content: string;
+  sender?: "user" | "support";
+  senderName?: string;
+  replyExcerpt?: string;
+  canReply?: boolean;
   canRecall: boolean;
   canDelete: boolean;
   recalled?: boolean;
@@ -19,6 +23,7 @@ interface ChatMessageContextMenuProps {
   menu: ChatContextMenuState | null;
   busy?: boolean;
   onClose: () => void;
+  onReply?: (menu: ChatContextMenuState) => void;
   onCopy?: (content: string) => void;
   onRecall?: (ticketId: string, messageId: string) => void;
   onDelete?: (ticketId: string, messageId: string) => void;
@@ -48,6 +53,7 @@ export default function ChatMessageContextMenu({
   menu,
   busy = false,
   onClose,
+  onReply,
   onCopy,
   onRecall,
   onDelete,
@@ -90,11 +96,12 @@ export default function ChatMessageContextMenu({
 
   if (!menu || typeof document === "undefined") return null;
 
+  const showReply = Boolean(!menu.recalled && menu.canReply !== false && onReply);
   const showCopy = Boolean(!menu.recalled && menu.content.trim() && onCopy);
   const showRecall = Boolean(menu.canRecall && !menu.recalled && onRecall);
   const showDelete = Boolean(menu.canDelete && onDelete);
 
-  if (!showCopy && !showRecall && !showDelete) return null;
+  if (!showReply && !showCopy && !showRecall && !showDelete) return null;
 
   const pos = computeClampedMenuPosition(menu.x, menu.y, size.width, size.height);
 
@@ -107,6 +114,23 @@ export default function ChatMessageContextMenu({
       onContextMenu={(event) => event.preventDefault()}
       className="fixed z-[160] min-w-[152px] overflow-hidden rounded-2xl border border-orange-200/85 bg-white/95 p-1.5 text-xs shadow-[0_18px_42px_-12px_rgba(124,62,22,0.28),0_4px_14px_-4px_rgba(15,23,42,0.1)] backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150"
     >
+      {showReply ? (
+        <button
+          type="button"
+          role="menuitem"
+          data-testid="chat-context-reply"
+          disabled={busy}
+          onClick={() => {
+            onReply?.(menu);
+            onClose();
+          }}
+          className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left font-medium text-slate-700 transition-colors hover:bg-orange-50/90 hover:text-[#c2410c] disabled:opacity-50"
+        >
+          <Reply className="h-3.5 w-3.5 text-[#df7334]" />
+          <span>回复消息</span>
+        </button>
+      ) : null}
+
       {showCopy ? (
         <button
           type="button"
