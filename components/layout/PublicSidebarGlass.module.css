@@ -1,4 +1,4 @@
-.panel { left:20px; top:12px; bottom:16px; height:calc(100dvh - 28px); gap:10px; contain:layout style; transition:transform 420ms cubic-bezier(0.16, 1, 0.3, 1), opacity 320ms cubic-bezier(0.22, 1, 0.36, 1); }
+.panel { left:20px; top:12px; bottom:24px; height:calc(100dvh - 36px); gap:10px; contain:layout style; transition:transform 420ms cubic-bezier(0.16, 1, 0.3, 1), opacity 320ms cubic-bezier(0.22, 1, 0.36, 1); }
 .panelHidden { transform:translate3d(calc(-100% - 36px), 0, 0) scale(0.985); opacity:0; pointer-events:none; }
 .panel[data-sidebar-leaving="true"] { transform:translate3d(calc(-100% - 28px), 0, 0) scale(0.985); opacity:0; pointer-events:none; transition:transform 220ms cubic-bezier(0.32, 0, 0.67, 0), opacity 180ms ease-out; }
 .panelOverlayOpen { z-index:55; }

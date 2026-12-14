@@ -425,6 +425,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
             isHomeRoute && !isMobile && "relative z-30",
             viewportLocked && !isMobile ? "min-h-0 flex-1 md:!pb-[24px]" : "flex-1 md:!pb-0",
             contentClassName,
+            !isMobile && !immersiveHome && "md:!pt-0",
             isMobile && !immersiveHome && "!pt-2.5",
             isMobile && immersiveHome && "!p-0",
             isMobile && !mobileViewportLocked && (showInlineProMaxAnnouncement ? "min-h-[calc(100dvh-53px)]" : "min-h-[calc(100dvh-95px)]"),
