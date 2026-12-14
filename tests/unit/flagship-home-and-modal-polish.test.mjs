@@ -32,6 +32,9 @@ test("Catalog desktop rows stack stock badge and sales below price to free title
 
   assert.match(mall, /flex shrink-0 flex-col items-end justify-center gap-1/);
   assert.match(all, /flex shrink-0 flex-col items-end justify-center gap-1 text-right/);
+  assert.match(all, /data-testid="mobile-all-product-card"/);
+  assert.match(all, /data-testid="mobile-all-product-meta-grid"/);
+  assert.match(all, /isMobile && "!grid-cols-1 !overflow-visible !pr-0"/);
 });
 
 test("Homepage defaults sidebar to animated drawer mode, reveals sidebar on catalog routes, and applies 90/8/2 restraint", () => {
@@ -55,7 +58,13 @@ test("Homepage defaults sidebar to animated drawer mode, reveals sidebar on cata
   assert.match(topbar, /bg-\[#241B15\]/);
   assert.match(showcase, /HOME_SHOWCASE_PROJECTS/);
   assert.match(flagship, /flagship-home-desktop/);
-  assert.match(flagship, /flagship-home-mobile/);
+  assert.match(flagship, /<FlagshipMobileHome/);
+  const mobileHome = read("components/home/FlagshipMobileHome.tsx");
+  assert.match(mobileHome, /flagship-home-mobile/);
+  assert.match(mobileHome, /data-testid="mobile-hero-search-form"/);
+  assert.match(mobileHome, /data-testid="mobile-featured-swipe-gallery"/);
+  assert.match(mobileHome, /data-testid="mobile-otp-workspace"/);
+  assert.match(mobileHome, /\/assets\/usdt-icon\.svg/);
   assert.match(flagship, /flagship-section-rail/);
 });
 
@@ -306,19 +315,38 @@ test("Flagship v12+ wires site-wide high-fps scroll-morphing topbar, unified meg
   assert.match(flagship, /styles\.champagneInboxSurface/);
   assert.match(flagship, /conveyorContinuousTrack/);
   assert.match(flagship, /chapterLockRef/);
-  assert.match(flagship, /data-mirror-swapped=/);
-  assert.match(flagship, /isMirrorSwapped = stickyChapterIndex >= 4/);
+  assert.match(flagship, /data-testid="flagship-comms-mirror-stage"/);
+  assert.match(flagship, /data-comms-layout="left-stage-right-copy"/);
+  assert.match(flagship, /function SyncedGlobalSmsStage/);
+  assert.match(flagship, /data-testid="sticky-sms-reel"/);
+  assert.match(flagship, /sticky-sms-detail/);
   assert.match(flagship, /styles\.syncDetailLeave/);
-  assert.match(flagship, /styles\.stickyMirrorColumn/);
   assert.match(flagship, /styles\.closingBrandTileLarge/);
+  assert.match(flagship, /useState<HeroTemplateVariant>\("E"\)/);
   assert.match(flagship, /<FlagshipHeroVariants/);
   const heroVariants = read("components/home/FlagshipHeroVariants.tsx");
   assert.match(heroVariants, /data-testid="hero-c-service-strip"/);
-  assert.match(heroVariants, /BUYER_SCENARIOS/);
-  assert.match(heroVariants, /STREAM_GALLERY_ROW_1/);
+  assert.match(heroVariants, /data-testid="hero-c-category-gallery"/);
+  assert.doesNotMatch(heroVariants, /即买即用|付款秒发|毫秒响应|实时库存同步/);
+  assert.match(heroVariants, /data-testid="hero-e-coverflow"/);
+  assert.match(heroVariants, /data-testid="hero-f-atelier-split"/);
+  assert.match(heroVariants, /data-testid="hero-g-accordion"/);
+  assert.match(heroVariants, /coverflow-specs-/);
+  assert.match(flagshipCss, /\.coverflowStage/);
+  assert.match(flagshipCss, /\.accordionPane/);
+  const apiOtpMobile = read("components/api-otp/ApiOtpWorkspaceClient.tsx");
+  assert.match(apiOtpMobile, /data-testid="api-otp-mobile-dock"/);
+  assert.match(apiOtpMobile, /data-testid="api-otp-mobile-checkout-sheet"/);
+  assert.match(apiOtpMobile, /data-testid="api-otp-mobile-workbench"/);
+  const tempPhoneMobile = read("components/temp-phone/TempPhoneWorkspaceClient.tsx");
+  assert.match(tempPhoneMobile, /data-testid="temp-phone-mobile-dock"/);
+  assert.match(tempPhoneMobile, /data-testid="temp-phone-mobile-app-sheet"/);
+  assert.match(tempPhoneMobile, /data-testid="temp-phone-mobile-checkout-sheet"/);
+  assert.match(tempPhoneMobile, /data-testid="temp-phone-mobile-workbench"/);
+  assert.match(topBarCss, /rgb\(255 255 255 \/ 45%\)/);
+  assert.match(topBarCss, /border-radius:\s*20px/);
   assert.match(layout, /useState<SidebarHandleVariant>\("caramel"\)/);
   assert.match(flagshipCss, /\.syncDetailLeave/);
-  assert.match(flagshipCss, /\.stickyMirrorColumn/);
   assert.match(flagshipCss, /padding-block:\s*18px/);
   assert.match(flagship, /data-testid="closing-brand-marquee-wall"/);
   assert.match(flagship, /data-testid="closing-marquee-row-1"/);

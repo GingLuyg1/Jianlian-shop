@@ -507,11 +507,12 @@ export default function AllProductsContent() {
       <Card
         data-testid="storefront-all-products"
         className={cn(
-          "min-h-0 overflow-hidden !rounded-[26px] border-[#f0e4d8] bg-white/[0.45] [contain:layout_style] shadow-[0_14px_40px_-22px_rgba(133,82,43,0.22)] lg:h-[calc(100dvh-84px)]",
-          isMobile && "min-h-[calc(100dvh-72px)] !rounded-2xl"
+          "min-h-0 overflow-hidden !rounded-[26px] border-[#f0e4d8] bg-white/[0.45] [contain:layout_style] shadow-[0_14px_40px_-22px_rgba(133,82,43,0.22)]",
+          !isMobile && "lg:h-[calc(100dvh-84px)]",
+          isMobile && "!h-auto !overflow-visible min-h-[calc(100dvh-72px)] !rounded-2xl"
         )}
       >
-        <CardContent className={cn("flex h-full min-h-0 flex-col p-4 sm:p-5", isMobile && "!p-3")}>
+        <CardContent className={cn("flex min-h-0 flex-col p-4 sm:p-5", !isMobile && "h-full", isMobile && "!h-auto !p-3")}>
           {/* 顶部筛选与排序区 */}
           <div className="shrink-0 space-y-3 border-b border-orange-100/80 pb-3.5">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -528,8 +529,8 @@ export default function AllProductsContent() {
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative w-full sm:w-80">
+              <div className={cn("flex flex-wrap items-center gap-2", isMobile && "w-full")}>
+                <div className={cn("relative w-full", !isMobile && "sm:w-80")}>
                   <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-[#7d6355]" />
                   <MarqueePlaceholderInput
                     value={draftSearch}
@@ -731,8 +732,14 @@ export default function AllProductsContent() {
               </div>
             </div>
 
-            <div className="hidden flex-wrap items-center gap-1.5 xl:flex">
-              <span className="text-[11px] font-medium text-slate-400">热搜：</span>
+            <div
+              className={cn(
+                isMobile
+                  ? "flex w-full items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                  : "hidden flex-wrap items-center gap-1.5 xl:flex"
+              )}
+            >
+              <span className="shrink-0 text-[11px] font-medium text-slate-400">热搜：</span>
               {HOT_SEARCH_TAGS.map((tag) => {
                 const active = appliedSearch === tag;
                 return (
@@ -750,7 +757,7 @@ export default function AllProductsContent() {
                       setPage(1);
                     }}
                     className={cn(
-                      "rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-all duration-150",
+                      "shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-all duration-150",
                       active
                         ? "border-[#df7334] bg-[#fff1e4] text-[#c85e22]"
                         : "border-orange-100/90 bg-[#fffaf6] text-slate-600 hover:border-orange-300 hover:bg-orange-50/70 hover:text-[#c85e22]"
@@ -777,7 +784,14 @@ export default function AllProductsContent() {
               </button>
             </div>
           ) : loading && products.length === 0 ? (
-            <div className="mt-3.5 grid min-h-[320px] flex-1 grid-cols-1 content-start gap-2.5 overflow-hidden xl:grid-cols-2" role="status" aria-label="商品列表加载中">
+            <div
+              className={cn(
+                "mt-3.5 grid min-h-[320px] flex-1 grid-cols-1 content-start gap-2.5 overflow-hidden",
+                !isMobile && "xl:grid-cols-2"
+              )}
+              role="status"
+              aria-label="商品列表加载中"
+            >
               {Array.from({ length: 20 }).map((_, idx) => (
                 <div
                   key={idx}
@@ -845,7 +859,10 @@ export default function AllProductsContent() {
               {showOverlayLoader ? (
                 <div
                   data-testid="all-products-refresh-skeleton"
-                  className="pointer-events-none absolute inset-0 z-20 grid grid-cols-1 content-start gap-2.5 overflow-hidden rounded-2xl bg-[#fffdfa] xl:grid-cols-2"
+                  className={cn(
+                    "pointer-events-none absolute inset-0 z-20 grid grid-cols-1 content-start gap-2.5 overflow-hidden rounded-2xl bg-[#fffdfa]",
+                    !isMobile && "xl:grid-cols-2"
+                  )}
                   role="status"
                   aria-label="商品列表刷新中"
                 >
@@ -870,10 +887,10 @@ export default function AllProductsContent() {
               ref={scrollRef}
               {...(!isMobile ? productListFade.scrollFadeProps : {})}
               className={cn(
-                "page-turn-enter grid min-h-0 flex-1 grid-cols-1 content-start gap-2.5 overflow-y-auto pr-1 sidebar-scroll xl:grid-cols-2",
-                !isMobile && "detail-scroll-fade",
+                "page-turn-enter grid min-h-0 flex-1 grid-cols-1 content-start gap-2.5 overflow-y-auto pr-1 sidebar-scroll",
+                !isMobile && "xl:grid-cols-2 detail-scroll-fade",
                 showOverlayLoader && "pointer-events-none opacity-0 transition-opacity duration-100",
-                isMobile && "!overflow-visible !pr-0"
+                isMobile && "!grid-cols-1 !overflow-visible !pr-0"
               )}
             >
               {products.map((product, index) => {
@@ -914,16 +931,18 @@ export default function AllProductsContent() {
                     {isMobile ? (
                       <button
                         type="button"
+                        data-testid="mobile-all-product-card"
                         onClick={() => handleOpenProduct(product)}
-                        className="group flex w-full flex-col rounded-xl border border-[#efe2d5] bg-white px-2.5 py-2 text-left shadow-[0_1px_6px_-2px_rgba(91,62,38,0.12)] transition-all active:scale-[0.99]"
+                        className="group flex w-full flex-col rounded-2xl border border-[#efe2d5] bg-white/95 px-3.5 py-3 text-left shadow-[0_4px_14px_-8px_rgba(91,62,38,0.18)] transition-all active:scale-[0.99]"
                       >
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <span className="relative grid h-[38px] w-[38px] shrink-0 place-items-center overflow-hidden rounded-[24%] bg-transparent ring-1 ring-inset ring-black/[0.07] shadow-[0_5px_10px_-6px_rgba(15,23,42,0.22),0_2px_4px_-2px_rgba(15,23,42,0.12)]">
+                        {/* 上半部：图标 + 整行舒展商品标题与简述 */}
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span className="relative grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-[24%] bg-transparent ring-1 ring-inset ring-black/[0.07] shadow-[0_5px_10px_-6px_rgba(15,23,42,0.22),0_2px_4px_-2px_rgba(15,23,42,0.12)]">
                             <img
                               src={imageSrc}
                               alt={product.name}
-                              width={38}
-                              height={38}
+                              width={44}
+                              height={44}
                               loading={index < 10 ? "eager" : "lazy"}
                               decoding="async"
                               onError={(event) => setProductImageFallback(event.currentTarget)}
@@ -935,7 +954,7 @@ export default function AllProductsContent() {
                             />
                           </span>
                           <div className="min-w-0 flex-1 text-left">
-                            <div className="min-w-0 text-[13.5px] font-bold leading-tight text-slate-900">
+                            <div className="min-w-0 text-[14px] font-extrabold leading-snug text-slate-900">
                               <HoverMarqueeText text={product.name} autoScroll enabled={isMobile} />
                             </div>
                             {cleanDesc ? (
@@ -943,40 +962,50 @@ export default function AllProductsContent() {
                                 text={cleanDesc}
                                 autoScroll
                                 enabled={isMobile}
-                                className="mt-0.5 text-[11px] leading-tight text-slate-500"
+                                className="mt-0.5 text-[11.5px] leading-snug text-slate-500"
                               />
                             ) : null}
                           </div>
                         </div>
-                        <div className="mt-1.5 flex items-center justify-between gap-1.5 border-t border-orange-100/70 pt-1.5">
-                          <div className="flex flex-wrap items-center gap-1">
-                            <span className="inline-flex items-center rounded-md bg-orange-50 px-1.5 py-0.5 text-[10px] font-bold text-[#c85e22]">
+
+                        {/* 下半部：严格 2×2 布局（左上分类标签、右上价格、左下库存状态、右下销量位于价格正下方） */}
+                        <div
+                          data-testid="mobile-all-product-meta-grid"
+                          className="mt-2.5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 border-t border-orange-100/80 pt-2"
+                        >
+                          <div className="flex min-w-0 items-center">
+                            <span className="inline-flex max-w-full items-center truncate whitespace-nowrap rounded-md bg-orange-50 px-2 py-0.5 text-[11px] font-bold text-[#c85e22]">
                               {badge}
                             </span>
+                          </div>
+                          <span
+                            className={cn(
+                              "shrink-0 whitespace-nowrap text-right font-mono text-[15px] font-black leading-none tracking-tight tabular-nums",
+                              hasStock ? "text-slate-950" : "text-slate-400"
+                            )}
+                          >
+                            {hasStock ? priceText : "暂无库存"}
+                          </span>
+
+                          <div className="flex min-w-0 items-center">
                             {settings.show_stock ? (
                               <span
                                 className={cn(
-                                  "inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10.5px] font-semibold",
+                                  "inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[10.5px] font-semibold leading-none",
                                   stockDisplay.badgeClassName
                                 )}
                               >
                                 {stockDisplay.label}
                               </span>
                             ) : null}
+                          </div>
+                          <div className="flex shrink-0 items-center justify-end">
                             {!hideSalesBadge ? (
-                              <span className="inline-flex items-center rounded-full bg-orange-50/90 px-1.5 py-0.5 text-[10.5px] font-semibold text-[#9a552b] ring-1 ring-inset ring-orange-200/60">
+                              <span className="inline-flex items-center whitespace-nowrap rounded-full bg-orange-50/90 px-2 py-0.5 text-[10.5px] font-semibold leading-none text-[#9a552b] ring-1 ring-inset ring-orange-200/60">
                                 销量 {salesCount}
                               </span>
                             ) : null}
                           </div>
-                          <span
-                            className={cn(
-                              "shrink-0 text-[14px] font-extrabold tracking-tight",
-                              hasStock ? "text-slate-950" : "text-slate-400"
-                            )}
-                          >
-                            {hasStock ? priceText : "暂无库存"}
-                          </span>
                         </div>
                       </button>
                     ) : (
@@ -1073,16 +1102,21 @@ export default function AllProductsContent() {
             </div>
           )}
 
-          {/* 底部分页（紧凑省高，释放更多空间给上方商品内容框） */}
+          {/* 底部分页（紧凑省高，移动端单行不换行、零重叠） */}
           {totalPages > 1 ? (
-            <div className="mt-1.5 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-orange-100/80 pt-1.5 text-xs text-slate-500">
-              <span className="inline-flex items-center gap-2">
-                <span className="font-medium text-slate-600">
-                  {`第 ${page} / ${totalPages} 页（共 ${total} 个商品）`}
+            <div
+              className={cn(
+                "mt-2.5 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-orange-100/80 pt-2.5 text-xs text-slate-500",
+                isMobile && "flex-nowrap"
+              )}
+            >
+              <span className="inline-flex min-w-0 items-center gap-2">
+                <span className="truncate font-medium text-slate-600">
+                  {isMobile ? `第 ${page} / ${totalPages} 页` : `第 ${page} / ${totalPages} 页（共 ${total} 个商品）`}
                 </span>
                 {loading ? <OptionLoadingSpinner active size="sm" /> : null}
               </span>
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex shrink-0 items-center gap-1.5">
                 <Button
                   type="button"
                   variant="outline"
@@ -1094,30 +1128,32 @@ export default function AllProductsContent() {
                   <ChevronLeft className="mr-0.5 h-3.5 w-3.5" />
                   上一页
                 </Button>
-                <div className="hidden items-center gap-1 sm:flex">
-                  {buildPaginationItems(page, totalPages).map((item, idx) =>
-                    item === "ellipsis" ? (
-                      <span key={`el-${idx}`} className="px-1 text-slate-400">
-                        …
-                      </span>
-                    ) : (
-                      <button
-                        key={item}
-                        type="button"
-                        disabled={loading || item === page}
-                        onClick={() => handlePageChange(item)}
-                        className={cn(
-                          "h-7 min-w-[28px] rounded-lg px-2 text-xs font-semibold transition-all duration-150",
-                          item === page
-                            ? "bg-[#df7334] text-white shadow-xs"
-                            : "border border-orange-200/70 bg-white text-slate-600 hover:border-orange-300 hover:bg-orange-50/70 hover:text-[#c85e22]"
-                        )}
-                      >
-                        {item}
-                      </button>
-                    )
-                  )}
-                </div>
+                {!isMobile ? (
+                  <div className="hidden items-center gap-1 sm:flex">
+                    {buildPaginationItems(page, totalPages).map((item, idx) =>
+                      item === "ellipsis" ? (
+                        <span key={`el-${idx}`} className="px-1 text-slate-400">
+                          …
+                        </span>
+                      ) : (
+                        <button
+                          key={item}
+                          type="button"
+                          disabled={loading || item === page}
+                          onClick={() => handlePageChange(item)}
+                          className={cn(
+                            "h-7 min-w-[28px] rounded-lg px-2 text-xs font-semibold transition-all duration-150",
+                            item === page
+                              ? "bg-[#df7334] text-white shadow-xs"
+                              : "border border-orange-200/70 bg-white text-slate-600 hover:border-orange-300 hover:bg-orange-50/70 hover:text-[#c85e22]"
+                          )}
+                        >
+                          {item}
+                        </button>
+                      )
+                    )}
+                  </div>
+                ) : null}
                 <Button
                   type="button"
                   variant="outline"

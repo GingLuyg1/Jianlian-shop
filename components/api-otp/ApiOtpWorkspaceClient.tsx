@@ -7,6 +7,9 @@ import {
   ArrowRight,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ClipboardCopy,
   Download,
   ExternalLink,
@@ -20,6 +23,7 @@ import {
   Sparkles,
   Trash2,
   Wrench,
+  X,
   Zap,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -33,6 +37,7 @@ import SecondarySlidingIndicator from "@/components/products/SecondarySlidingInd
 import selectionMotion from "@/components/ui/SelectionMotion.module.css";
 import { useSlidingIndicator } from "@/components/ui/use-sliding-indicator";
 import { useDynamicScrollFade } from "@/hooks/use-dynamic-scroll-fade";
+import { useMobileStorefront } from "@/hooks/use-mobile-storefront";
 import { notifyAccountBalanceUpdated } from "@/lib/account/balance-events";
 import {
   peekApiOtpCatalog,
@@ -182,6 +187,10 @@ function downloadTxtFile(filename: string, content: string) {
 export default function ApiOtpWorkspaceClient() {
   const router = useRouter();
   const { user, balance } = usePublicAuthProfile();
+  const { isMobile } = useMobileStorefront();
+  const [mobileCheckoutOpen, setMobileCheckoutOpen] = useState(false);
+  const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false);
+  const [mobileOrderDetailOpen, setMobileOrderDetailOpen] = useState(false);
 
   const initialCachedCatalogRef = useRef<ReturnType<typeof peekApiOtpCatalog> | undefined>(undefined);
   if (initialCachedCatalogRef.current === undefined) {
@@ -240,6 +249,7 @@ export default function ApiOtpWorkspaceClient() {
       setActiveTab("workbench");
       if (orderParam) {
         setSelectedOrderNo(orderParam);
+        setMobileOrderDetailOpen(true);
         setPendingImportOrderNo(orderParam);
         setPendingImportState("waiting");
         setPendingImportError("");
@@ -596,6 +606,15 @@ export default function ApiOtpWorkspaceClient() {
     setQuantity(0);
   }, []);
 
+  const handleMobileSelectService = useCallback((item: ApiOtpCatalogItem) => {
+    setSelectedCode(item.code);
+    setQuantity((prev) => {
+      if (item.stock <= 0) return 0;
+      return prev > 0 ? Math.min(prev, Math.min(200, item.stock)) : 1;
+    });
+    setMobileCheckoutOpen(true);
+  }, []);
+
   const handleAddToCart = useCallback(
     (item: ApiOtpCatalogItem, addQty: number, options?: { resetRightQty?: boolean }) => {
       if (item.stock <= 0) {
@@ -829,12 +848,14 @@ export default function ApiOtpWorkspaceClient() {
       } else {
         setQuantity(0);
       }
+      setMobileCheckoutOpen(false);
 
       const orderNo = payload.order.order_no;
       if (paymentMethod === "balance" || payload.order.payment_status === "paid") {
         notifyAccountBalanceUpdated();
         toast.success("支付成功！正在自动跳转批量接码工作台并导入发货内容...");
         setSelectedOrderNo(orderNo);
+        setMobileOrderDetailOpen(true);
         setPendingImportOrderNo(orderNo);
         setPendingImportState("waiting");
         setPendingImportError("");
@@ -940,7 +961,10 @@ export default function ApiOtpWorkspaceClient() {
       role="tablist"
       aria-label="API 接码工作区切换"
       data-testid="api-otp-tab-switcher"
-      className="relative inline-flex max-w-full shrink-0 items-center rounded-2xl border border-[#ebd8c7]/85 bg-white/45 p-1 shadow-[inset_0_1px_2px_rgba(115,76,43,0.08)] backdrop-blur-md"
+      className={cn(
+        "relative inline-flex max-w-full shrink-0 items-center rounded-2xl border border-[#ebd8c7]/85 bg-white/45 p-1 shadow-[inset_0_1px_2px_rgba(115,76,43,0.08)] backdrop-blur-md",
+        isMobile && "flex w-full"
+      )}
     >
       {tabIndicator.visible ? (
         <span
@@ -965,7 +989,8 @@ export default function ApiOtpWorkspaceClient() {
         data-testid="api-otp-tab-buy"
         onClick={() => setActiveTab("buy")}
         className={cn(
-          "relative z-10 inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[11px] font-bold transition-colors duration-200 sm:px-3.5 sm:text-[13px]",
+          "relative z-10 inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[12px] font-bold transition-colors duration-200 sm:px-3.5 sm:text-[13px]",
+          isMobile && "flex-1 py-2.5",
           activeTab === "buy" ? "text-slate-950" : "text-slate-600 hover:text-slate-900"
         )}
       >
@@ -988,7 +1013,8 @@ export default function ApiOtpWorkspaceClient() {
           void loadOrders({ silent: true });
         }}
         className={cn(
-          "relative z-10 inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[11px] font-bold transition-colors duration-200 sm:px-3.5 sm:text-[13px]",
+          "relative z-10 inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[12px] font-bold transition-colors duration-200 sm:px-3.5 sm:text-[13px]",
+          isMobile && "flex-1 py-2.5",
           activeTab === "workbench" ? "text-slate-950" : "text-slate-600 hover:text-slate-900"
         )}
       >
@@ -1000,13 +1026,1013 @@ export default function ApiOtpWorkspaceClient() {
         />
         批量接码工作台
         {ordersTotals.pending > 0 ? (
-          <span className="rounded-full bg-orange-100 px-1.5 py-0.2 text-[10px] font-extrabold text-[#c2410c]">
+          <span className="rounded-full bg-orange-100 px-1.5 py-0.5 text-[10px] font-extrabold text-[#c2410c]">
             {ordersTotals.pending}
           </span>
         ) : null}
       </button>
     </div>
   );
+
+  // =========================================================================
+  // 手机端专属旗舰原生流式体验（消除嵌套滚动盒与滑几十屏才见下单台的痛点）
+  // =========================================================================
+  if (isMobile) {
+    return (
+      <div
+        data-testid="api-otp-workspace"
+        data-mobile-view="true"
+        className="flex min-h-0 w-full flex-1 flex-col gap-3 pb-28"
+      >
+        <Suspense fallback={null}>
+          <ApiOtpQuerySync onSync={handleSyncQuery} />
+        </Suspense>
+
+        {/* 移动端紧凑暖瓷玻璃顶卡 */}
+        <section
+          data-testid="api-otp-unified-header"
+          className={cn(glass.surface, "shrink-0 overflow-hidden rounded-[24px] backdrop-blur-md")}
+        >
+          <div className={cn(glass.hero, "space-y-3 px-3.5 py-3")}>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className={cn(glass.icon, "flex h-9 w-9 shrink-0")}>
+                  <Zap className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <h1 className="truncate text-[17px] font-black tracking-tight text-[#17120E]">
+                    {activeTab === "buy" ? "API 邮箱接码" : "API 接码工作台"}
+                  </h1>
+                  <p className="truncate text-[11px] font-medium text-[#7A685B]">
+                    {activeTab === "buy"
+                      ? "原生 Gmail · 独立安全中转 · 付款并发出号"
+                      : `已出码 ${ordersTotals.done}/${ordersTotals.mailboxes} · 一键并发取码`}
+                  </p>
+                </div>
+              </div>
+              <Link
+                href="/api-docs#api-otp-proxy"
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#ebd8c7] bg-white/80 px-2.5 py-1.5 text-[11px] font-bold text-[#6E5C4E] shadow-sm transition active:scale-95"
+              >
+                <BookOpen className="h-3 w-3 text-[#C24D18]" />
+                <span>API 文档</span>
+              </Link>
+            </div>
+            {dualTabSegment}
+          </div>
+        </section>
+
+        {activeTab === "buy" ? (
+          <div data-testid="api-otp-mobile-buy" className="space-y-3">
+            {/* 搜索栏 + 实时在库状态 + 5 大分类横滑筛选 */}
+            <div className={cn(glass.surface, "space-y-2.5 rounded-[22px] p-3 backdrop-blur-md")}>
+              <div className="flex items-center gap-2">
+                <div className="relative min-w-0 flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9A7A62]" />
+                  <input
+                    data-testid="api-otp-search-input"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="搜索商品、平台或规格"
+                    className="h-10 w-full rounded-xl border border-[#ebd8c7]/90 bg-white/80 pl-9 pr-8 text-[13px] text-[#17120E] outline-none placeholder:text-[#9A8472] focus:border-[#D96325] focus:bg-white focus:ring-2 focus:ring-[#D96325]/20"
+                  />
+                  {searchQuery ? (
+                    <button
+                      type="button"
+                      aria-label="清空搜索"
+                      onClick={() => setSearchQuery("")}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#9A7A62]"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  ) : null}
+                </div>
+                <div
+                  data-testid="api-otp-available-projects-badge"
+                  className={cn(
+                    "inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-2.5 text-[11px] font-bold",
+                    liveAvailableCount > 0 && upstreamBalanceOk
+                      ? "border-emerald-200/90 bg-emerald-50/85 text-emerald-800"
+                      : "border-amber-200/90 bg-amber-50/85 text-amber-800"
+                  )}
+                >
+                  <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
+                    <span
+                      className={cn(
+                        "absolute inline-flex h-full w-full animate-ping rounded-full opacity-75",
+                        liveAvailableCount > 0 && upstreamBalanceOk ? "bg-emerald-400" : "bg-amber-400"
+                      )}
+                    />
+                    <span
+                      className={cn(
+                        "relative inline-flex h-2 w-2 rounded-full",
+                        liveAvailableCount > 0 && upstreamBalanceOk ? "bg-emerald-500" : "bg-amber-500"
+                      )}
+                    />
+                  </span>
+                  <span className="font-mono font-black">{liveAvailableCount} 项</span>
+                </div>
+              </div>
+
+              {/* 5 大业务分类横滑胶囊 */}
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {FIVEMAIL_CATEGORIES.map((cat) => {
+                  const active = category === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setCategory(cat.id)}
+                      className={cn(
+                        "shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-[11.5px] font-bold transition",
+                        active
+                          ? "border-[#1C1917] bg-[#1C1917] text-white shadow-sm"
+                          : "border-[#ebd8c7]/90 bg-white/75 text-[#5A493C] active:scale-95"
+                      )}
+                    >
+                      {cat.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 整页顺滑项目卡片流（无嵌套滚动陷阱，点卡片即拉起吸底快速下单抽屉） */}
+            <div className="space-y-2">
+              {catalogLoading ? (
+                <div className={cn(glass.surface, "flex h-44 items-center justify-center gap-2 rounded-[22px] text-sm text-slate-500")}>
+                  <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                  正在加载接码项目...
+                </div>
+              ) : filteredCatalog.length === 0 ? (
+                <div className={cn(glass.surface, "flex flex-col items-center justify-center gap-1.5 rounded-[22px] px-4 py-12 text-center text-sm text-slate-500")}>
+                  <p className="font-bold text-[#17120E]">未找到匹配「{searchQuery}」的接码项目</p>
+                  <p className="text-xs text-[#7A685B]">可尝试清空关键词或切换上方全部分类</p>
+                </div>
+              ) : (
+                filteredCatalog.map((item) => {
+                  const isSelected = selectedService?.code === item.code;
+                  const inCartQty = cartQtyByCode.get(item.code) ?? 0;
+                  const isOutOfStock = item.stock <= 0;
+                  return (
+                    <div
+                      key={item.code}
+                      className={cn(
+                        "relative flex items-center gap-2.5 rounded-[20px] border p-3 transition-all",
+                        isSelected
+                          ? "border-[#D96325]/60 bg-white shadow-[0_12px_28px_-18px_rgba(184,69,20,0.45)]"
+                          : "border-white/95 bg-white/85 shadow-[0_6px_18px_-14px_rgba(89,56,30,0.25)]"
+                      )}
+                    >
+                      <button
+                        type="button"
+                        data-testid={`api-otp-service-${item.code}`}
+                        onClick={() => handleMobileSelectService(item)}
+                        className="flex min-w-0 flex-1 items-center gap-3 text-left active:scale-[0.99]"
+                      >
+                        <span
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-black text-white shadow-sm"
+                          style={{ background: item.color }}
+                        >
+                          {item.abbr}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate text-[13.5px] font-extrabold text-[#17120E]">
+                              {item.name}
+                            </span>
+                            <span className="shrink-0 rounded-full bg-[#FAF0E4] px-2 py-0.5 text-[9.5px] font-bold text-[#9A4B24]">
+                              {item.badge}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 truncate text-[11px] text-[#7A685B]">{item.description}</p>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <div className="font-mono text-[15px] font-black text-[#C24D18]">
+                            {`¥${item.sellPriceCny.toFixed(2)}`}
+                          </div>
+                          <div
+                            className={cn(
+                              "text-[10px] font-bold tabular-nums",
+                              isOutOfStock
+                                ? "text-slate-400"
+                                : item.stock <= 50
+                                  ? "text-amber-600"
+                                  : "text-emerald-600"
+                            )}
+                          >
+                            {isOutOfStock ? "暂缺" : `库 ${item.stock.toLocaleString("zh-CN")}`}
+                          </div>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isOutOfStock}
+                        data-testid={`api-otp-quick-cart-${item.code}`}
+                        aria-label={`加入购物车：${item.name}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleAddToCart(item, 1);
+                        }}
+                        className={cn(
+                          "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition active:scale-95",
+                          isOutOfStock
+                            ? "border-slate-200 bg-slate-100/80 text-slate-300"
+                            : inCartQty > 0
+                              ? "border-[#D96325]/70 bg-orange-50 text-[#C24D18]"
+                              : "border-[#ebd8c7] bg-[#FCF9F4] text-[#9A4B24]"
+                        )}
+                      >
+                        <ShoppingCart className="h-4 w-4" />
+                        {inCartQty > 0 ? (
+                          <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9.5px] font-extrabold leading-none text-white">
+                            {inCartQty > 99 ? "99+" : inCartQty}
+                          </span>
+                        ) : null}
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* 固定底部暖瓷玻璃结算坞：随时一键打开下单抽屉或购物车 */}
+            <div
+              data-testid="api-otp-mobile-dock"
+              className="fixed inset-x-0 bottom-0 z-40 border-t border-white/95 bg-[#fffaf4]/95 px-3.5 pb-[max(12px,env(safe-area-inset-bottom))] pt-2.5 shadow-[0_-14px_34px_-16px_rgba(89,56,30,0.32)] backdrop-blur-xl"
+            >
+              <div className="mx-auto flex max-w-[540px] items-center gap-2.5">
+                <button
+                  type="button"
+                  data-testid="api-otp-cart-button"
+                  onClick={() => setCartOpen(true)}
+                  className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[#ebd8c7] bg-white text-[#9A4B24] shadow-sm active:scale-95"
+                  aria-label="打开购物车"
+                >
+                  <ShoppingCart className="h-4 w-4" />
+                  {cartTotalQty > 0 ? (
+                    <span
+                      data-testid="api-otp-cart-badge"
+                      className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-black leading-none text-white ring-2 ring-white"
+                    >
+                      {cartTotalQty > 99 ? "99+" : cartTotalQty}
+                    </span>
+                  ) : null}
+                </button>
+
+                <div className="min-w-0 flex-1">
+                  {resolvedCartLines.length > 0 ? (
+                    <>
+                      <div className="truncate text-[11px] font-bold text-[#7A685B]">
+                        购物车已选 {resolvedCartLines.length} 项 · 共 {cartTotalQty} 个
+                      </div>
+                      <div className="font-mono text-base font-black text-[#C24D18]">
+                        ¥{cartTotalNum.toFixed(2)}
+                      </div>
+                    </>
+                  ) : selectedService ? (
+                    <>
+                      <div className="truncate text-xs font-extrabold text-[#17120E]">
+                        {selectedService.name}
+                      </div>
+                      <div className="font-mono text-[11.5px] font-bold text-[#C24D18]">
+                        ¥{selectedService.sellPriceCny.toFixed(2)} / 个 · 点击选量下单
+                      </div>
+                    </>
+                  ) : (
+                    <div className="text-xs font-semibold text-[#7A685B]">轻点上方任意项目开始下单</div>
+                  )}
+                </div>
+
+                <Button
+                  type="button"
+                  data-testid="api-otp-mobile-open-checkout"
+                  disabled={!selectedService && resolvedCartLines.length === 0}
+                  onClick={() => {
+                    if (resolvedCartLines.length === 0 && selectedService && quantity <= 0 && selectedService.stock > 0) {
+                      setQuantity(1);
+                    }
+                    setMobileCheckoutOpen(true);
+                  }}
+                  className="h-11 shrink-0 rounded-2xl bg-gradient-to-r from-[#D96325] to-[#BC4715] px-5 text-[13px] font-black text-white shadow-md active:scale-95"
+                >
+                  <span>{resolvedCartLines.length > 0 ? "去结算" : "立即选购"}</span>
+                  <ArrowRight className="ml-1 h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+
+            {/* 手机端暖瓷玻璃吸底极速下单抽屉 */}
+            <Dialog open={mobileCheckoutOpen} onOpenChange={setMobileCheckoutOpen}>
+              <DialogContent
+                overlayClassName="z-[100] bg-stone-950/42 backdrop-blur-[4px]"
+                data-testid="api-otp-mobile-checkout-sheet"
+                className="!top-auto !bottom-0 !left-0 !right-0 !translate-x-0 !translate-y-0 z-[101] flex max-h-[88dvh] w-full max-w-none flex-col overflow-hidden rounded-t-[28px] rounded-b-none border-t border-white/95 bg-[#fffaf4] p-0 shadow-[0_-24px_60px_-20px_rgba(72,44,20,0.45)]"
+              >
+                <div className="mx-auto mt-2.5 h-1.5 w-11 shrink-0 rounded-full bg-[#D9C6B2]" />
+                <DialogHeader className="shrink-0 border-b border-[#ebd8c7]/75 px-4 pb-3 pt-2.5 text-left">
+                  <div className="flex items-center justify-between gap-2.5 pr-7">
+                    {selectedService ? (
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-black text-white shadow-sm"
+                          style={{ background: selectedService.color }}
+                        >
+                          {selectedService.abbr}
+                        </span>
+                        <div className="min-w-0">
+                          <DialogTitle className="truncate text-[15px] font-black text-[#17120E]">
+                            {selectedService.name}
+                          </DialogTitle>
+                          <DialogDescription className="mt-0.5 font-mono text-xs font-bold text-[#C24D18]">
+                            ¥{selectedService.sellPriceCny.toFixed(2)} / 个 · 库存 {selectedService.stock.toLocaleString("zh-CN")}
+                          </DialogDescription>
+                        </div>
+                      </div>
+                    ) : (
+                      <DialogTitle className="text-base font-black text-[#17120E]">确认订单</DialogTitle>
+                    )}
+                  </div>
+                </DialogHeader>
+
+                <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3.5">
+                  {selectedService ? (
+                    <>
+                      {/* 数量与分隔符 */}
+                      <div className="rounded-2xl border border-[#ebd8c7]/85 bg-white p-3.5 shadow-sm">
+                        <div className="mb-2 flex items-center justify-between">
+                          <span className="text-xs font-extrabold text-[#17120E]">选择数量</span>
+                          <button
+                            type="button"
+                            disabled={quantity <= 0 || selectedMaxQty <= 0}
+                            onClick={() => {
+                              handleAddToCart(selectedService, quantity, { resetRightQty: false });
+                            }}
+                            className="inline-flex items-center gap-1 rounded-full bg-[#FAF0E4] px-2.5 py-1 text-[11px] font-bold text-[#C24D18] disabled:opacity-45"
+                          >
+                            <ShoppingCart className="h-3 w-3" />
+                            <span>加入购物车{quantity > 0 ? ` (+${quantity})` : ""}</span>
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-6 gap-1.5">
+                          {QUICK_QUANTITIES.map((q) => (
+                            <button
+                              key={q}
+                              type="button"
+                              disabled={selectedMaxQty > 0 && q > selectedMaxQty}
+                              onClick={() => setQuantity(q)}
+                              className={cn(
+                                "rounded-xl border py-2 text-center font-mono text-xs font-extrabold transition disabled:opacity-40",
+                                quantity === q
+                                  ? "border-[#D96325] bg-gradient-to-r from-[#D96325] to-[#BC4715] text-white shadow-sm"
+                                  : "border-[#ebd8c7] bg-[#FCF9F4] text-[#3C2F26]"
+                              )}
+                            >
+                              {q}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#EFE3D6] pt-3">
+                          <div className="flex items-center gap-1.5 text-xs text-[#6E5C4E]">
+                            <span className="font-semibold">自定义</span>
+                            <div className="inline-flex items-center overflow-hidden rounded-xl border border-[#ebd8c7] bg-[#FCF9F4]">
+                              <button
+                                type="button"
+                                onClick={() => setQuantity((v) => Math.max(0, v - 1))}
+                                className="flex h-8 w-8 items-center justify-center font-bold text-[#3C2F26]"
+                              >
+                                −
+                              </button>
+                              <input
+                                type="number"
+                                min={0}
+                                max={selectedMaxQty || 200}
+                                value={quantity}
+                                onChange={(e) => {
+                                  const parsed = Math.floor(Number(e.target.value));
+                                  setQuantity(
+                                    Number.isFinite(parsed)
+                                      ? Math.max(0, Math.min(selectedMaxQty || 200, parsed))
+                                      : 0
+                                  );
+                                }}
+                                className="h-8 w-12 border-x border-[#ebd8c7] bg-white text-center font-mono text-xs font-black text-[#17120E] outline-none"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setQuantity((v) => Math.min(selectedMaxQty || 200, v + 1))}
+                                className="flex h-8 w-8 items-center justify-center font-bold text-[#3C2F26]"
+                              >
+                                +
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1 text-xs text-[#6E5C4E]">
+                            <span className="font-semibold">分隔符</span>
+                            <div className="inline-flex items-center gap-0.5 rounded-xl border border-[#ebd8c7] bg-[#FCF9F4] p-0.5">
+                              {FIVEMAIL_ALLOWED_SEPARATORS.map((sep) => (
+                                <button
+                                  key={sep}
+                                  type="button"
+                                  onClick={() => setSeparator(sep)}
+                                  className={cn(
+                                    "rounded-lg px-2 py-1 font-mono text-[11px] font-bold",
+                                    separator === sep
+                                      ? "bg-white text-[#C24D18] shadow-sm ring-1 ring-[#D96325]/25"
+                                      : "text-[#7A685B]"
+                                  )}
+                                >
+                                  {sep}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* 可折叠暖瓷交付格式预览 */}
+                        <div className="mt-3 border-t border-[#EFE3D6] pt-2.5">
+                          <button
+                            type="button"
+                            onClick={() => setMobilePreviewOpen((v) => !v)}
+                            className="flex w-full items-center justify-between text-[11.5px] font-bold text-[#7A685B]"
+                          >
+                            <span>
+                              交付格式预览：<code className="font-mono text-[#C24D18]">邮箱{separator}API</code>
+                            </span>
+                            <ChevronDown
+                              className={cn("h-4 w-4 transition-transform", mobilePreviewOpen && "rotate-180")}
+                            />
+                          </button>
+                          {mobilePreviewOpen ? (
+                            <div className="mt-2 overflow-x-auto rounded-xl border border-[#E6D8C8] bg-[#FCF9F4] p-2.5 font-mono text-[10.5px] leading-5 text-[#3C2F26]">
+                              {PREVIEW_SAMPLE_EMAILS.slice(0, 2).map((mail, idx) => (
+                                <div key={mail} className="whitespace-nowrap">
+                                  <span className="font-semibold text-[#17120E]">{mail}</span>
+                                  <span className="text-[#C24D18]">{separator}</span>
+                                  <span className="text-emerald-700">
+                                    https://www.jianlian.shop/api/otp/k_{selectedService.code.slice(0, 3)}
+                                    {idx + 1}9f2a8c
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
+                      </div>
+
+                      {/* 支付方式与必填接收邮箱 */}
+                      <div className="space-y-3 rounded-2xl border border-[#ebd8c7]/85 bg-white p-3.5 shadow-sm">
+                        <div className="space-y-1.5">
+                          <div className="text-xs font-extrabold text-[#17120E]">支付方式</div>
+                          <PaymentMethodSelect
+                            open={paymentDropdownOpen}
+                            rootRef={paymentDropdownRef}
+                            selected={paymentMethod}
+                            onOpenChange={setPaymentDropdownOpen}
+                            onSelect={(method) => {
+                              userPickedPaymentRef.current = true;
+                              setPaymentMethod(method);
+                            }}
+                            channels={paymentChannels}
+                            rechargeHref="/products/account-recharge?returnTo=%2Fapi-otp"
+                            isGuestUser={!user}
+                            availableBalance={availableBalance}
+                            balanceInsufficient={balanceInsufficient}
+                            disabled={submitting}
+                          />
+                        </div>
+
+                        <div className="space-y-1">
+                          <label
+                            htmlFor="api-otp-mobile-contact-email"
+                            className="flex items-center gap-1.5 text-xs font-bold text-[#17120E]"
+                          >
+                            <span>
+                              <span className="mr-0.5 text-red-500">*</span>
+                              收货与查单邮箱
+                            </span>
+                            <span className="rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-bold text-red-600">
+                              必填
+                            </span>
+                          </label>
+                          <div className="relative">
+                            <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9A7A62]" />
+                            <input
+                              id="api-otp-mobile-contact-email"
+                              ref={contactEmailInputRef}
+                              type="email"
+                              required
+                              aria-required="true"
+                              value={contactEmail}
+                              onChange={(e) => {
+                                setContactEmail(e.target.value);
+                                if (emailError && e.target.value.trim()) setEmailError(false);
+                              }}
+                              placeholder="必填：接收发货邮件与查单凭证"
+                              className={cn(
+                                "h-10 w-full rounded-xl border bg-[#FCF9F4] pl-9 pr-3 text-xs text-[#17120E] outline-none transition focus:bg-white focus:ring-2",
+                                emailError
+                                  ? "border-red-400 ring-2 ring-red-200"
+                                  : "border-[#ebd8c7] focus:border-[#D96325] focus:ring-[#D96325]/20"
+                              )}
+                            />
+                          </div>
+                        </div>
+
+                        <label className="flex cursor-pointer items-center gap-2 text-[11px] text-[#6E5C4E] select-none">
+                          <input
+                            type="checkbox"
+                            checked={agreedToTerms}
+                            onChange={(e) => setAgreedToTerms(e.target.checked)}
+                            className="h-4 w-4 rounded border-orange-300 accent-[#D96325]"
+                          />
+                          <span className="truncate">
+                            我已阅读并同意
+                            <Link href="/terms" target="_blank" className="mx-0.5 font-bold text-[#C24D18] underline">
+                              用户协议、退款政策与交付规则
+                            </Link>
+                          </span>
+                        </label>
+                      </div>
+                    </>
+                  ) : null}
+                </div>
+
+                {/* 抽屉底部行动按钮 */}
+                <div className="shrink-0 border-t border-[#ebd8c7]/80 bg-white/95 px-4 pb-[max(14px,env(safe-area-inset-bottom))] pt-3">
+                  <Button
+                    type="button"
+                    data-testid="api-otp-mobile-checkout-submit"
+                    disabled={submitting || checkoutTotalQty <= 0}
+                    onClick={() => void handleCheckoutSubmit()}
+                    className="h-12 w-full rounded-2xl bg-gradient-to-r from-[#D96325] to-[#BC4715] text-sm font-black text-white shadow-md"
+                  >
+                    {submitting ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null}
+                    <span>
+                      结算下单 · {checkoutItemCount}项 · {checkoutTotalQty}个 · ¥{estimatedTotalCny}
+                    </span>
+                    <ArrowRight className="ml-1.5 h-4 w-4" />
+                  </Button>
+                </div>
+              </DialogContent>
+            </Dialog>
+          </div>
+        ) : (
+          /* 移动端接码订单工作台：清晰 Master-Detail 卡片式视图，告别移动端挤爆表格 */
+          <div data-testid="api-otp-mobile-workbench" className="space-y-3">
+            {pendingImportOrderNo && pendingImportState !== "idle" ? (
+              <div
+                data-testid="api-otp-auto-import-banner"
+                className={cn(
+                  "space-y-2 rounded-2xl border px-3.5 py-3 text-xs",
+                  pendingImportState === "failed"
+                    ? "border-amber-200 bg-amber-50/90 text-amber-900"
+                    : "border-emerald-200 bg-emerald-50/90 text-emerald-900"
+                )}
+              >
+                <div className="flex items-center gap-2 font-semibold">
+                  {pendingImportState === "waiting" ? (
+                    <Loader2 className="h-4 w-4 shrink-0 animate-spin text-emerald-600" />
+                  ) : (
+                    <RefreshCw className="h-4 w-4 shrink-0 text-amber-600" />
+                  )}
+                  <span>
+                    {pendingImportState === "waiting"
+                      ? `订单 ${pendingImportOrderNo} 已支付成功，正在并发分配原生 Gmail...`
+                      : `订单 ${pendingImportOrderNo}：${pendingImportError}`}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setPendingImportState("waiting");
+                      setPendingImportError("");
+                      void loadOrders({ silent: false });
+                    }}
+                    className="h-8 rounded-xl bg-white text-xs"
+                  >
+                    刷新订单
+                  </Button>
+                  <Button type="button" size="sm" variant="outline" asChild className="h-8 rounded-xl bg-white text-xs">
+                    <Link href={`/order-success?order_no=${encodeURIComponent(pendingImportOrderNo)}&stay=1`}>
+                      查看发货单
+                    </Link>
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+
+            {ordersUnauthorized ? (
+              <section className={cn(glass.surface, "flex flex-col items-center justify-center gap-3 rounded-[24px] px-5 py-12 text-center")}>
+                <div className="text-base font-black text-[#17120E]">登录后查看您的 API 接码订单</div>
+                <p className="text-xs leading-5 text-[#7A685B]">所有已购原生 Gmail 与安全中转链接都会持久保存，支持手机端一键并发取码。</p>
+                <div className="flex w-full flex-col gap-2 pt-1">
+                  <Button asChild className="h-11 rounded-2xl bg-gradient-to-r from-[#D96325] to-[#BC4715] text-xs font-black text-white">
+                    <Link href={`/login?redirect=${encodeURIComponent("/api-otp?tab=workbench")}`}>立即登录</Link>
+                  </Button>
+                  <Button variant="outline" asChild className="h-10 rounded-2xl bg-white/80 text-xs font-bold">
+                    <Link href="/tools?tool=api-otp">直接粘贴链接批量取码</Link>
+                  </Button>
+                </div>
+              </section>
+            ) : ordersLoading ? (
+              <section className={cn(glass.surface, "flex h-44 items-center justify-center gap-2 rounded-[24px] text-sm text-slate-500")}>
+                <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                正在加载您的 API 接码订单...
+              </section>
+            ) : orders.length === 0 ? (
+              <section className={cn(glass.surface, "flex flex-col items-center justify-center gap-3 rounded-[24px] px-5 py-12 text-center")}>
+                <div className="text-base font-black text-[#17120E]">暂无 API 接码订单</div>
+                <p className="text-xs leading-5 text-[#7A685B]">去「选购 API 邮箱」下单后，即可在此实时一键并发取码。</p>
+                <div className="flex w-full gap-2 pt-1">
+                  <Button
+                    type="button"
+                    onClick={() => setActiveTab("buy")}
+                    className="h-10 flex-1 rounded-2xl bg-gradient-to-r from-[#D96325] to-[#BC4715] text-xs font-black text-white"
+                  >
+                    去选购 API 邮箱
+                  </Button>
+                  <Button variant="outline" asChild className="h-10 flex-1 rounded-2xl bg-white/80 text-xs font-bold">
+                    <Link href="/tools?tool=api-otp">批量接码工具</Link>
+                  </Button>
+                </div>
+              </section>
+            ) : mobileOrderDetailOpen && selectedOrder ? (
+              /* 移动端订单取码详情卡片流 */
+              <div className="space-y-3">
+                <div className={cn(glass.surface, "space-y-3 rounded-[22px] p-3.5")}>
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setMobileOrderDetailOpen(false)}
+                      className="inline-flex items-center gap-1 rounded-full border border-[#ebd8c7] bg-white px-3 py-1.5 text-xs font-bold text-[#3C2F26]"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                      <span>订单列表</span>
+                    </button>
+                    <Link
+                      href={`/order-success?order_no=${encodeURIComponent(selectedOrder.orderNo)}&stay=1`}
+                      className="inline-flex items-center gap-1 text-xs font-bold text-[#C24D18]"
+                    >
+                      <span>完整发货单</span>
+                      <ExternalLink className="h-3 w-3" />
+                    </Link>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-sm font-black text-[#17120E]">{selectedOrder.orderNo}</span>
+                      <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                        已支付 ¥{selectedOrder.totalAmount.toFixed(2)}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] text-[#7A685B]">
+                      {selectedOrder.serviceName.replace(/\s*[（(]\s*g_(?:api|account)_[a-z0-9_-]+\s*[)）]\s*/gi, " ").replace(/\s+/g, " ").trim()} × {selectedOrder.mailboxes.length}
+                    </p>
+                  </div>
+
+                  <Button
+                    type="button"
+                    disabled={pollingOrderNo === selectedOrder.orderNo}
+                    onClick={() => void handlePollOrder(selectedOrder.orderNo)}
+                    className="h-11 w-full rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 text-xs font-black text-white shadow-sm"
+                  >
+                    {pollingOrderNo === selectedOrder.orderNo ? (
+                      <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                    ) : (
+                      <Zap className="mr-1.5 h-4 w-4" />
+                    )}
+                    一键全部并发取码
+                  </Button>
+
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void copyTextSafe(
+                          formatOrderLines(selectedOrder, "email_api"),
+                          `已复制 ${selectedOrder.mailboxes.length} 行 邮箱${selectedOrder.separator}API`
+                        )
+                      }
+                      className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[#ebd8c7] bg-white px-3 py-1.5 text-[11px] font-bold text-[#3C2F26]"
+                    >
+                      <ClipboardCopy className="h-3 w-3 text-[#C24D18]" />
+                      复制 邮箱{selectedOrder.separator}API
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const text = formatOrderLines(selectedOrder, "email_otp");
+                        if (!text) return toast.info("当前订单暂无已出码结果");
+                        void copyTextSafe(text, "已复制全部已出码结果");
+                      }}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[#ebd8c7] bg-white px-3 py-1.5 text-[11px] font-bold text-[#3C2F26]"
+                    >
+                      复制验证码
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadTxtFile(`${selectedOrder.orderNo}.txt`, formatOrderLines(selectedOrder, "email_api"))
+                      }
+                      className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[#ebd8c7] bg-white px-3 py-1.5 text-[11px] font-bold text-[#3C2F26]"
+                    >
+                      <Download className="h-3 w-3" />
+                      导出 TXT
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSendOrderToBatchTool(selectedOrder)}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[#ebd8c7] bg-[#FAF0E4] px-3 py-1.5 text-[11px] font-bold text-[#C24D18]"
+                    >
+                      <Sparkles className="h-3 w-3" />
+                      批量工具
+                    </button>
+                  </div>
+                </div>
+
+                {/* 单列暖瓷邮箱取码卡片流 */}
+                <div className="space-y-2.5">
+                  {selectedOrder.mailboxes.map((mb) => {
+                    const isDone = mb.otpStatus === "done" && Boolean(mb.otpCode);
+                    const isRefreshing = pollingMailboxId === mb.id || pollingOrderNo === selectedOrder.orderNo;
+                    const safeVerifyUrl =
+                      mb.latestMail?.verifyUrl && /^https?:\/\//i.test(mb.latestMail.verifyUrl)
+                        ? mb.latestMail.verifyUrl
+                        : null;
+                    const hasMailDetail = Boolean(
+                      mb.latestMail &&
+                        (mb.latestMail.subject || mb.latestMail.from || mb.latestMail.snippet || safeVerifyUrl)
+                    );
+                    return (
+                      <div key={mb.id} className="space-y-2.5 rounded-[20px] border border-white/95 bg-white/90 p-3.5 shadow-sm">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-[11px] font-bold text-[#9A7A62]">#{mb.seqNo}</span>
+                          {isDone ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10.5px] font-bold text-emerald-700">
+                              <CheckCircle2 className="h-3 w-3" />
+                              已出码
+                            </span>
+                          ) : mb.otpStatus === "expired" ? (
+                            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10.5px] font-semibold text-slate-500">
+                              已失效
+                            </span>
+                          ) : (
+                            <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[10.5px] font-bold text-amber-700">
+                              待取码
+                            </span>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => void copyTextSafe(mb.email, `已复制邮箱 ${mb.email}`)}
+                          className="flex w-full items-center justify-between gap-2 rounded-xl border border-[#EFE3D6] bg-[#FCF9F4] px-3 py-2 text-left"
+                        >
+                          <span className="truncate font-mono text-xs font-extrabold text-[#17120E]">{mb.email}</span>
+                          <ClipboardCopy className="h-3.5 w-3.5 shrink-0 text-[#9A7A62]" />
+                        </button>
+
+                        <div className="flex items-center gap-2">
+                          {isDone ? (
+                            <button
+                              type="button"
+                              onClick={() => void copyTextSafe(mb.otpCode!, `已复制验证码 ${mb.otpCode}`)}
+                              className="flex h-10 flex-1 items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 font-mono text-sm font-black tracking-widest text-emerald-700"
+                            >
+                              <span className="truncate">{mb.otpCode}</span>
+                              <ClipboardCopy className="h-3.5 w-3.5 shrink-0" />
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={isRefreshing || mb.otpStatus === "expired"}
+                              onClick={() => void handlePollOrder(selectedOrder.orderNo, mb.id)}
+                              className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#FAF0E4] text-xs font-extrabold text-[#C24D18] disabled:opacity-50"
+                            >
+                              <RefreshCw className={cn("h-3.5 w-3.5", isRefreshing && "animate-spin")} />
+                              <span>立即取码</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => void copyTextSafe(mb.proxyUrl, "已复制安全中转 API 链接")}
+                            className="inline-flex h-10 shrink-0 items-center gap-1 rounded-xl border border-[#ebd8c7] bg-white px-3 text-[11px] font-bold text-[#5A493C]"
+                          >
+                            复制 API
+                          </button>
+                        </div>
+
+                        {hasMailDetail && mb.latestMail ? (
+                          <div
+                            data-testid="api-otp-mail-summary"
+                            className="space-y-1.5 rounded-xl border border-[#EFE3D6] bg-[#FCF9F4] p-2.5 text-[11px] text-[#5A493C]"
+                          >
+                            {mb.latestMail.subject ? (
+                              <div className="font-bold text-[#17120E] break-words">{mb.latestMail.subject}</div>
+                            ) : null}
+                            {mb.latestMail.snippet ? (
+                              <div className="break-words text-[#6E5C4E]">{mb.latestMail.snippet}</div>
+                            ) : null}
+                            {safeVerifyUrl ? (
+                              <a
+                                href={safeVerifyUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 rounded-lg bg-[#D96325] px-2.5 py-1 text-[11px] font-bold text-white"
+                              >
+                                打开确认链接
+                                <ExternalLink className="h-3 w-3" />
+                              </a>
+                            ) : null}
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              /* 移动端订单列表视图 */
+              <div className="space-y-2.5">
+                <div className={cn(glass.surface, "space-y-2.5 rounded-[22px] p-3")}>
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9A7A62]" />
+                    <input
+                      value={orderSearch}
+                      onChange={(e) => setOrderSearch(e.target.value)}
+                      placeholder="搜订单号、邮箱或 Gmail..."
+                      className="h-9 w-full rounded-xl border border-[#ebd8c7] bg-white/85 pl-8 pr-3 text-xs outline-none focus:border-[#D96325]"
+                    />
+                  </div>
+                  <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                    {(
+                      [
+                        ["all", `全部 (${ordersTotals.orders})`],
+                        ["pending", "待取码"],
+                        ["done", "已全部出码"],
+                      ] as const
+                    ).map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => setOrderStatusFilter(id)}
+                        className={cn(
+                          "shrink-0 rounded-full border px-3 py-1 text-[11.5px] font-bold",
+                          orderStatusFilter === id
+                            ? "border-[#1C1917] bg-[#1C1917] text-white"
+                            : "border-[#ebd8c7] bg-white/80 text-[#5A493C]"
+                        )}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {orders.map((order) => {
+                  const done = order.mailboxes.filter((m) => m.otpStatus === "done").length;
+                  const total = order.mailboxes.length;
+                  const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+                  return (
+                    <button
+                      key={order.orderNo}
+                      type="button"
+                      onClick={() => {
+                        setSelectedOrderNo(order.orderNo);
+                        setMobileOrderDetailOpen(true);
+                      }}
+                      className="flex w-full flex-col gap-2 rounded-[20px] border border-white/95 bg-white/90 p-3.5 text-left shadow-sm active:scale-[0.99]"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate font-mono text-xs font-black text-[#9A4B24]">{order.orderNo}</span>
+                        <span
+                          className={cn(
+                            "shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-bold",
+                            done === total ? "bg-emerald-50 text-emerald-700" : "bg-orange-50 text-[#C24D18]"
+                          )}
+                        >
+                          {done}/{total} 出码
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-xs font-extrabold text-[#17120E]">
+                          {order.serviceName.replace(/\s*[（(]\s*g_(?:api|account)_[a-z0-9_-]+\s*[)）]\s*/gi, " ").replace(/\s+/g, " ").trim()} × {total}
+                        </span>
+                        <ChevronRight className="h-4 w-4 shrink-0 text-[#9A7A62]" />
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-orange-100">
+                        <div className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500" style={{ width: `${pct}%` }} />
+                      </div>
+                      <div className="flex items-center justify-between text-[11px] text-[#7A685B]">
+                        <span>{formatDateTime(order.createdAt)}</span>
+                        <strong className="font-mono text-[#17120E]">¥{order.totalAmount.toFixed(2)}</strong>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 购物车明细弹窗（适配手机端吸底） */}
+        <Dialog open={cartOpen} onOpenChange={setCartOpen}>
+          <DialogContent
+            overlayClassName="z-[100] bg-stone-950/38 backdrop-blur-[4px]"
+            className="!top-auto !bottom-0 !left-0 !right-0 !translate-x-0 !translate-y-0 z-[101] flex max-h-[85dvh] w-full max-w-none flex-col overflow-hidden rounded-t-[28px] rounded-b-none border-t border-white/95 bg-[#fffaf4] p-0 shadow-2xl"
+          >
+            <div className="mx-auto mt-2.5 h-1.5 w-11 shrink-0 rounded-full bg-[#D9C6B2]" />
+            <DialogHeader className="shrink-0 border-b border-[#ebd8c7]/75 px-4 py-3 text-left">
+              <div className="flex items-center justify-between pr-6">
+                <div>
+                  <DialogTitle className="text-base font-black text-[#17120E]">API 接码购物车</DialogTitle>
+                  <DialogDescription className="text-xs text-[#7A685B]">多项目合并结算</DialogDescription>
+                </div>
+                {resolvedCartLines.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={handleClearCart}
+                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-[#7A685B]"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    清空
+                  </button>
+                ) : null}
+              </div>
+            </DialogHeader>
+            <div className="min-h-[200px] flex-1 space-y-2 overflow-y-auto px-4 py-3">
+              {resolvedCartLines.length === 0 ? (
+                <div className="flex h-40 flex-col items-center justify-center gap-2 text-center text-xs text-[#7A685B]">
+                  <ShoppingCart className="h-6 w-6 text-[#C24D18]" />
+                  <p className="font-bold text-[#17120E]">购物车还是空的</p>
+                </div>
+              ) : (
+                resolvedCartLines.map((line) => (
+                  <div key={line.code} className="flex items-center gap-2.5 rounded-2xl border border-[#ebd8c7]/80 bg-white p-2.5">
+                    <span
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[10px] font-black text-white"
+                      style={{ background: line.service.color }}
+                    >
+                      {line.service.abbr}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-xs font-extrabold text-[#17120E]">{line.service.name}</div>
+                      <div className="font-mono text-[11px] font-bold text-[#C24D18]">¥{line.subtotal.toFixed(2)}</div>
+                    </div>
+                    <div className="inline-flex items-center overflow-hidden rounded-lg border border-[#ebd8c7] bg-[#FCF9F4]">
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateCartQty(line.code, line.quantity - 1)}
+                        className="flex h-7 w-7 items-center justify-center text-[#3C2F26]"
+                      >
+                        <Minus className="h-3 w-3" />
+                      </button>
+                      <span className="w-8 text-center font-mono text-xs font-black text-[#17120E]">{line.quantity}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateCartQty(line.code, line.quantity + 1)}
+                        className="flex h-7 w-7 items-center justify-center text-[#3C2F26]"
+                      >
+                        <Plus className="h-3 w-3" />
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveCartItem(line.code)}
+                      className="flex h-7 w-7 items-center justify-center text-[#9A7A62]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="flex shrink-0 items-center justify-between gap-3 border-t border-[#ebd8c7] bg-white px-4 pb-[max(14px,env(safe-area-inset-bottom))] pt-3">
+              <div className="font-mono text-lg font-black text-[#C24D18]">¥{cartTotalNum.toFixed(2)}</div>
+              <Button
+                type="button"
+                disabled={submitting || resolvedCartLines.length === 0}
+                onClick={() => {
+                  setCartOpen(false);
+                  setMobileCheckoutOpen(true);
+                }}
+                className="h-10 rounded-xl bg-gradient-to-r from-[#D96325] to-[#BC4715] px-5 text-xs font-black text-white"
+              >
+                去核对并结算 · {cartTotalQty} 个
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      </div>
+    );
+  }
 
   return (
     <div

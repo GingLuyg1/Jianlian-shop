@@ -93,7 +93,6 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
   const [supportOpen, setSupportOpen] = useState(false);
   const [homeSidebarOpen, setHomeSidebarOpen] = useState(false);
   const [sidebarHandleVariant, setSidebarHandleVariant] = useState<SidebarHandleVariant>("caramel");
-  const [homeHeroVariant, setHomeHeroVariant] = useState<"C" | "E" | "F" | "G">("C");
   const [copyrightYear, setCopyrightYear] = useState(FALLBACK_COPYRIGHT_YEAR);
   const supportTrigger = useRef<HTMLElement | null>(null);
   const autoOpenedSidebarRef = useRef(false);
@@ -315,7 +314,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
         data-testid="mobile-top-brand-bar"
         style={{ maxWidth: effectivePreviewMaxWidth }}
         className={cn(
-          "fixed top-0 left-0 right-0 z-50 flex items-center justify-between gap-1.5 border-b border-border bg-white/95 px-2.5 py-2 shadow-sm backdrop-blur-sm",
+          "fixed top-0 left-0 right-0 z-50 flex items-center justify-between gap-1.5 border-b border-white/80 bg-white/[0.68] px-3 py-2 shadow-[0_10px_28px_-18px_rgba(133,82,43,0.28)] backdrop-blur-xl",
           mobileNavigationUntilLg ? "lg:hidden" : "md:hidden",
           isMobile && "!flex",
           mobilePreview && "mx-auto w-full border-x border-orange-200/80",
@@ -393,7 +392,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
                   onClick={handleManualSidebarToggle}
                   aria-expanded={homeSidebarOpen}
                   aria-label={homeSidebarOpen ? "收起侧边栏导航" : "展开侧边栏导航"}
-                  className="group inline-flex h-9 items-center gap-2 rounded-full border border-white/85 bg-white/62 px-3.5 text-[13px] font-semibold text-[#241B15] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_4px_14px_-8px_rgba(89,56,30,0.28)] backdrop-blur-md transition-all duration-200 hover:-translate-y-[0.5px] hover:border-[#C85A26]/30 hover:bg-white/92 active:scale-[0.97]"
+                  className="group inline-flex h-9 items-center gap-2 rounded-xl border border-transparent bg-transparent px-3 text-[13px] font-semibold text-[#241B15] transition-all duration-200 hover:border-white/90 hover:bg-white/70 hover:text-[#C24D18] active:scale-[0.97]"
                 >
                   <PanelLeftOpen className="h-4 w-4 text-[#BD5B2E] transition-transform duration-200 group-hover:scale-105" />
                   <span>导航菜单</span>
@@ -507,9 +506,9 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
         </footer>
       </main>
 
-      {/* Floating preview controls on localhost / preview */}
+      {/* Floating preview controls on localhost / preview (desktop only; mobile uses compact header toggle) */}
       {showToggle ? (
-        <div className="fixed bottom-3 left-4 z-50 flex max-w-[calc(100vw-32px)] items-center gap-1 overflow-x-auto whitespace-nowrap rounded-2xl border border-orange-200/90 bg-white/95 p-1 shadow-lg shadow-slate-900/10 backdrop-blur-md">
+        <div className="fixed bottom-3 left-4 z-50 hidden max-w-[calc(100vw-32px)] items-center gap-1 overflow-x-auto whitespace-nowrap rounded-2xl border border-orange-200/90 bg-white/95 p-1 shadow-lg shadow-slate-900/10 backdrop-blur-md md:flex">
           <span className="flex items-center gap-1 px-1.5 text-[11px] font-bold text-slate-500">
             <Smartphone className="h-3.5 w-3.5 text-primary" />
             <span className="hidden sm:inline">视口</span>
@@ -611,39 +610,6 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
             <Monitor className="h-3 w-3" />
             <span>多端模拟器</span>
           </Link>
-          {sidebarDrawerMode && !isMobile ? (
-            <>
-              <span className="mx-0.5 h-4 w-px bg-orange-200" />
-              <span className="px-1 text-[10.5px] font-bold text-slate-500">首屏</span>
-              {(
-                [
-                  { id: "C", label: "C 巨幕直搜" },
-                  { id: "E", label: "E 高定橱窗" },
-                  { id: "F", label: "F 实盘流廊" },
-                  { id: "G", label: "G 场景选品" },
-                ] as const
-              ).map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  data-testid={`dev-hero-variant-${item.id}`}
-                  onClick={() => {
-                    setHomeHeroVariant(item.id);
-                    window.dispatchEvent(new CustomEvent("jianlian:home-hero-variant", { detail: { variant: item.id } }));
-                    window.scrollTo({ top: 0, behavior: "smooth" });
-                  }}
-                  className={cn(
-                    "rounded-lg px-2 py-1 text-[11px] font-bold transition-colors",
-                    homeHeroVariant === item.id
-                      ? "bg-[#C24D18] text-white shadow-sm"
-                      : "text-slate-600 hover:bg-orange-50"
-                  )}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </>
-          ) : null}
         </div>
       ) : null}
 
