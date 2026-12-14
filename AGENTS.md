@@ -10,7 +10,7 @@
   - 进入首页默认收起左侧导航栏，并由正式定版的高定焦糖竖签（`PublicSidebar.tsx` / `edgeHandleVariant = "caramel"`）提供边缘展开/收起；展开态无缝贴扣在侧栏外右缘并转为暖白瓷釉插销，切换至其他商城分类路由时侧栏平滑弹出；首页滚至最后一页最底端居中时自动弹出左侧栏、上滚带迟滞自动收回。
   - **性能红线**：`PublicSidebarGlass.module.css` 严禁出现 `backdrop-filter: blur`，以保证侧栏滑出 120fps（由 `tests/unit/storefront-ceramic-bg-and-home-c2.test.mjs` 强约束）。
 - **旗舰首页 5 幕结构与交互契约**：
-  - **首屏正式定版 E 版（3D 弧面立体轮盘）**：`FlagshipHomeExperience.tsx` 默认 `useState<HeroTemplateVariant>("E")`，主标「全球数字服务，一站直达。」+ 右侧对称 2×2 规格铭牌；已移除「实时库存同步」与底部临时首屏切换条，全站动效保持克制降噪。
+  - **首屏正式定版 E 版（3D 弧面立体轮盘）**：`FlagshipHomeExperience.tsx` 默认 `useState<HeroTemplateVariant>("E")`，主标「全球数字服务，一站直达。」+ 右侧对称 2×2 规格铭牌；已移除未采用的 `F / G` 历史候选分支（保留 `C` 版居中大搜索栏 + 6 大分类卡片展廊供 `?hero=C` 备选）、移除「实时库存同步」与底部临时首屏切换条，全站动效保持克制降噪。
   - 固定顺序：`首页 E 版（01）` → `全部分类 6 幕双段 Sticky 剧场（02）` → `推广返佣、余额预存与 API 接口。（03）` → `关联生态项目（04，倒数第二页）` → `选好即买，全程安心交付。（05，最后一页）`。
   - `PublicLayout.tsx` 外层容器必须保持 `overflow-x-clip`（禁止改回 `overflow-x-hidden`），确保第 2 屏原生 `position: sticky` 吸顶居中生效。
   - 第 2 屏上段 4 类（国际 SIM 卡 / 数字账号 / AI 会员 / 礼品卡）使用左文右卡 + `SyncedProductConveyorStage` 纯 GPU 匀速连续滚动 + 客户端随机起点 + 完整露卡即时驱动下方详情双阶段同步切换；下段 `API 接码 / 全球接码` 为独立左 7 列 Sticky 卡片 × 右 5 列滚动文案，晨雾香槟暖瓷配色统一，其中 `SyncedGlobalSmsStage` 同步接入连续滚动与收件箱切换引擎。

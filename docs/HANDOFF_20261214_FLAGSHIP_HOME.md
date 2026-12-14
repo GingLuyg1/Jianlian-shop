@@ -66,21 +66,15 @@ git log --oneline -8
 > ```
 > 本次文档同步提交未改动任何应用业务代码；线上 Production 当前已运行完整旗舰首页 E 版与移动端重构代码 `477384ffd056b6ed1d21f4e3e1ced29ff6fa8864`。另注：`origin/main` 在上线后已合入 Wave 6 英文教程翻译提交 `a589bd4d`（18 篇教程英文翻译与路由按需加载），该提交已同步在 `main` 但尚未部署至生产机，后续在公司电脑按需统一走 `scripts/production-release.sh` 发布即可。
 
-### 2. 后续待办与运维提醒（均未在本轮自动执行）
-1. **待人工核对执行的 SQL Migration**：
-   - `supabase/migrations/20261214093000_fix_create_order_null_supplier_delivery_guard.sql`（随合并 `origin/main` 带入，用于防止空 SKU metadata 时 `v_supplier_delivery` 为 NULL 跳过本地 `digital_inventory` 预占）。本次上线未自动执行 SQL，如需在生产库生效请在 Supabase SQL Editor 手工核对并执行。
-2. **生产机 `/www` 磁盘空间按需清理**：
-   - 生产机 `/www` 当前剩余可用约 **`5.6 GiB`（使用率 89%）**，满足下一次发布 3 GiB 门槛；但目录中保留了多个历史 release 及上次 OOM 中止的半成品 `/www/releases/jianlian-shop-1c652f28c04e1f02e2791f5a39ca5236ce1bb6aa`。下次发布前或空间接近 3 GiB 时，请严格使用：
-     ```bash
-     cd /www/jianlian-shop
-     bash scripts/production-release.sh cleanup <NEXT_SHA> /www/releases/jianlian-shop-477384ffd056b6ed1d21f4e3e1ced29ff6fa8864
-     # 人工复核输出列表后，再加 --confirm 执行
-     ```
-     严禁 `rm -rf /www/releases/*`。
-3. **首页关联生态项目广告位填充（后续业务需求）**：
+### 2. 后续待办与运维状态（2026-12-14 11:35 跟进更新）
+1. **待人工核对执行的 SQL Migration（已完成只读代码审计，未自动执行）**：
+   - `supabase/migrations/20261214093000_fix_create_order_null_supplier_delivery_guard.sql`（用于修复空 SKU/商品 `metadata` 时 `v_supplier_delivery` 为 `NULL` 导致跳过本地 `digital_inventory` 预占的故障）。经只读审计确认：全事务安全、带 `lock_timeout='5s'` / `statement_timeout='60s'`、幂等跳过、零业务数据写入、校验 `proacl`/`prosecdef`/`proconfig` 不变；按红线严禁自动执行，待用户在正式项目 `Jianlian-shop`（`qvbovrvybirscaurwuov`）Supabase SQL Editor 手工执行。
+2. **生产机 `/www` 磁盘空间清理（已完成 ✅）**：
+   - 2026-12-14 11:29 已通过 `scripts/production-release.sh cleanup ... --confirm` 安全移除 9 个历史 release（含上次 OOM 半成品 `1c652f28`），磁盘占用由 **`93%`（可用 `3.7G`）降至 `56%`（可用 `21G`）**；仅保留线上版本与单一回滚锚点，`jianlian-telegram-poller` 零重启不受影响。
+3. **首页关联生态项目广告位填充（等待业务素材）**：
    - 第 4 屏「关联生态项目」（`API Token 中转站` 与 `高速跨境网络`）已在 `lib/home-showcase-projects.ts` 预留好结构与样式模板，待真实项目文案、配图与外链就绪后直接替换即可。
-4. **首屏历史候选代码按需瘦身（低优先级）**：
-   - `components/home/FlagshipHeroVariants.tsx` 中保留的 `C / F / G` 历史候选组件当前线上不渲染，后续可作为独立清理任务移除并同步更新单测。
+4. **首屏历史候选代码瘦身（已完成 F/G 清理，保留 C 版 ✅）**：
+   - 已按需求仅移除未采用的 `F`（双栏画报）与 `G`（水平手风琴及 `.accordionPane` 样式），**保留现网默认 `E` 版（3D 弧面立体轮盘）与保留候选 `C` 版（居中大搜索栏 + 6 大分类卡片展廊）**，同步收窄 `?hero=C|E` 预览参数与单测契约。
 
 ### 3. 线上紧急回滚命令（不重新构建）
 ```bash

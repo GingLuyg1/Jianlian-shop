@@ -2081,12 +2081,12 @@ export default function FlagshipHomeExperience({
   useEffect(() => {
     if (typeof window === "undefined") return;
     const param = new URLSearchParams(window.location.search).get("hero")?.toUpperCase();
-    if (param === "C" || param === "E" || param === "F" || param === "G") {
+    if (param === "C" || param === "E") {
       setHeroVariant(param);
     }
     const onVariant = (event: Event) => {
       const next = (event as CustomEvent<{ variant?: string }>).detail?.variant?.toUpperCase();
-      if (next === "C" || next === "E" || next === "F" || next === "G") {
+      if (next === "C" || next === "E") {
         setHeroVariant(next);
       }
     };
@@ -2602,7 +2602,7 @@ export default function FlagshipHomeExperience({
       </nav>
 
       {/* =====================================================================
-          SCREEN 01 · 4 套不设限旗舰首屏范式（C 居中巨幕+六类展廊 / E 3D堆叠实体卡扇 / F 活商店实盘瀑布 / G 上下建筑全景）
+          SCREEN 01 · 旗舰首屏范式（E 现网默认 3D 弧面立体藏品轮盘 / C 保留候选居中大搜索栏+六类展廊）
          ===================================================================== */}
       <section
         id="screen-storefront"

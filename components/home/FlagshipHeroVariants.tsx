@@ -11,13 +11,9 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardList,
-  Gift,
-  KeyRound,
   Radio,
   Search,
   Share2,
-  Smartphone,
-  Sparkles,
   Terminal,
   Wallet,
   Zap,
@@ -26,7 +22,7 @@ import {
 import { cn } from "@/lib/utils";
 import styles from "./FlagshipHomeExperience.module.css";
 
-export type HeroTemplateVariant = "C" | "E" | "F" | "G";
+export type HeroTemplateVariant = "C" | "E";
 
 export interface HeroLiveProduct {
   id: string;
@@ -175,90 +171,6 @@ const COVERFLOW_SPECIMENS: readonly CoverflowSpecimen[] = [
   },
 ];
 
-const EDITORIAL_CURATED_BRANDS = [
-  { name: "Apple ID", sub: "美 / 日 / 港 / 台", src: "/assets/apple-id-icon.jpg", href: "/products/digital-accounts?category=apple-id" },
-  { name: "ChatGPT", sub: "Plus / Pro", src: "/assets/ai-chatgpt-icon.jpg", href: "/products/ai-membership" },
-  { name: "Gemini", sub: "Google AI", src: "/assets/ai-gemini-icon.jpg", href: "/products/ai-membership" },
-  { name: "Claude", sub: "Anthropic", src: "/assets/ai-claude-icon.jpg", href: "/products/ai-membership" },
-  { name: "Steam", sub: "全球钱包", src: "/assets/digital-steam.png", href: "/products/gift-cards" },
-  { name: "Gmail", sub: "国际邮箱", src: "/assets/digital-gmail.svg", href: "/products/digital-accounts?category=gmail" },
-] as const;
-
-const ACCORDION_GALLERY_ITEMS = [
-  {
-    id: "acc-digital",
-    index: "01",
-    label: "数字账号",
-    title: "多地区独立数字与社媒账号",
-    desc: "覆盖美区、日区、港区与台区 Apple ID，以及 Gmail、Telegram、Discord 等 50+ 海外常用平台。",
-    href: "/products/digital-accounts",
-    cta: "进入数字账号",
-    icon: KeyRound,
-    logos: ["/assets/apple-id-icon.jpg", "/assets/digital-gmail.svg", "/assets/digital-telegram.svg", "/assets/digital-discord.png"],
-    specs: ["美区 / 日区 / 港区", "独立专属账密", "清晰标注区服", "50+ 细分平台"],
-  },
-  {
-    id: "acc-sim",
-    index: "02",
-    label: "国际 SIM 卡",
-    title: "海外原生实体号码，长期稳定持有",
-    desc: "精选英国 Giffgaff、美国 Ultra Mobile 与新西兰 One NZ 原生实体卡，境内漫游稳定收短信。",
-    href: "/products/sim-cards",
-    cta: "选购国际 SIM",
-    icon: Smartphone,
-    logos: ["/assets/giffgaff-icon.svg", "/assets/ultra-mobile-icon.svg", "/assets/one-nz-card.png", "/assets/carriers/three.svg"],
-    specs: ["英国 Giffgaff", "美国 PayGo", "新西兰 One NZ", "附保号图文指引"],
-  },
-  {
-    id: "acc-ai",
-    index: "03",
-    label: "AI 会员",
-    title: "前沿海外 AI 会员与效率订阅",
-    desc: "聚合 ChatGPT、Gemini、Claude 与 Grok 等主流服务，支持独享成品与官方直充。",
-    href: "/products/ai-membership",
-    cta: "进入 AI 专区",
-    icon: Sparkles,
-    logos: ["/assets/ai-chatgpt-icon.jpg", "/assets/ai-gemini-icon.jpg", "/assets/ai-claude-icon.jpg", "/assets/ai-grok-icon.jpg"],
-    specs: ["ChatGPT Plus", "Gemini 2.5 Pro", "Claude 3.7", "独享与直充可选"],
-  },
-  {
-    id: "acc-gift",
-    index: "04",
-    label: "官方礼品卡",
-    title: "全球多区服官方储值礼品卡",
-    desc: "适用于美日 App Store、Steam 全球钱包、PlayStation、Nintendo Switch 与主流流媒体充值。",
-    href: "/products/gift-cards",
-    cta: "进入礼品卡",
-    icon: Gift,
-    logos: ["/assets/apple-gift-card-icon.jpg", "/assets/digital-steam.png", "/assets/giftcard-playstation.svg", "/assets/giftcard-nintendo.svg"],
-    specs: ["Apple 官方官卡", "Steam 全球区", "PSN / Switch", "多面额按需兑换"],
-  },
-  {
-    id: "acc-api",
-    index: "05",
-    label: "API 接码",
-    title: "标准 REST JSON 自动化接码接口",
-    desc: "面向研发团队与自动化业务系统，提供高并发拉号、实时回调与余额查询能力。",
-    href: "/api-otp",
-    cta: "进入 API 接码",
-    icon: Zap,
-    logos: [],
-    specs: ["POST /v1/sms/order", "标准 JSON 响应", "Webhook 回调", "未收不扣费"],
-  },
-  {
-    id: "acc-sms",
-    index: "06",
-    label: "全球接码",
-    title: "180+ 国家网页云端实时接码",
-    desc: "无需实体 SIM 卡与额外设备，网页端按应用与国家实时取号，未收到短信自动退回余额。",
-    href: "/temp-phone",
-    cta: "打开全球接码",
-    icon: Radio,
-    logos: [],
-    specs: ["180+ 国家号池", "4 秒自动查码", "支持主流海外应用", "未收自动退余额"],
-  },
-] as const;
-
 export default function FlagshipHeroVariants({
   variant,
   heroDriftRef,
@@ -273,7 +185,6 @@ export default function FlagshipHeroVariants({
   const [coverIndex, setCoverIndex] = useState(0);
   const [coverPaused, setCoverPaused] = useState(false);
   const [coverUserInteracted, setCoverUserInteracted] = useState(false);
-  const [expandedAccordionId, setExpandedAccordionId] = useState<string>(ACCORDION_GALLERY_ITEMS[0].id);
 
   // E 版仅在用户未手动操作且未悬停时，以舒缓的 8 秒节奏慢巡，彻底避免打断阅读
   useEffect(() => {
@@ -292,7 +203,7 @@ export default function FlagshipHeroVariants({
   };
 
   /* =========================================================================
-     模板 C（默认）：居中雕塑巨幕直搜 × 6 大业务展廊 × 沉稳真实状态底带
+     模板 C（保留候选）：居中大搜索栏 × 6 大业务分类卡片展廊 × 沉稳真实状态底带
      ========================================================================= */
   if (variant === "C") {
     const galleryCategories = [
@@ -516,23 +427,22 @@ export default function FlagshipHeroVariants({
   }
 
   /* =========================================================================
-     精修模板 E · 3D 弧面立体藏品轮盘（优化宣传语 + 卡片右侧严格 2×2 等宽规格铭牌）
+     模板 E（线上默认）· 3D 弧面立体藏品轮盘（优化宣传语 + 卡片右侧严格 2×2 等宽规格铭牌）
      ========================================================================= */
-  if (variant === "E") {
-    const total = COVERFLOW_SPECIMENS.length;
-    const stepCover = (delta: number) => {
-      setCoverUserInteracted(true);
-      setCoverIndex((prev) => (prev + delta + total) % total);
-    };
+  const total = COVERFLOW_SPECIMENS.length;
+  const stepCover = (delta: number) => {
+    setCoverUserInteracted(true);
+    setCoverIndex((prev) => (prev + delta + total) % total);
+  };
 
-    return (
-      <div
-        ref={heroDriftRef}
-        data-testid="hero-e-coverflow"
-        onMouseEnter={() => setCoverPaused(true)}
-        onMouseLeave={() => setCoverPaused(false)}
-        className={cn("w-full space-y-5", styles.heroStagger1, styles.scrollHeroDrift)}
-      >
+  return (
+    <div
+      ref={heroDriftRef}
+      data-testid="hero-e-coverflow"
+      onMouseEnter={() => setCoverPaused(true)}
+      onMouseLeave={() => setCoverPaused(false)}
+      className={cn("w-full space-y-5", styles.heroStagger1, styles.scrollHeroDrift)}
+    >
         <div className="mx-auto max-w-[960px] text-center">
           <div className="inline-flex items-center gap-2 rounded-full border border-white/95 bg-white/80 px-4 py-1 text-xs font-bold text-[#7A583E] shadow-sm backdrop-blur-md">
             <span className="h-2 w-2 rounded-full bg-emerald-500" />
@@ -745,414 +655,14 @@ export default function FlagshipHeroVariants({
             ))}
           </div>
 
-          <button
-            type="button"
-            aria-label="下一张藏品"
-            onClick={() => stepCover(1)}
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-white/95 bg-white/80 text-[#3C2F26] shadow-sm backdrop-blur-md transition hover:border-[#D96325]/45 hover:bg-white hover:text-[#C24D18]"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  /* =========================================================================
-     全新静奢模板 F · 极简编辑部双栏策展画报（零自动狂动，静态即高级杂志画幅）
-     ========================================================================= */
-  if (variant === "F") {
-    return (
-      <div
-        data-testid="hero-f-atelier-split"
-        className="grid w-full items-center gap-10 lg:grid-cols-12 xl:gap-12"
-      >
-        {/* 左 5 列：静雅大留白编辑部宣言 */}
-        <div ref={heroDriftRef} className={cn("space-y-6 lg:col-span-5", styles.heroStagger1, styles.scrollHeroDrift)}>
-          <div className="inline-flex items-center gap-2 rounded-full border border-white/95 bg-white/80 px-3.5 py-1 text-xs font-bold text-[#7A583E] shadow-sm backdrop-blur-md">
-            <span className="h-2 w-2 rounded-full bg-emerald-500" />
-            <span>
-              {hasLiveCounts
-                ? `全站 ${animatedTotalProducts.toLocaleString("en-US")} 款实时现货 · 6 大专区`
-                : "全站 6 大数字商品专区 · 全天候自动发卡"}
-            </span>
-          </div>
-
-          <div>
-            <h1 className="text-balance text-[44px] font-black leading-[1.08] tracking-[-0.044em] text-[#17120E] xl:text-[56px]">
-              海外数字商品，
-              <span className={cn("mt-1.5 block", styles.heroGradientText)}>从容获取。</span>
-            </h1>
-            <p className="mt-4 max-w-md text-[15px] leading-7 text-[#625144]">
-              每一款商品清晰标注地区、规格与实时库存；覆盖多区数字账号、海外实体 SIM、前沿 AI 会员与全球接码服务。
-            </p>
-          </div>
-
-          <form
-            onSubmit={submitSearch}
-            className={cn("flex max-w-[440px] items-center gap-2 rounded-full p-1.5 pl-4", styles.heroSearchShell)}
-          >
-            <Search className="h-4 w-4 shrink-0 text-[#9A7A62]" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="搜 Apple ID、ChatGPT、Giffgaff..."
-              className="w-full bg-transparent text-xs font-medium text-[#17120E] placeholder:text-[#9A8472] focus:outline-none sm:text-sm"
-            />
-            <button
-              type="submit"
-              className="shrink-0 whitespace-nowrap rounded-full bg-[#1C1917] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#C24D18]"
-            >
-              搜索
-            </button>
-          </form>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <Link
-              href="/products/all"
-              onClick={(e) => onNavigateClick(e, "/products/all")}
-              className={cn(
-                "inline-flex h-12 items-center gap-2.5 rounded-full bg-gradient-to-r from-[#D96325] to-[#BC4715] pl-6 pr-5 text-sm font-semibold text-white shadow-[0_18px_36px_-14px_rgba(188,71,21,0.72)] transition hover:-translate-y-0.5 hover:brightness-105",
-                styles.ctaShimmerBtn
-              )}
-            >
-              <span>探索全部商品</span>
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/20">
-                <ArrowRight className="h-3.5 w-3.5" />
-              </span>
-            </Link>
-            <Link
-              href="/account/orders"
-              onClick={(e) => onNavigateClick(e, "/account/orders")}
-              className="inline-flex h-12 items-center gap-2 rounded-full border border-white/95 bg-white/80 px-5 text-sm font-semibold text-[#241B15] shadow-sm backdrop-blur-md transition hover:bg-white"
-            >
-              <ClipboardList className="h-4 w-4 text-[#8C6E58]" />
-              <span>自助查单</span>
-            </Link>
-          </div>
-
-          <div className="flex items-center justify-between border-t border-[#8A5E3A]/15 pt-4 text-xs text-[#7A685B]">
-            <span className="font-semibold">支持支付宝、微信支付与 USDT 结账</span>
-            <div className="flex items-center gap-1.5">
-              <img src="/assets/alipay-icon.jpg" alt="支付宝" className="h-4 w-4 rounded object-cover" />
-              <img src="/assets/wechat-pay-icon.jpg" alt="微信支付" className="h-4 w-4 rounded object-cover" />
-              <img src="/assets/usdt-icon.svg" alt="USDT" className="h-4 w-4 rounded object-contain" />
-            </div>
-          </div>
-        </div>
-
-        {/* 右 7 列：静奢非对称 3 格建筑级策展画廊（零自动轮播干扰） */}
-        <div className={cn("space-y-4 lg:col-span-7", styles.heroStagger2)}>
-          {/* 上通栏：全站 6 大核心品牌策展卡 */}
-          <div className={cn("rounded-[30px] p-6", styles.heroConsolePrimary)}>
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <div className="text-xs font-bold text-[#9A5328]">精选品牌直达</div>
-                <h2 className="mt-0.5 text-lg font-black tracking-tight text-[#17120E]">
-                  数字账号 · AI 会员 · 官方礼品卡
-                </h2>
-              </div>
-              <Link
-                href="/products/all"
-                onClick={(e) => onNavigateClick(e, "/products/all")}
-                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#FAF0E4] px-3.5 py-1.5 text-xs font-bold text-[#9A4B24] transition hover:bg-[#D96325] hover:text-white"
-              >
-                <span>全部目录</span>
-                <ArrowUpRight className="h-3.5 w-3.5" />
-              </Link>
-            </div>
-
-            <div className="mt-5 grid grid-cols-3 gap-2.5 sm:grid-cols-6">
-              {EDITORIAL_CURATED_BRANDS.map((brand) => (
-                <Link
-                  key={brand.name}
-                  href={brand.href}
-                  onClick={(e) => onNavigateClick(e, brand.href)}
-                  className="group flex flex-col items-center rounded-2xl border border-[#EDE2D6] bg-[#FCF9F4] px-2 py-3 text-center transition hover:-translate-y-0.5 hover:border-[#D96325]/45 hover:bg-white hover:shadow-sm"
-                >
-                  <span className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl border border-[#EFE3D6] bg-white p-1 shadow-sm">
-                    <img src={brand.src} alt={brand.name} className="h-full w-full rounded-lg object-contain" />
-                  </span>
-                  <span className="mt-2 w-full truncate text-xs font-extrabold text-[#17120E] group-hover:text-[#C24D18]">
-                    {brand.name}
-                  </span>
-                  <span className="mt-0.5 w-full truncate text-[10px] text-[#8E7866]">{brand.sub}</span>
-                </Link>
-              ))}
-            </div>
-          </div>
-
-          {/* 下双联：国际实体 SIM × 云端接码 & API */}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Link
-              href="/products/sim-cards"
-              onClick={(e) => onNavigateClick(e, "/products/sim-cards")}
-              className={cn("group flex flex-col justify-between rounded-[28px] p-5", styles.bentoHeroTile)}
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center -space-x-2">
-                    {[
-                      "/assets/giffgaff-icon.svg",
-                      "/assets/ultra-mobile-icon.svg",
-                      "/assets/one-nz-card.png",
-                    ].map((src) => (
-                      <span
-                        key={src}
-                        className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl border-2 border-white bg-white p-1 shadow-sm"
-                      >
-                        <img src={src} alt="国际 SIM" className="h-full w-full rounded-lg object-contain" />
-                      </span>
-                    ))}
-                  </div>
-                  <span className="rounded-full bg-[#FAF0E4] px-2.5 py-0.5 font-mono text-[10.5px] font-bold text-[#9A5328]">
-                    {counts.sim ? `${counts.sim} 款` : "原生号段"}
-                  </span>
-                </div>
-                <h3 className="mt-4 text-base font-black text-[#17120E] group-hover:text-[#C24D18]">
-                  海外原生实体 SIM 卡
-                </h3>
-                <p className="mt-1 text-xs leading-5 text-[#645345]">
-                  英国 Giffgaff、美国 Ultra Mobile 与新西兰 One NZ，境内漫游稳定收短信。
-                </p>
-              </div>
-              <div className="mt-4 flex items-center justify-between border-t border-[#8A5E3A]/10 pt-3 text-xs font-bold text-[#C24D18]">
-                <span>进入国际 SIM 专区</span>
-                <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
-              </div>
-            </Link>
-
-            <div className={cn("flex flex-col justify-between rounded-[28px] p-5", styles.champagneInboxSurface)}>
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-emerald-600 shadow-sm">
-                    <Radio className="h-5 w-5" />
-                  </span>
-                  <span className="rounded-full bg-white/90 px-2.5 py-0.5 font-mono text-[10.5px] font-bold text-emerald-700 ring-1 ring-emerald-200/80">
-                    180+ 国家
-                  </span>
-                </div>
-                <h3 className="mt-4 text-base font-black text-[#17120E]">
-                  全球云端接码 · REST API
-                </h3>
-                <p className="mt-1 text-xs leading-5 text-[#645345]">
-                  网页端按应用与国家实时取号，同时开放标准 JSON 接口供研发团队批量接入。
-                </p>
-              </div>
-              <div className="mt-4 flex items-center gap-2 border-t border-[#8A5E3A]/10 pt-3 text-xs font-bold">
-                <Link
-                  href="/temp-phone"
-                  onClick={(e) => onNavigateClick(e, "/temp-phone")}
-                  className="flex-1 rounded-full bg-[#1C1917] py-2 text-center text-white transition hover:bg-[#C24D18]"
-                >
-                  全球接码
-                </Link>
-                <Link
-                  href="/api-otp"
-                  onClick={(e) => onNavigateClick(e, "/api-otp")}
-                  className="flex-1 rounded-full border border-[#8A5E3A]/20 bg-white py-2 text-center text-[#241B15] transition hover:border-[#C24D18]/45 hover:text-[#C24D18]"
-                >
-                  API 接码
-                </Link>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  /* =========================================================================
-     全新静奢模板 G · 宽幕水平手风琴交互展廊（平时静止如雕塑，轻触哪列即丝滑舒展）
-     ========================================================================= */
-  const countByAccordionId: Record<string, string> = {
-    "acc-digital": counts.digital ? `${counts.digital} 款` : "50+ 专区",
-    "acc-sim": counts.sim ? `${counts.sim} 款` : "原生号段",
-    "acc-ai": counts.ai ? `${counts.ai} 款` : "主流服务",
-    "acc-gift": counts.gift ? `${counts.gift} 款` : "官方卡密",
-    "acc-api": "REST v1",
-    "acc-sms": "180+ 国",
-  };
-
-  return (
-    <div
-      ref={heroDriftRef}
-      data-testid="hero-g-accordion"
-      className={cn("w-full space-y-6", styles.heroStagger1, styles.scrollHeroDrift)}
-    >
-      {/* 顶部极净宣言 + 紧凑直搜 */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-2 text-xs font-bold tracking-[0.12em] text-[#8E5634]">
-            <span className="h-2 w-2 rounded-full bg-emerald-500" />
-            <span>
-              {hasLiveCounts
-                ? `JIANLIAN SHOP · ${animatedTotalProducts.toLocaleString("en-US")} 款实时现货`
-                : "JIANLIAN SHOP · 6 大数字商品专区"}
-            </span>
-          </div>
-          <h1 className="mt-2 text-balance text-[38px] font-black leading-[1.08] tracking-[-0.042em] text-[#17120E] xl:text-[50px]">
-            精选数字生态，<span className={styles.heroGradientText}>一幕尽览。</span>
-          </h1>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <form
-            onSubmit={submitSearch}
-            className={cn("flex w-[270px] items-center gap-2 rounded-full p-1.5 pl-4 sm:w-[320px]", styles.heroSearchShell)}
-          >
-            <Search className="h-4 w-4 shrink-0 text-[#9A7A62]" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="搜 Apple ID、ChatGPT、Giffgaff..."
-              className="w-full bg-transparent text-xs font-medium text-[#17120E] placeholder:text-[#9A8472] focus:outline-none"
-            />
-            <button
-              type="submit"
-              className="shrink-0 whitespace-nowrap rounded-full bg-[#1C1917] px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-[#C24D18]"
-            >
-              搜索
-            </button>
-          </form>
-          <Link
-            href="/products/all"
-            onClick={(e) => onNavigateClick(e, "/products/all")}
-            className={cn(
-              "inline-flex h-10 items-center gap-1.5 rounded-full bg-gradient-to-r from-[#D96325] to-[#BC4715] px-5 text-xs font-bold text-white shadow-md transition hover:brightness-105",
-              styles.ctaShimmerBtn
-            )}
-          >
-            <span>全部商品</span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        </div>
-      </div>
-
-      {/* 6 柱宽幕水平手风琴交互展廊（平时静止，悬停或点击丝滑展开） */}
-      <div
-        data-testid="hero-g-accordion-track"
-        className="flex h-[372px] w-full items-stretch gap-3"
-      >
-        {ACCORDION_GALLERY_ITEMS.map((pane) => {
-          const expanded = expandedAccordionId === pane.id;
-          const Icon = pane.icon;
-          const metric = countByAccordionId[pane.id];
-          return (
-            <div
-              key={pane.id}
-              data-testid={`accordion-pane-${pane.id}`}
-              data-expanded={expanded ? "true" : "false"}
-              onMouseEnter={() => setExpandedAccordionId(pane.id)}
-              onClick={() => setExpandedAccordionId(pane.id)}
-              style={{ flexGrow: expanded ? 3.4 : 0.72, flexBasis: 0 }}
-              className={cn(
-                "flex min-w-[78px] cursor-pointer flex-col justify-between p-5",
-                styles.accordionPane
-              )}
-            >
-              {expanded ? (
-                <div className="flex h-full min-w-[340px] flex-col justify-between">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="inline-flex items-center gap-2 rounded-full bg-[#FAF0E4] px-3 py-1 text-xs font-bold text-[#9A4B24]">
-                      <Icon className="h-3.5 w-3.5 text-[#C24D18]" />
-                      <span>{pane.label}</span>
-                    </span>
-                    <span className="font-mono text-xs font-bold text-[#9A7A62]">
-                      {pane.index} · {metric}
-                    </span>
-                  </div>
-
-                  <div className="space-y-4">
-                    {pane.logos.length > 0 ? (
-                      <div className="flex items-center gap-2.5">
-                        {pane.logos.map((src) => (
-                          <span
-                            key={src}
-                            className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-2xl border border-[#EFE3D6] bg-white p-1.5 shadow-sm"
-                          >
-                            <img src={src} alt={pane.label} className="h-full w-full rounded-xl object-contain" />
-                          </span>
-                        ))}
-                      </div>
-                    ) : pane.id === "acc-api" ? (
-                      <div className="rounded-2xl border border-[#E6D8C8] bg-[#FCF9F4] px-4 py-3 font-mono text-xs text-[#3C2F26]">
-                        <span className="mr-2 rounded bg-[#FAF0E4] px-2 py-0.5 text-[10px] font-black text-[#9A4B24]">POST</span>
-                        <span>/v1/sms/order</span>
-                        <span className="ml-3 font-bold text-emerald-700">→ 200 OK</span>
-                      </div>
-                    ) : (
-                      <div className="flex items-center justify-between rounded-2xl border border-[#E6D8C8] bg-[#FCF9F4] px-4 py-3">
-                        <span className="font-mono text-xs font-extrabold text-[#17120E]">
-                          {activeSmsDemo.regionTag} · {activeSmsDemo.service}
-                        </span>
-                        <span className="font-mono text-lg font-black tracking-[0.14em] text-[#C24D18]">
-                          {activeSmsDemo.code}
-                        </span>
-                      </div>
-                    )}
-
-                    <div>
-                      <h2 className="text-2xl font-black tracking-tight text-[#17120E]">{pane.title}</h2>
-                      <p className="mt-1.5 max-w-md text-xs leading-6 text-[#645345]">{pane.desc}</p>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2">
-                      {pane.specs.map((spec) => (
-                        <div
-                          key={spec}
-                          className="truncate rounded-xl border border-[#EDE2D6] bg-[#FCF9F4] px-3 py-1.5 text-[11px] font-bold text-[#4A3A2F]"
-                        >
-                          {spec}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between border-t border-[#8A5E3A]/10 pt-3">
-                    <div className="flex items-center gap-1.5">
-                      <img src="/assets/alipay-icon.jpg" alt="支付宝" className="h-4 w-4 rounded object-cover" />
-                      <img src="/assets/wechat-pay-icon.jpg" alt="微信支付" className="h-4 w-4 rounded object-cover" />
-                      <img src="/assets/usdt-icon.svg" alt="USDT" className="h-4 w-4 rounded object-contain" />
-                    </div>
-                    <Link
-                      href={pane.href}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onNavigateClick(e, pane.href);
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#1C1917] px-5 py-2 text-xs font-bold text-white transition hover:bg-[#C24D18]"
-                    >
-                      <span>{pane.cta}</span>
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </Link>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex h-full flex-col items-center justify-between py-1 text-center">
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[#EFE3D6] bg-white p-1.5 text-[#9A5328] shadow-sm">
-                    {pane.logos[0] ? (
-                      <img src={pane.logos[0]} alt={pane.label} className="h-full w-full rounded-xl object-contain" />
-                    ) : (
-                      <Icon className="h-5 w-5" />
-                    )}
-                  </span>
-
-                  <span
-                    className="text-sm font-black tracking-[0.22em] text-[#3C2F26]"
-                    style={{ writingMode: "vertical-rl" }}
-                  >
-                    {pane.label}
-                  </span>
-
-                  <span className="font-mono text-[11px] font-bold text-[#9A7A62]">{pane.index}</span>
-                </div>
-              )}
-            </div>
-          );
-        })}
+        <button
+          type="button"
+          aria-label="下一张藏品"
+          onClick={() => stepCover(1)}
+          className="flex h-9 w-9 items-center justify-center rounded-full border border-white/95 bg-white/80 text-[#3C2F26] shadow-sm backdrop-blur-md transition hover:border-[#D96325]/45 hover:bg-white hover:text-[#C24D18]"
+        >
+          <ChevronRight className="h-4 w-4" />
+        </button>
       </div>
     </div>
   );

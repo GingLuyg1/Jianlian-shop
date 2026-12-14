@@ -147,7 +147,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
     lastStorefrontLayoutWasHome = sidebarDrawerMode;
   }, [sidebarDrawerMode, pathname]);
 
-  // 支持 URL 参数 ?handle=1..6 和 ?hero=C|E|F|G，方便预览与对比挑选
+  // 支持 URL 参数 ?handle=1..6 和 ?hero=C|E，方便预览与对比挑选
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
@@ -160,7 +160,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
     else if (handleParam === "6" || handleParam === "obsidian") setSidebarHandleVariant("obsidian");
 
     const heroParam = params.get("hero")?.toUpperCase();
-    if (heroParam === "C" || heroParam === "E" || heroParam === "F" || heroParam === "G") {
+    if (heroParam === "C" || heroParam === "E") {
       window.dispatchEvent(new CustomEvent("jianlian:home-hero-variant", { detail: { variant: heroParam } }));
     }
   }, [pathname]);
