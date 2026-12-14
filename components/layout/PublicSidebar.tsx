@@ -180,8 +180,8 @@ export default function PublicSidebar({
 
   const navigationGroups = [
     { title: "", items: visibleMenuItems.filter((item) => item.href === "/") },
-    { title: "资源中心", items: resourceCenterItems },
-    { title: "接码中心", items: otpServiceItems },
+    { title: "商城", items: resourceCenterItems },
+    { title: "验证码", items: otpServiceItems },
     { title: "帮助中心", items: helpItems },
     { title: "我的", items: visibleMenuItems.filter((item) => item.href !== "/" && item.href !== "/products/all" && !isCatalogCategoryHref(item.href)) },
   ];
@@ -596,7 +596,7 @@ export default function PublicSidebar({
         )}
       >
         <div className={cn(styles.brandCard, "relative")}>
-          <JianlianBrandLockup iconSize={41} fontSize={28} animated className="!gap-2.5 !px-1.5 !py-0" />
+          <JianlianBrandLockup iconSize={39} fontSize={27} animated className="!gap-2.5 !px-1.5 !py-0" />
         </div>
 
         <div className={styles.navCard}>

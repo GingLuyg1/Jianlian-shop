@@ -446,25 +446,25 @@ export default function FlagshipHeroVariants({
     setCoverIndex((prev) => (prev + delta + total) % total);
   };
 
-  // 正常桌面显示器（宽 >= 1520 且高 >= 860）舒展为大气标准比例；笔记本（如 1366×768 / 1440×900）或侧栏展开时自动缩小防裁切
-  const effectiveStageWidth = coverflowStageWidth > 0 ? coverflowStageWidth : 1440;
+  // 首页首屏黄金比例（在 +10% 基准上再精调放大 3%）；笔记本屏幕（≤1500px 宽或 ≤850px 高）或侧栏展开时自动平滑缩小防裁切
+  const effectiveStageWidth = coverflowStageWidth > 0 ? coverflowStageWidth : 1400;
   const isLaptopCompact =
     viewportSize.width > 0
-      ? viewportSize.width <= 1500 || viewportSize.height <= 850 || effectiveStageWidth < 1300
+      ? viewportSize.width <= 1500 || viewportSize.height <= 850 || effectiveStageWidth < 1180
       : false;
-  const widthScale = effectiveStageWidth / 1260;
+  const widthScale = (effectiveStageWidth / 1260) * 0.91;
   const heightScale =
     viewportSize.height > 0
-      ? (viewportSize.height - (isLaptopCompact ? 340 : 410)) / 330
-      : 1.14;
-  const maxCardScale = isLaptopCompact ? 0.96 : 1.18;
-  const cardScale = Math.max(0.72, Math.min(maxCardScale, widthScale, heightScale));
-  const stageHalfUsable = Math.max(260, effectiveStageWidth / 2 - 14);
-  const showOuterCoverflowPair = effectiveStageWidth >= 860;
+      ? ((viewportSize.height - (isLaptopCompact ? 292 : 340)) / 330) * 0.955
+      : 1.07;
+  const maxCardScale = isLaptopCompact ? 0.93 : 1.07;
+  const cardScale = Math.max(0.74, Math.min(maxCardScale, widthScale, heightScale));
+  const stageHalfUsable = Math.max(255, effectiveStageWidth / 2 - 14);
+  const showOuterCoverflowPair = effectiveStageWidth >= 820;
   const sideHalf1 = 218 * 0.86 * cardScale;
   const sideHalf2 = 218 * 0.72 * cardScale;
-  const tx1 = Math.max(150, Math.min(295 * cardScale, stageHalfUsable - sideHalf1));
-  const tx2 = Math.max(tx1 + 72, Math.min(505 * cardScale, stageHalfUsable - sideHalf2));
+  const tx1 = Math.max(152, Math.min(292 * cardScale, stageHalfUsable - sideHalf1));
+  const tx2 = Math.max(tx1 + 70, Math.min(496 * cardScale, stageHalfUsable - sideHalf2));
   const coverflowStageHeight = Math.round(332 * Math.max(0.78, cardScale));
 
   return (
@@ -476,18 +476,18 @@ export default function FlagshipHeroVariants({
       onMouseLeave={() => setCoverPaused(false)}
       className={cn(
         "w-full",
-        isLaptopCompact ? "space-y-4" : "space-y-7",
+        isLaptopCompact ? "space-y-3.5" : "space-y-5",
         styles.heroStagger1,
         styles.scrollHeroDrift
       )}
     >
-        <div className="mx-auto max-w-[1080px] text-center">
+        <div className="mx-auto max-w-[1000px] text-center">
           <h1 className="mx-auto inline-flex max-w-full flex-col items-stretch text-left select-none">
             {/* 上行：克制建筑感中字号 + 疏朗字距 + 右侧极细焦糖装饰线，左上起势 */}
             <span
               className={cn(
-                "flex items-center gap-3.5",
-                isLaptopCompact ? "pr-10 sm:pr-20 xl:pr-24" : "pr-12 sm:pr-24 xl:pr-32",
+                "flex items-center gap-3",
+                isLaptopCompact ? "pr-8 sm:pr-16 xl:pr-20" : "pr-12 sm:pr-22 xl:pr-26",
                 styles.heroStaggerTop
               )}
             >
@@ -495,8 +495,8 @@ export default function FlagshipHeroVariants({
                 className={cn(
                   "font-extrabold leading-none tracking-[0.12em] text-[#241B15]",
                   isLaptopCompact
-                    ? "text-[24px] sm:text-[30px] xl:text-[34px]"
-                    : "text-[28px] sm:text-[38px] xl:text-[44px]",
+                    ? "text-[23px] sm:text-[29px] xl:text-[32px]"
+                    : "text-[27px] sm:text-[34px] xl:text-[40px]",
                   styles.heroStaggerTopText
                 )}
               >
@@ -506,15 +506,12 @@ export default function FlagshipHeroVariants({
                 aria-hidden="true"
                 className={cn(
                   "hidden h-[1.5px] shrink-0 rounded-full bg-gradient-to-r from-[#D96325]/65 to-[#D96325]/10 sm:inline-block",
-                  isLaptopCompact ? "w-10 xl:w-12" : "w-12 xl:w-16"
+                  isLaptopCompact ? "w-9 xl:w-11" : "w-11 xl:w-14"
                 )}
               />
               <span
                 aria-hidden="true"
-                className={cn(
-                  "hidden shrink-0 font-mono font-bold uppercase tracking-[0.26em] text-[#9E7B60]/85 sm:inline-block",
-                  isLaptopCompact ? "text-[10px]" : "text-[11px]"
-                )}
+                className="hidden shrink-0 font-mono text-[10px] font-bold uppercase tracking-[0.24em] text-[#9E7B60]/85 sm:inline-block"
               >
                 GLOBAL DIGITAL
               </span>
@@ -523,17 +520,14 @@ export default function FlagshipHeroVariants({
             {/* 下行：近两倍超大体量焦点字号 + 紧致雕塑字距 + 右下错落收势，形成菱形视觉重心 */}
             <span
               className={cn(
-                "mt-1 flex items-baseline justify-end gap-3.5 sm:mt-0.5",
-                isLaptopCompact ? "pl-10 sm:pl-20 xl:pl-28" : "pl-12 sm:pl-28 xl:pl-40",
+                "mt-1 flex items-baseline justify-end gap-3 sm:mt-0.5",
+                isLaptopCompact ? "pl-8 sm:pl-16 xl:pl-22" : "pl-12 sm:pl-24 xl:pl-32",
                 styles.heroStaggerBottom
               )}
             >
               <span
                 aria-hidden="true"
-                className={cn(
-                  "hidden shrink-0 items-center gap-1.5 font-mono font-bold uppercase tracking-[0.24em] text-[#9E7B60]/85 sm:inline-flex",
-                  isLaptopCompact ? "text-[10px]" : "text-[11px]"
-                )}
+                className="hidden shrink-0 items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.22em] text-[#9E7B60]/85 sm:inline-flex"
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-[#D96325]/80" />
                 <span>24/7 INSTANT</span>
@@ -542,8 +536,8 @@ export default function FlagshipHeroVariants({
                 className={cn(
                   "whitespace-nowrap font-black leading-[1.02] tracking-[-0.048em] drop-shadow-[0_10px_22px_rgba(184,69,20,0.14)]",
                   isLaptopCompact
-                    ? "text-[48px] sm:text-[62px] xl:text-[72px]"
-                    : "text-[56px] sm:text-[76px] xl:text-[90px]",
+                    ? "text-[46px] sm:text-[57px] xl:text-[66px]"
+                    : "text-[52px] sm:text-[68px] xl:text-[82px]",
                   styles.heroGradientText,
                   styles.heroStaggerBottomText
                 )}
@@ -552,7 +546,7 @@ export default function FlagshipHeroVariants({
               </span>
             </span>
           </h1>
-          <div className={cn("flex flex-wrap items-center justify-center gap-3", isLaptopCompact ? "mt-3.5" : "mt-6")}>
+          <div className={cn("flex flex-wrap items-center justify-center gap-3", isLaptopCompact ? "mt-3.5" : "mt-5")}>
             <form
               onSubmit={submitSearch}
               className={cn(
@@ -599,13 +593,13 @@ export default function FlagshipHeroVariants({
           </div>
         </div>
 
-        {/* 中央 3D 弧面立体藏品展台（大屏舒展饱满，笔记本与侧栏展开态自动等比缩小防裁切） */}
+        {/* 中央 3D 弧面立体藏品展台（再精调放大 3%，笔记本与侧栏展开态自动等比缩小防裁切） */}
         <div
           ref={coverflowStageRef}
           data-coverflow-scale={cardScale.toFixed(3)}
           style={{ height: `${coverflowStageHeight}px` }}
           className={cn(
-            "relative mx-auto w-full max-w-[1520px] overflow-visible transition-[height] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
+            "relative mx-auto w-full max-w-[1450px] overflow-visible transition-[height] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
             styles.coverflowStage
           )}
         >
@@ -684,15 +678,15 @@ export default function FlagshipHeroVariants({
                       </span>
                     </div>
                   ) : (
-                    /* 左真标叠放（等比放大 30%）× 右严格 2×2 等宽规格铭牌（告别参差折行） */
-                    <div className="flex items-center justify-between gap-3.5">
-                      <div className="flex shrink-0 items-center -space-x-3">
+                    /* 左真标并排完整展示（零重叠遮挡）× 右严格 2×2 等宽规格铭牌 */
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex shrink-0 items-center gap-2">
                         {item.icons.map((src) => (
                           <span
                             key={src}
-                            className="flex h-[62px] w-[62px] items-center justify-center overflow-hidden rounded-[20px] border-2 border-white bg-white p-1.5 shadow-md"
+                            className="flex h-[54px] w-[54px] items-center justify-center overflow-hidden rounded-2xl border border-[#EFE3D6]/85 bg-white p-1 shadow-sm"
                           >
-                            <img src={src} alt={item.title} className="h-[52px] w-[52px] rounded-2xl object-contain" />
+                            <img src={src} alt={item.title} className="h-full w-full rounded-xl object-contain" />
                           </span>
                         ))}
                       </div>
@@ -741,25 +735,17 @@ export default function FlagshipHeroVariants({
         </div>
 
         {/* 底部 3D 轮盘导航控制器 */}
-        <div className="mx-auto flex max-w-[820px] flex-wrap items-center justify-center gap-2.5">
+        <div className="mx-auto flex max-w-[680px] flex-wrap items-center justify-center gap-2">
           <button
             type="button"
             aria-label="上一张藏品"
             onClick={() => stepCover(-1)}
-            className={cn(
-              "flex items-center justify-center rounded-full border border-white/95 bg-white/80 text-[#3C2F26] shadow-sm backdrop-blur-md transition hover:border-[#D96325]/45 hover:bg-white hover:text-[#C24D18]",
-              isLaptopCompact ? "h-9 w-9" : "h-10 w-10"
-            )}
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-white/95 bg-white/80 text-[#3C2F26] shadow-sm backdrop-blur-md transition hover:border-[#D96325]/45 hover:bg-white hover:text-[#C24D18]"
           >
-            <ChevronLeft className="h-4 w-4" />
+            <ChevronLeft className="h-3.5 w-3.5" />
           </button>
 
-          <div
-            className={cn(
-              "inline-flex flex-wrap items-center gap-1 rounded-full border border-white/95 bg-white/75 shadow-sm backdrop-blur-xl",
-              isLaptopCompact ? "p-1" : "p-1.5"
-            )}
-          >
+          <div className="inline-flex flex-wrap items-center gap-1 rounded-full border border-white/95 bg-white/75 p-1 shadow-sm backdrop-blur-xl">
             {COVERFLOW_SPECIMENS.map((item, idx) => (
               <button
                 key={item.id}
@@ -770,7 +756,7 @@ export default function FlagshipHeroVariants({
                 }}
                 className={cn(
                   "rounded-full font-bold transition-all",
-                  isLaptopCompact ? "px-3.5 py-1.5 text-xs" : "px-4 py-2 text-[13px]",
+                  isLaptopCompact ? "px-2.5 py-1 text-[11px]" : "px-3 py-1 text-[11.5px]",
                   coverIndex === idx
                     ? "bg-[#1C1917] text-white shadow-sm"
                     : "text-[#6E5C4E] hover:text-[#17120E]"
@@ -785,12 +771,9 @@ export default function FlagshipHeroVariants({
           type="button"
           aria-label="下一张藏品"
           onClick={() => stepCover(1)}
-          className={cn(
-            "flex items-center justify-center rounded-full border border-white/95 bg-white/80 text-[#3C2F26] shadow-sm backdrop-blur-md transition hover:border-[#D96325]/45 hover:bg-white hover:text-[#C24D18]",
-            isLaptopCompact ? "h-9 w-9" : "h-10 w-10"
-          )}
+          className="flex h-8 w-8 items-center justify-center rounded-full border border-white/95 bg-white/80 text-[#3C2F26] shadow-sm backdrop-blur-md transition hover:border-[#D96325]/45 hover:bg-white hover:text-[#C24D18]"
         >
-          <ChevronRight className="h-4 w-4" />
+          <ChevronRight className="h-3.5 w-3.5" />
         </button>
       </div>
     </div>

@@ -384,7 +384,7 @@ const DIGITAL_CONVEYOR_SPECS: readonly SyncedConveyorProduct[] = [
     perks: [
       { title: "品类齐全", sub: "50+ 热门平台覆盖" },
       { title: "实时库存", sub: "有货即拍自动发货" },
-      { title: "一站管理", sub: "统一订单中心查询" },
+      { title: "一站管理", sub: "统一商城订单查询" },
     ],
   },
 ];
@@ -2213,8 +2213,8 @@ export default function FlagshipHomeExperience({
     () => [
       { id: "screen-storefront", num: "01", label: "首页" },
       { id: "showcase-sticky-story", num: "02", label: "全部分类" },
-      { id: "showcase-partner-ecosystem", num: "03", label: "生态与接口" },
-      { id: "showcase-partner-ads", num: "04", label: "关联项目" },
+      { id: "showcase-partner-ads", num: "03", label: "关联生态" },
+      { id: "showcase-partner-ecosystem", num: "04", label: "返佣与接口" },
       { id: "screen-assurance", num: "05", label: "服务保障" },
     ],
     []
@@ -2603,11 +2603,13 @@ export default function FlagshipHomeExperience({
           const centerOffset = (rect.top + rect.height * 0.5 - vh * 0.5) / vh;
           depthValues[i] = Math.max(-1, Math.min(1, centerOffset));
         }
-        for (let i = 0; i < cachedDepthNodes.length; i += 1) {
-          const el = cachedDepthNodes[i];
-          const clamped = depthValues[i];
-          el.style.setProperty("--p", clamped.toFixed(4));
-          el.style.setProperty("--p-abs", Math.abs(clamped).toFixed(4));
+        if (document.documentElement.dataset.perfTier !== "lite") {
+          for (let i = 0; i < cachedDepthNodes.length; i += 1) {
+            const el = cachedDepthNodes[i];
+            const clamped = depthValues[i];
+            el.style.setProperty("--p", clamped.toFixed(4));
+            el.style.setProperty("--p-abs", Math.abs(clamped).toFixed(4));
+          }
         }
       }
     };
@@ -2630,6 +2632,37 @@ export default function FlagshipHomeExperience({
       window.removeEventListener("touchstart", releaseLocksOnUserInput);
       window.removeEventListener("scrollend", releaseLocksOnScrollEnd);
       if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [isMobile]);
+
+  // 离屏休眠：为首页所有 <section> 挂载 IntersectionObserver，滚出视口立即暂停内部跑马灯/光带/微动效
+  useEffect(() => {
+    if (isMobile || typeof window === "undefined" || typeof IntersectionObserver === "undefined") return;
+    const container = stageRootRef.current;
+    if (!container) return;
+    const sections = Array.from(container.querySelectorAll<HTMLElement>("section"));
+    if (sections.length === 0) return;
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const el = entry.target as HTMLElement;
+          if (entry.isIntersecting) {
+            delete el.dataset.offscreen;
+          } else {
+            el.dataset.offscreen = "true";
+          }
+        }
+      },
+      { rootMargin: "120px 0px 120px 0px", threshold: 0.01 }
+    );
+
+    sections.forEach((sec) => io.observe(sec));
+    return () => {
+      io.disconnect();
+      sections.forEach((sec) => {
+        delete sec.dataset.offscreen;
+      });
     };
   }, [isMobile]);
 
@@ -2740,7 +2773,7 @@ export default function FlagshipHomeExperience({
       >
         <div
           data-testid="flagship-ticker"
-          className="relative z-10 mx-auto flex w-full max-w-[1520px] flex-1 items-center"
+          className="relative z-10 mx-auto flex w-full max-w-[1450px] flex-1 items-center"
         >
           <FlagshipHeroVariants
             variant={heroVariant}
@@ -2759,7 +2792,7 @@ export default function FlagshipHomeExperience({
         </div>
 
         {/* 极简呼吸垂丝 */}
-        <div className="relative z-10 mx-auto flex w-full max-w-[1520px] items-center justify-center pt-4">
+        <div className="relative z-10 mx-auto flex w-full max-w-[1450px] items-center justify-center pt-3">
           <button
             type="button"
             onClick={() => scrollToSection(1)}
@@ -3265,15 +3298,120 @@ export default function FlagshipHomeExperience({
       </section>
 
       {/* =====================================================================
-          SCREEN 03 · 推广返佣、余额预存与 API 接口。
+          SCREEN 03（倒数第三页）· 关联生态项目引流广告位模板
+         ===================================================================== */}
+      <section
+        id="showcase-partner-ads"
+        data-screen-index="2"
+        data-testid="flagship-partner-ad-slots"
+        ref={(el) => {
+          sectionRefs.current[2] = el;
+        }}
+        className="relative w-full scroll-mt-20 bg-transparent px-6 py-16 text-[#241B15] xl:px-14 xl:py-20"
+      >
+        <div className="mx-auto w-full max-w-[1320px] space-y-8">
+          <div data-reveal="true" className={cn("flex flex-wrap items-end justify-between gap-4", styles.scrollReveal)}>
+            <h2 className="text-balance text-3xl font-extrabold leading-[1.14] tracking-[-0.032em] text-[#1A1410] xl:text-[40px]">
+              关联生态项目
+            </h2>
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#8A5E3A]/15 bg-white/90 px-4 py-1.5 text-xs font-bold text-[#6A574A] shadow-[0_6px_18px_-14px_rgba(32,20,10,0.28)]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#C85A26]" />
+              <span>Jianlian × Weave Tok × 奶芙云</span>
+            </span>
+          </div>
+
+          <div data-reveal="true" className={cn("grid gap-6 lg:grid-cols-2", styles.scrollReveal, styles.revealDelay1)}>
+            {HOME_PARTNER_PROMO_SLOTS.map((slot) => {
+              const hasLink = Boolean(slot.href && slot.href.trim().length > 0);
+              return (
+                <article
+                  key={slot.id}
+                  data-testid={`partner-ad-slot-${slot.id}`}
+                  onPointerMove={handleSpotlightMove}
+                  className={cn(
+                    "group flex flex-col justify-between rounded-[32px] p-6 transition-transform duration-300 ease-out hover:-translate-y-1 xl:p-7",
+                    styles.ivoryStageShell,
+                    styles.spotlightCard
+                  )}
+                >
+                  <div className="relative z-10 space-y-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="inline-flex items-center gap-2 rounded-full border border-[#E5CCB2] bg-[#FAF4EC] px-3 py-1 text-xs font-bold text-[#9A4B24]">
+                        {slot.visualKind === "token-relay" ? (
+                          <Server className="h-3.5 w-3.5 text-[#C85A26]" />
+                        ) : (
+                          <Globe className="h-3.5 w-3.5 text-[#7B61C9]" />
+                        )}
+                        <span>{slot.slotTag}</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/90 bg-emerald-50/90 px-3 py-1 text-[11px] font-bold text-emerald-700">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                        <span>现已开放</span>
+                      </span>
+                    </div>
+
+                    <PartnerPromoVisual slot={slot} />
+
+                    <p className="min-h-[2.75rem] text-[13.5px] leading-6 text-[#5E4E41]">
+                      {slot.subtitle}
+                    </p>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {slot.highlights.map((tag) => (
+                        <span
+                          key={tag}
+                          className="rounded-full border border-[#8A5E3A]/12 bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-[#5E4D40]"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="relative z-10 mt-5 flex items-center justify-between gap-3 border-t border-[#8A5E3A]/12 pt-4">
+                    <span className="inline-flex min-w-0 items-center gap-2 font-mono text-xs font-semibold text-[#8A7565]">
+                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500/80" />
+                      <span className="truncate">{slot.domainLabel || slot.badge}</span>
+                    </span>
+
+                    {hasLink ? (
+                      <a
+                        href={slot.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#1C1917] px-5 py-2.5 text-xs font-bold text-white shadow-[0_12px_24px_-14px_rgba(28,25,23,0.65)] transition-colors duration-200 hover:bg-[#C85A26]"
+                      >
+                        <span>{slot.ctaLabel}</span>
+                        <ArrowUpRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => openPublicSupport()}
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#241B15]/16 bg-white/90 px-4 py-2 text-xs font-bold text-[#241B15] transition hover:border-[#C85A26]/40 hover:text-[#C24D18]"
+                      >
+                        <span>{slot.ctaLabel}</span>
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* =====================================================================
+          SCREEN 04（倒数第二页）· 推广返佣、余额预存与 API 接口。
          ===================================================================== */}
       {ecosystemProject ? (
         <section
           id={ecosystemProject.id}
-          data-screen-index="2"
+          data-screen-index="3"
           data-testid="flagship-showcase-04"
           ref={(el) => {
-            sectionRefs.current[2] = el;
+            sectionRefs.current[3] = el;
           }}
           className="relative w-full scroll-mt-20 bg-transparent px-6 py-16 text-[#241B15] xl:px-14 xl:py-24"
         >
@@ -3551,111 +3689,6 @@ export default function FlagshipHomeExperience({
       ) : null}
 
       {/* =====================================================================
-          SCREEN 04（倒数第二页）· 关联生态项目引流广告位模板
-         ===================================================================== */}
-      <section
-        id="showcase-partner-ads"
-        data-screen-index="3"
-        data-testid="flagship-partner-ad-slots"
-        ref={(el) => {
-          sectionRefs.current[3] = el;
-        }}
-        className="relative w-full scroll-mt-20 bg-transparent px-6 py-16 text-[#241B15] xl:px-14 xl:py-20"
-      >
-        <div className="mx-auto w-full max-w-[1320px] space-y-8">
-          <div data-reveal="true" className={cn("flex flex-wrap items-end justify-between gap-4", styles.scrollReveal)}>
-            <h2 className="text-balance text-3xl font-extrabold leading-[1.14] tracking-[-0.032em] text-[#1A1410] xl:text-[40px]">
-              关联生态项目
-            </h2>
-            <span className="inline-flex items-center gap-2 rounded-full border border-[#8A5E3A]/15 bg-white/90 px-4 py-1.5 text-xs font-bold text-[#6A574A] shadow-[0_6px_18px_-14px_rgba(32,20,10,0.28)]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#C85A26]" />
-              <span>官方姊妹矩阵 · Weave Tok × 奶芙云</span>
-            </span>
-          </div>
-
-          <div data-reveal="true" className={cn("grid gap-6 lg:grid-cols-2", styles.scrollReveal, styles.revealDelay1)}>
-            {HOME_PARTNER_PROMO_SLOTS.map((slot) => {
-              const hasLink = Boolean(slot.href && slot.href.trim().length > 0);
-              return (
-                <article
-                  key={slot.id}
-                  data-testid={`partner-ad-slot-${slot.id}`}
-                  onPointerMove={handleSpotlightMove}
-                  className={cn(
-                    "group flex flex-col justify-between rounded-[32px] p-6 transition-transform duration-300 ease-out hover:-translate-y-1 xl:p-7",
-                    styles.ivoryStageShell,
-                    styles.spotlightCard
-                  )}
-                >
-                  <div className="relative z-10 space-y-4">
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="inline-flex items-center gap-2 rounded-full border border-[#E5CCB2] bg-[#FAF4EC] px-3 py-1 text-xs font-bold text-[#9A4B24]">
-                        {slot.visualKind === "token-relay" ? (
-                          <Server className="h-3.5 w-3.5 text-[#C85A26]" />
-                        ) : (
-                          <Globe className="h-3.5 w-3.5 text-[#7B61C9]" />
-                        )}
-                        <span>{slot.slotTag}</span>
-                      </span>
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/90 bg-emerald-50/90 px-3 py-1 text-[11px] font-bold text-emerald-700">
-                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                        <span>现已开放</span>
-                      </span>
-                    </div>
-
-                    <PartnerPromoVisual slot={slot} />
-
-                    <p className="min-h-[2.75rem] text-[13.5px] leading-6 text-[#5E4E41]">
-                      {slot.subtitle}
-                    </p>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      {slot.highlights.map((tag) => (
-                        <span
-                          key={tag}
-                          className="rounded-full border border-[#8A5E3A]/12 bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-[#5E4D40]"
-                        >
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="relative z-10 mt-5 flex items-center justify-between gap-3 border-t border-[#8A5E3A]/12 pt-4">
-                    <span className="inline-flex min-w-0 items-center gap-2 font-mono text-xs font-semibold text-[#8A7565]">
-                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500/80" />
-                      <span className="truncate">{slot.domainLabel || slot.badge}</span>
-                    </span>
-
-                    {hasLink ? (
-                      <a
-                        href={slot.href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#1C1917] px-5 py-2.5 text-xs font-bold text-white shadow-[0_12px_24px_-14px_rgba(28,25,23,0.65)] transition-colors duration-200 hover:bg-[#C85A26]"
-                      >
-                        <span>{slot.ctaLabel}</span>
-                        <ArrowUpRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
-                      </a>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => openPublicSupport()}
-                        className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#241B15]/16 bg-white/90 px-4 py-2 text-xs font-bold text-[#241B15] transition hover:border-[#C85A26]/40 hover:text-[#C24D18]"
-                      >
-                        <span>{slot.ctaLabel}</span>
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* =====================================================================
           SCREEN 05（最后一页）· 滚到最下方居中自动弹出左侧栏，往上滚自动收回；右侧无框三行错向滚动品牌墙
          ===================================================================== */}
       <section
@@ -3739,13 +3772,13 @@ export default function FlagshipHomeExperience({
               </div>
             </div>
 
-            {/* 右 6 列：图 1 放大大气版无框三行错向连续滚动立体品牌墙（充裕上下投影留白，零阴影裁切硬边） */}
+            {/* 右 6 列：恢复上一版大气立体品牌瓷卡 + 三行左右错落截断视口（呼应阶梯动势） */}
             <div
               data-testid="closing-brand-marquee-wall"
               className="min-w-0 space-y-2 py-4 lg:col-span-6"
             >
-              {/* 第一行：从左到右 */}
-              <div data-testid="closing-marquee-row-1" className={styles.closingReelViewport}>
+              {/* 第一行：从左到右（靠左起始、右侧提前渐隐截断） */}
+              <div data-testid="closing-marquee-row-1" className={cn(styles.closingReelViewport, "w-full lg:w-[86%] lg:mr-auto")}>
                 <div className={styles.closingRowLTR}>
                   {[...CLOSING_BRAND_ROW_1, ...CLOSING_BRAND_ROW_1].map((brand, idx) => (
                     <Link
@@ -3771,8 +3804,8 @@ export default function FlagshipHomeExperience({
                 </div>
               </div>
 
-              {/* 第二行：从右到左 */}
-              <div data-testid="closing-marquee-row-2" className={styles.closingReelViewport}>
+              {/* 第二行：从右到左（向右错开缩进、延伸至最右侧渐隐截断） */}
+              <div data-testid="closing-marquee-row-2" className={cn(styles.closingReelViewport, "w-full lg:w-[90%] lg:ml-auto")}>
                 <div className={styles.closingRowRTL}>
                   {[...CLOSING_BRAND_ROW_2, ...CLOSING_BRAND_ROW_2].map((brand, idx) => (
                     <Link
@@ -3798,8 +3831,8 @@ export default function FlagshipHomeExperience({
                 </div>
               </div>
 
-              {/* 第三行：从左到右 */}
-              <div data-testid="closing-marquee-row-3" className={styles.closingReelViewport}>
+              {/* 第三行：从左到右（中段微错峰、左右各留呼吸边距） */}
+              <div data-testid="closing-marquee-row-3" className={cn(styles.closingReelViewport, "w-full lg:w-[86%] lg:ml-[6%]")}>
                 <div className={styles.closingRowLTRSlow}>
                   {[...CLOSING_BRAND_ROW_3, ...CLOSING_BRAND_ROW_3].map((brand, idx) => (
                     <Link

@@ -1023,3 +1023,36 @@ textarea:focus-visible,
   animation: live-chat-online-pulse 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
   will-change: transform, opacity;
 }
+
+/* ============================================================================
+ * 60Hz 流畅度与低配设备自适配护栏
+ * 1. 页面切到后台或元素滚出视口时自动暂停全部 CSS 动画（0 后台/离屏空转）
+ * 2. 低配设备（data-perf-tier="lite"）关闭大面积毛玻璃与装饰循环动画，保持干脆 60fps
+ * ============================================================================ */
+html[data-page-hidden="true"] *,
+html[data-page-hidden="true"] *::before,
+html[data-page-hidden="true"] *::after,
+[data-offscreen="true"] *,
+[data-offscreen="true"] *::before,
+[data-offscreen="true"] *::after {
+  animation-play-state: paused !important;
+}
+
+html[data-perf-tier="lite"] [class*="backdrop-blur"] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html[data-perf-tier="lite"] .live-chat-online-ring,
+html[data-perf-tier="lite"] .animate-marquee-track {
+  animation: none !important;
+}
+
+html[data-perf-tier="lite"] [data-scroll-depth="true"] {
+  transform: none !important;
+  will-change: auto !important;
+}
+
+html[data-perf-tier="lite"] * {
+  scroll-behavior: auto !important;
+}

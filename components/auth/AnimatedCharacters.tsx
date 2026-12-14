@@ -719,7 +719,7 @@ export default function AnimatedCharacters({
       endDragGracefully();
     };
 
-    window.addEventListener("pointermove", onPointerMoveGlobal);
+    window.addEventListener("pointermove", onPointerMoveGlobal, { passive: true });
     window.addEventListener("pointerup", onPointerUpGlobal);
     window.addEventListener("pointercancel", onPointerUpGlobal);
     window.addEventListener("blur", onPointerUpGlobal);

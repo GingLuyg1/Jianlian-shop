@@ -45,13 +45,89 @@
   transition: none;
 }
 
-/* 静态雕塑承载层：静止时不触发 60fps 无限重绘，仅随路由与首屏章节平滑过渡，显著降低低配核显 GPU 占用 */
+/* 页面停滞时的小范围微幅失重漂浮（纯 GPU translate3d，滚动中自动暂停，低配与后台页签自动休眠） */
 .driftSlow,
 .driftMedium,
 .driftGentle {
   position: relative;
   width: 100%;
   height: 100%;
+}
+
+.driftSlow {
+  animation: ceramicIdleDriftSlow 14s ease-in-out infinite;
+}
+
+.driftMedium {
+  animation: ceramicIdleDriftMedium 11.5s ease-in-out infinite;
+}
+
+.driftGentle {
+  animation: ceramicIdleDriftGentle 9.5s ease-in-out infinite;
+}
+
+.driftPhaseB {
+  animation-delay: -4.2s;
+}
+
+.driftPhaseC {
+  animation-delay: -7.1s;
+}
+
+@keyframes ceramicIdleDriftSlow {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  33% {
+    transform: translate3d(6px, -8px, 0);
+  }
+  66% {
+    transform: translate3d(-5px, 6px, 0);
+  }
+}
+
+@keyframes ceramicIdleDriftMedium {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  35% {
+    transform: translate3d(-7px, -6px, 0);
+  }
+  70% {
+    transform: translate3d(6px, 7px, 0);
+  }
+}
+
+@keyframes ceramicIdleDriftGentle {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  40% {
+    transform: translate3d(5px, 6px, 0);
+  }
+  75% {
+    transform: translate3d(-6px, -5px, 0);
+  }
+}
+
+/* 滚轮滚动期间暂停静止微漂，把运动完全交给 Catmull-Rom 惯性轨；停稳后无缝恢复 */
+.backdrop[data-scrolling="true"] .driftSlow,
+.backdrop[data-scrolling="true"] .driftMedium,
+.backdrop[data-scrolling="true"] .driftGentle,
+:global(html[data-page-hidden="true"]) .driftSlow,
+:global(html[data-page-hidden="true"]) .driftMedium,
+:global(html[data-page-hidden="true"]) .driftGentle {
+  animation-play-state: paused !important;
+}
+
+/* 低配核显自动停用静止微漂，保 60fps 零后台消耗 */
+:global(html[data-perf-tier="lite"]) .driftSlow,
+:global(html[data-perf-tier="lite"]) .driftMedium,
+:global(html[data-perf-tier="lite"]) .driftGentle {
+  animation: none !important;
 }
 
 /* 五件大小错落的立体陶瓷雕塑尺寸 */

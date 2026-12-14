@@ -4,7 +4,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import type { LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowUpRight, Headphones, Info, ShieldAlert, Wallet, WalletCards, Check, Clock3, Coins, FileText } from "lucide-react";
+import { ArrowUpRight, Check, Clock3, Coins, Copy, FileText, Headphones, Info, ShieldAlert, Wallet, WalletCards } from "lucide-react";
 import { toast } from "sonner";
 import PublicLayout from "@/components/layout/PublicLayout";
 import { Button } from "@/components/ui/button";
@@ -46,7 +46,6 @@ import { loadPublicRechargeChannels, peekPublicRechargeChannels } from "@/lib/ca
 import { publicMainPanelHeightClassName } from "@/components/layout/public-content";
 import BalanceTransactionRecords from "@/components/account/BalanceTransactionRecords";
 import RechargeRecordTabs from "@/components/account/RechargeRecordTabs";
-import RechargeWalletIllustration from "@/components/account/RechargeWalletIllustration";
 import RecordLoadingPlaceholder from "@/components/account/RecordLoadingPlaceholder";
 import { accountRecordPreload, AccountRecordsError } from "@/lib/account/record-preload";
 import { useAccountRecordIdentity } from "@/hooks/use-account-record-identity";
@@ -92,11 +91,40 @@ function sanitizeRechargeReturnTo(raw: string | null | undefined): string {
   return value;
 }
 
+const QUICK_RECHARGE_AMOUNTS = [20, 50, 100, 200, 500] as const;
+
 const CHANNEL_PRESENTATION = [
-  { code: "alipay", name: "支付宝", description: "即时到账", icon: "/assets/alipay-icon.jpg" },
-  { code: "wechat", name: "微信支付", description: "即时到账", icon: "/assets/wechat-pay-icon.jpg" },
-  { code: "usdt_bep20", name: "USDT BEP20", description: "即时到账·免手续费", icon: "/assets/usdt-bep20-icon.jpg" },
-  { code: "usdt_trc20", name: "USDT TRC20", description: "即时到账·免手续费", icon: "/assets/usdt-trc20-icon.jpg" },
+  { code: "alipay", name: "支付宝", description: "即时到账 · 3%", badge: "3% 费率", icon: "/assets/alipay-icon.jpg" },
+  { code: "wechat", name: "微信支付", description: "即时到账 · 4.5%", badge: "4.5% 费率", icon: "/assets/wechat-pay-icon.jpg" },
+  { code: "usdt_bep20", name: "USDT BEP20", description: "BSC 链 · 免手续费", badge: "免手续费", icon: "/assets/usdt-bep20-icon.jpg" },
+  { code: "usdt_trc20", name: "USDT TRC20", description: "TRON 链 · 免手续费", badge: "免手续费", icon: "/assets/usdt-trc20-icon.jpg" },
+] as const;
+
+const MERGED_CHANNEL_GROUPS = [
+  {
+    key: "alipay",
+    name: "支付宝",
+    description: "即时到账 · 3%",
+    icon: "/assets/alipay-icon.jpg",
+    isUsdtGroup: false,
+    codes: ["alipay"] as readonly PaymentChannelCode[],
+  },
+  {
+    key: "wechat",
+    name: "微信支付",
+    description: "即时到账 · 4.5%",
+    icon: "/assets/wechat-pay-icon.jpg",
+    isUsdtGroup: false,
+    codes: ["wechat"] as readonly PaymentChannelCode[],
+  },
+  {
+    key: "usdt",
+    name: "USDT",
+    description: "BEP20 / TRC20",
+    icon: "/assets/usdt-icon.svg",
+    isUsdtGroup: true,
+    codes: ["usdt_bep20", "usdt_trc20"] as readonly PaymentChannelCode[],
+  },
 ] as const;
 
 export default function AccountRechargeContent() {
@@ -129,6 +157,8 @@ export default function AccountRechargeContent() {
   const [historyNowTick, setHistoryNowTick] = useState(0);
   const [historyTab, setHistoryTab] = useState<"recharges" | "balance">("recharges");
   const visibleChannels = paymentChannels.filter((channel) => CHANNEL_PRESENTATION.some((item) => item.code === channel.code));
+  const usdtBep20Channel = paymentChannels.find((c) => c.code === "usdt_bep20") ?? null;
+  const usdtTrc20Channel = paymentChannels.find((c) => c.code === "usdt_trc20") ?? null;
 
   const selectedChannel =
     visibleChannels.find((channel) => channel.code === selectedChannelCode) ?? visibleChannels[0] ?? null;
@@ -174,24 +204,24 @@ export default function AccountRechargeContent() {
   const summaryReady = Boolean(selectedChannel && (isUsdtCnyRecharge ? requestedCnyAmount && expectedUsdtAmount && dailyRate : summary && summary.amount > 0));
   const isInvoiceChannel = selectedChannel?.code === "alipay_invoice";
   const feeDisplay = !summaryReady
-    ? "/"
+    ? isUsdtCnyRecharge ? "0 USDT" : "¥0.00"
     : isUsdtCnyRecharge
-      ? "0"
+      ? "0 USDT"
       : externalBuyerFee
         ? `¥${externalBuyerFee.totalFeeEstimate}`
         : summary
           ? formatPaymentAmount(summary.fee, selectedChannel!.currency)
-          : "/";
+          : "¥0.00";
   const payableDisplay = !summaryReady
-    ? "/"
+    ? isUsdtCnyRecharge ? "0 USDT" : "¥0.00"
     : isUsdtCnyRecharge
       ? `${expectedUsdtAmount} USDT`
       : externalBuyerFee
         ? `¥${externalBuyerFee.cashierTotalEstimate}`
         : summary
           ? formatPaymentAmount(summary.payableAmount, selectedChannel!.currency)
-          : "/";
-  const arrivalDisplay = !summaryReady ? "/" : isUsdtCnyRecharge ? formatPaymentAmount(Number(requestedCnyAmount), "CNY") : summary ? formatPaymentAmount(summary.arrivalAmount, selectedChannel!.currency) : "/";
+          : "¥0.00";
+  const arrivalDisplay = !summaryReady ? "¥0.00" : isUsdtCnyRecharge ? formatPaymentAmount(Number(requestedCnyAmount), "CNY") : summary ? formatPaymentAmount(summary.arrivalAmount, selectedChannel!.currency) : "¥0.00";
 
   const loadRecords = useCallback(async (page: number, force = false) => {
     const requestId = ++recordRequestId.current;
@@ -492,258 +522,455 @@ export default function AccountRechargeContent() {
     }
   };
 
+  const feeLabelText = isInvoiceChannel
+    ? "手续费（约 8%）"
+    : externalBuyerFee
+      ? `手续费（约 ${totalFeePercent}%）`
+      : "手续费";
+
+  const returnBannerNode = returnTo ? (
+    <div
+      data-testid="recharge-return-banner"
+      className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#e7cbb2] bg-gradient-to-r from-[#fff8ef] to-[#fdf3e7] px-4 py-3 text-xs text-[#6B3E1D]"
+    >
+      <span className="leading-5 font-medium">
+        已为您带入待支付订单信息，充值到账后可一键返回继续支付原订单。
+      </span>
+      <Button asChild size="sm" className="h-8 shrink-0 rounded-full bg-[#1C1917] px-3.5 text-xs font-semibold text-white hover:bg-[#C24D18]">
+        <Link href={returnTo}>返回继续支付原订单</Link>
+      </Button>
+    </div>
+  ) : null;
+
+  const channelPickerNode = (
+    <div>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.08em] text-[#5C4B3E]">
+          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#1C1917] font-mono text-[10px] font-bold text-white">1</span>
+          <span>选择支付方式</span>
+        </h3>
+      </div>
+
+      <div className={channelGridStyles.grid}>
+        {channelsLoading ? (
+          Array.from({ length: 3 }).map((_, index) => (
+            <div
+              key={index}
+              className="catalog-placeholder flex h-[86px] items-center gap-3 rounded-2xl border border-[#ead8c8]/70 px-3.5"
+              style={{ animationDelay: `${index * 110}ms` }}
+            >
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-50/90">
+                <span className="h-2 w-2 rounded-full bg-[#ea580c]/35" />
+              </div>
+              <div className="flex-1 space-y-2">
+                <div className="h-3.5 w-2/3 rounded-md bg-gradient-to-r from-[#f3e5d7] to-[#faf2ea]" />
+                <div className="h-2.5 w-1/2 rounded-md bg-[#f7eee4]" />
+              </div>
+            </div>
+          ))
+        ) : null}
+        {!channelsLoading && channelsError ? (
+          <div className="col-span-full rounded-2xl border border-red-200 bg-red-50/90 px-4 py-3 text-sm text-red-600">
+            {channelsError}
+          </div>
+        ) : null}
+        {!channelsLoading && MERGED_CHANNEL_GROUPS.map((group) => {
+          const matchingChannels = group.codes
+            .map((code) => paymentChannels.find((c) => c.code === code))
+            .filter((c): c is PaymentChannel => Boolean(c));
+          const enabledChannels = matchingChannels.filter((c) => c.enabled && c.status === "active");
+          const preferredChannel =
+            (group.isUsdtGroup
+              ? enabledChannels.find((c) => c.code === selectedChannel?.code) ??
+                enabledChannels.find((c) => c.code === "usdt_bep20") ??
+                enabledChannels[0]
+              : enabledChannels[0]) ?? matchingChannels[0] ?? null;
+          const selected = Boolean(
+            selectedChannel && group.codes.includes(selectedChannel.code)
+          );
+          const disabled = enabledChannels.length === 0;
+
+          return (
+            <div key={group.key} data-payment-tilt-frame className={cn("min-w-0", isMobile ? "h-[68px]" : "h-[86px]")}>
+              <button
+                {...channelTilt}
+                data-payment-channel={group.isUsdtGroup ? (preferredChannel?.code ?? "usdt_bep20") : group.key}
+                data-usdt-merged={group.isUsdtGroup ? "true" : undefined}
+                aria-pressed={selected}
+                type="button"
+                disabled={disabled}
+                onClick={() => {
+                  if (preferredChannel) selectChannel(preferredChannel.code);
+                }}
+                className={cn(
+                  channelGridStyles.channelCard,
+                  "relative flex w-full min-w-0 items-center rounded-2xl text-left disabled:cursor-not-allowed disabled:opacity-55",
+                  isMobile ? "h-[68px] pl-2.5 pr-6" : "h-[86px] pl-3.5 pr-3"
+                )}
+              >
+                <span
+                  className={cn(
+                    "absolute right-2.5 top-2.5 flex h-4 w-4 items-center justify-center rounded-full border transition-colors",
+                    selected
+                      ? "border-[#1C1917] bg-[#1C1917] text-white"
+                      : "border-[#d6c4b3] bg-white/80"
+                  )}
+                >
+                  {selected ? <Check className="h-2.5 w-2.5" strokeWidth={3} /> : null}
+                </span>
+                <div className={cn("flex w-full min-w-0 items-center", isMobile ? "gap-2" : "gap-3")}>
+                  <span
+                    data-channel-icon
+                    className={cn(
+                      "flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white ring-1 ring-black/5 shadow-2xs",
+                      isMobile ? "h-8 w-8 rounded-lg" : "h-11 w-11"
+                    )}
+                  >
+                    <img
+                      src={group.isUsdtGroup ? group.icon : (preferredChannel?.iconSrc ?? group.icon)}
+                      alt=""
+                      className={cn("h-full w-full", group.isUsdtGroup ? "p-1.5 object-contain" : "object-cover")}
+                    />
+                  </span>
+                  <span className="min-w-0 flex-1 pr-3">
+                    <span className={cn("flex items-center gap-1.5 font-bold text-[#1C1917]", isMobile ? "text-xs leading-4" : "text-[14.5px] leading-5")}>
+                      <span className="shrink-0">{group.name}</span>
+                      {group.isUsdtGroup && !disabled ? (
+                        <span className="shrink-0 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200/70">
+                          0 费率
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className={cn("mt-1 block truncate", isMobile ? "text-[10px] leading-3.5" : "text-[11px] leading-4")}>
+                      {disabled ? (
+                        <span className="rounded-full bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">未开放</span>
+                      ) : (
+                        <span className="text-[#827062]">{group.description}</span>
+                      )}
+                    </span>
+                  </span>
+                </div>
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* 选中 USDT 时展开紧凑的链网络切换条（默认 BEP20，也可一键切 TRC20） */}
+      {isUsdtCnyRecharge ? (
+        <div
+          data-testid="recharge-usdt-network-bar"
+          className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200/75 bg-emerald-50/55 px-3 py-2 text-xs"
+        >
+          <span className="font-semibold text-emerald-900">链网络选择</span>
+          <div className="flex items-center gap-1.5">
+            {[
+              { code: "usdt_bep20" as const, label: "BSC · BEP20", tag: "推荐", ch: usdtBep20Channel },
+              { code: "usdt_trc20" as const, label: "TRON · TRC20", tag: "", ch: usdtTrc20Channel },
+            ].map((net) => {
+              const netEnabled = Boolean(net.ch && net.ch.enabled && net.ch.status === "active");
+              const netActive = selectedChannel?.code === net.code;
+              return (
+                <button
+                  key={net.code}
+                  type="button"
+                  data-usdt-network={net.code}
+                  disabled={!netEnabled}
+                  onClick={() => selectChannel(net.code)}
+                  className={cn(
+                    "inline-flex h-7 items-center gap-1 rounded-full border px-3 font-mono text-[11px] font-bold transition-all disabled:cursor-not-allowed disabled:opacity-40",
+                    netActive
+                      ? "border-[#1C1917] bg-[#1C1917] text-white shadow-2xs"
+                      : "border-emerald-200/90 bg-white/90 text-emerald-900 hover:border-emerald-400"
+                  )}
+                >
+                  <span>{net.label}</span>
+                  {net.tag ? (
+                    <span className={cn("rounded-full px-1.5 text-[9.5px]", netActive ? "bg-white/20 text-white" : "bg-emerald-100 text-emerald-700")}>
+                      {net.tag}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+
+  const amountAndNoteNode = (
+    <div className="space-y-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.08em] text-[#5C4B3E]">
+          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#1C1917] font-mono text-[10px] font-bold text-white">2</span>
+          <span>
+            <span className="text-[#D96325]">*</span> 充值金额
+          </span>
+        </label>
+        {isFiatOnlineChannel && paymentLimitProfile ? (
+          <span className="rounded-full border border-[#ead8c8] bg-white/80 px-2.5 py-0.5 text-[11px] font-medium text-[#7A685B]">
+            {paymentLimitProfile.blockFiatRecharge
+              ? "当前账号暂不支持法币在线充值"
+              : `${paymentLimitProfile.tierLabel} · 单笔上限 ¥${effectiveSingleLimitCny}`}
+          </span>
+        ) : isUsdtCnyRecharge ? (
+          <span className="rounded-full border border-emerald-200/80 bg-emerald-50/80 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
+            USDT 链上直充 · 无单笔上限
+          </span>
+        ) : null}
+      </div>
+
+      {/* 快捷充值面额胶囊 */}
+      <div className="flex flex-wrap items-center gap-2" aria-label="快捷充值金额">
+        {QUICK_RECHARGE_AMOUNTS.map((preset) => {
+          const active = Number(amountText) === preset && amountText.trim() !== "";
+          const exceedsFiatCap = isFiatOnlineChannel && preset > effectiveSingleLimitCny;
+          return (
+            <button
+              key={preset}
+              type="button"
+              disabled={!selectedChannel}
+              onClick={() => updateAmount(String(preset))}
+              className={cn(
+                "h-8 rounded-full border px-3.5 font-mono text-xs font-bold tabular-nums transition-all duration-150 disabled:cursor-not-allowed disabled:opacity-45",
+                active
+                  ? "border-[#1C1917] bg-[#1C1917] text-white shadow-[0_6px_14px_-8px_rgba(28,25,23,0.65)]"
+                  : exceedsFiatCap
+                    ? "border-[#ead8c8]/70 bg-white/45 text-[#a19184] hover:border-[#d9b89c] hover:text-[#6e5c4e]"
+                    : "border-[#e5d2c0] bg-white/80 text-[#3B2E24] hover:border-[#D96325]/60 hover:bg-white hover:text-[#C24D18]"
+              )}
+            >
+              ¥{preset}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="grid gap-3 lg:grid-cols-12">
+        <div className="relative lg:col-span-7">
+          <span
+            data-no-currency-convert="true"
+            className="pointer-events-none absolute left-4 top-1/2 z-20 -translate-y-1/2 font-mono text-base font-bold text-[#9A7A62]"
+          >
+            {amountSymbol}
+          </span>
+          <MarqueePlaceholderInput
+            value={amountText}
+            inputMode="decimal"
+            onChange={(event) => updateAmount(event.target.value)}
+            disabled={!selectedChannel}
+            placeholder={isUsdtCnyRecharge ? "请输入充值金额（CNY）" : selectedChannel ? `请输入充值金额（${selectedChannel.currency}）` : "请先选择支付渠道"}
+            className={cn(
+              "h-12 rounded-2xl border-[#e3d0be] bg-white/90 font-mono text-base font-bold tabular-nums text-[#1C1917] shadow-2xs focus-visible:border-[#1C1917] focus-visible:ring-[#1C1917]/15",
+              !isUsdtCnyRecharge && selectedChannel?.currency === "USDT" ? "pl-20" : "pl-11",
+              (isUsdtCnyRecharge || selectedChannel?.currency === "CNY") && "pr-16"
+            )}
+            overlayClassName={cn(
+              "text-sm font-normal",
+              !isUsdtCnyRecharge && selectedChannel?.currency === "USDT" ? "pl-20" : "pl-11",
+              (isUsdtCnyRecharge || selectedChannel?.currency === "CNY") && "pr-16"
+            )}
+          />
+          {isUsdtCnyRecharge || selectedChannel?.currency === "CNY" ? (
+            <span
+              data-no-currency-convert="true"
+              className="pointer-events-none absolute right-4 top-1/2 z-20 -translate-y-1/2 rounded-md bg-[#F6EFE7] px-2 py-0.5 font-mono text-[11px] font-bold text-[#7A685B]"
+            >
+              CNY
+            </span>
+          ) : null}
+        </div>
+
+        <div className="relative lg:col-span-5">
+          <MarqueePlaceholderInput
+            value={customerNote}
+            maxLength={100}
+            onChange={(event) => { setCustomerNote(event.target.value.slice(0, 100)); clientRequestIdRef.current = null; }}
+            placeholder="充值备注（可选，最多 100 字）"
+            className="h-12 rounded-2xl border-[#e3d0be] bg-white/75 pr-14 text-xs text-[#2B221C] focus-visible:border-[#1C1917] focus-visible:ring-[#1C1917]/15"
+            overlayClassName="pr-14 text-xs"
+          />
+          <span className="pointer-events-none absolute right-3.5 top-1/2 z-20 -translate-y-1/2 font-mono text-[10px] text-[#9A8472]">
+            {customerNote.length}/100
+          </span>
+        </div>
+      </div>
+
+      {(isUsdtCnyRecharge ? minimumComparison !== null : legacyChannelAmount > 0) && !reachesMin ? (
+        <p className="text-xs font-medium text-red-600">
+          {isUsdtCnyRecharge ? `当前渠道最低充值金额需折合不少于 ${selectedChannel?.minimumAmount ?? 1} USDT。` : <>当前方式最低充值金额为 {selectedChannel ? formatPaymentAmount(selectedChannel.minimumAmount, selectedChannel.currency) : "—"}。</>}
+        </p>
+      ) : null}
+      {channelOverLimit ? (
+        <button
+          type="button"
+          className="text-left text-xs leading-5 text-red-600 underline-offset-2 hover:underline"
+          onClick={() => {
+            const isNewRestricted = Boolean(paymentLimitProfile?.newAccountRestricted);
+            setRechargeRiskDialog({
+              kind: isNewRestricted ? "new_account_risk" : "limit_exceeded",
+              title: isNewRestricted
+                ? `新账号风控保护（单笔上限 ¥${effectiveSingleLimitCny}）`
+                : `单笔充值金额超过 ¥${effectiveSingleLimitCny}`,
+              message: `当前账号微信 / 支付宝单笔充值上限为 ¥${effectiveSingleLimitCny}（不含手续费）。请拆笔充值、联系客服解除新账号风控或申请提额，也可切换 USDT 渠道（无上限、免手续费）。`,
+              limitCny: effectiveSingleLimitCny,
+              tierLabel: paymentLimitProfile?.tierLabel ?? null,
+              nextTierHint: paymentLimitProfile?.nextTierHint ?? null,
+              isNewAccountRisk: isNewRestricted,
+            });
+            setAmountLimitDialogOpen(true);
+          }}
+        >
+          <span className="block font-medium">{`当前单笔充值金额上限为 ¥${effectiveSingleLimitCny}（不含手续费）`}</span>
+          <span className="block">请拆笔充值、联系客服提额或切换 USDT 渠道</span>
+        </button>
+      ) : null}
+
+      {isUsdtCnyRecharge && !dailyRate ? (
+        <p role="status" className="text-xs text-[#7A685B]">{rateError ?? "正在准备应付金额…"}</p>
+      ) : null}
+
+      {submitMessage ? (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50/90 px-3.5 py-2.5 text-sm text-emerald-700">
+          {submitMessage}
+        </div>
+      ) : null}
+    </div>
+  );
+
+  const inlineSummaryBarNode = (
+    <div
+      data-testid="recharge-summary"
+      className="flex flex-col gap-4 rounded-2xl border border-[#ead8c8] bg-[#FAF6F0]/90 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] xl:flex-row xl:items-center xl:justify-between"
+    >
+      <div className="grid min-w-0 flex-1 grid-cols-3 divide-x divide-[#e5d2c0]/80 text-xs text-[#7A685B]">
+        <SummaryItem icon={FileText} label={feeLabelText} value={feeDisplay} />
+        <SummaryItem icon={Clock3} label="预计应付" value={payableDisplay} highlight />
+        <SummaryItem icon={WalletCards} label="预计到账金额" value={arrivalDisplay} />
+      </div>
+      <Button
+        className={cn(
+          "h-12 w-full shrink-0 rounded-full px-7 text-sm font-bold transition-all xl:w-auto",
+          canSubmit
+            ? "bg-gradient-to-r from-[#D96325] to-[#BC4715] text-white shadow-[0_14px_26px_-14px_rgba(194,77,24,0.85)] hover:brightness-105"
+            : "bg-[#1C1917]/20 text-[#6E5C4E] shadow-none"
+        )}
+        disabled={!canSubmit}
+        onClick={createRecharge}
+      >
+        {isSubmitting ? "提交中..." : <>创建充值单 <ArrowUpRight className="ml-1.5 h-4 w-4" /></>}
+      </Button>
+    </div>
+  );
+
+  const compactNoticeNode = (
+    <div data-testid="recharge-notice-glass" className={cn(channelGridStyles.noticeGlass, "rounded-2xl p-3.5 sm:p-4")}>
+      <div className="mb-2.5 flex items-center gap-1.5 text-xs font-bold text-[#5C4B3E]">
+        <Info className="h-3.5 w-3.5 text-[#D96325]" />
+        <span>充值须知</span>
+      </div>
+      <div className="grid grid-cols-2 gap-2 text-[11px] leading-[1.5] text-[#7A685B] xl:grid-cols-4">
+        <Notice icon={FileText} title="付款说明">收款页无法显示请关代理重试；二维码超限请重新获取。</Notice>
+        <Notice icon={WalletCards} title="到账与异常">支付成功请等 1 分钟刷新；未到账请带截图联系客服。</Notice>
+        <Notice icon={Coins} title="余额说明">余额仅限本站消费不可提现，充值前请核对登录邮箱。</Notice>
+        <Notice icon={Clock3} title="费用说明">支付宝 3% · 微信 4.5%（开票 8%）；USDT 免手续费。</Notice>
+      </div>
+    </div>
+  );
+
+  const historyCardNode = (
+    <Card data-testid="recharge-history-panel" className={cn(channelGridStyles.historyGlass, "flex min-w-0 flex-1 flex-col overflow-hidden rounded-[26px] md:min-h-0", isMobile && "!h-auto !overflow-hidden rounded-[22px]")}>
+      <CardContent className={cn("flex min-w-0 flex-1 flex-col p-4 sm:p-5 md:min-h-0 md:overflow-hidden", isMobile && "!h-auto !overflow-visible !p-3.5")}>
+        <RechargeRecordTabs value={historyTab} onChange={setHistoryTab} />
+        <div id="recharge-history-content" role="tabpanel" aria-labelledby="recharge-history-tab" hidden={historyTab !== "recharges"} className={cn("min-w-0 flex-1 flex-col md:min-h-0", historyTab === "recharges" ? "flex" : "hidden")}>
+          <RechargeRecords
+            records={recordViewKey === `${recordIdentity.epoch}:${recordPage}` ? records : []}
+            loading={recordIdentity.status === "checking" || (recordIdentity.status === "signed-in" && (recordsLoading || recordViewKey !== `${recordIdentity.epoch}:${recordPage}`))}
+            loadingCount={accountRecordPreload.countHint("recharges", recordPage)}
+            error={recordIdentity.status === "anonymous" ? { message: "请先登录后查看充值记录。", code: "RECHARGE_AUTH_REQUIRED", requestId: "" } : recordViewKey === `${recordIdentity.epoch}:${recordPage}` ? recordsError : null}
+            page={recordPage}
+            count={recordViewKey === `${recordIdentity.epoch}:${recordPage}` ? recordCount : 0}
+            nowTick={historyNowTick}
+            onRetry={() => void loadRecords(recordPage, true)}
+            onPageChange={setRecordPage}
+            onProofSubmitted={() => void loadRecords(recordPage, true)}
+          />
+        </div>
+        <div id="balance-history-content" role="tabpanel" aria-labelledby="balance-history-tab" hidden={historyTab !== "balance"} className={cn("min-w-0 flex-1 flex-col md:min-h-0", historyTab === "balance" ? "flex" : "hidden")}>
+          <BalanceTransactionRecords />
+        </div>
+      </CardContent>
+    </Card>
+  );
+
   return (
     <PublicLayout mobileNavigationUntilLg contentClassName={cn("max-w-none px-4 py-3 md:px-6", isMobile && "!px-2")}>
       <div
         data-testid="recharge-layout"
         className={cn(
-          "mx-auto flex w-full max-w-[1540px] flex-col gap-4 overflow-visible md:min-h-0 md:overflow-hidden",
+          "mx-auto flex w-full max-w-[1540px] flex-col gap-3.5 overflow-visible md:min-h-0 md:overflow-hidden",
           !isMobile && "lg:w-[calc(100%-30px)] lg:max-w-[1510px]",
           publicMainPanelHeightClassName,
-          isMobile && "!h-auto !min-h-0 !overflow-visible !gap-2.5"
+          isMobile && "!h-auto !min-h-0 !overflow-visible !gap-3"
         )}
       >
-            <Card data-testid="recharge-notice-glass" className={cn(channelGridStyles.noticeGlass, "order-2 shrink-0 overflow-hidden rounded-2xl md:order-1")}>
-              <CardContent className="p-3 sm:p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2"><Info className="h-4 w-4 text-primary" /><h2 className="text-base font-semibold leading-6 whitespace-nowrap sm:text-[18px]">充值须知</h2></div>
-                  <button type="button" onClick={openPublicSupport} className="inline-flex min-h-8 items-center gap-1.5 rounded-xl border border-orange-200/70 bg-white/80 px-3 py-1.5 text-xs font-medium text-primary shadow-sm transition-colors hover:border-orange-300 hover:bg-orange-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"><Headphones className="h-3.5 w-3.5" /> 在线客服 <ArrowUpRight className="h-3 w-3" /></button>
+        {/* 顶部通栏：与网站暖瓷玻璃完全统一风格的「账户充值」头卡 */}
+        <div className={cn(channelGridStyles.headerGlass, "shrink-0 rounded-[24px] px-5 py-4 sm:px-7 sm:py-4")}>
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-3.5">
+              <span
+                data-testid="recharge-header-icon"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#E27B3B] to-[#BC4715] text-white shadow-[0_10px_22px_-12px_rgba(217,99,37,0.72)]"
+              >
+                <Wallet className="h-5 w-5" strokeWidth={1.9} />
+              </span>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h1 className="text-lg font-extrabold tracking-[-0.02em] text-[#1C1917] sm:text-[22px]">账户充值</h1>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/90 bg-emerald-50/90 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                    <span>7×24h 自动入账</span>
+                  </span>
+                  <span className="hidden items-center gap-1 rounded-full border border-[#e5d2c0] bg-white/80 px-2.5 py-0.5 text-[11px] font-medium text-[#6E5C4E] sm:inline-flex">
+                    USDT BEP20 / TRC20 免手续费
+                  </span>
                 </div>
-                <div className="mt-3 grid grid-cols-2 gap-2.5 text-xs leading-5 text-slate-500 sm:mt-4 sm:gap-3 xl:grid-cols-4">
-                  <Notice icon={FileText} title="付款说明"><span className="block">收款页无法显示，请关闭代理后重试。</span><span className="block">二维码超限，请关闭支付页重新获取。</span></Notice>
-                  <Notice icon={WalletCards} title="到账与异常"><span className="block">支付成功后，等待1分钟再刷新页面。</span><span className="block">未到账，请发付款截图及用户名给客服。</span></Notice>
-                  <Notice icon={Coins} title="余额说明"><span className="block">余额仅限本站商品消费，不支持提现。</span><span className="block">充值前请核对当前登录邮箱与充值金额。</span></Notice>
-                  <Notice icon={Clock3} title="费用说明"><span className="block">支付宝 3% · 微信 4.5%（开票 8%）</span><span className="block">USDT (BEP20 / TRC20)：免手续费</span></Notice>
+                <p className="mt-0.5 text-xs leading-5 text-[#7A685B]">请选择可用渠道，填写充值金额，付款信息以创建后的充值单为准。</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={openPublicSupport}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[#ead8c8] bg-white/85 px-4 text-xs font-semibold text-[#3D2E24] shadow-2xs transition-all hover:border-[#D96325]/50 hover:bg-white hover:text-[#C24D18] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D96325]/40"
+            >
+              <Headphones className="h-3.5 w-3.5 text-[#D96325]" />
+              <span>在线客服</span>
+              <ArrowUpRight className="h-3 w-3 opacity-70" />
+            </button>
+          </div>
+        </div>
+
+        {/* 主体双栏：左暖瓷充值台（须知置顶 → 支付方式 → 金额与汇总置底） × 右充值与资金记录 */}
+        <div className={cn("grid min-w-0 flex-1 gap-4 md:min-h-0 md:grid-cols-[minmax(0,1fr)_minmax(340px,390px)] lg:grid-cols-[minmax(0,1fr)_minmax(360px,420px)] md:overflow-hidden", isMobile && "!grid-cols-1 !h-auto !overflow-visible !gap-3")}>
+          <div data-testid="recharge-form-panel" className={cn("min-w-0 md:min-h-0 md:overflow-hidden", isMobile && "!h-auto")}>
+            <Card className={cn(channelGridStyles.formGlass, "flex h-full min-w-0 flex-col overflow-hidden rounded-[26px] md:overflow-y-auto", isMobile && "!h-auto !overflow-hidden rounded-[22px]")}>
+              <CardContent className={cn(channelGridStyles.container, "flex min-w-0 flex-1 flex-col gap-5 p-5 sm:p-6", isMobile && "!gap-4 !p-3.5")}>
+                {returnBannerNode}
+                {/* 1. 充值须知置顶 */}
+                {compactNoticeNode}
+                {/* 2. 支付方式紧随充值须知下方 */}
+                {channelPickerNode}
+                {/* 3. 充值金额 + 快捷面额 + 备注 + 结算汇总置底 */}
+                <div className={cn("mt-auto flex flex-col gap-4 pt-2", isMobile && "!mt-0 !pt-0")}>
+                  {amountAndNoteNode}
+                  {inlineSummaryBarNode}
                 </div>
               </CardContent>
             </Card>
-        <div className={cn("order-1 grid min-w-0 flex-1 gap-4 md:order-2 md:min-h-0 md:grid-cols-[minmax(0,1fr)_minmax(0,calc((100%_-_1rem)/3.1_-_38px))] md:overflow-hidden", isMobile && "!grid-cols-1 !h-auto !overflow-visible !gap-2.5")}>
-          <div data-testid="recharge-form-panel" className={cn("min-w-0 md:min-h-0 md:overflow-hidden", isMobile && "!h-auto")}>
-            <Card className={cn(channelGridStyles.formGlass, "flex h-full min-w-0 flex-col overflow-hidden rounded-2xl md:overflow-y-auto", isMobile && "!h-auto !overflow-hidden")}>
-              <div className={cn(channelGridStyles.hero, "relative flex min-h-[88px] shrink-0 items-center gap-3.5 px-4 py-4 sm:min-h-[112px] sm:gap-4 sm:px-6 sm:py-6", isMobile && "!min-h-0 !px-3 !py-3")}>
-                <span data-testid="recharge-header-icon" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-orange-600 ring-1 ring-inset ring-orange-100 sm:h-12 sm:w-12"><Wallet className="h-5 w-5 sm:h-6 sm:w-6" strokeWidth={1.7} /></span>
-                <div className={cn("relative z-10 min-w-0", !isMobile && "sm:pr-32")}><h1 className="text-lg font-bold tracking-tight sm:text-2xl">账户充值</h1><p className="mt-1 text-xs leading-5 text-slate-500">请选择可用渠道，填写充值金额，付款信息以创建后的充值单为准。</p></div>
-                {!isMobile ? <RechargeWalletIllustration /> : null}
-              </div>
-              <CardContent className={cn(channelGridStyles.container, "flex min-w-0 flex-1 flex-col p-4 sm:p-6", isMobile && "!p-3")}>
-
-              {returnTo ? (
-                <div
-                  data-testid="recharge-return-banner"
-                  className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-orange-200/90 bg-gradient-to-r from-orange-50 to-amber-50/70 px-3.5 py-2.5 text-xs text-orange-950"
-                >
-                  <span className="leading-5">
-                    已为您带入待支付订单信息，充值到账后可一键返回继续支付原订单。
-                  </span>
-                  <Button asChild size="sm" className="h-8 shrink-0 rounded-lg px-3 text-xs font-semibold">
-                    <Link href={returnTo}>返回继续支付原订单</Link>
-                  </Button>
-                </div>
-              ) : null}
-
-              <h3 className="text-sm font-semibold">选择支付方式</h3>
-
-              <div className={channelGridStyles.grid}>
-                {channelsLoading ? (
-                  Array.from({ length: 4 }).map((_, index) => (
-                    <div
-                      key={index}
-                      className="catalog-placeholder flex h-[84px] items-center gap-3 rounded-xl border px-3.5"
-                      style={{ animationDelay: `${index * 110}ms` }}
-                    >
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-50/90">
-                        <span className="h-2 w-2 rounded-full bg-[#ea580c]/35" />
-                      </div>
-                      <div className="flex-1 space-y-2">
-                        <div className="h-3.5 w-2/3 rounded-md bg-gradient-to-r from-[#f3e5d7] to-[#faf2ea]" />
-                        <div className="h-2.5 w-1/2 rounded-md bg-[#f7eee4]" />
-                      </div>
-                    </div>
-                  ))
-                ) : null}
-                {!channelsLoading && channelsError ? (
-                  <div className="col-span-full rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
-                    {channelsError}
-                  </div>
-                ) : null}
-                {!channelsLoading && CHANNEL_PRESENTATION.map((item) => {
-                  const channel = paymentChannels.find((candidate) => candidate.code === item.code);
-                  const selected = Boolean(channel && selectedChannel?.code === channel.code);
-                  const disabled = !channel || !channel.enabled || channel.status !== "active";
-                  const isUsdtPresentation = item.code === "usdt_bep20" || item.code === "usdt_trc20";
-                  const knownExternalFee = channel?.currency === "CNY" && ["snpay", "liuhaoyi"].includes(channel.provider) && Boolean(channel.providerExternalFeeDisclosure);
-                  const actualFeeDescription = channel && ((isUsdtPresentation && channel.feeRate !== 0) || (!isUsdtPresentation && !knownExternalFee && channel.feeRate !== 0.03))
-                    ? `手续费 ${Number((channel.feeRate * 100).toFixed(2))}%` : item.description;
-
-                  return (
-                    <div key={item.code} data-payment-tilt-frame className={cn("min-w-0", isMobile ? "h-[64px]" : "h-[84px]")}>
-                    <button
-                      {...channelTilt}
-                      data-payment-channel={item.code}
-                      aria-pressed={selected}
-                      type="button"
-                      disabled={disabled}
-                      onClick={() => { if (channel) selectChannel(channel.code); }}
-                      className={cn(
-                        channelGridStyles.channelCard,
-                        "relative flex w-full min-w-0 items-center rounded-xl border border-slate-200/80 bg-white text-left hover:border-primary/35 disabled:cursor-not-allowed disabled:bg-slate-50/70 disabled:opacity-60",
-                        isMobile ? "h-[64px] pl-2 pr-5" : "h-[84px] pl-[13px] pr-2.5",
-                        selected &&
-                          "border-primary bg-orange-50 ring-1 ring-primary/15"
-                      )}
-                    >
-                      <span className={cn("absolute right-2 top-2 flex h-3.5 w-3.5 items-center justify-center rounded-full border", selected ? "border-orange-500 bg-orange-500 text-white" : "border-slate-300")}>{selected ? <Check className="h-2.5 w-2.5" /> : null}</span>
-                      <div className={cn("flex w-full min-w-0 items-center", isMobile ? "gap-1.5" : "gap-2")}>
-                        <span data-channel-icon className={cn("flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white shadow-sm", isMobile ? "h-8 w-8 rounded-lg" : "h-[46px] w-[46px]")}>
-                            <img
-                              src={channel?.iconSrc ?? item.icon}
-                              alt=""
-                              className="h-full w-full rounded-lg object-cover"
-                            />
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className={cn("block truncate font-semibold", isMobile ? "text-[12px] leading-4" : "whitespace-nowrap text-[14px] leading-5 sm:text-[16px] sm:leading-[22px]")}>
-                            {item.name}
-                          </span>
-                          <span className={cn("block truncate text-muted-foreground", isMobile ? "mt-0.5 text-[10px] leading-3.5" : "mt-1 whitespace-nowrap text-[12px] leading-[18px]")}>
-                            {item.description}{disabled ? " · 未开放" : ""}
-                          </span>
-                        </span>
-                      </div>
-                    </button>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className={cn("order-3 mt-8 flex flex-col border-t border-border/70 pt-6 md:mt-auto md:pt-8", isMobile && "!mt-5 !pt-4")}>
-                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-                  <label className="block text-sm font-medium">
-                    <span className="text-red-500">*</span>充值金额
-                  </label>
-                  {isFiatOnlineChannel && paymentLimitProfile ? (
-                    <span className="text-[11px] text-slate-500">
-                      {paymentLimitProfile.blockFiatRecharge
-                        ? "当前账号暂不支持法币在线充值"
-                        : `${paymentLimitProfile.tierLabel} · 单笔上限 ¥${effectiveSingleLimitCny}`}
-                    </span>
-                  ) : null}
-                </div>
-                <div className="relative">
-                  <span
-                    data-no-currency-convert="true"
-                    className="pointer-events-none absolute left-4 top-1/2 z-20 -translate-y-1/2 text-sm font-semibold text-muted-foreground"
-                  >
-                    {amountSymbol}
-                  </span>
-                  <MarqueePlaceholderInput
-                    value={amountText}
-                    inputMode="decimal"
-                    onChange={(event) => updateAmount(event.target.value)}
-                    disabled={!selectedChannel}
-                    placeholder={isUsdtCnyRecharge ? "请输入充值金额（CNY）" : selectedChannel ? `请输入充值金额（${selectedChannel.currency}）` : "请先选择支付渠道"}
-                    className={cn("h-11", !isUsdtCnyRecharge && selectedChannel?.currency === "USDT" ? "pl-20" : "pl-16", (isUsdtCnyRecharge || selectedChannel?.currency === "CNY") && "pr-16")}
-                    overlayClassName={cn(!isUsdtCnyRecharge && selectedChannel?.currency === "USDT" ? "pl-20" : "pl-16", (isUsdtCnyRecharge || selectedChannel?.currency === "CNY") && "pr-16")}
-                  />
-                  {isUsdtCnyRecharge || selectedChannel?.currency === "CNY" ? (
-                    <span
-                      data-no-currency-convert="true"
-                      className="pointer-events-none absolute right-4 top-1/2 z-20 -translate-y-1/2 text-xs font-medium text-muted-foreground"
-                    >
-                      CNY
-                    </span>
-                  ) : null}
-                </div>
-                {(isUsdtCnyRecharge ? minimumComparison !== null : legacyChannelAmount > 0) && !reachesMin ? (
-                  <p className="mt-2 text-xs text-red-500">
-                    {isUsdtCnyRecharge ? `当前渠道最低充值金额需折合不少于 ${selectedChannel?.minimumAmount ?? 1} USDT。` : <>当前方式最低充值金额为 {selectedChannel ? formatPaymentAmount(selectedChannel.minimumAmount, selectedChannel.currency) : "—"}。</>}
-                  </p>
-                ) : null}
-                {channelOverLimit ? (
-                  <button
-                    type="button"
-                    className="mt-2 text-left text-xs leading-5 text-red-600 underline-offset-2 hover:underline"
-                    onClick={() => {
-                      const isNewRestricted = Boolean(paymentLimitProfile?.newAccountRestricted);
-                      setRechargeRiskDialog({
-                        kind: isNewRestricted ? "new_account_risk" : "limit_exceeded",
-                        title: isNewRestricted
-                          ? `新账号风控保护（单笔上限 ¥${effectiveSingleLimitCny}）`
-                          : `单笔充值金额超过 ¥${effectiveSingleLimitCny}`,
-                        message: `当前账号微信 / 支付宝单笔充值上限为 ¥${effectiveSingleLimitCny}（不含手续费）。请拆笔充值、联系客服解除新账号风控或申请提额，也可切换 USDT 渠道（无上限、免手续费）。`,
-                        limitCny: effectiveSingleLimitCny,
-                        tierLabel: paymentLimitProfile?.tierLabel ?? null,
-                        nextTierHint: paymentLimitProfile?.nextTierHint ?? null,
-                        isNewAccountRisk: isNewRestricted,
-                      });
-                      setAmountLimitDialogOpen(true);
-                    }}
-                  >
-                    <span className="block">{`当前单笔充值金额上限为 ¥${effectiveSingleLimitCny}（不含手续费）`}</span>
-                    <span className="block">请拆笔充值、联系客服提额或切换 USDT 渠道</span>
-                  </button>
-                ) : null}
-
-                {isUsdtCnyRecharge && !dailyRate ? <p role="status" className="mt-3 text-xs text-slate-500">{rateError ?? "正在准备应付金额…"}</p> : null}
-
-                {submitMessage ? (
-                  <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
-                    {submitMessage}
-                  </div>
-                ) : null}
-
-                <label className="mt-3 block text-sm font-medium">充值备注（可选）</label>
-                <div className="relative mt-1.5"><MarqueePlaceholderInput value={customerNote} maxLength={100} onChange={(event) => { setCustomerNote(event.target.value.slice(0, 100)); clientRequestIdRef.current = null; }} placeholder="填写必要的付款说明，最多 100 字" className="h-11 pr-16" overlayClassName="pr-16" /><span className="pointer-events-none absolute right-3 top-1/2 z-20 -translate-y-1/2 text-xs text-slate-400">{customerNote.length}/100</span></div>
-
-                <div data-testid="recharge-summary" className="mt-4 flex flex-col gap-5 rounded-2xl bg-gradient-to-r from-orange-50/80 to-orange-50/40 p-4 xl:flex-row xl:items-center xl:justify-between">
-                  <div className="grid min-w-0 flex-1 grid-cols-3 divide-x divide-orange-200/60 text-xs text-slate-500">
-                    <SummaryItem
-                      icon={FileText}
-                      label={
-                        isInvoiceChannel
-                          ? "手续费（约 8%）"
-                          : externalBuyerFee
-                            ? `手续费（约 ${totalFeePercent}%）`
-                            : "手续费"
-                      }
-                      value={feeDisplay}
-                    />
-                    <SummaryItem icon={Clock3} label="预计应付" value={payableDisplay} />
-                    <SummaryItem icon={WalletCards} label="预计到账金额" value={arrivalDisplay} />
-                  </div>
-                  <Button
-                    className="h-12 w-full shrink-0 rounded-xl bg-gradient-to-r from-orange-400 to-orange-600 px-6 text-sm shadow-md shadow-orange-200/60 xl:w-auto"
-                    disabled={!canSubmit}
-                    onClick={createRecharge}
-                  >
-                    {isSubmitting ? "提交中..." : <>创建充值单 <ArrowUpRight className="ml-2 h-4 w-4" /></>}
-                  </Button>
-                </div>
-              </div>
-            </CardContent>
-            </Card>
           </div>
 
-          <Card data-testid="recharge-history-panel" className={cn("flex min-w-0 flex-col overflow-hidden rounded-[20px] border-[#eaded2] bg-[#fffdfb] shadow-[0_6px_24px_-20px_rgba(91,62,38,0.35)] md:min-h-0", isMobile && "!h-auto !overflow-hidden")}>
-          <CardContent className={cn("flex min-w-0 flex-1 flex-col p-3.5 md:min-h-0 md:overflow-hidden", isMobile && "!h-auto !overflow-visible")}>
-            <RechargeRecordTabs value={historyTab} onChange={setHistoryTab} />
-            <div id="recharge-history-content" role="tabpanel" aria-labelledby="recharge-history-tab" hidden={historyTab !== "recharges"} className={cn("min-w-0 flex-1 flex-col md:min-h-0", historyTab === "recharges" ? "flex" : "hidden")}>
-            <RechargeRecords
-              records={recordViewKey === `${recordIdentity.epoch}:${recordPage}` ? records : []}
-              loading={recordIdentity.status === "checking" || (recordIdentity.status === "signed-in" && (recordsLoading || recordViewKey !== `${recordIdentity.epoch}:${recordPage}`))}
-              loadingCount={accountRecordPreload.countHint("recharges", recordPage)}
-              error={recordIdentity.status === "anonymous" ? { message: "请先登录后查看充值记录。", code: "RECHARGE_AUTH_REQUIRED", requestId: "" } : recordViewKey === `${recordIdentity.epoch}:${recordPage}` ? recordsError : null}
-              page={recordPage}
-              count={recordViewKey === `${recordIdentity.epoch}:${recordPage}` ? recordCount : 0}
-              nowTick={historyNowTick}
-              onRetry={() => void loadRecords(recordPage, true)}
-              onPageChange={setRecordPage}
-              onProofSubmitted={() => void loadRecords(recordPage, true)}
-            />
-            </div>
-            <div id="balance-history-content" role="tabpanel" aria-labelledby="balance-history-tab" hidden={historyTab !== "balance"} className={cn("min-w-0 flex-1 flex-col md:min-h-0", historyTab === "balance" ? "flex" : "hidden")}><BalanceTransactionRecords /></div>
-          </CardContent>
-          </Card>
+          {historyCardNode}
         </div>
       </div>
       <Dialog open={amountLimitDialogOpen} onOpenChange={setAmountLimitDialogOpen}>
@@ -850,11 +1077,57 @@ export default function AccountRechargeContent() {
 }
 
 function Notice({ icon: Icon, title, children, className }: { icon: LucideIcon; title: string; children: ReactNode; className?: string }) {
-  return <div data-testid="recharge-notice-item" className={cn(channelGridStyles.noticeItem, "min-w-0 p-2.5 sm:p-3", className)}><div className="mb-1.5 flex items-center gap-2 sm:mb-2 sm:gap-2.5"><span className={cn(channelGridStyles.noticeIcon, "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-orange-500 sm:h-8 sm:w-8 sm:rounded-xl")}><Icon className="h-4 w-4 sm:h-[18px] sm:w-[18px]" /></span><h3 className="text-xs font-semibold text-slate-800 sm:text-sm">{title}</h3></div><div className="text-[11px] leading-4 sm:text-xs sm:leading-5">{children}</div></div>;
+  return (
+    <div data-testid="recharge-notice-item" className={cn(channelGridStyles.noticeItem, "min-w-0 p-2.5", className)}>
+      <div className="mb-1 flex items-center gap-1.5">
+        <span className={cn(channelGridStyles.noticeIcon, "flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[#C85A26]")}>
+          <Icon className="h-3 w-3" />
+        </span>
+        <h3 className="text-[11px] font-bold text-[#2D241E]">{title}</h3>
+      </div>
+      <div className="text-[11px] leading-[1.45] text-[#7A685B]">{children}</div>
+    </div>
+  );
 }
 
-function SummaryItem({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: string }) {
-  return <div className="flex min-w-0 flex-col gap-2 px-2 first:pl-0 sm:flex-row sm:items-center sm:gap-3"><Icon className="hidden h-6 w-6 shrink-0 text-orange-500 lg:block" /><div className="min-w-0"><div className="text-[11px] leading-4">{label}</div><div data-summary-value className="mt-1 break-words text-sm font-semibold text-slate-900 sm:text-base">{value}</div></div></div>;
+function SummaryItem({ icon: Icon, label, value, highlight = false }: { icon: LucideIcon; label: string; value: string; highlight?: boolean }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1 px-3 first:pl-0">
+      <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#7A685B]">
+        <Icon className="hidden h-3.5 w-3.5 shrink-0 text-[#C85A26] sm:block" />
+        <span className="truncate">{label}</span>
+      </div>
+      <div
+        data-summary-value
+        className={cn(
+          "break-words font-mono text-sm font-bold tabular-nums sm:text-base",
+          highlight ? "text-[#C24D18]" : "text-[#1C1917]"
+        )}
+      >
+        {value}
+      </div>
+    </div>
+  );
+}
+
+function rechargeStatusBadgeClass(status: string): string {
+  switch (status) {
+    case "completed":
+    case "credited":
+    case "paid":
+      return "border-emerald-200/90 bg-emerald-50 text-emerald-700";
+    case "pending":
+    case "waiting_payment":
+      return "border-amber-200/90 bg-amber-50 text-amber-800";
+    case "submitted":
+    case "manual_review":
+      return "border-sky-200/90 bg-sky-50 text-sky-700";
+    case "failed":
+    case "rejected":
+      return "border-rose-200/90 bg-rose-50 text-rose-700";
+    default:
+      return "border-[#e5d8cb] bg-[#f6f0e9] text-[#8A7768]";
+  }
 }
 
 function createClientRequestId() {
@@ -898,32 +1171,71 @@ function RechargeRecords({ records, loading, loadingCount, error, page, count, n
             ? canContinueLiuhaoyiRechargePayment(record as unknown as Record<string, unknown>, now)
             : Boolean(record.expectedUsdtAmount && ["pending", "waiting_payment"].includes(String(record.status)) && !expired);
           const status = expired ? "expired" : record.status;
-          return <div key={record.rechargeNo} className="min-w-0 rounded-2xl border border-[#eee4d9] bg-white p-4 text-sm shadow-[0_2px_10px_-8px_rgba(91,62,38,0.25)]">
-            <div className="mb-3 flex items-center justify-between gap-3">
-              <button type="button" className="min-w-0 truncate rounded-md font-semibold text-slate-800 underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-primary" title={`完整订单编号：${record.rechargeNo}`} aria-label={`订单编号 ${rechargeDisplayNumber(record.rechargeNo)}，复制完整编号`} onClick={() => void copyRechargeNo(record.rechargeNo)}>订单编号 {rechargeDisplayNumber(record.rechargeNo)}</button>
-              <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-1 text-xs text-primary">订单状态 · {rechargeStatusLabel(status)}</span>
-            </div>
-            <dl className="grid gap-2 text-muted-foreground">
-              <RecordLine label="支付渠道" value={record.channelName} />
-              <RecordLine label="充值金额" value={record.requestedCnyAmount ? `¥${record.requestedCnyAmount}` : formatPaymentAmount(record.requestedAmount, record.currency)} />
-              <RecordLine label="实际到账" value={rechargeCreditedCny(record)} />
-              <RecordLine label="创建时间" value={formatDateTime(record.createdAt)} />
-              <RecordLine label="到账时间" value={record.completedAt ? formatDateTime(record.completedAt) : "—"} />
-              {record.reviewReason && ["failed", "rejected", "cancelled"].includes(String(record.status)) ? <RecordLine label="处理说明" value={record.reviewReason} /> : null}
-            </dl>
-            {canContinue ? <Button asChild size="sm" className="mt-3"><Link href={`/payment?recharge=${encodeURIComponent(record.rechargeNo)}`}>继续支付</Link></Button> : null}
+          return (
+            <div
+              key={record.rechargeNo}
+              className="min-w-0 rounded-2xl border border-transparent bg-white/86 p-3.5 text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_6px_18px_-14px_rgba(91,62,38,0.22)] transition-colors hover:border-[#dfbe9e] hover:bg-white"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  className="group inline-flex min-w-0 items-center gap-1.5 rounded-md font-mono text-[12px] font-bold text-[#1C1917] transition-colors hover:text-[#C24D18] focus-visible:ring-2 focus-visible:ring-[#D96325]"
+                  title={`完整订单编号：${record.rechargeNo}`}
+                  aria-label={`订单编号 ${rechargeDisplayNumber(record.rechargeNo)}，复制完整编号`}
+                  onClick={() => void copyRechargeNo(record.rechargeNo)}
+                >
+                  <span className="truncate">#{rechargeDisplayNumber(record.rechargeNo)}</span>
+                  <Copy className="h-3 w-3 shrink-0 opacity-45 transition-opacity group-hover:opacity-100" />
+                </button>
+                <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold", rechargeStatusBadgeClass(String(status)))}>
+                  {rechargeStatusLabel(status)}
+                </span>
+              </div>
 
-            {!expired && ["waiting_payment", "submitted", "rejected"].includes(String(record.status)) ? (!record.expectedUsdtAmount ? <RechargeProofForm record={record} onSubmitted={onProofSubmitted} /> : null) : null}
-          </div>;
+              <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-[#f0e4d8] bg-[#FAF6F0]/85 px-3 py-2">
+                <div className="min-w-0">
+                  <div className="truncate text-[11px] font-semibold text-[#5C4B3E]">{record.channelName}</div>
+                  <div className="mt-0.5 font-mono text-[10.5px] text-[#8E7866]">{formatDateTime(record.createdAt)}</div>
+                </div>
+                <div className="shrink-0 text-right">
+                  <div className="font-mono text-sm font-extrabold tabular-nums text-[#1C1917]">
+                    {record.requestedCnyAmount ? `¥${record.requestedCnyAmount}` : formatPaymentAmount(record.requestedAmount, record.currency)}
+                  </div>
+                  <div className="mt-0.5 font-mono text-[10.5px] text-[#8E7866]">
+                    到账 {rechargeCreditedCny(record)}
+                  </div>
+                </div>
+              </div>
+
+              {record.completedAt || (record.reviewReason && ["failed", "rejected", "cancelled"].includes(String(record.status))) ? (
+                <dl className="mt-2 grid gap-1 px-0.5 text-[11px] text-[#7A685B]">
+                  {record.completedAt ? <RecordLine label="到账时间" value={formatDateTime(record.completedAt)} /> : null}
+                  {record.reviewReason && ["failed", "rejected", "cancelled"].includes(String(record.status)) ? (
+                    <RecordLine label="处理说明" value={record.reviewReason} />
+                  ) : null}
+                </dl>
+              ) : null}
+
+              {canContinue ? (
+                <Button asChild size="sm" className="mt-2.5 h-8 w-full rounded-full bg-[#1C1917] text-xs font-semibold text-white hover:bg-[#C24D18]">
+                  <Link href={`/payment?recharge=${encodeURIComponent(record.rechargeNo)}`}>继续支付</Link>
+                </Button>
+              ) : null}
+
+              {!expired && ["waiting_payment", "submitted", "rejected"].includes(String(record.status)) ? (
+                !record.expectedUsdtAmount ? <RechargeProofForm record={record} onSubmitted={onProofSubmitted} /> : null
+              ) : null}
+            </div>
+          );
         })}
       </div>
       {count > 10 ? (
-        <div className="mt-3 flex shrink-0 flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-          <span>共 {count} 条</span>
-          <div className="flex items-center gap-2">
-            <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>上一页</Button>
-            <span>{page} / {totalPages}</span>
-            <Button size="sm" variant="outline" disabled={page >= totalPages} onClick={() => onPageChange(page + 1)}>下一页</Button>
+        <div className="mt-3 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[#ead8c8]/70 pt-3 text-xs text-[#7A685B]">
+          <span className="font-medium">共 {count} 条</span>
+          <div className="flex items-center gap-1.5">
+            <Button size="sm" variant="outline" className="h-7 rounded-full border-[#e3d0be] bg-white/80 px-3 text-[11px] font-semibold text-[#3D2E24] hover:bg-white" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>上一页</Button>
+            <span className="px-1.5 font-mono text-[11px] font-bold tabular-nums text-[#5C4B3E]">{page} / {totalPages}</span>
+            <Button size="sm" variant="outline" className="h-7 rounded-full border-[#e3d0be] bg-white/80 px-3 text-[11px] font-semibold text-[#3D2E24] hover:bg-white" disabled={page >= totalPages} onClick={() => onPageChange(page + 1)}>下一页</Button>
           </div>
         </div>
       ) : null}

@@ -143,6 +143,7 @@ export const CORE_UI_EN_MAP: Record<string, string> = {
   "美国话费": "US Airtime",
   "商品": "Products",
   "全部商品 · 资源中心 | Jianlian Shop": "All Products | Jianlian Shop",
+  "全部商品 · 商城 | Jianlian Shop": "All Products | Jianlian Shop",
   "商品读取失败，请稍后重试。": "Failed to load products. Please try again.",
   "搜索全站商品、国家、平台或规格（支持多词空格）...": "Search products, countries, platforms or specs...",
   "清空搜索关键词": "Clear search",

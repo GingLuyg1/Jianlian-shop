@@ -732,13 +732,13 @@ export default function AccountApiPage() {
 
             <div className="space-y-1.5">
               <Label htmlFor="contactInfo" className="text-xs font-semibold text-slate-700">
-                紧急技术对接联系方式（QQ / Telegram / 电话）
+                添加客服对接开放（添加Telegram）
               </Label>
               <Input
                 id="contactInfo"
                 value={contactInfo}
                 onChange={(e) => setContactInfo(e.target.value)}
-                placeholder="例如：TG: @jianlian_dev / 手机号"
+                placeholder="例如：TG: @jianlian_dev / Whats App"
                 className="h-11 rounded-xl bg-white text-sm"
               />
             </div>

@@ -67,19 +67,28 @@ export default function SidebarSlidingList({ activeKey, layoutKey, children }: {
         (href?.startsWith("/account/") && !href.startsWith("/account/orders") ? links.find((link) => link.dataset.sidebarLink === "/account") : undefined);
       if (active) place(active); else indicator.dataset.visible = "false";
     };
+    let pendingRaf = 0;
+    const scheduleUpdate = () => {
+      if (pendingRaf) return;
+      pendingRaf = window.requestAnimationFrame(() => {
+        pendingRaf = 0;
+        update();
+      });
+    };
     update();
-    const unsubscribePending = subscribeCatalogRoutePending(update);
-    const observer = new ResizeObserver(update);
+    const unsubscribePending = subscribeCatalogRoutePending(scheduleUpdate);
+    const observer = new ResizeObserver(scheduleUpdate);
     observer.observe(list);
     list.querySelectorAll("nav, ul").forEach((node) => observer.observe(node));
-    list.addEventListener("scroll", update, true);
-    const contentObserver = new MutationObserver(update);
+    list.addEventListener("scroll", scheduleUpdate, { passive: true, capture: true });
+    const contentObserver = new MutationObserver(scheduleUpdate);
     contentObserver.observe(document.querySelector("main") ?? document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-catalog-secondary-ready", "data-catalog-secondary-route", "aria-busy"] });
     return () => {
+      if (pendingRaf) window.cancelAnimationFrame(pendingRaf);
       unsubscribePending();
       observer.disconnect();
       contentObserver.disconnect();
-      list.removeEventListener("scroll", update, true);
+      list.removeEventListener("scroll", scheduleUpdate, true);
       if (indicator.dataset.visible === "true" && list.getBoundingClientRect().width > 0) {
         const matrix = new DOMMatrixReadOnly(getComputedStyle(indicator).transform);
         lastSnapshot = { href: indicator.dataset.currentHref ?? activeKey, position: { top: matrix.m42, left: matrix.m41, width: indicator.getBoundingClientRect().width, height: indicator.getBoundingClientRect().height } };

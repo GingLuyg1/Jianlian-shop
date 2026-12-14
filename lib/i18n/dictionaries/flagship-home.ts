@@ -234,6 +234,7 @@ export const FLAGSHIP_HOME_EN_MAP: Record<string, string> = {
   "有货即拍自动发货": "Instant Auto-Deliver",
   "一站管理": "One-Stop Hub",
   "统一订单中心查询": "Unified Order Center",
+  "统一商城订单查询": "Unified Store Orders",
   "美区 Apple ID · ¥7.80": "US Apple ID · ¥7.80",
   "日区 / 港区 Apple ID · ¥7.80": "JP / HK Apple ID · ¥7.80",
   "Gmail 多年权重老号现货": "Aged High-Trust Gmail In Stock",
@@ -646,7 +647,13 @@ export const FLAGSHIP_HOME_EN_MAP: Record<string, string> = {
 
   // lib/home-showcase-projects.ts & Partner Promo Slots (Weave Tok & Naifu Cloud)
   "关联生态项目": "Partner Ecosystem",
-  "官方姊妹矩阵 · Weave Tok × 奶芙云": "Sister Ecosystem · Weave Tok × Naifu Cloud",
+  "Jianlian × Weave Tok × 奶芙云": "Jianlian × Weave Tok × Naifu Cloud",
+  "数字商品直发": "Direct Digital Goods",
+  "官方数字商品直发": "Direct Digital Goods",
+  "国际 SIM · 独立账号 · AI 会员 · 官方礼品卡": "Global SIM · Digital IDs · AI Plans · Official Gift Cards",
+  "下一章 · 验证码与开放接口": "Next · Verification & Open API",
+  "180+ 国家实时通道 · 高并发取号 · 毫秒级回调": "180+ Countries · High-Concurrency OTP · Real-Time Webhooks",
+  "毫秒级实时回调": "Real-Time Webhooks",
   "Weave Tok × 奶芙云": "Weave Tok × Naifu Cloud",
   "现已开放": "Live Now",
   "API Token 中转站": "API Token Relay",
@@ -932,4 +939,7 @@ export const FLAGSHIP_HOME_EN_MAP: Record<string, string> = {
   "目录": "Menu",
   "收起左侧导航栏": "Hide Navigation",
   "展开全部商品分类": "Browse All Categories",
+  "云端接码与开放 API": "Cloud OTP & Open API",
+  "关联生态": "Partners",
+  "返佣与接口": "Affiliates & API",
 };

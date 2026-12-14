@@ -207,11 +207,13 @@
   transition: transform 90ms linear;
 }
 
+/* 第一页滚轮联动纵深缩放：最顶部 scale=1 最大，往下滚动平滑缩小、往上滚动反向放大回满 */
 .scrollHeroDrift {
   --hero-exit: 0;
+  transform-origin: center 44%;
   will-change: transform, opacity;
-  transform: translate3d(0, calc(var(--hero-exit) * -12px), 0) scale(calc(1 - var(--hero-exit) * 0.015));
-  opacity: calc(1 - var(--hero-exit) * 0.24);
+  transform: translate3d(0, calc(var(--hero-exit) * -28px), 0) scale(calc(1 - var(--hero-exit) * 0.18));
+  opacity: calc(1 - var(--hero-exit) * 0.34);
 }
 
 .scrollDepthHeroCard {
@@ -970,8 +972,8 @@
   overflow: hidden;
   padding-block: 18px;
   margin-block: -12px;
-  mask-image: linear-gradient(90deg, transparent 0%, #000 10%, #000 90%, transparent 100%);
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 10%, #000 90%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 8%, #000 92%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 8%, #000 92%, transparent 100%);
 }
 
 .closingRowLTR,
@@ -1145,15 +1147,15 @@
     0 20px 44px -28px rgba(128, 76, 36, 0.2);
 }
 
-/* 图 1 放大版立体悬浮品牌瓷卡（细腻贴面双层软影，杜绝底边裁切硬线） */
+/* 精巧立体悬浮品牌瓷卡（静止无生硬外框，悬停浮现暖焦糖边框） */
 .closingBrandTileLarge {
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.98) 0%, rgba(253, 248, 242, 0.94) 100%);
-  border: 1px solid rgba(138, 94, 58, 0.12);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.96) 0%, rgba(253, 248, 242, 0.9) 100%);
+  border: 1px solid transparent;
   box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 1),
-    0 2px 6px -2px rgba(72, 44, 20, 0.06),
-    0 10px 20px -14px rgba(72, 44, 20, 0.22);
-  transition: transform 300ms cubic-bezier(0.16, 1, 0.3, 1), border-color 220ms ease, box-shadow 260ms ease;
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    0 2px 6px -2px rgba(72, 44, 20, 0.05),
+    0 8px 18px -14px rgba(72, 44, 20, 0.18);
+  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms ease, box-shadow 220ms ease;
 }
 
 .closingBrandTileLarge:hover {
@@ -1412,4 +1414,35 @@
   font-size: clamp(2rem, 3.1vw, 2.85rem);
   line-height: 1.12;
   letter-spacing: -0.032em;
+}
+
+/* 低配设备自动降级（data-perf-tier="lite"）：停掉后台装饰跑马灯/扫光/连续视差与多余 will-change，保 60fps 滚动不掉帧 */
+:global(html[data-perf-tier="lite"]) .marqueeTrackLeft,
+:global(html[data-perf-tier="lite"]) .marqueeTrackRight,
+:global(html[data-perf-tier="lite"]) .ctaAmbientSheen,
+:global(html[data-perf-tier="lite"]) .scrollDropLine::after,
+:global(html[data-perf-tier="lite"]) .closingRowLTR,
+:global(html[data-perf-tier="lite"]) .closingRowRTL,
+:global(html[data-perf-tier="lite"]) .closingRowLTRSlow,
+:global(html[data-perf-tier="lite"]) .stageReelRowRTL,
+:global(html[data-perf-tier="lite"]) .stageReelRowLTR {
+  animation: none !important;
+  will-change: auto !important;
+}
+
+:global(html[data-perf-tier="lite"]) .parallaxImageWrap,
+:global(html[data-perf-tier="lite"]) .parallaxFloatSlow,
+:global(html[data-perf-tier="lite"]) .scrollDepthHeroCard,
+:global(html[data-perf-tier="lite"]) .scrollOffsetLayer {
+  transform: none !important;
+  will-change: auto !important;
+}
+
+:global(html[data-perf-tier="lite"]) .scrollHeroDrift {
+  will-change: auto !important;
+}
+
+:global(html[data-perf-tier="lite"]) .coverflowCard {
+  will-change: auto;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
 }

@@ -234,6 +234,7 @@ export default function StorefrontCeramicReliefBg() {
   const homeSectionIndexRef = useRef(0);
   const lastRouteAssignmentRef = useRef<number[] | undefined>(undefined);
 
+  const backdropRef = useRef<HTMLDivElement | null>(null);
   const nodeRefs = useRef<Array<HTMLDivElement | null>>([null, null, null, null, null]);
   const skylightRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<HTMLDivElement | null>(null);
@@ -297,7 +298,28 @@ export default function StorefrontCeramicReliefBg() {
     let targetProgress = readProgress();
     let currentProgress = targetProgress;
     let rafId = 0;
+    let idleTimerId = 0;
     let lastTime = 0;
+
+    const markScrolling = () => {
+      if (backdropRef.current && backdropRef.current.dataset.scrolling !== "true") {
+        backdropRef.current.dataset.scrolling = "true";
+      }
+      if (idleTimerId) {
+        window.clearTimeout(idleTimerId);
+        idleTimerId = 0;
+      }
+    };
+
+    const scheduleIdleResume = () => {
+      if (idleTimerId) window.clearTimeout(idleTimerId);
+      idleTimerId = window.setTimeout(() => {
+        idleTimerId = 0;
+        if (backdropRef.current) {
+          backdropRef.current.dataset.scrolling = "false";
+        }
+      }, 220);
+    };
 
     const applyFrame = (progress: number, velocity: number) => {
       if (isHome) {
@@ -359,6 +381,7 @@ export default function StorefrontCeramicReliefBg() {
         currentProgress = targetProgress;
         applyFrame(currentProgress, 0);
         lastTime = 0;
+        scheduleIdleResume();
         return;
       }
 
@@ -374,6 +397,7 @@ export default function StorefrontCeramicReliefBg() {
     };
 
     const onScroll = () => {
+      markScrolling();
       const vh = window.innerHeight || 900;
       const nextMax = Math.max(1, document.documentElement.scrollHeight - vh);
       if (Math.abs(nextMax - maxScroll) > 16) {
@@ -406,6 +430,7 @@ export default function StorefrontCeramicReliefBg() {
       window.removeEventListener("resize", onResize);
       ro?.disconnect();
       if (rafId) window.cancelAnimationFrame(rafId);
+      if (idleTimerId) window.clearTimeout(idleTimerId);
     };
   }, [isHome, pathname]);
 
@@ -416,10 +441,12 @@ export default function StorefrontCeramicReliefBg() {
 
   return (
     <div
+      ref={backdropRef}
       aria-hidden="true"
       data-testid="storefront-ceramic-relief-bg"
       data-relief-preset="b1-light"
       data-scroll-mode={isHome ? "continuous" : "route"}
+      data-scrolling="false"
       className={styles.backdrop}
     >
       <div ref={sceneRef} className={styles.scene}>
@@ -476,7 +503,7 @@ export default function StorefrontCeramicReliefBg() {
           className={`${styles.node} ${styles.pieceLens}`}
           style={{ transform: activeTransforms[3] }}
         >
-          <div className={styles.driftMedium}>
+          <div className={`${styles.driftMedium} ${styles.driftPhaseB}`}>
             <div className={styles.glassLens} />
           </div>
         </div>
@@ -489,7 +516,7 @@ export default function StorefrontCeramicReliefBg() {
           className={`${styles.node} ${styles.piecePebble}`}
           style={{ transform: activeTransforms[4] }}
         >
-          <div className={styles.driftSlow}>
+          <div className={`${styles.driftSlow} ${styles.driftPhaseC}`}>
             <div className={styles.pebbleOuter} />
             <div className={styles.pebbleCore} />
           </div>

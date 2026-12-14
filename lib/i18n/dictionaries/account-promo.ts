@@ -525,6 +525,8 @@ export const ACCOUNT_PROMO_EN_MAP: Record<string, string> = {
   "例如:个人开发者": "e.g. Indie Developer",
   "例如:分销": "e.g. Reseller / Automation",
   "例如：124.220.100.12（每行一个 IP 地址）": "e.g. 124.220.100.12 (one IP per line)",
+  "添加客服对接开放（添加Telegram）": "Add Support for Open API Integration (Telegram)",
+  "例如：TG: @jianlian_dev / Whats App": "e.g. TG: @yourhandle / WhatsApp",
   "例如：TG: @jianlian_dev / 手机号": "e.g. TG: @yourhandle / Phone",
   "正在提交申请...": "Submitting...",
   "立即提交接入申请": "Submit API Application",

@@ -26,13 +26,13 @@ test("Recharge USDT chain switch preserves original expires_at atomically and ne
   assert.doesNotMatch(hookSrc, /oldRechargeClosed\s*=\s*true[\s\S]*?setRecharge\(null\)/);
 });
 
-test("Sidebar top cards use warm ceramic border matching right pane and enlarged brand logo", () => {
+test("Sidebar uses frameless transparent brand header (-5% scale) and warm ceramic nav card border", () => {
   const css = read("components/layout/PublicSidebarGlass.module.css");
-  assert.match(css, /\.brandCard\s*\{[^}]*border:\s*1px solid #ead8c8/);
+  assert.match(css, /\.brandCard\s*\{[^}]*border:\s*none;[^}]*background:\s*transparent;/);
   assert.match(css, /\.navCard\s*\{[^}]*border:\s*1px solid #ead8c8/);
 
   const sidebar = read("components/layout/PublicSidebar.tsx");
-  assert.match(sidebar, /JianlianBrandLockup\s+iconSize=\{41\}\s+fontSize=\{28\}/);
+  assert.match(sidebar, /JianlianBrandLockup\s+iconSize=\{39\}\s+fontSize=\{27\}/);
 });
 
 test("Homepage balance card sweeps every 6s and resets timer on hover; affiliate card has upgraded chart panel", () => {
@@ -72,6 +72,6 @@ test("Variant C directional parallax home <-> inner page transition and animated
 
   const sidebar = read("components/layout/PublicSidebar.tsx");
   const layout = read("components/layout/PublicLayout.tsx");
-  assert.match(sidebar, /JianlianBrandLockup\s+iconSize=\{41\}\s+fontSize=\{28\}\s+animated/);
+  assert.match(sidebar, /JianlianBrandLockup\s+iconSize=\{39\}\s+fontSize=\{27\}\s+animated/);
   assert.match(layout, /JianlianBrandLockup\s+iconSize=\{26\}\s+fontSize=\{19\}\s+animated/);
 });

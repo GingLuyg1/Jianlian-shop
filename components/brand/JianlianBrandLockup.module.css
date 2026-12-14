@@ -99,3 +99,17 @@
     transform: scale(1);
   }
 }
+
+:global(html[data-perf-tier="lite"]) .frame,
+:global(html[data-perf-tier="lite"]) .j,
+:global(html[data-perf-tier="lite"]) .l {
+  animation: none;
+  stroke-dasharray: none;
+  stroke-dashoffset: 0;
+}
+
+:global(html[data-perf-tier="lite"]) .node {
+  animation: none;
+  opacity: 1;
+  transform: scale(1);
+}

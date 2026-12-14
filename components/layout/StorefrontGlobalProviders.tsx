@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 
 import { AuthProfileProvider } from "@/components/auth/AuthProfileProvider";
 import { SettingsProvider } from "@/components/settings/SettingsProvider";
+import { installStorefrontPerfTierGuard } from "@/lib/motion/perf-tier";
 import StorefrontCeramicReliefBg from "./StorefrontCeramicReliefBg";
 
 /**
@@ -27,6 +28,10 @@ export default function StorefrontGlobalProviders({
       document.documentElement.dataset.storefrontActive = "true";
     }
   }, [isAdminRoute]);
+
+  useEffect(() => {
+    return installStorefrontPerfTierGuard();
+  }, []);
 
   return (
     <SettingsProvider>

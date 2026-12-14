@@ -46,7 +46,8 @@ test("Homepage defaults sidebar to animated drawer mode, reveals sidebar on cata
   const flagship = read("components/home/FlagshipHomeExperience.tsx");
 
   assert.match(layout, /immersiveHome/);
-  assert.match(layout, /data-testid="home-sidebar-open"/);
+  assert.doesNotMatch(layout, /data-testid="home-sidebar-open"/);
+  assert.doesNotMatch(layout, /<span>导航菜单<\/span>/);
   assert.match(layout, /sidebarPushed=/);
   assert.doesNotMatch(sidebar, /data-testid="home-sidebar-close"/);
   assert.match(sidebar, /data-testid="home-sidebar-edge-toggle"/);
@@ -403,7 +404,7 @@ test("Flagship v12+ wires site-wide high-fps scroll-morphing topbar, unified meg
   const idxAds = flagship.indexOf('data-testid="flagship-partner-ad-slots"');
   const idxAssurance = flagship.indexOf('id="screen-assurance"');
   assert.ok(
-    idx02 > 0 && idx02 < idx04 && idx04 < idxAds && idxAds < idxAssurance,
-    "Ecosystem showcase (04) must sit before penultimate partner ad slots and final assurance"
+    idx02 > 0 && idx02 < idxAds && idxAds < idx04 && idx04 < idxAssurance,
+    "Partner ad slots (03) must sit before ecosystem showcase (04) and final assurance"
   );
 });

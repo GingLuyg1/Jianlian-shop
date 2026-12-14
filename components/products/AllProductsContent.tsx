@@ -266,7 +266,7 @@ export default function AllProductsContent() {
   }, [sortMenuOpen]);
 
   useEffect(() => {
-    setRouteDocumentTitle("全部商品 · 资源中心 | Jianlian Shop");
+    setRouteDocumentTitle("全部商品 · 商城 | Jianlian Shop");
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const urlKeyword = (params.get("keyword") ?? params.get("q") ?? "").trim();

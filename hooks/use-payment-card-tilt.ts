@@ -26,7 +26,14 @@ export function usePaymentCardTilt() {
 
   const onPointerMove = useCallback((event: PointerEvent<HTMLButtonElement>) => {
     const node = event.currentTarget;
-    if (!allowed.current || event.pointerType !== "mouse" || node.disabled) return;
+    if (
+      !allowed.current ||
+      event.pointerType !== "mouse" ||
+      node.disabled ||
+      document.documentElement.dataset.perfTier === "lite"
+    ) {
+      return;
+    }
     if (active.current && active.current !== node) reset(active.current);
     active.current = node;
     pending.current = { node, x: event.clientX, y: event.clientY };

@@ -1,87 +1,357 @@
-.page { color: #302b26; }
-.page h3 { letter-spacing: -.025em; }
-.page button, .queryDialog button, .detailDialog button { border-radius: 14px; }
-.page button:focus-visible, .queryDialog button:focus-visible, .detailDialog button:focus-visible {
-  outline: 2px solid #dc884e;
-  outline-offset: 3px;
+/* 订单中心高定暖瓷玻璃样式（与账号充值页 & 全站暖瓷黑曜石视觉语言统一） */
+.page {
+  color: #302b26;
 }
-.list { scrollbar-width: thin; scrollbar-color: rgba(180, 138, 102, 0.24) transparent; }
-.list table { min-width: 880px; }
-.list th { height: 48px; border-color: #eee0d2; font-weight: 500; }
-.list tbody > tr { transition: background-color 160ms ease-out; }
-.list td { height: 64px; border-color: #f1e6db; }
-.list td:last-child button { color: #b45c27; background: #fff6ed; padding-inline: 12px; }
-.list td:last-child button:hover { background: #fcebd9; }
-.list td > span { border-radius: 999px; padding: 4px 9px; }
+
+.page h1,
+.page h2,
+.page h3 {
+  letter-spacing: -0.022em;
+}
+
+.page button:focus-visible,
+.queryDialog button:focus-visible,
+.detailDialog button:focus-visible {
+  outline: 2px solid #d96325;
+  outline-offset: 2px;
+}
+
+/* 顶部通栏高定暖瓷头卡（无生硬棕边框，与全站轻盈暖瓷玻璃一致） */
+.headerGlass {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 78%);
+  background:
+    radial-gradient(ellipse at 92% 0%, rgb(248 207 162 / 24%), transparent 52%),
+    linear-gradient(155deg, rgb(255 255 255 / 74%), rgb(255 250 245 / 60%));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 88%),
+    0 14px 36px -24px rgb(133 82 43 / 22%);
+}
+
+/* 主工作台暖瓷玻璃容器 */
+.panelGlass {
+  position: relative;
+  isolation: isolate;
+  contain: layout style;
+  border: 1px solid rgb(255 255 255 / 78%);
+  background: linear-gradient(155deg, rgb(255 255 255 / 68%), rgb(255 250 245 / 58%));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 88%),
+    0 14px 40px -24px rgb(133 82 43 / 22%);
+}
+
+/* 辅助暖瓷玻璃容器（凭证结果卡等） */
+.guideGlass {
+  position: relative;
+  isolation: isolate;
+  border: 1px solid rgb(255 255 255 / 78%);
+  background:
+    radial-gradient(ellipse at 100% 0%, rgb(251 220 186 / 20%), transparent 54%),
+    linear-gradient(155deg, rgb(255 255 255 / 68%), rgb(255 250 245 / 56%));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 88%),
+    0 14px 40px -24px rgb(133 82 43 / 20%);
+}
+
+.guideItem {
+  border: 1px solid transparent;
+  background: linear-gradient(145deg, rgb(255 255 255 / 84%), rgb(253 248 242 / 72%));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 92%);
+  transition: border-color 160ms ease-out, background-color 160ms ease-out;
+}
+
+.guideItem:hover {
+  border-color: rgb(223 190 158 / 88%);
+  background: rgb(255 255 255 / 95%);
+}
+
+/* 与充值页右侧记录面板完全同款的黑曜石药丸滑块 Tab */
+.modeTabs {
+  position: relative;
+  display: grid;
+  flex-shrink: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 5px;
+  border: 1px solid #ead8c8;
+  border-radius: 9999px;
+  background: rgb(250 244 236 / 90%);
+  isolation: isolate;
+}
+
+.modeIndicator {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 5px;
+  width: calc(50% - 5px);
+  border-radius: 9999px;
+  background: linear-gradient(135deg, #271e18 0%, #16110e 100%);
+  box-shadow: 0 6px 14px -8px rgb(24 18 14 / 68%);
+  pointer-events: none;
+  transform: translate3d(0, 0, 0);
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.modeTabs[data-active-tab="token"] .modeIndicator {
+  transform: translate3d(100%, 0, 0);
+}
+
+/* 轨道切换（纯 GPU transform + opacity，无滤镜动画） */
+.slideTrack {
+  display: flex;
+  width: 200%;
+  align-items: flex-start;
+  transform: translate3d(0, 0, 0);
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.slideTrack[data-active-tab="token"] {
+  transform: translate3d(-50%, 0, 0);
+}
+
+/* 高定订单列表滚动区 */
+.orderScroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(180, 138, 102, 0.24) transparent;
+}
+
+/* 金融级订单行卡片：静止态无边框，仅在鼠标悬停/选中时柔和浮现暖焦糖边框（与老 UI 统一） */
+.orderRow {
+  position: relative;
+  border: 1px solid transparent;
+  background: linear-gradient(145deg, rgb(255 255 255 / 86%), rgb(255 251 246 / 72%));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 92%),
+    0 6px 18px -16px rgb(124 82 43 / 18%);
+  transition:
+    background-color 160ms ease-out,
+    border-color 160ms ease-out,
+    box-shadow 160ms ease-out;
+}
+
+.orderRow:hover {
+  border-color: #dfbe9e;
+  background: linear-gradient(145deg, #ffffff, #fff8f0);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 10px 24px -18px rgb(172 104 48 / 32%);
+}
+
+/* 状态筛选胶囊 */
+.filterBar {
+  scrollbar-width: none;
+}
+
+.filterBar::-webkit-scrollbar {
+  display: none;
+}
+
+/* 弹窗内部兼容旧表格样式（用于邮箱订单查询结果弹窗） */
+.list {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(180, 138, 102, 0.24) transparent;
+}
+
+.list table {
+  min-width: 880px;
+}
+
+.list th {
+  height: 44px;
+  border-color: #eee0d2;
+  font-weight: 600;
+}
+
+.list tbody > tr {
+  transition: background-color 160ms ease-out;
+}
+
+.list td {
+  height: 60px;
+  border-color: #f1e6db;
+}
+
+.list td:last-child button {
+  color: #b45c27;
+  background: #fff6ed;
+  padding-inline: 12px;
+}
+
+.list td:last-child button:hover {
+  background: #fcebd9;
+}
+
+/* 弹窗遮罩与高定暖瓷对话框 */
 .overlay {
   position: fixed;
   inset: 0;
   z-index: 80;
-  background: rgb(57 43 30 / 27%);
+  background: rgb(57 43 30 / 28%);
   backdrop-filter: blur(5px);
   -webkit-backdrop-filter: blur(5px);
 }
+
 .detailOverlay {
   z-index: 90;
 }
-.detailDialog, .queryDialog {
+
+.detailDialog,
+.queryDialog {
   position: fixed;
   inset: 0;
   margin: auto;
   z-index: 81;
   width: calc(100% - 48px);
-  max-width: 760px;
+  max-width: 780px;
   max-height: calc(100dvh - 64px);
   transform: none;
   outline: none;
   background: linear-gradient(155deg, #fffaf3, #fffefd 45%, #fdfaf6);
   border: 1px solid rgb(255 255 255 / 92%);
   border-radius: 26px;
-  box-shadow: inset 0 1px 0 #fff, 0 28px 90px -30px rgb(56 36 17 / 36%), 0 0 0 1px rgb(218 187 158 / 40%);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 28px 90px -30px rgb(56 36 17 / 36%),
+    0 0 0 1px rgb(218 187 158 / 42%);
 }
+
 .detailDialog {
   height: fit-content;
-  max-height: min(820px, calc(100dvh - 64px));
+  max-height: min(840px, calc(100dvh - 64px));
 }
+
 .detailDialogTop {
   z-index: 91;
 }
+
 .queryDialog {
   height: min(820px, calc(100dvh - 64px));
   max-width: 1080px;
 }
+
 .dialogHeader {
-  background: linear-gradient(115deg, #fff0df, #fffbf5 65%, #fffdfa);
+  background:
+    radial-gradient(ellipse at 92% 0%, rgb(248 207 162 / 24%), transparent 54%),
+    linear-gradient(115deg, #fff3e4, #fffbf5 65%, #fffdfa);
   border-color: #eee1d4;
 }
-.dialogHeader > button {
+
+.dialogCloseBtn {
   display: grid;
   place-items: center;
   width: 34px;
   height: 34px;
   flex-shrink: 0;
+  border-radius: 9999px;
   border: 1px solid #ecdfd1;
-  background: rgb(255 255 255 / 78%);
+  background: rgb(255 255 255 / 84%);
   color: #8b7766;
+  transition: background-color 150ms ease-out, color 150ms ease-out;
 }
-.dialogHeader > button:hover { background: #fff3e5; color: #b45c27; }
-.detailBody { scrollbar-width: thin; scrollbar-color: rgba(180, 138, 102, 0.24) transparent; }
-.section { border-color: #eee1d3; background: rgb(255 255 255 / 80%); box-shadow: inset 0 1px 0 #fff; }
-.section > div:first-child { border-color: #f0e5da; }
-.section > div:first-child:not(:last-child) { background: linear-gradient(110deg, #fff9f1, #fffdfb); }
-.overlay[data-state="open"] { animation: veilIn 180ms ease-out; }
-.overlay[data-state="closed"] { animation: veilOut 160ms ease-in forwards; }
-.detailDialog[data-state="open"], .queryDialog[data-state="open"] { animation: modalIn 220ms cubic-bezier(.22,1,.36,1); }
-.detailDialog[data-state="closed"], .queryDialog[data-state="closed"] { animation: modalOut 160ms ease-in forwards; pointer-events: none; }
-@keyframes veilIn { from { opacity: 0; } to { opacity: 1; } }
-@keyframes veilOut { from { opacity: 1; } to { opacity: 0; } }
-@keyframes modalIn { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
-@keyframes modalOut { from { opacity: 1; transform: translateY(0) scale(1); } to { opacity: 0; transform: translateY(6px) scale(.98); } }
+
+.dialogCloseBtn:hover {
+  background: #fff3e5;
+  color: #b45c27;
+}
+
+.detailBody {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(180, 138, 102, 0.24) transparent;
+}
+
+.section {
+  border-color: #eee1d3;
+  background: rgb(255 255 255 / 84%);
+  box-shadow: inset 0 1px 0 #fff;
+}
+
+.section > div:first-child {
+  border-color: #f0e5da;
+}
+
+.section > div:first-child:not(:last-child) {
+  background: linear-gradient(110deg, #fff9f1, #fffdfb);
+}
+
+.overlay[data-state="open"] {
+  animation: veilIn 180ms ease-out;
+}
+
+.overlay[data-state="closed"] {
+  animation: veilOut 160ms ease-in forwards;
+}
+
+.detailDialog[data-state="open"],
+.queryDialog[data-state="open"] {
+  animation: modalIn 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.detailDialog[data-state="closed"],
+.queryDialog[data-state="closed"] {
+  animation: modalOut 160ms ease-in forwards;
+  pointer-events: none;
+}
+
+@keyframes veilIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes veilOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes modalIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes modalOut {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.985);
+  }
+}
+
+/* 移动端与移动端模拟器适配 */
 @media (max-width: 767px) {
-  .list { border: 0; background: transparent; box-shadow: none; }
-  .list table { display: block; min-width: 0; width: 100%; }
-  .list thead { display: none; }
-  .list tbody { display: grid; gap: 12px; }
+  .list {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .list table {
+    display: block;
+    min-width: 0;
+    width: 100%;
+  }
+  .list thead {
+    display: none;
+  }
+  .list tbody {
+    display: grid;
+    gap: 12px;
+  }
   .list tbody > tr {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -92,16 +362,47 @@
     background: linear-gradient(135deg, #fff, #fffaf3);
     box-shadow: inset 0 1px 0 #fff, 0 5px 15px -13px #98714c;
   }
-  .list td { display: block; height: auto; min-width: 0; padding: 0; text-align: left; }
-  .list td::before { content: attr(data-label); display: block; margin-bottom: 5px; color: #9b8775; font-size: 11px; line-height: 1.4; }
-  .list td:nth-child(1), .list td:nth-child(2), .list td:nth-child(6), .list td:nth-child(7) { grid-column: 1 / -1; }
-  .list td:nth-child(5) { grid-column: 1 / -1; }
-  .list td:nth-child(2) > div { max-width: 100%; margin: 0; }
-  .list td:nth-child(1) button { padding-left: 0; justify-content: flex-start; }
-  .list td:last-child::before { content: none; }
-  .list td:last-child > div { justify-content: flex-end; }
-  .list td:last-child button { float: right; }
-  .detailDialog, .queryDialog {
+  .list td {
+    display: block;
+    height: auto;
+    min-width: 0;
+    padding: 0;
+    text-align: left;
+  }
+  .list td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 5px;
+    color: #9b8775;
+    font-size: 11px;
+    line-height: 1.4;
+  }
+  .list td:nth-child(1),
+  .list td:nth-child(2),
+  .list td:nth-child(5),
+  .list td:nth-child(6),
+  .list td:nth-child(7) {
+    grid-column: 1 / -1;
+  }
+  .list td:nth-child(2) > div {
+    max-width: 100%;
+    margin: 0;
+  }
+  .list td:nth-child(1) button {
+    padding-left: 0;
+    justify-content: flex-start;
+  }
+  .list td:last-child::before {
+    content: none;
+  }
+  .list td:last-child > div {
+    justify-content: flex-end;
+  }
+  .list td:last-child button {
+    float: right;
+  }
+  .detailDialog,
+  .queryDialog {
     width: calc(100% - 24px);
     max-height: calc(100dvh - 32px);
     border-radius: 24px;
@@ -113,10 +414,24 @@
     height: fit-content;
   }
 }
-:global(html[data-mobile-preview="true"]) .list { border: 0; background: transparent; box-shadow: none; }
-:global(html[data-mobile-preview="true"]) .list table { display: block; min-width: 0; width: 100%; }
-:global(html[data-mobile-preview="true"]) .list thead { display: none; }
-:global(html[data-mobile-preview="true"]) .list tbody { display: grid; gap: 12px; }
+
+:global(html[data-mobile-preview="true"]) .list {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+:global(html[data-mobile-preview="true"]) .list table {
+  display: block;
+  min-width: 0;
+  width: 100%;
+}
+:global(html[data-mobile-preview="true"]) .list thead {
+  display: none;
+}
+:global(html[data-mobile-preview="true"]) .list tbody {
+  display: grid;
+  gap: 12px;
+}
 :global(html[data-mobile-preview="true"]) .list tbody > tr {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -127,20 +442,74 @@
   background: linear-gradient(135deg, #fff, #fffaf3);
   box-shadow: inset 0 1px 0 #fff, 0 5px 15px -13px #98714c;
 }
-:global(html[data-mobile-preview="true"]) .list td { display: block; height: auto; min-width: 0; padding: 0; text-align: left; }
-:global(html[data-mobile-preview="true"]) .list td::before { content: attr(data-label); display: block; margin-bottom: 4px; color: #9b8775; font-size: 11px; line-height: 1.4; }
+:global(html[data-mobile-preview="true"]) .list td {
+  display: block;
+  height: auto;
+  min-width: 0;
+  padding: 0;
+  text-align: left;
+}
+:global(html[data-mobile-preview="true"]) .list td::before {
+  content: attr(data-label);
+  display: block;
+  margin-bottom: 4px;
+  color: #9b8775;
+  font-size: 11px;
+  line-height: 1.4;
+}
 :global(html[data-mobile-preview="true"]) .list td:nth-child(1),
 :global(html[data-mobile-preview="true"]) .list td:nth-child(2),
 :global(html[data-mobile-preview="true"]) .list td:nth-child(5),
 :global(html[data-mobile-preview="true"]) .list td:nth-child(6),
-:global(html[data-mobile-preview="true"]) .list td:nth-child(7) { grid-column: 1 / -1; }
-:global(html[data-mobile-preview="true"]) .list td:nth-child(2) > div { max-width: 100%; margin: 0; }
-:global(html[data-mobile-preview="true"]) .list td:nth-child(1) button { padding-left: 0; justify-content: flex-start; }
-:global(html[data-mobile-preview="true"]) .list td:last-child::before { content: none; }
-:global(html[data-mobile-preview="true"]) .list td:last-child > div { justify-content: flex-end; }
-:global(html[data-mobile-preview="true"]) .list td:last-child button { float: right; }
-@media (prefers-reduced-motion: reduce) {
-  .overlay[data-state], .detailDialog[data-state], .queryDialog[data-state] { animation: none; }
-  .list tbody > tr { transition: none; }
+:global(html[data-mobile-preview="true"]) .list td:nth-child(7) {
+  grid-column: 1 / -1;
 }
-@supports not (backdrop-filter: blur(1px)) { .overlay { background: rgb(57 43 30 / 36%); } }
+:global(html[data-mobile-preview="true"]) .list td:nth-child(2) > div {
+  max-width: 100%;
+  margin: 0;
+}
+:global(html[data-mobile-preview="true"]) .list td:nth-child(1) button {
+  padding-left: 0;
+  justify-content: flex-start;
+}
+:global(html[data-mobile-preview="true"]) .list td:last-child::before {
+  content: none;
+}
+:global(html[data-mobile-preview="true"]) .list td:last-child > div {
+  justify-content: flex-end;
+}
+:global(html[data-mobile-preview="true"]) .list td:last-child button {
+  float: right;
+}
+
+/* 低配设备自动降级与减弱动画适配（60Hz 零掉帧护航） */
+:global(html[data-perf-tier="lite"]) .overlay {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: rgb(42 32 23 / 38%);
+}
+
+:global(html[data-perf-tier="lite"]) .modeIndicator,
+:global(html[data-perf-tier="lite"]) .slideTrack {
+  transition-duration: 180ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay[data-state],
+  .detailDialog[data-state],
+  .queryDialog[data-state] {
+    animation: none;
+  }
+  .modeIndicator,
+  .slideTrack,
+  .orderRow,
+  .list tbody > tr {
+    transition: none;
+  }
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .overlay {
+    background: rgb(57 43 30 / 36%);
+  }
+}

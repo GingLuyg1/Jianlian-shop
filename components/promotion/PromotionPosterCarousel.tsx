@@ -268,7 +268,7 @@ export default function PromotionPosterCarousel({
     window.addEventListener("mousedown", handleMouseDown, true);
     window.addEventListener("keydown", handleKeyDown, true);
     window.addEventListener("focus", handleWindowFocus);
-    window.addEventListener("scroll", handleScroll, true);
+    window.addEventListener("scroll", handleScroll, { passive: true, capture: true });
 
     return () => {
       window.removeEventListener("pointerdown", handlePointerDown, true);
