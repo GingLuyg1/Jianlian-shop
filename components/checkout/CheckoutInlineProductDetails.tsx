@@ -8,6 +8,7 @@ import {
   Clock3,
   Download,
   ExternalLink,
+  Headphones,
   HelpCircle,
   KeyRound,
   Plus,
@@ -24,6 +25,7 @@ import type { Product } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { GEMINI_RECHARGE_PRODUCT_IDS } from "@/components/checkout/checkout-helpers";
 import { openPublicSupport } from "@/lib/support/open-public-support";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
 
 /**
  * 详情横幅主标题精炼器：顶部商品卡片已经完整展示了带 `|` 规格串的 SKU 全名，
@@ -540,155 +542,257 @@ export function GeminiPro3mWesubDetails({ product }: { product: Product }) {
 }
 
 export function AntigravityVerifyPassDetails({ product }: { product: Product }) {
-  const highlights = [
-    {
-      icon: Zap,
-      title: "24 小时全自动代过",
-      text: "全天候自助兑换处理，无需等待人工排队，提交资料后系统自动完成设备扫码或短信验证。",
-    },
-    {
-      icon: ShieldCheck,
-      title: "专解反重力登录验证",
-      text: "针对 Antigravity 登录阶段触发的「手机扫码验证 / 短信接码验证」卡死问题专项处理。",
-    },
-    {
-      icon: KeyRound,
-      title: "仅需账号密码 + 2FA/备用码",
-      text: "在兑换网站提交谷歌账号、密码以及备用码或 2FA 密钥即可自动跑通验证流程。",
-    },
-  ];
+  const { locale } = useStorefrontLocale();
+  const isEn = locale === "en";
 
-  const steps = [
-    [
-      "第一步：拍前务必自查账号状态（极重要）",
-      "下单前请先用您的 Google 账号登录反重力（Antigravity）页面，确认页面确实提示「手机扫码验证」或「短信验证」。若页面提示「云服务封禁」，说明该账号无法激活反重力，请直接换号、切勿下单。",
-    ],
-    [
-      "第二步：下单获取兑换卡密",
-      "完成支付后系统自动发放兑换卡密（可在订单详情页或收货邮箱中一键复制）。",
-    ],
-    [
-      "第三步：前往兑换站提交自助代过",
-      <>
-        打开自助代过{" "}
-        <a
-          href="https://86ai.one"
-          target="_blank"
-          rel="noreferrer"
-          className="font-bold text-indigo-700 underline underline-offset-4 hover:text-indigo-600"
-        >
-          兑换站
-        </a>
-        ，输入兑换卡密，并按{" "}
-        <a
-          href="https://flowus.cn/share/2d2e84c5-8d3f-4d97-9ef4-393dce136d1f?code=U5NARY"
-          target="_blank"
-          rel="noreferrer"
-          className="font-bold text-indigo-700 underline underline-offset-4 hover:text-indigo-600"
-        >
-          反重力过验证教程
-        </a>{" "}
-        要求提交「Google 账号 + 密码 + 备用码或 2FA」即可自动执行代过。
-      </>,
-    ],
-    [
-      "第四步：代过完成后重新登录（显示 Free 处理）",
-      <>
-        等待系统自动完成扫码/短信验证后，重新登录反重力（Antigravity）即可正常进入；如果页面显示 Free，可直接前往{" "}
-        <a
-          href="https://myaccount.google.com/age-verification"
-          target="_blank"
-          rel="noreferrer"
-          className="font-bold text-indigo-700 underline underline-offset-4 hover:text-indigo-600"
-        >
-          Google 年龄验证
-        </a>{" "}
-        完成验证。
-      </>,
-    ],
-  ];
+  const highlights = isEn
+    ? [
+        {
+          icon: Headphones,
+          title: "Manual 1-on-1 Verification",
+          text: "Processed manually by our support team after payment. Contact support with your order number and verification screenshot.",
+        },
+        {
+          icon: ShieldCheck,
+          title: "Dual-Option Accounts Only",
+          text: "Strictly for Antigravity / Google accounts showing BOTH QR code AND phone selfie (face) verification options.",
+        },
+        {
+          icon: KeyRound,
+          title: "Account + Password + 2FA/Backup",
+          text: "Provide your Google email, password, and 2FA secret or backup codes to support so we can complete verification cleanly.",
+        },
+      ]
+    : [
+        {
+          icon: Headphones,
+          title: "人工 1 对 1 专人处理",
+          text: "本商品已切换为人工发货服务。下单支付后联系在线客服提交订单号与验证页截图，由专人为您完成代过。",
+        },
+        {
+          icon: ShieldCheck,
+          title: "严审扫码 + 扫脸双选项",
+          text: "仅支持验证页同时弹出「扫描二维码」与「使用您的手机自拍（扫脸）」两项的账号，避免盲拍踩坑。",
+        },
+        {
+          icon: KeyRound,
+          title: "仅需账密 + 2FA / 备用码",
+          text: "核对截图符合双选项条件后，按客服指引提供 Google 账号、密码以及 2FA 密钥或备用码即可开始处理。",
+        },
+      ];
+
+  const steps: Array<[string, React.ReactNode]> = isEn
+    ? [
+        [
+          "Step 1: Verify Dual-Option Eligibility BEFORE Ordering (Mandatory)",
+          "Log in to your Google / Antigravity account first and check the verification screen. BOTH \"Scan a QR code\" AND \"Take a selfie with your phone\" MUST appear together (see the example screenshot above). If only QR code appears without selfie/face verification, or if Google Cloud is suspended, do NOT order — blind orders are strictly non-refundable.",
+        ],
+        [
+          "Step 2: Complete Payment & Contact Support (Manual Delivery)",
+          <>
+            After paying, click{" "}
+            <button
+              type="button"
+              onClick={() => openPublicSupport()}
+              className="font-bold text-indigo-700 underline underline-offset-4 hover:text-indigo-600"
+            >
+              Contact Online Support
+            </button>{" "}
+            and send your order number together with a screenshot of your dual-option verification screen.
+          </>,
+        ],
+        [
+          "Step 3: Submit Account Details as Guided",
+          "Once support confirms your screenshot meets the dual-option requirement, provide your Google email, password, and 2FA key or backup codes for manual verification.",
+        ],
+        [
+          "Step 4: Re-login After Completion (If Showing Free)",
+          <>
+            After support notifies you that verification is complete, re-login to Antigravity. If your account displays Free, visit{" "}
+            <a
+              href="https://myaccount.google.com/age-verification"
+              target="_blank"
+              rel="noreferrer"
+              className="font-bold text-indigo-700 underline underline-offset-4 hover:text-indigo-600"
+            >
+              Google Age Verification
+            </a>{" "}
+            to complete age verification.
+          </>,
+        ],
+      ]
+    : [
+        [
+          "第一步：拍前务必自查是否出现「扫码 + 扫脸」双选项（极重要）",
+          "下单前请先登录您的 Google / Antigravity 账号，确认验证页面右侧同时出现「扫描二维码」和「使用您的手机自拍」两个选项（见上方标准示例图）。只有扫码没有扫脸的不要下单；若提示「云服务封禁」说明无法激活反重力，请直接换号切勿拍单。",
+        ],
+        [
+          "第二步：下单支付并联系在线客服（人工发货）",
+          <>
+            本商品为人工发货服务，付款后请直接{" "}
+            <button
+              type="button"
+              onClick={() => openPublicSupport()}
+              className="font-bold text-indigo-700 underline underline-offset-4 hover:text-indigo-600"
+            >
+              联系在线客服
+            </button>{" "}
+            ，发送您的订单编号以及「同时含扫码与扫脸双选项」的验证页面截图。
+          </>,
+        ],
+        [
+          "第三步：按客服指引提供账密与 2FA / 备用码",
+          "客服核对截图确认符合双选项条件后，按指引提供 Google 账号、密码以及 2FA 密钥或备用码，由专人为您完成人工代过。",
+        ],
+        [
+          "第四步：代过完成后重新登录（如显示 Free 处理）",
+          <>
+            客服通知过验完成后重新登录反重力（Antigravity）即可正常进入；如果页面显示 Free，可直接前往{" "}
+            <a
+              href="https://myaccount.google.com/age-verification"
+              target="_blank"
+              rel="noreferrer"
+              className="font-bold text-indigo-700 underline underline-offset-4 hover:text-indigo-600"
+            >
+              Google 年龄验证
+            </a>{" "}
+            完成验证。
+          </>,
+        ],
+      ];
 
   return (
-    <div className="mt-8 w-full space-y-5">
-      {/* 顶部醒目红字拍前必读 */}
-      <section className="rounded-2xl border-2 border-red-300 bg-red-50/85 p-5 shadow-xs">
-        <div className="flex items-center gap-2 text-base font-bold text-red-700">
+    <div data-testid="antigravity-verify-pass-details" className="mt-8 w-full space-y-5">
+      {/* 顶部最高优先级红色警戒卡 + 双选项对比示例图 */}
+      <section className="rounded-2xl border-2 border-red-300 bg-red-50/90 p-5 shadow-xs">
+        <div className="flex items-center gap-2 text-base font-extrabold text-red-700">
           <ShieldAlert className="h-5 w-5 shrink-0 text-red-600" />
-          拍前必读 · 重要使用限制与退款说明（请务必确认）
+          {isEn
+            ? "MUST READ BEFORE ORDERING · Dual-Option (QR + Selfie) Required — Non-Refundable!"
+            : "拍前必读 · 仅支持「扫码 + 扫脸」双选项账号（盲拍不符合不退！）"}
         </div>
-        <ul className="mt-3 space-y-2 text-sm leading-6 text-red-700">
+
+        <div className="mt-3 rounded-xl border border-red-300/90 bg-white/95 p-3.5 text-sm leading-6 text-red-700 shadow-2xs">
+          <p className="font-extrabold">
+            {isEn
+              ? "NOTICE: Your Google / Antigravity verification screen MUST display BOTH \"Scan a QR code\" AND \"Take a selfie with your phone\" (face verification) options at the same time!"
+              : "注意！账号反重力验证需要满足「扫描二维码」和「使用您的手机自拍（扫脸）」两个选项同时出现才可以！"}
+          </p>
+          <p className="mt-1 font-extrabold text-red-800">
+            {isEn
+              ? "Do NOT order if only QR code appears without the selfie/face option. Blind orders that do not meet this dual-option requirement are strictly NON-REFUNDABLE!"
+              : "只有扫码没有扫脸的不要下单，没看清盲拍、实际不符合双选项情况的 不退！！"}
+          </p>
+        </div>
+
+        {/* 标准双选项验证示例图 */}
+        <figure className="mt-4 overflow-hidden rounded-xl border border-red-200/90 bg-white shadow-xs">
+          <a
+            href="/assets/products/antigravity-dual-verify-example.jpg"
+            target="_blank"
+            rel="noreferrer"
+            className="block bg-white p-2 sm:p-3"
+          >
+            <img
+              src="/assets/products/antigravity-dual-verify-example.jpg"
+              alt={
+                isEn
+                  ? "Eligible Google verification screen showing both Scan a QR code and Take a selfie with your phone options"
+                  : "反重力验证双选项正确示例：同时出现扫描二维码与使用您的手机自拍"
+              }
+              className="mx-auto max-h-[340px] w-full rounded-lg object-contain"
+              loading="lazy"
+            />
+          </a>
+          <figcaption className="flex flex-wrap items-center justify-between gap-2 border-t border-red-100 bg-emerald-50/80 px-3.5 py-2.5 text-xs font-semibold text-emerald-800">
+            <span className="inline-flex items-center gap-1.5">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+              {isEn
+                ? "Eligible Example: Both \"Scan a QR code\" AND \"Take a selfie with your phone\" appear together — safe to order."
+                : "正确示例：右侧同时出现「扫描二维码」与「使用您的手机自拍」两项，才符合下单条件（点击可查看大图）"}
+            </span>
+          </figcaption>
+        </figure>
+
+        <ul className="mt-4 space-y-2 text-sm leading-6 text-red-700">
           <li className="flex gap-2">
             <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-600" />
             <span>
-              <strong>只过反重力手机扫码 / 短信验证，不是帮你开通会员或权限！</strong>
-              本服务仅帮助无法登录 Antigravity 的账号恢复可登录状态，登录后能使用哪些模型完全取决于您账号本身。
+              <strong>
+                {isEn
+                  ? "Verification bypass ONLY — does NOT include membership or model quota."
+                  : "只过反重力手机扫码验证，不是帮你开通会员或权限！"}
+              </strong>{" "}
+              {isEn
+                ? "This service only restores login access for accounts stuck on verification; available models depend on your account itself."
+                : "本服务仅帮助卡在验证页的账号恢复可登录状态，登录后可用模型完全取决于账号本身。"}
             </span>
           </li>
           <li className="flex gap-2">
             <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-600" />
             <span>
-              <strong>163 / QQ 邮箱不支持！</strong>
-              仅支持可正常登录 Google 的海外 Gmail 账号。
+              <strong>
+                {isEn ? "163 / QQ emails are NOT supported." : "163 / QQ 邮箱不支持！"}
+              </strong>{" "}
+              {isEn
+                ? "Only standard overseas Gmail accounts that can log in to Google normally are supported."
+                : "仅支持可正常登录 Google 的海外 Gmail 账号。"}
             </span>
           </li>
           <li className="flex gap-2">
             <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-600" />
             <span>
-              <strong>拍前请务必先登录确认是否需要验证：</strong>
-              必须确认您的反重力账户确实弹出「手机扫码」或「短信验证」才能代过；
-              <strong>如果页面显示「云服务封禁」，证明该账号无法激活反重力，请直接换号，切勿拍单！</strong>
-            </span>
-          </li>
-          <li className="flex gap-2">
-            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-600" />
-            <span>
-              <strong>下单后不退不换</strong>（除非代过兑换通道官方关闭）。
+              <strong>
+                {isEn
+                  ? "Accounts showing \"Cloud Service Suspended\" cannot be verified — do NOT order."
+                  : "页面提示「云服务封禁」的账号无法激活反重力，请直接换号，切勿拍单！"}
+              </strong>{" "}
+              {isEn
+                ? "All orders are non-refundable and non-exchangeable once placed if the account fails eligibility."
+                : "下单后如因未看清条件/盲拍导致不符合双选项要求，一律不退不换。"}
             </span>
           </li>
         </ul>
       </section>
 
-      {/* 主头图 + 兑换地址直达 */}
+      {/* 主头图 + 人工服务快捷入口 */}
       <section className="overflow-hidden rounded-2xl border border-indigo-200 bg-white">
         <div className="bg-gradient-to-br from-slate-900 via-indigo-900 to-blue-900 px-6 py-7 text-white">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex rounded-full border border-white/30 bg-white/15 px-3 py-1 text-xs font-semibold">
-              24 小时自助代过 · 自动发卡
+              {isEn ? "Manual 1-on-1 Delivery" : "人工发货 · 专人处理"}
+            </span>
+            <span className="inline-flex rounded-full border border-rose-300/50 bg-rose-500/25 px-3 py-1 text-xs font-semibold text-rose-50">
+              {isEn ? "QR + Selfie Dual-Option Only" : "仅限扫码 + 扫脸双选项"}
             </span>
             <span className="inline-flex rounded-full border border-amber-300/45 bg-amber-400/20 px-3 py-1 text-xs font-semibold text-amber-50">
-              只过反重力扫码 / 短信验证
+              {isEn ? "Antigravity Verification Only" : "只过反重力手机扫码验证"}
             </span>
           </div>
           <h2 className="mt-3.5 text-balance text-2xl font-black tracking-tight sm:text-3xl">
-            {formatDetailBannerHeading(product.name, "反重力 Antigravity 24 小时自助代过")}
+            {isEn
+              ? "Antigravity Verification Bypass (Manual Service)"
+              : formatDetailBannerHeading(product.name, "反重力 Antigravity 人工代过验证")}
           </h2>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-sky-50/95">
-            专为 Antigravity 登录时被卡设备扫码或接码验证的 Google 账号打造。提交账号密码与备用码 / 2FA 至兑换站即可全自动过验。
+            {isEn
+              ? "Manual verification assistance for Google accounts stuck on Antigravity verification where BOTH QR code and selfie (face) options appear. Contact support after payment with your order number and verification screenshot."
+              : "专为 Antigravity 登录阶段触发「扫码 + 扫脸双选项」验证的 Google 账号提供人工代过服务。下单付款后联系在线客服核对验证页截图并安排专人处理。"}
           </p>
           <div className="mt-5 flex flex-wrap items-center gap-3">
-            <a
-              href="https://86ai.one"
-              target="_blank"
-              rel="noreferrer"
+            <button
+              type="button"
+              onClick={() => openPublicSupport()}
               className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-slate-900 shadow-sm transition hover:bg-sky-50"
             >
-              前往兑换站
-              <ExternalLink className="h-3.5 w-3.5 text-indigo-600" />
-            </a>
-            <a
-              href="https://flowus.cn/share/2d2e84c5-8d3f-4d97-9ef4-393dce136d1f?code=U5NARY"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/20"
-            >
-              反重力过验证教程
-              <ExternalLink className="h-3.5 w-3.5" />
-            </a>
+              <Headphones className="h-3.5 w-3.5 text-indigo-600" />
+              {isEn ? "Contact Online Support" : "联系在线客服处理"}
+            </button>
             <Link
               href="/tools?tool=2fa"
               className="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/20"
             >
-              站内 2FA 验证码工具
+              {isEn ? "2FA Code Tool" : "站内 2FA 验证码工具"}
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
@@ -711,11 +815,11 @@ export function AntigravityVerifyPassDetails({ product }: { product: Product }) 
         </div>
       </section>
 
-      {/* 自助代过流程 */}
+      {/* 人工代过流程 */}
       <section className="rounded-2xl border border-indigo-200 bg-white p-5">
         <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
           <CheckCircle2 className="h-5 w-5 text-indigo-700" />
-          拍前核对与 24 小时自助代过步骤
+          {isEn ? "Pre-Order Checklist & Manual Verification Steps" : "拍前核对与人工代过步骤"}
         </h3>
         <div className="mt-4 space-y-3">
           {steps.map(([title, text], idx) => (

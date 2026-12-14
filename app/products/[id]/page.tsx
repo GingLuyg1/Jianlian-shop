@@ -23,6 +23,9 @@ import { useCheckoutState } from "@/hooks/checkout/useCheckoutState";
 const AirMobileProductDetails = dynamic(() => import("@/components/products/details/AirMobileProductDetails"));
 const AppleGiftCardProductDetails = dynamic(() => import("@/components/products/details/AppleGiftCardProductDetails"));
 const AppleIdDetails = dynamic(() => import("@/components/checkout/CheckoutInlineProductDetails").then((m) => m.AppleIdDetails));
+const AntigravityVerifyPassDetails = dynamic(() =>
+  import("@/components/checkout/CheckoutInlineProductDetails").then((m) => m.AntigravityVerifyPassDetails)
+);
 const BrandGiftCardProductDetails = dynamic(() => import("@/components/products/details/BrandGiftCardProductDetails"));
 const SimTopupServiceProductDetails = dynamic(() => import("@/components/products/details/SimTopupServiceProductDetails"));
 const EncMobileProductDetails = dynamic(() => import("@/components/products/details/EncMobileProductDetails"));
@@ -408,6 +411,8 @@ function ProductDetailContent() {
                   <MovistarSimProductDetails product={product} />
                 ) : (product.name.toLowerCase().includes("rakuten") || (product.slug || "").includes("rakuten") || product.name.includes("乐天")) ? (
                   <RakutenMobileProductDetails product={product} />
+                ) : (product.name.includes("反重力") || product.name.toLowerCase().includes("antigravity") || (product.slug || "").includes("antigravity-24h-qr-pass")) ? (
+                  <AntigravityVerifyPassDetails product={product as unknown as Product} />
                 ) : isAppleGiftCardProduct(product) ? (
                   <AppleGiftCardProductDetails product={product} skus={skus} />
                 ) : isAppleIdProduct(product) ? (

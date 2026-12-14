@@ -79,10 +79,11 @@ test("buildOrderSuccessGuide routes manual, Gemini 3m, Antigravity, and generic 
     orderNo: "JL2026120703",
     productName: "反重力Antigravity 24小时自助代过",
     productSlug: "antigravity-24h-qr-pass",
-    deliveryType: "automatic",
+    deliveryType: "manual",
   });
-  assert.equal(anti.mode, "automatic");
-  assert.ok(anti.steps.some((s) => s.linkLabel === "兑换站" && s.linkHref === "https://86ai.one"));
+  assert.equal(anti.mode, "manual");
+  assert.match(anti.warningText, /扫描二维码.*自拍/);
+  assert.ok(!anti.steps.some((s) => s.linkHref === "https://86ai.one"));
   assert.ok(anti.steps.some((s) => s.linkHref === "https://myaccount.google.com/age-verification"));
 
   const generic = buildOrderSuccessGuide({
