@@ -555,7 +555,7 @@ prepare() {
   (cd "$target" && npm ci)
   write_prepare_marker "$sha" "$target"
   build_log="$RELEASE_ROOT/.jianlian-build-$sha.log"
-  if ! (cd "$target" && npm run build) > >(tee "$build_log") 2>&1; then
+  if ! (cd "$target" && NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=3072}" npm run build) > >(tee "$build_log") 2>&1; then
     if grep -Eqi 'next/font/google|fonts\.googleapis\.com' "$build_log" && grep -Eqi 'ETIMEDOUT|timeout' "$build_log"; then
       retry_marker="$(retry_marker_path "$sha")"
       printf 'RETRY_ALLOWED\n' >"$retry_marker"
@@ -581,7 +581,7 @@ retry_build() {
   printf 'RETRY_CONSUMED\n' >"$marker"
   chmod 600 "$marker"
   build_log="$RELEASE_ROOT/.jianlian-build-retry-$sha.log"
-  if ! (cd "$target" && npm run build) > >(tee "$build_log") 2>&1; then
+  if ! (cd "$target" && NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=3072}" npm run build) > >(tee "$build_log") 2>&1; then
     die "the single manual build retry failed; no further retry is allowed and PM2 was not changed"
   fi
   write_build_marker "$sha" "$target"
