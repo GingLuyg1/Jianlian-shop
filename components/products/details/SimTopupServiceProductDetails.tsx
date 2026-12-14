@@ -218,7 +218,7 @@ const THEMES = {
 } satisfies Record<string, CarrierTheme>;
 
 const DEFAULT_HIGHLIGHTS = (carrier: string, dialPrefix: string): Array<{ tag: string; title: string; desc: string }> => [
-  { tag: "官方直采", title: "正规官方一手卡密", desc: `直连国际持牌上游实时采购 ${carrier} 官方充值卡密，杜绝黑卡与二手回收码风险。` },
+  { tag: "官方直供", title: "正规官方一手卡密", desc: `官方直供全新一手 ${carrier} 正版充值卡密，杜绝黑卡与二手回收码风险。` },
   { tag: "秒级发码", title: "7×24h 全自动秒发", desc: "支付成功后系统自动向官方渠道取码，通常 3–15 秒即可在订单页与邮箱查看完整 PIN。" },
   { tag: "免绑外卡", title: "跳过海外信用卡风控", desc: "无需持有英美本土借记卡或账单地址，支持支付宝、微信、余额与 USDT 轻松购买。" },
   { tag: "国内可充", title: "国内漫游自助秒入账", desc: "身处中国大陆也能通过运营商官网或官方 App 远程输入 PIN 码完成话费余额续费。" },
@@ -244,7 +244,7 @@ const CARRIER_PROFILES: Record<CarrierKey, CarrierProfile> = {
       "保号核心提示：Giffgaff 卡片每 180 天需产生一次计费行为（如发 1 条短信约 £0.30）或充值一次，充值 £10 余额即可轻松支撑多年国内漫游免费收验证码！",
     pinFormatLabel: "16 位纯数字官方充值卡密（Voucher Code）",
     pinSample: "4829 - 1034 - 9582 - 7361",
-    pinAnatomy: ["① 16位纯数字卡密", "② 实时直采一手新码", "③ 支持新卡 £10 激活", "④ 官网/43430 秒入账"],
+    pinAnatomy: ["① 16位纯数字卡密", "② 官方直供一手新码", "③ 支持新卡 £10 激活", "④ 官网/43430 秒入账"],
     ussdCommand: "英国本地免费拨打 43430 → 按 1 输入 16 位卡密",
     officialUrl: "giffgaff.com/top-up",
     officialHref: "https://www.giffgaff.com/top-up",
@@ -253,7 +253,7 @@ const CARRIER_PROFILES: Record<CarrierKey, CarrierProfile> = {
     theme: THEMES.emerald,
     highlights: [
       { tag: "新卡可激活", title: "支持新卡免外卡首次激活", desc: "手头有全新 Giffgaff 白卡/赠 £5 卡但没外币卡？直接用 £10 卡密即可在官网完成激活开卡。" },
-      { tag: "秒级发码", title: "7×24h 自动直采出码", desc: "系统全自动对接官方渠道采购，支付完成后 3–15 秒自动发码至订单详情页与联系邮箱。" },
+      { tag: "秒级发码", title: "7×24h 自动实时出码", desc: "系统全自动实时配码直发，支付完成后 3–15 秒自动发码至订单详情页与联系邮箱。" },
       { tag: "保号神器", title: "£10 余额轻松保号数年", desc: "充入 Credit 余额后不会自动到期清零，配合每 180 天一次低额计费即可长期稳定持有 +44 号。" },
       { tag: "国内可充", title: "国内直连官网即可兑换", desc: "身处中国大陆无需英国本地信号，打开 giffgaff.com/top-up 或 App 粘贴 16 位码即刻到账。" },
       { tag: "自由切包", title: "余额 / Goodybag 灵活选", desc: "既可留作纯余额 0 月租保号，也可随时在 App 用余额购买英国通话及欧盟漫游月流量包。" },
@@ -309,7 +309,7 @@ const CARRIER_PROFILES: Record<CarrierKey, CarrierProfile> = {
       { title: "仅限英国 Giffgaff（+44）号码", detail: "", desc: "本卡密仅适用于英国 Giffgaff 预付费账号，无法用于 O2、Vodafone 或其他运营商。" },
       { title: "保号务必选择「Add credit 余额」", detail: "", desc: "国内收码保号请勿误选「Buy a plan 月套餐」，否则 30 天到期清零；充入 Credit 余额才可长期留存！" },
       { title: "国内漫游切勿拨打 43430", detail: "", desc: "中国大陆漫游环境下拨打 43430 可能失败或产生高额漫游语音费，直接网页 giffgaff.com/top-up 免费兑换最稳妥。" },
-      { title: "一次性数字卡密发码不退换", detail: "", desc: "系统实时向官方渠道采购发码后即具备唯一性，不支持无理由退换；请于发码后 24 小时内完成充值核验。" },
+      { title: "一次性数字卡密发码不退换", detail: "", desc: "系统实时配发官方唯一卡密，发出后不支持无理由退换；请于发码后 24 小时内完成充值核验。" },
     ].map(({ title, desc }) => ({ title, desc })),
     faqs: [
       { q: "人在中国大陆，没有英国 IP 或外币卡可以顺利充值吗？", a: "完全可以！收到 16 位 PIN 卡密后直接登录 Giffgaff 官网或官方 App 兑换，不需要绑定任何信用卡，国内网络即可秒到账。" },
@@ -332,7 +332,7 @@ const CARRIER_PROFILES: Record<CarrierKey, CarrierProfile> = {
     currencySymbol: "£",
     tagline: "沃达丰英国官方充值 PIN · 支持 Pay As You Go 余额 & Big Value 套餐",
     intro:
-      "适用于英国 Vodafone（+44）Pay As You Go 预付费实体卡与 eSIM 的官方直采充值卡密。免绑英国银行卡，支付后 7×24h 自动发码，支持 My Vodafone App、官网及官方拨号快速入账。",
+      "适用于英国 Vodafone（+44）Pay As You Go 预付费实体卡与 eSIM 的官方直供充值卡密。免绑英国银行卡，支付后 7×24h 自动发码，支持 My Vodafone App、官网及官方拨号快速入账。",
     keepAliveTip:
       "国家隔离必看：本商品专用于【英国 Vodafone UK（+44 / 英镑 GBP）】预付费号码，严禁用于西班牙 Vodafone（+34 / 欧元）或其他国家子网！",
     pinFormatLabel: "12 / 16 位官方充值 PIN 卡密（Top-up Voucher）",
@@ -395,14 +395,14 @@ const CARRIER_PROFILES: Record<CarrierKey, CarrierProfile> = {
       { title: "严格区分英国 Vodafone（+44）与西班牙 Vodafone（+34）", desc: "本站同时销售西班牙 Vodafone 实体卡（+34），本充值卡密【仅支持英国 Vodafone UK（+44）】，跨国完全不通用！" },
       { title: "仅限 Pay As You Go 预付费账户", desc: "英国 Vodafone 合约月结账单（Pay Monthly）不支持使用此 PIN 卡密抵扣。" },
       { title: "核对号码未超期注销", desc: "若号码超过 180 天无计费活动已被运营商收回，卡密将无法兑换到账。" },
-      { title: "一次性数字卡密发码不退换", desc: "系统实时直采发码后不支持无理由退换，请于 24 小时内完成兑换核验。" },
+      { title: "一次性数字卡密发码不退换", desc: "系统实时发码后不支持无理由退换，请于 24 小时内完成兑换核验。" },
     ],
     faqs: [
       { q: "我的西班牙 Vodafone（+34）卡能用这张充值卡吗？", a: "绝对不可以！这是英国 Vodafone UK（+44 / GBP）专用卡密，与西班牙 Vodafone（+34 / EUR）分属不同国家系统，无法互通。" },
       { q: "充值后会自动扣月套餐吗？", a: "若您的号码此前开启了 Big Value Bundle 自动续费，余额达标后会自动扣缴；如只需纯余额保号，请先在 App 关闭自动续费。" },
       { q: "在国内可以远程给英国 Vodafone 充值吗？", a: "可以，通过 My Vodafone App 或英国官网自助兑换即可；若官网加载受限，切换英国节点后再操作。" },
       { q: "英国 Vodafone 多久需要充一次或用一次保号？", a: "官方通常要求每 180 天至少产生一次计费行为（发短信/通话/流量或充值）以维持号码有效。" },
-      { q: "下单支付后多久自动发码？", a: "全自动直连官方渠道采购，支付完成后 3–15 秒自动发码至订单页与您的联系邮箱。" },
+      { q: "下单支付后多久自动发码？", a: "系统 7×24h 全自动实时出码，支付完成后 3–15 秒自动发码至订单页与您的联系邮箱。" },
       { q: "兑换时提示报错怎么处理？", a: "请核对号码归属为英国 +44 预付费号且输入无空格，保留报错截图并在 24 小时内联系在线客服核查。" },
     ],
   },
@@ -487,7 +487,7 @@ const CARRIER_PROFILES: Record<CarrierKey, CarrierProfile> = {
       { q: "为什么在 EE 官网绑定国内 Visa/MasterCard 经常支付失败？", a: "EE 支付系统严格校验英国本地银行发卡行与账单邮编（AVS），使用官方 16 位充值卡密可直接跳过银行卡风控稳定入账。" },
       { q: "充值卡密是直接变成余额还是自动开通套餐？", a: "默认充入您的 EE Pay As You Go 话费余额（Credit），随后可在 EE App 自主选择留作保号余额或购买月度 Data Pack。" },
       { q: "国内漫游环境下可以登录 EE App 兑换吗？", a: "可以！已开通漫游的 EE 号码在国内可接收登录短信，登录 App 或官网即可完成充值。" },
-      { q: "下单支付后多久能收到卡密？", a: "7×24h 全自动直采，支付成功后 3–15 秒即可在「我的订单」及联系邮箱查看完整 PIN。" },
+      { q: "下单支付后多久能收到卡密？", a: "7×24h 全自动直发，支付成功后 3–15 秒即可在「我的订单」及联系邮箱查看完整 PIN。" },
       { q: "多张卡密可以连续充值叠加余额吗？", a: "可以，依次兑换多张卡密即可累加至账户总余额。" },
       { q: "兑换时报错怎么办？", a: "请检查号码归属与卡密位数，确保无多余空格；如仍有异常请 24 小时内保留截图联系在线客服。" },
     ],
@@ -567,14 +567,14 @@ const CARRIER_PROFILES: Record<CarrierKey, CarrierProfile> = {
       { title: "严禁用于中国香港 3HK（+852）", desc: "本卡密仅适用于【英国 Three UK（+44 / GBP）】，与香港 3HK / DIY 万能卡分属不同体系，不能互通！" },
       { title: "仅支持 Pay As You Go 预付费账户", desc: "Three 英国后付费月结账单（Pay Monthly）不支持使用此卡密。" },
       { title: "注意 180 天活跃保号期限", desc: "请确保号码未超期注销，并保持每 180 天至少一次计费消费或充值。" },
-      { title: "一次性数字商品发码不退换", desc: "官方直采发码具有唯一性，请确认归属英国 Three 后下单，24 小时内完成核验。" },
+      { title: "一次性数字商品发码不退换", desc: "官方实时发码具有唯一性，请确认归属英国 Three 后下单，24 小时内完成核验。" },
     ],
     faqs: [
       { q: "我的香港 3HK 万能卡可以用这张 Three 充值卡吗？", a: "不可以！本商品是英国 Three UK（+44 / 英镑）充值卡密，无法充值香港 3HK（+852 / 港币）号码。" },
       { q: "充值后如何用余额购买 Data Pack？", a: "余额入账后登录 My3 官网或 Three App，进入「Buy a Data Pack」选择使用账户 Credit 支付即可。" },
       { q: "身处国内可以给 Three UK 充值吗？", a: "可以！直接通过 three.co.uk 官网的 Top-up with Voucher 页面输入手机号与 16 位卡密即可远程入账。" },
-      { q: "支付后多久发货？", a: "7×24h 自动直采发码，付款后 3–15 秒即可在订单页与联系邮箱获取 PIN 码。" },
-      { q: "卡密有使用期限吗？", a: "均为下单时实时采购的新鲜官方卡密，但为保障核验与售后时效，建议 24 小时内完成充值。" },
+      { q: "支付后多久发货？", a: "7×24h 自动实时发码，付款后 3–15 秒即可在订单页与联系邮箱获取 PIN 码。" },
+      { q: "卡密有使用期限吗？", a: "均为官方直供全新一手卡密，为保障核验与售后时效，建议 24 小时内完成充值。" },
       { q: "兑换提示报错怎么售后？", a: "请确认号码属英国 Three 预付费号且未销号，截图报错并在 24 小时内联系在线客服排查。" },
     ],
   },
@@ -588,7 +588,7 @@ const CARRIER_PROFILES: Record<CarrierKey, CarrierProfile> = {
     dialPrefix: "+44",
     currencyCode: "GBP",
     currencySymbol: "£",
-    tagline: "英国 Lebara 官方直采充值卡密 · 支持 *1345*PIN# 一键直充",
+    tagline: "英国 Lebara 官方直供充值卡密 · 支持 *1345*PIN# 一键直充",
     intro:
       "适用于英国 Lebara Mobile（+44）预付费手机卡的官方 16 位充值 PIN 卡密。依托英国 Vodafone 优质信号，主打极低国际长途资费与灵活 30 天无合约套餐，支持官网、MyLebara App 及 *1345*PIN# 快捷直充。",
     keepAliveTip:
@@ -653,13 +653,13 @@ const CARRIER_PROFILES: Record<CarrierKey, CarrierProfile> = {
       { title: "仅限英国区 Lebara UK（+44）", desc: "德国、法国、荷兰、澳洲等国 Lebara 系统各自独立，本卡密仅适用于英国英镑区 lebara.co.uk！" },
       { title: "确认号码未超期注销", desc: "请先确认您的英国号处于有效状态，长期停用已被运营商回收的号码无法入账。" },
       { title: "国内漫游推荐官网/App 兑换", desc: "人在国内如 USSD 指令无法发送，请直接登录 MyLebara App 或英国官网网页兑换。" },
-      { title: "一次性数字卡密发码不退换", desc: "官方实时直采发码后不支持无理由退换，请于 24 小时内完成充值核验。" },
+      { title: "一次性数字卡密发码不退换", desc: "官方实时发码后不支持无理由退换，请于 24 小时内完成充值核验。" },
     ],
     faqs: [
       { q: "德国或荷兰的 Lebara 手机卡可以用这张卡密吗？", a: "不可以！Lebara 各国卡密严格按国家隔离，本商品仅适用于英国 Lebara UK（+44 / GBP）。" },
       { q: "怎么查英国 Lebara 当前剩余话费？", a: "在手机拨号盘输入 *#1345# 呼出，或登录 MyLebara App 即可查看实时余额。" },
       { q: "充值 £5 后可以直接买流量套餐吗？", a: "可以！余额入账后可在 App 内选购对应面额的 30 天 SIM-only 套餐，也可留作余额保号。" },
-      { q: "下单支付后多久自动发码？", a: "7×24h 全自动直采发码，支付成功后约 3–15 秒即可在订单页与联系邮箱查看卡密。" },
+      { q: "下单支付后多久自动发码？", a: "7×24h 全自动实时发码，支付成功后约 3–15 秒即可在订单页与联系邮箱查看卡密。" },
       { q: "多张充值卡可以叠加充入同一个号码吗？", a: "支持，依次兑换即可累加至您的 Lebara 账户余额。" },
       { q: "兑换遇到报错怎么办？", a: "请确认访问的是英国站点 lebara.co.uk 且未夹杂空格；如仍异常请 24 小时内截图联系在线客服。" },
     ],
@@ -676,7 +676,7 @@ const CARRIER_PROFILES: Record<CarrierKey, CarrierProfile> = {
     currencySymbol: "£",
     tagline: "英国 Lyca Mobile 官方充值 PIN · 支持 *131*PIN# 一键直充",
     intro:
-      "适用于英国 Lyca Mobile（+44）预付费手机卡的官方直采充值卡密。依托英国 EE 高速网络，支持 £5 起多档英镑面额，无需绑定英国银行卡，通过官网、App 或拨号指令 *131*PIN# 即可秒速入账。",
+      "适用于英国 Lyca Mobile（+44）预付费手机卡的官方直供充值卡密。依托英国 EE 高速网络，支持 £5 起多档英镑面额，无需绑定英国银行卡，通过官网、App 或拨号指令 *131*PIN# 即可秒速入账。",
     keepAliveTip:
       "国家隔离提醒：本商品为【英国区 Lyca Mobile UK（+44 / GBP）】专用；如您使用的是美国 Lyca Mobile（+1 / USD），请选择本站「Lyca Mobile 美国话费充值卡」！",
     pinFormatLabel: "12–16 位官方 Lyca Mobile UK 充值卡密",
@@ -739,13 +739,13 @@ const CARRIER_PROFILES: Record<CarrierKey, CarrierProfile> = {
       { title: "严禁与美国 Lyca Mobile（+1）混用", desc: "英国 Lyca（.co.uk / 英镑）与美国 Lyca（.us / 美元）完全隔离，下单前务必确认区号为 +44！" },
       { title: "确认号码处于正常有效状态", desc: "若号码因长期停用被运营商回收注销，卡密将无法兑换入账。" },
       { title: "国内漫游推荐官网/App 兑换", desc: "漫游状态下 USSD 代码可能受限，直接登录英国官网或 App 核销更稳定。" },
-      { title: "一次性 PIN 码发码不退换", desc: "官方实时直采发码不可撤销，请于 24 小时内完成充值核验。" },
+      { title: "一次性 PIN 码发码不退换", desc: "官方实时发码不可撤销，请于 24 小时内完成充值核验。" },
     ],
     faqs: [
       { q: "美国 Lyca Mobile（+1）能用这张英国卡密吗？", a: "不能！本商品仅限英国 Lyca Mobile UK（+44 / GBP），美国区请在本站选择「Lyca Mobile 美国话费充值卡」。" },
       { q: "怎么查询 Lyca UK 当前余额？", a: "英国本机拨打 *131# 或登录 My Lyca UK App 即可实时查看。" },
       { q: "充值后可以直接购买 UK 月度套餐吗？", a: "可以！余额入账后在 App 或官网选择使用账户 Credit 购买对应月度流量/通话包即可。" },
-      { q: "下单支付后多久自动发码？", a: "7×24h 自动直采发码，支付成功后约 3–15 秒自动显示在订单页并同步发送至您的联系邮箱。" },
+      { q: "下单支付后多久自动发码？", a: "7×24h 自动实时发码，支付成功后约 3–15 秒自动显示在订单页并同步发送至您的联系邮箱。" },
       { q: "多张充值卡密可以连续叠加吗？", a: "可以，依次输入兑换即可累计到同一号码的余额中。" },
       { q: "兑换报错怎么售后？", a: "请确认在英国站 lycamobile.co.uk 操作且无空格，如仍异常请 24 小时内截图联系在线客服。" },
     ],
@@ -825,14 +825,14 @@ const CARRIER_PROFILES: Record<CarrierKey, CarrierProfile> = {
       { title: "仅限 T-Mobile Prepaid 预付费账户", desc: "不支持 T-Mobile Postpaid 后付费合约账单，亦不支持 Metro by T-Mobile 或 Mint Mobile 等独立子品牌。" },
       { title: "请注意区分 Ultra Mobile 体系", desc: "Ultra Mobile（如 $3 紫卡/橙卡 PayGo）为独立虚拟运营商，下单前请确认您的缴费官网是 prepaid.t-mobile.com！" },
       { title: "国内打开官网请配合美区 IP", desc: "T-Mobile 官网对非美国 IP 偶有限流或人机验证，切换干净美区网络后操作更流畅。" },
-      { title: "一次性数字卡密发码不退换", desc: "官方实时直采发码不可撤回，请确认账户类型后下单，24 小时内完成充值核验。" },
+      { title: "一次性数字卡密发码不退换", desc: "官方实时发码不可撤回，请确认账户类型后下单，24 小时内完成充值核验。" },
     ],
     faqs: [
       { q: "我的 T-Mobile 是合约月结账单（Postpaid），能用这个卡密吗？", a: "不可以！本 Refill PIN 仅支持 T-Mobile Prepaid（预付费）账户，Postpaid 后付费账单无法核销。" },
       { q: "Ultra Mobile $3 橙卡/紫卡可以用 T-Mobile 充值卡密吗？", a: "一般不通用。Ultra Mobile 为独立计费的 MVNO 虚拟运营商，本卡密仅适用于原生 T-Mobile Prepaid 账户。" },
       { q: "充值卡密入账后，月租会自动从余额扣款吗？", a: "是的！月租到期日系统会自动优先扣除 Prepaid 账户内的美元余额完成续期。" },
       { q: "人在中国大陆如何给 T-Mobile 充值？", a: "配合美区网络登录 prepaid.t-mobile.com 网页输入 Refill PIN 即可，或在开启 Wi-Fi Calling 后拨打 *233*PIN#。" },
-      { q: "下单支付后多久自动发码？", a: "7×24h 全自动直采，支付完成后 3–15 秒即可在订单详情页与联系邮箱查看 PIN。" },
+      { q: "下单支付后多久自动发码？", a: "7×24h 全自动直发，支付完成后 3–15 秒即可在订单详情页与联系邮箱查看 PIN。" },
       { q: "兑换遇到报错如何处理？", a: "请确认账户确为 Prepaid 且使用美区网络访问；如遇卡密本身问题请在 24 小时内截图联系在线客服。" },
     ],
   },
@@ -848,7 +848,7 @@ const CARRIER_PROFILES: Record<CarrierKey, CarrierProfile> = {
     currencySymbol: "$",
     tagline: "美国 AT&T Prepaid 官方充值 PIN · 支持 *888*PIN# 与 paygonline 自助入账",
     intro:
-      "适用于美国 AT&T Prepaid（原 GoPhone，+1）预付费手机卡的官方直采 Refill PIN 卡密。无需美区信用卡，自动秒发卡密，轻松完成预付费余额续费、保号延期及月度流量套餐自动扣款。",
+      "适用于美国 AT&T Prepaid（原 GoPhone，+1）预付费手机卡的官方直供 Refill PIN 卡密。无需美区信用卡，自动秒发卡密，轻松完成预付费余额续费、保号延期及月度流量套餐自动扣款。",
     keepAliveTip:
       "余额有效期贴士：AT&T Prepaid 余额有效期与充值面额挂钩（通常 $10–$24 为 30 天，$25–$99 为 90 天，$100+ 为 365 天），可按保号周期灵活挑选面额！",
     pinFormatLabel: "10–12 位官方 AT&T Prepaid Refill PIN",
@@ -911,14 +911,14 @@ const CARRIER_PROFILES: Record<CarrierKey, CarrierProfile> = {
       { title: "仅限 AT&T Prepaid 预付费卡", desc: "不支持 AT&T Postpaid 后付费账单，亦不支持 Cricket Wireless 等子品牌。" },
       { title: "登录 paygonline.com 务必使用美区 IP", desc: "AT&T 官网对非美区直连 IP 经常直接返回 Access Denied，请先切换稳定美国网络再访问。" },
       { title: "留意不同面额的余额有效期规则", desc: "小额面额（$10–$24）余额通常 30 天有效，$25+ 为 90 天，$100+ 为 365 天，具体以官方入账提示为准。" },
-      { title: "一次性 PIN 码发码不退换", desc: "系统实时直采发码后不支持无理由退换，请在 24 小时内完成核验充值。" },
+      { title: "一次性 PIN 码发码不退换", desc: "系统实时发码后不支持无理由退换，请在 24 小时内完成核验充值。" },
     ],
     faqs: [
       { q: "为什么我在国内直接打不开 paygonline.com（提示 Access Denied）？", a: "AT&T 官网启用了严格地理围栏，中国大陆直连会被拒绝访问。请切换干净稳定的美国线路代理并刷新页面即可正常登录。" },
       { q: "充值卡密可以累加并顺延有效期吗？", a: "可以！每次充值后账户余额累加，且有效期会按本次充值的面额档位对应天数向后顺延。" },
       { q: "Cricket Wireless 可以用 AT&T 充值卡密吗？", a: "不可以！两者计费系统完全独立，本卡密仅限原生 AT&T Prepaid 使用。" },
       { q: "怎么查询 AT&T Prepaid 余额和到期日？", a: "登录 paygonline.com 首页查看，或在美国本机拨打 *777# 免费查余额。" },
-      { q: "下单支付后多久自动发码？", a: "7×24h 全自动直采，支付成功后 3–15 秒自动发码至订单详情页与联系邮箱。" },
+      { q: "下单支付后多久自动发码？", a: "7×24h 全自动直发，支付成功后 3–15 秒自动发码至订单详情页与联系邮箱。" },
       { q: "充值提示报错怎么售后？", a: "请确认账号确属 AT&T Prepaid 且号码未过期回收，保留截图并在 24 小时内联系在线客服核查。" },
     ],
   },
@@ -934,7 +934,7 @@ const CARRIER_PROFILES: Record<CarrierKey, CarrierProfile> = {
     currencySymbol: "$",
     tagline: "美国全美信号标杆 Verizon 官方 Prepaid 充值 PIN · 秒级自动发码",
     intro:
-      "适用于美国顶级运营商 Verizon Prepaid（+1）预付费手机卡的官方直采 Refill PIN 卡密。免绑美区信用卡，支付后自动交付官方 PIN 码，支持 My Verizon App、官网及拨号 #768 快速续费。",
+      "适用于美国顶级运营商 Verizon Prepaid（+1）预付费手机卡的官方直供 Refill PIN 卡密。免绑美区信用卡，支付后自动交付官方 PIN 码，支持 My Verizon App、官网及拨号 #768 快速续费。",
     keepAliveTip:
       "账户核对提示：本卡密仅适用于【Verizon 原生 Prepaid 预付费】账户，不适用于 Postpaid 后付费账单及 Visible / Total Wireless 等子品牌！",
     pinFormatLabel: "12 位官方 Verizon Prepaid Refill PIN",
@@ -997,13 +997,13 @@ const CARRIER_PROFILES: Record<CarrierKey, CarrierProfile> = {
       { title: "仅限 Verizon Prepaid 预付费账户", desc: "不支持 Verizon Postpaid 合约账单，亦不适用于 Visible、Total by Verizon、TracFone 等子品牌。" },
       { title: "访问官网请配合稳定美国 IP", desc: "中国大陆直连访问 verizon.com 常受限，建议切换美区节点后再登录兑换。" },
       { title: "留意逾期 60 天回收规则", desc: "Verizon Prepaid 逾期超过 60 天未缴费可能导致号码永久释放，请提前完成充值。" },
-      { title: "一次性数字商品发码不退换", desc: "官方直采发码具有唯一性，售出后不支持无理由退换，请在 24 小时内完成充值核验。" },
+      { title: "一次性数字商品发码不退换", desc: "官方实时发码具有唯一性，售出后不支持无理由退换，请在 24 小时内完成充值核验。" },
     ],
     faqs: [
       { q: "Visible 手机卡可以用 Verizon 充值卡吗？", a: "不可以！Visible 虽然共享 Verizon 基站，但计费体系完全独立，本卡密仅限 Verizon 原生 Prepaid 账户。" },
       { q: "可以在不登录密码的情况下帮朋友充值吗？", a: "Verizon 官网提供 Quick Pay / Express Refill 入口，支持输入手机号与 Refill PIN 直接缴费。" },
       { q: "充值卡密入账后余额能累加吗？", a: "可以！多张 Refill PIN 依次兑换后会自动累计到您的 Prepaid 账户余额中。" },
-      { q: "下单支付后多久能拿到 PIN 码？", a: "7×24h 全自动直采，支付成功后 3–15 秒自动发码至订单详情页与联系邮箱。" },
+      { q: "下单支付后多久能拿到 PIN 码？", a: "7×24h 全自动直发，支付成功后 3–15 秒自动发码至订单详情页与联系邮箱。" },
       { q: "怎么查 Verizon Prepaid 账户余额？", a: "登录 My Verizon App，或在本机拨打 #225（#BAL）即可免费查询。" },
       { q: "兑换提示报错如何处理？", a: "请核对账号确为 Verizon Prepaid 且输入无空格，保留报错截图并在 24 小时内联系在线客服核查。" },
     ],
@@ -1020,7 +1020,7 @@ const CARRIER_PROFILES: Record<CarrierKey, CarrierProfile> = {
     currencySymbol: "$",
     tagline: "美国 Lyca Mobile 官方充值 PIN · 支持 *611*PIN# 与官网秒速入账",
     intro:
-      "专用于美国区 Lyca Mobile US（+1）预付费手机卡的官方直采充值 PIN 卡密。依托 T-Mobile 全美网络，支持拨号指令 *611*PIN# 及 lycamobile.us 官网秒速入账，免绑美区银行卡，7×24h 自动发码。",
+      "专用于美国区 Lyca Mobile US（+1）预付费手机卡的官方直供充值 PIN 卡密。依托 T-Mobile 全美网络，支持拨号指令 *611*PIN# 及 lycamobile.us 官网秒速入账，免绑美区银行卡，7×24h 自动发码。",
     keepAliveTip:
       "国家隔离提醒：本商品为【美国区 Lyca Mobile US（+1 / USD）】专用；如果您使用的是英国 Lyca Mobile（+44 / GBP），请选择本站「Lyca Mobile 英国话费充值卡」！",
     pinFormatLabel: "12 位官方 Lyca Mobile US 充值 PIN",
@@ -1083,13 +1083,13 @@ const CARRIER_PROFILES: Record<CarrierKey, CarrierProfile> = {
       { title: "严禁与英国 Lyca Mobile（+44）混用", desc: "美国 Lyca（+1 / USD）与英国 Lyca（+44 / GBP）完全隔离，下单前务必确认号段为 +1！" },
       { title: "确认号码未超期停用", desc: "若号码长期欠费停用被运营商回收，卡密将无法兑换到账。" },
       { title: "国内访问建议配合美区网络", desc: "国内直连访问 lycamobile.us 偶尔较慢，切换美区线路操作更顺畅。" },
-      { title: "一次性数字商品发码不退换", desc: "官方实时直采发码后不支持无理由退换，请在 24 小时内完成充值核验。" },
+      { title: "一次性数字商品发码不退换", desc: "官方实时发码后不支持无理由退换，请在 24 小时内完成充值核验。" },
     ],
     faqs: [
       { q: "英国 Lyca Mobile（+44）可以用这张美国卡密吗？", a: "不可以！本商品仅限美国 Lyca Mobile US（+1 / USD），英国卡请在本站选择英国区 Lyca 充值卡。" },
       { q: "充值后怎么开通包含国际通话的月度套餐？", a: "美元余额到账后，登录 My Lyca US 官网或 App 选择所需 Plan，支付方式选账户余额（Wallet）即可。" },
       { q: "怎么查询当前账户余额？", a: "美国本机拨打 *611# 或登录 lycamobile.us 账号即可实时查询。" },
-      { q: "下单支付后多久自动发码？", a: "7×24h 自动直采发码，支付成功后约 3–15 秒即可在订单详情页与联系邮箱查看。" },
+      { q: "下单支付后多久自动发码？", a: "7×24h 自动实时发码，支付成功后约 3–15 秒即可在订单详情页与联系邮箱查看。" },
       { q: "多张充值卡可以叠加吗？", a: "可以！依次输入不同 PIN 码即可累加至同一号码余额中。" },
       { q: "充值提示无效怎么办？", a: "请确认是在美国站 lycamobile.us 兑换且无空格；如有异常请 24 小时内截图联系在线客服。" },
     ],
@@ -1106,7 +1106,7 @@ const CARRIER_PROFILES: Record<CarrierKey, CarrierProfile> = {
     currencySymbol: "$",
     tagline: "美国 Simple Mobile 官方 15 位服务 PIN · 支持 Reserve 队列无缝续期",
     intro:
-      "适用于美国 Simple Mobile（+1）预付费手机卡的官方直采 Service PIN 充值卡密。无合约束缚、免绑美国信用卡，支付后秒级自动发码，支持官网及短信 611611 一键续费，并可加入 Reserve 储备队列无缝衔接！",
+      "适用于美国 Simple Mobile（+1）预付费手机卡的官方直供 Service PIN 充值卡密。无合约束缚、免绑美国信用卡，支付后秒级自动发码，支持官网及短信 611611 一键续费，并可加入 Reserve 储备队列无缝衔接！",
     keepAliveTip:
       "防浪费必看：如果当前 30 天套餐尚未到期，兑换 PIN 码时请务必选择「Add to Reserve（加入储备队列）」，当前周期结束后会自动无缝续期，绝不覆盖剩余天数！",
     pinFormatLabel: "15 位官方 Simple Mobile Service PIN",
@@ -1132,7 +1132,7 @@ const CARRIER_PROFILES: Record<CarrierKey, CarrierProfile> = {
         title: "免绑美国银行卡轻松缴费",
         badge: "跳过官网风控",
         items: [
-          { name: "绕开美区信用卡账单校验", desc: "无须美国发行的信用卡或借记卡，官方直采 15 位 Service PIN 稳定核销。" },
+          { name: "绕开美区信用卡账单校验", desc: "无须美国发行的信用卡或借记卡，官方直供 15 位 Service PIN 稳定核销。" },
           { name: "明码标价无自动续扣陷阱", desc: "按需购码续期，不用担心绑卡后忘记取消被持续扣费。" },
         ],
       },
@@ -1169,13 +1169,13 @@ const CARRIER_PROFILES: Record<CarrierKey, CarrierProfile> = {
       { title: "仅限美国 Simple Mobile（+1）使用", desc: "不可用于 TracFone、Total Wireless、Straight Talk 或原生 T-Mobile 账户。" },
       { title: "当期未到期务必选「Add to Reserve」", desc: "若当前套餐还剩多天，请选加入 Reserve 储备队列，避免选择立即覆盖导致剩余天数作废！" },
       { title: "访问官网请配合美国 IP 环境", desc: "Simple Mobile 官网对非美区 IP 常有 Cloudflare 拦截，请切稳定美区节点打开。" },
-      { title: "一次性数字卡密发码不退换", desc: "官方实时直采发码后不支持无理由退换，请在 24 小时内完成核验充值。" },
+      { title: "一次性数字卡密发码不退换", desc: "官方实时发码后不支持无理由退换，请在 24 小时内完成核验充值。" },
     ],
     faqs: [
       { q: "现在的月套餐还剩 5 天才到期，提前用 PIN 充会浪费吗？", a: "不会！兑换时选择「Add to Reserve（加入储备队列）」，当前周期结束后系统会自动无缝衔接新 30 天周期。" },
       { q: "Simple Mobile 充值卡能用在原生 T-Mobile 卡上吗？", a: "不可以！两者计费系统完全独立，本卡密仅限 Simple Mobile 账户。" },
       { q: "如何查询当前剩余流量和到期时间？", a: "美国本机发送短信「BALANCE」至 611611，或登录 My Simple Mobile App 查看。" },
-      { q: "下单支付后多久自动发货？", a: "7×24h 全自动直采，支付完成后 3–15 秒自动发码至订单详情页与联系邮箱。" },
+      { q: "下单支付后多久自动发货？", a: "7×24h 全自动直发，支付完成后 3–15 秒自动发码至订单详情页与联系邮箱。" },
       { q: "国内打开 simplemobile.com 提示被拦截怎么办？", a: "请切换干净的美区线路代理并尝试浏览器无痕窗口访问。" },
       { q: "兑换遇到报错如何售后？", a: "请截图报错页面并在 24 小时内点击下方「联系在线客服」，我们将第一时间协助核查。" },
     ],
@@ -1192,7 +1192,7 @@ const CARRIER_PROFILES: Record<CarrierKey, CarrierProfile> = {
     currencySymbol: "$",
     tagline: "美国 Red Pocket 官方充值 PIN · 支持 GSMA / GSMT / CDMAV 全网续费",
     intro:
-      "适用于美国全网通虚拟运营商 Red Pocket Mobile（+1）的官方直采充值 PIN 卡密。无论您的号码运行在 GSMA（AT&T）、GSMT（T-Mobile）还是 CDMAV（Verizon）网络下，均可免绑美卡在官网自助续期！",
+      "适用于美国全网通虚拟运营商 Red Pocket Mobile（+1）的官方直供充值 PIN 卡密。无论您的号码运行在 GSMA（AT&T）、GSMT（T-Mobile）还是 CDMAV（Verizon）网络下，均可免绑美卡在官网自助续期！",
     keepAliveTip:
       "档位核对贴士：Red Pocket 充值卡密对应特定档位计划，登录 redpocket.com/my-lines 进入对应号码后选择「Pay with a PIN」即可完成续费！",
     pinFormatLabel: "16 位官方 Red Pocket Refill PIN 卡密",
@@ -1255,13 +1255,13 @@ const CARRIER_PROFILES: Record<CarrierKey, CarrierProfile> = {
       { title: "请核对所选面额与当前线路档位匹配", desc: "Red Pocket 部分面额 PIN 对应特定计划档位，兑换前请在 My Lines 核对当前套餐避免变更结构。" },
       { title: "仅限美国 Red Pocket Mobile 使用", desc: "不可用于 AT&T、T-Mobile、Verizon 原生账户或其他虚拟运营商。" },
       { title: "留意到期宽限期防止丢号", desc: "号码过期后宽限期有限，请务必在官方回收前及时完成续费。" },
-      { title: "一次性数字商品发码不退换", desc: "系统实时直采发码后不支持无理由退换，请在 24 小时内完成充值核验。" },
+      { title: "一次性数字商品发码不退换", desc: "系统实时发码后不支持无理由退换，请在 24 小时内完成充值核验。" },
     ],
     faqs: [
       { q: "我的 Red Pocket 是 GSMT（T-Mobile 网络）卡，可以用这张 PIN 吗？", a: "可以！Red Pocket 官方充值 PIN 同时兼容旗下 GSMA（AT&T）、GSMT（T-Mobile）与 CDMAV（Verizon）三大网络。" },
       { q: "人在中国大陆可以直接在官网续费吗？", a: "可以！登录 redpocket.com/my-lines 进入对应号码输入 PIN 码即可远程完成续期。" },
       { q: "全新未激活的 Red Pocket 卡能用这个 PIN 激活吗？", a: "可以！访问 redpocket.com/activate 输入 SIM 卡 ICCID 与对应档位 PIN 码即可开卡。" },
-      { q: "下单支付后多久自动发码？", a: "7×24h 自动直采，支付成功后约 3–15 秒自动显示在订单详情页并同步发送至您的联系邮箱。" },
+      { q: "下单支付后多久自动发码？", a: "7×24h 自动直发，支付成功后约 3–15 秒自动显示在订单详情页并同步发送至您的联系邮箱。" },
       { q: "旧套餐未到期提前充会马上覆盖吗？", a: "在官网兑换时系统会提示立即生效或顺延当前周期，请按页面提示核对后提交。" },
       { q: "兑换提示报错怎么售后？", a: "请核对线路状态与输入无空格，如仍异常请 24 小时内截图联系在线客服核查。" },
     ],
@@ -1276,14 +1276,14 @@ const CARRIER_PROFILES: Record<CarrierKey, CarrierProfile> = {
     dialPrefix: "+",
     currencyCode: "USD / GBP",
     currencySymbol: "",
-    tagline: "官方正规直采充值卡密 · 7×24h 自动秒发 · 免绑外币信用卡自助续费",
+    tagline: "官方正版直供充值卡密 · 7×24h 自动秒发 · 免绑外币信用卡自助续费",
     intro:
       "精选海外主流移动运营商官方预付费话费充值 PIN 卡密。支付后 7×24h 自动发码，免去外币信用卡风控拦截，轻松实现海外手机卡长期保号续命、国内漫游收验证码及流量套餐续订。",
     keepAliveTip:
       "通用提示：海外运营商充值卡密均按【国家 + 运营商】严格隔离，下单前请务必核对您的 SIM 卡所属国家、区号及运营商名称！",
     pinFormatLabel: "官方原装充值 PIN 卡密（Top-up Voucher）",
     pinSample: "XXXX - XXXX - XXXX - XXXX",
-    pinAnatomy: ["① 官方原装 PIN 码", "② 实时直采一手新码", "③ 7×24h 自动秒发", "④ 官网/拨号自助入账"],
+    pinAnatomy: ["① 官方原装 PIN 码", "② 官方直供一手新码", "③ 7×24h 自动秒发", "④ 官网/拨号自助入账"],
     ussdCommand: "按对应运营商官网 / App 或官方拨号指引兑换",
     officialUrl: "运营商官方 Top-up / Refill 页面",
     officialHref: "/products/sim-cards",
@@ -1304,7 +1304,7 @@ const CARRIER_PROFILES: Record<CarrierKey, CarrierProfile> = {
         title: "免外币卡轻松续费",
         badge: "零支付风控",
         items: [
-          { name: "告别境外卡账单地址拒付", desc: "支持国内常见支付方式购买官方直采 PIN 码，稳定入账。" },
+          { name: "告别境外卡账单地址拒付", desc: "支持国内常见支付方式购买官方直供 PIN 码，稳定入账。" },
           { name: "多档官方面额灵活选", desc: "覆盖小额保号与月度大流量套餐续费需求。" },
         ],
       },
@@ -1344,11 +1344,11 @@ const CARRIER_PROFILES: Record<CarrierKey, CarrierProfile> = {
       { title: "一次性数字商品发码不退换", desc: "卡密经系统实时发码后不支持无理由退换，请在 24 小时内完成充值核验。" },
     ],
     faqs: [
-      { q: "下单支付后多久能拿到充值卡密？", a: "系统 7×24h 全自动直连官方渠道采购，支付成功后通常 3–15 秒自动发码至订单详情页与联系邮箱。" },
+      { q: "下单支付后多久能拿到充值卡密？", a: "系统 7×24h 全自动实时直发，支付成功后通常 3–15 秒自动发码至订单详情页与联系邮箱。" },
       { q: "人在中国大陆可以给海外手机卡充值吗？", a: "可以！收到 PIN 卡密后直接登录对应运营商官网或 App 自助兑换即可，无需身在海外。" },
       { q: "需要提供我的手机号密码给客服吗？", a: "完全不需要！本商品采用独立 PIN 卡密发货，全程由您自行在官方页面核销。" },
       { q: "不同国家的同名运营商卡密通用吗？", a: "不通用！例如英国 Vodafone 与西班牙 Vodafone、英国 Lyca 与美国 Lyca 系统完全独立，请务必按国家对应下单。" },
-      { q: "卡密有有效期吗？", a: "均为实时采购的新鲜官方卡密，为保障核验与售后权益，建议收码后 24 小时内完成充值。" },
+      { q: "卡密有有效期吗？", a: "均为官方直供全新一手卡密，为保障核验与售后权益，建议收码后 24 小时内完成充值。" },
       { q: "遇到兑换报错怎么办？", a: "请核对号码归属与输入格式，保留报错截图并在 24 小时内联系在线客服协助排查。" },
     ],
   },
@@ -1457,7 +1457,7 @@ export default function SimTopupServiceProductDetails({
               </span>
               <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-200">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                官方直采 · 7×24h 自动发码
+                官方直供 · 7×24h 自动发码
               </span>
               <span className="inline-flex items-center rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white/90">
                 {profile.networkBadge}
@@ -1560,12 +1560,12 @@ export default function SimTopupServiceProductDetails({
           <h3 className="text-base font-bold text-slate-900">{profile.carrierName} 官方 PIN 卡密标准发货格式</h3>
         </div>
         <p className="mt-1 text-xs leading-5 text-slate-600 sm:text-sm">
-          支付完成后系统自动直采官方新码并展示在「我的订单」详情页及您的联系邮箱，一键复制即可充值：
+          支付完成后系统自动提取官方一手新码并展示在「我的订单」详情页及您的联系邮箱，一键复制即可充值：
         </p>
 
         <div className={`mt-3 overflow-x-auto rounded-xl border ${theme.accentBorder} bg-white/95 p-4 font-mono text-xs text-slate-800 shadow-inner`}>
           <div className="text-slate-400">
-            {`// ${profile.carrierName} 官方直采充值卡密 · ${profile.ussdCommand}`}
+            {`// ${profile.carrierName} 官方直供充值卡密 · ${profile.ussdCommand}`}
           </div>
           <div className={`mt-1.5 text-sm font-bold tracking-wider sm:text-base ${theme.codeText}`}>
             {profile.pinSample}
@@ -1578,7 +1578,7 @@ export default function SimTopupServiceProductDetails({
         </div>
 
         <div className={`mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-medium ${theme.guaranteeTitle}`}>
-          {["官方正规直采一手新码", "无需提供账号密码与短信", "7×24h 支付后秒级自动出码"].map((promise) => (
+          {["官方正版一手直供新码", "无需提供账号密码与短信", "7×24h 支付后秒级自动出码"].map((promise) => (
             <span key={promise} className="inline-flex items-center gap-1.5">
               <CheckCircle2 className={`h-3.5 w-3.5 ${theme.accentText}`} />
               {promise}
@@ -1591,7 +1591,7 @@ export default function SimTopupServiceProductDetails({
       <section className="rounded-2xl border border-sky-200/90 bg-gradient-to-br from-sky-50 via-blue-50/40 to-white p-5 shadow-sm sm:p-6">
         <div className="flex items-center gap-2">
           <ShieldCheck className="h-5 w-5 text-sky-600" />
-          <h3 className="text-base font-bold text-slate-900">正版直采与无忧售后保障承诺</h3>
+          <h3 className="text-base font-bold text-slate-900">官方直供与无忧售后保障承诺</h3>
         </div>
         <p className="mt-1 text-xs text-slate-600 sm:text-sm">
           本站全系海外话费充值卡均接入国际正规持牌分销渠道，跟随每日实时汇率与成本透明定价，为您提供省心稳定的充值体验：
@@ -1600,7 +1600,7 @@ export default function SimTopupServiceProductDetails({
           {[
             {
               title: "官方正版卡密保障",
-              desc: "直采一手官方充值 PIN 码，100% 真实可核销，彻底杜绝黑卡盗刷导致号码被封风险。",
+              desc: "官方直供一手正版充值 PIN 码，100% 真实可核销，彻底杜绝黑卡盗刷导致号码被封风险。",
             },
             {
               title: "24 小时核验售后支持",

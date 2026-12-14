@@ -330,7 +330,7 @@ export function SecureOrderDelivery({
           <div className="space-y-1">
             <div className="text-xs font-bold text-amber-950 sm:text-sm">自动发货暂未完成（款项已安全入账）</div>
             <p className="text-xs leading-5 text-amber-800">
-              上游通道当前暂时缺货或繁忙，未能即时出号。请联系在线客服优先为您补发，或申请全额退回站内余额。
+              当前库存暂时紧张或通道繁忙，未能即时出号。请联系在线客服优先为您补发，或申请全额退回站内余额。
             </p>
           </div>
           <div className="grid grid-cols-1 gap-2 pt-0.5 sm:grid-cols-2">

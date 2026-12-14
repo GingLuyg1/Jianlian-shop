@@ -212,7 +212,7 @@ export const TUTORIAL_BODY_SOCIAL_MISC_EN_MAP: Record<string, string> = {
 
   // Required Reading & Tutorials Page Shell
   "0 月租": "No Monthly Fee",
-  "官方直采": "Direct Official Source",
+  "官方直供": "Direct Official Source",
   "脸书": "Facebook",
   "推特": "Twitter",
   "币安": "Binance",

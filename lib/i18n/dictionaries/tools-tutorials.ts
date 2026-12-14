@@ -468,8 +468,8 @@ export const TOOLS_TUTORIALS_EN_MAP: Record<string, string> = {
   "自动发货（卡密 / 成品账号）": "Auto-Delivery (Codes / Ready Accounts)",
   "支付完成后系统秒级出货，页面弹窗与绑定邮箱同步展示完整卡密，随时可在「订单查询」复查。":
     "Delivered in seconds after payment on both the receipt page and your email — always accessible via Order Lookup.",
-  "礼品卡 / 国际话费 PIN 直采": "Official Gift Cards & Global Airtime PINs",
-  "下单后自动向官方渠道采购原始兑换码，通常数秒至 1 分钟内交付，原码一次有效请注意核对地区。":
+  "礼品卡 / 国际话费 PIN 直供": "Official Gift Cards & Global Airtime PINs",
+  "下单后系统秒级提取官方正版原始兑换码，通常数秒至 1 分钟内交付，原码一次有效请注意核对地区。":
     "Sourced directly from licensed distributors within seconds to 1 minute. Verify region match before ordering.",
   "专人跟进": "Dedicated Support",
   "实体 SIM 物流 / 人工代充": "Physical SIM Shipping / Manual Top-Up",

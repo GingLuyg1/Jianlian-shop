@@ -635,14 +635,14 @@ export const SIM_DETAILS_EN_MAP: Record<string, string> = {
   "联系在线技术客服": "Contact Tech Support",
 
   // === BrandGiftCardProductDetails.tsx ===
-  "官方直采 · 7×24h 自动发码": "Official Direct Sourcing · 24/7 Instant Delivery",
+  "官方直供 · 7×24h 自动发码": "Official Direct Sourcing · 24/7 Instant Delivery",
   "适用国家 / 地区": "Supported Country / Region",
   "官方结算币种": "Card Currency",
   "发货模式": "Delivery Mode",
   "可选面额 / 规格": "Available Denominations",
   "商品详细规格与交付标准": "Product Specs & Delivery Standards",
-  "正版直采与无忧售后保障承诺": "Authentic Sourcing & Warranty Guarantee",
-  "本站全系礼品卡均接入海外持牌正规数字卡密上游，杜绝来路不明的廉价黑卡，为您提供放心稳定的交付体验：":
+  "官方直供与无忧售后保障承诺": "Authentic Sourcing & Warranty Guarantee",
+  "本站全系礼品卡均为官方正版数字卡密库存直发，杜绝来路不明的廉价黑卡，为您提供放心稳定的交付体验：":
     "All gift cards are sourced directly from licensed global digital distributors — zero grey-market or chargeback-risk codes:",
   "4 步极简自助兑换指南（使用方法）": "4-Step Self-Redemption Guide",
   "支付后在「我的订单」复制卡密，按步骤 30 秒自助入账":

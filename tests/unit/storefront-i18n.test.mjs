@@ -232,7 +232,7 @@ test("regression: no single-char CJK manglers, live announcements & catalog temp
   assert.equal(TOOLS_TUTORIALS_EN_MAP["API 批量接码工作台"], "API Batch OTP Tool");
   assert.equal(TOOLS_TUTORIALS_EN_MAP["Apple ID 教程目录"], "Apple ID Chapters");
   assert.equal(PRODUCT_DETAILS_EN_MAP["24 小时首发包换服务承诺"], "24-Hour Replacement Guarantee");
-  assert.equal(GIFTCARD_SIM_EXTRA_EN_MAP["官方正版直采"], "Official Direct");
+  assert.equal(GIFTCARD_SIM_EXTRA_EN_MAP["官方正版直供"], "Official Direct");
   assert.equal(GIFTCARD_SIM_EXTRA_EN_MAP["Haha SIM · 香港宽频 0 月租实体电话卡"], "Haha SIM · HKBN Zero-Monthly Physical SIM");
   assert.equal(GIFTCARD_SIM_EXTRA_EN_MAP["香港 Lucky2 SIM 卡 · 长效保号与接码利器"], "Hong Kong Lucky2 SIM · Multi-Year Keep-Alive & SMS");
   assert.equal(translateSample("七月"), "July");
@@ -435,14 +435,14 @@ test("English USD/USDT currency conversion linked to backend daily Binance C2C r
   );
   assert.equal(
     convertCnyTextToUsd(
-      translateSample("上游当前暂时缺货，实付金额 ¥3.40 已自动全额退回您的站内余额，可直接换购其他商品。"),
+      translateSample("当前暂时缺货，实付金额 ¥3.40 已自动全额退回您的站内余额，可直接换购其他商品。"),
       rate
     ),
-    "Upstream is temporarily out of stock. $0.51 has been auto-refunded to your balance for other items."
+    "This item is temporarily out of stock. $0.51 has been auto-refunded to your balance for other items."
   );
   assert.equal(
-    translateSample("上游暂时缺货 · 已自动退回余额"),
-    "Upstream Out of Stock · Auto-Refunded to Balance"
+    translateSample("当前暂时缺货 · 已自动退回余额"),
+    "Temporarily Out of Stock · Auto-Refunded to Balance"
   );
   assert.equal(
     translateSample("消息正在发送中，请稍候片刻再操作"),

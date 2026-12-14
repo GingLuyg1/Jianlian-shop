@@ -907,7 +907,7 @@ export const FLAGSHIP_HOME_EN_MAP: Record<string, string> = {
   "海外话费充值 99% 的核销失败源于「国家/运营商选错」或「后付费合约号误购预付费卡密」，下单前请逐条确认：": "99% of top-up failures come from selecting the wrong country/carrier or buying prepaid PINs for postpaid lines. Please confirm before ordering:",
   "不确定海外卡所属运营商，或需要保号档位推荐？": "Not sure which carrier your SIM uses or which top-up tier to pick?",
   "下单前可随时向客服发送 SIM 卡卡板照片或运营商名称，我们免费帮您核对所属国家、预付费类型及最省钱保号方案。": "Send a photo of your SIM card or carrier name to support anytime — we'll verify your country, prepaid compatibility, and best value tier for free.",
-  "支付完成后系统自动直采官方新码并展示在「我的订单」详情页及您的联系邮箱，一键复制即可充值：": "Fresh official PINs are sourced automatically after payment and shown in My Orders and your email for 1-click copy:",
+  "支付完成后系统自动提取官方一手新码并展示在「我的订单」详情页及您的联系邮箱，一键复制即可充值：": "Fresh official PINs are sourced automatically after payment and shown in My Orders and your email for 1-click copy:",
   "官网 / App 自助（国内推荐）": "Web / App Self-Service (Best in China)",
   "拨号 / 短信直充（海外本地）": "Dial / SMS Direct Top-Up (Local)",
   "仅限 Prepaid 预付费账号": "Prepaid accounts only",

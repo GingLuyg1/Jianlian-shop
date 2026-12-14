@@ -10,7 +10,7 @@ export type PublicCategorySnapshot = {
   rows: PublicCategory[] | null;
 };
 
-const REFRESH_AFTER_MS = 30_000;
+const REFRESH_AFTER_MS = 60_000;
 const SNAPSHOT_STORAGE_KEY = "jianlian_public_category_snapshot_v1";
 const INVALIDATED_AT_STORAGE_KEY = "jianlian_public_category_invalidated_at_v1";
 

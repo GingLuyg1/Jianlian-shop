@@ -293,7 +293,7 @@ export function resolveGiftCardRegion(product: GiftCardDetailProduct): GiftCardR
           ? "⚡ 华人热门主力区"
           : info.tier === "major"
             ? "⭐ 全球热门大区"
-            : "🌐 官方原区直采";
+            : "🌐 官方原区直供";
 
   const regionalTip =
     info.tier === "global"
@@ -302,7 +302,7 @@ export function resolveGiftCardRegion(product: GiftCardDetailProduct): GiftCardR
         ? `${info.zh}区常年具备明显汇率与定价优势，是开通会员、购买数字版大作或日常充值的省钱热门区；兑换前请确认您的账号国家/地区与本卡一致。`
         : info.tier === "asia"
           ? `${info.zh}区拥有完善的中文支持与热门内容库，兑换流畅稳定，深受国内玩家与海外华人用户欢迎。`
-          : `本商品由海外正规持牌上游直采，专供${info.zh} (${code}) 区域账号使用，充值入账后按官方规则永久有效。`;
+          : `本商品为官方正版数字卡密直供，专供${info.zh} (${code}) 区域账号使用，充值入账后按官方规则永久有效。`;
 
   return {
     code,
@@ -341,7 +341,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
     brandName: "PlayStation Store (PSN)",
     shortName: "PSN 礼品卡",
     englishBadge: "PlayStation Official PIN",
-    tagline: "官方一手直采 12 位 PSN 兑换码 · 畅买 PS5/PS4 大作与 PS Plus 会员",
+    tagline: "官方一手直供 12 位 PSN 兑换码 · 畅买 PS5/PS4 大作与 PS Plus 会员",
     introSummary: (r, c, cur) =>
       `适用于 ${c}区 (${cur}) PlayStation Network 账号钱包充值。免绑海外信用卡、零黑卡封号风险，支持购买 PlayStation Store 数字版游戏、DLC 扩展包及开通/续费 PS Plus 档位会员。`,
     theme: {
@@ -361,17 +361,17 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
     },
     codeFormat: {
       title: "PSN 官方 12 位卡密交付格式说明",
-      subtitle: "支付成功后系统自动向持牌渠道直采并派发 12 位数字字母组合兑换码（可在「我的订单」一键复制）：",
+      subtitle: "支付成功后系统自动提取官方库存并派发 12 位数字字母组合兑换码（可在「我的订单」一键复制）：",
       sampleCode: "ABCD-EFGH-JKLM",
       sampleComment: "// PlayStation Store 12 位标准兑换码（示例格式）",
       anatomy: ["① 12 位官方激活码", "② 对应国家/币种锁区", "③ 充入 PSN 电子钱包", "④ 余额永久有效不过期"],
-      promises: ["一手官方直采拒绝黑卡", "免海外卡规避 PS 商店拒付", "支持 PS5 / PS4 / 网页端 / PS App"],
+      promises: ["官方一手直供拒绝黑卡", "免海外卡规避 PS 商店拒付", "支持 PS5 / PS4 / 网页端 / PS App"],
     },
     officialRedeemUrl: "https://store.playstation.com/",
     officialRedeemLabel: "前往 PlayStation Store 官网兑换",
     guarantees: [
-      { title: "零黑卡防 BAN 机保障", desc: "全部卡密来自正规海外授权卡密上游，杜绝盗刷黑卡导致的 PSN 账号永久封禁风险。" },
-      { title: "7×24h 全自动秒级发码", desc: "支付宝 / 微信 / USDT / 站内余额付款后，系统自动采购并回传卡密至「我的订单」。" },
+      { title: "零黑卡防 BAN 机保障", desc: "全部卡密均为官方正版授权一手库存直发，杜绝盗刷黑卡导致的 PSN 账号永久封禁风险。" },
+      { title: "7×24h 全自动秒级发码", desc: "支付宝 / 微信 / USDT / 站内余额付款后，系统自动配码并回传卡密至「我的订单」。" },
       { title: "无效码优先核查兜底", desc: "若首次兑换遇到官方提示代码异常，请保留含账号地区和错误提示的完整截图联系客服核验。" },
     ],
     highlights: (r, c) => [
@@ -442,8 +442,8 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
       { q: "充进钱包的余额可以直接开 PS Plus 会员吗？", a: "可以！只要钱包余额大于等于所选 PS Plus 套餐价格，结账时直接选择使用钱包余额支付即可。部分地区开通自动续费时可能需要账号里已有绑定支付方式或按季/年购入。" },
       { q: "为什么网页兑换时偶尔提示「发生错误」？", a: "通常是浏览器网络环境波动或频繁重试触发索尼短暂频控。建议改用 PS5/PS4 主机端或手机 PS App 兑换，或切换纯净网络并等待 15 分钟后再试。" },
       { q: "买多张卡密可以叠加到同一个账号吗？", a: "完全支持！只要不超过该地区 PSN 钱包总额上限，您可以分多次购入并逐张兑换累计余额。" },
-      { q: "付款后多久能拿到兑换码？", a: "本站全自动对接正规海外直采渠道，付款成功后通常数秒至几十秒内即可自动发放卡密，可在支付成功页和「我的订单」随时查看。" },
-      { q: "遇到提示「代码无效」或「已被使用」怎么售后？", a: "请第一时间截取包含「您的 PSN 账号地区显示 + 输入错误提示」的完整屏幕截图，并附上订单号点击下方在线客服，我们将立即核查上游发码凭证为您处理。" },
+      { q: "付款后多久能拿到兑换码？", a: "本站官方正版卡密库全自动直发，付款成功后通常数秒至几十秒内即可自动发放卡密，可在支付成功页和「我的订单」随时查看。" },
+      { q: "遇到提示「代码无效」或「已被使用」怎么售后？", a: "请第一时间截取包含「您的 PSN 账号地区显示 + 输入错误提示」的完整屏幕截图，并附上订单号点击下方在线客服，我们将立即核查官方发码凭证为您处理。" },
     ],
     specs: (name, r, c, code, cur, denom) => [
       ["商品名称", name],
@@ -451,7 +451,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
       ["可选规格 / 面额", denom],
       ["交付格式", "12 位 PlayStation 官方数字兑换码（PIN），支付后系统自动发放"],
       ["支持设备", "PlayStation 5 / PlayStation 4 / 网页端 Store / PlayStation App"],
-      ["售后保障", "官方一手正版直采；一次性卡密发出后不支持无理由退换，异常码凭证核实兜底"],
+      ["售后保障", "官方一手正版直供；一次性卡密发出后不支持无理由退换，异常码凭证核实兜底"],
     ],
   },
 
@@ -462,7 +462,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
     englishBadge: "Xbox & Microsoft Official 25-Digit PIN",
     tagline: "微软官方 25 位兑换码 · 畅享 Xbox Game Pass 与微软商店千款大作",
     introSummary: (r, c, cur) =>
-      `适用于 ${c}区 (${cur}) 微软 / Xbox 账号余额充值或对应区域 Xbox Game Pass 会员兑换。支持 Xbox Series X|S、Xbox One 及 Windows PC 微软商店双端消费，安全直采不封号。`,
+      `适用于 ${c}区 (${cur}) 微软 / Xbox 账号余额充值或对应区域 Xbox Game Pass 会员兑换。支持 Xbox Series X|S、Xbox One 及 Windows PC 微软商店双端消费，官方直供不封号。`,
     theme: {
       heroGradient: "from-[#0A4D16] via-[#107C10] to-[#082E10]",
       heroGlowA: "bg-emerald-400/25",
@@ -480,7 +480,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
     },
     codeFormat: {
       title: "Xbox / Microsoft 25 位官方卡密交付格式",
-      subtitle: "付款完成后系统全自动直采微软官方 25 位 5×5 字符兑换码（支持网页端一键粘贴兑换）：",
+      subtitle: "付款完成后系统全自动直发微软官方 25 位 5×5 字符兑换码（支持网页端一键粘贴兑换）：",
       sampleCode: "XXXXX-XXXXX-XXXXX-XXXXX-XXXXX",
       sampleComment: "// Microsoft / Xbox 25 位标准官方兑换码（示例格式）",
       anatomy: ["① 25 位微软官方代码", "② 自动对应区域与档位", "③ PC 与 Xbox 主机双端通用", "④ 余额永不过期 / 会员即刻生效"],
@@ -489,7 +489,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
     officialRedeemUrl: "https://redeem.microsoft.com/",
     officialRedeemLabel: "前往微软官方兑换页",
     guarantees: [
-      { title: "官方正版渠道直采", desc: "全部卡密源自正规海外持牌渠道，绝非黑卡/盗刷代购，保护您的微软主号长期安全。" },
+      { title: "官方正版库存直供", desc: "全部卡密均为官方正版一手直供库存，绝非黑卡/盗刷代购，保护您的微软主号长期安全。" },
       { title: "主机 + PC 跨端畅玩", desc: "充入微软余额或开通 XGP 会员后，Xbox Series X|S 与 Windows 11/10 Xbox App 同步可用。" },
       { title: "售后核查极速响应", desc: "若兑换遇到报错，请保留完整报错页面截图与订单号联系在线客服，第一时间核实处理。" },
     ],
@@ -499,7 +499,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
       { title: "Xbox & PC 双端通用", tag: "Play Anywhere", desc: "微软生态余额与 XGP 终极会员可同时用于主机端与 PC 端微软商店购买游戏及扩展内容。" },
       { title: "热门低价区覆盖全", tag: "土区 / 巴西 / 印度", desc: "同步覆盖美/港/日主流大区及土耳其、巴西、印度、墨西哥、哥伦比亚等高性价比热门区。" },
       { title: "官方一键网页兑换", tag: "30 秒完成", desc: "无需繁琐操作，打开 redeem.microsoft.com 粘贴 25 位兑换码即可立即生效。" },
-      { title: "7×24h 自动发码", tag: "即买即玩", desc: "全天无休自动直采发货，深夜想开黑买游戏或续费 XGP 也能秒到账。" },
+      { title: "7×24h 自动发码", tag: "即买即玩", desc: "全天无休自动实时直发，深夜想开黑买游戏或续费 XGP 也能秒到账。" },
     ],
     useCases: [
       {
@@ -562,7 +562,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
       { q: "Xbox Game Pass Essential / Premium / Ultimate 有什么区别？", a: "Essential（原 Core）侧重主机联机与精选库；Premium/Standard 提供更丰富的主机游戏库；Ultimate 终极版则一站包含主机 + PC 全游戏库、首发大作、EA Play 与云游戏。" },
       { q: "兑换会员卡时微软要求绑定备用支付方式怎么办？", a: "部分区域订阅类代码兑换时，微软可能会询问是否开启定期账单（Recurring Billing），一般可在页面选择取消/跳过自动续费，或按微软页面提示完善对应区账单地址。" },
       { q: "余额充进去会过期吗？", a: "正规 Xbox 礼品卡兑换入微软账户后余额永久有效，不会过期；而标注月数的 Game Pass 会员卡兑换后则从当天起按对应月数计时。" },
-      { q: "卡密遇到异常如何联系售后？", a: "请完整截取 redeem.microsoft.com 的错误提示（包含具体报错英文/中文代码），携带订单号联系在线客服，我们会迅速对接上游流水核验处理。" },
+      { q: "卡密遇到异常如何联系售后？", a: "请完整截取 redeem.microsoft.com 的错误提示（包含具体报错英文/中文代码），携带订单号联系在线客服，我们会迅速核验官方发码流水并为您处理。" },
     ],
     specs: (name, r, c, code, cur, denom) => [
       ["商品名称", name],
@@ -570,7 +570,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
       ["可选规格 / 面额", denom],
       ["交付格式", "25 位 Microsoft / Xbox 官方数字兑换码（PIN），支付后自动发码"],
       ["支持平台", "Xbox Series X|S / Xbox One / Windows PC / redeem.microsoft.com"],
-      ["售后保障", "正规直采零黑卡风险；一次性卡密发出后不支持无理由退换，异常码可核查兜底"],
+      ["售后保障", "官方直供零黑卡风险；一次性卡密发出后不支持无理由退换，异常码可核查兜底"],
     ],
   },
 
@@ -599,7 +599,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
     },
     codeFormat: {
       title: "任天堂官方 16 位 eShop 兑换码交付格式",
-      subtitle: "下单付款后系统实时直采并派发 16 位任天堂官方下载/充值序列号（通常以 B/C/E 开头）：",
+      subtitle: "下单付款后系统实时直发 16 位任天堂官方下载/充值序列号（通常以 B/C/E 开头）：",
       sampleCode: "B0XX-XXXX-XXXX-XXXX",
       sampleComment: "// Nintendo eShop 16 位官方兑换码（示例格式）",
       anatomy: ["① 16 位官方序列号", "② 零黑卡不 BAN 主机", "③ 自动匹配同区 eShop", "④ 余额入账无过期时间"],
@@ -608,12 +608,12 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
     officialRedeemUrl: "https://ec.nintendo.com/redeem/",
     officialRedeemLabel: "前往任天堂官方兑换页",
     guarantees: [
-      { title: "拒绝黑卡 · 守护主机安全", desc: "任天堂对黑卡盗刷打击极严（直接 BAN 号甚至 BAN 机）。本站 100% 正规持牌渠道直采，安心充主号。" },
+      { title: "拒绝黑卡 · 守护主机安全", desc: "任天堂对黑卡盗刷打击极严（直接 BAN 号甚至 BAN 机）。本站 100% 正规持牌渠道直供，安心充主号。" },
       { title: "即买即得 · 7×24h 自动发码", desc: "支付成功后几秒至几十秒自动出码，新游发售零点抢先预载不用等人工。" },
-      { title: "无忧售后 · 流水可追溯", desc: "若遇无法兑换情况，保留 Switch 报错代码截图与订单号联系客服，核实上游流水后妥善处理。" },
+      { title: "无忧售后 · 流水可追溯", desc: "若遇无法兑换情况，保留 Switch 报错代码截图与订单号联系客服，核实官方发码流水后妥善处理。" },
     ],
     highlights: (r, c) => [
-      { title: "100% 正规白卡", tag: "拒绝 BAN 机", desc: "每一张 eShop 点卡均由正规海外渠道实时直采，远离淘宝低价黑卡带来的封号/封机隐患。" },
+      { title: "100% 正规白卡", tag: "拒绝 BAN 机", desc: "每一张 eShop 点卡均由正规海外渠道实时直供，远离淘宝低价黑卡带来的封号/封机隐患。" },
       { title: "任亏券 & 大作必备", tag: "买一换二更省", desc: "港服/日服/美服余额可直接购买任天堂游戏兑换券（任亏券），换两款第一方大作立省数百元。" },
       { title: "支持 Switch Online 会员", tag: "联机 & 云存档", desc: "可用余额开通或直接选购 Switch Online 会员卡，畅玩动森、喷射战士、马车联机与云备份。" },
       { title: "免绑海外信用卡", tag: "无拒付限制", desc: `无需申请${c}本地信用卡或解决 PayPal 锁区问题，输入 16 位代码余额即刻到账。` },
@@ -677,7 +677,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
     ],
     faqs: (r, c, cur) => [
       { q: "我的账号目前是美服，可以改区到港服/日服再兑换吗？", a: `前提是您的账号当前余额必须为 0 且没有开启自动续费订阅。若余额为 0，可先去 accounts.nintendo.com 将国家/地区改为【${c}】，再使用本【${r}】点卡充值。` },
-      { q: "会买到黑卡导致我的 Switch 被 BAN 机吗？", a: "绝对不会。本站接入正规海外持牌数字卡密上游自动采购，每笔交易均有完整正规采购流水，彻底杜绝黑卡风险。" },
+      { q: "会买到黑卡导致我的 Switch 被 BAN 机吗？", a: "绝对不会。本站全系采用官方正版一手数字卡密库存直发，每笔订单均有完整官方发码流水可追溯，彻底杜绝黑卡风险。" },
       { q: "为什么买任亏券的时候还是无法结账？", a: "购买「任天堂游戏兑换券（任亏券）」需要账号本身处于 Nintendo Switch Online 付费会员有效期内（7 天免费试用不含在内），请先开通正式会员再用余额买券。" },
       { q: "美服买游戏怎么避开消费税？", a: "如果使用美服 eShop 账号，在结账要求填写邮编（ZIP Code）时，填写美国免税州邮编（如俄勒冈 97201、特拉华 19801、新罕布什尔 03101）即可享受 0 消费税。" },
       { q: "充值卡有使用期限吗？", a: "建议收到卡密后第一时间兑换入账；一旦充入 Nintendo eShop 账户余额后，余额长期有效不过期。" },
@@ -718,7 +718,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
     },
     codeFormat: {
       title: "Amazon 官方 Claim Code 交付格式说明",
-      subtitle: "支付成功后系统自动向正规渠道直采亚马逊官方 14 位礼品卡兑换码（Claim Code）：",
+      subtitle: "支付成功后系统自动向正规渠道直供亚马逊官方 14 位礼品卡兑换码（Claim Code）：",
       sampleCode: "XXXX-XXXXXX-XXXX",
       sampleComment: "// Amazon Gift Card Claim Code 标准兑换格式（示例）",
       anatomy: ["① 14 位官方 Claim Code", "② 严格对应站点域名", "③ 充入 Gift Card Balance", "④ 余额长期有效自动抵扣"],
@@ -727,7 +727,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
     officialRedeemUrl: "https://www.amazon.co.jp/gc/redeem",
     officialRedeemLabel: "参考亚马逊礼品卡兑换入口（按所购站点域名访问）",
     guarantees: [
-      { title: "纯净白卡货源防封号", desc: "亚马逊对来路不明的廉价黑卡/礼品卡极其敏感。本站全部采用正规渠道直采，保障买家账户信誉。" },
+      { title: "纯净白卡货源防封号", desc: "亚马逊对来路不明的廉价黑卡/礼品卡极其敏感。本站全部采用官方正版一手库存直供，保障买家账户信誉。" },
       { title: "免海外信用卡海淘", desc: "无需准备多币种外卡、无需担心银行风控拒付或外汇入账延迟，直接抵扣站点本币消费。" },
       { title: "自动发码 + 凭证核查", desc: "付款后自动出码，若遇站点兑换报错请第一时间保留完整截图联系客服核查。" },
     ],
@@ -735,7 +735,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
       { title: "日亚 / 德亚 / 新亚等 10 站", tag: "海淘热门站点", desc: `本卡专用于${c}亚马逊官方站点，满足日淘动漫手办数码、欧淘母婴厨具、海外直邮等多元消费。` },
       { title: "实物 + 数字商品通用", tag: "全站抵扣", desc: "余额可用于亚马逊自营与第三方实物海淘、Kindle 电子书、数字游戏代码及数字影音消费。" },
       { title: "多张叠加灵活结算", tag: "按需凑单", desc: "支持多张礼品卡连续充入账户余额，结账时自动抵扣商品价、国际运费及预估税费。" },
-      { title: "远离黑卡冻结风险", tag: "正规直采", desc: "杜绝来源不明的低价代充/黑卡，守护您的亚马逊账号和历史订单安全。" },
+      { title: "远离黑卡冻结风险", tag: "官方直供", desc: "杜绝来源不明的低价代充/黑卡，守护您的亚马逊账号和历史订单安全。" },
       { title: "有效期超长省心", tag: "长期保值", desc: "亚马逊多数站点礼品卡余额有效期长达 10 年甚至永久有效（以对应站点官方条款为准）。" },
       { title: "7×24h 自动发码", tag: "抢购秒下单", desc: "遇到 Prime Day、黑五限时秒杀无需等人工发卡，支付完成秒提 Claim Code。" },
     ],
@@ -796,7 +796,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
     ],
     faqs: (r, c, cur) => [
       { q: `这张${r}亚马逊礼品卡可以在美亚 amazon.com 用吗？`, a: `不可以！亚马逊各国家站点余额不互通。本商品仅限【${c} (${cur})】对应站点使用（例如日亚仅限 amazon.co.jp，德亚仅限 amazon.de）。` },
-      { q: "为什么买亚马逊卡特别强调不要贪图 6 折/7 折低价卡？", a: "市面上明显低于面值汇率太多的亚马逊卡几乎都是盗刷信用卡购买的黑卡，充入账号后极易被亚马逊直接锁号并清零余额。本站采用正规持牌通道原价直采，保障账号安全。" },
+      { q: "为什么买亚马逊卡特别强调不要贪图 6 折/7 折低价卡？", a: "市面上明显低于面值汇率太多的亚马逊卡几乎都是盗刷信用卡购买的黑卡，充入账号后极易被亚马逊直接锁号并清零余额。本站采用正规持牌通道原价直供，保障账号安全。" },
       { q: "新注册的日亚/德亚账号充值安全吗？", a: "请先用稳定纯净的网络注册并完善账单/收货地址，建议首单先小额充值试买普通日用品，切勿刚注册几分钟就连续充入数张大额礼品卡。" },
       { q: "余额用不完会过期吗？", a: "日本站、德国站等主流站点礼品卡余额通常具有长达 10 年或永久有效期（具体以对应站点官方条款为准），本次未花完的余额会自动留在账户下次抵扣。" },
       { q: "礼品卡余额可以抵扣国际运费和进口税吗？", a: "可以！在支持直邮中国的商品结账时，Gift Card Balance 会自动连同商品价格、运费及预估税费一并抵扣。" },
@@ -837,7 +837,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
     },
     codeFormat: {
       title: "Airbnb 官方礼品卡 PIN 码交付格式说明",
-      subtitle: "支付完成后系统自动直采并交付爱彼迎官方电子礼品卡代码（可在网页或 App 一键充值）：",
+      subtitle: "支付完成后系统自动直供并交付爱彼迎官方电子礼品卡代码（可在网页或 App 一键充值）：",
       sampleCode: "AIRB-XXXX-XXXX-XXXX",
       sampleComment: "// Airbnb Digital Gift Card PIN（示例格式，以实际官方发码为准）",
       anatomy: ["① 官方电子礼品卡 PIN", "② 绑定对应结算地区", "③ 余额永不过期可跨次用", "④ 支持预订全球任意民宿"],
@@ -846,7 +846,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
     officialRedeemUrl: "https://www.airbnb.com/gift",
     officialRedeemLabel: "前往 Airbnb 官方兑换页",
     guarantees: [
-      { title: "官方正版 · 住得安心", desc: "拒绝黑卡代订导致临入住被取消订单！正规渠道直采官方卡密，用您本人账号直接订房。" },
+      { title: "官方正版 · 住得安心", desc: "拒绝黑卡代订导致临入住被取消订单！正规渠道直供官方卡密，用您本人账号直接订房。" },
       { title: "余额永不过期 · 可多张叠加", desc: "爱彼迎官方礼品卡一经兑换入账永不过期，长途大额住宿可分多次购买累加余额支付。" },
       { title: "全球房源通用预订", desc: "充入对应币种账户余额后，可预订全球 220+ 国家和地区的精品民宿、别墅与当地体验。" },
     ],
@@ -927,7 +927,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
       ["可选规格 / 面额", denom],
       ["交付格式", "Airbnb 官方电子礼品卡 PIN 码，支付后自动发放"],
       ["余额有效期", "兑换入账后永不过期，支持多张叠加与全球房源预订"],
-      ["售后保障", "正规直采本人账号直订；一次性卡密发出后不支持无理由退换"],
+      ["售后保障", "官方直供本人账号直订；一次性卡密发出后不支持无理由退换"],
     ],
   },
 
@@ -956,7 +956,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
     },
     codeFormat: {
       title: "Minecraft 官方 25 位激活码交付格式",
-      subtitle: "付款后系统实时直采并派发微软 / Mojang 官方 25 位正版激活码（支持官网直接兑换）：",
+      subtitle: "付款后系统实时直供并派发微软 / Mojang 官方 25 位正版激活码（支持官网直接兑换）：",
       sampleCode: "XXXXX-XXXXX-XXXXX-XXXXX-XXXXX",
       sampleComment: "// Minecraft / Microsoft 官方 25 位正版兑换码（示例格式）",
       anatomy: ["① 25 位官方正版代码", "② 绑定本人微软账号", "③ 永久入库非租号/黑号", "④ 畅连全球正版大服"],
@@ -966,7 +966,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
     officialRedeemLabel: "前往 Minecraft 官方兑换页",
     guarantees: [
       { title: "本人账号永久正版入库", desc: "区别于廉价黑号或共享成品号，使用官方激活码直接激活到您自己的 Microsoft 账号，永不找回。" },
-      { title: "官方正版渠道直采", desc: "正规持牌上游自动采购，支持正常改名、换皮肤、登录官方启动器与第三方主流启动器（PCL2 / HMCL）。" },
+      { title: "官方正版库存直供", desc: "官方正版一手库存直发，支持正常改名、换皮肤、登录官方启动器与第三方主流启动器（PCL2 / HMCL）。" },
       { title: "极速秒发 + 售后核查", desc: "支付完成后秒级发货；若遇区域或兑换疑问可随时联系在线客服协助排查。" },
     ],
     highlights: (r, c) => [
@@ -1038,7 +1038,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
       { q: "Minecoins 点数卡可以当成游戏本体用来激活游戏吗？", a: "不可以！Minecoins 仅用于 Minecraft 基岩版内置商城（Marketplace）购买皮肤、材质包、地图与模组，若您还没有正版游戏本体，请先选购「Minecraft Java 国际版激活码」。" },
       { q: "购买后提示地区不匹配怎么办？", a: `请登录 account.microsoft.com 将个人资料中的国家/地区修改为商品对应的区域（${c}，国际版常见建议美区），并刷新网络后在浏览器无痕模式重试兑换。` },
       { q: "可以改游戏昵称和换皮肤吗？", a: "可以！正版激活后可随时在 minecraft.net 个人主页免费修改游戏 ID（每 30 天可改一次）并自由上传自定义皮肤。" },
-      { q: "收到卡密无法兑换怎么申请售后？", a: "请保留完整的官网兑换报错截图（含报错信息及账号区域设置）和订单号，联系下方在线客服核验上游流水。" },
+      { q: "收到卡密无法兑换怎么申请售后？", a: "请保留完整的官网兑换报错截图（含报错信息及账号区域设置）和订单号，联系下方在线客服核验官方发码流水。" },
     ],
     specs: (name, r, c, code, cur, denom) => [
       ["商品名称", name],
@@ -1075,7 +1075,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
     },
     codeFormat: {
       title: "Battle.net 暴雪战网官方兑换码交付格式",
-      subtitle: "付款后系统自动直采暴雪国际服官方平衡卡/时间卡兑换码（支持网页端与战网客户端一键兑换）：",
+      subtitle: "付款后系统自动直供暴雪国际服官方平衡卡/时间卡兑换码（支持网页端与战网客户端一键兑换）：",
       sampleCode: "XXXX-XXXX-XXXXXX-XXXX-XXXX",
       sampleComment: "// Blizzard Battle.net Balance / Game Time Code（示例格式）",
       anatomy: ["① 战网官方数字代码", "② 严格匹配战网币种区", "③ 充入战网余额即刻到账", "④ 暴雪全家桶跨游戏通用"],
@@ -1084,7 +1084,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
     officialRedeemUrl: "https://account.battle.net/overview",
     officialRedeemLabel: "前往暴雪战网官方兑换页",
     guarantees: [
-      { title: "官方直采零封号风险", desc: "全部卡密源自海外正规持牌渠道，远离黑卡代充导致的战网封号或负余额锁定。" },
+      { title: "官方直供零封号风险", desc: "全部卡密源自海外正规持牌渠道，远离黑卡代充导致的战网封号或负余额锁定。" },
       { title: "暴雪全家桶全系通用", desc: "战网余额充入后，可在魔兽世界、暗黑破坏神 4、炉石传说、守望先锋 2 等游戏商城自由消费。" },
       { title: "自动发码 + 核验保障", desc: "无需排队等待人工代充，不索要战网账号密码，自己亲手充入更安全。" },
     ],
@@ -1154,7 +1154,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
     faqs: (r, c, cur) => [
       { q: "我的国服战网账号或者台服（亚服）账号能用吗？", a: `不能！暴雪战网国服、台服(TWD)、美服(USD)、欧服(EUR) 钱包币种完全独立。本卡仅限结算币种为【${cur}】的【${c}】战网账号使用。` },
       { q: "美服余额可以买《魔兽世界》月卡吗？", a: "可以！充入战网余额后，在暴雪商城搜索「Game Time（60 Days）」即可直接用战网余额购买非自动续费的 60 天游戏时间，无需绑定信用卡。" },
-      { q: "充完余额多久能到账？安全吗？", a: "兑换成功后通常实时到账（暴雪极少数情况下有 1-3 小时风控审核期）。本站 100% 正规渠道白卡直采，不索要账号密码，安全稳定。" },
+      { q: "充完余额多久能到账？安全吗？", a: "兑换成功后通常实时到账（暴雪极少数情况下有 1-3 小时风控审核期）。本站 100% 正规渠道白卡直供，不索要账号密码，安全稳定。" },
       { q: "为什么战网商店里有些自动订阅看不到余额支付选项？", a: "暴雪的「循环自动续费订阅（Subscription）」通常要求绑卡，如果您想纯用战网余额付款，请选择一次性购买的「60 Days Game Time（游戏时间）」或游戏内商城道具。" },
       { q: "卡密有有效期吗？", a: "建议购买后尽快兑换入账；一旦入账成为您的 Battle.net Balance 余额，长期有效。" },
       { q: "兑换提示币种不匹配或错误怎么办？", a: "请先在 account.battle.net 核对账号注册国家与币种；若完全匹配仍报错，请完整截图联系在线客服核验处理。" },
@@ -1165,7 +1165,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
       ["可选规格 / 面额", denom],
       ["交付格式", "Blizzard Battle.net 官方数字兑换码（PIN），支付后自动发码"],
       ["适用游戏", "魔兽世界 / 暗黑破坏神 4 / 炉石传说 / 守望先锋 2 等战网全系游戏"],
-      ["售后保障", "正规直采拒绝黑卡；一次性数字卡密发出后不支持无理由退换"],
+      ["售后保障", "官方直供拒绝黑卡；一次性数字卡密发出后不支持无理由退换"],
     ],
   },
 
@@ -1194,18 +1194,18 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
     },
     codeFormat: {
       title: "Twitch 官方礼品卡代码交付格式说明",
-      subtitle: "付款完成后系统自动直采 Twitch 官方电子礼品卡兑换码，网页端 10 秒完成入账：",
+      subtitle: "付款完成后系统自动直供 Twitch 官方电子礼品卡兑换码，网页端 10 秒完成入账：",
       sampleCode: "TWCH-XXXX-XXXX-XXXX",
       sampleComment: "// Twitch Official Gift Card Code（示例格式，以实际交付为准）",
       anatomy: ["① Twitch 官方礼品卡码", "② 对应国家币种余额", "③ 网页直兑免外卡绑卡", "④ 订阅/Bits/Turbo 通用"],
-      promises: ["海外正规持牌渠道官方直采", "无 30% 移动端苹果内购溢价", "7×24h 支付后自动秒级发码"],
+      promises: ["海外正规持牌渠道官方直供", "无 30% 移动端苹果内购溢价", "7×24h 支付后自动秒级发码"],
     },
     officialRedeemUrl: "https://www.twitch.tv/redeem",
     officialRedeemLabel: "前往 Twitch 官方兑换页",
     guarantees: [
       { title: "网页直充省去 App 溢价", desc: "在 iOS/Android App 内买订阅或 Bits 往往更贵，使用 Twitch 官方礼品卡在网页端消费立省渠道抽成！" },
       { title: "免海外双币卡零拒付", desc: "无需海外信用卡或 PayPal，直接用支付宝 / 微信 / USDT 购买对应区礼品卡秒充余额。" },
-      { title: "官方正版 + 售后可查", desc: "一手正规渠道直采不封号；若遇卡密异常保留完整报错截图联系客服第一时间核查。" },
+      { title: "官方正版 + 售后可查", desc: "一手正规渠道直供不封号；若遇卡密异常保留完整报错截图联系客服第一时间核查。" },
     ],
     highlights: (r, c) => [
       { title: "覆盖 12 大主流区", tag: "美/英/欧/加/澳", desc: `本卡专用于【${c}】区域 Twitch 账户消费，支持多档灵活面额随用随充。` },
@@ -1281,7 +1281,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
       { q: "为什么我在 iPhone Twitch App 里看不到刚刚充进去的余额？", a: "因为苹果/谷歌限制应用内第三方钱包支付，Twitch 礼品卡余额需要在电脑或手机浏览器打开 twitch.tv 网页端使用，网页端订完后 App 里一样同步享有订阅与表情权益！" },
       { q: "用礼品卡余额赠送订阅，能触发游戏掉宝（Drops）活动吗？", a: "可以！只要游戏官方活动说明支持常规/赠送订阅触发，用礼品卡余额在网页端完成订阅与银行卡付款效果完全一致。" },
       { q: "礼品卡余额可以买 Twitch Turbo 去广告会员吗？", a: "可以，支持在网页端使用礼品卡余额抵扣 Twitch Turbo 月度订阅。" },
-      { q: "付款后多久能收到卡密？", a: "系统 7×24h 全自动直采发码，付款后数秒至几十秒内即可在「我的订单」复制使用。" },
+      { q: "付款后多久能收到卡密？", a: "系统 7×24h 全自动实时发码，付款后数秒至几十秒内即可在「我的订单」复制使用。" },
       { q: "如果遇到兑换提示地区不符或无效码怎么办？", a: "请先切换对应国家网络并在浏览器无痕模式重试；若确认同区仍提示无效，请截取完整报错页面联系在线客服核查。" },
     ],
     specs: (name, r, c, code, cur, denom) => [
@@ -1290,7 +1290,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
       ["可选规格 / 面额", denom],
       ["交付格式", "Twitch 官方电子礼品卡兑换码（PIN），付款后自动秒发"],
       ["适用消费", "主播订阅 (Subs) / 赠送订阅 / Bits 欢呼币 / Twitch Turbo 会员"],
-      ["售后保障", "正规海外渠道直采；一次性卡密发出后不支持无理由退换"],
+      ["售后保障", "正规海外渠道直供；一次性卡密发出后不支持无理由退换"],
     ],
   },
 
@@ -1319,16 +1319,16 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
     },
     codeFormat: {
       title: "Google Play 官方礼品卡 PIN 交付格式",
-      subtitle: "支付成功后系统全自动直采谷歌官方 16~20 位兑换码（请在同区纯净环境下兑换）：",
+      subtitle: "支付成功后系统全自动直供谷歌官方 16~20 位兑换码（请在同区纯净环境下兑换）：",
       sampleCode: "XXXX-XXXX-XXXX-XXXX",
       sampleComment: "// Google Play Gift Card Official Code（示例格式）",
       anatomy: ["① 谷歌官方正版 PIN", "② 严格锁区 + 锁 IP 环境", "③ 充入 Play 账户余额", "④ 余额永久有效不过期"],
-      promises: ["海外持牌渠道一手白卡直采", "全自动 7×24h 支付秒发", "附站内 Google 锁区防踩坑教程"],
+      promises: ["海外持牌渠道一手白卡直供", "全自动 7×24h 支付秒发", "附站内 Google 锁区防踩坑教程"],
     },
     officialRedeemUrl: "https://play.google.com/redeem",
     officialRedeemLabel: "前往 Google Play 官方兑换页",
     guarantees: [
-      { title: "官方直采杜绝黑卡", desc: "全部代码来自正规海外授权卡密上游，避免黑卡导致谷歌支付资料被永久封停。" },
+      { title: "官方直供杜绝黑卡", desc: "全部代码均为官方正版一手直供库存，避免黑卡导致谷歌支付资料被永久封停。" },
       { title: "7×24h 自动发码", desc: "支持支付宝 / 微信 / USDT / 站内余额结算，支付后自动发货至「我的订单」。" },
       { title: "附完整谷歌防锁区指引", desc: "针对谷歌严格的跨区风控，详情页与站内教程中心均提供清晰避坑提示。" },
     ],
@@ -1407,7 +1407,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
       { q: "新手第一次买 Google Play 礼品卡有什么建议？", a: "强烈建议先购买本商品最小面额（如 5/10 元等低面额档位）实测能否丝滑兑换和消费，验证您的账号与网络完全没问题后再买大额！" },
       { q: `我的美区/日区账号可以混用这张${r}卡吗？`, a: `不可以。本卡严格限定【${c} (${cur})】Google Play 账号，跨区无法兑换。` },
       { q: "余额充进去会过期吗？", a: "不会过期，Google Play 礼品卡余额一旦成功入账长期有效。" },
-      { q: "卡密如果提示「已被兑换 / 代码无效」如何售后？", a: "请第一时间完整截取 Google Play 报错画面（含时间与报错文字）并联系在线客服，我们会立即核对上游出码流水。" },
+      { q: "卡密如果提示「已被兑换 / 代码无效」如何售后？", a: "请第一时间完整截取 Google Play 报错画面（含时间与报错文字）并联系在线客服，我们会立即核对官方出码流水。" },
     ],
     specs: (name, r, c, code, cur, denom) => [
       ["商品名称", name],
@@ -1415,7 +1415,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
       ["可选规格 / 面额", denom],
       ["交付格式", "Google Play 官方数字兑换码（PIN），付款后自动发码"],
       ["风控提醒", "谷歌锁区严格，首次使用强烈建议先购最小面额测试账号与网络环境"],
-      ["售后保障", "正规直采白卡；因跨区/IP 风控导致拦截不支持退换，无效码可核查兜底"],
+      ["售后保障", "官方直供白卡；因跨区/IP 风控导致拦截不支持退换，无效码可核查兜底"],
     ],
   },
 
@@ -1426,7 +1426,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
     englishBadge: "Steam Wallet Official 15-Digit PIN",
     tagline: "Steam 官方 15 位钱包充值码 · 全球 21 国热门区 · 零红信风险安全买大作",
     introSummary: (r, c, cur) =>
-      `适用于结算货币为 ${cur} 的 ${c}区 Steam 账号钱包充值。官方正规持牌直采，彻底远离低价黑卡/饰品倒余额导致的 Steam 红信封号风险，畅买夏促冬促史低 3A 大作、CS2 皮肤与游戏内购！`,
+      `适用于结算货币为 ${cur} 的 ${c}区 Steam 账号钱包充值。官方正规持牌直供，彻底远离低价黑卡/饰品倒余额导致的 Steam 红信封号风险，畅买夏促冬促史低 3A 大作、CS2 皮肤与游戏内购！`,
     theme: {
       heroGradient: "from-[#0F172A] via-[#1B2838] to-[#1E3A5F]",
       heroGlowA: "bg-sky-400/20",
@@ -1444,7 +1444,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
     },
     codeFormat: {
       title: "Steam 官方 15 位钱包充值码交付格式",
-      subtitle: "支付完成后系统自动向正规渠道直采 15 位官方 Steam Wallet Code（支持客户端与网页一键粘贴）：",
+      subtitle: "支付完成后系统自动向正规渠道直供 15 位官方 Steam Wallet Code（支持客户端与网页一键粘贴）：",
       sampleCode: "XXXXX-XXXXX-XXXXX",
       sampleComment: "// Steam Wallet Official 15-Digit Code（示例格式）",
       anatomy: ["① 15 位官方钱包代码", "② 零红信白卡货源", "③ 立即解锁 5 美元社区限制", "④ 余额永久有效不过期"],
@@ -1453,13 +1453,13 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
     officialRedeemUrl: "https://store.steampowered.com/account/redeemwalletcode",
     officialRedeemLabel: "前往 Steam 官方网页兑换钱包充值码",
     guarantees: [
-      { title: "拒绝黑卡 · 零红信保障", desc: "市面上挂刀/低价黑卡随时可能触发 Valve 红信封禁交易与社区权限。本站正规渠道白卡直采，大号安心充。" },
+      { title: "拒绝黑卡 · 零红信保障", desc: "市面上挂刀/低价黑卡随时可能触发 Valve 红信封禁交易与社区权限。本站正规渠道白卡直供，大号安心充。" },
       { title: "5 美元新号一键解除限制", desc: "外区新号首次充值满等值 $5 USD 即可立即解除加好友、发评测与社区市场受限状态。" },
       { title: "7×24h 自动发码秒入账", desc: "夏促、秋促、冬促、黑五史低大促随时下单秒出码，不错过任何限时特惠。" },
     ],
     highlights: (r, c) => [
       { title: "覆盖 21 个 Steam 热门区", tag: "美/港/欧/印/越/阿等", desc: `本卡专供【${c}】商店币种的 Steam 账号，满足外区账号稳定充值与日常买游戏刚需。` },
-      { title: "零红信正规白卡", tag: "大号安全首选", desc: "正规持牌渠道直采官方卡密，避免盗刷黑卡带来的账号红信与库存冻结风险。" },
+      { title: "零红信正规白卡", tag: "大号安全首选", desc: "正规持牌渠道直供官方卡密，避免盗刷黑卡带来的账号红信与库存冻结风险。" },
       { title: "支持解锁外区新号限制", tag: "加好友 & 市场", desc: "新注册的外区账号充入等值 5 美元及以上官方充值卡，可快速解除受限账户状态。" },
       { title: "买游戏 & 社区市场全通用", tag: "CS2 / Dota2", desc: "钱包资金可直接购买全站数字游戏、DLC、CS2/Dota2 武器箱钥匙与社区市场饰品。" },
       { title: "余额永不过期", tag: "大促提前囤", desc: "充入 Steam 钱包后长期有效，提前备好余额坐等夏促/冬促一键清愿望单。" },
@@ -1528,11 +1528,11 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
     },
     faqs: (r, c, cur) => [
       { q: `我的 Steam 国区账号（CNY）能用这张 ${cur} 充值卡吗？`, a: `不可以！Valve 已经关闭绝大多数跨币种充值卡自动换汇功能。本卡仅限钱包货币为【${cur}】的【${c}】账号充值（若为全新从未消费过的空白号，需确认注册地区及首次激活规则）。` },
-      { q: "充值卡会不会导致我的 Steam 账号吃红信？", a: "不会！红信通常源于黑卡盗刷或违规跨区低价倒卖。本站卡密全部通过海外持牌正规数字卡密通道直采，安全正规。" },
+      { q: "充值卡会不会导致我的 Steam 账号吃红信？", a: "不会！红信通常源于黑卡盗刷或违规跨区低价倒卖。本站卡密全部通过海外持牌正规数字卡密通道直供，安全正规。" },
       { q: "充完以后能在社区市场直接买 CS2 皮肤吗？", a: "如果您的账号本身已经开启 Steam 手机令牌满 15 天且不是新解除限制的受限号，官方充值卡入账后余额可立即在社区市场消费，无冷却等待期。" },
       { q: "兑换时提示「此 Steam 钱包充值码无法在您所在国家/地区激活」怎么办？", a: `说明您的 Steam 账号当前商店币种不是【${cur}】（或账号区域与该卡不符）。请检查右上角账号明细中的「国家/地区」设置。` },
       { q: "充值码有过期时间吗？", a: "正规 Steam 钱包充值码兑换入账后余额永久有效，不会清零。" },
-      { q: "如果同币种账号提示「代码无效」怎么售后？", a: "请截取包含「Steam 账号明细币种显示 + 兑换报错提示」的完整截图，附上订单号联系在线客服核查上游记录。" },
+      { q: "如果同币种账号提示「代码无效」怎么售后？", a: "请截取包含「Steam 账号明细币种显示 + 兑换报错提示」的完整截图，附上订单号联系在线客服核查官方发码记录。" },
     ],
     specs: (name, r, c, code, cur, denom) => [
       ["商品名称", name],
@@ -1569,7 +1569,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
     },
     codeFormat: {
       title: "Netflix 官方 11 位礼品卡 PIN 交付格式",
-      subtitle: "支付成功后系统全自动直采并交付奈飞官方礼品卡兑换码（支持网页端直接续费或新号开户）：",
+      subtitle: "支付成功后系统全自动直供并交付奈飞官方礼品卡兑换码（支持网页端直接续费或新号开户）：",
       sampleCode: "XXXX-XXXX-XXX",
       sampleComment: "// Netflix Official Gift Card PIN（示例格式，以实际交付为准）",
       anatomy: ["① 奈飞官方礼品卡 PIN", "② 严格匹配账户币种区", "③ 免绑外卡自动抵扣月费", "④ 余额用完自动停扣不透支"],
@@ -1578,7 +1578,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
     officialRedeemUrl: "https://www.netflix.com/redeem",
     officialRedeemLabel: "前往 Netflix 官方兑换页",
     guarantees: [
-      { title: "官方直采 · 稳定续费不掉会员", desc: "正规持牌渠道官方卡密，充入您自己的 Netflix 账号，无需担心合租车主跑路或翻车。" },
+      { title: "官方直供 · 稳定续费不掉会员", desc: "正规持牌渠道官方卡密，充入您自己的 Netflix 账号，无需担心合租车主跑路或翻车。" },
       { title: "免海外信用卡 · 绝不自动乱扣费", desc: "使用礼品卡余额按月抵扣，余额用尽后仅自动暂停续费，无需绑定个人信用卡，零乱扣费隐患。" },
       { title: "全自动发码 · 售后核查兜底", desc: "付款秒发 PIN 码，若遇无效码请保留完整截图联系在线客服核查。" },
     ],
@@ -1651,7 +1651,7 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
       { q: "余额充进去不够整月怎么办？", a: "不用担心！Netflix 会自动按天精确折算您的余额可观看天数，例如够看 18 天就会完整给您 18 天会员，不会吞掉零头。" },
       { q: "兑换时提示「此代码无法在您的国家/地区使用」怎么办？", a: `请检查两处：① 您当前浏览器网络 IP 是否位于【${c}】；② 您的账号历史账单币种是否为【${cur}】。两者匹配后刷新页面重试即可。` },
       { q: "能把多张礼品卡一起充进同一个账号吗？", a: "可以！支持连续兑换多张同币种礼品卡，金额自动累加，下期扣款依次顺延。" },
-      { q: "卡密如果提示「代码无效」或「已被兑换」如何处理？", a: "请第一时间完整截取 Netflix 兑换页的报错提示与订单号联系在线客服，我们会立即核查上游发货记录。" },
+      { q: "卡密如果提示「代码无效」或「已被兑换」如何处理？", a: "请第一时间完整截取 Netflix 兑换页的报错提示与订单号联系在线客服，我们会立即核查官方发货记录。" },
     ],
     specs: (name, r, c, code, cur, denom) => [
       ["商品名称", name],

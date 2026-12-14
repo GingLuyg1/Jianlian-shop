@@ -673,13 +673,13 @@ export default function ApiDocsClient() {
               <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 text-xs leading-6 text-slate-600">
                 <div className="font-bold text-slate-900">1. 安全脱敏中转</div>
                 <p className="mt-1">
-                  每条邮箱分配独立 32 位高熵 <Pill>token</Pill>，支持公开直接 GET 轮询，永不暴露任何上游凭证或账密。
+                  每条邮箱分配独立 32 位高熵 <Pill>token</Pill>，支持公开直接 GET 轮询，永不暴露任何底层邮箱凭证或账密。
                 </p>
               </div>
               <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 text-xs leading-6 text-slate-600">
                 <div className="font-bold text-slate-900">2. 智能缓存与冷却</div>
                 <p className="mt-1">
-                  单条链接每 <Pill>2.5s</Pill> 最多向上游回源一次；已提取到验证码的记录由数据库直接毫秒级返回。
+                  单条链接每 <Pill>2.5s</Pill> 最多向收件服务回源查询一次；已提取到验证码的记录由数据库直接毫秒级返回。
                 </p>
               </div>
               <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 text-xs leading-6 text-slate-600">
@@ -890,7 +890,7 @@ with urllib.request.urlopen(req, timeout=10) as resp:
                   <li>商户 ID（AppID）：填写审核通过后的 <Pill>AppID</Pill></li>
                   <li>商户密钥（AppKey）：填写对应的 <Pill>AppSecret</Pill></li>
                   <li>
-                    如首次下单因上游异步出货尚未返回卡密，异次元将保持「已付款、待发货」状态，待 Jianlian 出货后在异次元后台点击补拉卡密即可。
+                    如首次下单因异步出货队列尚未返回卡密，异次元将保持「已付款、待发货」状态，待 Jianlian 出货后在异次元后台点击补拉卡密即可。
                   </li>
                 </ul>
               </div>
@@ -901,7 +901,7 @@ with urllib.request.urlopen(req, timeout=10) as resp:
                   方式二：增强异步表单接口
                 </div>
                 <p className="text-xs leading-6 text-slate-600">
-                  适用于多规格 SKU、人工代充、异步供应商履约等复杂商品，通过{" "}
+                  适用于多规格 SKU、人工代充、异步履约等复杂商品，通过{" "}
                   <Pill>application/x-www-form-urlencoded</Pill> 提交 5 个固定表单字段：
                 </p>
                 <ul className="list-disc space-y-1 pl-4 text-xs leading-5 text-slate-600">
@@ -1082,9 +1082,9 @@ with urllib.request.urlopen(req, timeout=10) as resp:
               <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 text-xs leading-6 text-slate-600">
                 <div className="font-bold text-slate-900">订单状态流转</div>
                 <ul className="mt-2 space-y-1">
-                  <li><Pill>paid</Pill> / <Pill>processing</Pill>：已扣款，正在调取本地库存或上游供应商出货，请等待回调或间隔轮询查单。</li>
+                  <li><Pill>paid</Pill> / <Pill>processing</Pill>：已扣款，正在调取平台库存出货，请等待回调或间隔轮询查单。</li>
                   <li><Pill>delivered</Pill> / <Pill>completed</Pill>：卡密已就绪，可通过查单接口提取交付内容。</li>
-                  <li><Pill>manual_review</Pill>：上游采购异常或需人工核对，<strong>禁止自动重复下单</strong>，请等待客服处理或查单确认。</li>
+                  <li><Pill>manual_review</Pill>：出货状态异常或需人工核对，<strong>禁止自动重复下单</strong>，请等待客服处理或查单确认。</li>
                   <li><Pill>cancelled</Pill> / <Pill>refunded</Pill>：订单已取消或退款，请核对钱包流水。</li>
                 </ul>
               </div>
@@ -1176,7 +1176,7 @@ export function verifyJianlianCallback({ headers, rawBodyBuffer, appSecret }) {
                   </tr>
                   <tr>
                     <td className="px-4 py-2.5 font-mono font-semibold text-rose-700">503 · order_requires_review</td>
-                    <td className="px-4 py-2.5">上游采购结果待确认</td>
+                    <td className="px-4 py-2.5">出货结果待核对确认</td>
                     <td className="px-4 py-2.5">保留原单号等待查单或人工核对，严禁自动重试扣款</td>
                   </tr>
                 </tbody>

@@ -147,13 +147,31 @@ export async function generateLocalizedProductMetadata(
   locale: SeoLocale
 ): Promise<Metadata> {
   const decodedId = safeDecodeSegment(rawId);
+  let productLookupFailed = false;
   const [product, categories, rateInfo] = await Promise.all([
-    getSeoProduct(decodedId).catch(() => null),
+    getSeoProduct(decodedId).catch((error) => {
+      productLookupFailed = true;
+      console.error("[generateLocalizedProductMetadata] transient product lookup error:", decodedId, error);
+      return null;
+    }),
     listSeoCategories().catch(() => []),
     resolveStorefrontUsdtRate().catch(() => null),
   ]);
   const usdtRate = rateInfo?.rate ?? null;
   const prefix = locale === "en" ? "/en" : "";
+
+  if (productLookupFailed) {
+    return buildPageMetadata({
+      title: locale === "en" ? "Product Details" : "商品详情",
+      description:
+        locale === "en"
+          ? `${SITE_NAME} digital product details.`
+          : `${SITE_NAME} 数字商品详情。`,
+      path: `${prefix}/products/${encodeURIComponent(decodedId)}`,
+      locale,
+      noIndex: true,
+    });
+  }
 
   if (!product || !isIndexableProduct(product.status) || isHiddenCatalogCarrierProduct(product)) {
     return buildPageMetadata({
@@ -224,12 +242,27 @@ export async function ProductSeoLayoutShell(props: {
   const decodedId = safeDecodeSegment(rawId);
   const prefix = locale === "en" ? "/en" : "";
 
+  let productLookupFailed = false;
   const [product, categories, rateInfo] = await Promise.all([
-    getSeoProduct(decodedId).catch(() => null),
+    getSeoProduct(decodedId).catch((error) => {
+      productLookupFailed = true;
+      console.error("[ProductSeoLayoutShell] transient product lookup error:", decodedId, error);
+      return null;
+    }),
     listSeoCategories().catch(() => []),
     resolveStorefrontUsdtRate().catch(() => null),
   ]);
   const usdtRate = rateInfo?.rate ?? null;
+
+  // If the database query had a transient error, never falsely return a 404 "已下架" page;
+  // render the interactive client shell so the browser can recover cleanly.
+  if (productLookupFailed) {
+    return (
+      <InitialProductProvider product={null} categories={toInitialPublicCategories(categories)}>
+        {children}
+      </InitialProductProvider>
+    );
+  }
 
   // 0. Internal hidden carrier products (e.g. api-otp-gmail-service) redirect permanently
   //    to their dedicated storefront experience instead of serving a hollow product page (Soft 404).

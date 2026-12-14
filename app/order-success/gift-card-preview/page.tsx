@@ -63,7 +63,7 @@ const MODE_CONFIG: Record<
   manual_inventory: {
     label: "模式一：现货纯卡密导入发货（8张多卡）",
     badge: "卡密库存直发",
-    hint: "现货纯兑换码导入简联后台卡密库后，客户下单即自动呈现此专属交付页，零上游链接与品牌痕迹。",
+    hint: "现货纯兑换码由简联官方卡密库自动出货，客户下单即呈现此专属交付页，干净直达无外链干扰。",
     summary: {
       orderNo: "JL202612121137882001",
       customerEmail: "demo***@gmail.com",
@@ -80,8 +80,8 @@ const MODE_CONFIG: Record<
   },
   api_auto: {
     label: "模式二：API 自动出货发货（纯卡密 + PIN 码）",
-    badge: "全自动去上游化",
-    hint: "后端对接上游 API 自动采购后，仅提取纯 code / pin 写入交付表并彻底丢弃上游链接与品牌字样，无缝复用同一套简联专属发货页。",
+    badge: "官方卡密直发",
+    hint: "系统直连简联官方库存池自动配码，仅交付纯净兑换码与 PIN 码，无缝呈现统一专属交付页。",
     summary: {
       orderNo: "JL202612121945901002",
       customerEmail: "vip***@icloud.com",
@@ -129,7 +129,7 @@ export default function GiftCardDeliveryPreviewPage() {
             </div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200/80">
               <ShieldCheck className="h-3.5 w-3.5" />
-              已隐藏全部上游链接与品牌信息
+              官方纯净卡密 · 一键复制核销
             </span>
           </div>
           <p className="mt-2.5 text-xs text-slate-500">{current.hint}</p>

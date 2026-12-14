@@ -261,6 +261,31 @@ export function isPublicCategoryEnabled(category: PublicCategory) {
   return isCategoryIndividuallyEnabled(category);
 }
 
+async function fetchPublicCategoriesFromSameOrigin(): Promise<PublicCategory[]> {
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await fetch("/api/catalog/categories", {
+        headers: { Accept: "application/json" },
+      });
+      const payload = (await response.json().catch(() => null)) as { categories?: unknown[] } | null;
+      const rawCategories = payload?.categories;
+      if (response.ok && Array.isArray(rawCategories)) {
+        return filterEffectivelyVisibleCategories(
+          (rawCategories as Array<Record<string, unknown>>).map(normalizeCategory)
+        );
+      }
+      lastError = new Error(`same-origin categories status ${response.status}`);
+    } catch (error) {
+      lastError = error;
+    }
+    if (attempt === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 260));
+    }
+  }
+  throw lastError ?? new Error("同域名分类读取失败");
+}
+
 export async function listPublicCategories() {
   if (process.env.NODE_ENV === "development" && !hasSupabaseConfig()) {
     const response = await fetch("/api/dev/public-categories", { cache: "no-store" });
@@ -274,6 +299,18 @@ export async function listPublicCategories() {
     );
   }
 
+  if (typeof window !== "undefined") {
+    try {
+      return await fetchPublicCategoriesFromSameOrigin();
+    } catch (sameOriginError) {
+      if (!hasSupabaseConfig()) {
+        throw new Error(getErrorText(sameOriginError, "分类读取失败，请稍后重试"));
+      }
+      // Fall back to direct browser client only if same-origin API is unavailable.
+      console.warn("[Public Catalog] same-origin /api/catalog/categories failed, falling back", sameOriginError);
+    }
+  }
+
   const { data, error } = await getSupabaseBrowserClient()
     .from("categories")
     .select("*")
@@ -281,7 +318,7 @@ export async function listPublicCategories() {
     .order("sort_order", { ascending: true })
     .order("name", { ascending: true });
 
-  if (error) throw new Error(getErrorText(error, "分类读取失败，请检查 RLS 读取策略"));
+  if (error) throw new Error(getErrorText(error, "分类读取失败，请稍后重试"));
 
   return filterEffectivelyVisibleCategories(
     ((data ?? []) as Array<Record<string, unknown>>).map(normalizeCategory)

@@ -206,8 +206,6 @@ export const API_OTP_AND_DOCS_EN_MAP: Record<string, string> = {
     "Delivery sync is taking longer than usual. Click \"Refresh Orders\" or check Order Lookup.",
   "请先登录后再下单购买 API 接码邮箱": "Please sign in before purchasing API OTP mailboxes",
   "请先填写有效的联系与查单邮箱": "Please enter a valid contact & lookup email",
-  "5mail 上游目录尚未完成初始化同步，请先配置 FIVEMAIL_API_KEY 并执行同步":
-    "Upstream 5mail catalog is not initialized yet. Please contact support.",
   "请先勾选同意用户协议、退款政策与交付规则后再下单":
     "Please accept the Terms, Refund Policy, and Delivery Rules first",
   "订单协议加载失败，请刷新页面后重试": "Failed to load legal agreements. Please refresh and try again.",
@@ -334,11 +332,11 @@ export const API_OTP_AND_DOCS_EN_MAP: Record<string, string> = {
   "在线批量取码工具": "Batch OTP Tool",
   "1. 安全脱敏中转": "1. Isolated & Redacted Proxy",
   "每条邮箱分配独立 32 位高熵": "Each mailbox gets a unique 32-char high-entropy ",
-  "，支持公开直接 GET 轮询，永不暴露任何上游凭证或账密。":
-    " for direct GET polling without exposing upstream keys or credentials.",
+  "，支持公开直接 GET 轮询，永不暴露任何底层邮箱凭证或账密。":
+    " for direct GET polling without exposing underlying mailbox credentials.",
   "2. 智能缓存与冷却": "2. Smart Caching & Cooldown",
-  "单条链接每": "Each proxy URL queries upstream at most once every ",
-  "最多向上游回源一次；已提取到验证码的记录由数据库直接毫秒级返回。":
+  "单条链接每": "Each proxy URL refreshes from the mail service at most once every ",
+  "最多向收件服务回源查询一次；已提取到验证码的记录由数据库直接毫秒级返回。":
     "; received codes are cached in the database for sub-second responses.",
   "3. 支持 JSON 与纯文本": "3. JSON & Plain-Text Modes",
   "默认返回标准 JSON；脚本快速接入可追加": "Returns standard JSON by default; append ",
@@ -380,8 +378,8 @@ export const API_OTP_AND_DOCS_EN_MAP: Record<string, string> = {
   "货源站点 URL：": "Supplier URL:",
   "商户 ID（AppID）：填写审核通过后的": "Merchant ID (AppID): enter your approved ",
   "商户密钥（AppKey）：填写对应的": "Merchant Key (AppKey): enter your matching ",
-  "如首次下单因上游异步出货尚未返回卡密，异次元将保持「已付款、待发货」状态，待 Jianlian 出货后在异次元后台点击补拉卡密即可。":
-    "If upstream async fulfillment hasn't returned keys immediately, AcgFaka keeps the order in Paid/Pending status until you pull keys again once delivered.",
+  "如首次下单因异步出货队列尚未返回卡密，异次元将保持「已付款、待发货」状态，待 Jianlian 出货后在异次元后台点击补拉卡密即可。":
+    "If async fulfillment hasn't returned keys immediately, AcgFaka keeps the order in Paid/Pending status until you pull keys again once delivered.",
   "方式二：增强异步表单接口": "Mode 2: Enhanced Async Form Gateway",
   "提交 5 个固定表单字段：": "Submit 5 fixed form fields:",
   "字段：": " field:",
@@ -427,11 +425,11 @@ export const API_OTP_AND_DOCS_EN_MAP: Record<string, string> = {
   "（或": " (or ",
   "），禁止只传父商品 ID 盲下单。": ") — never submit only the parent product ID blindly.",
   "订单状态流转": "Order Lifecycle States",
-  "：已扣款，正在调取本地库存或上游供应商出货，请等待回调或间隔轮询查单。":
-    ": Paid and fulfilling from local inventory or upstream supplier. Wait for webhook or poll order status.",
+  "：已扣款，正在调取平台库存出货，请等待回调或间隔轮询查单。":
+    ": Paid and fulfilling from platform inventory. Wait for webhook or poll order status.",
   "：卡密已就绪，可通过查单接口提取交付内容。":
     ": Delivered and ready — retrieve secrets via the order query endpoint.",
-  "：上游采购异常或需人工核对，": ": Upstream fulfillment anomaly or manual review required — ",
+  "：出货状态异常或需人工核对，": ": Fulfillment anomaly or manual review required — ",
   "禁止自动重复下单": "NEVER auto-reorder",
   "，请等待客服处理或查单确认。": "; wait for support or poll status.",
   "：订单已取消或退款，请核对钱包流水。": ": Order canceled or refunded — reconcile wallet ledger.",
@@ -465,7 +463,7 @@ export const API_OTP_AND_DOCS_EN_MAP: Record<string, string> = {
   "触发频率限制（默认 60 次/分）": "Rate limit exceeded (default 60 req/min)",
   "对同步/查询做指数退避；下单遇 429 需先查原单再决定是否重试":
     "Use exponential backoff for sync/reads; on order 429, query existing order before retrying",
-  "上游采购结果待确认": "Upstream fulfillment result pending confirmation",
+  "出货结果待核对确认": "Fulfillment result pending confirmation",
   "保留原单号等待查单或人工核对，严禁自动重试扣款":
     "Keep original order ID and poll or wait for review — never retry charging",
   "安全与日志脱敏最佳实践": "Security & Log Redaction Best Practices",
@@ -562,8 +560,8 @@ export const API_OTP_AND_DOCS_EN_MAP: Record<string, string> = {
   "请先选择数量加入购物车，或在右侧选择需要购买的数量":
     "Please add items to cart or select a quantity on the right",
   "请先填写有效的收货与查单邮箱（必填）": "Please enter a valid delivery & lookup email (required)",
-  "5mail 上游目录尚未完成初始化同步，请稍后重试": "Upstream catalog is still initializing — please try again shortly",
-  "每 30 秒实时同步上游在库与可发状态，避免下单发不出货":
+  "接码目录正在初始化同步，请稍后重试": "OTP catalog is still initializing — please try again shortly",
+  "每 30 秒实时同步在库与可发状态，避免下单发不出货":
     "Live stock synced every 30s to prevent out-of-stock orders",
   "暂时缺货": "Out of Stock",
   "必填：接收发货邮件与查单凭证的邮箱": "Required: email for delivery & order lookup",

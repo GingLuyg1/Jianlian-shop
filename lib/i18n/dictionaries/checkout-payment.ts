@@ -451,9 +451,9 @@ export const CHECKOUT_PAYMENT_EN_MAP: Record<string, string> = {
   "实际到账金额已折算转入站内余额，原商品订单已取消，不会继续履约或交付。":
     "The received amount has been credited to your balance. The original order was cancelled and will not be fulfilled.",
   "超额到账已转入站内余额": "Overpayment Credited to Balance",
-  "上游暂时缺货 · 已自动退回余额": "Upstream Out of Stock · Auto-Refunded to Balance",
-  "本单对应上游通道当前暂时缺货，系统未扣减任何费用并已秒退至您的站内余额，不会重复自动补发；您可直接前往接码专区选购其他有货项目。":
-    "This upstream channel is temporarily out of stock. The full amount has been refunded instantly to your balance with no fees; you can pick another available service in API OTP.",
+  "当前暂时缺货 · 已自动退回余额": "Temporarily Out of Stock · Auto-Refunded to Balance",
+  "本单对应项目当前暂时缺货，系统未扣减任何费用并已秒退至您的站内余额，不会重复自动补发；您可直接前往接码专区选购其他有货项目。":
+    "This item is temporarily out of stock. The full amount has been refunded instantly to your balance with no fees; you can pick another available service in API OTP.",
   "部分通道库存不足：未出号差价": "Partial stockout: unfulfilled difference",
   "已自动退回您的站内余额，下方为已成功出号的邮箱内容。":
     "has been refunded automatically to your balance. Delivered mailboxes are shown below.",
@@ -483,8 +483,8 @@ export const CHECKOUT_PAYMENT_EN_MAP: Record<string, string> = {
   "API 原生 Gmail 接码邮箱": "API Native Gmail OTP Mailbox",
   "支付成功 · 自动发货暂未完成": "Paid · Auto-Delivery Pending",
   "待客服补发": "Awaiting Manual Dispatch",
-  "款项已安全入账，但上游通道当前暂时缺货或繁忙未能自动出号。请联系在线客服优先补发，或申请全额退回站内余额。":
-    "Payment received safely, but the upstream channel is temporarily busy or out of stock. Contact Live Support for priority fulfillment or a full balance refund.",
+  "款项已安全入账，但当前号码库存紧张或通道繁忙未能自动出号。请联系在线客服优先补发，或申请全额退回站内余额。":
+    "Payment received safely, but inventory is temporarily tight or busy. Contact Live Support for priority fulfillment or a full balance refund.",
   "含增值服务": "Includes Add-On",
   "支付渠道尚未确认这次请求，请联系客服核实订单状态，避免重复付款。":
     "The payment gateway has not confirmed this request yet. Please contact support to verify before paying again.",

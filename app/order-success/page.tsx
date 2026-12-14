@@ -296,7 +296,7 @@ function OrderSuccessPageContent() {
   const headline =
     orderStatus === "refunded"
       ? isApiOtpOrder
-        ? "上游暂时缺货 · 已自动退回余额"
+        ? "当前暂时缺货 · 已自动退回余额"
         : "订单已退款"
       : orderStatus === "cancelled"
         ? "订单已取消"
@@ -319,7 +319,7 @@ function OrderSuccessPageContent() {
   const subheadline =
     orderStatus === "refunded"
       ? isApiOtpOrder
-        ? `上游当前暂时缺货，实付金额 ${formatMoney(refundedAmount > 0 ? refundedAmount : order?.total_amount)} 已自动全额退回您的站内余额，可直接换购其他商品。`
+        ? `当前暂时缺货，实付金额 ${formatMoney(refundedAmount > 0 ? refundedAmount : order?.total_amount)} 已自动全额退回您的站内余额，可直接换购其他商品。`
         : "该订单已完成退款处理，如需帮助请联系在线客服。"
       : orderStatus === "cancelled" || orderStatus === "expired"
         ? "该订单未在有效期内完成支付，已自动关闭；如需购买请返回重新下单。"
@@ -327,7 +327,7 @@ function OrderSuccessPageContent() {
           ? "该订单支付或履约遇到异常，请携带订单编号联系在线客服核查。"
           : isPaid
             ? isDeliveryFailed
-              ? "款项已安全入账，但上游通道当前暂时缺货或繁忙未能自动出号。请联系在线客服优先补发，或申请全额退回站内余额。"
+              ? "款项已安全入账，但当前号码库存紧张或通道繁忙未能自动出号。请联系在线客服优先补发，或申请全额退回站内余额。"
               : guide.subtitle
             : "订单已创建，请尽快完成支付；支付完成后系统将按商品方式为您发货。";
 
@@ -522,7 +522,7 @@ function OrderSuccessPageContent() {
                       <span>{`已自动全额退回站内余额 ${formatMoney(refundedAmount > 0 ? refundedAmount : order.total_amount)}`}</span>
                     </div>
                     <p className="text-amber-900/90">
-                      本单对应上游通道当前暂时缺货，系统未扣减任何费用并已秒退至您的站内余额，不会重复自动补发；您可直接前往接码专区选购其他有货项目。
+                      本单对应项目当前暂时缺货，系统未扣减任何费用并已秒退至您的站内余额，不会重复自动补发；您可直接前往接码专区选购其他有货项目。
                     </p>
                   </div>
                 ) : null}

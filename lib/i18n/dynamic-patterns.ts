@@ -400,8 +400,8 @@ export const DYNAMIC_EN_PATTERNS: ReadonlyArray<DynamicPatternRule> = [
     replace: (m) => `Auto-refunded ¥${m[1]} to balance`,
   },
   {
-    pattern: /^上游当前暂时缺货，实付金额\s*¥([\d.,]+)\s*已自动全额退回您的站内余额，可直接换购其他商品。$/,
-    replace: (m) => `Upstream is temporarily out of stock. ¥${m[1]} has been auto-refunded to your balance for other items.`,
+    pattern: /^(?:上游)?当前暂时缺货，实付金额\s*¥([\d.,]+)\s*已自动全额退回您的站内余额，可直接换购其他商品。$/,
+    replace: (m) => `This item is temporarily out of stock. ¥${m[1]} has been auto-refunded to your balance for other items.`,
   },
   {
     pattern: /^(.+?)\s*·\s*API\s*接码邮箱$/,

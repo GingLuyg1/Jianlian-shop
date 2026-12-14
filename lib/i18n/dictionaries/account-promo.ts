@@ -715,7 +715,7 @@ export const ACCOUNT_PROMO_EN_MAP: Record<string, string> = {
   "查原单核对是否已下单成功，勿复用已使用单号": "Query existing order first — never reuse an order ID",
   "触发频率限制（默认 60 次/分）": "Rate limited (default 60 req/min)",
   "对同步/查询做指数退避；下单遇 429 需先查原单再决定是否重试": "Use exponential backoff; on order 429, query existing order before retrying",
-  "上游采购结果待确认": "Upstream fulfillment pending verification",
+  "出货结果待核对确认": "Fulfillment pending verification",
   "保留原单号等待查单或人工核对，严禁自动重试扣款": "Keep original order ID and poll/contact support — never auto-retry debit",
 
   // Wave 5: Account Orders, Security, Promotion & FAQ Additions

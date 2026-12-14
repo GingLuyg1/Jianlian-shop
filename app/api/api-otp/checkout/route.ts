@@ -325,7 +325,7 @@ export async function POST(request: Request) {
     if (liveBalance !== null && liveBalance + 1e-6 < totalUpstreamUsd) {
       return NextResponse.json(
         {
-          error: "当前上游通道实时库存/额度暂不足以覆盖本次数量，请减少数量或稍后重试",
+          error: "当前实时库存暂不足以覆盖本次数量，请减少数量或稍后重试",
           code: "FIVEMAIL_UPSTREAM_BALANCE_LOW",
         },
         { status: 503 }

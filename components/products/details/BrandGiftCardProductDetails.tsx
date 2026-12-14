@@ -89,7 +89,7 @@ export default function BrandGiftCardProductDetails({
               </span>
               <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-200">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                官方直采 · 7×24h 自动发码
+                官方直供 · 7×24h 自动发码
               </span>
               <span className="inline-flex items-center rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white/90">
                 {region.tierBadge}
@@ -221,10 +221,10 @@ export default function BrandGiftCardProductDetails({
       <section className="rounded-2xl border border-sky-200/90 bg-gradient-to-br from-sky-50 via-blue-50/40 to-white p-5 shadow-sm sm:p-6">
         <div className="flex items-center gap-2">
           <ShieldCheck className="h-5 w-5 text-sky-600" />
-          <h3 className="text-base font-bold text-slate-900">正版直采与无忧售后保障承诺</h3>
+          <h3 className="text-base font-bold text-slate-900">官方直供与无忧售后保障承诺</h3>
         </div>
         <p className="mt-1 text-xs text-slate-600 sm:text-sm">
-          本站全系礼品卡均接入海外持牌正规数字卡密上游，杜绝来路不明的廉价黑卡，为您提供放心稳定的交付体验：
+          本站全系礼品卡均为官方正版数字卡密库存直发，杜绝来路不明的廉价黑卡，为您提供放心稳定的交付体验：
         </p>
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
           {brand.guarantees.map((item) => (

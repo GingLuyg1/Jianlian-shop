@@ -38,7 +38,7 @@ export const GIFTCARD_SIM_EXTRA_EN_MAP: Record<string, string> = {
   "🔥 东南亚热门低价区": "🔥 Top SEA Value Region",
   "印尼区面额覆盖 15 万至 200 万印尼盾，适合东南亚区 Apple ID 稳定订阅流媒体、云空间与手游内购。":
     "Denominations from 150K to 2M IDR — ideal for Indonesian Apple ID media, iCloud+, and game IAP.",
-  "拉美热门低价区 · 多面额官方直采秒发": "LatAm Value Region · Official Direct Instant Codes",
+  "拉美热门低价区 · 多面额官方直供秒发": "LatAm Value Region · Official Direct Instant Codes",
   "高性价比订阅区": "Value Subscription Region",
   "巴西区支持 20 - 200 BRL 阶梯面额，适用于巴西区 Apple ID 购买应用、游戏与订阅服务。":
     "Supports 20–200 BRL denominations for Brazil Apple ID apps, games, and subscriptions.",
@@ -47,12 +47,12 @@ export const GIFTCARD_SIM_EXTRA_EN_MAP: Record<string, string> = {
   "美洲高性价比区": "Americas Value Region",
   "适用于墨西哥区 Apple ID 充值余额，支持 App Store 应用购置、iCloud+ 及流媒体内购。":
     "Top up your Mexico Apple ID balance for App Store purchases, iCloud+, and streaming subscriptions.",
-  "日服手游氪金 & 日区限定 App 必备 · 官方直采即时发码":
+  "日服手游氪金 & 日区限定 App 必备 · 官方直供即时发码":
     "JP Games & Japan-Only Apps · Official Instant Codes",
   "🎮 日服游戏 / 二次元首选": "🎮 Top Pick for JP Games",
   "日区账号可畅享大量日服独占手游（FGO、赛马娘、碧蓝档案、日服原神等）、日区限定应用及高音质日本 Apple Music 曲库。":
     "Unlock JP-exclusive mobile games (FGO, Uma Musume, Blue Archive, Genshin JP), JP apps, and Japan Apple Music.",
-  "英区留学 & 海外主力账号必备 · 2 - 500 英镑全档位直采":
+  "英区留学 & 海外主力账号必备 · 2 - 500 英镑全档位直供":
     "UK Main Account Essential · £2–£500 Direct Official Codes",
   "🇬🇧 欧美主流高稳定区": "🇬🇧 High-Stability Western Region",
   "英国区 App Store 应用生态极全，极少出现风控波动，适合在英留学生与追求高稳定性的海外主力 Apple ID。":
@@ -62,7 +62,7 @@ export const GIFTCARD_SIM_EXTRA_EN_MAP: Record<string, string> = {
   "🇦🇺 留学主流区": "🇦🇺 Popular Study Region",
   "适用于澳大利亚区 Apple ID，支持澳区本地软件、AI 会员订阅、iCloud+ 与手游充值。":
     "For Australia Apple IDs — covers local apps, AI subscriptions, iCloud+, and game IAP.",
-  "北美高稳定英语区 · 5 - 500 加元官方正版直采":
+  "北美高稳定英语区 · 5 - 500 加元官方正版直供":
     "High-Stability North America · 5–500 CAD Official Codes",
   "🇨🇦 北美高稳定区": "🇨🇦 Stable North America",
   "加拿大区应用库与美区高度同步且账号风控温和，适合购买 Shadowrocket、AI 工具订阅与北美正版应用。":
@@ -72,68 +72,68 @@ export const GIFTCARD_SIM_EXTRA_EN_MAP: Record<string, string> = {
   "🇺🇸 全球主力区": "🇺🇸 Primary Global Region",
   "美区 Apple ID 建议使用免税州（如俄勒冈、特拉华、阿拉斯加、蒙大拿、新罕布什尔）账单地址，内购结算免州税。":
     "Use a tax-free US state billing address (OR, DE, AK, MT, NH) on your US Apple ID to save on App Store sales tax.",
-  "欧洲核心欧元区 · 德区 Apple ID 官方直采发码": "Core EU Region · Official Germany Apple ID Codes",
+  "欧洲核心欧元区 · 德区 Apple ID 官方实时发码": "Core EU Region · Official Germany Apple ID Codes",
   "欧元区礼品卡按国家严格隔离，本商品仅限德国区 Apple ID 兑换使用，请勿跨国家用于法国/西班牙等其他欧元区账号。":
     "Eurozone gift cards are strictly country-locked — valid ONLY for Germany Apple IDs.",
-  "法国区官方直采卡密 · 支付后系统自动发码": "Official France Apple Codes · Instant Auto-Delivery",
+  "法国区官方直供卡密 · 支付后系统自动发码": "Official France Apple Codes · Instant Auto-Delivery",
   "欧元区礼品卡按国家隔离，本商品仅限法国区 Apple ID 兑换，请勿用于其他欧元区国家账号。":
     "Eurozone cards are country-locked — valid ONLY for France Apple IDs.",
-  "西班牙区官方直采卡密 · 5 - 250 欧元多档可选": "Official Spain Apple Codes · 5–250 EUR Tiers",
+  "西班牙区官方直供卡密 · 5 - 250 欧元多档可选": "Official Spain Apple Codes · 5–250 EUR Tiers",
   "仅限西班牙区 Apple ID 兑换，同为欧元区但与其他欧盟国家不互通，下单前请先核对账号国家。":
     "Valid ONLY for Spain Apple IDs — not interchangeable with other Eurozone countries.",
-  "荷兰区官方正版直采 · 2 欧元小额起充": "Official Netherlands Apple Codes · From 2 EUR",
+  "荷兰区官方正版直供 · 2 欧元小额起充": "Official Netherlands Apple Codes · From 2 EUR",
   "支持 2 - 250 EUR 灵活面额，仅限荷兰区 Apple ID 兑换使用。": "Flexible 2–250 EUR values, valid ONLY for Netherlands Apple IDs.",
-  "意大利区官方正版直采 · 2 欧元小额起充": "Official Italy Apple Codes · From 2 EUR",
+  "意大利区官方正版直供 · 2 欧元小额起充": "Official Italy Apple Codes · From 2 EUR",
   "支持 2 - 250 EUR 多档面额，仅限意大利区 Apple ID 兑换使用。": "Flexible 2–250 EUR values, valid ONLY for Italy Apple IDs.",
-  "欧洲高性价比低价区 · 兹罗提官方直采卡密": "European Value Region · Official PLN Codes",
+  "欧洲高性价比低价区 · 兹罗提官方直供卡密": "European Value Region · Official PLN Codes",
   "🇪🇺 欧洲低价区": "🇪🇺 EU Value Region",
   "波兰区多项订阅与游戏定价较西欧更具优势，仅限波兰区 Apple ID 兑换。":
     "Poland offers lower pricing on many apps & subscriptions vs Western Europe — valid ONLY for Poland Apple IDs.",
-  "中东核心区官方直采 · 50 - 5000 迪拉姆全档覆盖": "Middle East Direct · 50–5,000 AED Full Range",
+  "中东核心区官方直供 · 50 - 5000 迪拉姆全档覆盖": "Middle East Direct · 50–5,000 AED Full Range",
   "适用于阿联酋（UAE）区 Apple ID，支持中东区 App Store、iCloud+ 与热门游戏充值。":
     "For UAE Apple IDs — supports App Store apps, iCloud+, and mobile games.",
-  "沙特区官方直采卡密 · 50 - 5000 里亚尔多档直充": "Official Saudi Apple Codes · 50–5,000 SAR",
-  "适用于沙特阿拉伯区 Apple ID，支付后系统自动直采发放官方兑换码。":
+  "沙特区官方直供卡密 · 50 - 5000 里亚尔多档直充": "Official Saudi Apple Codes · 50–5,000 SAR",
+  "适用于沙特阿拉伯区 Apple ID，支付后系统自动直发官方兑换码。":
     "For Saudi Arabia Apple IDs — official codes auto-delivered upon payment.",
-  "大洋洲英语区官方直采 · 5 纽币起充": "Oceania Official Direct · From 5 NZD",
+  "大洋洲英语区官方直供 · 5 纽币起充": "Oceania Official Direct · From 5 NZD",
   "🇳🇿 留学主流区": "🇳🇿 Oceania Popular Region",
   "适用于新西兰区 Apple ID 余额充值与 App Store 订阅消费。":
     "Top up your New Zealand Apple ID balance for App Store apps and subscriptions.",
-  "瑞士区官方正版直采 · 5 - 240 瑞郎灵活面额": "Official Switzerland Codes · 5–240 CHF",
+  "瑞士区官方正版直供 · 5 - 240 瑞郎灵活面额": "Official Switzerland Codes · 5–240 CHF",
   "🇨🇭 欧洲精选区": "🇨🇭 Europe Featured Region",
   "适用于瑞士区 Apple ID 余额充值，请确认账号地区设置为瑞士（Switzerland）。":
     "For Switzerland Apple IDs — confirm your Apple ID region is set to Switzerland.",
-  "奥地利区官方正版直采 · 4 欧元小额起充": "Official Austria Codes · From 4 EUR",
+  "奥地利区官方正版直供 · 4 欧元小额起充": "Official Austria Codes · From 4 EUR",
   "仅限奥地利区 Apple ID 兑换使用（与德国区不互通）。":
     "Valid ONLY for Austria Apple IDs (not interchangeable with Germany).",
-  "比利时区官方正版直采 · 2 欧元小额起充": "Official Belgium Codes · From 2 EUR",
+  "比利时区官方正版直供 · 2 欧元小额起充": "Official Belgium Codes · From 2 EUR",
   "支持 2 - 240 EUR 丰富档位，仅限比利时区 Apple ID 兑换。":
     "Supports 2–240 EUR values — valid ONLY for Belgium Apple IDs.",
-  "爱尔兰英语欧元区 · 官方直采即时发码": "Ireland English Eurozone · Instant Official Codes",
+  "爱尔兰英语欧元区 · 官方直供即时发码": "Ireland English Eurozone · Instant Official Codes",
   "🇮🇪 欧洲英语区": "🇮🇪 EU English Region",
   "仅限爱尔兰区 Apple ID 兑换使用，适合在爱留学生与爱尔兰区账号消费。":
     "Valid ONLY for Ireland Apple IDs — ideal for Ireland residents and students.",
-  "葡萄牙区官方直采卡密 · 5 - 250 欧元可选": "Official Portugal Codes · 5–250 EUR",
+  "葡萄牙区官方直供卡密 · 5 - 250 欧元可选": "Official Portugal Codes · 5–250 EUR",
   "仅限葡萄牙区 Apple ID 兑换，请勿用于其他欧元区国家账号。":
     "Valid ONLY for Portugal Apple IDs — not valid on other Eurozone accounts.",
-  "北欧丹麦区官方直采 · 20 丹麦克朗起充": "Official Denmark Codes · From 20 DKK",
+  "北欧丹麦区官方直供 · 20 丹麦克朗起充": "Official Denmark Codes · From 20 DKK",
   "仅限丹麦区 Apple ID 兑换使用。": "Valid ONLY for Denmark Apple IDs.",
-  "北欧挪威区官方直采 · 20 挪威克朗起充": "Official Norway Codes · From 20 NOK",
+  "北欧挪威区官方直供 · 20 挪威克朗起充": "Official Norway Codes · From 20 NOK",
   "仅限挪威区 Apple ID 兑换使用。": "Valid ONLY for Norway Apple IDs.",
-  "北欧瑞典区官方直采 · 50 瑞典克朗起充": "Official Sweden Codes · From 50 SEK",
+  "北欧瑞典区官方直供 · 50 瑞典克朗起充": "Official Sweden Codes · From 50 SEK",
   "仅限瑞典区 Apple ID 兑换使用。": "Valid ONLY for Sweden Apple IDs.",
-  "北欧芬兰区官方直采 · 10 - 250 欧元可选": "Official Finland Codes · 10–250 EUR",
+  "北欧芬兰区官方直供 · 10 - 250 欧元可选": "Official Finland Codes · 10–250 EUR",
   "仅限芬兰区 Apple ID 兑换使用。": "Valid ONLY for Finland Apple IDs.",
-  "国区 App Store 官方直采充值卡 · 20 - 1000 元可选": "Mainland China App Store Codes · 20–1,000 CNY",
+  "国区 App Store 官方直供充值卡 · 20 - 1000 元可选": "Mainland China App Store Codes · 20–1,000 CNY",
   "仅限中国大陆区 Apple ID 兑换使用。": "Valid ONLY for Mainland China Apple IDs.",
   "请以右侧规格列表所选面额为准": "See exact denomination selected on the right panel",
-  "官方正版直采": "Official Direct",
+  "官方正版直供": "Official Direct",
   "零黑卡风险": "Zero Chargeback Risk",
-  "接入海外持牌正规数字卡密上游直采，拒绝来路不明的低价黑卡，保障您的 Apple ID 长期资产安全。":
+  "官方正版授权一手数字卡密库存直发，拒绝来路不明的低价黑卡，保障您的 Apple ID 长期资产安全。":
     "Sourced directly from licensed digital distributors — zero grey-market codes to keep your Apple ID safe.",
   "7×24h 自动秒发": "24/7 Instant Delivery",
   "支付即取码": "Instant Code",
-  "付款成功后系统实时自动采购并派发 16 位官方兑换码（PIN），在「我的订单」页面即可一键复制。":
+  "付款成功后系统实时自动分配并派发 16 位官方兑换码（PIN），在「我的订单」页面即可一键复制。":
     "Automatically sources and delivers your official 16-digit Apple PIN right after payment in My Orders.",
   "免绑海外信用卡": "No Foreign Card Needed",
   "无拒付烦恼": "Zero Declines",
@@ -184,7 +184,7 @@ export const GIFTCARD_SIM_EXTRA_EN_MAP: Record<string, string> = {
   "完成兑换并同步全设备": "Instant Balance Across Devices",
   "粘贴代码并点击确认，余额实时入账并同步至同 Apple ID 下的 iPhone、iPad 与 Mac 全设备。":
     "Paste and confirm — credit appears instantly across iPhone, iPad, and Mac under the same Apple ID.",
-  "支付完成后系统 7×24h 自动直采发码，站内「我的订单」随时可查可复制":
+  "支付完成后系统 7×24h 自动实时发码，站内「我的订单」随时可查可复制":
     "24/7 automated official delivery right after payment — view & copy anytime in My Orders",
   "App Store 付费应用、应用内购买、游戏充值、iCloud+、Apple Music、Apple TV+、Apple Books 等":
     "App Store apps, IAP, mobile games, iCloud+, Apple Music, Apple TV+, Apple Books & more",
@@ -193,7 +193,7 @@ export const GIFTCARD_SIM_EXTRA_EN_MAP: Record<string, string> = {
   "因卡密属一次性数字商品，一经发出不支持无理由退换；如遇无效码请保留完整报错截图联系客服核查":
     "Digital PINs are non-refundable once delivered; if invalid, send a full error screenshot to Live Support",
   "付款之后多久能收到卡密？去哪里查看？": "How fast is delivery and where do I view my code?",
-  "支付成功后系统会自动触发上游官方直采，通常几秒至几十秒内即可自动发放卡密。支付成功页会直接展示卡密，您也可以随时点击站内「我的订单」查看历史卡密并一键复制。":
+  "支付成功后系统会自动提取官方正版库存直发，通常几秒至几十秒内即可自动发放卡密。支付成功页会直接展示卡密，您也可以随时点击站内「我的订单」查看历史卡密并一键复制。":
     "Delivery triggers automatically upon payment and arrives within seconds on both the receipt screen and My Orders.",
   "充进去的余额可以用来订阅 ChatGPT Plus / Claude / iCloud+ 吗？":
     "Can I use redeemed balance for ChatGPT Plus, Claude, or iCloud+?",
@@ -206,14 +206,14 @@ export const GIFTCARD_SIM_EXTRA_EN_MAP: Record<string, string> = {
   "可以！本站「数字 / 社媒账号 → Apple ID」专区常备多个国家和地区的全新/老号独享 Apple ID（带密保可改密），买完账号再搭配同区礼品卡即可一站式上手。":
     "Yes! Browse Digital IDs → Apple ID for ready fresh & aged Apple IDs matching your target region.",
   "发出的兑换码无法兑换怎么申请售后？": "How do I get support if a code fails to redeem?",
-  "请第一时间保留：① App Store 兑换时的完整报错截图（需能看到账号地区与报错提示）；② 订单号与收到卡密的时间。点击下方「联系客服咨询」提交给我们，我们将在核验上游发货流水后第一时间为您处理。":
-    "Capture a full screenshot showing the error and your Apple ID region, then message Live Support with your Order No. for immediate upstream verification.",
-  "官方直采 · 自动秒发": "Official Direct · Instant Code",
+  "请第一时间保留：① App Store 兑换时的完整报错截图（需能看到账号地区与报错提示）；② 订单号与收到卡密的时间。点击下方「联系客服咨询」提交给我们，我们将在核验官方发货流水后第一时间为您处理。":
+    "Capture a full screenshot showing the error and your Apple ID region, then message Live Support with your Order No. for immediate official verification.",
+  "官方直供 · 自动秒发": "Official Direct · Instant Code",
   "官方币种": "Card Currency",
   "7×24h 自动发码": "24/7 Instant PIN",
   "入账永久有效": "Never Expires",
   "Apple 16 位官方卡密交付标准与格式预览": "Official 16-Digit Apple PIN Delivery Preview",
-  "支付完成后，系统自动对接持牌正规上游采购并派发以字母 X 开头的 16 位 Apple 官方数字兑换码（可在「我的订单」一键复制）：":
+  "支付完成后，系统自动提取官方库存并派发以字母 X 开头的 16 位 Apple 官方数字兑换码（可在「我的订单」一键复制）：":
     "After checkout, our system sources an official 16-digit Apple code starting with X (1-click copy in My Orders):",
   "① 16 位官方 PIN 码": "① 16-Digit Official PIN",
   "③ 入账 Apple 账户余额": "③ Credits Apple Balance",
@@ -223,14 +223,14 @@ export const GIFTCARD_SIM_EXTRA_EN_MAP: Record<string, string> = {
   "7×24h 支付完成后秒级自动发货": "24/7 automated delivery in seconds after payment",
   "三大正版安全与售后保障承诺": "3 Authenticity & Support Guarantees",
   "100% 官方一手白卡": "100% Genuine Licensed Codes",
-  "严选持牌正规海外数字卡密通道直采，坚决拒绝盗刷黑卡，保护您长期沉淀的 Apple ID 资产与订阅安全。":
+  "严选持牌正规海外数字卡密通道直供，坚决拒绝盗刷黑卡，保护您长期沉淀的 Apple ID 资产与订阅安全。":
     "Directly sourced from authorized distributors — zero stolen or grey-market cards.",
   "7×24h 无人值守秒发": "24/7 Automated Instant Delivery",
-  "支付宝 / 微信 / USDT / 站内余额付款后即刻触发自动采购，数十秒内即可在站内查看并复制 16 位官方兑换码。":
+  "支付宝 / 微信 / USDT / 站内余额付款后即刻触发自动发码，数十秒内即可在站内查看并复制 16 位官方兑换码。":
     "Instant fulfillment after paying with Alipay, WeChat Pay, USDT, or Wallet Balance.",
-  "无效码流水核查兜底": "Upstream Audit Protection",
-  "同区账号首次兑换若遇官方提示代码无效，请保留完整报错画面与账号地区截图联系客服，核实上游凭证后即刻处理。":
-    "If an official code fails on a matching-region account, send screenshots to support for prompt upstream verification.",
+  "无效码流水核查兜底": "Official Audit Protection",
+  "同区账号首次兑换若遇官方提示代码无效，请保留完整报错画面与账号地区截图联系客服，核实官方发货凭证后即刻处理。":
+    "If an official code fails on a matching-region account, send screenshots to support for prompt official verification.",
   "充值后可以买什么？四大高频使用场景": "What Can You Buy? 4 Popular Uses",
   "下单前必读：跨区防踩坑与风控注意事项": "Read Before Ordering: Region-Lock & Safety Tips",
   "1. 严格区分国家地区（不支持跨区兑换）：": "1. Strictly Region-Locked (No Cross-Region Redemption):",

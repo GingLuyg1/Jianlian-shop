@@ -223,7 +223,7 @@ export const GIFTCARD_BRANDS_DYNAMIC_PATTERNS: ReadonlyArray<DynamicPatternRule>
       `${trRegion(m[1])} features a rich catalog, smooth redemption, and strong regional support for global players.`,
   },
   {
-    pattern: /^本商品由海外正规持牌上游直采，专供(.+?)\s*\(([A-Z]{2})\)\s*区域账号使用，充值入账后按官方规则永久有效。$/,
+    pattern: /^本商品为官方正版数字卡密直供，专供(.+?)\s*\(([A-Z]{2})\)\s*区域账号使用，充值入账后按官方规则永久有效。$/,
     replace: (m) =>
       `Directly sourced from licensed global distributors for ${trRegion(m[1])} (${m[2]}) accounts. Redeemed credit follows official permanent-validity terms.`,
   },
@@ -364,7 +364,7 @@ export const GIFTCARD_BRANDS_DYNAMIC_PATTERNS: ReadonlyArray<DynamicPatternRule>
   // 4. Xbox / Game Pass Templates
   // =========================================================================
   {
-    pattern: /^适用于\s*(.+?)区\s*\(([A-Z]{3})\)\s*微软 \/ Xbox 账号余额充值或对应区域 Xbox Game Pass 会员兑换。支持 Xbox Series X\|S、Xbox One 及 Windows PC 微软商店双端消费，安全直采不封号。$/,
+    pattern: /^适用于\s*(.+?)区\s*\(([A-Z]{3})\)\s*微软 \/ Xbox 账号余额充值或对应区域 Xbox Game Pass 会员兑换。支持 Xbox Series X\|S、Xbox One 及 Windows PC 微软商店双端消费，官方直供不封号。$/,
     replace: (m) =>
       `Top up your ${trRegion(m[1])} (${m[2]}) Microsoft / Xbox balance or redeem Xbox Game Pass. Works across Xbox Series X|S, Xbox One, and Windows Microsoft Store.`,
   },
@@ -751,7 +751,7 @@ export const GIFTCARD_BRANDS_DYNAMIC_PATTERNS: ReadonlyArray<DynamicPatternRule>
   // 12. Steam Wallet Templates
   // =========================================================================
   {
-    pattern: /^适用于结算货币为\s*([A-Z]{3})\s*的\s*(.+?)区\s*Steam 账号钱包充值。官方正规持牌直采，彻底远离低价黑卡\/饰品倒余额导致的 Steam 红信封号风险，畅买夏促冬促史低 3A 大作、CS2 皮肤与游戏内购！$/,
+    pattern: /^适用于结算货币为\s*([A-Z]{3})\s*的\s*(.+?)区\s*Steam 账号钱包充值。官方正规持牌直供，彻底远离低价黑卡\/饰品倒余额导致的 Steam 红信封号风险，畅买夏促冬促史低 3A 大作、CS2 皮肤与游戏内购！$/,
     replace: (m) =>
       `Fund your ${trRegion(m[2])} (${m[1]}) Steam Wallet with 100% genuine licensed codes — zero red-alert ban risk. Buy AAA deals, CS2 items, DLCs, and unlock $5 limited accounts.`,
   },

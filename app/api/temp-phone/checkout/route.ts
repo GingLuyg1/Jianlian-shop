@@ -290,7 +290,7 @@ export async function POST(request: Request) {
 
     if (upstreamBalance !== null && upstreamBalance + 1e-6 < matchedQuote.cost) {
       return NextResponse.json(
-        { error: "全球接码上游额度暂时不足，请联系客服或稍后重试", code: "FIVESIM_INSUFFICIENT_BALANCE" },
+        { error: "当前全球接码号码池额度暂时紧张，请联系客服或稍后重试", code: "FIVESIM_INSUFFICIENT_BALANCE" },
         { status: 503 }
       );
     }

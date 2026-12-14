@@ -153,12 +153,14 @@ export function buildPageMetadata(input: {
 
 const seoProductMemoryCache = createKeyedTtlCache<SeoProduct | null>({
   ttlMs: 120_000,
+  staleWhileRevalidateMs: 600_000,
   maxEntries: 600,
   namespaces: ["catalog", "seo"],
 });
 
 const seoCategoriesMemoryCache = createSingletonTtlCache<SeoCategory[]>({
   ttlMs: 300_000,
+  staleWhileRevalidateMs: 600_000,
   namespaces: ["catalog", "seo"],
 });
 
@@ -190,14 +192,29 @@ export const getSeoProduct = cache(async function getSeoProductImpl(identifier: 
       /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
         cleanId
       );
-    const query = supabase
-      .from("products")
-      .select("id,name,slug,short_description,description,image_url,price,original_price,stock,has_skus,delivery_type,metadata,status,updated_at,category_id")
-      .limit(1);
-    const { data, error } = isUuid
-      ? await query.eq("id", cleanId).maybeSingle()
-      : await query.eq("slug", cleanId).maybeSingle();
-    if (error || !data) return null;
+    let data: unknown = null;
+    let lastError: unknown = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const query = supabase
+        .from("products")
+        .select("id,name,slug,short_description,description,image_url,price,original_price,stock,has_skus,delivery_type,metadata,status,updated_at,category_id")
+        .limit(1);
+      const res = isUuid
+        ? await query.eq("id", cleanId).maybeSingle()
+        : await query.eq("slug", cleanId).maybeSingle();
+      if (!res.error) {
+        data = res.data;
+        lastError = null;
+        break;
+      }
+      lastError = res.error;
+      if (attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+      }
+    }
+    // Never cache transient database failures as `null` (which would falsely 404 active products).
+    if (lastError) throw lastError;
+    if (!data) return null;
 
     const product = data as SeoProduct;
     const [categories, skuResult] = await Promise.all([
@@ -398,14 +415,23 @@ export async function listSeoCategories() {
   if (!hasSupabaseServerConfig()) return [];
   return seoCategoriesMemoryCache.getOrLoad(async () => {
     const supabase = getSupabaseServiceRoleClient() ?? getSupabaseServerClient();
-    const { data, error } = await supabase
-      .from("categories")
-      .select("id,parent_id,level,name,slug,description,is_active,updated_at")
-      .eq("is_active", true)
-      .order("level", { ascending: true })
-      .order("sort_order", { ascending: true });
-    if (error) return [];
-    return (data ?? []) as SeoCategory[];
+    let lastError: unknown = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const { data, error } = await supabase
+        .from("categories")
+        .select("id,parent_id,level,name,slug,description,is_active,updated_at")
+        .eq("is_active", true)
+        .order("level", { ascending: true })
+        .order("sort_order", { ascending: true });
+      if (!error) {
+        return (data ?? []) as SeoCategory[];
+      }
+      lastError = error;
+      if (attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+      }
+    }
+    throw lastError ?? new Error("Failed to load SEO categories");
   });
 }
 

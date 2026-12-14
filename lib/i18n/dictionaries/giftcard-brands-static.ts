@@ -31,12 +31,12 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "中国大陆区": "Mainland China",
   "// Apple App Store & iTunes 16 位官方兑换码（示例格式）":
     "// Official 16-Digit Apple App Store & iTunes Code (Sample)",
-  "官方直采 · 7×24h 自动发码": "Official Direct · 24/7 Instant Delivery",
+  "官方直供 · 7×24h 自动发码": "Official Direct · 24/7 Instant Delivery",
   "🌍 国际通用版": "🌍 Global Edition",
   "🔥 高性价比低价区": "🔥 Best Value Region",
   "⚡ 华人热门主力区": "⚡ Popular Asia Region",
   "⭐ 全球热门大区": "⭐ Top Global Region",
-  "🌐 官方原区直采": "🌐 Official Regional Direct",
+  "🌐 官方原区直供": "🌐 Official Regional Direct",
   "本商品为国际版官方激活码/点卡，支持主流海外微软/国际服账号自助兑换，免海外双币信用卡。":
     "Official Global code — redeemable directly on supported international accounts without a foreign credit card.",
   "官方结算币种": "Card Currency",
@@ -44,8 +44,8 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "可选面额 / 规格": "Denominations",
   "按右侧规格选择为准": "Per selected option on the right panel",
   "商品详细规格与交付标准": "Specifications & Delivery Standards",
-  "正版直采与无忧售后保障承诺": "Authenticity & Support Guarantees",
-  "本站全系礼品卡均接入海外持牌正规数字卡密上游，杜绝来路不明的廉价黑卡，为您提供放心稳定的交付体验：":
+  "官方直供与无忧售后保障承诺": "Authenticity & Support Guarantees",
+  "本站全系礼品卡均为官方正版数字卡密库存直发，杜绝来路不明的廉价黑卡，为您提供放心稳定的交付体验：":
     "All gift cards are sourced directly from licensed global distributors — zero grey-market codes, reliable delivery:",
   "4 步极简自助兑换指南（使用方法）": "4-Step Self-Redemption Guide",
   "支付后在「我的订单」复制卡密，按步骤 30 秒自助入账":
@@ -63,25 +63,25 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
 
   // === 1. PlayStation Store (PSN) ===
   "PSN 礼品卡": "PSN Gift Card",
-  "官方一手直采 12 位 PSN 兑换码 · 畅买 PS5/PS4 大作与 PS Plus 会员":
+  "官方一手直供 12 位 PSN 兑换码 · 畅买 PS5/PS4 大作与 PS Plus 会员":
     "Official Direct 12-Digit PSN Codes · PS5/PS4 Games & PS Plus",
   "PSN 官方 12 位卡密交付格式说明": "Official 12-Digit PSN Code Format",
-  "支付成功后系统自动向持牌渠道直采并派发 12 位数字字母组合兑换码（可在「我的订单」一键复制）：":
+  "支付成功后系统自动提取官方库存并派发 12 位数字字母组合兑换码（可在「我的订单」一键复制）：":
     "Automatically delivers an official 12-character PSN code right after payment (1-click copy in My Orders):",
   "// PlayStation Store 12 位标准兑换码（示例格式）": "// Official 12-Digit PlayStation Store Code (Sample)",
   "① 12 位官方激活码": "① 12-Digit Official PIN",
   "② 对应国家/币种锁区": "② Region & Currency Locked",
   "③ 充入 PSN 电子钱包": "③ Credits PSN Wallet",
   "④ 余额永久有效不过期": "④ Balance Never Expires",
-  "一手官方直采拒绝黑卡": "Genuine licensed codes — zero chargebacks",
+  "官方一手直供拒绝黑卡": "Genuine licensed codes — zero chargebacks",
   "免海外卡规避 PS 商店拒付": "No foreign card declines on PS Store",
   "支持 PS5 / PS4 / 网页端 / PS App": "Works on PS5, PS4, Web & PS App",
   "前往 PlayStation Store 官网兑换": "Open PlayStation Store",
   "零黑卡防 BAN 机保障": "Zero Chargeback Ban Risk",
-  "全部卡密来自正规海外授权卡密上游，杜绝盗刷黑卡导致的 PSN 账号永久封禁风险。":
+  "全部卡密均为官方正版授权一手库存直发，杜绝盗刷黑卡导致的 PSN 账号永久封禁风险。":
     "100% licensed distributor stock — eliminates permanent PSN account bans from grey-market cards.",
   "7×24h 全自动秒级发码": "24/7 Instant Auto-Delivery",
-  "支付宝 / 微信 / USDT / 站内余额付款后，系统自动采购并回传卡密至「我的订单」。":
+  "支付宝 / 微信 / USDT / 站内余额付款后，系统自动配码并回传卡密至「我的订单」。":
     "Instant automated delivery to My Orders after paying with Alipay, WeChat Pay, USDT, or balance.",
   "无效码优先核查兜底": "Priority Invalid-Code Audit",
   "若首次兑换遇到官方提示代码异常，请保留含账号地区和错误提示的完整截图联系客服核验。":
@@ -164,11 +164,11 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "完全支持！只要不超过该地区 PSN 钱包总额上限，您可以分多次购入并逐张兑换累计余额。":
     "Yes! Redeem multiple cards back-to-back up to your regional PSN wallet limit.",
   "付款后多久能拿到兑换码？": "How fast do I receive my code after payment?",
-  "本站全自动对接正规海外直采渠道，付款成功后通常数秒至几十秒内即可自动发放卡密，可在支付成功页和「我的订单」随时查看。":
+  "本站官方正版卡密库全自动直发，付款成功后通常数秒至几十秒内即可自动发放卡密，可在支付成功页和「我的订单」随时查看。":
     "Delivered automatically within seconds after checkout on both the receipt page and My Orders.",
   "遇到提示「代码无效」或「已被使用」怎么售后？": "What if PlayStation says \"Invalid\" or \"Already Used\"?",
-  "请第一时间截取包含「您的 PSN 账号地区显示 + 输入错误提示」的完整屏幕截图，并附上订单号点击下方在线客服，我们将立即核查上游发码凭证为您处理。":
-    "Take a full screenshot showing both your PSN account region and error message, then contact Live Support with your Order No. for immediate upstream verification.",
+  "请第一时间截取包含「您的 PSN 账号地区显示 + 输入错误提示」的完整屏幕截图，并附上订单号点击下方在线客服，我们将立即核查官方发码凭证为您处理。":
+    "Take a full screenshot showing both your PSN account region and error message, then contact Live Support with your Order No. for immediate official verification.",
   "适用账号地区": "Account Region",
   "可选规格 / 面额": "Denominations",
   "交付格式": "Delivery Format",
@@ -177,15 +177,15 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "支持设备": "Supported Devices",
   "PlayStation 5 / PlayStation 4 / 网页端 Store / PlayStation App":
     "PS5 / PS4 / Web Store / PlayStation App",
-  "官方一手正版直采；一次性卡密发出后不支持无理由退换，异常码凭证核实兜底":
-    "Genuine licensed stock; non-refundable once delivered, upstream audit provided for invalid codes",
+  "官方一手正版直供；一次性卡密发出后不支持无理由退换，异常码凭证核实兜底":
+    "Genuine licensed stock; non-refundable once delivered, official audit provided for invalid codes",
 
   // === 2. Xbox / Game Pass ===
   "Xbox 礼品卡": "Xbox Gift Card",
   "微软官方 25 位兑换码 · 畅享 Xbox Game Pass 与微软商店千款大作":
     "Official 25-Digit Microsoft Codes · Xbox Game Pass & Store",
   "Xbox / Microsoft 25 位官方卡密交付格式": "Official 25-Digit Xbox / Microsoft Code Format",
-  "付款完成后系统全自动直采微软官方 25 位 5×5 字符兑换码（支持网页端一键粘贴兑换）：":
+  "付款完成后系统全自动直发微软官方 25 位 5×5 字符兑换码（支持网页端一键粘贴兑换）：":
     "Auto-delivers an official 25-character (5×5) Microsoft code right after checkout:",
   "// Microsoft / Xbox 25 位标准官方兑换码（示例格式）": "// Official 25-Digit Microsoft / Xbox Code (Sample)",
   "① 25 位微软官方代码": "① 25-Digit Official Code",
@@ -196,8 +196,8 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "免绑外币信用卡轻松消费": "Shop freely without a foreign credit card",
   "7×24h 支付后秒级自动发码": "24/7 instant delivery after checkout",
   "前往微软官方兑换页": "Open Microsoft Redeem",
-  "官方正版渠道直采": "Official Licensed Stock",
-  "全部卡密源自正规海外持牌渠道，绝非黑卡/盗刷代购，保护您的微软主号长期安全。":
+  "官方正版库存直供": "Official Licensed Stock",
+  "全部卡密均为官方正版一手直供库存，绝非黑卡/盗刷代购，保护您的微软主号长期安全。":
     "100% authorized distributor codes — never grey-market or chargeback-prone keys.",
   "主机 + PC 跨端畅玩": "Console + PC Cross-Play",
   "充入微软余额或开通 XGP 会员后，Xbox Series X|S 与 Windows 11/10 Xbox App 同步可用。":
@@ -224,7 +224,7 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
     "Simply paste your 25-digit code at redeem.microsoft.com for instant activation.",
   "7×24h 自动发码": "24/7 Instant PIN",
   "即买即玩": "Instant Play",
-  "全天无休自动直采发货，深夜想开黑买游戏或续费 XGP 也能秒到账。":
+  "全天无休自动实时直发，深夜想开黑买游戏或续费 XGP 也能秒到账。":
     "Automated 24/7 delivery — renew Game Pass or grab deals anytime.",
   "Xbox Game Pass 会员畅玩": "Xbox Game Pass Memberships",
   "首发即入库": "Day-One Releases",
@@ -293,20 +293,20 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "正规 Xbox 礼品卡兑换入微软账户后余额永久有效，不会过期；而标注月数的 Game Pass 会员卡兑换后则从当天起按对应月数计时。":
     "Microsoft Store balance never expires once redeemed; Game Pass duration codes start counting immediately upon redemption.",
   "卡密遇到异常如何联系售后？": "How do I get help if a code shows an error?",
-  "请完整截取 redeem.microsoft.com 的错误提示（包含具体报错英文/中文代码），携带订单号联系在线客服，我们会迅速对接上游流水核验处理。":
+  "请完整截取 redeem.microsoft.com 的错误提示（包含具体报错英文/中文代码），携带订单号联系在线客服，我们会迅速核验官方发码流水并为您处理。":
     "Screenshot the full error at redeem.microsoft.com (including error code) and send it with your Order No. to Live Support.",
   "25 位 Microsoft / Xbox 官方数字兑换码（PIN），支付后自动发码":
     "Official 25-digit Microsoft / Xbox PIN, auto-delivered upon payment",
   "支持平台": "Supported Platforms",
-  "正规直采零黑卡风险；一次性卡密发出后不支持无理由退换，异常码可核查兜底":
-    "Genuine direct stock; non-refundable once delivered, upstream verification for invalid codes",
+  "官方直供零黑卡风险；一次性卡密发出后不支持无理由退换，异常码可核查兜底":
+    "Genuine direct stock; non-refundable once delivered, official verification for invalid codes",
 
   // === 3. Nintendo eShop ===
   "任天堂 eShop 卡": "Nintendo eShop Card",
   "任天堂官方 16 位点卡 · Switch 买游戏、任亏券与 Switch Online 会员必备":
     "Official 16-Digit eShop Codes · Switch Games, Vouchers & Online",
   "任天堂官方 16 位 eShop 兑换码交付格式": "Official 16-Digit Nintendo eShop Code Format",
-  "下单付款后系统实时直采并派发 16 位任天堂官方下载/充值序列号（通常以 B/C/E 开头）：":
+  "下单付款后系统实时直发 16 位任天堂官方下载/充值序列号（通常以 B/C/E 开头）：":
     "Auto-delivers an official 16-digit Nintendo eShop code (typically starting with B/C/E) after payment:",
   "// Nintendo eShop 16 位官方兑换码（示例格式）": "// Official 16-Digit Nintendo eShop Code (Sample)",
   "① 16 位官方序列号": "① 16-Digit Official PIN",
@@ -318,17 +318,17 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "支持 Switch / Switch 2 / 网页端": "Supports Switch, Switch 2 & Web",
   "前往任天堂官方兑换页": "Open Nintendo Redeem",
   "拒绝黑卡 · 守护主机安全": "Zero Black-Card Ban Risk",
-  "任天堂对黑卡盗刷打击极严（直接 BAN 号甚至 BAN 机）。本站 100% 正规持牌渠道直采，安心充主号。":
+  "任天堂对黑卡盗刷打击极严（直接 BAN 号甚至 BAN 机）。本站 100% 正规持牌渠道直供，安心充主号。":
     "Nintendo strictly bans consoles for grey-market codes. Our 100% authorized stock keeps your main Switch completely safe.",
   "即买即得 · 7×24h 自动发码": "24/7 Instant Auto-Delivery",
   "支付成功后几秒至几十秒自动出码，新游发售零点抢先预载不用等人工。":
     "Delivered within seconds so you can preload midnight releases immediately.",
-  "无忧售后 · 流水可追溯": "Traceable Upstream Support",
-  "若遇无法兑换情况，保留 Switch 报错代码截图与订单号联系客服，核实上游流水后妥善处理。":
-    "Send your Switch error code screenshot and Order No. to Live Support for fast upstream audit.",
+  "无忧售后 · 流水可追溯": "Traceable Official Support",
+  "若遇无法兑换情况，保留 Switch 报错代码截图与订单号联系客服，核实官方发码流水后妥善处理。":
+    "Send your Switch error code screenshot and Order No. to Live Support for fast official audit.",
   "100% 正规白卡": "100% Genuine Codes",
   "拒绝 BAN 机": "Console Safe",
-  "每一张 eShop 点卡均由正规海外渠道实时直采，远离淘宝低价黑卡带来的封号/封机隐患。":
+  "每一张 eShop 点卡均由正规海外渠道实时直供，远离淘宝低价黑卡带来的封号/封机隐患。":
     "Every eShop code comes directly from licensed distributors — zero ban worries.",
   "任亏券 & 大作必备": "Game Vouchers & Exclusives",
   "买一换二更省": "Best Savings",
@@ -399,7 +399,7 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "我的账号目前是美服，可以改区到港服/日服再兑换吗？":
     "Can I change my Nintendo Account region before redeeming?",
   "会买到黑卡导致我的 Switch 被 BAN 机吗？": "Is there any risk of console ban from black-market codes?",
-  "绝对不会。本站接入正规海外持牌数字卡密上游自动采购，每笔交易均有完整正规采购流水，彻底杜绝黑卡风险。":
+  "绝对不会。本站全系采用官方正版一手数字卡密库存直发，每笔订单均有完整官方发码流水可追溯，彻底杜绝黑卡风险。":
     "Never. All codes are sourced directly from licensed distributors with traceable invoices.",
   "为什么买任亏券的时候还是无法结账？": "Why can't I check out Nintendo Switch Game Vouchers?",
   "购买「任天堂游戏兑换券（任亏券）」需要账号本身处于 Nintendo Switch Online 付费会员有效期内（7 天免费试用不含在内），请先开通正式会员再用余额买券。":
@@ -419,7 +419,7 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "海外版 Nintendo Switch / Switch OLED / Switch Lite / Switch 2（国行不适用）":
     "International Switch / OLED / Lite / Switch 2 (Excl. Tencent China)",
   "100% 正规白卡杜绝 BAN 机；一次性卡密发出后不支持无理由退换，异常可核实兜底":
-    "100% genuine stock (zero ban risk); non-refundable once delivered, upstream audit for errors",
+    "100% genuine stock (zero ban risk); non-refundable once delivered, official audit for errors",
 
   // === 4. Amazon ===
   "Amazon 亚马逊": "Amazon",
@@ -427,7 +427,7 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "亚马逊官方礼品卡 Claim Code · 跨境海淘购物、Kindle 电子书与 Prime 会员首选":
     "Official Amazon Claim Codes · Shopping, Kindle & Prime",
   "Amazon 官方 Claim Code 交付格式说明": "Official Amazon Claim Code Format",
-  "支付成功后系统自动向正规渠道直采亚马逊官方 14 位礼品卡兑换码（Claim Code）：":
+  "支付成功后系统自动向正规渠道直供亚马逊官方 14 位礼品卡兑换码（Claim Code）：":
     "Auto-delivers an official 14-character Amazon Claim Code right after checkout:",
   "// Amazon Gift Card Claim Code 标准兑换格式（示例）": "// Official Amazon Claim Code Format (Sample)",
   "① 14 位官方 Claim Code": "① 14-Char Official Claim Code",
@@ -439,7 +439,7 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "下单秒发可随时查询复制": "Instant delivery — copy anytime in My Orders",
   "参考亚马逊礼品卡兑换入口（按所购站点域名访问）": "Open Amazon Redeem (Match Your Storefront)",
   "纯净白卡货源防封号": "Clean Genuine Stock — Account Safe",
-  "亚马逊对来路不明的廉价黑卡/礼品卡极其敏感。本站全部采用正规渠道直采，保障买家账户信誉。":
+  "亚马逊对来路不明的廉价黑卡/礼品卡极其敏感。本站全部采用官方正版一手库存直供，保障买家账户信誉。":
     "Amazon strictly flags stolen discount codes. Our 100% licensed stock protects your account health.",
   "免海外信用卡海淘": "Shop Without a Foreign Card",
   "无需准备多币种外卡、无需担心银行风控拒付或外汇入账延迟，直接抵扣站点本币消费。":
@@ -458,7 +458,7 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "支持多张礼品卡连续充入账户余额，结账时自动抵扣商品价、国际运费及预估税费。":
     "Redeem multiple codes to cover item price, shipping, and estimated import duties.",
   "远离黑卡冻结风险": "Zero Frozen-Account Risk",
-  "正规直采": "Authorized Direct",
+  "官方直供": "Authorized Direct",
   "杜绝来源不明的低价代充/黑卡，守护您的亚马逊账号和历史订单安全。":
     "Zero shady deep-discount cards — keeps your Amazon balance and order history safe.",
   "有效期超长省心": "Long-Term Validity",
@@ -522,7 +522,7 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
     "Per Amazon policy, Gift Card Balance generally cannot be used to purchase other gift cards.",
   "为什么买亚马逊卡特别强调不要贪图 6 折/7 折低价卡？":
     "Why should I avoid steep 30–40% discount Amazon cards?",
-  "市面上明显低于面值汇率太多的亚马逊卡几乎都是盗刷信用卡购买的黑卡，充入账号后极易被亚马逊直接锁号并清零余额。本站采用正规持牌通道原价直采，保障账号安全。":
+  "市面上明显低于面值汇率太多的亚马逊卡几乎都是盗刷信用卡购买的黑卡，充入账号后极易被亚马逊直接锁号并清零余额。本站采用正规持牌通道原价直供，保障账号安全。":
     "Cards priced far below face value are typically bought with stolen cards and cause immediate Amazon account holds and balance forfeiture. We supply 100% authorized stock.",
   "新注册的日亚/德亚账号充值安全吗？": "Is it safe to top up a brand-new Amazon account?",
   "请先用稳定纯净的网络注册并完善账单/收货地址，建议首单先小额充值试买普通日用品，切勿刚注册几分钟就连续充入数张大额礼品卡。":
@@ -551,7 +551,7 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "爱彼迎全球民宿 & 体验官方礼品卡 · 余额永不过期 · 支持多张叠加预订":
     "Official Airbnb Gift Cards · Global Stays & Experiences · Never Expires",
   "Airbnb 官方礼品卡 PIN 码交付格式说明": "Official Airbnb Gift Card PIN Format",
-  "支付完成后系统自动直采并交付爱彼迎官方电子礼品卡代码（可在网页或 App 一键充值）：":
+  "支付完成后系统自动直供并交付爱彼迎官方电子礼品卡代码（可在网页或 App 一键充值）：":
     "Auto-delivers an official Airbnb digital gift card PIN right after checkout:",
   "// Airbnb Digital Gift Card PIN（示例格式，以实际官方发码为准）":
     "// Official Airbnb Digital Gift Card PIN (Sample)",
@@ -564,7 +564,7 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "支持支付宝/微信/USDT 结算": "Pay with Alipay, WeChat Pay, or USDT",
   "前往 Airbnb 官方兑换页": "Open Airbnb Redeem",
   "官方正版 · 住得安心": "Genuine Stock · Book With Confidence",
-  "拒绝黑卡代订导致临入住被取消订单！正规渠道直采官方卡密，用您本人账号直接订房。":
+  "拒绝黑卡代订导致临入住被取消订单！正规渠道直供官方卡密，用您本人账号直接订房。":
     "Never risk check-in cancellations from shady agency bookings — redeem directly on your own Airbnb account.",
   "余额永不过期 · 可多张叠加": "Never Expires · Stackable",
   "爱彼迎官方礼品卡一经兑换入账永不过期，长途大额住宿可分多次购买累加余额支付。":
@@ -660,7 +660,7 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
     "Official Airbnb digital PIN, auto-delivered upon checkout",
   "兑换入账后永不过期，支持多张叠加与全球房源预订":
     "Never expires once redeemed; stackable for worldwide bookings",
-  "正规直采本人账号直订；一次性卡密发出后不支持无理由退换":
+  "官方直供本人账号直订；一次性卡密发出后不支持无理由退换":
     "Genuine stock for direct booking; non-refundable once delivered",
 
   // === 6. Minecraft ===
@@ -669,7 +669,7 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "Mojang / 微软官方正版激活码 & Minecoins 国际版点数卡 · 畅玩全球正版服务器":
     "Official Mojang / Microsoft Keys & Minecoins · Play Global Servers",
   "Minecraft 官方 25 位激活码交付格式": "Official 25-Digit Minecraft Code Format",
-  "付款后系统实时直采并派发微软 / Mojang 官方 25 位正版激活码（支持官网直接兑换）：":
+  "付款后系统实时直供并派发微软 / Mojang 官方 25 位正版激活码（支持官网直接兑换）：":
     "Auto-delivers an official 25-digit Microsoft / Mojang activation code right after payment:",
   "// Minecraft / Microsoft 官方 25 位正版兑换码（示例格式）": "// Official 25-Digit Minecraft / Microsoft Code (Sample)",
   "① 25 位官方正版代码": "① 25-Digit Genuine Key",
@@ -683,7 +683,7 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "本人账号永久正版入库": "Permanent Own-Account License",
   "区别于廉价黑号或共享成品号，使用官方激活码直接激活到您自己的 Microsoft 账号，永不找回。":
     "Unlike risky shared accounts, official keys bind permanently to your personal Microsoft account.",
-  "正规持牌上游自动采购，支持正常改名、换皮肤、登录官方启动器与第三方主流启动器（PCL2 / HMCL）。":
+  "官方正版一手库存直发，支持正常改名、换皮肤、登录官方启动器与第三方主流启动器（PCL2 / HMCL）。":
     "Licensed official stock supporting name/skin customization and official or 3rd-party launchers (PCL2 / HMCL / Prism).",
   "极速秒发 + 售后核查": "Instant Delivery & Support",
   "支付完成后秒级发货；若遇区域或兑换疑问可随时联系在线客服协助排查。":
@@ -784,7 +784,7 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "可以！正版激活后可随时在 minecraft.net 个人主页免费修改游戏 ID（每 30 天可改一次）并自由上传自定义皮肤。":
     "Yes! Change your username every 30 days and upload custom skins anytime at minecraft.net.",
   "收到卡密无法兑换怎么申请售后？": "How do I contact support if my key fails to redeem?",
-  "请保留完整的官网兑换报错截图（含报错信息及账号区域设置）和订单号，联系下方在线客服核验上游流水。":
+  "请保留完整的官网兑换报错截图（含报错信息及账号区域设置）和订单号，联系下方在线客服核验官方发码流水。":
     "Screenshot the full error and your Microsoft region setting, then send it with your Order No. to Live Support.",
   "适用区域 / 版本": "Region / Edition",
   "25 位 Microsoft / Mojang 官方正版兑换码，支付后自动秒发":
@@ -800,7 +800,7 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "暴雪战网国际服官方余额卡 & 魔兽时间卡 · 魔兽世界 / 暗黑4 / 炉石 / 守望先锋通充":
     "Official Battle.net Balance & WoW Time · WoW, Diablo IV, Hearthstone & OW2",
   "Battle.net 暴雪战网官方兑换码交付格式": "Official Battle.net Code Format",
-  "付款后系统自动直采暴雪国际服官方平衡卡/时间卡兑换码（支持网页端与战网客户端一键兑换）：":
+  "付款后系统自动直供暴雪国际服官方平衡卡/时间卡兑换码（支持网页端与战网客户端一键兑换）：":
     "Auto-delivers an official Battle.net Balance or Game Time code right after checkout:",
   "// Blizzard Battle.net Balance / Game Time Code（示例格式）":
     "// Official Blizzard Battle.net Balance / Game Time Code (Sample)",
@@ -812,7 +812,7 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "国际服免绑外卡轻松充值": "Top up global Battle.net without a foreign card",
   "7×24h 支付后全自动秒发": "24/7 instant auto-delivery after checkout",
   "前往暴雪战网官方兑换页": "Open Battle.net Redeem",
-  "官方直采零封号风险": "Genuine Stock · Zero Ban Risk",
+  "官方直供零封号风险": "Genuine Stock · Zero Ban Risk",
   "全部卡密源自海外正规持牌渠道，远离黑卡代充导致的战网封号或负余额锁定。":
     "100% authorized distributor codes — eliminates negative-balance locks and bans.",
   "暴雪全家桶全系通用": "Works Across All Blizzard Games",
@@ -898,7 +898,7 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "可以！充入战网余额后，在暴雪商城搜索「Game Time（60 Days）」即可直接用战网余额购买非自动续费的 60 天游戏时间，无需绑定信用卡。":
     "Yes! Search for one-time \"60 Days Game Time\" in the Battle.net Shop to pay purely with Balance — no credit card required.",
   "充完余额多久能到账？安全吗？": "How fast does Battle.net Balance credit, and is it safe?",
-  "兑换成功后通常实时到账（暴雪极少数情况下有 1-3 小时风控审核期）。本站 100% 正规渠道白卡直采，不索要账号密码，安全稳定。":
+  "兑换成功后通常实时到账（暴雪极少数情况下有 1-3 小时风控审核期）。本站 100% 正规渠道白卡直供，不索要账号密码，安全稳定。":
     "Usually instant (rarely Blizzard runs a 1–3h standard review). 100% licensed stock with zero password sharing.",
   "为什么战网商店里有些自动订阅看不到余额支付选项？":
     "Why isn't Balance shown for recurring WoW subscriptions?",
@@ -916,7 +916,7 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "适用游戏": "Eligible Games",
   "魔兽世界 / 暗黑破坏神 4 / 炉石传说 / 守望先锋 2 等战网全系游戏":
     "World of Warcraft, Diablo IV, Hearthstone, Overwatch 2 & more",
-  "正规直采拒绝黑卡；一次性数字卡密发出后不支持无理由退换":
+  "官方直供拒绝黑卡；一次性数字卡密发出后不支持无理由退换":
     "Authorized genuine stock; non-refundable once delivered",
 
   // === 8. Twitch ===
@@ -925,7 +925,7 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "Twitch 官方礼品卡 · 订阅喜爱主播 (Subs)、赠送会员、购买 Bits 欢呼与 Twitch Turbo 去广告":
     "Official Twitch Gift Cards · Subs, Gift Subs, Bits & Twitch Turbo",
   "Twitch 官方礼品卡代码交付格式说明": "Official Twitch Gift Card Format",
-  "付款完成后系统自动直采 Twitch 官方电子礼品卡兑换码，网页端 10 秒完成入账：":
+  "付款完成后系统自动直供 Twitch 官方电子礼品卡兑换码，网页端 10 秒完成入账：":
     "Auto-delivers an official Twitch digital gift code right after checkout — redeem on web in 10 seconds:",
   "// Twitch Official Gift Card Code（示例格式，以实际交付为准）":
     "// Official Twitch Gift Card Code (Sample)",
@@ -933,7 +933,7 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "② 对应国家币种余额": "② Regional Currency Credit",
   "③ 网页直兑免外卡绑卡": "③ Web Redeem · No Card",
   "④ 订阅/Bits/Turbo 通用": "④ Subs, Bits & Turbo",
-  "海外正规持牌渠道官方直采": "Authorized global distributor stock",
+  "海外正规持牌渠道官方直供": "Authorized global distributor stock",
   "无 30% 移动端苹果内购溢价": "Avoids 30% mobile app-store markup",
   "7×24h 支付后自动秒级发码": "24/7 instant delivery upon checkout",
   "前往 Twitch 官方兑换页": "Open Twitch Redeem",
@@ -944,7 +944,7 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "无需海外信用卡或 PayPal，直接用支付宝 / 微信 / USDT 购买对应区礼品卡秒充余额。":
     "Pay with Alipay, WeChat Pay, or USDT — no foreign card or PayPal required.",
   "官方正版 + 售后可查": "Genuine Stock & Audit Support",
-  "一手正规渠道直采不封号；若遇卡密异常保留完整报错截图联系客服第一时间核查。":
+  "一手正规渠道直供不封号；若遇卡密异常保留完整报错截图联系客服第一时间核查。":
     "Authorized direct stock; message Live Support with screenshots if any issue arises.",
   "覆盖 12 大主流区": "12 Major Regions",
   "主播订阅 & 送礼订阅": "Subs & Gift Subs",
@@ -1032,7 +1032,7 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "可以，支持在网页端使用礼品卡余额抵扣 Twitch Turbo 月度订阅。":
     "Yes — Twitch Turbo web checkout deducts from your Gift Card Balance.",
   "付款后多久能收到卡密？": "How fast is code delivery?",
-  "系统 7×24h 全自动直采发码，付款后数秒至几十秒内即可在「我的订单」复制使用。":
+  "系统 7×24h 全自动实时发码，付款后数秒至几十秒内即可在「我的订单」复制使用。":
     "Automated 24/7 delivery within seconds in My Orders.",
   "如果遇到兑换提示地区不符或无效码怎么办？": "What if Twitch says region mismatch or invalid code?",
   "请先切换对应国家网络并在浏览器无痕模式重试；若确认同区仍提示无效，请截取完整报错页面联系在线客服核查。":
@@ -1043,7 +1043,7 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "适用消费": "Eligible Uses",
   "主播订阅 (Subs) / 赠送订阅 / Bits 欢呼币 / Twitch Turbo 会员":
     "Channel Subs, Gift Subs, Bits & Twitch Turbo",
-  "正规海外渠道直采；一次性卡密发出后不支持无理由退换":
+  "正规海外渠道直供；一次性卡密发出后不支持无理由退换":
     "Authorized direct stock; non-refundable once delivered",
 
   // === 9. Google Play ===
@@ -1052,18 +1052,18 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "谷歌商店官方礼品卡 · 安卓海外应用内购、手游氪金、YouTube 与 AI 会员充值":
     "Official Google Play Codes · Android Apps, Mobile Games, YouTube & AI",
   "Google Play 官方礼品卡 PIN 交付格式": "Official Google Play PIN Format",
-  "支付成功后系统全自动直采谷歌官方 16~20 位兑换码（请在同区纯净环境下兑换）：":
+  "支付成功后系统全自动直供谷歌官方 16~20 位兑换码（请在同区纯净环境下兑换）：":
     "Auto-delivers an official 16–20 digit Google Play code (redeem on a clean matching-region IP):",
   "// Google Play Gift Card Official Code（示例格式）": "// Official Google Play Gift Card Code (Sample)",
   "① 谷歌官方正版 PIN": "① Official Google PIN",
   "② 严格锁区 + 锁 IP 环境": "② Region & IP Locked",
   "③ 充入 Play 账户余额": "③ Credits Play Balance",
-  "海外持牌渠道一手白卡直采": "Authorized genuine licensed codes",
+  "海外持牌渠道一手白卡直供": "Authorized genuine licensed codes",
   "全自动 7×24h 支付秒发": "24/7 instant automated delivery",
   "附站内 Google 锁区防踩坑教程": "Includes Google region-safety guide",
   "前往 Google Play 官方兑换页": "Open Google Play Redeem",
-  "官方直采杜绝黑卡": "Genuine Stock · Zero Payment Bans",
-  "全部代码来自正规海外授权卡密上游，避免黑卡导致谷歌支付资料被永久封停。":
+  "官方直供杜绝黑卡": "Genuine Stock · Zero Payment Bans",
+  "全部代码均为官方正版一手直供库存，避免黑卡导致谷歌支付资料被永久封停。":
     "100% authorized stock — protects your Google Payments Profile from permanent suspension.",
   "支持支付宝 / 微信 / USDT / 站内余额结算，支付后自动发货至「我的订单」。":
     "Pay via Alipay, WeChat Pay, USDT, or balance for instant delivery to My Orders.",
@@ -1152,15 +1152,15 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "不会过期，Google Play 礼品卡余额一旦成功入账长期有效。":
     "No — once redeemed, Google Play balance never expires.",
   "卡密如果提示「已被兑换 / 代码无效」如何售后？": "What if Google says \"Already Redeemed\" or \"Invalid Code\"?",
-  "请第一时间完整截取 Google Play 报错画面（含时间与报错文字）并联系在线客服，我们会立即核对上游出码流水。":
-    "Take a full screenshot showing the error and timestamp, then contact Live Support for immediate upstream audit.",
+  "请第一时间完整截取 Google Play 报错画面（含时间与报错文字）并联系在线客服，我们会立即核对官方出码流水。":
+    "Take a full screenshot showing the error and timestamp, then contact Live Support for immediate official audit.",
   "适用谷歌区域": "Eligible Google Region",
   "Google Play 官方数字兑换码（PIN），付款后自动发码":
     "Official Google Play digital PIN, auto-delivered after checkout",
   "风控提醒": "Region Risk Notice",
   "谷歌锁区严格，首次使用强烈建议先购最小面额测试账号与网络环境":
     "Strict geographic checks — test the smallest tier first on new setups",
-  "正规直采白卡；因跨区/IP 风控导致拦截不支持退换，无效码可核查兜底":
+  "官方直供白卡；因跨区/IP 风控导致拦截不支持退换，无效码可核查兜底":
     "Genuine licensed stock; IP/region blocks non-refundable, invalid codes audited",
 
   // === 10. Steam Wallet ===
@@ -1169,7 +1169,7 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "Steam 官方 15 位钱包充值码 · 全球 21 国热门区 · 零红信风险安全买大作":
     "Official 15-Digit Steam Wallet Codes · 21 Regions · Zero Red-Alert Risk",
   "Steam 官方 15 位钱包充值码交付格式": "Official 15-Digit Steam Wallet Code Format",
-  "支付完成后系统自动向正规渠道直采 15 位官方 Steam Wallet Code（支持客户端与网页一键粘贴）：":
+  "支付完成后系统自动向正规渠道直供 15 位官方 Steam Wallet Code（支持客户端与网页一键粘贴）：":
     "Auto-delivers an official 15-character Steam Wallet Code right after checkout:",
   "// Steam Wallet Official 15-Digit Code（示例格式）": "// Official 15-Digit Steam Wallet Code (Sample)",
   "① 15 位官方钱包代码": "① 15-Digit Official Code",
@@ -1180,7 +1180,7 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "支持全区主流热门币种": "Supports 21 major Steam store currencies",
   "前往 Steam 官方网页兑换钱包充值码": "Open Steam Wallet Redeem",
   "拒绝黑卡 · 零红信保障": "Zero Black-Card Red Alert Risk",
-  "市面上挂刀/低价黑卡随时可能触发 Valve 红信封禁交易与社区权限。本站正规渠道白卡直采，大号安心充。":
+  "市面上挂刀/低价黑卡随时可能触发 Valve 红信封禁交易与社区权限。本站正规渠道白卡直供，大号安心充。":
     "Discount/stolen keys trigger Valve red-alert trade & community locks. Our licensed codes keep your main Steam account 100% safe.",
   "5 美元新号一键解除限制": "Unlocks $5 Limited Accounts",
   "外区新号首次充值满等值 $5 USD 即可立即解除加好友、发评测与社区市场受限状态。":
@@ -1192,7 +1192,7 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "美/港/欧/印/越/阿等": "US/HK/EU/IN/VN & More",
   "零红信正规白卡": "100% Genuine Codes",
   "大号安全首选": "Main-Account Safe",
-  "正规持牌渠道直采官方卡密，避免盗刷黑卡带来的账号红信与库存冻结风险。":
+  "正规持牌渠道直供官方卡密，避免盗刷黑卡带来的账号红信与库存冻结风险。":
     "Authorized distributor codes protect your library and CS2/Dota2 inventory.",
   "支持解锁外区新号限制": "Lift New-Account Limits",
   "加好友 & 市场": "Friends & Market",
@@ -1262,7 +1262,7 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
     "Browse Digital IDs → Steam for ready regional accounts matching your wallet card.",
   "去选购 Steam 账号": "Browse Steam Accounts",
   "充值卡会不会导致我的 Steam 账号吃红信？": "Can this code cause a Steam red alert?",
-  "不会！红信通常源于黑卡盗刷或违规跨区低价倒卖。本站卡密全部通过海外持牌正规数字卡密通道直采，安全正规。":
+  "不会！红信通常源于黑卡盗刷或违规跨区低价倒卖。本站卡密全部通过海外持牌正规数字卡密通道直供，安全正规。":
     "No! Red alerts come from stolen cards or illicit resale. All codes here are 100% authorized distributor stock.",
   "充完以后能在社区市场直接买 CS2 皮肤吗？": "Can I buy CS2 skins on the Community Market right away?",
   "如果您的账号本身已经开启 Steam 手机令牌满 15 天且不是新解除限制的受限号，官方充值卡入账后余额可立即在社区市场消费，无冷却等待期。":
@@ -1273,7 +1273,7 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "正规 Steam 钱包充值码兑换入账后余额永久有效，不会清零。":
     "No — once redeemed, Steam Wallet balance never expires.",
   "如果同币种账号提示「代码无效」怎么售后？": "What if a matching-currency account says \"Invalid Code\"?",
-  "请截取包含「Steam 账号明细币种显示 + 兑换报错提示」的完整截图，附上订单号联系在线客服核查上游记录。":
+  "请截取包含「Steam 账号明细币种显示 + 兑换报错提示」的完整截图，附上订单号联系在线客服核查官方发码记录。":
     "Screenshot both your Steam Account Details currency and the error message, then message Live Support with your Order No.",
   "适用商店币种": "Wallet Currency",
   "15 位 Steam Wallet 官方数字充值码（PIN），付款后自动秒发":
@@ -1289,7 +1289,7 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "Netflix 官方礼品卡充值码 · 免绑海外信用卡 · 独享 4K 杜比视界原画观影":
     "Official Netflix Gift PINs · No Foreign Card · Private 4K Dolby Vision",
   "Netflix 官方 11 位礼品卡 PIN 交付格式": "Official 11-Digit Netflix PIN Format",
-  "支付成功后系统全自动直采并交付奈飞官方礼品卡兑换码（支持网页端直接续费或新号开户）：":
+  "支付成功后系统全自动直供并交付奈飞官方礼品卡兑换码（支持网页端直接续费或新号开户）：":
     "Auto-delivers an official Netflix Gift Card PIN for instant renewal or new-account signup:",
   "// Netflix Official Gift Card PIN（示例格式，以实际交付为准）":
     "// Official Netflix Gift Card PIN (Sample)",
@@ -1300,7 +1300,7 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "彻底告别拼车同户验证烦恼": "Zero household-lock interruptions on your own account",
   "零海外信用卡扣款风控": "No foreign credit card billing failures",
   "前往 Netflix 官方兑换页": "Open Netflix Redeem",
-  "官方直采 · 稳定续费不掉会员": "Official Stock · Uninterrupted Plans",
+  "官方直供 · 稳定续费不掉会员": "Official Stock · Uninterrupted Plans",
   "正规持牌渠道官方卡密，充入您自己的 Netflix 账号，无需担心合租车主跑路或翻车。":
     "Fund your own private Netflix account with authorized codes — never rely on shared seats.",
   "免海外信用卡 · 绝不自动乱扣费": "Prepaid Control · Zero Surprise Charges",
@@ -1308,7 +1308,7 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
     "Plan simply pauses when gift credit runs out — zero card linking and zero surprise renewals.",
   "全自动发码 · 售后核查兜底": "Instant Delivery & Support",
   "付款秒发 PIN 码，若遇无效码请保留完整截图联系在线客服核查。":
-    "Instant automated PIN delivery with upstream verification support.",
+    "Instant automated PIN delivery with official verification support.",
   "独享主号告别同户限制": "Own Account · No Household Locks",
   "自己当车主": "100% Private",
   "Netflix 现已严打跨设备拼车，用礼品卡为本人账号充值，彻底告别「您不在同户家庭」弹窗。":
@@ -1394,7 +1394,7 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "可以！支持连续兑换多张同币种礼品卡，金额自动累加，下期扣款依次顺延。":
     "Yes! Redeem multiple same-currency PINs back-to-back to extend your balance seamlessly.",
   "卡密如果提示「代码无效」或「已被兑换」如何处理？": "What if Netflix reports \"Invalid\" or \"Already Redeemed\"?",
-  "请第一时间完整截取 Netflix 兑换页的报错提示与订单号联系在线客服，我们会立即核查上游发货记录。":
+  "请第一时间完整截取 Netflix 兑换页的报错提示与订单号联系在线客服，我们会立即核查官方发货记录。":
     "Take a full screenshot of the error on netflix.com/redeem and send it with your Order No. to Live Support.",
   "适用账单区域": "Billing Region",
   "Netflix 官方礼品卡 PIN 码，支付后 7×24h 自动发码":
@@ -1494,5 +1494,5 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
   "可兑换": "Redeemable",
   "本地预览": "Local Preview",
   "遇到兑换风控？联系在线客服": "Redemption issue? Contact Live Support",
-  "已隐藏全部上游链接与品牌信息": "All upstream links & branding stripped",
+  "官方纯净卡密 · 一键复制核销": "Pure Official Code · One-Click Copy & Redeem",
 };

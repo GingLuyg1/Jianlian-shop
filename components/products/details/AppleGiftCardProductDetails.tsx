@@ -125,7 +125,7 @@ const REGION_PROFILES: Record<string, RegionProfile> = {
     currencyCode: "BRL",
     currencySymbol: "R$",
     tier: "low_price",
-    tagline: "拉美热门低价区 · 多面额官方直采秒发",
+    tagline: "拉美热门低价区 · 多面额官方直供秒发",
     tierBadge: "高性价比订阅区",
     regionalTip: "巴西区支持 20 - 200 BRL 阶梯面额，适用于巴西区 Apple ID 购买应用、游戏与订阅服务。",
   },
@@ -147,7 +147,7 @@ const REGION_PROFILES: Record<string, RegionProfile> = {
     currencyCode: "JPY",
     currencySymbol: "¥",
     tier: "japan",
-    tagline: "日服手游氪金 & 日区限定 App 必备 · 官方直采即时发码",
+    tagline: "日服手游氪金 & 日区限定 App 必备 · 官方直供即时发码",
     tierBadge: "🎮 日服游戏 / 二次元首选",
     regionalTip: "日区账号可畅享大量日服独占手游（FGO、赛马娘、碧蓝档案、日服原神等）、日区限定应用及高音质日本 Apple Music 曲库。",
   },
@@ -158,7 +158,7 @@ const REGION_PROFILES: Record<string, RegionProfile> = {
     currencyCode: "GBP",
     currencySymbol: "£",
     tier: "mainstream",
-    tagline: "英区留学 & 海外主力账号必备 · 2 - 500 英镑全档位直采",
+    tagline: "英区留学 & 海外主力账号必备 · 2 - 500 英镑全档位直供",
     tierBadge: "🇬🇧 欧美主流高稳定区",
     regionalTip: "英国区 App Store 应用生态极全，极少出现风控波动，适合在英留学生与追求高稳定性的海外主力 Apple ID。",
   },
@@ -180,7 +180,7 @@ const REGION_PROFILES: Record<string, RegionProfile> = {
     currencyCode: "CAD",
     currencySymbol: "C$",
     tier: "mainstream",
-    tagline: "北美高稳定英语区 · 5 - 500 加元官方正版直采",
+    tagline: "北美高稳定英语区 · 5 - 500 加元官方正版直供",
     tierBadge: "🇨🇦 北美高稳定区",
     regionalTip: "加拿大区应用库与美区高度同步且账号风控温和，适合购买 Shadowrocket、AI 工具订阅与北美正版应用。",
   },
@@ -202,7 +202,7 @@ const REGION_PROFILES: Record<string, RegionProfile> = {
     currencyCode: "EUR",
     currencySymbol: "€",
     tier: "mainstream",
-    tagline: "欧洲核心欧元区 · 德区 Apple ID 官方直采发码",
+    tagline: "欧洲核心欧元区 · 德区 Apple ID 官方实时发码",
     tierBadge: "🇪🇺 欧洲主力区",
     regionalTip: "欧元区礼品卡按国家严格隔离，本商品仅限德国区 Apple ID 兑换使用，请勿跨国家用于法国/西班牙等其他欧元区账号。",
   },
@@ -213,7 +213,7 @@ const REGION_PROFILES: Record<string, RegionProfile> = {
     currencyCode: "EUR",
     currencySymbol: "€",
     tier: "mainstream",
-    tagline: "法国区官方直采卡密 · 支付后系统自动发码",
+    tagline: "法国区官方直供卡密 · 支付后系统自动发码",
     tierBadge: "🇪🇺 欧洲主力区",
     regionalTip: "欧元区礼品卡按国家隔离，本商品仅限法国区 Apple ID 兑换，请勿用于其他欧元区国家账号。",
   },
@@ -224,7 +224,7 @@ const REGION_PROFILES: Record<string, RegionProfile> = {
     currencyCode: "EUR",
     currencySymbol: "€",
     tier: "mainstream",
-    tagline: "西班牙区官方直采卡密 · 5 - 250 欧元多档可选",
+    tagline: "西班牙区官方直供卡密 · 5 - 250 欧元多档可选",
     tierBadge: "🇪🇺 欧洲主流区",
     regionalTip: "仅限西班牙区 Apple ID 兑换，同为欧元区但与其他欧盟国家不互通，下单前请先核对账号国家。",
   },
@@ -235,7 +235,7 @@ const REGION_PROFILES: Record<string, RegionProfile> = {
     currencyCode: "EUR",
     currencySymbol: "€",
     tier: "mainstream",
-    tagline: "荷兰区官方正版直采 · 2 欧元小额起充",
+    tagline: "荷兰区官方正版直供 · 2 欧元小额起充",
     tierBadge: "🇪🇺 欧洲主流区",
     regionalTip: "支持 2 - 250 EUR 灵活面额，仅限荷兰区 Apple ID 兑换使用。",
   },
@@ -246,7 +246,7 @@ const REGION_PROFILES: Record<string, RegionProfile> = {
     currencyCode: "EUR",
     currencySymbol: "€",
     tier: "mainstream",
-    tagline: "意大利区官方正版直采 · 2 欧元小额起充",
+    tagline: "意大利区官方正版直供 · 2 欧元小额起充",
     tierBadge: "🇪🇺 欧洲主流区",
     regionalTip: "支持 2 - 250 EUR 多档面额，仅限意大利区 Apple ID 兑换使用。",
   },
@@ -257,7 +257,7 @@ const REGION_PROFILES: Record<string, RegionProfile> = {
     currencyCode: "PLN",
     currencySymbol: "zł",
     tier: "low_price",
-    tagline: "欧洲高性价比低价区 · 兹罗提官方直采卡密",
+    tagline: "欧洲高性价比低价区 · 兹罗提官方直供卡密",
     tierBadge: "🇪🇺 欧洲低价区",
     regionalTip: "波兰区多项订阅与游戏定价较西欧更具优势，仅限波兰区 Apple ID 兑换。",
   },
@@ -268,7 +268,7 @@ const REGION_PROFILES: Record<string, RegionProfile> = {
     currencyCode: "AED",
     currencySymbol: "AED ",
     tier: "middle_east",
-    tagline: "中东核心区官方直采 · 50 - 5000 迪拉姆全档覆盖",
+    tagline: "中东核心区官方直供 · 50 - 5000 迪拉姆全档覆盖",
     tierBadge: "中东热门区",
     regionalTip: "适用于阿联酋（UAE）区 Apple ID，支持中东区 App Store、iCloud+ 与热门游戏充值。",
   },
@@ -279,9 +279,9 @@ const REGION_PROFILES: Record<string, RegionProfile> = {
     currencyCode: "SAR",
     currencySymbol: "SAR ",
     tier: "middle_east",
-    tagline: "沙特区官方直采卡密 · 50 - 5000 里亚尔多档直充",
+    tagline: "沙特区官方直供卡密 · 50 - 5000 里亚尔多档直充",
     tierBadge: "中东热门区",
-    regionalTip: "适用于沙特阿拉伯区 Apple ID，支付后系统自动直采发放官方兑换码。",
+    regionalTip: "适用于沙特阿拉伯区 Apple ID，支付后系统自动直发官方兑换码。",
   },
   NZ: {
     code: "NZ",
@@ -290,7 +290,7 @@ const REGION_PROFILES: Record<string, RegionProfile> = {
     currencyCode: "NZD",
     currencySymbol: "NZ$",
     tier: "mainstream",
-    tagline: "大洋洲英语区官方直采 · 5 纽币起充",
+    tagline: "大洋洲英语区官方直供 · 5 纽币起充",
     tierBadge: "🇳🇿 留学主流区",
     regionalTip: "适用于新西兰区 Apple ID 余额充值与 App Store 订阅消费。",
   },
@@ -301,7 +301,7 @@ const REGION_PROFILES: Record<string, RegionProfile> = {
     currencyCode: "CHF",
     currencySymbol: "CHF ",
     tier: "mainstream",
-    tagline: "瑞士区官方正版直采 · 5 - 240 瑞郎灵活面额",
+    tagline: "瑞士区官方正版直供 · 5 - 240 瑞郎灵活面额",
     tierBadge: "🇨🇭 欧洲精选区",
     regionalTip: "适用于瑞士区 Apple ID 余额充值，请确认账号地区设置为瑞士（Switzerland）。",
   },
@@ -312,7 +312,7 @@ const REGION_PROFILES: Record<string, RegionProfile> = {
     currencyCode: "EUR",
     currencySymbol: "€",
     tier: "mainstream",
-    tagline: "奥地利区官方正版直采 · 4 欧元小额起充",
+    tagline: "奥地利区官方正版直供 · 4 欧元小额起充",
     tierBadge: "🇪🇺 欧洲精选区",
     regionalTip: "仅限奥地利区 Apple ID 兑换使用（与德国区不互通）。",
   },
@@ -323,7 +323,7 @@ const REGION_PROFILES: Record<string, RegionProfile> = {
     currencyCode: "EUR",
     currencySymbol: "€",
     tier: "mainstream",
-    tagline: "比利时区官方正版直采 · 2 欧元小额起充",
+    tagline: "比利时区官方正版直供 · 2 欧元小额起充",
     tierBadge: "🇪🇺 欧洲精选区",
     regionalTip: "支持 2 - 240 EUR 丰富档位，仅限比利时区 Apple ID 兑换。",
   },
@@ -334,7 +334,7 @@ const REGION_PROFILES: Record<string, RegionProfile> = {
     currencyCode: "EUR",
     currencySymbol: "€",
     tier: "mainstream",
-    tagline: "爱尔兰英语欧元区 · 官方直采即时发码",
+    tagline: "爱尔兰英语欧元区 · 官方直供即时发码",
     tierBadge: "🇮🇪 欧洲英语区",
     regionalTip: "仅限爱尔兰区 Apple ID 兑换使用，适合在爱留学生与爱尔兰区账号消费。",
   },
@@ -345,7 +345,7 @@ const REGION_PROFILES: Record<string, RegionProfile> = {
     currencyCode: "EUR",
     currencySymbol: "€",
     tier: "mainstream",
-    tagline: "葡萄牙区官方直采卡密 · 5 - 250 欧元可选",
+    tagline: "葡萄牙区官方直供卡密 · 5 - 250 欧元可选",
     tierBadge: "🇪🇺 欧洲精选区",
     regionalTip: "仅限葡萄牙区 Apple ID 兑换，请勿用于其他欧元区国家账号。",
   },
@@ -356,7 +356,7 @@ const REGION_PROFILES: Record<string, RegionProfile> = {
     currencyCode: "DKK",
     currencySymbol: "kr ",
     tier: "mainstream",
-    tagline: "北欧丹麦区官方直采 · 20 丹麦克朗起充",
+    tagline: "北欧丹麦区官方直供 · 20 丹麦克朗起充",
     tierBadge: "北欧精选区",
     regionalTip: "仅限丹麦区 Apple ID 兑换使用。",
   },
@@ -367,7 +367,7 @@ const REGION_PROFILES: Record<string, RegionProfile> = {
     currencyCode: "NOK",
     currencySymbol: "kr ",
     tier: "mainstream",
-    tagline: "北欧挪威区官方直采 · 20 挪威克朗起充",
+    tagline: "北欧挪威区官方直供 · 20 挪威克朗起充",
     tierBadge: "北欧精选区",
     regionalTip: "仅限挪威区 Apple ID 兑换使用。",
   },
@@ -378,7 +378,7 @@ const REGION_PROFILES: Record<string, RegionProfile> = {
     currencyCode: "SEK",
     currencySymbol: "kr ",
     tier: "mainstream",
-    tagline: "北欧瑞典区官方直采 · 50 瑞典克朗起充",
+    tagline: "北欧瑞典区官方直供 · 50 瑞典克朗起充",
     tierBadge: "北欧精选区",
     regionalTip: "仅限瑞典区 Apple ID 兑换使用。",
   },
@@ -389,7 +389,7 @@ const REGION_PROFILES: Record<string, RegionProfile> = {
     currencyCode: "EUR",
     currencySymbol: "€",
     tier: "mainstream",
-    tagline: "北欧芬兰区官方直采 · 10 - 250 欧元可选",
+    tagline: "北欧芬兰区官方直供 · 10 - 250 欧元可选",
     tierBadge: "北欧精选区",
     regionalTip: "仅限芬兰区 Apple ID 兑换使用。",
   },
@@ -400,7 +400,7 @@ const REGION_PROFILES: Record<string, RegionProfile> = {
     currencyCode: "CNY",
     currencySymbol: "¥",
     tier: "china",
-    tagline: "国区 App Store 官方直采充值卡 · 20 - 1000 元可选",
+    tagline: "国区 App Store 官方直供充值卡 · 20 - 1000 元可选",
     tierBadge: "中国大陆区",
     regionalTip: "仅限中国大陆区 Apple ID 兑换使用。",
   },
@@ -485,15 +485,15 @@ export default function AppleGiftCardProductDetails({
   const highlights = [
     {
       icon: ShieldCheck,
-      title: "官方正版直采",
+      title: "官方正版直供",
       tag: "零黑卡风险",
-      desc: "接入海外持牌正规数字卡密上游直采，拒绝来路不明的低价黑卡，保障您的 Apple ID 长期资产安全。",
+      desc: "官方正版授权一手数字卡密库存直发，拒绝来路不明的低价黑卡，保障您的 Apple ID 长期资产安全。",
     },
     {
       icon: Zap,
       title: "7×24h 自动秒发",
       tag: "支付即取码",
-      desc: "付款成功后系统实时自动采购并派发 16 位官方兑换码（PIN），在「我的订单」页面即可一键复制。",
+      desc: "付款成功后系统实时自动分配并派发 16 位官方兑换码（PIN），在「我的订单」页面即可一键复制。",
     },
     {
       icon: CreditCard,
@@ -623,7 +623,7 @@ export default function AppleGiftCardProductDetails({
   const specs: Array<[string, string]> = [
     ["适用地区", `${region.countryName} (${region.code}) — 仅限${region.regionLabel} Apple ID 兑换使用`],
     ["结算面额", `${denominationText}（币种：${region.currencyCode}）`],
-    ["交付方式", "支付完成后系统 7×24h 自动直采发码，站内「我的订单」随时可查可复制"],
+    ["交付方式", "支付完成后系统 7×24h 自动实时发码，站内「我的订单」随时可查可复制"],
     ["适用服务", "App Store 付费应用、应用内购买、游戏充值、iCloud+、Apple Music、Apple TV+、Apple Books 等"],
     ["卡密特性", "一次性官方数字兑换码（PIN），兑换入账后余额永久有效；未兑换前请妥善保管切勿泄露"],
     ["售后说明", "因卡密属一次性数字商品，一经发出不支持无理由退换；如遇无效码请保留完整报错截图联系客服核查"],
@@ -636,7 +636,7 @@ export default function AppleGiftCardProductDetails({
     },
     {
       q: "付款之后多久能收到卡密？去哪里查看？",
-      a: "支付成功后系统会自动触发上游官方直采，通常几秒至几十秒内即可自动发放卡密。支付成功页会直接展示卡密，您也可以随时点击站内「我的订单」查看历史卡密并一键复制。",
+      a: "支付成功后系统会自动提取官方正版库存直发，通常几秒至几十秒内即可自动发放卡密。支付成功页会直接展示卡密，您也可以随时点击站内「我的订单」查看历史卡密并一键复制。",
     },
     {
       q: "充进去的余额可以用来订阅 ChatGPT Plus / Claude / iCloud+ 吗？",
@@ -652,7 +652,7 @@ export default function AppleGiftCardProductDetails({
     },
     {
       q: "发出的兑换码无法兑换怎么申请售后？",
-      a: "请第一时间保留：① App Store 兑换时的完整报错截图（需能看到账号地区与报错提示）；② 订单号与收到卡密的时间。点击下方「联系客服咨询」提交给我们，我们将在核验上游发货流水后第一时间为您处理。",
+      a: "请第一时间保留：① App Store 兑换时的完整报错截图（需能看到账号地区与报错提示）；② 订单号与收到卡密的时间。点击下方「联系客服咨询」提交给我们，我们将在核验官方发货流水后第一时间为您处理。",
     },
   ];
 
@@ -678,7 +678,7 @@ export default function AppleGiftCardProductDetails({
               </span>
               <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-200">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                官方直采 · 自动秒发
+                官方直供 · 自动秒发
               </span>
               <span className="inline-flex items-center rounded-full border border-amber-400/30 bg-amber-500/15 px-2.5 py-1 text-[11px] font-medium text-amber-200">
                 {region.tierBadge}
@@ -759,7 +759,7 @@ export default function AppleGiftCardProductDetails({
           <h3 className="text-base font-bold text-slate-900">Apple 16 位官方卡密交付标准与格式预览</h3>
         </div>
         <p className="mt-1 text-xs leading-5 text-slate-600 sm:text-sm">
-          支付完成后，系统自动对接持牌正规上游采购并派发以字母 X 开头的 16 位 Apple 官方数字兑换码（可在「我的订单」一键复制）：
+          支付完成后，系统自动提取官方库存并派发以字母 X 开头的 16 位 Apple 官方数字兑换码（可在「我的订单」一键复制）：
         </p>
 
         <div className="mt-3 overflow-x-auto rounded-xl border border-orange-200 bg-white/95 p-4 font-mono text-xs text-slate-800 shadow-inner">
@@ -800,19 +800,19 @@ export default function AppleGiftCardProductDetails({
           <div className="rounded-xl border border-sky-100 bg-white/95 p-4 shadow-2xs">
             <div className="text-xs font-bold text-sky-900 sm:text-sm">100% 官方一手白卡</div>
             <div className="mt-1.5 text-xs leading-5 text-slate-600">
-              严选持牌正规海外数字卡密通道直采，坚决拒绝盗刷黑卡，保护您长期沉淀的 Apple ID 资产与订阅安全。
+              严选持牌正规海外数字卡密通道直供，坚决拒绝盗刷黑卡，保护您长期沉淀的 Apple ID 资产与订阅安全。
             </div>
           </div>
           <div className="rounded-xl border border-sky-100 bg-white/95 p-4 shadow-2xs">
             <div className="text-xs font-bold text-sky-900 sm:text-sm">7×24h 无人值守秒发</div>
             <div className="mt-1.5 text-xs leading-5 text-slate-600">
-              支付宝 / 微信 / USDT / 站内余额付款后即刻触发自动采购，数十秒内即可在站内查看并复制 16 位官方兑换码。
+              支付宝 / 微信 / USDT / 站内余额付款后即刻触发自动发码，数十秒内即可在站内查看并复制 16 位官方兑换码。
             </div>
           </div>
           <div className="rounded-xl border border-sky-100 bg-white/95 p-4 shadow-2xs">
             <div className="text-xs font-bold text-sky-900 sm:text-sm">无效码流水核查兜底</div>
             <div className="mt-1.5 text-xs leading-5 text-slate-600">
-              同区账号首次兑换若遇官方提示代码无效，请保留完整报错画面与账号地区截图联系客服，核实上游凭证后即刻处理。
+              同区账号首次兑换若遇官方提示代码无效，请保留完整报错画面与账号地区截图联系客服，核实官方发货凭证后即刻处理。
             </div>
           </div>
         </div>

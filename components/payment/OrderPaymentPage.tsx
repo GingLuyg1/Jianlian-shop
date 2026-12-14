@@ -448,7 +448,7 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
                   </div>
                   <p className="text-xs leading-5 text-slate-600 sm:text-[13px]">
                     {isDeliveryFailed
-                      ? "款项已安全入账，但上游通道当前暂时缺货或繁忙未能自动出号。请联系在线客服优先补发，或申请全额退回站内余额。"
+                      ? "款项已安全入账，但当前号码库存紧张或通道繁忙未能自动出号。请联系在线客服优先补发，或申请全额退回站内余额。"
                       : isDeliveredOrder
                         ? "交付内容已在下方就绪，请点击显示或一键复制并妥善保存。"
                         : isShippingDeliveryOrder

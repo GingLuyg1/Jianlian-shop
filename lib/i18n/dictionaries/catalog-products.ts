@@ -150,13 +150,13 @@ export const CATALOG_EXACT_EN_MAP: Record<string, string> = {
     "[Custom] Clean manual registration for your chosen region · First-login warranty · Delivered within 24h",
   "【定制】Google Gmail 官方独享定制邮箱，纯净手工注册，人工发货 24 小时内交付":
     "[Custom] Dedicated clean manually registered Gmail · Delivered within 24h",
-  "【微软邮箱号】 指定国家邮箱 · 系统自动直采发放，下单后自动发货":
+  "【微软邮箱号】 指定国家邮箱 · 系统自动直发，下单后自动发货":
     "[Outlook] Country-specific Outlook · Auto-sourced & instant delivery",
-  "【指定国家邮箱】 指定国家邮箱 · 系统自动直采发放，下单后自动发货":
+  "【指定国家邮箱】 指定国家邮箱 · 系统自动直发，下单后自动发货":
     "[Country Mail] Country-specific mailbox · Auto-sourced & instant delivery",
-  "Twitter推特-混合账号 · 系统自动直采发放，下单后自动发货":
+  "Twitter推特-混合账号 · 系统自动直发，下单后自动发货":
     "Mixed X / Twitter Accounts · Auto-sourced & instant delivery",
-  "Threads · 系统自动直采发放，下单后自动发货":
+  "Threads · 系统自动直发，下单后自动发货":
     "Threads Accounts · Auto-sourced & instant delivery",
   "【定制】Apple ID 账号 | 按需定制 · 下单联系客服":
     "[Custom] Apple ID Account | Made to Order · Contact Support",
@@ -324,11 +324,11 @@ export const CATALOG_EXACT_EN_MAP: Record<string, string> = {
     "Mexico Telcel native physical SIM · 4G/5G & Wi-Fi Calling · Up to 150d validity · No KYC · Collect shipping.",
   "澳大利亚 Vodafone 已激活成品实体三合一卡，插卡自动选网即用，最长 90 天有效，保证免费收短信，支持官网 App 充值续期，快递到付。":
     "Australia Vodafone pre-activated 3-in-1 SIM · Up to 90d · Free SMS · Renewable via App · Collect shipping.",
-  "Facebook脸书 混合账号 · 系统自动直采发放，下单后自动发货":
+  "Facebook脸书 混合账号 · 系统自动直发，下单后自动发货":
     "Mixed Facebook Accounts · Auto-sourced & instant delivery",
-  "FB 地区号 · 系统自动直采发放，下单后自动发货":
+  "FB 地区号 · 系统自动直发，下单后自动发货":
     "Regional Facebook Accounts · Auto-sourced & instant delivery",
-  "Twitter推特-指定国家 · 系统自动直采发放，下单后自动发货":
+  "Twitter推特-指定国家 · 系统自动直发，下单后自动发货":
     "Country-Specific X / Twitter Accounts · Auto-sourced & instant delivery",
   "英国区 GBP 10 话费充值 PIN 券；付款后自动交付数字兑换码。":
     "UK GBP 10 Airtime Top-Up PIN · Auto-delivered code after checkout.",
@@ -507,7 +507,7 @@ export const CATALOG_EXACT_EN_MAP: Record<string, string> = {
   "南非头部运营商 Vodacom（Vodafone 南非）成品已激活实体卡，自发货起最长 1 年有效，保证免费收短信，支持 4G/5G，超高性价比，快递到付。":
     "South Africa Vodacom pre-activated SIM · Up to 1 yr · Free SMS · 4G/5G · Collect shipping.",
   "Twitter推特 · 自动发货 · 独享账号": "X / Twitter · Auto Delivery · Dedicated Account",
-  "【微软邮箱号】 微软邮箱号 · 系统自动直采发放，下单后自动发货": "[Outlook] Microsoft Outlook · Auto-sourced & instant delivery",
+  "【微软邮箱号】 微软邮箱号 · 系统自动直发，下单后自动发货": "[Outlook] Microsoft Outlook · Auto-sourced & instant delivery",
   "越南+84 Vietnamobile预付费实体注册卡，免签约已测可正常接收短信验证码，支持充值延长有效期保号，适合跨境及越南本地注册，快递到付。":
     "Vietnam +84 Vietnamobile prepaid SIM · Verified SMS receive · Renewable · Collect shipping.",
   "菲律宾+63 Globe预付实体卡，无月租国内漫游自动连联通免费收短信，仅收短信暂免实名，最低充20比索每年充一次保号，快递到付。":
@@ -644,7 +644,7 @@ export const CATALOG_EXACT_EN_MAP: Record<string, string> = {
     "Instagram · API Auto-Reg. · Aged 450+ Days · 2FA Enabled · With Email",
   "台湾真实本土老白号": "Taiwan Authentic Local Aged Fresh Account",
   "日本老白号": "Japan Aged Fresh Account",
-  "Gmail 教育/企业域名 · 系统自动直采发放，下单后自动发货":
+  "Gmail 教育/企业域名 · 系统自动直发，下单后自动发货":
     "Edu / Workspace Gmail · Auto-sourced & instant delivery",
 
   // Standalone Active SKUs (Months, Plan Tiers, Number Prefixes, Gaming/Prime & 5mail SKUs)
@@ -953,19 +953,19 @@ function translateTgAgeToken(raw: string): string {
 export const CATALOG_DYNAMIC_PATTERNS: ReadonlyArray<DynamicPatternRule> = [
   // Official Direct Gift Card / Airtime PIN Short Descriptions
   {
-    pattern: /^官方直采\s*·\s*([^(（]+?)\s*\(([A-Z]{2,3})\)\s*·\s*面额\s*([\d.,]+\s*-\s*[\d.,]+\s*[A-Z]{2,5})\s*·\s*支付后系统自动采购发放兑换码$/,
+    pattern: /^官方直[供采]\s*·\s*([^(（]+?)\s*\(([A-Z]{2,3})\)\s*·\s*面额\s*([\d.,]+\s*-\s*[\d.,]+\s*[A-Z]{2,5})\s*·\s*支付后系统自动(?:采购)?发放兑换码$/,
     replace: (m) => `Official Direct · ${translateRegionToken(m[1])} (${m[2]}) · ${m[3]} · Auto-delivered code`,
   },
   {
-    pattern: /^官方直采\s*·\s*([^(（]+?)\s*\(([A-Z]{2,3})\)\s*·\s*面额\s*([\d.,]+\s*-\s*[\d.,]+\s*[A-Z]{2,5})\s*·\s*支付后系统自动发放充值\s*PIN\s*卡密$/,
+    pattern: /^官方直[供采]\s*·\s*([^(（]+?)\s*\(([A-Z]{2,3})\)\s*·\s*面额\s*([\d.,]+\s*-\s*[\d.,]+\s*[A-Z]{2,5})\s*·\s*支付后系统自动发放充值\s*PIN\s*卡密$/,
     replace: (m) => `Official Direct · ${translateRegionToken(m[1])} (${m[2]}) · ${m[3]} · Auto-delivered PIN`,
   },
   {
-    pattern: /^官方直采\s*·\s*([^(（]+?)\s*\(([A-Z]{2,3})\)\s*·\s*(\d+)\s*个官方档位\s*\(([A-Z]{2,5})\)\s*·\s*支付后系统自动采购发放兑换码$/,
+    pattern: /^官方直[供采]\s*·\s*([^(（]+?)\s*\(([A-Z]{2,3})\)\s*·\s*(\d+)\s*个官方档位\s*\(([A-Z]{2,5})\)\s*·\s*支付后系统自动(?:采购)?发放兑换码$/,
     replace: (m) => `Official Direct · ${translateRegionToken(m[1])} (${m[2]}) · ${m[3]} Official Tiers (${m[4]}) · Auto-delivered code`,
   },
   {
-    pattern: /^官方直采\s*·\s*([^(（]+?)\s*\(([A-Z]{2,3})\)\s*·\s*面额\s*([\d.,]+\s*-\s*[\d.,]+\s*[A-Z]{2,5})\s*·\s*(.+)$/,
+    pattern: /^官方直[供采]\s*·\s*([^(（]+?)\s*\(([A-Z]{2,3})\)\s*·\s*面额\s*([\d.,]+\s*-\s*[\d.,]+\s*[A-Z]{2,5})\s*·\s*(.+)$/,
     replace: (m, tr) => `Official Direct · ${translateRegionToken(m[1])} (${m[2]}) · ${m[3]} · ${tr(m[4])}`,
   },
 
@@ -993,7 +993,7 @@ export const CATALOG_DYNAMIC_PATTERNS: ReadonlyArray<DynamicPatternRule> = [
   },
   // Generic Category-Prefixed Auto-Delivery Subtitles
   {
-    pattern: /^(.+?)\s*·\s*系统自动直采发放，下单后自动发货$/,
+    pattern: /^(.+?)\s*·\s*系统自动直发，下单后自动发货$/,
     replace: (m, tr) => `${tr(m[1])} · Auto-sourced & instant delivery`,
   },
   {
@@ -1181,7 +1181,7 @@ export const CATALOG_DYNAMIC_PATTERNS: ReadonlyArray<DynamicPatternRule> = [
 
   // Category Descriptions Ending in Auto-Delivery Note
   {
-    pattern: /^(.+?)\s*官方直采卡密，多国家地区可选，支付后\s*7×24h\s*自动发码。?$/,
+    pattern: /^(.+?)\s*官方直供卡密，多国家地区可选，支付后\s*7×24h\s*自动发码。?$/,
     replace: (m, tr) => `${tr(m[1])} — Official direct codes, multi-region options, 24/7 instant delivery.`,
   },
 
@@ -1215,7 +1215,8 @@ const RAW_CATALOG_PHRASE_PAIRS: ReadonlyArray<[string, string]> = [
   // Multi-word product / warranty / fulfillment phrases
   ["下单后系统自动发货。请在收到账号/卡密后第一时间核验。", "Instant auto-delivery. Please verify right upon receipt."],
   ["自动发货商品，下单支付后在我的订单查看卡密。", "Auto-delivery item — view code in My Orders after payment."],
-  ["系统自动直采发放，下单后自动发货", "Auto-sourced & instant delivery"],
+  ["系统自动直发，下单后自动发货", "Official direct stock & instant delivery"],
+  ["支付后系统自动发放兑换码", "Auto-delivered code after payment"],
   ["支付后系统自动采购发放兑换码", "Auto-delivered code after payment"],
   ["支付后系统自动发放充值 PIN 卡密", "Auto-delivered PIN after payment"],
   ["注册时间一年以上 · 已开通iCloud", "Aged 1+ Yr · iCloud Enabled"],
@@ -1547,7 +1548,7 @@ const RAW_CATALOG_PHRASE_PAIRS: ReadonlyArray<[string, string]> = [
   ["令牌长效", "Long-Lived Token"],
   ["已绑辅邮", "Recovery Email Linked"],
   ["已授权", "Authorized"],
-  ["官方直采", "Official Direct"],
+  ["官方直供", "Official Direct"],
   ["自动发货 · 独享账号", "Instant Delivery · Private Account"],
   ["自动发货", "Instant Delivery"],
   ["独享账号", "Private Account"],

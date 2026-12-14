@@ -229,7 +229,7 @@ export async function GET(request: Request, context: RouteContext) {
               if (hasFailureEvidence) {
                 needsManualSupport = true;
                 manualSupportMessage =
-                  "自动发货未能完成（上游已取消或转入人工核对），请携带订单号联系在线客服或提交工单，我们将为您优先人工补发或退款。";
+                  "自动发货未能完成（库存核验待人工复核），请携带订单号联系在线客服或提交工单，我们将为您优先人工补发或退款。";
               }
             }
           }

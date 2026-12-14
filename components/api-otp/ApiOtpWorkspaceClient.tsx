@@ -753,7 +753,7 @@ export default function ApiOtpWorkspaceClient() {
       return;
     }
     if (checkoutLines.some((line) => !line.service.productId || !line.service.skuId)) {
-      toast.info("5mail 上游目录尚未完成初始化同步，请稍后重试");
+      toast.info("接码目录正在初始化同步，请稍后重试");
       return;
     }
     if (!agreedToTerms) {
@@ -2155,7 +2155,7 @@ export default function ApiOtpWorkspaceClient() {
                 </div>
                 <div
                   data-testid="api-otp-available-projects-badge"
-                  title="每 30 秒实时同步上游在库与可发状态，避免下单发不出货"
+                  title="每 30 秒实时同步在库与可发状态，避免下单发不出货"
                   className={cn(
                     "inline-flex shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold shadow-[inset_0_1px_0_rgba(255,255,255,0.75)]",
                     liveAvailableCount > 0 && upstreamBalanceOk
