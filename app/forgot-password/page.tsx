@@ -127,10 +127,15 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#fff4e7] px-4 py-8">
-      <div className="mx-auto max-w-md">
+    <main
+      data-storefront-ui="true"
+      className="relative flex min-h-screen items-center justify-center overflow-hidden bg-gradient-to-br from-[#FBF6EF] via-[#F7EFE4] to-[#F3E6D6] px-4 py-10"
+    >
+      <div className="pointer-events-none absolute -top-28 right-10 h-80 w-80 rounded-full bg-[#F2914B]/18 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-24 left-8 h-72 w-72 rounded-full bg-amber-300/15 blur-3xl" />
+      <div className="relative z-10 w-full max-w-md">
         <div className="mb-4 flex items-center justify-between gap-2">
-          <Button variant="ghost" asChild>
+          <Button variant="ghost" className="rounded-full text-[#5A4638] hover:bg-white/70 hover:text-[#1F1711]" asChild>
             <Link href="/login">
               <ArrowLeft className="mr-2 h-4 w-4" />
               返回登录
@@ -138,7 +143,7 @@ export default function ForgotPasswordPage() {
           </Button>
           <StorefrontLocaleToggle variant="auth" />
         </div>
-        <Card className="rounded-2xl">
+        <Card className="rounded-[28px] border border-white/85 bg-[#FDFBF7]/90 shadow-[0_28px_72px_-24px_rgba(36,24,14,0.22),inset_0_1px_0_rgba(255,255,255,0.96)] backdrop-blur-2xl">
           <CardHeader>
             <CardTitle>忘记密码</CardTitle>
             <p className="text-sm text-muted-foreground">

@@ -11,6 +11,7 @@ import OptionLoadingSpinner from "@/components/ui/OptionLoadingSpinner";
 import { cn } from "@/lib/utils";
 
 import { Button } from "@/components/ui/button";
+import { GlassConfirmDialog } from "@/components/ui/GlassConfirmDialog";
 
 type PrivacySummary = {
   profile?: { email?: string | null; displayName?: string | null; accountStatus?: string | null; riskStatus?: string | null; createdAt?: string | null };
@@ -47,6 +48,7 @@ export default function AccountPrivacyPage() {
   const [checking, setChecking] = useState(false);
   const [requesting, setRequesting] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [confirmMode, setConfirmMode] = useState<"delete" | "cancel" | null>(null);
   const [blockers, setBlockers] = useState<string[]>([]);
   const [confirmText, setConfirmText] = useState("");
   const [reason, setReason] = useState("");
@@ -140,12 +142,16 @@ export default function AccountPrivacyPage() {
     }
   }
 
-  async function requestDeletion() {
+  function requestDeletion() {
     if (confirmText !== "确认注销") {
       toast.error("请输入“确认注销”完成二次确认");
       return;
     }
-    if (!window.confirm("确认提交账号注销申请？提交后会进入冷静期或管理员处理流程。")) return;
+    setConfirmMode("delete");
+  }
+
+  async function executeRequestDeletion() {
+    setConfirmMode(null);
     setRequesting(true);
     try {
       const response = await fetch("/api/account/privacy", {
@@ -167,8 +173,12 @@ export default function AccountPrivacyPage() {
     }
   }
 
-  async function cancelDeletion() {
-    if (!window.confirm("确认取消当前账号注销申请？")) return;
+  function cancelDeletion() {
+    setConfirmMode("cancel");
+  }
+
+  async function executeCancelDeletion() {
+    setConfirmMode(null);
     setCancelling(true);
     try {
       const response = await fetch("/api/account/privacy", {
@@ -310,6 +320,25 @@ export default function AccountPrivacyPage() {
             </section>
           </div>
       </div>
+      <GlassConfirmDialog
+        open={confirmMode !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmMode(null);
+        }}
+        title={confirmMode === "delete" ? "确认提交账号注销申请？" : "确认取消当前账号注销申请？"}
+        description={
+          confirmMode === "delete"
+            ? "提交后会进入冷静期或管理员处理流程。"
+            : "取消后您的账号将恢复正常使用。"
+        }
+        confirmLabel={confirmMode === "delete" ? "确认注销申请" : "确认"}
+        variant={confirmMode === "delete" ? "destructive" : "default"}
+        loading={requesting || cancelling}
+        onConfirm={() => {
+          if (confirmMode === "delete") return executeRequestDeletion();
+          if (confirmMode === "cancel") return executeCancelDeletion();
+        }}
+      />
     </div>
   );
 }

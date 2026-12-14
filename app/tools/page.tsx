@@ -280,7 +280,7 @@ function ToolsPageContent() {
     >
       <div
         className={cn(
-          "mx-auto flex w-full max-w-[1540px] flex-col gap-4 px-[var(--storefront-content-padding-x)] py-3 pb-10 lg:w-[calc(100%-50px)] lg:max-w-[1490px]",
+          "mx-auto flex w-full max-w-[1540px] flex-col gap-4 px-[var(--storefront-content-padding-x)] py-3 pb-10 md:pt-0 lg:w-[calc(100%-50px)] lg:max-w-[1490px]",
           isMobile && "!w-full !px-0 !py-0 !pb-6",
         )}
       >

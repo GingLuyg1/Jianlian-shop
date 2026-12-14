@@ -11,6 +11,7 @@ import { OrderAddonsSummaryCard } from "@/components/orders/OrderAddonsSummaryCa
 import { SecureOrderDelivery } from "@/components/account/orders/SecureOrderDelivery";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { GlassConfirmDialog } from "@/components/ui/GlassConfirmDialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getOrderErrorMessage } from "@/lib/orders/order-queries";
 import {
@@ -66,6 +67,7 @@ export default function AccountOrderDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [canceling, setCanceling] = useState(false);
+  const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
 
   const loadOrder = useCallback(async () => {
     setLoading(true);
@@ -107,10 +109,14 @@ export default function AccountOrderDetailPage() {
   );
   const displayStatus = order ? getUserOrderDisplayStatus(order) : null;
 
-  async function cancelOrder() {
+  function cancelOrder() {
     if (!order || !canCancel || canceling) return;
-    const confirmed = window.confirm("确认取消该订单吗？取消后不能继续支付。");
-    if (!confirmed) return;
+    setCancelConfirmOpen(true);
+  }
+
+  async function executeCancelOrder() {
+    if (!order || !canCancel || canceling) return;
+    setCancelConfirmOpen(false);
     setCanceling(true);
     try {
       const response = await fetch(`/api/orders/${encodeURIComponent(order.order_no)}`, {
@@ -310,6 +316,16 @@ export default function AccountOrderDetailPage() {
             </aside>
           </div>
         )}
+        <GlassConfirmDialog
+          open={cancelConfirmOpen}
+          onOpenChange={setCancelConfirmOpen}
+          title="确认取消该订单吗？"
+          description="取消后不能继续支付。"
+          confirmLabel="确认取消订单"
+          variant="destructive"
+          loading={canceling}
+          onConfirm={executeCancelOrder}
+        />
       </div>
   );
 }

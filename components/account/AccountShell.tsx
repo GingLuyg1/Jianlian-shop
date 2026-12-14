@@ -13,6 +13,7 @@ import { useIsomorphicLayoutEffect } from "@/hooks/use-isomorphic-layout-effect"
 import { useMobileStorefront } from "@/hooks/use-mobile-storefront";
 import { fetchWithTimeout } from "@/lib/network/fetch-with-timeout";
 import { Button } from "@/components/ui/button";
+import { GlassConfirmDialog } from "@/components/ui/GlassConfirmDialog";
 import { getSupabaseBrowserClient, hasSupabaseConfig } from "@/lib/supabase/client";
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { cn } from "@/lib/utils";
@@ -34,6 +35,8 @@ export default function AccountShell({ children }: { children: ReactNode }) {
   const [email, setEmail] = useState("");
   const [emailVerified, setEmailVerified] = useState(true);
   const [resendSeconds, setResendSeconds] = useState(0);
+  const [signOutConfirmOpen, setSignOutConfirmOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const redirectPath = useMemo(() => pathname || "/account", [pathname]);
   const contentScrollFade = useDynamicScrollFade<HTMLDivElement>([pathname, checking, isMobile]);
   const contentRef = contentScrollFade.ref;
@@ -153,16 +156,23 @@ export default function AccountShell({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(timer);
   }, [resendSeconds]);
 
-  async function handleSignOut() {
-    if (!window.confirm("确认退出当前账号？")) return;
+  function handleSignOut() {
+    setSignOutConfirmOpen(true);
+  }
+
+  async function confirmSignOut() {
+    setSigningOut(true);
     try {
       await getSupabaseBrowserClient().auth.signOut({ scope: "global" });
       setEmail("");
       setEmailVerified(true);
+      setSignOutConfirmOpen(false);
       router.replace("/");
       router.refresh();
     } catch {
       toast.error("退出登录失败，请稍后重试。");
+    } finally {
+      setSigningOut(false);
     }
   }
 
@@ -286,6 +296,15 @@ export default function AccountShell({ children }: { children: ReactNode }) {
           ><AccountEmailContext.Provider value={email}>{children}</AccountEmailContext.Provider></div>
         </div>
       </div>
+      <GlassConfirmDialog
+        open={signOutConfirmOpen}
+        onOpenChange={setSignOutConfirmOpen}
+        title="确认退出当前账号？"
+        description="退出后需要重新登录才能查看个人订单与余额。"
+        confirmLabel="确认退出"
+        loading={signingOut}
+        onConfirm={confirmSignOut}
+      />
     </PublicLayout>
   );
 }

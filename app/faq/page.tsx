@@ -656,7 +656,7 @@ export default function FAQPage() {
       <div
         data-testid="faq-glass-page"
         className={cn(
-          "mx-auto flex w-full min-w-0 max-w-[1600px] flex-col gap-3.5 overflow-visible md:min-h-0 md:overflow-hidden",
+          "mx-auto flex w-full min-w-0 max-w-[1540px] flex-col gap-3.5 overflow-visible lg:min-h-0 lg:w-[calc(100%-50px)] lg:max-w-[1490px] lg:overflow-hidden",
           publicMainPanelHeightClassName,
           isMobile && "!h-auto !min-h-0 !overflow-visible"
         )}
@@ -740,9 +740,9 @@ export default function FAQPage() {
         </section>
 
         {/* 2. 主体响应式一页屏工作台 */}
-        <div className="flex flex-col lg:flex-row gap-3.5 flex-1 min-h-0 overflow-hidden">
+        <div className="flex flex-1 min-h-0 flex-col gap-3.5 overflow-visible lg:flex-row lg:overflow-hidden">
           {/* 左栏：我的工单列表 (320px 黄金宽度，支持内部独立平滑滚动) */}
-          <section className={cn(glass.surface, styles.panel, "w-full lg:w-[320px] shrink-0 flex flex-col p-4 h-full overflow-hidden")}>
+          <section className={cn(glass.surface, styles.panel, "flex w-full shrink-0 flex-col p-4 lg:h-full lg:w-[320px] lg:overflow-hidden")}>
               {/* 列表头部 */}
               <div className="mb-3 flex items-center justify-between border-b border-orange-50/80 pb-2.5 shrink-0">
                 <div>

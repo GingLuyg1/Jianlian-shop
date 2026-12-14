@@ -4,7 +4,9 @@ import { EyeOff, FileLock2, Lock, Server, ShieldCheck } from "lucide-react";
 
 import PublicLayout from "@/components/layout/PublicLayout";
 import { publicMainPanelHeightClassName } from "@/components/layout/public-content";
+import glass from "@/components/account/AccountGlass.module.css";
 import { Card, CardContent } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 import { buildPageMetadata } from "@/lib/seo";
 import { TICKET_RETENTION_NOTICE } from "@/lib/tickets/types";
 
@@ -54,9 +56,9 @@ const sections = [
 export default function PrivacyPolicyPage() {
   return (
     <PublicLayout contentClassName="w-full max-w-none px-4 py-3 md:px-6">
-      <div className={`mx-auto flex w-full max-w-[1640px] flex-col overflow-visible md:min-h-0 md:overflow-hidden ${publicMainPanelHeightClassName}`}>
-        <Card className="flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border-orange-100/90 bg-white shadow-sm">
-          <div className="shrink-0 border-b border-orange-100 bg-gradient-to-r from-[#fff6ed] via-[#fffaf5] to-white px-6 py-4 sm:px-8 sm:py-5">
+      <div className={`mx-auto flex w-full max-w-[1540px] flex-col overflow-visible md:min-h-0 md:overflow-hidden lg:w-[calc(100%-50px)] lg:max-w-[1490px] ${publicMainPanelHeightClassName}`}>
+        <Card className={cn(glass.surface, "flex h-full min-h-0 flex-col overflow-hidden rounded-[24px]")}>
+          <div className={cn(glass.hero, "shrink-0 border-b border-orange-100/80 px-6 py-4 sm:px-8 sm:py-5")}>
             <div className="inline-flex items-center gap-2 rounded-full border border-orange-200/80 bg-white px-3 py-1 text-xs font-semibold text-primary shadow-2xs">
               <ShieldCheck className="h-3.5 w-3.5" />
               <span>隐私与数据安全 · 最小化收集原则</span>
@@ -75,7 +77,7 @@ export default function PrivacyPolicyPage() {
               return (
                 <section
                   key={section.title}
-                  className="rounded-2xl border border-slate-100 bg-slate-50/50 p-5 sm:p-6"
+                  className={cn(glass.inset, "rounded-2xl p-5 sm:p-6")}
                 >
                   <h2 className="flex items-center gap-2.5 text-base font-bold text-slate-900 sm:text-lg">
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-orange-100/80 text-primary">
