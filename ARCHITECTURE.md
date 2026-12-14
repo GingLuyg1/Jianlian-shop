@@ -23,9 +23,10 @@
 
 ## 3. 已完成拆分的模块索引
 
-- **旗舰首页、全站液态玻璃壳层与法币防投诉付款页 (`app/page.tsx` — 纯数据编排)**
-  - 旗舰首页 5 幕主体与连续滚动联动剧场：`components/home/FlagshipHomeExperience.tsx`、`FlagshipHomeExperience.module.css`
-  - 首屏多范式候选组件（待定版清理未选范式）：`components/home/FlagshipHeroVariants.tsx`
+- **旗舰首页（E 版定版）、移动端商城与全站液态玻璃壳层 (`app/page.tsx` — 纯数据编排)**
+  - 旗舰首页 5 幕主体、双段 Sticky 剧场（含通信左卡右文镜像段）与全球接码连续同步引擎：`components/home/FlagshipHomeExperience.tsx`、`FlagshipHomeExperience.module.css`
+  - 首屏 E 版（3D 弧面立体轮盘 + 2×2 铭牌）定版组件：`components/home/FlagshipHeroVariants.tsx`
+  - 移动端重构模块：`components/products/AllProductsContent.tsx`（一行一卡 + 2×2 布局）、`components/temp-phone/TempPhoneWorkspaceClient.tsx` + `TempPhoneAppLogo.tsx`、`components/api-otp/ApiOtpWorkspaceClient.tsx`
   - 关联生态项目广告位与首页配置：`lib/home-showcase-projects.ts`
   - 全站悬浮滚动变形顶栏、全局实时搜索与双栏公告弹窗：`components/layout/PublicTopInfoBar.tsx`、`LiquidGlassTopBar.module.css`、`LiquidGlobalSearchBar.tsx`、`StorefrontAnnouncementModal.tsx`
   - 侧边栏与正式定版高定焦糖竖签（`caramel`）：`components/layout/PublicSidebar.tsx`、`PublicSidebarGlass.module.css`、`PublicLayout.tsx`

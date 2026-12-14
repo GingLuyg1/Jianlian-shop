@@ -1,8 +1,8 @@
 # Jianlian Shop 仓库协作规则
 
-## 旗舰首页与全站液态玻璃壳层基线（2026-12-14 · 特性分支未上线）
+## 旗舰首页、移动端重构与生产构建基线（2026-12-14 · 已上线）
 
-- 当前开发分支：`feat/admin-liquid-glass-redesign`（仅本地预览与特性分支同步，**未合并 `main`，未部署 Production，未修改数据库/环境变量**）。
+- 当前线上 Live Release：`477384ffd056b6ed1d21f4e3e1ced29ff6fa8864`（`/www/releases/jianlian-shop-477384ffd056b6ed1d21f4e3e1ced29ff6fa8864`，回滚锚点 `/www/releases/jianlian-shop-d9633dd765c9dbea186c87356c8725789efd5c67`）；详细交接见 `docs/HANDOFF_20261214_FLAGSHIP_HOME.md`。
 - **全站分体悬浮液态玻璃顶栏与公告系统**：
   - 下滚显示全局实时搜索（`LiquidGlobalSearchBar.tsx`），上滚显示跑马灯公告；动画走纯 GPU `transform`/`opacity` 与 Grid `1fr ⇄ 0fr` 零死区收缩，**严禁在 `LiquidGlassTopBar.module.css` 对非 `backdrop-filter` 属性使用 `filter: blur()`**。
   - 公告图标统一使用双喇叭（`Megaphone`），禁用 `Bell`；点击弹出放大 30%（`max-w-[1020px]`）的暖瓷液态玻璃双栏站内公告弹窗（`StorefrontAnnouncementModal.tsx`），保留 `2026-05-15` 运营起始留痕并直连 `/api/settings/public`。
@@ -10,13 +10,13 @@
   - 进入首页默认收起左侧导航栏，并由正式定版的高定焦糖竖签（`PublicSidebar.tsx` / `edgeHandleVariant = "caramel"`）提供边缘展开/收起；展开态无缝贴扣在侧栏外右缘并转为暖白瓷釉插销，切换至其他商城分类路由时侧栏平滑弹出；首页滚至最后一页最底端居中时自动弹出左侧栏、上滚带迟滞自动收回。
   - **性能红线**：`PublicSidebarGlass.module.css` 严禁出现 `backdrop-filter: blur`，以保证侧栏滑出 120fps（由 `tests/unit/storefront-ceramic-bg-and-home-c2.test.mjs` 强约束）。
 - **旗舰首页 5 幕结构与交互契约**：
-  - 固定顺序：`首页（01）` → `全部分类 6 幕 Sticky 剧场（02）` → `推广返佣、余额预存与 API 接口。（03）` → `关联生态项目（04，倒数第二页）` → `选好即买，全程安心交付。（05，最后一页）`。
+  - **首屏正式定版 E 版（3D 弧面立体轮盘）**：`FlagshipHomeExperience.tsx` 默认 `useState<HeroTemplateVariant>("E")`，主标「全球数字服务，一站直达。」+ 右侧对称 2×2 规格铭牌；已移除「实时库存同步」与底部临时首屏切换条，全站动效保持克制降噪。
+  - 固定顺序：`首页 E 版（01）` → `全部分类 6 幕双段 Sticky 剧场（02）` → `推广返佣、余额预存与 API 接口。（03）` → `关联生态项目（04，倒数第二页）` → `选好即买，全程安心交付。（05，最后一页）`。
   - `PublicLayout.tsx` 外层容器必须保持 `overflow-x-clip`（禁止改回 `overflow-x-hidden`），确保第 2 屏原生 `position: sticky` 吸顶居中生效。
-  - 第 2 屏前 4 类（国际 SIM 卡 / 数字账号 / AI 会员 / 礼品卡）使用 `SyncedProductConveyorStage`：纯 GPU `requestAnimationFrame` 从右向左匀速连续滚动、客户端随机起始商品、品牌 Logo 最先从右边界露头、整张卡片完整入场瞬间驱动下方商品详情「左滑离开 + 右滑进入」双阶段细腻同步切换；点击 6 大选项卡带程序化滚动锁（`chapterLockRef`）与 Sticky 吸顶区间钳位，确保 0 回弹、0 途经闪烁。
-  - 第 2 屏切至 `API 接码 / 全球接码` 时，左右两栏通过纯 GPU `translate3d` 优雅镜像互换（展台滑至左侧、文案滑至右侧），且两者的面板配色统一为晨雾香槟暖瓷风格（`.champagneInboxSurface`），禁用冷蓝或大面积暗黑内容框。
+  - 第 2 屏上段 4 类（国际 SIM 卡 / 数字账号 / AI 会员 / 礼品卡）使用左文右卡 + `SyncedProductConveyorStage` 纯 GPU 匀速连续滚动 + 客户端随机起点 + 完整露卡即时驱动下方详情双阶段同步切换；下段 `API 接码 / 全球接码` 为独立左 7 列 Sticky 卡片 × 右 5 列滚动文案，晨雾香槟暖瓷配色统一，其中 `SyncedGlobalSmsStage` 同步接入连续滚动与收件箱切换引擎。
   - 收官页右侧为放大版无框三行错向连续滚动品牌墙（`.closingReelViewport` 必须保留 `padding-block: 18px; margin-block: -12px;` 避免裁切卡片底部阴影）；全站首页 USDT 图标统一使用官方翠绿矢量 SVG `/assets/usdt-icon.svg`。
-  - **前端工程与文案红线**：仓库使用 `tailwindcss@3.3.3` 与 `@types/react@18.2.22`，严禁使用 Tailwind v4 专属类名（`h-4.5`、`py-22`、`shadow-2xs`、`shadow-xs` 及非 5 倍数透明度修饰）与 React 19 Ref 写法；`FlagshipHomeExperience.tsx` 严禁出现已删除营销词/章节眉标（见 `tests/unit/flagship-home-and-modal-polish.test.mjs`）；法币付款页防投诉弹窗（`FiatPaymentSafetyNoticeModal`）与仅开发环境只读公共数据镜像（`lib/dev/public-storefront-mirror.ts`，生产态强制关闭）不得破坏。
-- **上线前待办**：用户拍板选定最终首屏模板（当前预留 `C / E / F / G` 四版供本地预览挑选）后，清理 `PublicLayout.tsx` 中临时首屏对比切换按钮与未采用的候选模板，再经完整验证与明确授权走 `scripts/production-release.sh` 发布。
+  - **移动端专项基线**：`/products/all` 手机端严格一行一个产品 + 下方 2×2 布局（标签/价格/库存/销量）；`/temp-phone`（接入满幅真标 `TempPhoneAppLogo`）与 `/api-otp` 手机端采用无嵌套流式布局 + 吸底取号/结算坞与吸底抽屉。
+  - **前端工程与构建红线**：仓库使用 `tailwindcss@3.3.3` 与 `@types/react@18.2.22`，严禁使用 Tailwind v4 专属类名（`h-4.5`、`py-22`、`shadow-2xs`、`shadow-xs` 及非 5 倍数透明度修饰）与 React 19 Ref 写法；`next.config.js` 保持 `experimental.webpackMemoryOptimizations: true` 且 `scripts/production-release.sh` 保留 `NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=3072}"` 防止 3.5 GiB 生产机构建 OOM；法币付款页防投诉弹窗（`FiatPaymentSafetyNoticeModal`）与仅开发环境只读公共数据镜像（`lib/dev/public-storefront-mirror.ts`，生产态强制关闭）不得破坏。
 
 ## BEP20 Phase 1 权限加固基线（2026-07-29）
 

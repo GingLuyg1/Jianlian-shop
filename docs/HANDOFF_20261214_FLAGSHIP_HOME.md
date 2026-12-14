@@ -1,74 +1,89 @@
 项目执行原则：能由 Codex 自动完成的操作一律交给 Codex；仅在输入私密口令、必要授权或确实无法自动完成时要求用户操作，避免重复确认、反复测试和耗时等待。
 
-# 简联商城 · 2026-12-14 旗舰首页与全站液态玻璃改版交接文档
+# 简联商城 · 2026-12-14 旗舰 E 版首页与移动端重构上线交接文档
 
-> **交接时间**：2026-12-14 02:35（北京时间）
-> **工作分支**：`feat/admin-liquid-glass-redesign`（已推送至 `origin/feat/admin-liquid-glass-redesign`）
-> **生产状态**：**未合并 `main`、未部署 Production、未修改数据库 / Migration / 环境变量**。
-
----
-
-## 一、已完成并定版的核心能力
-
-### 1. 全站悬浮液态玻璃顶栏与站内公告系统
-- **文件**：`components/layout/PublicTopInfoBar.tsx`、`components/layout/LiquidGlassTopBar.module.css`、`components/layout/LiquidGlobalSearchBar.tsx`、`components/layout/StorefrontAnnouncementModal.tsx`。
-- **定版特性**：
-  - 下滚切换全局实时搜索，上滚切换跑马灯公告；纯 GPU `transform` / `opacity` 与 Grid `1fr ⇄ 0fr` 收缩（零 `filter: blur` 掉帧）。
-  - 统一双喇叭图标（`Megaphone`）；站内公告弹窗放大 30%（`max-w-[1020px]`）双栏暖瓷液态玻璃设计，内置 `2026-05-15` 运营起始时间留痕，直连 `/api/settings/public`。
-- **背景雕塑**：`components/layout/StorefrontCeramicReliefBg.tsx` 5 件确定性陶瓷雕塑随首页章节与路由平滑换位（零 `Math.random()`）。
-
-### 2. 首页默认隐藏侧栏与正式定版「高定焦糖竖签」
-- **文件**：`components/layout/PublicSidebar.tsx`、`components/layout/PublicSidebarGlass.module.css`、`components/layout/PublicLayout.tsx`。
-- **定版特性**：
-  - **正式确认并精修「焦糖签」（`caramel`）** 为唯一默认侧栏呼出件，已清理底部临时 `1..6` 侧栏件对比切换按钮。
-  - 收起态：贴附左缘高定焦糖釉面渐变 + 顶珠微光 + 双折向右箭头 + 竖排「分类」+ 悬停微探身流光（无 `backdrop-filter: blur`，保证 120fps）。
-  - 展开态：无缝贴扣侧栏外右缘（`x = 251px` 贴合侧栏右缘 `252px`），切换为暖白瓷釉 + 焦糖描边收起插销。
-  - 触底联动：滚动至最后一页底部居中自动弹出左侧栏，往上滚带迟滞区间自动收回，并与手动开关和 `Esc` 兼容。
-
-### 3. 旗舰首页 5 幕体验（v21）
-- **文件**：`components/home/FlagshipHomeExperience.tsx`、`components/home/FlagshipHomeExperience.module.css`、`components/home/FlagshipHeroVariants.tsx`、`lib/home-showcase-projects.ts`。
-- **5 幕固定顺序**：
-  1. **第 1 屏（首屏）**：提供 4 套候选范式供最终拍板：
-     - **C 巨幕直搜（默认）**：居中雕塑大标 + 液态玻璃直搜 + 6 大核心业务展廊 + 精修三段均衡服务与实时履约底带；
-     - **E 高定橱窗**：左无框大数字实时库存柱 × 右两阶建筑感主展台与热销/接码微窗；
-     - **F 实盘流廊**：极净雕塑巨幕 + 搜索/双按钮 + 两排无框错向流动实盘商品长廊；
-     - **G 场景选品**：按买家真实场景（外区 App / 前沿 AI / 海外保号 / 游戏影音）一键配齐 + 6 大专区目录 + 接码与结账背书。
-  2. **第 2 屏（全部分类 6 幕无序号 Sticky 剧场）**：
-     - 前 4 类（`国际 SIM 卡` / `数字 / 社媒账号` / `AI 会员充值` / `礼品卡 / 充值卡`）：`SyncedProductConveyorStage` 纯 GPU `requestAnimationFrame`（`58px/s`）从右向左匀速连续滚动、每次进站/刷新客户端随机起点、品牌 Logo 最先露头、整张卡片完整入场瞬间触发下方商品详情「左滑退出 + 右滑进入」双阶段细腻同步动画（悬停暂停、点卡直看）。
-     - 6 大分类选项卡点击切换接入程序化滚动锁（`chapterLockRef`）与 Sticky 吸顶区间钳位，实测跨 4 格直点 **0 回弹、0 途经闪烁、`maxTopDriftPx = 0px`**。
-     - 切至 `API 接码` / `全球接码` 时，左右两栏纯 GPU 平滑镜像互换（展台滑至左侧 7 列、文案滑至右侧 5 列），且两类面板配色完全统一为**晨雾香槟暖瓷风格**。
-  3. **第 3 屏**：`推广返佣、余额预存与 API 接口。`（三联展台 + 4 项快捷入口）。
-  4. **第 4 屏（倒数第二页）**：`关联生态项目`（`API Token 中转站` + `全球高速跨境网络` 双联预留引流广告位模板）。
-  5. **第 5 屏（最后一页）**：`选好即买，全程安心交付。` + 放大版无框三行错向滚动品牌墙（已加大视口上下留白 `padding-block: 18px; margin-block: -12px;`，彻底消除底部阴影裁切硬边）+ 官方翠绿 Tether USDT 图标（`/assets/usdt-icon.svg`）。
-
-### 4. 其他一并同步的商城与支付体验优化
-- 结账弹窗 Cloudflare Turnstile 隔离与 Apple ID 无密保/带密保副标题动态对齐。
-- 商品列表桌面端将库存绿胶囊与销量收至价格下方，扩大商品标题展示宽度。
-- 法币支付页与独立演示付款页（`/payment/demo?channel=wechat|alipay`，仅非生产环境可访问）内置防投诉提示弹窗 `FiatPaymentSafetyNoticeModal`。
-- 仅开发环境只读公共商品镜像 `lib/dev/public-storefront-mirror.ts`（生产态强制关闭）。
-- 同步更新仓库协作规范 `AGENTS.md` 与全局架构地图 `ARCHITECTURE.md`。
+> **交接时间**：2026-12-14 11:16（北京时间）
+> **远端仓库**：`git@github.com:GingLuyg1/Jianlian-shop.git`
+> **同步分支**：`main` 与 `feat/admin-liquid-glass-redesign` 已同步至 GitHub 最新提交
+> **线上当前运行版本（Live Release）**：`477384ffd056b6ed1d21f4e3e1ced29ff6fa8864`
+> **线上运行目录**：`/www/releases/jianlian-shop-477384ffd056b6ed1d21f4e3e1ced29ff6fa8864`
+> **回滚锚点（上一版 Live）**：`/www/releases/jianlian-shop-d9633dd765c9dbea186c87356c8725789efd5c67`
 
 ---
 
-## 二、本地拉取与续做指南
+## 一、已完成并正式上线至 `https://www.jianlian.shop/` 的全部变更
 
-```bash
+### 1. 旗舰首页 E 版正式定版与动效降噪
+- **核心文件**：`components/home/FlagshipHomeExperience.tsx`、`components/home/FlagshipHomeExperience.module.css`、`components/home/FlagshipHeroVariants.tsx`、`components/layout/PublicLayout.tsx`、`lib/home-showcase-projects.ts`。
+- **正式上线特性**：
+  - **首屏正式定版 E 版（3D 弧面立体轮盘）**：默认 `useState<HeroTemplateVariant>("E")`，主标定版为「**全球数字服务，一站直达。**」；SIM 卡 / AI 会员 / 礼品卡卡片右侧统一升级为**严格 2×2 等宽规格铭牌**；已彻底删除「实时库存同步」文案与底部临时 `首屏 C/E/F/G` 预览切换条。
+  - **全首页克制降噪**：移除主标永动流光闪烁、滚屏 `blur(4px)` 发糊闪影、多处脉冲红/绿点动画与第 2 屏卡片底部反向二次跑马灯；放缓丝绸光带与收官三行品牌墙滚动速度，视差位移减半。
+  - **第 2 屏拆分为上下两段独立 Sticky 剧场**：
+    - 上段 4 大商品类（国际 SIM 卡 / 数字账号 / AI 会员 / 礼品卡）：左文右卡 + `SyncedProductConveyorStage` 纯 GPU 匀速连续滚动 + 随机起点 + 完整露卡即时触发下方详情「左滑离开 / 右滑进入」双阶段同步动画；
+    - 下段通信镜像段（`API 接码` / `全球接码`）：独立**左 7 列 Sticky 卡片 × 右 5 列滚动文案**，晨雾香槟暖瓷配色统一；其中 `SyncedGlobalSmsStage` 接入同款像素级连续滚动与下方实时收件箱同步切换引擎。
+  - **高定焦糖竖签（`caramel`）与液态玻璃顶栏**：首页默认收起左侧栏、边缘焦糖签展开/收回、滚至最后一页底端居中自动弹出左侧栏；全站悬浮液态玻璃顶栏实现下滚搜索 / 上滚公告平滑切换，统一双喇叭图标与放大 30% 双栏暖瓷公告弹窗（保留 `2026-05-15` 起始留痕）；背景保留 5 件陶瓷浮雕雕塑平滑换位。
+
+### 2. 移动端全面重构（真机 390×844 与 430px 预览双端验收通过）
+- **全部商品页（`components/products/AllProductsContent.tsx`）**：手机端强制**一行一个产品卡片**，下方采用严格 **2×2 网格**（左上分类标签、右上价格、左下库存状态、右下销量位于价格正下方）；修复移动端外层定高导致的列表溢出遮挡分页条问题，热搜与分页单行化。
+- **全球接码页（`components/temp-phone/TempPhoneWorkspaceClient.tsx`）**：消灭三层嵌套滚动盒，改为「第 1 步 · 已选应用 + 14 个热门应用横滑 + 全部应用吸底抽屉」→「第 2 步 · 单列国家与运营商通道筛选排序」→「吸底取号坞 + 吸底确认下单抽屉」；并同步接入 `origin/main` 的满幅品牌真标 **`TempPhoneAppLogo`**（`components/temp-phone/TempPhoneAppLogo.tsx`）。
+- **API 邮箱接码页（`components/api-otp/ApiOtpWorkspaceClient.tsx`）**：紧凑暖瓷顶卡 + 5 大分类横滑筛选 + 单列自然项目流（含实时库存）+ 固定吸底结算坞 + 吸底选量抽屉 + 卡片式取码工作台（桌面端原貌保持不动）。
+
+### 3. `origin/main` 领先提交完整融合与生产机构建内存优化
+- 完整融合了此前 `origin/main` 领先的 7 个提交（包含 `35e1fd25` NULL 守卫 SQL 迁移文件、`d9633dd7` 礼品卡/推广/API 页精修、`4ffe1208` 满幅品牌图标 `TempPhoneAppLogo`、`3492d500` API 接码暖瓷交付预览、`4400289c` 层级修复、`4bdf39b2` SWR 缓存与排序滑块、`824aa9be` 小火箭详情，且 `CheckoutInlineProductDetails.tsx` 冲突已无损融合）。
+- **构建防 OOM 优化（`477384ff`）**：
+  - `next.config.js` 开启 `experimental.webpackMemoryOptimizations: true`（大幅降低构建内存峰值并加速编译）；
+  - `scripts/production-release.sh` 在 `prepare` 与 `retry_build` 运行 `npm run build` 时默认注入 `NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=3072}"`，解决生产机 3.5 GiB RAM 默认 V8 堆上限（1748 MB）在类型检查阶段触发 OOM 的问题。
+
+---
+
+## 二、生产上线与双端验收实况（2026-12-14 11:03–11:06）
+
+- **发布执行路径**：严格遵循 `scripts/production-release.sh`（`preflight → prepare + 3002 smoke → switch`），**未修改 `.env.local`、未修改 Nginx、未触碰 `jianlian-telegram-poller`（运行 7D，0 重启）、未执行任何 SQL/Migration**。
+- **验证结果**：
+  - 本地 `tsc --noEmit`：0 错误；
+  - 单元与契约回归：核心单测 38/38 + 全站契约 90/90 = **128/128 PASS**，`production-release-contract` 15/15 PASS，`git diff --check` 0 异常；
+  - 本地 & 生产机 `next build`：112/112 页面全部生成；
+  - 生产 3002 冒烟：`SMOKE__api_health=200`、`SMOKE__=200`、`SMOKE__login=200`、`SMOKE_ASSESSMENT=PASS`；
+  - 生产切流：`PM2_STATUS=online`（PID `1932769`）、`PUBLIC_BARE_REDIRECT__=PASS`、`PUBLIC_CANONICAL__=200`、`PM2_SAVE=PASS`、`PRODUCTION_SWITCH=PASS`；
+  - 上线后只读 HTTP 复核：`127.0.0.1:3001/api/health`、`https://www.jianlian.shop/`、`/products/all`、`/api-otp`、`/temp-phone`、`/login` 全部返回 `200`；
+  - 公网实景浏览器核图（桌面 `1440×900` + 手机 `390×844`）：**0 Console Error / 0 4xx-5xx / 0 破图 / 0 横向溢出**，E 版首屏、通信镜像段、手机端 2×2 全部商品、手机端全球接码与 API 接码均已亲眼核图通过。
+
+---
+
+## 三、公司电脑无缝接力操作指南
+
+### 1. 拉取最新代码与交接上下文
+```powershell
 git fetch origin
-git checkout -B feat/admin-liquid-glass-redesign origin/feat/admin-liquid-glass-redesign
+git checkout main
+git pull --ff-only origin main
+git status --short --branch
+git log --oneline -8
 ```
+> 若继续在特性分支开发（或切新特性分支）：
+> ```powershell
+> git checkout -B feat/admin-liquid-glass-redesign origin/feat/admin-liquid-glass-redesign
+> ```
+> 本次文档同步提交未改动任何应用业务代码；线上 Production 当前已运行完整最新业务代码 `477384ffd056b6ed1d21f4e3e1ced29ff6fa8864`，无需为本文档提交重复发布。
 
-### 下一步待确认与上线前收尾
-1. **用户最终拍板首屏模板（`C / E / F / G` 四选一）**。
-2. 定版后清理：移除 `PublicLayout.tsx` 中仅开发环境的临时首屏切换按钮与 `FlagshipHeroVariants.tsx` 中未选中的候选首屏代码。
-3. 移动端（375 / 390 / 430）与笔记本（1366）实景终验，确认 `typecheck`、完整单元测试、`next build` 全绿。
-4. 取得明确授权后合并并通过 `scripts/production-release.sh` 受控发布，**禁止未授权直接推送 `main` 或发布生产**。
+### 2. 后续待办与运维提醒（均未在本轮自动执行）
+1. **待人工核对执行的 SQL Migration**：
+   - `supabase/migrations/20261214093000_fix_create_order_null_supplier_delivery_guard.sql`（随合并 `origin/main` 带入，用于防止空 SKU metadata 时 `v_supplier_delivery` 为 NULL 跳过本地 `digital_inventory` 预占）。本次上线未自动执行 SQL，如需在生产库生效请在 Supabase SQL Editor 手工核对并执行。
+2. **生产机 `/www` 磁盘空间按需清理**：
+   - 生产机 `/www` 当前剩余可用约 **`5.6 GiB`（使用率 89%）**，满足下一次发布 3 GiB 门槛；但目录中保留了多个历史 release 及上次 OOM 中止的半成品 `/www/releases/jianlian-shop-1c652f28c04e1f02e2791f5a39ca5236ce1bb6aa`。下次发布前或空间接近 3 GiB 时，请严格使用：
+     ```bash
+     cd /www/jianlian-shop
+     bash scripts/production-release.sh cleanup <NEXT_SHA> /www/releases/jianlian-shop-477384ffd056b6ed1d21f4e3e1ced29ff6fa8864
+     # 人工复核输出列表后，再加 --confirm 执行
+     ```
+     严禁 `rm -rf /www/releases/*`。
+3. **首页关联生态项目广告位填充（后续业务需求）**：
+   - 第 4 屏「关联生态项目」（`API Token 中转站` 与 `高速跨境网络`）已在 `lib/home-showcase-projects.ts` 预留好结构与样式模板，待真实项目文案、配图与外链就绪后直接替换即可。
+4. **首屏历史候选代码按需瘦身（低优先级）**：
+   - `components/home/FlagshipHeroVariants.tsx` 中保留的 `C / F / G` 历史候选组件当前线上不渲染，后续可作为独立清理任务移除并同步更新单测。
 
----
-
-## 三、本次同步前已执行的验证记录
-
-- `tsc --noEmit`：通过（退出码 `0`）
-- 目标单元与契约测试（`flagship-home-and-modal-polish`、`storefront-ceramic-bg-and-home-c2`、`public-layout-mobile-shell`、`public-catalog-loading`、`public-product-count-preload`、`seo-indexing-and-ssr-product` 共 29 项）：**29/29 PASS**
-- 全仓库单元与契约回归（`tests/*.test.mjs` + `tests/unit/*.test.mjs` 共 1,470 项）：**1,468 PASS / 2 既有无关失败**（`admin-list-pagination.test.mjs` 与 `admin-refund-response-race.test.mjs` 均指向本次未改动的 `app/admin/refunds/page.tsx` 原有基线）
-- `next build`：因本地 `next dev -p 3005` 预览服务持续运行中以避免占用 `.next/` 目录，留待首屏定版清理后停服执行最终生产构建校验
-- 本地浏览器（`http://localhost:3005/`，`1440×900`）实景核验与像素核图：**0 Console Error / 0 HTTP ≥ 400 / 161 张图片 0 破图**，左右镜像互换坐标、随机起点、展开态焦糖签贴合、按钮单行不折行与底部无裁切阴影均已核实。
+### 3. 线上紧急回滚命令（不重新构建）
+```bash
+cd /www/jianlian-shop
+bash scripts/production-release.sh rollback /www/releases/jianlian-shop-d9633dd765c9dbea186c87356c8725789efd5c67
+```
