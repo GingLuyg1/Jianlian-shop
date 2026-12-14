@@ -2551,7 +2551,7 @@ export default function FlagshipHomeExperience({
         ref={(el) => {
           sectionRefs.current[0] = el;
         }}
-        className="relative flex min-h-[100dvh] w-full flex-col justify-between bg-transparent px-6 pb-5 pt-[92px] xl:px-14"
+        className="relative flex min-h-[100dvh] w-full flex-col justify-between bg-transparent px-6 pb-5 pt-[92px] lg:px-10 xl:px-14"
       >
         <div
           data-testid="flagship-ticker"

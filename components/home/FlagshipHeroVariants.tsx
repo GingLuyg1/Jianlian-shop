@@ -1,6 +1,6 @@
 "use client";
 
-import { type MouseEvent as ReactMouseEvent, type RefObject, useEffect, useState } from "react";
+import { type MouseEvent as ReactMouseEvent, type RefObject, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -154,6 +154,37 @@ export default function FlagshipHeroVariants({
   const [coverIndex, setCoverIndex] = useState(0);
   const [coverPaused, setCoverPaused] = useState(false);
   const [coverUserInteracted, setCoverUserInteracted] = useState(false);
+  const coverflowStageRef = useRef<HTMLDivElement | null>(null);
+  const [coverflowStageWidth, setCoverflowStageWidth] = useState(0);
+
+  // 实时监听 3D 轮盘展台可用宽度（包括笔记本视口变化与左侧栏展开/收起 252px 挤压动画），自动缩放卡片与扇面间距
+  useEffect(() => {
+    if (variant !== "E" || typeof window === "undefined") return;
+    const node = coverflowStageRef.current;
+    if (!node) return;
+
+    const updateWidth = () => {
+      const next = Math.round(node.getBoundingClientRect().width);
+      if (next > 0) {
+        setCoverflowStageWidth((prev) => (Math.abs(prev - next) >= 2 ? next : prev));
+      }
+    };
+
+    updateWidth();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", updateWidth);
+      return () => window.removeEventListener("resize", updateWidth);
+    }
+
+    const observer = new ResizeObserver((entries) => {
+      const width = Math.round(entries[0]?.contentRect?.width ?? node.getBoundingClientRect().width);
+      if (width > 0) {
+        setCoverflowStageWidth((prev) => (Math.abs(prev - width) >= 2 ? width : prev));
+      }
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [variant]);
 
   // E 版仅在用户未手动操作且未悬停时，以舒缓的 8 秒节奏慢巡，彻底避免打断阅读
   useEffect(() => {
@@ -404,6 +435,17 @@ export default function FlagshipHeroVariants({
     setCoverIndex((prev) => (prev + delta + total) % total);
   };
 
+  // 按实际可用展台宽度自适应缩放卡片与扇面跨度，避免笔记本展开左侧栏时撞栏或右侧裁切
+  const effectiveStageWidth = coverflowStageWidth > 0 ? coverflowStageWidth : 1240;
+  const cardScale = Math.max(0.72, Math.min(1, effectiveStageWidth / 1240));
+  const stageHalfUsable = Math.max(260, effectiveStageWidth / 2 - 14);
+  const showOuterCoverflowPair = effectiveStageWidth >= 860;
+  const sideHalf1 = 218 * 0.86 * cardScale;
+  const sideHalf2 = 218 * 0.72 * cardScale;
+  const tx1 = Math.max(150, Math.min(285 * cardScale, stageHalfUsable - sideHalf1));
+  const tx2 = Math.max(tx1 + 72, Math.min(485 * cardScale, stageHalfUsable - sideHalf2));
+  const coverflowStageHeight = Math.round(328 * Math.max(0.78, cardScale));
+
   return (
     <div
       ref={heroDriftRef}
@@ -459,20 +501,28 @@ export default function FlagshipHeroVariants({
           </div>
         </div>
 
-        {/* 中央 3D 弧面立体藏品展台 */}
-        <div className={cn("relative mx-auto h-[328px] w-full max-w-[1200px] overflow-visible", styles.coverflowStage)}>
+        {/* 中央 3D 弧面立体藏品展台（随容器与侧栏展开态自动缩放，杜绝遮挡与裁切） */}
+        <div
+          ref={coverflowStageRef}
+          data-coverflow-scale={cardScale.toFixed(3)}
+          style={{ height: `${coverflowStageHeight}px` }}
+          className={cn(
+            "relative mx-auto w-full max-w-[1320px] overflow-visible transition-[height] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
+            styles.coverflowStage
+          )}
+        >
           {COVERFLOW_SPECIMENS.map((item, idx) => {
             let diff = idx - coverIndex;
             if (diff > total / 2) diff -= total;
             if (diff < -total / 2) diff += total;
             const abs = Math.abs(diff);
-            const visible = abs <= 2;
+            const visible = showOuterCoverflowPair ? abs <= 2 : abs <= 1;
 
-            const tx = diff === 0 ? 0 : diff > 0 ? (abs === 1 ? 295 : 515) : abs === 1 ? -295 : -515;
-            const tz = abs === 0 ? 64 : abs === 1 ? -70 : -165;
+            const tx = Math.round(diff === 0 ? 0 : diff > 0 ? (abs === 1 ? tx1 : tx2) : abs === 1 ? -tx1 : -tx2);
+            const tz = Math.round((abs === 0 ? 64 : abs === 1 ? -70 : -165) * cardScale);
             const ry = diff === 0 ? 0 : diff > 0 ? (abs === 1 ? -22 : -34) : abs === 1 ? 22 : 34;
-            const scale = abs === 0 ? 1 : abs === 1 ? 0.86 : 0.72;
-            const opacity = abs === 0 ? 1 : abs === 1 ? 0.86 : abs === 2 ? 0.5 : 0;
+            const scale = Number(((abs === 0 ? 1 : abs === 1 ? 0.86 : 0.72) * cardScale).toFixed(4));
+            const opacity = abs === 0 ? 1 : abs === 1 ? 0.86 : abs === 2 && showOuterCoverflowPair ? 0.5 : 0;
             const zIndex = 30 - abs * 10;
 
             return (

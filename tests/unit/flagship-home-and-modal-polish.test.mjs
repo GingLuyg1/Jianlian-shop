@@ -333,6 +333,8 @@ test("Flagship v12+ wires site-wide high-fps scroll-morphing topbar, unified meg
   assert.doesNotMatch(heroVariants, /data-testid="hero-f-atelier-split"/);
   assert.doesNotMatch(heroVariants, /data-testid="hero-g-accordion"/);
   assert.match(heroVariants, /coverflow-specs-/);
+  assert.match(heroVariants, /ResizeObserver/);
+  assert.match(heroVariants, /data-coverflow-scale/);
   assert.match(flagshipCss, /\.coverflowStage/);
   assert.doesNotMatch(flagshipCss, /\.accordionPane/);
   const apiOtpMobile = read("components/api-otp/ApiOtpWorkspaceClient.tsx");
