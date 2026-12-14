@@ -246,10 +246,10 @@ export function DemoFiatPaymentPage({
           /* 1:1 对齐既有 OrderPaymentPage isPaidSuccessView 双拼液态玻璃发货交付页 */
           <div
             data-testid="standalone-demo-delivered-view"
-            className="overflow-hidden rounded-[28px] border border-white/85 bg-white/65 shadow-[0_24px_60px_-24px_rgba(133,82,43,0.22)] ring-1 ring-inset ring-white/75 backdrop-blur-2xl lg:grid lg:grid-cols-[minmax(0,1.28fr)_minmax(320px,0.92fr)]"
+            className="overflow-hidden rounded-[28px] border border-white/85 bg-white/65 shadow-[0_24px_60px_-24px_rgba(133,82,43,0.22)] ring-1 ring-inset ring-white/75 backdrop-blur-2xl lg:grid lg:h-[calc(100dvh-146px)] lg:max-h-[calc(100dvh-146px)] lg:grid-cols-[minmax(0,1.28fr)_minmax(320px,0.92fr)]"
           >
             {/* 左栏：交付状态 + 自动发卡内容 + 订单摘要 */}
-            <div className="flex flex-col justify-between gap-5 bg-white/70 px-5 py-6 sm:px-7 lg:px-8 lg:py-7">
+            <div className="sidebar-scroll flex flex-col justify-between gap-5 bg-white/70 px-5 py-6 sm:px-7 lg:h-full lg:overflow-y-auto lg:px-8 lg:py-7">
               <div className="space-y-5">
                 <div className="space-y-2">
                   <div className="flex items-start justify-between gap-3">
@@ -333,8 +333,8 @@ export function DemoFiatPaymentPage({
               </div>
             </div>
 
-            {/* 右栏：1:1 复刻暖米金液态玻璃 QUICK START GUIDE 专属上手指南 */}
-            <div className="flex flex-col justify-between gap-5 bg-gradient-to-br from-[#fff9f2]/88 via-[#fceddc]/78 to-[#f6e3cc]/72 px-5 py-6 sm:px-7 lg:border-l lg:border-white/80 lg:px-6 lg:py-7">
+            {/* 右栏：1:1 复刻暖米金液态玻璃 QUICK START GUIDE 专属上手指南（始终垂直居中） */}
+            <div className="flex flex-col justify-center gap-5 bg-gradient-to-br from-[#fff9f2]/88 via-[#fceddc]/78 to-[#f6e3cc]/72 px-5 py-6 sm:px-7 lg:h-full lg:overflow-y-auto lg:border-l lg:border-white/80 lg:px-6 lg:py-7">
               <div className="space-y-4">
                 <div>
                   <div className="text-[11px] font-extrabold tracking-wider text-[#9a3412]">
@@ -382,10 +382,6 @@ export function DemoFiatPaymentPage({
                     <div className="text-[11px] leading-4 text-slate-500">首登异常随时联系专员</div>
                   </button>
                 </div>
-              </div>
-
-              <div className="rounded-xl border border-amber-200/75 bg-amber-50/75 p-3 text-[11.5px] leading-5 text-amber-900">
-                正式支付路由 `/payment?order=...` 与发货页 `/order-success` 已完整集成此交付闭环，收到回调后自动呈现，无需手动刷新。
               </div>
             </div>
           </div>

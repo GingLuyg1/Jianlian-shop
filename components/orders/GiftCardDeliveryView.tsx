@@ -149,8 +149,8 @@ export function GiftCardDeliveryView({
       {/* 左侧主交付区：简联暖橙奶油玻璃风格 + 逐张礼品卡 */}
       <div className={cn(glass.surface, "overflow-hidden backdrop-blur-md")}>
         {/* 顶部订单已完成横幅 */}
-        <div className={cn(glass.hero, "relative flex flex-col items-center px-6 py-8 text-center")}>
-          <div className="relative mb-3.5 flex h-16 w-16 items-center justify-center">
+        <div className={cn(glass.hero, "relative flex flex-col items-center text-center", compact ? "px-5 py-5" : "px-6 py-8")}>
+          <div className={cn("relative flex items-center justify-center", compact ? "mb-2.5 h-12 w-12" : "mb-3.5 h-16 w-16")}>
             <span
               aria-hidden="true"
               className="absolute -top-1.5 left-1 h-1.5 w-1.5 rounded-full bg-[#df7334]/75"
@@ -163,13 +163,18 @@ export function GiftCardDeliveryView({
               aria-hidden="true"
               className="absolute -left-2.5 bottom-3 h-1.5 w-1.5 rounded-full bg-amber-400/75"
             />
-            <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-[0_14px_28px_-10px_rgba(16,185,129,0.58)]">
-              <Check className="h-7 w-7 stroke-[2.8]" />
+            <span
+              className={cn(
+                "flex items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-[0_14px_28px_-10px_rgba(16,185,129,0.58)]",
+                compact ? "h-11 w-11" : "h-14 w-14"
+              )}
+            >
+              <Check className={cn("stroke-[2.8]", compact ? "h-5 w-5" : "h-7 w-7")} />
             </span>
           </div>
 
-          <h1 className="text-2xl font-extrabold tracking-tight text-slate-950">订单已完成</h1>
-          <p className="mt-1.5 text-sm text-slate-600">
+          <h1 className={cn("font-extrabold tracking-tight text-slate-950", compact ? "text-lg" : "text-2xl")}>订单已完成</h1>
+          <p className={cn("mt-1 text-slate-600", compact ? "text-xs leading-5" : "mt-1.5 text-sm")}>
             感谢您的购买 · 共 <span className="font-bold text-[#c2410c]">{cards.length}</span> 张礼品卡已安全送达，点击卡片即可揭晓兑换码
             {usedCount > 0 ? (
               <span className="ml-1.5 text-xs text-slate-500">（已标记使用 {usedCount}/{cards.length}）</span>

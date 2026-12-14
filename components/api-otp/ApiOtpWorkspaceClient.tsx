@@ -1241,13 +1241,13 @@ export default function ApiOtpWorkspaceClient() {
                           isOutOfStock
                             ? "border-slate-200 bg-slate-100/80 text-slate-300"
                             : inCartQty > 0
-                              ? "border-[#D96325]/70 bg-orange-50 text-[#C24D18]"
+                              ? "border-[#241B15] bg-[#241B15] text-[#FFF9F2] shadow-[0_8px_18px_-8px_rgba(36,27,21,0.55)] hover:bg-[#3A2B21]"
                               : "border-[#ebd8c7] bg-[#FCF9F4] text-[#9A4B24]"
                         )}
                       >
                         <ShoppingCart className="h-4 w-4" />
                         {inCartQty > 0 ? (
-                          <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9.5px] font-extrabold leading-none text-white">
+                          <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9.5px] font-extrabold leading-none text-white ring-2 ring-white">
                             {inCartQty > 99 ? "99+" : inCartQty}
                           </span>
                         ) : null}
@@ -2297,13 +2297,13 @@ export default function ApiOtpWorkspaceClient() {
                             isOutOfStock
                               ? "cursor-not-allowed border-slate-200/80 bg-slate-100/70 text-slate-300"
                               : inCartQty > 0
-                                ? "border-primary/70 bg-orange-50/85 text-primary shadow-2xs hover:bg-orange-100/90"
+                                ? "border-[#241B15] bg-[#241B15] text-[#FFF9F2] shadow-[0_8px_18px_-8px_rgba(36,27,21,0.55)] hover:bg-[#3A2B21]"
                                 : "border-[#ebd8c7]/90 bg-white/85 text-[#c85e22] shadow-[inset_0_1px_0_#fff] hover:border-primary hover:bg-white"
                           )}
                         >
                           <ShoppingCart className="h-4 w-4" />
                           {inCartQty > 0 ? (
-                            <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9.5px] font-extrabold leading-none text-white shadow-xs">
+                            <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9.5px] font-extrabold leading-none text-white shadow-xs ring-2 ring-white">
                               {inCartQty > 99 ? "99+" : inCartQty}
                             </span>
                           ) : null}

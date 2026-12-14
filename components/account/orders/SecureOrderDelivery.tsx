@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { BookOpen, Clipboard, Eye, EyeOff, Headphones, Loader2, RefreshCw } from "lucide-react";
+import { BookOpen, Check, Clipboard, Eye, EyeOff, Headphones, KeyRound, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { GiftCardDeliveryView, type GiftCardOrderSummary } from "@/components/orders/GiftCardDeliveryView";
 import { isMuseBoostOrderProductName, MuseBoostStatusCard } from "@/components/orders/MuseBoostStatusCard";
 import { isGiftCardOrderProduct, parseGiftCardDeliveries } from "@/lib/orders/gift-card-delivery";
+import { getAdminDemoDeliveriesByNo, isAdminDemoOrderNo } from "@/lib/orders/admin-demo-orders";
 import { pollForPaymentDelivery } from "@/lib/orders/delivery-polling.mjs";
 import { normalizeOrderStatus, normalizePaymentStatus } from "@/lib/orders/order-status";
 import { openPublicSupport } from "@/lib/support/open-public-support";
@@ -112,6 +113,7 @@ export function SecureOrderDelivery({
   const [manualSupportMessage, setManualSupportMessage] = useState("");
   const [pollOutcome, setPollOutcome] = useState<"idle" | "polling" | "timeout" | "error" | "delivered">("idle");
   const [visibleIds, setVisibleIds] = useState<Record<string, boolean>>({});
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const activeRequestRef = useRef<{ orderNo: string; controller: AbortController } | null>(null);
   const deliveredNotifiedRef = useRef(false);
   const onDeliveredRef = useRef(onDelivered);
@@ -143,6 +145,14 @@ export function SecureOrderDelivery({
 
   const loadDelivery = useCallback(async () => {
     if (!orderNo || !canLoadPaidDelivery) return "pending" as const;
+    if (isAdminDemoOrderNo(orderNo)) {
+      const demoRows = getAdminDemoDeliveriesByNo(orderNo);
+      setDeliveryResult({ orderNo, rows: demoRows });
+      setError(false);
+      setRequested(true);
+      setLoading(false);
+      return demoRows.length > 0 ? ("delivered" as const) : ("pending" as const);
+    }
     const active = activeRequestRef.current;
     if (active?.orderNo === orderNo && !active.controller.signal.aborted) return "pending" as const;
     active?.controller.abort();
@@ -224,11 +234,17 @@ export function SecureOrderDelivery({
     };
   }, [canLoadPaidDelivery, cancelled, delivered, expired, failed, loadDelivery, pollUntilDelivered, refunded]);
 
-  async function copyContent(content: string | null) {
+  async function copyContent(content: string | null, markerId?: string) {
     if (!content) return;
     try {
       await navigator.clipboard.writeText(content);
       toast.success("交付内容已复制");
+      if (markerId) {
+        setCopiedId(markerId);
+        window.setTimeout(() => {
+          setCopiedId((curr) => (curr === markerId ? null : curr));
+        }, 1800);
+      }
     } catch {
       toast.error("复制失败，请手动复制");
     }
@@ -250,15 +266,57 @@ export function SecureOrderDelivery({
   }
 
   return (
-    <section data-testid="card-secret-panel" className={cn("rounded-xl border border-orange-100 bg-white p-4 text-sm", className)}>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="font-semibold text-slate-950">卡密信息</div>
-        {canLoadPaidDelivery ? (
-          <Button type="button" size="sm" variant="outline" onClick={() => void loadDelivery()} disabled={loading}>
-            {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
-            {error ? "重新加载交付信息" : "刷新交付信息"}
-          </Button>
-        ) : null}
+    <section
+      data-testid="card-secret-panel"
+      className={cn(
+        "rounded-[22px] border border-[#241B15]/10 bg-gradient-to-b from-white/95 to-[#FCF8F3]/90 p-4 text-sm shadow-[0_12px_32px_-20px_rgba(36,27,21,0.2),inset_0_1px_0_rgba(255,255,255,0.95)]",
+        className
+      )}
+    >
+      <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#F08236] to-[#C85016] text-white shadow-[0_6px_14px_-6px_rgba(200,80,22,0.55)]">
+            <KeyRound className="h-4 w-4" />
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="text-[14.5px] font-bold tracking-tight text-[#1F1711]">卡密 / 交付信息</div>
+            {delivered ? (
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                {deliveredRows.length > 1 ? `已交付 ${deliveredRows.length} 条` : "已安全交付"}
+              </span>
+            ) : null}
+          </div>
+        </div>
+        <div className="flex items-center gap-1.5">
+          {delivered && deliveredRows.length > 1 ? (
+            <button
+              type="button"
+              onClick={() => {
+                const all = deliveredRows
+                  .map((r) => r.content?.trim())
+                  .filter(Boolean)
+                  .join("\n");
+                void copyContent(all || null, "__all__");
+              }}
+              className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#241B15] px-3 text-xs font-semibold text-[#FFF9F2] shadow-xs transition hover:bg-[#3A2B21] active:scale-[0.98]"
+            >
+              {copiedId === "__all__" ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Clipboard className="h-3.5 w-3.5" />}
+              {copiedId === "__all__" ? "已复制全部" : "复制全部"}
+            </button>
+          ) : null}
+          {canLoadPaidDelivery && !isAdminDemoOrderNo(orderNo) ? (
+            <button
+              type="button"
+              onClick={() => void loadDelivery()}
+              disabled={loading}
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#241B15]/12 bg-white/90 px-3 text-xs font-semibold text-[#3C2F25] transition hover:border-[#EA7D35]/40 hover:text-[#C45C1D] disabled:opacity-50"
+            >
+              {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+              {error ? "重新加载" : "刷新"}
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {refunded ? (
@@ -318,62 +376,96 @@ export function SecureOrderDelivery({
           <div
             data-testid="card-secret-content"
             className={cn(
-              "divide-y divide-slate-200/70 rounded-xl border border-slate-200/70 bg-slate-50/70 px-3",
+              "space-y-2.5",
               deliveredRows.length > 1
-                ? "h-[240px] min-h-[140px] max-h-[68vh] resize-y overflow-y-auto"
+                ? "max-h-[420px] resize-y overflow-y-auto pr-1 sidebar-scroll"
                 : "overflow-visible"
             )}
           >
-          {deliveredRows.map((delivery) => {
+          {deliveredRows.map((delivery, idx) => {
             const visible = Boolean(visibleIds[delivery.id]);
             const tutorialAction = getMatchedTutorialForProduct(delivery.product_name ?? fallbackProductName);
             const displayValue = visible
               ? delivery.content || delivery.masked_content || "—"
-              : delivery.masked_content || "••••••••";
+              : delivery.masked_content || "••••••••••••";
             const isMultiLineContent = displayValue.includes("\n") || displayValue.length > 120;
+            const isCopied = copiedId === delivery.id;
             return (
-              <div key={delivery.id} data-testid="card-secret-row" className="min-w-0 py-3">
-                <div className="mb-1.5 flex items-center justify-between gap-2">
-                  {delivery.product_name ? (
-                    <div className="truncate font-medium text-slate-900">{delivery.product_name}</div>
-                  ) : (
-                    <span />
-                  )}
+              <div
+                key={delivery.id}
+                data-testid="card-secret-row"
+                className="min-w-0 rounded-[18px] border border-[#241B15]/8 bg-white/95 p-3.5 shadow-[0_6px_20px_-14px_rgba(36,27,21,0.18)]"
+              >
+                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {deliveredRows.length > 1 ? (
+                        <span className="inline-flex h-5 items-center rounded-md bg-[#FAF0E4] px-1.5 font-mono text-[10.5px] font-bold text-[#B94D14]">
+                          #{idx + 1}
+                        </span>
+                      ) : null}
+                      {delivery.product_name ? (
+                        <div className="truncate text-[13px] font-bold text-[#1F1711]">{delivery.product_name}</div>
+                      ) : null}
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-[#8B7869]">交付时间：{formatDate(delivery.delivered_at)}</div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setVisibleIds((current) => ({ ...current, [delivery.id]: !visible }))}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#241B15]/12 bg-[#FAF7F2] px-3 text-[12px] font-semibold text-[#3C2F25] transition hover:border-[#EA7D35]/40 hover:bg-white hover:text-[#C45C1D]"
+                    >
+                      {visible ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                      {visible ? "隐藏" : "显示"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void copyContent(delivery.content, delivery.id)}
+                      disabled={!delivery.content}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-full bg-gradient-to-b from-[#EC7A30] to-[#CF5A19] px-3.5 text-[12px] font-semibold text-white shadow-[0_6px_14px_-6px_rgba(207,90,25,0.6)] transition hover:brightness-105 active:scale-[0.98] disabled:opacity-40"
+                    >
+                      {isCopied ? <Check className="h-3.5 w-3.5" /> : <Clipboard className="h-3.5 w-3.5" />}
+                      {isCopied ? "已复制" : "复制"}
+                    </button>
+                  </div>
                 </div>
                 <div
                   data-testid="card-secret-value"
+                  onClick={() => {
+                    if (!visible) setVisibleIds((current) => ({ ...current, [delivery.id]: true }));
+                  }}
+                  title={visible ? undefined : "点击显示完整内容"}
                   className={cn(
-                    "min-h-[52px] max-h-[60vh] resize-y overflow-y-auto whitespace-pre-wrap break-words rounded-xl border border-slate-200/80 bg-white/90 px-3.5 py-2.5 font-mono text-xs leading-6 text-slate-900 shadow-inner sm:text-sm",
-                    isMultiLineContent && "h-[140px]"
+                    "min-h-[48px] max-h-[50vh] overflow-y-auto whitespace-pre-wrap break-all rounded-2xl border px-3.5 py-2.5 font-mono text-[12.5px] leading-6 transition-colors sm:text-[13px]",
+                    visible
+                      ? "border-[#241B15]/10 bg-[#FAF6F0]/90 text-[#1F1711] select-all"
+                      : "cursor-pointer border-dashed border-[#D8C5B3] bg-[#F6EFE6]/70 text-[#7A685B] hover:border-[#EA7D35]/50 hover:bg-[#FFF8F0]",
+                    isMultiLineContent && "max-h-[220px] sidebar-scroll"
                   )}
                 >
                   {displayValue}
                 </div>
-                <div className="mt-2 text-xs text-muted-foreground">交付时间：{formatDate(delivery.delivered_at)}</div>
-                {delivery.delivery_note ? <div className="mt-2 text-xs text-muted-foreground">{delivery.delivery_note}</div> : null}
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setVisibleIds((current) => ({ ...current, [delivery.id]: !visible }))}
-                  >
-                    {visible ? <EyeOff className="mr-2 h-4 w-4" /> : <Eye className="mr-2 h-4 w-4" />}
-                    {visible ? "隐藏完整内容" : "显示完整内容"}
-                  </Button>
-                  <Button type="button" size="sm" variant="outline" onClick={() => void copyContent(delivery.content)} disabled={!delivery.content}>
-                    <Clipboard className="mr-2 h-4 w-4" />
-                    复制
-                  </Button>
-                  {tutorialAction ? (
-                    <Button type="button" size="sm" variant="ghost" className="text-primary hover:bg-orange-50 hover:text-primary" asChild>
-                      <Link href={tutorialAction.href}>
-                        <BookOpen className="mr-1.5 h-4 w-4" />
+                {delivery.delivery_note || tutorialAction ? (
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                    {delivery.delivery_note ? (
+                      <div className="min-w-0 flex-1 text-[11.5px] leading-5 text-[#756456]">
+                        {delivery.delivery_note}
+                      </div>
+                    ) : (
+                      <span />
+                    )}
+                    {tutorialAction ? (
+                      <Link
+                        href={tutorialAction.href}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-full bg-orange-500/10 px-2.5 py-1 text-[11.5px] font-semibold text-[#C24D18] transition hover:bg-orange-500/18"
+                      >
+                        <BookOpen className="h-3.5 w-3.5" />
                         {tutorialAction.label} →
                       </Link>
-                    </Button>
-                  ) : null}
-                </div>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
             );
           })}
@@ -390,6 +482,37 @@ export function SecureOrderDelivery({
             </Button>
             <Button type="button" size="sm" variant="outline" className="rounded-xl border-amber-300 bg-white text-xs text-amber-900 hover:bg-amber-50" asChild>
               <Link href="/faq">提交工单</Link>
+            </Button>
+          </div>
+        </div>
+      ) : ["manual", "manual_delivery"].includes(String(deliveryType ?? "")) ? (
+        <div className="space-y-3 rounded-xl border border-orange-200/90 bg-gradient-to-br from-orange-50/90 via-amber-50/75 to-white p-4 text-amber-950">
+          <div className="flex items-center gap-2 text-sm font-bold text-[#9a3412]">
+            <Headphones className="h-4 w-4 shrink-0 text-orange-600" />
+            <span>支付已完成，等待客服人工对接交付</span>
+          </div>
+          <p className="text-xs leading-5 text-slate-700">
+            本商品为人工代办/人工发货，请携带订单号 <span className="font-mono font-semibold text-slate-900">{orderNo}</span> 联系在线客服安排优先处理。
+          </p>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <Button
+              type="button"
+              size="sm"
+              onClick={openPublicSupport}
+              className="h-9 w-full rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 text-xs font-semibold text-white hover:from-orange-600 hover:to-orange-700"
+            >
+              <Headphones className="mr-1.5 h-3.5 w-3.5" />
+              立即联系在线客服
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => void copyContent(`您好，我已支付人工发货订单【${orderNo}】，请帮我安排处理～`)}
+              className="h-9 w-full rounded-xl border-orange-200/90 bg-white/90 text-xs font-semibold text-slate-800 hover:bg-white"
+            >
+              <Clipboard className="mr-1.5 h-3.5 w-3.5" />
+              复制对接话术
             </Button>
           </div>
         </div>

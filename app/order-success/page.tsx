@@ -42,6 +42,8 @@ import {
 import type { OrderRecord } from "@/lib/orders/order-types";
 import { OrderAddonsSummaryCard } from "@/components/orders/OrderAddonsSummaryCard";
 import { extractFaceValueParts, isGiftCardOrderProduct } from "@/lib/orders/gift-card-delivery";
+import { formatOrderPaymentMethodLabel, getAdminDemoOrderByNo, isAdminDemoOrderNo } from "@/lib/orders/admin-demo-orders";
+import { parseOrderShippingInfo } from "@/lib/orders/shipping-info";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 import { cn } from "@/lib/utils";
 
@@ -156,6 +158,18 @@ function OrderSuccessPageContent() {
         setError("缺少订单编号");
         setLoading(false);
       }
+      return;
+    }
+
+    if (isAdminDemoOrderNo(orderNo)) {
+      const demoOrder = getAdminDemoOrderByNo(orderNo);
+      if (demoOrder) {
+        setOrder(demoOrder);
+        setError("");
+      } else {
+        setError("未找到对应的演示订单");
+      }
+      setLoading(false);
       return;
     }
 
@@ -389,7 +403,7 @@ function OrderSuccessPageContent() {
     >
       <StorefrontScrollFadePanel
         className="lg:[scrollbar-gutter:stable_both-edges]"
-        innerClassName="min-h-full max-w-[1040px] py-4 pb-6"
+        innerClassName="min-h-full max-w-[1040px] py-4 pb-6 lg:flex lg:h-full lg:items-stretch lg:py-0"
       >
         {loading || shouldRedirectToApiOtpWorkbench || shouldRedirectToTempPhoneWorkbench ? (
           <div className="mx-auto my-auto w-full max-w-2xl rounded-[26px] border border-white/80 bg-white/65 p-8 text-center text-sm text-muted-foreground shadow-[0_22px_54px_-24px_rgba(133,82,43,0.2)] backdrop-blur-2xl">
@@ -425,10 +439,10 @@ function OrderSuccessPageContent() {
             </div>
           </div>
         ) : (
-          /* 统一液态玻璃外壳：桌面端 lg+ 居中双拼交付工作台，移动端 <lg 居中步进交付单 */
-          <div className="my-auto w-full overflow-hidden rounded-[28px] border border-white/80 bg-white/60 shadow-[0_24px_60px_-24px_rgba(133,82,43,0.24)] ring-1 ring-inset ring-white/75 backdrop-blur-2xl lg:grid lg:grid-cols-[minmax(0,1.18fr)_minmax(320px,0.95fr)]">
-            {/* 左栏（桌面端方案 C 主交付 + 订单凭证 / 移动端方案 B 顶部与第 1 步） */}
-            <div className="flex flex-col justify-between gap-5 bg-white/60 px-5 py-6 backdrop-blur-xl sm:px-7 lg:px-8 lg:py-7">
+          /* 统一液态玻璃外壳：桌面端 lg+ 严格对齐左侧栏高度（不超出），左侧独立滚动翻页、右侧始终垂直居中；移动端 <lg 居中步进交付单 */
+          <div className="my-auto w-full overflow-hidden rounded-[28px] border border-white/80 bg-white/60 shadow-[0_24px_60px_-24px_rgba(133,82,43,0.24)] ring-1 ring-inset ring-white/75 backdrop-blur-2xl lg:my-0 lg:grid lg:h-full lg:max-h-full lg:grid-cols-[minmax(0,1.18fr)_minmax(320px,0.95fr)]">
+            {/* 左栏（桌面端独立滚动交付区 / 移动端第 1 步） */}
+            <div className="sidebar-scroll flex flex-col justify-between gap-5 bg-white/60 px-5 py-6 backdrop-blur-xl sm:px-7 lg:h-full lg:overflow-y-auto lg:px-8 lg:py-7">
               <div className="space-y-5">
                 {/* 成功状态头（移动端双层全宽防挤压，桌面端极简清爽） */}
                 <div
@@ -557,7 +571,65 @@ function OrderSuccessPageContent() {
                         </Button>
                       </div>
                     </div>
-                  ) : !isShippingOrder ? (
+                  ) : isShippingOrder ? (
+                    (() => {
+                      const shipping = parseOrderShippingInfo(order);
+                      return (
+                        <div className="space-y-3 rounded-2xl border border-emerald-200/85 bg-gradient-to-br from-emerald-50/75 via-white/85 to-white p-4 shadow-xs backdrop-blur-md">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                              <Truck className="h-4 w-4 text-emerald-600" />
+                              <span>物流配送与快递单号</span>
+                            </div>
+                            <Badge
+                              variant="outline"
+                              className={
+                                shipping.trackingNo
+                                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                  : "border-amber-200 bg-amber-50 text-amber-700"
+                              }
+                            >
+                              {shipping.trackingNo ? "已发货" : "仓库备货中"}
+                            </Badge>
+                          </div>
+                          {shipping.trackingNo ? (
+                            <div className="space-y-2.5">
+                              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200/70 bg-white/95 px-3.5 py-2.5">
+                                <div className="min-w-0">
+                                  <div className="text-[11px] text-slate-500">{shipping.carrier || "快递配送"}</div>
+                                  <div className="font-mono text-sm font-bold tracking-wide text-slate-950">{shipping.trackingNo}</div>
+                                </div>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-8 rounded-lg border-emerald-200 bg-emerald-50/60 text-xs font-semibold text-emerald-800 hover:bg-emerald-100/70"
+                                  onClick={async () => {
+                                    try {
+                                      await navigator.clipboard.writeText(shipping.trackingNo);
+                                      toast.success("快递单号已复制");
+                                    } catch {
+                                      toast.error("复制失败，请手动复制");
+                                    }
+                                  }}
+                                >
+                                  <Copy className="mr-1.5 h-3.5 w-3.5" />
+                                  复制单号
+                                </Button>
+                              </div>
+                              {shipping.shippingNote?.trim() ? (
+                                <p className="text-xs leading-5 text-slate-600">商家备注：{shipping.shippingNote.trim()}</p>
+                              ) : null}
+                            </div>
+                          ) : (
+                            <p className="text-xs leading-5 text-slate-600">
+                              订单已支付，仓库正在打包备货；快递发出后单号将实时同步显示在此页面，并发送邮件通知。
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })()
+                  ) : (
                     <SecureOrderDelivery
                       orderNo={order.order_no}
                       paymentStatus={order.payment_status}
@@ -566,6 +638,7 @@ function OrderSuccessPageContent() {
                       deliveryStatus={firstItem?.delivery_status ?? order.order_deliveries?.[0]?.delivery_status ?? null}
                       deliveryType={rawDeliveryType}
                       fallbackProductName={productName}
+                      compactGiftCardView
                       giftCardSummary={
                         isGiftCardOrderProduct({
                           productName,
@@ -577,20 +650,10 @@ function OrderSuccessPageContent() {
                                 `${productName} ${firstItem?.sku_title ?? ""}`,
                                 Number(firstItem?.unit_price ?? order.total_amount)
                               );
-                              const paymentMethodMap: Record<string, string> = {
-                                balance: "站内余额支付",
-                                alipay: "支付宝",
-                                alipay_invoice: "支付宝",
-                                wechat: "微信支付",
-                                wechat_pay: "微信支付",
-                                usdt_bep20: "USDT (BEP20)",
-                                usdt_trc20: "USDT (TRC20)",
-                              };
-                              const pmKey = String(order.payment_method ?? "").trim().toLowerCase();
                               return {
                                 orderNo: order.order_no,
                                 customerEmail: order.customer_email || "未填写",
-                                paymentMethodLabel: paymentMethodMap[pmKey] || order.payment_method || "在线支付",
+                                paymentMethodLabel: formatOrderPaymentMethodLabel(order.payment_method),
                                 purchasedAtLabel: formatDate(order.paid_at ?? order.created_at),
                                 productName,
                                 quantity: Math.max(1, Number(firstItem?.quantity ?? 1) || 1),
@@ -606,7 +669,7 @@ function OrderSuccessPageContent() {
                       onDelivered={handleDelivered}
                       className="rounded-2xl border-white/85 bg-white/80 text-left shadow-xs backdrop-blur-md"
                     />
-                  ) : null
+                  )
                 ) : null}
 
                 {/* 醒目防踩坑/人工提示条 */}
@@ -692,8 +755,8 @@ function OrderSuccessPageContent() {
               <span className="absolute -right-3 h-6 w-6 rounded-full border border-white/80 bg-[#f6f1ea]" />
             </div>
 
-            {/* 右栏（桌面端方案 C 暖米金液态玻璃专属上手指南 / 移动端方案 B 第 2 步指南与快捷操作） */}
-            <div className="flex flex-col justify-between gap-5 bg-gradient-to-br from-[#fff9f2]/82 via-[#fceddc]/72 to-[#f6e3cc]/68 px-5 pb-6 pt-3 backdrop-blur-2xl sm:px-7 lg:border-l lg:border-white/75 lg:px-6 lg:py-7">
+            {/* 右栏（桌面端始终垂直居中在页面中间 / 移动端第 2 步指南与快捷操作） */}
+            <div className="flex flex-col justify-between gap-5 bg-gradient-to-br from-[#fff9f2]/82 via-[#fceddc]/72 to-[#f6e3cc]/68 px-5 pb-6 pt-3 backdrop-blur-2xl sm:px-7 lg:h-full lg:justify-center lg:overflow-y-auto lg:border-l lg:border-white/75 lg:px-6 lg:py-7">
               <div className="space-y-4">
                 <div>
                   <div className="hidden text-[11px] font-extrabold tracking-wider text-[#9a3412] lg:block">
@@ -752,13 +815,8 @@ function OrderSuccessPageContent() {
                 ) : null}
               </div>
 
-              <div className="space-y-3">
-                <div className="text-[11.5px] leading-5 text-slate-600">
-                  💡 订单记录与交付内容随时可在「订单查询」回看；如遇售后请直接携带订单编号联系在线客服。
-                </div>
-
-                {/* 移动端方案 B 底部操作按钮 */}
-                <div className="flex items-center gap-2.5 pt-1 lg:hidden">
+              {/* 移动端方案 B 底部操作按钮 */}
+              <div className="flex items-center gap-2.5 pt-1 lg:hidden">
                   <Button variant="outline" size="sm" className="flex-1 rounded-xl border-white/85 bg-white/80 text-xs" asChild>
                     <Link href="/account/orders">
                       <ClipboardList className="mr-1.5 h-3.5 w-3.5" />
@@ -786,7 +844,6 @@ function OrderSuccessPageContent() {
                     </Link>
                   </Button>
                 </div>
-              </div>
             </div>
           </div>
         )}
