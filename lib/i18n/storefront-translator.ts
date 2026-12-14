@@ -562,6 +562,8 @@ const activeDynamicPatterns: DynamicPatternRule[] = [...DYNAMIC_EN_PATTERNS];
 const activePhrasePairs: Array<[string, string]> = [...PHRASE_EN_PAIRS];
 let extendedDictionariesLoaded = false;
 let extendedDictionariesPromise: Promise<void> | null = null;
+let tutorialDictionariesLoaded = false;
+let tutorialDictionariesPromise: Promise<void> | null = null;
 
 function readSavedUsdtRateMeta(): StorefrontUsdtRateMeta {
   if (typeof window === "undefined") {
@@ -718,6 +720,33 @@ export async function loadExtendedEnglishDictionaries(): Promise<void> {
   await extendedDictionariesPromise;
 }
 
+export async function loadTutorialBodyEnglishDictionaries(): Promise<void> {
+  if (tutorialDictionariesLoaded) return;
+  if (!tutorialDictionariesPromise) {
+    tutorialDictionariesPromise = Promise.all([
+      import("./dictionaries/tutorial-body-apple"),
+      import("./dictionaries/tutorial-body-sim"),
+      import("./dictionaries/tutorial-body-ai"),
+      import("./dictionaries/tutorial-body-google"),
+      import("./dictionaries/tutorial-body-social-misc"),
+      import("./dictionaries/tutorial-body-dynamic"),
+    ])
+      .then(([apple, sim, ai, google, socialMisc, dynamicRules]) => {
+        registerEnglishDictionary(apple.TUTORIAL_BODY_APPLE_EN_MAP);
+        registerEnglishDictionary(sim.TUTORIAL_BODY_SIM_EN_MAP);
+        registerEnglishDictionary(ai.TUTORIAL_BODY_AI_EN_MAP);
+        registerEnglishDictionary(google.TUTORIAL_BODY_GOOGLE_EN_MAP);
+        registerEnglishDictionary(socialMisc.TUTORIAL_BODY_SOCIAL_MISC_EN_MAP);
+        registerDynamicPatterns(dynamicRules.TUTORIAL_BODY_DYNAMIC_PATTERNS);
+        tutorialDictionariesLoaded = true;
+      })
+      .catch(() => {
+        tutorialDictionariesPromise = null;
+      });
+  }
+  await tutorialDictionariesPromise;
+}
+
 function lookupExactEn(trimmed: string): string | undefined {
   const direct = mergedEnMap[trimmed];
   if (direct) return direct;
@@ -832,6 +861,28 @@ export function translateStorefrontText(
 function isAdminPath(): boolean {
   if (typeof window === "undefined") return false;
   return window.location.pathname.startsWith("/admin");
+}
+
+function isTutorialPath(): boolean {
+  if (typeof window === "undefined") return false;
+  const pathname = window.location.pathname;
+  return (
+    pathname === "/tutorials" ||
+    pathname.startsWith("/tutorials/") ||
+    pathname === "/en/tutorials" ||
+    pathname.startsWith("/en/tutorials/")
+  );
+}
+
+function ensureTutorialDictionariesIfNeeded() {
+  if (activeLocale === "zh-CN" || isAdminPath() || tutorialDictionariesLoaded || !isTutorialPath()) {
+    return;
+  }
+  void loadTutorialBodyEnglishDictionaries().then(() => {
+    if (activeLocale !== "zh-CN" && !isAdminPath()) {
+      applyLocaleToRoot(document.body, activeLocale);
+    }
+  });
 }
 
 function shouldSkipElement(el: Element | null): boolean {
@@ -1031,10 +1082,12 @@ function disconnectObservers() {
 
 function scheduleDomReapply() {
   if (isApplyingDom || activeLocale === "zh-CN" || isAdminPath()) return;
+  ensureTutorialDictionariesIfNeeded();
   if (rafHandle) return;
   rafHandle = window.requestAnimationFrame(() => {
     rafHandle = 0;
     if (activeLocale === "zh-CN" || isAdminPath()) return;
+    ensureTutorialDictionariesIfNeeded();
     applyLocaleToRoot(document.body, activeLocale);
   });
 }
@@ -1117,6 +1170,7 @@ export function applyStorefrontLocale(locale: StorefrontLocale) {
         }
       });
     }
+    ensureTutorialDictionariesIfNeeded();
   }
 
   window.dispatchEvent(new CustomEvent(STOREFRONT_LOCALE_CHANGE_EVENT, { detail: { locale } }));
