@@ -1506,6 +1506,11 @@ export default function FAQPage() {
                             if (e.key === "Escape" && replyTarget) {
                               e.preventDefault();
                               setReplyTarget(null);
+                              return;
+                            }
+                            if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) {
+                              e.preventDefault();
+                              e.currentTarget.form?.requestSubmit();
                             }
                           }}
                           placeholder="补充描述、反馈新情况... 可直接 Ctrl+V 粘贴截图，或左下角上传 Excel / TXT / PDF"

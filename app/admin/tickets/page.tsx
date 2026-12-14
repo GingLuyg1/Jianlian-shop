@@ -1192,6 +1192,11 @@ export default function AdminTicketsPage() {
                         if (e.key === "Escape" && replyTarget) {
                           e.preventDefault();
                           setReplyTarget(null);
+                          return;
+                        }
+                        if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) {
+                          e.preventDefault();
+                          e.currentTarget.form?.requestSubmit();
                         }
                       }}
                       placeholder="输入官方处理结果、答复方案或操作指引（支持直接 Ctrl+V 粘贴截图，或点击左下方添加图片/文件附件）..."
