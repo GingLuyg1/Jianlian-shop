@@ -201,27 +201,71 @@ export function parseGiftCardDeliveries(
     const productName = String(row.product_name ?? "").trim() || fallbackProductName || "数字礼品卡";
     const face = extractFaceValueParts(productName, fallbackUnitPrice);
 
-    // 兼容历史多行块状格式（如：【第 1 张】\n商品: ...\n兑换码 / 卡密: XXX\nPIN 码: YYY）
+    // 兼容多行块状格式（如：【第 1 张】\n商品: Google Play Japan(500 JPY)\n兑换码 / 卡密: XXX\nPIN 码: YYY）
+    // 同时兼容空行被压缩为单换行的历史交付文本，避免第 2 张及以后的卡密被合并吞掉
     if (/兑换码\s*\/\s*卡密\s*[:：]/.test(rawContent)) {
-      const blocks = rawContent.split(/\n{2,}/).map((b) => b.trim()).filter(Boolean);
-      for (const block of blocks) {
-        const codeMatch = block.match(/兑换码\s*\/\s*卡密\s*[:：]\s*(.+)/);
-        const pinMatch = block.match(/PIN\s*码?\s*[:：]\s*(.+)/i);
-        const code = codeMatch?.[1]?.replace(/https?:\/\/(?:www\.)?bitrefill\.com\/\S*/gi, "").trim() ?? "";
-        const pin = pinMatch?.[1]?.replace(/https?:\/\/(?:www\.)?bitrefill\.com\/\S*/gi, "").trim() || null;
-        if (!code && !pin) continue;
-        runningIndex += 1;
-        cards.push({
-          id: `${row.id}-${runningIndex}`,
-          index: runningIndex,
-          code: code || `PIN: ${pin}`,
-          pin: code ? pin : null,
-          productName,
-          faceValueLabel: face.amount,
-          currencyLabel: face.currency,
-          deliveredAt: row.delivered_at ?? null,
-          note: row.delivery_note ?? null,
-        });
+      const normalizedContent = rawContent.replace(/\r\n/g, "\n");
+      const rawBlocks = /【\s*第\s*\d+\s*张\s*】/.test(normalizedContent)
+        ? normalizedContent
+            .split(/(?=(?:^|\n)\s*【\s*第\s*\d+\s*张\s*】)/)
+            .map((b) => b.trim())
+            .filter(Boolean)
+        : normalizedContent
+            .split(/\n{2,}/)
+            .map((b) => b.trim())
+            .filter(Boolean);
+
+      for (const block of rawBlocks) {
+        // 如果某个块内没有【第 N 张】头且仍包含多条“兑换码 / 卡密:”，逐段拆出，确保永不漏卡
+        const subBlocks = (block.match(/兑换码\s*\/\s*卡密\s*[:：]/g)?.length ?? 0) > 1
+          ? block
+              .split(/(?=(?:^|\n)\s*(?:商品\s*[:：]|兑换码\s*\/\s*卡密\s*[:：]))/)
+              .reduce<string[]>((acc, chunk) => {
+                const trimmedChunk = chunk.trim();
+                if (!trimmedChunk) return acc;
+                if (
+                  acc.length > 0 &&
+                  /^兑换码\s*\/\s*卡密\s*[:：]/.test(trimmedChunk) &&
+                  !/兑换码\s*\/\s*卡密\s*[:：]/.test(acc[acc.length - 1])
+                ) {
+                  acc[acc.length - 1] = `${acc[acc.length - 1]}\n${trimmedChunk}`;
+                } else {
+                  acc.push(trimmedChunk);
+                }
+                return acc;
+              }, [])
+          : [block];
+
+        for (const subBlock of subBlocks) {
+          const codeMatch = subBlock.match(/兑换码\s*\/\s*卡密\s*[:：]\s*(.+)/);
+          const pinMatch = subBlock.match(/PIN\s*码?\s*[:：]\s*(.+)/i);
+          const itemLineMatch = subBlock.match(/商品\s*[:：]\s*(.+)/);
+          const code = codeMatch?.[1]?.replace(/https?:\/\/(?:www\.)?bitrefill\.com\/\S*/gi, "").trim() ?? "";
+          const pin = pinMatch?.[1]?.replace(/https?:\/\/(?:www\.)?bitrefill\.com\/\S*/gi, "").trim() || null;
+          if (!code && !pin) continue;
+
+          // 优先从块内「商品: xxx(500 JPY)」识别每张卡的真实面额，再回退订单商品名
+          const blockFace = itemLineMatch?.[1]
+            ? extractFaceValueParts(itemLineMatch[1])
+            : { amount: "标准面值", currency: "" };
+          const resolvedFace =
+            blockFace.currency || blockFace.amount !== "标准面值"
+              ? blockFace
+              : face;
+
+          runningIndex += 1;
+          cards.push({
+            id: `${row.id}-${runningIndex}`,
+            index: runningIndex,
+            code: code || `PIN: ${pin}`,
+            pin: code ? pin : null,
+            productName,
+            faceValueLabel: resolvedFace.amount,
+            currencyLabel: resolvedFace.currency,
+            deliveredAt: row.delivered_at ?? null,
+            note: row.delivery_note ?? null,
+          });
+        }
       }
       continue;
     }

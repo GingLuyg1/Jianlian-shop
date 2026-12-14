@@ -52,6 +52,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { useSlidingIndicator } from "@/components/ui/use-sliding-indicator";
 import ChatMessageContextMenu, { type ChatContextMenuState } from "@/components/support/ChatMessageContextMenu";
+import {
+  ChatComposerReplyBar,
+  ChatMessageReplyBubble,
+  ChatQuickReplyButton,
+} from "@/components/support/ChatReplyQuote";
 import { cn } from "@/lib/utils";
 import glass from "@/components/account/AccountGlass.module.css";
 import styles from "@/components/account/AccountCenter.module.css";
@@ -62,7 +67,9 @@ import {
   type TicketPriority,
   type TicketStatus,
   type TicketMessage,
+  type TicketMessageReplyQuote,
   type TicketItem,
+  buildMessageReplyExcerpt,
   TICKET_TYPES,
   TICKET_PRIORITIES,
   TICKET_STATUSES,
@@ -218,7 +225,47 @@ export default function FAQPage() {
   const [replyText, setReplyText] = useState("");
   const [replyImages, setReplyImages] = useState<string[]>([]);
   const [replyAttachments, setReplyAttachments] = useState<TicketAttachment[]>([]);
+  const [replyTarget, setReplyTarget] = useState<TicketMessageReplyQuote | null>(null);
+  const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
   const [sendingReply, setSendingReply] = useState(false);
+  const replyTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
+
+  const startReplyToMessage = useCallback((msg: TicketMessage) => {
+    if (msg.recalled || msg.id.startsWith("optimistic-")) return;
+    setReplyTarget({
+      messageId: msg.id,
+      sender: msg.sender,
+      senderName: msg.sender === "support" ? msg.senderName || "Jianlian 官方客服" : msg.senderName || "我",
+      excerpt: buildMessageReplyExcerpt(msg, 120),
+    });
+    window.requestAnimationFrame(() => replyTextareaRef.current?.focus());
+  }, []);
+
+  const jumpToMessage = useCallback((messageId: string) => {
+    const el = document.querySelector<HTMLElement>(`[data-faq-msg-id="${CSS.escape(messageId)}"]`);
+    if (!el) {
+      toast.info("原消息不在当前对话中");
+      return;
+    }
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    setHighlightedMsgId(messageId);
+    if (highlightTimerRef.current !== null) window.clearTimeout(highlightTimerRef.current);
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedMsgId((curr) => (curr === messageId ? null : curr));
+      highlightTimerRef.current = null;
+    }, 1600);
+  }, []);
+
+  useEffect(() => {
+    setReplyTarget(null);
+  }, [selectedTicketId]);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current !== null) window.clearTimeout(highlightTimerRef.current);
+    };
+  }, []);
 
   // 下拉与大图预览
   const [typeDropdownOpen, setTypeDropdownOpen] = useState(false);
@@ -559,6 +606,7 @@ export default function FAQPage() {
     const prevText = replyText;
     const prevImages = replyImages;
     const prevAttachments = replyAttachments;
+    const prevReplyTarget = replyTarget;
     const optimisticId = `optimistic-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const nowStr = getNowFormatted();
 
@@ -566,6 +614,7 @@ export default function FAQPage() {
     setReplyText("");
     setReplyImages([]);
     setReplyAttachments([]);
+    setReplyTarget(null);
     setTickets((prev) =>
       prev.map((t) =>
         t.id === ticketId
@@ -582,6 +631,7 @@ export default function FAQPage() {
                   content: text || (prevImages.length > 0 ? "（补充附件截图）" : "（补充文件附件）"),
                   images: prevImages.length > 0 ? prevImages : undefined,
                   attachments: prevAttachments.length > 0 ? prevAttachments : undefined,
+                  ...(prevReplyTarget ? { replyTo: prevReplyTarget } : {}),
                   createdAt: nowStr,
                 },
               ],
@@ -600,6 +650,7 @@ export default function FAQPage() {
           content: text,
           images: prevImages.length > 0 ? prevImages : undefined,
           attachments: prevAttachments.length > 0 ? prevAttachments : undefined,
+          replyToMessageId: prevReplyTarget?.messageId,
         }),
       });
       const payload = (await response.json().catch(() => ({}))) as {
@@ -613,6 +664,7 @@ export default function FAQPage() {
         setReplyText(prevText);
         setReplyImages(prevImages);
         setReplyAttachments(prevAttachments);
+        setReplyTarget(prevReplyTarget);
         toast.error(payload.error || "回复发送失败，请重试");
         return;
       }
@@ -626,6 +678,7 @@ export default function FAQPage() {
       setReplyText(prevText);
       setReplyImages(prevImages);
       setReplyAttachments(prevAttachments);
+      setReplyTarget(prevReplyTarget);
       toast.error("网络异常，回复发送失败");
     } finally {
       setSendingReply(false);
@@ -1272,12 +1325,19 @@ export default function FAQPage() {
                       {currentTicket.messages.map((msg) => {
                         const isUser = msg.sender === "user";
                         const isRecalled = Boolean(msg.recalled);
+                        const referencedRecalled = Boolean(
+                          msg.replyTo &&
+                            currentTicket.messages.some(
+                              (m) => m.id === msg.replyTo?.messageId && Boolean(m.recalled)
+                            )
+                        );
                         return (
                           <div
                             key={msg.id}
-                          data-receipt-surface="faq"
-                          data-source-ticket={currentTicket.id}
-                          data-receipt-message={isUnreadMessage(msg, "user") ? msg.id : undefined}
+                            data-faq-msg-id={msg.id}
+                            data-receipt-surface="faq"
+                            data-source-ticket={currentTicket.id}
+                            data-receipt-message={isUnreadMessage(msg, "user") ? msg.id : undefined}
                             onContextMenu={(event) => {
                               if (isRecalled && !isUser) return;
                               event.preventDefault();
@@ -1287,13 +1347,20 @@ export default function FAQPage() {
                                 ticketId: currentTicket.id,
                                 messageId: msg.id,
                                 content: msg.content || "",
+                                sender: msg.sender,
+                                senderName:
+                                  msg.sender === "support"
+                                    ? msg.senderName || "Jianlian 官方客服"
+                                    : msg.senderName || "我",
+                                replyExcerpt: buildMessageReplyExcerpt(msg, 120),
+                                canReply: !isRecalled && !msg.id.startsWith("optimistic-"),
                                 canRecall: isUser,
                                 canDelete: isUser,
                                 recalled: isRecalled,
                               });
                             }}
                             className={cn(
-                              "flex flex-col",
+                              "group/msg flex flex-col",
                               isRecalled ? "items-center" : isUser ? "items-end" : "items-start"
                             )}
                           >
@@ -1312,16 +1379,31 @@ export default function FAQPage() {
 
                                 {/* 消息气泡 */}
                                 <div
-                                  title={isUser ? "右键可复制、撤回或删除此消息" : "右键可复制消息内容"}
                                   className={cn(
-                                    "max-w-[85%] rounded-[18px] p-3 text-xs leading-relaxed shadow-xs transition-opacity",
-                                    modifyingMsgId === msg.id && "opacity-60",
-                                    isUser
-                                      ? "rounded-tr-xs bg-gradient-to-r from-orange-500 to-amber-500 text-white font-medium shadow-orange-500/10"
-                                      : "rounded-tl-xs border border-orange-100/80 bg-white/95 text-slate-800 shadow-slate-100"
+                                    "flex max-w-full items-center gap-1.5",
+                                    isUser ? "flex-row-reverse" : "flex-row"
                                   )}
                                 >
-                                  <p className="whitespace-pre-wrap">{msg.content}</p>
+                                  <div
+                                    title={isUser ? "右键可回复、复制、撤回或删除此消息" : "右键可回复或复制消息内容"}
+                                    className={cn(
+                                      "max-w-[85%] rounded-[18px] p-3 text-xs leading-relaxed shadow-xs transition-all",
+                                      modifyingMsgId === msg.id && "opacity-60",
+                                      highlightedMsgId === msg.id && "ring-2 ring-[#df7334] ring-offset-2 ring-offset-white",
+                                      isUser
+                                        ? "rounded-tr-xs bg-gradient-to-r from-orange-500 to-amber-500 text-white font-medium shadow-orange-500/10"
+                                        : "rounded-tl-xs border border-orange-100/80 bg-white/95 text-slate-800 shadow-slate-100"
+                                    )}
+                                  >
+                                    {msg.replyTo ? (
+                                      <ChatMessageReplyBubble
+                                        replyTo={msg.replyTo}
+                                        isSelfBubble={isUser}
+                                        isOriginalRecalled={referencedRecalled}
+                                        onJumpToMessage={jumpToMessage}
+                                      />
+                                    ) : null}
+                                    <p className="whitespace-pre-wrap">{msg.content}</p>
 
                                   {msg.images && msg.images.length > 0 && (
                                     <div className="mt-2.5 flex flex-wrap gap-2">
@@ -1369,8 +1451,12 @@ export default function FAQPage() {
                                           </a>
                                         );
                                       })}
-                                    </div>
-                                  )}
+                                      </div>
+                                    )}
+                                  </div>
+                                  {!msg.id.startsWith("optimistic-") ? (
+                                    <ChatQuickReplyButton onClick={() => startReplyToMessage(msg)} />
+                                  ) : null}
                                 </div>
                               </>
                             )}
@@ -1383,6 +1469,15 @@ export default function FAQPage() {
                       menu={contextMenu}
                       busy={Boolean(modifyingMsgId)}
                       onClose={() => setContextMenu(null)}
+                      onReply={(item) => {
+                        setReplyTarget({
+                          messageId: item.messageId,
+                          sender: item.sender ?? "support",
+                          senderName: item.senderName || (item.sender === "support" ? "Jianlian 官方客服" : "我"),
+                          excerpt: item.replyExcerpt || item.content.replace(/\s+/g, " ").trim().slice(0, 120) || "[消息]",
+                        });
+                        window.requestAnimationFrame(() => replyTextareaRef.current?.focus());
+                      }}
                       onCopy={(content) => void handleCopyMessageContent(content)}
                       onRecall={(ticketId, messageId) => void handleTicketMessageModify(ticketId, messageId, "recall")}
                       onDelete={(ticketId, messageId) => void handleTicketMessageModify(ticketId, messageId, "delete")}
@@ -1395,10 +1490,24 @@ export default function FAQPage() {
                       className="border-t border-orange-50/90 pt-2.5 shrink-0"
                     >
                       <div className="space-y-2">
+                        {replyTarget ? (
+                          <ChatComposerReplyBar
+                            replyTarget={replyTarget}
+                            onCancel={() => setReplyTarget(null)}
+                            className="mb-0"
+                          />
+                        ) : null}
                         <Textarea
+                          ref={replyTextareaRef}
                           rows={2}
                           value={replyText}
                           onChange={(e) => setReplyText(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Escape" && replyTarget) {
+                              e.preventDefault();
+                              setReplyTarget(null);
+                            }
+                          }}
                           placeholder="补充描述、反馈新情况... 可直接 Ctrl+V 粘贴截图，或左下角上传 Excel / TXT / PDF"
                           className="rounded-xl border-slate-200/90 bg-white text-xs shadow-none resize-none"
                         />

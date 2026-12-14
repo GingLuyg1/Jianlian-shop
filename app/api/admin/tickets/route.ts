@@ -62,6 +62,7 @@ export async function POST(request: Request) {
       content: body.content,
       images: body.images,
       attachments: body.attachments,
+      replyToMessageId: body.replyToMessageId,
     });
     void writeAdminAuditLog({
       request,

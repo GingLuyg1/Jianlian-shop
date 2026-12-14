@@ -121,6 +121,34 @@ export function formatAttachmentSize(size?: number): string {
   return `${(size / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+export interface TicketMessageReplyQuote {
+  messageId: string;
+  sender: "user" | "support";
+  senderName: string;
+  excerpt: string;
+}
+
+export function buildMessageReplyExcerpt(
+  message: Pick<TicketMessage, "content" | "images" | "attachments" | "recalled">,
+  maxLen = 120
+): string {
+  if (message.recalled) return "该消息已撤回";
+  const singleLine = String(message.content ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (singleLine) {
+    return singleLine.length > maxLen ? `${singleLine.slice(0, maxLen)}…` : singleLine;
+  }
+  if (message.images && message.images.length > 0) {
+    return message.images.length > 1 ? `[图片 ×${message.images.length}]` : "[图片]";
+  }
+  if (message.attachments && message.attachments.length > 0) {
+    const firstName = message.attachments[0]?.name?.trim();
+    return firstName ? `[附件: ${firstName.slice(0, 40)}]` : "[文件附件]";
+  }
+  return "[消息]";
+}
+
 export interface TicketMessage {
   id: string;
   sender: "user" | "support";
@@ -130,6 +158,7 @@ export interface TicketMessage {
   images?: string[];
   attachments?: TicketAttachment[];
   createdAt: string;
+  replyTo?: TicketMessageReplyQuote;
   recalled?: boolean;
   recalledAt?: string;
   recalledBy?: "user" | "support";
