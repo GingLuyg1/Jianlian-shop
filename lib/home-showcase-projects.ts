@@ -54,18 +54,22 @@ export interface HomeShowcaseProject {
   theme: "warm" | "obsidian" | "amber";
 }
 
-/** 首页关联项目引流广告位模板（后续只需填写名称、卖点、目标链接或替换 coverImage 即可上线引流） */
+/** 首页关联生态项目引流展位配置 */
 export interface PartnerPromoSlot {
   id: "api-token-relay" | "global-network-node";
   slotTag: string;
   badge: string;
   title: string;
+  tagline?: string;
   subtitle: string;
   highlights: string[];
+  metrics?: ShowcaseMetric[];
+  clients?: string[];
+  domainLabel?: string;
   ctaLabel: string;
-  /** 后续填写你的项目正式地址，例如 "https://your-project.com"；留空则保持模板预留态 */
+  /** 项目正式官网地址；留空则回退至客服咨询 */
   href?: string;
-  /** 后续如需展示专属宣传海报图，直接填入 "/assets/..." 路径即可自动替换默认可视化模板 */
+  /** 专属无字高定 3D 艺术视觉头图路径 */
   coverImage?: string;
   visualKind: "token-relay" | "network-node";
 }
@@ -73,26 +77,42 @@ export interface PartnerPromoSlot {
 export const HOME_PARTNER_PROMO_SLOTS: PartnerPromoSlot[] = [
   {
     id: "api-token-relay",
-    slotTag: "关联项目 · AI 接口中转",
-    badge: "即将开放",
-    title: "API Token 中转站",
-    subtitle: "统一兼容 OpenAI、Claude、Gemini 等主流大模型接口，高并发稳定中转，按量计费灵活调用。",
-    highlights: ["标准 OpenAI 协议兼容", "多模型一线直连", "按量计费透明统计"],
-    ctaLabel: "预留引流入口",
-    href: "",
-    coverImage: "",
+    slotTag: "自研生态 · API Token 中转站",
+    badge: "weavetok.com",
+    title: "Weave Tok",
+    tagline: "统一多模型 AI 中转网关",
+    subtitle: "中立高可用多模型 AI 网关，透明倍率、多渠道自动容灾，主流开发与对话客户端一键接入。",
+    highlights: ["OpenAI / Claude / Gemini 兼容", "多渠道自动容灾", "透明倍率按量计费"],
+    metrics: [
+      { value: "102+", label: "已启用模型" },
+      { value: "99.95%", label: "服务可用率" },
+      { value: "9+", label: "主流厂商" },
+    ],
+    clients: ["Cherry Studio", "Claude Code", "Cursor", "Cline", "Codex CLI", "ChatBox"],
+    domainLabel: "weavetok.com",
+    ctaLabel: "访问 Weave Tok",
+    href: "https://weavetok.com/",
+    coverImage: "/assets/showcase/partner-weavetok-banner.jpg?v=2",
     visualKind: "token-relay",
   },
   {
     id: "global-network-node",
-    slotTag: "关联项目 · 全球高速网络",
-    badge: "即将开放",
-    title: "全球高速跨境网络",
-    subtitle: "覆盖香港、日本、新加坡与美国多地原生低延迟专线节点，畅享海外 AI 服务与跨境日常使用。",
-    highlights: ["多地区原生纯净 IP", "低延迟全天候稳定", "全平台客户端便捷接入"],
-    ctaLabel: "预留引流入口",
-    href: "",
-    coverImage: "",
+    slotTag: "自研生态 · 全球高速网络",
+    badge: "naifuair.com",
+    title: "奶芙云",
+    tagline: "全平台一键订阅 · 极速跨境网络",
+    subtitle: "面向海外 AI 与跨境办公的高速纯净专线，全平台客户端一键导入订阅，多设备低延迟畅连。",
+    highlights: ["iOS / Android / Win / macOS", "多地区原生纯净 IP", "客户端一键导入订阅"],
+    metrics: [
+      { value: "IEPL", label: "低延迟专线" },
+      { value: "4 端", label: "全平台兼容" },
+      { value: "一键", label: "导入订阅" },
+    ],
+    clients: ["Clash Verge", "v2rayN", "sing-box", "Hiddify"],
+    domainLabel: "naifuair.com",
+    ctaLabel: "前往奶芙云",
+    href: "https://naifuair.com/",
+    coverImage: "/assets/showcase/partner-naifucloud-banner.jpg",
     visualKind: "network-node",
   },
 ];

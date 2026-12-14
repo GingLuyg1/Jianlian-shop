@@ -1912,86 +1912,221 @@ function ShowcaseActionLink({
   );
 }
 
-/** 关联生态引流广告模板可视化组件 */
-function PartnerPromoVisual({ slot }: { slot: PartnerPromoSlot }) {
-  if (slot.coverImage) {
+/** 关联生态品牌专属矢量微标 */
+function PartnerBrandGlyph({ kind }: { kind: PartnerPromoSlot["visualKind"] }) {
+  if (kind === "token-relay") {
     return (
-      <div className="relative h-[164px] w-full overflow-hidden rounded-2xl border border-[#8A5E3A]/12 bg-[#FAF4EC]">
-        <img src={slot.coverImage} alt={slot.title} className="h-full w-full object-cover" />
-      </div>
-    );
-  }
-
-  if (slot.visualKind === "token-relay") {
-    return (
-      <div className="rounded-2xl border border-[#8A5E3A]/12 bg-[#FCF9F4] p-4">
-        <div className="flex items-center justify-between text-[11px] font-semibold text-[#7A685B]">
-          <span className="inline-flex items-center gap-1.5 text-[#17120E]">
-            <Server className="h-3.5 w-3.5 text-[#C24D18]" />
-            <span>Unified API Gateway</span>
-          </span>
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-700">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            99.9% SLA
-          </span>
-        </div>
-        <div className="mt-3 grid grid-cols-3 gap-2">
-          {[
-            { name: "OpenAI", model: "GPT-4o / o3", icon: "/assets/ai-chatgpt-icon.jpg" },
-            { name: "Anthropic", model: "Claude 3.7", icon: "/assets/ai-claude-icon.jpg" },
-            { name: "Google", model: "Gemini 2.5", icon: "/assets/ai-gemini-icon.jpg" },
-          ].map((m) => (
-            <div key={m.name} className="rounded-xl border border-[#EDE2D6] bg-white px-2.5 py-2">
-              <div className="flex items-center gap-1.5">
-                <img src={m.icon} alt={m.name} className="h-4 w-4 rounded object-cover" />
-                <span className="truncate text-[11px] font-bold text-[#17120E]">{m.name}</span>
-              </div>
-              <div className="mt-1 truncate font-mono text-[10px] text-[#8E7866]">{m.model}</div>
-            </div>
-          ))}
-        </div>
-        <div className="mt-2.5 flex items-center justify-between rounded-xl border border-dashed border-[#D8C2AC] bg-white/80 px-3 py-1.5 font-mono text-[10.5px] text-[#7A6454]">
-          <span>POST /v1/chat/completions</span>
-          <span className="font-bold text-[#C24D18]">按量计费 · 统一 Key</span>
-        </div>
-      </div>
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-[#DCE5F4] bg-gradient-to-br from-[#F2FBFA] via-white to-[#F2EEFC] shadow-[0_6px_16px_-10px_rgba(92,118,196,0.42)]">
+        <svg viewBox="0 0 32 32" className="h-6 w-6" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="wt-ribbon-grad" x1="3" y1="18" x2="29" y2="12" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#7ADCCB" />
+              <stop offset="48%" stopColor="#8BB6F8" />
+              <stop offset="100%" stopColor="#A68FF0" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M4.5 18.8c3.6.6 5.8-1.8 7.8-6.4 1.5-3.4 3.4-5.1 5.4-5.1 2.5 0 3.7 2.6 3.0 6.8-.7 4.2-2.9 8.7-5.9 8.7-2.2 0-3.3-2.3-2.6-6.2.8-4.2 3.1-7.8 5.6-7.8"
+            stroke="url(#wt-ribbon-grad)"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M15.6 22.7c2.4-.1 4.1-2.6 5.6-5.3 1.7-2.9 3.7-4.4 6.5-3.9"
+            stroke="url(#wt-ribbon-grad)"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </span>
     );
   }
 
   return (
-    <div className="rounded-2xl border border-[#8A5E3A]/12 bg-[#FCF9F4] p-4">
-      <div className="flex items-center justify-between text-[11px] font-semibold text-[#7A685B]">
-        <span className="inline-flex items-center gap-1.5 text-[#17120E]">
-          <Globe className="h-3.5 w-3.5 text-[#C24D18]" />
-          <span>全球低延迟原生节点</span>
-        </span>
-        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-700">
-          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-          IEPL 专线
-        </span>
+    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-[#E5DDF5] bg-gradient-to-br from-[#FFF9F2] via-white to-[#F4EEFD] shadow-[0_6px_16px_-10px_rgba(124,92,196,0.4)]">
+      <svg viewBox="0 0 28 28" className="h-5 w-5" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="nf-cloud-grad" x1="6" y1="10" x2="23" y2="22" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#9A82F4" />
+            <stop offset="100%" stopColor="#7265E8" />
+          </linearGradient>
+        </defs>
+        <circle cx="17.5" cy="10.2" r="4.1" fill="#F9B872" fillOpacity="0.88" />
+        <path
+          d="M8.8 20.5h10.8a3.9 3.9 0 0 0 .6-7.75 5.2 5.2 0 0 0-9.95-1.15A4.1 4.1 0 0 0 8.8 20.5Z"
+          fill="url(#nf-cloud-grad)"
+        />
+      </svg>
+    </span>
+  );
+}
+
+/** 关联生态引流高定展台视觉组件（3D 艺术头图 + 真实模型/节点微缩生态带） */
+function PartnerPromoVisual({ slot }: { slot: PartnerPromoSlot }) {
+  const hasLink = Boolean(slot.href && slot.href.trim().length > 0);
+  const isTokenRelay = slot.visualKind === "token-relay";
+
+  const bannerStage = (
+    <div
+      className={cn(
+        "relative h-[206px] w-full overflow-hidden rounded-[22px] border xl:h-[220px]",
+        isTokenRelay
+          ? "border-[#8A5E3A]/14 bg-[#F6EFE6]"
+          : "border-[#8D74BA]/16 bg-[#F6F1F8]"
+      )}
+    >
+      {slot.coverImage ? (
+        <img
+          src={slot.coverImage}
+          alt={slot.title}
+          className="absolute inset-0 z-0 h-full w-full object-cover object-center transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+        />
+      ) : null}
+
+      {/* 左侧克制柔光呼吸遮罩，保证左侧文字高清通透同时右侧 3D 艺术雕塑完全通透展示 */}
+      <div
+        className="pointer-events-none absolute inset-0 z-[1]"
+        style={{
+          background: isTokenRelay
+            ? "linear-gradient(96deg, rgba(251,247,241,0.97) 0%, rgba(251,247,241,0.90) 42%, rgba(251,247,241,0.22) 66%, rgba(251,247,241,0) 100%)"
+            : "linear-gradient(96deg, rgba(251,248,245,0.97) 0%, rgba(251,248,245,0.90) 42%, rgba(248,244,252,0.20) 66%, rgba(248,244,252,0) 100%)",
+        }}
+      />
+
+      {/* 右上角实时在线域名微标 */}
+      <div className="absolute right-3.5 top-3.5 z-10 inline-flex items-center gap-1.5 rounded-full border border-white/90 bg-white/90 px-3 py-1 font-mono text-[11px] font-bold text-[#2D241E] shadow-[0_6px_16px_-10px_rgba(24,18,12,0.28)]">
+        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+        <span>{slot.domainLabel || slot.badge}</span>
       </div>
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        {[
-          { code: "HK", name: "中国香港", ping: "28 ms" },
-          { code: "JP", name: "日本东京", ping: "42 ms" },
-          { code: "SG", name: "新加坡", ping: "54 ms" },
-          { code: "US", name: "美国西岸", ping: "118 ms" },
-        ].map((node) => (
-          <div
-            key={node.code}
-            className="flex items-center justify-between rounded-xl border border-[#EDE2D6] bg-white px-3 py-2 text-xs"
-          >
-            <div className="flex items-center gap-2">
-              <span className="font-mono text-[10px] font-extrabold text-[#9A5328]">{node.code}</span>
-              <span className="font-bold text-[#17120E]">{node.name}</span>
+
+      {/* 左侧品牌名片与核心实绩指标 */}
+      <div className="relative z-10 flex h-full max-w-[62%] flex-col justify-between p-5">
+        <div className="space-y-2">
+          <div className="flex items-center gap-2.5">
+            <PartnerBrandGlyph kind={slot.visualKind} />
+            <div className="min-w-0">
+              <h3 className="truncate text-[23px] font-black leading-tight tracking-[-0.025em] text-[#17120E]">
+                {slot.title}
+              </h3>
+              {slot.tagline ? (
+                <div className="mt-0.5 truncate text-[11.5px] font-bold text-[#8B5532]">
+                  {slot.tagline}
+                </div>
+              ) : null}
             </div>
-            <span className="inline-flex items-center gap-1 font-mono text-[10.5px] font-bold text-emerald-700">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-              {node.ping}
-            </span>
           </div>
-        ))}
+        </div>
+
+        {slot.metrics && slot.metrics.length > 0 ? (
+          <div className="grid grid-cols-3 gap-2 pt-2">
+            {slot.metrics.map((metric) => (
+              <div
+                key={metric.label}
+                className="rounded-xl border border-[#8A5E3A]/12 bg-white/90 px-2.5 py-1.5 shadow-[0_4px_12px_-10px_rgba(24,18,12,0.25)]"
+              >
+                <div className="font-mono text-[14px] font-black leading-tight text-[#17120E]">
+                  {metric.value}
+                </div>
+                <div className="mt-0.5 truncate text-[10px] font-semibold text-[#7A685B]">
+                  {metric.label}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
       </div>
+    </div>
+  );
+
+  return (
+    <div className="space-y-3">
+      {hasLink ? (
+        <a
+          href={slot.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={slot.ctaLabel}
+          className="block rounded-[22px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C24D18]"
+        >
+          {bannerStage}
+        </a>
+      ) : (
+        bannerStage
+      )}
+
+      {isTokenRelay ? (
+        <div className="rounded-2xl border border-[#8A5E3A]/12 bg-[#FCF9F4] p-3.5">
+          <div className="grid grid-cols-4 gap-2">
+            {[
+              { name: "OpenAI", icon: "/assets/ai-chatgpt-icon.jpg" },
+              { name: "Claude", icon: "/assets/ai-claude-icon.jpg" },
+              { name: "Gemini", icon: "/assets/ai-gemini-icon.jpg" },
+              { name: "Grok", icon: "/assets/ai-grok-icon.jpg" },
+            ].map((m) => (
+              <div
+                key={m.name}
+                className="flex items-center gap-1.5 rounded-xl border border-[#EDE2D6] bg-white px-2.5 py-2"
+              >
+                <img src={m.icon} alt={m.name} className="h-4 w-4 shrink-0 rounded object-cover" />
+                <span className="truncate text-[11px] font-bold text-[#17120E]">{m.name}</span>
+              </div>
+            ))}
+          </div>
+          {slot.clients && slot.clients.length > 0 ? (
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-[#EADBC9] bg-white/85 px-3 py-2 text-[10.5px] font-semibold text-[#6A584B]">
+              <span className="shrink-0 font-bold text-[#9A4B24]">直连客户端</span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {slot.clients.slice(0, 4).map((client) => (
+                  <span
+                    key={client}
+                    className="rounded-md bg-[#FAF3EA] px-2 py-0.5 font-mono text-[10px] font-bold text-[#3C2F26]"
+                  >
+                    {client}
+                  </span>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : (
+        <div className="rounded-2xl border border-[#8A5E3A]/12 bg-[#FCF9F4] p-3.5">
+          <div className="grid grid-cols-4 gap-2">
+            {[
+              { code: "HK", name: "中国香港" },
+              { code: "JP", name: "日本东京" },
+              { code: "SG", name: "新加坡" },
+              { code: "US", name: "美国西岸" },
+            ].map((node) => (
+              <div
+                key={node.code}
+                className="flex items-center justify-between rounded-xl border border-[#EDE2D6] bg-white px-2.5 py-2 text-[11px]"
+              >
+                <span className="truncate font-bold text-[#17120E]">{node.name}</span>
+                <span className="shrink-0 font-mono text-[10px] font-extrabold text-[#7B61C9]">
+                  {node.code}
+                </span>
+              </div>
+            ))}
+          </div>
+          {slot.clients && slot.clients.length > 0 ? (
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-[#EADBC9] bg-white/85 px-3 py-2 text-[10.5px] font-semibold text-[#6A584B]">
+              <span className="shrink-0 font-bold text-[#7B61C9]">一键导入</span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {slot.clients.map((client) => (
+                  <span
+                    key={client}
+                    className="rounded-md bg-[#F5F1FC] px-2 py-0.5 font-mono text-[10px] font-bold text-[#463675]"
+                  >
+                    {client}
+                  </span>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      )}
     </div>
   );
 }
@@ -3367,6 +3502,10 @@ export default function FlagshipHomeExperience({
             <h2 className="text-balance text-3xl font-extrabold leading-[1.14] tracking-[-0.032em] text-[#1A1410] xl:text-[40px]">
               关联生态项目
             </h2>
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#8A5E3A]/15 bg-white/90 px-4 py-1.5 text-xs font-bold text-[#6A574A] shadow-[0_6px_18px_-14px_rgba(32,20,10,0.28)]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#C85A26]" />
+              <span>官方姊妹矩阵 · Weave Tok × 奶芙云</span>
+            </span>
           </div>
 
           <div data-reveal="true" className={cn("grid gap-6 lg:grid-cols-2", styles.scrollReveal, styles.revealDelay1)}>
@@ -3378,44 +3517,40 @@ export default function FlagshipHomeExperience({
                   data-testid={`partner-ad-slot-${slot.id}`}
                   onPointerMove={handleSpotlightMove}
                   className={cn(
-                    "group flex flex-col justify-between rounded-[32px] p-7 xl:p-8",
+                    "group flex flex-col justify-between rounded-[32px] p-6 transition-transform duration-300 ease-out hover:-translate-y-1 xl:p-7",
                     styles.ivoryStageShell,
                     styles.spotlightCard
                   )}
                 >
-                  <div className="relative z-10 space-y-5">
+                  <div className="relative z-10 space-y-4">
                     <div className="flex items-center justify-between gap-3">
                       <span className="inline-flex items-center gap-2 rounded-full border border-[#E5CCB2] bg-[#FAF4EC] px-3 py-1 text-xs font-bold text-[#9A4B24]">
                         {slot.visualKind === "token-relay" ? (
                           <Server className="h-3.5 w-3.5 text-[#C85A26]" />
                         ) : (
-                          <Globe className="h-3.5 w-3.5 text-[#C85A26]" />
+                          <Globe className="h-3.5 w-3.5 text-[#7B61C9]" />
                         )}
                         <span>{slot.slotTag}</span>
                       </span>
-                      <span className="rounded-full border border-[#8A5E3A]/14 bg-white/90 px-3 py-1 text-[11px] font-bold text-[#8E725C]">
-                        {slot.badge}
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/90 bg-emerald-50/90 px-3 py-1 text-[11px] font-bold text-emerald-700">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                        <span>现已开放</span>
                       </span>
                     </div>
 
-                    <div>
-                      <h3 className="text-2xl font-extrabold tracking-tight text-[#17120E]">
-                        {slot.title}
-                      </h3>
-                      <p className="mt-2 text-sm leading-6 text-[#645345]">
-                        {slot.subtitle}
-                      </p>
-                    </div>
-
                     <PartnerPromoVisual slot={slot} />
+
+                    <p className="text-[13.5px] leading-6 text-[#5E4E41]">
+                      {slot.subtitle}
+                    </p>
                   </div>
 
-                  <div className="relative z-10 mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[#8A5E3A]/12 pt-5">
+                  <div className="relative z-10 mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#8A5E3A]/12 pt-4">
                     <div className="flex flex-wrap items-center gap-2">
                       {slot.highlights.map((tag) => (
                         <span
                           key={tag}
-                          className="rounded-full border border-[#8A5E3A]/12 bg-white/85 px-2.5 py-1 text-[11px] font-semibold text-[#5E4D40]"
+                          className="rounded-full border border-[#8A5E3A]/12 bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-[#5E4D40]"
                         >
                           {tag}
                         </span>
@@ -3427,10 +3562,10 @@ export default function FlagshipHomeExperience({
                         href={slot.href}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-full bg-[#1C1917] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#312C28]"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#1C1917] px-5 py-2.5 text-xs font-bold text-white shadow-[0_12px_24px_-14px_rgba(28,25,23,0.65)] transition-colors duration-200 hover:bg-[#C85A26]"
                       >
                         <span>{slot.ctaLabel}</span>
-                        <ArrowUpRight className="h-3.5 w-3.5" />
+                        <ArrowUpRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
                       </a>
                     ) : (
                       <button

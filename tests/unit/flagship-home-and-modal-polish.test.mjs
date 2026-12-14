@@ -383,7 +383,20 @@ test("Flagship v12+ wires site-wide high-fps scroll-morphing topbar, unified meg
   assert.match(flagshipCss, /\.stickyStageLayer/);
   assert.match(showcaseConfig, /HOME_PARTNER_PROMO_SLOTS/);
   assert.match(showcaseConfig, /API Token 中转站/);
+  assert.match(showcaseConfig, /Weave Tok/);
+  assert.match(showcaseConfig, /https:\/\/weavetok\.com\//);
+  assert.match(showcaseConfig, /奶芙云/);
+  assert.match(showcaseConfig, /https:\/\/naifuair\.com\//);
   assert.match(showcaseConfig, /global-network-node/);
+  assert.doesNotMatch(showcaseConfig, /即将开放|预留引流入口/);
+  for (const banner of ["partner-weavetok-banner.jpg", "partner-naifucloud-banner.jpg"]) {
+    const bannerPath = path.join(root, "public", "assets", "showcase", banner);
+    assert.ok(fs.existsSync(bannerPath), `Expected partner banner ${banner} to exist`);
+    assert.ok(fs.statSync(bannerPath).size > 20_000, `Expected partner banner ${banner} to be non-empty`);
+  }
+  const flagshipI18n = read("lib/i18n/dictionaries/flagship-home.ts");
+  assert.match(flagshipI18n, /"前往奶芙云":\s*"Visit Naifu Cloud"/);
+  assert.match(flagshipI18n, /"访问 Weave Tok":\s*"Visit Weave Tok"/);
   assert.match(showcaseConfig, /icons:\s*\["\/assets\/ai-chatgpt-icon\.jpg"\]/);
   const idx02 = flagship.indexOf('data-testid="flagship-showcase-02"');
   const idx04 = flagship.indexOf('data-testid="flagship-showcase-04"');

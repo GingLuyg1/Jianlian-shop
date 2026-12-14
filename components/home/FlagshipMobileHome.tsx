@@ -617,57 +617,125 @@ export default function FlagshipMobileHome({
 
       {/* 7. 关联生态项目（对齐桌面端第 4 屏倒数第二页） */}
       <section data-testid="mobile-partner-ad-slots" className="space-y-3">
-        <h2 className="px-1 text-base font-black tracking-tight text-[#17120E]">关联生态项目</h2>
-        <div className="space-y-2.5">
-          {HOME_PARTNER_PROMO_SLOTS.map((slot) => (
-            <article
-              key={slot.id}
-              className={cn("rounded-[24px] p-4", styles.porcelainCard)}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FAF4EC] px-2.5 py-0.5 text-[11px] font-bold text-[#9A4B24]">
-                  {slot.visualKind === "token-relay" ? (
-                    <Server className="h-3 w-3 text-[#C85A26]" />
-                  ) : (
-                    <Globe className="h-3 w-3 text-[#C85A26]" />
-                  )}
-                  <span>{slot.slotTag}</span>
-                </span>
-                <span className="text-[10.5px] font-bold text-[#8E725C]">{slot.badge}</span>
-              </div>
-              <h3 className="mt-2.5 text-base font-black text-[#17120E]">{slot.title}</h3>
-              <p className="mt-1 text-xs leading-5 text-[#645345]">{slot.subtitle}</p>
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#EFE4D7] pt-3">
-                <div className="flex flex-wrap gap-1.5">
-                  {slot.highlights.slice(0, 2).map((tag) => (
-                    <span key={tag} className="rounded-full bg-[#FCF9F4] px-2 py-0.5 text-[10.5px] font-semibold text-[#5E4D40] ring-1 ring-[#EDE2D6]">
-                      {tag}
-                    </span>
-                  ))}
-                </div>
+        <div className="flex items-center justify-between px-1">
+          <h2 className="text-base font-black tracking-tight text-[#17120E]">关联生态项目</h2>
+          <span className="text-[11px] font-bold text-[#8E725C]">Weave Tok × 奶芙云</span>
+        </div>
+        <div className="space-y-3">
+          {HOME_PARTNER_PROMO_SLOTS.map((slot) => {
+            const isTokenRelay = slot.visualKind === "token-relay";
+            return (
+              <article
+                key={slot.id}
+                data-testid={`mobile-partner-slot-${slot.id}`}
+                className={cn("overflow-hidden rounded-[24px] p-3.5", styles.porcelainCard)}
+              >
+                {/* 宽幅 3D 艺术视觉头图（整块可点击直达官网） */}
                 {slot.href ? (
                   <a
                     href={slot.href}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-xs font-bold text-[#C24D18]"
+                    className="block rounded-[18px]"
                   >
-                    <span>{slot.ctaLabel}</span>
-                    <ArrowUpRight className="h-3.5 w-3.5" />
+                    <div
+                      className={cn(
+                        "relative h-[142px] w-full overflow-hidden rounded-[18px] border",
+                        isTokenRelay
+                          ? "border-[#8A5E3A]/14 bg-[#F6EFE6]"
+                          : "border-[#8D74BA]/16 bg-[#F6F1F8]"
+                      )}
+                    >
+                      {slot.coverImage ? (
+                        <img
+                          src={slot.coverImage}
+                          alt={slot.title}
+                          className="absolute inset-0 z-0 h-full w-full object-cover object-right"
+                        />
+                      ) : null}
+                      <div
+                        className="pointer-events-none absolute inset-0 z-[1]"
+                        style={{
+                          background: isTokenRelay
+                            ? "linear-gradient(96deg, rgba(251,247,241,0.95) 0%, rgba(251,247,241,0.82) 38%, rgba(251,247,241,0.12) 58%, rgba(251,247,241,0) 74%)"
+                            : "linear-gradient(96deg, rgba(251,248,245,0.95) 0%, rgba(251,248,245,0.82) 38%, rgba(248,244,252,0.12) 58%, rgba(248,244,252,0) 74%)",
+                        }}
+                      />
+                      <span className="absolute right-2.5 top-2.5 z-10 inline-flex items-center gap-1 rounded-full border border-white/90 bg-white/90 px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#2D241E]">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                        <span>{slot.domainLabel || slot.badge}</span>
+                      </span>
+                      <div className="relative z-10 flex h-full max-w-[66%] flex-col justify-between p-3.5">
+                        <span className="inline-flex w-fit items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-bold text-[#9A4B24] ring-1 ring-[#E5CCB2]">
+                          {isTokenRelay ? (
+                            <Server className="h-2.5 w-2.5 text-[#C85A26]" />
+                          ) : (
+                            <Globe className="h-2.5 w-2.5 text-[#7B61C9]" />
+                          )}
+                          <span>{slot.slotTag}</span>
+                        </span>
+                        <div>
+                          <h3 className="text-[19px] font-black leading-tight text-[#17120E]">{slot.title}</h3>
+                          {slot.tagline ? (
+                            <div className="mt-0.5 text-[10.5px] font-bold text-[#8B5532]">{slot.tagline}</div>
+                          ) : null}
+                        </div>
+                      </div>
+                    </div>
                   </a>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => openPublicSupport()}
-                    className="inline-flex items-center gap-1 text-xs font-bold text-[#C24D18]"
-                  >
-                    <span>{slot.ctaLabel}</span>
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </div>
-            </article>
-          ))}
+                ) : null}
+
+                {slot.metrics && slot.metrics.length > 0 ? (
+                  <div className="mt-3 grid grid-cols-3 gap-1.5">
+                    {slot.metrics.map((metric) => (
+                      <div
+                        key={metric.label}
+                        className="rounded-xl border border-[#EDE2D6] bg-[#FCF9F4] px-2.5 py-1.5 text-center"
+                      >
+                        <div className="font-mono text-xs font-black text-[#17120E]">{metric.value}</div>
+                        <div className="truncate text-[10px] font-semibold text-[#7A685B]">{metric.label}</div>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+
+                <p className="mt-2.5 text-xs leading-5 text-[#5E4E41]">{slot.subtitle}</p>
+
+                <div className="mt-3 space-y-2.5 border-t border-[#EFE4D7] pt-3">
+                  <div className="flex flex-wrap gap-1.5">
+                    {(slot.clients ?? slot.highlights).slice(0, 4).map((tag) => (
+                      <span
+                        key={tag}
+                        className="rounded-full bg-[#FCF9F4] px-2 py-0.5 font-mono text-[10px] font-bold text-[#5E4D40] ring-1 ring-[#EDE2D6]"
+                      >
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                  {slot.href ? (
+                    <a
+                      href={slot.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[#1C1917] px-4 text-xs font-bold text-white active:scale-[0.99]"
+                    >
+                      <span>{slot.ctaLabel}</span>
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => openPublicSupport()}
+                      className="inline-flex items-center gap-1 text-xs font-bold text-[#C24D18]"
+                    >
+                      <span>{slot.ctaLabel}</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              </article>
+            );
+          })}
         </div>
       </section>
 
