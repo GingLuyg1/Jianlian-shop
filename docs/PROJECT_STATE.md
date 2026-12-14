@@ -1,5 +1,16 @@
 # Jianlian Shop 当前项目状态
 
+## 2026-12-15：经营趋势曲线重塑、首页大屏/笔记本双密度、分类同域名容灾与全站去上游化上线
+
+- **线上生产基线**：`8ff8aa5c6ec8d89c844596fcb4b72add2fd11c4b`（`/www/releases/jianlian-shop-8ff8aa5c6ec8d89c844596fcb4b72add2fd11c4b`，回滚基线 `/www/releases/jianlian-shop-ae9d4dd8ca1b3329cc313d38de47f95c1be00d53`；`PRODUCTION_SWITCH=PASS`，`PM2_SAVE=PASS`，`/api/health` 返回 `200` / `commit_sha: "8ff8aa5c6ec8"`）。
+- **核心交付**：
+  1. 后台「经营趋势」图表升级为单调平滑防下穿曲线 + 自适应纵向渐变面积填充 + 10 项高区分度色盘（默认 5 条线分属蓝/绿/橙/紫/红五大色系）+ 磨砂玻璃 Tooltip 与虚线网格修复。
+  2. 首页恢复 1080p/2K 桌面大屏正常饱满比例（顶栏 `1490px`、首屏/3D 轮盘 `1520px`、`cardScale` 上限 `1.18`），同时在笔记本屏幕（≤ 1500px 宽或 ≤ 850px 高）及侧边栏展开时自动切换紧凑缩小模式防裁切。
+  3. 新增同域名服务端 SWR 缓存接口 `GET /api/catalog/categories`（公网实测 `200` 返回 67 个可见分类），浏览器端不再直连 `*.supabase.co` 读取分类；同步加固 `lib/seo.ts` 与 `ProductSeoShell.tsx`，防止服务端查库偶发抖动导致错误缓存和误判 404「商品已下架」。
+  4. 全站前台代码、12 个中英文字典及生产数据库 439 个商品描述完成「去上游化 → 官方直供」清洗（写前落盘 `0600` 完整备份，写后只读复核残留为 0）。
+- **运维提醒**：服务器磁盘当前 `36G/49G`（`76%`，剩 `12G`），下次发版前建议通过官方 `production-release.sh cleanup` 清理旧 release。
+- **完整交接文档**：见 `docs/HANDOFF_20261215.md`。
+
 ## 2026-12-14：前台旗舰收尾、全站英文覆盖与低配流畅度优化全部上线
 
 - **线上生产基线**：`b457bc88d583a666ea194aa4647a9540a7ff9804`（`www.jianlian.shop` 全站 HTTP 200，`PRODUCTION_SWITCH=PASS`，`CLEANUP_ASSESSMENT=PASS`）。
