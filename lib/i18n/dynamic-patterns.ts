@@ -467,6 +467,19 @@ export const DYNAMIC_EN_PATTERNS: ReadonlyArray<DynamicPatternRule> = [
   { pattern: /^成功提取\s*(\d+)\s*条新验证码！$/, replace: (m) => `Fetched ${m[1]} new verification code(s)!` },
   { pattern: /^移除\s*(.+)$/, replace: (m, tr) => `Remove ${tr(m[1])}` },
 
+  // Flagship v21 homepage, topbar & fiat safety modal dynamic labels
+  { pattern: /^(.+?)（点击前往\s*(.+?)）$/, replace: (m, tr) => `${tr(m[1])} (Click to open ${m[2]})` },
+  { pattern: /^切换到第\s*(\d+)\s*张首页图$/, replace: (m) => `Switch to hero slide ${m[1]}` },
+  { pattern: /^跳转到第\s*(\d+)\s*屏：(.+)$/, replace: (m, tr) => `Jump to section ${m[1]}: ${tr(m[2])}` },
+  { pattern: /^全部\s*([\d,]+)\s*款$/, replace: (m) => `All ${m[1]}` },
+  { pattern: /^([\d,]+)\s*款$/, replace: (m) => `${m[1]} items` },
+  { pattern: /^全站\s*([\d,]+)\s*款精选数字商品$/, replace: (m) => `${m[1]} Curated Digital Products` },
+  { pattern: /^有效至\s*(.+)$/, replace: (m) => `Valid until ${m[1]}` },
+  { pattern: /^账户余额：(.+)$/, replace: (m) => `Balance: ${m[1]}` },
+  { pattern: /^账户余额\s+(.+)$/, replace: (m) => `Balance ${m[1]}` },
+  { pattern: /^(.+?)安全收银提示\s*·\s*请阅读后继续完成付款$/, replace: (m, tr) => `${tr(m[1])} Checkout Safety Notice · Read to continue` },
+  { pattern: /^请阅读提示（剩余\s*(\d+)\s*秒）$/, replace: (m) => `Please read (${m[1]}s remaining)` },
+
   // Generic copy / copied labels
   { pattern: /^已复制(.+)$/, replace: (m, tr) => `Copied ${tr(m[1])}` },
   { pattern: /^(.+?)已复制$/, replace: (m, tr) => `${tr(m[1])} copied` },

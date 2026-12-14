@@ -696,8 +696,9 @@ export async function loadExtendedEnglishDictionaries(): Promise<void> {
       import("./dictionaries/giftcard-sim-extra"),
       import("./dictionaries/giftcard-brands-static"),
       import("./dictionaries/giftcard-brands-dynamic"),
+      import("./dictionaries/flagship-home"),
     ])
-      .then(([coreUi, checkoutPayment, accountPromo, toolsTutorials, catalogProducts, productDetails, apiOtpDocs, simDetails, giftcardSimExtra, giftcardBrandsStatic, giftcardBrandsDynamic]) => {
+      .then(([coreUi, checkoutPayment, accountPromo, toolsTutorials, catalogProducts, productDetails, apiOtpDocs, simDetails, giftcardSimExtra, giftcardBrandsStatic, giftcardBrandsDynamic, flagshipHome]) => {
         registerEnglishDictionary(coreUi.CORE_UI_EN_MAP);
         registerEnglishDictionary(checkoutPayment.CHECKOUT_PAYMENT_EN_MAP);
         registerEnglishDictionary(accountPromo.ACCOUNT_PROMO_EN_MAP);
@@ -708,6 +709,7 @@ export async function loadExtendedEnglishDictionaries(): Promise<void> {
         registerEnglishDictionary(simDetails.SIM_DETAILS_EN_MAP);
         registerEnglishDictionary(giftcardSimExtra.GIFTCARD_SIM_EXTRA_EN_MAP);
         registerEnglishDictionary(giftcardBrandsStatic.GIFTCARD_BRANDS_STATIC_EN_MAP);
+        registerEnglishDictionary(flagshipHome.FLAGSHIP_HOME_EN_MAP);
         registerDynamicPatterns(catalogProducts.CATALOG_DYNAMIC_PATTERNS);
         registerDynamicPatterns(giftcardBrandsDynamic.GIFTCARD_BRANDS_DYNAMIC_PATTERNS);
         registerPhrasePairs(catalogProducts.CATALOG_PHRASE_PAIRS);
