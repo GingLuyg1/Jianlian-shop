@@ -1907,9 +1907,9 @@ function ProductPanel({
       : "/";
 
   return (
-    <Card data-testid="storefront-product-list" data-catalog-route={pageRoute} data-catalog-page-ready={resultReady && !error ? "true" : "false"} aria-busy={isLoading} className={cn("min-h-0 overflow-hidden border-[#ead8c8] bg-transparent bg-[linear-gradient(155deg,rgba(255,255,255,0.52),rgba(255,250,245,0.48))] shadow-[0_14px_40px_-20px_rgba(133,82,43,0.26),inset_0_1px_0_rgba(255,255,255,0.62)] [contain:layout_style] lg:h-full", isMobile && "!h-full !max-h-full !overflow-hidden !rounded-2xl flex flex-col")}>
+    <Card data-testid="storefront-product-list" data-catalog-route={pageRoute} data-catalog-page-ready={resultReady && !error ? "true" : "false"} aria-busy={isLoading} className={cn("min-h-0 overflow-hidden border-[#ead8c8] bg-transparent bg-[linear-gradient(155deg,rgba(255,255,255,0.52),rgba(255,250,245,0.48))] shadow-[0_14px_40px_-20px_rgba(133,82,43,0.26),inset_0_1px_0_rgba(255,255,255,0.62)] [contain:layout_style] lg:h-full", !isMobile && "lg:w-[calc(100%-130px)] lg:justify-self-start", isMobile && "!h-full !max-h-full !overflow-hidden !rounded-2xl flex flex-col")}>
       <CardContent className={cn(productPanelContentClassName, isMobile && "!p-2 !h-full !min-h-0 !overflow-hidden flex flex-col")}>
-        <div ref={productListTopRef} className={cn("mb-2 flex flex-col justify-between gap-2 sm:mb-3 sm:gap-3", !isMobile && "xl:flex-row xl:items-start")}>
+        <div ref={productListTopRef} className={cn("mb-2 flex flex-col justify-between gap-2 sm:mb-3 sm:gap-3", !isMobile && "xl:flex-row xl:flex-wrap xl:items-start 2xl:flex-nowrap")}>
           <div className={cn("flex min-w-0 items-center justify-between gap-2", !isMobile && "xl:block xl:shrink-0")}>
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
               <h1 className={cn("min-h-6 min-w-0 break-words text-base font-bold leading-snug sm:min-h-7 sm:whitespace-nowrap sm:text-xl", resultReady && "catalog-title-enter")}>{activeCategory?.name || ""}</h1>
@@ -1926,8 +1926,8 @@ function ProductPanel({
               </span>
             </div>
           </div>
-          <div className={cn("flex w-full flex-wrap items-center gap-2 sm:flex-nowrap", !isMobile && "xl:min-w-[380px] xl:max-w-[760px] xl:flex-1")}>
-            <div className="relative min-w-[160px] flex-1">
+          <div className={cn("flex w-full flex-wrap items-center gap-2 sm:flex-nowrap", !isMobile && "xl:min-w-0 xl:max-w-[760px] xl:flex-1")}>
+            <div className="relative min-w-[140px] flex-1">
               <Search className={cn("pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-[#7d6355]", isMobile ? "h-3.5 w-3.5" : "left-3.5 sm:left-4 h-4 w-4")} />
               <MarqueePlaceholderInput
                 disabled={Boolean(routePendingTarget)}

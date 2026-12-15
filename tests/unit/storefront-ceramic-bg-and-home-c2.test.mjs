@@ -90,7 +90,7 @@ test("Storefront outermost content containers use unified ~50% warm ceramic glas
   assert.match(allProducts, /bg-transparent bg-\[linear-gradient\(155deg,rgba\(255,255,255,0\.52\),rgba\(255,250,245,0\.48\)\)\]/);
   assert.doesNotMatch(allProducts, /bg-white\/(?:45|65)\b/);
   assert.match(mallContent, /storefront-secondary-categories[\s\S]*?bg-transparent bg-\[linear-gradient\(155deg,rgba\(255,255,255,0\.52\),rgba\(255,250,245,0\.48\)\)\]/);
-  assert.match(mallContent, /storefront-product-list[\s\S]*?bg-transparent bg-\[linear-gradient\(155deg,rgba\(255,255,255,0\.52\),rgba\(255,250,245,0\.48\)\)\]/);
+  assert.match(mallContent, /storefront-product-list[\s\S]*?bg-transparent bg-\[linear-gradient\(155deg,rgba\(255,255,255,0\.52\),rgba\(255,250,245,0\.48\)\)\][\s\S]*?lg:w-\[calc\(100%-130px\)\]/);
   assert.doesNotMatch(mallContent, /products-scroll-fade-top/);
   assert.doesNotMatch(mallContent, /products-scroll-fade-bottom/);
   assert.match(topBar, /mobile-header-inline-announcement[\s\S]*?bg-white\/\[0\.45\]/);
