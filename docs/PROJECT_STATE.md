@@ -1,5 +1,14 @@
 # Jianlian Shop 当前项目状态
 
+## 2026-12-16 01:53：后台 API 申请记录完整留档与状态筛选、老版首页死代码/废图彻底清理上线
+
+- **线上生产基线**：`b8f2251144ff18430123a8270fafcb3ef2c0d7a2`（`/www/releases/jianlian-shop-b8f2251144ff18430123a8270fafcb3ef2c0d7a2`，回滚基线 `/www/releases/jianlian-shop-47e7b115e9a5047aaf53f177be51c59e2088e2ed`；`PRODUCTION_SWITCH=PASS`，`PM2_SAVE=PASS`，服务器磁盘 `31G/49G` / `66%` / 剩 `17G`）。
+- **核心交付**：
+  1. 后台「代理与分销管理 - API 申请记录」默认保留并展示全部历史申请（`pending` 置顶 + `approved / rejected / revoked` 完整留档），新增 5 档状态筛选与计数、审核时间展示、已拒绝记录二次确认「重新通过」及更完整的拒绝审计日志（无需数据库 Migration，历史被拒记录自动立即可见）；
+  2. 彻底清理老版首页死代码与 18 张废弃图片（`f11c485f`，净删 2,355 行代码 + 约 3.94 MB 旧图），移除失效后台「首页轮播」Tab 与候选模板 C，锁定唯一正式 3D 弧面轮盘首屏；
+  3. 发布已变基整合最新 `origin/main`（含 `47e7b115` Telegram 容灾备份、Bitrefill 统一 13.5% 加价、默认排序优先 `sort_order`、3:2 国旗徽章等）。
+- **完整交接文档**：见 `docs/HANDOFF_20261216.md`。
+
 ## 2026-12-15 03:28：全站 60Hz 低配流畅度、暖瓷充值/商城订单重构、首页滚动缩放与旧 release 清理上线
 
 - **线上生产基线**：`8180c49bdc426c284ed8f3952de0dbecb9b8bf57`（`/www/releases/jianlian-shop-8180c49bdc426c284ed8f3952de0dbecb9b8bf57`，回滚基线 `/www/releases/jianlian-shop-8ff8aa5c6ec8d89c844596fcb4b72add2fd11c4b`；`PRODUCTION_SWITCH=PASS`，`PM2_SAVE=PASS`，`CLEANUP_ASSESSMENT=PASS`，服务器磁盘 `30G/49G` / `64%` / 剩 `18G`）。
