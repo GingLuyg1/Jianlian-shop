@@ -243,7 +243,7 @@ export default function PromotionPage() {
     <PublicLayout
       mobileNavigationUntilLg
       contentClassName={cn(
-        "mx-auto w-full max-w-[1540px] px-[var(--storefront-content-padding-x)] py-3 lg:w-[calc(100%-50px)] lg:max-w-[1490px]",
+        "max-w-none px-4 py-3 md:px-6",
         isMobile && "!w-full !px-3 !py-2.5"
       )}
     >
@@ -500,7 +500,7 @@ function PromotionPageContent() {
       <div
         data-testid="promotion-center-page"
         className={cn(
-          "mx-auto flex w-full max-w-[1490px] flex-col gap-4 pb-12 md:pb-14",
+          "mx-auto flex w-full max-w-[1540px] flex-col gap-4 pb-12 md:pb-14",
           isMobile && "!h-auto !overflow-visible"
         )}
       >

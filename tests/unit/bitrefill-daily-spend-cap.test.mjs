@@ -92,6 +92,14 @@ test("Bitrefill cost-sync-service integrates stock sync (sold_out/restock) and d
   assert.match(costSyncSource, /stockNeedsRestock/);
   assert.match(costSyncSource, /dailySpendCap/);
   assert.match(costSyncSource, /Asia\/Shanghai \(UTC\+8 00:00\)/);
+  assert.match(costSyncSource, /const markupPercent = clampNumber\(options\.markupPercent,\s*13\.5,\s*0,\s*100\)/);
+  assert.match(costSyncSource, /const simMarkupPercent = clampNumber\(options\.simMarkupPercent,\s*13\.5,\s*0,\s*100\)/);
+
+  const roundSource = fs.readFileSync(
+    path.join(repoRoot, "scripts/ops/supplier-stock-round.ts"),
+    "utf8"
+  );
+  assert.match(roundSource, /markupPercent:\s*13\.5,\s*simMarkupPercent:\s*13\.5/);
 });
 
 test("Bitrefill Telegram HTML report formatter renders structured card with product names, top drift, stock changes, and grouped Chinese anomalies", () => {

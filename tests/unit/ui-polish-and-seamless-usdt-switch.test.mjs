@@ -115,3 +115,24 @@ test("Catalog recommended sort strictly follows admin sort_order before CTR tieb
   assert.ok(ctrDiffIdx > 0, "ctrDiff tiebreaker should exist");
   assert.ok(productOrderIdx < ctrDiffIdx, "Admin sort_order must take precedence over CTR score");
 });
+
+test("Inner storefront page widths align with Account Center (1540px) and Catalog (calc(100%-130px)) baselines", () => {
+  const faq = read("app/faq/page.tsx");
+  const tools = read("app/tools/page.tsx");
+  const recharge = read("components/account/AccountRechargeContent.tsx");
+  const promotion = read("app/promotion/page.tsx");
+  const allProducts = read("components/products/AllProductsContent.tsx");
+  const tutorialsCss = read("components/account/TutorialsGlass.module.css");
+
+  assert.match(faq, /max-w-\[1540px\]/);
+  assert.doesNotMatch(faq, /max-w-\[1490px\]/);
+  assert.match(tools, /max-w-\[1540px\]/);
+  assert.doesNotMatch(tools, /max-w-\[1490px\]/);
+  assert.match(recharge, /max-w-\[1540px\]/);
+  assert.doesNotMatch(recharge, /max-w-\[1510px\]/);
+  assert.match(promotion, /max-w-\[1540px\]/);
+  assert.doesNotMatch(promotion, /max-w-\[1490px\]/);
+
+  assert.match(allProducts, /lg:mx-auto lg:h-\[calc\(100dvh-84px\)\] lg:w-\[calc\(100%-130px\)\]/);
+  assert.match(tutorialsCss, /width:calc\(100% - 130px\)/);
+});

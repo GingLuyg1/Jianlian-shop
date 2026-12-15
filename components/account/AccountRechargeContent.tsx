@@ -910,7 +910,6 @@ export default function AccountRechargeContent() {
         data-testid="recharge-layout"
         className={cn(
           "mx-auto flex w-full max-w-[1540px] flex-col gap-3.5 overflow-visible md:min-h-0 md:overflow-hidden",
-          !isMobile && "lg:w-[calc(100%-30px)] lg:max-w-[1510px]",
           publicMainPanelHeightClassName,
           isMobile && "!h-auto !min-h-0 !overflow-visible !gap-3"
         )}

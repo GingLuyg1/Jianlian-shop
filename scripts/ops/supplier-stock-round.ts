@@ -18,7 +18,7 @@ async function main() {
     const pricing = job === "bitrefill-price";
     const result = await syncBitrefillCostsAndRates(db, {
       mode: "apply", stockOnly: !pricing, syncStock: !pricing,
-      updateRetailPrice: pricing, markupPercent: 13, maxPriceDriftPercent: 15,
+      updateRetailPrice: pricing, markupPercent: 13.5, simMarkupPercent: 13.5, maxPriceDriftPercent: 15,
       notifyOnAnomaly: pricing,
       // Fetch FX on schedule, then wait for the stock writer before loading SKU metadata.
       beforeCatalog: pricing ? async () => {

@@ -508,7 +508,7 @@ export default function AllProductsContent() {
         data-testid="storefront-all-products"
         className={cn(
           "min-h-0 overflow-hidden !rounded-[26px] border-[#ead8c8] bg-transparent bg-[linear-gradient(155deg,rgba(255,255,255,0.52),rgba(255,250,245,0.48))] [contain:layout_style] shadow-[0_14px_40px_-20px_rgba(133,82,43,0.26),inset_0_1px_0_rgba(255,255,255,0.62)]",
-          !isMobile && "lg:h-[calc(100dvh-84px)]",
+          !isMobile && "lg:mx-auto lg:h-[calc(100dvh-84px)] lg:w-[calc(100%-130px)]",
           isMobile && "!h-auto !overflow-visible min-h-[calc(100dvh-72px)] !rounded-2xl"
         )}
       >

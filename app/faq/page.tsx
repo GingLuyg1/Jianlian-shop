@@ -709,7 +709,7 @@ export default function FAQPage() {
       <div
         data-testid="faq-glass-page"
         className={cn(
-          "mx-auto flex w-full min-w-0 max-w-[1540px] flex-col gap-3.5 overflow-visible lg:min-h-0 lg:w-[calc(100%-50px)] lg:max-w-[1490px] lg:overflow-hidden",
+          "mx-auto flex w-full min-w-0 max-w-[1540px] flex-col gap-3.5 overflow-visible lg:min-h-0 lg:overflow-hidden",
           publicMainPanelHeightClassName,
           isMobile && "!h-auto !min-h-0 !overflow-visible"
         )}

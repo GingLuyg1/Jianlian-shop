@@ -220,9 +220,9 @@ export async function syncBitrefillCostsAndRates(
   const updateRetailPrice = !stockOnly && Boolean(options.updateRetailPrice);
   const syncStock = options.syncStock !== false;
   const capBufferPercent = clampNumber(options.capBufferPercent, 5, 0, 30);
-  const markupPercent = clampNumber(options.markupPercent, 10, 0, 100);
-  const simMarkupPercent = clampNumber(options.simMarkupPercent, 12, 0, 100);
-  const maxPriceDriftPercent = clampNumber(options.maxPriceDriftPercent, 15, 1, 50);
+  const markupPercent = clampNumber(options.markupPercent, 13.5, 0, 100);
+  const simMarkupPercent = clampNumber(options.simMarkupPercent, 13.5, 0, 100);
+  const maxPriceDriftPercent = clampNumber(options.maxPriceDriftPercent, 15, 1, 90);
   const notifyOnAnomaly = options.notifyOnAnomaly !== false;
 
   const dayStartIso = getBeijingDayStartIso();
@@ -327,8 +327,7 @@ export async function syncBitrefillCostsAndRates(
     return meta && String(meta.supplier ?? "").trim() === "bitrefill";
   });
 
-  // Resolve parent category_id for each Bitrefill product so SIM 卡服务 applies simMarkupPercent (12%)
-  // while Gift Cards & other Bitrefill categories apply markupPercent (10%) dynamically on every sync.
+  // Resolve parent category_id for each Bitrefill product (both Gift Cards & SIM/Topup now default to unified 13.5% markup).
   const productCategoryMap = new Map<string, string>();
   const productNameMap = new Map<string, string>();
   const distinctProductIds = Array.from(new Set(bitrefillSkus.map((s) => String(s.product_id ?? "")).filter(Boolean)));
