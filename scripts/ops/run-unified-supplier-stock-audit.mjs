@@ -14,6 +14,8 @@
  */
 import { execFile } from "node:child_process";
 import fs from "node:fs";
+import http from "node:http";
+import https from "node:https";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -21,6 +23,11 @@ import {
   formatTelegramNotificationMessage,
   sendTelegramHtmlMessage,
 } from "../../lib/notifications/telegram-core.mjs";
+
+const DEFAULT_AUDIT_STATE_PATH = "/var/lib/jianlian/last-unified-stock-audit.json";
+const DEFAULT_TELEGRAM_TIMEOUT_MS = 15_000;
+const DEFAULT_RESEND_ENDPOINT = "https://api.resend.com/emails";
+const DEFAULT_RESEND_TIMEOUT_MS = 15_000;
 
 export const UNIFIED_SUPPLIER_ORDER = Object.freeze([
   { key: "didipifa", label: "滴滴批发网", timeoutMs: 6 * 60_000 },
@@ -167,13 +174,24 @@ function summarizeErrorReason(stderr, stdout, fallbackMessage) {
     return picked.slice(0, 120);
   }
   const parsedJson = tryExtractLastJsonObject(stdout);
-  if (parsedJson) {
-    const failedCount = parsedJson.SKUS_FAILED ?? parsedJson.failures ?? parsedJson.missing ?? null;
+  const parsedObj = parsedJson ?? parseLooseKeyValueObject(stdout);
+  if (parsedObj) {
+    const failedCount = parsedObj.SKUS_FAILED ?? parsedObj.failures ?? parsedObj.missing ?? null;
+    const rateLimited = typeof parsedObj.rateLimited === "number" ? parsedObj.rateLimited : 0;
+    const missingPackages = typeof parsedObj.missingPackages === "number" ? parsedObj.missingPackages : 0;
     if (typeof failedCount === "number" && failedCount > 0) {
-      return `部分更新失败（${failedCount} 项）`;
+      const extras = [];
+      if (rateLimited > 0) extras.push(`限流 ${rateLimited}`);
+      if (missingPackages > 0) extras.push(`下架面值 ${missingPackages}`);
+      return extras.length
+        ? `部分更新失败（${failedCount} 项：${extras.join("，")}）`
+        : `部分更新失败（${failedCount} 项）`;
     }
-    if (typeof parsedJson.error === "string" && parsedJson.error.trim()) {
-      return parsedJson.error.trim().slice(0, 120);
+    if (rateLimited > 0) {
+      return `上游限流（${rateLimited} 项）`;
+    }
+    if (typeof parsedObj.error === "string" && parsedObj.error.trim()) {
+      return parsedObj.error.trim().slice(0, 120);
     }
   }
   const outLines = String(stdout ?? "")
@@ -377,6 +395,281 @@ function defaultExecuteSupplier(item, runnerPath) {
   });
 }
 
+export function postJsonOverIpv4(url, { method = "POST", headers = {}, body = "", timeoutMs = DEFAULT_TELEGRAM_TIMEOUT_MS } = {}) {
+  return new Promise((resolve, reject) => {
+    const parsed = new URL(url);
+    const transport = parsed.protocol === "http:" ? http : https;
+    const payloadBuffer = Buffer.from(body, "utf8");
+    let settled = false;
+    const finish = (err, res) => {
+      if (settled) return;
+      settled = true;
+      if (err) reject(err);
+      else resolve(res);
+    };
+    const req = transport.request(
+      parsed,
+      {
+        method,
+        family: 4,
+        headers: {
+          ...headers,
+          "content-length": String(payloadBuffer.byteLength),
+        },
+        timeout: timeoutMs,
+      },
+      (res) => {
+        const chunks = [];
+        let totalBytes = 0;
+        res.on("data", (chunk) => {
+          totalBytes += chunk.byteLength;
+          if (totalBytes <= 64 * 1024) {
+            chunks.push(chunk);
+          }
+        });
+        res.on("end", () => {
+          finish(null, {
+            status: res.statusCode ?? 0,
+            bodyText: Buffer.concat(chunks).toString("utf8"),
+          });
+        });
+        res.on("error", (err) => finish(err));
+      }
+    );
+    req.on("timeout", () => {
+      req.destroy(new Error(`IPv4 request timed out after ${timeoutMs}ms`));
+    });
+    req.on("error", (err) => finish(err));
+    req.write(payloadBuffer);
+    req.end();
+  });
+}
+
+function maskEmailAddress(email) {
+  const trimmed = String(email ?? "").trim();
+  const at = trimmed.indexOf("@");
+  if (at <= 0) return "";
+  const local = trimmed.slice(0, at);
+  const domain = trimmed.slice(at + 1);
+  return `${local.slice(0, Math.min(2, local.length))}***@${domain}`;
+}
+
+async function resolveFallbackAlertEmail(env, fetchImpl = globalThis.fetch) {
+  const direct = String(
+    env.ADMIN_ALERT_EMAIL || env.ALERT_EMAIL || env.SUPPORT_EMAIL || ""
+  ).trim();
+  if (direct && direct.includes("@")) return direct;
+
+  const supabaseUrl = String(env.NEXT_PUBLIC_SUPABASE_URL || "").trim().replace(/\/+$/, "");
+  const serviceKey = String(
+    env.SUPABASE_SERVICE_ROLE_KEY
+      || env.SUPABASE_SERVICE_ROLE
+      || env.SUPABASE_SECRET_KEY
+      || env.SUPABASE_SECRET
+      || env.SUPABASE_SERVICE_KEY
+      || ""
+  ).trim();
+  if (!supabaseUrl || !serviceKey || typeof fetchImpl !== "function") return "";
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8_000);
+  try {
+    const res = await fetchImpl(
+      `${supabaseUrl}/rest/v1/site_settings?setting_key=eq.support_email&select=setting_value&limit=1`,
+      {
+        headers: {
+          apikey: serviceKey,
+          authorization: `Bearer ${serviceKey}`,
+          accept: "application/json",
+        },
+        signal: controller.signal,
+      }
+    );
+    if (!res.ok) return "";
+    const rows = await res.json().catch(() => null);
+    if (!Array.isArray(rows) || !rows.length) return "";
+    const raw = rows[0]?.setting_value;
+    const unwrapped = raw && typeof raw === "object" && "value" in raw ? raw.value : raw;
+    const candidate = String(unwrapped ?? "").trim();
+    return candidate.includes("@") ? candidate : "";
+  } catch {
+    return "";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function sendFallbackResendEmail({
+  resendApiKey,
+  emailFrom,
+  recipient,
+  alert,
+  telegramError,
+  fetchImpl = globalThis.fetch,
+  ipv4FallbackImpl = postJsonOverIpv4,
+  resendEndpoint = DEFAULT_RESEND_ENDPOINT,
+  timeoutMs = DEFAULT_RESEND_TIMEOUT_MS,
+}) {
+  const subject = `【Telegram 推送异常备用通知】${alert.title}`;
+  const detailLines = (alert.details || []).map((item) => `• ${item.label}：${item.value}`);
+  const textParts = [
+    alert.title,
+    "",
+    ...detailLines,
+    ...(alert.actionHint ? ["", `处理建议：${alert.actionHint}`] : []),
+    "",
+    `说明：本次 Telegram 推送在重试与 IPv4 备用直连后仍未成功（${telegramError || "unknown"}），已自动启用邮件备用通道补发。`,
+  ];
+  const html = [
+    `<h3 style="margin:0 0 12px 0;">${alert.title}</h3>`,
+    `<ul style="padding-left:18px;line-height:1.7;">`,
+    ...detailLines.map((line) => `<li>${line.replace(/^•\s*/, "")}</li>`),
+    `</ul>`,
+    alert.actionHint ? `<p><strong>处理建议：</strong>${alert.actionHint}</p>` : "",
+    `<p style="color:#666;font-size:12px;">说明：本次 Telegram 推送失败（${telegramError || "unknown"}），系统已自动切换至 Resend 备用邮件通道送达。</p>`,
+  ].join("");
+
+  const headers = {
+    "content-type": "application/json",
+    authorization: `Bearer ${resendApiKey}`,
+  };
+  const body = JSON.stringify({
+    from: emailFrom,
+    to: [recipient],
+    subject,
+    text: textParts.join("\n"),
+    html,
+  });
+
+  if (typeof fetchImpl === "function") {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetchImpl(resendEndpoint, {
+        method: "POST",
+        headers,
+        body,
+        signal: controller.signal,
+      });
+      if (response.ok) {
+        return { ok: true, status: response.status, mode: "resend-fetch" };
+      }
+      const errText = await response.text().catch(() => "");
+      return { ok: false, status: response.status, error: `Resend HTTP ${response.status} ${errText.slice(0, 120)}`.trim() };
+    } catch (error) {
+      if (typeof ipv4FallbackImpl === "function") {
+        try {
+          const fallback = await ipv4FallbackImpl(resendEndpoint, { method: "POST", headers, body, timeoutMs });
+          if (fallback.status >= 200 && fallback.status < 300) {
+            return { ok: true, status: fallback.status, mode: "resend-ipv4" };
+          }
+          return { ok: false, status: fallback.status, error: `Resend IPv4 HTTP ${fallback.status}` };
+        } catch (fallbackErr) {
+          return { ok: false, error: fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr) };
+        }
+      }
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return { ok: false, error: "fetch unavailable" };
+}
+
+function persistAuditSummarySnapshot(summary, statePath = DEFAULT_AUDIT_STATE_PATH) {
+  if (!statePath) return false;
+  try {
+    const dir = path.dirname(statePath);
+    fs.mkdirSync(dir, { recursive: true });
+    const tmpPath = `${statePath}.tmp.${process.pid}`;
+    const payload = JSON.stringify(
+      {
+        recordedAt: new Date().toISOString(),
+        ...summary,
+      },
+      null,
+      2
+    );
+    fs.writeFileSync(tmpPath, `${payload}\n`, { mode: 0o600 });
+    fs.renameSync(tmpPath, statePath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function deliverUnifiedAuditNotifications({
+  summary,
+  env = {},
+  statePath = DEFAULT_AUDIT_STATE_PATH,
+  telegramTimeoutMs = DEFAULT_TELEGRAM_TIMEOUT_MS,
+  telegramMaxAttempts = 3,
+  telegramRetryDelayMs = 2_000,
+  fetchImpl = globalThis.fetch,
+  ipv4FallbackImpl = postJsonOverIpv4,
+  sleepImpl,
+  sendTelegramImpl = sendTelegramHtmlMessage,
+  resendEndpoint = DEFAULT_RESEND_ENDPOINT,
+}) {
+  const alert = buildUnifiedAuditTelegramAlert(summary);
+  const chatId = String(env.TELEGRAM_ADMIN_CHAT_ID || "").trim();
+  const botToken = String(env.TELEGRAM_BOT_TOKEN || "").trim();
+  const relayUrl = String(env.TELEGRAM_BOT_RELAY_URL || "").trim();
+
+  if (chatId && (botToken || relayUrl)) {
+    const html = formatTelegramNotificationMessage(alert);
+    const sent = await sendTelegramImpl({
+      botToken,
+      chatId,
+      html,
+      apiBaseUrl: String(env.TELEGRAM_API_BASE_URL || "").trim(),
+      relayUrl,
+      relaySecret: String(env.TELEGRAM_BOT_RELAY_SECRET || "").trim(),
+      timeoutMs: telegramTimeoutMs,
+      maxAttempts: telegramMaxAttempts,
+      retryDelayMs: telegramRetryDelayMs,
+      fetchImpl,
+      ipv4FallbackImpl,
+      sleepImpl,
+    });
+    summary.telegramSent = Boolean(sent.ok);
+    if (sent.mode) summary.telegramMode = sent.mode;
+    if (sent.attempts) summary.telegramAttempts = sent.attempts;
+    if (!sent.ok) {
+      summary.telegramError = sent.error || "TELEGRAM_SEND_FAILED";
+    }
+  }
+
+  if (summary.telegramSent === false) {
+    const resendApiKey = String(env.RESEND_API_KEY || "").trim();
+    const emailFrom = String(env.EMAIL_FROM || env.MAIL_FROM || "").trim();
+    if (resendApiKey && emailFrom) {
+      const recipient = await resolveFallbackAlertEmail(env, fetchImpl);
+      if (recipient) {
+        const emailRes = await sendFallbackResendEmail({
+          resendApiKey,
+          emailFrom,
+          recipient,
+          alert,
+          telegramError: summary.telegramError,
+          fetchImpl,
+          ipv4FallbackImpl,
+          resendEndpoint,
+        });
+        summary.fallbackEmailSent = Boolean(emailRes.ok);
+        summary.fallbackEmailRecipient = maskEmailAddress(recipient);
+        if (emailRes.mode) summary.fallbackEmailMode = emailRes.mode;
+        if (!emailRes.ok) {
+          summary.fallbackEmailError = emailRes.error || "FALLBACK_EMAIL_FAILED";
+        }
+      }
+    }
+  }
+
+  summary.stateSnapshotSaved = persistAuditSummarySnapshot(summary, statePath);
+  return summary;
+}
+
 async function runCli() {
   const args = process.argv.slice(2);
   const onlyArg = args.find((a) => a.startsWith("--only="));
@@ -414,22 +707,9 @@ async function runCli() {
       ...loadEnvFile(path.resolve(".env.local")),
       ...process.env,
     };
-    const chatId = (env.TELEGRAM_ADMIN_CHAT_ID || "").trim();
-    const botToken = (env.TELEGRAM_BOT_TOKEN || "").trim();
-    const relayUrl = (env.TELEGRAM_BOT_RELAY_URL || "").trim();
-    if (chatId && (botToken || relayUrl)) {
-      const html = formatTelegramNotificationMessage(buildUnifiedAuditTelegramAlert(summary));
-      const sent = await sendTelegramHtmlMessage({
-        botToken,
-        chatId,
-        html,
-        apiBaseUrl: (env.TELEGRAM_API_BASE_URL || "").trim(),
-        relayUrl,
-        relaySecret: (env.TELEGRAM_BOT_RELAY_SECRET || "").trim(),
-      });
-      summary.telegramSent = sent.ok;
-      if (!sent.ok) summary.telegramError = sent.error || "TELEGRAM_SEND_FAILED";
-    }
+    await deliverUnifiedAuditNotifications({ summary, env });
+  } else {
+    summary.stateSnapshotSaved = persistAuditSummarySnapshot(summary, DEFAULT_AUDIT_STATE_PATH);
   }
 
   console.log(JSON.stringify(summary, null, 2));

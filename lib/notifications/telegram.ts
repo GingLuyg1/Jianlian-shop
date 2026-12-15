@@ -1,5 +1,7 @@
 import "server-only";
 
+import http from "node:http";
+import https from "node:https";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -73,6 +75,59 @@ export function getTelegramBotRuntimeStatus(): TelegramBotRuntimeStatus {
     transportMode: relayUrl ? "relay" : "direct",
     customApiBaseConfigured: Boolean(apiBase && apiBase !== "https://api.telegram.org"),
   };
+}
+
+function postJsonOverIpv4(
+  url: string,
+  init: { method: string; headers: Record<string, string>; body: string; timeoutMs: number }
+): Promise<{ status: number; bodyText: string }> {
+  return new Promise((resolve, reject) => {
+    const parsed = new URL(url);
+    const transport = parsed.protocol === "http:" ? http : https;
+    const payloadBuffer = Buffer.from(init.body, "utf8");
+    let settled = false;
+    const finish = (err: Error | null, res?: { status: number; bodyText: string }) => {
+      if (settled) return;
+      settled = true;
+      if (err) reject(err);
+      else resolve(res!);
+    };
+    const req = transport.request(
+      parsed,
+      {
+        method: init.method,
+        family: 4,
+        headers: {
+          ...init.headers,
+          "content-length": String(payloadBuffer.byteLength),
+        },
+        timeout: init.timeoutMs,
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        let totalBytes = 0;
+        res.on("data", (chunk: Buffer) => {
+          totalBytes += chunk.byteLength;
+          if (totalBytes <= 64 * 1024) {
+            chunks.push(chunk);
+          }
+        });
+        res.on("end", () => {
+          finish(null, {
+            status: res.statusCode ?? 0,
+            bodyText: Buffer.concat(chunks).toString("utf8"),
+          });
+        });
+        res.on("error", (err) => finish(err));
+      }
+    );
+    req.on("timeout", () => {
+      req.destroy(new Error(`IPv4 request timed out after ${init.timeoutMs}ms`));
+    });
+    req.on("error", (err) => finish(err));
+    req.write(payloadBuffer);
+    req.end();
+  });
 }
 
 function unwrapSettingValue(raw: unknown): unknown {
@@ -153,6 +208,7 @@ async function dispatchBusinessEvent(
       apiBaseUrl: config.apiBaseUrl,
       relayUrl: config.relayUrl,
       relaySecret: config.relaySecret,
+      ipv4FallbackImpl: postJsonOverIpv4,
     });
     if (!result.ok && !result.skipped) {
       console.warn(`[Telegram Notify] ${eventType} send failed:`, result.error ?? "unknown");
@@ -431,7 +487,8 @@ export async function sendTelegramDirectReply(params: {
     apiBaseUrl: config.apiBaseUrl,
     replyMarkup: params.replyMarkup,
     replyToMessageId: params.replyToMessageId,
-    timeoutMs: 10000,
+    timeoutMs: 12000,
+    ipv4FallbackImpl: postJsonOverIpv4,
   });
 }
 
@@ -486,6 +543,7 @@ export async function broadcastTelegramAnnouncement(
           apiBaseUrl: config.apiBaseUrl,
           relayUrl: config.relayUrl,
           relaySecret: config.relaySecret,
+          ipv4FallbackImpl: postJsonOverIpv4,
         })
       )
     );
@@ -519,6 +577,7 @@ export async function sendTelegramAdminHtmlAlert(
       apiBaseUrl: config.apiBaseUrl,
       relayUrl: config.relayUrl,
       relaySecret: config.relaySecret,
+      ipv4FallbackImpl: postJsonOverIpv4,
     });
     if (!result.ok && !result.skipped) {
       console.warn("[Telegram Notify] admin_html_alert send failed:", result.error ?? "unknown");
@@ -572,6 +631,7 @@ export async function sendTelegramTestNotification(params: {
           apiBaseUrl: config.apiBaseUrl,
           relayUrl: config.relayUrl,
           relaySecret: config.relaySecret,
+          ipv4FallbackImpl: postJsonOverIpv4,
         })
       )
     );
@@ -600,6 +660,7 @@ export async function sendTelegramTestNotification(params: {
     apiBaseUrl: config.apiBaseUrl,
     relayUrl: config.relayUrl,
     relaySecret: config.relaySecret,
+    ipv4FallbackImpl: postJsonOverIpv4,
   });
 
   return {

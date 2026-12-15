@@ -799,3 +799,82 @@ test("VPS & shop monitor command, admin keyboard button, and structured HTML car
   assert.match(webhookSource, /command\.kind === "vps_status"/);
   assert.match(webhookSource, /queryVpsStatusForTelegram/);
 });
+
+test("sendTelegramHtmlMessage retries transient timeouts via forced IPv4 fallback, avoids retrying 400, and fails over relay -> direct", async () => {
+  const token = "888888:SECRET_RETRY_TOKEN_XYZ";
+  const sleeps = [];
+  let fetchCalls = 0;
+  let ipv4Calls = 0;
+
+  const ipv4Recovered = await sendTelegramHtmlMessage({
+    botToken: token,
+    chatId: "-1001234567890",
+    html: "<b>retry test</b>",
+    maxAttempts: 3,
+    retryDelayMs: 500,
+    sleepImpl: async (ms) => {
+      sleeps.push(ms);
+    },
+    fetchImpl: async () => {
+      fetchCalls += 1;
+      throw new Error(`This operation was aborted calling https://api.telegram.org/bot${token}/sendMessage`);
+    },
+    ipv4FallbackImpl: async (url, init) => {
+      ipv4Calls += 1;
+      assert.match(url, /\/sendMessage$/);
+      assert.equal(init.method, "POST");
+      return { status: 200, bodyText: JSON.stringify({ ok: true }) };
+    },
+  });
+
+  assert.equal(ipv4Recovered.ok, true);
+  assert.equal(ipv4Recovered.mode, "direct-ipv4");
+  assert.equal(ipv4Recovered.attempts, 2);
+  assert.equal(ipv4Recovered.fallbackUsed, true);
+  assert.equal(fetchCalls, 1);
+  assert.equal(ipv4Calls, 1);
+  assert.deepEqual(sleeps, [500]);
+
+  // Deterministic 400 Bad Request must not retry
+  let badReqCalls = 0;
+  const badReqRes = await sendTelegramHtmlMessage({
+    botToken: token,
+    chatId: "-1001234567890",
+    html: "<b>bad</b>",
+    maxAttempts: 3,
+    retryDelayMs: 0,
+    fetchImpl: async () => {
+      badReqCalls += 1;
+      return new Response(JSON.stringify({ ok: false, description: "Bad Request: chat not found" }), { status: 400 });
+    },
+  });
+  assert.equal(badReqRes.ok, false);
+  assert.equal(badReqRes.status, 400);
+  assert.equal(badReqCalls, 1);
+
+  // Relay failure with botToken configured should fail over to direct API
+  const urlsTried = [];
+  const relayFailover = await sendTelegramHtmlMessage({
+    botToken: token,
+    chatId: "-1001234567890",
+    html: "<b>failover</b>",
+    relayUrl: "http://127.0.0.1:8788",
+    relaySecret: "secret-1",
+    maxAttempts: 2,
+    retryDelayMs: 0,
+    fetchImpl: async (url) => {
+      const s = String(url);
+      urlsTried.push(s);
+      if (s.includes("127.0.0.1:8788")) {
+        return new Response(JSON.stringify({ ok: false, error: "upstream down" }), { status: 503 });
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    },
+  });
+  assert.equal(relayFailover.ok, true);
+  assert.equal(relayFailover.mode, "direct");
+  assert.equal(relayFailover.fallbackUsed, true);
+  assert.equal(urlsTried.length, 3);
+  assert.ok(urlsTried[0].includes("127.0.0.1:8788/notify"));
+  assert.ok(urlsTried[2].includes("/sendMessage"));
+});

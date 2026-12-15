@@ -133,7 +133,9 @@ export type TelegramSendResult = {
   ok: boolean;
   skipped: boolean;
   status?: number;
-  mode?: "relay" | "direct";
+  mode?: "relay" | "direct" | "relay-ipv4" | "direct-ipv4";
+  attempts?: number;
+  fallbackUsed?: boolean;
   error?: string;
 };
 
@@ -162,7 +164,14 @@ export function sendTelegramHtmlMessage(params: {
   relayUrl?: string;
   relaySecret?: string;
   timeoutMs?: number;
+  maxAttempts?: number;
+  retryDelayMs?: number;
   replyMarkup?: Record<string, unknown>;
   replyToMessageId?: number;
   fetchImpl?: typeof fetch;
+  ipv4FallbackImpl?: (
+    url: string,
+    init: { method: string; headers: Record<string, string>; body: string; timeoutMs: number }
+  ) => Promise<{ status: number; bodyText: string }>;
+  sleepImpl?: (ms: number) => Promise<void>;
 }): Promise<TelegramSendResult>;

@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
 import {
   UNIFIED_SUPPLIER_ORDER,
   buildUnifiedAuditTelegramAlert,
+  deliverUnifiedAuditNotifications,
   parseSupplierOutputSummary,
   runUnifiedSupplierStockAudit,
 } from "../../scripts/ops/run-unified-supplier-stock-audit.mjs";
@@ -227,4 +229,76 @@ test("Unified supplier stock audit reports persistent failure transparently afte
   );
   assert.match(rendered, /已自动重试2次仍失败/);
   assert.match(rendered, /已自动冷却二次重试仍失败/);
+});
+
+test("Unified supplier stock audit accurately summarizes bitrefill failures and delivers Resend fallback email + snapshot when Telegram fails", async () => {
+  const summary = await runUnifiedSupplierStockAudit({
+    suppliers: [UNIFIED_SUPPLIER_ORDER[6]],
+    delayMs: 0,
+    retryFailed: false,
+    executeSupplier: async () => ({
+      ok: false,
+      exitCode: 1,
+      stdout: "bitrefill {\n  checked: 1607,\n  changed: 0,\n  failures: 1,\n  missingPackages: 1,\n  rateLimited: 0\n}",
+      stderr: "",
+    }),
+  });
+  assert.equal(summary.ok, false);
+  assert.equal(summary.results[0].summary, "部分更新失败（1 项：下架面值 1）");
+
+  const tempDir = mkdtempSync(join(tmpdir(), "jianlian-audit-state-"));
+  const statePath = join(tempDir, "last-unified-stock-audit.json");
+  const resendRequests = [];
+
+  try {
+    await deliverUnifiedAuditNotifications({
+      summary,
+      statePath,
+      telegramMaxAttempts: 2,
+      telegramRetryDelayMs: 0,
+      sleepImpl: async () => {},
+      env: {
+        TELEGRAM_ADMIN_CHAT_ID: "-1001234567890",
+        TELEGRAM_BOT_TOKEN: "123456:FAKE_TOKEN",
+        RESEND_API_KEY: "re_test_123",
+        EMAIL_FROM: "Jianlian <no-reply@jianlian.shop>",
+        NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co",
+        SUPABASE_SECRET_KEY: "sb_secret_test",
+      },
+      fetchImpl: async (url, init) => {
+        const s = String(url);
+        if (s.includes("api.telegram.org")) {
+          throw new Error("This operation was aborted");
+        }
+        if (s.includes("/rest/v1/site_settings")) {
+          return new Response(
+            JSON.stringify([{ setting_value: { value: "admin.ops@example.com" } }]),
+            { status: 200, headers: { "content-type": "application/json" } }
+          );
+        }
+        if (s.includes("api.resend.com/emails")) {
+          resendRequests.push(JSON.parse(String(init?.body ?? "{}")));
+          return new Response(JSON.stringify({ id: "email_123" }), { status: 200 });
+        }
+        return new Response("not found", { status: 404 });
+      },
+      ipv4FallbackImpl: async () => {
+        throw new Error("IPv4 request timed out after 15000ms");
+      },
+    });
+
+    assert.equal(summary.telegramSent, false);
+    assert.equal(summary.fallbackEmailSent, true);
+    assert.equal(summary.fallbackEmailRecipient, "ad***@example.com");
+    assert.equal(summary.stateSnapshotSaved, true);
+    assert.equal(resendRequests.length, 1);
+    assert.deepEqual(resendRequests[0].to, ["admin.ops@example.com"]);
+    assert.match(resendRequests[0].subject, /Telegram 推送异常备用通知/);
+
+    const saved = JSON.parse(readFileSync(statePath, "utf8"));
+    assert.equal(saved.fallbackEmailSent, true);
+    assert.equal(saved.results[0].key, "bitrefill");
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
 });
