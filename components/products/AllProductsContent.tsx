@@ -47,7 +47,7 @@ type SortMode = "recommended" | "sales" | "price_asc" | "price_desc";
 const PAGE_SIZE = 48;
 
 const SORT_OPTIONS: Array<{ value: SortMode; label: string; desc: string }> = [
-  { value: "recommended", label: "推荐排序", desc: "按近 30 天曝光点击率推荐" },
+  { value: "recommended", label: "推荐排序", desc: "按后台配置顺序优先推荐" },
   { value: "sales", label: "按销量排序", desc: "全站热销商品优先展示" },
   { value: "price_asc", label: "价格从低到高", desc: "按起售价由低到高排列" },
   { value: "price_desc", label: "价格从高到低", desc: "按起售价由高到低排列" },

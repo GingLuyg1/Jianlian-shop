@@ -500,10 +500,7 @@ function compareProducts(
     const scoreDiff = (searchScores.get(b.id) ?? 0) - (searchScores.get(a.id) ?? 0);
     if (scoreDiff !== 0) return scoreDiff;
   }
-  if (sortMode === "recommended" && ctrByToken && ctrByToken.size > 0) {
-    const ctrDiff = resolveProductCtrScore(b, ctrByToken) - resolveProductCtrScore(a, ctrByToken);
-    if (ctrDiff !== 0) return ctrDiff;
-  } else if (sortMode === "sales") {
+  if (sortMode === "sales") {
     const salesDiff = (b.sales_count ?? 0) - (a.sales_count ?? 0);
     if (salesDiff !== 0) return salesDiff;
   } else if (sortMode === "price_asc") {
@@ -531,6 +528,10 @@ function compareProducts(
   if (categoryOrder !== 0) return categoryOrder;
   const productOrder = (a.sort_order ?? 0) - (b.sort_order ?? 0);
   if (productOrder !== 0) return productOrder;
+  if (sortMode === "recommended" && ctrByToken && ctrByToken.size > 0) {
+    const ctrDiff = resolveProductCtrScore(b, ctrByToken) - resolveProductCtrScore(a, ctrByToken);
+    if (ctrDiff !== 0) return ctrDiff;
+  }
   const updatedAt = (Date.parse(b.updated_at ?? "") || 0) - (Date.parse(a.updated_at ?? "") || 0);
   if (updatedAt !== 0) return updatedAt;
   return a.id.localeCompare(b.id);

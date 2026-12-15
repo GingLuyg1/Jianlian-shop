@@ -106,3 +106,12 @@ test("Homepage hero coverflow side cards are clickable via flat hit-testing and 
   assert.match(homePage, /router\.prefetch\(route\)/);
   assert.doesNotMatch(globals, /\.storefront-home-enter\s*\{[^}]*will-change:/s);
 });
+
+test("Catalog recommended sort strictly follows admin sort_order before CTR tiebreaker", () => {
+  const route = read("app/api/catalog/products/route.ts");
+  const productOrderIdx = route.indexOf("const productOrder = (a.sort_order ?? 0) - (b.sort_order ?? 0);");
+  const ctrDiffIdx = route.indexOf("const ctrDiff = resolveProductCtrScore(b, ctrByToken) - resolveProductCtrScore(a, ctrByToken);");
+  assert.ok(productOrderIdx > 0, "productOrder check should exist");
+  assert.ok(ctrDiffIdx > 0, "ctrDiff tiebreaker should exist");
+  assert.ok(productOrderIdx < ctrDiffIdx, "Admin sort_order must take precedence over CTR score");
+});
