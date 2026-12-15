@@ -139,6 +139,7 @@ export function parseCliArgs(argv) {
 export function selectProductsForScan(products, options) {
   const valid = products.filter((p) => {
     const meta = p.metadata && typeof p.metadata === "object" ? p.metadata : {};
+    if (meta.merged_into_product_id) return false;
     const supplierId = Number(meta.supplier_product_id);
     return meta.supplier_source === "simcardhome" && Number.isInteger(supplierId) && supplierId > 0;
   });
@@ -151,6 +152,49 @@ export function selectProductsForScan(products, options) {
   }
 
   return valid;
+}
+
+/**
+ * Extracts a positive integer supplier_product_id from metadata, or null if absent.
+ * @param {Record<string, unknown> | null | undefined} meta
+ */
+function parseSupplierProductId(meta) {
+  if (!meta || typeof meta !== "object") return null;
+  const n = Number(meta.supplier_product_id);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+/**
+ * Collects all unique upstream SIMCardHome IDs from scanned products and their active/sold_out SKUs.
+ * @param {Array<{ id: string, metadata?: Record<string, unknown> | null }>} scannedProducts
+ * @param {Map<string, Array<{ status?: string, metadata?: Record<string, unknown> | null }>>} [skusByProductId]
+ */
+export function collectSupplierIdsFromProductsAndSkus(scannedProducts, skusByProductId = new Map()) {
+  /** @type {Set<number>} */
+  const ids = new Set();
+  for (const product of scannedProducts) {
+    const pid = parseSupplierProductId(product.metadata);
+    if (pid) ids.add(pid);
+    const skus = skusByProductId.get(product.id) ?? [];
+    for (const sku of skus) {
+      if (sku.status === "inactive" || sku.status === "draft") continue;
+      const sid = parseSupplierProductId(sku.metadata);
+      if (sid) ids.add(sid);
+    }
+  }
+  return Array.from(ids).sort((a, b) => a - b);
+}
+
+/**
+ * Resolves online stock status while strictly protecting manual inactive/draft overrides.
+ * @param {string} currentStatus
+ * @param {number} nextStock
+ */
+export function resolveSimcardhomeOnlineStatus(currentStatus, nextStock) {
+  if (currentStatus === "inactive" || currentStatus === "draft") {
+    return currentStatus;
+  }
+  return nextStock > 0 ? "active" : "sold_out";
 }
 
 /**
@@ -260,37 +304,41 @@ export async function fetchSimcardhomeStocks(supplierIds, options = {}) {
  * @param {Map<number, { id: number, inStock: number | null, hasSpecs: boolean, name: string }>} upstreamById
  * @param {{ criticalThreshold: number, lowStockThreshold: number }} thresholds
  */
-export function evaluateStockScan(scannedProducts, upstreamById, thresholds) {
+export function evaluateStockScan(scannedProducts, upstreamById, thresholds, skusByProductId = new Map()) {
   const critical = [];
   const low = [];
   const restocked = [];
   const missing = [];
   let healthyCount = 0;
+  /** @type {Set<number>} */
+  const seenUpstreamIds = new Set();
 
-  for (const product of scannedProducts) {
-    const meta = product.metadata && typeof product.metadata === "object" ? product.metadata : {};
-    const supplierId = Number(meta.supplier_product_id);
-    const localStock = Number(product.stock ?? 0);
-    const isLocalActive = product.status === "active" && localStock > 0;
+  const evaluateEntry = ({
+    productId,
+    slug,
+    name,
+    supplierId,
+    supplierUrl,
+    localStock,
+    isLocalActive,
+    hasSpecs,
+  }) => {
+    seenUpstreamIds.add(supplierId);
     const upstream = upstreamById.get(supplierId);
-    const supplierUrl =
-      typeof meta.supplier_url === "string" && meta.supplier_url.startsWith("https://")
-        ? meta.supplier_url
-        : `https://store.simcardhome.com/buy/${supplierId}`;
 
     if (!upstream) {
       if (isLocalActive) {
         missing.push({
-          productId: product.id,
-          slug: product.slug,
-          name: product.name,
+          productId,
+          slug,
+          name,
           supplierId,
           supplierUrl,
           localStock,
           upstreamStock: null,
         });
       }
-      continue;
+      return;
     }
 
     const rawStock = upstream.inStock;
@@ -301,47 +349,98 @@ export function evaluateStockScan(scannedProducts, upstreamById, thresholds) {
     if (effectiveStock < thresholds.criticalThreshold) {
       if (isLocalActive) {
         critical.push({
-          productId: product.id,
-          slug: product.slug,
-          name: product.name,
+          productId,
+          slug,
+          name,
           supplierId,
           supplierUrl,
           localStock,
           upstreamStock: effectiveStock,
-          hasSpecs: Boolean(product.has_skus || upstream.hasSpecs),
+          hasSpecs: Boolean(hasSpecs || upstream.hasSpecs),
         });
       }
-      continue;
+      return;
     }
 
     if (!isLocalActive && effectiveStock >= thresholds.criticalThreshold) {
       restocked.push({
-        productId: product.id,
-        slug: product.slug,
-        name: product.name,
+        productId,
+        slug,
+        name,
         supplierId,
         supplierUrl,
         localStock,
         upstreamStock: isUnlimited ? "充足" : effectiveStock,
       });
-      continue;
+      return;
     }
 
     if (!isUnlimited && effectiveStock <= thresholds.lowStockThreshold) {
       low.push({
-        productId: product.id,
-        slug: product.slug,
-        name: product.name,
+        productId,
+        slug,
+        name,
         supplierId,
         supplierUrl,
         localStock,
         upstreamStock: effectiveStock,
-        hasSpecs: Boolean(product.has_skus || upstream.hasSpecs),
+        hasSpecs: Boolean(hasSpecs || upstream.hasSpecs),
       });
-      continue;
+      return;
     }
 
     healthyCount += 1;
+  };
+
+  for (const product of scannedProducts) {
+    const meta = product.metadata && typeof product.metadata === "object" ? product.metadata : {};
+    const productSkus = (skusByProductId.get(product.id) ?? []).filter(
+      (s) => s.status !== "inactive" && s.status !== "draft" && parseSupplierProductId(s.metadata) !== null
+    );
+
+    if (product.has_skus && productSkus.length > 0) {
+      for (const sku of productSkus) {
+        const skuMeta = sku.metadata && typeof sku.metadata === "object" ? sku.metadata : {};
+        const supplierId = Number(skuMeta.supplier_product_id);
+        const skuStock = Number(sku.stock ?? 0);
+        const isSkuActive = product.status === "active" && sku.status === "active" && skuStock > 0;
+        const supplierUrl =
+          typeof skuMeta.supplier_url === "string" && skuMeta.supplier_url.startsWith("https://")
+            ? skuMeta.supplier_url
+            : `https://store.simcardhome.com/buy/${supplierId}`;
+        const label = sku.sku_title ? `${product.name} · ${sku.sku_title}` : product.name;
+        evaluateEntry({
+          productId: product.id,
+          slug: product.slug,
+          name: label,
+          supplierId,
+          supplierUrl,
+          localStock: skuStock,
+          isLocalActive: isSkuActive,
+          hasSpecs: false,
+        });
+      }
+      continue;
+    }
+
+    const supplierId = Number(meta.supplier_product_id);
+    const localStock = Number(product.stock ?? 0);
+    const isLocalActive = product.status === "active" && localStock > 0;
+    const supplierUrl =
+      typeof meta.supplier_url === "string" && meta.supplier_url.startsWith("https://")
+        ? meta.supplier_url
+        : `https://store.simcardhome.com/buy/${supplierId}`;
+
+    evaluateEntry({
+      productId: product.id,
+      slug: product.slug,
+      name: product.name,
+      supplierId,
+      supplierUrl,
+      localStock,
+      isLocalActive,
+      hasSpecs: Boolean(product.has_skus),
+    });
   }
 
   critical.sort((a, b) => a.upstreamStock - b.upstreamStock || a.supplierId - b.supplierId);
@@ -353,7 +452,7 @@ export function evaluateStockScan(scannedProducts, upstreamById, thresholds) {
 
   return {
     scannedProductsCount: scannedProducts.length,
-    uniqueUpstreamIdsCount: new Set(scannedProducts.map((p) => Number(p.metadata?.supplier_product_id))).size,
+    uniqueUpstreamIdsCount: seenUpstreamIds.size,
     healthyCount,
     critical,
     low,
@@ -551,17 +650,123 @@ async function fetchTelegramSettings(supabaseUrl, sbHeaders) {
   return settingsMap;
 }
 
-async function applyLocalStockSync(supabaseUrl, sbHeaders, scannedProducts, upstreamById, criticalThreshold) {
-  let updated = 0;
-  const syncedAt = new Date().toISOString();
+async function fetchLocalSimcardhomeSkus(supabaseUrl, sbHeaders, productIds) {
+  /** @type {Map<string, Array<{ id: string, product_id: string, sku_code: string, sku_title: string, stock: number, status: string, metadata?: Record<string, unknown> | null }>>} */
+  const byProductId = new Map();
+  if (!Array.isArray(productIds) || productIds.length === 0) return byProductId;
+
+  const chunkSize = 80;
+  for (let i = 0; i < productIds.length; i += chunkSize) {
+    const chunk = productIds.slice(i, i + chunkSize);
+    const inList = chunk.map((id) => `"${id}"`).join(",");
+    const url =
+      `${supabaseUrl}/rest/v1/product_skus` +
+      `?product_id=in.(${encodeURIComponent(inList)})` +
+      `&select=id,product_id,sku_code,sku_title,stock,status,metadata` +
+      `&order=sort_order.asc,id.asc&limit=1000`;
+    const res = await fetch(url, { headers: sbHeaders });
+    if (!res.ok) {
+      throw new Error(`Supabase product_skus read HTTP ${res.status}`);
+    }
+    const rows = await res.json();
+    if (!Array.isArray(rows)) continue;
+    for (const sku of rows) {
+      const list = byProductId.get(sku.product_id) ?? [];
+      list.push(sku);
+      byProductId.set(sku.product_id, list);
+    }
+  }
+  return byProductId;
+}
+
+/**
+ * Computes per-SKU and parent-product stock/status patches for `--apply-stock`.
+ * Pure helper so multi-SKU rollup and inactive/draft protection are unit-tested.
+ */
+export function computeSimcardhomeStockSyncPlan(
+  scannedProducts,
+  upstreamById,
+  criticalThreshold,
+  skusByProductId = new Map(),
+  syncedAt = new Date().toISOString()
+) {
+  const skuUpdates = [];
+  const productUpdates = [];
 
   for (const product of scannedProducts) {
     const meta = product.metadata && typeof product.metadata === "object" ? product.metadata : {};
+    const productSkus = (skusByProductId.get(product.id) ?? []).filter(
+      (s) => s.status !== "inactive" && s.status !== "draft"
+    );
+    const skuDriven =
+      Boolean(product.has_skus) &&
+      productSkus.some((s) => parseSupplierProductId(s.metadata) !== null);
+
+    if (skuDriven) {
+      let rolledStock = 0;
+      let anySkuMapped = false;
+
+      for (const sku of productSkus) {
+        const skuMeta = sku.metadata && typeof sku.metadata === "object" ? sku.metadata : {};
+        const skuSupplierId = parseSupplierProductId(skuMeta);
+        const currentSkuStock = Number(sku.stock ?? 0);
+
+        if (!skuSupplierId) {
+          rolledStock += Math.max(0, currentSkuStock);
+          continue;
+        }
+        const upstream = upstreamById.get(skuSupplierId);
+        if (!upstream || !Number.isSafeInteger(upstream.inStock) || upstream.inStock < -1) {
+          rolledStock += Math.max(0, currentSkuStock);
+          continue;
+        }
+        anySkuMapped = true;
+        const isUnlimited = upstream.inStock === -1;
+        const effectiveStock = isUnlimited ? 99 : Math.min(999, Math.max(0, upstream.inStock));
+        const nextSkuStock = effectiveStock < criticalThreshold ? 0 : effectiveStock;
+        const nextSkuStatus = resolveSimcardhomeOnlineStatus(sku.status, nextSkuStock);
+        rolledStock += nextSkuStock;
+
+        if (nextSkuStock !== currentSkuStock || nextSkuStatus !== sku.status) {
+          skuUpdates.push({
+            id: sku.id,
+            productId: product.id,
+            stock: nextSkuStock,
+            status: nextSkuStatus,
+            metadata: {
+              ...skuMeta,
+              supplier_stock_snapshot: isUnlimited ? -1 : effectiveStock,
+              supplier_stock_synced_at: syncedAt,
+            },
+            updated_at: syncedAt,
+          });
+        }
+      }
+
+      if (anySkuMapped) {
+        const cappedRolledStock = Math.min(9999, Math.max(0, rolledStock));
+        const nextProductStatus = resolveSimcardhomeOnlineStatus(product.status, cappedRolledStock);
+        if (cappedRolledStock !== Number(product.stock ?? 0) || nextProductStatus !== product.status) {
+          productUpdates.push({
+            id: product.id,
+            stock: cappedRolledStock,
+            status: nextProductStatus,
+            metadata: {
+              ...meta,
+              supplier_stock_synced_at: syncedAt,
+            },
+            updated_at: syncedAt,
+          });
+        }
+      }
+      continue;
+    }
+
     const supplierId = Number(meta.supplier_product_id);
     const upstream = upstreamById.get(supplierId);
     if (!upstream) continue;
 
-    // Multi-SKU products keep SKU-level stock intact unless upstream total stock drops below critical threshold
+    // Legacy multi-SKU products without per-SKU supplier_product_id keep SKU stock unless upstream drops below critical
     const rawStock = upstream.inStock;
     if (!Number.isSafeInteger(rawStock) || rawStock < -1) continue;
     const isUnlimited = rawStock === -1;
@@ -569,24 +774,73 @@ async function applyLocalStockSync(supabaseUrl, sbHeaders, scannedProducts, upst
     if (product.has_skus && effectiveStock >= criticalThreshold) continue;
 
     const nextStock = effectiveStock < criticalThreshold ? 0 : effectiveStock;
-    if (nextStock === Number(product.stock ?? 0)) continue;
+    const nextStatus = resolveSimcardhomeOnlineStatus(product.status, nextStock);
+    if (nextStock === Number(product.stock ?? 0) && nextStatus === product.status) continue;
 
-    const patchRes = await fetch(`${supabaseUrl}/rest/v1/products?id=eq.${encodeURIComponent(product.id)}`, {
+    productUpdates.push({
+      id: product.id,
+      stock: nextStock,
+      status: nextStatus,
+      metadata: {
+        ...meta,
+        supplier_stock_snapshot: isUnlimited ? -1 : effectiveStock,
+        supplier_stock_synced_at: syncedAt,
+      },
+      updated_at: syncedAt,
+    });
+  }
+
+  return { skuUpdates, productUpdates };
+}
+
+async function applyLocalStockSync(
+  supabaseUrl,
+  sbHeaders,
+  scannedProducts,
+  upstreamById,
+  criticalThreshold,
+  skusByProductId = new Map()
+) {
+  const syncedAt = new Date().toISOString();
+  const plan = computeSimcardhomeStockSyncPlan(
+    scannedProducts,
+    upstreamById,
+    criticalThreshold,
+    skusByProductId,
+    syncedAt
+  );
+
+  let updatedSkus = 0;
+  for (const patch of plan.skuUpdates) {
+    const patchRes = await fetch(`${supabaseUrl}/rest/v1/product_skus?id=eq.${encodeURIComponent(patch.id)}`, {
       method: "PATCH",
       headers: { ...sbHeaders, Prefer: "return=minimal" },
       body: JSON.stringify({
-        stock: nextStock,
-        metadata: {
-          ...meta,
-          supplier_stock_snapshot: isUnlimited ? -1 : effectiveStock,
-          supplier_stock_synced_at: syncedAt,
-        },
-        updated_at: syncedAt,
+        stock: patch.stock,
+        status: patch.status,
+        metadata: patch.metadata,
+        updated_at: patch.updated_at,
       }),
     });
-    if (patchRes.ok) updated += 1;
+    if (patchRes.ok) updatedSkus += 1;
   }
-  return updated;
+
+  let updatedProducts = 0;
+  for (const patch of plan.productUpdates) {
+    const patchRes = await fetch(`${supabaseUrl}/rest/v1/products?id=eq.${encodeURIComponent(patch.id)}`, {
+      method: "PATCH",
+      headers: { ...sbHeaders, Prefer: "return=minimal" },
+      body: JSON.stringify({
+        stock: patch.stock,
+        status: patch.status,
+        metadata: patch.metadata,
+        updated_at: patch.updated_at,
+      }),
+    });
+    if (patchRes.ok) updatedProducts += 1;
+  }
+
+  return { updatedProducts, updatedSkus, totalUpdated: updatedProducts + updatedSkus };
 }
 
 export async function main(argv = process.argv.slice(2)) {
@@ -643,7 +897,9 @@ export async function main(argv = process.argv.slice(2)) {
     return;
   }
 
-  const supplierIds = targetProducts.map((p) => Number(p.metadata?.supplier_product_id));
+  const multiSkuProductIds = targetProducts.filter((p) => p.has_skus).map((p) => p.id);
+  const skusByProductId = await fetchLocalSimcardhomeSkus(supabaseUrl, sbHeaders, multiSkuProductIds);
+  const supplierIds = collectSupplierIdsFromProductsAndSkus(targetProducts, skusByProductId);
 
   let fetchResult;
   try {
@@ -667,20 +923,29 @@ export async function main(argv = process.argv.slice(2)) {
     process.exit(1);
   }
 
-  const evaluation = evaluateStockScan(targetProducts, fetchResult.byId, {
-    criticalThreshold: opts.criticalThreshold,
-    lowStockThreshold: opts.lowStockThreshold,
-  });
+  const evaluation = evaluateStockScan(
+    targetProducts,
+    fetchResult.byId,
+    {
+      criticalThreshold: opts.criticalThreshold,
+      lowStockThreshold: opts.lowStockThreshold,
+    },
+    skusByProductId
+  );
 
   let appliedStockCount = 0;
+  let appliedSkuCount = 0;
   if (opts.applyStock && !opts.dryRun) {
-    appliedStockCount = await applyLocalStockSync(
+    const syncStats = await applyLocalStockSync(
       supabaseUrl,
       sbHeaders,
       targetProducts,
       fetchResult.byId,
-      opts.criticalThreshold
+      opts.criticalThreshold,
+      skusByProductId
     );
+    appliedStockCount = syncStats.updatedProducts;
+    appliedSkuCount = syncStats.updatedSkus;
   }
 
   const html = formatSimcardhomeStockReportHtml({
@@ -727,6 +992,7 @@ export async function main(argv = process.argv.slice(2)) {
       restockedCount: evaluation.restocked.length,
       healthyCount: evaluation.healthyCount,
       appliedStockCount,
+      appliedSkuCount,
       telegramSent: telegramResult.ok,
       telegramSkipped: telegramResult.skipped,
     })

@@ -446,20 +446,26 @@ export function CheckoutPurchasePanel({
                   inputMode="numeric"
                   pattern="[0-9]*"
                   aria-label="购买数量"
-                  title={isBitrefillOrder ? "单笔限购 15 张" : isMuseBoostOrder ? "单笔上限 30 件" : "点击数字可手动输入数量"}
+                  title={isBitrefillOrder ? "单笔限购 10 张" : isMuseBoostOrder ? "单笔上限 30 件" : "点击数字可手动输入数量"}
                   data-testid="checkout-quantity-input"
                   value={quantityDraft}
                   disabled={orderConfigurationLocked}
                   onFocus={(event) => event.currentTarget.select()}
                   onChange={(event) => {
                     const digits = event.target.value.replace(/[^0-9]/g, "").slice(0, 3);
-                    setQuantityDraft(digits);
                     if (digits) {
                       const parsed = Number(digits);
                       if (Number.isFinite(parsed) && parsed >= 1) {
+                        if (isBitrefillOrder && parsed > maxOrderQuantity) {
+                          applyQuantityChange(parsed, true);
+                          return;
+                        }
+                        setQuantityDraft(digits);
                         setQuantity(Math.min(maxOrderQuantity, Math.floor(parsed)));
+                        return;
                       }
                     }
+                    setQuantityDraft(digits);
                   }}
                   onBlur={() => {
                     const parsed = Number(quantityDraft);
@@ -479,7 +485,7 @@ export function CheckoutPurchasePanel({
                   type="button"
                   className="flex h-10 w-8 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-40"
                   onClick={() => applyQuantityChange(quantity + 1, true)}
-                  disabled={orderConfigurationLocked || quantity >= maxOrderQuantity}
+                  disabled={orderConfigurationLocked || (!isBitrefillOrder && quantity >= maxOrderQuantity)}
                   aria-label="增加购买数量"
                 >
                   <Plus className="h-4 w-4" />

@@ -942,4 +942,8 @@ export const FLAGSHIP_HOME_EN_MAP: Record<string, string> = {
   "云端接码与开放 API": "Cloud OTP & Open API",
   "关联生态": "Partners",
   "返佣与接口": "Affiliates & API",
+  "单笔超过 10 张需人工处理": "Orders Over 10 Cards Require Manual Handling",
+  "联系在线客服人工处理": "Contact Live Support for Bulk Order",
+  "按 10 张继续下单": "Continue with 10 Cards",
+  "单笔限购 10 张": "Max 10 cards per self-service order",
 };

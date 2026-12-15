@@ -113,6 +113,8 @@ export function CheckoutDialogs({
   paymentLimitProfile,
   paymentChannels,
   isGuestUser,
+  bitrefillBulkDialogOpen = false,
+  setBitrefillBulkDialogOpen,
 }: {
   termsOpen: boolean;
   setTermsOpen: (open: boolean) => void;
@@ -132,6 +134,8 @@ export function CheckoutDialogs({
   paymentLimitProfile?: ClientPaymentLimitProfile | null;
   paymentChannels?: PaymentChannel[];
   isGuestUser?: boolean;
+  bitrefillBulkDialogOpen?: boolean;
+  setBitrefillBulkDialogOpen?: (open: boolean) => void;
 }) {
   const router = useRouter();
   const effectiveLimit = riskDialogState?.limitCny ?? paymentLimitProfile?.singleLimitCny ?? 1000;
@@ -276,6 +280,55 @@ export function CheckoutDialogs({
               onClick={() => setAmountLimitDialogOpen(false)}
             >
               返回商品页
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={bitrefillBulkDialogOpen}
+        onOpenChange={(open) => setBitrefillBulkDialogOpen?.(open)}
+      >
+        <DialogContent
+          data-testid="bitrefill-bulk-order-dialog"
+          overlayClassName="z-[94]"
+          className="z-[95] max-w-[420px] rounded-2xl border border-amber-200/80 bg-[#fffdf9] p-6 shadow-xl"
+        >
+          <DialogHeader className="text-left">
+            <DialogTitle className="flex items-center gap-2.5 text-lg font-bold text-slate-900">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+                <Headphones className="h-4 w-4" />
+              </span>
+              <span>单笔超过 10 张需人工处理</span>
+            </DialogTitle>
+          </DialogHeader>
+          <div className="mt-2 space-y-2 text-sm leading-6 text-slate-600">
+            <p>
+              该礼品卡单笔自助下单最多支持 <strong className="font-semibold text-slate-900">10 张</strong>（含 10 张自动秒发），已自动为您调整为 10 张。
+            </p>
+            <p>
+              如需批量采购 <strong className="font-semibold text-slate-900">10 张以上</strong>，请联系在线客服由人工专员为您分批安排出货。
+            </p>
+          </div>
+          <div className="mt-5 flex flex-col gap-2">
+            <Button
+              type="button"
+              className="h-10 w-full rounded-xl text-sm font-semibold"
+              onClick={() => {
+                setBitrefillBulkDialogOpen?.(false);
+                openPublicSupport();
+              }}
+            >
+              <Headphones className="mr-1.5 h-4 w-4" />
+              联系在线客服人工处理
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-10 w-full rounded-xl border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50"
+              onClick={() => setBitrefillBulkDialogOpen?.(false)}
+            >
+              按 10 张继续下单
             </Button>
           </div>
         </DialogContent>

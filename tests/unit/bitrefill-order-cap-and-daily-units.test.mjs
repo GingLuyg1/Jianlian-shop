@@ -14,8 +14,8 @@ import { formatBitrefillSyncTelegramHtml } from "../../lib/providers/bitrefill/t
 
 const repoRoot = process.cwd();
 
-test("BITREFILL_MAX_ORDER_QUANTITY is 15 and metadata detector covers all Bitrefill shapes", () => {
-  assert.equal(BITREFILL_MAX_ORDER_QUANTITY, 15);
+test("BITREFILL_MAX_ORDER_QUANTITY is 10 and metadata detector covers all Bitrefill shapes", () => {
+  assert.equal(BITREFILL_MAX_ORDER_QUANTITY, 10);
   assert.equal(isBitrefillMetadata({ supplier: "bitrefill" }), true);
   assert.equal(isBitrefillMetadata({ provider_key: "bitrefill" }), true);
   assert.equal(isBitrefillMetadata({ supplier_binding: { supplier: "bitrefill" } }), true);
@@ -96,13 +96,19 @@ test("Telegram daily sync report includes purchased units today and Beijing 00:0
   assert.match(html, /北京时间 00:00 重置/);
 });
 
-test("checkout hook, purchase panel, catalog detail API, and orders API enforce 15-card Bitrefill cap", () => {
+test("checkout hook, purchase panel, bulk support dialog, catalog detail API, and orders API enforce 10-card Bitrefill cap", () => {
   const checkoutHook = fs.readFileSync(path.join(repoRoot, "hooks/checkout/useCheckoutState.ts"), "utf8");
   assert.match(checkoutHook, /BITREFILL_MAX_ORDER_QUANTITY/);
   assert.match(checkoutHook, /isBitrefillOrder/);
+  assert.match(checkoutHook, /setBitrefillBulkDialogOpen\(true\)/);
 
   const panel = fs.readFileSync(path.join(repoRoot, "components/checkout/CheckoutPurchasePanel.tsx"), "utf8");
-  assert.match(panel, /单笔限购 15 张/);
+  assert.match(panel, /单笔限购 10 张/);
+
+  const dialogs = fs.readFileSync(path.join(repoRoot, "components/checkout/CheckoutDialogs.tsx"), "utf8");
+  assert.match(dialogs, /bitrefill-bulk-order-dialog/);
+  assert.match(dialogs, /单笔超过 10 张需人工处理/);
+  assert.match(dialogs, /openPublicSupport\(\)/);
 
   const ordersRoute = fs.readFileSync(path.join(repoRoot, "app/api/orders/route.ts"), "utf8");
   assert.match(ordersRoute, /BITREFILL_QUANTITY_EXCEEDED/);

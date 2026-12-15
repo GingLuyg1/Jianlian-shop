@@ -590,7 +590,7 @@ export async function POST(request: Request) {
     if (isBitrefillOrder && quantity > BITREFILL_MAX_ORDER_QUANTITY) {
       return NextResponse.json(
         {
-          error: `该商品单笔最多支持购买 ${BITREFILL_MAX_ORDER_QUANTITY} 张，请调整购买数量`,
+          error: `该商品单笔最多支持购买 ${BITREFILL_MAX_ORDER_QUANTITY} 张，超过 ${BITREFILL_MAX_ORDER_QUANTITY} 张请联系客服人工处理`,
           code: "BITREFILL_QUANTITY_EXCEEDED",
         },
         { status: 400 }

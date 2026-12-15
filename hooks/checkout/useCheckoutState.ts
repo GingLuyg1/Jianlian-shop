@@ -160,6 +160,7 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
   const [couponLoading, setCouponLoading] = useState(false);
   const [couponError, setCouponError] = useState("");
   const [termsOpen, setTermsOpen] = useState(false);
+  const [bitrefillBulkDialogOpen, setBitrefillBulkDialogOpen] = useState(false);
   const [legalDocuments, setLegalDocuments] = useState<LegalDocument[]>([]);
   const [legalLoading, setLegalLoading] = useState(true);
   const [legalError, setLegalError] = useState("");
@@ -693,7 +694,7 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
       if (notifyCap && isMuseBoostOrder && safeInt > 30) {
         toast.warning("Muse 自动助力单笔上限 30 件\n已自动调整为 30 件");
       } else if (notifyCap && isBitrefillOrder && safeInt > BITREFILL_MAX_ORDER_QUANTITY) {
-        toast.warning(`该商品单笔最多购买 ${BITREFILL_MAX_ORDER_QUANTITY} 张\n已自动调整为 ${BITREFILL_MAX_ORDER_QUANTITY} 张`);
+        setBitrefillBulkDialogOpen(true);
       } else if (notifyCap && safeInt > maxOrderQuantity) {
         toast.warning(`当前最多可购买 ${maxOrderQuantity} 件`);
       }
@@ -1423,6 +1424,8 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
     setBalanceDialogOpen,
     amountLimitDialogOpen,
     setAmountLimitDialogOpen,
+    bitrefillBulkDialogOpen,
+    setBitrefillBulkDialogOpen,
     paymentLimitProfile,
     effectiveFiatSingleLimitCny,
     riskDialogState,

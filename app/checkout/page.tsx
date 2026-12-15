@@ -68,6 +68,8 @@ function CheckoutPageContent() {
     rechargeReturnTo,
     amountLimitDialogOpen,
     setAmountLimitDialogOpen,
+    bitrefillBulkDialogOpen,
+    setBitrefillBulkDialogOpen,
     setPaymentMethod,
     paymentLimitProfile,
     riskDialogState,
@@ -214,6 +216,8 @@ function CheckoutPageContent() {
         paymentLimitProfile={paymentLimitProfile}
         paymentChannels={paymentChannels}
         isGuestUser={isGuestUser}
+        bitrefillBulkDialogOpen={bitrefillBulkDialogOpen}
+        setBitrefillBulkDialogOpen={setBitrefillBulkDialogOpen}
       />
     </>
   );
