@@ -27,9 +27,9 @@ test("B1 light ceramic relief background mounts persistently inside StorefrontGl
   assert.match(bgCss, /@media \(prefers-reduced-motion: reduce\)/);
 });
 
-test("Homepage C2 fade-up enter/exit choreography and smooth page transition timing are wired cleanly", () => {
-  assert.equal(HOME_PAGE_EXIT_DURATION_MS, 160);
-  assert.equal(STOREFRONT_PAGE_EXIT_DURATION_MS, 180);
+test("Homepage smooth low-latency enter/exit choreography and crisp deck page transition timing are wired cleanly", () => {
+  assert.equal(HOME_PAGE_EXIT_DURATION_MS, 95);
+  assert.equal(STOREFRONT_PAGE_EXIT_DURATION_MS, 70);
   assert.equal(isHomeStorefrontPath("/"), true);
   assert.equal(isHomeStorefrontPath("/?from=nav"), true);
   assert.equal(isHomeStorefrontPath("/products/all"), false);
@@ -40,6 +40,8 @@ test("Homepage C2 fade-up enter/exit choreography and smooth page transition tim
   const globals = read("app/globals.css");
   const layout = read("components/layout/PublicLayout.tsx");
   const homePage = read("app/page.tsx");
+  const sidebar = read("components/layout/PublicSidebar.tsx");
+  const mobileMenu = read("components/layout/MobileMenu.tsx");
 
   assert.match(globals, /@keyframes storefront-home-enter/);
   assert.match(globals, /@keyframes catalog-secondary-enter/);
@@ -48,8 +50,13 @@ test("Homepage C2 fade-up enter/exit choreography and smooth page transition tim
   assert.match(globals, /\[data-home-exiting="true"\]/);
   assert.match(layout, /isHomeStorefrontPath\(pathname\)/);
   assert.match(layout, /storefront-home-enter/);
+  assert.match(layout, /lastHomeSidebarWasOpen/);
   assert.match(homePage, /startStorefrontPageExit/);
   assert.match(homePage, /handleHomeLinkClick/);
+  assert.match(sidebar, /title:\s*"资源中心"/);
+  assert.match(sidebar, /title:\s*"短信验证"/);
+  assert.match(mobileMenu, /title:\s*"资源中心"/);
+  assert.match(mobileMenu, /title:\s*"短信验证"/);
 });
 
 test("Storefront outermost content containers use translucent surfaces without heavy full-screen backdrop blur, footer cream bar, or white scroll overlays", () => {

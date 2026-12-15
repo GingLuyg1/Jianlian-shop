@@ -142,13 +142,27 @@ export default function PublicSidebar({
     return () => window.clearTimeout(maxTimer);
   }, [clickedHref, pathname, pendingCatalogRoute]);
   useEffect(() => {
-    if (!rows) return;
-    // Idle visits prepare lightweight counts, not every category's SKU/stock.
-    const run = () => { void prefetchPublicProductCounts(); };
+    if (typeof window === "undefined") return;
+    // Idle prefetch eliminates route chunk stall on home <-> inner page switches.
+    const run = () => {
+      if (pathname === "/" || pathname === "/en") {
+        router.prefetch("/products/all");
+        router.prefetch("/products/digital-accounts");
+        router.prefetch("/products/sim-cards");
+        router.prefetch("/products/ai-membership");
+        router.prefetch("/products/gift-cards");
+      } else {
+        router.prefetch("/");
+      }
+      if (rows) void prefetchPublicProductCounts();
+    };
     const idle = window.requestIdleCallback?.(run);
-    if (idle === undefined) run();
-    return () => { if (idle !== undefined) window.cancelIdleCallback(idle); };
-  }, [pathname, rows]);
+    const fallbackTimer = idle === undefined ? window.setTimeout(run, 260) : undefined;
+    return () => {
+      if (idle !== undefined) window.cancelIdleCallback(idle);
+      if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
+    };
+  }, [pathname, rows, router]);
   const baseMenuItems = menuItems
     .filter((item) => !isCatalogCategoryHref(item.href) || !confirmed || visibleHrefs.has(item.href))
     .map((item) => {
@@ -180,8 +194,8 @@ export default function PublicSidebar({
 
   const navigationGroups = [
     { title: "", items: visibleMenuItems.filter((item) => item.href === "/") },
-    { title: "商城", items: resourceCenterItems },
-    { title: "验证码", items: otpServiceItems },
+    { title: "资源中心", items: resourceCenterItems },
+    { title: "短信验证", items: otpServiceItems },
     { title: "帮助中心", items: helpItems },
     { title: "我的", items: visibleMenuItems.filter((item) => item.href !== "/" && item.href !== "/products/all" && !isCatalogCategoryHref(item.href)) },
   ];
@@ -292,7 +306,9 @@ export default function PublicSidebar({
               if (drawerMode && drawerOpen) onDrawerClose?.();
               return;
             }
-            if (drawerMode && drawerOpen) {
+            // Keep an already-open homepage drawer docked in place when navigating
+            // to an inner page so the layout never closes, reflows, and re-pops.
+            if (drawerMode && drawerOpen && (targetPath === "/" || targetPath === "/en")) {
               onDrawerClose?.();
             }
 

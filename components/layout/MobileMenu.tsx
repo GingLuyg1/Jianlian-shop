@@ -134,11 +134,11 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
   const navigationGroups = [
     { title: "", items: visibleMenuItems.filter((item) => item.href === "/") },
     {
-      title: "商城",
+      title: "资源中心",
       items: resourceCenterItems,
     },
     {
-      title: "验证码",
+      title: "短信验证",
       items: otpServiceItems,
     },
     { title: "帮助中心", items: helpItems },

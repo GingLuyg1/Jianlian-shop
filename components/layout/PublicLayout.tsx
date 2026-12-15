@@ -83,6 +83,7 @@ const SUPPORT_HOURS = "12:00 - 24:00 (GMT+8)";
 const SUPPORT_NOTE = "有问题均可留言，客服会在24小时内处理并留言。";
 const FALLBACK_COPYRIGHT_YEAR = 2026;
 let lastStorefrontLayoutWasHome = false;
+let lastHomeSidebarWasOpen = false;
 
 function resolveSupportTelegramUrl(value: string | undefined) {
   const trimmed = (value ?? "").trim();
@@ -99,9 +100,6 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
   const autoOpenedSidebarRef = useRef(false);
   const dismissedAtBottomRef = useRef(false);
   const homeSidebarOpenRef = useRef(false);
-  useEffect(() => {
-    homeSidebarOpenRef.current = homeSidebarOpen;
-  }, [homeSidebarOpen]);
   const openSupport = useCallback(() => {
     supportTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setSupportOpen(true);
@@ -132,20 +130,32 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
   const pathname = usePathname();
   const isHomeRoute = isHomeStorefrontPath(pathname);
   const sidebarDrawerMode = isHomeRoute || immersiveHome;
+  useEffect(() => {
+    homeSidebarOpenRef.current = homeSidebarOpen;
+    if (sidebarDrawerMode) {
+      lastHomeSidebarWasOpen = homeSidebarOpen;
+    }
+  }, [homeSidebarOpen, sidebarDrawerMode]);
   const [revealSidebarOnMount, setRevealSidebarOnMount] = useState(
-    () => !sidebarDrawerMode && lastStorefrontLayoutWasHome
+    () => !sidebarDrawerMode && lastStorefrontLayoutWasHome && !lastHomeSidebarWasOpen
   );
 
   useEffect(() => {
     if (sidebarDrawerMode) {
       setHomeSidebarOpen(false);
+      lastHomeSidebarWasOpen = false;
       autoOpenedSidebarRef.current = false;
       dismissedAtBottomRef.current = false;
       setRevealSidebarOnMount(false);
-    } else if (lastStorefrontLayoutWasHome) {
+    } else if (lastStorefrontLayoutWasHome && !lastHomeSidebarWasOpen) {
       setRevealSidebarOnMount(true);
+    } else {
+      setRevealSidebarOnMount(false);
     }
     lastStorefrontLayoutWasHome = sidebarDrawerMode;
+    if (!sidebarDrawerMode) {
+      lastHomeSidebarWasOpen = false;
+    }
   }, [sidebarDrawerMode, pathname]);
 
   // 支持 URL 参数 ?handle=1..6 和 ?hero=C|E，方便预览与对比挑选
@@ -369,7 +379,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
 
       <main className={cn(
         viewportLocked && !isMobile ? "relative z-10 flex h-[calc(100dvh-57px)] min-w-0 flex-col overflow-hidden md:h-[100dvh]" : "relative z-10 flex min-h-[100dvh] min-w-0 flex-col",
-        "transition-[margin-left] duration-[420ms] ease-[cubic-bezier(0.16,1,0.3,1)]",
+        sidebarDrawerMode && "transition-[margin-left] duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)]",
         mobileNavigationUntilLg ? "lg:ml-[var(--storefront-main-offset)]" : "md:ml-[var(--storefront-main-offset)]",
         pathname === "/" && !immersiveHome && !isMobile && "lg:pt-[10px]",
         isMobile && "!ml-0 !h-auto !min-h-[calc(100dvh-53px)] !overflow-visible !pb-3",

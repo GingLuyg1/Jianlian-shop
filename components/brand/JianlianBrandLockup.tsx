@@ -77,6 +77,12 @@ export const JianlianBrandLockup: React.FC<JianlianBrandLockupProps> = ({
     <Link
       href="/"
       data-no-translate="true"
+      onMouseEnter={() => {
+        if (pathname && pathname !== "/") router.prefetch("/");
+      }}
+      onFocus={() => {
+        if (pathname && pathname !== "/") router.prefetch("/");
+      }}
       onClick={(event) => {
         if (!pathname || pathname === "/") return;
         startStorefrontPageExit(

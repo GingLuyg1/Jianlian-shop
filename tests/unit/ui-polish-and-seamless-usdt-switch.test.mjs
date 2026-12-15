@@ -63,12 +63,14 @@ test("Storefront ceramic relief background uses continuous damped Catmull-Rom sc
 });
 
 
-test("Variant C directional parallax home <-> inner page transition and animated brand lockup are wired", () => {
+test("Lightweight scale-free horizontal glide home <-> inner page & crisp deck transitions and animated brand lockup are wired", () => {
   const globals = read("app/globals.css");
-  assert.match(globals, /@keyframes storefront-page-enter-from-home[\s\S]*?translate3d\(38px, 0, 0\) scale\(0\.99\)/);
-  assert.match(globals, /\[data-returning-home="true"\][\s\S]*?translate3d\(32px, 0, 0\) scale\(0\.985\)/);
-  assert.match(globals, /@keyframes storefront-home-enter[\s\S]*?translate3d\(-36px, 0, 0\) scale\(0\.99\)/);
-  assert.match(globals, /\[data-home-exiting="true"\][\s\S]*?translate3d\(-32px, 0, 0\) scale\(0\.985\)/);
+  assert.match(globals, /@keyframes storefront-page-enter-from-home[\s\S]*?translate3d\(18px, 0, 0\)/);
+  assert.match(globals, /\[data-returning-home="true"\][\s\S]*?translate3d\(14px, 0, 0\)/);
+  assert.match(globals, /@keyframes storefront-home-enter[\s\S]*?translate3d\(-16px, 0, 0\)/);
+  assert.match(globals, /\[data-home-exiting="true"\][\s\S]*?translate3d\(-14px, 0, 0\)/);
+  assert.match(globals, /@keyframes storefront-page-enter-down[\s\S]*?translate3d\(12px, 0, 0\)/);
+  assert.match(globals, /\[data-page-exiting="true"\][\s\S]*?opacity:\s*0\.42/);
 
   const sidebar = read("components/layout/PublicSidebar.tsx");
   const layout = read("components/layout/PublicLayout.tsx");

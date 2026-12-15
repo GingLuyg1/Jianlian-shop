@@ -2264,32 +2264,37 @@ export default function FlagshipHomeExperience({
   useEffect(() => {
     let cancelled = false;
     const controller = new AbortController();
-    fetch("/api/catalog/product-counts", { cache: "no-store", signal: controller.signal })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((payload: { complete?: boolean; counts?: Array<{ primaryCategoryId?: string; total?: number }> } | null) => {
-        if (cancelled || !payload || !Array.isArray(payload.counts) || payload.counts.length === 0) return;
-        const byPrimaryId: Record<string, number> = {};
-        let totalProducts = 0;
-        let activeSecondaries = 0;
-        for (const row of payload.counts) {
-          const primaryId = typeof row.primaryCategoryId === "string" ? row.primaryCategoryId : "";
-          const total = Number(row.total ?? 0);
-          if (!primaryId || !Number.isFinite(total) || total <= 0) continue;
-          byPrimaryId[primaryId] = (byPrimaryId[primaryId] ?? 0) + total;
-          totalProducts += total;
-          activeSecondaries += 1;
-        }
-        if (totalProducts > 0) {
-          setLiveCounts({
-            totalProducts,
-            totalCategories: activeSecondaries,
-            byPrimaryId,
-          });
-        }
-      })
-      .catch(() => undefined);
+    // 避开首页 300ms 入场动画窗口，防止首帧刚落位就触发整棵 5 屏首页树重渲染
+    const deferTimer = window.setTimeout(() => {
+      if (cancelled) return;
+      fetch("/api/catalog/product-counts", { cache: "no-store", signal: controller.signal })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((payload: { complete?: boolean; counts?: Array<{ primaryCategoryId?: string; total?: number }> } | null) => {
+          if (cancelled || !payload || !Array.isArray(payload.counts) || payload.counts.length === 0) return;
+          const byPrimaryId: Record<string, number> = {};
+          let totalProducts = 0;
+          let activeSecondaries = 0;
+          for (const row of payload.counts) {
+            const primaryId = typeof row.primaryCategoryId === "string" ? row.primaryCategoryId : "";
+            const total = Number(row.total ?? 0);
+            if (!primaryId || !Number.isFinite(total) || total <= 0) continue;
+            byPrimaryId[primaryId] = (byPrimaryId[primaryId] ?? 0) + total;
+            totalProducts += total;
+            activeSecondaries += 1;
+          }
+          if (totalProducts > 0) {
+            setLiveCounts({
+              totalProducts,
+              totalCategories: activeSecondaries,
+              byPrimaryId,
+            });
+          }
+        })
+        .catch(() => undefined);
+    }, 340);
     return () => {
       cancelled = true;
+      window.clearTimeout(deferTimer);
       controller.abort();
     };
   }, []);
@@ -2298,50 +2303,54 @@ export default function FlagshipHomeExperience({
     if (isMobile) return;
     let cancelled = false;
     const controller = new AbortController();
-    fetch("/api/catalog/products?pageSize=24&sort=sales", { cache: "no-store", signal: controller.signal })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((payload: {
-        success?: boolean;
-        data?: {
-          products?: Array<{
-            id?: string;
-            slug?: string;
-            name?: string;
-            price?: number;
-            min_price?: number;
-          }>;
-        };
-      } | null) => {
-        const rows = payload?.data?.products;
-        if (cancelled || !payload?.success || !Array.isArray(rows)) return;
-        const mapped: LivingMarqueeProduct[] = [];
-        const seenNames = new Set<string>();
-        for (const item of rows) {
-          const rawName = typeof item.name === "string" ? item.name.trim() : "";
-          const slugOrId =
-            (typeof item.slug === "string" && item.slug.trim()) ||
-            (typeof item.id === "string" ? item.id.trim() : "");
-          if (!rawName || !slugOrId || /定制|补差价|专拍|解决|教程|修复/.test(rawName)) continue;
-          const title = condenseMarqueeTitle(rawName);
-          if (!title || seenNames.has(title)) continue;
-          seenNames.add(title);
-          const rawPrice = Number(item.min_price ?? item.price ?? 0);
-          const priceText = Number.isFinite(rawPrice) && rawPrice > 0 ? `¥${rawPrice.toFixed(2)}` : "现货";
-          mapped.push({
-            id: slugOrId,
-            name: title,
-            priceText,
-            href: `/products/${encodeURIComponent(slugOrId)}`,
-          });
-          if (mapped.length >= 10) break;
-        }
-        if (mapped.length >= 4) {
-          setMarqueeProducts(mapped);
-        }
-      })
-      .catch(() => undefined);
+    const deferTimer = window.setTimeout(() => {
+      if (cancelled) return;
+      fetch("/api/catalog/products?pageSize=24&sort=sales", { cache: "no-store", signal: controller.signal })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((payload: {
+          success?: boolean;
+          data?: {
+            products?: Array<{
+              id?: string;
+              slug?: string;
+              name?: string;
+              price?: number;
+              min_price?: number;
+            }>;
+          };
+        } | null) => {
+          const rows = payload?.data?.products;
+          if (cancelled || !payload?.success || !Array.isArray(rows)) return;
+          const mapped: LivingMarqueeProduct[] = [];
+          const seenNames = new Set<string>();
+          for (const item of rows) {
+            const rawName = typeof item.name === "string" ? item.name.trim() : "";
+            const slugOrId =
+              (typeof item.slug === "string" && item.slug.trim()) ||
+              (typeof item.id === "string" ? item.id.trim() : "");
+            if (!rawName || !slugOrId || /定制|补差价|专拍|解决|教程|修复/.test(rawName)) continue;
+            const title = condenseMarqueeTitle(rawName);
+            if (!title || seenNames.has(title)) continue;
+            seenNames.add(title);
+            const rawPrice = Number(item.min_price ?? item.price ?? 0);
+            const priceText = Number.isFinite(rawPrice) && rawPrice > 0 ? `¥${rawPrice.toFixed(2)}` : "现货";
+            mapped.push({
+              id: slugOrId,
+              name: title,
+              priceText,
+              href: `/products/${encodeURIComponent(slugOrId)}`,
+            });
+            if (mapped.length >= 10) break;
+          }
+          if (mapped.length >= 4) {
+            setMarqueeProducts(mapped);
+          }
+        })
+        .catch(() => undefined);
+    }, 380);
     return () => {
       cancelled = true;
+      window.clearTimeout(deferTimer);
       controller.abort();
     };
   }, [isMobile]);
@@ -2366,10 +2375,17 @@ export default function FlagshipHomeExperience({
 
   useEffect(() => {
     if (isMobile) return;
+    let rafId = 0;
     const syncProductPill = () => {
-      const btn = productTabRefs.current[productChapterIndex];
-      if (!btn) return;
-      setPillStyle({ left: btn.offsetLeft, width: btn.offsetWidth });
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        const btn = productTabRefs.current[productChapterIndex];
+        if (!btn) return;
+        const left = btn.offsetLeft;
+        const width = btn.offsetWidth;
+        setPillStyle((prev) => (prev.left === left && prev.width === width ? prev : { left, width }));
+      });
     };
     syncProductPill();
     window.addEventListener("resize", syncProductPill, { passive: true });
@@ -2379,6 +2395,7 @@ export default function FlagshipHomeExperience({
       ro.observe(productTabsWrapRef.current);
     }
     return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", syncProductPill);
       ro?.disconnect();
     };
@@ -2386,10 +2403,17 @@ export default function FlagshipHomeExperience({
 
   useEffect(() => {
     if (isMobile) return;
+    let rafId = 0;
     const syncCommsPill = () => {
-      const btn = commsTabRefs.current[commsChapterIndex];
-      if (!btn) return;
-      setCommsPillStyle({ left: btn.offsetLeft, width: btn.offsetWidth });
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        const btn = commsTabRefs.current[commsChapterIndex];
+        if (!btn) return;
+        const left = btn.offsetLeft;
+        const width = btn.offsetWidth;
+        setCommsPillStyle((prev) => (prev.left === left && prev.width === width ? prev : { left, width }));
+      });
     };
     syncCommsPill();
     window.addEventListener("resize", syncCommsPill, { passive: true });
@@ -2399,6 +2423,7 @@ export default function FlagshipHomeExperience({
       ro.observe(commsTabsWrapRef.current);
     }
     return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", syncCommsPill);
       ro?.disconnect();
     };
@@ -2431,16 +2456,26 @@ export default function FlagshipHomeExperience({
       { threshold: 0.08, rootMargin: "0px 0px -6% 0px" }
     );
 
-    nodes.forEach((node) => {
-      const rect = node.getBoundingClientRect();
-      if (rect.top < window.innerHeight * 0.96) {
-        node.dataset.visible = "true";
-      } else {
-        observer.observe(node);
+    // 用单帧 rAF 批量读写，消除首页入场首帧循环 getBoundingClientRect 引起的强制回流
+    const rafId = window.requestAnimationFrame(() => {
+      const thresholdY = window.innerHeight * 0.96;
+      const visibleNow: HTMLElement[] = [];
+      const observeLater: HTMLElement[] = [];
+      for (const node of nodes) {
+        if (node.getBoundingClientRect().top < thresholdY) {
+          visibleNow.push(node);
+        } else {
+          observeLater.push(node);
+        }
       }
+      for (const node of visibleNow) node.dataset.visible = "true";
+      for (const node of observeLater) observer.observe(node);
     });
 
-    return () => observer.disconnect();
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      observer.disconnect();
+    };
   }, [isMobile]);
 
   useEffect(() => {

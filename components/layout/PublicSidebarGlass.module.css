@@ -1,12 +1,12 @@
-.panel { left:20px; top:12px; bottom:24px; height:calc(100dvh - 36px); gap:10px; contain:layout style; transition:transform 420ms cubic-bezier(0.16, 1, 0.3, 1), opacity 320ms cubic-bezier(0.22, 1, 0.36, 1); }
-.panelHidden { transform:translate3d(calc(-100% - 36px), 0, 0) scale(0.985); opacity:0; pointer-events:none; }
-.panel[data-sidebar-leaving="true"] { transform:translate3d(calc(-100% - 28px), 0, 0) scale(0.985); opacity:0; pointer-events:none; transition:transform 220ms cubic-bezier(0.32, 0, 0.67, 0), opacity 180ms ease-out; }
+.panel { left:20px; top:12px; bottom:24px; height:calc(100dvh - 36px); gap:10px; contain:layout style; transition:transform 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms cubic-bezier(0.22, 1, 0.36, 1); }
+.panelHidden { transform:translate3d(calc(-100% - 36px), 0, 0); opacity:0; pointer-events:none; }
+.panel[data-sidebar-leaving="true"] { transform:translate3d(calc(-100% - 24px), 0, 0); opacity:0; pointer-events:none; transition:transform 130ms cubic-bezier(0.32, 0, 0.67, 0), opacity 110ms ease-out; }
 .panelOverlayOpen { z-index:55; }
 .panelOverlayOpen .navCard { background:linear-gradient(160deg,rgb(255 253 250 / 92%),rgb(252 246 239 / 88%)); border-color:rgb(255 255 255 / 95%); box-shadow:0 22px 54px -22px rgb(72 44 20 / 28%),inset 0 1.5px 0 rgb(255 255 255 / 98%); }
 .brandCard { display:flex; align-items:center; justify-content:center; flex-shrink:0; height:54px; padding:0 12px; border:none; border-radius:0; background:transparent; box-shadow:none; }
 .navCard { display:flex; flex:1; min-height:0; flex-direction:column; border:1px solid #ead8c8; border-radius:26px; background:linear-gradient(155deg,rgb(255 255 255 / 52%),rgb(255 250 245 / 48%)); box-shadow:0 14px 40px -20px rgb(133 82 43 / 26%),inset 0 1px 0 rgb(255 255 255 / 62%); overflow:hidden; transition:background 320ms ease, border-color 320ms ease, box-shadow 360ms ease; }
-.panelReveal { animation:sidebarSlideReveal 480ms cubic-bezier(0.16, 1, 0.3, 1) backwards; }
-@keyframes sidebarSlideReveal { from { opacity:0; transform:translate3d(-38px, 0, 0) scale(0.98); } to { opacity:1; transform:none; } }
+.panelReveal { animation:sidebarSlideReveal 300ms cubic-bezier(0.22, 1, 0.36, 1) backwards; will-change:transform, opacity; }
+@keyframes sidebarSlideReveal { from { opacity:0; transform:translate3d(-20px, 0, 0); } to { opacity:1; transform:none; } }
 
 /* 侧边栏外边缘展开 / 回收手柄（正式定版：高定焦糖竖签，展开态严丝合缝贴扣侧栏右缘平滑位移） */
 .edgeHandle {

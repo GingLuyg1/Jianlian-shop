@@ -544,10 +544,11 @@ html[data-mobile-preview="true"] .detail-scroll-fade,
   animation: product-artwork-pop 460ms cubic-bezier(0.19, 1, 0.22, 1) backwards;
 }
 
+/* 内页「轻幕侧滑定格 · Crisp Deck Glide」：点左出右，零闪白、零上下眩晕甩动、零 scale 模糊重采样 */
 @keyframes storefront-page-enter-down {
   0% {
     opacity: 0;
-    transform: translate3d(0, 16px, 0) scale(0.993);
+    transform: translate3d(12px, 0, 0);
   }
   100% {
     opacity: 1;
@@ -558,7 +559,7 @@ html[data-mobile-preview="true"] .detail-scroll-fade,
 @keyframes storefront-page-enter-up {
   0% {
     opacity: 0;
-    transform: translate3d(0, -16px, 0) scale(0.993);
+    transform: translate3d(10px, 0, 0);
   }
   100% {
     opacity: 1;
@@ -566,11 +567,11 @@ html[data-mobile-preview="true"] .detail-scroll-fade,
   }
 }
 
-/* 方案 C · 视差方位推入（Directional Parallax）：首页 → 内页右入 + 侧栏迎面滑入，内页 → 首页左回 + 侧栏优雅抽离 */
+/* 首页 ↔ 内页 · 轻量纯 GPU 水平微拂（移除 scale 避免整页巨型纹理重采样掉帧） */
 @keyframes storefront-page-enter-from-home {
   0% {
     opacity: 0;
-    transform: translate3d(38px, 0, 0) scale(0.99);
+    transform: translate3d(18px, 0, 0);
   }
   100% {
     opacity: 1;
@@ -580,47 +581,48 @@ html[data-mobile-preview="true"] .detail-scroll-fade,
 
 .storefront-page-enter,
 .storefront-page-enter-down {
-  animation: storefront-page-enter-down 420ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation: storefront-page-enter-down 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  will-change: transform, opacity;
 }
 
 .storefront-page-enter-up {
-  animation: storefront-page-enter-up 420ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation: storefront-page-enter-up 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  will-change: transform, opacity;
 }
 
 .storefront-page-enter-from-home {
-  animation: storefront-page-enter-from-home 520ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation: storefront-page-enter-from-home 300ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  will-change: transform, opacity;
 }
 
 [data-storefront-page-stage="true"] {
-  transition: opacity 180ms cubic-bezier(0.32, 0, 0.67, 0), transform 180ms cubic-bezier(0.32, 0, 0.67, 0);
+  transition: opacity 90ms cubic-bezier(0.32, 0, 0.67, 0), transform 90ms cubic-bezier(0.32, 0, 0.67, 0);
 }
 
 [data-storefront-page-stage="true"][data-page-exiting="true"],
-[data-storefront-page-stage="true"][data-page-exiting="true"][data-page-direction="down"] {
-  opacity: 0;
-  transform: translate3d(0, -14px, 0) scale(0.995);
-  pointer-events: none;
-}
-
+[data-storefront-page-stage="true"][data-page-exiting="true"][data-page-direction="down"],
 [data-storefront-page-stage="true"][data-page-exiting="true"][data-page-direction="up"] {
-  opacity: 0;
-  transform: translate3d(0, 14px, 0) scale(0.995);
+  transition: opacity 75ms cubic-bezier(0.32, 0, 0.67, 0), transform 75ms cubic-bezier(0.32, 0, 0.67, 0);
+  opacity: 0.42;
+  transform: translate3d(-6px, 0, 0);
+  will-change: transform, opacity;
   pointer-events: none;
 }
 
-/* 方案 C · 其他页面离开并回到首页：内容向右轻推淡出 + 左侧栏同步向左优雅抽离 */
+/* 其他页面离开并回到首页：纯 GPU 轻推柔淡 + 左侧栏同步抽离 */
 [data-storefront-page-stage="true"][data-returning-home="true"] {
-  transition: opacity 180ms cubic-bezier(0.32, 0, 0.67, 0), transform 180ms cubic-bezier(0.32, 0, 0.67, 0);
-  opacity: 0;
-  transform: translate3d(32px, 0, 0) scale(0.985);
+  transition: opacity 95ms cubic-bezier(0.32, 0, 0.67, 0), transform 95ms cubic-bezier(0.32, 0, 0.67, 0);
+  opacity: 0.14;
+  transform: translate3d(14px, 0, 0);
+  will-change: transform, opacity;
   pointer-events: none;
 }
 
-/* 方案 C · 首页入场 / 退场（结束帧释放 transform，避免劫持后代 position: fixed 包含块） */
+/* 首页入场 / 退场（纯位移淡入，结束帧释放 transform 避免劫持后代 position: fixed 包含块） */
 @keyframes storefront-home-enter {
   0% {
     opacity: 0;
-    transform: translate3d(-36px, 0, 0) scale(0.99);
+    transform: translate3d(-16px, 0, 0);
   }
   100% {
     opacity: 1;
@@ -629,13 +631,15 @@ html[data-mobile-preview="true"] .detail-scroll-fade,
 }
 
 .storefront-home-enter {
-  animation: storefront-home-enter 520ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation: storefront-home-enter 300ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  will-change: transform, opacity;
 }
 
 [data-storefront-page-stage="true"][data-home-exiting="true"] {
-  transition: opacity 160ms cubic-bezier(0.32, 0, 0.67, 0), transform 160ms cubic-bezier(0.32, 0, 0.67, 0);
-  opacity: 0;
-  transform: translate3d(-32px, 0, 0) scale(0.985);
+  transition: opacity 95ms cubic-bezier(0.32, 0, 0.67, 0), transform 95ms cubic-bezier(0.32, 0, 0.67, 0);
+  opacity: 0.14;
+  transform: translate3d(-14px, 0, 0);
+  will-change: transform, opacity;
   pointer-events: none;
 }
 

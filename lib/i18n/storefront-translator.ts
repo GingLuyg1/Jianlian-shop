@@ -38,6 +38,7 @@ const CORE_EXACT_EN_MAP: Record<string, string> = {
   "首页": "Home",
   "资源中心": "Catalog",
   "商城": "Store",
+  "短信验证": "SMS Verification",
   "商城订单": "Store Orders",
   "返回商城订单": "Back to Store Orders",
   "全部商品": "All Products",

@@ -136,14 +136,17 @@ export default function FlagshipHeroVariants({
   const [coverflowStageWidth, setCoverflowStageWidth] = useState(0);
   const [viewportSize, setViewportSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
 
-  // 实时监听 3D 轮盘展台可用宽度与视口尺寸：正常桌面大屏舒展至标准饱满比例，笔记本矮屏或展开侧栏时自动等比缩小
+  // 实时监听 3D 轮盘展台可用宽度与视口尺寸：rAF 合批防连续重排掉帧，大屏舒展至饱满比例，笔记本矮屏或展开侧栏时自动等比缩小
   useEffect(() => {
     if (typeof window === "undefined") return;
     const node = coverflowStageRef.current;
     if (!node) return;
 
-    const updateMetrics = () => {
-      const nextWidth = Math.round(node.getBoundingClientRect().width);
+    let rafId = 0;
+    let pendingWidth = 0;
+
+    const commitMetrics = (measuredWidth?: number) => {
+      const nextWidth = Math.round(measuredWidth ?? node.getBoundingClientRect().width);
       if (nextWidth > 0) {
         setCoverflowStageWidth((prev) => (Math.abs(prev - nextWidth) >= 2 ? nextWidth : prev));
       }
@@ -156,22 +159,38 @@ export default function FlagshipHeroVariants({
       );
     };
 
-    updateMetrics();
-    window.addEventListener("resize", updateMetrics);
+    const scheduleMetrics = (measuredWidth?: number) => {
+      if (typeof measuredWidth === "number" && measuredWidth > 0) {
+        pendingWidth = measuredWidth;
+      }
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        const width = pendingWidth > 0 ? pendingWidth : undefined;
+        pendingWidth = 0;
+        commitMetrics(width);
+      });
+    };
+
+    commitMetrics();
+    const onResize = () => scheduleMetrics();
+    window.addEventListener("resize", onResize, { passive: true });
     if (typeof ResizeObserver === "undefined") {
-      return () => window.removeEventListener("resize", updateMetrics);
+      return () => {
+        if (rafId) window.cancelAnimationFrame(rafId);
+        window.removeEventListener("resize", onResize);
+      };
     }
 
     const observer = new ResizeObserver((entries) => {
-      const width = Math.round(entries[0]?.contentRect?.width ?? node.getBoundingClientRect().width);
-      if (width > 0) {
-        setCoverflowStageWidth((prev) => (Math.abs(prev - width) >= 2 ? width : prev));
-      }
+      const width = entries[0]?.contentRect?.width;
+      scheduleMetrics(typeof width === "number" && width > 0 ? width : undefined);
     });
     observer.observe(node);
     return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
       observer.disconnect();
-      window.removeEventListener("resize", updateMetrics);
+      window.removeEventListener("resize", onResize);
     };
   }, []);
 

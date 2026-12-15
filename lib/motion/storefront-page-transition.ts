@@ -8,17 +8,17 @@ type PlainNavClickEvent = {
 };
 
 /**
- * 方案 D · 方向感联动滑移（Directional Slide，细腻轻量版）：
- * - 退场缓冲 180ms（轻柔顺滑收尾，减少切换等待感），同时并发 prefetch 抢跑加载目标页面；
- * - 入场根据菜单上下顺序或“首页 ↔ 内页”双向关系自动选用专属缓动曲线。
+ * 内页「轻幕侧滑定格（Crisp Deck Glide）」：
+ * - 退场极速 70ms 柔压微撤（绝不透明闪白），同时并发 prefetch 抢跑加载目标页；
+ * - 入场统一从右侧 12px 轻柔水平浮入落位，与左侧导航「点左出右」的空间直觉一致。
  */
-export const STOREFRONT_PAGE_EXIT_DURATION_MS = 180;
+export const STOREFRONT_PAGE_EXIT_DURATION_MS = 70;
 /**
- * 首页专属 C2 · 经典轻浮淡入 / 淡出（细腻丝滑版）：
- * - 离开首页 160ms 轻柔微缩上浮淡出，同时并发 prefetch 抢跑目标页；
- * - 离开其他页面返回首页时，当前内容轻柔下沉淡出 + 左侧边栏同步优雅向左滑出收拢。
+ * 首页 ↔ 内页双向丝滑微拂（纯 GPU 无缩放重采样）：
+ * - 离开首页 / 返回首页仅需 95ms 轻盈退场缓冲，同时配合空闲预热实现几乎零等待切换；
+ * - 零 scale 模糊重采样，确保 60Hz 低配屏幕也保持顺滑帧率。
  */
-export const HOME_PAGE_EXIT_DURATION_MS = 160;
+export const HOME_PAGE_EXIT_DURATION_MS = 95;
 
 export type StorefrontPageDirection = "down" | "up";
 export type StorefrontTransitionContext = "page" | "from-home" | "to-home";
