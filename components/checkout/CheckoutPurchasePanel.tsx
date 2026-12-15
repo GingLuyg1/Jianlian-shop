@@ -139,7 +139,7 @@ export function CheckoutPurchasePanel({
           {hasSku && skuOptions.length > 1 ? (
             <div
               data-testid="checkout-sku-scroll"
-              className="min-h-0 flex-initial overflow-y-auto px-0.5 -mx-0.5 pr-1 sidebar-scroll"
+              className="min-h-0 flex-initial overflow-y-auto px-1 py-1 -mx-1 pr-1.5 sidebar-scroll"
             >
               <SkuSelector
                 options={skuOptions}

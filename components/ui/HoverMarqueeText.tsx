@@ -7,9 +7,11 @@ import { cn } from "@/lib/utils";
 type HoverMarqueeTextProps = {
   text: string;
   hovered?: boolean;
-  /** When true (e.g. mobile), truncated text auto-scrolls slowly without needing hover */
+  /** When true (e.g. mobile or SKU labels), truncated text auto-scrolls slowly without needing hover */
   autoScroll?: boolean;
   enabled?: boolean;
+  /** Keep soft fade masks on both left & right edges whenever text overflows */
+  alwaysFadeEdges?: boolean;
   className?: string;
   /** Scroll speed in pixels per second (PC hover default 38px/s; mobile autoScroll uses gentler pace) */
   speedPxPerSec?: number;
@@ -27,6 +29,7 @@ export default function HoverMarqueeText({
   hovered = false,
   autoScroll = false,
   enabled = true,
+  alwaysFadeEdges = false,
   className,
   speedPxPerSec,
 }: HoverMarqueeTextProps) {
@@ -174,17 +177,22 @@ export default function HoverMarqueeText({
 
   const showScrollMask = scrolling && overflowPx > 0;
   const showStaticFadeMask = !showScrollMask && isOverflowing;
-  const maskGradient = showScrollMask
-    ? "linear-gradient(90deg, transparent 0%, #000 8px, #000 calc(100% - 10px), transparent 100%)"
-    : showStaticFadeMask
-      ? "linear-gradient(90deg, #000 0%, #000 calc(100% - 14px), transparent 100%)"
-      : undefined;
+  const maskGradient =
+    showScrollMask || (alwaysFadeEdges && isOverflowing)
+      ? "linear-gradient(90deg, transparent 0%, #000 10px, #000 calc(100% - 10px), transparent 100%)"
+      : showStaticFadeMask
+        ? "linear-gradient(90deg, #000 0%, #000 calc(100% - 14px), transparent 100%)"
+        : undefined;
 
   return (
     <span
       ref={containerRef}
       title={text}
-      className={cn("block min-w-0 flex-1 overflow-hidden whitespace-nowrap", className)}
+      className={cn(
+        "block min-w-0 flex-1 overflow-hidden whitespace-nowrap",
+        isOverflowing && "text-left",
+        className
+      )}
       style={
         maskGradient
           ? {
@@ -196,7 +204,11 @@ export default function HoverMarqueeText({
     >
       <span
         ref={measureRef}
-        className={cn("inline-block", scrolling && "will-change-transform")}
+        className={cn(
+          "inline-block",
+          alwaysFadeEdges && isOverflowing && "px-2",
+          scrolling && "will-change-transform"
+        )}
         style={{
           transform: offsetPx > 0 ? `translate3d(-${offsetPx}px, 0, 0)` : "translate3d(0, 0, 0)",
           transitionProperty: "transform",

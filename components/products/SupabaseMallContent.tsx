@@ -1907,7 +1907,7 @@ function ProductPanel({
       : "/";
 
   return (
-    <Card data-testid="storefront-product-list" data-catalog-route={pageRoute} data-catalog-page-ready={resultReady && !error ? "true" : "false"} aria-busy={isLoading} className={cn("min-h-0 overflow-hidden border-[#ead8c8] bg-transparent bg-[linear-gradient(155deg,rgba(255,255,255,0.52),rgba(255,250,245,0.48))] shadow-[0_14px_40px_-20px_rgba(133,82,43,0.26),inset_0_1px_0_rgba(255,255,255,0.62)] [contain:layout_style] lg:h-full", !isMobile && "lg:w-[calc(100%-130px)] lg:justify-self-start", isMobile && "!h-full !max-h-full !overflow-hidden !rounded-2xl flex flex-col")}>
+    <Card data-testid="storefront-product-list" data-catalog-route={pageRoute} data-catalog-page-ready={resultReady && !error ? "true" : "false"} aria-busy={isLoading} className={cn("min-h-0 overflow-hidden border-[#ead8c8] bg-transparent bg-[linear-gradient(155deg,rgba(255,255,255,0.52),rgba(255,250,245,0.48))] shadow-[0_14px_40px_-20px_rgba(133,82,43,0.26),inset_0_1px_0_rgba(255,255,255,0.62)] [contain:layout_style] lg:h-full", isMobile && "!h-full !max-h-full !overflow-hidden !rounded-2xl flex flex-col")}>
       <CardContent className={cn(productPanelContentClassName, isMobile && "!p-2 !h-full !min-h-0 !overflow-hidden flex flex-col")}>
         <div ref={productListTopRef} className={cn("mb-2 flex flex-col justify-between gap-2 sm:mb-3 sm:gap-3", !isMobile && "xl:flex-row xl:flex-wrap xl:items-start 2xl:flex-nowrap")}>
           <div className={cn("flex min-w-0 items-center justify-between gap-2", !isMobile && "xl:block xl:shrink-0")}>
@@ -2217,7 +2217,7 @@ function ProductRow({ currencySymbol, product, showStock }: { currencySymbol: st
 
           </div>
         </div>
-        {showStock ? (
+        {showStock && product.stockStatus !== "out-of-stock" ? (
           <div className="hidden shrink-0 items-center gap-2 text-sm text-slate-600 md:flex">
             {(() => {
               const sd = getPublicStockDisplay(stock, { metadata: product.metadata });
@@ -2365,7 +2365,7 @@ function ProductRowCompact({ currencySymbol, product, category, showStock, hideS
         </div>
         <div className="mt-1.5 flex items-center justify-between gap-1.5 border-t border-orange-100/70 pt-1.5">
           <div className="flex flex-wrap items-center gap-1">
-            {showStock ? (
+            {hasStock && showStock ? (
               <span
                 className={cn(
                   "inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[10.5px] font-semibold",
@@ -2375,7 +2375,7 @@ function ProductRowCompact({ currencySymbol, product, category, showStock, hideS
                 <span>{stockDisplay.label}</span>
               </span>
             ) : null}
-            {!hideSales ? (
+            {hasStock && !hideSales ? (
               <span className="inline-flex items-center rounded-full bg-orange-50/90 px-1.5 py-0.5 text-[10.5px] font-semibold text-[#9a552b] ring-1 ring-inset ring-orange-200/60">
                 {`销量 ${salesCount}`}
               </span>
@@ -2418,7 +2418,7 @@ function ProductRowCompact({ currencySymbol, product, category, showStock, hideS
               className="mt-0.5 text-xs text-muted-foreground sm:mt-1"
             />
           ) : null}
-          {showStock ? (
+          {hasStock && showStock ? (
             <div className="mt-1 flex items-center gap-1.5 text-[11px] font-medium md:hidden">
               <span className={stockDisplay.textClassName}>
                 {stockDisplay.label}
@@ -2435,7 +2435,7 @@ function ProductRowCompact({ currencySymbol, product, category, showStock, hideS
           >
             {hasStock ? priceText : "暂无库存"}
           </div>
-          {showStock || !hideSales ? (
+          {hasStock && (showStock || !hideSales) ? (
             <div className="hidden items-center justify-end gap-1.5 md:flex">
               {showStock ? (
                 <span

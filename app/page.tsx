@@ -113,6 +113,40 @@ export default function HomePage() {
     setRouteDocumentTitle("Jianlian Shop | 精选数字商品与海外服务");
   }, []);
 
+  // 首页首屏静稳后在浏览器空闲期错峰预热高频内页，大幅消除从首页跳转内页时的首次加载卡顿
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const hotRoutes = [
+      "/products/all",
+      "/products/sim-cards",
+      "/products/digital-accounts",
+      "/products/ai-membership",
+      "/products/gift-cards",
+      "/api-otp",
+      "/temp-phone",
+    ];
+    let cancelled = false;
+    const timers: number[] = [];
+    const startTimer = window.setTimeout(() => {
+      hotRoutes.forEach((route, idx) => {
+        const t = window.setTimeout(() => {
+          if (cancelled) return;
+          try {
+            router.prefetch(route);
+          } catch {
+            // ignore prefetch errors
+          }
+        }, idx * 240);
+        timers.push(t);
+      });
+    }, 950);
+    timers.push(startTimer);
+    return () => {
+      cancelled = true;
+      timers.forEach((id) => window.clearTimeout(id));
+    };
+  }, [router]);
+
   const baseVisibleCategoryCards = categoryCards
     .filter((item) => !isCatalogCategoryHref(item.href) || !categoriesConfirmed || visibleCategoryHrefs.has(item.href))
     .map((item) => {

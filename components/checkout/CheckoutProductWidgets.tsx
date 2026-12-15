@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Bot,
+  Check,
   CreditCard,
   Gift,
   KeyRound,
   MessageCircle,
   Wallet,
 } from "lucide-react";
+import HoverMarqueeText from "@/components/ui/HoverMarqueeText";
 import type { Product } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { getProductImage, type SkuOption } from "@/components/checkout/checkout-helpers";
@@ -24,35 +26,102 @@ export function SkuSelector({
   onSelectSku: (skuId: string) => void;
   disabled?: boolean;
 }) {
+  const [hoveredSkuId, setHoveredSkuId] = useState<string | null>(null);
+
   if (options.length <= 1) return null;
 
   return (
-    <div>
+    <div onMouseLeave={() => setHoveredSkuId(null)}>
       <div className="grid grid-cols-2 gap-2.5">
         {options.map((sku) => {
           const selected = selectedSkuId === sku.id;
           const skuUnavailable = sku.status !== "active" || (!sku.isPreorder && Number(sku.stock ?? 0) <= 0);
+          const preselected = !disabled && !skuUnavailable && hoveredSkuId === sku.id && !selected;
 
           return (
             <button
               type="button"
               key={sku.id}
+              aria-pressed={selected}
+              data-preselected={preselected ? "true" : undefined}
+              onMouseEnter={() => {
+                if (!disabled && !skuUnavailable) setHoveredSkuId(sku.id);
+              }}
+              onFocus={() => {
+                if (!disabled && !skuUnavailable) setHoveredSkuId(sku.id);
+              }}
+              onBlur={() => setHoveredSkuId((curr) => (curr === sku.id ? null : curr))}
               onClick={() => onSelectSku(sku.id)}
               disabled={disabled || skuUnavailable}
-              aria-label={skuUnavailable ? `${sku.label} ¥${sku.rmb.toFixed(2)}（暂无库存）` : undefined}
+              aria-label={skuUnavailable ? `${sku.label} ¥${sku.rmb.toFixed(2)}（已售罄）` : undefined}
               className={cn(
-                "min-w-0 rounded-xl border px-2.5 py-2 text-center transition-colors",
+                "group relative min-w-0 rounded-xl border px-2.5 py-2 text-center transition-all duration-200 ease-out active:scale-[0.985]",
                 skuUnavailable
-                  ? "cursor-not-allowed border-slate-200/80 bg-slate-100/85 text-slate-400 opacity-75"
+                  ? "cursor-not-allowed border-slate-200/80 bg-slate-100/85 text-slate-400 opacity-75 active:scale-100"
                   : selected
-                    ? "border-primary bg-primary/5"
-                    : "border-border bg-white hover:border-primary/30"
+                    ? "border-primary bg-orange-50/90 shadow-xs ring-1 ring-primary/20"
+                    : preselected
+                      ? "-translate-y-[1px] border-primary/70 bg-gradient-to-br from-orange-50/95 via-orange-50/75 to-amber-50/55 shadow-[0_6px_16px_-10px_rgba(234,88,12,0.45)] ring-2 ring-primary/20"
+                      : "border-border bg-white hover:border-primary/60 hover:bg-orange-50/60"
               )}
             >
-              <div className={cn("truncate text-sm font-bold", skuUnavailable ? "text-slate-400" : "text-foreground")}>
-                {sku.label}
+              {skuUnavailable ? (
+                <span
+                  data-testid="sku-sold-out-badge"
+                  className="pointer-events-none absolute right-1.5 top-1 rounded-md bg-slate-200/95 px-1.5 py-0.5 text-[9.5px] font-bold leading-none text-slate-500"
+                >
+                  已售罄
+                </span>
+              ) : (
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "pointer-events-none absolute right-1.5 top-1.5 flex h-3.5 w-3.5 items-center justify-center rounded-full border transition-all duration-200",
+                    selected
+                      ? "border-primary bg-primary text-white shadow-2xs"
+                      : preselected
+                        ? "scale-105 border-primary/80 bg-white ring-2 ring-primary/15"
+                        : "border-transparent bg-transparent opacity-0"
+                  )}
+                >
+                  {selected ? (
+                    <Check className="h-2 w-2" strokeWidth={3.2} />
+                  ) : preselected ? (
+                    <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+                  ) : null}
+                </span>
+              )}
+
+              <div
+                className={cn(
+                  "px-1 text-sm font-bold leading-snug transition-colors duration-200",
+                  skuUnavailable
+                    ? "pr-9 text-slate-400"
+                    : selected || preselected
+                      ? "pr-4 text-primary"
+                      : "text-foreground"
+                )}
+              >
+                <HoverMarqueeText
+                  text={sku.label}
+                  hovered={selected || preselected}
+                  autoScroll={!skuUnavailable}
+                  alwaysFadeEdges
+                  enabled
+                  speedPxPerSec={26}
+                  className="w-full"
+                />
               </div>
-              <div className={cn("mt-0.5 break-words text-xs font-bold leading-tight", skuUnavailable ? "text-slate-400" : "text-slate-950")}>
+              <div
+                className={cn(
+                  "mt-0.5 break-words text-xs font-bold leading-tight transition-colors duration-200",
+                  skuUnavailable
+                    ? "text-slate-400 line-through decoration-slate-300"
+                    : preselected
+                      ? "text-orange-700"
+                      : "text-slate-950"
+                )}
+              >
                 {`¥${sku.rmb.toFixed(2)}`}
               </div>
             </button>

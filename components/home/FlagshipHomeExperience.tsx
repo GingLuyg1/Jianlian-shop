@@ -1119,7 +1119,7 @@ function SyncedProductConveyorStage({
       const dt = Math.min(0.06, Math.max(0, (ts - lastTs) / 1000));
       lastTs = ts;
 
-      if (!pausedRef.current) {
+      if (!pausedRef.current && document.documentElement.dataset.storefrontNavigating !== "true") {
         let nextOffset = offsetRef.current + SPEED_PX_PER_SEC * dt;
         let wrappedShift = 0;
         if (nextOffset >= loopWidth) {
@@ -1479,7 +1479,7 @@ function SyncedGlobalSmsStage({
       const dt = Math.min(0.06, Math.max(0, (ts - lastTs) / 1000));
       lastTs = ts;
 
-      if (!pausedRef.current) {
+      if (!pausedRef.current && document.documentElement.dataset.storefrontNavigating !== "true") {
         let nextOffset = offsetRef.current + SPEED_PX_PER_SEC * dt;
         let wrappedShift = 0;
         if (nextOffset >= loopWidth) {
@@ -2105,6 +2105,44 @@ function PartnerPromoVisual({ slot }: { slot: PartnerPromoSlot }) {
   );
 }
 
+function DeveloperApiDemoTerminal() {
+  const [apiDemoIndex, setApiDemoIndex] = useState(0);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+    const timer = window.setInterval(() => {
+      if (document.hidden || document.documentElement.dataset.storefrontNavigating === "true") return;
+      setApiDemoIndex((prev) => (prev + 1) % LIVE_API_DEMOS.length);
+    }, 6500);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const activeApiDemo = LIVE_API_DEMOS[apiDemoIndex % LIVE_API_DEMOS.length];
+
+  return (
+    <div className="relative z-10 my-5 rounded-2xl border border-white/10 bg-black/45 p-3.5 font-mono text-[11px] leading-5">
+      <div className="flex items-center justify-between pb-2 text-[10px] text-white/42">
+        <div className="flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-full bg-rose-400/75" />
+          <span className="h-2 w-2 rounded-full bg-amber-400/75" />
+          <span className="h-2 w-2 rounded-full bg-emerald-400/75" />
+          <span className="ml-1">REST v1</span>
+        </div>
+        <span>{`0${apiDemoIndex + 1}/03`}</span>
+      </div>
+      <div key={activeApiDemo.method} className={styles.liveFeedEnter}>
+        <div className="truncate text-zinc-100">
+          {activeApiDemo.method}
+          <span aria-hidden="true" className={styles.terminalCursor} />
+        </div>
+        <div className="truncate text-zinc-400">{activeApiDemo.payload}</div>
+        <div className="mt-1.5 truncate text-emerald-300">{activeApiDemo.response}</div>
+      </div>
+    </div>
+  );
+}
+
 export default function FlagshipHomeExperience({
   isMobile,
   categories,
@@ -2118,7 +2156,6 @@ export default function FlagshipHomeExperience({
   const [selectedApiEndpointId, setSelectedApiEndpointId] = useState<string>(API_SMS_ENDPOINTS[0].id);
   const [smsDemoIndex, setSmsDemoIndex] = useState(0);
   const [copiedCode, setCopiedCode] = useState(false);
-  const [apiDemoIndex, setApiDemoIndex] = useState(0);
   const [balanceCardAutoSweeping, setBalanceCardAutoSweeping] = useState(false);
   const balanceCardHoveredRef = useRef(false);
   const balanceSweepTimerRef = useRef<number | null>(null);
@@ -2205,7 +2242,6 @@ export default function FlagshipHomeExperience({
   const activeApiEndpoint =
     API_SMS_ENDPOINTS.find((ep) => ep.id === selectedApiEndpointId) ?? API_SMS_ENDPOINTS[0];
   const activeSmsDemo = LIVE_SMS_DEMOS[smsDemoIndex % LIVE_SMS_DEMOS.length];
-  const activeApiDemo = LIVE_API_DEMOS[apiDemoIndex % LIVE_API_DEMOS.length];
 
   const scrollToSection = useCallback((idx: number) => {
     const el = sectionRefs.current[idx];
@@ -2482,19 +2518,11 @@ export default function FlagshipHomeExperience({
     if (typeof window === "undefined") return;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
     const timer = window.setInterval(() => {
+      if (document.hidden || document.documentElement.dataset.storefrontNavigating === "true") return;
       setSmsDemoIndex((prev) => (prev + 1) % LIVE_SMS_DEMOS.length);
     }, 6400);
     return () => window.clearInterval(timer);
   }, []);
-
-  useEffect(() => {
-    if (isMobile || typeof window === "undefined") return;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
-    const timer = window.setInterval(() => {
-      setApiDemoIndex((prev) => (prev + 1) % LIVE_API_DEMOS.length);
-    }, 6500);
-    return () => window.clearInterval(timer);
-  }, [isMobile]);
 
   useEffect(() => {
     if (isMobile || typeof window === "undefined") return;
@@ -2829,7 +2857,7 @@ export default function FlagshipHomeExperience({
                   key={`${item.id}-${idx}`}
                   href={item.href}
                   onClick={(e) => onNavigateClick(e, item.href)}
-                  className="group inline-flex shrink-0 items-center gap-3 rounded-full border border-white/86 bg-white/70 px-5 py-2 text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_10px_24px_-18px_rgba(89,56,30,0.3)] backdrop-blur-xl transition-all duration-200 hover:-translate-y-0.5 hover:border-[#C85A26]/40 hover:bg-white"
+                  className="group inline-flex shrink-0 items-center gap-3 rounded-full border border-white/90 bg-white/90 px-5 py-2 text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_10px_24px_-18px_rgba(89,56,30,0.3)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#C85A26]/40 hover:bg-white"
                 >
                   <span className="font-semibold tracking-tight text-[#1E1713] transition-colors group-hover:text-[#C24D18]">
                     {item.name}
@@ -3314,6 +3342,7 @@ export default function FlagshipHomeExperience({
         ref={(el) => {
           sectionRefs.current[2] = el;
         }}
+        style={{ contentVisibility: "auto", containIntrinsicSize: "auto 820px" }}
         className="relative w-full scroll-mt-20 bg-transparent px-6 py-16 text-[#241B15] xl:px-14 xl:py-20"
       >
         <div className="mx-auto w-full max-w-[1320px] space-y-8">
@@ -3618,25 +3647,7 @@ export default function FlagshipHomeExperience({
                   </p>
                 </div>
 
-                <div className="relative z-10 my-5 rounded-2xl border border-white/10 bg-black/45 p-3.5 font-mono text-[11px] leading-5">
-                  <div className="flex items-center justify-between pb-2 text-[10px] text-white/42">
-                    <div className="flex items-center gap-1.5">
-                      <span className="h-2 w-2 rounded-full bg-rose-400/75" />
-                      <span className="h-2 w-2 rounded-full bg-amber-400/75" />
-                      <span className="h-2 w-2 rounded-full bg-emerald-400/75" />
-                      <span className="ml-1">REST v1</span>
-                    </div>
-                    <span>{`0${apiDemoIndex + 1}/03`}</span>
-                  </div>
-                  <div key={activeApiDemo.method} className={styles.liveFeedEnter}>
-                    <div className="truncate text-zinc-100">
-                      {activeApiDemo.method}
-                      <span aria-hidden="true" className={styles.terminalCursor} />
-                    </div>
-                    <div className="truncate text-zinc-400">{activeApiDemo.payload}</div>
-                    <div className="mt-1.5 truncate text-emerald-300">{activeApiDemo.response}</div>
-                  </div>
-                </div>
+                <DeveloperApiDemoTerminal />
 
                 <div className="relative z-10 flex flex-col gap-2">
                   <Link
@@ -3705,6 +3716,7 @@ export default function FlagshipHomeExperience({
         ref={(el) => {
           sectionRefs.current[4] = el;
         }}
+        style={{ contentVisibility: "auto", containIntrinsicSize: "auto 860px" }}
         className="relative flex min-h-[100dvh] w-full scroll-mt-20 flex-col justify-between bg-transparent px-6 pb-10 pt-24 xl:px-14"
       >
         <div className="mx-auto flex w-full max-w-[1320px] flex-1 items-center">

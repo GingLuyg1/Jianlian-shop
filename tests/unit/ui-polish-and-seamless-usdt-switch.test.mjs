@@ -77,3 +77,32 @@ test("Lightweight scale-free horizontal glide home <-> inner page & crisp deck t
   assert.match(sidebar, /JianlianBrandLockup\s+iconSize=\{39\}\s+fontSize=\{27\}\s+animated/);
   assert.match(layout, /JianlianBrandLockup\s+iconSize=\{26\}\s+fontSize=\{19\}\s+animated/);
 });
+
+test("SKU selector adds edge-masked auto-scrolling labels, sold-out badge, and payment-style hover preselect motion", () => {
+  const widgets = read("components/checkout/CheckoutProductWidgets.tsx");
+  const marquee = read("components/ui/HoverMarqueeText.tsx");
+
+  assert.match(marquee, /alwaysFadeEdges\?: boolean/);
+  assert.match(marquee, /transparent 0%, #000 10px, #000 calc\(100% - 10px\), transparent 100%/);
+  assert.match(widgets, /hoveredSkuId/);
+  assert.match(widgets, /data-preselected=\{preselected \? "true" : undefined\}/);
+  assert.match(widgets, /data-testid="sku-sold-out-badge"/);
+  assert.match(widgets, /已售罄/);
+  assert.match(widgets, /<HoverMarqueeText[\s\S]*?alwaysFadeEdges/);
+});
+
+test("Homepage hero coverflow side cards are clickable via flat hit-testing and home navigation avoids heavy layer stalls", () => {
+  const heroCss = read("components/home/FlagshipHomeExperience.module.css");
+  const heroTsx = read("components/home/FlagshipHeroVariants.tsx");
+  const transition = read("lib/motion/storefront-page-transition.ts");
+  const homePage = read("app/page.tsx");
+  const globals = read("app/globals.css");
+
+  assert.match(heroCss, /\.coverflowStage\s*\{[^}]*transform-style:\s*flat;/s);
+  assert.doesNotMatch(heroCss, /\.coverflowStage\s*\{[^}]*transform-style:\s*preserve-3d;/s);
+  assert.match(heroTsx, /const selectSideCard = \(\) =>/);
+  assert.match(heroTsx, /role=\{diff !== 0 && visible \? "button" : undefined\}/);
+  assert.match(transition, /document\.documentElement\.dataset\.storefrontNavigating = "true"/);
+  assert.match(homePage, /router\.prefetch\(route\)/);
+  assert.doesNotMatch(globals, /\.storefront-home-enter\s*\{[^}]*will-change:/s);
+});

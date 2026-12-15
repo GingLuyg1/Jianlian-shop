@@ -297,10 +297,10 @@ export default function StorefrontCeramicReliefBg() {
 
     const readProgress = () => Math.max(0, Math.min(1, window.scrollY / maxScroll));
 
-    measureScrollRange();
-    let targetProgress = readProgress();
-    let currentProgress = targetProgress;
+    let targetProgress = 0;
+    let currentProgress = 0;
     let rafId = 0;
+    let initRafId = 0;
     let idleTimerId = 0;
     let lastTime = 0;
 
@@ -365,8 +365,14 @@ export default function StorefrontCeramicReliefBg() {
       }
     };
 
-    // Paint initial frame synchronously without waiting for first scroll
-    applyFrame(currentProgress, 0);
+    // Defer initial scrollHeight read to next animation frame so route commits never suffer forced synchronous reflow
+    initRafId = window.requestAnimationFrame(() => {
+      initRafId = 0;
+      measureScrollRange();
+      targetProgress = readProgress();
+      currentProgress = targetProgress;
+      applyFrame(currentProgress, 0);
+    });
 
     const tick = (now: number) => {
       rafId = 0;
@@ -432,6 +438,7 @@ export default function StorefrontCeramicReliefBg() {
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onResize);
       ro?.disconnect();
+      if (initRafId) window.cancelAnimationFrame(initRafId);
       if (rafId) window.cancelAnimationFrame(rafId);
       if (idleTimerId) window.clearTimeout(idleTimerId);
       if (backdropRef.current) {

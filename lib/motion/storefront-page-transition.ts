@@ -127,6 +127,7 @@ function setStageExiting(
   const sidebar = document.querySelector<HTMLElement>('[data-testid="public-desktop-sidebar"]');
 
   if (exiting) {
+    document.documentElement.dataset.storefrontNavigating = "true";
     if (stage) {
       stage.removeAttribute("data-page-exiting");
       stage.removeAttribute("data-page-direction");
@@ -150,6 +151,7 @@ function setStageExiting(
       }
     }
   } else {
+    delete document.documentElement.dataset.storefrontNavigating;
     if (stage) {
       stage.removeAttribute("data-page-exiting");
       stage.removeAttribute("data-page-direction");

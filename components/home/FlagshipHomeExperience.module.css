@@ -1171,7 +1171,8 @@
   position: relative;
   perspective: 1450px;
   perspective-origin: 50% 48%;
-  transform-style: preserve-3d;
+  /* Keep flat so negative translateZ side cards never drop behind z=0 and lose pointer hit-testing in Chromium */
+  transform-style: flat;
 }
 
 .coverflowCard {
@@ -1189,7 +1190,22 @@
     opacity 420ms ease,
     box-shadow 420ms ease,
     border-color 260ms ease;
-  will-change: transform, opacity;
+  backface-visibility: hidden;
+}
+
+.coverflowCard[data-active="false"]:hover {
+  border-color: rgba(217, 99, 37, 0.48);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 1),
+    0 34px 70px -24px rgba(184, 69, 20, 0.3),
+    0 6px 16px -4px rgba(72, 44, 20, 0.12);
+}
+
+:global(html[data-storefront-navigating="true"]) .marqueeTrackLeft,
+:global(html[data-storefront-navigating="true"]) .marqueeTrackRight,
+:global(html[data-storefront-navigating="true"]) .scrollDropLine,
+:global(html[data-storefront-navigating="true"]) .ctaShimmerBtn::after {
+  animation-play-state: paused !important;
 }
 
 .coverflowCard[data-active="true"] {

@@ -991,25 +991,29 @@ export default function AllProductsContent() {
                             {hasStock ? priceText : "暂无库存"}
                           </span>
 
-                          <div className="flex min-w-0 items-center">
-                            {settings.show_stock ? (
-                              <span
-                                className={cn(
-                                  "inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[10.5px] font-semibold leading-none",
-                                  stockDisplay.badgeClassName
-                                )}
-                              >
-                                {stockDisplay.label}
-                              </span>
-                            ) : null}
-                          </div>
-                          <div className="flex shrink-0 items-center justify-end">
-                            {!hideSalesBadge ? (
-                              <span className="inline-flex items-center whitespace-nowrap rounded-full bg-orange-50/90 px-2 py-0.5 text-[10.5px] font-semibold leading-none text-[#9a552b] ring-1 ring-inset ring-orange-200/60">
-                                销量 {salesCount}
-                              </span>
-                            ) : null}
-                          </div>
+                          {hasStock ? (
+                            <>
+                              <div className="flex min-w-0 items-center">
+                                {settings.show_stock ? (
+                                  <span
+                                    className={cn(
+                                      "inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[10.5px] font-semibold leading-none",
+                                      stockDisplay.badgeClassName
+                                    )}
+                                  >
+                                    {stockDisplay.label}
+                                  </span>
+                                ) : null}
+                              </div>
+                              <div className="flex shrink-0 items-center justify-end">
+                                {!hideSalesBadge ? (
+                                  <span className="inline-flex items-center whitespace-nowrap rounded-full bg-orange-50/90 px-2 py-0.5 text-[10.5px] font-semibold leading-none text-[#9a552b] ring-1 ring-inset ring-orange-200/60">
+                                    销量 {salesCount}
+                                  </span>
+                                ) : null}
+                              </div>
+                            </>
+                          ) : null}
                         </div>
                       </button>
                     ) : (
@@ -1077,7 +1081,7 @@ export default function AllProductsContent() {
                           >
                             {hasStock ? priceText : "暂无库存"}
                           </span>
-                          {settings.show_stock || !hideSalesBadge ? (
+                          {hasStock && (settings.show_stock || !hideSalesBadge) ? (
                             <div className="hidden items-center justify-end gap-1.5 sm:flex">
                               {settings.show_stock ? (
                                 <span

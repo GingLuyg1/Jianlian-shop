@@ -353,6 +353,7 @@ export default function FlagshipHeroVariants({
             </form>
             <Link
               href="/products/all"
+              onMouseEnter={() => router.prefetch("/products/all")}
               onClick={(e) => onNavigateClick(e, "/products/all")}
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#D96325] to-[#BC4715] font-bold text-white shadow-md transition hover:brightness-105",
@@ -390,15 +391,26 @@ export default function FlagshipHeroVariants({
             const opacity = abs === 0 ? 1 : abs === 1 ? 0.86 : abs === 2 && showOuterCoverflowPair ? 0.5 : 0;
             const zIndex = 30 - abs * 10;
 
+            const selectSideCard = () => {
+              if (diff !== 0) {
+                setCoverUserInteracted(true);
+                setCoverIndex(idx);
+              }
+            };
+
             return (
               <div
                 key={item.id}
                 data-testid={`coverflow-card-${item.id}`}
                 data-active={diff === 0 ? "true" : "false"}
-                onClick={() => {
-                  if (diff !== 0) {
-                    setCoverUserInteracted(true);
-                    setCoverIndex(idx);
+                role={diff !== 0 && visible ? "button" : undefined}
+                tabIndex={diff !== 0 && visible ? 0 : -1}
+                aria-label={diff !== 0 && visible ? `切换到${item.tabLabel}：${item.title}` : undefined}
+                onClick={selectSideCard}
+                onKeyDown={(event) => {
+                  if (diff !== 0 && (event.key === "Enter" || event.key === " ")) {
+                    event.preventDefault();
+                    selectSideCard();
                   }
                 }}
                 style={{
@@ -410,7 +422,7 @@ export default function FlagshipHeroVariants({
                   pointerEvents: visible ? "auto" : "none",
                 }}
                 className={cn(
-                  "flex flex-col justify-between p-6 select-none",
+                  "group/cfcard flex flex-col justify-between p-6 select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D96325]/50",
                   styles.coverflowCard,
                   diff !== 0 && "cursor-pointer hover:opacity-100"
                 )}
@@ -492,15 +504,14 @@ export default function FlagshipHeroVariants({
                   {diff === 0 ? (
                     <Link
                       href={item.href}
+                      onMouseEnter={() => router.prefetch(item.href)}
                       onClick={(e) => onNavigateClick(e, item.href)}
                       className="inline-flex items-center gap-1.5 rounded-full bg-[#1C1917] px-4 py-1.5 text-xs font-bold text-white transition hover:bg-[#C24D18]"
                     >
                       <span>{item.cta}</span>
                       <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
-                  ) : (
-                    <span className="text-xs font-bold text-[#9A5328]">点击旋至正中 →</span>
-                  )}
+                  ) : null}
                 </div>
               </div>
             );
