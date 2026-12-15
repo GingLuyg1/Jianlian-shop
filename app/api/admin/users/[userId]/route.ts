@@ -1,4 +1,5 @@
 ﻿import { NextResponse } from "next/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { requireApiSuperAdmin } from "@/lib/admin/api-auth";
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
@@ -19,6 +20,7 @@ export const dynamic = "force-dynamic";
 const GUEST_ACCOUNT_EMAIL = /^guest_[0-9a-f]{16}@guest\.jianlian\.shop$/i;
 const CONTACT_EMAIL = /^[^\s@%\\]+@[^\s@%\\]+\.[^\s@%\\]+$/;
 const PAID_SPEND_ORDER_STATUSES = new Set(["paid", "processing", "delivered", "completed"]);
+const GENERIC_SKU_TITLES = new Set(["默认规格", "单规格", "单规格商品", "default"]);
 const DETAIL_AGGREGATION_MAX_ROWS = 5_000;
 const DETAIL_DISPLAY_LIMIT = 50;
 
@@ -91,6 +93,12 @@ export async function GET(request: Request, context: RouteContext) {
       }).catch(() => null),
     ]);
 
+    const recentOrderRows = orders.rows.slice(0, DETAIL_DISPLAY_LIMIT);
+    const recentOrderIds = recentOrderRows
+      .map((row) => textOrNull(row.id))
+      .filter((id): id is string => Boolean(id));
+    const orderProductNames = await loadOrderProductNamesByOrderId(supabase, recentOrderIds);
+
     const truncated = Boolean(orders.truncated || recharges.truncated || transactions.truncated);
     const warnings = truncated
       ? [`该用户历史明细已超过单次统计上限（${DETAIL_AGGREGATION_MAX_ROWS} 条），累计汇总可能不完整。`]
@@ -116,7 +124,7 @@ export async function GET(request: Request, context: RouteContext) {
       paymentTrustProfile,
       mergedUserIds: linkedScope.mergedGuestIds,
       summary: buildSummary(effectiveProfile, orders.rows, recharges.rows, riskEvents.rows),
-      orders: orders.rows.slice(0, DETAIL_DISPLAY_LIMIT).map(normalizeOrder),
+      orders: recentOrderRows.map((row) => normalizeOrder(row, orderProductNames.map)),
       recharges: recharges.rows.slice(0, DETAIL_DISPLAY_LIMIT).map(normalizeRecharge),
       balanceTransactions: transactions.rows.slice(0, DETAIL_DISPLAY_LIMIT).map(normalizeBalanceTransaction),
       deliveries: deliveries.rows.map(normalizeDelivery),
@@ -131,6 +139,7 @@ export async function GET(request: Request, context: RouteContext) {
         userManagement: compatibility.error,
         profile: profileResult.error,
         orders: orders.error,
+        orderItems: orderProductNames.error,
         recharges: recharges.error,
         balanceTransactions: transactions.error,
         deliveries: deliveries.error,
@@ -410,10 +419,68 @@ function buildSummary(
 }
 
 
-function normalizeOrder(row: Row) {
+async function loadOrderProductNamesByOrderId(supabase: SupabaseClient, orderIds: string[]) {
+  if (!orderIds.length) {
+    return { map: new Map<string, string>(), error: null as string | null };
+  }
+  const { data, error } = await supabase
+    .from("order_items")
+    .select("order_id,product_name,sku_title,quantity")
+    .in("order_id", orderIds);
+  if (error) {
+    return { map: new Map<string, string>(), error: "订单商品读取失败" };
+  }
+
+  const grouped = new Map<string, Row[]>();
+  for (const row of (data ?? []) as Row[]) {
+    const orderId = textOrNull(row.order_id);
+    if (!orderId) continue;
+    const bucket = grouped.get(orderId);
+    if (bucket) {
+      bucket.push(row);
+    } else {
+      grouped.set(orderId, [row]);
+    }
+  }
+
+  const map = new Map<string, string>();
+  grouped.forEach((items, orderId) => {
+    const summary = formatOrderProductName(items);
+    if (summary) map.set(orderId, summary);
+  });
+  return { map, error: null as string | null };
+}
+
+function formatOrderProductName(items: Row[]) {
+  const parts: string[] = [];
+  for (const item of items) {
+    const productName = textOrNull(item.product_name);
+    const skuTitle = textOrNull(item.sku_title);
+    const quantity = finiteNumber(item.quantity);
+    let label = productName ?? skuTitle;
+    if (!label) continue;
+    if (
+      productName &&
+      skuTitle &&
+      !GENERIC_SKU_TITLES.has(skuTitle.toLowerCase()) &&
+      !productName.toLowerCase().includes(skuTitle.toLowerCase())
+    ) {
+      label = `${productName}（${skuTitle}）`;
+    }
+    if (quantity > 1) {
+      label = `${label} × ${quantity}`;
+    }
+    parts.push(label);
+  }
+  return parts.length ? parts.join("、") : null;
+}
+
+function normalizeOrder(row: Row, productNameMap?: Map<string, string>) {
+  const id = String(row.id ?? "");
   return {
-    id: String(row.id ?? ""),
+    id,
     orderNo: textOrNull(row.order_no),
+    productName: productNameMap?.get(id) ?? null,
     status: textOrNull(row.status) ?? "pending_payment",
     paymentStatus: textOrNull(row.payment_status) ?? "unpaid",
     totalAmount: finiteNumber(row.total_amount),

@@ -595,6 +595,7 @@ export default function AdminUserDetailPage() {
                     rows={detail.orders}
                     columns={[
                       ["orderNo", "订单编号"],
+                      ["productName", "商品名称"],
                       ["status", "订单状态"],
                       ["paymentStatus", "支付状态"],
                       ["totalAmount", "订单金额"],
