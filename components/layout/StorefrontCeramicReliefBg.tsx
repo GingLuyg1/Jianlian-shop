@@ -267,6 +267,9 @@ export default function StorefrontCeramicReliefBg() {
       return;
     }
 
+    if (backdropRef.current) {
+      backdropRef.current.dataset.scrolling = "false";
+    }
     const rand = createCryptoRandomFloat();
     // On homepage: generate a brand-new 5-keyframe full-canvas random orbital journey per visit.
     // On inner routes: generate a fresh well-spaced random composition on every route transition.
@@ -431,6 +434,9 @@ export default function StorefrontCeramicReliefBg() {
       ro?.disconnect();
       if (rafId) window.cancelAnimationFrame(rafId);
       if (idleTimerId) window.clearTimeout(idleTimerId);
+      if (backdropRef.current) {
+        backdropRef.current.dataset.scrolling = "false";
+      }
     };
   }, [isHome, pathname]);
 

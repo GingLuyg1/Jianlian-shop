@@ -113,6 +113,58 @@
   }
 }
 
+/* 非首页静止状态：增大优雅漫游幅度和呼吸节奏，穿透半透明玻璃卡片依然清晰可见（纯 GPU translate3d，0 布局重排） */
+.backdrop[data-scroll-mode="route"] .driftSlow {
+  animation: ceramicRouteDriftSlow 11s ease-in-out infinite;
+}
+
+.backdrop[data-scroll-mode="route"] .driftMedium {
+  animation: ceramicRouteDriftMedium 9s ease-in-out infinite;
+}
+
+.backdrop[data-scroll-mode="route"] .driftGentle {
+  animation: ceramicRouteDriftGentle 7.6s ease-in-out infinite;
+}
+
+@keyframes ceramicRouteDriftSlow {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  33% {
+    transform: translate3d(16px, -18px, 0);
+  }
+  66% {
+    transform: translate3d(-14px, 14px, 0);
+  }
+}
+
+@keyframes ceramicRouteDriftMedium {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  35% {
+    transform: translate3d(-18px, -14px, 0);
+  }
+  70% {
+    transform: translate3d(15px, 16px, 0);
+  }
+}
+
+@keyframes ceramicRouteDriftGentle {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  40% {
+    transform: translate3d(13px, 15px, 0);
+  }
+  75% {
+    transform: translate3d(-15px, -13px, 0);
+  }
+}
+
 /* 滚轮滚动期间暂停静止微漂，把运动完全交给 Catmull-Rom 惯性轨；停稳后无缝恢复 */
 .backdrop[data-scrolling="true"] .driftSlow,
 .backdrop[data-scrolling="true"] .driftMedium,
@@ -123,10 +175,10 @@
   animation-play-state: paused !important;
 }
 
-/* 低配核显自动停用静止微漂，保 60fps 零后台消耗 */
-:global(html[data-perf-tier="lite"]) .driftSlow,
-:global(html[data-perf-tier="lite"]) .driftMedium,
-:global(html[data-perf-tier="lite"]) .driftGentle {
+/* 低配核显仅在首页连续滚轮场景关闭额外静止微漂；非首页纯 GPU 合成层漫游保持开启 */
+:global(html[data-perf-tier="lite"]) .backdrop[data-scroll-mode="continuous"] .driftSlow,
+:global(html[data-perf-tier="lite"]) .backdrop[data-scroll-mode="continuous"] .driftMedium,
+:global(html[data-perf-tier="lite"]) .backdrop[data-scroll-mode="continuous"] .driftGentle {
   animation: none !important;
 }
 

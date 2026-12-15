@@ -1265,7 +1265,7 @@ function CategoryPanel({
     };
   }, [containerRef, isMobile, categories.length, expandedCategoryIds]);
   return (
-    <Card data-testid="storefront-secondary-categories" data-catalog-secondary-route={pageRoute} data-catalog-secondary-ready={!isLoading && !error && !showPlaceholder ? "true" : "false"} data-placeholder-phase={placeholderPhase} className={cn("relative min-h-0 overflow-hidden bg-white/70 backdrop-blur-md [contain:layout_style] lg:h-full", isMobile && "!border-orange-100/80 !shadow-xs !rounded-2xl !h-full !max-h-full !self-stretch !overflow-hidden flex flex-col")}>
+    <Card data-testid="storefront-secondary-categories" data-catalog-secondary-route={pageRoute} data-catalog-secondary-ready={!isLoading && !error && !showPlaceholder ? "true" : "false"} data-placeholder-phase={placeholderPhase} className={cn("relative min-h-0 overflow-hidden border-[#ead8c8] bg-transparent bg-[linear-gradient(155deg,rgba(255,255,255,0.52),rgba(255,250,245,0.48))] shadow-[0_14px_40px_-20px_rgba(133,82,43,0.26),inset_0_1px_0_rgba(255,255,255,0.62)] [contain:layout_style] lg:h-full", isMobile && "!border-orange-100/80 !shadow-xs !rounded-2xl !h-full !max-h-full !self-stretch !overflow-hidden flex flex-col")}>
       <CardContent className={cn("h-full min-h-0 p-3", isMobile && "!p-1 !h-full !min-h-0 !overflow-hidden flex flex-col")}>
         <div className={cn(categoryPanelInnerClassName, isMobile && "!bg-transparent !h-full !min-h-0 !overflow-hidden")}>
           {isMobile && categories.length > 0 ? (
@@ -1926,7 +1926,7 @@ function ProductPanel({
       : "/";
 
   return (
-    <Card data-testid="storefront-product-list" data-catalog-route={pageRoute} data-catalog-page-ready={resultReady && !error ? "true" : "false"} aria-busy={isLoading} className={cn("min-h-0 overflow-hidden bg-white/70 backdrop-blur-md [contain:layout_style] lg:h-full", isMobile && "!h-full !max-h-full !overflow-hidden !rounded-2xl flex flex-col")}>
+    <Card data-testid="storefront-product-list" data-catalog-route={pageRoute} data-catalog-page-ready={resultReady && !error ? "true" : "false"} aria-busy={isLoading} className={cn("min-h-0 overflow-hidden border-[#ead8c8] bg-transparent bg-[linear-gradient(155deg,rgba(255,255,255,0.52),rgba(255,250,245,0.48))] shadow-[0_14px_40px_-20px_rgba(133,82,43,0.26),inset_0_1px_0_rgba(255,255,255,0.62)] [contain:layout_style] lg:h-full", isMobile && "!h-full !max-h-full !overflow-hidden !rounded-2xl flex flex-col")}>
       <CardContent className={cn(productPanelContentClassName, isMobile && "!p-2 !h-full !min-h-0 !overflow-hidden flex flex-col")}>
         <div ref={productListTopRef} className={cn("mb-2 flex flex-col justify-between gap-2 sm:mb-3 sm:gap-3", !isMobile && "xl:flex-row xl:items-start")}>
           <div className={cn("flex min-w-0 items-center justify-between gap-2", !isMobile && "xl:block xl:shrink-0")}>
