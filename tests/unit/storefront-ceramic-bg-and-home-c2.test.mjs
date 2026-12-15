@@ -100,3 +100,61 @@ test("Storefront outermost content containers use unified ~50% warm ceramic glas
   assert.doesNotMatch(topBar, /bg-\[#fffaf4\]/);
   assert.doesNotMatch(wheelHook, /addEventListener\("scroll"/);
 });
+
+test("International SIM secondary categories render 3:2 rectangular local SVG flags for all live regions", async () => {
+  const visuals = await import("../../lib/catalog/storefront-category-visuals.ts");
+  const liveSamples = [
+    ["uk", "英国", "/assets/flags/gb.svg"],
+    ["us", "美国", "/assets/flags/us.svg"],
+    ["sim-hk", "中国香港", "/assets/flags/hk.svg"],
+    ["sim-nz", "新西兰", "/assets/flags/nz.svg"],
+    ["sim-es", "西班牙", "/assets/flags/es.svg"],
+    ["jp", "日本", "/assets/flags/jp.svg"],
+    ["sim-cards-mo", "中国澳门", "/assets/flags/mo.svg"],
+    ["sim-cards-sg", "新加坡", "/assets/flags/sg.svg"],
+    ["sim-cards-my", "马来西亚", "/assets/flags/my.svg"],
+    ["sim-cards-ph", "菲律宾", "/assets/flags/ph.svg"],
+    ["sim-cards-th", "泰国", "/assets/flags/th.svg"],
+    ["sim-cards-id", "印度尼西亚", "/assets/flags/id.svg"],
+    ["sim-cards-vn", "越南", "/assets/flags/vn.svg"],
+    ["sim-cards-in", "印度", "/assets/flags/in.svg"],
+    ["sim-cards-de", "德国", "/assets/flags/de.svg"],
+    ["sim-cards-fr", "法国", "/assets/flags/fr.svg"],
+    ["sim-cards-it", "意大利", "/assets/flags/it.svg"],
+    ["sim-cards-nl", "荷兰", "/assets/flags/nl.svg"],
+    ["sim-cards-pl", "波兰", "/assets/flags/pl.svg"],
+    ["sim-cards-cz", "捷克", "/assets/flags/cz.svg"],
+    ["sim-cards-se", "瑞典", "/assets/flags/se.svg"],
+    ["sim-cards-pt", "葡萄牙", "/assets/flags/pt.svg"],
+    ["sim-cards-ee", "爱沙尼亚", "/assets/flags/ee.svg"],
+    ["sim-cards-ca", "加拿大", "/assets/flags/ca.svg"],
+    ["sim-cards-mx", "墨西哥", "/assets/flags/mx.svg"],
+    ["sim-cards-au", "澳大利亚", "/assets/flags/au.svg"],
+    ["sim-cards-ar", "阿根廷", "/assets/flags/ar.svg"],
+    ["sim-cards-cl", "智利", "/assets/flags/cl.svg"],
+    ["sim-cards-ma", "摩洛哥", "/assets/flags/ma.svg"],
+    ["sim-cards-za", "南非", "/assets/flags/za.svg"],
+    ["sim-cards-gl", "全球流量卡", "/assets/flags/gl.svg"],
+  ];
+
+  for (const [slug, name, expectedSrc] of liveSamples) {
+    const code = visuals.simRegionCode(slug, name);
+    assert.ok(code, `Expected simRegionCode for ${slug} (${name})`);
+    const src = visuals.simRegionFlagSrc(code);
+    assert.equal(src, expectedSrc, `Unexpected flag path for ${slug}`);
+    assert.ok(
+      fs.existsSync(path.join(root, "public", src.replace(/^\/+/, ""))),
+      `Missing local SVG flag asset: public${src}`
+    );
+  }
+
+  const flagBadge = read("components/ui/RegionFlagBadge.tsx");
+  const mallContent = read("components/products/SupabaseMallContent.tsx");
+  const mobileMenu = read("components/layout/MobileMenu.tsx");
+  const mobileHome = read("components/home/FlagshipMobileHome.tsx");
+
+  assert.match(flagBadge, /h-\[24px\] w-\[36px\][\s\S]*lg:h-\[29px\] lg:w-\[44px\]/);
+  assert.match(mallContent, /<RegionFlagBadge/);
+  assert.match(mobileMenu, /<RegionFlagBadge/);
+  assert.match(mobileHome, /<RegionFlagBadge/);
+});

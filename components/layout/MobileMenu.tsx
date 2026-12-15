@@ -50,6 +50,7 @@ import { startStorefrontPageExit } from "@/lib/motion/storefront-page-transition
 import { getChildCategories, normalizeText } from "@/lib/supabase/public-catalog";
 import HoverMarqueeText from "@/components/ui/HoverMarqueeText";
 import OptionLoadingSpinner from "@/components/ui/OptionLoadingSpinner";
+import RegionFlagBadge from "@/components/ui/RegionFlagBadge";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -525,9 +526,7 @@ export default function MobileMenu({ onSupportOpen, mobileNavigationUntilLg = fa
                         )}
                       >
                         {sub.code ? (
-                          <span className="grid h-[22px] w-[22px] shrink-0 place-items-center rounded-lg bg-orange-100/85 text-[9.5px] font-bold text-[#c85a1c] ring-1 ring-orange-200/70">
-                            {sub.code}
-                          </span>
+                          <RegionFlagBadge code={sub.code} label={sub.name} size="sm" active={subActive} />
                         ) : sub.image ? (
                           <img
                             src={sub.image}

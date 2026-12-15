@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 600" role="img" aria-label="Global">
+  <defs>
+    <linearGradient id="glBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1E3A5F"/>
+      <stop offset="52%" stop-color="#164E63"/>
+      <stop offset="100%" stop-color="#0F766E"/>
+    </linearGradient>
+    <radialGradient id="glGlow" cx="30%" cy="24%" r="65%">
+      <stop offset="0%" stop-color="#FDBA74" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#FDBA74" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="900" height="600" fill="url(#glBg)"/>
+  <rect width="900" height="600" fill="url(#glGlow)"/>
+  <g fill="none" stroke="#F8FAFC" stroke-opacity="0.9" stroke-width="24" stroke-linecap="round">
+    <circle cx="450" cy="300" r="196"/>
+    <ellipse cx="450" cy="300" rx="96" ry="196"/>
+    <line x1="254" y1="300" x2="646" y2="300"/>
+    <path d="M286 206 C348 232 552 232 614 206"/>
+    <path d="M286 394 C348 368 552 368 614 394"/>
+  </g>
+  <circle cx="578" cy="186" r="24" fill="#F97316"/>
+  <circle cx="578" cy="186" r="10" fill="#FFF7ED"/>
+</svg>

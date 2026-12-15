@@ -60,16 +60,61 @@ export const fallbackCategoriesByPath: Record<string, StorefrontFallbackCategory
 const simRegionCodes: Record<string, string> = {
   uk: "UK", gb: "UK", "united-kingdom": "UK", giffgaff: "UK", 英国: "UK",
   us: "US", usa: "US", "united-states": "US", "ultra-mobile": "US", 美国: "US",
-  es: "ES", spain: "ES", 西班牙: "ES", hk: "HK", "hong-kong": "HK", 中国香港: "HK", 香港: "HK",
-  nz: "NZ", "new-zealand": "NZ", 新西兰: "NZ", jp: "JP", japan: "JP", 日本: "JP",
-  kr: "KR", korea: "KR", 韩国: "KR", tw: "TW", 中国台湾: "TW", 台湾: "TW",
-  au: "AU", 澳大利亚: "AU", ca: "CA", 加拿大: "CA", sg: "SG", 新加坡: "SG",
-  my: "MY", 马来西亚: "MY", th: "TH", 泰国: "TH", de: "DE", 德国: "DE",
-  fr: "FR", 法国: "FR", id: "ID", 印度尼西亚: "ID", vn: "VN", 越南: "VN",
+  es: "ES", spain: "ES", 西班牙: "ES",
+  hk: "HK", "hong-kong": "HK", 中国香港: "HK", 香港: "HK",
+  mo: "MO", macau: "MO", macao: "MO", 中国澳门: "MO", 澳门: "MO",
+  nz: "NZ", "new-zealand": "NZ", 新西兰: "NZ",
+  jp: "JP", japan: "JP", 日本: "JP",
+  kr: "KR", korea: "KR", "south-korea": "KR", 韩国: "KR",
+  tw: "TW", taiwan: "TW", 中国台湾: "TW", 台湾: "TW",
+  au: "AU", australia: "AU", 澳大利亚: "AU", 澳洲: "AU",
+  ca: "CA", canada: "CA", 加拿大: "CA",
+  sg: "SG", singapore: "SG", 新加坡: "SG",
+  my: "MY", malaysia: "MY", 马来西亚: "MY",
+  th: "TH", thailand: "TH", 泰国: "TH",
+  ph: "PH", philippines: "PH", 菲律宾: "PH",
+  id: "ID", indonesia: "ID", 印度尼西亚: "ID", 印尼: "ID",
+  vn: "VN", vietnam: "VN", 越南: "VN",
+  in: "IN", india: "IN", 印度: "IN",
+  de: "DE", germany: "DE", 德国: "DE",
+  fr: "FR", france: "FR", 法国: "FR",
+  it: "IT", italy: "IT", 意大利: "IT",
+  nl: "NL", netherlands: "NL", 荷兰: "NL",
+  pl: "PL", poland: "PL", 波兰: "PL",
+  cz: "CZ", czech: "CZ", czechia: "CZ", 捷克: "CZ",
+  se: "SE", sweden: "SE", 瑞典: "SE",
+  pt: "PT", portugal: "PT", 葡萄牙: "PT",
+  ee: "EE", estonia: "EE", 爱沙尼亚: "EE",
+  mx: "MX", mexico: "MX", 墨西哥: "MX",
+  ar: "AR", argentina: "AR", 阿根廷: "AR",
+  cl: "CL", chile: "CL", 智利: "CL",
+  ma: "MA", morocco: "MA", 摩洛哥: "MA",
+  za: "ZA", "south-africa": "ZA", 南非: "ZA",
+  eu: "EU", europe: "EU", 欧洲: "EU",
+  ru: "RU", russia: "RU", 俄罗斯: "RU",
+  tr: "TR", turkey: "TR", 土耳其: "TR",
+  ae: "AE", uae: "AE", 阿联酋: "AE",
+  gl: "GL", global: "GL", 全球流量卡: "GL", 全球: "GL",
 };
+
+const AVAILABLE_SIM_FLAG_FILES: Record<string, string> = {
+  UK: "gb", GB: "gb", US: "us", HK: "hk", MO: "mo", TW: "tw", NZ: "nz", ES: "es",
+  JP: "jp", KR: "kr", SG: "sg", MY: "my", PH: "ph", TH: "th", ID: "id", VN: "vn",
+  IN: "in", DE: "de", FR: "fr", IT: "it", NL: "nl", PL: "pl", CZ: "cz", SE: "se",
+  PT: "pt", EE: "ee", CA: "ca", MX: "mx", AU: "au", AR: "ar", CL: "cl", MA: "ma",
+  ZA: "za", EU: "eu", RU: "ru", TR: "tr", AE: "ae", GL: "gl",
+};
+
 export function simRegionCode(slug: string, name: string) {
-  const normalizedSlug = slug.trim().toLowerCase().replace(/^sim-cards?-/, "");
+  const normalizedSlug = slug.trim().toLowerCase().replace(/^sim-(?:cards?-)?/, "");
   const normalizedName = name.trim();
   return simRegionCodes[normalizedSlug] || simRegionCodes[normalizedName]
     || (/^[a-z]{2}$/.test(normalizedSlug) ? normalizedSlug.toUpperCase() : undefined);
+}
+
+export function simRegionFlagSrc(code?: string | null): string | undefined {
+  if (!code) return undefined;
+  const key = code.trim().toUpperCase();
+  const fileCode = AVAILABLE_SIM_FLAG_FILES[key];
+  return fileCode ? `/assets/flags/${fileCode}.svg` : undefined;
 }

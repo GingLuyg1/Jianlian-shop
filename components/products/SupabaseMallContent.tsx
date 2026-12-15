@@ -35,6 +35,7 @@ import { usePublicSettings } from "@/components/settings/SettingsProvider";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import HoverMarqueeText from "@/components/ui/HoverMarqueeText";
+import RegionFlagBadge from "@/components/ui/RegionFlagBadge";
 import { Input } from "@/components/ui/input";
 import { MarqueePlaceholderInput } from "@/components/ui/MarqueePlaceholderInput";
 import type { Product, ProductCategory } from "@/lib/types";
@@ -1590,17 +1591,7 @@ function CategoryButton({
       >
         <OptionLoadingSpinner active={loading} size="sm" className="absolute right-1 top-1" />
         {category.displayCode ? (
-          <span
-            aria-hidden="true"
-            className={cn(
-              "grid h-9 w-9 shrink-0 place-items-center rounded-xl text-[11px] font-bold tracking-wide transition-all duration-200",
-              active
-                ? "bg-gradient-to-br from-[#f38d42] to-[#d85a16] text-white shadow-[0_6px_14px_-5px_rgba(216,90,22,0.55),inset_0_1px_0_rgba(255,255,255,0.38)]"
-                : "border border-orange-200/75 bg-gradient-to-br from-white to-orange-50/90 text-[#c9581a] shadow-[inset_0_1px_0_#fff,0_4px_10px_-6px_rgba(125,78,38,0.28)]"
-            )}
-          >
-            {category.displayCode}
-          </span>
+          <RegionFlagBadge code={category.displayCode} label={category.name} size="md" active={active} />
         ) : category.displayImage ? (
           <span
             className={cn(
@@ -1673,17 +1664,7 @@ function CategoryButton({
     >
       <div className="flex min-w-0 flex-1 items-center gap-2 lg:gap-3">
         {category.displayCode ? (
-          <span
-            aria-hidden="true"
-            className={cn(
-              "grid h-8 w-8 shrink-0 place-items-center rounded-xl text-xs font-bold tracking-wide transition-all duration-200 lg:h-11 lg:w-11 lg:rounded-[14px] lg:text-sm",
-              active
-                ? "bg-gradient-to-br from-[#f38d42] to-[#d85a16] text-white shadow-[0_8px_18px_-7px_rgba(216,90,22,0.58),inset_0_1px_0_rgba(255,255,255,0.4)]"
-                : "border border-orange-200/75 bg-gradient-to-br from-white via-[#fffcf8] to-[#ffefe0]/85 text-[#c9581a] shadow-[inset_0_1px_0_#fff,0_5px_12px_-7px_rgba(125,78,38,0.3)] group-hover:scale-[1.03]"
-            )}
-          >
-            {category.displayCode}
-          </span>
+          <RegionFlagBadge code={category.displayCode} label={category.name} size="lg" active={active} />
         ) : category.displayImage ? (
           <span
             className={cn(

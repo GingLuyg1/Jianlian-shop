@@ -23,14 +23,16 @@ import {
 } from "../../lib/notifications/telegram-core.mjs";
 
 export const UNIFIED_SUPPLIER_ORDER = Object.freeze([
-  { key: "didipifa", label: "滴滴批发网", timeoutMs: 3 * 60_000 },
-  { key: "xingxuan", label: "星选", timeoutMs: 2 * 60_000 },
-  { key: "fivemail", label: "5mail 接码", timeoutMs: 3 * 60_000 },
-  { key: "simcardhome", label: "国际 SIM 卡", timeoutMs: 5 * 60_000 },
+  { key: "didipifa", label: "滴滴批发网", timeoutMs: 6 * 60_000 },
+  { key: "xingxuan", label: "星选", timeoutMs: 3 * 60_000 },
+  { key: "fivemail", label: "5mail 接码", timeoutMs: 4 * 60_000 },
+  { key: "simcardhome", label: "国际 SIM 卡", timeoutMs: 6 * 60_000 },
   { key: "fivesim", label: "5SIM 全球接码", timeoutMs: 8 * 60_000 },
   { key: "kuajingzy", label: "跨境之源", timeoutMs: 12 * 60_000 },
   { key: "bitrefill", label: "Bitrefill 礼品卡", timeoutMs: 30 * 60_000 },
 ]);
+
+export const DEFAULT_FAILED_SUPPLIER_RETRY_COOLDOWN_MS = 60_000;
 
 function loadEnvFile(filePath) {
   if (!fs.existsSync(filePath)) return {};
@@ -189,43 +191,87 @@ export async function runUnifiedSupplierStockAudit({
   suppliers = UNIFIED_SUPPLIER_ORDER,
   executeSupplier,
   delayMs = 2_000,
+  retryFailed = true,
+  retryCooldownMs = DEFAULT_FAILED_SUPPLIER_RETRY_COOLDOWN_MS,
   now = () => Date.now(),
 }) {
   const startedAt = now();
   const results = [];
 
-  for (let i = 0; i < suppliers.length; i++) {
-    const item = suppliers[i];
+  async function runOne(item, attempt) {
     const stepStart = now();
     try {
-      const execResult = await executeSupplier(item);
+      const execResult = await executeSupplier(item, attempt);
       const durationMs = Math.max(0, now() - stepStart);
       const ok = Boolean(execResult?.ok);
       const summary = ok
         ? parseSupplierOutputSummary(item.key, execResult.stdout, execResult.stderr)
         : summarizeErrorReason(execResult?.stderr, execResult?.stdout, execResult?.error);
-      results.push({
+      return {
         key: item.key,
         label: item.label,
         ok,
         exitCode: execResult?.exitCode ?? (ok ? 0 : 1),
         durationMs,
         summary,
-      });
+        attempts: attempt,
+        recoveredOnRetry: false,
+      };
     } catch (error) {
       const durationMs = Math.max(0, now() - stepStart);
-      results.push({
+      return {
         key: item.key,
         label: item.label,
         ok: false,
         exitCode: 1,
         durationMs,
         summary: summarizeErrorReason("", "", error instanceof Error ? error.message : String(error)),
-      });
+        attempts: attempt,
+        recoveredOnRetry: false,
+      };
     }
+  }
 
+  for (let i = 0; i < suppliers.length; i++) {
+    results.push(await runOne(suppliers[i], 1));
     if (delayMs > 0 && i < suppliers.length - 1) {
       await delay(delayMs);
+    }
+  }
+
+  // 异常应对政策：第一轮有失败项（如上游超时、429 限流、瞬时 5xx）时，
+  // 冷却一段窗口后仅针对失败供应商自动串行补跑第 2 轮，尽量当场自愈。
+  let retriedCount = 0;
+  let recoveredCount = 0;
+  if (retryFailed) {
+    const failedIndices = results
+      .map((r, idx) => (!r.ok ? idx : -1))
+      .filter((idx) => idx >= 0);
+
+    if (failedIndices.length > 0) {
+      if (retryCooldownMs > 0) {
+        await delay(retryCooldownMs);
+      }
+      for (let j = 0; j < failedIndices.length; j++) {
+        const idx = failedIndices[j];
+        const firstResult = results[idx];
+        const item = suppliers[idx];
+        retriedCount += 1;
+        const secondResult = await runOne(item, 2);
+        results[idx] = {
+          ...secondResult,
+          durationMs: firstResult.durationMs + secondResult.durationMs,
+          attempts: 2,
+          firstAttemptError: firstResult.summary,
+          recoveredOnRetry: secondResult.ok,
+        };
+        if (secondResult.ok) {
+          recoveredCount += 1;
+        }
+        if (delayMs > 0 && j < failedIndices.length - 1) {
+          await delay(delayMs);
+        }
+      }
     }
   }
 
@@ -236,6 +282,8 @@ export async function runUnifiedSupplierStockAudit({
     totalCount: results.length,
     passedCount,
     failedCount,
+    retriedCount,
+    recoveredCount,
     durationMs: Math.max(0, now() - startedAt),
     results,
   };
@@ -248,24 +296,46 @@ export function buildUnifiedAuditTelegramAlert(summary, timestamp = new Date()) 
     ...summary.results.filter((r) => r.ok),
   ];
 
-  const details = sortedResults.map((r) => ({
-    label: `${r.ok ? "✅" : "❌"} ${r.label}`,
-    value: `${r.summary}（${formatDurationCompact(r.durationMs)}）`,
-  }));
+  const details = sortedResults.map((r) => {
+    const retryTag = r.recoveredOnRetry
+      ? "｜二次重试恢复"
+      : !r.ok && Number(r.attempts ?? 1) >= 2
+        ? "｜已自动重试2次仍失败"
+        : "";
+    return {
+      label: `${r.ok ? "✅" : "❌"} ${r.label}`,
+      value: `${r.summary}${retryTag}（${formatDurationCompact(r.durationMs)}）`,
+    };
+  });
+  if (Number(summary.retriedCount ?? 0) > 0) {
+    details.push({
+      label: "自动补跑",
+      value: `触发 ${summary.retriedCount} 家，自愈恢复 ${summary.recoveredCount ?? 0} 家`,
+    });
+  }
   details.push({
     label: "总耗时",
     value: formatDurationCompact(summary.durationMs),
   });
+
+  const hasRecovered = allOk && Number(summary.recoveredCount ?? 0) > 0;
+  const hasRetriedFailures = !allOk && sortedResults.some((r) => !r.ok && Number(r.attempts ?? 1) >= 2);
 
   return {
     type: "admin_alert",
     severity: allOk ? "info" : "warning",
     category: "",
     title: allOk
-      ? `供应商库存 12:00 统一巡检完成（${summary.passedCount}/${summary.totalCount} 正常）`
+      ? hasRecovered
+        ? `供应商库存 12:00 统一巡检完成（${summary.passedCount}/${summary.totalCount} 正常，含 ${summary.recoveredCount} 家二次重试恢复）`
+        : `供应商库存 12:00 统一巡检完成（${summary.passedCount}/${summary.totalCount} 正常）`
       : `供应商库存 12:00 统一巡检异常（失败 ${summary.failedCount}/${summary.totalCount}）`,
     details,
-    actionHint: allOk ? undefined : "异常供应商未完成本次库存更新，请在服务器查看日志或稍后重跑。",
+    actionHint: allOk
+      ? undefined
+      : hasRetriedFailures
+        ? "异常供应商已自动冷却二次重试仍失败，未完成本次库存更新，请关注上游接口状态或稍后手动重跑。"
+        : "异常供应商未完成本次库存更新，请在服务器查看日志或稍后重跑。",
     timestamp,
   };
 }

@@ -29,6 +29,7 @@ import {
 import { HOME_PARTNER_PROMO_SLOTS } from "@/lib/home-showcase-projects";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 import { cn } from "@/lib/utils";
+import RegionFlagBadge from "@/components/ui/RegionFlagBadge";
 import styles from "./FlagshipHomeExperience.module.css";
 
 export interface MobileHomeSecondaryItem {
@@ -515,9 +516,7 @@ export default function FlagshipMobileHome({
                 className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-[#EDE3D7] bg-white/95 px-2 py-2.5 text-center active:scale-[0.98]"
               >
                 {item.code ? (
-                  <span className="grid h-8 w-8 place-items-center rounded-xl bg-[#FAF1E6] text-xs font-extrabold text-[#B85327]">
-                    {item.code}
-                  </span>
+                  <RegionFlagBadge code={item.code} label={item.name} size="md" />
                 ) : item.image ? (
                   <img
                     src={item.image}

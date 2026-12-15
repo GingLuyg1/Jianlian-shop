@@ -364,6 +364,96 @@ export async function syncBitrefillCostsAndRates(
   let outOfStockSkus = 0;
   let restockedSkus = 0;
 
+  // 自适应限流退避与冷却：避免 220ms 固定高频连续撞出百余条 HTTP 429
+  let pacingMs = 420;
+  let consecutiveRateLimitedProducts = 0;
+  let consecutiveOkProducts = 0;
+
+  // 第一遍按去重后的 supplierProductId 拉取上游详情；若某个商品触发 429 限流，记录下来在全量扫完后冷却 30 秒统一补扫一次
+  const uniqueProductIds: string[] = [];
+  const seenProductIds = new Set<string>();
+  for (const row of bitrefillSkus) {
+    const meta = (row.metadata && typeof row.metadata === "object" ? row.metadata : {}) as Record<string, unknown>;
+    const supplierProductId = String(meta.supplier_product_id ?? "").trim();
+    const supplierSku = String(meta.supplier_sku ?? "").trim();
+    if (!supplierProductId || !supplierSku || seenProductIds.has(supplierProductId)) continue;
+    seenProductIds.add(supplierProductId);
+    uniqueProductIds.push(supplierProductId);
+  }
+
+  const fetchOneProductDetail = async (supplierProductId: string, maxAttempts: number) => {
+    let fetchedDetail: Record<string, unknown> | undefined;
+    let lastErrMsg: string | undefined;
+    let hitRateLimit = false;
+    for (let attempt = 0; attempt <= maxAttempts; attempt += 1) {
+      try {
+        const detail = await client.getProductDetail(supplierProductId);
+        fetchedDetail = detail as Record<string, unknown>;
+        lastErrMsg = undefined;
+        break;
+      } catch (err) {
+        lastErrMsg = err instanceof Error ? err.message : String(err);
+        const isRateLimited = /429|rate|too many/i.test(lastErrMsg);
+        if (isRateLimited) {
+          hitRateLimit = true;
+          pacingMs = Math.min(2_500, Math.max(pacingMs + 250, Math.round(pacingMs * 1.45)));
+        }
+        if (!isRateLimited || attempt === maxAttempts) break;
+        const backoffMs = Math.min(30_000, 4_000 * (attempt + 1) + attempt * 4_000);
+        await sleepMs(backoffMs);
+      }
+    }
+    return { fetchedDetail, lastErrMsg, hitRateLimit };
+  };
+
+  const rateLimitedRetryIds: string[] = [];
+  for (let idx = 0; idx < uniqueProductIds.length; idx += 1) {
+    const supplierProductId = uniqueProductIds[idx];
+    if (idx > 0) {
+      await sleepMs(pacingMs);
+    }
+    const { fetchedDetail, lastErrMsg, hitRateLimit } = await fetchOneProductDetail(supplierProductId, 3);
+    if (fetchedDetail) {
+      detailCache.set(supplierProductId, { detail: fetchedDetail });
+      consecutiveRateLimitedProducts = 0;
+      consecutiveOkProducts += 1;
+      if (consecutiveOkProducts >= 10 && pacingMs > 420) {
+        pacingMs = Math.max(420, pacingMs - 150);
+        consecutiveOkProducts = 0;
+      }
+    } else {
+      detailCache.set(supplierProductId, { error: lastErrMsg ?? "upstream detail unavailable" });
+      if (hitRateLimit) {
+        rateLimitedRetryIds.push(supplierProductId);
+        consecutiveOkProducts = 0;
+        consecutiveRateLimitedProducts += 1;
+        // 连续 2 个不同商品撞限流时，主动暂停 30 秒让上游限流令牌桶彻底冷却
+        if (consecutiveRateLimitedProducts >= 2) {
+          await sleepMs(30_000);
+          consecutiveRateLimitedProducts = 0;
+        }
+      }
+    }
+  }
+
+  // 二次自愈补扫：本轮有 429 限流失败商品时，先冷却 30 秒再慢速补扫一次，避免整批漏更
+  if (rateLimitedRetryIds.length > 0) {
+    await sleepMs(30_000);
+    const retryPacingMs = Math.max(1_200, pacingMs);
+    for (let idx = 0; idx < rateLimitedRetryIds.length; idx += 1) {
+      const supplierProductId = rateLimitedRetryIds[idx];
+      if (idx > 0) {
+        await sleepMs(retryPacingMs);
+      }
+      const { fetchedDetail, lastErrMsg } = await fetchOneProductDetail(supplierProductId, 2);
+      if (fetchedDetail) {
+        detailCache.set(supplierProductId, { detail: fetchedDetail });
+      } else if (lastErrMsg) {
+        detailCache.set(supplierProductId, { error: lastErrMsg });
+      }
+    }
+  }
+
   for (const row of bitrefillSkus) {
     const meta = (row.metadata && typeof row.metadata === "object" ? row.metadata : {}) as Record<string, unknown>;
     const supplierProductId = String(meta.supplier_product_id ?? "").trim();
@@ -378,32 +468,7 @@ export async function syncBitrefillCostsAndRates(
 
     if (!supplierProductId || !supplierSku) continue;
 
-    if (!detailCache.has(supplierProductId)) {
-      if (detailCache.size > 0) {
-        await sleepMs(220);
-      }
-      let fetchedDetail: Record<string, unknown> | undefined;
-      let lastErrMsg: string | undefined;
-      for (let attempt = 0; attempt <= 3; attempt += 1) {
-        try {
-          const detail = await client.getProductDetail(supplierProductId);
-          fetchedDetail = detail as Record<string, unknown>;
-          lastErrMsg = undefined;
-          break;
-        } catch (err) {
-          lastErrMsg = err instanceof Error ? err.message : String(err);
-          const isRateLimited = /429|rate|too many/i.test(lastErrMsg);
-          if (!isRateLimited || attempt === 3) break;
-          await sleepMs(800 * (attempt + 1) + attempt * 500);
-        }
-      }
-      detailCache.set(
-        supplierProductId,
-        fetchedDetail ? { detail: fetchedDetail } : { error: lastErrMsg ?? "upstream detail unavailable" }
-      );
-    }
-
-    const cached = detailCache.get(supplierProductId)!;
+    const cached = detailCache.get(supplierProductId) ?? { error: "upstream detail unavailable" };
     if (!cached.detail || cached.error) {
       const detailText = cached.error ?? "upstream detail unavailable";
       anomalies.push({

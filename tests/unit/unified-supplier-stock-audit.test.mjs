@@ -32,6 +32,7 @@ test("Unified supplier stock audit runs active suppliers serially, excludes depr
   const summary = await runUnifiedSupplierStockAudit({
     suppliers: UNIFIED_SUPPLIER_ORDER.slice(0, 3),
     delayMs: 0,
+    retryFailed: false,
     executeSupplier: async (item) => {
       inFlight += 1;
       maxConcurrent = Math.max(maxConcurrent, inFlight);
@@ -138,4 +139,92 @@ test("Xingxuan and Fivemail sync scripts auto-toggle active/sold_out while prote
 
   const kjSrc = readFileSync(join(process.cwd(), "scripts/ops/sync-kuajingzy-stock-snapshots.mjs"), "utf8");
   assert.match(kjSrc, /supplier_stock_sync_status:\s*isUpstreamMissing \? "upstream_missing" : "synced"/);
+
+  const bitrefillSyncSrc = readFileSync(join(process.cwd(), "lib/providers/bitrefill/cost-sync-service.ts"), "utf8");
+  assert.match(bitrefillSyncSrc, /rateLimitedRetryIds/);
+  assert.match(bitrefillSyncSrc, /consecutiveRateLimitedProducts/);
+});
+
+test("Unified supplier stock audit automatically cools down and retries only failed suppliers, marking recovered items cleanly", async () => {
+  const attemptsByKey = new Map();
+  const executed = [];
+
+  const summary = await runUnifiedSupplierStockAudit({
+    suppliers: UNIFIED_SUPPLIER_ORDER.slice(0, 3),
+    delayMs: 0,
+    retryFailed: true,
+    retryCooldownMs: 0,
+    executeSupplier: async (item, attempt) => {
+      executed.push(`${item.key}#${attempt}`);
+      const count = (attemptsByKey.get(item.key) ?? 0) + 1;
+      attemptsByKey.set(item.key, count);
+
+      if (item.key === "didipifa" && count === 1) {
+        return { ok: false, exitCode: 1, stdout: "", stderr: "The operation was aborted due to timeout" };
+      }
+      if (item.key === "didipifa") {
+        return {
+          ok: true,
+          exitCode: 0,
+          stdout: JSON.stringify({ SKUS_UPDATED: 66, PRIMARY_ACTIVE: 55, FAILOVER_ACTIVE: 0, SOLD_OUT: 11 }),
+          stderr: "",
+        };
+      }
+      return {
+        ok: true,
+        exitCode: 0,
+        stdout:
+          item.key === "xingxuan"
+            ? '[xingxuan-sync] OK {"updatedSkus":3,"updatedProducts":0,"markedSoldOut":0,"restoredActive":0}'
+            : "fivemail { checked: 134, updated: 12, markedSoldOut: 0, restoredActive: 0, missing: 0 }",
+        stderr: "",
+      };
+    },
+  });
+
+  assert.deepEqual(executed, ["didipifa#1", "xingxuan#1", "fivemail#1", "didipifa#2"]);
+  assert.equal(summary.ok, true);
+  assert.equal(summary.retriedCount, 1);
+  assert.equal(summary.recoveredCount, 1);
+  assert.equal(summary.results[0].recoveredOnRetry, true);
+  assert.equal(summary.results[0].attempts, 2);
+
+  const rendered = formatTelegramNotificationMessage(
+    buildUnifiedAuditTelegramAlert(summary, new Date("2026-12-15T04:15:00Z"))
+  );
+  assert.match(rendered, /含 1 家二次重试恢复/);
+  assert.match(rendered, /二次重试恢复/);
+  assert.match(rendered, /触发 1 家，自愈恢复 1 家/);
+});
+
+test("Unified supplier stock audit reports persistent failure transparently after automatic second attempt", async () => {
+  const executed = [];
+  const summary = await runUnifiedSupplierStockAudit({
+    suppliers: UNIFIED_SUPPLIER_ORDER.slice(0, 2),
+    delayMs: 0,
+    retryFailed: true,
+    retryCooldownMs: 0,
+    executeSupplier: async (item, attempt) => {
+      executed.push(`${item.key}#${attempt}`);
+      if (item.key === "didipifa") {
+        return { ok: false, exitCode: 1, stdout: "", stderr: "TIMEOUT" };
+      }
+      return {
+        ok: true,
+        exitCode: 0,
+        stdout: '[xingxuan-sync] OK {"updatedSkus":3,"updatedProducts":0,"markedSoldOut":0,"restoredActive":0}',
+        stderr: "",
+      };
+    },
+  });
+
+  assert.deepEqual(executed, ["didipifa#1", "xingxuan#1", "didipifa#2"]);
+  assert.equal(summary.ok, false);
+  assert.equal(summary.retriedCount, 1);
+  assert.equal(summary.recoveredCount, 0);
+  const rendered = formatTelegramNotificationMessage(
+    buildUnifiedAuditTelegramAlert(summary, new Date("2026-12-15T04:15:00Z"))
+  );
+  assert.match(rendered, /已自动重试2次仍失败/);
+  assert.match(rendered, /已自动冷却二次重试仍失败/);
 });
