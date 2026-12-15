@@ -101,11 +101,15 @@ test("Storefront background restores 5 sculpted ceramic relief pieces without re
 
 test("Standalone WeChat/Alipay payment preview route and dynamic real-content flagship homepage are wired", () => {
   const showcaseDir = path.join(root, "public", "assets", "showcase");
-  for (const filename of ["hero-flagship.jpg", "project-01.jpg", "project-02.jpg", "project-03.jpg"]) {
+  for (const filename of ["project-01.jpg", "project-02.jpg", "project-03.jpg"]) {
     const filePath = path.join(showcaseDir, filename);
     assert.ok(fs.existsSync(filePath), `Expected showcase image ${filename} to exist`);
     assert.ok(fs.statSync(filePath).size > 20_000, `Expected showcase image ${filename} to be non-empty`);
   }
+  assert.ok(
+    !fs.existsSync(path.join(showcaseDir, "hero-flagship.jpg")),
+    "Retired unused hero-flagship.jpg must stay removed"
+  );
 
   const layout = read("components/layout/PublicLayout.tsx");
   const demoRoute = read("app/payment/demo/page.tsx");
@@ -125,7 +129,7 @@ test("Standalone WeChat/Alipay payment preview route and dynamic real-content fl
   assert.match(demoPage, /<LocalPaymentQr/);
   assert.match(demoPage, /<FiatPaymentSafetyNoticeModal/);
 
-  assert.match(flagship, /HOME_HERO_FEATURE_IMAGE/);
+  assert.doesNotMatch(flagship, /HOME_HERO_FEATURE_IMAGE/);
   assert.match(flagship, /data-testid="flagship-ticker"/);
   assert.match(flagship, /data-testid="flagship-theater-tabs"/);
   assert.match(flagship, /data-testid="flagship-showcase-02"/);
@@ -323,12 +327,12 @@ test("Flagship v12+ wires site-wide high-fps scroll-morphing topbar, unified meg
   assert.match(flagship, /sticky-sms-detail/);
   assert.match(flagship, /styles\.syncDetailLeave/);
   assert.match(flagship, /styles\.closingBrandTileLarge/);
-  assert.match(flagship, /useState<HeroTemplateVariant>\("E"\)/);
+  assert.match(flagship, /data-hero-variant="E"/);
   assert.match(flagship, /<FlagshipHeroVariants/);
   const heroVariants = read("components/home/FlagshipHeroVariants.tsx");
-  assert.match(heroVariants, /export type HeroTemplateVariant = "C" \| "E";/);
-  assert.match(heroVariants, /data-testid="hero-c-service-strip"/);
-  assert.match(heroVariants, /data-testid="hero-c-category-gallery"/);
+  assert.doesNotMatch(heroVariants, /HeroTemplateVariant/);
+  assert.doesNotMatch(heroVariants, /data-testid="hero-c-service-strip"/);
+  assert.doesNotMatch(heroVariants, /data-testid="hero-c-category-gallery"/);
   assert.doesNotMatch(heroVariants, /即买即用|付款秒发|毫秒响应|实时库存同步/);
   assert.match(heroVariants, /data-testid="hero-e-coverflow"/);
   assert.doesNotMatch(heroVariants, /data-testid="hero-f-atelier-split"/);

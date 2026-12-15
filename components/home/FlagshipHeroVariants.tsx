@@ -5,24 +5,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
-  ArrowUpRight,
-  BookOpen,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  ClipboardList,
   Radio,
   Search,
-  Share2,
   Terminal,
-  Wallet,
-  Zap,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import styles from "./FlagshipHomeExperience.module.css";
-
-export type HeroTemplateVariant = "C" | "E";
 
 export interface HeroSmsDemo {
   regionTag: string;
@@ -33,16 +24,7 @@ export interface HeroSmsDemo {
 }
 
 interface FlagshipHeroVariantsProps {
-  variant: HeroTemplateVariant;
   heroDriftRef: RefObject<HTMLDivElement>;
-  animatedTotalProducts: number;
-  hasLiveCounts: boolean;
-  counts: {
-    sim?: number;
-    digital?: number;
-    ai?: number;
-    gift?: number;
-  };
   activeSmsDemo: HeroSmsDemo;
   onNavigateClick: (event: ReactMouseEvent<HTMLAnchorElement>, href: string) => void;
 }
@@ -141,11 +123,7 @@ const COVERFLOW_SPECIMENS: readonly CoverflowSpecimen[] = [
 ];
 
 export default function FlagshipHeroVariants({
-  variant,
   heroDriftRef,
-  animatedTotalProducts,
-  hasLiveCounts,
-  counts,
   activeSmsDemo,
   onNavigateClick,
 }: FlagshipHeroVariantsProps) {
@@ -160,7 +138,7 @@ export default function FlagshipHeroVariants({
 
   // 实时监听 3D 轮盘展台可用宽度与视口尺寸：正常桌面大屏舒展至标准饱满比例，笔记本矮屏或展开侧栏时自动等比缩小
   useEffect(() => {
-    if (variant !== "E" || typeof window === "undefined") return;
+    if (typeof window === "undefined") return;
     const node = coverflowStageRef.current;
     if (!node) return;
 
@@ -195,17 +173,17 @@ export default function FlagshipHeroVariants({
       observer.disconnect();
       window.removeEventListener("resize", updateMetrics);
     };
-  }, [variant]);
+  }, []);
 
-  // E 版仅在用户未手动操作且未悬停时，以舒缓的 8 秒节奏慢巡，彻底避免打断阅读
+  // 仅在用户未手动操作且未悬停时，以舒缓的 8 秒节奏慢巡，彻底避免打断阅读
   useEffect(() => {
-    if (variant !== "E" || coverPaused || coverUserInteracted || typeof window === "undefined") return;
+    if (coverPaused || coverUserInteracted || typeof window === "undefined") return;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
     const timer = window.setInterval(() => {
       setCoverIndex((prev) => (prev + 1) % COVERFLOW_SPECIMENS.length);
     }, 8000);
     return () => window.clearInterval(timer);
-  }, [variant, coverPaused, coverUserInteracted]);
+  }, [coverPaused, coverUserInteracted]);
 
   const submitSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -214,231 +192,7 @@ export default function FlagshipHeroVariants({
   };
 
   /* =========================================================================
-     模板 C（保留候选）：居中大搜索栏 × 6 大业务分类卡片展廊 × 沉稳真实状态底带
-     ========================================================================= */
-  if (variant === "C") {
-    const galleryCategories = [
-      {
-        title: "数字 / 社媒账号",
-        sub: "Apple ID · Gmail · Steam · Telegram",
-        metric: counts.digital ? `${counts.digital} 款` : "50+ 专区",
-        specNote: "美 · 日 · 港 · 台多区",
-        href: "/products/digital-accounts",
-        icons: ["/assets/apple-id-icon.jpg", "/assets/digital-gmail.svg", "/assets/digital-telegram.svg"],
-      },
-      {
-        title: "国际 SIM 卡",
-        sub: "Giffgaff · Ultra Mobile · One NZ",
-        metric: counts.sim ? `${counts.sim} 款` : "多国原生",
-        specNote: "海外原生实体号段",
-        href: "/products/sim-cards",
-        icons: ["/assets/giffgaff-icon.svg", "/assets/ultra-mobile-icon.svg", "/assets/one-nz-card.png"],
-      },
-      {
-        title: "AI 会员充值",
-        sub: "ChatGPT · Gemini · Claude · Grok",
-        metric: counts.ai ? `${counts.ai} 款` : "主流 AI",
-        specNote: "独享成品 · 官方直充",
-        href: "/products/ai-membership",
-        icons: ["/assets/ai-chatgpt-icon.jpg", "/assets/ai-gemini-icon.jpg", "/assets/ai-claude-icon.jpg"],
-      },
-      {
-        title: "礼品卡 / 充值卡",
-        sub: "Apple · Steam · PSN · Switch",
-        metric: counts.gift ? `${counts.gift} 款` : "多面额",
-        specNote: "多区官方储值卡密",
-        href: "/products/gift-cards",
-        icons: ["/assets/apple-gift-card-icon.jpg", "/assets/digital-steam.png", "/assets/giftcard-playstation.svg"],
-      },
-      {
-        title: "API 接码",
-        sub: "拉号 · 回调 · 余额开放能力",
-        metric: "REST v1",
-        specNote: "标准 JSON 开放接口",
-        href: "/api-otp",
-        icons: [],
-        badgeIcon: Zap,
-      },
-      {
-        title: "全球接码",
-        sub: "英国 · 美国 · 新加坡等网页直收",
-        metric: "180+ 国",
-        specNote: "云端多国临时号码",
-        href: "/temp-phone",
-        icons: [],
-        badgeIcon: Radio,
-      },
-    ];
-
-    return (
-      <div ref={heroDriftRef} className={cn("w-full space-y-7", styles.heroStagger1, styles.scrollHeroDrift)}>
-        <div className="mx-auto max-w-[780px] text-center">
-          <div className="inline-flex items-center gap-2 rounded-full border border-white/95 bg-white/80 px-4 py-1.5 text-xs font-bold text-[#7A583E] shadow-sm backdrop-blur-md">
-            <span className="h-2 w-2 rounded-full bg-emerald-500" />
-            <span>
-              {hasLiveCounts
-                ? `全站 ${animatedTotalProducts.toLocaleString("en-US")} 款实时现货 · 6 大专区 · 全天候自动交付`
-                : "全站 6 大数字商品专区 · 全天候自动交付"}
-            </span>
-          </div>
-          <h1 className="mt-4 text-balance text-[46px] font-black leading-[1.06] tracking-[-0.045em] text-[#17120E] xl:text-[62px]">
-            全球数字商品，
-            <span className={styles.heroGradientText}>一搜即得。</span>
-          </h1>
-          <p className="mx-auto mt-3 max-w-[560px] text-[15px] leading-7 text-[#625144]">
-            多地区 Apple ID、主流 AI 会员、海外原生实体 SIM 与官方礼品卡，支持支付宝、微信与 USDT 结账。
-          </p>
-
-          <form
-            onSubmit={submitSearch}
-            className={cn("mx-auto mt-5 flex max-w-[660px] items-center gap-2 rounded-full p-2 pl-5", styles.heroSearchShell)}
-          >
-            <Search className="h-5 w-5 shrink-0 text-[#9A7A62]" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="搜美区 Apple ID、ChatGPT Plus、Giffgaff、Steam 礼品卡..."
-              className="w-full bg-transparent text-sm font-medium text-[#17120E] placeholder:text-[#9A8472] focus:outline-none"
-            />
-            <button
-              type="submit"
-              className="inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-[#D96325] to-[#BC4715] px-6 text-sm font-bold text-white shadow-md transition hover:brightness-105"
-            >
-              <span>立即搜索</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          </form>
-
-          <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs">
-            <span className="text-[#8E7866]">热门直达：</span>
-            {[
-              { label: "美区 Apple ID", href: "/products/digital-accounts?category=apple-id" },
-              { label: "ChatGPT Plus", href: "/products/ai-membership" },
-              { label: "Giffgaff 英国", href: "/products/sim-cards?country=uk" },
-              { label: "Apple 礼品卡", href: "/products/gift-cards" },
-              { label: "全球云端接码", href: "/temp-phone" },
-            ].map((chip) => (
-              <Link
-                key={chip.label}
-                href={chip.href}
-                onClick={(e) => onNavigateClick(e, chip.href)}
-                className="rounded-full border border-white/95 bg-white/75 px-3 py-1 font-semibold text-[#4A3A2F] transition hover:border-[#D96325]/40 hover:bg-white hover:text-[#C24D18]"
-              >
-                {chip.label}
-              </Link>
-            ))}
-          </div>
-        </div>
-
-        <div className="space-y-4">
-          <div data-testid="hero-c-category-gallery" className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-            {galleryCategories.map((cat) => {
-              const BadgeIcon = cat.badgeIcon;
-              return (
-                <Link
-                  key={cat.title}
-                  href={cat.href}
-                  onClick={(e) => onNavigateClick(e, cat.href)}
-                  className={cn(
-                    "group flex flex-col justify-between rounded-[24px] p-4",
-                    styles.bentoHeroTile
-                  )}
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      {cat.icons.length > 0 ? (
-                        <div className="flex items-center -space-x-2">
-                          {cat.icons.map((src) => (
-                            <span
-                              key={src}
-                              className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-xl border-2 border-white bg-white p-0.5 shadow-sm"
-                            >
-                              <img src={src} alt={cat.title} className="h-full w-full rounded-lg object-contain" />
-                            </span>
-                          ))}
-                        </div>
-                      ) : BadgeIcon ? (
-                        <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#FAF0E4] text-[#C24D18]">
-                          <BadgeIcon className="h-4 w-4" />
-                        </span>
-                      ) : null}
-                      <span className="shrink-0 whitespace-nowrap rounded-full bg-[#FAF2E8] px-2 py-0.5 font-mono text-[10px] font-bold text-[#9A5328]">
-                        {cat.metric}
-                      </span>
-                    </div>
-                    <h2 className="mt-3.5 text-[14.5px] font-black tracking-tight text-[#17120E] group-hover:text-[#C24D18]">
-                      {cat.title}
-                    </h2>
-                    <p className="mt-1 line-clamp-1 text-[11px] text-[#7A685B]">{cat.sub}</p>
-                  </div>
-
-                  <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#8A5E3A]/10 pt-2.5">
-                    <span className="truncate text-[11.5px] font-semibold tracking-tight text-[#7A5B44] transition-colors group-hover:text-[#C24D18]">
-                      {cat.specNote}
-                    </span>
-                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[#B49A84] transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-[#C24D18]" />
-                  </div>
-                </Link>
-              );
-            })}
-          </div>
-
-          {/* 沉稳真实状态底带（去除虚假模拟播报与高频闪烁，展示真实系统服务状态） */}
-          <div
-            data-testid="hero-c-service-strip"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-[22px] border border-white/95 bg-white/80 px-5 py-3 text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.98),0_16px_36px_-26px_rgba(72,44,20,0.22)] backdrop-blur-xl"
-          >
-            <div className="flex min-w-[180px] items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-              <span className="font-bold text-[#17120E]">7×24h 自动发卡在线</span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[#5A493C]">
-              {[
-                { label: "自助查单", href: "/account/orders", icon: ClipboardList },
-                { label: "使用教程", href: "/tutorials", icon: BookOpen },
-                { label: "账户充值", href: "/products/account-recharge", icon: Wallet },
-                { label: "推广返佣 3%+", href: "/promotion", icon: Share2 },
-              ].map((entry) => {
-                const Icon = entry.icon;
-                return (
-                  <Link
-                    key={entry.href}
-                    href={entry.href}
-                    onClick={(e) => onNavigateClick(e, entry.href)}
-                    className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[#4A3A2F] transition hover:bg-[#FAF1E6] hover:text-[#C24D18]"
-                  >
-                    <Icon className="h-3.5 w-3.5 text-[#B46538]" />
-                    <span>{entry.label}</span>
-                  </Link>
-                );
-              })}
-            </div>
-
-            <div className="flex items-center gap-3">
-              <div className="flex items-center gap-1.5 rounded-full border border-[#EFE3D6] bg-[#FCF9F4] px-2.5 py-1">
-                <img src="/assets/alipay-icon.jpg" alt="支付宝" className="h-4 w-4 rounded object-cover" />
-                <img src="/assets/wechat-pay-icon.jpg" alt="微信支付" className="h-4 w-4 rounded object-cover" />
-                <img src="/assets/usdt-icon.svg" alt="USDT" className="h-4 w-4 rounded object-contain" />
-              </div>
-              <Link
-                href="/products/all"
-                onClick={(e) => onNavigateClick(e, "/products/all")}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#1C1917] px-4 py-1.5 font-bold text-white transition hover:bg-[#C24D18]"
-              >
-                <span>全部商品</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  /* =========================================================================
-     模板 E（线上默认）· 3D 弧面立体藏品轮盘（优化宣传语 + 卡片右侧严格 2×2 等宽规格铭牌）
+     线上唯一正式首屏（模板 E）· 3D 弧面立体藏品轮盘
      ========================================================================= */
   const total = COVERFLOW_SPECIMENS.length;
   const stepCover = (delta: number) => {

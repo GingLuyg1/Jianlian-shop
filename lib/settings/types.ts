@@ -1,9 +1,3 @@
-import {
-  DEFAULT_HOME_HERO_CAROUSEL_CONFIG,
-  normalizeHomeHeroCarouselConfig,
-  type HomeHeroCarouselConfig,
-} from "@/lib/home-hero-carousel";
-
 export type SettingType = "string" | "number" | "boolean" | "json";
 export type SettingGroup = "basic" | "store" | "order" | "promotion" | "security";
 
@@ -54,7 +48,7 @@ export type PublicSiteSettings = {
   promotion_enabled: boolean;
   promotion_commission_rate: number;
   promotion_min_withdraw_amount: number;
-  home_hero_carousel_config: HomeHeroCarouselConfig;
+  home_hero_carousel_config?: Record<string, unknown> | null;
 };
 
 export type PublicSettingsResponse = PublicSiteSettings & {
@@ -170,9 +164,9 @@ export const SITE_SETTING_DEFINITIONS = {
     key: "home_hero_carousel_config",
     type: "json",
     group: "store",
-    isPublic: true,
-    description: "首页顶部轮播图与展示比例配置",
-    defaultValue: DEFAULT_HOME_HERO_CAROUSEL_CONFIG,
+    isPublic: false,
+    description: "历史首页轮播配置（已弃用，仅保留兼容）",
+    defaultValue: null,
   },
   order_expire_minutes: { key: "order_expire_minutes", type: "number", group: "order", isPublic: true, description: "订单支付有效期（分钟）", defaultValue: 30 },
   order_auto_cancel_minutes: { key: "order_auto_cancel_minutes", type: "number", group: "order", isPublic: false, description: "订单自动取消时间（分钟）", defaultValue: 30 },
@@ -262,7 +256,6 @@ function applyAliases(parsed: Record<string, SettingValue>) {
   parsed.order_expire_minutes = Number(parsed.order_expire_minutes || parsed.order_auto_cancel_minutes || 30);
   parsed.order_auto_cancel_minutes = Number(parsed.order_auto_cancel_minutes || parsed.order_expire_minutes || 30);
   parsed.maintenance_enabled = Boolean(parsed.maintenance_enabled) || parsed.site_status === "maintenance";
-  parsed.home_hero_carousel_config = normalizeHomeHeroCarouselConfig(parsed.home_hero_carousel_config);
   return parsed;
 }
 

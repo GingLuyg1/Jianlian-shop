@@ -40,14 +40,13 @@ import {
 } from "lucide-react";
 
 import {
-  HOME_HERO_FEATURE_IMAGE,
   HOME_PARTNER_PROMO_SLOTS,
   HOME_SHOWCASE_PROJECTS,
   type PartnerPromoSlot,
 } from "@/lib/home-showcase-projects";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 import { cn } from "@/lib/utils";
-import FlagshipHeroVariants, { type HeroTemplateVariant } from "./FlagshipHeroVariants";
+import FlagshipHeroVariants from "./FlagshipHeroVariants";
 import FlagshipMobileHome from "./FlagshipMobileHome";
 import styles from "./FlagshipHomeExperience.module.css";
 
@@ -2112,7 +2111,6 @@ export default function FlagshipHomeExperience({
   mobileSecondaryItems,
   onNavigateClick,
 }: FlagshipHomeExperienceProps) {
-  const [heroVariant, setHeroVariant] = useState<HeroTemplateVariant>("E");
   const [activeSectionIndex, setActiveSectionIndex] = useState(0);
   const [stickyChapterIndex, setStickyChapterIndex] = useState(0);
   const [productChapterIndex, setProductChapterIndex] = useState(0);
@@ -2190,22 +2188,6 @@ export default function FlagshipHomeExperience({
   const sectionLockRef = useRef<{ target: number; lockedAt: number; expiresAt: number } | null>(null);
   const [pillStyle, setPillStyle] = useState<{ left: number; width: number }>({ left: 4, width: 0 });
   const [commsPillStyle, setCommsPillStyle] = useState<{ left: number; width: number }>({ left: 4, width: 0 });
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const param = new URLSearchParams(window.location.search).get("hero")?.toUpperCase();
-    if (param === "C" || param === "E") {
-      setHeroVariant(param);
-    }
-    const onVariant = (event: Event) => {
-      const next = (event as CustomEvent<{ variant?: string }>).detail?.variant?.toUpperCase();
-      if (next === "C" || next === "E") {
-        setHeroVariant(next);
-      }
-    };
-    window.addEventListener("jianlian:home-hero-variant", onVariant);
-    return () => window.removeEventListener("jianlian:home-hero-variant", onVariant);
-  }, []);
 
   const animatedTotalProducts = useAnimatedCount(liveCounts?.totalProducts ?? 0, 900);
 
@@ -2715,7 +2697,6 @@ export default function FlagshipHomeExperience({
     <div
       ref={stageRootRef}
       data-testid="flagship-home-desktop"
-      data-hero-asset={HOME_HERO_FEATURE_IMAGE}
       className={cn(
         "relative w-full scroll-smooth bg-transparent text-[#241B15]",
         styles.stageRoot
@@ -2759,12 +2740,12 @@ export default function FlagshipHomeExperience({
       </nav>
 
       {/* =====================================================================
-          SCREEN 01 · 旗舰首屏范式（E 现网默认 3D 弧面立体藏品轮盘 / C 保留候选居中大搜索栏+六类展廊）
+          SCREEN 01 · 旗舰首屏（唯一正式模板 E：3D 弧面立体藏品轮盘）
          ===================================================================== */}
       <section
         id="screen-storefront"
         data-screen-index="0"
-        data-hero-variant={heroVariant}
+        data-hero-variant="E"
         data-testid="flagship-hero-showcase-grid"
         ref={(el) => {
           sectionRefs.current[0] = el;
@@ -2776,16 +2757,7 @@ export default function FlagshipHomeExperience({
           className="relative z-10 mx-auto flex w-full max-w-[1450px] flex-1 items-center"
         >
           <FlagshipHeroVariants
-            variant={heroVariant}
             heroDriftRef={heroDriftRef}
-            animatedTotalProducts={animatedTotalProducts}
-            hasLiveCounts={Boolean(liveCounts)}
-            counts={{
-              sim: simCount,
-              digital: digitalCount,
-              ai: aiCount,
-              gift: giftCount,
-            }}
             activeSmsDemo={activeSmsDemo}
             onNavigateClick={onNavigateClick}
           />

@@ -81,6 +81,8 @@ test("order cancel and payment close routes enforce rate limiting", () => {
 
 test("homepage bottom guarantee strip avoids !grid-cols-1 conflict with sm:border-l", () => {
   const src = read("app/page.tsx");
+  const flagship = read("components/home/FlagshipHomeExperience.tsx");
   assert.doesNotMatch(src, /isMobile\s*&&\s*"!grid-cols-1 !gap-2"/);
-  assert.match(src, /sm:grid-cols-3 sm:gap-3/);
+  assert.doesNotMatch(flagship, /isMobile\s*&&\s*"!grid-cols-1 !gap-2"/);
+  assert.match(flagship, /md:grid-cols-3/);
 });

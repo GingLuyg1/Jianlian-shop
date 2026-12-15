@@ -117,8 +117,6 @@ export const HOME_PARTNER_PROMO_SLOTS: PartnerPromoSlot[] = [
   },
 ];
 
-export const HOME_HERO_FEATURE_IMAGE = "/assets/showcase/hero-flagship.jpg";
-
 /** 第 2 屏黑金流光画廊 · 核心数字商品交互切换 */
 export const CORE_THEATER_TABS: ShowcaseInteractiveTab[] = [
   {
