@@ -95,11 +95,18 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "邮箱更新失败，请确认新邮箱未被占用后重试" }, { status: 400 });
     }
 
-    // Update profile record if exists
-    await service
+    // Update profile record and record email_changed_at for 72h outbound eco-transfer cooldown.
+    const nowIso = new Date().toISOString();
+    const { error: profileUpdateErr } = await service
       .from("profiles")
-      .update({ email: newEmail, updated_at: new Date().toISOString() })
+      .update({ email: newEmail, email_changed_at: nowIso, updated_at: nowIso })
       .eq("id", user.id);
+    if (profileUpdateErr && /email_changed_at|42703/i.test(profileUpdateErr.message || "")) {
+      await service
+        .from("profiles")
+        .update({ email: newEmail, updated_at: nowIso })
+        .eq("id", user.id);
+    }
 
     return NextResponse.json({
       ok: true,

@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import {
   AlertCircle,
+  ArrowUpRight,
   Clock,
   ReceiptText,
   TrendingDown,
@@ -12,7 +13,9 @@ import {
   WalletCards,
 } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import EcoTransferOutModal from "@/components/eco-transfer/EcoTransferOutModal";
 import { useAccountEmail } from "@/components/account/AccountEmailContext";
 import AccountMembership from "@/components/account/AccountMembership";
 import glass from "@/components/account/AccountGlass.module.css";
@@ -115,6 +118,7 @@ export default function AccountOverviewPage() {
   const [data, setData] = useState<AccountAssetsResponse | null>(() => initialCached);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(() => !initialCached);
+  const [ecoModalOpen, setEcoModalOpen] = useState(false);
 
   useEffect(() => {
     if (!email) {
@@ -168,6 +172,17 @@ export default function AccountOverviewPage() {
             </p>
             </div>
           </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            data-testid="account-eco-transfer-out-btn"
+            onClick={() => setEcoModalOpen(true)}
+            className="h-9 shrink-0 rounded-xl border-orange-200/90 bg-white/80 px-3 text-xs font-semibold text-[#9A3412] hover:bg-orange-50"
+          >
+            <ArrowUpRight className="mr-1 h-3.5 w-3.5" />
+            生态转出
+          </Button>
 
         </CardHeader>
         <CardContent className="space-y-3 px-5 pb-4 pt-3">
@@ -206,6 +221,13 @@ export default function AccountOverviewPage() {
       </Card>
 
       <AccountMembership totalSpend={data?.summary.totalSpend ?? null} loading={loading} />
+
+      <EcoTransferOutModal
+        open={ecoModalOpen}
+        onOpenChange={setEcoModalOpen}
+        defaultFundSource="paid_balance"
+        onCompleted={() => void loadOverview()}
+      />
     </div>
   );
 }

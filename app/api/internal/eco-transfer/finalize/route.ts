@@ -1,0 +1,121 @@
+import { NextResponse } from "next/server";
+
+import { getEcoTransferConfig } from "@/lib/eco-transfer/config";
+import {
+  ECO_ALLOWED_HUB_CALLERS,
+  ECO_ERROR_CODES,
+  ECO_INTERNAL_FINALIZE_PATH,
+  isValidTransferId,
+  isValidUnixSeconds,
+  verifyIncomingEcoHttpRequest,
+} from "@/lib/eco-transfer/protocol.mjs";
+import {
+  consumePersistentInternalNonce,
+  finalizeEcoTransferOutFromHub,
+} from "@/lib/eco-transfer/service";
+import { checkRateLimit, checkRequestSize, getRequestSourceKey } from "@/lib/security/rate-limit";
+
+export const dynamic = "force-dynamic";
+
+export async function POST(request: Request) {
+  const sizeError = checkRequestSize(request, 32 * 1024);
+  if (sizeError) return sizeError;
+
+  const ipLimit = checkRateLimit("payment_callback", `eco_internal_finalize:${getRequestSourceKey(request)}`);
+  if (!ipLimit.allowed) return ipLimit.response!;
+
+  const config = getEcoTransferConfig();
+  if (!config.hubPublicKeyPem) {
+    return NextResponse.json(
+      { ok: false, code: ECO_ERROR_CODES.SIGNATURE_INVALID, error: "HUB_PUBLIC_KEY_NOT_CONFIGURED" },
+      { status: 401, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  // Spec v1.2 Section 3.2: MUST hash raw request body bytes without JSON re-serialization.
+  const rawBodyBytes = Buffer.from(await request.arrayBuffer());
+  const url = new URL(request.url);
+  const pathWithQuery = `${url.pathname}${url.search}`;
+
+  if (url.pathname !== ECO_INTERNAL_FINALIZE_PATH) {
+    return NextResponse.json(
+      { ok: false, code: ECO_ERROR_CODES.SIGNATURE_INVALID },
+      { status: 401, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  const verified = await verifyIncomingEcoHttpRequest({
+    method: "POST",
+    pathWithQuery,
+    headers: request.headers,
+    rawBodyBytes,
+    allowedCallers: ECO_ALLOWED_HUB_CALLERS,
+    publicKeyByCaller: { hub: config.hubPublicKeyPem },
+    consumeNonce: consumePersistentInternalNonce,
+  });
+
+  if (!verified.ok) {
+    return NextResponse.json(
+      { ok: false, code: ECO_ERROR_CODES.SIGNATURE_INVALID },
+      { status: 401, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  let body: Record<string, unknown> | null = null;
+  try {
+    const parsed = JSON.parse(rawBodyBytes.toString("utf8"));
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      body = parsed as Record<string, unknown>;
+    }
+  } catch {
+    body = null;
+  }
+
+  if (!body) {
+    return NextResponse.json(
+      { ok: false, code: "INVALID_JSON", error: "Malformed JSON body" },
+      { status: 400, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  const transferId = typeof body.transfer_id === "string" ? body.transfer_id.trim() : "";
+  const dstLedgerId = typeof body.dst_ledger_id === "string" ? body.dst_ledger_id.trim() : "";
+  const completedAt = body.completed_at;
+
+  if (
+    !isValidTransferId(transferId) ||
+    !dstLedgerId ||
+    dstLedgerId.length > 160 ||
+    !isValidUnixSeconds(completedAt)
+  ) {
+    return NextResponse.json(
+      { ok: false, code: "INVALID_PAYLOAD", error: "Invalid finalize payload" },
+      { status: 400, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  const res = await finalizeEcoTransferOutFromHub({
+    transferId,
+    dstLedgerId,
+    completedAtUnix: completedAt,
+  });
+
+  if (!res.ok) {
+    return NextResponse.json(
+      { ok: false, code: res.code, error: res.message },
+      { status: res.status, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  return NextResponse.json(
+    {
+      ok: true,
+      idempotent: res.data.idempotent === true,
+      transfer_id: transferId,
+      status: res.data.status,
+      dst_ledger_id: res.data.dst_ledger_id,
+      completed_at: res.data.completed_at_unix,
+    },
+    { status: 200, headers: { "Cache-Control": "no-store" } },
+  );
+}

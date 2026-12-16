@@ -7,6 +7,39 @@
 ---
 
 ### [Xilu Eco Transfer] Jianlian 发卡网（GingLuyg1/Jianlian-shop）交接回报（2026-12-16）
+- **当前阶段**：`Implemented-PR`
+- **协议版本**：`Spec v1.2`
+- **分支 / 提交 SHA**：`feat/xilu-eco-balance-transfer-out-v1` / 代码提交 `47aa3afc`（基于 `origin/main` `bf9fd496`；本机未安装 `gh` CLI，分支已推远端，可直接通过 GitHub compare 链接一键建 PR）
+- **协议 v1.2 核验结果**：
+  - 金额整数分 `amount_cents`、时间戳 `int64` 秒、`owner_tg_id` 字符串、base64 双签：**PASS**
+    - 全链路使用整数分 `amount_cents`（`100..20000`），PG RPC 内按 `round((p_amount_cents::numeric / 100.0), 2)` 落库，杜绝 JS 浮点误差；`frozen_at`/`expires_at`/`completed_at`/`refunded_at` 统一为 `int64` UTC 秒时间戳；`owner_tg_id` 校验为纯十进制数字字符串；Ed25519 HTTP 签名、规范串 SHA-256 原始字节流摘要及 `source_freeze_proof` 均严格采用 RFC 4648 standard base64（带 `=` padding）。
+  - 精确内部回调路径与 `submit-audit` 超时不自退幂等重试：**PASS**
+    - 回调路径冻结为 `/api/internal/eco-transfer/finalize` 与 `/api/internal/eco-transfer/refund`（原始字节流 `request.arrayBuffer()` 验签 + `±60s` 时间窗 + 持久化 `public.eco_internal_nonces` 防重放，仅允许 `hub` 调用方）。
+    - `submit-audit` 仅在 Hub 返回确定性 4xx（`400/403/422`）时自动调用 `refund_eco_transfer_out_atomic(..., 'hub_rejected_4xx', ...)` 退回；遇网络超时/5xx 严禁自退，保留 `hub_submitted_at = NULL` 并支持前端/API 以原 `transfer_id` 与 `source_freeze_proof` 幂等重试补推（`action: "retry_submit"`）。
+  - 72h 返佣冻结 + 改邮箱 72h 冷却 + 持久化 6 位 OTP + 洁净资金白名单正账本：**PASS**
+    - `supabase/migrations/20261216210000_xilu_eco_balance_transfer_out.sql`（forward-only、`lock_timeout=5s`/`statement_timeout=30s`）扩展 `balance_transactions_business_type_check` 增加 `'eco_transfer_out'`/`'eco_transfer_refund'`、新增 `profiles.email_changed_at`（默认 `NULL`，不回填历史）并在 `app/api/account/security/change-email/route.ts` 换绑成功时写入（兼容未迁移环境）。
+    - 新建 5 个 `SECURITY DEFINER SET search_path = pg_catalog, public` 且仅授权 `service_role` + 兼容 Supabase `sb_secret_` 的原子 RPC；`paid_balance` 严格排除 `admin_adjustment` 人工补偿 credit；`matured_commission` 采纳 Spec v1.2 方案 A，在单事务内自动成熟到期返佣并结算至主余额后再原子冻结扣款（递增 `clock_timestamp()` 保证 `promotion` → `eco_transfer_out` 流水连续性满足 `RB-006`）。
+    - 上下文绑定 6 位邮箱 OTP 完全基于 `public.eco_transfer_otps` 持久化（无内存 `Map`）：TTL 300s、错 5 次作废、60s 冷却、每小时 ≤ 5 封、绑定 `target_site`/`fund_source`/`amount_cents`、含防钓鱼正文经 `lib/email/provider.ts` 发信；用户接口全面拦截游客账号与未验证邮箱。
+  - 入账隔离（不可开票 / 无二次返佣 / 不可提现 / 不可再转出）：**N/A(Jianlian)** — Jianlian 物理严格「只出不进」，全仓与数据库无任何跨站入账表、入账 RPC、入账 API（`/credit`、`/lookup-email`）或入账 UI，已由单测 source-contract 与 PG17 集成测试双重锁死。
+  - 单向阀门（禁入 Jianlian）与目标站独立熔断（¥200/h, ¥500/d）：**PASS** — Jianlian 侧通过表级 `CHECK (target_site IN ('weavetok', 'naifuair'))`、`transfer_id` 前缀校验、RPC 校验与服务层校验三重物理锁死仅允许单向出站至 `weavetok`/`naifuair`；目标站独立熔断由目标站实现。
+  - Docker/Nginx 内网边界（`127.0.0.1` 收口与 `/internal/*` 精确 404）：**阶段 C/D 上线前置项（待老板授权）** — 生产机 Nginx `www.jianlian.shop` 当前仍为全量 `location / -> 127.0.0.1:3001`，本阶段严禁修改生产机配置；上线前须经老板授权补齐 `location ^~ /api/internal/eco-transfer/ { return 404; }` 与 `location ^~ /internal/eco-transfer/ { return 404; }`。
+- **测试与验证证据**：
+  - 单元测试与全仓零入账守护：`node --test tests/unit/xilu-eco-transfer.test.mjs tests/unit/security-guest-isolation.test.mjs tests/unit/security-delivery-liquid-modal.test.mjs tests/unit/flagship-home-and-modal-polish.test.mjs tests/final-business-logic-audit.test.mjs` → **31/31 PASS**（0 fail）。
+  - 全量契约回归：`npm run test:contracts` → **91/91 PASS**（0 fail）。
+  - 真实隔离 PostgreSQL 17 并发/幂等/ACL/RLS 集成测试（本地临时便携实例，不读 `.env` 与生产库）：`node tests/integration/xilu-eco-transfer-pg17.mjs` → **15/15 PASS**（`ALL_PG17_CHECKS_PASSED=15`：双次幂等迁移、PG 零入账对象、anon/authenticated ACL 拒绝、`sb_secret_` 兼容、拦截 `admin_adjustment` 套现、72h 返佣拆分与冻结拦截、方案 A 成熟并连续记账、RLS 越权隔离、改绑邮箱 72h 冷却、DB 单向阀与 ¥1–¥200 范围、真实双并发扣款严格 1 笔成功、幂等 `finalize` 阻断 `refund`、真实双并发 `refund` 严格 1 次退回并阻断 `finalize`、持久化 Nonce 防重放）。
+  - TypeScript 严格类型检查：`node .\node_modules\typescript\bin\tsc --noEmit` → **0 errors**。
+  - Next.js 生产构建：`NODE_OPTIONS=--max-old-space-size=3072 npm run build` → **PASS（exit 0，112/112 静态页 + 5 个动态路由 `/api/eco-transfer/{status,send-otp,submit}` 与 `/api/internal/eco-transfer/{finalize,refund}` 全绿，零跨站入账路由，零 `server-only` 边界泄露）**。
+  - 格式校验：`git diff --check` → **PASS（0 warnings）**。
+- **登录收口与测试清库状态**：`N/A（Jianlian 严禁清库）`
+- **阻塞项 / 需总控裁决事项**：无协议阻塞项。本阶段**严格未执行任何生产 SQL、未动生产库任何数据、未自动部署**。阶段 C/D 上线前置清单（须老板另行明确授权）：
+  1. PR 审查合并后，在正式项目 `Jianlian-shop`（`qvbovrvybirscaurwuov`）Supabase SQL Editor 手工执行 `supabase/migrations/20261216210000_xilu_eco_balance_transfer_out.sql`（严禁走 `supabase db push`，严禁修改既有业务数据）；
+  2. 在生产机 Nginx `www.jianlian.shop` server 块新增 `location ^~ /api/internal/eco-transfer/ { return 404; }` 与 `location ^~ /internal/eco-transfer/ { return 404; }` 并重载生效；
+  3. 离线生成 4 组 Ed25519 密钥对后，向生产 `.env`（`chmod 600`）注入 `XILU_ECO_HUB_BASE_URL`、`XILU_ECO_JIANLIAN_KEY_ID`、`XILU_ECO_JIANLIAN_PRIVATE_KEY`（或 `*_FILE`）、`XILU_ECO_HUB_PUBLIC_KEY`（或 `*_FILE`），完成三站与 Hub 联调后再切换 `XILU_ECO_TRANSFER_ENABLED=true`（默认 `false` 安全关闭）；
+  4. 按 `scripts/production-release.sh` 不可变发布（`NODE_OPTIONS="--max-old-space-size=3072"`，勿与 Weave Tok 并发构建，严禁重启 `jianlian-telegram-poller`）。
+
+---
+
+### [历史归档 · 阶段 A] [Xilu Eco Transfer] Jianlian 发卡网（GingLuyg1/Jianlian-shop）交接回报（2026-12-16）
 - **当前阶段**：`Audit-Reviewed`
 - **分支 / 提交 SHA**：`main` / 审计基线 `6fee84fe`（含 Spec v1.1 `7a8e06bb`，本审核交接记录推送后尚未创建开发分支、未动任何业务代码）
 - **协议 v1.1 核验结果**：

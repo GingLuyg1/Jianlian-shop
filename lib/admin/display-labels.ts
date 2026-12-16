@@ -4,6 +4,7 @@ const businessLabels: Record<string, string> = {
   payment: '支付', account: '账户', login: '登录', inventory: '库存',
   delivery: '订单发货', auth: '认证安全', admin: '管理后台',
   admin_adjustment: '管理员调整余额', refund: '退款', promotion: '活动赠送', system: '系统调整',
+  eco_transfer_out: '跨站余额转出', eco_transfer_refund: '跨站转出退回',
   digital_inventory: '数字库存', user_balance: '用户余额', order_delivery: '订单交付',
   order_item: '订单商品项', payment_transaction: '支付交易', balance_transaction: '余额流水',
   risk_event: '风控事件', privacy_request: '隐私请求', support_ticket: '客服工单', email_delivery: '邮件投递',
@@ -333,7 +334,7 @@ export function beijingDateTime(value: unknown): string {
   return Number.isNaN(date.getTime()) ? String(value) : `${new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(date)}（北京时间）`;
 }
 export const ledgerBusinessOptions = Object.entries(businessLabels)
-  .filter(([value]) => ['account_recharge', 'order_payment', 'admin_adjustment', 'refund', 'promotion', 'system'].includes(value))
+  .filter(([value]) => ['account_recharge', 'order_payment', 'admin_adjustment', 'refund', 'promotion', 'system', 'eco_transfer_out', 'eco_transfer_refund'].includes(value))
   .map(([value, label]) => ({value, label}));
 export const workerHelpText = '这里只显示系统采集到的运行状态。如果定时任务状态显示“暂未获取”，不代表任务已经停止。此页面不能启动、停止或修改服务器任务。';
 export const operationsDateFilterHelp = '筛选范围为北京时间当天 00:00 至 23:59。记录时间显示为北京时间。搜索匹配过多时，请缩小范围。';
