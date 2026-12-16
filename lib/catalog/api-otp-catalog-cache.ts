@@ -73,19 +73,22 @@ function writeStorageSnapshot(snapshot: CachedApiOtpCatalogSnapshot) {
   }
 }
 
+// peek never touches sessionStorage so the first client render matches SSR
+// and avoids React #418 hydration mismatches; storage is hydrated from effects only.
 export function peekApiOtpCatalog(): CachedApiOtpCatalogSnapshot | null {
   if (memoryCache && memoryCache.items.length > 0) return memoryCache;
-  const restored = readStorageSnapshot();
-  if (restored) {
-    memoryCache = restored;
-    return restored;
-  }
   return null;
 }
 
 export async function prefetchApiOtpCatalog(
   force = false
 ): Promise<CachedApiOtpCatalogSnapshot | null> {
+  if (!memoryCache) {
+    const restored = readStorageSnapshot();
+    if (restored) {
+      memoryCache = restored;
+    }
+  }
   const existing = peekApiOtpCatalog();
   if (!force && existing && Date.now() - existing.fetchedAt < SOFT_TTL_MS) {
     return existing;

@@ -885,13 +885,13 @@ function MyOrdersContent() {
                     setTokenError("");
                   }}
                   className={cn(
-                    "relative z-10 inline-flex h-11 items-center justify-center gap-2 rounded-full px-4 text-[13px] font-semibold transition-colors duration-200 sm:text-sm",
+                    "relative z-10 inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[12.5px] font-semibold transition-colors duration-200 sm:gap-2 sm:px-4 sm:text-sm",
                     guestQueryTab === "email"
                       ? "text-white"
                       : "text-[#6B5A4D] hover:text-[#1C1917]"
                   )}
                 >
-                  <Mail className="h-4 w-4" />
+                  <Mail className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
                   游客邮箱查单
                 </button>
                 <button
@@ -904,13 +904,13 @@ function MyOrdersContent() {
                     setGuestError("");
                   }}
                   className={cn(
-                    "relative z-10 inline-flex h-11 items-center justify-center gap-2 rounded-full px-4 text-[13px] font-semibold transition-colors duration-200 sm:text-sm",
+                    "relative z-10 inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[12.5px] font-semibold transition-colors duration-200 sm:gap-2 sm:px-4 sm:text-sm",
                     guestQueryTab === "token"
                       ? "text-white"
                       : "text-[#6B5A4D] hover:text-[#1C1917]"
                   )}
                 >
-                  <KeyRound className="h-4 w-4" />
+                  <KeyRound className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
                   订单号+凭证查单
                 </button>
               </div>

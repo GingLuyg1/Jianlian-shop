@@ -455,12 +455,6 @@ export async function POST(request: Request) {
       );
     }
 
-    try {
-      await authorizeKuajingZyStorefrontOrder(supabase, productId, skuId, quantity, user.id, paymentMethod);
-    } catch {
-      return NextResponse.json({error:"商品当前不可购买",code:"KUAJINGZY_ORDER_UNAVAILABLE"},{status:409});
-    }
-
     let verifiedAgreements;
     try {
       verifiedAgreements = await verifyCheckoutAgreements(supabase, agreementInputs);
@@ -508,6 +502,18 @@ export async function POST(request: Request) {
       if (!resolvedSkuId) {
         return NextResponse.json({ error: "请选择商品规格后再提交订单" }, { status: 400 });
       }
+    }
+
+    try {
+      await authorizeKuajingZyStorefrontOrder(supabase, productId, resolvedSkuId, quantity, user.id, paymentMethod);
+    } catch {
+      console.warn("[Orders] kuajingzy preflight rejected", {
+        productId,
+        resolvedSkuId,
+        quantity,
+        paymentMethod,
+      });
+      return NextResponse.json({error:"商品当前不可购买",code:"KUAJINGZY_ORDER_UNAVAILABLE"},{status:409});
     }
 
     // Server-side enforcement for physical shipping address and Muse invite boost inputs (P0-07).
