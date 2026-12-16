@@ -1,4 +1,14 @@
-# 当前任务：2026-12-16 Xilu 三站余额互通 Spec v1.1 独立审核已完成（待总控裁决与授权施工）
+# 当前任务：2026-12-16 Xilu 三站余额互通 Spec v1.2 阶段 B 单向转出实现完成（Implemented-PR，待审核合并与阶段 C 授权）
+
+## 2026-12-16 21:10：Xilu 三站余额互通 Spec v1.2（`bf9fd496`）阶段 B 独立分支交付完成（`Implemented-PR`）
+
+- 独立分支：`feat/xilu-eco-balance-transfer-out-v1`（代码提交 `47aa3afc`，基线 `origin/main` `bf9fd496`）。
+- 已交付内容：
+  1. Forward-only Migration：`supabase/migrations/20261216210000_xilu_eco_balance_transfer_out.sql`（扩展 `balance_transactions` 约束、增 `profiles.email_changed_at` 不回填历史、建 `eco_transfer_out`/`eco_transfer_otps`/`eco_internal_nonces` 全开 RLS、建 5 个兼容 `sb_secret_` 的 `SECURITY DEFINER` 原子 RPC，采纳方案 A 自动成熟 72h 返佣并严格排除 `admin_adjustment`）；
+  2. 协议与服务层：`lib/eco-transfer/{protocol.mjs,protocol.d.mts,config.ts,hub-client.ts,otp-service.ts,service.ts}`（冻结 `/api/internal/eco-transfer/{finalize,refund}`、`int64` 秒时间戳、`owner_tg_id` 字符串、standard base64、持久化 6 位 OTP、`submit-audit` 超时不自退且支持携原 `transfer_id` & `source_freeze_proof` 幂等补推）；
+  3. API 与前端：`app/api/eco-transfer/{status,send-otp,submit}/route.ts`、`app/api/internal/eco-transfer/{finalize,refund}/route.ts`、`app/api/account/security/change-email/route.ts`（写 `email_changed_at`）、`components/eco-transfer/EcoTransferOutModal.tsx` 挂载至 `/account` 与 `/promotion`、补齐中英文词典与后台标签；
+  4. 自动化验证：单测/零入账守护 31/31 PASS、契约回归 91/91 PASS、隔离便携 PG17 并发/幂等/ACL/RLS 集成测试 15/15 PASS、`tsc --noEmit` 0 错误、`npm run build` PASS。
+- 严格守住红线：未执行任何生产 SQL、未动生产库任何数据、未自动部署、物理零跨站入账路径。详见 `CURRENT_HANDOFF.md`。
 
 ## 2026-12-16 20:28：Xilu 三站余额互通 Spec v1.1（`7a8e06bb`）只读审核完成（`Audit-Reviewed`）
 
