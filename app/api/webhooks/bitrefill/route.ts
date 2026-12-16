@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { parseBitrefillWebhookEnvelope } from "@/lib/providers/bitrefill/protocol.mjs";
 import { readBitrefillWebhookBody } from "@/lib/providers/bitrefill/webhook-body.mjs";
+import { checkRateLimit, getRequestSourceKey } from "@/lib/security/rate-limit";
 
 const MAX_WEBHOOK_BYTES = 64 * 1024;
 
@@ -12,6 +13,9 @@ function json(body: unknown, status: number) {
 }
 
 export async function POST(request: Request) {
+  const rateLimit = checkRateLimit("payment_callback", `webhook_bitrefill:${getRequestSourceKey(request)}`);
+  if (!rateLimit.allowed) return rateLimit.response!;
+
   const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
   if (!/^application\/json(?:\s*;|$)/.test(contentType)) return json({ ok: false, error: "invalid_content_type" }, 415);
   const parsed = await readBitrefillWebhookBody(request, { maxBytes: MAX_WEBHOOK_BYTES });

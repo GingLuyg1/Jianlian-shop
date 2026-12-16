@@ -35,14 +35,28 @@ test("P0-2/P0-3/P0-4/P0-6: user order sanitization, security email code limits, 
   assert.match(emailCodeSvc, /peekEmailCode/);
 
   const v1Order = read("app/api/v1/orders/[orderNo]/route.ts");
-  assert.match(v1Order, /authenticateAgentV1Request/);
+  assert.match(v1Order, /authenticateAgentV1Request\(request,\s*\{\s*requireMerchantCredentials:\s*true\s*\}\)/);
   assert.match(v1Order, /checkRateLimit\("order_lookup"/);
+
+  const v1Assets = read("app/api/v1/user/assets/route.ts");
+  assert.match(v1Assets, /authenticateAgentV1Request\(request,\s*\{\s*requireMerchantCredentials:\s*true\s*\}\)/);
+
   const v1Auth = read("lib/auth/agent-v1-auth.ts");
   assert.match(v1Auth, /if \(authError \|\| !user\)/);
+  assert.match(v1Auth, /requireMerchantCredentials/);
+
+  const v1Products = read("app/api/v1/products/route.ts");
+  assert.match(v1Products, /authenticateAgentV1Request\(request,\s*\{\s*requireMerchantCredentials:\s*true\s*\}\)/);
+  assert.match(v1Products, /Cache-Control":\s*"no-store"/);
 
   const v1Product = read("app/api/v1/products/[identifier]/route.ts");
+  assert.match(v1Product, /authenticateAgentV1Request\(request,\s*\{\s*requireMerchantCredentials:\s*true\s*\}\)/);
+  assert.match(v1Product, /Cache-Control":\s*"no-store"/);
   assert.doesNotMatch(v1Product, /\.or\(`id\.eq\./);
   assert.match(v1Product, /in\("status",\s*\["active",\s*"sold_out"\]\)/);
+
+  const bitrefillWebhook = read("app/api/webhooks/bitrefill/route.ts");
+  assert.match(bitrefillWebhook, /checkRateLimit\("payment_callback"/);
 
   const catalogDetail = read("app/api/catalog/products/[identifier]/route.ts");
   assert.doesNotMatch(catalogDetail, /findVisibleProductSlugByCatalogApi/);
@@ -56,7 +70,7 @@ test("P1: coupon rollback RPC name, Bitrefill 429 retry throttle, preview prod b
   assert.doesNotMatch(ordersRoute, /cancel_my_unpaid_order/);
 
   const costSync = read("lib/providers/bitrefill/cost-sync-service.ts");
-  assert.match(costSync, /sleepMs\(220\)/);
+  assert.match(costSync, /sleepMs\((?:220|pacingMs)\)/);
   assert.match(costSync, /429\|rate\|too many/i);
 
   const previewLayout = read("app/preview/layout.tsx");

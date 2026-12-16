@@ -982,26 +982,26 @@ with urllib.request.urlopen(req, timeout=10) as resp:
                   <tr>
                     <td className="px-4 py-3"><MethodBadge method="GET" /></td>
                     <td className="px-4 py-3 font-mono font-medium text-slate-900">/api/v1/user/assets</td>
-                    <td className="px-4 py-3">校验凭证，查询当前商户 CNY 可用余额、账号状态及分钟级限流配额</td>
-                    <td className="px-4 py-3"><span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">已开放</span></td>
+                    <td className="px-4 py-3">校验商户凭证，查询当前商户 CNY 可用余额、账号状态及分钟级限流配额</td>
+                    <td className="px-4 py-3"><span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">需商户凭证</span></td>
                   </tr>
                   <tr>
                     <td className="px-4 py-3"><MethodBadge method="GET" /></td>
                     <td className="px-4 py-3 font-mono font-medium text-slate-900">/api/v1/products</td>
-                    <td className="px-4 py-3">获取全部在售商品基础信息、售价、库存与交付类型（<Pill>automatic</Pill> / <Pill>manual</Pill>）</td>
-                    <td className="px-4 py-3"><span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">已开放</span></td>
+                    <td className="px-4 py-3">校验商户凭证后，获取全部在售商品基础信息、售价、库存与交付类型（<Pill>automatic</Pill> / <Pill>manual</Pill>）</td>
+                    <td className="px-4 py-3"><span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">需商户凭证</span></td>
                   </tr>
                   <tr>
                     <td className="px-4 py-3"><MethodBadge method="GET" /></td>
                     <td className="px-4 py-3 font-mono font-medium text-slate-900">/api/v1/products/&#123;identifier&#125;</td>
-                    <td className="px-4 py-3">按商品 UUID 或 Slug 查询完整详情与全部子规格 <Pill>skus[]</Pill>（含规格售价与实时库存）</td>
-                    <td className="px-4 py-3"><span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">已开放</span></td>
+                    <td className="px-4 py-3">校验商户凭证后，按商品 UUID 或 Slug 查询完整详情与全部子规格 <Pill>skus[]</Pill>（含规格售价与实时库存）</td>
+                    <td className="px-4 py-3"><span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">需商户凭证</span></td>
                   </tr>
                   <tr>
                     <td className="px-4 py-3"><MethodBadge method="GET" /></td>
                     <td className="px-4 py-3 font-mono font-medium text-slate-900">/api/v1/orders/&#123;orderNo&#125;</td>
-                    <td className="px-4 py-3">按平台订单号查询支付状态、交付状态及卡密内容（自动校验归属权限）</td>
-                    <td className="px-4 py-3"><span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">已开放</span></td>
+                    <td className="px-4 py-3">校验商户凭证后，按平台订单号查询支付状态、交付状态及卡密内容（自动校验归属权限）</td>
+                    <td className="px-4 py-3"><span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">需商户凭证</span></td>
                   </tr>
                   <tr>
                     <td className="px-4 py-3"><MethodBadge method="POST" /></td>

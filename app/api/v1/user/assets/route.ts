@@ -10,7 +10,7 @@ export async function GET(request: NextRequest) {
   if (!rateLimit.allowed) return rateLimit.response!;
 
   try {
-    const auth = await authenticateAgentV1Request(request);
+    const auth = await authenticateAgentV1Request(request, { requireMerchantCredentials: true });
     if (!auth.ok) return auth.response;
 
     const { data: profile } = await auth.reader

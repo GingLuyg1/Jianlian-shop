@@ -16,14 +16,14 @@ export async function GET(request: NextRequest, context: RouteContext) {
   if (!rateLimit.allowed) return rateLimit.response!;
 
   try {
+    const auth = await authenticateAgentV1Request(request, { requireMerchantCredentials: true });
+    if (!auth.ok) return auth.response;
+
     const { orderNo } = await context.params;
     const normalizedOrderNo = String(orderNo ?? "").trim();
     if (!normalizedOrderNo || normalizedOrderNo.length > 80) {
       return NextResponse.json({ code: 400, message: "Invalid order number" }, { status: 400 });
     }
-
-    const auth = await authenticateAgentV1Request(request);
-    if (!auth.ok) return auth.response;
 
     const { data: order, error } = await auth.reader
       .from("orders")

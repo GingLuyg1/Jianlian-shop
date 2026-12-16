@@ -7,6 +7,14 @@ import { getRequestSourceKey } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
+export type AgentV1AuthOptions = {
+  /**
+   * When true, strictly require approved server-to-server merchant credentials
+   * (`Authorization: Bearer <secret>` + `X-Merchant-Id`) and reject browser session fallback.
+   */
+  requireMerchantCredentials?: boolean;
+};
+
 export type AgentV1AuthResult =
   | {
       ok: true;
@@ -81,9 +89,13 @@ function ipMatchesWhitelist(clientIp: string, entries: string[]): boolean {
   });
 }
 
-export async function authenticateAgentV1Request(request: NextRequest): Promise<AgentV1AuthResult> {
+export async function authenticateAgentV1Request(
+  request: NextRequest,
+  options?: AgentV1AuthOptions
+): Promise<AgentV1AuthResult> {
   const authHeader = (request.headers.get("authorization") ?? "").trim();
   const merchantIdHeader = (request.headers.get("x-merchant-id") ?? "").trim();
+  const requireMerchantCredentials = options?.requireMerchantCredentials === true;
 
   // Path A: Server-to-server Merchant Bearer authentication (`Authorization: Bearer jl_live_...` + `X-Merchant-Id`)
   if (/^Bearer\s+/i.test(authHeader)) {
@@ -179,6 +191,19 @@ export async function authenticateAgentV1Request(request: NextRequest): Promise<
       appId: String(appRow.app_id),
       authMode: "merchant_bearer",
       reader: service,
+    };
+  }
+
+  if (requireMerchantCredentials) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        {
+          code: 401,
+          message: "Unauthorized. Approved merchant credentials (Authorization Bearer secret and X-Merchant-Id) are required.",
+        },
+        { status: 401 }
+      ),
     };
   }
 
