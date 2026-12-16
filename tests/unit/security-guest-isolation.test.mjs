@@ -53,6 +53,9 @@ test("member-only account, wallet, privacy, recharge, referral, ticket, refund, 
     "app/api/v1/user/assets/route.ts",
     "app/api/order-query/bind/route.ts",
     "app/api/auth/resend-verification/route.ts",
+    "app/api/eco-transfer/status/route.ts",
+    "app/api/eco-transfer/send-otp/route.ts",
+    "app/api/eco-transfer/submit/route.ts",
   ];
 
   for (const rel of memberOnlyRoutes) {

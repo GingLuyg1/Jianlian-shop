@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRightLeft,
+  ArrowUpRight,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -29,6 +30,7 @@ import {
 import { toast } from "sonner";
 
 import PublicLayout from "@/components/layout/PublicLayout";
+import EcoTransferOutModal from "@/components/eco-transfer/EcoTransferOutModal";
 import PromotionPosterCarousel from "@/components/promotion/PromotionPosterCarousel";
 import { usePublicAuthProfile } from "@/components/auth/AuthProfileProvider";
 import { notifyAccountBalanceUpdated } from "@/lib/account/balance-events";
@@ -283,6 +285,7 @@ function PromotionPageContent() {
   // Transfer-to-balance modal state
   const [transferModalOpen, setTransferModalOpen] = useState(false);
   const [transferring, setTransferring] = useState(false);
+  const [ecoTransferModalOpen, setEcoTransferModalOpen] = useState(false);
 
   // Records tabs & filters
   const [recordTab, setRecordTab] = useState<"commissions" | "transfers">("commissions");
@@ -561,16 +564,30 @@ function PromotionPageContent() {
                     {loading ? "--" : formatMoney(availableCommission)}
                   </span>
                 </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => setTransferModalOpen(true)}
-                  disabled={authStatus !== "signed-in"}
-                  className="h-9 shrink-0 rounded-xl px-3.5 text-[13px] font-semibold shadow-sm"
-                >
-                  <ArrowRightLeft className="mr-1.5 h-3.5 w-3.5" />
-                  转入余额
-                </Button>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    data-testid="promotion-eco-transfer-out-btn"
+                    onClick={() => setEcoTransferModalOpen(true)}
+                    disabled={authStatus !== "signed-in"}
+                    className="h-9 shrink-0 rounded-xl border-orange-200/90 bg-white/85 px-3 text-xs font-semibold text-[#9A3412] hover:bg-orange-50"
+                  >
+                    <ArrowUpRight className="mr-1 h-3.5 w-3.5" />
+                    生态转出
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => setTransferModalOpen(true)}
+                    disabled={authStatus !== "signed-in"}
+                    className="h-9 shrink-0 rounded-xl px-3.5 text-[13px] font-semibold shadow-sm"
+                  >
+                    <ArrowRightLeft className="mr-1.5 h-3.5 w-3.5" />
+                    转入余额
+                  </Button>
+                </div>
               </div>
             </div>
           </div>
@@ -1261,6 +1278,13 @@ function PromotionPageContent() {
           </div>
         </DialogContent>
       </Dialog>
+
+      <EcoTransferOutModal
+        open={ecoTransferModalOpen}
+        onOpenChange={setEcoTransferModalOpen}
+        defaultFundSource="matured_commission"
+        onCompleted={() => void loadPromotionData(1, true)}
+      />
       </>
   );
 }
