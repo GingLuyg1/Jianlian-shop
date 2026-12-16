@@ -3,7 +3,6 @@ import { promisify } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { syncBitrefillCostsAndRates } from "@/lib/providers/bitrefill/cost-sync-service";
-import { syncDajuProductStock } from "@/lib/providers/daju/stock-sync";
 import { fetchFivemailShopProductList } from "@/lib/providers/fivemail/client";
 import { FIVESIM_POPULAR_PRODUCTS } from "@/lib/providers/fivesim/pricing.mjs";
 import { getCachedFivesimProductPrices } from "@/lib/providers/fivesim/client";
@@ -39,28 +38,6 @@ async function main() {
     const result = await response.json();
     if (!response.ok || !result.ok || result.liveStockSynced !== false) throw new Error("price");
     return { priced: result.syncedCount };
-  }
-  if (job === "daju") {
-    const ids = new Set<string>();
-    for (const table of ["products", "product_skus"]) {
-      for (let start = 0; ; start += 500) {
-        const { data, error } = await db.from(table).select(table === "products" ? "id" : "id,product_id")
-          .contains("metadata", { supplier: job }).order("id").range(start, start + 499);
-        if (error) throw error;
-        for (const row of data as unknown as { id: string; product_id?: string }[]) ids.add(row.product_id ?? row.id);
-        if (data.length < 500) break;
-      }
-    }
-    let updated = 0, failures = 0;
-    for (const productId of Array.from(ids)) {
-      try {
-        const result = await syncDajuProductStock({ service: db, productId });
-        updated += result.updated;
-        if (!result.ok) failures++;
-      } catch { failures++; }
-    }
-    if (failures || !updated) process.exitCode = 1;
-    return { products: ids.size, updated, failures };
   }
   if (job === "fivemail") {
     let live: Awaited<ReturnType<typeof fetchFivemailShopProductList>> = [];

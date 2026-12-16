@@ -1,4 +1,3 @@
-import { authorizeKuajingZyStorefrontOrder } from "@/lib/providers/kuajingzy/storefront";
 import { verifySupplierOrderFulfillmentReadiness } from "@/lib/providers/core/supplier-order-preflight";
 import { NextResponse } from "next/server";
 import { authorizeBitrefillStorefrontOrder } from "@/lib/providers/bitrefill/production-server";
@@ -504,17 +503,9 @@ export async function POST(request: Request) {
       }
     }
 
-    try {
-      await authorizeKuajingZyStorefrontOrder(supabase, productId, resolvedSkuId, quantity, user.id, paymentMethod);
-    } catch {
-      console.warn("[Orders] kuajingzy preflight rejected", {
-        productId,
-        resolvedSkuId,
-        quantity,
-        paymentMethod,
-      });
-      return NextResponse.json({error:"商品当前不可购买",code:"KUAJINGZY_ORDER_UNAVAILABLE"},{status:409});
-    }
+    // Storefront policy: never block customer checkout on upstream supplier availability.
+    // Upstream stock/cost/balance guards run strictly after payment in canonical fulfillment,
+    // routing any fulfillment anomaly to manual review + Telegram alert.
 
     // Server-side enforcement for physical shipping address and Muse invite boost inputs (P0-07).
     const selectedSkuMeta = resolvedSkuId

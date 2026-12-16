@@ -26,39 +26,26 @@ test("admin product edit exposes database SKU management and existing supplier b
   assert.match(manager, /deleteProductSku/);
 });
 
-test("supplier binding provides friendly SKU choices and saves website SKU mapping", () => {
+test("supplier binding exposes active suppliers (Didipifa/KuajingZY/Bitrefill) and removes retired Daju UI/routes", () => {
   const sheet = file("components/admin/suppliers/AdminSupplierBindingSheet.tsx");
-  const route = file("app/api/admin/suppliers/daju/bindings/[productId]/route.ts");
-  assert.match(sheet, /listDajuSkuStockOptions/);
-  assert.match(sheet, /供应商商品规格\{detail\.isSku/);
-  assert.match(sheet, /成本 \{option\.price/);
-  assert.match(sheet, /库存 \{option\.stock\}/);
-  assert.match(sheet, /website_sku_id/);
-  assert.match(sheet, /须确认网站零售价、展示规格和公开销售方案后单独绑定/);
-  assert.match(sheet, /detail\.id === 15/);
-  assert.match(sheet, /option\.sku === "14"/);
-  assert.match(route, /from\("product_skus"\)/);
-  assert.match(route, /DAJU_SUPPLIER_SKU_REQUIRED/);
-  assert.match(route, /supplier_stock_snapshot/);
+  assert.match(sheet, /DidipifaSkuBindingFields/);
+  assert.match(sheet, /KuajingZySkuBindingFields/);
+  assert.match(sheet, /BitrefillSkuBindingFields/);
+  assert.doesNotMatch(sheet, /\/api\/admin\/suppliers\/daju/);
+  assert.equal(fs.existsSync(path.join(root, "app/api/admin/suppliers/daju/bindings/[productId]/route.ts")), false);
+  assert.equal(fs.existsSync(path.join(root, "app/api/admin/suppliers/daju/stock/route.ts")), false);
+  assert.equal(fs.existsSync(path.join(root, "app/api/admin/suppliers/daju/stock/[productId]/route.ts")), false);
 });
 
-test("stock sync preserves snapshots and never performs supplier purchase", () => {
+test("stock sync core preserves snapshots and never performs supplier purchase", () => {
   const service = file("lib/providers/daju/stock-sync.ts");
-  const route = file("app/api/admin/suppliers/daju/stock/[productId]/route.ts");
-  const batchRoute = file("app/api/admin/suppliers/daju/stock/route.ts");
   assert.match(service, /syncDajuProductStock/);
   assert.match(service, /buildSupplierStockSnapshotUpdate/);
-  assert.match(service, /resolveDajuSkuStockBinding\(metadataOf\(productRow\.metadata\), metadata, rows\.length === 1\)/);
-  assert.match(service, /effectiveRows\.push\(\{ status: row\.status, stock: row\.stock \}\)/);
   assert.match(service, /buildSupplierStockAggregateUpdate/);
   assert.match(file("lib/providers/daju/stock.mjs"), /supplier_stock_stale: true/);
   assert.match(file("lib/providers/daju/stock.mjs"), /supplier_stock_sync_attempted_at/);
-  assert.match(batchRoute, /from\("product_skus"\)/);
-  assert.match(batchRoute, /collectDajuBoundProductIds/);
   assert.doesNotMatch(service, /\.purchase\s*\(/);
-  assert.doesNotMatch(route, /\.purchase\s*\(/);
-  assert.doesNotMatch(batchRoute, /\.purchase\s*\(/);
-  assert.match(route, /sync_daju_supplier_stock/);
+  assert.doesNotMatch(file("scripts/ops/supplier-stock-round.ts"), /job === "daju"/);
 });
 
 test("checkout prioritizes database SKU above email and disables unavailable variants", () => {

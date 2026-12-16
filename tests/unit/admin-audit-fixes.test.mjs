@@ -74,20 +74,17 @@ test("P1 confirm dialog, Chinese labels, responsive filter bars, and ticket URL 
   assert.doesNotMatch(templatesWorkspace, /变量 数据库结构/);
 });
 
-test("Round-2: Daju RBAC, financial write rate limits, inventory batch keys, and Beijing timezone", () => {
+test("Round-2: Retired Daju routes removed, financial write rate limits, inventory batch keys, and Beijing timezone", () => {
   for (const rel of [
     "app/api/admin/suppliers/daju/route.ts",
     "app/api/admin/suppliers/daju/bindings/[productId]/route.ts",
     "app/api/admin/suppliers/daju/stock/route.ts",
     "app/api/admin/suppliers/daju/stock/[productId]/route.ts",
   ]) {
-    assert.match(read(rel), /getServerSuperAdminContext/, `${rel} must enforce super_admin`);
+    assert.equal(fs.existsSync(path.join(root, rel)), false, `${rel} must be removed after Daju retirement`);
   }
 
   for (const rel of [
-    "app/api/admin/suppliers/daju/bindings/[productId]/route.ts",
-    "app/api/admin/suppliers/daju/stock/route.ts",
-    "app/api/admin/suppliers/daju/stock/[productId]/route.ts",
     "app/api/admin/suppliers/bitrefill/bindings/[productId]/route.ts",
     "app/api/admin/users/[userId]/actions/route.ts",
     "app/api/admin/admin-users/route.ts",

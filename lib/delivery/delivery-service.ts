@@ -201,6 +201,13 @@ export async function deliverDigitalOrder(
     }
     throw new Error("供应商自动发货未完成，请在后台人工处理");
   }
+  if (
+    priority.reservation.supplierFallbackCount > 0 &&
+    supplier.handled === 0 &&
+    supplier.fulfilled === 0
+  ) {
+    throw new Error("供应商自动采购当前未启用，订单已收款并转入后台人工发货");
+  }
 
   const result = (priority.local ?? { ok: true, delivered_count: 0, idempotent: true }) as DeliveryServiceResult;
   if (result.ok === false) {

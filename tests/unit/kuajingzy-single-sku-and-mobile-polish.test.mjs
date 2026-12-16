@@ -9,18 +9,14 @@ function read(relPath) {
   return fs.readFileSync(path.join(root, relPath), "utf8");
 }
 
-test("KuajingZY storefront order preflight runs after single-SKU resolvedSkuId fallback", () => {
+test("Orders route never blocks storefront checkout with KuajingZY live preflight", () => {
   const ordersRoute = read("app/api/orders/route.ts");
-  const resolveIdx = ordersRoute.indexOf("let resolvedSkuId = skuId;");
-  const authIdx = ordersRoute.indexOf("authorizeKuajingZyStorefrontOrder(supabase, productId, resolvedSkuId");
-
-  assert.ok(resolveIdx > 0, "Expected resolvedSkuId resolution block");
-  assert.ok(authIdx > resolveIdx, "authorizeKuajingZyStorefrontOrder must run after resolvedSkuId is resolved");
   assert.doesNotMatch(
     ordersRoute,
-    /authorizeKuajingZyStorefrontOrder\(supabase,\s*productId,\s*skuId,/,
-    "authorizeKuajingZyStorefrontOrder must not pass unresolved raw skuId"
+    /authorizeKuajingZyStorefrontOrder\(/,
+    "POST /api/orders must not block checkout on KuajingZY upstream preflight"
   );
+  assert.match(ordersRoute, /let resolvedSkuId = skuId;/, "Single-SKU resolvedSkuId fallback must remain intact");
 });
 
 test("API OTP catalog peek does not touch sessionStorage during initial render (prevents React #418 hydration error)", () => {
