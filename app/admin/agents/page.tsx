@@ -41,6 +41,7 @@ import { useSlidingIndicator } from "@/components/ui/use-sliding-indicator";
 import { cn } from "@/lib/utils";
 
 type AgentTab = "applications" | "management" | "whitelist" | "orders";
+type ApplicationStatusFilter = "all" | "pending" | "approved" | "rejected" | "revoked";
 
 export interface ApiApplication {
   id: string;
@@ -145,6 +146,7 @@ export default function AdminAgentsPage() {
   const [orders, setOrders] = useState<AgentOrder[]>([]);
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [search, setSearch] = useState("");
+  const [applicationStatusFilter, setApplicationStatusFilter] = useState<ApplicationStatusFilter>("all");
   const {
     containerRef: agentTabsRef,
     setItemRef: setAgentTabRef,
@@ -167,10 +169,10 @@ export default function AdminAgentsPage() {
     appSecret: string;
   } | null>(null);
 
-  // 切换 Tab 时重置页码
+  // 切换 Tab / 筛选 / 搜索时重置页码
   useEffect(() => {
     setPage(1);
-  }, [activeTab, search, pageSize]);
+  }, [activeTab, applicationStatusFilter, search, pageSize]);
 
   // 从服务端数据库加载真实代理申请、IP 白名单与分销订单（彻底脱离 localStorage）
   const loadRealAgentData = useCallback(async () => {
@@ -201,7 +203,13 @@ export default function AdminAgentsPage() {
   };
 
   // 审核通过（服务端 crypto.randomBytes 生成 AppID/AppSecret 并落库）
-  const handleApprove = async (app: ApiApplication) => {
+  const handleApprove = async (app: ApiApplication, options?: { confirmReapprove?: boolean }) => {
+    if (
+      options?.confirmReapprove &&
+      !window.confirm(`确定要重新批准此前已拒绝的商户【${app.merchantName}】并签发 API 凭证吗？`)
+    ) {
+      return;
+    }
     try {
       const res = await fetch("/api/admin/agents", {
         method: "POST",
@@ -226,7 +234,7 @@ export default function AdminAgentsPage() {
     }
   };
 
-  // 拒绝 API 申请
+  // 拒绝 API 申请（保留完整历史存档记录）
   const handleReject = async (app: ApiApplication) => {
     try {
       const res = await fetch("/api/admin/agents", {
@@ -236,7 +244,7 @@ export default function AdminAgentsPage() {
       });
       const payload = await res.json().catch(() => null);
       if (!res.ok) throw new Error(payload?.error || "拒绝申请失败");
-      toast.info(`已拒绝商户 ${app.merchantName} 的 API 申请`);
+      toast.info(`已拒绝商户 ${app.merchantName} 的 API 申请（记录已保留存档）`);
       await loadRealAgentData();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "拒绝申请失败");
@@ -315,23 +323,43 @@ export default function AdminAgentsPage() {
   };
 
   // 搜索过滤与分页计算
-  const pendingAppCount = useMemo(
-    () => applications.filter((a) => a.status === "pending").length,
-    [applications]
-  );
+  const applicationStatusCounts = useMemo(() => {
+    const counts = { all: applications.length, pending: 0, approved: 0, rejected: 0, revoked: 0 };
+    for (const app of applications) {
+      if (app.status === "pending") counts.pending += 1;
+      else if (app.status === "approved") counts.approved += 1;
+      else if (app.status === "rejected") counts.rejected += 1;
+      else if (app.status === "revoked") counts.revoked += 1;
+    }
+    return counts;
+  }, [applications]);
+
+  const pendingAppCount = applicationStatusCounts.pending;
 
   const filteredApplications = useMemo(() => {
-    const pendingOnly = applications.filter((a) => a.status === "pending");
+    const byStatus =
+      applicationStatusFilter === "all"
+        ? applications
+        : applications.filter((a) => a.status === applicationStatusFilter);
     const q = search.trim().toLowerCase();
-    if (!q) return pendingOnly;
-    return pendingOnly.filter(
-      (a) =>
-        a.merchantName.toLowerCase().includes(q) ||
-        a.email.toLowerCase().includes(q) ||
-        a.businessScenario.toLowerCase().includes(q) ||
-        (a.appId && a.appId.toLowerCase().includes(q))
-    );
-  }, [applications, search]);
+    const matched = !q
+      ? byStatus
+      : byStatus.filter(
+          (a) =>
+            a.merchantName.toLowerCase().includes(q) ||
+            a.email.toLowerCase().includes(q) ||
+            a.businessScenario.toLowerCase().includes(q) ||
+            a.contact.toLowerCase().includes(q) ||
+            a.serverIps.some((ip) => ip.toLowerCase().includes(q)) ||
+            (a.appId && a.appId.toLowerCase().includes(q))
+        );
+    // 待审核记录永远置顶，其余按申请时间倒序完整保留留档
+    return [...matched].sort((a, b) => {
+      const aPending = a.status === "pending" ? 0 : 1;
+      const bPending = b.status === "pending" ? 0 : 1;
+      return aPending - bPending;
+    });
+  }, [applications, applicationStatusFilter, search]);
 
   const filteredMerchants = useMemo(() => {
     const approvedOnly = applications.filter((a) => a.status === "approved");
@@ -698,9 +726,57 @@ export default function AdminAgentsPage() {
           </div>
         </div>
 
-        {/* 1. API 申请记录 Tab（仅管理待审核的 API 申请，审核操作：通过 / 忽略） */}
+        {/* 1. API 申请记录 Tab（完整保留全部申请历史：待审核置顶 + 已通过 / 已拒绝 / 已移除留档） */}
         {activeTab === "applications" && (
           <AdminListSurface className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/60 px-4 py-2.5">
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="申请记录状态筛选">
+                {(
+                  [
+                    { key: "all", label: "全部记录", count: applicationStatusCounts.all },
+                    { key: "pending", label: "待审核", count: applicationStatusCounts.pending },
+                    { key: "approved", label: "已通过", count: applicationStatusCounts.approved },
+                    { key: "rejected", label: "已拒绝", count: applicationStatusCounts.rejected },
+                    { key: "revoked", label: "已移除", count: applicationStatusCounts.revoked },
+                  ] as const
+                ).map((item) => {
+                  const active = applicationStatusFilter === item.key;
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      data-testid={`agent-app-filter-${item.key}`}
+                      onClick={() => setApplicationStatusFilter(item.key)}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors cursor-pointer",
+                        active
+                          ? "border-slate-900 bg-slate-900 text-white shadow-2xs"
+                          : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900"
+                      )}
+                    >
+                      <span>{item.label}</span>
+                      <span
+                        className={cn(
+                          "inline-flex min-w-[18px] items-center justify-center rounded-full px-1.5 py-0.2 text-[10px] font-mono font-bold",
+                          active
+                            ? "bg-white/20 text-white"
+                            : item.key === "rejected" && item.count > 0
+                              ? "bg-rose-50 text-rose-600"
+                              : item.key === "pending" && item.count > 0
+                                ? "bg-amber-100 text-amber-700"
+                                : "bg-slate-100 text-slate-500"
+                        )}
+                      >
+                        {item.count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="text-[11px] text-slate-400">
+                已通过、已拒绝及已移除的历史申请记录均完整保存在数据库中
+              </span>
+            </div>
             <AdminTableViewport>
               <table className="w-full text-left text-xs">
                 <thead className={adminListTableHeadClass}>
@@ -709,9 +785,9 @@ export default function AdminAgentsPage() {
                     <th className="px-4 py-3 font-semibold">业务场景说明</th>
                     <th className="px-4 py-3 font-semibold">拟加白服务器 IP</th>
                     <th className="px-4 py-3 font-semibold">联系方式</th>
-                    <th className="px-4 py-3 font-semibold">申请时间</th>
+                    <th className="px-4 py-3 font-semibold">申请 / 审核时间</th>
                     <th className="px-4 py-3 font-semibold">状态</th>
-                    <th className="px-4 py-3 font-semibold text-center">审核操作</th>
+                    <th className="px-4 py-3 font-semibold text-center">操作 / 结果</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -721,6 +797,11 @@ export default function AdminAgentsPage() {
                         <td className="px-4 py-3.5">
                           <div className="font-bold text-slate-900">{app.merchantName}</div>
                           <div className="text-[11px] font-mono text-slate-500">{app.email}</div>
+                          {app.appId ? (
+                            <div className="mt-1 inline-block rounded bg-orange-50 px-1.5 py-0.5 text-[10px] font-mono font-semibold text-primary border border-orange-200/80">
+                              {app.appId}
+                            </div>
+                          ) : null}
                         </td>
                         <td
                           className="px-4 py-3.5 max-w-[220px] truncate"
@@ -746,31 +827,76 @@ export default function AdminAgentsPage() {
                         </td>
                         <td className="px-4 py-3.5 text-slate-600">{app.contact}</td>
                         <td className="px-4 py-3.5 font-mono text-slate-500 text-[11px]">
-                          {app.appliedAt}
+                          <div>{app.appliedAt}</div>
+                          {app.reviewedAt ? (
+                            <div className="mt-0.5 text-[10px] text-slate-400">
+                              审：{app.reviewedAt}
+                            </div>
+                          ) : null}
                         </td>
                         <td className="px-4 py-3.5">
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700 border border-amber-200">
-                            <Clock className="h-3 w-3 animate-pulse" /> 待管理员审核
-                          </span>
+                          {app.status === "pending" ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700 border border-amber-200">
+                              <Clock className="h-3 w-3 animate-pulse" /> 待管理员审核
+                            </span>
+                          ) : app.status === "approved" ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 border border-emerald-200">
+                              <CheckCircle2 className="h-3 w-3" /> 已通过
+                            </span>
+                          ) : app.status === "rejected" ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700 border border-rose-200">
+                              <XCircle className="h-3 w-3" /> 已拒绝
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600 border border-slate-200">
+                              <Trash2 className="h-3 w-3" /> 已移除
+                            </span>
+                          )}
                         </td>
-                        <td className="px-4 py-3.5 text-center space-x-2">
-                          <Button
-                            type="button"
-                            size="sm"
-                            onClick={() => handleApprove(app)}
-                            className="h-7 px-3 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white"
-                          >
-                            通过
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleReject(app)}
-                            className="h-7 px-3 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100"
-                          >
-                            忽略
-                          </Button>
+                        <td className="px-4 py-3.5 text-center">
+                          {app.status === "pending" ? (
+                            <div className="inline-flex items-center gap-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                onClick={() => handleApprove(app)}
+                                className="h-7 px-3 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white"
+                              >
+                                通过
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleReject(app)}
+                                className="h-7 px-3 rounded-lg text-xs font-semibold text-rose-600 border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+                              >
+                                拒绝
+                              </Button>
+                            </div>
+                          ) : app.status === "approved" ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => switchTab("management")}
+                              className="h-7 px-2.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                            >
+                              前往管理
+                            </Button>
+                          ) : app.status === "rejected" ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleApprove(app, { confirmReapprove: true })}
+                              className="h-7 px-2.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200"
+                            >
+                              重新通过
+                            </Button>
+                          ) : (
+                            <span className="text-[11px] text-slate-400">凭证已失效</span>
+                          )}
                         </td>
                       </tr>
                     ))
@@ -780,10 +906,18 @@ export default function AdminAgentsPage() {
                         <div className="flex flex-col items-center justify-center space-y-1.5">
                           <Code2 className="h-7 w-7 text-slate-300" />
                           <p className="text-sm font-semibold text-slate-700">
-                            暂无待审核的 API 接入申请记录
+                            {applicationStatusFilter === "all"
+                              ? "暂无 API 接入申请记录"
+                              : applicationStatusFilter === "pending"
+                                ? "暂无待审核的 API 接入申请"
+                                : applicationStatusFilter === "approved"
+                                  ? "暂无已通过的申请记录"
+                                  : applicationStatusFilter === "rejected"
+                                    ? "暂无已拒绝的申请记录"
+                                    : "暂无已移除的申请记录"}
                           </p>
                           <p className="text-xs text-slate-400">
-                            当用户在前台「个人中心 - API 接口」提交申请后，将实时展示在此处；审核通过的商户可在「API管理」中查看与管理。
+                            当用户在前台「个人中心 - API 接口」提交申请后，所有待审核、已通过、已拒绝和已移除的记录都将完整保留在此处。
                           </p>
                         </div>
                       </td>

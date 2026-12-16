@@ -18,6 +18,7 @@ function ApiOtpPageInner() {
   return (
     <PublicLayout
       mobileNavigationUntilLg
+      mobileFooterBottomInset
       contentClassName={cn("max-w-none px-4 py-3 md:px-6", isMobile && "!px-2")}
     >
       <div

@@ -445,6 +445,19 @@ export async function POST(request: Request) {
     if (action === "reject") {
       const id = String(body?.id ?? "").trim();
       if (!id) return NextResponse.json({ error: "缺少申请记录 ID" }, { status: 400 });
+      const { data: existing, error: readErr } = await service
+        .from("agent_applications")
+        .select("id,email,merchant_name,status")
+        .eq("id", id)
+        .maybeSingle();
+      if (readErr) {
+        if (isMissingAgentTableError(readErr)) {
+          return NextResponse.json({ error: "代理数据表尚未初始化，请先执行数据库迁移" }, { status: 503 });
+        }
+        return NextResponse.json({ error: "读取申请记录失败" }, { status: 500 });
+      }
+      if (!existing) return NextResponse.json({ error: "代理申请不存在" }, { status: 404 });
+
       const { error: updErr } = await service
         .from("agent_applications")
         .update({
@@ -463,7 +476,9 @@ export async function POST(request: Request) {
         module: "users",
         targetType: "agent_application",
         targetId: id,
+        targetLabel: String(existing.merchant_name ?? existing.email ?? id),
         result: "success",
+        beforeSummary: { status: String(existing.status ?? "") },
         afterSummary: { status: "rejected" },
       });
       return NextResponse.json({ ok: true });

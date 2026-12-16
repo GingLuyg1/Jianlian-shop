@@ -44,6 +44,8 @@ interface PublicLayoutProps {
   mobileNavigationUntilLg?: boolean;
   /** 旗舰首页自动隐藏侧边栏、顶部悬浮导航并隐藏固定底栏 */
   immersiveHome?: boolean;
+  /** 移动端存在吸底购买栏（如 /api-otp、/temp-phone）时，为页脚预留底部安全留白防遮挡 */
+  mobileFooterBottomInset?: boolean;
 }
 
 export default function PublicLayout({
@@ -53,6 +55,7 @@ export default function PublicLayout({
   mobileViewportLocked = false,
   mobileNavigationUntilLg = false,
   immersiveHome = false,
+  mobileFooterBottomInset = false,
 }: PublicLayoutProps) {
   const resolvedContentClassName = contentClassName
     ?? cn("p-4 md:p-6 max-w-7xl mx-auto", mobileNavigationUntilLg ? "lg:mt-0" : "md:mt-0");
@@ -65,6 +68,7 @@ export default function PublicLayout({
           mobileViewportLocked={mobileViewportLocked}
           mobileNavigationUntilLg={mobileNavigationUntilLg}
           immersiveHome={immersiveHome}
+          mobileFooterBottomInset={mobileFooterBottomInset}
         >
           {children}
         </PublicLayoutContent>
@@ -90,7 +94,7 @@ function resolveSupportTelegramUrl(value: string | undefined) {
   return /^https:\/\/[^\s]+$/i.test(trimmed) ? trimmed : SUPPORT_TELEGRAM_URL;
 }
 
-function PublicLayoutContent({ children, contentClassName, viewportLocked = false, mobileViewportLocked = false, mobileNavigationUntilLg = false, immersiveHome = false }: PublicLayoutProps) {
+function PublicLayoutContent({ children, contentClassName, viewportLocked = false, mobileViewportLocked = false, mobileNavigationUntilLg = false, immersiveHome = false, mobileFooterBottomInset = false }: PublicLayoutProps) {
   const [supportOpen, setSupportOpen] = useState(false);
   const [emailCopied, setEmailCopied] = useState(false);
   const [homeSidebarOpen, setHomeSidebarOpen] = useState(false);
@@ -466,6 +470,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
             "mt-auto w-full shrink-0 bg-transparent px-[var(--storefront-content-padding-x)] py-3 text-[11px] leading-none text-[#7d6c5e]/90 md:pointer-events-none md:fixed md:bottom-0 md:left-0 md:right-0 md:z-20 md:mt-0 md:flex md:h-[24px] md:w-auto md:items-center md:bg-transparent md:px-[var(--storefront-content-padding-x)] md:py-0",
             mobileNavigationUntilLg ? "lg:left-[var(--storefront-main-offset)]" : "md:left-[var(--storefront-main-offset)]",
             isMobile && "mt-4 border-t border-orange-100/80 py-4 text-[11px]",
+            isMobile && mobileFooterBottomInset && "pb-24",
             immersiveHome && "!hidden md:!hidden",
           )}
         >
