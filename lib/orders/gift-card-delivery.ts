@@ -133,7 +133,7 @@ export function resolveGiftCardBrand(productName: string): GiftCardBrandMeta {
   return {
     brandKey: "gift-card",
     brandName: "数字礼品卡",
-    iconSrc: "/assets/jianlian-logo.jpg",
+    iconSrc: "/assets/jianlian-brand-logo-v2.png",
     accentFrom: "#df7334",
     accentTo: "#ea580c",
     redeemHint: "点击卡片上的「点击查看」获取纯兑换码，前往对应官方平台兑换即可。",

@@ -10,16 +10,19 @@ import {
 } from "../../lib/admin/finance-cost.ts";
 import {
   DEFAULT_FINANCE_CHANNEL_RULES,
+  LEGACY_WECHAT_PRE_20261216_EFFECTIVE_LOSS_RATE,
+  WECHAT_RATE_45_EFFECTIVE_AT,
   buildLockedChannelFeeSnapshot,
   createDefaultFinanceChannelFeeConfig,
   extractLockedFeeSnapshot,
   lockPaymentSessionFeeSnapshot,
+  resolveUnlockedChannelEffectiveLossRate,
 } from "../../lib/finance/channel-fee-config.ts";
 
 const root = process.cwd();
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
-test("default channel fee schedule: alipay 3%+1%=4% (buyer 3%/merchant 1%), invoice 3%+5%+1%=9% (buyer 8%/merchant 1%), wechat 3%+1%=4% (buyer 4.5%/merchant -0.5% surplus), USDT 0%", () => {
+test("default channel fee schedule: alipay 3%+1%=4% (buyer 3%/merchant 1%), invoice 3%+5%+1%=9% (buyer 8%/merchant 1%), wechat 4.5%+1%=5.5% (buyer 4.5%/merchant 1%), USDT 0%", () => {
   assert.equal(DEFAULT_FIAT_EFFECTIVE_LOSS_RATE, 0.01);
 
   const alipay = DEFAULT_FINANCE_CHANNEL_RULES.alipay;
@@ -31,12 +34,12 @@ test("default channel fee schedule: alipay 3%+1%=4% (buyer 3%/merchant 1%), invo
   assert.equal(alipay.effectiveLossRate, 0.01);
 
   const wechat = DEFAULT_FINANCE_CHANNEL_RULES.wechat;
-  assert.equal(wechat.gatewayRate, 0.03);
+  assert.equal(wechat.gatewayRate, 0.045);
   assert.equal(wechat.invoiceRate, 0);
   assert.equal(wechat.withdrawalRate, 0.01);
   assert.equal(wechat.buyerRate, 0.045);
   assert.equal(wechat.merchantSubsidyRate, 0);
-  assert.equal(wechat.effectiveLossRate, -0.005);
+  assert.equal(wechat.effectiveLossRate, 0.01);
 
   const inv = DEFAULT_FINANCE_CHANNEL_RULES.alipay_invoice;
   assert.equal(inv.gatewayRate, 0.03);
@@ -55,6 +58,12 @@ test("default channel fee schedule: alipay 3%+1%=4% (buyer 3%/merchant 1%), invo
 
 test("historical orders with locked fee snapshots never change profit when current fee rates are later adjusted", () => {
   const v1Config = createDefaultFinanceChannelFeeConfig();
+  v1Config.version = 1;
+  v1Config.channels.wechat = {
+    ...v1Config.channels.wechat,
+    gatewayRate: 0.03,
+    effectiveLossRate: -0.005,
+  };
   const snapV1 = buildLockedChannelFeeSnapshot({
     channelCode: "wechat",
     feeBaseAmount: 200,
@@ -72,6 +81,20 @@ test("historical orders with locked fee snapshots never change profit when curre
   assert.equal(extractedSurplus?.effective_loss_rate, -0.005);
   assert.equal(extractedSurplus?.locked_fee_amount, -1);
   assert.equal(extractedSurplus?.net_settlement_amount, 201);
+
+  const v2Config = createDefaultFinanceChannelFeeConfig();
+  const snapWechatV2 = buildLockedChannelFeeSnapshot({
+    channelCode: "wechat",
+    feeBaseAmount: 200,
+    config: v2Config,
+    source: "payment_completed",
+    lockedAt: "2026-12-16T10:00:00.000Z",
+  });
+  assert.ok(snapWechatV2);
+  assert.equal(snapWechatV2.total_loss_rate, 0.055);
+  assert.equal(snapWechatV2.effective_loss_rate, 0.01);
+  assert.equal(snapWechatV2.locked_fee_amount, 2);
+  assert.equal(snapWechatV2.net_settlement_amount, 198);
 
   const snapInv = buildLockedChannelFeeSnapshot({
     channelCode: "alipay_invoice",
@@ -199,8 +222,8 @@ test("lockPaymentSessionFeeSnapshot is strictly write-once and preserves existin
 
   const first = await lockPaymentSessionFeeSnapshot(mockSupabase, "sess-1", "payment_completed");
   assert.ok(first);
-  assert.equal(first.effective_loss_rate, -0.005);
-  assert.equal(first.locked_fee_amount, -0.5);
+  assert.equal(first.effective_loss_rate, 0.01);
+  assert.equal(first.locked_fee_amount, 1);
   assert.equal(updateCalls, 1);
   assert.equal(storedRow.metadata.callback_trade_no, "SN123456");
 
@@ -208,7 +231,48 @@ test("lockPaymentSessionFeeSnapshot is strictly write-once and preserves existin
   const second = await lockPaymentSessionFeeSnapshot(mockSupabase, "sess-1", "historical_backfill");
   assert.equal(updateCalls, 1, "already locked session must not be updated again");
   assert.equal(second?.source, "payment_completed");
-  assert.equal(extractLockedFeeSnapshot(storedRow.metadata)?.locked_fee_amount, -0.5);
+  assert.equal(extractLockedFeeSnapshot(storedRow.metadata)?.locked_fee_amount, 1);
+});
+
+test("unlocked WeChat orders before 2026-12-16 keep legacy -0.5% rate while orders from 2026-12-16 onward use new 1% rate", () => {
+  assert.equal(
+    resolveUnlockedChannelEffectiveLossRate("wechat", 0.01, "2026-12-15T15:59:59.000Z"),
+    LEGACY_WECHAT_PRE_20261216_EFFECTIVE_LOSS_RATE
+  );
+  assert.equal(
+    resolveUnlockedChannelEffectiveLossRate("wechat", 0.01, WECHAT_RATE_45_EFFECTIVE_AT),
+    0.01
+  );
+  assert.equal(
+    resolveUnlockedChannelEffectiveLossRate("wechat_pay", 0.01, "2026-12-16T09:00:00.000Z"),
+    0.01
+  );
+
+  const summary = computeFinanceCostSummary({
+    gmv: 300,
+    recharge: 0,
+    paidOrders: [
+      { id: "ord-pre", total_amount: 200, payment_method: "wechat", created_at: "2026-12-15T10:00:00.000Z" },
+      { id: "ord-new", total_amount: 100, payment_method: "wechat", created_at: "2026-12-16T02:00:00.000Z" },
+    ],
+    paidRecharges: [],
+    orderItems: [],
+    products: [],
+    costData: {
+      fulfillmentCostByItemId: {},
+      skuCostBySkuId: {},
+      productCostByProductId: {},
+      orderPaymentMethodById: { "ord-pre": "wechat", "ord-new": "wechat" },
+      lockedFeeByOrderId: {},
+      lockedFeeByRechargeId: {},
+      defaultChannelFeeRates: { alipay: 0.01, wechat: 0.01 },
+      orderItems: [],
+    },
+    gatewayFeeRate: 0.01,
+  });
+
+  // Pre-cutoff ¥200 * (-0.5%) = -¥1.00; Post-cutoff ¥100 * 1% = +¥1.00; Total = ¥0.00
+  assert.equal(summary.gatewayFee, 0);
 });
 
 test("amended and partially/fully refunded orders scale locked gateway fee by effective net amount using locked historical rate", () => {

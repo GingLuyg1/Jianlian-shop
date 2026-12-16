@@ -164,7 +164,7 @@ function getImageUrl(product) {
   if (id.includes("gemini")) return "/assets/ai-gemini-icon.jpg";
   if (id.includes("grok")) return "/assets/ai-grok-icon.jpg";
   if (product.category === "ai-membership") return "/assets/ai-chatgpt-icon.jpg";
-  return "/assets/jianlian-brand-logo.png";
+  return "/assets/jianlian-brand-logo-v2.png";
 }
 
 function getStock(product) {

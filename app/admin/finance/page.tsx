@@ -136,7 +136,7 @@ const EMPTY_SUMMARY_METRICS: FinanceSummaryMetrics = {
   channelStats: [
     { code: "alipay", label: "支付宝", feeRate: 0.01, gatewayRate: 0.03, invoiceRate: 0, withdrawalRate: 0.01, buyerRate: 0.03, merchantSubsidyRate: 0, count: 0, lockedCount: 0, amount: 0, fee: 0, net: 0 },
     { code: "alipay_invoice", label: "支付宝开票", feeRate: 0.01, gatewayRate: 0.03, invoiceRate: 0.05, withdrawalRate: 0.01, buyerRate: 0.08, merchantSubsidyRate: 0, count: 0, lockedCount: 0, amount: 0, fee: 0, net: 0 },
-    { code: "wechat", label: "微信支付", feeRate: -0.005, gatewayRate: 0.03, invoiceRate: 0, withdrawalRate: 0.01, buyerRate: 0.045, merchantSubsidyRate: 0, count: 0, lockedCount: 0, amount: 0, fee: 0, net: 0 },
+    { code: "wechat", label: "微信支付", feeRate: 0.01, gatewayRate: 0.045, invoiceRate: 0, withdrawalRate: 0.01, buyerRate: 0.045, merchantSubsidyRate: 0, count: 0, lockedCount: 0, amount: 0, fee: 0, net: 0 },
     { code: "usdt_trc20", label: "USDT-TRC20", feeRate: 0, gatewayRate: 0, invoiceRate: 0, withdrawalRate: 0, buyerRate: 0, merchantSubsidyRate: 0, count: 0, lockedCount: 0, amount: 0, fee: 0, net: 0 },
     { code: "usdt_bep20", label: "USDT-BEP20", feeRate: 0, gatewayRate: 0, invoiceRate: 0, withdrawalRate: 0, buyerRate: 0, merchantSubsidyRate: 0, count: 0, lockedCount: 0, amount: 0, fee: 0, net: 0 },
   ],
@@ -644,7 +644,7 @@ export default function AdminFinancePage() {
               <div className="mt-0.5 text-[10px] text-amber-600/80">
                 {(() => {
                   const aliEff = feeConfig?.channels?.alipay?.effectiveLossRate ?? 0.01;
-                  const wxEff = feeConfig?.channels?.wechat?.effectiveLossRate ?? -0.005;
+                  const wxEff = feeConfig?.channels?.wechat?.effectiveLossRate ?? 0.01;
                   const aliLabel = aliEff < 0 ? `我吃${formatPct(Math.abs(aliEff))}` : `我出${formatPct(aliEff)}`;
                   const wxLabel = wxEff < 0 ? `我吃${formatPct(Math.abs(wxEff))}` : `我出${formatPct(wxEff)}`;
                   return `支付宝${formatPct(feeConfig?.channels?.alipay?.buyerRate ?? 0.03)}/开票${formatPct(feeConfig?.channels?.alipay_invoice?.buyerRate ?? 0.08)}(${aliLabel}) · 微信${formatPct(feeConfig?.channels?.wechat?.buyerRate ?? 0.045)}(${wxLabel})，余额/USDT ¥0`;

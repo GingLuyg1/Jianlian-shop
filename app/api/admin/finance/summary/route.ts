@@ -13,6 +13,7 @@ import {
   extractLockedFeeSnapshot,
   FINANCE_CHANNEL_ORDER,
   loadFinanceChannelFeeConfig,
+  resolveUnlockedChannelEffectiveLossRate,
 } from "@/lib/finance/channel-fee-config";
 import {
   EFFECTIVE_PAID_PAYMENT_STATUSES,
@@ -461,7 +462,12 @@ export async function GET(request: Request) {
           sessionFee += snap.locked_fee_amount;
         }
       } else {
-        sessionFee += effectiveAmt * ch.effectiveLossRate;
+        const fallbackRate = resolveUnlockedChannelEffectiveLossRate(
+          ch.code,
+          ch.effectiveLossRate,
+          row.created_at
+        );
+        sessionFee += effectiveAmt * fallbackRate;
       }
     }
 
@@ -469,7 +475,15 @@ export async function GET(request: Request) {
       (sum, row) => sum + safeNumber(row.credited_amount ?? row.amount),
       0
     );
-    const directRechargeFee = directRechargeAmount * ch.effectiveLossRate;
+    const directRechargeFee = matchedDirectRecharges.reduce((sum, row) => {
+      const amt = safeNumber(row.credited_amount ?? row.amount);
+      const fallbackRate = resolveUnlockedChannelEffectiveLossRate(
+        ch.code,
+        ch.effectiveLossRate,
+        row.created_at
+      );
+      return sum + amt * fallbackRate;
+    }, 0);
 
     const amount = Number((sessionAmount + directRechargeAmount).toFixed(2));
     const fee = Number((sessionFee + directRechargeFee).toFixed(2));

@@ -334,15 +334,23 @@ export async function fulfillFivesimOrderWithSupabase(
     }
 
     summary.handled += 1;
-    const requestId = `jianlian:fivesim:${orderId}:${orderItemId}`;
+    const requestId = `jianlian:${orderId}:${orderItemId}`;
+    const supplierProductId =
+      typeof binding.supplier_product_id === "string" && binding.supplier_product_id.trim()
+        ? binding.supplier_product_id.trim()
+        : `${country}:${operator}:${productCode}`;
+    const supplierSku =
+      typeof binding.supplier_sku === "string" && binding.supplier_sku.trim()
+        ? binding.supplier_sku.trim()
+        : null;
 
     const { data: claimRaw, error: claimError } = await service.rpc("claim_supplier_fulfillment", {
       p_supplier: "fivesim",
       p_order_id: orderId,
       p_order_item_id: orderItemId,
       p_request_id: requestId,
-      p_supplier_product_id: `${country}:${operator}:${productCode}`,
-      p_supplier_sku: productCode,
+      p_supplier_product_id: supplierProductId,
+      p_supplier_sku: supplierSku,
       p_trigger_source: triggerSource,
     });
 

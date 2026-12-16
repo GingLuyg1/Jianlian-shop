@@ -1,4 +1,5 @@
 import { getEffectiveOrderNetAmount } from "../reports/order-revenue-metrics.mjs";
+import { resolveUnlockedChannelEffectiveLossRate } from "../finance/wechat-fee-cutoff.mjs";
 
 export type LockedFeeRecord = {
   rate: number;
@@ -125,6 +126,7 @@ export function computeFinanceCostSummary({
     channel_code?: string | null;
     credited_amount?: number | string | null;
     amount?: number | string | null;
+    created_at?: string | null;
   }>;
   paidOrders: Array<{
     id: string;
@@ -133,6 +135,7 @@ export function computeFinanceCostSummary({
     status?: string | null;
     payment_status?: string | null;
     payment_method?: string | null;
+    created_at?: string | null;
     source?: string | null;
     channel?: string | null;
     order_source?: string | null;
@@ -291,7 +294,12 @@ export function computeFinanceCostSummary({
         }
       } else if (isFiatOnlineGatewayMethod(method)) {
         gatewayEligibleAmount += amt;
-        orderGatewayFee += amt * getFiatGatewayFeeRate(method, gatewayFeeRate, channelRates);
+        const fallbackRate = resolveUnlockedChannelEffectiveLossRate(
+          method,
+          getFiatGatewayFeeRate(method, gatewayFeeRate, channelRates),
+          ord.created_at
+        );
+        orderGatewayFee += amt * fallbackRate;
       }
     }
 
@@ -348,7 +356,11 @@ export function computeFinanceCostSummary({
         if (locked && Number.isFinite(locked.feeAmount)) {
           return sum + locked.feeAmount;
         }
-        const rate = getFiatGatewayFeeRate(row.channel_code, gatewayFeeRate, channelRates);
+        const rate = resolveUnlockedChannelEffectiveLossRate(
+          row.channel_code,
+          getFiatGatewayFeeRate(row.channel_code, gatewayFeeRate, channelRates),
+          row.created_at
+        );
         if (rate === 0) return sum;
         return sum + num(row.credited_amount ?? row.amount) * rate;
       }, 0)

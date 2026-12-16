@@ -1,4 +1,15 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  LEGACY_WECHAT_PRE_20261216_EFFECTIVE_LOSS_RATE,
+  WECHAT_RATE_45_EFFECTIVE_AT,
+  resolveUnlockedChannelEffectiveLossRate,
+} from "./wechat-fee-cutoff.mjs";
+
+export {
+  LEGACY_WECHAT_PRE_20261216_EFFECTIVE_LOSS_RATE,
+  WECHAT_RATE_45_EFFECTIVE_AT,
+  resolveUnlockedChannelEffectiveLossRate,
+};
 
 export const FINANCE_CHANNEL_FEE_SETTING_KEY = "finance_channel_fee_config_v1";
 
@@ -95,13 +106,13 @@ export const DEFAULT_FINANCE_CHANNEL_RULES: Record<FinanceChannelCode, ChannelFe
   wechat: {
     code: "wechat",
     label: "微信支付",
-    gatewayRate: 0.03,
+    gatewayRate: 0.045,
     invoiceRate: 0,
     withdrawalRate: 0.01,
     buyerRate: 0.045,
     merchantSubsidyRate: 0,
-    effectiveLossRate: -0.005,
-    note: "总损耗4%(通道3%+提现1%)，客出4.5%，我方净吃0.5%(-0.5%计入利润)",
+    effectiveLossRate: 0.01,
+    note: "总损耗5.5%(德云付通道4.5%+提现1%)，客出4.5%，商户实出1%(仅提现1%)",
   },
   usdt_trc20: {
     code: "usdt_trc20",
@@ -129,10 +140,10 @@ export const DEFAULT_FINANCE_CHANNEL_RULES: Record<FinanceChannelCode, ChannelFe
 
 export function createDefaultFinanceChannelFeeConfig(): FinanceChannelFeeConfig {
   return {
-    version: 1,
-    updatedAt: "2026-12-06T11:30:00.000Z",
+    version: 2,
+    updatedAt: WECHAT_RATE_45_EFFECTIVE_AT,
     updatedBy: null,
-    note: "默认费率：支付宝总损耗4%(客3%/我1%)，支付宝开票客8%/我1%，微信总损耗4%(客4.5%/我吃0.5%)，USDT 0%",
+    note: "默认费率：支付宝总损耗4%(客3%/我1%)，支付宝开票客8%/我1%，微信总损耗5.5%(德云付通道4.5%+提现1%，客4.5%/我1%)，USDT 0%",
     channels: structuredClone(DEFAULT_FINANCE_CHANNEL_RULES),
     history: [],
   };

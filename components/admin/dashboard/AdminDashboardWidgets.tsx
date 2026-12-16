@@ -579,7 +579,7 @@ export function FinanceOverviewCard({
                 {stats.gatewayFee < 0 ? `盈余 +${formatMoney(Math.abs(stats.gatewayFee))}` : formatMoney(stats.gatewayFee)}
               </div>
               <div className="mt-1 text-[10px] text-amber-600/80">
-                按单锁价（支付宝3%/开票8%我出1% · 微信4.5%我吃0.5%，余额/USDT ¥0）
+                按单锁价（支付宝3%/开票8%/微信4.5%我出1%，余额/USDT ¥0）
               </div>
             </div>
 

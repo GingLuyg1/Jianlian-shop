@@ -133,3 +133,15 @@ test("[5SIM-PAYMENT-GUIDE] 全球接码热门字典、支付成功直跳与专�
   assert.match(read("components/temp-phone/TempPhoneWorkspaceClient.tsx"), /global-sms-auto-import-banner/);
   assert.match(read("components/temp-phone/TempPhoneWorkspaceClient.tsx"), /global-sms-offer-skeleton/);
 });
+
+test("[5SIM-CLAIM-CONTRACT] 5SIM 领单 request_id 与 supplier_product_id / supplier_sku 严格匹配 claim_supplier_fulfillment SQL 契约", () => {
+  const fulfillmentSrc = read("lib/providers/fivesim/fulfillment.ts");
+  const sql = read("supabase/migrations/20260826190000_supplier_fulfillment_core_v1.sql");
+
+  assert.match(sql, /v_expected_request_id\s*:=\s*'jianlian:'\s*\|\|\s*p_order_id::text\s*\|\|\s*':'\s*\|\|\s*p_order_item_id::text/);
+  assert.match(fulfillmentSrc, /const requestId = `jianlian:\$\{orderId\}:\$\{orderItemId\}`;/);
+  assert.doesNotMatch(fulfillmentSrc, /jianlian:fivesim:/);
+  assert.match(fulfillmentSrc, /p_supplier_product_id:\s*supplierProductId/);
+  assert.match(fulfillmentSrc, /p_supplier_sku:\s*supplierSku/);
+  assert.doesNotMatch(fulfillmentSrc, /p_supplier_sku:\s*productCode/);
+});
