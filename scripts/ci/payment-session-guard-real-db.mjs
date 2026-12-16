@@ -95,7 +95,7 @@ try {
   data=await reset('manual','usdt_bep20');await insert('payment_sessions',failedRow(data));
   assert.equal((await reserve(args(data))).created,true,'BEP20 external gateway guard not applied');
   for(let round=0;round<10;round++) {
-    data=await reset(round%2?'liuhaoyi':'snpay');const ready=deferred(),go=deferred();
+    data=await reset('snpay',round%2?'wechat':'alipay');const ready=deferred(),go=deferred();
     const b=harness({data,backend,beforeReserve:async()=>{ready.resolve();await go.promise;}});
     const result=b.create().then(()=>{throw Error('UNEXPECTED_B_SUCCESS');},e=>e);await ready.promise;
     const a=harness({data,backend,providerCreate:async()=>{throw Error('TEST_UNCERTAIN_CREATE');}});
@@ -105,11 +105,16 @@ try {
   }
   console.log('TOCTOU_FAILED_AFTER_PRECHECK_REAL_DB_PASS=yes,rounds=10');
   for(let round=0;round<10;round++) {
-    data=await reset(round%2?'liuhaoyi':'snpay');const a=harness({data,backend}),b=harness({data,backend});
+    data=await reset('snpay',round%2?'wechat':'alipay');const a=harness({data,backend}),b=harness({data,backend});
     const [x,y]=await Promise.all([a.create(),b.create()]);assert.equal(x.sessionNo,y.sessionNo);assert.equal(a.stats.provider+b.stats.provider,1);
     assert.equal((await read('payment_sessions')).length,1);assert.equal(await funds(),before);
   }
   console.log('CONCURRENT_CREATE_SINGLE_PROVIDER_REAL_DB_PASS=yes,rounds=10');
+  data=await reset('liuhaoyi','alipay');
+  const deprecatedAttempt=harness({data,backend});
+  await assert.rejects(deprecatedAttempt.create(),e=>e.code==='PROVIDER_DEPRECATED');
+  assert.equal(deprecatedAttempt.stats.provider,0);assert.equal((await read('payment_sessions')).length,0);assert.equal(await funds(),before);
+  console.log('DEPRECATED_LIUHAOYI_NEW_CREATE_BLOCKED_REAL_DB_PASS=yes');
   console.log('REAL_DB_FAILED_GUARD_PASS=yes');
   // Use the historical real table constraint, then the exact forward migration.
   data=await reset('snpay','wechat');

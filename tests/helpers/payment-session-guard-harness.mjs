@@ -40,6 +40,13 @@ export function loadTs(file, imports, text = source(file), globals = {}) {
     if (name === "@/lib/auth/guest-user") return { isGuestAuthUser: () => false };
     if (name === "@/lib/security/guest-order-cookie") return { hasGuestOrderAccess: () => false };
     if (name === "@/lib/payments/expire-stale-records") return { expireOverduePaymentsAndRecharges: async () => {} };
+    if (name === "@/lib/notifications/telegram") return { notifyTelegramPaymentSuccessByBusiness: async () => {} };
+    if (name === "@/lib/promotion/referral-commission-service") {
+      return {
+        syncOrderReferralCommissionSafe: async () => {},
+        syncRechargeReferralCommissionSafe: async () => {},
+      };
+    }
     throw Error("UNMOCKED_IMPORT:" + name);
   }, m, m.exports, fetchImpl, ...Object.values(extra));
   return m.exports;
