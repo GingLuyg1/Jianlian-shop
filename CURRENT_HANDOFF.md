@@ -1,0 +1,57 @@
+项目执行原则：能由 Codex 自动完成的操作一律交给 Codex；仅在输入私密口令、必要授权或确实无法自动完成时要求用户操作，避免重复确认、反复测试和耗时等待。
+
+# Jianlian Shop 当前交接记录（CURRENT_HANDOFF）
+
+> **安全声明**：本文档已脱敏，不含任何 Bot Token、Ed25519 私钥、数据库密码、服务器公网 IP、完整钱包地址或用户个人隐私数据。
+
+---
+
+### [Xilu Eco Transfer] Jianlian 发卡网（GingLuyg1/Jianlian-shop）交接回报（2026-12-16）
+- **当前阶段**：`Audit-Reviewed`
+- **分支 / 提交 SHA**：`main` / 审计基线 `6fee84fe`（含 Spec v1.1 `7a8e06bb`，本审核交接记录推送后尚未创建开发分支、未动任何业务代码）
+- **协议 v1.1 核验结果**：
+  - 金额整数分 `amount_cents` 与换算公式：**PASS（附本仓落库适配要点）**
+    - 本仓 `profiles.balance` 与 `balance_transactions.(amount, balance_before, balance_after)` 均为 `numeric(18,6)`，在 PostgreSQL RPC 内严格按 `round((p_amount_cents::numeric / 100.0), 2)` 换算、限定 `p_amount_cents BETWEEN 100 AND 20000` 可完全消除 JS 浮点误差。
+    - 适配要点：`balance_transactions` 现有约束 `balance_transactions_business_type_check`（`supabase/migrations/20260623_payment_balance_transactions_compatibility.sql:23-24`）仅允许 `('account_recharge','order_payment','admin_adjustment','refund','promotion','system')`；施工时需在 forward-only Migration 中显式扩展为包含 `'eco_transfer_out'` 与 `'eco_transfer_refund'`（既可复用 `balance_transactions_business_unique` 部分唯一索引保证扣款/退回各自幂等，又满足 `lib/consistency/rules.ts` `RB-006` 流水连续性校验且不与订单退款/BEP20 结算混淆）。
+  - Ed25519 规范串与双签（或单向出站）核验：**异议说明（需总控裁决 2 项 Wire-Level 冻结细节，未私自修改第 3 节协议）**
+    1. **路径前缀冲突**：Spec 3.4 A 写 `POST /internal/eco-transfer/{finalize,refund}`，而 Spec 5.3 写 `app/api/internal/eco-transfer/{finalize,refund}/route.ts`（实际 Next.js 路由为 `/api/internal/eco-transfer/{finalize,refund}`）。实证核查本仓 `middleware.ts:33-42,130`：只有 `/api/*`（非 `/api/admin/*`）会直接短路放行且豁免维护模式；不带 `/api` 前缀的 `/internal/*` 在维护模式下会被重定向至 `/maintenance` 并触发多余的 Supabase SSR 初始化。由于 `<PATH_WITH_RAW_QUERY>` 进入 Ed25519 待签规范串，须由总控冻结 Jianlian 回调路径为 `/api/internal/eco-transfer/{finalize,refund}` 并在 Hub 侧统一对齐。
+    2. **Proof 与 JSON 时间字段格式未冻结**：Spec 3.2 明确 `X-Eco-Timestamp` 为 `<unix_seconds_utc>`，但 Spec 3.3 `source_freeze_proof`（`<frozen_at>|<expires_at>`）、`hub_approval_proof`（`<approved_at>`）及 3.4 JSON 未规定时间编码格式（`unix_seconds_utc` 整数 vs RFC3339 无毫秒 vs Node `.000Z` 毫秒）。若三站与 Hub 序列化格式不一致，目标站验签必然触发 `DUAL_SIGNATURE_INVALID`。建议总控统一冻结为 **`unix_seconds_utc` 纯十进制整数字符串**（与 3.2 一致）。
+    3. 本仓防重放 `X-Eco-Nonce` 建议落库至独立表 `public.eco_internal_nonces(caller, nonce, expires_at)`（TTL ≥ 120s），避免 PM2 重启丢失防重放窗口。
+  - 72h 返佣冻结 + 改邮箱 72h 冷却 + 上下文绑定 6 位 OTP：**PASS（识别 3 项本仓缺口，施工阶段按 Spec 补齐）**
+    1. **72h 返佣冻结已在本仓实现**：`supabase/migrations/20261201150000_referral_commission_freeze_period.sql` 与 `lib/promotion.ts:3` 已落地 `available_at = paid_at + interval '72 hours'`、订单退款自动撤销 `pending/available` 返佣、以及 `mature_my_referral_commissions()` / `transfer_promotion_commission_to_balance()`。但需注意：`profiles.promotion_balance`（独立成熟返佣池）与 `profiles.balance`（主余额池）目前分字段存放，施工需明确 `fund_source`（`paid_balance` vs `matured_commission`）的扣减与洁净池口径（见下方阻塞/裁决项 #3）。
+    2. **改绑邮箱 72h 冷静期本仓尚未落库**：`app/api/account/security/change-email/route.ts:98-102` 目前仅更新 `profiles.email` 与 `updated_at`，`profiles` 表缺少 `email_changed_at` 列。施工需新增 `profiles.email_changed_at timestamptz`（默认 `NULL`，不回填旧数据防误伤老用户），在 `change-email` 成功时写入 `now()`，转出前严格拦截 72h 内改绑账号返回 `EMAIL_CHANGE_COOLDOWN`。
+    3. **上下文绑定 6 位 OTP 必须独立持久化建表**：本仓现有 `lib/security/email-code-service.ts:18` 为进程内存 `Map`（重启丢失、TTL 固定 10 分钟、未绑定 `target_site` 与 `amount_cents`、无每小时 5 封持久化限流）。施工禁止复用该内存 `Map`，须新建 `public.eco_transfer_otps`（仅 `service_role` 可操作）严格落实 Spec 3.5（TTL 300s、最多错 5 次作废、60s 冷却、每小时 ≤ 5 封、含金额/源站/目标站防钓鱼正文、由 `lib/email/provider.ts` 通过已验证 `Xilu@jianlian.shop` 发信），并在用户路由强制校验正式账号（拒绝 `isGuestAuthUser(user)` 与 `email_confirmed_at IS NULL`）。
+  - 入账隔离（不可开票 / 无二次返佣 / 不可提现 / 不可再转出）：**N/A(Jianlian)** — Jianlian 严格物理「只出不进」，代码库与 Supabase Migration 禁止创建任何跨站入账表、入账 RPC、入账 API（`/credit`、`/lookup-email`）或入账 UI，并以自动化 source-contract 守护测试锁死。
+  - 单向阀门（禁入 Jianlian）与目标站独立熔断（¥200/h, ¥500/d）：**PASS**
+    - Jianlian 侧在 `public.eco_transfer_out` 表级设置 `CHECK (target_site IN ('weavetok', 'naifuair'))` 与 `CHECK (transfer_id ~ '^eco_jl_(nf|wt)_[a-z0-9]{20}$')`，且服务层与 RPC 层双重拒绝对 `jianlian` 入站/自转；目标站独立熔断器（¥200/h、¥500/d）由 `weavetok` 与 `naifuair` 各自实现。
+  - Docker/Nginx 内网边界（`/internal/*` 禁公网访问）：**异议说明（生产机上线前置项）**
+    - 经对生产机 `nginx -T` 只读审计确认：`www.jianlian.shop` 当前仅配置了一条全量反代 `location / { proxy_pass http://127.0.0.1:3001; }`，**尚未配置**对 `/api/internal/eco-transfer/` 或 `/internal/eco-transfer/` 的公网拒绝规则。
+    - 施工与部署前置要求：上线前须经老板授权，在生产机 Nginx `www.jianlian.shop` server 块新增精确封堵规则（`location ^~ /api/internal/eco-transfer/ { return 404; }` 及 `location ^~ /internal/eco-transfer/ { return 404; }`），确保仅本机回环 `127.0.0.1:3001` 供 `xilu-eco-hub` 直连，同时不影响现有受控内部 Cron 路由。
+- **测试与验证证据**：
+  - 本阶段为严格只读审核（未改动业务代码、未执行 SQL、未发版），完成以下源码与环境核实：
+    - 核读 `docs/payments/XILU-ECO-BALANCE-TRANSFER-SPEC.md`（Spec v1.1 全文 263 行）；
+    - 核读 `supabase/migrations/20260623_payment_balance_transactions_compatibility.sql`、`20261201150000_referral_commission_freeze_period.sql`、`20261202190500_promotion_rpc_service_role_compat.sql`、`20261208150000_system_auto_refund_order_to_balance.sql`；
+    - 核读 `middleware.ts`、`app/api/account/security/change-email/route.ts`、`app/api/account/security/send-code/route.ts`、`lib/security/email-code-service.ts`、`app/api/referrals/route.ts`、`app/api/account/balance-transactions/route.ts`、`lib/consistency/rules.ts`、`lib/promotion.ts`、`app/promotion/page.tsx`、`app/account/page.tsx`；
+    - 生产机只读审计 `nginx -T`（确认 `www.jianlian.shop` 缺 `/api/internal/eco-transfer/` 封堵规则）；
+    - 正式库（`qvbovrvybirscaurwuov`）只读无 PII 聚合统计确认：
+      - `balance_transactions` 现有分布：`account_recharge/credit=26`、`order_payment/debit=28`、`refund/credit=10`、`system/credit=3`（BEP20 结算）、`admin_adjustment/credit=3`、`admin_adjustment/debit=3`；
+      - `referral_commissions` 现有分布：0 条；
+      - `auth.users` 现有聚合：`total=83`（`guest=26`、`confirmedReal=49`、`unconfirmedReal=8`）——验证强拦截 `isGuestAuthUser` 与 `email_confirmed_at IS NOT NULL` 必要且可行。
+- **登录收口与测试清库状态**：`N/A（Jianlian 严禁清库）`
+- **阻塞项 / 需总控裁决的协议变更建议**：
+  1. **【P0 · 阻塞双签联调】冻结时间戳编码格式（Spec 3.3 & 3.4）**：请总控明确 `frozen_at`、`expires_at`、`approved_at`、`completed_at`、`refunded_at` 在 JSON 与 `source_freeze_proof` / `hub_approval_proof` 明文中的精确编码格式。建议统一冻结为 **`unix_seconds_utc` 纯十进制整数字符串**（与 Spec 3.2 `X-Eco-Timestamp` 保持一致），消除跨语言毫秒/时区格式差异导致的 `DUAL_SIGNATURE_INVALID`。
+  2. **【P0 · 阻塞联调与验签】统一 Jianlian 内部回调路径前缀（Spec 3.4 A vs Spec 5.3）**：Spec 3.4 A 为 `/internal/eco-transfer/{finalize,refund}`，Spec 5.3 为 `app/api/internal/eco-transfer/{finalize,refund}/route.ts`（`/api/internal/eco-transfer/*`）。鉴于本仓 `middleware.ts` 仅对 `/api/*` 豁免维护模式与 SSR cookie 初始化，建议总控裁决 **Jianlian 固定采用 `/api/internal/eco-transfer/{finalize,refund}`**，并明确 Hub 侧配置与 Ed25519 `<PATH_WITH_RAW_QUERY>` 均使用该完整路径。
+  3. **【P1 · 需确认资金口径】Jianlian 可转出洁净资金计算口径与 `fund_source` 行为**：
+     - 现有余额 `profiles.balance` 为单一汇总池，历史含 `account_recharge`、`refund`、`system`（BEP20 实付结算）、`promotion` 及少量 `admin_adjustment`（人工调账）。建议 `paid_balance` 可转出上限取 `LEAST(profiles.balance, GREATEST(0, paid_credits - non_admin_debits))`（严格排除 `admin_adjustment` 人工赠送/补偿 credit，防止免费补偿套现）；
+     - 推广返佣 `referral_commissions`（已带 72h 冻结）独立存放在 `profiles.promotion_balance`。当用户从 `/promotion` 发起 `fund_source = "matured_commission"` 转出时，请总控确认方案：**(A 推荐)** 在 `create_eco_transfer_out_atomic` 事务内自动先将到期 `pending` 返佣成熟为 `available`，若用户从 `/promotion` 转出则需全额或按规则先将成熟返佣结算至主余额后再原子冻结扣款（避免拆分单笔 `referral_commissions` 明细行），还是 **(B)** 要求前端引导先点「转入本站余额」再从实充/已转余额池转出？
+  4. **【P1 · 容错与安全】`submit-audit` 网络超时半成功孤儿单处置 & 生产 Nginx 封堵前置**：
+     - 若源站 `create_eco_transfer_out_atomic` 已扣款冻结，但推 Hub `/internal/v1/submit-audit` 遇到网络超时/5xx，源站**严禁自行退款**（防 Hub 实际已落库审批导致双花），建议源站落 `hub_submitted_at` 并以相同 `transfer_id` 幂等重试推送（配合 Hub `UNIQUE(transfer_id)`），仅当 Hub 返回确定性 4xx 拒绝或经 Hub 发起 `/refund` 才退回；
+     - 生产机上线前需获得老板单独授权，在 Nginx `www.jianlian.shop` server 块新增精确封堵 `/api/internal/eco-transfer/`（及 `/internal/eco-transfer/`）公网访问规则。
+
+---
+
+### 附：Jianlian 阶段 B 施工技术核查备忘（待上述 P0/P1 裁决确认后，基于 `origin/main` 独立新分支施工）
+1. **Supabase `sb_secret_` 密钥下的 `SECURITY DEFINER` 鉴权规范**：参考 `supabase/migrations/20261202190500_promotion_rpc_service_role_compat.sql:1-8`，本仓生产使用 `sb_secret_` 密钥，所有新建 RPC（`create_eco_transfer_out_atomic`、`finalize_eco_transfer_out_atomic`、`refund_eco_transfer_out_atomic`）必须：`SECURITY DEFINER SET search_path = pg_catalog, public`、`REVOKE ALL FROM PUBLIC, anon, authenticated; GRANT EXECUTE TO service_role;`、并在函数体内用 `(current_setting('role', true) = 'service_role' OR coalesce(auth.role(), '') = 'service_role' OR coalesce(current_setting('request.jwt.claim.role', true), '') = 'service_role')` 鉴权，严禁仅判断 `current_user = 'service_role'`。
+2. **Migration 事务与锁保护**：全量 forward-only，`set local lock_timeout = '5s'; set local statement_timeout = '30s';`，新增表 `eco_transfer_out`、`eco_transfer_otps`、`eco_internal_nonces` 均默认开启 RLS、拒绝 `anon/authenticated` 写权限（`eco_transfer_out` 仅允许 `authenticated` `SELECT` 本人记录，`otps/nonces` 全拒客户端访问）；严禁执行任何生产库 SQL 或修改任何既有用户/业务数据。
+3. **前端改造范围**：仅在 `app/promotion/page.tsx` 与 `app/account/page.tsx` 挂载「单向转出至同邮箱 Weave Tok / 奶芙云」弹窗与转出记录展示（含目标账号预检、6 位邮箱确认码倒计时/防钓鱼提示、审核状态展示），并补全 `lib/i18n/dictionaries/account-promo.ts` 英文文案；绝不添加任何跨站入账 UI。
+4. **验收测试清单**：单向阀 source-contract 守护测试（物理验证无任何入账表/RPC/路由/UI）、Ed25519 验签/时间窗/防重放单测、OTP 错 5 次/过期/冷却/每小时 5 封单测、并发扣款/幂等 `finalize` / `refund` 真实 PG 测试、`npm run typecheck` 与 `npm run build`。
