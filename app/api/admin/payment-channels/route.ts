@@ -4,7 +4,7 @@ import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { getServerAdminContext, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { checkRateLimit, getAdminRateLimitKey } from "@/lib/security/rate-limit";
 import { isPaymentSchemaMissing } from "@/lib/payments/admin-payment-queries";
-import { filterActivePaymentChannels } from "@/lib/payments/payment-methods";
+import { filterActivePaymentChannels, isDeprecatedPaymentMethod, isDeprecatedPaymentProvider } from "@/lib/payments/payment-methods";
 import {
   PAYMENT_CHANNELS,
   maskSensitiveValue,
@@ -98,7 +98,7 @@ function publicConfigOf(value: unknown): Record<string, unknown> {
 }
 
 function defaultProvider(channel: PaymentChannelCode): PaymentProviderCode {
-  if (channel === "alipay" || channel === "wechat") return "liuhaoyi";
+  if (channel === "alipay" || channel === "alipay_invoice" || channel === "wechat") return "snpay";
   if (channel === "binance_pay") return "binance";
   return "crypto_address";
 }
@@ -376,6 +376,14 @@ function buildChannelRow(
     );
   }
   const provider = rawProvider as PaymentProviderCode;
+  if (isDeprecatedPaymentMethod(channel)) {
+    throw new ChannelValidationError("该支付渠道已停用，不支持修改或启用");
+  }
+  const requestedEnabledForCheck =
+    patch.enabled === undefined ? current.enabled === true : patch.enabled === true;
+  if (isDeprecatedPaymentProvider(provider) && (requestedEnabledForCheck || provider !== current.provider)) {
+    throw new ChannelValidationError("六号易（liuhaoyi）等已停用支付平台不允许启用或切换，请统一使用德云付（snpay）");
+  }
 
   const currentReviewMode = paymentReviewMode(
     currentPublicConfig,

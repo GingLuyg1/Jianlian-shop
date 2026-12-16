@@ -8,8 +8,9 @@ import {
   buildRechargeSafeLogFields,
 } from "@/lib/payments/recharge-api-failure.mjs";
 import type { PaymentChannel, RechargeStatus } from "@/lib/payments/channel-types";
-import { assertLiuhaoyiPaymentAmount, isLiuhaoyiPaymentMethod } from "@/lib/payments/liuhaoyi-limits.mjs";
+import { isLiuhaoyiPaymentMethod } from "@/lib/payments/liuhaoyi-limits.mjs";
 import { createPaymentSession } from "@/lib/payments/payment-session-service";
+import { isDeprecatedPaymentMethod, isDeprecatedPaymentProvider } from "@/lib/payments/payment-methods";
 import { getPaymentProviderCapabilities } from "@/lib/payments/providers";
 import { providerAmountWithinLimits, providerSupportsChannel } from "@/lib/payments/provider-contracts.mjs";
 import {
@@ -161,6 +162,15 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
+  if (isDeprecatedPaymentMethod(channelCode)) {
+    return NextResponse.json(
+      {
+        error: "该支付渠道已停用，不再支持发起新充值，请选择其他支付方式。",
+        code: "RECHARGE_CHANNEL_DEPRECATED",
+      },
+      { status: 400 }
+    );
+  }
   if (!isKnownPaymentChannelCode(channelCode)) {
     return NextResponse.json(
       {
@@ -210,6 +220,15 @@ export async function POST(request: Request) {
     ) {
       return NextResponse.json(
         { error: "Payment channel is not available." },
+        { status: 400 },
+      );
+    }
+    if (channel.provider === "liuhaoyi" || isDeprecatedPaymentProvider(channel.provider)) {
+      return NextResponse.json(
+        {
+          error: "该支付通道（含六号易/币安占位）已停用新充值，请切换德云付（支付宝/微信）或 USDT 渠道。",
+          code: "PAYMENT_PROVIDER_DEPRECATED",
+        },
         { status: 400 },
       );
     }
@@ -311,32 +330,6 @@ export async function POST(request: Request) {
         return NextResponse.json(
           { error: expectedFeeRate > 0 ? "支付渠道手续费配置异常" : "支付平台手续费由收银台收取，本站不得重复加费", code: "SNPAY_FEE_CONFIGURATION_INVALID" },
           { status: 503 }
-        );
-      }
-    }
-    if (channel.provider === "liuhaoyi" && summary) {
-      if (summary.fee !== 0 || summary.payableAmount !== summary.amount) {
-        return NextResponse.json(
-          { error: "支付宝/微信渠道不得由本站附加买家手续费", code: "LIUHAOYI_FEE_CONFIGURATION_INVALID" },
-          { status: 503 }
-        );
-      }
-      try {
-        assertLiuhaoyiPaymentAmount(summary.payableAmount, effectiveSingleLimitCny);
-      } catch (amountError) {
-        return NextResponse.json(
-          {
-            error: getPaymentErrorMessage(amountError, limitMessage),
-            code: "LIUHAOYI_AMOUNT_LIMIT_EXCEEDED",
-            riskBlocked: true,
-            contactSupport: true,
-            isNewAccountRisk: trustProfile.newAccountRestricted,
-            limitCny: effectiveSingleLimitCny,
-            tierCode: trustProfile.tierCode,
-            tierLabel: trustProfile.tierLabel,
-            nextTierHint: trustProfile.nextTierHint,
-          },
-          { status: 400 }
         );
       }
     }

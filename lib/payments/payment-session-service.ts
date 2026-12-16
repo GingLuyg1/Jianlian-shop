@@ -14,6 +14,7 @@ import type {
 import { getSafeErrorMessage } from "@/lib/payments/payment-errors";
 import { createPaymentExpiryWindow } from "@/lib/payments/payment-expiry.mjs";
 import { isKnownPaymentChannelCode } from "@/lib/payments/manual-channel-readiness.mjs";
+import { isDeprecatedPaymentMethod, isDeprecatedPaymentProvider } from "@/lib/payments/payment-methods";
 import { providerAmountWithinLimits, providerSupportsChannel } from "@/lib/payments/provider-contracts.mjs";
 import {
   calculateSiteFeeBreakdown,
@@ -134,6 +135,9 @@ export async function createPaymentSession(input: CreatePaymentSessionInput): Pr
   }
 
   const channelCode = normalizeChannelCode(input.channelCode || business.channelCode);
+  if (isDeprecatedPaymentMethod(channelCode)) {
+    throw new PaymentSessionError("CHANNEL_DEPRECATED", "该支付渠道已停用，不再支持发起新支付，请选择其他支付方式");
+  }
   if (businessType === "order") {
     if (business.expiresAt && isExpiredAt(business.expiresAt)) {
       throw new PaymentSessionError("BUSINESS_STATUS_INVALID", "订单支付已超时，请返回重新下单");
@@ -217,6 +221,15 @@ export async function createPaymentSession(input: CreatePaymentSessionInput): Pr
   }
 
   const channel = await loadEnabledChannel(service, channelCode, mode === "internal_canary");
+  if (
+    isDeprecatedPaymentProvider(channel.provider)
+    || (businessType === "recharge" && isDeprecatedPaymentProvider(business.provider))
+  ) {
+    throw new PaymentSessionError(
+      "PROVIDER_DEPRECATED",
+      "该支付通道（含六号易/币安占位）已停用新下单，请切换德云付（支付宝/微信）或其他可用渠道"
+    );
+  }
   if (mode === "internal_canary" && (channel.provider !== "snpay" || !["alipay", "wechat"].includes(channel.code))) {
     throw new PaymentSessionError("CANARY_CHANNEL_INVALID", "内部 canary 仅允许 SNPAY 支付宝或微信");
   }

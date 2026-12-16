@@ -282,4 +282,92 @@ test("UI demands reason+confirmation; normal expiry gates and ordinary approve r
   assert.match(migration, /auth\.role\(\) is distinct from 'service_role'/);
   assert.match(migration, /insert into public.recharge_review_events/);
   assert.doesNotMatch(migration, /set expires_at|set created_at|status\s*=\s*'pending'/);
+
+  const siteFeeMigration = readFileSync(new URL("supabase/migrations/20261216120500_snpay_late_payment_site_fee_compat.sql", ROOT), "utf8");
+  assert.match(siteFeeMigration, /LATE_PAYMENT_SITE_FEE_COMPAT_V1/);
+  assert.match(siteFeeMigration, /r\.channel_code not in \('alipay', 'alipay_invoice', 'wechat'\)/);
+  assert.match(siteFeeMigration, /credited_amount = p_amount/);
+  assert.match(siteFeeMigration, /received_amount = r\.payable_amount/);
+  assert.match(siteFeeMigration, /from public, anon, authenticated/);
+});
+
+test("wechat 1.5% site fee late payment verifies payable_amount (101.50) and credits ONLY principal (100.00)", async () => {
+  await harness({
+    mutate: d => {
+      Object.assign(d.recharge, {
+        channel_code: "wechat",
+        amount: "100.00",
+        requested_amount: "100.00",
+        fee_amount: "1.50",
+        payable_amount: "101.50",
+      });
+      Object.assign(d.sessions[0], {
+        channel_code: "wechat",
+        fee_amount: "1.50",
+        payable_amount: "101.50",
+      });
+    },
+    payload: { type: "wxpay", money: "101.50" },
+  }, async h => {
+    const response = await h.call();
+    assert.equal(response.status, 200);
+    assert.equal(h.rpcCalls.length, 1);
+    assert.equal(h.rpcCalls[0].args.p_amount, 100);
+    assert.equal(h.data.balance, 128);
+    assert.equal(h.data.ledger.length, 1);
+    assert.equal(h.data.ledger[0].amount, 100);
+  });
+});
+
+test("alipay_invoice 5% site fee late payment verifies payable_amount (105.00) and credits ONLY principal (100.00)", async () => {
+  await harness({
+    mutate: d => {
+      Object.assign(d.recharge, {
+        channel_code: "alipay_invoice",
+        amount: "100.00",
+        requested_amount: "100.00",
+        fee_amount: "5.00",
+        payable_amount: "105.00",
+      });
+      Object.assign(d.sessions[0], {
+        channel_code: "alipay_invoice",
+        fee_amount: "5.00",
+        payable_amount: "105.00",
+      });
+    },
+    payload: { type: "alipay", money: "105.00" },
+  }, async h => {
+    const response = await h.call();
+    assert.equal(response.status, 200);
+    assert.equal(h.rpcCalls.length, 1);
+    assert.equal(h.rpcCalls[0].args.p_amount, 100);
+    assert.equal(h.data.balance, 128);
+    assert.equal(h.data.ledger[0].amount, 100);
+  });
+});
+
+test("tampered non-zero site fee on wechat fails closed before provider query", async () => {
+  await harness({
+    mutate: d => {
+      Object.assign(d.recharge, {
+        channel_code: "wechat",
+        amount: "100.00",
+        requested_amount: "100.00",
+        fee_amount: "2.00",
+        payable_amount: "102.00",
+      });
+      Object.assign(d.sessions[0], {
+        channel_code: "wechat",
+        fee_amount: "2.00",
+        payable_amount: "102.00",
+      });
+    },
+    payload: { type: "wxpay", money: "102.00" },
+  }, async h => {
+    const response = await h.call();
+    assert.ok(response.status >= 400);
+    assert.equal(h.rpcCalls.length, 0);
+    assert.equal(h.counts().queryCalls, 0);
+    assert.deepEqual(h.data, h.before);
+  });
 });

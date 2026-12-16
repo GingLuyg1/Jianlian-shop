@@ -177,7 +177,7 @@ async function probeChannels(client: any) {
   const { data, error } = await client
     .from("payment_channels")
     .select("code,channel,enabled,configured,provider,currency,network")
-    .in("code", ["alipay", "wechat", "binance_pay", "usdt_trc20", "usdt_bep20"]);
+    .in("code", ["alipay", "alipay_invoice", "wechat", "usdt_trc20", "usdt_bep20"]);
   if (error) {
     return {
       ok: false,

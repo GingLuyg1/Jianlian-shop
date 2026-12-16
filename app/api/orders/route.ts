@@ -13,7 +13,7 @@ import { getOrderErrorMessage, listUserOrders } from "@/lib/orders/order-queries
 import { classifyBalancePaymentFailure } from "@/lib/orders/balance-payment-failure.mjs";
 import { payOrderWithBalance } from "@/lib/orders/balance-payment-service";
 import { recordOrderAgreementAcceptances, verifyCheckoutAgreements, type AgreementInput } from "@/lib/legal/legal-service";
-import { normalizePaymentMethod } from "@/lib/payments/payment-methods";
+import { isDeprecatedPaymentMethod, isDeprecatedPaymentProvider, normalizePaymentMethod } from "@/lib/payments/payment-methods";
 import { assertLiuhaoyiPaymentAmount, isLiuhaoyiPaymentMethod } from "@/lib/payments/liuhaoyi-limits.mjs";
 import { createPaymentSession, PaymentSessionError } from "@/lib/payments/payment-session-service";
 import { getPaymentProviderCapabilities } from "@/lib/payments/providers";
@@ -429,6 +429,13 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unsupported payment method." }, { status: 400 });
     }
 
+    if (isDeprecatedPaymentMethod(paymentMethod)) {
+      return NextResponse.json(
+        { error: "该支付渠道已停用，不再支持新下单，请选择其他支付方式。", code: "CHANNEL_DEPRECATED" },
+        { status: 400 }
+      );
+    }
+
     if (!["balance", "usdt_bep20", "usdt_trc20", "alipay", "alipay_invoice", "wechat_pay"].includes(paymentMethod)) {
       return NextResponse.json({ error: "This payment method is not available yet." }, { status: 400 });
     }
@@ -796,6 +803,12 @@ export async function POST(request: Request) {
       const channel = channelData ? normalizeChannelRow(channelData as Record<string, unknown>) : null;
       if (channelError || !channel?.enabled) {
         return NextResponse.json({ error: "支付渠道当前不可用", code: "CHANNEL_UNAVAILABLE" }, { status: 503 });
+      }
+      if (!isUsdtChainOrder && (channel.provider === "liuhaoyi" || isDeprecatedPaymentProvider(channel.provider))) {
+        return NextResponse.json(
+          { error: "该支付通道（含六号易/币安占位）已停用新下单，请切换德云付（支付宝/微信）或其他可用渠道。", code: "PAYMENT_PROVIDER_DEPRECATED" },
+          { status: 400 }
+        );
       }
       if (priceResultForPreflight.error || !priceResultForPreflight.data) {
         return NextResponse.json({ error: "无法确认商品支付金额，请刷新页面后重试", code: "LIUHAOYI_AMOUNT_UNAVAILABLE" }, { status: 503 });

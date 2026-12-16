@@ -17,12 +17,12 @@ export async function approveSnpayLatePayment(input: Input) {
   const service = getSupabaseServiceRoleClient();
   if (!service) throw latePaymentFailure("LATE_PAYMENT_SERVICE_UNAVAILABLE");
   const { data: recharge, error } = await service.from("account_recharges")
-    .select("id,recharge_no,user_id,provider,channel_code,currency,status,amount,requested_amount,payable_amount,credited_amount,paid_at,completed_at,exception_type,created_at,expires_at")
+    .select("id,recharge_no,user_id,provider,channel_code,currency,status,amount,requested_amount,fee_amount,payable_amount,credited_amount,paid_at,completed_at,exception_type,created_at,expires_at")
     .eq("id", input.rechargeId).maybeSingle();
   if (error || !recharge) throw latePaymentFailure("LATE_PAYMENT_RECHARGE_UNAVAILABLE");
   const [sessions, ledger] = await Promise.all([
     service.from("payment_sessions")
-      .select("id,session_no,business_type,business_id,business_no,user_id,provider,channel_code,currency,status,payable_amount,provider_order_no,created_at,expires_at")
+      .select("id,session_no,business_type,business_id,business_no,user_id,provider,channel_code,currency,status,fee_amount,payable_amount,provider_order_no,created_at,expires_at")
       .eq("business_id", recharge.id).eq("business_type", "recharge"),
     service.from("balance_transactions").select("user_id,business_type,business_id,status,direction,amount")
       .eq("business_id", recharge.recharge_no),
@@ -36,7 +36,7 @@ export async function approveSnpayLatePayment(input: Input) {
       expectedProviderOrderNo: context.session.provider_order_no,
       expectedSessionNo: context.session.session_no,
       expectedChannel: context.session.channel_code,
-      expectedCurrency: "CNY", expectedAmount: context.principal,
+      expectedCurrency: "CNY", expectedAmount: context.payableAmount,
     });
   } catch {
     throw latePaymentFailure("LATE_PAYMENT_PROVIDER_VERIFICATION_FAILED");

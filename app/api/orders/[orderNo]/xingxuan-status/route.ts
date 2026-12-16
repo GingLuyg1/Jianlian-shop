@@ -147,7 +147,7 @@ export async function GET(request: Request, context: RouteContext) {
     const tokenAmountLabel = `${quantity * 10} 亿 Token`;
 
     const { data: job } = await service
-      .from("supplier_fulfillment_jobs")
+      .from("supplier_fulfillment_requests")
       .select("status,provider_order_code,updated_at,completed_at")
       .eq("order_id", order.id)
       .eq("order_item_id", museItem.id)

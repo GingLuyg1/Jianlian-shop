@@ -30,9 +30,22 @@ export const DEFAULT_PAYMENT_METHOD: PaymentMethodCode = "balance";
 export const DEPRECATED_PAYMENT_METHOD_CODES = ["binance_pay"] as const;
 const DEPRECATED_PAYMENT_METHOD_SET: ReadonlySet<string> = new Set(DEPRECATED_PAYMENT_METHOD_CODES);
 
+/**
+ * 已停用新下单的支付 Provider 清单：
+ * - 禁止为订单支付与余额充值创建任何新的 payment_sessions；
+ * - 历史 provider='liuhaoyi' / 'binance' 会话、订单详情、回调查证与后台财务只读展示继续保留。
+ */
+export const DEPRECATED_PAYMENT_PROVIDERS = ["liuhaoyi", "binance"] as const;
+const DEPRECATED_PAYMENT_PROVIDER_SET: ReadonlySet<string> = new Set(DEPRECATED_PAYMENT_PROVIDERS);
+
 export function isDeprecatedPaymentMethod(value: unknown): boolean {
   const raw = String(value ?? "").trim().toLowerCase();
   return raw.length > 0 && DEPRECATED_PAYMENT_METHOD_SET.has(raw);
+}
+
+export function isDeprecatedPaymentProvider(value: unknown): boolean {
+  const raw = String(value ?? "").trim().toLowerCase();
+  return raw.length > 0 && DEPRECATED_PAYMENT_PROVIDER_SET.has(raw);
 }
 
 export function filterActivePaymentChannels<

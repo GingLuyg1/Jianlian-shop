@@ -188,6 +188,9 @@ export async function POST(request: Request) {
         if (rpcError.code === "PGRST202" || /publish_legal_document_atomic/i.test(msg)) {
           return json({ error: "原子发布协议函数尚未落库，请先执行对应数据库迁移" }, 503);
         }
+        if (/LEGAL_PUBLISH_SUPER_ADMIN_REQUIRED/i.test(msg)) {
+          return json({ error: "超级管理员权限已失效，请重新登录后重试" }, 403);
+        }
         if (/LEGAL_DOCUMENT_NOT_DRAFT|LEGAL_PUBLISH_CONFLICT/i.test(msg)) {
           return json({ error: "只有草稿可以发布为新版本，请刷新后重试" }, 409);
         }

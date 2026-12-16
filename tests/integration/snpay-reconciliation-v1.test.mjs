@@ -43,7 +43,7 @@ test('watcher at most 4 sequential candidates; output/heartbeat contain no ident
  let active=0,max=0,calls=0;const logs=[],heartbeats=[];const rows=Array.from({length:8},(_,i)=>({...s,id:'10000000-0000-4000-8000-00000000000'+i}));
  const result=await runSnpayReconciliationWatcher({env,args:['--execute'],nowMs:now,write:x=>logs.push(x),heartbeat:async x=>heartbeats.push(x),fetchImpl:async(u,i)=>{
    if(i?.method==='GET')return Response.json({executeEnabled:true});
-   if(new URL(u).hostname==='db.test'){assert.equal(i.headers.Authorization,undefined);assert.equal(new URL(u).searchParams.get('provider'),'eq.snpay');return Response.json(rows);}
+   if(new URL(u).hostname==='db.test'){assert.equal(i.headers.Authorization,undefined);assert.equal(new URL(u).searchParams.get('provider'),'eq.snpay');assert.equal(new URL(u).searchParams.get('channel_code'),'in.(alipay,alipay_invoice,wechat)');return Response.json(rows);}
    active++;max=Math.max(max,active);calls++;await new Promise(r=>setTimeout(r,2));active--;return Response.json({kind:'unpaid',queried:true,paid:false});
  }});assert.equal(calls,4);assert.equal(max,1);assert.equal(result.unpaid,4);assert.equal(heartbeats.length,1);assert.ok(heartbeats[0].last_successful_run);
  for(const v of [env.SUPABASE_SECRET_KEY,env.PAYMENT_RECONCILIATION_SECRET,s.id,s.session_no,s.provider_order_no])assert.ok(!logs.join('').includes(v));

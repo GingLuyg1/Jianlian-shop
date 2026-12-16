@@ -11,6 +11,7 @@ import {
   normalizeChannelRow,
 } from "@/lib/payments/recharge-utils";
 import { getPaymentProviderCapabilities } from "@/lib/payments/providers";
+import { filterActivePaymentChannels, isDeprecatedPaymentProvider } from "@/lib/payments/payment-methods";
 import { providerSupportsChannel } from "@/lib/payments/provider-contracts.mjs";
 import { isDevPublicMirrorEnabled, proxyDevPublicMirrorJson } from "@/lib/dev/public-storefront-mirror";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
@@ -53,19 +54,22 @@ export async function GET() {
       .eq("configured", true)
       .order("sort_order", { ascending: true });
     if (error) throw error;
-    const channels = ((data ?? []) as Record<string, unknown>[])
-      .map(normalizeChannelRow)
-      .filter(
-        (
-          channel,
-        ): channel is NonNullable<typeof channel> =>
-          Boolean(
-            channel
-            && channel.enabled
-            && channel.status === "active",
-          ),
-      );
+    const channels = filterActivePaymentChannels(
+      ((data ?? []) as Record<string, unknown>[])
+        .map(normalizeChannelRow)
+        .filter(
+          (
+            channel,
+          ): channel is NonNullable<typeof channel> =>
+            Boolean(
+              channel
+              && channel.enabled
+              && channel.status === "active",
+            ),
+        ),
+    );
     const effectiveChannels = channels.filter((channel) => {
+      if (isDeprecatedPaymentProvider(channel.provider)) return false;
       // The BEP20 session service cannot quote provider_rate yet.
       if (channel.code === "usdt_bep20" && process.env.USDT_PRICING_MODE?.trim() === "provider_rate") return false;
       if (channel.code === "usdt_bep20" || channel.code === "usdt_trc20") return true; // Chain watchers are not PaymentProvider adapters.

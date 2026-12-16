@@ -28,6 +28,14 @@ export function loadTs(file, imports, text = source(file), globals = {}) {
     if (name === "@/lib/payments/online-payment-policy.mjs") return onlinePolicy;
     if (Object.hasOwn(imports, name)) return imports[name];
     if (name === "@/lib/payments/manual-channel-readiness.mjs") return readiness;
+    if (name === "@/lib/payments/payment-methods") {
+      return {
+        DEPRECATED_PAYMENT_METHOD_CODES: ["binance_pay"],
+        DEPRECATED_PAYMENT_PROVIDERS: ["liuhaoyi", "binance"],
+        isDeprecatedPaymentMethod: (v) => String(v ?? "").trim().toLowerCase() === "binance_pay",
+        isDeprecatedPaymentProvider: (v) => ["liuhaoyi", "binance"].includes(String(v ?? "").trim().toLowerCase()),
+      };
+    }
     if (name === "@/lib/risk/customer-trust-service") return { resolveUserPaymentTrustProfile: async () => ({ singleLimitCny: 2000, blockFiatRecharge: false, newAccountRestricted: false }) };
     if (name === "@/lib/auth/guest-user") return { isGuestAuthUser: () => false };
     if (name === "@/lib/security/guest-order-cookie") return { hasGuestOrderAccess: () => false };
@@ -80,6 +88,14 @@ export function harness({ data = fixture(), backend, beforeReserve = async () =>
         neq(k,v) { filters.push(r=>r[k]!==v); return query; },
         in(k,v) { filters.push(r=>v.includes(r[k])); return query; },
         gt(k,v) { filters.push(r=>String(r[k])>String(v)); return query; },
+        contains(k,v) {
+          filters.push(r=>{
+            const target=r[k];
+            if (!target || typeof target !== "object") return false;
+            return Object.entries(v ?? {}).every(([ek,ev])=>target[ek]===ev);
+          });
+          return query;
+        },
         or() { return query; }, limit(v) { max=v; return query; },
         order(k,{ascending}) { sort={k,ascending}; return query; },
         update(v) { operation="update"; payload=v; return query; },

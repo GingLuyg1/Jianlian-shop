@@ -83,6 +83,12 @@ export function getPaymentProvider(provider: PaymentProviderCode) {
 
 export function resolveProviderForNewPayment(channel: Pick<PaymentChannel, "provider">): PaymentProvider {
   if (!Object.prototype.hasOwnProperty.call(providers, channel.provider)) throw new PaymentProviderError();
+  if (channel.provider === "liuhaoyi" || channel.provider === "binance") {
+    throw new PaymentProviderError(
+      "该支付通道已停用，不再支持发起新支付，请切换德云付（支付宝/微信）或其他可用渠道。",
+      "PROVIDER_DEPRECATED"
+    );
+  }
   return getPaymentProvider(channel.provider);
 }
 
@@ -96,7 +102,7 @@ export function resolveProviderForExistingSession(session: { provider?: unknown 
 
 export const providerCapabilities: Record<PaymentProviderCode, PaymentProviderCapabilities> = {
   liuhaoyi: {
-    supportsCreate: true,
+    supportsCreate: false,
     supportsQuery: true,
     supportsClose: false,
     supportsCallback: true,

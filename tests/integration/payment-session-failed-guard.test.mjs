@@ -12,19 +12,46 @@ async function blocked(h, code="SESSION_FAILED_REQUIRES_REVIEW") {
   assert.equal(funds(h.data),before);
 }
 
-for (const provider of ["snpay","liuhaoyi"]) {
-  test(`${provider}: successful active session is reused without another provider dispatch`,async()=>{
-    const h=harness({data:fixture(provider)});const a=await h.create(),b=await h.create();
-    assert.equal(a.sessionNo,b.sessionNo);assert.equal(h.stats.provider,1);assert.equal(h.data.payment_sessions.length,1);
+test("snpay: successful active session is reused without another provider dispatch",async()=>{
+  const h=harness({data:fixture("snpay")});const a=await h.create(),b=await h.create();
+  assert.equal(a.sessionNo,b.sessionNo);assert.equal(h.stats.provider,1);assert.equal(h.data.payment_sessions.length,1);
+});
+for (const past of [false,true]) for (const present of [false,true]) {
+  test(`snpay: failed expiry=${past?"past":"future"}, order=${present?"present":"absent"} fails closed`,async()=>{
+    const data=fixture("snpay");data.payment_sessions.push(failedRow(data,{provider_order_no:present?"TEST_ORDER":null,
+      expires_at:new Date(Date.now()+(past?-100000:900000)).toISOString()}));
+    const h=harness({data});await blocked(h);assert.equal(h.stats.reserve,0);assert.equal(data.payment_sessions.length,1);
   });
-  for (const past of [false,true]) for (const present of [false,true]) {
-    test(`${provider}: failed expiry=${past?"past":"future"}, order=${present?"present":"absent"} fails closed`,async()=>{
-      const data=fixture(provider);data.payment_sessions.push(failedRow(data,{provider_order_no:present?"TEST_ORDER":null,
-        expires_at:new Date(Date.now()+(past?-100000:900000)).toISOString()}));
-      const h=harness({data});await blocked(h);assert.equal(h.stats.reserve,0);assert.equal(data.payment_sessions.length,1);
-    });
-  }
 }
+test("liuhaoyi: new session creation and recharge POST are hard-blocked while existing active/failed history stays readable",async()=>{
+  const data=fixture("liuhaoyi");
+  const h=harness({data});
+  await blocked(h,"PROVIDER_DEPRECATED");
+  assert.equal(h.stats.reserve,0);
+  assert.equal(data.payment_sessions.length,0);
+
+  const rechargeData=fixture("liuhaoyi");
+  rechargeData.account_recharges=[];
+  const hRecharge=harness({data:rechargeData});
+  const res=await hRecharge.rechargePost();
+  assert.equal(res.status,400);
+  assert.equal((await res.json()).code,"PAYMENT_PROVIDER_DEPRECATED");
+  assert.equal(rechargeData.account_recharges.length,0);
+  assert.equal(hRecharge.stats.provider,0);
+
+  // Historical active session remains reusable (read-only lookup without dispatching a new liuhaoyi payment).
+  const activeData=fixture("liuhaoyi");
+  activeData.payment_sessions.push(failedRow(activeData,{status:"pending",payment_type:"qrcode",qr_code_url:"legacy-qr"}));
+  const hActive=harness({data:activeData});
+  const reused=await hActive.create();
+  assert.equal(reused.sessionNo,activeData.payment_sessions[0].session_no);
+  assert.equal(hActive.stats.provider,0);
+
+  // Deprecated binance_pay channel is hard-blocked before any reservation.
+  const binanceH=harness({data:fixture("snpay")});
+  await assert.rejects(binanceH.create({channelCode:"binance_pay"}),e=>e.code==="CHANNEL_DEPRECATED");
+  assert.equal(binanceH.stats.reserve,0);
+});
 test("pending reuse preserves one session and zero new dispatch",async()=>{
   const data=fixture();data.payment_sessions.push(failedRow(data,{status:"pending",payment_type:"qrcode",qr_code_url:"test-qr"}));
   const h=harness({data});await h.create();assert.equal(h.stats.provider,0);assert.equal(h.stats.reserve,0);
@@ -92,7 +119,7 @@ async function mountPaymentPanel(h){
     useRef:value=>({current:value}),useEffect:fn=>effects.push(fn)};
   const mockFetch = async(url)=>{assert.equal(url,"/api/payments/create");return h.paymentPost();};
   const presentation = Object.fromEntries(
-    "ArrowLeft Badge Button Check CheckCircle2 ExpiredRechargeNotice ExternalLink Headphones Info Link LocalPaymentQr PaymentRemainingText RefreshCw ShieldCheck".split(" ").map(key => [key, () => null])
+    "ArrowLeft Badge Button Check CheckCircle2 ExpiredRechargeNotice ExternalLink FiatPaymentSafetyNoticeModal Headphones Info Link LocalPaymentQr PaymentRemainingText RefreshCw ShieldCheck".split(" ").map(key => [key, () => null])
   );
   const globals={...presentation,openPublicSupport:()=>null,cn:()=>"",formatDate:String,getStatusText:String,rechargeStatusLabel:String,...hooks,useExpiryFlag:()=>false,getGatewayChannelVisual:()=>({totalRate:0}),isRechargePastDue:()=>false,secondsLeft:()=>900,Loader2:()=>null,
     getOrderErrorMessage:(e,fallback)=>e instanceof Error&&e.message?e.message:fallback,
@@ -100,9 +127,11 @@ async function mountPaymentPanel(h){
   const ui=loadTs("components/payment/PaymentQrWidgets.tsx",{"react/jsx-runtime":{jsx:(type,props)=>({type,props}),jsxs:(type,props)=>({type,props})}},
     full.slice(start,end)+"\nexport { LiuhaoyiRechargePaymentPanel };",globals);
   ui.LiuhaoyiRechargePaymentPanel({recharge:{rechargeNo:h.input.businessNo,channelCode:"alipay",status:"pending",expiresAt:h.data.account_recharges[0].expires_at},onRechargeChanged:async()=>null});
-  effects[0]();await done.promise;
-  // Same mount rerun cannot create; a fresh mount is protected server-side.
-  effects[0]();assert.deepEqual(errors,[FAILED_SESSION_REVIEW_MESSAGE]);
+  const createEffect = effects.find((fn) => String(fn).includes("/api/payments/create"));
+  assert.ok(createEffect, "expected payment create effect");
+  createEffect();await done.promise;
+  // Fresh mount or rerun is protected server-side without dispatching a second provider call.
+  assert.deepEqual(errors,[FAILED_SESSION_REVIEW_MESSAGE]);
 }
 for(const kind of ["remount","reload"]){
   test(`actual payment panel ${kind} shows safe error; zero second provider dispatch`,async()=>{

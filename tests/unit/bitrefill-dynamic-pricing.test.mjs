@@ -22,11 +22,17 @@ test("Bitrefill dynamic pricing supports two-way repricing, ±15% circuit breake
   assert.match(route, /INTERNAL_JOB_SECRET/);
   assert.match(route, /updateRetailPrice/);
   assert.match(route, /maxPriceDriftPercent/);
+  assert.match(route, /BITREFILL_WRITE_REQUIRES_POST/);
 
   const internalRoute = read("app/api/internal/bitrefill-cost-sync/route.ts");
   assert.match(internalRoute, /timingSafeEqual/);
   assert.match(internalRoute, /INTERNAL_JOB_SECRET/);
   assert.match(internalRoute, /syncBitrefillCostsAndRates/);
+  assert.match(internalRoute, /export async function POST/);
+  assert.match(internalRoute, /BITREFILL_WRITE_REQUIRES_POST/);
+  assert.match(internalRoute, /checkRateLimit\("internal_task"/);
+  assert.match(internalRoute, /readBoundedJsonBody/);
+  assert.match(internalRoute, /mode: "dry_run"/);
 
   const ui = read("components/admin/suppliers/AdminSuppliersWorkspace.tsx");
   assert.match(ui, /一键联动调价/);
