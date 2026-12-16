@@ -2232,7 +2232,7 @@ export default function FlagshipHomeExperience({
     () => [
       { id: "screen-storefront", num: "01", label: "首页" },
       { id: "showcase-sticky-story", num: "02", label: "全部分类" },
-      { id: "showcase-partner-ads", num: "03", label: "关联生态" },
+      { id: "showcase-partner-ads", num: "03", label: "Xilu Hub" },
       { id: "showcase-partner-ecosystem", num: "04", label: "返佣与接口" },
       { id: "screen-assurance", num: "05", label: "服务保障" },
     ],
@@ -3348,7 +3348,7 @@ export default function FlagshipHomeExperience({
         <div className="mx-auto w-full max-w-[1320px] space-y-8">
           <div data-reveal="true" className={cn("flex flex-wrap items-end justify-between gap-4", styles.scrollReveal)}>
             <h2 className="text-balance text-3xl font-extrabold leading-[1.14] tracking-[-0.032em] text-[#1A1410] xl:text-[40px]">
-              关联生态项目
+              Xilu Hub
             </h2>
             <span className="inline-flex items-center gap-2 rounded-full border border-[#8A5E3A]/15 bg-white/90 px-4 py-1.5 text-xs font-bold text-[#6A574A] shadow-[0_6px_18px_-14px_rgba(32,20,10,0.28)]">
               <span className="h-1.5 w-1.5 rounded-full bg-[#C85A26]" />

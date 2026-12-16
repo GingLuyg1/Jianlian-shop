@@ -402,6 +402,11 @@ test("Flagship v12+ wires site-wide high-fps scroll-morphing topbar, unified meg
   const flagshipI18n = read("lib/i18n/dictionaries/flagship-home.ts");
   assert.match(flagshipI18n, /"前往奶芙云":\s*"Visit Naifu Cloud"/);
   assert.match(flagshipI18n, /"访问 Weave Tok":\s*"Visit Weave Tok"/);
+  assert.match(flagship, /Xilu Hub/);
+  assert.doesNotMatch(flagship, />\s*关联生态项目\s*</);
+  const mobileHome = read("components/home/FlagshipMobileHome.tsx");
+  assert.match(mobileHome, />Xilu Hub</);
+  assert.doesNotMatch(mobileHome, />关联生态项目</);
   assert.match(showcaseConfig, /icons:\s*\["\/assets\/ai-chatgpt-icon\.jpg"\]/);
   const idx02 = flagship.indexOf('data-testid="flagship-showcase-02"');
   const idx04 = flagship.indexOf('data-testid="flagship-showcase-04"');

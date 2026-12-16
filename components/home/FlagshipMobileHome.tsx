@@ -617,7 +617,7 @@ export default function FlagshipMobileHome({
       {/* 7. 关联生态项目（对齐桌面端第 4 屏倒数第二页） */}
       <section data-testid="mobile-partner-ad-slots" className="space-y-3">
         <div className="flex items-center justify-between px-1">
-          <h2 className="text-base font-black tracking-tight text-[#17120E]">关联生态项目</h2>
+          <h2 className="text-base font-black tracking-tight text-[#17120E]">Xilu Hub</h2>
           <span className="text-[11px] font-bold text-[#8E725C]">Weave Tok × 奶芙云</span>
         </div>
         <div className="space-y-3">

@@ -646,7 +646,7 @@ export const FLAGSHIP_HOME_EN_MAP: Record<string, string> = {
   "我已阅读并知晓，继续付款": "I Understand, Continue to Pay",
 
   // lib/home-showcase-projects.ts & Partner Promo Slots (Weave Tok & Naifu Cloud)
-  "关联生态项目": "Partner Ecosystem",
+  "关联生态项目": "Xilu Hub",
   "Jianlian × Weave Tok × 奶芙云": "Jianlian × Weave Tok × Naifu Cloud",
   "数字商品直发": "Direct Digital Goods",
   "官方数字商品直发": "Direct Digital Goods",
@@ -940,7 +940,7 @@ export const FLAGSHIP_HOME_EN_MAP: Record<string, string> = {
   "收起左侧导航栏": "Hide Navigation",
   "展开全部商品分类": "Browse All Categories",
   "云端接码与开放 API": "Cloud OTP & Open API",
-  "关联生态": "Partners",
+  "关联生态": "Xilu Hub",
   "返佣与接口": "Affiliates & API",
   "单笔超过 10 张需人工处理": "Orders Over 10 Cards Require Manual Handling",
   "联系在线客服人工处理": "Contact Live Support for Bulk Order",
