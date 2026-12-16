@@ -18,8 +18,8 @@ test("Storefront navigation renames Online Support to Contact Us and adds Telegr
   assert.match(mobileMenu, /<span>联系我们<\/span>/);
   assert.doesNotMatch(mobileMenu, /<span>在线客服<\/span>/);
 
-  assert.match(layout, /const SUPPORT_TELEGRAM_GROUP_URL = "https:\/\/t\.me\/Jianlianshop";/);
-  assert.match(layout, /const SUPPORT_TELEGRAM_CHANNEL_URL = "https:\/\/t\.me\/JianlianTz";/);
+  assert.match(layout, /const SUPPORT_TELEGRAM_GROUP_URL = "https:\/\/t\.me\/XiluHub";/);
+  assert.match(layout, /const SUPPORT_TELEGRAM_CHANNEL_URL = "https:\/\/t\.me\/XiluHubTZ";/);
   assert.match(layout, /<DialogTitle>联系我们<\/DialogTitle>/);
   assert.match(layout, /Telegram 官方群组/);
   assert.match(layout, /Telegram 通知频道/);

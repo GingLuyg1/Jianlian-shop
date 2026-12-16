@@ -11,8 +11,8 @@ const LiveChatBubbleWidget = dynamic(() => import("@/components/support/LiveChat
 });
 
 const SUPPORT_TELEGRAM_URL = "https://t.me/Efiliil";
-const SUPPORT_TELEGRAM_GROUP_URL = "https://t.me/Jianlianshop";
-const SUPPORT_TELEGRAM_CHANNEL_URL = "https://t.me/JianlianTz";
+const SUPPORT_TELEGRAM_GROUP_URL = "https://t.me/XiluHub";
+const SUPPORT_TELEGRAM_CHANNEL_URL = "https://t.me/XiluHubTZ";
 const SUPPORT_HOURS = "12:00 - 24:00 (GMT+8)";
 
 const HIDDEN_ROUTE_PREFIXES = [

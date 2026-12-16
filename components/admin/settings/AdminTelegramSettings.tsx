@@ -265,7 +265,7 @@ export default function AdminTelegramSettings({
             <span className="text-xs font-medium text-slate-700">客户群组 / 频道 Chat ID（支持多个，用逗号或换行分隔）</span>
             <Textarea
               rows={3}
-              placeholder={"例如：\n-1005711044159\n@Jianlianshop"}
+              placeholder={"例如：\n-1005711044159\n@XiluHub"}
               value={settings.telegram_broadcast_chat_ids}
               onChange={(e) => onChange({ telegram_broadcast_chat_ids: e.target.value })}
             />
