@@ -528,7 +528,7 @@ function ContactSettings({ settings, saving, dirty, onChange, onSave }: Settings
           </Field>
           <Field label="客服邮箱" hint="用户在客服弹窗中可一键复制该邮箱">
             <Input
-              placeholder="Yac0000189@gmail.com"
+              placeholder="Xilu@jianlian.shop"
               value={settings.support_email}
               onChange={(e) => onChange({ support_email: e.target.value })}
             />

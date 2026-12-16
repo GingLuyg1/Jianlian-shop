@@ -82,7 +82,7 @@ export default function PublicLayout({
 const SUPPORT_TELEGRAM_URL = "https://t.me/Efiliil";
 const SUPPORT_TELEGRAM_GROUP_URL = "https://t.me/Jianlianshop";
 const SUPPORT_TELEGRAM_CHANNEL_URL = "https://t.me/JianlianTz";
-const SUPPORT_EMAIL = "Yac0000189@gmail.com";
+const SUPPORT_EMAIL = "Xilu@jianlian.shop";
 const SUPPORT_HOURS = "12:00 - 24:00 (GMT+8)";
 const SUPPORT_NOTE = "有问题均可留言，客服会在24小时内处理并留言。";
 const FALLBACK_COPYRIGHT_YEAR = 2026;
