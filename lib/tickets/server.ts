@@ -31,7 +31,11 @@ const MAX_IMAGES_PER_ENTRY = 6;
 const MAX_ATTACHMENTS_PER_ENTRY = 6;
 const MAX_DATA_URL_LENGTH = 7_500_000;
 const STORAGE_OFFLOAD_MIN_CHARS = 24_000;
-const TICKETS_CACHE_TTL_MS = 5_000;
+// Egress guard: the whole ticket store lives in one site_settings row, so every cache miss
+// downloads the full JSON blob. Production runs a single PM2 fork process and every write
+// refreshes this cache immediately (writeAllServerTickets), while ticketCacheDeadline() still
+// truncates the TTL at the earliest retention expiry. 60s keeps cross-process staleness bounded.
+const TICKETS_CACHE_TTL_MS = 60_000;
 
 const VALID_TYPES = new Set<TicketType>(TICKET_TYPES.map((t) => t.value));
 const VALID_PRIORITIES = new Set<TicketPriority>(TICKET_PRIORITIES.map((p) => p.value));

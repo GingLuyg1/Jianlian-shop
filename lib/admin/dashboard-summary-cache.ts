@@ -1,6 +1,7 @@
 import { invalidateServerCache } from "@/lib/cache/server-memory-cache";
 
-const CACHE_TTL_MS = 30_000;
+// Egress guard: invalidateDashboardSummaryCache() still clears it on relevant admin mutations.
+const CACHE_TTL_MS = 120_000;
 
 let summaryCache: { expiresAt: number; payload: unknown } | null = null;
 

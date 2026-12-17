@@ -17,7 +17,8 @@ const MAX_SERIES_ROWS = 20_000;
 const MAX_VISITS_ROWS = 50_000;
 
 const dashboardSeriesCache = createKeyedTtlCache<Record<string, unknown>>({
-  ttlMs: 60_000,
+  // Egress guard: aligned with the 5-minute dashboard auto-refresh; ?refresh=1 still bypasses.
+  ttlMs: 300_000,
   maxEntries: 6,
   namespaces: ["dashboard"],
 });

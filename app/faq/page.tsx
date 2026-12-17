@@ -398,7 +398,7 @@ export default function FAQPage() {
     if (!selectedTicketId || isCreating || submitting) return;
     const timer = window.setInterval(() => {
       if (!document.hidden) void loadUserTickets({ silent: true });
-    }, 10000);
+    }, 20000);
     return () => window.clearInterval(timer);
   }, [selectedTicketId, isCreating, submitting, loadUserTickets]);
 

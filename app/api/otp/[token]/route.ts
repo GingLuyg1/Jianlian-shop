@@ -6,11 +6,43 @@ import {
 } from "@/lib/providers/fivemail/client";
 import { checkRateLimit, getRequestSourceKey } from "@/lib/security/rate-limit";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
+import { evaluatePublicOtpAccess, type PublicOtpOrderRelation } from "@/lib/providers/fivemail/public-otp-access.mjs";
 
 export const dynamic = "force-dynamic";
 
 const PUBLIC_TOKEN_PATTERN = /^[a-f0-9]{24,64}$/i;
 const UPSTREAM_MIN_POLL_INTERVAL_MS = 2500;
+// Short in-process cache for terminal answers (done / expired / revoked) so scripted
+// polling of finished tokens does not hit Supabase on every request.
+const TERMINAL_RESPONSE_CACHE_TTL_MS = 30_000;
+const TERMINAL_RESPONSE_CACHE_MAX_ENTRIES = 2000;
+
+type TerminalResponse = {
+  body: Record<string, unknown>;
+  status: number;
+  textBody: string;
+  expiresAt: number;
+};
+
+const terminalResponseCache = new Map<string, TerminalResponse>();
+
+function readTerminalResponse(token: string): TerminalResponse | null {
+  const hit = terminalResponseCache.get(token);
+  if (!hit) return null;
+  if (Date.now() > hit.expiresAt) {
+    terminalResponseCache.delete(token);
+    return null;
+  }
+  return hit;
+}
+
+function rememberTerminalResponse(token: string, body: Record<string, unknown>, status: number, textBody: string) {
+  if (terminalResponseCache.size >= TERMINAL_RESPONSE_CACHE_MAX_ENTRIES) {
+    const oldestKey = terminalResponseCache.keys().next().value;
+    if (oldestKey !== undefined) terminalResponseCache.delete(oldestKey);
+  }
+  terminalResponseCache.set(token, { body, status, textBody, expiresAt: Date.now() + TERMINAL_RESPONSE_CACHE_TTL_MS });
+}
 
 type RouteContext = {
   params: Promise<{
@@ -62,6 +94,11 @@ export async function GET(request: Request, context: RouteContext) {
       : rate.response!;
   }
 
+  const cachedTerminal = readTerminalResponse(rawToken);
+  if (cachedTerminal) {
+    return respond(cachedTerminal.body, { status: cachedTerminal.status, asText, textBody: cachedTerminal.textBody });
+  }
+
   const service = getSupabaseServiceRoleClient();
   if (!service) {
     return respond(
@@ -72,7 +109,9 @@ export async function GET(request: Request, context: RouteContext) {
 
   const { data: mailbox, error: lookupError } = await service
     .from("api_otp_mailboxes")
-    .select("id,email,service_code,service_name,upstream_uid,upstream_url,otp_code,otp_status,last_fetched_at,received_at,fetch_count")
+    .select(
+      "id,email,service_code,service_name,upstream_uid,upstream_url,otp_code,otp_status,last_fetched_at,received_at,fetch_count,created_at,order:orders(status,payment_status)"
+    )
     .eq("public_token", rawToken)
     .maybeSingle();
 
@@ -81,6 +120,21 @@ export async function GET(request: Request, context: RouteContext) {
       { ok: false, status: "not_found", error: "未找到对应的接码邮箱或链接已失效" },
       { status: 404, asText, textBody: "NOT_FOUND" }
     );
+  }
+
+  // 0. 独立有效期与撤销：订单全额退款/取消后链接失效；超过链接最长有效期后不再返回验证码（只读判定，不写库）
+  const access = evaluatePublicOtpAccess({
+    createdAt: mailbox.created_at ? String(mailbox.created_at) : null,
+    order: (mailbox as { order?: PublicOtpOrderRelation | PublicOtpOrderRelation[] | null }).order ?? null,
+  });
+  if (!access.allowed) {
+    // Keep the public contract backward compatible: existing scripts stop on status "expired" / "EXPIRED".
+    const body =
+      access.reason === "revoked"
+        ? { ok: false, status: "expired", reason: "revoked", message: "该接码链接已失效（订单已退款或取消）" }
+        : { ok: false, status: "expired", reason: "link_expired", message: "该接码链接已超过有效期" };
+    rememberTerminalResponse(rawToken, body, 410, "EXPIRED");
+    return respond(body, { status: 410, asText, textBody: "EXPIRED" });
   }
 
   // 1. 已收到验证码：直接命中缓存秒回（收件箱型如 AnyMail 同步附带主题/发件人/摘要/确认链接）
@@ -94,35 +148,48 @@ export async function GET(request: Request, context: RouteContext) {
           serviceCode: mailbox.service_code ? String(mailbox.service_code) : null,
           timeoutMs: 3500,
         });
-    return respond(
-      {
-        ok: true,
-        status: "done",
-        email: mailbox.email,
-        service: mailbox.service_name,
-        code: mailbox.otp_code,
-        received_at: mailbox.received_at,
-        ...(latestMail?.subject ? { subject: latestMail.subject } : {}),
-        ...(latestMail?.from ? { from: latestMail.from } : {}),
-        ...(latestMail?.snippet ? { snippet: latestMail.snippet } : {}),
-        ...(latestMail?.verifyUrl ? { verify_url: latestMail.verifyUrl } : {}),
-      },
-      { status: 200, asText, textBody: String(mailbox.otp_code) }
-    );
+    const doneBody = {
+      ok: true,
+      status: "done",
+      email: mailbox.email,
+      service: mailbox.service_name,
+      code: mailbox.otp_code,
+      received_at: mailbox.received_at,
+      ...(latestMail?.subject ? { subject: latestMail.subject } : {}),
+      ...(latestMail?.from ? { from: latestMail.from } : {}),
+      ...(latestMail?.snippet ? { snippet: latestMail.snippet } : {}),
+      ...(latestMail?.verifyUrl ? { verify_url: latestMail.verifyUrl } : {}),
+    };
+    // Only cache the full JSON shape (text mode skips the mail summary lookup).
+    if (!asText) rememberTerminalResponse(rawToken, doneBody, 200, String(mailbox.otp_code));
+    return respond(doneBody, { status: 200, asText, textBody: String(mailbox.otp_code) });
   }
 
   // 2. 终态异常/过期：不再打上游
   if (mailbox.otp_status === "expired") {
-    return respond(
-      {
-        ok: false,
-        status: "expired",
-        email: mailbox.email,
-        service: mailbox.service_name,
-        message: "该接码邮箱已过有效期",
-      },
-      { status: 410, asText, textBody: "EXPIRED" }
-    );
+    const expiredBody = {
+      ok: false,
+      status: "expired",
+      email: mailbox.email,
+      service: mailbox.service_name,
+      message: "该接码邮箱已过有效期",
+    };
+    rememberTerminalResponse(rawToken, expiredBody, 410, "EXPIRED");
+    return respond(expiredBody, { status: 410, asText, textBody: "EXPIRED" });
+  }
+
+  // 2b. 超过取码窗口仍未出码：不再代理上游（只读判定，不写库）
+  if (!access.upstreamPollAllowed) {
+    const windowBody = {
+      ok: false,
+      status: "expired",
+      reason: "poll_window_expired",
+      email: mailbox.email,
+      service: mailbox.service_name,
+      message: "该接码邮箱已超过取码窗口",
+    };
+    rememberTerminalResponse(rawToken, windowBody, 410, "EXPIRED");
+    return respond(windowBody, { status: 410, asText, textBody: "EXPIRED" });
   }
 
   // 3. 2.5s 防刷冷却：避免并发脚本高频打爆上游

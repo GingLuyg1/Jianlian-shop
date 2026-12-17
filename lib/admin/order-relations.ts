@@ -138,7 +138,8 @@ export async function loadAdminOrderRelations(
   orderId: string,
   options: { isSuperAdmin?: boolean } = {}
 ): Promise<OrderRelationsPayload | null> {
-  const isSuperAdmin = options.isSuperAdmin !== false;
+  // Fail closed: only an explicit `true` unlocks super-admin-only fields.
+  const isSuperAdmin = options.isSuperAdmin === true;
   const orderResult = await safeQuery<Record<string, unknown>>(() =>
     supabase
       .from("orders")

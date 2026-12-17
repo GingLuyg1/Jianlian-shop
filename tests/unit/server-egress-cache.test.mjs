@@ -22,7 +22,7 @@ test("[EGRESS] catalog, SEO, fivemail, dashboard series, and CTR score use bound
   assert.match(seoLib, /seoSitemapProductsMemoryCache\s*=\s*createSingletonTtlCache/);
 
   const ctrLib = read("lib/catalog/product-click-score.ts");
-  assert.match(ctrLib, /CTR_CACHE_TTL_MS\s*=\s*60 \* 60 \* 1000/);
+  assert.match(ctrLib, /CTR_CACHE_TTL_MS\s*=\s*6 \* 60 \* 60 \* 1000/);
 
   const otpCatalog = read("app/api/api-otp/catalog/route.ts");
   assert.match(otpCatalog, /fivemailCatalogDbCache\s*=\s*createSingletonTtlCache/);

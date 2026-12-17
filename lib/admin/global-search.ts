@@ -98,7 +98,8 @@ export async function runAdminGlobalSearch(
 
   const like = `%${q}%`;
   const exactCandidate = isLikelyBusinessNo(keyword) ? keyword.toLowerCase() : "";
-  const isSuperAdmin = options.isSuperAdmin !== false;
+  // Fail closed: only an explicit `true` unlocks super-admin-only fields.
+  const isSuperAdmin = options.isSuperAdmin === true;
 
   const userQuery = isUuid(keyword)
     ? `email.ilike.${like},display_name.ilike.${like},id.eq.${keyword}`
