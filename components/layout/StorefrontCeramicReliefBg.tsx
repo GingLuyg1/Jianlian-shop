@@ -431,6 +431,7 @@ export default function StorefrontCeramicReliefBg() {
       ro.observe(document.body);
     }
 
+    const backdropEl = backdropRef.current;
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onResize, { passive: true });
 
@@ -441,8 +442,8 @@ export default function StorefrontCeramicReliefBg() {
       if (initRafId) window.cancelAnimationFrame(initRafId);
       if (rafId) window.cancelAnimationFrame(rafId);
       if (idleTimerId) window.clearTimeout(idleTimerId);
-      if (backdropRef.current) {
-        backdropRef.current.dataset.scrolling = "false";
+      if (backdropEl) {
+        backdropEl.dataset.scrolling = "false";
       }
     };
   }, [isHome, pathname]);

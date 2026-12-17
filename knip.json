@@ -15,7 +15,6 @@
     ".storybook/**"
   ],
   "ignoreDependencies": [
-    "@netlify/plugin-nextjs",
     "@types/*",
     "eslint*",
     "autoprefixer",

@@ -3047,10 +3047,10 @@ export default function ApiOtpWorkspaceClient() {
                     {...orderTableFade.scrollFadeProps}
                     className={cn(
                       glass.table,
-                      "sidebar-scroll detail-scroll-fade min-h-0 flex-1 overflow-y-auto rounded-2xl"
+                      "sidebar-scroll detail-scroll-fade min-h-0 flex-1 overflow-x-auto overflow-y-auto rounded-2xl"
                     )}
                   >
-                    <table className="w-full table-fixed text-left text-xs">
+                    <table className="min-w-[540px] w-full table-fixed text-left text-xs">
                       <thead className="sticky top-0 z-10 border-b border-[#eee1d4] bg-[#faf5ef]/90 text-[11px] font-bold text-[#8b7868]">
                         <tr>
                           <th className="w-9 px-2.5 py-2.5 text-center">#</th>

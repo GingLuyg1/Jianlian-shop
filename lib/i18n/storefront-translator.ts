@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { DYNAMIC_EN_PATTERNS, type DynamicPatternRule } from "./dynamic-patterns";
+import type { DynamicPatternRule } from "./dynamic-patterns";
 import {
   convertCnyTextToUsd,
   convertSplitCurrencyPair,
@@ -565,8 +565,9 @@ const SPLIT_CNY_TAIL_REGEX = /(?:CN)?[¥￥]\s*$/;
 const TRANSLATABLE_ATTRS = ["placeholder", "title", "aria-label", "alt"] as const;
 
 const mergedEnMap: Record<string, string> = { ...CORE_EXACT_EN_MAP };
-const activeDynamicPatterns: DynamicPatternRule[] = [...DYNAMIC_EN_PATTERNS];
+const activeDynamicPatterns: DynamicPatternRule[] = [];
 const activePhrasePairs: Array<[string, string]> = [...PHRASE_EN_PAIRS];
+let hasTranslatedDomOnce = false;
 let extendedDictionariesLoaded = false;
 let extendedDictionariesPromise: Promise<void> | null = null;
 let tutorialDictionariesLoaded = false;
@@ -692,6 +693,7 @@ export async function loadExtendedEnglishDictionaries(): Promise<void> {
   if (extendedDictionariesLoaded) return;
   if (!extendedDictionariesPromise) {
     extendedDictionariesPromise = Promise.all([
+      import("./dynamic-patterns"),
       import("./dictionaries/core-ui"),
       import("./dictionaries/checkout-payment"),
       import("./dictionaries/account-promo"),
@@ -706,7 +708,7 @@ export async function loadExtendedEnglishDictionaries(): Promise<void> {
       import("./dictionaries/giftcard-brands-dynamic"),
       import("./dictionaries/flagship-home"),
     ])
-      .then(([coreUi, checkoutPayment, accountPromo, toolsTutorials, catalogProducts, productDetails, apiOtpDocs, simDetails, simTopupDetails, giftcardSimExtra, giftcardBrandsStatic, giftcardBrandsDynamic, flagshipHome]) => {
+      .then(([dynamicPatterns, coreUi, checkoutPayment, accountPromo, toolsTutorials, catalogProducts, productDetails, apiOtpDocs, simDetails, simTopupDetails, giftcardSimExtra, giftcardBrandsStatic, giftcardBrandsDynamic, flagshipHome]) => {
         registerEnglishDictionary(coreUi.CORE_UI_EN_MAP);
         registerEnglishDictionary(checkoutPayment.CHECKOUT_PAYMENT_EN_MAP);
         registerEnglishDictionary(accountPromo.ACCOUNT_PROMO_EN_MAP);
@@ -719,6 +721,7 @@ export async function loadExtendedEnglishDictionaries(): Promise<void> {
         registerEnglishDictionary(giftcardSimExtra.GIFTCARD_SIM_EXTRA_EN_MAP);
         registerEnglishDictionary(giftcardBrandsStatic.GIFTCARD_BRANDS_STATIC_EN_MAP);
         registerEnglishDictionary(flagshipHome.FLAGSHIP_HOME_EN_MAP);
+        registerDynamicPatterns(dynamicPatterns.DYNAMIC_EN_PATTERNS);
         registerDynamicPatterns(catalogProducts.CATALOG_DYNAMIC_PATTERNS);
         registerDynamicPatterns(giftcardBrandsDynamic.GIFTCARD_BRANDS_DYNAMIC_PATTERNS);
         registerPhrasePairs(catalogProducts.CATALOG_PHRASE_PAIRS);
@@ -782,7 +785,9 @@ function translateSingleSegment(original: string): string {
     }
   }
 
-  // Phrase-level fallback replacement (multi-char safe phrases only, longest-first)
+  // Phrase-level fallback replacement (multi-char safe phrases only, longest-first).
+  // Never emit half-translated Chinese/English gibberish: only accept the result
+  // when every CJK character in the segment has been cleanly translated.
   let result = original;
   let replaced = false;
   for (const [zh, en] of activePhrasePairs) {
@@ -791,24 +796,25 @@ function translateSingleSegment(original: string): string {
       replaced = true;
     }
   }
-  if (replaced && !CJK_REGEX.test(result)) {
-    result = result
-      .replace(/(\+\d+)([A-Za-z])/g, "$1 $2")
-      .replace(/([a-z])(Apple\s*ID|Gmail|Outlook|Facebook|Instagram|Threads|Telegram|Twitter|TikTok|Discord|Steam|LinkedIn|YouTube|WhatsApp|First-Time|Aged|Fresh|Ready|Dedicated)/g, "$1 $2")
-      .replace(/：/g, ": ")
-      .replace(/，/g, ", ")
-      .replace(/。/g, ".")
-      .replace(/、/g, ", ")
-      .replace(/（/g, " (")
-      .replace(/）/g, ")")
-      .replace(/【/g, "[")
-      .replace(/】/g, "]")
-      .replace(/[｜丨]/g, " | ")
-      .replace(/,([A-Za-z])/g, ", $1")
-      .replace(/\(\s+/g, "(")
-      .replace(/\s+\)/g, ")")
-      .replace(/\s{2,}/g, " ");
+  if (!replaced || CJK_REGEX.test(result)) {
+    return original;
   }
+  result = result
+    .replace(/(\+\d+)([A-Za-z])/g, "$1 $2")
+    .replace(/([a-z])(Apple\s*ID|Gmail|Outlook|Facebook|Instagram|Threads|Telegram|Twitter|TikTok|Discord|Steam|LinkedIn|YouTube|WhatsApp|First-Time|Aged|Fresh|Ready|Dedicated)/g, "$1 $2")
+    .replace(/：/g, ": ")
+    .replace(/，/g, ", ")
+    .replace(/。/g, ".")
+    .replace(/、/g, ", ")
+    .replace(/（/g, " (")
+    .replace(/）/g, ")")
+    .replace(/【/g, "[")
+    .replace(/】/g, "]")
+    .replace(/[｜丨]/g, " | ")
+    .replace(/,([A-Za-z])/g, ", $1")
+    .replace(/\(\s+/g, "(")
+    .replace(/\s+\)/g, ")")
+    .replace(/\s{2,}/g, " ");
   return result;
 }
 
@@ -1175,7 +1181,15 @@ export function applyStorefrontLocale(locale: StorefrontLocale) {
   document.documentElement.lang = locale;
   disconnectObservers();
 
-  applyLocaleToRoot(document.body, locale);
+  if (locale === "zh-CN") {
+    if (hasTranslatedDomOnce) {
+      applyLocaleToRoot(document.body, "zh-CN");
+      hasTranslatedDomOnce = false;
+    }
+  } else {
+    hasTranslatedDomOnce = true;
+    applyLocaleToRoot(document.body, locale);
+  }
 
   if (locale !== "zh-CN") {
     observer = new MutationObserver((mutations) => {

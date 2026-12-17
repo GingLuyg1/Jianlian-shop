@@ -149,6 +149,7 @@ export default function LiveChatBubbleWidget({
   });
   const [loading, setLoading] = useState(false);
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+  const hasLoadedOnceRef = useRef(false);
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
   const [creatingNew, setCreatingNew] = useState(false);
   const [orderNo, setOrderNo] = useState("");
@@ -354,13 +355,17 @@ export default function LiveChatBubbleWidget({
   // Proximity detection: reveal the half-hidden bubble smoothly when mouse nears its docked zone
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const onPointerMove = (event: PointerEvent) => {
-      if (event.pointerType !== "mouse" || isDragging) return;
+    let rafId: number | null = null;
+    let pendingX = 0;
+    let pendingY = 0;
+
+    const evaluateProximity = () => {
+      rafId = null;
       const anchorCenterX =
         dockSide === "left" ? BUBBLE_SIZE / 2 : viewport.width - BUBBLE_SIZE / 2;
       const anchorCenterY = dockedTop + BUBBLE_SIZE / 2;
-      const dx = event.clientX - anchorCenterX;
-      const dy = event.clientY - anchorCenterY;
+      const dx = pendingX - anchorCenterX;
+      const dy = pendingY - anchorCenterY;
       const dist = Math.hypot(dx, dy);
 
       if (dist <= PROXIMITY_RADIUS_PX) {
@@ -377,7 +382,20 @@ export default function LiveChatBubbleWidget({
       }
     };
 
+    const onPointerMove = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse" || isDragging) return;
+      pendingX = event.clientX;
+      pendingY = event.clientY;
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(evaluateProximity);
+      }
+    };
+
     const onWindowBlur = () => {
+      if (proximityHideTimerRef.current !== null) {
+        window.clearTimeout(proximityHideTimerRef.current);
+        proximityHideTimerRef.current = null;
+      }
       setNearPointer(false);
       setIsBubbleHovered(false);
     };
@@ -387,6 +405,14 @@ export default function LiveChatBubbleWidget({
     return () => {
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("blur", onWindowBlur);
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (proximityHideTimerRef.current !== null) {
+        window.clearTimeout(proximityHideTimerRef.current);
+        proximityHideTimerRef.current = null;
+      }
     };
   }, [dockSide, dockedTop, isDragging, viewport.width]);
 
@@ -653,12 +679,14 @@ export default function LiveChatBubbleWidget({
           lastRevisionRef.current = data.revision;
         }
         if (data.unchanged) {
+          hasLoadedOnceRef.current = true;
           setHasLoadedOnce(true);
           return;
         }
         const nextTickets = Array.isArray(data.tickets) ? data.tickets : [];
         setTickets(nextTickets);
         if (data.counts) setCounts(data.counts);
+        hasLoadedOnceRef.current = true;
         setHasLoadedOnce(true);
       } catch {
         // silent network fallback on background poll
@@ -681,6 +709,7 @@ export default function LiveChatBubbleWidget({
       }
       setTickets(detail.tickets);
       if (detail.counts) setCounts(detail.counts);
+      hasLoadedOnceRef.current = true;
       setHasLoadedOnce(true);
     };
     window.addEventListener("jianlian-tickets-synced", onExternalTicketsSync);
@@ -704,17 +733,18 @@ export default function LiveChatBubbleWidget({
       setCounts({ processing: 0, completed: 0, flagged: 0, unread: 0, total: 0 });
       setSelectedTicketId(null);
       setCreatingNew(false);
+      hasLoadedOnceRef.current = false;
       setHasLoadedOnce(false);
       return;
     }
-    void fetchTickets(hasLoadedOnce);
-  }, [user, fetchTickets, hasLoadedOnce]);
+    void fetchTickets(hasLoadedOnceRef.current);
+  }, [user, fetchTickets]);
 
   // Visibility-aware polling for merchant replies (faster while open, light while closed)
   useEffect(() => {
     if (!user) return;
     if (open) {
-      void fetchTickets(hasLoadedOnce);
+      void fetchTickets(hasLoadedOnceRef.current);
     }
     const intervalMs = open ? POLL_OPEN_MS : POLL_CLOSED_MS;
     const timer = window.setInterval(() => {
@@ -723,7 +753,7 @@ export default function LiveChatBubbleWidget({
       }
     }, intervalMs);
     return () => window.clearInterval(timer);
-  }, [user, open, fetchTickets, hasLoadedOnce]);
+  }, [user, open, fetchTickets]);
 
   const action: "mark_read" = "mark_read";
   useTicketReceipts("chat", open && view === "chat" && user ? activeTicket?.id : undefined, tickets, setTickets, action);

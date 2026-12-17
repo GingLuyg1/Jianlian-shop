@@ -3,6 +3,7 @@
 import {
   type CSSProperties,
   type MouseEvent as ReactMouseEvent,
+  type MutableRefObject,
   type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
@@ -1917,7 +1918,7 @@ function PartnerBrandGlyph({ kind }: { kind: PartnerPromoSlot["visualKind"] }) {
     return (
       <span className="flex h-[58px] w-[58px] shrink-0 items-center justify-center">
         <img
-          src="/assets/showcase/weavetok-logo.png?v=20261214b"
+          src="/assets/showcase/weavetok-logo.webp?v=20261217"
           alt="Weave Tok Logo"
           className="h-full w-full object-contain drop-shadow-[0_4px_10px_rgba(92,118,196,0.22)]"
         />
@@ -1928,7 +1929,7 @@ function PartnerBrandGlyph({ kind }: { kind: PartnerPromoSlot["visualKind"] }) {
   return (
     <span className="flex h-[58px] w-[58px] shrink-0 items-center justify-center">
       <img
-        src="/assets/showcase/naifu-cloud-logo.png?v=20261214b"
+        src="/assets/showcase/naifu-cloud-logo.webp?v=20261217"
         alt="奶芙云 Logo"
         className="h-full w-full object-contain drop-shadow-[0_4px_10px_rgba(124,92,196,0.2)]"
       />
@@ -2143,19 +2144,37 @@ function DeveloperApiDemoTerminal() {
   );
 }
 
-export default function FlagshipHomeExperience({
-  isMobile,
-  categories,
-  mobileSecondaryItems,
+function HeroVariantsWithLiveSms({
+  heroDriftRef,
   onNavigateClick,
-}: FlagshipHomeExperienceProps) {
-  const [activeSectionIndex, setActiveSectionIndex] = useState(0);
-  const [stickyChapterIndex, setStickyChapterIndex] = useState(0);
-  const [productChapterIndex, setProductChapterIndex] = useState(0);
-  const [commsChapterIndex, setCommsChapterIndex] = useState(0);
-  const [selectedApiEndpointId, setSelectedApiEndpointId] = useState<string>(API_SMS_ENDPOINTS[0].id);
+}: {
+  heroDriftRef: MutableRefObject<HTMLDivElement | null>;
+  onNavigateClick: (event: ReactMouseEvent<HTMLAnchorElement>, href: string) => void;
+}) {
   const [smsDemoIndex, setSmsDemoIndex] = useState(0);
-  const [copiedCode, setCopiedCode] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+    const timer = window.setInterval(() => {
+      if (document.hidden || document.documentElement.dataset.storefrontNavigating === "true") return;
+      setSmsDemoIndex((prev) => (prev + 1) % LIVE_SMS_DEMOS.length);
+    }, 6400);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const activeSmsDemo = LIVE_SMS_DEMOS[smsDemoIndex % LIVE_SMS_DEMOS.length];
+
+  return (
+    <FlagshipHeroVariants
+      heroDriftRef={heroDriftRef}
+      activeSmsDemo={activeSmsDemo}
+      onNavigateClick={onNavigateClick}
+    />
+  );
+}
+
+function MetalBalanceCardPreview() {
   const [balanceCardAutoSweeping, setBalanceCardAutoSweeping] = useState(false);
   const balanceCardHoveredRef = useRef(false);
   const balanceSweepTimerRef = useRef<number | null>(null);
@@ -2190,6 +2209,11 @@ export default function FlagshipHomeExperience({
     }, 6000);
   }, [clearBalanceCardSweepTimers]);
 
+  useEffect(() => {
+    scheduleBalanceCardSweep();
+    return () => clearBalanceCardSweepTimers();
+  }, [scheduleBalanceCardSweep, clearBalanceCardSweepTimers]);
+
   const handleBalanceCardPointerEnter = useCallback(() => {
     balanceCardHoveredRef.current = true;
     clearBalanceCardSweepTimers();
@@ -2204,6 +2228,103 @@ export default function FlagshipHomeExperience({
     },
     [scheduleBalanceCardSweep]
   );
+
+  return (
+    <div
+      onPointerEnter={handleBalanceCardPointerEnter}
+      onPointerMove={(e) => handleTiltMove(e, 6.5)}
+      onPointerLeave={handleBalanceCardPointerLeave}
+      className={cn(
+        "cursor-pointer rounded-2xl border border-white/95 p-5",
+        styles.metalBalanceCard,
+        balanceCardAutoSweeping && styles.metalBalanceCardAutoSweep
+      )}
+    >
+      <div className="flex items-center justify-between">
+        <span className="text-[10.5px] font-bold tracking-[0.2em] text-[#8B532C]">
+          账户余额卡
+        </span>
+      </div>
+      <div className="mt-5 flex items-center justify-between">
+        <SimGoldChipIcon dark={false} />
+        <span className="font-mono text-[11px] font-bold tracking-[0.22em] text-[#8B532C]/65">
+          •••• 2026
+        </span>
+      </div>
+      <div className="mt-5 text-[19px] font-black leading-snug tracking-tight text-[#241B15]">
+        预存秒付 · 便捷结账
+      </div>
+    </div>
+  );
+}
+
+function MobileHomeWithLiveState({
+  totalProducts,
+  hasLiveCounts,
+  counts,
+  mobileSecondaryItems,
+  onNavigateClick,
+}: {
+  totalProducts: number;
+  hasLiveCounts: boolean;
+  counts: { sim?: number; digital?: number; ai?: number; gift?: number };
+  mobileSecondaryItems: FlagshipMobileSecondaryItem[];
+  onNavigateClick: (event: ReactMouseEvent<HTMLAnchorElement>, href: string) => void;
+}) {
+  const animatedTotalProducts = useAnimatedCount(totalProducts, 900);
+  const [smsDemoIndex, setSmsDemoIndex] = useState(0);
+  const [copiedCode, setCopiedCode] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+    const timer = window.setInterval(() => {
+      if (document.hidden || document.documentElement.dataset.storefrontNavigating === "true") return;
+      setSmsDemoIndex((prev) => (prev + 1) % LIVE_SMS_DEMOS.length);
+    }, 6400);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const activeSmsDemo = LIVE_SMS_DEMOS[smsDemoIndex % LIVE_SMS_DEMOS.length];
+
+  const handleCopyDemoCode = useCallback(() => {
+    const clean = activeSmsDemo.code.replace(/\s+/g, "");
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(clean).catch(() => undefined);
+    }
+    setCopiedCode(true);
+    window.setTimeout(() => setCopiedCode(false), 1600);
+  }, [activeSmsDemo.code]);
+
+  return (
+    <FlagshipMobileHome
+      animatedTotalProducts={animatedTotalProducts}
+      hasLiveCounts={hasLiveCounts}
+      counts={counts}
+      simItems={SIM_BRAND_SPECS}
+      digitalItems={DIGITAL_CONVEYOR_SPECS}
+      aiItems={AI_CONVEYOR_SPECS}
+      giftItems={GIFT_CONVEYOR_SPECS}
+      activeSmsDemo={activeSmsDemo}
+      copiedCode={copiedCode}
+      onCopyDemoCode={handleCopyDemoCode}
+      mobileSecondaryItems={mobileSecondaryItems}
+      onNavigateClick={onNavigateClick}
+    />
+  );
+}
+
+export default function FlagshipHomeExperience({
+  isMobile,
+  categories,
+  mobileSecondaryItems,
+  onNavigateClick,
+}: FlagshipHomeExperienceProps) {
+  const [activeSectionIndex, setActiveSectionIndex] = useState(0);
+  const [stickyChapterIndex, setStickyChapterIndex] = useState(0);
+  const [productChapterIndex, setProductChapterIndex] = useState(0);
+  const [commsChapterIndex, setCommsChapterIndex] = useState(0);
+  const [selectedApiEndpointId, setSelectedApiEndpointId] = useState<string>(API_SMS_ENDPOINTS[0].id);
   const [liveCounts, setLiveCounts] = useState<LiveCatalogCountsState | null>(null);
   const [marqueeProducts, setMarqueeProducts] = useState<LivingMarqueeProduct[]>(MARQUEE_FALLBACK_PRODUCTS);
 
@@ -2226,8 +2347,6 @@ export default function FlagshipHomeExperience({
   const [pillStyle, setPillStyle] = useState<{ left: number; width: number }>({ left: 4, width: 0 });
   const [commsPillStyle, setCommsPillStyle] = useState<{ left: number; width: number }>({ left: 4, width: 0 });
 
-  const animatedTotalProducts = useAnimatedCount(liveCounts?.totalProducts ?? 0, 900);
-
   const navSections = useMemo(
     () => [
       { id: "screen-storefront", num: "01", label: "首页" },
@@ -2241,7 +2360,6 @@ export default function FlagshipHomeExperience({
 
   const activeApiEndpoint =
     API_SMS_ENDPOINTS.find((ep) => ep.id === selectedApiEndpointId) ?? API_SMS_ENDPOINTS[0];
-  const activeSmsDemo = LIVE_SMS_DEMOS[smsDemoIndex % LIVE_SMS_DEMOS.length];
 
   const scrollToSection = useCallback((idx: number) => {
     const el = sectionRefs.current[idx];
@@ -2287,15 +2405,6 @@ export default function FlagshipHomeExperience({
       chapterLockRef.current = null;
     }
   }, []);
-
-  const handleCopyDemoCode = useCallback(() => {
-    const clean = activeSmsDemo.code.replace(/\s+/g, "");
-    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(clean).catch(() => undefined);
-    }
-    setCopiedCode(true);
-    window.setTimeout(() => setCopiedCode(false), 1600);
-  }, [activeSmsDemo.code]);
 
   useEffect(() => {
     let cancelled = false;
@@ -2515,22 +2624,6 @@ export default function FlagshipHomeExperience({
   }, [isMobile]);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
-    const timer = window.setInterval(() => {
-      if (document.hidden || document.documentElement.dataset.storefrontNavigating === "true") return;
-      setSmsDemoIndex((prev) => (prev + 1) % LIVE_SMS_DEMOS.length);
-    }, 6400);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  useEffect(() => {
-    if (isMobile || typeof window === "undefined") return;
-    scheduleBalanceCardSweep();
-    return () => clearBalanceCardSweepTimers();
-  }, [isMobile, scheduleBalanceCardSweep, clearBalanceCardSweepTimers]);
-
-  useEffect(() => {
     if (isMobile || typeof window === "undefined") return;
     const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
     const cachedDepthNodes = stageRootRef.current
@@ -2729,8 +2822,8 @@ export default function FlagshipHomeExperience({
   // =========================================================================
   if (isMobile) {
     return (
-      <FlagshipMobileHome
-        animatedTotalProducts={animatedTotalProducts}
+      <MobileHomeWithLiveState
+        totalProducts={liveCounts?.totalProducts ?? 0}
         hasLiveCounts={Boolean(liveCounts)}
         counts={{
           sim: simCount,
@@ -2738,13 +2831,6 @@ export default function FlagshipHomeExperience({
           ai: aiCount,
           gift: giftCount,
         }}
-        simItems={SIM_BRAND_SPECS}
-        digitalItems={DIGITAL_CONVEYOR_SPECS}
-        aiItems={AI_CONVEYOR_SPECS}
-        giftItems={GIFT_CONVEYOR_SPECS}
-        activeSmsDemo={activeSmsDemo}
-        copiedCode={copiedCode}
-        onCopyDemoCode={handleCopyDemoCode}
         mobileSecondaryItems={mobileSecondaryItems}
         onNavigateClick={onNavigateClick}
       />
@@ -2819,9 +2905,8 @@ export default function FlagshipHomeExperience({
           data-testid="flagship-ticker"
           className="relative z-10 mx-auto flex w-full max-w-[1450px] flex-1 items-center"
         >
-          <FlagshipHeroVariants
+          <HeroVariantsWithLiveSms
             heroDriftRef={heroDriftRef}
-            activeSmsDemo={activeSmsDemo}
             onNavigateClick={onNavigateClick}
           />
         </div>
@@ -3577,31 +3662,7 @@ export default function FlagshipHomeExperience({
                 </div>
 
                 <div className="relative z-10 my-6">
-                  <div
-                    onPointerEnter={handleBalanceCardPointerEnter}
-                    onPointerMove={(e) => handleTiltMove(e, 6.5)}
-                    onPointerLeave={handleBalanceCardPointerLeave}
-                    className={cn(
-                      "cursor-pointer rounded-2xl border border-white/95 p-5",
-                      styles.metalBalanceCard,
-                      balanceCardAutoSweeping && styles.metalBalanceCardAutoSweep
-                    )}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10.5px] font-bold tracking-[0.2em] text-[#8B532C]">
-                        账户余额卡
-                      </span>
-                    </div>
-                    <div className="mt-5 flex items-center justify-between">
-                      <SimGoldChipIcon dark={false} />
-                      <span className="font-mono text-[11px] font-bold tracking-[0.22em] text-[#8B532C]/65">
-                        •••• 2026
-                      </span>
-                    </div>
-                    <div className="mt-5 text-[19px] font-black leading-snug tracking-tight text-[#241B15]">
-                      预存秒付 · 便捷结账
-                    </div>
-                  </div>
+                  <MetalBalanceCardPreview />
                 </div>
 
                 <div className="relative z-10 space-y-4">

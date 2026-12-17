@@ -92,7 +92,7 @@ export const HOME_PARTNER_PROMO_SLOTS: PartnerPromoSlot[] = [
     domainLabel: "weavetok.com",
     ctaLabel: "访问 Weave Tok",
     href: "https://weavetok.com/",
-    coverImage: "/assets/showcase/partner-weavetok-banner.jpg?v=2",
+    coverImage: "/assets/showcase/partner-weavetok-banner.webp?v=2",
     visualKind: "token-relay",
   },
   {
@@ -112,7 +112,7 @@ export const HOME_PARTNER_PROMO_SLOTS: PartnerPromoSlot[] = [
     domainLabel: "naifuair.com",
     ctaLabel: "前往奶芙云",
     href: "https://naifuair.com/",
-    coverImage: "/assets/showcase/partner-naifucloud-banner.jpg",
+    coverImage: "/assets/showcase/partner-naifucloud-banner.webp",
     visualKind: "network-node",
   },
 ];
@@ -283,7 +283,7 @@ export const HOME_SHOWCASE_PROJECTS: HomeShowcaseProject[] = [
     href: "/products/ai-membership",
     secondaryLabel: "进入数字账号专区",
     secondaryHref: "/products/digital-accounts",
-    image: "/assets/showcase/project-01.jpg",
+    image: "/assets/showcase/project-01.webp",
     theme: "obsidian",
   },
   {
@@ -303,7 +303,7 @@ export const HOME_SHOWCASE_PROJECTS: HomeShowcaseProject[] = [
     href: "/products/sim-cards",
     secondaryLabel: "打开云端接码",
     secondaryHref: "/temp-phone",
-    image: "/assets/showcase/project-02.jpg",
+    image: "/assets/showcase/project-02.webp",
     theme: "warm",
   },
   {
@@ -323,7 +323,7 @@ export const HOME_SHOWCASE_PROJECTS: HomeShowcaseProject[] = [
     href: "/promotion",
     secondaryLabel: "查看 API 文档",
     secondaryHref: "/api-docs",
-    image: "/assets/showcase/project-03.jpg",
+    image: "/assets/showcase/project-03.webp",
     theme: "warm",
   },
 ];

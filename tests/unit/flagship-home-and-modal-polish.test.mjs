@@ -101,10 +101,10 @@ test("Storefront background restores 5 sculpted ceramic relief pieces without re
 
 test("Standalone WeChat/Alipay payment preview route and dynamic real-content flagship homepage are wired", () => {
   const showcaseDir = path.join(root, "public", "assets", "showcase");
-  for (const filename of ["project-01.jpg", "project-02.jpg", "project-03.jpg"]) {
+  for (const filename of ["project-01.webp", "project-02.webp", "project-03.webp"]) {
     const filePath = path.join(showcaseDir, filename);
     assert.ok(fs.existsSync(filePath), `Expected showcase image ${filename} to exist`);
-    assert.ok(fs.statSync(filePath).size > 20_000, `Expected showcase image ${filename} to be non-empty`);
+    assert.ok(fs.statSync(filePath).size > 5_000, `Expected showcase image ${filename} to be non-empty`);
   }
   assert.ok(
     !fs.existsSync(path.join(showcaseDir, "hero-flagship.jpg")),
@@ -394,10 +394,10 @@ test("Flagship v12+ wires site-wide high-fps scroll-morphing topbar, unified meg
   assert.match(showcaseConfig, /https:\/\/naifuair\.com\//);
   assert.match(showcaseConfig, /global-network-node/);
   assert.doesNotMatch(showcaseConfig, /即将开放|预留引流入口/);
-  for (const banner of ["partner-weavetok-banner.jpg", "partner-naifucloud-banner.jpg"]) {
+  for (const banner of ["partner-weavetok-banner.webp", "partner-naifucloud-banner.webp"]) {
     const bannerPath = path.join(root, "public", "assets", "showcase", banner);
     assert.ok(fs.existsSync(bannerPath), `Expected partner banner ${banner} to exist`);
-    assert.ok(fs.statSync(bannerPath).size > 20_000, `Expected partner banner ${banner} to be non-empty`);
+    assert.ok(fs.statSync(bannerPath).size > 5_000, `Expected partner banner ${banner} to be non-empty`);
   }
   const flagshipI18n = read("lib/i18n/dictionaries/flagship-home.ts");
   assert.match(flagshipI18n, /"前往奶芙云":\s*"Visit Naifu Cloud"/);

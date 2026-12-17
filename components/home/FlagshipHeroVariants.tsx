@@ -325,8 +325,8 @@ export default function FlagshipHeroVariants({
               className={cn(
                 "flex items-center gap-2 rounded-full",
                 isLaptopCompact
-                  ? "w-[320px] p-1.5 pl-4 sm:w-[390px]"
-                  : "w-[360px] p-2 pl-5 sm:w-[470px]",
+                  ? "w-full max-w-[320px] p-1.5 pl-4 sm:max-w-[390px]"
+                  : "w-full max-w-[360px] p-2 pl-5 sm:max-w-[470px]",
                 styles.heroSearchShell
               )}
             >

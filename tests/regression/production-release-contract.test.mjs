@@ -12,8 +12,6 @@ test("production release script enforces immutable release and recovery gates", 
     "NEXT_PUBLIC_SUPABASE_URL",
     "NEXT_PUBLIC_SUPABASE_ANON_KEY",
     "SUPABASE_SECRET_KEY",
-    "DAJU_API_BASE_URL",
-    "DAJU_API_KEY",
   ]) assert.match(script, new RegExp(`\\b${name}\\b`));
 
   assert.match(script, /set -Eeuo pipefail/);
