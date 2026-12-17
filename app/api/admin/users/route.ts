@@ -1,7 +1,7 @@
 ﻿import { NextResponse } from "next/server";
 
 import { requireApiSuperAdmin } from "@/lib/admin/api-auth";
-import { mergeSameEmailUsers, type DedupableAdminUser } from "@/lib/admin/user-dedup";
+import { type DedupableAdminUser } from "@/lib/admin/user-dedup";
 import {
   ADMIN_USER_PROFILE_CORE_SELECT,
   ADMIN_USER_PROFILE_EXTENDED_SELECT,
@@ -9,7 +9,8 @@ import {
   classifyAdminUserProfileSchemaError,
   parseAdminUserManagementCompatibility,
 } from "@/lib/admin/user-management-compatibility.mjs";
-import { POSTGREST_PAGE_SIZE, selectAllPaginated } from "@/lib/supabase/paginated-select";
+import { sanitizePostgrestFilterTerm } from "@/lib/security/postgrest-sanitize";
+import { chunkArray } from "@/lib/supabase/paginated-select";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { loadAllUserPaymentRiskOverrides } from "@/lib/risk/customer-trust-service";
 
@@ -19,8 +20,9 @@ const USER_COMPAT_CACHE_TTL_MS = 300_000;
 let userCompatCache: { expiresAt: number; value: ReturnType<typeof parseAdminUserManagementCompatibility> } | null = null;
 
 const PAGE_SIZE_DEFAULT = 20;
-const MAX_PROFILE_ROWS = 20_000;
+const MAX_SPEND_SORT_PROFILES = 500;
 const GUEST_LOOKUP_BATCH_SIZE = 12;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const GUEST_ACCOUNT_EMAIL = /^guest_[0-9a-f_]+@guest\.jianlian\.shop$|@guest\.jianlian\.shop$/i;
 const CONTACT_EMAIL = /^[^\s@%\\]+@[^\s@%\\]+\.[^\s@%\\]+$/;
 const ACCOUNT_STATUSES = new Set(["active", "restricted", "suspended", "disabled"]);
@@ -35,7 +37,8 @@ const SORTS = new Set([
   "spend_desc",
   "spend_asc",
 ]);
-const PAID_SPEND_ORDER_STATUSES = new Set(["paid", "processing", "delivered", "completed"]);
+const PAID_SPEND_ORDER_STATUSES = ["paid", "processing", "delivered", "completed"];
+const PAID_SPEND_ORDER_STATUS_SET = new Set(PAID_SPEND_ORDER_STATUSES);
 type ProfileRow = Record<string, unknown>;
 type NormalizedUser = DedupableAdminUser;
 
@@ -69,51 +72,83 @@ export async function GET(request: Request) {
   const requestedSort = url.searchParams.get("sort") ?? "newest";
   const sort = SORTS.has(requestedSort) ? requestedSort : "newest";
 
+  const isSpendSort = sort === "spend_desc" || sort === "spend_asc";
+  const from = (page - 1) * pageSize;
+
   try {
-    const [profileResult, compatibility, paidOrdersResult, paymentRiskOverrides] = await Promise.all([
-      loadAllProfiles(supabase, {
+    // DB-level filtering & pagination (.range + count:"exact") instead of pulling 20k profiles + 50k orders.
+    const rangeFrom = isSpendSort ? 0 : from;
+    const rangeTo = isSpendSort ? MAX_SPEND_SORT_PROFILES - 1 : from + pageSize - 1;
+
+    const [profileResult, compatibility, paymentRiskOverrides] = await Promise.all([
+      loadPagedProfiles(supabase, {
+        search,
         accountStatus,
         riskStatus,
+        role,
+        registeredFrom,
+        registeredTo,
         sort,
+        rangeFrom,
+        rangeTo,
       }),
       loadUserManagementCompatibility(admin.supabase),
-      loadAllPaidOrdersForSpend(supabase),
       loadAllUserPaymentRiskOverrides(supabase).catch(() => ({} as Record<string, never>)),
     ]);
+
     if (!profileResult.ok) {
       return json({ users: [], count: 0, page, pageSize, schemaReady: false, error: profileResult.error }, { status: 503 });
     }
 
-    const resolvedUsers = await resolveGuestContacts(profileResult.rows.map(normalizeProfile), serviceClient, paidOrdersResult.rows);
-    const deduplicatedUsers = mergeSameEmailUsers(resolvedUsers);
-    const enrichedUsers = attachUserSpendMetrics(deduplicatedUsers, paidOrdersResult.rows);
+    const normalizedPage = profileResult.rows.map(normalizeProfile);
+    const pageUserIds = normalizedPage.map((u) => u.id).filter(Boolean);
+    const pageEmails = Array.from(
+      new Set(
+        normalizedPage
+          .map((u) => u.email?.trim().toLowerCase() ?? "")
+          .filter((email) => Boolean(email) && !GUEST_ACCOUNT_EMAIL.test(email))
+      )
+    );
 
-    const filteredUsers = filterAndSortUsers(enrichedUsers, {
-      search,
-      accountStatus,
-      riskStatus,
-      role,
-      registeredFrom,
-      registeredTo,
-      sort,
-    });
+    // Fetch paid order metrics ONLY for the users on this page (<= 20 users, or bounded spend-sort window).
+    const paidOrdersResult = await loadPaidOrdersForUsers(supabase, pageUserIds, pageEmails);
 
-    const totalCount = filteredUsers.length;
-    const from = (page - 1) * pageSize;
-    const pageUsers = filteredUsers.slice(from, from + pageSize).map((user) => ({
+    let usersWithSpend = attachUserSpendMetrics(normalizedPage, paidOrdersResult.rows);
+    let truncated = false;
+
+    if (isSpendSort) {
+      truncated = profileResult.totalCount > MAX_SPEND_SORT_PROFILES;
+      const ts = (iso: string | null | undefined) => {
+        if (!iso) return 0;
+        const ms = Date.parse(iso);
+        return Number.isFinite(ms) ? ms : 0;
+      };
+      usersWithSpend.sort((a, b) => {
+        const diff =
+          sort === "spend_desc"
+            ? (Number(b.totalSpend) || 0) - (Number(a.totalSpend) || 0)
+            : (Number(a.totalSpend) || 0) - (Number(b.totalSpend) || 0);
+        return diff !== 0 ? diff : ts(b.createdAt) - ts(a.createdAt);
+      });
+      usersWithSpend = usersWithSpend.slice(from, from + pageSize);
+    }
+
+    // Resolve guest auth metadata ONLY for guest accounts actually on the current page.
+    const resolvedPageUsers = await resolveGuestContacts(usersWithSpend, serviceClient, paidOrdersResult.rows);
+    const pageUsers = resolvedPageUsers.map((user) => ({
       ...user,
       paymentRiskOverride: paymentRiskOverrides[user.id] ?? null,
     }));
 
     return json({
       users: pageUsers,
-      count: totalCount,
+      count: profileResult.totalCount,
       page,
       pageSize,
       filters: { accountStatus, riskStatus, role, sort },
-      truncated: profileResult.truncated,
-      warnings: profileResult.truncated
-        ? [`用户总数已达到单次聚合上限（${MAX_PROFILE_ROWS} 条），统计与搜索结果可能不完整。`]
+      truncated,
+      warnings: truncated
+        ? [`按消费排序仅在最新 ${MAX_SPEND_SORT_PROFILES} 条匹配用户中计算。`]
         : [],
       schemaReady: profileResult.schemaReady && compatibility.schemaReady,
       errors: compactErrors({
@@ -135,27 +170,54 @@ type PaidOrderSpendRow = {
   payment_status: string;
 };
 
-async function loadAllPaidOrdersForSpend(supabase: any): Promise<{ rows: PaidOrderSpendRow[] }> {
+async function loadPaidOrdersForUsers(
+  supabase: any,
+  userIds: string[],
+  emails: string[]
+): Promise<{ rows: PaidOrderSpendRow[] }> {
+  if (userIds.length === 0 && emails.length === 0) return { rows: [] };
   try {
-    const result = await selectAllPaginated<Record<string, unknown>>(
-      (from, to) =>
+    const queries: Array<PromiseLike<{ data: Record<string, unknown>[] | null; error: unknown }>> = [];
+    for (const ids of chunkArray(userIds, 100)) {
+      queries.push(
         supabase
           .from("orders")
           .select("id,user_id,customer_email,total_amount,status,payment_status")
+          .in("user_id", ids)
           .eq("payment_status", "paid")
-          .order("created_at", { ascending: false })
-          .range(from, to),
-      { pageSize: POSTGREST_PAGE_SIZE, maxRows: 50_000 }
-    );
-    if (result.error) return { rows: [] };
-    const rows: PaidOrderSpendRow[] = result.rows.map((r) => ({
-      id: String(r.id ?? ""),
-      user_id: textOrNull(r.user_id),
-      customer_email: textOrNull(r.customer_email)?.toLowerCase() ?? null,
-      total_amount: finiteNumber(r.total_amount),
-      status: String(r.status ?? "").toLowerCase(),
-      payment_status: String(r.payment_status ?? "").toLowerCase(),
-    }));
+          .in("status", PAID_SPEND_ORDER_STATUSES)
+      );
+    }
+    for (const mailChunk of chunkArray(emails, 100)) {
+      queries.push(
+        supabase
+          .from("orders")
+          .select("id,user_id,customer_email,total_amount,status,payment_status")
+          .in("customer_email", mailChunk)
+          .eq("payment_status", "paid")
+          .in("status", PAID_SPEND_ORDER_STATUSES)
+      );
+    }
+
+    const results = await Promise.all(queries);
+    const seen = new Set<string>();
+    const rows: PaidOrderSpendRow[] = [];
+    for (const res of results) {
+      if (res.error || !Array.isArray(res.data)) continue;
+      for (const r of res.data) {
+        const id = String(r.id ?? "");
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        rows.push({
+          id,
+          user_id: textOrNull(r.user_id),
+          customer_email: textOrNull(r.customer_email)?.toLowerCase() ?? null,
+          total_amount: finiteNumber(r.total_amount),
+          status: String(r.status ?? "").toLowerCase(),
+          payment_status: String(r.payment_status ?? "").toLowerCase(),
+        });
+      }
+    }
     return { rows };
   } catch {
     return { rows: [] };
@@ -167,7 +229,7 @@ function attachUserSpendMetrics(users: NormalizedUser[], paidOrders: PaidOrderSp
   const ordersByEmail = new Map<string, PaidOrderSpendRow[]>();
 
   for (const order of paidOrders) {
-    if (order.payment_status !== "paid" || !PAID_SPEND_ORDER_STATUSES.has(order.status)) continue;
+    if (order.payment_status !== "paid" || !PAID_SPEND_ORDER_STATUS_SET.has(order.status)) continue;
     if (order.user_id) {
       const list = ordersByUserId.get(order.user_id);
       if (list) list.push(order);
@@ -256,120 +318,114 @@ async function resolveGuestContacts(
   return users;
 }
 
-function filterAndSortUsers(
-  users: NormalizedUser[],
-  input: {
-    search: string;
-    accountStatus: string;
-    riskStatus: string;
-    role: string;
-    registeredFrom: string | null;
-    registeredTo: string | null;
-    sort: string;
-  }
-) {
-  const searchLower = input.search.trim().toLowerCase();
-  const fromMs = input.registeredFrom ? Date.parse(input.registeredFrom) : null;
-  const toMs = input.registeredTo ? Date.parse(input.registeredTo) : null;
-
-  const filtered = users.filter((user) => {
-    if (input.accountStatus !== "all" && user.accountStatus !== input.accountStatus) return false;
-    if (input.riskStatus !== "all" && user.riskStatus !== input.riskStatus) return false;
-    if (input.role !== "all" && user.role !== input.role) return false;
-
-    if (fromMs !== null || toMs !== null) {
-      const createdMs = user.createdAt ? Date.parse(user.createdAt) : Number.NaN;
-      if (!Number.isFinite(createdMs)) return false;
-      if (fromMs !== null && createdMs < fromMs) return false;
-      if (toMs !== null && createdMs > toMs) return false;
-    }
-
-    if (searchLower) {
-      const idMatch = user.id.toLowerCase().includes(searchLower) ||
-        Boolean(user.mergedGuestIds?.some((gid) => gid.toLowerCase().includes(searchLower)));
-      const emailMatch = (user.email ?? "").toLowerCase().includes(searchLower);
-      const nameMatch = (user.displayName ?? "").toLowerCase().includes(searchLower);
-      if (!idMatch && !emailMatch && !nameMatch) return false;
-    }
-
-    return true;
-  });
-
-  const ts = (iso: string | null | undefined) => {
-    if (!iso) return 0;
-    const ms = Date.parse(iso);
-    return Number.isFinite(ms) ? ms : 0;
-  };
-
-  filtered.sort((a, b) => {
-    if (input.sort === "oldest") {
-      return ts(a.createdAt) - ts(b.createdAt);
-    }
-    if (input.sort === "recent_activity") {
-      const loginDiff = ts(b.lastLoginAt) - ts(a.lastLoginAt);
-      return loginDiff !== 0 ? loginDiff : ts(b.createdAt) - ts(a.createdAt);
-    }
-    if (input.sort === "balance_desc") {
-      const diff = (Number(b.balance) || 0) - (Number(a.balance) || 0);
-      return diff !== 0 ? diff : ts(b.createdAt) - ts(a.createdAt);
-    }
-    if (input.sort === "balance_asc") {
-      const diff = (Number(a.balance) || 0) - (Number(b.balance) || 0);
-      return diff !== 0 ? diff : ts(b.createdAt) - ts(a.createdAt);
-    }
-    if (input.sort === "spend_desc") {
-      const diff = (Number(b.totalSpend) || 0) - (Number(a.totalSpend) || 0);
-      return diff !== 0 ? diff : ts(b.createdAt) - ts(a.createdAt);
-    }
-    if (input.sort === "spend_asc") {
-      const diff = (Number(a.totalSpend) || 0) - (Number(b.totalSpend) || 0);
-      return diff !== 0 ? diff : ts(b.createdAt) - ts(a.createdAt);
-    }
-    return ts(b.createdAt) - ts(a.createdAt);
-  });
-
-  return filtered;
-}
-
-type ProfileLoadInput = {
+type ProfilePageLoadInput = {
+  search: string;
   accountStatus: string;
   riskStatus: string;
+  role: string;
+  registeredFrom: string | null;
+  registeredTo: string | null;
   sort: string;
+  rangeFrom: number;
+  rangeTo: number;
 };
 
-async function loadAllProfiles(supabase: any, input: ProfileLoadInput) {
-  const extended = await runAllProfileQuery(supabase, ADMIN_USER_PROFILE_EXTENDED_SELECT);
-  if (!extended.error) return { ok: true as const, rows: extended.rows, truncated: extended.truncated, schemaReady: true };
+async function loadPagedProfiles(supabase: any, input: ProfilePageLoadInput) {
+  const extended = await runPagedProfileQuery(supabase, ADMIN_USER_PROFILE_EXTENDED_SELECT, input, "extended");
+  if (!extended.error) {
+    return { ok: true as const, rows: extended.rows, totalCount: extended.totalCount, schemaReady: true };
+  }
 
   if (classifyAdminUserProfileSchemaError(extended.error) === "optional_identity_missing") {
-    const core = await runAllProfileQuery(supabase, ADMIN_USER_PROFILE_CORE_SELECT);
-    if (!core.error) return { ok: true as const, rows: core.rows, truncated: core.truncated, schemaReady: true };
+    const core = await runPagedProfileQuery(supabase, ADMIN_USER_PROFILE_CORE_SELECT, input, "core");
+    if (!core.error) {
+      return { ok: true as const, rows: core.rows, totalCount: core.totalCount, schemaReady: true };
+    }
     if (classifyAdminUserProfileSchemaError(core.error) !== "required_management_missing") {
-      return { ok: false as const, rows: [], truncated: false, schemaReady: false, error: "用户资料读取失败，请稍后重试。" };
+      return { ok: false as const, rows: [], totalCount: 0, schemaReady: false, error: "用户资料读取失败，请稍后重试。" };
     }
   } else if (classifyAdminUserProfileSchemaError(extended.error) !== "required_management_missing") {
-    return { ok: false as const, rows: [], truncated: false, schemaReady: false, error: "用户资料读取失败，请稍后重试。" };
+    return { ok: false as const, rows: [], totalCount: 0, schemaReady: false, error: "用户资料读取失败，请稍后重试。" };
   }
 
   if (input.accountStatus !== "all" || input.riskStatus !== "all" || input.sort === "recent_activity") {
-    return { ok: false as const, rows: [], truncated: false, schemaReady: false, error: "当前数据库缺少所选筛选或排序需要的用户管理字段。" };
+    return {
+      ok: false as const,
+      rows: [],
+      totalCount: 0,
+      schemaReady: false,
+      error: "当前数据库缺少所选筛选或排序需要的用户管理字段。",
+    };
   }
-  const legacy = await runAllProfileQuery(supabase, ADMIN_USER_PROFILE_LEGACY_SELECT);
-  if (!legacy.error) return { ok: true as const, rows: legacy.rows, truncated: legacy.truncated, schemaReady: false };
-  return { ok: false as const, rows: [], truncated: false, schemaReady: false, error: "用户资料读取失败，请稍后重试。" };
+  const legacy = await runPagedProfileQuery(supabase, ADMIN_USER_PROFILE_LEGACY_SELECT, input, "legacy");
+  if (!legacy.error) {
+    return { ok: true as const, rows: legacy.rows, totalCount: legacy.totalCount, schemaReady: false };
+  }
+  return { ok: false as const, rows: [], totalCount: 0, schemaReady: false, error: "用户资料读取失败，请稍后重试。" };
 }
 
-async function runAllProfileQuery(supabase: any, select: string) {
-  const result = await selectAllPaginated<ProfileRow>(
-    (from, to) =>
-      supabase
-        .from("profiles")
-        .select(select)
-        .order("created_at", { ascending: false })
-        .range(from, to),
-    { pageSize: POSTGREST_PAGE_SIZE, maxRows: MAX_PROFILE_ROWS }
-  );
-  return { rows: result.rows, truncated: result.truncated, error: result.error };
+async function runPagedProfileQuery(
+  supabase: any,
+  select: string,
+  input: ProfilePageLoadInput,
+  tier: "extended" | "core" | "legacy"
+) {
+  let query = supabase.from("profiles").select(select, { count: "exact" });
+
+  if (input.role !== "all") {
+    query = query.eq("role", input.role);
+  }
+  if (tier !== "legacy") {
+    if (input.accountStatus !== "all") {
+      query = query.eq("account_status", input.accountStatus);
+    }
+    if (input.riskStatus !== "all") {
+      query = query.eq("risk_status", input.riskStatus);
+    }
+  }
+  if (input.registeredFrom) {
+    query = query.gte("created_at", input.registeredFrom);
+  }
+  if (input.registeredTo) {
+    query = query.lte("created_at", input.registeredTo);
+  }
+  if (input.search) {
+    const safeTerm = sanitizePostgrestFilterTerm(input.search, 120);
+    if (safeTerm) {
+      const orClauses: string[] = [`email.ilike.%${safeTerm}%`];
+      if (UUID_PATTERN.test(safeTerm)) {
+        orClauses.unshift(`id.eq.${safeTerm}`);
+      }
+      if (tier === "extended") {
+        orClauses.push(
+          `display_name.ilike.%${safeTerm}%`,
+          `full_name.ilike.%${safeTerm}%`,
+          `nickname.ilike.%${safeTerm}%`,
+          `name.ilike.%${safeTerm}%`
+        );
+      }
+      query = query.or(orClauses.join(","));
+    }
+  }
+
+  if (input.sort === "oldest") {
+    query = query.order("created_at", { ascending: true });
+  } else if (input.sort === "recent_activity" && tier !== "legacy") {
+    query = query.order("last_login_at", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false });
+  } else if (input.sort === "balance_desc") {
+    query = query.order("balance", { ascending: false }).order("created_at", { ascending: false });
+  } else if (input.sort === "balance_asc") {
+    query = query.order("balance", { ascending: true }).order("created_at", { ascending: false });
+  } else {
+    query = query.order("created_at", { ascending: false });
+  }
+
+  const { data, error, count } = await query.range(input.rangeFrom, input.rangeTo);
+  return {
+    rows: Array.isArray(data) ? (data as ProfileRow[]) : [],
+    totalCount: typeof count === "number" ? count : Array.isArray(data) ? data.length : 0,
+    error,
+  };
 }
 
 async function loadUserManagementCompatibility(supabase: any) {

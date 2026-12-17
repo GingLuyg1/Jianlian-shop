@@ -47,6 +47,7 @@ import {
 } from "@/lib/orders/admin-demo-orders";
 import { usePublicAuthProfile } from "@/components/auth/AuthProfileProvider";
 import TurnstileWidget from "@/components/security/TurnstileWidget";
+import { CountdownTimer, useExpiryReached } from "@/components/ui/CountdownTimer";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -210,10 +211,8 @@ function MyOrdersContent() {
     setIsLocalHost(host === "localhost" || host === "127.0.0.1");
   }, []);
 
-  const canShowAdminDemoToggle =
-    isLocalHost ||
-    authProfile?.role === "admin" ||
-    String(authUser?.email ?? "").toLowerCase() === "gac000189@gmail.com";
+  const isAdminAccount = authProfile?.role === "admin";
+  const canShowAdminDemoToggle = isLocalHost || isAdminAccount;
 
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [storedCount, setCount] = useState(0);
@@ -244,7 +243,8 @@ function MyOrdersContent() {
   const [turnstileResetSignal, setTurnstileResetSignal] = useState(0);
   const [guestOtpCode, setGuestOtpCode] = useState("");
   const [otpSending, setOtpSending] = useState(false);
-  const [otpCountdown, setOtpCountdown] = useState(0);
+  const [otpCooldownUntilMs, setOtpCooldownUntilMs] = useState<number | null>(null);
+  const otpCoolingDown = !useExpiryReached(otpCooldownUntilMs);
   const [otpSentEmail, setOtpSentEmail] = useState("");
   const [guestSearching, setGuestSearching] = useState(false);
   const [guestError, setGuestErrorState] = useState("");
@@ -273,14 +273,6 @@ function MyOrdersContent() {
 
   const cfRequired = turnstileEnabled && Boolean(turnstileSiteKey);
   const showOtpInput = !cfRequired || cfVerified;
-
-  useEffect(() => {
-    if (otpCountdown <= 0) return;
-    const timer = window.setInterval(() => {
-      setOtpCountdown((prev) => (prev <= 1 ? 0 : prev - 1));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [otpCountdown]);
 
   const runTokenLookup = useCallback(async (targetOrderNo: string, targetToken: string, openModalForMember = false) => {
     const cleanOrderNo = targetOrderNo.trim();
@@ -552,7 +544,11 @@ function MyOrdersContent() {
 
   const adminDemoOrders = useMemo(() => {
     if (!canShowAdminDemoToggle || !showAdminDemoOrders) return [];
-    const list = buildAdminDemoOrders(authUser?.email ?? "gac000189@gmail.com");
+    const safeDemoEmail =
+      authUser && !isGuestAuthUser(authUser) && authUser.email
+        ? authUser.email
+        : "demo@jianlian.shop";
+    const list = buildAdminDemoOrders(safeDemoEmail);
     const q = appliedSearch.trim().toLowerCase();
     if (!q) return list;
     return list.filter((o) => {
@@ -640,7 +636,7 @@ function MyOrdersContent() {
   }, []);
 
   async function handleSendGuestOtp() {
-    if (otpSending || otpCountdown > 0) return;
+    if (otpSending || otpCoolingDown) return;
     setGuestError("");
     const normalized = guestEmailInput.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
@@ -671,7 +667,7 @@ function MyOrdersContent() {
       } | null;
       if (!response.ok || !payload?.ok) {
         if (payload?.waitSeconds && payload.waitSeconds > 0) {
-          setOtpCountdown(payload.waitSeconds);
+          setOtpCooldownUntilMs(Date.now() + payload.waitSeconds * 1000);
         }
         if (payload?.code && payload.code.startsWith("TURNSTILE_")) {
           resetGuestTurnstile();
@@ -679,7 +675,7 @@ function MyOrdersContent() {
         throw new Error(payload?.error || "发送邮箱验证码失败，请稍后重试");
       }
       setOtpSentEmail(normalized);
-      setOtpCountdown(60);
+      setOtpCooldownUntilMs(Date.now() + 60_000);
       toast.success(payload.message || "验证码已发送至邮箱，请查收");
     } catch (err) {
       setGuestError(err instanceof Error ? err.message : "发送邮箱验证码失败，请稍后重试");
@@ -1047,14 +1043,19 @@ function MyOrdersContent() {
                                 type="button"
                                 variant="outline"
                                 tabIndex={showOtpInput ? 0 : -1}
-                                disabled={otpSending || otpCountdown > 0 || !showOtpInput}
+                                disabled={otpSending || otpCoolingDown || !showOtpInput}
                                 onClick={() => void handleSendGuestOtp()}
                                 className="h-10 shrink-0 rounded-xl border-transparent bg-white/95 px-4 text-xs font-semibold text-[#C24D18] shadow-2xs transition-colors hover:border-[#dfbe9e] hover:bg-[#FFF6ED]"
                               >
                                 {otpSending ? (
                                   <Loader2 className="h-4 w-4 animate-spin" />
-                                ) : otpCountdown > 0 ? (
-                                  `${otpCountdown}s 后重发`
+                                ) : otpCoolingDown ? (
+                                  <CountdownTimer
+                                    expiresAt={otpCooldownUntilMs}
+                                    format="seconds"
+                                    suffix=" 后重发"
+                                    expiredText="获取验证码"
+                                  />
                                 ) : (
                                   "获取验证码"
                                 )}

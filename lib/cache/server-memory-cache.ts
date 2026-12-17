@@ -1,6 +1,13 @@
 import "server-only";
 
-export type ServerCacheNamespace = "catalog" | "seo" | "dashboard" | "fivemail" | "settings" | "admin_badges";
+export type ServerCacheNamespace =
+  | "catalog"
+  | "seo"
+  | "dashboard"
+  | "dashboard_series"
+  | "fivemail"
+  | "settings"
+  | "admin_badges";
 
 type CacheEntry<T> = {
   value: T;

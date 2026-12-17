@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -9,7 +9,9 @@ import {
   CheckCircle2,
   Clipboard,
   ClipboardList,
+  Clock3,
   Copy,
+  CreditCard,
   ExternalLink,
   GraduationCap,
   Headphones,
@@ -142,6 +144,13 @@ export default function OrderSuccessPage() {
   );
 }
 
+const PENDING_PAYMENT_POLL_DELAYS_MS = [
+  3000, 3000, 3000,
+  5000, 5000, 5000,
+  8000, 8000, 8000,
+  12000, 12000, 12000,
+] as const;
+
 function OrderSuccessPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -149,7 +158,11 @@ function OrderSuccessPageContent() {
   const stayOnSuccessPage = searchParams.get("stay") === "1";
   const [order, setOrder] = useState<OrderRecord | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [pendingPollExhausted, setPendingPollExhausted] = useState(false);
   const [error, setError] = useState("");
+  const pendingPollTimerRef = useRef<number | null>(null);
+  const pendingPollInFlightRef = useRef(false);
 
   const loadOrder = useCallback(async (options?: { silent?: boolean }) => {
     const silent = options?.silent === true;
@@ -253,6 +266,8 @@ function OrderSuccessPageContent() {
   const visibleCustomerNote = formatCustomerVisibleOrderNote(order?.customer_note);
   const isPaid = paymentStatus === "paid" || paymentStatus === "partially_refunded";
   const isClosedAbnormal = ["cancelled", "expired", "failed", "refunded"].includes(orderStatus);
+  const isPendingPayment = Boolean(order && !isPaid && !isClosedAbnormal);
+  const orderPayHref = order?.order_no ? `/payment?order=${encodeURIComponent(order.order_no)}` : "/account/orders";
   const isDeliveryFailed = Boolean(
     isPaid &&
       !isClosedAbnormal &&
@@ -285,6 +300,89 @@ function OrderSuccessPageContent() {
     void loadOrder({ silent: true });
   }, [loadOrder, orderStatus]);
 
+  const handleManualRefresh = useCallback(async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await loadOrder({ silent: true });
+      toast.success("已刷新最新订单状态");
+    } finally {
+      setRefreshing(false);
+    }
+  }, [loadOrder, refreshing]);
+
+  useEffect(() => {
+    if (!order?.order_no || !isPendingPayment) {
+      setPendingPollExhausted(false);
+      if (pendingPollTimerRef.current !== null) {
+        window.clearTimeout(pendingPollTimerRef.current);
+        pendingPollTimerRef.current = null;
+      }
+      return;
+    }
+
+    let stopped = false;
+    let attempt = 0;
+    setPendingPollExhausted(false);
+
+    const clearPendingTimer = () => {
+      if (pendingPollTimerRef.current !== null) {
+        window.clearTimeout(pendingPollTimerRef.current);
+        pendingPollTimerRef.current = null;
+      }
+    };
+
+    const scheduleNext = () => {
+      if (stopped) return;
+      clearPendingTimer();
+      if (attempt >= PENDING_PAYMENT_POLL_DELAYS_MS.length) {
+        setPendingPollExhausted(true);
+        return;
+      }
+      if (document.hidden) return;
+      const delay = PENDING_PAYMENT_POLL_DELAYS_MS[attempt];
+      pendingPollTimerRef.current = window.setTimeout(() => {
+        void runPoll();
+      }, delay);
+    };
+
+    const runPoll = async () => {
+      if (stopped || document.hidden || pendingPollInFlightRef.current) return;
+      if (attempt >= PENDING_PAYMENT_POLL_DELAYS_MS.length) {
+        setPendingPollExhausted(true);
+        return;
+      }
+      attempt += 1;
+      pendingPollInFlightRef.current = true;
+      try {
+        await loadOrder({ silent: true });
+      } finally {
+        pendingPollInFlightRef.current = false;
+      }
+      if (!stopped) {
+        scheduleNext();
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (stopped) return;
+      if (document.hidden) {
+        clearPendingTimer();
+      } else {
+        scheduleNext();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    scheduleNext();
+
+    return () => {
+      stopped = true;
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      clearPendingTimer();
+    };
+  }, [isPendingPayment, loadOrder, order?.order_no]);
+
   const guide = buildOrderSuccessGuide({
     orderNo: order?.order_no ?? orderNo,
     productName,
@@ -314,7 +412,7 @@ function OrderSuccessPageContent() {
                     : orderStatus === "delivered" || orderStatus === "completed"
                       ? "支付成功，商品已发货"
                       : "支付成功"
-              : "订单创建成功";
+              : "订单待支付";
 
   const subheadline =
     orderStatus === "refunded"
@@ -329,7 +427,7 @@ function OrderSuccessPageContent() {
             ? isDeliveryFailed
               ? "款项已安全入账，但当前号码库存紧张或通道繁忙未能自动出号。请联系在线客服优先补发，或申请全额退回站内余额。"
               : guide.subtitle
-            : "订单已创建，请尽快完成支付；支付完成后系统将按商品方式为您发货。";
+            : "订单尚未完成支付，请点击下方「前往支付」完成付款；如已完成付款，系统将自动同步结果，也可点击手动刷新状态。";
 
   async function copyOrderNo() {
     if (!order?.order_no) return;
@@ -448,7 +546,7 @@ function OrderSuccessPageContent() {
                 <div
                   className={cn(
                     "space-y-2.5 rounded-2xl border p-4 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0",
-                    isClosedAbnormal || isDeliveryFailed
+                    isClosedAbnormal || isDeliveryFailed || isPendingPayment
                       ? "border-amber-200/80 bg-amber-50/75"
                       : isManualOrder && isPaid
                         ? "border-orange-200/80 bg-gradient-to-r from-orange-50/85 via-amber-50/60 to-white/60"
@@ -462,14 +560,18 @@ function OrderSuccessPageContent() {
                           "flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl shadow-xs sm:h-11 sm:w-11",
                           isClosedAbnormal
                             ? "bg-amber-100 text-amber-700"
-                            : isDeliveryFailed
+                            : isPendingPayment
                               ? "bg-gradient-to-br from-amber-500 to-orange-500 text-white"
-                              : isManualOrder && isPaid
-                                ? "bg-gradient-to-br from-orange-500 to-amber-500 text-white"
-                                : "bg-gradient-to-br from-emerald-500 to-teal-600 text-white"
+                              : isDeliveryFailed
+                                ? "bg-gradient-to-br from-amber-500 to-orange-500 text-white"
+                                : isManualOrder && isPaid
+                                  ? "bg-gradient-to-br from-orange-500 to-amber-500 text-white"
+                                  : "bg-gradient-to-br from-emerald-500 to-teal-600 text-white"
                         )}
                       >
-                        {isDeliveryFailed ? (
+                        {isPendingPayment ? (
+                          <Clock3 className="h-5 w-5" />
+                        ) : isDeliveryFailed ? (
                           <AlertTriangle className="h-5 w-5" />
                         ) : isManualOrder && isPaid ? (
                           <Headphones className="h-5 w-5" />
@@ -534,6 +636,52 @@ function OrderSuccessPageContent() {
                     <span>
                       部分通道库存不足：未出号差价 <strong>{formatMoney(refundedAmount)}</strong> 已自动退回您的站内余额，下方为已成功出号的邮箱内容。
                     </span>
+                  </div>
+                ) : null}
+
+                {/* 待支付操作卡：提供前往支付入口与手动刷新状态，避免误导为已成功 */}
+                {isPendingPayment ? (
+                  <div
+                    data-testid="order-success-pending-payment-card"
+                    className="space-y-3 rounded-2xl border border-amber-200/90 bg-gradient-to-br from-amber-50/90 via-orange-50/65 to-white/85 p-4 shadow-xs backdrop-blur-md sm:p-5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-sm font-extrabold text-amber-950">
+                        <Clock3 className="h-4 w-4 text-amber-600" />
+                        <span>等待完成支付</span>
+                      </div>
+                      <span className="text-[11px] font-medium text-amber-800/90">
+                        {pendingPollExhausted
+                          ? "自动同步已暂停，请手动刷新"
+                          : "正在自动同步支付结果…"}
+                      </span>
+                    </div>
+                    <p className="text-xs leading-5 text-slate-700">
+                      本单尚未收到支付确认。若您还未付款请点击「前往支付」；若已付款，请稍候片刻或点击「手动刷新状态」更新。
+                    </p>
+                    <div className="grid grid-cols-1 gap-2 pt-0.5 sm:grid-cols-2">
+                      <Button
+                        asChild
+                        data-testid="order-success-go-pay-btn"
+                        className="h-10 w-full rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 text-xs font-bold text-white shadow-sm hover:from-orange-600 hover:to-orange-700"
+                      >
+                        <Link href={orderPayHref}>
+                          <CreditCard className="mr-1.5 h-4 w-4" />
+                          前往支付
+                        </Link>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        data-testid="order-success-manual-refresh-btn"
+                        disabled={refreshing}
+                        onClick={() => void handleManualRefresh()}
+                        className="h-10 w-full rounded-xl border-amber-200/90 bg-white/90 text-xs font-semibold text-slate-800 hover:bg-white"
+                      >
+                        <RefreshCw className={cn("mr-1.5 h-3.5 w-3.5", refreshing && "animate-spin")} />
+                        {refreshing ? "正在刷新..." : "手动刷新状态"}
+                      </Button>
+                    </div>
                   </div>
                 ) : null}
 

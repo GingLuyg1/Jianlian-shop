@@ -31,6 +31,7 @@ import { TempPhoneAppLogo } from "@/components/temp-phone/TempPhoneAppLogo";
 import { usePublicAuthProfile } from "@/components/auth/AuthProfileProvider";
 import { PaymentMethodSelect } from "@/components/checkout/CheckoutPaymentMethodSelect";
 import { REQUIRED_AGREEMENT_TYPES } from "@/components/checkout/checkout-helpers";
+import { CountdownTimer } from "@/components/ui/CountdownTimer";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import SecondarySlidingIndicator from "@/components/products/SecondarySlidingIndicator";
 import selectionMotion from "@/components/ui/SelectionMotion.module.css";
@@ -246,18 +247,6 @@ function statusMeta(act: TempPhoneActivation) {
   };
 }
 
-function formatCountdown(expiresAt: string | null, nowMs: number): { label: string; pct: number } {
-  if (!expiresAt) return { label: "—", pct: 0 };
-  if (!nowMs) return { label: "20:00", pct: 100 };
-  const diffMs = Date.parse(expiresAt) - nowMs;
-  if (!Number.isFinite(diffMs) || diffMs <= 0) return { label: "已到期", pct: 0 };
-  const diffSec = Math.floor(diffMs / 1000);
-  const m = Math.floor(diffSec / 60);
-  const s = diffSec % 60;
-  const pct = Math.max(0, Math.min(100, (diffMs / (20 * 60 * 1000)) * 100));
-  return { label: `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`, pct };
-}
-
 async function copyText(text: string, label = "已复制") {
   try {
     await navigator.clipboard.writeText(text);
@@ -356,13 +345,14 @@ export default function TempPhoneWorkspaceClient() {
 
   const [legalDocs, setLegalDocs] = useState<LegalDoc[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const checkoutIdempotencyRef = useRef<{ fingerprint: string; requestId: string } | null>(null);
 
   const [activations, setActivations] = useState<TempPhoneActivation[]>([]);
   const [activationsLoading, setActivationsLoading] = useState(false);
   const [pollingId, setPollingId] = useState<string | null>(null);
   const [actionId, setActionId] = useState<string | null>(null);
-  const [nowMs, setNowMs] = useState(0);
-  const pollLockRef = useRef(false);
+  const pollingIdsRef = useRef<Set<string>>(new Set());
   const incomingOrderNo = (searchParams?.get("order") ?? "").trim();
   const [incomingOrderWaiting, setIncomingOrderWaiting] = useState(false);
 
@@ -384,20 +374,14 @@ export default function TempPhoneWorkspaceClient() {
     }
   }, [searchParams]);
 
-  // Auto-fill contact email ONCE when logged in so user can freely clear/edit it
+  // Auto-fill contact email ONCE when logged in as a non-guest user so user can freely clear/edit it
   useEffect(() => {
-    if (user?.email && !emailAutoFilledRef.current) {
+    if (user && !isGuestAuthUser(user) && user.email && !emailAutoFilledRef.current) {
       emailAutoFilledRef.current = true;
       setContactEmail(user.email);
       setEmailError(false);
     }
-  }, [user?.email]);
-
-  useEffect(() => {
-    setNowMs(Date.now());
-    const t = window.setInterval(() => setNowMs(Date.now()), 1000);
-    return () => window.clearInterval(t);
-  }, []);
+  }, [user]);
 
   useEffect(() => {
     void loadPublicRechargeChannels().then((list) => {
@@ -523,8 +507,8 @@ export default function TempPhoneWorkspaceClient() {
 
   const pollActivation = useCallback(
     async (id: string, silent = false) => {
-      if (pollLockRef.current && silent) return;
-      pollLockRef.current = true;
+      if (pollingIdsRef.current.has(id)) return;
+      pollingIdsRef.current.add(id);
       if (!silent) setPollingId(id);
       try {
         const res = await fetchWithTimeout(`/api/temp-phone/activations/${id}/poll`, {
@@ -551,25 +535,44 @@ export default function TempPhoneWorkspaceClient() {
           }
         }
       } finally {
-        pollLockRef.current = false;
-        if (!silent) setPollingId(null);
+        pollingIdsRef.current.delete(id);
+        if (!silent) setPollingId((prev) => (prev === id ? null : prev));
       }
     },
     []
   );
 
-  // Auto-poll pending activations every 4 seconds
-  useEffect(() => {
-    if (!isLoggedIn) return;
-    const pendingList = activations.filter((a) => a.status === "pending" && !a.refunded);
-    if (pendingList.length === 0) return;
+  const pendingActivationIds = useMemo(
+    () => activations.filter((a) => a.status === "pending" && !a.refunded).map((a) => a.id),
+    [activations]
+  );
+  const pendingActivationIdsKey = pendingActivationIds.join(",");
 
-    const timer = window.setInterval(() => {
-      const target = pendingList[0];
-      if (target) void pollActivation(target.id, true);
-    }, 4000);
-    return () => window.clearInterval(timer);
-  }, [activations, isLoggedIn, pollActivation]);
+  // Auto-poll all pending activations every 4 seconds (skip while page is hidden)
+  useEffect(() => {
+    if (!isLoggedIn || !pendingActivationIdsKey) return;
+    const ids = pendingActivationIdsKey.split(",").filter(Boolean);
+    if (ids.length === 0) return;
+
+    const pollAllPending = () => {
+      if (document.hidden) return;
+      for (const id of ids) {
+        void pollActivation(id, true);
+      }
+    };
+
+    const timer = window.setInterval(pollAllPending, 4000);
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        pollAllPending();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [isLoggedIn, pendingActivationIdsKey, pollActivation]);
 
   const currentProductObj = useMemo(() => {
     return (
@@ -683,6 +686,7 @@ export default function TempPhoneWorkspaceClient() {
   );
 
   const handleCheckout = async () => {
+    if (submittingRef.current || submitting) return;
     if (!selectedOffer || selectedOffer.stock <= 0) {
       toast.warning("请选择一个当前有库存的国家/运营商通道");
       return;
@@ -717,6 +721,19 @@ export default function TempPhoneWorkspaceClient() {
       return;
     }
 
+    const intentFingerprint = `${selectedOffer.country}:${selectedOffer.operator}:${selectedOffer.product}|${paymentMethod}|${cleanEmail.toLowerCase()}`;
+    if (
+      !checkoutIdempotencyRef.current ||
+      checkoutIdempotencyRef.current.fingerprint !== intentFingerprint
+    ) {
+      checkoutIdempotencyRef.current = {
+        fingerprint: intentFingerprint,
+        requestId: `tp-${createSafeUuid()}`,
+      };
+    }
+    const clientRequestId = checkoutIdempotencyRef.current.requestId;
+
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       const res = await fetchWithTimeout("/api/temp-phone/checkout", {
@@ -728,7 +745,7 @@ export default function TempPhoneWorkspaceClient() {
           product: selectedOffer.product,
           payment_method: paymentMethod,
           customer_email: cleanEmail,
-          client_request_id: `tp-${createSafeUuid()}`,
+          client_request_id: clientRequestId,
           agreements: agreementPayload,
           agreement_version_ids: agreementPayload,
         }),
@@ -743,6 +760,9 @@ export default function TempPhoneWorkspaceClient() {
       if (!res.ok) {
         throw new Error(payload?.error || "全球接码下单失败");
       }
+
+      // 下单成功后重置表单幂等键，防止下一次购买复用旧键
+      checkoutIdempotencyRef.current = null;
 
       if (paymentMethod === "balance") {
         notifyAccountBalanceUpdated();
@@ -777,6 +797,7 @@ export default function TempPhoneWorkspaceClient() {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "下单失败，请重试");
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -847,7 +868,6 @@ export default function TempPhoneWorkspaceClient() {
       !act.refunded &&
       (act.status === "received" || Boolean(act.latest_code)) &&
       act.status !== "finished";
-    const countdown = formatCountdown(act.expires_at, nowMs);
     const countryIso = offers.find((o) => o.country === act.country)?.iso || act.country.slice(0, 2);
 
     return (
@@ -912,22 +932,34 @@ export default function TempPhoneWorkspaceClient() {
             </span>
           </button>
           {isPending ? (
-            <span className="inline-flex shrink-0 items-center gap-1 font-mono text-xs font-bold text-[#c2410c]">
-              <Clock3 className="h-3.5 w-3.5" />
-              {countdown.label}
-            </span>
+            <CountdownTimer
+              expiresAt={act.expires_at}
+              totalSeconds={20 * 60}
+              render={({ formattedMmSs, expired }) => (
+                <span className="inline-flex shrink-0 items-center gap-1 font-mono text-xs font-bold text-[#c2410c]">
+                  <Clock3 className="h-3.5 w-3.5" />
+                  {!act.expires_at ? "—" : expired ? "已到期" : formattedMmSs}
+                </span>
+              )}
+            />
           ) : null}
         </div>
 
-        {/* 倒计时进度条 */}
+        {/* 倒计时进度条（独立 1Hz 叶子组件，不触发外层工作台重渲染） */}
         {isPending ? (
           <div className="space-y-1">
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-orange-100/75">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-[#df7334] to-[#f59e0b] transition-all duration-700"
-                style={{ width: `${countdown.pct}%` }}
-              />
-            </div>
+            <CountdownTimer
+              expiresAt={act.expires_at}
+              totalSeconds={20 * 60}
+              render={({ pct }) => (
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-orange-100/75">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[#df7334] to-[#f59e0b] transition-all duration-700"
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+              )}
+            />
             <p className="flex items-center justify-between text-[10.5px] text-slate-500">
               <span className="inline-flex items-center gap-1">
                 <Radio className="h-3 w-3 animate-pulse text-orange-500" />

@@ -250,6 +250,7 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
       active = false;
     };
   }, [publicAuthReady, authUserId]);
+  const prevProductIdRef = useRef(productId);
   const paymentDropdownRef = useRef<HTMLDivElement | null>(null);
   const clientRequestIdRef = useRef("");
   const lastConfigFingerprintRef = useRef("");
@@ -257,6 +258,26 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
   const lastBalanceFetchAtRef = useRef(0);
   const navigatingOutRef = useRef(false);
   const submissionGuardRef = useRef(createCheckoutSubmissionGuard());
+
+  useEffect(() => {
+    if (prevProductIdRef.current === productId) return;
+    prevProductIdRef.current = productId;
+    setSelectedSkuId(requestedSkuId || "");
+    setQuantity(1);
+    setQuantityDraft("1");
+    setMuseInviteCode("");
+    setMuseInviteCodeTouched(false);
+    setCustomerNote("");
+    setCouponCode("");
+    setAppliedCoupon(null);
+    setCouponError("");
+    setCouponLoading(false);
+    couponGeneration.current += 1;
+    userPickedPaymentRef.current = false;
+    setGuestTurnstileToken("");
+    setGuestTurnstileResetSignal((v) => v + 1);
+    lastConfigFingerprintRef.current = "";
+  }, [productId, requestedSkuId]);
 
   const checkoutSessionKey = useMemo(
     () => `jianlian:checkout-balance:${productId || "unknown"}`,
@@ -1113,6 +1134,13 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
     if (!submissionGuardRef.current.tryStart()) return;
     setSubmitLoading(true);
 
+    const resetGuestTurnstileToken = () => {
+      if (needsGuestTurnstile || guestTurnstileToken) {
+        setGuestTurnstileToken("");
+        setGuestTurnstileResetSignal((v) => v + 1);
+      }
+    };
+
     try {
       if (!authUserId && paymentMethod !== "balance") {
         const guestRes = await fetchWithTimeout("/api/auth/guest-session", {
@@ -1125,10 +1153,7 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
         });
         const guestPayload = (await guestRes.json().catch(() => null)) as { error?: string } | null;
         if (!guestRes.ok) {
-          if (needsGuestTurnstile) {
-            setGuestTurnstileToken("");
-            setGuestTurnstileResetSignal((v) => v + 1);
-          }
+          resetGuestTurnstileToken();
           throw new Error(guestPayload?.error || "游客下单通道初始化失败，请稍后重试或登录购买");
         }
       }
@@ -1215,6 +1240,7 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
       const responseClassification = classifyCheckoutOrderResponse(response.status, result);
 
       if (!response.ok) {
+        resetGuestTurnstileToken();
         const message = result?.error ?? "订单创建失败，请稍后重试";
         if (response.status === 401) {
           navigatingOutRef.current = true;
@@ -1336,6 +1362,7 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
       router.push(`/payment?order=${encodeURIComponent(orderNo)}`);
     } catch (submitError) {
       navigatingOutRef.current = false;
+      resetGuestTurnstileToken();
       const submitMessage =
         submitError instanceof Error && submitError.message.trim()
           ? submitError.message.trim()

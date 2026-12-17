@@ -241,6 +241,162 @@ export function useAdminDashboard() {
         },
       };
     }
+    if (data.rawSeries.agg) {
+      const agg = data.rawSeries.agg;
+      const inRangeDay = (day?: string | null) => Boolean(day && day >= fromKey && day <= toKey);
+      const rangeDays = Math.max(1, Math.round((dateFilter.to.getTime() - dateFilter.from.getTime()) / 86_400_000) + 1);
+      const prevTo = addDays(dateFilter.from, -1);
+      const prevFrom = addDays(dateFilter.from, -rangeDays);
+      const prevFromKey = formatBusinessDateKey(prevFrom);
+      const prevToKey = formatBusinessDateKey(prevTo);
+      const inPrevDay = (day?: string | null) => Boolean(day && day >= prevFromKey && day <= prevToKey);
+
+      const sumOrders = (predicate: (day?: string | null) => boolean) => {
+        let payAmount = 0;
+        let balanceConsumeAmount = 0;
+        let orderCount = 0;
+        let paidOrderCount = 0;
+        let payingUsers = 0;
+        for (const row of agg.daily_orders ?? []) {
+          if (!predicate(row.day)) continue;
+          payAmount += safeNumber(row.pay_amount);
+          balanceConsumeAmount += safeNumber(row.balance_consume_amount);
+          orderCount += safeNumber(row.order_count);
+          paidOrderCount += safeNumber(row.paid_count);
+          payingUsers += safeNumber(row.buyers_count);
+        }
+        return {
+          payAmount: Number(payAmount.toFixed(2)),
+          balanceConsumeAmount: Number(balanceConsumeAmount.toFixed(2)),
+          orderCount,
+          paidOrderCount,
+          payingUsers,
+        };
+      };
+
+      const sumRecharges = (predicate: (day?: string | null) => boolean) => {
+        let amount = 0;
+        let count = 0;
+        for (const row of agg.daily_recharges ?? []) {
+          if (!predicate(row.day)) continue;
+          amount += safeNumber(row.succeeded_amount);
+          count += safeNumber(row.succeeded_count);
+        }
+        return { amount: Number(amount.toFixed(2)), count };
+      };
+
+      const sumVisits = (predicate: (day?: string | null) => boolean) => {
+        let pv = 0;
+        let uv = 0;
+        for (const row of agg.daily_visits ?? []) {
+          if (!predicate(row.day)) continue;
+          pv += safeNumber(row.pv);
+          uv += safeNumber(row.uv);
+        }
+        return { pv, uv };
+      };
+
+      const sumUsers = (predicate: (day?: string | null) => boolean) => {
+        let count = 0;
+        for (const row of agg.daily_users ?? []) {
+          if (!predicate(row.day)) continue;
+          count += safeNumber(row.new_users);
+        }
+        return count;
+      };
+
+      const curOrders = sumOrders(inRangeDay);
+      const prevOrders = sumOrders(inPrevDay);
+      const curRecharges = sumRecharges(inRangeDay);
+      const prevRecharges = sumRecharges(inPrevDay);
+      const curVisitsRaw = sumVisits(inRangeDay);
+      const prevVisitsRaw = sumVisits(inPrevDay);
+      const todayBizKey = formatBusinessDateKey(startOfToday());
+      const yesterdayBizKey = formatBusinessDateKey(addDays(startOfToday(), -1));
+
+      let uv = curVisitsRaw.uv;
+      let pv = curVisitsRaw.pv;
+      if (dateFilter.preset === "today" || (fromKey === todayBizKey && toKey === todayBizKey)) {
+        uv = safeNumber(agg.visit_totals?.today_uv ?? curVisitsRaw.uv);
+        pv = safeNumber(agg.visit_totals?.today_pv ?? curVisitsRaw.pv);
+      } else if (dateFilter.preset === "yesterday" || (fromKey === yesterdayBizKey && toKey === yesterdayBizKey)) {
+        uv = safeNumber(agg.visit_totals?.yesterday_uv ?? curVisitsRaw.uv);
+        pv = safeNumber(agg.visit_totals?.yesterday_pv ?? curVisitsRaw.pv);
+      } else if (dateFilter.preset === "7d" && toKey === todayBizKey) {
+        uv = safeNumber(agg.visit_totals?.week_uv ?? curVisitsRaw.uv);
+        pv = safeNumber(agg.visit_totals?.week_pv ?? curVisitsRaw.pv);
+      } else if (dateFilter.preset === "30d" && toKey === todayBizKey) {
+        uv = safeNumber(agg.visit_totals?.month_uv ?? curVisitsRaw.uv);
+        pv = safeNumber(agg.visit_totals?.month_pv ?? curVisitsRaw.pv);
+      }
+
+      const prevUv =
+        dateFilter.preset === "today"
+          ? safeNumber(agg.visit_totals?.yesterday_uv ?? prevVisitsRaw.uv)
+          : prevVisitsRaw.uv;
+      const prevPv =
+        dateFilter.preset === "today"
+          ? safeNumber(agg.visit_totals?.yesterday_pv ?? prevVisitsRaw.pv)
+          : prevVisitsRaw.pv;
+
+      let refundAmount = 0;
+      for (const row of agg.daily_refunds ?? []) {
+        if (!inRangeDay(row.day)) continue;
+        refundAmount += safeNumber(row.refund_amount);
+      }
+      refundAmount = Number(refundAmount.toFixed(2));
+
+      let invitedNewUsers = 0;
+      for (const row of agg.daily_referrals ?? []) {
+        if (!inRangeDay(row.day)) continue;
+        invitedNewUsers += safeNumber(row.invited_count);
+      }
+
+      const newUsers = sumUsers(inRangeDay);
+      const prevNewUsers = sumUsers(inPrevDay);
+      const successRateNum =
+        curOrders.orderCount > 0 ? (curOrders.paidOrderCount / curOrders.orderCount) * 100 : null;
+      const successRate = successRateNum !== null ? `${successRateNum.toFixed(1)}%` : "—";
+      const visitorConversionNum = uv > 0 ? (curOrders.payingUsers / uv) * 100 : null;
+      const visitorConversionRate = visitorConversionNum !== null ? `${visitorConversionNum.toFixed(1)}%` : "—";
+      const prevSuccessRateNum =
+        prevOrders.orderCount > 0 ? (prevOrders.paidOrderCount / prevOrders.orderCount) * 100 : null;
+      const prevVisitorConvNum = prevUv > 0 ? (prevOrders.payingUsers / prevUv) * 100 : null;
+
+      return {
+        payAmount: curOrders.payAmount,
+        refundAmount,
+        rechargeAmount: curRecharges.amount,
+        balanceConsumeAmount: curOrders.balanceConsumeAmount,
+        rechargeCount: curRecharges.count,
+        orderCount: curOrders.orderCount,
+        paidOrderCount: curOrders.paidOrderCount,
+        payingUsers: curOrders.payingUsers,
+        visitorConversionRate,
+        visitorConversionNum,
+        successRate,
+        successRateNum,
+        uv,
+        pv,
+        newUsers,
+        invitedNewUsers,
+        totalInvitedUsers: safeNumber(agg.total_referrals),
+        totalUsers: safeNumber(agg.user_totals?.total_users),
+        prev: {
+          payAmount: prevOrders.payAmount,
+          rechargeAmount: prevRecharges.amount,
+          orderCount: prevOrders.orderCount,
+          paidOrderCount: prevOrders.paidOrderCount,
+          payingUsers: prevOrders.payingUsers,
+          uv: prevUv,
+          pv: prevPv,
+          newUsers: prevNewUsers,
+          successRateNum: prevSuccessRateNum,
+          visitorConvNum: prevVisitorConvNum,
+        },
+      };
+    }
+
     const orders = data.rawSeries.orders?.filter((row) => inDateFilterRange(row.created_at)) ?? null;
     const recharges = data.rawSeries.recharges?.filter((row) => inDateFilterRange(row.created_at)) ?? null;
     const visits = data.rawSeries.visits?.filter((row) => inDateFilterRange(row.visit_date)) ?? null;
@@ -293,8 +449,18 @@ export function useAdminDashboard() {
     const pv = visits ? visits.length : null;
     const newUsers = users ? users.length : null;
     const invitedNewUsers = referrals ? referrals.length : null;
-    const totalInvitedUsers = data.rawSeries.referrals ? data.rawSeries.referrals.length : null;
-    const totalUsers = data.rawSeries.users ? data.rawSeries.users.length : null;
+    const totalInvitedUsers =
+      typeof data.rawSeries.totalReferralsCount === "number"
+        ? data.rawSeries.totalReferralsCount
+        : data.rawSeries.referrals
+          ? data.rawSeries.referrals.length
+          : null;
+    const totalUsers =
+      typeof data.rawSeries.totalUsersCount === "number"
+        ? data.rawSeries.totalUsersCount
+        : data.rawSeries.users
+          ? data.rawSeries.users.length
+          : null;
     const visitorConversionNum = uv !== null && uv > 0 && payingUsers !== null ? (payingUsers / uv) * 100 : null;
     const visitorConversionRate = visitorConversionNum !== null ? `${visitorConversionNum.toFixed(1)}%` : "—";
 
@@ -358,7 +524,7 @@ export function useAdminDashboard() {
         visitorConvNum: prevVisitorConvNum,
       },
     };
-  }, [data, dateFilter.from, dateFilter.preset, dateFilter.to, dateKeyOf, fastSummary, inDateFilterRange]);
+  }, [data, dateFilter.from, dateFilter.preset, dateFilter.to, dateKeyOf, fastSummary, fromKey, inDateFilterRange, toKey]);
 
   const activePayValue = periodStats?.payAmount ?? null;
   const activeOrderValue = periodStats?.orderCount ?? null;
@@ -385,6 +551,7 @@ export function useAdminDashboard() {
 
   const filteredChannels = useMemo<ChannelStat[]>(() => {
     if (!data) return [];
+    if (data.rawSeries.agg) return data.channels;
     const configs = data.rawSeries.channelConfigs;
     const sessions = data.rawSeries.sessions?.filter((s) => inDateFilterRange(String(s.created_at ?? ""))) ?? null;
     return CHANNELS.map((channel) => {
@@ -407,19 +574,32 @@ export function useAdminDashboard() {
 
   const allSortedProductRows = useMemo(() => {
     if (!data?.rawSeries.products) return [];
+    const agg = data.rawSeries.agg ?? null;
     const items = (data.rawSeries.orderItems ?? []).filter((item) => inDateFilterRange(item.created_at));
     const visits = (data.rawSeries.visits ?? []).filter((v) => inDateFilterRange(v.visit_date));
     const salesByProduct = new Map<string, { orders: number; amount: number; name: string }>();
-    for (const item of items) {
-      const key = item.product_id ?? item.product_name ?? "";
-      if (!key) continue;
-      const cur = salesByProduct.get(key) ?? { orders: 0, amount: 0, name: item.product_name ?? "未知商品" };
-      cur.orders += safeNumber(item.quantity);
-      cur.amount += safeNumber(item.line_total);
-      salesByProduct.set(key, cur);
+    if (items.length > 0) {
+      for (const item of items) {
+        const key = item.product_id ?? item.product_name ?? "";
+        if (!key) continue;
+        const cur = salesByProduct.get(key) ?? { orders: 0, amount: 0, name: item.product_name ?? "未知商品" };
+        cur.orders += safeNumber(item.quantity);
+        cur.amount += safeNumber(item.line_total);
+        salesByProduct.set(key, cur);
+      }
+    } else if (agg && Array.isArray(agg.product_ranks)) {
+      for (const rank of agg.product_ranks) {
+        if (!rank.id) continue;
+        salesByProduct.set(rank.id, {
+          orders: safeNumber(rank.sales),
+          amount: safeNumber(rank.amount),
+          name: rank.product_name || "未知商品",
+        });
+      }
     }
     const clicksByToken = new Map<string, number>();
     const uniqueClickVisitorsByToken = new Map<string, Set<string>>();
+    const uniqueClickCountByToken = new Map<string, number>();
     const allExposureVisitors = new Set<string>();
     const addUniqueClick = (token: string, visitorKey: string) => {
       let set = uniqueClickVisitorsByToken.get(token);
@@ -429,23 +609,35 @@ export function useAdminDashboard() {
       }
       set.add(visitorKey);
     };
-    for (const v of visits) {
-      const p = v.page_path ?? "";
-      const vk = String(v.visitor_key ?? "").trim();
-      if (vk) allExposureVisitors.add(vk);
-      if (!p) continue;
-      const m1 = p.match(/\/products\/([^/?#]+)/);
-      if (m1?.[1]) {
-        clicksByToken.set(m1[1], (clicksByToken.get(m1[1]) ?? 0) + 1);
-        if (vk) addUniqueClick(m1[1], vk);
+    if (agg && visits.length === 0) {
+      for (const pvRow of agg.product_page_visits ?? []) {
+        if (!pvRow.day || pvRow.day < fromKey || pvRow.day > toKey) continue;
+        const p = pvRow.page_path ?? "";
+        const m1 = p.match(/\/products\/([^/?#]+)/);
+        if (m1?.[1]) {
+          clicksByToken.set(m1[1], (clicksByToken.get(m1[1]) ?? 0) + safeNumber(pvRow.pv));
+          uniqueClickCountByToken.set(m1[1], (uniqueClickCountByToken.get(m1[1]) ?? 0) + safeNumber(pvRow.uv));
+        }
       }
-      const m2 = p.match(/[?&](?:p|product)=([^&#]+)/);
-      if (m2?.[1]) {
-        clicksByToken.set(m2[1], (clicksByToken.get(m2[1]) ?? 0) + 1);
-        if (vk) addUniqueClick(m2[1], vk);
+    } else {
+      for (const v of visits) {
+        const p = v.page_path ?? "";
+        const vk = String(v.visitor_key ?? "").trim();
+        if (vk) allExposureVisitors.add(vk);
+        if (!p) continue;
+        const m1 = p.match(/\/products\/([^/?#]+)/);
+        if (m1?.[1]) {
+          clicksByToken.set(m1[1], (clicksByToken.get(m1[1]) ?? 0) + 1);
+          if (vk) addUniqueClick(m1[1], vk);
+        }
+        const m2 = p.match(/[?&](?:p|product)=([^&#]+)/);
+        if (m2?.[1]) {
+          clicksByToken.set(m2[1], (clicksByToken.get(m2[1]) ?? 0) + 1);
+          if (vk) addUniqueClick(m2[1], vk);
+        }
       }
     }
-    const totalExposureUv = allExposureVisitors.size;
+    const totalExposureUv = agg && visits.length === 0 ? safeNumber(periodStats?.uv) : allExposureVisitors.size;
     const seenProductIds = new Set<string>();
     const rows = data.rawSeries.products.map((product) => {
       seenProductIds.add(product.id);
@@ -453,14 +645,21 @@ export function useAdminDashboard() {
       const clicks =
         (product.slug ? (clicksByToken.get(product.slug) ?? 0) : 0) +
         (product.id !== product.slug ? (clicksByToken.get(product.id) ?? 0) : 0);
-      const uniqueClickSet = new Set<string>();
-      if (product.slug) {
-        uniqueClickVisitorsByToken.get(product.slug)?.forEach((vk) => uniqueClickSet.add(vk));
+      let uniqueClickVisitors = 0;
+      if (agg && visits.length === 0) {
+        uniqueClickVisitors =
+          (product.slug ? (uniqueClickCountByToken.get(product.slug) ?? 0) : 0) +
+          (product.id !== product.slug ? (uniqueClickCountByToken.get(product.id) ?? 0) : 0);
+      } else {
+        const uniqueClickSet = new Set<string>();
+        if (product.slug) {
+          uniqueClickVisitorsByToken.get(product.slug)?.forEach((vk) => uniqueClickSet.add(vk));
+        }
+        if (product.id && product.id !== product.slug) {
+          uniqueClickVisitorsByToken.get(product.id)?.forEach((vk) => uniqueClickSet.add(vk));
+        }
+        uniqueClickVisitors = uniqueClickSet.size;
       }
-      if (product.id && product.id !== product.slug) {
-        uniqueClickVisitorsByToken.get(product.id)?.forEach((vk) => uniqueClickSet.add(vk));
-      }
-      const uniqueClickVisitors = uniqueClickSet.size;
       const numericExposureClickRate =
         totalExposureUv > 0 ? Math.min(100, (uniqueClickVisitors / totalExposureUv) * 100) : -1;
       const exposureClickRate = totalExposureUv > 0 ? `${numericExposureClickRate.toFixed(1)}%` : "—";
@@ -489,7 +688,10 @@ export function useAdminDashboard() {
     Array.from(salesByProduct.entries()).forEach(([productId, stats]) => {
       if (seenProductIds.has(productId)) return;
       const clicks = clicksByToken.get(productId) ?? 0;
-      const uniqueClickVisitors = uniqueClickVisitorsByToken.get(productId)?.size ?? 0;
+      const uniqueClickVisitors =
+        agg && visits.length === 0
+          ? (uniqueClickCountByToken.get(productId) ?? 0)
+          : (uniqueClickVisitorsByToken.get(productId)?.size ?? 0);
       const numericExposureClickRate =
         totalExposureUv > 0 ? Math.min(100, (uniqueClickVisitors / totalExposureUv) * 100) : -1;
       const numericConversionRate = clicks > 0 ? (stats.orders / clicks) * 100 : -1;
@@ -531,7 +733,7 @@ export function useAdminDashboard() {
       }
       return (a.amount - b.amount) * mul || (a.orders - b.orders) * mul || (a.clicks - b.clicks) * mul || (a.stock - b.stock) * mul || a.name.localeCompare(b.name, "zh-CN") * mul;
     });
-  }, [data, inDateFilterRange, productSortBy, productSortOrder]);
+  }, [data, fromKey, inDateFilterRange, periodStats?.uv, productSortBy, productSortOrder, toKey]);
 
   const totalProductPages = Math.max(1, Math.ceil(allSortedProductRows.length / productPageSize));
   const pagedProductRows = useMemo(() => {
@@ -563,8 +765,31 @@ export function useAdminDashboard() {
     const paidOrders = (data.rawSeries.orders ?? []).filter(
       (o) => isEffectivePaidOrder(o) && inDateFilterRange(o.created_at)
     );
-    const paidOrderIdSet = new Set(paidOrders.map((o) => o.id));
     const costData = data.rawSeries.financeCostData;
+    if (data.rawSeries.agg && paidOrders.length === 0) {
+      const rawItems =
+        costData && Array.isArray(costData.orderItems)
+          ? costData.orderItems.filter((item) => inDateFilterRange(item.created_at))
+          : [];
+      const balancePaidAmount = Number((periodStats?.balanceConsumeAmount ?? 0).toFixed(2));
+      const baseSummary = computeFinanceCostSummary({
+        gmv: rangeGmv,
+        recharge: rangeRecharge,
+        fiatRecharge: 0,
+        paidRecharges: [],
+        paidOrders: [],
+        orderItems: rawItems,
+        products: data.rawSeries.products ?? [],
+        costData,
+      });
+      const revenue = Number((rangeGmv - balancePaidAmount + rangeRecharge).toFixed(2));
+      return {
+        ...baseSummary,
+        balancePaidAmount,
+        revenue,
+      };
+    }
+    const paidOrderIdSet = new Set(paidOrders.map((o) => o.id));
     const rawItems =
       costData && Array.isArray(costData.orderItems)
         ? costData.orderItems.filter((item) => item.order_id && paidOrderIdSet.has(item.order_id))
@@ -587,10 +812,56 @@ export function useAdminDashboard() {
       products: data.rawSeries.products ?? [],
       costData,
     });
-  }, [data, inDateFilterRange, rangeGmv, rangeRecharge]);
+  }, [data, inDateFilterRange, periodStats?.balanceConsumeAmount, rangeGmv, rangeRecharge]);
   const rechartPoints = useMemo(() => {
     if (!data) return [];
     const sameDay = fromKey === toKey;
+
+    if (data.rawSeries.agg && (data.rawSeries.orders?.length ?? 0) === 0) {
+      const agg = data.rawSeries.agg;
+      const ordersByDay = new Map((agg.daily_orders ?? []).map((row) => [row.day, row]));
+      const rechargesByDay = new Map((agg.daily_recharges ?? []).map((row) => [row.day, row]));
+      const visitsByDay = new Map((agg.daily_visits ?? []).map((row) => [row.day, row]));
+      const usersByDay = new Map((agg.daily_users ?? []).map((row) => [row.day, row]));
+      const points: Array<{
+        date: string;
+        label: string;
+        payAmount: number;
+        rechargeAmount: number;
+        orderCount: number;
+        paidOrderCount: number;
+        views: number;
+        visitors: number;
+        newUsers: number;
+        conversionRate: number;
+        distributionOrders: number;
+        distributionAmount: number;
+      }> = [];
+      for (let d = new Date(dateFilter.from); d <= dateFilter.to; d = addDays(d, 1)) {
+        const key = formatBusinessDateKey(d);
+        const o = ordersByDay.get(key);
+        const r = rechargesByDay.get(key);
+        const v = visitsByDay.get(key);
+        const u = usersByDay.get(key);
+        const uv = safeNumber(v?.uv);
+        const buyers = safeNumber(o?.buyers_count);
+        points.push({
+          date: key,
+          label: key.slice(5),
+          payAmount: Number(safeNumber(o?.pay_amount).toFixed(2)),
+          rechargeAmount: Number(safeNumber(r?.succeeded_amount).toFixed(2)),
+          orderCount: safeNumber(o?.order_count),
+          paidOrderCount: safeNumber(o?.paid_count),
+          views: safeNumber(v?.pv),
+          visitors: uv,
+          newUsers: safeNumber(u?.new_users),
+          conversionRate: uv > 0 ? Number(((buyers / uv) * 100).toFixed(1)) : 0,
+          distributionOrders: 0,
+          distributionAmount: 0,
+        });
+      }
+      return points;
+    }
 
     if (sameDay) {
       const hourBuckets = Array.from({ length: 24 }, (_, hour) => ({

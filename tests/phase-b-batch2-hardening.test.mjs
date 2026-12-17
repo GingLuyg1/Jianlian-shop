@@ -93,7 +93,8 @@ test("P1-24 & P1-26: HoverMarqueeText gates mobile autoScroll by IntersectionObs
 
 test("P1-30 & P1-31: admin users exposes truncation & merged detail scope, and admin dashboard uses server paginated series", () => {
   const usersList = read("app/api/admin/users/route.ts");
-  assert.match(usersList, /truncated:\s*profileResult\.truncated/);
+  assert.match(usersList, /truncated\b/);
+  assert.match(usersList, /loadPagedProfiles/);
 
   const userDetail = read("app/api/admin/users/[userId]/route.ts");
   assert.match(userDetail, /resolveSameEmailUserScope/);

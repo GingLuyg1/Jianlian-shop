@@ -1,23 +1,13 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 
+import { getTrustedClientIp } from "@/lib/security/client-ip";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 
 export const dynamic = "force-dynamic";
 
 function extractClientIp(request: Request): string {
-  const candidates = [
-    request.headers.get("cf-connecting-ip"),
-    request.headers.get("x-real-ip"),
-    request.headers.get("x-forwarded-for")?.split(",")[0],
-  ];
-  for (const raw of candidates) {
-    const val = String(raw ?? "").trim();
-    if (val && /^[0-9a-fA-F:.]{3,64}$/.test(val)) {
-      return val;
-    }
-  }
-  return "";
+  return getTrustedClientIp(request) ?? "";
 }
 
 function isPrivateIp(rawIp: string): boolean {

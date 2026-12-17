@@ -40,6 +40,8 @@ import { useSlidingIndicator } from "@/components/ui/use-sliding-indicator";
 import { useDynamicScrollFade } from "@/hooks/use-dynamic-scroll-fade";
 import { useMobileStorefront } from "@/hooks/use-mobile-storefront";
 import { notifyAccountBalanceUpdated } from "@/lib/account/balance-events";
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
+import { createSafeUuid } from "@/lib/browser/safe-storage";
 import {
   peekApiOtpCatalog,
   prefetchApiOtpCatalog,
@@ -73,6 +75,7 @@ type ApiOtpCartEntry = {
 
 const API_OTP_CART_STORAGE_KEY = "jianlian_api_otp_cart_v1";
 const CATALOG_POLL_INTERVAL_MS = 30_000;
+const ORDER_SEARCH_DEBOUNCE_MS = 300;
 
 function readSavedCart(): ApiOtpCartEntry[] {
   if (typeof window === "undefined") return [];
@@ -194,6 +197,7 @@ function downloadTxtFile(filename: string, content: string) {
 export default function ApiOtpWorkspaceClient() {
   const router = useRouter();
   const { user, balance } = usePublicAuthProfile();
+  const isGuestUser = !user || isGuestAuthUser(user);
   const { isMobile } = useMobileStorefront();
   const [mobileCheckoutOpen, setMobileCheckoutOpen] = useState(false);
   const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false);
@@ -238,6 +242,8 @@ export default function ApiOtpWorkspaceClient() {
   const [legalDocuments, setLegalDocuments] = useState<CachedLegalDocument[]>([]);
   const [agreedToTerms, setAgreedToTerms] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const checkoutIdempotencyRef = useRef<{ fingerprint: string; requestId: string } | null>(null);
 
   // Workbench / Order Query state
   const [orders, setOrders] = useState<ApiOtpOrderGroup[]>([]);
@@ -245,6 +251,9 @@ export default function ApiOtpWorkspaceClient() {
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [ordersUnauthorized, setOrdersUnauthorized] = useState(false);
   const [orderSearch, setOrderSearch] = useState("");
+  const [debouncedOrderSearch, setDebouncedOrderSearch] = useState("");
+  const ordersRequestSeqRef = useRef(0);
+  const ordersAbortRef = useRef<AbortController | null>(null);
   const [orderStatusFilter, setOrderStatusFilter] = useState<"all" | "pending" | "done">("all");
   const [selectedOrderNo, setSelectedOrderNo] = useState("");
   const [pollingOrderNo, setPollingOrderNo] = useState<string | null>(null);
@@ -275,11 +284,26 @@ export default function ApiOtpWorkspaceClient() {
   }, [cartHydrated, cartItems]);
 
   useEffect(() => {
+    if (isGuestAuthUser(user)) {
+      const metadataContactEmail =
+        typeof user?.user_metadata?.contact_email === "string"
+          ? user.user_metadata.contact_email.trim()
+          : "";
+      setContactEmail((prev) => {
+        if (prev.toLowerCase().endsWith("@guest.jianlian.shop")) {
+          return metadataContactEmail && !metadataContactEmail.toLowerCase().endsWith("@guest.jianlian.shop")
+            ? metadataContactEmail
+            : "";
+        }
+        return prev;
+      });
+      return;
+    }
     if (user?.email && !emailAutoFilledRef.current) {
       emailAutoFilledRef.current = true;
       setContactEmail((prev) => (prev ? prev : user.email ?? ""));
     }
-  }, [user?.email]);
+  }, [user]);
 
   useEffect(() => {
     let active = true;
@@ -328,8 +352,8 @@ export default function ApiOtpWorkspaceClient() {
   }, [paymentDropdownOpen]);
 
   useEffect(() => {
-    if (userPickedPaymentRef.current) return;
-    if (!user && paymentMethod === "balance") {
+    if (userPickedPaymentRef.current && !(isGuestUser && paymentMethod === "balance")) return;
+    if (isGuestUser && paymentMethod === "balance") {
       const firstOnline = (["alipay", "wechat_pay", "usdt_bep20", "usdt_trc20"] as PaymentMethodCode[]).find((code) => {
         const option = getPaymentMethodOption(code);
         return Boolean(
@@ -340,7 +364,7 @@ export default function ApiOtpWorkspaceClient() {
       });
       setPaymentMethod(firstOnline ?? "alipay");
     }
-  }, [paymentChannels, paymentMethod, user]);
+  }, [isGuestUser, paymentChannels, paymentMethod]);
 
   // Load & continuously refresh catalog so live available count & stock stay accurate
   useEffect(() => {
@@ -393,14 +417,35 @@ export default function ApiOtpWorkspaceClient() {
     };
   }, []);
 
+  useEffect(() => {
+    const trimmed = orderSearch.trim();
+    if (!trimmed) {
+      setDebouncedOrderSearch("");
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setDebouncedOrderSearch(trimmed);
+    }, ORDER_SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [orderSearch]);
+
   const loadOrders = useCallback(
     async (options: { silent?: boolean } = {}) => {
+      ordersAbortRef.current?.abort();
+      const controller = new AbortController();
+      ordersAbortRef.current = controller;
+      const reqSeq = ++ordersRequestSeqRef.current;
+
       if (!options.silent) setOrdersLoading(true);
       try {
         const params = new URLSearchParams();
-        if (orderSearch.trim()) params.set("q", orderSearch.trim());
+        if (debouncedOrderSearch) params.set("q", debouncedOrderSearch);
         if (orderStatusFilter !== "all") params.set("status", orderStatusFilter);
-        const res = await fetch(`/api/api-otp/orders?${params.toString()}`, { cache: "no-store" });
+        const res = await fetch(`/api/api-otp/orders?${params.toString()}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (reqSeq !== ordersRequestSeqRef.current || controller.signal.aborted) return;
         if (res.status === 401) {
           setOrdersUnauthorized(true);
           setOrders([]);
@@ -411,6 +456,7 @@ export default function ApiOtpWorkspaceClient() {
           orders?: ApiOtpOrderGroup[];
           totals?: { orders: number; mailboxes: number; done: number; pending: number };
         } | null;
+        if (reqSeq !== ordersRequestSeqRef.current || controller.signal.aborted) return;
         if (!res.ok) return;
         setOrdersUnauthorized(false);
         const list = payload?.orders ?? [];
@@ -420,15 +466,22 @@ export default function ApiOtpWorkspaceClient() {
           if (current && list.some((o) => o.orderNo === current)) return current;
           return list[0]?.orderNo ?? "";
         });
+      } catch (err) {
+        if ((err as { name?: string })?.name === "AbortError") return;
       } finally {
-        if (!options.silent) setOrdersLoading(false);
+        if (!options.silent && reqSeq === ordersRequestSeqRef.current) {
+          setOrdersLoading(false);
+        }
       }
     },
-    [orderSearch, orderStatusFilter]
+    [debouncedOrderSearch, orderStatusFilter]
   );
 
   useEffect(() => {
     void loadOrders();
+    return () => {
+      ordersAbortRef.current?.abort();
+    };
   }, [loadOrders]);
 
   useEffect(() => {
@@ -684,10 +737,10 @@ export default function ApiOtpWorkspaceClient() {
   }, []);
 
   const availableBalance = useMemo(() => {
-    if (!user) return null;
+    if (isGuestUser) return null;
     const numeric = Number(balance ?? 0);
     return Number.isFinite(numeric) ? numeric : 0;
-  }, [balance, user]);
+  }, [balance, isGuestUser]);
 
   const balanceInsufficient = useMemo(() => {
     if (availableBalance === null) return false;
@@ -733,6 +786,7 @@ export default function ApiOtpWorkspaceClient() {
   ]);
 
   async function handleCheckoutSubmit() {
+    if (submittingRef.current || submitting) return;
     if (checkoutLines.length === 0 || checkoutTotalQty <= 0) {
       toast.info("请先选择数量加入购物车，或在右侧选择需要购买的数量");
       return;
@@ -742,8 +796,16 @@ export default function ApiOtpWorkspaceClient() {
       router.push(`/login?redirect=${encodeURIComponent("/api-otp")}`);
       return;
     }
+    if (isGuestUser && paymentMethod === "balance") {
+      toast.warning("余额支付需先登录；游客请选择支付宝 / 微信支付 / USDT 下单");
+      return;
+    }
     const emailValue = contactEmail.trim();
-    if (!emailValue || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue)) {
+    if (
+      !emailValue ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue) ||
+      emailValue.toLowerCase().endsWith("@guest.jianlian.shop")
+    ) {
       setEmailError(true);
       contactEmailInputRef.current?.focus();
       toast.error("请先填写有效的收货与查单邮箱（必填）");
@@ -767,6 +829,22 @@ export default function ApiOtpWorkspaceClient() {
       return;
     }
 
+    const intentFingerprint = `${checkoutLines
+      .map((line) => `${line.service.code}:${line.quantity}`)
+      .sort()
+      .join(",")}|${separator}|${paymentMethod}|${emailValue.toLowerCase()}`;
+    if (
+      !checkoutIdempotencyRef.current ||
+      checkoutIdempotencyRef.current.fingerprint !== intentFingerprint
+    ) {
+      checkoutIdempotencyRef.current = {
+        fingerprint: intentFingerprint,
+        requestId: createSafeUuid(),
+      };
+    }
+    const clientRequestId = checkoutIdempotencyRef.current.requestId;
+
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       let currentDocs = legalDocuments;
@@ -793,11 +871,6 @@ export default function ApiOtpWorkspaceClient() {
           document_version_id: doc.id,
           content_hash: doc.content_hash,
         }));
-
-      const clientRequestId =
-        typeof crypto !== "undefined" && crypto.randomUUID
-          ? crypto.randomUUID()
-          : `apiotp_${Date.now()}_${Math.random().toString(16).slice(2)}`;
 
       const usedCart = resolvedCartLines.length > 0;
       const isSingleItem = checkoutLines.length === 1;
@@ -849,6 +922,8 @@ export default function ApiOtpWorkspaceClient() {
         throw new Error(payload?.error || "下单失败，请稍后重试");
       }
 
+      checkoutIdempotencyRef.current = null;
+
       if (usedCart) {
         setCartItems([]);
         setCartOpen(false);
@@ -882,6 +957,7 @@ export default function ApiOtpWorkspaceClient() {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "下单失败，请稍后重试");
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }
@@ -1512,7 +1588,7 @@ export default function ApiOtpWorkspaceClient() {
                             }}
                             channels={paymentChannels}
                             rechargeHref="/products/account-recharge?returnTo=%2Fapi-otp"
-                            isGuestUser={!user}
+                            isGuestUser={isGuestUser}
                             availableBalance={availableBalance}
                             balanceInsufficient={balanceInsufficient}
                             disabled={submitting}
@@ -2556,7 +2632,7 @@ export default function ApiOtpWorkspaceClient() {
                           }}
                           channels={paymentChannels}
                           rechargeHref="/products/account-recharge?returnTo=%2Fapi-otp"
-                          isGuestUser={!user}
+                          isGuestUser={isGuestUser}
                           availableBalance={availableBalance}
                           balanceInsufficient={balanceInsufficient}
                           disabled={submitting}

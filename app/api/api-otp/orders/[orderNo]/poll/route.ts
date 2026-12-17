@@ -20,6 +20,40 @@ import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 export const dynamic = "force-dynamic";
 
 const CONCURRENCY = 5;
+const MAILBOX_POLL_COOLDOWN_MS = 2000;
+const MAILBOX_POLL_STATE_MAX_ENTRIES = 5000;
+const MAILBOX_POLL_STATE_TTL_MS = 30 * 60_000;
+
+type MailboxPollState = {
+  lastFetchedAtMs: number;
+  fetchCount: number;
+  expiresAt: number;
+};
+
+const mailboxPollStateMap = new Map<string, MailboxPollState>();
+
+function readMailboxPollState(mailboxId: string): MailboxPollState | null {
+  const hit = mailboxPollStateMap.get(mailboxId);
+  if (!hit) return null;
+  if (Date.now() > hit.expiresAt) {
+    mailboxPollStateMap.delete(mailboxId);
+    return null;
+  }
+  return hit;
+}
+
+function recordMailboxPollState(mailboxId: string, nowMs: number, fetchCount: number) {
+  if (mailboxPollStateMap.size >= MAILBOX_POLL_STATE_MAX_ENTRIES && !mailboxPollStateMap.has(mailboxId)) {
+    const oldestKey = mailboxPollStateMap.keys().next().value;
+    if (oldestKey !== undefined) mailboxPollStateMap.delete(oldestKey);
+  }
+  mailboxPollStateMap.delete(mailboxId);
+  mailboxPollStateMap.set(mailboxId, {
+    lastFetchedAtMs: nowMs,
+    fetchCount,
+    expiresAt: nowMs + MAILBOX_POLL_STATE_TTL_MS,
+  });
+}
 
 type RouteContext = {
   params: Promise<{
@@ -131,8 +165,18 @@ export async function POST(request: Request, context: RouteContext) {
     const batch = rowsToPoll.slice(i, i + CONCURRENCY);
     await Promise.allSettled(
       batch.map(async (row) => {
-        const nowIso = new Date().toISOString();
-        const nextCount = (Number(row.fetch_count ?? 0) || 0) + 1;
+        const rowId = String(row.id);
+        const nowMs = Date.now();
+        const memState = readMailboxPollState(rowId);
+        // Batch polling respects per-mailbox 2s cooldown in-process to avoid storming upstream;
+        // explicit single-mailbox clicks (targetMailboxId) bypass the short batch cooldown.
+        if (!targetMailboxId && memState && nowMs - memState.lastFetchedAtMs < MAILBOX_POLL_COOLDOWN_MS) {
+          return;
+        }
+        const nowIso = new Date(nowMs).toISOString();
+        const nextCount = Math.max(Number(row.fetch_count ?? 0) || 0, memState?.fetchCount ?? 0) + 1;
+        recordMailboxPollState(rowId, nowMs, nextCount);
+
         const result = await fetchFivemailOtpCode({
           uid: String(row.upstream_uid),
           upstreamUrl: row.upstream_url ? String(row.upstream_url) : null,
@@ -140,46 +184,48 @@ export async function POST(request: Request, context: RouteContext) {
         });
 
         if (result.status === "done") {
-          if (row.otp_status !== "done" || String(row.otp_code ?? "") !== result.code) {
+          const codeChanged = row.otp_status !== "done" || String(row.otp_code ?? "") !== result.code;
+          if (codeChanged) {
             newlyReceived += 1;
           }
           if (result.latestMail) {
-            cacheFivemailLatestMailForMailbox(String(row.id), result.latestMail);
-            mailSummaries[String(row.id)] = result.latestMail;
+            cacheFivemailLatestMailForMailbox(rowId, result.latestMail);
+            mailSummaries[rowId] = result.latestMail;
           }
-          await service
-            .from("api_otp_mailboxes")
-            .update({
-              otp_code: result.code,
-              otp_status: "done",
-              last_error: null,
-              fetch_count: nextCount,
-              last_fetched_at: nowIso,
-              received_at: row.received_at ?? nowIso,
-              updated_at: nowIso,
-            })
-            .eq("id", row.id);
+          if (codeChanged) {
+            mailboxPollStateMap.delete(rowId);
+            await service
+              .from("api_otp_mailboxes")
+              .update({
+                otp_code: result.code,
+                otp_status: "done",
+                last_error: null,
+                fetch_count: nextCount,
+                last_fetched_at: nowIso,
+                received_at: row.received_at ?? nowIso,
+                updated_at: nowIso,
+              })
+              .eq("id", row.id);
+          }
         } else if (result.status === "waiting") {
-          await service
-            .from("api_otp_mailboxes")
-            .update({
-              fetch_count: nextCount,
-              last_fetched_at: nowIso,
-              updated_at: nowIso,
-            })
-            .eq("id", row.id);
+          // Egress hemostasis: waiting polls keep fetch_count/last_fetched_at in bounded memory; zero DB UPDATEs.
+          return;
         } else {
           const isExpired = result.errorCode === "FIVEMAIL_MAILBOX_UNAVAILABLE";
-          await service
-            .from("api_otp_mailboxes")
-            .update({
-              otp_status: isExpired ? "expired" : row.otp_status === "done" ? "done" : "waiting",
-              last_error: result.errorCode,
-              fetch_count: nextCount,
-              last_fetched_at: nowIso,
-              updated_at: nowIso,
-            })
-            .eq("id", row.id);
+          if (isExpired && row.otp_status !== "expired") {
+            mailboxPollStateMap.delete(rowId);
+            await service
+              .from("api_otp_mailboxes")
+              .update({
+                otp_status: "expired",
+                last_error: result.errorCode,
+                fetch_count: nextCount,
+                last_fetched_at: nowIso,
+                updated_at: nowIso,
+              })
+              .eq("id", row.id);
+          }
+          // Transient errors stay in-process without writing DB.
         }
       })
     );

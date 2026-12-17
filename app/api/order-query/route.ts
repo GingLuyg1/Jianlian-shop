@@ -1,55 +1,22 @@
-﻿import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { NextResponse } from "next/server";
+﻿import { NextResponse } from "next/server";
 
+import { isSyntheticGuestEmail } from "@/lib/admin/guest-email";
 import { lookupGuestOrder, lookupGuestOrdersByEmail } from "@/lib/orders/order-query-service";
 import { loadVerifiedTokenDeliveries } from "@/lib/orders/order-token-delivery";
 import { generateAndSendEmailCode, verifyEmailCode } from "@/lib/security/email-code-service";
-import { checkRateLimit, getBusinessRateLimitKey, getClientIp, getRequestSourceKey, readBoundedJsonBody } from "@/lib/security/rate-limit";
+import {
+  checkRateLimit,
+  getBusinessRateLimitKey,
+  getClientIp,
+  getRequestSourceKey,
+  readBoundedJsonBody,
+} from "@/lib/security/rate-limit";
 import { getTurnstileSiteKey, isTurnstileConfigured, verifyTurnstileToken } from "@/lib/security/turnstile";
 
 export const dynamic = "force-dynamic";
 
 const GENERIC_ERROR = "订单信息或验证信息不正确";
 const SIMPLE_EMAIL_REGEX = /^[^\s@%\\]+@[^\s@%\\]+\.[^\s@%\\]+$/;
-const TURNSTILE_PASS_TTL_MS = 10 * 60 * 1000;
-const DEV_EPHEMERAL_SECRET = process.env.NODE_ENV === "production" ? "" : randomBytes(32).toString("hex");
-
-function getPassSecret(): string | null {
-  const secret =
-    process.env.APP_SESSION_SIGNING_SECRET ||
-    process.env.TURNSTILE_SECRET_KEY ||
-    process.env.SUPABASE_SECRET_KEY ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    "";
-  if (secret) return secret;
-  return DEV_EPHEMERAL_SECRET || null;
-}
-
-function createTurnstilePass(clientIp: string): string | null {
-  const secret = getPassSecret();
-  if (!secret) return null;
-  const expiresAt = Date.now() + TURNSTILE_PASS_TTL_MS;
-  const payload = `order_query:${clientIp || "unknown"}:${expiresAt}`;
-  const sig = createHmac("sha256", secret).update(payload).digest("base64url");
-  return `${expiresAt}.${sig}`;
-}
-
-function verifyTurnstilePass(pass: string | undefined, clientIp: string): boolean {
-  const secret = getPassSecret();
-  if (!secret) return false;
-  const raw = String(pass ?? "").trim();
-  const dotIdx = raw.indexOf(".");
-  if (dotIdx <= 0) return false;
-  const expiresAt = Number(raw.slice(0, dotIdx));
-  const sig = raw.slice(dotIdx + 1);
-  if (!Number.isFinite(expiresAt) || expiresAt < Date.now() || !sig) return false;
-  const payload = `order_query:${clientIp || "unknown"}:${expiresAt}`;
-  const expected = createHmac("sha256", secret).update(payload).digest("base64url");
-  const a = Buffer.from(sig, "utf8");
-  const b = Buffer.from(expected, "utf8");
-  if (a.length !== b.length) return false;
-  return timingSafeEqual(a, b);
-}
 
 function getErrorMessage(error: unknown, fallback = "订单查询失败，请稍后重试") {
   if (typeof error === "string" && error.trim()) return error;
@@ -78,7 +45,6 @@ export async function POST(request: Request) {
       mode?: string;
       email?: string;
       turnstileToken?: string;
-      turnstilePass?: string;
       verificationCode?: string;
       orderNo?: string;
       queryToken?: string;
@@ -93,7 +59,7 @@ export async function POST(request: Request) {
     const queryToken = String(body?.queryToken ?? "").trim();
     const clientIp = getClientIp(request);
 
-    // Step 1: Verify Cloudflare Turnstile and return short-lived IP-bound pass
+    // Step 1: Verify Cloudflare Turnstile (legacy check endpoint; no longer issues replayable pass).
     if (mode === "verify_turnstile") {
       const turnstileResult = await verifyTurnstileToken(body?.turnstileToken, getClientIp(request));
       if (!turnstileResult.ok) {
@@ -106,13 +72,12 @@ export async function POST(request: Request) {
       return NextResponse.json({
         ok: true,
         skipped: Boolean(turnstileResult.skipped),
-        turnstilePass: createTurnstilePass(clientIp),
       });
     }
 
-    // Step 2: Send 6-digit email verification code (requires valid Turnstile pass/token when CF is configured)
+    // Step 2: Send 6-digit email verification code (strictly requires fresh one-time Turnstile token when configured)
     if (mode === "email_send_code") {
-      if (!email || email.length > 254 || !SIMPLE_EMAIL_REGEX.test(email)) {
+      if (!email || email.length > 254 || !SIMPLE_EMAIL_REGEX.test(email) || isSyntheticGuestEmail(email)) {
         return NextResponse.json({ error: "请输入有效的下单邮箱地址" }, { status: 400 });
       }
 
@@ -122,23 +87,24 @@ export async function POST(request: Request) {
       }
 
       if (isTurnstileConfigured()) {
-        const hasValidPass = verifyTurnstilePass(body?.turnstilePass, clientIp);
-        if (!hasValidPass) {
-          const turnstileResult = await verifyTurnstileToken(body?.turnstileToken, clientIp);
-          if (!turnstileResult.ok) {
-            return NextResponse.json(
-              { error: "请先完成 Cloudflare 安全验证后再获取邮箱验证码", code: turnstileResult.code },
-              { status: 400 }
-            );
-          }
+        const turnstileResult = await verifyTurnstileToken(body?.turnstileToken, getClientIp(request));
+        if (!turnstileResult.ok) {
+          const status =
+            turnstileResult.code === "TURNSTILE_UPSTREAM_ERROR" || turnstileResult.code === "TURNSTILE_TIMEOUT"
+              ? 503
+              : 400;
+          return NextResponse.json(
+            { error: turnstileResult.message || "请先完成 Cloudflare 安全验证后再获取邮箱验证码", code: turnstileResult.code },
+            { status }
+          );
         }
       }
 
-      const sendResult = await generateAndSendEmailCode(email, "order_query");
+      const sendResult = await generateAndSendEmailCode(email, "order_query", { clientIp });
       if (!sendResult.ok) {
         return NextResponse.json(
           { error: sendResult.message || "发送邮箱验证码失败", waitSeconds: sendResult.waitSeconds },
-          { status: sendResult.waitSeconds ? 429 : 500 }
+          { status: sendResult.status || (sendResult.waitSeconds ? 429 : 500) }
         );
       }
 
@@ -150,7 +116,7 @@ export async function POST(request: Request) {
 
     // Step 3: Query guest orders by email (requires verified 6-digit email OTP)
     if (mode === "email" || (email && !orderNo && !queryToken)) {
-      if (!email || email.length > 254 || !SIMPLE_EMAIL_REGEX.test(email)) {
+      if (!email || email.length > 254 || !SIMPLE_EMAIL_REGEX.test(email) || isSyntheticGuestEmail(email)) {
         return NextResponse.json({ error: "请输入有效的下单邮箱地址" }, { status: 400 });
       }
 
@@ -164,7 +130,7 @@ export async function POST(request: Request) {
         );
       }
 
-      const otpCheck = verifyEmailCode(email, "order_query", verificationCode);
+      const otpCheck = await verifyEmailCode(email, "order_query", verificationCode);
       if (!otpCheck.valid) {
         return NextResponse.json(
           { error: otpCheck.message || "邮箱验证码无效或已过期，请重新获取", code: "EMAIL_OTP_INVALID" },

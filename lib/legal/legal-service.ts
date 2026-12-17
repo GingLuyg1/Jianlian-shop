@@ -3,6 +3,7 @@
 import { createHash, randomUUID } from "crypto";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 
+import { getTrustedClientIp } from "@/lib/security/client-ip";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const REQUIRED_CHECKOUT_DOCUMENT_TYPES = [
@@ -60,8 +61,7 @@ function hashIp(value: string | null) {
 
 export function getRequestIpHash(request?: Request) {
   if (!request) return null;
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null;
-  const ip = forwarded || request.headers.get("cf-connecting-ip") || request.headers.get("x-real-ip") || request.headers.get("x-client-ip");
+  const ip = getTrustedClientIp(request);
   return hashIp(ip);
 }
 

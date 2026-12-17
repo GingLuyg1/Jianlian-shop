@@ -88,11 +88,11 @@ test("registration UI popup and all server email-code endpoints enforce disposab
   assert.match(authScreen, /此邮箱不可用/);
   assert.doesNotMatch(authScreen, /更换常用邮箱/);
 
-  // Ensure handleSendRegisterOtp runs local disposable check BEFORE signUp/resend
+  // Ensure handleSendRegisterOtp runs local disposable check BEFORE calling /api/auth/register/send-code
   const sendOtpIdx = authScreen.indexOf("const handleSendRegisterOtp");
   const checkIdx = authScreen.indexOf("validateRegistrationEmail(normalizedEmail)", sendOtpIdx);
-  const signUpIdx = authScreen.indexOf("supabase.auth.signUp({", sendOtpIdx);
-  assert.ok(sendOtpIdx > 0 && checkIdx > sendOtpIdx && signUpIdx > checkIdx);
+  const sendApiIdx = authScreen.indexOf("/api/auth/register/send-code", sendOtpIdx);
+  assert.ok(sendOtpIdx > 0 && checkIdx > sendOtpIdx && sendApiIdx > checkIdx);
 
   const checkEmailRoute = read("app/api/auth/check-email/route.ts");
   assert.match(checkEmailRoute, /validateRegistrationEmailServer/);
@@ -103,4 +103,13 @@ test("registration UI popup and all server email-code endpoints enforce disposab
 
   const sendCodeRoute = read("app/api/account/security/send-code/route.ts");
   assert.match(sendCodeRoute, /validateRegistrationEmailServer/);
+
+  const registerSendRoute = read("app/api/auth/register/send-code/route.ts");
+  assert.match(registerSendRoute, /validateRegistrationEmailServer/);
+
+  const registerCompleteRoute = read("app/api/auth/register/complete/route.ts");
+  assert.match(registerCompleteRoute, /validateRegistrationEmailServer/);
+
+  const changeEmailRoute = read("app/api/account/security/change-email/route.ts");
+  assert.match(changeEmailRoute, /validateRegistrationEmailServer/);
 });

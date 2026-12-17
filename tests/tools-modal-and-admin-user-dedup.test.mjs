@@ -54,9 +54,9 @@ test("Admin users API deduplicates same-email guest + registered accounts keepin
   assert.match(dedupSrc, /getRolePriority/);
   assert.match(dedupSrc, /mergedGuestIds/);
 
-  assert.match(routeSrc, /mergeSameEmailUsers/);
-  assert.match(routeSrc, /selectAllPaginated/);
-  assert.match(routeSrc, /filterAndSortUsers/);
+  assert.match(routeSrc, /loadPagedProfiles/);
+  assert.match(routeSrc, /resolveGuestContacts/);
+  assert.match(routeSrc, /attachUserSpendMetrics/);
 });
 
 test("Mobile layout removes stale --mobile-zoom division leftover after switching Pro Max scale to root rem", () => {

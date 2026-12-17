@@ -27,10 +27,12 @@ import glass from "@/components/account/AccountGlass.module.css";
 import styles from "@/components/account/AccountCenter.module.css";
 import EmailVerificationForm from "@/components/auth/EmailVerificationForm";
 import TurnstileWidget from "@/components/security/TurnstileWidget";
+import { CountdownTimer, useExpiryReached } from "@/components/ui/CountdownTimer";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { getSafeAuthErrorMessage, isEmailFormatValid } from "@/lib/auth/password-policy";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { useSlidingIndicator } from "@/components/ui/use-sliding-indicator";
@@ -79,6 +81,19 @@ function evaluatePasswordChecks(pwd: string) {
     hasSpecial,
     score,
   };
+}
+
+function formatSecurityError(err: unknown, fallback: string): string {
+  const rawMessage =
+    err instanceof Error
+      ? err.message.trim()
+      : err && typeof err === "object" && "message" in err && typeof (err as { message?: unknown }).message === "string"
+        ? (err as { message: string }).message.trim()
+        : "";
+  if (rawMessage && /[\u4e00-\u9fa5]/.test(rawMessage)) {
+    return rawMessage;
+  }
+  return getSafeAuthErrorMessage(err, fallback);
 }
 
 function formatDateTime(iso: string | null | undefined) {
@@ -142,6 +157,9 @@ export default function AccountSecurityPage() {
     indicator: securityTabIndicator,
   } = useSlidingIndicator<SecurityTab>(activeTab);
   const [userEmail, setUserEmail] = useState<string>("");
+  const [emailConfirmed, setEmailConfirmed] = useState<boolean>(false);
+  const [hasPasswordAuth, setHasPasswordAuth] = useState<boolean>(false);
+  const [isGuestAccount, setIsGuestAccount] = useState<boolean>(false);
   const [lastSignInAt, setLastSignInAt] = useState<string | null>(null);
   const [createdAt, setCreatedAt] = useState<string | null>(null);
   const [loadingUser, setLoadingUser] = useState(true);
@@ -154,8 +172,8 @@ export default function AccountSecurityPage() {
     newCode: "",
   });
   const [emailErrors, setEmailErrors] = useState<Record<string, string>>({});
-  const [currentCodeCountdown, setCurrentCodeCountdown] = useState(0);
-  const [newCodeCountdown, setNewCodeCountdown] = useState(0);
+  const [currentCodeCooldownUntil, setCurrentCodeCooldownUntil] = useState<number | null>(null);
+  const [newCodeCooldownUntil, setNewCodeCooldownUntil] = useState<number | null>(null);
   const [sendingCurrentCode, setSendingCurrentCode] = useState(false);
   const [sendingNewCode, setSendingNewCode] = useState(false);
   const [savingEmail, setSavingEmail] = useState(false);
@@ -167,10 +185,14 @@ export default function AccountSecurityPage() {
     confirmPassword: "",
   });
   const [emailPwdErrors, setEmailPwdErrors] = useState<Record<string, string>>({});
-  const [emailPwdCountdown, setEmailPwdCountdown] = useState(0);
+  const [emailPwdCooldownUntil, setEmailPwdCooldownUntil] = useState<number | null>(null);
   const [sendingEmailPwdCode, setSendingEmailPwdCode] = useState(false);
   const [savingEmailPwd, setSavingEmailPwd] = useState(false);
   const [showEmailPwd, setShowEmailPwd] = useState({ new: false, confirm: false });
+
+  const currentCodeCoolingDown = !useExpiryReached(currentCodeCooldownUntil);
+  const newCodeCoolingDown = !useExpiryReached(newCodeCooldownUntil);
+  const emailPwdCoolingDown = !useExpiryReached(emailPwdCooldownUntil);
 
   // Tab 3: Old Password Change form state
   const [oldPwdForm, setOldPwdForm] = useState({
@@ -239,48 +261,50 @@ export default function AccountSecurityPage() {
     setCfResetSignal((value) => value + 1);
   }, []);
 
-  // Countdown timers
-  useEffect(() => {
-    if (currentCodeCountdown <= 0) return;
-    const timer = setInterval(() => setCurrentCodeCountdown((prev) => prev - 1), 1000);
-    return () => clearInterval(timer);
-  }, [currentCodeCountdown]);
-
-  useEffect(() => {
-    if (newCodeCountdown <= 0) return;
-    const timer = setInterval(() => setNewCodeCountdown((prev) => prev - 1), 1000);
-    return () => clearInterval(timer);
-  }, [newCodeCountdown]);
-
-  useEffect(() => {
-    if (emailPwdCountdown <= 0) return;
-    const timer = setInterval(() => setEmailPwdCountdown((prev) => prev - 1), 1000);
-    return () => clearInterval(timer);
-  }, [emailPwdCountdown]);
-
   // Load current user (fast local session first, then remote verification)
   useEffect(() => {
+    const applyUserSnapshot = (
+      u: {
+        email?: string | null;
+        email_confirmed_at?: string | null;
+        confirmed_at?: string | null;
+        last_sign_in_at?: string | null;
+        created_at?: string | null;
+        app_metadata?: Record<string, unknown> | null;
+        user_metadata?: Record<string, unknown> | null;
+        identities?: Array<{ provider?: string }> | null;
+      } | null | undefined
+    ) => {
+      if (!u) return;
+      const guest = isGuestAuthUser(u as Parameters<typeof isGuestAuthUser>[0]);
+      setIsGuestAccount(guest);
+      setUserEmail(guest ? "" : (u.email ?? ""));
+      setEmailConfirmed(!guest && Boolean(u.email_confirmed_at || u.confirmed_at));
+      const providers = Array.isArray(u.app_metadata?.providers)
+        ? (u.app_metadata?.providers as string[])
+        : [];
+      const hasEmailIdentity =
+        u.app_metadata?.provider === "email" ||
+        providers.includes("email") ||
+        Boolean(u.identities?.some((item) => item?.provider === "email"));
+      setHasPasswordAuth(!guest && hasEmailIdentity);
+      if (u.last_sign_in_at) setLastSignInAt(u.last_sign_in_at);
+      if (u.created_at) setCreatedAt(u.created_at);
+    };
+
     async function loadCurrentUser() {
       try {
         const supabase = getSupabaseBrowserClient();
         const { data: sessionData } = await supabase.auth.getSession();
         if (sessionData.session?.user) {
-          if (sessionData.session.user.email) setUserEmail(sessionData.session.user.email);
-          if (sessionData.session.user.last_sign_in_at) setLastSignInAt(sessionData.session.user.last_sign_in_at);
-          if (sessionData.session.user.created_at) setCreatedAt(sessionData.session.user.created_at);
+          applyUserSnapshot(sessionData.session.user);
           setLoadingUser(false);
         }
         const {
           data: { user },
         } = await supabase.auth.getUser();
-        if (user?.email) {
-          setUserEmail(user.email);
-        }
-        if (user?.last_sign_in_at) {
-          setLastSignInAt(user.last_sign_in_at);
-        }
-        if (user?.created_at) {
-          setCreatedAt(user.created_at);
+        if (user) {
+          applyUserSnapshot(user);
         }
       } catch (err) {
         console.error("Failed to load user email:", err);
@@ -305,7 +329,7 @@ export default function AccountSecurityPage() {
 
   // --- Handlers for Tab 1: 更换绑定邮箱 ---
   async function handleSendCurrentEmailCode() {
-    if (currentCodeCountdown > 0 || sendingCurrentCode || !userEmail) return;
+    if (currentCodeCoolingDown || sendingCurrentCode || !userEmail) return;
     if (cfRequired && !cfVerified) {
       setEmailErrors((prev) => ({ ...prev, currentCode: "请先完成安全验证后再获取验证码" }));
       return;
@@ -321,17 +345,18 @@ export default function AccountSecurityPage() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "发送验证码失败");
       toast.success(data.message || "验证码已发送至当前邮箱，请查收");
-      setCurrentCodeCountdown(60);
-    } catch (err: any) {
-      toast.error(err.message || "发送失败，请稍后重试");
-      setEmailErrors((prev) => ({ ...prev, currentCode: err.message }));
+      setCurrentCodeCooldownUntil(Date.now() + 60_000);
+    } catch (err: unknown) {
+      const safeMsg = formatSecurityError(err, "发送失败，请稍后重试");
+      toast.error(safeMsg);
+      setEmailErrors((prev) => ({ ...prev, currentCode: safeMsg }));
     } finally {
       setSendingCurrentCode(false);
     }
   }
 
   async function handleSendNewEmailCode() {
-    if (newCodeCountdown > 0 || sendingNewCode) return;
+    if (newCodeCoolingDown || sendingNewCode) return;
     if (cfRequired && !cfVerified) {
       setEmailErrors((prev) => ({ ...prev, newCode: "请先完成安全验证后再发送验证码" }));
       return;
@@ -357,10 +382,11 @@ export default function AccountSecurityPage() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "发送新邮箱验证码失败");
       toast.success(data.message || "验证码已发送至新邮箱，请查收");
-      setNewCodeCountdown(60);
-    } catch (err: any) {
-      toast.error(err.message || "发送失败，请稍后重试");
-      setEmailErrors((prev) => ({ ...prev, newEmail: err.message }));
+      setNewCodeCooldownUntil(Date.now() + 60_000);
+    } catch (err: unknown) {
+      const safeMsg = formatSecurityError(err, "发送失败，请稍后重试");
+      toast.error(safeMsg);
+      setEmailErrors((prev) => ({ ...prev, newEmail: safeMsg }));
     } finally {
       setSendingNewCode(false);
     }
@@ -396,11 +422,14 @@ export default function AccountSecurityPage() {
 
       toast.success("邮箱更换成功！已绑定新邮箱：" + data.email);
       setUserEmail(data.email);
+      setEmailConfirmed(true);
       setEmailForm({ currentCode: "", newEmail: "", newCode: "" });
       setEmailErrors({});
-    } catch (err: any) {
-      toast.error(err.message || "更换邮箱失败，请检查验证码");
-      setEmailErrors((prev) => ({ ...prev, form: err.message }));
+      resetSecurityTurnstile();
+    } catch (err: unknown) {
+      const safeMsg = formatSecurityError(err, "更换邮箱失败，请检查验证码");
+      toast.error(safeMsg);
+      setEmailErrors((prev) => ({ ...prev, form: safeMsg }));
     } finally {
       setSavingEmail(false);
     }
@@ -408,7 +437,7 @@ export default function AccountSecurityPage() {
 
   // --- Handlers for Tab 2: 邮箱改密码 ---
   async function handleSendEmailPwdCode() {
-    if (emailPwdCountdown > 0 || sendingEmailPwdCode || !userEmail) return;
+    if (emailPwdCoolingDown || sendingEmailPwdCode || !userEmail) return;
     if (cfRequired && !cfVerified) {
       setEmailPwdErrors((prev) => ({ ...prev, code: "请先完成安全验证后再获取验证码" }));
       return;
@@ -424,10 +453,11 @@ export default function AccountSecurityPage() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "发送重置密码验证码失败");
       toast.success(data.message || "改密验证码已发送至您的注册邮箱");
-      setEmailPwdCountdown(60);
-    } catch (err: any) {
-      toast.error(err.message || "发送失败，请稍后重试");
-      setEmailPwdErrors((prev) => ({ ...prev, code: err.message }));
+      setEmailPwdCooldownUntil(Date.now() + 60_000);
+    } catch (err: unknown) {
+      const safeMsg = formatSecurityError(err, "发送失败，请稍后重试");
+      toast.error(safeMsg);
+      setEmailPwdErrors((prev) => ({ ...prev, code: safeMsg }));
     } finally {
       setSendingEmailPwdCode(false);
     }
@@ -440,6 +470,9 @@ export default function AccountSecurityPage() {
     const errors: Record<string, string> = {};
     if (!emailPwdForm.code.trim()) errors.code = "请输入邮箱收到的验证码";
     if (emailPwdForm.newPassword.length < 8) errors.newPassword = "新密码长度至少 8 位";
+    if (emailPwdForm.newPassword !== emailPwdForm.confirmPassword) {
+      errors.confirmPassword = "两次输入的新密码不一致";
+    }
 
     if (Object.keys(errors).length > 0) {
       setEmailPwdErrors(errors);
@@ -454,7 +487,7 @@ export default function AccountSecurityPage() {
         body: JSON.stringify({
           code: emailPwdForm.code.trim(),
           newPassword: emailPwdForm.newPassword,
-          confirmPassword: emailPwdForm.newPassword,
+          confirmPassword: emailPwdForm.confirmPassword,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -463,13 +496,15 @@ export default function AccountSecurityPage() {
       toast.success("密码修改成功！请使用新密码重新登录");
       setEmailPwdForm({ code: "", newPassword: "", confirmPassword: "" });
       setEmailPwdErrors({});
+      resetSecurityTurnstile();
 
       const supabase = getSupabaseBrowserClient();
       await supabase.auth.signOut({ scope: "global" });
       router.replace("/login?redirect=/account/security");
-    } catch (err: any) {
-      toast.error(err.message || "修改密码失败，请稍后重试");
-      setEmailPwdErrors((prev) => ({ ...prev, form: err.message }));
+    } catch (err: unknown) {
+      const safeMsg = formatSecurityError(err, "修改密码失败，请稍后重试");
+      toast.error(safeMsg);
+      setEmailPwdErrors((prev) => ({ ...prev, form: safeMsg }));
     } finally {
       setSavingEmailPwd(false);
     }
@@ -520,13 +555,67 @@ export default function AccountSecurityPage() {
       toast.success("密码已成功修改！请使用新密码重新登录");
       await supabase.auth.signOut({ scope: "global" });
       router.replace("/login?redirect=/account/security");
-    } catch (err: any) {
-      toast.error(err.message || "修改密码失败，请稍后重试");
-      setOldPwdErrors((prev) => ({ ...prev, form: err.message }));
+    } catch (err: unknown) {
+      const safeMsg = formatSecurityError(err, "修改密码失败，请稍后重试");
+      toast.error(safeMsg);
+      setOldPwdErrors((prev) => ({ ...prev, form: safeMsg }));
     } finally {
       setSavingOldPwd(false);
     }
   }
+
+  const securityProfile = useMemo(() => {
+    if (loadingUser) {
+      return {
+        score: 0,
+        badgeText: "评估中",
+        summaryText: "正在同步账号安全维度",
+        statusText: "同步中",
+        badgeClass: "border-slate-200 bg-slate-50 text-slate-600",
+      };
+    }
+    if (isGuestAccount) {
+      return {
+        score: 25,
+        badgeText: "低 · 25分",
+        summaryText: "游客临时会话（建议注册正式账号）",
+        statusText: "待完善",
+        badgeClass: "border-amber-200 bg-amber-50/85 text-amber-800",
+      };
+    }
+    const hasBoundEmail = Boolean(userEmail);
+    let score = 20;
+    if (hasBoundEmail) score += 20;
+    if (hasBoundEmail && emailConfirmed) score += 25;
+    if (hasPasswordAuth) score += 25;
+    score += cfRequired ? 10 : 5;
+    score = Math.max(0, Math.min(100, score));
+
+    const levelLabel = score >= 85 ? "高" : score >= 60 ? "中" : "低";
+    const summaryText =
+      hasBoundEmail && emailConfirmed && hasPasswordAuth
+        ? "邮箱 + 密码双重保护"
+        : hasBoundEmail && !emailConfirmed
+          ? "邮箱待验证 · 建议完成认证"
+          : !hasBoundEmail
+            ? "未绑定邮箱 · 建议尽快绑定"
+            : "已绑定邮箱 · 建议启用密码保护";
+    const statusText = score >= 85 ? "正常" : score >= 60 ? "可提升" : "待加强";
+    const badgeClass =
+      score >= 85
+        ? "border-emerald-200 bg-emerald-50/80 text-emerald-700"
+        : score >= 60
+          ? "border-amber-200 bg-amber-50/80 text-amber-700"
+          : "border-rose-200 bg-rose-50/80 text-rose-700";
+
+    return {
+      score,
+      badgeText: `${levelLabel} · ${score}分`,
+      summaryText,
+      statusText,
+      badgeClass,
+    };
+  }, [cfRequired, emailConfirmed, hasPasswordAuth, isGuestAccount, loadingUser, userEmail]);
 
   const activePasswordChecks = useMemo(() => {
     const pwd = displayedTab === "email-password" ? emailPwdForm.newPassword : oldPwdForm.newPassword;
@@ -650,17 +739,23 @@ export default function AccountSecurityPage() {
                   <ShieldCheck className="h-3.5 w-3.5 text-primary" />
                   安全防护等级
                 </span>
-                <span className="rounded-full border border-emerald-200 bg-emerald-50/80 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
-                  高 · 95分
+                <span
+                  data-testid="security-score-badge"
+                  className={cn(
+                    "rounded-full border px-2 py-0.5 text-[11px] font-semibold",
+                    securityProfile.badgeClass
+                  )}
+                >
+                  {securityProfile.badgeText}
                 </span>
               </div>
               <div className="mt-3">
                 <div className="mb-1.5 flex items-center justify-between text-xs">
-                  <span className="font-semibold text-[#71482e]">邮箱 + 密码双重保护</span>
-                  <span className="text-[#b57944]">正常</span>
+                  <span className="font-semibold text-[#71482e]">{securityProfile.summaryText}</span>
+                  <span className="text-[#b57944]">{securityProfile.statusText}</span>
                 </div>
                 <div className={styles.vipProgress}>
-                  <span style={{ width: "92%" }} />
+                  <span style={{ width: `${securityProfile.score}%` }} />
                 </div>
               </div>
               <p className="mt-2 text-xs text-slate-500">敏感操作均需动态邮件验证码核验</p>
@@ -784,7 +879,7 @@ export default function AccountSecurityPage() {
                             siteKey={turnstileSiteKey}
                             resetSignal={cfResetSignal}
                             onVerify={(token) => void handleSecurityTurnstileVerify(token)}
-                            onExpire={() => setCfVerified(false)}
+                            onExpire={resetSecurityTurnstile}
                           />
                         </div>
                       </div>
@@ -839,14 +934,19 @@ export default function AccountSecurityPage() {
                         <Button
                           type="button"
                           onClick={handleSendCurrentEmailCode}
-                          disabled={currentCodeCountdown > 0 || sendingCurrentCode || !userEmail || (cfRequired && !cfVerified)}
+                          disabled={currentCodeCoolingDown || sendingCurrentCode || !userEmail || (cfRequired && !cfVerified)}
                           tabIndex={showOtpInputs ? 0 : -1}
                           className={codeSendBtnClass}
                         >
                           {sendingCurrentCode ? (
                             <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : currentCodeCountdown > 0 ? (
-                            `${currentCodeCountdown}s 后重发`
+                          ) : currentCodeCoolingDown ? (
+                            <CountdownTimer
+                              expiresAt={currentCodeCooldownUntil}
+                              format="seconds"
+                              suffix=" 后重发"
+                              expiredText="获取验证码"
+                            />
                           ) : (
                             "获取验证码"
                           )}
@@ -938,14 +1038,19 @@ export default function AccountSecurityPage() {
                         <Button
                           type="button"
                           onClick={handleSendNewEmailCode}
-                          disabled={newCodeCountdown > 0 || sendingNewCode || !emailForm.newEmail.trim() || (cfRequired && !cfVerified)}
+                          disabled={newCodeCoolingDown || sendingNewCode || !emailForm.newEmail.trim() || (cfRequired && !cfVerified)}
                           tabIndex={showOtpInputs ? 0 : -1}
                           className={codeSendBtnClass}
                         >
                           {sendingNewCode ? (
                             <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : newCodeCountdown > 0 ? (
-                            `${newCodeCountdown}s 后重发`
+                          ) : newCodeCoolingDown ? (
+                            <CountdownTimer
+                              expiresAt={newCodeCooldownUntil}
+                              format="seconds"
+                              suffix=" 后重发"
+                              expiredText="发送验证码"
+                            />
                           ) : (
                             "发送验证码"
                           )}
@@ -1071,7 +1176,7 @@ export default function AccountSecurityPage() {
                             siteKey={turnstileSiteKey}
                             resetSignal={cfResetSignal}
                             onVerify={(token) => void handleSecurityTurnstileVerify(token)}
-                            onExpire={() => setCfVerified(false)}
+                            onExpire={resetSecurityTurnstile}
                           />
                         </div>
                       </div>
@@ -1126,14 +1231,19 @@ export default function AccountSecurityPage() {
                         <Button
                           type="button"
                           onClick={handleSendEmailPwdCode}
-                          disabled={emailPwdCountdown > 0 || sendingEmailPwdCode || !userEmail || (cfRequired && !cfVerified)}
+                          disabled={emailPwdCoolingDown || sendingEmailPwdCode || !userEmail || (cfRequired && !cfVerified)}
                           tabIndex={showOtpInputs ? 0 : -1}
                           className={codeSendBtnClass}
                         >
                           {sendingEmailPwdCode ? (
                             <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : emailPwdCountdown > 0 ? (
-                            `${emailPwdCountdown}s 后重发`
+                          ) : emailPwdCoolingDown ? (
+                            <CountdownTimer
+                              expiresAt={emailPwdCooldownUntil}
+                              format="seconds"
+                              suffix=" 后重发"
+                              expiredText="获取验证码"
+                            />
                           ) : (
                             "获取验证码"
                           )}
@@ -1146,7 +1256,7 @@ export default function AccountSecurityPage() {
                   </div>
                 </div>
 
-                {/* 3. 新密码（单框输入，可点击小眼睛核对明文） */}
+                {/* 3. 新密码 */}
                 <div className={styles.field}>
                   <Label htmlFor="sec-email-new-pwd" className="text-xs font-semibold text-slate-700">
                     新密码
@@ -1179,6 +1289,42 @@ export default function AccountSecurityPage() {
                   </div>
                   {emailPwdErrors.newPassword && (
                     <p className="mt-1.5 text-xs text-red-600">{emailPwdErrors.newPassword}</p>
+                  )}
+                </div>
+
+                {/* 4. 确认新密码 */}
+                <div className={styles.field}>
+                  <Label htmlFor="sec-email-confirm-pwd" className="text-xs font-semibold text-slate-700">
+                    确认新密码
+                  </Label>
+                  <div className="relative mt-1.5">
+                    <Input
+                      id="sec-email-confirm-pwd"
+                      name="confirm_reset_password"
+                      type={showEmailPwd.confirm ? "text" : "password"}
+                      autoComplete="new-password"
+                      placeholder="请再次输入新密码"
+                      value={emailPwdForm.confirmPassword}
+                      onChange={(e) => {
+                        setEmailPwdForm((prev) => ({ ...prev, confirmPassword: e.target.value }));
+                        setEmailPwdErrors((prev) => ({ ...prev, confirmPassword: "" }));
+                      }}
+                      className={cn(
+                        "h-11 rounded-xl border-[#eadfd3] bg-white/90 pr-10 focus-visible:border-[#d87a34] focus-visible:ring-[#d87a34]/20",
+                        emailPwdErrors.confirmPassword && "border-red-500 focus-visible:ring-red-500/20"
+                      )}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowEmailPwd((p) => ({ ...p, confirm: !p.confirm }))}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                      aria-label={showEmailPwd.confirm ? "隐藏密码" : "显示密码"}
+                    >
+                      {showEmailPwd.confirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                  {emailPwdErrors.confirmPassword && (
+                    <p className="mt-1.5 text-xs text-red-600">{emailPwdErrors.confirmPassword}</p>
                   )}
                 </div>
 

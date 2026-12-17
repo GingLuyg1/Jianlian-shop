@@ -1,0 +1,24 @@
+[Unit]
+Description=Jianlian 5SIM temp phone pending activation reconcile and auto-refund sweeper
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+WorkingDirectory=/www/jianlian-shop
+# Provision TEMP_PHONE_RECONCILE_SECRET (or INTERNAL_CRON_SECRET) and optional
+# JIANLIAN_LOCAL_BASE_URL=http://127.0.0.1:3001 in /etc/jianlian/temp-phone-reconcile.env (chmod 600).
+# Never commit real secrets into the repository.
+EnvironmentFile=/etc/jianlian/temp-phone-reconcile.env
+TimeoutStartSec=45s
+ReadWritePaths=/run/lock
+# Pass X-Internal-Job-Secret to curl via stdin (-K -) using sh builtin echo so it never appears
+# in /proc/<pid>/cmdline, with zero backslashes and zero % specifiers in systemd ExecStart.
+ExecStart=/usr/bin/flock -n -E 0 /run/lock/jianlian-temp-phone-reconcile.lock /bin/sh -c 'BASE="$${JIANLIAN_LOCAL_BASE_URL:-http://127.0.0.1:3001}"; SECRET="$${TEMP_PHONE_RECONCILE_SECRET:-$$INTERNAL_CRON_SECRET}"; echo "header = X-Internal-Job-Secret:$$SECRET" | /usr/bin/curl -fsS --max-time 35 -X POST -H "Content-Type: application/json" -H "Content-Length: 0" -K - "$$BASE/api/internal/temp-phone/reconcile"'
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true

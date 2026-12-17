@@ -41,7 +41,7 @@ test("generic and BEP20 store sessions use shared expiry without provider extens
 
 test("existing persisted session expiry is reused and never recalculated", () => {
   assert.match(sessionService, /if \(reusable\)[\s\S]*?return toSessionResponse\(existing\)/);
-  assert.match(sessionService, /businessType === "recharge" && business\.expiresAt\s*\? business\.expiresAt/);
+  assert.match(sessionService, /if \(business\.expiresAt\)[\s\S]*?if \(businessType === "recharge"\) return business\.expiresAt;[\s\S]*?Math\.min\(orderExpiryMs, defaultExpiryMs\)/);
 });
 
 test("order migration is insert-only, forward-only, and makes no historical data writes", () => {

@@ -5,6 +5,7 @@ import { createHash, randomUUID } from "crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { isOnlineFiatChannel } from "@/lib/payments/online-payment-policy.mjs";
+import { getTrustedClientIp } from "@/lib/security/client-ip";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { resolveUserPaymentTrustProfile, type CustomerTrustProfile } from "@/lib/risk/customer-trust-service";
 
@@ -443,14 +444,7 @@ async function matchRiskRules(input: RiskEvaluationInput): Promise<RiskRuleHit[]
 }
 
 function extractTrustedClientIp(request?: Request): string | null {
-  if (!request) return null;
-  const cf = request.headers.get("cf-connecting-ip")?.trim();
-  if (cf && cf.length <= 64) return cf;
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  if (forwarded && forwarded.length <= 64) return forwarded;
-  const realIp = request.headers.get("x-real-ip")?.trim();
-  if (realIp && realIp.length <= 64) return realIp;
-  return null;
+  return getTrustedClientIp(request);
 }
 
 async function matchFiatAmlRules(

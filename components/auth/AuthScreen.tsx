@@ -32,26 +32,17 @@ import {
 } from "@/lib/auth/disposable-email-policy";
 import { getSafeInternalRedirect } from "@/lib/auth/redirect";
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
-import { getAuthSiteOrigin } from "@/lib/auth/site-origin";
-import {
-  PENDING_SIGNUP_KEY,
-  encodePendingSignup,
-  decodePendingSignup,
-  type PendingSignup,
-} from "@/lib/auth/pending-signup";
 import {
   PASSWORD_POLICY_DESCRIPTION,
   getSafeAuthErrorMessage,
   getSafeNetworkAuthMessage,
   isEmailFormatValid,
-  isSamePasswordAuthError,
   validateAuthPassword,
 } from "@/lib/auth/password-policy";
 import { cn } from "@/lib/utils";
 import { createSafeUuid, safeLocalStorageGet, safeLocalStorageSet } from "@/lib/browser/safe-storage";
 import dynamic from "next/dynamic";
 import AlternateLoginMethods from "@/components/auth/AlternateLoginMethods";
-import EmailVerificationForm from "@/components/auth/EmailVerificationForm";
 import StorefrontLocaleToggle from "@/components/i18n/StorefrontLocaleToggle";
 import TurnstileWidget from "@/components/security/TurnstileWidget";
 
@@ -68,15 +59,6 @@ type AuthMode = "login" | "register";
 type AuthScreenProps = {
   mode: AuthMode;
 };
-
-const features = ["安全账号", "快速下单", "订单查询"];
-
-function getAuthRedirectUrl(path: string) {
-  const origin = getAuthSiteOrigin(
-    typeof window === "undefined" ? undefined : window.location.origin
-  );
-  return `${origin}${path}`;
-}
 
 async function getLoginRestrictionMessage(
   supabase: ReturnType<typeof getSupabaseBrowserClient>,
@@ -132,25 +114,22 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [turnstileSiteKey, setTurnstileSiteKey] = useState("");
   const [turnstileEnabled, setTurnstileEnabled] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState("");
   const [turnstileVerified, setTurnstileVerified] = useState(false);
-  const [turnstileVerifying, setTurnstileVerifying] = useState(false);
   const [turnstileResetSignal, setTurnstileResetSignal] = useState(0);
   const [turnstileConfigLoaded, setTurnstileConfigLoaded] = useState(false);
+  const [otpSentEmail, setOtpSentEmail] = useState("");
   const cfRequiredForRegister = isRegister && turnstileEnabled && Boolean(turnstileSiteKey);
-  const showInviteSlot = !cfRequiredForRegister || turnstileVerified;
+  const showInviteSlot = !cfRequiredForRegister || turnstileVerified || Boolean(otpSentEmail);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
-  const [registration, setRegistration] = useState<PendingSignup | null>(null);
-  const [inlinePendingSignup, setInlinePendingSignup] = useState<PendingSignup | null>(null);
   const [blockedEmailDialog, setBlockedEmailDialog] = useState<{
     open: boolean;
     email: string;
     message: string;
   }>({ open: false, email: "", message: "" });
-  const pendingDesiredPasswordRef = useRef<string>("");
-  const signUpBootstrapPasswordRef = useRef<{ email: string; password: string } | null>(null);
   const submitLockRef = useRef(false);
   const otpLockRef = useRef(false);
 
@@ -177,25 +156,6 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
       if (redirectTo && redirectTo !== "/") router.prefetch(redirectTo);
     } catch {}
   }, [redirectTo, router]);
-
-  useEffect(() => {
-    if (!isRegister) return;
-    try {
-      const pending = decodePendingSignup(window.sessionStorage.getItem(PENDING_SIGNUP_KEY));
-      if (pending) setRegistration(pending);
-      else window.sessionStorage.removeItem(PENDING_SIGNUP_KEY);
-    } catch {
-      /* Verification remains usable when browser storage is unavailable. */
-    }
-  }, [isRegister]);
-
-  function forgetPendingSignup() {
-    try {
-      window.sessionStorage.removeItem(PENDING_SIGNUP_KEY);
-    } catch {
-      /* No credentials are stored. */
-    }
-  }
 
   useEffect(() => {
     if (otpCountdown <= 0) return;
@@ -226,34 +186,15 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
     };
   }, [isRegister, turnstileConfigLoaded]);
 
-  const handleTurnstileVerify = async (token: string) => {
-    if (!token || turnstileVerifying) return;
-    setTurnstileVerifying(true);
+  const handleTurnstileVerify = (token: string) => {
+    if (!token) return;
+    setTurnstileToken(token);
+    setTurnstileVerified(true);
     setError("");
-    try {
-      const response = await fetch("/api/auth/turnstile", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token }),
-      });
-      const payload = (await response.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
-      if (!response.ok || !payload?.ok) {
-        setTurnstileVerified(false);
-        setTurnstileResetSignal((value) => value + 1);
-        setError(payload?.error || "人机验证未通过，请重试。");
-        return;
-      }
-      setTurnstileVerified(true);
-    } catch {
-      setTurnstileVerified(false);
-      setTurnstileResetSignal((value) => value + 1);
-      setError("人机验证网络异常，请重试。");
-    } finally {
-      setTurnstileVerifying(false);
-    }
   };
 
   const resetRegisterTurnstile = () => {
+    setTurnstileToken("");
     setTurnstileVerified(false);
     setTurnstileResetSignal((value) => value + 1);
   };
@@ -312,15 +253,13 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
       openBlockedEmailPopup(normalizedEmail, localEmailCheck.message);
       return;
     }
-    if (cfRequiredForRegister && !turnstileVerified) {
+    if (cfRequiredForRegister && !turnstileToken) {
+      setOtpSentEmail("");
+      resetRegisterTurnstile();
       setError("请先完成下方安全验证后再获取邮箱验证码。");
       return;
     }
-    const config = getSupabaseConfigStatus();
-    if (!config.ok) {
-      setError("登录服务暂时不可用，请稍后重试。");
-      return;
-    }
+
     otpLockRef.current = true;
     setError("");
     setMessage("");
@@ -330,108 +269,49 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
       if (!emailAllowed) {
         return;
       }
-      const supabase = getSupabaseBrowserClient();
-      const normalizedInviteCode = inviteCode.trim().toUpperCase();
 
-      // 若同一邮箱已通过本表单发起过 signUp，则调用 resend 重发验证码
-      if (inlinePendingSignup && inlinePendingSignup.email === normalizedEmail) {
-        const { error: resendError } = await supabase.auth.resend({
-          type: "signup",
+      const response = await fetch("/api/auth/register/send-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
           email: normalizedEmail,
-        });
-        if (resendError) {
-          setError(
-            getSafeAuthErrorMessage(
-              resendError,
-              "验证码发送过于频繁或服务暂不可用，请稍后重试。"
-            )
-          );
+          turnstileToken: cfRequiredForRegister ? turnstileToken : undefined,
+        }),
+      });
+      const payload = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        code?: string;
+        message?: string;
+        cooldownSeconds?: number;
+        waitSeconds?: number;
+      } | null;
+
+      // One-time Turnstile token has been submitted to server; clear & refresh widget.
+      if (cfRequiredForRegister) {
+        resetRegisterTurnstile();
+      }
+
+      if (!response.ok || !payload?.ok) {
+        if (payload?.code === "DISPOSABLE_EMAIL_BLOCKED") {
+          openBlockedEmailPopup(normalizedEmail, payload.error || DISPOSABLE_EMAIL_BLOCK_MESSAGE);
           return;
         }
-        setOtpCountdown(60);
-        setMessage("验证码已重新发送至您的邮箱，请查收（如未收到请检查垃圾箱）。");
-        toast.success("验证码已重新发送至您的邮箱，请查收。");
+        if (typeof payload?.waitSeconds === "number" && payload.waitSeconds > 0) {
+          setOtpCountdown(payload.waitSeconds);
+        }
+        setError(payload?.error || "验证码发送失败，请稍后重试。");
         return;
       }
 
-      // 允许用户仅填写邮箱即可先获取验证码：若此时尚未填写8位密码，先使用一次性高强度临时密码发起 signUp，待用户点击注册验证成功后自动同步更新为用户填写的真实密码
-      const hasValidTypedPassword = !validateAuthPassword(password);
-      const bootstrapPassword = hasValidTypedPassword
-        ? password
-        : `Jl_${
-            typeof crypto !== "undefined" && "randomUUID" in crypto
-              ? crypto.randomUUID()
-              : `${Date.now()}_${Math.random().toString(36).slice(2)}`
-          }_9A!`;
-
-      const { data, error: signUpError } = await supabase.auth.signUp({
-        email: normalizedEmail,
-        password: bootstrapPassword,
-        options: {
-          emailRedirectTo: getAuthRedirectUrl(
-            `/auth/callback?next=${encodeURIComponent(postSignupTarget)}`
-          ),
-          data: {
-            ...(normalizedInviteCode
-              ? { invite_code: normalizedInviteCode }
-              : {}),
-          },
-        },
-      });
-
-      if (signUpError) {
-        setError(
-          getSafeAuthErrorMessage(
-            signUpError,
-            "验证码发送失败，请稍后重试。"
-          )
-        );
-        return;
-      }
-
-      if (data.session) {
-        await supabase.auth.signOut({ scope: "local" });
-        setError("注册服务尚未启用邮箱确认，请稍后重试。");
-        return;
-      }
-
-      if (!data.user) {
-        setError("无法发起邮箱验证，请稍后重试。");
-        return;
-      }
-
-      // Supabase GoTrue returns HTTP 200 with an empty `identities` array (and sends ZERO emails)
-      // when signUp() is called for an already-registered confirmed email. Never show fake "sent"!
-      if (Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-        forgetPendingSignup();
-        setInlinePendingSignup(null);
-        setError("该邮箱已注册，请直接登录；如忘记密码请点击「忘记密码」重置。");
-        return;
-      }
-
-      signUpBootstrapPasswordRef.current = {
-        email: normalizedEmail,
-        password: bootstrapPassword,
-      };
-      const pending: PendingSignup = {
-        email: normalizedEmail,
-        userId: data.user.id,
-        invite: normalizedInviteCode,
-      };
-      setInlinePendingSignup(pending);
-      try {
-        window.sessionStorage.setItem(
-          PENDING_SIGNUP_KEY,
-          encodePendingSignup(pending)
-        );
-      } catch {
-        /* No password/token persistence. */
-      }
-
-      setOtpCountdown(60);
-      setMessage("验证码已发送至您的邮箱，请查收（如未收到请检查垃圾箱或拦截列表）。");
+      setOtpSentEmail(normalizedEmail);
+      setOtpCountdown(typeof payload.cooldownSeconds === "number" ? payload.cooldownSeconds : 60);
+      setMessage(payload.message || "验证码已发送至您的邮箱，请查收（如未收到请检查垃圾箱或拦截列表）。");
       toast.success("验证码已发送至您的邮箱，请查收。");
     } catch (sendException) {
+      if (cfRequiredForRegister) {
+        resetRegisterTurnstile();
+      }
       setError(getSafeNetworkAuthMessage(sendException));
     } finally {
       otpLockRef.current = false;
@@ -451,154 +331,6 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
       window.history.replaceState(null, "", url.toString());
     }
   };
-
-  async function verifyRegistration(
-    code: string,
-    overridePending?: PendingSignup,
-    desiredPassword?: string
-  ) {
-    const activeTarget = overridePending ?? registration;
-    if ((!overridePending && loading) || !activeTarget) return;
-    return verifyPendingRegistration(code, activeTarget, desiredPassword);
-  }
-
-  async function verifyPendingRegistration(
-    code: string,
-    registration: PendingSignup,
-    desiredPassword?: string
-  ) {
-    setError("");
-    setMessage("");
-    submitLockRef.current = true;
-    setLoading(true);
-    const supabase = getSupabaseBrowserClient();
-    try {
-      const { data, error: verifyError } = await supabase.auth.verifyOtp({
-        email: registration.email,
-        token: code,
-        type: "signup",
-      });
-      if (verifyError) {
-        setError(
-          getSafeAuthErrorMessage(
-            verifyError,
-            "验证码无效或已过期，请重新获取。"
-          )
-        );
-        return;
-      }
-      if (!data.session || data.user?.id !== registration.userId || !data.user.email_confirmed_at) {
-        if (data.session) await supabase.auth.signOut({ scope: "local" });
-        setError("无法确认此注册，请重新开始。");
-        return;
-      }
-      const effectiveDesiredPassword = desiredPassword || pendingDesiredPasswordRef.current;
-      const matchesBootstrapPassword = Boolean(
-        effectiveDesiredPassword &&
-          signUpBootstrapPasswordRef.current &&
-          signUpBootstrapPasswordRef.current.email === registration.email &&
-          signUpBootstrapPasswordRef.current.password === effectiveDesiredPassword
-      );
-      if (effectiveDesiredPassword && !validateAuthPassword(effectiveDesiredPassword) && !matchesBootstrapPassword) {
-        const { error: updatePwdError } = await supabase.auth.updateUser({
-          password: effectiveDesiredPassword,
-        });
-        if (updatePwdError && !isSamePasswordAuthError(updatePwdError)) {
-          // Account email is already confirmed by verifyOtp above; clear stale pending signup so user
-          // is never trapped in a silent-200 resend loop if they retry.
-          forgetPendingSignup();
-          setInlinePendingSignup(null);
-          setRegistration(null);
-          await supabase.auth.signOut({ scope: "local" });
-          setError(
-            getSafeAuthErrorMessage(
-              updatePwdError,
-              "密码设置失败，请调整为 8–72 位字符后通过「忘记密码」重置或直接登录。"
-            )
-          );
-          return;
-        }
-      }
-      pendingDesiredPasswordRef.current = "";
-      signUpBootstrapPasswordRef.current = null;
-      await getOrCreateProfile(supabase, data.user);
-      const restriction = await getLoginRestrictionMessage(supabase, data.user.id, true);
-      if (restriction) {
-        await supabase.auth.signOut({ scope: "local" });
-        setError(restriction);
-        return;
-      }
-      if (registration.invite) {
-        const { error: bindError } = await supabase.rpc(
-          "bind_referrer_by_code",
-          {
-            input_invite_code: registration.invite,
-          }
-        );
-        if (bindError) {
-          await supabase.auth.signOut({ scope: "local" });
-          setError("注册邮箱已验证，邀请码绑定失败，请联系客服。");
-          return;
-        }
-      }
-      void fetch("/api/auth/record-ip", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ eventType: "register" }),
-        keepalive: true,
-      }).catch(() => undefined);
-      toast.success("邮箱已验证，注册完成。");
-      triggerSuccessWithButtonRipple();
-      setRegistration(null);
-      setInlinePendingSignup(null);
-      forgetPendingSignup();
-      router.replace(postSignupTarget);
-      window.setTimeout(() => {
-        if (window.location.pathname === "/login" || window.location.pathname === "/register") {
-          window.location.replace(postSignupTarget);
-        }
-      }, 450);
-    } catch {
-      await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
-      setError("注册验证暂时不可用，请稍后重试。");
-    } finally {
-      submitLockRef.current = false;
-      setLoading(false);
-    }
-  }
-
-  async function resendRegistrationCode() {
-    if (submitLockRef.current || loading || !registration) return;
-    setError("");
-    setMessage("");
-    submitLockRef.current = true;
-    setLoading(true);
-    try {
-      const emailAllowed = await checkRegistrationEmailAllowed(registration.email);
-      if (!emailAllowed) {
-        return;
-      }
-      const { error: resendError } = await getSupabaseBrowserClient().auth.resend({
-        type: "signup",
-        email: registration.email,
-      });
-      if (resendError) {
-        setError(
-          getSafeAuthErrorMessage(
-            resendError,
-            "暂时无法重发验证码，请稍后重试。"
-          )
-        );
-        return;
-      }
-      setMessage("验证码已重新发送，请使用最新一封邮件。");
-    } catch {
-      setError("暂时无法重发验证码，请稍后重试。");
-    } finally {
-      submitLockRef.current = false;
-      setLoading(false);
-    }
-  }
 
   useEffect(() => {
     const reason = searchParams?.get("auth_error");
@@ -659,7 +391,6 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
           setError(restriction);
           return;
         }
-        forgetPendingSignup();
         router.replace(redirectTo === "/" ? "/account" : redirectTo);
       })
       .catch(() => undefined);
@@ -690,24 +421,33 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
       return;
     }
 
-    const passwordError = validateAuthPassword(password);
-    if (passwordError) {
-      setError(passwordError);
-      return;
-    }
-
     if (isRegister) {
+      const passwordError = validateAuthPassword(password);
+      if (passwordError) {
+        setError(passwordError);
+        return;
+      }
       const localEmailCheck = validateRegistrationEmail(normalizedEmail);
       if (!localEmailCheck.allowed) {
         openBlockedEmailPopup(normalizedEmail, localEmailCheck.message);
         return;
       }
-      if (cfRequiredForRegister && !turnstileVerified) {
-        setError("请先完成安全验证后再注册。");
+      if (!/^\d{6}$/.test(emailOtp.trim())) {
+        setError("请先获取并输入邮箱收到的 6 位数字验证码。");
         return;
       }
       if (!acceptedTerms) {
         setError("请先阅读并同意用户协议。");
+        return;
+      }
+    } else {
+      // Login mode: only require non-empty password (do not block legacy accounts with <8 chars).
+      if (!password) {
+        setError("请输入密码。");
+        return;
+      }
+      if (normalizedEmail.endsWith("@guest.jianlian.shop")) {
+        setError("游客临时账号不支持直接登录，请注册正式账号。");
         return;
       }
     }
@@ -725,90 +465,84 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
         }
         const normalizedInviteCode = inviteCode.trim().toUpperCase();
 
-        // 若用户已点击「获取验证码」完成了 signUp，则直接校验验证码并将用户输入的密码同步写入账户
-        if (inlinePendingSignup && inlinePendingSignup.email === normalizedEmail) {
-          const pendingWithInvite: PendingSignup = {
-            ...inlinePendingSignup,
-            invite: normalizedInviteCode || inlinePendingSignup.invite,
-          };
-          const typedPassword = password;
-          pendingDesiredPasswordRef.current = typedPassword;
-          if (emailOtp.trim()) {
-            await verifyRegistration(emailOtp.trim(), pendingWithInvite, typedPassword);
+        const completeRes = await fetch("/api/auth/register/complete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: normalizedEmail,
+            code: emailOtp.trim(),
+            password,
+            inviteCode: normalizedInviteCode || undefined,
+          }),
+        });
+        const completePayload = (await completeRes.json().catch(() => null)) as {
+          ok?: boolean;
+          error?: string;
+          code?: string;
+          inviteWarning?: string | null;
+          message?: string;
+        } | null;
+
+        if (!completeRes.ok || !completePayload?.ok) {
+          if (completePayload?.code === "DISPOSABLE_EMAIL_BLOCKED") {
+            openBlockedEmailPopup(normalizedEmail, completePayload.error || DISPOSABLE_EMAIL_BLOCK_MESSAGE);
             return;
           }
-          setRegistration(pendingWithInvite);
-          setPassword("");
+          setError(completePayload?.error || "注册失败，请核对验证码和密码后重试。");
           return;
         }
 
-        const { data, error: signUpError } = await supabase.auth.signUp({
-          email: normalizedEmail,
-          password,
-          options: {
-            emailRedirectTo: getAuthRedirectUrl(
-              `/auth/callback?next=${encodeURIComponent(postSignupTarget)}`
-            ),
-            data: {
-              ...(normalizedInviteCode
-                ? { invite_code: normalizedInviteCode }
-                : {}),
-            },
-          },
-        });
+        // Invalid invite code is strictly non-fatal: warn user via toast and continue login seamlessly.
+        if (completePayload.inviteWarning) {
+          toast.warning(completePayload.inviteWarning);
+        }
 
-        if (signUpError) {
-          setError(
-            getSafeAuthErrorMessage(
-              signUpError,
-              "注册服务暂时不可用，请稍后重试。"
-            )
-          );
+        const { data: postRegisterSignIn, error: postRegisterSignInError } =
+          await supabase.auth.signInWithPassword({
+            email: normalizedEmail,
+            password,
+          });
+
+        if (postRegisterSignInError || !postRegisterSignIn?.session || !postRegisterSignIn.user) {
+          toast.success("账号注册成功，请直接使用邮箱和密码登录。");
+          setEmailOtp("");
+          setOtpSentEmail("");
+          switchMode("login");
           return;
         }
 
-        if (data.session) {
+        await getOrCreateProfile(supabase, postRegisterSignIn.user).catch(() =>
+          console.warn("[Supabase Auth] Failed to prepare profile")
+        );
+
+        const postRegisterRestriction = await getLoginRestrictionMessage(
+          supabase,
+          postRegisterSignIn.user.id,
+          true
+        );
+        if (postRegisterRestriction) {
           await supabase.auth.signOut({ scope: "local" });
-          setError("注册服务尚未启用邮箱确认，请稍后重试。");
+          setError(postRegisterRestriction);
           return;
         }
-        if (!data.user) {
-          setError("无法开始邮箱验证，请稍后重试。");
-          return;
-        }
-        if (Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-          forgetPendingSignup();
-          setInlinePendingSignup(null);
-          setRegistration(null);
-          setError("该邮箱已注册，请直接登录；如忘记密码请点击「忘记密码」重置。");
-          return;
-        }
-        signUpBootstrapPasswordRef.current = {
-          email: normalizedEmail,
-          password,
-        };
-        const pending = {
-          email: normalizedEmail,
-          userId: data.user.id,
-          invite: normalizedInviteCode,
-        };
-        try {
-          window.sessionStorage.setItem(
-            PENDING_SIGNUP_KEY,
-            encodePendingSignup(pending)
-          );
-        } catch {
-          /* No password/token persistence. */
-        }
-        setInlinePendingSignup(pending);
-        setRegistration(pending);
-        setPassword("");
 
-        // 若用户已在表单中填入邮箱验证码，则直接校验完成注册
-        if (emailOtp.trim()) {
-          await verifyRegistration(emailOtp.trim(), pending);
-          return;
-        }
+        void fetch("/api/auth/record-ip", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ eventType: "register" }),
+          keepalive: true,
+        }).catch(() => undefined);
+
+        toast.success("邮箱已验证，注册完成。");
+        triggerSuccessWithButtonRipple();
+        setEmailOtp("");
+        setOtpSentEmail("");
+        router.replace(postSignupTarget);
+        window.setTimeout(() => {
+          if (window.location.pathname === "/login" || window.location.pathname === "/register") {
+            window.location.replace(postSignupTarget);
+          }
+        }, 450);
         return;
       }
 
@@ -822,6 +556,13 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
         setError(
           getSafeAuthErrorMessage(signInError, "邮箱或密码不正确。")
         );
+        setPassword("");
+        return;
+      }
+
+      if (signInData?.user && isGuestAuthUser(signInData.user)) {
+        await supabase.auth.signOut({ scope: "local" });
+        setError("游客临时账号不支持直接登录，请注册正式账号。");
         setPassword("");
         return;
       }
@@ -1016,39 +757,7 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
                   </h2>
                 </div>
 
-                {registration ? (
-                  <>
-                    <EmailVerificationForm
-                      email={registration.email}
-                      busy={loading}
-                      onVerify={verifyRegistration}
-                      onResend={resendRegistrationCode}
-                      onBack={() => {
-                        forgetPendingSignup();
-                        setRegistration(null);
-                        setError("");
-                        setMessage("");
-                      }}
-                    />
-                    {error && (
-                      <p
-                        role="alert"
-                        className="mt-3 text-sm text-red-600"
-                      >
-                        {error}
-                      </p>
-                    )}
-                    {message && (
-                      <p
-                        role="status"
-                        className="mt-3 text-sm text-emerald-700"
-                      >
-                        {message}
-                      </p>
-                    )}
-                  </>
-                ) : (
-                  <>
+                <>
                     <form
                       onSubmit={handleSubmit}
                       className="space-y-4 transition-opacity duration-200"
@@ -1098,14 +807,14 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
                                 <span
                                   className={cn(
                                     "text-[11px] font-medium transition-colors",
-                                    turnstileVerified ? "text-emerald-600" : "text-amber-600"
+                                    turnstileToken || otpSentEmail ? "text-emerald-600" : "text-amber-600"
                                   )}
                                 >
-                                  {turnstileVerified
+                                  {turnstileToken
                                     ? "安全验证已通过，可获取验证码"
-                                    : turnstileVerifying
-                                    ? "正在校验安全验证..."
-                                    : "先完成下方安全验证后解锁"}
+                                    : otpSentEmail
+                                      ? "验证码已发送，重发前需重新验证"
+                                      : "先完成下方安全验证后解锁"}
                                 </span>
                               ) : null}
                             </div>
@@ -1114,13 +823,15 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
                               <input
                                 id="emailOtp"
                                 type="text"
+                                inputMode="numeric"
+                                autoComplete="one-time-code"
                                 value={emailOtp}
                                 onChange={(event) =>
-                                  setEmailOtp(event.target.value.trim())
+                                  setEmailOtp(event.target.value.replace(/\D/g, "").slice(0, 6))
                                 }
-                                placeholder="请输入邮箱收到的验证码"
+                                placeholder="请输入 6 位邮箱验证码"
                                 className="flex-1 min-w-0 bg-transparent font-mono text-base md:text-sm text-foreground placeholder:text-muted-foreground focus:outline-none border-none p-0"
-                                maxLength={8}
+                                maxLength={6}
                                 tabIndex={isRegister ? 0 : -1}
                               />
                               <button
@@ -1130,7 +841,7 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
                                   otpSending ||
                                   otpCountdown > 0 ||
                                   !email.trim() ||
-                                  (cfRequiredForRegister && !turnstileVerified)
+                                  (cfRequiredForRegister && !turnstileToken && !otpSentEmail)
                                 }
                                 tabIndex={isRegister ? 0 : -1}
                                 className="shrink-0 ml-2 rounded-lg bg-orange-100/90 px-3 py-1.5 text-xs font-semibold text-primary shadow-2xs transition-colors hover:bg-orange-200/90 disabled:cursor-not-allowed disabled:opacity-50"
@@ -1252,8 +963,11 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
                                   <TurnstileWidget
                                     siteKey={turnstileSiteKey}
                                     resetSignal={turnstileResetSignal}
-                                    onVerify={(token) => void handleTurnstileVerify(token)}
-                                    onExpire={() => setTurnstileVerified(false)}
+                                    onVerify={(token) => handleTurnstileVerify(token)}
+                                    onExpire={() => {
+                                      setTurnstileToken("");
+                                      setTurnstileVerified(false);
+                                    }}
                                   />
                                 </div>
                               </div>
@@ -1270,12 +984,15 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
                             >
                               <div className="flex items-center justify-between gap-2">
                                 <Label htmlFor="inviteCode">邀请码（选填）</Label>
-                                {cfRequiredForRegister && turnstileVerified ? (
+                                {cfRequiredForRegister && (turnstileVerified || otpSentEmail) ? (
                                   <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
-                                    <span>✓ 安全验证已通过</span>
+                                    <span>{turnstileToken ? "✓ 安全验证已通过" : "✓ 验证码已发送"}</span>
                                     <button
                                       type="button"
-                                      onClick={resetRegisterTurnstile}
+                                      onClick={() => {
+                                        setOtpSentEmail("");
+                                        resetRegisterTurnstile();
+                                      }}
                                       className="ml-0.5 text-emerald-600 underline hover:text-emerald-800"
                                     >
                                       重验
@@ -1377,7 +1094,6 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
                       />
                     </div>
                   </>
-                )}
               </div>
             </div>
           </section>

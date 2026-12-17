@@ -9,6 +9,7 @@ import {
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { createRequestId, logServerEvent } from "@/lib/monitoring/logger";
+import { getTrustedClientIp } from "@/lib/security/client-ip";
 
 const EXCLUDED_PREFIXES = ["/admin", "/api", "/_next", "/assets", "/favicon", "/robots.txt", "/sitemap", "/health"];
 const SENSITIVE_QUERY_KEYS = ["token", "access_token", "refresh_token", "code", "password", "payment", "session", "signature", "sign", "key"];
@@ -127,9 +128,7 @@ function inferPageType(path: string) {
 }
 
 function getClientIp(request: Request) {
-  const forwardedFor = request.headers.get("x-forwarded-for");
-  if (forwardedFor) return forwardedFor.split(",")[0]?.trim() || "";
-  return request.headers.get("cf-connecting-ip") || request.headers.get("x-real-ip") || request.headers.get("x-client-ip") || "";
+  return getTrustedClientIp(request) ?? "";
 }
 
 export async function POST(request: Request) {

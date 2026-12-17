@@ -120,6 +120,100 @@ function safeNum(v: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
+function isMissingSummaryRpcError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const err = error as { code?: unknown; message?: unknown; details?: unknown };
+  const code = String(err.code ?? "").trim().toUpperCase();
+  if (code === "42883" || code === "PGRST202") return true;
+  const text = `${String(err.message ?? "")} ${String(err.details ?? "")}`.toLowerCase();
+  return (
+    text.includes("could not find the function") ||
+    /function\s+[\w."]*admin_dashboard_summary_agg[\w."]*\s+does not exist/i.test(text)
+  );
+}
+
+function normalizeCatalogItems(raw: unknown): DashboardCatalogItem[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((item) => {
+    const p = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
+    return {
+      id: String(p.id ?? ""),
+      name: String(p.name ?? ""),
+      slug: String(p.slug ?? ""),
+      price: safeNum(p.price),
+      stock: safeNum(p.stock),
+      status: String(p.status ?? ""),
+      delivery_type: typeof p.delivery_type === "string" ? p.delivery_type : null,
+      created_at: typeof p.created_at === "string" ? p.created_at : null,
+      updated_at: typeof p.updated_at === "string" ? p.updated_at : null,
+    };
+  });
+}
+
+function buildPayloadFromSummaryRpc(
+  raw: Record<string, unknown>,
+  ticketCounts: { processing: number; completed: number }
+): DashboardFastSummaryPayload | null {
+  const todayRaw = raw.today && typeof raw.today === "object" ? (raw.today as Record<string, unknown>) : null;
+  const todosRaw = raw.todos && typeof raw.todos === "object" ? (raw.todos as Record<string, unknown>) : null;
+  const catalogRaw = raw.catalog && typeof raw.catalog === "object" ? (raw.catalog as Record<string, unknown>) : null;
+  if (!todayRaw || !todosRaw || !catalogRaw) return null;
+
+  return {
+    cachedAt: new Date().toISOString(),
+    today: {
+      payAmount: safeNum(todayRaw.payAmount),
+      yesterdayPayAmount: safeNum(todayRaw.yesterdayPayAmount),
+      refundAmount: Number(safeNum(todayRaw.refundAmount).toFixed(2)),
+      refundBalanceAmount: Number(safeNum(todayRaw.refundBalanceAmount).toFixed(2)),
+      refundExternalAmount: Number(safeNum(todayRaw.refundExternalAmount).toFixed(2)),
+      rechargeAmount: safeNum(todayRaw.rechargeAmount),
+      yesterdayRechargeAmount: safeNum(todayRaw.yesterdayRechargeAmount),
+      balanceConsumeAmount: Number(safeNum(todayRaw.balanceConsumeAmount).toFixed(2)),
+      orderCount: safeNum(todayRaw.orderCount),
+      yesterdayOrderCount: safeNum(todayRaw.yesterdayOrderCount),
+      paidOrderCount: safeNum(todayRaw.paidOrderCount),
+      yesterdayPaidOrderCount: safeNum(todayRaw.yesterdayPaidOrderCount),
+      buyersCount: safeNum(todayRaw.buyersCount),
+      uv: safeNum(todayRaw.uv),
+      yesterdayUv: safeNum(todayRaw.yesterdayUv),
+      pv: safeNum(todayRaw.pv),
+      yesterdayPv: safeNum(todayRaw.yesterdayPv),
+      newUsers: safeNum(todayRaw.newUsers),
+      yesterdayNewUsers: safeNum(todayRaw.yesterdayNewUsers),
+      invitedNewUsers: safeNum(todayRaw.invitedNewUsers),
+      totalInvitedUsers: safeNum(todayRaw.totalInvitedUsers),
+      totalUsers: safeNum(todayRaw.totalUsers),
+    },
+    todos: {
+      pendingOrders: safeNum(todosRaw.pendingOrders),
+      manualDelivery: safeNum(todosRaw.manualDelivery),
+      autoDeliveryFailed: safeNum(todosRaw.autoDeliveryFailed),
+      inventoryShortage: safeNum(todosRaw.inventoryShortage),
+      paymentExceptionSessions: safeNum(todosRaw.paymentExceptionSessions),
+      callbackFailed: safeNum(todosRaw.callbackFailed),
+      reconciliationFailed: safeNum(todosRaw.reconciliationFailed),
+      pendingRecharges: safeNum(todosRaw.pendingRecharges),
+      lowStockProducts: safeNum(todosRaw.lowStockProducts),
+      activeProducts: safeNum(todosRaw.activeProducts),
+      totalProducts: safeNum(todosRaw.totalProducts),
+      soldOutProducts: safeNum(todosRaw.soldOutProducts),
+      pendingTickets: ticketCounts.processing,
+      resolvedTickets: ticketCounts.completed,
+    },
+    catalog: {
+      totalProducts: safeNum(catalogRaw.totalProducts),
+      activeProducts: safeNum(catalogRaw.activeProducts),
+      lowStockProducts: safeNum(catalogRaw.lowStockProducts),
+      soldOutProducts: safeNum(catalogRaw.soldOutProducts),
+      lowStock: normalizeCatalogItems(catalogRaw.lowStock),
+      soldOut: normalizeCatalogItems(catalogRaw.soldOut),
+      recentProducts: normalizeCatalogItems(catalogRaw.recentProducts),
+      staleProducts: normalizeCatalogItems(catalogRaw.staleProducts),
+    },
+  };
+}
+
 function isRechargeSucceeded(status: unknown): boolean {
   return status === "succeeded" || status === "paid" || status === "completed";
 }
@@ -140,6 +234,37 @@ export async function GET(request: Request) {
 
   const service = getSupabaseServiceRoleClient() ?? admin.supabase;
   void expireOverduePaymentsAndRecharges(getSupabaseServiceRoleClient()).catch(() => null);
+
+  const ticketCountsPromise = getAdminTicketCountsFast().catch(() => ({
+    total: 0,
+    processing: 0,
+    completed: 0,
+    flagged: 0,
+    unread: 0,
+  }));
+
+  // Primary path: 2 lightweight calls (SQL aggregate RPC + fast ticket counts) instead of 18 queries / ~100k rows.
+  if (typeof (service as { rpc?: unknown }).rpc === "function") {
+    const [rpcRes, fastTickets] = await Promise.all([
+      service.rpc("admin_dashboard_summary_agg"),
+      ticketCountsPromise,
+    ]);
+    if (!rpcRes.error && rpcRes.data && typeof rpcRes.data === "object" && !Array.isArray(rpcRes.data)) {
+      const rpcPayload = buildPayloadFromSummaryRpc(
+        rpcRes.data as Record<string, unknown>,
+        fastTickets
+      );
+      if (rpcPayload) {
+        setDashboardSummaryCache(rpcPayload);
+        return NextResponse.json(rpcPayload, {
+          headers: { "Cache-Control": "no-store", "X-Dashboard-Cache": "MISS" },
+        });
+      }
+    } else if (rpcRes.error && !isMissingSummaryRpcError(rpcRes.error)) {
+      console.warn("[Admin Dashboard Summary] admin_dashboard_summary_agg failed, falling back:", rpcRes.error.message);
+    }
+  }
+
   const todayIso = shanghaiDayStartIso(0);
   const yesterdayIso = shanghaiDayStartIso(-1);
   const tomorrowIso = shanghaiDayStartIso(1);
@@ -288,7 +413,7 @@ export async function GET(request: Request) {
           .range(from, to) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: { message?: string } | null }>,
       { pageSize: POSTGREST_PAGE_SIZE, maxRows: 20000 }
     ),
-    getAdminTicketCountsFast().catch(() => ({ total: 0, processing: 0, completed: 0, flagged: 0, unread: 0 })),
+    ticketCountsPromise,
     service.from("profiles").select("id", { count: "exact", head: true }),
     service
       .from("referrals")

@@ -357,6 +357,7 @@ export async function reconcileBitrefillOrder(
     }
     if (!attempt.external_invoice_id) {
       summary.uncertain++;
+      summary.lastErrorCode = "BITREFILL_INVOICE_ID_MISSING";
       continue;
     }
 
@@ -369,6 +370,7 @@ export async function reconcileBitrefillOrder(
 
     if (!root?.attempt_token) {
       summary.uncertain++;
+      summary.lastErrorCode = "BITREFILL_ROOT_TOKEN_MISSING";
       continue;
     }
 
@@ -391,9 +393,11 @@ export async function reconcileBitrefillOrder(
         summary.fulfilled++;
       } else {
         summary.uncertain++;
+        summary.lastErrorCode = result.failed ? "BITREFILL_INVOICE_FAILED" : "BITREFILL_DELIVERY_PENDING";
       }
-    } catch {
+    } catch (err) {
       summary.uncertain++;
+      summary.lastErrorCode = err instanceof Error ? err.message : "BITREFILL_RECONCILE_FAILED";
     }
   }
 
@@ -436,10 +440,14 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
         if (existingAttempt.external_invoice_id) {
           const rec = await reconcileBitrefillOrder(service, orderId, env);
           if (rec.fulfilled > 0) summary.fulfilled++;
-          else summary.uncertain++;
+          else {
+            summary.uncertain++;
+            summary.lastErrorCode = rec.lastErrorCode ?? "BITREFILL_RECONCILE_PENDING";
+          }
           continue;
         }
         summary.uncertain++;
+        summary.lastErrorCode = `BITREFILL_ATTEMPT_${String(existingAttempt.status ?? "UNCERTAIN").toUpperCase()}`;
         continue;
       }
 
@@ -652,7 +660,7 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
         } catch {
           // Best-effort delivery log
         }
-        throw new Error(`BITREFILL_BALANCE_INSUFFICIENT:${balance.amountText}<${totalUsdCost.toFixed(2)}`);
+        throw new Error(`BITREFILL_INSUFFICIENT_BALANCE:${balance.amountText}<${totalUsdCost.toFixed(2)}`);
       }
 
       // 3. Claim root & immutable purchase attempt before external network write
@@ -750,6 +758,7 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
           p_external_invoice_id: null,
         });
         summary.uncertain++;
+        summary.lastErrorCode = msg;
         continue;
       }
 
@@ -795,6 +804,7 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
 
       if (!delivered) {
         summary.uncertain++;
+        summary.lastErrorCode = "BITREFILL_DELIVERY_PENDING";
       }
     } catch (err) {
       const errorCode = err instanceof Error ? err.message : String(err);

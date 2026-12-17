@@ -2,6 +2,7 @@
 
 import { createHash } from "crypto";
 import { NextResponse } from "next/server";
+import { getTrustedClientIp } from "@/lib/security/client-ip";
 
 export type RateLimitPolicyName =
   | "catalog_read"
@@ -32,7 +33,8 @@ export type RateLimitPolicyName =
   | "snpay_reconciliation_execute"
   | "snpay_reconciliation_readiness"
   | "eco_internal_callback"
-  | "otp_proxy_ip";
+  | "otp_proxy_ip"
+  | "email_delivery_worker";
 
 type RateLimitPolicy = {
   windowMs: number;
@@ -86,6 +88,7 @@ const RATE_LIMIT_POLICIES: Record<RateLimitPolicyName, RateLimitPolicy> = {
   snpay_reconciliation_readiness: { windowMs: 60_000, max: 6, message: "支付就绪检查过于频繁，请稍后再试。" },
   eco_internal_callback: { windowMs: 60_000, max: 600, message: "跨站内部回调请求过于频繁，请稍后再试。" },
   otp_proxy_ip: { windowMs: 60_000, max: 60, message: "请求过于频繁，请稍后再试。" },
+  email_delivery_worker: { windowMs: 60_000, max: 6, message: "邮件 Worker 触发过于频繁，请稍后再试。" },
 };
 
 const buckets = new Map<string, RateLimitEntry>();
@@ -101,10 +104,7 @@ export function hashRateLimitValue(value: string) {
 }
 
 export function getClientIp(request: Request): string {
-  const cfIp = request.headers.get("cf-connecting-ip")?.trim();
-  const forwardedFor = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const realIp = request.headers.get("x-real-ip")?.trim();
-  return cfIp || forwardedFor || realIp || "unknown";
+  return getTrustedClientIp(request) ?? "unknown";
 }
 
 export function getRequestSourceKey(request: Request) {

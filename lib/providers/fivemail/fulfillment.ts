@@ -54,6 +54,10 @@ function resolvePublicSiteOrigin(): string {
   return /^https?:\/\//i.test(raw) ? raw.replace(/\/+$/, "") : "https://www.jianlian.shop";
 }
 
+function roundCny(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
 function generatePublicOtpToken(): string {
   return crypto.randomBytes(16).toString("hex");
 }
@@ -83,7 +87,7 @@ export async function fulfillFivemailOrderWithSupabase(
 
   const { data: order, error: orderError } = await service
     .from("orders")
-    .select("id,order_no,user_id,status,payment_status,customer_note")
+    .select("id,order_no,user_id,status,payment_status,customer_note,total_amount,subtotal,discount_amount,addon_amount")
     .eq("id", orderId)
     .maybeSingle();
 
@@ -98,6 +102,31 @@ export async function fulfillFivemailOrderWithSupabase(
     .order("created_at", { ascending: true });
 
   if (itemsError || !Array.isArray(items) || items.length === 0) return summary;
+
+  const orderTotalCny = Number((order as { total_amount?: unknown }).total_amount ?? 0);
+  const orderAddonCny = Math.max(0, Number((order as { addon_amount?: unknown }).addon_amount ?? 0) || 0);
+  const orderProductPaidCap =
+    Number.isFinite(orderTotalCny) && orderTotalCny > 0
+      ? roundCny(Math.max(0, orderTotalCny - orderAddonCny))
+      : 0;
+  const orderLinesTotalCny = roundCny(
+    items.reduce((sum, entry) => {
+      const lt = Number((entry as { line_total?: unknown }).line_total ?? 0);
+      if (Number.isFinite(lt) && lt > 0) return sum + lt;
+      const up = Number((entry as { unit_price?: unknown }).unit_price ?? 0);
+      const q = Math.max(1, Number(entry.quantity ?? 1) || 1);
+      return sum + (Number.isFinite(up) && up > 0 ? up * q : 0);
+    }, 0)
+  );
+  // Coupon/discount proportion applied uniformly across product lines (addons excluded)
+  const effectiveDiscountRatio =
+    orderProductPaidCap > 0 && orderLinesTotalCny > 0
+      ? Math.min(1, orderProductPaidCap / orderLinesTotalCny)
+      : 1;
+  let orderDeliveredMailboxesCount = items.reduce(
+    (sum, entry) => sum + (entry.delivery_status === "delivered" ? Math.max(1, Number(entry.quantity ?? 1) || 1) : 0),
+    0
+  );
 
   const separator = extractFivemailSeparatorFromNote(order.customer_note);
   const origin = resolvePublicSiteOrigin();
@@ -150,6 +179,7 @@ export async function fulfillFivemailOrderWithSupabase(
         message: claimError.message,
       });
       summary.uncertain += 1;
+      summary.lastErrorCode = "SUPPLIER_CLAIM_FAILED";
       continue;
     }
 
@@ -158,12 +188,16 @@ export async function fulfillFivemailOrderWithSupabase(
       claim = parseClaim(claimRaw);
     } catch {
       summary.uncertain += 1;
+      summary.lastErrorCode = "SUPPLIER_CLAIM_INVALID";
       continue;
     }
 
     if (claim.action === "NONE") {
       if (["FULFILLED", "DELIVERED"].includes(claim.status.toUpperCase())) summary.fulfilled += 1;
-      else summary.uncertain += 1;
+      else {
+        summary.uncertain += 1;
+        summary.lastErrorCode = `FIVEMAIL_CLAIM_${claim.status.toUpperCase() || "UNCERTAIN"}`;
+      }
       continue;
     }
 
@@ -205,21 +239,28 @@ export async function fulfillFivemailOrderWithSupabase(
     let allocatedCountForItem = 0;
 
     try {
-      // 1. 读取已落库邮箱，避免重试时重复向 5mail 扣费（多项目合并单按 order_item_id + 全局 seqOffset 隔离）
-      let existingQuery = service
-        .from("api_otp_mailboxes")
-        .select("seq_no,email,public_token,separator")
-        .eq("order_id", orderId)
-        .order("seq_no", { ascending: true });
-      if (isMultiItemOrder) {
-        existingQuery = existingQuery.eq("order_item_id", orderItemId);
-      }
-      const { data: existingRows } = await existingQuery;
+      const readCanonicalMailboxesFromDb = async () => {
+        let query = service
+          .from("api_otp_mailboxes")
+          .select("seq_no,email,public_token,separator")
+          .eq("order_id", orderId)
+          .order("seq_no", { ascending: true });
+        if (isMultiItemOrder) {
+          query = query.eq("order_item_id", orderItemId);
+        }
+        const { data: rows, error: readErr } = await query;
+        if (readErr) {
+          throw new Error(`API_OTP_MAILBOX_READ_FAILED:${readErr.code ?? "UNKNOWN"}`);
+        }
+        const map = new Map<number, ExistingMailboxRow>();
+        for (const row of (rows ?? []) as ExistingMailboxRow[]) {
+          map.set(Number(row.seq_no), row);
+        }
+        return map;
+      };
 
-      const existingMap = new Map<number, ExistingMailboxRow>();
-      for (const row of (existingRows ?? []) as ExistingMailboxRow[]) {
-        existingMap.set(Number(row.seq_no), row);
-      }
+      // 1. 读取已落库邮箱，避免重试时重复向 5mail 扣费（多项目合并单按 order_item_id + 全局 seqOffset 隔离）
+      let existingMap = await readCanonicalMailboxesFromDb();
       allocatedCountForItem = existingMap.size;
 
       const missingSeqs: number[] = [];
@@ -230,12 +271,14 @@ export async function fulfillFivemailOrderWithSupabase(
 
       // 2. 受控并发向 5mail 申请原生 Gmail
       let lastError: unknown = null;
+      let attemptedUpsert = false;
       for (let i = 0; i < missingSeqs.length; i += ALLOCATION_CONCURRENCY) {
         const batch = missingSeqs.slice(i, i + ALLOCATION_CONCURRENCY);
         const results = await Promise.allSettled(
           batch.map(async (globalSeq) => {
             const allocated = await allocateFivemailEmail(serviceCode);
             const publicToken = generatePublicOtpToken();
+            attemptedUpsert = true;
             const { error: insertError } = await service.from("api_otp_mailboxes").upsert(
               {
                 order_id: orderId,
@@ -255,19 +298,19 @@ export async function fulfillFivemailOrderWithSupabase(
               { onConflict: "order_id,seq_no", ignoreDuplicates: true }
             );
             if (insertError) throw new Error(`API_OTP_MAILBOX_INSERT_FAILED:${insertError.code ?? "UNKNOWN"}`);
-            existingMap.set(globalSeq, {
-              seq_no: globalSeq,
-              email: allocated.account,
-              public_token: publicToken,
-              separator,
-            });
           })
         );
-        allocatedCountForItem = existingMap.size;
         for (const r of results) {
           if (r.status === "rejected") lastError = r.reason;
         }
         if (lastError) break;
+      }
+
+      // 2.5 批次写入后回查 DB `api_otp_mailboxes` 作为 `public_token` 与 `email` 的唯一事实源，
+      //     彻底杜绝 `ignoreDuplicates: true` 并发冲突导致的交付令牌与库内记录错配。
+      if (attemptedUpsert) {
+        existingMap = await readCanonicalMailboxesFromDb();
+        allocatedCountForItem = existingMap.size;
       }
 
       const zeroServiceStock = async () => {
@@ -330,8 +373,17 @@ export async function fulfillFivemailOrderWithSupabase(
 
           const unitPriceCny = Number((item as { unit_price?: unknown }).unit_price ?? 0);
           const lineTotalCny = Number((item as { line_total?: unknown }).line_total ?? 0);
-          const rawDiff = Number((unitPriceCny * missingCount).toFixed(2));
-          const partialRefundAmount = lineTotalCny > 0 ? Math.min(lineTotalCny, rawDiff) : rawDiff;
+          const rawDiff = roundCny(unitPriceCny * missingCount);
+          const boundedRawDiff = lineTotalCny > 0 ? Math.min(lineTotalCny, rawDiff) : rawDiff;
+          let partialRefundAmount = roundCny(boundedRawDiff * effectiveDiscountRatio);
+          orderDeliveredMailboxesCount += deliveredCount;
+
+          // 当订单存在已出号邮箱（deliveredCount > 0）时，严格将部分缺货退款封顶在 < orderProductPaidCap，
+          // 防止整单被标为 `refunded` 从而误吊销已交付邮箱的 `/api/otp/<token>` 链接！
+          if (orderDeliveredMailboxesCount > 0 && orderProductPaidCap > 0) {
+            const strictPartialCeiling = roundCny(Math.max(0, orderProductPaidCap - 0.01));
+            partialRefundAmount = Math.min(partialRefundAmount, strictPartialCeiling);
+          }
 
           if (missingCount > 0 && partialRefundAmount > 0) {
             await autoRefundOrderToBalance(service, {
@@ -394,10 +446,15 @@ export async function fulfillFivemailOrderWithSupabase(
         supplierTotalPrice: totalCostCny,
         supplierUnitPrice: unitCostCny,
       });
+      orderDeliveredMailboxesCount += orderedLines.length;
       summary.fulfilled += 1;
     } catch (error) {
       const isFmErr = error instanceof FivemailError;
-      const code = isFmErr ? error.code : "FIVEMAIL_FULFILLMENT_ERROR";
+      const code = isFmErr
+        ? error.code
+        : error instanceof Error && /^[A-Z0-9_:-]{3,80}$/.test(error.message)
+          ? error.message
+          : "FIVEMAIL_FULFILLMENT_ERROR";
       const retryable = isFmErr
         ? ["FIVEMAIL_TIMEOUT", "FIVEMAIL_NETWORK_ERROR", "FIVEMAIL_UPSTREAM_ERROR", "FIVEMAIL_PARTIAL_ALLOCATION"].includes(error.code)
         : true;
@@ -419,10 +476,11 @@ export async function fulfillFivemailOrderWithSupabase(
 
       if (outcomeState === "UNCERTAIN") summary.uncertain += 1;
       else summary.failed += 1;
+      summary.lastErrorCode = code;
 
       // 上游明确返回缺货 (101) 或通道停用 (204) 时：
       // 1. 立刻将本地实时库存归零，防止后续买家拍到缺货项目；
-      // 2. 若本明细 0 出号（确保上游 0 扣费），立即自动幂等退回对应金额至客户站内余额，绝不重复补发。
+      // 2. 若本明细 0 出号（确保上游 0 扣费），立即按实付商品净额折扣比例自动幂等退回对应金额至客户站内余额，绝不重复补发。
       if (code === "FIVEMAIL_OUT_OF_STOCK" || code === "FIVEMAIL_PROJECT_DISABLED") {
         const zeroNowIso = new Date().toISOString();
         const zeroTasks: Array<PromiseLike<unknown>> = [
@@ -436,14 +494,22 @@ export async function fulfillFivemailOrderWithSupabase(
         if (allocatedCountForItem === 0 && !claim.orderCode) {
           const lineTotalCny = Number((item as { line_total?: unknown }).line_total ?? 0);
           const unitPriceCny = Number((item as { unit_price?: unknown }).unit_price ?? 0);
-          const refundAmt = lineTotalCny > 0 ? lineTotalCny : Number((unitPriceCny * quantity).toFixed(2));
+          const rawLineAmt = lineTotalCny > 0 ? lineTotalCny : roundCny(unitPriceCny * quantity);
+          let refundAmt = roundCny(rawLineAmt * effectiveDiscountRatio);
+          if (orderProductPaidCap > 0) {
+            refundAmt = Math.min(refundAmt, orderProductPaidCap);
+            if (orderDeliveredMailboxesCount > 0) {
+              const strictPartialCeiling = roundCny(Math.max(0, orderProductPaidCap - 0.01));
+              refundAmt = Math.min(refundAmt, strictPartialCeiling);
+            }
+          }
           if (refundAmt > 0) {
             await autoRefundOrderToBalance(service, {
               orderId,
               amount: refundAmt,
               requestId: `AUTO-OOS-RF:${orderId}:${orderItemId}`,
-              reason: `上游 ${serviceDisplayName} 暂时缺货（${code}），自动全额退回客户站内余额`,
-              userVisibleNote: `上游通道（${serviceDisplayName}）当前暂时缺货，实付金额 ¥${refundAmt.toFixed(2)} 已自动全额退回您的站内余额，可直接换购其他商品`,
+              reason: `上游 ${serviceDisplayName} 暂时缺货（${code}），自动退回实付商品净额至客户站内余额`,
+              userVisibleNote: `上游通道（${serviceDisplayName}）当前暂时缺货，实付金额 ¥${refundAmt.toFixed(2)} 已自动退回您的站内余额，可直接换购其他商品`,
             });
           }
         }

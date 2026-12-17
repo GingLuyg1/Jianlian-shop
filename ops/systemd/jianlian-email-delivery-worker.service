@@ -1,0 +1,24 @@
+[Unit]
+Description=Jianlian Email Delivery Queue Worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+WorkingDirectory=/www/jianlian-shop
+# Provision EMAIL_WORKER_SECRET and optional JIANLIAN_LOCAL_BASE_URL=http://127.0.0.1:3001
+# in /etc/jianlian/email-delivery-worker.env (chmod 600).
+# Never commit real secrets into the repository.
+EnvironmentFile=/etc/jianlian/email-delivery-worker.env
+TimeoutStartSec=45s
+ReadWritePaths=/run/lock
+# Pass Authorization Bearer secret to curl via stdin (-K -) using sh builtin echo so it never appears
+# in /proc/<pid>/cmdline, with zero backslashes and zero % specifiers in systemd ExecStart.
+ExecStart=/usr/bin/flock -n -E 0 /run/lock/jianlian-email-delivery-worker.lock /bin/sh -c 'BASE="$${JIANLIAN_LOCAL_BASE_URL:-http://127.0.0.1:3001}"; echo "header = Authorization: Bearer $$EMAIL_WORKER_SECRET" | /usr/bin/curl -fsS --max-time 35 -X POST -H "Content-Type: application/json" -H "Content-Length: 0" -K - "$$BASE/api/internal/email/process"'
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true

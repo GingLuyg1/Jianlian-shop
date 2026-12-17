@@ -26,13 +26,18 @@ test("P0-2/P0-3/P0-4/P0-6: user order sanitization, security email code limits, 
   assert.match(orderQueries, /lower\.includes\("supplier"\)/);
 
   const sendCode = read("app/api/account/security/send-code/route.ts");
-  assert.match(sendCode, /isGuestAccount/);
+  assert.match(sendCode, /isGuestAuthUser/);
   assert.match(sendCode, /checkRateLimit\("auth_resend"/);
 
   const emailCodeSvc = read("lib/security/email-code-service.ts");
-  assert.match(emailCodeSvc, /timingSafeEqual/);
-  assert.match(emailCodeSvc, /MAX_CODE_STORE_SIZE/);
+  assert.match(emailCodeSvc, /auth-email-otp-service/);
   assert.match(emailCodeSvc, /peekEmailCode/);
+  assert.doesNotMatch(emailCodeSvc, /new Map\s*</);
+
+  const authOtpSvc = read("lib/auth/auth-email-otp-service.ts");
+  assert.match(authOtpSvc, /timingSafeEqual/);
+  assert.match(authOtpSvc, /from\("auth_email_otps"\)/);
+  assert.match(authOtpSvc, /peekAuthEmailOtp/);
 
   const v1Order = read("app/api/v1/orders/[orderNo]/route.ts");
   assert.match(v1Order, /authenticateAgentV1Request\(request,\s*\{\s*requireMerchantCredentials:\s*true\s*\}\)/);

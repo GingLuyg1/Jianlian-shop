@@ -28,6 +28,7 @@ import {
   BUSINESS_TIME_ZONE,
   CHANNELS,
   countRows,
+  createEmptyTrend,
   FAILED,
   formatBusinessDateKey,
   formatMoney,
@@ -49,12 +50,39 @@ import {
   type DashboardOrder,
   type DashboardRecharge,
   type DashboardRefundRequest,
+  type DashboardSeriesAgg,
   type MetricCard,
   type MetricValue,
   type ProductRank,
   type TodoItem,
   type TrendMetricCard,
+  type TrendPoint,
 } from "@/components/admin/dashboard/admin-dashboard-types";
+
+function makeTrendFromAgg(days: number, agg: DashboardSeriesAgg): TrendPoint[] {
+  const base = createEmptyTrend(days);
+  const ordersByDay = new Map((agg.daily_orders ?? []).map((row) => [row.day, row]));
+  const rechargesByDay = new Map((agg.daily_recharges ?? []).map((row) => [row.day, row]));
+  const visitsByDay = new Map((agg.daily_visits ?? []).map((row) => [row.day, row]));
+  const usersByDay = new Map((agg.daily_users ?? []).map((row) => [row.day, row]));
+
+  return base.map((point) => {
+    const o = ordersByDay.get(point.date);
+    const r = rechargesByDay.get(point.date);
+    const v = visitsByDay.get(point.date);
+    const u = usersByDay.get(point.date);
+    return {
+      ...point,
+      payAmount: safeNumber(o?.pay_amount),
+      rechargeAmount: safeNumber(r?.succeeded_amount),
+      orderCount: safeNumber(o?.order_count),
+      paidCount: safeNumber(o?.paid_count),
+      visitors: safeNumber(v?.uv),
+      views: safeNumber(v?.pv),
+      newUsers: safeNumber(u?.new_users),
+    };
+  });
+}
 
 export async function loadDashboardData(sinceDate?: Date, options?: { forceRefresh?: boolean }): Promise<DashboardData> {
   const today = startOfToday();
@@ -82,6 +110,10 @@ export async function loadDashboardData(sinceDate?: Date, options?: { forceRefre
           if (!payload?.[key]?.error && !Array.isArray(payload?.[key]?.data)) throw new Error("DASHBOARD_SERIES_INVALID");
         }
         return payload as DashboardSeriesCheck & {
+          agg?: DashboardSeriesAgg | null;
+          totalUsersCount?: number | null;
+          adminUsersCount?: number | null;
+          totalReferralsCount?: number | null;
           orders: { data: DashboardOrder[] | null; error: unknown };
           recharges: { data: DashboardRecharge[] | null; error: unknown };
           users: { data: Array<{ id: string; role?: string | null; created_at?: string | null }> | null; error: unknown };
@@ -117,6 +149,292 @@ export async function loadDashboardData(sinceDate?: Date, options?: { forceRefre
   ]);
 
   const series = seriesResult.status === "fulfilled" ? seriesResult.value : null;
+  const agg = series?.agg ?? null;
+  const products = productsResult.status === "fulfilled" ? productsResult.value.products : null;
+  const productsTotalCount = productsResult.status === "fulfilled" ? productsResult.value.count : null;
+  const lowStockCount = lowStockResult.status === "fulfilled" ? lowStockResult.value.count : null;
+  const financeCostData = financeCostResult.status === "fulfilled" ? financeCostResult.value : null;
+
+  if (agg && series) {
+    const todayKey = formatBusinessDateKey(today);
+    const yesterdayKey = formatBusinessDateKey(yesterday);
+    const dailyOrdersMap = new Map((agg.daily_orders ?? []).map((row) => [row.day, row]));
+    const dailyRechargesMap = new Map((agg.daily_recharges ?? []).map((row) => [row.day, row]));
+    const dailyUsersMap = new Map((agg.daily_users ?? []).map((row) => [row.day, row]));
+    const todayOrderAgg = dailyOrdersMap.get(todayKey);
+    const yesterdayOrderAgg = dailyOrdersMap.get(yesterdayKey);
+    const todayRechargeAgg = dailyRechargesMap.get(todayKey);
+    const yesterdayRechargeAgg = dailyRechargesMap.get(yesterdayKey);
+    const visitTotals = agg.visit_totals ?? {};
+    const userTotals = agg.user_totals ?? {};
+    const aggTodos = agg.todos ?? {};
+
+    const aggChannelsRaw = Array.isArray(agg.channels)
+      ? agg.channels
+      : Array.isArray(series?.channels?.data)
+        ? series.channels.data
+        : [];
+    const normalizedChannels = aggChannelsRaw.map(normalizeDashboardPaymentChannel);
+    const channelStatMap = new Map(
+      (agg.channel_stats ?? []).map((row) => [String(row.channel_code ?? ""), row])
+    );
+    const channelStats: ChannelStat[] = CHANNELS.map((channel) => {
+      const config = normalizedChannels.find((row) => row.code === channel.code);
+      const stat = channelStatMap.get(channel.code);
+      return {
+        code: channel.code,
+        label: channel.label,
+        enabled: config ? config.enabled : null,
+        configured: config ? config.configured : null,
+        initiated: safeNumber(stat?.initiated),
+        successful: safeNumber(stat?.successful),
+        amount: safeNumber(stat?.amount),
+        exceptions: safeNumber(stat?.exceptions),
+        failed: false,
+      };
+    });
+
+    const productById = new Map((products ?? []).map((row) => [row.id, row]));
+    const ranks: ProductRank[] = (agg.product_ranks ?? []).map((row) => {
+      const product = productById.get(row.id);
+      return {
+        id: row.id,
+        name: product?.name ?? row.product_name ?? "未知商品",
+        sales: safeNumber(row.sales),
+        amount: safeNumber(row.amount),
+        stock: product?.stock ?? 0,
+        status: product?.status ?? "—",
+        updated_at: product?.updated_at ?? null,
+      };
+    });
+
+    const resolvedRecentOrders: DashboardOrder[] =
+      recentOrdersResult.status === "fulfilled" && Array.isArray(recentOrdersResult.value?.orders)
+        ? recentOrdersResult.value.orders.slice(0, 7).map((order: any) => {
+            const items = order.order_items || order.items;
+            const resolvedName =
+              Array.isArray(items) && items.length > 0
+                ? items.map((i: any) => i.product_name).filter(Boolean).join("、")
+                : order.product_name || "数字商品";
+            return { ...order, product_name: resolvedName };
+          })
+        : [];
+
+    const resolvedRecentRecharges: DashboardRecharge[] = Array.isArray(agg.recent_recharges)
+      ? agg.recent_recharges
+      : Array.isArray(series?.recentRecharges?.data)
+        ? (series.recentRecharges.data as DashboardRecharge[])
+        : [];
+
+    const trend7 = makeTrendFromAgg(7, agg);
+    const trend30 = makeTrendFromAgg(30, agg);
+    const todayPayAmount = safeNumber(todayOrderAgg?.pay_amount);
+    const yesterdayPayAmount = safeNumber(yesterdayOrderAgg?.pay_amount);
+    const todayRechargeAmount = safeNumber(todayRechargeAgg?.succeeded_amount);
+    const yesterdayRechargeAmount = safeNumber(yesterdayRechargeAgg?.succeeded_amount);
+    const todayOrderCount = safeNumber(todayOrderAgg?.order_count);
+    const yesterdayOrderCount = safeNumber(yesterdayOrderAgg?.order_count);
+    const todayPaidOrders = safeNumber(todayOrderAgg?.paid_count);
+    const yesterdayPaidOrders = safeNumber(yesterdayOrderAgg?.paid_count);
+    const todayUv = safeNumber(visitTotals.today_uv);
+    const yesterdayUv = safeNumber(visitTotals.yesterday_uv);
+    const todayPv = safeNumber(visitTotals.today_pv);
+    const yesterdayPv = safeNumber(visitTotals.yesterday_pv);
+    const todayNewUsers = safeNumber(userTotals.today_new_users ?? dailyUsersMap.get(todayKey)?.new_users);
+    const yesterdayNewUsers = safeNumber(userTotals.yesterday_new_users ?? dailyUsersMap.get(yesterdayKey)?.new_users);
+    const weekNewUsers = safeNumber(userTotals.week_new_users);
+    const totalUsers = safeNumber(userTotals.total_users);
+    const payingBuyersCount = safeNumber(userTotals.paying_buyers_count);
+    const adminUsers = safeNumber(userTotals.admin_users);
+    const paymentExceptionsTotal = channelStats.reduce((sum, ch) => sum + safeNumber(ch.exceptions), 0);
+    const pendingOrdersCount = safeNumber(aggTodos.pending_orders);
+    const manualDeliveryCount = safeNumber(aggTodos.manual_delivery);
+    const autoDeliveryFailedCount = safeNumber(aggTodos.auto_delivery_failed);
+    const inventoryShortageCount = safeNumber(aggTodos.inventory_shortage);
+
+    const systemStatuses = buildDashboardStatuses({
+      readiness: readinessResult,
+      version: versionResult,
+      series,
+      deliveryFailed: autoDeliveryFailedCount > 0,
+      refreshFailed: Boolean(
+        !series ||
+          productsResult.status === "rejected" ||
+          lowStockResult.status === "rejected" ||
+          financeCostResult.status === "rejected" ||
+          recentOrdersResult.status === "rejected"
+      ),
+    });
+
+    return {
+      trendMetrics: [
+        {
+          label: "今日支付金额",
+          value: formatMoney(todayPayAmount),
+          description: "已支付订单金额",
+          href: "/admin/orders?paymentStatus=paid",
+          tone: "green",
+          change: `${formatMoney(yesterdayPayAmount)} 昨日`,
+          trend: trend7.map((point) => point.payAmount),
+        },
+        {
+          label: "今日充值金额",
+          value: formatMoney(todayRechargeAmount),
+          description: "已到账充值金额",
+          href: "/admin/recharges?status=paid",
+          tone: "green",
+          change: `${formatMoney(yesterdayRechargeAmount)} 昨日`,
+          trend: trend7.map((point) => point.rechargeAmount),
+        },
+        {
+          label: "今日订单数",
+          value: todayOrderCount,
+          description: "今日创建订单",
+          href: "/admin/orders",
+          tone: "blue",
+          change: `${yesterdayOrderCount} 昨日`,
+          trend: trend7.map((point) => point.orderCount),
+        },
+        {
+          label: "今日支付成功率",
+          value: formatPercent(todayPaidOrders, todayOrderCount),
+          description: "已支付 / 今日订单",
+          href: "/admin/payments",
+          tone: "blue",
+          change: `${formatPercent(yesterdayPaidOrders, yesterdayOrderCount)} 昨日`,
+          trend: trend7.map((point) =>
+            point.orderCount === null || point.paidCount === null || point.orderCount === 0
+              ? null
+              : (point.paidCount / point.orderCount) * 100
+          ),
+        },
+        {
+          label: "今日访客数量（去重）",
+          value: todayUv,
+          description: `UV · ${BUSINESS_TIME_ZONE}`,
+          tone: "slate",
+          change: `昨日 ${yesterdayUv}`,
+          failed: false,
+          trend: trend7.map((point) => point.visitors),
+        },
+        {
+          label: "今日访问量",
+          value: todayPv,
+          description: `PV · ${BUSINESS_TIME_ZONE}`,
+          tone: "slate",
+          change: `昨日 ${yesterdayPv}`,
+          failed: false,
+          trend: trend7.map((point) => point.views),
+        },
+        {
+          label: "今日新增用户",
+          value: todayNewUsers,
+          description: "profiles 今日新增",
+          href: "/admin/users",
+          tone: "blue",
+          change: `昨日 ${yesterdayNewUsers}`,
+          trend: trend7.map((point) => point.newUsers),
+        },
+      ],
+      statusMetrics: [
+        {
+          label: "待处理订单",
+          value: pendingOrdersCount,
+          description: "已支付待处理",
+          href: "/admin/orders?attention=pending_orders",
+          tone: "orange",
+          change: "—",
+        },
+        {
+          label: "待人工交付",
+          value: manualDeliveryCount,
+          description: "人工处理交付",
+          href: "/admin/orders?attention=manual_delivery",
+          tone: "orange",
+          change: "—",
+        },
+        {
+          label: "支付异常",
+          value: paymentExceptionsTotal,
+          description: "失败或过期会话",
+          href: "/admin/payments?view=exceptions",
+          tone: "red",
+          change: "—",
+        },
+        {
+          label: "低库存商品",
+          value: lowStockCount ?? (products ? products.filter((product) => product.stock > 0 && product.stock <= 5).length : FAILED),
+          description: "库存 1-5",
+          href: "/admin/products?stockLevel=low",
+          tone: "orange",
+          change: "—",
+        },
+        {
+          label: "商品总数",
+          value: productsTotalCount ?? (products ? products.length : FAILED),
+          description: "products 总量",
+          href: "/admin/products",
+          tone: "slate",
+          change: products ? `${products.filter((product) => product.status === "active").length}+ 已上架` : "—",
+        },
+      ],
+      channels: channelStats,
+      trend7,
+      trend30,
+      todos: [
+        { label: "待处理订单", value: pendingOrdersCount, href: "/admin/orders?attention=pending_orders" },
+        { label: "待人工交付", value: manualDeliveryCount, href: "/admin/orders?attention=manual_delivery" },
+        { label: "自动发货失败", value: autoDeliveryFailedCount, href: "/admin/orders?attention=auto_delivery_failed" },
+        { label: "库存不足订单", value: inventoryShortageCount, href: "/admin/orders?attention=inventory_shortage" },
+        { label: "支付回调失败", value: safeNumber(aggTodos.callback_failed), href: "/admin/payments?view=callbacks&attention=failed" },
+        { label: "对账异常", value: safeNumber(aggTodos.reconciliation_failed), href: "/admin/payments?view=reconciliations&attention=failed" },
+        { label: "待处理充值", value: safeNumber(aggTodos.pending_recharges), href: "/admin/recharges?view=review" },
+        { label: "低库存商品", value: lowStockCount, href: "/admin/products?stockLevel=low" },
+      ],
+      salesRank: [...ranks].sort((a, b) => b.sales - a.sales).slice(0, 8),
+      amountRank: [...ranks].sort((a, b) => b.amount - a.amount).slice(0, 8),
+      lowStock: products ? products.filter((product) => product.stock > 0 && product.stock <= 5).slice(0, 8) : [],
+      soldOut: products ? products.filter((product) => product.status === "sold_out" || product.stock === 0).slice(0, 8) : [],
+      recentProducts: products ? [...products].sort((a, b) => new Date(b.created_at ?? b.updated_at ?? 0).getTime() - new Date(a.created_at ?? a.updated_at ?? 0).getTime()).slice(0, 8) : [],
+      staleProducts: products ? [...products].sort((a, b) => new Date(a.updated_at ?? a.created_at ?? 0).getTime() - new Date(b.updated_at ?? b.created_at ?? 0).getTime()).slice(0, 8) : [],
+      recentOrders: resolvedRecentOrders,
+      recentRecharges: resolvedRecentRecharges,
+      userOverview: [
+        { label: "总用户", value: totalUsers },
+        { label: "今日新增", value: todayNewUsers },
+        { label: "本周新增", value: weekNewUsers },
+        { label: "有消费用户", value: payingBuyersCount },
+        { label: "零消费用户", value: Math.max(totalUsers - payingBuyersCount, 0) },
+        { label: "管理员数量", value: adminUsers },
+      ],
+      visitorStats: [
+        { label: "今日", visitors: todayUv, views: todayPv, failed: false },
+        { label: "本周", visitors: safeNumber(visitTotals.week_uv), views: safeNumber(visitTotals.week_pv), failed: false },
+        { label: "本月", visitors: safeNumber(visitTotals.month_uv), views: safeNumber(visitTotals.month_pv), failed: false },
+      ],
+      systemStatuses,
+      rawSeries: {
+        agg,
+        totalUsersCount: totalUsers,
+        adminUsersCount: adminUsers,
+        totalReferralsCount: safeNumber(agg.total_referrals),
+        orders: [],
+        recharges: [],
+        visits: [],
+        users: [],
+        referrals: [],
+        refundRequests: [],
+        sessions: [],
+        channelConfigs: normalizedChannels,
+        sessionsFailed: false,
+        orderItems: (financeCostData?.orderItems ?? []) as RawOrderItemForDetail[],
+        products,
+        financeCostData,
+        fetchedSince: queryStart.toISOString(),
+      },
+    };
+  }
+
   const ordersResult = series ? { status: "fulfilled" as const, value: series.orders } : { status: "rejected" as const, reason: new Error("series failed") };
   const rechargesResult = series ? { status: "fulfilled" as const, value: series.recharges } : { status: "rejected" as const, reason: new Error("series failed") };
   const usersResult = series ? { status: "fulfilled" as const, value: series.users } : { status: "rejected" as const, reason: new Error("series failed") };
@@ -135,9 +453,6 @@ export async function loadDashboardData(sinceDate?: Date, options?: { forceRefre
   const recharges = rechargesResult.status === "fulfilled" && !rechargesResult.value.error
     ? ((rechargesResult.value.data ?? []) as DashboardRecharge[])
     : null;
-  const products = productsResult.status === "fulfilled" ? productsResult.value.products : null;
-  const productsTotalCount = productsResult.status === "fulfilled" ? productsResult.value.count : null;
-  const lowStockCount = lowStockResult.status === "fulfilled" ? lowStockResult.value.count : null;
   const users = usersResult.status === "fulfilled" && !usersResult.value.error
     ? ((usersResult.value.data ?? []) as Array<{ id: string; role?: string | null; created_at?: string | null }>)
     : null;
@@ -169,7 +484,6 @@ export async function loadDashboardData(sinceDate?: Date, options?: { forceRefre
   const visitsFailed =
     visitsResult.status === "rejected" ||
     (visitsResult.status === "fulfilled" && Boolean(visitsResult.value.error) && !visitsMissing);
-  const financeCostData = financeCostResult.status === "fulfilled" ? financeCostResult.value : null;
 
   const todayOrders = orders ? orders.filter((order) => new Date(order.created_at) >= today) : null;
   const yesterdayOrders = orders ? orders.filter((order) => new Date(order.created_at) >= yesterday && new Date(order.created_at) < today) : null;
@@ -429,12 +743,12 @@ export async function loadDashboardData(sinceDate?: Date, options?: { forceRefre
     recentOrders: resolvedRecentOrders,
     recentRecharges: resolvedRecentRecharges,
     userOverview: [
-      { label: "总用户", value: users ? users.length : FAILED },
+      { label: "总用户", value: typeof series?.totalUsersCount === "number" ? series.totalUsersCount : (users ? users.length : FAILED) },
       { label: "今日新增", value: todayUsers ? todayUsers.length : FAILED },
       { label: "本周新增", value: weekUsers ? weekUsers.length : FAILED },
       { label: "有消费用户", value: orders ? new Set(orders.filter((order) => isEffectivePaidOrder(order)).map((order) => order.customer_email).filter(Boolean)).size : FAILED },
-      { label: "零消费用户", value: users && orders ? Math.max(users.length - new Set(orders.filter((order) => isEffectivePaidOrder(order)).map((order) => order.customer_email).filter(Boolean)).size, 0) : FAILED },
-      { label: "管理员数量", value: users ? users.filter((row) => row.role === "admin").length : FAILED },
+      { label: "零消费用户", value: (typeof series?.totalUsersCount === "number" || users) && orders ? Math.max((typeof series?.totalUsersCount === "number" ? series.totalUsersCount : (users?.length ?? 0)) - new Set(orders.filter((order) => isEffectivePaidOrder(order)).map((order) => order.customer_email).filter(Boolean)).size, 0) : FAILED },
+      { label: "管理员数量", value: typeof series?.adminUsersCount === "number" ? series.adminUsersCount : (users ? users.filter((row) => row.role === "admin").length : FAILED) },
     ],
     visitorStats: [
       { label: "今日", visitors: visitorMetric(todayVisitorSet?.size), views: visitorMetric(todayVisits?.length), failed: visitsFailed },
@@ -443,6 +757,10 @@ export async function loadDashboardData(sinceDate?: Date, options?: { forceRefre
     ],
     systemStatuses,
     rawSeries: {
+      agg: null,
+      totalUsersCount: typeof series?.totalUsersCount === "number" ? series.totalUsersCount : null,
+      adminUsersCount: typeof series?.adminUsersCount === "number" ? series.adminUsersCount : null,
+      totalReferralsCount: typeof series?.totalReferralsCount === "number" ? series.totalReferralsCount : null,
       orders,
       recharges,
       visits,

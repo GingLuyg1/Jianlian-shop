@@ -44,6 +44,8 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
   const bep20VerifyInFlight = useRef(false);
   const switchChainInFlight = useRef(false);
   const orderSwitchEpochRef = useRef(0);
+  const activeSessionNoRef = useRef("");
+  activeSessionNoRef.current = session?.sessionNo ?? "";
   const refreshedOverpaymentCredit = useRef<string | null>(null);
   const externalSessionStarted = useRef("");
 
@@ -361,12 +363,17 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
   }, [creatingSession, loadOrder, order?.order_no, order?.payment_method, router, switchingChain, verifyingTx]);
 
   async function queryStatus(sessionNo: string) {
+    const requestEpoch = orderSwitchEpochRef.current;
     const response = await fetchWithTimeout(`/api/payments/status/${encodeURIComponent(sessionNo)}`, { cache: "no-store" });
+    if (requestEpoch !== orderSwitchEpochRef.current) return null;
+    if (activeSessionNoRef.current && activeSessionNoRef.current !== sessionNo) return null;
     if (response.status === 401 && order?.order_no) {
       router.push(`/login?redirect=${encodeURIComponent(`/payment?order=${order.order_no}`)}`);
       return null;
     }
     const result = (await response.json().catch(() => null)) as (PaymentStatus & { error?: string }) | null;
+    if (requestEpoch !== orderSwitchEpochRef.current) return null;
+    if (activeSessionNoRef.current && activeSessionNoRef.current !== sessionNo) return null;
     if (!response.ok) throw new Error(result?.error ?? "支付状态查询失败");
     setPaymentStatus(result);
     if (result?.status === "paid") {
@@ -388,35 +395,58 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
   }
 
   useEffect(() => {
-    if (!session?.sessionNo) return;
-    if (pollTimer.current) window.clearTimeout(pollTimer.current);
+    if (pollTimer.current) {
+      window.clearTimeout(pollTimer.current);
+      pollTimer.current = null;
+    }
+    if (
+      !session?.sessionNo ||
+      sessionExpiredByClock ||
+      sessionPaymentBlocked ||
+      secondsLeft(session?.expiresAt) <= 0
+    ) {
+      return;
+    }
 
+    const FIAT_POLL_BACKOFF_MS = [5000, 8000, 12000, 20000] as const;
     let stopped = false;
+    let consecutiveFailures = 0;
+
     const tick = async () => {
       if (stopped) return;
+      if (secondsLeft(session?.expiresAt) <= 0) return;
       if (document.hidden) {
         pollTimer.current = window.setTimeout(tick, 8000);
         return;
       }
 
+      let nextDelay: number = FIAT_POLL_BACKOFF_MS[0];
       try {
         const status = await queryStatus(session.sessionNo);
         if (stopped) return;
+        consecutiveFailures = 0;
         if (["paid", "failed", "expired", "closed"].includes(String(status?.status))) return;
+        if (secondsLeft(session?.expiresAt) <= 0) return;
       } catch {
-        // 单次状态查询失败不打断收银台，下一轮继续。
+        // 单次状态查询失败不打断收银台，按 5s -> 8s -> 12s -> 20s 退避重试。
+        consecutiveFailures += 1;
+        nextDelay =
+          FIAT_POLL_BACKOFF_MS[Math.min(consecutiveFailures - 1, FIAT_POLL_BACKOFF_MS.length - 1)];
       }
-      if (stopped) return;
-      pollTimer.current = window.setTimeout(tick, 5000);
+      if (stopped || secondsLeft(session?.expiresAt) <= 0) return;
+      pollTimer.current = window.setTimeout(tick, nextDelay);
     };
 
     pollTimer.current = window.setTimeout(tick, 1000);
     return () => {
       stopped = true;
-      if (pollTimer.current) window.clearTimeout(pollTimer.current);
+      if (pollTimer.current) {
+        window.clearTimeout(pollTimer.current);
+        pollTimer.current = null;
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session?.sessionNo]);
+  }, [session?.sessionNo, session?.expiresAt, sessionExpiredByClock, sessionPaymentBlocked]);
 
   useEffect(() => {
     if (!switchingChain && isChainOrder && order?.order_no && !bep20Session && !loading) {

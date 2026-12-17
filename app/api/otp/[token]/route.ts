@@ -12,10 +12,13 @@ export const dynamic = "force-dynamic";
 
 const PUBLIC_TOKEN_PATTERN = /^[a-f0-9]{24,64}$/i;
 const UPSTREAM_MIN_POLL_INTERVAL_MS = 2500;
-// Short in-process cache for terminal answers (done / expired / revoked) so scripted
-// polling of finished tokens does not hit Supabase on every request.
-const TERMINAL_RESPONSE_CACHE_TTL_MS = 30_000;
-const TERMINAL_RESPONSE_CACHE_MAX_ENTRIES = 2000;
+// In-process 60s cache for terminal answers (done / expired / revoked), isolated by
+// response mode ("text:" vs "json:") so ?format=text never pollutes rich JSON payloads
+// while still eliminating repeated Supabase reads from scripted polling.
+const TERMINAL_RESPONSE_CACHE_TTL_MS = 60_000;
+const TERMINAL_RESPONSE_CACHE_MAX_ENTRIES = 4000;
+const POLL_STATE_CACHE_MAX_ENTRIES = 5000;
+const POLL_STATE_TTL_MS = 30 * 60_000;
 
 type TerminalResponse = {
   body: Record<string, unknown>;
@@ -24,24 +27,85 @@ type TerminalResponse = {
   expiresAt: number;
 };
 
-const terminalResponseCache = new Map<string, TerminalResponse>();
+type InProcessPollState = {
+  lastFetchedAtMs: number;
+  fetchCount: number;
+  expiresAt: number;
+};
 
-function readTerminalResponse(token: string): TerminalResponse | null {
-  const hit = terminalResponseCache.get(token);
+const terminalResponseCache = new Map<string, TerminalResponse>();
+const pollStateCache = new Map<string, InProcessPollState>();
+
+function buildTerminalCacheKey(token: string, asText: boolean): string {
+  return `${asText ? "text" : "json"}:${token}`;
+}
+
+function readTerminalResponse(token: string, asText: boolean): TerminalResponse | null {
+  const key = buildTerminalCacheKey(token, asText);
+  const hit = terminalResponseCache.get(key);
   if (!hit) return null;
   if (Date.now() > hit.expiresAt) {
-    terminalResponseCache.delete(token);
+    terminalResponseCache.delete(key);
+    return null;
+  }
+  // Refresh LRU order
+  terminalResponseCache.delete(key);
+  terminalResponseCache.set(key, hit);
+  return hit;
+}
+
+function rememberTerminalResponse(
+  token: string,
+  asText: boolean,
+  body: Record<string, unknown>,
+  status: number,
+  textBody: string
+) {
+  const key = buildTerminalCacheKey(token, asText);
+  if (terminalResponseCache.size >= TERMINAL_RESPONSE_CACHE_MAX_ENTRIES && !terminalResponseCache.has(key)) {
+    const oldestKey = terminalResponseCache.keys().next().value;
+    if (oldestKey !== undefined) terminalResponseCache.delete(oldestKey);
+  }
+  terminalResponseCache.delete(key);
+  terminalResponseCache.set(key, {
+    body,
+    status,
+    textBody,
+    expiresAt: Date.now() + TERMINAL_RESPONSE_CACHE_TTL_MS,
+  });
+}
+
+function rememberTerminalResponseForBothModes(
+  token: string,
+  body: Record<string, unknown>,
+  status: number,
+  textBody: string
+) {
+  rememberTerminalResponse(token, false, body, status, textBody);
+  rememberTerminalResponse(token, true, body, status, textBody);
+}
+
+function readInProcessPollState(mailboxId: string): InProcessPollState | null {
+  const hit = pollStateCache.get(mailboxId);
+  if (!hit) return null;
+  if (Date.now() > hit.expiresAt) {
+    pollStateCache.delete(mailboxId);
     return null;
   }
   return hit;
 }
 
-function rememberTerminalResponse(token: string, body: Record<string, unknown>, status: number, textBody: string) {
-  if (terminalResponseCache.size >= TERMINAL_RESPONSE_CACHE_MAX_ENTRIES) {
-    const oldestKey = terminalResponseCache.keys().next().value;
-    if (oldestKey !== undefined) terminalResponseCache.delete(oldestKey);
+function recordInProcessPollState(mailboxId: string, nowMs: number, fetchCount: number) {
+  if (pollStateCache.size >= POLL_STATE_CACHE_MAX_ENTRIES && !pollStateCache.has(mailboxId)) {
+    const oldestKey = pollStateCache.keys().next().value;
+    if (oldestKey !== undefined) pollStateCache.delete(oldestKey);
   }
-  terminalResponseCache.set(token, { body, status, textBody, expiresAt: Date.now() + TERMINAL_RESPONSE_CACHE_TTL_MS });
+  pollStateCache.delete(mailboxId);
+  pollStateCache.set(mailboxId, {
+    lastFetchedAtMs: nowMs,
+    fetchCount,
+    expiresAt: nowMs + POLL_STATE_TTL_MS,
+  });
 }
 
 type RouteContext = {
@@ -102,7 +166,7 @@ export async function GET(request: Request, context: RouteContext) {
       : rate.response!;
   }
 
-  const cachedTerminal = readTerminalResponse(rawToken);
+  const cachedTerminal = readTerminalResponse(rawToken, asText);
   if (cachedTerminal) {
     return respond(cachedTerminal.body, { status: cachedTerminal.status, asText, textBody: cachedTerminal.textBody });
   }
@@ -141,7 +205,7 @@ export async function GET(request: Request, context: RouteContext) {
       access.reason === "revoked"
         ? { ok: false, status: "expired", reason: "revoked", message: "该接码链接已失效（订单已退款或取消）" }
         : { ok: false, status: "expired", reason: "link_expired", message: "该接码链接已超过有效期" };
-    rememberTerminalResponse(rawToken, body, 410, "EXPIRED");
+    rememberTerminalResponseForBothModes(rawToken, body, 410, "EXPIRED");
     return respond(body, { status: 410, asText, textBody: "EXPIRED" });
   }
 
@@ -168,8 +232,13 @@ export async function GET(request: Request, context: RouteContext) {
       ...(latestMail?.snippet ? { snippet: latestMail.snippet } : {}),
       ...(latestMail?.verifyUrl ? { verify_url: latestMail.verifyUrl } : {}),
     };
-    // Only cache the full JSON shape (text mode skips the mail summary lookup).
-    if (!asText) rememberTerminalResponse(rawToken, doneBody, 200, String(mailbox.otp_code));
+    // Cache both modes independently using prefixed keys ("text:" vs "json:") so ?format=text
+    // hits 60s in-memory cache without polluting full JSON responses with missing mail summaries.
+    if (asText) {
+      rememberTerminalResponse(rawToken, true, doneBody, 200, String(mailbox.otp_code));
+    } else {
+      rememberTerminalResponseForBothModes(rawToken, doneBody, 200, String(mailbox.otp_code));
+    }
     return respond(doneBody, { status: 200, asText, textBody: String(mailbox.otp_code) });
   }
 
@@ -182,7 +251,7 @@ export async function GET(request: Request, context: RouteContext) {
       service: mailbox.service_name,
       message: "该接码邮箱已过有效期",
     };
-    rememberTerminalResponse(rawToken, expiredBody, 410, "EXPIRED");
+    rememberTerminalResponseForBothModes(rawToken, expiredBody, 410, "EXPIRED");
     return respond(expiredBody, { status: 410, asText, textBody: "EXPIRED" });
   }
 
@@ -196,13 +265,20 @@ export async function GET(request: Request, context: RouteContext) {
       service: mailbox.service_name,
       message: "该接码邮箱已超过取码窗口",
     };
-    rememberTerminalResponse(rawToken, windowBody, 410, "EXPIRED");
+    rememberTerminalResponseForBothModes(rawToken, windowBody, 410, "EXPIRED");
     return respond(windowBody, { status: 410, asText, textBody: "EXPIRED" });
   }
 
-  // 3. 2.5s 防刷冷却：避免并发脚本高频打爆上游
-  const lastFetchedMs = mailbox.last_fetched_at ? Date.parse(String(mailbox.last_fetched_at)) : 0;
-  if (Number.isFinite(lastFetchedMs) && lastFetchedMs > 0 && Date.now() - lastFetchedMs < UPSTREAM_MIN_POLL_INTERVAL_MS) {
+  // 3. 2.5s 防刷冷却（进程内 Map + DB 历史兜底）：避免并发脚本高频打爆上游与 Supabase 写库
+  const mailboxId = String(mailbox.id);
+  const nowMs = Date.now();
+  const memState = readInProcessPollState(mailboxId);
+  const dbLastFetchedMs = mailbox.last_fetched_at ? Date.parse(String(mailbox.last_fetched_at)) : 0;
+  const effectiveLastFetchedMs = Math.max(
+    Number.isFinite(dbLastFetchedMs) ? dbLastFetchedMs : 0,
+    memState?.lastFetchedAtMs ?? 0
+  );
+  if (effectiveLastFetchedMs > 0 && nowMs - effectiveLastFetchedMs < UPSTREAM_MIN_POLL_INTERVAL_MS) {
     return respond(
       {
         ok: true,
@@ -216,8 +292,11 @@ export async function GET(request: Request, context: RouteContext) {
   }
 
   // 4. 安全代理调用 5mail /api/code/fetch
-  const nowIso = new Date().toISOString();
-  const nextCount = (Number(mailbox.fetch_count ?? 0) || 0) + 1;
+  const nowIso = new Date(nowMs).toISOString();
+  const baseFetchCount = Math.max(Number(mailbox.fetch_count ?? 0) || 0, memState?.fetchCount ?? 0);
+  const nextCount = baseFetchCount + 1;
+  // Record poll attempt in bounded in-process Map immediately to throttle concurrent bursts without writing DB.
+  recordInProcessPollState(mailboxId, nowMs, nextCount);
   try {
     const fetched = await fetchFivemailOtpCode({
       uid: String(mailbox.upstream_uid),
@@ -227,8 +306,9 @@ export async function GET(request: Request, context: RouteContext) {
 
     if (fetched.status === "done") {
       if (fetched.latestMail) {
-        cacheFivemailLatestMailForMailbox(String(mailbox.id), fetched.latestMail);
+        cacheFivemailLatestMailForMailbox(mailboxId, fetched.latestMail);
       }
+      pollStateCache.delete(mailboxId);
       await service
         .from("api_otp_mailboxes")
         .update({
@@ -242,33 +322,26 @@ export async function GET(request: Request, context: RouteContext) {
         })
         .eq("id", mailbox.id);
 
-      return respond(
-        {
-          ok: true,
-          status: "done",
-          email: mailbox.email,
-          service: mailbox.service_name,
-          code: fetched.code,
-          received_at: nowIso,
-          ...(fetched.latestMail?.subject ? { subject: fetched.latestMail.subject } : {}),
-          ...(fetched.latestMail?.from ? { from: fetched.latestMail.from } : {}),
-          ...(fetched.latestMail?.snippet ? { snippet: fetched.latestMail.snippet } : {}),
-          ...(fetched.latestMail?.verifyUrl ? { verify_url: fetched.latestMail.verifyUrl } : {}),
-        },
-        { status: 200, asText, textBody: fetched.code }
-      );
+      const doneBody = {
+        ok: true,
+        status: "done",
+        email: mailbox.email,
+        service: mailbox.service_name,
+        code: fetched.code,
+        received_at: nowIso,
+        ...(fetched.latestMail?.subject ? { subject: fetched.latestMail.subject } : {}),
+        ...(fetched.latestMail?.from ? { from: fetched.latestMail.from } : {}),
+        ...(fetched.latestMail?.snippet ? { snippet: fetched.latestMail.snippet } : {}),
+        ...(fetched.latestMail?.verifyUrl ? { verify_url: fetched.latestMail.verifyUrl } : {}),
+      };
+      // Always cache text mode (60s); cache JSON mode as well since fetchFivemailOtpCode already returned latestMail.
+      rememberTerminalResponseForBothModes(rawToken, doneBody, 200, fetched.code);
+
+      return respond(doneBody, { status: 200, asText, textBody: fetched.code });
     }
 
     if (fetched.status === "waiting") {
-      await service
-        .from("api_otp_mailboxes")
-        .update({
-          fetch_count: nextCount,
-          last_fetched_at: nowIso,
-          updated_at: nowIso,
-        })
-        .eq("id", mailbox.id);
-
+      // Egress hemostasis: waiting state stays in-process (pollStateCache); zero DB UPDATEs while polling.
       return respond(
         {
           ok: true,
@@ -282,26 +355,40 @@ export async function GET(request: Request, context: RouteContext) {
     }
 
     const terminalUnavailable = fetched.errorCode === "FIVEMAIL_MAILBOX_UNAVAILABLE";
-    await service
-      .from("api_otp_mailboxes")
-      .update({
-        otp_status: terminalUnavailable ? "expired" : "waiting",
-        last_error: fetched.errorCode,
-        fetch_count: nextCount,
-        last_fetched_at: nowIso,
-        updated_at: nowIso,
-      })
-      .eq("id", mailbox.id);
+    if (terminalUnavailable) {
+      pollStateCache.delete(mailboxId);
+      await service
+        .from("api_otp_mailboxes")
+        .update({
+          otp_status: "expired",
+          last_error: fetched.errorCode,
+          fetch_count: nextCount,
+          last_fetched_at: nowIso,
+          updated_at: nowIso,
+        })
+        .eq("id", mailbox.id);
 
+      const unavailableBody = {
+        ok: false,
+        status: "expired",
+        email: mailbox.email,
+        service: mailbox.service_name,
+        message: fetched.message,
+      };
+      rememberTerminalResponseForBothModes(rawToken, unavailableBody, 410, "EXPIRED");
+      return respond(unavailableBody, { status: 410, asText, textBody: "EXPIRED" });
+    }
+
+    // Transient upstream errors do NOT write DB; cooldown & fetchCount stay in pollStateCache.
     return respond(
       {
         ok: false,
-        status: terminalUnavailable ? "expired" : "error",
+        status: "error",
         email: mailbox.email,
         service: mailbox.service_name,
         message: fetched.message,
       },
-      { status: terminalUnavailable ? 410 : 503, asText, textBody: terminalUnavailable ? "EXPIRED" : "ERROR" }
+      { status: 503, asText, textBody: "ERROR" }
     );
   } catch {
     return respond(

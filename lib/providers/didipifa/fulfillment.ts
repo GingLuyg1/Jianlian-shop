@@ -110,6 +110,7 @@ export async function fulfillDidipifaOrderWithSupabase(
 
     if (!Number.isSafeInteger(goodsId) || goodsId < 1 || !Number.isSafeInteger(quantity) || quantity < 1) {
       summary.failed += 1;
+      summary.lastErrorCode = "DIDIPIFA_BINDING_INVALID";
       continue;
     }
 
@@ -133,8 +134,9 @@ export async function fulfillDidipifaOrderWithSupabase(
         throw new Error("SUPPLIER_CLAIM_FAILED");
       }
       claim = parseClaim(claimData);
-    } catch {
+    } catch (claimErr) {
       summary.failed += 1;
+      summary.lastErrorCode = claimErr instanceof Error && claimErr.message ? claimErr.message : "SUPPLIER_CLAIM_FAILED";
       continue;
     }
 
@@ -143,6 +145,7 @@ export async function fulfillDidipifaOrderWithSupabase(
         summary.fulfilled += 1;
       } else {
         summary.uncertain += 1;
+        summary.lastErrorCode = `DIDIPIFA_CLAIM_${claim.status.toUpperCase() || "UNCERTAIN"}`;
       }
       continue;
     }
@@ -196,16 +199,19 @@ export async function fulfillDidipifaOrderWithSupabase(
           const detail = await client.getProduct(goodsId);
           const realtimeUnitCost = parseNumericMoney(detail.price);
           if (realtimeUnitCost === null || realtimeUnitCost > maxUnitCost + 0.0001) {
+            const costErrCode =
+              realtimeUnitCost === null ? "DIDIPIFA_REALTIME_PRICE_MISSING" : "DIDIPIFA_UNIT_COST_EXCEEDED";
             await recordOutcome({
               state: "FAILED",
               retryable: false,
-              code: realtimeUnitCost === null ? "DIDIPIFA_REALTIME_PRICE_MISSING" : "DIDIPIFA_UNIT_COST_EXCEEDED",
+              code: costErrCode,
               orderCode: null,
               deliveredContent: null,
               supplierTotalPrice: null,
               supplierUnitPrice: realtimeUnitCost,
             });
             summary.failed += 1;
+            summary.lastErrorCode = costErrCode;
             continue;
           }
         }
@@ -224,16 +230,18 @@ export async function fulfillDidipifaOrderWithSupabase(
       const statusLower = String(result.status ?? "").trim().toLowerCase();
 
       if (["failed", "cancelled", "canceled", "refunded", "closed"].includes(statusLower)) {
+        const failedCode = `DIDIPIFA_ORDER_${statusLower.toUpperCase()}`;
         await recordOutcome({
           state: "FAILED",
           retryable: false,
-          code: `DIDIPIFA_ORDER_${statusLower.toUpperCase()}`,
+          code: failedCode,
           orderCode: result.orderSn || claim.orderCode || null,
           deliveredContent: null,
           supplierTotalPrice: totalPrice,
           supplierUnitPrice: unitPrice,
         });
         summary.failed += 1;
+        summary.lastErrorCode = failedCode;
       } else if (statusLower === "completed" && content) {
         await recordOutcome({
           state: "FULFILLED",
@@ -266,16 +274,18 @@ export async function fulfillDidipifaOrderWithSupabase(
             // Non-fatal: balance alert check must never impact fulfilled delivery
           });
       } else {
+        const pendingCode = content ? "DIDIPIFA_ORDER_PENDING" : "DIDIPIFA_CARDS_EMPTY";
         await recordOutcome({
           state: "UNCERTAIN",
           retryable: true,
-          code: content ? "DIDIPIFA_ORDER_PENDING" : "DIDIPIFA_CARDS_EMPTY",
+          code: pendingCode,
           orderCode: result.orderSn || claim.orderCode || null,
           deliveredContent: null,
           supplierTotalPrice: totalPrice,
           supplierUnitPrice: unitPrice,
         });
         summary.uncertain += 1;
+        summary.lastErrorCode = pendingCode;
       }
     } catch (error) {
       const isDidipifaErr = error instanceof DidipifaError;
@@ -306,6 +316,7 @@ export async function fulfillDidipifaOrderWithSupabase(
 
       if (state === "UNCERTAIN") summary.uncertain += 1;
       else summary.failed += 1;
+      summary.lastErrorCode = code;
 
       if (isSupplierInsufficientBalanceError(error) || code === "DIDIPIFA_PURCHASE_FAILED") {
         void notifySupplierInsufficientBalance({

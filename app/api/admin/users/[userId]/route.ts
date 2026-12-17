@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { requireApiSuperAdmin } from "@/lib/admin/api-auth";
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
+import { isSyntheticGuestEmail, SYNTHETIC_GUEST_EMAIL_PATTERN } from "@/lib/admin/guest-email";
 import {
   ADMIN_USER_PROFILE_CORE_SELECT,
   ADMIN_USER_PROFILE_EXTENDED_SELECT,
@@ -17,7 +18,7 @@ import { resolveUserPaymentTrustProfile } from "@/lib/risk/customer-trust-servic
 
 export const dynamic = "force-dynamic";
 
-const GUEST_ACCOUNT_EMAIL = /^guest_[0-9a-f]{16}@guest\.jianlian\.shop$/i;
+const GUEST_ACCOUNT_EMAIL = SYNTHETIC_GUEST_EMAIL_PATTERN;
 const CONTACT_EMAIL = /^[^\s@%\\]+@[^\s@%\\]+\.[^\s@%\\]+$/;
 const PAID_SPEND_ORDER_STATUSES = new Set(["paid", "processing", "delivered", "completed"]);
 const GENERIC_SKU_TITLES = new Set(["默认规格", "单规格", "单规格商品", "default"]);
@@ -195,7 +196,7 @@ async function resolveSingleGuestIdentity(
   profile: NonNullable<ReturnType<typeof normalizeProfile>>
 ) {
   const rawEmail = profile.email?.trim() ?? "";
-  const isGuest = Boolean(rawEmail && GUEST_ACCOUNT_EMAIL.test(rawEmail));
+  const isGuest = Boolean(rawEmail && isSyntheticGuestEmail(rawEmail));
   if (!isGuest) {
     return { isGuest: false, contactEmail: profile.email };
   }
@@ -205,8 +206,10 @@ async function resolveSingleGuestIdentity(
     try {
       const authRes = await serviceClient.auth.admin.getUserById(profile.id);
       const authUser = !authRes.error ? authRes.data.user : null;
-      const metaContact = textOrNull(authUser?.user_metadata?.contact_email);
-      if (metaContact && CONTACT_EMAIL.test(metaContact) && !GUEST_ACCOUNT_EMAIL.test(metaContact)) {
+      const metaContact =
+        textOrNull(authUser?.app_metadata?.contact_email) ??
+        textOrNull(authUser?.user_metadata?.contact_email);
+      if (metaContact && CONTACT_EMAIL.test(metaContact) && !isSyntheticGuestEmail(metaContact)) {
         candidate = metaContact;
       }
     } catch {
@@ -225,7 +228,7 @@ async function resolveSingleGuestIdentity(
         .limit(5);
       for (const row of (orderRows ?? []) as Array<{ customer_email?: string | null }>) {
         const em = textOrNull(row.customer_email);
-        if (em && CONTACT_EMAIL.test(em) && !GUEST_ACCOUNT_EMAIL.test(em)) {
+        if (em && CONTACT_EMAIL.test(em) && !isSyntheticGuestEmail(em)) {
           candidate = em;
           break;
         }
@@ -247,7 +250,7 @@ async function resolveSameEmailUserScope(
   profile: NonNullable<ReturnType<typeof normalizeProfile>>
 ) {
   const email = profile.email?.trim().toLowerCase() ?? "";
-  if (!email || GUEST_ACCOUNT_EMAIL.test(email)) {
+  if (!email || isSyntheticGuestEmail(email)) {
     return { userIds: [profile.id], mergedGuestIds: [] as string[], extraBalance: 0 };
   }
 
@@ -297,11 +300,15 @@ async function resolveSameEmailUserScope(
       for (const row of (candidateProfiles ?? []) as Array<{ id?: string; email?: string | null; balance?: unknown }>) {
         if (!row.id || linkedIds.has(row.id)) continue;
         const candidateEmail = String(row.email ?? "").trim().toLowerCase();
-        if (!GUEST_ACCOUNT_EMAIL.test(candidateEmail)) continue;
+        if (!isSyntheticGuestEmail(candidateEmail) && !GUEST_ACCOUNT_EMAIL.test(candidateEmail)) continue;
         // Verify guest auth contact_email matches when serviceClient is available
         if (serviceClient) {
           const authRes = await serviceClient.auth.admin.getUserById(row.id).catch(() => null);
-          const contact = String(authRes?.data?.user?.user_metadata?.contact_email ?? "").trim().toLowerCase();
+          const contact = String(
+            authRes?.data?.user?.app_metadata?.contact_email ??
+              authRes?.data?.user?.user_metadata?.contact_email ??
+              ""
+          ).trim().toLowerCase();
           if (contact && contact !== email) continue;
         }
         linkedIds.add(row.id);

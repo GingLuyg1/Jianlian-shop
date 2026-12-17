@@ -71,12 +71,11 @@ test("guest sessions cannot use wallet balance payment on order creation", () =>
   assert.match(src, /GUEST_BALANCE_PAYMENT_FORBIDDEN/);
 });
 
-test("account security send-code enforces server-side Turnstile pass cookie", () => {
-  const turnstileSrc = read("app/api/auth/turnstile/route.ts");
+test("account security send-code enforces fresh server-side Turnstile verification (no replayable pass cookie)", () => {
   const sendCodeSrc = read("app/api/account/security/send-code/route.ts");
-  assert.match(turnstileSrc, /setTurnstilePassCookie/);
-  assert.match(sendCodeSrc, /hasValidTurnstilePassCookie/);
   assert.match(sendCodeSrc, /isTurnstileConfigured/);
+  assert.match(sendCodeSrc, /verifyTurnstileToken/);
+  assert.doesNotMatch(sendCodeSrc, /hasValidTurnstilePassCookie/);
 });
 
 test("order cancel and payment close routes enforce rate limiting", () => {

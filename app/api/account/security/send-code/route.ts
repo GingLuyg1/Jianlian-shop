@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { validateRegistrationEmailServer } from "@/lib/auth/disposable-email-server";
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import {
@@ -14,16 +15,8 @@ import {
   type VerificationPurpose,
 } from "@/lib/security/email-code-service";
 import { isTurnstileConfigured, verifyTurnstileToken } from "@/lib/security/turnstile";
-import { hasValidTurnstilePassCookie } from "@/lib/security/turnstile-pass";
 
 export const dynamic = "force-dynamic";
-
-function isGuestAccount(user: { email?: string | null; user_metadata?: Record<string, unknown> | null }) {
-  return Boolean(
-    user.user_metadata?.is_guest ||
-      user.email?.toLowerCase().endsWith("@guest.jianlian.shop")
-  );
-}
 
 export async function POST(request: Request) {
   try {
@@ -43,7 +36,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "登录已失效，请重新登录" }, { status: 401 });
     }
 
-    if (isGuestAccount(user)) {
+    if (isGuestAuthUser(user)) {
       return NextResponse.json({ error: "游客账号不支持安全验证操作，请先注册正式账号" }, { status: 403 });
     }
 
@@ -53,18 +46,24 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => ({}));
     const email = String(body.email || "").trim().toLowerCase();
     const purpose = body.purpose as VerificationPurpose;
+    const clientIp = getClientIp(request);
 
+    // Strictly require a fresh one-time Turnstile token whenever Turnstile is configured (pass-cookie deprecated).
     if (isTurnstileConfigured()) {
-      const clientIp = getClientIp(request);
-      if (!hasValidTurnstilePassCookie(request, clientIp)) {
-        const directToken = typeof body.turnstileToken === "string" ? body.turnstileToken : "";
-        const turnstileResult = await verifyTurnstileToken(directToken, clientIp);
-        if (!turnstileResult.ok) {
-          return NextResponse.json(
-            { error: "请先完成安全验证后再获取验证码", code: turnstileResult.code },
-            { status: 400 }
-          );
-        }
+      const directToken = typeof body.turnstileToken === "string" ? body.turnstileToken : "";
+      const turnstileResult = await verifyTurnstileToken(directToken, clientIp, {
+        requireWhenSecretPresent: true,
+        missingTokenMessage: "请先完成安全验证后再获取验证码",
+      });
+      if (!turnstileResult.ok) {
+        const status =
+          turnstileResult.code === "TURNSTILE_UPSTREAM_ERROR" || turnstileResult.code === "TURNSTILE_TIMEOUT"
+            ? 503
+            : 400;
+        return NextResponse.json(
+          { error: turnstileResult.message || "请先完成安全验证后再获取验证码", code: turnstileResult.code },
+          { status }
+        );
       }
     }
 
@@ -97,7 +96,6 @@ export async function POST(request: Request) {
       }
       const service = getSupabaseServiceRoleClient();
       if (service) {
-        // Check if new email is already registered in profiles or auth
         const { data: existingProfile } = await service
           .from("profiles")
           .select("id")
@@ -110,17 +108,26 @@ export async function POST(request: Request) {
       }
     }
 
-    const result = await generateAndSendEmailCode(email, purpose);
+    const result = await generateAndSendEmailCode(email, purpose, {
+      userId: user.id,
+      clientIp,
+    });
     if (!result.ok) {
-      return NextResponse.json({ error: result.message }, { status: 400 });
+      return NextResponse.json(
+        { error: result.message, waitSeconds: result.waitSeconds },
+        { status: result.status || (result.waitSeconds ? 429 : 400) }
+      );
     }
 
-    return NextResponse.json({
-      ok: true,
-      message: result.message || "验证码已成功发送",
-    });
-  } catch (err: any) {
-    console.error("[AccountSecuritySendCode] error:", err);
+    return NextResponse.json(
+      {
+        ok: true,
+        message: result.message || "验证码已成功发送",
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (err: unknown) {
+    console.error("[AccountSecuritySendCode] error:", err instanceof Error ? err.message : String(err));
     return NextResponse.json({ error: "发送验证码失败，请稍后重试" }, { status: 500 });
   }
 }

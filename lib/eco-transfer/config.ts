@@ -31,7 +31,9 @@ function readPemFromEnv(inlineEnvKey: string, fileEnvKey: string): string {
 }
 
 function parseHubBaseUrl(): string {
-  const raw = String(process.env.XILU_ECO_HUB_BASE_URL ?? "http://127.0.0.1:7010").trim();
+  const raw = String(
+    process.env.XILU_ECO_HUB_BASE_URL || process.env.XILU_ECO_HUB_URL || "http://127.0.0.1:7010",
+  ).trim();
   if (!raw) return "";
   try {
     const parsed = new URL(raw);
