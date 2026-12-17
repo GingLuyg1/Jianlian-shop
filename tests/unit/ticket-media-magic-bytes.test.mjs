@@ -154,4 +154,16 @@ test("Source contract: lib/tickets/server.ts, media proxy sandbox, and disposabl
 
   const disposablePolicy = fs.readFileSync(path.join(root, "lib/auth/disposable-email-policy.ts"), "utf8");
   assert.ok(disposablePolicy.includes('"blogwoman.com"'), "disposable email blocklist must block blogwoman.com");
+
+  const proofRoute = fs.readFileSync(path.join(root, "app/api/recharges/[rechargeNo]/proof/route.ts"), "utf8");
+  assert.ok(proofRoute.includes("containsActiveWebPayload(buffer)"), "recharge proof upload must scan for polyglot web payloads");
+  assert.ok(proofRoute.includes("safeFileNameForMime(detectedMime)"), "recharge proof extension must derive from detected magic-bytes MIME");
+  assert.ok(!proofRoute.includes("safeFileName(file.name)"), "recharge proof must never derive extension from untrusted file.name");
+
+  const mediaService = fs.readFileSync(path.join(root, "lib/media/media-service.ts"), "utf8");
+  assert.ok(mediaService.includes("containsActiveWebPayload(buffer)"), "admin media upload must scan for polyglot web payloads");
+
+  const adminTicketsPage = fs.readFileSync(path.join(root, "app/admin/tickets/page.tsx"), "utf8");
+  assert.ok(adminTicketsPage.includes("isSafeAdminTicketImageSrc"), "admin ticket UI must filter out external tracking image URLs");
+  assert.ok(adminTicketsPage.includes('referrerPolicy="no-referrer"'), "admin ticket images must enforce no-referrer");
 });

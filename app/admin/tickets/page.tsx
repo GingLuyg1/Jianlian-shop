@@ -76,6 +76,16 @@ import {
 
 type AdminTicketTab = "all" | "processing" | "completed" | "flagged";
 
+function isSafeAdminTicketImageSrc(value: string): boolean {
+  const trimmed = String(value ?? "").trim();
+  if (!trimmed) return false;
+  return (
+    /^\/api\/tickets\/media\?/i.test(trimmed) ||
+    /^data:image\/(jpeg|jpg|png|webp|gif);base64,/i.test(trimmed) ||
+    /^blob:/i.test(trimmed)
+  );
+}
+
 const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 async function compressAdminTicketImage(rawDataUrl: string, mimeType: string, maxEdge = 1280): Promise<string> {
@@ -1092,11 +1102,12 @@ export default function AdminTicketsPage() {
                                   ) : null}
                                   {displayImages && displayImages.length > 0 && (
                                     <div className="mt-2 flex flex-wrap gap-2">
-                                      {displayImages.map((img, i) => (
+                                      {displayImages.filter(isSafeAdminTicketImageSrc).map((img, i) => (
                                         <img
                                           key={i}
                                           src={img}
                                           alt="截图"
+                                          referrerPolicy="no-referrer"
                                           onClick={() => setPreviewImage(img)}
                                           className="h-14 w-14 cursor-zoom-in rounded-lg object-cover border border-white/20"
                                         />
@@ -1314,6 +1325,7 @@ export default function AdminTicketsPage() {
             <img
               src={previewImage}
               alt="大图预览"
+              referrerPolicy="no-referrer"
               className="max-h-[85vh] max-w-[85vw] object-contain rounded-xl"
             />
           </div>

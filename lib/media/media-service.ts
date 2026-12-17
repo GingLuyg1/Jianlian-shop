@@ -5,6 +5,7 @@ import type { SupabaseClient, User } from "@supabase/supabase-js";
 
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { boundedListInteger, escapeIlikePattern } from "@/lib/security/postgrest-sanitize";
+import { containsActiveWebPayload } from "@/lib/tickets/media-validation.mjs";
 
 type MediaPurpose = "product" | "sku" | "category" | "logo" | "favicon" | "announcement" | "avatar" | "misc";
 type MediaOwnerType = "product" | "sku" | "category" | "site_setting" | "profile" | "announcement" | "unassigned";
@@ -147,6 +148,7 @@ export async function validateImageFile(file: File) {
   const buffer = Buffer.from(await file.arrayBuffer());
   const mimeType = detectMime(buffer);
   if (!mimeType || !ALLOWED_MIME.has(mimeType)) throw new Error("仅支持 JPEG、PNG、WebP、GIF 或 ICO 图片。");
+  if (containsActiveWebPayload(buffer)) throw new Error("图片包含不安全脚本内容，已拒绝上传。");
   const dimensions = readImageSize(buffer, mimeType);
   if (!dimensions) throw new Error("图片尺寸读取失败，请更换标准图片文件。");
   if (dimensions.width !== null && dimensions.height !== null && (dimensions.width <= 0 || dimensions.height <= 0)) {
