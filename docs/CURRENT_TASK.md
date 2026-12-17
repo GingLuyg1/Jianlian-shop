@@ -1,6 +1,22 @@
 项目执行原则：能由 Codex 自动完成的操作一律交给 Codex；仅在输入私密口令、必要授权或确实无法自动完成时要求用户操作，避免重复确认、反复测试和耗时等待。
 
-# 当前任务：2026-12-17 深度交叉审计第 2 批 P0/P1 全量修复（R1 红队 + 盲测 QA 12/12 整改闭环，`fix/deep-audit-batch2-p0-p1` 待二审）
+# 当前任务：2026-12-17 未完成任务总台账（线上基线 `c82cf4666053` 运行正常，无阻塞）
+
+## 2026-12-17 20:54：未完成任务同步快照（只读基线核验）
+
+- **线上运行基线（已核验）**：生产 `jianlian-shop` 与 `jianlian-telegram-poller` 均 `online`（`restarts=0`），当前线上版本 `c82cf46660538da6d4b576b7ce70286092f56a07`，`/api/health` 返回 `200 OK`，最新错误日志为空；服务器根分区磁盘 `36G/49G`（`78%`，剩 `11G`）。
+- **待人工确认收尾项（3 项，均不阻断当前交易）**：
+  1. [ ] **历史 5SIM 卡单退款确认**：确认 `JL202612161212279788`（¥1.00，5SIM 领单修复前的历史卡单）是否已在后台订单管理完成退款；
+  2. [ ] **后台微信 4.5% 通道费率对齐**：确认线上后台 `/admin/finance` → 通道费率设置中「微信支付」已保存为 `通道 4.5% / 提现 1% / 客出 4.5% / 核算损耗 1%`（历史已锁单利润不受影响）；
+  3. [ ] **正式库老 Logo 历史地址排查**：在正式项目 `Jianlian-shop`（`qvbovrvybirscaurwuov`）SQL Editor 复查 `products` / `product_skus` / `categories` / `site_settings` / `media_assets` / `email_templates` 是否仍有旧路径残留（代码与静态资源层已清零）。
+- **待授权运维与数据库核对项（按需安排）**：
+  4. [ ] **清理生产机 `/www/releases` 旧版本**：当前磁盘已用 `78%`（剩 `11G`），下次发版前建议通过既有 `scripts/production-release.sh cleanup` 释放空间；
+  5. [ ] **核对 Batch 2 运维项落地状态**：核实 `20261217180000_non_frozen_rpc_sb_secret_compat.sql` 与 `20261217181000_batch2_eco_refund_multi_qty_egress_auth_otps.sql` 远程执行状态、Supabase Dashboard Auth Captcha Protection（Turnstile）开启状态，以及生产宿主机停用退役 Liuhaoyi 定时器（严禁触碰 `jianlian-telegram-poller`）；
+  6. [ ] **安全加固 P2 与基础设施排期**：后台细粒度模块权限、`/api/otp/[token]` 独立过期、CSP 渐进收紧；机场面板 `naifuair.com` 迁入预留 `/www/airport/` 目录（待排期）。
+- **待开发产品需求（设计已定稿，未开工）**：
+  7. [ ] **商品级增值服务 Switch 开关（C 端/B 端分层）**：结算页「支付方式」下方支持每商品配置 1 个或多个默认关闭的独立 Switch 开关（首批面向数字·社媒账号），硬性约束：`quantity === 1` 才生效（`>= 2` 自动取消禁用且服务端拦截）、服务端独立快照表 `order_addons` + `orders.addon_amount` 不污染库存与自动发货、不计入推广返佣、退款仅退商品售价至余额且预留未来质保补发扩展位。
+
+---
 
 ## 2026-12-17 18:18：R1 红队 + 盲测 QA 双轨验收 12 项缺陷全量整改完成（`Implemented-PR (R1 Remediated)`）
 
