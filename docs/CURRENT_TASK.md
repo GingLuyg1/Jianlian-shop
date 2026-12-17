@@ -18,6 +18,10 @@
 - **国际 SIM / eSIM 商品详情页分批精磨与残留清理（实时盘点 2026-12-17，详见 `docs/HANDOFF_SIM_DETAILS_BACKLOG_20261217.md`）**：
   8. [ ] **剩余国家 SIM / eSIM 详情页逐批精磨 + 4 处「顺丰」残留清零**：正式库 `Jianlian-shop`（`qvbovrvybirscaurwuov`）在售 `sch-*` 商品共 101 款（英国 15 款已完成精磨入库，当前在售 5 款零残留）；按顺序继续精磨 **美国（18 款，含 3 款残留「顺丰」：`sch-97-esim`、`sch-226-esim`、`sch-126-esim`）** → **中国香港（33 款）** → **其余 25 个国家/地区（45 款，含日本 1 款残留「顺丰」：`sch-11-esim`）**，逐款核查运营商最新续费/保号红线，全部统一为「快递到付 / 免快递运费」文案；
   9. [ ] **（可选）实体物流卡「订单发货通知」邮件模板补强**：现有模板无冲突（不含“24小时”或“顺丰”），按需为实体卡补充「快递到付签收与无故拒收双程运费说明」。
+- **全站代码、前端体验与定时任务体检待办（实时核验 `c82cf466`，详见 `docs/PENDING_TASKS_20261217.md`）**：
+  10. [ ] **P0 代码真 Bug / 公网暴露 / 死链（8 项）**：全球接码价格排序失效（`app/api/temp-phone/catalog/route.ts:108` 写死 `a - a`）、公网暴露的 `/order-success/gift-card-preview`、Steam 图标 `.jpg` 404 死链、i18n 短词误伤乱码（`单邮箱`/`开头`）、英文注销确认写死中文阻断、`global-error.tsx` 硬编码中文、后台退款 `.or()` 过滤未清洗分隔符，以及并发分支处理中的工单附件魔数与 PDF 同源沙盒加固；
+  11. [ ] **P1 性能 / 缓存 / 体验优化（8 项）**：客服气泡登录后双请求与无节流 `pointermove`、首页顶层定时重渲染与 600KB Logo/Banner 转 WebP、`/api/catalog/product-counts` 服务端缓存、`DialogContent` 小屏滚动兜底、退款页/收银台视觉材质统一、前台高频漏翻补齐、单测漂移/Lint 警告清理、Bitrefill 失败防卡死与 5mail 禁重定向；
+  12. [ ] **P2 架构清理 & 废弃单元复位（5 项）**：大橘 (`daju`) 19 处残留清除、`mock-data.ts` 与依赖清理、`/checkout` 详情与翻译器按需懒加载、BEP20/TRC20 共享层重构，以及复位生产宿主机 4 个废弃 `jianlian-stock@{daju,didipifa,kuajingzy,xingxuan}.service` 的 `failed` 状态（2026-12-17 `00:02` Bitrefill 调价与 `12:00` 7 供应商统一巡检已确认全绿）。
 
 ---
 
