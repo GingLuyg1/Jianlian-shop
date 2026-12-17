@@ -348,7 +348,8 @@ export async function notifyTelegramLowStock(
 export async function checkAndNotifyTelegramLowStockForOrder(
   supabase: SupabaseClient,
   orderId: string,
-  failureReason?: string | null
+  failureReason?: string | null,
+  refreshedStockByKey?: ReadonlyMap<string, number>
 ) {
   try {
     const { config } = await loadTelegramRuntimeConfig(supabase);
@@ -390,8 +391,50 @@ export async function checkAndNotifyTelegramLowStockForOrder(
         ? item.sku_title.trim()
         : null;
 
+      const [{ data: prodRow }, skuRes] = await Promise.all([
+        supabase
+          .from("products")
+          .select("stock,metadata")
+          .eq("id", productId)
+          .maybeSingle(),
+        skuId
+          ? supabase
+              .from("product_skus")
+              .select("stock,metadata")
+              .eq("id", skuId)
+              .maybeSingle()
+          : Promise.resolve({ data: null }),
+      ]);
+
+      const prodMeta =
+        prodRow && typeof prodRow === "object" && (prodRow as { metadata?: unknown }).metadata && typeof (prodRow as { metadata?: unknown }).metadata === "object"
+          ? ((prodRow as { metadata: Record<string, unknown> }).metadata)
+          : {};
+      const skuRow = skuRes.data as { stock?: unknown; metadata?: unknown } | null;
+      const skuMeta =
+        skuRow && skuRow.metadata && typeof skuRow.metadata === "object"
+          ? (skuRow.metadata as Record<string, unknown>)
+          : {};
+
+      const fulfillmentSource = String(skuMeta.fulfillment_source ?? prodMeta.fulfillment_source ?? "").trim();
+      const supplierCode = String(skuMeta.supplier ?? prodMeta.supplier ?? "").trim();
+      const isSupplierManaged = fulfillmentSource === "supplier" && Boolean(supplierCode);
+
       let remainingStock: number | null = null;
-      if (skuId) {
+      if (isSupplierManaged) {
+        // Supplier auto-purchase items are not backed by local digital_inventory.
+        // Use freshly synced live stock when available, otherwise authoritative DB stock.
+        const freshlySynced = refreshedStockByKey?.get(dedupeKey);
+        if (typeof freshlySynced === "number" && Number.isFinite(freshlySynced)) {
+          remainingStock = freshlySynced;
+        } else if (skuRow) {
+          const qty = Number(skuRow.stock);
+          if (Number.isFinite(qty)) remainingStock = qty;
+        } else if (prodRow) {
+          const qty = Number((prodRow as { stock?: unknown }).stock);
+          if (Number.isFinite(qty)) remainingStock = qty;
+        }
+      } else if (skuId) {
         const { count: invCount, error: invErr } = await supabase
           .from("digital_inventory")
           .select("id", { count: "exact", head: true })
@@ -399,13 +442,8 @@ export async function checkAndNotifyTelegramLowStockForOrder(
           .eq("status", "available");
         if (!invErr && typeof invCount === "number") {
           remainingStock = invCount;
-        } else {
-          const { data: skuRow } = await supabase
-            .from("product_skus")
-            .select("stock_quantity")
-            .eq("id", skuId)
-            .maybeSingle();
-          const qty = Number((skuRow as { stock_quantity?: unknown } | null)?.stock_quantity);
+        } else if (skuRow) {
+          const qty = Number(skuRow.stock);
           if (Number.isFinite(qty)) remainingStock = qty;
         }
       } else {
@@ -416,18 +454,21 @@ export async function checkAndNotifyTelegramLowStockForOrder(
           .eq("status", "available");
         if (!invErr && typeof invCount === "number") {
           remainingStock = invCount;
-        } else {
-          const { data: prodRow } = await supabase
-            .from("products")
-            .select("stock_quantity")
-            .eq("id", productId)
-            .maybeSingle();
-          const qty = Number((prodRow as { stock_quantity?: unknown } | null)?.stock_quantity);
+        } else if (prodRow) {
+          const qty = Number((prodRow as { stock?: unknown }).stock);
           if (Number.isFinite(qty)) remainingStock = qty;
         }
       }
 
       if (failureReason || (remainingStock !== null && remainingStock <= config.lowStockThreshold)) {
+        const defaultReason = isSupplierManaged
+          ? remainingStock === 0
+            ? "实时库存已耗尽，商品已同步缺货，请核查补货"
+            : "实时库存低于告警阈值，请关注补货"
+          : remainingStock === 0
+            ? "本地库存已耗尽，请及时补货"
+            : "本地库存低于告警阈值，请准备补货";
+
         await notifyTelegramLowStock(
           {
             productName,
@@ -435,7 +476,7 @@ export async function checkAndNotifyTelegramLowStockForOrder(
             remainingStock: remainingStock ?? 0,
             threshold: config.lowStockThreshold,
             orderNo,
-            reason: failureReason || (remainingStock === 0 ? "本地库存已耗尽，请及时补货" : "本地库存低于告警阈值，请准备补货"),
+            reason: failureReason || defaultReason,
           },
           supabase
         );

@@ -1,0 +1,350 @@
+import "server-only";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  createBitrefillLiveClient,
+  resolveBitrefillPackageUsdCost,
+} from "@/lib/providers/bitrefill/live-client.mjs";
+import { createDidipifaClient } from "@/lib/providers/didipifa/client";
+import { fetchFivemailShopProductInfo } from "@/lib/providers/fivemail/client";
+import { createKuajingZyReadonlyClient } from "@/lib/providers/kuajingzy/readonly-client.mjs";
+import { createXingxuanClient } from "@/lib/providers/xingxuan/client";
+
+const BITREFILL_DEFAULT_RESTOCK_QTY = 99;
+const REFRESH_TIMEOUT_MS = 10_000;
+
+type SupportedSupplier = "bitrefill" | "kuajingzy" | "didipifa" | "xingxuan" | "fivemail";
+
+const SUPPORTED_SUPPLIERS = new Set<string>([
+  "bitrefill",
+  "kuajingzy",
+  "didipifa",
+  "xingxuan",
+  "fivemail",
+]);
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+export function computePostOrderStockTransition(
+  currentStatus: string | null | undefined,
+  liveStock: number
+): { nextStock: number; nextStatus: string; stockStatus: "in_stock" | "out_of_stock" } {
+  const safeStock = Number.isFinite(liveStock) && liveStock > 0 ? Math.floor(liveStock) : 0;
+  const normalizedStatus = String(currentStatus ?? "").trim().toLowerCase();
+  const nextStatus =
+    normalizedStatus === "draft" || normalizedStatus === "inactive"
+      ? normalizedStatus
+      : safeStock > 0
+        ? "active"
+        : "sold_out";
+  return {
+    nextStock: safeStock,
+    nextStatus,
+    stockStatus: safeStock > 0 ? "in_stock" : "out_of_stock",
+  };
+}
+
+export type LiveSupplierStockLookupInput = {
+  supplier: SupportedSupplier;
+  supplierProductId: string;
+  supplierSku: string;
+};
+
+async function defaultFetchLiveSupplierStock(
+  input: LiveSupplierStockLookupInput
+): Promise<number | null> {
+  const { supplier, supplierProductId, supplierSku } = input;
+
+  if (supplier === "bitrefill") {
+    const apiKey = String(process.env.BITREFILL_API_KEY ?? "").trim();
+    if (!apiKey || !supplierProductId) return null;
+    const client = createBitrefillLiveClient({ apiKey, timeoutMs: REFRESH_TIMEOUT_MS });
+    const detail = await client.getProductDetail(supplierProductId);
+    if (!detail || detail.inStock === false) return 0;
+    if (supplierSku) {
+      const resolved = resolveBitrefillPackageUsdCost(detail, supplierSku);
+      if (!resolved.ok) {
+        if (
+          resolved.reason === "OUT_OF_STOCK" ||
+          resolved.reason === "PACKAGE_UNAVAILABLE" ||
+          resolved.reason === "OUT_OF_RANGE"
+        ) {
+          return 0;
+        }
+        return null;
+      }
+    }
+    return BITREFILL_DEFAULT_RESTOCK_QTY;
+  }
+
+  if (supplier === "didipifa") {
+    if (!process.env.DIDIPIFA_API_TOKEN?.trim() || !supplierProductId) return null;
+    const detail = await createDidipifaClient().getProduct(supplierProductId);
+    const n = Number(detail?.stock);
+    return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
+  }
+
+  if (supplier === "kuajingzy") {
+    const apiKey = String(process.env.KUAJINGZY_API_KEY ?? "").trim();
+    if (!apiKey || !supplierProductId) return null;
+    const client = createKuajingZyReadonlyClient({
+      apiKey,
+      fetchImpl: fetch,
+      timeoutMs: REFRESH_TIMEOUT_MS,
+      onDiagnostics: undefined,
+    });
+    const page = await client.collectMallCatalog({ itemId: supplierProductId, limit: 1 });
+    if (!page || page.status !== "COMPLETE" || !("items" in page) || !Array.isArray(page.items) || page.items.length !== 1) {
+      return null;
+    }
+    const item = page.items[0] as {
+      stock?: unknown;
+      variants?: Array<{ id?: unknown; stock?: unknown }>;
+    };
+    if (supplierSku && Array.isArray(item.variants)) {
+      const variant = item.variants.find((v) => String(v?.id ?? "").trim() === supplierSku);
+      if (variant) {
+        const vn = Number(variant.stock);
+        return Number.isFinite(vn) && vn >= 0 ? Math.floor(vn) : null;
+      }
+    }
+    const n = Number(item.stock);
+    return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
+  }
+
+  if (supplier === "xingxuan") {
+    if (!process.env.XINGXUAN_API_KEY?.trim() || !process.env.XINGXUAN_API_SECRET?.trim() || !supplierProductId) {
+      return null;
+    }
+    const detail = await createXingxuanClient().getProduct(supplierProductId);
+    if (supplierSku && Array.isArray(detail.skuVariants)) {
+      const matched = detail.skuVariants.find((v) => {
+        const rec = asRecord(v);
+        const candidates = [rec.id, rec.sku_id, rec.sku, rec.code]
+          .map((x) => String(x ?? "").trim())
+          .filter(Boolean);
+        return candidates.includes(supplierSku);
+      });
+      if (matched) {
+        const rec = asRecord(matched);
+        const vn = Number(rec.stock ?? rec.available_stock ?? rec.inventory ?? rec.qty);
+        if (Number.isFinite(vn) && vn >= 0) return Math.floor(vn);
+      }
+    }
+    const n = Number(detail?.stock);
+    return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
+  }
+
+  if (supplier === "fivemail") {
+    const code = supplierProductId || supplierSku;
+    if (!code) return null;
+    const info = await fetchFivemailShopProductInfo(code, REFRESH_TIMEOUT_MS);
+    if (!info) return null;
+    return Number.isFinite(info.stock) && info.stock >= 0 ? Math.floor(info.stock) : null;
+  }
+
+  return null;
+}
+
+async function syncParentProductAggregateStock(
+  supabase: SupabaseClient,
+  productId: string,
+  parentStatus: string | null | undefined
+): Promise<void> {
+  const { data: skus, error } = await supabase
+    .from("product_skus")
+    .select("status,stock")
+    .eq("product_id", productId);
+  if (error || !Array.isArray(skus) || skus.length === 0) return;
+
+  let totalActiveStock = 0;
+  for (const row of skus as Array<{ status?: unknown; stock?: unknown }>) {
+    if (String(row.status ?? "").toLowerCase() !== "active") continue;
+    const qty = Number(row.stock ?? 0);
+    if (Number.isFinite(qty) && qty > 0) totalActiveStock += Math.floor(qty);
+  }
+
+  const normalizedParent = String(parentStatus ?? "").trim().toLowerCase();
+  const nextParentStatus =
+    normalizedParent === "draft" || normalizedParent === "inactive"
+      ? normalizedParent
+      : totalActiveStock > 0
+        ? "active"
+        : "sold_out";
+
+  await supabase
+    .from("products")
+    .update({
+      stock: totalActiveStock,
+      status: nextParentStatus,
+    })
+    .eq("id", productId);
+}
+
+/**
+ * Post-delivery non-blocking refresh: immediately re-queries the upstream supplier
+ * for ONLY the specific SKU(s) involved in a completed order, updates product_skus
+ * (and aggregated parent product stock), and returns a map of `${productId}:${skuId}`
+ * -> latest authoritative stock for accurate low-stock Telegram alerting.
+ */
+export async function refreshSupplierStockForOrder(
+  supabase: SupabaseClient,
+  orderId: string,
+  options?: {
+    fetchLiveStock?: (input: LiveSupplierStockLookupInput) => Promise<number | null>;
+  }
+): Promise<Map<string, number>> {
+  const refreshed = new Map<string, number>();
+  const fetchLiveStock = options?.fetchLiveStock ?? defaultFetchLiveSupplierStock;
+
+  try {
+    const { data: items, error: itemsError } = await supabase
+      .from("order_items")
+      .select("product_id,sku_id")
+      .eq("order_id", orderId);
+
+    if (itemsError || !Array.isArray(items) || items.length === 0) {
+      return refreshed;
+    }
+
+    const seenKeys = new Set<string>();
+    const touchedParents = new Map<string, string | null>();
+
+    for (const raw of items as Array<{ product_id?: unknown; sku_id?: unknown }>) {
+      const productId = typeof raw.product_id === "string" ? raw.product_id : "";
+      const skuId = typeof raw.sku_id === "string" ? raw.sku_id : "";
+      if (!productId) continue;
+
+      const dedupeKey = `${productId}:${skuId}`;
+      if (seenKeys.has(dedupeKey)) continue;
+      seenKeys.add(dedupeKey);
+
+      try {
+        const [{ data: prodRow }, skuRes] = await Promise.all([
+          supabase
+            .from("products")
+            .select("id,status,stock,metadata")
+            .eq("id", productId)
+            .maybeSingle(),
+          skuId
+            ? supabase
+                .from("product_skus")
+                .select("id,status,stock,metadata")
+                .eq("id", skuId)
+                .eq("product_id", productId)
+                .maybeSingle()
+            : Promise.resolve({ data: null }),
+        ]);
+
+        if (!prodRow) continue;
+        const prodMeta = asRecord((prodRow as { metadata?: unknown }).metadata);
+        const skuRow = skuRes.data as { id?: string; status?: string; stock?: number; metadata?: unknown } | null;
+        const skuMeta = asRecord(skuRow?.metadata);
+
+        const fulfillmentSource = String(skuMeta.fulfillment_source ?? prodMeta.fulfillment_source ?? "").trim();
+        const supplier = String(skuMeta.supplier ?? prodMeta.supplier ?? "").trim().toLowerCase();
+        if (fulfillmentSource !== "supplier" || !SUPPORTED_SUPPLIERS.has(supplier)) {
+          continue;
+        }
+
+        const supplierProductId = String(
+          skuMeta.supplier_product_id ?? prodMeta.supplier_product_id ?? ""
+        ).trim();
+        const supplierSku = String(
+          skuMeta.supplier_package_id ??
+            skuMeta.supplier_sku ??
+            skuMeta.supplier_sku_id ??
+            prodMeta.supplier_package_id ??
+            prodMeta.supplier_sku ??
+            prodMeta.supplier_sku_id ??
+            ""
+        ).trim();
+
+        const liveStock = await fetchLiveStock({
+          supplier: supplier as SupportedSupplier,
+          supplierProductId,
+          supplierSku,
+        });
+        if (liveStock === null) continue;
+
+        const nowIso = new Date().toISOString();
+
+        if (skuId && skuRow) {
+          const transition = computePostOrderStockTransition(skuRow.status, liveStock);
+          const nextMeta = {
+            ...skuMeta,
+            supplier_stock_status: transition.stockStatus,
+            supplier_stock_synced_at: nowIso,
+            ...(transition.nextStock > 0 ? { supplier_stock_reason: null } : {}),
+          };
+          const { error: updateErr } = await supabase
+            .from("product_skus")
+            .update({
+              stock: transition.nextStock,
+              status: transition.nextStatus,
+              metadata: nextMeta,
+            })
+            .eq("id", skuId);
+
+          if (!updateErr) {
+            refreshed.set(dedupeKey, transition.nextStock);
+            touchedParents.set(productId, (prodRow as { status?: string | null }).status ?? null);
+
+            if (supplier === "fivemail" && (supplierProductId || supplierSku)) {
+              await supabase
+                .from("fivemail_services")
+                .update({ stock: transition.nextStock })
+                .eq("code", supplierProductId || supplierSku)
+                .eq("sku_id", skuId);
+            }
+          }
+        } else {
+          const transition = computePostOrderStockTransition(
+            (prodRow as { status?: string | null }).status,
+            liveStock
+          );
+          const nextMeta = {
+            ...prodMeta,
+            supplier_stock_status: transition.stockStatus,
+            supplier_stock_synced_at: nowIso,
+            ...(transition.nextStock > 0 ? { supplier_stock_reason: null } : {}),
+          };
+          const { error: updateErr } = await supabase
+            .from("products")
+            .update({
+              stock: transition.nextStock,
+              status: transition.nextStatus,
+              metadata: nextMeta,
+            })
+            .eq("id", productId);
+
+          if (!updateErr) {
+            refreshed.set(dedupeKey, transition.nextStock);
+          }
+        }
+      } catch (itemError) {
+        console.warn(
+          "[PostOrderStockRefresh] item refresh failed:",
+          dedupeKey,
+          itemError instanceof Error ? itemError.message : String(itemError)
+        );
+      }
+    }
+
+    for (const [productId, parentStatus] of Array.from(touchedParents.entries())) {
+      await syncParentProductAggregateStock(supabase, productId, parentStatus).catch(() => undefined);
+    }
+  } catch (error) {
+    console.warn(
+      "[PostOrderStockRefresh] order refresh failed:",
+      orderId,
+      error instanceof Error ? error.message : String(error)
+    );
+  }
+
+  return refreshed;
+}
