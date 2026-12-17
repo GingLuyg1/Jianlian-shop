@@ -228,10 +228,12 @@ export default function EcoTransferOutModal({
   const [inlineError, setInlineError] = useState<string | null>(null);
   const [inlineSuccess, setInlineSuccess] = useState<string | null>(null);
   const sendingOtpLockRef = useRef<boolean>(false);
+  const sendOtpSeqRef = useRef<number>(0);
   const hasLoadedStatusRef = useRef<boolean>(false);
   const statusRequestSeqRef = useRef<number>(0);
 
   const invalidateOtpAndResetCf = useCallback(() => {
+    sendOtpSeqRef.current += 1;
     setOtpId("");
     setOtpCode("");
     setOtpStageActive(false);
@@ -372,6 +374,7 @@ export default function EcoTransferOutModal({
       if (cooldownSec > 0) return;
 
       sendingOtpLockRef.current = true;
+      const reqSeq = ++sendOtpSeqRef.current;
       setSendingOtp(true);
       setInlineError(null);
       setInlineSuccess(null);
@@ -394,6 +397,15 @@ export default function EcoTransferOutModal({
           message?: string;
           error?: string;
         } | null;
+
+        if (reqSeq !== sendOtpSeqRef.current) {
+          if (typeof json?.waitSeconds === "number" && json.waitSeconds > 0) {
+            setCooldownSec(json.waitSeconds);
+          } else if (res.ok && json?.ok) {
+            setCooldownSec(json.cooldownSeconds ?? 60);
+          }
+          return;
+        }
 
         if (!res.ok || !json?.ok || !json.otpId) {
           const errMessage = json?.error || "发送确认码失败，请稍后重试";
@@ -424,6 +436,7 @@ export default function EcoTransferOutModal({
         setInlineSuccess(okMsg);
         toast.success(okMsg);
       } catch (err) {
+        if (reqSeq !== sendOtpSeqRef.current) return;
         const msg = err instanceof Error ? err.message : "发送确认码失败，请稍后重试";
         if (cfEnabled) {
           setCfChallengeOpen(false);
@@ -434,7 +447,11 @@ export default function EcoTransferOutModal({
         toast.error(msg);
       } finally {
         sendingOtpLockRef.current = false;
-        setSendingOtp(false);
+        if (reqSeq === sendOtpSeqRef.current) {
+          setSendingOtp(false);
+        } else {
+          setSendingOtp(false);
+        }
       }
     },
     [cfEnabled, cooldownSec, formReadyForOtp, fundSource, parsedCents, targetSite],
@@ -597,7 +614,7 @@ export default function EcoTransferOutModal({
           {/* 左侧：发起单向转出表单 */}
           <div data-testid="eco-transfer-left-panel" className="min-w-0 space-y-4">
             {!statusData ? (
-              loading ? (
+              loading || !inlineError ? (
                 <div
                   data-testid="eco-transfer-initial-skeleton"
                   className="space-y-3.5 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4"

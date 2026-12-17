@@ -14,9 +14,9 @@ WorkingDirectory=/www/jianlian-shop
 EnvironmentFile=/etc/jianlian/eco-transfer-retry.env
 TimeoutStartSec=45s
 ReadWritePaths=/run/lock
-# Pass X-Internal-Job-Secret to curl via stdin (-K -) so it never appears in /proc/<pid>/cmdline,
-# and send an empty JSON POST body (route defaults limit=20) with zero backslash escapes in ExecStart.
-ExecStart=/usr/bin/flock -n -E 0 /run/lock/jianlian-eco-transfer-retry-pending.lock /bin/sh -c 'BASE="$${JIANLIAN_LOCAL_BASE_URL:-http://127.0.0.1:3001}"; SECRET="$${ECO_TRANSFER_RETRY_SECRET:-$$INTERNAL_CRON_SECRET}"; printf "%s" "header = X-Internal-Job-Secret:$$SECRET" | /usr/bin/curl -fsS --max-time 35 -X POST -H "Content-Type: application/json" -H "Content-Length: 0" -K - "$$BASE/api/internal/eco-transfer/retry-pending"'
+# Pass X-Internal-Job-Secret to curl via stdin (-K -) using sh builtin echo so it never appears
+# in /proc/<pid>/cmdline, with zero backslashes and zero % specifiers in systemd ExecStart.
+ExecStart=/usr/bin/flock -n -E 0 /run/lock/jianlian-eco-transfer-retry-pending.lock /bin/sh -c 'BASE="$${JIANLIAN_LOCAL_BASE_URL:-http://127.0.0.1:3001}"; SECRET="$${ECO_TRANSFER_RETRY_SECRET:-$$INTERNAL_CRON_SECRET}"; echo "header = X-Internal-Job-Secret:$$SECRET" | /usr/bin/curl -fsS --max-time 35 -X POST -H "Content-Type: application/json" -H "Content-Length: 0" -K - "$$BASE/api/internal/eco-transfer/retry-pending"'
 UMask=0077
 NoNewPrivileges=true
 PrivateTmp=true
