@@ -40,6 +40,7 @@ export default function TurnstileWidget({
   const onVerifyRef = useRef(onVerify);
   const onExpireRef = useRef(onExpire);
   const [loadError, setLoadError] = useState(false);
+  const [retryNonce, setRetryNonce] = useState(0);
 
   onVerifyRef.current = onVerify;
   onExpireRef.current = onExpire;
@@ -47,6 +48,7 @@ export default function TurnstileWidget({
   useEffect(() => {
     if (!siteKey) return;
     let cancelled = false;
+    setLoadError(false);
 
     const renderWidget = () => {
       if (cancelled || !containerRef.current || !window.turnstile) return;
@@ -62,10 +64,14 @@ export default function TurnstileWidget({
         sitekey: siteKey,
         theme: "light",
         size: "flexible",
-        callback: (token) => onVerifyRef.current(token),
+        callback: (token) => {
+          setLoadError(false);
+          onVerifyRef.current(token);
+        },
         "expired-callback": () => onExpireRef.current?.(),
         "error-callback": () => {
-          onExpireRef.current?.();
+          // Never invoke onExpireRef here: callers may reset the widget on expiry,
+          // which would create an infinite reset loop when Cloudflare errors.
           setLoadError(true);
         },
       });
@@ -115,10 +121,11 @@ export default function TurnstileWidget({
         widgetIdRef.current = null;
       }
     };
-  }, [siteKey]);
+  }, [siteKey, retryNonce]);
 
   useEffect(() => {
     if (resetSignal > 0 && widgetIdRef.current && window.turnstile) {
+      setLoadError(false);
       try {
         window.turnstile.reset(widgetIdRef.current);
       } catch {
@@ -126,6 +133,25 @@ export default function TurnstileWidget({
       }
     }
   }, [resetSignal]);
+
+  const handleManualRetry = () => {
+    setLoadError(false);
+    if (window.turnstile && widgetIdRef.current) {
+      try {
+        window.turnstile.reset(widgetIdRef.current);
+        return;
+      } catch {
+        // Fall through to full re-render
+      }
+    }
+    if (!window.turnstile) {
+      const existingScript = document.getElementById(TURNSTILE_SCRIPT_ID);
+      if (existingScript) {
+        existingScript.remove();
+      }
+    }
+    setRetryNonce((prev) => prev + 1);
+  };
 
   if (!siteKey) return null;
 
@@ -136,7 +162,17 @@ export default function TurnstileWidget({
         className="min-h-[65px] w-full min-w-0 overflow-hidden rounded-lg bg-white"
       />
       {loadError ? (
-        <p className="text-xs text-amber-700">Cloudflare 验证组件加载异常，请关闭广告拦截或刷新重试。</p>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-amber-700">
+          <span>Cloudflare 验证组件加载异常，请关闭广告拦截或手动重试。</span>
+          <button
+            type="button"
+            data-testid="turnstile-manual-retry-btn"
+            onClick={handleManualRetry}
+            className="shrink-0 font-semibold text-primary underline hover:opacity-80"
+          >
+            点击重试
+          </button>
+        </div>
       ) : null}
     </div>
   );

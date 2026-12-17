@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { invalidateDashboardSummaryCache } from "@/lib/admin/dashboard-summary-cache";
+import { invalidateServerCache } from "@/lib/cache/server-memory-cache";
 import { getServerAdminContext } from "@/lib/auth/require-admin";
 import { enforceAdminWriteGuard } from "@/lib/security/rate-limit";
 import {
@@ -75,6 +76,7 @@ export async function POST(request: Request) {
       afterSummary: { status: result.ticket.status },
     }).catch(() => undefined);
     invalidateDashboardSummaryCache();
+    invalidateServerCache("admin_badges");
     return NextResponse.json(result);
   } catch (err) {
     const raw = err instanceof Error ? err.message : "";
@@ -155,6 +157,7 @@ export async function PATCH(request: Request) {
       },
     }).catch(() => undefined);
     invalidateDashboardSummaryCache();
+    invalidateServerCache("admin_badges");
     return NextResponse.json(result);
   } catch (err) {
     const raw = err instanceof Error ? err.message : "";

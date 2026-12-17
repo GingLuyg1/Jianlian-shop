@@ -4,7 +4,7 @@ import { createSingletonTtlCache } from "@/lib/cache/server-memory-cache";
 import { resolveStorefrontUsdtRate } from "@/lib/payments/storefront-usdt-rate";
 import { tryProxyDevPublicMirrorJson } from "@/lib/dev/public-storefront-mirror";
 import { readPublicSettings } from "@/lib/settings/server";
-import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
+import { getSupabasePublicAnonClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { DEFAULT_PUBLIC_SETTINGS, type PublicAnnouncement } from "@/lib/settings/types";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +14,16 @@ type PublicSettingsPayload = {
   needsMigration?: boolean;
   warning?: string;
 };
+
+class PublicSettingsRouteDegradedError extends Error {
+  readonly degradedPayload: PublicSettingsPayload;
+
+  constructor(degradedPayload: PublicSettingsPayload, message?: string) {
+    super(message || degradedPayload.warning || "SETTINGS_DEGRADED");
+    this.name = "PublicSettingsRouteDegradedError";
+    this.degradedPayload = degradedPayload;
+  }
+}
 
 const PUBLIC_SETTINGS_CACHE_CONTROL = "public, max-age=30, s-maxage=60, stale-while-revalidate=120";
 
@@ -46,14 +56,13 @@ export async function GET() {
     );
   }
 
-  let degradedPayload: PublicSettingsPayload | null = null;
-
   try {
     const payload = await publicSettingsRouteCache.getOrLoad(async () => {
-      const supabase = getSupabaseServerClient();
+      // Use cookie-free static anon client so SWR background refreshes never touch Next.js cookies().
+      const supabase = getSupabasePublicAnonClient();
       const now = new Date().toISOString();
       const [result, announcementsResult, rateInfo] = await Promise.all([
-        readPublicSettings(supabase),
+        readPublicSettings(),
         supabase
           .from("announcements")
           .select("id,title,content,announcement_type,placement,starts_at,ends_at,sort_order")
@@ -84,8 +93,7 @@ export async function GET() {
       };
 
       if (result.error || result.needsMigration) {
-        degradedPayload = body;
-        throw new Error(result.error || "SETTINGS_DEGRADED");
+        throw new PublicSettingsRouteDegradedError(body, result.error || "SETTINGS_DEGRADED");
       }
 
       return body;
@@ -94,9 +102,9 @@ export async function GET() {
     return NextResponse.json(payload, {
       headers: { "Cache-Control": PUBLIC_SETTINGS_CACHE_CONTROL },
     });
-  } catch {
-    if (degradedPayload) {
-      return NextResponse.json(degradedPayload, {
+  } catch (err) {
+    if (err instanceof PublicSettingsRouteDegradedError) {
+      return NextResponse.json(err.degradedPayload, {
         headers: { "Cache-Control": "no-store" },
       });
     }

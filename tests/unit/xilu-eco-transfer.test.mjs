@@ -353,9 +353,10 @@ test("Migration, OTP persistence, change-email 72h cooldown, and submit-audit ti
   assert.match(otpSvc, /ECO_OTP_COOLDOWN_SECONDS/);
   assert.match(otpSvc, /ECO_OTP_MAX_PER_HOUR/);
 
-  // Hub client & service: only deterministic 400/403/422 triggers refund; timeout/5xx NEVER self-refunds
+  // Hub client & service: only explicit allowlisted business-rejection 4xx triggers refund; timeout/5xx/non-allowlisted 4xx NEVER self-refunds
   const hubClient = readText("lib/eco-transfer/hub-client.ts");
-  assert.match(hubClient, /res\.status === 400 \|\| res\.status === 403 \|\| res\.status === 422/);
+  assert.match(hubClient, /ECO_HUB_DETERMINISTIC_REJECT_CODES/);
+  assert.match(hubClient, /DETERMINISTIC_REJECT_CODE_SET\.has\(code\)/);
   assert.match(hubClient, /kind:\s*"deterministic_reject"/);
   assert.match(hubClient, /kind:\s*"retryable_failure"/);
 

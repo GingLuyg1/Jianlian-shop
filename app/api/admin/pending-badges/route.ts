@@ -38,48 +38,60 @@ async function safeHeadCount(
   }
 }
 
+async function loadPendingBadgesWithClient(client: NonNullable<ReturnType<typeof getSupabaseServiceRoleClient>>): Promise<PendingBadgesPayload> {
+  const [ticketsResult, apiApplications, privacyRequests, refunds] = await Promise.all([
+    getAdminTicketCountsFast().catch(() => ({ total: 0, processing: 0, completed: 0, flagged: 0, unread: 0 })),
+    safeHeadCount(
+      client
+        .from("agent_applications")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "pending")
+    ),
+    safeHeadCount(
+      client
+        .from("privacy_requests")
+        .select("id", { count: "exact", head: true })
+        .in("status", ["requested", "verifying", "blocked", "approved", "processing"])
+    ),
+    safeHeadCount(
+      client
+        .from("refund_requests")
+        .select("id", { count: "exact", head: true })
+        .in("status", [...REFUND_ACTIVE_STATUSES])
+    ),
+  ]);
+
+  const tickets = Number(ticketsResult?.processing ?? 0);
+  return {
+    tickets,
+    refunds,
+    apiApplications,
+    privacyRequests,
+    groups: {
+      trade: tickets + refunds,
+      users: apiApplications + privacyRequests,
+    },
+  };
+}
+
 export async function GET(request: Request) {
   const admin = await requireApiAdmin();
   if (!admin.ok) return admin.response;
 
   const forceFresh = new URL(request.url).searchParams.get("fresh") === "1";
-  const service = getSupabaseServiceRoleClient() ?? admin.supabase;
+  const hasServiceRole = Boolean(getSupabaseServiceRoleClient());
 
-  const payload = await pendingBadgesCache.getOrLoad(async () => {
-    const [ticketsResult, apiApplications, privacyRequests, refunds] = await Promise.all([
-      getAdminTicketCountsFast().catch(() => ({ total: 0, processing: 0, completed: 0, flagged: 0, unread: 0 })),
-      safeHeadCount(
-        service
-          .from("agent_applications")
-          .select("id", { count: "exact", head: true })
-          .eq("status", "pending")
-      ),
-      safeHeadCount(
-        service
-          .from("privacy_requests")
-          .select("id", { count: "exact", head: true })
-          .in("status", ["requested", "verifying", "blocked", "approved", "processing"])
-      ),
-      safeHeadCount(
-        service
-          .from("refund_requests")
-          .select("id", { count: "exact", head: true })
-          .in("status", [...REFUND_ACTIVE_STATUSES])
-      ),
-    ]);
-
-    const tickets = Number(ticketsResult?.processing ?? 0);
-    return {
-      tickets,
-      refunds,
-      apiApplications,
-      privacyRequests,
-      groups: {
-        trade: tickets + refunds,
-        users: apiApplications + privacyRequests,
-      },
-    };
-  }, forceFresh);
+  // Only share the SWR cache when backed by the cookie-free service role client;
+  // never capture a request-scoped cookie client inside SWR background refresh closures.
+  const payload = hasServiceRole
+    ? await pendingBadgesCache.getOrLoad(async () => {
+        const service = getSupabaseServiceRoleClient();
+        if (!service) {
+          throw new Error("SERVICE_ROLE_UNAVAILABLE");
+        }
+        return loadPendingBadgesWithClient(service);
+      }, forceFresh)
+    : await loadPendingBadgesWithClient(admin.supabase);
 
   return NextResponse.json(payload, {
     headers: { "Cache-Control": "private, max-age=15" },

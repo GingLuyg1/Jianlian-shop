@@ -6,6 +6,47 @@
 
 ---
 
+### [第 1 批 P0 分支 + UI/5mail 交叉审计 7 组真 Bug 全量修复] Jianlian 发卡网（GingLuyg1/Jianlian-shop）交接回报（2026-12-17）
+- **当前阶段**：`Implemented-PR`（已在独立分支 `fix/p0-batch1-refund-rpc-and-egress` 完成 7 组真 Bug 全量修复与回归验证并推远端；待审核合并、生产库授权手工执行 Migration 与上线授权；严禁自动合并/自动部署）
+- **分支 / 基线**：
+  - 独立分支：`fix/p0-batch1-refund-rpc-and-egress`（基于上一提交 `878d3ae7` / 基线 `origin/main` `d626a5eb`）
+  - **Migration 状态**：`supabase/migrations/20261217140000_rpc_sb_secret_and_auto_refund_hardening.sql` **保持原样未动**（经交叉审计 100% 过关，尚未在任何远程库执行）
+- **本次 7 组真 Bug 全量修复范围**：
+  1. **`[UI P0-3, P0-4, P1-5, P1-6]` 根治 `EcoTransferOutModal.tsx` & `TurnstileWidget.tsx` 全部 7 个 Bug 及前后端 Turnstile 开关一致性**：
+     - `components/eco-transfer/EcoTransferOutModal.tsx`：① 取消 Step 3 输金额自动挂载 `<TurnstileWidget>`，改为输完合法金额后点击「人机验证并发送确认码」（`eco-cf-trigger-btn`）才原地展开挂载（未配 Turnstile 时保持直接发码）；② 切入 `showOtpOverlay=true` 时采用严格互斥条件渲染彻底卸载 `<TurnstileWidget>`，根治 60 秒冷却归零后台复活偷发新码并作废当前有效码；③ `/send-otp` 失败时严禁自动递增 `cfResetSignal` 造成无限重试死循环，保留 `cooldownSec` 并展示红字错误与手动「重新验证」（`eco-cf-retry-btn`）；④ `useEffect([open])` 重开弹窗时清空 `amountInput`；⑤ 修复首屏骨架屏死代码（通过 `hasLoadedStatusRef` 首次进入走 `setLoading(true)` 渲染骨架屏，不再闪现 `¥0.00` 与 `本人邮箱：—`）；⑥ 验证码层右上角「重验」按钮（`eco-cf-reverify-btn`）补齐 `disabled={cooldownSec > 0 || sendingOtp}`；⑦ 切换目标站（Weave Tok ↔ 奶芙云）加入单调递增 `statusRequestSeqRef` 防慢响应竞态覆盖，并修复 Tailwind v3 无效类名（`shadow-2xs -> shadow-sm`、`duration-250 -> duration-200`）。
+     - `components/security/TurnstileWidget.tsx`：`"error-callback"` 严禁调用 `onExpireRef` 防无限 reset 死循环，仅置 `setLoadError(true)` 并提供手动「点击重试」（`turnstile-manual-retry-btn`）。
+     - `app/api/eco-transfer/send-otp/route.ts` 与 `status/route.ts` 统一使用 `isTurnstileConfigured()`，杜绝单侧只配 secret 漏配 site_key 死锁；同步补齐 `lib/i18n/dictionaries/account-promo.ts` 词条。
+  2. **`[5mail P2-9]` 修复 `app/api/api-otp/orders/[orderNo]/poll/route.ts`**：
+     - `inboxStyle` 已出码超过 7 天窗口的单刷强制校验 `access.allowed && access.upstreamPollAllowed`，禁止穿透请求上游 5mail；
+     - 拼接缓存 `mailSummaries` 时跳过 `expiredReasons` 命中的已退款/超 30 天行，并统一使用 `row.id`（`peekCachedFivemailLatestMailByMailboxId` / `cacheFivemailLatestMailForMailbox`）作为缓存读写键。
+  3. **`[JL-1]` 修复 `ops/systemd/jianlian-eco-transfer-retry-pending.service`**：
+     - 消除 systemd `ExecStart=` 单引号内 `\"` 的 C-unescape 破坏，改用 `/bin/sh` 内建 `printf` 通过 stdin 喂给 `curl -K -` 传入 `X-Internal-Job-Secret`（避免密钥暴露于 `/proc/<pid>/cmdline`），空体 POST 默认走路由 `limit=20`。
+  4. **`[JL-2]` 修复 `lib/consistency/scanner.ts`**：
+     - `CONSISTENCY_SCAN_TABLE_COLUMNS.order_payments` 补齐 `provider_trade_no,business_type,payable_amount` 恢复 OP-005 重复渠道单号检测；
+     - `safeSelect` 分页查询补齐 `.order("id", { ascending: true })` 消除跨页乱序漏行/重行。
+  5. **`[JL-3]` 修复 `/api/settings/public` SWR 后台刷新 `cookies()` 越界、并发降级一致性与 `admin_badges` 死命名空间**：
+     - `lib/supabase/server.ts` 新增无 Cookie 静态公开客户端 `getSupabasePublicAnonClient()`（`persistSession: false, autoRefreshToken: false`）；`lib/settings/server.ts`、`app/api/settings/public/route.ts` 与 `app/maintenance/page.tsx` 彻底脱离请求级 `cookies()`；`app/api/admin/pending-badges/route.ts` 亦避免在 SWR 闭包捕获请求级 `admin.supabase`；
+     - `lib/settings/server.ts` 与 `app/api/settings/public/route.ts` 并发降级统一通过自定义 Error 携带 `degradedPayload`，确保并发 `inFlight` 等待者收到完全一致的降级响应；
+     - 在全部工单/退款/代理/隐私写路由（`app/api/tickets/route.ts`、`app/api/admin/tickets/route.ts`、`app/api/admin/refunds/[refundId]/route.ts`、`app/api/admin/orders/[orderId]/refund/route.ts`、`app/api/account/agent-api/route.ts`、`app/api/admin/agents/route.ts`、`app/api/account/privacy/route.ts`、`app/api/admin/privacy-requests/route.ts`）补齐 `invalidateServerCache("admin_badges")`。
+  6. **`[JL-4]` 修复 `lib/orders/auto-refund-to-balance.ts` fallback 状态机隐患**：
+     - `isMissingRpcError` 移除过宽的 `msg.includes("system_auto_refund_order_to_balance")`，仅认 `42883` / `PGRST202` / `could not find the function`；
+     - CAS 加款成功后若写 `balance_transactions` 失败（`txInsertErr`），保持 `status='processing'`（绝不置 `status='failed'` 误导双退），更新 `provider_status='balance_credited_ledger_pending'` 并异步发送 P0（`severity: "critical"`）Telegram 告警；
+     - 命中 `REFUND_GUEST_USER_NOT_ALLOWED`（RPC 与 fallback 双路径）时异步发送脱敏 Telegram 告警（含订单号/金额/原因，不含邮箱 PII），提醒客服人工原路退款。
+  7. **`[JL-5]` 修复 `internal-source` / `finalize` / `refund` / `hub-client`**：
+     - `lib/eco-transfer/internal-source.ts` 不再读取未验签的 `x-eco-caller` / `x-eco-key-id`；`app/api/internal/eco-transfer/{finalize,refund}/route.ts` 验签前仅做来源 IP 兜底防洪限流，Ed25519 验签通过后再按已验签的 `verified.caller` / `verified.keyId` 限流；
+     - `lib/eco-transfer/hub-client.ts` 将 `deterministic_reject` 收窄为显式 5 项安全业务拒收码白名单（`ONE_WAY_VALVE_BLOCKED`, `TARGET_ACCOUNT_NOT_FOUND`, `TARGET_ACCOUNT_DISABLED`, `EMAIL_NOT_VERIFIED`, `AUDIT_ORDER_EXPIRED`），其余非白名单 4xx 均归类为 `retryable_failure` 不触发自退。
+- **测试与验证证据**：
+  - 全量相关单测（含新增 UI 7 Bug 契约、5mail P2-9 行为测试与 JL-1~JL-5 运行时行为回归）：
+    `node --test tests/unit/p0-batch1-refund-rpc-and-egress.test.mjs tests/unit/eco-split-modal-and-admin-perms.test.mjs tests/unit/xilu-eco-transfer.test.mjs tests/unit/server-egress-cache.test.mjs tests/unit/security-hardening-p2.test.mjs tests/unit/payment-hardening-and-p0-fixes-20261216.test.mjs tests/unit/snpay-v2-provider.test.mjs tests/unit/provider-adapter-conformance.test.mjs tests/unit/fivemail-api-otp.test.mjs` → **133/133 PASS（0 fail）**。
+  - 全量契约回归：`npm run test:contracts` → **91/91 PASS（0 fail）**。
+  - TypeScript 严格类型检查：`npm run typecheck`（`tsc --noEmit`）→ **0 errors**。
+  - Next.js 生产构建：`npm run build` → **PASS（exit 0，112/112 静态页 + 全部动态 API 路由编译通过）**。
+  - 格式校验：`git diff --check` → **PASS（0 errors）**；`git diff -- supabase/migrations/20261217140000_rpc_sb_secret_and_auto_refund_hardening.sql` → **空（100% 原样未动）**。
+- **操作红线遵守确认**：
+  - 未直推/合并 `main`，未改动 `20261217140000_rpc_sb_secret_and_auto_refund_hardening.sql`，未执行任何生产 SQL，未自动部署，未重启或触碰 `jianlian-telegram-poller`。
+
+---
+
 ### [第 1 批 P0 修复 + Supabase 流量 90% 止血] Jianlian 发卡网（GingLuyg1/Jianlian-shop）交接回报（2026-12-17）
 - **当前阶段**：`Implemented-PR`（独立分支已推远端，待审核合并、生产库授权手工执行 Migration 与上线授权；严禁自动合并/自动部署）
 - **分支 / 基线 / 代码提交 SHA**：

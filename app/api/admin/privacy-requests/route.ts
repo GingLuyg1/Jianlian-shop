@@ -2,6 +2,7 @@
 
 import { requireApiSuperAdmin } from "@/lib/admin/api-auth";
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
+import { invalidateServerCache } from "@/lib/cache/server-memory-cache";
 import { getDeletionBlockers, normalizePrivacyRequest, privacyInitError } from "@/lib/privacy/privacy-service";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
@@ -309,6 +310,8 @@ export async function PATCH(request: Request) {
       afterSummary: updated,
       metadata: { note },
     });
+
+    invalidateServerCache("admin_badges");
 
     return json({ ok: true, request: updated });
   } catch (error) {

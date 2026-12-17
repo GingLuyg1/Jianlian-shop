@@ -1,6 +1,7 @@
 ﻿import { NextResponse } from "next/server";
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
+import { invalidateServerCache } from "@/lib/cache/server-memory-cache";
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { buildPersonalDataExport, createPrivacyRequest, getCurrentUserPrivacySummary, getDeletionBlockers, privacyInitError } from "@/lib/privacy/privacy-service";
 import { checkRateLimit, checkRequestSize, getUserRateLimitKey } from "@/lib/security/rate-limit";
@@ -72,6 +73,7 @@ export async function POST(request: Request) {
           clientRequestId: requestId,
           metadata: { format: "json", sections: Object.keys(exportData) },
         }).catch(() => null);
+        invalidateServerCache("admin_badges");
       }
       await writeAdminAuditLog({
         request,
@@ -136,6 +138,7 @@ export async function POST(request: Request) {
         result: "success",
         afterSummary: { status: nextStatus, blockers: blockers.reasons },
       });
+      invalidateServerCache("admin_badges");
       return json({ request: data, blockers });
     }
 
@@ -161,6 +164,7 @@ export async function POST(request: Request) {
         result: "success",
         afterSummary: { cancelled: data?.length ?? 0 },
       });
+      invalidateServerCache("admin_badges");
       return json({ cancelled: data?.length ?? 0 });
     }
 

@@ -1,6 +1,28 @@
 项目执行原则：能由 Codex 自动完成的操作一律交给 Codex；仅在输入私密口令、必要授权或确实无法自动完成时要求用户操作，避免重复确认、反复测试和耗时等待。
 
-# 当前任务：2026-12-17 第 1 批 P0 定时炸弹修复 + Supabase 流量 90% 止血（Implemented-PR，待审核合并、生产 SQL 手工执行授权与上线授权）
+# 当前任务：2026-12-17 第 1 批 P0 定时炸弹修复 + Supabase 流量 90% 止血 + 交叉审计 7 组真 Bug 全量修复（Implemented-PR，待审核合并、生产 SQL 手工执行授权与上线授权）
+
+## 2026-12-17 14:15：交叉复核 7 组真 Bug 全量修复与回归验证完成（`fix/p0-batch1-refund-rpc-and-egress`）
+
+- 分支：`fix/p0-batch1-refund-rpc-and-egress`（基于 `878d3ae7` / 基线 `origin/main` `d626a5eb`）。
+- Migration：`supabase/migrations/20261217140000_rpc_sb_secret_and_auto_refund_hardening.sql` **保持 100% 原样未动**，尚未在任何远程库执行。
+- 7 组真 Bug 全量落实：
+  1. **`[UI P0-3, P0-4, P1-5, P1-6]`**：`EcoTransferOutModal.tsx` 改为点击「人机验证并发送确认码」手动展开 `<TurnstileWidget>`、切入 `showOtpOverlay` 时彻底条件卸载防后台复活偷发、`/send-otp` 失败不自动 `setCfResetSignal` 改为手动「重新验证」、重开清空 `amountInput`、修复首屏骨架屏死代码、`eco-cf-reverify-btn` 补 `disabled={cooldownSec > 0 || sendingOtp}`、目标站切换加单调序号防竞态并修复 `shadow-2xs -> shadow-sm` / `duration-250 -> duration-200`；`TurnstileWidget.tsx` 的 `"error-callback"` 严禁调用 `onExpireRef` 并支持手动重试；`send-otp/route.ts` 与 `status/route.ts` 统一 `isTurnstileConfigured()`。
+  2. **`[5mail P2-9]`**：`app/api/api-otp/orders/[orderNo]/poll/route.ts` 阻止 `inboxStyle` 超 7 天单刷穿透上游 5mail；缓存 `mailSummaries` 跳过 `expiredReasons` 命中行，统一使用 `row.id` 读写缓存。
+  3. **`[JL-1]`**：`ops/systemd/jianlian-eco-transfer-retry-pending.service` 消除 `\"` C-unescape 破坏，改为 `printf` 经 stdin 喂 `curl -K -` 传 `X-Internal-Job-Secret`（不入 `/proc/<pid>/cmdline`），空体 POST 默认 `limit=20`。
+  4. **`[JL-2]`**：`lib/consistency/scanner.ts` 的 `order_payments` 列白名单补齐 `provider_trade_no,business_type,payable_amount` 恢复 OP-005；`safeSelect` 补齐 `.order("id", { ascending: true })` 消除跨页乱序。
+  5. **`[JL-3]`**：`lib/supabase/server.ts` 新增无 Cookie 静态客户端 `getSupabasePublicAnonClient()`，`/api/settings/public`、`lib/settings/server.ts`、`app/maintenance/page.tsx` 与 `pending-badges` 脱离 SWR 请求级 `cookies()`；自定义 Error 携带 `degradedPayload` 保障并发降级一致；工单/退款/代理/隐私 8 个写路由补齐 `invalidateServerCache("admin_badges")`。
+  6. **`[JL-4]`**：`lib/orders/auto-refund-to-balance.ts` 收窄 `isMissingRpcError`（仅认 `42883` / `PGRST202` / `could not find the function`）；CAS 加款后写账本失败保持 `status='processing'`、置 `provider_status='balance_credited_ledger_pending'` 并异步发 P0 Telegram 告警；RPC 与 fallback 命中 `REFUND_GUEST_USER_NOT_ALLOWED` 均异步发脱敏 Telegram 告警提醒客服人工原路退款。
+  7. **`[JL-5]`**：`internal-source.ts` 与 `finalize`/`refund` 路由将按 caller 限流移至 Ed25519 验签之后（验签前仅来源 IP 兜底防洪）；`hub-client.ts` 将 `deterministic_reject` 收窄为 5 个安全业务拒收码白名单（`ONE_WAY_VALVE_BLOCKED`, `TARGET_ACCOUNT_NOT_FOUND`, `TARGET_ACCOUNT_DISABLED`, `EMAIL_NOT_VERIFIED`, `AUDIT_ORDER_EXPIRED`）。
+- 自动化验证：
+  - 相关单测套件（含新增 7 组回归单测）：**133/133 PASS（0 fail）**；
+  - `npm run test:contracts`：**91/91 PASS（0 fail）**；
+  - `npm run typecheck`：**0 errors**；
+  - `npm run build`：**PASS（exit 0，112/112 静态页 + 全部动态 API 路由）**；
+  - `git diff --check`：**PASS（0 errors）**。
+- 严格守住红线：未合并 `main`、未改写 Migration、未执行任何生产 SQL、未部署、未重启 `jianlian-telegram-poller`。
+
+---
 
 ## 2026-12-17 13:32：第 1 批 P0 修复 + Supabase 流量止血独立分支交付完成（`Implemented-PR`）
 

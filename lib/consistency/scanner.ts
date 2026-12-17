@@ -103,7 +103,7 @@ function groupBy<T>(rows: T[], key: (row: T) => string) {
 export const CONSISTENCY_SCAN_TABLE_COLUMNS = {
   orders: "id,order_no,status,payment_status,currency,total_amount",
   order_items: "id,order_id,sku_id,delivery_type,quantity",
-  order_payments: "id,payment_no,order_id,amount,currency,status,transaction_reference",
+  order_payments: "id,payment_no,order_id,amount,currency,status,transaction_reference,provider_trade_no,business_type,payable_amount",
   payment_sessions: "id,session_no,business_type,business_id,currency,payable_amount,status,provider_transaction_id,expires_at",
   account_recharges: "id,recharge_no,user_id,amount,payable_amount,received_amount,credited_amount,status",
   balance_transactions: "id,user_id,transaction_no,business_type,business_id,amount,balance_before,balance_after,remark,created_at",
@@ -122,7 +122,11 @@ async function safeSelect(client: any, table: ConsistencyScanTable) {
     const rows: AnyRow[] = [];
     for (let offset = 0; offset < maxRows; offset += pageSize) {
       const end = Math.min(offset + pageSize - 1, maxRows - 1);
-      const { data, error } = await client.from(table).select(columns).range(offset, end);
+      const { data, error } = await client
+        .from(table)
+        .select(columns)
+        .order("id", { ascending: true })
+        .range(offset, end);
       if (error) return { rows: [] as AnyRow[], error: getSafeErrorMessage(error, `${table} 读取失败`) };
       const batch = Array.isArray(data) ? (data as AnyRow[]) : [];
       rows.push(...batch);

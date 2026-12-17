@@ -65,9 +65,13 @@ function loadTs(relPath, mocks = {}) {
 
 function makeAutoRefundMocks(state) {
   const ops = [];
+  const adminAlerts = [];
   const service = {
     async rpc(name) {
       ops.push({ type: "rpc", name });
+      if (state.rpcResult) {
+        return state.rpcResult;
+      }
       return { data: null, error: { code: "42883", message: "function public.system_auto_refund_order_to_balance does not exist" } };
     },
     from(table) {
@@ -159,9 +163,15 @@ function makeAutoRefundMocks(state) {
   };
   const mod = loadTs("lib/orders/auto-refund-to-balance.ts", {
     "@/lib/orders/refund-closure": { closeUndeliveredRecordsForRefundedOrder: async () => {} },
-    "@/lib/notifications/telegram": { notifyTelegramRefund: async () => {} },
+    "@/lib/notifications/telegram": {
+      notifyTelegramRefund: async () => {},
+      notifyTelegramAdminAlert: async (payload) => {
+        adminAlerts.push(payload);
+        return { ok: true };
+      },
+    },
   });
-  return { autoRefundOrderToBalance: mod.autoRefundOrderToBalance, service, ops };
+  return { autoRefundOrderToBalance: mod.autoRefundOrderToBalance, service, ops, adminAlerts };
 }
 
 test("[P0-10A] fallback inserts status='processing' first and explicitly flips to 'failed' after 5 CAS failures", async () => {
@@ -287,8 +297,9 @@ test("[P0-10A] fallback 23505 conflict MUST verify balance_transactions before a
   assert.equal(resB.refundNo, "RF_VERIFIED_1");
 });
 
-test("[P0-10A] fallback checks balance_transactions insert { error } and blocks @guest.jianlian.shop accounts", async () => {
-  // Ledger insert error MUST fail closed and never mark succeeded
+test("[P0-10A / JL-4] fallback keeps status='processing' with provider_status='balance_credited_ledger_pending' + P0 alert on ledger insert failure, blocks @guest with alert, and narrows isMissingRpcError", async () => {
+  // 1. Ledger insert error AFTER CAS balance credit MUST NOT set status='failed' (prevents double refund)
+  //    Must mark provider_status='balance_credited_ledger_pending' and emit a P0 critical Telegram alert.
   const stateLedgerErr = {
     order: {
       id: "ord-3",
@@ -316,11 +327,17 @@ test("[P0-10A] fallback checks balance_transactions insert { error } and blocks 
     requestId: "req-ledger-err",
     reason: "stockout",
   });
+  await new Promise((r) => setTimeout(r, 10));
   assert.equal(resErr.ok, false);
-  assert.equal(resErr.error, "BALANCE_LEDGER_INSERT_FAILED");
-  assert.equal(stateLedgerErr.refundUpdates.at(-1).payload.status, "failed");
+  assert.equal(resErr.error, "BALANCE_CREDITED_LEDGER_PENDING");
+  const lastRefundPatch = stateLedgerErr.refundUpdates.at(-1).payload;
+  assert.notEqual(lastRefundPatch.status, "failed", "MUST NOT flip status to failed after CAS balance credit");
+  assert.equal(lastRefundPatch.provider_status, "balance_credited_ledger_pending");
+  assert.equal(runErr.adminAlerts.length, 1);
+  assert.equal(runErr.adminAlerts[0].severity, "critical");
+  assert.match(runErr.adminAlerts[0].category, /BALANCE_CREDITED_LEDGER_PENDING/);
 
-  // Guest pool account blocked before inserting refund_requests
+  // 2. Guest pool account blocked before inserting refund_requests AND emits sanitized Telegram alert
   const stateGuest = {
     order: {
       id: "ord-guest",
@@ -347,9 +364,42 @@ test("[P0-10A] fallback checks balance_transactions insert { error } and blocks 
     requestId: "req-guest-block",
     reason: "stockout",
   });
+  await new Promise((r) => setTimeout(r, 10));
   assert.equal(resGuest.ok, false);
   assert.equal(resGuest.error, "REFUND_GUEST_USER_NOT_ALLOWED");
   assert.equal(stateGuest.insertedRefundPayload, undefined);
+  assert.equal(runGuest.adminAlerts.length, 1);
+  assert.match(JSON.stringify(runGuest.adminAlerts[0]), /JL202612170004/);
+  assert.match(JSON.stringify(runGuest.adminAlerts[0]), /50\.00/);
+  assert.match(JSON.stringify(runGuest.adminAlerts[0]), /REFUND_GUEST_USER_NOT_ALLOWED/);
+  assert.doesNotMatch(JSON.stringify(runGuest.adminAlerts[0]), /pool01@guest\.jianlian\.shop/);
+
+  // 3. RPC error containing function name (NOT 42883/PGRST202) MUST NOT fall back to CAS flow,
+  //    and RPC REFUND_GUEST_USER_NOT_ALLOWED must also emit Telegram alert.
+  const stateRpcBizErr = {
+    rpcResult: {
+      data: null,
+      error: { code: "P0001", message: "system_auto_refund_order_to_balance: REFUND_GUEST_USER_NOT_ALLOWED" },
+    },
+    order: { id: "ord-rpc-guest", order_no: "JL202612170005", currency: "CNY" },
+    profile: { id: "usr-g2", email: "pool02@guest.jianlian.shop", balance: 0 },
+    refundUpdates: [],
+    statusLogs: [],
+    orderUpdates: [],
+  };
+  const runRpcErr = makeAutoRefundMocks(stateRpcBizErr);
+  const resRpcErr = await runRpcErr.autoRefundOrderToBalance(runRpcErr.service, {
+    orderId: "ord-rpc-guest",
+    amount: 30,
+    requestId: "req-rpc-biz-err",
+    reason: "stockout",
+  });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(resRpcErr.ok, false);
+  assert.match(resRpcErr.error, /REFUND_GUEST_USER_NOT_ALLOWED/);
+  assert.equal(stateRpcBizErr.insertedRefundPayload, undefined, "Non-missing RPC error must NOT enter fallback");
+  assert.equal(runRpcErr.adminAlerts.length, 1);
+  assert.match(JSON.stringify(runRpcErr.adminAlerts[0]), /JL202612170005/);
 });
 
 // ============================================================================
@@ -583,6 +633,12 @@ test("[P0-4] internal retry-pending route enforces verifyInternalSecret + POST-o
   assert.match(svcUnit, /\/api\/internal\/eco-transfer\/retry-pending/);
   assert.match(svcUnit, /EnvironmentFile=\/etc\/jianlian\/eco-transfer-retry\.env/);
   assert.match(svcUnit, /flock/);
+  // JL-1: No escaped quotes in systemd ExecStart, no secret in curl cmdline (-H "X-Internal-Job-Secret..."),
+  // must pipe secret via stdin printf into curl -K -
+  const execStartLine = svcUnit.split(/\r?\n/).find((l) => l.startsWith("ExecStart=")) || "";
+  assert.doesNotMatch(execStartLine, /\\"/, "systemd ExecStart must not rely on C-unescaped \\\" inside single quotes");
+  assert.doesNotMatch(execStartLine, /-H\s+"X-Internal-Job-Secret/, "secret must never be passed on curl cmdline");
+  assert.match(execStartLine, /printf[\s\S]*X-Internal-Job-Secret[\s\S]*\|\s*\/usr\/bin\/curl[\s\S]*-K\s+-/);
   assert.match(timerUnit, /OnUnitInactiveSec=5min/);
 });
 
@@ -719,13 +775,138 @@ test("[P2-3] internal finalize/refund enforce loopback source check, streaming 3
   assert.equal(readRes.ok, false);
   assert.equal(readRes.response.status, 413);
 
-  // Finalize & refund routes do NOT use shared public payment_callback policy
-  const finSrc = readRel("app/api/internal/eco-transfer/finalize/route.ts");
-  const refSrc = readRel("app/api/internal/eco-transfer/refund/route.ts");
-  assert.doesNotMatch(finSrc, /"payment_callback"/);
-  assert.doesNotMatch(refSrc, /"payment_callback"/);
-  assert.match(finSrc, /"eco_internal_callback"/);
-  assert.match(refSrc, /"eco_internal_callback"/);
+  // Finalize & refund routes do NOT use shared public payment_callback policy,
+  // and JL-5: caller rate limiting MUST execute AFTER Ed25519 verification (pre-verify only limits by IP).
+  for (const rel of [
+    "app/api/internal/eco-transfer/finalize/route.ts",
+    "app/api/internal/eco-transfer/refund/route.ts",
+  ]) {
+    const src = readRel(rel);
+    assert.doesNotMatch(src, /"payment_callback"/);
+    assert.match(src, /"eco_internal_callback"/);
+    const ipRlIdx = src.indexOf(":ip:");
+    const verifyIdx = src.indexOf("verifyIncomingEcoHttpRequest(");
+    const callerRlIdx = src.indexOf(":caller:${verified.caller}");
+    assert.ok(ipRlIdx > 0 && verifyIdx > ipRlIdx, `${rel}: IP flood limit must run before Ed25519 verification`);
+    assert.ok(callerRlIdx > verifyIdx, `${rel}: caller rate limit must run AFTER Ed25519 verification`);
+  }
+  const internalSourceSrc = readRel("lib/eco-transfer/internal-source.ts");
+  assert.doesNotMatch(
+    internalSourceSrc,
+    /headers\.get\(["']x-eco-(caller|key-id)["']\)/i,
+    "internal-source must not read unverified caller headers",
+  );
+
+  // Runtime check: forged unsigned X-Eco-Caller: hub must return 401 and NEVER touch caller rate-limit bucket
+  const rlCalls = [];
+  const finalizeRoute = loadTs("app/api/internal/eco-transfer/finalize/route.ts", {
+    "next/server": { NextResponse: { json: (body, init) => Response.json(body, init) } },
+    "@/lib/eco-transfer/config": {
+      getEcoTransferConfig: () => ({ hubPublicKeyPem: "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\n-----END PUBLIC KEY-----" }),
+    },
+    "@/lib/eco-transfer/service": {
+      consumePersistentInternalNonce: async () => true,
+      finalizeEcoTransferOutFromHub: async () => ({ ok: true, data: {} }),
+    },
+    "@/lib/security/rate-limit": {
+      checkRateLimit: (policy, key) => {
+        rlCalls.push({ policy, key });
+        return { allowed: true };
+      },
+      hashRateLimitValue: (v) => `h_${v}`,
+      readBoundedRawBytes: async (req) => ({ ok: true, bytes: Buffer.from(await req.arrayBuffer()) }),
+    },
+  });
+  const forgedRes = await finalizeRoute.POST(
+    new Request("http://127.0.0.1:3001/api/internal/eco-transfer/finalize", {
+      method: "POST",
+      headers: {
+        "x-eco-caller": "hub",
+        "x-eco-key-id": "hub-v1",
+        "x-eco-timestamp": String(Math.floor(Date.now() / 1000)),
+        "x-eco-nonce": "0".repeat(32),
+        "x-eco-signature": "A".repeat(86) + "==",
+      },
+      body: JSON.stringify({ transfer_id: "eco_jl_wt_0123456789abcdef0123" }),
+    }),
+  );
+  assert.equal(forgedRes.status, 401);
+  assert.equal(rlCalls.length, 1);
+  assert.match(rlCalls[0].key, /^eco_internal_finalize:ip:/);
+  assert.equal(rlCalls.some((c) => c.key.includes(":caller:")), false, "Forged unsigned header must not consume caller bucket");
+});
+
+test("[JL-5] hub-client submitEcoAuditToHub narrows deterministic_reject strictly to safe business-reject allowlist", async () => {
+  const { generateKeyPairSync } = await import("node:crypto");
+  const keys = generateKeyPairSync("ed25519", {
+    publicKeyEncoding: { type: "spki", format: "pem" },
+    privateKeyEncoding: { type: "pkcs8", format: "pem" },
+  });
+
+  const hubClient = loadTs("lib/eco-transfer/hub-client.ts", {
+    "./config": {
+      getEcoTransferConfig: () => ({
+        enabled: true,
+        configured: true,
+        hubBaseUrl: "http://127.0.0.1:7010",
+        jianlianKeyId: "jianlian-v1",
+        jianlianPrivateKeyPem: keys.privateKey,
+        hubPublicKeyPem: keys.publicKey,
+        auditExpireSeconds: 86400,
+        missing: [],
+      }),
+    },
+  });
+
+  const samplePayload = {
+    transfer_id: "eco_jl_wt_0123456789abcdef0123",
+    source_site: "jianlian",
+    target_site: "weavetok",
+    email: "u@example.com",
+    email_sha256: "a".repeat(64),
+    amount_cents: 1000,
+    fund_source: "paid_balance",
+    source_account_summary: { registered_days: 10, total_paid_cents: 5000, recent_order_summary: "1 order" },
+    frozen_at: 1797400000,
+    expires_at: 1797486400,
+    source_freeze_proof: "A".repeat(86) + "==",
+  };
+
+  const origFetch = globalThis.fetch;
+  try {
+    // Allowlisted codes on 4xx => deterministic_reject
+    for (const [status, code] of [
+      [403, "ONE_WAY_VALVE_BLOCKED"],
+      [422, "TARGET_ACCOUNT_NOT_FOUND"],
+      [403, "TARGET_ACCOUNT_DISABLED"],
+      [403, "EMAIL_NOT_VERIFIED"],
+      [410, "AUDIT_ORDER_EXPIRED"],
+    ]) {
+      globalThis.fetch = async () =>
+        new Response(JSON.stringify({ code, message: "biz reject" }), { status });
+      const res = await hubClient.submitEcoAuditToHub(samplePayload);
+      assert.equal(res.ok, false);
+      assert.equal(res.kind, "deterministic_reject", `${status} ${code} must be deterministic_reject`);
+      assert.equal(res.code, code);
+    }
+
+    // Non-allowlisted 400 / 403 / 422 (e.g. WAF 403, unknown 422, malformed 400) => MUST be retryable_failure
+    for (const [status, code] of [
+      [403, "WAF_BLOCKED"],
+      [422, "TARGET_REJECTED"],
+      [400, "INVALID_PAYLOAD"],
+      [403, ""],
+      [500, "TARGET_ACCOUNT_NOT_FOUND"],
+    ]) {
+      globalThis.fetch = async () =>
+        new Response(JSON.stringify({ code, message: "unexpected" }), { status });
+      const res = await hubClient.submitEcoAuditToHub(samplePayload);
+      assert.equal(res.ok, false);
+      assert.equal(res.kind, "retryable_failure", `${status} ${code || "<empty>"} must stay retryable_failure`);
+    }
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });
 
 // ============================================================================
@@ -797,17 +978,91 @@ test("[Egress] page-view skips getUser without sb- cookie, deduplicates in bound
   assert.doesNotMatch(pvRoute, /\.from\("page_visit_events"\)\s*\.select/);
 });
 
-test("[Egress] settings/public & lib/settings/server use server-memory-cache with active invalidation and Cache-Control", () => {
+test("[Egress / JL-3] settings/public & lib/settings/server use cookie-free static anon client, consistent concurrent degraded payloads, and active admin_badges invalidation", async () => {
+  const supabaseServer = readRel("lib/supabase/server.ts");
   const settingsServer = readRel("lib/settings/server.ts");
   const settingsPublicRoute = readRel("app/api/settings/public/route.ts");
   const cacheTags = readRel("lib/cache/cache-tags.ts");
 
+  assert.match(supabaseServer, /export function getSupabasePublicAnonClient\(/);
+  assert.match(supabaseServer, /persistSession:\s*false/);
+  assert.match(supabaseServer, /autoRefreshToken:\s*false/);
+
   assert.match(settingsServer, /createSingletonTtlCache/);
   assert.match(settingsServer, /namespaces:\s*\["settings"\]/);
+  assert.match(settingsServer, /getSupabasePublicAnonClient\(\)/);
   assert.match(settingsPublicRoute, /createSingletonTtlCache/);
   assert.match(settingsPublicRoute, /namespaces:\s*\["settings"\]/);
+  assert.match(settingsPublicRoute, /getSupabasePublicAnonClient\(\)/);
+  assert.doesNotMatch(settingsPublicRoute, /getSupabaseServerClient/);
   assert.match(settingsPublicRoute, /public,\s*max-age=30,\s*s-maxage=60,\s*stale-while-revalidate=120/);
   assert.match(cacheTags, /export function revalidateSiteSettingsCache\(\)[\s\S]*invalidateServerCache\("settings"\)/);
+
+  // Runtime test: concurrent degraded /api/settings/public requests sharing inFlight MUST both get identical degradedPayload
+  let releaseQuery;
+  const gate = new Promise((resolve) => {
+    releaseQuery = resolve;
+  });
+  const routeMod = loadTs("app/api/settings/public/route.ts", {
+    "next/server": { NextResponse: { json: (body, init) => Response.json(body, init) } },
+    "@/lib/dev/public-storefront-mirror": { tryProxyDevPublicMirrorJson: async () => null },
+    "@/lib/payments/storefront-usdt-rate": {
+      resolveStorefrontUsdtRate: async () => ({ rate: 7.25, effectiveDate: "2026-12-17" }),
+    },
+    "@/lib/supabase/server": {
+      hasSupabaseServerConfig: () => true,
+      getSupabaseServerClient: () => {
+        throw new Error("cookies() client must NEVER be called by /api/settings/public");
+      },
+      getSupabasePublicAnonClient: () => ({
+        from(table) {
+          const chain = {
+            select() { return chain; },
+            eq() { return chain; },
+            or() { return chain; },
+            order() { return chain; },
+            then(resolve, reject) {
+              const run = async () => {
+                await gate;
+                if (table === "announcements") {
+                  return { data: [{ id: "ann-1", title: "Notice" }], error: null };
+                }
+                return { data: null, error: { message: 'relation "site_settings" does not exist', code: "42P01" } };
+              };
+              return run().then(resolve, reject);
+            },
+          };
+          return chain;
+        },
+      }),
+    },
+  });
+
+  const p1 = routeMod.GET();
+  const p2 = routeMod.GET();
+  releaseQuery();
+  const [r1, r2] = await Promise.all([p1, p2]);
+  const [b1, b2] = await Promise.all([r1.json(), r2.json()]);
+  assert.equal(b1.needsMigration, true);
+  assert.equal(b2.needsMigration, true, "Concurrent inFlight waiter must receive identical needsMigration degradedPayload");
+  assert.equal(b1.settings.usdt_display_rate, 7.25);
+  assert.equal(b2.settings.usdt_display_rate, 7.25);
+  assert.equal(r1.headers.get("cache-control"), "no-store");
+  assert.equal(r2.headers.get("cache-control"), "no-store");
+
+  // admin_badges namespace is actively invalidated across ticket / refund / agent / privacy write routes
+  for (const routePath of [
+    "app/api/tickets/route.ts",
+    "app/api/admin/tickets/route.ts",
+    "app/api/admin/refunds/[refundId]/route.ts",
+    "app/api/admin/orders/[orderId]/refund/route.ts",
+    "app/api/account/agent-api/route.ts",
+    "app/api/admin/agents/route.ts",
+    "app/api/account/privacy/route.ts",
+    "app/api/admin/privacy-requests/route.ts",
+  ]) {
+    assert.match(readRel(routePath), /invalidateServerCache\("admin_badges"\)/, `${routePath} must invalidate admin_badges`);
+  }
 });
 
 test("[Egress] admin pending-badges caches 30s server-side and AdminSidebar pauses in background + throttles focus 30s", () => {
@@ -821,11 +1076,61 @@ test("[Egress] admin pending-badges caches 30s server-side and AdminSidebar paus
   assert.match(sidebar, /visibilitychange/);
 });
 
-test("[Egress] consistency scanner replaces SELECT * with explicit column allowlists on all 9 tables", () => {
+test("[Egress / JL-2] consistency scanner uses explicit allowlists (incl. OP-005 columns) and deterministic .order('id') pagination", async () => {
   const scannerSrc = readRel("lib/consistency/scanner.ts");
-  const { CONSISTENCY_SCAN_TABLE_COLUMNS } = loadTs("lib/consistency/scanner.ts", {
+  const orderCalls = [];
+  const fakeService = {
+    from(table) {
+      let orderedBy = null;
+      const chain = {
+        select() { return chain; },
+        order(col, opts) {
+          orderedBy = { table, col, ascending: opts?.ascending };
+          orderCalls.push(orderedBy);
+          return chain;
+        },
+        range() {
+          if (table === "order_payments") {
+            return Promise.resolve({
+              data: [
+                {
+                  id: "p-1",
+                  payment_no: "PAY1",
+                  order_id: "ord-a",
+                  amount: 10,
+                  payable_amount: 10,
+                  business_type: "order",
+                  currency: "CNY",
+                  status: "paid",
+                  provider_trade_no: "TRADE_DUP_999",
+                  transaction_reference: null,
+                },
+                {
+                  id: "p-2",
+                  payment_no: "PAY2",
+                  order_id: "ord-b",
+                  amount: 10,
+                  payable_amount: 10,
+                  business_type: "order",
+                  currency: "CNY",
+                  status: "paid",
+                  provider_trade_no: "TRADE_DUP_999",
+                  transaction_reference: null,
+                },
+              ],
+              error: null,
+            });
+          }
+          return Promise.resolve({ data: [], error: null });
+        },
+      };
+      return chain;
+    },
+  };
+
+  const { CONSISTENCY_SCAN_TABLE_COLUMNS, runDataConsistencyScan } = loadTs("lib/consistency/scanner.ts", {
     "@/lib/admin/audit-log-service": { writeAdminAuditLog: async () => {} },
-    "@/lib/supabase/service-role": { getSupabaseServiceRoleClient: () => null },
+    "@/lib/supabase/service-role": { getSupabaseServiceRoleClient: () => fakeService },
   });
 
   const expectedTables = [
@@ -844,10 +1149,24 @@ test("[Egress] consistency scanner replaces SELECT * with explicit column allowl
     assert.doesNotMatch(cols, /\*/, `${table} must not use SELECT *`);
     assert.doesNotMatch(cols, /\b(metadata|product_snapshot|content|encrypted_content|delivery_status_snapshot|proof_urls)\b/, `${table} must exclude large JSONB/secret columns`);
   }
-  // safeSelect uses columns, not "*"
+  assert.match(CONSISTENCY_SCAN_TABLE_COLUMNS.order_payments, /\bprovider_trade_no\b/);
+  assert.match(CONSISTENCY_SCAN_TABLE_COLUMNS.order_payments, /\bbusiness_type\b/);
+  assert.match(CONSISTENCY_SCAN_TABLE_COLUMNS.order_payments, /\bpayable_amount\b/);
+
+  // safeSelect uses columns + deterministic id ordering
   const safeSelectBlock = scannerSrc.slice(scannerSrc.indexOf("async function safeSelect"), scannerSrc.indexOf("export async function runDataConsistencyScan"));
   assert.doesNotMatch(safeSelectBlock, /\.select\("\*"\)/);
   assert.match(safeSelectBlock, /\.select\(columns\)/);
+  assert.match(safeSelectBlock, /\.order\("id",\s*\{\s*ascending:\s*true\s*\}\)/);
+
+  // Runtime scan detects OP-005 duplicate provider_trade_no and orders all 9 tables by id asc
+  const scanRes = await runDataConsistencyScan({ persist: false });
+  assert.equal(orderCalls.length, 9);
+  for (const call of orderCalls) {
+    assert.equal(call.col, "id");
+    assert.equal(call.ascending, true);
+  }
+  assert.equal(scanRes.issues.some((i) => i.ruleCode === "OP-005" && i.entityId === "TRADE_DUP_999"), true);
 });
 
 test("[Bonus fixes] /api/otp/[token] enforces IP-only rate limit before per-token limit & reconciliation maps alipay_invoice", () => {

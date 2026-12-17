@@ -4,7 +4,7 @@ import crypto from "crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { closeUndeliveredRecordsForRefundedOrder } from "@/lib/orders/refund-closure";
-import { notifyTelegramRefund } from "@/lib/notifications/telegram";
+import { notifyTelegramAdminAlert, notifyTelegramRefund } from "@/lib/notifications/telegram";
 
 export type AutoRefundOrderResult = {
   ok: boolean;
@@ -32,9 +32,72 @@ function isMissingRpcError(err: { code?: string; message?: string } | null | und
   return (
     code === "42883" ||
     code === "PGRST202" ||
-    msg.includes("could not find the function") ||
-    msg.includes("system_auto_refund_order_to_balance")
+    msg.includes("could not find the function")
   );
+}
+
+function sanitizeAlertText(raw: unknown, maxLen = 140): string {
+  const cleaned = String(raw ?? "")
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[redacted-email]")
+    .replace(/\s+/g, " ")
+    .trim();
+  return cleaned.slice(0, maxLen) || "—";
+}
+
+function maskOrderRef(orderNo: string | null | undefined, orderId: string): string {
+  const cleanNo = String(orderNo ?? "").trim();
+  if (cleanNo) return cleanNo;
+  const cleanId = String(orderId ?? "").trim();
+  return cleanId.length > 12 ? `${cleanId.slice(0, 8)}…${cleanId.slice(-4)}` : cleanId || "unknown";
+}
+
+function dispatchGuestAutoRefundBlockedAlert(
+  service: SupabaseClient,
+  input: {
+    orderId: string;
+    orderNo?: string | null;
+    amount: number;
+    currency?: string | null;
+    reason: string;
+  }
+) {
+  void (async () => {
+    let resolvedOrderNo = input.orderNo ? String(input.orderNo).trim() : "";
+    let resolvedCurrency = String(input.currency || "CNY").trim() || "CNY";
+    if (!resolvedOrderNo) {
+      try {
+        const { data: orderRow } = await service
+          .from("orders")
+          .select("order_no,currency")
+          .eq("id", input.orderId)
+          .maybeSingle();
+        if (orderRow && typeof orderRow === "object") {
+          resolvedOrderNo = String((orderRow as { order_no?: unknown }).order_no ?? "").trim();
+          const rowCurrency = String((orderRow as { currency?: unknown }).currency ?? "").trim();
+          if (rowCurrency) resolvedCurrency = rowCurrency;
+        }
+      } catch {
+        // Fallback to masked orderId below
+      }
+    }
+    const orderRef = maskOrderRef(resolvedOrderNo, input.orderId);
+    await notifyTelegramAdminAlert(
+      {
+        severity: "warning",
+        category: "游客订单自动退余额拦截 / REFUND_GUEST_USER_NOT_ALLOWED",
+        title: `游客订单 ${orderRef} 无法自动退回余额，需人工原路退款`,
+        summary: "系统拦截了游客池账号的自动退余额操作，请客服核实支付渠道并联系客户人工原路退款。",
+        details: [
+          { label: "订单号", value: orderRef },
+          { label: "待退金额", value: `${resolvedCurrency} ${input.amount.toFixed(2)}` },
+          { label: "拦截原因", value: "REFUND_GUEST_USER_NOT_ALLOWED（游客池账号禁止退站内余额）" },
+          { label: "触发原因", value: sanitizeAlertText(input.reason, 120) },
+        ],
+        actionHint: "请在运营后台「订单管理」查验原支付通道，执行原路退款并在订单备注中登记退款凭证。",
+      },
+      service
+    );
+  })().catch(() => undefined);
 }
 
 /**
@@ -122,6 +185,13 @@ export async function autoRefundOrderToBalance(
 
     if (rpcErr && !isMissingRpcError(rpcErr)) {
       console.error("[AutoRefund] RPC failed", { orderId: input.orderId, message: rpcErr.message });
+      if (String(rpcErr.message ?? "").includes("REFUND_GUEST_USER_NOT_ALLOWED")) {
+        dispatchGuestAutoRefundBlockedAlert(service, {
+          orderId: input.orderId,
+          amount,
+          reason,
+        });
+      }
       return {
         ok: false,
         idempotent: false,
@@ -164,6 +234,13 @@ export async function autoRefundOrderToBalance(
       return { ok: false, idempotent: false, refundNo: null, transactionNo: null, refundAmount: 0, fullRefund: false, error: "USER_PROFILE_NOT_FOUND" };
     }
     if (isGuestEmailAddress((initialProfile as { email?: unknown }).email)) {
+      dispatchGuestAutoRefundBlockedAlert(service, {
+        orderId: String(order.id),
+        orderNo: order.order_no ? String(order.order_no) : null,
+        amount,
+        currency: order.currency ? String(order.currency) : "CNY",
+        reason,
+      });
       return {
         ok: false,
         idempotent: false,
@@ -306,12 +383,15 @@ export async function autoRefundOrderToBalance(
 
         const { data: existingRefundReq } = await service
           .from("refund_requests")
-          .select("refund_no,status")
+          .select("refund_no,status,provider_status")
           .eq("user_id", order.user_id)
           .eq("client_request_id", requestId)
           .maybeSingle();
 
         const existingReqStatus = String((existingRefundReq as { status?: unknown } | null)?.status ?? "");
+        const existingProviderStatus = String(
+          (existingRefundReq as { provider_status?: unknown } | null)?.provider_status ?? ""
+        );
         return {
           ok: false,
           idempotent: false,
@@ -319,7 +399,12 @@ export async function autoRefundOrderToBalance(
           transactionNo: null,
           refundAmount: 0,
           fullRefund: false,
-          error: existingReqStatus === "failed" ? "REFUND_PREVIOUSLY_FAILED" : "REFUND_UNCREDITED_CONFLICT",
+          error:
+            existingProviderStatus === "balance_credited_ledger_pending"
+              ? "BALANCE_CREDITED_LEDGER_PENDING"
+              : existingReqStatus === "failed"
+                ? "REFUND_PREVIOUSLY_FAILED"
+                : "REFUND_UNCREDITED_CONFLICT",
         };
       }
       console.error("[AutoRefund] refund_requests insert failed", refundInsertErr.message);
@@ -408,19 +493,19 @@ export async function autoRefundOrderToBalance(
 
     if (txInsertErr) {
       const ledgerFailedIso = new Date().toISOString();
-      console.error("[AutoRefund] balance_transactions insert failed", {
+      console.error("[AutoRefund] balance_transactions insert failed after CAS balance credit", {
         orderId: order.id,
         refundId: insertedRefund.id,
         code: txInsertErr.code,
         message: txInsertErr.message,
       });
+      // CRITICAL: profiles.balance has ALREADY been credited by CAS above.
+      // NEVER flip status to 'failed' (which would invite manual/automated double refunds).
+      // Keep status='processing' and mark provider_status='balance_credited_ledger_pending'.
       await service
         .from("refund_requests")
         .update({
-          status: "failed",
-          provider_status: "balance_ledger_insert_failed",
-          completed_at: null,
-          failed_at: ledgerFailedIso,
+          provider_status: "balance_credited_ledger_pending",
           updated_at: ledgerFailedIso,
         })
         .eq("id", insertedRefund.id)
@@ -429,11 +514,29 @@ export async function autoRefundOrderToBalance(
         refund_id: insertedRefund.id,
         order_id: order.id,
         from_status: "processing",
-        to_status: "failed",
+        to_status: "processing",
         operator_id: null,
         operator_type: "system",
-        note: `BALANCE_LEDGER_INSERT_FAILED: ${txInsertErr.message}`,
+        note: `BALANCE_CREDITED_LEDGER_PENDING: ${txInsertErr.message}`,
       });
+      void notifyTelegramAdminAlert(
+        {
+          severity: "critical",
+          category: "P0 资金账本一致性告警 / BALANCE_CREDITED_LEDGER_PENDING",
+          title: `自动退款余额已入账但流水写入失败（订单 ${maskOrderRef(order.order_no ? String(order.order_no) : null, String(order.id))}）`,
+          summary:
+            "profiles.balance 已通过 CAS 成功加款，但 balance_transactions 流水写入失败。退款单已锁定为 processing / balance_credited_ledger_pending，严禁重试双退！",
+          details: [
+            { label: "订单号", value: maskOrderRef(order.order_no ? String(order.order_no) : null, String(order.id)) },
+            { label: "退款单号", value: refundNo },
+            { label: "已入账金额", value: `${String(order.currency || "CNY")} ${effectiveAmount.toFixed(2)}` },
+            { label: "错误码", value: String(txInsertErr.code ?? "UNKNOWN") },
+            { label: "错误摘要", value: sanitizeAlertText(txInsertErr.message, 120) },
+          ],
+          actionHint: "严禁重新触发退款！请立即核对用户余额与 balance_transactions 流水，按退款单号人工补齐流水记录并核销退款单状态。",
+        },
+        service
+      ).catch(() => undefined);
       return {
         ok: false,
         idempotent: false,
@@ -441,7 +544,7 @@ export async function autoRefundOrderToBalance(
         transactionNo: null,
         refundAmount: 0,
         fullRefund: false,
-        error: "BALANCE_LEDGER_INSERT_FAILED",
+        error: "BALANCE_CREDITED_LEDGER_PENDING",
       };
     }
 

@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
+import { invalidateServerCache } from "@/lib/cache/server-memory-cache";
 import { extractMetadataCostCny } from "@/lib/admin/metadata-cost.mjs";
 import { getServerAdminContext, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { sendAgentApprovalEmail } from "@/lib/email/agent-approval-email";
@@ -433,6 +434,8 @@ export async function POST(request: Request) {
         },
       });
 
+      invalidateServerCache("admin_badges");
+
       return NextResponse.json({
         ok: true,
         appId,
@@ -481,6 +484,7 @@ export async function POST(request: Request) {
         beforeSummary: { status: String(existing.status ?? "") },
         afterSummary: { status: "rejected" },
       });
+      invalidateServerCache("admin_badges");
       return NextResponse.json({ ok: true });
     }
 
@@ -519,6 +523,7 @@ export async function POST(request: Request) {
         result: "success",
         afterSummary: { status: "revoked", app_id: existing?.app_id ?? null },
       });
+      invalidateServerCache("admin_badges");
       return NextResponse.json({ ok: true });
     }
 

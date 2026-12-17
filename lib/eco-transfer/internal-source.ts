@@ -37,7 +37,7 @@ function getAllowedInternalIps(): Set<string> {
  * Rejects any request carrying Cloudflare edge headers or non-loopback forwarded IPs.
  */
 export function assertEcoInternalCallbackSource(request: Request):
-  | { ok: true; sourceIdentity: string }
+  | { ok: true; sourceIp: string }
   | { ok: false; response: NextResponse } {
   const cfIp = request.headers.get("cf-connecting-ip")?.trim();
   const cfRay = request.headers.get("cf-ray")?.trim();
@@ -52,6 +52,7 @@ export function assertEcoInternalCallbackSource(request: Request):
   }
 
   const allowedIps = getAllowedInternalIps();
+  let resolvedSourceIp = "loopback";
   const xff = request.headers.get("x-forwarded-for")?.trim();
   if (xff) {
     const hops = xff
@@ -67,23 +68,29 @@ export function assertEcoInternalCallbackSource(request: Request):
         ),
       };
     }
+    resolvedSourceIp = hops[0];
   }
 
   const realIp = request.headers.get("x-real-ip")?.trim();
-  if (realIp && !allowedIps.has(normalizeIpToken(realIp))) {
-    return {
-      ok: false,
-      response: NextResponse.json(
-        { ok: false, code: "ECO_INTERNAL_SOURCE_FORBIDDEN" },
-        { status: 403, headers: { "Cache-Control": "no-store" } },
-      ),
-    };
+  if (realIp) {
+    const normalizedRealIp = normalizeIpToken(realIp);
+    if (!allowedIps.has(normalizedRealIp)) {
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { ok: false, code: "ECO_INTERNAL_SOURCE_FORBIDDEN" },
+          { status: 403, headers: { "Cache-Control": "no-store" } },
+        ),
+      };
+    }
+    if (resolvedSourceIp === "loopback") {
+      resolvedSourceIp = normalizedRealIp;
+    }
   }
 
-  const caller = request.headers.get("x-eco-caller")?.trim() || "unknown";
-  const keyId = request.headers.get("x-eco-key-id")?.trim() || "unknown";
+  // Never trust unverified x-eco-caller / x-eco-key-id headers for pre-signature rate limiting.
   return {
     ok: true,
-    sourceIdentity: `${caller}:${keyId}`,
+    sourceIp: resolvedSourceIp,
   };
 }

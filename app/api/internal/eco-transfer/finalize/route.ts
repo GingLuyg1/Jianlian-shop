@@ -14,7 +14,7 @@ import {
   consumePersistentInternalNonce,
   finalizeEcoTransferOutFromHub,
 } from "@/lib/eco-transfer/service";
-import { checkRateLimit, readBoundedRawBytes } from "@/lib/security/rate-limit";
+import { checkRateLimit, hashRateLimitValue, readBoundedRawBytes } from "@/lib/security/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -22,8 +22,12 @@ export async function POST(request: Request) {
   const sourceCheck = assertEcoInternalCallbackSource(request);
   if (!sourceCheck.ok) return sourceCheck.response;
 
-  const rateLimit = checkRateLimit("eco_internal_callback", `eco_internal_finalize:${sourceCheck.sourceIdentity}`);
-  if (!rateLimit.allowed) return rateLimit.response!;
+  // Pre-verification flood guard keyed strictly by verified source IP (never unverified x-eco-caller headers).
+  const ipRateLimit = checkRateLimit(
+    "eco_internal_callback",
+    `eco_internal_finalize:ip:${hashRateLimitValue(sourceCheck.sourceIp)}`,
+  );
+  if (!ipRateLimit.allowed) return ipRateLimit.response!;
 
   const config = getEcoTransferConfig();
   if (!config.hubPublicKeyPem) {
@@ -64,6 +68,13 @@ export async function POST(request: Request) {
       { status: 401, headers: { "Cache-Control": "no-store" } },
     );
   }
+
+  // Post-Ed25519 caller rate limit so forged unsigned x-eco-caller headers can never DoS the real Hub bucket.
+  const callerRateLimit = checkRateLimit(
+    "eco_internal_callback",
+    `eco_internal_finalize:caller:${verified.caller}:${verified.keyId}`,
+  );
+  if (!callerRateLimit.allowed) return callerRateLimit.response!;
 
   let body: Record<string, unknown> | null = null;
   try {
