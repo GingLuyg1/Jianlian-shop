@@ -6,7 +6,60 @@
 
 ---
 
-### [UI 升级与老页面小新增] Jianlian 发卡网（GingLuyg1/Jianlian-shop）交接回报（2026-12-17）
+### [第 1 批 P0 修复 + Supabase 流量 90% 止血] Jianlian 发卡网（GingLuyg1/Jianlian-shop）交接回报（2026-12-17）
+- **当前阶段**：`Implemented-PR`（独立分支已推远端，待审核合并、生产库授权手工执行 Migration 与上线授权；严禁自动合并/自动部署）
+- **分支 / 基线 / 代码提交 SHA**：
+  - 独立分支：`fix/p0-batch1-refund-rpc-and-egress`
+  - 基线 `origin/main`：`d626a5eb`（已合入 UI 弹窗 `feat/ui-eco-split-modal-and-admin-perms`）
+  - 代码提交 SHA：`8370abfa`（完整：`8370abfa3995a8612a07ff368dc744836dbb2058`）
+- **新增数据库 Migration（尚未在任何远程库执行）**：
+  - `supabase/migrations/20261217140000_rpc_sb_secret_and_auto_refund_hardening.sql`（forward-only、事务化、`lock_timeout=5s`/`statement_timeout=60s`、零历史数据变更、零 BEP20 自动结算改动；已在本地临时隔离便携 PG17 验证双次幂等执行与 8/8 行为检查通过）
+- **本次改动范围**：
+  1. **`[P0-10A]` 自动退款 fallback CAS 失败吞钱修复**：`lib/orders/auto-refund-to-balance.ts`
+     - fallback 抢占锁改为先写入 `refund_requests(status='processing', provider_status='system_balance_refund_processing', completed_at=null)`；
+     - 5 次 CAS 失败时显式将 `refund_requests` 改为 `status='failed'`（`provider_status='balance_cas_failed'`）并写状态日志，绝不遗留 `succeeded` 脏记录；
+     - `23505` 冲突分支必须反查 `balance_transactions` 确认已真实入账且归属一致后才允许返回 `idempotent: true`，否则返回失败错误码；
+     - 显式校验 `balance_transactions` insert 返回的 `{ error }`，失败时标记 `refund_requests.status='failed'` 并返回 `BALANCE_LEDGER_INSERT_FAILED`；同步在 fallback 提前拦截 `@guest.jianlian.shop` 共享游客池退款并将幂等反查前置到 `payment_status` 检查之前。
+  2. **`[P0-10B]` 12 月 3 个新 RPC 升级 `sb_secret_` 兼容 + 补扣 `addon_amount` + 拦截游客退款**：`supabase/migrations/20261217140000_rpc_sb_secret_and_auto_refund_hardening.sql`
+     - `public.system_auto_refund_order_to_balance(uuid, numeric, text, text, text)`（源自 `20261208150000`）、`public.publish_legal_document_atomic(uuid, uuid, text)`（源自 `20261216120000`）、`public.complete_account_recharge_late_payment_manual_v1(...)`（源自 `20261216120500`）统一升级为对齐 `20261216210000` 的三源 `service_role` 检测（`current_setting('role', true) = 'service_role' or auth.role() = 'service_role' or current_setting('request.jwt.claim.role', true) = 'service_role'`）；
+     - `system_auto_refund_order_to_balance` 补扣 `coalesce(addon_amount, 0)`（对齐商品净额上限与全额退款阈值）、双重拦截 `profiles.email` / `auth.users.email` 命中 `%@guest.jianlian.shop` 共享游客池退款（抛 `REFUND_GUEST_USER_NOT_ALLOWED`），并修复全额退款后相同 `request_id` 重试先判 `payment_status` 导致无法返回 `idempotent: true` 的顺序问题；
+     - 严格保留三个函数原有的 signature、`SECURITY DEFINER`、`search_path`（`public` / `pg_catalog, public`）与 `service_role`-only ACL。
+  3. **`[P0-4 & P2-3]` 跨站未送达孤儿单定时补推 + 4 处细节加固**：
+     - 新增 `retryPendingEcoTransfersBatch()`（`lib/eco-transfer/service.ts`）、受控内部路由 `app/api/internal/eco-transfer/retry-pending/route.ts`（复用既有 `verifyInternalSecret`、前置 IP + 任务限流、`GET` 仅允许 `dry_run=1`、`POST` 8KB 有界读入）及 `ops/systemd/jianlian-eco-transfer-retry-pending.{service,timer}` 模板（每 5 分钟 `flock` 防重入，仅连接 `127.0.0.1:3001`），扫描 `eco_transfer_out WHERE status='pending_audit' AND hub_submitted_at IS NULL` 幂等补推 Hub，仅在 Hub 确认拒单（含 `AUDIT_ORDER_EXPIRED` → `audit_expired`）时安全调用退款 RPC，超时/5xx 严禁自退；
+     - `lib/eco-transfer/service.ts` 调用 `refund_eco_transfer_out_atomic` 全部检查 `{ data, error }`（失败记日志、写 `hub_last_error` 并返 500，绝不谎称已退回）；`lib/eco-transfer/hub-client.ts` 将 4xx `AUDIT_ORDER_EXPIRED` 归类为确定性拒单；
+     - `lib/eco-transfer/otp-service.ts` 错码计数升级为最多 5 次 CAS 重试循环，修复并发输错丢更新；
+     - `app/api/internal/eco-transfer/{finalize,refund}/route.ts` + `lib/eco-transfer/internal-source.ts` + `lib/security/rate-limit.ts`：新增流式 32KB `readBoundedRawBytes` 防 chunked 绕过、补齐回环来源校验（拒绝带 Cloudflare/公网转发头请求返 403）、切离公网 `payment_callback` 改用独立 `eco_internal_callback` 限流策略。
+  4. **`[Supabase 流量 90% 止血 + 2 个高价值小洞]`**：
+     - `lib/analytics/page-view-buffer.ts` + `app/api/analytics/page-view/route.ts`：无 `sb-` Cookie 直接跳过 `supabase.auth.getUser()`；2.5s 防重改为进程内有界 LRU Map（10,000 上限）消灭 DB `SELECT`；进程内缓冲（12s 或满 50 条）批量 `insert`；
+     - `lib/cache/server-memory-cache.ts` + `lib/cache/cache-tags.ts` + `lib/settings/server.ts` + `app/api/settings/public/route.ts`：接入 `"settings"` 命名空间 90s TTL（+30s SWR）内存缓存、`revalidateSiteSettingsCache()` 主动失效、公开接口响应头升级为 `public, max-age=30, s-maxage=60, stale-while-revalidate=120`；
+     - `app/api/admin/pending-badges/route.ts` + `components/admin/AdminSidebar.tsx`：服务端接入 30s 缓存（支持操作后事件带 `?fresh=1` 强制刷新），前端切后台（`visibilityState === "hidden"`）暂停轮询 + `focus`/`visibilitychange` 30s 节流；
+     - `lib/consistency/scanner.ts`：9 张大表全部从 `SELECT *` 改为精确列白名单（剔除 `metadata`/`product_snapshot`/`content`/`encrypted_content`/`delivery_status_snapshot`/`proof_urls` 等大 JSONB 与敏感大文本列）；
+     - 顺手修复：① `app/api/otp/[token]/route.ts` 增加纯 IP 维度前置限流（`otp_proxy_ip`，60 次/分钟）防随机 Token 扫库；② `lib/payments/reconciliation-service.ts` 补齐 `"alipay_invoice"` 到 `expectedChannel` 映射，修复支付宝开票渠道对账必抛 `SNPAY_QUERY_CONTEXT_REQUIRED`。
+- **测试与验证证据**：
+  - 针对性单测（含新增 `tests/unit/p0-batch1-refund-rpc-and-egress.test.mjs` 与零入账守护）：`node --test tests/unit/p0-batch1-refund-rpc-and-egress.test.mjs tests/unit/xilu-eco-transfer.test.mjs tests/unit/security-hardening-p2.test.mjs tests/unit/payment-hardening-and-p0-fixes-20261216.test.mjs tests/unit/snpay-v2-provider.test.mjs tests/unit/provider-adapter-conformance.test.mjs tests/unit/fivemail-api-otp.test.mjs tests/unit/eco-split-modal-and-admin-perms.test.mjs` → **129/129 PASS（0 fail）**。
+  - 真实本地便携 PG17 隔离迁移与 `sb_secret_` 实测（不读 `.env` 与远程库）：`node tests/integration/rpc-sb-secret-and-auto-refund-pg17.mjs` → **8/8 PASS（`ALL_PG17_CHECKS_PASSED=8`：双次幂等迁移、3 函数 SECURITY DEFINER/search_path/ACL 保留、`sb_secret_` 无 JWT claim 放行、`addon_amount` 扣除与全额退款、全额退款幂等重放、`@guest.jianlian.shop` 拦截、法务发布超管校验、过期充值 5% 费率仅入账本金、`anon`/`authenticated` ACL 拒绝）**。
+  - TypeScript 严格类型检查：`npm run typecheck`（`tsc --noEmit`）→ **0 errors**。
+  - 全量契约回归：`npm run test:contracts` → **91/91 PASS（0 fail）**。
+  - Next.js 生产构建：`NODE_OPTIONS=--max-old-space-size=3072 npm run build` → **PASS（exit 0，112/112 静态页 + 全部动态 API 路由编译通过，零 `server-only` 边界泄露）**。
+  - 格式校验：`git diff --check` → **PASS（0 errors）**。
+- **正式库手工执行 precheck / postcheck 清单（目标项目 `Jianlian-shop` / `qvbovrvybirscaurwuov`，须老板审查授权后在 Supabase SQL Editor 手工执行；严禁走 `supabase db push` / `migration repair`）**：
+  - **Precheck（执行前只读核对）**：
+    1. 核对项目名与 Project ref 为 `Jianlian-shop` / `qvbovrvybirscaurwuov`；
+    2. 只读确认依赖表/列/函数/唯一索引均就位：`orders.addon_amount` 存在、`public.is_super_admin(uuid)` 与 `public.is_admin(uuid)` 存在、`balance_transactions_business_unique` / `account_recharges_provider_trade_no_unique` / `payment_sessions_provider_order_unique` / `payment_sessions_provider_transaction_unique` 均为 `indisunique AND indisvalid`；
+    3. 只读记录执行前 3 个函数定义与业务表行数基线（`orders`、`refund_requests`、`balance_transactions`、`legal_documents`、`account_recharges`）。
+  - **手工执行**：在 SQL Editor 单次粘贴执行 `supabase/migrations/20261217140000_rpc_sb_secret_and_auto_refund_hardening.sql`（预期返回 `Success. No rows returned`）。
+  - **Postcheck（执行后只读核对）**：
+    1. 查询 `pg_proc` 确认 `system_auto_refund_order_to_balance`（`search_path=public`）、`publish_legal_document_atomic`（`search_path=pg_catalog, public`）、`complete_account_recharge_late_payment_manual_v1`（`search_path=pg_catalog, public`）均为 `prosecdef = true`，`has_function_privilege` 对 `public`/`anon`/`authenticated` 全为 `false`、对 `service_role` 全为 `true`；
+    2. 查询 `pg_get_functiondef(oid)` 确认 3 个函数均含 `current_setting('role', true)` 三源检测，且 `system_auto_refund_order_to_balance` 含 `addon_amount` 与 `@guest.jianlian.shop` 拦截；
+    3. 核对业务表行数与执行前完全一致（零数据变更），BEP20 自动结算配置与函数未发生任何变化。
+- **操作红线遵守确认**：
+  - 未直推 `main`，未自动合并 PR，未执行任何生产 SQL/Migration，未动生产库任何数据，未自动部署，未触碰 `jianlian-telegram-poller` 与 `.env.local`，未开启 BEP20 自动结算。
+- **上线后可选运维动作（须另行授权）**：
+  - 若开启 `XILU_ECO_TRANSFER_ENABLED=true`，在生产机配置 `/etc/jianlian/eco-transfer-retry.env`（`chmod 600`）并启用 `ops/systemd/jianlian-eco-transfer-retry-pending.{service,timer}`。
+
+---
+
+### [历史归档 · UI 升级与老页面小新增] Jianlian 发卡网（GingLuyg1/Jianlian-shop）交接回报（2026-12-17）
 - **当前阶段**：`Implemented-PR`（独立分支已推远端，待审核合并与上线授权，严禁自动合并/自动部署）
 - **分支 / 基线 / 代码提交 SHA**：
   - 独立分支：`feat/ui-eco-split-modal-and-admin-perms`

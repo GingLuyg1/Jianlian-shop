@@ -1,8 +1,30 @@
 项目执行原则：能由 Codex 自动完成的操作一律交给 Codex；仅在输入私密口令、必要授权或确实无法自动完成时要求用户操作，避免重复确认、反复测试和耗时等待。
 
-# 当前任务：2026-12-17 余额互通左右分栏大弹窗（先过 CF 后邮箱验证码覆盖）+ 管理员模块权限 + 5mail 失效适配（Implemented-PR，待审核合并与上线授权）
+# 当前任务：2026-12-17 第 1 批 P0 定时炸弹修复 + Supabase 流量 90% 止血（Implemented-PR，待审核合并、生产 SQL 手工执行授权与上线授权）
 
-## 2026-12-17 12:17：余额互通左右分栏弹窗（CF→OTP 原地覆盖）+ `/admin/settings` 超管模块权限 + 5mail 失效适配独立分支交付完成（`Implemented-PR`）
+## 2026-12-17 13:32：第 1 批 P0 修复 + Supabase 流量止血独立分支交付完成（`Implemented-PR`）
+
+- 独立分支：`fix/p0-batch1-refund-rpc-and-egress`（代码提交 `8370abfa`，完整 `8370abfa3995a8612a07ff368dc744836dbb2058`，基线 `origin/main` `d626a5eb`）。
+- 新增 Migration（**仅生成并经本地临时隔离便携 PG17 实测双次幂等，未在任何远程 Supabase 库执行**）：
+  - `supabase/migrations/20261217140000_rpc_sb_secret_and_auto_refund_hardening.sql`
+- 已交付内容：
+  1. **`[P0-10A]` 自动退款 fallback 修复**：`lib/orders/auto-refund-to-balance.ts` 改为先写 `refund_requests(status='processing')`、5 次 CAS 失败显式改为 `status='failed'`、23505 冲突反查 `balance_transactions` 确认真实入账才允许返回 `idempotent: true`、严格校验 `balance_transactions` insert `{ error }`、拦截 `@guest.jianlian.shop` 共享游客池并提前幂等检查；
+  2. **`[P0-10B]` 3 个 12 月新 RPC 加固 Migration**：`supabase/migrations/20261217140000_rpc_sb_secret_and_auto_refund_hardening.sql` 将 `system_auto_refund_order_to_balance`、`publish_legal_document_atomic`、`complete_account_recharge_late_payment_manual_v1` 统一升级为三源 `service_role` 检测（兼容线上 `SUPABASE_SECRET_KEY`/`sb_secret_`），并在 `system_auto_refund_order_to_balance` 中扣除 `coalesce(addon_amount, 0)`、拦截 `@guest.jianlian.shop` 共享游客池、修复全额退款幂等重放顺序，保留原 signature/ACL/`search_path`；
+  3. **`[P0-4 & P2-3]` 跨站孤儿单定时补推 + 4 处细节**：新增 `app/api/internal/eco-transfer/retry-pending/route.ts`（走 `verifyInternalSecret`）、`retryPendingEcoTransfersBatch()` 及 `ops/systemd/jianlian-eco-transfer-retry-pending.{service,timer}` 模板；修复 `lib/eco-transfer/service.ts` 调用 `refund_eco_transfer_out_atomic` 校验 `{ data, error }`（含 `AUDIT_ORDER_EXPIRED`）；修复 `lib/eco-transfer/otp-service.ts` 错码计数 CAS 循环防并发丢更新；`finalize`/`refund` 路由改为流式 32KB `readBoundedRawBytes`、补 `assertEcoInternalCallbackSource` 回环来源校验并切离 `payment_callback` 改用独立 `eco_internal_callback` 限流；
+  4. **`[Supabase 流量 90% 止血 + 2 小洞]`**：`page-view` 无 `sb-` Cookie 跳过 `getUser()` + 进程内有界 LRU 2.5s 防重 + 12s/50 条批量 insert；`settings/public` 与 `lib/settings/server.ts` 接入 90s TTL `server-memory-cache` 并在 `revalidateSiteSettingsCache()` 主动失效 + 合理 `Cache-Control`；`pending-badges` 服务端 30s 缓存 + `AdminSidebar` 后台暂停轮询与 `focus` 30s 节流；`lib/consistency/scanner.ts` 9 张大表 `SELECT *` 改为精确列白名单；`/api/otp/[token]` 增加纯 IP 维度 `otp_proxy_ip` 前置限流；`lib/payments/reconciliation-service.ts` 补齐 `"alipay_invoice"` 渠道映射。
+- 自动化验证：
+  - 针对性单测（含新增 `tests/unit/p0-batch1-refund-rpc-and-egress.test.mjs`）：**129/129 PASS（0 fail）**；
+  - 本地便携 PG17 隔离迁移双次幂等与 `sb_secret_` 实测（`tests/integration/rpc-sb-secret-and-auto-refund-pg17.mjs`）：**8/8 PASS（`ALL_PG17_CHECKS_PASSED=8`）**；
+  - `npm run typecheck`：**0 errors**；
+  - `npm run test:contracts`：**91/91 PASS（0 fail）**；
+  - `NODE_OPTIONS=--max-old-space-size=3072 npm run build`：**PASS（exit 0，112/112 静态页 + 全部动态 API 路由）**；
+  - `git diff --check`：**PASS（0 errors）**。
+- 正式库待手工执行清单（`Jianlian-shop` / `qvbovrvybirscaurwuov`）：详见 `CURRENT_HANDOFF.md` precheck/postcheck 清单；严禁走 `supabase db push` / `migration repair`。
+- 严格守住红线：未直推 `main`、未自动合并 PR、未执行任何生产 SQL、未动生产库任何数据、未自动部署、未触碰 `jianlian-telegram-poller` 与 `.env.local`、未开启 BEP20 自动结算。
+
+---
+
+## 2026-12-17 12:17：余额互通左右分栏弹窗（CF→OTP 原地覆盖）+ `/admin/settings` 超管模块权限 + 5mail 失效适配独立分支交付完成（已合入 `origin/main` `d626a5eb`）
 
 - 独立分支：`feat/ui-eco-split-modal-and-admin-perms`（代码提交 `9acb3fbc`，基线 `origin/main` `fe93b7e5`，含 PR #181 `192e4b3e`）。
 - 已交付内容：
