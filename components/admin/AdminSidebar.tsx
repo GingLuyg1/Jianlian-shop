@@ -54,12 +54,18 @@ export default function AdminSidebar() {
 
   const navRef = useRef<HTMLElement>(null);
   const indicatorRef = useRef<HTMLSpanElement>(null);
+  const lastBadgesFetchAtRef = useRef<number>(0);
 
-  const syncPendingBadges = useCallback(async () => {
+  const syncPendingBadges = useCallback(async (options?: { forceFresh?: boolean }) => {
     if (typeof window === "undefined") return;
+    if (!options?.forceFresh && typeof document !== "undefined" && document.visibilityState === "hidden") {
+      return;
+    }
+    lastBadgesFetchAtRef.current = Date.now();
     clearLegacyLocalTickets();
     try {
-      const res = await fetch("/api/admin/pending-badges", { cache: "no-store" });
+      const endpoint = options?.forceFresh ? "/api/admin/pending-badges?fresh=1" : "/api/admin/pending-badges";
+      const res = await fetch(endpoint, { cache: "no-store" });
       if (!res.ok) return;
       const payload = (await res.json().catch(() => null)) as {
         apiApplications?: number;
@@ -80,23 +86,29 @@ export default function AdminSidebar() {
   }, []);
 
   useEffect(() => {
+    const FOCUS_THROTTLE_MS = 30_000;
     void syncPendingBadges();
     const onRefresh = () => {
       invalidateAdminTicketSummaryCache();
-      void syncPendingBadges();
+      void syncPendingBadges({ forceFresh: true });
     };
-    const onFocus = () => {
+    const onFocusOrVisible = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      if (Date.now() - lastBadgesFetchAtRef.current < FOCUS_THROTTLE_MS) return;
       void syncPendingBadges();
     };
     const timer = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       void syncPendingBadges();
     }, 60_000);
     window.addEventListener("jianlian-admin-badges-updated", onRefresh);
-    window.addEventListener("focus", onFocus);
+    window.addEventListener("focus", onFocusOrVisible);
+    document.addEventListener("visibilitychange", onFocusOrVisible);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener("jianlian-admin-badges-updated", onRefresh);
-      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("focus", onFocusOrVisible);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
     };
   }, [syncPendingBadges]);
 

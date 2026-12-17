@@ -314,6 +314,73 @@ export async function handleEcoTransferSendOtp(input: {
   };
 }
 
+async function refundOnDeterministicHubReject(input: {
+  service: SupabaseClient;
+  transferId: string;
+  nextAttempts: number;
+  hubStatus: number;
+  hubCode: string;
+  hubMessage: string;
+}) {
+  const { service, transferId, nextAttempts, hubStatus, hubCode, hubMessage } = input;
+  const nowUnix = Math.floor(Date.now() / 1000);
+  const refundReason = hubCode === "AUDIT_ORDER_EXPIRED" ? "audit_expired" : "hub_rejected_4xx";
+
+  await service
+    .from("eco_transfer_out")
+    .update({
+      hub_submit_attempts: nextAttempts,
+      hub_last_error: `${hubStatus}:${hubCode}`.slice(0, 200),
+      updated_at: new Date().toISOString(),
+    })
+    .eq("transfer_id", transferId);
+
+  const { data: refundData, error: refundErr } = await service.rpc("refund_eco_transfer_out_atomic", {
+    p_transfer_id: transferId,
+    p_reason: refundReason,
+    p_refunded_at_unix: nowUnix,
+  });
+
+  if (refundErr || !refundData) {
+    const errText = refundErr?.message ? String(refundErr.message) : "EMPTY_REFUND_RPC_RESPONSE";
+    console.error("[EcoTransfer] refund_eco_transfer_out_atomic failed after deterministic hub reject", {
+      transferId,
+      hubStatus,
+      hubCode,
+      refundReason,
+      error: errText,
+    });
+    await service
+      .from("eco_transfer_out")
+      .update({
+        hub_last_error: `refund_failed:${hubCode}:${errText}`.slice(0, 200),
+        updated_at: new Date().toISOString(),
+      })
+      .eq("transfer_id", transferId);
+
+    return {
+      ok: false as const,
+      refunded: false as const,
+      status: 500,
+      code: "ECO_TRANSFER_REFUND_FAILED",
+      message: `审核枢纽拒绝受理（${hubMessage}），但自动退回余额失败，请联系客服核查单号 ${transferId}`,
+      error: errText,
+    };
+  }
+
+  return {
+    ok: false as const,
+    refunded: true as const,
+    status: hubStatus,
+    code: hubCode,
+    refundReason,
+    message:
+      refundReason === "audit_expired"
+        ? "审核单已超期失效，冻结金额已自动原路退回至本站余额"
+        : `审核枢纽拒绝受理（${hubMessage}），冻结金额已自动原路退回至本站余额`,
+  };
+}
+
 export async function handleEcoTransferSubmit(input: {
   user: User | null | undefined;
   targetSite: unknown;
@@ -474,29 +541,21 @@ export async function handleEcoTransferSubmit(input: {
     };
   }
 
-  // Spec v1.2 Section 0: ONLY deterministic 4xx (400/403/422) may trigger automatic refund.
+  // Spec v1.2 Section 0: ONLY deterministic 4xx (400/403/422 or AUDIT_ORDER_EXPIRED) may trigger automatic refund.
   if (hubRes.kind === "deterministic_reject") {
-    const nowUnix = Math.floor(Date.now() / 1000);
-    await service
-      .from("eco_transfer_out")
-      .update({
-        hub_submit_attempts: 1,
-        hub_last_error: `${hubRes.status}:${hubRes.code}`.slice(0, 200),
-        updated_at: new Date().toISOString(),
-      })
-      .eq("transfer_id", transferId);
-
-    await service.rpc("refund_eco_transfer_out_atomic", {
-      p_transfer_id: transferId,
-      p_reason: "hub_rejected_4xx",
-      p_refunded_at_unix: nowUnix,
+    const rejectResult = await refundOnDeterministicHubReject({
+      service,
+      transferId,
+      nextAttempts: 1,
+      hubStatus: hubRes.status,
+      hubCode: hubRes.code,
+      hubMessage: hubRes.message,
     });
-
     return {
       ok: false as const,
-      status: hubRes.status,
-      code: hubRes.code,
-      message: `审核枢纽拒绝受理（${hubRes.message}），冻结金额已自动原路退回至本站余额`,
+      status: rejectResult.status,
+      code: rejectResult.code,
+      message: rejectResult.message,
     };
   }
 
@@ -632,27 +691,19 @@ export async function handleEcoTransferRetrySubmit(input: {
   }
 
   if (hubRes.kind === "deterministic_reject") {
-    const nowUnix = Math.floor(Date.now() / 1000);
-    await service
-      .from("eco_transfer_out")
-      .update({
-        hub_submit_attempts: nextAttempts,
-        hub_last_error: `${hubRes.status}:${hubRes.code}`.slice(0, 200),
-        updated_at: new Date().toISOString(),
-      })
-      .eq("transfer_id", transferId);
-
-    await service.rpc("refund_eco_transfer_out_atomic", {
-      p_transfer_id: transferId,
-      p_reason: "hub_rejected_4xx",
-      p_refunded_at_unix: nowUnix,
+    const rejectResult = await refundOnDeterministicHubReject({
+      service,
+      transferId,
+      nextAttempts,
+      hubStatus: hubRes.status,
+      hubCode: hubRes.code,
+      hubMessage: hubRes.message,
     });
-
     return {
       ok: false as const,
-      status: hubRes.status,
-      code: hubRes.code,
-      message: `审核枢纽拒绝受理（${hubRes.message}），冻结金额已自动退回`,
+      status: rejectResult.status,
+      code: rejectResult.code,
+      message: rejectResult.message,
     };
   }
 
@@ -670,6 +721,186 @@ export async function handleEcoTransferRetrySubmit(input: {
     status: 502,
     code: ECO_ERROR_CODES.HUB_SUBMIT_FAILED,
     message: "审核枢纽暂未响应，冻结金额安全保留中，请稍后再次点击重试同步",
+  };
+}
+
+export type RetryPendingEcoTransfersBatchResult = {
+  ok: boolean;
+  dryRun: boolean;
+  skipped?: boolean;
+  reason?: string;
+  scanned: number;
+  submitted: number;
+  refunded: number;
+  retryable: number;
+  failed: number;
+  items: Array<{
+    transferId: string;
+    outcome: "candidate" | "submitted" | "refunded" | "retryable" | "failed";
+    code?: string;
+  }>;
+};
+
+/**
+ * Scheduled orphan-order sweeper for Spec v1.2:
+ * Scans eco_transfer_out WHERE status='pending_audit' AND hub_submitted_at IS NULL,
+ * idempotently re-submits with original transfer_id & source_freeze_proof, and ONLY refunds
+ * when Hub confirms deterministic rejection (including AUDIT_ORDER_EXPIRED).
+ * Never self-refunds on timeout / 5xx / 429.
+ */
+export async function retryPendingEcoTransfersBatch(options: {
+  limit?: number;
+  dryRun?: boolean;
+  service?: SupabaseClient;
+} = {}): Promise<RetryPendingEcoTransfersBatchResult> {
+  const dryRun = options.dryRun === true;
+  const limit = Math.max(1, Math.min(Math.trunc(Number(options.limit) || 20), 50));
+  const config = getEcoTransferConfig();
+
+  if (!dryRun && (!config.enabled || !config.configured)) {
+    return {
+      ok: true,
+      dryRun: false,
+      skipped: true,
+      reason: !config.enabled ? "ECO_TRANSFER_DISABLED" : "ECO_TRANSFER_UNCONFIGURED",
+      scanned: 0,
+      submitted: 0,
+      refunded: 0,
+      retryable: 0,
+      failed: 0,
+      items: [],
+    };
+  }
+
+  const service = options.service ?? requireServiceClient();
+  const { data: rows, error } = await service
+    .from("eco_transfer_out")
+    .select(
+      "transfer_id, target_site, normalized_email, email_sha256, amount_cents, fund_source, frozen_at_unix, expires_at_unix, source_freeze_proof, hub_submit_attempts, metadata",
+    )
+    .eq("status", "pending_audit")
+    .is("hub_submitted_at", null)
+    .order("created_at", { ascending: true })
+    .limit(limit);
+
+  if (error) {
+    throw new Error(`ECO_TRANSFER_RETRY_SCAN_FAILED: ${error.message}`);
+  }
+
+  const candidates = Array.isArray(rows) ? rows : [];
+  if (dryRun) {
+    return {
+      ok: true,
+      dryRun: true,
+      scanned: candidates.length,
+      submitted: 0,
+      refunded: 0,
+      retryable: 0,
+      failed: 0,
+      items: candidates.map((row) => ({
+        transferId: String(row.transfer_id),
+        outcome: "candidate" as const,
+      })),
+    };
+  }
+
+  let submitted = 0;
+  let refunded = 0;
+  let retryable = 0;
+  let failed = 0;
+  const items: RetryPendingEcoTransfersBatchResult["items"] = [];
+
+  for (const row of candidates) {
+    const transferId = String(row.transfer_id);
+    const nextAttempts = Number(row.hub_submit_attempts ?? 0) + 1;
+    const storedMeta = (row.metadata && typeof row.metadata === "object" ? row.metadata : {}) as Record<string, unknown>;
+    const summary =
+      storedMeta.source_account_summary && typeof storedMeta.source_account_summary === "object"
+        ? (storedMeta.source_account_summary as {
+            registered_days: number;
+            total_paid_cents: number;
+            recent_order_summary: string;
+          })
+        : { registered_days: 0, total_paid_cents: 0, recent_order_summary: "定时补推" };
+
+    const hubRes = await submitEcoAuditToHub({
+      transfer_id: transferId,
+      source_site: ECO_SITE_ID,
+      target_site: row.target_site as EcoTargetSite,
+      email: String(row.normalized_email),
+      email_sha256: String(row.email_sha256),
+      amount_cents: Number(row.amount_cents),
+      fund_source: row.fund_source as EcoFundSource,
+      source_account_summary: summary,
+      frozen_at: Number(row.frozen_at_unix),
+      expires_at: Number(row.expires_at_unix),
+      source_freeze_proof: String(row.source_freeze_proof),
+    });
+
+    if (hubRes.ok) {
+      const { error: markErr } = await service
+        .from("eco_transfer_out")
+        .update({
+          hub_submitted_at: new Date().toISOString(),
+          hub_submit_attempts: nextAttempts,
+          hub_last_error: null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("transfer_id", transferId)
+        .eq("status", "pending_audit")
+        .is("hub_submitted_at", null);
+
+      if (markErr) {
+        failed += 1;
+        items.push({ transferId, outcome: "failed", code: "MARK_SUBMITTED_FAILED" });
+      } else {
+        submitted += 1;
+        items.push({ transferId, outcome: "submitted" });
+      }
+      continue;
+    }
+
+    if (hubRes.kind === "deterministic_reject") {
+      const rejectResult = await refundOnDeterministicHubReject({
+        service,
+        transferId,
+        nextAttempts,
+        hubStatus: hubRes.status,
+        hubCode: hubRes.code,
+        hubMessage: hubRes.message,
+      });
+      if (rejectResult.refunded) {
+        refunded += 1;
+        items.push({ transferId, outcome: "refunded", code: hubRes.code });
+      } else {
+        failed += 1;
+        items.push({ transferId, outcome: "failed", code: rejectResult.code });
+      }
+      continue;
+    }
+
+    await service
+      .from("eco_transfer_out")
+      .update({
+        hub_submit_attempts: nextAttempts,
+        hub_last_error: `${hubRes.status}:${hubRes.message}`.slice(0, 200),
+        updated_at: new Date().toISOString(),
+      })
+      .eq("transfer_id", transferId);
+
+    retryable += 1;
+    items.push({ transferId, outcome: "retryable", code: hubRes.code });
+  }
+
+  return {
+    ok: failed === 0,
+    dryRun: false,
+    scanned: candidates.length,
+    submitted,
+    refunded,
+    retryable,
+    failed,
+    items,
   };
 }
 

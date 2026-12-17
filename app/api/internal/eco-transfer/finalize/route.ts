@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { getEcoTransferConfig } from "@/lib/eco-transfer/config";
+import { assertEcoInternalCallbackSource } from "@/lib/eco-transfer/internal-source";
 import {
   ECO_ALLOWED_HUB_CALLERS,
   ECO_ERROR_CODES,
@@ -13,16 +14,16 @@ import {
   consumePersistentInternalNonce,
   finalizeEcoTransferOutFromHub,
 } from "@/lib/eco-transfer/service";
-import { checkRateLimit, checkRequestSize, getRequestSourceKey } from "@/lib/security/rate-limit";
+import { checkRateLimit, readBoundedRawBytes } from "@/lib/security/rate-limit";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  const sizeError = checkRequestSize(request, 32 * 1024);
-  if (sizeError) return sizeError;
+  const sourceCheck = assertEcoInternalCallbackSource(request);
+  if (!sourceCheck.ok) return sourceCheck.response;
 
-  const ipLimit = checkRateLimit("payment_callback", `eco_internal_finalize:${getRequestSourceKey(request)}`);
-  if (!ipLimit.allowed) return ipLimit.response!;
+  const rateLimit = checkRateLimit("eco_internal_callback", `eco_internal_finalize:${sourceCheck.sourceIdentity}`);
+  if (!rateLimit.allowed) return rateLimit.response!;
 
   const config = getEcoTransferConfig();
   if (!config.hubPublicKeyPem) {
@@ -32,8 +33,11 @@ export async function POST(request: Request) {
     );
   }
 
-  // Spec v1.2 Section 3.2: MUST hash raw request body bytes without JSON re-serialization.
-  const rawBodyBytes = Buffer.from(await request.arrayBuffer());
+  // Spec v1.2 Section 3.2: MUST hash raw request body bytes without JSON re-serialization,
+  // using a streaming 32KB ceiling so chunked payloads cannot bypass Content-Length.
+  const rawBodyRead = await readBoundedRawBytes(request, 32 * 1024);
+  if (!rawBodyRead.ok) return rawBodyRead.response;
+  const rawBodyBytes = rawBodyRead.bytes;
   const url = new URL(request.url);
   const pathWithQuery = `${url.pathname}${url.search}`;
 

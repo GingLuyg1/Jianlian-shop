@@ -69,6 +69,7 @@ export function revalidateCategoryCache(input: { id?: string | null; parentId?: 
 }
 
 export function revalidateSiteSettingsCache() {
+  invalidateServerCache("settings");
   safeRevalidateTag(CACHE_TAGS.siteSettings);
   safeRevalidateTag(CACHE_TAGS.announcements);
 }

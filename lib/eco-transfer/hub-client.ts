@@ -172,7 +172,8 @@ export async function submitEcoAuditToHub(payload: HubAuditSubmitPayload): Promi
       ? res.body.message.slice(0, 200)
       : `Hub returned HTTP ${res.status}`;
 
-  if (!res.networkError && (res.status === 400 || res.status === 403 || res.status === 422)) {
+  const isExpiredReject = code === "AUDIT_ORDER_EXPIRED" && res.status >= 400 && res.status < 500;
+  if (!res.networkError && (res.status === 400 || res.status === 403 || res.status === 422 || isExpiredReject)) {
     return {
       ok: false,
       kind: "deterministic_reject",

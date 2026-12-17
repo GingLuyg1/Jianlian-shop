@@ -364,11 +364,13 @@ test("Migration, OTP persistence, change-email 72h cooldown, and submit-audit ti
   assert.match(ecoSvc, /handleEcoTransferRetrySubmit/);
   assert.match(ecoSvc, /hub_submitted_at/);
 
-  // Internal finalize & refund routes hash raw ArrayBuffer body and verify exact /api/internal/eco-transfer/* paths
+  // Internal finalize & refund routes read bounded 32KB raw bytes, verify loopback source, and check exact /api/internal/eco-transfer/* paths
   const finRoute = readText("app/api/internal/eco-transfer/finalize/route.ts");
   const refRoute = readText("app/api/internal/eco-transfer/refund/route.ts");
-  assert.match(finRoute, /await request\.arrayBuffer\(\)/);
+  assert.match(finRoute, /readBoundedRawBytes\(request,\s*32 \* 1024\)/);
+  assert.match(finRoute, /assertEcoInternalCallbackSource\(request\)/);
   assert.match(finRoute, /ECO_INTERNAL_FINALIZE_PATH/);
-  assert.match(refRoute, /await request\.arrayBuffer\(\)/);
+  assert.match(refRoute, /readBoundedRawBytes\(request,\s*32 \* 1024\)/);
+  assert.match(refRoute, /assertEcoInternalCallbackSource\(request\)/);
   assert.match(refRoute, /ECO_INTERNAL_REFUND_PATH/);
 });

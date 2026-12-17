@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { createSingletonTtlCache } from "@/lib/cache/server-memory-cache";
 import {
   isValidTelegramChatId,
   isValidTelegramChatIdList,
@@ -55,24 +56,45 @@ function normalizeRows(rows: Array<{ setting_key: string; setting_value: unknown
   return values;
 }
 
+const publicSettingsCache = createSingletonTtlCache<SettingsReadResult<PublicSiteSettings>>({
+  ttlMs: 90_000,
+  staleWhileRevalidateMs: 30_000,
+  namespaces: ["settings"],
+});
+
 export async function readPublicSettings(supabase: SupabaseClient): Promise<SettingsReadResult<PublicSiteSettings>> {
-  const { data, error } = await supabase
-    .from("site_settings")
-    .select("setting_key,setting_value")
-    .eq("is_public", true);
+  let failedFallback: SettingsReadResult<PublicSiteSettings> | null = null;
 
-  if (error) {
-    return {
-      settings: DEFAULT_PUBLIC_SETTINGS,
-      needsMigration: isMissingSettingsTable(error),
-      error: "公开配置读取失败，已使用安全默认配置。",
-    };
+  try {
+    return await publicSettingsCache.getOrLoad(async () => {
+      const { data, error } = await supabase
+        .from("site_settings")
+        .select("setting_key,setting_value")
+        .eq("is_public", true);
+
+      if (error) {
+        failedFallback = {
+          settings: DEFAULT_PUBLIC_SETTINGS,
+          needsMigration: isMissingSettingsTable(error),
+          error: "公开配置读取失败，已使用安全默认配置。",
+        };
+        throw error;
+      }
+
+      return {
+        settings: parseSettings(normalizeRows(data), false) as PublicSiteSettings,
+        needsMigration: false,
+      };
+    });
+  } catch {
+    return (
+      failedFallback ?? {
+        settings: DEFAULT_PUBLIC_SETTINGS,
+        needsMigration: false,
+        error: "公开配置读取失败，已使用安全默认配置。",
+      }
+    );
   }
-
-  return {
-    settings: parseSettings(normalizeRows(data), false) as PublicSiteSettings,
-    needsMigration: false,
-  };
 }
 
 export async function readAdminSettings(supabase: SupabaseClient): Promise<SettingsReadResult<AdminSiteSettings>> {
