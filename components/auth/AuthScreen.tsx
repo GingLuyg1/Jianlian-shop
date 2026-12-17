@@ -40,9 +40,11 @@ import {
   type PendingSignup,
 } from "@/lib/auth/pending-signup";
 import {
+  PASSWORD_POLICY_DESCRIPTION,
   getSafeAuthErrorMessage,
   getSafeNetworkAuthMessage,
   isEmailFormatValid,
+  isSamePasswordAuthError,
   validateAuthPassword,
 } from "@/lib/auth/password-policy";
 import { cn } from "@/lib/utils";
@@ -148,6 +150,7 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
     message: string;
   }>({ open: false, email: "", message: "" });
   const pendingDesiredPasswordRef = useRef<string>("");
+  const signUpBootstrapPasswordRef = useRef<{ email: string; password: string } | null>(null);
   const submitLockRef = useRef(false);
   const otpLockRef = useRef(false);
 
@@ -397,6 +400,19 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
         return;
       }
 
+      // Supabase GoTrue returns HTTP 200 with an empty `identities` array (and sends ZERO emails)
+      // when signUp() is called for an already-registered confirmed email. Never show fake "sent"!
+      if (Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        forgetPendingSignup();
+        setInlinePendingSignup(null);
+        setError("该邮箱已注册，请直接登录；如忘记密码请点击「忘记密码」重置。");
+        return;
+      }
+
+      signUpBootstrapPasswordRef.current = {
+        email: normalizedEmail,
+        password: bootstrapPassword,
+      };
       const pending: PendingSignup = {
         email: normalizedEmail,
         userId: data.user.id,
@@ -477,22 +493,34 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
         return;
       }
       const effectiveDesiredPassword = desiredPassword || pendingDesiredPasswordRef.current;
-      if (effectiveDesiredPassword && !validateAuthPassword(effectiveDesiredPassword)) {
+      const matchesBootstrapPassword = Boolean(
+        effectiveDesiredPassword &&
+          signUpBootstrapPasswordRef.current &&
+          signUpBootstrapPasswordRef.current.email === registration.email &&
+          signUpBootstrapPasswordRef.current.password === effectiveDesiredPassword
+      );
+      if (effectiveDesiredPassword && !validateAuthPassword(effectiveDesiredPassword) && !matchesBootstrapPassword) {
         const { error: updatePwdError } = await supabase.auth.updateUser({
           password: effectiveDesiredPassword,
         });
-        if (updatePwdError) {
+        if (updatePwdError && !isSamePasswordAuthError(updatePwdError)) {
+          // Account email is already confirmed by verifyOtp above; clear stale pending signup so user
+          // is never trapped in a silent-200 resend loop if they retry.
+          forgetPendingSignup();
+          setInlinePendingSignup(null);
+          setRegistration(null);
           await supabase.auth.signOut({ scope: "local" });
           setError(
             getSafeAuthErrorMessage(
               updatePwdError,
-              "密码设置失败，请稍后重试。"
+              "密码设置失败，请调整为 8–72 位字符后通过「忘记密码」重置或直接登录。"
             )
           );
           return;
         }
       }
       pendingDesiredPasswordRef.current = "";
+      signUpBootstrapPasswordRef.current = null;
       await getOrCreateProfile(supabase, data.user);
       const restriction = await getLoginRestrictionMessage(supabase, data.user.id, true);
       if (restriction) {
@@ -748,6 +776,17 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
           setError("无法开始邮箱验证，请稍后重试。");
           return;
         }
+        if (Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+          forgetPendingSignup();
+          setInlinePendingSignup(null);
+          setRegistration(null);
+          setError("该邮箱已注册，请直接登录；如忘记密码请点击「忘记密码」重置。");
+          return;
+        }
+        signUpBootstrapPasswordRef.current = {
+          email: normalizedEmail,
+          password,
+        };
         const pending = {
           email: normalizedEmail,
           userId: data.user.id,
@@ -1127,7 +1166,7 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
                               setIsPasswordFocused(false);
                               setIsTyping(false);
                             }}
-                            placeholder="请输入密码"
+                            placeholder={isRegister ? "请设置 8–72 位密码" : "请输入密码"}
                             className="flex-1 min-w-0 bg-transparent text-base md:text-sm text-foreground placeholder:text-muted-foreground focus:outline-none border-none p-0"
                             autoComplete={
                               isRegister ? "new-password" : "current-password"
@@ -1147,6 +1186,20 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
                             )}
                           </button>
                         </div>
+                        {isRegister ? (
+                          <p
+                            className={cn(
+                              "text-xs leading-relaxed",
+                              password.length > 0 && validateAuthPassword(password)
+                                ? "text-red-600 font-medium"
+                                : "text-slate-500"
+                            )}
+                          >
+                            {password.length > 0 && validateAuthPassword(password)
+                              ? validateAuthPassword(password)
+                              : PASSWORD_POLICY_DESCRIPTION}
+                          </p>
+                        ) : null}
                         {/* 忘记密码移至密码右下角：使用双向平滑 Grid 高度折叠，避免登录<->注册切换时高度瞬跳 */}
                         <div
                           className={cn(

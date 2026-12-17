@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { requireApiSuperAdmin } from "@/lib/admin/api-auth";
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { invalidateDashboardSummaryCache } from "@/lib/admin/dashboard-summary-cache";
+import { invalidateServerCache } from "@/lib/cache/server-memory-cache";
 import { closeUndeliveredRecordsForRefundedOrder } from "@/lib/orders/refund-closure";
 import { notifyTelegramRefund } from "@/lib/notifications/telegram";
 import { REFUND_ACTION_LABELS, normalizeRefundError } from "@/lib/refunds/refund-utils";
@@ -141,6 +142,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       }
     }
     invalidateDashboardSummaryCache();
+    invalidateServerCache("admin_badges");
 
     void notifyTelegramRefund(
       {

@@ -292,17 +292,63 @@ export async function verifyAndConsumeEcoTransferOtp(input: {
 
   const candidateHash = sha256LowerHex(trimmedCode);
   if (!safeHexEquals(String(row.code_sha256), candidateHash)) {
-    const nextAttempts = currentAttempts + 1;
-    const patch: Record<string, unknown> = { attempts: nextAttempts };
-    if (nextAttempts >= ECO_OTP_MAX_ATTEMPTS) {
-      patch.invalidated_at = new Date().toISOString();
+    let observedAttempts = currentAttempts;
+    let finalAttempts = currentAttempts + 1;
+    let invalidated = finalAttempts >= ECO_OTP_MAX_ATTEMPTS;
+
+    // CAS retry loop prevents concurrent wrong-code submissions from losing attempt increments.
+    for (let retry = 0; retry < ECO_OTP_MAX_ATTEMPTS; retry += 1) {
+      const nextAttempts = observedAttempts + 1;
+      const shouldInvalidate = nextAttempts >= ECO_OTP_MAX_ATTEMPTS;
+      const patch: Record<string, unknown> = { attempts: nextAttempts };
+      if (shouldInvalidate) {
+        patch.invalidated_at = new Date().toISOString();
+      }
+      const { data: updatedRows, error: updateErr } = await service
+        .from("eco_transfer_otps")
+        .update(patch)
+        .eq("otp_id", trimmedOtpId)
+        .eq("user_id", userId)
+        .eq("attempts", observedAttempts)
+        .is("consumed_at", null)
+        .is("invalidated_at", null)
+        .select("attempts, invalidated_at");
+
+      if (!updateErr && Array.isArray(updatedRows) && updatedRows.length === 1) {
+        finalAttempts = Number(updatedRows[0].attempts ?? nextAttempts);
+        invalidated = Boolean(updatedRows[0].invalidated_at) || finalAttempts >= ECO_OTP_MAX_ATTEMPTS;
+        break;
+      }
+
+      const { data: latestRow } = await service
+        .from("eco_transfer_otps")
+        .select("attempts, consumed_at, invalidated_at")
+        .eq("otp_id", trimmedOtpId)
+        .eq("user_id", userId)
+        .maybeSingle();
+
+      if (!latestRow || latestRow.consumed_at || latestRow.invalidated_at) {
+        finalAttempts = ECO_OTP_MAX_ATTEMPTS;
+        invalidated = true;
+        break;
+      }
+
+      const latestAttempts = Number(latestRow.attempts ?? 0);
+      if (latestAttempts >= ECO_OTP_MAX_ATTEMPTS) {
+        await service
+          .from("eco_transfer_otps")
+          .update({ invalidated_at: new Date().toISOString() })
+          .eq("otp_id", trimmedOtpId)
+          .eq("user_id", userId)
+          .is("invalidated_at", null);
+        finalAttempts = latestAttempts;
+        invalidated = true;
+        break;
+      }
+      observedAttempts = latestAttempts;
     }
-    await service
-      .from("eco_transfer_otps")
-      .update(patch)
-      .eq("otp_id", trimmedOtpId)
-      .eq("attempts", currentAttempts);
-    const remaining = Math.max(0, ECO_OTP_MAX_ATTEMPTS - nextAttempts);
+
+    const remaining = invalidated ? 0 : Math.max(0, ECO_OTP_MAX_ATTEMPTS - finalAttempts);
     return {
       ok: false,
       code: ECO_ERROR_CODES.OTP_INVALID_OR_EXPIRED,

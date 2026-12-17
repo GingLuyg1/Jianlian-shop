@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
+import { invalidateServerCache } from "@/lib/cache/server-memory-cache";
 import { assertUserBusinessAllowed, isAccountRestrictionError } from "@/lib/users/account-guard";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
@@ -267,6 +268,8 @@ export async function POST(request: Request) {
   if (insertErr) {
     return NextResponse.json({ error: "API 申请提交失败，请稍后重试" }, { status: 500 });
   }
+
+  invalidateServerCache("admin_badges");
 
   return NextResponse.json(
     {

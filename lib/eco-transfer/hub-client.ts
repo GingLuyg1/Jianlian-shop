@@ -147,11 +147,23 @@ export async function lookupEcoTargetAccount(input: {
   };
 }
 
+export const ECO_HUB_DETERMINISTIC_REJECT_CODES = Object.freeze([
+  ECO_ERROR_CODES.ONE_WAY_VALVE_BLOCKED,
+  ECO_ERROR_CODES.TARGET_ACCOUNT_NOT_FOUND,
+  ECO_ERROR_CODES.TARGET_ACCOUNT_DISABLED,
+  ECO_ERROR_CODES.EMAIL_NOT_VERIFIED,
+  "AUDIT_ORDER_EXPIRED",
+] as const);
+
+const DETERMINISTIC_REJECT_CODE_SET = new Set<string>(ECO_HUB_DETERMINISTIC_REJECT_CODES);
+
 /**
  * Spec v1.2 Section 0 & 3.4 B:
  * - 2xx => submitted (Hub deduplicates by UNIQUE(transfer_id)).
- * - Deterministic 4xx (400 / 403 / 422) => deterministic_reject (safe for caller to trigger refund_eco_transfer_out_atomic).
- * - Network timeout / 5xx / 429 / 401 / 404 => retryable_failure (MUST NOT self-refund; keep hub_submitted_at = NULL for idempotent retry).
+ * - Explicit safe business-rejection 4xx allowlist => deterministic_reject
+ *   (safe for caller to trigger refund_eco_transfer_out_atomic).
+ * - Any other 4xx / WAF 403 / malformed 400 / 422 / 5xx / network timeout => retryable_failure
+ *   (MUST NOT self-refund; keep hub_submitted_at = NULL for idempotent retry).
  */
 export async function submitEcoAuditToHub(payload: HubAuditSubmitPayload): Promise<HubAuditSubmitResult> {
   const res = await signedHubPost(ECO_HUB_SUBMIT_AUDIT_PATH, payload, HUB_SUBMIT_TIMEOUT_MS);
@@ -172,7 +184,13 @@ export async function submitEcoAuditToHub(payload: HubAuditSubmitPayload): Promi
       ? res.body.message.slice(0, 200)
       : `Hub returned HTTP ${res.status}`;
 
-  if (!res.networkError && (res.status === 400 || res.status === 403 || res.status === 422)) {
+  const isDeterministicBusinessReject =
+    !res.networkError &&
+    res.status >= 400 &&
+    res.status < 500 &&
+    DETERMINISTIC_REJECT_CODE_SET.has(code);
+
+  if (isDeterministicBusinessReject) {
     return {
       ok: false,
       kind: "deterministic_reject",

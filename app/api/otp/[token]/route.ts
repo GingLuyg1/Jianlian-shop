@@ -87,7 +87,15 @@ export async function GET(request: Request, context: RouteContext) {
     );
   }
 
-  const rate = checkRateLimit("catalog_read", `otp_proxy:${rawToken.slice(0, 12)}:${getRequestSourceKey(request)}`);
+  const sourceKey = getRequestSourceKey(request);
+  const ipRate = checkRateLimit("otp_proxy_ip", `otp_proxy_ip:${sourceKey}`);
+  if (!ipRate.allowed) {
+    return asText
+      ? respond({}, { status: 429, asText: true, textBody: "RATE_LIMITED" })
+      : ipRate.response!;
+  }
+
+  const rate = checkRateLimit("catalog_read", `otp_proxy:${rawToken.slice(0, 12)}:${sourceKey}`);
   if (!rate.allowed) {
     return asText
       ? respond({}, { status: 429, asText: true, textBody: "RATE_LIMITED" })

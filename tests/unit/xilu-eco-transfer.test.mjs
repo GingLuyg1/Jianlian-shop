@@ -353,9 +353,10 @@ test("Migration, OTP persistence, change-email 72h cooldown, and submit-audit ti
   assert.match(otpSvc, /ECO_OTP_COOLDOWN_SECONDS/);
   assert.match(otpSvc, /ECO_OTP_MAX_PER_HOUR/);
 
-  // Hub client & service: only deterministic 400/403/422 triggers refund; timeout/5xx NEVER self-refunds
+  // Hub client & service: only explicit allowlisted business-rejection 4xx triggers refund; timeout/5xx/non-allowlisted 4xx NEVER self-refunds
   const hubClient = readText("lib/eco-transfer/hub-client.ts");
-  assert.match(hubClient, /res\.status === 400 \|\| res\.status === 403 \|\| res\.status === 422/);
+  assert.match(hubClient, /ECO_HUB_DETERMINISTIC_REJECT_CODES/);
+  assert.match(hubClient, /DETERMINISTIC_REJECT_CODE_SET\.has\(code\)/);
   assert.match(hubClient, /kind:\s*"deterministic_reject"/);
   assert.match(hubClient, /kind:\s*"retryable_failure"/);
 
@@ -364,11 +365,13 @@ test("Migration, OTP persistence, change-email 72h cooldown, and submit-audit ti
   assert.match(ecoSvc, /handleEcoTransferRetrySubmit/);
   assert.match(ecoSvc, /hub_submitted_at/);
 
-  // Internal finalize & refund routes hash raw ArrayBuffer body and verify exact /api/internal/eco-transfer/* paths
+  // Internal finalize & refund routes read bounded 32KB raw bytes, verify loopback source, and check exact /api/internal/eco-transfer/* paths
   const finRoute = readText("app/api/internal/eco-transfer/finalize/route.ts");
   const refRoute = readText("app/api/internal/eco-transfer/refund/route.ts");
-  assert.match(finRoute, /await request\.arrayBuffer\(\)/);
+  assert.match(finRoute, /readBoundedRawBytes\(request,\s*32 \* 1024\)/);
+  assert.match(finRoute, /assertEcoInternalCallbackSource\(request\)/);
   assert.match(finRoute, /ECO_INTERNAL_FINALIZE_PATH/);
-  assert.match(refRoute, /await request\.arrayBuffer\(\)/);
+  assert.match(refRoute, /readBoundedRawBytes\(request,\s*32 \* 1024\)/);
+  assert.match(refRoute, /assertEcoInternalCallbackSource\(request\)/);
   assert.match(refRoute, /ECO_INTERNAL_REFUND_PATH/);
 });

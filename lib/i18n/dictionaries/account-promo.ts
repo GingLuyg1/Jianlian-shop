@@ -846,6 +846,10 @@ export const ACCOUNT_PROMO_EN_MAP: Record<string, string> = {
   "请先确认上方目标账号并填写有效划转金额，即可解锁人机验证并发送确认码":
     "Verify your destination account and enter a valid amount above to unlock Cloudflare verification.",
   "正在服务端校验并发送 6 位邮箱确认码...": "Verifying on server and sending 6-digit email code...",
+  "人机验证并发送确认码": "Verify & Send Code",
+  "重新验证": "Re-verify",
+  "点击重试": "Retry",
+  "验证失败或已过期，请点击下方按钮重新完成人机验证": "Verification failed or expired. Click below to verify again.",
   "重验": "Re-verify",
   "重验并重发": "Re-verify & Resend",
   "输入邮箱收到的 6 位确认码": "Enter 6-digit code from email",

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
+import { invalidateServerCache } from "@/lib/cache/server-memory-cache";
 import { notifyTelegramNewTicket, notifyTelegramTicketReply } from "@/lib/notifications/telegram";
 import { checkRateLimit, getUserRateLimitKey, readBoundedJsonBody } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
@@ -120,6 +121,7 @@ export async function POST(request: Request) {
         customerEmail: result.ticket.email,
         content: latestMsg?.content || (typeof body.content === "string" ? body.content : "（客户发送了附件）"),
       }).catch(() => undefined);
+      invalidateServerCache("admin_badges");
       return NextResponse.json({ ...result, revision: getTicketsStoreRevision() });
     }
 
@@ -156,6 +158,7 @@ export async function POST(request: Request) {
       customerEmail: result.ticket.email,
       description: result.ticket.description,
     }).catch(() => undefined);
+    invalidateServerCache("admin_badges");
     return NextResponse.json({ ...result, revision: getTicketsStoreRevision() }, { status: 201 });
   } catch (err) {
     const raw = err instanceof Error ? err.message : "";

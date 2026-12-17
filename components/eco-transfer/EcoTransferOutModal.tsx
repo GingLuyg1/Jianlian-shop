@@ -212,6 +212,9 @@ export default function EcoTransferOutModal({
   const [otpId, setOtpId] = useState<string>("");
   const [otpCode, setOtpCode] = useState<string>("");
   const [otpStageActive, setOtpStageActive] = useState<boolean>(false);
+  const [cfChallengeOpen, setCfChallengeOpen] = useState<boolean>(false);
+  const [cfSendFailed, setCfSendFailed] = useState<boolean>(false);
+  const [cfErrorMessage, setCfErrorMessage] = useState<string | null>(null);
   const [cooldownSec, setCooldownSec] = useState<number>(0);
   const [cfResetSignal, setCfResetSignal] = useState<number>(0);
 
@@ -225,16 +228,24 @@ export default function EcoTransferOutModal({
   const [inlineError, setInlineError] = useState<string | null>(null);
   const [inlineSuccess, setInlineSuccess] = useState<string | null>(null);
   const sendingOtpLockRef = useRef<boolean>(false);
+  const sendOtpSeqRef = useRef<number>(0);
+  const hasLoadedStatusRef = useRef<boolean>(false);
+  const statusRequestSeqRef = useRef<number>(0);
 
   const invalidateOtpAndResetCf = useCallback(() => {
+    sendOtpSeqRef.current += 1;
     setOtpId("");
     setOtpCode("");
     setOtpStageActive(false);
+    setCfChallengeOpen(false);
+    setCfSendFailed(false);
+    setCfErrorMessage(null);
     setCfResetSignal((prev) => prev + 1);
   }, []);
 
   useEffect(() => {
     if (open) {
+      setAmountInput("");
       setFundSource(defaultFundSource);
       setInlineError(null);
       setInlineSuccess(null);
@@ -253,12 +264,14 @@ export default function EcoTransferOutModal({
   const loadStatus = useCallback(
     async (siteToCheck?: EcoTargetSite, options?: { fromRecordsRefresh?: boolean }) => {
       const target = siteToCheck ?? targetSite;
+      const reqSeq = ++statusRequestSeqRef.current;
+      const isInitialLoad = !hasLoadedStatusRef.current && !options?.fromRecordsRefresh;
       if (options?.fromRecordsRefresh) {
         setRefreshingRecords(true);
-      } else if (siteToCheck) {
-        setCheckingTarget(true);
-      } else {
+      } else if (isInitialLoad) {
         setLoading(true);
+      } else {
+        setCheckingTarget(true);
       }
       setInlineError(null);
       try {
@@ -266,16 +279,21 @@ export default function EcoTransferOutModal({
           cache: "no-store",
         });
         const json = (await res.json().catch(() => null)) as EcoStatusResponse | null;
+        if (reqSeq !== statusRequestSeqRef.current) return;
         if (!res.ok || !json) {
           throw new Error(json?.error || "读取跨站划转状态失败，请稍后重试");
         }
+        hasLoadedStatusRef.current = true;
         setStatusData(json);
       } catch (err) {
+        if (reqSeq !== statusRequestSeqRef.current) return;
         setInlineError(err instanceof Error ? err.message : "读取跨站划转状态失败，请稍后重试");
       } finally {
-        setLoading(false);
-        setCheckingTarget(false);
-        setRefreshingRecords(false);
+        if (reqSeq === statusRequestSeqRef.current) {
+          setLoading(false);
+          setCheckingTarget(false);
+          setRefreshingRecords(false);
+        }
       }
     },
     [targetSite],
@@ -299,7 +317,8 @@ export default function EcoTransferOutModal({
   }, [statusData, fundSource]);
 
   const targetReady = Boolean(
-    statusData?.targetCheck?.checked &&
+    statusData?.targetCheck?.targetSite === targetSite &&
+      statusData.targetCheck.checked &&
       statusData.targetCheck.exists &&
       statusData.targetCheck.emailVerified &&
       statusData.targetCheck.canReceive,
@@ -355,6 +374,7 @@ export default function EcoTransferOutModal({
       if (cooldownSec > 0) return;
 
       sendingOtpLockRef.current = true;
+      const reqSeq = ++sendOtpSeqRef.current;
       setSendingOtp(true);
       setInlineError(null);
       setInlineSuccess(null);
@@ -378,33 +398,60 @@ export default function EcoTransferOutModal({
           error?: string;
         } | null;
 
+        if (reqSeq !== sendOtpSeqRef.current) {
+          if (typeof json?.waitSeconds === "number" && json.waitSeconds > 0) {
+            setCooldownSec(json.waitSeconds);
+          } else if (res.ok && json?.ok) {
+            setCooldownSec(json.cooldownSeconds ?? 60);
+          }
+          return;
+        }
+
         if (!res.ok || !json?.ok || !json.otpId) {
+          const errMessage = json?.error || "发送确认码失败，请稍后重试";
           if (typeof json?.waitSeconds === "number" && json.waitSeconds > 0) {
             setCooldownSec(json.waitSeconds);
           }
           if (cfEnabled) {
+            // Never auto-increment cfResetSignal on /send-otp failure (prevents infinite auto-retry loops).
+            // Unmount Turnstile into a manual retry state while preserving cooldownSec and error display.
             setOtpId("");
             setOtpCode("");
             setOtpStageActive(false);
-            setCfResetSignal((prev) => prev + 1);
+            setCfChallengeOpen(false);
+            setCfSendFailed(true);
+            setCfErrorMessage(errMessage);
           }
-          throw new Error(json?.error || "发送确认码失败，请稍后重试");
+          throw new Error(errMessage);
         }
 
         setOtpId(json.otpId);
         setOtpCode("");
         setOtpStageActive(true);
+        setCfChallengeOpen(false);
+        setCfSendFailed(false);
+        setCfErrorMessage(null);
         setCooldownSec(json.cooldownSeconds ?? 60);
         const okMsg = json.message || "6 位划转确认码已发送至绑定邮箱";
         setInlineSuccess(okMsg);
         toast.success(okMsg);
       } catch (err) {
+        if (reqSeq !== sendOtpSeqRef.current) return;
         const msg = err instanceof Error ? err.message : "发送确认码失败，请稍后重试";
+        if (cfEnabled) {
+          setCfChallengeOpen(false);
+          setCfSendFailed(true);
+          setCfErrorMessage(msg);
+        }
         setInlineError(msg);
         toast.error(msg);
       } finally {
         sendingOtpLockRef.current = false;
-        setSendingOtp(false);
+        if (reqSeq === sendOtpSeqRef.current) {
+          setSendingOtp(false);
+        } else {
+          setSendingOtp(false);
+        }
       }
     },
     [cfEnabled, cooldownSec, formReadyForOtp, fundSource, parsedCents, targetSite],
@@ -419,22 +466,39 @@ export default function EcoTransferOutModal({
   );
 
   const handleTurnstileExpire = useCallback(() => {
-    if (!otpStageActive) {
-      setCfResetSignal((prev) => prev + 1);
+    if (!otpStageActive && !sendingOtp) {
+      setCfChallengeOpen(false);
+      setCfSendFailed(true);
+      setCfErrorMessage("人机验证已过期，请点击下方「重新验证」按钮。");
     }
-  }, [otpStageActive]);
+  }, [otpStageActive, sendingOtp]);
+
+  const handleOpenCfChallenge = useCallback(() => {
+    if (!formReadyForOtp || cooldownSec > 0 || sendingOtp) return;
+    setInlineError(null);
+    setInlineSuccess(null);
+    setCfSendFailed(false);
+    setCfErrorMessage(null);
+    setCfChallengeOpen(true);
+  }, [cooldownSec, formReadyForOtp, sendingOtp]);
 
   const handleResendOrReturnToCf = useCallback(() => {
     if (cooldownSec > 0 || sendingOtp) return;
     if (cfEnabled) {
-      // Clear stale OTP & switch back to CF widget so every resend uses a fresh Turnstile token.
+      // Clear stale OTP & explicitly open a fresh Turnstile challenge upon user click.
       setInlineError(null);
       setInlineSuccess(null);
-      invalidateOtpAndResetCf();
+      setOtpId("");
+      setOtpCode("");
+      setOtpStageActive(false);
+      setCfSendFailed(false);
+      setCfErrorMessage(null);
+      setCfChallengeOpen(true);
+      setCfResetSignal((prev) => prev + 1);
       return;
     }
     void sendOtpWithOptionalToken();
-  }, [cfEnabled, cooldownSec, invalidateOtpAndResetCf, sendOtpWithOptionalToken, sendingOtp]);
+  }, [cfEnabled, cooldownSec, sendOtpWithOptionalToken, sendingOtp]);
 
   const handleSubmit = async () => {
     if (!canSubmit || parsedCents === null) return;
@@ -549,13 +613,46 @@ export default function EcoTransferOutModal({
         >
           {/* 左侧：发起单向转出表单 */}
           <div data-testid="eco-transfer-left-panel" className="min-w-0 space-y-4">
-            {loading && !statusData ? (
-              <div className="flex items-center justify-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 py-8 text-sm text-slate-500">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <span>正在读取跨站划转资格...</span>
-              </div>
-            ) : null}
-
+            {!statusData ? (
+              loading || !inlineError ? (
+                <div
+                  data-testid="eco-transfer-initial-skeleton"
+                  className="space-y-3.5 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4"
+                >
+                  <div className="flex items-center gap-2 text-sm text-slate-600">
+                    <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                    <span>正在读取跨站划转资格...</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="h-16 animate-pulse rounded-xl bg-slate-200/70" />
+                    <div className="h-16 animate-pulse rounded-xl bg-slate-200/70" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="h-20 animate-pulse rounded-xl bg-slate-200/70" />
+                    <div className="h-20 animate-pulse rounded-xl bg-slate-200/70" />
+                  </div>
+                  <div className="h-10 animate-pulse rounded-xl bg-slate-200/70" />
+                </div>
+              ) : (
+                <div className="space-y-3 rounded-xl border border-red-200 bg-red-50/80 p-4 text-xs text-red-700">
+                  <div className="flex items-start gap-2">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>{inlineError || "读取跨站划转状态失败，请稍后重试"}</span>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void loadStatus(targetSite)}
+                    className="h-8 rounded-lg bg-white text-xs"
+                  >
+                    <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+                    重新加载
+                  </Button>
+                </div>
+              )
+            ) : (
+              <>
             {/* 1. 目标站点选择（严格白名单：Weave Tok / 奶芙云，标注单向只出不进） */}
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-700">
@@ -585,7 +682,7 @@ export default function EcoTransferOutModal({
                       className={cn(
                         "rounded-xl border px-3.5 py-2.5 text-left transition",
                         active
-                          ? "border-primary bg-orange-50/80 shadow-2xs"
+                          ? "border-primary bg-orange-50/80 shadow-sm"
                           : "border-slate-200 bg-white hover:border-orange-200",
                       )}
                     >
@@ -664,7 +761,7 @@ export default function EcoTransferOutModal({
                   className={cn(
                     "rounded-xl border px-3.5 py-2.5 text-left transition",
                     fundSource === "paid_balance"
-                      ? "border-primary bg-orange-50/80 shadow-2xs"
+                      ? "border-primary bg-orange-50/80 shadow-sm"
                       : "border-slate-200 bg-white hover:border-orange-200",
                   )}
                 >
@@ -692,7 +789,7 @@ export default function EcoTransferOutModal({
                   className={cn(
                     "rounded-xl border px-3.5 py-2.5 text-left transition",
                     fundSource === "matured_commission"
-                      ? "border-primary bg-orange-50/80 shadow-2xs"
+                      ? "border-primary bg-orange-50/80 shadow-sm"
                       : "border-slate-200 bg-white hover:border-orange-200",
                   )}
                 >
@@ -786,61 +883,11 @@ export default function EcoTransferOutModal({
                 className="relative min-h-[126px] overflow-hidden rounded-xl border border-orange-200/80 bg-orange-50/35 p-3.5"
               >
                 {cfEnabled ? (
-                  <>
-                    {/* CF 人机验证层（未切入验证码框时展示） */}
-                    <div
-                      data-testid="eco-cf-stage"
-                      aria-hidden={showOtpOverlay}
-                      className={cn(
-                        "transition-[transform,opacity] duration-250 ease-out",
-                        showOtpOverlay
-                          ? "pointer-events-none absolute inset-3.5 -translate-y-1.5 opacity-0"
-                          : "relative translate-y-0 opacity-100",
-                      )}
-                    >
-                      <div className="mb-2 flex items-center justify-between gap-2 text-xs">
-                        <span className="font-semibold text-slate-700">Cloudflare 人机验证</span>
-                        <span className="text-[11px] text-slate-500">
-                          {sendingOtp ? "验证已通过，正在发送确认码..." : "通过后自动发码并原地切入输入框"}
-                        </span>
-                      </div>
-                      {!formReadyForOtp ? (
-                        <div className="flex min-h-[68px] items-center justify-center rounded-lg border border-dashed border-orange-200 bg-white/80 px-3 py-2.5 text-center text-xs text-slate-500">
-                          请先确认上方目标账号并填写有效划转金额，即可解锁人机验证并发送确认码
-                        </div>
-                      ) : cooldownSec > 0 ? (
-                        <div className="flex min-h-[68px] items-center justify-center gap-2 rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2.5 text-xs text-amber-800">
-                          <Clock3 className="h-3.5 w-3.5 shrink-0" />
-                          <span>发送冷却中，{cooldownSec}s 后可重新通过人机验证获取确认码</span>
-                        </div>
-                      ) : (
-                        <div className="space-y-1.5">
-                          <TurnstileWidget
-                            siteKey={turnstileSiteKey}
-                            resetSignal={cfResetSignal}
-                            onVerify={handleTurnstileVerify}
-                            onExpire={handleTurnstileExpire}
-                          />
-                          {sendingOtp ? (
-                            <div className="flex items-center gap-1.5 text-[11px] font-medium text-primary">
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              <span>正在服务端校验并发送 6 位邮箱确认码...</span>
-                            </div>
-                          ) : null}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* 邮箱验证码层（CF 验签发码通过后原地覆盖替换 CF 内容框） */}
+                  showOtpOverlay ? (
+                    /* 邮箱验证码层（CF 验签发码通过后条件切换，彻底卸载 TurnstileWidget 防止后台复活偷发新码） */
                     <div
                       data-testid="eco-otp-overlay-stage"
-                      aria-hidden={!showOtpOverlay}
-                      className={cn(
-                        "transition-[transform,opacity] duration-250 ease-out",
-                        showOtpOverlay
-                          ? "relative translate-y-0 opacity-100"
-                          : "pointer-events-none absolute inset-3.5 translate-y-1.5 opacity-0",
-                      )}
+                      className="transition-[transform,opacity] duration-200 ease-out"
                     >
                       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                         <span className="font-semibold text-slate-800">6 位邮箱一次性确认码</span>
@@ -850,8 +897,9 @@ export default function EcoTransferOutModal({
                           <button
                             type="button"
                             data-testid="eco-cf-reverify-btn"
-                            onClick={invalidateOtpAndResetCf}
-                            className="ml-0.5 text-emerald-700 underline hover:text-emerald-900"
+                            disabled={cooldownSec > 0 || sendingOtp}
+                            onClick={handleResendOrReturnToCf}
+                            className="ml-0.5 text-emerald-700 underline hover:text-emerald-900 disabled:cursor-not-allowed disabled:opacity-50 disabled:no-underline"
                           >
                             重验
                           </button>
@@ -884,7 +932,89 @@ export default function EcoTransferOutModal({
                         已发送至 {maskedOwnEmail}；修改目标站点、资金来源或金额将自动清空旧码并重新验证。
                       </p>
                     </div>
-                  </>
+                  ) : (
+                    /* CF 人机验证层（严禁在输入金额时自动挂载，仅在用户手动点击后才挂载 TurnstileWidget） */
+                    <div
+                      data-testid="eco-cf-stage"
+                      className="transition-[transform,opacity] duration-200 ease-out"
+                    >
+                      <div className="mb-2 flex items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-slate-700">Cloudflare 人机验证</span>
+                        <span className="text-[11px] text-slate-500">
+                          {sendingOtp ? "验证已通过，正在发送确认码..." : "通过后自动发码并原地切入输入框"}
+                        </span>
+                      </div>
+                      {!formReadyForOtp ? (
+                        <div className="flex min-h-[68px] items-center justify-center rounded-lg border border-dashed border-orange-200 bg-white/80 px-3 py-2.5 text-center text-xs text-slate-500">
+                          请先确认上方目标账号并填写有效划转金额，即可解锁人机验证并发送确认码
+                        </div>
+                      ) : cooldownSec > 0 ? (
+                        <div className="space-y-2">
+                          {cfSendFailed && cfErrorMessage ? (
+                            <div className="flex items-start gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                              <span>{cfErrorMessage}</span>
+                            </div>
+                          ) : null}
+                          <div className="flex min-h-[68px] items-center justify-center gap-2 rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2.5 text-xs text-amber-800">
+                            <Clock3 className="h-3.5 w-3.5 shrink-0" />
+                            <span>发送冷却中，{cooldownSec}s 后可重新通过人机验证获取确认码</span>
+                          </div>
+                        </div>
+                      ) : cfSendFailed ? (
+                        <div className="space-y-2.5 rounded-lg border border-red-200 bg-red-50/80 p-3">
+                          <div className="flex items-start gap-1.5 text-xs text-red-700">
+                            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                            <span>{cfErrorMessage || "验证失败或已过期，请点击下方按钮重新完成人机验证"}</span>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            data-testid="eco-cf-retry-btn"
+                            onClick={handleOpenCfChallenge}
+                            disabled={cooldownSec > 0 || sendingOtp}
+                            className="h-8 rounded-lg bg-white text-xs font-semibold text-primary hover:bg-orange-50"
+                          >
+                            <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+                            重新验证
+                          </Button>
+                        </div>
+                      ) : !cfChallengeOpen ? (
+                        <div className="flex min-h-[68px] flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-orange-200 bg-white/85 px-3 py-3 text-center">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            data-testid="eco-cf-trigger-btn"
+                            onClick={handleOpenCfChallenge}
+                            disabled={!formReadyForOtp || cooldownSec > 0 || sendingOtp}
+                            className="h-9 rounded-xl border-orange-300 bg-orange-50/70 px-4 text-xs font-semibold text-primary hover:bg-orange-100"
+                          >
+                            <ShieldCheck className="mr-1.5 h-3.5 w-3.5" />
+                            人机验证并发送确认码
+                          </Button>
+                          <p className="text-[11px] text-slate-500">
+                            核对好上方金额后点击，将在原地展开 Cloudflare 人机验证并发送 6 位邮箱确认码
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="space-y-1.5">
+                          <TurnstileWidget
+                            siteKey={turnstileSiteKey}
+                            resetSignal={cfResetSignal}
+                            onVerify={handleTurnstileVerify}
+                            onExpire={handleTurnstileExpire}
+                          />
+                          {sendingOtp ? (
+                            <div className="flex items-center gap-1.5 text-[11px] font-medium text-primary">
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              <span>正在服务端校验并发送 6 位邮箱确认码...</span>
+                            </div>
+                          ) : null}
+                        </div>
+                      )}
+                    </div>
+                  )
                 ) : (
                   /* 未配置 Turnstile 时平滑降级直接展示邮箱验证码区 */
                   <div data-testid="eco-otp-fallback-stage" className="space-y-2">
@@ -986,6 +1116,8 @@ export default function EcoTransferOutModal({
                 )}
               </Button>
             </div>
+              </>
+            )}
           </div>
 
           {/* 右侧：规则说明 + 资金变动记录 */}

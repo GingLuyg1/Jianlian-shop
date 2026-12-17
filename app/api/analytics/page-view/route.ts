@@ -1,6 +1,11 @@
 import { createHash } from "crypto";
 import { NextResponse } from "next/server";
 
+import {
+  createPageViewBuffer,
+  hasSupabaseAuthCookie,
+  type PageViewInsertRow,
+} from "@/lib/analytics/page-view-buffer";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { createRequestId, logServerEvent } from "@/lib/monitoring/logger";
@@ -9,8 +14,43 @@ const EXCLUDED_PREFIXES = ["/admin", "/api", "/_next", "/assets", "/favicon", "/
 const SENSITIVE_QUERY_KEYS = ["token", "access_token", "refresh_token", "code", "password", "payment", "session", "signature", "sign", "key"];
 const MAX_BODY_BYTES = 4096;
 const DUPLICATE_WINDOW_MS = 2500;
+const FLUSH_INTERVAL_MS = 12_000;
+const FLUSH_BATCH_SIZE = 50;
+const MAX_DEDUP_ENTRIES = 10_000;
 const BOT_USER_AGENT_PATTERN =
   /bot|crawler|spider|crawling|slurp|bingpreview|headless|phantom|curl|wget|python-requests|httpclient|healthcheck/i;
+
+const pageViewBuffer = createPageViewBuffer({
+  duplicateWindowMs: DUPLICATE_WINDOW_MS,
+  maxDedupEntries: MAX_DEDUP_ENTRIES,
+  flushIntervalMs: FLUSH_INTERVAL_MS,
+  flushBatchSize: FLUSH_BATCH_SIZE,
+  writeBatch: async (rows: PageViewInsertRow[]) => {
+    const client = getSupabaseServiceRoleClient();
+    if (!client) return { error: new Error("service_role_unavailable") };
+    const { error } = await client.from("page_visit_events").insert(rows);
+    return { error: error ?? null };
+  },
+  onFlushError: (databaseError, batchSize) => {
+    const requestId = createRequestId("pageview-batch");
+    const databaseCode =
+      databaseError && typeof databaseError === "object"
+        ? String((databaseError as { code?: unknown }).code ?? "").slice(0, 80) || null
+        : null;
+    logServerEvent({
+      level: "warn",
+      category: "performance",
+      event: "page_view_batch_write_failed",
+      message: "Buffered page-view batch could not be written.",
+      route: "/api/analytics/page-view",
+      method: "POST",
+      statusCode: 202,
+      requestId,
+      errorCode: databaseCode ?? "DATABASE_WRITE_FAILED",
+      metadata: { batchSize },
+    });
+  },
+});
 
 function json(body: unknown, status = 200) {
   const response = NextResponse.json(body, { status });
@@ -122,7 +162,7 @@ export async function POST(request: Request) {
   if (!serviceClient) return telemetryUnavailable("service_role_unavailable");
 
   let userId: string | null = null;
-  if (hasSupabaseServerConfig()) {
+  if (hasSupabaseServerConfig() && hasSupabaseAuthCookie(request)) {
     const supabase = getSupabaseServerClient();
     const { data } = await supabase.auth.getUser();
     userId = data.user?.id ?? null;
@@ -135,21 +175,7 @@ export async function POST(request: Request) {
       ? hash(body.sessionKey.trim()).slice(0, 64)
       : null;
 
-  const duplicateSince = new Date(Date.now() - DUPLICATE_WINDOW_MS).toISOString();
-  const { data: duplicateEvent, error: duplicateError } = await serviceClient
-    .from("page_visit_events")
-    .select("id")
-    .eq("visitor_key", visitorKey)
-    .eq("page_path", pagePath)
-    .gte("visit_date", duplicateSince)
-    .limit(1)
-    .maybeSingle();
-
-  if (!duplicateError && duplicateEvent) {
-    return json({ ok: true, skipped: true, reason: "duplicate" });
-  }
-
-  const { error } = await serviceClient.from("page_visit_events").insert({
+  const { duplicate } = pageViewBuffer.enqueue({
     page_path: pagePath,
     referrer_path: sanitizeReferrerHost(body.referrer),
     visitor_key: visitorKey,
@@ -165,6 +191,9 @@ export async function POST(request: Request) {
     },
   });
 
-  if (error) return telemetryUnavailable("database_write_failed", error);
-  return json({ ok: true, stored: true });
+  if (duplicate) {
+    return json({ ok: true, skipped: true, reason: "duplicate" });
+  }
+
+  return json({ ok: true, stored: true, buffered: true });
 }

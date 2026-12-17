@@ -10,7 +10,7 @@ import {
   getRequestSourceKey,
   getUserRateLimitKey,
 } from "@/lib/security/rate-limit";
-import { getTurnstileSecretKey, verifyTurnstileToken } from "@/lib/security/turnstile";
+import { isTurnstileConfigured, verifyTurnstileToken } from "@/lib/security/turnstile";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -51,9 +51,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "请求体格式无效" }, { status: 400 });
   }
 
-  // Server-side Turnstile enforcement: whenever TURNSTILE_SECRET_KEY is configured,
-  // every OTP send request must carry a fresh verified turnstileToken (prevents token reuse).
-  if (getTurnstileSecretKey()) {
+  // Server-side Turnstile enforcement: align strictly with /api/eco-transfer/status
+  // via isTurnstileConfigured() (requires both secret & site_key) to avoid one-sided deadlock.
+  if (isTurnstileConfigured()) {
     const rawTurnstileToken =
       typeof body.turnstileToken === "string"
         ? body.turnstileToken

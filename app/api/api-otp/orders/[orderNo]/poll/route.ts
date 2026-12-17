@@ -5,7 +5,7 @@ import {
   cacheFivemailLatestMailForMailbox,
   fetchFivemailOtpCode,
   isInboxStyleFivemailMailbox,
-  peekCachedFivemailLatestMail,
+  peekCachedFivemailLatestMailByMailboxId,
   type FivemailLatestMail,
 } from "@/lib/providers/fivemail/client";
 import {
@@ -102,6 +102,9 @@ export async function POST(request: Request, context: RouteContext) {
     }
     if (r.otp_status === "expired") return false;
     if (r.otp_status !== "done") return true;
+    // Never proxy upstream 5mail once the 7-day upstream poll window has elapsed,
+    // even for explicit single-mailbox refresh on already-done inbox-style rows.
+    if (!access.allowed || !access.upstreamPollAllowed) return false;
     // Allow explicit single-mailbox refresh on AnyMail / inbox-viewer rows to pick up newer mail or confirm links
     return Boolean(
       targetMailboxId &&
@@ -116,9 +119,11 @@ export async function POST(request: Request, context: RouteContext) {
   const mailSummaries: Record<string, FivemailLatestMail> = {};
 
   for (const r of rows) {
+    const rowId = String(r.id);
+    if (expiredReasons[rowId]) continue;
     if (r.otp_status === "done") {
-      const cached = peekCachedFivemailLatestMail(String(r.upstream_uid ?? ""));
-      if (cached) mailSummaries[String(r.id)] = cached;
+      const cached = peekCachedFivemailLatestMailByMailboxId(rowId);
+      if (cached) mailSummaries[rowId] = cached;
     }
   }
 

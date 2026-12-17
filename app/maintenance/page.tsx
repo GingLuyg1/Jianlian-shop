@@ -3,13 +3,13 @@ import { Wrench } from "lucide-react";
 
 import { DEFAULT_PUBLIC_SETTINGS } from "@/lib/settings/types";
 import { readPublicSettings } from "@/lib/settings/server";
-import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
+import { hasSupabaseServerConfig } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
 async function loadSettings() {
   if (!hasSupabaseServerConfig()) return DEFAULT_PUBLIC_SETTINGS;
-  const result = await readPublicSettings(getSupabaseServerClient());
+  const result = await readPublicSettings();
   return result.settings;
 }
 

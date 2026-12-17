@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { createSingletonTtlCache } from "@/lib/cache/server-memory-cache";
+import { getSupabasePublicAnonClient } from "@/lib/supabase/server";
 import {
   isValidTelegramChatId,
   isValidTelegramChatIdList,
@@ -55,24 +57,64 @@ function normalizeRows(rows: Array<{ setting_key: string; setting_value: unknown
   return values;
 }
 
-export async function readPublicSettings(supabase: SupabaseClient): Promise<SettingsReadResult<PublicSiteSettings>> {
-  const { data, error } = await supabase
-    .from("site_settings")
-    .select("setting_key,setting_value")
-    .eq("is_public", true);
+class PublicSettingsDegradedError extends Error {
+  readonly degradedPayload: SettingsReadResult<PublicSiteSettings>;
 
-  if (error) {
+  constructor(degradedPayload: SettingsReadResult<PublicSiteSettings>, cause?: unknown) {
+    super(degradedPayload.error || "SETTINGS_DEGRADED");
+    this.name = "PublicSettingsDegradedError";
+    this.degradedPayload = degradedPayload;
+    if (cause !== undefined) {
+      (this as { cause?: unknown }).cause = cause;
+    }
+  }
+}
+
+const publicSettingsCache = createSingletonTtlCache<SettingsReadResult<PublicSiteSettings>>({
+  ttlMs: 90_000,
+  staleWhileRevalidateMs: 30_000,
+  namespaces: ["settings"],
+});
+
+export async function readPublicSettings(
+  _requestSupabase?: SupabaseClient
+): Promise<SettingsReadResult<PublicSiteSettings>> {
+  try {
+    return await publicSettingsCache.getOrLoad(async () => {
+      // Never capture a request-scoped cookie Supabase client inside SWR cache closures:
+      // background refreshes can execute after the Next.js request scope ends.
+      const publicSupabase = getSupabasePublicAnonClient();
+      const { data, error } = await publicSupabase
+        .from("site_settings")
+        .select("setting_key,setting_value")
+        .eq("is_public", true);
+
+      if (error) {
+        throw new PublicSettingsDegradedError(
+          {
+            settings: DEFAULT_PUBLIC_SETTINGS,
+            needsMigration: isMissingSettingsTable(error),
+            error: "公开配置读取失败，已使用安全默认配置。",
+          },
+          error
+        );
+      }
+
+      return {
+        settings: parseSettings(normalizeRows(data), false) as PublicSiteSettings,
+        needsMigration: false,
+      };
+    });
+  } catch (err) {
+    if (err instanceof PublicSettingsDegradedError) {
+      return err.degradedPayload;
+    }
     return {
       settings: DEFAULT_PUBLIC_SETTINGS,
-      needsMigration: isMissingSettingsTable(error),
+      needsMigration: false,
       error: "公开配置读取失败，已使用安全默认配置。",
     };
   }
-
-  return {
-    settings: parseSettings(normalizeRows(data), false) as PublicSiteSettings,
-    needsMigration: false,
-  };
 }
 
 export async function readAdminSettings(supabase: SupabaseClient): Promise<SettingsReadResult<AdminSiteSettings>> {
@@ -313,8 +355,8 @@ export async function saveAdminSettings(supabase: SupabaseClient, userId: string
   return { ok: true as const };
 }
 
-export async function getPromotionSettings(supabase: SupabaseClient) {
-  const result = await readPublicSettings(supabase);
+export async function getPromotionSettings(_supabase?: SupabaseClient) {
+  const result = await readPublicSettings();
   return {
     enabled: result.settings.promotion_enabled,
     commissionRate: result.settings.promotion_commission_rate,

@@ -471,7 +471,14 @@ async function queryProvider(session: PaymentSession): Promise<ProviderSummary> 
       expectedProviderOrderNo: session.providerOrderNo ?? undefined,
       expectedAmount: session.localAmount,
       expectedCurrency: session.currency === "USDT" ? "USDT" : "CNY",
-      expectedChannel: session.channelCode === "wechat" ? "wechat" : session.channelCode === "alipay" ? "alipay" : undefined,
+      expectedChannel:
+        session.channelCode === "wechat"
+          ? "wechat"
+          : session.channelCode === "alipay"
+            ? "alipay"
+            : session.channelCode === "alipay_invoice"
+              ? "alipay_invoice"
+              : undefined,
     },
   );
   const raw = result as {

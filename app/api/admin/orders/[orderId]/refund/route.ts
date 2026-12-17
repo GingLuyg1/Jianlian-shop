@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { requireApiSuperAdmin } from "@/lib/admin/api-auth";
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { invalidateDashboardSummaryCache } from "@/lib/admin/dashboard-summary-cache";
+import { invalidateServerCache } from "@/lib/cache/server-memory-cache";
 import { closeUndeliveredRecordsForRefundedOrder } from "@/lib/orders/refund-closure";
 import { computeOrderRefundableProductCap, isValueAddedServiceSchemaMissing } from "@/lib/addons/value-added-service";
 import { notifyTelegramRefund } from "@/lib/notifications/telegram";
@@ -361,6 +362,7 @@ export async function POST(request: Request, context: RouteContext) {
         });
       }
       invalidateDashboardSummaryCache();
+      invalidateServerCache("admin_badges");
 
       const resultObj = {
         ok: true,
@@ -579,6 +581,7 @@ export async function POST(request: Request, context: RouteContext) {
         });
       }
       invalidateDashboardSummaryCache();
+      invalidateServerCache("admin_badges");
 
       const resultObj = {
         ok: true,
@@ -667,6 +670,7 @@ export async function POST(request: Request, context: RouteContext) {
       });
     }
     invalidateDashboardSummaryCache();
+    invalidateServerCache("admin_badges");
 
     void notifyTelegramRefund(
       {

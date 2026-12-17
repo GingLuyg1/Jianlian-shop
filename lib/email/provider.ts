@@ -88,7 +88,8 @@ async function sendWithResend(input: SendEmailInput, from: string, apiKey: strin
       html: input.html,
       text: input.text,
     };
-    if (input.replyTo?.trim()) payload.reply_to = input.replyTo.trim();
+    const resolvedReplyTo = input.replyTo?.trim() || process.env.EMAIL_REPLY_TO?.trim() || "Xilu@jianlian.shop";
+    if (resolvedReplyTo) payload.reply_to = resolvedReplyTo;
 
     const response = await fetch(RESEND_EMAIL_ENDPOINT, {
       method: "POST",
