@@ -106,3 +106,24 @@ test("Bilingual SEO architecture contracts: hreflang, SSR summary, /en routes, a
   assert.match(tutorialLanding, /"@type": "Article"/);
   assert.match(tutorialLanding, /"@type": "BreadcrumbList"/);
 });
+
+test("English /en/products/[id] SSR renders visible English content and avoids duplicate H1 tags", () => {
+  const shell = readSource("components/products/ProductSeoShell.tsx");
+  assert.match(shell, /shortDescription:\s*displayShortDesc/);
+  assert.match(shell, /<article className="sr-only" lang=\{locale\} aria-label=\{displayName\}>\s*<h2>\{displayName\}<\/h2>/);
+  assert.doesNotMatch(shell, /<article className="sr-only"[\s\S]*?<h1>/);
+
+  const detailPage = readSource("app/products/[id]/page.tsx");
+  assert.match(detailPage, /const isEnSsr = localizedSummary\?\.locale === "en";/);
+  assert.match(detailPage, /checkoutPath:\s*productIdentifier\s*\?\s*`\$\{isEnSsr \? "\/en" : ""\}\/products\/\$\{encodeURIComponent\(productIdentifier\)\}`/);
+  assert.match(detailPage, /\{displayTitle\}/);
+  assert.match(detailPage, /\{displayShortDescription\}/);
+  assert.match(detailPage, /\{displayDescription\}/);
+  assert.match(detailPage, /\{displayPriceText\}/);
+  assert.match(detailPage, /\{isEnSsr \? "Product Details" : "商品说明"\}/);
+  assert.match(detailPage, /\{isEnSsr \? "Purchase Notes" : "购买须知"\}/);
+
+  const seoI18n = readSource("lib/seo-i18n.ts");
+  assert.match(seoI18n, /function replacePhraseWithSafeSpacing/);
+  assert.match(seoI18n, /\.replace\(\/\(\\d\{4\}\)年\/g, "\$1"\)/);
+});

@@ -301,6 +301,10 @@ export async function ProductSeoLayoutShell(props: {
   const displayName = locale === "en" ? translateSeoTextToEnglish(product.name) || product.name : product.name;
   const displayCategory =
     locale === "en" && categoryPath ? translateSeoTextToEnglish(categoryPath) : categoryPath;
+  const displayShortDesc =
+    locale === "en"
+      ? translateSeoTextToEnglish(product.short_description || "")
+      : (product.short_description || "");
   const displayDesc =
     locale === "en"
       ? translateSeoTextToEnglish(product.description || product.short_description || "")
@@ -320,6 +324,7 @@ export async function ProductSeoLayoutShell(props: {
         locale,
         name: displayName,
         categoryPath: displayCategory,
+        shortDescription: displayShortDesc,
         description: displayDesc,
         priceText: ssrPriceText,
       }}
@@ -336,7 +341,7 @@ export async function ProductSeoLayoutShell(props: {
       {/* Server-rendered semantic product summary ensures search crawlers immediately receive
           unique, non-thin localized content before client hydration without altering visual UI. */}
       <article className="sr-only" lang={locale} aria-label={displayName}>
-        <h1>{displayName}</h1>
+        <h2>{displayName}</h2>
         <p>
           {locale === "en"
             ? `Catalog SKU: ${product.slug || product.id}. Category: ${displayCategory || "Digital Goods"}. Price: ${usdDisplay || `$${Number(product.price ?? 0).toFixed(2)}`} (USDT). Stock: ${stockCount > 0 ? `${stockCount} available` : "Currently out of stock"}. Payment methods: USDT (BEP20 / TRC20), Alipay, WeChat Pay. Instant automated fulfillment on Jianlian Shop.`

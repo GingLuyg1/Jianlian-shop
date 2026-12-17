@@ -8,6 +8,7 @@ export type InitialLocalizedSummary = {
   locale: "zh-CN" | "en";
   name: string;
   categoryPath: string;
+  shortDescription?: string;
   description: string;
   priceText: string;
 };

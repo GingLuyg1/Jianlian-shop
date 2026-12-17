@@ -35,14 +35,33 @@ const EXTRA_SEO_EXACT_MAP: Record<string, string> = {
 
 const EXTRA_SEO_PHRASE_PAIRS: ReadonlyArray<[string, string]> = [
   ["系统自动直采发放，下单后自动发货", "Instant auto-delivery right after payment"],
+  ["系统自动直发，下单后自动发货", "Instant auto-delivery right after payment"],
   ["下单后系统自动发货", "Instant auto-delivery upon payment"],
+  ["下单后自动发货", "Instant auto-delivery upon payment"],
+  ["系统自动直发", "Instant automated delivery"],
   ["自动发货 · 独享账号", "Instant Auto-Delivery · Private Account"],
+  ["商品介绍", "Product overview: "],
+  ["临时邮箱可能过期", "temporary mailbox may expire"],
+  ["邮箱已绑定", "email linked"],
+  ["邮箱绑定", "Email Linked"],
+  ["独立稳定", "private and stable"],
+  ["独享稳定", "private and stable"],
+  ["注册老号", "aged account"],
+  ["真人号资源", "real profile accounts"],
+  ["真人号", "Real Profile"],
+  ["已开启2FA", "2FA Enabled"],
+  ["已开启 2FA", "2FA Enabled"],
+  ["支持改密", "password changeable"],
+  ["可改密", "password changeable"],
+  ["包首登", "first-login guaranteed"],
   ["自动发货", "Instant Delivery"],
   ["质保订阅", "Warranty Subscription"],
   ["成品号", "Ready Account"],
   ["独享", "Private"],
   ["带密保可改密", "Security Q&A · Password Changeable"],
   ["老号", "Aged Account"],
+  ["资源", "resources"],
+  ["粉丝", "Followers"],
   ["美国", "US"],
   ["英国", "UK"],
   ["日本", "Japan"],
@@ -68,6 +87,26 @@ const COMBINED_SEO_PHRASE_PAIRS: ReadonlyArray<[string, string]> = [
   ...CATALOG_PHRASE_PAIRS,
 ].sort((a, b) => b[0].length - a[0].length);
 
+function replacePhraseWithSafeSpacing(source: string, zh: string, en: string): string {
+  if (!zh || !source.includes(zh)) return source;
+  const parts = source.split(zh);
+  let out = parts[0];
+  for (let i = 1; i < parts.length; i += 1) {
+    const nextPart = parts[i];
+    const trimmedEn = en.trim();
+    if (!trimmedEn) {
+      out += nextPart;
+      continue;
+    }
+    const prevChar = out.slice(-1);
+    const nextChar = nextPart.charAt(0);
+    const needsLeadingSpace = /[A-Za-z0-9)]$/.test(prevChar) && /^[A-Za-z0-9(]/.test(trimmedEn);
+    const needsTrailingSpace = /[A-Za-z0-9)]$/.test(trimmedEn) && /^[A-Za-z0-9(]/.test(nextChar);
+    out += `${needsLeadingSpace ? " " : ""}${trimmedEn}${needsTrailingSpace ? " " : ""}${nextPart}`;
+  }
+  return out;
+}
+
 /**
  * Pure server-side translator that reuses the storefront's English catalog dictionary
  * and dynamic pattern rules to produce clean English SEO titles, descriptions, and JSON-LD.
@@ -92,11 +131,23 @@ export function translateSeoTextToEnglish(raw: string | null | undefined): strin
   let out = input;
   for (const [zh, en] of COMBINED_SEO_PHRASE_PAIRS) {
     if (zh && out.includes(zh)) {
-      out = out.split(zh).join(en);
+      out = replacePhraseWithSafeSpacing(out, zh, en);
     }
   }
 
   return out
+    .replace(/(\d{4})年/g, "$1")
+    .replace(/(\d+)年/g, "$1-Year")
+    .replace(/，/g, ", ")
+    .replace(/。/g, ". ")
+    .replace(/；/g, "; ")
+    .replace(/：/g, ": ")
+    .replace(/、/g, ", ")
+    .replace(/（/g, " (")
+    .replace(/）/g, ") ")
+    .replace(/【/g, "[")
+    .replace(/】/g, "] ")
+    .replace(/\s+([,.;:!?])/g, "$1")
     .replace(/[｜|]\s*[｜|]+/g, "|")
     .replace(/\s{2,}/g, " ")
     .trim();

@@ -122,15 +122,19 @@ function InfoItem({
   );
 }
 
-function ProductDetailLoadingCard() {
+function ProductDetailLoadingCard({ isEn = false }: { isEn?: boolean }) {
   return (
     <Card className="border-orange-100/90 bg-white/95 shadow-[0_14px_40px_-22px_rgba(133,82,43,0.2)]">
       <CardContent className="flex min-h-[420px] items-center justify-center p-8">
         <div className="flex flex-col items-center gap-3.5 rounded-2xl border border-orange-100/90 bg-white/95 px-9 py-7 shadow-[0_16px_40px_-18px_rgba(169,103,52,0.28)]">
           <OptionLoadingSpinner active size="lg" />
           <div className="text-center">
-            <div className="text-sm font-bold text-slate-800">正在加载商品详情</div>
-            <div className="mt-1 text-xs text-slate-500">同步最新库存与规格信息，请稍候...</div>
+            <div className="text-sm font-bold text-slate-800">
+              {isEn ? "Loading product details" : "正在加载商品详情"}
+            </div>
+            <div className="mt-1 text-xs text-slate-500">
+              {isEn ? "Syncing live stock and specifications..." : "同步最新库存与规格信息，请稍候..."}
+            </div>
           </div>
         </div>
       </CardContent>
@@ -145,13 +149,17 @@ function ProductDetailContent() {
   const routeId = params?.id;
   const productIdentifier = Array.isArray(routeId) ? routeId[0] : (routeId ?? "");
   const initialSeo = useInitialSeoProduct();
+  const localizedSummary = initialSeo.localizedSummary ?? null;
+  const isEnSsr = localizedSummary?.locale === "en";
   const initialStatus = initialSeo.product ? "ready" : "loading";
 
   const checkout = useCheckoutState({
     productId: productIdentifier,
     initialProduct: initialSeo.product,
     initialCategories: initialSeo.categories,
-    checkoutPath: productIdentifier ? `/products/${encodeURIComponent(productIdentifier)}` : undefined,
+    checkoutPath: productIdentifier
+      ? `${isEnSsr ? "/en" : ""}/products/${encodeURIComponent(productIdentifier)}`
+      : undefined,
   });
 
   const {
@@ -226,10 +234,13 @@ function ProductDetailContent() {
     };
   }, [product?.id, status]);
 
-  const categoryPath = useMemo(
+  const rawCategoryPath = useMemo(
     () => getCategoryPath(categories, product?.category_id ?? null),
     [categories, product?.category_id]
   );
+  const categoryPath = isEnSsr
+    ? localizedSummary?.categoryPath || (rawCategoryPath === "未分类" ? "Digital Goods" : rawCategoryPath)
+    : rawCategoryPath;
 
   const originalPrice = selectedSkuRow ? selectedSkuRow.original_price : product?.original_price ?? null;
   const deliveryType = rawEffectiveDeliveryType || selectedSkuRow?.delivery_type || product?.delivery_type || "manual";
@@ -239,6 +250,46 @@ function ProductDetailContent() {
   const productSoldOut = Boolean(
     product && (product.status === "sold_out" || (!isPreorderItem && effectiveStock <= 0))
   );
+  const displayTitle = isEnSsr && localizedSummary?.name ? localizedSummary.name : (product?.name ?? "");
+  const displayShortDescription = isEnSsr
+    ? localizedSummary?.shortDescription || ""
+    : (product?.short_description ?? "");
+  const displayDescription = isEnSsr
+    ? localizedSummary?.description ||
+      localizedSummary?.shortDescription ||
+      "Instant automated digital delivery on Jianlian Shop. Contact live support before ordering if you have any questions."
+    : product?.description ||
+      product?.short_description ||
+      "该商品暂未填写详细说明，下单前如需确认更多信息，请联系在线客服。";
+  const displayPriceText =
+    isEnSsr && !selectedSkuRow && localizedSummary?.priceText
+      ? localizedSummary.priceText
+      : formatPrice(settings.currency_symbol, unitPrice);
+  const displayStockBadgeText = isEnSsr
+    ? productSoldOut
+      ? "Out of Stock"
+      : isPreorderItem
+        ? "Pre-Order"
+        : `In Stock: ${effectiveStock}`
+    : `${getStockLabel(effectiveStock, productSoldOut, selectedSkuRow?.metadata ?? product?.metadata, deliveryType)}：${effectiveStock}`;
+  const displayDeliveryLabel = isEnSsr
+    ? deliveryType === "shipping"
+      ? "Ships within 24h"
+      : deliveryType === "automatic"
+        ? "Instant Auto-Delivery"
+        : "Manual Fulfillment"
+    : deliveryType === "shipping"
+      ? "下单24小时内物流发货"
+      : getDeliveryLabel(deliveryType, product?.metadata);
+  const displayStatusBadgeText = isEnSsr
+    ? product?.status === FRONTEND_ACTIVE_PRODUCT_STATUS && !productSoldOut
+      ? "Available"
+      : product?.status === "sold_out" || productSoldOut
+        ? "Out of Stock"
+        : "Unavailable"
+    : product
+      ? getStatusLabel(product, productSoldOut)
+      : "";
 
   const purchasePanelNode = checkoutProduct ? (
     <CheckoutPurchasePanel
@@ -248,13 +299,15 @@ function ProductDetailContent() {
       headerSlot={
         !isMobile ? (
           <div className="flex items-center justify-between gap-3 border-b border-orange-100/80 pb-2.5">
-            <div className="text-base font-bold text-slate-900">商品购买</div>
+            <div className="text-base font-bold text-slate-900">
+              {isEnSsr ? "Order Summary" : "商品购买"}
+            </div>
             <button
               type="button"
-              onClick={() => router.push("/")}
+              onClick={() => router.push(isEnSsr ? "/en" : "/")}
               className="shrink-0 text-sm text-muted-foreground hover:text-primary"
             >
-              返回首页
+              {isEnSsr ? "Home" : "返回首页"}
             </button>
           </div>
         ) : null
@@ -273,17 +326,25 @@ function ProductDetailContent() {
     <PublicLayout contentClassName="max-w-none px-4 py-3 md:px-6">
       <div
         data-testid="product-detail-shell"
+        lang={isEnSsr ? "en" : "zh-CN"}
         className="mx-auto w-full max-w-[1668px] overflow-visible"
       >
         {status === "loading" ? (
-          <ProductDetailLoadingCard />
+          <ProductDetailLoadingCard isEn={isEnSsr} />
         ) : status === "read_failed" ? (
-          <StateCard title="商品读取失败" description={readError || "商品读取失败，请重试"} tone="error" onRetry={reloadProduct} />
+          <StateCard
+            title={isEnSsr ? "Failed to Load Product" : "商品读取失败"}
+            description={readError || (isEnSsr ? "Unable to load product details. Please try again." : "商品读取失败，请重试")}
+            tone="error"
+            isEn={isEnSsr}
+            onRetry={reloadProduct}
+          />
         ) : status === "not_found" || !product ? (
           <StateCard
-            title="商品不存在"
-            description="当前商品可能已删除，或链接已失效。"
+            title={isEnSsr ? "Product Not Found" : "商品不存在"}
+            description={isEnSsr ? "This product may have been removed or the link is no longer valid." : "当前商品可能已删除，或链接已失效。"}
             tone="warning"
+            isEn={isEnSsr}
           />
         ) : (
           <div
@@ -315,7 +376,7 @@ function ProductDetailContent() {
                   className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-primary"
                 >
                   <ArrowLeft className="h-4 w-4" />
-                  返回上一页
+                  {isEnSsr ? "Back" : "返回上一页"}
                 </button>
 
                 <Card>
@@ -323,7 +384,7 @@ function ProductDetailContent() {
                     <div className="mx-auto aspect-square w-full max-w-[180px] overflow-hidden rounded-2xl border border-orange-100 bg-white sm:mx-0 sm:max-w-none">
                       <img
                         src={selectedSkuRow?.image_url || product.image_url || PRODUCT_IMAGE_FALLBACK}
-                        alt={product.name}
+                        alt={displayTitle}
                         fetchPriority="high"
                         className="h-full w-full object-cover"
                         onError={(event) => setProductImageFallback(event.currentTarget)}
@@ -333,19 +394,19 @@ function ProductDetailContent() {
                     <div className="min-w-0">
                       <div className="mb-2 text-xs text-muted-foreground">{categoryPath}</div>
                       <h1 className="break-words text-2xl font-black leading-tight text-slate-950">
-                        {product.name}
+                        {displayTitle}
                       </h1>
-                      {product.short_description ? (
+                      {displayShortDescription ? (
                         <p className="mt-3 text-sm leading-6 text-muted-foreground">
-                          {product.short_description}
+                          {displayShortDescription}
                         </p>
                       ) : null}
 
                       <div className="mt-5 flex flex-wrap items-center gap-3">
                         <span className="text-3xl font-black text-primary">
-                          {formatPrice(settings.currency_symbol, unitPrice)}
+                          {displayPriceText}
                         </span>
-                        {settings.show_original_price && originalPrice ? (
+                        {!isEnSsr && settings.show_original_price && originalPrice ? (
                           <span className="text-sm text-muted-foreground line-through">
                             {formatPrice(settings.currency_symbol, originalPrice)}
                           </span>
@@ -359,24 +420,28 @@ function ProductDetailContent() {
                                 : "border-green-200 bg-green-50 text-green-700"
                             )}
                           >
-                            {getStockLabel(effectiveStock, productSoldOut, selectedSkuRow?.metadata ?? product.metadata, deliveryType)}：{effectiveStock}
+                            {displayStockBadgeText}
                           </Badge>
                         ) : null}
                         <Badge variant="outline" className="border-orange-200 bg-orange-50 font-semibold text-primary">
-                          {deliveryType === "shipping" ? "下单24小时内物流发货" : getDeliveryLabel(deliveryType, product.metadata)}
+                          {displayDeliveryLabel}
                         </Badge>
                         <Badge variant="outline" className="border-orange-200 bg-white text-primary">
-                          {getStatusLabel(product, productSoldOut)}
+                          {displayStatusBadgeText}
                         </Badge>
                       </div>
 
                       {productInactive ? (
                         <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-700">
-                          商品已下架，暂不支持购买。
+                          {isEnSsr
+                            ? "This product is currently unavailable for purchase."
+                            : "商品已下架，暂不支持购买。"}
                         </div>
                       ) : productSoldOut ? (
                         <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
-                          商品已售罄，可查看详情但暂不支持下单。
+                          {isEnSsr
+                            ? "Currently out of stock. You can review product details, but ordering is temporarily disabled."
+                            : "商品已售罄，可查看详情但暂不支持下单。"}
                         </div>
                       ) : null}
                     </div>
@@ -423,30 +488,36 @@ function ProductDetailContent() {
                   <>
                     <Card>
                       <CardHeader>
-                        <CardTitle className="text-base">商品说明</CardTitle>
+                        <CardTitle className="text-base">
+                          {isEnSsr ? "Product Details" : "商品说明"}
+                        </CardTitle>
                       </CardHeader>
                       <CardContent className="space-y-4 text-sm leading-7 text-muted-foreground">
-                        <p>
-                          {product.description ||
-                            product.short_description ||
-                            "该商品暂未填写详细说明，下单前如需确认更多信息，请联系在线客服。"}
-                        </p>
+                        <p>{displayDescription}</p>
 
                         <div className="grid gap-3 sm:grid-cols-3">
                           <InfoItem
                             icon={ShieldCheck}
-                            title="安全合规"
-                            desc="下单前请核对商品用途，非商品问题不支持退换。"
+                            title={isEnSsr ? "Verified & Compliant" : "安全合规"}
+                            desc={
+                              isEnSsr
+                                ? "Please verify product specifications before ordering. Non-defective digital items are non-refundable."
+                                : "下单前请核对商品用途，非商品问题不支持退换。"
+                            }
                           />
                           <InfoItem
                             icon={PackageCheck}
-                            title="交付方式"
-                            desc={getDeliveryLabel(deliveryType, product.metadata)}
+                            title={isEnSsr ? "Delivery Method" : "交付方式"}
+                            desc={displayDeliveryLabel}
                           />
                           <InfoItem
                             icon={Headphones}
-                            title="售后支持"
-                            desc="有疑问请先联系在线客服确认。"
+                            title={isEnSsr ? "Live Support" : "售后支持"}
+                            desc={
+                              isEnSsr
+                                ? "Contact live support before ordering if you need assistance."
+                                : "有疑问请先联系在线客服确认。"
+                            }
                           />
                         </div>
                       </CardContent>
@@ -454,12 +525,24 @@ function ProductDetailContent() {
 
                     <Card className="rounded-b-none">
                       <CardHeader>
-                        <CardTitle className="text-base">购买须知</CardTitle>
+                        <CardTitle className="text-base">
+                          {isEnSsr ? "Purchase Notes" : "购买须知"}
+                        </CardTitle>
                       </CardHeader>
                       <CardContent className="space-y-3 text-sm leading-7 text-muted-foreground">
-                        <p>1. 下单前请确认商品名称、规格、库存状态和交付方式。</p>
-                        <p>2. 账号、卡密和数字交付类商品属于一次性商品，售出后不支持无理由退换。</p>
-                        <p>3. 商品库存、价格和 SKU 状态以服务端创建订单时重新校验结果为准。</p>
+                        {isEnSsr ? (
+                          <>
+                            <p>1. Please confirm the product title, SKU option, stock status, and delivery method before checkout.</p>
+                            <p>2. Accounts, redemption codes, and digital items are single-use goods and cannot be refunded once delivered unless defective.</p>
+                            <p>3. Final stock, pricing, and SKU availability are validated server-side when creating your order.</p>
+                          </>
+                        ) : (
+                          <>
+                            <p>1. 下单前请确认商品名称、规格、库存状态和交付方式。</p>
+                            <p>2. 账号、卡密和数字交付类商品属于一次性商品，售出后不支持无理由退换。</p>
+                            <p>3. 商品库存、价格和 SKU 状态以服务端创建订单时重新校验结果为准。</p>
+                          </>
+                        )}
                       </CardContent>
                     </Card>
                   </>
@@ -676,11 +759,13 @@ function StateCard({
   title,
   description,
   tone,
+  isEn = false,
   onRetry,
 }: {
   title: string;
   description: string;
   tone: "error" | "warning";
+  isEn?: boolean;
   onRetry?: () => void;
 }) {
   return (
@@ -695,11 +780,11 @@ function StateCard({
           {onRetry ? (
             <Button onClick={onRetry}>
               <RefreshCw className="mr-2 h-4 w-4" />
-              重新加载
+              {isEn ? "Reload" : "重新加载"}
             </Button>
           ) : null}
-          <Button variant="outline" onClick={() => window.location.assign("/")}>
-            返回首页
+          <Button variant="outline" onClick={() => window.location.assign(isEn ? "/en" : "/")}>
+            {isEn ? "Home" : "返回首页"}
           </Button>
         </div>
       </CardContent>
