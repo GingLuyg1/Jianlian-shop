@@ -556,20 +556,8 @@ export default function PublicSidebar({
               <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#FAF0E4] text-[#C24D18]">
                 <LayoutGrid className="h-3.5 w-3.5" />
               </span>
-              <span className="flex flex-col items-center text-[10.5px] font-extrabold leading-[1.15] tracking-wider">
-                {drawerOpen ? (
-                  <>
-                    <span>收</span>
-                    <span>起</span>
-                  </>
-                ) : (
-                  <>
-                    <span>全</span>
-                    <span>部</span>
-                    <span>分</span>
-                    <span>类</span>
-                  </>
-                )}
+              <span className="text-[10.5px] font-extrabold leading-none tracking-wider [writing-mode:vertical-rl]">
+                {drawerOpen ? "收起" : "全部分类"}
               </span>
               <ChevronRight
                 className={cn(

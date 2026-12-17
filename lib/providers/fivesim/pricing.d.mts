@@ -45,3 +45,6 @@ export declare const FIVESIM_COUNTRY_LABELS: Record<
 >;
 export declare function getFivesimCountryLabel(countryCode: string, fallbackEn?: string): string;
 export declare function getFivesimProductLabel(productCode: string): string;
+export declare function sortTempPhoneCatalogOffers<
+  T extends { stock: number; rate: number | null; sellPriceCny: number }
+>(offers: readonly T[]): T[];

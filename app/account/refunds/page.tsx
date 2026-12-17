@@ -4,7 +4,10 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, RefreshCcw } from "lucide-react";
 
+import glass from "@/components/account/AccountGlass.module.css";
+import styles from "@/components/account/AccountCenter.module.css";
 import { REFUND_STATUS_LABELS, formatMoney } from "@/lib/refunds/refund-utils";
+import { cn } from "@/lib/utils";
 
 type RefundRow = {
   id: string;
@@ -49,34 +52,59 @@ export default function AccountRefundsPage() {
   }, [loadRefunds]);
 
   return (
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 py-2">
-        <div className="flex items-center justify-between gap-3">
+    <div
+      data-account-page="/account/refunds"
+      data-account-ready={!loading && !error}
+      aria-busy={loading}
+      className={cn(
+        `${glass.surface} ${styles.panel} ${styles.page} flex h-full min-h-0 flex-col overflow-hidden`,
+        "max-md:border-0 max-md:shadow-none max-md:bg-transparent"
+      )}
+    >
+      <div className={`${glass.hero} ${styles.pageHeader} max-md:px-4 max-md:py-3`}>
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <Link href="/account/orders" className="inline-flex items-center gap-2 text-sm text-slate-500 hover:text-orange-600">
-              <ArrowLeft className="h-4 w-4" /> 返回我的订单
+            <Link
+              href="/account/orders"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition hover:text-orange-600"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" /> 返回我的订单
             </Link>
-            <h1 className="mt-3 text-2xl font-bold text-slate-950">退款 / 售后记录</h1>
-            <p className="mt-1 text-sm text-slate-500">仅展示当前账号的历史退款和售后记录；如需处理，请联系人工客服。</p>
+            <h1 className="mt-2 text-xl font-semibold text-slate-950">退款 / 售后记录</h1>
+            <p className="mt-1 text-sm text-slate-500">
+              仅展示当前账号的历史退款和售后记录；如需处理，请联系人工客服。
+            </p>
           </div>
-          <button onClick={loadRefunds} className="inline-flex items-center gap-2 rounded-lg border border-orange-100 bg-white px-3 py-2 text-sm text-slate-700 hover:bg-orange-50">
-            <RefreshCcw className="h-4 w-4" /> 刷新
+          <button
+            type="button"
+            onClick={loadRefunds}
+            className="inline-flex items-center gap-2 rounded-xl border border-[#ebd8c7]/80 bg-white/75 px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs backdrop-blur-md transition hover:border-orange-200 hover:bg-white"
+          >
+            <RefreshCcw className="h-3.5 w-3.5" /> 刷新
           </button>
         </div>
+      </div>
 
-        <section className="min-h-[320px] overflow-hidden rounded-xl border border-orange-100 bg-white shadow-sm">
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-6 sm:px-6 max-md:px-1">
+        <section
+          className={cn(
+            glass.table,
+            "min-h-[320px] overflow-hidden rounded-2xl border border-white/80 bg-white/60 shadow-[0_14px_34px_-22px_rgba(133,82,43,0.22)] backdrop-blur-xl"
+          )}
+        >
           {loading ? (
-            <div className="flex h-64 items-center justify-center text-slate-500">正在读取退款记录...</div>
+            <div className="flex h-64 items-center justify-center text-sm text-slate-500">正在读取退款记录...</div>
           ) : error ? (
-            <div className="flex h-64 items-center justify-center text-red-500">{error}</div>
+            <div className="flex h-64 items-center justify-center px-4 text-center text-sm text-red-500">{error}</div>
           ) : refunds.length === 0 ? (
-            <div className="flex h-64 flex-col items-center justify-center text-center">
-              <div className="text-lg font-semibold text-slate-900">暂无退款记录</div>
+            <div className="flex h-64 flex-col items-center justify-center px-4 text-center">
+              <div className="text-base font-semibold text-slate-900">暂无退款记录</div>
               <p className="mt-2 text-sm text-slate-500">如有退款或售后问题，请通过网站现有客服渠道联系人工处理。</p>
             </div>
           ) : (
-            <div className="overflow-auto">
-              <table className="min-w-[980px] w-full text-left text-sm">
-                <thead className="bg-orange-50 text-slate-600">
+            <div className="overflow-x-auto">
+              <table className="min-w-[920px] w-full text-left text-sm">
+                <thead className="border-b border-[#eee1d4] bg-[#faf5ef]/85 text-xs font-semibold text-slate-600">
                   <tr>
                     <th className="px-4 py-3">退款单号</th>
                     <th className="px-4 py-3">订单号</th>
@@ -89,18 +117,26 @@ export default function AccountRefundsPage() {
                     <th className="px-4 py-3">完成时间</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="divide-y divide-orange-100/60">
                   {refunds.map((row) => (
-                    <tr key={row.id} className="border-t border-orange-50">
+                    <tr key={row.id} className="transition hover:bg-white/70">
                       <td className="px-4 py-3 font-medium text-slate-900">{row.refundNo}</td>
-                      <td className="px-4 py-3"><Link href={`/account/orders/${row.orderNo}`} className="text-orange-600 hover:underline">{row.orderNo}</Link></td>
+                      <td className="px-4 py-3">
+                        <Link href={`/account/orders/${row.orderNo}`} className="text-orange-600 hover:underline">
+                          {row.orderNo}
+                        </Link>
+                      </td>
                       <td className="px-4 py-3">{formatMoney(row.requestedAmount, row.currency)}</td>
-                      <td className="px-4 py-3">{row.approvedAmount == null ? "-" : formatMoney(row.approvedAmount, row.currency)}</td>
-                      <td className="px-4 py-3">{REFUND_STATUS_LABELS[row.status as keyof typeof REFUND_STATUS_LABELS] ?? row.status}</td>
+                      <td className="px-4 py-3">
+                        {row.approvedAmount == null ? "-" : formatMoney(row.approvedAmount, row.currency)}
+                      </td>
+                      <td className="px-4 py-3">
+                        {REFUND_STATUS_LABELS[row.status as keyof typeof REFUND_STATUS_LABELS] ?? row.status}
+                      </td>
                       <td className="px-4 py-3">{row.reasonDetail || row.reasonCode}</td>
                       <td className="px-4 py-3">{row.reviewNote || "-"}</td>
-                      <td className="px-4 py-3">{formatDate(row.createdAt)}</td>
-                      <td className="px-4 py-3">{formatDate(row.completedAt)}</td>
+                      <td className="px-4 py-3 text-slate-600">{formatDate(row.createdAt)}</td>
+                      <td className="px-4 py-3 text-slate-600">{formatDate(row.completedAt)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -109,6 +145,7 @@ export default function AccountRefundsPage() {
           )}
         </section>
       </div>
+    </div>
   );
 }
 

@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 
 import { Button } from "@/components/ui/button";
 import { GlassConfirmDialog } from "@/components/ui/GlassConfirmDialog";
+import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
 
 type PrivacySummary = {
   profile?: { email?: string | null; displayName?: string | null; accountStatus?: string | null; riskStatus?: string | null; createdAt?: string | null };
@@ -40,6 +41,8 @@ function makeClientRequestId(prefix: string) {
 
 export default function AccountPrivacyPage() {
   const email = useAccountEmail();
+  const { locale } = useStorefrontLocale();
+  const isEn = locale === "en";
   const initialSummary = email && cachedPrivacySummary?.email === email ? cachedPrivacySummary.data : null;
   const [summary, setSummary] = useState<PrivacySummary | null>(() => initialSummary);
   const [loading, setLoading] = useState(() => !initialSummary);
@@ -143,8 +146,9 @@ export default function AccountPrivacyPage() {
   }
 
   function requestDeletion() {
-    if (confirmText !== "确认注销") {
-      toast.error("请输入“确认注销”完成二次确认");
+    const normalized = confirmText.trim();
+    if (normalized !== "确认注销" && normalized.toUpperCase() !== "DELETE") {
+      toast.error(isEn ? 'Please type "DELETE" to confirm account deletion' : "请输入“确认注销”完成二次确认");
       return;
     }
     setConfirmMode("delete");
@@ -278,7 +282,7 @@ export default function AccountPrivacyPage() {
                   ) : null}
                   <div className="mt-3.5 grid min-w-0 gap-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,160px)_auto]">
                     <input className="h-10 rounded-xl border border-[#eadfd3] bg-white px-3 text-xs sm:text-sm placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30" value={reason} onChange={(event) => setReason(event.target.value)} placeholder="注销原因或补充说明" />
-                    <input className="h-10 rounded-xl border border-[#eadfd3] bg-white px-3 text-xs sm:text-sm placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30" value={confirmText} onChange={(event) => setConfirmText(event.target.value)} placeholder="输入：确认注销" />
+                    <input className="h-10 rounded-xl border border-[#eadfd3] bg-white px-3 text-xs sm:text-sm placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30" value={confirmText} onChange={(event) => setConfirmText(event.target.value)} placeholder={isEn ? "Type: DELETE" : "输入：确认注销"} />
                     <Button variant="destructive" className="h-10 rounded-xl text-xs sm:text-sm font-medium" onClick={requestDeletion} disabled={requesting}>
                       <OptionLoadingSpinner active={requesting} size="sm" className="mr-1.5" />
                       {!requesting ? <Trash2 className="mr-1.5 h-4 w-4" /> : null}

@@ -495,4 +495,14 @@ export const CHECKOUT_PAYMENT_EN_MAP: Record<string, string> = {
   "站内余额支付": "Balance Payment",
   "支付成功！正在自动跳转全球接码工作台并同步专属号码...":
     "Payment successful! Redirecting to Global SMS Inbox and syncing your number...",
+  // Payment & chain session statuses (payment-helpers.ts)
+  "支付处理中": "Processing Payment",
+  "支付失败": "Payment Failed",
+  "支付超时": "Payment Expired",
+  "订单关闭": "Order Closed",
+  "等待支付": "Awaiting Payment",
+  "人工核验中": "Under Manual Verification",
+  "等待区块确认": "Awaiting Block Confirmations",
+  "支付完成待重试": "Paid · Pending Retry",
+  "等待提交": "Awaiting Submission",
 };

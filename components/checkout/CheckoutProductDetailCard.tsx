@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
@@ -56,20 +57,52 @@ import {
   UltraMobileProductDetails,
   VodafoneSimProductDetails,
 } from "@/components/checkout/checkout-detail-registry";
-import {
-  AntigravityVerifyPassDetails,
-  AppleIdCustomDetails,
-  AppleIdDetails,
-  ClaudeManualServiceDetails,
-  GeminiGmailFixGuideDetails,
-  GeminiIosOfficialDetails,
-  GeminiPro3mWesubDetails,
-  GeminiRechargeDetails,
-  GptPremadeAccountDetails,
-  GptRechargeDetails,
-  GrokRechargeDetails,
-} from "@/components/checkout/CheckoutInlineProductDetails";
 import { DetailMetric, ProductArtwork } from "@/components/checkout/CheckoutProductWidgets";
+
+const AntigravityVerifyPassDetails = dynamic(
+  () => import("@/components/checkout/CheckoutInlineProductDetails").then((m) => m.AntigravityVerifyPassDetails),
+  { loading: () => <ProductDetailSkeleton /> }
+);
+const AppleIdCustomDetails = dynamic(
+  () => import("@/components/checkout/CheckoutInlineProductDetails").then((m) => m.AppleIdCustomDetails),
+  { loading: () => <ProductDetailSkeleton /> }
+);
+const AppleIdDetails = dynamic(
+  () => import("@/components/checkout/CheckoutInlineProductDetails").then((m) => m.AppleIdDetails),
+  { loading: () => <ProductDetailSkeleton /> }
+);
+const ClaudeManualServiceDetails = dynamic(
+  () => import("@/components/checkout/CheckoutInlineProductDetails").then((m) => m.ClaudeManualServiceDetails),
+  { loading: () => <ProductDetailSkeleton /> }
+);
+const GeminiGmailFixGuideDetails = dynamic(
+  () => import("@/components/checkout/CheckoutInlineProductDetails").then((m) => m.GeminiGmailFixGuideDetails),
+  { loading: () => <ProductDetailSkeleton /> }
+);
+const GeminiIosOfficialDetails = dynamic(
+  () => import("@/components/checkout/CheckoutInlineProductDetails").then((m) => m.GeminiIosOfficialDetails),
+  { loading: () => <ProductDetailSkeleton /> }
+);
+const GeminiPro3mWesubDetails = dynamic(
+  () => import("@/components/checkout/CheckoutInlineProductDetails").then((m) => m.GeminiPro3mWesubDetails),
+  { loading: () => <ProductDetailSkeleton /> }
+);
+const GeminiRechargeDetails = dynamic(
+  () => import("@/components/checkout/CheckoutInlineProductDetails").then((m) => m.GeminiRechargeDetails),
+  { loading: () => <ProductDetailSkeleton /> }
+);
+const GptPremadeAccountDetails = dynamic(
+  () => import("@/components/checkout/CheckoutInlineProductDetails").then((m) => m.GptPremadeAccountDetails),
+  { loading: () => <ProductDetailSkeleton /> }
+);
+const GptRechargeDetails = dynamic(
+  () => import("@/components/checkout/CheckoutInlineProductDetails").then((m) => m.GptRechargeDetails),
+  { loading: () => <ProductDetailSkeleton /> }
+);
+const GrokRechargeDetails = dynamic(
+  () => import("@/components/checkout/CheckoutInlineProductDetails").then((m) => m.GrokRechargeDetails),
+  { loading: () => <ProductDetailSkeleton /> }
+);
 
 export function CheckoutLoadingShell({
   isModal = false,

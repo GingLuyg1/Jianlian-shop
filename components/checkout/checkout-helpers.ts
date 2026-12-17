@@ -349,7 +349,7 @@ export function getProductImage(product: Product) {
   if (name.includes("giffgaff")) return "/assets/giffgaff-icon.svg";
   if (product.id.startsWith("dig-apple-id-")) return "/assets/digital-apple-id.svg";
   if (product.id.startsWith("dig-steam-") || name.includes("steam")) {
-    return "/assets/digital-steam.jpg";
+    return "/assets/digital-steam.svg";
   }
   if (product.id.startsWith("dig-gmail-") || name.includes("gmail")) {
     return "/assets/digital-gmail.svg";

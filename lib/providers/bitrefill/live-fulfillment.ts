@@ -326,6 +326,52 @@ async function commitBitrefillDelivery(input: {
   }
 }
 
+async function recordBitrefillNonFulfilledOutcome(input: {
+  service: SupabaseClient;
+  orderId: string;
+  orderItemId: string;
+  requestId: string;
+  attemptToken: string;
+  status: "FAILED" | "UNCERTAIN";
+  retryable: boolean;
+  errorCode: string;
+  invoiceId?: string | null;
+  triggerSource?: string;
+}) {
+  try {
+    const { error } = await input.service.rpc("record_supplier_fulfillment_outcome", {
+      p_supplier: "bitrefill",
+      p_order_id: input.orderId,
+      p_order_item_id: input.orderItemId,
+      p_request_id: input.requestId,
+      p_attempt_token: input.attemptToken,
+      p_status: input.status,
+      p_retryable: input.retryable,
+      p_error_code: input.errorCode.slice(0, 120),
+      p_provider_order_code: input.invoiceId ?? null,
+      p_delivery_content: null,
+      p_supplier_unit_price: null,
+      p_supplier_total_price: null,
+      p_trigger_source: input.triggerSource ?? "bitrefill_live_private_delivery",
+    });
+    if (error) {
+      console.error("[Bitrefill] record_supplier_fulfillment_outcome failed", {
+        orderId: input.orderId,
+        orderItemId: input.orderItemId,
+        status: input.status,
+        message: error.message,
+      });
+    }
+  } catch (err) {
+    console.error("[Bitrefill] record_supplier_fulfillment_outcome threw", {
+      orderId: input.orderId,
+      orderItemId: input.orderItemId,
+      status: input.status,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
 export async function reconcileBitrefillOrder(
   service: SupabaseClient,
   orderId: string,
@@ -422,6 +468,8 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
   for (const candidate of candidates) {
     summary.handled++;
     const logicalKey = createBitrefillLogicalKey(candidate.orderId, candidate.orderItemId);
+    let claimedRoot: { requestId: string; attemptToken: string } | null = null;
+    let outcomeRecorded = false;
 
     try {
       // 1. If an attempt already exists, reconcile only — NEVER double-submit
@@ -685,6 +733,10 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
       if (rootReadErr || !root?.attempt_token) {
         throw new Error("BITREFILL_ROOT_READ_FAILED");
       }
+      claimedRoot = {
+        requestId: String(root.request_id),
+        attemptToken: String(root.attempt_token),
+      };
 
       const semanticHash = createHash("sha256")
         .update(JSON.stringify({
@@ -757,6 +809,19 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
           p_next_status: "UNCERTAIN",
           p_external_invoice_id: null,
         });
+        await recordBitrefillNonFulfilledOutcome({
+          service,
+          orderId: candidate.orderId,
+          orderItemId: candidate.orderItemId,
+          requestId: claimedRoot.requestId,
+          attemptToken: claimedRoot.attemptToken,
+          status: "UNCERTAIN",
+          retryable: true,
+          errorCode: msg,
+          invoiceId: null,
+          triggerSource,
+        });
+        outcomeRecorded = true;
         summary.uncertain++;
         summary.lastErrorCode = msg;
         continue;
@@ -770,8 +835,10 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
         p_external_invoice_id: purchased.invoiceId,
       });
 
-      // 6. Poll REST GET /v2/invoices/{invoiceId} until delivered (bounded ~9s)
+      // 6. Poll REST GET /v2/invoices/{invoiceId} until delivered (bounded window)
       let delivered = false;
+      let deliveryFailed = false;
+      let failedErrorCode = "BITREFILL_DELIVERY_FAILED";
       for (let i = 0; i <= DEFAULT_POLL_DELAYS_MS.length; i++) {
         if (i > 0) await sleep(DEFAULT_POLL_DELAYS_MS[i - 1]);
         try {
@@ -781,8 +848,8 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
               service,
               orderId: candidate.orderId,
               orderItemId: candidate.orderItemId,
-              requestId: String(root.request_id),
-              attemptToken: String(root.attempt_token),
+              requestId: claimedRoot.requestId,
+              attemptToken: claimedRoot.attemptToken,
               attemptId,
               invoiceId: purchased.invoiceId,
               content: res.content,
@@ -791,10 +858,14 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
               usdCnyRate,
             });
             delivered = true;
+            outcomeRecorded = true;
             summary.fulfilled++;
             break;
           }
           if (res.failed) {
+            deliveryFailed = true;
+            const rawErr = (res as { error?: unknown; status?: unknown }).error ?? (res as { status?: unknown }).status;
+            failedErrorCode = rawErr ? `BITREFILL_DELIVERY_FAILED:${String(rawErr)}` : "BITREFILL_DELIVERY_FAILED";
             break;
           }
         } catch {
@@ -802,7 +873,46 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
         }
       }
 
-      if (!delivered) {
+      if (deliveryFailed) {
+        await recordBitrefillNonFulfilledOutcome({
+          service,
+          orderId: candidate.orderId,
+          orderItemId: candidate.orderItemId,
+          requestId: claimedRoot.requestId,
+          attemptToken: claimedRoot.attemptToken,
+          status: "FAILED",
+          retryable: false,
+          errorCode: failedErrorCode,
+          invoiceId: purchased.invoiceId,
+          triggerSource,
+        });
+        outcomeRecorded = true;
+        try {
+          await service
+            .from("supplier_purchase_attempts")
+            .update({ status: "FAILED" })
+            .eq("supplier", "bitrefill")
+            .eq("id", attemptId)
+            .in("status", ["EXTERNAL_CREATED", "RECONCILING"]);
+        } catch {
+          // Best-effort attempt finalization
+        }
+        summary.failed++;
+        summary.lastErrorCode = failedErrorCode;
+      } else if (!delivered) {
+        await recordBitrefillNonFulfilledOutcome({
+          service,
+          orderId: candidate.orderId,
+          orderItemId: candidate.orderItemId,
+          requestId: claimedRoot.requestId,
+          attemptToken: claimedRoot.attemptToken,
+          status: "UNCERTAIN",
+          retryable: true,
+          errorCode: "BITREFILL_DELIVERY_PENDING",
+          invoiceId: purchased.invoiceId,
+          triggerSource,
+        });
+        outcomeRecorded = true;
         summary.uncertain++;
         summary.lastErrorCode = "BITREFILL_DELIVERY_PENDING";
       }
@@ -814,6 +924,21 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
         sku: candidate.supplierSku,
         error: errorCode,
       });
+      if (claimedRoot && !outcomeRecorded) {
+        await recordBitrefillNonFulfilledOutcome({
+          service,
+          orderId: candidate.orderId,
+          orderItemId: candidate.orderItemId,
+          requestId: claimedRoot.requestId,
+          attemptToken: claimedRoot.attemptToken,
+          status: "FAILED",
+          retryable: true,
+          errorCode,
+          invoiceId: null,
+          triggerSource,
+        });
+        outcomeRecorded = true;
+      }
       summary.failed++;
       summary.lastErrorCode = errorCode;
     }

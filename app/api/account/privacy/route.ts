@@ -96,7 +96,10 @@ export async function POST(request: Request) {
     }
 
     if (action === "request_deletion") {
-      if (body?.confirmText !== "确认注销") return json({ error: "请输入“确认注销”完成二次确认。" }, { status: 400 });
+      const normalizedConfirm = String(body?.confirmText ?? "").trim();
+      if (normalizedConfirm !== "确认注销" && normalizedConfirm.toUpperCase() !== "DELETE") {
+        return json({ error: "请输入“确认注销”或 DELETE 完成二次确认。" }, { status: 400 });
+      }
       const blockers = await getDeletionBlockers(current.supabase, current.user.id);
       const service = getSupabaseServiceRoleClient();
       if (!service) return json({ error: "服务端隐私请求能力未配置。" }, { status: 500 });
@@ -104,7 +107,7 @@ export async function POST(request: Request) {
         supabase: service,
         userId: current.user.id,
         requestType: "account_deletion",
-        reason: body.reason ?? null,
+        reason: body?.reason ?? null,
         clientRequestId: requestId,
         metadata: { requestedBy: "user" },
       });

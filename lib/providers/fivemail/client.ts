@@ -1,5 +1,10 @@
 import "server-only";
 import {
+  isRedirectStatus,
+  MAX_FIVEMAIL_RESPONSE_BYTES,
+  readBoundedResponseText,
+} from "./http-guard.mjs";
+import {
   extractOtpCodeFromInboxMailList,
   isFivemailInboxViewerUrl,
 } from "./inbox-otp-extractor.mjs";
@@ -109,9 +114,13 @@ async function requestFivemail<T>(
       method: "GET",
       headers: { Accept: "application/json" },
       cache: "no-store",
+      redirect: "manual",
       signal: controller.signal,
     });
-    const text = await response.text();
+    if (isRedirectStatus(response.status)) {
+      throw new FivemailError("FIVEMAIL_UNEXPECTED_REDIRECT", "接码通道返回了未预期的重定向响应", { status: 502 });
+    }
+    const text = await readBoundedResponseText(response, MAX_FIVEMAIL_RESPONSE_BYTES);
     let parsed: { code?: unknown; message?: unknown; msg?: unknown; data?: unknown } | null = null;
     try {
       parsed = JSON.parse(text) as { code?: unknown; message?: unknown; msg?: unknown; data?: unknown };
@@ -128,6 +137,9 @@ async function requestFivemail<T>(
     return { code, message, data: parsed?.data as T };
   } catch (error) {
     if (error instanceof FivemailError) throw error;
+    if ((error as { code?: string })?.code === "RESPONSE_TOO_LARGE") {
+      throw new FivemailError("FIVEMAIL_RESPONSE_TOO_LARGE", "接码通道返回内容超出安全大小限制", { status: 502 });
+    }
     if ((error as { name?: string })?.name === "AbortError") {
       throw new FivemailError("FIVEMAIL_TIMEOUT", "接码通道请求超时，请稍后重试", { status: 504 });
     }
@@ -228,9 +240,13 @@ async function fetchFivemailInboxOtp(uid: string, timeoutMs = DEFAULT_TIMEOUT_MS
       method: "GET",
       headers: { Accept: "application/json" },
       cache: "no-store",
+      redirect: "manual",
       signal: controller.signal,
     });
-    const text = await response.text();
+    if (isRedirectStatus(response.status)) {
+      return { status: "error", errorCode: "FIVEMAIL_UNEXPECTED_REDIRECT", message: "收件箱通道返回了未预期的重定向响应" };
+    }
+    const text = await readBoundedResponseText(response, MAX_FIVEMAIL_RESPONSE_BYTES);
     let parsed: { code?: unknown; message?: unknown; data?: Record<string, unknown> | null } | null = null;
     try {
       parsed = JSON.parse(text) as { code?: unknown; message?: unknown; data?: Record<string, unknown> | null };
@@ -278,6 +294,9 @@ async function fetchFivemailInboxOtp(uid: string, timeoutMs = DEFAULT_TIMEOUT_MS
       latestMail,
     };
   } catch (error) {
+    if ((error as { code?: string })?.code === "RESPONSE_TOO_LARGE") {
+      return { status: "error", errorCode: "FIVEMAIL_RESPONSE_TOO_LARGE", message: "收件箱通道返回内容超出安全大小限制" };
+    }
     if ((error as { name?: string })?.name === "AbortError") {
       return { status: "error", errorCode: "FIVEMAIL_TIMEOUT", message: "收件箱通道请求超时，请稍后重试" };
     }
@@ -505,9 +524,13 @@ async function requestFivemailShop<T>(
       method: "GET",
       headers: { Accept: "application/json" },
       cache: "no-store",
+      redirect: "manual",
       signal: controller.signal,
     });
-    const text = await response.text();
+    if (isRedirectStatus(response.status)) {
+      throw new FivemailError("FIVEMAIL_UNEXPECTED_REDIRECT", "5mail 库存接口返回了未预期的重定向响应", { status: 502 });
+    }
+    const text = await readBoundedResponseText(response, MAX_FIVEMAIL_RESPONSE_BYTES);
     let parsed: { code?: unknown; message?: unknown; msg?: unknown; data?: unknown } | null = null;
     try {
       parsed = JSON.parse(text) as { code?: unknown; message?: unknown; msg?: unknown; data?: unknown };
@@ -526,6 +549,9 @@ async function requestFivemailShop<T>(
     };
   } catch (error) {
     if (error instanceof FivemailError) throw error;
+    if ((error as { code?: string })?.code === "RESPONSE_TOO_LARGE") {
+      throw new FivemailError("FIVEMAIL_RESPONSE_TOO_LARGE", "5mail 库存接口返回内容超出安全大小限制", { status: 502 });
+    }
     if ((error as { name?: string })?.name === "AbortError") {
       throw new FivemailError("FIVEMAIL_TIMEOUT", "5mail 库存接口请求超时", { status: 504 });
     }

@@ -6,7 +6,7 @@ const COOLDOWN_MS = 30 * 60 * 1000; // 30 minutes per supplier + reason key
 const lastAlertSentAt = new Map<string, number>();
 
 export type SupplierBalanceAlertInput = {
-  supplierCode: "daju" | "kuajingzy" | string;
+  supplierCode: "bitrefill" | "didipifa" | "kuajingzy" | "xingxuan" | "fivemail" | "fivesim" | string;
   supplierName: string;
   availableBalance?: string | number | null;
   requiredAmount?: string | number | null;

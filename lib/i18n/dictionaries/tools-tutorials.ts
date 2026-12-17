@@ -555,4 +555,41 @@ export const TOOLS_TUTORIALS_EN_MAP: Record<string, string> = {
   "待结算 (72h)": "Pending (72h)",
   "已达门槛，可立即一键转入本站余额": "Threshold reached — transfer to your site balance instantly",
   "Supabase URL 或 Key 未配置，请检查环境变量。": "Supabase URL or Key is not configured.",
+
+  // Utility tool modals missing labels
+  "复制结果": "Copy Result",
+  "结果": "Result",
+  "API Base URL（可修改为任意中转站地址）": "API Base URL (editable to any relay endpoint)",
+  "导出脱敏报告": "Export Redacted Report",
+  "粘贴发货文本（每行 1 条，支持 ": "Paste delivery lines (1 per line, supports ",
+  "方式一：粘贴完整 LPA 字符串或发货文本": "Option 1: Paste Full LPA String or Delivery Text",
+  "iPhone / Android 扫码安装指引": "iPhone / Android QR Installation Guide",
+  "iPhone：设置 → 蜂窝网络 → 添加 eSIM → 使用二维码（支持 iOS 17+ 长按下载的二维码图片直接识别）；若手动输入，直接分别复制上方「SM-DP+ 地址」与「激活码」。":
+    "iPhone: Settings → Cellular → Add eSIM → Use QR Code (iOS 17+ supports long-pressing saved QR images). For manual setup, copy the SM-DP+ Address and Activation Code above.",
+  "在左侧粘贴 LPA 激活串或填写 SM-DP+ 与激活码后，此处自动生成可扫二维码":
+    "Paste an LPA activation string or fill in SM-DP+ and Activation Code on the left to generate a scannable QR code.",
+  "下载高清二维码 PNG": "Download HD QR PNG",
+  "输入您的主力 Gmail 邮箱（或仅输入前缀）": "Enter your primary Gmail address (or username prefix)",
+  "点号变体（a.b.c@）": "Dot Variants (a.b.c@)",
+  "加号标签（name+tag@）": "Plus Tags (name+tag@)",
+  "序号批量": "Sequential Batch",
+  "业务标签": "Service Tags",
+  "在上方输入您的 Gmail 邮箱（例如 ": "Enter your Gmail address above (e.g. ",
+  "）即可实时生成": ") to generate aliases instantly",
+  "正在检测网络环境...": "Checking network environment...",
+  "重新检测": "Re-Check",
+  "免税": "Tax-Free",
+  "换一套地址": "Generate New Address",
+  "复制整套资料": "Copy Full Profile",
+  "整套资料": "Full Profile",
+  "提示：生成资料仅供海外数字服务账单地址填写、开发测试与账号区域匹配参考，请勿用于任何违法或欺诈用途。":
+    "Note: Generated addresses are strictly for overseas billing forms, testing, and region matching. Never use for illegal or fraudulent purposes.",
+  "高级解码参数（默认自动识别，特殊平台可手动覆盖）":
+    "Advanced decoder options (auto-detected by default; override for custom platforms)",
+  "粘贴 USDT 收款地址或交易哈希（支持多行同时核验）":
+    "Paste USDT recipient addresses or TxHashes (supports multi-line batch check)",
+  "BNB Smart Chain (BEP20) 特征": "BNB Smart Chain (BEP20) Format",
+  "TRON Network (TRC20) 特征": "TRON Network (TRC20) Format",
+  " 行 → 输出 ": " lines → Output ",
+  " 行": " lines",
 };

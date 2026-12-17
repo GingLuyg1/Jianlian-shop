@@ -587,4 +587,36 @@ export const API_OTP_AND_DOCS_EN_MAP: Record<string, string> = {
   "零痕退款保障": "Zero-Loss Refund Guarantee",
   "全球接码通道正在等待生产凭证启用，当前可先实时预览全球国家/运营商库存与价格。":
     "Global SMS checkout is awaiting live activation; live country & operator stock and prices are shown below.",
+
+  // TempPhoneWorkspaceClient & ApiOtpWorkspaceClient high-frequency missing labels
+  "每 4 秒自动监听短信到达…": "Auto-listening for incoming SMS every 4s...",
+  "立即查码": "Check Code",
+  "取消秒退余额": "Cancel & Refund",
+  "完成接码": "Complete",
+  "我的全球接码箱": "My Global SMS Inbox",
+  "每 4 秒自动监听短信 · 未收码随时取消并全额退余额":
+    "Auto-checks SMS every 4s · Cancel anytime for an instant full refund if no code arrives",
+  "150+ 国家动态号池 · 4 秒自动收码": "150+ Countries Dynamic Pool · 4s Auto-Receive",
+  "更多应用…": "More Apps...",
+  "点击取号": "Get Number",
+  "分配中…": "Allocating...",
+  "支持中文别名或英文代码搜索（如 tg / 小红书 / gpt）":
+    "Search by app name or code (e.g. tg / openai / discord)",
+  "有效期内未收到短信随时取消或超时自动全额退余额":
+    "Cancel anytime before expiry or auto-refund in full if no SMS arrives",
+  "请在左侧选择应用与国家通道": "Select an app and country route on the left",
+  "当前筛选条件下暂无可用通道，可切换其他应用或清空国家关键词。":
+    "No routes match this filter. Try another app or clear the country search.",
+  "当前筛选条件下暂无可用通道，请更换国家关键词或左侧应用。":
+    "No routes match this filter. Try another country keyword or app on the left.",
+  "登录后可在此查看已购买的全球接码号码、实时接收短信验证码及一键取消秒退余额。":
+    "Sign in to view your purchased global SMS numbers, receive live verification codes, and cancel for an instant refund.",
+  "立即登录查看接码箱": "Sign In to View Inbox",
+  "前往登录": "Sign In",
+  "去结算": "Checkout",
+  "立即选购": "Shop Now",
+  "批量工具": "Batch Tool",
+  "交付格式预览：": "Delivery Format Preview: ",
+  "余额支付需先登录；游客请选择支付宝 / 微信支付 / USDT 下单":
+    "Sign in to pay with balance; guests can check out with Alipay, WeChat Pay, or USDT",
 };

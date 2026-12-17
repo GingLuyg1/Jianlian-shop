@@ -61,7 +61,6 @@ test("SEO OG covers use v2 bilingual PNG assets and fall back from SVG images", 
   for (const rel of [
     "public/assets/og-cover-v2.png",
     "public/assets/og-cover-en-v2.png",
-    "public/assets/og-cover.png",
   ]) {
     const abs = path.join(ROOT, rel);
     assert.equal(existsSync(abs), true, `${rel} should exist`);

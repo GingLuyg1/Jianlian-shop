@@ -730,16 +730,8 @@ export function useAdminProducts() {
     }
   }
 
-  async function handleSupplierStockSync(product: AdminProduct) {
-    try {
-      const response = await fetch(`/api/admin/suppliers/daju/stock/${encodeURIComponent(product.id)}`, { method: "POST" });
-      const payload = await response.json().catch(() => ({})) as { error?: string; result?: { stock?: number } };
-      if (!response.ok) throw new Error(payload.error || "供应商库存同步失败");
-      toast.success(`库存同步完成${typeof payload.result?.stock === "number" ? `：${payload.result.stock}` : ""}`);
-      await loadProducts();
-    } catch (syncError) {
-      toast.error(getErrorText(syncError, "供应商库存同步失败；已保留最后一次成功库存"));
-    }
+  async function handleSupplierStockSync(_product: AdminProduct) {
+    toast.info("请在商品 SKU 供应商绑定抽屉或统一库存巡检中同步当前供应商库存");
   }
 
   async function performDeleteProduct(id: string) {

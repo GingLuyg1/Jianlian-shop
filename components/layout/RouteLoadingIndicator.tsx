@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { clearCatalogRoutePending, isCatalogCategoryPath } from "@/lib/motion/catalog-route-exit";
 import { isAccountDataPage, waitForAccountPageSettled } from "@/lib/motion/account-page-ready";
@@ -55,7 +55,7 @@ export default function RouteLoadingIndicator() {
   const accountTargetRef = useRef<string | null>(null);
   const readyAbortRef = useRef<AbortController | null>(null);
 
-  const clearTimers = () => {
+  const clearTimers = useCallback(() => {
     readyAbortRef.current?.abort();
     readyAbortRef.current = null;
     if (showTimerRef.current) {
@@ -74,9 +74,9 @@ export default function RouteLoadingIndicator() {
       window.clearTimeout(stallTimerRef.current);
       stallTimerRef.current = null;
     }
-  };
+  }, []);
 
-  const hideWhenReady = async (loadId: number) => {
+  const hideWhenReady = useCallback(async (loadId: number) => {
     try {
       const target = accountTargetRef.current;
       if (target) {
@@ -111,9 +111,9 @@ export default function RouteLoadingIndicator() {
       }
       hideTimerRef.current = null;
     }, delay);
-  };
+  }, []);
 
-  const finishLoading = (loadId: number) => {
+  const finishLoading = useCallback((loadId: number) => {
     if (loadId !== loadIdRef.current) return;
     if (accountTargetRef.current) { void hideWhenReady(loadId); return; }
 
@@ -128,17 +128,9 @@ export default function RouteLoadingIndicator() {
     }
 
     void hideWhenReady(loadId);
-  };
+  }, [hideWhenReady]);
 
-  const cancelLoading = () => {
-    clearTimers();
-    loadIdRef.current += 1;
-    accountTargetRef.current = null;
-    visibleRef.current = false;
-    setVisible(false);
-  };
-
-  const startLoading = (
+  const startLoading = useCallback((
     waitForCurrentPage = false,
     targetPath = window.location.pathname,
     immediate = false
@@ -181,7 +173,7 @@ export default function RouteLoadingIndicator() {
         finishLoading(loadId);
       }, 0);
     }
-  };
+  }, [clearTimers, finishLoading]);
 
   useEffect(() => {
     visibleRef.current = visible;
@@ -250,7 +242,7 @@ export default function RouteLoadingIndicator() {
       loadIdRef.current += 1;
       clearTimers();
     };
-  }, []);
+  }, [clearTimers, startLoading]);
 
   useEffect(() => {
     if (routeKeyRef.current === routeKey) return;
@@ -265,7 +257,7 @@ export default function RouteLoadingIndicator() {
     }
 
     finishLoading(loadIdRef.current);
-  }, [routeKey, visible]);
+  }, [routeKey, startLoading, finishLoading]);
 
   if (!visible) return null;
 

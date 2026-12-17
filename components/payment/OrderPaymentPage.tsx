@@ -767,7 +767,7 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
           </div>
         ) : isChainOrder ? (
           <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
-            <div className="rounded-3xl border border-[#f0e4d8] bg-white/95 p-4 shadow-[0_20px_50px_-24px_rgba(133,82,43,0.18)] sm:p-5">
+            <div className="rounded-[28px] border border-white/80 bg-white/60 p-4 shadow-[0_24px_60px_-24px_rgba(133,82,43,0.24)] ring-1 ring-inset ring-white/75 backdrop-blur-2xl sm:p-5">
               <Bep20PaymentPanel
                 session={bep20Session}
                 isTrc20={isTrc20Order}
@@ -786,7 +786,7 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
               />
             </div>
 
-            <div className="flex h-fit flex-col justify-between rounded-3xl border border-[#f0e4d8] bg-white/95 p-5 shadow-[0_20px_50px_-24px_rgba(133,82,43,0.18)] sm:p-6">
+            <div className="flex h-fit flex-col justify-between rounded-[28px] border border-white/80 bg-white/60 p-5 shadow-[0_24px_60px_-24px_rgba(133,82,43,0.24)] ring-1 ring-inset ring-white/75 backdrop-blur-2xl sm:p-6">
               <div>
                 <h2 className="text-base font-bold text-slate-900">付款摘要</h2>
                 <div className="mt-3 rounded-2xl border border-orange-100/80 bg-[#fffaf5] p-3">

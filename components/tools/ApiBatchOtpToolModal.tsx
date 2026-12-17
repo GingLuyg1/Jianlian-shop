@@ -274,8 +274,8 @@ export default function ApiBatchOtpToolModal({
         </div>
 
         {rows.length > 0 ? (
-          <div className="max-h-[340px] overflow-y-auto rounded-2xl border border-orange-100/90 bg-white/85">
-            <table className="w-full table-fixed text-left text-xs">
+          <div className="max-h-[340px] overflow-x-auto overflow-y-auto rounded-2xl border border-orange-100/90 bg-white/85">
+            <table className="min-w-[460px] w-full table-fixed text-left text-xs">
               <thead className="sticky top-0 border-b border-orange-100 bg-[#fff9f2] text-[11px] font-bold text-slate-600">
                 <tr>
                   <th className="w-10 px-2.5 py-2 text-center">#</th>

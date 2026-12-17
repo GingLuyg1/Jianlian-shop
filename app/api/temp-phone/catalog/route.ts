@@ -15,6 +15,7 @@ import {
   getFivesimCountryLabel,
   getFivesimProductLabel,
   resolveFivesimPricingPolicy,
+  sortTempPhoneCatalogOffers,
 } from "@/lib/providers/fivesim/pricing.mjs";
 import { checkRateLimit, getRequestSourceKey } from "@/lib/security/rate-limit";
 
@@ -75,39 +76,32 @@ export async function GET(request: Request) {
     const upstreamBalanceKnown = upstreamBalance !== null;
     const upstreamBalanceOk = !upstreamBalanceKnown || upstreamBalance >= 0.05;
 
-    const offers = quotes
-      .filter((q) => (!inStockOnly ? true : q.count > 0))
-      .map((q) => {
-        const pricing = computeFivesimRetailPrice({
-          upstreamCostUsd: q.cost,
-          usdtCnyRate,
-          ...pricingPolicy,
-        });
-        const countryMeta = countriesMap.get(q.country);
-        const affordable = !upstreamBalanceKnown || upstreamBalance + 1e-6 >= q.cost;
-        return {
-          country: q.country,
-          countryLabel: getFivesimCountryLabel(q.country, countryMeta?.textEn ?? q.country),
-          countryEn: countryMeta?.textEn ?? q.country,
-          iso: countryMeta?.iso ?? "",
-          prefix: countryMeta?.prefix ?? "",
-          operator: q.operator,
-          product: q.product,
-          productLabel: getFivesimProductLabel(q.product),
-          stock: affordable ? q.count : 0,
-          rate: q.rate,
-          sellPriceCny: pricing.sellPriceCny,
-        };
-      })
-      .sort((a, b) => {
-        // 有库存优先 -> 成功率高优先 -> 价格低优先
-        if ((a.stock > 0) !== (b.stock > 0)) return a.stock > 0 ? -1 : 1;
-        const rateA = a.rate ?? -1;
-        const rateB = b.rate ?? -1;
-        if (Math.abs(rateA - rateB) >= 5) return rateB - rateA;
-        if (a.sellPriceCny !== b.sellPriceCny) return a.sellPriceCny - b.sellPriceCny;
-        return b.stock - a.stock;
-      });
+    const offers = sortTempPhoneCatalogOffers(
+      quotes
+        .filter((q) => (!inStockOnly ? true : q.count > 0))
+        .map((q) => {
+          const pricing = computeFivesimRetailPrice({
+            upstreamCostUsd: q.cost,
+            usdtCnyRate,
+            ...pricingPolicy,
+          });
+          const countryMeta = countriesMap.get(q.country);
+          const affordable = !upstreamBalanceKnown || upstreamBalance + 1e-6 >= q.cost;
+          return {
+            country: q.country,
+            countryLabel: getFivesimCountryLabel(q.country, countryMeta?.textEn ?? q.country),
+            countryEn: countryMeta?.textEn ?? q.country,
+            iso: countryMeta?.iso ?? "",
+            prefix: countryMeta?.prefix ?? "",
+            operator: q.operator,
+            product: q.product,
+            productLabel: getFivesimProductLabel(q.product),
+            stock: affordable ? q.count : 0,
+            rate: q.rate,
+            sellPriceCny: pricing.sellPriceCny,
+          };
+        })
+    );
 
     return NextResponse.json(
       {

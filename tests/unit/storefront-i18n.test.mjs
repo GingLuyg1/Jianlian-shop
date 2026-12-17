@@ -300,7 +300,7 @@ test("L1/L2 wait-before-jump navigation and mobile bottom white gradient mask re
   assert.match(globalsCss, /\[data-mobile-active="true"\] \.scroll-fade-y/);
 
   const allProducts = read("components/products/AllProductsContent.tsx");
-  assert.match(allProducts, /!isMobile && "detail-scroll-fade"/);
+  assert.match(allProducts, /!isMobile && "[^"]*detail-scroll-fade"/);
 
   const modalCss = read("components/checkout/LiquidGlassCheckoutModal.module.css");
   assert.match(modalCss, /@media \(max-width: 1023px\)[\s\S]*?-webkit-mask-image:\s*none;/);

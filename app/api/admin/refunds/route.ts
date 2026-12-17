@@ -11,7 +11,7 @@ import {
   summarizeRefundBreakdown,
 } from "@/lib/refunds/refund-breakdown";
 import { maskEmail, normalizeRefundError } from "@/lib/refunds/refund-utils";
-import { escapeIlikePattern } from "@/lib/security/postgrest-sanitize";
+import { escapeIlikePattern, sanitizePostgrestFilterTerm } from "@/lib/security/postgrest-sanitize";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
@@ -61,16 +61,20 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 async function findRefundIdsForSearch(supabase: SupabaseClient, q: string) {
   const pattern = `%${escapeIlikePattern(q)}%`;
+  const safeOrTerm = sanitizePostgrestFilterTerm(q);
+  const orPattern = safeOrTerm ? `%${safeOrTerm}%` : "";
   const isUuid = UUID_PATTERN.test(q);
   const [refundMatches, providerRefundMatches, sessionMatches, orderMatches, orderEmailMatches, profileMatches, uuidRefundMatches] = await Promise.all([
     supabase.from("refund_requests").select("id").ilike("refund_no", pattern).limit(SEARCH_MATCH_LIMIT + 1),
     supabase.from("refund_requests").select("id").ilike("provider_refund_id", pattern).limit(SEARCH_MATCH_LIMIT + 1),
-    supabase
-      .from("payment_sessions")
-      .select("business_id")
-      .eq("business_type", "order")
-      .or(`provider_order_no.ilike.${pattern},provider_transaction_id.ilike.${pattern},session_no.ilike.${pattern}`)
-      .limit(SEARCH_MATCH_LIMIT + 1),
+    orPattern
+      ? supabase
+          .from("payment_sessions")
+          .select("business_id")
+          .eq("business_type", "order")
+          .or(`provider_order_no.ilike.${orPattern},provider_transaction_id.ilike.${orPattern},session_no.ilike.${orPattern}`)
+          .limit(SEARCH_MATCH_LIMIT + 1)
+      : Promise.resolve({ data: [] as Row[], error: null }),
     supabase.from("orders").select("id").ilike("order_no", pattern).limit(SEARCH_MATCH_LIMIT + 1),
     supabase.from("orders").select("id").ilike("customer_email", pattern).limit(SEARCH_MATCH_LIMIT + 1),
     supabase.from("profiles").select("id").ilike("email", pattern).limit(SEARCH_MATCH_LIMIT + 1),
