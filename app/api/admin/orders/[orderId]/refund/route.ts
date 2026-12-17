@@ -7,7 +7,11 @@ import { invalidateServerCache } from "@/lib/cache/server-memory-cache";
 import { closeUndeliveredRecordsForRefundedOrder } from "@/lib/orders/refund-closure";
 import { computeOrderRefundableProductCap, isValueAddedServiceSchemaMissing } from "@/lib/addons/value-added-service";
 import { notifyTelegramRefund } from "@/lib/notifications/telegram";
-import { refundSnpayPayment, SnpayProviderError } from "@/lib/payments/providers/snpay";
+import {
+  querySnpayRefund,
+  refundSnpayPayment,
+  SnpayProviderError,
+} from "@/lib/payments/providers/snpay";
 import { checkRateLimit, getAdminRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
@@ -24,6 +28,12 @@ function mapDirectRefundError(rawMessage: string): { message: string; status: nu
   if (msg.includes("REFUND_ORDER_NOT_FOUND")) return { message: "订单不存在。", status: 404 };
   if (msg.includes("REFUND_ORDER_NOT_PAID")) return { message: "仅已支付订单可发起退款。", status: 400 };
   if (msg.includes("REFUND_ORDER_NO_USER_ACCOUNT")) return { message: "该订单未关联用户账户，无法退回账户余额。", status: 400 };
+  if (msg.includes("REFUND_GUEST_USER_NOT_ALLOWED")) {
+    return { message: "游客账号订单不支持退回站内余额，请核查后登记外部原路退款。", status: 400 };
+  }
+  if (msg.includes("REFUND_REQUEST_ID_CONFLICT")) {
+    return { message: "该退款请求幂等号已被其他订单占用，请刷新页面后重试。", status: 409 };
+  }
   if (msg.includes("REFUND_ORDER_ALREADY_REFUNDED")) return { message: "该订单已全额退款，不可重复退款。", status: 409 };
   if (msg.includes("REFUND_AMOUNT_EXCEEDS_REFUNDABLE")) {
     return { message: "退款金额超出商品当前可退上限（增值服务费不参与退款）。", status: 400 };
@@ -41,6 +51,96 @@ const EXTERNAL_CHANNEL_LABELS: Record<string, string> = {
   usdt: "USDT 原路退回",
   other: "外部渠道原路退回",
 };
+
+const SNPAY_PRE_SEND_DEFINITIVE_FAILURE_CODES = new Set([
+  "SNPAY_NOT_CONFIGURED",
+  "SNPAY_KEY_FILE_UNREADABLE",
+  "SNPAY_CONFIGURATION_INVALID",
+  "SNPAY_URL_INVALID",
+  "SNPAY_MERCHANT_ID_MISSING",
+  "SNPAY_PRIVATE_KEY_MISSING",
+  "SNPAY_PLATFORM_KEY_MISSING",
+  "SNPAY_API_BASE_MISSING",
+  "SNPAY_API_BASE_INVALID",
+  "SNPAY_FETCH_UNAVAILABLE",
+  "SNPAY_SIGNING_FAILED",
+  "SNPAY_REFUND_ORDER_MISSING",
+  "SNPAY_OUT_REFUND_NO_INVALID",
+  "SNPAY_AMOUNT_INVALID",
+]);
+
+function isDefinitiveSnpayRefundFailure(error: unknown): boolean {
+  if (!(error instanceof SnpayProviderError)) return false;
+  if (SNPAY_PRE_SEND_DEFINITIVE_FAILURE_CODES.has(error.code)) {
+    return true;
+  }
+  return error.code === "SNPAY_API_REJECTED" && error.providerErrorResponseSignatureVerified === true;
+}
+
+async function applyOrderRefundWithCas(
+  serviceClient: NonNullable<ReturnType<typeof getSupabaseServiceRoleClient>>,
+  orderId: string,
+  refundAmount: number,
+  completedIso: string
+): Promise<
+  | {
+      ok: true;
+      newRefunded: number;
+      fullyRefunded: boolean;
+      nextOrderStatus: string;
+      nextPaymentStatus: "refunded" | "partially_refunded";
+      nextRefundStatus: "full" | "partial";
+    }
+  | { ok: false; error: string }
+> {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const { data: freshOrder, error: readErr } = await serviceClient
+      .from("orders")
+      .select("id,status,payment_status,total_amount,addon_amount,refunded_amount,refund_status")
+      .eq("id", orderId)
+      .maybeSingle();
+
+    if (readErr || !freshOrder) {
+      return { ok: false, error: readErr?.message ?? "ORDER_NOT_FOUND" };
+    }
+
+    const freshCap = computeOrderRefundableProductCap(freshOrder as Record<string, unknown>);
+    const currentRefunded = Number(freshOrder.refunded_amount ?? 0);
+    const newRefunded = Number((currentRefunded + refundAmount).toFixed(2));
+    const fullyRefunded = newRefunded >= freshCap.productCap - 0.0001;
+    const nextOrderStatus = fullyRefunded ? "refunded" : String(freshOrder.status ?? "processing");
+    const nextPaymentStatus: "refunded" | "partially_refunded" = fullyRefunded ? "refunded" : "partially_refunded";
+    const nextRefundStatus: "full" | "partial" = fullyRefunded ? "full" : "partial";
+
+    const { data: updatedRows, error: updateErr } = await serviceClient
+      .from("orders")
+      .update({
+        refunded_amount: newRefunded,
+        refund_status: nextRefundStatus,
+        status: nextOrderStatus,
+        payment_status: nextPaymentStatus,
+        updated_at: completedIso,
+      })
+      .eq("id", orderId)
+      .eq("refunded_amount", freshOrder.refunded_amount ?? 0)
+      .select("id");
+
+    if (updateErr) {
+      return { ok: false, error: updateErr.message };
+    }
+    if (Array.isArray(updatedRows) && updatedRows.length === 1) {
+      return {
+        ok: true,
+        newRefunded,
+        fullyRefunded,
+        nextOrderStatus,
+        nextPaymentStatus,
+        nextRefundStatus,
+      };
+    }
+  }
+  return { ok: false, error: "ORDER_REFUND_CAS_CONFLICT" };
+}
 
 function resolveExternalChannel(rawChannel: unknown, paymentMethod: string | null | undefined): "alipay" | "wechat" | "usdt" | "other" {
   const explicit = String(rawChannel ?? "").trim().toLowerCase();
@@ -220,10 +320,346 @@ export async function POST(request: Request, context: RouteContext) {
         String(snpaySession.channel_code ?? orderRow.payment_method ?? "")
       );
       const channelLabel = EXTERNAL_CHANNEL_LABELS[externalChannel] ?? "德云付原路退回";
+      const currency = String(orderRow.currency ?? "CNY");
+
+      // Helper: finalize an already-confirmed SNPAY refund atomically with CAS on orders.refunded_amount
+      const finalizeConfirmedSnpayRefund = async (input: {
+        refundRecordId: string;
+        refundNo: string;
+        confirmedAmount: number;
+        confirmedProviderRefundId: string;
+        reduceMoney: number | null;
+        reconciledViaQuery: boolean;
+      }) => {
+        const completedIso = new Date().toISOString();
+        const { data: finalizedRows, error: refundFinalizeErr } = await serviceClient
+          .from("refund_requests")
+          .update({
+            status: "succeeded",
+            provider_refund_id: input.confirmedProviderRefundId,
+            provider_status: `external_${externalChannel}_refunded`,
+            completed_at: completedIso,
+            review_note: `德云付 API ${channelLabel}成功（平台退款单号：${input.confirmedProviderRefundId}${input.reconciledViaQuery ? "，经反查确认" : ""}）：${reason}`.slice(0, 500),
+          })
+          .eq("id", input.refundRecordId)
+          .eq("status", "processing")
+          .select("id");
+
+        if (refundFinalizeErr) {
+          console.error("[Admin SNPAY Refund] failed to mark refund_requests succeeded", {
+            orderId,
+            refundId: input.refundRecordId,
+            message: refundFinalizeErr.message,
+          });
+          return NextResponse.json(
+            {
+              error: `德云付已确认退款成功（退款单号 ${input.refundNo}），但更新本地退款单状态失败，请刷新订单核对后再操作，切勿重复退款。`,
+              code: "REFUND_REQUEST_FINALIZE_FAILED",
+              refundNo: input.refundNo,
+              providerRefundId: input.confirmedProviderRefundId,
+            },
+            { status: 500 }
+          );
+        }
+
+        if (!Array.isArray(finalizedRows) || finalizedRows.length !== 1) {
+          // Another concurrent request already transitioned this processing refund_request to a terminal state.
+          // Return idempotently and NEVER re-run applyOrderRefundWithCas (prevents double-adding orders.refunded_amount).
+          const { data: latestOrder } = await serviceClient
+            .from("orders")
+            .select("refunded_amount,status,payment_status")
+            .eq("id", orderId)
+            .maybeSingle();
+          const { data: latestRefund } = await serviceClient
+            .from("refund_requests")
+            .select("refund_no,approved_amount,provider_refund_id")
+            .eq("id", input.refundRecordId)
+            .maybeSingle();
+          return NextResponse.json({
+            ok: true,
+            result: {
+              ok: true,
+              idempotent: true,
+              reconciled_via_query: input.reconciledViaQuery,
+              refund_no: String(latestRefund?.refund_no ?? input.refundNo),
+              order_no: String(orderRow.order_no ?? orderId),
+              refund_amount: Number(latestRefund?.approved_amount ?? input.confirmedAmount),
+              total_refunded: Number(latestOrder?.refunded_amount ?? orderRow.refunded_amount ?? input.confirmedAmount),
+              refund_method: "snpay_api",
+              provider_refund_id: String(latestRefund?.provider_refund_id ?? input.confirmedProviderRefundId),
+              order_status: String(latestOrder?.status ?? orderRow.status ?? ""),
+              payment_status: String(latestOrder?.payment_status ?? orderRow.payment_status ?? ""),
+            },
+          });
+        }
+
+        const casRes = await applyOrderRefundWithCas(
+          serviceClient,
+          orderId,
+          input.confirmedAmount,
+          completedIso
+        );
+        if (!casRes.ok) {
+          console.error("[Admin SNPAY Refund] orders CAS update failed after SNPAY refund succeeded", {
+            orderId,
+            refundNo: input.refundNo,
+            error: casRes.error,
+          });
+          await writeAdminAuditLog({
+            request,
+            admin: { id: admin.user.id, email: admin.user.email },
+            action: "order_snpay_api_refund",
+            module: "orders",
+            targetType: "order",
+            targetId: orderId,
+            targetLabel: String(orderRow.order_no ?? orderId),
+            result: "partial",
+            errorCode: "ORDER_REFUND_CAS_FAILED",
+            errorMessage: casRes.error,
+            metadata: {
+              refundNo: input.refundNo,
+              refundAmount: input.confirmedAmount,
+              providerRefundId: input.confirmedProviderRefundId,
+            },
+          });
+          return NextResponse.json(
+            {
+              error: `德云付已确认退款成功（退款单号 ${input.refundNo}），但同步订单累计退款金额发生并发冲突，请刷新订单后核对，切勿重复退款。`,
+              code: "ORDER_REFUND_CAS_FAILED",
+              refundNo: input.refundNo,
+              providerRefundId: input.confirmedProviderRefundId,
+            },
+            { status: 500 }
+          );
+        }
+
+        await serviceClient.from("refund_status_logs").insert({
+          refund_id: input.refundRecordId,
+          order_id: orderId,
+          from_status: "processing",
+          to_status: "succeeded",
+          operator_id: admin.user.id,
+          operator_type: "provider",
+          note: `德云付 API ${channelLabel}成功（平台退款单号：${input.confirmedProviderRefundId}${input.reduceMoney !== null ? `，扣减商户余额 ¥${input.reduceMoney.toFixed(2)}` : ""}${input.reconciledViaQuery ? "，原单反查收敛" : ""}）：${reason}`,
+        });
+
+        await serviceClient
+          .rpc("sync_referral_commission_for_order", { p_order_id: orderId })
+          .then(() => undefined, () => undefined);
+
+        if (casRes.fullyRefunded) {
+          await closeUndeliveredRecordsForRefundedOrder(serviceClient, {
+            orderId,
+            operatorId: admin.user.id,
+            reason: `德云付 API ${channelLabel}：${reason}`,
+          });
+        }
+        invalidateDashboardSummaryCache();
+        invalidateServerCache("admin_badges");
+
+        const resultObj = {
+          ok: true,
+          idempotent: false,
+          reconciled_via_query: input.reconciledViaQuery,
+          refund_no: input.refundNo,
+          order_no: String(orderRow.order_no ?? orderId),
+          refund_amount: input.confirmedAmount,
+          total_refunded: casRes.newRefunded,
+          fully_refunded: casRes.fullyRefunded,
+          order_status: casRes.nextOrderStatus,
+          payment_status: casRes.nextPaymentStatus,
+          refund_method: "snpay_api",
+          external_channel: externalChannel,
+          provider_refund_id: input.confirmedProviderRefundId,
+          reduce_money: input.reduceMoney,
+          currency,
+        };
+
+        void notifyTelegramRefund(
+          {
+            refundNo: input.refundNo,
+            orderNo: resultObj.order_no,
+            actionLabel: casRes.fullyRefunded
+              ? `德云付直连${channelLabel}（全额）`
+              : `德云付直连${channelLabel}（部分）`,
+            amount: input.confirmedAmount,
+            currency,
+            refundMethod: "external",
+            reason: `${reason}（德云付退款单号：${input.confirmedProviderRefundId}）`,
+            operatorEmail: admin.user.email ?? null,
+          },
+          serviceClient
+        ).catch(() => undefined);
+
+        const audit = await writeAdminAuditLog({
+          request,
+          admin: { id: admin.user.id, email: admin.user.email },
+          action: "order_snpay_api_refund",
+          module: "orders",
+          targetType: "order",
+          targetId: orderId,
+          targetLabel: resultObj.order_no,
+          result: "success",
+          afterSummary: resultObj,
+          metadata: {
+            refundAmount: input.confirmedAmount,
+            reason,
+            requestId,
+            externalChannel,
+            providerRefundId: input.confirmedProviderRefundId,
+            reduceMoney: input.reduceMoney,
+            reconciledViaQuery: input.reconciledViaQuery,
+          },
+        });
+
+        return NextResponse.json({
+          ok: true,
+          result: resultObj,
+          ...(audit.ok ? {} : { auditWarning: "德云付原路退款已成功，但审计日志写入失败，请复核。" }),
+        });
+      };
+
+      // Step 0: If an in-flight SNPAY processing refund already exists on this order,
+      // NEVER generate a new outRefundNo. Query SNPAY with the original refund_no to converge its state.
+      const { data: activeProcessingRows } = await serviceClient
+        .from("refund_requests")
+        .select("id,refund_no,approved_amount,status,provider_refund_id,provider_status,reason_code")
+        .eq("order_id", orderId)
+        .eq("status", "processing")
+        .limit(1);
+
+      const activeProcessing =
+        Array.isArray(activeProcessingRows) && activeProcessingRows.length > 0
+          ? (activeProcessingRows[0] as Record<string, unknown>)
+          : existingRefund && existingRefund.status === "processing"
+            ? (existingRefund as Record<string, unknown>)
+            : null;
+
+      if (activeProcessing) {
+        const activeProviderStatus = String(activeProcessing.provider_status ?? "");
+        const activeReasonCode = String(activeProcessing.reason_code ?? "");
+        const isSnpayInFlight =
+          activeReasonCode === "admin_snpay_api_refund" ||
+          activeProviderStatus.startsWith("snpay_");
+
+        if (!isSnpayInFlight) {
+          return NextResponse.json(
+            { error: "该订单已有正在处理中的其他退款请求，请勿重复点击。", code: "REFUND_ALREADY_PROCESSING" },
+            { status: 409 }
+          );
+        }
+
+        const existingRefundNo = String(activeProcessing.refund_no ?? "").trim();
+        const existingProviderRefundId =
+          typeof activeProcessing.provider_refund_id === "string" && activeProcessing.provider_refund_id.trim()
+            ? activeProcessing.provider_refund_id.trim()
+            : null;
+        const existingAmount = Number(activeProcessing.approved_amount ?? refundAmount);
+
+        try {
+          const queryRes = await querySnpayRefund({
+            outRefundNo: existingRefundNo,
+            refundNo: existingProviderRefundId,
+            expectedTradeNo: tradeNo,
+            expectedMoney: existingAmount,
+          });
+
+          if (queryRes.status === "succeeded") {
+            return await finalizeConfirmedSnpayRefund({
+              refundRecordId: String(activeProcessing.id),
+              refundNo: existingRefundNo,
+              confirmedAmount: existingAmount,
+              confirmedProviderRefundId: queryRes.refundNo || existingProviderRefundId || existingRefundNo,
+              reduceMoney: queryRes.reduceMoney,
+              reconciledViaQuery: true,
+            });
+          }
+
+          if (queryRes.status === "failed") {
+            const failIso = new Date().toISOString();
+            await serviceClient
+              .from("refund_requests")
+              .update({
+                status: "failed",
+                failed_at: failIso,
+                provider_status: "snpay_query_confirmed_failed",
+                review_note: `德云付反查确认原退款单 ${existingRefundNo} 失败，已释放锁`.slice(0, 500),
+              })
+              .eq("id", String(activeProcessing.id))
+              .eq("status", "processing");
+            await serviceClient.from("refund_status_logs").insert({
+              refund_id: String(activeProcessing.id),
+              order_id: orderId,
+              from_status: "processing",
+              to_status: "failed",
+              operator_id: admin.user.id,
+              operator_type: "provider",
+              note: `德云付反查确认原退款单（${existingRefundNo}）失败，已关闭释放`,
+            });
+            await writeAdminAuditLog({
+              request,
+              admin: { id: admin.user.id, email: admin.user.email },
+              action: "order_snpay_api_refund",
+              module: "orders",
+              targetType: "order",
+              targetId: orderId,
+              targetLabel: String(orderRow.order_no ?? orderId),
+              result: "failed",
+              errorCode: "SNPAY_QUERY_CONFIRMED_FAILED",
+              errorMessage: `原退款单 ${existingRefundNo} 经反查确认失败`,
+              metadata: { refundNo: existingRefundNo, refundAmount: existingAmount, tradeNo, outTradeNo },
+            });
+            return NextResponse.json(
+              {
+                error: `已向德云付核实原退款单 ${existingRefundNo} 确认失败并释放锁定，您现在可以重新发起退款。`,
+                code: "SNPAY_QUERY_CONFIRMED_FAILED",
+                refundNo: existingRefundNo,
+              },
+              { status: 409 }
+            );
+          }
+
+          // status === "processing" | "unknown": keep locked!
+          await serviceClient
+            .from("refund_requests")
+            .update({
+              provider_status: "snpay_uncertain_query_required",
+              review_note: `德云付反查原退款单 ${existingRefundNo} 状态为 ${queryRes.status}，保持锁定防止双退`.slice(0, 500),
+            })
+            .eq("id", String(activeProcessing.id))
+            .eq("status", "processing");
+          return NextResponse.json(
+            {
+              error: `原德云付退款单 ${existingRefundNo} 当前仍处于 ${queryRes.status === "processing" ? "处理中" : "未确认状态"}，已阻止重复创建退款单，请稍后重试反查。`,
+              code: "SNPAY_REFUND_STILL_PROCESSING",
+              refundNo: existingRefundNo,
+              providerStatus: queryRes.status,
+            },
+            { status: 409 }
+          );
+        } catch (queryErr) {
+          const qCode = queryErr instanceof SnpayProviderError ? queryErr.code : "SNPAY_REFUND_QUERY_FAILED";
+          const qMsg =
+            queryErr instanceof SnpayProviderError && queryErr.providerBusinessMessageSafe
+              ? queryErr.providerBusinessMessageSafe
+              : queryErr instanceof SnpayProviderError
+                ? queryErr.message
+                : "反查原退款单网络异常";
+          return NextResponse.json(
+            {
+              error: `原德云付退款单 ${existingRefundNo} 状态未确认（反查异常：${qMsg}），已保持锁定防止重复退款，请稍后再试或核对德云付后台。`,
+              code: "SNPAY_UNCERTAIN_QUERY_REQUIRED",
+              queryErrorCode: qCode,
+              refundNo: existingRefundNo,
+            },
+            { status: 409 }
+          );
+        }
+      }
+
       const nowIso = new Date().toISOString();
       const stamp = nowIso.replace(/[-:T.Z]/g, "").slice(0, 14);
       const refundNo = `RF${stamp}${crypto.randomUUID().replace(/-/g, "").slice(0, 6).toUpperCase()}`;
-      const currency = String(orderRow.currency ?? "CNY");
 
       // Step 1: Insert processing lock record first (enforced by refund_requests_active_order_unique)
       const { data: processingRefund, error: lockInsertErr } = await serviceClient
@@ -275,24 +711,63 @@ export async function POST(request: Request, context: RouteContext) {
               : snpayErr.message
             : "德云付退款接口调用失败，请检查商户后台是否已开启「订单退款API接口」及余额是否充足。";
         const errCode = snpayErr instanceof SnpayProviderError ? snpayErr.code : "SNPAY_REFUND_FAILED";
-        const failIso = new Date().toISOString();
+        const definitiveFailure = isDefinitiveSnpayRefundFailure(snpayErr);
+
+        if (definitiveFailure) {
+          const failIso = new Date().toISOString();
+          await serviceClient
+            .from("refund_requests")
+            .update({
+              status: "failed",
+              failed_at: failIso,
+              provider_status: `snpay_failed:${errCode}`.slice(0, 64),
+              review_note: `德云付 API 确定拒单（${errCode}）：${providerMsg}`.slice(0, 500),
+            })
+            .eq("id", processingRefund.id)
+            .eq("status", "processing");
+          await serviceClient.from("refund_status_logs").insert({
+            refund_id: processingRefund.id,
+            order_id: orderId,
+            from_status: "processing",
+            to_status: "failed",
+            operator_id: admin.user.id,
+            operator_type: "provider",
+            note: providerMsg.slice(0, 500),
+          });
+          await writeAdminAuditLog({
+            request,
+            admin: { id: admin.user.id, email: admin.user.email },
+            action: "order_snpay_api_refund",
+            module: "orders",
+            targetType: "order",
+            targetId: orderId,
+            targetLabel: String(orderRow.order_no ?? orderId),
+            result: "failed",
+            errorCode: errCode,
+            errorMessage: providerMsg,
+            metadata: { refundNo, refundAmount, tradeNo, outTradeNo, externalChannel, definitiveFailure: true },
+          });
+          return NextResponse.json({ error: providerMsg, code: errCode }, { status: 400 });
+        }
+
+        // CRITICAL: Timeout / network / HTTP 5xx / invalid signature / identity mismatch / unverified rejection
+        // MUST keep status = 'processing' with provider_status = 'snpay_uncertain_query_required' so retry uses the same outRefundNo for query.
         await serviceClient
           .from("refund_requests")
           .update({
-            status: "failed",
-            failed_at: failIso,
-            provider_status: `snpay_failed:${errCode}`.slice(0, 64),
-            review_note: `德云付 API 退款失败（${errCode}）：${providerMsg}`.slice(0, 500),
+            provider_status: "snpay_uncertain_query_required",
+            review_note: `德云付 API 退款结果未确认（${errCode}，已锁定待原单反查）：${providerMsg}`.slice(0, 500),
           })
-          .eq("id", processingRefund.id);
+          .eq("id", processingRefund.id)
+          .eq("status", "processing");
         await serviceClient.from("refund_status_logs").insert({
           refund_id: processingRefund.id,
           order_id: orderId,
           from_status: "processing",
-          to_status: "failed",
+          to_status: "processing",
           operator_id: admin.user.id,
           operator_type: "provider",
-          note: providerMsg.slice(0, 500),
+          note: `SNPAY_UNCERTAIN_QUERY_REQUIRED (${errCode}): ${providerMsg}`.slice(0, 500),
         });
         await writeAdminAuditLog({
           request,
@@ -303,122 +778,29 @@ export async function POST(request: Request, context: RouteContext) {
           targetId: orderId,
           targetLabel: String(orderRow.order_no ?? orderId),
           result: "failed",
-          errorCode: errCode,
-          errorMessage: providerMsg,
-          metadata: { refundNo, refundAmount, tradeNo, outTradeNo, externalChannel },
+          errorCode: "SNPAY_UNCERTAIN_QUERY_REQUIRED",
+          errorMessage: `${errCode}: ${providerMsg}`,
+          metadata: { refundNo, refundAmount, tradeNo, outTradeNo, externalChannel, rawErrorCode: errCode, definitiveFailure: false },
         });
-        return NextResponse.json({ error: providerMsg, code: errCode }, { status: 400 });
+        return NextResponse.json(
+          {
+            error: `德云付退款请求未收到可信终态（${errCode}），退款单 ${refundNo} 已保持处理中锁定以防双退。请稍后重试以自动反查原退款单状态，或核对德云付商户后台。`,
+            code: "SNPAY_UNCERTAIN_QUERY_REQUIRED",
+            rawErrorCode: errCode,
+            refundNo,
+          },
+          { status: 502 }
+        );
       }
 
-      // Step 3: SNPAY confirmed refund succeeded -> update refund_requests + orders atomically
-      const completedIso = new Date().toISOString();
-      const confirmedProviderRefundId = snpayRes.refundNo || refundNo;
-      const previousRefunded = Number(orderRow.refunded_amount ?? 0);
-      const newRefunded = Number((previousRefunded + refundAmount).toFixed(2));
-      const fullyRefunded = newRefunded >= cap.productCap - 0.0001;
-      const nextOrderStatus = fullyRefunded ? "refunded" : String(orderRow.status ?? "processing");
-      const nextPaymentStatus = fullyRefunded ? "refunded" : "partially_refunded";
-      const nextRefundStatus = fullyRefunded ? "full" : "partial";
-
-      await serviceClient
-        .from("refund_requests")
-        .update({
-          status: "succeeded",
-          provider_refund_id: confirmedProviderRefundId,
-          provider_status: `external_${externalChannel}_refunded`,
-          completed_at: completedIso,
-          review_note: `德云付 API ${channelLabel}成功（平台退款单号：${confirmedProviderRefundId}）：${reason}`.slice(0, 500),
-        })
-        .eq("id", processingRefund.id);
-
-      await serviceClient
-        .from("orders")
-        .update({
-          refunded_amount: newRefunded,
-          refund_status: nextRefundStatus,
-          status: nextOrderStatus,
-          payment_status: nextPaymentStatus,
-          updated_at: completedIso,
-        })
-        .eq("id", orderId);
-
-      await serviceClient.from("refund_status_logs").insert({
-        refund_id: processingRefund.id,
-        order_id: orderId,
-        from_status: "processing",
-        to_status: "succeeded",
-        operator_id: admin.user.id,
-        operator_type: "provider",
-        note: `德云付 API ${channelLabel}成功（平台退款单号：${confirmedProviderRefundId}${snpayRes.reduceMoney !== null ? `，扣减商户余额 ¥${snpayRes.reduceMoney.toFixed(2)}` : ""}）：${reason}`,
-      });
-
-      await serviceClient.rpc("sync_referral_commission_for_order", { p_order_id: orderId }).then(() => undefined, () => undefined);
-
-      if (fullyRefunded) {
-        await closeUndeliveredRecordsForRefundedOrder(serviceClient, {
-          orderId,
-          operatorId: admin.user.id,
-          reason: `德云付 API ${channelLabel}：${reason}`,
-        });
-      }
-      invalidateDashboardSummaryCache();
-      invalidateServerCache("admin_badges");
-
-      const resultObj = {
-        ok: true,
-        idempotent: false,
-        refund_no: refundNo,
-        order_no: String(orderRow.order_no ?? orderId),
-        refund_amount: refundAmount,
-        total_refunded: newRefunded,
-        fully_refunded: fullyRefunded,
-        order_status: nextOrderStatus,
-        payment_status: nextPaymentStatus,
-        refund_method: "snpay_api",
-        external_channel: externalChannel,
-        provider_refund_id: confirmedProviderRefundId,
-        reduce_money: snpayRes.reduceMoney,
-        currency,
-      };
-
-      void notifyTelegramRefund(
-        {
-          refundNo,
-          orderNo: resultObj.order_no,
-          actionLabel: fullyRefunded ? `德云付直连${channelLabel}（全额）` : `德云付直连${channelLabel}（部分）`,
-          amount: refundAmount,
-          currency,
-          refundMethod: "external",
-          reason: `${reason}（德云付退款单号：${confirmedProviderRefundId}）`,
-          operatorEmail: admin.user.email ?? null,
-        },
-        serviceClient
-      ).catch(() => undefined);
-
-      const audit = await writeAdminAuditLog({
-        request,
-        admin: { id: admin.user.id, email: admin.user.email },
-        action: "order_snpay_api_refund",
-        module: "orders",
-        targetType: "order",
-        targetId: orderId,
-        targetLabel: resultObj.order_no,
-        result: "success",
-        afterSummary: resultObj,
-        metadata: {
-          refundAmount,
-          reason,
-          requestId,
-          externalChannel,
-          providerRefundId: confirmedProviderRefundId,
-          reduceMoney: snpayRes.reduceMoney,
-        },
-      });
-
-      return NextResponse.json({
-        ok: true,
-        result: resultObj,
-        ...(audit.ok ? {} : { auditWarning: "德云付原路退款已成功，但审计日志写入失败，请复核。" }),
+      // Step 3: SNPAY confirmed refund succeeded -> update refund_requests + orders atomically with CAS
+      return await finalizeConfirmedSnpayRefund({
+        refundRecordId: String(processingRefund.id),
+        refundNo,
+        confirmedAmount: refundAmount,
+        confirmedProviderRefundId: snpayRes.refundNo || refundNo,
+        reduceMoney: snpayRes.reduceMoney,
+        reconciledViaQuery: false,
       });
     }
 

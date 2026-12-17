@@ -4,6 +4,7 @@ import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { runAdminGlobalSearch } from "@/lib/admin/global-search";
 import { maskBusinessKeyword, normalizeBusinessKeyword } from "@/lib/business/business-ids";
 import { getServerAdminContext } from "@/lib/auth/require-admin";
+import { getTrustedClientIpOrUnknown } from "@/lib/security/client-ip";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +16,7 @@ const buckets = new Map<string, { count: number; resetAt: number }>();
 let lastSweepAt = 0;
 
 function getIp(request: Request) {
-  return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || request.headers.get("x-real-ip") || "unknown";
+  return getTrustedClientIpOrUnknown(request);
 }
 
 function sweepBuckets(now: number) {

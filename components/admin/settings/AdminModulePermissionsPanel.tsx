@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -85,6 +85,8 @@ function formatBeijingTime(value: string | null | undefined): string {
 
 export default function AdminModulePermissionsPanel() {
   const [adminUsers, setAdminUsers] = useState<AdminUserRow[]>([]);
+  const adminUsersRef = useRef<AdminUserRow[]>([]);
+  adminUsersRef.current = adminUsers;
   const [drafts, setDrafts] = useState<Record<string, ModulePermissionMap>>({});
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState<boolean>(true);
@@ -95,42 +97,62 @@ export default function AdminModulePermissionsPanel() {
     Record<string, { kind: "success" | "error"; text: string }>
   >({});
 
-  const loadAdminUsers = useCallback(async (options?: { silent?: boolean }) => {
-    if (options?.silent) setRefreshing(true);
-    else setLoading(true);
-    setLoadError(null);
-    try {
-      const res = await fetch("/api/admin/admin-users", { cache: "no-store" });
-      const payload = (await res.json().catch(() => null)) as {
-        adminUsers?: AdminUserRow[];
-        error?: string;
-      } | null;
-      if (!res.ok) {
-        throw new Error(payload?.error || "管理员列表读取失败");
-      }
-      const rows = Array.isArray(payload?.adminUsers) ? payload!.adminUsers : [];
-      setAdminUsers(rows);
-      const nextDrafts: Record<string, ModulePermissionMap> = {};
-      const nextReasons: Record<string, string> = {};
-      for (const row of rows) {
-        nextDrafts[row.user_id] = normalizePermissions(row.permissions);
-        nextReasons[row.user_id] = DEFAULT_SAVE_REASON;
-      }
-      setDrafts(nextDrafts);
-      setReasons((prev) => {
-        const merged: Record<string, string> = {};
-        for (const row of rows) {
-          merged[row.user_id] = prev[row.user_id] ?? nextReasons[row.user_id];
+  const loadAdminUsers = useCallback(
+    async (options?: { silent?: boolean; onlyResetUserId?: string }) => {
+      if (options?.silent) setRefreshing(true);
+      else setLoading(true);
+      setLoadError(null);
+      try {
+        const res = await fetch("/api/admin/admin-users", { cache: "no-store" });
+        const payload = (await res.json().catch(() => null)) as {
+          adminUsers?: AdminUserRow[];
+          error?: string;
+        } | null;
+        if (!res.ok) {
+          throw new Error(payload?.error || "管理员列表读取失败");
         }
-        return merged;
-      });
-    } catch (err) {
-      setLoadError(err instanceof Error ? err.message : "管理员列表读取失败，请稍后重试");
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+        const rows = Array.isArray(payload?.adminUsers) ? payload!.adminUsers : [];
+        const prevRowsById = new Map(adminUsersRef.current.map((item) => [item.user_id, item]));
+        const onlyResetUserId = options?.onlyResetUserId;
+
+        setAdminUsers(rows);
+        setDrafts((prevDrafts) => {
+          const nextDrafts: Record<string, ModulePermissionMap> = {};
+          for (const row of rows) {
+            const serverPerms = normalizePermissions(row.permissions);
+            if (onlyResetUserId && row.user_id !== onlyResetUserId) {
+              const prevRow = prevRowsById.get(row.user_id);
+              const prevDraft = prevDrafts[row.user_id];
+              const wasDirty =
+                Boolean(prevRow && prevDraft) &&
+                isPermissionsDirty(normalizePermissions(prevRow!.permissions), prevDraft!);
+              nextDrafts[row.user_id] = wasDirty && prevDraft ? prevDraft : serverPerms;
+            } else {
+              nextDrafts[row.user_id] = serverPerms;
+            }
+          }
+          return nextDrafts;
+        });
+        setReasons((prev) => {
+          const merged: Record<string, string> = {};
+          for (const row of rows) {
+            if (onlyResetUserId && row.user_id === onlyResetUserId) {
+              merged[row.user_id] = DEFAULT_SAVE_REASON;
+            } else {
+              merged[row.user_id] = prev[row.user_id] ?? DEFAULT_SAVE_REASON;
+            }
+          }
+          return merged;
+        });
+      } catch (err) {
+        setLoadError(err instanceof Error ? err.message : "管理员列表读取失败，请稍后重试");
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     void loadAdminUsers();
@@ -199,6 +221,25 @@ export default function AdminModulePermissionsPanel() {
         throw new Error(payload?.error || "保存管理员模块权限失败");
       }
 
+      const savedRow = payload?.adminUser ?? null;
+      if (savedRow && savedRow.user_id === row.user_id) {
+        const normalizedSaved = normalizePermissions(savedRow.permissions);
+        setAdminUsers((prev) =>
+          prev.map((item) =>
+            item.user_id === row.user_id
+              ? {
+                  ...item,
+                  ...savedRow,
+                }
+              : item
+          )
+        );
+        setDrafts((prev) => ({
+          ...prev,
+          [row.user_id]: normalizedSaved,
+        }));
+      }
+
       const okMsg =
         payload?.warning_code === "GENERAL_AUDIT_WRITE_FAILED"
           ? "模块权限已保存生效（审计日志写入告警）"
@@ -208,7 +249,7 @@ export default function AdminModulePermissionsPanel() {
         [row.user_id]: { kind: "success", text: okMsg },
       }));
       toast.success(okMsg);
-      await loadAdminUsers({ silent: true });
+      await loadAdminUsers({ silent: true, onlyResetUserId: row.user_id });
     } catch (err) {
       const msg = err instanceof Error ? err.message : "保存管理员模块权限失败，请稍后重试";
       setFeedbackByUser((prev) => ({

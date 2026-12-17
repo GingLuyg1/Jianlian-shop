@@ -1,0 +1,12 @@
+[Unit]
+Description=Run Jianlian Email Delivery Queue Worker every minute
+
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=1min
+RandomizedDelaySec=10s
+AccuracySec=5s
+Unit=jianlian-email-delivery-worker.service
+
+[Install]
+WantedBy=timers.target

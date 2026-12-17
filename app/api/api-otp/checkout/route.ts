@@ -50,6 +50,7 @@ import {
   getRequestSourceKey,
   getUserRateLimitKey,
 } from "@/lib/security/rate-limit";
+import { appendGuestOrderCookie } from "@/lib/security/guest-order-cookie";
 import {
   getSupabaseServerClient,
   hasSupabaseServerConfig,
@@ -64,6 +65,34 @@ export const dynamic = "force-dynamic";
 
 const MAX_DISTINCT_ITEMS = 20;
 const MAX_TOTAL_QUANTITY = 200;
+const TERMINAL_ORDER_STATUSES = new Set(["cancelled", "expired", "refunded", "failed"]);
+
+function isOrderExpired(expiresAt: unknown): boolean {
+  const ts = Date.parse(String(expiresAt ?? ""));
+  return Number.isFinite(ts) && ts <= Date.now();
+}
+
+async function waitForOrderItemsReady(
+  service: NonNullable<ReturnType<typeof getSupabaseServiceRoleClient>>,
+  orderId: string,
+  attempts = 4,
+  delayMs = 120
+): Promise<boolean> {
+  for (let i = 0; i < attempts; i += 1) {
+    const { data, error } = await service
+      .from("order_items")
+      .select("id")
+      .eq("order_id", orderId)
+      .limit(1);
+    if (!error && Array.isArray(data) && data.length > 0) {
+      return true;
+    }
+    if (i + 1 < attempts) {
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+  return false;
+}
 
 type CartLineInput = {
   service_code?: string;
@@ -230,19 +259,49 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "服务端配置未就绪" }, { status: 500 });
     }
 
+    const buildOrderResponse = (
+      responseBody: unknown,
+      targetOrderNo?: string | null,
+      init?: ResponseInit
+    ) => {
+      const response = NextResponse.json(responseBody, init);
+      const effectiveOrderNo = String(targetOrderNo ?? "").trim();
+      if (isGuestAuthUser(user) && effectiveOrderNo) {
+        appendGuestOrderCookie(response, request, user.id, effectiveOrderNo);
+      }
+      return response;
+    };
+
     // Idempotency check by (user_id, client_request_id)
     const { data: existingOrder } = await service
       .from("orders")
-      .select("id,order_no,status,payment_status,total_amount,payment_method")
+      .select("id,order_no,status,payment_status,total_amount,payment_method,payment_expires_at")
       .eq("user_id", user.id)
       .eq("client_request_id", clientRequestId)
       .maybeSingle();
 
     if (existingOrder?.id && existingOrder.payment_status === "paid") {
-      return NextResponse.json({
-        request_id: clientRequestId,
-        order: existingOrder,
-      });
+      return buildOrderResponse(
+        {
+          request_id: clientRequestId,
+          order: existingOrder,
+        },
+        String(existingOrder.order_no ?? "")
+      );
+    }
+
+    if (
+      existingOrder?.id &&
+      (TERMINAL_ORDER_STATUSES.has(String(existingOrder.status ?? "").trim().toLowerCase()) ||
+        isOrderExpired(existingOrder.payment_expires_at))
+    ) {
+      return NextResponse.json(
+        {
+          error: "该下单请求对应的订单已取消、已退款或已过期，请刷新页面重新下单",
+          code: "ORDER_IDEMPOTENCY_TERMINAL",
+        },
+        { status: 409 }
+      );
     }
 
     const requestedCodes = Array.from(mergedMap.keys());
@@ -389,6 +448,10 @@ export async function POST(request: Request) {
 
     let orderId = existingOrder?.id ? String(existingOrder.id) : "";
     let orderNo = existingOrder?.order_no ? String(existingOrder.order_no) : "";
+    let effectiveTotalAmountCny =
+      existingOrder?.id && Number.isFinite(Number(existingOrder.total_amount)) && Number(existingOrder.total_amount) > 0
+        ? roundCny(Number(existingOrder.total_amount))
+        : totalAmountCny;
 
     if (!orderId) {
       orderNo = generateApiOtpOrderNo();
@@ -397,7 +460,7 @@ export async function POST(request: Request) {
         .insert({
           order_no: orderNo,
           user_id: user.id,
-          status: "pending",
+          status: "pending_payment",
           payment_status: "unpaid",
           payment_method: persistedPaymentMethod,
           subtotal: totalAmountCny,
@@ -418,84 +481,136 @@ export async function POST(request: Request) {
         .select("id,order_no,status,payment_status,total_amount,payment_method")
         .single();
 
-      if (insertOrderErr || !insertedOrder?.id) {
+      if (insertOrderErr?.code === "23505") {
+        const { data: conflictOrder } = await service
+          .from("orders")
+          .select("id,order_no,status,payment_status,total_amount,payment_method,payment_expires_at")
+          .eq("user_id", user.id)
+          .eq("client_request_id", clientRequestId)
+          .maybeSingle();
+
+        if (!conflictOrder?.id) {
+          return NextResponse.json(
+            { error: "订单创建冲突，请稍后重试", code: "ORDER_CONCURRENT_RETRY" },
+            { status: 409 }
+          );
+        }
+
+        if (conflictOrder.payment_status === "paid") {
+          return buildOrderResponse(
+            {
+              request_id: clientRequestId,
+              order: conflictOrder,
+            },
+            String(conflictOrder.order_no ?? "")
+          );
+        }
+
+        if (
+          TERMINAL_ORDER_STATUSES.has(String(conflictOrder.status ?? "").trim().toLowerCase()) ||
+          isOrderExpired(conflictOrder.payment_expires_at)
+        ) {
+          return NextResponse.json(
+            {
+              error: "该下单请求对应的订单已取消、已退款或已过期，请刷新页面重新下单",
+              code: "ORDER_IDEMPOTENCY_TERMINAL",
+            },
+            { status: 409 }
+          );
+        }
+
+        const itemsReady = await waitForOrderItemsReady(service, String(conflictOrder.id));
+        if (!itemsReady) {
+          return NextResponse.json(
+            { error: "并发下单仍在初始化，请稍后重试", code: "ORDER_CONCURRENT_RETRY" },
+            { status: 409 }
+          );
+        }
+
+        orderId = String(conflictOrder.id);
+        orderNo = String(conflictOrder.order_no);
+        if (Number.isFinite(Number(conflictOrder.total_amount)) && Number(conflictOrder.total_amount) > 0) {
+          effectiveTotalAmountCny = roundCny(Number(conflictOrder.total_amount));
+        }
+      } else if (insertOrderErr || !insertedOrder?.id) {
         console.error("[ApiOtpCheckout] order insert failed", insertOrderErr?.message);
         return NextResponse.json({ error: "订单创建失败，请稍后重试" }, { status: 500 });
-      }
+      } else {
+        orderId = String(insertedOrder.id);
+        orderNo = String(insertedOrder.order_no);
+        effectiveTotalAmountCny = totalAmountCny;
 
-      orderId = String(insertedOrder.id);
-      orderNo = String(insertedOrder.order_no);
-
-      const orderItemPayloads = resolvedLines.map((line) => ({
-        order_id: orderId,
-        product_id: line.productId,
-        sku_id: line.skuId,
-        sku_code: `fivemail:${line.code}`,
-        sku_title: line.name,
-        product_name: `${line.name} · API 接码邮箱`,
-        product_slug: "api-otp-gmail-service",
-        product_image_url: null,
-        category_name: "API 接码专区",
-        unit_price: line.unitPriceCny,
-        quantity: line.quantity,
-        line_total: line.lineTotalCny,
-        delivery_type: "automatic",
-        option_snapshot: [],
-        delivery_status: "pending",
-        delivered_quantity: 0,
-        product_snapshot: {
-          id: line.productId,
-          name: `${line.name} · API 接码邮箱`,
-          slug: "api-otp-gmail-service",
-          price: line.unitPriceCny,
+        const orderItemPayloads = resolvedLines.map((line) => ({
+          order_id: orderId,
+          product_id: line.productId,
           sku_id: line.skuId,
-          currency: "CNY",
           sku_code: `fivemail:${line.code}`,
-          image_url: null,
           sku_title: line.name,
-          category_id: null,
+          product_name: `${line.name} · API 接码邮箱`,
+          product_slug: "api-otp-gmail-service",
+          product_image_url: null,
           category_name: "API 接码专区",
+          unit_price: line.unitPriceCny,
+          quantity: line.quantity,
+          line_total: line.lineTotalCny,
           delivery_type: "automatic",
-          original_price: null,
           option_snapshot: [],
-          supplier_binding: {
-            supplier: "fivemail",
-            supplier_sku: line.code,
-            website_sku_id: line.skuId,
-            supplier_sku_id: null,
-            supplier_currency: "CNY",
-            fulfillment_source: "supplier",
-            website_product_id: line.productId,
-            supplier_product_id: line.code,
-            supplier_max_unit_cost: null,
-            supplier_inputs_mapping: {},
-            supplier_auto_purchase_enabled: true,
+          delivery_status: "pending",
+          delivered_quantity: 0,
+          product_snapshot: {
+            id: line.productId,
+            name: `${line.name} · API 接码邮箱`,
+            slug: "api-otp-gmail-service",
+            price: line.unitPriceCny,
+            sku_id: line.skuId,
+            currency: "CNY",
+            sku_code: `fivemail:${line.code}`,
+            image_url: null,
+            sku_title: line.name,
+            category_id: null,
+            category_name: "API 接码专区",
+            delivery_type: "automatic",
+            original_price: null,
+            option_snapshot: [],
+            supplier_binding: {
+              supplier: "fivemail",
+              supplier_sku: line.code,
+              website_sku_id: line.skuId,
+              supplier_sku_id: null,
+              supplier_currency: "CNY",
+              fulfillment_source: "supplier",
+              website_product_id: line.productId,
+              supplier_product_id: line.code,
+              supplier_max_unit_cost: null,
+              supplier_inputs_mapping: {},
+              supplier_auto_purchase_enabled: true,
+            },
+            sellable_cap_reservation: null,
           },
-          sellable_cap_reservation: null,
-        },
-        created_at: nowIso,
-      }));
+          created_at: nowIso,
+        }));
 
-      const { error: itemsInsertErr } = await service.from("order_items").insert(orderItemPayloads);
-      if (itemsInsertErr) {
-        console.error("[ApiOtpCheckout] order_items insert failed", itemsInsertErr.message);
-        await service.from("orders").delete().eq("id", orderId);
-        return NextResponse.json({ error: "订单明细写入失败，请稍后重试" }, { status: 500 });
+        const { error: itemsInsertErr } = await service.from("order_items").insert(orderItemPayloads);
+        if (itemsInsertErr) {
+          console.error("[ApiOtpCheckout] order_items insert failed", itemsInsertErr.message);
+          await service.from("orders").delete().eq("id", orderId);
+          return NextResponse.json({ error: "订单明细写入失败，请稍后重试" }, { status: 500 });
+        }
+
+        void notifyTelegramNewOrder(
+          {
+            orderId,
+            orderNo,
+            quantity: totalQuantity,
+            amount: totalAmountCny,
+            currency: "CNY",
+            paymentMethod,
+            customerEmail,
+            couponCode: null,
+          },
+          service
+        ).catch(() => undefined);
       }
-
-      void notifyTelegramNewOrder(
-        {
-          orderId,
-          orderNo,
-          quantity: totalQuantity,
-          amount: totalAmountCny,
-          currency: "CNY",
-          paymentMethod,
-          customerEmail,
-          couponCode: null,
-        },
-        service
-      ).catch(() => undefined);
     }
 
     try {
@@ -512,7 +627,7 @@ export async function POST(request: Request) {
     const baseOrderPayload = {
       id: orderId,
       order_no: orderNo,
-      total_amount: totalAmountCny,
+      total_amount: effectiveTotalAmountCny,
       payment_method: paymentMethod,
     };
 
@@ -523,26 +638,31 @@ export async function POST(request: Request) {
           userId: user.id,
           clientRequestId,
         });
-        return NextResponse.json({
-          request_id: clientRequestId,
-          order: {
-            ...baseOrderPayload,
-            order_no: paymentResult.orderNo ?? orderNo,
-            status: paymentResult.status,
-            payment_status: paymentResult.paymentStatus,
-            balance_transaction_no: paymentResult.transactionNo,
-            delivery_error: paymentResult.deliveryError,
+        const resolvedOrderNo = paymentResult.orderNo ?? orderNo;
+        return buildOrderResponse(
+          {
+            request_id: clientRequestId,
+            order: {
+              ...baseOrderPayload,
+              order_no: resolvedOrderNo,
+              status: paymentResult.status,
+              payment_status: paymentResult.paymentStatus,
+              balance_transaction_no: paymentResult.transactionNo,
+              delivery_error: paymentResult.deliveryError,
+            },
           },
-        });
+          resolvedOrderNo
+        );
       } catch (paymentError) {
         const failure = classifyBalancePaymentFailure(paymentError);
-        return NextResponse.json(
+        return buildOrderResponse(
           {
             error: failure.message,
             code: failure.code,
             request_id: clientRequestId,
             order: baseOrderPayload,
           },
+          orderNo,
           { status: failure.status }
         );
       }
@@ -551,18 +671,22 @@ export async function POST(request: Request) {
     if (paymentMethod === "usdt_bep20") {
       try {
         const chainPayment = await createBep20PaymentSession(orderNo, user.id);
-        return NextResponse.json({
-          request_id: clientRequestId,
-          order: baseOrderPayload,
-          chainPayment,
-        });
+        return buildOrderResponse(
+          {
+            request_id: clientRequestId,
+            order: baseOrderPayload,
+            chainPayment,
+          },
+          orderNo
+        );
       } catch (chainError) {
-        return NextResponse.json(
+        return buildOrderResponse(
           {
             error: getBep20ErrorMessage(chainError),
             code: "BEP20_SESSION_FAILED",
             order: baseOrderPayload,
           },
+          orderNo,
           { status: 503 }
         );
       }
@@ -571,18 +695,22 @@ export async function POST(request: Request) {
     if (paymentMethod === "usdt_trc20") {
       try {
         const chainPayment = await createTrc20PaymentSession(orderNo, user.id);
-        return NextResponse.json({
-          request_id: clientRequestId,
-          order: baseOrderPayload,
-          chainPayment,
-        });
+        return buildOrderResponse(
+          {
+            request_id: clientRequestId,
+            order: baseOrderPayload,
+            chainPayment,
+          },
+          orderNo
+        );
       } catch (chainError) {
-        return NextResponse.json(
+        return buildOrderResponse(
           {
             error: getTrc20ErrorMessage(chainError),
             code: "TRC20_SESSION_FAILED",
             order: baseOrderPayload,
           },
+          orderNo,
           { status: 503 }
         );
       }
@@ -604,28 +732,32 @@ export async function POST(request: Request) {
           clientDevice: derivePaymentClientDevice(request.headers.get("user-agent")),
           singleLimitCny: trustProfile.singleLimitCny,
         });
-        return NextResponse.json({
-          request_id: clientRequestId,
-          order: baseOrderPayload,
-          paymentSession,
-        });
+        return buildOrderResponse(
+          {
+            request_id: clientRequestId,
+            order: baseOrderPayload,
+            paymentSession,
+          },
+          orderNo
+        );
       } catch (providerError) {
         const code =
           providerError instanceof PaymentSessionError
             ? providerError.code
             : "LIUHAOYI_SESSION_FAILED";
-        return NextResponse.json(
+        return buildOrderResponse(
           {
             error: getOrderErrorMessage(providerError, "支付宝/微信支付服务暂时不可用"),
             code,
             order: baseOrderPayload,
           },
+          orderNo,
           { status: code === "LIUHAOYI_AMOUNT_LIMIT_EXCEEDED" ? 400 : 503 }
         );
       }
     }
 
-    return NextResponse.json({ request_id: clientRequestId, order: baseOrderPayload });
+    return buildOrderResponse({ request_id: clientRequestId, order: baseOrderPayload }, orderNo);
   } catch (error) {
     console.error("[ApiOtpCheckout] unexpected error", error);
     return NextResponse.json(

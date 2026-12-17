@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { ArrowUpRight, Check, Clock3, Coins, Copy, FileText, Headphones, Info, ShieldAlert, Wallet, WalletCards } from "lucide-react";
 import { toast } from "sonner";
 import PublicLayout from "@/components/layout/PublicLayout";
+import { CountdownTimer, useExpiryReached } from "@/components/ui/CountdownTimer";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -154,7 +155,6 @@ export default function AccountRechargeContent() {
   const [amountLimitDialogOpen, setAmountLimitDialogOpen] = useState(false);
   const [paymentLimitProfile, setPaymentLimitProfile] = useState<ClientPaymentLimitProfile | null>(null);
   const [rechargeRiskDialog, setRechargeRiskDialog] = useState<RechargeRiskDialogState | null>(null);
-  const [historyNowTick, setHistoryNowTick] = useState(0);
   const [historyTab, setHistoryTab] = useState<"recharges" | "balance">("recharges");
   const visibleChannels = paymentChannels.filter((channel) => CHANNEL_PRESENTATION.some((item) => item.code === channel.code));
   const usdtBep20Channel = paymentChannels.find((c) => c.code === "usdt_bep20") ?? null;
@@ -339,11 +339,6 @@ export default function AccountRechargeContent() {
     document.addEventListener("visibilitychange", revalidate);
     return () => { window.removeEventListener("focus", revalidate); document.removeEventListener("visibilitychange", revalidate); };
   }, [loadRecords, recordPage, recordIdentity.status]);
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setHistoryNowTick((value) => value + 1), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
 
   useEffect(() => {
     // A fiat-only or unconfigured form has no exchange-rate calculation to do.
@@ -891,7 +886,6 @@ export default function AccountRechargeContent() {
             error={recordIdentity.status === "anonymous" ? { message: "请先登录后查看充值记录。", code: "RECHARGE_AUTH_REQUIRED", requestId: "" } : recordViewKey === `${recordIdentity.epoch}:${recordPage}` ? recordsError : null}
             page={recordPage}
             count={recordViewKey === `${recordIdentity.epoch}:${recordPage}` ? recordCount : 0}
-            nowTick={historyNowTick}
             onRetry={() => void loadRecords(recordPage, true)}
             onPageChange={setRecordPage}
             onProofSubmitted={() => void loadRecords(recordPage, true)}
@@ -1142,7 +1136,92 @@ function RecordLine({ label, value }: { label: string; value: string }) {
   );
 }
 
-function RechargeRecords({ records, loading, loadingCount, error, page, count, nowTick, onRetry, onPageChange, onProofSubmitted }: { records: RechargeRecord[]; loading: boolean; loadingCount?: number; error: RechargeListError | null; page: number; count: number; nowTick: number; onRetry: () => void; onPageChange: (page: number) => void; onProofSubmitted: () => void }) {
+function RechargeRecordRow({
+  record,
+  onProofSubmitted,
+}: {
+  record: RechargeRecord;
+  onProofSubmitted: () => void;
+}) {
+  const isPendingLike = ["pending", "waiting_payment"].includes(String(record.status));
+  const expiryReached = useExpiryReached(isPendingLike ? record.expiresAt : null);
+  const now = new Date();
+  const expired =
+    record.status === "expired" ||
+    (isPendingLike && (expiryReached || isRechargePastDue(record.expiresAt, now)));
+  const isExternalCny = record.channelCode === "alipay" || record.channelCode === "wechat";
+  const canContinue = isExternalCny
+    ? !expired && canContinueLiuhaoyiRechargePayment(record as unknown as Record<string, unknown>, now)
+    : Boolean(record.expectedUsdtAmount && isPendingLike && !expired);
+  const status = expired ? "expired" : record.status;
+
+  return (
+    <div className="min-w-0 rounded-2xl border border-transparent bg-white/86 p-3.5 text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_6px_18px_-14px_rgba(91,62,38,0.22)] transition-colors hover:border-[#dfbe9e] hover:bg-white">
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          className="group inline-flex min-w-0 items-center gap-1.5 rounded-md font-mono text-[12px] font-bold text-[#1C1917] transition-colors hover:text-[#C24D18] focus-visible:ring-2 focus-visible:ring-[#D96325]"
+          title={`完整订单编号：${record.rechargeNo}`}
+          aria-label={`订单编号 ${rechargeDisplayNumber(record.rechargeNo)}，复制完整编号`}
+          onClick={() => void copyRechargeNo(record.rechargeNo)}
+        >
+          <span className="truncate">#{rechargeDisplayNumber(record.rechargeNo)}</span>
+          <Copy className="h-3 w-3 shrink-0 opacity-45 transition-opacity group-hover:opacity-100" />
+        </button>
+        <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold", rechargeStatusBadgeClass(String(status)))}>
+          {rechargeStatusLabel(status)}
+        </span>
+      </div>
+
+      <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-[#f0e4d8] bg-[#FAF6F0]/85 px-3 py-2">
+        <div className="min-w-0">
+          <div className="truncate text-[11px] font-semibold text-[#5C4B3E]">{record.channelName}</div>
+          <div className="mt-0.5 font-mono text-[10.5px] text-[#8E7866]">{formatDateTime(record.createdAt)}</div>
+        </div>
+        <div className="shrink-0 text-right">
+          <div className="font-mono text-sm font-extrabold tabular-nums text-[#1C1917]">
+            {record.requestedCnyAmount ? `¥${record.requestedCnyAmount}` : formatPaymentAmount(record.requestedAmount, record.currency)}
+          </div>
+          <div className="mt-0.5 font-mono text-[10.5px] text-[#8E7866]">
+            到账 {rechargeCreditedCny(record)}
+          </div>
+        </div>
+      </div>
+
+      {record.completedAt || (record.reviewReason && ["failed", "rejected", "cancelled"].includes(String(record.status))) ? (
+        <dl className="mt-2 grid gap-1 px-0.5 text-[11px] text-[#7A685B]">
+          {record.completedAt ? <RecordLine label="到账时间" value={formatDateTime(record.completedAt)} /> : null}
+          {record.reviewReason && ["failed", "rejected", "cancelled"].includes(String(record.status)) ? (
+            <RecordLine label="处理说明" value={record.reviewReason} />
+          ) : null}
+        </dl>
+      ) : null}
+
+      {canContinue ? (
+        <Button asChild size="sm" className="mt-2.5 h-8 w-full rounded-full bg-[#1C1917] text-xs font-semibold text-white hover:bg-[#C24D18]">
+          <Link href={`/payment?recharge=${encodeURIComponent(record.rechargeNo)}`}>
+            <span>继续支付</span>
+            {record.expiresAt ? (
+              <CountdownTimer
+                expiresAt={record.expiresAt}
+                totalSeconds={10 * 60}
+                prefix=" · "
+                expiredText=""
+                className="font-mono text-[11px] opacity-90"
+              />
+            ) : null}
+          </Link>
+        </Button>
+      ) : null}
+
+      {!expired && ["waiting_payment", "submitted", "rejected"].includes(String(record.status)) ? (
+        !record.expectedUsdtAmount ? <RechargeProofForm record={record} onSubmitted={onProofSubmitted} /> : null
+      ) : null}
+    </div>
+  );
+}
+
+function RechargeRecords({ records, loading, loadingCount, error, page, count, onRetry, onPageChange, onProofSubmitted }: { records: RechargeRecord[]; loading: boolean; loadingCount?: number; error: RechargeListError | null; page: number; count: number; onRetry: () => void; onPageChange: (page: number) => void; onProofSubmitted: () => void }) {
   const totalPages = Math.max(1, Math.ceil(count / 10));
   if (error?.code === "RECHARGE_AUTH_REQUIRED") return <RecordLoginState />;
   if (error) return (
@@ -1162,71 +1241,13 @@ function RechargeRecords({ records, loading, loadingCount, error, page, count, n
   return (
     <div className="mt-4 flex min-h-0 flex-1 flex-col">
       <div className="space-y-3 md:min-h-0 md:flex-1 md:overflow-y-auto">
-        {records.map((record) => {
-          const now = new Date(Date.now() + nowTick * 0);
-          const expired = record.status === "expired" || (["pending", "waiting_payment"].includes(String(record.status)) && isRechargePastDue(record.expiresAt, now));
-          const isExternalCny = record.channelCode === "alipay" || record.channelCode === "wechat";
-          const canContinue = isExternalCny
-            ? canContinueLiuhaoyiRechargePayment(record as unknown as Record<string, unknown>, now)
-            : Boolean(record.expectedUsdtAmount && ["pending", "waiting_payment"].includes(String(record.status)) && !expired);
-          const status = expired ? "expired" : record.status;
-          return (
-            <div
-              key={record.rechargeNo}
-              className="min-w-0 rounded-2xl border border-transparent bg-white/86 p-3.5 text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_6px_18px_-14px_rgba(91,62,38,0.22)] transition-colors hover:border-[#dfbe9e] hover:bg-white"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  className="group inline-flex min-w-0 items-center gap-1.5 rounded-md font-mono text-[12px] font-bold text-[#1C1917] transition-colors hover:text-[#C24D18] focus-visible:ring-2 focus-visible:ring-[#D96325]"
-                  title={`完整订单编号：${record.rechargeNo}`}
-                  aria-label={`订单编号 ${rechargeDisplayNumber(record.rechargeNo)}，复制完整编号`}
-                  onClick={() => void copyRechargeNo(record.rechargeNo)}
-                >
-                  <span className="truncate">#{rechargeDisplayNumber(record.rechargeNo)}</span>
-                  <Copy className="h-3 w-3 shrink-0 opacity-45 transition-opacity group-hover:opacity-100" />
-                </button>
-                <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold", rechargeStatusBadgeClass(String(status)))}>
-                  {rechargeStatusLabel(status)}
-                </span>
-              </div>
-
-              <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-[#f0e4d8] bg-[#FAF6F0]/85 px-3 py-2">
-                <div className="min-w-0">
-                  <div className="truncate text-[11px] font-semibold text-[#5C4B3E]">{record.channelName}</div>
-                  <div className="mt-0.5 font-mono text-[10.5px] text-[#8E7866]">{formatDateTime(record.createdAt)}</div>
-                </div>
-                <div className="shrink-0 text-right">
-                  <div className="font-mono text-sm font-extrabold tabular-nums text-[#1C1917]">
-                    {record.requestedCnyAmount ? `¥${record.requestedCnyAmount}` : formatPaymentAmount(record.requestedAmount, record.currency)}
-                  </div>
-                  <div className="mt-0.5 font-mono text-[10.5px] text-[#8E7866]">
-                    到账 {rechargeCreditedCny(record)}
-                  </div>
-                </div>
-              </div>
-
-              {record.completedAt || (record.reviewReason && ["failed", "rejected", "cancelled"].includes(String(record.status))) ? (
-                <dl className="mt-2 grid gap-1 px-0.5 text-[11px] text-[#7A685B]">
-                  {record.completedAt ? <RecordLine label="到账时间" value={formatDateTime(record.completedAt)} /> : null}
-                  {record.reviewReason && ["failed", "rejected", "cancelled"].includes(String(record.status)) ? (
-                    <RecordLine label="处理说明" value={record.reviewReason} />
-                  ) : null}
-                </dl>
-              ) : null}
-
-              {canContinue ? (
-                <Button asChild size="sm" className="mt-2.5 h-8 w-full rounded-full bg-[#1C1917] text-xs font-semibold text-white hover:bg-[#C24D18]">
-                  <Link href={`/payment?recharge=${encodeURIComponent(record.rechargeNo)}`}>继续支付</Link>
-                </Button>
-              ) : null}
-
-              {!expired && ["waiting_payment", "submitted", "rejected"].includes(String(record.status)) ? (
-                !record.expectedUsdtAmount ? <RechargeProofForm record={record} onSubmitted={onProofSubmitted} /> : null
-              ) : null}
-            </div>
-          );
-        })}
+        {records.map((record) => (
+          <RechargeRecordRow
+            key={record.rechargeNo}
+            record={record}
+            onProofSubmitted={onProofSubmitted}
+          />
+        ))}
       </div>
       {count > 10 ? (
         <div className="mt-3 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[#ead8c8]/70 pt-3 text-xs text-[#7A685B]">

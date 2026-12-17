@@ -126,6 +126,8 @@ export async function reconcileSnpaySession(
       outcome = result("completed","paid_before_expiry",{queried:true,paid:true,completed:true,idempotent:done.idempotent});
     } catch {outcome = result("manual_review","canonical_completion_failed",{queried:true,paid:true});}
   }
-  if(execute) await evidence(service,s,q,outcome.kind,outcome.reason,checkedAt);
+  const skipInteractiveNoopEvidence =
+    options.interactive === true && ["unpaid", "not_found"].includes(outcome.kind);
+  if(execute && !skipInteractiveNoopEvidence) await evidence(service,s,q,outcome.kind,outcome.reason,checkedAt);
   return outcome;
 }

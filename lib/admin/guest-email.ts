@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-export const SYNTHETIC_GUEST_EMAIL_PATTERN = /^guest_[0-9a-f]{16}@guest\.jianlian\.shop$/i;
+export const SYNTHETIC_GUEST_EMAIL_PATTERN = /^guest_[0-9a-f]{16}(?:_[0-9a-f]{8,24})?@guest\.jianlian\.shop$/i;
 const SYNTHETIC_GUEST_EMAIL_SUFFIX = "@guest.jianlian.shop";
 
 export function isSyntheticGuestEmail(value: unknown): boolean {

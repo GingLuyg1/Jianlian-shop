@@ -102,6 +102,7 @@ export async function handlePaymentCallback(request: Request, routeChannel?: str
   const payload = request.method === "GET" ? Object.fromEntries(url.searchParams.entries()) : safeJson(requestBody);
   let logId: string | null = null;
   let callbackProvider: PaymentProvider | null = null;
+  let verifiedLogExtra: Record<string, unknown> = {};
 
   try {
     if (!isPaymentChannelCode(channelCode)) {
@@ -158,19 +159,20 @@ export async function handlePaymentCallback(request: Request, routeChannel?: str
       });
     }
     observation.signatureResult = "success";
-    await updateCallbackLog(service, logId, "verified", null, { signature_result: "success" });
+    verifiedLogExtra = { signature_result: "success" };
 
     const parsedRaw = (await callbackProvider.parseCallback(payload ?? providerRawInput, context)) as ProviderParsedCallback;
     const parsed = { ...parsedRaw, status: normalizeProviderPaymentStatus(parsedRaw.status) };
     observation.sessionNo = parsed.sessionNo ?? null;
-    await updateCallbackLog(service, logId, "parsed", null, {
+    verifiedLogExtra = {
+      signature_result: "success",
       payment_no: parsed.businessNo,
       provider_trade_no: parsed.providerTransactionId || null,
       payload_summary: callbackPayloadSummary(observation, summarizeParsed(parsed)),
-    });
+    };
 
     if (!callbackSessionIdentityMatches({ session, parsed, channelCode })) {
-      await updateCallbackLog(service, logId, "processing_failed", "SESSION_IDENTITY_MISMATCH");
+      await updateCallbackLog(service, logId, "processing_failed", "SESSION_IDENTITY_MISMATCH", verifiedLogExtra);
       return observedResponse(providerResponse(callbackProvider, { ok: false, message: "支付会话身份不匹配" }, { error: "支付会话身份不匹配" }, 400), observation, { processResult: "processing_failed", httpStatus: 400 });
     }
 
@@ -178,7 +180,7 @@ export async function handlePaymentCallback(request: Request, routeChannel?: str
     const callbackTransactionId = typeof parsed.providerTransactionId === "string" ? parsed.providerTransactionId.trim() : "";
     if (persistedProviderOrderNo && callbackTransactionId && persistedProviderOrderNo !== callbackTransactionId) {
       const conflictMessage = "回调渠道交易号与建单时绑定的渠道单号不一致，已拒绝入账";
-      await updateCallbackLog(service, logId, "processing_failed", conflictMessage);
+      await updateCallbackLog(service, logId, "processing_failed", conflictMessage, verifiedLogExtra);
       await recordCallbackReconciliationIssue(service, {
         session,
         parsed,
@@ -213,7 +215,7 @@ export async function handlePaymentCallback(request: Request, routeChannel?: str
     }
 
     if (!amountEqual(session.payable_amount, parsed.amount, session.currency)) {
-      await updateCallbackLog(service, logId, "amount_mismatch", "渠道金额与支付会话金额不一致");
+      await updateCallbackLog(service, logId, "amount_mismatch", "渠道金额与支付会话金额不一致", verifiedLogExtra);
       await recordCallbackReconciliationIssue(service, {
         session,
         parsed,
@@ -225,7 +227,7 @@ export async function handlePaymentCallback(request: Request, routeChannel?: str
       return observedResponse(providerResponse(callbackProvider, { ok: false, message: "支付金额不一致" }, { error: "支付金额不一致" }, 400), observation, { processResult: "amount_mismatch", httpStatus: 400 });
     }
     if (String(session.currency).toUpperCase() !== String(parsed.currency).toUpperCase()) {
-      await updateCallbackLog(service, logId, "currency_mismatch", "渠道币种与支付会话币种不一致");
+      await updateCallbackLog(service, logId, "currency_mismatch", "渠道币种与支付会话币种不一致", verifiedLogExtra);
       await recordCallbackReconciliationIssue(service, {
         session,
         parsed,
@@ -240,7 +242,7 @@ export async function handlePaymentCallback(request: Request, routeChannel?: str
     if (parsed.status !== "paid") {
       const transition = assertPaymentStatusTransition(session.status, parsed.status);
       if (!transition.ok) {
-        await updateCallbackLog(service, logId, "processing_failed", transition.message);
+        await updateCallbackLog(service, logId, "processing_failed", transition.message, verifiedLogExtra);
         await recordCallbackReconciliationIssue(service, {
           session,
           parsed,
@@ -260,12 +262,12 @@ export async function handlePaymentCallback(request: Request, routeChannel?: str
         })
         .eq("id", session.id)
         .neq("status", "paid");
-      await updateCallbackLog(service, logId, "success", null);
+      await updateCallbackLog(service, logId, "success", null, verifiedLogExtra);
       return observedResponse(providerResponse(callbackProvider, { ok: true }, { ok: true }), observation, { processResult: "success", httpStatus: 200 });
     }
 
     if (session.status === "paid") {
-      await updateCallbackLog(service, logId, "duplicate", null, { is_duplicate: true });
+      await updateCallbackLog(service, logId, "duplicate", null, { ...verifiedLogExtra, is_duplicate: true });
       return observedResponse(providerResponse(callbackProvider, { ok: true, duplicate: true }, { ok: true, duplicate: true }), observation, { processResult: "duplicate", httpStatus: 200 });
     }
 
@@ -278,8 +280,30 @@ export async function handlePaymentCallback(request: Request, routeChannel?: str
         errorCode: "CALLBACK_RECHARGE_PAID_AFTER_EXPIRY",
         errorMessage: latePaymentMessage,
       });
-      await updateCallbackLog(service, logId, "processing_failed", latePaymentMessage);
+      await updateCallbackLog(service, logId, "processing_failed", latePaymentMessage, verifiedLogExtra);
       return observedResponse(providerResponse(callbackProvider, { ok: true, message: latePaymentMessage }, { ok: true, manualReview: true }), observation, { processResult: "processing_failed", httpStatus: 200 });
+    }
+
+    const expiredOrderPayment = parsed.status === "paid"
+      && String(session.business_type) === "order"
+      && await expiredOrderPaymentRequiresManualReview(service, session, parsed.paidAt);
+    if (expiredOrderPayment) {
+      const lateOrderMessage = "订单支付会话已过期或订单已截止，禁止自动完成发货，已保存脱敏证据转人工复核";
+      await preserveLateOrderPaymentEvidence(service, session, parsed, lateOrderMessage);
+      await recordCallbackReconciliationIssue(service, {
+        session,
+        parsed,
+        result: "manual_review",
+        differenceType: "provider_paid_local_unpaid",
+        errorCode: "CALLBACK_ORDER_PAID_AFTER_EXPIRY",
+        errorMessage: lateOrderMessage,
+      });
+      await updateCallbackLog(service, logId, "processing_failed", lateOrderMessage, verifiedLogExtra);
+      return observedResponse(
+        providerResponse(callbackProvider, { ok: true, message: lateOrderMessage }, { ok: true, manualReview: true }),
+        observation,
+        { processResult: "processing_failed", httpStatus: 200 }
+      );
     }
 
     const allowExpiredRechargeRecovery = parsed.status === "paid"
@@ -290,7 +314,7 @@ export async function handlePaymentCallback(request: Request, routeChannel?: str
       allowReconciliationRecovery: allowExpiredRechargeRecovery,
     });
     if (!transition.ok) {
-      await updateCallbackLog(service, logId, "processing_failed", transition.message);
+      await updateCallbackLog(service, logId, "processing_failed", transition.message, verifiedLogExtra);
       await recordCallbackReconciliationIssue(service, {
         session,
         parsed,
@@ -309,7 +333,7 @@ export async function handlePaymentCallback(request: Request, routeChannel?: str
       channelCode
     );
     if (!requeryCheck.ok) {
-      await updateCallbackLog(service, logId, "processing_failed", requeryCheck.message);
+      await updateCallbackLog(service, logId, "processing_failed", requeryCheck.message, verifiedLogExtra);
       await recordCallbackReconciliationIssue(service, {
         session,
         parsed,
@@ -355,6 +379,7 @@ export async function handlePaymentCallback(request: Request, routeChannel?: str
       service
     );
     await updateCallbackLog(service, logId, completion.idempotent ? "duplicate" : "success", completion.deliveryError ?? null, {
+      ...verifiedLogExtra,
       is_duplicate: completion.idempotent,
       business_type: completion.businessType,
       business_id: completion.businessId,
@@ -365,7 +390,7 @@ export async function handlePaymentCallback(request: Request, routeChannel?: str
     });
   } catch (error) {
     const message = getSafeErrorMessage(error, "支付回调处理失败");
-    if (logId) await updateCallbackLog(service, logId, "processing_failed", message);
+    if (logId) await updateCallbackLog(service, logId, "processing_failed", message, verifiedLogExtra);
     return observedResponse(providerResponse(callbackProvider, { ok: false, message }, { error: message }, 400), observation, { processResult: "processing_failed", httpStatus: 400 });
   }
 }
@@ -610,6 +635,63 @@ async function expiredRechargePaymentRequiresManualReview(
     || paidAtMs < rechargeCreatedMs
     || paidAtMs > sessionExpiryMs
     || paidAtMs > rechargeExpiryMs;
+}
+
+async function expiredOrderPaymentRequiresManualReview(
+  service: SupabaseClient,
+  session: Record<string, unknown>,
+  providerPaidAt: string | undefined,
+) {
+  const { data, error } = await service
+    .from("orders")
+    .select("status,payment_status,payment_expires_at,created_at,reservation_released_at")
+    .eq("id", String(session.business_id ?? ""))
+    .maybeSingle();
+  if (error) throw error;
+
+  const sessionExpired = String(session.status) === "expired" || isPastDue(session.expires_at);
+  const orderExpired =
+    !data ||
+    ["cancelled", "expired", "refunded", "failed"].includes(String(data.status ?? "").toLowerCase()) ||
+    data.reservation_released_at != null ||
+    isPastDue(data.payment_expires_at);
+
+  if (sessionExpired || orderExpired) {
+    return true;
+  }
+
+  // Even if clock has not crossed yet, reject provider paidAt strictly after persisted expiry
+  const paidAtMs = trustedProviderPaidAtMs(providerPaidAt);
+  const sessionExpiryMs = Date.parse(String(session.expires_at ?? ""));
+  const orderExpiryMs = Date.parse(String(data.payment_expires_at ?? ""));
+  if (Number.isFinite(paidAtMs)) {
+    if (Number.isFinite(sessionExpiryMs) && paidAtMs > sessionExpiryMs) return true;
+    if (Number.isFinite(orderExpiryMs) && paidAtMs > orderExpiryMs) return true;
+  }
+  return false;
+}
+
+async function preserveLateOrderPaymentEvidence(
+  service: SupabaseClient,
+  session: Record<string, unknown>,
+  parsed: ProviderParsedCallback,
+  message: string,
+) {
+  const providerTransactionId = parsed.providerTransactionId || null;
+  const checkedAt = new Date().toISOString();
+  const { error: sessionError } = await service
+    .from("payment_sessions")
+    .update({
+      reconcile_status: "provider_paid_local_unpaid",
+      provider_transaction_id: providerTransactionId,
+      last_synced_at: checkedAt,
+      last_error: message,
+    })
+    .eq("id", String(session.id ?? ""))
+    .neq("status", "paid");
+  if (sessionError) {
+    throw new Error(getSafeErrorMessage(sessionError, "late order payment session evidence could not be saved"));
+  }
 }
 
 async function preserveLateRechargePaymentEvidence(

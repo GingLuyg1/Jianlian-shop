@@ -8,6 +8,7 @@ import {
   DASHBOARD_PAYMENT_RECONCILIATIONS_DEDUPED_SELECT,
 } from "@/lib/admin/dashboard-payment-schema.mjs";
 import { ACTIVE_DELIVERY_ATTENTION_ORDER_STATUSES } from "@/lib/orders/delivery-attention";
+import { SUCCEEDED_REFUND_STATUSES } from "@/lib/refunds/refund-breakdown";
 import { POSTGREST_PAGE_SIZE, selectAllPaginated } from "@/lib/supabase/paginated-select";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
@@ -17,11 +18,24 @@ const MAX_SERIES_ROWS = 20_000;
 const MAX_VISITS_ROWS = 50_000;
 
 const dashboardSeriesCache = createKeyedTtlCache<Record<string, unknown>>({
-  // Egress guard: aligned with the 5-minute dashboard auto-refresh; ?refresh=1 still bypasses.
+  // Egress guard: isolated in "dashboard_series" namespace so frequent summary invalidations
+  // (tickets/orders/refunds) never bust the 5-minute heavy series cache; ?refresh=1 still bypasses.
   ttlMs: 300_000,
   maxEntries: 6,
-  namespaces: ["dashboard"],
+  namespaces: ["dashboard_series"],
 });
+
+function isMissingRpcError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const err = error as { code?: unknown; message?: unknown; details?: unknown };
+  const code = String(err.code ?? "").trim().toUpperCase();
+  if (code === "42883" || code === "PGRST202") return true;
+  const text = `${String(err.message ?? "")} ${String(err.details ?? "")}`.toLowerCase();
+  return (
+    text.includes("could not find the function") ||
+    /function\s+[\w."]*admin_dashboard_series_agg[\w."]*\s+does not exist/i.test(text)
+  );
+}
 
 function shanghaiDayStartIso(offsetDays = 0): string {
   const now = new Date();
@@ -64,6 +78,51 @@ export async function GET(request: Request) {
   const payload = await dashboardSeriesCache.getOrLoad(
     queryStartIso,
     async () => {
+      // Primary path: in-DB SQL aggregation RPC eliminates up to 210k-row PostgREST pulls.
+      if (typeof (service as { rpc?: unknown }).rpc === "function") {
+        const { data: aggData, error: aggError } = await service.rpc("admin_dashboard_series_agg", {
+          p_since: queryStartIso,
+        });
+        if (!aggError && aggData && typeof aggData === "object" && !Array.isArray(aggData)) {
+          const agg = aggData as Record<string, unknown>;
+          const channelsData = Array.isArray(agg.channels) ? (agg.channels as Record<string, unknown>[]) : [];
+          const recentRechargesData = Array.isArray(agg.recent_recharges)
+            ? (agg.recent_recharges as Record<string, unknown>[])
+            : [];
+          const userTotals =
+            agg.user_totals && typeof agg.user_totals === "object"
+              ? (agg.user_totals as Record<string, unknown>)
+              : {};
+          return {
+            checkedAt: new Date().toISOString(),
+            deliveriesTruncated: false,
+            queryStartIso: typeof agg.query_start_iso === "string" ? agg.query_start_iso : queryStartIso,
+            agg,
+            totalUsersCount: Number(userTotals.total_users ?? 0) || 0,
+            adminUsersCount: Number(userTotals.admin_users ?? 0) || 0,
+            totalReferralsCount: Number(agg.total_referrals ?? 0) || 0,
+            orders: { data: [], error: null },
+            recharges: { data: [], error: null },
+            users: { data: [], error: null },
+            sessions: { data: [], error: null },
+            channels: { data: channelsData, error: null },
+            callbacks: { data: [], error: null },
+            reconciliations: { data: [], error: null },
+            deliveries: { data: [], error: null },
+            visits: { data: [], error: null },
+            orderItems: { data: [], error: null },
+            recentRecharges: { data: recentRechargesData, error: null },
+            referrals: { data: [], error: null },
+            refundRequests: { data: [], error: null },
+            truncated: false,
+          };
+        }
+        if (aggError && !isMissingRpcError(aggError)) {
+          console.warn("[Admin Dashboard Series] admin_dashboard_series_agg failed, falling back:", aggError.message);
+        }
+      }
+
+      // Backward-compatible fallback when migration has not yet been applied remotely.
       const [
         ordersRes,
         rechargesRes,
@@ -78,6 +137,9 @@ export async function GET(request: Request) {
         recentRechargesRes,
         referralsRes,
         refundRequestsRes,
+        totalUsersCountRes,
+        adminUsersCountRes,
+        totalReferralsCountRes,
       ] = await Promise.all([
     selectAllPaginated<Record<string, unknown>>(
       (from, to) =>
@@ -104,6 +166,7 @@ export async function GET(request: Request) {
         service
           .from("profiles")
           .select("id,email,role,created_at")
+          .gte("created_at", queryStartIso)
           .order("created_at", { ascending: false })
           .range(from, to) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: { message?: string } | null }>,
       { pageSize: POSTGREST_PAGE_SIZE, maxRows: MAX_SERIES_ROWS }
@@ -185,6 +248,7 @@ export async function GET(request: Request) {
         service
           .from("referrals")
           .select("referred_user_id,created_at")
+          .gte("created_at", queryStartIso)
           .order("created_at", { ascending: false })
           .range(from, to) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: { message?: string } | null }>,
       { pageSize: POSTGREST_PAGE_SIZE, maxRows: MAX_SERIES_ROWS }
@@ -194,12 +258,15 @@ export async function GET(request: Request) {
         service
           .from("refund_requests")
           .select("id,order_id,requested_amount,approved_amount,status,completed_at,created_at")
-          .in("status", ["refunded", "completed"])
+          .in("status", [...SUCCEEDED_REFUND_STATUSES])
           .gte("created_at", queryStartIso)
           .order("created_at", { ascending: false })
           .range(from, to) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: { message?: string } | null }>,
       { pageSize: POSTGREST_PAGE_SIZE, maxRows: MAX_SERIES_ROWS }
     ),
+    service.from("profiles").select("id", { count: "exact", head: true }),
+    service.from("profiles").select("id", { count: "exact", head: true }).eq("role", "admin"),
+    service.from("referrals").select("id", { count: "exact", head: true }),
   ]);
 
   const truncated = Boolean(
@@ -218,6 +285,9 @@ export async function GET(request: Request) {
         checkedAt: new Date().toISOString(),
         deliveriesTruncated: deliveriesRes.truncated,
         queryStartIso,
+        totalUsersCount: totalUsersCountRes.error ? null : (totalUsersCountRes.count ?? null),
+        adminUsersCount: adminUsersCountRes.error ? null : (adminUsersCountRes.count ?? null),
+        totalReferralsCount: totalReferralsCountRes.error ? null : (totalReferralsCountRes.count ?? null),
         orders: { data: ordersRes.error ? null : ordersRes.rows, error: ordersRes.error ?? null },
         recharges: { data: rechargesRes.error ? null : rechargesRes.rows, error: rechargesRes.error ?? null },
         users: { data: usersRes.error ? null : usersRes.rows, error: usersRes.error ?? null },

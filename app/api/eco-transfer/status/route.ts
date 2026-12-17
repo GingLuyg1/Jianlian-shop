@@ -18,6 +18,7 @@ import {
 import { checkRateLimit, getUserRateLimitKey } from "@/lib/security/rate-limit";
 import { getTurnstileSiteKey, isTurnstileConfigured } from "@/lib/security/turnstile";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
+import { assertUserBusinessAllowed, isAccountRestrictionError } from "@/lib/users/account-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -48,6 +49,15 @@ export async function GET(request: Request) {
       { error: "游客账号不支持跨站余额划转，请先注册并验证正式邮箱", code: ECO_ERROR_CODES.EMAIL_NOT_VERIFIED },
       403,
     );
+  }
+
+  try {
+    await assertUserBusinessAllowed(supabase, user.id, "create_payment");
+  } catch (guardError) {
+    if (isAccountRestrictionError(guardError)) {
+      return noStoreJson({ error: guardError.message, code: guardError.code }, guardError.status);
+    }
+    return noStoreJson({ error: "账户风控状态校验失败，请稍后重试", code: "ACCOUNT_CHECK_FAILED" }, 500);
   }
 
   const limit = checkRateLimit("payment_status_query", getUserRateLimitKey(user.id, "eco_transfer_status"));
@@ -91,6 +101,8 @@ export async function GET(request: Request) {
     emailVerified: boolean;
     canReceive: boolean;
     accountMasked: string | null;
+    activePendingCount?: number | null;
+    maxPendingPerEmail?: number | null;
     errorCode?: string;
     errorMessage?: string;
   } | null = null;
@@ -142,6 +154,8 @@ export async function GET(request: Request) {
           emailVerified: lookup.emailVerified,
           canReceive: lookup.canReceive,
           accountMasked: lookup.accountMasked,
+          activePendingCount: lookup.activePendingCount,
+          maxPendingPerEmail: lookup.maxPendingPerEmail,
           errorCode: !lookup.exists || !lookup.emailVerified
             ? ECO_ERROR_CODES.TARGET_ACCOUNT_NOT_FOUND
             : !lookup.canReceive

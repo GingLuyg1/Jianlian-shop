@@ -19,6 +19,7 @@ import {
 import { toast } from "sonner";
 
 import TurnstileWidget from "@/components/security/TurnstileWidget";
+import { CountdownTimer, useExpiryReached } from "@/components/ui/CountdownTimer";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -79,6 +80,8 @@ type EcoStatusResponse = {
     emailVerified: boolean;
     canReceive: boolean;
     accountMasked: string | null;
+    activePendingCount?: number | null;
+    maxPendingPerEmail?: number | null;
     errorCode?: string;
     errorMessage?: string;
   } | null;
@@ -215,8 +218,19 @@ export default function EcoTransferOutModal({
   const [cfChallengeOpen, setCfChallengeOpen] = useState<boolean>(false);
   const [cfSendFailed, setCfSendFailed] = useState<boolean>(false);
   const [cfErrorMessage, setCfErrorMessage] = useState<string | null>(null);
-  const [cooldownSec, setCooldownSec] = useState<number>(0);
+  const [cooldownUntilMs, setCooldownUntilMs] = useState<number | null>(null);
   const [cfResetSignal, setCfResetSignal] = useState<number>(0);
+
+  const cooldownExpired = useExpiryReached(cooldownUntilMs);
+  const cooldownSec =
+    cooldownUntilMs && !cooldownExpired
+      ? Math.max(1, Math.ceil((cooldownUntilMs - Date.now()) / 1000))
+      : 0;
+
+  const setCooldownSeconds = useCallback((seconds: number) => {
+    const safe = Math.max(0, Math.floor(seconds));
+    setCooldownUntilMs(safe > 0 ? Date.now() + safe * 1000 : null);
+  }, []);
 
   const [statusData, setStatusData] = useState<EcoStatusResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
@@ -227,6 +241,7 @@ export default function EcoTransferOutModal({
   const [retryingId, setRetryingId] = useState<string | null>(null);
   const [inlineError, setInlineError] = useState<string | null>(null);
   const [inlineSuccess, setInlineSuccess] = useState<string | null>(null);
+  const submittingRef = useRef<boolean>(false);
   const sendingOtpLockRef = useRef<boolean>(false);
   const sendOtpSeqRef = useRef<number>(0);
   const hasLoadedStatusRef = useRef<boolean>(false);
@@ -245,21 +260,22 @@ export default function EcoTransferOutModal({
 
   useEffect(() => {
     if (open) {
+      setTargetSite("weavetok");
       setAmountInput("");
       setFundSource(defaultFundSource);
       setInlineError(null);
       setInlineSuccess(null);
+      setCooldownUntilMs(null);
+      setRetryingId(null);
       invalidateOtpAndResetCf();
+    } else {
+      statusRequestSeqRef.current += 1;
+      sendOtpSeqRef.current += 1;
+      setLoading(false);
+      setCheckingTarget(false);
+      setRefreshingRecords(false);
     }
   }, [open, defaultFundSource, invalidateOtpAndResetCf]);
-
-  useEffect(() => {
-    if (cooldownSec <= 0) return;
-    const timer = window.setInterval(() => {
-      setCooldownSec((prev) => (prev <= 1 ? 0 : prev - 1));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [cooldownSec]);
 
   const loadStatus = useCallback(
     async (siteToCheck?: EcoTargetSite, options?: { fromRecordsRefresh?: boolean }) => {
@@ -324,6 +340,24 @@ export default function EcoTransferOutModal({
       statusData.targetCheck.canReceive,
   );
 
+  const activePendingCount =
+    typeof statusData?.targetCheck?.activePendingCount === "number" &&
+    Number.isInteger(statusData.targetCheck.activePendingCount) &&
+    statusData.targetCheck.activePendingCount >= 0
+      ? statusData.targetCheck.activePendingCount
+      : null;
+  const maxPendingPerEmail =
+    typeof statusData?.targetCheck?.maxPendingPerEmail === "number" &&
+    Number.isInteger(statusData.targetCheck.maxPendingPerEmail) &&
+    statusData.targetCheck.maxPendingPerEmail > 0
+      ? statusData.targetCheck.maxPendingPerEmail
+      : null;
+  const pendingAuditLimitReached = Boolean(
+    activePendingCount !== null &&
+      maxPendingPerEmail !== null &&
+      activePendingCount >= maxPendingPerEmail,
+  );
+
   const amountValidationError = useMemo(() => {
     const trimmed = amountInput.trim();
     if (!trimmed) return null;
@@ -349,6 +383,7 @@ export default function EcoTransferOutModal({
       statusData.emailVerified &&
       !statusData.eligibility?.inEmailCooldown &&
       targetReady &&
+      !pendingAuditLimitReached &&
       amountValid,
   );
 
@@ -400,9 +435,9 @@ export default function EcoTransferOutModal({
 
         if (reqSeq !== sendOtpSeqRef.current) {
           if (typeof json?.waitSeconds === "number" && json.waitSeconds > 0) {
-            setCooldownSec(json.waitSeconds);
+            setCooldownSeconds(json.waitSeconds);
           } else if (res.ok && json?.ok) {
-            setCooldownSec(json.cooldownSeconds ?? 60);
+            setCooldownSeconds(json.cooldownSeconds ?? 60);
           }
           return;
         }
@@ -410,7 +445,7 @@ export default function EcoTransferOutModal({
         if (!res.ok || !json?.ok || !json.otpId) {
           const errMessage = json?.error || "发送确认码失败，请稍后重试";
           if (typeof json?.waitSeconds === "number" && json.waitSeconds > 0) {
-            setCooldownSec(json.waitSeconds);
+            setCooldownSeconds(json.waitSeconds);
           }
           if (cfEnabled) {
             // Never auto-increment cfResetSignal on /send-otp failure (prevents infinite auto-retry loops).
@@ -431,7 +466,7 @@ export default function EcoTransferOutModal({
         setCfChallengeOpen(false);
         setCfSendFailed(false);
         setCfErrorMessage(null);
-        setCooldownSec(json.cooldownSeconds ?? 60);
+        setCooldownSeconds(json.cooldownSeconds ?? 60);
         const okMsg = json.message || "6 位划转确认码已发送至绑定邮箱";
         setInlineSuccess(okMsg);
         toast.success(okMsg);
@@ -454,7 +489,7 @@ export default function EcoTransferOutModal({
         }
       }
     },
-    [cfEnabled, cooldownSec, formReadyForOtp, fundSource, parsedCents, targetSite],
+    [cfEnabled, cooldownSec, formReadyForOtp, fundSource, parsedCents, setCooldownSeconds, targetSite],
   );
 
   const handleTurnstileVerify = useCallback(
@@ -501,7 +536,8 @@ export default function EcoTransferOutModal({
   }, [cfEnabled, cooldownSec, sendOtpWithOptionalToken, sendingOtp]);
 
   const handleSubmit = async () => {
-    if (!canSubmit || parsedCents === null) return;
+    if (submittingRef.current || !canSubmit || parsedCents === null) return;
+    submittingRef.current = true;
     setSubmitting(true);
     setInlineError(null);
     setInlineSuccess(null);
@@ -549,11 +585,14 @@ export default function EcoTransferOutModal({
       setInlineError(msg);
       toast.error(msg);
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
 
   const handleRetrySync = async (transferId: string) => {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setRetryingId(transferId);
     setInlineError(null);
     setInlineSuccess(null);
@@ -582,6 +621,7 @@ export default function EcoTransferOutModal({
       setInlineError(msg);
       toast.error(msg);
     } finally {
+      submittingRef.current = false;
       setRetryingId(null);
     }
   };
@@ -623,11 +663,11 @@ export default function EcoTransferOutModal({
                     <Loader2 className="h-4 w-4 animate-spin text-primary" />
                     <span>正在读取跨站划转资格...</span>
                   </div>
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     <div className="h-16 animate-pulse rounded-xl bg-slate-200/70" />
                     <div className="h-16 animate-pulse rounded-xl bg-slate-200/70" />
                   </div>
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     <div className="h-20 animate-pulse rounded-xl bg-slate-200/70" />
                     <div className="h-20 animate-pulse rounded-xl bg-slate-200/70" />
                   </div>
@@ -663,7 +703,7 @@ export default function EcoTransferOutModal({
                   本人邮箱：{maskedOwnEmail}
                 </span>
               </div>
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 {TARGET_OPTIONS.map((item) => {
                   const active = targetSite === item.id;
                   return (
@@ -715,6 +755,19 @@ export default function EcoTransferOutModal({
                         <span className="truncate text-emerald-700">
                           同邮箱已核验：{maskedTargetAccount}
                         </span>
+                        {activePendingCount !== null && maxPendingPerEmail !== null ? (
+                          <span
+                            data-testid="eco-pending-audit-quota"
+                            className={cn(
+                              "ml-1 shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold",
+                              pendingAuditLimitReached
+                                ? "bg-rose-100 text-rose-700"
+                                : "bg-slate-200/80 text-slate-700",
+                            )}
+                          >
+                            待审 {activePendingCount}/{maxPendingPerEmail}
+                          </span>
+                        ) : null}
                       </>
                     ) : (
                       <>
@@ -734,11 +787,22 @@ export default function EcoTransferOutModal({
                   </button>
                 </div>
               ) : null}
+              {statusData?.enabled && pendingAuditLimitReached ? (
+                <div
+                  data-testid="eco-pending-audit-limit-banner"
+                  className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50/90 px-3 py-2 text-xs text-rose-700"
+                >
+                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    当前邮箱在审核枢纽已有 {activePendingCount}/{maxPendingPerEmail} 笔待审跨站划转，已达并发上限，请等待现有待审单处理完成后再提交新申请。
+                  </span>
+                </div>
+              ) : null}
             </div>
 
             {/* 2. 单笔单源资金来源单选卡 */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-700">
                 <span>2. 选择资金来源（单笔单源）</span>
                 {statusData?.eligibility?.pendingAuditCents ? (
                   <span className="font-normal text-amber-700">
@@ -809,7 +873,7 @@ export default function EcoTransferOutModal({
 
             {/* 3. 转出金额输入（¥1.00 ~ ¥200.00，严格最多 2 位小数） */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="font-semibold text-slate-700">3. 划转金额（单笔 ¥1.00 ～ ¥200.00）</span>
                 <span className="text-slate-500">可转上限 {formatCents(availableCents)}</span>
               </div>
@@ -830,23 +894,30 @@ export default function EcoTransferOutModal({
                 className="h-10 rounded-xl tabular-nums"
               />
               <div className="flex flex-wrap gap-1.5">
-                {QUICK_YUAN_AMOUNTS.map((val) => (
-                  <button
-                    key={val}
-                    type="button"
-                    onClick={() => {
-                      if (amountInput !== val) {
-                        setAmountInput(val);
-                        setInlineError(null);
-                        setInlineSuccess(null);
-                        invalidateOtpAndResetCf();
-                      }
-                    }}
-                    className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-orange-300 hover:bg-orange-50"
-                  >
-                    ¥{val}
-                  </button>
-                ))}
+                {QUICK_YUAN_AMOUNTS.map((val) => {
+                  const presetCents = Number(val) * 100;
+                  const presetDisabled =
+                    presetCents < minCents || presetCents > maxCents || presetCents > availableCents;
+                  return (
+                    <button
+                      key={val}
+                      type="button"
+                      disabled={presetDisabled}
+                      onClick={() => {
+                        if (presetDisabled) return;
+                        if (amountInput !== val) {
+                          setAmountInput(val);
+                          setInlineError(null);
+                          setInlineSuccess(null);
+                          invalidateOtpAndResetCf();
+                        }
+                      }}
+                      className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-orange-300 hover:bg-orange-50 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:border-slate-200 disabled:hover:bg-slate-50"
+                    >
+                      ¥{val}
+                    </button>
+                  );
+                })}
                 {availableCents >= minCents ? (
                   <button
                     type="button"
@@ -873,7 +944,7 @@ export default function EcoTransferOutModal({
 
             {/* 4. 先过 CF → 过了 CF 邮箱验证码原地覆盖 CF 内容框（未配置 CF 时平滑降级） */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="font-semibold text-slate-700">4. 安全验证与 6 位邮箱确认码</span>
                 <span className="text-slate-500">绑定本次目标与金额 · 5 分钟有效</span>
               </div>
@@ -905,7 +976,7 @@ export default function EcoTransferOutModal({
                           </button>
                         </span>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                         <Input
                           type="text"
                           inputMode="numeric"
@@ -922,10 +993,19 @@ export default function EcoTransferOutModal({
                           data-testid="eco-otp-resend-btn"
                           onClick={handleResendOrReturnToCf}
                           disabled={cooldownSec > 0 || sendingOtp}
-                          className="h-10 shrink-0 rounded-xl bg-white px-3 text-xs font-semibold"
+                          className="h-10 w-full shrink-0 rounded-xl bg-white px-3 text-xs font-semibold sm:w-auto"
                         >
                           <Mail className="mr-1.5 h-3.5 w-3.5" />
-                          {cooldownSec > 0 ? `${cooldownSec}s 后重发` : "重验并重发"}
+                          {cooldownSec > 0 ? (
+                            <CountdownTimer
+                              expiresAt={cooldownUntilMs}
+                              format="seconds"
+                              suffix=" 后重发"
+                              expiredText="重验并重发"
+                            />
+                          ) : (
+                            "重验并重发"
+                          )}
                         </Button>
                       </div>
                       <p className="mt-1.5 text-[11px] text-slate-500">
@@ -938,7 +1018,7 @@ export default function EcoTransferOutModal({
                       data-testid="eco-cf-stage"
                       className="transition-[transform,opacity] duration-200 ease-out"
                     >
-                      <div className="mb-2 flex items-center justify-between gap-2 text-xs">
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                         <span className="font-semibold text-slate-700">Cloudflare 人机验证</span>
                         <span className="text-[11px] text-slate-500">
                           {sendingOtp ? "验证已通过，正在发送确认码..." : "通过后自动发码并原地切入输入框"}
@@ -958,7 +1038,15 @@ export default function EcoTransferOutModal({
                           ) : null}
                           <div className="flex min-h-[68px] items-center justify-center gap-2 rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2.5 text-xs text-amber-800">
                             <Clock3 className="h-3.5 w-3.5 shrink-0" />
-                            <span>发送冷却中，{cooldownSec}s 后可重新通过人机验证获取确认码</span>
+                            <span>
+                              <CountdownTimer
+                                expiresAt={cooldownUntilMs}
+                                format="seconds"
+                                prefix="发送冷却中，"
+                                suffix=" 后可重新通过人机验证获取确认码"
+                                expiredText="冷却已结束，可重新获取确认码"
+                              />
+                            </span>
                           </div>
                         </div>
                       ) : cfSendFailed ? (
@@ -1018,11 +1106,11 @@ export default function EcoTransferOutModal({
                 ) : (
                   /* 未配置 Turnstile 时平滑降级直接展示邮箱验证码区 */
                   <div data-testid="eco-otp-fallback-stage" className="space-y-2">
-                    <div className="flex items-center justify-between text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span className="font-semibold text-slate-800">6 位邮箱一次性确认码</span>
                       <span className="text-[11px] text-slate-500">发送至 {maskedOwnEmail}</span>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                       <Input
                         type="text"
                         inputMode="numeric"
@@ -1039,14 +1127,25 @@ export default function EcoTransferOutModal({
                         data-testid="eco-otp-send-fallback-btn"
                         onClick={() => void sendOtpWithOptionalToken()}
                         disabled={!canSendOtpWithoutCf}
-                        className="h-10 shrink-0 rounded-xl bg-white px-3.5 text-xs font-semibold"
+                        className="h-10 w-full shrink-0 rounded-xl bg-white px-3.5 text-xs font-semibold sm:w-auto"
                       >
                         {sendingOtp ? (
                           <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
                         ) : (
                           <Mail className="mr-1.5 h-3.5 w-3.5" />
                         )}
-                        {cooldownSec > 0 ? `${cooldownSec}s 后重发` : otpId ? "重新发送" : "获取确认码"}
+                        {cooldownSec > 0 ? (
+                          <CountdownTimer
+                            expiresAt={cooldownUntilMs}
+                            format="seconds"
+                            suffix=" 后重发"
+                            expiredText={otpId ? "重新发送" : "获取确认码"}
+                          />
+                        ) : otpId ? (
+                          "重新发送"
+                        ) : (
+                          "获取确认码"
+                        )}
                       </Button>
                     </div>
                   </div>

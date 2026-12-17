@@ -3,7 +3,7 @@ import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
-import { getRequestSourceKey } from "@/lib/security/rate-limit";
+import { getTrustedClientIp } from "@/lib/security/client-ip";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
@@ -38,13 +38,7 @@ function safeSha256Equals(rawSecret: string, expectedHexHash: string): boolean {
 }
 
 function extractClientIp(request: NextRequest): string {
-  const raw =
-    request.headers.get("cf-connecting-ip") ||
-    request.headers.get("x-real-ip") ||
-    request.headers.get("x-forwarded-for")?.split(",")[0] ||
-    getRequestSourceKey(request) ||
-    "";
-  return raw.trim();
+  return getTrustedClientIp(request) ?? "";
 }
 
 function parseIpv4ToUint32(ip: string): number | null {

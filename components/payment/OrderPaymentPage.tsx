@@ -244,7 +244,7 @@ export function OrderPaymentPage({ orderNo }: { orderNo: string }) {
       normalizedPaymentStatus !== "paid" &&
       !sessionPaymentBlocked
   );
-  const currentNoticeKey = order?.order_no ? `${order.order_no}:${session?.sessionNo ?? "init"}` : "";
+  const currentNoticeKey = order?.order_no ?? "";
 
   useEffect(() => {
     if (!isPendingFiatCheckout || !currentNoticeKey) return;

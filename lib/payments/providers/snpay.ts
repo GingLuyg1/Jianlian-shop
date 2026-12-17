@@ -247,7 +247,7 @@ export type SnpayRefundResult = {
 
 export type SnpayRefundQueryResult = {
   succeeded: boolean;
-  status: "succeeded" | "failed";
+  status: "succeeded" | "processing" | "failed" | "unknown";
   refundNo: string | null;
   outRefundNo: string | null;
   tradeNo: string | null;
@@ -281,12 +281,35 @@ export async function refundSnpayPayment(input: SnpayRefundRequestInput): Promis
 export async function querySnpayRefund(input: {
   refundNo?: string | null;
   outRefundNo?: string | null;
+  expectedTradeNo?: string | null;
+  expectedMoney?: number | string | null;
   timeoutMs?: number;
 }): Promise<SnpayRefundQueryResult> {
   try {
-    const res = await client().queryRefund({
+    type ExtendedQueryRefundFn = (params: {
+      refundNo?: string;
+      outRefundNo?: string;
+      expectedTradeNo?: string;
+      expectedMoney?: number | string;
+      options?: { timeoutMs?: number };
+    }) => Promise<{
+      payload: Record<string, unknown>;
+      succeeded: boolean;
+      status: SnpayRefundQueryResult["status"];
+      refundNo: string | null;
+      outRefundNo: string | null;
+      tradeNo: string | null;
+      outTradeNo: string | null;
+      money: number | null;
+      reduceMoney: number | null;
+      addTime: string | null;
+    }>;
+    const queryRefundFn = client().queryRefund as unknown as ExtendedQueryRefundFn;
+    const res = await queryRefundFn({
       refundNo: input.refundNo ?? undefined,
       outRefundNo: input.outRefundNo ?? undefined,
+      expectedTradeNo: input.expectedTradeNo ?? undefined,
+      expectedMoney: input.expectedMoney ?? undefined,
       options: { timeoutMs: input.timeoutMs },
     });
     return {

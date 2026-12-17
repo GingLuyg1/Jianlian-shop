@@ -10,7 +10,8 @@
 
 import { createClient } from "@supabase/supabase-js";
 
-const GUEST_EMAIL_PATTERN = /^guest_[0-9a-f]{16}@guest\.jianlian\.shop$/i;
+// Keep strictly aligned with SYNTHETIC_GUEST_EMAIL_PATTERN in lib/admin/guest-email.ts
+export const GUEST_EMAIL_PATTERN = /^guest_[0-9a-f]{16}(?:_[0-9a-f]{8,24})?@guest\.jianlian\.shop$/i;
 
 function parseArgs(argv) {
   const execute = argv.includes("--execute");
@@ -30,7 +31,7 @@ function parseArgs(argv) {
 export function isEligibleOrphanGuestUser(user, cutoffMs) {
   if (!user || typeof user !== "object") return false;
   const email = String(user.email ?? "").trim();
-  const isGuestMeta = Boolean(user.user_metadata?.is_guest);
+  const isGuestMeta = Boolean(user.app_metadata?.is_guest || user.user_metadata?.is_guest);
   if (!GUEST_EMAIL_PATTERN.test(email) || !isGuestMeta) return false;
   const createdMs = Date.parse(String(user.created_at ?? ""));
   if (!Number.isFinite(createdMs) || createdMs > cutoffMs) return false;

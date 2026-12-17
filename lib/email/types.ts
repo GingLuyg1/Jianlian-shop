@@ -40,12 +40,19 @@ export type EmailProviderStatus = {
   message: string;
 };
 
+export type SendEmailTag = {
+  name: string;
+  value: string;
+};
+
 export type SendEmailInput = {
   to: string;
   subject: string;
   html: string;
   text: string;
   replyTo?: string | null;
+  headers?: Record<string, string>;
+  tags?: SendEmailTag[];
   templateCode: EmailTemplateCode | string;
   businessType: EmailBusinessType | string;
   businessId?: string | null;

@@ -2,6 +2,7 @@
 
 import { randomUUID } from "crypto";
 
+import { getTrustedClientIp } from "@/lib/security/client-ip";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export type AdminAuditModule =
@@ -99,14 +100,7 @@ export function sanitizeAuditValue(value: unknown, depth = 0): unknown {
 }
 
 function getRequestIp(request?: Request) {
-  if (!request) return null;
-  const forwardedFor = request.headers.get("x-forwarded-for");
-  if (forwardedFor) return forwardedFor.split(",")[0]?.trim() || null;
-  return (
-    request.headers.get("cf-connecting-ip") ??
-    request.headers.get("x-real-ip") ??
-    request.headers.get("x-client-ip")
-  );
+  return getTrustedClientIp(request);
 }
 
 export function getAuditRequestId(request?: Request, fallback?: string | null) {

@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 
-import { isGuestAuthUser } from "@/lib/auth/guest-user";
+import { isSyntheticGuestEmail } from "@/lib/admin/guest-email";
+import { getGuestContactEmail, isGuestAuthUser } from "@/lib/auth/guest-user";
 import { checkRateLimit, getClientIp, getRequestSourceKey, readBoundedJsonBody } from "@/lib/security/rate-limit";
 import { isTurnstileConfigured, verifyTurnstileToken } from "@/lib/security/turnstile";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
@@ -26,6 +27,19 @@ function buildIsolatedGuestEmail(contactEmail: string) {
 }
 
 export async function POST(request: Request) {
+  let createdOrphanUserId: string | null = null;
+  const serviceForCleanup = getSupabaseServiceRoleClient();
+
+  const cleanupOrphanGuest = async (userId: string | null) => {
+    if (!userId || !serviceForCleanup) return;
+    await serviceForCleanup.auth.admin.deleteUser(userId).then(() => undefined, () => undefined);
+    await serviceForCleanup
+      .from("profiles")
+      .delete()
+      .eq("id", userId)
+      .then(() => undefined, () => undefined);
+  };
+
   try {
     if (!hasSupabaseServerConfig()) {
       return NextResponse.json({ error: "服务配置未就绪，请稍后重试" }, { status: 503 });
@@ -38,7 +52,7 @@ export async function POST(request: Request) {
     if (!parsed.ok) return parsed.response;
     const body = parsed.data;
     const contactEmail = String(body?.email ?? "").trim().toLowerCase();
-    if (!contactEmail || !isValidEmail(contactEmail) || contactEmail.length > 160) {
+    if (!contactEmail || !isValidEmail(contactEmail) || contactEmail.length > 160 || isSyntheticGuestEmail(contactEmail)) {
       return NextResponse.json({ error: "请输入有效的接收邮箱后再下单" }, { status: 400 });
     }
 
@@ -66,7 +80,7 @@ export async function POST(request: Request) {
     // Signed-in guest already matching this contact email: keep current session cleanly.
     const rawClientIp = getClientIp(request);
     const normalizedClientIp = rawClientIp && rawClientIp !== "unknown" ? rawClientIp.slice(0, 64) : null;
-    const existingGuestContact = String(existingUser?.user_metadata?.contact_email ?? "").trim().toLowerCase();
+    const existingGuestContact = getGuestContactEmail(existingUser);
     if (existingUser && existingGuestContact === contactEmail) {
       if (normalizedClientIp) {
         const ipWriter = getSupabaseServiceRoleClient();
@@ -91,13 +105,12 @@ export async function POST(request: Request) {
       }
     }
 
-    const service = getSupabaseServiceRoleClient();
+    const service = serviceForCleanup ?? getSupabaseServiceRoleClient();
     if (!service) {
       return NextResponse.json({ error: "游客下单通道暂未就绪，请登录后购买" }, { status: 503 });
     }
 
-    // Create a fresh isolated guest account per session (never overwrite or reset
-    // passwords on an existing guest account belonging to another browser/user).
+    // Create a fresh isolated guest account per session with immutable app_metadata.is_guest.
     // Admin user management merges same-contact-email guest/member records at display time.
     const isolatedGuestEmail = buildIsolatedGuestEmail(contactEmail);
     const guestDisplayName = `游客 (${contactEmail.slice(0, 48)})`;
@@ -107,6 +120,10 @@ export async function POST(request: Request) {
       email: isolatedGuestEmail,
       password: sessionPassword,
       email_confirm: true,
+      app_metadata: {
+        is_guest: true,
+        contact_email: contactEmail,
+      },
       user_metadata: {
         is_guest: true,
         contact_email: contactEmail,
@@ -117,6 +134,8 @@ export async function POST(request: Request) {
       console.error("[GuestSession] createUser failed", createError?.message ?? "unknown");
       return NextResponse.json({ error: "创建游客会话失败，请稍后重试或登录购买" }, { status: 500 });
     }
+
+    createdOrphanUserId = created.user.id;
 
     // Best-effort profile bootstrap so all downstream profile & IP-based AML checks work smoothly.
     await service
@@ -141,11 +160,17 @@ export async function POST(request: Request) {
 
     if (signInError) {
       console.error("[GuestSession] signInWithPassword failed", signInError.message);
+      await cleanupOrphanGuest(createdOrphanUserId);
+      createdOrphanUserId = null;
       return NextResponse.json({ error: "游客会话初始化失败，请重试" }, { status: 500 });
     }
 
+    createdOrphanUserId = null;
     return NextResponse.json({ ok: true, isGuest: true });
   } catch (error) {
+    if (createdOrphanUserId) {
+      await cleanupOrphanGuest(createdOrphanUserId);
+    }
     console.error("[GuestSession] unexpected error", error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: "游客下单初始化失败，请稍后重试" }, { status: 500 });
   }

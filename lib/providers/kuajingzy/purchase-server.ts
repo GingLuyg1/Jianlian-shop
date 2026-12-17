@@ -77,18 +77,27 @@ export function createKuajingZyProductionRuntime(input: {
         summary.handled++;
         if(attempt.status==="SUCCEEDED"){summary.fulfilled++;continue;}
         if(!["EXTERNAL_CREATED","RECONCILING"].includes(attempt.status)||!attempt.external_invoice_id){
-          summary.uncertain++;continue; // No documented lookup-by-key; manual.
+          summary.uncertain++;
+          summary.lastErrorCode = `KUAJINGZY_ATTEMPT_${String(attempt.status || "UNCERTAIN").toUpperCase()}`;
+          continue; // No documented lookup-by-key; manual.
         }
         client??=createKuajingZyServerClient(env,input.fetchImpl??fetch);
         try {
           const result=await reconcileKuajingZyAttempt({db,client,candidate,attempt});
-          if(result.fulfilled)summary.fulfilled++;else summary.uncertain++;
-        } catch {summary.uncertain++;}
+          if(result.fulfilled)summary.fulfilled++;
+          else {
+            summary.uncertain++;
+            summary.lastErrorCode = (result as { classification?: string }).classification ?? "KUAJINGZY_RECONCILE_UNCERTAIN";
+          }
+        } catch (error) {
+          summary.uncertain++;
+          summary.lastErrorCode = error instanceof Error && error.message ? error.message : "KUAJINGZY_RECONCILE_FAILED";
+        }
       }
       return summary;
     },
     async fulfillPaidOrder(orderId:string,triggerSource:string):Promise<SupplierFulfillmentSummary> {
-      const summary=zeroSupplierSummary();
+      const summary: SupplierFulfillmentSummary = zeroSupplierSummary();
       if(!enabled())return summary; // no credentials, network or DB writes
       const verifiedCosts=input.verifiedCosts ?? ((targetOrderId:string)=>getVerifiedMerchantCostsForOrder(input.service,targetOrderId));
       const db=createKuajingZyPurchaseStore(input.service,{verifiedCosts,triggerSource});
@@ -101,6 +110,7 @@ export function createKuajingZyProductionRuntime(input: {
           if(result.fulfilled)summary.fulfilled++;
           else {
             summary.uncertain++;
+            summary.lastErrorCode = result.classification ?? "KUAJINGZY_UNCERTAIN";
             if (result.classification === "NO_DEBIT_INSUFFICIENT_BALANCE") {
               void notifySupplierInsufficientBalance({
                 supplierCode: "kuajingzy",
@@ -114,6 +124,12 @@ export function createKuajingZyProductionRuntime(input: {
           }
         } catch (error) {
           summary.failed++;
+          summary.lastErrorCode =
+            error && typeof error === "object" && typeof (error as { code?: unknown }).code === "string"
+              ? String((error as { code: string }).code)
+              : error instanceof Error && error.message
+                ? error.message
+                : "KUAJINGZY_PURCHASE_FAILED";
           if (isSupplierInsufficientBalanceError(error)) {
             void notifySupplierInsufficientBalance({
               supplierCode: "kuajingzy",

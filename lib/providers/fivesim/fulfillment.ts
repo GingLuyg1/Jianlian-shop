@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { autoRefundOrderToBalance } from "@/lib/orders/auto-refund-to-balance";
 import {
   buyFivesimActivation,
+  cancelFivesimOrder,
   checkFivesimOrder,
   FivesimError,
   isFivesimAutoPurchaseEnabled,
@@ -133,9 +134,24 @@ function parseClaim(value: unknown): SupplierClaim {
   };
 }
 
+const REFUNDABLE_ACTIVATION_STATUSES = ["canceled", "timeout", "banned"] as const;
+
+function smsMessagesSignature(messages: FivesimSmsEntry[] | null | undefined): string {
+  if (!Array.isArray(messages) || messages.length === 0) return "[]";
+  return JSON.stringify(
+    messages.map((m) => ({
+      code: m?.code ?? null,
+      text: m?.text ?? null,
+      sender: m?.sender ?? null,
+      date: m?.date ?? null,
+    }))
+  );
+}
+
 /**
  * 未收到短信的全球接码取消或超时后，幂等原子全额退回客户站内余额。
- * - 先在 temp_phone_activations 上检查无短信且未退款，乐观锁抢占后再调用 `autoRefundOrderToBalance`（DB 幂等）。
+ * - 先在 temp_phone_activations 上用条件更新原子占位（确认 refunded=false、latest_code IS NULL、status IN ('canceled','timeout','banned') 且无短信），
+ *   再调用 `autoRefundOrderToBalance`（DB 幂等）；若退款失败则回滚占位。
  */
 export async function refundTempPhoneActivationIfEligible(
   service: SupabaseClient,
@@ -160,46 +176,122 @@ export async function refundTempPhoneActivationIfEligible(
   if (existingSms.length > 0 || activation.latest_code) {
     return { refunded: false, error: "SMS_ALREADY_RECEIVED" };
   }
+  if (!REFUNDABLE_ACTIVATION_STATUSES.includes(activation.status as (typeof REFUNDABLE_ACTIVATION_STATUSES)[number])) {
+    return { refunded: false, error: "STATUS_NOT_REFUNDABLE" };
+  }
 
   const refundAmount = Number(Number(activation.sell_price_cny ?? 0).toFixed(2));
   if (!Number.isFinite(refundAmount) || refundAmount <= 0) {
     return { refunded: false, error: "INVALID_REFUND_AMOUNT" };
   }
 
-  const res = await autoRefundOrderToBalance(service, {
-    orderId: activation.order_id,
-    amount: refundAmount,
-    requestId: `TEMP-PHONE-RF:${activation.order_id}`,
-    reason: input.reason,
-    userVisibleNote: input.userVisibleNote,
-  });
+  const rollbackClaim = async () => {
+    await service
+      .from("temp_phone_activations")
+      .update({
+        refunded: false,
+        refund_reason: null,
+        refunded_at: null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", activation.id)
+      .eq("refunded", true)
+      .is("refund_transaction_no", null);
+  };
 
-  if (!res.ok) {
-    return { refunded: false, error: res.error ?? "AUTO_REFUND_FAILED" };
-  }
-
-  const nowIso = new Date().toISOString();
-  await service
+  // Atomic conditional DB claim BEFORE calling autoRefundOrderToBalance so concurrent cancel/poll/reconcile workers cannot race
+  const claimAtIso = new Date().toISOString();
+  const { data: claimedRows, error: claimErr } = await service
     .from("temp_phone_activations")
     .update({
       refunded: true,
       refund_reason: input.reason.slice(0, 200),
-      refunded_at: nowIso,
-      refund_transaction_no: res.transactionNo ?? null,
-      updated_at: nowIso,
+      refunded_at: claimAtIso,
+      updated_at: claimAtIso,
     })
     .eq("id", activation.id)
-    .eq("refunded", false);
+    .eq("refunded", false)
+    .is("latest_code", null)
+    .in("status", [...REFUNDABLE_ACTIVATION_STATUSES])
+    .select("id,sms_messages,latest_code,status,refund_transaction_no");
+
+  if (claimErr) {
+    return { refunded: false, error: "REFUND_CLAIM_FAILED" };
+  }
+
+  if (!Array.isArray(claimedRows) || claimedRows.length !== 1) {
+    const { data: latestRow } = await service
+      .from("temp_phone_activations")
+      .select("refunded,refund_transaction_no,sms_messages,latest_code,status")
+      .eq("id", activation.id)
+      .maybeSingle();
+    if (latestRow && Boolean((latestRow as { refunded?: unknown }).refunded)) {
+      return {
+        refunded: true,
+        alreadyRefunded: true,
+        amount: refundAmount,
+        transactionNo: ((latestRow as { refund_transaction_no?: string | null }).refund_transaction_no) ?? null,
+      };
+    }
+    const latestSms = Array.isArray((latestRow as { sms_messages?: unknown } | null)?.sms_messages)
+      ? ((latestRow as { sms_messages: unknown[] }).sms_messages)
+      : [];
+    if (latestSms.length > 0 || (latestRow as { latest_code?: unknown } | null)?.latest_code) {
+      return { refunded: false, error: "SMS_ALREADY_RECEIVED" };
+    }
+    return { refunded: false, error: "REFUND_NOT_ELIGIBLE" };
+  }
+
+  const claimedRow = claimedRows[0] as { sms_messages?: unknown; latest_code?: unknown };
+  if (
+    (Array.isArray(claimedRow.sms_messages) && claimedRow.sms_messages.length > 0) ||
+    Boolean(claimedRow.latest_code)
+  ) {
+    await rollbackClaim().catch(() => undefined);
+    return { refunded: false, error: "SMS_ALREADY_RECEIVED" };
+  }
+
+  let res: Awaited<ReturnType<typeof autoRefundOrderToBalance>>;
+  try {
+    res = await autoRefundOrderToBalance(service, {
+      orderId: activation.order_id,
+      amount: refundAmount,
+      requestId: `TEMP-PHONE-RF:${activation.order_id}`,
+      reason: input.reason,
+      userVisibleNote: input.userVisibleNote,
+    });
+  } catch (err) {
+    await rollbackClaim().catch(() => undefined);
+    return { refunded: false, error: err instanceof Error ? err.message : "AUTO_REFUND_FAILED" };
+  }
+
+  if (!res.ok) {
+    await rollbackClaim().catch(() => undefined);
+    return { refunded: false, error: res.error ?? "AUTO_REFUND_FAILED" };
+  }
+
+  const finalizeIso = new Date().toISOString();
+  await service
+    .from("temp_phone_activations")
+    .update({
+      refund_transaction_no: res.transactionNo ?? null,
+      updated_at: finalizeIso,
+    })
+    .eq("id", activation.id)
+    .eq("refunded", true);
 
   return {
     refunded: true,
+    alreadyRefunded: res.idempotent === true,
     amount: res.refundAmount ?? refundAmount,
     transactionNo: res.transactionNo ?? null,
   };
 }
 
 /**
- * 同步 5sim 上游激活状态与短信验证码；若上游已超时/取消/禁用且 0 短信，自动幂等全额退回站内余额。
+ * 同步 5sim 上游激活状态与短信验证码；
+ * - 仅当 status / upstream_status / sms_messages / latest_code / expires_at / received_at 发生真实跃迁时才 UPDATE DB（Egress 止血）；
+ * - 若上游已超时/取消/禁用且 0 短信，自动幂等全额退回站内余额。
  */
 export async function syncTempPhoneActivationWithUpstream(
   service: SupabaseClient,
@@ -208,47 +300,72 @@ export async function syncTempPhoneActivationWithUpstream(
 ): Promise<{
   activation: TempPhoneActivationRow;
   autoRefunded: boolean;
+  dbUpdated: boolean;
 }> {
   const snap = upstreamSnapshot ?? (await checkFivesimOrder(activation.upstream_order_id));
   const nowIso = new Date().toISOString();
   const hasSms = snap.sms.length > 0;
   const nextStatus = hasSms && snap.status === "pending" ? "received" : snap.status;
+  const nextUpstreamStatus = snap.upstreamStatus || activation.upstream_status;
+  const nextLatestCode = snap.latestCode ?? activation.latest_code;
+  const nextExpiresAt = snap.expiresAt ?? activation.expires_at;
+  const nextReceivedAt = hasSms && !activation.received_at ? nowIso : activation.received_at;
 
-  const patch: Record<string, unknown> = {
-    status: nextStatus,
-    upstream_status: snap.upstreamStatus,
-    sms_messages: snap.sms,
-    latest_code: snap.latestCode ?? activation.latest_code,
-    expires_at: snap.expiresAt ?? activation.expires_at,
-    last_polled_at: nowIso,
-    updated_at: nowIso,
-  };
-  if (hasSms && !activation.received_at) {
-    patch.received_at = nowIso;
+  const statusChanged = nextStatus !== activation.status;
+  const upstreamStatusChanged = nextUpstreamStatus !== activation.upstream_status;
+  const smsChanged = smsMessagesSignature(snap.sms) !== smsMessagesSignature(activation.sms_messages);
+  const codeChanged = (nextLatestCode ?? null) !== (activation.latest_code ?? null);
+  const expiresChanged = (nextExpiresAt ?? null) !== (activation.expires_at ?? null);
+  const receivedAtChanged = (nextReceivedAt ?? null) !== (activation.received_at ?? null);
+  const hasMeaningfulChange =
+    statusChanged || upstreamStatusChanged || smsChanged || codeChanged || expiresChanged || receivedAtChanged;
+
+  let current: TempPhoneActivationRow = activation;
+  let dbUpdated = false;
+
+  if (hasMeaningfulChange) {
+    const patch: Record<string, unknown> = {
+      status: nextStatus,
+      upstream_status: nextUpstreamStatus,
+      sms_messages: snap.sms,
+      latest_code: nextLatestCode,
+      expires_at: nextExpiresAt,
+      last_polled_at: nowIso,
+      updated_at: nowIso,
+    };
+    if (receivedAtChanged && nextReceivedAt) {
+      patch.received_at = nextReceivedAt;
+    }
+
+    const { data: updated, error: updateErr } = await service
+      .from("temp_phone_activations")
+      .update(patch)
+      .eq("id", activation.id)
+      .select("*")
+      .maybeSingle();
+
+    if (!updateErr) {
+      dbUpdated = true;
+    }
+    current = (updated as TempPhoneActivationRow | null) ?? {
+      ...activation,
+      status: nextStatus,
+      upstream_status: nextUpstreamStatus,
+      sms_messages: snap.sms,
+      latest_code: nextLatestCode,
+      expires_at: nextExpiresAt,
+      received_at: nextReceivedAt,
+      last_polled_at: nowIso,
+      updated_at: nowIso,
+    };
   }
-
-  const { data: updated } = await service
-    .from("temp_phone_activations")
-    .update(patch)
-    .eq("id", activation.id)
-    .select("*")
-    .maybeSingle();
-
-  let current: TempPhoneActivationRow = (updated as TempPhoneActivationRow | null) ?? {
-    ...activation,
-    status: nextStatus,
-    upstream_status: snap.upstreamStatus,
-    sms_messages: snap.sms,
-    latest_code: snap.latestCode ?? activation.latest_code,
-    last_polled_at: nowIso,
-  };
 
   let autoRefunded = false;
   if (
     !current.refunded &&
     !hasSms &&
     !current.latest_code &&
-    ["timeout", "canceled", "banned"].includes(current.status)
+    REFUNDABLE_ACTIVATION_STATUSES.includes(current.status as (typeof REFUNDABLE_ACTIVATION_STATUSES)[number])
   ) {
     const label = `${current.country_label || current.country} · ${current.product_label || current.product_code}`;
     const refundRes = await refundTempPhoneActivationIfEligible(service, current, {
@@ -266,7 +383,135 @@ export async function syncTempPhoneActivationWithUpstream(
     }
   }
 
-  return { activation: current, autoRefunded };
+  return { activation: current, autoRefunded, dbUpdated };
+}
+
+export type ReconcilePendingTempPhoneBatchResult = {
+  ok: boolean;
+  dryRun: boolean;
+  scanned: number;
+  eligible: number;
+  synced: number;
+  autoRefunded: number;
+  failed: number;
+  items: Array<{
+    id: string;
+    orderNo: string;
+    previousStatus: string;
+    nextStatus: string;
+    autoRefunded: boolean;
+    dbUpdated: boolean;
+    error?: string;
+  }>;
+};
+
+/**
+ * 定时巡检处于 `pending` 且已过 `expires_at` 或长时间未同步的 5SIM 激活单：
+ * 即使买家关闭页面不再轮询，超时未收码也能及时同步上游终态并自动全额退回站内余额。
+ */
+export async function reconcilePendingTempPhoneActivationsBatch(
+  service: SupabaseClient,
+  options: {
+    limit?: number;
+    dryRun?: boolean;
+    staleSyncSeconds?: number;
+    nowMs?: number;
+  } = {}
+): Promise<ReconcilePendingTempPhoneBatchResult> {
+  const limit = Math.max(1, Math.min(Math.trunc(options.limit ?? 20) || 20, 50));
+  const dryRun = options.dryRun === true;
+  const staleSyncMs = Math.max(30, Math.trunc(options.staleSyncSeconds ?? 180) || 180) * 1000;
+  const nowMs = options.nowMs ?? Date.now();
+  const staleCutoffMs = nowMs - staleSyncMs;
+
+  const { data: rows, error } = await service
+    .from("temp_phone_activations")
+    .select("*")
+    .eq("status", "pending")
+    .eq("refunded", false)
+    .order("expires_at", { ascending: true, nullsFirst: false })
+    .limit(limit * 2);
+
+  if (error) {
+    throw new Error(`TEMP_PHONE_RECONCILE_SCAN_FAILED:${error.message}`);
+  }
+
+  const allPending = (rows ?? []) as TempPhoneActivationRow[];
+  const eligibleRows = allPending
+    .filter((row) => {
+      const expMs = Date.parse(String(row.expires_at ?? ""));
+      if (Number.isFinite(expMs) && expMs <= nowMs) return true;
+      const lastSyncRef = row.last_polled_at || row.updated_at || row.created_at;
+      const lastSyncMs = Date.parse(String(lastSyncRef ?? ""));
+      return Number.isFinite(lastSyncMs) && lastSyncMs <= staleCutoffMs;
+    })
+    .slice(0, limit);
+
+  const items: ReconcilePendingTempPhoneBatchResult["items"] = [];
+  let synced = 0;
+  let autoRefunded = 0;
+  let failed = 0;
+
+  if (dryRun) {
+    for (const row of eligibleRows) {
+      items.push({
+        id: String(row.id),
+        orderNo: String(row.order_no ?? ""),
+        previousStatus: String(row.status ?? "pending"),
+        nextStatus: String(row.status ?? "pending"),
+        autoRefunded: false,
+        dbUpdated: false,
+      });
+    }
+    return {
+      ok: true,
+      dryRun: true,
+      scanned: allPending.length,
+      eligible: eligibleRows.length,
+      synced: 0,
+      autoRefunded: 0,
+      failed: 0,
+      items,
+    };
+  }
+
+  for (const row of eligibleRows) {
+    try {
+      const res = await syncTempPhoneActivationWithUpstream(service, row);
+      synced += 1;
+      if (res.autoRefunded) autoRefunded += 1;
+      items.push({
+        id: String(row.id),
+        orderNo: String(row.order_no ?? ""),
+        previousStatus: String(row.status ?? "pending"),
+        nextStatus: String(res.activation.status ?? "pending"),
+        autoRefunded: res.autoRefunded,
+        dbUpdated: res.dbUpdated,
+      });
+    } catch (err) {
+      failed += 1;
+      items.push({
+        id: String(row.id),
+        orderNo: String(row.order_no ?? ""),
+        previousStatus: String(row.status ?? "pending"),
+        nextStatus: String(row.status ?? "pending"),
+        autoRefunded: false,
+        dbUpdated: false,
+        error: err instanceof FivesimError ? err.code : err instanceof Error ? err.message : "SYNC_FAILED",
+      });
+    }
+  }
+
+  return {
+    ok: failed === 0,
+    dryRun: false,
+    scanned: allPending.length,
+    eligible: eligibleRows.length,
+    synced,
+    autoRefunded,
+    failed,
+    items,
+  };
 }
 
 /**
@@ -330,6 +575,7 @@ export async function fulfillFivesimOrderWithSupabase(
 
     if (!country || !productCode) {
       summary.failed += 1;
+      summary.lastErrorCode = "FIVESIM_BINDING_INVALID";
       continue;
     }
 
@@ -361,6 +607,7 @@ export async function fulfillFivesimOrderWithSupabase(
         message: claimError.message,
       });
       summary.uncertain += 1;
+      summary.lastErrorCode = "SUPPLIER_CLAIM_FAILED";
       continue;
     }
 
@@ -369,12 +616,16 @@ export async function fulfillFivesimOrderWithSupabase(
       claim = parseClaim(claimRaw);
     } catch {
       summary.uncertain += 1;
+      summary.lastErrorCode = "SUPPLIER_CLAIM_INVALID";
       continue;
     }
 
     if (claim.action === "NONE") {
       if (["FULFILLED", "DELIVERED"].includes(claim.status.toUpperCase())) summary.fulfilled += 1;
-      else summary.uncertain += 1;
+      else {
+        summary.uncertain += 1;
+        summary.lastErrorCode = `FIVESIM_CLAIM_${claim.status.toUpperCase() || "UNCERTAIN"}`;
+      }
       continue;
     }
 
@@ -413,6 +664,7 @@ export async function fulfillFivesimOrderWithSupabase(
       }
     };
 
+    let allocatedUpstreamOrderId: string | null = null;
     try {
       // 1. Fail-closed DB readiness & idempotency check BEFORE spending upstream balance
       const { data: existingActivation, error: existingActivationErr } = await service
@@ -444,6 +696,7 @@ export async function fulfillFivesimOrderWithSupabase(
           operator,
           product: productCode,
         });
+        allocatedUpstreamOrderId = allocated.id;
         phone = allocated.phone;
         upstreamOrderId = allocated.id;
         upstreamCostUsd = allocated.price > 0 ? allocated.price : Number(binding.upstream_cost_usd ?? 0);
@@ -475,7 +728,33 @@ export async function fulfillFivesimOrderWithSupabase(
         );
 
         if (insertErr) {
+          await cancelFivesimOrder(allocated.id).catch(() => undefined);
           throw new Error(`TEMP_PHONE_ACTIVATION_INSERT_FAILED:${insertErr.code ?? "UNKNOWN"}`);
+        }
+
+        // Re-read persisted row from DB as the single source of truth so onConflict(ignoreDuplicates)
+        // never causes order_deliveries to display a different phone than temp_phone_activations.
+        const { data: persistedActivation, error: persistedErr } = await service
+          .from("temp_phone_activations")
+          .select("phone,upstream_order_id,upstream_cost_usd")
+          .eq("order_id", orderId)
+          .maybeSingle();
+
+        if (persistedErr || !persistedActivation?.upstream_order_id || !persistedActivation?.phone) {
+          await cancelFivesimOrder(allocated.id).catch(() => undefined);
+          throw new Error("TEMP_PHONE_ACTIVATION_VERIFY_FAILED");
+        }
+
+        const persistedUpstreamId = String(persistedActivation.upstream_order_id);
+        if (persistedUpstreamId !== allocated.id) {
+          // Another worker won the unique order_id slot; release our duplicate upstream allocation best-effort.
+          await cancelFivesimOrder(allocated.id).catch(() => undefined);
+        }
+        phone = String(persistedActivation.phone);
+        upstreamOrderId = persistedUpstreamId;
+        const persistedCost = Number(persistedActivation.upstream_cost_usd ?? 0);
+        if (Number.isFinite(persistedCost) && persistedCost > 0) {
+          upstreamCostUsd = persistedCost;
         }
       }
 
@@ -496,9 +775,16 @@ export async function fulfillFivesimOrderWithSupabase(
       summary.fulfilled += 1;
     } catch (error) {
       const isFsErr = error instanceof FivesimError;
-      const code = isFsErr ? error.code : "FIVESIM_FULFILLMENT_ERROR";
+      const rawErrCode =
+        isFsErr
+          ? error.code
+          : error instanceof Error && /^[A-Z0-9_:-]{3,80}$/.test(error.message)
+            ? error.message
+            : "FIVESIM_FULFILLMENT_ERROR";
+      const code = rawErrCode;
       const deterministicFailure =
         isFsErr &&
+        !allocatedUpstreamOrderId &&
         [
           "FIVESIM_NO_FREE_PHONES",
           "FIVESIM_INSUFFICIENT_BALANCE",
@@ -509,13 +795,16 @@ export async function fulfillFivesimOrderWithSupabase(
         ].includes(error.code);
       const retryable = !deterministicFailure;
       const outcomeState: "UNCERTAIN" | "FAILED" = retryable ? "UNCERTAIN" : "FAILED";
+      const recordedOrderCode = allocatedUpstreamOrderId
+        ? `fivesim_${allocatedUpstreamOrderId}`
+        : claim.orderCode || null;
 
       try {
         await recordOutcome({
           state: outcomeState,
           retryable,
           code,
-          orderCode: claim.orderCode || null,
+          orderCode: recordedOrderCode,
           deliveredContent: null,
           supplierTotalPrice: null,
           supplierUnitPrice: null,
@@ -526,9 +815,10 @@ export async function fulfillFivesimOrderWithSupabase(
 
       if (outcomeState === "UNCERTAIN") summary.uncertain += 1;
       else summary.failed += 1;
+      summary.lastErrorCode = code;
 
       // 上游明确无号/余额不足/拒单且未扣取号码时，自动全额退回用户站内余额
-      if (deterministicFailure && !claim.orderCode && sellPriceCny > 0) {
+      if (deterministicFailure && !claim.orderCode && !allocatedUpstreamOrderId && sellPriceCny > 0) {
         await autoRefundOrderToBalance(service, {
           orderId,
           amount: sellPriceCny,

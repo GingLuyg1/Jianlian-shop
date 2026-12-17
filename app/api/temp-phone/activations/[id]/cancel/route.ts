@@ -64,25 +64,48 @@ export async function POST(
 
   const activation = row as TempPhoneActivationRow;
   if (activation.refunded) {
-    return NextResponse.json({
-      ok: true,
-      refunded: true,
-      alreadyRefunded: true,
-      message: "该号码已取消并退回站内余额",
-    });
-  }
-
-  if ((Array.isArray(activation.sms_messages) && activation.sms_messages.length > 0) || activation.latest_code) {
     return NextResponse.json(
-      { error: "该号码已收到短信验证码，不支持取消退款", code: "SMS_ALREADY_RECEIVED" },
+      {
+        error: "该号码已取消并退回站内余额，请勿重复操作",
+        code: "TEMP_PHONE_ALREADY_REFUNDED",
+        activation: sanitizeTempPhoneActivationForClient(activation),
+      },
       { status: 409 }
     );
   }
 
+  if (activation.status === "finished") {
+    return NextResponse.json(
+      {
+        error: "该号码已完结，不支持取消退款",
+        code: "TEMP_PHONE_ALREADY_FINISHED",
+        activation: sanitizeTempPhoneActivationForClient(activation),
+      },
+      { status: 409 }
+    );
+  }
+
+  if (
+    activation.status === "received" ||
+    (Array.isArray(activation.sms_messages) && activation.sms_messages.length > 0) ||
+    activation.latest_code
+  ) {
+    return NextResponse.json(
+      {
+        error: "该号码已收到短信验证码，不支持取消退款",
+        code: "SMS_ALREADY_RECEIVED",
+        activation: sanitizeTempPhoneActivationForClient(activation),
+      },
+      { status: 409 }
+    );
+  }
+
+  const REFUNDABLE_TERMINAL_STATUSES = new Set(["canceled", "timeout", "banned"]);
+
   try {
-    // 1. 先检查一次上游最新状态，防止短信刚刚到达却被误退
+    // 1. 先检查一次上游最新状态，防止短信刚刚到达或已完结却被误退
     const latestCheck = await checkFivesimOrder(activation.upstream_order_id);
-    if (latestCheck.sms.length > 0 || latestCheck.latestCode) {
+    if (latestCheck.sms.length > 0 || latestCheck.latestCode || latestCheck.status === "received") {
       const synced = await syncTempPhoneActivationWithUpstream(service, activation, latestCheck);
       return NextResponse.json(
         {
@@ -93,8 +116,19 @@ export async function POST(
         { status: 409 }
       );
     }
+    if (latestCheck.status === "finished") {
+      const synced = await syncTempPhoneActivationWithUpstream(service, activation, latestCheck);
+      return NextResponse.json(
+        {
+          error: "该号码已在通道侧完结，不支持取消退款",
+          code: "TEMP_PHONE_ALREADY_FINISHED",
+          activation: sanitizeTempPhoneActivationForClient(synced.activation),
+        },
+        { status: 409 }
+      );
+    }
 
-    // 2. 若上游仍处于 pending，向 5sim 发起 cancel；若上游已 timeout/canceled，直接进入安全退款
+    // 2. 若上游仍处于 pending，向 5sim 发起 cancel；若上游已处于终态白名单（timeout/canceled/banned），直接进入安全退款
     let finalSnapshot = latestCheck;
     if (latestCheck.status === "pending") {
       try {
@@ -113,15 +147,25 @@ export async function POST(
         }
         // Re-check status in case the order just expired right before cancel
         const recheck = await checkFivesimOrder(activation.upstream_order_id);
-        if (recheck.sms.length === 0 && ["timeout", "canceled", "banned"].includes(recheck.status)) {
+        if (recheck.sms.length === 0 && !recheck.latestCode && REFUNDABLE_TERMINAL_STATUSES.has(recheck.status)) {
           finalSnapshot = recheck;
+        } else if (recheck.status === "finished") {
+          const synced = await syncTempPhoneActivationWithUpstream(service, activation, recheck);
+          return NextResponse.json(
+            {
+              error: "该号码已在通道侧完结，不支持取消退款",
+              code: "TEMP_PHONE_ALREADY_FINISHED",
+              activation: sanitizeTempPhoneActivationForClient(synced.activation),
+            },
+            { status: 409 }
+          );
         } else {
           throw cancelErr;
         }
       }
     }
 
-    if (finalSnapshot.sms.length > 0 || finalSnapshot.latestCode) {
+    if (finalSnapshot.sms.length > 0 || finalSnapshot.latestCode || finalSnapshot.status === "received") {
       const synced = await syncTempPhoneActivationWithUpstream(service, activation, finalSnapshot);
       return NextResponse.json(
         {
@@ -133,13 +177,29 @@ export async function POST(
       );
     }
 
+    // 严格校验上游终态白名单：只有明确进入 canceled/timeout/banned 且 0 短信才允许触发退款，彻底拦截先 /finish 再 /cancel 套利
+    if (!REFUNDABLE_TERMINAL_STATUSES.has(finalSnapshot.status)) {
+      const synced = await syncTempPhoneActivationWithUpstream(service, activation, finalSnapshot);
+      const isFinished = finalSnapshot.status === "finished";
+      return NextResponse.json(
+        {
+          error: isFinished
+            ? "该号码已在通道侧完结，不支持取消退款"
+            : "上游通道尚未确认取消该号码，暂无法触发退款，请稍后刷新状态重试",
+          code: isFinished ? "TEMP_PHONE_ALREADY_FINISHED" : "TEMP_PHONE_CANCEL_NOT_CONFIRMED",
+          activation: sanitizeTempPhoneActivationForClient(synced.activation),
+        },
+        { status: 409 }
+      );
+    }
+
     // 3. 更新状态并执行幂等全额退回站内余额
     const nowIso = new Date().toISOString();
     const { data: updatedRow } = await service
       .from("temp_phone_activations")
       .update({
-        status: finalSnapshot.status === "pending" ? "canceled" : finalSnapshot.status,
-        upstream_status: finalSnapshot.upstreamStatus || "CANCELED",
+        status: finalSnapshot.status,
+        upstream_status: finalSnapshot.upstreamStatus || finalSnapshot.status.toUpperCase(),
         last_polled_at: nowIso,
         updated_at: nowIso,
       })

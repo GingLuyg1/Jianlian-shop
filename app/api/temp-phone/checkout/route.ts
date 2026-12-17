@@ -20,6 +20,7 @@ import {
   isLiuhaoyiPaymentMethod,
 } from "@/lib/payments/liuhaoyi-limits.mjs";
 import { normalizePaymentMethod } from "@/lib/payments/payment-methods";
+import { createPaymentExpiryWindow } from "@/lib/payments/payment-expiry.mjs";
 import {
   createPaymentSession,
   PaymentSessionError,
@@ -77,6 +78,34 @@ export const dynamic = "force-dynamic";
 
 const TEMP_PHONE_PARENT_SLUG = "temp-phone-5sim-service";
 const SAFE_SEGMENT_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
+const TERMINAL_ORDER_STATUSES = new Set(["cancelled", "expired", "refunded", "failed"]);
+
+function isOrderExpired(expiresAt: unknown): boolean {
+  const ts = Date.parse(String(expiresAt ?? ""));
+  return Number.isFinite(ts) && ts <= Date.now();
+}
+
+async function waitForOrderItemsReady(
+  service: NonNullable<ReturnType<typeof getSupabaseServiceRoleClient>>,
+  orderId: string,
+  attempts = 4,
+  delayMs = 120
+): Promise<boolean> {
+  for (let i = 0; i < attempts; i += 1) {
+    const { data, error } = await service
+      .from("order_items")
+      .select("id")
+      .eq("order_id", orderId)
+      .limit(1);
+    if (!error && Array.isArray(data) && data.length > 0) {
+      return true;
+    }
+    if (i + 1 < attempts) {
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+  return false;
+}
 
 function generateTempPhoneOrderNo(): string {
   const now = new Date();
@@ -246,7 +275,7 @@ export async function POST(request: Request) {
     // Idempotency check
     const { data: existingOrder } = await service
       .from("orders")
-      .select("id,order_no,status,payment_status,total_amount,payment_method")
+      .select("id,order_no,status,payment_status,total_amount,payment_method,payment_expires_at")
       .eq("user_id", user.id)
       .eq("client_request_id", clientRequestId)
       .maybeSingle();
@@ -264,6 +293,20 @@ export async function POST(request: Request) {
           ? sanitizeTempPhoneActivationForClient(existingActivation as unknown as Record<string, unknown>)
           : null,
       });
+    }
+
+    if (
+      existingOrder?.id &&
+      (TERMINAL_ORDER_STATUSES.has(String(existingOrder.status ?? "").trim().toLowerCase()) ||
+        isOrderExpired(existingOrder.payment_expires_at))
+    ) {
+      return NextResponse.json(
+        {
+          error: "该下单请求对应的订单已取消、已退款或已过期，请刷新页面重新下单",
+          code: "ORDER_IDEMPOTENCY_TERMINAL",
+        },
+        { status: 409 }
+      );
     }
 
     // 1. Live quote & stock & balance verification (authoritative server pricing)
@@ -301,7 +344,11 @@ export async function POST(request: Request) {
       usdtCnyRate,
       ...pricingPolicy,
     });
-    const totalAmountCny = pricing.sellPriceCny;
+    const quotedTotalAmountCny = pricing.sellPriceCny;
+    let effectiveTotalAmountCny =
+      existingOrder?.id && Number.isFinite(Number(existingOrder.total_amount)) && Number(existingOrder.total_amount) > 0
+        ? Number(Number(existingOrder.total_amount).toFixed(2))
+        : quotedTotalAmountCny;
     const resolvedOperator = matchedQuote.operator || operator;
     const countryMeta = countriesMap.get(country);
     const countryLabel = getFivesimCountryLabel(country, countryMeta?.textEn ?? country);
@@ -332,7 +379,7 @@ export async function POST(request: Request) {
 
     if (isFiatOnlineOrder) {
       try {
-        assertLiuhaoyiPaymentAmount(totalAmountCny.toFixed(2), trustProfile.singleLimitCny);
+        assertLiuhaoyiPaymentAmount(effectiveTotalAmountCny.toFixed(2), trustProfile.singleLimitCny);
       } catch (limitErr) {
         return NextResponse.json(
           {
@@ -351,7 +398,7 @@ export async function POST(request: Request) {
       businessId: clientRequestId,
       requestId: clientRequestId,
       accountCreatedAt: user.created_at ?? null,
-      orderAmount: totalAmountCny,
+      orderAmount: effectiveTotalAmountCny,
       currency: "CNY",
       paymentChannel: persistedPaymentMethod,
       productId: `${country}:${resolvedOperator}:${product}`,
@@ -421,6 +468,7 @@ export async function POST(request: Request) {
 
     if (!orderId) {
       orderNo = generateTempPhoneOrderNo();
+      const { createdAt: nowIso, expiresAt: expiresAtIso } = createPaymentExpiryWindow(new Date());
       const { data: insertedOrder, error: insertOrderErr } = await service
         .from("orders")
         .insert({
@@ -429,86 +477,145 @@ export async function POST(request: Request) {
           status: "pending_payment",
           payment_status: "unpaid",
           payment_method: persistedPaymentMethod,
-          subtotal: totalAmountCny,
+          subtotal: quotedTotalAmountCny,
           discount_amount: 0,
-          total_amount: totalAmountCny,
+          total_amount: quotedTotalAmountCny,
           currency: "CNY",
           customer_email: customerEmail,
           customer_note: `全球接码：${countryLabel} · ${productLabel} (${resolvedOperator})`,
           delivery_type: "automatic",
+          refund_status: "none",
+          refunded_amount: 0,
           fulfillment_status: "pending",
+          payment_expires_at: expiresAtIso,
           client_request_id: clientRequestId,
+          created_at: nowIso,
+          updated_at: nowIso,
         })
-        .select("id,order_no")
+        .select("id,order_no,total_amount")
         .single();
 
-      if (insertOrderErr || !insertedOrder?.id) {
+      if (insertOrderErr?.code === "23505") {
+        const { data: conflictOrder } = await service
+          .from("orders")
+          .select("id,order_no,status,payment_status,total_amount,payment_method,payment_expires_at")
+          .eq("user_id", user.id)
+          .eq("client_request_id", clientRequestId)
+          .maybeSingle();
+
+        if (!conflictOrder?.id) {
+          return NextResponse.json({ error: "全球接码订单创建冲突，请稍后重试", code: "ORDER_CONCURRENT_RETRY" }, { status: 409 });
+        }
+
+        if (conflictOrder.payment_status === "paid") {
+          const { data: existingActivation } = await service
+            .from("temp_phone_activations")
+            .select(TEMP_PHONE_PUBLIC_SELECT)
+            .eq("order_id", String(conflictOrder.id))
+            .maybeSingle();
+          return NextResponse.json({
+            request_id: clientRequestId,
+            order: conflictOrder,
+            activation: existingActivation
+              ? sanitizeTempPhoneActivationForClient(existingActivation as unknown as Record<string, unknown>)
+              : null,
+          });
+        }
+
+        if (
+          TERMINAL_ORDER_STATUSES.has(String(conflictOrder.status ?? "").trim().toLowerCase()) ||
+          isOrderExpired(conflictOrder.payment_expires_at)
+        ) {
+          return NextResponse.json(
+            {
+              error: "该下单请求对应的订单已取消、已退款或已过期，请刷新页面重新下单",
+              code: "ORDER_IDEMPOTENCY_TERMINAL",
+            },
+            { status: 409 }
+          );
+        }
+
+        const itemsReady = await waitForOrderItemsReady(service, String(conflictOrder.id));
+        if (!itemsReady) {
+          return NextResponse.json(
+            { error: "并发下单仍在初始化，请稍后重试", code: "ORDER_CONCURRENT_RETRY" },
+            { status: 409 }
+          );
+        }
+
+        orderId = String(conflictOrder.id);
+        orderNo = String(conflictOrder.order_no);
+        if (Number.isFinite(Number(conflictOrder.total_amount)) && Number(conflictOrder.total_amount) > 0) {
+          effectiveTotalAmountCny = Number(Number(conflictOrder.total_amount).toFixed(2));
+        }
+      } else if (insertOrderErr || !insertedOrder?.id) {
         return NextResponse.json({ error: "全球接码订单创建失败，请重试" }, { status: 500 });
-      }
+      } else {
+        orderId = String(insertedOrder.id);
+        orderNo = String(insertedOrder.order_no);
+        effectiveTotalAmountCny = quotedTotalAmountCny;
 
-      orderId = String(insertedOrder.id);
-      orderNo = String(insertedOrder.order_no);
-
-      const displayName = `${countryLabel} · ${productLabel} 全球接码`;
-      const { error: itemInsertErr } = await service.from("order_items").insert({
-        order_id: orderId,
-        product_id: parentProductId,
-        sku_id: null,
-        sku_code: `fivesim:${country}:${resolvedOperator}:${product}`,
-        sku_title: `${countryLabel} / ${resolvedOperator}`,
-        product_name: displayName,
-        product_slug: TEMP_PHONE_PARENT_SLUG,
-        product_image_url: null,
-        category_name: "全球接码",
-        unit_price: totalAmountCny,
-        quantity: 1,
-        line_total: totalAmountCny,
-        delivery_type: "automatic",
-        option_snapshot: [],
-        delivery_status: "pending",
-        delivered_quantity: 0,
-        product_snapshot: {
-          id: parentProductId,
-          name: displayName,
-          slug: TEMP_PHONE_PARENT_SLUG,
-          price: totalAmountCny,
-          currency: "CNY",
+        const displayName = `${countryLabel} · ${productLabel} 全球接码`;
+        const { error: itemInsertErr } = await service.from("order_items").insert({
+          order_id: orderId,
+          product_id: parentProductId,
+          sku_id: null,
+          sku_code: `fivesim:${country}:${resolvedOperator}:${product}`,
+          sku_title: `${countryLabel} / ${resolvedOperator}`,
+          product_name: displayName,
+          product_slug: TEMP_PHONE_PARENT_SLUG,
+          product_image_url: null,
           category_name: "全球接码",
-          delivery_type: "automatic",
-          supplier_binding: {
-            supplier: "fivesim",
-            fulfillment_source: "supplier",
-            country,
-            country_label: countryLabel,
-            operator: resolvedOperator,
-            product_code: product,
-            product_label: productLabel,
-            supplier_product_id: `${country}:${resolvedOperator}:${product}`,
-            upstream_cost_usd: matchedQuote.cost,
-            exchange_rate: usdtCnyRate,
-            website_product_id: parentProductId,
-          },
-        },
-      });
-
-      if (itemInsertErr) {
-        await service.from("orders").delete().eq("id", orderId);
-        return NextResponse.json({ error: "订单明细写入失败，请重试" }, { status: 500 });
-      }
-
-      void notifyTelegramNewOrder(
-        {
-          orderId,
-          orderNo,
+          unit_price: quotedTotalAmountCny,
           quantity: 1,
-          amount: totalAmountCny,
-          currency: "CNY",
-          paymentMethod,
-          customerEmail,
-          couponCode: null,
-        },
-        service
-      ).catch(() => undefined);
+          line_total: quotedTotalAmountCny,
+          delivery_type: "automatic",
+          option_snapshot: [],
+          delivery_status: "pending",
+          delivered_quantity: 0,
+          product_snapshot: {
+            id: parentProductId,
+            name: displayName,
+            slug: TEMP_PHONE_PARENT_SLUG,
+            price: quotedTotalAmountCny,
+            currency: "CNY",
+            category_name: "全球接码",
+            delivery_type: "automatic",
+            supplier_binding: {
+              supplier: "fivesim",
+              fulfillment_source: "supplier",
+              country,
+              country_label: countryLabel,
+              operator: resolvedOperator,
+              product_code: product,
+              product_label: productLabel,
+              supplier_product_id: `${country}:${resolvedOperator}:${product}`,
+              upstream_cost_usd: matchedQuote.cost,
+              exchange_rate: usdtCnyRate,
+              website_product_id: parentProductId,
+            },
+          },
+        });
+
+        if (itemInsertErr) {
+          await service.from("orders").delete().eq("id", orderId);
+          return NextResponse.json({ error: "订单明细写入失败，请重试" }, { status: 500 });
+        }
+
+        void notifyTelegramNewOrder(
+          {
+            orderId,
+            orderNo,
+            quantity: 1,
+            amount: quotedTotalAmountCny,
+            currency: "CNY",
+            paymentMethod,
+            customerEmail,
+            couponCode: null,
+          },
+          service
+        ).catch(() => undefined);
+      }
     }
 
     try {
@@ -525,7 +632,7 @@ export async function POST(request: Request) {
     const baseOrderPayload = {
       id: orderId,
       order_no: orderNo,
-      total_amount: totalAmountCny,
+      total_amount: effectiveTotalAmountCny,
       payment_method: paymentMethod,
     };
 

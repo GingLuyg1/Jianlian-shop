@@ -101,13 +101,13 @@ function groupBy<T>(rows: T[], key: (row: T) => string) {
 // Never use SELECT * here — stripping large JSONB/text columns (metadata, product_snapshot,
 // digital card content/encrypted_content, proof_urls, delivery_status_snapshot) cuts egress dramatically.
 export const CONSISTENCY_SCAN_TABLE_COLUMNS = {
-  orders: "id,order_no,status,payment_status,currency,total_amount",
+  orders: "id,order_no,status,payment_status,currency,total_amount,addon_amount",
   order_items: "id,order_id,sku_id,delivery_type,quantity",
   order_payments: "id,payment_no,order_id,amount,currency,status,transaction_reference,provider_trade_no,business_type,payable_amount",
   payment_sessions: "id,session_no,business_type,business_id,currency,payable_amount,status,provider_transaction_id,expires_at",
   account_recharges: "id,recharge_no,user_id,amount,payable_amount,received_amount,credited_amount,status",
   balance_transactions: "id,user_id,transaction_no,business_type,business_id,amount,balance_before,balance_after,remark,created_at",
-  refund_requests: "id,refund_no,order_id,requested_amount,approved_amount,currency,status,refund_method",
+  refund_requests: "id,refund_no,order_id,requested_amount,approved_amount,currency,status,refund_method,client_request_id",
   digital_inventory: "id,product_id,sku_id,status,order_id,reserved_order_id",
   order_deliveries: "id,order_id,order_item_id,inventory_id,delivery_status",
 } as const;
@@ -519,15 +519,23 @@ function checkRefundOverpaid(orders: AnyRow[], refunds: AnyRow[]) {
   return Array.from(groupBy(refunds.filter((row: AnyRow) => REFUND_SUCCESS_STATUSES.has(text(row.status).toLowerCase()) || REFUND_PENDING_STATUSES.has(text(row.status).toLowerCase())), (row: AnyRow) => text(row.order_id)).entries()).flatMap(([orderId, rows]) => {
     const order = orderMap.get(orderId);
     if (!order) return [];
-    const total = rows.reduce((sum, row) => sum + amount(row.approved_amount ?? row.requested_amount ?? row.amount ?? row.refund_amount ?? row.total_amount), 0);
-    return total > amount(order.total_amount) ? [issue("RF-001", "order", orderId, { orderNo: order.order_no, refundAmount: total, orderAmount: amount(order.total_amount) }, `订单 ${order.order_no ?? orderId} 退款累计超过实付金额。`)] : [];
+    const total = amount(rows.reduce((sum, row) => sum + amount(row.approved_amount ?? row.requested_amount ?? row.amount ?? row.refund_amount ?? row.total_amount), 0));
+    const addonAmount = Math.max(0, amount(order.addon_amount));
+    const productCap = amount(Math.max(0, amount(order.total_amount) - addonAmount));
+    return total > productCap ? [issue("RF-001", "order", orderId, { orderNo: order.order_no, refundAmount: total, orderAmount: amount(order.total_amount), addonAmount, productCap }, `订单 ${order.order_no ?? orderId} 退款累计超过可退商品净额。`)] : [];
   });
 }
 
 function checkRefundWithoutLedger(refunds: AnyRow[], ledgers: AnyRow[]) {
   const refundLedgers = ledgers.filter((row) => text(row.business_type).toLowerCase().includes("refund") || text(row.remark ?? row.description).includes("退款"));
-  const ids = new Set(refundLedgers.map((row) => text(row.business_id)));
-  return refunds.filter((row) => REFUND_SUCCESS_STATUSES.has(text(row.status).toLowerCase()) && text(row.refund_method).toLowerCase().includes("balance")).filter((row) => !ids.has(String(row.id)) && !ids.has(text(row.refund_no))).map((row) => issue("RF-002", "refund", row.id, { refundNo: row.refund_no, orderId: row.order_id }, `余额退款 ${row.refund_no ?? row.id} 成功但缺少余额退款流水。`));
+  const ids = new Set(refundLedgers.map((row) => text(row.business_id)).filter(Boolean));
+  return refunds
+    .filter((row) => REFUND_SUCCESS_STATUSES.has(text(row.status).toLowerCase()) && text(row.refund_method).toLowerCase().includes("balance"))
+    .filter((row) => {
+      const clientReqId = text(row.client_request_id);
+      return !ids.has(String(row.id)) && !ids.has(text(row.refund_no)) && (!clientReqId || !ids.has(clientReqId));
+    })
+    .map((row) => issue("RF-002", "refund", row.id, { refundNo: row.refund_no, orderId: row.order_id }, `余额退款 ${row.refund_no ?? row.id} 成功但缺少余额退款流水。`));
 }
 
 function checkRefundCurrencyMismatch(orders: AnyRow[], refunds: AnyRow[]) {

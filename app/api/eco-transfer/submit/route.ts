@@ -13,6 +13,7 @@ import {
   getUserRateLimitKey,
 } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
+import { assertUserBusinessAllowed, isAccountRestrictionError } from "@/lib/users/account-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +42,21 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { error: "游客账号不支持跨站余额划转", code: ECO_ERROR_CODES.EMAIL_NOT_VERIFIED },
       { status: 403 },
+    );
+  }
+
+  try {
+    await assertUserBusinessAllowed(supabase, user.id, "create_payment");
+  } catch (guardError) {
+    if (isAccountRestrictionError(guardError)) {
+      return NextResponse.json(
+        { error: guardError.message, code: guardError.code },
+        { status: guardError.status, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    return NextResponse.json(
+      { error: "账户风控状态校验失败，请稍后重试", code: "ACCOUNT_CHECK_FAILED" },
+      { status: 500, headers: { "Cache-Control": "no-store" } },
     );
   }
 

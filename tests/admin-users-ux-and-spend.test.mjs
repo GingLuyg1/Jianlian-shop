@@ -6,9 +6,9 @@ import test from "node:test";
 const ROOT = process.cwd();
 const readText = (relPath) => fs.readFileSync(path.join(ROOT, relPath), "utf8");
 
-test("admin users list computes totalSpend & paidOrderCount across merged accounts and removes unnamed-user/empty activity columns", () => {
+test("admin users list computes totalSpend & paidOrderCount for paged accounts and removes unnamed-user/empty activity columns", () => {
   const api = readText("app/api/admin/users/route.ts");
-  assert.match(api, /loadAllPaidOrdersForSpend/);
+  assert.match(api, /loadPaidOrdersForUsers/);
   assert.match(api, /attachUserSpendMetrics/);
   assert.match(api, /"spend_desc"/);
   assert.match(api, /"spend_asc"/);

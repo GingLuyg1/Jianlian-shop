@@ -577,22 +577,59 @@ export async function autoRefundOrderToBalance(
       note: reason,
     });
 
-    const newRefunded = Number((alreadyRefunded + effectiveAmount).toFixed(6));
-    const fullRefund = newRefunded + 1e-6 >= productCap;
+    let fullRefund = roundMoney(alreadyRefunded + effectiveAmount) + 1e-6 >= productCap;
     const prevNote = String(order.admin_note ?? "").trim();
     const nextAdminNote = prevNote ? `${prevNote}\n[自动退款] ${reason}` : `[自动退款] ${reason}`;
 
-    await service
-      .from("orders")
-      .update({
-        refunded_amount: newRefunded,
-        refund_status: fullRefund ? "full" : "partial",
-        status: fullRefund ? "refunded" : order.status,
-        payment_status: fullRefund ? "refunded" : order.payment_status,
-        admin_note: nextAdminNote,
-        updated_at: nowIso,
-      })
-      .eq("id", order.id);
+    // Optimistic CAS loop to accumulate orders.refunded_amount without losing concurrent refunds
+    let orderUpdated = false;
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const { data: latestOrder, error: latestOrderErr } = await service
+        .from("orders")
+        .select("id,status,payment_status,total_amount,addon_amount,refunded_amount,admin_note")
+        .eq("id", order.id)
+        .maybeSingle();
+      if (latestOrderErr || !latestOrder) break;
+
+      const latestTotal = Number(latestOrder.total_amount ?? totalAmount);
+      const latestAddon = Math.max(0, Number(latestOrder.addon_amount ?? addonAmount) || 0);
+      const latestProductCap = roundMoney(Math.max(0, latestTotal - latestAddon));
+      const currentRefunded = Number(latestOrder.refunded_amount ?? 0);
+      const newRefunded = Number((currentRefunded + effectiveAmount).toFixed(6));
+      fullRefund = newRefunded + 1e-6 >= latestProductCap;
+      const latestPrevNote = String(latestOrder.admin_note ?? "").trim();
+      const latestNextAdminNote = latestPrevNote
+        ? `${latestPrevNote}\n[自动退款] ${reason}`
+        : `[自动退款] ${reason}`;
+
+      const { data: updatedOrderRows, error: orderCasErr } = await service
+        .from("orders")
+        .update({
+          refunded_amount: newRefunded,
+          refund_status: fullRefund ? "full" : "partial",
+          status: fullRefund ? "refunded" : latestOrder.status,
+          payment_status: fullRefund ? "refunded" : "partially_refunded",
+          admin_note: latestNextAdminNote,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", order.id)
+        .eq("refunded_amount", latestOrder.refunded_amount ?? 0)
+        .select("id");
+
+      if (!orderCasErr && Array.isArray(updatedOrderRows) && updatedOrderRows.length === 1) {
+        orderUpdated = true;
+        break;
+      }
+    }
+
+    if (!orderUpdated) {
+      console.error("[AutoRefund] orders.refunded_amount CAS update failed after balance credit", {
+        orderId: order.id,
+        refundNo,
+        effectiveAmount,
+        nextAdminNote,
+      });
+    }
 
     if (fullRefund) {
       await closeUndeliveredRecordsForRefundedOrder(service, {
@@ -601,11 +638,50 @@ export async function autoRefundOrderToBalance(
         fromStatus: String(order.status ?? ""),
         reason,
       });
-      await service
+      const { data: cancelledCommissions } = await service
         .from("referral_commissions")
         .update({ status: "cancelled", updated_at: nowIso })
         .eq("order_id", order.id)
-        .in("status", ["pending", "available"]);
+        .in("status", ["pending", "available"])
+        .select("referrer_id");
+
+      const affectedReferrerIds = Array.from(
+        new Set(
+          (Array.isArray(cancelledCommissions) ? cancelledCommissions : [])
+            .map((row) => String((row as { referrer_id?: unknown }).referrer_id ?? "").trim())
+            .filter(Boolean)
+        )
+      );
+
+      for (const referrerId of affectedReferrerIds) {
+        try {
+          const { data: availableRows, error: availErr } = await service
+            .from("referral_commissions")
+            .select("commission_amount")
+            .eq("referrer_id", referrerId)
+            .eq("status", "available");
+          if (availErr) continue;
+          const recomputedPromotionBalance = roundMoney(
+            (Array.isArray(availableRows) ? availableRows : []).reduce(
+              (sum, row) => sum + (Number((row as { commission_amount?: unknown }).commission_amount ?? 0) || 0),
+              0
+            )
+          );
+          await service
+            .from("profiles")
+            .update({
+              promotion_balance: recomputedPromotionBalance,
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", referrerId);
+        } catch (promoErr) {
+          console.error("[AutoRefund] failed to recompute referrer promotion_balance", {
+            orderId: order.id,
+            referrerId,
+            error: promoErr instanceof Error ? promoErr.message : String(promoErr),
+          });
+        }
+      }
     }
 
     void notifyTelegramRefund(

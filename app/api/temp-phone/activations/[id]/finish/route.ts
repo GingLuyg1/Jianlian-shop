@@ -57,6 +57,25 @@ export async function POST(
   }
 
   const activation = row as TempPhoneActivationRow;
+  if (activation.refunded) {
+    return NextResponse.json(
+      { error: "该全球接码记录已退款，无法完结", code: "TEMP_PHONE_ALREADY_REFUNDED" },
+      { status: 409 }
+    );
+  }
+  const hasReceivedSms =
+    (Array.isArray(activation.sms_messages) && activation.sms_messages.length > 0) ||
+    Boolean(activation.latest_code);
+  if (activation.status !== "received" || !hasReceivedSms) {
+    return NextResponse.json(
+      {
+        error: "仅已收到短信验证码且未退款的全球接码记录支持完结操作",
+        code: "TEMP_PHONE_FINISH_NOT_ALLOWED",
+      },
+      { status: 409 }
+    );
+  }
+
   try {
     const snap = await finishFivesimOrder(activation.upstream_order_id);
     const synced = await syncTempPhoneActivationWithUpstream(service, activation, snap);

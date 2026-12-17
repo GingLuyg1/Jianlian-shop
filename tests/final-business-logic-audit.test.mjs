@@ -65,7 +65,12 @@ test("[Logic-11/12/13/14/15] Email worker prevents poison-pill loop, supports de
   assert.match(templates, /renderPlainTemplateString/);
 
   const codeSvc = readText("lib/security/email-code-service.ts");
-  assert.match(codeSvc, /sendResult\.status !== "sent"[\s\S]*?codeStore\.delete\(key\)/);
+  assert.match(codeSvc, /issueAuthEmailOtp/);
+  assert.doesNotMatch(codeSvc, /new Map\s*</);
+
+  const authOtpSvc = readText("lib/auth/auth-email-otp-service.ts");
+  assert.match(authOtpSvc, /sendResult\.status !== "sent"[\s\S]*?await markFailed\(\)/);
+  assert.match(authOtpSvc, /status:\s*"failed"/);
 });
 
 test("[Logic-16/17/18/20] Privacy export columns, fail-closed blockers, auth ban, and Risk engine SKU/expired scoping", () => {

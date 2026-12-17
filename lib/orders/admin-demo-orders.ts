@@ -39,8 +39,8 @@ function demoTimestamps(hoursAgo: number) {
   return { created, paid, completed };
 }
 
-export function buildAdminDemoOrders(customerEmail = "gac000189@gmail.com"): OrderRecord[] {
-  const email = customerEmail.trim() || "gac000189@gmail.com";
+export function buildAdminDemoOrders(customerEmail = "demo@jianlian.shop"): OrderRecord[] {
+  const email = customerEmail.trim() || "demo@jianlian.shop";
   const t1 = demoTimestamps(1);
   const t2 = demoTimestamps(3);
   const t3 = demoTimestamps(6);

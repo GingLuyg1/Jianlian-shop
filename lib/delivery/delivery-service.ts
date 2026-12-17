@@ -188,13 +188,17 @@ export async function deliverDigitalOrder(
   }
   if (supplier.failed > 0 || supplier.needsInput > 0) {
     const code = String(supplier.lastErrorCode ?? "").trim().toUpperCase();
-    if (code === "BITREFILL_PACKAGE_UNAVAILABLE") {
+    const codePrefix = code.split(":")[0]?.trim() ?? "";
+    if (codePrefix === "BITREFILL_PACKAGE_UNAVAILABLE") {
       throw new Error("上游该面值当前暂时缺货或已下架，请在后台停售该规格，或人工改发其他面值 / 退款");
     }
-    if (code === "BITREFILL_PRODUCT_OUT_OF_STOCK") {
+    if (codePrefix === "BITREFILL_PRODUCT_OUT_OF_STOCK") {
       throw new Error("上游该商品当前暂时缺货，请稍后重试或在后台人工处理");
     }
-    if (code === "BITREFILL_INSUFFICIENT_BALANCE") {
+    if (
+      codePrefix === "BITREFILL_INSUFFICIENT_BALANCE" ||
+      codePrefix === "BITREFILL_BALANCE_INSUFFICIENT"
+    ) {
       throw new Error("Bitrefill 上游账户余额不足，请补充余额后重试自动发货");
     }
     if (code.includes("COST_EXCEEDED") || code.includes("CAP_EXCEEDED")) {

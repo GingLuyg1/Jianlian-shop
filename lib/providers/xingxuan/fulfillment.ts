@@ -216,6 +216,7 @@ export async function fulfillXingxuanOrderWithSupabase(
 
     if (!Number.isSafeInteger(skuId) || skuId < 1 || !Number.isSafeInteger(quantity) || quantity < 1) {
       summary.failed += 1;
+      summary.lastErrorCode = "XINGXUAN_BINDING_INVALID";
       continue;
     }
 
@@ -225,6 +226,7 @@ export async function fulfillXingxuanOrderWithSupabase(
       const inviteCode = extractMuseInviteCode(order.customer_note);
       if (!inviteCode) {
         summary.needsInput += 1;
+        summary.lastErrorCode = "XINGXUAN_INVITE_CODE_REQUIRED";
         continue;
       }
       manualFormData = { invite_code: inviteCode };
@@ -250,8 +252,9 @@ export async function fulfillXingxuanOrderWithSupabase(
         throw new Error("SUPPLIER_CLAIM_FAILED");
       }
       claim = parseClaim(claimData);
-    } catch {
+    } catch (claimErr) {
       summary.failed += 1;
+      summary.lastErrorCode = claimErr instanceof Error && claimErr.message ? claimErr.message : "SUPPLIER_CLAIM_FAILED";
       continue;
     }
 
@@ -260,6 +263,7 @@ export async function fulfillXingxuanOrderWithSupabase(
         summary.fulfilled += 1;
       } else {
         summary.uncertain += 1;
+        summary.lastErrorCode = `XINGXUAN_CLAIM_${claim.status.toUpperCase() || "UNCERTAIN"}`;
       }
       continue;
     }
@@ -313,16 +317,19 @@ export async function fulfillXingxuanOrderWithSupabase(
             : null;
           const realtimeUnitCost = parseNumericMoney(matchedVariant?.price ?? detail.price);
           if (realtimeUnitCost === null || realtimeUnitCost > maxUnitCost + 0.0001) {
+            const costErrCode =
+              realtimeUnitCost === null ? "XINGXUAN_REALTIME_PRICE_MISSING" : "XINGXUAN_UNIT_COST_EXCEEDED";
             await recordOutcome({
               state: "FAILED",
               retryable: false,
-              code: realtimeUnitCost === null ? "XINGXUAN_REALTIME_PRICE_MISSING" : "XINGXUAN_UNIT_COST_EXCEEDED",
+              code: costErrCode,
               orderCode: null,
               deliveredContent: null,
               supplierTotalPrice: null,
               supplierUnitPrice: realtimeUnitCost,
             });
             summary.failed += 1;
+            summary.lastErrorCode = costErrCode;
             continue;
           }
         }
@@ -364,16 +371,18 @@ export async function fulfillXingxuanOrderWithSupabase(
       const resolvedOrderCode = meta.upstreamOrderId || claim.orderCode || buildDownstreamOrderNo(orderId, orderItemId);
 
       if (isFailedStatus) {
+        const failedCode = `XINGXUAN_ORDER_${meta.status.toUpperCase()}`;
         await recordOutcome({
           state: "FAILED",
           retryable: false,
-          code: `XINGXUAN_ORDER_${meta.status.toUpperCase()}`,
+          code: failedCode,
           orderCode: meta.upstreamOrderId || claim.orderCode || null,
           deliveredContent: null,
           supplierTotalPrice: meta.totalPrice,
           supplierUnitPrice: unitPrice,
         });
         summary.failed += 1;
+        summary.lastErrorCode = failedCode;
       } else if (
         isQueuedBoost &&
         (isCompletedStatus || ["paid", "processing", "delivering", "queued", "pending", ""].includes(meta.status))
@@ -408,6 +417,7 @@ export async function fulfillXingxuanOrderWithSupabase(
             supplierUnitPrice: unitPrice,
           });
           summary.uncertain += 1;
+          summary.lastErrorCode = "XINGXUAN_DELIVERY_CONTENT_EMPTY_AFTER_SANITIZE";
           continue;
         }
         await recordOutcome({
@@ -421,16 +431,18 @@ export async function fulfillXingxuanOrderWithSupabase(
         });
         summary.fulfilled += 1;
       } else {
+        const pendingCode = meta.content ? "XINGXUAN_ORDER_PENDING" : "XINGXUAN_DELIVERY_PENDING";
         await recordOutcome({
           state: "UNCERTAIN",
           retryable: true,
-          code: meta.content ? "XINGXUAN_ORDER_PENDING" : "XINGXUAN_DELIVERY_PENDING",
+          code: pendingCode,
           orderCode: meta.upstreamOrderId || claim.orderCode || null,
           deliveredContent: null,
           supplierTotalPrice: meta.totalPrice,
           supplierUnitPrice: unitPrice,
         });
         summary.uncertain += 1;
+        summary.lastErrorCode = pendingCode;
       }
     } catch (error) {
       const isXxErr = error instanceof XingxuanError;
@@ -461,6 +473,7 @@ export async function fulfillXingxuanOrderWithSupabase(
 
       if (state === "UNCERTAIN") summary.uncertain += 1;
       else summary.failed += 1;
+      summary.lastErrorCode = code;
 
       if (isSupplierInsufficientBalanceError(error) || /BALANCE|INSUFFICIENT/i.test(code)) {
         void notifySupplierInsufficientBalance({

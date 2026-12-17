@@ -288,7 +288,21 @@ test("handlePaymentCallback rejects valid signed callback when active server-sid
             if (table === "payment_reconciliations") reconciliations.push(row);
             return q;
           },
-          maybeSingle: async () => ({ data: table === "payment_sessions" ? session : null, error: null }),
+          maybeSingle: async () => ({
+            data:
+              table === "payment_sessions"
+                ? session
+                : table === "orders"
+                  ? {
+                      id: session.business_id,
+                      status: "pending",
+                      payment_status: "unpaid",
+                      payment_expires_at: session.expires_at,
+                      reservation_released_at: null,
+                    }
+                  : null,
+            error: null,
+          }),
           single: async () => ({ data: { id: "log-1" }, error: null }),
           then: (resolve) => Promise.resolve({ error: null }).then(resolve),
         };

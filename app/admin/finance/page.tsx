@@ -19,6 +19,7 @@ import { toast } from "sonner";
 import AdminEmptyState from "@/components/admin/AdminEmptyState";
 import AdminErrorState from "@/components/admin/AdminErrorState";
 import AdminPageShell from "@/components/admin/AdminPageShell";
+import AdminEcoTransfersAuditPanel from "@/components/admin/finance/AdminEcoTransfersAuditPanel";
 import AdminReportsWorkspace from "@/components/admin/reports/AdminReportsWorkspace";
 import {
   AdminDateRangeFilter,
@@ -700,6 +701,7 @@ export default function AdminFinancePage() {
                 <TabsTrigger value="products">已售商品成本与毛利明细</TabsTrigger>
                 <TabsTrigger value="channels">支付渠道交易与通道费</TabsTrigger>
                 <TabsTrigger value="recharge">充值流水与资金沉淀</TabsTrigger>
+                <TabsTrigger value="eco-transfers">跨站划转只读审计</TabsTrigger>
               </TabsList>
               <div className="text-xs text-slate-400">
                 🔒 安全提示：产品成本与原价数据仅在管理员后台财务与商品编辑页呈现，前台买家端不可见。
@@ -969,6 +971,10 @@ export default function AdminFinancePage() {
                   </div>
                 </CardContent>
               </Card>
+            </TabsContent>
+
+            <TabsContent value="eco-transfers" className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden mt-0">
+              <AdminEcoTransfersAuditPanel />
             </TabsContent>
           </Tabs>
         </div>

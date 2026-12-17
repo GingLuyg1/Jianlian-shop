@@ -31,10 +31,17 @@ test("F-02 & F-03: unpaid burst rules actually block (>=55) and count closed/exp
 });
 
 test("F-04 & F-08: IP rate limits on orders/payments/recharges, CF-Connecting-IP priority, and bounded callback streaming", () => {
-  const clientIp = read("lib/payments/request-client-ip.ts");
+  const paymentClientIp = read("lib/payments/request-client-ip.ts");
+  const trustedClientIp = read("lib/security/client-ip.ts");
   assert.ok(
-    clientIp.indexOf('"cf-connecting-ip"') < clientIp.indexOf('"x-forwarded-for"'),
-    "getPaymentClientIp must prefer cf-connecting-ip over spoofable x-forwarded-for"
+    paymentClientIp.includes("getTrustedClientIp"),
+    "getPaymentClientIp must delegate to centralized getTrustedClientIp"
+  );
+  assert.ok(
+    trustedClientIp.includes('"cf-connecting-ip"') &&
+      trustedClientIp.includes('"x-real-ip"') &&
+      !trustedClientIp.includes('headers.get("x-forwarded-for")'),
+    "getTrustedClientIp must prefer cf-connecting-ip / x-real-ip and never trust spoofable x-forwarded-for"
   );
 
   assert.ok(read("app/api/orders/route.ts").includes('"order_create_ip"'), "POST /api/orders must apply IP rate limit");

@@ -19,10 +19,63 @@ export const dynamic = "force-dynamic";
 const SELECT =
   "id,reconciliation_no,payment_session_id,business_type,business_id,channel_code,provider,local_status,provider_status,local_amount,provider_amount,currency,result,difference_type,error_code,error_message,checked_at,resolved_at,resolution,risk_level,provider_trade_no,local_trade_no,provider_summary,recovery_action,recovery_status,recovery_error,created_at,updated_at";
 
+// Lightweight column set for dedupe scan (excludes large JSONB `provider_summary` and verbose error text).
+const DEDUPE_SCAN_SELECT =
+  "id,reconciliation_no,payment_session_id,business_type,business_id,channel_code,provider,local_status,provider_status,local_amount,provider_amount,currency,result,difference_type,checked_at,resolved_at,resolution,risk_level,provider_trade_no,local_trade_no,recovery_action,recovery_status,created_at,updated_at";
+
+const DEFAULT_DEDUPE_WINDOW_DAYS = 30;
+const SEARCH_DEDUPE_WINDOW_DAYS = 180;
+const MAX_DEDUPE_WINDOW_DAYS = 366;
+const DEDUPE_SCAN_MAX_ROWS = 1000;
+
 const ATTENTION_RESULTS = new Set(["mismatched", "query_failed", "manual_review", "pending"]);
 
 function getReconciliationGroupKey(row: AdminPaymentReconciliation): string {
   return row.payment_session_id || row.business_id || row.id;
+}
+
+async function resolveSearchBusinessIds(
+  reader: any,
+  search: string
+): Promise<string[]> {
+  if (!search) return [];
+  const matchedBusinessIds = new Set<string>();
+  const [orderMatches, rechargeMatches] = await Promise.all([
+    reader
+      .from("orders")
+      .select("id,order_no")
+      .or(`customer_email.ilike.%${search}%,order_no.ilike.%${search}%`)
+      .limit(200),
+    reader
+      .from("account_recharges")
+      .select("id,recharge_no")
+      .or(`user_email.ilike.%${search}%,recharge_no.ilike.%${search}%`)
+      .limit(200),
+  ]);
+  for (const o of (orderMatches.data ?? []) as Array<{ id?: string | null; order_no?: string | null }>) {
+    if (o.id) matchedBusinessIds.add(o.id);
+    if (o.order_no) matchedBusinessIds.add(o.order_no);
+  }
+  for (const r of (rechargeMatches.data ?? []) as Array<{ id?: string | null; recharge_no?: string | null }>) {
+    if (r.id) matchedBusinessIds.add(r.id);
+    if (r.recharge_no) matchedBusinessIds.add(r.recharge_no);
+  }
+  return Array.from(matchedBusinessIds).slice(0, 100);
+}
+
+function buildSearchOrClause(search: string, matchedBusinessIds: string[]): string {
+  const orClauses = [
+    `reconciliation_no.ilike.%${search}%`,
+    `business_id.ilike.%${search}%`,
+    `channel_code.ilike.%${search}%`,
+  ];
+  if (matchedBusinessIds.length > 0) {
+    const safeIds = matchedBusinessIds
+      .map((id) => `"${id.replace(/"/g, "")}"`)
+      .join(",");
+    orClauses.push(`business_id.in.(${safeIds})`);
+  }
+  return orClauses.join(",");
 }
 
 export async function GET(request: Request) {
@@ -36,6 +89,13 @@ export async function GET(request: Request) {
   const result = searchParams.get("result") ?? "all";
   const differenceType = searchParams.get("differenceType") ?? "all";
   const dedupe = searchParams.get("dedupe") !== "all";
+  const rawDays = searchParams.get("days");
+  const windowDays = rawDays
+    ? boundedListInteger(rawDays, DEFAULT_DEDUPE_WINDOW_DAYS, 1, MAX_DEDUPE_WINDOW_DAYS)
+    : search
+      ? SEARCH_DEDUPE_WINDOW_DAYS
+      : DEFAULT_DEDUPE_WINDOW_DAYS;
+  const sinceIso = new Date(Date.now() - windowDays * 86_400_000).toISOString();
   const from = (page - 1) * pageSize;
 
   const reader = getSupabaseServiceRoleClient() ?? admin.supabase;
@@ -55,40 +115,8 @@ export async function GET(request: Request) {
         query = query.eq("difference_type", differenceType);
       }
       if (search) {
-        const matchedBusinessIds = new Set<string>();
-        const [orderMatches, rechargeMatches] = await Promise.all([
-          reader
-            .from("orders")
-            .select("id,order_no")
-            .ilike("customer_email", `%${search}%`)
-            .limit(200),
-          reader
-            .from("account_recharges")
-            .select("id,recharge_no")
-            .ilike("user_email", `%${search}%`)
-            .limit(200),
-        ]);
-        for (const o of (orderMatches.data ?? []) as Array<{ id?: string | null; order_no?: string | null }>) {
-          if (o.id) matchedBusinessIds.add(o.id);
-          if (o.order_no) matchedBusinessIds.add(o.order_no);
-        }
-        for (const r of (rechargeMatches.data ?? []) as Array<{ id?: string | null; recharge_no?: string | null }>) {
-          if (r.id) matchedBusinessIds.add(r.id);
-          if (r.recharge_no) matchedBusinessIds.add(r.recharge_no);
-        }
-        const orClauses = [
-          `reconciliation_no.ilike.%${search}%`,
-          `business_id.ilike.%${search}%`,
-          `channel_code.ilike.%${search}%`,
-        ];
-        if (matchedBusinessIds.size > 0) {
-          const safeIds = Array.from(matchedBusinessIds)
-            .slice(0, 100)
-            .map((id) => `"${id.replace(/"/g, "")}"`)
-            .join(",");
-          orClauses.push(`business_id.in.(${safeIds})`);
-        }
-        query = query.or(orClauses.join(","));
+        const matchedBusinessIds = await resolveSearchBusinessIds(reader, search);
+        query = query.or(buildSearchOrClause(search, matchedBusinessIds));
       }
       const { data, error, count } = await query.range(from, from + pageSize - 1);
       if (error) throw error;
@@ -98,18 +126,30 @@ export async function GET(request: Request) {
     }
 
     // Default owner-friendly mode: collapse multiple historical check attempts per payment_session / business_id
-    // into a single latest row, so already-resolved orders never trigger false alarms from earlier failed attempts.
+    // into a single latest row, with DB-side time-window & search/filter pushdown, lean scan columns,
+    // and enrichment strictly limited to the current page (<= pageSize rows) instead of 5000 rows.
+    const matchedBusinessIds = search ? await resolveSearchBusinessIds(reader, search) : [];
+    const searchOrClause = search ? buildSearchOrClause(search, matchedBusinessIds) : null;
+
     const allRes = await selectAllPaginated<Record<string, unknown>>(
-      (rangeFrom, rangeTo) =>
-        reader
+      (rangeFrom, rangeTo) => {
+        let q = reader
           .from("payment_reconciliations")
-          .select(SELECT)
-          .order("checked_at", { ascending: false })
-          .range(rangeFrom, rangeTo) as unknown as PromiseLike<{
+          .select(DEDUPE_SCAN_SELECT)
+          .gte("created_at", sinceIso)
+          .order("checked_at", { ascending: false });
+        if (RECONCILIATION_DIFFERENCE_TYPES.includes(differenceType as any)) {
+          q = q.eq("difference_type", differenceType);
+        }
+        if (searchOrClause) {
+          q = q.or(searchOrClause);
+        }
+        return q.range(rangeFrom, rangeTo) as unknown as PromiseLike<{
           data: Record<string, unknown>[] | null;
           error: { code?: string; message?: string } | null;
-        }>,
-      { pageSize: POSTGREST_PAGE_SIZE, maxRows: 5000 }
+        }>;
+      },
+      { pageSize: POSTGREST_PAGE_SIZE, maxRows: DEDUPE_SCAN_MAX_ROWS }
     );
     if (allRes.error) throw allRes.error;
 
@@ -125,15 +165,11 @@ export async function GET(request: Request) {
       }
     }
 
-    let latestRows: AdminPaymentReconciliation[] = Array.from(latestMap.entries()).map(([key, row]) => ({
+    const latestRows: AdminPaymentReconciliation[] = Array.from(latestMap.entries()).map(([key, row]) => ({
       ...row,
       attempt_count: countsByKey.get(key) ?? 1,
     }));
 
-    // Enrich with live payment_sessions status, readable business_no, and user account email
-    latestRows = await enrichReconciliationRows(reader, latestRows);
-
-    const lowerSearch = search.toLowerCase();
     const filtered = latestRows.filter((row) => {
       if (result === "attention") {
         if (!ATTENTION_RESULTS.has(row.result)) return false;
@@ -143,29 +179,46 @@ export async function GET(request: Request) {
       if (differenceType !== "all" && RECONCILIATION_DIFFERENCE_TYPES.includes(differenceType as any)) {
         if (row.difference_type !== differenceType) return false;
       }
-      if (lowerSearch) {
-        const hay = [
-          row.reconciliation_no,
-          row.business_no,
-          row.business_id,
-          row.user_email,
-          row.channel_code,
-          row.payment_session_id,
-        ]
-          .filter(Boolean)
-          .join(" ")
-          .toLowerCase();
-        if (!hay.includes(lowerSearch)) return false;
-      }
       return true;
     });
 
-    const pageRows = filtered.slice(from, from + pageSize);
+    const pageCandidates = filtered.slice(from, from + pageSize);
+    if (pageCandidates.length === 0) {
+      return NextResponse.json({
+        reconciliations: [],
+        count: filtered.length,
+        totalRawCount: normalizedAll.length,
+        deduped: true,
+        windowDays,
+      });
+    }
+
+    // Hydrate full detail columns (including provider_summary / error_message) ONLY for the current page.
+    const pageIds = pageCandidates.map((r) => r.id).filter(Boolean);
+    const { data: fullRows } = await reader
+      .from("payment_reconciliations")
+      .select(SELECT)
+      .in("id", pageIds);
+    const fullById = new Map<string, AdminPaymentReconciliation>();
+    if (Array.isArray(fullRows)) {
+      for (const r of normalizeReconciliationRows(fullRows as Record<string, unknown>[])) {
+        fullById.set(r.id, r);
+      }
+    }
+    const hydratedPageRows = pageCandidates.map((candidate) => {
+      const full = fullById.get(candidate.id);
+      return full ? { ...full, attempt_count: candidate.attempt_count } : candidate;
+    });
+
+    // Enrich with live payment_sessions status, readable business_no, and user email ONLY for the current page!
+    const enrichedPageRows = await enrichReconciliationRows(reader, hydratedPageRows);
+
     return NextResponse.json({
-      reconciliations: pageRows,
+      reconciliations: enrichedPageRows,
       count: filtered.length,
       totalRawCount: normalizedAll.length,
       deduped: true,
+      windowDays,
     });
   } catch (error) {
     return NextResponse.json(

@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { lookupAuthUserByEmail } from "@/lib/auth/auth-email-otp-service";
+import { validateRegistrationEmailServer } from "@/lib/auth/disposable-email-server";
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import {
@@ -29,7 +32,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "登录已失效，请重新登录" }, { status: 401 });
     }
 
-    if (user.user_metadata?.is_guest || user.email.toLowerCase().endsWith("@guest.jianlian.shop")) {
+    if (isGuestAuthUser(user)) {
       return NextResponse.json({ error: "游客账号不支持更换邮箱，请先注册正式账号" }, { status: 403 });
     }
 
@@ -54,27 +57,21 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "请输入新邮箱收到的验证码" }, { status: 400 });
     }
 
-    // Verify both codes before consuming either so a typo in newCode doesn't burn currentCode
-    const currentVerify = peekEmailCode(user.email, "current_email_verify", currentCode);
-    if (!currentVerify.valid) {
-      return NextResponse.json({ error: `当前邮箱${currentVerify.message}` }, { status: 400 });
+    // Block disposable / synthetic guest domains on change-email commit as well.
+    const emailCheck = await validateRegistrationEmailServer(newEmail);
+    if (!emailCheck.allowed) {
+      return NextResponse.json(
+        { error: emailCheck.message, code: emailCheck.code },
+        { status: 400 }
+      );
     }
 
-    const newVerify = peekEmailCode(newEmail, "new_email_verify", newCode);
-    if (!newVerify.valid) {
-      return NextResponse.json({ error: `新邮箱${newVerify.message}` }, { status: 400 });
-    }
-
-    consumeEmailCode(user.email, "current_email_verify");
-    consumeEmailCode(newEmail, "new_email_verify");
-
-    // 3. Perform email update using service role
+    // Ensure service role is available and newEmail is unclaimed BEFORE verifying/consuming codes.
     const service = getSupabaseServiceRoleClient();
     if (!service) {
       return NextResponse.json({ error: "系统服务暂不可用，请稍后重试" }, { status: 500 });
     }
 
-    // Check if new email taken
     const { data: existingUser } = await service
       .from("profiles")
       .select("id")
@@ -83,6 +80,22 @@ export async function POST(request: Request) {
 
     if (existingUser && existingUser.id !== user.id) {
       return NextResponse.json({ error: "该新邮箱已被其他账号使用，请更换" }, { status: 400 });
+    }
+
+    const existingAuth = await lookupAuthUserByEmail(newEmail, service);
+    if (existingAuth.ok && existingAuth.found && existingAuth.userId && existingAuth.userId !== user.id) {
+      return NextResponse.json({ error: "该新邮箱已被其他账号使用，请更换" }, { status: 400 });
+    }
+
+    // Verify both codes before mutating or consuming either so a typo in newCode doesn't burn currentCode.
+    const currentVerify = await peekEmailCode(user.email, "current_email_verify", currentCode);
+    if (!currentVerify.valid) {
+      return NextResponse.json({ error: `当前邮箱${currentVerify.message}` }, { status: 400 });
+    }
+
+    const newVerify = await peekEmailCode(newEmail, "new_email_verify", newCode);
+    if (!newVerify.valid) {
+      return NextResponse.json({ error: `新邮箱${newVerify.message}` }, { status: 400 });
     }
 
     const { error: updateAuthError } = await service.auth.admin.updateUserById(user.id, {
@@ -94,6 +107,12 @@ export async function POST(request: Request) {
       console.error("[AccountSecurityChangeEmail] auth update error:", updateAuthError.message);
       return NextResponse.json({ error: "邮箱更新失败，请确认新邮箱未被占用后重试" }, { status: 400 });
     }
+
+    // Consume both verified OTPs only after updateUserById succeeds so upstream failures don't burn codes.
+    await Promise.all([
+      consumeEmailCode(user.email, "current_email_verify", currentVerify.otpId),
+      consumeEmailCode(newEmail, "new_email_verify", newVerify.otpId),
+    ]);
 
     // Update profile record and record email_changed_at for 72h outbound eco-transfer cooldown.
     const nowIso = new Date().toISOString();
@@ -108,13 +127,16 @@ export async function POST(request: Request) {
         .eq("id", user.id);
     }
 
-    return NextResponse.json({
-      ok: true,
-      email: newEmail,
-      message: "绑定邮箱更换成功！",
-    });
-  } catch (err: any) {
-    console.error("[AccountSecurityChangeEmail] error:", err);
+    return NextResponse.json(
+      {
+        ok: true,
+        email: newEmail,
+        message: "绑定邮箱更换成功！",
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (err: unknown) {
+    console.error("[AccountSecurityChangeEmail] error:", err instanceof Error ? err.message : String(err));
     return NextResponse.json({ error: "更换邮箱异常，请稍后重试" }, { status: 500 });
   }
 }

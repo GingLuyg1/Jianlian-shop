@@ -324,9 +324,19 @@ export async function createPaymentSession(input: CreatePaymentSessionInput): Pr
   }
 
   const sessionNo = generateSessionNo();
-  const expiresAt = businessType === "recharge" && business.expiresAt
-    ? business.expiresAt
-    : createPaymentExpiryWindow().expiresAt;
+  const expiresAt = (() => {
+    if (business.expiresAt) {
+      if (businessType === "recharge") return business.expiresAt;
+      const defaultExpiresAt = createPaymentExpiryWindow().expiresAt;
+      const orderExpiryMs = Date.parse(business.expiresAt);
+      const defaultExpiryMs = Date.parse(defaultExpiresAt);
+      if (Number.isFinite(orderExpiryMs) && orderExpiryMs > Date.now()) {
+        return new Date(Math.min(orderExpiryMs, defaultExpiryMs)).toISOString();
+      }
+      return defaultExpiresAt;
+    }
+    return createPaymentExpiryWindow().expiresAt;
+  })();
   const providerNetwork =
     channel.code === "usdt_trc20" ? "TRON" : channel.code === "usdt_bep20" ? "BSC" : channel.network;
 

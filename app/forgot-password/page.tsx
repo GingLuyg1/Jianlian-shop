@@ -1,8 +1,9 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Loader2, Mail } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, Eye, EyeOff, KeyRound, Loader2, LockKeyhole, Mail } from "lucide-react";
 import { toast } from "sonner";
 
 import TurnstileWidget from "@/components/security/TurnstileWidget";
@@ -11,38 +12,48 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { isEmailFormatValid } from "@/lib/auth/password-policy";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { getAuthRecoveryRedirectTo } from "@/lib/auth/site-origin";
+import {
+  PASSWORD_POLICY_DESCRIPTION,
+  isEmailFormatValid,
+  validateAuthPassword,
+} from "@/lib/auth/password-policy";
 import { cn } from "@/lib/utils";
 
-const SUCCESS_MESSAGE = "如果该邮箱已注册，重置邮件将发送至邮箱。";
-
-function getResetRedirectTo() {
-  return getAuthRecoveryRedirectTo(
-    typeof window === "undefined" ? undefined : window.location.origin
-  );
-}
+const GENERIC_SENT_MESSAGE = "如果该邮箱已注册，6 位重置验证码已发送至您的邮箱，请注意查收。";
 
 export default function ForgotPasswordPage() {
+  const router = useRouter();
   const [email, setEmail] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [sent, setSent] = useState(false);
-  const [, setErrorState] = useState("");
+  const [code, setCode] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+
+  const [step, setStep] = useState<"request" | "reset">("request");
+  const [sendingCode, setSendingCode] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [statusMessage, setStatusMessage] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [cooldown, setCooldown] = useState(0);
+
+  const [turnstileSiteKey, setTurnstileSiteKey] = useState("");
+  const [turnstileEnabled, setTurnstileEnabled] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileResetSignal, setTurnstileResetSignal] = useState(0);
+
+  const sendLockRef = useRef(false);
+  const resetLockRef = useRef(false);
+
+  const cfRequired = turnstileEnabled && Boolean(turnstileSiteKey);
+  const turnstileReady = !cfRequired || Boolean(turnstileToken);
+  const livePasswordError = newPassword.length > 0 ? validateAuthPassword(newPassword) : "";
+
   const setError = (message: string) => {
-    setErrorState(message);
+    setErrorMessage(message);
     if (message.trim()) {
       toast.error(message);
     }
   };
-  const [cooldown, setCooldown] = useState(0);
-  const [turnstileSiteKey, setTurnstileSiteKey] = useState("");
-  const [turnstileEnabled, setTurnstileEnabled] = useState(false);
-  const [turnstileVerified, setTurnstileVerified] = useState(false);
-  const [turnstileVerifying, setTurnstileVerifying] = useState(false);
-  const [turnstileResetSignal, setTurnstileResetSignal] = useState(0);
-
-  const cfRequired = turnstileEnabled && Boolean(turnstileSiteKey);
 
   useEffect(() => {
     let active = true;
@@ -67,42 +78,17 @@ export default function ForgotPasswordPage() {
     return () => window.clearTimeout(timer);
   }, [cooldown]);
 
-  async function handleTurnstileVerify(token: string) {
-    if (!token || turnstileVerifying) return;
-    setTurnstileVerifying(true);
-    setError("");
-    try {
-      const response = await fetch("/api/auth/turnstile", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token }),
-      });
-      const payload = (await response.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
-      if (!response.ok || !payload?.ok) {
-        setTurnstileVerified(false);
-        setTurnstileResetSignal((value) => value + 1);
-        setError(payload?.error || "安全验证未通过，请重试。");
-        return;
-      }
-      setTurnstileVerified(true);
-    } catch {
-      setTurnstileVerified(false);
-      setTurnstileResetSignal((value) => value + 1);
-      setError("安全验证网络异常，请重试。");
-    } finally {
-      setTurnstileVerifying(false);
-    }
+  function resetTurnstile() {
+    setTurnstileToken("");
+    setTurnstileResetSignal((value) => value + 1);
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (submitting || cooldown > 0) return;
+  async function handleSendCode(event?: FormEvent<HTMLFormElement>) {
+    if (event) event.preventDefault();
+    if (sendingCode || sendLockRef.current || cooldown > 0) return;
 
-    setError("");
-    if (cfRequired && !turnstileVerified) {
-      setError("请先完成安全验证后再发送重置邮件。");
-      return;
-    }
+    setErrorMessage("");
+    setStatusMessage("");
 
     const normalizedEmail = email.trim().toLowerCase();
     if (!isEmailFormatValid(normalizedEmail)) {
@@ -110,19 +96,121 @@ export default function ForgotPasswordPage() {
       return;
     }
 
-    setSubmitting(true);
+    if (cfRequired && !turnstileToken) {
+      setError("请先完成下方安全验证后再获取验证码。");
+      return;
+    }
+
+    sendLockRef.current = true;
+    setSendingCode(true);
     try {
-      const { error: resetError } = await getSupabaseBrowserClient().auth.resetPasswordForEmail(normalizedEmail, {
-        redirectTo: getResetRedirectTo(),
+      const response = await fetch("/api/auth/forgot-password/send-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: normalizedEmail,
+          turnstileToken: cfRequired ? turnstileToken : undefined,
+        }),
       });
-      if (resetError) throw resetError;
-      setSent(true);
-      setCooldown(60);
+      const payload = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        message?: string;
+        cooldownSeconds?: number;
+        waitSeconds?: number;
+      } | null;
+
+      // Turnstile token is single-use; clear and refresh widget after every send attempt.
+      if (cfRequired) {
+        resetTurnstile();
+      }
+
+      if (!response.ok || !payload?.ok) {
+        if (typeof payload?.waitSeconds === "number" && payload.waitSeconds > 0) {
+          setCooldown(payload.waitSeconds);
+        }
+        setError(payload?.error || "发送验证码失败，请稍后重试。");
+        return;
+      }
+
+      setEmail(normalizedEmail);
+      setStep("reset");
+      setCooldown(typeof payload.cooldownSeconds === "number" ? payload.cooldownSeconds : 60);
+      setStatusMessage(payload.message || GENERIC_SENT_MESSAGE);
+      toast.success("如果该邮箱已注册，验证码已发送至邮箱，请查收。");
     } catch {
-      setSent(true);
-      setCooldown(60);
+      if (cfRequired) {
+        resetTurnstile();
+      }
+      setError("网络异常，验证码发送失败，请稍后重试。");
     } finally {
-      setSubmitting(false);
+      sendLockRef.current = false;
+      setSendingCode(false);
+    }
+  }
+
+  async function handleResetSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (resetting || resetLockRef.current) return;
+
+    setErrorMessage("");
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!isEmailFormatValid(normalizedEmail)) {
+      setError("邮箱格式无效，请返回重新输入。");
+      return;
+    }
+
+    const normalizedCode = code.trim();
+    if (!/^\d{6}$/.test(normalizedCode)) {
+      setError("请输入邮箱收到的 6 位数字验证码。");
+      return;
+    }
+
+    const passwordError = validateAuthPassword(newPassword);
+    if (passwordError) {
+      setError(passwordError);
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      setError("两次输入的新密码必须一致。");
+      return;
+    }
+
+    resetLockRef.current = true;
+    setResetting(true);
+    try {
+      const response = await fetch("/api/auth/forgot-password/reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: normalizedEmail,
+          code: normalizedCode,
+          newPassword,
+          confirmPassword,
+        }),
+      });
+      const payload = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        message?: string;
+      } | null;
+
+      if (!response.ok || !payload?.ok) {
+        setError(payload?.error || "重置密码失败，请核对验证码后重试。");
+        return;
+      }
+
+      setNewPassword("");
+      setConfirmPassword("");
+      setCode("");
+      toast.success(payload.message || "密码已重置，请使用新密码登录。");
+      router.replace("/login");
+    } catch {
+      setError("网络异常，重置密码失败，请稍后重试。");
+    } finally {
+      resetLockRef.current = false;
+      setResetting(false);
     }
   }
 
@@ -145,42 +233,18 @@ export default function ForgotPasswordPage() {
         </div>
         <Card className="rounded-[28px] border border-white/85 bg-[#FDFBF7]/90 shadow-[0_28px_72px_-24px_rgba(36,24,14,0.22),inset_0_1px_0_rgba(255,255,255,0.96)] backdrop-blur-2xl">
           <CardHeader>
-            <CardTitle>忘记密码</CardTitle>
+            <CardTitle>找回密码</CardTitle>
             <p className="text-sm text-muted-foreground">
-              输入注册邮箱，我们将发送密码重置邮件。为保护账号安全，页面不会透露邮箱是否存在。
+              {step === "request"
+                ? "输入注册邮箱并获取 6 位验证码，支持跨设备直接重置登录密码。为保护账号安全，页面不会透露邮箱是否存在。"
+                : "请输入邮箱收到的 6 位数字验证码并设置新密码，重置后旧登录会话将自动失效。"}
             </p>
           </CardHeader>
-          <CardContent>
-            {sent ? (
-              <div
-                role="status"
-                aria-live="polite"
-                className="space-y-4 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-700"
-              >
-                <p>{SUCCESS_MESSAGE}</p>
-                {cooldown > 0 ? (
-                  <p>{cooldown} 秒后可重新发送。</p>
-                ) : (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setSent(false);
-                      if (cfRequired) {
-                        setTurnstileVerified(false);
-                        setTurnstileResetSignal((value) => value + 1);
-                      }
-                    }}
-                  >
-                    重新发送重置邮件
-                  </Button>
-                )}
-              </div>
-            ) : (
-              <form onSubmit={handleSubmit} className="space-y-4">
+          <CardContent className="space-y-4">
+            {step === "request" ? (
+              <form onSubmit={handleSendCode} className="space-y-4">
                 <div>
-                  <Label htmlFor="email">邮箱</Label>
+                  <Label htmlFor="email">注册邮箱</Label>
                   <div className="relative mt-2">
                     <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
@@ -188,69 +252,177 @@ export default function ForgotPasswordPage() {
                       type="email"
                       value={email}
                       onChange={(event) => setEmail(event.target.value)}
+                      placeholder="请输入注册邮箱"
                       className="pl-9"
                       autoComplete="email"
                       required
                     />
                   </div>
                 </div>
+
                 {cfRequired ? (
-                  <div className="relative min-h-[72px]">
-                    <div
-                      aria-hidden={turnstileVerified}
-                      className={cn(
-                        "transition-all duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]",
-                        turnstileVerified
-                          ? "pointer-events-none absolute inset-0 -translate-y-1.5 scale-[0.985] opacity-0 blur-[1px]"
-                          : "relative translate-y-0 scale-100 opacity-100"
-                      )}
-                    >
-                      <div className="rounded-xl border border-orange-200/80 bg-orange-50/40 px-3 py-2">
-                        <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-slate-600">
-                          <span>安全验证</span>
-                          <span className="text-slate-400">
-                            {turnstileVerifying ? "正在核验..." : "验证通过后解锁发送"}
-                          </span>
-                        </div>
-                        <TurnstileWidget
-                          siteKey={turnstileSiteKey}
-                          resetSignal={turnstileResetSignal}
-                          onVerify={(token) => void handleTurnstileVerify(token)}
-                          onExpire={() => setTurnstileVerified(false)}
-                        />
-                      </div>
+                  <div className="rounded-xl border border-orange-200/80 bg-orange-50/40 px-3 py-2">
+                    <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-slate-600">
+                      <span>安全验证</span>
+                      <span className={turnstileToken ? "text-emerald-600" : "text-slate-400"}>
+                        {turnstileToken ? "✓ 已通过，可发送验证码" : "每次发送前需完成验证"}
+                      </span>
                     </div>
-                    <div
-                      aria-hidden={!turnstileVerified}
-                      className={cn(
-                        "flex h-[72px] items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 text-xs text-emerald-700 transition-all duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]",
-                        turnstileVerified
-                          ? "relative translate-y-0 scale-100 opacity-100"
-                          : "pointer-events-none absolute inset-0 translate-y-1.5 scale-[0.985] opacity-0 blur-[1px]"
-                      )}
-                    >
-                      <span className="font-semibold">✓ 安全验证已通过，可发送重置邮件</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTurnstileVerified(false);
-                          setTurnstileResetSignal((value) => value + 1);
-                        }}
-                        className="text-emerald-700 underline hover:text-emerald-900"
-                      >
-                        重验
-                      </button>
-                    </div>
+                    <TurnstileWidget
+                      siteKey={turnstileSiteKey}
+                      resetSignal={turnstileResetSignal}
+                      onVerify={(token) => {
+                        setTurnstileToken(token);
+                        setErrorMessage("");
+                      }}
+                      onExpire={() => setTurnstileToken("")}
+                    />
                   </div>
                 ) : null}
+
+                {errorMessage ? (
+                  <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-600">
+                    {errorMessage}
+                  </div>
+                ) : null}
+
                 <Button
                   type="submit"
                   className="w-full"
-                  disabled={submitting || cooldown > 0 || (cfRequired && !turnstileVerified)}
+                  disabled={sendingCode || cooldown > 0 || !turnstileReady}
                 >
-                  {submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                  {submitting ? "发送中..." : "发送重置邮件"}
+                  {sendingCode ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                  {sendingCode
+                    ? "发送中..."
+                    : cooldown > 0
+                      ? `${cooldown}s 后可重新发送`
+                      : "发送 6 位重置验证码"}
                 </Button>
+              </form>
+            ) : (
+              <form onSubmit={handleResetSubmit} className="space-y-4">
+                {statusMessage ? (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs leading-5 text-emerald-800"
+                  >
+                    <p>{statusMessage}</p>
+                    <p className="mt-1 font-medium text-emerald-700">当前邮箱：{email}</p>
+                  </div>
+                ) : null}
+
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <Label htmlFor="reset-code">6 位邮箱验证码</Label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStep("request");
+                        setCode("");
+                        setErrorMessage("");
+                        if (cfRequired) resetTurnstile();
+                      }}
+                      className="text-xs font-medium text-primary hover:underline"
+                    >
+                      更换邮箱 / 重新获取
+                    </button>
+                  </div>
+                  <div className="relative mt-2">
+                    <KeyRound className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      id="reset-code"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      value={code}
+                      onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                      placeholder="请输入 6 位数字验证码"
+                      className="pl-9 font-mono tracking-widest"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <Label htmlFor="new-password">新密码</Label>
+                  <div className="relative mt-2">
+                    <LockKeyhole className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      id="new-password"
+                      type={showPassword ? "text" : "password"}
+                      value={newPassword}
+                      onChange={(event) => setNewPassword(event.target.value)}
+                      placeholder="请设置 8–72 位新密码"
+                      className="pl-9 pr-11"
+                      autoComplete="new-password"
+                      required
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((value) => !value)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
+                      aria-label={showPassword ? "隐藏密码" : "显示密码"}
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                  <p
+                    className={cn(
+                      "mt-1.5 text-xs leading-relaxed",
+                      livePasswordError ? "font-medium text-red-600" : "text-slate-500"
+                    )}
+                  >
+                    {livePasswordError || PASSWORD_POLICY_DESCRIPTION}
+                  </p>
+                </div>
+
+                <div>
+                  <Label htmlFor="confirm-password">确认新密码</Label>
+                  <div className="relative mt-2">
+                    <LockKeyhole className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      id="confirm-password"
+                      type={showPassword ? "text" : "password"}
+                      value={confirmPassword}
+                      onChange={(event) => setConfirmPassword(event.target.value)}
+                      placeholder="请再次输入新密码"
+                      className="pl-9 pr-11"
+                      autoComplete="new-password"
+                      required
+                    />
+                  </div>
+                </div>
+
+                {errorMessage ? (
+                  <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-600">
+                    {errorMessage}
+                  </div>
+                ) : null}
+
+                <Button type="submit" className="w-full" disabled={resetting}>
+                  {resetting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                  {resetting ? "正在重置密码..." : "确认重置密码"}
+                </Button>
+
+                <div className="text-center text-xs text-slate-500">
+                  {cooldown > 0 ? (
+                    <span>{cooldown} 秒后可返回重新获取验证码</span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStep("request");
+                        setErrorMessage("");
+                        if (cfRequired) resetTurnstile();
+                      }}
+                      className="font-medium text-primary hover:underline"
+                    >
+                      没收到验证码？重新发送
+                    </button>
+                  )}
+                </div>
               </form>
             )}
           </CardContent>

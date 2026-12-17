@@ -1,6 +1,7 @@
 import "server-only";
 
-import type { EmailProviderName, EmailProviderStatus, SendEmailInput, SendEmailResult } from "./types";
+import { randomUUID } from "node:crypto";
+import type { EmailProviderName, EmailProviderStatus, SendEmailInput, SendEmailResult, SendEmailTag } from "./types";
 
 const RESEND_EMAIL_ENDPOINT = "https://api.resend.com/emails";
 const RESEND_TIMEOUT_MS = 15_000;
@@ -79,6 +80,73 @@ function resendHttpFailure(status: number): SendEmailResult {
   return failedResult("resend", "EMAIL_PROVIDER_REJECTED", "Resend \u62d2\u7edd\u4e86\u90ae\u4ef6\u53d1\u9001\u8bf7\u6c42\uff0c\u8bf7\u68c0\u67e5\u53d1\u4ef6\u4eba\u4e0e\u90ae\u4ef6\u5185\u5bb9\u914d\u7f6e\u3002");
 }
 
+function sanitizeAsciiHeaderName(raw: string): string {
+  const cleaned = raw.trim().replace(/[^A-Za-z0-9-]/g, "");
+  return cleaned.slice(0, 64);
+}
+
+function sanitizeAsciiHeaderValue(raw: string): string {
+  // Strip CR/LF and any non-printable / non-ASCII bytes to prevent header injection.
+  return raw
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/[^\x20-\x7E]/g, "")
+    .trim()
+    .slice(0, 200);
+}
+
+function sanitizeResendHeaders(
+  idempotencyKey: string,
+  inputHeaders?: Record<string, string>,
+): Record<string, string> {
+  const entityRef = sanitizeAsciiHeaderValue(idempotencyKey) || randomUUID();
+  const resolved: Record<string, string> = {
+    "X-Entity-Ref-ID": entityRef,
+    "Auto-Submitted": "auto-generated",
+  };
+  if (inputHeaders && typeof inputHeaders === "object") {
+    for (const [rawKey, rawVal] of Object.entries(inputHeaders)) {
+      if (typeof rawVal !== "string") continue;
+      const key = sanitizeAsciiHeaderName(rawKey);
+      const val = sanitizeAsciiHeaderValue(rawVal);
+      if (!key || !val) continue;
+      // Do not allow caller headers to leak emails or overwrite envelope routing headers.
+      const lower = key.toLowerCase();
+      if (lower === "from" || lower === "to" || lower === "cc" || lower === "bcc" || lower === "reply-to" || lower === "subject") {
+        continue;
+      }
+      resolved[key] = val;
+    }
+  }
+  return resolved;
+}
+
+function sanitizeResendTagToken(raw: string): string {
+  // Resend tags only permit ASCII letters, digits, underscores, and hyphens (no PII / email addresses).
+  return raw
+    .trim()
+    .replace(/[^A-Za-z0-9_-]/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 64);
+}
+
+function sanitizeResendTags(tags?: SendEmailTag[]): SendEmailTag[] {
+  if (!Array.isArray(tags) || tags.length === 0) return [];
+  const result: SendEmailTag[] = [];
+  const seen = new Set<string>();
+  for (const tag of tags) {
+    if (!tag || typeof tag.name !== "string" || typeof tag.value !== "string") continue;
+    // Reject obvious PII (emails) from ever being emitted as provider tags.
+    if (tag.value.includes("@") || tag.name.includes("@")) continue;
+    const name = sanitizeResendTagToken(tag.name);
+    const value = sanitizeResendTagToken(tag.value);
+    if (!name || !value || seen.has(name)) continue;
+    seen.add(name);
+    result.push({ name, value });
+    if (result.length >= 16) break;
+  }
+  return result;
+}
+
 async function sendWithResend(input: SendEmailInput, from: string, apiKey: string): Promise<SendEmailResult> {
   try {
     const payload: Record<string, unknown> = {
@@ -87,9 +155,15 @@ async function sendWithResend(input: SendEmailInput, from: string, apiKey: strin
       subject: input.subject,
       html: input.html,
       text: input.text,
+      headers: sanitizeResendHeaders(input.idempotencyKey, input.headers),
     };
     const resolvedReplyTo = input.replyTo?.trim() || process.env.EMAIL_REPLY_TO?.trim() || "Xilu@jianlian.shop";
     if (resolvedReplyTo) payload.reply_to = resolvedReplyTo;
+
+    const sanitizedTags = sanitizeResendTags(input.tags);
+    if (sanitizedTags.length > 0) {
+      payload.tags = sanitizedTags;
+    }
 
     const response = await fetch(RESEND_EMAIL_ENDPOINT, {
       method: "POST",

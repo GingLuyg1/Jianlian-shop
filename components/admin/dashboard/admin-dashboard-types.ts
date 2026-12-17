@@ -120,6 +120,126 @@ export type DashboardRefundRequest = {
   created_at: string | null;
 };
 
+export type DashboardSeriesAgg = {
+  query_start_iso?: string;
+  daily_visits?: Array<{ day: string; pv: number; uv: number }>;
+  visit_totals?: {
+    today_pv?: number;
+    today_uv?: number;
+    yesterday_pv?: number;
+    yesterday_uv?: number;
+    week_pv?: number;
+    week_uv?: number;
+    month_pv?: number;
+    month_uv?: number;
+  };
+  product_page_visits?: Array<{ day: string; page_path: string; pv: number; uv: number }>;
+  daily_orders?: Array<{
+    day: string;
+    order_count: number;
+    paid_count: number;
+    pay_amount: number;
+    balance_consume_amount: number;
+    fiat_online_amount?: number;
+    buyers_count: number;
+  }>;
+  daily_recharges?: Array<{
+    day: string;
+    total_count: number;
+    succeeded_count: number;
+    succeeded_amount: number;
+    fiat_succeeded_amount?: number;
+  }>;
+  daily_fiat_flows?: Array<{
+    day: string;
+    source: "order" | "recharge";
+    method: string;
+    amount: number;
+  }>;
+  daily_users?: Array<{ day: string; new_users: number }>;
+  user_totals?: {
+    total_users?: number;
+    admin_users?: number;
+    today_new_users?: number;
+    yesterday_new_users?: number;
+    week_new_users?: number;
+    paying_buyers_count?: number;
+  };
+  buyer_totals?: {
+    today_buyers?: number;
+    yesterday_buyers?: number;
+    prev_yesterday_buyers?: number;
+    week_buyers?: number;
+    prev_week_buyers?: number;
+    month_buyers?: number;
+    prev_month_buyers?: number;
+    window_buyers?: number;
+  };
+  daily_referrals?: Array<{ day: string; invited_count: number }>;
+  total_referrals?: number;
+  daily_refunds?: Array<{
+    day: string;
+    refund_count: number;
+    refund_amount: number;
+    balance_amount: number;
+    external_amount: number;
+  }>;
+  channel_stats?: Array<{
+    channel_code: string;
+    initiated: number;
+    successful: number;
+    amount: number;
+    exceptions: number;
+  }>;
+  daily_channel_stats?: Array<{
+    day: string;
+    channel_code: string;
+    initiated: number;
+    successful: number;
+    amount: number;
+    exceptions: number;
+  }>;
+  hourly_today?: Array<{
+    hour: number;
+    order_count: number;
+    paid_count: number;
+    pay_amount: number;
+    recharge_amount: number;
+    pv: number;
+    uv: number;
+    new_users: number;
+    buyers_count: number;
+  }>;
+  hourly_yesterday?: Array<{
+    hour: number;
+    order_count: number;
+    paid_count: number;
+    pay_amount: number;
+    recharge_amount: number;
+    pv: number;
+    uv: number;
+    new_users: number;
+    buyers_count: number;
+  }>;
+  product_ranks?: Array<{
+    id: string;
+    product_name: string;
+    sales: number;
+    amount: number;
+  }>;
+  todos?: {
+    pending_orders?: number;
+    manual_delivery?: number;
+    auto_delivery_failed?: number;
+    inventory_shortage?: number;
+    callback_failed?: number;
+    reconciliation_failed?: number;
+    pending_recharges?: number;
+  };
+  recent_recharges?: DashboardRecharge[];
+  channels?: Array<Record<string, unknown>>;
+};
+
 export type DashboardData = {
   trendMetrics: TrendMetricCard[];
   statusMetrics: MetricCard[];
@@ -139,6 +259,10 @@ export type DashboardData = {
   visitorStats: Array<{ label: string; visitors: MetricValue; views: MetricValue; failed?: boolean }>;
   systemStatuses: SystemStatus[];
   rawSeries: {
+    agg?: DashboardSeriesAgg | null;
+    totalUsersCount?: number | null;
+    adminUsersCount?: number | null;
+    totalReferralsCount?: number | null;
     orders: DashboardOrder[] | null;
     recharges: DashboardRecharge[] | null;
     visits: Array<{ visit_date: string; visitor_key?: string | null; page_path?: string | null }> | null;

@@ -11,13 +11,20 @@ import StorefrontLocaleToggle from "@/components/i18n/StorefrontLocaleToggle";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { validateAuthPassword } from "@/lib/auth/password-policy";
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
+import {
+  PASSWORD_POLICY_DESCRIPTION,
+  getSafeAuthErrorMessage,
+  validateAuthPassword,
+} from "@/lib/auth/password-policy";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { cn } from "@/lib/utils";
 
 export default function ResetPasswordPage() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
   const [invalid, setInvalid] = useState(false);
+  const [invalidReason, setInvalidReason] = useState("重置链接已失效或已过期，请使用邮箱 6 位验证码重新重置密码。");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -31,14 +38,45 @@ export default function ResetPasswordPage() {
   const [submitting, setSubmitting] = useState(false);
   const submitLockRef = useRef(false);
 
+  const livePasswordError = password.length > 0 ? validateAuthPassword(password) : "";
+
   useEffect(() => {
     let active = true;
-    getSupabaseBrowserClient()
-      .auth.getSession()
+    const supabase = getSupabaseBrowserClient();
+
+    const applySession = (session: { user?: Parameters<typeof isGuestAuthUser>[0] } | null) => {
+      if (!active) return;
+      if (!session?.user) {
+        setReady(false);
+        setInvalid(true);
+        setInvalidReason("重置链接已失效或已过期，请使用邮箱 6 位验证码重新重置密码。");
+        return;
+      }
+      if (isGuestAuthUser(session.user)) {
+        setReady(false);
+        setInvalid(true);
+        setInvalidReason("游客临时账号不支持重置密码，请先注册正式账号。");
+        return;
+      }
+      setReady(true);
+      setInvalid(false);
+    };
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active) return;
+      if (event === "PASSWORD_RECOVERY" || event === "SIGNED_IN") {
+        applySession(session);
+      } else if (event === "SIGNED_OUT") {
+        setReady(false);
+        setInvalid(true);
+      }
+    });
+
+    supabase.auth
+      .getSession()
       .then(({ data }) => {
         if (!active) return;
-        setReady(Boolean(data.session));
-        setInvalid(!data.session);
+        applySession(data.session);
       })
       .catch(() => {
         if (!active) return;
@@ -48,6 +86,7 @@ export default function ResetPasswordPage() {
 
     return () => {
       active = false;
+      authListener.subscription.unsubscribe();
     };
   }, []);
 
@@ -69,20 +108,29 @@ export default function ResetPasswordPage() {
     submitLockRef.current = true;
     setSubmitting(true);
     try {
-      const { error: updateError } = await getSupabaseBrowserClient().auth.updateUser({
+      const supabase = getSupabaseBrowserClient();
+      const { data: currentUserData } = await supabase.auth.getUser();
+      if (!currentUserData.user || isGuestAuthUser(currentUserData.user)) {
+        setReady(false);
+        setInvalid(true);
+        setError("当前会话不支持重置密码，请前往忘记密码页面通过邮箱验证码重置。");
+        return;
+      }
+
+      const { error: updateError } = await supabase.auth.updateUser({
         password,
       });
       if (updateError) {
         setPassword("");
         setConfirmPassword("");
-        setError("重置链接已失效或密码更新失败，请重新发送重置邮件。");
+        setError(getSafeAuthErrorMessage(updateError, "重置链接已失效或密码更新失败，请使用邮箱验证码重新重置。"));
         return;
       }
 
       toast.success("密码已重置，请重新登录。");
       setPassword("");
       setConfirmPassword("");
-      await getSupabaseBrowserClient().auth.signOut({ scope: "global" }).catch(() => undefined);
+      await supabase.auth.signOut({ scope: "global" }).catch(() => undefined);
       router.replace("/login");
     } catch {
       setError("网络异常，密码重置失败，请稍后重试。");
@@ -118,10 +166,10 @@ export default function ResetPasswordPage() {
                   aria-live="polite"
                   className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800"
                 >
-                  重置链接已失效或已过期，请重新发送重置邮件。
+                  {invalidReason}
                 </div>
-                <Button asChild>
-                  <Link href="/forgot-password">重新发送重置邮件</Link>
+                <Button asChild className="w-full">
+                  <Link href="/forgot-password">前往邮箱验证码重置密码</Link>
                 </Button>
               </div>
             ) : (
@@ -129,14 +177,24 @@ export default function ResetPasswordPage() {
                 <PasswordInput
                   id="password"
                   label="新密码"
+                  placeholder="请设置 8–72 字节密码"
                   value={password}
                   visible={showPassword}
                   onChange={setPassword}
                   onToggle={() => setShowPassword((value) => !value)}
                 />
+                <p
+                  className={cn(
+                    "text-xs leading-relaxed",
+                    livePasswordError ? "font-medium text-red-600" : "text-slate-500"
+                  )}
+                >
+                  {livePasswordError || PASSWORD_POLICY_DESCRIPTION}
+                </p>
                 <PasswordInput
                   id="confirmPassword"
                   label="确认新密码"
+                  placeholder="请再次输入新密码"
                   value={confirmPassword}
                   visible={showPassword}
                   onChange={setConfirmPassword}
@@ -158,6 +216,7 @@ export default function ResetPasswordPage() {
 function PasswordInput({
   id,
   label,
+  placeholder,
   onChange,
   onToggle,
   value,
@@ -165,6 +224,7 @@ function PasswordInput({
 }: {
   id: string;
   label: string;
+  placeholder?: string;
   onChange: (value: string) => void;
   onToggle: () => void;
   value: string;
@@ -179,6 +239,7 @@ function PasswordInput({
           type={visible ? "text" : "password"}
           value={value}
           onChange={(event) => onChange(event.target.value)}
+          placeholder={placeholder}
           className="pr-11"
           autoComplete="new-password"
           required

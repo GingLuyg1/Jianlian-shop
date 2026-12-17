@@ -35,6 +35,7 @@ import { derivePaymentClientDevice } from "@/lib/payments/request-client-device.
 import { createBep20PaymentSession, getBep20ErrorMessage } from "@/lib/payments/bep20-chain-service";
 import { createTrc20PaymentSession, getTrc20ErrorMessage } from "@/lib/payments/trc20-chain-service";
 import { getUserBep20UnderpaymentWalletCredits } from "@/lib/payments/bep20-underpayment-user";
+import { isSyntheticGuestEmail } from "@/lib/admin/guest-email";
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { appendGuestOrderCookie } from "@/lib/security/guest-order-cookie";
 import { boundedListInteger } from "@/lib/security/postgrest-sanitize";
@@ -423,6 +424,13 @@ export async function POST(request: Request) {
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) {
       return NextResponse.json({ error: "Invalid contact email format." }, { status: 400 });
+    }
+
+    if (isSyntheticGuestEmail(customerEmail)) {
+      return NextResponse.json(
+        { error: "请填写您的真实接收邮箱，不能使用系统临时游客邮箱。", code: "SYNTHETIC_GUEST_EMAIL_FORBIDDEN" },
+        { status: 400 }
+      );
     }
 
     if (!paymentMethod) {

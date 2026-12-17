@@ -22,16 +22,14 @@ test('rejects corrupted, expired, future and unexpected credential-bearing progr
   }
 });
 
-test('resumed progress cannot bypass real signup OTP or matching confirmed user', () => {
+test('registration uses direct Resend OTP endpoints and login blocks guest accounts without blocking legacy passwords', () => {
   const source = readFileSync(new URL('../../components/auth/AuthScreen.tsx', import.meta.url), 'utf8');
-  assert.match(source, /decodePendingSignup\(window\.sessionStorage\.getItem\(PENDING_SIGNUP_KEY\)\)/);
-  assert.match(source, /type: "signup"/);
-  assert.match(source, /data\.user\?\.id !== registration\.userId/);
-  assert.match(source, /!data\.user\.email_confirmed_at/);
-  assert.match(source, /forgetPendingSignup\(\);\s*router\.replace\(postSignupTarget\)/);
-  assert.match(source, /data\.user\.identities\.length === 0/);
-  assert.match(source, /isSamePasswordAuthError\(updatePwdError\)/);
-  assert.match(source, /matchesBootstrapPassword/);
+  assert.match(source, /\/api\/auth\/register\/send-code/);
+  assert.match(source, /\/api\/auth\/register\/complete/);
+  assert.doesNotMatch(source, /supabase\.auth\.signUp\(/);
+  assert.match(source, /inviteWarning/);
+  assert.match(source, /isGuestAuthUser\(signInData\.user\)/);
+  assert.match(source, /@guest\.jianlian\.shop/);
 });
 
 const { validateAuthPassword, getSafeAuthErrorMessage, isSamePasswordAuthError } = loadPureTypeScript(

@@ -175,15 +175,27 @@ export async function fulfillDajuOrderWithSupabase(service: SupabaseClient, orde
   if (candidates.length === 0) {
     return { handled: 0, fulfilled: 0, failed: 0, uncertain: 0, needsInput: 0 } satisfies DajuFulfillmentSummary;
   }
-  const summary = { handled: candidates.length, fulfilled: 0, failed: 0, uncertain: 0, needsInput: 0 };
+  const summary: DajuFulfillmentSummary = { handled: candidates.length, fulfilled: 0, failed: 0, uncertain: 0, needsInput: 0 };
   const db = createDajuV2Store(service, store, triggerSource);
   const client = createDajuClient({purchaseCapability: DAJU_V2_PURCHASE});
   for (const candidate of candidates) {
     try {
       const result = await purchaseDajuV2({db,client,candidate});
       if (result.fulfilled) summary.fulfilled++;
-      else summary.uncertain++;
-    } catch { summary.failed++; }
+      else {
+        summary.uncertain++;
+        summary.lastErrorCode = "DAJU_V2_UNCERTAIN";
+      }
+    } catch (error) {
+      summary.failed++;
+      const errCode =
+        error && typeof error === "object" && typeof (error as { code?: unknown }).code === "string"
+          ? String((error as { code: string }).code)
+          : error instanceof Error && error.message
+            ? error.message
+            : "DAJU_V2_PURCHASE_FAILED";
+      summary.lastErrorCode = errCode;
+    }
   }
   return summary;
 }
