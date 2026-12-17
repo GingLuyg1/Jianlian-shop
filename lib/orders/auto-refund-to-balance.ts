@@ -118,6 +118,7 @@ export async function autoRefundOrderToBalance(
     requestId: string;
     reason: string;
     userVisibleNote?: string;
+    suppressTelegramNotify?: boolean;
   }
 ): Promise<AutoRefundOrderResult> {
   const amount = roundMoney(Number(input.amount));
@@ -157,7 +158,7 @@ export async function autoRefundOrderToBalance(
         });
       }
 
-      if (!idempotent) {
+      if (!idempotent && !input.suppressTelegramNotify) {
         void notifyTelegramRefund(
           {
             refundNo,
@@ -684,19 +685,21 @@ export async function autoRefundOrderToBalance(
       }
     }
 
-    void notifyTelegramRefund(
-      {
-        refundNo,
-        orderNo: String(order.order_no ?? order.id),
-        actionLabel: fullRefund ? "缺货自动秒退（全额退余额）" : "部分缺货自动退差价（退余额）",
-        amount: effectiveAmount,
-        currency: String(order.currency || "CNY"),
-        refundMethod: "balance",
-        reason,
-        operatorEmail: "system-auto-refund",
-      },
-      service
-    ).catch(() => undefined);
+    if (!input.suppressTelegramNotify) {
+      void notifyTelegramRefund(
+        {
+          refundNo,
+          orderNo: String(order.order_no ?? order.id),
+          actionLabel: fullRefund ? "缺货自动秒退（全额退余额）" : "部分缺货自动退差价（退余额）",
+          amount: effectiveAmount,
+          currency: String(order.currency || "CNY"),
+          refundMethod: "balance",
+          reason,
+          operatorEmail: "system-auto-refund",
+        },
+        service
+      ).catch(() => undefined);
+    }
 
     return {
       ok: true,

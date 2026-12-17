@@ -198,3 +198,22 @@ test("Telegram low-stock check uses real stock column for supplier SKUs and deli
   assert.match(deliverySrc, /refreshSupplierStockForOrder\(supabase, orderId\)/);
   assert.match(deliverySrc, /checkAndNotifyTelegramLowStockForOrder\(supabase, orderId, null, refreshedStocks\)/);
 });
+
+test("Global temp-phone (5SIM) orders suppress noisy new_order, payment_success, low_stock, and auto-refund Telegram notifications while preserving supplier balance alert", () => {
+  const checkoutSrc = fs.readFileSync(path.join(root, "app/api/temp-phone/checkout/route.ts"), "utf8");
+  const tgSrc = fs.readFileSync(path.join(root, "lib/notifications/telegram.ts"), "utf8");
+  const fivesimFulfillSrc = fs.readFileSync(path.join(root, "lib/providers/fivesim/fulfillment.ts"), "utf8");
+  const autoRefundSrc = fs.readFileSync(path.join(root, "lib/orders/auto-refund-to-balance.ts"), "utf8");
+
+  assert.doesNotMatch(checkoutSrc, /notifyTelegramNewOrder\(/, "temp-phone checkout must not spam new_order Telegram notifications");
+  assert.match(tgSrc, /isTempPhoneSilentNotificationOrderItem/, "payment_success notification must detect global temp-phone orders");
+  assert.match(tgSrc, /items\.every\(isTempPhoneSilentNotificationOrderItem\)/);
+  assert.match(tgSrc, /if \(supplierCode\.toLowerCase\(\) === "fivesim"\) continue;/);
+  assert.match(autoRefundSrc, /suppressTelegramNotify\?: boolean;/);
+  assert.match(autoRefundSrc, /if \(!idempotent && !input\.suppressTelegramNotify\)/);
+  assert.match(autoRefundSrc, /if \(!input\.suppressTelegramNotify\)/);
+
+  const suppressMatches = fivesimFulfillSrc.match(/suppressTelegramNotify:\s*true/g) ?? [];
+  assert.equal(suppressMatches.length, 2, "Both 5SIM auto-refund paths must suppress routine refund Telegram spam");
+  assert.match(fivesimFulfillSrc, /notifySupplierInsufficientBalance\(/, "5SIM insufficient balance alert must remain enabled");
+});

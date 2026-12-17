@@ -7,7 +7,6 @@ import {
   verifyCheckoutAgreements,
   type AgreementInput,
 } from "@/lib/legal/legal-service";
-import { notifyTelegramNewOrder } from "@/lib/notifications/telegram";
 import { classifyBalancePaymentFailure } from "@/lib/orders/balance-payment-failure.mjs";
 import { payOrderWithBalance } from "@/lib/orders/balance-payment-service";
 import { getOrderErrorMessage } from "@/lib/orders/order-queries";
@@ -602,19 +601,8 @@ export async function POST(request: Request) {
           return NextResponse.json({ error: "订单明细写入失败，请重试" }, { status: 500 });
         }
 
-        void notifyTelegramNewOrder(
-          {
-            orderId,
-            orderNo,
-            quantity: 1,
-            amount: quotedTotalAmountCny,
-            currency: "CNY",
-            paymentMethod,
-            customerEmail,
-            couponCode: null,
-          },
-          service
-        ).catch(() => undefined);
+        // Global temp-phone orders are high-frequency self-service micro-orders;
+        // suppress routine new-order Telegram notifications to avoid admin alert spam.
       }
     }
 

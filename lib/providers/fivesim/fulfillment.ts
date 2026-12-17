@@ -259,6 +259,7 @@ export async function refundTempPhoneActivationIfEligible(
       requestId: `TEMP-PHONE-RF:${activation.order_id}`,
       reason: input.reason,
       userVisibleNote: input.userVisibleNote,
+      suppressTelegramNotify: true,
     });
   } catch (err) {
     await rollbackClaim().catch(() => undefined);
@@ -825,6 +826,7 @@ export async function fulfillFivesimOrderWithSupabase(
           requestId: `TEMP-PHONE-OOS-RF:${orderId}`,
           reason: `全球接码（${countryLabel} · ${productLabel}）取号失败（${code}），自动全额退回客户站内余额`,
           userVisibleNote: `全球接码（${countryLabel} · ${productLabel}）当前通道暂无可用号码，实付金额 ¥${sellPriceCny.toFixed(2)} 已自动全额退回您的站内余额，请更换其他国家/运营商重试`,
+          suppressTelegramNotify: true,
         });
       }
 

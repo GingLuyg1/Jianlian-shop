@@ -259,6 +259,25 @@ export async function notifyTelegramPaymentSuccess(
   return dispatchBusinessEvent("payment_success", { type: "payment_success", ...input }, client);
 }
 
+function isTempPhoneSilentNotificationOrderItem(item: Record<string, unknown>): boolean {
+  const slug = String(item.product_slug ?? "").trim().toLowerCase();
+  if (slug === "fivesim-global-temp-phone") return true;
+  const categoryName = String(item.category_name ?? "").trim();
+  if (categoryName === "全球接码") return true;
+  const snap =
+    item.product_snapshot && typeof item.product_snapshot === "object" && !Array.isArray(item.product_snapshot)
+      ? (item.product_snapshot as Record<string, unknown>)
+      : null;
+  if (!snap) return false;
+  if (String(snap.slug ?? "").trim().toLowerCase() === "fivesim-global-temp-phone") return true;
+  if (String(snap.category_name ?? "").trim() === "全球接码") return true;
+  const binding =
+    snap.supplier_binding && typeof snap.supplier_binding === "object" && !Array.isArray(snap.supplier_binding)
+      ? (snap.supplier_binding as Record<string, unknown>)
+      : null;
+  return String(binding?.supplier ?? "").trim().toLowerCase() === "fivesim";
+}
+
 export async function notifyTelegramPaymentSuccessByBusiness(
   params: {
     businessType: "order" | "recharge";
@@ -285,7 +304,7 @@ export async function notifyTelegramPaymentSuccessByBusiness(
       if (params.businessType === "order") {
         const { data: orderRow } = await supabase
           .from("orders")
-          .select("order_no,total_amount,currency,payment_method,customer_email,order_items(product_name,sku_title)")
+          .select("order_no,total_amount,currency,payment_method,customer_email,order_items(product_name,sku_title,product_slug,category_name,product_snapshot)")
           .eq("id", params.businessId)
           .maybeSingle();
         if (orderRow && typeof orderRow === "object") {
@@ -296,6 +315,9 @@ export async function notifyTelegramPaymentSuccessByBusiness(
           paymentMethod = paymentMethod || (typeof rec.payment_method === "string" ? rec.payment_method : null);
           customerEmail = typeof rec.customer_email === "string" ? rec.customer_email : null;
           const items = Array.isArray(rec.order_items) ? (rec.order_items as Array<Record<string, unknown>>) : [];
+          if (items.length > 0 && items.every(isTempPhoneSilentNotificationOrderItem)) {
+            return { ok: true, skipped: true };
+          }
           if (items.length > 0) {
             const first = items[0];
             const name = typeof first.product_name === "string" ? first.product_name : "";
@@ -418,6 +440,7 @@ export async function checkAndNotifyTelegramLowStockForOrder(
 
       const fulfillmentSource = String(skuMeta.fulfillment_source ?? prodMeta.fulfillment_source ?? "").trim();
       const supplierCode = String(skuMeta.supplier ?? prodMeta.supplier ?? "").trim();
+      if (supplierCode.toLowerCase() === "fivesim") continue;
       const isSupplierManaged = fulfillmentSource === "supplier" && Boolean(supplierCode);
 
       let remainingStock: number | null = null;
