@@ -6,6 +6,22 @@
 
 ---
 
+### [2026-12-17 安全事件复盘与三站举一反三二次优化建议（抄送总控）] 工单伪造图片投递 PHP WebShell 试探处置闭环
+- **事件定性与零入侵结论**：2026-12-17 20:28–20:41，来源 IP `218.190.x.x` 使用一次性邮箱 `j***2@blogwoman.com` 先试探 `/api/catalog/products` SQL 注入（全败），后在工单 `GD-20261217-203131-29G5` 投递伪装为 `data:image/jpeg;base64,` 的 3.38KB 印尼语 PHP 文件管理 WebShell（浏览器渲染裂图暴露）。经全量日志、数据库、磁盘及进程只读复核：**零入侵、零落盘、零数据泄露、零资金损失**（Next.js/Node.js 无 PHP 环境）。
+- **已落地止血与代码 PR**：
+  1. 生产机 Nginx 已写入独立可回滚封禁文件 `/etc/nginx/conf.d/01-blocked-attackers.conf`（位于 `00-cloudflare-real-ip.conf` 后，对同机三站全域名生效 `403`，零管理员误伤，`nginx -t` + reload 验收通过）；
+  2. 代码加固分支 `fix/ticket-upload-magic-bytes-20261217` 已推送 GitHub（完整关闭 `P0-8`：工单图片/附件真实魔数强校验 + 阻断 `<?php` 多态马 + 禁危险后缀/双扩展 + 新提交禁任意外链 `https://` 防管理员 IP 泄露 + `/api/tickets/media` PDF 强制 `attachment` 与 `CSP: sandbox; default-src 'none'` + 封堵 `@blogwoman.com`；专项+一次性邮箱+安全回归 **15/15 PASS**、契约测试 **91/91 PASS**、`tsc --noEmit` **0 errors**，待审核合入与发布）。
+- **举一反三 · 交由总控二次优化的 7 项清单**（完整详版见 `docs/audits/2026-12-17-ticket-webshell-incident-and-cross-site-hardening.md`）：
+  1. **【P0 · 跨站头号高危】奶芙云（Xboard PHP-FPM）上传口与 Nginx PHP 解析边界立即体检**（三站唯一真实 PHP 运行时，且与发卡网 Xilu Hub 互相导流，防同批攻击者顺藤摸瓜 RCE）；
+  2. **【P0 · 管理员 IP 泄露防护】三站排查工单/客服/头像/Markdown 外链 `https://` 探针图，并收紧 `/admin/*` CSP `img-src`**；
+  3. **【P1 · 三站上传基线统一】** 对齐「魔数校验 + 按检测 MIME 重写扩展名 + 多态马扫描 + 私有存储 + `nosniff`/`CSP: sandbox`/`attachment`」（Jianlian `proof/route.ts:46` 后缀改由检测 MIME 映射）；
+  4. **【P1 · Cloudflare WAF 边缘省流量】** 边缘层直接 `Block` 明显 `*.php`/`wp-config`/`.htpasswd` 扫描与恶意 SQLi 探针，并镜像黑名单 IP，压降已超限的 Supabase Free Plan Egress（164%）；
+  5. **【P1 · 一次性邮箱库三站同步 + 零订单新号工单附件分级限流】**（优先通过 Jianlian `site_settings.blocked_email_domains` 热追加 `blogwoman.com`）；
+  6. **【P1 · 安全可观测性】** 将魔数拒收与高频扫描事件自动汇总脱敏告警至 Telegram（不再依赖人工肉眼看裂图）；
+  7. **【P2 · 本仓收尾】** 审核合并发布 `fix/ticket-upload-magic-bytes-20261217`、后台封禁 `j***2@blogwoman.com` 并清理工单 `GD-20261217-203131-29G5`。
+
+---
+
 ### [第 2 批深度交叉审计 P0/P1 全量修复 — R1 红队 + 盲测 QA 双轨复审全量整改（12/12 闭环）] Jianlian 发卡网（GingLuyg1/Jianlian-shop）交接回报（2026-12-17）
 - **当前阶段**：`Implemented-PR (R1 Remediated)`（在独立工作树 `D:\Jianlian\jianlian-deep-audit-batch2-20261217` 的 `fix/deep-audit-batch2-p0-p1` 分支上完成四方三权分立第 1 轮红队 + 盲测 QA 全部 7 项 P0 + 5 项 P1/回归测试整改、实跑全套单元/契约/3 套便携 PG17 集成测试/TypeScript/生产构建验证并推送远端；**严禁直推/合并 `main`、严禁触碰任何 2026-07 BEP20 冻结文件/函数、严禁执行远程 Supabase SQL、严禁自动部署、严禁触碰 `jianlian-telegram-poller`**）
 - **分支 / 基线**：

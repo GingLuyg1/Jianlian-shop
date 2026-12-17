@@ -2,6 +2,12 @@
 
 # 当前任务：2026-12-17 未完成任务总台账（线上基线 `c82cf4666053` 运行正常，无阻塞）
 
+## 2026-12-17 21:01：工单伪造图片投递 PHP WebShell 试探事件复盘与三站举一反三清单同步（供总控二次优化）
+
+- **零入侵核验 + 应急止血**：2026-12-17 20:28–20:41 来源 `218.190.x.x`（`j***2@blogwoman.com`）在工单 `GD-20261217-203131-29G5` 投递伪装为 JPEG 的 3.38KB PHP WebShell 并试探商品搜索单引号；已核验零入侵、零落盘、零资金损失，生产机 Nginx 已落盘 `/etc/nginx/conf.d/01-blocked-attackers.conf` 全站封禁生效。
+- **举一反三复盘文档（抄送总控）**：已落盘 `docs/audits/2026-12-17-ticket-webshell-incident-and-cross-site-hardening.md` 并更新 `CURRENT_HANDOFF.md`，重点提请总控优先体检**奶芙云（PHP/Xboard）上传与 PHP 解析边界（P0）**、**三站后台外链图片管理员 IP 泄露与 `/admin/*` CSP 收紧（P0）**、**Cloudflare WAF 边缘拦截 SQLi/`.php` 扫描压降 Supabase Egress（P1）**、**三站上传基线与一次性邮箱黑名单联动（P1）**及**恶意上传自动告警（P1）**。
+- **P0-8 代码加固分支**：`fix/ticket-upload-magic-bytes-20261217` 已完成工单图片/附件真实魔数与多态马拦截、禁外链、`/api/tickets/media` PDF 强制 `attachment` + `CSP: sandbox; default-src 'none'` 及 `@blogwoman.com` 封堵（单测/回归 15/15、契约 91/91、`tsc` 0 错），推送远端待审合入与发版。
+
 ## 2026-12-17 20:54：未完成任务同步快照（只读基线核验）
 
 - **线上运行基线（已核验）**：生产 `jianlian-shop` 与 `jianlian-telegram-poller` 均 `online`（`restarts=0`），当前线上版本 `c82cf46660538da6d4b576b7ce70286092f56a07`，`/api/health` 返回 `200 OK`，最新错误日志为空；服务器根分区磁盘 `36G/49G`（`78%`，剩 `11G`）。
