@@ -1,6 +1,17 @@
 项目执行原则：能由 Codex 自动完成的操作一律交给 Codex；仅在输入私密口令、必要授权或确实无法自动完成时要求用户操作，避免重复确认、反复测试和耗时等待。
 
-# 当前任务：2026-12-17 第 1 批 P0 定时炸弹修复 + Supabase 流量 90% 止血 + 交叉审计 7 组真 Bug 全量修复（Implemented-PR，待审核合并、生产 SQL 手工执行授权与上线授权）
+# 当前任务：2026-12-17 客户注册 Bug 热修 + 第 1 批 P0 定时炸弹修复 + Supabase 流量止血（正式库 Migration 已执行 3/3 PASS，合并 `main` 并按官方不可变流程上线）
+
+## 2026-12-17 15:04：客户注册 3 项真实 Bug 热修验证完成 + 正式库 `20261217140000` 执行验收通过
+
+- **正式库执行（`Jianlian-shop` / `qvbovrvybirscaurwuov`）**：已获用户授权执行 `supabase/migrations/20261217140000_rpc_sb_secret_and_auto_refund_hardening.sql`（`Success. No rows returned`），3/3 RPC 只读 postcheck 全部通过。
+- **注册热修文件**：`lib/auth/password-policy.ts`、`components/auth/AuthScreen.tsx`、`lib/email/provider.ts`、`tests/unit/auth-pending-signup.test.mjs`。
+  - 修复 `verifyOtp` 后无条件调用同密码 `updateUser({ password })` 触发 `422 same_password` 被误报「密码强度不足」并登出的自毁 Bug；
+  - 修复已确认邮箱重复 `signUp()` 返回空 `identities` 却弹绿色「验证码已发送」假成功的问题；
+  - 补齐 `8–72 字节` 可见密码规则、分层中文错误与 Resend HTTP 默认 `Reply-To`。
+- **自动化验证**：单测 **22/22 PASS**、`tsc --noEmit` **0 errors**、`npm run test:contracts` **91/91 PASS**、`npm run build` **PASS (112/112)**、`git diff --check` **PASS**。
+
+---
 
 ## 2026-12-17 14:15：交叉复核 7 组真 Bug 全量修复与回归验证完成（`fix/p0-batch1-refund-rpc-and-egress`）
 

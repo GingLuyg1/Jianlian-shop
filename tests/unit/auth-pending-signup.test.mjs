@@ -29,4 +29,28 @@ test('resumed progress cannot bypass real signup OTP or matching confirmed user'
   assert.match(source, /data\.user\?\.id !== registration\.userId/);
   assert.match(source, /!data\.user\.email_confirmed_at/);
   assert.match(source, /forgetPendingSignup\(\);\s*router\.replace\(postSignupTarget\)/);
+  assert.match(source, /data\.user\.identities\.length === 0/);
+  assert.match(source, /isSamePasswordAuthError\(updatePwdError\)/);
+  assert.match(source, /matchesBootstrapPassword/);
+});
+
+const { validateAuthPassword, getSafeAuthErrorMessage, isSamePasswordAuthError } = loadPureTypeScript(
+  new URL('../../lib/auth/password-policy.ts', import.meta.url),
+);
+
+test('password policy enforces 8..72 byte bounds and distinguishes same_password from strength errors', () => {
+  assert.notEqual(validateAuthPassword('1234567'), '');
+  assert.equal(validateAuthPassword('12345678'), '');
+  assert.equal(validateAuthPassword('a'.repeat(72)), '');
+  assert.match(validateAuthPassword('a'.repeat(73)), /72/);
+  assert.match(validateAuthPassword('密'.repeat(25)), /72/);
+  assert.equal(isSamePasswordAuthError({ code: 'same_password', message: 'New password should be different from the old password.' }), true);
+  assert.match(
+    getSafeAuthErrorMessage({ message: 'New password should be different from the old password.' }, 'fallback'),
+    /不能与当前密码相同/,
+  );
+  assert.match(
+    getSafeAuthErrorMessage({ message: 'Password cannot be longer than 72 characters' }, 'fallback'),
+    /72/,
+  );
 });

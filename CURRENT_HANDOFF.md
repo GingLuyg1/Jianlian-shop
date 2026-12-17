@@ -6,6 +6,19 @@
 
 ---
 
+### [客户注册 Bug 热修 + 第 1 批 P0 + Supabase 流量止血上线] Jianlian 发卡网（GingLuyg1/Jianlian-shop）交接回报（2026-12-17）
+- **当前阶段**：`Merged-Deploying`（独立分支 `fix/p0-batch1-refund-rpc-and-egress` 已合入本轮客户注册 3 项热修并通过全套验证，正式库 `20261217140000_rpc_sb_secret_and_auto_refund_hardening.sql` 已获用户授权执行且 3/3 只读 postcheck 全绿，正按官方不可变发布流程合入 `main` 上线）
+- **客户注册真实 Bug 根因与热修范围**：
+  1. **根治注册验证后必现「密码强度不足」自毁 Bug**：用户先输密码再点发码时 `supabase.auth.signUp({ email, password: P })` 已把密码设为 `P`，填完验证码 `verifyOtp()` 确认账号后 `components/auth/AuthScreen.tsx` 原逻辑无条件再调 `updateUser({ password: P })`，触发 Supabase GoTrue `422 same_password` 并被 `lib/auth/password-policy.ts` 误译为「密码强度不足」且把用户强行登出；现改为内存记录本次 bootstrap 密码（不落 `sessionStorage`）、相同时跳过冗余 `updateUser` 并将 `isSamePasswordAuthError` 视为成功；
+  2. **根治已确认邮箱反复点「获取验证码」弹绿色「已发送」但零发信假象**：`AuthScreen.tsx` 双 `signUp()` 路径显式检测 `Array.isArray(data.user.identities) && data.user.identities.length === 0`，明确提示「该邮箱已注册，请直接登录或前往忘记密码重设」，不再误导空等；
+  3. **密码规则前台可视化与精准中文错误分层**：`lib/auth/password-policy.ts` 与 `AuthScreen.tsx` 增加 `8–72 字节（UTF-8）` 可见规则提示与实时校验，拆分 `<8`、`>72 字节`、`same_password`、`weak_password/pwned` 与已注册文案；
+  4. **邮件可投递性补强**：`lib/email/provider.ts` 为 Resend HTTP 通道补齐默认 `Reply-To`（`input.replyTo || process.env.EMAIL_REPLY_TO || "Xilu@jianlian.shop"`）；Supabase Auth 侧注册发信向服务端直连 Resend HTTP API 迁移方案进入下一阶段 6-Agent 深度审计优化。
+- **正式库 Migration 执行记录（`Jianlian-shop` / `qvbovrvybirscaurwuov`）**：
+  - `supabase/migrations/20261217140000_rpc_sb_secret_and_auto_refund_hardening.sql` 已通过 SQL Editor 执行返回 `Success. No rows returned`；只读 postcheck 确认 `complete_account_recharge_late_payment_manual_v1`、`publish_legal_document_atomic`、`system_auto_refund_order_to_balance` 3/3 均具 `SECURITY DEFINER`、`sb_secret_` 三源检测、`anon/authenticated=false`、`service_role=true` 及共享游客拦截。
+- **回归验证**：`node --test tests/unit/auth-pending-signup.test.mjs tests/unit/disposable-email-policy.test.mjs tests/unit/p0-batch1-refund-rpc-and-egress.test.mjs` **22/22 PASS**、`tsc --noEmit` **0 errors**、`npm run test:contracts` **91/91 PASS**、`npm run build` **112/112 静态页 + 动态路由 PASS**、`git diff --check` **0 warnings**。
+
+---
+
 ### [第 1 批 P0 分支 + UI/5mail 交叉审计 7 组真 Bug 全量修复] Jianlian 发卡网（GingLuyg1/Jianlian-shop）交接回报（2026-12-17）
 - **当前阶段**：`Implemented-PR`（已在独立分支 `fix/p0-batch1-refund-rpc-and-egress` 完成 7 组真 Bug 全量修复与回归验证并推远端；待审核合并、生产库授权手工执行 Migration 与上线授权；严禁自动合并/自动部署）
 - **分支 / 基线**：
