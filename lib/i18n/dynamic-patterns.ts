@@ -509,6 +509,21 @@ export const DYNAMIC_EN_PATTERNS: ReadonlyArray<DynamicPatternRule> = [
   { pattern: /^支付后并发生成完整\s*(\d+)\s*行，单号永久留存并支持工作台一键批量取码$/, replace: (m) => `Generates ${m[1]} complete line(s) concurrently after payment; saved permanently for 1-click batch OTP.` },
   { pattern: /^正在加载「(.+?)」$/, replace: (m, tr) => `Loading "${tr(m[1])}"` },
 
+  // Eco outbound balance transfer dynamic labels
+  { pattern: /^本人邮箱：(.+)$/, replace: (m) => `Your Email: ${m[1]}` },
+  { pattern: /^同邮箱已核验：(.+)$/, replace: (m) => `Verified Account: ${m[1]}` },
+  { pattern: /^已核验目标账号：(.+)$/, replace: (m) => `Verified Account: ${m[1]}` },
+  { pattern: /^审核冻结中\s*(¥[\d.,]+)$/, replace: (m) => `In Review ${m[1]}` },
+  { pattern: /^72h\s*冻结中\s*(¥[\d.,]+)$/, replace: (m) => `72h Frozen ${m[1]}` },
+  { pattern: /^可转上限\s*(¥[\d.,]+)$/, replace: (m) => `Max ${m[1]}` },
+  { pattern: /^单笔划转金额须在\s*(¥[\d.,]+)\s*至\s*(¥[\d.,]+)\s*之间。$/, replace: (m) => `Amount must be between ${m[1]} and ${m[2]}.` },
+  { pattern: /^输入金额超出当前可转上限\s*(¥[\d.,]+)。$/, replace: (m) => `Amount exceeds transferable limit ${m[1]}.` },
+  { pattern: /^发送冷却中，(\d+)s\s*后可重新通过人机验证获取确认码$/, replace: (m) => `Cooldown active — verify again in ${m[1]}s to resend code` },
+  { pattern: /^(\d+)s\s*后重发$/, replace: (m) => `Resend in ${m[1]}s` },
+  { pattern: /^发送至\s*(.+)$/, replace: (m) => `Send to ${m[1]}` },
+  { pattern: /^已发送至\s*(.+?)；修改目标站点、资金来源或金额将自动清空旧码并重新验证。$/, replace: (m) => `Sent to ${m[1]}. Changing target, source, or amount clears the code and requires re-verification.` },
+  { pattern: /^确认单向转出至\s*(.+)$/, replace: (m, tr) => `Confirm Outbound Transfer to ${tr(m[1])}` },
+
   // Generic copy / copied labels
   { pattern: /^已复制(.+)$/, replace: (m, tr) => `Copied ${tr(m[1])}` },
   { pattern: /^(.+?)已复制$/, replace: (m, tr) => `${tr(m[1])} copied` },

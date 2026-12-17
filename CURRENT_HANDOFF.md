@@ -6,7 +6,42 @@
 
 ---
 
-### [Xilu Eco Transfer] Jianlian 发卡网（GingLuyg1/Jianlian-shop）交接回报（2026-12-16）
+### [UI 升级与老页面小新增] Jianlian 发卡网（GingLuyg1/Jianlian-shop）交接回报（2026-12-17）
+- **当前阶段**：`Implemented-PR`（独立分支已推远端，待审核合并与上线授权，严禁自动合并/自动部署）
+- **分支 / 基线 / 代码提交 SHA**：
+  - 独立分支：`feat/ui-eco-split-modal-and-admin-perms`
+  - 基线 `origin/main`：`fe93b7e5`（已包含 PR #181 `192e4b3e` 及紧随其后的英文 SSR SEO 修复 `fe93b7e5`）
+  - 代码提交 SHA：`9acb3fbc`（完整：`9acb3fbc0ae9cb151a9467e9ac84c8ff5bb710a0`）
+- **本次改动范围**：
+  1. **余额互通「左右分栏大弹窗」+「先过 CF → 邮箱验证码原地覆盖 CF 内容框」+ 服务端 Turnstile 强校验**：
+     - `components/eco-transfer/EcoTransferOutModal.tsx`：保持 `/account`（`paid_balance`）与 `/promotion`（`matured_commission`）触发入口与 Props 不变，升级为桌面端左右分栏 / 移动端上下堆叠大弹窗。
+     - 左侧表单：① 目标站点选择（Weave Tok / 奶芙云，标注「单向只出不进」）+ 脱敏同邮箱核验状态（`maskEmailDisplay`）；② 资金来源单选卡（实充可用余额 vs 满 72h 可转返佣，附 72h 冻结中金额与审核冻结提示）；③ 划转金额（¥1.00 ～ ¥200.00、快捷金额 + 最大可转 + 严格最多 2 位小数校验）；④ 复用 `components/security/TurnstileWidget.tsx`，启用 Turnstile 时先展示 CF 验证框，验证通过后自动携新鲜 `turnstileToken` 触发发码并由 6 位邮箱确认码区域原地覆盖替换 CF 内容框（含 60s 倒计时）；修改目标站点/资金来源/金额或倒计时结束需重发时清空旧验证码并切回 CF 重新过人机验证，防旧 token 复用；未配置 Turnstile 时平滑降级直接展示邮箱验证码区；⑤ 完整状态提示横幅与提交按钮。
+     - 右侧面板：① 置顶「规则说明」卡（本人同邮箱、转入目标站后仅限站内消费/不可提现/不可开票/不可再转出、人工终审与超 24 小时未审自动原路退回）；② 下方「资金变动记录」列表（刷新按钮、方向、金额、资金来源、实时审核状态标签：人工审核中 / 已完成 / 已退回、单号及推送延迟单「重试同步审核」按钮）。
+     - 后端：`lib/security/turnstile-verify.mjs`（含 `.d.mts`）与 `lib/security/turnstile.ts` 保持向后兼容并支持 `requireWhenSecretPresent`；`app/api/eco-transfer/send-otp/route.ts` 在配置了 `TURNSTILE_SECRET_KEY` 时强制服务端验签 `turnstileToken`（不走 pass-cookie 绕过，防旧 token 复用），未配置时平滑兼容；`app/api/eco-transfer/status/route.ts` 仅返回公开 `turnstileEnabled` / `turnstileSiteKey`（不暴露任何 secret）。
+     - 词典：同步补齐 `lib/i18n/dictionaries/account-promo.ts` 与 `lib/i18n/dynamic-patterns.ts` 中英双语翻译。
+     - 单向阀零入账守护：继续物理严格「只出不进」，零跨站入账表/RPC/路由/UI。
+  2. **老页面小新增（不新建多余一级菜单）**：
+     - `/admin/settings` 管理员模块权限区块：`app/api/admin/settings/route.ts` 服务端返回 `currentAdmin.isSuperAdmin`；`app/api/admin/admin-users/route.ts` 在保留超管鉴权与限流前提下附带 `profiles(email, display_name)` 方便辨识；`app/admin/settings/page.tsx` 仅在 `super_admin` 登录时展示「管理员模块权限」分组 Tab，挂载 `components/admin/settings/AdminModulePermissionsPanel.tsx`，按 `ADMIN_MODULE_PERMISSION_KEYS` 动态渲染 4 个开关（`inventory.write` / `orders.status` / `orders.delivery` / `reports.export`），支持填写变更原因后 PATCH `/api/admin/admin-users/[userId]` 保存并实时反馈状态。
+     - 5mail 接码页失效状态适配：新增共享纯模块 `lib/providers/fivemail/otp-expiry-ui.mjs`（含 `.d.mts`）；`app/api/api-otp/orders/route.ts` 与 `app/api/api-otp/orders/[orderNo]/poll/route.ts` 复用 `evaluatePublicOtpAccess` 只读输出 `revoked` / `poll_window_expired` / `link_expired` 精准 `expiredReason`（不写库、不改 `api_otp_mailboxes` 敏感列隔离契约）；`components/api-otp/ApiOtpWorkspaceClient.tsx` 与 `components/tools/ApiBatchOtpToolModal.tsx` 按三种 `reason` 展示友好中文/英文状态徽标与详细说明，并同步补齐 `lib/i18n/dictionaries/api-otp-docs.ts` 与 `lib/i18n/dictionaries/tools-tutorials.ts` 双语词条。
+- **测试与验证证据**：
+  - 新增并跑通针对性回归单测（含 Turnstile 服务端校验行为测试、左右分栏/CF 原地覆盖交互契约、单向阀零入账守护、超管模块权限契约与 5mail 三类失效 reason 行为/双语测试）：
+    `node --test tests/unit/eco-split-modal-and-admin-perms.test.mjs tests/unit/xilu-eco-transfer.test.mjs tests/unit/security-hardening-p2.test.mjs tests/unit/fivemail-api-otp.test.mjs tests/unit/admin-audit-fixes.test.mjs tests/unit/security-guest-isolation.test.mjs tests/unit/security-delivery-liquid-modal.test.mjs tests/unit/flagship-home-and-modal-polish.test.mjs` → **46/46 PASS（0 fail）**。
+  - TypeScript 严格类型检查：`npm run typecheck`（`tsc --noEmit`）→ **0 errors**。
+  - 全量契约回归：`npm run test:contracts` → **91/91 PASS（0 fail）**。
+  - Next.js 生产构建：`NODE_OPTIONS=--max-old-space-size=3072 npm run build` → **PASS（exit 0，112/112 静态页 + 全部动态 API 路由编译通过，零 `server-only` 边界泄露）**。
+  - 格式校验：`git diff --check` → **PASS（0 errors）**。
+- **操作红线遵守确认**：
+  - 未直推 `main`，未自动合并 PR，未执行任何生产 SQL/Migration，未动生产库任何数据，未自动部署，未触碰 `jianlian-telegram-poller` 与 `.env.local`。
+- **待审批上线检查项（须老板审查合并并另行授权后执行）**：
+  1. 审查并合入本 PR 分支 `feat/ui-eco-split-modal-and-admin-perms` 至 `main`；
+  2. 本次无新增数据库 Migration；若此前 `20261216210000_xilu_eco_balance_transfer_out.sql` 尚未在生产执行，仍须按下方阶段 C/D 清单先手工执行后再开启 `XILU_ECO_TRANSFER_ENABLED=true`；
+  3. 若生产环境启用 Cloudflare Turnstile，请核对 `.env` 中 `TURNSTILE_SITE_KEY`（或 `NEXT_PUBLIC_TURNSTILE_SITE_KEY`）与 `TURNSTILE_SECRET_KEY` 均已就位（仅检查 present/missing，不打印值），上线后验证 `/account` 与 `/promotion` 弹窗内先过 CF → 邮箱验证码原地覆盖替换与重发切回 CF 重验流程；
+  4. 按 `scripts/production-release.sh` 不可变发布（`NODE_OPTIONS="--max-old-space-size=3072"`，勿与 Weave Tok 并发构建，严禁重启 `jianlian-telegram-poller`）；
+  5. 发布后使用 `super_admin` 账号只读核对 `/admin/settings`「管理员模块权限」Tab 可见性（普通管理员不可见）及 `/api-otp` 与批量接码工具对 `revoked` / `poll_window_expired` / `link_expired` 的提示展示。
+
+---
+
+### [历史归档 · 阶段 B] [Xilu Eco Transfer] Jianlian 发卡网（GingLuyg1/Jianlian-shop）交接回报（2026-12-16）
 - **当前阶段**：`Implemented-PR`
 - **协议版本**：`Spec v1.2`
 - **分支 / 提交 SHA**：`feat/xilu-eco-balance-transfer-out-v1` / 代码提交 `47aa3afc`（基于 `origin/main` `bf9fd496`；本机未安装 `gh` CLI，分支已推远端，可直接通过 GitHub compare 链接一键建 PR）

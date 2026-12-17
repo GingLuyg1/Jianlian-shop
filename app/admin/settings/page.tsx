@@ -21,6 +21,7 @@ import {
   Shield,
   ShieldCheck,
   Store,
+  UserCog,
   Wrench,
   type LucideIcon,
 } from "lucide-react";
@@ -32,6 +33,7 @@ import { statusLabel } from "@/lib/admin/display-labels";
 import PaymentSettingsPanel from "@/components/admin/payments/PaymentSettingsPanel";
 import RechargeRateSettings from "@/components/admin/payments/RechargeRateSettings";
 import AdminAnnouncementsManager from "@/components/admin/settings/AdminAnnouncementsManager";
+import AdminModulePermissionsPanel from "@/components/admin/settings/AdminModulePermissionsPanel";
 import AdminTelegramSettings, { type TelegramRuntimeInfo } from "@/components/admin/settings/AdminTelegramSettings";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -51,10 +53,21 @@ import {
 import { cn } from "@/lib/utils";
 
 const groups: readonly {
-  id: "basic" | "order" | "contact" | "telegram" | "announcement" | "payments" | "legal" | "maintenance" | "security";
+  id:
+    | "basic"
+    | "order"
+    | "contact"
+    | "telegram"
+    | "announcement"
+    | "payments"
+    | "legal"
+    | "maintenance"
+    | "security"
+    | "admin_permissions";
   label: string;
   subtitle: string;
   icon: LucideIcon;
+  superAdminOnly?: boolean;
 }[] = [
   { id: "basic", label: "站点与展示", subtitle: "品牌名称、库存与原价展示", icon: Store },
   { id: "order", label: "订单与推广", subtitle: "取消权限、备注与分佣比例", icon: ClipboardList },
@@ -65,6 +78,13 @@ const groups: readonly {
   { id: "legal", label: "协议与政策", subtitle: "线上生效协议版本总览", icon: FileText },
   { id: "maintenance", label: "维护模式", subtitle: "全站停服维护开关", icon: Wrench },
   { id: "security", label: "安全与日志", subtitle: "安全基线与配置变更流水", icon: Shield },
+  {
+    id: "admin_permissions",
+    label: "管理员模块权限",
+    subtitle: "超管专属 · 细粒度模块开关",
+    icon: UserCog,
+    superAdminOnly: true,
+  },
 ] as const;
 
 type GroupId = (typeof groups)[number]["id"];
@@ -73,6 +93,11 @@ type SettingsPayload = {
   settings: AdminSiteSettings;
   logs?: SiteSettingLog[];
   telegramRuntime?: TelegramRuntimeInfo;
+  currentAdmin?: {
+    userId: string;
+    adminLevel: "admin" | "super_admin" | null;
+    isSuperAdmin: boolean;
+  };
   needsMigration?: boolean;
   error?: string;
   message?: string;
@@ -101,13 +126,21 @@ export default function AdminSettingsPage() {
   const [draft, setDraft] = useState<AdminSiteSettings>(DEFAULT_ADMIN_SETTINGS);
   const [logs, setLogs] = useState<SiteSettingLog[]>([]);
   const [telegramRuntime, setTelegramRuntime] = useState<TelegramRuntimeInfo | null>(null);
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const contentRef = useRef<HTMLDivElement | null>(null);
 
+  const visibleGroups = useMemo(
+    () => groups.filter((group) => !group.superAdminOnly || isSuperAdmin),
+    [isSuperAdmin],
+  );
   const dirty = useMemo(() => JSON.stringify(settings) !== JSON.stringify(draft), [settings, draft]);
-  const activeGroupMeta = useMemo(() => groups.find((group) => group.id === activeGroup) ?? groups[0], [activeGroup]);
+  const activeGroupMeta = useMemo(
+    () => visibleGroups.find((group) => group.id === activeGroup) ?? visibleGroups[0],
+    [activeGroup, visibleGroups],
+  );
 
   useEffect(() => {
     let mounted = true;
@@ -123,6 +156,7 @@ export default function AdminSettingsPage() {
         setSettings(nextSettings);
         setDraft(nextSettings);
         setLogs(payload?.logs ?? []);
+        setIsSuperAdmin(Boolean(payload?.currentAdmin?.isSuperAdmin));
         if (payload?.telegramRuntime) setTelegramRuntime(payload.telegramRuntime);
         if (payload?.needsMigration) setMessage("系统设置数据表尚未初始化，请先执行 settings 数据库结构升级。");
         else if (payload?.error) setMessage(payload.error);
@@ -244,7 +278,7 @@ export default function AdminSettingsPage() {
             <div className="mt-0.5 text-[11px] text-[var(--admin-v2-text-muted)]">全部为当前线上真实生效项</div>
           </div>
           <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
-            {groups.map((group) => {
+            {visibleGroups.map((group) => {
               const Icon = group.icon;
               const active = activeGroup === group.id;
               return (
@@ -336,6 +370,9 @@ export default function AdminSettingsPage() {
               <MaintenanceSettings settings={draft} saving={saving} dirty={dirty} onChange={updateDraft} onSave={saveSettings} />
             ) : null}
             {!loading && activeGroup === "security" ? <SecuritySettings logs={logs} /> : null}
+            {!loading && activeGroup === "admin_permissions" && isSuperAdmin ? (
+              <AdminModulePermissionsPanel />
+            ) : null}
           </div>
         </section>
       </div>

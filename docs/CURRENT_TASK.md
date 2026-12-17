@@ -1,4 +1,18 @@
-# 当前任务：2026-12-16 Xilu 三站余额互通 Spec v1.2 阶段 B 单向转出实现完成（Implemented-PR，待审核合并与阶段 C 授权）
+项目执行原则：能由 Codex 自动完成的操作一律交给 Codex；仅在输入私密口令、必要授权或确实无法自动完成时要求用户操作，避免重复确认、反复测试和耗时等待。
+
+# 当前任务：2026-12-17 余额互通左右分栏大弹窗（先过 CF 后邮箱验证码覆盖）+ 管理员模块权限 + 5mail 失效适配（Implemented-PR，待审核合并与上线授权）
+
+## 2026-12-17 12:17：余额互通左右分栏弹窗（CF→OTP 原地覆盖）+ `/admin/settings` 超管模块权限 + 5mail 失效适配独立分支交付完成（`Implemented-PR`）
+
+- 独立分支：`feat/ui-eco-split-modal-and-admin-perms`（代码提交 `9acb3fbc`，基线 `origin/main` `fe93b7e5`，含 PR #181 `192e4b3e`）。
+- 已交付内容：
+  1. 余额互通左右分栏大弹窗与 Turnstile 服务端强校验：`components/eco-transfer/EcoTransferOutModal.tsx`（保持 `/account` 与 `/promotion` 入口不变，左栏表单含目标站「单向只出不进」与脱敏同邮箱核验、资金来源单选卡与 72h 冻结中金额、¥1.00–¥200.00 严格 2 位小数校验、先过 CF 后 6 位邮箱确认码原地覆盖替换且修改参数/重发切回 CF 防旧 token 复用、未配 CF 平滑降级；右栏置顶规则说明卡 + 资金变动记录列表含人工审核中/已完成/已退回与重试同步按钮）、`lib/security/turnstile-verify.{mjs,d.mts}`、`lib/security/turnstile.ts`、`app/api/eco-transfer/{status,send-otp}/route.ts` 及 `lib/i18n/{dictionaries/account-promo.ts,dynamic-patterns.ts}` 中英双语补齐；
+  2. 老页面小新增（不新建多余一级菜单）：`app/api/admin/settings/route.ts` 返回 `currentAdmin.isSuperAdmin`，`app/api/admin/admin-users/route.ts` 附带管理员展示邮箱/名称，`app/admin/settings/page.tsx` 仅对 `super_admin` 展示「管理员模块权限」分组 Tab 并挂载 `components/admin/settings/AdminModulePermissionsPanel.tsx`（按 `ADMIN_MODULE_PERMISSION_KEYS` 动态渲染 4 个权限开关并支持勾选保存与状态反馈）；
+  3. 5mail 接码失效状态适配：新增 `lib/providers/fivemail/otp-expiry-ui.{mjs,d.mts}`，在 `app/api/api-otp/orders/route.ts`、`app/api/api-otp/orders/[orderNo]/poll/route.ts`、`components/api-otp/ApiOtpWorkspaceClient.tsx`、`components/tools/ApiBatchOtpToolModal.tsx` 及 `lib/i18n/dictionaries/{api-otp-docs.ts,tools-tutorials.ts}` 完整适配 `revoked` / `poll_window_expired` / `link_expired` 三种 `reason` 的中英文友好提示；
+  4. 自动化验证：Targeted 单测（含新增 `tests/unit/eco-split-modal-and-admin-perms.test.mjs` 与零入账守护）46/46 PASS、`npm run typecheck` 0 errors、`npm run test:contracts` 91/91 PASS、`NODE_OPTIONS=--max-old-space-size=3072 npm run build` PASS（112/112 静态页 + 全部动态 API 路由）、`git diff --check` PASS。
+- 严格守住红线：未直推 `main`、未自动合并 PR、未执行任何生产 SQL、未动生产库任何数据、未自动部署、未触碰 `jianlian-telegram-poller` 与 `.env.local`。详见 `CURRENT_HANDOFF.md`。
+
+---
 
 ## 2026-12-16 21:10：Xilu 三站余额互通 Spec v1.2（`bf9fd496`）阶段 B 独立分支交付完成（`Implemented-PR`）
 

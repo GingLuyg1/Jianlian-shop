@@ -5,6 +5,7 @@ import { requireApiSuperAdmin } from "@/lib/admin/api-auth";
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { validateAdminModulePermissionsInput } from "@/lib/admin/admin-module-permissions.mjs";
 import { checkRateLimit, getAdminRateLimitKey } from "@/lib/security/rate-limit";
+import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +33,34 @@ export async function GET() {
     .order("created_at", { ascending: true });
 
   if (error) return json({ error: "管理员授权列表读取失败" }, { status: 500 });
-  return json({ adminUsers: data ?? [] });
+  const rows = data ?? [];
+  const profileMap = new Map<string, { email: string | null; display_name: string | null }>();
+  const userIds = Array.from(new Set(rows.map((row) => String(row.user_id ?? "")).filter(Boolean)));
+  if (userIds.length > 0) {
+    const service = getSupabaseServiceRoleClient();
+    const reader = service ?? admin.supabase;
+    const { data: profiles } = await reader
+      .from("profiles")
+      .select("id,email,display_name")
+      .in("id", userIds);
+    for (const profile of profiles ?? []) {
+      profileMap.set(String(profile.id), {
+        email: profile.email ? String(profile.email) : null,
+        display_name: profile.display_name ? String(profile.display_name) : null,
+      });
+    }
+  }
+
+  return json({
+    adminUsers: rows.map((row) => {
+      const profile = profileMap.get(String(row.user_id ?? ""));
+      return {
+        ...row,
+        email: profile?.email ?? null,
+        display_name: profile?.display_name ?? null,
+      };
+    }),
+  });
 }
 
 export async function POST(request: Request) {

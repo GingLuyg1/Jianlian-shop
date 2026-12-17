@@ -55,6 +55,11 @@ import {
   matchesFivemailSearch,
   type FivemailServiceCategory,
 } from "@/lib/providers/fivemail/catalog-seed";
+import {
+  getOtpExpiredReasonMeta,
+  normalizeOtpExpiredReason,
+  type FivemailOtpExpiredReason,
+} from "@/lib/providers/fivemail/otp-expiry-ui.mjs";
 import { FIVEMAIL_ALLOWED_SEPARATORS } from "@/lib/providers/fivemail/pricing.mjs";
 import { cn } from "@/lib/utils";
 import glass from "@/components/account/AccountGlass.module.css";
@@ -129,6 +134,7 @@ type ApiOtpMailbox = {
   publicToken: string;
   otpCode: string | null;
   otpStatus: string;
+  expiredReason?: FivemailOtpExpiredReason | null;
   fetchCount: number;
   receivedAt: string | null;
   isInboxMailbox?: boolean;
@@ -895,6 +901,8 @@ export default function ApiOtpWorkspaceClient() {
         polled?: number;
         newlyReceived?: number;
         mailSummaries?: Record<string, ApiOtpLatestMail>;
+        expiredReasons?: Record<string, FivemailOtpExpiredReason>;
+        primaryExpiredReason?: FivemailOtpExpiredReason | null;
         error?: string;
       } | null;
 
@@ -918,10 +926,15 @@ export default function ApiOtpWorkspaceClient() {
           )
         );
       }
+      const targetExpiredReason = normalizeOtpExpiredReason(
+        (mailboxId ? payload?.expiredReasons?.[mailboxId] : null) ?? payload?.primaryExpiredReason
+      );
       if ((payload?.newlyReceived ?? 0) > 0) {
         toast.success(`成功提取 ${payload?.newlyReceived} 条新验证码！`);
       } else if (mailboxId && payload?.mailSummaries?.[mailboxId]) {
         toast.success("已刷新最新邮件内容");
+      } else if ((payload?.polled ?? 0) === 0 && targetExpiredReason) {
+        toast.warning(getOtpExpiredReasonMeta(targetExpiredReason).message);
       } else {
         toast.info("暂未收到新验证码，发送邮件后等待 3 秒再次点击即可");
       }
@@ -1761,14 +1774,18 @@ export default function ApiOtpWorkspaceClient() {
                 {/* 单列暖瓷邮箱取码卡片流 */}
                 <div className="space-y-2.5">
                   {selectedOrder.mailboxes.map((mb) => {
-                    const isDone = mb.otpStatus === "done" && Boolean(mb.otpCode);
+                    const expiredReason = normalizeOtpExpiredReason(mb.expiredReason);
+                    const isExpired = mb.otpStatus === "expired" || Boolean(expiredReason);
+                    const isDone = !isExpired && mb.otpStatus === "done" && Boolean(mb.otpCode);
+                    const expiredMeta = isExpired ? getOtpExpiredReasonMeta(expiredReason) : null;
                     const isRefreshing = pollingMailboxId === mb.id || pollingOrderNo === selectedOrder.orderNo;
                     const safeVerifyUrl =
                       mb.latestMail?.verifyUrl && /^https?:\/\//i.test(mb.latestMail.verifyUrl)
                         ? mb.latestMail.verifyUrl
                         : null;
                     const hasMailDetail = Boolean(
-                      mb.latestMail &&
+                      !isExpired &&
+                        mb.latestMail &&
                         (mb.latestMail.subject || mb.latestMail.from || mb.latestMail.snippet || safeVerifyUrl)
                     );
                     return (
@@ -1780,9 +1797,19 @@ export default function ApiOtpWorkspaceClient() {
                               <CheckCircle2 className="h-3 w-3" />
                               已出码
                             </span>
-                          ) : mb.otpStatus === "expired" ? (
-                            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10.5px] font-semibold text-slate-500">
-                              已失效
+                          ) : expiredMeta ? (
+                            <span
+                              data-expired-reason={expiredReason ?? "expired"}
+                              className={cn(
+                                "rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold",
+                                expiredMeta.tone === "rose"
+                                  ? "bg-rose-50 text-rose-700"
+                                  : expiredMeta.tone === "amber"
+                                    ? "bg-amber-50 text-amber-800"
+                                    : "bg-slate-100 text-slate-600"
+                              )}
+                            >
+                              {expiredMeta.badge}
                             </span>
                           ) : (
                             <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[10.5px] font-bold text-amber-700">
@@ -1800,6 +1827,23 @@ export default function ApiOtpWorkspaceClient() {
                           <ClipboardCopy className="h-3.5 w-3.5 shrink-0 text-[#9A7A62]" />
                         </button>
 
+                        {expiredMeta ? (
+                          <div
+                            data-testid="api-otp-expired-notice"
+                            data-expired-reason={expiredReason ?? "expired"}
+                            className={cn(
+                              "rounded-xl border px-3 py-2 text-[11px] leading-4",
+                              expiredMeta.tone === "rose"
+                                ? "border-rose-200 bg-rose-50/70 text-rose-700"
+                                : expiredMeta.tone === "amber"
+                                  ? "border-amber-200 bg-amber-50/70 text-amber-800"
+                                  : "border-slate-200 bg-slate-50 text-slate-600"
+                            )}
+                          >
+                            {expiredMeta.message}
+                          </div>
+                        ) : null}
+
                         <div className="flex items-center gap-2">
                           {isDone ? (
                             <button
@@ -1813,12 +1857,12 @@ export default function ApiOtpWorkspaceClient() {
                           ) : (
                             <button
                               type="button"
-                              disabled={isRefreshing || mb.otpStatus === "expired"}
+                              disabled={isRefreshing || isExpired}
                               onClick={() => void handlePollOrder(selectedOrder.orderNo, mb.id)}
                               className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#FAF0E4] text-xs font-extrabold text-[#C24D18] disabled:opacity-50"
                             >
                               <RefreshCw className={cn("h-3.5 w-3.5", isRefreshing && "animate-spin")} />
-                              <span>立即取码</span>
+                              <span>{expiredMeta ? expiredMeta.badge : "立即取码"}</span>
                             </button>
                           )}
                           <button
@@ -2942,14 +2986,18 @@ export default function ApiOtpWorkspaceClient() {
                       </thead>
                       <tbody className="divide-y divide-orange-100/60">
                         {selectedOrder.mailboxes.map((mb) => {
-                          const isDone = mb.otpStatus === "done" && Boolean(mb.otpCode);
+                          const expiredReason = normalizeOtpExpiredReason(mb.expiredReason);
+                          const isExpired = mb.otpStatus === "expired" || Boolean(expiredReason);
+                          const isDone = !isExpired && mb.otpStatus === "done" && Boolean(mb.otpCode);
+                          const expiredMeta = isExpired ? getOtpExpiredReasonMeta(expiredReason) : null;
                           const isRefreshing = pollingMailboxId === mb.id || pollingOrderNo === selectedOrder.orderNo;
                           const safeVerifyUrl =
                             mb.latestMail?.verifyUrl && /^https?:\/\//i.test(mb.latestMail.verifyUrl)
                               ? mb.latestMail.verifyUrl
                               : null;
                           const hasMailDetail = Boolean(
-                            mb.latestMail &&
+                            !isExpired &&
+                              mb.latestMail &&
                               (mb.latestMail.subject || mb.latestMail.from || mb.latestMail.snippet || safeVerifyUrl)
                           );
                           return (
@@ -2989,9 +3037,20 @@ export default function ApiOtpWorkspaceClient() {
                                       <CheckCircle2 className="h-3 w-3" />
                                       已出码
                                     </span>
-                                  ) : mb.otpStatus === "expired" ? (
-                                    <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-semibold text-slate-500">
-                                      已失效
+                                  ) : expiredMeta ? (
+                                    <span
+                                      data-expired-reason={expiredReason ?? "expired"}
+                                      title={expiredMeta.message}
+                                      className={cn(
+                                        "inline-flex rounded-full px-2 py-0.5 text-[10.5px] font-semibold",
+                                        expiredMeta.tone === "rose"
+                                          ? "bg-rose-50 text-rose-700"
+                                          : expiredMeta.tone === "amber"
+                                            ? "bg-amber-50 text-amber-800"
+                                            : "bg-slate-100 text-slate-600"
+                                      )}
+                                    >
+                                      {expiredMeta.badge}
                                     </span>
                                   ) : (
                                     <span className="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-700">
@@ -3026,16 +3085,36 @@ export default function ApiOtpWorkspaceClient() {
                                   ) : (
                                     <button
                                       type="button"
-                                      disabled={isRefreshing || mb.otpStatus === "expired"}
+                                      disabled={isRefreshing || isExpired}
                                       onClick={() => void handlePollOrder(selectedOrder.orderNo, mb.id)}
                                       className="inline-flex items-center gap-1 rounded-lg border border-orange-200 bg-white px-2.5 py-1 text-[11px] font-bold text-[#c2410c] transition hover:bg-orange-50 disabled:opacity-50"
                                     >
                                       <RefreshCw className={cn("h-3 w-3", isRefreshing && "animate-spin")} />
-                                      立即取码
+                                      {expiredMeta ? expiredMeta.badge : "立即取码"}
                                     </button>
                                   )}
                                 </td>
                               </tr>
+                              {expiredMeta ? (
+                                <tr className="bg-slate-50/40">
+                                  <td colSpan={5} className="px-3 pb-2.5 pt-0.5">
+                                    <div
+                                      data-testid="api-otp-expired-notice"
+                                      data-expired-reason={expiredReason ?? "expired"}
+                                      className={cn(
+                                        "rounded-lg border px-2.5 py-1.5 text-[11px] leading-4",
+                                        expiredMeta.tone === "rose"
+                                          ? "border-rose-200/80 bg-rose-50/70 text-rose-700"
+                                          : expiredMeta.tone === "amber"
+                                            ? "border-amber-200/80 bg-amber-50/70 text-amber-800"
+                                            : "border-slate-200/80 bg-slate-50 text-slate-600"
+                                      )}
+                                    >
+                                      {expiredMeta.message}
+                                    </div>
+                                  </td>
+                                </tr>
+                              ) : null}
                               {hasMailDetail && mb.latestMail ? (
                                 <tr className="bg-orange-50/30">
                                   <td colSpan={5} className="px-3 pb-3 pt-1">

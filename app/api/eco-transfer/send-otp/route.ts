@@ -6,9 +6,11 @@ import { handleEcoTransferSendOtp } from "@/lib/eco-transfer/service";
 import {
   checkRateLimit,
   checkRequestSize,
+  getClientIp,
   getRequestSourceKey,
   getUserRateLimitKey,
 } from "@/lib/security/rate-limit";
+import { getTurnstileSecretKey, verifyTurnstileToken } from "@/lib/security/turnstile";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -47,6 +49,31 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body || typeof body !== "object") {
     return NextResponse.json({ error: "请求体格式无效" }, { status: 400 });
+  }
+
+  // Server-side Turnstile enforcement: whenever TURNSTILE_SECRET_KEY is configured,
+  // every OTP send request must carry a fresh verified turnstileToken (prevents token reuse).
+  if (getTurnstileSecretKey()) {
+    const rawTurnstileToken =
+      typeof body.turnstileToken === "string"
+        ? body.turnstileToken
+        : typeof body.turnstile_token === "string"
+          ? body.turnstile_token
+          : "";
+    const turnstileResult = await verifyTurnstileToken(rawTurnstileToken, getClientIp(request), {
+      requireWhenSecretPresent: true,
+      missingTokenMessage: "请先完成 Cloudflare 人机验证后再获取确认码",
+    });
+    if (!turnstileResult.ok) {
+      const status =
+        turnstileResult.code === "TURNSTILE_UPSTREAM_ERROR" || turnstileResult.code === "TURNSTILE_TIMEOUT"
+          ? 503
+          : 400;
+      return NextResponse.json(
+        { error: turnstileResult.message, code: turnstileResult.code },
+        { status, headers: { "Cache-Control": "no-store" } },
+      );
+    }
   }
 
   const amountCentsRaw = body.amountCents ?? body.amount_cents;

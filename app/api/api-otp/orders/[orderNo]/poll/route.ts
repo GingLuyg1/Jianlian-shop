@@ -8,6 +8,11 @@ import {
   peekCachedFivemailLatestMail,
   type FivemailLatestMail,
 } from "@/lib/providers/fivemail/client";
+import {
+  resolveOtpExpiredReasonFromAccess,
+  type FivemailOtpExpiredReason,
+} from "@/lib/providers/fivemail/otp-expiry-ui.mjs";
+import { evaluatePublicOtpAccess, type PublicOtpOrderRelation } from "@/lib/providers/fivemail/public-otp-access.mjs";
 import { checkRateLimit, getUserRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -64,7 +69,9 @@ export async function POST(request: Request, context: RouteContext) {
 
   let query = service
     .from("api_otp_mailboxes")
-    .select("id,email,service_code,upstream_uid,upstream_url,otp_code,otp_status,fetch_count,received_at")
+    .select(
+      "id,email,service_code,upstream_uid,upstream_url,otp_code,otp_status,fetch_count,received_at,created_at,order:orders(status,payment_status)"
+    )
     .eq("order_no", orderNo)
     .eq("user_id", user.id)
     .order("seq_no", { ascending: true })
@@ -82,7 +89,17 @@ export async function POST(request: Request, context: RouteContext) {
     return NextResponse.json({ error: "未找到对应的 API 接码邮箱" }, { status: 404 });
   }
 
+  const expiredReasons: Record<string, FivemailOtpExpiredReason> = {};
   const rowsToPoll = rows.filter((r) => {
+    const access = evaluatePublicOtpAccess({
+      createdAt: r.created_at ? String(r.created_at) : null,
+      order: (r as { order?: PublicOtpOrderRelation | PublicOtpOrderRelation[] | null }).order ?? null,
+    });
+    const reason = resolveOtpExpiredReasonFromAccess(access, r.otp_status);
+    if (reason) {
+      expiredReasons[String(r.id)] = reason;
+      return false;
+    }
     if (r.otp_status === "expired") return false;
     if (r.otp_status !== "done") return true;
     // Allow explicit single-mailbox refresh on AnyMail / inbox-viewer rows to pick up newer mail or confirm links
@@ -94,6 +111,7 @@ export async function POST(request: Request, context: RouteContext) {
         })
     );
   });
+  const primaryExpiredReason = Object.values(expiredReasons)[0] ?? null;
   let newlyReceived = 0;
   const mailSummaries: Record<string, FivemailLatestMail> = {};
 
@@ -168,6 +186,8 @@ export async function POST(request: Request, context: RouteContext) {
       polled: rowsToPoll.length,
       newlyReceived,
       mailSummaries,
+      expiredReasons,
+      primaryExpiredReason,
     },
     { headers: { "Cache-Control": "no-store, max-age=0" } }
   );

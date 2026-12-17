@@ -1,11 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
+  ArrowRight,
   ArrowUpRight,
   CheckCircle2,
   Clock3,
+  FileText,
+  History,
   Loader2,
   Mail,
   RefreshCw,
@@ -15,6 +18,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import TurnstileWidget from "@/components/security/TurnstileWidget";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -55,6 +59,8 @@ type EcoStatusResponse = {
   direction: "outbound_only";
   minAmountCents: number;
   maxAmountCents: number;
+  turnstileEnabled?: boolean;
+  turnstileSiteKey?: string;
   email: string;
   emailVerified: boolean;
   eligibility: {
@@ -86,8 +92,8 @@ const TARGET_OPTIONS: ReadonlyArray<{
   name: string;
   subtitle: string;
 }> = [
-  { id: "weavetok", name: "Weave Tok", subtitle: "AI API 中转站（同邮箱账号）" },
-  { id: "naifuair", name: "奶芙云", subtitle: "高速跨境网络（同邮箱账号）" },
+  { id: "weavetok", name: "Weave Tok", subtitle: "AI API 中转站 · 单向只出不进" },
+  { id: "naifuair", name: "奶芙云", subtitle: "高速跨境网络 · 单向只出不进" },
 ];
 
 const QUICK_YUAN_AMOUNTS = ["10", "50", "100", "200"] as const;
@@ -109,24 +115,84 @@ function formatCents(cents: number | null | undefined): string {
   return `¥${(safe / 100).toFixed(2)}`;
 }
 
+function maskEmailDisplay(raw: string | null | undefined): string {
+  const value = String(raw ?? "").trim();
+  if (!value) return "—";
+  if (value.includes("*")) return value;
+  const atIdx = value.indexOf("@");
+  if (atIdx <= 0) {
+    return value.length <= 2 ? `${value[0] ?? "*"}***` : `${value.slice(0, 2)}***`;
+  }
+  const local = value.slice(0, atIdx);
+  const domain = value.slice(atIdx + 1);
+  const maskedLocal =
+    local.length <= 1
+      ? `${local}***`
+      : local.length === 2
+        ? `${local[0]}***`
+        : `${local.slice(0, 2)}***${local.slice(-1)}`;
+  return `${maskedLocal}@${domain}`;
+}
+
+function formatBeijingTime(raw: string | null | undefined): string {
+  if (!raw) return "—";
+  const ms = Date.parse(raw);
+  if (!Number.isFinite(ms)) return raw;
+  return new Date(ms).toLocaleString("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    hour12: false,
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 function targetLabel(site: EcoTargetSite): string {
   return site === "weavetok" ? "Weave Tok" : "奶芙云";
 }
 
-function statusMeta(record: EcoTransferOutRecord): { label: string; className: string } {
+function fundSourceLabel(source: EcoFundSource): string {
+  return source === "matured_commission" ? "满 72h 可转返佣" : "实充可用余额";
+}
+
+function statusMeta(record: EcoTransferOutRecord): {
+  label: string;
+  detail?: string;
+  className: string;
+} {
   if (record.status === "completed") {
-    return { label: "已到账目标站", className: "border-emerald-200 bg-emerald-50 text-emerald-700" };
+    return {
+      label: "已完成",
+      detail: "已到账目标站",
+      className: "border-emerald-200 bg-emerald-50 text-emerald-700",
+    };
   }
   if (record.status === "rejected_refunded") {
-    return { label: "已驳回并退回", className: "border-rose-200 bg-rose-50 text-rose-700" };
+    return {
+      label: "已退回",
+      detail: "审核驳回已原路退回",
+      className: "border-rose-200 bg-rose-50 text-rose-700",
+    };
   }
   if (record.status === "expired_refunded") {
-    return { label: "超时已退回", className: "border-amber-200 bg-amber-50 text-amber-800" };
+    return {
+      label: "已退回",
+      detail: "超 24 小时未审自动退回",
+      className: "border-amber-200 bg-amber-50 text-amber-800",
+    };
   }
   if (!record.hubSubmitted) {
-    return { label: "待同步审核", className: "border-amber-300 bg-amber-50 text-amber-800" };
+    return {
+      label: "人工审核中",
+      detail: "同步延迟，可点下方重试",
+      className: "border-amber-300 bg-amber-50 text-amber-800",
+    };
   }
-  return { label: "人工审核中", className: "border-orange-200 bg-orange-50 text-orange-700" };
+  return {
+    label: "人工审核中",
+    className: "border-orange-200 bg-orange-50 text-orange-700",
+  };
 }
 
 export default function EcoTransferOutModal({
@@ -145,22 +211,36 @@ export default function EcoTransferOutModal({
   const [amountInput, setAmountInput] = useState<string>("");
   const [otpId, setOtpId] = useState<string>("");
   const [otpCode, setOtpCode] = useState<string>("");
+  const [otpStageActive, setOtpStageActive] = useState<boolean>(false);
   const [cooldownSec, setCooldownSec] = useState<number>(0);
+  const [cfResetSignal, setCfResetSignal] = useState<number>(0);
 
   const [statusData, setStatusData] = useState<EcoStatusResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [checkingTarget, setCheckingTarget] = useState<boolean>(false);
+  const [refreshingRecords, setRefreshingRecords] = useState<boolean>(false);
   const [sendingOtp, setSendingOtp] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [retryingId, setRetryingId] = useState<string | null>(null);
   const [inlineError, setInlineError] = useState<string | null>(null);
+  const [inlineSuccess, setInlineSuccess] = useState<string | null>(null);
+  const sendingOtpLockRef = useRef<boolean>(false);
+
+  const invalidateOtpAndResetCf = useCallback(() => {
+    setOtpId("");
+    setOtpCode("");
+    setOtpStageActive(false);
+    setCfResetSignal((prev) => prev + 1);
+  }, []);
 
   useEffect(() => {
     if (open) {
       setFundSource(defaultFundSource);
       setInlineError(null);
+      setInlineSuccess(null);
+      invalidateOtpAndResetCf();
     }
-  }, [open, defaultFundSource]);
+  }, [open, defaultFundSource, invalidateOtpAndResetCf]);
 
   useEffect(() => {
     if (cooldownSec <= 0) return;
@@ -171,10 +251,15 @@ export default function EcoTransferOutModal({
   }, [cooldownSec]);
 
   const loadStatus = useCallback(
-    async (siteToCheck?: EcoTargetSite) => {
+    async (siteToCheck?: EcoTargetSite, options?: { fromRecordsRefresh?: boolean }) => {
       const target = siteToCheck ?? targetSite;
-      if (siteToCheck) setCheckingTarget(true);
-      else setLoading(true);
+      if (options?.fromRecordsRefresh) {
+        setRefreshingRecords(true);
+      } else if (siteToCheck) {
+        setCheckingTarget(true);
+      } else {
+        setLoading(true);
+      }
       setInlineError(null);
       try {
         const res = await fetch(`/api/eco-transfer/status?targetSite=${encodeURIComponent(target)}`, {
@@ -190,6 +275,7 @@ export default function EcoTransferOutModal({
       } finally {
         setLoading(false);
         setCheckingTarget(false);
+        setRefreshingRecords(false);
       }
     },
     [targetSite],
@@ -200,12 +286,6 @@ export default function EcoTransferOutModal({
       void loadStatus(targetSite);
     }
   }, [open, targetSite, loadStatus]);
-
-  // Clear OTP context whenever target site, fund source, or amount changes.
-  const invalidateLocalOtp = useCallback(() => {
-    setOtpId("");
-    setOtpCode("");
-  }, []);
 
   const parsedCents = useMemo(() => parseYuanToCentsStrict(amountInput), [amountInput]);
   const minCents = statusData?.minAmountCents ?? 100;
@@ -225,80 +305,142 @@ export default function EcoTransferOutModal({
       statusData.targetCheck.canReceive,
   );
 
-  const amountValid =
-    parsedCents !== null &&
-    parsedCents >= minCents &&
-    parsedCents <= maxCents &&
-    parsedCents <= availableCents;
+  const amountValidationError = useMemo(() => {
+    const trimmed = amountInput.trim();
+    if (!trimmed) return null;
+    if (parsedCents === null) {
+      return "金额格式无效，最多支持 2 位小数（例如 40.00）。";
+    }
+    if (parsedCents < minCents || parsedCents > maxCents) {
+      return `单笔划转金额须在 ¥${(minCents / 100).toFixed(2)} 至 ¥${(maxCents / 100).toFixed(2)} 之间。`;
+    }
+    if (parsedCents > availableCents) {
+      return `输入金额超出当前可转上限 ${formatCents(availableCents)}。`;
+    }
+    return null;
+  }, [amountInput, parsedCents, minCents, maxCents, availableCents]);
 
-  const canSendOtp = Boolean(
+  const amountValid = Boolean(amountInput.trim() && parsedCents !== null && !amountValidationError);
+
+  const turnstileSiteKey = statusData?.turnstileSiteKey?.trim() || "";
+  const cfEnabled = Boolean(statusData?.turnstileEnabled && turnstileSiteKey);
+
+  const formReadyForOtp = Boolean(
     statusData?.enabled &&
       statusData.emailVerified &&
       !statusData.eligibility?.inEmailCooldown &&
       targetReady &&
-      amountValid &&
-      cooldownSec === 0 &&
-      !sendingOtp,
+      amountValid,
   );
 
+  const canSendOtpWithoutCf = Boolean(!cfEnabled && formReadyForOtp && cooldownSec === 0 && !sendingOtp);
+  const showOtpOverlay = cfEnabled ? Boolean(otpStageActive && otpId) : true;
+
   const canSubmit = Boolean(
-    statusData?.enabled &&
-      statusData.emailVerified &&
-      !statusData.eligibility?.inEmailCooldown &&
-      targetReady &&
-      amountValid &&
+    formReadyForOtp &&
       otpId &&
       /^[0-9]{6}$/.test(otpCode.trim()) &&
       !submitting,
   );
 
-  const handleSendOtp = async () => {
-    if (!canSendOtp || parsedCents === null) return;
-    setSendingOtp(true);
-    setInlineError(null);
-    try {
-      const res = await fetch("/api/eco-transfer/send-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          targetSite,
-          fundSource,
-          amountCents: parsedCents,
-        }),
-      });
-      const json = (await res.json().catch(() => null)) as {
-        ok?: boolean;
-        otpId?: string;
-        cooldownSeconds?: number;
-        waitSeconds?: number;
-        message?: string;
-        error?: string;
-      } | null;
+  const maskedOwnEmail = useMemo(() => maskEmailDisplay(statusData?.email), [statusData?.email]);
+  const maskedTargetAccount = useMemo(
+    () => maskEmailDisplay(statusData?.targetCheck?.accountMasked || statusData?.email),
+    [statusData?.targetCheck?.accountMasked, statusData?.email],
+  );
 
-      if (!res.ok || !json?.ok || !json.otpId) {
-        if (typeof json?.waitSeconds === "number" && json.waitSeconds > 0) {
-          setCooldownSec(json.waitSeconds);
+  const sendOtpWithOptionalToken = useCallback(
+    async (turnstileToken?: string) => {
+      if (!formReadyForOtp || parsedCents === null || sendingOtpLockRef.current) return;
+      if (cooldownSec > 0) return;
+
+      sendingOtpLockRef.current = true;
+      setSendingOtp(true);
+      setInlineError(null);
+      setInlineSuccess(null);
+      try {
+        const res = await fetch("/api/eco-transfer/send-otp", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            targetSite,
+            fundSource,
+            amountCents: parsedCents,
+            ...(turnstileToken ? { turnstileToken } : {}),
+          }),
+        });
+        const json = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          otpId?: string;
+          cooldownSeconds?: number;
+          waitSeconds?: number;
+          message?: string;
+          error?: string;
+        } | null;
+
+        if (!res.ok || !json?.ok || !json.otpId) {
+          if (typeof json?.waitSeconds === "number" && json.waitSeconds > 0) {
+            setCooldownSec(json.waitSeconds);
+          }
+          if (cfEnabled) {
+            setOtpId("");
+            setOtpCode("");
+            setOtpStageActive(false);
+            setCfResetSignal((prev) => prev + 1);
+          }
+          throw new Error(json?.error || "发送确认码失败，请稍后重试");
         }
-        throw new Error(json?.error || "发送确认码失败，请稍后重试");
-      }
 
-      setOtpId(json.otpId);
-      setOtpCode("");
-      setCooldownSec(json.cooldownSeconds ?? 60);
-      toast.success(json.message || "6 位划转确认码已发送至绑定邮箱");
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "发送确认码失败，请稍后重试";
-      setInlineError(msg);
-      toast.error(msg);
-    } finally {
-      setSendingOtp(false);
+        setOtpId(json.otpId);
+        setOtpCode("");
+        setOtpStageActive(true);
+        setCooldownSec(json.cooldownSeconds ?? 60);
+        const okMsg = json.message || "6 位划转确认码已发送至绑定邮箱";
+        setInlineSuccess(okMsg);
+        toast.success(okMsg);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "发送确认码失败，请稍后重试";
+        setInlineError(msg);
+        toast.error(msg);
+      } finally {
+        sendingOtpLockRef.current = false;
+        setSendingOtp(false);
+      }
+    },
+    [cfEnabled, cooldownSec, formReadyForOtp, fundSource, parsedCents, targetSite],
+  );
+
+  const handleTurnstileVerify = useCallback(
+    (token: string) => {
+      if (!token) return;
+      void sendOtpWithOptionalToken(token);
+    },
+    [sendOtpWithOptionalToken],
+  );
+
+  const handleTurnstileExpire = useCallback(() => {
+    if (!otpStageActive) {
+      setCfResetSignal((prev) => prev + 1);
     }
-  };
+  }, [otpStageActive]);
+
+  const handleResendOrReturnToCf = useCallback(() => {
+    if (cooldownSec > 0 || sendingOtp) return;
+    if (cfEnabled) {
+      // Clear stale OTP & switch back to CF widget so every resend uses a fresh Turnstile token.
+      setInlineError(null);
+      setInlineSuccess(null);
+      invalidateOtpAndResetCf();
+      return;
+    }
+    void sendOtpWithOptionalToken();
+  }, [cfEnabled, cooldownSec, invalidateOtpAndResetCf, sendOtpWithOptionalToken, sendingOtp]);
 
   const handleSubmit = async () => {
     if (!canSubmit || parsedCents === null) return;
     setSubmitting(true);
     setInlineError(null);
+    setInlineSuccess(null);
     try {
       const res = await fetch("/api/eco-transfer/submit", {
         method: "POST",
@@ -322,17 +464,22 @@ export default function EcoTransferOutModal({
         throw new Error(json?.error || "提交单向划转失败，请稍后重试");
       }
 
+      const doneMsg = json.pendingSync
+        ? json.message || "资金已安全冻结，审核推送延迟，请稍后点击重试同步"
+        : json.message || "余额已冻结并提交人工审核";
+
       if (json.pendingSync) {
-        toast.warning(json.message || "资金已安全冻结，审核推送延迟，请稍后点击重试同步");
+        toast.warning(doneMsg);
       } else {
-        toast.success(json.message || "余额已冻结并提交人工审核");
+        toast.success(doneMsg);
       }
 
+      setInlineSuccess(doneMsg);
       setAmountInput("");
-      invalidateLocalOtp();
+      invalidateOtpAndResetCf();
       notifyAccountBalanceUpdated();
       onCompleted?.();
-      await loadStatus(targetSite);
+      await loadStatus(targetSite, { fromRecordsRefresh: true });
     } catch (err) {
       const msg = err instanceof Error ? err.message : "提交单向划转失败，请稍后重试";
       setInlineError(msg);
@@ -345,6 +492,7 @@ export default function EcoTransferOutModal({
   const handleRetrySync = async (transferId: string) => {
     setRetryingId(transferId);
     setInlineError(null);
+    setInlineSuccess(null);
     try {
       const res = await fetch("/api/eco-transfer/submit", {
         method: "POST",
@@ -359,10 +507,12 @@ export default function EcoTransferOutModal({
       if (!res.ok || !json?.ok) {
         throw new Error(json?.error || "重试同步失败，请稍后重试");
       }
-      toast.success(json.message || "已重新同步至审核枢纽");
+      const okMsg = json.message || "已重新同步至审核枢纽";
+      setInlineSuccess(okMsg);
+      toast.success(okMsg);
       notifyAccountBalanceUpdated();
       onCompleted?.();
-      await loadStatus(targetSite);
+      await loadStatus(targetSite, { fromRecordsRefresh: true });
     } catch (err) {
       const msg = err instanceof Error ? err.message : "重试同步失败，请稍后重试";
       setInlineError(msg);
@@ -376,351 +526,616 @@ export default function EcoTransferOutModal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         data-testid="eco-transfer-out-modal"
-        className="max-h-[90vh] max-w-lg overflow-y-auto rounded-2xl"
+        className="max-h-[92vh] w-[calc(100vw-24px)] max-w-5xl overflow-y-auto rounded-2xl p-5 sm:p-6"
       >
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-base">
+        <DialogHeader className="border-b border-slate-200/80 pb-3.5">
+          <DialogTitle className="flex flex-wrap items-center gap-2 text-base sm:text-lg">
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-orange-100 text-primary">
               <ArrowUpRight className="h-4 w-4" />
             </span>
             <span>生态余额单向转出</span>
+            <span className="inline-flex items-center rounded-full border border-orange-200 bg-orange-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#C24D18]">
+              单向只出不进
+            </span>
           </DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="text-xs leading-5 sm:text-sm">
             将本站实充余额或满 72 小时已解冻返佣，单向划转至本人完全相同已验证邮箱的 Weave Tok 或奶芙云账号（仅出不进）。
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 py-1">
-          {loading && !statusData ? (
-            <div className="flex items-center justify-center gap-2 py-8 text-sm text-slate-500">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              <span>正在读取跨站划转资格...</span>
-            </div>
-          ) : null}
-
-          {statusData && !statusData.enabled ? (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs leading-5 text-amber-800">
-              跨站余额单向转出通道当前暂未开放，开放后即可在此一键发起单向划转。
-            </div>
-          ) : null}
-
-          {statusData && !statusData.emailVerified ? (
-            <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs leading-5 text-rose-700">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>当前账号邮箱尚未完成验证，请先验证邮箱后再发起跨站划转。</span>
-            </div>
-          ) : null}
-
-          {statusData?.eligibility?.inEmailCooldown ? (
-            <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs leading-5 text-amber-800">
-              <Clock3 className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>账号在 72 小时内修改过绑定邮箱，正处于安全冷静期，冷静期结束后自动恢复划转权限。</span>
-            </div>
-          ) : null}
-
-          {inlineError ? (
-            <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs leading-5 text-red-700">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{inlineError}</span>
-            </div>
-          ) : null}
-
-          {/* 1. 目标站点选择（严格白名单：Weave Tok / 奶芙云） */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
-              <span>转出目标站点（仅本人同邮箱）</span>
-              <span className="font-normal text-slate-500">{statusData?.email || "—"}</span>
-            </div>
-            <div className="grid grid-cols-2 gap-2.5">
-              {TARGET_OPTIONS.map((item) => {
-                const active = targetSite === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    data-testid={`eco-target-${item.id}`}
-                    onClick={() => {
-                      if (targetSite !== item.id) {
-                        setTargetSite(item.id);
-                        invalidateLocalOtp();
-                      }
-                    }}
-                    className={cn(
-                      "rounded-xl border px-3.5 py-2.5 text-left transition",
-                      active
-                        ? "border-primary bg-orange-50/80 shadow-xs"
-                        : "border-slate-200 bg-white hover:border-orange-200",
-                    )}
-                  >
-                    <div className="text-sm font-bold text-slate-900">{item.name}</div>
-                    <div className="mt-0.5 text-[11px] text-slate-500">{item.subtitle}</div>
-                  </button>
-                );
-              })}
-            </div>
-
-            {statusData?.enabled ? (
-              <div className="flex items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 text-xs">
-                <div className="flex min-w-0 items-center gap-1.5">
-                  {checkingTarget ? (
-                    <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-500" />
-                      <span className="text-slate-600">正在核验目标站同邮箱账号...</span>
-                    </>
-                  ) : targetReady ? (
-                    <>
-                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                      <span className="truncate text-emerald-700">
-                        已核验目标账号：{statusData.targetCheck?.accountMasked || statusData.email}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <AlertCircle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
-                      <span className="text-amber-800">
-                        {statusData.targetCheck?.errorMessage || "目标站点暂未匹配到同一已验证邮箱账号"}
-                      </span>
-                    </>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void loadStatus(targetSite)}
-                  className="ml-2 shrink-0 text-[11px] font-medium text-primary hover:underline"
-                >
-                  重检
-                </button>
+        <div
+          data-testid="eco-transfer-split-layout"
+          className="grid grid-cols-1 gap-5 pt-2 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.9fr)] lg:items-start"
+        >
+          {/* 左侧：发起单向转出表单 */}
+          <div data-testid="eco-transfer-left-panel" className="min-w-0 space-y-4">
+            {loading && !statusData ? (
+              <div className="flex items-center justify-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 py-8 text-sm text-slate-500">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>正在读取跨站划转资格...</span>
               </div>
             ) : null}
-          </div>
 
-          {/* 2. 单笔单源资金选择 */}
-          <div className="space-y-2">
-            <div className="text-xs font-semibold text-slate-700">选择资金来源（单笔单源）</div>
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                data-testid="eco-source-paid_balance"
-                onClick={() => {
-                  if (fundSource !== "paid_balance") {
-                    setFundSource("paid_balance");
-                    invalidateLocalOtp();
-                  }
-                }}
-                className={cn(
-                  "rounded-xl border px-3.5 py-2.5 text-left transition",
-                  fundSource === "paid_balance"
-                    ? "border-primary bg-orange-50/80"
-                    : "border-slate-200 bg-white hover:border-orange-200",
-                )}
-              >
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-                  <Wallet className="h-3.5 w-3.5 text-primary" />
-                  <span>实充可用余额</span>
-                </div>
-                <div className="mt-1 text-base font-bold tabular-nums text-slate-950">
-                  {formatCents(statusData?.eligibility?.paidTransferableCents)}
-                </div>
-                <div className="mt-0.5 text-[11px] text-slate-500">不含人工补偿调账</div>
-              </button>
+            {/* 1. 目标站点选择（严格白名单：Weave Tok / 奶芙云，标注单向只出不进） */}
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-700">
+                <span className="inline-flex items-center gap-1.5">
+                  <span>1. 转出目标站点（仅本人同邮箱）</span>
+                </span>
+                <span className="font-mono text-[11px] font-normal text-slate-500">
+                  本人邮箱：{maskedOwnEmail}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                {TARGET_OPTIONS.map((item) => {
+                  const active = targetSite === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      data-testid={`eco-target-${item.id}`}
+                      onClick={() => {
+                        if (targetSite !== item.id) {
+                          setTargetSite(item.id);
+                          setInlineError(null);
+                          setInlineSuccess(null);
+                          invalidateOtpAndResetCf();
+                        }
+                      }}
+                      className={cn(
+                        "rounded-xl border px-3.5 py-2.5 text-left transition",
+                        active
+                          ? "border-primary bg-orange-50/80 shadow-2xs"
+                          : "border-slate-200 bg-white hover:border-orange-200",
+                      )}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-sm font-bold text-slate-900">{item.name}</span>
+                        <span className="rounded-md bg-orange-100/80 px-1.5 py-0.5 text-[10px] font-semibold text-[#C24D18]">
+                          仅出
+                        </span>
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-slate-500">{item.subtitle}</div>
+                    </button>
+                  );
+                })}
+              </div>
 
-              <button
-                type="button"
-                data-testid="eco-source-matured_commission"
-                onClick={() => {
-                  if (fundSource !== "matured_commission") {
-                    setFundSource("matured_commission");
-                    invalidateLocalOtp();
-                  }
-                }}
-                className={cn(
-                  "rounded-xl border px-3.5 py-2.5 text-left transition",
-                  fundSource === "matured_commission"
-                    ? "border-primary bg-orange-50/80"
-                    : "border-slate-200 bg-white hover:border-orange-200",
-                )}
-              >
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-                  <ShieldCheck className="h-3.5 w-3.5 text-primary" />
-                  <span>满 72h 已解冻返佣</span>
+              {statusData?.enabled ? (
+                <div
+                  data-testid="eco-target-verification-status"
+                  className="flex items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50/75 px-3 py-2 text-xs"
+                >
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    {checkingTarget ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-500" />
+                        <span className="text-slate-600">正在核验目标站同邮箱账号...</span>
+                      </>
+                    ) : targetReady ? (
+                      <>
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                        <span className="truncate text-emerald-700">
+                          同邮箱已核验：{maskedTargetAccount}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <AlertCircle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                        <span className="text-amber-800">
+                          {statusData.targetCheck?.errorMessage || "目标站点暂未匹配到同一已验证邮箱账号"}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void loadStatus(targetSite)}
+                    className="ml-2 shrink-0 text-[11px] font-medium text-primary hover:underline"
+                  >
+                    重检
+                  </button>
                 </div>
-                <div className="mt-1 text-base font-bold tabular-nums text-slate-950">
-                  {formatCents(statusData?.eligibility?.maturedCommissionCents)}
-                </div>
-                <div className="mt-0.5 text-[11px] text-slate-500">
-                  冻结中 {formatCents(statusData?.eligibility?.frozenCommissionCents)}
-                </div>
-              </button>
+              ) : null}
             </div>
-          </div>
 
-          {/* 3. 转出金额输入（¥1.00 ~ ¥200.00） */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-slate-700">划转金额（单笔 ¥1.00 ～ ¥200.00）</span>
-              <span className="text-slate-500">可转上限 {formatCents(availableCents)}</span>
+            {/* 2. 单笔单源资金来源单选卡 */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
+                <span>2. 选择资金来源（单笔单源）</span>
+                {statusData?.eligibility?.pendingAuditCents ? (
+                  <span className="font-normal text-amber-700">
+                    审核冻结中 {formatCents(statusData.eligibility.pendingAuditCents)}
+                  </span>
+                ) : null}
+              </div>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <button
+                  type="button"
+                  data-testid="eco-source-paid_balance"
+                  onClick={() => {
+                    if (fundSource !== "paid_balance") {
+                      setFundSource("paid_balance");
+                      setInlineError(null);
+                      setInlineSuccess(null);
+                      invalidateOtpAndResetCf();
+                    }
+                  }}
+                  className={cn(
+                    "rounded-xl border px-3.5 py-2.5 text-left transition",
+                    fundSource === "paid_balance"
+                      ? "border-primary bg-orange-50/80 shadow-2xs"
+                      : "border-slate-200 bg-white hover:border-orange-200",
+                  )}
+                >
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+                    <Wallet className="h-3.5 w-3.5 text-primary" />
+                    <span>实充可用余额</span>
+                  </div>
+                  <div className="mt-1 text-base font-bold tabular-nums text-slate-950">
+                    {formatCents(statusData?.eligibility?.paidTransferableCents)}
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-slate-500">不含人工补偿调账</div>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="eco-source-matured_commission"
+                  onClick={() => {
+                    if (fundSource !== "matured_commission") {
+                      setFundSource("matured_commission");
+                      setInlineError(null);
+                      setInlineSuccess(null);
+                      invalidateOtpAndResetCf();
+                    }
+                  }}
+                  className={cn(
+                    "rounded-xl border px-3.5 py-2.5 text-left transition",
+                    fundSource === "matured_commission"
+                      ? "border-primary bg-orange-50/80 shadow-2xs"
+                      : "border-slate-200 bg-white hover:border-orange-200",
+                  )}
+                >
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+                    <ShieldCheck className="h-3.5 w-3.5 text-primary" />
+                    <span>满 72h 可转返佣</span>
+                  </div>
+                  <div className="mt-1 text-base font-bold tabular-nums text-slate-950">
+                    {formatCents(statusData?.eligibility?.maturedCommissionCents)}
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-slate-500">
+                    72h 冻结中 {formatCents(statusData?.eligibility?.frozenCommissionCents)}
+                  </div>
+                </button>
+              </div>
             </div>
-            <div className="flex items-center gap-2">
+
+            {/* 3. 转出金额输入（¥1.00 ~ ¥200.00，严格最多 2 位小数） */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-700">3. 划转金额（单笔 ¥1.00 ～ ¥200.00）</span>
+                <span className="text-slate-500">可转上限 {formatCents(availableCents)}</span>
+              </div>
               <Input
                 type="text"
                 inputMode="decimal"
-                placeholder="输入人民币金额，如 40.00"
+                placeholder="输入人民币金额，最多 2 位小数，如 40.00"
                 value={amountInput}
                 onChange={(e) => {
-                  setAmountInput(e.target.value);
-                  invalidateLocalOtp();
+                  const next = e.target.value;
+                  if (next !== amountInput) {
+                    setAmountInput(next);
+                    setInlineError(null);
+                    setInlineSuccess(null);
+                    invalidateOtpAndResetCf();
+                  }
                 }}
                 className="h-10 rounded-xl tabular-nums"
               />
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {QUICK_YUAN_AMOUNTS.map((val) => (
-                <button
-                  key={val}
-                  type="button"
-                  onClick={() => {
-                    setAmountInput(val);
-                    invalidateLocalOtp();
-                  }}
-                  className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-orange-300 hover:bg-orange-50"
-                >
-                  ¥{val}
-                </button>
-              ))}
-              {availableCents >= minCents ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const maxCap = Math.min(availableCents, maxCents);
-                    setAmountInput((maxCap / 100).toFixed(2));
-                    invalidateLocalOtp();
-                  }}
-                  className="rounded-lg border border-orange-200 bg-orange-50 px-2.5 py-1 text-xs font-semibold text-primary hover:bg-orange-100"
-                >
-                  最大可转
-                </button>
+              <div className="flex flex-wrap gap-1.5">
+                {QUICK_YUAN_AMOUNTS.map((val) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => {
+                      if (amountInput !== val) {
+                        setAmountInput(val);
+                        setInlineError(null);
+                        setInlineSuccess(null);
+                        invalidateOtpAndResetCf();
+                      }
+                    }}
+                    className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-orange-300 hover:bg-orange-50"
+                  >
+                    ¥{val}
+                  </button>
+                ))}
+                {availableCents >= minCents ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const maxCap = Math.min(availableCents, maxCents);
+                      const nextVal = (maxCap / 100).toFixed(2);
+                      if (amountInput !== nextVal) {
+                        setAmountInput(nextVal);
+                        setInlineError(null);
+                        setInlineSuccess(null);
+                        invalidateOtpAndResetCf();
+                      }
+                    }}
+                    className="rounded-lg border border-orange-200 bg-orange-50 px-2.5 py-1 text-xs font-semibold text-primary hover:bg-orange-100"
+                  >
+                    最大可转
+                  </button>
+                ) : null}
+              </div>
+              {amountValidationError ? (
+                <p className="text-[11px] text-rose-600">{amountValidationError}</p>
               ) : null}
             </div>
-            {amountInput.trim() && !amountValid ? (
-              <p className="text-[11px] text-rose-600">
-                请输入 ¥{(minCents / 100).toFixed(2)} 至 ¥{(maxCents / 100).toFixed(2)} 且不超过当前可转上限的两位小数金额。
-              </p>
-            ) : null}
-          </div>
 
-          {/* 4. 上下文绑定 6 位邮箱确认码 */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-slate-700">6 位邮箱一次性确认码</span>
-              <span className="text-slate-500">绑定本次目标与金额 · 5 分钟有效</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Input
-                type="text"
-                inputMode="numeric"
-                maxLength={6}
-                placeholder="输入邮箱收到的 6 位确认码"
-                value={otpCode}
-                onChange={(e) => setOtpCode(e.target.value.replace(/[^0-9]/g, "").slice(0, 6))}
-                className="h-10 rounded-xl font-mono tracking-widest"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => void handleSendOtp()}
-                disabled={!canSendOtp}
-                className="h-10 shrink-0 rounded-xl px-3.5 text-xs font-semibold"
+            {/* 4. 先过 CF → 过了 CF 邮箱验证码原地覆盖 CF 内容框（未配置 CF 时平滑降级） */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-slate-700">4. 安全验证与 6 位邮箱确认码</span>
+                <span className="text-slate-500">绑定本次目标与金额 · 5 分钟有效</span>
+              </div>
+
+              <div
+                data-testid="eco-otp-verification-box"
+                className="relative min-h-[126px] overflow-hidden rounded-xl border border-orange-200/80 bg-orange-50/35 p-3.5"
               >
-                {sendingOtp ? (
-                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                {cfEnabled ? (
+                  <>
+                    {/* CF 人机验证层（未切入验证码框时展示） */}
+                    <div
+                      data-testid="eco-cf-stage"
+                      aria-hidden={showOtpOverlay}
+                      className={cn(
+                        "transition-[transform,opacity] duration-250 ease-out",
+                        showOtpOverlay
+                          ? "pointer-events-none absolute inset-3.5 -translate-y-1.5 opacity-0"
+                          : "relative translate-y-0 opacity-100",
+                      )}
+                    >
+                      <div className="mb-2 flex items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-slate-700">Cloudflare 人机验证</span>
+                        <span className="text-[11px] text-slate-500">
+                          {sendingOtp ? "验证已通过，正在发送确认码..." : "通过后自动发码并原地切入输入框"}
+                        </span>
+                      </div>
+                      {!formReadyForOtp ? (
+                        <div className="flex min-h-[68px] items-center justify-center rounded-lg border border-dashed border-orange-200 bg-white/80 px-3 py-2.5 text-center text-xs text-slate-500">
+                          请先确认上方目标账号并填写有效划转金额，即可解锁人机验证并发送确认码
+                        </div>
+                      ) : cooldownSec > 0 ? (
+                        <div className="flex min-h-[68px] items-center justify-center gap-2 rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2.5 text-xs text-amber-800">
+                          <Clock3 className="h-3.5 w-3.5 shrink-0" />
+                          <span>发送冷却中，{cooldownSec}s 后可重新通过人机验证获取确认码</span>
+                        </div>
+                      ) : (
+                        <div className="space-y-1.5">
+                          <TurnstileWidget
+                            siteKey={turnstileSiteKey}
+                            resetSignal={cfResetSignal}
+                            onVerify={handleTurnstileVerify}
+                            onExpire={handleTurnstileExpire}
+                          />
+                          {sendingOtp ? (
+                            <div className="flex items-center gap-1.5 text-[11px] font-medium text-primary">
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              <span>正在服务端校验并发送 6 位邮箱确认码...</span>
+                            </div>
+                          ) : null}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* 邮箱验证码层（CF 验签发码通过后原地覆盖替换 CF 内容框） */}
+                    <div
+                      data-testid="eco-otp-overlay-stage"
+                      aria-hidden={!showOtpOverlay}
+                      className={cn(
+                        "transition-[transform,opacity] duration-250 ease-out",
+                        showOtpOverlay
+                          ? "relative translate-y-0 opacity-100"
+                          : "pointer-events-none absolute inset-3.5 translate-y-1.5 opacity-0",
+                      )}
+                    >
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-slate-800">6 位邮箱一次性确认码</span>
+                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                          <ShieldCheck className="h-3 w-3" />
+                          <span>人机验证已通过</span>
+                          <button
+                            type="button"
+                            data-testid="eco-cf-reverify-btn"
+                            onClick={invalidateOtpAndResetCf}
+                            className="ml-0.5 text-emerald-700 underline hover:text-emerald-900"
+                          >
+                            重验
+                          </button>
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Input
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          maxLength={6}
+                          placeholder="输入邮箱收到的 6 位确认码"
+                          value={otpCode}
+                          onChange={(e) => setOtpCode(e.target.value.replace(/[^0-9]/g, "").slice(0, 6))}
+                          className="h-10 rounded-xl bg-white font-mono tracking-widest"
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          data-testid="eco-otp-resend-btn"
+                          onClick={handleResendOrReturnToCf}
+                          disabled={cooldownSec > 0 || sendingOtp}
+                          className="h-10 shrink-0 rounded-xl bg-white px-3 text-xs font-semibold"
+                        >
+                          <Mail className="mr-1.5 h-3.5 w-3.5" />
+                          {cooldownSec > 0 ? `${cooldownSec}s 后重发` : "重验并重发"}
+                        </Button>
+                      </div>
+                      <p className="mt-1.5 text-[11px] text-slate-500">
+                        已发送至 {maskedOwnEmail}；修改目标站点、资金来源或金额将自动清空旧码并重新验证。
+                      </p>
+                    </div>
+                  </>
                 ) : (
-                  <Mail className="mr-1.5 h-3.5 w-3.5" />
+                  /* 未配置 Turnstile 时平滑降级直接展示邮箱验证码区 */
+                  <div data-testid="eco-otp-fallback-stage" className="space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-slate-800">6 位邮箱一次性确认码</span>
+                      <span className="text-[11px] text-slate-500">发送至 {maskedOwnEmail}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        maxLength={6}
+                        placeholder="输入邮箱收到的 6 位确认码"
+                        value={otpCode}
+                        onChange={(e) => setOtpCode(e.target.value.replace(/[^0-9]/g, "").slice(0, 6))}
+                        className="h-10 rounded-xl bg-white font-mono tracking-widest"
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        data-testid="eco-otp-send-fallback-btn"
+                        onClick={() => void sendOtpWithOptionalToken()}
+                        disabled={!canSendOtpWithoutCf}
+                        className="h-10 shrink-0 rounded-xl bg-white px-3.5 text-xs font-semibold"
+                      >
+                        {sendingOtp ? (
+                          <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Mail className="mr-1.5 h-3.5 w-3.5" />
+                        )}
+                        {cooldownSec > 0 ? `${cooldownSec}s 后重发` : otpId ? "重新发送" : "获取确认码"}
+                      </Button>
+                    </div>
+                  </div>
                 )}
-                {cooldownSec > 0 ? `${cooldownSec}s 后重发` : otpId ? "重新发送" : "获取确认码"}
+              </div>
+            </div>
+
+            {/* 状态提示横幅 */}
+            <div className="space-y-2">
+              {statusData && !statusData.enabled ? (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs leading-5 text-amber-800">
+                  跨站余额单向转出通道当前暂未开放，开放后即可在此一键发起单向划转。
+                </div>
+              ) : null}
+
+              {statusData && !statusData.emailVerified ? (
+                <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs leading-5 text-rose-700">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>当前账号邮箱尚未完成验证，请先验证邮箱后再发起跨站划转。</span>
+                </div>
+              ) : null}
+
+              {statusData?.eligibility?.inEmailCooldown ? (
+                <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs leading-5 text-amber-800">
+                  <Clock3 className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>账号在 72 小时内修改过绑定邮箱，正处于安全冷静期，冷静期结束后自动恢复划转权限。</span>
+                </div>
+              ) : null}
+
+              {inlineError ? (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs leading-5 text-red-700"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{inlineError}</span>
+                </div>
+              ) : null}
+
+              {inlineSuccess ? (
+                <div
+                  role="status"
+                  className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs leading-5 text-emerald-800"
+                >
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                  <span>{inlineSuccess}</span>
+                </div>
+              ) : null}
+            </div>
+
+            {/* 底部提交操作区 */}
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200/80 pt-3">
+              <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
+                取消
+              </Button>
+              <Button type="button" onClick={() => void handleSubmit()} disabled={!canSubmit}>
+                {submitting ? (
+                  <>
+                    <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                    正在提交...
+                  </>
+                ) : (
+                  <>
+                    <Send className="mr-1.5 h-3.5 w-3.5" />
+                    确认单向转出至 {targetLabel(targetSite)}
+                  </>
+                )}
               </Button>
             </div>
           </div>
 
-          {/* 安全说明 */}
-          <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 text-[11px] leading-5 text-slate-600">
-            • 提交后金额将先在本站冻结并进入人工审核，审核批准后自动入账目标站（目标站入账仅限站内消费，不可提现或再次转出）。<br />
-            • 若审核驳回或 24 小时未审，系统将自动把冻结余额原路退回至您的 Jianlian 账户余额。
-          </div>
+          {/* 右侧：规则说明 + 资金变动记录 */}
+          <div data-testid="eco-transfer-right-panel" className="min-w-0 space-y-4">
+            {/* ① 置顶「规则说明」卡 */}
+            <section
+              data-testid="eco-transfer-rules-card"
+              className="rounded-2xl border border-orange-200/75 bg-gradient-to-b from-orange-50/65 to-white p-4"
+            >
+              <div className="mb-2.5 flex items-center gap-2 text-xs font-bold text-slate-900">
+                <FileText className="h-4 w-4 text-primary" />
+                <span>规则说明</span>
+              </div>
+              <ul className="space-y-2 text-[11.5px] leading-5 text-slate-600">
+                <li className="flex items-start gap-2">
+                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+                  <span>
+                    <strong className="font-semibold text-slate-800">本人同邮箱核验：</strong>
+                    仅支持转出至与当前 Jianlian 账号完全相同且已验证邮箱的 Weave Tok 或奶芙云账号；本站严格单向只出不进。
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+                  <span>
+                    <strong className="font-semibold text-slate-800">转入限制：</strong>
+                    资金转入目标站后仅限站内消费，不可提现、不可开票、不可再转出。
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+                  <span>
+                    <strong className="font-semibold text-slate-800">人工终审与超时退回：</strong>
+                    提交后金额先在本站冻结并进入人工终审；若审核驳回或超 24 小时未审，系统将自动原路退回至您的 Jianlian 余额。
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+                  <span>
+                    <strong className="font-semibold text-slate-800">可转资金口径：</strong>
+                    单笔 ¥1.00 ～ ¥200.00，实充可用余额不含人工补偿调账，返佣须满 72 小时解冻；72 小时内修改过绑定邮箱处于安全冷静期。
+                  </span>
+                </li>
+              </ul>
+            </section>
 
-          {/* 提交按钮 */}
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
-              取消
-            </Button>
-            <Button type="button" onClick={() => void handleSubmit()} disabled={!canSubmit}>
-              {submitting ? (
-                <>
-                  <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
-                  正在提交...
-                </>
-              ) : (
-                <>
-                  <Send className="mr-1.5 h-3.5 w-3.5" />
-                  确认单向转出至 {targetLabel(targetSite)}
-                </>
-              )}
-            </Button>
-          </div>
-
-          {/* 5. 近期单向转出记录 */}
-          {statusData && statusData.recentTransfers.length > 0 ? (
-            <div className="space-y-2 border-t border-slate-200/80 pt-3">
-              <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
-                <span>近期单向转出记录</span>
+            {/* ② 下方「资金变动记录」列表 */}
+            <section
+              data-testid="eco-transfer-records-card"
+              className="rounded-2xl border border-slate-200/90 bg-white p-4"
+            >
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                  <History className="h-4 w-4 text-primary" />
+                  <span>资金变动记录</span>
+                  {statusData?.recentTransfers?.length ? (
+                    <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                      {statusData.recentTransfers.length}
+                    </span>
+                  ) : null}
+                </div>
                 <button
                   type="button"
-                  onClick={() => void loadStatus(targetSite)}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-primary"
+                  data-testid="eco-records-refresh-btn"
+                  onClick={() => void loadStatus(targetSite, { fromRecordsRefresh: true })}
+                  disabled={refreshingRecords}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition hover:border-orange-200 hover:bg-orange-50 hover:text-primary disabled:opacity-50"
                 >
-                  <RefreshCw className="h-3 w-3" />
-                  刷新
+                  <RefreshCw className={cn("h-3 w-3", refreshingRecords && "animate-spin")} />
+                  <span>刷新</span>
                 </button>
               </div>
-              <div className="max-h-44 space-y-2 overflow-y-auto pr-1">
-                {statusData.recentTransfers.map((rec) => {
-                  const meta = statusMeta(rec);
-                  return (
-                    <div
-                      key={rec.transferId}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white px-3 py-2 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 font-semibold text-slate-900">
-                          <span>→ {targetLabel(rec.targetSite)}</span>
-                          <span className="tabular-nums text-primary">{formatCents(rec.amountCents)}</span>
+
+              {statusData && statusData.recentTransfers.length > 0 ? (
+                <div className="max-h-[340px] space-y-2.5 overflow-y-auto pr-1">
+                  {statusData.recentTransfers.map((rec) => {
+                    const meta = statusMeta(rec);
+                    return (
+                      <div
+                        key={rec.transferId}
+                        className="space-y-2 rounded-xl border border-slate-200/80 bg-slate-50/40 px-3 py-2.5 text-xs"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-1.5 font-semibold text-slate-900">
+                              <span className="inline-flex items-center gap-1">
+                                <span>Jianlian</span>
+                                <ArrowRight className="h-3 w-3 text-slate-400" />
+                                <span>{targetLabel(rec.targetSite)}</span>
+                              </span>
+                              <span className="tabular-nums font-bold text-primary">
+                                {formatCents(rec.amountCents)}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] text-slate-500">
+                              <span className="rounded bg-white px-1.5 py-0.5 ring-1 ring-slate-200/80">
+                                {fundSourceLabel(rec.fundSource)}
+                              </span>
+                              <span className="tabular-nums text-slate-400">
+                                {formatBeijingTime(rec.createdAt)}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 flex-col items-end gap-1">
+                            <span
+                              className={cn(
+                                "rounded-full border px-2 py-0.5 text-[10px] font-semibold",
+                                meta.className,
+                              )}
+                            >
+                              {meta.label}
+                            </span>
+                            {meta.detail ? (
+                              <span className="text-[10px] text-slate-500">{meta.detail}</span>
+                            ) : null}
+                          </div>
                         </div>
-                        <div className="mt-0.5 truncate font-mono text-[10px] text-slate-400">
-                          {rec.transferId}
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/60 pt-1.5">
+                          <span className="truncate font-mono text-[10px] text-slate-400" title={rec.transferId}>
+                            {rec.transferId}
+                          </span>
+                          {rec.status === "pending_audit" && !rec.hubSubmitted ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              data-testid={`eco-retry-${rec.transferId}`}
+                              onClick={() => void handleRetrySync(rec.transferId)}
+                              disabled={retryingId === rec.transferId}
+                              className="h-6 rounded-lg px-2 text-[10px]"
+                            >
+                              {retryingId === rec.transferId ? "重试中..." : "重试同步审核"}
+                            </Button>
+                          ) : null}
                         </div>
                       </div>
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        <span className={cn("rounded-full border px-2 py-0.5 text-[10px] font-semibold", meta.className)}>
-                          {meta.label}
-                        </span>
-                        {rec.status === "pending_audit" && !rec.hubSubmitted ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => void handleRetrySync(rec.transferId)}
-                            disabled={retryingId === rec.transferId}
-                            className="h-6 rounded-lg px-2 text-[10px]"
-                          >
-                            {retryingId === rec.transferId ? "重试中..." : "重试同步审核"}
-                          </Button>
-                        ) : null}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          ) : null}
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/50 px-4 py-8 text-center">
+                  <History className="mb-1.5 h-5 w-5 text-slate-300" />
+                  <p className="text-xs font-medium text-slate-500">暂无跨站单向划转记录</p>
+                  <p className="mt-0.5 text-[11px] text-slate-400">
+                    发起转出后，此处将实时展示审核状态与资金变动明细
+                  </p>
+                </div>
+              )}
+            </section>
+          </div>
         </div>
       </DialogContent>
     </Dialog>
