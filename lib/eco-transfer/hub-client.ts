@@ -22,6 +22,8 @@ export type HubTargetLookupResult =
       emailVerified: boolean;
       canReceive: boolean;
       accountMasked: string | null;
+      activePendingCount: number | null;
+      maxPendingPerEmail: number | null;
     }
   | {
       ok: false;
@@ -138,12 +140,21 @@ export async function lookupEcoTargetAccount(input: {
     return { ok: false, code, message, status: res.status };
   }
 
+  const rawActivePending = Number(res.body.active_pending_count);
+  const activePendingCount =
+    Number.isInteger(rawActivePending) && rawActivePending >= 0 ? rawActivePending : null;
+  const rawMaxPending = Number(res.body.max_pending_per_email);
+  const maxPendingPerEmail =
+    Number.isInteger(rawMaxPending) && rawMaxPending > 0 ? rawMaxPending : null;
+
   return {
     ok: true,
     exists: res.body.exists === true,
     emailVerified: res.body.email_verified === true,
     canReceive: res.body.can_receive === true,
     accountMasked: typeof res.body.account_masked === "string" ? res.body.account_masked : null,
+    activePendingCount,
+    maxPendingPerEmail,
   };
 }
 
@@ -153,6 +164,7 @@ export const ECO_HUB_DETERMINISTIC_REJECT_CODES = Object.freeze([
   ECO_ERROR_CODES.TARGET_ACCOUNT_DISABLED,
   ECO_ERROR_CODES.EMAIL_NOT_VERIFIED,
   "AUDIT_ORDER_EXPIRED",
+  "TOO_MANY_PENDING_AUDITS",
 ] as const);
 
 const DETERMINISTIC_REJECT_CODE_SET = new Set<string>(ECO_HUB_DETERMINISTIC_REJECT_CODES);

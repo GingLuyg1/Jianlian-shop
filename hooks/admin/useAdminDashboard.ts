@@ -352,16 +352,36 @@ export function useAdminDashboard() {
         invitedNewUsers += safeNumber(row.invited_count);
       }
 
+      let payingUsers = curOrders.payingUsers;
+      let prevPayingUsers = prevOrders.payingUsers;
+      if (agg.buyer_totals) {
+        if (dateFilter.preset === "today" || (fromKey === todayBizKey && toKey === todayBizKey)) {
+          payingUsers = safeNumber(agg.buyer_totals.today_buyers ?? curOrders.payingUsers);
+          prevPayingUsers = safeNumber(agg.buyer_totals.yesterday_buyers ?? prevOrders.payingUsers);
+        } else if (dateFilter.preset === "yesterday" || (fromKey === yesterdayBizKey && toKey === yesterdayBizKey)) {
+          payingUsers = safeNumber(agg.buyer_totals.yesterday_buyers ?? curOrders.payingUsers);
+          prevPayingUsers = safeNumber(agg.buyer_totals.prev_yesterday_buyers ?? prevOrders.payingUsers);
+        } else if (dateFilter.preset === "7d" && toKey === todayBizKey) {
+          payingUsers = safeNumber(agg.buyer_totals.week_buyers ?? curOrders.payingUsers);
+          prevPayingUsers = safeNumber(agg.buyer_totals.prev_week_buyers ?? prevOrders.payingUsers);
+        } else if (dateFilter.preset === "30d" && toKey === todayBizKey) {
+          payingUsers = safeNumber(agg.buyer_totals.month_buyers ?? curOrders.payingUsers);
+          prevPayingUsers = safeNumber(agg.buyer_totals.prev_month_buyers ?? prevOrders.payingUsers);
+        } else if (typeof agg.buyer_totals.window_buyers === "number" && Number.isFinite(agg.buyer_totals.window_buyers)) {
+          payingUsers = Math.min(curOrders.payingUsers, Math.max(0, agg.buyer_totals.window_buyers));
+        }
+      }
+
       const newUsers = sumUsers(inRangeDay);
       const prevNewUsers = sumUsers(inPrevDay);
       const successRateNum =
         curOrders.orderCount > 0 ? (curOrders.paidOrderCount / curOrders.orderCount) * 100 : null;
       const successRate = successRateNum !== null ? `${successRateNum.toFixed(1)}%` : "—";
-      const visitorConversionNum = uv > 0 ? (curOrders.payingUsers / uv) * 100 : null;
+      const visitorConversionNum = uv > 0 ? (payingUsers / uv) * 100 : null;
       const visitorConversionRate = visitorConversionNum !== null ? `${visitorConversionNum.toFixed(1)}%` : "—";
       const prevSuccessRateNum =
         prevOrders.orderCount > 0 ? (prevOrders.paidOrderCount / prevOrders.orderCount) * 100 : null;
-      const prevVisitorConvNum = prevUv > 0 ? (prevOrders.payingUsers / prevUv) * 100 : null;
+      const prevVisitorConvNum = prevUv > 0 ? (prevPayingUsers / prevUv) * 100 : null;
 
       return {
         payAmount: curOrders.payAmount,
@@ -371,7 +391,7 @@ export function useAdminDashboard() {
         rechargeCount: curRecharges.count,
         orderCount: curOrders.orderCount,
         paidOrderCount: curOrders.paidOrderCount,
-        payingUsers: curOrders.payingUsers,
+        payingUsers,
         visitorConversionRate,
         visitorConversionNum,
         successRate,
@@ -387,7 +407,7 @@ export function useAdminDashboard() {
           rechargeAmount: prevRecharges.amount,
           orderCount: prevOrders.orderCount,
           paidOrderCount: prevOrders.paidOrderCount,
-          payingUsers: prevOrders.payingUsers,
+          payingUsers: prevPayingUsers,
           uv: prevUv,
           pv: prevPv,
           newUsers: prevNewUsers,
@@ -551,7 +571,40 @@ export function useAdminDashboard() {
 
   const filteredChannels = useMemo<ChannelStat[]>(() => {
     if (!data) return [];
-    if (data.rawSeries.agg) return data.channels;
+    const agg = data.rawSeries.agg;
+    if (agg) {
+      if (Array.isArray(agg.daily_channel_stats)) {
+        const configs = data.rawSeries.channelConfigs;
+        const aggByCode = new Map<string, { initiated: number; successful: number; amount: number; exceptions: number }>();
+        for (const row of agg.daily_channel_stats) {
+          if (!row.day || row.day < fromKey || row.day > toKey) continue;
+          const code = String(row.channel_code ?? "");
+          if (!code) continue;
+          const cur = aggByCode.get(code) ?? { initiated: 0, successful: 0, amount: 0, exceptions: 0 };
+          cur.initiated += safeNumber(row.initiated);
+          cur.successful += safeNumber(row.successful);
+          cur.amount += safeNumber(row.amount);
+          cur.exceptions += safeNumber(row.exceptions);
+          aggByCode.set(code, cur);
+        }
+        return CHANNELS.map((channel) => {
+          const config = configs?.find((row) => row.code === channel.code);
+          const stat = aggByCode.get(channel.code) ?? { initiated: 0, successful: 0, amount: 0, exceptions: 0 };
+          return {
+            code: channel.code,
+            label: channel.label,
+            enabled: config ? config.enabled : null,
+            configured: config ? config.configured : null,
+            initiated: stat.initiated,
+            successful: stat.successful,
+            amount: Number(stat.amount.toFixed(2)),
+            exceptions: stat.exceptions,
+            failed: data.rawSeries.sessionsFailed,
+          };
+        });
+      }
+      return data.channels;
+    }
     const configs = data.rawSeries.channelConfigs;
     const sessions = data.rawSeries.sessions?.filter((s) => inDateFilterRange(String(s.created_at ?? ""))) ?? null;
     return CHANNELS.map((channel) => {
@@ -570,7 +623,7 @@ export function useAdminDashboard() {
         failed: data.rawSeries.sessionsFailed,
       };
     });
-  }, [data, inDateFilterRange]);
+  }, [data, fromKey, inDateFilterRange, toKey]);
 
   const allSortedProductRows = useMemo(() => {
     if (!data?.rawSeries.products) return [];
@@ -767,22 +820,69 @@ export function useAdminDashboard() {
     );
     const costData = data.rawSeries.financeCostData;
     if (data.rawSeries.agg && paidOrders.length === 0) {
+      const agg = data.rawSeries.agg;
       const rawItems =
         costData && Array.isArray(costData.orderItems)
           ? costData.orderItems.filter((item) => inDateFilterRange(item.created_at))
           : [];
       const balancePaidAmount = Number((periodStats?.balanceConsumeAmount ?? 0).toFixed(2));
+      const fiatFlowsInRange = (agg.daily_fiat_flows ?? []).filter(
+        (flow) => Boolean(flow.day && flow.day >= fromKey && flow.day <= toKey && safeNumber(flow.amount) > 0)
+      );
+      const syntheticPaidOrders = fiatFlowsInRange
+        .filter((flow) => flow.source === "order")
+        .map((flow, idx) => ({
+          id: `agg-order-${flow.day}-${flow.method}-${idx}`,
+          total_amount: safeNumber(flow.amount),
+          refunded_amount: 0,
+          status: "paid",
+          payment_status: "paid",
+          payment_method: flow.method,
+          created_at: `${flow.day}T12:00:00+08:00`,
+        }));
+      const syntheticPaidRecharges = fiatFlowsInRange
+        .filter((flow) => flow.source === "recharge")
+        .map((flow, idx) => ({
+          id: `agg-recharge-${flow.day}-${flow.method}-${idx}`,
+          channel_code: flow.method,
+          credited_amount: safeNumber(flow.amount),
+          amount: safeNumber(flow.amount),
+          created_at: `${flow.day}T12:00:00+08:00`,
+        }));
+
+      // Fallback to daily_orders.fiat_online_amount / daily_recharges.fiat_succeeded_amount if daily_fiat_flows is absent
+      if (syntheticPaidOrders.length === 0) {
+        for (const row of agg.daily_orders ?? []) {
+          if (!row.day || row.day < fromKey || row.day > toKey) continue;
+          const fiatAmt = safeNumber(row.fiat_online_amount);
+          if (fiatAmt > 0) {
+            syntheticPaidOrders.push({
+              id: `agg-order-fallback-${row.day}`,
+              total_amount: fiatAmt,
+              refunded_amount: 0,
+              status: "paid",
+              payment_status: "paid",
+              payment_method: "alipay",
+              created_at: `${row.day}T12:00:00+08:00`,
+            });
+          }
+        }
+      }
+      const fallbackFiatRecharge = (agg.daily_recharges ?? [])
+        .filter((row) => Boolean(row.day && row.day >= fromKey && row.day <= toKey))
+        .reduce((sum, row) => sum + safeNumber(row.fiat_succeeded_amount), 0);
+
       const baseSummary = computeFinanceCostSummary({
         gmv: rangeGmv,
         recharge: rangeRecharge,
-        fiatRecharge: 0,
-        paidRecharges: [],
-        paidOrders: [],
+        fiatRecharge: syntheticPaidRecharges.length > 0 ? undefined : fallbackFiatRecharge,
+        paidRecharges: syntheticPaidRecharges.length > 0 ? syntheticPaidRecharges : undefined,
+        paidOrders: syntheticPaidOrders,
         orderItems: rawItems,
         products: data.rawSeries.products ?? [],
         costData,
       });
-      const revenue = Number((rangeGmv - balancePaidAmount + rangeRecharge).toFixed(2));
+      const revenue = Number((Math.max(0, rangeGmv - balancePaidAmount) + rangeRecharge).toFixed(2));
       return {
         ...baseSummary,
         balancePaidAmount,
@@ -812,13 +912,45 @@ export function useAdminDashboard() {
       products: data.rawSeries.products ?? [],
       costData,
     });
-  }, [data, inDateFilterRange, periodStats?.balanceConsumeAmount, rangeGmv, rangeRecharge]);
+  }, [data, fromKey, inDateFilterRange, periodStats?.balanceConsumeAmount, rangeGmv, rangeRecharge, toKey]);
   const rechartPoints = useMemo(() => {
     if (!data) return [];
     const sameDay = fromKey === toKey;
 
     if (data.rawSeries.agg && (data.rawSeries.orders?.length ?? 0) === 0) {
       const agg = data.rawSeries.agg;
+      if (sameDay) {
+        const todayBizKey = formatBusinessDateKey(startOfToday());
+        const yesterdayBizKey = formatBusinessDateKey(addDays(startOfToday(), -1));
+        const hourlyRows =
+          fromKey === todayBizKey
+            ? agg.hourly_today
+            : fromKey === yesterdayBizKey
+              ? agg.hourly_yesterday
+              : null;
+        if (Array.isArray(hourlyRows) && hourlyRows.length > 0) {
+          const byHour = new Map(hourlyRows.map((row) => [Number(row.hour), row]));
+          return Array.from({ length: 24 }, (_, hour) => {
+            const h = byHour.get(hour);
+            const uv = safeNumber(h?.uv);
+            const buyers = safeNumber(h?.buyers_count);
+            return {
+              date: `${fromKey} ${String(hour).padStart(2, "0")}:00`,
+              label: `${String(hour).padStart(2, "0")}:00`,
+              payAmount: Number(safeNumber(h?.pay_amount).toFixed(2)),
+              rechargeAmount: Number(safeNumber(h?.recharge_amount).toFixed(2)),
+              orderCount: safeNumber(h?.order_count),
+              paidOrderCount: safeNumber(h?.paid_count),
+              views: safeNumber(h?.pv),
+              visitors: uv,
+              newUsers: safeNumber(h?.new_users),
+              conversionRate: uv > 0 ? Number(((buyers / uv) * 100).toFixed(1)) : 0,
+              distributionOrders: 0,
+              distributionAmount: 0,
+            };
+          });
+        }
+      }
       const ordersByDay = new Map((agg.daily_orders ?? []).map((row) => [row.day, row]));
       const rechargesByDay = new Map((agg.daily_recharges ?? []).map((row) => [row.day, row]));
       const visitsByDay = new Map((agg.daily_visits ?? []).map((row) => [row.day, row]));

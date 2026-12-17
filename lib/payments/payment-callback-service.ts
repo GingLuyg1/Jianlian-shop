@@ -682,7 +682,7 @@ async function preserveLateOrderPaymentEvidence(
   const { error: sessionError } = await service
     .from("payment_sessions")
     .update({
-      reconcile_status: "manual_review",
+      reconcile_status: "provider_paid_local_unpaid",
       provider_transaction_id: providerTransactionId,
       last_synced_at: checkedAt,
       last_error: message,

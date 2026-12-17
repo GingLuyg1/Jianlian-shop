@@ -80,6 +80,8 @@ type EcoStatusResponse = {
     emailVerified: boolean;
     canReceive: boolean;
     accountMasked: string | null;
+    activePendingCount?: number | null;
+    maxPendingPerEmail?: number | null;
     errorCode?: string;
     errorMessage?: string;
   } | null;
@@ -338,6 +340,24 @@ export default function EcoTransferOutModal({
       statusData.targetCheck.canReceive,
   );
 
+  const activePendingCount =
+    typeof statusData?.targetCheck?.activePendingCount === "number" &&
+    Number.isInteger(statusData.targetCheck.activePendingCount) &&
+    statusData.targetCheck.activePendingCount >= 0
+      ? statusData.targetCheck.activePendingCount
+      : null;
+  const maxPendingPerEmail =
+    typeof statusData?.targetCheck?.maxPendingPerEmail === "number" &&
+    Number.isInteger(statusData.targetCheck.maxPendingPerEmail) &&
+    statusData.targetCheck.maxPendingPerEmail > 0
+      ? statusData.targetCheck.maxPendingPerEmail
+      : null;
+  const pendingAuditLimitReached = Boolean(
+    activePendingCount !== null &&
+      maxPendingPerEmail !== null &&
+      activePendingCount >= maxPendingPerEmail,
+  );
+
   const amountValidationError = useMemo(() => {
     const trimmed = amountInput.trim();
     if (!trimmed) return null;
@@ -363,6 +383,7 @@ export default function EcoTransferOutModal({
       statusData.emailVerified &&
       !statusData.eligibility?.inEmailCooldown &&
       targetReady &&
+      !pendingAuditLimitReached &&
       amountValid,
   );
 
@@ -734,6 +755,19 @@ export default function EcoTransferOutModal({
                         <span className="truncate text-emerald-700">
                           同邮箱已核验：{maskedTargetAccount}
                         </span>
+                        {activePendingCount !== null && maxPendingPerEmail !== null ? (
+                          <span
+                            data-testid="eco-pending-audit-quota"
+                            className={cn(
+                              "ml-1 shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold",
+                              pendingAuditLimitReached
+                                ? "bg-rose-100 text-rose-700"
+                                : "bg-slate-200/80 text-slate-700",
+                            )}
+                          >
+                            待审 {activePendingCount}/{maxPendingPerEmail}
+                          </span>
+                        ) : null}
                       </>
                     ) : (
                       <>
@@ -751,6 +785,17 @@ export default function EcoTransferOutModal({
                   >
                     重检
                   </button>
+                </div>
+              ) : null}
+              {statusData?.enabled && pendingAuditLimitReached ? (
+                <div
+                  data-testid="eco-pending-audit-limit-banner"
+                  className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50/90 px-3 py-2 text-xs text-rose-700"
+                >
+                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    当前邮箱在审核枢纽已有 {activePendingCount}/{maxPendingPerEmail} 笔待审跨站划转，已达并发上限，请等待现有待审单处理完成后再提交新申请。
+                  </span>
                 </div>
               ) : null}
             </div>

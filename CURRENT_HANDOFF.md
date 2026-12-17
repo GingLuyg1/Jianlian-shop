@@ -6,6 +6,60 @@
 
 ---
 
+### [第 2 批深度交叉审计 P0/P1 全量修复 — R1 红队 + 盲测 QA 双轨复审全量整改（12/12 闭环）] Jianlian 发卡网（GingLuyg1/Jianlian-shop）交接回报（2026-12-17）
+- **当前阶段**：`Implemented-PR (R1 Remediated)`（在独立工作树 `D:\Jianlian\jianlian-deep-audit-batch2-20261217` 的 `fix/deep-audit-batch2-p0-p1` 分支上完成四方三权分立第 1 轮红队 + 盲测 QA 全部 7 项 P0 + 5 项 P1/回归测试整改、实跑全套单元/契约/3 套便携 PG17 集成测试/TypeScript/生产构建验证并推送远端；**严禁直推/合并 `main`、严禁触碰任何 2026-07 BEP20 冻结文件/函数、严禁执行远程 Supabase SQL、严禁自动部署、严禁触碰 `jianlian-telegram-poller`**）
+- **分支 / 基线**：
+  - 独立分支：`fix/deep-audit-batch2-p0-p1`（基于 `622c7ad3` 增量修复，共同基线 `origin/main` `af94db97e48556c82d4619fbf4a0308ebb426441`）
+
+#### ⓪ R1 红队 + 盲测 QA 双轨验收 12 项问题闭环清单
+1. **`[JL-R1-P0-DB1]` 修复 `20261217180000_non_frozen_rpc_sb_secret_compat.sql` 生产 100% 必炸回滚**：
+   - DO 块扩充正则全面覆盖 `deliver_digital_order` / `admin_deliver_order_item_manual` 全部 3 种真实历史形态（`20260709/20260720` 的 `v_jwt_role := coalesce(current_setting('request.jwt.claim.role', true), '')`、`20260722/20260811` 的 `coalesce(auth.role(), '')`、`20261203095000` 的 `coalesce(nullif(current_setting('role', true), ''), auth.role(), '')`）；
+   - 将非冻结函数 `public.get_admin_user_management_compatibility()`（`20260811100000`）纳入三源 `sb_secret_` 升级；
+   - 对纯透传 wrapper（体中不含 `auth.role` / `request.jwt.claim.role` / `current_setting('role'`，如 `20260926130000` 旧 4 参数 `complete_account_recharge`）合理豁免 postcheck；
+   - `tests/integration/batch2-migrations-pg17.mjs` 改为安装真实三形态历史函数体实跑双次幂等升级。
+2. **`[JL-R1-P0-DB2]` 严禁照抄未执行 2026-07 冻结迁移 `20260727` 整段覆写 `protect_profile_sensitive_fields()`**：
+   - `20261217180000` 改为基于数据库当前实际存在的 `protect_profile_sensitive_fields()` 定义做原地最小补丁（同时兼容生产实跑的 `20260715` 黑名单版与 `20260727` 白名单版：升级 3 源 `service_role` 判定 + 放行受控 GUC `jianlian.internal_email_sync = 'on'` 仅用于 `email`/`email_changed_at`/`updated_at` 同步，且若为白名单版确保不拦截 `updated_at`），PG17 集成测试同时验证双基线升级与 `updated_at` 触发器并存场景。
+3. **`[JL-R1-P0-PAY1]` 修复 `lib/payments/payment-callback-service.ts:685` 违反数据库 CHECK 约束（PG 23514）**：
+   - `preserveLateOrderPaymentEvidence()` 写入的 `reconcile_status` 由非法 `"manual_review"` 改为合法 `"provider_paid_local_unpaid"`（与第 711 行 `preserveLateRechargePaymentEvidence` 对齐），并在单测与 PG17 真实 `payment_sessions_reconcile_status_check` 约束下双重验证。
+4. **`[JL-R1-P0-AUTH1]` 修复 `/account/security` 3 个发码按钮前后端 Turnstile 契约断裂**：
+   - `app/account/security/page.tsx` 彻底移除对 `POST /api/auth/turnstile` 的预消费，直接保存一次性 `turnstileToken`（换绑邮箱「当前邮箱」与「新邮箱」各自拥有独立 Turnstile 令牌，互不冲突）随 `/api/account/security/send-code` 提交，并在发码完成后立即消费重置 Turnstile（同时保持已发码输入框可见不消失）。
+5. **`[JL-R1-P0-AUTH2]` 修复游客邮箱查单 100% 瘫痪死循环**：
+   - `app/account/orders/page.tsx` 移除 `mode: "verify_turnstile"` 预消费与 `turnstilePass`，直接暂存 `turnstileToken` 随 `mode: "email_send_code"` 提交并在 `finally` 中重置 Turnstile，查单提交不再被发码重置后的状态误拦；`app/api/order-query/route.ts:90` 补齐 `{ requireWhenSecretPresent: true }`。
+6. **`[JL-R1-P0-ECO1]` 跨站协议对齐：`429 TOO_MANY_PENDING_AUDITS` 安全自动退款 + `active_pending_count` 透传消费**：
+   - `lib/eco-transfer/hub-client.ts` 将 `"TOO_MANY_PENDING_AUDITS"` 加入 `ECO_HUB_DETERMINISTIC_REJECT_CODES`（仅白名单 429 自动退，通用 429 保持 `retryable_failure` 不盲退），并解析透传 `active_pending_count` / `max_pending_per_email`；`app/api/eco-transfer/status/route.ts` 透传至 `targetCheck`；`components/eco-transfer/EcoTransferOutModal.tsx` 展示待审配额并在触顶时前置拦截提交。
+7. **`[JL-R1-P0-UI1]` 补齐管理员「跨站划转只读审计」API 与后台视图**：
+   - 新增严格纯只读 API `GET /api/admin/eco-transfers`（`requireApiAdmin` + 超管或 `reports.export` 模块权限校验、分页/状态/目标站/资金来源/关键词筛选、邮箱强制脱敏、零写方法、不暴露 `source_freeze_proof`/`email_sha256`/`metadata`）；
+   - 新增纯只读组件 `components/admin/finance/AdminEcoTransfersAuditPanel.tsx` 并挂接于 `/admin/finance` 第 4 子 Tab（无新增一级菜单、零资金写按钮）。
+8. **`[JL-R1-P1-DB]` 修复 Batch B (`20261217181000`) 3 处 SQL 细节 + 会话吊销兜底**：
+   - `sync_profile_email_from_auth_users` 改用 `jianlian.internal_email_sync = 'on'` 且 `email_changed_at = case when v_old_email <> '' then now() else email_changed_at end`（防首次补绑误触发 72h 冷却）；
+   - `super_admin_direct_order_refund` 取消返佣补齐 `if v_full_refund then` 守卫（防小额部分退款误清全部返佣）；
+   - `refresh_order_fulfillment_status` 对部分缺货已交付项保留真实 `delivered_quantity` 不盲目拉满回 `quantity`；
+   - `app/api/account/security/reset-password-by-code/route.ts` 补齐 `await supabase.auth.signOut({ scope: "global" }).catch(() => undefined)` 兜底。
+9. **`[JL-R1-P1-PAY2]` 修复 SNPay 退款并发双倍累加 `orders.refunded_amount` & 错误码映射**：
+   - `app/api/admin/orders/[orderId]/refund/route.ts` 的 `finalizeConfirmedSnpayRefund` 更新 `refund_requests` 补 `.select("id")` 严格校验受影响行数 `=== 1`（为 0 则幂等直接返回，严禁继续执行 `applyOrderRefundWithCas`）；`mapDirectRefundError` 补齐 `REFUND_GUEST_USER_NOT_ALLOWED` (400) 与 `REFUND_REQUEST_ID_CONFLICT` (409)。
+10. **`[JL-R1-P1-DASH]` 修复 `admin_dashboard_series_agg` 聚合分支 4 项统计回归**：
+    - `admin_dashboard_series_agg` 扩展返回 `hourly_today` / `hourly_yesterday`（24 小时分时桶）、`daily_channel_stats`（按日渠道统计）、`daily_fiat_flows`（按日法币在线收款/充值金额，恢复 `gatewayFee` 通道费与 `netProfit` 精准计算）及 `buyer_totals`（标准周期去重买家数）；同步更新 `components/admin/dashboard/admin-dashboard-types.ts` 与 `hooks/admin/useAdminDashboard.ts`（保留原 11 组兼容壳零白屏）。
+11. **`[JL-R1-P1-OPS]` 修复 2 套新增 systemd Worker 故障 + 2 项安全加固**：
+    - `app/api/internal/email/process/route.ts` 支持无空格头 `X-Email-Worker-Secret`（兼兼容 `Authorization: Bearer`），`ops/systemd/jianlian-email-delivery-worker.service` 改传 `header = X-Email-Worker-Secret:$$EMAIL_WORKER_SECRET` 经 `curl -K -` 杜绝空格截断 401；
+    - `lib/security/rate-limit.ts` 新增独立策略 `temp_phone_reconcile`（60s max 4），`app/api/internal/temp-phone/reconcile/route.ts` 切换至该策略并对齐全 hops + `cf-ray` 回环校验；
+    - `app/api/auth/register/complete/route.ts` 限制 `inviteCode` 字符集 `^[A-Z0-9_-]{2,32}$` 并转义 `ilike` 通配符；`lib/auth/auth-email-otp-service.ts` 6 位码 SHA-256 混入服务端 pepper。
+12. **`[JL-R1-P1-REGR]` 修复本次 Batch 2 打坏的 5 套既有回归测试（8 个失败用例全部归零）**：
+    - 修复 `tests/integration/snpay-execute-gate-hardening.test.mjs`、`tests/unit/admin-order-risk-whitelist.test.mjs`、`lib/payments/payment-session-service.ts`（满足 `account-recharge-expiry.test.mjs` 与 `payment-expiry-source-contract.test.mjs` 双契约）、`tests/unit/payment-security-hardening.test.mjs`、`tests/unit/admin-reconciliation-account-column.test.mjs`。
+
+#### ⓪-B R1 复审全量验证证据
+- **10 套核心单测与修复回归套件**（5 套 `batch2-*.test.mjs` 含新增 `batch2-r1-redteam-remediation.test.mjs` + 5 套修复后的既有测试）：**108/108 PASS（0 fail）**；
+- **7 套关联单测回归**（含 `account-recharge-expiry`、`payment-expiry-source-contract`、`p0-batch1`、`eco-split-modal`、`auth-pending-signup`、`disposable-email`、`security-guest-isolation`）：**54/54 PASS（0 fail）**；
+- **3 套便携 PG17 隔离迁移压测**：
+  - `tests/integration/batch2-migrations-pg17.mjs`（覆盖 `20260709/20260722/20261203095000` 三形态 + `20260715/20260727` 双基线 + `updated_at` 触发器 + CHECK 约束 + 并发退款 + Dashboard 扩展聚合）：**29/29 PASS（`ALL_BATCH2_PG17_CHECKS_PASSED=29`）**；
+  - `tests/integration/rpc-sb-secret-and-auto-refund-pg17.mjs`：**8/8 PASS（`ALL_PG17_CHECKS_PASSED=8`）**；
+  - `tests/integration/xilu-eco-transfer-pg17.mjs`：**15/15 PASS（`ALL_PG17_CHECKS_PASSED=15`）**；
+- **全量契约测试**：`npm run test:contracts` -> **91/91 PASS（0 fail）**；
+- **TypeScript 严格类型检查**：`tsc --noEmit` -> **0 errors**；
+- **Next.js 生产构建**：`NODE_OPTIONS=--max-old-space-size=3072 npm run build` -> **PASS（exit 0）**；
+- **格式与红线核验**：`git diff --check af94db97..HEAD` -> **退出码 0（0 errors）**；`git diff -- supabase/migrations/202607* supabase/migrations/20261217140000*` -> **空（零触碰 2026-07 BEP20 冻结域）**。
+
+---
+
 ### [第 2 批深度交叉审计 P0/P1 全量修复（支付/7供应商 + 非冻结域 `sb_secret_` + 注册直连 Resend + 流量二次止血 + 前端状态机）] Jianlian 发卡网（GingLuyg1/Jianlian-shop）交接回报（2026-12-17）
 - **当前阶段**：`Implemented-PR`（独立分支 `fix/deep-audit-batch2-p0-p1` 基于 `origin/main` `af94db97` 已完成第 1 轮逐行源码交叉复核、全量修复、本地便携 PG17 隔离迁移实测与全量回归验证并推送远端；**严禁直推/合并 `main`、严禁自动执行远程 SQL、严禁自动部署、未触碰 2026-07 BEP20 冻结函数与 `jianlian-telegram-poller`**）
 - **分支 / 基线**：

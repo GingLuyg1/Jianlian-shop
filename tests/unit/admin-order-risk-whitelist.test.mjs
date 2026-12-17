@@ -113,6 +113,7 @@ function loadRiskService(serviceRoleClient) {
       policyPath,
     },
     "@/lib/risk/customer-trust-service": { resolveUserPaymentTrustProfile: async () => null },
+    "@/lib/security/client-ip": { getTrustedClientIp: () => "127.0.0.1" },
     "@/lib/supabase/service-role": {
       getSupabaseServiceRoleClient: () => serviceRoleClient,
     },

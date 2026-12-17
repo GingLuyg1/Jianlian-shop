@@ -140,6 +140,7 @@ export type DashboardSeriesAgg = {
     paid_count: number;
     pay_amount: number;
     balance_consume_amount: number;
+    fiat_online_amount?: number;
     buyers_count: number;
   }>;
   daily_recharges?: Array<{
@@ -147,6 +148,13 @@ export type DashboardSeriesAgg = {
     total_count: number;
     succeeded_count: number;
     succeeded_amount: number;
+    fiat_succeeded_amount?: number;
+  }>;
+  daily_fiat_flows?: Array<{
+    day: string;
+    source: "order" | "recharge";
+    method: string;
+    amount: number;
   }>;
   daily_users?: Array<{ day: string; new_users: number }>;
   user_totals?: {
@@ -156,6 +164,16 @@ export type DashboardSeriesAgg = {
     yesterday_new_users?: number;
     week_new_users?: number;
     paying_buyers_count?: number;
+  };
+  buyer_totals?: {
+    today_buyers?: number;
+    yesterday_buyers?: number;
+    prev_yesterday_buyers?: number;
+    week_buyers?: number;
+    prev_week_buyers?: number;
+    month_buyers?: number;
+    prev_month_buyers?: number;
+    window_buyers?: number;
   };
   daily_referrals?: Array<{ day: string; invited_count: number }>;
   total_referrals?: number;
@@ -172,6 +190,36 @@ export type DashboardSeriesAgg = {
     successful: number;
     amount: number;
     exceptions: number;
+  }>;
+  daily_channel_stats?: Array<{
+    day: string;
+    channel_code: string;
+    initiated: number;
+    successful: number;
+    amount: number;
+    exceptions: number;
+  }>;
+  hourly_today?: Array<{
+    hour: number;
+    order_count: number;
+    paid_count: number;
+    pay_amount: number;
+    recharge_amount: number;
+    pv: number;
+    uv: number;
+    new_users: number;
+    buyers_count: number;
+  }>;
+  hourly_yesterday?: Array<{
+    hour: number;
+    order_count: number;
+    paid_count: number;
+    pay_amount: number;
+    recharge_amount: number;
+    pv: number;
+    uv: number;
+    new_users: number;
+    buyers_count: number;
   }>;
   product_ranks?: Array<{
     id: string;

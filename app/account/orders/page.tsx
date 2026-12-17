@@ -237,9 +237,7 @@ function MyOrdersContent() {
   const [guestEmailInput, setGuestEmailInput] = useState("");
   const [turnstileSiteKey, setTurnstileSiteKey] = useState("");
   const [turnstileEnabled, setTurnstileEnabled] = useState(false);
-  const [cfVerified, setCfVerified] = useState(false);
-  const [cfVerifying, setCfVerifying] = useState(false);
-  const [turnstilePass, setTurnstilePass] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
   const [turnstileResetSignal, setTurnstileResetSignal] = useState(0);
   const [guestOtpCode, setGuestOtpCode] = useState("");
   const [otpSending, setOtpSending] = useState(false);
@@ -272,7 +270,8 @@ function MyOrdersContent() {
   const autoTokenQueriedRef = useRef(false);
 
   const cfRequired = turnstileEnabled && Boolean(turnstileSiteKey);
-  const showOtpInput = !cfRequired || cfVerified;
+  const hasTurnstileToken = Boolean(turnstileToken);
+  const showOtpInput = !cfRequired || hasTurnstileToken || Boolean(otpSentEmail);
 
   const runTokenLookup = useCallback(async (targetOrderNo: string, targetToken: string, openModalForMember = false) => {
     const cleanOrderNo = targetOrderNo.trim();
@@ -595,43 +594,15 @@ function MyOrdersContent() {
     catch { toast.error("复制失败，请手动复制"); }
   }
 
-  const handleGuestTurnstileVerify = useCallback(async (token: string) => {
-    if (!token || cfVerifying) return;
-    setCfVerifying(true);
+  // Store fresh one-time Turnstile token directly without pre-consuming via mode: "verify_turnstile".
+  const handleGuestTurnstileVerify = useCallback((token: string) => {
+    if (!token) return;
+    setTurnstileToken(token);
     setGuestError("");
-    try {
-      const response = await fetchWithTimeout("/api/order-query", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ mode: "verify_turnstile", turnstileToken: token }),
-      });
-      const payload = (await response.json().catch(() => null)) as {
-        ok?: boolean;
-        turnstilePass?: string;
-        error?: string;
-      } | null;
-      if (!response.ok || !payload?.ok) {
-        setCfVerified(false);
-        setTurnstilePass("");
-        setTurnstileResetSignal((v) => v + 1);
-        setGuestError(payload?.error || "安全验证未通过，请重试");
-        return;
-      }
-      setTurnstilePass(String(payload.turnstilePass ?? ""));
-      setCfVerified(true);
-    } catch {
-      setCfVerified(false);
-      setTurnstilePass("");
-      setTurnstileResetSignal((v) => v + 1);
-      setGuestError("安全验证连接超时，请重试");
-    } finally {
-      setCfVerifying(false);
-    }
-  }, [cfVerifying]);
+  }, [setGuestError]);
 
   const resetGuestTurnstile = useCallback(() => {
-    setCfVerified(false);
-    setTurnstilePass("");
+    setTurnstileToken("");
     setTurnstileResetSignal((v) => v + 1);
   }, []);
 
@@ -643,10 +614,12 @@ function MyOrdersContent() {
       setGuestError("请先输入下单时填写的有效邮箱地址。");
       return;
     }
-    if (cfRequired && !cfVerified) {
+    if (cfRequired && !turnstileToken) {
+      setOtpSentEmail("");
       setGuestError("请先完成 Cloudflare 安全验证后再获取邮箱验证码。");
       return;
     }
+    const tokenToSend = turnstileToken;
     setOtpSending(true);
     try {
       const response = await fetchWithTimeout("/api/order-query", {
@@ -655,7 +628,7 @@ function MyOrdersContent() {
         body: JSON.stringify({
           mode: "email_send_code",
           email: normalized,
-          turnstilePass: turnstilePass || undefined,
+          turnstileToken: tokenToSend || undefined,
         }),
       });
       const payload = (await response.json().catch(() => null)) as {
@@ -669,9 +642,6 @@ function MyOrdersContent() {
         if (payload?.waitSeconds && payload.waitSeconds > 0) {
           setOtpCooldownUntilMs(Date.now() + payload.waitSeconds * 1000);
         }
-        if (payload?.code && payload.code.startsWith("TURNSTILE_")) {
-          resetGuestTurnstile();
-        }
         throw new Error(payload?.error || "发送邮箱验证码失败，请稍后重试");
       }
       setOtpSentEmail(normalized);
@@ -681,6 +651,9 @@ function MyOrdersContent() {
       setGuestError(err instanceof Error ? err.message : "发送邮箱验证码失败，请稍后重试");
     } finally {
       setOtpSending(false);
+      if (cfRequired) {
+        resetGuestTurnstile();
+      }
     }
   }
 
@@ -693,12 +666,12 @@ function MyOrdersContent() {
       setGuestError("请输入下单时填写的有效邮箱地址。");
       return;
     }
-    if (cfRequired && !cfVerified) {
-      setGuestError("请先完成下方 Cloudflare 人机验证并获取邮箱验证码后再查询。");
-      return;
-    }
     const cleanCode = guestOtpCode.trim();
     if (!/^\d{6}$/.test(cleanCode)) {
+      if (cfRequired && !hasTurnstileToken && !otpSentEmail) {
+        setGuestError("请先完成下方 Cloudflare 人机验证并获取邮箱验证码后再查询。");
+        return;
+      }
       setGuestError("请先获取并输入邮箱收到的 6 位数字验证码。");
       return;
     }
@@ -976,15 +949,14 @@ function MyOrdersContent() {
                               <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-semibold text-[#5C4B3E]">
                                 <span>Cloudflare 人机验证</span>
                                 <span className="text-[11px] font-normal text-[#8E7866]">
-                                  {cfVerifying ? "正在核验..." : "通过后自动切入邮箱验证码"}
+                                  通过后自动切入邮箱验证码
                                 </span>
                               </div>
                               <TurnstileWidget
                                 siteKey={turnstileSiteKey}
-                                onVerify={(token) => void handleGuestTurnstileVerify(token)}
+                                onVerify={handleGuestTurnstileVerify}
                                 onExpire={() => {
-                                  setCfVerified(false);
-                                  setTurnstilePass("");
+                                  setTurnstileToken("");
                                 }}
                                 resetSignal={turnstileResetSignal}
                               />
@@ -1007,18 +979,32 @@ function MyOrdersContent() {
                               <label htmlFor="orders-guest-otp" className="text-xs font-bold text-[#5C4B3E]">
                                 邮箱验证码
                               </label>
-                              {cfRequired && cfVerified ? (
+                              {cfRequired && hasTurnstileToken ? (
                                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
                                   <ShieldCheck className="h-3 w-3" />
                                   <span>人机验证已通过</span>
                                   <button
                                     type="button"
-                                    onClick={resetGuestTurnstile}
+                                    onClick={() => {
+                                      setOtpSentEmail("");
+                                      resetGuestTurnstile();
+                                    }}
                                     className="ml-0.5 text-emerald-600 underline hover:text-emerald-800"
                                   >
                                     重验
                                   </button>
                                 </span>
+                              ) : cfRequired && otpSentEmail ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOtpSentEmail("");
+                                    resetGuestTurnstile();
+                                  }}
+                                  className="text-[11px] font-medium text-[#C24D18] underline hover:text-[#9A3A0E]"
+                                >
+                                  重新安全验证以重发
+                                </button>
                               ) : (
                                 <span className="text-[11px] text-[#8E7866]">需核验下单邮箱本人身份</span>
                               )}
@@ -1043,7 +1029,7 @@ function MyOrdersContent() {
                                 type="button"
                                 variant="outline"
                                 tabIndex={showOtpInput ? 0 : -1}
-                                disabled={otpSending || otpCoolingDown || !showOtpInput}
+                                disabled={otpSending || otpCoolingDown || !showOtpInput || (cfRequired && !hasTurnstileToken)}
                                 onClick={() => void handleSendGuestOtp()}
                                 className="h-10 shrink-0 rounded-xl border-transparent bg-white/95 px-4 text-xs font-semibold text-[#C24D18] shadow-2xs transition-colors hover:border-[#dfbe9e] hover:bg-[#FFF6ED]"
                               >

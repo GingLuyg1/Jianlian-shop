@@ -44,18 +44,35 @@ function extractProvidedSecret(request: Request): string {
   return "";
 }
 
+function normalizeIpToken(raw: string): string {
+  const trimmed = raw.trim().toLowerCase();
+  if (!trimmed) return "";
+  if (trimmed.startsWith("[")) {
+    const end = trimmed.indexOf("]");
+    return end > 1 ? trimmed.slice(1, end) : trimmed;
+  }
+  if (/^\d+\.\d+\.\d+\.\d+:\d+$/.test(trimmed)) {
+    return trimmed.slice(0, trimmed.lastIndexOf(":"));
+  }
+  return trimmed;
+}
+
 function isLoopbackIp(raw: string): boolean {
-  const normalized = raw.trim().toLowerCase().replace(/^::ffff:/, "");
+  const normalized = normalizeIpToken(raw).replace(/^::ffff:/, "");
   return normalized === "127.0.0.1" || normalized === "::1" || normalized === "localhost";
 }
 
 function isAllowedLoopbackSource(request: Request): boolean {
   const cfIp = request.headers.get("cf-connecting-ip")?.trim();
-  if (cfIp) return false;
+  const cfRay = request.headers.get("cf-ray")?.trim();
+  if (cfIp || cfRay) return false;
   const xff = request.headers.get("x-forwarded-for")?.trim();
   if (xff) {
-    const first = xff.split(",")[0]?.trim() ?? "";
-    if (!first || !isLoopbackIp(first)) return false;
+    const hops = xff
+      .split(",")
+      .map((item) => normalizeIpToken(item))
+      .filter(Boolean);
+    if (hops.length === 0 || hops.some((ip) => !isLoopbackIp(ip))) return false;
   }
   const realIp = request.headers.get("x-real-ip")?.trim();
   if (realIp && !isLoopbackIp(realIp)) return false;
@@ -105,7 +122,7 @@ function authorizeTempPhoneReconcileJob(request: Request, requestId: string) {
   }
 
   const taskLimit = checkRateLimit(
-    "internal_task",
+    "temp_phone_reconcile",
     getInternalTaskRateLimitKey(matched, "temp_phone_reconcile")
   );
   if (!taskLimit.allowed) {

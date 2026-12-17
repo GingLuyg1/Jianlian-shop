@@ -28,6 +28,12 @@ function mapDirectRefundError(rawMessage: string): { message: string; status: nu
   if (msg.includes("REFUND_ORDER_NOT_FOUND")) return { message: "订单不存在。", status: 404 };
   if (msg.includes("REFUND_ORDER_NOT_PAID")) return { message: "仅已支付订单可发起退款。", status: 400 };
   if (msg.includes("REFUND_ORDER_NO_USER_ACCOUNT")) return { message: "该订单未关联用户账户，无法退回账户余额。", status: 400 };
+  if (msg.includes("REFUND_GUEST_USER_NOT_ALLOWED")) {
+    return { message: "游客账号订单不支持退回站内余额，请核查后登记外部原路退款。", status: 400 };
+  }
+  if (msg.includes("REFUND_REQUEST_ID_CONFLICT")) {
+    return { message: "该退款请求幂等号已被其他订单占用，请刷新页面后重试。", status: 409 };
+  }
   if (msg.includes("REFUND_ORDER_ALREADY_REFUNDED")) return { message: "该订单已全额退款，不可重复退款。", status: 409 };
   if (msg.includes("REFUND_AMOUNT_EXCEEDS_REFUNDABLE")) {
     return { message: "退款金额超出商品当前可退上限（增值服务费不参与退款）。", status: 400 };
@@ -326,7 +332,7 @@ export async function POST(request: Request, context: RouteContext) {
         reconciledViaQuery: boolean;
       }) => {
         const completedIso = new Date().toISOString();
-        const { error: refundFinalizeErr } = await serviceClient
+        const { data: finalizedRows, error: refundFinalizeErr } = await serviceClient
           .from("refund_requests")
           .update({
             status: "succeeded",
@@ -336,13 +342,54 @@ export async function POST(request: Request, context: RouteContext) {
             review_note: `德云付 API ${channelLabel}成功（平台退款单号：${input.confirmedProviderRefundId}${input.reconciledViaQuery ? "，经反查确认" : ""}）：${reason}`.slice(0, 500),
           })
           .eq("id", input.refundRecordId)
-          .eq("status", "processing");
+          .eq("status", "processing")
+          .select("id");
 
         if (refundFinalizeErr) {
           console.error("[Admin SNPAY Refund] failed to mark refund_requests succeeded", {
             orderId,
             refundId: input.refundRecordId,
             message: refundFinalizeErr.message,
+          });
+          return NextResponse.json(
+            {
+              error: `德云付已确认退款成功（退款单号 ${input.refundNo}），但更新本地退款单状态失败，请刷新订单核对后再操作，切勿重复退款。`,
+              code: "REFUND_REQUEST_FINALIZE_FAILED",
+              refundNo: input.refundNo,
+              providerRefundId: input.confirmedProviderRefundId,
+            },
+            { status: 500 }
+          );
+        }
+
+        if (!Array.isArray(finalizedRows) || finalizedRows.length !== 1) {
+          // Another concurrent request already transitioned this processing refund_request to a terminal state.
+          // Return idempotently and NEVER re-run applyOrderRefundWithCas (prevents double-adding orders.refunded_amount).
+          const { data: latestOrder } = await serviceClient
+            .from("orders")
+            .select("refunded_amount,status,payment_status")
+            .eq("id", orderId)
+            .maybeSingle();
+          const { data: latestRefund } = await serviceClient
+            .from("refund_requests")
+            .select("refund_no,approved_amount,provider_refund_id")
+            .eq("id", input.refundRecordId)
+            .maybeSingle();
+          return NextResponse.json({
+            ok: true,
+            result: {
+              ok: true,
+              idempotent: true,
+              reconciled_via_query: input.reconciledViaQuery,
+              refund_no: String(latestRefund?.refund_no ?? input.refundNo),
+              order_no: String(orderRow.order_no ?? orderId),
+              refund_amount: Number(latestRefund?.approved_amount ?? input.confirmedAmount),
+              total_refunded: Number(latestOrder?.refunded_amount ?? orderRow.refunded_amount ?? input.confirmedAmount),
+              refund_method: "snpay_api",
+              provider_refund_id: String(latestRefund?.provider_refund_id ?? input.confirmedProviderRefundId),
+              order_status: String(latestOrder?.status ?? orderRow.status ?? ""),
+              payment_status: String(latestOrder?.payment_status ?? orderRow.payment_status ?? ""),
+            },
           });
         }
 

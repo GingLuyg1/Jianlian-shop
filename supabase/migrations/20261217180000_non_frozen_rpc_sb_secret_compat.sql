@@ -22,79 +22,128 @@ set local statement_timeout = '60s';
 
 -- ----------------------------------------------------------------------------
 -- 1. public.protect_profile_sensitive_fields()
---    Preserves signature, SECURITY DEFINER, search_path = public, and
---    revoke-all ACL. Adds 3-source service_role check and controlled local-GUC
---    passthrough exclusively for the auth.users -> profiles email sync trigger
---    (still blocking any non-email sensitive field mutation on that path).
+--    In-place minimal patch preserving whichever deployed baseline is present:
+--      - 20260715 sensitive-column denylist (currently running in production), OR
+--      - 20260727 allowlist variant (ensuring 'updated_at' is not blocked).
+--    Upgrades service_role detection to 3-source sb_secret_ compatibility and
+--    permits controlled GUC jianlian.internal_email_sync = 'on' strictly when
+--    ONLY email / email_changed_at / updated_at change.
+--    Preserves signature, SECURITY DEFINER, search_path, and existing ACLs.
 -- ----------------------------------------------------------------------------
-create or replace function public.protect_profile_sensitive_fields()
-returns trigger
-language plpgsql
-security definer
-set search_path = public
-as $$
+do $patch_protect_profile_sensitive_fields$
 declare
-  v_is_service boolean := (
-    pg_catalog.current_setting('role', true) = 'service_role'
-    or coalesce(auth.role(), '') = 'service_role'
-    or coalesce(pg_catalog.current_setting('request.jwt.claim.role', true), '') = 'service_role'
-  );
+  v_sig regprocedure := to_regprocedure('public.protect_profile_sensitive_fields()');
+  v_def text;
+  v_patched text;
+  v_orig_acl aclitem[];
+  v_orig_secdef boolean;
+  v_orig_config text[];
+  v_is_service_expr constant text :=
+    $expr$(pg_catalog.current_setting('role', true) = 'service_role' or coalesce(auth.role(), '') = 'service_role' or coalesce(pg_catalog.current_setting('request.jwt.claim.role', true), '') = 'service_role')$expr$;
+  v_guc_guard constant text := E'\n  if coalesce(pg_catalog.current_setting(''jianlian.internal_email_sync'', true), '''') = ''on'' then\n    if (to_jsonb(new) - array[''email'', ''email_changed_at'', ''updated_at'']::text[])\n       is not distinct from\n       (to_jsonb(old) - array[''email'', ''email_changed_at'', ''updated_at'']::text[]) then\n      return new;\n    end if;\n    raise exception ''PROFILE_SENSITIVE_FIELD_UPDATE_DENIED'';\n  end if;\n';
 begin
-  if v_is_service
-     or public.is_super_admin(auth.uid()) then
-    return new;
+  if v_sig is null then
+    raise notice 'public.protect_profile_sensitive_fields() not found; skipping in-place patch';
+    return;
   end if;
 
-  -- Controlled passthrough solely for AFTER UPDATE OF email ON auth.users trigger:
-  -- only email / email_changed_at / updated_at may change on that path.
-  if coalesce(pg_catalog.current_setting('app.sync_auth_email_trigger', true), '') = '1' then
-    if (
-      to_jsonb(new) - array[
-        'email',
-        'email_changed_at',
-        'updated_at'
-      ]::text[]
-    ) is not distinct from (
-      to_jsonb(old) - array[
-        'email',
-        'email_changed_at',
-        'updated_at'
-      ]::text[]
-    ) then
-      return new;
+  select replace(pg_catalog.pg_get_functiondef(p.oid), E'\r\n', E'\n'),
+         p.proacl,
+         p.prosecdef,
+         p.proconfig
+    into v_def, v_orig_acl, v_orig_secdef, v_orig_config
+  from pg_catalog.pg_proc p
+  where p.oid = v_sig;
+
+  v_patched := v_def;
+
+  -- Step A: Upgrade service_role gate to 3-source OR (handles 20260715, 20260727, and 2-source forms).
+  if position($needle$current_setting('role', true)$needle$ in v_patched) = 0
+     or position($needle$request.jwt.claim.role$needle$ in v_patched) = 0 then
+    v_patched := regexp_replace(
+      v_patched,
+      $re$coalesce\(\s*nullif\(\s*(?:pg_catalog\.)?current_setting\(\s*'role'\s*,\s*true\s*\)\s*,\s*''\s*\)\s*,\s*auth\.role\(\)\s*,\s*''\s*\)\s*=\s*'service_role'$re$,
+      v_is_service_expr,
+      'gi'
+    );
+    v_patched := regexp_replace(
+      v_patched,
+      $re$coalesce\(\s*auth\.role\(\)\s*,\s*''\s*\)\s*=\s*'service_role'$re$,
+      v_is_service_expr,
+      'gi'
+    );
+    v_patched := regexp_replace(
+      v_patched,
+      $re$auth\.role\(\)\s*=\s*'service_role'$re$,
+      v_is_service_expr,
+      'gi'
+    );
+  end if;
+
+  -- Step B: Inject controlled jianlian.internal_email_sync = 'on' passthrough after service_role/super_admin early return.
+  if position('jianlian.internal_email_sync' in v_patched) = 0 then
+    if position('app.sync_auth_email_trigger' in v_patched) > 0 then
+      v_patched := replace(
+        v_patched,
+        $old$coalesce(pg_catalog.current_setting('app.sync_auth_email_trigger', true), '') = '1'$old$,
+        $new$coalesce(pg_catalog.current_setting('jianlian.internal_email_sync', true), '') = 'on'$new$
+      );
+    else
+      v_patched := regexp_replace(
+        v_patched,
+        $re$(if\s+.*?service_role.*?return\s+new;\s*end\s+if;)$re$,
+        '\1' || v_guc_guard,
+        'i'
+      );
     end if;
-    raise exception 'PROFILE_SENSITIVE_FIELD_UPDATE_DENIED';
   end if;
 
-  -- Compare every deployed or future column except the five user-editable
-  -- profile fields. This is NULL-safe and prevents a later broad grant from
-  -- exposing financial, authorization, referral, risk or audit columns.
-  if (
-    to_jsonb(new) - array[
-      'display_name',
-      'phone',
-      'recipient_name',
-      'shipping_address',
-      'avatar_url'
-    ]::text[]
-  ) is distinct from (
-    to_jsonb(old) - array[
-      'display_name',
-      'phone',
-      'recipient_name',
-      'shipping_address',
-      'avatar_url'
-    ]::text[]
+  -- Step C: If allowlist variant (20260727) is deployed, ensure 'updated_at' is allowed alongside profile fields.
+  if position('to_jsonb(new)' in lower(v_patched)) > 0
+     and position('''avatar_url''' in v_patched) > 0
+     and regexp_replace(v_patched, $re$'email'\s*,\s*'email_changed_at'\s*,\s*'updated_at'$re$, '', 'gi') !~* '''updated_at''' then
+    v_patched := regexp_replace(
+      v_patched,
+      $re$'avatar_url'(\s*\])(?:::text\[\])?$re$,
+      '''avatar_url'', ''updated_at''\1::text[]',
+      'gi'
+    );
+  end if;
+
+  if v_patched <> v_def then
+    execute v_patched;
+  end if;
+
+  -- Fail-closed postcheck: verify 3-source check, GUC guard, allowlist updated_at safety, and untouched ACL/security.
+  select replace(pg_catalog.pg_get_functiondef(p.oid), E'\r\n', E'\n')
+    into v_def
+  from pg_catalog.pg_proc p
+  where p.oid = v_sig;
+
+  if position($needle$current_setting('role', true)$needle$ in v_def) = 0
+     or position($needle$request.jwt.claim.role$needle$ in v_def) = 0
+     or position('jianlian.internal_email_sync' in v_def) = 0 then
+    raise exception 'PROTECT_PROFILE_SENSITIVE_FIELDS_PATCH_INCOMPLETE';
+  end if;
+
+  if position('to_jsonb(new)' in lower(v_def)) > 0
+     and position('''avatar_url''' in v_def) > 0
+     and regexp_replace(v_def, $re$'email'\s*,\s*'email_changed_at'\s*,\s*'updated_at'$re$, '', 'gi') !~* '''updated_at''' then
+    raise exception 'PROTECT_PROFILE_ALLOWLIST_UPDATED_AT_MISSING';
+  end if;
+
+  if not exists (
+    select 1
+    from pg_catalog.pg_proc p
+    where p.oid = v_sig
+      and p.prosecdef = v_orig_secdef
+      and p.proconfig is not distinct from v_orig_config
+      and p.proacl is not distinct from v_orig_acl
   ) then
-    raise exception 'PROFILE_SENSITIVE_FIELD_UPDATE_DENIED';
+    raise exception 'PROTECT_PROFILE_SENSITIVE_FIELDS_ACL_DRIFT';
   end if;
-
-  return new;
 end;
-$$;
-
-revoke all on function public.protect_profile_sensitive_fields()
-  from public, anon, authenticated, service_role;
+$patch_protect_profile_sensitive_fields$;
 
 -- ----------------------------------------------------------------------------
 -- 2. public.protect_profile_referral_fields()
@@ -186,7 +235,8 @@ declare
     -- Misc non-frozen RPCs
     'upsert_system_error_event',
     'publish_email_template_atomic',
-    'manage_admin_user'
+    'manage_admin_user',
+    'get_admin_user_management_compatibility'
   ];
 
   v_target_bitrefill_names constant text[] := array[
@@ -203,6 +253,9 @@ declare
 
   v_is_service_expr constant text :=
     $expr$(pg_catalog.current_setting('role', true) = 'service_role' or coalesce(auth.role(), '') = 'service_role' or coalesce(pg_catalog.current_setting('request.jwt.claim.role', true), '') = 'service_role')$expr$;
+
+  v_resolved_role_expr constant text :=
+    $expr$case when (pg_catalog.current_setting('role', true) = 'service_role' or coalesce(auth.role(), '') = 'service_role' or coalesce(pg_catalog.current_setting('request.jwt.claim.role', true), '') = 'service_role') then 'service_role' else coalesce(nullif(pg_catalog.current_setting('role', true), ''), auth.role(), pg_catalog.current_setting('request.jwt.claim.role', true), '') end$expr$;
 
   v_rec record;
   v_def text;
@@ -229,7 +282,7 @@ begin
       raise exception 'FROZEN_BEP20_GUARD_VIOLATION: %.%', v_rec.nspname, v_rec.proname;
     end if;
 
-    select pg_get_functiondef(v_rec.oid) into v_def;
+    select replace(pg_get_functiondef(v_rec.oid), E'\r\n', E'\n') into v_def;
 
     -- Idempotency guard: already upgraded to full 3-source service_role check.
     if position($needle$current_setting('role', true)$needle$ in v_def) > 0
@@ -237,7 +290,27 @@ begin
       continue;
     end if;
 
+    -- Pure pass-through wrapper exemption (e.g. legacy 4-arg complete_account_recharge
+    -- forwarding directly to the 5-arg overload with no role gate of its own).
+    if not (v_rec.nspname = 'public' and v_rec.proname = 'get_admin_user_management_compatibility')
+       and position('auth.role' in lower(v_def)) = 0
+       and position('request.jwt.claim.role' in lower(v_def)) = 0
+       and position($needle$current_setting('role'$needle$ in lower(v_def)) = 0 then
+      raise notice 'Skipping pure pass-through wrapper without role gate: %.% (oid=%)', v_rec.nspname, v_rec.proname, v_rec.oid;
+      continue;
+    end if;
+
     v_patched := v_def;
+
+    -- Special case: get_admin_user_management_compatibility (allow 3-source service_role OR super_admin).
+    if v_rec.nspname = 'public' and v_rec.proname = 'get_admin_user_management_compatibility' then
+      v_patched := regexp_replace(
+        v_patched,
+        $re$if\s+not\s+public\.is_super_admin\(\s*auth\.uid\(\)\s*\)\s+then$re$,
+        'if ' || v_not_service_expr || ' and not public.is_super_admin(auth.uid()) then',
+        'gi'
+      );
+    end if;
 
     -- Special case: upsert_system_error_event (also closes legacy NULL v_role bypass).
     if v_rec.nspname = 'public' and v_rec.proname = 'upsert_system_error_event' then
@@ -259,7 +332,7 @@ begin
       );
       v_patched := regexp_replace(
         v_patched,
-        $re$coalesce\(\s*nullif\(\s*current_setting\(\s*'role'\s*,\s*true\s*\)\s*,\s*''\s*\)\s*,\s*auth\.role\(\)\s*,\s*''\s*\)\s*=\s*'service_role'$re$,
+        $re$coalesce\(\s*nullif\(\s*(?:pg_catalog\.)?current_setting\(\s*'role'\s*,\s*true\s*\)\s*,\s*''\s*\)\s*,\s*auth\.role\(\)\s*,\s*''\s*\)\s*=\s*'service_role'$re$,
         v_is_service_expr,
         'gi'
       );
@@ -297,7 +370,7 @@ begin
       'gi'
     );
 
-    -- Upgrade legacy request.jwt.claim.role <> 'service_role' (e.g. unpatched deliver_digital_order).
+    -- Upgrade legacy request.jwt.claim.role <> 'service_role'.
     v_patched := regexp_replace(
       v_patched,
       $re$coalesce\(\s*(?:pg_catalog\.)?current_setting\(\s*'request\.jwt\.claim\.role'\s*,\s*true\s*\)\s*,\s*''\s*\)\s*(?:<>|!=)\s*'service_role'$re$,
@@ -305,12 +378,36 @@ begin
       'gi'
     );
 
+    -- Upgrade local-variable role assignments used in deliver_digital_order / admin_deliver_order_item_manual
+    -- across all three historical shapes:
+    --   1) 20260709 / 20260720: v_jwt_role text := coalesce(current_setting('request.jwt.claim.role', true), '');
+    --   2) 20260722 / 20260811: v_jwt_role text := coalesce(auth.role(), '');
+    --   3) 20261203095000:      v_jwt_role text := coalesce(nullif(current_setting('role', true), ''), auth.role(), '');
+    v_patched := regexp_replace(
+      v_patched,
+      $re$(:=\s*)coalesce\(\s*nullif\(\s*(?:pg_catalog\.)?current_setting\(\s*'role'\s*,\s*true\s*\)\s*,\s*''\s*\)\s*,\s*auth\.role\(\)\s*,\s*''\s*\)(\s*;)$re$,
+      '\1' || v_resolved_role_expr || '\2',
+      'gi'
+    );
+    v_patched := regexp_replace(
+      v_patched,
+      $re$(:=\s*)coalesce\(\s*(?:pg_catalog\.)?current_setting\(\s*'request\.jwt\.claim\.role'\s*,\s*true\s*\)\s*,\s*''\s*\)(\s*;)$re$,
+      '\1' || v_resolved_role_expr || '\2',
+      'gi'
+    );
+    v_patched := regexp_replace(
+      v_patched,
+      $re$(:=\s*)coalesce\(\s*auth\.role\(\)\s*,\s*''\s*\)(\s*;)$re$,
+      '\1' || v_resolved_role_expr || '\2',
+      'gi'
+    );
+
     if v_patched <> v_def then
       execute v_patched;
     end if;
 
-    -- Fail-closed postcheck: every existing target function MUST contain 3-source check.
-    select pg_get_functiondef(v_rec.oid) into v_def;
+    -- Fail-closed postcheck: every existing target function with a role gate MUST contain 3-source check.
+    select replace(pg_get_functiondef(v_rec.oid), E'\r\n', E'\n') into v_def;
     if position($needle$current_setting('role', true)$needle$ in v_def) = 0
        or position($needle$request.jwt.claim.role$needle$ in v_def) = 0 then
       raise exception 'SB_SECRET_3SOURCE_PATCH_INCOMPLETE: %.% (oid=%)', v_rec.nspname, v_rec.proname, v_rec.oid;

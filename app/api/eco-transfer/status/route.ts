@@ -101,6 +101,8 @@ export async function GET(request: Request) {
     emailVerified: boolean;
     canReceive: boolean;
     accountMasked: string | null;
+    activePendingCount?: number | null;
+    maxPendingPerEmail?: number | null;
     errorCode?: string;
     errorMessage?: string;
   } | null = null;
@@ -152,6 +154,8 @@ export async function GET(request: Request) {
           emailVerified: lookup.emailVerified,
           canReceive: lookup.canReceive,
           accountMasked: lookup.accountMasked,
+          activePendingCount: lookup.activePendingCount,
+          maxPendingPerEmail: lookup.maxPendingPerEmail,
           errorCode: !lookup.exists || !lookup.emailVerified
             ? ECO_ERROR_CODES.TARGET_ACCOUNT_NOT_FOUND
             : !lookup.canReceive

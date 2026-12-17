@@ -170,12 +170,25 @@ try {
       last_login_ip text,
       account_status text not null default 'active',
       risk_status text not null default 'normal',
+      status_reason text,
+      risk_reason text,
+      last_login_at timestamptz,
       email_changed_at timestamptz,
       deleted_at timestamptz,
       anonymized_at timestamptz,
       created_at timestamptz not null default now(),
       updated_at timestamptz not null default now()
     );
+
+    create or replace function public.profiles_touch_updated_at() returns trigger language plpgsql as $$
+    begin
+      new.updated_at := now();
+      return new;
+    end;
+    $$;
+    create trigger a_profiles_touch_updated_at
+      before update on public.profiles
+      for each row execute function public.profiles_touch_updated_at();
 
     create table public.admin_users (
       user_id uuid primary key,
@@ -227,6 +240,7 @@ try {
       delivery_type text not null default 'automatic',
       delivery_status text not null default 'pending',
       delivered_quantity integer not null default 0,
+      delivery_failure_reason text,
       delivery_completed_at timestamptz,
       delivery_status_updated_at timestamptz,
       created_at timestamptz not null default now()
@@ -391,6 +405,9 @@ try {
       id uuid primary key default gen_random_uuid(),
       channel_code text,
       status text,
+      reconcile_status text not null default 'unchecked'
+        constraint payment_sessions_reconcile_status_check
+        check (reconcile_status in ('unchecked','matched','provider_paid_local_unpaid','local_paid_provider_unpaid','amount_mismatch','query_failed')),
       payable_amount numeric(18, 6) default 0,
       created_at timestamptz not null default now()
     );
@@ -514,6 +531,87 @@ try {
     revoke all on function bitrefill_pin_private.entry_status(uuid) from public, anon, authenticated;
     grant execute on function bitrefill_pin_private.entry_status(uuid) to service_role;
 
+    -- Real historical shape 1 (20260709 / 20260720): local v_jwt_role from request.jwt.claim.role
+    create or replace function public.deliver_digital_order(
+      p_order_id uuid,
+      p_trigger_source text default 'system'
+    ) returns jsonb language plpgsql security definer set search_path = public as $$
+    declare
+      v_jwt_role text := coalesce(current_setting('request.jwt.claim.role', true), '');
+    begin
+      if v_jwt_role <> 'service_role' and not public.is_admin(auth.uid()) then
+        raise exception 'delivery requires service role or administrator';
+      end if;
+      return jsonb_build_object('ok', true, 'shape', '20260709');
+    end;
+    $$;
+    revoke all on function public.deliver_digital_order(uuid, text) from public, anon, authenticated;
+    grant execute on function public.deliver_digital_order(uuid, text) to service_role;
+
+    create or replace function public.admin_deliver_order_item_manual(
+      p_order_id uuid,
+      p_order_item_id uuid,
+      p_delivery_content text,
+      p_delivery_note text default null
+    ) returns jsonb language plpgsql security definer set search_path = public as $$
+    declare
+      v_jwt_role text := coalesce(current_setting('request.jwt.claim.role', true), '');
+    begin
+      if v_jwt_role <> 'service_role' then
+        raise exception 'manual delivery requires service role';
+      end if;
+      return jsonb_build_object('ok', true, 'shape', '20260720');
+    end;
+    $$;
+    revoke all on function public.admin_deliver_order_item_manual(uuid, uuid, text, text) from public, anon, authenticated;
+    grant execute on function public.admin_deliver_order_item_manual(uuid, uuid, text, text) to service_role;
+
+    -- Legacy 4-arg pure pass-through complete_account_recharge wrapper (20260926130000) + 5-arg body
+    create or replace function public.complete_account_recharge(
+      p_recharge_id uuid,
+      p_provider_transaction_id text,
+      p_paid_amount numeric,
+      p_currency text,
+      p_paid_at timestamptz
+    ) returns jsonb language plpgsql security definer set search_path = public as $$
+    begin
+      if auth.role() <> 'service_role' then
+        raise exception 'RECHARGE_SERVICE_ROLE_REQUIRED';
+      end if;
+      return jsonb_build_object('ok', true, 'arity', 5);
+    end;
+    $$;
+    revoke all on function public.complete_account_recharge(uuid, text, numeric, text, timestamptz) from public, anon, authenticated;
+    grant execute on function public.complete_account_recharge(uuid, text, numeric, text, timestamptz) to service_role;
+
+    create or replace function public.complete_account_recharge(
+      p_recharge_id uuid,
+      p_provider_transaction_id text,
+      p_paid_amount numeric,
+      p_currency text default 'CNY'
+    ) returns jsonb language plpgsql security definer set search_path = public as $$
+    begin
+      return public.complete_account_recharge(
+        p_recharge_id, p_provider_transaction_id, p_paid_amount, p_currency, statement_timestamp()
+      );
+    end;
+    $$;
+    revoke all on function public.complete_account_recharge(uuid, text, numeric, text) from public, anon, authenticated;
+    grant execute on function public.complete_account_recharge(uuid, text, numeric, text) to service_role;
+
+    -- Non-frozen get_admin_user_management_compatibility (20260811100000)
+    create or replace function public.get_admin_user_management_compatibility()
+    returns jsonb language plpgsql stable security definer set search_path = pg_catalog, public as $$
+    begin
+      if not public.is_super_admin(auth.uid()) then
+        raise exception 'SUPER_ADMIN_REQUIRED';
+      end if;
+      return jsonb_build_object('schemaReady', true);
+    end;
+    $$;
+    revoke all on function public.get_admin_user_management_compatibility() from public, anon, authenticated, service_role;
+    grant execute on function public.get_admin_user_management_compatibility() to authenticated, service_role;
+
     -- Frozen 2026-07 BEP20 sentinel function: MUST remain 100% UNCHANGED after migrations!
     create or replace function public.settle_bep20_automatic_overpayment(p_id uuid) returns jsonb language plpgsql security definer set search_path = public as $$
     begin
@@ -522,8 +620,33 @@ try {
     end;
     $$;
 
-    -- Install triggers on public.profiles
-    create or replace function public.protect_profile_sensitive_fields() returns trigger language plpgsql as $$ begin return new; end; $$;
+    -- Install REAL 20260715 denylist baseline for protect_profile_sensitive_fields() (production baseline)
+    create or replace function public.protect_profile_sensitive_fields()
+    returns trigger language plpgsql security definer set search_path = public as $$
+    begin
+      if auth.role() = 'service_role' or public.is_super_admin(auth.uid()) then
+        return new;
+      end if;
+      if new.id is distinct from old.id
+        or new.email is distinct from old.email
+        or new.role is distinct from old.role
+        or new.balance is distinct from old.balance
+        or new.promotion_balance is distinct from old.promotion_balance
+        or new.invite_code is distinct from old.invite_code
+        or new.referred_by is distinct from old.referred_by
+        or new.account_status is distinct from old.account_status
+        or new.risk_status is distinct from old.risk_status
+        or new.status_reason is distinct from old.status_reason
+        or new.risk_reason is distinct from old.risk_reason
+        or new.last_login_at is distinct from old.last_login_at
+      then
+        raise exception 'PROFILE_SENSITIVE_FIELD_UPDATE_REQUIRES_SUPER_ADMIN';
+      end if;
+      return new;
+    end;
+    $$;
+    revoke all on function public.protect_profile_sensitive_fields() from public, anon, authenticated, service_role;
+
     create or replace function public.protect_profile_referral_fields() returns trigger language plpgsql as $$ begin return new; end; $$;
     create trigger profiles_protect_sensitive_fields before update on public.profiles for each row execute function public.protect_profile_sensitive_fields();
     create trigger profiles_protect_referral_fields before update on public.profiles for each row execute function public.protect_profile_referral_fields();
@@ -532,14 +655,178 @@ try {
 
   const frozenDefBefore = psqlRaw(`select pg_get_functiondef('public.settle_bep20_automatic_overpayment(uuid)'::regprocedure);`).stdout;
 
-  // 1. Run BOTH migrations TWICE for strict idempotency
+  // 1. Run BOTH migrations TWICE for strict idempotency on 20260709/20260720 + 20260715 denylist baseline
   const sqlA = fs.readFileSync(migAPath, "utf8");
   const sqlB = fs.readFileSync(migBPath, "utf8");
   psqlRaw(sqlA);
   psqlRaw(sqlB);
   psqlRaw(sqlA);
   psqlRaw(sqlB);
-  check("1. Double idempotent migration execution (Batch A + Batch B x2)", true);
+  check("1. Double idempotent migration execution (20260709/20260720 + 20260715 denylist + Batch B x2)", true);
+
+  // 1b. Also verify real historical shapes 2 (20260722) & 3 (20261203095000) for deliver_digital_order / admin_deliver_order_item_manual
+  //     AND 20260727 allowlist baseline for protect_profile_sensitive_fields() (both double-idempotent!)
+  psqlRaw(`
+    create or replace function public.deliver_digital_order(p_order_id uuid, p_trigger_source text default 'system')
+    returns jsonb language plpgsql security definer set search_path = public as $$
+    declare
+      v_jwt_role text := coalesce(auth.role(), '');
+    begin
+      if v_jwt_role <> 'service_role' and not public.is_admin(auth.uid()) then
+        raise exception 'delivery requires service role or administrator';
+      end if;
+      return jsonb_build_object('ok', true, 'shape', '20260722');
+    end;
+    $$;
+    create or replace function public.admin_deliver_order_item_manual(p_order_id uuid, p_order_item_id uuid, p_delivery_content text, p_delivery_note text default null)
+    returns jsonb language plpgsql security definer set search_path = public as $$
+    declare
+      v_jwt_role text := coalesce(auth.role(), '');
+    begin
+      if v_jwt_role <> 'service_role' then
+        raise exception 'manual delivery requires service role';
+      end if;
+      return jsonb_build_object('ok', true, 'shape', '20260722');
+    end;
+    $$;
+  `);
+  psqlRaw(sqlA);
+  psqlRaw(sqlA);
+  const s2Deliv = psqlAs(`select public.deliver_digital_order(gen_random_uuid(), 'system')->>'shape';`, { sbSecretMode: true }).stdout.trim();
+  const s2Man = psqlAs(`select public.admin_deliver_order_item_manual(gen_random_uuid(), gen_random_uuid(), 'k')->>'shape';`, { sbSecretMode: true }).stdout.trim();
+  check("1b. Shape 2 (20260722 auth.role()) patches idempotently & works under sb_secret_", s2Deliv === "20260722" && s2Man === "20260722");
+
+  psqlRaw(`
+    create or replace function public.deliver_digital_order(p_order_id uuid, p_trigger_source text default 'system')
+    returns jsonb language plpgsql security definer set search_path = public as $$
+    declare
+      v_jwt_role text := coalesce(nullif(current_setting('role', true), ''), auth.role(), '');
+    begin
+      if v_jwt_role <> 'service_role' and not public.is_admin(auth.uid()) then
+        raise exception 'delivery requires service role or administrator';
+      end if;
+      return jsonb_build_object('ok', true, 'shape', '20261203095000');
+    end;
+    $$;
+    create or replace function public.admin_deliver_order_item_manual(p_order_id uuid, p_order_item_id uuid, p_delivery_content text, p_delivery_note text default null)
+    returns jsonb language plpgsql security definer set search_path = public as $$
+    declare
+      v_jwt_role text := coalesce(nullif(current_setting('role', true), ''), auth.role(), '');
+    begin
+      if v_jwt_role <> 'service_role' then
+        raise exception 'manual delivery requires service role';
+      end if;
+      return jsonb_build_object('ok', true, 'shape', '20261203095000');
+    end;
+    $$;
+  `);
+  psqlRaw(sqlA);
+  psqlRaw(sqlA);
+  const s3Deliv = psqlAs(`select public.deliver_digital_order(gen_random_uuid(), 'system')->>'shape';`, { sbSecretMode: true }).stdout.trim();
+  const s3Man = psqlAs(`select public.admin_deliver_order_item_manual(gen_random_uuid(), gen_random_uuid(), 'k')->>'shape';`, { sbSecretMode: true }).stdout.trim();
+  const s3AuthFail = psqlAs(`select public.admin_deliver_order_item_manual(gen_random_uuid(), gen_random_uuid(), 'k');`, { role: "authenticated", uid: randomUUID(), sbSecretMode: false, allowFail: true });
+  check("1c. Shape 3 (20261203095000 2-source) patches to 3-source idempotently & blocks authenticated", s3Deliv === "20261203095000" && s3Man === "20261203095000" && s3AuthFail.status !== 0);
+
+  // 1d. Verify 20260715 denylist baseline was preserved (NOT overwritten with 20260727 allowlist)
+  const p0715Def = psqlRaw(`select pg_get_functiondef('public.protect_profile_sensitive_fields()'::regprocedure);`).stdout;
+  check(
+    "1d. 20260715 denylist baseline preserved in-place with 3-source + jianlian.internal_email_sync",
+    p0715Def.includes("PROFILE_SENSITIVE_FIELD_UPDATE_REQUIRES_SUPER_ADMIN") &&
+      p0715Def.includes("jianlian.internal_email_sync") &&
+      !p0715Def.includes("display_name"),
+  );
+
+  // 1e. Also test 20260727 allowlist baseline upgrade: adds 'updated_at' so user profile update + updated_at trigger succeeds!
+  const uAllowlist = randomUUID();
+  psqlRaw(`
+    insert into auth.users(id, email, email_confirmed_at) values (${q(uAllowlist)}, 'allow@example.com', now());
+    insert into public.profiles(id, email, display_name, balance) values (${q(uAllowlist)}, 'allow@example.com', 'old', 50);
+    create or replace function public.protect_profile_sensitive_fields()
+    returns trigger language plpgsql security definer set search_path = public as $$
+    begin
+      if coalesce(auth.role(), '') = 'service_role'
+         or public.is_super_admin(auth.uid()) then
+        return new;
+      end if;
+      if (
+        to_jsonb(new) - array[
+          'display_name',
+          'phone',
+          'recipient_name',
+          'shipping_address',
+          'avatar_url'
+        ]::text[]
+      ) is distinct from (
+        to_jsonb(old) - array[
+          'display_name',
+          'phone',
+          'recipient_name',
+          'shipping_address',
+          'avatar_url'
+        ]::text[]
+      ) then
+        raise exception 'PROFILE_SENSITIVE_FIELD_UPDATE_DENIED';
+      end if;
+      return new;
+    end;
+    $$;
+    revoke all on function public.protect_profile_sensitive_fields() from public, anon, authenticated, service_role;
+  `);
+  psqlRaw(sqlA);
+  psqlRaw(sqlA);
+  psqlRaw(`grant select, update on public.profiles to authenticated;`);
+  const allowUserOk = psqlAs(
+    `update public.profiles set display_name = 'new-name' where id = ${q(uAllowlist)};`,
+    { role: "authenticated", uid: uAllowlist, sbSecretMode: false, allowFail: true },
+  );
+  const allowUserBlock = psqlAs(
+    `update public.profiles set account_status = 'suspended' where id = ${q(uAllowlist)};`,
+    { role: "authenticated", uid: uAllowlist, sbSecretMode: false, allowFail: true },
+  );
+  psqlRaw(`revoke select, update on public.profiles from authenticated;`);
+  check(
+    `1e. 20260727 allowlist baseline upgraded with updated_at: user profile save + updated_at trigger succeeds, sensitive update blocked`,
+    allowUserOk.status === 0 && allowUserBlock.status !== 0 && allowUserBlock.stderr.includes("PROFILE_SENSITIVE_FIELD_UPDATE_DENIED"),
+  );
+
+  // Restore 20260715 denylist baseline & re-apply Batch A for remaining checks
+  psqlRaw(`
+    create or replace function public.protect_profile_sensitive_fields()
+    returns trigger language plpgsql security definer set search_path = public as $$
+    begin
+      if auth.role() = 'service_role' or public.is_super_admin(auth.uid()) then
+        return new;
+      end if;
+      if new.id is distinct from old.id
+        or new.email is distinct from old.email
+        or new.role is distinct from old.role
+        or new.balance is distinct from old.balance
+        or new.promotion_balance is distinct from old.promotion_balance
+        or new.invite_code is distinct from old.invite_code
+        or new.referred_by is distinct from old.referred_by
+        or new.account_status is distinct from old.account_status
+        or new.risk_status is distinct from old.risk_status
+        or new.status_reason is distinct from old.status_reason
+        or new.risk_reason is distinct from old.risk_reason
+        or new.last_login_at is distinct from old.last_login_at
+      then
+        raise exception 'PROFILE_SENSITIVE_FIELD_UPDATE_REQUIRES_SUPER_ADMIN';
+      end if;
+      return new;
+    end;
+    $$;
+    revoke all on function public.protect_profile_sensitive_fields() from public, anon, authenticated, service_role;
+  `);
+  psqlRaw(sqlA);
+
+  // Verify normal user profile save + updated_at trigger also succeeds on 20260715 denylist baseline
+  psqlRaw(`grant select, update on public.profiles to authenticated;`);
+  const denyUserOk = psqlAs(
+    `update public.profiles set display_name = 'denylist-name' where id = ${q(uAllowlist)};`,
+    { role: "authenticated", uid: uAllowlist, sbSecretMode: false, allowFail: true },
+  );
+  psqlRaw(`revoke select, update on public.profiles from authenticated;`);
+  check("1f. 20260715 denylist baseline allows ordinary user profile save + updated_at trigger", denyUserOk.status === 0);
 
   // 2. Frozen 2026-07 BEP20 sentinel untouched byte-for-byte
   const frozenDefAfter = psqlRaw(`select pg_get_functiondef('public.settle_bep20_automatic_overpayment(uuid)'::regprocedure);`).stdout;
@@ -553,15 +840,22 @@ try {
   const r5 = psqlAs(`select public.claim_account_recharge_bep20_transfer(gen_random_uuid())->>'ok';`, { sbSecretMode: true });
   const r6 = psqlAs(`select (public.upsert_system_error_event('{"fingerprint":"abc"}'::jsonb)).fingerprint;`, { sbSecretMode: true });
   const r7 = psqlAs(`select bitrefill_pin_private.entry_status(gen_random_uuid())->>'ok';`, { sbSecretMode: true });
+  const r8 = psqlAs(`select public.complete_account_recharge(gen_random_uuid(), 'TX1', 10, 'CNY')->>'ok';`, { sbSecretMode: true });
+  const r9 = psqlAs(`select public.get_admin_user_management_compatibility()->>'schemaReady';`, { sbSecretMode: true });
+  const r9Deny = psqlAs(`select public.get_admin_user_management_compatibility();`, { role: "authenticated", uid: uAllowlist, sbSecretMode: false, allowFail: true });
   check(
-    "3. Batch A sb_secret_ (no JWT claim) succeeds across payment/supplier/trc20/bep20-recharge/error/bitrefill RPCs",
+    "3. Batch A sb_secret_ (no JWT claim) succeeds across payment/supplier/trc20/bep20-recharge/error/bitrefill/wrapper/admin-compat RPCs",
     r1.stdout.trim() === "true" &&
       r2.stdout.trim() === "true" &&
       r3.stdout.trim() === "true" &&
       r4.stdout.trim() === "true" &&
       r5.stdout.trim() === "true" &&
       r6.stdout.trim() === "abc" &&
-      r7.stdout.trim() === "true",
+      r7.stdout.trim() === "true" &&
+      r8.stdout.trim() === "true" &&
+      r9.stdout.trim() === "true" &&
+      r9Deny.status !== 0 &&
+      r9Deny.stderr.includes("SUPER_ADMIN_REQUIRED"),
   );
 
   // 4. AFTER UPDATE OF email ON auth.users syncs profiles.email & email_changed_at and triggers 72h cooldown;
@@ -578,17 +872,27 @@ try {
   const synced = psqlRaw(`select email || '|' || (email_changed_at is not null)::text from public.profiles where id = ${q(uEmail)};`).stdout.trim();
   check("4a. auth.users email update atomically syncs profiles.email & sets email_changed_at", synced === "new@example.com|true");
 
-  // Attempt to forge app.sync_auth_email_trigger GUC as authenticated:
+  // Simulate initial email binding (old.email = null -> new.email = 'first@example.com'): MUST NOT trigger 72h cooldown!
+  const uFirstBind = randomUUID();
+  psqlRaw(`
+    insert into auth.users(id, email) values (${q(uFirstBind)}, null);
+    insert into public.profiles(id, email, balance) values (${q(uFirstBind)}, null, 50);
+    update auth.users set email = 'first@example.com' where id = ${q(uFirstBind)};
+  `);
+  const firstBindState = psqlRaw(`select email || '|' || (email_changed_at is null)::text from public.profiles where id = ${q(uFirstBind)};`).stdout.trim();
+  check("4a0. First-time email binding (old.email empty) syncs email WITHOUT triggering 72h email_changed_at cooldown", firstBindState === "first@example.com|true");
+
+  // Attempt to forge jianlian.internal_email_sync GUC as authenticated:
   // (a) balance mutation is neutralized by profiles_protect_referral_fields
   // (b) account_status mutation is rejected with PROFILE_SENSITIVE_FIELD_UPDATE_DENIED
   psqlRaw(`grant select, update on public.profiles to authenticated;`);
   psqlAs(
-    `select pg_catalog.set_config('app.sync_auth_email_trigger', '1', true); update public.profiles set balance = 99999 where id = ${q(uEmail)};`,
+    `select pg_catalog.set_config('jianlian.internal_email_sync', 'on', true); update public.profiles set balance = 99999 where id = ${q(uEmail)};`,
     { role: "authenticated", uid: uEmail, sbSecretMode: false, allowFail: true },
   );
   const balanceAfterForge = Number(psqlRaw(`select balance from public.profiles where id = ${q(uEmail)};`).stdout.trim());
   const forged2 = psqlAs(
-    `select pg_catalog.set_config('app.sync_auth_email_trigger', '1', true); update public.profiles set account_status = 'suspended' where id = ${q(uEmail)};`,
+    `select pg_catalog.set_config('jianlian.internal_email_sync', 'on', true); update public.profiles set account_status = 'suspended' where id = ${q(uEmail)};`,
     { role: "authenticated", uid: uEmail, sbSecretMode: false, allowFail: true },
   );
   psqlRaw(`revoke select, update on public.profiles from authenticated;`);
@@ -697,7 +1001,7 @@ try {
   );
   check("6c. super_admin_direct_order_refund deducts in-flight refund_requests (95 > 90 rejected)", exceedInFlight.status !== 0 && exceedInFlight.stderr.includes("REFUND_AMOUNT_EXCEEDS_REFUNDABLE"));
 
-  // Partial refund 40 -> payment_status='partially_refunded', multi-row commissions cancelled without TOO_MANY_ROWS
+  // Partial refund 40 -> payment_status='partially_refunded', commissions PRESERVED (only full refund cancels them!)
   const part1 = JSON.parse(
     psqlAs(
       `select public.super_admin_direct_order_refund(${q(orderId)}, 40, 'partial 1', 'REQ-P1');`,
@@ -707,8 +1011,8 @@ try {
   const remAfterPart1 = Number(psqlAs(`select public.get_order_refundable_amount(${q(orderId)});`, { sbSecretMode: true }).stdout.trim());
   const promoAfterPart1 = psqlRaw(`select sum(promotion_balance)::numeric(12,2) from public.profiles where id in (${q(ref1)}, ${q(ref2)});`).stdout.trim();
   check(
-    "6d. Partial refund sets partially_refunded, multi-row commissions loop cleanly, refundable=50",
-    part1.payment_status === "partially_refunded" && remAfterPart1 === 50 && promoAfterPart1 === "0.00",
+    "6d. Partial refund sets partially_refunded, PRESERVES referral commissions, refundable=50",
+    part1.payment_status === "partially_refunded" && remAfterPart1 === 50 && promoAfterPart1 === "8.00",
   );
 
   // Second partial refund via system_auto_refund_order_to_balance on partially_refunded order (20 yuan)
@@ -719,6 +1023,20 @@ try {
     ).stdout.trim(),
   );
   check("6e. system_auto_refund_order_to_balance works on partially_refunded & preserves partially_refunded", part2.ok === true && part2.payment_status === "partially_refunded" && Number(part2.total_refunded) === 60);
+
+  // Mark in-flight refund failed & perform remaining full refund (40 yuan) -> NOW multi-row referral commissions cancel cleanly without TOO_MANY_ROWS!
+  psqlRaw(`update public.refund_requests set status = 'failed' where refund_no = 'RF-INFLIGHT-1';`);
+  const fullRf = JSON.parse(
+    psqlAs(
+      `select public.super_admin_direct_order_refund(${q(orderId)}, 40, 'final full', 'REQ-FULL');`,
+      { role: "authenticated", uid: superAdminId, sbSecretMode: false },
+    ).stdout.trim(),
+  );
+  const promoAfterFull = psqlRaw(`select sum(promotion_balance)::numeric(12,2) from public.profiles where id in (${q(ref1)}, ${q(ref2)});`).stdout.trim();
+  check(
+    "6e2. Full refund cancels multi-row referral_commissions cleanly without TOO_MANY_ROWS",
+    fullRf.payment_status === "refunded" && fullRf.full_refund === true && promoAfterFull === "0.00",
+  );
 
   // Idempotency cross-order conflict check
   const crossConflict = psqlAs(
@@ -751,7 +1069,30 @@ try {
   const mqRow = psqlRaw(`select o.status || '|' || o.fulfillment_status || '|' || oi.delivery_status || '|' || oi.delivered_quantity from public.orders o join public.order_items oi on oi.order_id = o.id where o.id = ${q(mqOrderId)};`).stdout.trim();
   check("7. Multi-qty (qty=5) single-row supplier_delivery stays delivered (not downgraded to processing)", mqStatus === "delivered" && mqRow === "delivered|delivered|delivered|5");
 
-  // 8. Dashboard SQL aggregation RPCs (sb_secret_ + ACL check + 'succeeded' refund count)
+  // 7b. Partial out-of-stock delivered item (qty=5, delivered_quantity=3, failure_reason + partial refund) preserves delivered_quantity=3
+  const oosOrderId = randomUUID();
+  const oosItemId = randomUUID();
+  psqlRaw(`
+    insert into public.orders(id, order_no, user_id, total_amount, refunded_amount, refund_status, status, payment_status, fulfillment_status)
+    values (${q(oosOrderId)}, 'JL-MQ-OOS', ${q(buyerId)}, 50, 20, 'partial', 'delivered', 'partially_refunded', 'delivered');
+    insert into public.order_items(id, order_id, product_name, quantity, line_total, delivery_type, delivery_status, delivered_quantity, delivery_failure_reason)
+    values (${q(oosItemId)}, ${q(oosOrderId)}, '5mail Pack', 5, 50, 'automatic', 'delivered', 3, 'FIVEMAIL_PARTIAL_OUT_OF_STOCK_REFUNDED');
+    insert into public.order_deliveries(order_id, order_item_id, delivery_type, delivery_status)
+    values (${q(oosOrderId)}, ${q(oosItemId)}, 'supplier_delivery', 'delivered');
+  `);
+  const oosStatus = psqlAs(`select public.refresh_order_fulfillment_status(${q(oosOrderId)});`, { sbSecretMode: true }).stdout.trim();
+  const oosRow = psqlRaw(`select oi.delivery_status || '|' || oi.delivered_quantity from public.order_items oi where oi.id = ${q(oosItemId)};`).stdout.trim();
+  check("7b. Partial OOS delivered item preserves true delivered_quantity=3 (not overwritten to 5)", oosStatus === "delivered" && oosRow === "delivered|3");
+
+  // 7c. payment_sessions_reconcile_status_check rejects illegal 'manual_review' (PG 23514) and accepts 'provider_paid_local_unpaid'
+  const badReconcile = psqlRaw(`insert into public.payment_sessions(channel_code, status, reconcile_status, payable_amount) values ('alipay', 'expired', 'manual_review', 10);`, { allowFail: true });
+  const goodReconcile = psqlRaw(`insert into public.payment_sessions(channel_code, status, reconcile_status, payable_amount) values ('alipay', 'expired', 'provider_paid_local_unpaid', 10);`, { allowFail: true });
+  check(
+    "7c. payment_sessions_reconcile_status_check rejects manual_review and accepts provider_paid_local_unpaid",
+    badReconcile.status !== 0 && badReconcile.stderr.includes("payment_sessions_reconcile_status_check") && goodReconcile.status === 0,
+  );
+
+  // 8. Dashboard SQL aggregation RPCs (sb_secret_ + ACL + hourly + daily_channel_stats + daily_fiat_flows + buyer_totals)
   psqlRaw(`
     insert into public.page_visit_events(visit_date, visitor_key, page_path) values
       (now(), 'v1', '/'),
@@ -762,16 +1103,36 @@ try {
       ('Low Stock Item', 'low-stock', 10, 2, 'active'),
       ('Sold Out Item', 'sold-out', 10, 0, 'sold_out');
     insert into public.payment_channels(code, display_name, enabled, configured) values ('alipay', 'Alipay', true, true);
+    insert into public.payment_sessions(channel_code, status, reconcile_status, payable_amount, created_at) values
+      ('alipay', 'paid', 'matched', 88, now()),
+      ('wechat', 'paid', 'matched', 32, now() - interval '2 days');
+    insert into public.orders(order_no, user_id, customer_email, total_amount, status, payment_status, payment_method, paid_at, created_at) values
+      ('JL-DASH-FIAT-1', ${q(buyerId)}, 'repeat@example.com', 100, 'delivered', 'paid', 'alipay', now(), now()),
+      ('JL-DASH-FIAT-2', ${q(buyerId)}, 'repeat@example.com', 50, 'delivered', 'paid', 'wechat', now() - interval '2 days', now() - interval '2 days');
+    insert into public.account_recharges(recharge_no, user_id, user_email, channel_code, amount, credited_amount, status, paid_at, created_at) values
+      ('RC-DASH-FIAT-1', ${q(buyerId)}, 'repeat@example.com', 'alipay', 200, 200, 'paid', now(), now());
   `);
   const seriesAgg = JSON.parse(psqlAs(`select public.admin_dashboard_series_agg(now() - interval '30 days');`, { sbSecretMode: true }).stdout.trim());
   const summaryAgg = JSON.parse(psqlAs(`select public.admin_dashboard_summary_agg();`, { sbSecretMode: true }).stdout.trim());
   const anonSeries = psqlAs(`select public.admin_dashboard_series_agg(now() - interval '7 days');`, { role: "anon", sbSecretMode: false, allowFail: true });
   const totalRefundInSeries = (seriesAgg.daily_refunds || []).reduce((s, r) => s + Number(r.refund_amount || 0), 0);
+  const hourlyTodayArr = Array.isArray(seriesAgg.hourly_today) ? seriesAgg.hourly_today : [];
+  const hourlyYesterdayArr = Array.isArray(seriesAgg.hourly_yesterday) ? seriesAgg.hourly_yesterday : [];
+  const dailyChannelArr = Array.isArray(seriesAgg.daily_channel_stats) ? seriesAgg.daily_channel_stats : [];
+  const dailyFiatArr = Array.isArray(seriesAgg.daily_fiat_flows) ? seriesAgg.daily_fiat_flows : [];
   check(
-    "8. Dashboard SQL agg RPCs return exact PV/UV, succeeded refunds, catalog stats & deny anon",
+    "8. Dashboard SQL agg RPCs return exact PV/UV, succeeded refunds, 24h hourly buckets, daily_channel_stats, daily_fiat_flows, dedup buyer_totals & deny anon",
     Number(seriesAgg.visit_totals.today_pv) === 3 &&
       Number(seriesAgg.visit_totals.today_uv) === 2 &&
-      totalRefundInSeries === 120 &&
+      totalRefundInSeries === 160 &&
+      hourlyTodayArr.length === 24 &&
+      hourlyYesterdayArr.length === 24 &&
+      dailyChannelArr.some((r) => r.channel_code === "alipay" && Number(r.amount) === 88) &&
+      dailyChannelArr.some((r) => r.channel_code === "wechat" && Number(r.amount) === 32) &&
+      dailyFiatArr.some((r) => r.source === "order" && r.method === "alipay" && Number(r.amount) === 100) &&
+      dailyFiatArr.some((r) => r.source === "recharge" && r.method === "alipay" && Number(r.amount) === 200) &&
+      Number(seriesAgg.buyer_totals?.week_buyers) >= 1 &&
+      Number(seriesAgg.buyer_totals?.week_buyers) <= (seriesAgg.daily_orders || []).reduce((s, r) => s + Number(r.buyers_count || 0), 0) &&
       Number(summaryAgg.today.pv) === 3 &&
       Number(summaryAgg.catalog.lowStockProducts) === 1 &&
       anonSeries.status !== 0,

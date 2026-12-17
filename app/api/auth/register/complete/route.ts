@@ -43,10 +43,12 @@ export async function POST(request: Request) {
     const email = String(parsed.data?.email ?? "").trim().toLowerCase();
     const code = String(parsed.data?.code ?? "").trim();
     const password = String(parsed.data?.password ?? "");
-    const normalizedInviteCode = String(parsed.data?.inviteCode ?? "")
+    const rawInviteCode = String(parsed.data?.inviteCode ?? "")
       .trim()
       .toUpperCase()
-      .slice(0, 64);
+      .slice(0, 32);
+    // Restrict inviteCode charset to strict alphanumeric + hyphen/underscore (prevents ilike %/_ wildcard injection).
+    const normalizedInviteCode = /^[A-Z0-9_-]{2,32}$/.test(rawInviteCode) ? rawInviteCode : "";
 
     // Validate email, disposable policy, password policy (8-72 bytes), and OTP format BEFORE consuming OTP.
     if (!email || email.length > 254 || !isEmailFormatValid(email)) {
@@ -157,11 +159,12 @@ export async function POST(request: Request) {
         if (profileRow?.referred_by) {
           inviteBound = true;
         } else {
-          // Try explicit lookup & non-fatal binding if trigger hadn't populated referred_by.
+          // Escape SQL LIKE metacharacters before ilike lookup (defense in depth alongside strict charset filter).
+          const escapedInviteCode = normalizedInviteCode.replace(/[\\%_]/g, "\\$&");
           const { data: inviter } = await service
             .from("profiles")
             .select("id")
-            .ilike("invite_code", normalizedInviteCode)
+            .ilike("invite_code", escapedInviteCode)
             .neq("id", userId)
             .maybeSingle();
 

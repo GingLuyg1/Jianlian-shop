@@ -209,7 +209,7 @@ test("Internal email worker route enforces loopback source, rate limiting, bound
 
   const serviceUnit = readText("ops/systemd/jianlian-email-delivery-worker.service");
   assert.match(serviceUnit, /flock -n -E 0 \/run\/lock\/jianlian-email-delivery-worker\.lock/);
-  assert.match(serviceUnit, /Authorization: Bearer \$\$EMAIL_WORKER_SECRET/);
+  assert.match(serviceUnit, /X-Email-Worker-Secret:\$\$EMAIL_WORKER_SECRET/);
   assert.match(serviceUnit, /-K -/);
   assert.match(serviceUnit, /127\.0\.0\.1:3001/);
   assert.match(serviceUnit, /\/api\/internal\/email\/process/);

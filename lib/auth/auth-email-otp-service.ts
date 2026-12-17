@@ -79,8 +79,20 @@ export function normalizeOtpEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
+function getAuthOtpPepper(): string {
+  const configured =
+    process.env.AUTH_OTP_PEPPER?.trim() ||
+    process.env.EMAIL_CODE_PEPPER?.trim() ||
+    process.env.SUPABASE_SECRET_KEY?.trim() ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    "";
+  return configured ? `v2:${configured}` : "v2:jianlian-auth-otp-default-pepper";
+}
+
 export function hashAuthOtpCode(code: string): string {
-  return createHash("sha256").update(code.trim(), "utf8").digest("hex");
+  return createHash("sha256")
+    .update(`${getAuthOtpPepper()}:${code.trim()}`, "utf8")
+    .digest("hex");
 }
 
 export function safeOtpHashEquals(expectedHex: string, actualHex: string): boolean {

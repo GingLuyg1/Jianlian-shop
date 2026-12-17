@@ -1328,7 +1328,7 @@ test("[Callback Late Order + Minimal Log Writes] expired order callback blocks c
   }
 
   assert.equal(completePaymentCalls, 0, "Expired order callback MUST NOT call completePayment");
-  assert.equal(sessionUpdates.some((u) => u.reconcile_status === "manual_review"), true);
+  assert.equal(sessionUpdates.some((u) => u.reconcile_status === "provider_paid_local_unpaid"), true);
   assert.equal(reconciliations.length, 1);
   assert.equal(reconciliations[0].result, "manual_review");
   assert.equal(reconciliations[0].error_code, "CALLBACK_ORDER_PAID_AFTER_EXPIRY");

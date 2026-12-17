@@ -82,7 +82,9 @@ export async function POST(request: Request) {
     }
 
     // Globally revoke existing sessions & refresh tokens after password reset.
+    // Also call auth.signOut({ scope: "global" }) as a hosted-Supabase fallback when auth_revoke_user_sessions lacks auth schema delete privilege.
     await revokeAuthUserSessions(user.id, service);
+    await supabase.auth.signOut({ scope: "global" }).catch(() => undefined);
 
     return NextResponse.json(
       {

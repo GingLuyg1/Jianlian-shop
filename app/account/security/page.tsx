@@ -207,11 +207,19 @@ export default function AccountSecurityPage() {
   // Cloudflare Turnstile gate for OTP email sending (morphs into OTP input once verified)
   const [turnstileSiteKey, setTurnstileSiteKey] = useState("");
   const [turnstileEnabled, setTurnstileEnabled] = useState(false);
-  const [cfVerified, setCfVerified] = useState(false);
-  const [cfVerifying, setCfVerifying] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState("");
   const [cfResetSignal, setCfResetSignal] = useState(0);
+  const [newEmailTurnstileToken, setNewEmailTurnstileToken] = useState("");
+  const [newEmailCfResetSignal, setNewEmailCfResetSignal] = useState(0);
+  const [currentOtpSentOnce, setCurrentOtpSentOnce] = useState(false);
+  const [newOtpSentOnce, setNewOtpSentOnce] = useState(false);
+  const [pwdOtpSentOnce, setPwdOtpSentOnce] = useState(false);
   const cfRequired = turnstileEnabled && Boolean(turnstileSiteKey);
-  const showOtpInputs = !cfRequired || cfVerified;
+  const hasPrimaryToken = Boolean(turnstileToken);
+  const hasNewEmailToken = Boolean(newEmailTurnstileToken);
+  const showCurrentOtpInput = !cfRequired || hasPrimaryToken || currentOtpSentOnce;
+  const showNewEmailOtpInput = !cfRequired || hasNewEmailToken || newOtpSentOnce;
+  const showPwdOtpInput = !cfRequired || hasPrimaryToken || pwdOtpSentOnce;
 
   useEffect(() => {
     let active = true;
@@ -230,35 +238,25 @@ export default function AccountSecurityPage() {
     };
   }, []);
 
-  const handleSecurityTurnstileVerify = useCallback(async (token: string) => {
-    if (!token || cfVerifying) return;
-    setCfVerifying(true);
-    try {
-      const response = await fetch("/api/auth/turnstile", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token }),
-      });
-      const payload = (await response.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
-      if (!response.ok || !payload?.ok) {
-        setCfVerified(false);
-        setCfResetSignal((value) => value + 1);
-        toast.error(payload?.error || "安全验证未通过，请重试");
-        return;
-      }
-      setCfVerified(true);
-    } catch {
-      setCfVerified(false);
-      setCfResetSignal((value) => value + 1);
-      toast.error("安全验证网络异常，请重试");
-    } finally {
-      setCfVerifying(false);
-    }
-  }, [cfVerifying]);
+  // Store fresh one-time Turnstile token directly without pre-consuming via POST /api/auth/turnstile.
+  const handleSecurityTurnstileVerify = useCallback((token: string) => {
+    if (!token) return;
+    setTurnstileToken(token);
+  }, []);
+
+  const handleNewEmailTurnstileVerify = useCallback((token: string) => {
+    if (!token) return;
+    setNewEmailTurnstileToken(token);
+  }, []);
 
   const resetSecurityTurnstile = useCallback(() => {
-    setCfVerified(false);
+    setTurnstileToken("");
     setCfResetSignal((value) => value + 1);
+  }, []);
+
+  const resetNewEmailTurnstile = useCallback(() => {
+    setNewEmailTurnstileToken("");
+    setNewEmailCfResetSignal((value) => value + 1);
   }, []);
 
   // Load current user (fast local session first, then remote verification)
@@ -330,20 +328,27 @@ export default function AccountSecurityPage() {
   // --- Handlers for Tab 1: 更换绑定邮箱 ---
   async function handleSendCurrentEmailCode() {
     if (currentCodeCoolingDown || sendingCurrentCode || !userEmail) return;
-    if (cfRequired && !cfVerified) {
+    if (cfRequired && !turnstileToken) {
+      setCurrentOtpSentOnce(false);
       setEmailErrors((prev) => ({ ...prev, currentCode: "请先完成安全验证后再获取验证码" }));
       return;
     }
+    const tokenToSend = turnstileToken;
     setSendingCurrentCode(true);
     setEmailErrors((prev) => ({ ...prev, currentCode: "" }));
     try {
       const res = await fetch("/api/account/security/send-code", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: userEmail, purpose: "current_email_verify" }),
+        body: JSON.stringify({
+          email: userEmail,
+          purpose: "current_email_verify",
+          turnstileToken: tokenToSend || undefined,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "发送验证码失败");
+      setCurrentOtpSentOnce(true);
       toast.success(data.message || "验证码已发送至当前邮箱，请查收");
       setCurrentCodeCooldownUntil(Date.now() + 60_000);
     } catch (err: unknown) {
@@ -352,12 +357,16 @@ export default function AccountSecurityPage() {
       setEmailErrors((prev) => ({ ...prev, currentCode: safeMsg }));
     } finally {
       setSendingCurrentCode(false);
+      if (cfRequired) {
+        resetSecurityTurnstile();
+      }
     }
   }
 
   async function handleSendNewEmailCode() {
     if (newCodeCoolingDown || sendingNewCode) return;
-    if (cfRequired && !cfVerified) {
+    if (cfRequired && !newEmailTurnstileToken) {
+      setNewOtpSentOnce(false);
       setEmailErrors((prev) => ({ ...prev, newCode: "请先完成安全验证后再发送验证码" }));
       return;
     }
@@ -371,16 +380,22 @@ export default function AccountSecurityPage() {
       return;
     }
 
+    const tokenToSend = newEmailTurnstileToken;
     setSendingNewCode(true);
     setEmailErrors((prev) => ({ ...prev, newEmail: "", newCode: "" }));
     try {
       const res = await fetch("/api/account/security/send-code", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: newMail, purpose: "new_email_verify" }),
+        body: JSON.stringify({
+          email: newMail,
+          purpose: "new_email_verify",
+          turnstileToken: tokenToSend || undefined,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "发送新邮箱验证码失败");
+      setNewOtpSentOnce(true);
       toast.success(data.message || "验证码已发送至新邮箱，请查收");
       setNewCodeCooldownUntil(Date.now() + 60_000);
     } catch (err: unknown) {
@@ -389,6 +404,9 @@ export default function AccountSecurityPage() {
       setEmailErrors((prev) => ({ ...prev, newEmail: safeMsg }));
     } finally {
       setSendingNewCode(false);
+      if (cfRequired) {
+        resetNewEmailTurnstile();
+      }
     }
   }
 
@@ -425,7 +443,10 @@ export default function AccountSecurityPage() {
       setEmailConfirmed(true);
       setEmailForm({ currentCode: "", newEmail: "", newCode: "" });
       setEmailErrors({});
+      setCurrentOtpSentOnce(false);
+      setNewOtpSentOnce(false);
       resetSecurityTurnstile();
+      resetNewEmailTurnstile();
     } catch (err: unknown) {
       const safeMsg = formatSecurityError(err, "更换邮箱失败，请检查验证码");
       toast.error(safeMsg);
@@ -438,20 +459,27 @@ export default function AccountSecurityPage() {
   // --- Handlers for Tab 2: 邮箱改密码 ---
   async function handleSendEmailPwdCode() {
     if (emailPwdCoolingDown || sendingEmailPwdCode || !userEmail) return;
-    if (cfRequired && !cfVerified) {
+    if (cfRequired && !turnstileToken) {
+      setPwdOtpSentOnce(false);
       setEmailPwdErrors((prev) => ({ ...prev, code: "请先完成安全验证后再获取验证码" }));
       return;
     }
+    const tokenToSend = turnstileToken;
     setSendingEmailPwdCode(true);
     setEmailPwdErrors((prev) => ({ ...prev, code: "" }));
     try {
       const res = await fetch("/api/account/security/send-code", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: userEmail, purpose: "password_reset" }),
+        body: JSON.stringify({
+          email: userEmail,
+          purpose: "password_reset",
+          turnstileToken: tokenToSend || undefined,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "发送重置密码验证码失败");
+      setPwdOtpSentOnce(true);
       toast.success(data.message || "改密验证码已发送至您的注册邮箱");
       setEmailPwdCooldownUntil(Date.now() + 60_000);
     } catch (err: unknown) {
@@ -460,6 +488,9 @@ export default function AccountSecurityPage() {
       setEmailPwdErrors((prev) => ({ ...prev, code: safeMsg }));
     } finally {
       setSendingEmailPwdCode(false);
+      if (cfRequired) {
+        resetSecurityTurnstile();
+      }
     }
   }
 
@@ -496,6 +527,7 @@ export default function AccountSecurityPage() {
       toast.success("密码修改成功！请使用新密码重新登录");
       setEmailPwdForm({ code: "", newPassword: "", confirmPassword: "" });
       setEmailPwdErrors({});
+      setPwdOtpSentOnce(false);
       resetSecurityTurnstile();
 
       const supabase = getSupabaseBrowserClient();
@@ -860,10 +892,10 @@ export default function AccountSecurityPage() {
                   <div className="relative min-h-[70px]">
                     {cfRequired ? (
                       <div
-                        aria-hidden={showOtpInputs}
+                        aria-hidden={showCurrentOtpInput}
                         className={cn(
                           "transition-all duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]",
-                          showOtpInputs
+                          showCurrentOtpInput
                             ? "pointer-events-none absolute inset-0 -translate-y-1.5 scale-[0.985] opacity-0 blur-[1px]"
                             : "relative translate-y-0 scale-100 opacity-100"
                         )}
@@ -872,13 +904,13 @@ export default function AccountSecurityPage() {
                           <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-slate-600">
                             <span>安全验证（Cloudflare）</span>
                             <span className="text-slate-400">
-                              {cfVerifying ? "正在核验..." : "通过后自动覆盖展开「当前 / 新邮箱验证码」"}
+                              通过后自动展开「当前邮箱验证码」
                             </span>
                           </div>
                           <TurnstileWidget
                             siteKey={turnstileSiteKey}
                             resetSignal={cfResetSignal}
-                            onVerify={(token) => void handleSecurityTurnstileVerify(token)}
+                            onVerify={handleSecurityTurnstileVerify}
                             onExpire={resetSecurityTurnstile}
                           />
                         </div>
@@ -886,10 +918,10 @@ export default function AccountSecurityPage() {
                     ) : null}
 
                     <div
-                      aria-hidden={!showOtpInputs}
+                      aria-hidden={!showCurrentOtpInput}
                       className={cn(
                         "transition-all duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]",
-                        showOtpInputs
+                        showCurrentOtpInput
                           ? "relative translate-y-0 scale-100 opacity-100"
                           : "pointer-events-none absolute inset-0 translate-y-1.5 scale-[0.985] opacity-0 blur-[1px]"
                       )}
@@ -898,17 +930,31 @@ export default function AccountSecurityPage() {
                         <Label htmlFor="sec-current-email-code" className="text-xs font-semibold text-slate-700">
                           当前邮箱验证码
                         </Label>
-                        {cfRequired && cfVerified ? (
+                        {cfRequired && hasPrimaryToken ? (
                           <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
                             <span>✓ 安全验证已通过</span>
                             <button
                               type="button"
-                              onClick={resetSecurityTurnstile}
+                              onClick={() => {
+                                setCurrentOtpSentOnce(false);
+                                resetSecurityTurnstile();
+                              }}
                               className="ml-0.5 text-emerald-600 underline hover:text-emerald-800"
                             >
                               重验
                             </button>
                           </span>
+                        ) : cfRequired && currentOtpSentOnce ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCurrentOtpSentOnce(false);
+                              resetSecurityTurnstile();
+                            }}
+                            className="text-[11px] font-medium text-amber-700 underline hover:text-amber-900"
+                          >
+                            如需重发请点此重新验证
+                          </button>
                         ) : null}
                       </div>
                       <div className="mt-1.5 flex gap-2.5">
@@ -919,7 +965,7 @@ export default function AccountSecurityPage() {
                           inputMode="numeric"
                           autoComplete="one-time-code"
                           maxLength={6}
-                          tabIndex={showOtpInputs ? 0 : -1}
+                          tabIndex={showCurrentOtpInput ? 0 : -1}
                           placeholder="请输入 6 位邮箱验证码"
                           value={emailForm.currentCode}
                           onChange={(e) => {
@@ -934,8 +980,8 @@ export default function AccountSecurityPage() {
                         <Button
                           type="button"
                           onClick={handleSendCurrentEmailCode}
-                          disabled={currentCodeCoolingDown || sendingCurrentCode || !userEmail || (cfRequired && !cfVerified)}
-                          tabIndex={showOtpInputs ? 0 : -1}
+                          disabled={currentCodeCoolingDown || sendingCurrentCode || !userEmail || (cfRequired && !hasPrimaryToken)}
+                          tabIndex={showCurrentOtpInput ? 0 : -1}
                           className={codeSendBtnClass}
                         >
                           {sendingCurrentCode ? (
@@ -985,36 +1031,74 @@ export default function AccountSecurityPage() {
                   )}
                 </div>
 
-                {/* 4. 新邮箱验证码（CF 通过后同步 350ms 细腻动画覆盖解锁） */}
+                {/* 4. 新邮箱验证码（独立一次性 CF 令牌，发码即消费并重置） */}
                 <div className={styles.field}>
                   <div className="relative min-h-[70px]">
                     {cfRequired ? (
                       <div
-                        aria-hidden={showOtpInputs}
+                        aria-hidden={showNewEmailOtpInput}
                         className={cn(
-                          "flex h-[70px] items-center justify-between rounded-xl border border-dashed border-orange-200/90 bg-orange-50/35 px-4 text-xs text-slate-500 transition-all duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]",
-                          showOtpInputs
+                          "transition-all duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                          showNewEmailOtpInput
                             ? "pointer-events-none absolute inset-0 -translate-y-1.5 scale-[0.985] opacity-0 blur-[1px]"
                             : "relative translate-y-0 scale-100 opacity-100"
                         )}
                       >
-                        <span className="font-medium text-slate-600">新邮箱验证码</span>
-                        <span className="text-amber-700">完成上方安全验证后自动展开</span>
+                        <div className="rounded-xl border border-orange-200/80 bg-orange-50/40 px-3 py-2">
+                          <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-slate-600">
+                            <span>新邮箱安全验证（Cloudflare）</span>
+                            <span className="text-slate-400">通过后自动展开「新邮箱验证码」</span>
+                          </div>
+                          <TurnstileWidget
+                            siteKey={turnstileSiteKey}
+                            resetSignal={newEmailCfResetSignal}
+                            onVerify={handleNewEmailTurnstileVerify}
+                            onExpire={resetNewEmailTurnstile}
+                          />
+                        </div>
                       </div>
                     ) : null}
 
                     <div
-                      aria-hidden={!showOtpInputs}
+                      aria-hidden={!showNewEmailOtpInput}
                       className={cn(
                         "transition-all duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]",
-                        showOtpInputs
+                        showNewEmailOtpInput
                           ? "relative translate-y-0 scale-100 opacity-100"
                           : "pointer-events-none absolute inset-0 translate-y-1.5 scale-[0.985] opacity-0 blur-[1px]"
                       )}
                     >
-                      <Label htmlFor="sec-new-email-code" className="text-xs font-semibold text-slate-700">
-                        新邮箱验证码
-                      </Label>
+                      <div className="flex items-center justify-between gap-2">
+                        <Label htmlFor="sec-new-email-code" className="text-xs font-semibold text-slate-700">
+                          新邮箱验证码
+                        </Label>
+                        {cfRequired && hasNewEmailToken ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                            <span>✓ 安全验证已通过</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setNewOtpSentOnce(false);
+                                resetNewEmailTurnstile();
+                              }}
+                              className="ml-0.5 text-emerald-600 underline hover:text-emerald-800"
+                            >
+                              重验
+                            </button>
+                          </span>
+                        ) : cfRequired && newOtpSentOnce ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNewOtpSentOnce(false);
+                              resetNewEmailTurnstile();
+                            }}
+                            className="text-[11px] font-medium text-amber-700 underline hover:text-amber-900"
+                          >
+                            如需重发请点此重新验证
+                          </button>
+                        ) : null}
+                      </div>
                       <div className="mt-1.5 flex gap-2.5">
                         <Input
                           id="sec-new-email-code"
@@ -1023,7 +1107,7 @@ export default function AccountSecurityPage() {
                           inputMode="numeric"
                           autoComplete="one-time-code"
                           maxLength={6}
-                          tabIndex={showOtpInputs ? 0 : -1}
+                          tabIndex={showNewEmailOtpInput ? 0 : -1}
                           placeholder="请输入新邮箱 6 位验证码"
                           value={emailForm.newCode}
                           onChange={(e) => {
@@ -1038,8 +1122,8 @@ export default function AccountSecurityPage() {
                         <Button
                           type="button"
                           onClick={handleSendNewEmailCode}
-                          disabled={newCodeCoolingDown || sendingNewCode || !emailForm.newEmail.trim() || (cfRequired && !cfVerified)}
-                          tabIndex={showOtpInputs ? 0 : -1}
+                          disabled={newCodeCoolingDown || sendingNewCode || !emailForm.newEmail.trim() || (cfRequired && !hasNewEmailToken)}
+                          tabIndex={showNewEmailOtpInput ? 0 : -1}
                           className={codeSendBtnClass}
                         >
                           {sendingNewCode ? (
@@ -1157,10 +1241,10 @@ export default function AccountSecurityPage() {
                   <div className="relative min-h-[70px]">
                     {cfRequired ? (
                       <div
-                        aria-hidden={showOtpInputs}
+                        aria-hidden={showPwdOtpInput}
                         className={cn(
                           "transition-all duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]",
-                          showOtpInputs
+                          showPwdOtpInput
                             ? "pointer-events-none absolute inset-0 -translate-y-1.5 scale-[0.985] opacity-0 blur-[1px]"
                             : "relative translate-y-0 scale-100 opacity-100"
                         )}
@@ -1169,13 +1253,13 @@ export default function AccountSecurityPage() {
                           <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-slate-600">
                             <span>安全验证（Cloudflare）</span>
                             <span className="text-slate-400">
-                              {cfVerifying ? "正在核验..." : "通过后自动覆盖展开「邮箱验证码」"}
+                              通过后自动覆盖展开「邮箱验证码」
                             </span>
                           </div>
                           <TurnstileWidget
                             siteKey={turnstileSiteKey}
                             resetSignal={cfResetSignal}
-                            onVerify={(token) => void handleSecurityTurnstileVerify(token)}
+                            onVerify={handleSecurityTurnstileVerify}
                             onExpire={resetSecurityTurnstile}
                           />
                         </div>
@@ -1183,10 +1267,10 @@ export default function AccountSecurityPage() {
                     ) : null}
 
                     <div
-                      aria-hidden={!showOtpInputs}
+                      aria-hidden={!showPwdOtpInput}
                       className={cn(
                         "transition-all duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]",
-                        showOtpInputs
+                        showPwdOtpInput
                           ? "relative translate-y-0 scale-100 opacity-100"
                           : "pointer-events-none absolute inset-0 translate-y-1.5 scale-[0.985] opacity-0 blur-[1px]"
                       )}
@@ -1195,17 +1279,31 @@ export default function AccountSecurityPage() {
                         <Label htmlFor="sec-reset-otp-code" className="text-xs font-semibold text-slate-700">
                           邮箱验证码
                         </Label>
-                        {cfRequired && cfVerified ? (
+                        {cfRequired && hasPrimaryToken ? (
                           <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
                             <span>✓ 安全验证已通过</span>
                             <button
                               type="button"
-                              onClick={resetSecurityTurnstile}
+                              onClick={() => {
+                                setPwdOtpSentOnce(false);
+                                resetSecurityTurnstile();
+                              }}
                               className="ml-0.5 text-emerald-600 underline hover:text-emerald-800"
                             >
                               重验
                             </button>
                           </span>
+                        ) : cfRequired && pwdOtpSentOnce ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPwdOtpSentOnce(false);
+                              resetSecurityTurnstile();
+                            }}
+                            className="text-[11px] font-medium text-amber-700 underline hover:text-amber-900"
+                          >
+                            如需重发请点此重新验证
+                          </button>
                         ) : null}
                       </div>
                       <div className="mt-1.5 flex gap-2.5">
@@ -1216,7 +1314,7 @@ export default function AccountSecurityPage() {
                           inputMode="numeric"
                           autoComplete="one-time-code"
                           maxLength={6}
-                          tabIndex={showOtpInputs ? 0 : -1}
+                          tabIndex={showPwdOtpInput ? 0 : -1}
                           placeholder="请输入 6 位邮箱验证码"
                           value={emailPwdForm.code}
                           onChange={(e) => {
@@ -1231,8 +1329,8 @@ export default function AccountSecurityPage() {
                         <Button
                           type="button"
                           onClick={handleSendEmailPwdCode}
-                          disabled={emailPwdCoolingDown || sendingEmailPwdCode || !userEmail || (cfRequired && !cfVerified)}
-                          tabIndex={showOtpInputs ? 0 : -1}
+                          disabled={emailPwdCoolingDown || sendingEmailPwdCode || !userEmail || (cfRequired && !hasPrimaryToken)}
+                          tabIndex={showPwdOtpInput ? 0 : -1}
                           className={codeSendBtnClass}
                         >
                           {sendingEmailPwdCode ? (

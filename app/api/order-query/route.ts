@@ -87,7 +87,10 @@ export async function POST(request: Request) {
       }
 
       if (isTurnstileConfigured()) {
-        const turnstileResult = await verifyTurnstileToken(body?.turnstileToken, getClientIp(request));
+        const turnstileResult = await verifyTurnstileToken(body?.turnstileToken, clientIp, {
+          requireWhenSecretPresent: true,
+          missingTokenMessage: "请先完成 Cloudflare 安全验证后再获取邮箱验证码",
+        });
         if (!turnstileResult.ok) {
           const status =
             turnstileResult.code === "TURNSTILE_UPSTREAM_ERROR" || turnstileResult.code === "TURNSTILE_TIMEOUT"

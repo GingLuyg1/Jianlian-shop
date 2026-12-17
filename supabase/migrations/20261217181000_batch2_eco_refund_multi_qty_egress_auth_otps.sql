@@ -36,13 +36,13 @@ declare
   v_new_email text := lower(btrim(coalesce(new.email, '')));
 begin
   if v_old_email is distinct from v_new_email and v_new_email <> '' then
-    perform pg_catalog.set_config('app.sync_auth_email_trigger', '1', true);
+    perform pg_catalog.set_config('jianlian.internal_email_sync', 'on', true);
     update public.profiles
        set email = new.email,
-           email_changed_at = now(),
+           email_changed_at = case when v_old_email <> '' then now() else email_changed_at end,
            updated_at = now()
      where id = new.id;
-    perform pg_catalog.set_config('app.sync_auth_email_trigger', '', true);
+    perform pg_catalog.set_config('jianlian.internal_email_sync', '', true);
   end if;
   return new;
 end;
@@ -807,26 +807,28 @@ begin
     get diagnostics v_released_reserved_inventory = row_count;
   end if;
 
-  for v_referrer_id in
-    with cancelled as (
-      update public.referral_commissions
-      set status = 'cancelled',
-          updated_at = now()
-      where order_id = v_order.id
-        and status in ('pending', 'available')
-      returning referrer_id
-    )
-    select distinct referrer_id from cancelled where referrer_id is not null
-  loop
-    update public.profiles p
-    set promotion_balance = coalesce((
-      select sum(commission_amount)
-      from public.referral_commissions rc
-      where rc.referrer_id = p.id
-        and rc.status = 'available'
-    ), 0)
-    where p.id = v_referrer_id;
-  end loop;
+  if v_full_refund then
+    for v_referrer_id in
+      with cancelled as (
+        update public.referral_commissions
+        set status = 'cancelled',
+            updated_at = now()
+        where order_id = v_order.id
+          and status in ('pending', 'available')
+        returning referrer_id
+      )
+      select distinct referrer_id from cancelled where referrer_id is not null
+    loop
+      update public.profiles p
+      set promotion_balance = coalesce((
+        select sum(commission_amount)
+        from public.referral_commissions rc
+        where rc.referrer_id = p.id
+          and rc.status = 'available'
+      ), 0)
+      where p.id = v_referrer_id;
+    end loop;
+  end if;
 
   return jsonb_build_object(
     'ok', true,
@@ -1110,6 +1112,8 @@ declare
   v_item record;
   v_delivered integer;
   v_has_aggregate_delivery boolean;
+  v_order_has_partial_refund boolean := false;
+  v_is_partial_oos_delivered boolean := false;
   v_status text;
   v_total integer;
   v_done integer;
@@ -1118,6 +1122,14 @@ declare
   v_pending integer;
   v_fulfillment text;
 begin
+  select (
+    coalesce(refund_status, '') = 'partial'
+    or coalesce(refunded_amount, 0) > 0
+  )
+    into v_order_has_partial_refund
+  from public.orders
+  where id = p_order_id;
+
   for v_item in
     select * from public.order_items where order_id = p_order_id order by created_at asc
   loop
@@ -1128,8 +1140,21 @@ begin
     from public.order_deliveries
     where order_item_id = v_item.id and delivery_status = 'delivered';
 
+    v_is_partial_oos_delivered := (
+      coalesce(v_item.delivered_quantity, 0) > 0
+      and coalesce(v_item.delivered_quantity, 0) < coalesce(v_item.quantity, 1)
+      and (
+        nullif(btrim(coalesce(v_item.delivery_failure_reason, '')), '') is not null
+        or coalesce(v_order_has_partial_refund, false)
+      )
+    );
+
     if v_has_aggregate_delivery then
-      v_delivered := greatest(coalesce(v_delivered, 0), coalesce(v_item.quantity, 1));
+      if v_is_partial_oos_delivered then
+        v_delivered := greatest(coalesce(v_delivered, 0), coalesce(v_item.delivered_quantity, 0));
+      else
+        v_delivered := greatest(coalesce(v_delivered, 0), coalesce(v_item.quantity, 1));
+      end if;
     end if;
 
     if public.normalize_order_item_delivery_type(v_item.delivery_type) = 'service' then
@@ -1139,6 +1164,8 @@ begin
       v_status := case when coalesce(v_item.delivery_status, '') = 'delivered' then 'delivered' else 'processing' end;
     elsif exists (select 1 from public.order_deliveries where order_item_id = v_item.id and delivery_status = 'failed') then
       v_status := 'failed';
+    elsif v_is_partial_oos_delivered and v_has_aggregate_delivery then
+      v_status := 'delivered';
     elsif coalesce(v_delivered, 0) >= coalesce(v_item.quantity, 1) then
       v_status := 'delivered';
     elsif coalesce(v_delivered, 0) > 0 then
@@ -1228,19 +1255,26 @@ declare
   v_yesterday_start timestamptz := v_today_start - interval '1 day';
   v_tomorrow_start timestamptz := v_today_start + interval '1 day';
   v_week_start timestamptz := v_today_start - interval '6 days';
+  v_prev_week_start timestamptz := v_today_start - interval '13 days';
   v_thirty_start timestamptz := v_today_start - interval '29 days';
+  v_prev_thirty_start timestamptz := v_today_start - interval '59 days';
   v_since timestamptz := greatest(coalesce(p_since, v_thirty_start), v_today_start - interval '366 days');
   v_daily_visits jsonb;
   v_visit_totals jsonb;
   v_product_page_visits jsonb;
   v_daily_orders jsonb;
   v_daily_recharges jsonb;
+  v_daily_fiat_flows jsonb;
   v_daily_users jsonb;
   v_user_totals jsonb;
+  v_buyer_totals jsonb;
   v_daily_referrals jsonb;
   v_total_referrals bigint := 0;
   v_daily_refunds jsonb;
   v_channel_stats jsonb;
+  v_daily_channel_stats jsonb;
+  v_hourly_today jsonb;
+  v_hourly_yesterday jsonb;
   v_product_ranks jsonb;
   v_todos jsonb;
   v_recent_recharges jsonb;
@@ -1336,6 +1370,15 @@ begin
       count(*) filter (where is_paid)::bigint as paid_count,
       coalesce(round(sum(case when is_paid then net_amount else 0 end)::numeric, 2), 0) as pay_amount,
       coalesce(round(sum(case when is_paid and lower(btrim(coalesce(payment_method, ''))) = 'balance' then net_amount else 0 end)::numeric, 2), 0) as balance_consume_amount,
+      coalesce(round(sum(case
+        when is_paid
+          and lower(btrim(coalesce(payment_method, ''))) <> ''
+          and lower(btrim(coalesce(payment_method, ''))) not in ('balance', 'manual', 'transfer')
+          and lower(btrim(coalesce(payment_method, ''))) not like '%usdt%'
+          and lower(btrim(coalesce(payment_method, ''))) not like '%bep20%'
+          and lower(btrim(coalesce(payment_method, ''))) not like '%trc20%'
+          and lower(btrim(coalesce(payment_method, ''))) not like '%crypto%'
+        then net_amount else 0 end)::numeric, 2), 0) as fiat_online_amount,
       count(distinct case when is_paid then nullif(customer_email, '') else null end)::bigint as buyers_count
     from scoped
     group by day
@@ -1349,12 +1392,93 @@ begin
       to_char(created_at at time zone 'Asia/Shanghai', 'YYYY-MM-DD') as day,
       count(*)::bigint as total_count,
       count(*) filter (where status in ('succeeded', 'paid', 'completed'))::bigint as succeeded_count,
-      coalesce(round(sum(case when status in ('succeeded', 'paid', 'completed') then coalesce(credited_amount, amount, requested_amount, 0) else 0 end)::numeric, 2), 0) as succeeded_amount
+      coalesce(round(sum(case when status in ('succeeded', 'paid', 'completed') then coalesce(credited_amount, amount, requested_amount, 0) else 0 end)::numeric, 2), 0) as succeeded_amount,
+      coalesce(round(sum(case
+        when status in ('succeeded', 'paid', 'completed')
+          and lower(btrim(coalesce(channel_code, ''))) <> ''
+          and lower(btrim(coalesce(channel_code, ''))) not in ('balance', 'manual', 'transfer')
+          and lower(btrim(coalesce(channel_code, ''))) not like '%usdt%'
+          and lower(btrim(coalesce(channel_code, ''))) not like '%bep20%'
+          and lower(btrim(coalesce(channel_code, ''))) not like '%trc20%'
+          and lower(btrim(coalesce(channel_code, ''))) not like '%crypto%'
+        then coalesce(credited_amount, amount, requested_amount, 0) else 0 end)::numeric, 2), 0) as fiat_succeeded_amount
     from public.account_recharges
     where created_at >= v_since
       and created_at < v_tomorrow_start
     group by 1
   ) t;
+
+  -- Daily fiat online flows by (day, source, method) for exact gateway fee & netProfit computation
+  select coalesce(jsonb_agg(row_to_json(t) order by t.day, t.source, t.method), '[]'::jsonb)
+    into v_daily_fiat_flows
+  from (
+    select
+      to_char(o.created_at at time zone 'Asia/Shanghai', 'YYYY-MM-DD') as day,
+      'order'::text as source,
+      lower(btrim(coalesce(o.payment_method, ''))) as method,
+      coalesce(round(sum(greatest(0, coalesce(o.total_amount, 0) - coalesce(o.refunded_amount, 0)))::numeric, 2), 0) as amount
+    from public.orders o
+    where o.created_at >= v_since
+      and o.created_at < v_tomorrow_start
+      and coalesce(o.status, '') not in ('cancelled', 'expired', 'failed', 'refunded')
+      and (
+        coalesce(o.payment_status, '') = 'paid'
+        or (coalesce(o.payment_status, '') = 'partially_refunded' and greatest(0, coalesce(o.total_amount, 0) - coalesce(o.refunded_amount, 0)) > 0)
+        or (o.payment_status is null and coalesce(o.status, '') in ('paid', 'processing', 'delivered', 'completed'))
+      )
+      and lower(btrim(coalesce(o.payment_method, ''))) <> ''
+      and lower(btrim(coalesce(o.payment_method, ''))) not in ('balance', 'manual', 'transfer')
+      and lower(btrim(coalesce(o.payment_method, ''))) not like '%usdt%'
+      and lower(btrim(coalesce(o.payment_method, ''))) not like '%bep20%'
+      and lower(btrim(coalesce(o.payment_method, ''))) not like '%trc20%'
+      and lower(btrim(coalesce(o.payment_method, ''))) not like '%crypto%'
+    group by 1, 2, 3
+    union all
+    select
+      to_char(r.created_at at time zone 'Asia/Shanghai', 'YYYY-MM-DD') as day,
+      'recharge'::text as source,
+      lower(btrim(coalesce(r.channel_code, ''))) as method,
+      coalesce(round(sum(coalesce(r.credited_amount, r.amount, r.requested_amount, 0))::numeric, 2), 0) as amount
+    from public.account_recharges r
+    where r.created_at >= v_since
+      and r.created_at < v_tomorrow_start
+      and r.status in ('succeeded', 'paid', 'completed')
+      and lower(btrim(coalesce(r.channel_code, ''))) <> ''
+      and lower(btrim(coalesce(r.channel_code, ''))) not in ('balance', 'manual', 'transfer')
+      and lower(btrim(coalesce(r.channel_code, ''))) not like '%usdt%'
+      and lower(btrim(coalesce(r.channel_code, ''))) not like '%bep20%'
+      and lower(btrim(coalesce(r.channel_code, ''))) not like '%trc20%'
+      and lower(btrim(coalesce(r.channel_code, ''))) not like '%crypto%'
+    group by 1, 2, 3
+  ) t;
+
+  -- Deduplicated paying buyers across standard date presets & previous periods
+  with paid_orders as (
+    select
+      created_at,
+      nullif(customer_email, '') as email
+    from public.orders
+    where created_at >= least(v_since, v_prev_thirty_start)
+      and created_at < v_tomorrow_start
+      and coalesce(status, '') not in ('cancelled', 'expired', 'failed', 'refunded')
+      and (
+        coalesce(payment_status, '') = 'paid'
+        or (coalesce(payment_status, '') = 'partially_refunded' and greatest(0, coalesce(total_amount, 0) - coalesce(refunded_amount, 0)) > 0)
+        or (payment_status is null and coalesce(status, '') in ('paid', 'processing', 'delivered', 'completed'))
+      )
+  )
+  select jsonb_build_object(
+    'today_buyers', count(distinct email) filter (where created_at >= v_today_start and created_at < v_tomorrow_start)::bigint,
+    'yesterday_buyers', count(distinct email) filter (where created_at >= v_yesterday_start and created_at < v_today_start)::bigint,
+    'prev_yesterday_buyers', count(distinct email) filter (where created_at >= (v_yesterday_start - interval '1 day') and created_at < v_yesterday_start)::bigint,
+    'week_buyers', count(distinct email) filter (where created_at >= v_week_start and created_at < v_tomorrow_start)::bigint,
+    'prev_week_buyers', count(distinct email) filter (where created_at >= v_prev_week_start and created_at < v_week_start)::bigint,
+    'month_buyers', count(distinct email) filter (where created_at >= v_thirty_start and created_at < v_tomorrow_start)::bigint,
+    'prev_month_buyers', count(distinct email) filter (where created_at >= v_prev_thirty_start and created_at < v_thirty_start)::bigint,
+    'window_buyers', count(distinct email) filter (where created_at >= v_since and created_at < v_tomorrow_start)::bigint
+  )
+    into v_buyer_totals
+  from paid_orders;
 
   -- Users (daily + global counts)
   select coalesce(jsonb_agg(row_to_json(t) order by t.day), '[]'::jsonb)
@@ -1426,7 +1550,7 @@ begin
     group by 1
   ) t;
 
-  -- Channel stats (last 30 days)
+  -- Channel stats (last 30 days legacy summary + per-day breakdown for date filter)
   select coalesce(jsonb_agg(row_to_json(t)), '[]'::jsonb)
     into v_channel_stats
   from (
@@ -1440,6 +1564,177 @@ begin
     where created_at >= v_thirty_start
     group by channel_code
   ) t;
+
+  select coalesce(jsonb_agg(row_to_json(t) order by t.day, t.channel_code), '[]'::jsonb)
+    into v_daily_channel_stats
+  from (
+    select
+      to_char(created_at at time zone 'Asia/Shanghai', 'YYYY-MM-DD') as day,
+      channel_code,
+      count(*)::bigint as initiated,
+      count(*) filter (where status = 'paid')::bigint as successful,
+      coalesce(round(sum(case when status = 'paid' then coalesce(payable_amount, 0) else 0 end)::numeric, 2), 0) as amount,
+      count(*) filter (where status in ('failed', 'expired', 'closed'))::bigint as exceptions
+    from public.payment_sessions
+    where created_at >= v_since
+      and created_at < v_tomorrow_start
+    group by 1, 2
+  ) t;
+
+  -- Hourly 24-bucket series for today & yesterday (Asia/Shanghai)
+  with hours as (
+    select generate_series(0, 23) as hour
+  ),
+  o_created as (
+    select
+      extract(hour from (created_at at time zone 'Asia/Shanghai'))::integer as hour,
+      count(*)::bigint as order_count
+    from public.orders
+    where created_at >= v_today_start and created_at < v_tomorrow_start
+    group by 1
+  ),
+  o_paid as (
+    select
+      extract(hour from (coalesce(paid_at, created_at) at time zone 'Asia/Shanghai'))::integer as hour,
+      count(*)::bigint as paid_count,
+      coalesce(round(sum(greatest(0, coalesce(total_amount, 0) - coalesce(refunded_amount, 0)))::numeric, 2), 0) as pay_amount,
+      count(distinct nullif(customer_email, ''))::bigint as buyers_count
+    from public.orders
+    where coalesce(paid_at, created_at) >= v_today_start
+      and coalesce(paid_at, created_at) < v_tomorrow_start
+      and coalesce(status, '') not in ('cancelled', 'expired', 'failed', 'refunded')
+      and (
+        coalesce(payment_status, '') = 'paid'
+        or (coalesce(payment_status, '') = 'partially_refunded' and greatest(0, coalesce(total_amount, 0) - coalesce(refunded_amount, 0)) > 0)
+        or (payment_status is null and coalesce(status, '') in ('paid', 'processing', 'delivered', 'completed'))
+      )
+    group by 1
+  ),
+  r_paid as (
+    select
+      extract(hour from (coalesce(paid_at, created_at) at time zone 'Asia/Shanghai'))::integer as hour,
+      coalesce(round(sum(coalesce(credited_amount, amount, requested_amount, 0))::numeric, 2), 0) as recharge_amount
+    from public.account_recharges
+    where coalesce(paid_at, created_at) >= v_today_start
+      and coalesce(paid_at, created_at) < v_tomorrow_start
+      and status in ('succeeded', 'paid', 'completed')
+    group by 1
+  ),
+  v_hr as (
+    select
+      extract(hour from (visit_date at time zone 'Asia/Shanghai'))::integer as hour,
+      count(*)::bigint as pv,
+      count(distinct nullif(visitor_key, ''))::bigint as uv
+    from public.page_visit_events
+    where visit_date >= v_today_start
+      and visit_date < v_tomorrow_start
+      and coalesce(page_path, '') not like '/admin%'
+      and coalesce(page_path, '') not like '/__event/%'
+    group by 1
+  ),
+  u_hr as (
+    select
+      extract(hour from (created_at at time zone 'Asia/Shanghai'))::integer as hour,
+      count(*)::bigint as new_users
+    from public.profiles
+    where created_at >= v_today_start and created_at < v_tomorrow_start
+    group by 1
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'hour', h.hour,
+    'order_count', coalesce(oc.order_count, 0),
+    'paid_count', coalesce(op.paid_count, 0),
+    'pay_amount', coalesce(op.pay_amount, 0),
+    'recharge_amount', coalesce(rp.recharge_amount, 0),
+    'pv', coalesce(vh.pv, 0),
+    'uv', coalesce(vh.uv, 0),
+    'new_users', coalesce(uh.new_users, 0),
+    'buyers_count', coalesce(op.buyers_count, 0)
+  ) order by h.hour), '[]'::jsonb)
+    into v_hourly_today
+  from hours h
+  left join o_created oc on oc.hour = h.hour
+  left join o_paid op on op.hour = h.hour
+  left join r_paid rp on rp.hour = h.hour
+  left join v_hr vh on vh.hour = h.hour
+  left join u_hr uh on uh.hour = h.hour;
+
+  with hours as (
+    select generate_series(0, 23) as hour
+  ),
+  o_created as (
+    select
+      extract(hour from (created_at at time zone 'Asia/Shanghai'))::integer as hour,
+      count(*)::bigint as order_count
+    from public.orders
+    where created_at >= v_yesterday_start and created_at < v_today_start
+    group by 1
+  ),
+  o_paid as (
+    select
+      extract(hour from (coalesce(paid_at, created_at) at time zone 'Asia/Shanghai'))::integer as hour,
+      count(*)::bigint as paid_count,
+      coalesce(round(sum(greatest(0, coalesce(total_amount, 0) - coalesce(refunded_amount, 0)))::numeric, 2), 0) as pay_amount,
+      count(distinct nullif(customer_email, ''))::bigint as buyers_count
+    from public.orders
+    where coalesce(paid_at, created_at) >= v_yesterday_start
+      and coalesce(paid_at, created_at) < v_today_start
+      and coalesce(status, '') not in ('cancelled', 'expired', 'failed', 'refunded')
+      and (
+        coalesce(payment_status, '') = 'paid'
+        or (coalesce(payment_status, '') = 'partially_refunded' and greatest(0, coalesce(total_amount, 0) - coalesce(refunded_amount, 0)) > 0)
+        or (payment_status is null and coalesce(status, '') in ('paid', 'processing', 'delivered', 'completed'))
+      )
+    group by 1
+  ),
+  r_paid as (
+    select
+      extract(hour from (coalesce(paid_at, created_at) at time zone 'Asia/Shanghai'))::integer as hour,
+      coalesce(round(sum(coalesce(credited_amount, amount, requested_amount, 0))::numeric, 2), 0) as recharge_amount
+    from public.account_recharges
+    where coalesce(paid_at, created_at) >= v_yesterday_start
+      and coalesce(paid_at, created_at) < v_today_start
+      and status in ('succeeded', 'paid', 'completed')
+    group by 1
+  ),
+  v_hr as (
+    select
+      extract(hour from (visit_date at time zone 'Asia/Shanghai'))::integer as hour,
+      count(*)::bigint as pv,
+      count(distinct nullif(visitor_key, ''))::bigint as uv
+    from public.page_visit_events
+    where visit_date >= v_yesterday_start
+      and visit_date < v_today_start
+      and coalesce(page_path, '') not like '/admin%'
+      and coalesce(page_path, '') not like '/__event/%'
+    group by 1
+  ),
+  u_hr as (
+    select
+      extract(hour from (created_at at time zone 'Asia/Shanghai'))::integer as hour,
+      count(*)::bigint as new_users
+    from public.profiles
+    where created_at >= v_yesterday_start and created_at < v_today_start
+    group by 1
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'hour', h.hour,
+    'order_count', coalesce(oc.order_count, 0),
+    'paid_count', coalesce(op.paid_count, 0),
+    'pay_amount', coalesce(op.pay_amount, 0),
+    'recharge_amount', coalesce(rp.recharge_amount, 0),
+    'pv', coalesce(vh.pv, 0),
+    'uv', coalesce(vh.uv, 0),
+    'new_users', coalesce(uh.new_users, 0),
+    'buyers_count', coalesce(op.buyers_count, 0)
+  ) order by h.hour), '[]'::jsonb)
+    into v_hourly_yesterday
+  from hours h
+  left join o_created oc on oc.hour = h.hour
+  left join o_paid op on op.hour = h.hour
+  left join r_paid rp on rp.hour = h.hour
+  left join v_hr vh on vh.hour = h.hour
+  left join u_hr uh on uh.hour = h.hour;
 
   -- Product ranks (effective paid orders in window)
   select coalesce(jsonb_agg(row_to_json(t)), '[]'::jsonb)
@@ -1562,12 +1857,17 @@ begin
     'product_page_visits', v_product_page_visits,
     'daily_orders', v_daily_orders,
     'daily_recharges', v_daily_recharges,
+    'daily_fiat_flows', v_daily_fiat_flows,
     'daily_users', v_daily_users,
     'user_totals', v_user_totals,
+    'buyer_totals', v_buyer_totals,
     'daily_referrals', v_daily_referrals,
     'total_referrals', v_total_referrals,
     'daily_refunds', v_daily_refunds,
     'channel_stats', v_channel_stats,
+    'daily_channel_stats', v_daily_channel_stats,
+    'hourly_today', v_hourly_today,
+    'hourly_yesterday', v_hourly_yesterday,
     'product_ranks', v_product_ranks,
     'todos', v_todos,
     'recent_recharges', v_recent_recharges,

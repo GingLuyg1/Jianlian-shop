@@ -116,7 +116,9 @@ export async function POST(request: NextRequest) {
   if (!ipLimit.allowed) return ipLimit.response!;
 
   const configuredSecret = process.env.EMAIL_WORKER_SECRET?.trim();
-  const suppliedSecret = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim() ?? "";
+  const headerWorkerSecret = request.headers.get("x-email-worker-secret")?.trim() ?? "";
+  const bearerSecret = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim() ?? "";
+  const suppliedSecret = headerWorkerSecret || bearerSecret;
   if (!configuredSecret) return noStoreJson({ error: "邮件 Worker 尚未配置。" }, 503);
   if (!suppliedSecret || !secureEqual(suppliedSecret, configuredSecret)) {
     return noStoreJson({ error: "无权执行邮件任务。" }, 401);

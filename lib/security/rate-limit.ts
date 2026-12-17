@@ -34,7 +34,8 @@ export type RateLimitPolicyName =
   | "snpay_reconciliation_readiness"
   | "eco_internal_callback"
   | "otp_proxy_ip"
-  | "email_delivery_worker";
+  | "email_delivery_worker"
+  | "temp_phone_reconcile";
 
 type RateLimitPolicy = {
   windowMs: number;
@@ -89,6 +90,7 @@ const RATE_LIMIT_POLICIES: Record<RateLimitPolicyName, RateLimitPolicy> = {
   eco_internal_callback: { windowMs: 60_000, max: 600, message: "跨站内部回调请求过于频繁，请稍后再试。" },
   otp_proxy_ip: { windowMs: 60_000, max: 60, message: "请求过于频繁，请稍后再试。" },
   email_delivery_worker: { windowMs: 60_000, max: 6, message: "邮件 Worker 触发过于频繁，请稍后再试。" },
+  temp_phone_reconcile: { windowMs: 60_000, max: 4, message: "全球接码巡检触发过于频繁，请稍后再试。" },
 };
 
 const buckets = new Map<string, RateLimitEntry>();

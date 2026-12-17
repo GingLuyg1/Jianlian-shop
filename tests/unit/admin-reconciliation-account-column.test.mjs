@@ -20,10 +20,10 @@ test("reconciliation list and detail APIs enrich user_email and support email se
   const helper = file("lib/payments/reconciliation-account-enrichment.ts");
 
   assert.match(listApi, /enrichReconciliationRows\(reader, normalized\)/);
-  assert.match(listApi, /enrichReconciliationRows\(reader, latestRows\)/);
-  assert.match(listApi, /row\.user_email/);
-  assert.match(listApi, /ilike\("customer_email"/);
-  assert.match(listApi, /ilike\("user_email"/);
+  assert.match(listApi, /enrichReconciliationRows\(reader, hydratedPageRows\)/);
+  assert.match(listApi, /resolveSearchBusinessIds\(reader, search\)/);
+  assert.match(listApi, /customer_email\.ilike\.%/);
+  assert.match(listApi, /user_email\.ilike\.%/);
 
   assert.match(detailApi, /enrichReconciliationRows\(reader, normalized\)/);
 
