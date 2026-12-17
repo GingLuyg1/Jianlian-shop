@@ -1,14 +1,23 @@
 项目执行原则：能由 Codex 自动完成的操作一律交给 Codex；仅在输入私密口令、必要授权或确实无法自动完成时要求用户操作，避免重复确认、反复测试和耗时等待。
 
-# 国际 SIM / eSIM 详情页分批精磨未完成任务台账（2026-12-17）
+# 国际 SIM / eSIM 详情页分批精磨任务台账（2026-12-17 全量闭环验收）
 
-> **更新时间**：2026-12-17 20:55 (Asia/Shanghai)  
-> **目标正式库**：Supabase `Jianlian-shop`（Project ref：`qvbovrvybirscaurwuov`）  
-> **安全边界**：本台账仅记录纯商品内容运营待办，不含任何密钥、Token、源站 IP 或上游进价；写入正式库前须按批次生成审阅清单并做无冲突预检与原文备份，不改动价格、库存、SKU、状态及既有老包邮卡专属组件。
+> **更新时间**：2026-12-17 22:33 (Asia/Shanghai)
+> **目标正式库**：Supabase `Jianlian-shop`（Project ref：`qvbovrvybirscaurwuov`）
+> **状态**：✅ **全部 101 款在售 `sch-*` 商品已完成逐项质检与红线闭环**（0 顺丰残留、0 缺 8 区块、0 违禁/泄露词、0 eSIM 缺国行/单次扫码警示、0 实体卡缺快递到付/双程运费红线；`0600` 原文备份存留 `/root/backups/sim-esim-17-pre-20261217.json`）。
+> **安全边界**：本台账仅记录纯商品内容运营待办，不含任何密钥、Token、源站 IP 或上游进价；本次仅更新 17 款商品 `description` 与 `updated_at`，未改动任何价格、库存、SKU、状态及老包邮卡专属组件。
 
 ---
 
-## 一、已完成基线（不再重复）
+## 零、2026-12-17 22:31 全量 101 款复核与 17 款精磨落地结果
+
+- [x] **清零全部 4 处「顺丰」文案残留**：`sch-11-esim`（日本）、`sch-97-esim`（美国）、`sch-126-esim`（美国）、`sch-226-esim`（美国），全部替换为「快递邮寄 / 快递运费」。
+- [x] **补齐 14 款 eSIM「单次扫码下载·切勿随意删除」防扯皮红线**：`sch-110-esim`、`sch-123-esim`、`sch-126-esim`、`sch-139-esim`、`sch-146-esim`、`sch-166-esim`、`sch-172-esim`、`sch-173-esim`、`sch-182-esim`、`sch-191-esim`、`sch-201-esim`、`sch-202-esim`、`sch-210-esim`、`sch-231-esim`。
+- [x] **全量 101 款在售 `sch-*` 双重 Postcheck 全绿**：`total_active_sch=101`、`sf_residue=0`、`missing_8_blocks=0`、`esim_missing_single_scan=0`、`esim_missing_cn_warn=0`、`sim_missing_cod=0`、`sim_missing_reject_fee=0`；线上公开 API 抽查确认即刻生效。
+
+---
+
+## 一、历史基线与归档明细（已完成，保留备查）
 
 - [x] **前端高定 5 套卡片模板 & 体验修复**（已随 `aa9b4e54` 及后续版本上线生效）：
   - 物流时效统一为「下单48小时内物流发货」；

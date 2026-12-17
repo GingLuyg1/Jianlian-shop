@@ -6,6 +6,15 @@
 
 ---
 
+### [2026-12-17 晚间剩余待办全量收口] 101 款 SIM/eSIM 闭环 + BEP20/TRC20 链上共享层（P2-4）+ BEP20 自动结算只读审计 + OPS-4 风险拦截
+- **CONTENT-1（正式库内容闭环）**：在 `Jianlian-shop`（`qvbovrvybirscaurwuov`）全量复核 101 款在售 `sch-*` 商品，保存 `0600` 备份 `/root/backups/sim-esim-17-pre-20261217.json`，乐观锁更新 17 款（清零最后 4 处「顺丰」残留 + 补齐 14 款 eSIM 单次扫码/切勿删除红线）；全量 Postcheck `sf_residue=0 / missing_8_blocks=0 / esim_missing_single_scan=0 / esim_missing_cn_warn=0 / sim_missing_cod=0 / sim_missing_reject_fee=0`，公开 API 实测生效。
+- **P2-4（BEP20 / TRC20 共享层抽离）**：新增 `lib/payments/chain-decimal.mjs`（`.d.mts`）与 `lib/payments/chain-payment-shared.ts`（`server-only`），收口两份链上服务 ~888 行重复状态机/SQL/BigInt 十进制逻辑，新增 `tests/unit/chain-payment-shared.test.mjs`；全套单测 + `npm run test:contracts`（91/91）+ `tsc --noEmit`（0 errors）+ `npm run build`（111/111）全绿。
+- **ROADMAP-1（BEP20 自动结算只读依赖审计）**：落盘 `docs/audits/2026-12-17-bep20-auto-settlement-readonly-dependency-audit.md`（纯只读未改库未开启自动结算），实证发现 2026-07 冻结域 12 个 BEP20 函数尚无 `sb_secret_` 兼容，结论为继续保持自动结算关闭走人工复核，未来启用须先单独立项解冻升级。
+- **FEAT-1 台账销账**：核实增值服务 Switch 开关已在 `80ce514f` 上线且正式库表就位，无需重复研发。
+- **OPS-4 主动安全拦截（未开启，防全站登录/游客下单瘫痪）**：源码实证 `AuthScreen.tsx` 与 `/api/auth/guest-session` 调 `supabase.auth.signInWithPassword` 未传 `captchaToken`，若直接开启 Supabase Dashboard Auth Captcha Protection 会立刻阻断全站登录与游客下单；已安全保持关闭（注册/找回密码/游客初始化均由 Next.js 服务端 Turnstile 保护）。
+
+---
+
 ### [2026-12-17 安全事件复盘与三站举一反三二次优化建议（抄送总控）] 工单伪造图片投递 PHP WebShell 试探处置闭环
 - **事件定性与零入侵结论**：2026-12-17 20:28–20:41，来源 IP `218.190.x.x` 使用一次性邮箱 `j***2@blogwoman.com` 先试探 `/api/catalog/products` SQL 注入（全败），后在工单 `GD-20261217-203131-29G5` 投递伪装为 `data:image/jpeg;base64,` 的 3.38KB 印尼语 PHP 文件管理 WebShell（浏览器渲染裂图暴露）。经全量日志、数据库、磁盘及进程只读复核：**零入侵、零落盘、零数据泄露、零资金损失**（Next.js/Node.js 无 PHP 环境）。
 - **已落地止血与代码 PR**：

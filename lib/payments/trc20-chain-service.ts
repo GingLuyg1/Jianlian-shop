@@ -31,6 +31,40 @@ import {
   verifyTrc20TransferReceipt,
   type Trc20VerifiedEvidence,
 } from "@/lib/payments/trc20-chain-logic.mjs";
+import {
+  ceilDiv,
+  decimalString,
+  decimalToScaled,
+  getChainUserPaymentAction,
+  isUniqueViolation,
+  normalizeDecimal,
+  pow10,
+  scaledToFixedDecimal,
+} from "@/lib/payments/chain-decimal.mjs";
+import {
+  ACTIVE_CHAIN_SESSION_STATUSES,
+  CHAIN_SESSION_SELECT as chainSessionSelect,
+  USER_RECOVERY_BLOCKED_STATUSES,
+  assertChainUserOrderAcceptsTxHash,
+  assertChainUserSessionAcceptsTxHash,
+  ensureChainOrderPaymentRecord,
+  ensureChainPaymentSessionRecord,
+  finishChainPaymentCompletion,
+  getChainSessionById,
+  getLatestChainPaymentSession,
+  getReusableChainPaymentSession,
+  isPaymentSessionPaid,
+  loadOwnedChainOrder,
+  loadPaymentSessionExpiresAt,
+  prepareChainPaymentCompletion,
+  requireChainServiceClient,
+  updateClaimedChainTransactionStatus,
+  updateNonFinalChainSession,
+  type ChainOrderRow as OrderRow,
+  type ChainPaymentSessionRef as PaymentSessionRef,
+  type ChainPricingSnapshot as PricingSnapshot,
+  type ChainSessionRow,
+} from "@/lib/payments/chain-payment-shared";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 const DEFAULT_TRON_RPC_URL = "https://api.trongrid.io";
@@ -39,27 +73,6 @@ const TRON_MAX_RESPONSE_BYTES = 512 * 1024;
 const AUTO_SCAN_COOLDOWN_MS = 4_000;
 const AUTO_SCAN_GRACE_AFTER_EXPIRY_MS = 5 * 60_000;
 const ORDER_AMOUNT_SCALE = 4;
-
-const ACTIVE_CHAIN_SESSION_STATUSES = [
-  "waiting_payment",
-  "submitted",
-  "confirming",
-  "verified",
-  "completing",
-  "payment_failed",
-  "underpaid",
-  "manual_review",
-] as const;
-
-const USER_RECOVERY_BLOCKED_STATUSES = [
-  "underpaid",
-  "manual_review",
-  "payment_failed",
-  "completing",
-] as const;
-
-const chainSessionSelect =
-  "id,order_id,payment_session_id,payment_id,payment_method,network,chain_id,asset,token_contract,token_decimals,order_currency,order_amount,payment_currency,exchange_rate,exchange_rate_source,exchange_rate_fetched_at,exchange_rate_expires_at,expected_amount,expected_raw_amount,pricing_status,receive_address,status,expires_at,submitted_tx_hash,confirmed_amount,confirmed_raw_amount,confirmed_at,last_checked_at,failure_reason,manual_review_reason,manual_review_decision,manual_review_decided_at,manual_review_decided_by,manual_review_decision_reason,completion_attempt_id,completion_started_at,completion_error,created_at,updated_at";
 
 const autoScanLastRun = new Map<string, number>();
 const autoScanInFlight = new Map<string, Promise<boolean>>();
@@ -76,6 +89,9 @@ export class Trc20PaymentError extends Error {
   }
 }
 
+const createTrc20Error = (code: string, message: string, status = 400) =>
+  new Trc20PaymentError(code, message, status);
+
 export type Trc20Config = {
   rpcUrl: string;
   apiKey: string | null;
@@ -86,73 +102,6 @@ export type Trc20Config = {
   requiredConfirmations: number;
   fixedRate: string | null;
   rateTtlSeconds: number;
-};
-
-type OrderRow = {
-  id: string;
-  order_no: string;
-  user_id: string;
-  status: string;
-  payment_status: string | null;
-  payment_method: string | null;
-  payment_expires_at: string | null;
-  total_amount: number | string;
-  currency: string | null;
-};
-
-type ChainSessionRow = {
-  id: string;
-  order_id: string;
-  payment_session_id: string | null;
-  payment_id: string | null;
-  payment_method: string;
-  network: string;
-  chain_id: number;
-  asset: string;
-  token_contract: string;
-  token_decimals: number;
-  order_currency: string | null;
-  order_amount: number | string | null;
-  payment_currency: string | null;
-  exchange_rate: number | string | null;
-  exchange_rate_source: string | null;
-  exchange_rate_fetched_at: string | null;
-  exchange_rate_expires_at: string | null;
-  expected_amount: number | string;
-  expected_raw_amount: number | string;
-  pricing_status: string | null;
-  receive_address: string;
-  status: string;
-  expires_at: string;
-  submitted_tx_hash: string | null;
-  confirmed_amount: number | string | null;
-  confirmed_raw_amount: number | string | null;
-  confirmed_at: string | null;
-  last_checked_at: string | null;
-  failure_reason: string | null;
-  manual_review_reason: string | null;
-  manual_review_decision?: string | null;
-  manual_review_decided_at?: string | null;
-  manual_review_decided_by?: string | null;
-  manual_review_decision_reason?: string | null;
-  completion_attempt_id?: string | null;
-  completion_started_at?: string | null;
-  completion_error?: string | null;
-  created_at?: string | null;
-  updated_at?: string | null;
-};
-
-type PricingSnapshot = {
-  orderCurrency: string;
-  orderAmount: string;
-  paymentCurrency: "USDT";
-  exchangeRate: string;
-  exchangeRateSource: string;
-  exchangeRateFetchedAt: string;
-  exchangeRateExpiresAt: string;
-  expectedAmount: string;
-  expectedRawAmount: bigint;
-  pricingStatus: "frozen";
 };
 
 export type Trc20SessionResponse = {
@@ -977,22 +926,11 @@ async function verifyTrc20TxHashForOrder(input: {
 }
 
 function requiredServiceClient() {
-  const service = getSupabaseServiceRoleClient();
-  if (!service) throw new Trc20PaymentError("SERVICE_ROLE_NOT_CONFIGURED", "服务端支付密钥未配置，无法处理链上支付。", 503);
-  return service;
+  return requireChainServiceClient(createTrc20Error);
 }
 
 async function loadOwnedOrder(service: SupabaseClient, orderNo: string, userId: string): Promise<OrderRow> {
-  const { data, error } = await service
-    .from("orders")
-    .select("id,order_no,user_id,status,payment_status,payment_method,payment_expires_at,total_amount,currency")
-    .eq("order_no", orderNo.trim())
-    .maybeSingle();
-  if (error) throw error;
-  if (!data || data.user_id !== userId) {
-    throw new Trc20PaymentError("ORDER_NOT_FOUND", "订单不存在或无权访问。", 404);
-  }
-  return data as OrderRow;
+  return loadOwnedChainOrder(service, orderNo, userId, createTrc20Error);
 }
 
 function ensureOrderAllowsTrc20(order: OrderRow) {
@@ -1007,77 +945,20 @@ function ensureOrderAllowsTrc20(order: OrderRow) {
   }
 }
 
-const USER_EXPIRED_PAYMENT_MESSAGE = "支付会话已过期。如您已完成链上转账，请联系客服并提供订单号和交易哈希。";
-
 function assertUserOrderAcceptsTxHash(order: OrderRow) {
-  if (
-    order.payment_status === "failed"
-    || ["expired", "failed", "cancelled", "closed", "refunded"].includes(order.status)
-  ) {
-    throw new Trc20PaymentError("PAYMENT_SESSION_EXPIRED", USER_EXPIRED_PAYMENT_MESSAGE, 410);
-  }
+  assertChainUserOrderAcceptsTxHash(order, createTrc20Error);
 }
 
 async function assertUserSessionAcceptsTxHash(service: SupabaseClient, session: ChainSessionRow, txHash: string) {
-  if (["expired", "failed", "cancelled"].includes(session.status)) {
-    throw new Trc20PaymentError("PAYMENT_SESSION_EXPIRED", USER_EXPIRED_PAYMENT_MESSAGE, 410);
-  }
-  const continuesSubmitted = ["submitted", "confirming"].includes(session.status)
-    && String(session.submitted_tx_hash ?? "").trim().toLowerCase() === txHash;
-  if (Date.parse(session.expires_at) <= Date.now() && !continuesSubmitted) {
-    throw new Trc20PaymentError("PAYMENT_SESSION_EXPIRED", USER_EXPIRED_PAYMENT_MESSAGE, 410);
-  }
-  if (!session.payment_session_id) return null;
-  const { data, error } = await service
-    .from("payment_sessions")
-    .select("status,expires_at")
-    .eq("id", session.payment_session_id)
-    .maybeSingle();
-  if (error) throw error;
-  const status = String(data?.status ?? "").trim();
-  if (["expired", "failed", "cancelled", "closed"].includes(status) && !continuesSubmitted) {
-    throw new Trc20PaymentError("PAYMENT_SESSION_EXPIRED", USER_EXPIRED_PAYMENT_MESSAGE, 410);
-  }
-  return typeof data?.expires_at === "string" ? data.expires_at : null;
-}
-
-async function loadPaymentSessionExpiresAt(service: SupabaseClient, paymentSessionId: string | null) {
-  if (!paymentSessionId) return null;
-  const { data, error } = await service
-    .from("payment_sessions")
-    .select("expires_at")
-    .eq("id", paymentSessionId)
-    .maybeSingle();
-  if (error) throw error;
-  return typeof data?.expires_at === "string" ? data.expires_at : null;
+  return assertChainUserSessionAcceptsTxHash(service, session, txHash, createTrc20Error);
 }
 
 async function getReusableTrc20Session(service: SupabaseClient, orderId: string) {
-  const { data, error } = await service
-    .from("chain_payment_sessions")
-    .select(chainSessionSelect)
-    .eq("order_id", orderId)
-    .eq("payment_method", "usdt_trc20")
-    .in("status", [...ACTIVE_CHAIN_SESSION_STATUSES])
-    .gt("expires_at", new Date().toISOString())
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (error) throw error;
-  return (data as ChainSessionRow | null) ?? null;
+  return getReusableChainPaymentSession(service, orderId, "usdt_trc20");
 }
 
 async function getLatestTrc20Session(service: SupabaseClient, orderId: string) {
-  const { data, error } = await service
-    .from("chain_payment_sessions")
-    .select(chainSessionSelect)
-    .eq("order_id", orderId)
-    .eq("payment_method", "usdt_trc20")
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (error) throw error;
-  return (data as ChainSessionRow | null) ?? null;
+  return getLatestChainPaymentSession(service, orderId, "usdt_trc20");
 }
 
 async function loadLatestTransactionConfirmations(service: SupabaseClient, sessionId: string, txHash: string) {
@@ -1216,8 +1097,6 @@ function pickUniqueTrc20Pricing(
   throw new Trc20PaymentError("TRC20_AMOUNT_SLOT_EXHAUSTED", "当前支付金额通道繁忙，请稍后重试。", 503);
 }
 
-type PaymentSessionRef = { id: string; sessionNo: string };
-
 async function ensureTrc20PaymentSessionRecord(
   service: SupabaseClient,
   order: OrderRow,
@@ -1225,82 +1104,19 @@ async function ensureTrc20PaymentSessionRecord(
   pricing: PricingSnapshot,
   expiresAt: string
 ): Promise<PaymentSessionRef> {
-  const { data: existing, error: existingError } = await service
-    .from("payment_sessions")
-    .select("id,session_no")
-    .eq("business_type", "order")
-    .eq("business_id", order.id)
-    .eq("channel_code", "usdt_trc20")
-    .in("status", ["pending", "processing"])
-    .gt("expires_at", new Date().toISOString())
-    .maybeSingle();
-  if (existingError) throw existingError;
-  if (existing?.id && existing.session_no) {
-    await service
-      .from("payment_sessions")
-      .update({
-        requested_amount: pricing.expectedAmount,
-        payable_amount: pricing.expectedAmount,
-        wallet_address: config.receiveAddress,
-      })
-      .eq("id", existing.id)
-      .in("status", ["pending", "processing"]);
-    return { id: String(existing.id), sessionNo: String(existing.session_no) };
-  }
-
-  const sessionNo = `TRC20${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
-  const payload = {
-    session_no: sessionNo,
-    business_type: "order",
-    business_id: order.id,
-    business_no: order.order_no,
-    user_id: order.user_id,
-    channel_code: "usdt_trc20",
+  return ensureChainPaymentSessionRecord(service, {
+    order,
+    channelCode: "usdt_trc20",
     provider: "tron_rpc",
-    currency: "USDT",
     network: "TRC20",
-    requested_amount: pricing.expectedAmount,
-    fee_amount: 0,
-    payable_amount: pricing.expectedAmount,
-    status: "pending",
-    payment_type: "address",
-    wallet_address: config.receiveAddress,
-    expires_at: expiresAt,
-    metadata: {
-      chainId: config.chainId,
-      asset: "USDT",
-      tokenContract: config.tokenContract,
-      orderCurrency: pricing.orderCurrency,
-      orderAmount: pricing.orderAmount,
-      exchangeRate: pricing.exchangeRate,
-      exchangeRateSource: pricing.exchangeRateSource,
-      exchangeRateFetchedAt: pricing.exchangeRateFetchedAt,
-      exchangeRateExpiresAt: pricing.exchangeRateExpiresAt,
-    },
-  };
-  const { data, error } = await service
-    .from("payment_sessions")
-    .insert(payload)
-    .select("id,session_no")
-    .single();
-  if (!error && data?.id && data.session_no) {
-    return { id: String(data.id), sessionNo: String(data.session_no) };
-  }
-  if (!isUniqueViolation(error)) throw error;
-
-  const { data: raced, error: racedError } = await service
-    .from("payment_sessions")
-    .select("id,session_no")
-    .eq("business_type", "order")
-    .eq("business_id", order.id)
-    .eq("channel_code", "usdt_trc20")
-    .in("status", ["pending", "processing"])
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (racedError) throw racedError;
-  if (!raced?.id || !raced.session_no) throw error;
-  return { id: String(raced.id), sessionNo: String(raced.session_no) };
+    sessionPrefix: "TRC20",
+    chainId: config.chainId,
+    tokenContract: config.tokenContract,
+    receiveAddress: config.receiveAddress,
+    pricing,
+    expiresAt,
+    syncExistingAmount: true,
+  });
 }
 
 async function ensureTrc20OrderPaymentRecord(
@@ -1309,69 +1125,18 @@ async function ensureTrc20OrderPaymentRecord(
   paymentSession: PaymentSessionRef,
   pricing: PricingSnapshot
 ): Promise<string> {
-  const paymentNo = `AUTO-${paymentSession.sessionNo}`;
-  const { data: existing, error: existingError } = await service
-    .from("order_payments")
-    .select("id,order_id,status")
-    .eq("payment_no", paymentNo)
-    .maybeSingle();
-  if (existingError) throw existingError;
-  if (existing) {
-    if (String(existing.order_id) !== order.id) {
-      throw new Trc20PaymentError("TRC20_ORDER_PAYMENT_CONFLICT", "支付记录已被其他订单占用。", 409);
-    }
-    if (String(existing.status) !== "paid") {
-      const { error: updateError } = await service
-        .from("order_payments")
-        .update({
-          payment_session_id: paymentSession.id,
-          payment_method: "usdt_trc20",
-          channel: "usdt_trc20",
-          network: "TRC20",
-          payable_amount: pricing.expectedAmount,
-          payable_currency: pricing.paymentCurrency,
-        })
-        .eq("id", existing.id)
-        .eq("order_id", order.id);
-      if (updateError) throw updateError;
-    }
-    return String(existing.id);
-  }
-
-  const payload = {
-    payment_no: paymentNo,
-    payment_session_id: paymentSession.id,
-    order_id: order.id,
-    user_id: order.user_id,
-    payment_method: "usdt_trc20",
-    amount: pricing.orderAmount,
-    currency: pricing.orderCurrency,
-    status: "pending",
-    business_type: "order",
-    channel: "usdt_trc20",
-    network: "TRC20",
-    business_amount: pricing.orderAmount,
-    fee_amount: 0,
-    payable_amount: pricing.expectedAmount,
-    payable_currency: pricing.paymentCurrency,
-    received_amount: 0,
-    order_amount: pricing.orderAmount,
-    order_currency: pricing.orderCurrency,
-  };
-  const { data, error } = await service.from("order_payments").insert(payload).select("id").single();
-  if (!error && data?.id) return String(data.id);
-  if (!isUniqueViolation(error)) throw error;
-
-  const { data: raced, error: racedError } = await service
-    .from("order_payments")
-    .select("id,order_id")
-    .eq("payment_no", paymentNo)
-    .maybeSingle();
-  if (racedError) throw racedError;
-  if (!raced?.id || String(raced.order_id) !== order.id) {
-    throw new Trc20PaymentError("TRC20_ORDER_PAYMENT_CONFLICT", "支付记录并发创建冲突。", 409);
-  }
-  return String(raced.id);
+  return ensureChainOrderPaymentRecord(
+    service,
+    {
+      order,
+      paymentSession,
+      channelCode: "usdt_trc20",
+      network: "TRC20",
+      pricing,
+      conflictErrorCode: "TRC20_ORDER_PAYMENT_CONFLICT",
+    },
+    createTrc20Error
+  );
 }
 
 async function syncTrc20PaymentSessionAmount(
@@ -1429,20 +1194,11 @@ async function preparePaymentCompletion(
   service: SupabaseClient,
   input: { sessionId: string; txHash: string; confirmedAmount: string; confirmedRawAmount: string }
 ) {
-  const { data, error } = await service.rpc("prepare_bep20_payment_completion", {
-    p_session_id: input.sessionId,
-    p_tx_hash: input.txHash,
-    p_confirmed_amount: input.confirmedAmount,
-    p_confirmed_raw_amount: input.confirmedRawAmount,
-    p_allow_stale_retry: false,
-    p_review_attempt_id: null,
+  return prepareChainPaymentCompletion(service, {
+    ...input,
+    allowRecovery: false,
+    reviewAttemptId: null,
   });
-  if (error) throw error;
-  const row = (data ?? {}) as { result?: unknown; attempt_id?: unknown };
-  return {
-    result: String(row.result ?? ""),
-    attemptId: typeof row.attempt_id === "string" ? row.attempt_id : null,
-  };
 }
 
 async function finishPaymentCompletion(
@@ -1452,21 +1208,19 @@ async function finishPaymentCompletion(
   status: "paid" | "payment_failed",
   errorMessage: string | null
 ) {
-  const { data, error } = await service.rpc("finish_bep20_payment_completion", {
-    p_session_id: sessionId,
-    p_attempt_id: attemptId,
-    p_status: status,
-    p_error_message: errorMessage,
-    p_review_attempt_id: null,
-  });
-  if (error) throw error;
-  const result = String((data as { result?: unknown } | null)?.result ?? "");
-  if (result === "stale_attempt") {
-    throw new Trc20PaymentError("TRC20_COMPLETION_ATTEMPT_STALE", "链上支付完成尝试已失效。", 409);
-  }
-  const row = (data as { session?: unknown } | null)?.session;
-  if (!row) throw new Trc20PaymentError("TRC20_COMPLETION_RESULT_INVALID", "链上支付完成结果无效。", 500);
-  return row as ChainSessionRow;
+  return finishChainPaymentCompletion(
+    service,
+    {
+      sessionId,
+      attemptId,
+      status,
+      errorMessage,
+      reviewAttemptId: null,
+      staleErrorCode: "TRC20_COMPLETION_ATTEMPT_STALE",
+      invalidResultCode: "TRC20_COMPLETION_RESULT_INVALID",
+    },
+    createTrc20Error
+  );
 }
 
 async function updateClaimedTrc20TransactionStatus(
@@ -1475,63 +1229,11 @@ async function updateClaimedTrc20TransactionStatus(
   orderId: string,
   status: string
 ) {
-  const { error } = await service
-    .from("chain_transactions")
-    .update({ status })
-    .eq("chain_id", TRON_MAINNET_CHAIN_ID)
-    .eq("tx_hash", txHash)
-    .eq("order_id", orderId);
-  if (error) throw error;
-}
-
-async function updateNonFinalChainSession(service: SupabaseClient, id: string, patch: Record<string, unknown>) {
-  const mutableStatuses = [
-    "waiting_payment", "submitted", "confirming", "verified", "payment_failed",
-    "underpaid", "expired", "manual_review", "failed",
-  ];
-  const { data, error } = await service
-    .from("chain_payment_sessions")
-    .update(patch)
-    .eq("id", id)
-    .in("status", mutableStatuses)
-    .or("manual_review_decision.is.null,manual_review_decision.neq.rejected")
-    .select(chainSessionSelect)
-    .maybeSingle();
-  if (error) throw error;
-  if (data) return data as ChainSessionRow;
-  return getChainSessionById(service, id);
-}
-
-async function getChainSessionById(service: SupabaseClient, sessionId: string) {
-  const { data, error } = await service
-    .from("chain_payment_sessions")
-    .select(chainSessionSelect)
-    .eq("id", sessionId)
-    .single();
-  if (error) throw error;
-  return data as ChainSessionRow;
-}
-
-async function isPaymentSessionPaid(service: SupabaseClient, paymentSessionId: string) {
-  const { data, error } = await service
-    .from("payment_sessions")
-    .select("status")
-    .eq("id", paymentSessionId)
-    .maybeSingle();
-  if (error) return false;
-  return data?.status === "paid";
+  await updateClaimedChainTransactionStatus(service, TRON_MAINNET_CHAIN_ID, txHash, orderId, status);
 }
 
 function getUserPaymentAction(session: ChainSessionRow): Trc20SessionResponse["paymentAction"] {
-  if (session.status === "paid") return "paid";
-  if (session.manual_review_decision === "rejected") return "rejected";
-  if (session.status === "expired") return "closed";
-  if (["manual_review", "confirming", "verified", "completing", "payment_failed", "underpaid"].includes(session.status)) {
-    return "view_status";
-  }
-  const expiresAt = Date.parse(String(session.expires_at ?? ""));
-  if (Number.isFinite(expiresAt) && expiresAt <= Date.now()) return "renew_payment_session";
-  return "continue_active_payment";
+  return getChainUserPaymentAction(session);
 }
 
 function toTrc20SessionResponse(
@@ -1605,26 +1307,6 @@ function toTrc20SessionResponse(
   };
 }
 
-function pow10(decimals: number) {
-  let value = BigInt(1);
-  for (let i = 0; i < decimals; i += 1) value *= BigInt(10);
-  return value;
-}
-
-function ceilDiv(numerator: bigint, denominator: bigint) {
-  return (numerator + denominator - BigInt(1)) / denominator;
-}
-
-function decimalString(value: unknown) {
-  const text = String(value ?? "0").trim();
-  if (!/^\d+(\.\d+)?$/.test(text)) return "0";
-  const [integerPart, fractionPart] = text.split(".");
-  const integer = integerPart.replace(/^0+(?=\d)/, "") || "0";
-  if (!fractionPart) return integer;
-  const fraction = fractionPart.replace(/0+$/, "");
-  return fraction ? `${integer}.${fraction}` : integer;
-}
-
 function formatExpectedFourDecimals(value: unknown) {
   const text = decimalString(value);
   const [integerPart, fractionPart = ""] = text.split(".");
@@ -1632,43 +1314,6 @@ function formatExpectedFourDecimals(value: unknown) {
     return `${integerPart}.${fractionPart}`;
   }
   return `${integerPart}.${fractionPart.padEnd(ORDER_AMOUNT_SCALE, "0")}`;
-}
-
-function decimalToScaled(value: string, scale: number) {
-  const [integerPart, fractionPart = ""] = decimalString(value).split(".");
-  const normalizedFraction = (fractionPart + "0".repeat(scale)).slice(0, scale);
-  return BigInt(integerPart || "0") * pow10(scale) + BigInt(normalizedFraction || "0");
-}
-
-function scaledToDecimal(value: bigint, scale: number) {
-  const base = pow10(scale);
-  const integer = value / base;
-  const fraction = (value % base).toString().padStart(scale, "0").replace(/0+$/, "");
-  return fraction ? `${integer}.${fraction}` : integer.toString();
-}
-
-function scaledToFixedDecimal(value: bigint, scale: number) {
-  const base = pow10(scale);
-  const integer = value / base;
-  const fraction = (value % base).toString().padStart(scale, "0");
-  return `${integer}.${fraction}`;
-}
-
-function normalizeDecimal(value: unknown, scale: number, rounding: "truncate" | "ceil" = "truncate") {
-  const text = decimalString(value);
-  const [integerPart, fractionPart = ""] = text.split(".");
-  if (fractionPart.length <= scale) {
-    return fractionPart ? `${integerPart}.${fractionPart.replace(/0+$/, "")}`.replace(/\.$/, "") : integerPart;
-  }
-  const truncated = fractionPart.slice(0, scale);
-  const hasRemainder = /[1-9]/.test(fractionPart.slice(scale));
-  let units = BigInt(integerPart || "0") * pow10(scale) + BigInt(truncated || "0");
-  if (rounding === "ceil" && hasRemainder) units += BigInt(1);
-  return scaledToDecimal(units, scale);
-}
-
-function isUniqueViolation(error: unknown) {
-  return (error as { code?: string } | null)?.code === "23505";
 }
 
 function statusMessage(status: string, confirmations: number, required: number) {

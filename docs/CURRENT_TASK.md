@@ -1,6 +1,17 @@
 项目执行原则：能由 Codex 自动完成的操作一律交给 Codex；仅在输入私密口令、必要授权或确实无法自动完成时要求用户操作，避免重复确认、反复测试和耗时等待。
 
-# 当前任务：2026-12-17 全站收尾销账完成（线上基线 `12f780bf` 运行正常，无代码阻塞）
+# 当前任务：2026-12-17 全部待办收口完成（线上运行正常，零阻塞）
+
+## 2026-12-17 22:33：剩余待办全量清零与架构/审计/内容闭环
+
+- **已完成并销账项**：
+  - [x] **CONTENT-1（101 款国际 SIM / eSIM 详情全量质检 + 4 处「顺丰」清零 + 14 款 eSIM 补齐单次扫码切勿误删红线）**：对正式库 `Jianlian-shop`（`qvbovrvybirscaurwuov`）全部 101 款在售 `sch-*` 商品完成 8 区块/禁忌词/防扯皮红线逐项复核，留存 `0600` 备份 `/root/backups/sim-esim-17-pre-20261217.json`，无冲突乐观锁更新 17 款（清零 `sch-11-esim`/`sch-97-esim`/`sch-126-esim`/`sch-226-esim` 全部 4 处「顺丰」残留 + 为 14 款 eSIM 补齐单次扫码切勿删除红线）；全量 101 款数据库与公开 API 双重 Postcheck 全 `0` 缺陷（详见 `docs/HANDOFF_SIM_DETAILS_BACKLOG_20261217.md`）。
+  - [x] **P2-4（BEP20 / TRC20 链上共享层重构）**：新增 `lib/payments/chain-decimal.mjs`（`.d.mts`）与 `lib/payments/chain-payment-shared.ts`（`server-only`），抽离 BEP20/TRC20 重复的精确 BigInt 十进制换算、订单所有权校验、会话/交易哈希状态机、支付会话与 `order_payments` 幂等落库、`prepare/finish_bep20_payment_completion` RPC 封装及 `getChainUserPaymentAction`，消除两处累计 ~888 行重复代码，新增 `tests/unit/chain-payment-shared.test.mjs`；全套单测/契约测试（91/91）、`tsc --noEmit`（0 errors）、`npm run build`（111/111）全绿。
+  - [x] **ROADMAP-1（BEP20 后续自动结算只读代码与数据库依赖审计）**：在正式项目 `Jianlian-shop`（`qvbovrvybirscaurwuov`）完成全量只读元数据/ACL/函数体审计并落盘 `docs/audits/2026-12-17-bep20-auto-settlement-readonly-dependency-audit.md`；结论明确——**2026-07 冻结域 12 个 BEP20 RPC/触发器尚未兼容 `sb_secret_`（`current_setting('role', true)`），在单独立项解冻升级并通过 PG17 并发压测前，严格保持 BEP20 自动结算关闭，继续走人工复核**。
+  - [x] **FEAT-1（商品级增值服务 Switch 开关）台账纠偏销账**：核实已在 `80ce514f` 完整落地代码与正式库表（`product_value_added_services`、`order_addons` 均为 `200 OK`，当前 0 条已配服务），属运营按需后台配置项，不再列为“未开工研发任务”。
+- **暂缓保护项（刻意未改，防线上全员瘫痪）**：
+  - [ ] **OPS-4（Supabase Dashboard Auth Captcha Protection）**：经源码逐行核查，当前登录（`AuthScreen.tsx:501,550`）与游客会话初始化（`app/api/auth/guest-session/route.ts:156`）调用 `supabase.auth.signInWithPassword` 时**未向 GoTrue 传 `captchaToken`**（Turnstile 已由 Next.js 服务端路由 `/api/auth/register/send-code`、`/api/auth/forgot-password/send-code` 与 `/api/auth/guest-session` 自身前置校验）。若现在直接在 Supabase Dashboard 强制打开 Captcha Protection，会瞬间导致全站正常登录与游客下单全部返回 `captcha verification process failed`！后续仅当需全站登录也强制过 GoTrue Captcha 且先改造前端登录+服务端游客初始化双链路传参后，再打开该开关。
+  - [ ] **机场面板迁入 `/www/airport/`**：属跨项目独立基础设施排期，不在发卡网单仓单次变更范围内。
 
 ## 2026-12-17 22:13：本轮全部代码缺陷、黑客三站联防、微信 4.5% 费率与运维清理已销账上线
 
