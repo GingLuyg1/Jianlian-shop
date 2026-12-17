@@ -1,8 +1,25 @@
 项目执行原则：能由 Codex 自动完成的操作一律交给 Codex；仅在输入私密口令、必要授权或确实无法自动完成时要求用户操作，避免重复确认、反复测试和耗时等待。
 
-# 当前任务：2026-12-17 未完成任务总台账（线上基线 `c82cf4666053` 运行正常，无阻塞）
+# 当前任务：2026-12-17 全站收尾销账完成（线上基线 `12f780bf` 运行正常，无代码阻塞）
 
-## 2026-12-17 21:01：工单伪造图片投递 PHP WebShell 试探事件复盘与三站举一反三清单同步（供总控二次优化）
+## 2026-12-17 22:13：本轮全部代码缺陷、黑客三站联防、微信 4.5% 费率与运维清理已销账上线
+
+- **线上运行基线（已核验）**：生产 `jianlian-shop` 运行于 `12f780bff8a113e15069530b6dfa5c58ef741e0f`，`jianlian-telegram-poller`（pid `17256`）零重启稳跑 `10d22h+`，20 项 VPS 监控 `{"checked":20,"failed":[]}`，根分区 `71%`（可用 `14G`），`systemctl --failed` 为空。
+- **今日已 100% 闭环并销账**：
+  - [x] **P0-1 ~ P0-7 / P1-1 ~ P1-8 / P2-1 ~ P2-3**（`888d33b5` 已上线）：全部 18 项代码 Bug/暴露/性能/缓存/清理项清零；
+  - [x] **P0-8 工单 WebShell 应急与三站联防**（`17b79bac` + 奶芙云 `f54b841` + Weave Tok `b1ecd2110` + Cloudflare 免费版边缘 WAF 已上线）：魔数/多态马/PDF 沙盒/禁外链 + `@blogwoman.com` 跨站封堵 + 攻击账号已禁用；
+  - [x] **控制台与财务页核算统一**（`12f780bf` 已上线）：`/admin` 控制台复用 `/api/admin/finance/summary` 权威服务端口径，`/api/admin/finance/cost-data` 过滤未付/关闭单；
+  - [x] **3 项人工核对全销账**：① 5SIM 历史单 `JL202612161212279788` 已确认 `status=refunded` 全额退回余额；② 正式库 `site_settings.finance_channel_fee_config_v1` 已备份并更新为 `version=4`（微信通道 `4.5%` / 提现 `1%` / 客出 `4.5%` / 商户净承担 `1%`）；③ 正式库全表老 Logo 排查 `products/skus/categories/email_templates/site_settings` 均为 `0` 处残留（仅 `media_assets` 1 条无引用旧素材）；
+  - [x] **Batch 2 正式库迁移与运维清理全销账**：`20261217180000` 与 `20261217181000` 正式库执行并 Postcheck 通过、`scripts/production-release.sh cleanup` 释放旧 Release、停用 2 个退役六号易定时器、复位 4 个废弃 `jianlian-stock@*` `failed` 单元。
+- **仅剩待排期的非阻塞长期/内容/产品需求**：
+  1. [ ] **OPS-4**：Supabase Dashboard 开启 Auth Captcha Protection（Turnstile）；
+  2. [ ] **FEAT-1（新需求）**：商品级增值服务 Switch 开关（`order_addons` + `orders.addon_amount`，待独立立项开工）；
+  3. [ ] **CONTENT-1（内容运营）**：剩余 96 款国际 SIM / eSIM 详情页分批精磨 + 4 处「顺丰」文案残留清零（详见 `docs/HANDOFF_SIM_DETAILS_BACKLOG_20261217.md`）；
+  4. [ ] **P2-4 / ROADMAP-1（中期架构，保持冻结）**：BEP20/TRC20 链上共享层重构及 BEP20 自动结算只读审计（暂不启用自动结算）。
+
+---
+
+## 2026-12-17 21:01：工单伪造图片投递 PHP WebShell 试探事件复盘与三站举一反三清单同步（历史归档）
 
 - **零入侵核验 + 应急止血**：2026-12-17 20:28–20:41 来源 `218.190.x.x`（`j***2@blogwoman.com`）在工单 `GD-20261217-203131-29G5` 投递伪装为 JPEG 的 3.38KB PHP WebShell 并试探商品搜索单引号；已核验零入侵、零落盘、零资金损失，生产机 Nginx 已落盘 `/etc/nginx/conf.d/01-blocked-attackers.conf` 全站封禁生效。
 - **举一反三复盘文档（抄送总控）**：已落盘 `docs/audits/2026-12-17-ticket-webshell-incident-and-cross-site-hardening.md` 并更新 `CURRENT_HANDOFF.md`，重点提请总控优先体检**奶芙云（PHP/Xboard）上传与 PHP 解析边界（P0）**、**三站后台外链图片管理员 IP 泄露与 `/admin/*` CSP 收紧（P0）**、**Cloudflare WAF 边缘拦截 SQLi/`.php` 扫描压降 Supabase Egress（P1）**、**三站上传基线与一次性邮箱黑名单联动（P1）**及**恶意上传自动告警（P1）**。
