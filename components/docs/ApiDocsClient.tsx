@@ -722,7 +722,7 @@ curl -sS "${BASE_URL}/api/otp/your_32_char_public_token"
 # 响应示例：
 # {
 #   "ok": true,
-#   "status": "done",          // pending | done | expired
+#   "status": "done",          // pending | done | expired（订单全额退款/取消、超过有效期或取码窗口时均返回 expired + HTTP 410）
 #   "code": "332885",
 #   "email": "alex.chen8025@gmail.com",
 #   "serviceCode": "claude",

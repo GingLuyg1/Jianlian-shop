@@ -2,7 +2,7 @@
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { invalidateDashboardSummaryCache } from "@/lib/admin/dashboard-summary-cache";
-import { getServerAdminContext } from "@/lib/auth/require-admin";
+import { checkAdminModulePermission, getServerAdminContext } from "@/lib/auth/require-admin";
 import { sendOrderDeliveryEmail } from "@/lib/email/order-delivery-email";
 import { normalizeOrderItemDeliveryType } from "@/lib/orders/order-fulfillment-status";
 import { getOrderErrorMessage } from "@/lib/orders/order-queries";
@@ -58,6 +58,21 @@ export async function POST(request: Request, context: RouteContext) {
       return json({ error: admin.message }, { status: admin.status });
     }
     auditAdmin = { id: admin.user.id, email: admin.user.email };
+    const deliveryPermission = checkAdminModulePermission(admin.adminAuthorization, "orders.delivery");
+    if (!deliveryPermission.ok) {
+      await writeAdminAuditLog({
+        request,
+        admin: auditAdmin,
+        action: "deliver_order_item",
+        module: "delivery",
+        targetType: "order_item",
+        targetId: itemId,
+        result: "denied",
+        errorCode: "ADMIN_MODULE_PERMISSION_DENIED",
+        errorMessage: deliveryPermission.message,
+      });
+      return json({ error: deliveryPermission.message }, { status: deliveryPermission.status });
+    }
 
     const body = (await request.json().catch(() => null)) as { delivery_content?: string; delivery_note?: string | null } | null;
     const deliveryContent = body?.delivery_content?.trim() ?? "";

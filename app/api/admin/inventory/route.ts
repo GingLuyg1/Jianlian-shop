@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
-import { getServerAdminContext } from "@/lib/auth/require-admin";
+import { checkAdminModulePermission, getServerAdminContext } from "@/lib/auth/require-admin";
 import {
   findExistingContentHashes,
   getInventoryImportErrorMessage,
@@ -230,6 +230,20 @@ export async function POST(request: Request) {
     });
     return jsonError(admin.message, admin.status);
   }
+  const importPermission = checkAdminModulePermission(admin.adminAuthorization, "inventory.write");
+  if (!importPermission.ok) {
+    await writeAdminAuditLog({
+      request,
+      admin: { id: admin.user.id, email: admin.user.email ?? null },
+      action: "import_inventory",
+      module: "inventory",
+      targetType: "digital_inventory",
+      result: "denied",
+      errorCode: "ADMIN_MODULE_PERMISSION_DENIED",
+      errorMessage: importPermission.message,
+    });
+    return jsonError(importPermission.message, importPermission.status);
+  }
 
   const auditActor = { id: admin.user.id, email: admin.user.email ?? null };
   const sizeError = checkRequestSize(request, 5 * 1024 * 1024);
@@ -383,6 +397,20 @@ export async function PATCH(request: Request) {
       errorMessage: admin.message,
     });
     return jsonError(admin.message, admin.status);
+  }
+  const updatePermission = checkAdminModulePermission(admin.adminAuthorization, "inventory.write");
+  if (!updatePermission.ok) {
+    await writeAdminAuditLog({
+      request,
+      admin: { id: admin.user.id, email: admin.user.email ?? null },
+      action: "update_inventory",
+      module: "inventory",
+      targetType: "digital_inventory",
+      result: "denied",
+      errorCode: "ADMIN_MODULE_PERMISSION_DENIED",
+      errorMessage: updatePermission.message,
+    });
+    return jsonError(updatePermission.message, updatePermission.status);
   }
 
   const auditActor = { id: admin.user.id, email: admin.user.email ?? null };

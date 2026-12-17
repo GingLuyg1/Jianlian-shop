@@ -1,6 +1,7 @@
 ﻿import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
+import { hasAdminModulePermission, type AdminModulePermissionKey } from "@/lib/admin/admin-module-permissions.mjs";
 
 type AdminProfile = {
   role?: string | null;
@@ -90,6 +91,20 @@ export async function getServerAdminContext(): Promise<
   }
 
   return { ok: true, supabase, user, profile: profile as AdminProfile, adminAuthorization: authorizationResult.authorization };
+}
+
+export const ADMIN_MODULE_PERMISSION_DENIED_MESSAGE = "无该后台模块的操作权限，请联系超级管理员授权";
+
+/**
+ * P2-1 fine-grained module check. Call it AFTER getServerAdminContext() succeeded.
+ * Active super admins are always allowed; regular admins need admin_users.permissions[key] === true.
+ */
+export function checkAdminModulePermission(
+  adminAuthorization: AdminAuthorization | null,
+  key: AdminModulePermissionKey
+): { ok: true } | { ok: false; status: 403; message: string } {
+  if (hasAdminModulePermission(adminAuthorization, key)) return { ok: true };
+  return { ok: false, status: 403, message: ADMIN_MODULE_PERMISSION_DENIED_MESSAGE };
 }
 
 export async function getServerSuperAdminContext(): Promise<

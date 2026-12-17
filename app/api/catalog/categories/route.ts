@@ -26,7 +26,8 @@ type PublicCategoryApiRow = {
 };
 
 const publicCategoriesCache = createSingletonTtlCache<PublicCategoryApiRow[]>({
-  ttlMs: 60_000,
+  // Egress guard: admin category/product edits clear the "catalog" namespace immediately.
+  ttlMs: 300_000,
   staleWhileRevalidateMs: 600_000,
   namespaces: ["catalog"],
 });

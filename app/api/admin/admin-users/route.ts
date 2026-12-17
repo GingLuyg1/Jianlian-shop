@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 
 import { requireApiSuperAdmin } from "@/lib/admin/api-auth";
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
+import { validateAdminModulePermissionsInput } from "@/lib/admin/admin-module-permissions.mjs";
 import { checkRateLimit, getAdminRateLimitKey } from "@/lib/security/rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -52,12 +53,14 @@ export async function POST(request: Request) {
   if (body?.status && !["active", "disabled"].includes(body.status)) {
     return json({ error: "管理员状态不合法" }, { status: 400 });
   }
+  const permissionCheck = validateAdminModulePermissionsInput(body?.permissions);
+  if (!permissionCheck.ok) return json({ error: permissionCheck.error }, { status: 400 });
 
   const { data, error } = await admin.supabase.rpc("manage_admin_user", {
     p_target_user_id: userId,
     p_admin_level: body?.adminLevel ?? "admin",
     p_status: body?.status ?? "active",
-    p_permissions: body?.permissions ?? {},
+    p_permissions: permissionCheck.value,
     p_reason: reason,
   });
   if (error) {

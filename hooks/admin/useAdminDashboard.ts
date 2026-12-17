@@ -146,7 +146,8 @@ export function useAdminDashboard() {
       if (Date.now() - lastRefreshTimeRef.current < 20_000) return;
       void loadDashboard(dateFilter.from, true);
     };
-    const timer = window.setInterval(refresh, 90_000);
+    // Egress guard: background auto-refresh every 5 minutes (manual refresh / tab focus still refresh sooner).
+    const timer = window.setInterval(refresh, 300_000);
     document.addEventListener("visibilitychange", refresh);
     return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
   }, [dateFilter.from, lastRefreshTimeRef, loadDashboard]);

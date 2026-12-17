@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 
 import { requireApiSuperAdmin } from "@/lib/admin/api-auth";
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
+import { validateAdminModulePermissionsInput } from "@/lib/admin/admin-module-permissions.mjs";
 import { checkRateLimit, getAdminRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
@@ -26,12 +27,18 @@ export async function PATCH(request: Request, context: RouteContext) {
   const reason = String(body?.reason ?? "").trim();
   const requestId = randomUUID();
   if (!reason) return NextResponse.json({ error: "请填写管理员变更原因" }, { status: 400 });
+  let nextPermissions: Record<string, boolean> | null = null;
+  if (body?.permissions !== undefined && body?.permissions !== null) {
+    const permissionCheck = validateAdminModulePermissionsInput(body.permissions);
+    if (!permissionCheck.ok) return NextResponse.json({ error: permissionCheck.error, request_id: requestId }, { status: 400 });
+    nextPermissions = permissionCheck.value;
+  }
 
   const { data, error } = await admin.supabase.rpc("manage_admin_user", {
     p_target_user_id: userId,
     p_admin_level: body?.adminLevel ?? null,
     p_status: body?.status ?? null,
-    p_permissions: body?.permissions ?? null,
+    p_permissions: nextPermissions,
     p_reason: reason,
   });
   if (error) {

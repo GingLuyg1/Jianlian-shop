@@ -1,7 +1,7 @@
 ﻿import { NextResponse } from "next/server";
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
-import { getServerAdminContext } from "@/lib/auth/require-admin";
+import { checkAdminModulePermission, getServerAdminContext } from "@/lib/auth/require-admin";
 import { buildCsv, exportFileName, loadBusinessReport, normalizeReportError, normalizeReportRange } from "@/lib/reports/business-reports";
 import { checkRateLimit, getAdminRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -50,6 +50,22 @@ export async function GET(request: Request) {
       errorMessage: "该导出类型仅限超级管理员操作",
     });
     return NextResponse.json({ error: "无超级管理员权限，不可导出用户、退款或余额流水明细。" }, { status: 403 });
+  }
+
+  const exportPermission = checkAdminModulePermission(admin.adminAuthorization, "reports.export");
+  if (!exportPermission.ok) {
+    await writeAdminAuditLog({
+      request,
+      admin: { id: admin.user.id, email: admin.user.email },
+      action: "export_report_csv",
+      module: "system",
+      targetType: "business_report",
+      targetLabel: type,
+      result: "denied",
+      errorCode: "ADMIN_MODULE_PERMISSION_DENIED",
+      errorMessage: exportPermission.message,
+    });
+    return NextResponse.json({ error: exportPermission.message }, { status: exportPermission.status });
   }
 
   try {

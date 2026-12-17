@@ -322,7 +322,8 @@ export default function AdminTicketsPage() {
   useEffect(() => {
     if (submittingReply || modifyingMsgId) return;
     const refresh = () => { if (!document.hidden) void loadTicketsFromServer(true); };
-    const timer = window.setInterval(refresh, 9000);
+    // Egress guard: 20s polling (was 9s); visibilitychange still refreshes immediately.
+    const timer = window.setInterval(refresh, 20000);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       window.clearInterval(timer);

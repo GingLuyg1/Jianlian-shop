@@ -1,7 +1,8 @@
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { POSTGREST_PAGE_SIZE, selectAllPaginated } from "@/lib/supabase/paginated-select";
 
-const CTR_CACHE_TTL_MS = 60 * 60 * 1000;
+// Egress guard: 14-day CTR ranking changes slowly; refresh every 6 hours (was 1 hour).
+const CTR_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const CTR_LOOKBACK_DAYS = 14;
 const MAX_VISIT_ROWS = 10_000;
 

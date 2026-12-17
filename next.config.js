@@ -4,7 +4,7 @@ const scriptSrc = isProd
   ? "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://static.cloudflareinsights.com"
   : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com";
 
-const buildCsp = (connectSrc) =>
+const buildCsp = (connectSrc, options = {}) =>
   [
     "default-src 'self'",
     "base-uri 'self'",
@@ -12,21 +12,29 @@ const buildCsp = (connectSrc) =>
     "frame-ancestors 'self'",
     "form-action 'self' https:",
     scriptSrc,
+    // P2-3 candidate tightening, evaluated in Report-Only first: forbid inline
+    // event-handler attributes (onclick="..."); React handlers are unaffected.
+    ...(options.reportOnly ? ["script-src-attr 'none'"] : []),
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
     `connect-src ${connectSrc}`,
     "frame-src 'self' https://challenges.cloudflare.com",
+    ...(options.reportOnly ? ["report-uri /api/security/csp-report"] : []),
   ].join("; ");
 
-const contentSecurityPolicy = buildCsp(
-  "'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com https://cloudflareinsights.com"
-);
-
+const SITE_CONNECT_SRC =
+  "'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com https://cloudflareinsights.com";
 // /tools runs client-side direct AI API Key checks against OpenAI/DeepSeek/Gemini/custom HTTPS endpoints
-const toolsContentSecurityPolicy = buildCsp(
-  "'self' https: wss://*.supabase.co"
-);
+const TOOLS_CONNECT_SRC = "'self' https: wss://*.supabase.co";
+
+// Enforced policy: unchanged from the previously released policy (no new blocking).
+const contentSecurityPolicy = buildCsp(SITE_CONNECT_SRC);
+const toolsContentSecurityPolicy = buildCsp(TOOLS_CONNECT_SRC);
+
+// Report-Only candidate policy: observes the next tightening step without blocking anything.
+const contentSecurityPolicyReportOnly = buildCsp(SITE_CONNECT_SRC, { reportOnly: true });
+const toolsContentSecurityPolicyReportOnly = buildCsp(TOOLS_CONNECT_SRC, { reportOnly: true });
 
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -35,6 +43,7 @@ const securityHeaders = [
   { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
   { key: "X-Permitted-Cross-Domain-Policies", value: "none" },
   { key: "Content-Security-Policy", value: contentSecurityPolicy },
+  { key: "Content-Security-Policy-Report-Only", value: contentSecurityPolicyReportOnly },
   {
     key: "Permissions-Policy",
     value: "camera=(), microphone=(), geolocation=(), payment=()",
@@ -81,9 +90,11 @@ const nextConfig = {
       },
       {
         source: "/tools",
-        headers: securityHeaders.map((h) =>
-          h.key === "Content-Security-Policy" ? { key: h.key, value: toolsContentSecurityPolicy } : h
-        ),
+        headers: securityHeaders.map((h) => {
+          if (h.key === "Content-Security-Policy") return { key: h.key, value: toolsContentSecurityPolicy };
+          if (h.key === "Content-Security-Policy-Report-Only") return { key: h.key, value: toolsContentSecurityPolicyReportOnly };
+          return h;
+        }),
       },
       {
         source: "/api/:path*",

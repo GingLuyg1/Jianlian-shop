@@ -51,7 +51,8 @@ const QUICK_TOPICS = [
 const MAX_CHAT_IMAGES = 3;
 const MAX_IMAGE_EDGE = 1280;
 const POLL_OPEN_MS = 6000;
-const POLL_CLOSED_MS = 45000;
+// Egress guard: closed-panel polling only refreshes the unread badge; opening the panel fetches immediately.
+const POLL_CLOSED_MS = 120000;
 const PANEL_EXIT_MS = 220;
 const LIGHTBOX_EXIT_MS = 160;
 const BUBBLE_SIZE = 52;

@@ -92,7 +92,8 @@ const publicCatalogSnapshotCache = createSingletonTtlCache<CatalogSnapshot>({
 });
 
 const verifiedOrderSalesCache = createSingletonTtlCache<Map<string, number>>({
-  ttlMs: 120_000,
+  // Egress guard: display-only "sold" counters; 30 minutes is plenty fresh (was 2 minutes).
+  ttlMs: 1_800_000,
   staleWhileRevalidateMs: 600_000,
   namespaces: ["catalog", "dashboard"],
 });

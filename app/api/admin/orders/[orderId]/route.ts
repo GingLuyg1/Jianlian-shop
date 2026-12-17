@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { invalidateDashboardSummaryCache } from "@/lib/admin/dashboard-summary-cache";
-import { getServerAdminContext } from "@/lib/auth/require-admin";
+import { checkAdminModulePermission, getServerAdminContext } from "@/lib/auth/require-admin";
 import { deliverDigitalOrder, getDeliveryErrorMessage } from "@/lib/delivery/delivery-service";
 import { sendEmail } from "@/lib/email/provider";
 import { expireUnpaidOrder } from "@/lib/orders/order-expiration";
@@ -90,6 +90,21 @@ export async function PATCH(request: Request, context: RouteContext) {
       return NextResponse.json({ error: admin.message }, { status: admin.status });
     }
     auditAdmin = { id: admin.user.id, email: admin.user.email };
+    const statusPermission = checkAdminModulePermission(admin.adminAuthorization, "orders.status");
+    if (!statusPermission.ok) {
+      await writeAdminAuditLog({
+        request,
+        admin: auditAdmin,
+        action: "update_order_status",
+        module: "orders",
+        targetType: "order",
+        targetId: orderId,
+        result: "denied",
+        errorCode: "ADMIN_MODULE_PERMISSION_DENIED",
+        errorMessage: statusPermission.message,
+      });
+      return NextResponse.json({ error: statusPermission.message }, { status: statusPermission.status });
+    }
     const limit = checkRateLimit("admin_write", getAdminRateLimitKey(admin.user.id, "order_patch"));
     if (!limit.allowed) return limit.response!;
 
@@ -306,6 +321,21 @@ export async function POST(request: Request, context: RouteContext) {
       return NextResponse.json({ error: admin.message }, { status: admin.status });
     }
     auditAdmin = { id: admin.user.id, email: admin.user.email };
+    const deliveryPermission = checkAdminModulePermission(admin.adminAuthorization, "orders.delivery");
+    if (!deliveryPermission.ok) {
+      await writeAdminAuditLog({
+        request,
+        admin: auditAdmin,
+        action: "update_delivery",
+        module: "delivery",
+        targetType: "order",
+        targetId: (await context.params).orderId,
+        result: "denied",
+        errorCode: "ADMIN_MODULE_PERMISSION_DENIED",
+        errorMessage: deliveryPermission.message,
+      });
+      return NextResponse.json({ error: deliveryPermission.message }, { status: deliveryPermission.status });
+    }
     const limit = checkRateLimit("admin_write", getAdminRateLimitKey(admin.user.id, "order_patch"));
     if (!limit.allowed) return limit.response!;
 
