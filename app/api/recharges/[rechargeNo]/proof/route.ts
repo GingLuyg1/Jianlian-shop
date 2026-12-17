@@ -5,12 +5,19 @@ import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { checkRateLimit, checkRequestSize, getUserRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
+import { containsActiveWebPayload } from "@/lib/tickets/media-validation.mjs";
 import { assertUserBusinessAllowed, isAccountRestrictionError } from "@/lib/users/account-guard";
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const MAX_REQUEST_BYTES = 16 * 1024 * 1024;
 const MAX_FILES = 3;
-const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
+const PROOF_MIME_TO_EXT: Record<string, string> = {
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "image/webp": ".webp",
+  "application/pdf": ".pdf",
+};
+const ALLOWED_TYPES = new Set(Object.keys(PROOF_MIME_TO_EXT));
 
 function detectProofMimeFromMagicBytes(buffer: Buffer): string | null {
   if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
@@ -42,8 +49,8 @@ function detectProofMimeFromMagicBytes(buffer: Buffer): string | null {
   return null;
 }
 
-function safeFileName(name: string) {
-  const extension = name.toLowerCase().match(/\.(jpg|jpeg|png|webp|pdf)$/)?.[0] ?? "";
+function safeFileNameForMime(mime: string) {
+  const extension = PROOF_MIME_TO_EXT[mime] ?? "";
   return `${Date.now()}-${randomUUID()}${extension}`;
 }
 
@@ -127,8 +134,11 @@ export async function POST(request: Request, props: { params: Promise<{ recharge
     if (!detectedMime || !ALLOWED_TYPES.has(detectedMime)) {
       return NextResponse.json({ error: "凭证文件内容格式不受支持，请上传真实 JPG、PNG、WEBP 或 PDF 文件。" }, { status: 400 });
     }
+    if (containsActiveWebPayload(buffer)) {
+      return NextResponse.json({ error: "凭证文件包含不安全脚本内容，已拒绝上传。" }, { status: 400 });
+    }
     preparedFiles.push({
-      path: `${context.user.id}/recharges/${recharge.id}/${safeFileName(file.name)}`,
+      path: `${context.user.id}/recharges/${recharge.id}/${safeFileNameForMime(detectedMime)}`,
       buffer,
       mime: detectedMime,
     });

@@ -1,6 +1,13 @@
 import { randomUUID } from "crypto";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import {
+  isSafeTicketAttachmentFilename,
+  isSafeTicketAttachmentUrl,
+  isSafeTicketImageUrl,
+  validateTicketAttachmentDataUrl,
+  validateTicketImageDataUrl,
+} from "@/lib/tickets/media-validation.mjs";
+import {
   applyTicketReceipts,
   buildMessageReplyExcerpt,
   conversationKey,
@@ -29,7 +36,6 @@ const TICKETS_COUNTS_SETTING_KEY = "support_tickets_counts_v1";
 export const TICKET_MEDIA_BUCKET = "payment-proofs";
 const MAX_IMAGES_PER_ENTRY = 6;
 const MAX_ATTACHMENTS_PER_ENTRY = 6;
-const MAX_DATA_URL_LENGTH = 7_500_000;
 const STORAGE_OFFLOAD_MIN_CHARS = 24_000;
 // Egress guard: the whole ticket store lives in one site_settings row, so every cache miss
 // downloads the full JSON blob. Production runs a single PM2 fork process and every write
@@ -73,52 +79,6 @@ function enqueueTicketMutation<T>(fn: () => Promise<T>): Promise<T> {
   return run;
 }
 
-const SAFE_TICKET_IMAGE_DATA_PREFIX = /^data:image\/(png|jpe?g|webp|gif);base64,/i;
-const SAFE_TICKET_HTTPS_URL = /^https:\/\/[^\s<>"'`]+$/i;
-const SAFE_TICKET_MEDIA_PROXY_URL =
-  /^\/api\/tickets\/media\?path=ticket-media(?:%2F|\/)GD-[A-Z0-9-]+(?:%2F|\/)[a-zA-Z0-9._-]+$/i;
-const SAFE_TICKET_ATTACHMENT_DATA_PREFIX =
-  /^data:(image\/(png|jpe?g|webp|gif)|application\/pdf|text\/plain|text\/csv|application\/csv|application\/vnd\.ms-excel|application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet)(?:;charset=[a-z0-9._-]+)?;base64,/i;
-const BASE64_CHUNK_RE = /^[a-zA-Z0-9+/=\r\n]+$/;
-
-function isValidBase64PayloadFast(payload: string): boolean {
-  if (!payload) return false;
-  // Avoid O(N) catastrophic regex scans on multi-MB strings on hot paths while still
-  // checking head, middle, and tail chunks for malformed/HTML injection characters.
-  if (payload.length <= 4096) {
-    return BASE64_CHUNK_RE.test(payload);
-  }
-  const mid = Math.floor(payload.length / 2);
-  return (
-    BASE64_CHUNK_RE.test(payload.slice(0, 1024)) &&
-    BASE64_CHUNK_RE.test(payload.slice(mid - 512, mid + 512)) &&
-    BASE64_CHUNK_RE.test(payload.slice(-1024))
-  );
-}
-
-function isSafeTicketImageUrl(value: string): boolean {
-  const trimmed = value.trim();
-  if (!trimmed || trimmed.length > MAX_DATA_URL_LENGTH) return false;
-  if (SAFE_TICKET_MEDIA_PROXY_URL.test(trimmed) || SAFE_TICKET_HTTPS_URL.test(trimmed)) {
-    return true;
-  }
-  const prefixMatch = trimmed.match(SAFE_TICKET_IMAGE_DATA_PREFIX);
-  if (!prefixMatch) return false;
-  return isValidBase64PayloadFast(trimmed.slice(prefixMatch[0].length));
-}
-
-function isSafeTicketAttachmentUrl(value: string): boolean {
-  const trimmed = value.trim();
-  if (!trimmed || trimmed.length > MAX_DATA_URL_LENGTH) return false;
-  if (/^(javascript|vbscript|data:text\/html|data:image\/svg\+xml)/i.test(trimmed)) return false;
-  if (SAFE_TICKET_MEDIA_PROXY_URL.test(trimmed) || SAFE_TICKET_HTTPS_URL.test(trimmed)) {
-    return true;
-  }
-  const prefixMatch = trimmed.match(SAFE_TICKET_ATTACHMENT_DATA_PREFIX);
-  if (!prefixMatch) return false;
-  return isValidBase64PayloadFast(trimmed.slice(prefixMatch[0].length));
-}
-
 const OFFLOADABLE_DATA_URL_RE = /^data:(image\/(?:png|jpe?g|webp)|application\/pdf);base64,/i;
 const MIME_TO_EXT: Record<string, string> = {
   "image/png": "png",
@@ -137,6 +97,15 @@ async function offloadDataUrlToPrivateStorage(ticketId: string, url: string): Pr
   const contentType = rawMime === "image/jpg" ? "image/jpeg" : rawMime;
   const ext = MIME_TO_EXT[rawMime];
   if (!ext) return url;
+
+  // Defense-in-depth: re-verify real file header magic bytes before writing to Storage.
+  const verified = rawMime.startsWith("image/")
+    ? validateTicketImageDataUrl(url)
+    : validateTicketAttachmentDataUrl(url);
+  if (!verified.ok) {
+    console.warn("[tickets] storage offload rejected invalid magic bytes:", verified.reason);
+    return url;
+  }
 
   const service = getSupabaseServiceRoleClient();
   if (!service) return url;
@@ -241,7 +210,7 @@ function hasInlineLargeMedia(tickets: TicketItem[]): boolean {
 function sanitizeImages(raw: unknown): string[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const cleaned = raw
-    .filter((item): item is string => typeof item === "string" && isSafeTicketImageUrl(item))
+    .filter((item): item is string => typeof item === "string" && isSafeTicketImageUrl(item, { allowExternalHttps: true }))
     .map((item) => item.trim())
     .slice(0, MAX_IMAGES_PER_ENTRY);
   return cleaned.length > 0 ? cleaned : undefined;
@@ -257,9 +226,52 @@ function sanitizeAttachments(raw: unknown): TicketAttachment[] | undefined {
     const url = typeof rec.url === "string" ? rec.url.trim() : "";
     const mimeType = typeof rec.mimeType === "string" ? rec.mimeType.trim().slice(0, 120) : "application/octet-stream";
     const size = typeof rec.size === "number" && Number.isFinite(rec.size) ? Math.max(0, Math.floor(rec.size)) : undefined;
-    if (!name || !url || !isSafeTicketAttachmentUrl(url)) continue;
+    if (!name || !url || !isSafeTicketAttachmentUrl(url, { allowExternalHttps: true, filename: name })) continue;
     cleaned.push({ name, url, mimeType, size });
     if (cleaned.length >= MAX_ATTACHMENTS_PER_ENTRY) break;
+  }
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
+function sanitizeSubmittedImages(raw: unknown): string[] | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (!Array.isArray(raw)) {
+    throw new Error("图片参数格式无效");
+  }
+  if (raw.length === 0) return undefined;
+  const cleaned: string[] = [];
+  for (const item of raw.slice(0, MAX_IMAGES_PER_ENTRY)) {
+    if (typeof item !== "string" || !isSafeTicketImageUrl(item, { allowExternalHttps: false })) {
+      throw new Error("图片文件格式无效或已损坏，仅支持真实的 PNG / JPG / WebP / GIF 图片");
+    }
+    cleaned.push(item.trim());
+  }
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
+function sanitizeSubmittedAttachments(raw: unknown): TicketAttachment[] | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (!Array.isArray(raw)) {
+    throw new Error("附件参数格式无效");
+  }
+  if (raw.length === 0) return undefined;
+  const cleaned: TicketAttachment[] = [];
+  for (const item of raw.slice(0, MAX_ATTACHMENTS_PER_ENTRY)) {
+    if (!item || typeof item !== "object") {
+      throw new Error("附件格式无效");
+    }
+    const rec = item as Record<string, unknown>;
+    const name = typeof rec.name === "string" ? rec.name.trim().slice(0, 200) : "";
+    const url = typeof rec.url === "string" ? rec.url.trim() : "";
+    const mimeType = typeof rec.mimeType === "string" ? rec.mimeType.trim().slice(0, 120) : "application/octet-stream";
+    const size = typeof rec.size === "number" && Number.isFinite(rec.size) ? Math.max(0, Math.floor(rec.size)) : undefined;
+    if (!name || !isSafeTicketAttachmentFilename(name)) {
+      throw new Error("附件文件名包含不支持或受限制的扩展名");
+    }
+    if (!url || !isSafeTicketAttachmentUrl(url, { allowExternalHttps: false, filename: name })) {
+      throw new Error("附件内容与文件格式不符，仅支持真实图片、PDF、Excel 或纯文本文件");
+    }
+    cleaned.push({ name, url, mimeType, size });
   }
   return cleaned.length > 0 ? cleaned : undefined;
 }
@@ -685,8 +697,8 @@ export async function createUserServerTicket(
   }
 ): Promise<{ ticket: TicketItem; tickets: TicketItem[]; counts: TicketCounts }> {
   const isLiveChat = input.channel === "live_chat";
-  const images = sanitizeImages(input.images);
-  const attachments = sanitizeAttachments(input.attachments);
+  const images = sanitizeSubmittedImages(input.images);
+  const attachments = sanitizeSubmittedAttachments(input.attachments);
   const rawDescription = typeof input.description === "string" ? input.description.trim() : "";
   const description =
     rawDescription || (isLiveChat && (images?.length || attachments?.length) ? "（发送了咨询截图）" : "");
@@ -787,8 +799,8 @@ export async function appendUserServerTicketReply(
 ): Promise<{ ticket: TicketItem; tickets: TicketItem[]; counts: TicketCounts }> {
   const ticketId = typeof input.ticketId === "string" ? input.ticketId.trim() : "";
   const content = typeof input.content === "string" ? input.content.trim().slice(0, 5000) : "";
-  const rawImages = sanitizeImages(input.images);
-  const rawAttachments = sanitizeAttachments(input.attachments);
+  const rawImages = sanitizeSubmittedImages(input.images);
+  const rawAttachments = sanitizeSubmittedAttachments(input.attachments);
 
   if (!ticketId) throw new Error("缺少工单编号");
   if (!content && !rawImages?.length && !rawAttachments?.length) throw new Error("请输入回复内容或添加图片/文件附件");
@@ -890,8 +902,8 @@ export async function adminReplyServerTicket(
 ): Promise<{ ticket: TicketItem; tickets: TicketItem[]; counts: TicketCounts }> {
   const ticketId = typeof input.ticketId === "string" ? input.ticketId.trim() : "";
   const content = typeof input.content === "string" ? input.content.trim().slice(0, 8000) : "";
-  const rawImages = sanitizeImages(input.images);
-  const rawAttachments = sanitizeAttachments(input.attachments);
+  const rawImages = sanitizeSubmittedImages(input.images);
+  const rawAttachments = sanitizeSubmittedAttachments(input.attachments);
 
   if (!ticketId) throw new Error("缺少工单编号");
   if (!content && !rawImages?.length && !rawAttachments?.length) {
