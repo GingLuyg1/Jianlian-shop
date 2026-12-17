@@ -28,6 +28,13 @@ export async function GET() {
   return NextResponse.json({
     ...result,
     telegramRuntime: getTelegramBotRuntimeStatus(),
+    currentAdmin: {
+      userId: admin.user.id,
+      adminLevel: admin.adminAuthorization?.admin_level ?? null,
+      isSuperAdmin:
+        admin.adminAuthorization?.status === "active" &&
+        admin.adminAuthorization?.admin_level === "super_admin",
+    },
   });
 }
 

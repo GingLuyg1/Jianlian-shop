@@ -6,6 +6,11 @@ import { toast } from "sonner";
 
 import ToolGlassModalShell, { copyToolText, downloadTextFile } from "@/components/tools/ToolGlassModalShell";
 import { Button } from "@/components/ui/button";
+import {
+  getOtpExpiredReasonMeta,
+  normalizeOtpExpiredReason,
+  type FivemailOtpExpiredReason,
+} from "@/lib/providers/fivemail/otp-expiry-ui.mjs";
 import { cn } from "@/lib/utils";
 
 type BatchRow = {
@@ -13,7 +18,8 @@ type BatchRow = {
   email: string;
   token: string;
   proxyUrl: string;
-  status: "idle" | "waiting" | "done" | "error";
+  status: "idle" | "waiting" | "done" | "expired" | "error";
+  expiredReason?: FivemailOtpExpiredReason | null;
   code: string;
   message: string;
 };
@@ -83,17 +89,29 @@ export default function ApiBatchOtpToolModal({
       const res = await fetch(row.proxyUrl, { cache: "no-store" });
       const data = (await res.json().catch(() => null)) as {
         status?: string;
+        reason?: string;
         code?: string;
         message?: string;
         error?: string;
       } | null;
       if (data?.status === "done" && data.code) {
-        return { ...row, status: "done", code: String(data.code), message: "已出码" };
+        return { ...row, status: "done", expiredReason: null, code: String(data.code), message: "已出码" };
       }
       if (data?.status === "waiting") {
-        return { ...row, status: "waiting", message: data.message || "等待邮件到达..." };
+        return { ...row, status: "waiting", expiredReason: null, message: data.message || "等待邮件到达..." };
       }
-      return { ...row, status: "error", message: data?.message || data?.error || "获取失败" };
+      if (data?.status === "expired" || res.status === 410) {
+        const expiredReason = normalizeOtpExpiredReason(data?.reason);
+        const meta = getOtpExpiredReasonMeta(expiredReason);
+        return {
+          ...row,
+          status: "expired",
+          expiredReason,
+          code: "",
+          message: meta.message,
+        };
+      }
+      return { ...row, status: "error", expiredReason: null, message: data?.message || data?.error || "获取失败" };
     } catch {
       return { ...row, status: "waiting", message: "网络波动，自动重试..." };
     }
@@ -108,10 +126,12 @@ export default function ApiBatchOtpToolModal({
   }
 
   async function runBatchRound(currentRows: BatchRow[], autoContinue: boolean) {
-    const pending = currentRows.filter((r) => r.status !== "done");
+    const pending = currentRows.filter((r) => r.status !== "done" && r.status !== "expired");
     if (pending.length === 0) {
       stopPolling();
-      toast.success("全部验证码已提取完成！");
+      if (currentRows.some((r) => r.status === "done")) {
+        toast.success("全部可用验证码已提取完成！");
+      }
       return;
     }
 
@@ -125,7 +145,9 @@ export default function ApiBatchOtpToolModal({
     const nextRows = currentRows.map((r) => updatedMap.get(r.id) ?? r);
     setRows(nextRows);
 
-    const stillPending = nextRows.some((r) => r.status !== "done" && r.status !== "error");
+    const stillPending = nextRows.some(
+      (r) => r.status !== "done" && r.status !== "expired" && r.status !== "error"
+    );
     if (autoContinue && stillPending) {
       timerRef.current = window.setTimeout(() => {
         void runBatchRound(rowsRef.current, true);
@@ -263,50 +285,77 @@ export default function ApiBatchOtpToolModal({
                 </tr>
               </thead>
               <tbody className="divide-y divide-orange-100/60">
-                {rows.map((r, i) => (
-                  <tr key={r.id} className="hover:bg-orange-50/35">
-                    <td className="px-2.5 py-2 text-center font-mono text-slate-400">{i + 1}</td>
-                    <td className="truncate px-2.5 py-2 font-mono font-semibold text-slate-800">{r.email}</td>
-                    <td className="truncate px-2.5 py-2 text-[11px] text-slate-500">
-                      {r.status === "done" ? (
-                        <span className="inline-flex items-center gap-1 font-bold text-emerald-700">
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          已出码
-                        </span>
-                      ) : r.status === "waiting" ? (
-                        <span className="inline-flex items-center gap-1 text-amber-700">
-                          {polling ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
-                          {r.message}
-                        </span>
-                      ) : (
-                        <span className={cn(r.status === "error" && "text-red-600")}>{r.message}</span>
-                      )}
-                    </td>
-                    <td className="px-2.5 py-2 text-right">
-                      {r.code ? (
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            if (await copyToolText(r.code)) toast.success(`已复制验证码 ${r.code}`);
-                          }}
-                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-mono font-black text-emerald-700"
-                        >
-                          {r.code}
-                          <ClipboardCopy className="h-3 w-3" />
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => void handleRefreshSingle(r)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-orange-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-[#c2410c] hover:bg-orange-50"
-                        >
-                          <RefreshCw className="h-3 w-3" />
-                          单刷
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                {rows.map((r, i) => {
+                  const expiredMeta = r.status === "expired" ? getOtpExpiredReasonMeta(r.expiredReason) : null;
+                  return (
+                    <tr key={r.id} className="hover:bg-orange-50/35">
+                      <td className="px-2.5 py-2 text-center font-mono text-slate-400">{i + 1}</td>
+                      <td className="truncate px-2.5 py-2 font-mono font-semibold text-slate-800">{r.email}</td>
+                      <td className="px-2.5 py-2 text-[11px] text-slate-500">
+                        {r.status === "done" ? (
+                          <span className="inline-flex items-center gap-1 font-bold text-emerald-700">
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            已出码
+                          </span>
+                        ) : r.status === "waiting" ? (
+                          <span className="inline-flex items-center gap-1 text-amber-700">
+                            {polling ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
+                            {r.message}
+                          </span>
+                        ) : expiredMeta ? (
+                          <div
+                            data-testid="batch-otp-expired-reason"
+                            data-expired-reason={r.expiredReason ?? "expired"}
+                            className="space-y-0.5"
+                          >
+                            <span
+                              className={cn(
+                                "inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                                expiredMeta.tone === "rose"
+                                  ? "bg-rose-50 text-rose-700"
+                                  : expiredMeta.tone === "amber"
+                                    ? "bg-amber-50 text-amber-800"
+                                    : "bg-slate-100 text-slate-600"
+                              )}
+                            >
+                              {expiredMeta.badge}
+                            </span>
+                            <p className="text-[10.5px] leading-4 text-slate-500">{expiredMeta.message}</p>
+                          </div>
+                        ) : (
+                          <span className={cn(r.status === "error" && "text-red-600")}>{r.message}</span>
+                        )}
+                      </td>
+                      <td className="px-2.5 py-2 text-right">
+                        {r.code ? (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (await copyToolText(r.code)) toast.success(`已复制验证码 ${r.code}`);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-mono font-black text-emerald-700"
+                          >
+                            {r.code}
+                            <ClipboardCopy className="h-3 w-3" />
+                          </button>
+                        ) : expiredMeta ? (
+                          <span className="inline-flex rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10.5px] font-medium text-slate-400">
+                            已停用
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => void handleRefreshSingle(r)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-orange-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-[#c2410c] hover:bg-orange-50"
+                          >
+                            <RefreshCw className="h-3 w-3" />
+                            单刷
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

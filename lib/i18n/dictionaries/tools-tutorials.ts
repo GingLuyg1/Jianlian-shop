@@ -352,6 +352,19 @@ export const TOOLS_TUTORIALS_EN_MAP: Record<string, string> = {
   "获取失败": "Fetch Failed",
   "网络波动，自动重试...": "Network hiccup — retrying...",
   "全部验证码已提取完成！": "All OTP codes received!",
+  "全部可用验证码已提取完成！": "All available OTP codes received!",
+  "已停用": "Inactive",
+  "订单已撤回": "Order Revoked",
+  "已超取码窗口": "Poll Window Expired",
+  "链接已过期": "Link Expired",
+  "该接码链接已失效：关联订单已退款或取消，无法继续取码。":
+    "This OTP link has been revoked because the associated order was refunded or cancelled.",
+  "该接码邮箱已超过 7 天取码窗口且未收到验证码，系统已停止拉取新邮件。":
+    "This mailbox exceeded the 7-day polling window without receiving a code and is no longer polled.",
+  "该接码链接已超过 30 天最长有效期，为保障隐私安全已停止展示历史验证码。":
+    "This OTP link has exceeded its 30-day maximum lifetime and is no longer accessible for security.",
+  "该接码邮箱已过有效期，无法继续取码。":
+    "This OTP mailbox has expired and can no longer fetch codes.",
   "请粘贴至少 1 行包含 /api/otp/<token> 的 邮箱----API 文本":
     "Paste at least 1 Email----API line containing /api/otp/<token>",
   "API 批量接码工作台": "API Batch OTP Tool",

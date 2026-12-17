@@ -5,7 +5,12 @@ import {
   isInboxStyleFivemailMailbox,
   type FivemailLatestMail,
 } from "@/lib/providers/fivemail/client";
+import {
+  resolveOtpExpiredReasonFromAccess,
+  type FivemailOtpExpiredReason,
+} from "@/lib/providers/fivemail/otp-expiry-ui.mjs";
 import { buildJianlianOtpProxyUrl } from "@/lib/providers/fivemail/pricing.mjs";
+import { evaluatePublicOtpAccess } from "@/lib/providers/fivemail/public-otp-access.mjs";
 import { checkRateLimit, getUserRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -154,6 +159,7 @@ function cleanPublicServiceName(raw: string | null | undefined): string {
         publicToken: string;
         otpCode: string | null;
         otpStatus: string;
+        expiredReason: FivemailOtpExpiredReason | null;
         fetchCount: number;
         receivedAt: string | null;
         isInboxMailbox: boolean;
@@ -181,6 +187,21 @@ function cleanPublicServiceName(raw: string | null | undefined): string {
     const isInboxMailbox = isInboxStyleFivemailMailbox({
       serviceCode: row.service_code,
     });
+    const access = evaluatePublicOtpAccess({
+      createdAt: row.created_at,
+      order: orderMeta
+        ? {
+            status: orderMeta.status ? String(orderMeta.status) : null,
+            payment_status: orderMeta.payment_status ? String(orderMeta.payment_status) : null,
+          }
+        : null,
+    });
+    const expiredReason = resolveOtpExpiredReasonFromAccess(access, row.otp_status);
+    const hardRevokedOrExpired = !access.allowed;
+    const effectiveOtpStatus = hardRevokedOrExpired || expiredReason ? "expired" : row.otp_status;
+    const effectiveOtpCode = hardRevokedOrExpired ? null : row.otp_code;
+    const effectiveLatestMail = hardRevokedOrExpired ? null : latestMailByMailboxId.get(row.id) ?? null;
+
     grouped.get(row.order_id)!.mailboxes.push({
       id: row.id,
       seqNo: row.seq_no,
@@ -189,12 +210,13 @@ function cleanPublicServiceName(raw: string | null | undefined): string {
       email: row.email,
       proxyUrl: buildJianlianOtpProxyUrl(row.public_token, origin),
       publicToken: row.public_token,
-      otpCode: row.otp_code,
-      otpStatus: row.otp_status,
+      otpCode: effectiveOtpCode,
+      otpStatus: effectiveOtpStatus,
+      expiredReason,
       fetchCount: Number(row.fetch_count ?? 0),
       receivedAt: row.received_at,
       isInboxMailbox,
-      latestMail: latestMailByMailboxId.get(row.id) ?? null,
+      latestMail: effectiveLatestMail,
     });
   }
 
@@ -222,16 +244,16 @@ function cleanPublicServiceName(raw: string | null | undefined): string {
       acc.orders += 1;
       acc.mailboxes += order.mailboxes.length;
       const done = order.mailboxes.filter((m) => m.otpStatus === "done").length;
+      const pending = order.mailboxes.filter((m) => m.otpStatus !== "done" && m.otpStatus !== "expired").length;
       acc.done += done;
-      acc.pending += order.mailboxes.length - done;
+      acc.pending += pending;
       return acc;
     },
     { orders: 0, mailboxes: 0, done: 0, pending: 0 }
   );
 
   const filtered = allOrders.filter((order) => {
-    const done = order.mailboxes.filter((m) => m.otpStatus === "done").length;
-    const pending = order.mailboxes.length - done;
+    const pending = order.mailboxes.filter((m) => m.otpStatus !== "done" && m.otpStatus !== "expired").length;
     if (statusFilter === "pending" && pending === 0) return false;
     if (statusFilter === "done" && pending > 0) return false;
     if (!keyword) return true;

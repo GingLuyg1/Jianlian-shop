@@ -16,6 +16,7 @@ import {
   requireServiceClient,
 } from "@/lib/eco-transfer/service";
 import { checkRateLimit, getUserRateLimitKey } from "@/lib/security/rate-limit";
+import { getTurnstileSiteKey, isTurnstileConfigured } from "@/lib/security/turnstile";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -165,6 +166,8 @@ export async function GET(request: Request) {
     allowedTargetSites: ["weavetok", "naifuair"],
     minAmountCents: ECO_MIN_AMOUNT_CENTS,
     maxAmountCents: ECO_MAX_AMOUNT_CENTS,
+    turnstileEnabled: isTurnstileConfigured(),
+    turnstileSiteKey: getTurnstileSiteKey(),
     email: normalizedEmail,
     emailVerified,
     eligibility: eligibility
