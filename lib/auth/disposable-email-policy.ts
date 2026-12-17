@@ -70,6 +70,7 @@ const SAFE_MAINSTREAM_DOMAINS = new Set<string>([
  */
 export const DISPOSABLE_EMAIL_DOMAINS: ReadonlySet<string> = new Set<string>([
   // Observed abuse & popular global / Chinese temporary inbox services
+  "blogwoman.com",
   "euploading.com",
   "euploading.net",
   "euploading.org",

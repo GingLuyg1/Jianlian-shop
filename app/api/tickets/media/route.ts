@@ -59,7 +59,8 @@ export async function GET(request: Request) {
   }
 
   const ext = fileName.split(".").pop()?.toLowerCase() ?? "";
-  const contentType = EXT_TO_MIME[ext] || data.type || "application/octet-stream";
+  const contentType = EXT_TO_MIME[ext] || "application/octet-stream";
+  const safeFileName = fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
   const arrayBuffer = await data.arrayBuffer();
 
   return new NextResponse(arrayBuffer, {
@@ -69,8 +70,10 @@ export async function GET(request: Request) {
       "Content-Length": String(arrayBuffer.byteLength),
       "Cache-Control": "private, max-age=3600, immutable",
       "X-Content-Type-Options": "nosniff",
-      ...(contentType === "application/pdf"
-        ? { "Content-Disposition": `inline; filename="${fileName.replace(/"/g, "")}"` }
+      "X-Frame-Options": "DENY",
+      "Content-Security-Policy": "sandbox; default-src 'none'",
+      ...(contentType === "application/pdf" || contentType === "application/octet-stream"
+        ? { "Content-Disposition": `attachment; filename="${safeFileName}"` }
         : {}),
     },
   });
