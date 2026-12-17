@@ -59,6 +59,8 @@ export default function AdminDashboardPage() {
     periodLabel,
     filteredChannels,
     financeStats,
+    financeFeeConfig,
+    financeLoading,
     rechartPoints,
   } = dashboard;
 
@@ -135,7 +137,12 @@ export default function AdminDashboardPage() {
             </div>
           </div>
 
-          <FinanceOverviewCard stats={financeStats} loading={loading} periodLabel={periodLabel} />
+          <FinanceOverviewCard
+            stats={financeStats}
+            loading={loading || financeLoading}
+            periodLabel={periodLabel}
+            feeConfig={financeFeeConfig}
+          />
 
           <SystemStatusCard rows={data?.systemStatuses ?? []} lastRefreshedAt={lastRefreshedAt} loading={loading} />
         </div>

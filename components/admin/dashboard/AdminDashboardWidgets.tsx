@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { currentDashboardStatus } from "@/lib/admin/dashboard-health";
-import { ArrowRight, Database, ExternalLink } from "lucide-react";
+import { ArrowRight, Database, ExternalLink, Lock } from "lucide-react";
 import { statusLabel } from "@/lib/admin/display-labels";
 import AdminEmptyState from "@/components/admin/AdminEmptyState";
 import { Badge } from "@/components/ui/badge";
@@ -21,6 +21,7 @@ import {
 import { getOrderStatusLabel, getPaymentStatusLabel } from "@/lib/orders/order-status";
 import type { AdminProduct } from "@/lib/supabase/admin-catalog";
 import type { FinanceCostSummary } from "@/lib/admin/finance-cost";
+import type { FinanceChannelFeeConfig } from "@/lib/finance/channel-fee-config";
 import { cn } from "@/lib/utils";
 import {
   formatDateTime,
@@ -485,14 +486,21 @@ export function CompactTableCard({
   );
 }
 
+function formatFeeRatePct(rate: number): string {
+  const pct = Number((rate * 100).toFixed(2));
+  return `${pct}%`;
+}
+
 export function FinanceOverviewCard({
   stats,
   loading,
   periodLabel,
+  feeConfig,
 }: {
   stats: FinanceCostSummary;
   loading: boolean;
   periodLabel: string;
+  feeConfig?: FinanceChannelFeeConfig | null;
 }) {
   return (
     <Card className="dashboard-panel shrink-0 overflow-hidden border-[var(--admin-v2-border)] shadow-none">
@@ -559,7 +567,7 @@ export function FinanceOverviewCard({
                 {formatMoney(stats.grossProfit)}
               </div>
               <div className="mt-1 text-[10px] text-emerald-600/80">
-                含商城 + API 分销订单利润
+                订单 GMV - 商品采购成本
               </div>
             </div>
 
@@ -569,17 +577,29 @@ export function FinanceOverviewCard({
                 {stats.grossMargin}
               </div>
               <div className="mt-1 text-[10px] text-blue-600/80">
-                商品毛利 / GMV
+                商品毛利 / 订单 GMV
               </div>
             </div>
 
             <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3">
-              <div className="text-xs font-medium text-amber-800">通道与提现损耗</div>
+              <div className="flex items-center justify-between gap-1 text-xs font-medium text-amber-800">
+                <span>通道与提现损耗</span>
+                <span className="inline-flex items-center gap-0.5 rounded bg-amber-100/80 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                  <Lock className="h-2.5 w-2.5" />
+                  按单锁价
+                </span>
+              </div>
               <div className={cn("mt-1 text-lg font-bold tabular-nums", stats.gatewayFee < 0 ? "text-emerald-700" : "text-amber-700")}>
                 {stats.gatewayFee < 0 ? `盈余 +${formatMoney(Math.abs(stats.gatewayFee))}` : formatMoney(stats.gatewayFee)}
               </div>
               <div className="mt-1 text-[10px] text-amber-600/80">
-                按单锁价（支付宝3%/开票8%/微信4.5%我出1%，余额/USDT ¥0）
+                {(() => {
+                  const aliEff = feeConfig?.channels?.alipay?.effectiveLossRate ?? 0.01;
+                  const wxEff = feeConfig?.channels?.wechat?.effectiveLossRate ?? 0.01;
+                  const aliLabel = aliEff < 0 ? `我吃${formatFeeRatePct(Math.abs(aliEff))}` : `我出${formatFeeRatePct(aliEff)}`;
+                  const wxLabel = wxEff < 0 ? `我吃${formatFeeRatePct(Math.abs(wxEff))}` : `我出${formatFeeRatePct(wxEff)}`;
+                  return `支付宝${formatFeeRatePct(feeConfig?.channels?.alipay?.buyerRate ?? 0.03)}/开票${formatFeeRatePct(feeConfig?.channels?.alipay_invoice?.buyerRate ?? 0.08)}(${aliLabel}) · 微信${formatFeeRatePct(feeConfig?.channels?.wechat?.buyerRate ?? 0.045)}(${wxLabel})，余额/USDT ¥0`;
+                })()}
               </div>
             </div>
 

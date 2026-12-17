@@ -224,3 +224,24 @@ test("P2-1, P2-2, P2-3: retired daju runtime removed, dead files/deps cleaned, a
   assert.match(translator, /import\("\.\/dynamic-patterns"\)/);
   assert.match(translator, /hasTranslatedDomOnce/);
 });
+
+test("Dashboard finance overview delegates to authoritative /api/admin/finance/summary and cost-data excludes unpaid/closed orders", () => {
+  const costData = read("app/api/admin/finance/cost-data/route.ts");
+  assert.match(costData, /EFFECTIVE_PAID_PAYMENT_STATUSES/);
+  assert.match(costData, /POSTGREST_CLOSED_ORDER_STATUS_LIST/);
+  assert.match(costData, /isEffectivePaidOrder/);
+  assert.match(costData, /\.in\("order_id",\s*ids\)/);
+
+  const dashHook = read("hooks/admin/useAdminDashboard.ts");
+  assert.match(dashHook, /\/api\/admin\/finance\/summary\?from=/);
+  assert.match(dashHook, /authoritativeFinance/);
+  assert.match(dashHook, /financeFeeConfig/);
+
+  const widgets = read("components/admin/dashboard/AdminDashboardWidgets.tsx");
+  assert.match(widgets, /feeConfig\?:\s*FinanceChannelFeeConfig\s*\|\s*null/);
+  assert.match(widgets, /按单锁价/);
+  assert.match(widgets, /feeConfig\?\.channels\?\.wechat\?\.buyerRate/);
+
+  const adminPage = read("app/admin/page.tsx");
+  assert.match(adminPage, /feeConfig=\{financeFeeConfig\}/);
+});

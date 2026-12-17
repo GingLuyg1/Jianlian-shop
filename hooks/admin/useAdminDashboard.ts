@@ -12,7 +12,9 @@ import {
   computeFinanceCostSummary,
   isFiatOnlineGatewayMethod,
   type FinanceCostSummary,
+  type FinanceProductCostRow,
 } from "@/lib/admin/finance-cost";
+import type { FinanceChannelFeeConfig } from "@/lib/finance/channel-fee-config";
 import { hasSupabaseConfig } from "@/lib/supabase/client";
 import {
   addDays,
@@ -54,6 +56,14 @@ export function useAdminDashboard() {
     total: 0,
   });
   const [fastSummary, setFastSummary] = useState<DashboardFastSummary | null>(null);
+  const [financeRefreshSeq, setFinanceRefreshSeq] = useState(0);
+  const [financeLoading, setFinanceLoading] = useState(false);
+  const [authoritativeFinance, setAuthoritativeFinance] = useState<{
+    fromKey: string;
+    toKey: string;
+    summary: FinanceCostSummary;
+    feeConfig: FinanceChannelFeeConfig | null;
+  } | null>(null);
 
   useEffect(() => {
     clearLegacyLocalTickets();
@@ -117,7 +127,11 @@ export function useAdminDashboard() {
     }
 
     // Fire fast server-side aggregated summary in parallel (30s cache) so top KPIs & todos render in 1-2s.
-    void loadFastSummary(!quiet && Boolean(lastRefreshTimeRef.current));
+    const isManualRefresh = !quiet && Boolean(lastRefreshTimeRef.current);
+    void loadFastSummary(isManualRefresh);
+    if (isManualRefresh) {
+      setFinanceRefreshSeq((n) => n + 1);
+    }
 
     try {
       const nextData = await loadDashboardData(sinceDate, { forceRefresh: !quiet && Boolean(lastRefreshTimeRef.current) });
@@ -187,6 +201,76 @@ export function useAdminDashboard() {
 
   const fromKey = formatBusinessDateKey(dateFilter.from);
   const toKey = formatBusinessDateKey(dateFilter.to);
+
+  useEffect(() => {
+    if (!fromKey || !toKey) return;
+    const controller = new AbortController();
+    setFinanceLoading(true);
+    const refreshParam = financeRefreshSeq > 0 ? "&refresh=1" : "";
+    fetch(
+      `/api/admin/finance/summary?from=${encodeURIComponent(fromKey)}&to=${encodeURIComponent(toKey)}${refreshParam}`,
+      { cache: "no-store", signal: controller.signal }
+    )
+      .then(async (res) => {
+        if (!res.ok) return null;
+        return (await res.json().catch(() => null)) as {
+          feeConfig?: FinanceChannelFeeConfig | null;
+          metrics?: {
+            rangeGmv: number;
+            rangeRechargeAmount: number;
+            totalRevenue: number;
+            balancePaidAmount: number;
+            totalCost: number;
+            grossProfit: number;
+            grossMargin: string;
+            gatewayFee: number;
+            netProfit: number;
+            unconfiguredCostItemCount: number;
+            productCostRows: FinanceProductCostRow[];
+          };
+        } | null;
+      })
+      .then((payload) => {
+        if (controller.signal.aborted || !payload?.metrics) return;
+        const m = payload.metrics;
+        const gmv = safeNumber(m.rangeGmv);
+        const grossProfit = safeNumber(m.grossProfit);
+        const grossMarginNumber = gmv > 0 ? (grossProfit / gmv) * 100 : 0;
+        setAuthoritativeFinance({
+          fromKey,
+          toKey,
+          feeConfig: payload.feeConfig ?? null,
+          summary: {
+            revenue: safeNumber(m.totalRevenue),
+            gmv,
+            recharge: safeNumber(m.rangeRechargeAmount),
+            totalCost: safeNumber(m.totalCost),
+            grossProfit,
+            grossMargin: typeof m.grossMargin === "string" && m.grossMargin ? m.grossMargin : gmv > 0 ? `${grossMarginNumber.toFixed(1)}%` : "—",
+            grossMarginNumber,
+            gatewayEligibleAmount: 0,
+            balancePaidAmount: safeNumber(m.balancePaidAmount),
+            gatewayFee: safeNumber(m.gatewayFee),
+            netProfit: safeNumber(m.netProfit),
+            unconfiguredCostItemCount: safeNumber(m.unconfiguredCostItemCount),
+            apiOrdersGmv: 0,
+            apiOrdersCost: 0,
+            productCostRows: Array.isArray(m.productCostRows) ? m.productCostRows : [],
+          },
+        });
+      })
+      .catch(() => {
+        // Fallback to local summary calculation if authoritative endpoint fails transiently.
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setFinanceLoading(false);
+        }
+      });
+    return () => {
+      controller.abort();
+    };
+  }, [financeRefreshSeq, fromKey, toKey]);
   const dateKeyOf = useCallback((iso?: string | null) => {
     if (!iso) return "";
     if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
@@ -795,6 +879,9 @@ export function useAdminDashboard() {
   }, [allSortedProductRows, productPage, productPageSize]);
 
   const financeStats = useMemo<FinanceCostSummary>(() => {
+    if (authoritativeFinance && authoritativeFinance.fromKey === fromKey && authoritativeFinance.toKey === toKey) {
+      return authoritativeFinance.summary;
+    }
     if (!data) {
       return {
         revenue: 0,
@@ -912,7 +999,12 @@ export function useAdminDashboard() {
       products: data.rawSeries.products ?? [],
       costData,
     });
-  }, [data, fromKey, inDateFilterRange, periodStats?.balanceConsumeAmount, rangeGmv, rangeRecharge, toKey]);
+  }, [authoritativeFinance, data, fromKey, inDateFilterRange, periodStats?.balanceConsumeAmount, rangeGmv, rangeRecharge, toKey]);
+
+  const financeFeeConfig =
+    authoritativeFinance && authoritativeFinance.fromKey === fromKey && authoritativeFinance.toKey === toKey
+      ? authoritativeFinance.feeConfig
+      : null;
   const rechartPoints = useMemo(() => {
     if (!data) return [];
     const sameDay = fromKey === toKey;
@@ -1199,6 +1291,8 @@ export function useAdminDashboard() {
     totalProductPages,
     pagedProductRows,
     financeStats,
+    financeFeeConfig,
+    financeLoading,
     rechartPoints,
   };
 }

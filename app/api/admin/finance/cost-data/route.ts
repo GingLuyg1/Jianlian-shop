@@ -9,6 +9,11 @@ import {
   FINANCE_CHANNEL_ORDER,
   loadFinanceChannelFeeConfig,
 } from "@/lib/finance/channel-fee-config";
+import {
+  EFFECTIVE_PAID_PAYMENT_STATUSES,
+  isEffectivePaidOrder,
+  POSTGREST_CLOSED_ORDER_STATUS_LIST,
+} from "@/lib/reports/order-revenue-metrics";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { chunkArray, POSTGREST_PAGE_SIZE, selectAllPaginated } from "@/lib/supabase/paginated-select";
 
@@ -44,49 +49,22 @@ export async function GET(request: Request) {
 
   const warnings: string[] = [];
 
-  const [ordersRes, orderItemsRes, sfrRes, sessionsRes, feeConfig] = await Promise.all([
-    selectAllPaginated<{ id: string; payment_method?: string | null; payment_status?: string | null; total_amount?: number | string | null; created_at?: string | null }>(
+  const [ordersRes, sessionsRes, feeConfig] = await Promise.all([
+    selectAllPaginated<{
+      id: string;
+      status?: string | null;
+      payment_method?: string | null;
+      payment_status?: string | null;
+      total_amount?: number | string | null;
+      refunded_amount?: number | string | null;
+      created_at?: string | null;
+    }>(
       (from, to) =>
         service
           .from("orders")
-          .select("id,payment_method,payment_status,total_amount,created_at")
-          .gte("created_at", sinceIso)
-          .order("created_at", { ascending: false })
-          .range(from, to),
-      { pageSize: POSTGREST_PAGE_SIZE, maxRows: 20000 }
-    ),
-    selectAllPaginated<{
-      id: string;
-      order_id: string;
-      product_id: string | null;
-      sku_id: string | null;
-      product_name: string | null;
-      sku_title: string | null;
-      quantity: number | string | null;
-      unit_price: number | string | null;
-      line_total: number | string | null;
-      created_at: string;
-    }>(
-      (from, to) =>
-        service
-          .from("order_items")
-          .select("id,order_id,product_id,sku_id,product_name,sku_title,quantity,unit_price,line_total,created_at")
-          .gte("created_at", sinceIso)
-          .order("created_at", { ascending: false })
-          .range(from, to),
-      { pageSize: POSTGREST_PAGE_SIZE, maxRows: 20000 }
-    ),
-    selectAllPaginated<{
-      order_item_id?: string | null;
-      supplier?: string | null;
-      status?: string | null;
-      supplier_unit_price?: number | string | null;
-      supplier_total_price?: number | string | null;
-    }>(
-      (from, to) =>
-        service
-          .from("supplier_fulfillment_requests")
-          .select("id,order_id,order_item_id,supplier,status,supplier_unit_price,supplier_total_price,created_at")
+          .select("id,status,payment_method,payment_status,total_amount,refunded_amount,created_at")
+          .in("payment_status", [...EFFECTIVE_PAID_PAYMENT_STATUSES])
+          .not("status", "in", POSTGREST_CLOSED_ORDER_STATUS_LIST)
           .gte("created_at", sinceIso)
           .order("created_at", { ascending: false })
           .range(from, to),
@@ -111,10 +89,73 @@ export async function GET(request: Request) {
   ]);
 
   if (ordersRes.error) warnings.push("订单支付方式读取部分失败");
-  if (orderItemsRes.error) warnings.push("订单明细读取失败");
-  if (sfrRes.error) warnings.push("供应商履约成本读取失败");
 
-  const orderItems = orderItemsRes.error ? [] : orderItemsRes.rows;
+  const effectivePaidOrders = (ordersRes.error ? [] : ordersRes.rows).filter((row) =>
+    isEffectivePaidOrder(row)
+  );
+  const paidOrderIds = effectivePaidOrders.map((row) => row.id);
+  const orderIdChunks = chunkArray(paidOrderIds, 200);
+
+  const orderItems: Array<{
+    id: string;
+    order_id: string;
+    product_id: string | null;
+    sku_id: string | null;
+    product_name: string | null;
+    sku_title: string | null;
+    quantity: number | string | null;
+    unit_price: number | string | null;
+    line_total: number | string | null;
+    created_at: string;
+  }> = [];
+  const sfrRows: Array<{
+    order_item_id?: string | null;
+    supplier?: string | null;
+    status?: string | null;
+    supplier_unit_price?: number | string | null;
+    supplier_total_price?: number | string | null;
+  }> = [];
+
+  if (orderIdChunks.length > 0) {
+    const [itemChunkResults, sfrChunkResults] = await Promise.all([
+      Promise.all(
+        orderIdChunks.map((ids) =>
+          service
+            .from("order_items")
+            .select("id,order_id,product_id,sku_id,product_name,sku_title,quantity,unit_price,line_total,created_at")
+            .in("order_id", ids)
+        )
+      ),
+      Promise.all(
+        orderIdChunks.map((ids) =>
+          service
+            .from("supplier_fulfillment_requests")
+            .select("id,order_id,order_item_id,supplier,status,supplier_unit_price,supplier_total_price,created_at")
+            .in("order_id", ids)
+        )
+      ),
+    ]);
+
+    for (const res of itemChunkResults) {
+      if (res.error) {
+        warnings.push("订单明细读取失败");
+        continue;
+      }
+      if (Array.isArray(res.data)) {
+        orderItems.push(...(res.data as typeof orderItems));
+      }
+    }
+
+    for (const res of sfrChunkResults) {
+      if (res.error) {
+        warnings.push("供应商履约成本读取失败");
+        continue;
+      }
+      if (Array.isArray(res.data)) {
+        sfrRows.push(...(res.data as typeof sfrRows));
+      }
+    }
+  }
 
   const skuIds = Array.from(new Set(orderItems.map((i) => i.sku_id).filter((v): v is string => Boolean(v))));
   const productIds = Array.from(new Set(orderItems.map((i) => i.product_id).filter((v): v is string => Boolean(v))));
@@ -136,33 +177,29 @@ export async function GET(request: Request) {
   ]);
 
   const orderPaymentMethodById: Record<string, string> = {};
-  if (!ordersRes.error) {
-    for (const row of ordersRes.rows) {
-      orderPaymentMethodById[row.id] = String(row.payment_method ?? "").trim().toLowerCase();
-    }
+  for (const row of effectivePaidOrders) {
+    orderPaymentMethodById[row.id] = String(row.payment_method ?? "").trim().toLowerCase();
   }
 
   const fulfillmentCostByItemId: Record<
     string,
     { unitCostCny: number; totalCostCny: number; supplier: string; status: string }
   > = {};
-  if (!sfrRes.error) {
-    for (const row of sfrRes.rows) {
-      if (!row.order_item_id) continue;
-      const unitPrice = toFiniteNumber(row.supplier_unit_price);
-      const totalPrice = toFiniteNumber(row.supplier_total_price);
-      if ((totalPrice !== null && totalPrice > 0) || (unitPrice !== null && unitPrice > 0)) {
-        const existing = fulfillmentCostByItemId[row.order_item_id];
-        const statusUpper = String(row.status ?? "").toUpperCase();
-        // Prefer FULFILLED/COMPLETED over other states if multiple rows exist
-        if (!existing || statusUpper === "FULFILLED" || statusUpper === "COMPLETED") {
-          fulfillmentCostByItemId[row.order_item_id] = {
-            unitCostCny: unitPrice ?? totalPrice ?? 0,
-            totalCostCny: totalPrice ?? unitPrice ?? 0,
-            supplier: String(row.supplier ?? ""),
-            status: String(row.status ?? ""),
-          };
-        }
+  for (const row of sfrRows) {
+    if (!row.order_item_id) continue;
+    const unitPrice = toFiniteNumber(row.supplier_unit_price);
+    const totalPrice = toFiniteNumber(row.supplier_total_price);
+    if ((totalPrice !== null && totalPrice > 0) || (unitPrice !== null && unitPrice > 0)) {
+      const existing = fulfillmentCostByItemId[row.order_item_id];
+      const statusUpper = String(row.status ?? "").toUpperCase();
+      // Prefer FULFILLED/COMPLETED over other states if multiple rows exist
+      if (!existing || statusUpper === "FULFILLED" || statusUpper === "COMPLETED") {
+        fulfillmentCostByItemId[row.order_item_id] = {
+          unitCostCny: unitPrice ?? totalPrice ?? 0,
+          totalCostCny: totalPrice ?? unitPrice ?? 0,
+          supplier: String(row.supplier ?? ""),
+          status: String(row.status ?? ""),
+        };
       }
     }
   }
