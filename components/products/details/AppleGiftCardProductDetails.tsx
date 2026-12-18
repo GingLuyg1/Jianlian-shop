@@ -674,7 +674,7 @@ export default function AppleGiftCardProductDetails({
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-semibold leading-snug text-orange-100 backdrop-blur-sm">
                 <Gift className="h-3.5 w-3.5 shrink-0 text-orange-300" />
-                <span className="break-words">Apple Official PIN · {region.regionLabel} ({region.code})</span>
+                <span className="break-words">{`Apple Official PIN · ${region.regionLabel} (${region.code})`}</span>
               </span>
               <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-200">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
@@ -700,7 +700,7 @@ export default function AppleGiftCardProductDetails({
               <div className="rounded-xl border border-white/10 bg-white/[0.06] px-3.5 py-2.5 backdrop-blur-sm">
                 <div className="text-[11px] text-slate-400">适用国家 / 地区</div>
                 <div className="mt-0.5 text-xs font-bold text-white sm:text-sm">
-                  {region.countryName} ({region.code})
+                  {`${region.countryName} (${region.code})`}
                 </div>
               </div>
               <div className="rounded-xl border border-white/10 bg-white/[0.06] px-3.5 py-2.5 backdrop-blur-sm">
@@ -763,13 +763,13 @@ export default function AppleGiftCardProductDetails({
         </p>
 
         <div className="mt-3 overflow-x-auto rounded-xl border border-orange-200 bg-white/95 p-4 font-mono text-xs text-slate-800 shadow-inner">
-          <div className="text-slate-400">{"//"} Apple App Store &amp; iTunes 16 位官方兑换码（示例格式）</div>
+          <div className="text-slate-400">{"// Apple App Store & iTunes 16 位官方兑换码（示例格式）"}</div>
           <div className="mt-1.5 text-sm font-bold tracking-wider text-orange-700 sm:text-base">
             X123-ABCD-4567-EFGH
           </div>
           <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-100 pt-2.5 font-sans text-[11px] font-medium text-slate-600 sm:grid-cols-4">
             <div>① 16 位官方 PIN 码</div>
-            <div>② 严格对应 {region.regionLabel} ({region.code})</div>
+            <div>{`② 严格对应 ${region.regionLabel} (${region.code})`}</div>
             <div>③ 入账 Apple 账户余额</div>
             <div>④ 余额永久有效不过期</div>
           </div>
@@ -826,7 +826,7 @@ export default function AppleGiftCardProductDetails({
             充值后可以买什么？四大高频使用场景
           </h3>
           <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-            兑换至您的 {region.regionLabel} Apple 账户余额后，全苹果生态服务均可直接抵扣消费。
+            {`兑换至您的 ${region.regionLabel} Apple 账户余额后，全苹果生态服务均可直接抵扣消费。`}
           </p>
         </div>
 
@@ -872,8 +872,8 @@ export default function AppleGiftCardProductDetails({
             <div className="space-y-2.5 text-xs leading-5 text-slate-700 sm:text-sm sm:leading-6">
               <div className="rounded-xl border border-rose-200/70 bg-white/90 p-3.5">
                 <strong className="text-rose-700">1. 严格区分国家地区（不支持跨区兑换）：</strong>
-                本商品为 <strong>{region.regionLabel}（{region.code} / {region.currencyCode}）</strong>专用卡密，
-                仅可兑换到地区设置为【{region.countryName}】的 Apple ID 中。国区、美区或其他欧盟国家账号均无法兑换，跨区误买不支持退换。
+                本商品为 <strong>{`${region.regionLabel}（${region.code} / ${region.currencyCode}）`}</strong>
+                {`专用卡密，仅可兑换到地区设置为【${region.countryName}】的 Apple ID 中。国区、美区或其他欧盟国家账号均无法兑换，跨区误买不支持退换。`}
               </div>
               <div className="rounded-xl border border-rose-200/70 bg-white/90 p-3.5">
                 <strong className="text-rose-700">2. 新号请勿一次性大额充值：</strong>
@@ -888,7 +888,7 @@ export default function AppleGiftCardProductDetails({
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-orange-200/90 bg-white px-4 py-3 text-xs sm:text-sm">
               <span className="flex items-center gap-2 font-medium text-slate-700">
                 <AlertTriangle className="h-4 w-4 shrink-0 text-orange-500" />
-                还没有 {region.regionLabel} Apple ID？站内提供多国全新/老号独享账号
+                {`还没有 ${region.regionLabel} Apple ID？站内提供多国全新/老号独享账号`}
               </span>
               <Link
                 href="/products/digital-accounts"

@@ -28,6 +28,7 @@ import {
 
 import { HOME_PARTNER_PROMO_SLOTS } from "@/lib/home-showcase-projects";
 import { openPublicSupport } from "@/lib/support/open-public-support";
+import { startStorefrontPageExit } from "@/lib/motion/storefront-page-transition";
 import { cn } from "@/lib/utils";
 import RegionFlagBadge from "@/components/ui/RegionFlagBadge";
 import styles from "./FlagshipHomeExperience.module.css";
@@ -101,7 +102,25 @@ export default function FlagshipMobileHome({
   const submitSearch = (e: React.FormEvent) => {
     e.preventDefault();
     const q = searchQuery.trim();
-    router.push(q ? `/products/all?keyword=${encodeURIComponent(q)}` : "/products/all");
+    const targetHref = q ? `/products/all?keyword=${encodeURIComponent(q)}` : "/products/all";
+    const synthetic = {
+      button: 0,
+      altKey: false,
+      ctrlKey: false,
+      metaKey: false,
+      shiftKey: false,
+      preventDefault() {},
+    };
+    const handled = startStorefrontPageExit(
+      synthetic,
+      "/",
+      targetHref,
+      () => router.push(targetHref),
+      () => router.prefetch(targetHref)
+    );
+    if (!handled) {
+      router.push(targetHref);
+    }
   };
 
   const sixCoreCategories = useMemo(

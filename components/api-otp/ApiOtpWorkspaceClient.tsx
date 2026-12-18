@@ -2039,7 +2039,7 @@ export default function ApiOtpWorkspaceClient() {
                             done === total ? "bg-emerald-50 text-emerald-700" : "bg-orange-50 text-[#C24D18]"
                           )}
                         >
-                          {done}/{total} 出码
+                          {`${done}/${total} 出码`}
                         </span>
                       </div>
                       <div className="flex items-center justify-between gap-2">
@@ -2220,11 +2220,11 @@ export default function ApiOtpWorkspaceClient() {
                     独立于普通商城订单
                   </span>
                   <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200/85 bg-emerald-50/80 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
-                    已出码 {ordersTotals.done} / {ordersTotals.mailboxes}
+                    {`已出码 ${ordersTotals.done} / ${ordersTotals.mailboxes}`}
                   </span>
                   {ordersTotals.pending > 0 ? (
                     <span className="inline-flex items-center gap-1 rounded-full border border-orange-200/85 bg-orange-50/80 px-2.5 py-0.5 text-[11px] font-bold text-[#c2410c]">
-                      待取码 {ordersTotals.pending} 个
+                      {`待取码 ${ordersTotals.pending} 个`}
                     </span>
                   ) : null}
                   <Link
@@ -2913,7 +2913,7 @@ export default function ApiOtpWorkspaceClient() {
                               : "bg-orange-50 text-[#c2410c]"
                           )}
                         >
-                          {done}/{total} 出码
+                          {`${done}/${total} 出码`}
                         </span>
                       </div>
                       <div className="truncate text-xs font-bold text-slate-900">
@@ -2954,7 +2954,7 @@ export default function ApiOtpWorkspaceClient() {
                           {`已支付 ¥${selectedOrder.totalAmount.toFixed(2)}`}
                         </span>
                         <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 font-mono text-[10.5px] font-semibold text-slate-600">
-                          分隔符：{selectedOrder.separator}
+                          {`分隔符：${selectedOrder.separator}`}
                         </span>
                       </div>
                       <div className="mt-1 text-xs text-slate-500">

@@ -14,11 +14,13 @@ type PlainNavClickEvent = {
  */
 export const STOREFRONT_PAGE_EXIT_DURATION_MS = 70;
 /**
- * 首页 ↔ 内页双向丝滑微拂（纯 GPU 无缩放重采样）：
- * - 离开首页 / 返回首页仅需 95ms 轻盈退场缓冲，同时配合空闲预热实现几乎零等待切换；
- * - 零 scale 模糊重采样，确保 60Hz 低配屏幕也保持顺滑帧率。
+ * 首页 ↔ 内页双向无残影轻盈切换（纯 GPU 透明度淡出，零 5500px 整页 transform 劫持与残影停滞）：
+ * - 正常设备 135ms、低配设备（data-perf-tier="lite"）95ms 完整淡出至 opacity: 0；
+ * - 淡出完成后先锁死 visibility: hidden 并等待 1 帧把纯净暖瓷底刷到屏幕，再触发 router.push，
+ *   彻底隔离重型首页卸载 / 目标页挂载的主线程尖峰，杜绝半透明残影卡顿。
  */
-export const HOME_PAGE_EXIT_DURATION_MS = 95;
+export const HOME_PAGE_EXIT_DURATION_MS = 135;
+export const HOME_PAGE_EXIT_LITE_DURATION_MS = 95;
 
 export type StorefrontPageDirection = "down" | "up";
 export type StorefrontTransitionContext = "page" | "from-home" | "to-home";
@@ -105,9 +107,49 @@ function getStorefrontSidebarRank(pathname: string | null | undefined): number {
 }
 
 let exitNavigateTimer: ReturnType<typeof setTimeout> | null = null;
+let exitCommitTimer: ReturnType<typeof setTimeout> | null = null;
 let exitSafetyResetTimer: ReturnType<typeof setTimeout> | null = null;
+let cancelStartFrame: (() => void) | null = null;
+let cancelCommitFrame: (() => void) | null = null;
+let cancelReleaseFrame: (() => void) | null = null;
 let lastTransitionDirection: StorefrontPageDirection = "down";
 let lastTransitionContext: StorefrontTransitionContext = "page";
+
+function scheduleAnimationFrame(callback: () => void): () => void {
+  if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
+    const rafId = window.requestAnimationFrame(() => callback());
+    return () => window.cancelAnimationFrame(rafId);
+  }
+  const timer = setTimeout(callback, 0);
+  return () => clearTimeout(timer);
+}
+
+function cancelPendingTimers() {
+  if (cancelStartFrame) {
+    cancelStartFrame();
+    cancelStartFrame = null;
+  }
+  if (cancelCommitFrame) {
+    cancelCommitFrame();
+    cancelCommitFrame = null;
+  }
+  if (cancelReleaseFrame) {
+    cancelReleaseFrame();
+    cancelReleaseFrame = null;
+  }
+  if (exitNavigateTimer) {
+    clearTimeout(exitNavigateTimer);
+    exitNavigateTimer = null;
+  }
+  if (exitCommitTimer) {
+    clearTimeout(exitCommitTimer);
+    exitCommitTimer = null;
+  }
+  if (exitSafetyResetTimer) {
+    clearTimeout(exitSafetyResetTimer);
+    exitSafetyResetTimer = null;
+  }
+}
 
 export function getLastStorefrontPageDirection(): StorefrontPageDirection {
   return lastTransitionDirection;
@@ -115,6 +157,37 @@ export function getLastStorefrontPageDirection(): StorefrontPageDirection {
 
 export function getLastStorefrontTransitionContext(): StorefrontTransitionContext {
   return lastTransitionContext;
+}
+
+function clearStageExitAttributes() {
+  if (typeof document === "undefined") return;
+  const stage = document.querySelector<HTMLElement>('[data-storefront-page-stage="true"]');
+  const sidebar = document.querySelector<HTMLElement>('[data-testid="public-desktop-sidebar"]');
+  if (stage) {
+    stage.removeAttribute("data-page-exiting");
+    stage.removeAttribute("data-page-direction");
+    stage.removeAttribute("data-home-exiting");
+    stage.removeAttribute("data-home-exited");
+    stage.removeAttribute("data-returning-home");
+  }
+  if (sidebar) {
+    sidebar.removeAttribute("data-sidebar-leaving");
+  }
+}
+
+function clearDocumentNavigationFlags() {
+  if (typeof document === "undefined") return;
+  delete document.documentElement.dataset.storefrontNavigating;
+  delete document.documentElement.dataset.homeLeaving;
+  delete document.documentElement.dataset.homeSidebarClosed;
+}
+
+function markStageExited() {
+  if (typeof document === "undefined") return;
+  const stage = document.querySelector<HTMLElement>('[data-storefront-page-stage="true"]');
+  if (stage) {
+    stage.setAttribute("data-home-exited", "true");
+  }
 }
 
 function setStageExiting(
@@ -128,10 +201,24 @@ function setStageExiting(
 
   if (exiting) {
     document.documentElement.dataset.storefrontNavigating = "true";
+    if (mode === "home") {
+      document.documentElement.dataset.homeLeaving = "true";
+      const topbar = document.querySelector<HTMLElement>("[data-storefront-topbar]");
+      if (topbar && topbar.dataset.sidebarPushed !== "true") {
+        document.documentElement.dataset.homeSidebarClosed = "true";
+      } else {
+        delete document.documentElement.dataset.homeSidebarClosed;
+      }
+    } else {
+      delete document.documentElement.dataset.homeLeaving;
+      delete document.documentElement.dataset.homeSidebarClosed;
+    }
+
     if (stage) {
       stage.removeAttribute("data-page-exiting");
       stage.removeAttribute("data-page-direction");
       stage.removeAttribute("data-home-exiting");
+      stage.removeAttribute("data-home-exited");
       stage.removeAttribute("data-returning-home");
 
       if (mode === "home") {
@@ -151,29 +238,23 @@ function setStageExiting(
       }
     }
   } else {
-    delete document.documentElement.dataset.storefrontNavigating;
-    if (stage) {
-      stage.removeAttribute("data-page-exiting");
-      stage.removeAttribute("data-page-direction");
-      stage.removeAttribute("data-home-exiting");
-      stage.removeAttribute("data-returning-home");
-    }
-    if (sidebar) {
-      sidebar.removeAttribute("data-sidebar-leaving");
-    }
+    clearDocumentNavigationFlags();
+    clearStageExitAttributes();
   }
 }
 
 export function clearStorefrontPageExit() {
-  if (exitNavigateTimer) {
-    clearTimeout(exitNavigateTimer);
-    exitNavigateTimer = null;
+  cancelPendingTimers();
+  clearStageExitAttributes();
+  if (typeof document === "undefined") return;
+  if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
+    cancelReleaseFrame = scheduleAnimationFrame(() => {
+      cancelReleaseFrame = null;
+      clearDocumentNavigationFlags();
+    });
+  } else {
+    clearDocumentNavigationFlags();
   }
-  if (exitSafetyResetTimer) {
-    clearTimeout(exitSafetyResetTimer);
-    exitSafetyResetTimer = null;
-  }
-  setStageExiting(false);
 }
 
 export function startStorefrontPageExit(
@@ -207,8 +288,7 @@ export function startStorefrontPageExit(
   }
 
   event.preventDefault();
-  if (exitNavigateTimer) clearTimeout(exitNavigateTimer);
-  if (exitSafetyResetTimer) clearTimeout(exitSafetyResetTimer);
+  cancelPendingTimers();
 
   const currentRank = getStorefrontSidebarRank(currentPath);
   const targetRank = getStorefrontSidebarRank(targetPath);
@@ -223,20 +303,47 @@ export function startStorefrontPageExit(
     // ignore prefetch failures
   }
 
-  const exitDuration = leavingHome ? HOME_PAGE_EXIT_DURATION_MS : STOREFRONT_PAGE_EXIT_DURATION_MS;
+  const isLitePerf =
+    typeof document !== "undefined" &&
+    document.documentElement.dataset.perfTier === "lite";
+  const exitDuration = leavingHome
+    ? isLitePerf
+      ? HOME_PAGE_EXIT_LITE_DURATION_MS
+      : HOME_PAGE_EXIT_DURATION_MS
+    : STOREFRONT_PAGE_EXIT_DURATION_MS;
   const exitMode = leavingHome ? "home" : enteringHome ? "returning-home" : "page";
   setStageExiting(true, direction, exitMode);
 
-  exitNavigateTimer = setTimeout(() => {
-    exitNavigateTimer = null;
-    navigate();
-  }, exitDuration);
+  if (leavingHome || enteringHome) {
+    // 1. 等 1 帧让合成器提交退场起点，防止低配机点击首帧掉帧直接把退场吃空变成“立马硬切”
+    // 2. 退场淡至 opacity: 0 后立即置 data-home-exited="true"（visibility: hidden 彻底清屏）
+    // 3. 再刷 1 帧把纯净暖瓷背景呈现到屏幕，然后发起 router.push，把旧首页卸载与新页挂载尖峰与视觉完全隔离
+    cancelStartFrame = scheduleAnimationFrame(() => {
+      cancelStartFrame = null;
+      exitNavigateTimer = setTimeout(() => {
+        exitNavigateTimer = null;
+        markStageExited();
+        cancelCommitFrame = scheduleAnimationFrame(() => {
+          cancelCommitFrame = null;
+          exitCommitTimer = setTimeout(() => {
+            exitCommitTimer = null;
+            navigate();
+          }, 0);
+        });
+      }, exitDuration);
+    });
+  } else {
+    exitNavigateTimer = setTimeout(() => {
+      exitNavigateTimer = null;
+      navigate();
+    }, exitDuration);
+  }
 
   // 兜底清除，防止偶发网络取消导致内容区停留在透明状态
   exitSafetyResetTimer = setTimeout(() => {
     exitSafetyResetTimer = null;
     setStageExiting(false);
-  }, leavingHome ? 1800 : 2400);
+  }, leavingHome ? 2000 : 2400);
 
   return true;
 }

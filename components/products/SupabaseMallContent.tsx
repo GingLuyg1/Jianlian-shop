@@ -2116,7 +2116,10 @@ function ProductPanel({
             >
               {currentProducts.map((product, index) => (
                 <div key={`${loadedProductKey || activeCategory?.id || "list"}-${product.id}`} data-wheel-item={product.id} className="catalog-wheel-item">
-                  <div className={isMobile ? undefined : "catalog-enter-item"} style={isMobile ? undefined : { animationDelay: `${Math.min(index * 28, 196)}ms` }}>
+                  <div
+                    className={!isMobile && index < 14 ? "catalog-enter-item" : undefined}
+                    style={!isMobile && index < 14 ? { animationDelay: `${Math.min(index * 24, 196)}ms` } : undefined}
+                  >
                     <ProductRowCompact
                       product={product}
                       category={activeCategory}

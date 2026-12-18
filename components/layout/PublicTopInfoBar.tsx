@@ -1,6 +1,14 @@
 "use client";
 
-import { type PointerEvent as ReactPointerEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -27,6 +35,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { useMobileStorefront } from "@/hooks/use-mobile-storefront";
+import { startStorefrontPageExit } from "@/lib/motion/storefront-page-transition";
 import LiquidGlobalSearchBar from "./LiquidGlobalSearchBar";
 import StorefrontAnnouncementModal from "./StorefrontAnnouncementModal";
 import liquidStyles from "./LiquidGlassTopBar.module.css";
@@ -301,6 +310,19 @@ export default function PublicTopInfoBar({
     });
   }, []);
 
+  const handleTopBarLinkClick = useCallback(
+    (event: ReactMouseEvent<HTMLAnchorElement>, href: string) => {
+      startStorefrontPageExit(
+        event,
+        pathname,
+        href,
+        () => router.push(href),
+        () => router.prefetch(href)
+      );
+    },
+    [pathname, router]
+  );
+
   if (isMobile && hideMobileAnnouncement) {
     return null;
   }
@@ -375,7 +397,7 @@ export default function PublicTopInfoBar({
           left: hasLeftSidebarSpace ? "var(--storefront-main-offset, 252px)" : "0px",
         }}
         className={cn(
-          "pointer-events-none fixed right-0 top-3 z-50 hidden transition-[left] duration-[420ms] ease-[cubic-bezier(0.16,1,0.3,1)]",
+          "pointer-events-none fixed right-0 top-3 z-50 hidden",
           mobileNavigationUntilLg ? "lg:block" : "md:block",
           floatingOverlay ? "px-4 sm:px-6 xl:px-10" : "px-4 lg:px-7"
         )}
@@ -523,6 +545,9 @@ export default function PublicTopInfoBar({
             {/* 3. 账户余额（紧凑态丝滑折叠文字仅显钱包图标） */}
             <Link
               href={user ? "/products/account-recharge" : "/login"}
+              onClick={(event) =>
+                handleTopBarLinkClick(event, user ? "/products/account-recharge" : "/login")
+              }
               title={`账户余额：¥${displayBalance.toFixed(2)}`}
               aria-label={`账户余额 ¥${displayBalance.toFixed(2)}`}
               className={cn(
@@ -593,6 +618,7 @@ export default function PublicTopInfoBar({
                           >
                             <Link
                               href={item.href}
+                              onClick={(event) => handleTopBarLinkClick(event, item.href)}
                               className={cn(
                                 "flex items-center gap-2.5",
                                 active && "bg-orange-50/95 font-bold text-primary shadow-2xs"
@@ -635,7 +661,7 @@ export default function PublicTopInfoBar({
                   )}
                   asChild
                 >
-                  <Link href="/login">
+                  <Link href="/login" onClick={(event) => handleTopBarLinkClick(event, "/login")}>
                     <LogIn className="mr-1.5 h-3.5 w-3.5" />
                     <span>{isCompactIcons ? "登录" : "登录 / 注册"}</span>
                   </Link>

@@ -68,7 +68,8 @@ test("Lightweight scale-free horizontal glide home <-> inner page & crisp deck t
   assert.match(globals, /@keyframes storefront-page-enter-from-home[\s\S]*?translate3d\(18px, 0, 0\)/);
   assert.match(globals, /\[data-returning-home="true"\][\s\S]*?translate3d\(14px, 0, 0\)/);
   assert.match(globals, /@keyframes storefront-home-enter[\s\S]*?translate3d\(-16px, 0, 0\)/);
-  assert.match(globals, /\[data-home-exiting="true"\][\s\S]*?translate3d\(-14px, 0, 0\)/);
+  assert.match(globals, /\[data-home-exiting="true"\][\s\S]*?opacity:\s*0;/);
+  assert.match(globals, /\[data-home-exited="true"\][\s\S]*?visibility:\s*hidden !important;/);
   assert.match(globals, /@keyframes storefront-page-enter-down[\s\S]*?translate3d\(12px, 0, 0\)/);
   assert.match(globals, /\[data-page-exiting="true"\][\s\S]*?opacity:\s*0\.42/);
 

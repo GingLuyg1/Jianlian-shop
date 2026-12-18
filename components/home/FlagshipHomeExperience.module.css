@@ -1462,3 +1462,24 @@
   will-change: auto;
   transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
 }
+
+/* 离开首页瞬间立即冻结所有首页循环装饰动画，杜绝卸载/退场期间抢占 GPU 合成帧 */
+:global(html[data-storefront-navigating="true"]) .marqueeTrackLeft,
+:global(html[data-storefront-navigating="true"]) .marqueeTrackRight,
+:global(html[data-storefront-navigating="true"]) .ctaAmbientSheen,
+:global(html[data-storefront-navigating="true"]) .scrollDropLine::after,
+:global(html[data-storefront-navigating="true"]) .closingRowLTR,
+:global(html[data-storefront-navigating="true"]) .closingRowRTL,
+:global(html[data-storefront-navigating="true"]) .closingRowLTRSlow,
+:global(html[data-storefront-navigating="true"]) .stageReelRowRTL,
+:global(html[data-storefront-navigating="true"]) .stageReelRowLTR,
+:global(html[data-storefront-navigating="true"]) .stageReelTrackLeft,
+:global(html[data-storefront-navigating="true"]) .stageReelTrackRight,
+:global(html[data-storefront-navigating="true"]) .verticalTrackUp,
+:global(html[data-storefront-navigating="true"]) .verticalTrackDown,
+:global(html[data-storefront-navigating="true"]) .theaterAutoBar,
+:global(html[data-storefront-navigating="true"]) .conveyorFocusProgress,
+:global(html[data-storefront-navigating="true"]) .terminalCursor,
+:global(html[data-storefront-navigating="true"]) .pulseDot {
+  animation-play-state: paused !important;
+}

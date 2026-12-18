@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { AuthProfileProvider } from "@/components/auth/AuthProfileProvider";
 import { SettingsProvider } from "@/components/settings/SettingsProvider";
 import { installStorefrontPerfTierGuard } from "@/lib/motion/perf-tier";
+import { clearStorefrontPageExit } from "@/lib/motion/storefront-page-transition";
 import StorefrontCeramicReliefBg from "./StorefrontCeramicReliefBg";
 
 /**
@@ -28,6 +29,10 @@ export default function StorefrontGlobalProviders({
       document.documentElement.dataset.storefrontActive = "true";
     }
   }, [isAdminRoute]);
+
+  useEffect(() => {
+    clearStorefrontPageExit();
+  }, [pathname]);
 
   useEffect(() => {
     return installStorefrontPerfTierGuard();

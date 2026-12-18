@@ -39,6 +39,7 @@ import { openPublicSupport } from "@/lib/support/open-public-support";
 import { setRouteDocumentTitle } from "@/lib/navigation/document-title";
 import { useMobileStorefront } from "@/hooks/use-mobile-storefront";
 import { buildPromotionShortUrl, PROMOTION_MIN_TRANSFER_AMOUNT } from "@/lib/promotion";
+import { getActiveStorefrontLocale, translateStorefrontText } from "@/lib/i18n/storefront-translator";
 import { safeSessionStorageGet, safeSessionStorageRemove, safeSessionStorageSet } from "@/lib/browser/safe-storage";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -430,7 +431,11 @@ function PromotionPageContent() {
       return;
     }
     try {
-      await navigator.clipboard.writeText(value);
+      const payload =
+        key === "pitch" && getActiveStorefrontLocale() === "en"
+          ? translateStorefrontText(value, "en", { convertCurrency: false })
+          : value;
+      await navigator.clipboard.writeText(payload);
       setCopiedKey(key);
       toast.success(`${label}已复制`);
       window.setTimeout(() => setCopiedKey((curr) => (curr === key ? "" : curr)), 2000);
@@ -906,7 +911,7 @@ function PromotionPageContent() {
                 </li>
                 <li className="flex items-start gap-2.5 rounded-xl border border-orange-100/80 bg-white/85 px-3.5 py-2.5">
                   <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-orange-100 text-xs font-bold text-primary">4</span>
-                  <span>返佣<strong className="text-slate-950">仅支持转入本站账户余额</strong>（满 {formatMoney(minTransferAmount)} 即时到账）。系统自动核查注册与登录 IP，<strong className="text-red-600">同 IP 关联注册（自刷）将标记关联且不计佣金</strong>，退款或取消订单自动撤销返佣。</span>
+                  <span>返佣 <strong className="text-slate-950">仅支持转入本站账户余额</strong>{`（满 ${formatMoney(minTransferAmount)} 即时到账）。系统自动核查注册与登录 IP，`}<strong className="text-red-600">同 IP 关联注册（自刷）将标记关联且不计佣金</strong>，退款或取消订单自动撤销返佣。</span>
                 </li>
               </ol>
             </div>
@@ -1112,7 +1117,7 @@ function PromotionPageContent() {
                               </span>
                               {row.status === "pending" && row.availableAt ? (
                                 <span className="text-[11px] tabular-nums text-amber-700/85">
-                                  {formatDateTime(row.availableAt).slice(5)} 解冻
+                                  {`${formatDateTime(row.availableAt).slice(5)} 解冻`}
                                 </span>
                               ) : null}
                             </div>
@@ -1126,7 +1131,7 @@ function PromotionPageContent() {
               </div>
 
               <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-orange-100/80 pt-3.5 text-[13px] text-slate-600">
-                <span>共 {data?.count ?? 0} 条返佣记录</span>
+                <span>{`共 ${data?.count ?? 0} 条返佣记录`}</span>
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"

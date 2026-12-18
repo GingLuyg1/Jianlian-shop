@@ -165,17 +165,24 @@
   }
 }
 
-/* 滚轮滚动期间暂停静止微漂，把运动完全交给 Catmull-Rom 惯性轨；停稳后无缝恢复 */
+/* 滚轮滚动或路由切换期间暂停静止微漂，把 GPU 合成预算完全让给切页；停稳后无缝恢复 */
 .backdrop[data-scrolling="true"] .driftSlow,
 .backdrop[data-scrolling="true"] .driftMedium,
 .backdrop[data-scrolling="true"] .driftGentle,
+:global(html[data-storefront-navigating="true"]) .driftSlow,
+:global(html[data-storefront-navigating="true"]) .driftMedium,
+:global(html[data-storefront-navigating="true"]) .driftGentle,
 :global(html[data-page-hidden="true"]) .driftSlow,
 :global(html[data-page-hidden="true"]) .driftMedium,
 :global(html[data-page-hidden="true"]) .driftGentle {
   animation-play-state: paused !important;
 }
 
-/* 低配核显仅在首页连续滚轮场景关闭额外静止微漂；非首页纯 GPU 合成层漫游保持开启 */
+/* 低配核显关闭 950ms 跨页大球位移过渡与首页静止微漂，保留非首页轻柔纯 GPU 漫游 */
+:global(html[data-perf-tier="lite"]) .node {
+  transition: none !important;
+}
+
 :global(html[data-perf-tier="lite"]) .backdrop[data-scroll-mode="continuous"] .driftSlow,
 :global(html[data-perf-tier="lite"]) .backdrop[data-scroll-mode="continuous"] .driftMedium,
 :global(html[data-perf-tier="lite"]) .backdrop[data-scroll-mode="continuous"] .driftGentle {

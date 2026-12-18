@@ -130,7 +130,7 @@ const SIM_BRAND_SPECS: readonly SyncedConveyorProduct[] = [
     perks: [
       { title: "免费收短信", sub: "大陆漫游直收" },
       { title: "长期低成本", sub: "半年消费一次保号" },
-      { title: "顺丰包邮", sub: "附完整激活指引" },
+      { title: "现货直发", sub: "附完整激活指引" },
     ],
   },
   {
@@ -162,7 +162,7 @@ const SIM_BRAND_SPECS: readonly SyncedConveyorProduct[] = [
     perks: [
       { title: "纯净低风控", sub: "新西兰本地原生段" },
       { title: "全球漫游", sub: "大陆直连免月租收码" },
-      { title: "顺丰包邮", sub: "插卡即用附教程" },
+      { title: "现货直发", sub: "插卡即用附教程" },
     ],
   },
   {
@@ -248,13 +248,13 @@ const SIM_BRAND_SPECS: readonly SyncedConveyorProduct[] = [
 ];
 
 const SIM_SCROLL_SPECS_TICKER = [
-  "Giffgaff 白卡包邮 · ¥68",
+  "Giffgaff 英国原生白卡 · ¥68",
   "Giffgaff 已激活余额 15 英镑",
   "Ultra Mobile PayGo 经典保号",
   "One NZ 纯净原生号段",
   "Three / Lebara / Lycamobile",
   "大陆漫游免费收短信",
-  "顺丰包邮 · 附激活指南",
+  "现货直发 · 附激活指南",
 ] as const;
 
 /** 数字 / 社媒账号同步传送带数据（基于图 3 模式统一架构） */
@@ -403,13 +403,13 @@ const AI_CONVEYOR_SPECS: readonly SyncedConveyorProduct[] = [
   {
     id: "chatgpt-plus",
     code: "OPENAI",
-    name: "ChatGPT Plus / Pro",
+    name: "ChatGPT 成品 / 代充",
     highlight: "独享成品 · 官方直充",
-    detail: "完整解锁 GPT-4o / o3 推理、多模态识图与深度研究配额，成品号与代充任选",
+    detail: "畅享 OpenAI 旗舰多模态对话、深度思考推理、Deep Research 与图像/视频创作，成品号与代充任选",
     logo: "/assets/ai-chatgpt-icon.jpg",
     href: "/products/ai-membership",
     tagHeading: "支持能力：",
-    tags: ["GPT-4o", "o3 深度推理", "Deep Research", "Sora / 图像", "独享账号"],
+    tags: ["旗舰多模态模型", "深度思考推理", "Deep Research", "Sora / 图像创作", "独享账号"],
     perks: [
       { title: "无需海外卡", sub: "支付宝/微信/USDT" },
       { title: "独享稳健", sub: "独立会话隐私无忧" },
@@ -419,13 +419,13 @@ const AI_CONVEYOR_SPECS: readonly SyncedConveyorProduct[] = [
   {
     id: "gemini-pro",
     code: "GOOGLE AI",
-    name: "Gemini 2.5 Pro",
-    highlight: "Google AI 进阶权益",
-    detail: "畅享 Gemini 2.5 Pro 超长上下文、编程辅助与 Google Workspace 生态联动",
+    name: "Gemini 成品 / 代充",
+    highlight: "Google AI 会员权益",
+    detail: "畅享 Google 旗舰多模态大模型、超长上下文、Deep Research 与 Workspace 生态联动，成品与代充任选",
     logo: "/assets/ai-gemini-icon.jpg",
     href: "/products/ai-membership",
     tagHeading: "支持能力：",
-    tags: ["Gemini 2.5 Pro", "百万上下文", "Deep Research", "Google 生态"],
+    tags: ["前沿多模态模型", "超长上下文", "Deep Research", "Google 生态"],
     perks: [
       { title: "2 分钟上手", sub: "配套图文登录指引" },
       { title: "长文利器", sub: "超长代码与文档分析" },
@@ -435,13 +435,13 @@ const AI_CONVEYOR_SPECS: readonly SyncedConveyorProduct[] = [
   {
     id: "claude-pro",
     code: "ANTHROPIC",
-    name: "Claude Pro 订阅",
+    name: "Claude 成品 / 代充",
     highlight: "开发者编码首选",
-    detail: "解锁 Claude 3.7 Sonnet 高频额度与扩展思考模式，代码工程与深度写作天花板",
+    detail: "畅享 Anthropic 旗舰编程推理、扩展思考模式、Artifacts 交互预览与项目知识库，成品与代充任选",
     logo: "/assets/ai-claude-icon.jpg",
     href: "/products/ai-membership",
     tagHeading: "支持能力：",
-    tags: ["Claude 3.7", "代码工程", "Artifacts 预览", "长篇深度写作"],
+    tags: ["旗舰编程推理", "扩展思考模式", "Artifacts 交互", "长篇深度写作"],
     perks: [
       { title: "编码神器", sub: "深受全栈开发者青睐" },
       { title: "多档期选", sub: "按需灵活选购订阅" },
@@ -451,13 +451,13 @@ const AI_CONVEYOR_SPECS: readonly SyncedConveyorProduct[] = [
   {
     id: "grok-ai",
     code: "XAI",
-    name: "Grok 3 会员服务",
+    name: "Grok 成品 / 代充",
     highlight: "实时全网检索推理",
-    detail: "直连 xAI 前沿大模型与实时资讯流，支持深度搜索与多模态内容创作",
+    detail: "直连 xAI 旗舰大模型与实时 X 资讯流，支持 DeepSearch 深度检索、深度推理与图像创作，成品与代充任选",
     logo: "/assets/ai-grok-icon.jpg",
     href: "/products/ai-membership",
     tagHeading: "支持能力：",
-    tags: ["Grok 3", "DeepSearch", "实时资讯", "图像生成"],
+    tags: ["旗舰实时推理", "DeepSearch", "实时资讯", "图像生成"],
     perks: [
       { title: "前沿模型", sub: "实时信息敏锐度极高" },
       { title: "支付便捷", sub: "国内常用渠道直付" },
@@ -483,10 +483,10 @@ const AI_CONVEYOR_SPECS: readonly SyncedConveyorProduct[] = [
 ];
 
 const AI_SCROLL_TICKER = [
-  "ChatGPT Plus 成品号现货",
-  "Gemini 2.5 Pro 会员开通",
-  "Claude 3.7 开发者订阅",
-  "Grok 3 前沿推理体验",
+  "ChatGPT 成品 / 代充现货",
+  "Gemini 成品 / 代充开通",
+  "Claude 成品 / 代充订阅",
+  "Grok 成品 / 代充体验",
   "无需海外银行卡 · 附图文指引",
 ] as const;
 
@@ -677,11 +677,11 @@ const API_CAPABILITY_REEL = [
 const MARQUEE_FALLBACK_PRODUCTS: LivingMarqueeProduct[] = [
   { id: "fb-1", name: "美区 Apple ID", priceText: "¥7.80", href: "/products/digital-accounts?category=apple-id" },
   { id: "fb-2", name: "日本 Apple ID", priceText: "¥7.80", href: "/products/digital-accounts?category=apple-id" },
-  { id: "fb-3", name: "ChatGPT Plus", priceText: "AI 会员", href: "/products/ai-membership" },
+  { id: "fb-3", name: "ChatGPT 成品 / 代充", priceText: "AI 会员", href: "/products/ai-membership" },
   { id: "fb-4", name: "Giffgaff 英国", priceText: "赠 £5 话费", href: "/products/sim-cards?country=uk" },
   { id: "fb-5", name: "Apple 官方礼品卡", priceText: "多面额可选", href: "/products/gift-cards" },
   { id: "fb-6", name: "香港 Apple ID", priceText: "¥7.80", href: "/products/digital-accounts?category=apple-id" },
-  { id: "fb-7", name: "Gemini Pro 会员", priceText: "Google AI", href: "/products/ai-membership" },
+  { id: "fb-7", name: "Gemini 成品 / 代充", priceText: "Google AI", href: "/products/ai-membership" },
   { id: "fb-8", name: "Ultra Mobile 美国", priceText: "原生实体", href: "/products/sim-cards?country=us" },
 ];
 
@@ -756,7 +756,7 @@ const STICKY_CHAPTERS = [
     icon: Sparkles,
     categoryHref: "/products/ai-membership",
     title: "前沿 AI 会员充值，付款即刻开启。",
-    desc: "聚合 ChatGPT Plus / Pro、Gemini Pro、Claude 与 Grok 主流海外 AI 服务，无需海外银行卡，配套图文教程 2 分钟顺畅上手。",
+    desc: "聚合 ChatGPT、Gemini、Claude 与 Grok 主流海外 AI 成品与代充服务，无需海外银行卡，配套图文教程 2 分钟顺畅上手。",
     primaryLabel: "进入 AI 会员专区",
     primaryHref: "/products/ai-membership",
     secondaryLabel: "查看使用指南",
@@ -962,10 +962,10 @@ const LIVE_API_DEMOS = [
 /** 最后一页右侧放大版无框三行错向连续滚动品牌墙：第一行左→右、第二行右→左、第三行左→右 */
 const CLOSING_BRAND_ROW_1 = [
   { name: "Apple ID", sub: "美 / 日 / 港 / 台多区", src: "/assets/apple-id-icon.jpg", href: "/products/digital-accounts?category=apple-id" },
-  { name: "ChatGPT", sub: "Plus / Pro 订阅", src: "/assets/ai-chatgpt-icon.jpg", href: "/products/ai-membership" },
-  { name: "Gemini", sub: "Google AI 进阶", src: "/assets/ai-gemini-icon.jpg", href: "/products/ai-membership" },
-  { name: "Claude", sub: "开发者工程首选", src: "/assets/ai-claude-icon.jpg", href: "/products/ai-membership" },
-  { name: "Grok", sub: "xAI 实时推理", src: "/assets/ai-grok-icon.jpg", href: "/products/ai-membership" },
+  { name: "ChatGPT", sub: "成品 / 代充", src: "/assets/ai-chatgpt-icon.jpg", href: "/products/ai-membership" },
+  { name: "Gemini", sub: "成品 / 代充", src: "/assets/ai-gemini-icon.jpg", href: "/products/ai-membership" },
+  { name: "Claude", sub: "成品 / 代充", src: "/assets/ai-claude-icon.jpg", href: "/products/ai-membership" },
+  { name: "Grok", sub: "成品 / 代充", src: "/assets/ai-grok-icon.jpg", href: "/products/ai-membership" },
   { name: "Gmail", sub: "纯净新号 / 老号", src: "/assets/digital-gmail.svg", href: "/products/digital-accounts?category=gmail" },
   { name: "Outlook", sub: "微软国际邮箱", src: "/assets/digital-outlook.svg", href: "/products/digital-accounts?category=outlook" },
   { name: "GitHub", sub: "开发者专属号", src: "/assets/digital-github.png", href: "/products/digital-accounts" },
@@ -2798,9 +2798,6 @@ export default function FlagshipHomeExperience({
     sections.forEach((sec) => io.observe(sec));
     return () => {
       io.disconnect();
-      sections.forEach((sec) => {
-        delete sec.dataset.offscreen;
-      });
     };
   }, [isMobile]);
 

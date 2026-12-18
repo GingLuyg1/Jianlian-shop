@@ -81,15 +81,20 @@ export default function SidebarSlidingList({ activeKey, layoutKey, children }: {
     observer.observe(list);
     list.querySelectorAll("nav, ul").forEach((node) => observer.observe(node));
     list.addEventListener("scroll", scheduleUpdate, { passive: true, capture: true });
-    const contentObserver = new MutationObserver(scheduleUpdate);
-    contentObserver.observe(document.querySelector("main") ?? document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-catalog-secondary-ready", "data-catalog-secondary-route", "aria-busy"] });
+    // 首页 <main> 含有 4000 行动态内容且侧栏默认隐藏，无需监听首页全树 DOM 变更触发无谓回流
+    let contentObserver: MutationObserver | null = null;
+    const isHomeActive = activeKey === "/" || activeKey === "/en";
+    if (!isHomeActive) {
+      contentObserver = new MutationObserver(scheduleUpdate);
+      contentObserver.observe(document.querySelector("main") ?? document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-catalog-secondary-ready", "data-catalog-secondary-route", "aria-busy"] });
+    }
     return () => {
       if (pendingRaf) window.cancelAnimationFrame(pendingRaf);
       unsubscribePending();
       observer.disconnect();
-      contentObserver.disconnect();
+      contentObserver?.disconnect();
       list.removeEventListener("scroll", scheduleUpdate, true);
-      if (indicator.dataset.visible === "true" && list.getBoundingClientRect().width > 0) {
+      if (!isHomeActive && indicator.dataset.visible === "true" && list.getBoundingClientRect().width > 0) {
         const matrix = new DOMMatrixReadOnly(getComputedStyle(indicator).transform);
         lastSnapshot = { href: indicator.dataset.currentHref ?? activeKey, position: { top: matrix.m42, left: matrix.m41, width: indicator.getBoundingClientRect().width, height: indicator.getBoundingClientRect().height } };
       }

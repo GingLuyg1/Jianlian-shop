@@ -85,7 +85,7 @@ export default function BrandGiftCardProductDetails({
                 className={`inline-flex max-w-full items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold leading-snug backdrop-blur-sm ${theme.badgeClass}`}
               >
                 <Gift className="h-3.5 w-3.5 shrink-0" />
-                <span className="break-words">{brand.englishBadge} · {region.regionLabel} ({region.code})</span>
+                <span className="break-words">{`${brand.englishBadge} · ${region.regionLabel} (${region.code})`}</span>
               </span>
               <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-200">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
@@ -114,7 +114,7 @@ export default function BrandGiftCardProductDetails({
               <div className="rounded-xl border border-white/15 bg-white/[0.08] px-3.5 py-2.5 backdrop-blur-sm">
                 <div className="text-[11px] text-white/65">适用国家 / 地区</div>
                 <div className="mt-0.5 text-xs font-bold text-white sm:text-sm">
-                  {region.countryName} ({region.code})
+                  {`${region.countryName} (${region.code})`}
                 </div>
               </div>
               <div className="rounded-xl border border-white/15 bg-white/[0.08] px-3.5 py-2.5 backdrop-blur-sm">
@@ -241,10 +241,10 @@ export default function BrandGiftCardProductDetails({
         <div>
           <h3 className="flex items-center gap-2 text-base font-bold text-slate-950 sm:text-lg">
             <Sparkles className={`h-5 w-5 ${theme.accentText}`} />
-            充值后能买什么？{brand.brandName} 四大热门消费场景
+            {`充值后能买什么？${brand.brandName} 四大热门消费场景`}
           </h3>
           <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-            兑换至您的 {region.regionLabel} 账号后，下列官方核心内容与会员服务均可直接抵扣消费。
+            {`兑换至您的 ${region.regionLabel} 账号后，下列官方核心内容与会员服务均可直接抵扣消费。`}
           </p>
         </div>
 

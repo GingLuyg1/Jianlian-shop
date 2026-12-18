@@ -47,7 +47,8 @@ import {
   startCatalogRouteExit,
   subscribeCatalogRoutePending,
 } from "@/lib/motion/catalog-route-exit";
-import { startStorefrontPageExit } from "@/lib/motion/storefront-page-transition";
+import { isLitePerfTierActive } from "@/lib/motion/perf-tier";
+import { isHomeStorefrontPath, startStorefrontPageExit } from "@/lib/motion/storefront-page-transition";
 import OptionLoadingSpinner from "@/components/ui/OptionLoadingSpinner";
 import { JianlianBrandLockup } from "@/components/brand/JianlianBrandLockup";
 import SidebarSlidingList from "./SidebarSlidingList";
@@ -128,6 +129,7 @@ export default function PublicSidebar({
   const pendingCatalogRoute = useSyncExternalStore(subscribeCatalogRoutePending, getCatalogRoutePending, getServerCatalogRoutePending);
   const [clickedHref, setClickedHref] = useState<string>("");
   const navTokenRef = useRef(0);
+  const initialScrollSyncedRef = useRef(false);
   const navScrollFade = useDynamicScrollFade<HTMLElement>([pathname, confirmed, status]);
 
   useEffect(() => {
@@ -206,7 +208,7 @@ export default function PublicSidebar({
   // position the active item (top -> top, middle -> center, bottom -> bottom).
   useIsomorphicLayoutEffect(() => {
     const nav = navScrollFade.ref.current;
-    if (!nav || isMobile) return;
+    if (!nav || isMobile || (drawerMode && !drawerOpen)) return;
 
     const maxScroll = Math.max(0, nav.scrollHeight - nav.clientHeight);
     if (lastPrimarySidebarScrollTop > 0 && nav.scrollTop === 0) {
@@ -221,7 +223,7 @@ export default function PublicSidebar({
           typeof window !== "undefined" &&
           typeof window.matchMedia === "function" &&
           window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        if (reduced) {
+        if (!initialScrollSyncedRef.current || reduced || isLitePerfTierActive()) {
           nav.scrollTop = targetTop;
           lastPrimarySidebarScrollTop = targetTop;
         } else {
@@ -232,6 +234,7 @@ export default function PublicSidebar({
         lastPrimarySidebarScrollTop = nav.scrollTop;
       }
     }
+    initialScrollSyncedRef.current = true;
 
     const onScroll = () => {
       lastPrimarySidebarScrollTop = nav.scrollTop;
@@ -241,7 +244,7 @@ export default function PublicSidebar({
       lastPrimarySidebarScrollTop = nav.scrollTop;
       nav.removeEventListener("scroll", onScroll);
     };
-  }, [pathname, layoutSignature, isMobile]);
+  }, [pathname, layoutSignature, isMobile, drawerMode, drawerOpen]);
 
   const isActive = (href: string) => {
     if (href === "/") return pathname === "/";
@@ -314,6 +317,27 @@ export default function PublicSidebar({
 
             // Cancel any in-flight category prefetch wait from a previous click
             const navToken = ++navTokenRef.current;
+
+            // 首页展开侧栏点击任意内页（含商品分类 / API 接码）时，立即启动无残影首页退场并并发预热数据，
+            // 绝不先僵住 150ms 或绕过首页退场直接 router.push 硬切。
+            if (isHomeStorefrontPath(pathname)) {
+              setClickedHref(item.href);
+              const handledHomeExit = startStorefrontPageExit(
+                event,
+                pathname,
+                item.href,
+                () => router.push(item.href),
+                () => {
+                  router.prefetch(item.href);
+                  if (item.href === "/api-otp" && !peekApiOtpCatalog()) {
+                    void prefetchApiOtpCatalog(false);
+                  } else if (rows && isCatalogCategoryHref(item.href)) {
+                    void prefetchDefaultPublicProductPage(item.href, rows, false);
+                  }
+                }
+              );
+              if (handledHomeExit) return;
+            }
 
             if (item.href === "/api-otp" && !peekApiOtpCatalog()) {
               event.preventDefault();

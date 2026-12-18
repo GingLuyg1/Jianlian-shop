@@ -5,6 +5,7 @@ import test from "node:test";
 
 import {
   HOME_PAGE_EXIT_DURATION_MS,
+  HOME_PAGE_EXIT_LITE_DURATION_MS,
   STOREFRONT_PAGE_EXIT_DURATION_MS,
   isAnimatedStorefrontPagePath,
   isHomeStorefrontPath,
@@ -28,7 +29,8 @@ test("B1 light ceramic relief background mounts persistently inside StorefrontGl
 });
 
 test("Homepage smooth low-latency enter/exit choreography and crisp deck page transition timing are wired cleanly", () => {
-  assert.equal(HOME_PAGE_EXIT_DURATION_MS, 95);
+  assert.equal(HOME_PAGE_EXIT_DURATION_MS, 135);
+  assert.equal(HOME_PAGE_EXIT_LITE_DURATION_MS, 95);
   assert.equal(STOREFRONT_PAGE_EXIT_DURATION_MS, 70);
   assert.equal(isHomeStorefrontPath("/"), true);
   assert.equal(isHomeStorefrontPath("/?from=nav"), true);

@@ -134,8 +134,8 @@ export const CORE_THEATER_TABS: ShowcaseInteractiveTab[] = [
     specimens: [
       {
         id: "chatgpt-plus",
-        eyebrow: "OPENAI · PLUS / PRO",
-        name: "ChatGPT Plus / Pro",
+        eyebrow: "OPENAI",
+        name: "ChatGPT 成品 / 代充",
         subtitle: "独享成品号与官方直充可选，满足高频对话与创作",
         badge: "热选",
         specs: ["自动发货", "多规格可选"],
@@ -146,7 +146,7 @@ export const CORE_THEATER_TABS: ShowcaseInteractiveTab[] = [
       {
         id: "gemini-pro",
         eyebrow: "GOOGLE AI",
-        name: "Gemini Pro 会员",
+        name: "Gemini 成品 / 代充",
         subtitle: "配套站内清晰图文指引，数分钟内顺畅启用",
         badge: "即买即用",
         specs: ["附图文指引"],
@@ -157,7 +157,7 @@ export const CORE_THEATER_TABS: ShowcaseInteractiveTab[] = [
       {
         id: "claude-grok",
         eyebrow: "ANTHROPIC · XAI",
-        name: "Claude / Grok 等订阅",
+        name: "Claude / Grok 成品 / 代充",
         subtitle: "面向编程与深度分析的主流海外 AI 会员服务",
         badge: "精选",
         specs: ["多档期可选"],

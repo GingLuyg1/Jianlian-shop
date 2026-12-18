@@ -277,14 +277,27 @@ export default function StorefrontCeramicReliefBg() {
       ? generateRandomScrollJourney(rand, COMPOSITION_POSES.length)
       : COMPOSITION_POSES;
 
+    let routePoseTimerId = 0;
     if (!isHome) {
-      const nextRouteLayout = generateStratifiedRandomPoseSet(rand, lastRouteAssignmentRef.current);
-      lastRouteAssignmentRef.current = nextRouteLayout.assignment;
-      for (let i = 0; i < 5; i += 1) {
-        const el = nodeRefs.current[i];
-        if (el) {
-          el.style.transform = formatPoseTransform(nextRouteLayout.poses[i]);
+      const applyRandomRouteLayout = () => {
+        const nextRouteLayout = generateStratifiedRandomPoseSet(rand, lastRouteAssignmentRef.current);
+        lastRouteAssignmentRef.current = nextRouteLayout.assignment;
+        for (let i = 0; i < 5; i += 1) {
+          const el = nodeRefs.current[i];
+          if (el) {
+            el.style.transform = formatPoseTransform(nextRouteLayout.poses[i]);
+          }
         }
+      };
+      // 避开路由切页首帧渲染尖峰：低配机直接无动画换位，高配机在目标页落稳后 180ms 优雅滑移
+      const isLite = document.documentElement.dataset.perfTier === "lite";
+      if (isLite) {
+        applyRandomRouteLayout();
+      } else {
+        routePoseTimerId = window.setTimeout(() => {
+          routePoseTimerId = 0;
+          applyRandomRouteLayout();
+        }, 180);
       }
     }
 
@@ -442,16 +455,19 @@ export default function StorefrontCeramicReliefBg() {
       if (initRafId) window.cancelAnimationFrame(initRafId);
       if (rafId) window.cancelAnimationFrame(rafId);
       if (idleTimerId) window.clearTimeout(idleTimerId);
+      if (routePoseTimerId) window.clearTimeout(routePoseTimerId);
       if (backdropEl) {
         backdropEl.dataset.scrolling = "false";
       }
     };
   }, [isHome, pathname]);
 
-  const activeTransforms = useMemo(() => {
+  // 初始 SSR / 首次挂载使用确定性基准位，后续跨页换位统一交由 client effect 单源驱动，避免切页瞬间与随机位冲突双跳
+  const initialTransforms = useMemo(() => {
     const presetIndex = isHome ? 0 : resolveRoutePresetIndex(pathname);
     return COMPOSITION_PRESETS[presetIndex] ?? STATIC_TRANSFORMS;
-  }, [isHome, pathname]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div
@@ -472,7 +488,7 @@ export default function StorefrontCeramicReliefBg() {
             nodeRefs.current[0] = el;
           }}
           className={`${styles.node} ${styles.pieceLarge}`}
-          style={{ transform: activeTransforms[0] }}
+          style={{ transform: initialTransforms[0] }}
         >
           <div className={styles.driftSlow}>
             <div className={styles.plinthOuter} />
@@ -487,7 +503,7 @@ export default function StorefrontCeramicReliefBg() {
             nodeRefs.current[1] = el;
           }}
           className={`${styles.node} ${styles.pieceMedium}`}
-          style={{ transform: activeTransforms[1] }}
+          style={{ transform: initialTransforms[1] }}
         >
           <div className={styles.driftMedium}>
             <div className={styles.plinthOuter} />
@@ -501,7 +517,7 @@ export default function StorefrontCeramicReliefBg() {
             nodeRefs.current[2] = el;
           }}
           className={`${styles.node} ${styles.pieceDish}`}
-          style={{ transform: activeTransforms[2] }}
+          style={{ transform: initialTransforms[2] }}
         >
           <div className={styles.driftGentle}>
             <div className={styles.carvedDish} />
@@ -515,7 +531,7 @@ export default function StorefrontCeramicReliefBg() {
             nodeRefs.current[3] = el;
           }}
           className={`${styles.node} ${styles.pieceLens}`}
-          style={{ transform: activeTransforms[3] }}
+          style={{ transform: initialTransforms[3] }}
         >
           <div className={`${styles.driftMedium} ${styles.driftPhaseB}`}>
             <div className={styles.glassLens} />
@@ -528,7 +544,7 @@ export default function StorefrontCeramicReliefBg() {
             nodeRefs.current[4] = el;
           }}
           className={`${styles.node} ${styles.piecePebble}`}
-          style={{ transform: activeTransforms[4] }}
+          style={{ transform: initialTransforms[4] }}
         >
           <div className={`${styles.driftSlow} ${styles.driftPhaseC}`}>
             <div className={styles.pebbleOuter} />

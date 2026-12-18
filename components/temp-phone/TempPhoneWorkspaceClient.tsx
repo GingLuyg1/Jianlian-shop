@@ -1544,7 +1544,7 @@ export default function TempPhoneWorkspaceClient() {
                       <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[#EFE3D6] pt-2.5 text-[10.5px]">
                         <RatePill rate={selectedOffer.rate} />
                         <span className="rounded-full border border-[#ebd8c7] bg-[#FCF9F4] px-2 py-0.5 font-semibold text-[#5A493C]">
-                          在库 {selectedOffer.stock.toLocaleString("zh-CN")}
+                          {`在库 ${selectedOffer.stock.toLocaleString("zh-CN")}`}
                         </span>
                         <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-bold text-emerald-700">
                           未收码秒退
@@ -2225,7 +2225,7 @@ export default function TempPhoneWorkspaceClient() {
                   <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[#ebd8c7]/70 pt-2.5 text-[10.5px]">
                     <RatePill rate={selectedOffer.rate} />
                     <span className="rounded-full border border-[#ebd8c7]/80 bg-white/75 px-2 py-0.5 font-semibold text-slate-600">
-                      在库 {selectedOffer.stock.toLocaleString("zh-CN")}
+                      {`在库 ${selectedOffer.stock.toLocaleString("zh-CN")}`}
                     </span>
                     <span className="rounded-full bg-emerald-50/85 px-2 py-0.5 font-semibold text-emerald-700 ring-1 ring-emerald-200/80">
                       未收码秒退

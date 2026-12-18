@@ -7,6 +7,7 @@
 export const API_OTP_AND_DOCS_EN_MAP: Record<string, string> = {
   // === API OTP Page & Header ===
   "API 接码": "API OTP",
+  "API 接码专区": "API OTP Zone",
   "API 接码 | Jianlian Shop": "API OTP | Jianlian Shop",
   "正在加载 API 邮箱接码专区...": "Loading API Email OTP Workspace...",
   "API 接码工作区切换": "Switch API OTP workspace tab",

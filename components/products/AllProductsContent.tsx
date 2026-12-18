@@ -929,8 +929,8 @@ export default function AllProductsContent() {
                 return (
                   <div
                     key={`${listRenderKey}-${product.id}`}
-                    className={isMobile ? undefined : "catalog-enter-item"}
-                    style={isMobile ? undefined : { animationDelay: `${Math.min(index * 28, 280)}ms` }}
+                    className={!isMobile && index < 14 ? "catalog-enter-item" : undefined}
+                    style={!isMobile && index < 14 ? { animationDelay: `${Math.min(index * 24, 220)}ms` } : undefined}
                   >
                     {isMobile ? (
                       <button

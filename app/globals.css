@@ -605,15 +605,15 @@ html[data-mobile-preview="true"] .detail-scroll-fade,
   pointer-events: none;
 }
 
-/* 其他页面离开并回到首页：纯 GPU 轻推柔淡 + 左侧栏同步抽离 */
+/* 其他页面离开并回到首页：纯 GPU 轻推柔淡至 0 + 左侧栏同步抽离（零残影） */
 [data-storefront-page-stage="true"][data-returning-home="true"] {
   transition: opacity 95ms cubic-bezier(0.32, 0, 0.67, 0), transform 95ms cubic-bezier(0.32, 0, 0.67, 0);
-  opacity: 0.14;
+  opacity: 0;
   transform: translate3d(14px, 0, 0);
   pointer-events: none;
 }
 
-/* 首页入场 / 退场（纯位移淡入，结束帧释放 transform 避免劫持后代 position: fixed 包含块，且不常驻 will-change 避免巨型图层显存爆表） */
+/* 首页入场 / 退场（退场仅用纯 opacity 至 0，不施加整页 transform 避免劫持后代 fixed 章节条与 5500px 巨型纹理重光栅化） */
 @keyframes storefront-home-enter {
   0% {
     opacity: 0;
@@ -625,15 +625,49 @@ html[data-mobile-preview="true"] .detail-scroll-fade,
   }
 }
 
+@keyframes storefront-lite-fade-in {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
 .storefront-home-enter {
-  animation: storefront-home-enter 300ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: storefront-home-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 [data-storefront-page-stage="true"][data-home-exiting="true"] {
-  transition: opacity 95ms cubic-bezier(0.32, 0, 0.67, 0), transform 95ms cubic-bezier(0.32, 0, 0.67, 0);
-  opacity: 0.14;
-  transform: translate3d(-14px, 0, 0);
+  transition: opacity 135ms cubic-bezier(0.4, 0, 0.2, 1);
+  opacity: 0;
   pointer-events: none;
+}
+
+[data-storefront-page-stage="true"][data-home-exited="true"] {
+  transition: none !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+/* 离开首页时同步柔隐首页独有的固定部件（焦糖竖签、右侧章节条、顶丝），若侧栏原为收起态同步柔隐顶栏杜绝位置瞬移 */
+html[data-home-leaving="true"] [data-testid="home-sidebar-edge-toggle"],
+html[data-home-leaving="true"] [data-testid="flagship-section-rail"],
+html[data-home-leaving="true"] [data-testid="flagship-scroll-progress"] {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 110ms ease-out !important;
+}
+
+html[data-home-leaving="true"][data-home-sidebar-closed="true"] [data-storefront-topbar] {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 110ms ease-out !important;
+}
+
+[data-storefront-topbar] {
+  transition: left 420ms cubic-bezier(0.16, 1, 0.3, 1), opacity 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .catalog-placeholder {
@@ -657,7 +691,8 @@ html[data-mobile-preview="true"] .detail-scroll-fade,
   .catalog-placeholder-leaving, [data-storefront-page-stage="true"] { transition: none !important; }
   [data-storefront-page-stage="true"][data-page-exiting="true"],
   [data-storefront-page-stage="true"][data-returning-home="true"],
-  [data-storefront-page-stage="true"][data-home-exiting="true"] { opacity: 1 !important; transform: none !important; }
+  [data-storefront-page-stage="true"][data-home-exiting="true"],
+  [data-storefront-page-stage="true"][data-home-exited="true"] { opacity: 1 !important; visibility: visible !important; transform: none !important; }
 }
 
 /* Mobile performance & 390px preview studio frame */
@@ -1035,9 +1070,42 @@ html[data-page-hidden="true"] *::after,
   animation-play-state: paused !important;
 }
 
+/* 路由切换期间全局暂停装饰循环动画，把 100% 合成器与主线程预算留给卸载/挂载与新页首帧 */
+html[data-storefront-navigating="true"] .animate-marquee-track,
+html[data-storefront-navigating="true"] .live-chat-online-ring,
+html[data-storefront-navigating="true"] .catalog-placeholder {
+  animation-play-state: paused !important;
+}
+
 html[data-perf-tier="lite"] [class*="backdrop-blur"] {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
+}
+
+html[data-perf-tier="lite"] [data-storefront-page-stage="true"][data-home-exiting="true"] {
+  transition: opacity 95ms ease-out;
+}
+
+html[data-perf-tier="lite"] [data-storefront-page-stage="true"][data-returning-home="true"] {
+  transition: opacity 90ms ease-out;
+  transform: none;
+}
+
+html[data-perf-tier="lite"] .storefront-page-enter,
+html[data-perf-tier="lite"] .storefront-page-enter-down,
+html[data-perf-tier="lite"] .storefront-page-enter-up,
+html[data-perf-tier="lite"] .storefront-page-enter-from-home,
+html[data-perf-tier="lite"] .storefront-home-enter {
+  animation: storefront-lite-fade-in 160ms ease-out backwards;
+}
+
+/* 低配设备免去数十张商品卡与整页叠加的并发 transform 动画，直接随页面轻柔一次性淡入 */
+html[data-perf-tier="lite"] .catalog-enter-item,
+html[data-perf-tier="lite"] .catalog-secondary-enter,
+html[data-perf-tier="lite"] .catalog-subitem-enter,
+html[data-perf-tier="lite"] .catalog-title-enter,
+html[data-perf-tier="lite"] .page-turn-enter {
+  animation: none !important;
 }
 
 html[data-perf-tier="lite"] .live-chat-online-ring,
