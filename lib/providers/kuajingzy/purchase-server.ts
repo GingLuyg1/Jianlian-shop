@@ -130,6 +130,12 @@ export function createKuajingZyProductionRuntime(input: {
               : error instanceof Error && error.message
                 ? error.message
                 : "KUAJINGZY_PURCHASE_FAILED";
+          console.error("[KuajingZy] fulfillPaidOrder failed", {
+            orderId: candidate.orderId,
+            orderItemId: candidate.orderItemId,
+            triggerSource,
+            code: summary.lastErrorCode.slice(0, 80),
+          });
           if (isSupplierInsufficientBalanceError(error)) {
             void notifySupplierInsufficientBalance({
               supplierCode: "kuajingzy",

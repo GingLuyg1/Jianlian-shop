@@ -6,6 +6,21 @@
 
 ---
 
+### [2026-12-18 跨境资源网采购卡死「正在采购」根因排查与修复上线]
+- **故障现象**：订单 `JL202612180905393470`（`imp_7ec885174d638b6520ef9539`，¥15.60 支付宝已支付）在后台「供应商采购订单」卡在 `正在采购`（`supplier_purchase_attempts.status = CLAIMED`，`submit_started_at = NULL`，上游未创建订单、未扣款；账户余额 28.558 CNY 充足）。
+- **根因定位**：
+  1. 跨境资源网 `/api/open/v1/catalog/mall?itemId=...&limit=1` 单次响应高达 ~10.15s，逼近原 `12000ms` 超时阈值；
+  2. `lib/providers/kuajingzy/fulfillment-core.mjs` 在新建 `CLAIMED` 后的毫秒内立即重复调用了第 2 次 `client.getProduct()`，将总查询耗时翻倍至 ~20s 触发 `REQUEST_TIMEOUT`；
+  3. `lib/providers/kuajingzy/purchase-server.ts` 捕获异常后未输出日志；且 `/api/orders/[orderNo]/delivery` 轮询中 `reconcileExistingOrder` 将 `CLAIMED` 记为 `handled=1 / uncertain=1` 却不恢复提交，导致补偿逻辑永不重试而永久卡死。
+- **修复内容**：
+  1. `lib/providers/kuajingzy/readonly-client.mjs`：默认只读超时由 `12000ms` 放宽至 `25000ms`；
+  2. `lib/providers/kuajingzy/fulfillment-core.mjs`：同一次执行新建 `CLAIMED` 直接复用刚校验的 `freshQuote`，消除冗余二次 `/catalog/mall` 请求（崩溃恢复路径仍重新查询）；
+  3. `lib/providers/kuajingzy/purchase-server.ts`：补齐脱敏 `console.error("[KuajingZy] fulfillPaidOrder failed", ...)` 错误日志；
+  4. `app/api/orders/[orderNo]/delivery/route.ts`：若存在 `status='CLAIMED'` 且 `submit_started_at IS NULL`、`external_invoice_id IS NULL`（严格提交前零扣款风险）超过 15s 的卡住记录，自动安全续跑 `fulfillPaidOrder(..., "delivery_claimed_resume")`；
+  5. 生产数据收口：`JL202612180905393470` 已由人工完成发货（`status=completed / delivered`），同步将其残留的 `supplier_fulfillment_requests`（`5e9a0da1`）状态收口为 `FAILED`（`KUAJINGZY_QUOTE_TIMEOUT_MANUAL_DELIVERED`），解除「正在采购」误显。
+
+---
+
 ### [2026-12-17 晚间剩余待办全量收口] 101 款 SIM/eSIM 闭环 + BEP20/TRC20 链上共享层（P2-4）+ BEP20 自动结算只读审计 + OPS-4 风险拦截
 - **CONTENT-1（正式库内容闭环）**：在 `Jianlian-shop`（`qvbovrvybirscaurwuov`）全量复核 101 款在售 `sch-*` 商品，保存 `0600` 备份 `/root/backups/sim-esim-17-pre-20261217.json`，乐观锁更新 17 款（清零最后 4 处「顺丰」残留 + 补齐 14 款 eSIM 单次扫码/切勿删除红线）；全量 Postcheck `sf_residue=0 / missing_8_blocks=0 / esim_missing_single_scan=0 / esim_missing_cn_warn=0 / sim_missing_cod=0 / sim_missing_reject_fee=0`，公开 API 实测生效。
 - **P2-4（BEP20 / TRC20 共享层抽离）**：新增 `lib/payments/chain-decimal.mjs`（`.d.mts`）与 `lib/payments/chain-payment-shared.ts`（`server-only`），收口两份链上服务 ~888 行重复状态机/SQL/BigInt 十进制逻辑，新增 `tests/unit/chain-payment-shared.test.mjs`；全套单测 + `npm run test:contracts`（91/91）+ `tsc --noEmit`（0 errors）+ `npm run build`（111/111）全绿。

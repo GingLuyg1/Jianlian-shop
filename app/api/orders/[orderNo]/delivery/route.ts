@@ -187,6 +187,38 @@ export async function GET(request: Request, context: RouteContext) {
               }
             }
 
+            if (
+              kSummary.fulfilled === 0 &&
+              bSummary.fulfilled === 0 &&
+              kSummary.uncertain > 0 &&
+              autoDeliveryTypes.has(String(paidOrder.delivery_type ?? "").toLowerCase()) &&
+              ageMs >= 15_000
+            ) {
+              // CLAIMED with submit_started_at=NULL & external_invoice_id=NULL is provably
+              // pre-submit (zero debit occurred; e.g. upstream quote timed out right after claim).
+              const staleBeforeIso = new Date(Date.now() - 15_000).toISOString();
+              const { count: staleClaimedCount } = await service
+                .from("supplier_purchase_attempts")
+                .select("id", { count: "exact", head: true })
+                .eq("supplier", "kuajingzy")
+                .eq("status", "CLAIMED")
+                .is("submit_started_at", null)
+                .is("external_invoice_id", null)
+                .like("logical_request_key", `jianlian:${orderId}:%`)
+                .lt("updated_at", staleBeforeIso);
+              if ((staleClaimedCount ?? 0) > 0) {
+                try {
+                  const resumed = await createKuajingZyProductionRuntime({ service }).fulfillPaidOrder(
+                    orderId,
+                    "delivery_claimed_resume"
+                  );
+                  if (resumed.fulfilled > 0) compensated = true;
+                } catch {
+                  // Surfaced below via manual_review check.
+                }
+              }
+            }
+
             if (kSummary.fulfilled > 0 || bSummary.fulfilled > 0 || compensated) {
               if (isGuest) {
                 const guestRefreshed = await loadVerifiedGuestDelivery(user.id, orderNo);
