@@ -16,7 +16,7 @@ const buildCsp = (connectSrc, options = {}) =>
     // event-handler attributes (onclick="..."); React handlers are unaffected.
     ...(options.reportOnly ? ["script-src-attr 'none'"] : []),
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: https:",
+    `img-src ${options.imgSrc || "'self' data: blob: https:"}`,
     "font-src 'self' data:",
     `connect-src ${connectSrc}`,
     "frame-src 'self' https://challenges.cloudflare.com",
@@ -27,14 +27,21 @@ const SITE_CONNECT_SRC =
   "'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com https://cloudflareinsights.com";
 // /tools runs client-side direct AI API Key checks against OpenAI/DeepSeek/Gemini/custom HTTPS endpoints
 const TOOLS_CONNECT_SRC = "'self' https: wss://*.supabase.co";
+// Admin ticket pages must never load arbitrary external https: images (prevents Admin IP Leak tracking pixels).
+const ADMIN_STRICT_IMG_SRC = "'self' data: blob: https://*.supabase.co";
 
 // Enforced policy: unchanged from the previously released policy (no new blocking).
 const contentSecurityPolicy = buildCsp(SITE_CONNECT_SRC);
 const toolsContentSecurityPolicy = buildCsp(TOOLS_CONNECT_SRC);
+const adminTicketsContentSecurityPolicy = buildCsp(SITE_CONNECT_SRC, { imgSrc: ADMIN_STRICT_IMG_SRC });
 
 // Report-Only candidate policy: observes the next tightening step without blocking anything.
 const contentSecurityPolicyReportOnly = buildCsp(SITE_CONNECT_SRC, { reportOnly: true });
 const toolsContentSecurityPolicyReportOnly = buildCsp(TOOLS_CONNECT_SRC, { reportOnly: true });
+const adminContentSecurityPolicyReportOnly = buildCsp(SITE_CONNECT_SRC, {
+  reportOnly: true,
+  imgSrc: ADMIN_STRICT_IMG_SRC,
+});
 
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -129,7 +136,30 @@ const nextConfig = {
       ].map((source) => ({
         source,
         headers: [
-          ...securityHeaders,
+          ...(source === "/admin/:path*"
+            ? securityHeaders.map((h) =>
+                h.key === "Content-Security-Policy-Report-Only"
+                  ? { key: h.key, value: adminContentSecurityPolicyReportOnly }
+                  : h
+              )
+            : securityHeaders),
+          { key: "Cache-Control", value: "private, no-store, max-age=0" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ],
+      })),
+      // Enforce strict img-src on admin ticket pages to eliminate external tracking pixel IP leaks.
+      ...["/admin/tickets", "/admin/tickets/:path*"].map((source) => ({
+        source,
+        headers: [
+          ...securityHeaders.map((h) => {
+            if (h.key === "Content-Security-Policy") {
+              return { key: h.key, value: adminTicketsContentSecurityPolicy };
+            }
+            if (h.key === "Content-Security-Policy-Report-Only") {
+              return { key: h.key, value: adminContentSecurityPolicyReportOnly };
+            }
+            return h;
+          }),
           { key: "Cache-Control", value: "private, no-store, max-age=0" },
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
         ],

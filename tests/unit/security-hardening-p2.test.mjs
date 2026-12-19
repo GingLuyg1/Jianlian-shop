@@ -135,3 +135,23 @@ test("[P2-3] CSP report sanitizer strips tokens/queries and next.config.js uses 
   assert.ok(nextCfg.includes("script-src-attr 'none'"));
   assert.ok(nextCfg.includes("report-uri /api/security/csp-report"));
 });
+
+test("[P2-3] next.config.js enforces strict img-src on /admin/tickets and Report-Only strict img-src on /admin/:path*", async () => {
+  const nextConfig = (await import("../../next.config.js")).default;
+  const headerRules = await nextConfig.headers();
+
+  const ticketRule = headerRules.find((rule) => rule.source === "/admin/tickets");
+  assert.ok(ticketRule, "Expected /admin/tickets header rule");
+  const ticketCsp = ticketRule.headers.find((h) => h.key === "Content-Security-Policy")?.value || "";
+  assert.ok(ticketCsp.includes("img-src 'self' data: blob: https://*.supabase.co;"));
+  assert.equal(ticketCsp.includes("img-src 'self' data: blob: https:;"), false);
+
+  const adminRule = headerRules.find((rule) => rule.source === "/admin/:path*");
+  assert.ok(adminRule, "Expected /admin/:path* header rule");
+  const adminReportOnly = adminRule.headers.find((h) => h.key === "Content-Security-Policy-Report-Only")?.value || "";
+  assert.ok(adminReportOnly.includes("img-src 'self' data: blob: https://*.supabase.co;"));
+
+  const globalRule = headerRules.find((rule) => rule.source === "/:path*");
+  const globalCsp = globalRule.headers.find((h) => h.key === "Content-Security-Policy")?.value || "";
+  assert.ok(globalCsp.includes("img-src 'self' data: blob: https:;"), "Public storefront img-src must stay intact");
+});
