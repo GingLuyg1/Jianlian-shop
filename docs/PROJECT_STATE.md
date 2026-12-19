@@ -1,5 +1,13 @@
 # Jianlian Shop 当前项目状态
 
+## 2026-12-19（续）：Cloudflare Access Cookie 加固与后台工单强制严控 `img-src` CSP（`c9eefa6`）
+
+- **边缘层已实时生效**：`Jianlian Admin` Cloudflare Access（复用 `Owner Only` + Cloudflare 2FA，保护 `www.jianlian.shop` 与 `jianlian.shop` 的 `/admin` 及 `/api/admin`）已统一开启 `HttpOnly + SameSite=Lax`，公网实测 `/admin` 与 `/api/admin/settings` 均 `302 → CF Access`，前台与 `/api/health`、`200 OK` 零影响。
+- **代码层加固（`c9eefa6` 已推 `main`，待例行发版上线）**：
+  - `next.config.js` 对 `/admin/tickets` 与 `/admin/tickets/:path*` **强制收紧** `Content-Security-Policy` 为 `img-src 'self' data: blob: https://*.supabase.co`（消除后台工单外链图片 IP 泄露面），对 `/admin/:path*` 补齐严格 `img-src` 的 `Content-Security-Policy-Report-Only` 观察（不影响 `/admin/products` 外部商品图与前台）；
+  - 扩展 `tests/unit/security-hardening-p2.test.mjs`，本地安全/CSP 单测 **26/26 PASS** + 全量契约测试 `test:contracts` **91/91 PASS**。
+- **当前状态**：无其他开发待办，可随时经授权通过官方 `scripts/production-release.sh` 串行发布上线（发布前核查磁盘水位，且确认中转站未在并行构建）。
+
 ## 2026-12-19：Gemini 调价与双语详情、风控防误伤调优、Cloudflare 边缘静默防脚本与跨项目复刻手册
 
 - **线上生产基线**：`dca23efd52e3ae8e53777f95648701d7942a2aea`（`/www/releases/jianlian-shop-dca23efd52e3ae8e53777f95648701d7942a2aea`，回滚基线 `/www/releases/jianlian-shop-bdef6714edbd4463b31261f57f15539ce2a43394`；`PRODUCTION_SWITCH=PASS`，`PM2_SAVE=PASS`，`/api/health` 返回 `200`，磁盘 `40G/49G` / `84%` / 剩 `7.6G`）。
