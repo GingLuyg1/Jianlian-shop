@@ -26,7 +26,7 @@ export async function GET() {
       .not("status", "in", CLOSED_ORDER_PAYMENTS)).catch(() => null),
     count(db.from("account_recharges").select("id", options).not("exception_type", "is", null)
       .not("status", "in", CLOSED_RECHARGES)).catch(() => null),
-    selectAllPaginated((from, to) => db.from("products").select("id,stock,has_skus")
+    selectAllPaginated((from, to) => db.from("products").select("id,slug,stock,has_skus")
       .order("id").range(from, to)).catch(() => null),
     selectAllPaginated((from, to) => db.from("product_skus").select("product_id,stock")
       .eq("status", "active").order("id").range(from, to)).catch(() => null),
@@ -38,7 +38,18 @@ export async function GET() {
   let empty = null;
   if (products && skus && !products.error && !skus.error && !products.truncated && !skus.truncated) {
     const byProduct = sumActiveSkuStock(skus.rows);
-    const units = products.rows.map((row) => productUnits(row, byProduct));
+    const catalogRows = products.rows.filter((row) => {
+      const slug = String(row.slug ?? "").trim().toLowerCase();
+      return (
+        slug !== "sms-code" &&
+        !slug.startsWith("sms-code-") &&
+        slug !== "api-otp-gmail-service" &&
+        !slug.startsWith("api-otp-") &&
+        slug !== "temp-phone-5sim-service" &&
+        !slug.startsWith("temp-phone-")
+      );
+    });
+    const units = catalogRows.map((row) => productUnits(row, byProduct));
     low = units.filter(lowStock).length;
     empty = units.filter((n) => n === 0).length;
   }

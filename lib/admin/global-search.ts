@@ -459,7 +459,19 @@ export async function runAdminGlobalSearch(
       label: GROUP_LABELS.products,
       error: productRows.error || skuRows.error,
       results: sortResults([
-        ...productRows.rows.map((row) => ({
+        ...productRows.rows
+          .filter((row) => {
+            const slug = String(row.slug ?? "").trim().toLowerCase();
+            return (
+              slug !== "sms-code" &&
+              !slug.startsWith("sms-code-") &&
+              slug !== "api-otp-gmail-service" &&
+              !slug.startsWith("api-otp-") &&
+              slug !== "temp-phone-5sim-service" &&
+              !slug.startsWith("temp-phone-")
+            );
+          })
+          .map((row) => ({
           id: String(row.id),
           group: "products" as const,
           typeLabel: "商品",

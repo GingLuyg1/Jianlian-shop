@@ -164,7 +164,11 @@ export async function GET(request: Request) {
       .from("products")
       .select(selectFields, { count: "exact" })
       .neq("slug", "sms-code")
-      .not("slug", "ilike", "sms-code-%");
+      .not("slug", "ilike", "sms-code-%")
+      .neq("slug", "api-otp-gmail-service")
+      .not("slug", "ilike", "api-otp-%")
+      .neq("slug", "temp-phone-5sim-service")
+      .not("slug", "ilike", "temp-phone-%");
     if (search) {
       const escaped = search.replace(/[%,()\\]/g, "").trim();
       if (escaped) {

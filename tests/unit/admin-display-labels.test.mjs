@@ -94,7 +94,7 @@ test('actual ledger rendering translates data but retains all raw dropdown query
 test('actual supplier and worker rendering handle retry flags and unavailable timer without raw jargon', () => {
   const supplier=renderWorkspace('supplier-queue',{id:'synthetic',status:'FAILED',retryable:true,last_error_code:'FIVESIM_NO_FREE_PHONES'});
   assert.match(supplier,/供应商采购订单/);assert.match(supplier,/采购失败，可再次尝试/);assert.match(supplier,/5SIM 暂无可用号码/);
-  assert.doesNotMatch(supplier,/>FAILED<|>yes<|>FIVESIM_NO_FREE_PHONES<|Provider|SKU/);
+  assert.doesNotMatch(supplier,/>FAILED<|>yes<|>FIVESIM_NO_FREE_PHONES<|Provider|SKU|<select\b/);
   assert.equal(labels.supplierErrorCodeLabel('KUAJINGZY_QUOTE_TIMEOUT_MANUAL_DELIVERED'), '跨境资源网报价超时（已人工交付）');
   assert.equal(labels.supplierErrorCodeLabel('BITREFILL_UNCERTAIN_MANUAL_COMPLETED'), 'Bitrefill 提单异常（已人工结单）');
   assert.equal(labels.supplierErrorCodeLabel('XINGXUAN_AUTH_FAILED'), '星选AI 鉴权失败');

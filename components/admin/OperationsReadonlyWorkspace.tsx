@@ -337,8 +337,8 @@ export default function OperationsReadonlyWorkspace({ kind }: { kind: Kind }) {
           )}
         >
         {kind === 'supplier-queue' ? (
-          <>
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <div className={cn(glass.liquidPillGroup, 'flex flex-wrap items-center gap-1 rounded-xl p-1')}>
                 {[
                   { value: '', label: '全部' },
@@ -365,21 +365,11 @@ export default function OperationsReadonlyWorkspace({ kind }: { kind: Kind }) {
                   );
                 })}
               </div>
-              <AdminDateRangeFilter
-                size="sm"
-                allowAll
-                isAllSelected={isAllDates}
-                onSelectAll={handleSelectAllDates}
-                value={dateRangeFilter}
-                onChange={handleSupplierDateChange}
-              />
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
               <div className="relative">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                 <Input
                   aria-label="搜索"
-                  className="h-8 w-72 rounded-xl border-white/80 bg-white/80 pl-8 pr-7 text-xs shadow-sm backdrop-blur-sm sm:w-80"
+                  className="h-8 w-52 rounded-xl border-white/80 bg-white/80 pl-8 pr-7 text-xs shadow-sm backdrop-blur-sm xl:w-64"
                   placeholder="订单号 / 采购任务号 / 上游平台订单号"
                   value={filters.q ?? ''}
                   onChange={e => change('q', e.target.value)}
@@ -395,16 +385,16 @@ export default function OperationsReadonlyWorkspace({ kind }: { kind: Kind }) {
                   </button>
                 ) : null}
               </div>
-              <select
-                aria-label="状态"
-                className="h-8 w-36 rounded-xl border border-white/80 bg-white/80 px-2.5 text-xs shadow-sm backdrop-blur-sm focus:border-orange-300 focus:outline-none"
-                value={filters.status ?? ''}
-                onChange={e => change('status', e.target.value)}
-              >
-                <option value="">全部状态</option>{['pending','processing','retryable_failed','permanent_failed','completed','uncertain','needs_input'].map(s => <option key={s} value={s}>{supplierStatusLabel(s)}</option>)}
-              </select>
             </div>
-          </>
+            <AdminDateRangeFilter
+              size="sm"
+              allowAll
+              isAllSelected={isAllDates}
+              onSelectAll={handleSelectAllDates}
+              value={dateRangeFilter}
+              onChange={handleSupplierDateChange}
+            />
+          </div>
         ) : (
           <div className="flex flex-wrap items-center gap-2 xl:flex-nowrap">
             <div className="relative min-w-[200px] flex-[1.5]">

@@ -62,6 +62,14 @@ test("multi_sku and single_product filters use products.has_skus", () => {
   assert.equal(matchesAdminCatalogOperations(digApple, digSummary, filters({ productType: "single_product" })), true);
 });
 
+test("admin products catalog hides internal API OTP and SMS code backing services", () => {
+  const productsApi = file("app/api/admin/catalog/products/route.ts");
+  assert.match(productsApi, /\.neq\("slug",\s*"api-otp-gmail-service"\)/);
+  assert.match(productsApi, /\.not\("slug",\s*"ilike",\s*"api-otp-%"\)/);
+  assert.match(productsApi, /\.neq\("slug",\s*"temp-phone-5sim-service"\)/);
+  assert.match(productsApi, /\.not\("slug",\s*"ilike",\s*"temp-phone-%"\)/);
+});
+
 test("zero, low and in-stock filters use active SKU aggregate rather than parent stock", () => {
   const giftSummary = buildAdminProductOperationalSummary(product({ stock: 999 }), giftSkus);
   assert.equal(giftSummary.effective_stock, 0);

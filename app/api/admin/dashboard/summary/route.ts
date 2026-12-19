@@ -400,6 +400,12 @@ export async function GET(request: Request) {
         service
           .from("products")
           .select("id,name,slug,price,stock,status,has_skus,delivery_type,created_at,updated_at")
+          .neq("slug", "sms-code")
+          .not("slug", "ilike", "sms-code-%")
+          .neq("slug", "api-otp-gmail-service")
+          .not("slug", "ilike", "api-otp-%")
+          .neq("slug", "temp-phone-5sim-service")
+          .not("slug", "ilike", "temp-phone-%")
           .order("created_at", { ascending: false })
           .range(from, to) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: { message?: string } | null }>,
       { pageSize: POSTGREST_PAGE_SIZE, maxRows: 10000 }

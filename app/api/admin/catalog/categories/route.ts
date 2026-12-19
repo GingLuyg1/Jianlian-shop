@@ -52,7 +52,17 @@ export async function GET() {
     if (!cid) continue;
     const slug = String(row.slug ?? "").trim().toLowerCase();
     const name = String(row.name ?? "").trim().toLowerCase();
-    if (slug === "sms-code" || slug.startsWith("sms-code-") || name.includes("接码")) continue;
+    if (
+      slug === "sms-code" ||
+      slug.startsWith("sms-code-") ||
+      slug === "api-otp-gmail-service" ||
+      slug.startsWith("api-otp-") ||
+      slug === "temp-phone-5sim-service" ||
+      slug.startsWith("temp-phone-") ||
+      name.includes("接码")
+    ) {
+      continue;
+    }
     productCounts[cid] = (productCounts[cid] ?? 0) + 1;
   }
 
