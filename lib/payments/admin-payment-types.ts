@@ -24,6 +24,11 @@ export const PAYMENT_CHANNELS = [
   { id: "usdt_bep20", label: "USDT-BEP20", network: "BEP20" },
 ] as const;
 
+export const PAYMENT_RECORD_FILTER_CHANNELS = [
+  { id: "balance", label: "余额支付", network: "" },
+  ...PAYMENT_CHANNELS,
+] as const;
+
 export const PAYMENT_EXCEPTION_TYPES = [
   "signature_failed",
   "amount_mismatch",
@@ -247,8 +252,22 @@ export function getUnifiedPaymentStatusClass(value: unknown) {
   return classes[normalizeUnifiedPaymentStatus(value)];
 }
 
+const PAYMENT_CHANNEL_ALIAS_LABELS: Record<string, string> = {
+  balance: "余额支付",
+  internal_balance: "余额支付",
+  wallet: "余额支付",
+  wechat_pay: "微信支付",
+  binance_pay: "币安支付",
+};
+
 export function getPaymentChannelLabel(value: string | null | undefined) {
-  return PAYMENT_CHANNELS.find((channel) => channel.id === value)?.label ?? (value || "—");
+  const normalized = String(value ?? "").trim().toLowerCase();
+  if (!normalized) return "—";
+  return (
+    PAYMENT_CHANNELS.find((channel) => channel.id === normalized)?.label ??
+    PAYMENT_CHANNEL_ALIAS_LABELS[normalized] ??
+    String(value).trim()
+  );
 }
 
 export function getBusinessTypeLabel(value: PaymentBusinessType | string | null | undefined) {

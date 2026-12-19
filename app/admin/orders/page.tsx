@@ -1304,7 +1304,7 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="text-sm font-semibold text-slate-900">{addon.service_name}</span>
                         <Badge variant="outline" className="font-mono text-[10px]">{addon.service_code}</Badge>
-                        <Badge variant="secondary" className="text-[10px]">{addon.service_status}</Badge>
+                        <Badge variant="secondary" className="text-[10px]">{statusLabel(addon.service_status)}</Badge>
                       </div>
                       <span className="font-semibold tabular-nums text-primary">
                         +{formatMoney(addon.unit_price, order.currency)}

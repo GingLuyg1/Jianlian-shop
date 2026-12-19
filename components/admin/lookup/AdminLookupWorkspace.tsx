@@ -46,6 +46,7 @@ import {
 } from "@/components/ui/dialog";
 import { statusLabel } from "@/lib/admin/display-labels";
 import { classifyLookupQuery } from "@/lib/admin/lookup-classifier.mjs";
+import { getPaymentChannelLabel } from "@/lib/payments/admin-payment-types";
 import type {
   AdminLookupPayload,
   LookupCandidate,
@@ -822,7 +823,7 @@ function OrderLookupView({
               <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
                 <span>下单：{formatTime(order.createdAt)}</span>
                 {order.paidAt && <span>支付：{formatTime(order.paidAt)}</span>}
-                <span>渠道：{order.paymentMethod ?? "—"}</span>
+                <span>支付方式：{getPaymentChannelLabel(order.paymentMethod)}</span>
               </div>
             </div>
 
@@ -1129,12 +1130,12 @@ function RechargeLookupView({
                   <Copy className="h-3.5 w-3.5" />
                 </button>
                 <GlassPill tone={statusTone(recharge.status)}>充值：{statusLabel(recharge.status)}</GlassPill>
-                {recharge.provider && <GlassPill tone="info">{recharge.provider}</GlassPill>}
+                {recharge.provider && <GlassPill tone="info">{statusLabel(recharge.provider)}</GlassPill>}
               </div>
               <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
                 <span>创建：{formatTime(recharge.createdAt)}</span>
                 {recharge.expiresAt && <span>过期：{formatTime(recharge.expiresAt)}</span>}
-                <span>渠道：{recharge.channelName ?? recharge.channelCode ?? "—"}</span>
+                <span>渠道：{recharge.channelName || getPaymentChannelLabel(recharge.channelCode)}</span>
               </div>
             </div>
 
@@ -1291,7 +1292,7 @@ function SessionsAndReconciliationsCards({
                       {statusLabel(s.status)}
                     </GlassPill>
                     <span className="text-slate-500">
-                      {s.provider ?? "—"} / {s.channel ?? "—"}
+                      {s.provider ? statusLabel(s.provider) : "—"} / {getPaymentChannelLabel(s.channel)}
                     </span>
                   </div>
                   <div className="text-[11px] text-slate-500">

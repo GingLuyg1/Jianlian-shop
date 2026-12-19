@@ -17,7 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { listPagination } from '@/lib/admin/list-pagination.mjs';
-import { businessTypeLabel, directionLabel, statusLabel, supplierStatusLabel, workerStatusLabel, booleanLabel, currencyLabel, ledgerBusinessOptions, workerHelpText, operationsDateFilterHelp } from '@/lib/admin/display-labels';
+import { businessTypeLabel, directionLabel, statusLabel, supplierErrorCodeLabel, supplierStatusLabel, workerStatusLabel, booleanLabel, currencyLabel, ledgerBusinessOptions, workerHelpText, operationsDateFilterHelp } from '@/lib/admin/display-labels';
 
 type Kind = 'worker' | 'ledger' | 'supplier-queue';
 type Row = Record<string, unknown>;
@@ -52,24 +52,6 @@ const SUPPLIER_BADGE_CLASS: Record<string, string> = {
   fivemail: 'bg-amber-50 text-amber-700 border-amber-200',
   fivesim: 'bg-cyan-50 text-cyan-700 border-cyan-200',
   manual_proxy: 'bg-slate-100 text-slate-700 border-slate-200',
-};
-const SUPPLIER_ERROR_CODE_LABELS: Record<string, string> = {
-  REDACTED_ERROR: '上游错误（已脱敏）',
-  INSUFFICIENT_BALANCE: '上游账户余额不足',
-  OUT_OF_STOCK: '上游商品缺货',
-  INSUFFICIENT_STOCK: '上游库存不足',
-  FIVEMAIL_OUT_OF_STOCK: '5mail 库存不足',
-  FIVEMAIL_CODE_902: '5mail 通道暂不可用 (902)',
-  BITREFILL_PACKAGE_UNAVAILABLE: '上游该面值暂时缺货',
-  BITREFILL_PRODUCT_OUT_OF_STOCK: 'Bitrefill 商品缺货',
-  BITREFILL_INSUFFICIENT_BALANCE: 'Bitrefill 账户余额不足',
-  SUPPLIER_TIMEOUT: '上游接口超时',
-  SUPPLIER_NETWORK_ERROR: '上游网络连接失败',
-  SUPPLIER_HTTP_ERROR: '上游接口返回错误',
-  SUPPLIER_AUTH_FAILED: '上游鉴权失败',
-  INVALID_BINDING: '上游绑定配置无效',
-  MISSING_INPUT: '缺少下单必填参数',
-  ORDER_NOT_FOUND: '上游未找到对应订单',
 };
 
 function value(v: unknown) { return v == null || v === '' ? '—' : typeof v === 'boolean' ? booleanLabel(v) : String(v); }
@@ -192,9 +174,9 @@ function displayValue(kind: Kind, key: string, row: Row) {
     if (key === 'last_error_code') {
       const s = String(v ?? '').trim();
       if (!s) return <span className="text-slate-400">—</span>;
-      const localized = SUPPLIER_ERROR_CODE_LABELS[s.toUpperCase()] ?? s;
+      const localized = supplierErrorCodeLabel(s);
       return (
-        <span title={s} className="inline-block max-w-[136px] truncate rounded bg-rose-50 px-1.5 py-0.5 text-[11px] text-rose-700">
+        <span title={s} className="inline-block max-w-[180px] truncate rounded bg-rose-50 px-1.5 py-0.5 text-[11px] text-rose-700">
           {localized}
         </span>
       );

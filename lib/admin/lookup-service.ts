@@ -15,6 +15,8 @@ import {
   type LookupAdvice,
 } from "@/lib/admin/lookup-classifier.mjs";
 import { loadAdminOrderRelations, type BusinessTimelineEvent } from "@/lib/admin/order-relations";
+import { statusLabel } from "@/lib/admin/display-labels";
+import { getPaymentChannelLabel } from "@/lib/payments/admin-payment-types";
 
 function sanitizePostgrestSearch(raw: string): string {
   return raw.replace(/[,()%*'"\\]/g, "").trim().slice(0, 80);
@@ -630,7 +632,16 @@ async function loadRechargeDetail(
   };
   pushEvent(`rc-create-${rechargeId}`, "充值", "创建充值单", `${str(rec.recharge_no) ?? rechargeId}`, str(rec.status), str(rec.created_at));
   for (const s of sessions) {
-    pushEvent(`ps-${s.id}`, "支付会话", `会话 ${str(s.session_no) ?? ""}`, `${str(s.provider_code ?? s.provider) ?? ""} / ${str(s.channel_code ?? s.channel) ?? ""}`, str(s.status), str(s.created_at));
+    const providerRaw = str(s.provider_code ?? s.provider);
+    const channelRaw = str(s.channel_code ?? s.channel);
+    pushEvent(
+      `ps-${s.id}`,
+      "支付会话",
+      `会话 ${str(s.session_no) ?? ""}`,
+      `${providerRaw ? statusLabel(providerRaw) : "—"} / ${getPaymentChannelLabel(channelRaw)}`,
+      str(s.status),
+      str(s.created_at)
+    );
   }
   for (const ev of reviewEvents) {
     pushEvent(`rev-${ev.id}`, "人工审核", str(ev.action) ?? "审核变更", str(ev.reason) ?? `${str(ev.from_status) ?? ""} → ${str(ev.to_status) ?? ""}`, str(ev.to_status), str(ev.created_at));

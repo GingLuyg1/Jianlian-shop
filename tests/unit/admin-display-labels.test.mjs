@@ -14,7 +14,7 @@ test('business and direction labels preserve actual ledger filter enum values', 
   assert.equal(labels.businessTypeLabel('account_recharge'), '账户充值');
   assert.equal(labels.directionLabel('credit'), '余额增加');
   assert.equal(labels.directionLabel('debit'), '余额扣减');
-  assert.deepEqual(labels.ledgerBusinessOptions.map(o => o.value), ['account_recharge','order_payment','admin_adjustment','refund','promotion','system']);
+  assert.deepEqual(labels.ledgerBusinessOptions.map(o => o.value), ['account_recharge','order_payment','admin_adjustment','refund','promotion','system','eco_transfer_out','eco_transfer_refund']);
   for (const option of labels.ledgerBusinessOptions) {
     const filters = operationsFilters(new URLSearchParams({business_type: option.value, direction: 'credit'}));
     assert.equal(filters.business_type, option.value);
@@ -92,9 +92,13 @@ test('actual ledger rendering translates data but retains all raw dropdown query
   assert.doesNotMatch(html,/>account_recharge<|>credit<|>completed</);
 });
 test('actual supplier and worker rendering handle retry flags and unavailable timer without raw jargon', () => {
-  const supplier=renderWorkspace('supplier-queue',{id:'synthetic',status:'FAILED',retryable:true});
-  assert.match(supplier,/供应商采购订单/);assert.match(supplier,/采购失败，可再次尝试/);
-  assert.doesNotMatch(supplier,/>FAILED<|>yes<|Provider|SKU/);
+  const supplier=renderWorkspace('supplier-queue',{id:'synthetic',status:'FAILED',retryable:true,last_error_code:'FIVESIM_NO_FREE_PHONES'});
+  assert.match(supplier,/供应商采购订单/);assert.match(supplier,/采购失败，可再次尝试/);assert.match(supplier,/5SIM 暂无可用号码/);
+  assert.doesNotMatch(supplier,/>FAILED<|>yes<|>FIVESIM_NO_FREE_PHONES<|Provider|SKU/);
+  assert.equal(labels.supplierErrorCodeLabel('KUAJINGZY_QUOTE_TIMEOUT_MANUAL_DELIVERED'), '跨境资源网报价超时（已人工交付）');
+  assert.equal(labels.supplierErrorCodeLabel('BITREFILL_UNCERTAIN_MANUAL_COMPLETED'), 'Bitrefill 提单异常（已人工结单）');
+  assert.equal(labels.supplierErrorCodeLabel('XINGXUAN_AUTH_FAILED'), '星选AI 鉴权失败');
+  assert.equal(labels.supplierErrorCodeLabel('ORDER_CANCELLED'), '订单已取消');
   const worker=renderWorkspace('worker',{}, {timer_enabled:'unknown',timer_active:false,heartbeat_status:'finished',heartbeat_stale:false});
   assert.match(worker,/自动任务运行状态/);assert.match(worker,/暂未获取/);assert.match(worker,/已正常完成/);
   assert.doesNotMatch(worker,/Timer|Systemd|heartbeat|invocation|Provider|>unknown</);

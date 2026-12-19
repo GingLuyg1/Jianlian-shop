@@ -111,8 +111,13 @@ export const ACTIVE_PAYMENT_METHOD_OPTIONS: PaymentMethodOption[] = PAYMENT_METH
 );
 
 export function normalizePaymentMethod(value: unknown): PaymentMethodCode | null {
-  const raw = String(value ?? "").trim();
-  const method = raw === "wechat" ? "wechat_pay" : raw;
+  const raw = String(value ?? "").trim().toLowerCase();
+  const method =
+    raw === "wechat"
+      ? "wechat_pay"
+      : raw === "internal_balance" || raw === "wallet"
+        ? "balance"
+        : raw;
   return PAYMENT_METHODS.includes(method as PaymentMethodCode) ? (method as PaymentMethodCode) : null;
 }
 

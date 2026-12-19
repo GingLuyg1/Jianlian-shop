@@ -6,13 +6,19 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import {createElement} from 'react';
 import * as jsx from 'react/jsx-runtime';
 import {loadTs} from '../helpers/payment-session-guard-harness.mjs';
-const {PAYMENT_STATUS_VALUES,getUnifiedPaymentStatusLabel}=loadTs('lib/payments/admin-payment-types.ts',{});
+const {PAYMENT_STATUS_VALUES,getUnifiedPaymentStatusLabel,getPaymentChannelLabel}=loadTs('lib/payments/admin-payment-types.ts',{});
 const expected={pending:'等待支付',processing:'处理中',paid:'已支付',failed:'支付失败',expired:'已过期',closed:'已关闭',refunded:'已退款'};
 const source=readFileSync(new URL('../../components/admin/payments/AdminPaymentRecordsPage.tsx',import.meta.url),'utf8');
 test('unified payment labels translate exactly without changing enum values',()=>{
   assert.deepEqual([...PAYMENT_STATUS_VALUES],Object.keys(expected));
   for(const [raw,label] of Object.entries(expected))assert.equal(getUnifiedPaymentStatusLabel(raw),label);
   assert.match(source,/getUnifiedPaymentStatusLabel\(payment.status\)/);
+  assert.equal(getPaymentChannelLabel('balance'),'余额支付');
+  assert.equal(getPaymentChannelLabel('BALANCE'),'余额支付');
+  assert.equal(getPaymentChannelLabel('internal_balance'),'余额支付');
+  assert.equal(getPaymentChannelLabel('alipay'),'支付宝');
+  assert.equal(getPaymentChannelLabel('wechat_pay'),'微信支付');
+  assert.equal(getPaymentChannelLabel('usdt_bep20'),'USDT-BEP20');
 });
 for(const mode of ['payments','recharges'])test(`${mode}: actual status select renders Chinese labels and submits raw query values`,()=>{
   const route=readFileSync(new URL(`../../app/admin/${mode}/page.tsx`,import.meta.url),'utf8');

@@ -55,6 +55,7 @@ const statusLabels: Record<string, string> = {
   didipifa: '滴滴批发网', xingxuan: '星选AI',
   fivemail: '5mail 接码', fivesim: '5SIM 接码', manual_proxy: '人工代采',
   alipay: '支付宝', alipay_invoice: '支付宝开票', wechat: '微信支付', wechat_pay: '微信支付', balance: '余额支付',
+  internal_balance: '余额支付', wallet: '余额支付', binance_pay: '币安支付', crypto_address: '链上地址直充',
   usdt_bep20: 'USDT (BEP20)', usdt_trc20: 'USDT (TRC20)',
   snpay: 'SNPAY 聚合支付', liuhaoyi: '六合一支付',
   resend: 'Resend 邮件服务', postmark: 'Postmark 邮件服务', smtp: 'SMTP 邮件服务', custom: '自定义邮件服务', none: '未配置邮件服务',
@@ -268,6 +269,12 @@ const riskRuleLabels: Record<string, string> = {
   REFUND_RATIO_HIGH: '账号历史退款率过高',
   REFUND_DELIVERED_DIGITAL: '已发货数字商品申请退款',
   SOURCE_SHARED_BY_ACCOUNTS: '同来源多账号关联操作',
+  AML_FIAT_STRUCTURING_BURST: '短时高频法币拆单 / 1小时超限',
+  AML_FIAT_NEW_ACCOUNT_DAILY_LIMIT: '新号 24 小时法币累计超限',
+  AML_FIAT_WEEKLY_CUMULATIVE_LIMIT: '7 天法币累计金额超限',
+  AML_FIAT_SHARED_IP_MULTI_ACCOUNT: '同 IP 24 小时多账号法币支付',
+  AML_FIAT_UNPAID_BURST: '短时间频繁拉起未付会话',
+  AML_FIAT_GLOBAL_SURGE: '全站法币下单突增限流',
 };
 const riskMetadataKeyLabels: Record<string, string> = {
   channel: '支付渠道',
@@ -315,6 +322,120 @@ export const riskActionLabel = (value: unknown) => label(value, riskActionLabels
 export const riskRuleLabel = (value: unknown) => label(value, riskRuleLabels, '风控规则');
 export const riskMetadataKeyLabel = (key: string) => riskMetadataKeyLabels[key] ?? key;
 export const directionLabel = (value: unknown) => label(value, {credit: '余额增加', debit: '余额扣减'}, '系统类型');
+const supplierErrorCodeLabels: Record<string, string> = {
+  REDACTED_ERROR: '上游错误（已脱敏）',
+  INSUFFICIENT_BALANCE: '上游账户余额不足',
+  OUT_OF_STOCK: '上游商品缺货',
+  INSUFFICIENT_STOCK: '上游库存不足',
+  ORDER_CANCELLED: '订单已取消',
+  FIVESIM_NO_FREE_PHONES: '5SIM 暂无可用号码',
+  FIVESIM_INSUFFICIENT_BALANCE: '5SIM 账户余额不足',
+  FIVESIM_AUTH_FAILED: '5SIM 鉴权失败',
+  FIVESIM_BAD_COUNTRY: '5SIM 国家参数无效',
+  FIVESIM_BAD_OPERATOR: '5SIM 运营商参数无效',
+  FIVESIM_BAD_PRODUCT: '5SIM 业务参数无效',
+  FIVESIM_RATE_LIMITED: '5SIM 请求过于频繁',
+  FIVESIM_RATING_RESTRICTED: '5SIM 账号评级受限',
+  FIVESIM_ORDER_EXPIRED: '5SIM 号码已过期',
+  FIVESIM_ORDER_NOT_FOUND: '5SIM 未找到对应订单',
+  FIVESIM_TIMEOUT: '5SIM 接口超时',
+  FIVESIM_NETWORK_ERROR: '5SIM 网络连接失败',
+  FIVESIM_UPSTREAM_ERROR: '5SIM 上游接口异常',
+  FIVESIM_FULFILLMENT_ERROR: '5SIM 自动采购失败',
+  FIVEMAIL_OUT_OF_STOCK: '5mail 库存不足',
+  FIVEMAIL_CODE_902: '5mail 通道暂不可用 (902)',
+  FIVEMAIL_INSUFFICIENT_BALANCE: '5mail 账户余额不足',
+  FIVEMAIL_PROJECT_DISABLED: '5mail 项目已停用',
+  FIVEMAIL_MAILBOX_UNAVAILABLE: '5mail 邮箱暂不可用',
+  FIVEMAIL_EMPTY_ALLOCATION: '5mail 未分配到可用邮箱',
+  FIVEMAIL_PARTIAL_ALLOCATION: '5mail 仅部分分配成功',
+  FIVEMAIL_PARTIAL_OUT_OF_STOCK_REFUNDED: '5mail 部分缺货已自动退款',
+  FIVEMAIL_TIMEOUT: '5mail 接口超时',
+  FIVEMAIL_NETWORK_ERROR: '5mail 网络连接失败',
+  FIVEMAIL_HTTP_ERROR: '5mail 接口返回错误',
+  FIVEMAIL_UPSTREAM_ERROR: '5mail 上游接口异常',
+  FIVEMAIL_FULFILLMENT_ERROR: '5mail 自动采购失败',
+  BITREFILL_PACKAGE_UNAVAILABLE: 'Bitrefill 该面值暂时缺货',
+  BITREFILL_PRODUCT_OUT_OF_STOCK: 'Bitrefill 商品缺货',
+  BITREFILL_OUT_OF_STOCK: 'Bitrefill 商品缺货',
+  BITREFILL_INSUFFICIENT_BALANCE: 'Bitrefill 账户余额不足',
+  BITREFILL_BALANCE_INSUFFICIENT: 'Bitrefill 账户余额不足',
+  BITREFILL_BALANCE_TOO_LOW: 'Bitrefill 账户余额不足',
+  BITREFILL_BUY_FAILED: 'Bitrefill 下单采购失败',
+  BITREFILL_DELIVERY_FAILED: 'Bitrefill 交付失败',
+  BITREFILL_DELIVERY_PENDING: 'Bitrefill 交付处理中',
+  BITREFILL_UPSTREAM_UNAVAILABLE: 'Bitrefill 上游暂不可用',
+  BITREFILL_AUTH_OR_PERMISSION: 'Bitrefill 鉴权或权限不足',
+  BITREFILL_DAILY_LIMIT_EXCEEDED: 'Bitrefill 超出当日采购限额',
+  BITREFILL_DAILY_UNITS_LIMIT_EXCEEDED: 'Bitrefill 超出当日采购件数上限',
+  BITREFILL_UNCERTAIN_MANUAL_COMPLETED: 'Bitrefill 提单异常（已人工结单）',
+  KUAJINGZY_QUOTE_TIMEOUT_MANUAL_DELIVERED: '跨境资源网报价超时（已人工交付）',
+  KUAJINGZY_BALANCE_INSUFFICIENT: '跨境资源网余额不足',
+  KUAJINGZY_AUTH_OR_PERMISSION: '跨境资源网鉴权失败',
+  KUAJINGZY_PRODUCT_NOT_FOUND: '跨境资源网未找到商品',
+  KUAJINGZY_ORDER_UNAVAILABLE: '跨境资源网订单不可用',
+  KUAJINGZY_PURCHASE_FAILED: '跨境资源网采购失败',
+  KUAJINGZY_RECONCILE_FAILED: '跨境资源网对账失败',
+  KUAJINGZY_RECONCILE_UNCERTAIN: '跨境资源网采购结果待核实',
+  KUAJINGZY_UNCERTAIN: '跨境资源网采购状态待核实',
+  DIDIPIFA_AUTH_FAILED: '滴滴批发网鉴权失败',
+  DIDIPIFA_PRODUCT_NOT_FOUND: '滴滴批发网未找到商品',
+  DIDIPIFA_PURCHASE_FAILED: '滴滴批发网采购失败',
+  DIDIPIFA_PURCHASE_ERROR: '滴滴批发网下单异常',
+  DIDIPIFA_ORDER_PENDING: '滴滴批发网订单处理中',
+  DIDIPIFA_TIMEOUT: '滴滴批发网接口超时',
+  DIDIPIFA_NETWORK_ERROR: '滴滴批发网网络连接失败',
+  DIDIPIFA_RATE_LIMITED: '滴滴批发网请求限流',
+  DIDIPIFA_UPSTREAM_UNAVAILABLE: '滴滴批发网上游暂不可用',
+  XINGXUAN_AUTH_FAILED: '星选AI 鉴权失败',
+  XINGXUAN_PRODUCT_NOT_FOUND: '星选AI 未找到商品',
+  XINGXUAN_PURCHASE_ERROR: '星选AI 下单异常',
+  XINGXUAN_ORDER_PENDING: '星选AI 订单处理中',
+  XINGXUAN_TIMEOUT: '星选AI 接口超时',
+  XINGXUAN_NETWORK_ERROR: '星选AI 网络连接失败',
+  XINGXUAN_UPSTREAM_UNAVAILABLE: '星选AI 上游暂不可用',
+  XINGXUAN_PAYMENT_OUTCOME_UNKNOWN: '星选AI 扣款结果待核实',
+  SUPPLIER_TIMEOUT: '上游接口超时',
+  SUPPLIER_NETWORK_ERROR: '上游网络连接失败',
+  SUPPLIER_HTTP_ERROR: '上游接口返回错误',
+  SUPPLIER_AUTH_FAILED: '上游鉴权失败',
+  INVALID_BINDING: '上游绑定配置无效',
+  MISSING_INPUT: '缺少下单必填参数',
+  ORDER_NOT_FOUND: '上游未找到对应订单',
+};
+const supplierErrorPrefixes: Array<[string, string]> = [
+  ['FIVESIM_', '5SIM'],
+  ['FIVEMAIL_', '5mail'],
+  ['BITREFILL_', 'Bitrefill'],
+  ['KUAJINGZY_', '跨境资源网'],
+  ['DIDIPIFA_', '滴滴批发网'],
+  ['XINGXUAN_', '星选AI'],
+  ['SUPPLIER_', '上游'],
+];
+export function supplierErrorCodeLabel(value: unknown): string {
+  if (value == null || value === '') return '—';
+  const raw = String(value).trim();
+  if (!raw) return '—';
+  const upper = raw.toUpperCase();
+  if (supplierErrorCodeLabels[upper]) return supplierErrorCodeLabels[upper];
+  const fivemailCodeMatch = upper.match(/^FIVEMAIL_CODE_(\d+)$/);
+  if (fivemailCodeMatch) return `5mail 上游返回错误 (${fivemailCodeMatch[1]})`;
+  const prefixMatch = supplierErrorPrefixes.find(([prefix]) => upper.startsWith(prefix));
+  const vendor = prefixMatch ? prefixMatch[1] : '上游';
+  if (upper.includes('NO_FREE_PHONES')) return `${vendor} 暂无可用号码`;
+  if (upper.includes('OUT_OF_STOCK') || upper.includes('INSUFFICIENT_STOCK')) return `${vendor} 库存不足`;
+  if (upper.includes('INSUFFICIENT_BALANCE') || upper.includes('BALANCE_INSUFFICIENT') || upper.includes('BALANCE_TOO_LOW')) return `${vendor} 余额不足`;
+  if (upper.includes('AUTH_FAILED') || upper.includes('AUTH_OR_PERMISSION')) return `${vendor} 鉴权失败`;
+  if (upper.includes('TIMEOUT')) return `${vendor} 接口超时`;
+  if (upper.includes('NETWORK_ERROR')) return `${vendor} 网络连接失败`;
+  if (upper.includes('RATE_LIMITED')) return `${vendor} 请求过于频繁`;
+  if (upper.includes('NOT_CONFIGURED')) return `${vendor} 尚未配置`;
+  if (upper.includes('UPSTREAM_UNAVAILABLE')) return `${vendor} 服务暂不可用`;
+  if (upper.includes('HTTP_ERROR')) return `${vendor} 接口返回异常`;
+  if (upper.includes('NOT_FOUND')) return `${vendor} 未找到对应资源`;
+  if (upper.includes('UNCERTAIN')) return `${vendor} 采购结果待核实`;
+  return raw;
+}
 export function supplierStatusLabel(value: unknown, retryable?: unknown): string {
   if (value === 'FAILED' || value === 'FAILED_VALIDATION') {
     return retryable === true ? supplierLabels.retryable_failed : retryable === false ? supplierLabels.permanent_failed : '采购失败，需核查是否可以再次尝试';
