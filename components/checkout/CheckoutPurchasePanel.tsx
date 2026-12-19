@@ -332,7 +332,7 @@ export function CheckoutPurchasePanel({
                 <span className="truncate">
                   {paymentLimitProfile.blockFiatOrder
                     ? "当前账号暂不支持法币在线支付"
-                    : `${paymentLimitProfile.tierLabel} · 单笔上限 ¥${effectiveFiatSingleLimitCny}`}
+                    : `${paymentLimitProfile.tierLabel} · 单笔上限 ¥${effectiveFiatSingleLimitCny}（不含手续费）`}
                 </span>
                 <button
                   type="button"

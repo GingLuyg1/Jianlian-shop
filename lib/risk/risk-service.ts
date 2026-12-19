@@ -523,7 +523,7 @@ async function matchFiatAmlRules(
       .limit(500),
     supabase
       .from("payment_sessions")
-      .select("id,user_id,status,expires_at,created_at")
+      .select("id,user_id,business_type,business_id,status,provider_order_no,payment_url,expires_at,created_at")
       .in("user_id", scopedUserIds)
       .in("provider", EXTERNAL_FIAT_PROVIDERS)
       .neq("status", "paid")
@@ -551,6 +551,10 @@ async function matchFiatAmlRules(
   let unpaidFiatSessions1hIp = 0;
   const ip24hActiveAccounts = new Set<string>();
   if (input.userId) ip24hActiveAccounts.add(input.userId);
+  const gatewayFailedOrderIds = new Set<string>();
+  const checkoutCreatedOrderIds = new Set<string>();
+  const gatewayFailedRechargeIds = new Set<string>();
+  const checkoutCreatedRechargeIds = new Set<string>();
 
   for (const row of unpaidFiatSessionRows) {
     const uid = String(row.user_id ?? "");
@@ -559,6 +563,26 @@ async function matchFiatAmlRules(
     const ts = Date.parse(String(row.created_at ?? ""));
     const exp = row.expires_at ? Date.parse(String(row.expires_at)) : Number.NaN;
     if (!Number.isFinite(ts)) continue;
+
+    const businessType = String((row as Record<string, unknown>).business_type ?? "").toLowerCase();
+    const businessId = String((row as Record<string, unknown>).business_id ?? "").trim();
+    const hasCheckoutArtifact = Boolean(
+      (row as Record<string, unknown>).provider_order_no || (row as Record<string, unknown>).payment_url
+    );
+    const isGatewayFailedWithoutCheckout = st === "failed" && !hasCheckoutArtifact;
+    if (businessId) {
+      if (businessType === "recharge") {
+        if (hasCheckoutArtifact) checkoutCreatedRechargeIds.add(businessId);
+        else if (isGatewayFailedWithoutCheckout) gatewayFailedRechargeIds.add(businessId);
+      } else if (businessType === "order") {
+        if (hasCheckoutArtifact) checkoutCreatedOrderIds.add(businessId);
+        else if (isGatewayFailedWithoutCheckout) gatewayFailedOrderIds.add(businessId);
+      }
+    }
+    // Upstream gateway failures (e.g. SNPAY_TIMEOUT) that never returned a checkout URL/order no
+    // must not penalize the buyer's unpaid-session burst quota.
+    if (isGatewayFailedWithoutCheckout) continue;
+
     unpaidFiatSessions1hIp += 1;
     if (isSelf) unpaidFiatSessions1hSelf += 1;
     if (ts >= since15m) {
@@ -577,11 +601,20 @@ async function matchFiatAmlRules(
     status === "pending_payment" || (paymentStatus === "unpaid" && !["cancelled", "expired", "closed", "failed"].includes(status));
 
   for (const row of orderRows) {
+    const rowId = String(row.id ?? "").trim();
     const uid = String(row.user_id ?? "");
     const status = String(row.status ?? "").toLowerCase();
     const paymentStatus = String(row.payment_status ?? "").toLowerCase();
     const ts = Date.parse(String(row.created_at ?? ""));
     if (!Number.isFinite(ts)) continue;
+    if (
+      rowId
+      && isUnpaidOrder(status, paymentStatus)
+      && gatewayFailedOrderIds.has(rowId)
+      && !checkoutCreatedOrderIds.has(rowId)
+    ) {
+      continue;
+    }
     const rowAmount = finiteNumber(row.total_amount);
     const isSelf = Boolean(input.userId && uid === input.userId);
 
@@ -615,11 +648,24 @@ async function matchFiatAmlRules(
   const isUnpaidRecharge = (status: string) => ["pending", "waiting_payment", "processing"].includes(status);
 
   for (const row of rechargeRows) {
+    const rowId = String(row.id ?? "").trim();
     const uid = String(row.user_id ?? "");
     const status = String(row.status ?? "").toLowerCase();
     const ts = Date.parse(String(row.created_at ?? ""));
     if (!Number.isFinite(ts)) continue;
-    const rowAmount = finiteNumber(row.payable_amount ?? row.amount);
+    // Do not count unpaid recharges whose only payment session failed at the upstream gateway
+    // without generating a checkout link/order no (prevents SNPAY_TIMEOUT from blocking immediate retry).
+    if (
+      rowId
+      && isUnpaidRecharge(status)
+      && gatewayFailedRechargeIds.has(rowId)
+      && !checkoutCreatedRechargeIds.has(rowId)
+    ) {
+      continue;
+    }
+    // Count recharge principal (amount) rather than fee-inclusive payable_amount so channel fees
+    // never consume the customer's hourly/daily/weekly fiat limits.
+    const rowAmount = finiteNumber(row.amount ?? row.payable_amount);
     const isSelf = Boolean(input.userId && uid === input.userId);
 
     if (ts >= since15m && isUnpaidRecharge(status)) {

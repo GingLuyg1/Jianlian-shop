@@ -36,7 +36,14 @@ function loadTsModule(relativePath, mocks = {}) {
   return mod.exports;
 }
 
-function createMockSupabase({ adminRow = null, adminError = null, profileRow = null, unpaidOrderCount = 0 } = {}) {
+function createMockSupabase({
+  adminRow = null,
+  adminError = null,
+  profileRow = null,
+  unpaidOrderCount = 0,
+  rechargeRows = [],
+  sessionRows = [],
+} = {}) {
   const riskEventInserts = [];
 
   function makeBuilder(table) {
@@ -88,6 +95,10 @@ function createMockSupabase({ adminRow = null, adminError = null, profileRow = n
         let result = { data: [], count: 0, error: null };
         if (table === "orders" && state.isHead) {
           result = { data: null, count: unpaidOrderCount, error: null };
+        } else if (table === "account_recharges" && !state.isHead) {
+          result = { data: rechargeRows, count: rechargeRows.length, error: null };
+        } else if (table === "payment_sessions" && !state.isHead) {
+          result = { data: sessionRows, count: sessionRows.length, error: null };
         }
         return Promise.resolve(result).then(resolve, reject);
       },
@@ -212,4 +223,102 @@ test("orders route gates order rate limit bypass strictly on authenticated activ
   const ordersSrc = fs.readFileSync(path.join(repoRoot, "app/api/orders/route.ts"), "utf8");
   assert.match(ordersSrc, /isActiveRiskWhitelistedAdmin\(supabase,\s*user\.id\)/);
   assert.match(ordersSrc, /if\s*\(!isWhitelistedAdmin\)\s*\{[\s\S]*checkRateLimit\("order_create"/);
+});
+
+test("fiat recharge risk sums principal (excluding fees) and excludes gateway-timeout sessions without checkout artifact", async () => {
+  const nowIso = new Date().toISOString();
+  const userId = "user-fiat-1";
+  const trustProfile = {
+    tierCode: "l0_base",
+    singleLimitCny: 500,
+    hourlyLimitCny: 1000,
+    weeklyLimitCny: 2000,
+    newAccount24hLimitCny: null,
+    bypassNewAccountRisk: true,
+  };
+
+  // Case 1: Earlier ¥500 recharge (even if payable_amount=507.5 with site fee) + new ¥500 principal = ¥1000 <= ¥1000 -> ALLOW
+  const mockPaid500 = createMockSupabase({
+    profileRow: { id: userId, risk_status: "normal", account_status: "active", created_at: "2026-01-01T00:00:00Z" },
+    rechargeRows: [
+      { id: "rc-1", user_id: userId, amount: 500, payable_amount: 507.5, status: "paid", channel_code: "wechat", created_at: nowIso },
+    ],
+    sessionRows: [],
+  });
+  const risk1 = loadRiskService(mockPaid500.client);
+  const res1 = await risk1.evaluateRechargeRisk({
+    supabase: mockPaid500.client,
+    userId,
+    orderAmount: 500,
+    currency: "CNY",
+    paymentChannel: "alipay",
+    trustProfile,
+  });
+  assert.equal(res1.recommended_action, "allow");
+  assert.equal(res1.matched_rules.some((r) => r.rule_code === "AML_FIAT_STRUCTURING_BURST"), false);
+
+  // Case 2: Earlier ¥500 recharge failed at SNPay timeout (no provider_order_no / no payment_url) -> excluded from quota
+  const mockGatewayTimeout = createMockSupabase({
+    profileRow: { id: userId, risk_status: "normal", account_status: "active", created_at: "2026-01-01T00:00:00Z" },
+    rechargeRows: [
+      { id: "rc-paid", user_id: userId, amount: 500, payable_amount: 500, status: "paid", channel_code: "alipay", created_at: nowIso },
+      { id: "rc-timeout", user_id: userId, amount: 500, payable_amount: 500, status: "waiting_payment", channel_code: "alipay", created_at: nowIso },
+    ],
+    sessionRows: [
+      {
+        id: "ps-timeout",
+        user_id: userId,
+        business_type: "recharge",
+        business_id: "rc-timeout",
+        status: "failed",
+        provider_order_no: null,
+        payment_url: null,
+        expires_at: new Date(Date.now() + 600_000).toISOString(),
+        created_at: nowIso,
+      },
+    ],
+  });
+  const risk2 = loadRiskService(mockGatewayTimeout.client);
+  const res2 = await risk2.evaluateRechargeRisk({
+    supabase: mockGatewayTimeout.client,
+    userId,
+    orderAmount: 500,
+    currency: "CNY",
+    paymentChannel: "alipay",
+    trustProfile,
+  });
+  assert.equal(res2.recommended_action, "allow");
+  assert.equal(res2.matched_rules.some((r) => r.rule_code === "AML_FIAT_STRUCTURING_BURST"), false);
+
+  // Case 3: Real active pending ¥500 recharge WITH provider_order_no + ¥500.01 attempt = ¥1000.01 > ¥1000 -> STILL BLOCKED
+  const mockRealOverLimit = createMockSupabase({
+    profileRow: { id: userId, risk_status: "normal", account_status: "active", created_at: "2026-01-01T00:00:00Z" },
+    rechargeRows: [
+      { id: "rc-real", user_id: userId, amount: 500, payable_amount: 500, status: "waiting_payment", channel_code: "alipay", created_at: nowIso },
+    ],
+    sessionRows: [
+      {
+        id: "ps-real",
+        user_id: userId,
+        business_type: "recharge",
+        business_id: "rc-real",
+        status: "pending",
+        provider_order_no: "202612190001",
+        payment_url: "https://api.snpay.cn/pay",
+        expires_at: new Date(Date.now() + 600_000).toISOString(),
+        created_at: nowIso,
+      },
+    ],
+  });
+  const risk3 = loadRiskService(mockRealOverLimit.client);
+  const res3 = await risk3.evaluateRechargeRisk({
+    supabase: mockRealOverLimit.client,
+    userId,
+    orderAmount: 500.01,
+    currency: "CNY",
+    paymentChannel: "alipay",
+    trustProfile,
+  });
+  assert.equal(res3.recommended_action, "temporarily_block");
+  assert.equal(res3.matched_rules.some((r) => r.rule_code === "AML_FIAT_STRUCTURING_BURST"), true);
 });

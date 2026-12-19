@@ -214,3 +214,32 @@ test("dynamic online CNY limit helpers and source contracts stay aligned", () =>
   assert.match(userDetailSrc, /解除新账号风控/);
   assert.match(userDetailSrc, /禁止在线法币充值/);
 });
+
+test("¥500 principal limit excludes fees across single-tx, cumulative risk, and gateway-timeout retries", () => {
+  // Single ¥500 cap excludes fees: ¥500 principal allowed (total = ¥500 + fees), ¥500.01 blocked.
+  assert.equal(isOnlineCnyOverLimit("500.00", 500), false);
+  assert.equal(isOnlineCnyOverLimit("500.01", 500), true);
+  assert.equal(maxApiPayableForChannel("alipay", 500), 500);
+  assert.equal(maxApiPayableForChannel("wechat", 500), 507.5);
+  assert.equal(maxApiPayableForChannel("alipay_invoice", 500), 525);
+
+  // Neither /api/recharges nor /api/orders may feed fee-inclusive cashierTotalEstimate into risk limits.
+  const rechargeApiSrc = read("app/api/recharges/route.ts");
+  assert.doesNotMatch(rechargeApiSrc, /cashierTotalEstimate/);
+  assert.match(rechargeApiSrc, /orderAmount:\s*riskPrincipalAmount/);
+
+  const orderApiSrc = read("app/api/orders/route.ts");
+  assert.doesNotMatch(orderApiSrc, /cashierTotalEstimate/);
+  assert.match(orderApiSrc, /riskOrderAmount\s*=\s*Number\(principalAmount\)/);
+
+  // Risk service sums recharge principal (row.amount) and ignores unpaid records whose gateway session failed without checkout artifact.
+  const riskServiceSrc = read("lib/risk/risk-service.ts");
+  assert.match(riskServiceSrc, /finiteNumber\(row\.amount\s*\?\?\s*row\.payable_amount\)/);
+  assert.match(riskServiceSrc, /isGatewayFailedWithoutCheckout/);
+  assert.match(riskServiceSrc, /gatewayFailedRechargeIds\.has\(rowId\)/);
+
+  // Recharge UI clearly marks principal-only cap and resets clientRequestIdRef after 503 gateway timeout so retry works cleanly.
+  const rechargeUiSrc = read("components/account/AccountRechargeContent.tsx");
+  assert.match(rechargeUiSrc, /单笔上限 ¥\$\{effectiveSingleLimitCny\}（不含手续费）/);
+  assert.match(rechargeUiSrc, /RECHARGE_SERVICE_UNAVAILABLE[\s\S]*clientRequestIdRef\.current\s*=\s*null/);
+});

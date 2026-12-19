@@ -490,6 +490,12 @@ export default function AccountRechargeContent() {
           setAmountLimitDialogOpen(true);
           return;
         }
+        if (response.status === 503 && result?.code === "RECHARGE_SERVICE_UNAVAILABLE") {
+          // Upstream payment gateway timed out/failed before returning a checkout link;
+          // reset the idempotency token so clicking retry creates a fresh session cleanly.
+          clientRequestIdRef.current = null;
+          throw new Error("支付通道暂时响应超时，请直接点击「创建充值单」重试。");
+        }
         throw new Error(result?.error ?? "充值下单失败，请稍后重试");
       }
 
@@ -707,7 +713,7 @@ export default function AccountRechargeContent() {
           <span className="rounded-full border border-[#ead8c8] bg-white/80 px-2.5 py-0.5 text-[11px] font-medium text-[#7A685B]">
             {paymentLimitProfile.blockFiatRecharge
               ? "当前账号暂不支持法币在线充值"
-              : `${paymentLimitProfile.tierLabel} · 单笔上限 ¥${effectiveSingleLimitCny}`}
+              : `${paymentLimitProfile.tierLabel} · 单笔上限 ¥${effectiveSingleLimitCny}（不含手续费）`}
           </span>
         ) : isUsdtCnyRecharge ? (
           <span className="rounded-full border border-emerald-200/80 bg-emerald-50/80 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">

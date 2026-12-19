@@ -15,8 +15,6 @@ import { getPaymentProviderCapabilities } from "@/lib/payments/providers";
 import { providerAmountWithinLimits, providerSupportsChannel } from "@/lib/payments/provider-contracts.mjs";
 import {
   calculateSiteFeeBreakdown,
-  estimateExternalBuyerFee,
-  expectedExternalCashierFeeRateForChannel,
   expectedSiteFeeRateForChannel,
   formatOnlinePaymentLimitMessage,
   isOnlineCnyOverLimit,
@@ -233,7 +231,6 @@ export async function POST(request: Request) {
       );
     }
     const isUsdtCnyRecharge = channel.code === "usdt_bep20" || channel.code === "usdt_trc20";
-    const externalCashierFeeRate = expectedExternalCashierFeeRateForChannel(channel.code);
     if (isUsdtCnyRecharge && channel.reviewMode !== "manual") {
       return NextResponse.json(
         { error: "USDT 链上账号充值仅支持人工/链上核验模式", code: "RECHARGE_REVIEW_MODE_INVALID" },
@@ -390,9 +387,9 @@ export async function POST(request: Request) {
     }
 
     failureOperation = "risk";
-    const grossRechargeEstimate = !isUsdtCnyRecharge && summary
-      ? estimateExternalBuyerFee(summary.amount, channel.feeRate, externalCashierFeeRate)
-      : null;
+    // Both single-order cap and cumulative risk thresholds evaluate recharge principal only
+    // (channel / external cashier fees are excluded from the customer's ¥500/¥1000 cap).
+    const riskPrincipalAmount = Number(summary?.amount ?? rawAmount);
     const risk = await evaluateRechargeRisk({
       supabase: serviceClient,
       request,
@@ -400,12 +397,13 @@ export async function POST(request: Request) {
       businessId: clientRequestId,
       requestId: clientRequestId,
       accountCreatedAt: context.user.created_at ?? null,
-      orderAmount: Number(grossRechargeEstimate?.cashierTotalEstimate ?? summary?.payableAmount ?? rawAmount),
+      orderAmount: riskPrincipalAmount,
       currency: isUsdtCnyRecharge ? "CNY" : channel.currency,
       paymentChannel: channel.code,
       trustProfile,
       riskContext: {
         provider: channel.provider,
+        principal_amount: riskPrincipalAmount,
         payable_amount: isUsdtCnyRecharge ? theoreticalUsdtAmount : summary?.payableAmount,
         trust_tier: trustProfile.tierCode,
         trust_single_limit: trustProfile.singleLimitCny,

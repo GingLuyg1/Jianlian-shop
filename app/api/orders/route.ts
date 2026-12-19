@@ -20,8 +20,6 @@ import { getPaymentProviderCapabilities } from "@/lib/payments/providers";
 import { providerAmountWithinLimits, providerSupportsChannel } from "@/lib/payments/provider-contracts.mjs";
 import {
   calculateSiteFeeBreakdown,
-  estimateExternalBuyerFee,
-  expectedExternalCashierFeeRateForChannel,
   expectedSiteFeeRateForChannel,
   formatOnlinePaymentLimitMessage,
   isOnlineCnyOverLimit,
@@ -837,11 +835,9 @@ export async function POST(request: Request) {
         ? calculateSiteFeeBreakdown(principalAmount, channel.feeRate)
         : null;
       const apiPayableAmount = feeBreakdown ? feeBreakdown.apiPayable : principalAmount;
-      const externalCashierFeeRate = expectedExternalCashierFeeRateForChannel(channel.code);
-      const grossEstimate = !isUsdtChainOrder
-        ? estimateExternalBuyerFee(principalAmount, channel.feeRate, externalCashierFeeRate)
-        : null;
-      riskOrderAmount = Number(grossEstimate?.cashierTotalEstimate ?? apiPayableAmount);
+      // Evaluate fiat order risk using order principal (excluding site/cashier fees) to stay
+      // consistent with the single-order principal limit.
+      riskOrderAmount = Number(principalAmount);
 
       const effectiveSingleLimitCny = trustProfile.singleLimitCny;
       const limitMessage = formatOnlinePaymentLimitMessage(effectiveSingleLimitCny, {
