@@ -2,15 +2,18 @@
 
 ## 2026-12-19：Gemini 调价与双语详情、风控防误伤调优、Cloudflare 边缘静默防脚本与跨项目复刻手册
 
+- **线上生产基线**：`dca23efd52e3ae8e53777f95648701d7942a2aea`（`/www/releases/jianlian-shop-dca23efd52e3ae8e53777f95648701d7942a2aea`，回滚基线 `/www/releases/jianlian-shop-bdef6714edbd4463b31261f57f15539ce2a43394`；`PRODUCTION_SWITCH=PASS`，`PM2_SAVE=PASS`，`/api/health` 返回 `200`，磁盘 `40G/49G` / `84%` / 剩 `7.6G`）。
 - **核心交付**：
   1. **后台效率与目录清理**（`26fbfb4`）：供应商采购订单（`/admin/supplier-fulfillment`）筛选栏精简为单行并移除重复状态下拉框；后台商品管理/分类计数/控制台统计/全局搜索统一隐藏 `api-otp-gmail-service` 与 `temp-phone-5sim-service` 底层商品（不影响 `/api-otp` 与 `/temp-phone` 运行）；跨境资源网维护期停售（1,091 规格 + 783 纯跨境商品清零下架，11 个空出社媒子分类下架，保留完整恢复快照）。
   2. **Gemini 4 档调价开售、详情页重构与下单 Bug 修复**（`bdef671` + DB SKU 补齐）：Plus / Pro / Ultra X5 / Ultra X20 按成本上浮 12% 更新为 ¥39.20 / ¥145.60 / ¥716.80 / ¥1545.60（库存统一设为 10）；详情页补齐「未充过 0 元购 · 不可覆盖充值」红绿自检卡、4 档互切对比、FAQ、原生中英文双语与支付成功页引导；修复历史 `has_skus = false` 触发 `record "v_sku" is not assigned yet` 导致无法下单的缺陷（4 档补建激活 SKU + 留存预防性 SQL 迁移 `20261219150000_fix_create_order_unassigned_v_sku_guard.sql`）。
   3. **风控防误伤优化**（`43ae945`）：修复 `AML_FIAT_STRUCTURING_BURST` 对小额未付重试误封（30m ≥ 3 笔需同时累计 ≥ ¥300，小额防测卡底线 30m ≥ 6 笔），优化同 IP 共享 VPN 容忍度（`AML_FIAT_SHARED_IP_MULTI_ACCOUNT` 仅计已付账号且放宽至 6 账号/24h），继续保持单笔/累计限额排除手续费与上游超时死单不扣额度。
   4. **三层静默防脚本架构落地**：
-     - **Cloudflare 边缘**（`jianlian.shop` Free 套餐已实时生效并实测验收）：开启 **Bot Fight Mode**（保持 Google/Gemini/ChatGPT/Meta AI 正常抓取放行）；无损合并重复探针规则腾出额度，上线 **`Silent Anti-Bot API POST Guard`**（`Managed Challenge`）、升级 **`Block Bad API Automation`**（排除 `/api/v1/` 并覆盖 `curl/wget/playwright/puppeteer/axios`）、优化 **`Rate Limit Sensitive APIs`** 为仅限 `POST`（20 次/10s，不再误伤 `GET` 轮询）。
+     - **Cloudflare 边缘**（`jianlian.shop` Free 套餐已实时生效并全链路验收）：
+       - 保持 `Bot Fight Mode = OFF`（实测验证 Free 套餐全局 Bot Fight Mode 会对机房 IP 支付回调与 Webhook 返回 `403 cf-mitigated: challenge` 且无法通过 WAF Skip 绕过），保持 `AI 迷宫` 与 `Cloudflare 托管规则集` 开启，并允许 Google/Gemini/ChatGPT/Meta AI 检索流量。
+       - 无损合并重复探针规则腾出 5/5 额度：上线 **`Silent Anti-Bot API POST Guard`**（`Managed Challenge`）、升级 **`Block Bad API Automation`**（精准豁免 `/api/payments/callback`、`/api/webhooks/`、`/api/v1/`、`/api/health` 并拦截 `python/scrapy/headlesschrome/go-http-client/httpclient/curl/wget/playwright/puppeteer/axios`）、优化 **`Rate Limit Sensitive APIs`** 为仅限 `POST`（20 次/10s，不再误伤 `GET` 轮询）。
      - **前端无感 Turnstile**：游客下单改为 `appearance="interaction-only"`，正常真人 0 感知无验证码框。
-     - **服务端暗处脚本盾**：新增 `lib/security/cf-bot-guard-core.mjs` / `lib/security/cf-bot-guard.ts` 接入 6 个浏览器写入接口（不影响 `/api/v1/*` 与支付回调）。
-  5. **跨项目复刻手册**：完整配置与可直接复用的代码/表达式模板见 `docs/CLOUDFLARE_SILENT_BOT_DEFENSE_PLAYBOOK.md`（适用于 NaifuAir、WeaveTok 等其他项目）。
+     - **服务端暗处脚本盾**：新增 `lib/security/cf-bot-guard-core.mjs` / `lib/security/cf-bot-guard.ts` 接入 6 个浏览器写入接口（不影响 `/api/v1/*`、`/api/webhooks/*` 与支付回调）。
+  5. **跨项目复刻手册**：完整配置、Free 套餐 Bot Fight Mode 避坑说明与可直接复用的代码/表达式模板见 `docs/CLOUDFLARE_SILENT_BOT_DEFENSE_PLAYBOOK.md`（适用于 NaifuAir、WeaveTok 等其他项目）。
 
 ## 2026-12-16 01:53：后台 API 申请记录完整留档与状态筛选、老版首页死代码/废图彻底清理上线
 

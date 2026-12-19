@@ -12,9 +12,10 @@
 [访客请求]
    │
    ▼
-第 1 层：Cloudflare 边缘 WAF + Bot Fight Mode + 仅限 POST 速率限制
+第 1 层：Cloudflare 边缘精准 WAF（5 条自定义规则）+ 仅限 POST 速率限制 + AI 迷宫
    ├─ 拦截：curl / Python / Playwright / HeadlessChrome / 扫描器 / 敏感路径探针 / 写接口洪水
-   ├─ 放行：正常浏览器、微信/App 内置浏览器、Googlebot、Gemini / ChatGPT / Meta AI 检索、/api/payments/callback、/api/v1/*、/api/health
+   ├─ 放行：正常浏览器、微信/App 内置浏览器、Googlebot、Gemini / ChatGPT / Meta AI 检索、/api/payments/callback*、/api/webhooks/*、/api/v1/*、/api/health*
+   └─ 避坑：Cloudflare Free 套餐切勿开启全局 Bot Fight Mode（会无差别拦截机房 IP 支付回调与 Webhook，且免费版不支持 WAF Skip 绕过）
    ▼
 第 2 层：Cloudflare Turnstile 静默无感模式（Managed + interaction-only）
    ├─ 正常真人：后台静默拿 Token，页面完全不显示验证码框，无任何点击阻力
@@ -29,12 +30,18 @@
 
 ## 二、第 1 层：Cloudflare 控制台标准配置（Free 免费套餐即可全套落地）
 
-Cloudflare Free 免费套餐包含：**Bot Fight Mode + 5 条自定义规则（Custom Rules）+ 1 条速率限制规则（Rate Limiting Rule）**。直接按下面逐项勾选/粘贴即可。
+Cloudflare Free 免费套餐包含：**5 条自定义规则（Custom Rules）+ 1 条速率限制规则（Rate Limiting Rule）+ AI 迷宫 + Cloudflare 托管规则集**。直接按下面逐项勾选/粘贴即可。
 
-### 2.1 开启 Bot Fight Mode（但切勿封禁 AI 检索）
+### 2.1 Bot 设置与 AI 检索策略（⚠️ 关键实测避坑）
 路径：`站点 → 安全性 (Security) → 设置 (Settings)`（或 `Bots`）
-1. **Bot Fight Mode（Bot Fight 模式）**：**开启（ON）**
-2. **AI 爬网程序与代理访问策略（AI Crawl Control / Bots）**：
+1. **⚠️ Bot Fight Mode（Bot Fight 模式）— 免费版务必保持关闭（OFF）**：
+   - **血泪实测结论（2026-12-19 线上验证）**：Cloudflare **Free 免费套餐**的全局 `Bot Fight Mode` 会对来自机房 / 云服务器 IP 的自动化 TLS 指纹全站返回 `403 (cf-mitigated: challenge)`，且**免费版无法通过 WAF Custom Rules（Skip）为回调路径放行**！
+   - 若项目存在**支付宝/微信/第三方支付异步回调（`/api/payments/callback*`）、上游 Webhook（`/api/webhooks/*`，如 Bitrefill/Telegram/Stripe）、开放 API（`/api/v1/*`）或 VPS 探活**，开启 Free 版 Bot Fight Mode 会直接把回调全拦死（返回 403）。
+   - **正确做法**：
+     - **Free 免费套餐**：保持 `Bot Fight Mode = OFF`，完全依靠下文 **5 条精准自定义 WAF 规则 + 仅限 POST 速率限制 + Turnstile `interaction-only` + 服务端 `cf-bot-guard.ts`**（既能拦死脚本，又能精准豁免回调/Webhook/V1 API）。
+     - **Pro / Business 付费套餐**：可开启 `Super Bot Fight Mode`，但务必先配置 WAF `Skip` 规则放行 `/api/payments/callback*`、`/api/webhooks/*` 与 `/api/v1/*`。
+2. **AI 迷宫（AI Labyrinth）& Cloudflare 托管规则集**：保持 **开启（ON）**（对不守规矩的恶意爬虫有效，对正常浏览器和守规矩搜索引擎 0 影响）。
+3. **AI 爬网程序与代理访问策略（AI Crawl Control / Bots）**：
    - `搜索 (Search)`：**允许（不阻止）**
    - `Gemini Tasks (Google)` / `dots (OpenAI)` / `Claude Duet (Anthropic)` / `Muse (Meta)`：**全部保持允许**
    - ⚠️ **不要一键开启“阻止所有 AI 爬虫”**——实测 `gemini.google.com`、`l.meta.ai`、`chatgpt.com` 已在直接向站内输送高转化买家流量。
@@ -49,7 +56,7 @@ Cloudflare Free 免费套餐包含：**Bot Fight Mode + 5 条自定义规则（C
   ```text
   (http.request.method eq "POST" and (starts_with(http.request.uri.path, "/api/orders") or starts_with(http.request.uri.path, "/api/recharges") or starts_with(http.request.uri.path, "/api/payments/create") or starts_with(http.request.uri.path, "/api/auth/")) and not starts_with(http.request.uri.path, "/api/payments/callback") and not starts_with(http.request.uri.path, "/api/v1/") and (not http.user_agent contains "Mozilla/" or cf.threat_score gt 10))
   ```
-  > 💡 **新项目提示**：Cloudflare 正在逐步提示 `cf.threat_score` 即将弃用；如果新站点编辑时提示不支持 `cf.threat_score`，删掉 `or cf.threat_score gt 10`，只保留 `not http.user_agent contains "Mozilla/"` 即可（Bot Fight Mode 会同步接管 IP 信誉判断）。
+  > 💡 **新项目提示**：Cloudflare 正在逐步提示 `cf.threat_score` 即将弃用；如果新站点编辑时提示不支持 `cf.threat_score`，删掉 `or cf.threat_score gt 10`，只保留 `not http.user_agent contains "Mozilla/"` 即可（规则 #4 + 服务端 `cf-bot-guard.ts` + Turnstile 会继续兜底拦截脚本）。
 
 #### 规则 2：`Protect Admin Portal`（后台应急保护开关）
 - **操作 (Action)**：`托管质询 (Managed Challenge)`
@@ -70,9 +77,9 @@ Cloudflare Free 免费套餐包含：**Bot Fight Mode + 5 条自定义规则（C
 #### 规则 4：`Block Bad API Automation`（拦截脚本库与无头浏览器直打 API）
 - **操作 (Action)**：`阻止 (Block)`
 - **状态**：启用
-- **表达式**（⚠️ 必须排除支付回调 `/api/payments/callback`、开放平台 `/api/v1/` 和健康探活 `/api/health`）：
+- **表达式**（⚠️ 必须排除支付回调 `/api/payments/callback`、上游 Webhook `/api/webhooks/`、开放平台 `/api/v1/` 和健康探活 `/api/health`）：
   ```text
-  (starts_with(http.request.uri.path, "/api/") and not starts_with(http.request.uri.path, "/api/payments/callback") and not starts_with(http.request.uri.path, "/api/v1/") and not http.request.uri.path eq "/api/health" and (http.user_agent eq "" or lower(http.user_agent) contains "python-requests" or lower(http.user_agent) contains "go-http-client" or lower(http.user_agent) contains "scrapy" or lower(http.user_agent) contains "headlesschrome" or lower(http.user_agent) contains "phantomjs" or lower(http.user_agent) contains "playwright" or lower(http.user_agent) contains "puppeteer" or lower(http.user_agent) contains "curl/" or lower(http.user_agent) contains "wget/" or lower(http.user_agent) contains "axios" or lower(http.user_agent) contains "nuclei" or lower(http.user_agent) contains "ffuf" or lower(http.user_agent) contains "httpx"))
+  (starts_with(http.request.uri.path, "/api/") and not starts_with(http.request.uri.path, "/api/payments/callback") and not starts_with(http.request.uri.path, "/api/webhooks/") and not starts_with(http.request.uri.path, "/api/v1/") and not starts_with(http.request.uri.path, "/api/health") and (http.user_agent eq "" or lower(http.user_agent) contains "python" or lower(http.user_agent) contains "scrapy" or lower(http.user_agent) contains "headlesschrome" or lower(http.user_agent) contains "go-http-client" or lower(http.user_agent) contains "httpclient" or lower(http.user_agent) contains "curl/" or lower(http.user_agent) contains "wget/" or lower(http.user_agent) contains "playwright" or lower(http.user_agent) contains "puppeteer" or lower(http.user_agent) contains "axios"))
   ```
 
 #### 规则 5：`Block WebShell & Secret Probes`（合并拦截全部敏感文件与后台探针）
@@ -145,15 +152,18 @@ Cloudflare Free 免费套餐包含：**Bot Fight Mode + 5 条自定义规则（C
 1. 复制 `lib/security/cf-bot-guard-core.mjs`、`lib/security/cf-bot-guard.ts` 与单测 `tests/unit/risk-and-cf-silent-bot-guard.test.mjs`。
 2. 在浏览器写入接口入口加 2 行：`const botBlocked = checkSilentBotGuard(request, "route.tag"); if (botBlocked) return botBlocked;`。
 3. 前端 Turnstile 切到 `appearance="interaction-only"`，并确认后端真实调用 `siteverify`。
-4. 在 Cloudflare 控制台按本文第 2 节配好 Bot Fight Mode + 5 条 Custom Rules + 1 条 POST-only Rate Limit Rule。
-5. **用 4 条命令验收边缘防护生效**（把域名替换成目标站点）：
-   ```powershell
+4. 在 Cloudflare 控制台按本文第 2 节配好 5 条 Custom Rules + 1 条 POST-only Rate Limit Rule（Free 套餐保持 `Bot Fight Mode = OFF`，防止误杀机房 IP 支付回调与 Webhook）。
+5. **用 6 条命令验收边缘防护与回调放行生效**（把域名替换成目标站点，建议在服务端/VPS 机房 IP 下也跑一遍）：
+   ```bash
    # 1) 正常浏览器读公开接口 -> 期望 200
-   Invoke-WebRequest "https://YOUR_DOMAIN/api/catalog/categories" -UserAgent "Mozilla/5.0 Chrome/131.0" -UseBasicParsing
+   curl -sS -o /dev/null -w "browser_catalog=%{http_code}\n" -A "Mozilla/5.0 Chrome/131.0" "https://YOUR_DOMAIN/api/catalog/categories"
    # 2) Python 脚本读 API -> 期望 403（CF 边缘直接拦下）
-   Invoke-WebRequest "https://YOUR_DOMAIN/api/catalog/categories" -UserAgent "python-requests/2.31.0" -UseBasicParsing
-   # 3) curl POST 下单接口 -> 期望 403 + Header cf-mitigated=challenge（CF 边缘静默质询）
-   Invoke-WebRequest "https://YOUR_DOMAIN/api/orders" -Method POST -UserAgent "curl/8.4.0" -ContentType "application/json" -Body "{}" -UseBasicParsing
+   curl -sS -o /dev/null -w "python_catalog=%{http_code}\n" -A "python-requests/2.31.0" "https://YOUR_DOMAIN/api/catalog/categories"
+   # 3) curl POST 下单接口 -> 期望 403（CF 边缘静默质询/拦截）
+   curl -sS -o /dev/null -w "curl_orders=%{http_code}\n" -X POST -H "Content-Type: application/json" -d '{}' "https://YOUR_DOMAIN/api/orders"
    # 4) curl 探测健康检查 -> 期望 200（运维探活不受影响）
-   Invoke-WebRequest "https://YOUR_DOMAIN/api/health" -UserAgent "curl/8.4.0" -UseBasicParsing
+   curl -sS -o /dev/null -w "health=%{http_code}\n" "https://YOUR_DOMAIN/api/health"
+   # 5) 支付回调与 Webhook -> 期望返回应用层 JSON（如 400/401），绝不能返回 Cloudflare HTML 403！
+   curl -sS -i -X POST -H "Content-Type: application/json" -d '{}' "https://YOUR_DOMAIN/api/payments/callback/alipay" | head -n 5
+   curl -sS -i -X POST -H "Content-Type: application/json" -d '{}' "https://YOUR_DOMAIN/api/webhooks/bitrefill" | head -n 5
    ```
