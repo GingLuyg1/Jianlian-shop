@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -33,6 +33,9 @@ export function CheckoutPurchasePanel({
   footerSlot?: ReactNode;
   testId?: string;
 }) {
+  const [guestTurnstileInteractive, setGuestTurnstileInteractive] = useState(false);
+  const [guestTurnstileError, setGuestTurnstileError] = useState(false);
+  const showGuestTurnstileCard = guestTurnstileInteractive || guestTurnstileError;
   const {
     isModal,
     isMobile,
@@ -396,32 +399,39 @@ export function CheckoutPurchasePanel({
               </div>
             ) : null}
             {needsGuestTurnstile ? (
-              <div className="mt-1.5 overflow-hidden rounded-xl border border-orange-100/90 bg-orange-50/40 px-2.5 py-2">
-                <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-slate-600">
-                  <span>游客安全校验（Cloudflare）</span>
-                  {guestTurnstileToken ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200/80">
-                      ✓ 已通过
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setGuestTurnstileToken("");
-                          setGuestTurnstileResetSignal((v) => v + 1);
-                        }}
-                        className="ml-0.5 text-emerald-600 underline hover:text-emerald-800"
-                      >
-                        重验
-                      </button>
-                    </span>
-                  ) : (
-                    <span className="text-[10px] text-slate-400">自动核验中</span>
-                  )}
-                </div>
-                <div className={guestTurnstileToken ? "hidden" : "mt-1.5"}>
+              <div
+                className={
+                  showGuestTurnstileCard
+                    ? "mt-1.5 overflow-hidden rounded-xl border border-orange-100/90 bg-orange-50/40 px-2.5 py-2"
+                    : "overflow-hidden"
+                }
+              >
+                {showGuestTurnstileCard ? (
+                  <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] font-medium text-slate-600">
+                    <span>安全验证（Cloudflare）</span>
+                    {guestTurnstileToken ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200/80">
+                        ✓ 已通过
+                      </span>
+                    ) : (
+                      <span className="text-[10px] text-amber-600">请完成安全确认</span>
+                    )}
+                  </div>
+                ) : null}
+                <div className={guestTurnstileToken && !showGuestTurnstileCard ? "hidden" : ""}>
                   <TurnstileWidget
                     siteKey={guestTurnstileSiteKey}
+                    appearance="interaction-only"
+                    action="guest_checkout"
                     resetSignal={guestTurnstileResetSignal}
-                    onVerify={(token) => setGuestTurnstileToken(token)}
+                    onBeforeInteractive={() => setGuestTurnstileInteractive(true)}
+                    onAfterInteractive={() => setGuestTurnstileInteractive(false)}
+                    onError={() => setGuestTurnstileError(true)}
+                    onVerify={(token) => {
+                      setGuestTurnstileInteractive(false);
+                      setGuestTurnstileError(false);
+                      setGuestTurnstileToken(token);
+                    }}
                     onExpire={() => setGuestTurnstileToken("")}
                   />
                 </div>

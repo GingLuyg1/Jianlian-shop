@@ -18,6 +18,7 @@ import { buildRiskBlockPayload, evaluatePaymentRisk, riskResponseMessage, should
 import { resolveUserPaymentTrustProfile } from "@/lib/risk/customer-trust-service";
 import { isOnlineFiatChannel } from "@/lib/payments/online-payment-policy.mjs";
 import { checkRateLimit, checkRequestSize, getBusinessRateLimitKey, getRequestSourceKey, getUserRateLimitKey } from "@/lib/security/rate-limit";
+import { checkSilentBotGuard } from "@/lib/security/cf-bot-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,8 @@ export async function POST(request: Request) {
 
   const sizeError = checkRequestSize(request, 8 * 1024);
   if (sizeError) return sizeError;
+  const botBlocked = checkSilentBotGuard(request, "payments.create");
+  if (botBlocked) return botBlocked;
   const userLimit = checkRateLimit("payment_session_create", getUserRateLimitKey(context.user.id, "payment_create"));
   if (!userLimit.allowed) return userLimit.response!;
   const ipLimit = checkRateLimit("payment_session_create_ip", `payment_create:${getRequestSourceKey(request)}`);

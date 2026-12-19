@@ -13,6 +13,7 @@ import {
   readBoundedJsonBody,
 } from "@/lib/security/rate-limit";
 import { isTurnstileConfigured, verifyTurnstileToken } from "@/lib/security/turnstile";
+import { checkSilentBotGuard } from "@/lib/security/cf-bot-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +26,9 @@ function noStoreJson(body: unknown, status = 200) {
 
 export async function POST(request: Request) {
   try {
+    const botBlocked = checkSilentBotGuard(request, "auth.register_send_code");
+    if (botBlocked) return botBlocked;
+
     const ipLimit = checkRateLimit("auth_resend", `reg_send:ip:${getRequestSourceKey(request)}`);
     if (!ipLimit.allowed) return ipLimit.response!;
 

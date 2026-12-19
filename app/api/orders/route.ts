@@ -38,6 +38,7 @@ import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { appendGuestOrderCookie } from "@/lib/security/guest-order-cookie";
 import { boundedListInteger } from "@/lib/security/postgrest-sanitize";
 import { checkRateLimit, checkRequestSize, getRequestSourceKey, getUserRateLimitKey } from "@/lib/security/rate-limit";
+import { checkSilentBotGuard } from "@/lib/security/cf-bot-guard";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { assertUserBusinessAllowed, isAccountRestrictionError } from "@/lib/users/account-guard";
@@ -335,6 +336,8 @@ export async function POST(request: Request) {
     if (sizeError) return sizeError;
     const isWhitelistedAdmin = await isActiveRiskWhitelistedAdmin(supabase, user.id);
     if (!isWhitelistedAdmin) {
+      const botBlocked = checkSilentBotGuard(request, "orders.create");
+      if (botBlocked) return botBlocked;
       const rateLimit = checkRateLimit("order_create", getUserRateLimitKey(user.id, "order_create"));
       if (!rateLimit.allowed) return rateLimit.response!;
       const ipRateLimit = checkRateLimit("order_create_ip", `order_create:${getRequestSourceKey(request)}`);

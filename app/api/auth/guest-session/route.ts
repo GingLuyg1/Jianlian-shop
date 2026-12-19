@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { isSyntheticGuestEmail } from "@/lib/admin/guest-email";
 import { getGuestContactEmail, isGuestAuthUser } from "@/lib/auth/guest-user";
 import { checkRateLimit, getClientIp, getRequestSourceKey, readBoundedJsonBody } from "@/lib/security/rate-limit";
+import { checkSilentBotGuard } from "@/lib/security/cf-bot-guard";
 import { isTurnstileConfigured, verifyTurnstileToken } from "@/lib/security/turnstile";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -44,6 +45,9 @@ export async function POST(request: Request) {
     if (!hasSupabaseServerConfig()) {
       return NextResponse.json({ error: "服务配置未就绪，请稍后重试" }, { status: 503 });
     }
+
+    const botBlocked = checkSilentBotGuard(request, "auth.guest_session");
+    if (botBlocked) return botBlocked;
 
     const ipRateLimit = checkRateLimit("order_create", `guest_session:ip:${getRequestSourceKey(request)}`);
     if (!ipRateLimit.allowed) return ipRateLimit.response!;

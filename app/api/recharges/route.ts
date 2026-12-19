@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
+import { checkSilentBotGuard } from "@/lib/security/cf-bot-guard";
 import { calculateRechargeAmounts } from "@/lib/payments/channels";
 import {
   buildRechargePublicFailure,
@@ -122,6 +123,8 @@ export async function POST(request: Request) {
 
   const sizeError = checkRequestSize(request, 12 * 1024);
   if (sizeError) return sizeError;
+  const botBlocked = checkSilentBotGuard(request, "recharges.create");
+  if (botBlocked) return botBlocked;
   const rateLimit = checkRateLimit("recharge_create", getUserRateLimitKey(context.user.id, "recharge_create"));
   if (!rateLimit.allowed) return rateLimit.response!;
   const ipRateLimit = checkRateLimit("recharge_create_ip", `recharge_create:${getRequestSourceKey(request)}`);

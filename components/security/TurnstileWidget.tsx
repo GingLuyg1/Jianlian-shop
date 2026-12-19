@@ -11,9 +11,13 @@ declare global {
           sitekey: string;
           theme?: "light" | "dark" | "auto";
           size?: "normal" | "flexible" | "compact";
+          appearance?: "always" | "execute" | "interaction-only";
+          action?: string;
           callback?: (token: string) => void;
           "expired-callback"?: () => void;
           "error-callback"?: () => void;
+          "before-interactive-callback"?: () => void;
+          "after-interactive-callback"?: () => void;
         }
       ) => string;
       reset: (widgetId?: string) => void;
@@ -135,23 +139,39 @@ export default function TurnstileWidget({
   siteKey,
   onVerify,
   onExpire,
+  onBeforeInteractive,
+  onAfterInteractive,
+  onError,
+  appearance = "always",
+  action,
   resetSignal = 0,
 }: {
   siteKey: string;
   onVerify: (token: string) => void;
   onExpire?: () => void;
+  onBeforeInteractive?: () => void;
+  onAfterInteractive?: () => void;
+  onError?: () => void;
+  appearance?: "always" | "execute" | "interaction-only";
+  action?: string;
   resetSignal?: number;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const widgetIdRef = useRef<string | null>(null);
   const onVerifyRef = useRef(onVerify);
   const onExpireRef = useRef(onExpire);
+  const onBeforeInteractiveRef = useRef(onBeforeInteractive);
+  const onAfterInteractiveRef = useRef(onAfterInteractive);
+  const onErrorRef = useRef(onError);
   const forceReloadNextRef = useRef(false);
   const [loadError, setLoadError] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
 
   onVerifyRef.current = onVerify;
   onExpireRef.current = onExpire;
+  onBeforeInteractiveRef.current = onBeforeInteractive;
+  onAfterInteractiveRef.current = onAfterInteractive;
+  onErrorRef.current = onError;
 
   useEffect(() => {
     if (!siteKey) return;
@@ -174,15 +194,21 @@ export default function TurnstileWidget({
         sitekey: siteKey,
         theme: "light",
         size: "flexible",
+        appearance,
+        ...(action ? { action } : {}),
         callback: (token) => {
           setLoadError(false);
+          onAfterInteractiveRef.current?.();
           onVerifyRef.current(token);
         },
         "expired-callback": () => onExpireRef.current?.(),
+        "before-interactive-callback": () => onBeforeInteractiveRef.current?.(),
+        "after-interactive-callback": () => onAfterInteractiveRef.current?.(),
         "error-callback": () => {
           // Never invoke onExpireRef here: callers may reset the widget on expiry,
           // which would create an infinite reset loop when Cloudflare errors.
           setLoadError(true);
+          onErrorRef.current?.();
         },
       });
     };
@@ -194,6 +220,7 @@ export default function TurnstileWidget({
           renderWidget();
         } else {
           setLoadError(true);
+          onErrorRef.current?.();
         }
       },
       { forceReload }
@@ -211,7 +238,7 @@ export default function TurnstileWidget({
         widgetIdRef.current = null;
       }
     };
-  }, [siteKey, retryNonce]);
+  }, [siteKey, retryNonce, appearance, action]);
 
   useEffect(() => {
     if (resetSignal > 0 && widgetIdRef.current && window.turnstile) {
@@ -242,11 +269,13 @@ export default function TurnstileWidget({
 
   if (!siteKey) return null;
 
+  const isSilentMode = appearance === "interaction-only" || appearance === "execute";
+
   return (
-    <div className="relative isolate w-full min-w-0 space-y-1.5 overflow-hidden">
+    <div className={isSilentMode && !loadError ? "relative isolate w-full min-w-0 overflow-hidden" : "relative isolate w-full min-w-0 space-y-1.5 overflow-hidden"}>
       <div
         ref={containerRef}
-        className="min-h-[65px] w-full min-w-0 overflow-hidden rounded-lg bg-white"
+        className={isSilentMode ? "w-full min-w-0 overflow-hidden rounded-lg" : "min-h-[65px] w-full min-w-0 overflow-hidden rounded-lg bg-white"}
       />
       {loadError ? (
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-amber-700">

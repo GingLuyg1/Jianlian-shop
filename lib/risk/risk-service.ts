@@ -39,16 +39,18 @@ export const AML_STRUCTURING_BLOCK_MESSAGE = "账号高频拆单充值，联系�
 export const PAYMENT_UNPAID_BURST_BLOCK_MESSAGE =
   "检测到短时间内多次拉起支付但未完成付款，为保护支付通道稳定已临时限制，请先完成已有待支付订单或 15 分钟后再试。";
 export const AML_FIAT_30M_COUNT_THRESHOLD = 3;
+export const AML_FIAT_30M_STRUCTURING_MIN_AMOUNT = 300;
+export const AML_FIAT_30M_SMALL_TX_COUNT_THRESHOLD = 6;
 export const AML_FIAT_1H_AMOUNT_THRESHOLD = 1000;
 export const AML_FIAT_NEW_ACCOUNT_24H_LIMIT = 1000;
 export const AML_FIAT_7D_CUMULATIVE_LIMIT = 2000;
-export const AML_FIAT_SHARED_IP_ACCOUNTS_THRESHOLD = 3;
-export const AML_FIAT_15M_UNPAID_THRESHOLD = 5;
-export const AML_FIAT_15M_IP_UNPAID_THRESHOLD = 8;
-export const AML_FIAT_ACTIVE_UNPAID_SESSIONS_LIMIT = 3;
-export const AML_FIAT_ACTIVE_IP_UNPAID_SESSIONS_LIMIT = 5;
-export const AML_FIAT_1H_UNPAID_SESSIONS_LIMIT = 8;
-export const AML_FIAT_1H_IP_UNPAID_SESSIONS_LIMIT = 12;
+export const AML_FIAT_SHARED_IP_ACCOUNTS_THRESHOLD = 6;
+export const AML_FIAT_15M_UNPAID_THRESHOLD = 6;
+export const AML_FIAT_15M_IP_UNPAID_THRESHOLD = 18;
+export const AML_FIAT_ACTIVE_UNPAID_SESSIONS_LIMIT = 4;
+export const AML_FIAT_ACTIVE_IP_UNPAID_SESSIONS_LIMIT = 12;
+export const AML_FIAT_1H_UNPAID_SESSIONS_LIMIT = 10;
+export const AML_FIAT_1H_IP_UNPAID_SESSIONS_LIMIT = 30;
 export const AML_FIAT_GLOBAL_5M_COUNT_THRESHOLD = 25;
 export const AML_FIAT_GLOBAL_5M_ACCOUNTS_THRESHOLD = 15;
 export const AML_FIAT_GLOBAL_5M_EXTREME_THRESHOLD = 50;
@@ -467,8 +469,12 @@ async function matchFiatAmlRules(
   const normalizedCustomerEmail = typeof input.customerEmail === "string"
     ? input.customerEmail.trim().toLowerCase()
     : "";
+  const selfUserIds = new Set<string>();
   const ipLinkedUserIds = new Set<string>();
-  if (input.userId) ipLinkedUserIds.add(input.userId);
+  if (input.userId) {
+    selfUserIds.add(input.userId);
+    ipLinkedUserIds.add(input.userId);
+  }
   if (clientIp) {
     try {
       const [regRes, loginRes] = await Promise.all([
@@ -495,7 +501,10 @@ async function matchFiatAmlRules(
         .gte("created_at", since7d)
         .limit(100);
       for (const row of emailOrdersRes.data ?? []) {
-        if (row && typeof row.user_id === "string") ipLinkedUserIds.add(row.user_id);
+        if (row && typeof row.user_id === "string") {
+          selfUserIds.add(row.user_id);
+          ipLinkedUserIds.add(row.user_id);
+        }
       }
     } catch {
       // Fall back cleanly if email query fails.
@@ -535,8 +544,10 @@ async function matchFiatAmlRules(
   const rechargeRows = Array.isArray(rechargesRes.data) ? rechargesRes.data : [];
   const unpaidFiatSessionRows = Array.isArray(unpaidFiatSessionsRes.data) ? unpaidFiatSessionsRes.data : [];
 
-  let user30mCount = 0;
-  let ip30mCount = 0;
+  let user30mPaidCount = 0;
+  let user30mPaidAmount = 0;
+  let ip30mPaidCount = 0;
+  let ip30mPaidAmount = 0;
   let user1hAmount = 0;
   let ip1hAmount = 0;
   let user24hAmount = 0;
@@ -549,8 +560,7 @@ async function matchFiatAmlRules(
   let unpaidFiatSessions15mIp = 0;
   let unpaidFiatSessions1hSelf = 0;
   let unpaidFiatSessions1hIp = 0;
-  const ip24hActiveAccounts = new Set<string>();
-  if (input.userId) ip24hActiveAccounts.add(input.userId);
+  const ip24hPaidAccounts = new Set<string>();
   const gatewayFailedOrderIds = new Set<string>();
   const checkoutCreatedOrderIds = new Set<string>();
   const gatewayFailedRechargeIds = new Set<string>();
@@ -558,7 +568,7 @@ async function matchFiatAmlRules(
 
   for (const row of unpaidFiatSessionRows) {
     const uid = String(row.user_id ?? "");
-    const isSelf = Boolean(input.userId && uid === input.userId);
+    const isSelf = Boolean(uid && selfUserIds.has(uid));
     const st = String(row.status ?? "").toLowerCase();
     const ts = Date.parse(String(row.created_at ?? ""));
     const exp = row.expires_at ? Date.parse(String(row.expires_at)) : Number.NaN;
@@ -597,6 +607,8 @@ async function matchFiatAmlRules(
 
   const isCountableOrder = (status: string) =>
     !["cancelled", "expired", "closed", "failed", "refunded"].includes(status);
+  const isPaidOrder = (status: string, paymentStatus: string) =>
+    paymentStatus === "paid" || ["paid", "processing", "delivered", "completed"].includes(status);
   const isUnpaidOrder = (status: string, paymentStatus: string) =>
     status === "pending_payment" || (paymentStatus === "unpaid" && !["cancelled", "expired", "closed", "failed"].includes(status));
 
@@ -616,20 +628,29 @@ async function matchFiatAmlRules(
       continue;
     }
     const rowAmount = finiteNumber(row.total_amount);
-    const isSelf = Boolean(input.userId && uid === input.userId);
+    const isSelf = Boolean(uid && selfUserIds.has(uid));
 
     if (ts >= since15m && isUnpaidOrder(status, paymentStatus)) {
       ip15mUnpaid += 1;
       if (isSelf) user15mUnpaid += 1;
     }
 
+    // Active countable fiat orders (excluding cancelled/expired/failed and gateway-timeout dead sessions)
+    // still reserve cumulative 1h/24h/7d amount caps so concurrent multi-QR scans cannot bypass ¥1000/h limits,
+    // while 30m structuring requires >= ¥300 combined volume (or >= 6 tx) so small denomination switches never false-block.
     if (!isCountableOrder(status)) continue;
 
-    if (ts >= since24h && uid) ip24hActiveAccounts.add(uid);
+    if (ts >= since24h && uid && isPaidOrder(status, paymentStatus)) {
+      ip24hPaidAccounts.add(isSelf ? (input.userId ?? uid) : uid);
+    }
 
     if (ts >= since30m) {
-      ip30mCount += 1;
-      if (isSelf) user30mCount += 1;
+      ip30mPaidCount += 1;
+      ip30mPaidAmount += rowAmount;
+      if (isSelf) {
+        user30mPaidCount += 1;
+        user30mPaidAmount += rowAmount;
+      }
     }
     if (ts >= since1h) {
       ip1hAmount += rowAmount;
@@ -645,6 +666,7 @@ async function matchFiatAmlRules(
 
   const isCountableRecharge = (status: string) =>
     !["cancelled", "expired", "closed", "failed", "rejected"].includes(status);
+  const isPaidRecharge = (status: string) => ["paid", "succeeded", "completed"].includes(status);
   const isUnpaidRecharge = (status: string) => ["pending", "waiting_payment", "processing"].includes(status);
 
   for (const row of rechargeRows) {
@@ -666,7 +688,7 @@ async function matchFiatAmlRules(
     // Count recharge principal (amount) rather than fee-inclusive payable_amount so channel fees
     // never consume the customer's hourly/daily/weekly fiat limits.
     const rowAmount = finiteNumber(row.amount ?? row.payable_amount);
-    const isSelf = Boolean(input.userId && uid === input.userId);
+    const isSelf = Boolean(uid && selfUserIds.has(uid));
 
     if (ts >= since15m && isUnpaidRecharge(status)) {
       ip15mUnpaid += 1;
@@ -675,11 +697,17 @@ async function matchFiatAmlRules(
 
     if (!isCountableRecharge(status)) continue;
 
-    if (ts >= since24h && uid) ip24hActiveAccounts.add(uid);
+    if (ts >= since24h && uid && isPaidRecharge(status)) {
+      ip24hPaidAccounts.add(isSelf ? (input.userId ?? uid) : uid);
+    }
 
     if (ts >= since30m) {
-      ip30mCount += 1;
-      if (isSelf) user30mCount += 1;
+      ip30mPaidCount += 1;
+      ip30mPaidAmount += rowAmount;
+      if (isSelf) {
+        user30mPaidCount += 1;
+        user30mPaidAmount += rowAmount;
+      }
     }
     if (ts >= since1h) {
       ip1hAmount += rowAmount;
@@ -699,14 +727,26 @@ async function matchFiatAmlRules(
 
   const bypassNewAccountRisk = Boolean(trustProfile?.bypassNewAccountRisk);
   const effectiveHourlyLimit = trustProfile?.hourlyLimitCny ?? AML_FIAT_1H_AMOUNT_THRESHOLD;
-  const effectiveIpHourlyLimit = Math.max(AML_FIAT_1H_AMOUNT_THRESHOLD, effectiveHourlyLimit);
+  const effectiveIpHourlyLimit = Math.max(AML_FIAT_1H_AMOUNT_THRESHOLD * 2, effectiveHourlyLimit * 2);
   const effectiveNewAccount24hLimit = trustProfile?.newAccount24hLimitCny ?? AML_FIAT_NEW_ACCOUNT_24H_LIMIT;
   const effectiveWeeklyLimit = trustProfile?.weeklyLimitCny ?? AML_FIAT_7D_CUMULATIVE_LIMIT;
 
-  // Rule 1: Short-term structuring burst (30m >= 3 fiat tx OR 1h exceeds user's dynamic trust threshold)
+  // Rule 1: Short-term structuring burst
+  // - Single user/email: >=3 paid fiat tx in 30m with combined amount >= ¥300 (true limit-splitting),
+  //   OR >=6 paid fiat tx in 30m regardless of amount (card-testing burst),
+  //   OR 1h paid cumulative exceeds user's dynamic trust threshold.
+  // - Shared VPN/NAT IP: higher thresholds (>=6 paid tx & >=¥900 in 30m, or 1h > 2x hourly limit)
+  //   so unrelated buyers behind the same overseas proxy exit node do not block one another.
+  const user30mStructuring =
+    (user30mPaidCount + attemptIncrement >= AML_FIAT_30M_COUNT_THRESHOLD
+      && user30mPaidAmount + attemptAmount >= AML_FIAT_30M_STRUCTURING_MIN_AMOUNT)
+    || user30mPaidCount + attemptIncrement >= AML_FIAT_30M_SMALL_TX_COUNT_THRESHOLD;
+  const ip30mStructuring =
+    ip30mPaidCount + attemptIncrement >= AML_FIAT_30M_SMALL_TX_COUNT_THRESHOLD
+    && ip30mPaidAmount + attemptAmount >= Math.max(AML_FIAT_30M_STRUCTURING_MIN_AMOUNT * 3, effectiveHourlyLimit);
   if (
-    user30mCount + attemptIncrement >= AML_FIAT_30M_COUNT_THRESHOLD
-    || ip30mCount + attemptIncrement >= AML_FIAT_30M_COUNT_THRESHOLD
+    user30mStructuring
+    || ip30mStructuring
     || user1hAmount + attemptAmount > effectiveHourlyLimit
     || ip1hAmount + attemptAmount > effectiveIpHourlyLimit
   ) {
@@ -728,9 +768,10 @@ async function matchFiatAmlRules(
     addHit(hits, "AML_FIAT_WEEKLY_CUMULATIVE_LIMIT", "账户一周法币累计支付金额超限");
   }
 
-  // Rule 4: Shared IP multi-account fiat activity (>= 3 accounts in 24h)
-  if (clientIp && ip24hActiveAccounts.size >= AML_FIAT_SHARED_IP_ACCOUNTS_THRESHOLD) {
-    addHit(hits, "AML_FIAT_SHARED_IP_MULTI_ACCOUNT", "同 IP 24 小时内多账号发起法币支付");
+  // Rule 4: Shared IP multi-account paid fiat activity (VPN-tolerant threshold; paid accounts only)
+  const ip24hDistinctPaidCount = ip24hPaidAccounts.size + (input.userId && !ip24hPaidAccounts.has(input.userId) && currentAmount >= 100 ? 1 : 0);
+  if (clientIp && ip24hDistinctPaidCount >= AML_FIAT_SHARED_IP_ACCOUNTS_THRESHOLD) {
+    addHit(hits, "AML_FIAT_SHARED_IP_MULTI_ACCOUNT", "同 IP 24 小时内多账号发起大额法币支付");
   }
 
   // Rule 5: Anti-channel-death unpaid fiat burst cooldown (separate per-user and shared-IP limits to avoid false positives on office/campus NAT)
