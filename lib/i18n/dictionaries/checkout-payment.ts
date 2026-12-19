@@ -505,4 +505,11 @@ export const CHECKOUT_PAYMENT_EN_MAP: Record<string, string> = {
   "等待区块确认": "Awaiting Block Confirmations",
   "支付完成待重试": "Paid · Pending Retry",
   "等待提交": "Awaiting Submission",
+  // Gemini official manual fulfillment order-success guide
+  "本商品为 iOS 正价渠道人工 1 对 1 充值发货（无第三方兑换站），请立即携带订单号联系在线客服登记排单，48 小时内完成充值。":
+    "This plan is fulfilled manually 1-on-1 via official iOS billing (no third-party portal). Contact Live Support with your Order No. to queue fulfillment within 48 hours.",
+  "发货必看：请确认目标 Google 账号从未充过 0 元购且当前无生效订阅（不可覆盖充值），复制下方话术发送给在线客服，专员将在 48 小时内完成充值并享 30 天质保。":
+    "Must-Read: Confirm your Google account has never used a $0 promo and has no active subscription (no overwrite). Copy the message below to Live Support for 48h manual fulfillment with 30-day warranty.",
+  "点击「立即联系在线客服」发送订单号，按客服指引核对 Google 账号信息（需未充过 0 元购且无生效订阅），48 小时内完成正价充值。":
+    "Click Contact Live Support with your Order No. and confirm your eligible Google account (no prior $0 promo, no active plan) for official billing within 48 hours.",
 };

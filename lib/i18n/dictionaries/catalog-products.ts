@@ -126,6 +126,14 @@ export const CATALOG_EXACT_EN_MAP: Record<string, string> = {
     "Official iOS App Store Pro billing · 30-day warranty · Manual fulfillment within 48h (No relay)",
   "iOS 正价官方渠道顶配订阅充值 · 30天质保 · 48小时内人工发货（无兑换站）":
     "Official iOS App Store Ultra billing · 30-day warranty · Manual fulfillment within 48h (No relay)",
+  "通过正规 Apple iOS 正价官方渠道为个人 Google/Gemini 账号开通 Gemini Plus 订阅，30天质保，无第三方兑换站，下单后48小时内由人工客服对接完成发货。要求账号未充过0元购且当前无生效订阅（不可覆盖充值）。":
+    "Activate Gemini Plus on your personal Google/Gemini account via official Apple iOS billing. 30-day warranty, no third-party portal, manual 1-on-1 fulfillment within 48h. Account must have no prior $0 promo and no active subscription (no overwrite).",
+  "通过正规 Apple iOS 正价官方渠道为个人 Google/Gemini 账号开通 Gemini Pro 订阅，30天质保，无第三方兑换站，下单后48小时内由人工客服对接完成发货。要求账号未充过0元购且当前无生效订阅（不可覆盖充值）。":
+    "Activate Gemini Pro on your personal Google/Gemini account via official Apple iOS billing. 30-day warranty, no third-party portal, manual 1-on-1 fulfillment within 48h. Account must have no prior $0 promo and no active subscription (no overwrite).",
+  "通过正规 Apple iOS 正价官方渠道为个人 Google/Gemini 账号开通 Gemini Ultra X5 旗舰高配订阅，30天质保，无第三方兑换站，下单后48小时内由人工客服对接完成发货。要求账号未充过0元购且当前无生效订阅（不可覆盖充值）。":
+    "Activate Gemini Ultra X5 high-quota tier on your personal Google/Gemini account via official Apple iOS billing. 30-day warranty, no third-party portal, manual 1-on-1 fulfillment within 48h. Account must have no prior $0 promo and no active subscription (no overwrite).",
+  "通过正规 Apple iOS 正价官方渠道为个人 Google/Gemini 账号开通 Gemini Ultra X20 顶配超大额度订阅，30天质保，无第三方兑换站，下单后48小时内由人工客服对接完成发货。要求账号未充过0元购且当前无生效订阅（不可覆盖充值）。":
+    "Activate Gemini Ultra X20 max-quota tier on your personal Google/Gemini account via official Apple iOS billing. 30-day warranty, no third-party portal, manual 1-on-1 fulfillment within 48h. Account must have no prior $0 promo and no active subscription (no overwrite).",
   "填入 6 位 Muse 邀请码自动助力，到账 10 亿 Token，免交密码":
     "Enter your 6-digit Muse invite code for instant 1B Token boost — no password needed",
   "10亿 Token 独享成品号，即买即用，质保首次登录":

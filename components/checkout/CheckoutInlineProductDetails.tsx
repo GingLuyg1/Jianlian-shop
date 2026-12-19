@@ -66,8 +66,10 @@ function parseAppleIdProfile(product: Product) {
 }
 
 export function GeminiIosOfficialDetails({ product }: { product: Product }) {
+  const { locale } = useStorefrontLocale();
+  const isEn = locale === "en";
   const lowerName = product.name.toLowerCase();
-  const slug = String(product.metadata?.slug ?? "").toLowerCase();
+  const slug = String(product.metadata?.slug ?? product.slug ?? "").toLowerCase();
 
   const tierKey: "plus" | "pro" | "ultra_x5" | "ultra_x20" =
     lowerName.includes("x20") || slug.includes("ultra-x20")
@@ -81,119 +83,382 @@ export function GeminiIosOfficialDetails({ product }: { product: Product }) {
   const tiers = [
     {
       key: "plus" as const,
+      slug: "gemini-plus-ios-official",
       name: "Gemini Plus",
-      badge: "轻享日常",
-      summary: "适合高频日常问答、写作润色、学习辅助与基础多模态体验，高性价比入门正价订阅。",
-      audience: "个人日常办公与轻中度使用者",
+      badge: isEn ? "Everyday Starter" : "轻享日常",
+      quotaTag: isEn ? "Entry Official Tier" : "入门正价档",
+      summary: isEn
+        ? "Great for daily Q&A, writing polish, study assistance, and core multimodal workflows at an entry official price."
+        : "适合高频日常问答、写作润色、学习辅助与基础多模态体验，高性价比入门正价订阅。",
+      audience: isEn
+        ? "Daily personal productivity & light-to-moderate users"
+        : "个人日常办公与轻中度使用者",
     },
     {
       key: "pro" as const,
+      slug: "gemini-pro-ios-official",
       name: "Gemini Pro",
-      badge: "主力进阶",
-      summary: "官方主力 Pro 订阅档位，适合长上下文阅读、深度研究、代码辅助与办公效率提升。",
-      audience: "高频办公、内容创作与开发者",
+      badge: isEn ? "Mainstream Pro" : "主力进阶",
+      quotaTag: isEn ? "Most Popular" : "主力热选档",
+      summary: isEn
+        ? "Official mainstream Pro tier for long-context analysis, deep research, coding assistance, and everyday productivity."
+        : "官方主力 Pro 订阅档位，适合长上下文阅读、深度研究、代码辅助与办公效率提升。",
+      audience: isEn
+        ? "Frequent office work, creators & developers"
+        : "高频办公、内容创作与开发者",
     },
     {
       key: "ultra_x5" as const,
+      slug: "gemini-ultra-x5-ios-official",
       name: "Gemini Ultra X5",
-      badge: "旗舰高配",
-      summary: "高配 Ultra X5 档位，提供更高额度的旗舰模型与多模态能力，应对高强度任务更从容。",
-      audience: "重度 AI 生产力用户与专业创作者",
+      badge: isEn ? "Flagship High-Quota" : "旗舰高配",
+      quotaTag: isEn ? "5x Expanded Limits" : "高配大额度",
+      summary: isEn
+        ? "Expanded Ultra X5 tier providing substantially higher flagship model and multimodal quotas for sustained heavy workloads."
+        : "高配 Ultra X5 档位，提供更高额度的旗舰模型与多模态能力，应对高强度任务更从容。",
+      audience: isEn
+        ? "Heavy AI power users & professional creators"
+        : "重度 AI 生产力用户与专业创作者",
     },
     {
       key: "ultra_x20" as const,
+      slug: "gemini-ultra-x20-ios-official",
       name: "Gemini Ultra X20",
-      badge: "顶配天花板",
-      summary: "顶配 Ultra X20 超大额度档位，满足全天候高并发、重度科研与极高强度多模态推理需求。",
-      audience: "核心研发、工作室与重度高频用户",
+      badge: isEn ? "Max Quota Flagship" : "顶配天花板",
+      quotaTag: isEn ? "20x Top Tier" : "顶配超大额度",
+      summary: isEn
+        ? "Top-tier Ultra X20 plan built for all-day high-frequency coding, intensive scientific research, and multimodal reasoning."
+        : "顶配 Ultra X20 超大额度档位，满足全天候高并发、重度科研与极高强度多模态推理需求。",
+      audience: isEn
+        ? "Core R&D teams, studios & intensive power users"
+        : "核心研发、工作室与重度高频用户",
     },
   ];
 
   const activeTier = tiers.find((item) => item.key === tierKey) ?? tiers[1];
+  const tutorialHref = isEn ? "/en/tutorials/fix-gmail-gemini-region" : "/tutorials?topic=gemini";
 
-  const highlights = [
-    {
-      icon: ShieldCheck,
-      title: "iOS 正价官方渠道",
-      text: "走正规 Apple iOS 正价订阅渠道充值，非黑卡、非漏洞低价区，账号更稳、风控更低。",
-    },
-    {
-      icon: Target,
-      title: "30 天质保保障",
-      text: "充值成功后提供 30 天质保，质保期内若出现非个人违规导致的掉订阅，按剩余天数退赔或补足。",
-    },
-    {
-      icon: Clock3,
-      title: "48 小时内人工发货",
-      text: "人工专员按订单顺序排期处理，48 小时内完成充值发货并在订单页更新结果。",
-    },
-    {
-      icon: KeyRound,
-      title: "无兑换站 · 人工直办",
-      text: "本商品无第三方自助兑换站，下单后由客服一对一核对并协助完成，避免自助操作填错资料。",
-    },
-    {
-      icon: Sparkles,
-      title: `${activeTier.name} 独立开通`,
-      text: "直接开通至您个人 Google / Gemini 账号，非共享拼车号，对话记录与隐私完全独立。",
-    },
-    {
-      icon: Smartphone,
-      title: "全端同步通用",
-      text: "iOS 正价渠道生效后，网页端、iOS、Android 登录同一 Google 账号即可同步享受对应权益。",
-    },
-  ];
+  const highlights = isEn
+    ? [
+        {
+          icon: ShieldCheck,
+          title: "Official iOS Billing Channel",
+          text: "Activated through full-price Apple iOS official billing — no stolen cards or exploit regions for maximum stability.",
+        },
+        {
+          icon: Target,
+          title: "30-Day Full Warranty",
+          text: "Covered by a 30-day warranty after activation. Non-user-fault subscription drops are refunded prorated or restored.",
+        },
+        {
+          icon: Clock3,
+          title: "Manual Fulfillment Within 48h",
+          text: "Specialists fulfill orders in queue within 48 hours and update your order status once activation is live.",
+        },
+        {
+          icon: KeyRound,
+          title: "No Relay Portal · 1-on-1 Support",
+          text: "No third-party self-redeem site. Support verifies your account details 1-on-1 after checkout to prevent errors.",
+        },
+        {
+          icon: Sparkles,
+          title: `Dedicated ${activeTier.name} Plan`,
+          text: "Activated directly on your personal Google / Gemini account — never shared, with completely private chat history.",
+        },
+        {
+          icon: Smartphone,
+          title: "Works Across All Devices",
+          text: "Once active on iOS official billing, sign in with the same Google account on Web, iOS, and Android seamlessly.",
+        },
+      ]
+    : [
+        {
+          icon: ShieldCheck,
+          title: "iOS 正价官方渠道",
+          text: "走正规 Apple iOS 正价订阅渠道充值，非黑卡、非漏洞低价区，账号更稳、风控更低。",
+        },
+        {
+          icon: Target,
+          title: "30 天质保保障",
+          text: "充值成功后提供 30 天质保，质保期内若出现非个人违规导致的掉订阅，按剩余天数退赔或补足。",
+        },
+        {
+          icon: Clock3,
+          title: "48 小时内人工发货",
+          text: "人工专员按订单顺序排期处理，48 小时内完成充值发货并在订单页更新结果。",
+        },
+        {
+          icon: KeyRound,
+          title: "无兑换站 · 人工直办",
+          text: "本商品无第三方自助兑换站，下单后由客服一对一核对并协助完成，避免自助操作填错资料。",
+        },
+        {
+          icon: Sparkles,
+          title: `${activeTier.name} 独立开通`,
+          text: "直接开通至您个人 Google / Gemini 账号，非共享拼车号，对话记录与隐私完全独立。",
+        },
+        {
+          icon: Smartphone,
+          title: "全端同步通用",
+          text: "iOS 正价渠道生效后，网页端、iOS、Android 登录同一 Google 账号即可同步享受对应权益。",
+        },
+      ];
 
-  const rules = [
-    ["当前套餐", `${activeTier.name}（iOS 正价渠道订阅卡密充值）—— ${activeTier.summary}`],
-    ["发货方式", "人工发货（无第三方兑换站），下单后 48 小时内由人工专员按单顺序完成处理。"],
-    ["质保政策", "30 天完整质保。质保期内如发生非个人违规导致的掉订阅，支持按剩余天数退赔或补齐。"],
-    ["适用范围", "支持个人 Google / Gemini 账号开通或续费；开通后网页端、iOS、Android 通用。"],
-    ["拍前提醒", "本商品无自助兑换站、非秒到自动发卡；如有紧急使用需求，请先联系在线客服确认当前排单时长。"],
-  ];
+  const rules: Array<{ label: string; text: string; highlight?: boolean }> = isEn
+    ? [
+        {
+          label: "Selected Plan",
+          text: `${activeTier.name} (Official iOS Billing Top-Up) — ${activeTier.summary}`,
+        },
+        {
+          label: "Account Prerequisites (Critical)",
+          text: "Your Google account must NEVER have redeemed a $0 / free-trial promo before, and must currently have NO active subscription (no overwrite / stacking onto existing plans or family groups).",
+          highlight: true,
+        },
+        {
+          label: "Delivery Method",
+          text: "Manual 1-on-1 fulfillment (no third-party redeem portal). Processed in queue within 48 hours after payment.",
+        },
+        {
+          label: "Warranty Policy",
+          text: "Full 30-day warranty. Prorated refund or restoration for any billing-side subscription drop not caused by user violations.",
+        },
+        {
+          label: "Device Compatibility",
+          text: "Activated directly on your personal Google / Gemini account and synced across Web, iOS, and Android.",
+        },
+        {
+          label: "Turnaround Notice",
+          text: "This is a manual service (not instant auto-code). If you have urgent timing needs, please contact Live Support first to confirm the current queue.",
+        },
+      ]
+    : [
+        {
+          label: "当前套餐",
+          text: `${activeTier.name}（iOS 正价渠道订阅卡密充值）—— ${activeTier.summary}`,
+        },
+        {
+          label: "账号前提（必看）",
+          text: "要求目标 Google 账号从未充过 0 元购（首月免费/学生 0 元试用），且当前无任何生效订阅（不支持覆盖已有订阅或叠加续费，若在家庭组中请先退出）。",
+          highlight: true,
+        },
+        {
+          label: "发货方式",
+          text: "人工发货（无第三方兑换站），下单后 48 小时内由人工专员按单顺序完成处理。",
+        },
+        {
+          label: "质保政策",
+          text: "30 天完整质保。质保期内如发生非个人违规导致的掉订阅，支持按剩余天数退赔或补齐。",
+        },
+        {
+          label: "适用范围",
+          text: "支持个人合规 Google / Gemini 账号独立开通；开通后网页端、iOS、Android 通用。",
+        },
+        {
+          label: "拍前提醒",
+          text: "本商品无自助兑换站、非秒到自动发卡；如有紧急使用需求，请先联系在线客服确认当前排单时长。",
+        },
+      ];
 
-  const steps = [
-    ["第一步：核对档位并下单", `确认所选套餐为 ${activeTier.name}，完成订单支付并保留订单号。`],
-    [
-      "第二步：联系客服对接发货",
-      "由于本商品没有第三方自助兑换站，支付后请点击页面「在线客服」出示订单号，按客服指引核对充值所需信息。",
-    ],
-    ["第三步：48 小时内人工完成充值", "人工专员通过 iOS 正价渠道按单排期完成订阅充值，处理完毕后及时通知并更新订单状态。"],
-    ["第四步：登录核验会员权益", `收到发货完成通知后，重新登录 Gemini 网页端或 App 核验 ${activeTier.name} 订阅状态与有效期。`],
-  ];
+  const steps = isEn
+    ? [
+        {
+          num: "1",
+          title: "Verify Eligibility & Checkout",
+          text: `Confirm your account has no prior $0 promo and no active plan, select ${activeTier.name}, complete checkout, and save your order number.`,
+        },
+        {
+          num: "2",
+          title: "Contact Live Support with Order ID",
+          text: "Because there is no third-party portal, click Live Support after payment, send your order number, and confirm account details with our specialist.",
+        },
+        {
+          num: "3",
+          title: "Manual Fulfillment Within 48h",
+          text: "Our specialist processes official iOS billing in order queue within 48 hours and updates your order status once activated.",
+        },
+        {
+          num: "4",
+          title: "Sign In & Verify Plan",
+          text: `After receiving completion notice, sign back in to Gemini Web or App to confirm your ${activeTier.name} tier and validity.`,
+        },
+      ]
+    : [
+        {
+          num: "1",
+          title: "自查账号资格并下单",
+          text: `确认账号未充过 0 元购且无生效订阅，核对所选套餐为 ${activeTier.name} 后完成支付并保存订单号。`,
+        },
+        {
+          num: "2",
+          title: "联系客服对接发货",
+          text: "本商品没有第三方自助兑换站，支付后请点击页面「在线客服」出示订单号，按客服指引核对充值所需信息。",
+        },
+        {
+          num: "3",
+          title: "48 小时内人工完成充值",
+          text: "人工专员通过 iOS 正价渠道按单排期完成订阅充值，处理完毕后及时通知并更新订单状态。",
+        },
+        {
+          num: "4",
+          title: "登录核验会员权益",
+          text: `收到发货完成通知后，重新登录 Gemini 网页端或 App 核验 ${activeTier.name} 订阅状态与有效期。`,
+        },
+      ];
 
-  const notices = [
-    "本商品为 iOS 正价渠道人工发货服务，承诺 48 小时内完成处理，无第三方自助兑换站。",
-    "30 天质保覆盖渠道侧异常掉订阅；若因账号共享、频繁切换高风险节点、违规使用等个人原因导致 Google 账号受限或封禁，不在质保范围内。",
-    "能否使用 Antigravity 等其他衍生工具取决于您自身 Google 账号的风控与地区状态，本商品仅保证所选 Gemini 对应档位订阅生效。",
-    "虚拟订阅服务一旦开始充值或开通成功，非商品/渠道原因不支持无理由退换；如遇到账延迟或状态异常，请第一时间联系在线客服排查。",
-  ];
+  const faqs = isEn
+    ? [
+        {
+          q: "Can I order if my account previously used a $0 trial or already has an active plan?",
+          a: "No. This channel requires an account that has never claimed a $0 / free-trial promo and currently has no active Gemini or Google One subscription. Existing subscriptions cannot be overwritten or stacked — please wait until expiry or use an eligible personal account.",
+        },
+        {
+          q: "Why didn't I get an instant code or redeem website link after payment?",
+          a: "This product is fulfilled manually 1-on-1 by our specialists via official iOS billing (no third-party relay portal). Simply open Live Support with your order number right after payment and we will complete it within 48 hours.",
+        },
+        {
+          q: "What does the 30-day warranty cover?",
+          a: "It covers any channel/billing-side subscription drop within 30 days of activation, with prorated refund or restoration. Account suspensions caused by sharing, abusive/high-risk proxies, or Google ToS violations are not covered.",
+        },
+        {
+          q: "Once activated via iOS billing, can I use it on desktop web and Android?",
+          a: "Yes. Subscription entitlements follow your Google account — once active, Web, iOS, and Android apps all sync automatically.",
+        },
+        {
+          q: "Does this guarantee access to Antigravity or other Google tools?",
+          a: "Access to Antigravity or other derived tools depends on your own Google account's region and risk status. This service guarantees activation of your selected Gemini subscription tier.",
+        },
+      ]
+    : [
+        {
+          q: "账号以前充过 0 元购，或者当前还有有效会员，能买这个覆盖充值吗？",
+          a: "不可以。本渠道要求账号从未充过 0 元购，且当前处于无有效订阅状态，不支持覆盖或叠加已有订阅。如原订阅未到期请先等彻底到期，或更换符合条件的个人 Google 账号下单。",
+        },
+        {
+          q: "下单后没有自动弹出卡密或兑换站链接，是正常的吗？",
+          a: "正常。本商品为 iOS 正价渠道人工 1 对 1 发货，不经过第三方自助兑换站。付款后直接点击页面「在线客服」发送订单号即可安排排单，承诺 48 小时内完成充值。",
+        },
+        {
+          q: "30 天质保具体保什么？掉订阅怎么处理？",
+          a: "激活后 30 天内如出现渠道侧原因导致的掉订阅，支持按剩余天数退赔或补齐。若因多人共享、频繁切换高风险节点或违规使用导致的 Google 账号封禁/受限，不在质保范围内。",
+        },
+        {
+          q: "iOS 正价渠道开通后，电脑网页端和安卓手机能用吗？",
+          a: "完全可以。会员权益绑定在您个人 Google 账号下，充值生效后登录 Gemini 网页端、iOS、Android 均可全端同步享受对应档位权益。",
+        },
+        {
+          q: "开通后一定能用反重力（Antigravity）吗？",
+          a: "能否使用 Antigravity 等衍生工具取决于您自身 Google 账号的风控与地区状态，本商品仅保证所选 Gemini 对应档位订阅正常生效。",
+        },
+      ];
+
+  const notices = isEn
+    ? [
+        "Account eligibility: must NEVER have used a $0 promo and must currently have NO active subscription (no overwrite / no family-group stacking).",
+        "Fulfilled manually via official iOS billing within 48 hours — there is no third-party self-redeem portal.",
+        "30-day warranty covers billing-side drops only. Account restrictions or bans from sharing, high-risk IP hopping, or policy violations are excluded.",
+        "Access to Antigravity or other Google ecosystem tools depends on your own Google account's region & risk standing; this item guarantees your Gemini tier.",
+        "Once fulfillment begins or activation completes, digital subscriptions are non-refundable unless caused by product/channel failure. Contact Live Support immediately if you see any delay or anomaly.",
+      ]
+    : [
+        "账号门槛：要求目标账号从未充过 0 元购，且当前无生效订阅（不可覆盖充值、不可在家庭组内叠加）。",
+        "本商品为 iOS 正价渠道人工发货服务，承诺 48 小时内完成处理，无第三方自助兑换站。",
+        "30 天质保覆盖渠道侧异常掉订阅；若因账号共享、频繁切换高风险节点、违规使用等个人原因导致 Google 账号受限或封禁，不在质保范围内。",
+        "能否使用 Antigravity 等其他衍生工具取决于您自身 Google 账号的风控与地区状态，本商品仅保证所选 Gemini 对应档位订阅生效。",
+        "虚拟订阅服务一旦开始充值或开通成功，非商品/渠道原因不支持无理由退换；如遇到账延迟或状态异常，请第一时间联系在线客服排查。",
+      ];
 
   return (
-    <div className="mt-8 w-full space-y-5">
+    <div data-testid="gemini-ios-official-details" className="mt-8 w-full space-y-5">
+      {/* 拍前必读 · 账号资格自检（无0元购 · 不可覆盖） */}
+      <section className="rounded-2xl border-2 border-amber-300/90 bg-gradient-to-br from-amber-50/85 via-orange-50/40 to-white p-5 shadow-xs">
+        <div className="flex items-center gap-2 text-base font-extrabold text-amber-900">
+          <ShieldAlert className="h-5 w-5 shrink-0 text-amber-600" />
+          {isEn
+            ? "Must-Read · Account Eligibility Check Before Ordering"
+            : "拍前必读 · 账号资格自检（未充过 0 元购 · 不可覆盖充值）"}
+        </div>
+        <p className="mt-1.5 text-xs font-semibold leading-5 text-rose-600 sm:text-sm">
+          {isEn
+            ? "Please verify your Google account meets the rules below before ordering — ineligible accounts cannot be overwritten:"
+            : "下单前请务必先确认账号状态，不满足条件无法充值或覆盖："}
+        </p>
+
+        <div className="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="rounded-xl border border-emerald-200/90 bg-white/95 p-4 shadow-2xs">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800 sm:text-sm">
+              <span className="font-black text-emerald-600">✔</span>
+              <span>{isEn ? "Eligible Google Accounts" : "符合下单条件"}</span>
+            </div>
+            <ul className="mt-2 space-y-1.5 text-xs leading-5 text-slate-600">
+              <li>
+                {isEn
+                  ? "• Personal Google / Gemini account that has NEVER claimed a $0 / free-trial promo"
+                  : "• 个人 Google / Gemini 账号，从未充过 0 元购（未领过首月 0 元 / 免费试用）"}
+              </li>
+              <li>
+                {isEn
+                  ? "• Currently has NO active subscription (free plan or fully expired) and not in a family group"
+                  : "• 当前没有任何生效订阅（免费版或已彻底到期），且未加入家庭组"}
+              </li>
+            </ul>
+          </div>
+
+          <div className="rounded-xl border border-rose-200/90 bg-white/95 p-4 shadow-2xs">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-rose-800 sm:text-sm">
+              <span className="font-black text-rose-600">✘</span>
+              <span>{isEn ? "Not Supported (Do Not Order)" : "不可下单 / 不可覆盖充值"}</span>
+            </div>
+            <ul className="mt-2 space-y-1.5 text-xs leading-5 text-slate-600">
+              <li>
+                {isEn
+                  ? "• Accounts that previously used a $0 promo / trial recharge"
+                  : "• 曾经充过 0 元购的账号无法使用本渠道充值"}
+              </li>
+              <li>
+                {isEn
+                  ? "• Accounts with an active Plus / Pro / Ultra subscription (cannot overwrite or stack)"
+                  : "• 已有 Plus / Pro / Ultra 等有效订阅的账号不可覆盖充值或叠加续费"}
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
       {/* 顶部主头图 */}
       <section className="overflow-hidden rounded-2xl border border-indigo-200 bg-white shadow-sm">
         <div className="bg-gradient-to-br from-slate-900 via-indigo-900 to-blue-800 px-6 py-7 text-white">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex rounded-full border border-white/25 bg-white/15 px-3 py-1 text-xs font-semibold">
-              iOS 正价官方渠道
+              {isEn ? "Official iOS Billing" : "iOS 正价官方渠道"}
             </span>
             <span className="inline-flex rounded-full border border-emerald-300/45 bg-emerald-400/20 px-3 py-1 text-xs font-semibold text-emerald-50">
-              30 天质保
+              {isEn ? "30-Day Warranty" : "30 天质保"}
             </span>
             <span className="inline-flex rounded-full border border-amber-300/45 bg-amber-400/20 px-3 py-1 text-xs font-semibold text-amber-50">
-              48 小时内人工发货
+              {isEn ? "Manual Delivery Within 48h" : "48 小时内人工发货"}
             </span>
             <span className="inline-flex rounded-full border border-sky-300/40 bg-sky-400/15 px-3 py-1 text-xs font-semibold text-sky-100">
-              无兑换站 · 客服协助
+              {isEn ? "No Relay Portal · 1-on-1 Support" : "无兑换站 · 客服协助"}
             </span>
           </div>
           <h2 className="mt-3.5 text-balance text-2xl font-black tracking-tight sm:text-3xl">
-            {formatDetailBannerHeading(product.name, `${activeTier.name} 官方正价代充`)}
+            {isEn
+              ? `${activeTier.name} Official iOS Subscription Top-Up`
+              : formatDetailBannerHeading(product.name, `${activeTier.name} 官方正价代充`)}
           </h2>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-100/90">
-            通过正规 Apple iOS 正价渠道为您的个人 Google 账号开通 <strong>{activeTier.name}</strong> 订阅。
-            全程不经过第三方自助兑换站，下单后由人工专员在 <strong>48 小时内</strong> 一对一完成充值发货，并享有 <strong>30 天完整质保</strong>。
+            {isEn ? (
+              <>
+                Activate <strong>{activeTier.name}</strong> directly on your personal Google account via official full-price Apple iOS billing.
+                No third-party relay portal — fulfilled 1-on-1 by our specialist within <strong>48 hours</strong>, backed by a <strong>30-day warranty</strong>.
+              </>
+            ) : (
+              <>
+                通过正规 Apple iOS 正价渠道为您的个人 Google 账号开通 <strong>{activeTier.name}</strong> 订阅。
+                全程不经过第三方自助兑换站，下单后由人工专员在 <strong>48 小时内</strong> 一对一完成充值发货，并享有 <strong>30 天完整质保</strong>。
+              </>
+            )}
           </p>
           <div className="mt-5 flex flex-wrap items-center gap-3">
             <button
@@ -201,9 +466,17 @@ export function GeminiIosOfficialDetails({ product }: { product: Product }) {
               onClick={() => openPublicSupport()}
               className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-slate-900 shadow-sm transition hover:bg-indigo-50"
             >
-              下单后联系在线客服对接发货
+              <Headphones className="h-3.5 w-3.5 text-indigo-600" />
+              {isEn ? "Contact Support After Checkout" : "下单后联系在线客服对接发货"}
               <ArrowRight className="h-3.5 w-3.5 text-indigo-600" />
             </button>
+            <Link
+              href={tutorialHref}
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/20"
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              {isEn ? "Gemini Region & Access Guide" : "查看 Gemini 使用教程"}
+            </Link>
           </div>
         </div>
       </section>
@@ -212,9 +485,13 @@ export function GeminiIosOfficialDetails({ product }: { product: Product }) {
       <section className="overflow-hidden rounded-2xl border border-indigo-200 bg-white">
         <div className="bg-indigo-700 px-5 py-4 text-center text-white">
           <div className="text-xs font-semibold uppercase tracking-wide text-indigo-100">
-            iOS Official Channel Highlights
+            Official iOS Billing Highlights
           </div>
-          <div className="mt-1 text-lg font-bold">正价渠道更稳定 · 30 天质保更安心</div>
+          <div className="mt-1 text-lg font-bold">
+            {isEn
+              ? "Official Billing Stability · 30-Day Full Warranty"
+              : "正价渠道更稳定 · 30 天质保更安心"}
+          </div>
         </div>
         <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
           {highlights.map((item) => {
@@ -237,27 +514,32 @@ export function GeminiIosOfficialDetails({ product }: { product: Product }) {
         </div>
       </section>
 
-      {/* 四档套餐对比 */}
+      {/* 四档套餐对比 + 快捷切换 */}
       <section className="rounded-2xl border border-indigo-200 bg-white p-5">
-        <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
-          <Sparkles className="h-5 w-5 text-indigo-700" />
-          iOS 正价渠道全系档位说明（当前已选：{activeTier.name}）
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
+            <Sparkles className="h-5 w-5 text-indigo-700" />
+            {isEn
+              ? `Official iOS Plan Tiers (Selected: ${activeTier.name})`
+              : `iOS 正价渠道全系档位对比（当前已选：${activeTier.name}）`}
+          </h3>
+          <span className="text-xs text-slate-500">
+            {isEn ? "Click any other tier to switch" : "点击其他档位可直接切换查看"}
+          </span>
+        </div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           {tiers.map((tier) => {
             const isCurrent = tier.key === tierKey;
-            return (
-              <div
-                key={tier.key}
-                className={cn(
-                  "rounded-xl border p-4 transition-colors",
-                  isCurrent
-                    ? "border-indigo-500 bg-indigo-50/70 ring-1 ring-indigo-300"
-                    : "border-slate-200/80 bg-slate-50/40"
-                )}
-              >
+            const tierHref = `${isEn ? "/en" : ""}/products/${tier.slug}`;
+            const cardBody = (
+              <>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-bold text-slate-950">{tier.name}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-bold text-slate-950">{tier.name}</span>
+                    <span className="rounded-md bg-white/80 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 ring-1 ring-indigo-200/80">
+                      {tier.quotaTag}
+                    </span>
+                  </div>
                   <span
                     className={cn(
                       "rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
@@ -266,14 +548,48 @@ export function GeminiIosOfficialDetails({ product }: { product: Product }) {
                         : "bg-slate-200/80 text-slate-700"
                     )}
                   >
-                    {isCurrent ? `当前所选 · ${tier.badge}` : tier.badge}
+                    {isCurrent
+                      ? isEn
+                        ? `Selected · ${tier.badge}`
+                        : `当前所选 · ${tier.badge}`
+                      : tier.badge}
                   </span>
                 </div>
                 <p className="mt-2 text-xs leading-5 text-slate-600">{tier.summary}</p>
-                <div className="mt-2 text-[11px] font-medium text-slate-500">
-                  推荐人群：{tier.audience}
+                <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] font-medium text-slate-500">
+                  <span>
+                    {isEn ? "Best For: " : "推荐人群："}
+                    {tier.audience}
+                  </span>
+                  {!isCurrent ? (
+                    <span className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-indigo-600 group-hover:translate-x-0.5 transition-transform">
+                      {isEn ? "View" : "查看"}
+                      <ArrowRight className="h-3 w-3" />
+                    </span>
+                  ) : null}
                 </div>
-              </div>
+              </>
+            );
+
+            if (isCurrent) {
+              return (
+                <div
+                  key={tier.key}
+                  className="rounded-xl border border-indigo-500 bg-indigo-50/70 p-4 ring-1 ring-indigo-300"
+                >
+                  {cardBody}
+                </div>
+              );
+            }
+
+            return (
+              <Link
+                key={tier.key}
+                href={tierHref}
+                className="group block rounded-xl border border-slate-200/80 bg-slate-50/50 p-4 transition-all hover:border-indigo-300 hover:bg-indigo-50/35 hover:shadow-xs"
+              >
+                {cardBody}
+              </Link>
             );
           })}
         </div>
@@ -283,16 +599,26 @@ export function GeminiIosOfficialDetails({ product }: { product: Product }) {
       <section className="rounded-2xl border border-indigo-200 bg-white p-5">
         <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
           <ShieldCheck className="h-5 w-5 text-indigo-700" />
-          商品说明与交付规则
+          {isEn ? "Product Details & Delivery Rules" : "商品说明与交付规则"}
         </h3>
         <div className="mt-4 space-y-3">
-          {rules.map(([label, text]) => (
+          {rules.map((item) => (
             <div
-              key={label}
-              className="rounded-xl border border-indigo-100 bg-indigo-50/30 px-4 py-3 text-sm leading-6"
+              key={item.label}
+              className={cn(
+                "rounded-xl border px-4 py-3 text-sm leading-6",
+                item.highlight
+                  ? "border-amber-300/90 bg-amber-50/75"
+                  : "border-indigo-100 bg-indigo-50/30"
+              )}
             >
-              <span className="font-semibold text-slate-950">{label}：</span>
-              <span className="text-slate-600">{text}</span>
+              <span className={cn("font-semibold", item.highlight ? "text-amber-900" : "text-slate-950")}>
+                {item.label}
+                {isEn ? ": " : "："}
+              </span>
+              <span className={item.highlight ? "font-medium text-amber-950" : "text-slate-600"}>
+                {item.text}
+              </span>
             </div>
           ))}
         </div>
@@ -302,16 +628,46 @@ export function GeminiIosOfficialDetails({ product }: { product: Product }) {
       <section className="rounded-2xl border border-indigo-200 bg-white p-5">
         <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
           <CheckCircle2 className="h-5 w-5 text-indigo-700" />
-          下单与人工发货流程（无兑换站）
+          {isEn
+            ? "Order & Manual Fulfillment Process (No Relay Portal)"
+            : "下单与人工发货流程（无兑换站）"}
+        </h3>
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {steps.map((step) => (
+            <div
+              key={step.num}
+              className="flex items-start gap-3 rounded-xl border border-indigo-100 bg-indigo-50/30 p-4"
+            >
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-700 text-xs font-bold text-white shadow-2xs">
+                {step.num}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-semibold text-slate-950">{step.title}</div>
+                <p className="mt-1 text-xs leading-5 text-slate-600 sm:text-sm sm:leading-6">
+                  {step.text}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 常见问题 FAQ */}
+      <section className="rounded-2xl border border-slate-200/90 bg-white p-5">
+        <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">
+          <HelpCircle className="h-5 w-5 text-indigo-600" />
+          {isEn ? "Frequently Asked Questions (FAQ)" : "常见问题 FAQ"}
         </h3>
         <div className="mt-4 space-y-3">
-          {steps.map(([title, text]) => (
+          {faqs.map((item) => (
             <div
-              key={title}
-              className="rounded-xl border border-indigo-100 bg-indigo-50/30 px-4 py-3"
+              key={item.q}
+              className="rounded-xl border border-slate-100 bg-slate-50/75 p-4"
             >
-              <div className="text-sm font-semibold text-slate-950">{title}</div>
-              <p className="mt-1 text-sm leading-6 text-slate-600">{text}</p>
+              <div className="text-xs font-bold text-slate-900 sm:text-sm">Q: {item.q}</div>
+              <p className="mt-1.5 text-xs leading-5 text-slate-600 sm:text-sm sm:leading-6">
+                {item.a}
+              </p>
             </div>
           ))}
         </div>
@@ -321,7 +677,7 @@ export function GeminiIosOfficialDetails({ product }: { product: Product }) {
       <section className="rounded-2xl border border-amber-200 bg-amber-50/60 p-5">
         <h3 className="flex items-center gap-2 text-base font-bold text-amber-800">
           <ShieldAlert className="h-5 w-5 text-amber-600" />
-          售后质保与拍前须知
+          {isEn ? "Warranty & Buyer Notice" : "售后质保与拍前须知"}
         </h3>
         <ul className="mt-3 space-y-2 text-sm leading-6 text-slate-700">
           {notices.map((item) => (
@@ -2510,6 +2866,8 @@ function GeminiCustomDetailSections({ detailText }: { detailText: string }) {
 }
 
 function GeminiGoogleTutorialFooter() {
+  const { locale } = useStorefrontLocale();
+  const isEn = locale === "en";
   return (
     <section className="mt-6 rounded-2xl border border-blue-200/90 bg-gradient-to-r from-blue-50/90 via-indigo-50/55 to-blue-50/90 p-4 sm:p-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -2519,18 +2877,22 @@ function GeminiGoogleTutorialFooter() {
           </div>
           <div>
             <h3 className="text-sm font-bold text-slate-900">
-              需要 Google 账号改区、绑卡或扫码降级短信教程？
+              {isEn
+                ? "Need Google region switching, billing, or SMS verification help?"
+                : "需要 Google 账号改区、绑卡或扫码降级短信教程？"}
             </h3>
             <p className="mt-0.5 text-xs text-slate-600">
-              点击前往站内 Google 使用教程中心查看完整图文指引。
+              {isEn
+                ? "Open our Google & Gemini Tutorial Center for step-by-step illustrated guides."
+                : "点击前往站内 Google 使用教程中心查看完整图文指引。"}
             </p>
           </div>
         </div>
         <Link
-          href="/tutorials?topic=google-region"
+          href={isEn ? "/en/tutorials/fix-gmail-gemini-region" : "/tutorials?topic=google-region"}
           className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-blue-700"
         >
-          <span>查看 Google 教程</span>
+          <span>{isEn ? "View Google Guide" : "查看 Google 教程"}</span>
           <ArrowRight className="h-3.5 w-3.5" />
         </Link>
       </div>

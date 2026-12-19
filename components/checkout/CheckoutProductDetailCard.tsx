@@ -288,8 +288,8 @@ export function ProductDetailCard({
         {loading && !product.description && !product.detail ? (
           <ProductDetailSkeleton />
         ) : (product.name.toLowerCase().includes("gemini") &&
-            (product.name.includes("正价渠道") || product.name.includes("48小时内人工发货"))) ||
-          /^gemini-(plus|pro|ultra-x5|ultra-x20)-ios-official$/.test(String(product.metadata?.slug ?? "")) ? (
+            (product.name.includes("正价渠道") || product.name.includes("正规卡付") || product.name.includes("48小时内人工发货"))) ||
+          /^gemini-(plus|pro|ultra-x5|ultra-x20)-ios-official$/.test(String(product.metadata?.slug ?? product.slug ?? "")) ? (
           <GeminiIosOfficialDetails product={product} />
         ) : product.name.includes("3个月") && product.name.toLowerCase().includes("gemini") || String(product.metadata?.slug ?? "").includes("gemini-ai-pro-3m-wesub") ? (
           <GeminiPro3mWesubDetails product={product} />
