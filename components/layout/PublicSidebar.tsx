@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -52,6 +52,13 @@ import {
   subscribeCatalogRoutePending,
 } from "@/lib/motion/catalog-route-exit";
 import { isLitePerfTierActive } from "@/lib/motion/perf-tier";
+import {
+  applySidebarDragRubberBand,
+  computeSidebarDragGeometry,
+  resolveSidebarDragCommit,
+  SIDEBAR_DRAG_CARAMEL_EXPANDED_EMBED_OFFSET,
+  SIDEBAR_DRAG_PANEL_LEFT_GUTTER,
+} from "@/lib/motion/sidebar-drawer-drag";
 import { isHomeStorefrontPath, startStorefrontPageExit } from "@/lib/motion/storefront-page-transition";
 import OptionLoadingSpinner from "@/components/ui/OptionLoadingSpinner";
 import { JianlianBrandLockup } from "@/components/brand/JianlianBrandLockup";
@@ -91,11 +98,12 @@ export type SidebarHandleVariant =
 type PublicSidebarProps = {
   onSupportOpen: () => void;
   mobileNavigationUntilLg?: boolean;
-  /** 首页默认收起；通过侧边边缘手柄或顶栏展开时右侧推开靠右，收回时首页恢复居中 */
+  /** 首页默认收起；通过侧边边缘手柄点击或拖拽展开时右侧推开靠右，收回时首页恢复居中 */
   drawerMode?: boolean;
   drawerOpen?: boolean;
   onDrawerClose?: () => void;
   onDrawerToggle?: () => void;
+  onDrawerOpenChange?: (open: boolean) => void;
   revealOnMount?: boolean;
   /** 侧栏边缘展开按钮的视觉样式变体（供对比挑选，默认 caramel 焦糖竖签） */
   edgeHandleVariant?: SidebarHandleVariant;
@@ -123,6 +131,7 @@ export default function PublicSidebar({
   drawerOpen = false,
   onDrawerClose,
   onDrawerToggle,
+  onDrawerOpenChange,
   revealOnMount = false,
   edgeHandleVariant = "caramel",
 }: PublicSidebarProps) {
@@ -132,9 +141,362 @@ export default function PublicSidebar({
   const { visibleHrefs, primaryCategories, confirmed, status, rows } = useVisibleStorefrontCategoryHrefs();
   const pendingCatalogRoute = useSyncExternalStore(subscribeCatalogRoutePending, getCatalogRoutePending, getServerCatalogRoutePending);
   const [clickedHref, setClickedHref] = useState<string>("");
+  const [isDragging, setIsDragging] = useState(false);
+  const [isSnapping, setIsSnapping] = useState(false);
   const navTokenRef = useRef(0);
   const initialScrollSyncedRef = useRef(false);
+  const asideRef = useRef<HTMLElement | null>(null);
+  const handleRef = useRef<HTMLButtonElement | null>(null);
+  const scrimRef = useRef<HTMLDivElement | null>(null);
+  const caramelChevronRef = useRef<SVGSVGElement | null>(null);
+  const snapTimerRef = useRef<number | null>(null);
+  const suppressNextClickRef = useRef(false);
+  const dragStateRef = useRef<{
+    source: "handle" | "panel";
+    pointerId: number;
+    startX: number;
+    startY: number;
+    lastX: number;
+    lastTime: number;
+    velocityX: number;
+    initialOpen: boolean;
+    sidebarWidth: number;
+    active: boolean;
+    currentProgress: number;
+  } | null>(null);
   const navScrollFade = useDynamicScrollFade<HTMLElement>([pathname, confirmed, status]);
+
+  const clearInlineDragStyles = useCallback(() => {
+    const asideEl = asideRef.current;
+    const handleEl = handleRef.current;
+    const scrimEl = scrimRef.current;
+    const chevronEl = caramelChevronRef.current;
+
+    if (asideEl) {
+      asideEl.classList.remove(styles.panelDragging, styles.panelSnapping);
+      asideEl.style.transform = "";
+      asideEl.style.opacity = "";
+      asideEl.style.pointerEvents = "";
+    }
+    if (handleEl) {
+      handleEl.classList.remove(styles.edgeHandleDragging, styles.edgeHandleSnapping);
+      handleEl.style.transform = "";
+      delete handleEl.dataset.dragCommit;
+    }
+    if (chevronEl) {
+      chevronEl.style.transform = "";
+    }
+    if (scrimEl) {
+      scrimEl.classList.remove(styles.dragScrimDragging);
+      scrimEl.style.opacity = "0";
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!drawerMode || isMobile) {
+      if (snapTimerRef.current !== null) {
+        window.clearTimeout(snapTimerRef.current);
+        snapTimerRef.current = null;
+      }
+      dragStateRef.current = null;
+      suppressNextClickRef.current = false;
+      clearInlineDragStyles();
+      setIsDragging(false);
+      setIsSnapping(false);
+    }
+  }, [drawerMode, isMobile, pathname, clearInlineDragStyles]);
+
+  useEffect(() => {
+    return () => {
+      if (snapTimerRef.current !== null) {
+        window.clearTimeout(snapTimerRef.current);
+        snapTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const applyDragVisualFrame = useCallback(
+    (progress: number, initialOpen: boolean, sidebarWidth: number, velocityX: number) => {
+      const asideEl = asideRef.current;
+      const handleEl = handleRef.current;
+      const scrimEl = scrimRef.current;
+      const chevronEl = caramelChevronRef.current;
+      const geom = computeSidebarDragGeometry(progress, sidebarWidth);
+
+      if (asideEl) {
+        asideEl.style.transform = `translate3d(${geom.panelTranslateX.toFixed(2)}px, 0, 0)`;
+        asideEl.style.opacity = geom.panelOpacity.toFixed(3);
+        asideEl.style.pointerEvents = "none";
+      }
+      if (handleEl) {
+        if (edgeHandleVariant === "caramel") {
+          handleEl.style.transform = `translate3d(${geom.caramelHandleTranslateX.toFixed(2)}px, -50%, 0)`;
+        } else {
+          const deltaX = (progress - (initialOpen ? 1 : 0)) * geom.openEdge;
+          handleEl.style.transform = `translate3d(${deltaX.toFixed(2)}px, -50%, 0)`;
+        }
+        const willSwitch = resolveSidebarDragCommit(initialOpen, progress, velocityX) !== initialOpen;
+        handleEl.dataset.dragCommit = willSwitch ? "true" : "false";
+      }
+      if (chevronEl && edgeHandleVariant === "caramel") {
+        chevronEl.style.transform = `rotate(${geom.chevronRotateDeg.toFixed(1)}deg)`;
+      }
+      if (scrimEl) {
+        scrimEl.style.opacity = geom.scrimOpacity.toFixed(3);
+      }
+    },
+    [edgeHandleVariant]
+  );
+
+  const finishSidebarDrag = useCallback(
+    (commitOpen: boolean, sidebarWidth: number, initialOpen: boolean) => {
+      suppressNextClickRef.current = true;
+      window.setTimeout(() => {
+        suppressNextClickRef.current = false;
+      }, 260);
+
+      const asideEl = asideRef.current;
+      const handleEl = handleRef.current;
+      const scrimEl = scrimRef.current;
+      const chevronEl = caramelChevronRef.current;
+      const openEdge = SIDEBAR_DRAG_PANEL_LEFT_GUTTER + (sidebarWidth > 0 ? sidebarWidth : 232);
+
+      // 1. 离开拖拽无过渡态并切入弹性吸附曲线（此时内联样式仍停留在松手帧）
+      asideEl?.classList.remove(styles.panelDragging);
+      handleEl?.classList.remove(styles.edgeHandleDragging);
+      scrimEl?.classList.remove(styles.dragScrimDragging);
+      if (handleEl) delete handleEl.dataset.dragCommit;
+
+      asideEl?.classList.add(styles.panelSnapping);
+      handleEl?.classList.add(styles.edgeHandleSnapping);
+
+      // 2. 触发单次 reflow 锁定起点帧，确保浏览器从松手坐标直接弹簧插值到终点
+      if (asideEl) void asideEl.offsetWidth;
+
+      // 3. 同步写入终态坐标启动无跳闪弹簧回弹/吸附
+      if (asideEl) {
+        asideEl.style.transform = commitOpen
+          ? "translate3d(0px, 0, 0)"
+          : `translate3d(-${openEdge + 16}px, 0, 0)`;
+        asideEl.style.opacity = commitOpen ? "1" : "0";
+        asideEl.style.pointerEvents = commitOpen ? "" : "none";
+      }
+      if (handleEl) {
+        if (edgeHandleVariant === "caramel") {
+          const targetX = commitOpen ? openEdge - SIDEBAR_DRAG_CARAMEL_EXPANDED_EMBED_OFFSET : 0;
+          handleEl.style.transform = `translate3d(${targetX}px, -50%, 0)`;
+        } else {
+          handleEl.style.transform = "";
+        }
+      }
+      if (chevronEl && edgeHandleVariant === "caramel") {
+        chevronEl.style.transform = commitOpen ? "rotate(180deg)" : "rotate(0deg)";
+      }
+      if (scrimEl) {
+        scrimEl.style.opacity = "0";
+      }
+
+      setIsDragging(false);
+      setIsSnapping(true);
+
+      if (commitOpen !== initialOpen) {
+        if (onDrawerOpenChange) {
+          onDrawerOpenChange(commitOpen);
+        } else if (commitOpen) {
+          onDrawerToggle?.();
+        } else {
+          onDrawerClose?.();
+        }
+      }
+
+      if (snapTimerRef.current !== null) {
+        window.clearTimeout(snapTimerRef.current);
+      }
+      snapTimerRef.current = window.setTimeout(() => {
+        clearInlineDragStyles();
+        setIsSnapping(false);
+        snapTimerRef.current = null;
+      }, 400);
+    },
+    [clearInlineDragStyles, edgeHandleVariant, onDrawerClose, onDrawerOpenChange, onDrawerToggle]
+  );
+
+  const handleEdgePointerDown = useCallback(
+    (event: ReactPointerEvent<HTMLButtonElement>) => {
+      if (!drawerMode || isMobile) return;
+      if (event.pointerType === "mouse" && event.button !== 0) return;
+
+      if (snapTimerRef.current !== null) {
+        window.clearTimeout(snapTimerRef.current);
+        snapTimerRef.current = null;
+        clearInlineDragStyles();
+        setIsSnapping(false);
+      }
+
+      const sidebarWidth = asideRef.current?.offsetWidth || 232;
+      dragStateRef.current = {
+        source: "handle",
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        lastX: event.clientX,
+        lastTime: performance.now(),
+        velocityX: 0,
+        initialOpen: drawerOpen,
+        sidebarWidth,
+        active: false,
+        currentProgress: drawerOpen ? 1 : 0,
+      };
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } catch {
+        // Synthetic or unsupported pointer capture environments degrade safely.
+      }
+    },
+    [clearInlineDragStyles, drawerMode, drawerOpen, isMobile]
+  );
+
+  const handleEdgePointerMove = useCallback(
+    (event: ReactPointerEvent<HTMLButtonElement>) => {
+      const state = dragStateRef.current;
+      if (!state || state.source !== "handle" || state.pointerId !== event.pointerId) return;
+
+      const dx = event.clientX - state.startX;
+      const dy = event.clientY - state.startY;
+
+      if (!state.active) {
+        if (Math.abs(dx) < 6 || Math.abs(dx) < Math.abs(dy) * 0.85) return;
+        state.active = true;
+        asideRef.current?.classList.add(styles.panelDragging);
+        handleRef.current?.classList.add(styles.edgeHandleDragging);
+        scrimRef.current?.classList.add(styles.dragScrimDragging);
+        setIsDragging(true);
+      }
+
+      event.preventDefault();
+      const now = performance.now();
+      const dt = Math.max(1, now - state.lastTime);
+      const instantVx = (event.clientX - state.lastX) / dt;
+      state.velocityX = state.velocityX * 0.35 + instantVx * 0.65;
+      state.lastX = event.clientX;
+      state.lastTime = now;
+
+      const openEdge = SIDEBAR_DRAG_PANEL_LEFT_GUTTER + state.sidebarWidth;
+      const rawProgress = state.initialOpen ? 1 + dx / openEdge : dx / openEdge;
+      const progress = applySidebarDragRubberBand(rawProgress);
+      state.currentProgress = progress;
+
+      applyDragVisualFrame(progress, state.initialOpen, state.sidebarWidth, state.velocityX);
+    },
+    [applyDragVisualFrame]
+  );
+
+  const handleEdgePointerEnd = useCallback(
+    (event: ReactPointerEvent<HTMLButtonElement>, cancelled = false) => {
+      const state = dragStateRef.current;
+      if (!state || state.source !== "handle" || state.pointerId !== event.pointerId) return;
+      dragStateRef.current = null;
+      try {
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+          event.currentTarget.releasePointerCapture(event.pointerId);
+        }
+      } catch {
+        // Ignore release errors when capture already ended.
+      }
+
+      if (!state.active) return;
+      const commitOpen = cancelled
+        ? state.initialOpen
+        : resolveSidebarDragCommit(state.initialOpen, state.currentProgress, state.velocityX);
+      finishSidebarDrag(commitOpen, state.sidebarWidth, state.initialOpen);
+    },
+    [finishSidebarDrag]
+  );
+
+  const handlePanelPointerDown = useCallback(
+    (event: ReactPointerEvent<HTMLElement>) => {
+      if (!drawerMode || !drawerOpen || isMobile) return;
+      if (event.pointerType === "mouse" && event.button !== 0) return;
+
+      const sidebarWidth = asideRef.current?.offsetWidth || 232;
+      dragStateRef.current = {
+        source: "panel",
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        lastX: event.clientX,
+        lastTime: performance.now(),
+        velocityX: 0,
+        initialOpen: true,
+        sidebarWidth,
+        active: false,
+        currentProgress: 1,
+      };
+    },
+    [drawerMode, drawerOpen, isMobile]
+  );
+
+  const handlePanelPointerMove = useCallback(
+    (event: ReactPointerEvent<HTMLElement>) => {
+      const state = dragStateRef.current;
+      if (!state || state.source !== "panel" || state.pointerId !== event.pointerId) return;
+
+      const dx = event.clientX - state.startX;
+      const dy = event.clientY - state.startY;
+
+      if (!state.active) {
+        if (dx > -14 || Math.abs(dx) <= Math.abs(dy) * 1.4) return;
+        state.active = true;
+        try {
+          event.currentTarget.setPointerCapture(event.pointerId);
+        } catch {
+          // Safe fallback if pointer capture is unavailable.
+        }
+        asideRef.current?.classList.add(styles.panelDragging);
+        handleRef.current?.classList.add(styles.edgeHandleDragging);
+        scrimRef.current?.classList.add(styles.dragScrimDragging);
+        setIsDragging(true);
+      }
+
+      event.preventDefault();
+      const now = performance.now();
+      const dt = Math.max(1, now - state.lastTime);
+      const instantVx = (event.clientX - state.lastX) / dt;
+      state.velocityX = state.velocityX * 0.35 + instantVx * 0.65;
+      state.lastX = event.clientX;
+      state.lastTime = now;
+
+      const openEdge = SIDEBAR_DRAG_PANEL_LEFT_GUTTER + state.sidebarWidth;
+      const rawProgress = 1 + dx / openEdge;
+      const progress = applySidebarDragRubberBand(rawProgress);
+      state.currentProgress = progress;
+
+      applyDragVisualFrame(progress, true, state.sidebarWidth, state.velocityX);
+    },
+    [applyDragVisualFrame]
+  );
+
+  const handlePanelPointerEnd = useCallback(
+    (event: ReactPointerEvent<HTMLElement>, cancelled = false) => {
+      const state = dragStateRef.current;
+      if (!state || state.source !== "panel" || state.pointerId !== event.pointerId) return;
+      dragStateRef.current = null;
+      try {
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+          event.currentTarget.releasePointerCapture(event.pointerId);
+        }
+      } catch {
+        // Ignore release errors.
+      }
+
+      if (!state.active) return;
+      const commitOpen = cancelled
+        ? true
+        : resolveSidebarDragCommit(true, state.currentProgress, state.velocityX);
+      finishSidebarDrag(commitOpen, state.sidebarWidth, true);
+    },
+    [finishSidebarDrag]
+  );
 
   useEffect(() => {
     if (!clickedHref) return;
@@ -452,18 +814,42 @@ export default function PublicSidebar({
   };
 
   const isHidden = drawerMode && !drawerOpen;
+  const shouldShowHomeNudge = drawerMode && !drawerOpen && !isMobile && !isDragging && !isSnapping;
 
   return (
     <>
       {drawerMode && !isMobile ? (
+        <div
+          ref={scrimRef}
+          aria-hidden="true"
+          data-testid="home-sidebar-drag-scrim"
+          className={styles.dragScrim}
+        />
+      ) : null}
+      {drawerMode && !isMobile ? (
         <button
+          ref={handleRef}
           type="button"
           data-testid="home-sidebar-edge-toggle"
           data-handle-variant={edgeHandleVariant}
-          onClick={() => (onDrawerToggle ? onDrawerToggle() : onDrawerClose?.())}
+          data-home-nudge={shouldShowHomeNudge ? "true" : "false"}
+          data-dragging={isDragging ? "true" : "false"}
+          onPointerDown={handleEdgePointerDown}
+          onPointerMove={handleEdgePointerMove}
+          onPointerUp={(event) => handleEdgePointerEnd(event, false)}
+          onPointerCancel={(event) => handleEdgePointerEnd(event, true)}
+          onDragStart={(event) => event.preventDefault()}
+          onClick={() => {
+            if (suppressNextClickRef.current) {
+              suppressNextClickRef.current = false;
+              return;
+            }
+            if (onDrawerToggle) onDrawerToggle();
+            else onDrawerClose?.();
+          }}
           aria-expanded={drawerOpen}
-          aria-label={drawerOpen ? "收起侧边导航栏" : "展开侧边导航栏"}
-          title={drawerOpen ? "收起导航栏" : "展开导航栏"}
+          aria-label={drawerOpen ? "点击或向左拖回收起侧边导航栏" : "点击或向右拖出展开侧边导航栏"}
+          title={drawerOpen ? "点击或向左拖回收起导航栏" : "点击或向右拖出展开导航栏"}
           className={cn(
             styles.edgeHandle,
             edgeHandleVariant === "brass-pull" && styles.edgeHandleBrassPull,
@@ -477,6 +863,7 @@ export default function PublicSidebar({
             "group hidden flex-col items-center justify-center gap-1.5 focus:outline-none",
             mobileNavigationUntilLg ? "lg:flex" : "md:flex",
             drawerOpen && styles.edgeHandleExpanded,
+            shouldShowHomeNudge && styles.edgeHandleHomeNudge,
           )}
         >
           {edgeHandleVariant === "brass-pull" ? (
@@ -558,11 +945,18 @@ export default function PublicSidebar({
                     ? "bg-[#D96325]/60"
                     : "bg-[#FFF3E6] shadow-[0_0_0_3px_rgba(255,243,230,0.22)]"
                 )}
-              />
+              >
+                {shouldShowHomeNudge ? (
+                  <span aria-hidden="true" className={styles.edgeHandleDotHalo} />
+                ) : null}
+              </span>
               <ChevronsRight
+                ref={caramelChevronRef}
                 className={cn(
                   "relative z-10 h-4 w-4 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
-                  drawerOpen ? "rotate-180 group-hover:-translate-x-0.5" : "group-hover:translate-x-0.5"
+                  isDragging && "!transition-none",
+                  drawerOpen ? "rotate-180 group-hover:-translate-x-0.5" : "group-hover:translate-x-0.5",
+                  shouldShowHomeNudge && styles.edgeHandleChevronNudge
                 )}
               />
               <span className="relative z-10 text-[11px] font-extrabold leading-none tracking-[0.16em] [writing-mode:vertical-rl]">
@@ -613,16 +1007,37 @@ export default function PublicSidebar({
               </span>
             </>
           )}
-          <span className="pointer-events-none absolute left-full ml-3 whitespace-nowrap rounded-full border border-[#241B15]/10 bg-[#1B1511] px-2.5 py-1 text-[11px] font-semibold tracking-wide text-[#FAF6EF] opacity-0 shadow-md transition-opacity duration-200 group-hover:opacity-100">
-            {drawerOpen ? "收起左侧导航栏" : "展开全部商品分类"}
+          <span
+            className={cn(
+              "pointer-events-none absolute left-full ml-3 whitespace-nowrap rounded-full border border-[#241B15]/10 bg-[#1B1511] px-2.5 py-1 text-[11px] font-semibold tracking-wide text-[#FAF6EF] opacity-0 shadow-md transition-opacity duration-200 group-hover:opacity-100",
+              isDragging && "!opacity-0"
+            )}
+          >
+            {drawerOpen ? "点击或向左拖回导航栏" : "点击或向右拖出导航栏"}
           </span>
         </button>
       ) : null}
       <aside
+        ref={asideRef}
         data-testid="public-desktop-sidebar"
         data-sidebar-drawer-mode={drawerMode ? "true" : "false"}
         data-sidebar-open={isHidden ? "false" : "true"}
-        aria-hidden={isHidden ? true : undefined}
+        data-sidebar-dragging={isDragging ? "true" : "false"}
+        aria-hidden={isHidden && !isDragging ? true : undefined}
+        onPointerDown={handlePanelPointerDown}
+        onPointerMove={handlePanelPointerMove}
+        onPointerUp={(event) => handlePanelPointerEnd(event, false)}
+        onPointerCancel={(event) => handlePanelPointerEnd(event, true)}
+        onDragStart={(event) => {
+          if (drawerMode && drawerOpen && !isMobile) event.preventDefault();
+        }}
+        onClickCapture={(event) => {
+          if (suppressNextClickRef.current) {
+            suppressNextClickRef.current = false;
+            event.preventDefault();
+            event.stopPropagation();
+          }
+        }}
         className={cn(
           styles.panel,
           "fixed z-40 hidden w-[var(--storefront-sidebar-width)] flex-col",

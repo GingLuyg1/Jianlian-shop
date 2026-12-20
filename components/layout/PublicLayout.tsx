@@ -221,6 +221,17 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
     setHomeSidebarOpen(false);
   }, []);
 
+  const handleManualSidebarOpenChange = useCallback((nextOpen: boolean) => {
+    if (!nextOpen && autoOpenedSidebarRef.current) {
+      dismissedAtBottomRef.current = true;
+    }
+    if (nextOpen) {
+      dismissedAtBottomRef.current = false;
+    }
+    autoOpenedSidebarRef.current = false;
+    setHomeSidebarOpen(nextOpen);
+  }, []);
+
   useEffect(() => {
     if (!homeSidebarOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -320,6 +331,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
         drawerOpen={homeSidebarOpen}
         onDrawerClose={handleManualSidebarClose}
         onDrawerToggle={handleManualSidebarToggle}
+        onDrawerOpenChange={handleManualSidebarOpenChange}
         revealOnMount={revealSidebarOnMount}
         edgeHandleVariant={sidebarHandleVariant}
       />
