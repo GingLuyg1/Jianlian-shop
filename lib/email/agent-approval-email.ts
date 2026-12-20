@@ -31,8 +31,8 @@ export function buildAgentApprovalEmailContent(input: AgentApprovalEmailInput) {
 
   const ipNoteHtml =
     ipCount > 0
-      ? `<div style="margin-top:10px;font-size:12.5px;color:#57534e;line-height:1.6;">已自动将您申请时填写的 <strong>${ipCount}</strong> 个服务器 IP 加入白名单。<br><span style="color:#78716c;">${ipCount} server IP(s) from your application have been automatically whitelisted.</span></div>`
-      : `<div style="margin-top:10px;font-size:12.5px;color:#57534e;line-height:1.6;">调用接口前，请先登录开发者 API 控制台配置您的服务器出口 IP 白名单。<br><span style="color:#78716c;">Please add your server egress IP to the whitelist in the Developer API Console before making requests.</span></div>`;
+      ? `<div style="margin-top:10px;font-size:12.5px;color:#57534e;line-height:1.6;">已自动将您申请时填写的 <strong>${ipCount}</strong> 个服务器 IP 加入白名单；如需新增或变更出口 IP，请随时联系官网在线客服协助配置。<br><span style="color:#78716c;">${ipCount} server IP(s) from your application have been whitelisted automatically. Contact Live Support whenever you need to add or update egress IPs.</span></div>`
+      : `<div style="margin-top:10px;font-size:12.5px;color:#57534e;line-height:1.6;">当前暂未绑定固定出口 IP 白名单。为保障生产凭证安全，强烈建议联系官网在线客服为您添加服务器公网出口 IP 白名单（支持 IPv4 单 IP / <code>/8~/32</code> 网段或 IPv6 单 IP）。<br><span style="color:#78716c;">No IP whitelist is bound yet. For production security, please contact Live Support to whitelist your server egress IP(s) (IPv4 single / /8–/32 CIDR, or IPv6 single IP).</span></div>`;
 
   const html = `<!DOCTYPE html>
 <html lang="zh-CN">
@@ -88,12 +88,12 @@ export function buildAgentApprovalEmailContent(input: AgentApprovalEmailInput) {
               <div style="padding:20px;border-radius:16px;background:linear-gradient(180deg,#fff7ed 0%,#fffbf7 100%);border:1px solid #fed7aa;">
                 <div style="font-size:14px;font-weight:700;color:#9a3412;">🚀 接下来的接入步骤 / Next Steps</div>
                 <div style="margin-top:8px;font-size:13px;color:#44403c;line-height:1.7;">
-                  1. 登录官网前往「开发者 API 控制台」获取或重置您的 <strong>AppSecret</strong>（为保障账户安全，密钥不在邮件中明文发送）。<br>
-                  <span style="color:#78716c;font-size:12px;">Sign in to the Developer API Console to obtain or rotate your AppSecret (never sent in plaintext via email).</span>
+                  1. 登录官网前往「开发者控制台（/account/api）」点击「重置密钥」即可签发并保存您的专属 <strong>AppSecret</strong>（为保障账户安全，密钥不在邮件中明文发送）。<br>
+                  <span style="color:#78716c;font-size:12px;">Sign in to the Developer API Console (/account/api) and rotate your AppSecret to obtain the plaintext credential (never sent in plaintext via email).</span>
                 </div>
                 <div style="margin-top:8px;font-size:13px;color:#44403c;line-height:1.7;">
-                  2. 在账号充值中保持充足余额，并参考开放平台 API 文档完成 Dujiao-Next 签名对接。<br>
-                  <span style="color:#78716c;font-size:12px;">Top up your account balance and follow the Open API Docs to integrate Dujiao-Next signing.</span>
+                  2. 在请求头携带 <code>Authorization: Bearer &lt;AppSecret&gt;</code> 与 <code>X-Merchant-Id: ${escapeHtml(appId)}</code>，参考开放平台开发文档完成通用 Bearer REST API v1 对接（查询余额、在售目录、SKU 库存与订单交付内容）。<br>
+                  <span style="color:#78716c;font-size:12px;">Authenticate via Bearer REST API v1 headers (Authorization: Bearer &lt;AppSecret&gt; and X-Merchant-Id) following the Open API Docs.</span>
                 </div>
                 ${ipNoteHtml}
 
@@ -113,8 +113,8 @@ export function buildAgentApprovalEmailContent(input: AgentApprovalEmailInput) {
 
           <tr>
             <td style="padding:16px 28px 24px;background:#fffaf5;border-top:1px solid #f3e3d3;font-size:11.5px;color:#78716c;line-height:1.65;text-align:center;">
-              如有对接或白名单配置疑问，请随时联系官网在线客服。<br>
-              Need integration help? Contact Jianlian Live Support anytime.<br>
+              如有对接、白名单增删或定制协议评估需求，请随时联系官网在线客服。<br>
+              Need integration help or IP whitelist updates? Contact Jianlian Live Support anytime.<br>
               <span style="color:#a8a29e;">本邮件由系统自动发送，请勿直接回复 · © ${new Date().getFullYear()} Jianlian Shop</span>
             </td>
           </tr>
@@ -131,14 +131,15 @@ export function buildAgentApprovalEmailContent(input: AgentApprovalEmailInput) {
     `商户名称 / Merchant: ${merchantName}`,
     `AppID: ${appId}`,
     ipCount > 0
-      ? `IP 白名单：已自动加入 ${ipCount} 个申请 IP / ${ipCount} server IP(s) whitelisted.`
-      : "IP 白名单：请先在控制台添加您的服务器出口 IP / Please whitelist your server egress IP in the console.",
+      ? `IP 白名单：已自动加入 ${ipCount} 个申请 IP，如需增删请联系官网在线客服 / ${ipCount} server IP(s) whitelisted; contact Live Support for updates.`
+      : "IP 白名单：暂未绑定，请联系官网在线客服为您添加服务器公网出口 IP / No IP whitelist bound yet; contact Live Support to add your server egress IP.",
     "",
-    `开发者控制台 / API Console: ${apiConsoleUrl}`,
+    "鉴权方式 / Authentication: Bearer REST API v1 (Authorization: Bearer <AppSecret> + X-Merchant-Id)",
+    `开发者控制台 / Open API Console: ${apiConsoleUrl}`,
     `接口文档 / API Docs: ${apiDocsUrl}`,
     "",
-    "出于安全原因，AppSecret 不会通过邮件明文发送；请登录后在控制台获取或联系客服协助。",
-    "For security reasons, AppSecret is never sent via email. Please sign in to the Developer Console to manage credentials.",
+    "出于安全原因，AppSecret 不会通过邮件明文发送；请登录开发者控制台（/account/api）点击「重置密钥」获取并妥善保存。",
+    "For security reasons, AppSecret is never sent in plaintext via email. Sign in to the Developer Console (/account/api) to issue or rotate your credential.",
   ].join("\n");
 
   return { subject, html, text };

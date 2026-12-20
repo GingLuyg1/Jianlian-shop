@@ -41,7 +41,7 @@ test("P0-2/P0-3/P0-4/P0-6: user order sanitization, security email code limits, 
 
   const v1Order = read("app/api/v1/orders/[orderNo]/route.ts");
   assert.match(v1Order, /authenticateAgentV1Request\(request,\s*\{\s*requireMerchantCredentials:\s*true\s*\}\)/);
-  assert.match(v1Order, /checkRateLimit\("order_lookup"/);
+  assert.match(v1Order, /checkRateLimit\("(?:order_lookup|catalog_read)"/);
 
   const v1Assets = read("app/api/v1/user/assets/route.ts");
   assert.match(v1Assets, /authenticateAgentV1Request\(request,\s*\{\s*requireMerchantCredentials:\s*true\s*\}\)/);

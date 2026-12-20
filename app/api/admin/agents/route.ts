@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { invalidateServerCache } from "@/lib/cache/server-memory-cache";
 import { extractMetadataCostCny } from "@/lib/admin/metadata-cost.mjs";
+import { isValidMerchantIpOrCidr } from "@/lib/auth/agent-v1-auth";
 import { getServerAdminContext, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { sendAgentApprovalEmail } from "@/lib/email/agent-approval-email";
 import { resolveStorefrontUsdtRate } from "@/lib/payments/storefront-usdt-rate";
@@ -22,7 +23,6 @@ import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 export const dynamic = "force-dynamic";
 
 const DEFAULT_USD_CNY_RATE = Number(process.env.CNY_USDT_FIXED_RATE || "7.2") || 7.2;
-const IP_OR_CIDR_REGEX = /^[0-9a-fA-F.:/]{3,64}$/;
 
 function isMissingAgentTableError(error: { code?: string; message?: string } | null | undefined) {
   if (!error) return false;
@@ -61,24 +61,43 @@ function formatDateTime(value: unknown) {
 }
 
 export async function GET(request: Request) {
-  const admin = await getServerAdminContext();
-  if (!admin.ok) return NextResponse.json({ error: admin.message }, { status: admin.status });
-
-  const service = getSupabaseServiceRoleClient() ?? admin.supabase;
   const url = new URL(request.url);
   if (url.searchParams.get("summary") === "1") {
+    // Badge summary only returns pending count — regular admins are allowed, never any sensitive rows.
+    const admin = await getServerAdminContext();
+    if (!admin.ok) {
+      return NextResponse.json(
+        { error: admin.message },
+        { status: admin.status, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+    const service = getSupabaseServiceRoleClient() ?? admin.supabase;
     const { count, error } = await service
       .from("agent_applications")
       .select("id", { count: "exact", head: true })
       .eq("status", "pending");
     if (error && !isMissingAgentTableError(error)) {
-      return NextResponse.json({ error: "代理申请统计读取失败" }, { status: 500 });
+      return NextResponse.json(
+        { error: "代理申请统计读取失败" },
+        { status: 500, headers: { "Cache-Control": "no-store" } }
+      );
     }
     return NextResponse.json(
       { pendingApplications: error ? 0 : count ?? 0 },
       { headers: { "Cache-Control": "no-store" } }
     );
   }
+
+  // Full agent profiles, IP whitelists, and supplier cost/profit metrics require super_admin.
+  const superAdmin = await getServerSuperAdminContext();
+  if (!superAdmin.ok) {
+    return NextResponse.json(
+      { error: superAdmin.message },
+      { status: superAdmin.status, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  const service = getSupabaseServiceRoleClient() ?? superAdmin.supabase;
 
   try {
     const [appsRes, whitelistsRes] = await Promise.all([
@@ -120,6 +139,7 @@ export async function GET(request: Request) {
 
     const whitelists = ((whitelistsRes.data ?? []) as Array<Record<string, unknown>>).map((row) => ({
       id: String(row.id),
+      applicationId: row.application_id ? String(row.application_id) : undefined,
       email: String(row.email ?? ""),
       merchantName: String(row.merchant_name ?? ""),
       appId: String(row.app_id ?? ""),
@@ -265,7 +285,7 @@ export async function GET(request: Request) {
     const orders = effectiveAgentOrders.map((row) => {
       const email = String(row.customer_email ?? "").trim();
       const agentInfo = approvedByEmail.get(email.toLowerCase());
-      const items = Array.isArray(row.order_items) ? (row.order_items as Array<Record<string, unknown>>) : [];
+      const items = Array.isArray(row.order_items) ? (ordItemsOf(row)) : [];
       const itemSummary =
         items.length > 0
           ? items.map((it) => `${String(it.product_name ?? "商品")} x${Number(it.quantity ?? 1)}`).join("、")
@@ -339,6 +359,10 @@ export async function GET(request: Request) {
   }
 }
 
+function ordItemsOf(row: Record<string, unknown>): Array<Record<string, unknown>> {
+  return Array.isArray(row.order_items) ? (row.order_items as Array<Record<string, unknown>>) : [];
+}
+
 export async function POST(request: Request) {
   const admin = await getServerSuperAdminContext();
   if (!admin.ok) return NextResponse.json({ error: admin.message }, { status: admin.status });
@@ -371,10 +395,38 @@ export async function POST(request: Request) {
       }
       if (!existing) return NextResponse.json({ error: "代理申请不存在" }, { status: 404 });
 
+      const currentStatus = String(existing.status ?? "").trim().toLowerCase();
+      if (currentStatus !== "pending" && currentStatus !== "rejected") {
+        return NextResponse.json(
+          { error: `当前申请状态为「${currentStatus || "unknown"}」，仅允许审批待审核或已拒绝记录` },
+          { status: 409 }
+        );
+      }
+
+      // Ensure the same user_id has no other approved application record.
+      if (existing.user_id) {
+        const { data: siblingApproved, error: siblingErr } = await service
+          .from("agent_applications")
+          .select("id,app_id")
+          .eq("user_id", existing.user_id)
+          .eq("status", "approved")
+          .neq("id", id)
+          .limit(1);
+        if (siblingErr) {
+          return NextResponse.json({ error: "校验商户唯一性失败" }, { status: 500 });
+        }
+        if (siblingApproved && siblingApproved.length > 0) {
+          return NextResponse.json(
+            { error: "该用户已存在另一条已开通的 API 商户记录，请先处理原有记录" },
+            { status: 409 }
+          );
+        }
+      }
+
       const appId = existing.app_id ? String(existing.app_id) : generateMerchantAppId();
       const secret = generateMerchantAppSecret();
 
-      const { error: updErr } = await service
+      const { data: updatedRows, error: updErr } = await service
         .from("agent_applications")
         .update({
           status: "approved",
@@ -385,27 +437,55 @@ export async function POST(request: Request) {
           reviewed_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
         })
-        .eq("id", id);
+        .eq("id", id)
+        .in("status", ["pending", "rejected"])
+        .select("id");
       if (updErr) return NextResponse.json({ error: "审批通过保存失败" }, { status: 500 });
-
-      const ips = Array.isArray(existing.server_ips)
-        ? (existing.server_ips as unknown[]).map((v) => String(v).trim()).filter((v) => IP_OR_CIDR_REGEX.test(v))
-        : [];
-      if (ips.length > 0) {
-        await service.from("agent_ip_whitelists").insert(
-          ips.map((ip) => ({
-            application_id: id,
-            email: String(existing.email ?? ""),
-            merchant_name: String(existing.merchant_name ?? ""),
-            app_id: appId,
-            ip,
-            remark: "API审核通过自动加白",
-            status: "active",
-            created_by: admin.user.id,
-          }))
-        );
+      if (!updatedRows || updatedRows.length === 0) {
+        return NextResponse.json({ error: "申请状态已发生变化，请刷新后重试" }, { status: 409 });
       }
 
+      // Strictly validate & deduplicate server_ips before inserting whitelists.
+      const candidateIps = Array.isArray(existing.server_ips)
+        ? Array.from(
+            new Set(
+              (existing.server_ips as unknown[])
+                .map((v) => String(v ?? "").trim())
+                .filter((v) => isValidMerchantIpOrCidr(v))
+            )
+          )
+        : [];
+
+      let insertedIpCount = 0;
+      if (candidateIps.length > 0) {
+        const { data: existingWls } = await service
+          .from("agent_ip_whitelists")
+          .select("ip")
+          .eq("application_id", id);
+        const existingIpSet = new Set(
+          ((existingWls ?? []) as Array<{ ip?: unknown }>).map((r) => String(r.ip ?? "").trim().toLowerCase())
+        );
+        const newIps = candidateIps.filter((ip) => !existingIpSet.has(ip.toLowerCase()));
+        if (newIps.length > 0) {
+          const { error: wlInsErr } = await service.from("agent_ip_whitelists").insert(
+            newIps.map((ip) => ({
+              application_id: id,
+              email: String(existing.email ?? ""),
+              merchant_name: String(existing.merchant_name ?? ""),
+              app_id: appId,
+              ip,
+              remark: "API审核通过自动加白",
+              status: "active",
+              created_by: admin.user.id,
+            }))
+          );
+          if (!wlInsErr) {
+            insertedIpCount = newIps.length;
+          }
+        }
+      }
+
+      const totalWhitelistedIpCount = candidateIps.length;
       const recipientEmail = String(existing.email ?? "").trim();
       const emailResult = recipientEmail
         ? await sendAgentApprovalEmail({
@@ -413,7 +493,7 @@ export async function POST(request: Request) {
             recipientEmail,
             merchantName: String(existing.merchant_name ?? recipientEmail),
             appId,
-            whitelistedIpCount: ips.length,
+            whitelistedIpCount: totalWhitelistedIpCount,
           }).catch(() => ({ sent: false, reason: "send_exception" }))
         : { sent: false, reason: "missing_email" };
 
@@ -426,23 +506,27 @@ export async function POST(request: Request) {
         targetId: id,
         targetLabel: String(existing.merchant_name ?? existing.email ?? id),
         result: "success",
+        beforeSummary: { status: currentStatus },
         afterSummary: {
           status: "approved",
           app_id: appId,
-          auto_whitelisted_ips: ips.length,
+          auto_whitelisted_ips: insertedIpCount,
           email_notified: emailResult.sent,
         },
       });
 
       invalidateServerCache("admin_badges");
 
-      return NextResponse.json({
-        ok: true,
-        appId,
-        issuedSecret: secret.raw,
-        secretPrefix: secret.prefix,
-        emailNotified: emailResult.sent,
-      });
+      return NextResponse.json(
+        {
+          ok: true,
+          appId,
+          issuedSecret: secret.raw,
+          secretPrefix: secret.prefix,
+          emailNotified: emailResult.sent,
+        },
+        { headers: { "Cache-Control": "no-store" } }
+      );
     }
 
     if (action === "reject") {
@@ -461,7 +545,15 @@ export async function POST(request: Request) {
       }
       if (!existing) return NextResponse.json({ error: "代理申请不存在" }, { status: 404 });
 
-      const { error: updErr } = await service
+      const currentStatus = String(existing.status ?? "").trim().toLowerCase();
+      if (currentStatus !== "pending") {
+        return NextResponse.json(
+          { error: `仅待审核状态的申请可执行拒绝操作（当前状态：${currentStatus || "unknown"}）` },
+          { status: 409 }
+        );
+      }
+
+      const { data: updatedRows, error: updErr } = await service
         .from("agent_applications")
         .update({
           status: "rejected",
@@ -469,8 +561,13 @@ export async function POST(request: Request) {
           reviewed_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
         })
-        .eq("id", id);
+        .eq("id", id)
+        .eq("status", "pending")
+        .select("id");
       if (updErr) return NextResponse.json({ error: "拒绝申请失败" }, { status: 500 });
+      if (!updatedRows || updatedRows.length === 0) {
+        return NextResponse.json({ error: "申请状态已发生变化，请刷新后重试" }, { status: 409 });
+      }
 
       await writeAdminAuditLog({
         request,
@@ -491,11 +588,20 @@ export async function POST(request: Request) {
     if (action === "revoke") {
       const id = String(body?.id ?? "").trim();
       if (!id) return NextResponse.json({ error: "缺少商户记录 ID" }, { status: 400 });
-      const { data: existing } = await service
+      const { data: existing, error: readErr } = await service
         .from("agent_applications")
-        .select("id,email,merchant_name,app_id")
+        .select("id,email,merchant_name,app_id,status")
         .eq("id", id)
         .maybeSingle();
+      if (readErr) {
+        if (isMissingAgentTableError(readErr)) {
+          return NextResponse.json({ error: "代理数据表尚未初始化，请先执行数据库迁移" }, { status: 503 });
+        }
+        return NextResponse.json({ error: "读取商户记录失败" }, { status: 500 });
+      }
+      if (!existing) {
+        return NextResponse.json({ error: "商户记录不存在" }, { status: 404 });
+      }
 
       const { error: updErr } = await service
         .from("agent_applications")
@@ -510,7 +616,11 @@ export async function POST(request: Request) {
         .eq("id", id);
       if (updErr) return NextResponse.json({ error: "吊销商户权限失败" }, { status: 500 });
 
+      // Clean up whitelist entries matched by both application_id and app_id so no orphan IP rows remain.
       await service.from("agent_ip_whitelists").delete().eq("application_id", id);
+      if (existing.app_id) {
+        await service.from("agent_ip_whitelists").delete().eq("app_id", String(existing.app_id));
+      }
 
       await writeAdminAuditLog({
         request,
@@ -519,9 +629,10 @@ export async function POST(request: Request) {
         module: "users",
         targetType: "agent_application",
         targetId: id,
-        targetLabel: String(existing?.merchant_name ?? existing?.email ?? id),
+        targetLabel: String(existing.merchant_name ?? existing.email ?? id),
         result: "success",
-        afterSummary: { status: "revoked", app_id: existing?.app_id ?? null },
+        beforeSummary: { status: String(existing.status ?? ""), app_id: existing.app_id ?? null },
+        afterSummary: { status: "revoked", app_id: existing.app_id ?? null },
       });
       invalidateServerCache("admin_badges");
       return NextResponse.json({ ok: true });
@@ -529,30 +640,69 @@ export async function POST(request: Request) {
 
     if (action === "add_whitelist") {
       const ip = String(body?.ip ?? "").trim();
-      if (!IP_OR_CIDR_REGEX.test(ip)) {
-        return NextResponse.json({ error: "请输入有效的服务器公网 IP 或 CIDR" }, { status: 400 });
+      if (!isValidMerchantIpOrCidr(ip)) {
+        return NextResponse.json(
+          {
+            error:
+              "请输入有效的服务器公网 IP 或 CIDR（IPv4 支持单 IP 或 /8~/32，IPv6 仅支持单 IP 或 /128）",
+          },
+          { status: 400 }
+        );
       }
-      const email = String(body?.email ?? "").trim() || "admin_manual@jianlian.shop";
-      const merchantName = String(body?.merchantName ?? "").trim() || "平台受控代理商户";
-      const remark = String(body?.remark ?? "").trim() || "管理员手动加白";
+      const email = String(body?.email ?? "").trim();
+      if (!email) {
+        return NextResponse.json({ error: "请输入已开通 API 商户的登录邮箱" }, { status: 400 });
+      }
+      const remark = String(body?.remark ?? "").trim().slice(0, 200) || "管理员手动加白";
 
-      const { data: matchedApp } = await service
+      const { data: matchedApps, error: lookupErr } = await service
         .from("agent_applications")
-        .select("id,app_id,email")
+        .select("id,app_id,email,merchant_name")
         .ilike("email", escapeIlikePattern(email))
         .eq("status", "approved")
-        .maybeSingle();
-      const verifiedMatchedApp =
-        matchedApp && String(matchedApp.email ?? "").trim().toLowerCase() === email.toLowerCase()
-          ? matchedApp
-          : null;
+        .order("created_at", { ascending: false })
+        .limit(5);
 
-      const appId = verifiedMatchedApp?.app_id ? String(verifiedMatchedApp.app_id) : generateMerchantAppId();
+      if (lookupErr) {
+        if (isMissingAgentTableError(lookupErr)) {
+          return NextResponse.json({ error: "代理数据表尚未初始化，请先执行数据库迁移" }, { status: 503 });
+        }
+        return NextResponse.json({ error: "查询已开通商户失败" }, { status: 500 });
+      }
+
+      const verifiedMatchedApp = ((matchedApps ?? []) as Array<Record<string, unknown>>).find(
+        (row) => String(row.email ?? "").trim().toLowerCase() === email.toLowerCase() && Boolean(row.app_id)
+      );
+
+      if (!verifiedMatchedApp) {
+        return NextResponse.json(
+          { error: "未找到该邮箱对应的已开通 API 商户，请确认商户已审核通过后再添加白名单" },
+          { status: 404 }
+        );
+      }
+
+      const appId = String(verifiedMatchedApp.app_id);
+      const applicationId = String(verifiedMatchedApp.id);
+      const merchantName =
+        String(body?.merchantName ?? "").trim().slice(0, 100) ||
+        String(verifiedMatchedApp.merchant_name ?? "").trim() ||
+        "平台受控代理商户";
+
+      const { data: dupRows } = await service
+        .from("agent_ip_whitelists")
+        .select("id")
+        .eq("application_id", applicationId)
+        .eq("ip", ip)
+        .limit(1);
+      if (dupRows && dupRows.length > 0) {
+        return NextResponse.json({ error: "该 IP 已存在于该商户的白名单中" }, { status: 409 });
+      }
+
       const { data: inserted, error: insErr } = await service
         .from("agent_ip_whitelists")
         .insert({
-          application_id: verifiedMatchedApp?.id ?? null,
-          email,
+          application_id: applicationId,
+          email: String(verifiedMatchedApp.email ?? email),
           merchant_name: merchantName,
           app_id: appId,
           ip,
@@ -578,7 +728,7 @@ export async function POST(request: Request) {
         targetId: String(inserted?.id ?? ip),
         targetLabel: ip,
         result: "success",
-        afterSummary: { email, merchantName, appId, ip, remark },
+        afterSummary: { email: String(verifiedMatchedApp.email ?? email), merchantName, appId, ip, remark },
       });
       return NextResponse.json({ ok: true, entry: inserted }, { status: 201 });
     }

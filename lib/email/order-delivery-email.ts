@@ -255,13 +255,39 @@ export function buildOrderDeliveryEmailContent(input: OrderDeliveryEmailPayload)
 export async function issueOrderQueryShortLink(
   service: SupabaseClient,
   orderId: string,
-  orderNo: string
-): Promise<{ token: string; url: string }> {
+  orderNo: string,
+  options?: { onlyIfMissingOrExpired?: boolean }
+): Promise<{ token: string; tokenHash: string; url: string; claimed: boolean }> {
   const token = generateOrderQueryToken();
   const tokenHash = hashOrderQueryToken(token);
+  const nowIso = new Date().toISOString();
   const expiresAt = new Date(Date.now() + TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  const url = `${SITE_BASE_URL}/account/orders?orderNo=${encodeURIComponent(orderNo)}&token=${encodeURIComponent(token)}`;
 
-  await service
+  if (options?.onlyIfMissingOrExpired) {
+    // Atomic CAS: only write a new query token hash when no active unexpired token exists.
+    // Prevents concurrent delivery email triggers from clobbering the token already emailed to the customer.
+    const { data: claimedRows, error: claimErr } = await service
+      .from("orders")
+      .update({
+        order_query_token_hash: tokenHash,
+        order_query_token_expires_at: expiresAt,
+        order_query_token_revoked_at: null,
+      })
+      .eq("id", orderId)
+      .or(
+        `order_query_token_hash.is.null,order_query_token_revoked_at.not.is.null,order_query_token_expires_at.lte.${nowIso}`
+      )
+      .select("id");
+
+    if (claimErr) {
+      throw new Error(`ORDER_QUERY_TOKEN_CLAIM_FAILED:${claimErr.message}`);
+    }
+    const claimed = Array.isArray(claimedRows) && claimedRows.length > 0;
+    return { token, tokenHash, url, claimed };
+  }
+
+  const { error: updateErr } = await service
     .from("orders")
     .update({
       order_query_token_hash: tokenHash,
@@ -270,8 +296,11 @@ export async function issueOrderQueryShortLink(
     })
     .eq("id", orderId);
 
-  const url = `${SITE_BASE_URL}/account/orders?orderNo=${encodeURIComponent(orderNo)}&token=${encodeURIComponent(token)}`;
-  return { token, url };
+  if (updateErr) {
+    throw new Error(`ORDER_QUERY_TOKEN_UPDATE_FAILED:${updateErr.message}`);
+  }
+
+  return { token, tokenHash, url, claimed: true };
 }
 
 function isUsableEmail(email: string | null | undefined): email is string {
@@ -284,7 +313,7 @@ function isUsableEmail(email: string | null | undefined): email is string {
 export async function sendOrderDeliveryEmail(
   service: SupabaseClient,
   orderId: string,
-  options?: { includeFullContent?: boolean; deliveryId?: string }
+  options?: { includeFullContent?: boolean; deliveryId?: string; forceRotateToken?: boolean }
 ): Promise<{ sent: boolean; recipientEmail?: string | null; reason?: string }> {
   try {
     const { data: order, error: orderErr } = await service
@@ -346,7 +375,18 @@ export async function sendOrderDeliveryEmail(
       if (item.id) itemNameById.set(String(item.id), String(item.product_name ?? "数字商品"));
     }
 
-    const { token, url } = await issueOrderQueryShortLink(service, String(order.id), String(order.order_no));
+    // Automatic delivery notifications must NOT overwrite an already-valid query token issued by a concurrent call.
+    const shouldAllowOnlyIfMissing = !options?.deliveryId && !options?.forceRotateToken;
+    const { token, tokenHash, url, claimed } = await issueOrderQueryShortLink(
+      service,
+      String(order.id),
+      String(order.order_no),
+      { onlyIfMissingOrExpired: shouldAllowOnlyIfMissing }
+    );
+    if (shouldAllowOnlyIfMissing && !claimed) {
+      return { sent: false, recipientEmail: recipient, reason: "already_issued" };
+    }
+
     const deliveredAtText = new Date().toLocaleString("zh-CN", {
       timeZone: "Asia/Shanghai",
       hour12: false,
@@ -380,7 +420,9 @@ export async function sendOrderDeliveryEmail(
 
     const idempotencyKey = options?.deliveryId
       ? `order-delivered:${order.id}:manual:${options.deliveryId}`
-      : `order-delivered:${order.id}:${deliveredRows.length}`;
+      : options?.forceRotateToken
+        ? `order-delivered:${order.id}:rotate:${tokenHash.slice(0, 12)}`
+        : `order-delivered:${order.id}:${deliveredRows.length}`;
 
     const res = await sendEmail({
       to: recipient,
@@ -392,6 +434,15 @@ export async function sendOrderDeliveryEmail(
       businessId: String(order.id),
       idempotencyKey,
     });
+
+    if (res.status !== "sent" && shouldAllowOnlyIfMissing) {
+      // Roll back the claimed token hash only if it is still ours so a retry can cleanly issue & email.
+      await service
+        .from("orders")
+        .update({ order_query_token_hash: null, order_query_token_expires_at: null })
+        .eq("id", String(order.id))
+        .eq("order_query_token_hash", tokenHash);
+    }
 
     return { sent: res.status === "sent", recipientEmail: recipient, reason: res.errorCode ?? undefined };
   } catch (err) {

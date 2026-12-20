@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 
 import { requireApiAdmin } from "@/lib/admin/api-auth";
-import { extractMetadataCostCny } from "@/lib/admin/metadata-cost.mjs";
+import {
+  extractMetadataCostCny,
+  normalizeCostHistory,
+  type MetadataCostHistoryEntry,
+} from "@/lib/admin/metadata-cost.mjs";
 import type { LockedFeeRecord } from "@/lib/admin/finance-cost";
 import { resolveStorefrontUsdtRate } from "@/lib/payments/storefront-usdt-rate";
 import {
@@ -209,24 +213,30 @@ export async function GET(request: Request) {
     .catch(() => DEFAULT_USD_CNY_RATE);
 
   const skuCostBySkuId: Record<string, { costCny: number; source: string }> = {};
+  const skuCostHistoryBySkuId: Record<string, MetadataCostHistoryEntry[]> = {};
   for (const res of skuChunkResults) {
     if (res.error) {
       warnings.push("部分 SKU 成本配置读取失败");
       continue;
     }
-    for (const row of (res.data ?? []) as Array<{ id: string; metadata?: unknown }>) {
+    for (const row of (res.data ?? []) as Array<{ id: string; metadata?: Record<string, unknown> | null }>) {
+      const history = normalizeCostHistory(row.metadata?.cost_history);
+      if (history.length > 0) skuCostHistoryBySkuId[row.id] = history;
       const parsed = extractExplicitCostCny(row.metadata, liveUsdCnyRate);
       if (parsed) skuCostBySkuId[row.id] = parsed;
     }
   }
 
   const productCostByProductId: Record<string, { costCny: number; source: string }> = {};
+  const productCostHistoryByProductId: Record<string, MetadataCostHistoryEntry[]> = {};
   for (const res of productChunkResults) {
     if (res.error) {
       warnings.push("部分商品成本配置读取失败");
       continue;
     }
-    for (const row of (res.data ?? []) as Array<{ id: string; metadata?: unknown }>) {
+    for (const row of (res.data ?? []) as Array<{ id: string; metadata?: Record<string, unknown> | null }>) {
+      const history = normalizeCostHistory(row.metadata?.cost_history);
+      if (history.length > 0) productCostHistoryByProductId[row.id] = history;
       const parsed = extractExplicitCostCny(row.metadata, liveUsdCnyRate);
       if (parsed) productCostByProductId[row.id] = parsed;
     }
@@ -258,6 +268,8 @@ export async function GET(request: Request) {
     fulfillmentCostByItemId,
     skuCostBySkuId,
     productCostByProductId,
+    skuCostHistoryBySkuId,
+    productCostHistoryByProductId,
     orderPaymentMethodById,
     lockedFeeByOrderId,
     lockedFeeByRechargeId,

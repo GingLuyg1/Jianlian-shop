@@ -35,7 +35,9 @@ export type RateLimitPolicyName =
   | "eco_internal_callback"
   | "otp_proxy_ip"
   | "email_delivery_worker"
-  | "temp_phone_reconcile";
+  | "temp_phone_reconcile"
+  | "v1_merchant_api"
+  | "v1_auth_fail";
 
 type RateLimitPolicy = {
   windowMs: number;
@@ -91,6 +93,8 @@ const RATE_LIMIT_POLICIES: Record<RateLimitPolicyName, RateLimitPolicy> = {
   otp_proxy_ip: { windowMs: 60_000, max: 60, message: "请求过于频繁，请稍后再试。" },
   email_delivery_worker: { windowMs: 60_000, max: 6, message: "邮件 Worker 触发过于频繁，请稍后再试。" },
   temp_phone_reconcile: { windowMs: 60_000, max: 4, message: "全球接码巡检触发过于频繁，请稍后再试。" },
+  v1_merchant_api: { windowMs: 60_000, max: 60, message: "Merchant API rate limit exceeded (60 requests/min)." },
+  v1_auth_fail: { windowMs: 300_000, max: 15, message: "Too many failed authentication attempts. Please try again later." },
 };
 
 const buckets = new Map<string, RateLimitEntry>();

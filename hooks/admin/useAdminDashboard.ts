@@ -1241,6 +1241,10 @@ export function useAdminDashboard() {
   }, [data, dateFilter.from, dateFilter.to, dateKeyOf, fromKey, inDateFilterRange, toKey]);
 
 
+  const refreshFinance = useCallback(() => {
+    setFinanceRefreshSeq((n) => n + 1);
+  }, []);
+
   return {
     data,
     loading,
@@ -1293,6 +1297,7 @@ export function useAdminDashboard() {
     financeStats,
     financeFeeConfig,
     financeLoading,
+    refreshFinance,
     rechartPoints,
   };
 }

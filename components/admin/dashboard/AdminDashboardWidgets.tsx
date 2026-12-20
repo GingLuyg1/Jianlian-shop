@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { currentDashboardStatus } from "@/lib/admin/dashboard-health";
-import { ArrowRight, Database, ExternalLink, Lock } from "lucide-react";
+import { ArrowRight, Database, ExternalLink, Lock, PencilLine } from "lucide-react";
 import { statusLabel } from "@/lib/admin/display-labels";
 import AdminEmptyState from "@/components/admin/AdminEmptyState";
+import { ProductCostEditorDialog } from "@/components/admin/finance/ProductCostEditorDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,7 +21,7 @@ import {
 } from "@/components/ui/table";
 import { getOrderStatusLabel, getPaymentStatusLabel } from "@/lib/orders/order-status";
 import type { AdminProduct } from "@/lib/supabase/admin-catalog";
-import type { FinanceCostSummary } from "@/lib/admin/finance-cost";
+import type { FinanceCostSummary, FinanceProductCostRow } from "@/lib/admin/finance-cost";
 import type { FinanceChannelFeeConfig } from "@/lib/finance/channel-fee-config";
 import { cn } from "@/lib/utils";
 import {
@@ -496,12 +497,15 @@ export function FinanceOverviewCard({
   loading,
   periodLabel,
   feeConfig,
+  onCostUpdated,
 }: {
   stats: FinanceCostSummary;
   loading: boolean;
   periodLabel: string;
   feeConfig?: FinanceChannelFeeConfig | null;
+  onCostUpdated?: () => void | Promise<void>;
 }) {
+  const [editingCostRow, setEditingCostRow] = useState<FinanceProductCostRow | null>(null);
   return (
     <Card className="dashboard-panel shrink-0 overflow-hidden border-[var(--admin-v2-border)] shadow-none">
       <CardHeader className="flex flex-col items-start justify-between gap-2 px-4 py-3 sm:flex-row sm:items-center">
@@ -648,14 +652,40 @@ export function FinanceOverviewCard({
                       <TableCell className="text-right tabular-nums text-slate-700">{formatMoney(row.price)}</TableCell>
                       <TableCell className="text-right tabular-nums text-slate-600">
                         {row.cost !== null ? (
-                          <span>
-                            {formatMoney(row.cost)}
+                          <button
+                            type="button"
+                            disabled={!row.productId}
+                            onClick={() => row.productId && setEditingCostRow(row)}
+                            title={row.productId ? "点击编辑商品与规格采购成本" : "历史订单未关联商品 ID"}
+                            className={cn(
+                              "inline-flex items-center justify-end gap-1 rounded px-1.5 py-0.5 transition-colors",
+                              row.productId
+                                ? "cursor-pointer hover:bg-orange-50 hover:text-orange-700"
+                                : "cursor-default"
+                            )}
+                          >
+                            <span>{formatMoney(row.cost)}</span>
                             {row.costSource === "supplier_actual" ? (
-                              <span className="ml-1 rounded bg-emerald-50 px-1 py-0.5 text-[10px] text-emerald-700">实采</span>
+                              <span className="rounded bg-emerald-50 px-1 py-0.5 text-[10px] text-emerald-700">实采</span>
                             ) : null}
-                          </span>
+                            {row.productId ? <PencilLine className="h-3 w-3 text-slate-400" /> : null}
+                          </button>
                         ) : (
-                          <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-700">未填成本</span>
+                          <button
+                            type="button"
+                            disabled={!row.productId}
+                            onClick={() => row.productId && setEditingCostRow(row)}
+                            title={row.productId ? "点击填写商品采购成本" : "历史订单未关联商品 ID"}
+                            className={cn(
+                              "inline-flex items-center gap-1 rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 transition-colors",
+                              row.productId
+                                ? "cursor-pointer hover:border-orange-300 hover:bg-orange-100 hover:text-orange-800"
+                                : "cursor-default opacity-70"
+                            )}
+                          >
+                            <span>未填成本</span>
+                            {row.productId ? <PencilLine className="h-2.5 w-2.5" /> : null}
+                          </button>
                         )}
                       </TableCell>
                       <TableCell className="text-right tabular-nums font-medium text-slate-900">{row.quantity}</TableCell>
@@ -672,12 +702,17 @@ export function FinanceOverviewCard({
                 </TableBody>
               </Table>
               <div className="mt-2 text-[10px] text-slate-400 px-2">
-                🔒 说明：成本优先采纳上游供应商实际采购扣款价（标注「实采」）与 SKU 供货底价，不将前台划线原价误算为成本；未配置成本的人工商品暂按 ¥0 计入并标注「未填成本」。
+                🔒 说明：成本优先采纳上游供应商实际采购扣款价（标注「实采」）与 SKU 供货底价，不将前台划线原价误算为成本；点击「未填成本」或任意单位成本即可直接编辑并同步至商品管理。
               </div>
             </div>
           </details>
         ) : null}
       </CardContent>
+      <ProductCostEditorDialog
+        row={editingCostRow}
+        onClose={() => setEditingCostRow(null)}
+        onSaved={() => onCostUpdated?.()}
+      />
     </Card>
   );
 }

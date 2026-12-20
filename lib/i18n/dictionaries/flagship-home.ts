@@ -312,7 +312,7 @@ export const FLAGSHIP_HOME_EN_MAP: Record<string, string> = {
   "国内常用渠道直付": "Local & Crypto Pay",
   "现货充足": "In Stock",
   "下单自动交付查单": "Instant Auto-Deliver",
-  "Muse / AI 效率套件": "Muse & AI Toolkits",
+  "Muse 成品 / 代充": "Muse Accounts & Top-up",
   "创作工具与邀请码": "Creative Tools & Invites",
   "持续上新热门海外 AI 效率工具、创意生成平台邀请助力与会员权益": "Continuously updated trending AI productivity tools, invite boosts & memberships",
   "热门应用：": "Trending Apps:",

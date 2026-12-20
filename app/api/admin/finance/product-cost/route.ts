@@ -2,7 +2,13 @@ import { NextResponse } from "next/server";
 
 import { requireApiAdmin } from "@/lib/admin/api-auth";
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
-import { extractMetadataCostCny } from "@/lib/admin/metadata-cost.mjs";
+import {
+  applyVersionedCostToMetadata,
+  extractMetadataCostCny,
+  normalizeCostHistory,
+  type CostEffectiveMode,
+} from "@/lib/admin/metadata-cost.mjs";
+import { invalidateServerCache } from "@/lib/cache/server-memory-cache";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
@@ -45,19 +51,23 @@ function parseCostInput(value: unknown): { ok: true; value: number | null } | { 
   return { ok: true, value: Number(parsed.toFixed(4)) };
 }
 
+function parseEffectiveMode(value: unknown): CostEffectiveMode {
+  if (value === "future_only" || value === "retroactive" || value === "auto") {
+    return value;
+  }
+  return "auto";
+}
+
 function applyCostToMetadata(
   metadata: unknown,
-  costPriceCny: number | null
-): Record<string, unknown> {
-  const next = asPlainObject(metadata);
-  if (costPriceCny === null) {
-    delete next.cost_price;
-    delete next.cost_price_cny;
-  } else {
-    next.cost_price = costPriceCny;
-    next.cost_price_cny = costPriceCny;
+  costPriceCny: number | null,
+  options: {
+    effectiveMode: CostEffectiveMode;
+    effectiveFrom?: string | null;
+    updatedBy?: string | null;
   }
-  return next;
+): Record<string, unknown> {
+  return applyVersionedCostToMetadata(metadata, costPriceCny, options);
 }
 
 export async function GET(request: Request) {
@@ -119,6 +129,7 @@ export async function GET(request: Request) {
       status: productRow.status ?? "active",
       hasSkus: Boolean(productRow.has_skus) || skuRows.length > 0,
       costPriceCny: extractCurrentCostPrice(productRow.metadata),
+      costHistory: normalizeCostHistory(asPlainObject(productRow.metadata).cost_history),
     },
     skus: skuRows.map((sku) => ({
       id: sku.id,
@@ -126,6 +137,7 @@ export async function GET(request: Request) {
       price: toFiniteNumber(sku.price) ?? 0,
       status: sku.status ?? "active",
       costPriceCny: extractCurrentCostPrice(sku.metadata),
+      costHistory: normalizeCostHistory(asPlainObject(sku.metadata).cost_history),
     })),
   });
 }
@@ -145,11 +157,24 @@ export async function POST(request: Request) {
     applyToAllSkus?: unknown;
     skuIds?: unknown;
     skuUpdates?: unknown;
+    effectiveMode?: unknown;
+    effectiveFrom?: unknown;
   } | null;
 
   if (!body || typeof body !== "object") {
     return jsonResponse({ error: "请求参数格式错误" }, 400);
   }
+
+  const effectiveMode = parseEffectiveMode(body.effectiveMode);
+  const effectiveFrom =
+    typeof body.effectiveFrom === "string" && !Number.isNaN(Date.parse(body.effectiveFrom))
+      ? new Date(body.effectiveFrom).toISOString()
+      : new Date().toISOString();
+  const costVersionOptions = {
+    effectiveMode,
+    effectiveFrom,
+    updatedBy: admin.user.email ?? admin.user.id ?? null,
+  };
 
   const productId = typeof body.productId === "string" ? body.productId.trim() : "";
   if (!productId) {
@@ -233,7 +258,7 @@ export async function POST(request: Request) {
       }
       targetSkuMutations.push({
         id: existing.id,
-        nextMeta: applyCostToMetadata(existing.metadata, patch.costPriceCny),
+        nextMeta: applyCostToMetadata(existing.metadata, patch.costPriceCny, costVersionOptions),
         costPriceCny: patch.costPriceCny,
       });
     }
@@ -254,7 +279,7 @@ export async function POST(request: Request) {
     for (const row of skusToUpdate) {
       targetSkuMutations.push({
         id: row.id,
-        nextMeta: applyCostToMetadata(row.metadata, unifiedCostPrice),
+        nextMeta: applyCostToMetadata(row.metadata, unifiedCostPrice, costVersionOptions),
         costPriceCny: unifiedCostPrice,
       });
     }
@@ -269,7 +294,11 @@ export async function POST(request: Request) {
     nextProductCost = firstNonNull;
   }
 
-  const nextProductMetadata = applyCostToMetadata(productRow.metadata, nextProductCost);
+  const nextProductMetadata = applyCostToMetadata(
+    productRow.metadata,
+    nextProductCost,
+    costVersionOptions
+  );
   const { error: updateProdErr } = await service
     .from("products")
     .update({ metadata: nextProductMetadata })
@@ -296,6 +325,8 @@ export async function POST(request: Request) {
     })
   );
 
+  invalidateServerCache(["dashboard", "dashboard_series"]);
+
   await writeAdminAuditLog({
     request,
     admin: { id: admin.user.id, email: admin.user.email ?? null },
@@ -311,6 +342,8 @@ export async function POST(request: Request) {
     },
     afterSummary: {
       product_cost_cny: nextProductCost,
+      effective_mode: effectiveMode,
+      effective_from: effectiveFrom,
       updated_sku_count: updatedSkuCount,
       failed_sku_count: failedSkuIds.length,
     },
@@ -334,6 +367,8 @@ export async function POST(request: Request) {
     productId: productRow.id,
     productName: productRow.name,
     costPriceCny: nextProductCost,
+    effectiveMode,
+    effectiveFrom,
     updatedSkuCount,
   });
 }

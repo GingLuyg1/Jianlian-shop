@@ -16,6 +16,7 @@ import {
   getRequestSourceKey,
   readBoundedJsonBody,
 } from "@/lib/security/rate-limit";
+import { claimGuestOrdersForVerifiedEmail } from "@/lib/orders/claim-guest-orders";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
@@ -145,6 +146,13 @@ export async function POST(request: Request) {
         .then(() => undefined, () => undefined);
     }
 
+    // Auto-claim historical guest orders placed with this exact OTP-verified email so the user
+    // immediately sees prior guest purchases & credentials upon logging in.
+    const { claimedCount: claimedGuestOrders } = await claimGuestOrdersForVerifiedEmail(service, {
+      userId,
+      email,
+    });
+
     // Check invite binding result if user provided an invite code; invalid invite code is NON-FATAL.
     let inviteBound = false;
     let inviteWarning: string | null = null;
@@ -206,6 +214,7 @@ export async function POST(request: Request) {
       email,
       inviteBound,
       inviteWarning,
+      claimedGuestOrders,
       message: "邮箱已验证，账号注册成功。",
     });
   } catch (err) {

@@ -1,5 +1,9 @@
 import { getEffectiveOrderNetAmount } from "../reports/order-revenue-metrics.mjs";
 import { resolveUnlockedChannelEffectiveLossRate } from "../finance/wechat-fee-cutoff.mjs";
+import {
+  resolveCostFromHistoryAtTime,
+  type MetadataCostHistoryEntry,
+} from "./metadata-cost.mjs";
 
 export type LockedFeeRecord = {
   rate: number;
@@ -15,6 +19,8 @@ export type FinanceCostDataPayload = {
   >;
   skuCostBySkuId: Record<string, { costCny: number; source: string }>;
   productCostByProductId: Record<string, { costCny: number; source: string }>;
+  skuCostHistoryBySkuId?: Record<string, MetadataCostHistoryEntry[]>;
+  productCostHistoryByProductId?: Record<string, MetadataCostHistoryEntry[]>;
   orderPaymentMethodById: Record<string, string>;
   lockedFeeByOrderId?: Record<string, LockedFeeRecord>;
   lockedFeeByRechargeId?: Record<string, LockedFeeRecord>;
@@ -153,6 +159,7 @@ export function computeFinanceCostSummary({
     quantity?: number | string | null;
     unit_price?: number | string | null;
     line_total?: number | string | null;
+    created_at?: string | null;
   }>;
   products: Array<{
     id: string;
@@ -168,10 +175,15 @@ export function computeFinanceCostSummary({
   const fulfillmentMap = costData?.fulfillmentCostByItemId ?? {};
   const skuCostMap = costData?.skuCostBySkuId ?? {};
   const prodCostMap = costData?.productCostByProductId ?? {};
+  const skuCostHistoryMap = costData?.skuCostHistoryBySkuId ?? {};
+  const prodCostHistoryMap = costData?.productCostHistoryByProductId ?? {};
   const paymentMethodMap = costData?.orderPaymentMethodById ?? {};
   const lockedOrderFeeMap = costData?.lockedFeeByOrderId ?? {};
   const lockedRechargeFeeMap = costData?.lockedFeeByRechargeId ?? {};
   const channelRates = costData?.defaultChannelFeeRates ?? null;
+  const orderCreatedAtById = new Map(
+    paidOrders.map((ord) => [ord.id, ord.created_at ?? null])
+  );
 
   let totalCost = 0;
   const rowMap = new Map<
@@ -201,8 +213,37 @@ export function computeFinanceCostSummary({
     let source: FinanceProductCostRow["costSource"] = "unconfigured";
 
     const actualFulfillment = item.id ? fulfillmentMap[item.id] : undefined;
-    const skuCost = item.sku_id ? skuCostMap[item.sku_id] : undefined;
-    const prodCost = item.product_id ? prodCostMap[item.product_id] : undefined;
+    const itemTimestamp =
+      item.created_at ?? (item.order_id ? orderCreatedAtById.get(item.order_id) ?? null : null);
+
+    const resolveEffectiveMapCost = (
+      id: string | null | undefined,
+      historyMap: Record<string, MetadataCostHistoryEntry[]>,
+      staticMap: Record<string, { costCny: number; source: string }>
+    ): { costCny: number; source: string } | null => {
+      if (!id) return null;
+      const history = historyMap[id];
+      if (Array.isArray(history) && history.length > 0) {
+        const atTime = resolveCostFromHistoryAtTime(history, itemTimestamp);
+        if (atTime.matched) {
+          if (atTime.cost && atTime.cost.costCny > 0) {
+            return atTime.cost;
+          }
+          // When history says manual cost was unset at that time, never bleed future manual cost backward;
+          // only fall back to non-manual supplier baseline cost if one exists.
+          const fallback = staticMap[id];
+          if (fallback && fallback.source !== "metadata_cost" && fallback.costCny > 0) {
+            return fallback;
+          }
+          return null;
+        }
+      }
+      const staticEntry = staticMap[id];
+      return staticEntry && staticEntry.costCny > 0 ? staticEntry : null;
+    };
+
+    const skuCost = resolveEffectiveMapCost(item.sku_id, skuCostHistoryMap, skuCostMap);
+    const prodCost = resolveEffectiveMapCost(item.product_id, prodCostHistoryMap, prodCostMap);
 
     if (actualFulfillment && actualFulfillment.totalCostCny > 0) {
       lineCost = actualFulfillment.totalCostCny;

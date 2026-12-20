@@ -1,15 +1,17 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { isIP } from "node:net";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { getTrustedClientIp } from "@/lib/security/client-ip";
+import { checkRateLimit, getRequestSourceKey, type RateLimitResult } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export type AgentV1AuthOptions = {
   /**
-   * When true, strictly require approved server-to-server merchant credentials
+   * Defaults to `true`. When true, strictly require approved server-to-server merchant credentials
    * (`Authorization: Bearer <secret>` + `X-Merchant-Id`) and reject browser session fallback.
    */
   requireMerchantCredentials?: boolean;
@@ -22,12 +24,70 @@ export type AgentV1AuthResult =
       email: string | null;
       appId: string | null;
       authMode: "merchant_bearer" | "session";
+      ipWhitelistEnforced: boolean;
+      rateLimit: {
+        limitPerMinute: number;
+        remaining: number;
+        resetAt: number;
+      };
       reader: NonNullable<ReturnType<typeof getSupabaseServiceRoleClient>>;
     }
   | {
       ok: false;
       response: NextResponse;
     };
+
+const DUMMY_SECRET_HASH = createHash("sha256").update("jianlian_v1_dummy_constant_time_secret").digest("hex");
+
+export function v1JsonError(
+  status: number,
+  message: string,
+  extraHeaders?: Record<string, string>,
+  extraBody?: Record<string, unknown>
+): NextResponse {
+  return NextResponse.json(
+    {
+      code: status,
+      message,
+      ...(extraBody ?? {}),
+    },
+    {
+      status,
+      headers: {
+        "Cache-Control": "no-store",
+        ...(extraHeaders ?? {}),
+      },
+    }
+  );
+}
+
+export function v1RateLimitError(
+  limitResult: Pick<RateLimitResult, "limit" | "retryAfter" | "resetAt">,
+  message = "Rate limit exceeded. Please retry later."
+): NextResponse {
+  const retryAfter = Math.max(1, Math.trunc(Number(limitResult.retryAfter) || 1));
+  const resetEpochSec = Math.ceil((Number(limitResult.resetAt) || Date.now() + retryAfter * 1000) / 1000);
+  return v1JsonError(
+    429,
+    message,
+    {
+      "Retry-After": String(retryAfter),
+      "X-RateLimit-Limit": String(limitResult.limit),
+      "X-RateLimit-Remaining": "0",
+      "X-RateLimit-Reset": String(resetEpochSec),
+    },
+    { retryAfter }
+  );
+}
+
+export function v1SuccessHeaders(rateLimit: { limitPerMinute: number; remaining: number; resetAt: number }): Record<string, string> {
+  return {
+    "Cache-Control": "no-store",
+    "X-RateLimit-Limit": String(rateLimit.limitPerMinute),
+    "X-RateLimit-Remaining": String(rateLimit.remaining),
+    "X-RateLimit-Reset": String(Math.ceil(rateLimit.resetAt / 1000)),
+  };
+}
 
 function safeSha256Equals(rawSecret: string, expectedHexHash: string): boolean {
   const actualHex = createHash("sha256").update(rawSecret).digest("hex");
@@ -47,6 +107,7 @@ function parseIpv4ToUint32(ip: string): number | null {
   let result = 0;
   for (const part of parts) {
     if (!/^\d{1,3}$/.test(part)) return null;
+    if (part.length > 1 && part.startsWith("0")) return null;
     const n = Number(part);
     if (!Number.isInteger(n) || n < 0 || n > 255) return null;
     result = (result << 8) | n;
@@ -54,32 +115,124 @@ function parseIpv4ToUint32(ip: string): number | null {
   return result >>> 0;
 }
 
-function ipMatchesCidr(clientIp: string, entry: string): boolean {
+function expandIpv6(ip: string): string | null {
+  const raw = ip.trim().toLowerCase();
+  if (isIP(raw) !== 6) return null;
+
+  // Handle IPv4-embedded IPv6 suffix (e.g. ::ffff:192.0.2.128)
+  let working = raw;
+  const lastColon = working.lastIndexOf(":");
+  if (lastColon !== -1 && working.slice(lastColon + 1).includes(".")) {
+    const v4Part = working.slice(lastColon + 1);
+    const v4Num = parseIpv4ToUint32(v4Part);
+    if (v4Num === null) return null;
+    const hi = ((v4Num >>> 16) & 0xffff).toString(16);
+    const lo = (v4Num & 0xffff).toString(16);
+    working = `${working.slice(0, lastColon)}:${hi}:${lo}`;
+  }
+
+  const halves = working.split("::");
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(":").filter(Boolean) : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(":").filter(Boolean) : [];
+  const missing = 8 - (left.length + right.length);
+  if (halves.length === 1 && missing !== 0) return null;
+  if (halves.length === 2 && missing < 1) return null;
+
+  const groups = [...left, ...Array.from({ length: missing }, () => "0"), ...right];
+  if (groups.length !== 8) return null;
+  return groups.map((g) => g.padStart(4, "0")).join(":");
+}
+
+export function normalizeIpForComparison(rawIp: string): string {
+  const trimmed = String(rawIp ?? "").trim();
+  if (!trimmed) return "";
+
+  // Strip ::ffff: IPv4-mapped prefix (both dotted IPv4 and hex form)
+  const strippedMapped = trimmed.replace(/^::ffff:/i, "");
+  if (isIP(strippedMapped) === 4) {
+    return strippedMapped;
+  }
+
+  if (isIP(trimmed) === 6) {
+    const expanded = expandIpv6(trimmed);
+    if (!expanded) return trimmed.toLowerCase();
+    // Convert 0000:0000:0000:0000:0000:ffff:xxxx:yyyy to canonical dotted IPv4
+    if (expanded.startsWith("0000:0000:0000:0000:0000:ffff:")) {
+      const hi = parseInt(expanded.slice(30, 34), 16);
+      const lo = parseInt(expanded.slice(35, 39), 16);
+      return `${(hi >>> 8) & 255}.${hi & 255}.${(lo >>> 8) & 255}.${lo & 255}`;
+    }
+    return expanded;
+  }
+
+  return trimmed.toLowerCase();
+}
+
+/**
+ * Validates a merchant server IP or CIDR using node:net `isIP`.
+ * - Single IPv4 or IPv6 address: allowed
+ * - IPv4 CIDR: prefix 8..32 only (rejects /0../7 overly broad ranges)
+ * - IPv6 CIDR: exact /128 only
+ */
+export function isValidMerchantIpOrCidr(rawEntry: string): boolean {
+  const entry = String(rawEntry ?? "").trim();
+  if (!entry || entry.length < 3 || entry.length > 64) return false;
   const slashIdx = entry.indexOf("/");
-  if (slashIdx === -1) return entry === clientIp;
+  if (slashIdx === -1) {
+    return isIP(entry) !== 0;
+  }
+  if (entry.indexOf("/", slashIdx + 1) !== -1) return false;
   const baseIp = entry.slice(0, slashIdx).trim();
   const prefixRaw = entry.slice(slashIdx + 1).trim();
-  if (!/^\d{1,2}$/.test(prefixRaw)) return false;
+  if (!/^\d{1,3}$/.test(prefixRaw)) return false;
   const prefix = Number(prefixRaw);
-  const clientNum = parseIpv4ToUint32(clientIp);
-  const baseNum = parseIpv4ToUint32(baseIp);
-  if (clientNum === null || baseNum === null || prefix < 0 || prefix > 32) {
-    return prefix === 128 && baseIp.toLowerCase() === clientIp.toLowerCase();
+  if (String(prefix) !== prefixRaw) return false;
+
+  const family = isIP(baseIp);
+  if (family === 4) {
+    return prefix >= 8 && prefix <= 32;
   }
-  if (prefix === 0) return true;
+  if (family === 6) {
+    return prefix === 128;
+  }
+  return false;
+}
+
+export function ipMatchesCidr(clientIp: string, entry: string): boolean {
+  const normalizedClient = normalizeIpForComparison(clientIp);
+  const cleanEntry = String(entry ?? "").trim();
+  if (!normalizedClient || !cleanEntry) return false;
+
+  const slashIdx = cleanEntry.indexOf("/");
+  if (slashIdx === -1) {
+    return normalizeIpForComparison(cleanEntry) === normalizedClient;
+  }
+  if (cleanEntry.indexOf("/", slashIdx + 1) !== -1) return false;
+
+  const baseIp = cleanEntry.slice(0, slashIdx).trim();
+  const prefixRaw = cleanEntry.slice(slashIdx + 1).trim();
+  if (!/^\d{1,3}$/.test(prefixRaw)) return false;
+  const prefix = Number(prefixRaw);
+
+  const normalizedBase = normalizeIpForComparison(baseIp);
+  const clientNum = parseIpv4ToUint32(normalizedClient);
+  const baseNum = parseIpv4ToUint32(normalizedBase);
+  if (clientNum === null || baseNum === null || prefix < 8 || prefix > 32) {
+    // Reject overly broad IPv4 CIDRs like 0.0.0.0/0; allow exact /128 IPv6 match only.
+    return prefix === 128 && isIP(baseIp) === 6 && normalizedBase === normalizedClient;
+  }
   const mask = (0xffffffff << (32 - prefix)) >>> 0;
   return (clientNum & mask) === (baseNum & mask);
 }
 
-function ipMatchesWhitelist(clientIp: string, entries: string[]): boolean {
+export function ipMatchesWhitelist(clientIp: string, entries: string[]): boolean {
   if (!entries.length) return true;
   if (!clientIp) return false;
-  const normalizedClient = clientIp.replace(/^::ffff:/i, "").trim();
   return entries.some((entry) => {
     const clean = entry.trim();
     if (!clean) return false;
-    if (clean === clientIp || clean === normalizedClient) return true;
-    return ipMatchesCidr(normalizedClient, clean);
+    return ipMatchesCidr(clientIp, clean);
   });
 }
 
@@ -89,7 +242,8 @@ export async function authenticateAgentV1Request(
 ): Promise<AgentV1AuthResult> {
   const authHeader = (request.headers.get("authorization") ?? "").trim();
   const merchantIdHeader = (request.headers.get("x-merchant-id") ?? "").trim();
-  const requireMerchantCredentials = options?.requireMerchantCredentials === true;
+  // Fail-closed by default: require approved merchant credentials unless explicitly disabled.
+  const requireMerchantCredentials = options?.requireMerchantCredentials !== false;
 
   // Path A: Server-to-server Merchant Bearer authentication (`Authorization: Bearer jl_live_...` + `X-Merchant-Id`)
   if (/^Bearer\s+/i.test(authHeader)) {
@@ -97,9 +251,9 @@ export async function authenticateAgentV1Request(
     if (!rawSecret || !merchantIdHeader) {
       return {
         ok: false,
-        response: NextResponse.json(
-          { code: 401, message: "Unauthorized. Both Authorization Bearer secret and X-Merchant-Id are required." },
-          { status: 401 }
+        response: v1JsonError(
+          401,
+          "Unauthorized. Both Authorization Bearer secret and X-Merchant-Id are required."
         ),
       };
     }
@@ -108,10 +262,11 @@ export async function authenticateAgentV1Request(
     if (!service) {
       return {
         ok: false,
-        response: NextResponse.json({ code: 503, message: "Merchant API authentication service unavailable" }, { status: 503 }),
+        response: v1JsonError(503, "Merchant API authentication service unavailable"),
       };
     }
 
+    const sourceKey = getRequestSourceKey(request);
     const { data: appRow, error: appErr } = await service
       .from("agent_applications")
       .select("id,user_id,email,app_id,app_secret_hash,status")
@@ -119,25 +274,48 @@ export async function authenticateAgentV1Request(
       .eq("status", "approved")
       .maybeSingle();
 
-    if (appErr || !appRow || !appRow.user_id || !appRow.app_secret_hash) {
+    const hasValidRow = !appErr && Boolean(appRow?.user_id) && Boolean(appRow?.app_secret_hash);
+    const secretMatched = hasValidRow
+      ? safeSha256Equals(rawSecret, String(appRow!.app_secret_hash))
+      : (safeSha256Equals(rawSecret, DUMMY_SECRET_HASH), false);
+
+    // Unified response message & single source-IP failure bucket prevent AppID enumeration oracle
+    // and stop cross-AppID brute-force bypass from the same client IP.
+    if (!hasValidRow || !secretMatched) {
+      const failLimit = checkRateLimit("v1_auth_fail", `v1_auth_fail:${sourceKey}`);
+      if (!failLimit.allowed) {
+        return {
+          ok: false,
+          response: v1RateLimitError(
+            failLimit,
+            "Too many failed authentication attempts. Please try again later."
+          ),
+        };
+      }
       return {
         ok: false,
-        response: NextResponse.json({ code: 401, message: "Invalid or revoked merchant credentials" }, { status: 401 }),
+        response: v1JsonError(401, "Invalid or revoked merchant credentials"),
       };
     }
 
-    if (!safeSha256Equals(rawSecret, String(appRow.app_secret_hash))) {
+    // Enforce per-merchant 60 req/min quota so rotating client IPs cannot bypass rate limits.
+    const merchantLimit = checkRateLimit("v1_merchant_api", `v1_merchant:${String(appRow!.app_id)}`);
+    if (!merchantLimit.allowed) {
       return {
         ok: false,
-        response: NextResponse.json({ code: 401, message: "Invalid merchant secret" }, { status: 401 }),
+        response: v1RateLimitError(
+          merchantLimit,
+          "Rate limit exceeded (60 requests/min per merchant)."
+        ),
       };
     }
 
-    // Enforce IP whitelist if the merchant has configured whitelist entries (fail closed on DB errors).
-    const safeAppId = String(appRow.app_id ?? "").replace(/[^a-zA-Z0-9_-]/g, "");
+    // Enforce IP whitelist if the merchant has configured whitelist entries (fail closed on DB errors
+    // AND fail closed if whitelist entries exist but all were disabled by admin).
+    const safeAppId = String(appRow!.app_id ?? "").replace(/[^a-zA-Z0-9_-]/g, "");
     const wlFilter = safeAppId
-      ? `application_id.eq.${appRow.id},app_id.eq.${safeAppId}`
-      : `application_id.eq.${appRow.id}`;
+      ? `application_id.eq.${appRow!.id},app_id.eq.${safeAppId}`
+      : `application_id.eq.${appRow!.id}`;
     const { data: wlRows, error: wlErr } = await service
       .from("agent_ip_whitelists")
       .select("ip,status")
@@ -146,44 +324,71 @@ export async function authenticateAgentV1Request(
     if (wlErr) {
       return {
         ok: false,
-        response: NextResponse.json({ code: 503, message: "Merchant IP whitelist verification unavailable" }, { status: 503 }),
+        response: v1JsonError(503, "Merchant IP whitelist verification unavailable"),
       };
     }
 
-    const activeIps = ((wlRows ?? []) as Array<{ ip?: string; status?: string }>)
+    const allWlRows = (wlRows ?? []) as Array<{ ip?: string; status?: string }>;
+    const activeIps = allWlRows
       .filter((r) => !r.status || r.status === "active")
       .map((r) => String(r.ip ?? "").trim())
       .filter(Boolean);
 
-    if (activeIps.length > 0 && !ipMatchesWhitelist(extractClientIp(request), activeIps)) {
+    if (allWlRows.length > 0 && activeIps.length === 0) {
       return {
         ok: false,
-        response: NextResponse.json({ code: 403, message: "Request IP is not in merchant whitelist" }, { status: 403 }),
+        response: v1JsonError(403, "Merchant IP whitelist has no active IP entries"),
       };
     }
 
-    // Enforce account & risk status
-    const { data: profile } = await service
+    if (activeIps.length > 0 && !ipMatchesWhitelist(extractClientIp(request), activeIps)) {
+      return {
+        ok: false,
+        response: v1JsonError(403, "Request IP is not in merchant whitelist"),
+      };
+    }
+
+    // Enforce account & risk status (fail closed if profile query fails or profile is missing).
+    const { data: profile, error: profileErr } = await service
       .from("profiles")
       .select("account_status,risk_status")
-      .eq("id", appRow.user_id)
+      .eq("id", appRow!.user_id)
       .maybeSingle();
 
-    const accountStatus = String(profile?.account_status ?? "active").toLowerCase();
-    const riskStatus = String(profile?.risk_status ?? "normal").toLowerCase();
+    if (profileErr) {
+      return {
+        ok: false,
+        response: v1JsonError(503, "Merchant account status verification unavailable"),
+      };
+    }
+    if (!profile) {
+      return {
+        ok: false,
+        response: v1JsonError(403, "Merchant account profile unavailable"),
+      };
+    }
+
+    const accountStatus = String(profile.account_status ?? "").toLowerCase();
+    const riskStatus = String(profile.risk_status ?? "").toLowerCase();
     if (accountStatus !== "active" || riskStatus === "blocked") {
       return {
         ok: false,
-        response: NextResponse.json({ code: 403, message: "Merchant account is restricted or suspended" }, { status: 403 }),
+        response: v1JsonError(403, "Merchant account is restricted or suspended"),
       };
     }
 
     return {
       ok: true,
-      userId: String(appRow.user_id),
-      email: typeof appRow.email === "string" ? appRow.email : null,
-      appId: String(appRow.app_id),
+      userId: String(appRow!.user_id),
+      email: typeof appRow!.email === "string" ? appRow!.email : null,
+      appId: String(appRow!.app_id),
       authMode: "merchant_bearer",
+      ipWhitelistEnforced: activeIps.length > 0,
+      rateLimit: {
+        limitPerMinute: merchantLimit.limit,
+        remaining: merchantLimit.remaining,
+        resetAt: merchantLimit.resetAt,
+      },
       reader: service,
     };
   }
@@ -191,17 +396,15 @@ export async function authenticateAgentV1Request(
   if (requireMerchantCredentials) {
     return {
       ok: false,
-      response: NextResponse.json(
-        {
-          code: 401,
-          message: "Unauthorized. Approved merchant credentials (Authorization Bearer secret and X-Merchant-Id) are required.",
-        },
-        { status: 401 }
+      response: v1JsonError(
+        401,
+        "Unauthorized. Approved merchant credentials (Authorization Bearer secret and X-Merchant-Id) are required."
       ),
     };
   }
 
-  // Path B: Authenticated logged-in browser session fallback (non-guest, active, unblocked)
+  // Path B: Authenticated logged-in browser session fallback (only when requireMerchantCredentials === false)
+  // Fail closed on missing service role, DB error, or missing profile.
   const supabase = getSupabaseServerClient();
   const {
     data: { user },
@@ -211,9 +414,9 @@ export async function authenticateAgentV1Request(
   if (authError || !user) {
     return {
       ok: false,
-      response: NextResponse.json(
-        { code: 401, message: "Unauthorized. Please provide a valid Bearer token or login session." },
-        { status: 401 }
+      response: v1JsonError(
+        401,
+        "Unauthorized. Please provide a valid Bearer token or login session."
       ),
     };
   }
@@ -221,24 +424,51 @@ export async function authenticateAgentV1Request(
   if (isGuestAuthUser(user)) {
     return {
       ok: false,
-      response: NextResponse.json({ code: 403, message: "Guest sessions are not allowed on v1 API" }, { status: 403 }),
+      response: v1JsonError(403, "Guest sessions are not allowed on v1 API"),
     };
   }
 
   const service = getSupabaseServiceRoleClient();
-  const profileReader = service ?? supabase;
-  const { data: profile } = await profileReader
+  if (!service) {
+    return {
+      ok: false,
+      response: v1JsonError(503, "Merchant API authentication service unavailable"),
+    };
+  }
+
+  const { data: profile, error: profileErr } = await service
     .from("profiles")
     .select("account_status,risk_status")
     .eq("id", user.id)
     .maybeSingle();
 
-  const accountStatus = String(profile?.account_status ?? "active").toLowerCase();
-  const riskStatus = String(profile?.risk_status ?? "normal").toLowerCase();
+  if (profileErr) {
+    return {
+      ok: false,
+      response: v1JsonError(503, "Account status verification unavailable"),
+    };
+  }
+  if (!profile) {
+    return {
+      ok: false,
+      response: v1JsonError(403, "Account profile unavailable"),
+    };
+  }
+
+  const accountStatus = String(profile.account_status ?? "").toLowerCase();
+  const riskStatus = String(profile.risk_status ?? "").toLowerCase();
   if (accountStatus !== "active" || riskStatus === "blocked") {
     return {
       ok: false,
-      response: NextResponse.json({ code: 403, message: "Account is restricted or suspended" }, { status: 403 }),
+      response: v1JsonError(403, "Account is restricted or suspended"),
+    };
+  }
+
+  const sessionLimit = checkRateLimit("v1_merchant_api", `v1_session:${user.id}`);
+  if (!sessionLimit.allowed) {
+    return {
+      ok: false,
+      response: v1RateLimitError(sessionLimit, "Rate limit exceeded (60 requests/min)."),
     };
   }
 
@@ -248,6 +478,12 @@ export async function authenticateAgentV1Request(
     email: user.email ?? null,
     appId: null,
     authMode: "session",
-    reader: (service ?? supabase) as NonNullable<ReturnType<typeof getSupabaseServiceRoleClient>>,
+    ipWhitelistEnforced: false,
+    rateLimit: {
+      limitPerMinute: sessionLimit.limit,
+      remaining: sessionLimit.remaining,
+      resetAt: sessionLimit.resetAt,
+    },
+    reader: service,
   };
 }

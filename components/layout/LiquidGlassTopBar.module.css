@@ -257,28 +257,73 @@
   transform: translate3d(-6px, 0, 0);
 }
 
-/* 居中双栏站内公告弹窗（暖瓷液态玻璃质感 + 弹簧入场） */
+/* 居中双栏站内公告弹窗（通透暖瓷液态玻璃质感 + Xilu Hub 生态流光 + 弹簧入场） */
 .announcementModalBackdrop {
-  background: rgba(26, 19, 14, 0.36);
-  backdrop-filter: blur(12px) saturate(140%);
-  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  background: radial-gradient(
+    ellipse 80% 70% at 50% 45%,
+    rgba(36, 24, 15, 0.28) 0%,
+    rgba(22, 15, 10, 0.46) 100%
+  );
+  backdrop-filter: blur(14px) saturate(145%);
+  -webkit-backdrop-filter: blur(14px) saturate(145%);
   animation: announcement-backdrop-in 240ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .announcementModalCard {
   background: linear-gradient(
-    160deg,
-    rgba(255, 253, 250, 0.97) 0%,
-    rgba(251, 244, 236, 0.94) 100%
+    155deg,
+    rgba(255, 254, 252, 0.86) 0%,
+    rgba(253, 246, 238, 0.8) 54%,
+    rgba(250, 240, 229, 0.84) 100%
   );
-  border: 1px solid rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.92);
   box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 1),
-    0 36px 86px -28px rgba(34, 21, 11, 0.48),
-    0 8px 24px -10px rgba(72, 44, 20, 0.16);
-  backdrop-filter: blur(28px) saturate(185%);
-  -webkit-backdrop-filter: blur(28px) saturate(185%);
-  animation: announcement-modal-in 340ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -1px 0 rgba(168, 118, 76, 0.1),
+    0 38px 92px -28px rgba(34, 21, 11, 0.46),
+    0 10px 28px -12px rgba(133, 82, 43, 0.2);
+  backdrop-filter: blur(28px) saturate(175%);
+  -webkit-backdrop-filter: blur(28px) saturate(175%);
+  animation: announcement-modal-in 320ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.announcementGlassSurface {
+  background: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(255, 250, 245, 0.58) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 12px 30px -22px rgba(110, 66, 30, 0.24);
+}
+
+.announcementEcoCard {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(
+    150deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(253, 247, 240, 0.66) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 14px 28px -20px rgba(84, 50, 22, 0.26);
+  transition:
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 220ms ease,
+    box-shadow 240ms ease,
+    background-color 220ms ease;
+}
+
+.announcementEcoCard:hover {
+  transform: translate3d(0, -2px, 0);
+  border-color: rgba(217, 99, 37, 0.32);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 18px 34px -18px rgba(184, 69, 20, 0.3);
 }
 
 .announcementDetailSwap {
@@ -331,6 +376,14 @@
   -webkit-backdrop-filter: none !important;
 }
 
+:global(html[data-perf-tier="lite"]) .announcementModalCard {
+  background: linear-gradient(
+    155deg,
+    rgba(255, 253, 250, 0.97) 0%,
+    rgba(251, 244, 236, 0.96) 100%
+  );
+}
+
 @media (prefers-reduced-motion: reduce) {
   .liquidIsland,
   .morphPane,
@@ -343,6 +396,7 @@
   .liquidSearchDropdown,
   .announcementModalBackdrop,
   .announcementModalCard,
+  .announcementEcoCard,
   .announcementDetailSwap {
     transition: none !important;
     animation: none !important;

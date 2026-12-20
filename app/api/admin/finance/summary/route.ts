@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { requireApiAdmin } from "@/lib/admin/api-auth";
 import { createKeyedTtlCache } from "@/lib/cache/server-memory-cache";
-import { extractMetadataCostCny } from "@/lib/admin/metadata-cost.mjs";
+import { extractMetadataCostCny, normalizeCostHistory } from "@/lib/admin/metadata-cost.mjs";
 import {
   computeFinanceCostSummary,
   isFiatOnlineGatewayMethod,
@@ -55,6 +55,7 @@ const financeSummaryCache = createKeyedTtlCache<Record<string, unknown>>({
 const COST_META_PROJECTION = [
   "cost_price_cny:metadata->>cost_price_cny",
   "cost_price:metadata->>cost_price",
+  "cost_history:metadata->cost_history",
   "supplier_last_synced_cost_cny:metadata->>supplier_last_synced_cost_cny",
   "supplier_last_synced_usd_cost:metadata->>supplier_last_synced_usd_cost",
   "usd_cost:metadata->>usd_cost",
@@ -74,6 +75,7 @@ function pickProjectedCostMeta(row: Record<string, unknown>): Record<string, unk
   return {
     cost_price_cny: row.cost_price_cny,
     cost_price: row.cost_price,
+    cost_history: row.cost_history,
     supplier_last_synced_cost_cny: row.supplier_last_synced_cost_cny,
     supplier_last_synced_usd_cost: row.supplier_last_synced_usd_cost,
     usd_cost: row.usd_cost,
@@ -397,12 +399,18 @@ export async function GET(request: Request) {
         .catch(() => DEFAULT_USD_CNY_RATE);
 
       const skuCostBySkuId: FinanceCostDataPayload["skuCostBySkuId"] = {};
+      const skuCostHistoryBySkuId: NonNullable<FinanceCostDataPayload["skuCostHistoryBySkuId"]> = {};
       for (const res of skuChunkResults) {
         if (!res.error && Array.isArray(res.data)) {
           for (const row of res.data as unknown as Array<Record<string, unknown>>) {
             const id = typeof row.id === "string" ? row.id : "";
             if (!id) continue;
-            const extracted = extractExplicitCostCny(pickProjectedCostMeta(row), liveUsdCnyRate);
+            const costMeta = pickProjectedCostMeta(row);
+            const history = normalizeCostHistory(costMeta.cost_history);
+            if (history.length > 0) {
+              skuCostHistoryBySkuId[id] = history;
+            }
+            const extracted = extractExplicitCostCny(costMeta, liveUsdCnyRate);
             if (extracted) {
               skuCostBySkuId[id] = extracted;
             }
@@ -411,6 +419,7 @@ export async function GET(request: Request) {
       }
 
       const productCostByProductId: FinanceCostDataPayload["productCostByProductId"] = {};
+      const productCostHistoryByProductId: NonNullable<FinanceCostDataPayload["productCostHistoryByProductId"]> = {};
       const products: Array<{ id: string; name: string; price?: number | string | null; metadata?: Record<string, unknown> | null }> = [];
       for (const res of productChunkResults) {
         if (!res.error && Array.isArray(res.data)) {
@@ -418,6 +427,10 @@ export async function GET(request: Request) {
             const id = typeof row.id === "string" ? row.id : "";
             if (!id) continue;
             const costMeta = pickProjectedCostMeta(row);
+            const history = normalizeCostHistory(costMeta.cost_history);
+            if (history.length > 0) {
+              productCostHistoryByProductId[id] = history;
+            }
             products.push({
               id,
               name: String(row.name ?? ""),
@@ -471,6 +484,8 @@ export async function GET(request: Request) {
         fulfillmentCostByItemId,
         skuCostBySkuId,
         productCostByProductId,
+        skuCostHistoryBySkuId,
+        productCostHistoryByProductId,
         orderPaymentMethodById,
         lockedFeeByOrderId,
         lockedFeeByRechargeId,

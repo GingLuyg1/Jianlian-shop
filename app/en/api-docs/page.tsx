@@ -4,9 +4,9 @@ import ApiDocsClient from "@/components/docs/ApiDocsClient";
 import { buildPageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = buildPageMetadata({
-  title: "Supplier API Documentation (REST, Dujiao-Next, AcgFaka & OTP Proxy)",
+  title: "Open Platform API Documentation (REST v1, OpenAPI 3.1 & OTP Proxy)",
   description:
-    "Jianlian Open Platform unified supplier API documentation covering REST API v1, Dujiao-Next native HMAC signing, AcgFaka integration, webhooks, and GET /api/otp/{token} polling.",
+    "Jianlian Open Platform API docs covering the 4 live Bearer REST API v1 endpoints (assets, products, SKU details, orders & deliveries), GET /api/otp/{token} polling, OpenAPI 3.1 JSON, and llms.txt.",
   path: "/en/api-docs",
   locale: "en",
   alternatePaths: { zhPath: "/api-docs", enPath: "/en/api-docs" },

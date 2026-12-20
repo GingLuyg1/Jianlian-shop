@@ -59,6 +59,7 @@ export interface ApiApplication {
 
 export interface WhitelistEntry {
   id: string;
+  applicationId?: string;
   email: string;
   merchantName: string;
   appId: string;
@@ -574,7 +575,7 @@ export default function AdminAgentsPage() {
               <ShieldCheck className="h-4 w-4 text-emerald-600" />
             </div>
             <div className="mt-1.5 text-2xl font-black font-mono text-slate-900">
-              {whitelists.length}
+              {whitelists.filter((w) => w.status === "active").length}
             </div>
             <div className="mt-0.5 text-[11px] text-emerald-600 font-medium">
               后台严格风控授权中
@@ -604,7 +605,7 @@ export default function AdminAgentsPage() {
               {applications.filter((a) => a.status === "approved").length}
             </div>
             <div className="mt-0.5 text-[11px] text-blue-600 font-medium">
-              享受全自动秒级卡密回调
+              已授权接入开放平台 API v1
             </div>
           </div>
         </div>
@@ -949,11 +950,15 @@ export default function AdminAgentsPage() {
                 <tbody className="divide-y divide-slate-100 text-slate-700">
                   {pagedMerchants.length > 0 ? (
                     pagedMerchants.map((app) => {
-                      const merchantWls = whitelists.filter((w) => w.email === app.email);
-                      const displayIps =
-                        merchantWls.length > 0
-                          ? merchantWls.map((w) => w.ip)
-                          : app.serverIps || [];
+                      const matchedAllWls = whitelists.filter(
+                        (w) =>
+                          (w.applicationId && w.applicationId === app.id) ||
+                          (app.appId && w.appId && w.appId === app.appId) ||
+                          (app.email && w.email.toLowerCase() === app.email.toLowerCase())
+                      );
+                      const activeMerchantWls = matchedAllWls.filter((w) => w.status === "active");
+                      const displayIps = Array.from(new Set(activeMerchantWls.map((w) => w.ip)));
+                      const allDisabled = matchedAllWls.length > 0 && activeMerchantWls.length === 0;
                       return (
                         <tr key={app.id} className={adminListRowClass}>
                           <td className="px-4 py-3.5">
@@ -983,8 +988,12 @@ export default function AdminAgentsPage() {
                                   </span>
                                 ))}
                               </div>
+                            ) : allDisabled ? (
+                              <span className="inline-flex items-center rounded-full bg-rose-50 px-2 py-0.5 font-sans text-[11px] font-semibold text-rose-700 border border-rose-200">
+                                白名单已全停用（拦截）
+                              </span>
                             ) : (
-                              <span className="text-slate-400">暂未加白</span>
+                              <span className="font-sans text-slate-400">未绑定（放行全部 IP）</span>
                             )}
                           </td>
                           <td className="px-4 py-3.5 font-mono text-slate-500 text-[11px]">
@@ -1257,15 +1266,18 @@ export default function AdminAgentsPage() {
             </div>
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-slate-700">
-                服务器公网 IP <span className="text-red-500">*</span>
+                服务器公网 IP 或 CIDR <span className="text-red-500">*</span>
               </label>
               <Input
                 value={addIp}
                 onChange={(e) => setAddIp(e.target.value)}
-                placeholder="例如：124.220.100.12"
+                placeholder="例如：203.0.113.10 或 203.0.113.0/24"
                 className="h-10 font-mono text-xs"
                 required
               />
+              <p className="text-[11px] text-slate-400">
+                仅支持已审核通过的商户；IPv4 支持单 IP 或 /8~/32 网段，IPv6 仅支持单 IP 或 /128。
+              </p>
             </div>
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-slate-700">用途或机房备注</label>

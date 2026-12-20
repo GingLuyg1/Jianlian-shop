@@ -713,7 +713,7 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
 
       // 3. Claim root & immutable purchase attempt before external network write
       const marker = `bitrefill_live:${String(triggerSource).replace(/[^A-Za-z0-9_:-]/g, "_").slice(0, 48)}`;
-      const { error: claimRootErr } = await service.rpc("claim_supplier_fulfillment", {
+      const { data: claimRootData, error: claimRootErr } = await service.rpc("claim_supplier_fulfillment", {
         p_supplier: "bitrefill",
         p_order_id: candidate.orderId,
         p_order_item_id: candidate.orderItemId,
@@ -724,18 +724,69 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
       });
       if (claimRootErr) throw new Error(`BITREFILL_CLAIM_ROOT_FAILED:${claimRootErr.message}`);
 
+      const claimRootResult =
+        claimRootData && typeof claimRootData === "object"
+          ? (claimRootData as {
+              action?: string;
+              status?: string;
+              request_id?: string;
+              attempt_token?: string | null;
+              provider_order_code?: string | null;
+            })
+          : null;
+      const claimAction = String(claimRootResult?.action ?? "").toUpperCase();
+      const claimStatus = String(claimRootResult?.status ?? "").toUpperCase();
+
+      // Strictly gate external purchases on exclusive DB claim ownership (fail-closed against concurrent races).
+      if (claimAction !== "PURCHASE") {
+        if (claimStatus === "FULFILLED") {
+          summary.fulfilled++;
+          continue;
+        }
+        if (claimAction === "QUERY" && claimRootResult?.provider_order_code) {
+          const rec = await reconcileBitrefillOrder(service, orderId, env);
+          if (rec.fulfilled > 0) summary.fulfilled++;
+          else if (rec.failed > 0) {
+            summary.failed++;
+            summary.lastErrorCode = rec.lastErrorCode ?? "BITREFILL_RECONCILE_FAILED";
+          } else {
+            summary.uncertain++;
+            summary.lastErrorCode = rec.lastErrorCode ?? "BITREFILL_RECONCILE_PENDING";
+          }
+          continue;
+        }
+        if (claimStatus === "PURCHASING") {
+          // Another worker currently holds the exclusive purchase lock; never submit a second Bitrefill order.
+          console.info("[Bitrefill] skipping concurrent purchase already in progress", {
+            orderId: candidate.orderId,
+            orderItemId: candidate.orderItemId,
+            triggerSource,
+          });
+          continue;
+        }
+        if (claimStatus === "UNCERTAIN" || claimStatus === "RECONCILIATION") {
+          summary.uncertain++;
+          summary.lastErrorCode = `BITREFILL_ROOT_${claimStatus}`;
+          continue;
+        }
+        summary.failed++;
+        summary.lastErrorCode = `BITREFILL_CLAIM_REJECTED:${claimAction || "UNKNOWN"}:${claimStatus || "UNKNOWN"}`;
+        continue;
+      }
+
       const { data: root, error: rootReadErr } = await service
         .from("supplier_fulfillment_requests")
         .select("id,status,request_id,attempt_token")
         .eq("order_item_id", candidate.orderItemId)
         .eq("supplier", "bitrefill")
         .single();
-      if (rootReadErr || !root?.attempt_token) {
+      const claimedAttemptToken = String(claimRootResult?.attempt_token ?? root?.attempt_token ?? "");
+      if (rootReadErr || !root?.id || !claimedAttemptToken) {
         throw new Error("BITREFILL_ROOT_READ_FAILED");
       }
       claimedRoot = {
         requestId: String(root.request_id),
-        attemptToken: String(root.attempt_token),
+        attemptToken: claimedAttemptToken,
       };
 
       const semanticHash = createHash("sha256")
@@ -775,17 +826,38 @@ export async function fulfillBitrefillLiveOrderWithSupabase(
         throw new Error(`BITREFILL_ATTEMPT_CLAIM_FAILED:${attemptErr?.message ?? "UNKNOWN"}`);
       }
 
+      const claimOutcome = String((claimData as { result?: string }).result ?? "").toUpperCase();
       const attemptId = String((claimData as { attempt_id?: string; id?: string }).attempt_id ?? (claimData as { id?: string }).id ?? "");
       if (!attemptId) throw new Error("BITREFILL_ATTEMPT_ID_MISSING");
+      if (claimOutcome && claimOutcome !== "CLAIMED") {
+        // Attempt was already claimed by a concurrent worker — never submit a duplicate external purchase.
+        outcomeRecorded = true;
+        console.info("[Bitrefill] skipping duplicate attempt claim", {
+          orderId: candidate.orderId,
+          attemptId,
+          claimOutcome,
+        });
+        continue;
+      }
 
-      // Transition CLAIMED -> SUBMITTING before external POST
-      const { error: subErr } = await service.rpc("internal_supplier_purchase_transition", {
+      // Transition CLAIMED -> SUBMITTING before external POST (strictly require TRANSITIONED result)
+      const { data: subData, error: subErr } = await service.rpc("internal_supplier_purchase_transition", {
         p_attempt_id: attemptId,
         p_expected_status: "CLAIMED",
         p_next_status: "SUBMITTING",
         p_external_invoice_id: null,
       });
       if (subErr) throw new Error(`BITREFILL_TRANSITION_SUBMITTING_FAILED:${subErr.message}`);
+      const subOutcome = String((subData as { result?: string } | null)?.result ?? "").toUpperCase();
+      if (subOutcome && subOutcome !== "TRANSITIONED") {
+        outcomeRecorded = true;
+        console.info("[Bitrefill] skipping external purchase due to transition state conflict", {
+          orderId: candidate.orderId,
+          attemptId,
+          subOutcome,
+        });
+        continue;
+      }
 
       // 4. Execute single MCP buy-products USD balance purchase
       let purchased: { invoiceId: string; uncertain: boolean };

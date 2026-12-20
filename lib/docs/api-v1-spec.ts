@@ -1,0 +1,1363 @@
+// Single source of truth for Jianlian Open Platform live API contracts.
+// Powers /api-docs UI, /api-docs/openapi.json (OpenAPI 3.1), and /api-docs/llms.txt.
+// Every JSON example here MUST be 100% valid JSON (no comments, no trailing commas)
+// and strictly use synthetic placeholder values (never real merchant/order/tracking data).
+
+export const API_DOCS_BASE_URL = "https://www.jianlian.shop";
+export const API_DOCS_VERSION = "1.0.0";
+
+export type ApiCodeLang = "curl" | "node" | "python" | "php";
+
+export type ApiFieldDoc = {
+  name: string;
+  type: string;
+  required?: boolean;
+  description: string;
+};
+
+export type ApiEndpointDoc = {
+  id: string;
+  method: "GET";
+  path: string;
+  title: string;
+  summary: string;
+  authMode: "merchant_bearer" | "public_token";
+  namingStyle: "camelCase" | "snake_case";
+  queryParams?: ApiFieldDoc[];
+  pathParams?: ApiFieldDoc[];
+  responseFields: ApiFieldDoc[];
+  responseExampleJson: string;
+  secondaryResponseTitle?: string;
+  secondaryResponseExampleJson?: string;
+  codeSamples: Record<ApiCodeLang, string>;
+};
+
+export type ApiErrorCodeDoc = {
+  httpStatus: string;
+  bodyCode: string;
+  meaning: string;
+  action: string;
+};
+
+export type ApiRateLimitLayerDoc = {
+  layer: string;
+  policy: string;
+  quota: string;
+  scope: string;
+  notes: string;
+};
+
+export type ApiPitfallRule = {
+  id: string;
+  title: string;
+  detail: string;
+};
+
+export const API_NOT_PUBLIC_ENDPOINTS = [
+  {
+    method: "POST",
+    path: "/api/v1/orders/create",
+    name: "服务端余额自动扣费下单",
+    status: "预约定制 · 暂未开放",
+    note: "当前公网未部署（调用返回 404）；商户下单请先通过官网完成，再通过 GET /api/v1/orders/{orderNo} 自动拉取交付内容。",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/upstream/*",
+    name: "独角兽 (Dujiao-Next) 原生上游网关",
+    status: "预约定制 · 暂未开放",
+    note: "HMAC-SHA256 签名网关属于预约定制能力，暂未在公网开放（调用返回 404）。",
+  },
+  {
+    method: "POST",
+    path: "AcgFaka 货源 / 增强异步表单网关",
+    name: "异次元 (AcgFaka) 卡网直连协议",
+    status: "预约定制 · 暂未开放",
+    note: "暂未对普通商户公网开放，需联系在线客服评估定制对接。",
+  },
+  {
+    method: "WEBHOOK",
+    path: "order.fulfilled / order.status_changed",
+    name: "Webhook 异步回调推送",
+    status: "预约定制 · 暂未开放",
+    note: "当前未公网开放推送，请按需轮询 GET /api/v1/orders/{orderNo} 获取履约状态。",
+  },
+] as const;
+
+export const API_HARD_PITFALL_RULES: ApiPitfallRule[] = [
+  {
+    id: "dual-headers",
+    title: "1. 必须同时携带双请求头，绝无 Cookie 降级",
+    detail:
+      "所有 /api/v1/* 接口强制要求同时携带 Authorization: Bearer <AppSecret> 与 X-Merchant-Id: <AppID>。缺少任意一项、使用旧密钥或仅携带浏览器会话均直接返回 401。",
+  },
+  {
+    id: "naming-style",
+    title: "2. 区分 camelCase 与 snake_case 响应风格",
+    detail:
+      "GET /api/v1/user/assets 的 data 字段使用 camelCase（如 userId、appId、accountStatus、ipWhitelistEnforced、rateLimit.limitPerMinute）；商品目录、详情与查单接口统一使用 snake_case（如 delivery_type、has_skus、order_no、payment_status）。",
+  },
+  {
+    id: "timestamp-ms",
+    title: "3. timestamp 为 13 位毫秒级 Unix 时间戳",
+    detail:
+      "全部 /api/v1/* 成功响应中的 timestamp 来自服务端 Date.now()（例如 1767225600000），请勿按 10 位秒级解析。",
+  },
+  {
+    id: "multi-sku-detail",
+    title: "4. 多规格商品务必拉取详情同步 skus[]，禁止探测上游前缀",
+    detail:
+      "列表接口已自动聚合多规格商品在售 SKU 库存与最低价；当 has_skus === true 时，必须调用 GET /api/v1/products/{identifier} 获取完整 skus[] 并以 sku.id (UUID) 为主键。禁止传内部上游前缀 slug（如 bitrefill-*），此类探测请求固定返回 404。",
+  },
+  {
+    id: "whitelist-three-states",
+    title: "5. 牢记 IP 白名单三态与 Fail-Closed 拦截原则",
+    detail:
+      "态 A（已绑定有效 IP）：仅放行列表内 IPv4 单 IP / CIDR (/8~/32) 或 IPv6 单 IP (/128)；态 B（从未配置白名单）：暂放行合法双头请求，建议上线前尽快联系客服加白；态 C（历史白名单被全部停用）：服务端自动 fail-closed 拦截全部请求返回 403。",
+  },
+  {
+    id: "security-redaction",
+    title: "6. 重置密钥无过渡期，生产日志必须脱敏",
+    detail:
+      "在 /account/api 重置 AppSecret 会立刻作废旧密钥（无双密钥窗口）；生产日志与监控告警必须对 Authorization、AppSecret、cards[] 与 deliveries[].content 脱敏，严禁明文落盘。",
+  },
+];
+
+export const API_RATE_LIMIT_LAYERS: ApiRateLimitLayerDoc[] = [
+  {
+    layer: "第 1 层 · 外层来源 IP 防护",
+    policy: "catalog_read",
+    quota: "120 次 / 分钟",
+    scope: "按来源 IP × 路由维度统计",
+    notes: "防止单 IP 高频扫描或刷接口；超限返回统一 429 JSON 与 Retry-After。",
+  },
+  {
+    layer: "第 2 层 · 鉴权失败熔断",
+    policy: "v1_auth_fail",
+    quota: "15 次 / 5 分钟",
+    scope: "按来源 IP 共享计数（跨所有 AppID）",
+    notes: "无效 AppID 与错误 Secret 返回完全一致的 401 文案并共享同一 IP 失败桶，防止暴力枚举。",
+  },
+  {
+    layer: "第 3 层 · 商户级调用配额",
+    policy: "v1_merchant_api",
+    quota: "60 次 / 分钟",
+    scope: "按商户 AppID 统计（跨全部出口 IP）",
+    notes: "防止旋转多出口 IP 绕过限流；每次 200 响应头均附带 X-RateLimit-Limit / Remaining / Reset。",
+  },
+  {
+    layer: "独立短链 · OTP 接码限流",
+    policy: "otp_proxy_ip / catalog_read",
+    quota: "60 次 / 分钟 / IP（单码冷却 2.5s）",
+    scope: "仅作用于 GET /api/otp/{token}",
+    notes: "建议脚本每 3 秒轮询一次；已出码或已失效终态由服务端缓存 60 秒秒回。",
+  },
+];
+
+export const API_ERROR_CODES: ApiErrorCodeDoc[] = [
+  {
+    httpStatus: "400",
+    bodyCode: "400",
+    meaning: "请求参数不合法（如 page / limit / delivery_type / identifier / orderNo 格式错误）",
+    action: "检查查询参数范围（limit 1~200）及路径参数格式，切勿无修改重试。",
+  },
+  {
+    httpStatus: "401",
+    bodyCode: "401",
+    meaning: "缺失双请求头、AppID 无效、商户已吊销或 AppSecret 错误",
+    action: "核对环境变量 JIANLIAN_APP_ID / JIANLIAN_APP_SECRET 是否最新（是否刚被重置）。",
+  },
+  {
+    httpStatus: "403",
+    bodyCode: "403",
+    meaning: "来源 IP 不在白名单、名下白名单被全部停用（fail-closed）或商户账号受限",
+    action: "核对服务器公网出口 IP 是否已加白，或联系在线客服确认白名单与账户状态。",
+  },
+  {
+    httpStatus: "404",
+    bodyCode: "404",
+    meaning: "商品不存在 / 已隐藏 / 使用上游前缀探测、订单不属于当前商户、或访问了未开放路由",
+    action: "确认商品 UUID / 脱敏 slug、订单归属，且未调用未公网开放的预约定制接口。",
+  },
+  {
+    httpStatus: "410",
+    bodyCode: "status: \"expired\"",
+    meaning: "仅 GET /api/otp/{token}：订单退款/取消（revoked）、超 7 天取码窗（poll_window_expired）或超 30 天有效期（link_expired）",
+    action: "立即停止轮询该接码链接，根据 reason 字段做业务标记。",
+  },
+  {
+    httpStatus: "429",
+    bodyCode: "429",
+    meaning: "触发外层 IP、鉴权失败或商户 60 次/分限流（含 retryAfter 字段）",
+    action: "严格读取 Retry-After 响应头（或 body.retryAfter）等待后再做带抖动的指数退避重试。",
+  },
+  {
+    httpStatus: "500 / 503",
+    bodyCode: "500 / 503",
+    meaning: "服务端内部异常或依赖查询暂不可用",
+    action: "对只读接口做有限次指数退避重试（建议最多 3 次，带超时控制），持续失败联系客服。",
+  },
+];
+
+export const LIVE_V1_ENDPOINTS: ApiEndpointDoc[] = [
+  {
+    id: "v1-user-assets",
+    method: "GET",
+    path: "/api/v1/user/assets",
+    title: "查询商户资产、余额与限流配额",
+    summary: "校验双请求头与白名单连通性，读取商户当前 CNY 可用余额、账号状态、IP 白名单生效状态及分钟级限流余量。",
+    authMode: "merchant_bearer",
+    namingStyle: "camelCase",
+    responseFields: [
+      { name: "data.userId", type: "string (UUID)", required: true, description: "商户关联平台用户唯一 ID" },
+      { name: "data.email", type: "string | null", required: true, description: "商户注册邮箱" },
+      { name: "data.appId", type: "string | null", required: true, description: "商户专属 AppID（如 MCH_EXAMPLE001）" },
+      { name: "data.balance", type: "number", required: true, description: "当前可用账户余额（保留 2 位小数，CNY）" },
+      { name: "data.currency", type: "\"CNY\"", required: true, description: "固定结算币种 CNY" },
+      { name: "data.accountStatus", type: "string", required: true, description: "账户状态（正常为 \"active\"）" },
+      { name: "data.ipWhitelistEnforced", type: "boolean", required: true, description: "当前商户是否已启用 IP 白名单校验" },
+      { name: "data.rateLimit.limitPerMinute", type: "integer", required: true, description: "单商户每分钟最大请求数（默认 60）" },
+      { name: "data.rateLimit.remaining", type: "integer", required: true, description: "当前时间窗口剩余请求次数" },
+    ],
+    responseExampleJson: JSON.stringify(
+      {
+        code: 200,
+        message: "success",
+        timestamp: 1767225600000,
+        data: {
+          userId: "00000000-0000-4000-8000-000000000001",
+          email: "merchant@example.com",
+          appId: "MCH_EXAMPLE001",
+          balance: 500.0,
+          currency: "CNY",
+          accountStatus: "active",
+          ipWhitelistEnforced: true,
+          rateLimit: {
+            limitPerMinute: 60,
+            remaining: 59,
+          },
+        },
+      },
+      null,
+      2
+    ),
+    codeSamples: {
+      curl: `curl -sS --max-time 10 "${API_DOCS_BASE_URL}/api/v1/user/assets" \\
+  -H "Authorization: Bearer \${JIANLIAN_APP_SECRET}" \\
+  -H "X-Merchant-Id: \${JIANLIAN_APP_ID}" \\
+  -H "Accept: application/json"`,
+      node: `const BASE_URL = "${API_DOCS_BASE_URL}";
+
+async function fetchWithRetry(path, maxRetries = 3) {
+  const appId = process.env.JIANLIAN_APP_ID;
+  const appSecret = process.env.JIANLIAN_APP_SECRET;
+  if (!appId || !appSecret) throw new Error("Missing JIANLIAN_APP_ID or JIANLIAN_APP_SECRET");
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const res = await fetch(\`\${BASE_URL}\${path}\`, {
+      method: "GET",
+      headers: {
+        Authorization: \`Bearer \${appSecret}\`,
+        "X-Merchant-Id": appId,
+        Accept: "application/json",
+      },
+      signal: AbortSignal.timeout(10_000),
+    });
+
+    if (res.status === 429 && attempt < maxRetries) {
+      const waitSec = Math.max(1, Number(res.headers.get("retry-after") || 2));
+      await new Promise((r) => setTimeout(r, waitSec * 1000));
+      continue;
+    }
+
+    const payload = await res.json();
+    if (!res.ok || payload.code !== 200) {
+      // Never log raw AppSecret or Authorization headers
+      throw new Error(\`Jianlian API error HTTP \${res.status}: \${payload.message || "unknown"}\`);
+    }
+    return payload;
+  }
+  throw new Error("Exceeded retry limit");
+}
+
+const assets = await fetchWithRetry("/api/v1/user/assets");
+console.log({
+  appId: assets.data.appId,
+  balance: assets.data.balance,
+  whitelistEnforced: assets.data.ipWhitelistEnforced,
+  remainingQuota: assets.data.rateLimit.remaining,
+});`,
+      python: `import os
+import time
+import requests
+
+BASE_URL = "${API_DOCS_BASE_URL}"
+APP_ID = os.environ["JIANLIAN_APP_ID"]
+APP_SECRET = os.environ["JIANLIAN_APP_SECRET"]
+
+def request_v1(path: str, params: dict | None = None, max_retries: int = 3) -> dict:
+    headers = {
+        "Authorization": f"Bearer {APP_SECRET}",
+        "X-Merchant-Id": APP_ID,
+        "Accept": "application/json",
+    }
+    for attempt in range(max_retries + 1):
+        resp = requests.get(f"{BASE_URL}{path}", headers=headers, params=params, timeout=10)
+        if resp.status_code == 429 and attempt < max_retries:
+            wait_sec = max(1, int(resp.headers.get("Retry-After", "2")))
+            time.sleep(wait_sec)
+            continue
+        payload = resp.json()
+        if resp.status_code != 200 or payload.get("code") != 200:
+            raise RuntimeError(f"Jianlian API failed ({resp.status_code}): {payload.get('message')}")
+        return payload
+    raise RuntimeError("Rate limit retries exhausted")
+
+assets = request_v1("/api/v1/user/assets")["data"]
+print(f"Merchant={assets['appId']} Balance={assets['balance']} {assets['currency']}")`,
+      php: `<?php
+$baseUrl = "${API_DOCS_BASE_URL}";
+$appId = getenv("JIANLIAN_APP_ID");
+$appSecret = getenv("JIANLIAN_APP_SECRET");
+
+function jianlianGet(string $path, int $maxRetries = 3): array {
+    global $baseUrl, $appId, $appSecret;
+    for ($attempt = 0; $attempt <= $maxRetries; $attempt++) {
+        $ch = curl_init($baseUrl . $path);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_HEADER => true,
+            CURLOPT_TIMEOUT => 10,
+            CURLOPT_HTTPHEADER => [
+                "Authorization: Bearer " . $appSecret,
+                "X-Merchant-Id: " . $appId,
+                "Accept: application/json",
+            ],
+        ]);
+        $raw = curl_exec($ch);
+        $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $headerSize = curl_getinfo($ch, CURLINFO_HEADER_SIZE);
+        curl_close($ch);
+
+        $headers = substr($raw ?: "", 0, $headerSize);
+        $body = json_decode(substr($raw ?: "", $headerSize), true) ?: [];
+
+        if ($status === 429 && $attempt < $maxRetries) {
+            $retryAfter = (int)($body["retryAfter"] ?? 2);
+            if (preg_match('/^Retry-After:\s*(\d+)/im', $headers, $m)) {
+                $retryAfter = max(1, (int)$m[1]);
+            }
+            sleep(max(1, $retryAfter));
+            continue;
+        }
+        if ($status !== 200 || ($body["code"] ?? 0) !== 200) {
+            throw new RuntimeException("Jianlian API HTTP {$status}: " . ($body["message"] ?? "error"));
+        }
+        return $body;
+    }
+    throw new RuntimeException("Retry exhausted");
+}
+
+$assets = jianlianGet("/api/v1/user/assets")["data"];
+echo "AppID: {$assets['appId']} Balance: {$assets['balance']} CNY\\n";`,
+    },
+  },
+  {
+    id: "v1-products-list",
+    method: "GET",
+    path: "/api/v1/products",
+    title: "获取在售商品目录（支持分页与筛选）",
+    summary:
+      "返回已去上游化脱敏的在售商品目录。多规格商品已批量聚合真实在售 SKU 总库存与最低价；不传 page/limit 时向后兼容返回全量（最多 500 条）。",
+    authMode: "merchant_bearer",
+    namingStyle: "snake_case",
+    queryParams: [
+      { name: "page", type: "integer (≥ 1)", required: false, description: "页码（传入 page 或 limit 时开启分页模式）" },
+      { name: "limit", type: "integer (1..200)", required: false, description: "每页条数（上限 200；仅传 page 时默认 50；都不传默认 500）" },
+      { name: "delivery_type", type: "\"automatic\" | \"manual\" | \"shipping\"", required: false, description: "按商品交付类型筛选" },
+      { name: "include_sold_out", type: "\"1\" | \"true\"", required: false, description: "是否包含售罄（sold_out）商品，默认仅返回 active" },
+    ],
+    responseFields: [
+      { name: "data[].id", type: "string (UUID)", required: true, description: "商品唯一 ID" },
+      { name: "data[].name", type: "string", required: true, description: "商品名称（已完成品牌脱敏）" },
+      { name: "data[].slug", type: "string", required: true, description: "标准化商品短标识（可用于查详情）" },
+      { name: "data[].price", type: "number", required: true, description: "CNY 售价（多规格商品自动取在售 SKU 最低价）" },
+      { name: "data[].original_price", type: "number | null", required: true, description: "划线参考原价（可为 null）" },
+      { name: "data[].currency", type: "\"CNY\"", required: true, description: "结算币种" },
+      { name: "data[].stock", type: "integer", required: true, description: "实时可售库存（多规格商品聚合全部 active SKU 库存）" },
+      { name: "data[].status", type: "\"active\" | \"sold_out\"", required: true, description: "商品状态" },
+      { name: "data[].delivery_type", type: "\"automatic\" | \"manual\" | \"shipping\"", required: true, description: "交付方式：自动发货 / 人工交付 / 实物物流" },
+      { name: "data[].has_skus", type: "boolean", required: true, description: "是否多规格；为 true 时请再调用详情接口同步 skus[]" },
+      { name: "data[].image_url", type: "string | null", required: true, description: "商品展示图完整 HTTPS URL（已剥离外部上游图床）" },
+      { name: "data[].description", type: "string | null", required: true, description: "商品简介（已剥离外部链接与上游词）" },
+      { name: "pagination", type: "object", required: true, description: "分页元数据：page、limit、total、total_pages、has_more" },
+    ],
+    responseExampleJson: JSON.stringify(
+      {
+        code: 200,
+        message: "success",
+        timestamp: 1767225600000,
+        data: [
+          {
+            id: "00000000-0000-4000-8000-000000000101",
+            name: "Google Play 礼品卡（日本区）",
+            slug: "google-play-japan",
+            price: 23.96,
+            original_price: null,
+            currency: "CNY",
+            stock: 149,
+            status: "active",
+            delivery_type: "automatic",
+            has_skus: true,
+            image_url: "https://www.jianlian.shop/assets/giftcard-example.png",
+            description: "日本区数字礼品卡，付款后系统自动秒发兑换码。",
+          },
+        ],
+        pagination: {
+          page: 1,
+          limit: 50,
+          total: 1,
+          total_pages: 1,
+          has_more: false,
+        },
+      },
+      null,
+      2
+    ),
+    codeSamples: {
+      curl: `curl -sS --max-time 10 "${API_DOCS_BASE_URL}/api/v1/products?page=1&limit=50&delivery_type=automatic" \\
+  -H "Authorization: Bearer \${JIANLIAN_APP_SECRET}" \\
+  -H "X-Merchant-Id: \${JIANLIAN_APP_ID}" \\
+  -H "Accept: application/json"`,
+      node: `const res = await fetch(
+  "${API_DOCS_BASE_URL}/api/v1/products?page=1&limit=50&delivery_type=automatic",
+  {
+    headers: {
+      Authorization: \`Bearer \${process.env.JIANLIAN_APP_SECRET}\`,
+      "X-Merchant-Id": process.env.JIANLIAN_APP_ID,
+      Accept: "application/json",
+    },
+    signal: AbortSignal.timeout(10_000),
+  }
+);
+const { data: products, pagination } = await res.json();
+console.log(\`Synced \${products.length}/\${pagination.total} products\`);`,
+      python: `payload = request_v1(
+    "/api/v1/products",
+    params={"page": 1, "limit": 50, "delivery_type": "automatic"},
+)
+for item in payload["data"]:
+    print(item["slug"], item["price"], item["stock"], "multi-sku=" + str(item["has_skus"]))`,
+      php: `$resp = jianlianGet("/api/v1/products?page=1&limit=50&delivery_type=automatic");
+foreach ($resp["data"] as $product) {
+    echo "{$product['slug']} | ¥{$product['price']} | stock={$product['stock']}\\n";
+}`,
+    },
+  },
+  {
+    id: "v1-product-detail",
+    method: "GET",
+    path: "/api/v1/products/{identifier}",
+    title: "查询单个商品详情与全部子规格 SKU",
+    summary:
+      "按商品 UUID 或脱敏 slug 获取详情与全部子规格 skus[]（含规格 ID、脱敏编码、实时售价与库存）。禁止使用原始上游前缀 slug 探测。",
+    authMode: "merchant_bearer",
+    namingStyle: "snake_case",
+    pathParams: [
+      { name: "identifier", type: "string", required: true, description: "商品 UUID（推荐）或列表返回的脱敏 slug（最长 160 字符）" },
+    ],
+    responseFields: [
+      { name: "data.*", type: "B2bProduct", required: true, description: "包含与商品列表完全一致的主商品字段" },
+      { name: "data.skus[]", type: "array", required: true, description: "全部在售与售罄子规格列表（按 sort_order 升序）" },
+      { name: "data.skus[].id", type: "string (UUID)", required: true, description: "子规格唯一主键（强烈建议下游系统绑定此 ID）" },
+      { name: "data.skus[].sku_code", type: "string | null", required: true, description: "标准化平台规格编码（已替换上游前缀为 JL-*）" },
+      { name: "data.skus[].sku_title", type: "string", required: true, description: "规格名称（如 500 JPY）" },
+      { name: "data.skus[].price", type: "number", required: true, description: "该规格 CNY 单价" },
+      { name: "data.skus[].stock", type: "integer", required: true, description: "该规格实时库存（非 active 状态固定输出 0）" },
+      { name: "data.skus[].status", type: "\"active\" | \"sold_out\"", required: true, description: "子规格上架状态" },
+      { name: "data.skus[].sort_order", type: "integer", required: true, description: "展示排序权重" },
+    ],
+    responseExampleJson: JSON.stringify(
+      {
+        code: 200,
+        message: "success",
+        timestamp: 1767225600000,
+        data: {
+          id: "00000000-0000-4000-8000-000000000101",
+          name: "Google Play 礼品卡（日本区）",
+          slug: "google-play-japan",
+          price: 23.96,
+          original_price: null,
+          currency: "CNY",
+          stock: 99,
+          status: "active",
+          delivery_type: "automatic",
+          has_skus: true,
+          image_url: "https://www.jianlian.shop/assets/giftcard-example.png",
+          description: "日本区数字礼品卡，付款后系统自动秒发兑换码。",
+          skus: [
+            {
+              id: "00000000-0000-4000-8000-000000000201",
+              sku_code: "JL-GC-GOOGLE-PLAY-JAPAN-500",
+              sku_title: "500 JPY",
+              price: 23.96,
+              stock: 99,
+              status: "active",
+              sort_order: 1,
+            },
+            {
+              id: "00000000-0000-4000-8000-000000000202",
+              sku_code: "JL-GC-GOOGLE-PLAY-JAPAN-3000",
+              sku_title: "3000 JPY",
+              price: 143.87,
+              stock: 0,
+              status: "sold_out",
+              sort_order: 2,
+            },
+          ],
+        },
+      },
+      null,
+      2
+    ),
+    codeSamples: {
+      curl: `curl -sS --max-time 10 "${API_DOCS_BASE_URL}/api/v1/products/google-play-japan" \\
+  -H "Authorization: Bearer \${JIANLIAN_APP_SECRET}" \\
+  -H "X-Merchant-Id: \${JIANLIAN_APP_ID}" \\
+  -H "Accept: application/json"`,
+      node: `const detail = await fetchWithRetry("/api/v1/products/google-play-japan");
+for (const sku of detail.data.skus ?? []) {
+  if (sku.status === "active" && sku.stock > 0) {
+    console.log(sku.id, sku.sku_title, sku.price, sku.stock);
+  }
+}`,
+      python: `detail = request_v1("/api/v1/products/google-play-japan")["data"]
+active_skus = [s for s in detail.get("skus", []) if s["status"] == "active" and s["stock"] > 0]
+print(f"Product={detail['name']} active_skus={len(active_skus)}")`,
+      php: `$detail = jianlianGet("/api/v1/products/google-play-japan")["data"];
+foreach ($detail["skus"] ?? [] as $sku) {
+    if ($sku["status"] === "active" && $sku["stock"] > 0) {
+        echo "{$sku['id']} {$sku['sku_title']} ¥{$sku['price']} ({$sku['stock']})\\n";
+    }
+}`,
+    },
+  },
+  {
+    id: "v1-order-detail",
+    method: "GET",
+    path: "/api/v1/orders/{orderNo}",
+    title: "查询订单履约状态、已交付卡密与实物物流",
+    summary:
+      "按平台订单号（兼容大小写）查询本商户订单明细、已交付数字卡密与实物物流单号。仅在已支付或部分退款且未取消/未全额退款时返回交付凭据。",
+    authMode: "merchant_bearer",
+    namingStyle: "snake_case",
+    pathParams: [
+      { name: "orderNo", type: "string", required: true, description: "平台订单号（如 JL202601010000000001，最长 80 字符，支持小写自动匹配大写）" },
+    ],
+    responseFields: [
+      { name: "data.id", type: "string (UUID)", required: true, description: "平台订单唯一 ID" },
+      { name: "data.order_no", type: "string", required: true, description: "平台订单编号" },
+      { name: "data.status", type: "string", required: true, description: "订单状态：pending_payment / paid / processing / delivered / completed / cancelled / expired / refunded / failed" },
+      { name: "data.payment_status", type: "string", required: true, description: "支付状态：unpaid / paid / partially_refunded / refunded" },
+      { name: "data.fulfillment_status", type: "string", required: true, description: "履约状态：pending / processing / delivered / failed" },
+      { name: "data.total_amount", type: "number", required: true, description: "订单实付总额（CNY）" },
+      { name: "data.currency", type: "string", required: true, description: "结算币种（默认 CNY）" },
+      { name: "data.paid_at / created_at / updated_at", type: "string (ISO-8601) | null", required: true, description: "支付、创建与更新时间（带时区）" },
+      { name: "data.items[]", type: "array", required: true, description: "订单商品明细（含 product_id、sku_id、product_name、sku_title、quantity、unit_price、line_total、delivery_type、delivery_status）" },
+      { name: "data.cards[]", type: "string[]", required: true, description: "已交付卡密内容数组（已二次清洗剥离上游链接与品牌词；阻断状态固定返回 []）" },
+      { name: "data.deliveries[]", type: "array", required: true, description: "逐条交付记录（id、order_item_id、delivery_status、content、delivery_note、delivered_at）" },
+      { name: "data.logistics", type: "object | null", required: true, description: "实物发货物流（carrier、tracking_no、shipped_at、shipping_note），不含收件人手机号与地址 PII" },
+    ],
+    responseExampleJson: JSON.stringify(
+      {
+        code: 200,
+        message: "success",
+        timestamp: 1767225600000,
+        data: {
+          id: "00000000-0000-4000-8000-000000000301",
+          order_no: "JL202601010000000001",
+          status: "delivered",
+          payment_status: "paid",
+          fulfillment_status: "delivered",
+          total_amount: 23.96,
+          currency: "CNY",
+          paid_at: "2026-01-01T00:00:30+00:00",
+          created_at: "2026-01-01T00:00:00+00:00",
+          updated_at: "2026-01-01T00:00:45+00:00",
+          items: [
+            {
+              id: "00000000-0000-4000-8000-000000000401",
+              product_id: "00000000-0000-4000-8000-000000000101",
+              sku_id: "00000000-0000-4000-8000-000000000201",
+              product_name: "Google Play 礼品卡（日本区）",
+              sku_title: "500 JPY",
+              quantity: 1,
+              unit_price: 23.96,
+              line_total: 23.96,
+              delivery_type: "automatic",
+              delivery_status: "delivered",
+            },
+          ],
+          cards: ["EXAMPLE-PIN-XXXX-YYYY"],
+          deliveries: [
+            {
+              id: "00000000-0000-4000-8000-000000000501",
+              order_item_id: "00000000-0000-4000-8000-000000000401",
+              delivery_status: "delivered",
+              content: "EXAMPLE-PIN-XXXX-YYYY",
+              delivery_note: null,
+              delivered_at: "2026-01-01T00:00:40+00:00",
+            },
+          ],
+          logistics: null,
+        },
+      },
+      null,
+      2
+    ),
+    secondaryResponseTitle: "实物物流商品（delivery_type = \"shipping\"）发货后的 logistics 结构示例",
+    secondaryResponseExampleJson: JSON.stringify(
+      {
+        carrier: "顺丰速运",
+        tracking_no: "SF0000000000000",
+        shipped_at: "2026-01-02T08:30:00.000Z",
+        shipping_note: null,
+      },
+      null,
+      2
+    ),
+    codeSamples: {
+      curl: `curl -sS --max-time 10 "${API_DOCS_BASE_URL}/api/v1/orders/JL202601010000000001" \\
+  -H "Authorization: Bearer \${JIANLIAN_APP_SECRET}" \\
+  -H "X-Merchant-Id: \${JIANLIAN_APP_ID}" \\
+  -H "Accept: application/json"`,
+      node: `const order = (await fetchWithRetry("/api/v1/orders/JL202601010000000001")).data;
+// Redact card contents before writing application logs
+console.log({
+  orderNo: order.order_no,
+  status: order.status,
+  deliveredCount: order.cards.length,
+  trackingNo: order.logistics?.tracking_no ?? null,
+});`,
+      python: `order = request_v1("/api/v1/orders/JL202601010000000001")["data"]
+print(
+    f"order={order['order_no']} status={order['status']} "
+    f"cards_count={len(order['cards'])} has_logistics={order['logistics'] is not None}"
+)`,
+      php: `$order = jianlianGet("/api/v1/orders/JL202601010000000001")["data"];
+echo "Order: {$order['order_no']} Status: {$order['status']} Cards: " . count($order["cards"]) . "\\n";`,
+    },
+  },
+];
+
+export const OTP_PROXY_ENDPOINT: ApiEndpointDoc = {
+  id: "api-otp-proxy",
+  method: "GET",
+  path: "/api/otp/{token}",
+  title: "API 邮箱接码短链取码（免鉴权）",
+  summary:
+    "在「API 接码专区」购买原生 Gmail 后，每条邮箱附带独立高熵短链。支持标准 JSON 与 ?format=text 纯文本模式，内置 2.5s 防刷冷却与 60s 终态缓存。",
+  authMode: "public_token",
+  namingStyle: "snake_case",
+  pathParams: [
+    { name: "token", type: "string (24..64 hex)", required: true, description: "发货行中的公开接码凭证（常规 32 位十六进制字符串）" },
+  ],
+  queryParams: [
+    { name: "format", type: "\"text\"", required: false, description: "传入 format=text 时返回 text/plain：已出码直接返回验证码，等待中返回 WAITING，失效返回 EXPIRED" },
+  ],
+  responseFields: [
+    { name: "ok", type: "boolean", required: true, description: "waiting / done 时为 true；expired / invalid / not_found / error 时为 false" },
+    { name: "status", type: "\"waiting\" | \"done\" | \"expired\" | \"invalid\" | \"not_found\" | \"error\"", required: true, description: "当前取码状态（注意等待中为 \"waiting\"，纯文本模式为 \"WAITING\"）" },
+    { name: "email", type: "string", required: false, description: "分配的原生 Gmail 邮箱地址" },
+    { name: "service", type: "string", required: false, description: "接码服务名称（如 Claude、OpenAI、AnyMail）" },
+    { name: "code", type: "string", required: false, description: "提取到的验证码（仅 status === \"done\" 时返回）" },
+    { name: "received_at", type: "string (ISO-8601)", required: false, description: "首次收到验证码的 UTC 时间（仅 status === \"done\" 时返回）" },
+    { name: "subject / from / snippet / verify_url", type: "string (optional)", required: false, description: "收件箱型项目（如 AnyMail）在 JSON 模式下可选附带最新邮件主题、发件人、摘要与验证链接" },
+    { name: "reason", type: "\"revoked\" | \"poll_window_expired\" | \"link_expired\"", required: false, description: "HTTP 410 expired 时的具体失效原因：订单退款/取消、超过 7 天取码窗口、超过 30 天链接有效期" },
+    { name: "message", type: "string", required: false, description: "面向调用方的中文状态或失败说明" },
+  ],
+  responseExampleJson: JSON.stringify(
+    {
+      ok: true,
+      status: "done",
+      email: "example.mailbox@gmail.com",
+      service: "Claude",
+      code: "482910",
+      received_at: "2026-01-01T00:02:15.000Z",
+      subject: "Your verification code",
+      from: "no-reply@example.com",
+      snippet: "Your login code is 482910.",
+      verify_url: "https://example.com/verify?token=example",
+    },
+    null,
+    2
+  ),
+  secondaryResponseTitle: "等待中（HTTP 200）与已失效（HTTP 410）响应示例",
+  secondaryResponseExampleJson: JSON.stringify(
+    {
+      waiting_example: {
+        ok: true,
+        status: "waiting",
+        email: "example.mailbox@gmail.com",
+        service: "Claude",
+        message: "暂未收到验证码，请 3 秒后重试",
+      },
+      expired_example: {
+        ok: false,
+        status: "expired",
+        reason: "poll_window_expired",
+        email: "example.mailbox@gmail.com",
+        service: "Claude",
+        message: "该接码邮箱已超过取码窗口",
+      },
+    },
+    null,
+    2
+  ),
+  codeSamples: {
+    curl: `# 1) JSON 模式（含可选邮件摘要字段）
+curl -sS --max-time 10 "${API_DOCS_BASE_URL}/api/otp/0123456789abcdef0123456789abcdef"
+
+# 2) 纯文本模式（出码直接返回验证码，等待中返回 WAITING，失效返回 EXPIRED）
+curl -sS --max-time 10 "${API_DOCS_BASE_URL}/api/otp/0123456789abcdef0123456789abcdef?format=text"`,
+    node: `async function pollOtp(token, maxAttempts = 30) {
+  const url = \`${API_DOCS_BASE_URL}/api/otp/\${encodeURIComponent(token)}\`;
+  for (let i = 0; i < maxAttempts; i++) {
+    const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+    if (res.status === 429) {
+      const waitSec = Math.max(3, Number(res.headers.get("retry-after") || 3));
+      await new Promise((r) => setTimeout(r, waitSec * 1000));
+      continue;
+    }
+    const body = await res.json();
+    if (res.status === 200 && body.status === "done" && body.code) {
+      return body;
+    }
+    if (res.status === 410 || body.status === "expired") {
+      throw new Error(\`OTP link expired: \${body.reason || body.message || "expired"}\`);
+    }
+    if (res.status === 400 || res.status === 404) {
+      throw new Error(\`Invalid OTP token (\${res.status})\`);
+    }
+    // 遵守 2.5s 冷却，推荐每 3 秒轮询一次
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+  throw new Error("Timed out waiting for OTP code");
+}`,
+    python: `import time
+import requests
+
+def poll_otp(token: str, max_attempts: int = 30) -> dict:
+    url = f"${API_DOCS_BASE_URL}/api/otp/{token}"
+    for _ in range(max_attempts):
+        resp = requests.get(url, timeout=10)
+        if resp.status_code == 429:
+            retry_after = max(3, int(resp.headers.get("Retry-After", "3")))
+            time.sleep(retry_after)
+            continue
+        if resp.status_code in (400, 404):
+            raise ValueError(f"Invalid OTP token: HTTP {resp.status_code}")
+        data = resp.json()
+        if resp.status_code == 200 and data.get("status") == "done" and data.get("code"):
+            return data
+        if resp.status_code == 410 or data.get("status") == "expired":
+            raise RuntimeError(f"OTP expired ({data.get('reason', 'unknown')}): {data.get('message')}")
+        # Respect 2.5s cooldown; poll every 3s on waiting or transient 503
+        time.sleep(3)
+    raise TimeoutError("Timed out waiting for OTP code")`,
+    php: `<?php
+function pollOtp(string $token, int $maxAttempts = 30): array {
+    $url = "${API_DOCS_BASE_URL}/api/otp/" . rawurlencode($token);
+    for ($i = 0; $i < $maxAttempts; $i++) {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10]);
+        $raw = curl_exec($ch);
+        $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        $data = json_decode($raw ?: "{}", true) ?: [];
+        if ($status === 200 && ($data["status"] ?? "") === "done" && !empty($data["code"])) {
+            return $data;
+        }
+        if ($status === 410 || ($data["status"] ?? "") === "expired") {
+            throw new RuntimeException("OTP expired: " . ($data["reason"] ?? "expired"));
+        }
+        if ($status === 400 || $status === 404) {
+            throw new InvalidArgumentException("Invalid OTP token");
+        }
+        sleep(3);
+    }
+    throw new RuntimeException("OTP polling timed out");
+}`,
+  },
+};
+
+export const DELIVERY_TYPE_GUIDE = [
+  {
+    type: "automatic",
+    label: "automatic · 自动秒发",
+    badge: "卡密 / 礼品卡 / 成品账号",
+    flow: "paid → delivered / completed",
+    extraction: "读取 data.cards[] 或 data.deliveries[].content，已完成去上游链接与品牌脱敏。",
+    advice: "下单支付后通常数秒内出货；若暂为 processing，每 3~5 秒轮询 GET /api/v1/orders/{orderNo}。",
+  },
+  {
+    type: "manual",
+    label: "manual · 人工 / 代充交付",
+    badge: "AI 会员代充 / 定制开通",
+    flow: "paid → processing → delivered / completed",
+    extraction: "人工交付完成后在 data.deliveries[] 返回交付结果与 delivery_note 说明。",
+    advice: "切勿因短时未出货重复下单；建议使用低频轮询（30~60 秒）直至 status 进入终态。",
+  },
+  {
+    type: "shipping",
+    label: "shipping · 实物物流寄送",
+    badge: "海外实体 SIM 卡 / 硬件",
+    flow: "paid → processing → delivered / completed",
+    extraction: "寄出后读取 data.logistics（carrier、tracking_no、shipped_at、shipping_note），绝不泄露收件人敏感 PII。",
+    advice: "未发货前 logistics 为 null；发货后可直接把运单号同步给下游客户追踪物流。",
+  },
+] as const;
+
+export function buildOpenApi31Spec() {
+  const rateLimitHeaders = {
+    "X-RateLimit-Limit": {
+      description: "Maximum requests allowed in the current 60s merchant window.",
+      schema: { type: "integer", example: 60 },
+    },
+    "X-RateLimit-Remaining": {
+      description: "Remaining requests in the current 60s window.",
+      schema: { type: "integer", example: 59 },
+    },
+    "X-RateLimit-Reset": {
+      description: "Unix epoch timestamp (seconds) when the current rate-limit window resets.",
+      schema: { type: "integer", example: 1767225660 },
+    },
+  };
+
+  return {
+    openapi: "3.1.0",
+    info: {
+      title: "Jianlian Open Platform API",
+      version: API_DOCS_VERSION,
+      summary: "Live public REST API v1 (4 authenticated merchant endpoints) and tokenized Email OTP proxy.",
+      description:
+        "Single source of truth for Jianlian Open Platform live endpoints. NOTE: POST /api/v1/orders/create, /api/v1/upstream/* (Dujiao-Next), AcgFaka gateways, and Webhooks are NOT publicly deployed (404) and are intentionally excluded from this OpenAPI schema.",
+    },
+    servers: [
+      {
+        url: API_DOCS_BASE_URL,
+        description: "Production",
+      },
+    ],
+    tags: [
+      { name: "Merchant", description: "Authenticated merchant account & quota queries (/api/v1/user/*)" },
+      { name: "Catalog", description: "Sanitized B2B product & SKU catalog (/api/v1/products*)" },
+      { name: "Orders", description: "Merchant-scoped order & delivery lookup (/api/v1/orders/*)" },
+      { name: "OTP Proxy", description: "Public tokenized email OTP polling (/api/otp/*)" },
+    ],
+    components: {
+      securitySchemes: {
+        MerchantBearer: {
+          type: "http",
+          scheme: "bearer",
+          description: "Merchant AppSecret issued via /account/api (format: jl_live_...)",
+        },
+        MerchantIdHeader: {
+          type: "apiKey",
+          in: "header",
+          name: "X-Merchant-Id",
+          description: "Approved Merchant AppID (format: MCH_...)",
+        },
+      },
+      schemas: {
+        V1Error: {
+          type: "object",
+          required: ["code", "message"],
+          properties: {
+            code: { type: "integer", example: 401 },
+            message: { type: "string", example: "Invalid or revoked merchant credentials" },
+            retryAfter: { type: "integer", description: "Present on HTTP 429 responses (seconds)", example: 42 },
+          },
+        },
+        B2bSku: {
+          type: "object",
+          required: ["id", "sku_code", "sku_title", "price", "stock", "status", "sort_order"],
+          properties: {
+            id: { type: "string", format: "uuid" },
+            sku_code: { type: ["string", "null"] },
+            sku_title: { type: "string" },
+            price: { type: "number" },
+            stock: { type: "integer", minimum: 0 },
+            status: { type: "string", enum: ["active", "sold_out"] },
+            sort_order: { type: "integer" },
+          },
+        },
+        B2bProduct: {
+          type: "object",
+          required: [
+            "id",
+            "name",
+            "slug",
+            "price",
+            "original_price",
+            "currency",
+            "stock",
+            "status",
+            "delivery_type",
+            "has_skus",
+            "image_url",
+            "description",
+          ],
+          properties: {
+            id: { type: "string", format: "uuid" },
+            name: { type: "string" },
+            slug: { type: "string" },
+            price: { type: "number" },
+            original_price: { type: ["number", "null"] },
+            currency: { type: "string", const: "CNY" },
+            stock: { type: "integer", minimum: 0 },
+            status: { type: "string", enum: ["active", "sold_out"] },
+            delivery_type: { type: "string", enum: ["automatic", "manual", "shipping"] },
+            has_skus: { type: "boolean" },
+            image_url: { type: ["string", "null"] },
+            description: { type: ["string", "null"] },
+          },
+        },
+        B2bProductDetail: {
+          allOf: [
+            { $ref: "#/components/schemas/B2bProduct" },
+            {
+              type: "object",
+              required: ["skus"],
+              properties: {
+                skus: { type: "array", items: { $ref: "#/components/schemas/B2bSku" } },
+              },
+            },
+          ],
+        },
+        Pagination: {
+          type: "object",
+          required: ["page", "limit", "total", "total_pages", "has_more"],
+          properties: {
+            page: { type: "integer", minimum: 1 },
+            limit: { type: "integer", minimum: 1, maximum: 500 },
+            total: { type: "integer", minimum: 0 },
+            total_pages: { type: "integer", minimum: 1 },
+            has_more: { type: "boolean" },
+          },
+        },
+        B2bLogistics: {
+          type: "object",
+          required: ["carrier", "tracking_no", "shipped_at", "shipping_note"],
+          properties: {
+            carrier: { type: ["string", "null"] },
+            tracking_no: { type: ["string", "null"] },
+            shipped_at: { type: ["string", "null"] },
+            shipping_note: { type: ["string", "null"] },
+          },
+        },
+        B2bOrderItem: {
+          type: "object",
+          required: [
+            "id",
+            "product_id",
+            "sku_id",
+            "product_name",
+            "sku_title",
+            "quantity",
+            "unit_price",
+            "line_total",
+            "delivery_type",
+            "delivery_status",
+          ],
+          properties: {
+            id: { type: "string" },
+            product_id: { type: ["string", "null"] },
+            sku_id: { type: ["string", "null"] },
+            product_name: { type: "string" },
+            sku_title: { type: ["string", "null"] },
+            quantity: { type: "integer", minimum: 1 },
+            unit_price: { type: "number" },
+            line_total: { type: "number" },
+            delivery_type: { type: "string", enum: ["automatic", "manual", "shipping"] },
+            delivery_status: { type: "string" },
+          },
+        },
+        B2bOrderDelivery: {
+          type: "object",
+          required: ["id", "order_item_id", "delivery_status", "content", "delivery_note", "delivered_at"],
+          properties: {
+            id: { type: "string" },
+            order_item_id: { type: ["string", "null"] },
+            delivery_status: { type: "string", const: "delivered" },
+            content: { type: ["string", "null"] },
+            delivery_note: { type: ["string", "null"] },
+            delivered_at: { type: ["string", "null"] },
+          },
+        },
+      },
+    },
+    paths: {
+      "/api/v1/user/assets": {
+        get: {
+          tags: ["Merchant"],
+          operationId: "getMerchantAssets",
+          summary: "Get merchant balance, account status, whitelist flag, and rate limit quota",
+          security: [{ MerchantBearer: [], MerchantIdHeader: [] }],
+          responses: {
+            "200": {
+              description: "Merchant asset summary (camelCase data object)",
+              headers: rateLimitHeaders,
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["code", "message", "timestamp", "data"],
+                    properties: {
+                      code: { type: "integer", const: 200 },
+                      message: { type: "string", const: "success" },
+                      timestamp: { type: "integer", description: "13-digit Unix epoch ms" },
+                      data: {
+                        type: "object",
+                        required: [
+                          "userId",
+                          "email",
+                          "appId",
+                          "balance",
+                          "currency",
+                          "accountStatus",
+                          "ipWhitelistEnforced",
+                          "rateLimit",
+                        ],
+                        properties: {
+                          userId: { type: "string", format: "uuid" },
+                          email: { type: ["string", "null"] },
+                          appId: { type: ["string", "null"] },
+                          balance: { type: "number" },
+                          currency: { type: "string", const: "CNY" },
+                          accountStatus: { type: "string" },
+                          ipWhitelistEnforced: { type: "boolean" },
+                          rateLimit: {
+                            type: "object",
+                            required: ["limitPerMinute", "remaining"],
+                            properties: {
+                              limitPerMinute: { type: "integer" },
+                              remaining: { type: "integer" },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                  example: JSON.parse(LIVE_V1_ENDPOINTS[0].responseExampleJson),
+                },
+              },
+            },
+            "401": { description: "Invalid or missing merchant credentials", content: { "application/json": { schema: { $ref: "#/components/schemas/V1Error" } } } },
+            "403": { description: "IP not whitelisted, whitelist disabled (fail-closed), or account restricted", content: { "application/json": { schema: { $ref: "#/components/schemas/V1Error" } } } },
+            "429": { description: "Rate limit exceeded", content: { "application/json": { schema: { $ref: "#/components/schemas/V1Error" } } } },
+          },
+        },
+      },
+      "/api/v1/products": {
+        get: {
+          tags: ["Catalog"],
+          operationId: "listProducts",
+          summary: "List active sanitized products with real aggregated SKU stock",
+          security: [{ MerchantBearer: [], MerchantIdHeader: [] }],
+          parameters: [
+            { name: "page", in: "query", required: false, schema: { type: "integer", minimum: 1 } },
+            { name: "limit", in: "query", required: false, schema: { type: "integer", minimum: 1, maximum: 200 } },
+            {
+              name: "delivery_type",
+              in: "query",
+              required: false,
+              schema: { type: "string", enum: ["automatic", "manual", "shipping"] },
+            },
+            {
+              name: "include_sold_out",
+              in: "query",
+              required: false,
+              schema: { type: "string", enum: ["1", "true"] },
+            },
+          ],
+          responses: {
+            "200": {
+              description: "Sanitized product list with pagination metadata",
+              headers: rateLimitHeaders,
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["code", "message", "timestamp", "data", "pagination"],
+                    properties: {
+                      code: { type: "integer", const: 200 },
+                      message: { type: "string", const: "success" },
+                      timestamp: { type: "integer" },
+                      data: { type: "array", items: { $ref: "#/components/schemas/B2bProduct" } },
+                      pagination: { $ref: "#/components/schemas/Pagination" },
+                    },
+                  },
+                  example: JSON.parse(LIVE_V1_ENDPOINTS[1].responseExampleJson),
+                },
+              },
+            },
+            "400": { description: "Invalid query parameter", content: { "application/json": { schema: { $ref: "#/components/schemas/V1Error" } } } },
+            "401": { description: "Unauthorized", content: { "application/json": { schema: { $ref: "#/components/schemas/V1Error" } } } },
+            "403": { description: "Forbidden", content: { "application/json": { schema: { $ref: "#/components/schemas/V1Error" } } } },
+            "429": { description: "Rate limit exceeded", content: { "application/json": { schema: { $ref: "#/components/schemas/V1Error" } } } },
+          },
+        },
+      },
+      "/api/v1/products/{identifier}": {
+        get: {
+          tags: ["Catalog"],
+          operationId: "getProductDetail",
+          summary: "Get single product details and all child SKUs by UUID or sanitized slug",
+          security: [{ MerchantBearer: [], MerchantIdHeader: [] }],
+          parameters: [
+            {
+              name: "identifier",
+              in: "path",
+              required: true,
+              description: "Product UUID or sanitized slug (upstream supplier prefixes are rejected with 404)",
+              schema: { type: "string", maxLength: 160 },
+            },
+          ],
+          responses: {
+            "200": {
+              description: "Product detail with child skus[]",
+              headers: rateLimitHeaders,
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["code", "message", "timestamp", "data"],
+                    properties: {
+                      code: { type: "integer", const: 200 },
+                      message: { type: "string", const: "success" },
+                      timestamp: { type: "integer" },
+                      data: { $ref: "#/components/schemas/B2bProductDetail" },
+                    },
+                  },
+                  example: JSON.parse(LIVE_V1_ENDPOINTS[2].responseExampleJson),
+                },
+              },
+            },
+            "400": { description: "Invalid product identifier", content: { "application/json": { schema: { $ref: "#/components/schemas/V1Error" } } } },
+            "401": { description: "Unauthorized", content: { "application/json": { schema: { $ref: "#/components/schemas/V1Error" } } } },
+            "403": { description: "Forbidden", content: { "application/json": { schema: { $ref: "#/components/schemas/V1Error" } } } },
+            "404": { description: "Product not found", content: { "application/json": { schema: { $ref: "#/components/schemas/V1Error" } } } },
+            "429": { description: "Rate limit exceeded", content: { "application/json": { schema: { $ref: "#/components/schemas/V1Error" } } } },
+          },
+        },
+      },
+      "/api/v1/orders/{orderNo}": {
+        get: {
+          tags: ["Orders"],
+          operationId: "getOrderByOrderNo",
+          summary: "Get merchant-owned order status, delivered cards, and physical logistics",
+          security: [{ MerchantBearer: [], MerchantIdHeader: [] }],
+          parameters: [
+            {
+              name: "orderNo",
+              in: "path",
+              required: true,
+              description: "Platform order number (case-insensitive fallback to uppercase)",
+              schema: { type: "string", maxLength: 80, pattern: "^[A-Za-z0-9._:-]+$" },
+            },
+          ],
+          responses: {
+            "200": {
+              description: "Order details, sanitized cards[], deliveries[], and logistics",
+              headers: rateLimitHeaders,
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["code", "message", "timestamp", "data"],
+                    properties: {
+                      code: { type: "integer", const: 200 },
+                      message: { type: "string", const: "success" },
+                      timestamp: { type: "integer" },
+                      data: {
+                        type: "object",
+                        required: [
+                          "id",
+                          "order_no",
+                          "status",
+                          "payment_status",
+                          "fulfillment_status",
+                          "total_amount",
+                          "currency",
+                          "paid_at",
+                          "created_at",
+                          "updated_at",
+                          "items",
+                          "cards",
+                          "deliveries",
+                          "logistics",
+                        ],
+                        properties: {
+                          id: { type: "string" },
+                          order_no: { type: "string" },
+                          status: { type: "string" },
+                          payment_status: { type: "string" },
+                          fulfillment_status: { type: "string" },
+                          total_amount: { type: "number" },
+                          currency: { type: "string" },
+                          paid_at: { type: ["string", "null"] },
+                          created_at: { type: ["string", "null"] },
+                          updated_at: { type: ["string", "null"] },
+                          items: { type: "array", items: { $ref: "#/components/schemas/B2bOrderItem" } },
+                          cards: { type: "array", items: { type: "string" } },
+                          deliveries: { type: "array", items: { $ref: "#/components/schemas/B2bOrderDelivery" } },
+                          logistics: {
+                            oneOf: [{ $ref: "#/components/schemas/B2bLogistics" }, { type: "null" }],
+                          },
+                        },
+                      },
+                    },
+                  },
+                  example: JSON.parse(LIVE_V1_ENDPOINTS[3].responseExampleJson),
+                },
+              },
+            },
+            "400": { description: "Invalid order number", content: { "application/json": { schema: { $ref: "#/components/schemas/V1Error" } } } },
+            "401": { description: "Unauthorized", content: { "application/json": { schema: { $ref: "#/components/schemas/V1Error" } } } },
+            "403": { description: "Forbidden", content: { "application/json": { schema: { $ref: "#/components/schemas/V1Error" } } } },
+            "404": { description: "Order not found", content: { "application/json": { schema: { $ref: "#/components/schemas/V1Error" } } } },
+            "429": { description: "Rate limit exceeded", content: { "application/json": { schema: { $ref: "#/components/schemas/V1Error" } } } },
+          },
+        },
+      },
+      "/api/otp/{token}": {
+        get: {
+          tags: ["OTP Proxy"],
+          operationId: "pollEmailOtp",
+          summary: "Poll email verification code by public 32-char hex token (no merchant headers required)",
+          security: [],
+          parameters: [
+            {
+              name: "token",
+              in: "path",
+              required: true,
+              schema: { type: "string", pattern: "^[a-f0-9]{24,64}$" },
+            },
+            {
+              name: "format",
+              in: "query",
+              required: false,
+              schema: { type: "string", enum: ["text"] },
+              description: "Optional plain-text mode: returns code, WAITING, or EXPIRED",
+            },
+          ],
+          responses: {
+            "200": {
+              description: "OTP received (status=done) or still waiting (status=waiting)",
+              content: {
+                "application/json": {
+                  example: JSON.parse(OTP_PROXY_ENDPOINT.responseExampleJson),
+                },
+                "text/plain": {
+                  schema: { type: "string", example: "482910" },
+                },
+              },
+            },
+            "400": { description: "Invalid token format (INVALID_TOKEN)" },
+            "404": { description: "Token not found (NOT_FOUND)" },
+            "410": {
+              description: "Expired or revoked (reason: revoked | poll_window_expired | link_expired)",
+              content: {
+                "application/json": {
+                  example: JSON.parse(OTP_PROXY_ENDPOINT.secondaryResponseExampleJson!).expired_example,
+                },
+                "text/plain": {
+                  schema: { type: "string", const: "EXPIRED" },
+                },
+              },
+            },
+            "429": { description: "Rate limit exceeded (60 req/min/IP)" },
+            "503": { description: "Transient mail service error (retry after 3s)" },
+          },
+        },
+      },
+    },
+  };
+}
+
+export function buildAiIntegrationMarkdown(): string {
+  const endpointSections = [...LIVE_V1_ENDPOINTS, OTP_PROXY_ENDPOINT]
+    .map((ep) => {
+      const fieldsTable = ep.responseFields
+        .map((f) => `| \`${f.name}\` | \`${f.type}\` | ${f.description} |`)
+        .join("\n");
+      const querySection = ep.queryParams?.length
+        ? `\nQuery Parameters:\n${ep.queryParams
+            .map((p) => `- \`${p.name}\` (\`${p.type}\`, ${p.required ? "required" : "optional"}): ${p.description}`)
+            .join("\n")}\n`
+        : "";
+      return [
+        `### ${ep.method} ${ep.path}`,
+        `- **Summary**: ${ep.summary}`,
+        `- **Auth**: ${ep.authMode === "merchant_bearer" ? "Required: `Authorization: Bearer <AppSecret>` + `X-Merchant-Id: <AppID>`" : "Public tokenized URL (no merchant headers required)"}`,
+        `- **Field Naming**: \`${ep.namingStyle}\``,
+        querySection,
+        "| Field | Type | Description |",
+        "| --- | --- | --- |",
+        fieldsTable,
+        "",
+        "```json",
+        ep.responseExampleJson,
+        "```",
+      ]
+        .filter((line) => line !== "")
+        .join("\n");
+    })
+    .join("\n\n");
+
+  return [
+    "# Jianlian Open Platform API — AI Integration Context",
+    "",
+    `> Base URL: \`${API_DOCS_BASE_URL}\` | Spec Version: \`${API_DOCS_VERSION}\``,
+    `> OpenAPI 3.1 JSON: \`${API_DOCS_BASE_URL}/api-docs/openapi.json\``,
+    `> Human Docs: \`${API_DOCS_BASE_URL}/api-docs\``,
+    "",
+    "## STRICT GUARDRAILS (DO NOT HALLUCINATE)",
+    "- **ONLY 5 endpoints are live in production today**:",
+    "  1. `GET /api/v1/user/assets`",
+    "  2. `GET /api/v1/products`",
+    "  3. `GET /api/v1/products/{identifier}`",
+    "  4. `GET /api/v1/orders/{orderNo}`",
+    "  5. `GET /api/otp/{token}` (public token shortlink, no merchant headers)",
+    "- **DO NOT generate code calling any of the following — they are NOT publicly deployed and return HTTP 404**:",
+    "  - `POST /api/v1/orders/create` (custom/invitation-only, not live)",
+    "  - `/api/v1/upstream/*` (Dujiao-Next protocol, not live)",
+    "  - AcgFaka form gateway (not live)",
+    "  - Webhooks / async callbacks (not live)",
+    "- **Never hardcode credentials**. Read `JIANLIAN_APP_ID` and `JIANLIAN_APP_SECRET` from server environment variables only.",
+    "- **Never log** `Authorization`, `AppSecret`, `data.cards`, or `data.deliveries[].content` in plaintext.",
+    "",
+    "## 6 Hard Integration Rules",
+    ...API_HARD_PITFALL_RULES.map((r) => `- **${r.title}**: ${r.detail}`),
+    "",
+    "## Rate Limits & Error Handling",
+    ...API_RATE_LIMIT_LAYERS.map((l) => `- **${l.layer}** (\`${l.policy}\`): ${l.quota} (${l.scope}) — ${l.notes}`),
+    "- All `/api/v1/*` 429 responses return `{ \"code\": 429, \"message\": \"...\", \"retryAfter\": <seconds> }` plus headers `Retry-After`, `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`, and `Cache-Control: no-store`.",
+    "- Always inspect `Retry-After` before retrying 429; use a 10s request timeout.",
+    "",
+    "## Live Endpoint Contracts",
+    endpointSections,
+    "",
+    "## Reference Client (Node.js ESM)",
+    "```javascript",
+    LIVE_V1_ENDPOINTS[0].codeSamples.node,
+    "```",
+    "",
+    "## Reference OTP Poller (Python)",
+    "```python",
+    OTP_PROXY_ENDPOINT.codeSamples.python,
+    "```",
+  ].join("\n");
+}

@@ -5,38 +5,32 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Activity,
-  AlertCircle,
+  AlertTriangle,
   ArrowRight,
-  ArrowUpRight,
   BookOpen,
   Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
-  Clock3,
   Code2,
   Copy,
   ExternalLink,
   Eye,
   EyeOff,
-  Globe,
-  HelpCircle,
+  FileCode2,
   KeyRound,
   Lock,
+  MessageCircle,
   PackageCheck,
   RefreshCw,
   Search,
-  Send,
   Server,
-  Shield,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
-  Store,
   Terminal,
   Wallet,
-  WalletCards,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -44,11 +38,20 @@ import { useAccountEmail } from "@/components/account/AccountEmailContext";
 import glass from "@/components/account/AccountGlass.module.css";
 import styles from "@/components/account/AccountCenter.module.css";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useSlidingIndicator } from "@/components/ui/use-sliding-indicator";
+import { openPublicSupport } from "@/lib/support/open-public-support";
 import { cn } from "@/lib/utils";
-import { safeLocalStorageGet, safeLocalStorageRemove } from "@/lib/browser/safe-storage";
+import { safeLocalStorageRemove } from "@/lib/browser/safe-storage";
 
 const tabs = [
   { value: "overview", label: "概览" },
@@ -60,6 +63,7 @@ const tabs = [
 
 type ApiTab = (typeof tabs)[number]["value"];
 type MerchantApiStatus = "unapplied" | "pending" | "approved";
+type WhitelistState = "enforced" | "unconfigured" | "all_disabled";
 
 export interface ApiApplicationRecord {
   id: string;
@@ -74,17 +78,6 @@ export interface ApiApplicationRecord {
   appSecret?: string;
 }
 
-export interface ApiCallLogItem {
-  id: string;
-  name: string;
-  method: "GET" | "POST";
-  path: string;
-  status: number;
-  time: string;
-  ms: string;
-  ip: string;
-}
-
 export interface ApiOrderItem {
   id: string;
   orderNo: string;
@@ -92,20 +85,6 @@ export interface ApiOrderItem {
   amount: number;
   status: string;
   createdAt: string;
-  cards?: string;
-}
-
-const DEFAULT_CALL_LOGS: ApiCallLogItem[] = [];
-
-const DEFAULT_API_ORDERS: ApiOrderItem[] = [];
-
-function generateApiKey() {
-  const chars = "abcdef0123456789";
-  let randomHex = "";
-  for (let i = 0; i < 32; i++) {
-    randomHex += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  return `jl_live_${randomHex}`;
 }
 
 type CachedMerchantApiSnapshot = {
@@ -115,6 +94,7 @@ type CachedMerchantApiSnapshot = {
   appId: string;
   appSecretPrefix: string;
   whitelistIps: string[];
+  whitelistState: WhitelistState;
 };
 
 let cachedMerchantApiSnapshot: CachedMerchantApiSnapshot | null = null;
@@ -137,9 +117,15 @@ export default function AccountApiPage() {
   const [copiedAppId, setCopiedAppId] = useState<boolean>(false);
   const [copiedUrl, setCopiedUrl] = useState<boolean>(false);
   const [whitelistIps, setWhitelistIps] = useState<string[]>(() => initialSnapshot?.whitelistIps ?? []);
+  const [whitelistState, setWhitelistState] = useState<WhitelistState>(
+    () => initialSnapshot?.whitelistState ?? "unconfigured"
+  );
   const [merchantBalance, setMerchantBalance] = useState<number>(0);
-  const [callLogs, setCallLogs] = useState<ApiCallLogItem[]>([]);
   const [apiOrders, setApiOrders] = useState<ApiOrderItem[]>([]);
+
+  // 重置密钥二次确认弹窗状态
+  const [resetDialogOpen, setResetDialogOpen] = useState<boolean>(false);
+  const [resettingKey, setResettingKey] = useState<boolean>(false);
 
   const {
     containerRef: apiTabsRef,
@@ -154,10 +140,6 @@ export default function AccountApiPage() {
   const [contactInfo, setContactInfo] = useState("");
   const [submittingApply, setSubmittingApply] = useState(false);
 
-  // 调用记录分页状态
-  const [callLogsPage, setCallLogsPage] = useState<number>(1);
-  const [callLogsPageSize, setCallLogsPageSize] = useState<number>(10);
-
   // API 订单分页与搜索状态
   const [ordersSearch, setOrdersSearch] = useState<string>("");
   const [ordersPage, setOrdersPage] = useState<number>(1);
@@ -171,6 +153,7 @@ export default function AccountApiPage() {
   useEffect(() => {
     try {
       router.prefetch("/api-docs");
+      router.prefetch("/products/account-recharge");
     } catch {}
     return () => {
       if (switchTimerRef.current !== null) {
@@ -221,11 +204,10 @@ export default function AccountApiPage() {
     [router]
   );
 
-  // 从服务端数据库同步真实商户 API 状态（彻底脱离 localStorage，确保与后台「代理与分销」实时一致）
+  // 从服务端数据库同步真实商户 API 状态
   const syncMerchantApiState = useCallback(async () => {
     if (typeof window === "undefined") return;
 
-    // 清理早期版本遗留在浏览器本地的测试缓存
     const userEmail = email || "developer@example.com";
     safeLocalStorageRemove(`jianlian_mch_app_status_${userEmail}`);
     safeLocalStorageRemove(`jianlian_developer_key_${userEmail}`);
@@ -241,6 +223,7 @@ export default function AccountApiPage() {
         setAppId("");
         setApiKey("");
         setWhitelistIps([]);
+        setWhitelistState("unconfigured");
         return;
       }
       const payload = (await res.json().catch(() => null)) as {
@@ -251,13 +234,16 @@ export default function AccountApiPage() {
           appSecretPrefix?: string;
         } | null;
         whitelistIps?: string[];
+        whitelistState?: WhitelistState;
       } | null;
 
       const nextStatus = payload?.status ?? "unapplied";
       if (nextStatus === "approved") {
         const nextAppId = payload?.application?.appId ?? "";
         const nextPrefix = payload?.application?.appSecretPrefix ?? "";
-        const nextIps = Array.isArray(payload?.whitelistIps) ? payload!.whitelistIps! : [];
+        const nextIps = Array.isArray(payload?.whitelistIps) ? payload?.whitelistIps ?? [] : [];
+        const nextWlState: WhitelistState =
+          payload?.whitelistState ?? (nextIps.length > 0 ? "enforced" : "unconfigured");
         if (email) {
           cachedMerchantApiSnapshot = {
             email,
@@ -266,6 +252,7 @@ export default function AccountApiPage() {
             appId: nextAppId,
             appSecretPrefix: nextPrefix,
             whitelistIps: nextIps,
+            whitelistState: nextWlState,
           };
         }
         setApiStatus("approved");
@@ -279,6 +266,7 @@ export default function AccountApiPage() {
             : nextPrefix
         );
         setWhitelistIps(nextIps);
+        setWhitelistState(nextWlState);
         return;
       }
 
@@ -291,6 +279,7 @@ export default function AccountApiPage() {
             appId: "",
             appSecretPrefix: "",
             whitelistIps: [],
+            whitelistState: "unconfigured",
           };
         }
         setApiStatus("pending");
@@ -298,6 +287,7 @@ export default function AccountApiPage() {
         setAppId("");
         setApiKey("");
         setWhitelistIps([]);
+        setWhitelistState("unconfigured");
         return;
       }
 
@@ -310,6 +300,7 @@ export default function AccountApiPage() {
           appId: "",
           appSecretPrefix: "",
           whitelistIps: [],
+          whitelistState: "unconfigured",
         };
       }
       setApiStatus("unapplied");
@@ -317,6 +308,7 @@ export default function AccountApiPage() {
       setAppId("");
       setApiKey("");
       setWhitelistIps([]);
+      setWhitelistState("unconfigured");
     } catch {
       // 网络波动时维持当前视图，等待下次同步
     } finally {
@@ -337,7 +329,7 @@ export default function AccountApiPage() {
     };
   }, [syncMerchantApiState]);
 
-  // 读取真实用户账户余额与真实 API 订单/调用记录
+  // 读取真实用户账户余额与订单
   useEffect(() => {
     let active = true;
     fetch("/api/account/assets?lite=1", { cache: "no-store" })
@@ -352,30 +344,14 @@ export default function AccountApiPage() {
       })
       .catch(() => {});
 
-    // 读取真实开放 API 调用日志与订单（不含假数据）
-    if (typeof window !== "undefined") {
-      try {
-        const userEmail = email || "developer@example.com";
-        const rawLogs = safeLocalStorageGet(`jianlian_api_call_logs_${userEmail}`);
-        if (rawLogs) {
-          const parsed = JSON.parse(rawLogs);
-          if (Array.isArray(parsed)) setCallLogs(parsed);
-        } else {
-          setCallLogs([]);
-        }
-      } catch {
-        setCallLogs([]);
-      }
-    }
-
     fetch("/api/orders?page=1&pageSize=50", { cache: "no-store" })
       .then((res) => (res.ok ? res.json().catch(() => null) : null))
       .then((payload) => {
         if (!active || !payload) return;
         const rows = Array.isArray(payload?.orders) ? payload.orders : [];
-        const realApiOnly: ApiOrderItem[] = rows
-          .filter((row: any) => {
-            const note = String(row.customer_note || "").toLowerCase();
+        const mappedOrders: ApiOrderItem[] = rows
+          .filter((row: Record<string, unknown>) => {
+            const note = String(row.customer_note ?? "").toLowerCase();
             return (
               row.source === "api" ||
               row.channel === "api" ||
@@ -384,8 +360,11 @@ export default function AccountApiPage() {
               note.includes("api:")
             );
           })
-          .map((row: any) => {
-            const firstItem = Array.isArray(row.order_items) ? row.order_items[0] : null;
+          .map((row: Record<string, unknown>) => {
+            const items = Array.isArray(row.order_items)
+              ? (row.order_items as Array<Record<string, unknown>>)
+              : [];
+            const firstItem = items[0] ?? null;
             const statusMap: Record<string, string> = {
               delivered: "已发货",
               completed: "已完成",
@@ -394,23 +373,24 @@ export default function AccountApiPage() {
               pending_payment: "待支付",
               cancelled: "已取消",
               expired: "已过期",
+              refunded: "已退款",
             };
-            const dt = row.created_at ? new Date(row.created_at) : null;
+            const dt = row.created_at ? new Date(String(row.created_at)) : null;
             const pad = (n: number) => String(n).padStart(2, "0");
             const formatted =
               dt && !Number.isNaN(dt.getTime())
                 ? `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}:${pad(dt.getSeconds())}`
                 : "—";
             return {
-              id: String(row.id || row.order_no),
-              orderNo: String(row.order_no || row.id || "—"),
-              productName: firstItem?.product_name || row.product_name || "数字商品",
+              id: String(row.id ?? row.order_no ?? ""),
+              orderNo: String(row.order_no ?? row.id ?? "—"),
+              productName: String(firstItem?.product_name ?? row.product_name ?? "数字商品"),
               amount: Number(row.total_amount ?? 0),
-              status: statusMap[String(row.status || "")] || String(row.status || "处理中"),
+              status: statusMap[String(row.status ?? "")] || String(row.status ?? "处理中"),
               createdAt: formatted,
             };
           });
-        setApiOrders(realApiOnly);
+        setApiOrders(mappedOrders);
       })
       .catch(() => {});
 
@@ -419,16 +399,7 @@ export default function AccountApiPage() {
     };
   }, [email]);
 
-  function hashString(str: string): number {
-    let hash = 0;
-    for (let i = 0; i < str.length; i++) {
-      hash = (hash << 5) - hash + str.charCodeAt(i);
-      hash |= 0;
-    }
-    return hash;
-  }
-
-  // 提交真实 API 接入申请（写入数据库，后台代理与分销中心实时可见）
+  // 提交真实 API 接入申请
   const handleSubmitApplication = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!merchantName.trim()) {
@@ -481,31 +452,42 @@ export default function AccountApiPage() {
       toast.info("当前仅展示脱敏密钥前缀；如需获取完整明文密钥，请点击「重置密钥」重新签发。");
       return;
     }
-    navigator.clipboard?.writeText(apiKey).then(() => {
-      setCopiedKey(true);
-      toast.success("商户密钥 (AppSecret) 已复制");
-      setTimeout(() => setCopiedKey(false), 2000);
-    }).catch(() => toast.error("复制失败，请手动复制"));
+    navigator.clipboard
+      ?.writeText(apiKey)
+      .then(() => {
+        setCopiedKey(true);
+        toast.success("商户密钥 (AppSecret) 已复制");
+        setTimeout(() => setCopiedKey(false), 2000);
+      })
+      .catch(() => toast.error("复制失败，请手动复制"));
   };
 
   const handleCopyAppId = () => {
     if (!appId) return;
-    navigator.clipboard?.writeText(appId).then(() => {
-      setCopiedAppId(true);
-      toast.success("商户 ID (AppID) 已复制");
-      setTimeout(() => setCopiedAppId(false), 2000);
-    }).catch(() => toast.error("复制失败，请手动复制"));
+    navigator.clipboard
+      ?.writeText(appId)
+      .then(() => {
+        setCopiedAppId(true);
+        toast.success("商户 ID (AppID) 已复制");
+        setTimeout(() => setCopiedAppId(false), 2000);
+      })
+      .catch(() => toast.error("复制失败，请手动复制"));
   };
 
   const handleCopyUrl = () => {
-    navigator.clipboard?.writeText(baseUrl).then(() => {
-      setCopiedUrl(true);
-      toast.success("接口地址已复制到剪贴板");
-      setTimeout(() => setCopiedUrl(false), 2000);
-    }).catch(() => toast.error("复制失败，请手动复制"));
+    navigator.clipboard
+      ?.writeText(baseUrl)
+      .then(() => {
+        setCopiedUrl(true);
+        toast.success("接口地址已复制到剪贴板");
+        setTimeout(() => setCopiedUrl(false), 2000);
+      })
+      .catch(() => toast.error("复制失败，请手动复制"));
   };
 
-  const handleResetKey = async () => {
+  const handleConfirmResetKey = async () => {
+    if (resettingKey) return;
+    setResettingKey(true);
     try {
       const res = await fetch("/api/account/agent-api", {
         method: "POST",
@@ -515,6 +497,7 @@ export default function AccountApiPage() {
       const payload = (await res.json().catch(() => null)) as {
         ok?: boolean;
         issuedSecret?: string;
+        appSecretPrefix?: string;
         error?: string;
       } | null;
       if (!res.ok || !payload?.issuedSecret) {
@@ -522,9 +505,12 @@ export default function AccountApiPage() {
       }
       setApiKey(payload.issuedSecret);
       setShowKey(true);
+      setResetDialogOpen(false);
       toast.success("商户密钥已重置并立即生效，请及时复制保存（离开页面后仅展示脱敏前缀）");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "商户密钥重置失败");
+    } finally {
+      setResettingKey(false);
     }
   };
 
@@ -534,41 +520,17 @@ export default function AccountApiPage() {
       : `${apiKey.slice(0, 10)}${"•".repeat(20)}${apiKey.slice(-4)}`
     : "正在读取开发者凭证...";
 
-  // 实时计算今日真实统计指标
   const apiMetrics = useMemo(() => {
     const now = new Date();
     const pad = (n: number) => String(n).padStart(2, "0");
     const todayPrefix = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-    const todayShortPrefix = `${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-
-    const todayCalls = callLogs.filter(
-      (c) => c.time.startsWith(todayPrefix) || c.time.startsWith(todayShortPrefix)
-    );
-    const todayErrors = todayCalls.filter((c) => c.status >= 400).length;
-    const successRate =
-      todayCalls.length === 0
-        ? "100%"
-        : `${(((todayCalls.length - todayErrors) / todayCalls.length) * 100).toFixed(1)}%`;
-
     const todayOrders = apiOrders.filter((o) => o.createdAt.startsWith(todayPrefix));
     const todayAmount = todayOrders.reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
-
     return {
-      todayCallCount: todayCalls.length,
-      totalCallCount: callLogs.length,
-      todayErrorCount: todayErrors,
-      successRate,
       todayOrderCount: todayOrders.length,
       todayAmount,
     };
-  }, [callLogs, apiOrders]);
-
-  // 调用记录分页计算
-  const totalCallLogsPages = Math.max(1, Math.ceil(callLogs.length / callLogsPageSize));
-  const pagedCallLogs = useMemo(() => {
-    const start = (callLogsPage - 1) * callLogsPageSize;
-    return callLogs.slice(start, start + callLogsPageSize);
-  }, [callLogs, callLogsPage, callLogsPageSize]);
+  }, [apiOrders]);
 
   // API 订单搜索与分页
   const filteredOrders = useMemo(() => {
@@ -587,6 +549,13 @@ export default function AccountApiPage() {
     return filteredOrders.slice(start, start + ordersPageSize);
   }, [filteredOrders, ordersPage, ordersPageSize]);
 
+  const whitelistSummaryText =
+    whitelistState === "enforced"
+      ? `已加白 ${whitelistIps.length} 个 IP`
+      : whitelistState === "all_disabled"
+        ? "已全停用（拦截）"
+        : "暂未绑定 IP";
+
   return (
     <div
       data-account-page="/account/api"
@@ -604,10 +573,18 @@ export default function AccountApiPage() {
             </span>
             <div>
               <h1 className="text-xl font-semibold text-slate-900">API 开放平台</h1>
-              <p className="mt-1 text-sm text-slate-500">商户接口凭证、自动化下单、分销管理与白名单管控</p>
+              <p className="mt-1 text-sm text-slate-500">商户接口凭证、目录与订单查询、账户余额与白名单管控</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/api-docs"
+              onClick={(event) => navigateWithPanelMorph(event, "/api-docs")}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50/90 px-3 text-xs font-bold text-primary shadow-2xs transition-all hover:border-orange-300 hover:bg-orange-100/80 active:scale-[0.98]"
+            >
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              独立开发文档
+            </Link>
             <Button
               type="button"
               variant="outline"
@@ -626,13 +603,13 @@ export default function AccountApiPage() {
               <BookOpen className="mr-2 h-4 w-4 text-primary" aria-hidden="true" />
               {apiStatus !== "approved" && viewingDocsWhileUnapproved
                 ? "返回 API 接入申请"
-                : "查看接口协议与文档"}
+                : "查看接口速查"}
             </Button>
           </div>
         </header>
       </section>
 
-      {/* 首次拉取真实 API 开通状态时先展示等高占位框，彻底避免已开通商户闪现申请表单 */}
+      {/* 首次拉取真实 API 开通状态占位 */}
       {statusLoading && !viewingDocsWhileUnapproved ? (
         <section
           data-testid="account-api-status-loading"
@@ -659,7 +636,7 @@ export default function AccountApiPage() {
           </div>
         </section>
       ) : apiStatus === "unapplied" && !viewingDocsWhileUnapproved ? (
-        /* 未开通状态：展示申请表单（高度与左侧个人中心等高，表单垂直水平居中） */
+        /* 未开通状态：申请表单 */
         <section
           key="api-apply-form"
           data-testid="account-api-apply-card"
@@ -669,94 +646,94 @@ export default function AccountApiPage() {
           )}
         >
           <div className="mx-auto w-full max-w-2xl space-y-6 text-left">
-          {wasRevoked && (
-            <div className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50/90 px-4 py-3 text-xs text-rose-800 shadow-2xs">
-              <ShieldAlert className="h-4 w-4 shrink-0 text-rose-600 mt-0.5" />
-              <div className="min-w-0 space-y-0.5">
-                <p className="font-bold text-rose-900">您的 API 接入权限已被管理员收回</p>
-                <p className="text-rose-700/90 md:whitespace-nowrap">原 AppID、AppSecret 与白名单 IP 均已停用失效，如需继续对接开放平台接口，请重新提交接入申请。</p>
+            {wasRevoked && (
+              <div className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50/90 px-4 py-3 text-xs text-rose-800 shadow-2xs">
+                <ShieldAlert className="h-4 w-4 shrink-0 text-rose-600 mt-0.5" />
+                <div className="min-w-0 space-y-0.5">
+                  <p className="font-bold text-rose-900">您的 API 接入权限已被管理员收回</p>
+                  <p className="text-rose-700/90 md:whitespace-nowrap">原 AppID、AppSecret 与白名单 IP 均已停用失效，如需继续对接开放平台接口，请重新提交接入申请。</p>
+                </div>
               </div>
-            </div>
-          )}
-          <div className="space-y-2">
-            <h2 className="text-2xl font-black text-slate-900 tracking-tight">
-              申请开通 API 接口权限
-            </h2>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              为保证生产平台交易合规与商户资金安全，API 接口采用<strong>审核与白名单准入制</strong>。开通后系统将分配专属商户 ID (AppID) 与商户密钥 (AppSecret)，并由平台管理员在后台统一加白服务器出口 IP。
-            </p>
-          </div>
-
-          <form onSubmit={handleSubmitApplication} className="w-full space-y-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="merchantName" className="text-xs font-semibold text-slate-700">
-                商户/企业/个人主体名称 <span className="text-red-500">*</span>
-              </Label>
-              <Input
-                id="merchantName"
-                value={merchantName}
-                onChange={(e) => setMerchantName(e.target.value)}
-                placeholder="例如:个人开发者"
-                className="h-11 rounded-xl bg-white text-sm"
-                required
-              />
+            )}
+            <div className="space-y-2">
+              <h2 className="text-2xl font-black text-slate-900 tracking-tight">
+                申请开通 API 接口权限
+              </h2>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                为保证生产平台交易合规与商户资金安全，API 接口采用<strong>审核与白名单准入制</strong>。开通后系统将分配专属商户 ID (AppID) 与商户密钥 (AppSecret)，并由平台管理员统一管控服务器出口 IP 白名单。
+              </p>
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="businessScenario" className="text-xs font-semibold text-slate-700">
-                接入业务场景说明 <span className="text-red-500">*</span>
-              </Label>
-              <Input
-                id="businessScenario"
-                value={businessScenario}
-                onChange={(e) => setBusinessScenario(e.target.value)}
-                placeholder="例如:分销"
-                className="h-11 rounded-xl bg-white text-sm"
-                required
-              />
-            </div>
+            <form onSubmit={handleSubmitApplication} className="w-full space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="merchantName" className="text-xs font-semibold text-slate-700">
+                  商户/企业/个人主体名称 <span className="text-red-500">*</span>
+                </Label>
+                <Input
+                  id="merchantName"
+                  value={merchantName}
+                  onChange={(e) => setMerchantName(e.target.value)}
+                  placeholder="例如：个人开发者 / 企业简称"
+                  className="h-11 rounded-xl bg-white text-sm"
+                  required
+                />
+              </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="applyIps" className="text-xs font-semibold text-slate-700">
-                拟加白的服务器外网 IP（选填，支持后续由后台人工加白）
-              </Label>
-              <textarea
-                id="applyIps"
-                rows={3}
-                value={applyIps}
-                onChange={(e) => setApplyIps(e.target.value)}
-                placeholder="例如：124.220.100.12（每行一个 IP 地址）"
-                className="w-full rounded-xl border border-orange-200 bg-white p-3 font-mono text-xs text-slate-800 shadow-2xs focus:outline-none focus:ring-2 focus:ring-primary/40"
-              />
-            </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="businessScenario" className="text-xs font-semibold text-slate-700">
+                  接入业务场景说明 <span className="text-red-500">*</span>
+                </Label>
+                <Input
+                  id="businessScenario"
+                  value={businessScenario}
+                  onChange={(e) => setBusinessScenario(e.target.value)}
+                  placeholder="例如：商品库存同步、订单履约状态查询与分销对接"
+                  className="h-11 rounded-xl bg-white text-sm"
+                  required
+                />
+              </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="contactInfo" className="text-xs font-semibold text-slate-700">
-                添加客服对接开放（添加Telegram）
-              </Label>
-              <Input
-                id="contactInfo"
-                value={contactInfo}
-                onChange={(e) => setContactInfo(e.target.value)}
-                placeholder="例如：TG: @jianlian_dev / Whats App"
-                className="h-11 rounded-xl bg-white text-sm"
-              />
-            </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="applyIps" className="text-xs font-semibold text-slate-700">
+                  拟加白的服务器公网 IP / CIDR（选填，支持后续联系客服增删）
+                </Label>
+                <textarea
+                  id="applyIps"
+                  rows={3}
+                  value={applyIps}
+                  onChange={(e) => setApplyIps(e.target.value)}
+                  placeholder={"例如：203.0.113.10 或 203.0.113.0/24（每行一个；IPv4 支持 /8~/32，IPv6 支持单 IP 或 /128）"}
+                  className="w-full rounded-xl border border-orange-200 bg-white p-3 font-mono text-xs text-slate-800 shadow-2xs focus:outline-none focus:ring-2 focus:ring-primary/40"
+                />
+              </div>
 
-            <div className="pt-2">
-              <Button
-                type="submit"
-                disabled={submittingApply}
-                className="h-11 px-6 rounded-xl font-bold text-sm shadow-sm"
-              >
-                {submittingApply ? "正在提交申请..." : "立即提交接入申请"}
-              </Button>
-            </div>
-          </form>
+              <div className="space-y-1.5">
+                <Label htmlFor="contactInfo" className="text-xs font-semibold text-slate-700">
+                  常用联系方式（选填，便于技术联调沟通）
+                </Label>
+                <Input
+                  id="contactInfo"
+                  value={contactInfo}
+                  onChange={(e) => setContactInfo(e.target.value)}
+                  placeholder="例如：Telegram @your_handle / 联系邮箱"
+                  className="h-11 rounded-xl bg-white text-sm"
+                />
+              </div>
+
+              <div className="pt-2">
+                <Button
+                  type="submit"
+                  disabled={submittingApply}
+                  className="h-11 px-6 rounded-xl font-bold text-sm shadow-sm"
+                >
+                  {submittingApply ? "正在提交申请..." : "立即提交接入申请"}
+                </Button>
+              </div>
+            </form>
           </div>
         </section>
       ) : apiStatus === "pending" && !viewingDocsWhileUnapproved ? (
-        /* 申请审核中状态（高度与左侧个人中心等高并居中展示） */
+        /* 申请审核中状态 */
         <section
           key="api-pending-card"
           className={cn(
@@ -770,14 +747,19 @@ export default function AccountApiPage() {
           <div className="max-w-md mx-auto space-y-1.5">
             <h2 className="text-xl font-bold text-slate-900">API 接入申请正在审核中</h2>
             <p className="text-sm text-slate-600 leading-relaxed">
-              您的商户对接申请已成功提交至平台风控与安全中心。管理员将在后台「代理管理」中为您分配商户 ID、签名密钥并完成服务器 IP 白名单加白，通常在 1 个工作日内完成。
+              您的商户对接申请已成功提交至平台风控与安全中心。管理员审核通过后将为您分配专属 AppID，并自动将申请时填写的有效 IP 加入白名单，通常在 1 个工作日内完成。
             </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+            <Button type="button" variant="outline" size="sm" onClick={openPublicSupport} className="rounded-xl text-xs">
+              <MessageCircle className="mr-1.5 h-3.5 w-3.5 text-primary" />
+              联系在线客服加急
+            </Button>
           </div>
         </section>
       ) : apiStatus === "approved" ? (
-        /* 已开通状态：展示商户开发者控制台 */
+        /* 已开通状态：商户开发者控制台 */
         <>
-          {/* 开发者凭证与快捷操作面板 */}
           <div className={styles.apiTop}>
             <section className={`${glass.surface} ${styles.panel} p-5 sm:p-6 space-y-4`} aria-labelledby="api-credentials-title">
               <div className="flex items-center justify-between gap-3">
@@ -789,11 +771,11 @@ export default function AccountApiPage() {
 
               {/* 商户 ID */}
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">商户 ID (AppID)</label>
+                <label className="text-xs font-semibold text-slate-600">商户 ID (AppID · 对应请求头 X-Merchant-Id)</label>
                 <div className="flex gap-2">
                   <input
                     type="text"
-                    value={appId || "MCH_10082691"}
+                    value={appId || "读取中..."}
                     readOnly
                     className="flex-1 rounded-xl border border-orange-200/80 bg-white/90 px-3.5 py-2 text-xs font-mono font-bold text-slate-800 shadow-2xs"
                   />
@@ -801,6 +783,7 @@ export default function AccountApiPage() {
                     type="button"
                     variant="outline"
                     size="sm"
+                    disabled={!appId}
                     onClick={handleCopyAppId}
                     className="rounded-xl border-orange-200 hover:bg-orange-50 text-xs font-semibold"
                   >
@@ -812,7 +795,7 @@ export default function AccountApiPage() {
 
               {/* 商户密钥 */}
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">商户密钥 (AppSecret)</label>
+                <label className="text-xs font-semibold text-slate-600">商户密钥 (AppSecret · 对应 Authorization: Bearer)</label>
                 <div className="flex gap-2">
                   <input
                     type="text"
@@ -841,6 +824,11 @@ export default function AccountApiPage() {
                     {copiedKey ? "已复制" : "复制"}
                   </Button>
                 </div>
+                {apiKey.includes("****") && (
+                  <p className="text-[11px] text-slate-500">
+                    首次获取完整明文密钥或遗失原密钥时，请点击右侧「重置密钥」重新签发并存入服务端环境变量。
+                  </p>
+                )}
               </div>
 
               <div className="flex items-center justify-between text-xs text-slate-500 pt-1">
@@ -864,7 +852,8 @@ export default function AccountApiPage() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={handleResetKey}
+                  data-testid="account-api-reset-secret-btn"
+                  onClick={() => setResetDialogOpen(true)}
                   className="rounded-xl border-orange-200 hover:bg-orange-50 text-xs font-semibold text-slate-800"
                 >
                   <RefreshCw className="mr-1.5 h-3.5 w-3.5 text-primary" />
@@ -878,717 +867,786 @@ export default function AccountApiPage() {
                   className="rounded-xl border-orange-200 hover:bg-orange-50 text-xs font-semibold text-slate-800"
                 >
                   <ShieldCheck className="mr-1.5 h-3.5 w-3.5 text-emerald-600" />
-                  查看加白 IP
+                  白名单状态
                 </Button>
+                <Link
+                  href="/products/account-recharge"
+                  onClick={(event) => navigateWithPanelMorph(event, "/products/account-recharge")}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-primary px-3 text-xs font-semibold text-white shadow-2xs transition hover:bg-primary/90 active:scale-[0.98]"
+                >
+                  <Wallet className="h-3.5 w-3.5" />
+                  立即充值
+                </Link>
               </div>
               <p className="mt-3 text-xs leading-5 text-slate-500">
-                重置密钥将立即注销旧凭证，所有使用旧 Secret 的请求将被安全风控拒绝。
+                重置密钥无双密钥过渡期，旧 <code className="font-mono text-slate-700">AppSecret</code> 将立即失效并返回 <code className="font-mono text-slate-700">401</code>，请在切换窗口期操作。
               </p>
             </section>
           </div>
 
-          {/* 实时统计指标：参考图 3 全面重构为 5 张卡片 */}
+          {/* 实时概览指标卡 */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            {/* 1. 账户余额 */}
             <div className="rounded-2xl border border-orange-100 bg-white/95 p-4 shadow-2xs transition-all hover:shadow-xs">
-              <p className="text-xs font-medium text-slate-600">账户余额</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-medium text-slate-600">账户余额</p>
+                <Link
+                  href="/products/account-recharge"
+                  onClick={(event) => navigateWithPanelMorph(event, "/products/account-recharge")}
+                  className="text-[11px] font-semibold text-primary hover:underline"
+                >
+                  充值 →
+                </Link>
+              </div>
               <div className="mt-2 text-2xl font-bold font-mono text-slate-900">
                 ¥{merchantBalance.toFixed(2)}
               </div>
-              <p className="mt-1 text-[11px] text-slate-400">API 下单可用余额</p>
+              <p className="mt-1 text-[11px] text-slate-400">CNY 可用余额</p>
             </div>
 
-            {/* 2. 今日调用 */}
             <div className="rounded-2xl border border-orange-100 bg-white/95 p-4 shadow-2xs transition-all hover:shadow-xs">
-              <p className="text-xs font-medium text-slate-600">今日调用</p>
+              <p className="text-xs font-medium text-slate-600">限流配额</p>
               <div className="mt-2 text-2xl font-bold font-mono text-slate-900">
-                {apiMetrics.todayCallCount}
+                60<span className="text-xs font-medium text-slate-400"> /分</span>
               </div>
-              <p className="mt-1 text-[11px] text-slate-400">累计 {apiMetrics.totalCallCount} 次</p>
+              <p className="mt-1 text-[11px] text-slate-400">响应头附带实时余量</p>
             </div>
 
-            {/* 3. 今日成功率 */}
             <div className="rounded-2xl border border-orange-100 bg-white/95 p-4 shadow-2xs transition-all hover:shadow-xs">
-              <p className="text-xs font-medium text-slate-600">今日成功率</p>
-              <div className="mt-2 text-2xl font-bold font-mono text-slate-900">
-                {apiMetrics.successRate}
+              <p className="text-xs font-medium text-slate-600">白名单管控</p>
+              <div className="mt-2 text-base font-bold text-slate-900">
+                {whitelistSummaryText}
               </div>
-              <p className="mt-1 text-[11px] text-slate-400">{apiMetrics.todayErrorCount} 次错误</p>
+              <p className="mt-1 text-[11px] text-slate-400">
+                {whitelistState === "enforced"
+                  ? "仅放行列表内公网 IP"
+                  : whitelistState === "all_disabled"
+                    ? "全停用拦截（联系客服）"
+                    : "建议联系客服绑定出口 IP"}
+              </p>
             </div>
 
-            {/* 4. 今日 API 订单 */}
             <div className="rounded-2xl border border-orange-100 bg-white/95 p-4 shadow-2xs transition-all hover:shadow-xs">
               <p className="text-xs font-medium text-slate-600">今日 API 订单</p>
               <div className="mt-2 text-2xl font-bold font-mono text-slate-900">
                 {apiMetrics.todayOrderCount}
               </div>
-              <p className="mt-1 text-[11px] text-slate-400">仅统计 API 余额支付</p>
+              <p className="mt-1 text-[11px] text-slate-400">累计 {apiOrders.length} 笔</p>
             </div>
 
-            {/* 5. 今日成交 */}
             <div className="rounded-2xl border border-orange-100 bg-white/95 p-4 shadow-2xs transition-all hover:shadow-xs">
               <p className="text-xs font-medium text-slate-600">今日成交</p>
               <div className="mt-2 text-2xl font-bold font-mono text-slate-900">
                 ¥{apiMetrics.todayAmount.toFixed(2)}
               </div>
-              <p className="mt-1 text-[11px] text-slate-400">按已创建订单全额</p>
+              <p className="mt-1 text-[11px] text-slate-400">按已标记 API 订单统计</p>
             </div>
           </div>
         </>
       ) : null}
 
-      {/* 选项卡栏：仅已开通商户显示控制台选项卡（精确 DOM 测量高光药丸滑动指示器） */}
+      {/* 选项卡栏 */}
       {apiStatus === "approved" && (
-      <div
-        ref={apiTabsRef}
-        role="tablist"
-        aria-label="开放平台工作台切换"
-        className="relative flex rounded-2xl bg-orange-100/60 p-1 border border-orange-200/70 shadow-2xs w-fit max-w-full overflow-x-auto"
-      >
-        {apiTabIndicator.visible && (
-          <div
-            aria-hidden="true"
-            className={cn(
-              "pointer-events-none absolute top-1 bottom-1 rounded-xl bg-white shadow-sm ring-1 ring-orange-200/80",
-              apiTabIndicator.animated && "transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
-            )}
-            style={{
-              left: `${apiTabIndicator.left}px`,
-              width: `${apiTabIndicator.width}px`,
-            }}
-          />
-        )}
-        {tabs.map((tab) => (
-          <button
-            key={tab.value}
-            ref={setApiTabRef(tab.value)}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === tab.value}
-            onClick={() => {
-              if (activeTab === tab.value) return;
-              runPanelMorphSwitch(() => setActiveTab(tab.value));
-            }}
-            className={cn(
-              "relative z-10 flex min-w-[92px] items-center justify-center px-4 py-2 text-xs sm:text-sm font-bold transition-colors duration-200 cursor-pointer rounded-xl whitespace-nowrap",
-              activeTab === tab.value
-                ? "text-primary font-black"
-                : "text-slate-600 hover:text-slate-900"
-            )}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+        <div
+          ref={apiTabsRef}
+          role="tablist"
+          aria-label="开放平台工作台切换"
+          className="relative flex rounded-2xl bg-orange-100/60 p-1 border border-orange-200/70 shadow-2xs w-fit max-w-full overflow-x-auto"
+        >
+          {apiTabIndicator.visible && (
+            <div
+              aria-hidden="true"
+              className={cn(
+                "pointer-events-none absolute top-1 bottom-1 rounded-xl bg-white shadow-sm ring-1 ring-orange-200/80",
+                apiTabIndicator.animated && "transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
+              )}
+              style={{
+                left: `${apiTabIndicator.left}px`,
+                width: `${apiTabIndicator.width}px`,
+              }}
+            />
+          )}
+          {tabs.map((tab) => (
+            <button
+              key={tab.value}
+              ref={setApiTabRef(tab.value)}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.value}
+              onClick={() => {
+                if (activeTab === tab.value) return;
+                runPanelMorphSwitch(() => setActiveTab(tab.value));
+              }}
+              className={cn(
+                "relative z-10 flex min-w-[92px] items-center justify-center px-4 py-2 text-xs sm:text-sm font-bold transition-colors duration-200 cursor-pointer rounded-xl whitespace-nowrap",
+                activeTab === tab.value
+                  ? "text-primary font-black"
+                  : "text-slate-600 hover:text-slate-900"
+              )}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
       )}
 
-      {/* 选项卡内容区（仅在已开通或正在预览接口文档时渲染，避免未开通表单底部多出额外空白间距） */}
+      {/* 选项卡内容区 */}
       {(apiStatus === "approved" || viewingDocsWhileUnapproved) ? (
-      <div
-        key={apiStatus === "approved" ? activeTab : "docs-preview"}
-        className={cn("space-y-6", panelLeaving ? "auth-panel-leave" : "auth-panel-enter")}
-      >
-        {/* 1. 概览：参考图 4 实现两栏（左：最近调用，右：最近 API 订单） */}
-        {apiStatus === "approved" && activeTab === "overview" && (
-          <div className="grid gap-6 lg:grid-cols-2">
-            {/* 左栏：最近调用 */}
-            <section className={`${glass.surface} ${styles.panel} p-5 flex flex-col justify-between space-y-4`}>
-              <div>
-                <div className="flex items-center justify-between pb-3 border-b border-orange-100/70">
+        <div
+          key={apiStatus === "approved" ? activeTab : "docs-preview"}
+          className={cn("space-y-6", panelLeaving ? "auth-panel-leave" : "auth-panel-enter")}
+        >
+          {/* 1. 概览 */}
+          {apiStatus === "approved" && activeTab === "overview" && (
+            <div className="grid gap-6 lg:grid-cols-2">
+              <section className={`${glass.surface} ${styles.panel} p-5 flex flex-col justify-between space-y-4`}>
+                <div>
+                  <div className="flex items-center justify-between pb-3 border-b border-orange-100/70">
+                    <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                      <Activity className="h-4 w-4 text-primary" />
+                      调用配额与日志说明
+                    </h2>
+                    <span className="text-xs text-slate-400">60 次/分</span>
+                  </div>
+
+                  <div className="mt-4 rounded-xl border border-orange-100 bg-orange-50/40 p-4 text-xs leading-6 text-slate-600 space-y-2">
+                    <p className="font-semibold text-slate-800">当前暂未持久化服务端 API 调用明细日志</p>
+                    <p>
+                      为保护商户隐私与降低延迟，平台目前不在控制台落库保存单次 API 请求明细。您可通过每次响应头中的{" "}
+                      <code className="font-mono text-primary">X-RateLimit-Limit</code>、
+                      <code className="font-mono text-primary">X-RateLimit-Remaining</code> 与{" "}
+                      <code className="font-mono text-primary">X-RateLimit-Reset</code> 实时监控调用配额。
+                    </p>
+                  </div>
+                </div>
+
+                <div className="pt-2 flex justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setActiveTab("docs")}
+                    className="rounded-xl border-orange-200 text-xs font-semibold hover:bg-orange-50"
+                  >
+                    查看接口速查
+                  </Button>
+                </div>
+              </section>
+
+              <section className={`${glass.surface} ${styles.panel} p-5 flex flex-col justify-between space-y-4`}>
+                <div>
+                  <div className="flex items-center justify-between pb-3 border-b border-orange-100/70">
+                    <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                      <PackageCheck className="h-4 w-4 text-primary" />
+                      最近 API 订单
+                    </h2>
+                    <span className="text-xs text-slate-400">可查单提取交付内容</span>
+                  </div>
+
+                  <div className="overflow-x-auto mt-2">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="text-slate-400 border-b border-slate-100">
+                          <th className="py-2.5 px-3 font-normal">商品</th>
+                          <th className="py-2.5 px-3 font-normal text-right">金额</th>
+                          <th className="py-2.5 px-3 font-normal">创建时间</th>
+                          <th className="py-2.5 px-3 font-normal text-right">状态</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 text-slate-700">
+                        {apiOrders.length === 0 ? (
+                          <tr>
+                            <td colSpan={4} className="py-10 text-center text-xs text-slate-400">
+                              暂无标记为 API 来源的订单记录；普通站内下单也可凭订单号通过 GET /api/v1/orders/&#123;orderNo&#125; 查询。
+                            </td>
+                          </tr>
+                        ) : (
+                          apiOrders.slice(0, 10).map((item) => (
+                            <tr key={item.id} className="hover:bg-orange-50/40 transition-colors">
+                              <td className="py-2.5 px-3">
+                                <div className="font-medium text-slate-800 max-w-[200px] truncate">{item.productName}</div>
+                                <div className="text-[10px] font-mono text-slate-400">{item.orderNo}</div>
+                              </td>
+                              <td className="py-2.5 px-3 text-right font-bold text-slate-900 font-mono">
+                                ¥{item.amount.toFixed(2)}
+                              </td>
+                              <td className="py-2.5 px-3 font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                                {item.createdAt.slice(5, 16)}
+                              </td>
+                              <td className="py-2.5 px-3 text-right">
+                                <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 border border-emerald-200">
+                                  {item.status}
+                                </span>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div className="pt-2 flex justify-end">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setActiveTab("orders")}
+                    className="rounded-xl border-orange-200 text-xs font-semibold hover:bg-orange-50"
+                  >
+                    查看全部订单
+                  </Button>
+                </div>
+              </section>
+            </div>
+          )}
+
+          {/* 2. 调用记录 Tab：诚实说明暂无服务端日志留存 */}
+          {apiStatus === "approved" && activeTab === "calls" && (
+            <section className={`${glass.surface} ${styles.panel} p-6 space-y-4`}>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-orange-100/70 pb-4">
+                <div>
                   <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                     <Activity className="h-4 w-4 text-primary" />
-                    最近调用
+                    接口调用日志说明
                   </h2>
-                  <span className="text-xs text-slate-400">实时日志</span>
+                  <p className="text-xs text-slate-500 mt-0.5">当前版本暂未开启服务端请求日志留存</p>
                 </div>
-
-                <div className="overflow-x-auto mt-2">
-                  <table className="w-full text-left text-xs">
-                    <thead>
-                      <tr className="text-slate-400 border-b border-slate-100">
-                        <th className="py-2.5 px-3 font-normal">接口</th>
-                        <th className="py-2.5 px-3 font-normal">状态</th>
-                        <th className="py-2.5 px-3 font-normal text-right">时间</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 text-slate-700">
-                      {callLogs.length === 0 ? (
-                        <tr>
-                          <td colSpan={3} className="py-10 text-center text-xs text-slate-400">
-                            暂无接口调用记录
-                          </td>
-                        </tr>
-                      ) : (
-                        callLogs.slice(0, 6).map((item) => (
-                          <tr key={item.id} className="hover:bg-orange-50/40 transition-colors">
-                            <td className="py-2.5 px-3 font-medium text-slate-800">{item.name}</td>
-                            <td className="py-2.5 px-3">
-                              <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 border border-emerald-200">
-                                {item.status}
-                              </span>
-                            </td>
-                            <td className="py-2.5 px-3 text-right font-mono text-slate-500">{item.time}</td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                  服务端暂未落库日志
+                </span>
               </div>
 
-              <div className="pt-2 flex justify-end">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setActiveTab("calls")}
-                  className="rounded-xl border-orange-200 text-xs font-semibold hover:bg-orange-50"
-                >
-                  查看全部记录
-                </Button>
-              </div>
-            </section>
-
-            {/* 右栏：最近 API 订单 */}
-            <section className={`${glass.surface} ${styles.panel} p-5 flex flex-col justify-between space-y-4`}>
-              <div>
-                <div className="flex items-center justify-between pb-3 border-b border-orange-100/70">
-                  <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                    <PackageCheck className="h-4 w-4 text-primary" />
-                    最近 API 订单
-                  </h2>
-                  <span className="text-xs text-slate-400">自动履约交付</span>
-                </div>
-
-                <div className="overflow-x-auto mt-2">
-                  <table className="w-full text-left text-xs">
-                    <thead>
-                      <tr className="text-slate-400 border-b border-slate-100">
-                        <th className="py-2.5 px-3 font-normal">商品</th>
-                        <th className="py-2.5 px-3 font-normal text-right">金额</th>
-                        <th className="py-2.5 px-3 font-normal">创建时间</th>
-                        <th className="py-2.5 px-3 font-normal text-right">状态</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 text-slate-700">
-                      {apiOrders.length === 0 ? (
-                        <tr>
-                          <td colSpan={4} className="py-10 text-center text-xs text-slate-400">
-                            暂无 API 订单记录
-                          </td>
-                        </tr>
-                      ) : (
-                        apiOrders.slice(0, 10).map((item) => (
-                          <tr key={item.id} className="hover:bg-orange-50/40 transition-colors">
-                            <td className="py-2.5 px-3">
-                              <div className="font-medium text-slate-800 max-w-[200px] truncate">{item.productName}</div>
-                              <div className="text-[10px] font-mono text-slate-400">{item.orderNo}</div>
-                            </td>
-                            <td className="py-2.5 px-3 text-right font-bold text-slate-900 font-mono">
-                              ¥{item.amount.toFixed(2)}
-                            </td>
-                            <td className="py-2.5 px-3 font-mono text-[11px] text-slate-500 whitespace-nowrap">
-                              {item.createdAt.slice(5, 16)}
-                            </td>
-                            <td className="py-2.5 px-3 text-right">
-                              <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 border border-emerald-200">
-                                {item.status}
-                              </span>
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              <div className="pt-2 flex justify-end">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setActiveTab("orders")}
-                  className="rounded-xl border-orange-200 text-xs font-semibold hover:bg-orange-50"
-                >
-                  查看全部订单
-                </Button>
-              </div>
-            </section>
-          </div>
-        )}
-
-        {/* 2. 调用记录 Tab（支持 10 行/页与自定义条数分页） */}
-        {apiStatus === "approved" && activeTab === "calls" && (
-          <section className={`${glass.surface} ${styles.panel} overflow-hidden`}>
-            <div className="px-6 py-4 border-b border-orange-100/70 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                  <Activity className="h-4 w-4 text-primary" />
-                  接口调用日志流水
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">全量记录近 50 次出口 IP 白名单请求与响应耗时</p>
-              </div>
-              <div className="flex items-center gap-2">
-                <select
-                  aria-label="每页显示条数"
-                  value={callLogsPageSize}
-                  onChange={(e) => {
-                    setCallLogsPageSize(Number(e.target.value));
-                    setCallLogsPage(1);
-                  }}
-                  className="h-8 rounded-lg border border-orange-200 bg-white px-2.5 text-xs font-medium text-slate-700 shadow-2xs"
-                >
-                  <option value={10}>10 条/页</option>
-                  <option value={20}>20 条/页</option>
-                  <option value={50}>50 条/页</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50/80 text-slate-600 border-b border-slate-200">
-                  <tr>
-                    <th className="px-5 py-3 font-semibold">请求时间</th>
-                    <th className="px-5 py-3 font-semibold">接口操作</th>
-                    <th className="px-5 py-3 font-semibold">方法</th>
-                    <th className="px-5 py-3 font-semibold">路径</th>
-                    <th className="px-5 py-3 font-semibold">HTTP 状态</th>
-                    <th className="px-5 py-3 font-semibold">耗时</th>
-                    <th className="px-5 py-3 font-semibold">出口 IP</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-slate-700">
-                  {pagedCallLogs.length === 0 ? (
-                    <tr>
-                      <td colSpan={7} className="py-8 text-center text-xs text-slate-400">
-                        暂无接口调用日志
-                      </td>
-                    </tr>
-                  ) : (
-                    pagedCallLogs.map((row) => (
-                      <tr key={row.id} className="hover:bg-orange-50/30 transition-colors">
-                        <td className="px-5 py-3 text-slate-500 font-mono">{row.time}</td>
-                        <td className="px-5 py-3 font-medium text-slate-900">{row.name}</td>
-                        <td className="px-5 py-3 font-mono font-bold text-blue-600">{row.method}</td>
-                        <td className="px-5 py-3 font-mono text-slate-800">{row.path}</td>
-                        <td className="px-5 py-3">
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 border border-emerald-200">
-                            {row.status} OK
-                          </span>
-                        </td>
-                        <td className="px-5 py-3 font-mono text-slate-500">{row.ms}</td>
-                        <td className="px-5 py-3 text-slate-600 font-mono">{row.ip}</td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {/* 分页控制栏 */}
-            <div className="flex items-center justify-between border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
-              <div>共 {callLogs.length} 条记录 · 第 {callLogsPage} / {totalCallLogsPages} 页</div>
-              <div className="flex items-center gap-1.5">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-7 px-2 text-xs rounded-lg"
-                  disabled={callLogsPage <= 1}
-                  onClick={() => setCallLogsPage((p) => Math.max(1, p - 1))}
-                >
-                  <ChevronLeft className="mr-0.5 h-3.5 w-3.5" /> 上一页
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-7 px-2 text-xs rounded-lg"
-                  disabled={callLogsPage >= totalCallLogsPages}
-                  onClick={() => setCallLogsPage((p) => Math.min(totalCallLogsPages, p + 1))}
-                >
-                  下一页 <ChevronRight className="ml-0.5 h-3.5 w-3.5" />
-                </Button>
-              </div>
-            </div>
-          </section>
-        )}
-
-        {/* 3. API 订单 Tab（新增到调用记录右侧） */}
-        {apiStatus === "approved" && activeTab === "orders" && (
-          <section className={`${glass.surface} ${styles.panel} overflow-hidden space-y-4 p-5`}>
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-orange-100/70 pb-4">
-              <div>
-                <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                  <PackageCheck className="h-4 w-4 text-primary" />
-                  API 开放订单明细
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">仅展示通过开放 API 接口完成扣费与自动交付的订单记录</p>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <div className="relative">
-                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
-                  <Input
-                    value={ordersSearch}
-                    onChange={(e) => {
-                      setOrdersSearch(e.target.value);
-                      setOrdersPage(1);
-                    }}
-                    placeholder="搜索订单号或商品..."
-                    className="h-8 w-44 rounded-lg pl-8 text-xs bg-white"
-                  />
-                </div>
-                <select
-                  aria-label="每页显示条数"
-                  value={ordersPageSize}
-                  onChange={(e) => {
-                    setOrdersPageSize(Number(e.target.value));
-                    setOrdersPage(1);
-                  }}
-                  className="h-8 rounded-lg border border-orange-200 bg-white px-2.5 text-xs font-medium text-slate-700 shadow-2xs"
-                >
-                  <option value={10}>10 条/页</option>
-                  <option value={20}>20 条/页</option>
-                  <option value={50}>50 条/页</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto rounded-xl border border-slate-100">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50/80 text-slate-600 border-b border-slate-200">
-                  <tr>
-                    <th className="px-4 py-3 font-semibold">创建时间</th>
-                    <th className="px-4 py-3 font-semibold">订单号</th>
-                    <th className="px-4 py-3 font-semibold">商品名称</th>
-                    <th className="px-4 py-3 font-semibold">实付金额</th>
-                    <th className="px-4 py-3 font-semibold">交付状态</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-slate-700">
-                  {pagedOrders.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="py-8 text-center text-xs text-slate-400">
-                        暂无 API 订单记录
-                      </td>
-                    </tr>
-                  ) : (
-                    pagedOrders.map((ord) => (
-                      <tr key={ord.id} className="hover:bg-orange-50/30 transition-colors">
-                        <td className="px-4 py-3 text-slate-500 font-mono">{ord.createdAt}</td>
-                        <td className="px-4 py-3 font-mono font-bold text-slate-900">{ord.orderNo}</td>
-                        <td className="px-4 py-3 font-medium text-slate-800">{ord.productName}</td>
-                        <td className="px-4 py-3 font-mono font-bold text-primary">¥{ord.amount.toFixed(2)}</td>
-                        <td className="px-4 py-3">
-                          <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 border border-emerald-200">
-                            {ord.status}
-                          </span>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {/* 分页控制栏 */}
-            <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500">
-              <div>共 {filteredOrders.length} 个订单 · 第 {ordersPage} / {totalOrdersPages} 页</div>
-              <div className="flex items-center gap-1.5">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-7 px-2 text-xs rounded-lg"
-                  disabled={ordersPage <= 1}
-                  onClick={() => setOrdersPage((p) => Math.max(1, p - 1))}
-                >
-                  <ChevronLeft className="mr-0.5 h-3.5 w-3.5" /> 上一页
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-7 px-2 text-xs rounded-lg"
-                  disabled={ordersPage >= totalOrdersPages}
-                  onClick={() => setOrdersPage((p) => Math.min(totalOrdersPages, p + 1))}
-                >
-                  下一页 <ChevronRight className="ml-0.5 h-3.5 w-3.5" />
-                </Button>
-              </div>
-            </div>
-          </section>
-        )}
-
-        {/* 4. 接口文档指南：标准开放平台卖家 API 文档（未开通时点击右上角查看文档亦可预览） */}
-        {((apiStatus === "approved" && activeTab === "docs") || (apiStatus !== "approved" && viewingDocsWhileUnapproved)) && (
-          <div className="space-y-6">
-            {/* 独立完整开发者文档中心入口（含独角兽 Dujiao-Next 与异次元 AcgFaka 对接指南） */}
-            <section className={`${glass.surface} ${styles.panel} p-6`}>
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="space-y-1.5">
-                  <div className="inline-flex items-center gap-1.5 rounded-full bg-orange-100/90 px-2.5 py-0.5 text-[11px] font-semibold text-orange-700">
-                    <Sparkles className="h-3 w-3" />
-                    新版开放平台开发文档
-                  </div>
-                  <h2 className="text-base font-bold text-slate-900">
-                    完整供货 API 文档（支持通用 API / 独角兽 / 异次元卡网）
-                  </h2>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    包含 Dujiao-Next HMAC-SHA256 签名代码、异次元 AcgFaka 货源对接参数、Webhook 回调验签与「请求超时先查原单」重试矩阵。
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="rounded-2xl border border-dashed border-orange-200 bg-orange-50/40 p-6 text-center space-y-3">
+                <Activity className="mx-auto h-7 w-7 text-orange-400" />
+                <div className="text-sm font-bold text-slate-800">暂无服务端调用记录留存</div>
+                <p className="mx-auto max-w-xl text-xs leading-6 text-slate-600">
+                  平台当前未持久化商户单次 <code className="font-mono">/api/v1/*</code> 请求流水，因此不会在此展示历史调用明细。请在您自己的服务端 HTTP 客户端记录脱敏后的请求耗时、状态码以及平台返回的{" "}
+                  <code className="font-mono">X-RateLimit-Limit</code> / <code className="font-mono">X-RateLimit-Remaining</code> / <code className="font-mono">Retry-After</code> 响应头，严禁在日志中明文保存 <code className="font-mono">AppSecret</code> 或卡密内容。
+                </p>
+                <div className="pt-1">
                   <Link
-                    href="/api-docs"
-                    onClick={(event) => navigateWithPanelMorph(event, "/api-docs")}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-primary/90 active:scale-[0.98]"
+                    href="/api-docs#rate-limits"
+                    onClick={(event) => navigateWithPanelMorph(event, "/api-docs#rate-limits")}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
                   >
-                    <BookOpen className="h-3.5 w-3.5" />
-                    打开独立开发文档
-                    <ExternalLink className="h-3.5 w-3.5" />
+                    查看限流头与监控最佳实践
+                    <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                 </div>
               </div>
-              <div className="mt-4 flex flex-wrap gap-2 text-xs">
-                <Link href="/api-docs#generic" onClick={(event) => navigateWithPanelMorph(event, "/api-docs#generic")} className="rounded-lg border border-slate-200 bg-white/80 px-2.5 py-1 font-medium text-slate-700 transition hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700">
-                  通用 API →
-                </Link>
-                <Link href="/api-docs#dujiao" onClick={(event) => navigateWithPanelMorph(event, "/api-docs#dujiao")} className="rounded-lg border border-slate-200 bg-white/80 px-2.5 py-1 font-medium text-slate-700 transition hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700">
-                  独角兽 (Dujiao-Next) →
-                </Link>
-                <Link href="/api-docs#acg" onClick={(event) => navigateWithPanelMorph(event, "/api-docs#acg")} className="rounded-lg border border-slate-200 bg-white/80 px-2.5 py-1 font-medium text-slate-700 transition hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700">
-                  异次元 (AcgFaka) →
-                </Link>
-                <Link href="/api-docs#delivery" onClick={(event) => navigateWithPanelMorph(event, "/api-docs#delivery")} className="rounded-lg border border-slate-200 bg-white/80 px-2.5 py-1 font-medium text-slate-700 transition hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700">
-                  发货与回调验签 →
-                </Link>
-                <Link href="/api-docs#errors" onClick={(event) => navigateWithPanelMorph(event, "/api-docs#errors")} className="rounded-lg border border-slate-200 bg-white/80 px-2.5 py-1 font-medium text-slate-700 transition hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700">
-                  错误与重试规范 →
-                </Link>
-              </div>
             </section>
+          )}
 
-            {/* 全局接入协议与规范 */}
-            <section className={`${glass.surface} ${styles.panel} p-6 space-y-4`}>
-              <div className="flex items-center justify-between">
-                <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                  <Terminal className="h-4 w-4 text-primary" />
-                  接口协议与通用接入规范
-                </h2>
-                <span className="text-xs font-semibold rounded-full bg-orange-100 px-2.5 py-0.5 text-primary">
-                  协议版本: v1.0
-                </span>
-              </div>
-              <div className="text-xs text-slate-600 space-y-2 leading-relaxed">
-                <p>• <strong>通信协议</strong>：全站强制采用 HTTPS 协议交互，传输编码统一使用 <code>UTF-8</code>。</p>
-                <p>• <strong>鉴权机制</strong>：接口请求 Header 须携带 <code>Authorization: Bearer &lt;AppSecret&gt;</code> 与 <code>X-Merchant-Id: &lt;AppID&gt;</code>。</p>
-                <p>• <strong>网络白名单</strong>：生产环境下所有请求必须由管理员后台加白的出口公网 IP 发起，否则系统直接拒绝并返回 403。</p>
-                <p>• <strong>通用响应格式</strong>：所有接口统一返回标准 JSON，格式为 <code>{`{ "code": 200, "message": "success", "data": ..., "timestamp": 1732338000 }`}</code>。</p>
-              </div>
-            </section>
-
-            {/* 接口 1: 获取商品列表 */}
-            <section className={`${glass.surface} ${styles.panel} p-6 space-y-3`}>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="rounded bg-blue-100 px-2.5 py-1 text-xs font-bold text-blue-700 font-mono">GET</span>
-                  <code className="text-sm font-bold font-mono text-slate-900">/api/v1/products</code>
+          {/* 3. API 订单 Tab */}
+          {apiStatus === "approved" && activeTab === "orders" && (
+            <section className={`${glass.surface} ${styles.panel} overflow-hidden space-y-4 p-5`}>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-orange-100/70 pb-4">
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                    <PackageCheck className="h-4 w-4 text-primary" />
+                    API 开放订单明细
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">展示标记为开放 API 来源的订单；您名下全部订单均支持通过查单接口查询状态与卡密</p>
                 </div>
-                <span className="text-xs text-slate-500 font-medium">1. 查询全部在售商品与实时库存</span>
-              </div>
-              <div className="rounded-xl border border-slate-800 bg-[#0d131f] p-4 text-xs font-mono text-slate-300 overflow-x-auto">
-                <pre>{`// 请求头 Headers
-Authorization: Bearer ${apiKey || "YOUR_APP_SECRET"}
-X-Merchant-Id: ${appId || "YOUR_APP_ID"}
-Accept: application/json
 
-// 响应示例 (200 OK)
-{
+                <div className="flex items-center gap-3">
+                  <div className="relative">
+                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                    <Input
+                      value={ordersSearch}
+                      onChange={(e) => {
+                        setOrdersSearch(e.target.value);
+                        setOrdersPage(1);
+                      }}
+                      placeholder="搜索订单号或商品..."
+                      className="h-8 w-44 rounded-lg pl-8 text-xs bg-white"
+                    />
+                  </div>
+                  <select
+                    aria-label="每页显示条数"
+                    value={ordersPageSize}
+                    onChange={(e) => {
+                      setOrdersPageSize(Number(e.target.value));
+                      setOrdersPage(1);
+                    }}
+                    className="h-8 rounded-lg border border-orange-200 bg-white px-2.5 text-xs font-medium text-slate-700 shadow-2xs"
+                  >
+                    <option value={10}>10 条/页</option>
+                    <option value={20}>20 条/页</option>
+                    <option value={50}>50 条/页</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto rounded-xl border border-slate-100">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50/80 text-slate-600 border-b border-slate-200">
+                    <tr>
+                      <th className="px-4 py-3 font-semibold">创建时间</th>
+                      <th className="px-4 py-3 font-semibold">订单号</th>
+                      <th className="px-4 py-3 font-semibold">商品名称</th>
+                      <th className="px-4 py-3 font-semibold">实付金额</th>
+                      <th className="px-4 py-3 font-semibold">交付状态</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-slate-700">
+                    {pagedOrders.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="py-8 text-center text-xs text-slate-400">
+                          暂无 API 订单记录
+                        </td>
+                      </tr>
+                    ) : (
+                      pagedOrders.map((ord) => (
+                        <tr key={ord.id} className="hover:bg-orange-50/30 transition-colors">
+                          <td className="px-4 py-3 text-slate-500 font-mono">{ord.createdAt}</td>
+                          <td className="px-4 py-3 font-mono font-bold text-slate-900">{ord.orderNo}</td>
+                          <td className="px-4 py-3 font-medium text-slate-800">{ord.productName}</td>
+                          <td className="px-4 py-3 font-mono font-bold text-primary">¥{ord.amount.toFixed(2)}</td>
+                          <td className="px-4 py-3">
+                            <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 border border-emerald-200">
+                              {ord.status}
+                            </span>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500">
+                <div>共 {filteredOrders.length} 个订单 · 第 {ordersPage} / {totalOrdersPages} 页</div>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 px-2 text-xs rounded-lg"
+                    disabled={ordersPage <= 1}
+                    onClick={() => setOrdersPage((p) => Math.max(1, p - 1))}
+                  >
+                    <ChevronLeft className="mr-0.5 h-3.5 w-3.5" /> 上一页
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 px-2 text-xs rounded-lg"
+                    disabled={ordersPage >= totalOrdersPages}
+                    onClick={() => setOrdersPage((p) => Math.min(totalOrdersPages, p + 1))}
+                  >
+                    下一页 <ChevronRight className="ml-0.5 h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* 4. 接口文档速查：与真实已上线 4 个 /api/v1/* 完全零漂移 */}
+          {((apiStatus === "approved" && activeTab === "docs") || (apiStatus !== "approved" && viewingDocsWhileUnapproved)) && (
+            <div className="space-y-6">
+              <section className={`${glass.surface} ${styles.panel} p-6`}>
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="space-y-1.5">
+                    <div className="inline-flex items-center gap-1.5 rounded-full bg-orange-100/90 px-2.5 py-0.5 text-[11px] font-semibold text-orange-700">
+                      <Sparkles className="h-3 w-3" />
+                      开放平台 API v1 实时契约 · AI-Ready
+                    </div>
+                    <h2 className="text-base font-bold text-slate-900">
+                      完整开发文档、OpenAPI 3.1 与 AI 一键接入上下文
+                    </h2>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      当前公网已上线 <strong>4 个通用 Bearer REST v1 接口</strong>（资产、商品目录、商品详情与 SKU、订单与交付查询）及 <strong>1 个免鉴权接码短链</strong>（<code>/api/otp/&#123;token&#125;</code>）。自动下单、Webhook 与独角兽 / 异次元网关属于预约定制能力，暂未公网开放。
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <Link
+                      href="/api-docs"
+                      onClick={(event) => navigateWithPanelMorph(event, "/api-docs")}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-primary/90 active:scale-[0.98]"
+                    >
+                      <BookOpen className="h-3.5 w-3.5" />
+                      打开完整开发文档
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
+                </div>
+                <div className="mt-4 flex flex-wrap gap-2 text-xs">
+                  <Link href="/api-docs#v1-endpoints" onClick={(event) => navigateWithPanelMorph(event, "/api-docs#v1-endpoints")} className="rounded-lg border border-slate-200 bg-white/80 px-2.5 py-1 font-medium text-slate-700 transition hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700">
+                    REST API v1 详情 →
+                  </Link>
+                  <Link href="/api-docs#api-otp-proxy" onClick={(event) => navigateWithPanelMorph(event, "/api-docs#api-otp-proxy")} className="rounded-lg border border-slate-200 bg-white/80 px-2.5 py-1 font-medium text-slate-700 transition hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700">
+                    API 接码短链 →
+                  </Link>
+                  <a href="/api-docs/openapi.json" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white/80 px-2.5 py-1 font-medium text-slate-700 transition hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700">
+                    <FileCode2 className="h-3 w-3" />
+                    OpenAPI 3.1 JSON
+                  </a>
+                  <a href="/api-docs/llms.txt" target="_blank" rel="noopener noreferrer" className="rounded-lg border border-slate-200 bg-white/80 px-2.5 py-1 font-medium text-slate-700 transition hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700">
+                    llms.txt (AI 上下文)
+                  </a>
+                </div>
+              </section>
+
+              {/* 通用接入规范 */}
+              <section className={`${glass.surface} ${styles.panel} p-6 space-y-4`}>
+                <div className="flex items-center justify-between">
+                  <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                    <Terminal className="h-4 w-4 text-primary" />
+                    通用接入规范（真实生产契约）
+                  </h2>
+                  <span className="text-xs font-semibold rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-emerald-700">
+                    v1.0 · 已上线
+                  </span>
+                </div>
+                <div className="text-xs text-slate-600 space-y-2 leading-relaxed">
+                  <p>• <strong>双头鉴权</strong>：所有 <code>/api/v1/*</code> 请求必须同时携带 <code>Authorization: Bearer &lt;AppSecret&gt;</code> 与 <code>X-Merchant-Id: &lt;AppID&gt;</code>（不支持 Cookie 降级）。</p>
+                  <p>• <strong>通用封包</strong>：统一返回 UTF-8 JSON：<code>{`{ "code": 200, "message": "success", "timestamp": 1767225600000, "data": ... }`}</code>（<code>timestamp</code> 为 <strong>13 位毫秒级</strong> Unix 时间戳）。</p>
+                  <p>• <strong>限流与重试头</strong>：单商户 <strong>60 次 / 分钟</strong>，响应头附带 <code>X-RateLimit-Limit</code>、<code>X-RateLimit-Remaining</code>、<code>X-RateLimit-Reset</code>；触发 429 时额外附带 <code>Retry-After</code> 与 <code>retryAfter</code>。</p>
+                </div>
+              </section>
+
+              {/* 接口 1: GET /api/v1/user/assets */}
+              <section className={`${glass.surface} ${styles.panel} p-6 space-y-3`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="rounded bg-sky-100 px-2.5 py-1 text-xs font-bold text-sky-700 font-mono">GET</span>
+                    <code className="text-sm font-bold font-mono text-slate-900">/api/v1/user/assets</code>
+                  </div>
+                  <span className="text-xs text-slate-500 font-medium">1. 查询商户余额、白名单状态与限流配额（camelCase）</span>
+                </div>
+                <div className="rounded-xl border border-slate-800 bg-[#0d131f] p-4 text-xs font-mono text-slate-300 overflow-x-auto">
+                  <pre>{`{
   "code": 200,
   "message": "success",
+  "timestamp": 1767225600000,
+  "data": {
+    "userId": "00000000-0000-4000-8000-000000000001",
+    "email": "merchant@example.com",
+    "appId": "${appId || "MCH_EXAMPLE001"}",
+    "balance": 500.00,
+    "currency": "CNY",
+    "accountStatus": "active",
+    "ipWhitelistEnforced": true,
+    "rateLimit": {
+      "limitPerMinute": 60,
+      "remaining": 59
+    }
+  }
+}`}</pre>
+                </div>
+              </section>
+
+              {/* 接口 2: GET /api/v1/products */}
+              <section className={`${glass.surface} ${styles.panel} p-6 space-y-3`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="rounded bg-sky-100 px-2.5 py-1 text-xs font-bold text-sky-700 font-mono">GET</span>
+                    <code className="text-sm font-bold font-mono text-slate-900">/api/v1/products</code>
+                  </div>
+                  <span className="text-xs text-slate-500 font-medium">2. 查询在售商品列表（支持 page / limit / delivery_type / include_sold_out）</span>
+                </div>
+                <div className="rounded-xl border border-slate-800 bg-[#0d131f] p-4 text-xs font-mono text-slate-300 overflow-x-auto">
+                  <pre>{`{
+  "code": 200,
+  "message": "success",
+  "timestamp": 1767225600000,
   "data": [
     {
-      "id": "prod_gemini_pro",
-      "name": "Gemini Pro（Pixel/Jio开通）成品账号",
-      "price": 17.50,
-      "stock": 35,
-      "category": "ai-membership"
+      "id": "00000000-0000-4000-8000-000000000101",
+      "name": "Google Play 礼品卡（日本区）",
+      "slug": "google-play-japan",
+      "price": 23.96,
+      "original_price": null,
+      "currency": "CNY",
+      "stock": 149,
+      "status": "active",
+      "delivery_type": "automatic",
+      "has_skus": true,
+      "image_url": "https://www.jianlian.shop/assets/giftcard-example.png",
+      "description": "自动秒发兑换码"
     }
-  ]
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 500,
+    "total": 1,
+    "total_pages": 1,
+    "has_more": false
+  }
 }`}</pre>
-              </div>
-            </section>
-
-            {/* 接口 2: 查询账户资产与余额 */}
-            <section className={`${glass.surface} ${styles.panel} p-6 space-y-3`}>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="rounded bg-blue-100 px-2.5 py-1 text-xs font-bold text-blue-700 font-mono">GET</span>
-                  <code className="text-sm font-bold font-mono text-slate-900">/api/v1/user/assets</code>
                 </div>
-                <span className="text-xs text-slate-500 font-medium">2. 查询商户可用余额与信用额度</span>
-              </div>
-              <div className="rounded-xl border border-slate-800 bg-[#0d131f] p-4 text-xs font-mono text-slate-300 overflow-x-auto">
-                <pre>{`// 响应示例 (200 OK)
-{
+              </section>
+
+              {/* 接口 3: GET /api/v1/products/{identifier} */}
+              <section className={`${glass.surface} ${styles.panel} p-6 space-y-3`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="rounded bg-sky-100 px-2.5 py-1 text-xs font-bold text-sky-700 font-mono">GET</span>
+                    <code className="text-sm font-bold font-mono text-slate-900">/api/v1/products/&#123;identifier&#125;</code>
+                  </div>
+                  <span className="text-xs text-slate-500 font-medium">3. 按 UUID 或脱敏 slug 获取商品详情与全部子规格 skus[]</span>
+                </div>
+                <div className="rounded-xl border border-slate-800 bg-[#0d131f] p-4 text-xs font-mono text-slate-300 overflow-x-auto">
+                  <pre>{`{
   "code": 200,
   "message": "success",
+  "timestamp": 1767225600000,
   "data": {
-    "balance": 4.50,
+    "id": "00000000-0000-4000-8000-000000000101",
+    "name": "Google Play 礼品卡（日本区）",
+    "slug": "google-play-japan",
+    "price": 23.96,
+    "original_price": null,
     "currency": "CNY",
-    "status": "active"
+    "stock": 99,
+    "status": "active",
+    "delivery_type": "automatic",
+    "has_skus": true,
+    "image_url": "https://www.jianlian.shop/assets/giftcard-example.png",
+    "description": "自动秒发兑换码",
+    "skus": [
+      {
+        "id": "00000000-0000-4000-8000-000000000201",
+        "sku_code": "JL-GC-GOOGLE-PLAY-JAPAN-500",
+        "sku_title": "500 JPY",
+        "price": 23.96,
+        "stock": 99,
+        "status": "active",
+        "sort_order": 1
+      }
+    ]
   }
 }`}</pre>
-              </div>
-            </section>
-
-            {/* 接口 3: 自动化提交采购订单 */}
-            <section className={`${glass.surface} ${styles.panel} p-6 space-y-3`}>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="rounded bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-700 font-mono">POST</span>
-                  <code className="text-sm font-bold font-mono text-slate-900">/api/v1/orders/create</code>
                 </div>
-                <span className="text-xs text-slate-500 font-medium">3. 自动扣费采购下单与卡密交付</span>
-              </div>
-              <div className="rounded-xl border border-slate-800 bg-[#0d131f] p-4 text-xs font-mono text-slate-300 overflow-x-auto">
-                <pre>{`// 请求 Payload (JSON)
-{
-  "productId": "prod_gemini_pro",
-  "quantity": 1,
-  "clientOrderId": "EXT_ORDER_20261123_001",
-  "customerEmail": "user@example.com"
-}
+              </section>
 
-// 响应示例 (200 OK)
-{
-  "code": 200,
-  "message": "order created and delivered",
-  "data": {
-    "orderNo": "2026081101022967415473",
-    "status": "delivered",
-    "productName": "Gemini Pro（Pixel/Jio开通）成品账号",
-    "amount": 17.50,
-    "delivery": {
-      "cards": "GEMINI_PRO_ACC_71829||PWD_9918"
-    }
-  }
-}`}</pre>
-              </div>
-            </section>
-
-            {/* 接口 4: 订单状态与卡密查询 */}
-            <section className={`${glass.surface} ${styles.panel} p-6 space-y-3`}>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="rounded bg-blue-100 px-2.5 py-1 text-xs font-bold text-blue-700 font-mono">GET</span>
-                  <code className="text-sm font-bold font-mono text-slate-900">/api/v1/orders/[orderNo]</code>
+              {/* 接口 4: GET /api/v1/orders/{orderNo} */}
+              <section className={`${glass.surface} ${styles.panel} p-6 space-y-3`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="rounded bg-sky-100 px-2.5 py-1 text-xs font-bold text-sky-700 font-mono">GET</span>
+                    <code className="text-sm font-bold font-mono text-slate-900">/api/v1/orders/&#123;orderNo&#125;</code>
+                  </div>
+                  <span className="text-xs text-slate-500 font-medium">4. 查询订单状态、已交付卡密 cards[] / deliveries[] 及实物物流 logistics</span>
                 </div>
-                <span className="text-xs text-slate-500 font-medium">4. 根据平台订单号复核履约状态与提取卡密</span>
-              </div>
-              <div className="rounded-xl border border-slate-800 bg-[#0d131f] p-4 text-xs font-mono text-slate-300 overflow-x-auto">
-                <pre>{`// 响应示例 (200 OK)
-{
+                <div className="rounded-xl border border-slate-800 bg-[#0d131f] p-4 text-xs font-mono text-slate-300 overflow-x-auto">
+                  <pre>{`{
   "code": 200,
   "message": "success",
+  "timestamp": 1767225600000,
   "data": {
-    "orderNo": "2026081101022967415473",
-    "status": "completed",
-    "deliveryStatus": "delivered",
-    "cards": "GEMINI_PRO_ACC_71829||PWD_9918",
-    "amount": 17.50
+    "id": "00000000-0000-4000-8000-000000000301",
+    "order_no": "JL202601010000000001",
+    "status": "delivered",
+    "payment_status": "paid",
+    "fulfillment_status": "delivered",
+    "total_amount": 23.96,
+    "currency": "CNY",
+    "paid_at": "2026-01-01T00:00:30+00:00",
+    "created_at": "2026-01-01T00:00:00+00:00",
+    "updated_at": "2026-01-01T00:00:45+00:00",
+    "items": [
+      {
+        "id": "00000000-0000-4000-8000-000000000401",
+        "product_id": "00000000-0000-4000-8000-000000000101",
+        "sku_id": "00000000-0000-4000-8000-000000000201",
+        "product_name": "Google Play 礼品卡（日本区）",
+        "sku_title": "500 JPY",
+        "quantity": 1,
+        "unit_price": 23.96,
+        "line_total": 23.96,
+        "delivery_type": "automatic",
+        "delivery_status": "delivered"
+      }
+    ],
+    "cards": ["EXAMPLE-PIN-XXXX-YYYY"],
+    "deliveries": [
+      {
+        "id": "00000000-0000-4000-8000-000000000501",
+        "order_item_id": "00000000-0000-4000-8000-000000000401",
+        "delivery_status": "delivered",
+        "content": "EXAMPLE-PIN-XXXX-YYYY",
+        "delivery_note": null,
+        "delivered_at": "2026-01-01T00:00:40+00:00"
+      }
+    ],
+    "logistics": null
   }
 }`}</pre>
-              </div>
-            </section>
-          </div>
-        )}
+                </div>
+              </section>
 
-        {/* 5. 安全设置：删除小字，优化加白引导 */}
-        {apiStatus === "approved" && activeTab === "security" && (
-          <div className="space-y-5">
-            <section className={`${glass.surface} ${styles.panel} p-6 space-y-5`}>
-              <div className="flex items-start justify-between gap-4">
+              {/* 预约定制说明 */}
+              <section className="rounded-2xl border border-amber-200/90 bg-amber-50/70 p-4 text-xs leading-6 text-amber-950 flex items-start gap-2.5">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
                 <div>
-                  <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                    <ShieldCheck className="h-5 w-5 text-primary" />
-                    已生效的服务器 IP 白名单
-                  </h2>
-                  <p className="mt-1 text-xs text-slate-500 leading-relaxed">
-                    调用商户订单与扣费 API 的请求必须来自以下白名单 IP。<strong>为保障资金安全，白名单由平台统一审核管控，商户不可在此自主加白。</strong>
-                  </p>
+                  <strong>范围声明：</strong>
+                  自动下单（<code className="font-mono">POST /api/v1/orders/create</code>）、Webhook 异步回调、独角兽（<code className="font-mono">/api/v1/upstream/*</code>）及异次元（AcgFaka）网关目前属于<strong>预约定制协议</strong>，暂未在公网开放（直接调用返回 <code className="font-mono">404</code>）。如需评估定制接入，请联系在线客服。
                 </div>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700 shrink-0">
-                  <Lock className="h-3.5 w-3.5" />
-                  后台风控托管
-                </span>
-              </div>
+              </section>
+            </div>
+          )}
 
-              {/* 已加白列表展示（删除小字：仅限管理员后台增删） */}
-              <div className="rounded-2xl border border-orange-100 bg-orange-50/40 p-4 space-y-3">
-                <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
-                  <span>当前授权公网 IP 列表 ({whitelistIps.length} 个)</span>
+          {/* 5. 安全设置：准确呈现 IP 白名单三态机制 */}
+          {apiStatus === "approved" && activeTab === "security" && (
+            <div className="space-y-5">
+              <section className={`${glass.surface} ${styles.panel} p-6 space-y-5`}>
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                      <ShieldCheck className="h-5 w-5 text-primary" />
+                      服务器 IP 白名单管控
+                    </h2>
+                    <p className="mt-1 text-xs text-slate-500 leading-relaxed">
+                      <strong>为保障商户凭证安全，IP 白名单由平台管理员统一审核维护，商户不可在此自助修改。</strong>
+                    </p>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700 shrink-0">
+                    <Lock className="h-3.5 w-3.5" />
+                    后台风控托管
+                  </span>
                 </div>
-                {whitelistIps.length > 0 ? (
-                  <div className="space-y-2">
-                    {whitelistIps.map((ip, idx) => (
-                      <div
-                        key={idx}
-                        className="flex items-center justify-between rounded-xl border border-white/80 bg-white/90 px-4 py-2.5 text-xs font-mono shadow-2xs"
-                      >
-                        <div className="flex items-center gap-2">
-                          <Server className="h-4 w-4 text-emerald-600" />
-                          <span className="font-bold text-slate-800">{ip}</span>
-                        </div>
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 border border-emerald-200">
-                          <CheckCircle2 className="h-3 w-3" />
-                          已加白 · 运行中
-                        </span>
-                      </div>
-                    ))}
+
+                {/* 当前三态状态横幅 */}
+                {whitelistState === "all_disabled" ? (
+                  <div className="rounded-2xl border border-rose-200 bg-rose-50/80 p-4 text-xs leading-6 text-rose-900">
+                    <div className="font-bold">当前状态：白名单已全部停用（Fail-Closed 拦截中）</div>
+                    <p className="mt-1">
+                      您名下曾配置白名单条目，但目前均处于停用状态。依据安全原则，所有 API 请求当前均会被拒绝（HTTP <code className="font-mono">403</code>），请联系在线客服恢复或更新出口 IP。
+                    </p>
+                  </div>
+                ) : whitelistState === "unconfigured" ? (
+                  <div className="rounded-2xl border border-amber-200 bg-amber-50/75 p-4 text-xs leading-6 text-amber-950">
+                    <div className="font-bold">当前状态：尚未配置固定出口 IP 白名单（暂放行合法凭证请求）</div>
+                    <p className="mt-1">
+                      当前凭合法 <code className="font-mono">AppID + AppSecret</code> 可从任意出口 IP 调用 <code className="font-mono">/api/v1/*</code>。强烈建议上线生产前联系在线客服绑定固定出口 IP / CIDR，绑定后非白名单 IP 将被立即拦截。
+                    </p>
                   </div>
                 ) : (
-                  <div className="rounded-xl border border-dashed border-orange-200 bg-white/60 p-6 text-center text-xs text-slate-500">
-                    暂未绑定有效 IP 白名单，请联系平台管理员或客服加白。
+                  <div className="rounded-2xl border border-emerald-200 bg-emerald-50/75 p-4 text-xs leading-6 text-emerald-950">
+                    <div className="font-bold">当前状态：白名单严格生效中（共 {whitelistIps.length} 条有效规则）</div>
+                    <p className="mt-1">
+                      服务端仅放行下方列表中的来源 IP / CIDR 请求，其余来源将直接返回 HTTP <code className="font-mono">403</code>。
+                    </p>
                   </div>
                 )}
-              </div>
 
-              {/* 申请加白引导提示：查看接口协议直接切换至文档 */}
-              <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-4 text-xs">
-                <div className="space-y-0.5">
-                  <div className="font-bold text-slate-800">如需新增或变更服务器 IP？</div>
-                  <div className="text-slate-500">请联系专属在线客服或提交加白工单，管理员将在后台代理管理中心为您配置。</div>
+                <div className="rounded-2xl border border-orange-100 bg-orange-50/40 p-4 space-y-3">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
+                    <span>当前授权公网 IP 列表 ({whitelistIps.length} 个)</span>
+                  </div>
+                  {whitelistIps.length > 0 ? (
+                    <div className="space-y-2">
+                      {whitelistIps.map((ip, idx) => (
+                        <div
+                          key={idx}
+                          className="flex items-center justify-between rounded-xl border border-white/80 bg-white/90 px-4 py-2.5 text-xs font-mono shadow-2xs"
+                        >
+                          <div className="flex items-center gap-2">
+                            <Server className="h-4 w-4 text-emerald-600" />
+                            <span className="font-bold text-slate-800">{ip}</span>
+                          </div>
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 border border-emerald-200">
+                            <CheckCircle2 className="h-3 w-3" />
+                            已加白 · 运行中
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-dashed border-orange-200 bg-white/60 p-6 text-center text-xs text-slate-500">
+                      {whitelistState === "all_disabled"
+                        ? "所有历史白名单已被停用，请联系在线客服重新启用或添加新出口 IP。"
+                        : "暂未绑定固定出口 IP 白名单，请联系在线客服为您添加服务器公网 IP。"}
+                    </div>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    runPanelMorphSwitch(() => setActiveTab("docs"));
-                  }}
-                  className="inline-flex items-center gap-1 text-primary hover:underline font-semibold shrink-0 ml-4 cursor-pointer"
-                >
-                  <span>查看接口协议与文档</span>
-                  <ArrowRight className="h-3 w-3" />
-                </button>
-              </div>
-            </section>
 
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-2">
-              <h3 className="text-sm font-bold text-slate-900">密钥与白名单风控规范</h3>
-              <ul className="list-disc pl-5 text-xs text-slate-600 space-y-1.5 leading-relaxed">
-                <li>接口调用采用「商户密钥签名 + 服务器 IP 白名单」双因子鉴权，非白名单 IP 请求将直接返回 403 Forbidden。</li>
-                <li>商户密钥具有账户余额扣费权限，切勿泄露或硬编码进客户端软件。</li>
-                <li>若服务器迁移或机房变更，请提前 24 小时向客服申请新增白名单 IP。</li>
-              </ul>
-            </section>
-          </div>
-        )}
-      </div>
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 text-xs">
+                  <div className="space-y-0.5">
+                    <div className="font-bold text-slate-800">如需新增、变更或停用服务器出口 IP？</div>
+                    <div className="text-slate-500">请携带商户 AppID 与目标公网 IP / CIDR 联系在线客服，支持 IPv4 单 IP、/8~/32 网段及 IPv6 单 IP。</div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={openPublicSupport}
+                      className="rounded-xl border-orange-200 text-xs font-semibold hover:bg-orange-50"
+                    >
+                      <MessageCircle className="mr-1.5 h-3.5 w-3.5 text-primary" />
+                      联系在线客服
+                    </Button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        runPanelMorphSwitch(() => setActiveTab("docs"));
+                      }}
+                      className="inline-flex items-center gap-1 text-primary hover:underline font-semibold shrink-0 ml-2 cursor-pointer"
+                    >
+                      <span>接口速查</span>
+                      <ArrowRight className="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
+              </section>
+
+              <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-2">
+                <h3 className="text-sm font-bold text-slate-900">密钥与白名单三态风控规范</h3>
+                <ul className="list-disc pl-5 text-xs text-slate-600 space-y-1.5 leading-relaxed">
+                  <li><strong>态 1（已配置有效 IP）</strong>：服务端严格校验来源公网 IP（支持 IPv4 单 IP / <code>/8~/32</code> 与 IPv6 单 IP / <code>/128</code>），非白名单直接返回 <code>403</code>。</li>
+                  <li><strong>态 2（尚未配置白名单）</strong>：放行合法 <code>AppID + AppSecret</code> 请求，但建议生产部署前务必完成 IP 加白以防密钥泄露被滥用。</li>
+                  <li><strong>态 3（白名单全部停用 · Fail-Closed）</strong>：若名下白名单记录被全部停用，系统将拒绝全部调用并返回 <code>403</code>，避免误放行。</li>
+                  <li>严禁在前端网页、小程序、客户端安装包或公开 Git 仓库中硬编码 <code>AppSecret</code>。</li>
+                </ul>
+              </section>
+            </div>
+          )}
+        </div>
       ) : null}
+
+      {/* 重置密钥二次确认弹窗 */}
+      <Dialog open={resetDialogOpen} onOpenChange={(open) => { if (!resettingKey) setResetDialogOpen(open); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base font-bold text-slate-900">
+              <AlertTriangle className="h-5 w-5 text-amber-600" />
+              确认重置商户密钥 (AppSecret)？
+            </DialogTitle>
+            <DialogDescription className="text-xs leading-6 text-slate-600 pt-1">
+              重置后将立即签发新的 <code className="font-mono font-semibold text-slate-800">jl_live_...</code> 明文密钥，且<strong>没有双密钥过渡期</strong>：
+            </DialogDescription>
+          </DialogHeader>
+          <ul className="list-disc space-y-1.5 pl-5 text-xs leading-5 text-slate-600">
+            <li>旧密钥会在保存瞬间立即失效，仍在使用旧密钥的线上服务将立刻收到 <code className="font-mono text-rose-700">401</code>。</li>
+            <li>新密钥仅在当前页面明文展示一次，刷新或离开后只保留脱敏前缀，请及时更新服务端环境变量。</li>
+          </ul>
+          <DialogFooter className="pt-2 gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={resettingKey}
+              onClick={() => setResetDialogOpen(false)}
+            >
+              取消
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={resettingKey}
+              data-testid="account-api-confirm-reset-secret-btn"
+              onClick={() => void handleConfirmResetKey()}
+              className="bg-rose-600 hover:bg-rose-700 text-white font-bold"
+            >
+              {resettingKey ? "正在重置..." : "确认重置并作废旧密钥"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

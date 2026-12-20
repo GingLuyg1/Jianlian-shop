@@ -166,6 +166,13 @@ test("[ORDERS-COMBINED-STATUS-AND-ZH-ERRORS] combines order/payment statuses wit
   assert.equal(getCombinedOrderStatusBadge("cancelled", "paid").label, "已取消 · 已支付");
   assert.equal(getCombinedOrderStatusBadge("cancelled", "paid").tone, "danger");
   assert.equal(getCombinedOrderStatusBadge("processing", "paid").label, "已支付 · 待发货");
+  assert.equal(getCombinedOrderStatusBadge("processing", "paid").tone, "info");
+  assert.equal(getCombinedOrderStatusBadge("paid", "paid").tone, "info");
+  assert.equal(getCombinedOrderStatusBadge("pending_payment", "unpaid").tone, "warning");
+  assert.notEqual(
+    getCombinedOrderStatusBadge("paid", "paid").tone,
+    getCombinedOrderStatusBadge("pending_payment", "unpaid").tone
+  );
   assert.deepEqual(mapCombinedStatusFilterToParams("payment_failed"), { status: "all", paymentStatus: "failed" });
 
   assert.match(humanizeErrorMessage("ORDER_SESSION_FROZEN_CONTEXT_BOUNDARY"), /支付金额、手续费或渠道限额/);

@@ -1,17 +1,18 @@
 import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 
+import { isValidMerchantIpOrCidr } from "@/lib/auth/agent-v1-auth";
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { invalidateServerCache } from "@/lib/cache/server-memory-cache";
 import { assertUserBusinessAllowed, isAccountRestrictionError } from "@/lib/users/account-guard";
-import { checkRateLimit } from "@/lib/security/rate-limit";
+import { checkRateLimit, readBoundedJsonBody } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
 
-const IP_OR_CIDR_REGEX = /^[0-9a-fA-F.:/]{3,64}$/;
-const SAFE_FILTER_TOKEN_REGEX = /^[a-zA-Z0-9._+@:-]{1,160}$/;
+const SAFE_FILTER_TOKEN_REGEX = /^[a-zA-Z0-9_-]{1,80}$/;
+const MAX_POST_BODY_BYTES = 16 * 1024;
 
 function isMissingAgentTableError(error: { code?: string; message?: string } | null | undefined) {
   if (!error) return false;
@@ -67,7 +68,14 @@ export async function GET() {
   if (appErr) {
     if (isMissingAgentTableError(appErr)) {
       return NextResponse.json(
-        { status: "unapplied", wasRevoked: false, application: null, whitelistIps: [], schemaReady: false },
+        {
+          status: "unapplied",
+          wasRevoked: false,
+          application: null,
+          whitelistIps: [],
+          whitelistState: "unconfigured",
+          schemaReady: false,
+        },
         { headers: { "Cache-Control": "no-store" } }
       );
     }
@@ -79,7 +87,14 @@ export async function GET() {
 
   if (!latest) {
     return NextResponse.json(
-      { status: "unapplied", wasRevoked: false, application: null, whitelistIps: [], schemaReady: true },
+      {
+        status: "unapplied",
+        wasRevoked: false,
+        application: null,
+        whitelistIps: [],
+        whitelistState: "unconfigured",
+        schemaReady: true,
+      },
       { headers: { "Cache-Control": "no-store" } }
     );
   }
@@ -95,12 +110,12 @@ export async function GET() {
   const wasRejected = rawStatus === "rejected";
 
   let whitelistIps: string[] = [];
+  let whitelistState: "enforced" | "unconfigured" | "all_disabled" = "unconfigured";
   if (normalizedStatus === "approved") {
     const appId = latest.app_id ? String(latest.app_id) : "";
     const wlQuery = service
       .from("agent_ip_whitelists")
       .select("ip,status")
-      .eq("status", "active")
       .order("created_at", { ascending: false })
       .limit(100);
 
@@ -110,9 +125,19 @@ export async function GET() {
       : await wlQuery.eq("application_id", String(latest.id));
 
     if (!wlErr && Array.isArray(wlRows)) {
-      whitelistIps = Array.from(
-        new Set(wlRows.map((row) => String((row as Record<string, unknown>).ip ?? "").trim()).filter(Boolean))
-      );
+      const typedRows = wlRows as Array<{ ip?: unknown; status?: unknown }>;
+      const activeList = typedRows
+        .filter((row) => !row.status || String(row.status) === "active")
+        .map((row) => String(row.ip ?? "").trim())
+        .filter(Boolean);
+      whitelistIps = Array.from(new Set(activeList));
+      if (whitelistIps.length > 0) {
+        whitelistState = "enforced";
+      } else if (typedRows.length > 0) {
+        whitelistState = "all_disabled";
+      } else {
+        whitelistState = "unconfigured";
+      }
     }
   }
 
@@ -136,6 +161,7 @@ export async function GET() {
         reviewedAt: latest.reviewed_at ? String(latest.reviewed_at) : null,
       },
       whitelistIps,
+      whitelistState,
     },
     { headers: { "Cache-Control": "no-store" } }
   );
@@ -144,11 +170,18 @@ export async function GET() {
 export async function POST(request: Request) {
   const auth = await getAuthenticatedUser();
   if (!auth.ok) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    return NextResponse.json({ error: auth.error }, { status: auth.status, headers: { "Cache-Control": "no-store" } });
   }
 
   const limit = checkRateLimit("ticket_write", `account_agent_api:${auth.user.id}`);
   if (!limit.allowed) return limit.response!;
+
+  const parsedBody = await readBoundedJsonBody<Record<string, unknown>>(request, MAX_POST_BODY_BYTES);
+  if (!parsedBody.ok) return parsedBody.response;
+  const body = parsedBody.data;
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "请求参数格式无效" }, { status: 400 });
+  }
 
   const service = getSupabaseServiceRoleClient();
   if (!service) {
@@ -164,7 +197,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "账户状态校验失败，请稍后重试" }, { status: 500 });
   }
 
-  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const action = String(body?.action ?? "apply").trim();
   const userId = auth.user.id;
   const email = auth.user.email!.trim();
@@ -216,11 +248,28 @@ export async function POST(request: Request) {
   const businessScenario = String(body?.businessScenario ?? "").trim().slice(0, 1000);
   const contact = (String(body?.contact ?? "").trim() || email).slice(0, 120);
   const rawIps = Array.isArray(body?.serverIps)
-    ? body!.serverIps.map((v) => String(v ?? "").trim())
+    ? body.serverIps.map((v) => String(v ?? "").trim()).filter(Boolean)
     : String(body?.serverIps ?? "")
         .split(/[\n,;\s]+/)
-        .map((v) => v.trim());
-  const serverIps = Array.from(new Set(rawIps.filter((ip) => ip && IP_OR_CIDR_REGEX.test(ip)))).slice(0, 20);
+        .map((v) => v.trim())
+        .filter(Boolean);
+
+  if (rawIps.length > 20) {
+    return NextResponse.json({ error: "单次最多填写 20 个服务器出口 IP" }, { status: 400 });
+  }
+
+  const invalidIps = rawIps.filter((ip) => !isValidMerchantIpOrCidr(ip));
+  if (invalidIps.length > 0) {
+    return NextResponse.json(
+      {
+        error: `存在无效的服务器 IP 或网段（IPv4 仅支持单 IP 或 /8~/32，IPv6 仅支持单 IP 或 /128）：${invalidIps
+          .slice(0, 3)
+          .join(", ")}`,
+      },
+      { status: 400 }
+    );
+  }
+  const serverIps = Array.from(new Set(rawIps));
 
   if (!merchantName) {
     return NextResponse.json({ error: "请输入商户/企业或个人主体名称" }, { status: 400 });

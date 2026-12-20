@@ -467,7 +467,7 @@ const AI_CONVEYOR_SPECS: readonly SyncedConveyorProduct[] = [
   {
     id: "muse-ai-tools",
     code: "CREATIVE",
-    name: "Muse / AI 效率套件",
+    name: "Muse 成品 / 代充",
     highlight: "创作工具与邀请码",
     detail: "持续上新热门海外 AI 效率工具、创意生成平台邀请助力与会员权益",
     logo: "/assets/ai-muse-icon.png",

@@ -2,7 +2,9 @@ import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 
 import { auditCatalogAction, requireCatalogAdmin } from "../../../../catalog/_shared";
+import { applyVersionedCostToMetadata, type CostEffectiveMode } from "@/lib/admin/metadata-cost.mjs";
 import { revalidateProductCache } from "@/lib/cache/cache-tags";
+import { invalidateServerCache } from "@/lib/cache/server-memory-cache";
 import { toBaseDeliveryType, withDeliveryModeMetadata, type ExtendedDeliveryMode } from "@/lib/products/delivery-and-stock";
 import { syncProductDeliveryModeFromSkus, syncSkuProductSummary } from "@/lib/products/sku-summary";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -67,6 +69,7 @@ const ALLOWED_DELIVERY_MODES = new Set<string>([
 type MetadataPatchInput = {
   sku_id: string;
   cost_price?: number | null;
+  cost_effective_mode?: CostEffectiveMode;
   delivery_mode?: ExtendedDeliveryMode | null;
   digital_inventory_product_id?: string | null;
   digital_inventory_product_name?: string | null;
@@ -152,9 +155,17 @@ export async function PATCH(
         ? item.expected_updated_at.trim()
         : null;
 
+    const costEffectiveMode: CostEffectiveMode | undefined =
+      item.cost_effective_mode === "future_only" ||
+      item.cost_effective_mode === "retroactive" ||
+      item.cost_effective_mode === "auto"
+        ? item.cost_effective_mode
+        : undefined;
+
     updates.push({
       sku_id: skuId,
       ...(costPrice !== undefined ? { cost_price: costPrice } : {}),
+      ...(costEffectiveMode ? { cost_effective_mode: costEffectiveMode } : {}),
       ...(deliveryMode !== undefined ? { delivery_mode: deliveryMode } : {}),
       ...(invProdId !== undefined ? { digital_inventory_product_id: invProdId } : {}),
       ...(invProdName !== undefined ? { digital_inventory_product_name: invProdName } : {}),
@@ -240,11 +251,10 @@ export async function PATCH(
       }
 
       if ("cost_price" in patch) {
-        if (patch.cost_price === null) {
-          delete nextMeta.cost_price;
-        } else {
-          nextMeta.cost_price = patch.cost_price;
-        }
+        nextMeta = applyVersionedCostToMetadata(nextMeta, patch.cost_price ?? null, {
+          effectiveMode: patch.cost_effective_mode ?? "auto",
+          updatedBy: admin.user.email ?? admin.user.id ?? null,
+        });
       }
 
       if ("digital_inventory_product_id" in patch) {
@@ -363,6 +373,7 @@ export async function PATCH(
     slug: String(productForCache?.slug ?? ""),
     categoryId: String(productForCache?.category_id ?? ""),
   });
+  invalidateServerCache(["dashboard", "dashboard_series"]);
 
   if (failedUpdates.length > 0) {
     const hasStale = failedUpdates.some((item) => item.code === "SKU_WORKSPACE_STALE");

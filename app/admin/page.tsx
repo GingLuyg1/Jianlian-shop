@@ -61,6 +61,7 @@ export default function AdminDashboardPage() {
     financeStats,
     financeFeeConfig,
     financeLoading,
+    refreshFinance,
     rechartPoints,
   } = dashboard;
 
@@ -142,6 +143,7 @@ export default function AdminDashboardPage() {
             loading={loading || financeLoading}
             periodLabel={periodLabel}
             feeConfig={financeFeeConfig}
+            onCostUpdated={refreshFinance}
           />
 
           <SystemStatusCard rows={data?.systemStatuses ?? []} lastRefreshedAt={lastRefreshedAt} loading={loading} />

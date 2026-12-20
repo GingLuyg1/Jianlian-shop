@@ -6,17 +6,21 @@ import Link from "next/link";
 import {
   AlertTriangle,
   ArrowRight,
+  ArrowUpRight,
   BookOpen,
   Calendar,
   ChevronRight,
+  Globe,
   Headphones,
   LifeBuoy,
   Megaphone,
+  Server,
   ShieldCheck,
   Sparkles,
   X,
 } from "lucide-react";
 
+import { HOME_PARTNER_PROMO_SLOTS } from "@/lib/home-showcase-projects";
 import type { PublicAnnouncement } from "@/lib/settings/types";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 import { cn } from "@/lib/utils";
@@ -262,39 +266,48 @@ export default function StorefrontAnnouncementModal({
       aria-modal="true"
       aria-labelledby="storefront-announcement-modal-title"
       className={cn(
-        "fixed inset-0 z-[120] flex items-center justify-center p-4 sm:p-6",
+        "fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-5",
         liquidStyles.announcementModalBackdrop
       )}
       onClick={onClose}
     >
-      {/* 尺寸放大约 30%（1020px 宽 × 420px+ 主体阅读区） */}
+      {/* 暖瓷液态玻璃双栏站内公告 + Xilu Hub 三站互通生态展位 */}
       <div
         className={cn(
-          "relative flex w-full max-w-[1020px] flex-col overflow-hidden rounded-[34px] text-[#241B15]",
+          "relative flex max-h-[92dvh] w-full max-w-[1040px] flex-col overflow-hidden rounded-[30px] text-[#241B15]",
           liquidStyles.announcementModalCard
         )}
         onClick={(e) => e.stopPropagation()}
       >
+        {/* 顶部液态玻璃镜面高光带 */}
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-12 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#E59256]/70 to-transparent"
+          className="pointer-events-none absolute inset-x-10 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-white/95 via-50% to-transparent"
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-[radial-gradient(circle,rgba(232,144,88,0.18),transparent_68%)]"
         />
 
         {/* Header */}
-        <div className="flex items-center justify-between gap-4 border-b border-[#8A5E3A]/12 px-7 py-5 sm:px-9">
-          <div className="flex items-center gap-4">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#DF6B2B] to-[#B84514] text-white shadow-[0_14px_28px_-10px_rgba(184,69,20,0.72)]">
+        <div className="relative z-10 flex items-center justify-between gap-4 border-b border-[#8A5E3A]/10 bg-white/35 px-6 py-4 sm:px-8">
+          <div className="flex items-center gap-3.5">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#DF6B2B] to-[#B84514] text-white shadow-[0_12px_24px_-10px_rgba(184,69,20,0.65)] ring-1 ring-white/40">
               <Megaphone className="h-5 w-5" />
             </span>
             <div>
-              <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-[#9A7A62]">
-                <span>全站公告</span>
-                <span className="text-[#C8A88C]">·</span>
-                <span className="font-mono text-[11.5px] text-[#8E5634]">自 {SITE_LAUNCH_ANNOUNCEMENT_DATE} 起持续运营</span>
+              <div className="flex flex-wrap items-center gap-2 text-[11.5px] font-semibold tracking-wide text-[#9A7A62]">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D96325]/22 bg-[#FFF6EC]/90 px-2.5 py-0.5 text-[11px] font-bold text-[#B84A16]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#D96325]" />
+                  官方通知中心
+                </span>
+                <span className="font-mono text-[11px] text-[#8E674A]">
+                  自 {SITE_LAUNCH_ANNOUNCEMENT_DATE} 起持续运营
+                </span>
               </div>
               <h2
                 id="storefront-announcement-modal-title"
-                className="mt-0.5 text-xl font-extrabold tracking-tight text-[#1A1410]"
+                className="mt-0.5 text-[19px] font-extrabold tracking-tight text-[#1A1410]"
               >
                 站内公告
               </h2>
@@ -306,128 +319,264 @@ export default function StorefrontAnnouncementModal({
             data-testid="announcement-modal-close"
             onClick={onClose}
             aria-label="关闭站内公告"
-            className="flex h-10 w-10 items-center justify-center rounded-full border border-[#8A5E3A]/14 bg-white/80 text-[#7A6454] transition hover:border-[#C85A26]/35 hover:bg-white hover:text-[#1A1410]"
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-white/90 bg-white/65 text-[#7A6454] shadow-2xs transition hover:border-[#C85A26]/35 hover:bg-white hover:text-[#1A1410]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* 主体双栏（放大 30% 阅读空间）：左 320px 目录列表 × 右宽幅详情 */}
-        <div className="grid max-h-[66dvh] min-h-[410px] grid-cols-1 gap-5 overflow-y-auto p-6 sm:p-8 md:grid-cols-[320px_minmax(0,1fr)]">
-          {/* 左侧目录列表 */}
-          <div
-            data-testid="announcement-modal-list"
-            className="flex flex-col gap-2.5 pr-1 md:max-h-[440px] md:overflow-y-auto"
-          >
-            {entries.map((entry) => {
-              const isSelected = entry.id === activeEntry.id;
-              const visual = getToneVisual(entry.tone);
-              const ItemIcon = visual.icon;
-              return (
-                <button
-                  key={entry.id}
-                  type="button"
-                  data-testid={`announcement-item-${entry.id}`}
-                  onClick={() => setSelectedId(entry.id)}
-                  className={cn(
-                    "group flex w-full items-center gap-3.5 rounded-2xl border px-4 py-3.5 text-left transition-all duration-200",
-                    isSelected
-                      ? "border-[#D96325]/38 bg-gradient-to-r from-[#FFF9F2] to-[#FCEEE0]/90 shadow-[0_12px_26px_-16px_rgba(184,69,20,0.44)]"
-                      : "border-[#8A5E3A]/10 bg-white/65 hover:border-[#8A5E3A]/24 hover:bg-white/95"
-                  )}
-                >
-                  <span
+        {/* 可滚动主体区域：上方双栏公告阅读 + 下方 Xilu Hub 三站互通生态广告位 */}
+        <div className="relative z-10 flex-1 space-y-4 overflow-y-auto px-5 py-5 sm:px-7 sm:py-5">
+          {/* 上半区：左 310px 目录（焦糖签风格）× 右通透暖瓷正文 */}
+          <div className="grid min-h-[300px] grid-cols-1 gap-4 md:grid-cols-[310px_minmax(0,1fr)]">
+            {/* 左侧公告目录 */}
+            <div
+              data-testid="announcement-modal-list"
+              className="flex flex-col gap-2 pr-0.5 md:max-h-[330px] md:overflow-y-auto"
+            >
+              {entries.map((entry) => {
+                const isSelected = entry.id === activeEntry.id;
+                const visual = getToneVisual(entry.tone);
+                const ItemIcon = visual.icon;
+                return (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    data-testid={`announcement-item-${entry.id}`}
+                    onClick={() => setSelectedId(entry.id)}
                     className={cn(
-                      "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105",
-                      visual.iconBox
+                      "group relative flex w-full items-center gap-3 overflow-hidden rounded-2xl border px-3.5 py-3 text-left transition-all duration-200",
+                      isSelected
+                        ? "border-[#D96325]/35 bg-gradient-to-r from-white/92 via-[#FFF9F2]/90 to-[#FCEEE0]/82 shadow-[0_12px_26px_-16px_rgba(184,69,20,0.42),inset_0_1px_0_rgba(255,255,255,0.98)]"
+                        : "border-white/75 bg-white/48 hover:border-white/95 hover:bg-white/78"
                     )}
                   >
-                    <ItemIcon className="h-4 w-4" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div
+                    {/* 焦糖签左侧细光条 */}
+                    <span
+                      aria-hidden="true"
                       className={cn(
-                        "line-clamp-2 text-[14px] font-bold leading-snug",
-                        isSelected ? "text-[#1A1410]" : "text-[#42342A]"
+                        "absolute bottom-2.5 left-0 top-2.5 w-[3px] rounded-r-full transition-all duration-200",
+                        isSelected
+                          ? "bg-gradient-to-b from-[#E57435] to-[#B84514] opacity-100"
+                          : "bg-[#C85A26]/30 opacity-0 group-hover:opacity-60"
+                      )}
+                    />
+                    <span
+                      className={cn(
+                        "flex h-8.5 w-8.5 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105",
+                        visual.iconBox
                       )}
                     >
-                      {entry.title}
+                      <ItemIcon className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div
+                        className={cn(
+                          "line-clamp-2 text-[13.5px] font-bold leading-snug",
+                          isSelected ? "text-[#1A1410]" : "text-[#42342A]"
+                        )}
+                      >
+                        {entry.title}
+                      </div>
+                      <div className="mt-1 flex items-center gap-1.5 truncate text-[11px] text-[#8E7866]">
+                        <span>{entry.categoryLabel}</span>
+                        <span>·</span>
+                        <span className="font-mono font-medium text-[#7A604D]">{entry.publishedAt}</span>
+                      </div>
                     </div>
-                    <div className="mt-1.5 flex items-center gap-1.5 truncate text-[11.5px] text-[#8E7866]">
-                      <span>{entry.categoryLabel}</span>
-                      <span>·</span>
-                      <span className="font-mono font-medium text-[#7A604D]">{entry.publishedAt}</span>
-                    </div>
-                  </div>
-                  <ChevronRight
-                    className={cn(
-                      "h-4 w-4 shrink-0 transition-transform duration-200",
-                      isSelected ? "translate-x-0.5 text-[#C24D18]" : "text-[#BBA796] group-hover:translate-x-0.5"
-                    )}
-                  />
-                </button>
-              );
-            })}
-          </div>
+                    <ChevronRight
+                      className={cn(
+                        "h-4 w-4 shrink-0 transition-transform duration-200",
+                        isSelected ? "translate-x-0.5 text-[#C24D18]" : "text-[#BBA796] group-hover:translate-x-0.5"
+                      )}
+                    />
+                  </button>
+                );
+              })}
+            </div>
 
-          {/* 右侧宽幅正文阅读卡片 */}
-          <div
-            key={activeEntry.id}
-            data-testid="announcement-modal-detail"
-            className={cn(
-              "flex flex-col justify-between rounded-[24px] border border-[#8A5E3A]/12 bg-white/88 p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.98)] sm:p-8",
-              liquidStyles.announcementDetailSwap
-            )}
-          >
-            <div>
-              <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#8A5E3A]/10 pb-4">
-                <div className="flex flex-wrap items-center gap-2.5">
+            {/* 右侧暖瓷液态玻璃阅读卡片 */}
+            <div
+              key={activeEntry.id}
+              data-testid="announcement-modal-detail"
+              className={cn(
+                "flex flex-col justify-between rounded-[22px] p-5 sm:p-6",
+                liquidStyles.announcementGlassSurface,
+                liquidStyles.announcementDetailSwap
+              )}
+            >
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#8A5E3A]/10 pb-3.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11.5px] font-bold",
+                        activeTone.badgeBg
+                      )}
+                    >
+                      <ActiveToneIcon className="h-3.5 w-3.5" />
+                      <span>{activeEntry.validityLabel}</span>
+                    </span>
+                    <span className="text-xs font-semibold text-[#8E7866]">{activeEntry.categoryLabel}</span>
+                  </div>
+
                   <span
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold",
-                      activeTone.badgeBg
-                    )}
+                    data-testid="announcement-modal-published-at"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#8A5E3A]/12 bg-white/75 px-2.5 py-0.5 font-mono text-[11.5px] font-semibold text-[#7A583E]"
                   >
-                    <ActiveToneIcon className="h-3.5 w-3.5" />
-                    <span>{activeEntry.validityLabel}</span>
+                    <Calendar className="h-3 w-3 text-[#C24D18]" />
+                    <span>发布时间：{activeEntry.publishedAt}</span>
                   </span>
-                  <span className="text-xs font-semibold text-[#8E7866]">{activeEntry.categoryLabel}</span>
                 </div>
 
-                <span
-                  data-testid="announcement-modal-published-at"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#8A5E3A]/14 bg-[#FAF4EC] px-3 py-1 font-mono text-xs font-semibold text-[#7A583E]"
-                >
-                  <Calendar className="h-3.5 w-3.5 text-[#C24D18]" />
-                  <span>发布时间：{activeEntry.publishedAt}</span>
+                <h3 className="mt-4 text-[20px] font-extrabold leading-snug tracking-tight text-[#1A1410]">
+                  {activeEntry.title}
+                </h3>
+
+                <div className="mt-3.5 whitespace-pre-line text-[14.5px] leading-7 text-[#4A3B30]">
+                  {renderHighlightedAnnouncementBody(activeEntry.content)}
+                </div>
+              </div>
+
+              <div className="mt-5 flex items-center justify-between border-t border-[#8A5E3A]/10 pt-3 text-[11.5px] text-[#9A8472]">
+                <span>Jianlian Shop 官方通知中心</span>
+                <span className="font-mono">运营起始留痕 · {SITE_LAUNCH_ANNOUNCEMENT_DATE}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* 下半区：Xilu Hub · 三站互通 暖瓷生态卡片广告位 */}
+          <div
+            data-testid="announcement-xilu-hub-strip"
+            className={cn("rounded-[22px] p-4 sm:p-4.5", liquidStyles.announcementGlassSurface)}
+          >
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1C1917] px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-[#FAF6EF]">
+                  <Sparkles className="h-3 w-3 text-[#F2A365]" />
+                  Xilu Hub · 三站互通
+                </span>
+                <span className="text-xs font-bold text-[#5E4A3A]">
+                  Jianlian × Weave Tok × 奶芙云
+                </span>
+                <span className="hidden text-[11.5px] text-[#8E7866] sm:inline">
+                  · 数字商品、AI 中转与跨境专线生态直联
                 </span>
               </div>
 
-              <h3 className="mt-5 text-2xl font-extrabold leading-snug tracking-tight text-[#1A1410]">
-                {activeEntry.title}
-              </h3>
-
-              <div className="mt-5 whitespace-pre-line text-[15px] leading-8 text-[#4A3B30]">
-                {renderHighlightedAnnouncementBody(activeEntry.content)}
-              </div>
+              <Link
+                href="/promotion"
+                onClick={onClose}
+                className="inline-flex items-center gap-1 rounded-full border border-[#D96325]/25 bg-[#FFF7EE]/90 px-2.5 py-0.5 text-[11px] font-bold text-[#B84A16] transition hover:border-[#D96325]/50 hover:bg-[#FCEBD8]"
+              >
+                <span>三站余额转出 / 返佣</span>
+                <ArrowRight className="h-3 w-3" />
+              </Link>
             </div>
 
-            <div className="mt-6 flex items-center justify-between border-t border-[#8A5E3A]/10 pt-4 text-xs text-[#9A8472]">
-              <span>Jianlian Shop 官方通知中心</span>
-              <span className="font-mono">运营起始留痕 · {SITE_LAUNCH_ANNOUNCEMENT_DATE}</span>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {HOME_PARTNER_PROMO_SLOTS.map((slot) => {
+                const isTokenRelay = slot.visualKind === "token-relay";
+                const logoSrc = isTokenRelay
+                  ? "/assets/showcase/weavetok-logo.webp?v=20261217"
+                  : "/assets/showcase/naifu-cloud-logo.webp?v=20261217";
+                const targetHref = slot.href || "/";
+                return (
+                  <a
+                    key={slot.id}
+                    href={targetHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid={`announcement-eco-card-${slot.id}`}
+                    className={cn(
+                      "group flex items-center justify-between gap-3.5 rounded-[18px] px-4 py-3",
+                      liquidStyles.announcementEcoCard
+                    )}
+                  >
+                    {/* 柔和艺术底纹微光 */}
+                    {slot.coverImage ? (
+                      <img
+                        src={slot.coverImage}
+                        alt=""
+                        aria-hidden="true"
+                        className="pointer-events-none absolute -right-4 top-0 h-full w-40 object-cover opacity-[0.13] transition-opacity duration-300 group-hover:opacity-[0.22]"
+                        style={{
+                          maskImage: "linear-gradient(to left, black 10%, transparent 100%)",
+                          WebkitMaskImage: "linear-gradient(to left, black 10%, transparent 100%)",
+                        }}
+                      />
+                    ) : null}
+
+                    <div className="relative z-10 flex min-w-0 items-center gap-3">
+                      <span
+                        className={cn(
+                          "flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border p-1.5 shadow-2xs transition-transform duration-200 group-hover:scale-105",
+                          isTokenRelay
+                            ? "border-[#E8D5C0] bg-gradient-to-br from-white to-[#FDF3E8]"
+                            : "border-[#DDD5EE] bg-gradient-to-br from-white to-[#F5F1FC]"
+                        )}
+                      >
+                        <img
+                          src={logoSrc}
+                          alt={`${slot.title} Logo`}
+                          className="h-full w-full object-contain"
+                        />
+                      </span>
+
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[14px] font-extrabold tracking-tight text-[#1A1410]">
+                            {slot.title}
+                          </span>
+                          <span
+                            className={cn(
+                              "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold",
+                              isTokenRelay
+                                ? "border-[#E7C6A7] bg-[#FDF1E6]/90 text-[#A84A1B]"
+                                : "border-[#D9CEF2] bg-[#F5F0FD]/90 text-[#664BB8]"
+                            )}
+                          >
+                            {isTokenRelay ? (
+                              <Server className="h-2.5 w-2.5" />
+                            ) : (
+                              <Globe className="h-2.5 w-2.5" />
+                            )}
+                            {slot.slotTag}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 line-clamp-1 text-[12px] text-[#665446]">
+                          {slot.tagline || slot.subtitle}
+                        </p>
+                        <div className="mt-1 flex items-center gap-2 text-[10.5px] font-medium text-[#8C7665]">
+                          <span className="inline-flex items-center gap-1 font-mono font-semibold text-[#5E4A3A]">
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                            {slot.domainLabel || slot.badge}
+                          </span>
+                          <span className="hidden truncate sm:inline">· {slot.highlights[0]}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <span className="relative z-10 inline-flex shrink-0 items-center gap-1 rounded-full bg-[#1C1917] px-3 py-1.5 text-[11.5px] font-bold text-white shadow-sm transition-colors duration-200 group-hover:bg-[#C85A26]">
+                      <span>直达</span>
+                      <ArrowUpRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+                    </span>
+                  </a>
+                );
+              })}
             </div>
           </div>
         </div>
 
-        {/* 底部三枚轻瓷釉快捷入口 + 通栏主按钮 */}
-        <div className="space-y-3.5 border-t border-[#8A5E3A]/10 bg-[#FAF4EC]/68 px-6 py-5 sm:px-8">
-          <div className="grid grid-cols-3 gap-3">
+        {/* 底部暖瓷操作栏：快捷入口与主按钮紧凑一行 */}
+        <div className="relative z-10 flex flex-col gap-3 border-t border-[#8A5E3A]/10 bg-white/45 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+          <div className="grid grid-cols-3 gap-2 sm:flex sm:items-center sm:gap-2.5">
             <Link
               href="/tutorials"
               onClick={onClose}
-              className="flex items-center justify-center gap-2 rounded-2xl border border-[#8A5E3A]/14 bg-white/88 px-4 py-3 text-[13px] font-bold text-[#3C2F26] shadow-2xs transition hover:-translate-y-0.5 hover:border-[#C85A26]/32 hover:bg-white hover:text-[#C24D18]"
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-white/90 bg-white/72 px-3.5 py-2 text-[12.5px] font-bold text-[#3C2F26] shadow-2xs transition hover:-translate-y-0.5 hover:border-[#C85A26]/30 hover:bg-white hover:text-[#C24D18]"
             >
-              <BookOpen className="h-4 w-4 text-[#9A5328]" />
+              <BookOpen className="h-3.5 w-3.5 text-[#9A5328]" />
               <span>使用教程</span>
             </Link>
             <button
@@ -436,34 +585,35 @@ export default function StorefrontAnnouncementModal({
                 onClose();
                 openPublicSupport();
               }}
-              className="flex items-center justify-center gap-2 rounded-2xl border border-emerald-200/80 bg-emerald-50/75 px-4 py-3 text-[13px] font-bold text-emerald-800 shadow-2xs transition hover:-translate-y-0.5 hover:border-emerald-300 hover:bg-emerald-50"
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-emerald-200/80 bg-emerald-50/75 px-3.5 py-2 text-[12.5px] font-bold text-emerald-800 shadow-2xs transition hover:-translate-y-0.5 hover:border-emerald-300 hover:bg-emerald-50"
             >
-              <Headphones className="h-4 w-4 text-emerald-700" />
+              <Headphones className="h-3.5 w-3.5 text-emerald-700" />
               <span>在线客服</span>
             </button>
             <Link
               href="/tickets"
               onClick={onClose}
-              className="flex items-center justify-center gap-2 rounded-2xl border border-[#E7C9AA]/80 bg-[#FDF3E7]/85 px-4 py-3 text-[13px] font-bold text-[#9A4B24] shadow-2xs transition hover:-translate-y-0.5 hover:border-[#D96325]/40 hover:bg-[#FCEBD8]"
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-[#E7C9AA]/80 bg-[#FDF3E7]/85 px-3.5 py-2 text-[12.5px] font-bold text-[#9A4B24] shadow-2xs transition hover:-translate-y-0.5 hover:border-[#D96325]/40 hover:bg-[#FCEBD8]"
             >
-              <LifeBuoy className="h-4 w-4 text-[#C24D18]" />
+              <LifeBuoy className="h-3.5 w-3.5 text-[#C24D18]" />
               <span>工单中心</span>
             </Link>
           </div>
 
-          <button
-            type="button"
-            data-testid="announcement-modal-confirm"
-            onClick={onClose}
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#D96325] to-[#BC4715] text-[15px] font-bold text-white shadow-[0_14px_28px_-12px_rgba(188,71,21,0.75)] transition-all duration-200 hover:-translate-y-0.5 hover:brightness-105 active:scale-[0.99]"
-          >
-            <span>我已知晓</span>
-            <ArrowRight className="h-4 w-4" />
-          </button>
-
-          <p className="text-center text-xs text-[#9A8472]">
-            可随时点击顶部公告喇叭按钮再次查看完整通知
-          </p>
+          <div className="flex items-center gap-3">
+            <span className="hidden text-[11.5px] text-[#9A8472] lg:inline">
+              随时点击顶栏喇叭可再次查看
+            </span>
+            <button
+              type="button"
+              data-testid="announcement-modal-confirm"
+              onClick={onClose}
+              className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#D96325] to-[#BC4715] px-6 text-[13.5px] font-bold text-white shadow-[0_12px_24px_-12px_rgba(188,71,21,0.75)] transition-all duration-200 hover:-translate-y-0.5 hover:brightness-105 active:scale-[0.99] sm:w-auto"
+            >
+              <span>我已知晓</span>
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       </div>
     </div>,
