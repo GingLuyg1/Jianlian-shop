@@ -667,7 +667,14 @@ html[data-home-leaving="true"][data-home-sidebar-closed="true"] [data-storefront
 }
 
 [data-storefront-topbar] {
-  transition: left 420ms cubic-bezier(0.16, 1, 0.3, 1), opacity 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: left 380ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 首页左侧抽屉拖拽期间，右侧主页面、悬浮顶栏与顶栏品牌槽零延迟同步跟随左侧抽屉收缩/舒展 */
+[data-sidebar-dragging="true"] main,
+[data-sidebar-dragging="true"] [data-storefront-topbar],
+[data-sidebar-dragging="true"] [data-topbar-brand-slot="true"] {
+  transition: none !important;
 }
 
 .catalog-placeholder {

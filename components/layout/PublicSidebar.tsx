@@ -56,7 +56,6 @@ import {
   applySidebarDragRubberBand,
   computeSidebarDragGeometry,
   resolveSidebarDragCommit,
-  SIDEBAR_DRAG_CARAMEL_EXPANDED_EMBED_OFFSET,
   SIDEBAR_DRAG_PANEL_LEFT_GUTTER,
 } from "@/lib/motion/sidebar-drawer-drag";
 import { isHomeStorefrontPath, startStorefrontPageExit } from "@/lib/motion/storefront-page-transition";
@@ -104,8 +103,11 @@ type PublicSidebarProps = {
   onDrawerClose?: () => void;
   onDrawerToggle?: () => void;
   onDrawerOpenChange?: (open: boolean) => void;
+  onDrawerDragStart?: () => void;
+  onDrawerDragProgress?: (mainOffsetPx: number, topbarBrandOpacity: number) => void;
+  onDrawerDragEnd?: (commitOpen: boolean, openEdge: number) => void;
   revealOnMount?: boolean;
-  /** 侧栏边缘展开按钮的视觉样式变体（供对比挑选，默认 caramel 焦糖竖签） */
+  /** 侧栏边缘展开按钮的视觉样式变体（供对比挑选，默认 caramel 一体化暖瓷⇄焦糖耳翼） */
   edgeHandleVariant?: SidebarHandleVariant;
 };
 
@@ -132,6 +134,9 @@ export default function PublicSidebar({
   onDrawerClose,
   onDrawerToggle,
   onDrawerOpenChange,
+  onDrawerDragStart,
+  onDrawerDragProgress,
+  onDrawerDragEnd,
   revealOnMount = false,
   edgeHandleVariant = "caramel",
 }: PublicSidebarProps) {
@@ -143,12 +148,22 @@ export default function PublicSidebar({
   const [clickedHref, setClickedHref] = useState<string>("");
   const [isDragging, setIsDragging] = useState(false);
   const [isSnapping, setIsSnapping] = useState(false);
+  const useIntegratedCaramelHandle = drawerMode && !isMobile && edgeHandleVariant === "caramel";
   const navTokenRef = useRef(0);
   const initialScrollSyncedRef = useRef(false);
   const asideRef = useRef<HTMLElement | null>(null);
+  const brandCardRef = useRef<HTMLDivElement | null>(null);
+  const navCardRef = useRef<HTMLDivElement | null>(null);
   const handleRef = useRef<HTMLButtonElement | null>(null);
   const scrimRef = useRef<HTMLDivElement | null>(null);
+  const glazeRef = useRef<HTMLSpanElement | null>(null);
+  const seamBridgeRef = useRef<HTMLSpanElement | null>(null);
+  const filletTopRef = useRef<SVGSVGElement | null>(null);
+  const filletBottomRef = useRef<SVGSVGElement | null>(null);
+  const caramelContentRef = useRef<HTMLSpanElement | null>(null);
+  const porcelainContentRef = useRef<HTMLSpanElement | null>(null);
   const caramelChevronRef = useRef<SVGSVGElement | null>(null);
+  const porcelainChevronRef = useRef<SVGSVGElement | null>(null);
   const snapTimerRef = useRef<number | null>(null);
   const suppressNextClickRef = useRef(false);
   const dragStateRef = useRef<{
@@ -168,9 +183,10 @@ export default function PublicSidebar({
 
   const clearInlineDragStyles = useCallback(() => {
     const asideEl = asideRef.current;
+    const brandEl = brandCardRef.current;
+    const navCardEl = navCardRef.current;
     const handleEl = handleRef.current;
     const scrimEl = scrimRef.current;
-    const chevronEl = caramelChevronRef.current;
 
     if (asideEl) {
       asideEl.classList.remove(styles.panelDragging, styles.panelSnapping);
@@ -178,14 +194,27 @@ export default function PublicSidebar({
       asideEl.style.opacity = "";
       asideEl.style.pointerEvents = "";
     }
+    if (brandEl) {
+      brandEl.style.opacity = "";
+      brandEl.style.pointerEvents = "";
+    }
+    if (navCardEl) {
+      navCardEl.style.opacity = "";
+      navCardEl.style.pointerEvents = "";
+    }
     if (handleEl) {
       handleEl.classList.remove(styles.edgeHandleDragging, styles.edgeHandleSnapping);
       handleEl.style.transform = "";
       delete handleEl.dataset.dragCommit;
     }
-    if (chevronEl) {
-      chevronEl.style.transform = "";
-    }
+    if (glazeRef.current) glazeRef.current.style.opacity = "";
+    if (seamBridgeRef.current) seamBridgeRef.current.style.opacity = "";
+    if (filletTopRef.current) filletTopRef.current.style.opacity = "";
+    if (filletBottomRef.current) filletBottomRef.current.style.opacity = "";
+    if (caramelContentRef.current) caramelContentRef.current.style.opacity = "";
+    if (porcelainContentRef.current) porcelainContentRef.current.style.opacity = "";
+    if (caramelChevronRef.current) caramelChevronRef.current.style.transform = "";
+    if (porcelainChevronRef.current) porcelainChevronRef.current.style.transform = "";
     if (scrimEl) {
       scrimEl.classList.remove(styles.dragScrimDragging);
       scrimEl.style.opacity = "0";
@@ -218,34 +247,70 @@ export default function PublicSidebar({
   const applyDragVisualFrame = useCallback(
     (progress: number, initialOpen: boolean, sidebarWidth: number, velocityX: number) => {
       const asideEl = asideRef.current;
+      const brandEl = brandCardRef.current;
+      const navCardEl = navCardRef.current;
       const handleEl = handleRef.current;
       const scrimEl = scrimRef.current;
-      const chevronEl = caramelChevronRef.current;
       const geom = computeSidebarDragGeometry(progress, sidebarWidth);
 
-      if (asideEl) {
-        asideEl.style.transform = `translate3d(${geom.panelTranslateX.toFixed(2)}px, 0, 0)`;
-        asideEl.style.opacity = geom.panelOpacity.toFixed(3);
-        asideEl.style.pointerEvents = "none";
-      }
-      if (handleEl) {
-        if (edgeHandleVariant === "caramel") {
-          handleEl.style.transform = `translate3d(${geom.caramelHandleTranslateX.toFixed(2)}px, -50%, 0)`;
-        } else {
+      if (useIntegratedCaramelHandle) {
+        if (asideEl) {
+          asideEl.style.transform = `translate3d(${geom.panelTranslateX.toFixed(2)}px, 0, 0)`;
+          asideEl.style.opacity = "1";
+        }
+        if (brandEl) {
+          brandEl.style.opacity = geom.panelOpacity.toFixed(3);
+          brandEl.style.pointerEvents = "none";
+        }
+        if (navCardEl) {
+          navCardEl.style.opacity = geom.panelOpacity.toFixed(3);
+          navCardEl.style.pointerEvents = "none";
+        }
+        if (glazeRef.current) {
+          glazeRef.current.style.opacity = geom.caramelOverlayOpacity.toFixed(3);
+        }
+        if (caramelContentRef.current) {
+          caramelContentRef.current.style.opacity = geom.caramelOverlayOpacity.toFixed(3);
+        }
+        if (porcelainContentRef.current) {
+          porcelainContentRef.current.style.opacity = (1 - geom.caramelOverlayOpacity).toFixed(3);
+        }
+        if (seamBridgeRef.current) {
+          seamBridgeRef.current.style.opacity = geom.seamBlendOpacity.toFixed(3);
+        }
+        if (filletTopRef.current) {
+          filletTopRef.current.style.opacity = geom.seamBlendOpacity.toFixed(3);
+        }
+        if (filletBottomRef.current) {
+          filletBottomRef.current.style.opacity = geom.seamBlendOpacity.toFixed(3);
+        }
+        const rotateValue = `rotate(${geom.chevronRotateDeg.toFixed(1)}deg)`;
+        if (caramelChevronRef.current) caramelChevronRef.current.style.transform = rotateValue;
+        if (porcelainChevronRef.current) porcelainChevronRef.current.style.transform = rotateValue;
+      } else {
+        if (asideEl) {
+          asideEl.style.transform = `translate3d(${geom.panelTranslateX.toFixed(2)}px, 0, 0)`;
+          asideEl.style.opacity = geom.panelOpacity.toFixed(3);
+          asideEl.style.pointerEvents = "none";
+        }
+        if (handleEl) {
           const deltaX = (progress - (initialOpen ? 1 : 0)) * geom.openEdge;
           handleEl.style.transform = `translate3d(${deltaX.toFixed(2)}px, -50%, 0)`;
         }
+      }
+
+      if (handleEl) {
         const willSwitch = resolveSidebarDragCommit(initialOpen, progress, velocityX) !== initialOpen;
         handleEl.dataset.dragCommit = willSwitch ? "true" : "false";
-      }
-      if (chevronEl && edgeHandleVariant === "caramel") {
-        chevronEl.style.transform = `rotate(${geom.chevronRotateDeg.toFixed(1)}deg)`;
       }
       if (scrimEl) {
         scrimEl.style.opacity = geom.scrimOpacity.toFixed(3);
       }
+
+      // 实时通知外层布局同步收缩右侧主页面与悬浮顶栏
+      onDrawerDragProgress?.(geom.mainOffsetPx, geom.topbarBrandOpacity);
     },
-    [edgeHandleVariant]
+    [onDrawerDragProgress, useIntegratedCaramelHandle]
   );
 
   const finishSidebarDrag = useCallback(
@@ -256,12 +321,13 @@ export default function PublicSidebar({
       }, 260);
 
       const asideEl = asideRef.current;
+      const brandEl = brandCardRef.current;
+      const navCardEl = navCardRef.current;
       const handleEl = handleRef.current;
       const scrimEl = scrimRef.current;
-      const chevronEl = caramelChevronRef.current;
       const openEdge = SIDEBAR_DRAG_PANEL_LEFT_GUTTER + (sidebarWidth > 0 ? sidebarWidth : 232);
 
-      // 1. 离开拖拽无过渡态并切入弹性吸附曲线（此时内联样式仍停留在松手帧）
+      // 1. 离开拖拽无过渡态并切入与右侧页面同速的 380ms 流畅流体减速曲线
       asideEl?.classList.remove(styles.panelDragging);
       handleEl?.classList.remove(styles.edgeHandleDragging);
       scrimEl?.classList.remove(styles.dragScrimDragging);
@@ -270,27 +336,45 @@ export default function PublicSidebar({
       asideEl?.classList.add(styles.panelSnapping);
       handleEl?.classList.add(styles.edgeHandleSnapping);
 
-      // 2. 触发单次 reflow 锁定起点帧，确保浏览器从松手坐标直接弹簧插值到终点
+      // 2. 触发单次 reflow 锁定起点帧，确保浏览器从松手坐标直接丝滑插值到终点
       if (asideEl) void asideEl.offsetWidth;
 
-      // 3. 同步写入终态坐标启动无跳闪弹簧回弹/吸附
-      if (asideEl) {
-        asideEl.style.transform = commitOpen
-          ? "translate3d(0px, 0, 0)"
-          : `translate3d(-${openEdge + 16}px, 0, 0)`;
-        asideEl.style.opacity = commitOpen ? "1" : "0";
-        asideEl.style.pointerEvents = commitOpen ? "" : "none";
-      }
-      if (handleEl) {
-        if (edgeHandleVariant === "caramel") {
-          const targetX = commitOpen ? openEdge - SIDEBAR_DRAG_CARAMEL_EXPANDED_EMBED_OFFSET : 0;
-          handleEl.style.transform = `translate3d(${targetX}px, -50%, 0)`;
-        } else {
+      // 3. 同步写入终态坐标（侧栏 + 一体耳翼 + 右侧主页面 + 悬浮顶栏同频同步落位）
+      if (useIntegratedCaramelHandle) {
+        if (asideEl) {
+          asideEl.style.transform = commitOpen
+            ? "translate3d(0px, 0, 0)"
+            : `translate3d(-${openEdge}px, 0, 0)`;
+          asideEl.style.opacity = "1";
+        }
+        if (brandEl) {
+          brandEl.style.opacity = commitOpen ? "1" : "0";
+          brandEl.style.pointerEvents = commitOpen ? "" : "none";
+        }
+        if (navCardEl) {
+          navCardEl.style.opacity = commitOpen ? "1" : "0";
+          navCardEl.style.pointerEvents = commitOpen ? "" : "none";
+        }
+        if (glazeRef.current) glazeRef.current.style.opacity = commitOpen ? "0" : "1";
+        if (caramelContentRef.current) caramelContentRef.current.style.opacity = commitOpen ? "0" : "1";
+        if (porcelainContentRef.current) porcelainContentRef.current.style.opacity = commitOpen ? "1" : "0";
+        if (seamBridgeRef.current) seamBridgeRef.current.style.opacity = commitOpen ? "1" : "0";
+        if (filletTopRef.current) filletTopRef.current.style.opacity = commitOpen ? "1" : "0";
+        if (filletBottomRef.current) filletBottomRef.current.style.opacity = commitOpen ? "1" : "0";
+        const targetRotate = commitOpen ? "rotate(180deg)" : "rotate(0deg)";
+        if (caramelChevronRef.current) caramelChevronRef.current.style.transform = targetRotate;
+        if (porcelainChevronRef.current) porcelainChevronRef.current.style.transform = targetRotate;
+      } else {
+        if (asideEl) {
+          asideEl.style.transform = commitOpen
+            ? "translate3d(0px, 0, 0)"
+            : `translate3d(-${openEdge + 16}px, 0, 0)`;
+          asideEl.style.opacity = commitOpen ? "1" : "0";
+          asideEl.style.pointerEvents = commitOpen ? "" : "none";
+        }
+        if (handleEl) {
           handleEl.style.transform = "";
         }
-      }
-      if (chevronEl && edgeHandleVariant === "caramel") {
-        chevronEl.style.transform = commitOpen ? "rotate(180deg)" : "rotate(0deg)";
       }
       if (scrimEl) {
         scrimEl.style.opacity = "0";
@@ -299,7 +383,9 @@ export default function PublicSidebar({
       setIsDragging(false);
       setIsSnapping(true);
 
-      if (commitOpen !== initialOpen) {
+      if (onDrawerDragEnd) {
+        onDrawerDragEnd(commitOpen, openEdge);
+      } else if (commitOpen !== initialOpen) {
         if (onDrawerOpenChange) {
           onDrawerOpenChange(commitOpen);
         } else if (commitOpen) {
@@ -316,15 +402,23 @@ export default function PublicSidebar({
         clearInlineDragStyles();
         setIsSnapping(false);
         snapTimerRef.current = null;
-      }, 400);
+      }, 410);
     },
-    [clearInlineDragStyles, edgeHandleVariant, onDrawerClose, onDrawerOpenChange, onDrawerToggle]
+    [
+      clearInlineDragStyles,
+      onDrawerClose,
+      onDrawerDragEnd,
+      onDrawerOpenChange,
+      onDrawerToggle,
+      useIntegratedCaramelHandle,
+    ]
   );
 
   const handleEdgePointerDown = useCallback(
     (event: ReactPointerEvent<HTMLButtonElement>) => {
       if (!drawerMode || isMobile) return;
       if (event.pointerType === "mouse" && event.button !== 0) return;
+      event.stopPropagation();
 
       if (snapTimerRef.current !== null) {
         window.clearTimeout(snapTimerRef.current);
@@ -360,6 +454,7 @@ export default function PublicSidebar({
     (event: ReactPointerEvent<HTMLButtonElement>) => {
       const state = dragStateRef.current;
       if (!state || state.source !== "handle" || state.pointerId !== event.pointerId) return;
+      event.stopPropagation();
 
       const dx = event.clientX - state.startX;
       const dy = event.clientY - state.startY;
@@ -367,6 +462,7 @@ export default function PublicSidebar({
       if (!state.active) {
         if (Math.abs(dx) < 6 || Math.abs(dx) < Math.abs(dy) * 0.85) return;
         state.active = true;
+        onDrawerDragStart?.();
         asideRef.current?.classList.add(styles.panelDragging);
         handleRef.current?.classList.add(styles.edgeHandleDragging);
         scrimRef.current?.classList.add(styles.dragScrimDragging);
@@ -388,13 +484,14 @@ export default function PublicSidebar({
 
       applyDragVisualFrame(progress, state.initialOpen, state.sidebarWidth, state.velocityX);
     },
-    [applyDragVisualFrame]
+    [applyDragVisualFrame, onDrawerDragStart]
   );
 
   const handleEdgePointerEnd = useCallback(
     (event: ReactPointerEvent<HTMLButtonElement>, cancelled = false) => {
       const state = dragStateRef.current;
       if (!state || state.source !== "handle" || state.pointerId !== event.pointerId) return;
+      event.stopPropagation();
       dragStateRef.current = null;
       try {
         if (event.currentTarget.hasPointerCapture(event.pointerId)) {
@@ -417,6 +514,7 @@ export default function PublicSidebar({
     (event: ReactPointerEvent<HTMLElement>) => {
       if (!drawerMode || !drawerOpen || isMobile) return;
       if (event.pointerType === "mouse" && event.button !== 0) return;
+      if (handleRef.current?.contains(event.target as Node)) return;
 
       const sidebarWidth = asideRef.current?.offsetWidth || 232;
       dragStateRef.current = {
@@ -447,6 +545,7 @@ export default function PublicSidebar({
       if (!state.active) {
         if (dx > -14 || Math.abs(dx) <= Math.abs(dy) * 1.4) return;
         state.active = true;
+        onDrawerDragStart?.();
         try {
           event.currentTarget.setPointerCapture(event.pointerId);
         } catch {
@@ -473,7 +572,7 @@ export default function PublicSidebar({
 
       applyDragVisualFrame(progress, true, state.sidebarWidth, state.velocityX);
     },
-    [applyDragVisualFrame]
+    [applyDragVisualFrame, onDrawerDragStart]
   );
 
   const handlePanelPointerEnd = useCallback(
@@ -816,6 +915,242 @@ export default function PublicSidebar({
   const isHidden = drawerMode && !drawerOpen;
   const shouldShowHomeNudge = drawerMode && !drawerOpen && !isMobile && !isDragging && !isSnapping;
 
+  const edgeHandleElement = drawerMode && !isMobile ? (
+    <button
+      ref={handleRef}
+      type="button"
+      data-testid="home-sidebar-edge-toggle"
+      data-handle-variant={edgeHandleVariant}
+      data-handle-integrated={useIntegratedCaramelHandle ? "true" : "false"}
+      data-home-nudge={shouldShowHomeNudge ? "true" : "false"}
+      data-dragging={isDragging ? "true" : "false"}
+      onPointerDown={handleEdgePointerDown}
+      onPointerMove={handleEdgePointerMove}
+      onPointerUp={(event) => handleEdgePointerEnd(event, false)}
+      onPointerCancel={(event) => handleEdgePointerEnd(event, true)}
+      onDragStart={(event) => event.preventDefault()}
+      onClick={(event) => {
+        event.stopPropagation();
+        if (suppressNextClickRef.current) {
+          suppressNextClickRef.current = false;
+          return;
+        }
+        if (onDrawerToggle) onDrawerToggle();
+        else onDrawerClose?.();
+      }}
+      aria-expanded={drawerOpen}
+      aria-label={drawerOpen ? "点击或向左拖回收起侧边导航栏" : "点击或向右拖出展开侧边导航栏"}
+      title={drawerOpen ? "点击或向左拖回收起导航栏" : "点击或向右拖出展开导航栏"}
+      className={cn(
+        styles.edgeHandle,
+        edgeHandleVariant === "brass-pull" && styles.edgeHandleBrassPull,
+        edgeHandleVariant === "ribbon-bookmark" && styles.edgeHandleRibbon,
+        edgeHandleVariant === "ceramic-dial" && styles.edgeHandleDial,
+        edgeHandleVariant === "compass-cube" && styles.edgeHandleCompass,
+        edgeHandleVariant === "caramel" && styles.edgeHandleCaramel,
+        edgeHandleVariant === "obsidian" && styles.edgeHandleObsidian,
+        edgeHandleVariant === "porcelain" && styles.edgeHandlePorcelain,
+        edgeHandleVariant === "orb" && styles.edgeHandleOrb,
+        "group hidden flex-col items-center justify-center gap-1.5 focus:outline-none",
+        mobileNavigationUntilLg ? "lg:flex" : "md:flex",
+        drawerOpen && styles.edgeHandleExpanded,
+        shouldShowHomeNudge && styles.edgeHandleHomeNudge,
+      )}
+    >
+      {edgeHandleVariant === "brass-pull" ? (
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 46 112"
+          className="h-[112px] w-[46px] overflow-visible drop-shadow-[0_10px_18px_rgba(128,68,26,0.34)]"
+        >
+          <defs>
+            <linearGradient id="brassMetalFace" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#FFF5E6" />
+              <stop offset="35%" stopColor="#E6B27E" />
+              <stop offset="72%" stopColor="#C86A2E" />
+              <stop offset="100%" stopColor="#944216" />
+            </linearGradient>
+            <linearGradient id="brassBackPlate" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#8F4B22" />
+              <stop offset="100%" stopColor="#F5DAC0" />
+            </linearGradient>
+          </defs>
+          <path d="M0 10 C8 10 12 15 12 22 L12 90 C12 97 8 102 0 102 Z" fill="url(#brassBackPlate)" />
+          <circle cx="6" cy="22" r="2.2" fill="#FFF7EE" opacity="0.85" />
+          <circle cx="6" cy="90" r="2.2" fill="#FFF7EE" opacity="0.85" />
+          <path
+            d="M10 26 C28 26 36 38 36 56 C36 74 28 86 10 86 L10 75 C21 75 26 67 26 56 C26 45 21 37 10 37 Z"
+            fill="url(#brassMetalFace)"
+            stroke="#FFF7EE"
+            strokeWidth="1.2"
+            strokeOpacity="0.72"
+          />
+          <path
+            d={drawerOpen ? "M24 51 L19 56 L24 61" : "M19 51 L24 56 L19 61"}
+            fill="none"
+            stroke="#FFFDF9"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      ) : edgeHandleVariant === "ribbon-bookmark" ? (
+        <span className="relative z-10 flex items-center gap-1 text-[11px] font-extrabold tracking-widest">
+          <span>{drawerOpen ? "收起" : "目录"}</span>
+          <ChevronRight
+            className={cn(
+              "h-3.5 w-3.5 shrink-0 transition-transform duration-300",
+              drawerOpen && "rotate-180"
+            )}
+          />
+        </span>
+      ) : edgeHandleVariant === "ceramic-dial" ? (
+        <span className="relative flex h-full w-full flex-col items-center justify-center">
+          <span className="h-1.5 w-4 rounded-full bg-[#C85A26] shadow-[0_0_8px_rgba(200,90,38,0.55)]" />
+          <ChevronRight
+            className={cn(
+              "mt-2 h-3.5 w-3.5 text-[#7A5236] transition-transform duration-300",
+              drawerOpen && "rotate-180"
+            )}
+          />
+        </span>
+      ) : edgeHandleVariant === "compass-cube" ? (
+        <span className="relative flex h-full w-full items-center justify-center">
+          <svg aria-hidden="true" viewBox="0 0 40 40" className="h-8 w-8">
+            <circle cx="20" cy="20" r="15" fill="none" stroke="#C85A26" strokeOpacity="0.24" strokeWidth="1.4" strokeDasharray="3 3" />
+            <polygon points="20,8 24.5,20 20,17.5 15.5,20" fill="#C85A26" />
+            <polygon points="20,32 24.5,20 20,22.5 15.5,20" fill="#241B15" opacity="0.28" />
+            <circle cx="20" cy="20" r="2.2" fill="#FFFFFF" stroke="#C85A26" strokeWidth="1.4" />
+          </svg>
+        </span>
+      ) : edgeHandleVariant === "caramel" ? (
+        <>
+          {/* 无缝溶缝桥与上下内凹圆弧：展开时消除侧栏右边框竖线，与侧边栏物理/视觉融成一整块暖瓷 */}
+          <span
+            ref={seamBridgeRef}
+            aria-hidden="true"
+            data-testid="sidebar-handle-seam-bridge"
+            className={styles.edgeHandleSeamBridge}
+          />
+          <svg
+            ref={filletTopRef}
+            aria-hidden="true"
+            viewBox="0 0 15 15"
+            className={cn(styles.edgeHandleFillet, styles.edgeHandleFilletTop)}
+          >
+            <path d="M 0 0 L 0 15 L 15 15 L 15 14.5 A 14 14 0 0 1 0.5 0 Z" fill="#fdfaf5" />
+            <path d="M 0.5 0 A 14 14 0 0 0 14.5 14" fill="none" stroke="#ead8c8" strokeWidth="1" />
+          </svg>
+          <svg
+            ref={filletBottomRef}
+            aria-hidden="true"
+            viewBox="0 0 15 15"
+            className={cn(styles.edgeHandleFillet, styles.edgeHandleFilletBottom)}
+          >
+            <path d="M 0 15 L 0 0 L 15 0 L 15 0.5 A 14 14 0 0 0 0.5 15 Z" fill="#fcf6ef" />
+            <path d="M 0.5 15 A 14 14 0 0 1 14.5 1" fill="none" stroke="#ead8c8" strokeWidth="1" />
+          </svg>
+          {/* 焦糖釉面表层：随拖出进度平滑溶退至 0，露出底层与侧栏同源的暖瓷一体件 */}
+          <span ref={glazeRef} aria-hidden="true" className={styles.edgeHandleCaramelGlaze} />
+          {/* 收起态焦糖文字层 */}
+          <span
+            ref={caramelContentRef}
+            aria-hidden={drawerOpen}
+            className={cn(styles.edgeHandleContentLayer, styles.edgeHandleLayerCaramel)}
+          >
+            <span className="relative h-1.5 w-1.5 rounded-full bg-[#FFF3E6] shadow-[0_0_0_3px_rgba(255,243,230,0.22)]">
+              {shouldShowHomeNudge ? (
+                <span aria-hidden="true" className={styles.edgeHandleDotHalo} />
+              ) : null}
+            </span>
+            <ChevronsRight
+              ref={caramelChevronRef}
+              className={cn(
+                "h-4 w-4 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                isDragging && "!transition-none",
+                drawerOpen ? "rotate-180" : "group-hover:translate-x-0.5",
+                shouldShowHomeNudge && styles.edgeHandleChevronNudge
+              )}
+            />
+            <span className="text-[11px] font-extrabold leading-none tracking-[0.16em] [writing-mode:vertical-rl]">
+              分类
+            </span>
+          </span>
+          {/* 展开态暖瓷一体文字层 */}
+          <span
+            ref={porcelainContentRef}
+            aria-hidden={!drawerOpen}
+            className={cn(styles.edgeHandleContentLayer, styles.edgeHandleLayerPorcelain)}
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-[#D96325]/70" />
+            <ChevronsRight
+              ref={porcelainChevronRef}
+              className={cn(
+                "h-4 w-4 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                isDragging && "!transition-none",
+                drawerOpen ? "rotate-180 group-hover:-translate-x-0.5" : ""
+              )}
+            />
+            <span className="text-[11px] font-extrabold leading-none tracking-[0.16em] [writing-mode:vertical-rl]">
+              收起
+            </span>
+          </span>
+        </>
+      ) : edgeHandleVariant === "obsidian" ? (
+        <>
+          <span className="relative flex h-2 w-2">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-65" />
+            <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
+          </span>
+          <span className="text-[11px] font-bold leading-none tracking-widest [writing-mode:vertical-rl]">
+            {drawerOpen ? "收起" : "目录"}
+          </span>
+          <ChevronRight
+            className={cn(
+              "h-3.5 w-3.5 shrink-0 text-amber-300 transition-transform duration-300",
+              drawerOpen && "rotate-180"
+            )}
+          />
+        </>
+      ) : edgeHandleVariant === "porcelain" ? (
+        <>
+          <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#FAF0E4] text-[#C24D18]">
+            <LayoutGrid className="h-3.5 w-3.5" />
+          </span>
+          <span className="text-[10.5px] font-extrabold leading-none tracking-wider [writing-mode:vertical-rl]">
+            {drawerOpen ? "收起" : "全部分类"}
+          </span>
+          <ChevronRight
+            className={cn(
+              "h-3.5 w-3.5 shrink-0 text-[#C24D18] transition-transform duration-300",
+              drawerOpen && "rotate-180"
+            )}
+          />
+        </>
+      ) : (
+        <>
+          <ChevronsRight
+            className={cn(
+              "h-5 w-5 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
+              drawerOpen && "rotate-180"
+            )}
+          />
+          <span className="pointer-events-none absolute -bottom-6 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-[#8A5E3A]/15 bg-white/95 px-2 py-0.5 text-[10px] font-extrabold text-[#241B15] shadow-sm">
+            {drawerOpen ? "收起" : "分类"}
+          </span>
+        </>
+      )}
+      <span
+        className={cn(
+          "pointer-events-none absolute left-full ml-3 whitespace-nowrap rounded-full border border-[#241B15]/10 bg-[#1B1511] px-2.5 py-1 text-[11px] font-semibold tracking-wide text-[#FAF6EF] opacity-0 shadow-md transition-opacity duration-200 group-hover:opacity-100",
+          isDragging && "!opacity-0"
+        )}
+      >
+        {drawerOpen ? "点击或向左拖回导航栏" : "点击或向右拖出导航栏"}
+      </span>
+    </button>
+  ) : null;
+
   return (
     <>
       {drawerMode && !isMobile ? (
@@ -826,204 +1161,14 @@ export default function PublicSidebar({
           className={styles.dragScrim}
         />
       ) : null}
-      {drawerMode && !isMobile ? (
-        <button
-          ref={handleRef}
-          type="button"
-          data-testid="home-sidebar-edge-toggle"
-          data-handle-variant={edgeHandleVariant}
-          data-home-nudge={shouldShowHomeNudge ? "true" : "false"}
-          data-dragging={isDragging ? "true" : "false"}
-          onPointerDown={handleEdgePointerDown}
-          onPointerMove={handleEdgePointerMove}
-          onPointerUp={(event) => handleEdgePointerEnd(event, false)}
-          onPointerCancel={(event) => handleEdgePointerEnd(event, true)}
-          onDragStart={(event) => event.preventDefault()}
-          onClick={() => {
-            if (suppressNextClickRef.current) {
-              suppressNextClickRef.current = false;
-              return;
-            }
-            if (onDrawerToggle) onDrawerToggle();
-            else onDrawerClose?.();
-          }}
-          aria-expanded={drawerOpen}
-          aria-label={drawerOpen ? "点击或向左拖回收起侧边导航栏" : "点击或向右拖出展开侧边导航栏"}
-          title={drawerOpen ? "点击或向左拖回收起导航栏" : "点击或向右拖出展开导航栏"}
-          className={cn(
-            styles.edgeHandle,
-            edgeHandleVariant === "brass-pull" && styles.edgeHandleBrassPull,
-            edgeHandleVariant === "ribbon-bookmark" && styles.edgeHandleRibbon,
-            edgeHandleVariant === "ceramic-dial" && styles.edgeHandleDial,
-            edgeHandleVariant === "compass-cube" && styles.edgeHandleCompass,
-            edgeHandleVariant === "caramel" && styles.edgeHandleCaramel,
-            edgeHandleVariant === "obsidian" && styles.edgeHandleObsidian,
-            edgeHandleVariant === "porcelain" && styles.edgeHandlePorcelain,
-            edgeHandleVariant === "orb" && styles.edgeHandleOrb,
-            "group hidden flex-col items-center justify-center gap-1.5 focus:outline-none",
-            mobileNavigationUntilLg ? "lg:flex" : "md:flex",
-            drawerOpen && styles.edgeHandleExpanded,
-            shouldShowHomeNudge && styles.edgeHandleHomeNudge,
-          )}
-        >
-          {edgeHandleVariant === "brass-pull" ? (
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 46 112"
-              className="h-[112px] w-[46px] overflow-visible drop-shadow-[0_10px_18px_rgba(128,68,26,0.34)]"
-            >
-              <defs>
-                <linearGradient id="brassMetalFace" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stopColor="#FFF5E6" />
-                  <stop offset="35%" stopColor="#E6B27E" />
-                  <stop offset="72%" stopColor="#C86A2E" />
-                  <stop offset="100%" stopColor="#944216" />
-                </linearGradient>
-                <linearGradient id="brassBackPlate" x1="0" y1="0" x2="1" y2="0">
-                  <stop offset="0%" stopColor="#8F4B22" />
-                  <stop offset="100%" stopColor="#F5DAC0" />
-                </linearGradient>
-              </defs>
-              {/* 实体金属背板底座 */}
-              <path d="M0 10 C8 10 12 15 12 22 L12 90 C12 97 8 102 0 102 Z" fill="url(#brassBackPlate)" />
-              <circle cx="6" cy="22" r="2.2" fill="#FFF7EE" opacity="0.85" />
-              <circle cx="6" cy="90" r="2.2" fill="#FFF7EE" opacity="0.85" />
-              {/* 立体弧形拉环主体 */}
-              <path
-                d="M10 26 C28 26 36 38 36 56 C36 74 28 86 10 86 L10 75 C21 75 26 67 26 56 C26 45 21 37 10 37 Z"
-                fill="url(#brassMetalFace)"
-                stroke="#FFF7EE"
-                strokeWidth="1.2"
-                strokeOpacity="0.72"
-              />
-              {/* 中心精密指向刻痕 */}
-              <path
-                d={drawerOpen ? "M24 51 L19 56 L24 61" : "M19 51 L24 56 L19 61"}
-                fill="none"
-                stroke="#FFFDF9"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          ) : edgeHandleVariant === "ribbon-bookmark" ? (
-            <span className="relative z-10 flex items-center gap-1 text-[11px] font-extrabold tracking-widest">
-              <span>{drawerOpen ? "收起" : "目录"}</span>
-              <ChevronRight
-                className={cn(
-                  "h-3.5 w-3.5 shrink-0 transition-transform duration-300",
-                  drawerOpen && "rotate-180"
-                )}
-              />
-            </span>
-          ) : edgeHandleVariant === "ceramic-dial" ? (
-            <span className="relative flex h-full w-full flex-col items-center justify-center">
-              <span className="h-1.5 w-4 rounded-full bg-[#C85A26] shadow-[0_0_8px_rgba(200,90,38,0.55)]" />
-              <ChevronRight
-                className={cn(
-                  "mt-2 h-3.5 w-3.5 text-[#7A5236] transition-transform duration-300",
-                  drawerOpen && "rotate-180"
-                )}
-              />
-            </span>
-          ) : edgeHandleVariant === "compass-cube" ? (
-            <span className="relative flex h-full w-full items-center justify-center">
-              <svg aria-hidden="true" viewBox="0 0 40 40" className="h-8 w-8">
-                <circle cx="20" cy="20" r="15" fill="none" stroke="#C85A26" strokeOpacity="0.24" strokeWidth="1.4" strokeDasharray="3 3" />
-                <polygon points="20,8 24.5,20 20,17.5 15.5,20" fill="#C85A26" />
-                <polygon points="20,32 24.5,20 20,22.5 15.5,20" fill="#241B15" opacity="0.28" />
-                <circle cx="20" cy="20" r="2.2" fill="#FFFFFF" stroke="#C85A26" strokeWidth="1.4" />
-              </svg>
-            </span>
-          ) : edgeHandleVariant === "caramel" ? (
-            <>
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "relative z-10 h-1.5 w-1.5 rounded-full transition-all duration-300",
-                  drawerOpen
-                    ? "bg-[#D96325]/60"
-                    : "bg-[#FFF3E6] shadow-[0_0_0_3px_rgba(255,243,230,0.22)]"
-                )}
-              >
-                {shouldShowHomeNudge ? (
-                  <span aria-hidden="true" className={styles.edgeHandleDotHalo} />
-                ) : null}
-              </span>
-              <ChevronsRight
-                ref={caramelChevronRef}
-                className={cn(
-                  "relative z-10 h-4 w-4 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
-                  isDragging && "!transition-none",
-                  drawerOpen ? "rotate-180 group-hover:-translate-x-0.5" : "group-hover:translate-x-0.5",
-                  shouldShowHomeNudge && styles.edgeHandleChevronNudge
-                )}
-              />
-              <span className="relative z-10 text-[11px] font-extrabold leading-none tracking-[0.16em] [writing-mode:vertical-rl]">
-                {drawerOpen ? "收起" : "分类"}
-              </span>
-            </>
-          ) : edgeHandleVariant === "obsidian" ? (
-            <>
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-65" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
-              </span>
-              <span className="text-[11px] font-bold leading-none tracking-widest [writing-mode:vertical-rl]">
-                {drawerOpen ? "收起" : "目录"}
-              </span>
-              <ChevronRight
-                className={cn(
-                  "h-3.5 w-3.5 shrink-0 text-amber-300 transition-transform duration-300",
-                  drawerOpen && "rotate-180"
-                )}
-              />
-            </>
-          ) : edgeHandleVariant === "porcelain" ? (
-            <>
-              <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#FAF0E4] text-[#C24D18]">
-                <LayoutGrid className="h-3.5 w-3.5" />
-              </span>
-              <span className="text-[10.5px] font-extrabold leading-none tracking-wider [writing-mode:vertical-rl]">
-                {drawerOpen ? "收起" : "全部分类"}
-              </span>
-              <ChevronRight
-                className={cn(
-                  "h-3.5 w-3.5 shrink-0 text-[#C24D18] transition-transform duration-300",
-                  drawerOpen && "rotate-180"
-                )}
-              />
-            </>
-          ) : (
-            <>
-              <ChevronsRight
-                className={cn(
-                  "h-5 w-5 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
-                  drawerOpen && "rotate-180"
-                )}
-              />
-              <span className="pointer-events-none absolute -bottom-6 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-[#8A5E3A]/15 bg-white/95 px-2 py-0.5 text-[10px] font-extrabold text-[#241B15] shadow-sm">
-                {drawerOpen ? "收起" : "分类"}
-              </span>
-            </>
-          )}
-          <span
-            className={cn(
-              "pointer-events-none absolute left-full ml-3 whitespace-nowrap rounded-full border border-[#241B15]/10 bg-[#1B1511] px-2.5 py-1 text-[11px] font-semibold tracking-wide text-[#FAF6EF] opacity-0 shadow-md transition-opacity duration-200 group-hover:opacity-100",
-              isDragging && "!opacity-0"
-            )}
-          >
-            {drawerOpen ? "点击或向左拖回导航栏" : "点击或向右拖出导航栏"}
-          </span>
-        </button>
-      ) : null}
+      {!useIntegratedCaramelHandle ? edgeHandleElement : null}
       <aside
         ref={asideRef}
         data-testid="public-desktop-sidebar"
         data-sidebar-drawer-mode={drawerMode ? "true" : "false"}
         data-sidebar-open={isHidden ? "false" : "true"}
         data-sidebar-dragging={isDragging ? "true" : "false"}
-        aria-hidden={isHidden && !isDragging ? true : undefined}
+        aria-hidden={!useIntegratedCaramelHandle && isHidden && !isDragging ? true : undefined}
         onPointerDown={handlePanelPointerDown}
         onPointerMove={handlePanelPointerMove}
         onPointerUp={(event) => handlePanelPointerEnd(event, false)}
@@ -1043,47 +1188,59 @@ export default function PublicSidebar({
           "fixed z-40 hidden w-[var(--storefront-sidebar-width)] flex-col",
           mobileNavigationUntilLg ? "lg:flex" : "md:flex",
           isMobile && "!hidden",
+          useIntegratedCaramelHandle && styles.panelIntegratedDrawer,
           isHidden && styles.panelHidden,
           drawerMode && drawerOpen && styles.panelOverlayOpen,
           !drawerMode && revealOnMount && styles.panelReveal,
         )}
       >
-        <div className={cn(styles.brandCard, "relative")}>
+        <div
+          ref={brandCardRef}
+          aria-hidden={useIntegratedCaramelHandle && isHidden && !isDragging ? true : undefined}
+          className={cn(styles.brandCard, "relative")}
+        >
           <JianlianBrandLockup iconSize={39} fontSize={27} animated className="!gap-2.5 !px-1.5 !py-0" />
         </div>
 
-        <div className={styles.navCard}>
-          <SidebarSlidingList activeKey={pathname} layoutKey={layoutSignature}>
-            <nav
-              ref={navScrollFade.ref}
-              {...navScrollFade.scrollFadeProps}
-              className="sidebar-scroll detail-scroll-fade flex-1 overflow-y-auto px-2 pb-4 pt-3"
-            >
-              {navigationGroups.map((group) => group.items.length > 0 ? (
-                <section
-                  key={group.title || "home"}
-                  aria-label={group.title || "首页"}
-                >
-                  {group.title ? <h2 className={styles.groupTitle}>{group.title}</h2> : null}
-                  <ul className="space-y-1.5">{group.items.map(renderLink)}</ul>
-                </section>
-              ) : null)}
-            </nav>
-          </SidebarSlidingList>
+        <div className={styles.navCardShell}>
+          <div
+            ref={navCardRef}
+            aria-hidden={useIntegratedCaramelHandle && isHidden && !isDragging ? true : undefined}
+            className={styles.navCard}
+          >
+            <SidebarSlidingList activeKey={pathname} layoutKey={layoutSignature}>
+              <nav
+                ref={navScrollFade.ref}
+                {...navScrollFade.scrollFadeProps}
+                className="sidebar-scroll detail-scroll-fade flex-1 overflow-y-auto px-2 pb-4 pt-3"
+              >
+                {navigationGroups.map((group) => group.items.length > 0 ? (
+                  <section
+                    key={group.title || "home"}
+                    aria-label={group.title || "首页"}
+                  >
+                    {group.title ? <h2 className={styles.groupTitle}>{group.title}</h2> : null}
+                    <ul className="space-y-1.5">{group.items.map(renderLink)}</ul>
+                  </section>
+                ) : null)}
+              </nav>
+            </SidebarSlidingList>
 
-          <div className="shrink-0 border-t border-orange-100/70 px-3 py-4">
-            <button
-              type="button"
-              onClick={() => {
-                if (drawerMode && drawerOpen) onDrawerClose?.();
-                onSupportOpen();
-              }}
-              className="mx-auto flex w-[calc(100%-6px)] select-none items-center justify-start gap-3 whitespace-nowrap rounded-xl border border-[#241B15]/14 bg-white/80 px-3.5 py-2.5 text-left text-[15px] font-semibold text-[#241B15] shadow-2xs transition-all duration-200 hover:border-[#241B15] hover:bg-[#241B15] hover:text-[#FAF6EF]"
-            >
-              <Headphones className="h-5 w-5 shrink-0" />
-              <span>联系我们</span>
-            </button>
+            <div className="shrink-0 border-t border-orange-100/70 px-3 py-4">
+              <button
+                type="button"
+                onClick={() => {
+                  if (drawerMode && drawerOpen) onDrawerClose?.();
+                  onSupportOpen();
+                }}
+                className="mx-auto flex w-[calc(100%-6px)] select-none items-center justify-start gap-3 whitespace-nowrap rounded-xl border border-[#241B15]/14 bg-white/80 px-3.5 py-2.5 text-left text-[15px] font-semibold text-[#241B15] shadow-2xs transition-all duration-200 hover:border-[#241B15] hover:bg-[#241B15] hover:text-[#FAF6EF]"
+              >
+                <Headphones className="h-5 w-5 shrink-0" />
+                <span>联系我们</span>
+              </button>
+            </div>
           </div>
+          {useIntegratedCaramelHandle ? edgeHandleElement : null}
         </div>
       </aside>
     </>

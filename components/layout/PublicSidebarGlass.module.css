@@ -1,25 +1,126 @@
-.panel { left:20px; top:12px; bottom:24px; height:calc(100dvh - 36px); gap:10px; contain:layout style; transition:transform 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms cubic-bezier(0.22, 1, 0.36, 1); }
-.panelHidden { transform:translate3d(calc(-100% - 36px), 0, 0); opacity:0; pointer-events:none; }
-.panel[data-sidebar-leaving="true"] { transform:translate3d(calc(-100% - 24px), 0, 0); opacity:0; pointer-events:none; transition:transform 130ms cubic-bezier(0.32, 0, 0.67, 0), opacity 110ms ease-out; }
-.panelDragging { transition:none !important; will-change:transform, opacity; z-index:55; }
-.panelDragging .navCard { background:linear-gradient(160deg,rgb(255 253 250 / 94%),rgb(252 246 239 / 90%)); border-color:rgb(255 255 255 / 96%); box-shadow:0 24px 58px -20px rgb(72 44 20 / 32%),inset 0 1.5px 0 rgb(255 255 255 / 98%); }
-.panelSnapping { transition:transform 380ms cubic-bezier(0.22, 1.08, 0.36, 1), opacity 240ms cubic-bezier(0.22, 1, 0.36, 1) !important; will-change:transform, opacity; }
-.panelOverlayOpen { z-index:55; }
-.panelOverlayOpen .navCard { background:linear-gradient(160deg,rgb(255 253 250 / 92%),rgb(252 246 239 / 88%)); border-color:rgb(255 255 255 / 95%); box-shadow:0 22px 54px -22px rgb(72 44 20 / 28%),inset 0 1.5px 0 rgb(255 255 255 / 98%); }
+.panel {
+  left: 20px;
+  top: 12px;
+  bottom: 24px;
+  height: calc(100dvh - 36px);
+  gap: 10px;
+  overflow: visible;
+  transition:
+    transform 380ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.panelHidden {
+  transform: translate3d(calc(-100% - 36px), 0, 0);
+  opacity: 0;
+  pointer-events: none;
+}
+/* 首页桌面端一体化抽屉：侧栏主体与右侧耳翼属于同一个 GPU 图层，严丝合缝零缝隙 */
+.panelIntegratedDrawer {
+  z-index: 55;
+  overflow: visible;
+}
+.panelIntegratedDrawer.panelHidden {
+  transform: translate3d(calc(-100% - 20px), 0, 0);
+  opacity: 1;
+  pointer-events: none;
+}
+.panelIntegratedDrawer .brandCard,
+.panelIntegratedDrawer .navCard {
+  transition:
+    opacity 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    background 340ms ease,
+    border-color 340ms ease,
+    box-shadow 360ms ease;
+}
+.panelIntegratedDrawer.panelHidden .brandCard,
+.panelIntegratedDrawer.panelHidden .navCard {
+  opacity: 0;
+  pointer-events: none;
+}
+.panelIntegratedDrawer.panelHidden .navCard {
+  box-shadow: none;
+}
+.panel[data-sidebar-leaving="true"] {
+  transform: translate3d(calc(-100% - 24px), 0, 0);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 130ms cubic-bezier(0.32, 0, 0.67, 0), opacity 110ms ease-out;
+}
+.panelDragging {
+  transition: none !important;
+  will-change: transform;
+  z-index: 55;
+}
+.panelDragging .brandCard,
+.panelDragging .navCard {
+  transition: none !important;
+}
+.panelDragging .navCard,
+.panelOverlayOpen .navCard {
+  background: linear-gradient(168deg, #fffdfa 0%, #fdf8f2 52%, #fcf5ed 100%);
+  border-color: #ead8c8;
+  box-shadow:
+    0 22px 54px -24px rgb(72 44 20 / 24%),
+    inset 0 1.5px 0 rgb(255 255 255 / 98%);
+}
+.panelSnapping {
+  transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+  will-change: transform;
+}
+.panelSnapping .brandCard,
+.panelSnapping .navCard {
+  transition:
+    opacity 340ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 360ms ease !important;
+}
+.panelOverlayOpen {
+  z-index: 55;
+}
 .dragScrim {
   position: fixed;
   inset: 0;
   z-index: 52;
   pointer-events: none;
   opacity: 0;
-  background: radial-gradient(circle at 0% 50%, rgba(194, 77, 24, 0.14) 0%, rgba(28, 20, 14, 0.12) 48%, rgba(28, 20, 14, 0.04) 100%);
-  transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  background: linear-gradient(90deg, rgba(168, 92, 42, 0.14) 0%, rgba(28, 20, 14, 0.08) 38%, transparent 78%);
+  transition: opacity 340ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .dragScrimDragging {
   transition: none !important;
 }
-.brandCard { display:flex; align-items:center; justify-content:center; flex-shrink:0; height:54px; padding:0 12px; border:none; border-radius:0; background:transparent; box-shadow:none; }
-.navCard { display:flex; flex:1; min-height:0; flex-direction:column; border:1px solid #ead8c8; border-radius:26px; background:linear-gradient(155deg,rgb(255 255 255 / 52%),rgb(255 250 245 / 48%)); box-shadow:0 14px 40px -20px rgb(133 82 43 / 26%),inset 0 1px 0 rgb(255 255 255 / 62%); overflow:hidden; transition:background 320ms ease, border-color 320ms ease, box-shadow 360ms ease; }
+.brandCard {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  height: 54px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.navCardShell {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: visible;
+}
+.navCard {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  border: 1px solid #ead8c8;
+  border-radius: 26px;
+  background: linear-gradient(155deg, rgb(255 255 255 / 52%), rgb(255 250 245 / 48%));
+  box-shadow:
+    0 14px 40px -20px rgb(133 82 43 / 26%),
+    inset 0 1px 0 rgb(255 255 255 / 62%);
+  overflow: hidden;
+  transition: background 320ms ease, border-color 320ms ease, box-shadow 360ms ease;
+}
 .panelReveal { animation:sidebarSlideReveal 300ms cubic-bezier(0.22, 1, 0.36, 1) backwards; will-change:transform, opacity; }
 @keyframes sidebarSlideReveal { from { opacity:0; transform:translate3d(-20px, 0, 0); } to { opacity:1; transform:none; } }
 @keyframes sidebarLiteFadeReveal { from { opacity:0; } to { opacity:1; } }
@@ -27,57 +128,57 @@
 
 /* 首页收起态焦糖竖签向右轻跳提示：周期性温柔探头两下，提醒用户可点击或向右拖出展开；仅动画化 transform/opacity 保持零重绘 */
 @keyframes edgeHandleHomeNudge {
-  0%, 56%, 100% {
+  0%, 58%, 100% {
     transform: translate3d(0, -50%, 0);
   }
-  63% {
-    transform: translate3d(8px, -50%, 0);
+  65% {
+    transform: translate3d(7px, -50%, 0);
   }
-  69% {
+  71% {
     transform: translate3d(1.5px, -50%, 0);
   }
-  75% {
-    transform: translate3d(5.5px, -50%, 0);
+  77% {
+    transform: translate3d(4.5px, -50%, 0);
   }
-  84% {
+  86% {
     transform: translate3d(0, -50%, 0);
   }
 }
 
 @keyframes edgeHandleChevronNudge {
-  0%, 56%, 100% {
+  0%, 58%, 100% {
     transform: translate3d(0, 0, 0);
   }
-  63% {
+  65% {
     transform: translate3d(2.5px, 0, 0);
   }
-  69% {
+  71% {
     transform: translate3d(0, 0, 0);
   }
-  75% {
-    transform: translate3d(2px, 0, 0);
+  77% {
+    transform: translate3d(1.8px, 0, 0);
   }
-  84% {
+  86% {
     transform: translate3d(0, 0, 0);
   }
 }
 
 @keyframes edgeHandlePulseRing {
-  0%, 54%, 100% {
+  0%, 56%, 100% {
     opacity: 0;
     transform: scale(0.92);
   }
-  63% {
-    opacity: 0.7;
-    transform: scale(1.18);
+  65% {
+    opacity: 0.72;
+    transform: scale(1.2);
   }
-  78% {
+  80% {
     opacity: 0;
-    transform: scale(1.42);
+    transform: scale(1.46);
   }
 }
 
-/* 侧边栏外边缘展开 / 回收手柄（正式定版：高定焦糖竖签，支持点击 + 实时跟手拖拽 + 首页向右轻跳提示，全程 0 缝隙咬合） */
+/* 侧边栏外边缘展开 / 回收手柄（默认 caramel 升级为与侧边栏物理一体的无缝暖瓷⇄焦糖融合耳翼） */
 .edgeHandle {
   position: fixed;
   top: 50%;
@@ -89,13 +190,13 @@
   -webkit-user-select: none;
   transform: translate3d(0, -50%, 0);
   transition:
-    left 320ms cubic-bezier(0.22, 1, 0.36, 1),
-    width 320ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
-    background 240ms ease,
-    border-color 240ms ease,
-    color 240ms ease,
-    box-shadow 260ms ease;
+    left 380ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 340ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 380ms cubic-bezier(0.22, 1, 0.36, 1),
+    background 300ms ease,
+    border-color 300ms ease,
+    color 300ms ease,
+    box-shadow 300ms ease;
 }
 
 .edgeHandleDragging {
@@ -107,12 +208,9 @@
 
 .edgeHandleSnapping {
   transition:
-    transform 380ms cubic-bezier(0.22, 1.08, 0.36, 1),
-    width 320ms cubic-bezier(0.22, 1, 0.36, 1),
-    background 240ms ease,
-    border-color 240ms ease,
-    color 240ms ease,
-    box-shadow 260ms ease !important;
+    transform 380ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 300ms ease,
+    box-shadow 300ms ease !important;
   will-change: transform;
 }
 
@@ -153,27 +251,70 @@
   opacity: 0;
 }
 
-/* 正式定版：高定焦糖釉面竖签 —— 左缘 16px 保底深压屏外，向右跳动/悬停绝不露底缝；展开态纯 GPU 平移并深嵌侧栏下方 22px 零缝贴合 */
+/* 正式定版：与侧边栏融为一体的无缝暖瓷⇄焦糖耳翼 ——
+   直接附着在 .navCard 右边框上（零透底、零切割竖线、上下 SVG 内凹圆弧桥接，随拖出进度平滑溶变） */
 .edgeHandleCaramel {
-  left: -16px;
-  width: 54px;
-  min-height: 112px;
-  padding: 14px 6px 14px 22px;
-  border-radius: 0 20px 20px 0;
-  border: 1px solid rgba(255, 240, 226, 0.42);
+  position: absolute;
+  top: 50%;
+  left: calc(100% - 1px);
+  z-index: 4;
+  pointer-events: auto;
+  width: 34px;
+  height: 104px;
+  padding: 0;
+  border-radius: 0 18px 18px 0;
+  border: 1px solid #ead8c8;
   border-left: none;
-  background: linear-gradient(168deg, #e87b3c 0%, #d1581e 54%, #b03f0f 100%);
-  color: #fffaf5;
+  background: linear-gradient(180deg, #fdfaf5 0%, #fcf6ef 100%);
+  color: #b84b18;
   overflow: visible;
   transform: translate3d(0, -50%, 0);
   box-shadow:
-    inset 0 1px 0 rgba(255, 246, 236, 0.52),
-    inset -1px 0 0 rgba(255, 224, 196, 0.24),
-    0 12px 26px -10px rgba(176, 63, 15, 0.56),
-    0 3px 8px -2px rgba(176, 63, 15, 0.26);
+    8px 8px 24px -14px rgba(72, 44, 20, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.94);
 }
 
-.edgeHandleCaramel::before {
+/* 收起态屏外保底延长片：仅在首页收起静止/跳动/悬停时向屏外延伸 12px 防止右跳露底缝，一旦拖动或展开瞬间隐去绝不透底 */
+.edgeHandleCaramel::after {
+  content: "";
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: -12px;
+  width: 13px;
+  background: linear-gradient(168deg, #e87b3c 0%, #d1581e 54%, #b03f0f 100%);
+  border-top: 1px solid rgba(255, 240, 226, 0.42);
+  border-bottom: 1px solid rgba(255, 240, 226, 0.28);
+  opacity: 1;
+  transition: opacity 140ms ease;
+  pointer-events: none;
+}
+
+.edgeHandleCaramel.edgeHandleExpanded::after,
+.edgeHandleCaramel.edgeHandleDragging::after,
+.edgeHandleCaramel.edgeHandleSnapping::after {
+  opacity: 0;
+}
+
+/* 焦糖釉面表层：收起时饱满醒目，拖出/展开过程中丝滑淡出，自然露出底层同色暖瓷一体耳翼 */
+.edgeHandleCaramelGlaze {
+  position: absolute;
+  inset: -1px;
+  border-radius: 0 18px 18px 0;
+  border: 1px solid rgba(255, 240, 226, 0.42);
+  border-left: none;
+  background: linear-gradient(168deg, #e87b3c 0%, #d1581e 54%, #b03f0f 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 246, 236, 0.52),
+    inset -1px 0 0 rgba(255, 224, 196, 0.24),
+    0 12px 24px -10px rgba(176, 63, 15, 0.52),
+    0 3px 8px -2px rgba(176, 63, 15, 0.24);
+  opacity: 1;
+  pointer-events: none;
+  transition: opacity 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.edgeHandleCaramelGlaze::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -184,66 +325,140 @@
     rgba(255, 255, 255, 0.04) 45%,
     transparent 65%
   );
-  opacity: 0.72;
-  transition: opacity 260ms ease;
+  opacity: 0.78;
   pointer-events: none;
 }
 
-.edgeHandleCaramel:hover {
-  transform: translate3d(5px, -50%, 0);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 250, 244, 0.65),
-    inset -1px 0 0 rgba(255, 228, 204, 0.34),
-    0 16px 32px -10px rgba(176, 63, 15, 0.68),
-    0 4px 12px -3px rgba(176, 63, 15, 0.32);
-}
-
-.edgeHandleCaramel:hover::before {
-  opacity: 1;
-}
-
-.edgeHandleCaramel:active {
-  transform: translate3d(3px, -50%, 0) scale(0.985);
-}
-
-.edgeHandleCaramel[data-drag-commit="true"] {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 252, 247, 0.8),
-    0 0 0 4px rgba(232, 123, 60, 0.22),
-    0 18px 34px -10px rgba(176, 63, 15, 0.58);
-}
-
-.edgeHandleCaramel.edgeHandleExpanded {
-  left: -16px;
-  z-index: 54;
-  width: 56px;
-  min-height: 100px;
-  padding: 12px 6px 12px 24px;
-  border-radius: 0 18px 18px 0;
-  border: 1px solid rgba(200, 90, 38, 0.26);
-  border-left: none;
-  background: linear-gradient(180deg, rgba(255, 253, 250, 0.99) 0%, rgba(252, 245, 237, 0.97) 100%);
-  color: #c24d18;
-  transform: translate3d(calc(20px + var(--storefront-sidebar-width, 232px) - 6px), -50%, 0);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 1),
-    6px 10px 22px -12px rgba(72, 44, 20, 0.26);
-}
-
-.edgeHandleCaramel.edgeHandleExpanded::before {
+.edgeHandleCaramel.edgeHandleExpanded .edgeHandleCaramelGlaze {
   opacity: 0;
 }
 
-.edgeHandleCaramel.edgeHandleExpanded:hover {
-  transform: translate3d(calc(20px + var(--storefront-sidebar-width, 232px) - 3px), -50%, 0);
-  border-color: rgba(200, 90, 38, 0.45);
+.edgeHandleDragging .edgeHandleCaramelGlaze,
+.edgeHandleDragging .edgeHandleSeamBridge,
+.edgeHandleDragging .edgeHandleFillet,
+.edgeHandleDragging .edgeHandleLayerCaramel,
+.edgeHandleDragging .edgeHandleLayerPorcelain {
+  transition: none !important;
+}
+
+/* 无缝溶缝桥：覆盖侧栏在耳翼开口处的 1px 右边框线，让侧栏与耳翼内部连成一整块暖瓷 */
+.edgeHandleSeamBridge {
+  position: absolute;
+  left: -2.5px;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  z-index: 2;
+  background: linear-gradient(180deg, #fdfaf5 0%, #fcf6ef 100%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.edgeHandleCaramel.edgeHandleExpanded .edgeHandleSeamBridge {
+  opacity: 1;
+}
+
+/* 上下内凹圆弧过渡翼：让侧栏右边框沿平滑 S 弧线自然生长出耳翼 */
+.edgeHandleFillet {
+  position: absolute;
+  left: -1px;
+  width: 15px;
+  height: 15px;
+  z-index: 2;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.edgeHandleFilletTop {
+  top: -15px;
+}
+
+.edgeHandleFilletBottom {
+  bottom: -15px;
+}
+
+.edgeHandleCaramel.edgeHandleExpanded .edgeHandleFillet {
+  opacity: 1;
+}
+
+/* 焦糖态 / 暖瓷一体态 双层文字交叉溶变（杜绝瞬间硬切文字和颜色） */
+.edgeHandleContentLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  pointer-events: none;
+  transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.edgeHandleLayerCaramel {
+  color: #fffaf5;
+  opacity: 1;
+}
+
+.edgeHandleLayerPorcelain {
+  color: #b84b18;
+  opacity: 0;
+}
+
+.edgeHandleCaramel.edgeHandleExpanded .edgeHandleLayerCaramel {
+  opacity: 0;
+}
+
+.edgeHandleCaramel.edgeHandleExpanded .edgeHandleLayerPorcelain {
+  opacity: 1;
+}
+
+.edgeHandleCaramel:not(.edgeHandleExpanded):hover {
+  transform: translate3d(4px, -50%, 0);
+}
+
+.edgeHandleCaramel:not(.edgeHandleExpanded):active {
+  transform: translate3d(2px, -50%, 0) scale(0.985);
+}
+
+.edgeHandleCaramel[data-drag-commit="true"] {
+  border-color: rgba(217, 99, 37, 0.55);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 1),
-    8px 12px 26px -12px rgba(176, 63, 15, 0.32);
+    10px 10px 26px -12px rgba(176, 63, 15, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98);
+}
+
+.edgeHandleCaramel.edgeHandleExpanded {
+  left: calc(100% - 1px);
+  width: 34px;
+  height: 104px;
+  border-radius: 0 18px 18px 0;
+  border: 1px solid #ead8c8;
+  border-left: none;
+  background: linear-gradient(180deg, #fdfaf5 0%, #fcf6ef 100%);
+  color: #b84b18;
+  transform: translate3d(0, -50%, 0);
+  box-shadow:
+    8px 8px 22px -14px rgba(72, 44, 20, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+}
+
+.edgeHandleCaramel.edgeHandleExpanded:hover {
+  border-color: rgba(208, 128, 76, 0.52);
+  color: #a83f10;
+  box-shadow:
+    10px 10px 26px -12px rgba(176, 63, 15, 0.26),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+}
+
+.edgeHandleCaramel.edgeHandleExpanded:hover .edgeHandleFillet path {
+  stroke: rgba(208, 128, 76, 0.52);
 }
 
 .edgeHandleCaramel.edgeHandleExpanded:active {
-  transform: translate3d(calc(20px + var(--storefront-sidebar-width, 232px) - 5px), -50%, 0);
+  transform: translate3d(-1px, -50%, 0);
 }
 
 /* 版 2：深炭磁吸浮耳 —— 高对比度深炭棕胶囊 + 翠绿脉动状态点 */

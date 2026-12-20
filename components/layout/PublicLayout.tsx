@@ -101,6 +101,11 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
   const [sidebarHandleVariant, setSidebarHandleVariant] = useState<SidebarHandleVariant>("caramel");
   const [copyrightYear, setCopyrightYear] = useState(FALLBACK_COPYRIGHT_YEAR);
   const supportTrigger = useRef<HTMLElement | null>(null);
+  const layoutRootRef = useRef<HTMLDivElement | null>(null);
+  const topBarBrandSlotRef = useRef<HTMLDivElement | null>(null);
+  const drawerDragRafRef = useRef<number | null>(null);
+  const drawerSnapCleanupTimerRef = useRef<number | null>(null);
+  const pendingDragPayloadRef = useRef<{ mainOffsetPx: number; topbarBrandOpacity: number } | null>(null);
   const autoOpenedSidebarRef = useRef(false);
   const dismissedAtBottomRef = useRef(false);
   const homeSidebarOpenRef = useRef(false);
@@ -232,6 +237,106 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
     setHomeSidebarOpen(nextOpen);
   }, []);
 
+  const clearDrawerLayoutDragOverrides = useCallback(() => {
+    if (drawerDragRafRef.current !== null) {
+      window.cancelAnimationFrame(drawerDragRafRef.current);
+      drawerDragRafRef.current = null;
+    }
+    if (drawerSnapCleanupTimerRef.current !== null) {
+      window.clearTimeout(drawerSnapCleanupTimerRef.current);
+      drawerSnapCleanupTimerRef.current = null;
+    }
+    pendingDragPayloadRef.current = null;
+    const rootEl = layoutRootRef.current;
+    if (rootEl) {
+      delete rootEl.dataset.sidebarDragging;
+      rootEl.style.removeProperty("--storefront-main-offset");
+    }
+    const brandSlotEl = topBarBrandSlotRef.current;
+    if (brandSlotEl) {
+      brandSlotEl.style.maxWidth = "";
+      brandSlotEl.style.opacity = "";
+      brandSlotEl.style.paddingLeft = "";
+      brandSlotEl.style.paddingRight = "";
+    }
+  }, []);
+
+  const handleDrawerDragStart = useCallback(() => {
+    if (drawerSnapCleanupTimerRef.current !== null) {
+      window.clearTimeout(drawerSnapCleanupTimerRef.current);
+      drawerSnapCleanupTimerRef.current = null;
+    }
+    const rootEl = layoutRootRef.current;
+    if (rootEl) {
+      rootEl.dataset.sidebarDragging = "true";
+    }
+  }, []);
+
+  const handleDrawerDragProgress = useCallback((mainOffsetPx: number, topbarBrandOpacity: number) => {
+    pendingDragPayloadRef.current = { mainOffsetPx, topbarBrandOpacity };
+    if (drawerDragRafRef.current !== null) return;
+    drawerDragRafRef.current = window.requestAnimationFrame(() => {
+      drawerDragRafRef.current = null;
+      const payload = pendingDragPayloadRef.current;
+      if (!payload) return;
+      const rootEl = layoutRootRef.current;
+      if (rootEl) {
+        rootEl.style.setProperty("--storefront-main-offset", `${payload.mainOffsetPx.toFixed(1)}px`);
+      }
+      const brandSlotEl = topBarBrandSlotRef.current;
+      if (brandSlotEl) {
+        brandSlotEl.style.maxWidth = `${(payload.topbarBrandOpacity * 180).toFixed(1)}px`;
+        brandSlotEl.style.opacity = payload.topbarBrandOpacity.toFixed(3);
+        const padX = payload.topbarBrandOpacity > 0.08 ? "4px" : "0px";
+        brandSlotEl.style.paddingLeft = padX;
+        brandSlotEl.style.paddingRight = padX;
+      }
+    });
+  }, []);
+
+  const handleDrawerDragEnd = useCallback(
+    (commitOpen: boolean, openEdge: number) => {
+      if (drawerDragRafRef.current !== null) {
+        window.cancelAnimationFrame(drawerDragRafRef.current);
+        drawerDragRafRef.current = null;
+      }
+      pendingDragPayloadRef.current = null;
+
+      const rootEl = layoutRootRef.current;
+      const brandSlotEl = topBarBrandSlotRef.current;
+
+      if (rootEl) {
+        // 恢复 380ms 同步减速曲线，锁定松手帧后直接过渡到目标偏移
+        delete rootEl.dataset.sidebarDragging;
+        void rootEl.offsetWidth;
+        rootEl.style.setProperty("--storefront-main-offset", commitOpen ? `${openEdge}px` : "0px");
+      }
+      if (brandSlotEl) {
+        brandSlotEl.style.maxWidth = commitOpen ? "0px" : "180px";
+        brandSlotEl.style.opacity = commitOpen ? "0" : "1";
+        brandSlotEl.style.paddingLeft = commitOpen ? "0px" : "4px";
+        brandSlotEl.style.paddingRight = commitOpen ? "0px" : "4px";
+      }
+
+      handleManualSidebarOpenChange(commitOpen);
+
+      if (drawerSnapCleanupTimerRef.current !== null) {
+        window.clearTimeout(drawerSnapCleanupTimerRef.current);
+      }
+      drawerSnapCleanupTimerRef.current = window.setTimeout(() => {
+        clearDrawerLayoutDragOverrides();
+      }, 410);
+    },
+    [clearDrawerLayoutDragOverrides, handleManualSidebarOpenChange]
+  );
+
+  useEffect(() => {
+    if (!sidebarDrawerMode) {
+      clearDrawerLayoutDragOverrides();
+    }
+    return () => clearDrawerLayoutDragOverrides();
+  }, [sidebarDrawerMode, pathname, clearDrawerLayoutDragOverrides]);
+
   useEffect(() => {
     if (!homeSidebarOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -307,6 +412,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
 
   return (
     <div
+      ref={layoutRootRef}
       data-storefront-ui
       data-mobile-active={isMobile ? "true" : undefined}
       style={{ maxWidth: effectivePreviewMaxWidth }}
@@ -332,6 +438,9 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
         onDrawerClose={handleManualSidebarClose}
         onDrawerToggle={handleManualSidebarToggle}
         onDrawerOpenChange={handleManualSidebarOpenChange}
+        onDrawerDragStart={handleDrawerDragStart}
+        onDrawerDragProgress={handleDrawerDragProgress}
+        onDrawerDragEnd={handleDrawerDragEnd}
         revealOnMount={revealSidebarOnMount}
         edgeHandleVariant={sidebarHandleVariant}
       />
@@ -395,7 +504,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
 
       <main className={cn(
         viewportLocked && !isMobile ? "relative z-10 flex h-[calc(100dvh-57px)] min-w-0 flex-col overflow-hidden md:h-[100dvh]" : "relative z-10 flex min-h-[100dvh] min-w-0 flex-col",
-        sidebarDrawerMode && "transition-[margin-left] duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)]",
+        sidebarDrawerMode && "transition-[margin-left] duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)]",
         mobileNavigationUntilLg ? "lg:ml-[var(--storefront-main-offset)]" : "md:ml-[var(--storefront-main-offset)]",
         pathname === "/" && !immersiveHome && !isMobile && "lg:pt-[10px]",
         isMobile && "!ml-0 !h-auto !min-h-[calc(100dvh-53px)] !overflow-visible !pb-3",
@@ -411,8 +520,10 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
           leftSlot={
             sidebarDrawerMode ? (
               <div
+                ref={topBarBrandSlotRef}
+                data-topbar-brand-slot="true"
                 className={cn(
-                  "hidden items-center overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] md:inline-flex",
+                  "hidden items-center overflow-hidden transition-all duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)] md:inline-flex",
                   homeSidebarOpen ? "max-w-0 opacity-0 px-0" : "max-w-[180px] opacity-100 px-1 py-0"
                 )}
               >

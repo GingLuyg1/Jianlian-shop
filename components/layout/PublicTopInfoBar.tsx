@@ -394,12 +394,16 @@ export default function PublicTopInfoBar({
         data-topbar-mode={showSearchMode ? "search" : "announcement"}
         data-topbar-compact={isCompactIcons ? "true" : "false"}
         style={{
-          left: hasLeftSidebarSpace ? "var(--storefront-main-offset, 252px)" : "0px",
+          left: offsetForDockedSidebar
+            ? "var(--storefront-main-offset, 252px)"
+            : "var(--storefront-main-offset, 0px)",
         }}
         className={cn(
           "pointer-events-none fixed right-0 top-3 z-50 hidden",
           mobileNavigationUntilLg ? "lg:block" : "md:block",
-          floatingOverlay ? "px-4 sm:px-6 xl:px-10" : "px-4 lg:px-7"
+          floatingOverlay
+            ? "px-4 transition-[left] duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)] sm:px-6 xl:px-10"
+            : "px-4 lg:px-7"
         )}
       >
         <div
