@@ -37,20 +37,26 @@ export const compactProductRowClassName =
 export const productSupportTextClassName =
   "mt-3 shrink-0 text-sm text-muted-foreground";
 
+import {
+  resolveProductBrandImageUrl,
+  type SimBrandTarget,
+} from "@/lib/products/sim-brand-presentation";
+
 export const productImageFallbackSrc = "/assets/jianlian-brand-logo-v2.png";
 
-export function resolveProductImageSrc(url?: string | null): string {
-  if (!url) return productImageFallbackSrc;
-  if (url === "/assets/giftcard-apple.svg" || url === "/assets/apple-gift-card-icon.svg") {
+export function resolveProductImageSrc(url?: string | null, target?: SimBrandTarget | null): string {
+  const brandResolved = resolveProductBrandImageUrl(url, target);
+  if (!brandResolved) return productImageFallbackSrc;
+  if (brandResolved === "/assets/giftcard-apple.svg" || brandResolved === "/assets/apple-gift-card-icon.svg") {
     return "/assets/apple-gift-card-icon.jpg";
   }
-  if (url === "/assets/giftcard-google-play.png" || url === "/assets/giftcard-google-play.svg") {
+  if (brandResolved === "/assets/giftcard-google-play.png" || brandResolved === "/assets/giftcard-google-play.svg") {
     return "/assets/giftcard-google-play-v2.png";
   }
-  if (url === "/assets/giftcard-netflix.png" || url === "/assets/giftcard-netflix.svg") {
+  if (brandResolved === "/assets/giftcard-netflix.png" || brandResolved === "/assets/giftcard-netflix.svg") {
     return "/assets/giftcard-netflix-v2.png";
   }
-  return url;
+  return brandResolved;
 }
 
 export function setProductImageFallback(image: HTMLImageElement) {

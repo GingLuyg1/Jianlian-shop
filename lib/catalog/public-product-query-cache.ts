@@ -10,12 +10,19 @@ import { rememberPublicProductPreview, clearPublicProductPreviews } from "@/lib/
 import { resolveProductImageSrc } from "@/components/products/product-ui";
 
 const preloadedImageUrls = new Set<string>();
-function preloadProductImages(products: Array<{ image_url?: string | null }> | undefined) {
+function preloadProductImages(
+  products: Array<{
+    id?: string | null;
+    slug?: string | null;
+    name?: string | null;
+    image_url?: string | null;
+    category_path?: string | null;
+  }> | undefined
+) {
   if (typeof window === "undefined" || !Array.isArray(products) || products.length === 0) return;
   for (const product of products) {
     const raw = product.image_url?.trim();
-    if (!raw) continue;
-    const src = resolveProductImageSrc(raw);
+    const src = resolveProductImageSrc(raw, product);
     if (!src || preloadedImageUrls.has(src)) continue;
     preloadedImageUrls.add(src);
     const img = new window.Image();

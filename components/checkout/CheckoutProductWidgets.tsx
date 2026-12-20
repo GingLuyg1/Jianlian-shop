@@ -134,14 +134,14 @@ export function SkuSelector({
 
 export function resolveArtworkGlowColor(product: Product): string {
   const token = `${product.name ?? ""} ${product.id ?? ""} ${String(product.metadata?.slug ?? "")}`.toLowerCase();
-  if (token.includes("t-mobile") || token.includes("tmobile") || token.includes("白t")) return "rgba(226, 0, 116, 0.34)";
-  if (token.includes("vodafone") || token.includes("rakuten") || token.includes("verizon") || token.includes("redpocket") || token.includes("red-pocket") || token.includes("红包卡") || token.includes("红白")) return "rgba(230, 0, 0, 0.30)";
-  if (token.includes("gpt") || token.includes("openai") || token.includes("giffgaff") || token.includes("mint")) return "rgba(16, 163, 127, 0.30)";
-  if (token.includes("claude") || token.includes("quetal") || token.includes("橙卡")) return "rgba(234, 88, 12, 0.34)";
-  if (token.includes("gemini") || token.includes("telegram") || token.includes("apple") || token.includes("itunes") || token.includes("movistar") || token.includes("lebara") || token.includes("lyca") || token.includes("ctexcel") || token.includes("z&m") || token.includes("nck") || token.includes("usa")) {
+  if (token.includes("t-mobile") || token.includes("tmobile") || token.includes("白t") || token.includes("comviq") || token.includes("chatr")) return "rgba(226, 0, 116, 0.34)";
+  if (token.includes("vodafone") || token.includes("vodacom") || token.includes("rakuten") || token.includes("verizon") || token.includes("redpocket") || token.includes("red-pocket") || token.includes("红包卡") || token.includes("红白") || token.includes("smartone") || token.includes("数码通") || token.includes("truemove") || token.includes("telkomsel") || token.includes("airtel") || token.includes("claro") || token.includes("中国联通") || token.includes("吱鹿联通") || token.includes("fm station") || token.includes("全港通") || token.includes("ctm") || token.includes("ortel")) return "rgba(230, 0, 0, 0.30)";
+  if (token.includes("gpt") || token.includes("openai") || token.includes("giffgaff") || token.includes("mint") || token.includes("luckysim") || token.includes("e·mobile") || token.includes("e-mobile") || token.includes("optima") || token.includes("smart")) return "rgba(16, 163, 127, 0.30)";
+  if (token.includes("claude") || token.includes("quetal") || token.includes("橙卡") || token.includes("orange") || token.includes("csl") || token.includes("kena") || token.includes("windtre") || token.includes("1mobile") || token.includes("vietnamobile") || token.includes("鸭聊佳") || token.includes("飞越动力") || token.includes("masmovil") || token.includes("másmóvil") || token.includes("kaktus")) return "rgba(234, 88, 12, 0.34)";
+  if (token.includes("gemini") || token.includes("telegram") || token.includes("apple") || token.includes("itunes") || token.includes("movistar") || token.includes("lebara") || token.includes("lyca") || token.includes("ctexcel") || token.includes("z&m") || token.includes("nck") || token.includes("usa") || token.includes("tesco") || token.includes("cmlink") || token.includes("celcomdigi") || token.includes("globe") || token.includes("telcel") || token.includes("entel") || token.includes("中国电信") || token.includes("澳门电信") || token.includes("吱鹿电信") || token.includes("中国移动") || token.includes("吱鹿移动") || token.includes("大众电讯") || token.includes("中港通") || token.includes("llamaya") || token.includes("top connect") || token.includes("全球多国")) {
     return "rgba(37, 99, 235, 0.30)";
   }
-  if (token.includes("ultra") || token.includes("grok") || token.includes("boom") || token.includes("top-x") || token.includes("topsim")) return "rgba(124, 58, 237, 0.32)";
+  if (token.includes("ultra") || token.includes("grok") || token.includes("boom") || token.includes("top-x") || token.includes("topsim") || token.includes("3hk") || token.includes("和记") || token.includes("variatel") || token.includes("tiscali") || token.includes("valuegb")) return "rgba(124, 58, 237, 0.32)";
   return "rgba(234, 88, 12, 0.28)";
 }
 

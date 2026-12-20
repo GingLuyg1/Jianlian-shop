@@ -7,6 +7,8 @@ import { ArrowRight, Loader2, Search, Sparkles, X } from "lucide-react";
 
 import { startStorefrontPageExit } from "@/lib/motion/storefront-page-transition";
 import { cn } from "@/lib/utils";
+import { resolveProductImageSrc } from "@/components/products/product-ui";
+import { formatStorefrontProductName, resolveProductBrandImageUrl } from "@/lib/products/sim-brand-presentation";
 import liquidStyles from "./LiquidGlassTopBar.module.css";
 
 interface SearchPreviewItem {
@@ -304,6 +306,18 @@ export default function LiquidGlobalSearchBar({
               </div>
               {results.map((item) => {
                 const targetHref = `/products/${encodeURIComponent(item.slug)}`;
+                const resolvedImg = resolveProductBrandImageUrl(item.imageUrl, {
+                  id: item.id,
+                  slug: item.slug,
+                  name: item.name,
+                  categoryPath: item.categoryPath,
+                });
+                const displayName = formatStorefrontProductName(item.name, {
+                  id: item.id,
+                  slug: item.slug,
+                  name: item.name,
+                  categoryPath: item.categoryPath,
+                });
                 return (
                   <Link
                     key={item.id}
@@ -315,10 +329,10 @@ export default function LiquidGlobalSearchBar({
                     className="group flex items-center justify-between gap-3 rounded-2xl px-2.5 py-2 transition-colors hover:bg-[#FAF1E6]/90"
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
-                      {item.imageUrl ? (
+                      {resolvedImg ? (
                         <img
-                          src={item.imageUrl}
-                          alt={item.name}
+                          src={resolveProductImageSrc(resolvedImg)}
+                          alt={displayName}
                           className="h-9 w-9 shrink-0 rounded-xl border border-[#8A5E3A]/12 bg-white object-cover"
                         />
                       ) : (
@@ -328,7 +342,7 @@ export default function LiquidGlobalSearchBar({
                       )}
                       <div className="min-w-0">
                         <div className="truncate text-[13px] font-bold text-[#1E1713] group-hover:text-[#C24D18]">
-                          {item.name}
+                          {displayName}
                         </div>
                         <div className="mt-0.5 flex items-center gap-2 text-[11px] text-[#837062]">
                           <span className="truncate">{item.categoryPath}</span>

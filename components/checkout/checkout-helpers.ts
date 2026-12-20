@@ -1,5 +1,6 @@
 import { resolveCheckoutCategory, resolveRechargeProductFamily } from "@/lib/products/checkout-navigation";
 import { getPublicDeliveryLabel, getPublicStockDisplay, isPreorderDeliveryMode } from "@/lib/products/delivery-and-stock";
+import { resolveProductBrandImageUrl } from "@/lib/products/sim-brand-presentation";
 import { resolveProductImageSrc } from "@/components/products/product-ui";
 import {
   computeProductSalesCount,
@@ -326,8 +327,12 @@ export function isValidContactPhone(value: string) {
 
 export function getProductImage(product: Product) {
   const customImg = product.image || (product as any).imageUrl || (product as any).image_url;
-  if (customImg && typeof customImg === "string" && customImg.trim()) {
-    return resolveProductImageSrc(customImg.trim());
+  const brandImg = resolveProductBrandImageUrl(
+    typeof customImg === "string" ? customImg.trim() : null,
+    product
+  );
+  if (brandImg) {
+    return resolveProductImageSrc(brandImg, product);
   }
   const name = product.name.toLowerCase();
   if (
