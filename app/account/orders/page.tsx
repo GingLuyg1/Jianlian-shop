@@ -42,7 +42,6 @@ import {
   parseGiftCardDeliveries,
 } from "@/lib/orders/gift-card-delivery";
 import {
-  buildAdminDemoOrders,
   formatOrderPaymentMethodLabel,
   isAdminDemoOrderNo,
 } from "@/lib/orders/admin-demo-orders";
@@ -220,19 +219,8 @@ function MyOrdersContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const identity = useAccountRecordIdentity();
-  const { user: authUser, profile: authProfile, authReady } = usePublicAuthProfile();
+  const { user: authUser, authReady } = usePublicAuthProfile();
   const isSignedInMember = authReady && Boolean(authUser) && !isGuestAuthUser(authUser);
-  const [isLocalHost, setIsLocalHost] = useState(false);
-  const [showAdminDemoOrders, setShowAdminDemoOrders] = useState(() => searchParams.get("demo") === "1");
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const host = window.location.hostname;
-    setIsLocalHost(host === "localhost" || host === "127.0.0.1");
-  }, []);
-
-  const isAdminAccount = authProfile?.role === "admin";
-  const canShowAdminDemoToggle = isLocalHost || isAdminAccount;
 
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [storedCount, setCount] = useState(0);
@@ -561,32 +549,9 @@ function MyOrdersContent() {
     await Promise.all([refreshDetail(), loadOrders(true)]);
   }, [loadOrders, identity.epoch]);
 
-  const adminDemoOrders = useMemo(() => {
-    if (!canShowAdminDemoToggle || !showAdminDemoOrders) return [];
-    const safeDemoEmail =
-      authUser && !isGuestAuthUser(authUser) && authUser.email
-        ? authUser.email
-        : "demo@jianlian.shop";
-    const list = buildAdminDemoOrders(safeDemoEmail);
-    const q = appliedSearch.trim().toLowerCase();
-    if (!q) return list;
-    return list.filter((o) => {
-      const first = o.order_items?.[0];
-      return (
-        o.order_no.toLowerCase().includes(q) ||
-        String(first?.product_name ?? "").toLowerCase().includes(q) ||
-        String(first?.sku_title ?? "").toLowerCase().includes(q) ||
-        String(o.customer_note ?? "").toLowerCase().includes(q)
-      );
-    });
-  }, [canShowAdminDemoToggle, showAdminDemoOrders, authUser?.email, appliedSearch]);
-
   const [statusFilter, setStatusFilter] = useState<OrderFilterKey>("all");
 
-  const rows = useMemo(() => {
-    const realRows = ownerMatches ? orders : [];
-    return adminDemoOrders.length > 0 ? [...adminDemoOrders, ...realRows] : realRows;
-  }, [orders, ownerMatches, adminDemoOrders]);
+  const rows = useMemo(() => (ownerMatches ? orders : []), [orders, ownerMatches]);
 
   const filterCounts = useMemo(() => {
     const counts: Record<OrderFilterKey, number> = {
@@ -607,7 +572,7 @@ function MyOrdersContent() {
     return rows.filter((order) => getOrderFilterBucket(order) === statusFilter);
   }, [rows, statusFilter]);
 
-  const showingOrderWorkspace = isSignedInMember || (canShowAdminDemoToggle && showAdminDemoOrders);
+  const showingOrderWorkspace = isSignedInMember;
   const [ordersLayoutHint, setOrdersLayoutHint] = useState<{ view: "guest" | "member"; count: number }>({
     view: "guest",
     count: 3,
@@ -802,25 +767,6 @@ function MyOrdersContent() {
               >
                 <Mail className="mr-1.5 h-3.5 w-3.5 text-[#D96325]" />
                 邮箱订单查询
-              </Button>
-            ) : null}
-
-            {canShowAdminDemoToggle ? (
-              <Button
-                type="button"
-                variant={showAdminDemoOrders ? "default" : "outline"}
-                size="sm"
-                data-testid="admin-demo-orders-toggle"
-                className={cn(
-                  "h-9 rounded-full px-3.5 text-xs font-semibold transition-colors",
-                  showAdminDemoOrders
-                    ? "bg-[#1C1917] text-[#FFF9F2] hover:bg-[#352B25]"
-                    : "border-[#E6D3C1] bg-white/85 text-[#3D2E24] shadow-[inset_0_1px_0_#fff] hover:bg-white"
-                )}
-                onClick={() => setShowAdminDemoOrders((prev) => !prev)}
-              >
-                <Sparkles className="mr-1.5 h-3.5 w-3.5" />
-                {showAdminDemoOrders ? "隐藏演示案例" : "演示案例 (8)"}
               </Button>
             ) : null}
 
@@ -1830,15 +1776,12 @@ function MyOrdersContent() {
           </div>
 
           {/* 底部柔和暖瓷分页栏 */}
-          {isSignedInMember || (canShowAdminDemoToggle && showAdminDemoOrders) ? (
+          {isSignedInMember ? (
             <footer className="flex min-h-[50px] shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[#EAD8C8]/80 bg-white/45 px-5 py-2.5 text-xs text-[#7A685B] sm:px-6">
               <span className="font-medium">
-                {isSignedInMember
-                  ? `共 ${count} 条订单${statusFilter !== "all" ? ` · 当前筛选显示 ${filteredRows.length} 条` : ""}`
-                  : `当前展示 ${filteredRows.length} 条演示订单`}
+                {`共 ${count} 条订单${statusFilter !== "all" ? ` · 当前筛选显示 ${filteredRows.length} 条` : ""}`}
               </span>
-              {isSignedInMember ? (
-                <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5">
                   <Button
                     variant="outline"
                     size="sm"
@@ -1861,7 +1804,6 @@ function MyOrdersContent() {
                     下一页
                   </Button>
                 </div>
-              ) : null}
             </footer>
           ) : null}
         </section>

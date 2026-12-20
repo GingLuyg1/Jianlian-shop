@@ -89,13 +89,32 @@ const LOCAL_CARRIER_FILES = new Set([
   "zm-mobile.webp",
 ]);
 
+const LOCAL_PRODUCT_FILES = new Set([
+  "061dcbd2-e31f-4b7b-9cc0-a98a99a4eeee.png",
+  "113db24d-9382-4c13-b15d-eee1effda797.jpg",
+  "358129b4-9dd6-4f52-b6d6-6b858010ec1e.jpg",
+  "3663b7a6-6b8b-49db-9f87-2a7372a25be6.png",
+  "6de9137e-5e79-4f3a-a601-29d7efd8631e.jpg",
+  "79b6e1e5-e3f5-4a96-87aa-362dadcb41ff.jpg",
+  "b344b160-3920-4f71-80d1-97743e790764.jpg",
+  "b924edb1-48f3-4c5a-9c37-11ed43108ed3.png",
+  "bd6ecafb-355a-4c9a-9c08-127d1efec902.png",
+  "c824507e-0e24-4a39-bc64-defbc4b69bee.png",
+  "f0076e29-8000-4cc8-b00c-82487c57813f.png",
+]);
+
 const BRAND_LOGO_FALLBACK_RE = /\/assets\/jianlian-brand-logo/i;
 const SUPABASE_CARRIER_URL_RE = /\/storage\/v1\/object\/public\/public-assets\/carriers\/([a-z0-9._-]+)$/i;
+const SUPABASE_PRODUCT_URL_RE = /\/storage\/v1\/object\/public\/product-images\/products\/[^/]+\/[^/]+\/[^/]+\/([a-z0-9._-]+)$/i;
 
 export function normalizeCarrierStorageUrl(url: string): string {
-  const match = url.match(SUPABASE_CARRIER_URL_RE);
-  if (match && LOCAL_CARRIER_FILES.has(match[1].toLowerCase())) {
-    return `/assets/carriers/${match[1].toLowerCase()}`;
+  const carrierMatch = url.match(SUPABASE_CARRIER_URL_RE);
+  if (carrierMatch && LOCAL_CARRIER_FILES.has(carrierMatch[1].toLowerCase())) {
+    return `/assets/carriers/${carrierMatch[1].toLowerCase()}`;
+  }
+  const prodMatch = url.match(SUPABASE_PRODUCT_URL_RE);
+  if (prodMatch && LOCAL_PRODUCT_FILES.has(prodMatch[1].toLowerCase())) {
+    return `/assets/products/${prodMatch[1].toLowerCase()}`;
   }
   return url;
 }

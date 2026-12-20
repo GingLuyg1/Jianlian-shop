@@ -10,28 +10,29 @@
 @keyframes sidebarLiteFadeReveal { from { opacity:0; } to { opacity:1; } }
 :global(html[data-perf-tier="lite"]) .panelReveal { animation:sidebarLiteFadeReveal 160ms ease-out backwards; will-change:auto; }
 
-/* 侧边栏外边缘展开 / 回收手柄（正式定版：高定焦糖竖签，展开态严丝合缝贴扣侧栏右缘平滑位移） */
+/* 侧边栏外边缘展开 / 回收手柄（正式定版：高定焦糖竖签，含内伸保底底座，展开/悬停/缩放全程 0 缝隙咬合） */
 .edgeHandle {
   position: fixed;
   top: 50%;
   left: 0;
-  z-index: 56;
+  z-index: 54;
   transform: translate3d(0, -50%, 0);
   transition:
-    left 420ms cubic-bezier(0.16, 1, 0.3, 1),
-    transform 260ms cubic-bezier(0.16, 1, 0.3, 1),
+    left 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
     background 240ms ease,
     border-color 240ms ease,
     color 240ms ease,
-    box-shadow 280ms ease;
+    box-shadow 260ms ease;
 }
 
-/* 正式定版：高定焦糖釉面竖签 —— 暖瓷背景上一眼锁定，悬停微探身流光，展开无缝化为侧栏瓷釉插销 */
+/* 正式定版：高定焦糖釉面竖签 —— 收起态左缘自带 8px 保底伸出屏外防悬停漏缝；展开态 14px 实心底座深嵌侧栏下方 0 缝隙贴合 */
 .edgeHandleCaramel {
-  left: 0;
-  width: 38px;
+  left: -8px;
+  width: 46px;
   min-height: 112px;
-  padding: 14px 6px;
+  padding: 14px 6px 14px 14px;
   border-radius: 0 20px 20px 0;
   border: 1px solid rgba(255, 240, 226, 0.42);
   border-left: none;
@@ -75,18 +76,19 @@
 }
 
 .edgeHandleCaramel:active {
-  transform: translate3d(2px, -50%, 0) scale(0.97);
+  transform: translate3d(2px, -50%, 0) scale(0.98);
 }
 
 .edgeHandleCaramel.edgeHandleExpanded {
-  left: calc(20px + var(--storefront-sidebar-width, 232px) - 1px);
-  width: 34px;
-  min-height: 98px;
-  padding: 12px 5px;
+  left: calc(20px + var(--storefront-sidebar-width, 232px) - 14px);
+  z-index: 54;
+  width: 48px;
+  min-height: 100px;
+  padding: 12px 6px 12px 18px;
   border-radius: 0 18px 18px 0;
-  border: 1px solid rgba(200, 90, 38, 0.24);
+  border: 1px solid rgba(200, 90, 38, 0.26);
   border-left: none;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, rgba(253, 246, 238, 0.95) 100%);
+  background: linear-gradient(180deg, rgba(255, 253, 250, 0.99) 0%, rgba(252, 245, 237, 0.97) 100%);
   color: #c24d18;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 1),
@@ -98,7 +100,7 @@
 }
 
 .edgeHandleCaramel.edgeHandleExpanded:hover {
-  transform: translate3d(2px, -50%, 0);
+  transform: translate3d(3px, -50%, 0);
   border-color: rgba(200, 90, 38, 0.45);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 1),

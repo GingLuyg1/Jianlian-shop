@@ -41,6 +41,10 @@ import { refreshPublicCategories } from "@/lib/catalog/public-category-snapshot"
 import { peekDefaultPublicProductPage, prefetchDefaultPublicProductPage } from "@/lib/catalog/public-product-query-cache";
 import { prefetchPublicProductCounts } from "@/lib/catalog/public-product-count-cache";
 import {
+  prewarmSimCarrierIcons,
+  prewarmStorefrontCategoryIcons,
+} from "@/lib/catalog/storefront-icon-preloader";
+import {
   getCatalogRoutePending,
   getServerCatalogRoutePending,
   isCatalogStyleTransitionPath,
@@ -157,6 +161,10 @@ export default function PublicSidebar({
         router.prefetch("/");
       }
       if (rows) void prefetchPublicProductCounts();
+      prewarmStorefrontCategoryIcons();
+      if (pathname.startsWith("/products/sim-cards") || pathname.startsWith("/products/all") || pathname === "/" || pathname === "/en") {
+        prewarmSimCarrierIcons();
+      }
     };
     const idle = window.requestIdleCallback?.(run);
     const fallbackTimer = idle === undefined ? window.setTimeout(run, 260) : undefined;
@@ -287,11 +295,13 @@ export default function PublicSidebar({
           onMouseEnter={() => {
             router.prefetch(item.href);
             if (rows && isCatalogCategoryHref(item.href)) void prefetchDefaultPublicProductPage(item.href, rows, true);
+            if (item.href === "/products/sim-cards" || item.href === "/products/all") prewarmSimCarrierIcons();
             if (item.href === "/api-otp") void prefetchApiOtpCatalog(false);
           }}
           onFocus={() => {
             router.prefetch(item.href);
             if (rows && isCatalogCategoryHref(item.href)) void prefetchDefaultPublicProductPage(item.href, rows, true);
+            if (item.href === "/products/sim-cards" || item.href === "/products/all") prewarmSimCarrierIcons();
             if (item.href === "/api-otp") void prefetchApiOtpCatalog(false);
           }}
           onClick={(event) => {

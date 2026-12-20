@@ -345,10 +345,11 @@ export default function StorefrontAnnouncementModal({
       )}
       onClick={onClose}
     >
-      {/* 纯左右双栏暖瓷液态玻璃站内公告（三站互通卡片内嵌于官方域名主公告内） */}
+      {/* 固定宽高纯左右双栏暖瓷液态玻璃站内公告（切公告尺寸纹丝不动，三站互通卡片内嵌于官方域名主公告内） */}
       <div
+        data-testid="announcement-modal-frame"
         className={cn(
-          "relative flex max-h-[90dvh] w-full max-w-[1020px] flex-col overflow-hidden rounded-[30px] text-[#241B15]",
+          "relative flex h-[min(86dvh,648px)] w-full max-w-[1080px] flex-col overflow-hidden rounded-[30px] text-[#241B15]",
           liquidStyles.announcementModalCard
         )}
         onClick={(e) => e.stopPropagation()}
@@ -399,13 +400,13 @@ export default function StorefrontAnnouncementModal({
           </button>
         </div>
 
-        {/* 主体纯左右双栏：左 310px 丝滑焦糖签目录 × 右侧宽幅正文阅读区 */}
-        <div className="relative z-10 grid min-h-[400px] flex-1 grid-cols-1 gap-5 overflow-y-auto px-5 py-5 sm:px-7 sm:py-6 md:grid-cols-[310px_minmax(0,1fr)]">
+        {/* 主体纯左右双栏：左 310px 丝滑焦糖签目录 × 右侧固定高宽幅正文阅读区 */}
+        <div className="relative z-10 grid min-h-0 flex-1 grid-cols-1 gap-5 overflow-y-auto px-5 py-5 sm:px-7 sm:py-6 md:grid-cols-[310px_minmax(0,1fr)] md:overflow-hidden">
           {/* 左侧公告目录（GPU 纵向丝滑跟踪底板） */}
           <div
             ref={listContainerRef}
             data-testid="announcement-modal-list"
-            className="relative flex flex-col gap-2 pr-1 md:max-h-[480px] md:overflow-y-auto"
+            className="relative flex flex-col gap-2 pr-1 md:h-full md:min-h-0 md:overflow-y-auto sidebar-scroll"
           >
             {sliderGeom.visible ? (
               <span
@@ -474,10 +475,10 @@ export default function StorefrontAnnouncementModal({
             })}
           </div>
 
-          {/* 右侧宽幅暖瓷阅读卡片（方向感知 GPU 细腻切换） */}
+          {/* 右侧固定高宽幅暖瓷阅读卡片（方向感知 GPU 细腻切换） */}
           <div
             className={cn(
-              "flex min-h-[360px] flex-col justify-between overflow-hidden rounded-[22px] p-5 sm:p-6",
+              "flex min-h-[320px] flex-col overflow-hidden rounded-[22px] p-5 sm:p-6 md:h-full md:min-h-0",
               liquidStyles.announcementGlassSurface
             )}
           >
@@ -485,7 +486,7 @@ export default function StorefrontAnnouncementModal({
               key={activeEntry.id}
               data-testid="announcement-modal-detail"
               className={cn(
-                "flex flex-1 flex-col justify-between",
+                "flex min-h-0 flex-1 flex-col justify-between overflow-y-auto pr-0.5 sidebar-scroll",
                 swapDirection === "down"
                   ? liquidStyles.announcementDetailSwapDown
                   : liquidStyles.announcementDetailSwapUp
@@ -598,13 +599,13 @@ export default function StorefrontAnnouncementModal({
                               </span>
 
                               <div className="min-w-0">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="truncate text-[13px] font-extrabold tracking-tight text-[#1A1410]">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="whitespace-nowrap text-[13.5px] font-extrabold tracking-tight text-[#1A1410]">
                                     {slot.title}
                                   </span>
                                   <span
                                     className={cn(
-                                      "inline-flex shrink-0 items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[9.5px] font-bold",
+                                      "inline-flex shrink-0 items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[9.5px] font-bold leading-none",
                                       isTokenRelay
                                         ? "border-[#E7C6A7] bg-[#FDF1E6]/90 text-[#A84A1B]"
                                         : "border-[#D9CEF2] bg-[#F5F0FD]/90 text-[#664BB8]"

@@ -30,7 +30,7 @@ import {
 import { toast } from "sonner";
 
 import PublicLayout from "@/components/layout/PublicLayout";
-import EcoTransferOutModal from "@/components/eco-transfer/EcoTransferOutModal";
+import EcoTransferOutModal, { prefetchEcoTransferStatus } from "@/components/eco-transfer/EcoTransferOutModal";
 import PromotionPosterCarousel from "@/components/promotion/PromotionPosterCarousel";
 import { usePublicAuthProfile } from "@/components/auth/AuthProfileProvider";
 import { notifyAccountBalanceUpdated } from "@/lib/account/balance-events";
@@ -575,6 +575,12 @@ function PromotionPageContent() {
                     size="sm"
                     variant="outline"
                     data-testid="promotion-eco-transfer-out-btn"
+                    onMouseEnter={() => {
+                      if (authStatus === "signed-in") void prefetchEcoTransferStatus("weavetok");
+                    }}
+                    onFocus={() => {
+                      if (authStatus === "signed-in") void prefetchEcoTransferStatus("weavetok");
+                    }}
                     onClick={() => setEcoTransferModalOpen(true)}
                     disabled={authStatus !== "signed-in"}
                     className="h-9 shrink-0 rounded-xl border-orange-200/90 bg-white/85 px-3 text-xs font-semibold text-[#9A3412] hover:bg-orange-50"

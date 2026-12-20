@@ -416,3 +416,45 @@ test("International SIM brand icons resolve to existing local carrier assets and
   assert.match(searchBarSrc, /formatStorefrontProductName/);
   assert.match(searchBarSrc, /resolveProductBrandImageUrl/);
 });
+
+test("Round 2 UI polish: fixed announcement frame, seamless sidebar handle backing, icon prewarm, no demo orders, warm login stage, eco prefetch", () => {
+  // 1. Fixed announcement modal dimensions
+  const modalSrc = read("components/layout/StorefrontAnnouncementModal.tsx");
+  assert.match(modalSrc, /data-testid="announcement-modal-frame"/);
+  assert.match(modalSrc, /h-\[min\(86dvh,648px\)\]/);
+  assert.match(modalSrc, /max-w-\[1080px\]/);
+
+  // 2. Seamless sidebar handle backing (negative inset under drawer panel + synced 320ms curve)
+  const sidebarCss = read("components/layout/PublicSidebarGlass.module.css");
+  assert.match(sidebarCss, /left:\s*calc\(20px \+ var\(--storefront-sidebar-width, 232px\) - 14px\)/);
+  assert.match(sidebarCss, /left:\s*-8px/);
+  assert.match(sidebarCss, /left 320ms cubic-bezier\(0\.22, 1, 0\.36, 1\)/);
+
+  // 3. Icon preloader wired across sidebar, SIM catalog, and All Products
+  const preloaderSrc = read("lib/catalog/storefront-icon-preloader.ts");
+  assert.match(preloaderSrc, /export function prewarmSimCarrierIcons/);
+  assert.match(preloaderSrc, /export function prewarmStorefrontCategoryIcons/);
+  assert.match(read("components/layout/PublicSidebar.tsx"), /prewarmSimCarrierIcons/);
+  assert.match(read("components/products/SupabaseMallContent.tsx"), /prewarmSimCarrierIcons/);
+  assert.match(read("components/products/AllProductsContent.tsx"), /prewarmSimCarrierIcons/);
+
+  // 4. Orders page removes admin demo toggle button
+  const ordersSrc = read("app/account/orders/page.tsx");
+  assert.doesNotMatch(ordersSrc, /admin-demo-orders-toggle/);
+  assert.doesNotMatch(ordersSrc, /演示案例 \(8\)/);
+
+  // 5. Eco transfer prefetches on hover and uses 1:1 warm porcelain skeleton without grey flash
+  const ecoSrc = read("components/eco-transfer/EcoTransferOutModal.tsx");
+  assert.match(ecoSrc, /export function prefetchEcoTransferStatus/);
+  assert.match(ecoSrc, /catalog-placeholder/);
+  assert.doesNotMatch(ecoSrc, /正在读取跨站划转资格/);
+  assert.match(read("app/account/page.tsx"), /prefetchEcoTransferStatus/);
+  assert.match(read("app/promotion/page.tsx"), /prefetchEcoTransferStatus/);
+
+  // 6. Login left stage card uses direct AnimatedCharacters import + min-h-[430px] + warm porcelain theme
+  const authSrc = read("components/auth/AuthScreen.tsx");
+  assert.match(authSrc, /import AnimatedCharacters from "@\/components\/auth\/AnimatedCharacters"/);
+  assert.doesNotMatch(authSrc, /dynamic\(\(\) => import\("@\/components\/auth\/AnimatedCharacters"\)/);
+  assert.match(authSrc, /data-testid="auth-warm-stage-card"/);
+  assert.match(authSrc, /min-h-\[430px\]/);
+});

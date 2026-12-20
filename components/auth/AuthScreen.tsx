@@ -41,12 +41,10 @@ import {
 } from "@/lib/auth/password-policy";
 import { cn } from "@/lib/utils";
 import { createSafeUuid, safeLocalStorageGet, safeLocalStorageSet } from "@/lib/browser/safe-storage";
-import dynamic from "next/dynamic";
 import AlternateLoginMethods from "@/components/auth/AlternateLoginMethods";
+import AnimatedCharacters from "@/components/auth/AnimatedCharacters";
 import StorefrontLocaleToggle from "@/components/i18n/StorefrontLocaleToggle";
 import TurnstileWidget from "@/components/security/TurnstileWidget";
-
-const AnimatedCharacters = dynamic(() => import("@/components/auth/AnimatedCharacters"), { ssr: false });
 import {
   getOrCreateProfile,
   getSupabaseBrowserClient,
@@ -633,15 +631,23 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
         </div>
 
         <div className="grid flex-1 items-center gap-8 py-8 lg:grid-cols-[minmax(0,1fr)_430px]">
-          {/* 左侧卡通角色舞台卡片（全新升级：极光星云琉璃剧场 Aurora Spatial Glass Studio 风格背景） */}
+          {/* 左侧暖瓷液态玻璃互动角色舞台（静态直出，零加载塌陷，色温与全站暖瓷焦糖体系高度统一） */}
           <section className="hidden lg:block">
-            <div className="relative max-w-xl overflow-hidden rounded-[36px] border border-white/95 bg-[linear-gradient(145deg,#f8fafc_0%,#eef2ff_38%,#f5f3ff_72%,#fff7ed_100%)] p-8 shadow-[inset_0_2px_6px_rgba(255,255,255,0.98),0_28px_72px_-16px_rgba(79,70,229,0.14),0_12px_32px_-8px_rgba(234,88,12,0.08)] backdrop-blur-2xl ring-1 ring-indigo-100/80">
-              {/* 建筑感空间微网格纹理 */}
+            <div
+              data-testid="auth-warm-stage-card"
+              className="relative max-w-xl overflow-hidden rounded-[36px] border border-white/95 bg-[linear-gradient(150deg,#FFFDF9_0%,#FDF5EB_46%,#F8EADB_100%)] p-8 shadow-[inset_0_2px_6px_rgba(255,255,255,0.98),0_28px_72px_-20px_rgba(145,86,40,0.22),0_10px_28px_-10px_rgba(217,99,37,0.12)] backdrop-blur-2xl ring-1 ring-[#E8D2BD]/75"
+            >
+              {/* 顶部液态镜面高光带 */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-10 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-white/95 to-transparent"
+              />
+              {/* 建筑感暖棕空间微网格纹理 */}
               <div
-                className="pointer-events-none absolute inset-0 opacity-[0.38]"
+                className="pointer-events-none absolute inset-0 opacity-[0.42]"
                 style={{
                   backgroundImage:
-                    "linear-gradient(to right, rgba(99, 102, 241, 0.08) 1px, transparent 1px), linear-gradient(to bottom, rgba(99, 102, 241, 0.08) 1px, transparent 1px)",
+                    "linear-gradient(to right, rgba(168, 108, 60, 0.08) 1px, transparent 1px), linear-gradient(to bottom, rgba(168, 108, 60, 0.08) 1px, transparent 1px)",
                   backgroundSize: "32px 32px",
                   maskImage:
                     "radial-gradient(ellipse 85% 75% at 50% 55%, #000 35%, transparent 100%)",
@@ -649,36 +655,36 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
                     "radial-gradient(ellipse 85% 75% at 50% 55%, #000 35%, transparent 100%)",
                 }}
               />
-              {/* 极光冷暖撞色弥散光球 */}
-              <div className="pointer-events-none absolute -left-16 -top-16 h-72 w-72 rounded-full bg-gradient-to-br from-sky-300/35 via-indigo-300/25 to-transparent blur-3xl" />
-              <div className="pointer-events-none absolute -right-16 top-12 h-80 w-80 rounded-full bg-gradient-to-bl from-violet-300/30 via-fuchsia-200/20 to-transparent blur-3xl" />
-              <div className="pointer-events-none absolute -bottom-20 left-1/4 h-64 w-80 rounded-full bg-gradient-to-t from-amber-300/35 via-orange-200/25 to-transparent blur-3xl" />
+              {/* 暖瓷焦糖弥散光晕 */}
+              <div className="pointer-events-none absolute -left-16 -top-16 h-72 w-72 rounded-full bg-gradient-to-br from-[#FFD6AE]/45 via-[#F6B47A]/25 to-transparent blur-3xl" />
+              <div className="pointer-events-none absolute -right-16 top-16 h-72 w-72 rounded-full bg-gradient-to-bl from-[#F8CCA0]/35 via-[#F2A66E]/18 to-transparent blur-3xl" />
+              <div className="pointer-events-none absolute -bottom-20 left-1/4 h-64 w-80 rounded-full bg-gradient-to-t from-[#F4BC86]/40 via-[#FCE2C4]/25 to-transparent blur-3xl" />
 
               <div className="relative">
-                {/* 极简品牌微排版与背书 */}
-                <div className="relative z-10 mb-6 space-y-3.5">
+                {/* 品牌微排版与 Xilu Hub 生态背书 */}
+                <div className="relative z-10 mb-5 space-y-3">
                   <div className="flex items-center justify-between">
-                    <div className="inline-flex items-center gap-2 rounded-full border border-indigo-200/70 bg-white/90 px-3.5 py-1 text-xs font-bold text-slate-800 shadow-2xs backdrop-blur-md">
-                      <span className="flex h-2 w-2 relative">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75"></span>
-                        <span className="relative inline-flex rounded-full h-2 w-2 bg-indigo-500"></span>
+                    <div className="inline-flex items-center gap-2 rounded-full border border-[#E6C7A8]/85 bg-white/90 px-3.5 py-1 text-xs font-bold text-[#3D2E24] shadow-xs backdrop-blur-md">
+                      <span className="relative flex h-2 w-2">
+                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#E07638] opacity-75"></span>
+                        <span className="relative inline-flex h-2 w-2 rounded-full bg-[#D96325]"></span>
                       </span>
-                      <span>Jianlian Hub · 全球数字商品与网络服务</span>
+                      <span>Xilu Hub · 全球数字商品与网络服务</span>
                     </div>
                   </div>
 
                   <div className="space-y-1.5">
-                    <h1 className="text-3xl font-black tracking-tight text-slate-900 sm:text-4xl">
+                    <h1 className="text-3xl font-black tracking-tight text-[#1C1612] sm:text-4xl">
                       开启你的数字体验
                     </h1>
-                    <p className="text-sm font-medium text-slate-600 leading-relaxed">
-                      安全、极速、放心的全球海外原生账户与数字化服务方案
+                    <p className="text-sm font-medium leading-relaxed text-[#6E5B4D]">
+                      安全、极速、放心的全球海外原生账户、国际 SIM 卡与数字化服务方案
                     </p>
                   </div>
                 </div>
 
-                {/* 卡通角色核心组件 */}
-                <div className="mt-4">
+                {/* 互动卡通角色舞台（固定 min-h-[430px] 锁定舞台高度，彻底消除加载塌陷） */}
+                <div className="mt-3 min-h-[430px]">
                   <AnimatedCharacters
                     email={email}
                     mode={currentMode}

@@ -258,7 +258,8 @@ test("Flagship v12+ wires site-wide high-fps scroll-morphing topbar, unified meg
   assert.match(announcementModal, /data-testid="announcement-modal-list"/);
   assert.match(announcementModal, /data-testid="announcement-modal-detail"/);
   assert.match(announcementModal, /data-testid="announcement-modal-published-at"/);
-  assert.match(announcementModal, /max-w-\[1020px\]/);
+  assert.match(announcementModal, /max-w-\[1080px\]/);
+  assert.match(announcementModal, /h-\[min\(86dvh,648px\)\]/);
   assert.match(announcementModal, /2026-05-15/);
   assert.match(announcementModal, /我已知晓/);
   assert.match(localeToggle, /compact\?:\s*boolean/);

@@ -15,7 +15,7 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import EcoTransferOutModal from "@/components/eco-transfer/EcoTransferOutModal";
+import EcoTransferOutModal, { prefetchEcoTransferStatus } from "@/components/eco-transfer/EcoTransferOutModal";
 import { useAccountEmail } from "@/components/account/AccountEmailContext";
 import AccountMembership from "@/components/account/AccountMembership";
 import glass from "@/components/account/AccountGlass.module.css";
@@ -177,6 +177,8 @@ export default function AccountOverviewPage() {
             size="sm"
             variant="outline"
             data-testid="account-eco-transfer-out-btn"
+            onMouseEnter={() => void prefetchEcoTransferStatus("weavetok")}
+            onFocus={() => void prefetchEcoTransferStatus("weavetok")}
             onClick={() => setEcoModalOpen(true)}
             className="h-9 shrink-0 rounded-xl border-orange-200/90 bg-white/80 px-3 text-xs font-semibold text-[#9A3412] hover:bg-orange-50"
           >

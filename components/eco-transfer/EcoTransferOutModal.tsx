@@ -196,6 +196,42 @@ function statusMeta(record: EcoTransferOutRecord): {
   };
 }
 
+const ECO_STATUS_CACHE_TTL_MS = 25_000;
+const ecoStatusMemoryCache = new Map<EcoTargetSite, { data: EcoStatusResponse; savedAt: number }>();
+const ecoStatusInflight = new Map<EcoTargetSite, Promise<EcoStatusResponse | null>>();
+
+function peekFreshEcoStatus(site: EcoTargetSite): EcoStatusResponse | null {
+  const hit = ecoStatusMemoryCache.get(site);
+  if (!hit) return null;
+  if (Date.now() - hit.savedAt > ECO_STATUS_CACHE_TTL_MS) return null;
+  return hit.data;
+}
+
+export function prefetchEcoTransferStatus(site: EcoTargetSite = "weavetok"): Promise<EcoStatusResponse | null> {
+  if (typeof window === "undefined") return Promise.resolve(null);
+  const cached = peekFreshEcoStatus(site);
+  if (cached) return Promise.resolve(cached);
+  const existing = ecoStatusInflight.get(site);
+  if (existing) return existing;
+  const req = fetch(`/api/eco-transfer/status?targetSite=${encodeURIComponent(site)}`, {
+    cache: "no-store",
+  })
+    .then(async (res) => {
+      const json = (await res.json().catch(() => null)) as EcoStatusResponse | null;
+      if (res.ok && json) {
+        ecoStatusMemoryCache.set(site, { data: json, savedAt: Date.now() });
+        return json;
+      }
+      return null;
+    })
+    .catch(() => null)
+    .finally(() => {
+      ecoStatusInflight.delete(site);
+    });
+  ecoStatusInflight.set(site, req);
+  return req;
+}
+
 export default function EcoTransferOutModal({
   open,
   onOpenChange,
@@ -230,7 +266,7 @@ export default function EcoTransferOutModal({
     setCooldownUntilMs(safe > 0 ? Date.now() + safe * 1000 : null);
   }, []);
 
-  const [statusData, setStatusData] = useState<EcoStatusResponse | null>(null);
+  const [statusData, setStatusData] = useState<EcoStatusResponse | null>(() => peekFreshEcoStatus("weavetok"));
   const [loading, setLoading] = useState<boolean>(false);
   const [checkingTarget, setCheckingTarget] = useState<boolean>(false);
   const [refreshingRecords, setRefreshingRecords] = useState<boolean>(false);
@@ -242,7 +278,7 @@ export default function EcoTransferOutModal({
   const submittingRef = useRef<boolean>(false);
   const sendingOtpLockRef = useRef<boolean>(false);
   const sendOtpSeqRef = useRef<number>(0);
-  const hasLoadedStatusRef = useRef<boolean>(false);
+  const hasLoadedStatusRef = useRef<boolean>(Boolean(peekFreshEcoStatus("weavetok")));
   const statusRequestSeqRef = useRef<number>(0);
 
   const invalidateOtpAndResetCf = useCallback(() => {
@@ -266,6 +302,11 @@ export default function EcoTransferOutModal({
       setCooldownUntilMs(null);
       setRetryingId(null);
       invalidateOtpAndResetCf();
+      const warm = peekFreshEcoStatus("weavetok");
+      if (warm) {
+        hasLoadedStatusRef.current = true;
+        setStatusData(warm);
+      }
     } else {
       statusRequestSeqRef.current += 1;
       sendOtpSeqRef.current += 1;
@@ -298,6 +339,7 @@ export default function EcoTransferOutModal({
           throw new Error(json?.error || "读取跨站划转状态失败，请稍后重试");
         }
         hasLoadedStatusRef.current = true;
+        ecoStatusMemoryCache.set(target, { data: json, savedAt: Date.now() });
         setStatusData(json);
       } catch (err) {
         if (reqSeq !== statusRequestSeqRef.current) return;
@@ -655,21 +697,55 @@ export default function EcoTransferOutModal({
               loading || !inlineError ? (
                 <div
                   data-testid="eco-transfer-initial-skeleton"
-                  className="space-y-3.5 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4"
+                  role="status"
+                  aria-label="正在同步跨站划转状态"
+                  className="min-w-0 space-y-4"
                 >
-                  <div className="flex items-center gap-2 text-sm text-slate-600">
-                    <Loader2 className="h-4 w-4 animate-spin text-primary" />
-                    <span>正在读取跨站划转资格...</span>
+                  {/* 1. 目标站点选择 1:1 等高暖瓷骨架 */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="catalog-placeholder h-4 w-44 rounded-md border border-[#EAD8C8]/70" />
+                      <div className="catalog-placeholder h-3.5 w-32 rounded-md border border-[#EAD8C8]/60" style={{ animationDelay: "45ms" }} />
+                    </div>
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      <div className="catalog-placeholder h-[62px] rounded-xl border border-[#EAD8C8]/75" style={{ animationDelay: "60ms" }} />
+                      <div className="catalog-placeholder h-[62px] rounded-xl border border-[#EAD8C8]/75" style={{ animationDelay: "95ms" }} />
+                    </div>
+                    <div className="catalog-placeholder h-[38px] rounded-xl border border-[#EAD8C8]/70" style={{ animationDelay: "125ms" }} />
                   </div>
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                    <div className="h-16 animate-pulse rounded-xl bg-slate-200/70" />
-                    <div className="h-16 animate-pulse rounded-xl bg-slate-200/70" />
+
+                  {/* 2. 资金来源 1:1 等高双卡骨架 */}
+                  <div className="space-y-2">
+                    <div className="catalog-placeholder h-4 w-36 rounded-md border border-[#EAD8C8]/70" style={{ animationDelay: "150ms" }} />
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      <div className="catalog-placeholder h-[86px] rounded-xl border border-[#EAD8C8]/75" style={{ animationDelay: "175ms" }} />
+                      <div className="catalog-placeholder h-[86px] rounded-xl border border-[#EAD8C8]/75" style={{ animationDelay: "205ms" }} />
+                    </div>
                   </div>
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                    <div className="h-20 animate-pulse rounded-xl bg-slate-200/70" />
-                    <div className="h-20 animate-pulse rounded-xl bg-slate-200/70" />
+
+                  {/* 3. 划转金额输入框 1:1 等高骨架 */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="catalog-placeholder h-4 w-48 rounded-md border border-[#EAD8C8]/70" style={{ animationDelay: "230ms" }} />
+                      <div className="catalog-placeholder h-3.5 w-24 rounded-md border border-[#EAD8C8]/60" style={{ animationDelay: "250ms" }} />
+                    </div>
+                    <div className="catalog-placeholder h-10 w-full rounded-xl border border-[#EAD8C8]/75" style={{ animationDelay: "270ms" }} />
                   </div>
-                  <div className="h-10 animate-pulse rounded-xl bg-slate-200/70" />
+
+                  {/* 4. 安全验证框 1:1 等高骨架 */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="catalog-placeholder h-4 w-44 rounded-md border border-[#EAD8C8]/70" style={{ animationDelay: "295ms" }} />
+                      <div className="catalog-placeholder h-3.5 w-36 rounded-md border border-[#EAD8C8]/60" style={{ animationDelay: "315ms" }} />
+                    </div>
+                    <div className="catalog-placeholder min-h-[126px] w-full rounded-xl border border-[#EAD8C8]/75" style={{ animationDelay: "340ms" }} />
+                  </div>
+
+                  {/* 底部操作栏等高占位 */}
+                  <div className="flex items-center justify-end gap-2 border-t border-[#EAD8C8]/70 pt-3">
+                    <div className="catalog-placeholder h-10 w-16 rounded-xl border border-[#EAD8C8]/70" />
+                    <div className="catalog-placeholder h-10 w-44 rounded-xl border border-[#EAD8C8]/75" style={{ animationDelay: "60ms" }} />
+                  </div>
                 </div>
               ) : (
                 <div className="space-y-3 rounded-xl border border-red-200 bg-red-50/80 p-4 text-xs text-red-700">

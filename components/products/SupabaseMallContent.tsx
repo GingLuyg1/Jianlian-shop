@@ -6,6 +6,10 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   formatStorefrontProductName,
 } from "@/lib/products/sim-brand-presentation";
+import {
+  prewarmSimCarrierIcons,
+  prewarmStorefrontCategoryIcons,
+} from "@/lib/catalog/storefront-icon-preloader";
 import { checkoutHref } from "@/lib/products/checkout-navigation";
 import { getPublicStockDisplay } from "@/lib/products/delivery-and-stock";
 import {
@@ -486,6 +490,14 @@ function SupabaseMallContentInner({
       : baseTitle;
     setRouteDocumentTitle(`${subTitle} | Jianlian Shop`);
   }, [fallbackTitle, primaryNames, resolvedCategory?.name, selectedSubcategory]);
+
+  useEffect(() => {
+    if (productCategory === "sim-cards") {
+      prewarmSimCarrierIcons();
+    } else {
+      prewarmStorefrontCategoryIcons();
+    }
+  }, [productCategory]);
 
   useEffect(() => {
     const rows = categorySnapshot.rows;
@@ -1607,6 +1619,9 @@ function CategoryButton({
             <img
               src={category.displayImage}
               alt={category.name}
+              loading="eager"
+              fetchPriority="high"
+              decoding="sync"
               onError={(event) => setProductImageFallback(event.currentTarget)}
               className="h-full w-full scale-[1.04] object-cover"
             />
@@ -1680,6 +1695,9 @@ function CategoryButton({
             <img
               src={category.displayImage}
               alt={category.name}
+              loading="eager"
+              fetchPriority="high"
+              decoding="sync"
               onError={(event) => setProductImageFallback(event.currentTarget)}
               className="h-full w-full scale-[1.04] object-cover"
             />
@@ -2265,7 +2283,7 @@ function CatalogProductIcon({ product, category, isMobile, priority = false }: {
       data-selection-icon
       className={cn(
         sizeClass,
-        "relative grid place-items-center overflow-hidden bg-transparent ring-1 ring-inset ring-black/[0.07] shadow-[0_6px_12px_-6px_rgba(15,23,42,0.22),0_2px_4px_-2px_rgba(15,23,42,0.12)] transition-transform duration-200 group-hover:scale-[1.04]"
+        "relative grid place-items-center overflow-hidden bg-[#f6ede3]/75 ring-1 ring-inset ring-black/[0.07] shadow-[0_6px_12px_-6px_rgba(15,23,42,0.22),0_2px_4px_-2px_rgba(15,23,42,0.12)] transition-transform duration-200 group-hover:scale-[1.04]"
       )}
     >
       <img
@@ -2275,7 +2293,7 @@ function CatalogProductIcon({ product, category, isMobile, priority = false }: {
         height={pxSize}
         loading="eager"
         fetchPriority={priority ? "high" : "auto"}
-        decoding="async"
+        decoding="sync"
         className="h-full w-full scale-[1.04] object-cover"
         onError={() => setFailed(values => [...values, source])}
       />

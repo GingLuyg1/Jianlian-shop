@@ -48,7 +48,9 @@ export default function RegionFlagBadge({
         <img
           src={flagSrc}
           alt={label ? `${label}国旗` : code}
-          decoding="async"
+          loading="eager"
+          fetchPriority="high"
+          decoding="sync"
           onError={() => setFailed(true)}
           className="h-full w-full object-cover"
         />
