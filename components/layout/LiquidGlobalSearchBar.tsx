@@ -1,5 +1,6 @@
 "use client";
 
+import { track } from "@/lib/analytics/client";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -185,6 +186,7 @@ export default function LiquidGlobalSearchBar({
               };
             });
           setResults(mapped);
+          track(mapped.length ? "search" : "empty");
           setTotalMatches(Number(payload.data?.total ?? mapped.length));
         })
         .catch(() => {
@@ -321,6 +323,7 @@ export default function LiquidGlobalSearchBar({
                 return (
                   <Link
                     key={item.id}
+                    data-analytics-product={item.id}
                     href={targetHref}
                     onClick={(e) => {
                       e.preventDefault();

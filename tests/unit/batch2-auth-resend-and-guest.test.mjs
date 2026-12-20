@@ -112,10 +112,9 @@ test("Trusted client IP extraction honors TRUSTED_PROXY_MODE, validates with nod
   assert.equal(normalizeValidIp("203.0.113.5:54321"), "203.0.113.5");
   assert.equal(normalizeValidIp("[2001:db8::1]:443"), "2001:db8::1");
 
-  // All 9 call sites consolidated onto lib/security/client-ip.ts
+  // Remaining IP consumers consolidated onto lib/security/client-ip.ts
   const consolidatedFiles = [
     "lib/security/rate-limit.ts",
-    "app/api/analytics/page-view/route.ts",
     "app/api/tools/network-check/route.ts",
     "lib/auth/agent-v1-auth.ts",
     "lib/payments/request-client-ip.ts",

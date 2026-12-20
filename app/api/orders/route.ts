@@ -1,3 +1,4 @@
+import { identity } from "@/lib/analytics/identity";
 import { verifySupplierOrderFulfillmentReadiness } from "@/lib/providers/core/supplier-order-preflight";
 import { NextResponse } from "next/server";
 import { authorizeBitrefillStorefrontOrder } from "@/lib/providers/bitrefill/production-server";
@@ -1094,6 +1095,14 @@ export async function POST(request: Request) {
     }
 
     completedOrder = { requestId: clientRequestId, orderId, orderNo: rpcOrderNo };
+    // Optional attribution must never reject or roll back a completed checkout.
+    try {
+      const [visitor, session] = (request.headers.get("x-visit") ?? "").split(".");
+      const keys = identity(visitor, session);
+      if (keys) await getSupabaseServiceRoleClient()?.from("behavior_events")
+        .upsert({ ...keys, kind: "order", order_id: orderId, product_id: productId, sku_id: resolvedSkuId || null },
+          { onConflict: "order_id", ignoreDuplicates: true }).abortSignal(AbortSignal.timeout(600));
+    } catch { /* fail open */ }
     logOrderPostProcess({ requestId: clientRequestId, stage: "RPC_COMPLETED", orderId, orderNo: rpcOrderNo });
 
     await freezeBitrefillOrderBinding(getSupabaseServiceRoleClient(), {

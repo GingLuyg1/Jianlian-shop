@@ -1,6 +1,7 @@
 import "server-only";
 
 export type PageViewInsertRow = {
+  visit_date?: string;
   page_path: string;
   referrer_path: string | null;
   visitor_key: string;
@@ -9,6 +10,7 @@ export type PageViewInsertRow = {
   user_agent_hash: string | null;
   ip_hash: string | null;
   metadata: {
+    device?: string;
     source: string;
     version: number;
     page_type: string;

@@ -60,6 +60,14 @@ async function fetchProductCtrScores(): Promise<Map<string, number>> {
     set.add(visitorKey);
   };
 
+  // New page paths are redacted. Restore catalog ranking signals from verified product IDs.
+  const details = await selectAllPaginated<{product_id:string;visitor_key:string}>(
+    (from,to)=>service.from("behavior_events").select("product_id,visitor_key")
+      .eq("kind","detail").gte("happened_at",sinceIso).order("happened_at",{ascending:false}).range(from,to),
+    { pageSize: POSTGREST_PAGE_SIZE, maxRows: MAX_VISIT_ROWS }
+  );
+  if (!details.error) for (const row of details.rows) recordToken(row.product_id, row.visitor_key);
+
   for (const row of res.rows) {
     const path = typeof row.page_path === "string" ? row.page_path : "";
     const vk = typeof row.visitor_key === "string" ? row.visitor_key.trim() : "";

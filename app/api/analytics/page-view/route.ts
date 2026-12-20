@@ -1,18 +1,14 @@
-import { createHash } from "crypto";
+import { identity } from "@/lib/analytics/identity";
+import { cleanPath, kinds, source, uuid } from "@/lib/analytics/privacy";
 import { NextResponse } from "next/server";
 
 import {
   createPageViewBuffer,
-  hasSupabaseAuthCookie,
   type PageViewInsertRow,
 } from "@/lib/analytics/page-view-buffer";
-import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { createRequestId, logServerEvent } from "@/lib/monitoring/logger";
-import { getTrustedClientIp } from "@/lib/security/client-ip";
 
-const EXCLUDED_PREFIXES = ["/admin", "/api", "/_next", "/assets", "/favicon", "/robots.txt", "/sitemap", "/health"];
-const SENSITIVE_QUERY_KEYS = ["token", "access_token", "refresh_token", "code", "password", "payment", "session", "signature", "sign", "key"];
 const MAX_BODY_BYTES = 4096;
 const DUPLICATE_WINDOW_MS = 2500;
 const FLUSH_INTERVAL_MS = 12_000;
@@ -36,7 +32,10 @@ const pageViewBuffer = createPageViewBuffer({
     const requestId = createRequestId("pageview-batch");
     const databaseCode =
       databaseError && typeof databaseError === "object"
-        ? String((databaseError as { code?: unknown }).code ?? "").slice(0, 80) || null
+        ? String((databaseError as { code?: unknown }).code ?? "").slice(
+            0,
+            80,
+          ) || null
         : null;
     logServerEvent({
       level: "warn",
@@ -59,11 +58,16 @@ function json(body: unknown, status = 200) {
   return response;
 }
 
-function telemetryUnavailable(reason: "service_role_unavailable" | "database_write_failed", databaseError?: unknown) {
+function telemetryUnavailable(
+  reason: "service_role_unavailable" | "database_write_failed",
+  databaseError?: unknown,
+) {
   const requestId = createRequestId("pageview");
-  const databaseCode = databaseError && typeof databaseError === "object"
-    ? String((databaseError as { code?: unknown }).code ?? "").slice(0, 80) || null
-    : null;
+  const databaseCode =
+    databaseError && typeof databaseError === "object"
+      ? String((databaseError as { code?: unknown }).code ?? "").slice(0, 80) ||
+        null
+      : null;
   logServerEvent({
     level: "warn",
     category: "performance",
@@ -76,45 +80,16 @@ function telemetryUnavailable(reason: "service_role_unavailable" | "database_wri
     errorCode: databaseCode ?? reason.toUpperCase(),
     metadata: { reason },
   });
-  return json({ ok: true, accepted: true, stored: false, reason: "telemetry_unavailable", request_id: requestId }, 202);
-}
-
-function hash(value: string) {
-  return createHash("sha256").update(value).digest("hex");
-}
-
-function sanitizePath(input: unknown) {
-  if (typeof input !== "string") return null;
-  let url: URL;
-  try {
-    url = input.startsWith("http") ? new URL(input) : new URL(input, "https://www.jianlian.shop");
-  } catch {
-    return null;
-  }
-
-  const pathname = url.pathname || "/";
-  if (EXCLUDED_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))) return null;
-
-  const safeParams = new URLSearchParams();
-  url.searchParams.forEach((value, key) => {
-    const normalizedKey = key.toLowerCase();
-    if (SENSITIVE_QUERY_KEYS.some((sensitiveKey) => normalizedKey.includes(sensitiveKey))) return;
-    if (value.length > 80) return;
-    safeParams.set(key, value);
-  });
-
-  const query = safeParams.toString();
-  return `${pathname}${query ? `?${query}` : ""}`.slice(0, 512);
-}
-
-function sanitizeReferrerHost(input: unknown) {
-  if (typeof input !== "string" || !input.trim()) return null;
-  try {
-    const url = new URL(input);
-    return url.hostname.slice(0, 120);
-  } catch {
-    return null;
-  }
+  return json(
+    {
+      ok: true,
+      accepted: true,
+      stored: false,
+      reason: "telemetry_unavailable",
+      request_id: requestId,
+    },
+    202,
+  );
 }
 
 function inferPageType(path: string) {
@@ -123,73 +98,92 @@ function inferPageType(path: string) {
   if (path.startsWith("/products")) return "product_list";
   if (path.startsWith("/login") || path.startsWith("/register")) return "auth";
   if (path.startsWith("/order-query")) return "order_query";
-  if (path.startsWith("/legal") || path.startsWith("/privacy") || path.startsWith("/terms")) return "legal";
+  if (
+    path.startsWith("/legal") ||
+    path.startsWith("/privacy") ||
+    path.startsWith("/terms")
+  )
+    return "legal";
   return "public_page";
 }
 
-function getClientIp(request: Request) {
-  return getTrustedClientIp(request) ?? "";
-}
-
 export async function POST(request: Request) {
-  const { checkRateLimit, getRequestSourceKey } = await import("@/lib/security/rate-limit");
-  const rateLimit = checkRateLimit("catalog_read", `pv:${getRequestSourceKey(request)}`);
-  if (!rateLimit.allowed) return json({ ok: true, skipped: true, reason: "rate_limited" });
+  const { checkRateLimit, getRequestSourceKey } =
+    await import("@/lib/security/rate-limit");
+  const rateLimit = checkRateLimit(
+    "catalog_read",
+    `pv:${getRequestSourceKey(request)}`,
+  );
+  if (!rateLimit.allowed)
+    return json({ ok: true, skipped: true, reason: "rate_limited" });
 
   const contentLength = Number(request.headers.get("content-length") ?? 0);
-  if (contentLength > MAX_BODY_BYTES) return json({ ok: false, error: "统计请求过大" }, 413);
+  if (contentLength > MAX_BODY_BYTES)
+    return json({ ok: false, error: "统计请求过大" }, 413);
 
   const userAgent = request.headers.get("user-agent") ?? "";
   if (!userAgent || BOT_USER_AGENT_PATTERN.test(userAgent)) {
     return json({ ok: true, skipped: true, reason: "bot" });
   }
 
-  const body = (await request.json().catch(() => ({}))) as {
-    path?: unknown;
-    referrer?: unknown;
-    visitorKey?: unknown;
-    sessionKey?: unknown;
-  };
-
-  const pagePath = sanitizePath(body.path);
-  if (!pagePath) return json({ ok: true, skipped: true });
-
-  const rawVisitorKey = typeof body.visitorKey === "string" ? body.visitorKey.trim() : "";
-  if (!rawVisitorKey || rawVisitorKey.length > 128) return json({ ok: false, error: "访问标识无效" }, 400);
-
-  const serviceClient = getSupabaseServiceRoleClient();
-  if (!serviceClient) return telemetryUnavailable("service_role_unavailable");
-
-  let userId: string | null = null;
-  if (hasSupabaseServerConfig() && hasSupabaseAuthCookie(request)) {
-    const supabase = getSupabaseServerClient();
-    const { data } = await supabase.auth.getUser();
-    userId = data.user?.id ?? null;
+  if (
+    request.headers.get("sec-fetch-site") !== "same-origin" ||
+    !request.headers.get("content-type")?.startsWith("application/json") ||
+    !contentLength
+  )
+    return json({ ok: false }, 403);
+  const body = await request.json().catch(() => null);
+  const keys = identity(body?.visitorKey, body?.sessionKey);
+  const pagePath = cleanPath(body?.path);
+  if (!keys || !pagePath) return json({ ok: false }, 400);
+  const service = getSupabaseServiceRoleClient();
+  if (!service) return telemetryUnavailable("service_role_unavailable");
+  const { kind, product, sku } = body;
+  if (kind !== "page") {
+    if (
+      !kinds.includes(kind) ||
+      (!["search", "empty", "payment_error"].includes(kind) &&
+        !uuid.test(product)) ||
+      (sku && !uuid.test(sku))
+    )
+      return json({ ok: false }, 400);
+    const { error } = await service
+      .from("behavior_events")
+      .insert({
+        ...keys,
+        kind,
+        product_id: product ?? null,
+        sku_id: sku ?? null,
+      });
+    return json({ ok: !error }, error ? 400 : 202);
   }
-
-  const ip = getClientIp(request);
-  const visitorKey = `anon:${hash(rawVisitorKey).slice(0, 64)}`;
-  const sessionKey =
-    typeof body.sessionKey === "string" && body.sessionKey.trim()
-      ? hash(body.sessionKey.trim()).slice(0, 64)
-      : null;
-
+  const host =
+    typeof body.referrer === "string" ? source(body.referrer) : "直接或站内";
   const { duplicate } = pageViewBuffer.enqueue({
+    ...keys,
+    visit_date: new Date().toISOString(),
     page_path: pagePath,
-    referrer_path: sanitizeReferrerHost(body.referrer),
-    visitor_key: visitorKey,
-    user_id: userId,
-    session_key: sessionKey,
-    user_agent_hash: userAgent ? hash(userAgent).slice(0, 64) : null,
-    ip_hash: ip ? hash(ip).slice(0, 64) : null,
+    referrer_path:
+      host === "直接或站内"
+        ? null
+        : host === "其他外部"
+          ? "other.external"
+          : host,
+    user_id: null,
+    user_agent_hash: null,
+    ip_hash: null,
     metadata: {
+      device: /ipad|tablet|android(?!.*mobile)/i.test(userAgent)
+        ? "平板"
+        : /mobile|iphone/i.test(userAgent)
+          ? "手机"
+          : "桌面",
       source: "frontend_page_view",
-      version: 2,
+      version: 3,
       page_type: inferPageType(pagePath),
       environment: process.env.NODE_ENV,
     },
   });
-
   if (duplicate) {
     return json({ ok: true, skipped: true, reason: "duplicate" });
   }

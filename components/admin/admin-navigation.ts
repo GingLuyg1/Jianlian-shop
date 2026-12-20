@@ -101,10 +101,11 @@ export const adminNavigationItems: readonly AdminNavigationItem[] = [
     key: "operations",
     label: "运营设置",
     icon: SlidersHorizontal,
-    routePrefixes: ["/admin/settings", "/admin/notifications", "/admin/finance", "/admin/reports"],
+    routePrefixes: ["/admin/behavior", "/admin/settings", "/admin/notifications", "/admin/finance", "/admin/reports"],
     children: [
       { label: "站点设置", href: "/admin/settings" },
       { label: "邮件通知", href: "/admin/notifications/email-deliveries" },
+      { label: "用户行为分析", href: "/admin/behavior" },
       { label: "财务与报表", href: "/admin/finance" },
     ],
   },
