@@ -21,6 +21,7 @@ import {
   storefrontCategoryPaths,
 } from "@/lib/catalog/visible-storefront-category-routes";
 import { checkoutHref } from "@/lib/products/checkout-navigation";
+import { formatStorefrontProductName } from "@/lib/products/sim-brand-presentation";
 import { getPublicStockDisplay } from "@/lib/products/delivery-and-stock";
 import {
   computeProductSalesCount,
@@ -45,6 +46,85 @@ import { stripProductSubcategoryPrefix } from "./SupabaseMallContent";
 type SortMode = "recommended" | "sales" | "price_asc" | "price_desc";
 
 const PAGE_SIZE = 48;
+const ALL_PRODUCTS_COUNT_HINTS_KEY = "jianlian_all_products_count_hints";
+
+function readAllProductsCountHints(): Record<string, number> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.sessionStorage.getItem(ALL_PRODUCTS_COUNT_HINTS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const clean: Record<string, number> = {};
+    for (const [key, val] of Object.entries(parsed ?? {})) {
+      if (typeof val === "number" && Number.isFinite(val) && val >= 0) {
+        clean[key] = Math.floor(val);
+      }
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+function writeAllProductsCountHint(key: string, count: number) {
+  if (typeof window === "undefined" || !key) return;
+  try {
+    const current = readAllProductsCountHints();
+    current[key] = Math.max(0, Math.floor(count));
+    const keys = Object.keys(current);
+    while (keys.length > 32) {
+      const oldest = keys.shift();
+      if (oldest) delete current[oldest];
+    }
+    window.sessionStorage.setItem(ALL_PRODUCTS_COUNT_HINTS_KEY, JSON.stringify(current));
+  } catch {
+    /* Ignore storage quota errors */
+  }
+}
+
+function AllProductSkeletonItem({ idx, isMobile }: { idx: number; isMobile: boolean }) {
+  if (isMobile) {
+    return (
+      <div
+        data-testid="mobile-all-product-skeleton-card"
+        className="catalog-placeholder flex w-full flex-col rounded-2xl border border-[#efe2d5] px-3.5 py-3"
+        style={{ animationDelay: `${Math.min((idx % 8) * 90, 540)}ms` }}
+      >
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[24%] bg-orange-50/90">
+            <span className="h-2.5 w-2.5 rounded-full bg-[#ea580c]/35" />
+          </div>
+          <div className="min-w-0 flex-1 space-y-2">
+            <div className="h-3.5 rounded-md bg-gradient-to-r from-[#f3e5d7] to-[#faf2ea]" style={{ width: `${[68, 76, 62, 72, 64][idx % 5]}%` }} />
+            <div className="h-2.5 rounded-md bg-[#f7eee4]" style={{ width: `${[46, 54, 42, 50, 44][idx % 5]}%` }} />
+          </div>
+        </div>
+        <div className="mt-2.5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 border-t border-orange-100/75 pt-2">
+          <div className="h-4 w-16 rounded-md bg-orange-50/90" />
+          <div className="h-4 w-14 rounded-md bg-[#efe0d0]" />
+          <div className="h-4 w-14 rounded-full bg-[#f7eee4]" />
+          <div className="h-4 w-12 rounded-full bg-orange-50/90" />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="catalog-placeholder flex h-[74px] items-center gap-3 rounded-2xl border px-4"
+      style={{ animationDelay: `${Math.min((idx % 10) * 95, 665)}ms` }}
+    >
+      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-orange-50/90">
+        <span className="h-2.5 w-2.5 rounded-full bg-[#ea580c]/35" />
+      </div>
+      <div className="flex-1 space-y-2">
+        <div className="h-3.5 rounded-md bg-gradient-to-r from-[#f3e5d7] to-[#faf2ea]" style={{ width: `${[60, 68, 74, 54, 64][idx % 5]}%` }} />
+        <div className="h-2.5 rounded-md bg-[#f7eee4]" style={{ width: `${[40, 48, 52, 36, 44][idx % 5]}%` }} />
+      </div>
+      <div className="h-5 w-16 rounded-full bg-orange-50/95" />
+    </div>
+  );
+}
 
 const SORT_OPTIONS: Array<{ value: SortMode; label: string; desc: string }> = [
   { value: "recommended", label: "推荐排序", desc: "按后台配置顺序优先推荐" },
@@ -184,6 +264,11 @@ export default function AllProductsContent() {
   const [loadedRenderKey, setLoadedRenderKey] = useState(() => (initialCached ? initialRenderKey : ""));
   const [error, setError] = useState("");
   const [retryNonce, setRetryNonce] = useState(0);
+  const [countHints, setCountHints] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    setCountHints(readAllProductsCountHints());
+  }, []);
 
   const requestIdRef = useRef(0);
   const lastCommittedRef = useRef<{ key: string; result: unknown } | null>(
@@ -378,6 +463,10 @@ export default function AllProductsContent() {
         );
         setTotal(result.total);
         setTotalPages(result.totalPages);
+        writeAllProductsCountHint(currentKey, result.products.length);
+        setCountHints((prev) =>
+          prev[currentKey] === result.products.length ? prev : { ...prev, [currentKey]: result.products.length }
+        );
         if (result.page && result.page !== page) {
           setPage(result.page);
         }
@@ -501,6 +590,17 @@ export default function AllProductsContent() {
   }, [isGiftCardTabActive, sortMode]);
 
   const currentSortOption = visibleSortOptions.find((item) => item.value === sortMode) ?? visibleSortOptions[0];
+  const expectedSkeletonCount = useMemo(() => {
+    const hinted = countHints[listRenderKey];
+    const maxVisible = isMobile ? 8 : 16;
+    if (hinted !== undefined) {
+      return Math.min(hinted, maxVisible);
+    }
+    if (products.length > 0 && !appliedSearch) {
+      return Math.min(Math.max(products.length, 2), isMobile ? 6 : 12);
+    }
+    return isMobile ? 5 : 10;
+  }, [appliedSearch, countHints, isMobile, listRenderKey, products.length]);
 
   return (
     <PublicLayout contentClassName={cn(mallContentClassName, isMobile && "!px-3 !py-2.5 !overflow-visible")}>
@@ -784,31 +884,32 @@ export default function AllProductsContent() {
               </button>
             </div>
           ) : loading && products.length === 0 ? (
-            <div
-              className={cn(
-                "mt-3.5 grid min-h-[320px] flex-1 grid-cols-1 content-start gap-2.5 overflow-hidden",
-                !isMobile && "xl:grid-cols-2"
-              )}
-              role="status"
-              aria-label="商品列表加载中"
-            >
-              {Array.from({ length: 20 }).map((_, idx) => (
-                <div
-                  key={idx}
-                  className="catalog-placeholder flex h-[74px] items-center gap-3 rounded-2xl border px-4"
-                  style={{ animationDelay: `${Math.min((idx % 10) * 110, 770)}ms` }}
-                >
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-orange-50/90">
-                    <span className="h-2.5 w-2.5 rounded-full bg-[#ea580c]/35" />
-                  </div>
-                  <div className="flex-1 space-y-2">
-                    <div className="h-3.5 rounded-md bg-gradient-to-r from-[#f3e5d7] to-[#faf2ea]" style={{ width: `${[60, 68, 74, 54, 64][idx % 5]}%` }} />
-                    <div className="h-2.5 rounded-md bg-[#f7eee4]" style={{ width: `${[40, 48, 52, 36, 44][idx % 5]}%` }} />
-                  </div>
-                  <div className="h-5 w-16 rounded-full bg-orange-50/95" />
+            expectedSkeletonCount === 0 ? (
+              <div
+                className="mt-3.5 flex min-h-[260px] flex-1 items-center justify-center rounded-2xl bg-white/70 p-8"
+                role="status"
+                aria-label="商品列表加载中"
+              >
+                <div className="w-full max-w-[300px] space-y-2.5 text-center">
+                  <div className="catalog-placeholder mx-auto h-4 w-32 rounded-md border border-orange-100/70" />
+                  <div className="catalog-placeholder mx-auto h-3 w-48 rounded-md border border-orange-100/60" />
                 </div>
-              ))}
-            </div>
+              </div>
+            ) : (
+              <div
+                data-skeleton-count={expectedSkeletonCount}
+                className={cn(
+                  "mt-3.5 grid min-h-[320px] flex-1 grid-cols-1 content-start gap-2.5 overflow-hidden",
+                  !isMobile && "xl:grid-cols-2"
+                )}
+                role="status"
+                aria-label="商品列表加载中"
+              >
+                {Array.from({ length: expectedSkeletonCount }).map((_, idx) => (
+                  <AllProductSkeletonItem key={idx} idx={idx} isMobile={isMobile} />
+                ))}
+              </div>
+            )
           ) : products.length === 0 ? (
             <div className="flex min-h-[260px] flex-1 items-center justify-center rounded-2xl bg-white p-8 text-center">
               <div className="space-y-2">
@@ -859,32 +960,35 @@ export default function AllProductsContent() {
           ) : (
             <div className="relative mt-3.5 flex min-h-0 flex-1 flex-col">
               {showOverlayLoader ? (
-                <div
-                  data-testid="all-products-refresh-skeleton"
-                  className={cn(
-                    "pointer-events-none absolute inset-0 z-20 grid grid-cols-1 content-start gap-2.5 overflow-hidden rounded-2xl bg-[#fffdfa]",
-                    !isMobile && "xl:grid-cols-2"
-                  )}
-                  role="status"
-                  aria-label="商品列表刷新中"
-                >
-                  {Array.from({ length: 20 }).map((_, idx) => (
-                    <div
-                      key={idx}
-                      className="catalog-placeholder flex h-[74px] items-center gap-3 rounded-2xl border px-4"
-                      style={{ animationDelay: `${Math.min((idx % 10) * 110, 770)}ms` }}
-                    >
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-orange-50/90">
-                        <span className="h-2.5 w-2.5 rounded-full bg-[#ea580c]/35" />
-                      </div>
-                      <div className="flex-1 space-y-2">
-                        <div className="h-3.5 rounded-md bg-gradient-to-r from-[#f3e5d7] to-[#faf2ea]" style={{ width: `${[60, 68, 74, 54, 64][idx % 5]}%` }} />
-                        <div className="h-2.5 rounded-md bg-[#f7eee4]" style={{ width: `${[40, 48, 52, 36, 44][idx % 5]}%` }} />
-                      </div>
-                      <div className="h-5 w-16 rounded-full bg-orange-50/95" />
+                expectedSkeletonCount === 0 ? (
+                  <div
+                    data-testid="all-products-refresh-skeleton"
+                    data-skeleton-count={0}
+                    className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-2xl bg-[#fffdfa]/92 p-8 backdrop-blur-[2px]"
+                    role="status"
+                    aria-label="商品列表刷新中"
+                  >
+                    <div className="w-full max-w-[300px] space-y-2.5 text-center">
+                      <div className="catalog-placeholder mx-auto h-4 w-32 rounded-md border border-orange-100/70" />
+                      <div className="catalog-placeholder mx-auto h-3 w-48 rounded-md border border-orange-100/60" />
                     </div>
-                  ))}
-                </div>
+                  </div>
+                ) : (
+                  <div
+                    data-testid="all-products-refresh-skeleton"
+                    data-skeleton-count={expectedSkeletonCount}
+                    className={cn(
+                      "pointer-events-none absolute inset-0 z-20 grid grid-cols-1 content-start gap-2.5 overflow-hidden rounded-2xl bg-[#fffdfa]/94 backdrop-blur-[2px]",
+                      !isMobile && "xl:grid-cols-2"
+                    )}
+                    role="status"
+                    aria-label="商品列表刷新中"
+                  >
+                    {Array.from({ length: expectedSkeletonCount }).map((_, idx) => (
+                      <AllProductSkeletonItem key={idx} idx={idx} isMobile={isMobile} />
+                    ))}
+                  </div>
+                )
               ) : null}
             <div
               key={loadedRenderKey || listRenderKey}
@@ -924,7 +1028,8 @@ export default function AllProductsContent() {
                     });
                 const badge = extractCategoryBadge(product.categoryLabel);
                 const cleanDesc = stripProductSubcategoryPrefix(product.description);
-                const imageSrc = resolveProductImageSrc(product.imageUrl);
+                const imageSrc = resolveProductImageSrc(product.imageUrl, product);
+                const displayName = formatStorefrontProductName(product.name, product);
 
                 return (
                   <div
@@ -944,7 +1049,7 @@ export default function AllProductsContent() {
                           <span className="relative grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-[24%] bg-transparent ring-1 ring-inset ring-black/[0.07] shadow-[0_5px_10px_-6px_rgba(15,23,42,0.22),0_2px_4px_-2px_rgba(15,23,42,0.12)]">
                             <img
                               src={imageSrc}
-                              alt={product.name}
+                              alt={displayName}
                               width={44}
                               height={44}
                               loading={index < 10 ? "eager" : "lazy"}
@@ -959,7 +1064,7 @@ export default function AllProductsContent() {
                           </span>
                           <div className="min-w-0 flex-1 text-left">
                             <div className="min-w-0 text-[14px] font-extrabold leading-snug text-slate-900">
-                              <HoverMarqueeText text={product.name} autoScroll enabled={isMobile} />
+                              <HoverMarqueeText text={displayName} autoScroll enabled={isMobile} />
                             </div>
                             {cleanDesc ? (
                               <HoverMarqueeText
@@ -1036,7 +1141,7 @@ export default function AllProductsContent() {
                           <span className="relative grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-[24%] bg-transparent ring-1 ring-inset ring-black/[0.07] shadow-[0_6px_12px_-6px_rgba(15,23,42,0.22),0_2px_4px_-2px_rgba(15,23,42,0.12)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.04]">
                             <img
                               src={imageSrc}
-                              alt={product.name}
+                              alt={displayName}
                               width={44}
                               height={44}
                               loading={index < 10 ? "eager" : "lazy"}
@@ -1055,7 +1160,7 @@ export default function AllProductsContent() {
                                 {badge}
                               </span>
                               <HoverMarqueeText
-                                text={product.name}
+                                text={displayName}
                                 hovered={hoveredProductId === product.id}
                                 autoScroll={false}
                                 className="text-sm font-bold text-slate-900"

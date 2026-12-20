@@ -616,14 +616,18 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
       ) : null}
 
       <Dialog open={supportOpen} onOpenChange={setSupportOpen}>
-        <DialogContent overlayClassName="z-[100] bg-[#1C140E]/42 backdrop-blur-[6px]" onCloseAutoFocus={(event) => {
+        <DialogContent overlayClassName="z-[100] bg-[#1C140E]/32 backdrop-blur-[12px]" onCloseAutoFocus={(event) => {
           event.preventDefault();
           const trigger = supportTrigger.current?.isConnected ? supportTrigger.current : document.querySelector<HTMLElement>("[data-storefront-menu-trigger]");
           trigger?.focus();
-        }} className="z-[101] max-h-[88dvh] w-[calc(100%-24px)] max-w-[496px] gap-0 overflow-y-auto rounded-[28px] border border-white/85 bg-[#FDFBF7]/95 p-0 shadow-[0_32px_90px_-24px_rgba(32,20,10,0.34),0_10px_28px_-12px_rgba(32,20,10,0.14),inset_0_1px_0_rgba(255,255,255,0.96)] backdrop-blur-2xl sm:rounded-[28px]">
+        }} className="z-[101] max-h-[88dvh] w-[calc(100%-24px)] max-w-[496px] gap-0 overflow-y-auto rounded-[28px] border border-white/88 bg-gradient-to-br from-white/76 via-[#FDF7F0]/70 to-[#F8EEE3]/74 p-0 shadow-[0_32px_90px_-24px_rgba(32,20,10,0.36),0_10px_28px_-12px_rgba(133,82,43,0.18),inset_0_1.5px_0_rgba(255,255,255,0.98)] backdrop-blur-2xl sm:rounded-[28px]">
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-10 top-0 z-10 h-[1.5px] bg-gradient-to-r from-transparent via-white/95 to-transparent"
+          />
           <div className="relative overflow-hidden px-6 pt-6 pb-4">
-            <div className="pointer-events-none absolute -top-16 -right-12 h-40 w-40 rounded-full bg-gradient-to-br from-[#F2914B]/22 via-[#FAD2B1]/16 to-transparent blur-2xl" />
-            <div className="pointer-events-none absolute -top-10 left-8 h-28 w-28 rounded-full bg-sky-300/12 blur-2xl" />
+            <div className="pointer-events-none absolute -top-16 -right-12 h-40 w-40 rounded-full bg-gradient-to-br from-[#F2914B]/20 via-[#FAD2B1]/14 to-transparent blur-2xl" />
+            <div className="pointer-events-none absolute -top-10 left-8 h-28 w-28 rounded-full bg-sky-300/10 blur-2xl" />
             <DialogHeader className="relative flex-row items-center gap-3.5 space-y-0 pr-8 text-left">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[16px] bg-gradient-to-br from-[#F08236] via-[#DE6720] to-[#BD4A12] text-white shadow-[0_10px_24px_-8px_rgba(208,92,26,0.6),inset_0_1px_0_rgba(255,255,255,0.45)]">
                 <Headphones className="h-5 w-5" />
@@ -631,18 +635,18 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2 [&_h2]:text-[19px] [&_h2]:font-bold [&_h2]:tracking-[-0.02em] [&_h2]:text-[#1F1711]">
                   <DialogTitle>联系我们</DialogTitle>
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/22 bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 backdrop-blur-sm">
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.2)]" />
                     在线响应
                   </span>
                 </div>
-                <DialogDescription className="text-[13px] leading-5 text-[#756456]">欢迎通过以下方式联系客服，或加入官方社群获取通知</DialogDescription>
+                <DialogDescription className="text-[13px] leading-5 text-[#6E5C4E]">欢迎通过以下方式联系客服，或加入官方社群获取通知</DialogDescription>
               </div>
             </DialogHeader>
           </div>
 
           <div className="space-y-3 px-5 pb-5">
-            <div className="group relative overflow-hidden rounded-[22px] border border-[#EA7D35]/30 bg-gradient-to-br from-[#FFF4E8] via-[#FFFAF5] to-white p-4 shadow-[0_12px_30px_-18px_rgba(218,104,35,0.45),inset_0_1px_0_rgba(255,255,255,0.95)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#EA7D35]/55 hover:shadow-[0_18px_36px_-18px_rgba(218,104,35,0.55)]">
+            <div className="group relative overflow-hidden rounded-[22px] border border-white/85 bg-gradient-to-br from-[#FFF4E8]/78 via-[#FFFAF5]/72 to-white/68 p-4 shadow-[0_12px_30px_-18px_rgba(218,104,35,0.42),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-[#EA7D35]/50 hover:from-[#FFF4E8]/92 hover:to-white/88 hover:shadow-[0_18px_36px_-18px_rgba(218,104,35,0.5)]">
               <div className="flex items-center justify-between gap-3.5">
                 <div className="flex min-w-0 items-center gap-3.5">
                   <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[15px] bg-gradient-to-br from-[#F08236] to-[#C85016] text-white shadow-[0_8px_18px_-8px_rgba(208,92,26,0.6)]">
@@ -653,7 +657,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
                       <span className="text-[15px] font-bold tracking-[-0.01em] text-[#1F1711]">站内在线客服</span>
                       <span className="rounded-full bg-[#EA7D35]/14 px-2 py-0.5 text-[10.5px] font-semibold text-[#B94D14]">推荐</span>
                     </div>
-                    <p className="mt-0.5 text-[12px] leading-[1.45] text-[#756456]">实时文字 / 截图聊天，同步工单中心回复</p>
+                    <p className="mt-0.5 text-[12px] leading-[1.45] text-[#6E5C4E]">实时文字 / 截图聊天，同步工单中心回复</p>
                   </div>
                 </div>
                 <Button
@@ -670,21 +674,21 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
               </div>
             </div>
 
-            <div className="group flex items-center justify-between gap-3.5 rounded-[20px] border border-[#241B15]/10 bg-white/85 p-3.5 shadow-[0_6px_18px_-14px_rgba(36,27,21,0.28),inset_0_1px_0_rgba(255,255,255,0.95)] transition-all duration-200 hover:-translate-y-0.5 hover:border-sky-400/45 hover:bg-white hover:shadow-[0_14px_28px_-16px_rgba(14,165,233,0.32)]">
+            <div className="group flex items-center justify-between gap-3.5 rounded-[20px] border border-white/85 bg-white/58 p-3.5 shadow-[0_6px_18px_-14px_rgba(36,27,21,0.26),inset_0_1px_0_rgba(255,255,255,0.92)] backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-sky-400/45 hover:bg-white/84 hover:shadow-[0_14px_28px_-16px_rgba(14,165,233,0.3)]">
               <div className="flex min-w-0 items-center gap-3">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-gradient-to-br from-sky-400 to-blue-600 text-white shadow-[0_8px_16px_-8px_rgba(2,132,199,0.55)]">
                   <Send className="h-[18px] w-[18px]" />
                 </div>
                 <div className="min-w-0">
                   <div className="text-[14px] font-semibold text-[#1F1711]">Telegram 客服</div>
-                  <p className="mt-0.5 text-[12px] leading-[1.45] text-[#756456]">一对一售后咨询与加急处理</p>
+                  <p className="mt-0.5 text-[12px] leading-[1.45] text-[#6E5C4E]">一对一售后咨询与加急处理</p>
                 </div>
               </div>
               <a
                 href={supportTelegramUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-[#241B15]/12 bg-[#FAF7F2] px-3.5 text-[12.5px] font-semibold text-[#2A2018] transition-all hover:border-sky-400/40 hover:bg-sky-50 hover:text-sky-700"
+                className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-white/90 bg-white/75 px-3.5 text-[12.5px] font-semibold text-[#2A2018] shadow-2xs transition-all hover:border-sky-400/40 hover:bg-sky-50 hover:text-sky-700"
               >
                 打开
                 <ArrowUpRight className="h-3.5 w-3.5" />
@@ -696,7 +700,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
                 href={SUPPORT_TELEGRAM_GROUP_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="group flex flex-col justify-between rounded-[20px] border border-[#241B15]/10 bg-white/80 p-3.5 shadow-[0_6px_16px_-14px_rgba(36,27,21,0.25),inset_0_1px_0_rgba(255,255,255,0.9)] transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-400/45 hover:bg-white hover:shadow-[0_14px_26px_-16px_rgba(99,102,241,0.3)]"
+                className="group flex flex-col justify-between rounded-[20px] border border-white/85 bg-white/56 p-3.5 shadow-[0_6px_16px_-14px_rgba(36,27,21,0.24),inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-400/45 hover:bg-white/84 hover:shadow-[0_14px_26px_-16px_rgba(99,102,241,0.28)]"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
@@ -706,9 +710,9 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
                     <ArrowUpRight className="h-4 w-4 text-[#9B8A7B] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-indigo-600" />
                   </div>
                   <div className="mt-2.5 text-[13.5px] font-semibold text-[#1F1711]">Telegram 官方群组</div>
-                  <p className="mt-1 text-[11.5px] leading-[1.45] text-[#756456]">用户交流、问题互助与实时动态</p>
+                  <p className="mt-1 text-[11.5px] leading-[1.45] text-[#6E5C4E]">用户交流、问题互助与实时动态</p>
                 </div>
-                <span className="mt-3 inline-flex w-fit items-center rounded-full bg-indigo-500/10 px-2.5 py-1 text-[11.5px] font-semibold text-indigo-700 transition-colors group-hover:bg-indigo-600 group-hover:text-white">
+                <span className="mt-3 inline-flex w-fit items-center rounded-full bg-indigo-500/12 px-2.5 py-1 text-[11.5px] font-semibold text-indigo-700 transition-colors group-hover:bg-indigo-600 group-hover:text-white">
                   加入群组
                 </span>
               </a>
@@ -717,7 +721,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
                 href={SUPPORT_TELEGRAM_CHANNEL_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="group flex flex-col justify-between rounded-[20px] border border-[#241B15]/10 bg-white/80 p-3.5 shadow-[0_6px_16px_-14px_rgba(36,27,21,0.25),inset_0_1px_0_rgba(255,255,255,0.9)] transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-400/50 hover:bg-white hover:shadow-[0_14px_26px_-16px_rgba(245,158,11,0.3)]"
+                className="group flex flex-col justify-between rounded-[20px] border border-white/85 bg-white/56 p-3.5 shadow-[0_6px_16px_-14px_rgba(36,27,21,0.24),inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-400/50 hover:bg-white/84 hover:shadow-[0_14px_26px_-16px_rgba(245,158,11,0.28)]"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
@@ -727,18 +731,18 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
                     <ArrowUpRight className="h-4 w-4 text-[#9B8A7B] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-orange-600" />
                   </div>
                   <div className="mt-2.5 text-[13.5px] font-semibold text-[#1F1711]">Telegram 通知频道</div>
-                  <p className="mt-1 text-[11.5px] leading-[1.45] text-[#756456]">补货提醒、新品上架与重要公告</p>
+                  <p className="mt-1 text-[11.5px] leading-[1.45] text-[#6E5C4E]">补货提醒、新品上架与重要公告</p>
                 </div>
-                <span className="mt-3 inline-flex w-fit items-center rounded-full bg-amber-500/12 px-2.5 py-1 text-[11.5px] font-semibold text-amber-800 transition-colors group-hover:bg-orange-500 group-hover:text-white">
+                <span className="mt-3 inline-flex w-fit items-center rounded-full bg-amber-500/14 px-2.5 py-1 text-[11.5px] font-semibold text-amber-800 transition-colors group-hover:bg-orange-500 group-hover:text-white">
                   订阅频道
                 </span>
               </a>
             </div>
 
-            <div className="rounded-[20px] border border-[#241B15]/8 bg-[#F4EFE7]/85 px-4 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.75)]">
+            <div className="rounded-[20px] border border-white/80 bg-white/48 px-4 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.82)] backdrop-blur-md">
               <div className="flex min-w-0 items-center justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-white/90 text-[#C45C1D] shadow-sm">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-white/85 text-[#C45C1D] shadow-xs">
                     <Mail className="h-4 w-4" />
                   </div>
                   <div className="min-w-0">
@@ -748,7 +752,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
                 </div>
                 <button
                   type="button"
-                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[#241B15]/12 bg-white/95 px-3 text-[12px] font-semibold text-[#2A2018] shadow-xs transition-all hover:border-[#EA7D35]/40 hover:text-[#C45C1D] active:scale-[0.98]"
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-white/90 bg-white/80 px-3 text-[12px] font-semibold text-[#2A2018] shadow-2xs transition-all hover:border-[#EA7D35]/40 hover:bg-white hover:text-[#C45C1D] active:scale-[0.98]"
                   onClick={async () => {
                     try {
                       await navigator.clipboard.writeText(supportEmail);
@@ -764,9 +768,9 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
                   {emailCopied ? "已复制" : "复制"}
                 </button>
               </div>
-              <div className="my-2.5 h-px bg-[#241B15]/8" />
+              <div className="my-2.5 h-px bg-[#8A5E3A]/12" />
               <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
-                <div className="flex items-center gap-2 text-[#756456]">
+                <div className="flex items-center gap-2 text-[#6E5C4E]">
                   <Clock3 className="h-3.5 w-3.5 shrink-0 text-[#C45C1D]" />
                   <span>上班时间</span>
                 </div>
@@ -774,7 +778,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
               </div>
             </div>
 
-            <p className="pt-0.5 text-center text-[11.5px] leading-5 text-[#8A796B]">{supportNote}</p>
+            <p className="pt-0.5 text-center text-[11.5px] leading-5 text-[#7A685B]">{supportNote}</p>
           </div>
         </DialogContent>
       </Dialog>

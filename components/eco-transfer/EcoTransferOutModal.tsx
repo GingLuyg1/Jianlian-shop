@@ -99,8 +99,6 @@ const TARGET_OPTIONS: ReadonlyArray<{
   { id: "naifuair", name: "奶芙云", subtitle: "高速跨境网络 · 单向只出不进" },
 ];
 
-const QUICK_YUAN_AMOUNTS = ["10", "50", "100", "200"] as const;
-
 function parseYuanToCentsStrict(raw: string): number | null {
   const trimmed = raw.trim();
   if (!/^\d+(?:\.\d{1,2})?$/.test(trimmed)) return null;
@@ -893,50 +891,6 @@ export default function EcoTransferOutModal({
                 }}
                 className="h-10 rounded-xl tabular-nums"
               />
-              <div className="flex flex-wrap gap-1.5">
-                {QUICK_YUAN_AMOUNTS.map((val) => {
-                  const presetCents = Number(val) * 100;
-                  const presetDisabled =
-                    presetCents < minCents || presetCents > maxCents || presetCents > availableCents;
-                  return (
-                    <button
-                      key={val}
-                      type="button"
-                      disabled={presetDisabled}
-                      onClick={() => {
-                        if (presetDisabled) return;
-                        if (amountInput !== val) {
-                          setAmountInput(val);
-                          setInlineError(null);
-                          setInlineSuccess(null);
-                          invalidateOtpAndResetCf();
-                        }
-                      }}
-                      className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-orange-300 hover:bg-orange-50 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:border-slate-200 disabled:hover:bg-slate-50"
-                    >
-                      ¥{val}
-                    </button>
-                  );
-                })}
-                {availableCents >= minCents ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const maxCap = Math.min(availableCents, maxCents);
-                      const nextVal = (maxCap / 100).toFixed(2);
-                      if (amountInput !== nextVal) {
-                        setAmountInput(nextVal);
-                        setInlineError(null);
-                        setInlineSuccess(null);
-                        invalidateOtpAndResetCf();
-                      }
-                    }}
-                    className="rounded-lg border border-orange-200 bg-orange-50 px-2.5 py-1 text-xs font-semibold text-primary hover:bg-orange-100"
-                  >
-                    最大可转
-                  </button>
-                ) : null}
-              </div>
               {amountValidationError ? (
                 <p className="text-[11px] text-rose-600">{amountValidationError}</p>
               ) : null}

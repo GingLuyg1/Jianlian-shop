@@ -167,15 +167,15 @@ test("[WP5-07] Account security page resets Turnstile, validates confirmPassword
   assert.match(src, /data-account-page="\/account\/security"[\s\S]*md:h-full md:overflow-hidden/);
 });
 
-test("[WP5-08] EcoTransferOutModal adds submittingRef, resets targetSite on open & cancels in-flight status on close, disables invalid quick amounts, fixes mobile layout, isolates countdown, and unifies NaifuAir EN branding", () => {
+test("[WP5-08] EcoTransferOutModal adds submittingRef, resets targetSite on open & cancels in-flight status on close, removes unusable quick amounts, fixes mobile layout, isolates countdown, and unifies NaifuAir EN branding", () => {
   const modal = read("components/eco-transfer/EcoTransferOutModal.tsx");
   const dict = read("lib/i18n/dictionaries/account-promo.ts");
 
   assert.match(modal, /submittingRef = useRef<boolean>\(false\)/);
   assert.match(modal, /setTargetSite\("weavetok"\)/);
   assert.match(modal, /statusRequestSeqRef\.current \+= 1/);
-  assert.match(modal, /disabled=\{presetDisabled\}/);
-  assert.match(modal, /disabled:opacity-45/);
+  assert.doesNotMatch(modal, /QUICK_YUAN_AMOUNTS/);
+  assert.doesNotMatch(modal, /最大可转/);
   assert.doesNotMatch(modal, /opacity-0/);
   assert.match(modal, /grid-cols-1 gap-2\.5 sm:grid-cols-2/);
   assert.match(modal, /flex-col gap-2 sm:flex-row sm:items-center/);

@@ -3,6 +3,9 @@
 import { Suspense, type CSSProperties, type RefObject, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useIsomorphicLayoutEffect } from "@/hooks/use-isomorphic-layout-effect";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import {
+  formatStorefrontProductName,
+} from "@/lib/products/sim-brand-presentation";
 import { checkoutHref } from "@/lib/products/checkout-navigation";
 import { getPublicStockDisplay } from "@/lib/products/delivery-and-stock";
 import {
@@ -2096,7 +2099,11 @@ function ProductPanel({
             </button>
           </div>
         ) : isLoading && currentProducts.length === 0 ? (
-          <ProductSkeleton count={Math.max(knownProductCount || 3, 3)} />
+          knownProductCount === 0 ? null : (
+            <ProductSkeleton
+              count={knownProductCount !== undefined ? Math.min(Math.max(knownProductCount, 1), 10) : 3}
+            />
+          )
         ) : currentProducts.length === 0 ? (
           <ProductEmptyState search={appliedSearch} onResetFilters={onResetFilters} />
         ) : (
@@ -2192,7 +2199,8 @@ function safeNavigate(router: any, href: string, categoryId?: string) {
 function ProductRow({ currencySymbol, product, showStock }: { currencySymbol: string; product: Product; showStock: boolean }) {
   const router = useRouter();
   const stock = product.stock ?? 0;
-  const imageSrc = resolveProductImageSrc(product.imageUrl);
+  const imageSrc = resolveProductImageSrc(product.imageUrl, product);
+  const displayName = formatStorefrontProductName(product.name, product);
   const minPrice = Number(product.metadata?.minPrice ?? product.price);
   const maxPrice = Number(product.metadata?.maxPrice ?? product.price);
   const hasSkus = Boolean(product.metadata?.hasSkus);
@@ -2211,9 +2219,9 @@ function ProductRow({ currencySymbol, product, showStock }: { currencySymbol: st
       className={cn(compactProductRowClassName, selectionMotion.item, catalogMotion.card, "group")}
     >
       <div className="flex h-full min-w-0 items-center gap-5">
-        <img data-selection-icon src={imageSrc} alt={product.name} onError={(event) => setProductImageFallback(event.currentTarget)} className="h-12 w-12 shrink-0 rounded-xl bg-white object-cover" />
+        <img data-selection-icon src={imageSrc} alt={displayName} onError={(event) => setProductImageFallback(event.currentTarget)} className="h-12 w-12 shrink-0 rounded-xl bg-white object-cover" />
         <div className="min-w-0 flex-1 text-left">
-          <div data-selection-title className="line-clamp-1 text-base font-semibold text-slate-700">{product.name}</div>
+          <div data-selection-title className="line-clamp-1 text-base font-semibold text-slate-700">{displayName}</div>
           {product.description ? <div className="mt-1 line-clamp-1 text-xs text-muted-foreground">{product.description}</div> : null}
           <div className="mt-1 flex flex-wrap gap-1.5 text-[11px] text-muted-foreground">
             <span>{product.deliveryLabel}</span>
@@ -2242,7 +2250,11 @@ function ProductRow({ currencySymbol, product, showStock }: { currencySymbol: st
 
 function CatalogProductIcon({ product, category, isMobile, priority = false }: { product: Product; category: DisplayCategory | null; isMobile?: boolean; priority?: boolean }) {
   const [failed, setFailed] = useState<string[]>([]);
-  const ownImage = resolveProductImageSrc(product.imageUrl?.trim());
+  const ownImage = resolveProductImageSrc(product.imageUrl?.trim(), {
+    ...product,
+    categoryLabel: product.categoryLabel || category?.name,
+    categorySlug: category?.slug,
+  });
   const source = [ownImage, category?.displayImage].find(value => value && !failed.includes(value));
   const Icon = category?.displayIcon ? iconMap[category.displayIcon] : KeyRound;
   const sizeClass = isMobile ? "h-9 w-9 shrink-0 rounded-[24%]" : "h-12 w-12 shrink-0 rounded-[24%]";
@@ -2308,6 +2320,11 @@ function ProductRowCompact({ currencySymbol, product, category, showStock, hideS
   const priceText = hasSkus && maxPrice > minPrice
     ? `${currencySymbol}${minPrice.toFixed(2)} ~ ${currencySymbol}${maxPrice.toFixed(2)}`
     : `${currencySymbol}${product.price.toFixed(2)}`;
+  const displayName = formatStorefrontProductName(product.name, {
+    ...product,
+    categoryLabel: product.categoryLabel || category?.name,
+    categorySlug: category?.slug,
+  });
 
   const [hovered, setHovered] = useState(false);
 
@@ -2354,7 +2371,7 @@ function ProductRowCompact({ currencySymbol, product, category, showStock, hideS
           <CatalogProductIcon product={product} category={category} isMobile={isMobile} priority={priority} />
           <div className="min-w-0 flex-1 text-left">
             <div data-selection-title className="min-w-0 text-[13.5px] font-bold leading-tight text-slate-900">
-              <HoverMarqueeText text={product.name} autoScroll enabled={isMobile} />
+              <HoverMarqueeText text={displayName} autoScroll enabled={isMobile} />
             </div>
             {product.description ? (
               <HoverMarqueeText
@@ -2411,7 +2428,7 @@ function ProductRowCompact({ currencySymbol, product, category, showStock, hideS
         <CatalogProductIcon product={product} category={category} priority={priority} />
         <div className="min-w-0 flex-1 text-left">
           <div data-selection-title className="min-w-0 text-sm font-semibold text-slate-800 sm:text-[15px]">
-            <HoverMarqueeText text={product.name} hovered={hovered} enabled={!isMobile} />
+            <HoverMarqueeText text={displayName} hovered={hovered} enabled={!isMobile} />
           </div>
           {product.description ? (
             <HoverMarqueeText

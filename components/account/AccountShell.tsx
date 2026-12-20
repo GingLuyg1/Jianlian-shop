@@ -3,7 +3,7 @@
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { AlertCircle, FileLock2, LogOut } from "lucide-react";
+import { AlertCircle, LogOut } from "lucide-react";
 import { toast } from "sonner";
 
 import PublicLayout from "@/components/layout/PublicLayout";
@@ -32,6 +32,26 @@ export default function AccountShell({ children }: { children: ReactNode }) {
   const [checking, setChecking] = useState(true);
   const [ordersLoginRequired, setOrdersLoginRequired] = useState(false);
   const isOrdersPage = pathname === "/account/orders";
+  const [ordersLayoutHint, setOrdersLayoutHint] = useState<{ view: "guest" | "member"; count: number }>({
+    view: "guest",
+    count: 3,
+  });
+
+  useIsomorphicLayoutEffect(() => {
+    if (!isOrdersPage || typeof window === "undefined") return;
+    try {
+      const raw = window.sessionStorage.getItem("jianlian_orders_layout_hint");
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as { view?: unknown; count?: unknown };
+      const view = parsed?.view === "member" ? "member" : "guest";
+      const count = typeof parsed?.count === "number" && Number.isFinite(parsed.count) && parsed.count >= 0
+        ? Math.floor(parsed.count)
+        : 3;
+      setOrdersLayoutHint({ view, count });
+    } catch {
+      /* Ignore storage failures */
+    }
+  }, [isOrdersPage]);
   const [email, setEmail] = useState("");
   const [emailVerified, setEmailVerified] = useState(true);
   const [resendSeconds, setResendSeconds] = useState(0);
@@ -196,20 +216,96 @@ export default function AccountShell({ children }: { children: ReactNode }) {
   }
 
   if (isOrdersPage && checking) {
-    return <PublicLayout contentClassName={cn("max-w-none px-4 py-3 md:px-6", isMobile && "!px-3")}>
-      <div data-account-orders-ready={false} className={`mx-auto flex w-full max-w-[1540px] flex-col ${publicMainPanelHeightClassName}`}>
-        <section className={cn(glass.surface, "relative flex min-h-[440px] flex-1 flex-col overflow-hidden")}>
-          <div className={cn(glass.hero, "px-6 py-6")}><h1 className="text-xl font-semibold">订单查询</h1><p className="mt-2 text-sm text-muted-foreground">订单记录、支付进度与卡密查询</p></div>
-          <div className="absolute inset-0 flex items-center justify-center bg-white/55 p-6 backdrop-blur-[3px]">
-            <div role="status" className={cn(glass.inset, "w-full max-w-sm rounded-2xl px-7 py-8 text-center shadow-lg")}>
-              <span className={cn(glass.icon, "mx-auto mb-4 h-12 w-12")}><FileLock2 className="h-6 w-6" strokeWidth={1.6} /></span>
-              <h2 className="text-lg font-semibold">正在加载</h2>
-              <p className="mt-2 text-sm text-muted-foreground">正在准备订单查询页面…</p>
+    const memberSkeletonRows = Math.min(Math.max(ordersLayoutHint.count, 1), 6);
+    return (
+      <PublicLayout contentClassName={cn("max-w-none px-4 py-3 md:px-6", isMobile && "!px-3")}>
+        <div
+          data-account-orders-ready={false}
+          data-orders-shell-skeleton={ordersLayoutHint.view}
+          role="status"
+          aria-label="订单页面加载中"
+          className={`mx-auto flex w-full max-w-[1540px] flex-col gap-3.5 ${publicMainPanelHeightClassName}`}
+        >
+          {/* 顶部标题条等高骨架 */}
+          <div className="h-[78px] shrink-0 rounded-[24px] border border-[#EAD8C8]/80 bg-white/55 px-5 py-4 backdrop-blur-md sm:px-7">
+            <div className="flex h-full items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5">
+                <div className="catalog-placeholder h-11 w-11 rounded-2xl border border-[#EAD8C8]/75" />
+                <div className="space-y-2">
+                  <div className="catalog-placeholder h-4 w-36 rounded-md border border-[#EAD8C8]/70" />
+                  <div className="catalog-placeholder h-3 w-56 rounded-md border border-[#EAD8C8]/60" style={{ animationDelay: "70ms" }} />
+                </div>
+              </div>
+              <div className="hidden items-center gap-2 sm:flex">
+                <div className="catalog-placeholder h-9 w-28 rounded-full border border-[#EAD8C8]/70" style={{ animationDelay: "120ms" }} />
+                <div className="catalog-placeholder h-9 w-24 rounded-full border border-[#EAD8C8]/70" style={{ animationDelay: "160ms" }} />
+              </div>
             </div>
           </div>
-        </section>
-      </div>
-    </PublicLayout>;
+
+          {/* 下方按记忆的真实布局 1:1 渲染（游客 1×1 居中查单卡 / 会员筛选栏+订单列表或空态卡） */}
+          <section className={cn(glass.surface, "flex min-h-[360px] flex-1 flex-col overflow-hidden rounded-[26px]")}>
+            {ordersLayoutHint.view === "member" ? (
+              <>
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#EAD8C8]/75 bg-white/40 px-4 py-3.5 sm:px-6">
+                  <div className="flex items-center gap-1.5">
+                    {[72, 64, 64, 64, 80].map((w, idx) => (
+                      <div
+                        key={idx}
+                        className="catalog-placeholder h-8 rounded-full border border-[#EAD8C8]/70"
+                        style={{ width: `${w}px`, animationDelay: `${idx * 45}ms` }}
+                      />
+                    ))}
+                  </div>
+                  <div className="catalog-placeholder h-9 w-full rounded-full border border-[#EAD8C8]/70 lg:w-72" style={{ animationDelay: "180ms" }} />
+                </div>
+                {ordersLayoutHint.count === 0 ? (
+                  <div className="flex flex-1 items-center justify-center p-6">
+                    <div className="w-full max-w-[380px] rounded-[22px] border border-[#EAD8C8]/80 bg-white/70 px-7 py-8">
+                      <div className="catalog-placeholder mx-auto h-12 w-12 rounded-2xl border border-[#EAD8C8]/70" />
+                      <div className="catalog-placeholder mx-auto mt-4 h-4 w-28 rounded-md border border-[#EAD8C8]/70" style={{ animationDelay: "70ms" }} />
+                      <div className="catalog-placeholder mx-auto mt-2.5 h-3 w-52 rounded-md border border-[#EAD8C8]/60" style={{ animationDelay: "130ms" }} />
+                      <div className="mt-5 flex justify-center gap-2">
+                        <div className="catalog-placeholder h-9 w-24 rounded-full border border-[#EAD8C8]/70" style={{ animationDelay: "180ms" }} />
+                        <div className="catalog-placeholder h-9 w-28 rounded-full border border-[#EAD8C8]/70" style={{ animationDelay: "220ms" }} />
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-1 flex-col gap-2.5 p-4 sm:p-6">
+                    {Array.from({ length: memberSkeletonRows }).map((_, idx) => (
+                      <div
+                        key={idx}
+                        className="catalog-placeholder h-[82px] w-full rounded-2xl border border-[#EAD8C8]/75"
+                        style={{ animationDelay: `${idx * 70}ms` }}
+                      />
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="flex flex-1 items-center justify-center px-4 py-6 sm:px-6">
+                <div className="w-full max-w-[540px] rounded-[24px] border border-[#EAD8C8]/75 bg-white/78 p-5 sm:p-6">
+                  <div className="catalog-placeholder mb-5 h-11 w-full rounded-full border border-[#EAD8C8]/75" />
+                  <div className="mb-4 flex items-center gap-3">
+                    <div className="catalog-placeholder h-10 w-10 shrink-0 rounded-xl border border-[#EAD8C8]/70" style={{ animationDelay: "55ms" }} />
+                    <div className="flex-1 space-y-2">
+                      <div className="catalog-placeholder h-4 w-40 rounded-md border border-[#EAD8C8]/70" style={{ animationDelay: "95ms" }} />
+                      <div className="catalog-placeholder h-3 w-3/4 rounded-md border border-[#EAD8C8]/60" style={{ animationDelay: "135ms" }} />
+                    </div>
+                  </div>
+                  <div className="space-y-3.5">
+                    <div className="catalog-placeholder h-11 w-full rounded-xl border border-[#EAD8C8]/70" style={{ animationDelay: "175ms" }} />
+                    <div className="catalog-placeholder h-11 w-full rounded-xl border border-[#EAD8C8]/70" style={{ animationDelay: "215ms" }} />
+                    <div className="catalog-placeholder h-11 w-full rounded-full border border-[#EAD8C8]/75" style={{ animationDelay: "255ms" }} />
+                  </div>
+                </div>
+              </div>
+            )}
+          </section>
+        </div>
+      </PublicLayout>
+    );
   }
 
   if (checking) {

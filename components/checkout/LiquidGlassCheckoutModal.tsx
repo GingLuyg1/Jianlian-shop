@@ -47,7 +47,7 @@ async function copyShareText(value: string): Promise<boolean> {
   }
 }
 
-function ModalCheckoutExperience({ onClose }: { onClose: () => void }) {
+function ModalCheckoutExperience({ productId, onClose }: { productId: string; onClose: () => void }) {
   const [PageComponent, setPageComponent] = useState<ComponentType | null>(() => cachedCheckoutPageModule);
 
   useEffect(() => {
@@ -64,7 +64,7 @@ function ModalCheckoutExperience({ onClose }: { onClose: () => void }) {
   }, [PageComponent]);
 
   if (!PageComponent) {
-    return <CheckoutModalSkeleton isModal onClose={onClose} testId="liquid-glass-checkout-loading" />;
+    return <CheckoutModalSkeleton isModal productId={productId} onClose={onClose} testId="liquid-glass-checkout-loading" />;
   }
   return <PageComponent />;
 }
@@ -211,7 +211,7 @@ export default function LiquidGlassCheckoutModal({
         <div className={styles.dragHandle} aria-hidden="true" />
         <div className={cn(styles.body, "sidebar-scroll")}>
           <CheckoutModalProvider value={contextValue}>
-            <ModalCheckoutExperience key={productId} onClose={() => requestClose(true)} />
+            <ModalCheckoutExperience key={productId} productId={productId} onClose={() => requestClose(true)} />
           </CheckoutModalProvider>
         </div>
       </div>

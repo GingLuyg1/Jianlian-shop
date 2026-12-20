@@ -1,10 +1,15 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useEffect, useMemo } from "react";
 import { Check, Share2, X } from "lucide-react";
 import PublicLayout from "@/components/layout/PublicLayout";
 import { Card, CardContent } from "@/components/ui/card";
 import { safeProductReturnTo } from "@/lib/products/checkout-navigation";
+import {
+  inferCheckoutLayoutHint,
+  rememberCheckoutLayoutHint,
+  type CheckoutLayoutHint,
+} from "@/lib/catalog/public-product-preview";
 import { cn } from "@/lib/utils";
 import { useCheckoutModal } from "@/components/checkout/CheckoutModalContext";
 import modalStyles from "@/components/checkout/LiquidGlassCheckoutModal.module.css";
@@ -20,7 +25,13 @@ import { useCheckoutState } from "@/hooks/checkout/useCheckoutState";
 
 function ModalAwareCheckoutLoadingShell() {
   const modalCtx = useCheckoutModal();
-  return <CheckoutLoadingShell isModal={Boolean(modalCtx?.isModal)} />;
+  return (
+    <CheckoutLoadingShell
+      isModal={Boolean(modalCtx?.isModal)}
+      productId={modalCtx?.productId}
+      onClose={modalCtx?.onClose}
+    />
+  );
 }
 
 export default function CheckoutPage() {
@@ -77,11 +88,63 @@ function CheckoutPageContent() {
     isGuestUser,
   } = checkout;
 
+  const activeProductKey =
+    modalCtx?.productId ?? searchParams.get("product") ?? searchParams.get("p") ?? productRow?.id ?? null;
+
+  const liveLayoutHint = useMemo<CheckoutLayoutHint | undefined>(() => {
+    if (!productRow && !product) return undefined;
+    const baseHint = inferCheckoutLayoutHint(activeProductKey, productRow);
+    const categorySlug = String(product?.metadata?.categorySlug ?? "").trim().toLowerCase();
+    const categoryId = String(product?.metadata?.categoryId ?? productRow?.category_id ?? "").trim();
+    const categoryLabel = product?.categoryLabel ?? "";
+    const slug = product?.slug ?? productRow?.slug ?? "";
+    const name = product?.name ?? productRow?.name ?? "";
+    const deliveryRaw = String(productRow?.delivery_type ?? "").trim().toLowerCase();
+    const isShipping =
+      product?.productType === "physical" ||
+      deliveryRaw === "shipping" ||
+      deliveryRaw === "physical" ||
+      deliveryRaw === "logistics" ||
+      baseHint.isShipping;
+    const hideProductSales =
+      product?.category === "gift-cards" ||
+      categoryId === "94319387-0291-4e58-b9fd-e25fbdfbfaf1" ||
+      categorySlug === "balance" ||
+      /礼品卡|充值卡|话费充值|sim\s*卡服务|gift-?card|recharge-?card|itunes/i.test(
+        `${categoryLabel} ${categorySlug} ${name} ${slug}`
+      ) ||
+      baseHint.hideProductSales;
+    const resolvedHasSkus =
+      skuOptions.length > 0
+        ? hasSku
+        : Boolean(productRow?.has_skus ?? product?.metadata?.hasSkus ?? baseHint.hasSkus);
+    return {
+      hasSkus: resolvedHasSkus,
+      skuCount: skuOptions.length > 0 ? skuOptions.length : resolvedHasSkus ? baseHint.skuCount : 0,
+      isShipping,
+      hideProductSales,
+    };
+  }, [activeProductKey, hasSku, product, productRow, skuOptions.length]);
+
+  useEffect(() => {
+    if (productLoading || !detailReady || !product || !productRow || !liveLayoutHint) return;
+    rememberCheckoutLayoutHint(
+      [productRow.id, productRow.slug, product.id, product.slug, modalCtx?.productId, searchParams.get("product")],
+      {
+        ...liveLayoutHint,
+        hasSkus: hasSku,
+        skuCount: skuOptions.length,
+      }
+    );
+  }, [detailReady, hasSku, liveLayoutHint, modalCtx?.productId, product, productLoading, productRow, searchParams, skuOptions.length]);
+
   if (productLoading || !detailReady) {
     return (
       <CheckoutLoadingShell
         isModal={isModal}
+        productId={activeProductKey}
         productName={productRow?.name}
+        layoutHint={liveLayoutHint}
         onClose={modalCtx?.onClose}
       />
     );

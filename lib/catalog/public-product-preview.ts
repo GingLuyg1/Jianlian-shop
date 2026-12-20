@@ -7,6 +7,110 @@ import type { Product } from "@/lib/types";
 const TTL = 120_000;
 const entries = new Map<string, { product: PublicProductRow; savedAt: number }>();
 const STORAGE_PREFIX = "jianlian_product_preview_";
+const LAYOUT_HINT_PREFIX = "jianlian_checkout_layout_";
+
+export type CheckoutLayoutHint = {
+  hasSkus: boolean;
+  skuCount: number | null;
+  isShipping: boolean;
+  hideProductSales: boolean;
+};
+
+const layoutHints = new Map<string, { hint: CheckoutLayoutHint; savedAt: number }>();
+
+function safeLayoutSessionGet(key: string): { hint: CheckoutLayoutHint; savedAt: number } | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(LAYOUT_HINT_PREFIX + key);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function safeLayoutSessionSet(key: string, data: { hint: CheckoutLayoutHint; savedAt: number }) {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(LAYOUT_HINT_PREFIX + key, JSON.stringify(data));
+  } catch {
+    /* Safe fallback if quota exceeded */
+  }
+}
+
+function isGiftCardLikeRow(row: PublicProductRow | null | undefined): boolean {
+  if (!row) return false;
+  const meta = (row.metadata as Record<string, unknown> | null) ?? null;
+  const categorySlug = String(meta?.categorySlug ?? "").trim().toLowerCase();
+  const categoryId = String(row.category_id ?? meta?.categoryId ?? "").trim();
+  if (categoryId === "94319387-0291-4e58-b9fd-e25fbdfbfaf1" || categorySlug === "balance") {
+    return true;
+  }
+  return /礼品卡|充值卡|话费充值|sim\s*卡服务|gift-?card|recharge-?card|itunes/i.test(
+    `${String(meta?.categoryLabel ?? "")} ${categorySlug} ${row.name ?? ""} ${row.slug ?? ""}`
+  );
+}
+
+export function rememberCheckoutLayoutHint(
+  keys: Array<string | null | undefined>,
+  hint: CheckoutLayoutHint,
+  now = Date.now()
+) {
+  const entry = { hint, savedAt: now };
+  for (const rawKey of keys) {
+    const key = String(rawKey ?? "").trim();
+    if (!key) continue;
+    layoutHints.delete(key);
+    layoutHints.set(key, entry);
+    safeLayoutSessionSet(key, entry);
+  }
+  while (layoutHints.size > 120) layoutHints.delete(layoutHints.keys().next().value!);
+}
+
+export function peekCheckoutLayoutHint(id: string | null | undefined, now = Date.now()): CheckoutLayoutHint | null {
+  const key = String(id ?? "").trim();
+  if (!key) return null;
+  const mem = layoutHints.get(key);
+  if (mem && now - mem.savedAt < TTL * 10) {
+    return mem.hint;
+  }
+  const stored = safeLayoutSessionGet(key);
+  if (stored && now - stored.savedAt < TTL * 10) {
+    layoutHints.set(key, stored);
+    return stored.hint;
+  }
+  return null;
+}
+
+export function inferCheckoutLayoutHint(
+  id: string | null | undefined,
+  fallbackRow?: PublicProductRow | null
+): CheckoutLayoutHint {
+  const cached = peekCheckoutLayoutHint(id);
+  const previewRow = fallbackRow ?? (id ? peekPublicProductPreviewFromStorage(id) : null);
+
+  if (cached) {
+    return cached;
+  }
+  if (previewRow) {
+    const deliveryRaw = String(previewRow.delivery_type ?? "").trim().toLowerCase();
+    const meta = (previewRow.metadata as Record<string, unknown> | null) ?? null;
+    const rawSkuCount = Number(meta?.skuCount ?? NaN);
+    const knownSkuCount = Number.isFinite(rawSkuCount) && rawSkuCount >= 0 ? Math.floor(rawSkuCount) : null;
+    return {
+      hasSkus: Boolean(previewRow.has_skus),
+      skuCount: previewRow.has_skus ? knownSkuCount : 0,
+      isShipping: deliveryRaw === "shipping" || deliveryRaw === "physical" || deliveryRaw === "logistics",
+      hideProductSales: isGiftCardLikeRow(previewRow),
+    };
+  }
+  return {
+    hasSkus: false,
+    skuCount: null,
+    isShipping: false,
+    hideProductSales: false,
+  };
+}
 
 function safeSessionGet(key: string): { product: PublicProductRow; savedAt: number } | null {
   if (typeof window === "undefined") return null;
@@ -108,7 +212,11 @@ export function rememberProductCardPreview(product: Product, now = Date.now()) {
       status: product.listingStatus === "active" ? "active" : "sold_out",
       sort_order: Number(product.sortOrder ?? 0),
       sales_count: Number(product.metadata?.salesCount ?? 0) || null,
-      metadata: (product.metadata as Record<string, unknown> | null) ?? null,
+      metadata: {
+        ...((product.metadata as Record<string, unknown> | null) ?? {}),
+        ...(product.categoryLabel ? { categoryLabel: product.categoryLabel } : {}),
+        ...(product.category ? { category: product.category } : {}),
+      },
       created_at: product.createdAt ?? null,
       updated_at: product.updatedAt ?? null,
     },

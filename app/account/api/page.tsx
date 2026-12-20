@@ -97,6 +97,8 @@ type CachedMerchantApiSnapshot = {
   whitelistState: WhitelistState;
 };
 
+const API_STATUS_LAYOUT_HINT_KEY = "jianlian_api_status_layout_hint";
+
 let cachedMerchantApiSnapshot: CachedMerchantApiSnapshot | null = null;
 
 export default function AccountApiPage() {
@@ -106,6 +108,21 @@ export default function AccountApiPage() {
   const [activeTab, setActiveTab] = useState<ApiTab>("overview");
   const [apiStatus, setApiStatus] = useState<MerchantApiStatus>(() => initialSnapshot?.status ?? "unapplied");
   const [statusLoading, setStatusLoading] = useState<boolean>(() => !initialSnapshot);
+  const [layoutStatusHint, setLayoutStatusHint] = useState<MerchantApiStatus>(
+    () => initialSnapshot?.status ?? "unapplied"
+  );
+
+  useEffect(() => {
+    if (initialSnapshot || typeof window === "undefined") return;
+    try {
+      const saved = window.sessionStorage.getItem(API_STATUS_LAYOUT_HINT_KEY);
+      if (saved === "approved" || saved === "pending" || saved === "unapplied") {
+        setLayoutStatusHint(saved);
+      }
+    } catch {
+      /* Ignore storage failures */
+    }
+  }, [initialSnapshot]);
   const [wasRevoked, setWasRevoked] = useState<boolean>(() => initialSnapshot?.wasRevoked ?? false);
   const [viewingDocsWhileUnapproved, setViewingDocsWhileUnapproved] = useState<boolean>(false);
   const [panelLeaving, setPanelLeaving] = useState<boolean>(false);
@@ -238,6 +255,12 @@ export default function AccountApiPage() {
       } | null;
 
       const nextStatus = payload?.status ?? "unapplied";
+      setLayoutStatusHint(nextStatus);
+      try {
+        window.sessionStorage.setItem(API_STATUS_LAYOUT_HINT_KEY, nextStatus);
+      } catch {
+        /* Ignore storage failures */
+      }
       if (nextStatus === "approved") {
         const nextAppId = payload?.application?.appId ?? "";
         const nextPrefix = payload?.application?.appSecretPrefix ?? "";
@@ -609,32 +632,57 @@ export default function AccountApiPage() {
         </header>
       </section>
 
-      {/* 首次拉取真实 API 开通状态占位 */}
+      {/* 首次拉取真实 API 开通状态占位：按记忆状态严格 1:1 匹配（已开通多格看板 vs 未申请/待审居中 1×1 单卡） */}
       {statusLoading && !viewingDocsWhileUnapproved ? (
-        <section
-          data-testid="account-api-status-loading"
-          role="status"
-          aria-label="正在同步 API 开放平台状态"
-          className={`${glass.surface} ${styles.panel} flex min-h-[380px] flex-1 flex-col gap-4 p-6`}
-        >
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(230px,0.36fr)]">
-            <div className="catalog-placeholder h-[176px] rounded-2xl border border-orange-100/70" />
-            <div className="catalog-placeholder h-[176px] rounded-2xl border border-orange-100/70" style={{ animationDelay: "60ms" }} />
-          </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            {[0, 1, 2, 3, 4].map((i) => (
-              <div
-                key={i}
-                className="catalog-placeholder h-[88px] rounded-2xl border border-orange-100/70"
-                style={{ animationDelay: `${100 + i * 35}ms` }}
-              />
-            ))}
-          </div>
-          <div className="grid min-h-[180px] flex-1 gap-4 lg:grid-cols-2">
-            <div className="catalog-placeholder min-h-[180px] rounded-2xl border border-orange-100/70" style={{ animationDelay: "260ms" }} />
-            <div className="catalog-placeholder min-h-[180px] rounded-2xl border border-orange-100/70" style={{ animationDelay: "300ms" }} />
-          </div>
-        </section>
+        layoutStatusHint === "approved" ? (
+          <section
+            data-testid="account-api-status-loading"
+            data-api-skeleton-variant="approved"
+            role="status"
+            aria-label="正在同步 API 开放平台状态"
+            className={`${glass.surface} ${styles.panel} flex min-h-[380px] flex-1 flex-col gap-4 p-6`}
+          >
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(230px,0.36fr)]">
+              <div className="catalog-placeholder h-[176px] rounded-2xl border border-orange-100/70" />
+              <div className="catalog-placeholder h-[176px] rounded-2xl border border-orange-100/70" style={{ animationDelay: "60ms" }} />
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <div
+                  key={i}
+                  className="catalog-placeholder h-[88px] rounded-2xl border border-orange-100/70"
+                  style={{ animationDelay: `${100 + i * 35}ms` }}
+                />
+              ))}
+            </div>
+            <div className="grid min-h-[180px] flex-1 gap-4 lg:grid-cols-2">
+              <div className="catalog-placeholder min-h-[180px] rounded-2xl border border-orange-100/70" style={{ animationDelay: "260ms" }} />
+              <div className="catalog-placeholder min-h-[180px] rounded-2xl border border-orange-100/70" style={{ animationDelay: "300ms" }} />
+            </div>
+          </section>
+        ) : (
+          <section
+            data-testid="account-api-status-loading"
+            data-api-skeleton-variant={layoutStatusHint}
+            role="status"
+            aria-label="正在同步 API 开放平台状态"
+            className={`${glass.surface} ${styles.panel} flex min-h-[380px] flex-1 flex-col items-center justify-center p-6 sm:p-8`}
+          >
+            <div className="mx-auto w-full max-w-2xl space-y-5">
+              <div className="space-y-2.5">
+                <div className="catalog-placeholder h-7 w-56 rounded-xl border border-orange-100/70" />
+                <div className="catalog-placeholder h-4 w-full rounded-lg border border-orange-100/60" style={{ animationDelay: "55ms" }} />
+                <div className="catalog-placeholder h-4 w-4/5 rounded-lg border border-orange-100/60" style={{ animationDelay: "95ms" }} />
+              </div>
+              <div className="space-y-3.5 pt-1">
+                <div className="catalog-placeholder h-11 w-full rounded-xl border border-orange-100/70" style={{ animationDelay: "135ms" }} />
+                <div className="catalog-placeholder h-11 w-full rounded-xl border border-orange-100/70" style={{ animationDelay: "175ms" }} />
+                <div className="catalog-placeholder h-24 w-full rounded-xl border border-orange-100/70" style={{ animationDelay: "215ms" }} />
+                <div className="catalog-placeholder h-11 w-40 rounded-xl border border-orange-100/75" style={{ animationDelay: "255ms" }} />
+              </div>
+            </div>
+          </section>
+        )
       ) : apiStatus === "unapplied" && !viewingDocsWhileUnapproved ? (
         /* 未开通状态：申请表单 */
         <section

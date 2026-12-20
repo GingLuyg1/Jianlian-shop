@@ -557,7 +557,10 @@ export default function AccountRechargeContent() {
           Array.from({ length: 3 }).map((_, index) => (
             <div
               key={index}
-              className="catalog-placeholder flex h-[86px] items-center gap-3 rounded-2xl border border-[#ead8c8]/70 px-3.5"
+              className={cn(
+                "catalog-placeholder flex items-center gap-3 rounded-2xl border border-[#ead8c8]/70 px-3.5",
+                isMobile ? "h-[68px]" : "h-[86px]"
+              )}
               style={{ animationDelay: `${index * 110}ms` }}
             >
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-50/90">
@@ -1136,8 +1139,8 @@ function createClientRequestId() {
 function RecordLine({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex min-w-0 items-start justify-between gap-3">
-      <dt className="shrink-0 text-slate-500">{label}：</dt>
-      <dd className="min-w-0 break-all text-right text-slate-600">{value}</dd>
+      <dt className="shrink-0 text-[#8E7866]">{label}：</dt>
+      <dd className="min-w-0 break-all text-right text-[#5C4B3E]">{value}</dd>
     </div>
   );
 }

@@ -16,6 +16,7 @@ import { useMobileStorefront } from "@/hooks/use-mobile-storefront";
 import { Card, CardContent } from "@/components/ui/card";
 import { computeProductSalesCount } from "@/lib/supabase/public-catalog";
 import CheckoutModalSkeleton from "@/components/checkout/CheckoutModalSkeleton";
+import type { CheckoutLayoutHint } from "@/lib/catalog/public-product-preview";
 import type { Product } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import {
@@ -106,17 +107,23 @@ const GrokRechargeDetails = dynamic(
 
 export function CheckoutLoadingShell({
   isModal = false,
+  productId,
   productName,
+  layoutHint,
   onClose,
 }: {
   isModal?: boolean;
+  productId?: string | null;
   productName?: string | null;
+  layoutHint?: Partial<CheckoutLayoutHint> | null;
   onClose?: () => void;
 } = {}) {
   const inner = (
     <CheckoutModalSkeleton
       isModal={isModal}
+      productId={productId}
       productName={productName}
+      layoutHint={layoutHint}
       onClose={onClose}
       testId="checkout-progressive-loading"
     />

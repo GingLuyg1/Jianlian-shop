@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useIsomorphicLayoutEffect } from "@/hooks/use-isomorphic-layout-effect";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -188,9 +189,28 @@ function guestStatusBadgeClass(status: string) {
   return "border-orange-200 bg-orange-50 text-orange-700";
 }
 
+const ORDERS_LAYOUT_HINT_KEY = "jianlian_orders_layout_hint";
+
 export default function MyOrdersPage() {
   return (
-    <Suspense fallback={<div className="px-5 py-8 text-center text-sm text-muted-foreground">订单查询加载中...</div>}>
+    <Suspense
+      fallback={
+        <div
+          role="status"
+          aria-label="订单页面加载中"
+          className="flex min-h-[360px] flex-1 items-center justify-center rounded-[26px] border border-[#EAD8C8]/75 bg-white/55 p-6"
+        >
+          <div className="w-full max-w-[540px] rounded-[24px] border border-[#EAD8C8]/75 bg-white/80 p-6">
+            <div className="catalog-placeholder mb-5 h-11 w-full rounded-full border border-[#EAD8C8]/75" />
+            <div className="space-y-3.5">
+              <div className="catalog-placeholder h-11 w-full rounded-xl border border-[#EAD8C8]/70" />
+              <div className="catalog-placeholder h-11 w-full rounded-xl border border-[#EAD8C8]/70" />
+              <div className="catalog-placeholder h-11 w-full rounded-full border border-[#EAD8C8]/75" />
+            </div>
+          </div>
+        </div>
+      }
+    >
       <MyOrdersContent />
     </Suspense>
   );
@@ -588,6 +608,41 @@ function MyOrdersContent() {
   }, [rows, statusFilter]);
 
   const showingOrderWorkspace = isSignedInMember || (canShowAdminDemoToggle && showAdminDemoOrders);
+  const [ordersLayoutHint, setOrdersLayoutHint] = useState<{ view: "guest" | "member"; count: number }>({
+    view: "guest",
+    count: 3,
+  });
+
+  useIsomorphicLayoutEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const raw = window.sessionStorage.getItem(ORDERS_LAYOUT_HINT_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as { view?: unknown; count?: unknown };
+      const view = parsed?.view === "member" ? "member" : "guest";
+      const count =
+        typeof parsed?.count === "number" && Number.isFinite(parsed.count) && parsed.count >= 0
+          ? Math.floor(parsed.count)
+          : 3;
+      setOrdersLayoutHint({ view, count });
+    } catch {
+      /* Ignore storage failures */
+    }
+  }, []);
+
+  useEffect(() => {
+    if (loading || typeof window === "undefined") return;
+    const nextHint = {
+      view: (showingOrderWorkspace ? "member" : "guest") as "guest" | "member",
+      count: showingOrderWorkspace ? orders.length : 0,
+    };
+    setOrdersLayoutHint(nextHint);
+    try {
+      window.sessionStorage.setItem(ORDERS_LAYOUT_HINT_KEY, JSON.stringify(nextHint));
+    } catch {
+      /* Ignore storage failures */
+    }
+  }, [loading, orders.length, showingOrderWorkspace]);
 
   async function copyOrderNo(orderNo: string) {
     try { await navigator.clipboard.writeText(orderNo); toast.success("订单编号已复制"); }
@@ -795,25 +850,108 @@ function MyOrdersContent() {
         </div>
       </header>
 
-      {/* 主体区域：加载态 / 游客双栏查单台 / 会员高定订单控制台 */}
+      {/* 主体区域：1:1 匹配骨架加载态 / 游客居中查单台 / 会员高定订单控制台 */}
       {loading ? (
-        <Card className={cn(styles.panelGlass, "flex min-h-[360px] min-w-0 flex-1 flex-col overflow-hidden rounded-[26px]")}>
-          <CardContent className="relative flex flex-1 flex-col gap-3 p-5 sm:p-6">
-            {Array.from({ length: 6 }).map((_, index) => (
+        (() => {
+          const useMemberSkeleton =
+            isSignedInMember || (!authReady && ordersLayoutHint.view === "member");
+          const memberRowCount = Math.min(Math.max(ordersLayoutHint.count, 1), 6);
+          if (!useMemberSkeleton) {
+            return (
               <div
-                key={index}
-                className="catalog-placeholder h-[74px] w-full rounded-2xl border border-[#EAD8C8]/75"
-                style={{ animationDelay: `${index * 90}ms` }}
-              />
-            ))}
-            <div role="status" className="absolute inset-0 flex items-center justify-center bg-[#FFFBF6]/55">
-              <div className="flex items-center gap-2.5 rounded-full border border-[#EAD8C8] bg-white/95 px-5 py-2.5 text-sm font-semibold text-[#C24D18] shadow-sm">
-                <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-[#D96325]/25 border-t-[#D96325] motion-reduce:animate-none" />
-                正在加载订单
+                data-testid="orders-loading-skeleton"
+                data-orders-skeleton-variant="guest"
+                role="status"
+                aria-label="订单页面加载中"
+                className={cn(
+                  styles.panelGlass,
+                  "flex min-h-[360px] min-w-0 flex-1 items-center justify-center rounded-[26px] px-4 py-6 sm:px-6"
+                )}
+              >
+                <div className="w-full max-w-[540px] rounded-[24px] border border-[#EAD8C8]/75 bg-gradient-to-b from-white/88 to-[#FFFBF6]/80 p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.92)] sm:p-6">
+                  <div className="catalog-placeholder mb-5 h-11 w-full rounded-full border border-[#EAD8C8]/75" />
+                  <div className="mb-4 flex items-center gap-3">
+                    <div className="catalog-placeholder h-10 w-10 shrink-0 rounded-xl border border-[#EAD8C8]/70" style={{ animationDelay: "55ms" }} />
+                    <div className="flex-1 space-y-2">
+                      <div className="catalog-placeholder h-4 w-40 rounded-md border border-[#EAD8C8]/70" style={{ animationDelay: "95ms" }} />
+                      <div className="catalog-placeholder h-3 w-3/4 rounded-md border border-[#EAD8C8]/60" style={{ animationDelay: "135ms" }} />
+                    </div>
+                  </div>
+                  <div className="space-y-3.5">
+                    <div className="catalog-placeholder h-11 w-full rounded-xl border border-[#EAD8C8]/70" style={{ animationDelay: "175ms" }} />
+                    <div className="catalog-placeholder h-11 w-full rounded-xl border border-[#EAD8C8]/70" style={{ animationDelay: "215ms" }} />
+                    <div className="catalog-placeholder h-11 w-full rounded-full border border-[#EAD8C8]/75" style={{ animationDelay: "255ms" }} />
+                  </div>
+                </div>
               </div>
-            </div>
-          </CardContent>
-        </Card>
+            );
+          }
+
+          return (
+            <section
+              data-testid="orders-loading-skeleton"
+              data-orders-skeleton-variant={ordersLayoutHint.count === 0 ? "member-empty" : "member-list"}
+              role="status"
+              aria-label="订单列表加载中"
+              className={cn(
+                styles.panelGlass,
+                "flex min-h-[360px] min-w-0 flex-1 flex-col overflow-hidden rounded-[26px]"
+              )}
+            >
+              <div className="flex shrink-0 flex-col gap-3 border-b border-[#EAD8C8]/80 bg-white/45 px-4 py-3.5 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+                <div className="flex items-center gap-1.5 overflow-hidden">
+                  {[76, 66, 66, 66, 84].map((width, idx) => (
+                    <div
+                      key={idx}
+                      className="catalog-placeholder h-8 shrink-0 rounded-full border border-[#EAD8C8]/70"
+                      style={{ width: `${width}px`, animationDelay: `${idx * 45}ms` }}
+                    />
+                  ))}
+                </div>
+                <div
+                  className="catalog-placeholder h-9 w-full rounded-full border border-[#EAD8C8]/70 lg:w-72 xl:w-80"
+                  style={{ animationDelay: "160ms" }}
+                />
+              </div>
+
+              {ordersLayoutHint.count === 0 ? (
+                <div className="flex flex-1 items-center justify-center px-4 py-6 sm:px-6">
+                  <div className="w-full max-w-[380px] rounded-[22px] border border-[#EAD8C8]/80 bg-white/75 px-7 py-8">
+                    <div className="catalog-placeholder mx-auto h-12 w-12 rounded-2xl border border-[#EAD8C8]/70" />
+                    <div className="catalog-placeholder mx-auto mt-4 h-4 w-28 rounded-md border border-[#EAD8C8]/70" style={{ animationDelay: "70ms" }} />
+                    <div className="catalog-placeholder mx-auto mt-2.5 h-3 w-52 rounded-md border border-[#EAD8C8]/60" style={{ animationDelay: "130ms" }} />
+                    <div className="mt-5 flex justify-center gap-2">
+                      <div className="catalog-placeholder h-9 w-24 rounded-full border border-[#EAD8C8]/70" style={{ animationDelay: "180ms" }} />
+                      <div className="catalog-placeholder h-9 w-28 rounded-full border border-[#EAD8C8]/70" style={{ animationDelay: "220ms" }} />
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-1 flex-col gap-2.5 px-4 py-4 sm:px-6">
+                  {Array.from({ length: memberRowCount }).map((_, index) => (
+                    <div
+                      key={index}
+                      className="catalog-placeholder flex h-[84px] w-full items-center justify-between gap-4 rounded-2xl border border-[#EAD8C8]/75 px-4"
+                      style={{ animationDelay: `${index * 70}ms` }}
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-3">
+                        <div className="h-10 w-10 shrink-0 rounded-xl bg-[#F3E5D7]/80" />
+                        <div className="min-w-0 flex-1 space-y-2">
+                          <div className="h-3.5 w-48 max-w-[65%] rounded-md bg-[#EFE0D0]" />
+                          <div className="h-3 w-36 max-w-[48%] rounded-md bg-[#F5EAE0]" />
+                        </div>
+                      </div>
+                      <div className="hidden items-center gap-3 sm:flex">
+                        <div className="h-5 w-16 rounded-full bg-[#F5EAE0]" />
+                        <div className="h-5 w-20 rounded-md bg-[#EFE0D0]" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          );
+        })()
       ) : !showingOrderWorkspace ? (
         <div
           className={cn(

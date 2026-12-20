@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import {
@@ -232,12 +232,80 @@ export default function StorefrontAnnouncementModal({
   }, [announcements, fallbackAnnouncementText]);
 
   const [selectedId, setSelectedId] = useState<string>(() => entries[0]?.id ?? "");
+  const [swapDirection, setSwapDirection] = useState<"down" | "up">("down");
+  const listContainerRef = useRef<HTMLDivElement | null>(null);
+  const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const hasMeasuredSliderRef = useRef(false);
+  const [sliderGeom, setSliderGeom] = useState<{ top: number; height: number; visible: boolean; animated: boolean }>({
+    top: 0,
+    height: 0,
+    visible: false,
+    animated: false,
+  });
 
   useEffect(() => {
     if (!entries.some((item) => item.id === selectedId)) {
       setSelectedId(entries[0]?.id ?? "");
     }
   }, [entries, selectedId]);
+
+  const handleSelectEntry = useCallback(
+    (nextId: string) => {
+      if (nextId === selectedId) return;
+      const prevIdx = entries.findIndex((item) => item.id === selectedId);
+      const nextIdx = entries.findIndex((item) => item.id === nextId);
+      setSwapDirection(nextIdx >= prevIdx ? "down" : "up");
+      setSelectedId(nextId);
+    },
+    [entries, selectedId]
+  );
+
+  const measureSlider = useCallback(() => {
+    const target = itemRefs.current[selectedId];
+    if (!target) {
+      setSliderGeom((prev) => (prev.visible ? { ...prev, visible: false } : prev));
+      return;
+    }
+    const top = target.offsetTop;
+    const height = target.offsetHeight;
+    if (height <= 0) return;
+    const animated = hasMeasuredSliderRef.current;
+    hasMeasuredSliderRef.current = true;
+    setSliderGeom((prev) => {
+      if (
+        prev.visible &&
+        Math.abs(prev.top - top) < 0.5 &&
+        Math.abs(prev.height - height) < 0.5 &&
+        prev.animated === animated
+      ) {
+        return prev;
+      }
+      return { top, height, visible: true, animated };
+    });
+  }, [selectedId]);
+
+  useLayoutEffect(() => {
+    if (!open || !mounted) {
+      hasMeasuredSliderRef.current = false;
+      return;
+    }
+    measureSlider();
+    const container = listContainerRef.current;
+    if (!container) return;
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(measureSlider);
+      ro.observe(container);
+      Object.values(itemRefs.current).forEach((el) => {
+        if (el) ro?.observe(el);
+      });
+    }
+    window.addEventListener("resize", measureSlider);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", measureSlider);
+    };
+  }, [open, mounted, entries.length, measureSlider]);
 
   useEffect(() => {
     if (!open) return;
@@ -258,6 +326,12 @@ export default function StorefrontAnnouncementModal({
   const activeEntry = entries.find((item) => item.id === selectedId) ?? entries[0];
   const activeTone = getToneVisual(activeEntry.tone);
   const ActiveToneIcon = activeTone.icon;
+  const isOfficialDomainAnnouncement =
+    activeEntry.id === "site-primary-announcement" ||
+    activeEntry.id === "site-default-announcement" ||
+    activeEntry.title.includes("官方域名") ||
+    activeEntry.content.includes("www.jianlian.shop") ||
+    entries[0]?.id === activeEntry.id;
 
   return createPortal(
     <div
@@ -271,10 +345,10 @@ export default function StorefrontAnnouncementModal({
       )}
       onClick={onClose}
     >
-      {/* 暖瓷液态玻璃双栏站内公告 + Xilu Hub 三站互通生态展位 */}
+      {/* 纯左右双栏暖瓷液态玻璃站内公告（三站互通卡片内嵌于官方域名主公告内） */}
       <div
         className={cn(
-          "relative flex max-h-[92dvh] w-full max-w-[1040px] flex-col overflow-hidden rounded-[30px] text-[#241B15]",
+          "relative flex max-h-[90dvh] w-full max-w-[1020px] flex-col overflow-hidden rounded-[30px] text-[#241B15]",
           liquidStyles.announcementModalCard
         )}
         onClick={(e) => e.stopPropagation()}
@@ -325,84 +399,96 @@ export default function StorefrontAnnouncementModal({
           </button>
         </div>
 
-        {/* 可滚动主体区域：上方双栏公告阅读 + 下方 Xilu Hub 三站互通生态广告位 */}
-        <div className="relative z-10 flex-1 space-y-4 overflow-y-auto px-5 py-5 sm:px-7 sm:py-5">
-          {/* 上半区：左 310px 目录（焦糖签风格）× 右通透暖瓷正文 */}
-          <div className="grid min-h-[300px] grid-cols-1 gap-4 md:grid-cols-[310px_minmax(0,1fr)]">
-            {/* 左侧公告目录 */}
-            <div
-              data-testid="announcement-modal-list"
-              className="flex flex-col gap-2 pr-0.5 md:max-h-[330px] md:overflow-y-auto"
-            >
-              {entries.map((entry) => {
-                const isSelected = entry.id === activeEntry.id;
-                const visual = getToneVisual(entry.tone);
-                const ItemIcon = visual.icon;
-                return (
-                  <button
-                    key={entry.id}
-                    type="button"
-                    data-testid={`announcement-item-${entry.id}`}
-                    onClick={() => setSelectedId(entry.id)}
+        {/* 主体纯左右双栏：左 310px 丝滑焦糖签目录 × 右侧宽幅正文阅读区 */}
+        <div className="relative z-10 grid min-h-[400px] flex-1 grid-cols-1 gap-5 overflow-y-auto px-5 py-5 sm:px-7 sm:py-6 md:grid-cols-[310px_minmax(0,1fr)]">
+          {/* 左侧公告目录（GPU 纵向丝滑跟踪底板） */}
+          <div
+            ref={listContainerRef}
+            data-testid="announcement-modal-list"
+            className="relative flex flex-col gap-2 pr-1 md:max-h-[480px] md:overflow-y-auto"
+          >
+            {sliderGeom.visible ? (
+              <span
+                aria-hidden="true"
+                data-testid="announcement-list-slider"
+                className={liquidStyles.announcementListSlider}
+                style={{
+                  transform: `translate3d(0, ${sliderGeom.top}px, 0)`,
+                  height: `${sliderGeom.height}px`,
+                  transition: sliderGeom.animated ? undefined : "none",
+                }}
+              />
+            ) : null}
+
+            {entries.map((entry) => {
+              const isSelected = entry.id === activeEntry.id;
+              const visual = getToneVisual(entry.tone);
+              const ItemIcon = visual.icon;
+              return (
+                <button
+                  key={entry.id}
+                  ref={(node) => {
+                    itemRefs.current[entry.id] = node;
+                  }}
+                  type="button"
+                  data-testid={`announcement-item-${entry.id}`}
+                  onClick={() => handleSelectEntry(entry.id)}
+                  className={cn(
+                    "group relative z-10 flex w-full items-center gap-3 rounded-2xl border px-3.5 py-3 text-left transition-colors duration-200",
+                    isSelected
+                      ? "border-transparent bg-transparent"
+                      : "border-white/75 bg-white/46 hover:border-white/95 hover:bg-white/76"
+                  )}
+                >
+                  <span
                     className={cn(
-                      "group relative flex w-full items-center gap-3 overflow-hidden rounded-2xl border px-3.5 py-3 text-left transition-all duration-200",
-                      isSelected
-                        ? "border-[#D96325]/35 bg-gradient-to-r from-white/92 via-[#FFF9F2]/90 to-[#FCEEE0]/82 shadow-[0_12px_26px_-16px_rgba(184,69,20,0.42),inset_0_1px_0_rgba(255,255,255,0.98)]"
-                        : "border-white/75 bg-white/48 hover:border-white/95 hover:bg-white/78"
+                      "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105",
+                      visual.iconBox
                     )}
                   >
-                    {/* 焦糖签左侧细光条 */}
-                    <span
-                      aria-hidden="true"
+                    <ItemIcon className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div
                       className={cn(
-                        "absolute bottom-2.5 left-0 top-2.5 w-[3px] rounded-r-full transition-all duration-200",
-                        isSelected
-                          ? "bg-gradient-to-b from-[#E57435] to-[#B84514] opacity-100"
-                          : "bg-[#C85A26]/30 opacity-0 group-hover:opacity-60"
-                      )}
-                    />
-                    <span
-                      className={cn(
-                        "flex h-8.5 w-8.5 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105",
-                        visual.iconBox
+                        "line-clamp-2 text-[13.5px] font-bold leading-snug transition-colors duration-200",
+                        isSelected ? "text-[#1A1410]" : "text-[#42342A]"
                       )}
                     >
-                      <ItemIcon className="h-4 w-4" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div
-                        className={cn(
-                          "line-clamp-2 text-[13.5px] font-bold leading-snug",
-                          isSelected ? "text-[#1A1410]" : "text-[#42342A]"
-                        )}
-                      >
-                        {entry.title}
-                      </div>
-                      <div className="mt-1 flex items-center gap-1.5 truncate text-[11px] text-[#8E7866]">
-                        <span>{entry.categoryLabel}</span>
-                        <span>·</span>
-                        <span className="font-mono font-medium text-[#7A604D]">{entry.publishedAt}</span>
-                      </div>
+                      {entry.title}
                     </div>
-                    <ChevronRight
-                      className={cn(
-                        "h-4 w-4 shrink-0 transition-transform duration-200",
-                        isSelected ? "translate-x-0.5 text-[#C24D18]" : "text-[#BBA796] group-hover:translate-x-0.5"
-                      )}
-                    />
-                  </button>
-                );
-              })}
-            </div>
+                    <div className="mt-1 flex items-center gap-1.5 truncate text-[11px] text-[#8E7866]">
+                      <span>{entry.categoryLabel}</span>
+                      <span>·</span>
+                      <span className="font-mono font-medium text-[#7A604D]">{entry.publishedAt}</span>
+                    </div>
+                  </div>
+                  <ChevronRight
+                    className={cn(
+                      "h-4 w-4 shrink-0 transition-transform duration-200",
+                      isSelected ? "translate-x-0.5 text-[#C24D18]" : "text-[#BBA796] group-hover:translate-x-0.5"
+                    )}
+                  />
+                </button>
+              );
+            })}
+          </div>
 
-            {/* 右侧暖瓷液态玻璃阅读卡片 */}
+          {/* 右侧宽幅暖瓷阅读卡片（方向感知 GPU 细腻切换） */}
+          <div
+            className={cn(
+              "flex min-h-[360px] flex-col justify-between overflow-hidden rounded-[22px] p-5 sm:p-6",
+              liquidStyles.announcementGlassSurface
+            )}
+          >
             <div
               key={activeEntry.id}
               data-testid="announcement-modal-detail"
               className={cn(
-                "flex flex-col justify-between rounded-[22px] p-5 sm:p-6",
-                liquidStyles.announcementGlassSurface,
-                liquidStyles.announcementDetailSwap
+                "flex flex-1 flex-col justify-between",
+                swapDirection === "down"
+                  ? liquidStyles.announcementDetailSwapDown
+                  : liquidStyles.announcementDetailSwapUp
               )}
             >
               <div>
@@ -429,141 +515,130 @@ export default function StorefrontAnnouncementModal({
                   </span>
                 </div>
 
-                <h3 className="mt-4 text-[20px] font-extrabold leading-snug tracking-tight text-[#1A1410]">
+                <h3 className="mt-4 text-[21px] font-extrabold leading-snug tracking-tight text-[#1A1410]">
                   {activeEntry.title}
                 </h3>
 
                 <div className="mt-3.5 whitespace-pre-line text-[14.5px] leading-7 text-[#4A3B30]">
                   {renderHighlightedAnnouncementBody(activeEntry.content)}
                 </div>
+
+                {/* 仅在「请认准唯一官方域名」公告正文内嵌入 Xilu Hub · 三站互通 生态广告位 */}
+                {isOfficialDomainAnnouncement ? (
+                  <div
+                    data-testid="announcement-xilu-hub-strip"
+                    className="mt-5 rounded-[18px] border border-[#8A5E3A]/12 bg-[#FAF4EC]/68 p-3.5"
+                  >
+                    <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1C1917] px-2.5 py-0.5 text-[10.5px] font-bold tracking-wide text-[#FAF6EF]">
+                          <Sparkles className="h-3 w-3 text-[#F2A365]" />
+                          Xilu Hub · 三站互通
+                        </span>
+                        <span className="text-[11.5px] font-bold text-[#5E4A3A]">
+                          Jianlian × Weave Tok × 奶芙云
+                        </span>
+                      </div>
+                      <Link
+                        href="/promotion"
+                        onClick={onClose}
+                        className="inline-flex items-center gap-1 rounded-full border border-[#D96325]/25 bg-white/85 px-2.5 py-0.5 text-[10.5px] font-bold text-[#B84A16] transition hover:border-[#D96325]/50 hover:bg-[#FFF5EA]"
+                      >
+                        <span>三站余额转出</span>
+                        <ArrowRight className="h-3 w-3" />
+                      </Link>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      {HOME_PARTNER_PROMO_SLOTS.map((slot) => {
+                        const isTokenRelay = slot.visualKind === "token-relay";
+                        const logoSrc = isTokenRelay
+                          ? "/assets/showcase/weavetok-logo.webp?v=20261217"
+                          : "/assets/showcase/naifu-cloud-logo.webp?v=20261217";
+                        const targetHref = slot.href || "/";
+                        return (
+                          <a
+                            key={slot.id}
+                            href={targetHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            data-testid={`announcement-eco-card-${slot.id}`}
+                            className={cn(
+                              "group flex items-center justify-between gap-2.5 rounded-[15px] px-3 py-2.5",
+                              liquidStyles.announcementEcoCard
+                            )}
+                          >
+                            {slot.coverImage ? (
+                              <img
+                                src={slot.coverImage}
+                                alt=""
+                                aria-hidden="true"
+                                className="pointer-events-none absolute -right-3 top-0 h-full w-28 object-cover opacity-[0.12] transition-opacity duration-300 group-hover:opacity-[0.22]"
+                                style={{
+                                  maskImage: "linear-gradient(to left, black 10%, transparent 100%)",
+                                  WebkitMaskImage: "linear-gradient(to left, black 10%, transparent 100%)",
+                                }}
+                              />
+                            ) : null}
+
+                            <div className="relative z-10 flex min-w-0 items-center gap-2.5">
+                              <span
+                                className={cn(
+                                  "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border p-1 shadow-2xs transition-transform duration-200 group-hover:scale-105",
+                                  isTokenRelay
+                                    ? "border-[#E8D5C0] bg-gradient-to-br from-white to-[#FDF3E8]"
+                                    : "border-[#DDD5EE] bg-gradient-to-br from-white to-[#F5F1FC]"
+                                )}
+                              >
+                                <img
+                                  src={logoSrc}
+                                  alt={`${slot.title} Logo`}
+                                  className="h-full w-full object-contain"
+                                />
+                              </span>
+
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="truncate text-[13px] font-extrabold tracking-tight text-[#1A1410]">
+                                    {slot.title}
+                                  </span>
+                                  <span
+                                    className={cn(
+                                      "inline-flex shrink-0 items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[9.5px] font-bold",
+                                      isTokenRelay
+                                        ? "border-[#E7C6A7] bg-[#FDF1E6]/90 text-[#A84A1B]"
+                                        : "border-[#D9CEF2] bg-[#F5F0FD]/90 text-[#664BB8]"
+                                    )}
+                                  >
+                                    {isTokenRelay ? (
+                                      <Server className="h-2.5 w-2.5" />
+                                    ) : (
+                                      <Globe className="h-2.5 w-2.5" />
+                                    )}
+                                    {slot.slotTag}
+                                  </span>
+                                </div>
+                                <p className="mt-0.5 truncate text-[11px] text-[#665446]">
+                                  {slot.tagline || slot.subtitle}
+                                </p>
+                              </div>
+                            </div>
+
+                            <span className="relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1C1917] text-white shadow-xs transition-colors duration-200 group-hover:bg-[#C85A26]">
+                              <ArrowUpRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+                            </span>
+                          </a>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : null}
               </div>
 
               <div className="mt-5 flex items-center justify-between border-t border-[#8A5E3A]/10 pt-3 text-[11.5px] text-[#9A8472]">
                 <span>Jianlian Shop 官方通知中心</span>
                 <span className="font-mono">运营起始留痕 · {SITE_LAUNCH_ANNOUNCEMENT_DATE}</span>
               </div>
-            </div>
-          </div>
-
-          {/* 下半区：Xilu Hub · 三站互通 暖瓷生态卡片广告位 */}
-          <div
-            data-testid="announcement-xilu-hub-strip"
-            className={cn("rounded-[22px] p-4 sm:p-4.5", liquidStyles.announcementGlassSurface)}
-          >
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1C1917] px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-[#FAF6EF]">
-                  <Sparkles className="h-3 w-3 text-[#F2A365]" />
-                  Xilu Hub · 三站互通
-                </span>
-                <span className="text-xs font-bold text-[#5E4A3A]">
-                  Jianlian × Weave Tok × 奶芙云
-                </span>
-                <span className="hidden text-[11.5px] text-[#8E7866] sm:inline">
-                  · 数字商品、AI 中转与跨境专线生态直联
-                </span>
-              </div>
-
-              <Link
-                href="/promotion"
-                onClick={onClose}
-                className="inline-flex items-center gap-1 rounded-full border border-[#D96325]/25 bg-[#FFF7EE]/90 px-2.5 py-0.5 text-[11px] font-bold text-[#B84A16] transition hover:border-[#D96325]/50 hover:bg-[#FCEBD8]"
-              >
-                <span>三站余额转出 / 返佣</span>
-                <ArrowRight className="h-3 w-3" />
-              </Link>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              {HOME_PARTNER_PROMO_SLOTS.map((slot) => {
-                const isTokenRelay = slot.visualKind === "token-relay";
-                const logoSrc = isTokenRelay
-                  ? "/assets/showcase/weavetok-logo.webp?v=20261217"
-                  : "/assets/showcase/naifu-cloud-logo.webp?v=20261217";
-                const targetHref = slot.href || "/";
-                return (
-                  <a
-                    key={slot.id}
-                    href={targetHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    data-testid={`announcement-eco-card-${slot.id}`}
-                    className={cn(
-                      "group flex items-center justify-between gap-3.5 rounded-[18px] px-4 py-3",
-                      liquidStyles.announcementEcoCard
-                    )}
-                  >
-                    {/* 柔和艺术底纹微光 */}
-                    {slot.coverImage ? (
-                      <img
-                        src={slot.coverImage}
-                        alt=""
-                        aria-hidden="true"
-                        className="pointer-events-none absolute -right-4 top-0 h-full w-40 object-cover opacity-[0.13] transition-opacity duration-300 group-hover:opacity-[0.22]"
-                        style={{
-                          maskImage: "linear-gradient(to left, black 10%, transparent 100%)",
-                          WebkitMaskImage: "linear-gradient(to left, black 10%, transparent 100%)",
-                        }}
-                      />
-                    ) : null}
-
-                    <div className="relative z-10 flex min-w-0 items-center gap-3">
-                      <span
-                        className={cn(
-                          "flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border p-1.5 shadow-2xs transition-transform duration-200 group-hover:scale-105",
-                          isTokenRelay
-                            ? "border-[#E8D5C0] bg-gradient-to-br from-white to-[#FDF3E8]"
-                            : "border-[#DDD5EE] bg-gradient-to-br from-white to-[#F5F1FC]"
-                        )}
-                      >
-                        <img
-                          src={logoSrc}
-                          alt={`${slot.title} Logo`}
-                          className="h-full w-full object-contain"
-                        />
-                      </span>
-
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-[14px] font-extrabold tracking-tight text-[#1A1410]">
-                            {slot.title}
-                          </span>
-                          <span
-                            className={cn(
-                              "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold",
-                              isTokenRelay
-                                ? "border-[#E7C6A7] bg-[#FDF1E6]/90 text-[#A84A1B]"
-                                : "border-[#D9CEF2] bg-[#F5F0FD]/90 text-[#664BB8]"
-                            )}
-                          >
-                            {isTokenRelay ? (
-                              <Server className="h-2.5 w-2.5" />
-                            ) : (
-                              <Globe className="h-2.5 w-2.5" />
-                            )}
-                            {slot.slotTag}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 line-clamp-1 text-[12px] text-[#665446]">
-                          {slot.tagline || slot.subtitle}
-                        </p>
-                        <div className="mt-1 flex items-center gap-2 text-[10.5px] font-medium text-[#8C7665]">
-                          <span className="inline-flex items-center gap-1 font-mono font-semibold text-[#5E4A3A]">
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                            {slot.domainLabel || slot.badge}
-                          </span>
-                          <span className="hidden truncate sm:inline">· {slot.highlights[0]}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <span className="relative z-10 inline-flex shrink-0 items-center gap-1 rounded-full bg-[#1C1917] px-3 py-1.5 text-[11.5px] font-bold text-white shadow-sm transition-colors duration-200 group-hover:bg-[#C85A26]">
-                      <span>直达</span>
-                      <ArrowUpRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
-                    </span>
-                  </a>
-                );
-              })}
             </div>
           </div>
         </div>
