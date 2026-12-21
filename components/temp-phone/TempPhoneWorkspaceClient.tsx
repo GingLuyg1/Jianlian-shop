@@ -198,6 +198,14 @@ function OfferSummarySkeleton() {
   );
 }
 
+function hasActivationSms(act: TempPhoneActivation): boolean {
+  return Boolean(act.latest_code) || (Array.isArray(act.sms_messages) && act.sms_messages.length > 0);
+}
+
+function isAwaitingSms(act: TempPhoneActivation): boolean {
+  return !act.refunded && !hasActivationSms(act) && (act.status === "pending" || act.status === "received");
+}
+
 function statusMeta(act: TempPhoneActivation) {
   if (act.refunded) {
     return {
@@ -207,7 +215,7 @@ function statusMeta(act: TempPhoneActivation) {
       cardBorder: "border-[#ebd8c7]/75 opacity-95",
     };
   }
-  if (act.status === "received" || act.latest_code) {
+  if (hasActivationSms(act)) {
     return {
       key: "received" as const,
       label: "已收验证码",
@@ -543,7 +551,7 @@ export default function TempPhoneWorkspaceClient() {
   );
 
   const pendingActivationIds = useMemo(
-    () => activations.filter((a) => a.status === "pending" && !a.refunded).map((a) => a.id),
+    () => activations.filter((a) => isAwaitingSms(a)).map((a) => a.id),
     [activations]
   );
   const pendingActivationIdsKey = pendingActivationIds.join(",");
@@ -653,12 +661,12 @@ export default function TempPhoneWorkspaceClient() {
   }, [filteredOffers, offers, selectedOfferKey]);
 
   const pendingCount = useMemo(
-    () => activations.filter((a) => a.status === "pending" && !a.refunded).length,
+    () => activations.filter((a) => isAwaitingSms(a)).length,
     [activations]
   );
 
   const receivedCount = useMemo(
-    () => activations.filter((a) => !a.refunded && (a.status === "received" || Boolean(a.latest_code))).length,
+    () => activations.filter((a) => !a.refunded && hasActivationSms(a)).length,
     [activations]
   );
 
@@ -669,9 +677,9 @@ export default function TempPhoneWorkspaceClient() {
 
   const filteredActivations = useMemo(() => {
     if (inboxFilter === "all") return activations;
-    if (inboxFilter === "pending") return activations.filter((a) => a.status === "pending" && !a.refunded);
+    if (inboxFilter === "pending") return activations.filter((a) => isAwaitingSms(a));
     if (inboxFilter === "received") {
-      return activations.filter((a) => !a.refunded && (a.status === "received" || Boolean(a.latest_code)));
+      return activations.filter((a) => !a.refunded && hasActivationSms(a));
     }
     return activations.filter((a) => a.refunded);
   }, [activations, inboxFilter]);
@@ -858,15 +866,14 @@ export default function TempPhoneWorkspaceClient() {
 
   const renderActivationCard = (act: TempPhoneActivation, compact = false) => {
     const meta = statusMeta(act);
-    const isPending = act.status === "pending" && !act.refunded;
+    const isPending = isAwaitingSms(act);
     const canCancel =
       !act.refunded &&
-      !act.latest_code &&
-      (!act.sms_messages || act.sms_messages.length === 0) &&
-      ["pending", "timeout"].includes(act.status);
+      !hasActivationSms(act) &&
+      ["pending", "received", "timeout"].includes(act.status);
     const canFinish =
       !act.refunded &&
-      (act.status === "received" || Boolean(act.latest_code)) &&
+      hasActivationSms(act) &&
       act.status !== "finished";
     const countryIso = offers.find((o) => o.country === act.country)?.iso || act.country.slice(0, 2);
 

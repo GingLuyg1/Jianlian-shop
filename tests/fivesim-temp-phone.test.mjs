@@ -145,3 +145,35 @@ test("[5SIM-CLAIM-CONTRACT] 5SIM 领单 request_id 与 supplier_product_id / sup
   assert.match(fulfillmentSrc, /p_supplier_sku:\s*supplierSku/);
   assert.doesNotMatch(fulfillmentSrc, /p_supplier_sku:\s*productCode/);
 });
+
+test("[5SIM-RECEIVED-FIX] 5SIM RECEIVED 状态在 0 短信时必须保持 pending，并纳入历史无短信 received 巡检与前端轮询", () => {
+  const clientSrc = read("lib/providers/fivesim/client.ts");
+  const fnMatch = clientSrc.match(
+    /export function normalizeFivesimStatus\([\s\S]*?\)[\s\S]*?\{([\s\S]*?)\n\}/
+  );
+  assert.ok(fnMatch, "normalizeFivesimStatus function must exist in lib/providers/fivesim/client.ts");
+  const normalizeFivesimStatus = new Function("rawStatus", "smsCount", fnMatch[1]);
+
+  assert.equal(normalizeFivesimStatus("RECEIVED", 0), "pending");
+  assert.equal(normalizeFivesimStatus("RECEIVED", 1), "received");
+  assert.equal(normalizeFivesimStatus("PENDING", 0), "pending");
+  assert.equal(normalizeFivesimStatus("PENDING", 1), "received");
+  assert.equal(normalizeFivesimStatus("FINISHED", 1), "finished");
+  assert.equal(normalizeFivesimStatus("FINISHED", 0), "finished");
+  assert.equal(normalizeFivesimStatus("CANCELED", 0), "canceled");
+  assert.equal(normalizeFivesimStatus("TIMEOUT", 0), "timeout");
+  assert.equal(normalizeFivesimStatus("BANNED", 0), "banned");
+
+  const fulfillmentSrc = read("lib/providers/fivesim/fulfillment.ts");
+  assert.match(
+    fulfillmentSrc,
+    /\.or\("status\.eq\.pending,and\(status\.eq\.received,latest_code\.is\.null\)"\)/
+  );
+  assert.match(fulfillmentSrc, /row\.status === "received"[\s\S]*row\.sms_messages\.length > 0/);
+
+  const uiSrc = read("components/temp-phone/TempPhoneWorkspaceClient.tsx");
+  assert.match(uiSrc, /function hasActivationSms\(/);
+  assert.match(uiSrc, /function isAwaitingSms\(/);
+  assert.match(uiSrc, /activations\.filter\(\(a\) => isAwaitingSms\(a\)\)\.map/);
+  assert.doesNotMatch(uiSrc, /if \(act\.status === "received" \|\| act\.latest_code\)/);
+});

@@ -6,6 +6,26 @@
 
 ---
 
+### [2026-12-21 全球接码 5SIM RECEIVED 误判修复 + Muse 订单收尾]
+- **PR #183 正式上线与 Muse 订单闭环**：
+  - 已先回收 VPS 冗余 Docker build cache 释放 `14.4GB` 空间，并通过 `scripts/production-release.sh`（`JIANLIAN_SMOKE_PORT=3003`）将 PR #183（`66c156066ec5`）正式发布上线，旧发布清理后仅保留当前与回滚两版；后台「用户管理」同邮箱游客/注册号已自动归并；
+  - 订单 `JL202612210724338546`（Muse 助力单，邀请码 `EJTN0D`）已通过后台规范发货接口手动发货并同步发出 Resend 发货邮件（`emailSent: true`，`orders.status = completed / delivered`），并完成星选上游只读探活（`ping 200` 余额充足，`products/1537` SKU `2422` 正常在售）。
+- **全球接码 5SIM `RECEIVED` 0 短信误判修复**（分支 `fix/temp-phone-sidebar-20261221`）：
+  - `lib/providers/fivesim/client.ts`：`normalizeFivesimStatus` 在上游 `RECEIVED` 但 `sms.length === 0` 时返回 `pending`，仅当 `smsCount > 0` 才标记 `received`；
+  - `lib/providers/fivesim/fulfillment.ts`：巡检批量同步纳入历史 `status = received AND latest_code IS NULL` 且 `sms_messages` 为空的受影响记录；
+  - `components/temp-phone/TempPhoneWorkspaceClient.tsx`：无短信时不误标「已收验证码/已完成」，保持轮询并正确展示历史有效短信。
+- **分派至 Jianlian 项目对话的后续任务**：首页侧边栏修复、后台「用户行为分析」与「工单处理」两页重构、以及 API 文档优化与独角兽（Dujiao-Next）对接指南已派给 Jianlian 项目对话，各自独立分支与 PR，完成后由总控验收合并上线。
+- **本地验证**：全球接码专项单测 **10/10 PASS**、`npm run test:contracts` **92/92 PASS**、`tsc --noEmit` **0 errors**、`npm run build` **PASS**、`git diff --check` **0 warnings**。
+
+---
+
+### [2026-12-21 Muse 采购状态保护与用户邮箱重复显示修复]
+- **主线合入**：PR #183 已于 2026-12-21 合并，merge commit `66c156066ec533a9597598a09267b78455a5bcbd`；包含 Muse 上游采购响应核实、原单查单保护、后台游客与注册用户联系邮箱归并，以及分页筛选兼容。
+- **本地验证**：Muse/用户管理相关单测 **13/13 PASS**；`tsc --noEmit` 通过；`npm run build` 通过（构建仅有既有依赖与 Tailwind 类名警告）。
+- **状态更新**：上述主线已按生产发布门禁正式上线，指定订单 `JL202612210724338546` 已完成手动发货与邮件补发（见上方最新条目）。
+
+---
+
 ### [2026-12-18 跨境资源网采购卡死「正在采购」根因排查与修复上线]
 - **故障现象**：订单 `JL202612180905393470`（`imp_7ec885174d638b6520ef9539`，¥15.60 支付宝已支付）在后台「供应商采购订单」卡在 `正在采购`（`supplier_purchase_attempts.status = CLAIMED`，`submit_started_at = NULL`，上游未创建订单、未扣款；账户余额 28.558 CNY 充足）。
 - **根因定位**：

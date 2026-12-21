@@ -425,10 +425,12 @@ export async function reconcilePendingTempPhoneActivationsBatch(
   const nowMs = options.nowMs ?? Date.now();
   const staleCutoffMs = nowMs - staleSyncMs;
 
+  // Also pick up legacy rows that were wrongly stored as "received" while 5SIM was only
+  // in RECEIVED (waiting for SMS) and no SMS/code was ever synced.
   const { data: rows, error } = await service
     .from("temp_phone_activations")
     .select("*")
-    .eq("status", "pending")
+    .or("status.eq.pending,and(status.eq.received,latest_code.is.null)")
     .eq("refunded", false)
     .order("expires_at", { ascending: true, nullsFirst: false })
     .limit(limit * 2);
@@ -437,7 +439,14 @@ export async function reconcilePendingTempPhoneActivationsBatch(
     throw new Error(`TEMP_PHONE_RECONCILE_SCAN_FAILED:${error.message}`);
   }
 
-  const allPending = (rows ?? []) as TempPhoneActivationRow[];
+  const allPending = ((rows ?? []) as TempPhoneActivationRow[]).filter((row) => {
+    if (row.status === "pending") return true;
+    if (row.status === "received") {
+      const hasSms = Array.isArray(row.sms_messages) && row.sms_messages.length > 0;
+      return !row.latest_code && !hasSms;
+    }
+    return false;
+  });
   const eligibleRows = allPending
     .filter((row) => {
       const expMs = Date.parse(String(row.expires_at ?? ""));
