@@ -5,6 +5,7 @@ import { useIsomorphicLayoutEffect } from "@/hooks/use-isomorphic-layout-effect"
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   formatStorefrontProductName,
+  resolveProductCardDescription,
 } from "@/lib/products/sim-brand-presentation";
 import {
   prewarmSimCarrierIcons,
@@ -1947,8 +1948,8 @@ function ProductPanel({
               </span>
             </div>
           </div>
-          <div className={cn("flex w-full flex-wrap items-center gap-2 sm:flex-nowrap", !isMobile && "xl:min-w-0 xl:max-w-[760px] xl:flex-1")}>
-            <div className="relative min-w-[140px] flex-1">
+          <div className={cn("flex w-full flex-wrap items-center gap-2 xl:flex-nowrap", !isMobile && "xl:min-w-0 xl:max-w-[760px] xl:flex-1")}>
+            <div className="relative min-w-[180px] flex-1">
               <Search className={cn("pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-[#7d6355]", isMobile ? "h-3.5 w-3.5" : "left-3.5 sm:left-4 h-4 w-4")} />
               <MarqueePlaceholderInput
                 disabled={Boolean(routePendingTarget)}
@@ -2013,7 +2014,7 @@ function ProductPanel({
                 aria-label="排序方式"
                 onClick={() => setSortMenuOpen((open) => !open)}
                 className={cn(
-                  "flex items-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition-all duration-200",
+                  "flex items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 text-xs font-semibold transition-all duration-200",
                   isMobile ? "h-[34px]" : "h-10 px-3",
                   sortMenuOpen
                     ? "border-[#df7334] bg-[#fff3e8] text-[#c85e22] shadow-sm ring-2 ring-[#df7334]/15"
@@ -2021,8 +2022,8 @@ function ProductPanel({
                 )}
               >
                 <ArrowUpDown className="h-3.5 w-3.5 shrink-0 text-[#df7334]" />
-                <span className="hidden text-[#9a552b] sm:inline">排序：</span>
-                <span className="font-bold">{currentSortOption.label}</span>
+                <span className="hidden text-[#9a552b] xl:inline">排序：</span>
+                <span className="whitespace-nowrap font-bold">{currentSortOption.label}</span>
                 <ChevronDown
                   className={cn(
                     "ml-0.5 h-3.5 w-3.5 shrink-0 text-[#c85e22]/80 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
@@ -2219,6 +2220,7 @@ function ProductRow({ currencySymbol, product, showStock }: { currencySymbol: st
   const stock = product.stock ?? 0;
   const imageSrc = resolveProductImageSrc(product.imageUrl, product);
   const displayName = formatStorefrontProductName(product.name, product);
+  const resolvedDescription = resolveProductCardDescription(product);
   const minPrice = Number(product.metadata?.minPrice ?? product.price);
   const maxPrice = Number(product.metadata?.maxPrice ?? product.price);
   const hasSkus = Boolean(product.metadata?.hasSkus);
@@ -2240,7 +2242,7 @@ function ProductRow({ currencySymbol, product, showStock }: { currencySymbol: st
         <img data-selection-icon src={imageSrc} alt={displayName} onError={(event) => setProductImageFallback(event.currentTarget)} className="h-12 w-12 shrink-0 rounded-xl bg-white object-cover" />
         <div className="min-w-0 flex-1 text-left">
           <div data-selection-title className="line-clamp-1 text-base font-semibold text-slate-700">{displayName}</div>
-          {product.description ? <div className="mt-1 line-clamp-1 text-xs text-muted-foreground">{product.description}</div> : null}
+          {resolvedDescription ? <div className="mt-1 line-clamp-1 text-xs text-muted-foreground">{resolvedDescription}</div> : null}
           <div className="mt-1 flex flex-wrap gap-1.5 text-[11px] text-muted-foreground">
             <span>{product.deliveryLabel}</span>
 
@@ -2343,6 +2345,7 @@ function ProductRowCompact({ currencySymbol, product, category, showStock, hideS
     categoryLabel: product.categoryLabel || category?.name,
     categorySlug: category?.slug,
   });
+  const resolvedDescription = resolveProductCardDescription(product);
 
   const [hovered, setHovered] = useState(false);
 
@@ -2391,9 +2394,9 @@ function ProductRowCompact({ currencySymbol, product, category, showStock, hideS
             <div data-selection-title className="min-w-0 text-[13.5px] font-bold leading-tight text-slate-900">
               <HoverMarqueeText text={displayName} autoScroll enabled={isMobile} />
             </div>
-            {product.description ? (
+            {resolvedDescription ? (
               <HoverMarqueeText
-                text={product.description}
+                text={resolvedDescription}
                 autoScroll
                 enabled={isMobile}
                 className="mt-0.5 text-[11px] leading-tight text-slate-500"
@@ -2448,9 +2451,9 @@ function ProductRowCompact({ currencySymbol, product, category, showStock, hideS
           <div data-selection-title className="min-w-0 text-sm font-semibold text-slate-800 sm:text-[15px]">
             <HoverMarqueeText text={displayName} hovered={hovered} enabled={!isMobile} />
           </div>
-          {product.description ? (
+          {resolvedDescription ? (
             <HoverMarqueeText
-              text={product.description}
+              text={resolvedDescription}
               hovered={hovered}
               enabled={!isMobile}
               className="mt-0.5 text-xs text-muted-foreground sm:mt-1"

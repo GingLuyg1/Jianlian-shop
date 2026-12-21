@@ -389,3 +389,38 @@ export function formatStorefrontProductName(
   formatted = formatted.replace(/\s{2,}/g, " ").trim();
   return formatted || original;
 }
+
+const FALLBACK_PRODUCT_DESCRIPTIONS: ReadonlyArray<{
+  match: (target: { slug?: string | null; name?: string | null; id?: string | null }) => boolean;
+  description: string;
+}> = [
+  {
+    match: (target) => {
+      const slug = String(target.slug ?? target.id ?? "").trim().toLowerCase();
+      const name = String(target.name ?? "").trim().toLowerCase();
+      return slug === "sim-lucky2" || (name.includes("lucky2") && name.includes("包邮"));
+    },
+    description: "香港 CSL 原生实体 SIM 卡，0 月租，国内免费收短信，自带 2~3 年超长保号有效期，三合一免剪卡包邮寄出",
+  },
+];
+
+export function resolveProductCardDescription(product: {
+  id?: string | null;
+  slug?: string | null;
+  name?: string | null;
+  description?: string | null;
+  short_description?: string | null;
+  metadata?: Record<string, unknown> | null;
+}): string {
+  const existing = String(product.description ?? product.short_description ?? "").trim();
+  if (existing) return existing;
+  const slug =
+    (typeof product.slug === "string" && product.slug.trim()) ||
+    (typeof product.metadata?.slug === "string" && product.metadata.slug.trim()) ||
+    product.id ||
+    "";
+  const found = FALLBACK_PRODUCT_DESCRIPTIONS.find((entry) =>
+    entry.match({ slug, name: product.name, id: product.id })
+  );
+  return found?.description ?? "";
+}

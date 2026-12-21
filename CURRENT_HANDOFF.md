@@ -6,6 +6,20 @@
 
 ---
 
+### [2026-12-21 P2 1000px 桌面窄屏适配 + 首页外链语义补全 + Lucky2 副标题修复（待部署上线）]
+- **分支 / 基线**：`fix/desktop-narrow-p2-20261221`（基于 `origin/main` `8fc88686dc70b9921944a794450300407fa1adda` 独立 worktree；**待审查合并，待部署上线**）。
+- **P2-1 1000px 桌面窄屏布局与截断修复**：
+  - `components/products/product-ui.ts`、`components/products/SupabaseMallContent.tsx`、`components/products/AllProductsContent.tsx`：在 `1024px–1279px` 桌面窄宽取消 `-130px` 右侧强制留白（仅在 `xl >= 1280px` 保留），二级栏在 `lg` 收紧至 `208px`（+165px 给商品主区）；筛选条在 `< 1280px` 优雅折行，搜索框保留 `min-w-[180px]`，排序按钮加 `whitespace-nowrap` 且「排序：」仅在 `xl` 显示，避免搜索框占位符、排序下拉框与商品标题/副标题互相挤压截断；
+  - `components/account/TutorialsGlass.module.css`：`/tutorials` 仅在 `>= 1360px` 应用 `calc(100% - 130px)`，并在 `1024px–1279px` 优化左栏为 `minmax(216px, 248px)`，解决三栏布局左栏过窄问题；
+  - `components/support/LiveChatBubbleWidget.tsx`：底部安全边距由 `24px` 扩至 `44px` 避开底栏，且在 `<= 1120px` 桌面窄屏下收紧边缘半隐偏移至 `6px`，避免底部悬浮客服被挤压截断。
+- **P2-2 首页外链空文本补齐**：
+  - `components/home/FlagshipHomeExperience.tsx` 与 `components/home/FlagshipMobileHome.tsx` 中指向 `weavetok.com` 与 `naifuair.com` 的视觉横幅外链补齐明确 `aria-label` 与 `.sr-only` 可读锚文本。
+- **P2-3 Lucky2 空白副标题补齐（前端展示兜底，未改正式库）**：
+  - 线上公开目录实测 `sim-lucky2`（`Lucky2 · 包邮`）的 `short_description` 为 `null`；在 `lib/products/sim-brand-presentation.ts` 新增 `resolveProductCardDescription`，为 `Lucky2 · 包邮` 补齐真实卖点副标题（香港 CSL 原生实体 SIM 卡、0 月租、国内免费收短信、自带 2~3 年超长保号有效期、包邮寄出），并接入 `SupabaseMallContent` 与 `AllProductsContent`。
+- **本地验证**：P2 专项单测 **3/3 PASS**、`npm run test:contracts` **92/92 PASS**、`tsc --noEmit` **0 errors**、`npm run build`（115/115）**PASS**、`git diff --check` **0 warnings**；**待部署上线**。
+
+---
+
 ### [2026-12-21 全球接码 5SIM RECEIVED 误判修复 + Muse 订单收尾]
 - **PR #183 正式上线与 Muse 订单闭环**：
   - 已先回收 VPS 冗余 Docker build cache 释放 `14.4GB` 空间，并通过 `scripts/production-release.sh`（`JIANLIAN_SMOKE_PORT=3003`）将 PR #183（`66c156066ec5`）正式发布上线，旧发布清理后仅保留当前与回滚两版；后台「用户管理」同邮箱游客/注册号已自动归并；
