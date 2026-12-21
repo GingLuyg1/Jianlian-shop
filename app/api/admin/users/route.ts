@@ -10,7 +10,7 @@ import {
   parseAdminUserManagementCompatibility,
 } from "@/lib/admin/user-management-compatibility.mjs";
 import { sanitizePostgrestFilterTerm } from "@/lib/security/postgrest-sanitize";
-import { chunkArray, selectAllPaginated } from "@/lib/supabase/paginated-select";
+import { chunkArray } from "@/lib/supabase/paginated-select";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { loadAllUserPaymentRiskOverrides } from "@/lib/risk/customer-trust-service";
 
@@ -76,9 +76,21 @@ export async function GET(request: Request) {
   const from = (page - 1) * pageSize;
 
   try {
+    // DB-level filtering & pagination (.range + count:"exact") instead of pulling 20k profiles + 50k orders.
+    const rangeFrom = isSpendSort ? 0 : from;
+    const rangeTo = isSpendSort ? MAX_SPEND_SORT_PROFILES - 1 : from + pageSize - 1;
+
     const [profileResult, compatibility, paymentRiskOverrides] = await Promise.all([
-      loadGroupedProfiles(supabase, serviceClient, {
-        search, accountStatus, riskStatus, role, registeredFrom, registeredTo, sort,
+      loadPagedProfiles(supabase, {
+        search,
+        accountStatus,
+        riskStatus,
+        role,
+        registeredFrom,
+        registeredTo,
+        sort,
+        rangeFrom,
+        rangeTo,
       }),
       loadUserManagementCompatibility(admin.supabase),
       loadAllUserPaymentRiskOverrides(supabase).catch(() => ({} as Record<string, never>)),
@@ -88,12 +100,26 @@ export async function GET(request: Request) {
       return json({ users: [], count: 0, page, pageSize, schemaReady: false, error: profileResult.error }, { status: 503 });
     }
 
-    const normalizedPage = isSpendSort
-      ? profileResult.rows.slice(0, MAX_SPEND_SORT_PROFILES)
-      : profileResult.rows.slice(from, from + pageSize);
-    const pageUserIds = normalizedPage.flatMap(user => [user.id, ...(user.mergedUserIds ?? [])]);
-    const paidOrdersResult = await loadPaidOrdersForUsers(supabase, pageUserIds);
-    let usersWithSpend = attachUserSpendMetrics(normalizedPage, paidOrdersResult.rows);
+    const normalizedPage = profileResult.rows.map(normalizeProfile);
+    const pageUserIds = normalizedPage.map((u) => u.id).filter(Boolean);
+    const pageEmails = Array.from(
+      new Set(
+        normalizedPage
+          .map((u) => u.email?.trim().toLowerCase() ?? "")
+          .filter((email) => Boolean(email) && !GUEST_ACCOUNT_EMAIL.test(email))
+      )
+    );
+
+    // Fetch paid order metrics ONLY for the users on this page (<= 20 users, or bounded spend-sort window).
+    const paidOrdersResult = await loadPaidOrdersForUsers(supabase, pageUserIds, pageEmails);
+
+
+    const resolved = await resolveGuestContacts(normalizedPage, serviceClient, paidOrdersResult.rows);
+    const grouped = await groupPageContacts(supabase, resolved, paidOrdersResult.rows, {
+      allowCrossPage: !isSpendSort && !search && accountStatus === "all" && riskStatus === "all" && !registeredFrom && !registeredTo,
+      includeLinked: !UUID_PATTERN.test(search) && accountStatus === "all" && riskStatus === "all" && !registeredFrom && !registeredTo,
+    });
+    let usersWithSpend = attachUserSpendMetrics(grouped, paidOrdersResult.rows);
     let truncated = false;
 
     if (isSpendSort) {
@@ -142,6 +168,7 @@ export async function GET(request: Request) {
 type PaidOrderSpendRow = {
   id: string;
   user_id: string | null;
+  customer_email: string | null;
   total_amount: number;
   status: string;
   payment_status: string;
@@ -149,23 +176,56 @@ type PaidOrderSpendRow = {
 
 async function loadPaidOrdersForUsers(
   supabase: any,
-  userIds: string[]
+  userIds: string[],
+  emails: string[]
 ): Promise<{ rows: PaidOrderSpendRow[] }> {
-  const rows: PaidOrderSpendRow[] = [];
-  for (const ids of chunkArray(userIds, 100)) {
-    const result = await selectAllPaginated<PaidOrderSpendRow>(
-      (start, end) => supabase.from("orders")
-        .select("id,user_id,total_amount,status,payment_status")
-        .in("user_id", ids)
-        .eq("payment_status", "paid")
-        .in("status", PAID_SPEND_ORDER_STATUSES)
-        .order("id")
-        .range(start, end)
-    );
-    if (result.error || result.truncated) throw new Error("PAID_ORDERS_LOOKUP_FAILED");
-    rows.push(...result.rows);
+  if (userIds.length === 0 && emails.length === 0) return { rows: [] };
+  try {
+    const queries: Array<PromiseLike<{ data: Record<string, unknown>[] | null; error: unknown }>> = [];
+    for (const ids of chunkArray(userIds, 100)) {
+      queries.push(
+        supabase
+          .from("orders")
+          .select("id,user_id,customer_email,total_amount,status,payment_status")
+          .in("user_id", ids)
+          .eq("payment_status", "paid")
+          .in("status", PAID_SPEND_ORDER_STATUSES).order("created_at", { ascending: false })
+      );
+    }
+    for (const mailChunk of chunkArray(emails, 100)) {
+      queries.push(
+        supabase
+          .from("orders")
+          .select("id,user_id,customer_email,total_amount,status,payment_status")
+          .in("customer_email", mailChunk)
+          .eq("payment_status", "paid")
+          .in("status", PAID_SPEND_ORDER_STATUSES).order("created_at", { ascending: false })
+      );
+    }
+
+    const results = await Promise.all(queries);
+    const seen = new Set<string>();
+    const rows: PaidOrderSpendRow[] = [];
+    for (const res of results) {
+      if (res.error || !Array.isArray(res.data)) continue;
+      for (const r of res.data) {
+        const id = String(r.id ?? "");
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        rows.push({
+          id,
+          user_id: textOrNull(r.user_id),
+          customer_email: textOrNull(r.customer_email)?.toLowerCase() ?? null,
+          total_amount: finiteNumber(r.total_amount),
+          status: String(r.status ?? "").toLowerCase(),
+          payment_status: String(r.payment_status ?? "").toLowerCase(),
+        });
+      }
+    }
+    return { rows };
+  } catch {
+    return { rows: [] };
   }
-  return { rows };
 }
 
 function attachUserSpendMetrics(users: NormalizedUser[], paidOrders: PaidOrderSpendRow[]): NormalizedUser[] {
@@ -208,11 +268,71 @@ function attachUserSpendMetrics(users: NormalizedUser[], paidOrders: PaidOrderSp
   });
 }
 
+// Only expand paid guest orders matching page contacts. Never associate a
+// registered buyer by the contact address they entered on someone else's order.
+async function groupPageContacts(
+  supabase: NonNullable<ReturnType<typeof getSupabaseServiceRoleClient>>,
+  users: NormalizedUser[], orders: PaidOrderSpendRow[],
+  options: { allowCrossPage: boolean; includeLinked: boolean }
+) {
+  const page = new Set(users.map(user => user.id));
+  const members = new Set(users.filter(user => user.role === "user" && !user.isGuest)
+    .map(user => user.email?.trim().toLowerCase()).filter(Boolean));
+  const candidates = new Map<string, string>();
+  const guests = new Map<string, string>();
+  for (const order of orders) {
+    const email = order.customer_email?.trim().toLowerCase();
+    if (!order.user_id || !email || !CONTACT_EMAIL.test(email)) continue;
+    if (page.has(order.user_id)) {
+      if (!guests.has(order.user_id)) guests.set(order.user_id, email);
+    } else if (options.includeLinked && members.has(email) && !candidates.has(order.user_id)) {
+      candidates.set(order.user_id, email);
+    }
+  }
+  const linked: NormalizedUser[] = [];
+  for (const ids of chunkArray(Array.from(candidates.keys()), 100)) {
+    const { data, error } = await supabase.from("profiles").select("id,email,role,balance,created_at")
+      .in("id", ids).eq("role", "user");
+    if (error) throw new Error("GUEST_PROFILES_LOOKUP_FAILED");
+    for (const row of data ?? []) {
+      const email = candidates.get(row.id);
+      if (email && row.role === "user" && GUEST_ACCOUNT_EMAIL.test(row.email ?? "")) {
+        linked.push({ ...normalizeProfile(row), email, isGuest: true });
+      }
+    }
+  }
+  // Keep the registered row on its own database page. Filtered searches by
+  // guest ID, risk or date must still be able to retrieve the original row.
+  const shadowed = new Set<string>();
+  if (options.allowCrossPage) {
+    const contacts = users.flatMap(user => {
+      const email = user.email?.trim().toLowerCase();
+      return user.isGuest && email && guests.get(user.id) === email && !members.has(email) ? [email] : [];
+    });
+    for (const emails of chunkArray(Array.from(new Set(contacts)), 40)) {
+      const { data, error } = await supabase.from("profiles").select("email")
+        .in("email", emails).eq("role", "user");
+      if (error) throw new Error("CONTACT_LOOKUP_FAILED");
+      for (const row of data ?? []) if (row.email) shadowed.add(row.email.trim().toLowerCase());
+    }
+  }
+  return mergeSameEmailUsers([...users, ...linked]).filter(user =>
+    !user.isGuest || !shadowed.has(user.email?.trim().toLowerCase() ?? "")
+  );
+}
+
 async function resolveGuestContacts(
   users: NormalizedUser[],
   service: ReturnType<typeof getSupabaseServiceRoleClient>,
-  contacts: Map<string, string>
+  paidOrders: PaidOrderSpendRow[] = []
 ) {
+  const orderEmailByUserId = new Map<string, string>();
+  for (const ord of paidOrders) {
+    if (ord.user_id && ord.customer_email && CONTACT_EMAIL.test(ord.customer_email) && !GUEST_ACCOUNT_EMAIL.test(ord.customer_email)) {
+      if (!orderEmailByUserId.has(ord.user_id)) orderEmailByUserId.set(ord.user_id, ord.customer_email);
+    }
+  }
+
   const guests = users.flatMap((user, index) =>
     user.role === "user" && user.email && GUEST_ACCOUNT_EMAIL.test(user.email)
       ? [{ user, index }]
@@ -222,18 +342,18 @@ async function resolveGuestContacts(
   for (let offset = 0; offset < guests.length; offset += GUEST_LOOKUP_BATCH_SIZE) {
     const batch = guests.slice(offset, offset + GUEST_LOOKUP_BATCH_SIZE);
     const results = service
-      ? await Promise.allSettled(batch.map(({ user }) => contacts.has(user.id) ? null : service.auth.admin.getUserById(user.id)))
+      ? await Promise.allSettled(batch.map(({ user }) => service.auth.admin.getUserById(user.id)))
       : [];
 
     batch.forEach(({ user, index }, position) => {
       const result = results[position];
-      const authUser = result?.status === "fulfilled" && result.value && !result.value.error ? result.value.data.user : null;
+      const authUser = result?.status === "fulfilled" && !result.value.error ? result.value.data.user : null;
       const contact = authUser?.id === user.id &&
         authUser.email?.toLowerCase() === user.email?.toLowerCase() &&
         authUser.user_metadata?.is_guest === true
         ? textOrNull(authUser.user_metadata.contact_email)
         : null;
-      const fallbackOrderEmail = contacts.get(user.id) ?? null;
+      const fallbackOrderEmail = orderEmailByUserId.get(user.id) ?? null;
       const candidate = contact || fallbackOrderEmail;
       const email = candidate && candidate.length <= 160 &&
         CONTACT_EMAIL.test(candidate) && !candidate.toLowerCase().endsWith("@guest.jianlian.shop")
@@ -256,51 +376,6 @@ type ProfilePageLoadInput = {
   rangeFrom: number;
   rangeTo: number;
 };
-
-// Group before slicing the requested page so a guest and their registered
-// contact cannot land on separate pages or inflate the result count.
-async function loadGroupedProfiles(
-  supabase: any,
-  service: ReturnType<typeof getSupabaseServiceRoleClient>,
-  input: Omit<ProfilePageLoadInput, "rangeFrom" | "rangeTo">
-) {
-  const rows: NormalizedUser[] = [];
-  let schemaReady = true;
-  const batchSize = 500;
-  const search = input.search.toLowerCase();
-  const searchById = UUID_PATTERN.test(search);
-  for (let offset = 0; ; offset += batchSize) {
-    const batch = await loadPagedProfiles(supabase, {
-      ...input, search: searchById ? search : "", rangeFrom: offset, rangeTo: offset + batchSize - 1,
-    });
-    if (!batch.ok) return batch;
-    schemaReady = schemaReady && batch.schemaReady;
-    const profiles = batch.rows.map(normalizeProfile);
-    const guestIds = profiles.filter(user => user.email && GUEST_ACCOUNT_EMAIL.test(user.email)).map(user => user.id);
-    const contacts = new Map<string, string>();
-    for (const ids of chunkArray(guestIds, 100)) {
-      const orders = await selectAllPaginated<{user_id: string; customer_email: string}>(
-        (start, end) => supabase.from("orders").select("user_id,customer_email")
-          .in("user_id", ids).not("customer_email", "is", null)
-          .order("created_at", { ascending: false }).order("id").range(start, end)
-      );
-      if (orders.error || orders.truncated) throw new Error("GUEST_CONTACT_LOOKUP_FAILED");
-      for (const order of orders.rows) {
-        const email = order.customer_email.trim().toLowerCase();
-        if (!contacts.has(order.user_id) && CONTACT_EMAIL.test(email) && !GUEST_ACCOUNT_EMAIL.test(email)) {
-          contacts.set(order.user_id, email);
-        }
-      }
-    }
-    rows.push(...await resolveGuestContacts(profiles, service, contacts));
-    if (offset + batch.rows.length >= batch.totalCount || !batch.rows.length) break;
-  }
-  const grouped = mergeSameEmailUsers(rows);
-  const filtered = !search || searchById ? grouped : grouped.filter(user =>
-    [user.email, user.displayName].some(value => value?.toLowerCase().includes(search))
-  );
-  return { ok: true as const, rows: filtered, totalCount: filtered.length, schemaReady };
-}
 
 async function loadPagedProfiles(supabase: any, input: ProfilePageLoadInput) {
   const extended = await runPagedProfileQuery(supabase, ADMIN_USER_PROFILE_EXTENDED_SELECT, input, "extended");

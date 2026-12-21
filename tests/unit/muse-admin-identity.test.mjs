@@ -108,7 +108,7 @@ test("Muse only issues a customer receipt after explicit acceptance", async () =
   assert.equal(query.submitted.length, 0);
 });
 
-test("Guest and registered entries group before pagination; admin identity and order ownership stay separate", () => {
+test("Guest and registered entries group without duplicating spend; admin identity and order ownership stay separate", () => {
   const { mergeSameEmailUsers } = loadTs("lib/admin/user-dedup.ts", {});
   const route = "app/api/admin/users/route.ts";
   const { attachUserSpendMetrics } = loadTs(route, {
@@ -131,4 +131,30 @@ test("Guest and registered entries group before pagination; admin identity and o
   assert.equal(member.paidOrderCount, 1);
   assert.equal(member.totalSpend, 0.8);
   assert.equal(result.find(row => row.id === "admin").totalSpend, 0);
+});
+test("Cross-page paid guest is listed once under its member without merging unrelated buyers or hiding filtered accounts", async () => {
+  const route = "app/api/admin/users/route.ts";
+  const { groupPageContacts } = loadTs(route, {
+    "next/server": {}, "@/lib/admin/api-auth": {}, "@/lib/admin/user-dedup": loadTs("lib/admin/user-dedup.ts", {}),
+    "@/lib/admin/user-management-compatibility.mjs": {}, "@/lib/security/postgrest-sanitize": {},
+    "@/lib/supabase/paginated-select": {chunkArray: rows => rows.length ? [rows] : []},
+    "@/lib/supabase/service-role": {}, "@/lib/risk/customer-trust-service": {},
+  }, source(route) + "\nexport { groupPageContacts };");
+  const member = {id: "member", email: "a@example.test", role: "user", balance: 0};
+  const guest = {...member, id: "guest", isGuest: true};
+  const db = {from: () => ({select: () => ({in: (key, values) => ({eq: () => {
+    if (key === "email") {
+      assert.deepEqual(values, [member.email]);
+      return {data: [member]};
+    }
+    assert.deepEqual(values, ["guest","other"]);
+    return {data: [{...guest,email:"guest_abc@guest.jianlian.shop"},{...member,id:"other",email:"b@example.test"}]};
+  }})})})};
+  const paid = {user_id: "guest",customer_email: member.email};
+  const options = {includeLinked: true, allowCrossPage: true};
+  assert.deepEqual(await groupPageContacts(db,[guest],[paid],options),[]);
+  const page = await groupPageContacts(db,[member],[paid,{...paid,user_id:"other"}],options);
+  assert.equal(page.length,1);
+  assert.deepEqual(page[0].mergedUserIds,["guest"]);
+  assert.equal((await groupPageContacts(db,[guest],[paid],{includeLinked:false,allowCrossPage:false})).length,1);
 });

@@ -165,7 +165,7 @@ export default function AdminUsersPage() {
       )}
     >
       <AdminListStats className={cn(glass.liquidCard, "rounded-2xl")}>
-        <AdminListStat label="当前结果" value={count} />
+        <AdminListStat label="匹配账号（归组前）" value={count} />
         <AdminListStat label="本页累计消费" value={money(pageSummary.spend)} />
         <AdminListStat label="本页余额合计" value={money(pageSummary.balance)} />
         <AdminListStat label="本页风险账户" value={pageSummary.risk} tone={pageSummary.risk ? "warning" : "neutral"} />
@@ -305,7 +305,7 @@ export default function AdminUsersPage() {
             </table>
           )}
         </AdminTableViewport>
-        <AdminListPagination summary={`共 ${count} 条`} page={page} totalPages={totalPages} loading={loading} onPrevious={() => setPage((value) => Math.max(1, value - 1))} onNext={() => setPage((value) => Math.min(totalPages, value + 1))} />
+        <AdminListPagination summary={`共 ${count} 个账号 · 同邮箱归组显示`} page={page} totalPages={totalPages} loading={loading} onPrevious={() => setPage((value) => Math.max(1, value - 1))} onNext={() => setPage((value) => Math.min(totalPages, value + 1))} />
       </AdminListSurface>
     </AdminPageShell>
   );
