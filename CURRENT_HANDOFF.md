@@ -6,6 +6,21 @@
 
 ---
 
+### [2026-12-21 任务 1 · 首页左侧侧边栏拖拽缝隙 / 失步 / 失焦卡死修复（待部署上线）]
+- **分支 / 基线**：`fix/home-sidebar-seam-20261221`（基于 `origin/main` `8fc88686dc70b9921944a794450300407fa1adda`）
+- **PR 创建链接**：`https://github.com/GingLuyg1/Jianlian-shop/compare/main...fix/home-sidebar-seam-20261221?expand=1`
+- **根因与修复**：
+  1. `components/layout/PublicSidebar.tsx`：将 `isDragging` / `isSnapping` 同步写入 `aside`、`edgeHandle`、`dragScrim` 的 React `className`，杜绝 `setIsDragging` / `setIsSnapping` 重渲染擦除 `panelDragging` / `edgeHandleDragging` / `panelSnapping` / `edgeHandleSnapping`；补齐 `onLostPointerCapture` 与 `window` `pointerup`/`pointercancel`/`blur`/`keydown(Escape)` 拖拽中止兜底、主动 `releasePointerCapture` 及中止后延后至 `pointerup` 再释放 `suppressNextClickRef`，外部 `drawerOpen` 变更时清理残留 inline drag 样式；
+  2. `components/layout/PublicSidebarGlass.module.css`：`.edgeHandleCaramel::after` 改为 fail-closed 默认隐藏（仅收起静止态显示，拖拽/回弹/展开态强制 `opacity: 0; visibility: hidden`）；`.edgeHandleCaramelGlaze` 改为 `inset: -1px -1px -1px 0`；`:hover` / `:active` 隔离拖拽与回弹态，`.edgeHandleCaramel.edgeHandleSnapping` 禁用自身 `transform` 独立过渡以与 `aside` 同频落位；`.panel` 移除与 `top: 12px; bottom: 24px` 冲突的 `height: calc(100dvh - 36px)`，保证把手 `y` 坐标稳定一致；
+  3. `components/layout/PublicLayout.tsx`：首页手动展开侧栏后，垂直滚动离开打开位置 `>= 220px` 且不在页底自动弹出区时自动优雅收起，不残留半裁切；
+  4. `tests/unit/sidebar-drawer-drag-and-nudge.test.mjs`：新增上述全部回归契约断言。
+- **验证状态（待部署上线）**：
+  - Playwright 真实 Chromium `2000x960` 前后实测覆盖 4 场景：拖拽 150px `gap` 从 `+1.255px (::after opacity=1)` 修复为 `-1.000px (hidden)`；松手 `40/120/220/350/500/680ms` 全程 `gap = -1.000px` 零失步；滚动 `500px` 自动收起；`blur` 与 `Escape` 中断拖拽均干净复位 `asideRight = 0`；初次加载、展开再收起、刷新后把手 `y` 恒定 `454px`；
+  - 截图目录：`C:/Users/27966/.gemini/antigravity/brain/f0946a91-d735-40ac-90d6-71c4aa84f533/scratch/screenshots/task1/{before,after}/`；
+  - 单测、`npm run test:contracts`、`npm run typecheck`、`npm run build` 全绿；未触碰 `lib/providers/fivesim/*`、`components/temp-phone/*`、SQL/Migration 与环境变量。
+
+---
+
 ### [2026-12-21 全球接码 5SIM RECEIVED 误判修复 + Muse 订单收尾]
 - **PR #183 正式上线与 Muse 订单闭环**：
   - 已先回收 VPS 冗余 Docker build cache 释放 `14.4GB` 空间，并通过 `scripts/production-release.sh`（`JIANLIAN_SMOKE_PORT=3003`）将 PR #183（`66c156066ec5`）正式发布上线，旧发布清理后仅保留当前与回滚两版；后台「用户管理」同邮箱游客/注册号已自动归并；

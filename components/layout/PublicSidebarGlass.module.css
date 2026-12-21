@@ -2,7 +2,6 @@
   left: 20px;
   top: 12px;
   bottom: 24px;
-  height: calc(100dvh - 36px);
   gap: 10px;
   overflow: visible;
   transition:
@@ -265,7 +264,7 @@
   border-radius: 0 18px 18px 0;
   border: 1px solid #ead8c8;
   border-left: none;
-  background: linear-gradient(180deg, #fdfaf5 0%, #fcf6ef 100%);
+  background: linear-gradient(180deg, #fdf8f2 0%, #fcf6ef 100%);
   color: #b84b18;
   overflow: visible;
   transform: translate3d(0, -50%, 0);
@@ -274,7 +273,7 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.94);
 }
 
-/* 收起态屏外保底延长片：仅在首页收起静止/跳动/悬停时向屏外延伸 12px 防止右跳露底缝，一旦拖动或展开瞬间隐去绝不透底 */
+/* 收起态屏外保底延长片：默认 fail-closed 隐藏，仅在首页收起静止/轻跳态下向屏外延伸 12px 防止右跳露底缝，拖拽/回弹/展开态绝不可见 */
 .edgeHandleCaramel::after {
   content: "";
   position: absolute;
@@ -285,21 +284,29 @@
   background: linear-gradient(168deg, #e87b3c 0%, #d1581e 54%, #b03f0f 100%);
   border-top: 1px solid rgba(255, 240, 226, 0.42);
   border-bottom: 1px solid rgba(255, 240, 226, 0.28);
-  opacity: 1;
+  opacity: 0;
+  visibility: hidden;
   transition: opacity 140ms ease;
   pointer-events: none;
+}
+
+.panelIntegratedDrawer.panelHidden:not(.panelDragging):not(.panelSnapping)
+  .edgeHandleCaramel:not(.edgeHandleExpanded):not(.edgeHandleDragging):not(.edgeHandleSnapping)::after {
+  opacity: 1;
+  visibility: visible;
 }
 
 .edgeHandleCaramel.edgeHandleExpanded::after,
 .edgeHandleCaramel.edgeHandleDragging::after,
 .edgeHandleCaramel.edgeHandleSnapping::after {
-  opacity: 0;
+  opacity: 0 !important;
+  visibility: hidden !important;
 }
 
 /* 焦糖釉面表层：收起时饱满醒目，拖出/展开过程中丝滑淡出，自然露出底层同色暖瓷一体耳翼 */
 .edgeHandleCaramelGlaze {
   position: absolute;
-  inset: -1px;
+  inset: -1px -1px -1px 0;
   border-radius: 0 18px 18px 0;
   border: 1px solid rgba(255, 240, 226, 0.42);
   border-left: none;
@@ -347,9 +354,9 @@
   left: -2.5px;
   top: 0;
   bottom: 0;
-  width: 4px;
+  width: 5px;
   z-index: 2;
-  background: linear-gradient(180deg, #fdfaf5 0%, #fcf6ef 100%);
+  background: linear-gradient(180deg, #fdf8f2 0%, #fcf6ef 100%);
   opacity: 0;
   pointer-events: none;
   transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -415,12 +422,23 @@
   opacity: 1;
 }
 
-.edgeHandleCaramel:not(.edgeHandleExpanded):hover {
+.edgeHandleCaramel:not(.edgeHandleExpanded):not(.edgeHandleDragging):not(.edgeHandleSnapping):hover {
   transform: translate3d(4px, -50%, 0);
 }
 
-.edgeHandleCaramel:not(.edgeHandleExpanded):active {
+.edgeHandleCaramel:not(.edgeHandleExpanded):not(.edgeHandleDragging):not(.edgeHandleSnapping):active {
   transform: translate3d(2px, -50%, 0) scale(0.985);
+}
+
+.edgeHandleCaramel.edgeHandleDragging,
+.edgeHandleCaramel.edgeHandleSnapping {
+  transform: translate3d(0, -50%, 0);
+}
+
+.edgeHandleCaramel.edgeHandleSnapping {
+  transition:
+    border-color 300ms ease,
+    box-shadow 300ms ease !important;
 }
 
 .edgeHandleCaramel[data-drag-commit="true"] {
@@ -437,7 +455,7 @@
   border-radius: 0 18px 18px 0;
   border: 1px solid #ead8c8;
   border-left: none;
-  background: linear-gradient(180deg, #fdfaf5 0%, #fcf6ef 100%);
+  background: linear-gradient(180deg, #fdf8f2 0%, #fcf6ef 100%);
   color: #b84b18;
   transform: translate3d(0, -50%, 0);
   box-shadow:
@@ -457,7 +475,7 @@
   stroke: rgba(208, 128, 76, 0.52);
 }
 
-.edgeHandleCaramel.edgeHandleExpanded:active {
+.edgeHandleCaramel.edgeHandleExpanded:not(.edgeHandleDragging):not(.edgeHandleSnapping):active {
   transform: translate3d(-1px, -50%, 0);
 }
 

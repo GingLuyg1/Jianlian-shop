@@ -166,6 +166,7 @@ export default function PublicSidebar({
   const porcelainChevronRef = useRef<SVGSVGElement | null>(null);
   const snapTimerRef = useRef<number | null>(null);
   const suppressNextClickRef = useRef(false);
+  const suppressClickTimerRef = useRef<number | null>(null);
   const dragStateRef = useRef<{
     source: "handle" | "panel";
     pointerId: number;
@@ -235,11 +236,23 @@ export default function PublicSidebar({
     }
   }, [drawerMode, isMobile, pathname, clearInlineDragStyles]);
 
+  // Any external drawerOpen change (e.g. Escape, scroll auto-collapse, bottom auto-open)
+  // while not actively dragging or snapping must clear stale inline drag transforms/opacities.
+  useEffect(() => {
+    if (!isDragging && !isSnapping && !dragStateRef.current?.active) {
+      clearInlineDragStyles();
+    }
+  }, [drawerOpen, isDragging, isSnapping, clearInlineDragStyles]);
+
   useEffect(() => {
     return () => {
       if (snapTimerRef.current !== null) {
         window.clearTimeout(snapTimerRef.current);
         snapTimerRef.current = null;
+      }
+      if (suppressClickTimerRef.current !== null) {
+        window.clearTimeout(suppressClickTimerRef.current);
+        suppressClickTimerRef.current = null;
       }
     };
   }, []);
@@ -314,11 +327,31 @@ export default function PublicSidebar({
   );
 
   const finishSidebarDrag = useCallback(
-    (commitOpen: boolean, sidebarWidth: number, initialOpen: boolean) => {
+    (commitOpen: boolean, sidebarWidth: number, initialOpen: boolean, waitForPointerUp = false) => {
       suppressNextClickRef.current = true;
-      window.setTimeout(() => {
-        suppressNextClickRef.current = false;
-      }, 260);
+      if (suppressClickTimerRef.current !== null) {
+        window.clearTimeout(suppressClickTimerRef.current);
+        suppressClickTimerRef.current = null;
+      }
+      const scheduleSuppressReset = () => {
+        if (suppressClickTimerRef.current !== null) {
+          window.clearTimeout(suppressClickTimerRef.current);
+        }
+        suppressClickTimerRef.current = window.setTimeout(() => {
+          suppressNextClickRef.current = false;
+          suppressClickTimerRef.current = null;
+        }, 260);
+      };
+      if (waitForPointerUp && typeof window !== "undefined") {
+        window.addEventListener("pointerup", scheduleSuppressReset, { once: true, capture: true });
+        suppressClickTimerRef.current = window.setTimeout(() => {
+          window.removeEventListener("pointerup", scheduleSuppressReset, true);
+          suppressNextClickRef.current = false;
+          suppressClickTimerRef.current = null;
+        }, 2000);
+      } else {
+        scheduleSuppressReset();
+      }
 
       const asideEl = asideRef.current;
       const brandEl = brandCardRef.current;
@@ -596,6 +629,54 @@ export default function PublicSidebar({
     },
     [finishSidebarDrag]
   );
+
+  // Safety net: if pointerup/cancel occurs outside captured target, Escape is pressed,
+  // or the window loses focus, never leave the drawer stuck mid-drag with stale inline translate3d().
+  useEffect(() => {
+    if (!isDragging || typeof window === "undefined") return;
+    const settleAbortedDrag = (cancelled: boolean) => {
+      const state = dragStateRef.current;
+      if (!state) return;
+      dragStateRef.current = null;
+      try {
+        if (handleRef.current?.hasPointerCapture(state.pointerId)) {
+          handleRef.current.releasePointerCapture(state.pointerId);
+        }
+        if (asideRef.current?.hasPointerCapture(state.pointerId)) {
+          asideRef.current.releasePointerCapture(state.pointerId);
+        }
+      } catch {
+        // Ignore release errors when capture already ended.
+      }
+      if (!state.active) {
+        clearInlineDragStyles();
+        setIsDragging(false);
+        return;
+      }
+      const commitOpen = cancelled
+        ? state.initialOpen
+        : resolveSidebarDragCommit(state.initialOpen, state.currentProgress, state.velocityX);
+      finishSidebarDrag(commitOpen, state.sidebarWidth, state.initialOpen, cancelled);
+    };
+    const onWindowPointerUp = () => settleAbortedDrag(false);
+    const onWindowPointerCancel = () => settleAbortedDrag(true);
+    const onWindowBlur = () => settleAbortedDrag(true);
+    const onWindowKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        settleAbortedDrag(true);
+      }
+    };
+    window.addEventListener("pointerup", onWindowPointerUp, true);
+    window.addEventListener("pointercancel", onWindowPointerCancel, true);
+    window.addEventListener("blur", onWindowBlur);
+    window.addEventListener("keydown", onWindowKeyDown, true);
+    return () => {
+      window.removeEventListener("pointerup", onWindowPointerUp, true);
+      window.removeEventListener("pointercancel", onWindowPointerCancel, true);
+      window.removeEventListener("blur", onWindowBlur);
+      window.removeEventListener("keydown", onWindowKeyDown, true);
+    };
+  }, [isDragging, clearInlineDragStyles, finishSidebarDrag]);
 
   useEffect(() => {
     if (!clickedHref) return;
@@ -928,6 +1009,7 @@ export default function PublicSidebar({
       onPointerMove={handleEdgePointerMove}
       onPointerUp={(event) => handleEdgePointerEnd(event, false)}
       onPointerCancel={(event) => handleEdgePointerEnd(event, true)}
+      onLostPointerCapture={(event) => handleEdgePointerEnd(event, true)}
       onDragStart={(event) => event.preventDefault()}
       onClick={(event) => {
         event.stopPropagation();
@@ -954,6 +1036,8 @@ export default function PublicSidebar({
         "group hidden flex-col items-center justify-center gap-1.5 focus:outline-none",
         mobileNavigationUntilLg ? "lg:flex" : "md:flex",
         drawerOpen && styles.edgeHandleExpanded,
+        isDragging && styles.edgeHandleDragging,
+        isSnapping && styles.edgeHandleSnapping,
         shouldShowHomeNudge && styles.edgeHandleHomeNudge,
       )}
     >
@@ -1038,7 +1122,7 @@ export default function PublicSidebar({
             viewBox="0 0 15 15"
             className={cn(styles.edgeHandleFillet, styles.edgeHandleFilletTop)}
           >
-            <path d="M 0 0 L 0 15 L 15 15 L 15 14.5 A 14 14 0 0 1 0.5 0 Z" fill="#fdfaf5" />
+            <path d="M 0 0 L 0 15 L 15 15 L 15 14.5 A 14 14 0 0 1 0.5 0 Z" fill="#fdf8f2" />
             <path d="M 0.5 0 A 14 14 0 0 0 14.5 14" fill="none" stroke="#ead8c8" strokeWidth="1" />
           </svg>
           <svg
@@ -1158,7 +1242,7 @@ export default function PublicSidebar({
           ref={scrimRef}
           aria-hidden="true"
           data-testid="home-sidebar-drag-scrim"
-          className={styles.dragScrim}
+          className={cn(styles.dragScrim, isDragging && styles.dragScrimDragging)}
         />
       ) : null}
       {!useIntegratedCaramelHandle ? edgeHandleElement : null}
@@ -1173,6 +1257,7 @@ export default function PublicSidebar({
         onPointerMove={handlePanelPointerMove}
         onPointerUp={(event) => handlePanelPointerEnd(event, false)}
         onPointerCancel={(event) => handlePanelPointerEnd(event, true)}
+        onLostPointerCapture={(event) => handlePanelPointerEnd(event, true)}
         onDragStart={(event) => {
           if (drawerMode && drawerOpen && !isMobile) event.preventDefault();
         }}
@@ -1190,6 +1275,8 @@ export default function PublicSidebar({
           isMobile && "!hidden",
           useIntegratedCaramelHandle && styles.panelIntegratedDrawer,
           isHidden && styles.panelHidden,
+          isDragging && styles.panelDragging,
+          isSnapping && styles.panelSnapping,
           drawerMode && drawerOpen && styles.panelOverlayOpen,
           !drawerMode && revealOnMount && styles.panelReveal,
         )}

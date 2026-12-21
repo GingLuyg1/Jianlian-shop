@@ -139,4 +139,24 @@ test("PublicSidebar, PublicLayout, TopBar & CSS wire physically integrated tab, 
   assert.match(sidebarCss, /\.panelDragging/);
   assert.match(sidebarCss, /\.panelSnapping/);
   assert.match(sidebarCss, /prefers-reduced-motion:reduce[\s\S]*edgeHandleHomeNudge/);
+
+  // Regression guards for drag/snap re-render class persistence, fail-closed ::after extension,
+  // zero-gap active/hover/snap isolation during drag, lost-pointer-capture/blur/Escape recovery,
+  // viewport-anchored panel height stability, and scroll auto-collapse.
+  assert.match(sidebar, /isDragging && styles\.edgeHandleDragging/);
+  assert.match(sidebar, /isSnapping && styles\.edgeHandleSnapping/);
+  assert.match(sidebar, /isDragging && styles\.panelDragging/);
+  assert.match(sidebar, /isSnapping && styles\.panelSnapping/);
+  assert.match(sidebar, /isDragging && styles\.dragScrimDragging/);
+  assert.match(sidebar, /onLostPointerCapture=/);
+  assert.match(sidebar, /window\.addEventListener\("blur", onWindowBlur\)/);
+  assert.match(sidebar, /window\.addEventListener\("keydown", onWindowKeyDown, true\)/);
+  assert.match(sidebarCss, /\.edgeHandleCaramel::after[\s\S]*opacity:\s*0;[\s\S]*visibility:\s*hidden;/);
+  assert.match(
+    sidebarCss,
+    /\.edgeHandleCaramel:not\(\.edgeHandleExpanded\):not\(\.edgeHandleDragging\):not\(\.edgeHandleSnapping\):active/
+  );
+  assert.match(sidebarCss, /\.edgeHandleCaramel\.edgeHandleSnapping\s*\{[\s\S]*transition:/);
+  assert.doesNotMatch(sidebarCss, /\.panel\s*\{[^}]*height:\s*calc\(100dvh - 36px\)/);
+  assert.match(layout, /manualSidebarOpenedScrollYRef/);
 });
