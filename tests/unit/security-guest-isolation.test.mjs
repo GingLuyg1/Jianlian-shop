@@ -90,3 +90,13 @@ test("homepage bottom guarantee strip avoids !grid-cols-1 conflict with sm:borde
   assert.doesNotMatch(flagship, /isMobile\s*&&\s*"!grid-cols-1 !gap-2"/);
   assert.match(flagship, /md:grid-cols-3/);
 });
+
+test("API merchant application requires target website and at least one server IP on both client and server", () => {
+  const pageSrc = read("app/account/api/page.tsx");
+  const routeSrc = read("app/api/account/agent-api/route.ts");
+  assert.match(pageSrc, /承接网站 \/ 对接平台（名称及网址）/);
+  assert.match(pageSrc, /if \(ipsParsed\.length === 0\)/);
+  assert.match(pageSrc, /id="applyIps"[\s\S]*?required/);
+  assert.doesNotMatch(pageSrc, /拟加白的服务器公网 IP \/ CIDR（选填/);
+  assert.match(routeSrc, /if \(rawIps\.length === 0\)[\s\S]*?status:\s*400/);
+});
