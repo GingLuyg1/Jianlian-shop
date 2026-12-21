@@ -109,6 +109,8 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
   const autoOpenedSidebarRef = useRef(false);
   const dismissedAtBottomRef = useRef(false);
   const homeSidebarOpenRef = useRef(false);
+  const bottomAutoSidebarZoneRef = useRef(false);
+  const manualSidebarOpenedScrollYRef = useRef<number | null>(null);
   const openSupport = useCallback(() => {
     supportTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setSupportOpen(true);
@@ -190,9 +192,11 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
     if (!sidebarDrawerMode || typeof window === "undefined") return;
     const onAutoSidebar = (event: Event) => {
       const open = Boolean((event as CustomEvent<{ open?: boolean }>).detail?.open);
+      bottomAutoSidebarZoneRef.current = open;
       if (open) {
         if (!homeSidebarOpenRef.current && !dismissedAtBottomRef.current) {
           autoOpenedSidebarRef.current = true;
+          manualSidebarOpenedScrollYRef.current = null;
           setHomeSidebarOpen(true);
         }
       } else {
@@ -206,6 +210,32 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
     window.addEventListener("jianlian:home-auto-sidebar", onAutoSidebar);
     return () => window.removeEventListener("jianlian:home-auto-sidebar", onAutoSidebar);
   }, [sidebarDrawerMode]);
+
+  // 首页手动展开侧边栏后，若用户继续在主页面大幅垂直滚动（离开打开位置 >= 220px 且不在页底自动弹出区），自动优雅收起侧边栏
+  useEffect(() => {
+    if (!sidebarDrawerMode || !homeSidebarOpen || typeof window === "undefined") {
+      manualSidebarOpenedScrollYRef.current = null;
+      return;
+    }
+    if (!autoOpenedSidebarRef.current) {
+      manualSidebarOpenedScrollYRef.current = window.scrollY;
+    }
+    const onWindowScroll = () => {
+      if (autoOpenedSidebarRef.current || bottomAutoSidebarZoneRef.current) return;
+      if (layoutRootRef.current?.dataset.sidebarDragging === "true") return;
+      const openedAt = manualSidebarOpenedScrollYRef.current;
+      if (openedAt === null) {
+        manualSidebarOpenedScrollYRef.current = window.scrollY;
+        return;
+      }
+      if (Math.abs(window.scrollY - openedAt) >= 220) {
+        manualSidebarOpenedScrollYRef.current = null;
+        setHomeSidebarOpen(false);
+      }
+    };
+    window.addEventListener("scroll", onWindowScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onWindowScroll);
+  }, [sidebarDrawerMode, homeSidebarOpen]);
 
   const handleManualSidebarToggle = useCallback(() => {
     setHomeSidebarOpen((prev) => {
