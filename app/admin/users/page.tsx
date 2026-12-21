@@ -36,7 +36,7 @@ const ROLE_LABELS: Record<string, string> = { user: "注册用户", admin: "管�
 const SORT_VALUES = new Set(["newest", "oldest", "spend_desc", "spend_asc", "balance_desc", "balance_asc"]);
 
 type AdminUserRow = {
-  id: string; email: string | null; displayName: string | null; role: string; isGuest?: boolean;
+  id: string; email: string | null; displayName: string | null; role: string; isGuest?: boolean; mergedGuestIds?: string[];
   accountStatus: string; riskStatus: string; balance: number;
   totalSpend?: number; paidOrderCount?: number;
   createdAt: string | null; updatedAt: string | null;
@@ -235,6 +235,11 @@ export default function AdminUsersPage() {
                     <div className="mt-0.5 flex items-center gap-1">
                       <span className="min-w-0 truncate font-mono text-[11px] text-slate-400" title={user.id}>ID: {user.id.slice(0, 8)}…</span>
                       <button type="button" onClick={() => void copyAdminText(user.id, "用户 ID")} title="复制完整用户 ID" className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><Copy className="h-3 w-3" /></button>
+                      {user.mergedGuestIds?.map((guestId, index) => (
+                        <Link key={guestId} href={`/admin/users/${guestId}`} className="shrink-0 text-xs text-blue-600 hover:underline" title="查看同邮箱的游客记录">
+                          游客记录{index + 1}
+                        </Link>
+                      ))}
                       {user.displayName ? <span className="truncate text-[11px] text-slate-400">· {user.displayName}</span> : null}
                     </div>
                   </td>

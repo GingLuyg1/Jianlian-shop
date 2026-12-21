@@ -81,6 +81,7 @@ function renderWorkspace(kind, row, worker = {}) {
     '@/components/admin/v2/AdminPremiumGlass.module.css': new Proxy({}, { get: (_, key) => String(key) }),
     '@/components/ui/button': {Button:wrap}, '@/components/ui/input':{Input:props=>createElement('input',props)},
     '@/lib/utils': { cn: (...args) => args.filter(Boolean).join(' ') },
+    '@/lib/providers/xingxuan/order-key':loadTs('lib/providers/xingxuan/order-key.ts',{}),
     '@/lib/admin/list-pagination.mjs': {listPagination}, '@/lib/admin/display-labels':labels,
   }).default;
   return renderToStaticMarkup(component({kind}));

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { buildDownstreamOrderNo } from "./order-key";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import {
@@ -153,13 +154,6 @@ function extractXingxuanOrderMeta(raw: Record<string, unknown>) {
   };
 }
 
-function buildDownstreamOrderNo(orderId: string, orderItemId: string): string {
-  // Dujiao-Next requires <= 64 bytes; strip hyphens to stay 39 bytes while remaining strictly deterministic.
-  const o = orderId.replace(/-/g, "").slice(0, 16);
-  const i = orderItemId.replace(/-/g, "").slice(0, 16);
-  return `jl_${o}_${i}`;
-}
-
 export async function fulfillXingxuanOrderWithSupabase(
   service: SupabaseClient,
   orderId: string,
@@ -172,12 +166,13 @@ export async function fulfillXingxuanOrderWithSupabase(
 
   const { data: order, error: orderError } = await service
     .from("orders")
-    .select("id,payment_status,status,customer_email,customer_note")
+    .select("id,payment_status,status,refund_status,customer_email,customer_note")
     .eq("id", orderId)
     .maybeSingle();
   if (orderError || !order) throw new Error("SUPPLIER_ORDER_READ_FAILED");
   if (
     order.payment_status !== "paid" ||
+    (order.refund_status && order.refund_status !== "none") ||
     ["cancelled", "expired", "refunded", "failed"].includes(String(order.status))
   ) {
     return summary;
@@ -303,9 +298,15 @@ export async function fulfillXingxuanOrderWithSupabase(
       }
     };
 
+    let knownOrderCode = claim.orderCode || null;
     try {
       let rawResponse: Record<string, unknown>;
-      if (claim.action === "QUERY" && claim.orderCode && /^[0-9]+$/.test(claim.orderCode)) {
+      if (claim.action === "QUERY") {
+        if (!claim.orderCode || !/^[0-9]{1,32}$/.test(claim.orderCode)) {
+          summary.uncertain += 1;
+          summary.lastErrorCode = "XINGXUAN_ORDER_ID_INVALID";
+          continue;
+        }
         rawResponse = await client.getOrder(claim.orderCode);
       } else {
         // Cost-drift circuit breaker: verify real-time upstream unit price against frozen supplier_max_unit_cost
@@ -343,6 +344,11 @@ export async function fulfillXingxuanOrderWithSupabase(
 
       let meta = extractXingxuanOrderMeta(rawResponse);
 
+      if (claim.action === "QUERY" && meta.upstreamOrderId && meta.upstreamOrderId !== claim.orderCode) {
+        throw new XingxuanError("XINGXUAN_ORDER_ID_INVALID", "星选AI 返回订单不匹配");
+      }
+      knownOrderCode = meta.upstreamOrderId || knownOrderCode;
+
       // Brief single poll if upstream created the order and auto-delivery is finishing asynchronously
       if (
         meta.upstreamOrderId &&
@@ -353,7 +359,8 @@ export async function fulfillXingxuanOrderWithSupabase(
         await new Promise((resolve) => setTimeout(resolve, 1800));
         const polled = await client.getOrder(meta.upstreamOrderId).catch(() => null);
         if (polled) {
-          meta = extractXingxuanOrderMeta(polled);
+          const next = extractXingxuanOrderMeta(polled);
+          if (next.upstreamOrderId === meta.upstreamOrderId) meta = next;
         }
       }
 
@@ -367,7 +374,7 @@ export async function fulfillXingxuanOrderWithSupabase(
       // once upstream accepts the order.
       const isFailedStatus = ["failed", "cancelled", "refunded"].includes(meta.status);
       const isCompletedStatus = ["completed", "delivered", "finished", "success"].includes(meta.status);
-      const isQueuedBoost = Boolean(manualFormData?.invite_code) && Boolean(meta.upstreamOrderId);
+      const isQueuedBoost = Boolean(manualFormData?.invite_code) && /^[0-9]{1,32}$/.test(meta.upstreamOrderId ?? "");
       const resolvedOrderCode = meta.upstreamOrderId || claim.orderCode || buildDownstreamOrderNo(orderId, orderItemId);
 
       if (isFailedStatus) {
@@ -385,7 +392,7 @@ export async function fulfillXingxuanOrderWithSupabase(
         summary.lastErrorCode = failedCode;
       } else if (
         isQueuedBoost &&
-        (isCompletedStatus || ["paid", "processing", "delivering", "queued", "pending", ""].includes(meta.status))
+        (isCompletedStatus || ["paid", "processing", "delivering", "queued"].includes(meta.status))
       ) {
         // Always return clean white-label customer receipt for Muse invite boost;
         // never expose supplier brand, domain, raw upstream HTML, or upstream order IDs to buyers.
@@ -404,7 +411,7 @@ export async function fulfillXingxuanOrderWithSupabase(
           supplierUnitPrice: unitPrice,
         });
         summary.fulfilled += 1;
-      } else if (meta.content) {
+      } else if (!manualFormData?.invite_code && meta.content) {
         const sanitizedContent = sanitizeCustomerDeliveryContent(meta.content);
         if (!sanitizedContent) {
           await recordOutcome({
@@ -431,10 +438,10 @@ export async function fulfillXingxuanOrderWithSupabase(
         });
         summary.fulfilled += 1;
       } else {
-        const pendingCode = meta.content ? "XINGXUAN_ORDER_PENDING" : "XINGXUAN_DELIVERY_PENDING";
+        const pendingCode = manualFormData?.invite_code ? "XINGXUAN_ORDER_PENDING" : "XINGXUAN_DELIVERY_PENDING";
         await recordOutcome({
           state: "UNCERTAIN",
-          retryable: true,
+          retryable: Boolean(meta.upstreamOrderId || claim.orderCode),
           code: pendingCode,
           orderCode: meta.upstreamOrderId || claim.orderCode || null,
           deliveredContent: null,
@@ -446,6 +453,7 @@ export async function fulfillXingxuanOrderWithSupabase(
       }
     } catch (error) {
       const isXxErr = error instanceof XingxuanError;
+      if (isXxErr && error.upstreamOrderId && !knownOrderCode) knownOrderCode = error.upstreamOrderId;
       const code = isXxErr ? error.code : "XINGXUAN_PURCHASE_ERROR";
       const retryable = isXxErr
         ? [
@@ -460,9 +468,9 @@ export async function fulfillXingxuanOrderWithSupabase(
       try {
         await recordOutcome({
           state,
-          retryable,
+          retryable: retryable && /^[1-9][0-9]{0,31}$/.test(knownOrderCode ?? ""),
           code,
-          orderCode: claim.orderCode || null,
+          orderCode: knownOrderCode,
           deliveredContent: null,
           supplierTotalPrice: null,
           supplierUnitPrice: null,
