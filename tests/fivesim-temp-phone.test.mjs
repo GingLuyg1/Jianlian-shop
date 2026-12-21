@@ -167,9 +167,18 @@ test("[5SIM-RECEIVED-FIX] 5SIM RECEIVED 状态在 0 短信时必须保持 pendin
   const fulfillmentSrc = read("lib/providers/fivesim/fulfillment.ts");
   assert.match(
     fulfillmentSrc,
-    /\.or\("status\.eq\.pending,and\(status\.eq\.received,latest_code\.is\.null\)"\)/
+    /\.from\("temp_phone_activations"\)[\s\S]*?\.eq\("status", "pending"\)[\s\S]*?\.eq\("refunded", false\)/
   );
-  assert.match(fulfillmentSrc, /row\.status === "received"[\s\S]*row\.sms_messages\.length > 0/);
+  assert.doesNotMatch(fulfillmentSrc, /\.or\("status\.eq\.pending/);
+  assert.match(
+    fulfillmentSrc,
+    /\.eq\("status", "received"\)[\s\S]*?\.eq\("refunded", false\)[\s\S]*?\.is\("latest_code", null\)/
+  );
+  assert.match(fulfillmentSrc, /row\.status !== "received" \|\| row\.refunded/);
+
+  const cancelSrc = read("app/api/temp-phone/activations/[id]/cancel/route.ts");
+  assert.match(cancelSrc, /const hasLocalSms =/);
+  assert.doesNotMatch(cancelSrc, /activation\.status === "received"\s*\|\|/);
 
   const uiSrc = read("components/temp-phone/TempPhoneWorkspaceClient.tsx");
   assert.match(uiSrc, /function hasActivationSms\(/);

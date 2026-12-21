@@ -10,10 +10,12 @@
 - **PR #183 正式上线与 Muse 订单闭环**：
   - 已先回收 VPS 冗余 Docker build cache 释放 `14.4GB` 空间，并通过 `scripts/production-release.sh`（`JIANLIAN_SMOKE_PORT=3003`）将 PR #183（`66c156066ec5`）正式发布上线，旧发布清理后仅保留当前与回滚两版；后台「用户管理」同邮箱游客/注册号已自动归并；
   - 订单 `JL202612210724338546`（Muse 助力单，邀请码 `EJTN0D`）已通过后台规范发货接口手动发货并同步发出 Resend 发货邮件（`emailSent: true`，`orders.status = completed / delivered`），并完成星选上游只读探活（`ping 200` 余额充足，`products/1537` SKU `2422` 正常在售）。
-- **全球接码 5SIM `RECEIVED` 0 短信误判修复**（分支 `fix/temp-phone-sidebar-20261221`）：
+- **全球接码 5SIM `RECEIVED` 0 短信误判修复 + 补审 3 项 P1 整改闭环**：
   - `lib/providers/fivesim/client.ts`：`normalizeFivesimStatus` 在上游 `RECEIVED` 但 `sms.length === 0` 时返回 `pending`，仅当 `smsCount > 0` 才标记 `received`；
-  - `lib/providers/fivesim/fulfillment.ts`：巡检批量同步纳入历史 `status = received AND latest_code IS NULL` 且 `sms_messages` 为空的受影响记录；
-  - `components/temp-phone/TempPhoneWorkspaceClient.tsx`：无短信时不误标「已收验证码/已完成」，保持轮询并正确展示历史有效短信。
+  - `lib/providers/fivesim/fulfillment.ts`：主巡检查询严格恢复纯粹 `status='pending' AND refunded=false` 命中部分索引，历史 0 短信 `received` 解耦为独立限额辅助查询并在 SQL 层过滤 `sms_messages='[]'`，根除纯文本无 code 短信队列饿死风险；
+  - `app/api/temp-phone/activations/[id]/cancel/route.ts`：仅当本地已有短信（`sms_messages.length > 0 || latest_code`）直接 409，历史 0 短信 `received` 交由上游 `checkFivesimOrder` 实时裁决；
+  - `components/temp-phone/TempPhoneWorkspaceClient.tsx`：无短信不误标「已收验证码/已完成」、保持轮询，补齐纯文本短信 toast 并将 `canFinish` 收紧为 `act.status === "received"` 与后端一致；
+  - **三方交叉复审**：只读审查成员 **`PASS`** + 测试监管成员 **`PASS`**（定向单测 22/22 PASS、契约测试 92/92 PASS、`tsc --noEmit` 0 errors、`next build` 115/115 PASS、`git diff --check` 0 warnings）。
 - **分派至 Jianlian 项目对话的后续任务**：首页侧边栏修复、后台「用户行为分析」与「工单处理」两页重构、以及 API 文档优化与独角兽（Dujiao-Next）对接指南已派给 Jianlian 项目对话，各自独立分支与 PR，完成后由总控验收合并上线。
 - **本地验证**：全球接码专项单测 **10/10 PASS**、`npm run test:contracts` **92/92 PASS**、`tsc --noEmit` **0 errors**、`npm run build` **PASS**、`git diff --check` **0 warnings**。
 

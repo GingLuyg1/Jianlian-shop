@@ -566,6 +566,12 @@ test("[5SIM-Egress & Atomic Claim & Reconcile] sync skips unchanged DB update, r
               return { data: [{ ...rowState }], error: null };
             }
             if (table === "temp_phone_activations" && op === "select") {
+              if (filters.status && rowState.status !== filters.status) {
+                return { data: [], error: null };
+              }
+              if (filters.refunded !== undefined && rowState.refunded !== filters.refunded) {
+                return { data: [], error: null };
+              }
               return { data: [{ ...rowState }], error: null };
             }
             return { data: [], error: null };
@@ -633,6 +639,101 @@ test("[5SIM-Egress & Atomic Claim & Reconcile] sync skips unchanged DB update, r
   assert.equal(batchRes.autoRefunded, 1);
   assert.equal(rowState.refunded, true);
   assert.equal(rowState.refund_transaction_no, "BT-5SIM-1");
+
+  // 3b. Mixed batch regression: plain-text SMS received rows (latest_code=null, sms_messages.length>0)
+  // MUST NOT starve pending rows and MUST NOT be refunded; legacy 0-SMS received rows ARE reconciled in remaining slots.
+  const mixedRows = [
+    {
+      ...rowState,
+      id: "act-plaintext-1",
+      order_id: "ord-pt-1",
+      order_no: "JL-PT-1",
+      status: "received",
+      upstream_status: "RECEIVED",
+      sms_messages: [{ text: "Your login message without numeric code", code: null }],
+      latest_code: null,
+      refunded: false,
+      expires_at: "2026-12-16T00:00:00.000Z",
+    },
+    {
+      ...rowState,
+      id: "act-pending-2",
+      order_id: "ord-p-2",
+      order_no: "JL-P-2",
+      status: "pending",
+      upstream_status: "PENDING",
+      sms_messages: [],
+      latest_code: null,
+      refunded: false,
+      expires_at: "2026-12-17T00:00:00.000Z",
+    },
+    {
+      ...rowState,
+      id: "act-legacy-zero-3",
+      order_id: "ord-lz-3",
+      order_no: "JL-LZ-3",
+      status: "received",
+      upstream_status: "RECEIVED",
+      sms_messages: [],
+      latest_code: null,
+      refunded: false,
+      expires_at: "2026-12-16T12:00:00.000Z",
+    },
+  ];
+  const mixedService = {
+    from(table) {
+      let op = "select";
+      let patch = null;
+      const filters = {};
+      const chain = {
+        select() { return chain; },
+        update(p) { op = "update"; patch = p; return chain; },
+        eq(k, v) { filters[k] = v; return chain; },
+        is(k, v) { filters[`is:${k}`] = v; return chain; },
+        filter(k, _op, v) { filters[`filter:${k}`] = v; return chain; },
+        order() { return chain; },
+        limit() { return chain; },
+        async maybeSingle() {
+          const hit = mixedRows.find((r) => r.id === filters.id);
+          if (op === "update" && hit) Object.assign(hit, patch);
+          return { data: hit ? { ...hit } : null, error: null };
+        },
+        then(resolve, reject) {
+          const run = async () => {
+            if (table !== "temp_phone_activations") return { data: [], error: null };
+            if (op === "update") {
+              const hit = mixedRows.find((r) => r.id === filters.id);
+              if (!hit) return { data: [], error: null };
+              if (filters.refunded !== undefined && hit.refunded !== filters.refunded) return { data: [], error: null };
+              Object.assign(hit, patch);
+              return { data: [{ ...hit }], error: null };
+            }
+            const matched = mixedRows.filter((r) => {
+              if (filters.status !== undefined && r.status !== filters.status) return false;
+              if (filters.refunded !== undefined && r.refunded !== filters.refunded) return false;
+              if (filters["is:latest_code"] === null && r.latest_code !== null) return false;
+              if (filters["filter:sms_messages"] === "[]" && Array.isArray(r.sms_messages) && r.sms_messages.length > 0) return false;
+              return true;
+            });
+            return { data: matched.map((r) => ({ ...r })), error: null };
+          };
+          return run().then(resolve, reject);
+        },
+      };
+      return chain;
+    },
+  };
+  const mixedRes = await fulfillment.reconcilePendingTempPhoneActivationsBatch(mixedService, {
+    limit: 2,
+    dryRun: true,
+    nowMs: Date.parse("2026-12-17T00:05:00.000Z"),
+  });
+  assert.equal(mixedRes.ok, true);
+  assert.deepEqual(
+    mixedRes.items.map((item) => item.id),
+    ["act-pending-2", "act-legacy-zero-3"],
+    "Primary pending row must run first without starvation, legacy 0-SMS received fills remaining slot, and plain-text SMS row must be skipped"
+  );
 
   // 4. Internal reconcile route + systemd templates
   const prevSecret = process.env.TEMP_PHONE_RECONCILE_SECRET;

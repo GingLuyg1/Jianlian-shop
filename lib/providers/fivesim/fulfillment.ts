@@ -425,12 +425,20 @@ export async function reconcilePendingTempPhoneActivationsBatch(
   const nowMs = options.nowMs ?? Date.now();
   const staleCutoffMs = nowMs - staleSyncMs;
 
-  // Also pick up legacy rows that were wrongly stored as "received" while 5SIM was only
-  // in RECEIVED (waiting for SMS) and no SMS/code was ever synced.
-  const { data: rows, error } = await service
+  const isDueForReconcile = (row: TempPhoneActivationRow): boolean => {
+    const expMs = Date.parse(String(row.expires_at ?? ""));
+    if (Number.isFinite(expMs) && expMs <= nowMs) return true;
+    const lastSyncRef = row.last_polled_at || row.updated_at || row.created_at;
+    const lastSyncMs = Date.parse(String(lastSyncRef ?? ""));
+    return Number.isFinite(lastSyncMs) && lastSyncMs <= staleCutoffMs;
+  };
+
+  // Primary scan strictly filters status='pending' so PostgreSQL always hits
+  // idx_temp_phone_activations_pending_expires and can never be starved by legacy rows.
+  const { data: pendingRows, error } = await service
     .from("temp_phone_activations")
     .select("*")
-    .or("status.eq.pending,and(status.eq.received,latest_code.is.null)")
+    .eq("status", "pending")
     .eq("refunded", false)
     .order("expires_at", { ascending: true, nullsFirst: false })
     .limit(limit * 2);
@@ -439,23 +447,52 @@ export async function reconcilePendingTempPhoneActivationsBatch(
     throw new Error(`TEMP_PHONE_RECONCILE_SCAN_FAILED:${error.message}`);
   }
 
-  const allPending = ((rows ?? []) as TempPhoneActivationRow[]).filter((row) => {
-    if (row.status === "pending") return true;
-    if (row.status === "received") {
+  const primaryPending = ((pendingRows ?? []) as TempPhoneActivationRow[]).filter(
+    (row) => row.status === "pending" && !row.refunded
+  );
+  const eligiblePending = primaryPending.filter(isDueForReconcile).slice(0, limit);
+
+  // Secondary bounded sweep for legacy rows mistakenly persisted as "received" with 0 SMS
+  // (only fills remaining budget after primary pending rows, and filters empty sms_messages in SQL when supported).
+  const remainingSlots = Math.max(0, limit - eligiblePending.length);
+  let legacyZeroSms: TempPhoneActivationRow[] = [];
+  if (remainingSlots > 0) {
+    const legacyBaseQuery = service
+      .from("temp_phone_activations")
+      .select("*")
+      .eq("status", "received")
+      .eq("refunded", false)
+      .is("latest_code", null);
+    const legacyFilteredQuery =
+      typeof (legacyBaseQuery as { filter?: unknown }).filter === "function"
+        ? (
+            legacyBaseQuery as {
+              filter: (column: string, operator: string, value: string) => typeof legacyBaseQuery;
+            }
+          ).filter("sms_messages", "eq", "[]")
+        : legacyBaseQuery;
+    const { data: legacyRows, error: legacyError } = await legacyFilteredQuery
+      .order("expires_at", { ascending: true, nullsFirst: false })
+      .limit(remainingSlots * 2);
+
+    if (legacyError) {
+      throw new Error(`TEMP_PHONE_RECONCILE_LEGACY_SCAN_FAILED:${legacyError.message}`);
+    }
+
+    const seenIds = new Set(primaryPending.map((row) => String(row.id)));
+    legacyZeroSms = ((legacyRows ?? []) as TempPhoneActivationRow[]).filter((row) => {
+      if (seenIds.has(String(row.id))) return false;
+      if (row.status !== "received" || row.refunded) return false;
       const hasSms = Array.isArray(row.sms_messages) && row.sms_messages.length > 0;
       return !row.latest_code && !hasSms;
-    }
-    return false;
-  });
-  const eligibleRows = allPending
-    .filter((row) => {
-      const expMs = Date.parse(String(row.expires_at ?? ""));
-      if (Number.isFinite(expMs) && expMs <= nowMs) return true;
-      const lastSyncRef = row.last_polled_at || row.updated_at || row.created_at;
-      const lastSyncMs = Date.parse(String(lastSyncRef ?? ""));
-      return Number.isFinite(lastSyncMs) && lastSyncMs <= staleCutoffMs;
-    })
-    .slice(0, limit);
+    });
+  }
+
+  const allPending = [...primaryPending, ...legacyZeroSms];
+  const eligibleRows = [
+    ...eligiblePending,
+    ...legacyZeroSms.filter(isDueForReconcile).slice(0, remainingSlots),
+  ];
 
   const items: ReconcilePendingTempPhoneBatchResult["items"] = [];
   let synced = 0;
