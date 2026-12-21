@@ -69,10 +69,11 @@ function pickLatestIso(values: Array<string | null | undefined>): string | null 
 export function mergeSameEmailUsers<T extends DedupableAdminUser>(users: T[]): T[] {
   const groupedByEmail = new Map<string, T[]>();
   const noEmailUsers: T[] = [];
+  const positions = new Map(users.map((user, index) => [user.id, index]));
 
   for (const user of users) {
     const normalizedEmail = typeof user.email === "string" ? user.email.trim().toLowerCase() : "";
-    if (!normalizedEmail) {
+    if (!normalizedEmail || user.role !== "user") {
       noEmailUsers.push(user);
       continue;
     }
@@ -126,5 +127,5 @@ export function mergeSameEmailUsers<T extends DedupableAdminUser>(users: T[]): T
     });
   }
 
-  return merged;
+  return merged.sort((a, b) => positions.get(a.id)! - positions.get(b.id)!);
 }

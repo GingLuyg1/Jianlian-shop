@@ -11,7 +11,7 @@ export class XingxuanError extends Error {
   readonly code: string;
   readonly status: number;
 
-  constructor(code: string, message: string, status = 502) {
+  constructor(code: string, message: string, status = 502, readonly upstreamOrderId?: string) {
     super(message);
     this.name = "XingxuanError";
     this.code = code;
@@ -197,7 +197,27 @@ function mapProductRecord(raw: unknown): XingxuanProductDetail | null {
 export function createXingxuanClient() {
   const { baseUrl, apiKey, apiSecret } = readXingxuanConfig();
 
+  // Dujiao-Next deduplicates purchases by API key and downstream_order_no.
+  // Retry a transient gateway failure once with the same payload, never a
+  // business rejection or a response that already identifies an order.
   async function signedRequest(
+    method: "GET" | "POST",
+    pathWithQuery: string,
+    payload?: Record<string, unknown>
+  ): Promise<Record<string, unknown>> {
+    try {
+      return await sendRequest(method, pathWithQuery, payload);
+    } catch (error) {
+      const canReplay = method === "GET" ||
+        (pathWithQuery === "/api/v1/upstream/orders" && payload?.sku_id === 2422 && payload.downstream_order_no);
+      if (!canReplay || !(error instanceof XingxuanError) ||
+          !/^XINGXUAN_(?:CATALOG|ORDER|QUERY)_HTTP_(?:502|503|504)$/.test(error.code)) throw error;
+      await new Promise(resolve => setTimeout(resolve, 1200));
+      return sendRequest(method, pathWithQuery, payload);
+    }
+  }
+
+  async function sendRequest(
     method: "GET" | "POST",
     pathWithQuery: string,
     payload?: Record<string, unknown>
@@ -251,41 +271,48 @@ export function createXingxuanClient() {
       throw new XingxuanError("XINGXUAN_RESPONSE_TOO_LARGE", "星选AI 返回数据过大", 502);
     }
 
+    const operation = pathOnly.endsWith("/ping") ? "PING" : method === "POST" ? "ORDER" : pathOnly.includes("/orders/") ? "QUERY" : "CATALOG";
+    const httpCode = `XINGXUAN_${operation}_HTTP_${response.status}`;
     let parsed: Record<string, unknown> = {};
     if (rawText) {
       try {
         parsed = asRecord(JSON.parse(rawText));
       } catch {
-        throw new XingxuanError("XINGXUAN_INVALID_JSON", "星选AI 返回非 JSON 响应", 502);
+        if (response.ok) throw new XingxuanError("XINGXUAN_INVALID_JSON", "星选AI 返回非 JSON 响应", 502);
       }
     }
 
+    const upstreamErrCode = [parsed.error_code, parsed.error, parsed.code]
+      .find((value): value is string => typeof value === "string" && /^[a-zA-Z][a-zA-Z0-9_]{0,59}$/.test(value))
+      ?.toLowerCase();
+    const returnedOrder = asRecord(parsed.order);
+    const orderId = parsed.order_id ?? returnedOrder.order_id ?? returnedOrder.id;
+    const hasOrder = Boolean(orderId || parsed.id || parsed.order_no || returnedOrder.order_no);
+    const queryId = /^[1-9][0-9]{0,31}$/.test(String(orderId)) ? String(orderId) : undefined;
     if (!response.ok) {
-      const upstreamErrCode = typeof parsed.error === "string"
-        ? parsed.error
-        : typeof parsed.code === "string"
-          ? parsed.code
-          : "";
       if (response.status === 401 || response.status === 403) {
         throw new XingxuanError("XINGXUAN_AUTH_FAILED", "星选AI API 凭证无效或签名校验未通过", 502);
       }
-      if (response.status === 409 || upstreamErrCode === "idempotency_conflict") {
+      if (!hasOrder && ((response.status === 409 && !upstreamErrCode) || upstreamErrCode === "idempotency_conflict")) {
         throw new XingxuanError("XINGXUAN_IDEMPOTENCY_CONFLICT", "星选AI 采购单号幂等冲突", 409);
       }
-      if (response.status === 503 && upstreamErrCode === "payment_outcome_unknown") {
-        throw new XingxuanError("XINGXUAN_PAYMENT_OUTCOME_UNKNOWN", "星选AI 扣款结果待确认，请使用原单号查单核实", 503);
+      if (hasOrder || upstreamErrCode === "payment_outcome_unknown" || (Object.keys(parsed).length > 0 && !upstreamErrCode && operation === "ORDER")) {
+        throw new XingxuanError("XINGXUAN_PAYMENT_OUTCOME_UNKNOWN", "星选AI 扣款结果待确认，请使用原单号查单核实", 503, operation === "ORDER" ? queryId : undefined);
       }
       throw new XingxuanError(
         upstreamErrCode
           ? `XINGXUAN_${upstreamErrCode.toUpperCase().replace(/[^A-Z0-9_]/g, "_").slice(0, 60)}`
-          : "XINGXUAN_HTTP_ERROR",
+          : httpCode,
         `星选AI 接口返回错误（HTTP ${response.status}）`,
         response.status >= 400 && response.status < 500 ? response.status : 502
       );
     }
 
     if (parsed.ok === false) {
-      const errCode = typeof parsed.error === "string" ? parsed.error : "business_rejected";
+      if (operation === "ORDER" && hasOrder) {
+        throw new XingxuanError("XINGXUAN_PAYMENT_OUTCOME_UNKNOWN", "星选AI 订单待核实", 503, queryId);
+      }
+      const errCode = upstreamErrCode ?? "business_rejected";
       throw new XingxuanError(
         `XINGXUAN_${errCode.toUpperCase().replace(/[^A-Z0-9_]/g, "_").slice(0, 60)}`,
         "星选AI 业务请求返回 ok=false",

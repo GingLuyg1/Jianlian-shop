@@ -1,5 +1,6 @@
 "use client";
 
+import { buildDownstreamOrderNo } from '@/lib/providers/xingxuan/order-key';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -147,10 +148,21 @@ function displayValue(kind: Kind, key: string, row: Row) {
     if (key === 'attempt_count') {
       const count = v == null ? 0 : Number(v);
       const retryable = row.retryable === true;
+      const uncertain = row.supplier === 'xingxuan' && row.status === 'UNCERTAIN';
       return (
         <span className="whitespace-nowrap text-xs tabular-nums text-slate-700">
-          {count} 次{retryable ? ' · 可重试' : ''}
+          {count} 次{uncertain ? (row.provider_order_code ? ' · 待查单' : ' · 待核实') : retryable ? ' · 可重试' : ''}
         </span>
+      );
+    }
+    if (key === 'provider_order_code' && !v && row.supplier === 'xingxuan' &&
+        row.status === 'UNCERTAIN' && row.order_id && row.order_item_id) {
+      const orderKey = buildDownstreamOrderNo(String(row.order_id), String(row.order_item_id));
+      return (
+        <div className="inline-flex flex-col items-center gap-0.5">
+          <span className="text-[11px] text-slate-500">下游查单号</span>
+          <CopyableCodeCell text={orderKey} maxWidthClass="max-w-[120px]" />
+        </div>
       );
     }
     if (COPYABLE_QUEUE_KEYS.has(key)) {

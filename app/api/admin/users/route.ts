@@ -1,7 +1,7 @@
 ﻿import { NextResponse } from "next/server";
 
 import { requireApiSuperAdmin } from "@/lib/admin/api-auth";
-import { type DedupableAdminUser } from "@/lib/admin/user-dedup";
+import { mergeSameEmailUsers, type DedupableAdminUser } from "@/lib/admin/user-dedup";
 import {
   ADMIN_USER_PROFILE_CORE_SELECT,
   ADMIN_USER_PROFILE_EXTENDED_SELECT,
@@ -113,7 +113,13 @@ export async function GET(request: Request) {
     // Fetch paid order metrics ONLY for the users on this page (<= 20 users, or bounded spend-sort window).
     const paidOrdersResult = await loadPaidOrdersForUsers(supabase, pageUserIds, pageEmails);
 
-    let usersWithSpend = attachUserSpendMetrics(normalizedPage, paidOrdersResult.rows);
+
+    const resolved = await resolveGuestContacts(normalizedPage, serviceClient, paidOrdersResult.rows);
+    const grouped = await groupPageContacts(supabase, resolved, paidOrdersResult.rows, {
+      allowCrossPage: !isSpendSort && !search && accountStatus === "all" && riskStatus === "all" && !registeredFrom && !registeredTo,
+      includeLinked: !UUID_PATTERN.test(search) && accountStatus === "all" && riskStatus === "all" && !registeredFrom && !registeredTo,
+    });
+    let usersWithSpend = attachUserSpendMetrics(grouped, paidOrdersResult.rows);
     let truncated = false;
 
     if (isSpendSort) {
@@ -133,9 +139,7 @@ export async function GET(request: Request) {
       usersWithSpend = usersWithSpend.slice(from, from + pageSize);
     }
 
-    // Resolve guest auth metadata ONLY for guest accounts actually on the current page.
-    const resolvedPageUsers = await resolveGuestContacts(usersWithSpend, serviceClient, paidOrdersResult.rows);
-    const pageUsers = resolvedPageUsers.map((user) => ({
+    const pageUsers = usersWithSpend.map((user) => ({
       ...user,
       paymentRiskOverride: paymentRiskOverrides[user.id] ?? null,
     }));
@@ -185,7 +189,7 @@ async function loadPaidOrdersForUsers(
           .select("id,user_id,customer_email,total_amount,status,payment_status")
           .in("user_id", ids)
           .eq("payment_status", "paid")
-          .in("status", PAID_SPEND_ORDER_STATUSES)
+          .in("status", PAID_SPEND_ORDER_STATUSES).order("created_at", { ascending: false })
       );
     }
     for (const mailChunk of chunkArray(emails, 100)) {
@@ -195,7 +199,7 @@ async function loadPaidOrdersForUsers(
           .select("id,user_id,customer_email,total_amount,status,payment_status")
           .in("customer_email", mailChunk)
           .eq("payment_status", "paid")
-          .in("status", PAID_SPEND_ORDER_STATUSES)
+          .in("status", PAID_SPEND_ORDER_STATUSES).order("created_at", { ascending: false })
       );
     }
 
@@ -226,7 +230,6 @@ async function loadPaidOrdersForUsers(
 
 function attachUserSpendMetrics(users: NormalizedUser[], paidOrders: PaidOrderSpendRow[]): NormalizedUser[] {
   const ordersByUserId = new Map<string, PaidOrderSpendRow[]>();
-  const ordersByEmail = new Map<string, PaidOrderSpendRow[]>();
 
   for (const order of paidOrders) {
     if (order.payment_status !== "paid" || !PAID_SPEND_ORDER_STATUS_SET.has(order.status)) continue;
@@ -234,11 +237,6 @@ function attachUserSpendMetrics(users: NormalizedUser[], paidOrders: PaidOrderSp
       const list = ordersByUserId.get(order.user_id);
       if (list) list.push(order);
       else ordersByUserId.set(order.user_id, [order]);
-    }
-    if (order.customer_email && !GUEST_ACCOUNT_EMAIL.test(order.customer_email)) {
-      const list = ordersByEmail.get(order.customer_email);
-      if (list) list.push(order);
-      else ordersByEmail.set(order.customer_email, [order]);
     }
   }
 
@@ -252,7 +250,7 @@ function attachUserSpendMetrics(users: NormalizedUser[], paidOrders: PaidOrderSp
       for (const ord of list) {
         if (!ord.id || seenOrderIds.has(ord.id)) continue;
         seenOrderIds.add(ord.id);
-        totalSpend += ord.total_amount;
+        totalSpend += finiteNumber(ord.total_amount);
         paidOrderCount += 1;
       }
     };
@@ -261,10 +259,6 @@ function attachUserSpendMetrics(users: NormalizedUser[], paidOrders: PaidOrderSp
     for (const gid of user.mergedUserIds ?? user.mergedGuestIds ?? []) {
       addOrders(ordersByUserId.get(gid));
     }
-    const emailKey = user.email?.trim().toLowerCase() ?? "";
-    if (emailKey && !GUEST_ACCOUNT_EMAIL.test(emailKey)) {
-      addOrders(ordersByEmail.get(emailKey));
-    }
 
     return {
       ...user,
@@ -272,6 +266,59 @@ function attachUserSpendMetrics(users: NormalizedUser[], paidOrders: PaidOrderSp
       paidOrderCount,
     };
   });
+}
+
+// Only expand paid guest orders matching page contacts. Never associate a
+// registered buyer by the contact address they entered on someone else's order.
+async function groupPageContacts(
+  supabase: NonNullable<ReturnType<typeof getSupabaseServiceRoleClient>>,
+  users: NormalizedUser[], orders: PaidOrderSpendRow[],
+  options: { allowCrossPage: boolean; includeLinked: boolean }
+) {
+  const page = new Set(users.map(user => user.id));
+  const members = new Set(users.filter(user => user.role === "user" && !user.isGuest)
+    .map(user => user.email?.trim().toLowerCase()).filter(Boolean));
+  const candidates = new Map<string, string>();
+  const guests = new Map<string, string>();
+  for (const order of orders) {
+    const email = order.customer_email?.trim().toLowerCase();
+    if (!order.user_id || !email || !CONTACT_EMAIL.test(email)) continue;
+    if (page.has(order.user_id)) {
+      if (!guests.has(order.user_id)) guests.set(order.user_id, email);
+    } else if (options.includeLinked && members.has(email) && !candidates.has(order.user_id)) {
+      candidates.set(order.user_id, email);
+    }
+  }
+  const linked: NormalizedUser[] = [];
+  for (const ids of chunkArray(Array.from(candidates.keys()), 100)) {
+    const { data, error } = await supabase.from("profiles").select("id,email,role,balance,created_at")
+      .in("id", ids).eq("role", "user");
+    if (error) throw new Error("GUEST_PROFILES_LOOKUP_FAILED");
+    for (const row of data ?? []) {
+      const email = candidates.get(row.id);
+      if (email && row.role === "user" && GUEST_ACCOUNT_EMAIL.test(row.email ?? "")) {
+        linked.push({ ...normalizeProfile(row), email, isGuest: true });
+      }
+    }
+  }
+  // Keep the registered row on its own database page. Filtered searches by
+  // guest ID, risk or date must still be able to retrieve the original row.
+  const shadowed = new Set<string>();
+  if (options.allowCrossPage) {
+    const contacts = users.flatMap(user => {
+      const email = user.email?.trim().toLowerCase();
+      return user.isGuest && email && guests.get(user.id) === email && !members.has(email) ? [email] : [];
+    });
+    for (const emails of chunkArray(Array.from(new Set(contacts)), 40)) {
+      const { data, error } = await supabase.from("profiles").select("email")
+        .in("email", emails).eq("role", "user");
+      if (error) throw new Error("CONTACT_LOOKUP_FAILED");
+      for (const row of data ?? []) if (row.email) shadowed.add(row.email.trim().toLowerCase());
+    }
+  }
+  return mergeSameEmailUsers([...users, ...linked]).filter(user =>
+    !user.isGuest || !shadowed.has(user.email?.trim().toLowerCase() ?? "")
+  );
 }
 
 async function resolveGuestContacts(
@@ -420,7 +467,7 @@ async function runPagedProfileQuery(
     query = query.order("created_at", { ascending: false });
   }
 
-  const { data, error, count } = await query.range(input.rangeFrom, input.rangeTo);
+  const { data, error, count } = await query.order("id").range(input.rangeFrom, input.rangeTo);
   return {
     rows: Array.isArray(data) ? (data as ProfileRow[]) : [],
     totalCount: typeof count === "number" ? count : Array.isArray(data) ? data.length : 0,

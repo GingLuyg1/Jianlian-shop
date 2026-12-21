@@ -387,6 +387,9 @@ const supplierErrorCodeLabels: Record<string, string> = {
   DIDIPIFA_NETWORK_ERROR: '滴滴批发网网络连接失败',
   DIDIPIFA_RATE_LIMITED: '滴滴批发网请求限流',
   DIDIPIFA_UPSTREAM_UNAVAILABLE: '滴滴批发网上游暂不可用',
+  XINGXUAN_HTTP_ERROR: '星选AI 请求异常，需核实原单',
+  XINGXUAN_ORDER_ID_INVALID: '星选AI 查单号无效，需核实原单',
+  XINGXUAN_IDEMPOTENCY_CONFLICT: '星选AI 原采购单号冲突，需核实',
   XINGXUAN_AUTH_FAILED: '星选AI 鉴权失败',
   XINGXUAN_PRODUCT_NOT_FOUND: '星选AI 未找到商品',
   XINGXUAN_PURCHASE_ERROR: '星选AI 下单异常',
@@ -418,6 +421,11 @@ export function supplierErrorCodeLabel(value: unknown): string {
   if (!raw) return '—';
   const upper = raw.toUpperCase();
   if (supplierErrorCodeLabels[upper]) return supplierErrorCodeLabels[upper];
+  const xingxuanHttp = upper.match(/^XINGXUAN_(CATALOG|ORDER|QUERY)_HTTP_([45][0-9]{2})$/);
+  if (xingxuanHttp) {
+    const stage = xingxuanHttp[1] === 'CATALOG' ? '取价' : xingxuanHttp[1] === 'ORDER' ? '下单' : '查单';
+    return `星选AI ${stage}异常（HTTP ${xingxuanHttp[2]}）`;
+  }
   const fivemailCodeMatch = upper.match(/^FIVEMAIL_CODE_(\d+)$/);
   if (fivemailCodeMatch) return `5mail 上游返回错误 (${fivemailCodeMatch[1]})`;
   const prefixMatch = supplierErrorPrefixes.find(([prefix]) => upper.startsWith(prefix));
