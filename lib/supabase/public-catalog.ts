@@ -4,6 +4,8 @@ import {
   buildEffectiveCategoryVisibility,
   filterEffectivelyVisibleCategories,
   isCategoryIndividuallyEnabled,
+  isProductEffectivelyVisible,
+  isRetiredStorefrontProduct,
 } from "@/lib/catalog/effective-category-visibility.mjs";
 import type {
   DeliveryMethod,
@@ -345,7 +347,9 @@ export async function listActiveProductsByCategoryIds(categoryIds: string[]) {
 
   if (error) throw new Error(getErrorText(error, "商品读取失败，请检查 RLS 读取策略"));
 
-  return ((data ?? []) as Array<Record<string, unknown>>).map(normalizePublicProduct);
+  return ((data ?? []) as Array<Record<string, unknown>>)
+    .map(normalizePublicProduct)
+    .filter((product) => !isRetiredStorefrontProduct(product));
 }
 
 export async function searchPublicCatalogProducts(
@@ -394,7 +398,10 @@ export async function getActiveProductByIdOrSlug(identifier: string) {
   return getProductByIdOrSlug(identifier, { activeOnly: true });
 }
 
-export async function getProductByIdOrSlug(identifier: string, options: { activeOnly?: boolean } = {}) {
+export async function getProductByIdOrSlug(
+  identifier: string,
+  options: { activeOnly?: boolean; includeInactiveCategory?: boolean } = {}
+) {
   const supabase = getSupabaseBrowserClient();
   const normalizedIdentifier = identifier.trim();
   const isUuid = UUID_RE.test(normalizedIdentifier);
@@ -417,10 +424,13 @@ export async function getProductByIdOrSlug(identifier: string, options: { active
 
   if (!data) return null;
   const product = normalizePublicProduct(data as Record<string, unknown>);
-  if (options.activeOnly) {
+  if (!options.includeInactiveCategory) {
     const categories = await listPublicCategories();
     const visibility = buildEffectiveCategoryVisibility(categories);
-    if (!product.category_id || visibility.get(product.category_id) !== true) return null;
+    const allowedStatuses = options.activeOnly
+      ? [FRONTEND_ACTIVE_PRODUCT_STATUS]
+      : FRONTEND_VISIBLE_PRODUCT_STATUSES;
+    if (!isProductEffectivelyVisible(product, visibility, allowedStatuses)) return null;
   }
   return product;
 }

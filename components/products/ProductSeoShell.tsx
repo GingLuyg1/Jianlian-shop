@@ -23,6 +23,7 @@ import {
 import { formatCnyAsUsd } from "@/lib/i18n/storefront-currency";
 import { resolveStorefrontUsdtRate } from "@/lib/payments/storefront-usdt-rate";
 import { resolveLegacyProductSlugFallbackPath } from "@/lib/seo-redirects.mjs";
+import { resolvePublicDeliveryCopy } from "@/lib/products/delivery-and-stock";
 import type { PublicCategory, PublicProductRow } from "@/lib/supabase/public-catalog";
 
 function pickPublicProductMetadata(raw: Record<string, unknown> | null | undefined): Record<string, unknown> | null {
@@ -194,9 +195,14 @@ export async function generateLocalizedProductMetadata(
   // keeping the URL accessible to visitors and auto-restoring indexation on restock.
   const noIndex = isSoldOut;
 
+  const deliveryCopy = resolvePublicDeliveryCopy({
+    deliveryType: product.delivery_type,
+    metadata: product.metadata,
+  });
+
   if (locale === "en") {
     return buildPageMetadata({
-      title: buildEnglishProductSeoTitle(product.name, isSoldOut),
+      title: buildEnglishProductSeoTitle(product.name, isSoldOut, product.delivery_type, product.metadata),
       description: buildEnglishProductSeoDescription({
         name: product.name,
         shortDescription: product.short_description,
@@ -204,6 +210,7 @@ export async function generateLocalizedProductMetadata(
         categoryPath,
         price: product.price,
         deliveryType: product.delivery_type,
+        metadata: product.metadata,
         usdtRate,
       }),
       path: enPath,
@@ -219,8 +226,8 @@ export async function generateLocalizedProductMetadata(
   const rawDesc =
     product.short_description ||
     product.description ||
-    `${product.name} | ${SITE_NAME} 数字商品服务`;
-  const enrichedDesc = `${rawDesc}${categoryPath ? ` · ${categoryPath}` : ""} · 售价 ¥${Number(product.price ?? 0).toFixed(2)}${usdHint ? ` (${usdHint})` : ""} · 支持支付宝/微信/USDT 自动发货`;
+    `${product.name} | ${SITE_NAME} ${deliveryCopy.kind === "shipping" ? "国际实体 SIM 卡服务" : "数字商品服务"}`;
+  const enrichedDesc = `${rawDesc}${categoryPath ? ` · ${categoryPath}` : ""} · 售价 ¥${Number(product.price ?? 0).toFixed(2)}${usdHint ? ` (${usdHint})` : ""} · ${deliveryCopy.metaSuffixZh}`;
 
   return buildPageMetadata({
     title,
@@ -310,6 +317,10 @@ export async function ProductSeoLayoutShell(props: {
       ? translateSeoTextToEnglish(product.description || product.short_description || "")
       : (product.description || product.short_description || "");
   const stockCount = Number(product.effective_stock ?? product.stock ?? 0);
+  const deliveryCopy = resolvePublicDeliveryCopy({
+    deliveryType: product.delivery_type,
+    metadata: product.metadata,
+  });
 
   const ssrPriceText =
     locale === "en"
@@ -344,8 +355,8 @@ export async function ProductSeoLayoutShell(props: {
         <h2>{displayName}</h2>
         <p>
           {locale === "en"
-            ? `Catalog SKU: ${product.slug || product.id}. Category: ${displayCategory || "Digital Goods"}. Price: ${usdDisplay || `$${Number(product.price ?? 0).toFixed(2)}`} (USDT). Stock: ${stockCount > 0 ? `${stockCount} available` : "Currently out of stock"}. Payment methods: USDT (BEP20 / TRC20), Alipay, WeChat Pay. Instant automated fulfillment on Jianlian Shop.`
-            : `商品编号：${product.slug || product.id}。所属类目：${displayCategory || "数字商品服务"}。售价：¥${Number(product.price ?? 0).toFixed(2)}${usdHint ? `（约合 ${usdHint}，仅供参考）` : ""}。库存状态：${stockCount > 0 ? `现货 ${stockCount} 件` : "暂缺货"}。支付方式：支持支付宝、微信支付、USDT（BEP20 / TRC20）自动发货与自助查单。`}
+            ? `Catalog SKU: ${product.slug || product.id}. Category: ${displayCategory || "Digital Goods"}. Price: ${usdDisplay || `$${Number(product.price ?? 0).toFixed(2)}`} (USDT). Stock: ${stockCount > 0 ? `${stockCount} available` : "Currently out of stock"}. ${deliveryCopy.ssrSummarySentenceEn}`
+            : `商品编号：${product.slug || product.id}。所属类目：${displayCategory || (deliveryCopy.kind === "shipping" ? "国际实体 SIM 卡服务" : "数字商品服务")}。售价：¥${Number(product.price ?? 0).toFixed(2)}${usdHint ? `（约合 ${usdHint}，仅供参考）` : ""}。库存状态：${stockCount > 0 ? `现货 ${stockCount} 件` : "暂缺货"}。${deliveryCopy.ssrSummarySentenceZh}`}
         </p>
         {displayDesc ? <p>{displayDesc.slice(0, 1200)}</p> : null}
       </article>

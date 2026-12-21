@@ -27,8 +27,8 @@ export const GIFTCARD_SIM_EXTRA_EN_MAP: Record<string, string> = {
   "中国大陆": "Mainland China",
   "热门高性价比低价区 · iCloud+ / 影音会员 / AI 内购省钱首选":
     "Top Value Region · Best Savings for iCloud+, Media & AI Subscriptions",
-  "土耳其区常年是 iCloud+、Apple Music、YouTube、ChatGPT 等 iOS 内购极具性价比的地区；兑换前请确认 Apple ID 已完整填写土耳其免税州/市账单地址。":
-    "Turkey offers standout pricing on iCloud+, Apple Music, YouTube, and ChatGPT via iOS IAP. Ensure your Turkish Apple ID has a complete billing address before redeeming.",
+  "土耳其区常年是 iCloud+、Apple Music、YouTube、ChatGPT 等 iOS 内购极具性价比的地区；兑换前请确认 Apple ID 已完整填写土耳其本地城市、街道及邮编等有效账单地址。":
+    "Turkey offers standout pricing on iCloud+, Apple Music, YouTube, and ChatGPT via iOS IAP. Ensure your Turkish Apple ID has a complete local Turkish billing address before redeeming.",
   "超低价订阅热门区 · 流媒体、云空间与正版 App 划算之选":
     "Ultra-Value Subscription Region · Great Rates for Cloud, Media & Apps",
   "印度区 App Store 订阅费率极具优势，适合 iCloud+、Apple Music、YouTube Premium 及多款效率软件订阅。":

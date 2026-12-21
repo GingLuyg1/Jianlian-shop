@@ -94,7 +94,7 @@ const REGION_PROFILES: Record<string, RegionProfile> = {
     tier: "low_price",
     tagline: "热门高性价比低价区 · iCloud+ / 影音会员 / AI 内购省钱首选",
     tierBadge: "🔥 热门低价订阅区",
-    regionalTip: "土耳其区常年是 iCloud+、Apple Music、YouTube、ChatGPT 等 iOS 内购极具性价比的地区；兑换前请确认 Apple ID 已完整填写土耳其免税州/市账单地址。",
+    regionalTip: "土耳其区常年是 iCloud+、Apple Music、YouTube、ChatGPT 等 iOS 内购极具性价比的地区；兑换前请确认 Apple ID 已完整填写土耳其本地城市、街道及邮编等有效账单地址。",
   },
   IN: {
     code: "IN",
@@ -470,6 +470,8 @@ function extractDenominationRange(product: AppleGiftCardDetailProduct, skus?: Ap
   if (match?.[1]) return match[1];
   return "请以右侧规格列表所选面额为准";
 }
+
+export const APPLE_GIFT_CARD_REGION_PROFILES: Readonly<Record<string, RegionProfile>> = REGION_PROFILES;
 
 export default function AppleGiftCardProductDetails({
   product,

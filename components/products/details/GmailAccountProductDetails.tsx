@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 
 import type { Product } from "@/lib/types";
+import { resolvePublicDeliveryCopy } from "@/lib/products/delivery-and-stock";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 
 /**
@@ -22,6 +23,12 @@ import { openPublicSupport } from "@/lib/support/open-public-support";
  * - 内置醒目登录防验证提示与网易邮箱大师官方下载超链接（https://dashi.163.com）。
  */
 export default function GmailAccountProductDetails({ product }: { product: Product }) {
+  const deliveryCopy = resolvePublicDeliveryCopy({
+    deliveryType: (product as unknown as { delivery_type?: string | null }).delivery_type,
+    deliveryMethod: product.deliveryMethod,
+    metadata: product.metadata,
+  });
+  const isAutoDelivery = deliveryCopy.kind === "auto";
   const lower = `${product.name} ${product.slug ?? ""}`.toLowerCase();
   const has2fa = /2fa|双重验证|密钥/.test(lower);
   const hasRecoveryMail = /辅助邮箱|辅邮/.test(lower);
@@ -44,8 +51,10 @@ export default function GmailAccountProductDetails({ product }: { product: Produ
   const highlights = [
     {
       icon: Zap,
-      title: "24 小时自动发货",
-      text: "支付成功后系统秒级直出完整账号密码，支持站内订单详情随时回看与一键复制。",
+      title: isAutoDelivery ? "24 小时自动发货" : "人工履约交付",
+      text: isAutoDelivery
+        ? "支付成功后系统秒级直出完整账号密码，支持站内订单详情随时回看与一键复制。"
+        : "支付成功后由专员按订单指引人工处理并交付完整账号密码，支持站内订单详情随时回看与一键复制。",
     },
     {
       icon: ShieldCheck,
@@ -67,7 +76,9 @@ export default function GmailAccountProductDetails({ product }: { product: Produ
       title: has2fa ? "自带 2FA 双重验证" : "格式清晰 · 上手即用",
       text: has2fa
         ? "支持通过 2fa.show / 2fa.run 或验证器 App 解析 6 位动态验证码，登录更稳更抗风控。"
-        : "标准分隔符格式自动交付，支持 PC 浏览器、移动端及第三方邮件客户端登录。",
+        : isAutoDelivery
+          ? "标准分隔符格式自动交付，支持 PC 浏览器、移动端及第三方邮件客户端登录。"
+          : "标准分隔符格式交付，支持 PC 浏览器、移动端及第三方邮件客户端登录。",
     },
     {
       icon: Sparkles,
@@ -81,7 +92,12 @@ export default function GmailAccountProductDetails({ product }: { product: Produ
     ["注册环境", lower.includes("美区") ? "美国地区 IP 注册" : "海外随机干净 IP 注册"],
     ["安全配置", [hasRecoveryMail ? "含辅助邮箱" : null, has2fa ? "已开 2FA 密钥" : null, isNoSms ? "无短信绑定" : null].filter(Boolean).join(" · ") || "标准账密配置（可自行补绑辅助邮箱 / 2FA）"],
     ["发卡格式", formatHint],
-    ["发货方式", "付款后系统自动发货，订单页与收货邮箱同步可查"],
+    [
+      "发货方式",
+      isAutoDelivery
+        ? "付款后系统自动发货，订单页与收货邮箱同步可查"
+        : "付款后由专员按订单指引人工交付，订单页与收货邮箱同步可查",
+    ],
   ];
 
   const steps: Array<[string, string]> = [
@@ -126,14 +142,16 @@ export default function GmailAccountProductDetails({ product }: { product: Produ
               </span>
             ) : null}
             <span className="inline-flex rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold text-slate-100">
-              24h 自动发货
+              {isAutoDelivery ? "24h 自动发货" : "人工履约交付"}
             </span>
           </div>
           <h2 className="mt-3.5 text-xl font-black tracking-tight sm:text-2xl">
             {product.name}
           </h2>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-100/90">
-            精选独享 Google Gmail 原生邮箱账号，支付后系统自动秒发账密。适用于海外站点注册、邮件收发、AI 工具与日常跨境业务场景。
+            {isAutoDelivery
+              ? "精选独享 Google Gmail 原生邮箱账号，支付后系统自动秒发账密。适用于海外站点注册、邮件收发、AI 工具与日常跨境业务场景。"
+              : "精选独享 Google Gmail 原生邮箱账号，支付后按订单指引人工交付账密。适用于海外站点注册、邮件收发、AI 工具与日常跨境业务场景。"}
           </p>
         </div>
       </section>

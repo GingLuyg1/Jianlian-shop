@@ -1,5 +1,21 @@
 import { resolveCheckoutCategory, resolveRechargeProductFamily } from "@/lib/products/checkout-navigation";
 import { getPublicDeliveryLabel, getPublicStockDisplay, isPreorderDeliveryMode } from "@/lib/products/delivery-and-stock";
+import {
+  isAirMobileDetailProduct,
+  isEncMobileDetailProduct,
+  isEuropeanSimDetailProduct,
+  isGiffgaffSimDetailProduct,
+  isHahaSimDetailProduct,
+  isLucky2DetailProduct,
+  isMovistarSimDetailProduct,
+  isOrangeSimDetailProduct,
+  isPhysicalSimDetailCandidate,
+  isRakutenMobileDetailProduct,
+  isTMobileDetailProduct,
+  isTopupOrPinCardDetailProduct,
+  isUltraMobileDetailProduct,
+  isVodafoneSimDetailProduct,
+} from "@/lib/products/detail-matchers";
 import { resolveProductBrandImageUrl } from "@/lib/products/sim-brand-presentation";
 import { resolveProductImageSrc } from "@/components/products/product-ui";
 import {
@@ -98,150 +114,59 @@ export type ProductMatchTarget = {
 };
 
 export function isTopupOrPinCardProduct(product: ProductMatchTarget) {
-  const name = (product.name || "").toLowerCase();
-  const slug = (product.slug || "").toLowerCase();
-  const id = (product.id || "").toLowerCase();
-  const categorySlug = String(product.metadata?.categorySlug ?? "").trim().toLowerCase();
-  const categoryId = String(product.metadata?.categoryId ?? "").trim();
-  return (
-    product.category === "gift-cards" ||
-    categoryId === "94319387-0291-4e58-b9fd-e25fbdfbfaf1" ||
-    categorySlug === "balance" ||
-    slug.startsWith("bitrefill-") ||
-    slug.includes("topup") ||
-    slug.includes("-pin-") ||
-    slug.endsWith("-pin") ||
-    id.includes("topup") ||
-    id === GIFFGAFF_TOPUP_PRODUCT_ID ||
-    id === "e00553bf-a2da-48c7-9bdc-9b897b18b2fd" ||
-    id === "5e4025b0-9a14-4827-87a2-f7f3e0e79734" ||
-    id === "b2878f67-344a-40e4-af59-b32b6db21d29" ||
-    /话费充值|充值卡|pin\s*卡密|礼品卡|sim\s*卡服务/i.test(name)
-  );
+  return isTopupOrPinCardDetailProduct(product);
 }
 
 export function isPhysicalSimCardProduct(product: ProductMatchTarget) {
-  if (isTopupOrPinCardProduct(product)) return false;
-  const cat = String(product.category ?? "").trim().toLowerCase();
-  if (cat && !["sim-cards", "sim", "phone-cards"].includes(cat)) return false;
-  const name = (product.name || "").toLowerCase();
-  const slug = (product.slug || "").toLowerCase();
-  if (
-    /outlook|hotmail|gmail|facebook|instagram|twitter|tiktok|telegram|apple\s*id|chatgpt|claude|gemini|grok|muse|邮箱|微软|社媒|账号|成品号|会员|礼品卡/i.test(
-      `${name} ${slug}`
-    )
-  ) {
-    return false;
-  }
-  return true;
+  return isPhysicalSimDetailCandidate(product);
 }
 
 export function isGiffgaffSimProduct(product: ProductMatchTarget) {
-  if (!isPhysicalSimCardProduct(product)) return false;
-  const name = (product.name || "").toLowerCase();
-  const slug = (product.slug || "").toLowerCase();
-  const id = (product.id || "").toLowerCase();
-  return (
-    name.includes("giffgaff") ||
-    slug.includes("giffgaff") ||
-    id === "3b973a67-20ad-4f91-a538-4f9a83b3d560" ||
-    id === "5ed6a9c7-d9e2-4cb1-8161-fd5f8a4b192d" ||
-    id === "8c4776d9-17e3-40af-a1e0-0101f55516dc" ||
-    slug === "sim-001" ||
-    slug === "sim-002" ||
-    slug === "sim-003"
-  );
+  return isGiffgaffSimDetailProduct(product);
 }
 
 export function isHahaSimProduct(product: ProductMatchTarget) {
-  if (!isPhysicalSimCardProduct(product)) return false;
-  const name = (product.name || "").toLowerCase();
-  const slug = (product.slug || "").toLowerCase();
-  return name.includes("haha") || slug.includes("haha");
+  return isHahaSimDetailProduct(product);
 }
 
 export function isTMobileProduct(product: ProductMatchTarget) {
-  if (!isPhysicalSimCardProduct(product)) return false;
-  const name = (product.name || "").toLowerCase();
-  const slug = (product.slug || "").toLowerCase();
-  return (
-    (name.includes("t-mobile") || slug.includes("t-mobile") || slug.includes("tmobile")) &&
-    !name.includes("ultra") &&
-    !slug.includes("ultra")
-  );
+  return isTMobileDetailProduct(product);
 }
 
 export function isUltraMobileProduct(product: ProductMatchTarget) {
-  if (!isPhysicalSimCardProduct(product)) return false;
-  const name = (product.name || "").toLowerCase();
-  const slug = (product.slug || "").toLowerCase();
-  return name.includes("ultra") || slug.includes("ultra");
+  return isUltraMobileDetailProduct(product);
 }
 
 export function isLucky2Product(product: ProductMatchTarget) {
-  if (!isPhysicalSimCardProduct(product)) return false;
-  const name = (product.name || "").toLowerCase();
-  const slug = (product.slug || "").toLowerCase();
-  return name.includes("lucky") || slug.includes("lucky");
+  return isLucky2DetailProduct(product);
 }
 
 export function isAirMobileProduct(product: ProductMatchTarget) {
-  if (!isPhysicalSimCardProduct(product)) return false;
-  const name = (product.name || "").toLowerCase();
-  const slug = (product.slug || "").toLowerCase();
-  return name.includes("air mobile") || slug.includes("air-mobile");
+  return isAirMobileDetailProduct(product);
 }
 
 export function isEncMobileProduct(product: ProductMatchTarget) {
-  if (!isPhysicalSimCardProduct(product)) return false;
-  const name = (product.name || "").toLowerCase();
-  const slug = (product.slug || "").toLowerCase();
-  return (name.includes("enc") || slug.includes("enc")) && !name.includes("air") && !slug.includes("air");
+  return isEncMobileDetailProduct(product);
 }
 
 export function isOrangeSimProduct(product: ProductMatchTarget) {
-  if (!isPhysicalSimCardProduct(product)) return false;
-  const name = (product.name || "").toLowerCase();
-  const slug = (product.slug || "").toLowerCase();
-  return name.includes("orange") || slug.includes("orange");
+  return isOrangeSimDetailProduct(product);
 }
 
 export function isVodafoneSimProduct(product: ProductMatchTarget) {
-  if (!isPhysicalSimCardProduct(product)) return false;
-  const name = (product.name || "").toLowerCase();
-  const slug = (product.slug || "").toLowerCase();
-  return name.includes("vodafone") || slug.includes("vodafone");
+  return isVodafoneSimDetailProduct(product);
 }
 
 export function isMovistarSimProduct(product: ProductMatchTarget) {
-  if (!isPhysicalSimCardProduct(product)) return false;
-  const name = (product.name || "").toLowerCase();
-  const slug = (product.slug || "").toLowerCase();
-  return name.includes("movistar") || slug.includes("movistar");
+  return isMovistarSimDetailProduct(product);
 }
 
 export function isEuropeanSimProduct(product: ProductMatchTarget) {
-  if (!isPhysicalSimCardProduct(product)) return false;
-  const name = (product.name || "").toLowerCase();
-  const slug = (product.slug || "").toLowerCase();
-  return (
-    name.includes("orange") ||
-    slug.includes("orange") ||
-    name.includes("vodafone") ||
-    slug.includes("vodafone") ||
-    name.includes("movistar") ||
-    slug.includes("movistar") ||
-    name.includes("欧洲") ||
-    slug.includes("european") ||
-    slug.includes("eu-sim")
-  );
+  return isEuropeanSimDetailProduct(product);
 }
 
 export function isRakutenMobileProduct(product: ProductMatchTarget) {
-  if (!isPhysicalSimCardProduct(product)) return false;
-  const name = (product.name || "").toLowerCase();
-  const slug = (product.slug || "").toLowerCase();
-  return name.includes("rakuten") || slug.includes("rakuten") || name.includes("乐天");
+  return isRakutenMobileDetailProduct(product);
 }
 export const CLAUDE_RECHARGE_PRODUCT_IDS = [
   "ai-claude-cdk-ng-pro-1m",
