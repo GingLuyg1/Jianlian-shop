@@ -10,7 +10,10 @@ import {
   buildEffectiveCategoryVisibility,
   filterEffectivelyVisibleCategories,
 } from "@/lib/catalog/effective-category-visibility.mjs";
-import { derivePublicCatalogSkuSummary } from "@/lib/products/public-catalog-sku-summary.mjs";
+import {
+  derivePublicCatalogSkuSummary,
+  resolveMatchedSlugSkuPrice,
+} from "@/lib/products/public-catalog-sku-summary.mjs";
 import { extractDeliveryModeFromMetadata, isPreorderDeliveryMode } from "@/lib/products/delivery-and-stock";
 import { scoreProductSearch } from "@/lib/catalog/catalog-search";
 import { getProductCtrScoreMap, resolveProductCtrScore } from "@/lib/catalog/product-click-score";
@@ -72,6 +75,7 @@ type ProductView = ProductRow & {
   has_skus: boolean;
   min_price: number;
   max_price: number;
+  matched_sku_price?: number | null;
   effective_stock: number;
   sales_count: number;
   delivery_mode?: string | null;
@@ -375,6 +379,7 @@ function enrichProduct(
   const activeSkus = skus.filter((sku) => sku.status === "active" || sku.status === "sold_out");
   const { productHasSkus: hasSkus, minPrice, maxPrice, effectiveStock } =
     derivePublicCatalogSkuSummary(product, activeSkus);
+  const matchedSkuPrice = resolveMatchedSlugSkuPrice(product, activeSkus);
   const preferredImage = activeSkus.find((sku) => sku.image_url)?.image_url ?? product.image_url;
   const deliveryType = activeSkus.find((sku) => sku.delivery_type)?.delivery_type ?? product.delivery_type ?? "manual";
   const deliveryMode = publicMeta?.deliveryMode ?? null;
@@ -403,6 +408,7 @@ function enrichProduct(
     has_skus: hasSkus,
     min_price: minPrice,
     max_price: maxPrice,
+    ...(matchedSkuPrice !== null ? { matched_sku_price: matchedSkuPrice } : {}),
     effective_stock: effectiveStock,
     sales_count: 0,
   };

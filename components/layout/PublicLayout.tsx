@@ -615,6 +615,10 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
                 用户协议
               </Link>
               <span aria-hidden="true" className="text-[#c9b8a8]">·</span>
+              <Link href="/refund" className="transition-colors hover:text-primary">
+                退款政策
+              </Link>
+              <span aria-hidden="true" className="text-[#c9b8a8]">·</span>
               <Link href="/privacy" className="transition-colors hover:text-primary">
                 隐私政策
               </Link>

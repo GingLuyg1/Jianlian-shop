@@ -1,4 +1,5 @@
 import { getSupabaseBrowserClient, hasSupabaseConfig } from "@/lib/supabase/client";
+import { fetchWithTimeout } from "@/lib/network/fetch-with-timeout";
 import { getPublicDeliveryLabel, getPublicStockDisplay } from "@/lib/products/delivery-and-stock";
 import {
   buildEffectiveCategoryVisibility,
@@ -64,6 +65,7 @@ export type PublicCatalogProductRow = PublicProductRow & {
   category_path?: string | null;
   min_price?: number | null;
   max_price?: number | null;
+  matched_sku_price?: number | null;
   effective_stock?: number | null;
   sales_count?: number | null;
 };
@@ -456,7 +458,7 @@ export function getPublicProductDetail(identifier: string): Promise<PublicProduc
 async function readPublicProductDetail(identifier: string): Promise<PublicProductDetail | null> {
   const normalizedIdentifier = identifier.trim();
   const encoded = encodeURIComponent(normalizedIdentifier);
-  const response = await fetch(`/api/catalog/products/${encoded}`, { cache: "no-store" });
+  const response = await fetchWithTimeout(`/api/catalog/products/${encoded}`, { cache: "no-store" });
   const payload = (await response.json().catch(() => null)) as
     | { success: true; data: PublicProductDetail }
     | { success: false; error?: { code?: string; message?: string; request_id?: string } }
@@ -549,6 +551,11 @@ export function mapPublicProductToProduct(
     typeof (row as PublicCatalogProductRow).max_price === "number"
       ? Number((row as PublicCatalogProductRow).max_price)
       : row.price;
+  const rawMatchedSkuPrice = (row as PublicCatalogProductRow).matched_sku_price;
+  const matchedSkuPrice =
+    typeof rawMatchedSkuPrice === "number" && Number.isFinite(rawMatchedSkuPrice) && rawMatchedSkuPrice > 0
+      ? rawMatchedSkuPrice
+      : null;
   const rawSales = Number(
     (row as PublicCatalogProductRow).sales_count ??
     row.metadata?.sales_boost ??
@@ -588,7 +595,15 @@ export function mapPublicProductToProduct(
     originalPrice: row.original_price,
     stock: effectiveStock,
     sortOrder: row.sort_order,
-    metadata: { ...publicProductMetadata(row.metadata), slug: row.slug, hasSkus, minPrice, maxPrice, salesCount },
+    metadata: {
+      ...publicProductMetadata(row.metadata),
+      slug: row.slug,
+      hasSkus,
+      minPrice,
+      maxPrice,
+      ...(matchedSkuPrice !== null ? { matchedSkuPrice } : {}),
+      salesCount,
+    },
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     price: minPrice,

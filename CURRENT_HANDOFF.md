@@ -6,6 +6,23 @@
 
 ---
 
+### [2026-12-21 P0 下单 Bug + Giffgaff 取价匹配 + 结账页 4 项合规细节修复（待部署上线）]
+- **分支 / 基线**：`fix/checkout-p0-20261221`（基于 `origin/main` `8fc88686dc70b9921944a794450300407fa1adda` 独立 worktree；**待三方闭环审查合并，待部署上线**）。
+- **P0-1 修复 `giffgaff-sim-blank` 无法下单 Bug**：
+  - **根因**：SSR（`ProductSeoShell`）仅透传 `initialProduct`（`effective_stock = 53`）未透传 `initial_skus`，且 `useCheckoutState` 初始 `productLoading = true` 混入 `isPurchasable`，导致 `submitButtonLabel` 在 `!isPurchasable` 下直接将加载中误渲染为「暂无库存 | ¥68.00」并置灰（线上原始 HTML 实测同时出现 `库存充裕：53`、`可购买` 与 `暂无库存`）；同时 `CheckoutPurchasePanel` 按钮 `disabled` 缺失 `!isPurchasable`。
+  - **修复**：新增 `lib/checkout/stock-button-state.mjs` 隔离 `loading` / `sku_unavailable` / `inactive` / `out_of_stock` / `purchasable` 状态机；`lib/seo.ts` → `ProductSeoShell` → `InitialProductContext` → `app/products/[id]/page.tsx` → `useCheckoutState` 完整透传 `initialSkus`；`giffgaff-sim-blank` 首帧即选中 `sku_code = giffgaff-sim-blank`（`¥68`，库存 `7`，`active`），左右库存与按钮可点击状态 100% 一致；`readPublicProductDetail` 增加超时保护。
+- **P0-2 Giffgaff 三款商品定价核对与前端取价修复（未修改正式库价格）**：
+  - **只读数据库核对结论**：`giffgaff-sim-blank`（`price=68, stock=55`）、`giffgaff-sim-5gbp`（`price=68, stock=53`）、`giffgaff-sim-active-15gbp`（`price=68, stock=53`）三款商品在 `product_skus` 下均挂载了相同的 3 个 active SKU（`giffgaff-sim-blank` ¥68 库存 7 / `giffgaff-sim-5gbp` ¥98 库存 21 / `giffgaff-sim-active-15gbp` ¥239 库存 25），导致取最低价时三款在跑马灯均显示 `¥68.00`。
+  - **修复**：`lib/products/public-catalog-sku-summary.mjs` 新增 `resolveMatchedSlugSkuPrice`（不改变 `derivePublicCatalogSkuSummary` 契约），`/api/catalog/products` 透出 `matched_sku_price`，首页跑马灯与列表页在命中本品 slug SKU 时准确展示 ¥68.00 / ¥98.00 / ¥239.00，非命中多价 SKU 在跑马灯标注 `¥XX.XX 起`。
+- **P0-3 结账页展示与合规细节（含 `/products/sim-haha`）**：
+  - 微信支付（4.5% 手续费）等法币通道在提交按钮紧上方明确展示 `商品本金 + 费率手续费 ≈ 应付总额`，按钮右侧同步展示含手续费预计实付总额（仅前端展示，不改变发往服务端的商品本金）；
+  - 游客限额条移除 `truncate` 改为自然折行，杜绝「单笔上限 ¥3...」截断；
+  - `TurnstileWidget` 新增 `ResizeObserver` 响应式等比缩放（`< 300px` 容器自动缩放到完整可见），并优化 `CheckoutPurchasePanel` 上半区滚动防止收货地址表单挤切 Turnstile；
+  - 新增独立 `/refund` 退款政策页（含 sitemap），在 `PublicLayout`（仅改 footer 链接区）、沉浸式桌面/移动首页页脚与协议区补充独立「退款政策」链接；`useCheckoutState` 协议勾选框默认改为 `false`（未勾选），保持服务端 `verifyCheckoutAgreements` 契约不变。
+- **本地验证**：P0 专项 + 关联回归 **37/37 PASS**、`npm run test:contracts` **92/92 PASS**、`tsc --noEmit` **0 errors**、`npm run build`（116/116）**PASS**、`git diff --check` **0 warnings**；**待部署上线**。
+
+---
+
 ### [2026-12-21 全球接码 5SIM RECEIVED 误判修复 + Muse 订单收尾]
 - **PR #183 正式上线与 Muse 订单闭环**：
   - 已先回收 VPS 冗余 Docker build cache 释放 `14.4GB` 空间，并通过 `scripts/production-release.sh`（`JIANLIAN_SMOKE_PORT=3003`）将 PR #183（`66c156066ec5`）正式发布上线，旧发布清理后仅保留当前与回滚两版；后台「用户管理」同邮箱游客/注册号已自动归并；

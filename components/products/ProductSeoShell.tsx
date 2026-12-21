@@ -23,7 +23,7 @@ import {
 import { formatCnyAsUsd } from "@/lib/i18n/storefront-currency";
 import { resolveStorefrontUsdtRate } from "@/lib/payments/storefront-usdt-rate";
 import { resolveLegacyProductSlugFallbackPath } from "@/lib/seo-redirects.mjs";
-import type { PublicCategory, PublicProductRow } from "@/lib/supabase/public-catalog";
+import type { PublicCategory, PublicProductRow, PublicProductSkuRow } from "@/lib/supabase/public-catalog";
 
 function pickPublicProductMetadata(raw: Record<string, unknown> | null | undefined): Record<string, unknown> | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
@@ -64,6 +64,24 @@ function toInitialPublicProduct(product: SeoProduct): PublicProductRow {
     created_at: null,
     updated_at: product.updated_at,
   };
+}
+
+function toInitialPublicSkus(product: SeoProduct): PublicProductSkuRow[] {
+  if (!Array.isArray(product.initial_skus) || product.initial_skus.length === 0) return [];
+  return product.initial_skus.map((sku) => ({
+    id: sku.id,
+    product_id: sku.product_id || product.id,
+    sku_code: sku.sku_code,
+    sku_title: sku.sku_title,
+    price: Number(sku.price ?? product.price ?? 0),
+    original_price: sku.original_price !== null ? Number(sku.original_price) : null,
+    stock: Number(sku.stock ?? 0),
+    status: sku.status,
+    delivery_type: sku.delivery_type,
+    image_url: sku.image_url,
+    sort_order: Number(sku.sort_order ?? 0),
+    metadata: null,
+  }));
 }
 
 function toInitialPublicCategories(categories: SeoCategory[]): PublicCategory[] {
@@ -295,6 +313,7 @@ export async function ProductSeoLayoutShell(props: {
 
   const { categoryPath, primaryBreadcrumb } = resolveCategoryContext(product, categories);
   const initialProduct = toInitialPublicProduct(product);
+  const initialSkus = toInitialPublicSkus(product);
   const initialCategories = toInitialPublicCategories(categories);
   const usdHint = formatApproxUsdtHint(product.price, usdtRate);
   const usdDisplay = usdtRate ? formatCnyAsUsd(Number(product.price ?? 0), usdtRate, { unit: "usd" }) : usdHint;
@@ -319,6 +338,7 @@ export async function ProductSeoLayoutShell(props: {
   return (
     <InitialProductProvider
       product={initialProduct}
+      skus={initialSkus}
       categories={initialCategories}
       localizedSummary={{
         locale,
