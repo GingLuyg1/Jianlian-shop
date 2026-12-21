@@ -85,11 +85,13 @@ export async function POST(
     );
   }
 
-  if (
-    activation.status === "received" ||
+  const hasLocalSms =
     (Array.isArray(activation.sms_messages) && activation.sms_messages.length > 0) ||
-    activation.latest_code
-  ) {
+    Boolean(activation.latest_code);
+
+  // Only short-circuit when local DB already has an SMS/code.
+  // Legacy rows mistakenly saved as status="received" with 0 SMS fall through to live upstream verification below.
+  if (hasLocalSms) {
     return NextResponse.json(
       {
         error: "该号码已收到短信验证码，不支持取消退款",

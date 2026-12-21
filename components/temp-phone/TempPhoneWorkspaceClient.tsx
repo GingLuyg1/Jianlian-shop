@@ -538,8 +538,12 @@ export default function TempPhoneWorkspaceClient() {
           if (payload.autoRefunded) {
             notifyAccountBalanceUpdated();
             toast.success("号码超时未收码，实付金额已自动全额退回您的站内余额");
-          } else if (!silent && payload.activation.latest_code) {
-            toast.success(`已收到验证码：${payload.activation.latest_code}`);
+          } else if (!silent && hasActivationSms(payload.activation)) {
+            toast.success(
+              payload.activation.latest_code
+                ? `已收到验证码：${payload.activation.latest_code}`
+                : "已收到最新短信内容"
+            );
           }
         }
       } finally {
@@ -874,7 +878,7 @@ export default function TempPhoneWorkspaceClient() {
     const canFinish =
       !act.refunded &&
       hasActivationSms(act) &&
-      act.status !== "finished";
+      act.status === "received";
     const countryIso = offers.find((o) => o.country === act.country)?.iso || act.country.slice(0, 2);
 
     return (
