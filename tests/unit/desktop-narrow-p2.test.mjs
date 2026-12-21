@@ -24,15 +24,15 @@ test("[P2-1] 1000px narrow desktop layout avoids squeezing search, sort dropdown
   assert.match(supabaseMall, /whitespace-nowrap font-bold/);
 
   // /tutorials workspace keeps usable left rail width and removes -130px squeeze below 1360px
-  assert.match(tutorialsCss, /grid-template-columns:minmax\(216px,248px\) minmax\(0,1fr\)/);
+  assert.match(tutorialsCss, /grid-template-columns:216px minmax\(0,1fr\)/);
   assert.match(tutorialsCss, /@media\(min-width:1360px\)/);
 
-  // Floating chat bubble reserves bottom footer clearance & avoids heavy edge-clip on <=1120px desktop
+  // Floating chat bubble reserves bottom footer clearance & avoids heavy edge-clip on narrow desktop without hurting 390px mobile
   assert.match(liveChat, /viewportHeight - BUBBLE_SIZE - 44/);
-  assert.match(liveChat, /viewport\.width <= 1120 \? 6 : DOCK_HIDDEN_OFFSET/);
+  assert.match(liveChat, /viewport\.width >= 768 && viewport\.width <= 1120 \? 6 : DOCK_HIDDEN_OFFSET/);
 });
 
-test("[P2-2] Home external links to weavetok.com and naifuair.com include accessible text and aria-label", () => {
+test("[P2-2] Home external links to weavetok.com and naifuair.com include concise aria-label without duplicate sr-only brand text", () => {
   const desktopHome = read("components/home/FlagshipHomeExperience.tsx");
   const mobileHome = read("components/home/FlagshipMobileHome.tsx");
 
@@ -40,7 +40,7 @@ test("[P2-2] Home external links to weavetok.com and naifuair.com include access
     desktopHome,
     /aria-label=\{`\$\{slot\.ctaLabel\}（\$\{slot\.domainLabel \|\| slot\.badge\}）`\}/
   );
-  assert.match(
+  assert.doesNotMatch(
     desktopHome,
     /<span className="sr-only">\s*\{slot\.ctaLabel\} - \{slot\.title\}/
   );
@@ -48,7 +48,7 @@ test("[P2-2] Home external links to weavetok.com and naifuair.com include access
     mobileHome,
     /aria-label=\{`\$\{slot\.ctaLabel\}（\$\{slot\.domainLabel \|\| slot\.badge\}）`\}/
   );
-  assert.match(
+  assert.doesNotMatch(
     mobileHome,
     /<span className="sr-only">\s*\{slot\.ctaLabel\} - \{slot\.title\}/
   );

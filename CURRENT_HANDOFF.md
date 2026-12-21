@@ -6,6 +6,29 @@
 
 ---
 
+### [2026-12-21 六分支整合 + 分级交叉审查 P1 全量整改（首页侧边栏 / 后台行为分析与工单 / 独角兽 API 文档 / P0 结账库存 / P1 SIM SEO / P2 窄屏）]
+- **合并基线**：基于 `origin/main` `35a980d4`（完整保留 `cc9ba73a` 接码 P1 整改与 `35a980d4` API 申请表单承接网站/必填公网 IP），顺序无损合并 6 个独立分支：
+  1. `origin/fix/home-sidebar-seam-20261221`（`c612cb58`）：首页左侧侧边栏拖拽 1.3px 露缝、松手失步、把手偏移与中断卡死修复；
+  2. `origin/feat/admin-behavior-tickets-redesign-20261221`（`cebf5769`）：后台「用户行为分析」ECharts 重构 + 「工单处理」三栏工作台重构（纯前端、零外链 CSP 兼容）；
+  3. `origin/docs/api-dujiao-guide-20261221`（`624eab6c`）：API 开放文档优化 + 中英双语「独角兽 Dujiao-Next 对接指南」（仅文档、无未授权写接口）；
+  4. `origin/fix/checkout-p0-20261221`（`5d604de2`）：P0 `giffgaff-sim-blank` 库存按钮一致性、Giffgaff 匹配 SKU 展示定价、结账页含微信 4.5% 实付总额、游客限额防截断、Turnstile 缩放防裁切、独立 `/refund` 退款政策页与协议默认不勾选；
+  5. `origin/feat/sim-cards-seo-20261221`（`d7c5b86f`）：P1 `/products/sim-cards` 真 SSR 输出、可抓取 `<a href>` 商品卡片、选型说明与 5 条 FAQ、`BreadcrumbList`/`CollectionPage`/`FAQPage` JSON-LD、PNG `Product.image`、实体卡描述修正、重复 `<h1>` 去重、薄内容页 `noindex`/canonical；
+  6. `origin/fix/desktop-narrow-p2-20261221`（`9e49e5bd`）：P2 1000px–1279px 窄屏布局与 `/tutorials` 左栏宽度、首页生态外链可访问标签、Lucky2 副标题补齐。
+- **首轮独立只读交叉审查（3 名只读审查成员）P1 全量整改**：
+  - `lib/checkout/stock-button-state.mjs`：`productRow.status` 恢复严格 fail-closed 白名单；
+  - `components/security/TurnstileWidget.tsx`：静默模式（`interaction-only`/`execute`）取消固定高度占位避免 ~60px CLS 跳动；
+  - `app/products/[id]/page.tsx`：左侧状态徽章同步校验 `selectedSkuRow.status`；
+  - `app/admin/tickets/page.tsx`：中栏顶栏补紧凑元信息条（客户邮箱/订单查单链接/提交时间，右栏隐藏或 `< xl` 展示），切换按钮加 `hidden xl:inline-flex`；
+  - `components/admin/behavior/BehaviorCharts.tsx`：`init` 前校验 `isDisposed()` / `getDom() !== el` 防脱离实例；
+  - `components/docs/ApiDocsClient.tsx` & `lib/docs/api-v1-spec.ts`：同步对齐 `35a980d4`「承接网站 / 对接平台（名称及网址）」与至少 1 个公网 IP / CIDR 必填规范，修正 `data.skus[].price & data.currency`；
+  - `components/products/SupabaseMallContent.tsx`：修复 `introText` 与 `<h1>` / 结果条在 `< 1280px` 横向挤压与 `2xl` 宽度竞争；
+  - `lib/seo/catalog-ssr.ts`：复用 `resolveMatchedSlugSkuPrice` 并输出顶层 `matched_sku_price`，消除 P0+P1 合并后 SSR/CSR 首屏价格跳动；
+  - `components/home/FlagshipHomeExperience.tsx` & `FlagshipMobileHome.tsx`：移除重复品牌名 `.sr-only`，保留简洁 `aria-label`；
+  - `components/support/LiveChatBubbleWidget.tsx`：`effectiveHiddenOffset` 限定 `viewport.width >= 768 && <= 1120`，避免误伤 390px 手机端；
+  - `components/account/TutorialsGlass.module.css`：1024–1279px 左栏显式收窄为 `216px minmax(0,1fr)`。
+
+---
+
 ### [2026-12-21 任务 1 · 首页左侧侧边栏拖拽缝隙 / 失步 / 失焦卡死修复（待部署上线）]
 - **分支 / 基线**：`fix/home-sidebar-seam-20261221`（基于 `origin/main` `8fc88686dc70b9921944a794450300407fa1adda`）
 - **PR 创建链接**：`https://github.com/GingLuyg1/Jianlian-shop/compare/main...fix/home-sidebar-seam-20261221?expand=1`

@@ -6,7 +6,10 @@ import {
   buildEffectiveCategoryVisibility,
   filterEffectivelyVisibleCategories,
 } from "@/lib/catalog/effective-category-visibility.mjs";
-import { derivePublicCatalogSkuSummary } from "@/lib/products/public-catalog-sku-summary.mjs";
+import {
+  derivePublicCatalogSkuSummary,
+  resolveMatchedSlugSkuPrice,
+} from "@/lib/products/public-catalog-sku-summary.mjs";
 import { extractDeliveryModeFromMetadata } from "@/lib/products/delivery-and-stock";
 import { simRegionCode } from "@/lib/catalog/storefront-category-visuals";
 import {
@@ -155,14 +158,7 @@ async function fetchVisibleCatalogBase(): Promise<{
     const base = normalizePublicProduct(raw);
     const skus = skuMap.get(base.id) ?? [];
     const summary = derivePublicCatalogSkuSummary(base, skus);
-    const normalizedSlug = base.slug.trim().toLowerCase();
-    const matchedSku = normalizedSlug
-      ? skus.find((sku) => sku.status === "active" && String(sku.sku_code ?? "").trim().toLowerCase() === normalizedSlug) ??
-        skus.find((sku) => String(sku.sku_code ?? "").trim().toLowerCase() === normalizedSlug)
-      : undefined;
-    const matchedSkuPrice = matchedSku && Number.isFinite(Number(matchedSku.price)) && Number(matchedSku.price) > 0
-      ? Number(matchedSku.price)
-      : null;
+    const matchedSkuPrice = resolveMatchedSlugSkuPrice(base, skus);
     const deliveryMode = includeMetadata ? extractDeliveryModeFromMetadata(raw.metadata) : null;
     const mergedMeta: Record<string, unknown> = { ...(base.metadata ?? {}) };
     if (deliveryMode) mergedMeta.delivery_mode = deliveryMode;
@@ -179,6 +175,7 @@ async function fetchVisibleCatalogBase(): Promise<{
       category_path: getCategoryPath(categoryMap, base.category_id),
       min_price: summary.minPrice,
       max_price: summary.maxPrice,
+      ...(matchedSkuPrice !== null ? { matched_sku_price: matchedSkuPrice } : {}),
       effective_stock: summary.effectiveStock,
     });
   }

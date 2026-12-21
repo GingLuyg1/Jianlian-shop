@@ -341,7 +341,8 @@ export default function LiveChatBubbleWidget({
     recentDropReveal;
 
   const dockedLeft = useMemo(() => {
-    const effectiveHiddenOffset = viewport.width <= 1120 ? 6 : DOCK_HIDDEN_OFFSET;
+    const effectiveHiddenOffset =
+      viewport.width >= 768 && viewport.width <= 1120 ? 6 : DOCK_HIDDEN_OFFSET;
     if (dockSide === "left") {
       return bubbleExpanded ? DOCK_REVEAL_INSET : -effectiveHiddenOffset;
     }

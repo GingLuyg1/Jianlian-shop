@@ -303,7 +303,7 @@ export default function TurnstileWidget({
       <div
         className="w-full min-w-0 overflow-hidden"
         style={
-          isScaled
+          isScaled && !isSilentMode
             ? {
                 height: `${Math.ceil(68 * widgetScale)}px`,
               }

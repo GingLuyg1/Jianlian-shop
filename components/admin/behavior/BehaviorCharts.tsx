@@ -58,6 +58,13 @@ function useEChartInstance(option: Record<string, unknown> | null) {
       return;
     }
 
+    if (chartRef.current && (chartRef.current.isDisposed() || chartRef.current.getDom() !== el)) {
+      if (!chartRef.current.isDisposed()) {
+        chartRef.current.dispose();
+      }
+      chartRef.current = null;
+    }
+
     const instance = chartRef.current ?? init(el, undefined, { renderer: "canvas" });
     chartRef.current = instance;
     instance.setOption(option, { notMerge: true, lazyUpdate: true });

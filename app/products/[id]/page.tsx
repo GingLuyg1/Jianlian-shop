@@ -249,7 +249,10 @@ function ProductDetailContent() {
     product && product.status !== FRONTEND_ACTIVE_PRODUCT_STATUS && product.status !== "sold_out"
   );
   const productSoldOut = Boolean(
-    product && (product.status === "sold_out" || (!isPreorderItem && effectiveStock <= 0))
+    product &&
+      (product.status === "sold_out" ||
+        (selectedSkuRow?.status && selectedSkuRow.status !== "active") ||
+        (!isPreorderItem && effectiveStock <= 0))
   );
   const displayTitle = isEnSsr && localizedSummary?.name ? localizedSummary.name : (product?.name ?? "");
   const displayShortDescription = isEnSsr

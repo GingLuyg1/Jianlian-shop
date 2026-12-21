@@ -641,7 +641,7 @@ export default function AdminTicketsPage() {
               variant="outline"
               size="sm"
               onClick={() => setShowContextPanel((v) => !v)}
-              className="h-9 gap-1.5 rounded-xl bg-white/85 text-xs"
+              className="hidden h-9 gap-1.5 rounded-xl bg-white/85 text-xs xl:inline-flex"
               title={showContextPanel ? "收起右侧客户信息栏" : "展开右侧客户信息栏"}
             >
               {showContextPanel ? (
@@ -845,6 +845,25 @@ export default function AdminTicketsPage() {
                     <p className="truncate text-xs text-slate-600" title={currentTicket.title}>
                       {currentTicket.title}
                     </p>
+                    <div
+                      className={cn(
+                        "mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500",
+                        showContextPanel && "xl:hidden"
+                      )}
+                    >
+                      <span className="truncate">客户：{currentTicket.email || "未填写"}</span>
+                      {currentTicket.orderNo ? (
+                        <a
+                          href={`/admin/orders?search=${encodeURIComponent(currentTicket.orderNo)}`}
+                          className="font-mono font-medium text-indigo-600 underline underline-offset-2 hover:text-indigo-800"
+                        >
+                          订单：{currentTicket.orderNo}
+                        </a>
+                      ) : null}
+                      {currentTicket.createdAt ? (
+                        <span className="whitespace-nowrap">提交：{currentTicket.createdAt}</span>
+                      ) : null}
+                    </div>
                   </div>
 
                   <div className="flex shrink-0 items-center gap-2">

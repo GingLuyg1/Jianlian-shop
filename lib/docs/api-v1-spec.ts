@@ -89,8 +89,8 @@ export const API_CUSTOM_ONBOARDING_STEPS = [
     step: "01",
     titleZh: "官网提交 API 商户申请",
     titleEn: "Submit Merchant API Application",
-    detailZh: "登录官网前往「个人中心 → API 开放平台 (/account/api)」，填写站点名称、预计调用场景与服务器固定出口 IP。",
-    detailEn: "Sign in and submit your merchant profile, integration scenario, and fixed server egress IP at /account/api.",
+    detailZh: "登录官网前往「个人中心 → API 开放平台 (/account/api)」，填写承接网站 / 对接平台（名称及网址）、预计调用场景与至少 1 个拟加白的服务器公网 IP / CIDR（必填，支持后续联系客服增删）。",
+    detailEn: "Sign in and submit your target website / platform (name and URL), integration scenario, and at least one server public IP / CIDR to whitelist (required) at /account/api.",
   },
   {
     step: "02",
@@ -194,7 +194,7 @@ export const DUJIAO_NEXT_FIELD_MAPPINGS: readonly DujiaoFieldMappingRow[] = [
     noteEn: "Normalized platform SKU code (JL-*) and customer-facing variant title.",
   },
   {
-    jianlianField: "data.skus[].price & currency",
+    jianlianField: "data.skus[].price & data.currency",
     sourceEndpoint: "GET /api/v1/products/{identifier}",
     dujiaoTarget: "cost_price (CNY, 2 decimals)",
     noteZh: "CNY 成本基准价；下游加价计算务必使用 Decimal 或整数分，禁止浮点直接运算。",

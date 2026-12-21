@@ -2024,9 +2024,6 @@ function PartnerPromoVisual({ slot }: { slot: PartnerPromoSlot }) {
           aria-label={`${slot.ctaLabel}（${slot.domainLabel || slot.badge}）`}
           className="block rounded-[22px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C24D18]"
         >
-          <span className="sr-only">
-            {slot.ctaLabel} - {slot.title}（{slot.domainLabel || slot.badge}）
-          </span>
           {bannerStage}
         </a>
       ) : (

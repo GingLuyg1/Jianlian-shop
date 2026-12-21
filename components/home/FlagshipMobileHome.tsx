@@ -657,9 +657,6 @@ export default function FlagshipMobileHome({
                     aria-label={`${slot.ctaLabel}（${slot.domainLabel || slot.badge}）`}
                     className="block rounded-[18px]"
                   >
-                    <span className="sr-only">
-                      {slot.ctaLabel} - {slot.title}（{slot.domainLabel || slot.badge}）
-                    </span>
                     <div
                       className={cn(
                         "relative h-[142px] w-full overflow-hidden rounded-[18px] border",
