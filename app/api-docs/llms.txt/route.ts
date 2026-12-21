@@ -11,6 +11,7 @@ export async function GET() {
       "Content-Type": "text/plain; charset=utf-8",
       "Cache-Control": "public, max-age=300, stale-while-revalidate=600",
       "X-Content-Type-Options": "nosniff",
+      "X-Api-Docs-Scope": "live-v1-and-dujiao-guide",
     },
   });
 }

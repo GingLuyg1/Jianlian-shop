@@ -40,14 +40,18 @@ import glass from "@/components/docs/ApiDocsGlass.module.css";
 import { useSlidingIndicator } from "@/components/ui/use-sliding-indicator";
 import { useIsomorphicLayoutEffect } from "@/hooks/use-isomorphic-layout-effect";
 import {
+  API_CUSTOM_ONBOARDING_STEPS,
   API_DOCS_BASE_URL,
   API_DOCS_VERSION,
   API_ERROR_CODES,
   API_HARD_PITFALL_RULES,
   API_NOT_PUBLIC_ENDPOINTS,
+  API_POLLING_RECOMMENDATIONS,
   API_RATE_LIMIT_LAYERS,
   buildAiIntegrationMarkdown,
   DELIVERY_TYPE_GUIDE,
+  DUJIAO_NEXT_FIELD_MAPPINGS,
+  DUJIAO_NEXT_SIGNING_SPEC,
   LIVE_V1_ENDPOINTS,
   OTP_PROXY_ENDPOINT,
   type ApiCodeLang,
@@ -73,20 +77,23 @@ const TOC_GROUPS: ReadonlyArray<{
     ],
   },
   {
-    group: "已上线接口 · Live",
+    group: "已开放接口 · Live",
     tone: "live",
     items: [
       { id: "v1-endpoints", label: "REST API v1 (4 接口)" },
       { id: "delivery-guide", label: "三种交付状态机" },
-      { id: "rate-limits", label: "三层限流与错误码" },
+      { id: "rate-limits", label: "限流、轮询与错误码" },
       { id: "billing-settlement", label: "价格、余额与充值" },
       { id: "api-otp-proxy", label: "API 接码短链" },
     ],
   },
   {
-    group: "预约定制 · Roadmap",
+    group: "发卡网与定制开通",
     tone: "roadmap",
-    items: [{ id: "custom-protocols", label: "预约定制协议" }],
+    items: [
+      { id: "dujiao-guide", label: "独角兽 Dujiao-Next 指南" },
+      { id: "custom-protocols", label: "定制开通能力与流程" },
+    ],
   },
 ];
 
@@ -100,7 +107,7 @@ const LEGACY_HASH_ALIAS: Record<string, TocId> = {
   orders: "delivery-guide",
   delivery: "delivery-guide",
   errors: "rate-limits",
-  dujiao: "custom-protocols",
+  dujiao: "dujiao-guide",
   acg: "custom-protocols",
 };
 
@@ -410,6 +417,8 @@ export default function ApiDocsClient() {
   const router = useRouter();
   const [activeId, setActiveId] = useState<TocId>("getting-started");
   const [activeCodeLang, setActiveCodeLang] = useState<ApiCodeLang>("curl");
+  const [dujiaoLocale, setDujiaoLocale] = useState<"zh" | "en">("zh");
+  const [dujiaoSignLang, setDujiaoSignLang] = useState<"node" | "php">("node");
   const [copiedAiMd, setCopiedAiMd] = useState(false);
   const [roadmapExpanded, setRoadmapExpanded] = useState(false);
   const [pageLeaving, setPageLeaving] = useState(false);
@@ -665,6 +674,14 @@ export default function ApiDocsClient() {
                   <Zap className="h-4 w-4" />
                   API 接码短链
                 </a>
+                <a
+                  href="#dujiao-guide"
+                  onClick={(event) => handleSelectSection(event, "dujiao-guide")}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300/90 bg-amber-50/80 px-4 py-2.5 text-sm font-semibold text-amber-900 transition hover:bg-amber-100/80"
+                >
+                  <Code2 className="h-4 w-4" />
+                  独角兽对接指南
+                </a>
               </div>
             </div>
 
@@ -762,7 +779,7 @@ export default function ApiDocsClient() {
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-bold text-stone-900">
                   <StatusDot tone="live" />
-                  当前已上线可用（5 个公网接口）
+                  已开放接口（5 个公网在线接口）
                 </div>
                 <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-700 border border-emerald-200">
                   Production Live
@@ -796,10 +813,10 @@ export default function ApiDocsClient() {
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-bold text-stone-900">
                   <StatusDot tone="roadmap" />
-                  预约定制路线图（当前暂未公网开放）
+                  定制开通能力（申请 → 审核 → 联系客服 TG 开通）
                 </div>
                 <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800 border border-amber-200">
-                  预约定制 · 暂未开放
+                  定制开通 · 暂未公网开放
                 </span>
               </div>
               <ul className="space-y-1.5 text-xs text-stone-600">
@@ -1258,6 +1275,29 @@ export default function ApiDocsClient() {
               <table className="w-full min-w-[580px] border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-orange-100/90">
+                    <th className="px-4 py-2.5 font-semibold">调用场景</th>
+                    <th className="px-4 py-2.5 font-semibold">对应接口</th>
+                    <th className="px-4 py-2.5 font-semibold">推荐轮询 / 同步间隔</th>
+                    <th className="px-4 py-2.5 font-semibold">终止与防限流建议</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y text-stone-700">
+                  {API_POLLING_RECOMMENDATIONS.map((item) => (
+                    <tr key={item.scenario}>
+                      <td className="px-4 py-2.5 font-semibold text-stone-900">{item.scenario}</td>
+                      <td className="px-4 py-2.5 font-mono text-orange-800">{item.endpoint}</td>
+                      <td className="px-4 py-2.5 font-mono font-bold text-stone-900">{item.interval}</td>
+                      <td className="px-4 py-2.5 text-stone-600">{item.stopRule}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className={glass.tableWrap}>
+              <table className="w-full min-w-[580px] border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-orange-100/90">
                     <th className="px-4 py-2.5 font-semibold">HTTP 状态</th>
                     <th className="px-4 py-2.5 font-semibold">Body Code</th>
                     <th className="px-4 py-2.5 font-semibold">原因说明</th>
@@ -1388,29 +1428,325 @@ export default function ApiDocsClient() {
             />
           </section>
 
-          {/* 9. 预约定制协议（视觉隔离、默认折叠、明确标注未公网开放） */}
-          <section id="custom-protocols" className={cn(glass.roadmapCard, "scroll-mt-24 p-6 sm:p-8 space-y-4")}>
+          {/* 9. 独角兽（Dujiao-Next）/ 发卡网对接指南（中英双语） */}
+          <section
+            id="dujiao-guide"
+            data-testid="api-docs-dujiao-guide"
+            className={cn(glass.surface, "scroll-mt-24 p-6 sm:p-8 space-y-6")}
+          >
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <span className={cn(glass.iconTile, "h-10 w-10")}>
+                  <Code2 className="h-5 w-5" />
+                </span>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-2xl font-bold text-stone-950">
+                      {dujiaoLocale === "zh"
+                        ? "独角兽（Dujiao-Next）/ 发卡网对接指南"
+                        : "Dujiao-Next / Card-Storefront Integration Guide"}
+                    </h2>
+                    <span className="rounded-full border border-orange-200 bg-orange-50 px-2.5 py-0.5 text-[10.5px] font-semibold text-orange-800">
+                      {dujiaoLocale === "zh" ? "中英双语 · 字段映射与签名规范" : "Bilingual · Mapping & Signing Spec"}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs leading-6 text-stone-600">
+                    {dujiaoLocale === "zh"
+                      ? "面向自建独角兽（Dujiao-Next）或其他发卡网商户：提供当前立即可用的 REST API v1 同步映射方案，以及定制开通原生上游网关后的标准签名协议规范。"
+                      : "For Dujiao-Next and custom digital storefronts: covers the live REST API v1 sync & mapping flow available today plus the canonical HMAC-SHA256 signing spec used once custom native upstream access is activated."}
+                  </p>
+                </div>
+              </div>
+
+              <div className="inline-flex shrink-0 rounded-xl border border-orange-200/90 bg-white/85 p-1 text-xs font-semibold">
+                <button
+                  type="button"
+                  data-testid="dujiao-lang-zh"
+                  aria-pressed={dujiaoLocale === "zh"}
+                  onClick={() => setDujiaoLocale("zh")}
+                  className={cn(
+                    "rounded-lg px-3 py-1 transition cursor-pointer",
+                    dujiaoLocale === "zh"
+                      ? "bg-orange-600 text-white shadow-xs"
+                      : "text-stone-600 hover:text-stone-950"
+                  )}
+                >
+                  中文指南
+                </button>
+                <button
+                  type="button"
+                  data-testid="dujiao-lang-en"
+                  aria-pressed={dujiaoLocale === "en"}
+                  onClick={() => setDujiaoLocale("en")}
+                  className={cn(
+                    "rounded-lg px-3 py-1 transition cursor-pointer",
+                    dujiaoLocale === "en"
+                      ? "bg-orange-600 text-white shadow-xs"
+                      : "text-stone-600 hover:text-stone-950"
+                  )}
+                >
+                  English
+                </button>
+              </div>
+            </div>
+
+            {/* 推荐对接双模式 */}
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className={cn(glass.insetCard, "p-4 space-y-2 border-emerald-200/80")}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-stone-950">
+                    {dujiaoLocale === "zh"
+                      ? "模式 A · 立即可用（公开 REST API v1 同步 + 查单）"
+                      : "Mode A · Live Today (Public REST API v1 Sync & Fulfillment)"}
+                  </span>
+                  <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                    Live
+                  </span>
+                </div>
+                <ol className="list-decimal space-y-1.5 pl-4 text-xs leading-6 text-stone-600">
+                  {dujiaoLocale === "zh" ? (
+                    <>
+                      <li>前往 <Pill>/account/api</Pill> 申请商户并获取 <Pill>AppID</Pill> / <Pill>AppSecret</Pill>，通过 <Pill>GET /api/v1/user/assets</Pill> 校验连通与白名单。</li>
+                      <li>定时调用 <Pill>GET /api/v1/products</Pill> 与 <Pill>GET /api/v1/products/&#123;identifier&#125;</Pill> 同步去上游化的商品、子规格 <Pill>skus[]</Pill>、成本价与库存。</li>
+                      <li>在官网完成下单后，轮询 <Pill>GET /api/v1/orders/&#123;orderNo&#125;</Pill> 自动拉取脱敏 <Pill>cards[]</Pill> / <Pill>deliveries[]</Pill> / <Pill>logistics</Pill> 回填下游订单。</li>
+                    </>
+                  ) : (
+                    <>
+                      <li>Apply at <Pill>/account/api</Pill>, issue your <Pill>AppID</Pill> & <Pill>AppSecret</Pill>, and verify connectivity via <Pill>GET /api/v1/user/assets</Pill>.</li>
+                      <li>Schedule catalog sync with <Pill>GET /api/v1/products</Pill> and <Pill>GET /api/v1/products/&#123;identifier&#125;</Pill> to import sanitized titles, <Pill>skus[]</Pill>, CNY prices, and live stock.</li>
+                      <li>Place orders on <Pill>jianlian.shop</Pill>, then poll <Pill>GET /api/v1/orders/&#123;orderNo&#125;</Pill> to deliver sanitized <Pill>cards[]</Pill>, <Pill>deliveries[]</Pill>, or <Pill>logistics</Pill>.</li>
+                    </>
+                  )}
+                </ol>
+              </div>
+
+              <div className={cn(glass.insetCard, "p-4 space-y-2 border-amber-200/90")}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-stone-950">
+                    {dujiaoLocale === "zh"
+                      ? "模式 B · 定制开通（Dujiao-Next 原生上游签名网关）"
+                      : "Mode B · Custom Activation (Dujiao-Next Native Upstream Gateway)"}
+                  </span>
+                  <span className="rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                    {dujiaoLocale === "zh" ? "需联系客服 TG 开通" : "Custom · Contact Support"}
+                  </span>
+                </div>
+                <ol className="list-decimal space-y-1.5 pl-4 text-xs leading-6 text-stone-600">
+                  {dujiaoLocale === "zh" ? (
+                    <>
+                      <li>先在官网 <Pill>/account/api</Pill> 提交商户 API 申请并等待平台后台审核通过。</li>
+                      <li>携带已审核通过的 <Pill>AppID</Pill> 与出口 IP 联系官网在线客服 / 官方 Telegram 客服，评估开通专属原生上游网关。</li>
+                      <li><strong>注意</strong>：未开通前 <Pill>/api/v1/upstream/*</Pill> 与 <Pill>POST /api/v1/orders/create</Pill> 均未在公网部署（固定返回 <Pill>404</Pill>），切勿提前探测调用。</li>
+                    </>
+                  ) : (
+                    <>
+                      <li>Submit your merchant application at <Pill>/account/api</Pill> and wait for admin review approval.</li>
+                      <li>Contact Live Support / official Telegram support with your approved <Pill>AppID</Pill> and fixed egress IP to evaluate and activate the native upstream gateway.</li>
+                      <li><strong>Important</strong>: <Pill>/api/v1/upstream/*</Pill> and <Pill>POST /api/v1/orders/create</Pill> are NOT publicly deployed before activation (returns HTTP <Pill>404</Pill>).</li>
+                    </>
+                  )}
+                </ol>
+              </div>
+            </div>
+
+            {/* 商品 / SKU / 库存 / 价格字段映射表 */}
+            <div className="space-y-2.5">
+              <h3 className="text-sm font-bold text-stone-950">
+                {dujiaoLocale === "zh"
+                  ? "1. 商品 / SKU / 库存 / 价格字段映射表"
+                  : "1. Product / SKU / Stock / Price Field Mapping"}
+              </h3>
+              <div className={glass.tableWrap}>
+                <table className="w-full min-w-[640px] border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-orange-100/90">
+                      <th className="px-3.5 py-2.5 font-semibold">
+                        {dujiaoLocale === "zh" ? "Jianlian 返回字段" : "Jianlian Response Field"}
+                      </th>
+                      <th className="px-3.5 py-2.5 font-semibold">
+                        {dujiaoLocale === "zh" ? "来源接口" : "Source Endpoint"}
+                      </th>
+                      <th className="px-3.5 py-2.5 font-semibold">
+                        {dujiaoLocale === "zh" ? "发卡网 / Dujiao-Next 映射目标" : "Storefront / Dujiao-Next Target"}
+                      </th>
+                      <th className="px-3.5 py-2.5 font-semibold">
+                        {dujiaoLocale === "zh" ? "同步与精度说明" : "Sync & Precision Notes"}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y text-stone-700">
+                    {DUJIAO_NEXT_FIELD_MAPPINGS.map((row) => (
+                      <tr key={row.jianlianField}>
+                        <td className="px-3.5 py-2.5 font-mono font-semibold text-stone-950">{row.jianlianField}</td>
+                        <td className="px-3.5 py-2.5 font-mono text-orange-800">{row.sourceEndpoint}</td>
+                        <td className="px-3.5 py-2.5 font-mono text-stone-800">{row.dujiaoTarget}</td>
+                        <td className="px-3.5 py-2.5 text-stone-600">
+                          {dujiaoLocale === "zh" ? row.noteZh : row.noteEn}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* 定制开通后的 Dujiao-Next 原生上游网关签名规范 */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-stone-950">
+                  {dujiaoLocale === "zh"
+                    ? "2. 定制开通后：Dujiao-Next 原生上游网关签名规范（HMAC-SHA256）"
+                    : "2. Post-Activation Spec: Dujiao-Next Native Upstream Signature (HMAC-SHA256)"}
+                </h3>
+                <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[10.5px] font-semibold text-amber-800">
+                  {dujiaoLocale === "zh" ? "仅限已定制开通商户" : "Custom-Provisioned Merchants Only"}
+                </span>
+              </div>
+
+              <div className={glass.tableWrap}>
+                <table className="w-full min-w-[560px] border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-orange-100/90">
+                      <th className="px-3.5 py-2.5 font-semibold">
+                        {dujiaoLocale === "zh" ? "请求头名称" : "HTTP Header"}
+                      </th>
+                      <th className="px-3.5 py-2.5 font-semibold">
+                        {dujiaoLocale === "zh" ? "格式要求" : "Format"}
+                      </th>
+                      <th className="px-3.5 py-2.5 font-semibold">
+                        {dujiaoLocale === "zh" ? "说明" : "Description"}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y text-stone-700">
+                    {DUJIAO_NEXT_SIGNING_SPEC.headers.map((header) => (
+                      <tr key={header.name}>
+                        <td className="px-3.5 py-2.5 font-mono font-semibold text-stone-950">{header.name}</td>
+                        <td className="px-3.5 py-2.5 font-mono text-orange-800">{header.format}</td>
+                        <td className="px-3.5 py-2.5 text-stone-600">
+                          {dujiaoLocale === "zh" ? header.descriptionZh : header.descriptionEn}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className={cn(glass.insetCard, "p-4 text-xs leading-6 text-stone-700 space-y-1.5")}>
+                <div className="font-bold text-stone-950">
+                  {dujiaoLocale === "zh" ? "规范化待签名串构造规则（精确逐字节）" : "Canonical Signing String Construction"}
+                </div>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li>
+                    <Pill>body_md5</Pill> ={" "}
+                    {dujiaoLocale === "zh" ? "原始请求体字节流的 32 位小写十六进制 MD5；空请求体固定为 " : "lowercase 32-char hex MD5 of raw UTF-8 body bytes; empty body is fixed as "}
+                    <Pill>{DUJIAO_NEXT_SIGNING_SPEC.emptyBodyMd5}</Pill>
+                  </li>
+                  <li>
+                    <Pill>sign_string</Pill> = <Pill>METHOD + &quot;\n&quot; + PATH + &quot;\n&quot; + TIMESTAMP + &quot;\n&quot; + body_md5</Pill>
+                    {dujiaoLocale === "zh"
+                      ? "（METHOD 全大写；PATH 仅保留不含 query string 的路径部分，如 /api/v1/upstream/products）"
+                      : " (uppercase METHOD; PATH without query string, e.g. /api/v1/upstream/products)"}
+                  </li>
+                  <li>
+                    <Pill>signature</Pill> = <Pill>lowercase_hex(HMAC_SHA256(apiSecret, sign_string))</Pill>
+                  </li>
+                  <li>
+                    {dujiaoLocale === "zh" ? (
+                      <>
+                        <strong>回调验签</strong>：对异步回调固定使用 <Pill>POST</Pill> 与固定路径{" "}
+                        <Pill>{DUJIAO_NEXT_SIGNING_SPEC.callbackSignPath}</Pill>，校验时间窗{" "}
+                        <Pill>±{DUJIAO_NEXT_SIGNING_SPEC.maxSkewSeconds}s</Pill>，并使用常量时间比较（如{" "}
+                        <Pill>crypto.timingSafeEqual</Pill> / <Pill>hash_equals</Pill>）核对 API Key 与签名。
+                      </>
+                    ) : (
+                      <>
+                        <strong>Callback Verification</strong>: verify incoming callbacks with method <Pill>POST</Pill>, fixed path{" "}
+                        <Pill>{DUJIAO_NEXT_SIGNING_SPEC.callbackSignPath}</Pill>, timestamp skew{" "}
+                        <Pill>±{DUJIAO_NEXT_SIGNING_SPEC.maxSkewSeconds}s</Pill>, and constant-time comparison (
+                        <Pill>crypto.timingSafeEqual</Pill> / <Pill>hash_equals</Pill>).
+                      </>
+                    )}
+                  </li>
+                </ul>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-stone-700">
+                    {dujiaoLocale === "zh" ? "签名与回调验签参考实现" : "Reference Signature & Callback Verifier"}
+                  </span>
+                  <div className="inline-flex rounded-lg border border-orange-200 bg-white p-0.5 text-[11px] font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setDujiaoSignLang("node")}
+                      className={cn(
+                        "rounded-md px-2.5 py-0.5 transition cursor-pointer",
+                        dujiaoSignLang === "node" ? "bg-stone-900 text-white" : "text-stone-600 hover:text-stone-950"
+                      )}
+                    >
+                      Node.js
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDujiaoSignLang("php")}
+                      className={cn(
+                        "rounded-md px-2.5 py-0.5 transition cursor-pointer",
+                        dujiaoSignLang === "php" ? "bg-stone-900 text-white" : "text-stone-600 hover:text-stone-950"
+                      )}
+                    >
+                      PHP
+                    </button>
+                  </div>
+                </div>
+                <CodeBlock
+                  title={
+                    dujiaoSignLang === "node"
+                      ? "Dujiao-Next 1.0 HMAC-SHA256 Signing & Callback Verification (Node.js)"
+                      : "Dujiao-Next 1.0 HMAC-SHA256 Signing & Callback Verification (PHP)"
+                  }
+                  lang={dujiaoSignLang}
+                  code={
+                    dujiaoSignLang === "node"
+                      ? DUJIAO_NEXT_SIGNING_SPEC.nodeExample
+                      : DUJIAO_NEXT_SIGNING_SPEC.phpExample
+                  }
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* 10. 定制开通能力（明确三步开通流程、视觉隔离、默认折叠协议草案） */}
+          <section id="custom-protocols" className={cn(glass.roadmapCard, "scroll-mt-24 p-6 sm:p-8 space-y-5")}>
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="space-y-1.5">
                 <div className="inline-flex items-center gap-2 rounded-full border border-amber-300 bg-amber-100/80 px-3 py-0.5 text-[11px] font-bold text-amber-900">
                   <AlertTriangle className="h-3.5 w-3.5 text-amber-700" />
-                  预约定制 · 暂未开放（公网调用返回 404）
+                  定制开通能力 · 未公网部署（直接调用返回 404）
                 </div>
                 <h2 className="text-xl font-bold text-stone-950">
-                  预约定制协议：自动下单 / Webhook / 独角兽 / 异次元
+                  定制开通能力：自动下单 / Webhook / 独角兽 / 异次元
                 </h2>
                 <p className="text-xs leading-6 text-stone-600 max-w-2xl">
-                  本区列出的能力均处于<strong>预约定制阶段，未在公网默认部署</strong>。普通开发者与 AI 代码助手请勿调用下列路径；如您有大额自动采购、Webhook 推送或卡网原生网关需求，请联系在线客服单独评估开通。
+                  本区能力属于<strong>定向定制开通项目，未在公网默认部署</strong>。普通开发者与 AI 代码助手请勿调用下列路径；如需大额自动采购、Webhook 推送或发卡网原生上游网关，请按下方三步流程申请并联系客服 TG 评估开通。
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <Link
+                  href="/account/api"
+                  onClick={(event) => navigateWithPanelMorph(event, "/account/api")}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-orange-300 bg-white/90 px-3.5 py-2 text-xs font-bold text-orange-800 transition hover:bg-orange-50"
+                >
+                  <KeyRound className="h-3.5 w-3.5" />
+                  提交 API 申请
+                </Link>
                 <button
                   type="button"
                   onClick={openPublicSupport}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-amber-700 cursor-pointer"
                 >
                   <MessageCircle className="h-3.5 w-3.5" />
-                  预约评估开通
+                  联系客服 TG 开通
                 </button>
                 <button
                   type="button"
@@ -1432,6 +1768,17 @@ export default function ApiDocsClient() {
                   )}
                 </button>
               </div>
+            </div>
+
+            {/* 定制开通标准三步流程 */}
+            <div className="grid gap-3 md:grid-cols-3">
+              {API_CUSTOM_ONBOARDING_STEPS.map((item) => (
+                <div key={item.step} className={cn(glass.insetCard, "p-4 space-y-1.5")}>
+                  <div className="text-[11px] font-bold text-amber-700">STEP {item.step}</div>
+                  <div className="text-xs font-bold text-stone-950">{item.titleZh}</div>
+                  <p className="text-xs leading-5 text-stone-600">{item.detailZh}</p>
+                </div>
+              ))}
             </div>
 
             {roadmapExpanded ? (

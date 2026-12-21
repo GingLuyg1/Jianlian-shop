@@ -58,31 +58,279 @@ export const API_NOT_PUBLIC_ENDPOINTS = [
     method: "POST",
     path: "/api/v1/orders/create",
     name: "服务端余额自动扣费下单",
-    status: "预约定制 · 暂未开放",
-    note: "当前公网未部署（调用返回 404）；商户下单请先通过官网完成，再通过 GET /api/v1/orders/{orderNo} 自动拉取交付内容。",
+    status: "定制开通 · 暂未公网开放",
+    note: "当前公网未部署（直接调用返回 404）；需按「官网提交 API 申请 → 后台审核 → 联系客服 TG 开通」流程评估开通。未开通前请通过官网下单并用 GET /api/v1/orders/{orderNo} 自动拉取交付内容。",
   },
   {
     method: "POST",
     path: "/api/v1/upstream/*",
     name: "独角兽 (Dujiao-Next) 原生上游网关",
-    status: "预约定制 · 暂未开放",
-    note: "HMAC-SHA256 签名网关属于预约定制能力，暂未在公网开放（调用返回 404）。",
+    status: "定制开通 · 暂未公网开放",
+    note: "HMAC-SHA256 签名上游网关属于定制开通能力，未在公网默认部署（直接调用返回 404）。如需接入请先在官网申请 API 商户，审核通过后联系客服 TG 开通专属通道。",
   },
   {
     method: "POST",
     path: "AcgFaka 货源 / 增强异步表单网关",
     name: "异次元 (AcgFaka) 卡网直连协议",
-    status: "预约定制 · 暂未开放",
-    note: "暂未对普通商户公网开放，需联系在线客服评估定制对接。",
+    status: "定制开通 · 暂未公网开放",
+    note: "暂未对普通商户公网开放，需审核通过后联系客服 TG 评估定制对接。",
   },
   {
     method: "WEBHOOK",
     path: "order.fulfilled / order.status_changed",
     name: "Webhook 异步回调推送",
-    status: "预约定制 · 暂未开放",
+    status: "定制开通 · 暂未公网开放",
     note: "当前未公网开放推送，请按需轮询 GET /api/v1/orders/{orderNo} 获取履约状态。",
   },
 ] as const;
+
+export const API_CUSTOM_ONBOARDING_STEPS = [
+  {
+    step: "01",
+    titleZh: "官网提交 API 商户申请",
+    titleEn: "Submit Merchant API Application",
+    detailZh: "登录官网前往「个人中心 → API 开放平台 (/account/api)」，填写站点名称、预计调用场景与服务器固定出口 IP。",
+    detailEn: "Sign in and submit your merchant profile, integration scenario, and fixed server egress IP at /account/api.",
+  },
+  {
+    step: "02",
+    titleZh: "平台后台审核与凭证签发",
+    titleEn: "Admin Review & Credential Issuance",
+    detailZh: "平台管理员完成审核后启用商户权限；前往 /account/api 重置并保存一次性 AppID 与 AppSecret，先完成已开放 REST v1 连通校验。",
+    detailEn: "Once approved by admins, generate your AppID and one-time AppSecret at /account/api and verify live REST v1 access first.",
+  },
+  {
+    step: "03",
+    titleZh: "联系客服 TG 评估并开通定制能力",
+    titleEn: "Contact Support Telegram to Enable Custom Protocols",
+    detailZh: "携带审核通过的 AppID、预计日单量与对接系统类型（如 Dujiao-Next 发卡网）联系官网在线客服或官方 Telegram 客服，评估开通定制下单/上游网关及出口 IP 加白。",
+    detailEn: "Share your approved AppID, expected daily volume, and target storefront system (e.g. Dujiao-Next) with Live Support / official Telegram support to activate custom protocols and IP whitelisting.",
+  },
+] as const;
+
+export const API_POLLING_RECOMMENDATIONS = [
+  {
+    scenario: "自动发货订单查询 (delivery_type = automatic)",
+    endpoint: "GET /api/v1/orders/{orderNo}",
+    interval: "每 3 ~ 5 秒",
+    stopRule: "status 进入 delivered / completed / cancelled / expired / refunded / failed 立即停止；单单建议最长轮询 2 分钟转人工核查。",
+  },
+  {
+    scenario: "人工 / 代充订单查询 (delivery_type = manual / shipping)",
+    endpoint: "GET /api/v1/orders/{orderNo}",
+    interval: "每 30 ~ 60 秒",
+    stopRule: "切勿高频空轮询消耗 60 次/分商户配额；建议低频定时任务同步直至终态。",
+  },
+  {
+    scenario: "商品目录、SKU 与库存同步",
+    endpoint: "GET /api/v1/products & /products/{identifier}",
+    interval: "每 5 ~ 15 分钟",
+    stopRule: "优先分页拉取列表；仅对 has_skus === true 或变更商品增量拉取详情，避免并发突刺触发 429。",
+  },
+  {
+    scenario: "API 邮箱接码短链取码",
+    endpoint: "GET /api/otp/{token}",
+    interval: "每 3 秒（严格 > 2.5s 冷却）",
+    stopRule: "status === \"done\" 或 HTTP 410 (status === \"expired\") 时立即停止；服务端对终态缓存 60 秒。",
+  },
+] as const;
+
+export type DujiaoFieldMappingRow = {
+  jianlianField: string;
+  sourceEndpoint: string;
+  dujiaoTarget: string;
+  noteZh: string;
+  noteEn: string;
+};
+
+export const DUJIAO_NEXT_FIELD_MAPPINGS: readonly DujiaoFieldMappingRow[] = [
+  {
+    jianlianField: "data[].id",
+    sourceEndpoint: "GET /api/v1/products",
+    dujiaoTarget: "upstream_product_id (UUID)",
+    noteZh: "商品全局唯一主键（UUID），建议作为下游绑定主键持久化。",
+    noteEn: "Global product UUID; persist as the primary upstream product binding key.",
+  },
+  {
+    jianlianField: "data[].slug",
+    sourceEndpoint: "GET /api/v1/products",
+    dujiaoTarget: "external_slug",
+    noteZh: "已脱敏标准化短标识，可用于 /api/v1/products/{identifier} 查询详情。",
+    noteEn: "Sanitized public slug usable with /api/v1/products/{identifier}.",
+  },
+  {
+    jianlianField: "data[].name / description / image_url",
+    sourceEndpoint: "GET /api/v1/products",
+    dujiaoTarget: "title / description / cover_image",
+    noteZh: "已完成品牌脱敏的展示标题、简介与 HTTPS 图片地址，可直接入库展示。",
+    noteEn: "Sanitized display title, description, and HTTPS image URL ready for storefront sync.",
+  },
+  {
+    jianlianField: "data[].delivery_type",
+    sourceEndpoint: "GET /api/v1/products",
+    dujiaoTarget: "fulfillment_type (automatic | manual | shipping)",
+    noteZh: "automatic 映射自动发卡，manual 映射人工代充，shipping 映射实物物流。",
+    noteEn: "Maps automatic -> instant cards, manual -> manual fulfillment, shipping -> physical logistics.",
+  },
+  {
+    jianlianField: "data[].has_skus",
+    sourceEndpoint: "GET /api/v1/products",
+    dujiaoTarget: "has_variants (boolean)",
+    noteZh: "为 true 时必须请求详情接口同步完整 skus[]，不可直接把父商品当作单一 SKU 售卖。",
+    noteEn: "When true, fetch detail endpoint to sync skus[]; do not sell parent row as a single SKU.",
+  },
+  {
+    jianlianField: "data.skus[].id",
+    sourceEndpoint: "GET /api/v1/products/{identifier}",
+    dujiaoTarget: "upstream_sku_id (UUID)",
+    noteZh: "子规格唯一 UUID，多规格发卡网商品务必以 sku.id 建立精确一对一映射。",
+    noteEn: "Unique SKU UUID; bind multi-variant storefront SKUs 1-to-1 using sku.id.",
+  },
+  {
+    jianlianField: "data.skus[].sku_code / sku_title",
+    sourceEndpoint: "GET /api/v1/products/{identifier}",
+    dujiaoTarget: "sku_code (JL-*) / variant_name",
+    noteZh: "标准化平台规格编码与规格展示名（如 500 JPY）。",
+    noteEn: "Normalized platform SKU code (JL-*) and customer-facing variant title.",
+  },
+  {
+    jianlianField: "data.skus[].price & currency",
+    sourceEndpoint: "GET /api/v1/products/{identifier}",
+    dujiaoTarget: "cost_price (CNY, 2 decimals)",
+    noteZh: "CNY 成本基准价；下游加价计算务必使用 Decimal 或整数分，禁止浮点直接运算。",
+    noteEn: "CNY unit cost (2 decimals); compute storefront markup with Decimal or integer cents.",
+  },
+  {
+    jianlianField: "data.skus[].stock & status",
+    sourceEndpoint: "GET /api/v1/products/{identifier}",
+    dujiaoTarget: "stock_quantity & is_active (active | sold_out)",
+    noteZh: "status 为 sold_out 时 stock 固定返回 0，下游同步时应联动下架或置售罄。",
+    noteEn: "When status is sold_out, stock is guaranteed 0; mark downstream variant out-of-stock.",
+  },
+] as const;
+
+export const DUJIAO_NEXT_SIGNING_SPEC = {
+  headers: [
+    {
+      name: "Dujiao-Next-Api-Key",
+      format: "string",
+      descriptionZh: "定制开通后签发的商户上游 API Key（与公开 REST v1 的 X-Merchant-Id 相互独立）。",
+      descriptionEn: "Custom-provisioned merchant upstream API key (separate from public REST v1 X-Merchant-Id).",
+    },
+    {
+      name: "Dujiao-Next-Timestamp",
+      format: "10-digit Unix seconds",
+      descriptionZh: "请求发起时的 UTC 秒级时间戳（整数秒），服务端严格校验 ±60 秒时钟窗口。",
+      descriptionEn: "UTC Unix timestamp in seconds (10-digit integer); strict ±60s clock skew window.",
+    },
+    {
+      name: "Dujiao-Next-Signature",
+      format: "64-char lowercase hex",
+      descriptionZh: "使用 apiSecret 对规范化签名串计算的 HMAC-SHA256 小写十六进制摘要。",
+      descriptionEn: "Lowercase hex HMAC-SHA256 digest of the canonical signing string using apiSecret.",
+    },
+  ],
+  emptyBodyMd5: "d41d8cd98f00b204e9800998ecf8427e",
+  maxSkewSeconds: 60,
+  callbackSignPath: "/api/v1/upstream/callback",
+  formula: 'METHOD + "\\n" + PATH + "\\n" + TIMESTAMP + "\\n" + body_md5',
+  nodeExample: `import crypto from "node:crypto";
+
+const EMPTY_BODY_MD5 = "d41d8cd98f00b204e9800998ecf8427e";
+
+/**
+ * Dujiao-Next 1.0 canonical request signature (Custom-enabled gateway only)
+ * sign_string = METHOD + "\\n" + PATH + "\\n" + TIMESTAMP + "\\n" + body_md5
+ */
+export function signDujiaoNextRequest({ method, path, timestamp, rawBody = "", apiSecret }) {
+  const normalizedMethod = String(method || "GET").trim().toUpperCase();
+  const normalizedPath = String(path || "/").split("?")[0] || "/";
+  const ts = String(timestamp).trim();
+  const bodyBuf = Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(String(rawBody ?? ""), "utf8");
+  const bodyMd5 =
+    bodyBuf.length === 0
+      ? EMPTY_BODY_MD5
+      : crypto.createHash("md5").update(bodyBuf).digest("hex");
+
+  const signString = \`\${normalizedMethod}\\n\${normalizedPath}\\n\${ts}\\n\${bodyMd5}\`;
+  const signature = crypto
+    .createHmac("sha256", String(apiSecret))
+    .update(signString, "utf8")
+    .digest("hex");
+
+  return {
+    "Dujiao-Next-Api-Key": process.env.JIANLIAN_UPSTREAM_API_KEY,
+    "Dujiao-Next-Timestamp": ts,
+    "Dujiao-Next-Signature": signature,
+  };
+}
+
+/**
+ * Callback verification: POST + fixed path "/api/v1/upstream/callback" + ±60s window + timingSafeEqual
+ */
+export function verifyCallback({ apiKey, timestamp, signature, rawBody, expectedKey, apiSecret }) {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const tsNum = Number(timestamp);
+  if (!Number.isSafeInteger(tsNum) || Math.abs(nowSec - tsNum) > 60) return false;
+  if (!/^[0-9a-f]{64}$/i.test(String(signature || ""))) return false;
+
+  const keyA = Buffer.from(String(apiKey || ""), "utf8");
+  const keyB = Buffer.from(String(expectedKey || ""), "utf8");
+  if (keyA.length !== keyB.length || !crypto.timingSafeEqual(keyA, keyB)) return false;
+
+  const expected = signDujiaoNextRequest({
+    method: "POST",
+    path: "/api/v1/upstream/callback",
+    timestamp,
+    rawBody,
+    apiSecret,
+  })["Dujiao-Next-Signature"];
+
+  return crypto.timingSafeEqual(
+    Buffer.from(String(signature).toLowerCase(), "hex"),
+    Buffer.from(expected, "hex")
+  );
+}`,
+  phpExample: `<?php
+// Dujiao-Next 1.0 canonical request signature (Custom-enabled gateway only)
+function signDujiaoNextRequest(
+    string $method,
+    string $pathWithQuery,
+    string $timestamp,
+    string $rawBody,
+    string $apiSecret
+): string {
+    $normalizedMethod = strtoupper(trim($method));
+    $pathOnly = explode("?", $pathWithQuery, 2)[0] ?: "/";
+    $bodyMd5 = $rawBody === ""
+        ? "d41d8cd98f00b204e9800998ecf8427e"
+        : strtolower(md5($rawBody));
+
+    $signString = $normalizedMethod . "\\n" . $pathOnly . "\\n" . trim($timestamp) . "\\n" . $bodyMd5;
+    return strtolower(hash_hmac("sha256", $signString, $apiSecret));
+}
+
+function verifyDujiaoCallback(
+    string $apiKey,
+    string $timestamp,
+    string $signature,
+    string $rawBody,
+    string $expectedKey,
+    string $apiSecret
+): bool {
+    if (!ctype_digit($timestamp) || abs(time() - (int)$timestamp) > 60) {
+        return false;
+    }
+    if (!preg_match('/^[0-9a-f]{64}$/i', $signature)) {
+        return false;
+    }
+    if (!hash_equals($expectedKey, $apiKey)) {
+        return false;
+    }
+    $expectedSig = signDujiaoNextRequest("POST", "/api/v1/upstream/callback", $timestamp, $rawBody, $apiSecret);
+    return hash_equals($expectedSig, strtolower($signature));
+}`,
+} as const;
 
 export const API_HARD_PITFALL_RULES: ApiPitfallRule[] = [
   {
@@ -107,7 +355,7 @@ export const API_HARD_PITFALL_RULES: ApiPitfallRule[] = [
     id: "multi-sku-detail",
     title: "4. 多规格商品务必拉取详情同步 skus[]，禁止探测上游前缀",
     detail:
-      "列表接口已自动聚合多规格商品在售 SKU 库存与最低价；当 has_skus === true 时，必须调用 GET /api/v1/products/{identifier} 获取完整 skus[] 并以 sku.id (UUID) 为主键。禁止传内部上游前缀 slug（如 bitrefill-*），此类探测请求固定返回 404。",
+      "列表接口已自动聚合多规格商品在售 SKU 库存与最低价；当 has_skus === true 时，必须调用 GET /api/v1/products/{identifier} 获取完整 skus[] 并以 sku.id (UUID) 为主键。禁止传内部上游前缀 slug（如 supplier-* 等非公开前缀），此类探测请求固定返回 404。",
   },
   {
     id: "whitelist-three-states",
@@ -1342,10 +1590,38 @@ export function buildAiIntegrationMarkdown(): string {
     "## 6 Hard Integration Rules",
     ...API_HARD_PITFALL_RULES.map((r) => `- **${r.title}**: ${r.detail}`),
     "",
-    "## Rate Limits & Error Handling",
+    "## Rate Limits, Polling Recommendations & Error Handling",
     ...API_RATE_LIMIT_LAYERS.map((l) => `- **${l.layer}** (\`${l.policy}\`): ${l.quota} (${l.scope}) — ${l.notes}`),
+    "- **Polling Intervals**:",
+    ...API_POLLING_RECOMMENDATIONS.map(
+      (p) => `  - ${p.scenario} (\`${p.endpoint}\`): ${p.interval} — ${p.stopRule}`
+    ),
     "- All `/api/v1/*` 429 responses return `{ \"code\": 429, \"message\": \"...\", \"retryAfter\": <seconds> }` plus headers `Retry-After`, `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`, and `Cache-Control: no-store`.",
     "- Always inspect `Retry-After` before retrying 429; use a 10s request timeout.",
+    "",
+    "## Custom Capabilities & Activation Flow (定制开通能力与申请流程)",
+    "Custom capabilities (`POST /api/v1/orders/create`, `/api/v1/upstream/*`, AcgFaka gateway, Webhooks) are NOT publicly deployed and return HTTP 404 until enabled.",
+    ...API_CUSTOM_ONBOARDING_STEPS.map(
+      (s) => `${s.step}. **${s.titleZh} / ${s.titleEn}**: ${s.detailZh} (${s.detailEn})`
+    ),
+    "",
+    "## Dujiao-Next (独角兽) / Card-Storefront Integration Guide (Bilingual)",
+    "- **Mode A (Live Today via Public REST API v1)**: Sync catalog via `GET /api/v1/products`, fetch multi-SKU variants via `GET /api/v1/products/{identifier}`, place orders on `https://www.jianlian.shop`, and pull sanitized cards/logistics via `GET /api/v1/orders/{orderNo}`.",
+    "- **Mode B (Custom-Enabled Native Upstream Gateway)**: Apply at `/account/api` -> wait for admin review -> contact Live Support / official Telegram support to activate Dujiao-Next upstream gateway. Never probe `/api/v1/upstream/*` before activation (returns 404).",
+    "",
+    "### Field Mapping (Jianlian REST v1 -> Dujiao-Next / Storefront)",
+    "| Jianlian Field | Source Endpoint | Target Model Field | Notes (ZH / EN) |",
+    "| --- | --- | --- | --- |",
+    ...DUJIAO_NEXT_FIELD_MAPPINGS.map(
+      (m) => `| \`${m.jianlianField}\` | \`${m.sourceEndpoint}\` | \`${m.dujiaoTarget}\` | ${m.noteZh} / ${m.noteEn} |`
+    ),
+    "",
+    "### Dujiao-Next Native Upstream Signature Specification (After Custom Activation)",
+    "- Required headers: `Dujiao-Next-Api-Key`, `Dujiao-Next-Timestamp` (10-digit Unix seconds, ±60s max skew), `Dujiao-Next-Signature` (64-char lowercase hex HMAC-SHA256).",
+    `- Empty body MD5 constant: \`${DUJIAO_NEXT_SIGNING_SPEC.emptyBodyMd5}\`.`,
+    "- Canonical string: `METHOD\\nPATH\\nTIMESTAMP\\nbody_md5` (`METHOD` uppercase, `PATH` without query string, `body_md5 = lowercase_hex(MD5(rawBodyBytes))`).",
+    "- Signature: `lowercase_hex(HMAC_SHA256(apiSecret, sign_string))`.",
+    `- Callback verification: verify \`POST\` against fixed path \`${DUJIAO_NEXT_SIGNING_SPEC.callbackSignPath}\`, check timestamp skew <= ${DUJIAO_NEXT_SIGNING_SPEC.maxSkewSeconds}s, and compare key & signature with constant-time \`timingSafeEqual\`.`,
     "",
     "## Live Endpoint Contracts",
     endpointSections,

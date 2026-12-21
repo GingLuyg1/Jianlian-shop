@@ -6,6 +6,22 @@
 
 ---
 
+### [2026-12-21 任务 3 · API 文档优化 + 独角兽（Dujiao-Next）发卡网对接指南（待部署上线）]
+- **分支 / 基线**：`docs/api-dujiao-guide-20261221`（基于 `origin/main` `8fc88686dc70b9921944a794450300407fa1adda`）
+- **PR 创建链接**：`https://github.com/GingLuyg1/Jianlian-shop/compare/main...docs/api-dujiao-guide-20261221?expand=1`
+- **改动文件**：`lib/docs/api-v1-spec.ts`、`components/docs/ApiDocsClient.tsx`、`app/api-docs/llms.txt/route.ts`、`lib/i18n/dictionaries/api-otp-docs.ts`、`tests/unit/api-docs-contract.test.mjs`
+- **优化与新增内容**：
+  1. **清晰分区「已开放接口」vs「定制开通能力」**：逐一对照 `app/api/v1/*` 与 `app/api/otp/[token]` 核准双头鉴权、返回字段、多语言示例、错误码与三层限流，新增推荐轮询/同步间隔表；明确「官网 `/account/api` 提交 API 申请 → 平台后台审核 → 联系客服 TG 开通」三步定制开通流程，并保持 OpenAPI 3.1 `paths` 严格仅含 5 个公网在线路由；
+  2. **新增中英双语「独角兽（Dujiao-Next）/ 发卡网对接指南」（`#dujiao-guide`）**：支持中文 / English 实时切换，涵盖双模式推荐对接流程（模式 A 立即可用 REST v1 同步+查单 vs 模式 B 定制开通原生上游网关）、商品/SKU/库存/价格字段映射表，以及严格对齐 `lib/providers/xingxuan/signing.mjs` 的 Dujiao-Next 原生上游签名规范（`METHOD\nPATH\nTIMESTAMP\nbody_md5` + HMAC-SHA256、空体 MD5 `d41d8cd98f00b204e9800998ecf8427e`、±60s 窗口、`/api/v1/upstream/callback` 常量时间验签与 Node.js/PHP 参考代码），并同步输出至 `/api-docs/llms.txt`；
+  3. **严守安全边界**：仅更新文档与契约测试，未实现 `POST /api/v1/orders/create` 或 `/api/v1/upstream/*` 服务端接口；顺手清零既有文档中一处上游前缀样例词，单测强校验零上游站点域名与品牌名泄露。
+- **验证状态（待部署上线）**：
+  - 生产构建实测 `/api-docs`、`GET /api-docs/llms.txt`（200，`X-Api-Docs-Scope: live-v1-and-dujiao-guide`）及 `GET /api-docs/openapi.json`（精确 5 个在线路由），`1440px` 实测零横向溢出；
+  - 截图目录：`C:/Users/27966/.gemini/antigravity/brain/f0946a91-d735-40ac-90d6-71c4aa84f533/scratch/screenshots/task3/`；
+  - `tests/unit/api-docs-contract.test.mjs`（5/5）、`npm run test:contracts`（92/92）、`npm run typecheck`（0 errors）、`npm run build` 全绿；
+  - 未触碰 `lib/providers/fivesim/*`、`components/temp-phone/*`、SQL/Migration 与环境变量。
+
+---
+
 ### [2026-12-21 全球接码 5SIM RECEIVED 误判修复 + Muse 订单收尾]
 - **PR #183 正式上线与 Muse 订单闭环**：
   - 已先回收 VPS 冗余 Docker build cache 释放 `14.4GB` 空间，并通过 `scripts/production-release.sh`（`JIANLIAN_SMOKE_PORT=3003`）将 PR #183（`66c156066ec5`）正式发布上线，旧发布清理后仅保留当前与回滚两版；后台「用户管理」同邮箱游客/注册号已自动归并；
