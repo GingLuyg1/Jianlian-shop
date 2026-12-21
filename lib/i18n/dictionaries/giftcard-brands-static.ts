@@ -398,6 +398,8 @@ export const GIFTCARD_BRANDS_STATIC_EN_MAP: Record<string, string> = {
     "Check the title carefully: Switch Online items activate online membership; eShop denomination items add wallet credit.",
   "我的账号目前是美服，可以改区到港服/日服再兑换吗？":
     "Can I change my Nintendo Account region before redeeming?",
+  "我的账号目前在其他区服，可以改区到美服再兑换吗？":
+    "Can I switch my Nintendo Account to the US region before redeeming?",
   "会买到黑卡导致我的 Switch 被 BAN 机吗？": "Is there any risk of console ban from black-market codes?",
   "绝对不会。本站全系采用官方正版一手数字卡密库存直发，每笔订单均有完整官方发码流水可追溯，彻底杜绝黑卡风险。":
     "Never. All codes are sourced directly from licensed distributors with traceable invoices.",

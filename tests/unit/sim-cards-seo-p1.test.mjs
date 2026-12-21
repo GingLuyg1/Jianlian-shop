@@ -72,9 +72,10 @@ test("[P1-4] physical SIM meta description uses 48h shipping, duplicate H1 remov
   const allPage = read("app/products/all/page.tsx");
   const allClient = read("components/products/AllProductsContent.tsx");
 
-  // Physical shipping meta description uses 48h shipping copy instead of 自动发货
-  assert.match(seoShell, /const isPhysicalShipping = product\.delivery_type === "shipping"/);
-  assert.match(seoShell, /实体卡下单后 48 小时内安排寄出/);
+  // Physical shipping meta description uses unified resolvePublicDeliveryCopy (48h shipping copy instead of 自动发货)
+  const deliveryHelper = read("lib/products/delivery-and-stock.ts");
+  assert.match(seoShell, /resolvePublicDeliveryCopy\(/);
+  assert.match(deliveryHelper, /实体物流 48 小时内安排寄出/);
 
   // Duplicate H1 removed from detail sub-components
   assert.doesNotMatch(haha, /<h1\b/);

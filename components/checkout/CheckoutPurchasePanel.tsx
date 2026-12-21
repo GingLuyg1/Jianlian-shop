@@ -396,6 +396,9 @@ export function CheckoutPurchasePanel({
             addonAmount={addonAmount}
             disabledByQuantity={addonsDisabledByQuantity}
             locked={orderConfigurationLocked}
+            deliveryType={checkout.rawEffectiveDeliveryType}
+            deliveryMethod={product.deliveryMethod}
+            deliveryMetadata={product.metadata}
             onToggle={toggleAddon}
           />
 

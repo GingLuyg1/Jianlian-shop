@@ -21,6 +21,12 @@ import {
   stripTrailingRandomSlugSuffix,
   type CanonicalReplacementCandidate,
 } from "@/lib/seo-redirects.mjs";
+import {
+  buildEffectiveCategoryVisibility,
+  filterEffectivelyVisibleCategories,
+  filterEffectivelyVisibleProducts,
+  isProductEffectivelyVisible,
+} from "@/lib/catalog/effective-category-visibility.mjs";
 
 export const SITE_URL = "https://www.jianlian.shop";
 export const SITE_NAME = "Jianlian Shop";
@@ -248,8 +254,9 @@ export const getSeoProduct = cache(async function getSeoProductImpl(identifier: 
     if (!data) return null;
 
     const product = data as SeoProduct;
+    const isHiddenCarrier = isHiddenCatalogCarrierProduct(product);
     const [categories, skuResult] = await Promise.all([
-      listSeoCategories().catch(() => []),
+      isHiddenCarrier ? listSeoCategories().catch(() => []) : listSeoCategories(),
       product.has_skus
         ? supabase
             .from("product_skus")
@@ -261,28 +268,11 @@ export const getSeoProduct = cache(async function getSeoProductImpl(identifier: 
         : Promise.resolve({ data: null, error: null }),
     ]);
 
-    if (product.category_id && categories.length > 0) {
-      const byId = new Map(categories.map((c) => [c.id, c]));
-      let cursor = byId.get(product.category_id) ?? null;
-      const visited = new Set<string>();
-      let validChain = Boolean(cursor);
-      while (cursor && !visited.has(cursor.id)) {
-        visited.add(cursor.id);
-        if (cursor.is_active === false) {
-          validChain = false;
-          break;
-        }
-        if (cursor.parent_id) {
-          cursor = byId.get(cursor.parent_id) ?? null;
-          if (!cursor) {
-            validChain = false;
-            break;
-          }
-        } else {
-          break;
-        }
+    if (!isHiddenCarrier) {
+      const categoryVisibility = buildEffectiveCategoryVisibility(categories);
+      if (!isProductEffectivelyVisible(product, categoryVisibility, ["active", "sold_out"])) {
+        return null;
       }
-      if (!validChain) return null;
     }
 
     let effectiveStock = Number(product.stock ?? 0);
@@ -373,10 +363,14 @@ export async function listSeoProductSitemapEntries(): Promise<SeoProductSitemapE
     const maxRows = 20000;
     const all: SeoProductSitemapEntry[] = [];
 
+    const categories = await listSeoCategories().catch(() => []);
+    if (categories.length === 0) return [];
+    const categoryVisibility = buildEffectiveCategoryVisibility(categories);
+
     for (let offset = 0; offset < maxRows; offset += pageSize) {
       const { data, error } = await supabase
         .from("products")
-        .select("id,slug,updated_at,category_id,stock,metadata")
+        .select("id,slug,status,updated_at,category_id,stock,metadata")
         .eq("status", "active")
         .order("updated_at", { ascending: false })
         .order("id", { ascending: true })
@@ -384,9 +378,12 @@ export async function listSeoProductSitemapEntries(): Promise<SeoProductSitemapE
 
       if (error || !data || data.length === 0) break;
       for (const raw of data as Array<
-        SeoProductSitemapEntry & { stock?: number | null; metadata?: Record<string, unknown> | null }
+        SeoProductSitemapEntry & { status?: string | null; stock?: number | null; metadata?: Record<string, unknown> | null }
       >) {
         if (isHiddenCatalogCarrierProduct(raw)) continue;
+        if (!isProductEffectivelyVisible({ ...raw, status: raw.status ?? "active" }, categoryVisibility, ["active"])) {
+          continue;
+        }
         if (Number(raw.stock ?? 0) <= 0 && !isPreorderProductMetadata(raw.metadata)) continue;
         all.push({
           id: raw.id,
@@ -405,6 +402,9 @@ export async function listSeoProductSitemapEntries(): Promise<SeoProductSitemapE
 export async function listSeoProducts() {
   if (!hasSupabaseServerConfig()) return [];
   const supabase = getSupabaseServiceRoleClient() ?? getSupabaseServerClient();
+  const categories = await listSeoCategories().catch(() => []);
+  if (categories.length === 0) return [];
+  const categoryVisibility = buildEffectiveCategoryVisibility(categories);
   const pageSize = 1000;
   const maxRows = 20000;
   const all: SeoProduct[] = [];
@@ -421,6 +421,7 @@ export async function listSeoProducts() {
     if (error || !data || data.length === 0) break;
     for (const raw of data as SeoProduct[]) {
       if (isHiddenCatalogCarrierProduct(raw)) continue;
+      if (!isProductEffectivelyVisible(raw, categoryVisibility, ["active"])) continue;
       all.push(raw);
     }
     if (data.length < pageSize) break;
@@ -438,18 +439,20 @@ export const findCanonicalActiveReplacementProduct = cache(
     const cacheKey = `${retired?.id ?? ""}|${retired?.slug ?? ""}|${retired?.name ?? ""}|${requestedSlug}`.toLowerCase();
     return seoCanonicalReplacementCache.getOrLoad(cacheKey, async () => {
       const supabase = getSupabaseServiceRoleClient() ?? getSupabaseServerClient();
-      const candidates: CanonicalReplacementCandidate[] = [];
+      const categories = await listSeoCategories().catch(() => []);
+      if (categories.length === 0) return null;
+      const candidates: Array<CanonicalReplacementCandidate & { category_id?: string | null }> = [];
 
       const nameClean = String(retired?.name ?? "").trim();
       if (nameClean) {
         const { data } = await supabase
           .from("products")
-          .select("id,slug,name,status,stock,updated_at")
+          .select("id,slug,name,status,stock,updated_at,category_id")
           .eq("status", "active")
           .eq("name", nameClean)
           .limit(10);
         if (Array.isArray(data)) {
-          candidates.push(...(data as CanonicalReplacementCandidate[]));
+          candidates.push(...(data as Array<CanonicalReplacementCandidate & { category_id?: string | null }>));
         }
       }
 
@@ -457,14 +460,16 @@ export const findCanonicalActiveReplacementProduct = cache(
       if (baseSlug && baseSlug.length >= 6) {
         const { data } = await supabase
           .from("products")
-          .select("id,slug,name,status,stock,updated_at")
+          .select("id,slug,name,status,stock,updated_at,category_id")
           .eq("status", "active")
           .ilike("slug", `${baseSlug}%`)
           .limit(15);
         if (Array.isArray(data)) {
-          candidates.push(...(data as CanonicalReplacementCandidate[]));
+          candidates.push(...(data as Array<CanonicalReplacementCandidate & { category_id?: string | null }>));
         }
       }
+
+      const visibleCandidates = filterEffectivelyVisibleProducts(candidates, categories, ["active"]);
 
       return pickCanonicalActiveReplacement(
         {
@@ -472,7 +477,7 @@ export const findCanonicalActiveReplacementProduct = cache(
           slug: retired?.slug || requestedSlug,
           name: retired?.name,
         },
-        candidates
+        visibleCandidates
       );
     });
   }
@@ -491,7 +496,7 @@ export async function listSeoCategories() {
         .order("level", { ascending: true })
         .order("sort_order", { ascending: true });
       if (!error) {
-        return (data ?? []) as SeoCategory[];
+        return filterEffectivelyVisibleCategories((data ?? []) as SeoCategory[]) as SeoCategory[];
       }
       lastError = error;
       if (attempt === 0) {
@@ -578,6 +583,7 @@ export function productJsonLd(
           categoryPath,
           price: product.price,
           deliveryType: product.delivery_type,
+          metadata: product.metadata,
           usdtRate,
         })
       : (product.short_description || product.description || SITE_DESCRIPTION)

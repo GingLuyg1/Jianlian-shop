@@ -456,6 +456,19 @@ export const GIFTCARD_BRANDS_DYNAMIC_PATTERNS: ReadonlyArray<DynamicPatternRule>
     pattern: /^(.+?)\s*\(([A-Z]{2})\)\s*—\s*仅限(.+?)\s*Nintendo Account 账号$/,
     replace: (m) => `${trRegion(m[1])} (${m[2]}) — ${trRegion(m[3])} Nintendo Accounts only`,
   },
+  {
+    pattern: /^我的任天堂账号目前在其他区服，可以改区到(.+?)再兑换吗？$/,
+    replace: (m) => `My Nintendo Account is in another region. Can I switch it to ${trRegion(m[1])} to redeem?`,
+  },
+  {
+    pattern: /^(.+?)\s*eShop 账号地区与结账需要注意什么？$/,
+    replace: (m) => `What should I check for ${trRegion(m[1])} eShop region and checkout?`,
+  },
+  {
+    pattern: /^本商品仅适用于国家\/地区设置为【(.+?)】、结算币种为\s*([A-Z]{3})\s*的 Nintendo Account 账号。兑换及购游前请先在 accounts\.nintendo\.com 核对账号国家\/地区与本卡密所属区域（(.+?)）完全一致，并按当地商店规则完成结账。$/,
+    replace: (m) =>
+      `This code works strictly with Nintendo Accounts set to ${trRegion(m[1])} (${m[2]}). Before redeeming or purchasing games, confirm at accounts.nintendo.com that your account region matches this ${trRegion(m[3])} card and follow local eShop checkout rules.`,
+  },
 
   // =========================================================================
   // 6. Amazon Gift Card Templates

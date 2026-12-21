@@ -13,7 +13,8 @@
   3. `origin/docs/api-dujiao-guide-20261221`（`624eab6c`）：API 开放文档优化 + 中英双语「独角兽 Dujiao-Next 对接指南」（仅文档、无未授权写接口）；
   4. `origin/fix/checkout-p0-20261221`（`5d604de2`）：P0 `giffgaff-sim-blank` 库存按钮一致性、Giffgaff 匹配 SKU 展示定价、结账页含微信 4.5% 实付总额、游客限额防截断、Turnstile 缩放防裁切、独立 `/refund` 退款政策页与协议默认不勾选；
   5. `origin/feat/sim-cards-seo-20261221`（`d7c5b86f`）：P1 `/products/sim-cards` 真 SSR 输出、可抓取 `<a href>` 商品卡片、选型说明与 5 条 FAQ、`BreadcrumbList`/`CollectionPage`/`FAQPage` JSON-LD、PNG `Product.image`、实体卡描述修正、重复 `<h1>` 去重、薄内容页 `noindex`/canonical；
-  6. `origin/fix/desktop-narrow-p2-20261221`（`9e49e5bd`）：P2 1000px–1279px 窄屏布局与 `/tutorials` 左栏宽度、首页生态外链可访问标签、Lucky2 副标题补齐。
+  6. `origin/fix/desktop-narrow-p2-20261221`（`9e49e5bd`）：P2 1000px–1279px 窄屏布局与 `/tutorials` 左栏宽度、首页生态外链可访问标签、Lucky2 副标题补齐；
+  7. `origin/fix/audit-468-high-risk-anomalies-20261221`（`0a8256cf`）：全站 468 巡检 4 类高危修复（Xbox 跨品类模板劫持收口至 `lib/products/detail-matchers.ts`、停用分类 404 死链 fail-closed 过滤、29 非美区礼品卡「免税州」串味修正并补齐 3 条非美区 Nintendo 英文动态翻译、141 实体 SIM + 人工单统一收口 `resolvePublicDeliveryCopy` 消除「自动发货」矛盾，且补齐 `lib/seo.ts` `metadata` 透传）。
 - **首轮独立只读交叉审查（3 名只读审查成员）P1 全量整改**：
   - `lib/checkout/stock-button-state.mjs`：`productRow.status` 恢复严格 fail-closed 白名单；
   - `components/security/TurnstileWidget.tsx`：静默模式（`interaction-only`/`execute`）取消固定高度占位避免 ~60px CLS 跳动；

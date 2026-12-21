@@ -63,7 +63,7 @@ export default function BrandGiftCardProductDetails({
       ? brand.deviceTabs.primarySteps(region.regionLabel, region.countryName, region.currencyCode)
       : brand.deviceTabs.secondarySteps(region.regionLabel, region.countryName, region.currencyCode);
   const warnings = brand.warnings(region.regionLabel, region.countryName, region.currencyCode);
-  const faqs = brand.faqs(region.regionLabel, region.countryName, region.currencyCode);
+  const faqs = brand.faqs(region.regionLabel, region.countryName, region.currencyCode, region.code);
 
   return (
     <div className="mt-6 w-full space-y-5 sm:mt-8 sm:space-y-6">

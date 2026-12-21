@@ -245,3 +245,308 @@ export function resolveGiftCardBrand(
 
   return null;
 }
+
+export interface ProductDetailMatchTarget {
+  id?: string | null;
+  slug?: string | null;
+  name?: string | null;
+  category?: string | null;
+  category_id?: string | null;
+  categoryLabel?: string | null;
+  metadata?: Record<string, unknown> | null;
+}
+
+const SIM_CATEGORY_SLUGS = new Set(["sim-cards", "sim", "phone-cards"]);
+
+const GIFFGAFF_SIM_IDS = new Set([
+  "3b973a67-20ad-4f91-a538-4f9a83b3d560",
+  "5ed6a9c7-d9e2-4cb1-8161-fd5f8a4b192d",
+  "8c4776d9-17e3-40af-a1e0-0101f55516dc",
+]);
+
+const GIFFGAFF_SIM_SLUGS = new Set([
+  "sim-001",
+  "sim-002",
+  "sim-003",
+  "giffgaff-sim-blank",
+  "giffgaff-sim-5gbp",
+  "giffgaff-sim-active-15gbp",
+]);
+
+const ENC_MOBILE_EXACT_SLUGS = new Set(["sim-enc-mobile", "sch-183-sim"]);
+
+const NON_PHYSICAL_SIM_CONTENT_RE =
+  /outlook|hotmail|gmail|facebook|instagram|twitter|tiktok|telegram|apple\s*id|chatgpt|openai|claude|gemini|grok|muse|xbox|playstation|\bpsn\b|nintendo|eshop|steam|amazon|airbnb|minecraft|blizzard|battle\.?net|twitch|netflix|google\s*play|itunes|app\s*store|邮箱|微软|社媒|账号|成品号|会员|礼品卡|充值卡|点卡|游戏/i;
+
+function normalizeDetailTargetFields(product: ProductDetailMatchTarget | null | undefined) {
+  const id = String(product?.id ?? "").trim().toLowerCase();
+  const slug = String(product?.slug ?? "").trim().toLowerCase();
+  const name = String(product?.name ?? "").trim();
+  const nameLower = name.toLowerCase();
+  const category = String(product?.category ?? "").trim().toLowerCase();
+  const categorySlug = String(
+    product?.metadata?.categorySlug ?? product?.metadata?.category_slug ?? ""
+  )
+    .trim()
+    .toLowerCase();
+  const categoryId = String(product?.category_id ?? product?.metadata?.categoryId ?? "").trim();
+  const categoryPath = String(product?.metadata?.category_path ?? "").trim().toLowerCase();
+  return { id, slug, name, nameLower, category, categorySlug, categoryId, categoryPath };
+}
+
+function hasSlugToken(slug: string, token: string): boolean {
+  if (!slug || !token) return false;
+  const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, "i").test(slug);
+}
+
+export function isTopupOrPinCardDetailProduct(product: ProductDetailMatchTarget | null | undefined): boolean {
+  if (!product) return false;
+  const { id, slug, name, category, categorySlug, categoryId } = normalizeDetailTargetFields(product);
+  return (
+    category === "gift-cards" ||
+    categoryId === SIM_SERVICE_CATEGORY_ID ||
+    categorySlug === "balance" ||
+    slug.startsWith("bitrefill-") ||
+    id.startsWith("bitrefill-") ||
+    slug.includes("topup") ||
+    slug.includes("-pin-") ||
+    slug.endsWith("-pin") ||
+    id.includes("topup") ||
+    id === "gift-giffgaff-topup" ||
+    id === "e00553bf-a2da-48c7-9bdc-9b897b18b2fd" ||
+    id === "5e4025b0-9a14-4827-87a2-f7f3e0e79734" ||
+    id === "b2878f67-344a-40e4-af59-b32b6db21d29" ||
+    /话费充值|充值卡|pin\s*卡密|礼品卡|sim\s*卡服务/i.test(name)
+  );
+}
+
+export function isPhysicalSimDetailCandidate(product: ProductDetailMatchTarget | null | undefined): boolean {
+  if (!product) return false;
+  if (isTopupOrPinCardDetailProduct(product)) return false;
+
+  const giftCandidate: GiftCardDetailProduct = {
+    id: product.id ?? undefined,
+    slug: product.slug,
+    name: product.name ?? "",
+    category: product.category,
+    category_id: product.category_id,
+    metadata: product.metadata,
+  };
+  if (isAppleGiftCardProduct(giftCandidate) || isAppleIdProduct(giftCandidate) || resolveGiftCardBrand(giftCandidate)) {
+    return false;
+  }
+  if (
+    isSimTopupServiceProduct({
+      id: String(product.id ?? ""),
+      slug: product.slug,
+      name: product.name ?? "",
+      category_id: product.category_id,
+      categoryLabel: product.categoryLabel,
+      metadata: product.metadata,
+    })
+  ) {
+    return false;
+  }
+
+  const { slug, name, nameLower, category, categoryPath } = normalizeDetailTargetFields(product);
+  if (category && !SIM_CATEGORY_SLUGS.has(category)) return false;
+  if (
+    categoryPath &&
+    (categoryPath.startsWith("gift-cards") ||
+      categoryPath.startsWith("ai-membership") ||
+      categoryPath.startsWith("digital-accounts"))
+  ) {
+    return false;
+  }
+  if (NON_PHYSICAL_SIM_CONTENT_RE.test(`${name} ${slug}`)) return false;
+  if (nameLower.includes("充值") && !/可充值|支持充值/.test(name)) return false;
+  return true;
+}
+
+export function isGiffgaffSimDetailProduct(product: ProductDetailMatchTarget | null | undefined): boolean {
+  if (!isPhysicalSimDetailCandidate(product)) return false;
+  const { id, slug, name, nameLower } = normalizeDetailTargetFields(product);
+  if ((name.includes("充值") && !/可充值|支持充值/.test(name)) || slug.includes("topup")) return false;
+  return (
+    GIFFGAFF_SIM_IDS.has(id) ||
+    GIFFGAFF_SIM_SLUGS.has(slug) ||
+    /\bgiffgaff\b/i.test(nameLower) ||
+    hasSlugToken(slug, "giffgaff")
+  );
+}
+
+export function isOneNzDetailProduct(product: ProductDetailMatchTarget | null | undefined): boolean {
+  if (!isPhysicalSimDetailCandidate(product)) return false;
+  const { id, slug, nameLower } = normalizeDetailTargetFields(product);
+  return (
+    id === "sim-nz-001" ||
+    slug === "sim-one-nz" ||
+    slug === "sim-nz-001" ||
+    /\bone[\s-]?nz\b/i.test(nameLower) ||
+    hasSlugToken(slug, "one-nz")
+  );
+}
+
+export function isHahaSimDetailProduct(product: ProductDetailMatchTarget | null | undefined): boolean {
+  if (!isPhysicalSimDetailCandidate(product)) return false;
+  const { slug, nameLower } = normalizeDetailTargetFields(product);
+  return slug === "sim-haha" || /\bhaha\b/i.test(nameLower) || hasSlugToken(slug, "haha");
+}
+
+export function isLucky2DetailProduct(product: ProductDetailMatchTarget | null | undefined): boolean {
+  if (!isPhysicalSimDetailCandidate(product)) return false;
+  const { slug, nameLower } = normalizeDetailTargetFields(product);
+  return /\blucky\s*2?\b/i.test(nameLower) || hasSlugToken(slug, "lucky") || hasSlugToken(slug, "lucky2");
+}
+
+export function isTMobileDetailProduct(product: ProductDetailMatchTarget | null | undefined): boolean {
+  if (!isPhysicalSimDetailCandidate(product)) return false;
+  const { slug, nameLower } = normalizeDetailTargetFields(product);
+  if (/\bultra\b/i.test(nameLower) || hasSlugToken(slug, "ultra")) return false;
+  return (
+    /\bt-?mobile\b/i.test(nameLower) ||
+    hasSlugToken(slug, "t-mobile") ||
+    hasSlugToken(slug, "tmobile")
+  );
+}
+
+export function isUltraMobileDetailProduct(product: ProductDetailMatchTarget | null | undefined): boolean {
+  if (!isPhysicalSimDetailCandidate(product)) return false;
+  const { slug, nameLower } = normalizeDetailTargetFields(product);
+  return (
+    /\bultra(?:\s*mobile)?\b/i.test(nameLower) ||
+    hasSlugToken(slug, "ultra") ||
+    hasSlugToken(slug, "ultra-mobile")
+  );
+}
+
+export function isAirMobileDetailProduct(product: ProductDetailMatchTarget | null | undefined): boolean {
+  if (!isPhysicalSimDetailCandidate(product)) return false;
+  const { slug, nameLower } = normalizeDetailTargetFields(product);
+  return /\bair[\s-]?mobile\b/i.test(nameLower) || hasSlugToken(slug, "air-mobile");
+}
+
+export function isEncMobileDetailProduct(product: ProductDetailMatchTarget | null | undefined): boolean {
+  if (!isPhysicalSimDetailCandidate(product)) return false;
+  const { slug, nameLower } = normalizeDetailTargetFields(product);
+  if (/\bair[\s-]?mobile\b/i.test(nameLower) || hasSlugToken(slug, "air-mobile")) return false;
+  return (
+    ENC_MOBILE_EXACT_SLUGS.has(slug) ||
+    /\benc[\s-]?mobile\b/i.test(nameLower) ||
+    hasSlugToken(slug, "enc-mobile")
+  );
+}
+
+export function isOrangeSimDetailProduct(product: ProductDetailMatchTarget | null | undefined): boolean {
+  if (!isPhysicalSimDetailCandidate(product)) return false;
+  const { slug, nameLower } = normalizeDetailTargetFields(product);
+  return /\borange\b/i.test(nameLower) || hasSlugToken(slug, "orange");
+}
+
+export function isVodafoneSimDetailProduct(product: ProductDetailMatchTarget | null | undefined): boolean {
+  if (!isPhysicalSimDetailCandidate(product)) return false;
+  const { slug, nameLower } = normalizeDetailTargetFields(product);
+  return /\bvodafone\b/i.test(nameLower) || hasSlugToken(slug, "vodafone");
+}
+
+export function isMovistarSimDetailProduct(product: ProductDetailMatchTarget | null | undefined): boolean {
+  if (!isPhysicalSimDetailCandidate(product)) return false;
+  const { slug, nameLower } = normalizeDetailTargetFields(product);
+  return /\bmovistar\b/i.test(nameLower) || hasSlugToken(slug, "movistar");
+}
+
+export function isEuropeanSimDetailProduct(product: ProductDetailMatchTarget | null | undefined): boolean {
+  if (!isPhysicalSimDetailCandidate(product)) return false;
+  const { slug, name, nameLower } = normalizeDetailTargetFields(product);
+  return (
+    isOrangeSimDetailProduct(product) ||
+    isVodafoneSimDetailProduct(product) ||
+    isMovistarSimDetailProduct(product) ||
+    name.includes("欧洲") ||
+    hasSlugToken(slug, "european") ||
+    hasSlugToken(slug, "eu-sim") ||
+    /\beuropean\b/i.test(nameLower)
+  );
+}
+
+export function isRakutenMobileDetailProduct(product: ProductDetailMatchTarget | null | undefined): boolean {
+  if (!isPhysicalSimDetailCandidate(product)) return false;
+  const { slug, name, nameLower } = normalizeDetailTargetFields(product);
+  return /\brakuten\b/i.test(nameLower) || hasSlugToken(slug, "rakuten") || name.includes("乐天");
+}
+
+export function isAntigravityVerifyPassProduct(product: ProductDetailMatchTarget | null | undefined): boolean {
+  if (!product) return false;
+  const { slug, name, nameLower } = normalizeDetailTargetFields(product);
+  return (
+    name.includes("反重力") ||
+    /\bantigravity\b/i.test(nameLower) ||
+    slug === "antigravity-24h-qr-pass" ||
+    hasSlugToken(slug, "antigravity-24h-qr-pass")
+  );
+}
+
+export type ProductPageDetailComponentKey =
+  | "sim-topup"
+  | "antigravity"
+  | "apple-gift-card"
+  | "brand-gift-card"
+  | "apple-id"
+  | "giffgaff-sim"
+  | "one-nz"
+  | "haha-sim"
+  | "lucky2"
+  | "t-mobile"
+  | "ultra-mobile"
+  | "air-mobile"
+  | "enc-mobile"
+  | "orange-sim"
+  | "vodafone-sim"
+  | "movistar-sim"
+  | "rakuten-mobile"
+  | "generic";
+
+export function resolveProductPageDetailComponentKey(
+  product: ProductDetailMatchTarget | null | undefined
+): ProductPageDetailComponentKey {
+  if (!product) return "generic";
+
+  const simTopupTarget: SimTopupDetailProduct = {
+    id: String(product.id ?? ""),
+    slug: product.slug,
+    name: product.name ?? "",
+    category_id: product.category_id,
+    categoryLabel: product.categoryLabel,
+    metadata: product.metadata,
+  };
+  if (isSimTopupServiceProduct(simTopupTarget)) return "sim-topup";
+  if (isAntigravityVerifyPassProduct(product)) return "antigravity";
+
+  const giftTarget: GiftCardDetailProduct = {
+    id: product.id ?? undefined,
+    slug: product.slug,
+    name: product.name ?? "",
+    category: product.category,
+    category_id: product.category_id,
+    metadata: product.metadata,
+  };
+  if (isAppleGiftCardProduct(giftTarget)) return "apple-gift-card";
+  if (resolveGiftCardBrand(giftTarget)) return "brand-gift-card";
+  if (isAppleIdProduct(giftTarget)) return "apple-id";
+
+  if (isGiffgaffSimDetailProduct(product)) return "giffgaff-sim";
+  if (isOneNzDetailProduct(product)) return "one-nz";
+  if (isHahaSimDetailProduct(product)) return "haha-sim";
+  if (isLucky2DetailProduct(product)) return "lucky2";
+  if (isTMobileDetailProduct(product)) return "t-mobile";
+  if (isUltraMobileDetailProduct(product)) return "ultra-mobile";
+  if (isAirMobileDetailProduct(product)) return "air-mobile";
+  if (isEncMobileDetailProduct(product)) return "enc-mobile";
+  if (isOrangeSimDetailProduct(product)) return "orange-sim";
+  if (isVodafoneSimDetailProduct(product)) return "vodafone-sim";
+  if (isMovistarSimDetailProduct(product)) return "movistar-sim";
+  if (isRakutenMobileDetailProduct(product)) return "rakuten-mobile";
+
+  return "generic";
+}

@@ -3,6 +3,10 @@ import type { MetadataRoute } from "next";
 import { listSeoCategories, listSeoProductSitemapEntries, SITE_URL } from "@/lib/seo";
 import { SEO_TUTORIAL_GUIDES } from "@/lib/seo-tutorials";
 import { resolveBuiltInStorefrontCategoryHref } from "@/lib/catalog/visible-storefront-category-routes";
+import {
+  buildEffectiveCategoryVisibility,
+  filterEffectivelyVisibleProducts,
+} from "@/lib/catalog/effective-category-visibility.mjs";
 
 export const dynamic = "force-dynamic";
 
@@ -43,33 +47,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     listSeoCategories().catch(() => []),
   ]);
 
-  // Walk full ancestor chain so disabled root/parent hides 2nd & 3rd level descendants.
-  const activeCategoryIds = new Set<string>();
-  if (categories.length > 0) {
-    const byId = new Map(categories.map((c) => [c.id, c]));
-    for (const c of categories) {
-      let cursor: typeof c | undefined = c;
-      const seen = new Set<string>();
-      let ok = true;
-      while (cursor && !seen.has(cursor.id)) {
-        seen.add(cursor.id);
-        if (cursor.is_active === false) {
-          ok = false;
-          break;
-        }
-        if (cursor.parent_id) {
-          cursor = byId.get(cursor.parent_id);
-          if (!cursor) {
-            ok = false;
-            break;
-          }
-        } else {
-          break;
-        }
-      }
-      if (ok) activeCategoryIds.add(c.id);
-    }
-  }
+  // Walk full ancestor chain via shared visibility rules so disabled/retired roots
+  // or subcategories always fail closed and never leak 404 product URLs into sitemap.xml.
+  const categoryVisibility = buildEffectiveCategoryVisibility(categories);
+  const activeCategoryIds = new Set<string>(
+    categories.filter((c) => categoryVisibility.get(c.id) === true).map((c) => c.id)
+  );
+  const visibleProducts = filterEffectivelyVisibleProducts(
+    products.map((product) => ({ ...product, status: "active" })),
+    categories,
+    ["active"]
+  );
 
   const latestProductDate = products[0]?.updated_at
     ? new Date(products[0].updated_at)
@@ -151,14 +139,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     });
   }
 
-  for (const product of products) {
-    if (
-      activeCategoryIds.size > 0 &&
-      product.category_id &&
-      !activeCategoryIds.has(product.category_id)
-    ) {
-      continue;
-    }
+  for (const product of visibleProducts) {
     const slug = product.slug || product.id;
     if (!slug) continue;
     const encodedSlug = encodeURIComponent(slug);

@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import type { PublicProductValueAddedService } from "@/lib/addons/value-added-service";
+import { resolvePublicDeliveryCopy } from "@/lib/products/delivery-and-stock";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 import { cn } from "@/lib/utils";
 
@@ -21,6 +22,9 @@ export interface CheckoutAddonsCardProps {
   addonAmount: number;
   disabledByQuantity: boolean;
   locked: boolean;
+  deliveryType?: string | null;
+  deliveryMethod?: string | null;
+  deliveryMetadata?: unknown;
   onToggle: (serviceId: string, checked: boolean) => void;
 }
 
@@ -30,6 +34,9 @@ export function CheckoutAddonsCard({
   addonAmount,
   disabledByQuantity,
   locked,
+  deliveryType,
+  deliveryMethod,
+  deliveryMetadata,
   onToggle,
 }: CheckoutAddonsCardProps) {
   const [rightsOpen, setRightsOpen] = useState(false);
@@ -38,6 +45,11 @@ export function CheckoutAddonsCard({
 
   const selectedSet = new Set(selectedIds);
   const effectiveDisabled = locked || disabledByQuantity;
+  const deliveryCopy = resolvePublicDeliveryCopy({
+    deliveryType,
+    deliveryMethod,
+    metadata: deliveryMetadata,
+  });
 
   return (
     <div
@@ -190,7 +202,7 @@ export function CheckoutAddonsCard({
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
               <div className="font-semibold text-slate-900">标准订单（不开启开关）</div>
               <ul className="mt-1.5 list-disc space-y-1 pl-4 text-slate-600">
-                <li>标准自动发货 / 卡密交付，按商品基础价结算</li>
+                <li>{deliveryCopy.addonStandardLineZh}</li>
                 <li>享有商品页标注的基础首登质量保障，适合熟悉使用流程与多件批量采购客户</li>
               </ul>
             </div>

@@ -99,7 +99,7 @@ export interface GiftCardBrandProfile {
     href: string;
     buttonLabel: string;
   };
-  faqs: (regionLabel: string, countryName: string, currencyCode: string) => Array<{
+  faqs: (regionLabel: string, countryName: string, currencyCode: string, countryCode?: string) => Array<{
     q: string;
     a: string;
   }>;
@@ -675,14 +675,30 @@ export const BRAND_PROFILES: Record<GiftCardBrandKey, GiftCardBrandProfile> = {
       { title: "2. 国行腾讯版 Switch 不适用", desc: "腾讯国行未解锁主机无法连接海外 Nintendo eShop，本商品仅适用于日版、港版、美版、欧版等海外版 Switch 主机及海外任天堂账号。" },
       { title: "3. 区分「余额点卡」与「Switch Online 会员卡」", desc: "下单前请确认商品标题：标有 Switch Online 的为联机会员兑换码，标有 eShop 面额的为商店余额卡。" },
     ],
-    faqs: (r, c, cur) => [
-      { q: "我的账号目前是美服，可以改区到港服/日服再兑换吗？", a: `前提是您的账号当前余额必须为 0 且没有开启自动续费订阅。若余额为 0，可先去 accounts.nintendo.com 将国家/地区改为【${c}】，再使用本【${r}】点卡充值。` },
-      { q: "会买到黑卡导致我的 Switch 被 BAN 机吗？", a: "绝对不会。本站全系采用官方正版一手数字卡密库存直发，每笔订单均有完整官方发码流水可追溯，彻底杜绝黑卡风险。" },
-      { q: "为什么买任亏券的时候还是无法结账？", a: "购买「任天堂游戏兑换券（任亏券）」需要账号本身处于 Nintendo Switch Online 付费会员有效期内（7 天免费试用不含在内），请先开通正式会员再用余额买券。" },
-      { q: "美服买游戏怎么避开消费税？", a: "如果使用美服 eShop 账号，在结账要求填写邮编（ZIP Code）时，填写美国免税州邮编（如俄勒冈 97201、特拉华 19801、新罕布什尔 03101）即可享受 0 消费税。" },
-      { q: "充值卡有使用期限吗？", a: "建议收到卡密后第一时间兑换入账；一旦充入 Nintendo eShop 账户余额后，余额长期有效不过期。" },
-      { q: "兑换提示错误代码（如 2813-xxxx）怎么办？", a: "多数情况是账号地区与点卡地区不符（如用日服号兑港服卡）。请先核对 accounts.nintendo.com 地区设置；若地区完全一致仍报错，请拍照保留完整报错代码联系客服核查。" },
-    ],
+    faqs: (r, c, cur, code) => {
+      const isUsRegion = String(code ?? "").trim().toUpperCase() === "US";
+      return [
+        {
+          q: isUsRegion
+            ? "我的账号目前在其他区服，可以改区到美服再兑换吗？"
+            : `我的任天堂账号目前在其他区服，可以改区到${r}再兑换吗？`,
+          a: `前提是您的账号当前余额必须为 0 且没有开启自动续费订阅。若余额为 0，可先去 accounts.nintendo.com 将国家/地区改为【${c}】，再使用本【${r}】点卡充值。`,
+        },
+        { q: "会买到黑卡导致我的 Switch 被 BAN 机吗？", a: "绝对不会。本站全系采用官方正版一手数字卡密库存直发，每笔订单均有完整官方发码流水可追溯，彻底杜绝黑卡风险。" },
+        { q: "为什么买任亏券的时候还是无法结账？", a: "购买「任天堂游戏兑换券（任亏券）」需要账号本身处于 Nintendo Switch Online 付费会员有效期内（7 天免费试用不含在内），请先开通正式会员再用余额买券。" },
+        isUsRegion
+          ? {
+              q: "美服买游戏怎么避开消费税？",
+              a: "如果使用美服 eShop 账号，在结账要求填写邮编（ZIP Code）时，填写美国免税州邮编（如俄勒冈 97201、特拉华 19801、新罕布什尔 03101）即可享受 0 消费税。",
+            }
+          : {
+              q: `${r} eShop 账号地区与结账需要注意什么？`,
+              a: `本商品仅适用于国家/地区设置为【${c}】、结算币种为 ${cur} 的 Nintendo Account 账号。兑换及购游前请先在 accounts.nintendo.com 核对账号国家/地区与本卡密所属区域（${r}）完全一致，并按当地商店规则完成结账。`,
+            },
+        { q: "充值卡有使用期限吗？", a: "建议收到卡密后第一时间兑换入账；一旦充入 Nintendo eShop 账户余额后，余额长期有效不过期。" },
+        { q: "兑换提示错误代码（如 2813-xxxx）怎么办？", a: "多数情况是账号地区与点卡地区不符（如用日服号兑港服卡）。请先核对 accounts.nintendo.com 地区设置；若地区完全一致仍报错，请拍照保留完整报错代码联系客服核查。" },
+      ];
+    },
     specs: (name, r, c, code, cur, denom) => [
       ["商品名称", name],
       ["适用账号地区", `${c} (${code}) — 仅限${r} Nintendo Account 账号`],

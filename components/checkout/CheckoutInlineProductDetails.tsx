@@ -24,6 +24,7 @@ import ChatGptRechargeMethodComparison from "@/components/products/ChatGptRechar
 import type { Product } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { GEMINI_RECHARGE_PRODUCT_IDS } from "@/components/checkout/checkout-helpers";
+import { resolvePublicDeliveryCopy } from "@/lib/products/delivery-and-stock";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 import { useStorefrontLocale } from "@/lib/i18n/storefront-translator";
 
@@ -695,11 +696,17 @@ export function GeminiIosOfficialDetails({ product }: { product: Product }) {
 }
 
 export function GeminiPro3mWesubDetails({ product }: { product: Product }) {
+  const deliveryCopy = resolvePublicDeliveryCopy({
+    deliveryType: (product as unknown as { delivery_type?: string | null }).delivery_type,
+    deliveryMethod: product.deliveryMethod,
+    metadata: product.metadata,
+  });
+  const isAutoDelivery = deliveryCopy.kind === "auto";
   const steps = [
     [
       "第一步：支付获取 CDK 并打开兑换站",
       <>
-        下单支付后系统自动发放兑换 CDK，打开自助{" "}
+        {isAutoDelivery ? "下单支付后系统自动发放兑换 CDK，打开自助" : "下单支付后按订单指引获取人工交付的兑换 CDK，打开自助"}{" "}
         <a
           href="https://go.wesub.cc/"
           target="_blank"
@@ -784,20 +791,22 @@ export function GeminiPro3mWesubDetails({ product }: { product: Product }) {
         <div className="bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-700 px-6 py-7 text-white">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex rounded-full border border-white/30 bg-white/15 px-3 py-1 text-xs font-semibold">
-              自动发 CDK · 自助操作订阅
+              {isAutoDelivery ? "自动发 CDK · 自助操作订阅" : "人工发 CDK · 按指引自助订阅"}
             </span>
             <span className="inline-flex rounded-full border border-emerald-300/45 bg-emerald-400/20 px-3 py-1 text-xs font-semibold text-emerald-50">
               个人账号独立订阅 · 非家庭组 · 含绑卡
             </span>
             <span className="inline-flex rounded-full border border-amber-300/45 bg-amber-400/20 px-3 py-1 text-xs font-semibold text-amber-50">
-              3～8 分钟自动完成
+              3～8 分钟完成订阅
             </span>
           </div>
           <h2 className="mt-3.5 text-balance text-2xl font-black tracking-tight sm:text-3xl">
             {formatDetailBannerHeading(product.name, "3个月 Gemini AI Pro 会员代订阅")}
           </h2>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-sky-50/95">
-            下单后自动发放 CDK，给自己名下的 Gemini 账号单独订阅 3 个月 Google AI Pro 会员（包含订阅绑卡，非家庭组），全程网站自助提交。
+            {isAutoDelivery
+              ? "下单后自动发放 CDK，给自己名下的 Gemini 账号单独订阅 3 个月 Google AI Pro 会员（包含订阅绑卡，非家庭组），全程网站自助提交。"
+              : "下单后按订单指引由专员人工交付 CDK，给自己名下的 Gemini 账号单独订阅 3 个月 Google AI Pro 会员（包含订阅绑卡，非家庭组），收到后即可在网站提交。"}
           </p>
           <div className="mt-5 flex flex-wrap items-center gap-3">
             <a
@@ -1633,6 +1642,12 @@ export function AppleIdCustomDetails({ product }: { product: Product }) {
 export function AppleIdDetails({ product }: { product: Product }) {
   const profile = parseAppleIdProfile(product);
   const { isNoSecurity, bannerTitle } = profile;
+  const deliveryCopy = resolvePublicDeliveryCopy({
+    deliveryType: (product as unknown as { delivery_type?: string | null }).delivery_type,
+    deliveryMethod: product.deliveryMethod,
+    metadata: product.metadata,
+  });
+  const isAutoDelivery = deliveryCopy.kind === "auto";
   const isShadowrocket = /shadowrocket|小火箭/i.test(
     `${product.slug ?? ""} ${product.name ?? ""}`
   );
@@ -1666,8 +1681,10 @@ export function AppleIdDetails({ product }: { product: Product }) {
         },
         {
           icon: Clock3,
-          title: "自动秒发 · 质保首登",
-          text: "支付后 24 小时全自动发货，质保首次登录可用；遇登录异常或验证提示可随时联系在线客服。",
+          title: isAutoDelivery ? "自动秒发 · 质保首登" : "人工履约 · 质保首登",
+          text: isAutoDelivery
+            ? "支付后 24 小时全自动发货，质保首次登录可用；遇登录异常或验证提示可随时联系在线客服。"
+            : "支付后按订单指引由专员人工处理交付，质保首次登录可用；遇登录异常或验证提示可随时联系在线客服。",
         },
       ]
     : [
@@ -1695,10 +1712,20 @@ export function AppleIdDetails({ product }: { product: Product }) {
         },
         {
           icon: CheckCircle2,
-          title: isNoSecurity ? "账号密码秒级发货" : "全套信息秒级发货",
-          text: isNoSecurity
-            ? "支付后自动发放独享账号与密码（无密保可改密），支持全天候自助查询，到手即用。"
-            : "支付后自动发放账号、密码、3 组密保答案与出生日期，支持全天候自助查询。",
+          title: isAutoDelivery
+            ? isNoSecurity
+              ? "账号密码秒级发货"
+              : "全套信息秒级发货"
+            : isNoSecurity
+              ? "账号密码人工交付"
+              : "全套信息人工交付",
+          text: isAutoDelivery
+            ? isNoSecurity
+              ? "支付后自动发放独享账号与密码（无密保可改密），支持全天候自助查询，到手即用。"
+              : "支付后自动发放账号、密码、3 组密保答案与出生日期，支持全天候自助查询。"
+            : isNoSecurity
+              ? "支付后按订单指引人工交付独享账号与密码（无密保可改密），交付后可在订单页查看。"
+              : "支付后按订单指引人工交付账号、密码、3 组密保答案与出生日期，交付后可在订单页查看。",
         },
         {
           icon: BookOpen,
@@ -1788,7 +1815,9 @@ export function AppleIdDetails({ product }: { product: Product }) {
     ? [
         [
           "第一步：下单获取完整卡密",
-          "完成付款后系统自动发货，在订单详情页或收件邮箱中查看美区 Apple ID 账号、密码、3 组密保与生日信息。",
+          isAutoDelivery
+            ? "完成付款后系统自动发货，在订单详情页或收件邮箱中查看美区 Apple ID 账号、密码、3 组密保与生日信息。"
+            : "完成付款后按订单指引等待专员人工交付，交付完成后在订单详情页或收件邮箱中查看美区 Apple ID 账号、密码、3 组密保与生日信息。",
         ],
         [
           "第二步：仅在 App Store 退出并登录",
@@ -1934,10 +1963,10 @@ export function AppleIdDetails({ product }: { product: Product }) {
           </h2>
           <p className="mt-2 text-base font-semibold text-sky-100">
             {isShadowrocket
-              ? "已正版购买 Shadowrocket（小火箭） · 含密保 · 仅限 App Store 下载 · 自动秒发"
+              ? `已正版购买 Shadowrocket（小火箭） · 含密保 · 仅限 App Store 下载 · ${isAutoDelivery ? "自动秒发" : "人工履约交付"}`
               : isNoSecurity
-                ? "无密保支持自行改密 · 仅限 App Store 下载使用 · 自动秒发"
-                : "带完整密保与生日 · 仅限 App Store 下载使用 · 自动秒发"}
+                ? `无密保支持自行改密 · 仅限 App Store 下载使用 · ${isAutoDelivery ? "自动秒发" : "人工履约交付"}`
+                : `带完整密保与生日 · 仅限 App Store 下载使用 · ${isAutoDelivery ? "自动秒发" : "人工履约交付"}`}
           </p>
           <p className="mt-3 max-w-3xl text-sm leading-7 text-sky-50/90">
             {isShadowrocket
@@ -2117,6 +2146,12 @@ export function AppleIdDetails({ product }: { product: Product }) {
 }
 
 export function GptPremadeAccountDetails({ product }: { product: Product }) {
+  const deliveryCopy = resolvePublicDeliveryCopy({
+    deliveryType: (product as unknown as { delivery_type?: string | null }).delivery_type,
+    deliveryMethod: product.deliveryMethod,
+    metadata: product.metadata,
+  });
+  const isAutoDelivery = deliveryCopy.kind === "auto";
   const accountHighlights = [
     {
       icon: Sparkles,
@@ -2135,8 +2170,10 @@ export function GptPremadeAccountDetails({ product }: { product: Product }) {
     },
     {
       icon: Clock3,
-      title: "自动秒级发货",
-      desc: "下单后系统自动分配卡密账号并展示在订单页面，无需繁琐等待人工发货。",
+      title: isAutoDelivery ? "自动秒级发货" : "人工履约交付",
+      desc: isAutoDelivery
+        ? "支付确认后系统自动分配卡密账号并展示在订单页面，无需等待人工处理。"
+        : "支付确认后由专员按订单指引人工处理并交付账号凭证，交付结果将同步展示在订单页面。",
     },
   ];
 
@@ -2159,7 +2196,7 @@ export function GptPremadeAccountDetails({ product }: { product: Product }) {
             官方独享 · 独立成品
           </span>
           <span className="text-xs font-semibold text-emerald-700">
-            {product.deliveryMethod === "hybrid" ? "人工发货" : "自动发货"} · 质保 24 小时
+            {deliveryCopy.badgeZh} · 质保 24 小时
           </span>
         </div>
         <h2 className="mt-3 text-balance text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
@@ -2208,7 +2245,9 @@ export function GptPremadeAccountDetails({ product }: { product: Product }) {
           <h3 className="text-base font-bold text-slate-900">独享交付标准与发货格式说明</h3>
         </div>
         <p className="mt-1 text-xs text-slate-600 sm:text-sm">
-          下单完成后，系统自动生成卡密。标准发货内容包含 4 段关键信息（以四个横杠 ---- 分隔）：
+          {isAutoDelivery
+            ? "支付确认后系统自动发放卡密。标准发货内容包含 4 段关键信息（以四个横杠 ---- 分隔）："
+            : "支付确认后由专员按订单指引人工交付凭证。标准发货内容包含 4 段关键信息（以四个横杠 ---- 分隔）："}
         </p>
 
         <div className="mt-3 overflow-x-auto rounded-xl border border-emerald-200 bg-white/95 p-3.5 font-mono text-xs text-slate-800 shadow-inner">

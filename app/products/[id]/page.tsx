@@ -42,14 +42,11 @@ const VodafoneSimProductDetails = dynamic(() => import("@/components/products/de
 
 import type { Product } from "@/lib/types";
 import {
-  isAppleGiftCardProduct,
-  isAppleIdProduct,
-  isSimTopupServiceProduct,
-  resolveGiftCardBrand,
+  resolveProductPageDetailComponentKey,
 } from "@/lib/products/detail-matchers";
 import OptionLoadingSpinner from "@/components/ui/OptionLoadingSpinner";
 import { publicMainPanelHeightClassName } from "@/components/layout/public-content";
-import { getPublicStockDisplay } from "@/lib/products/delivery-and-stock";
+import { getPublicStockDisplay, resolvePublicDeliveryCopy } from "@/lib/products/delivery-and-stock";
 import { usePublicSettings } from "@/components/settings/SettingsProvider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -84,6 +81,20 @@ function getCategoryPath(categories: PublicCategory[], categoryId: string | null
   }
 
   return path.length > 0 ? path.map((category) => category.name).join(" / ") : "未分类";
+}
+
+function getRootCategorySlug(categories: PublicCategory[], categoryId: string | null): string | null {
+  if (!categoryId) return null;
+  const byId = new Map(categories.map((category) => [category.id, category]));
+  const seen = new Set<string>();
+  let current = byId.get(categoryId) ?? null;
+  let root: PublicCategory | null = current;
+  while (current && !seen.has(current.id)) {
+    seen.add(current.id);
+    root = current;
+    current = current.parent_id ? byId.get(current.parent_id) ?? null : null;
+  }
+  return root?.slug ? String(root.slug).trim().toLowerCase() : null;
 }
 
 function formatPrice(symbol: string, value: number | null | undefined) {
@@ -245,6 +256,29 @@ function ProductDetailContent() {
 
   const originalPrice = selectedSkuRow ? selectedSkuRow.original_price : product?.original_price ?? null;
   const deliveryType = rawEffectiveDeliveryType || selectedSkuRow?.delivery_type || product?.delivery_type || "manual";
+  const deliveryCopy = resolvePublicDeliveryCopy({
+    deliveryType,
+    metadata: selectedSkuRow?.metadata ?? product?.metadata,
+  });
+  const rootCategorySlug = useMemo(
+    () => getRootCategorySlug(categories, product?.category_id ?? null),
+    [categories, product?.category_id]
+  );
+  const detailComponentKey = useMemo(
+    () =>
+      product
+        ? resolveProductPageDetailComponentKey({
+            id: product.id,
+            slug: product.slug,
+            name: product.name,
+            category: rootCategorySlug,
+            category_id: product.category_id,
+            categoryLabel: rawCategoryPath,
+            metadata: product.metadata,
+          })
+        : "generic",
+    [product, rawCategoryPath, rootCategorySlug]
+  );
   const productInactive = Boolean(
     product && product.status !== FRONTEND_ACTIVE_PRODUCT_STATUS && product.status !== "sold_out"
   );
@@ -261,7 +295,7 @@ function ProductDetailContent() {
   const displayDescription = isEnSsr
     ? localizedSummary?.description ||
       localizedSummary?.shortDescription ||
-      "Instant automated digital delivery on Jianlian Shop. Contact live support before ordering if you have any questions."
+      deliveryCopy.fallbackDescriptionEn
     : product?.description ||
       product?.short_description ||
       "该商品暂未填写详细说明，下单前如需确认更多信息，请联系在线客服。";
@@ -277,14 +311,10 @@ function ProductDetailContent() {
         : `In Stock: ${effectiveStock}`
     : `${getStockLabel(effectiveStock, productSoldOut, selectedSkuRow?.metadata ?? product?.metadata, deliveryType)}：${effectiveStock}`;
   const displayDeliveryLabel = isEnSsr
-    ? deliveryType === "shipping"
-      ? "Ships within 24h"
-      : deliveryType === "automatic"
-        ? "Instant Auto-Delivery"
-        : "Manual Fulfillment"
+    ? deliveryCopy.badgeEn
     : deliveryType === "shipping"
-      ? "下单24小时内物流发货"
-      : getDeliveryLabel(deliveryType, product?.metadata);
+      ? deliveryCopy.badgeZh
+      : getDeliveryLabel(deliveryType, selectedSkuRow?.metadata ?? product?.metadata);
   const displayStatusBadgeText = isEnSsr
     ? product?.status === FRONTEND_ACTIVE_PRODUCT_STATUS && !productSoldOut
       ? "Available"
@@ -452,42 +482,40 @@ function ProductDetailContent() {
                   </CardContent>
                 </Card>
 
-                {isSimTopupServiceProduct(product) ? (
+                {detailComponentKey === "sim-topup" ? (
                   <SimTopupServiceProductDetails product={product} skus={skus} />
-                ) : ((product.name.toLowerCase().includes("giffgaff") || (product.slug || "").includes("giffgaff") || (product.slug || "").startsWith("sim-00")) &&
-                  !product.name.includes("充值") &&
-                  !(product.slug || "").includes("topup")) ? (
-                  <GiffgaffSimProductDetails product={product} />
-                ) : (product.name.toLowerCase().includes("one nz") || (product.slug || "").includes("one-nz") || (product.slug || "") === "sim-one-nz" || (product.slug || "") === "sim-nz-001") ? (
-                  <OneNzProductDetails product={product} />
-                ) : (product.name.toLowerCase().includes("haha") || (product.slug || "").includes("haha") || (product.slug || "") === "sim-haha") ? (
-                  <HahaSimProductDetails product={product} />
-                ) : (product.name.toLowerCase().includes("lucky") || (product.slug || "").includes("lucky")) ? (
-                  <Lucky2ProductDetails product={product} />
-                ) : (product.name.toLowerCase().includes("t-mobile") || (product.slug || "").includes("t-mobile")) ? (
-                  <TMobileProductDetails product={product} />
-                ) : (product.name.toLowerCase().includes("ultra") || (product.slug || "").includes("ultra")) ? (
-                  <UltraMobileProductDetails product={product} />
-                ) : (product.name.toLowerCase().includes("air mobile") || (product.slug || "").includes("air-mobile")) ? (
-                  <AirMobileProductDetails product={product} />
-                ) : (product.name.toLowerCase().includes("enc") || (product.slug || "").includes("enc")) ? (
-                  <EncMobileProductDetails product={product} />
-                ) : (product.name.toLowerCase().includes("orange") || (product.slug || "").includes("orange")) ? (
-                  <OrangeSimProductDetails product={product} />
-                ) : (product.name.toLowerCase().includes("vodafone") || (product.slug || "").includes("vodafone")) ? (
-                  <VodafoneSimProductDetails product={product} />
-                ) : (product.name.toLowerCase().includes("movistar") || (product.slug || "").includes("movistar")) ? (
-                  <MovistarSimProductDetails product={product} />
-                ) : (product.name.toLowerCase().includes("rakuten") || (product.slug || "").includes("rakuten") || product.name.includes("乐天")) ? (
-                  <RakutenMobileProductDetails product={product} />
-                ) : (product.name.includes("反重力") || product.name.toLowerCase().includes("antigravity") || (product.slug || "").includes("antigravity-24h-qr-pass")) ? (
+                ) : detailComponentKey === "antigravity" ? (
                   <AntigravityVerifyPassDetails product={product as unknown as Product} />
-                ) : isAppleGiftCardProduct(product) ? (
+                ) : detailComponentKey === "apple-gift-card" ? (
                   <AppleGiftCardProductDetails product={product} skus={skus} />
-                ) : isAppleIdProduct(product) ? (
-                  <AppleIdDetails product={product as unknown as Product} />
-                ) : resolveGiftCardBrand(product) ? (
+                ) : detailComponentKey === "brand-gift-card" ? (
                   <BrandGiftCardProductDetails product={product} skus={skus} />
+                ) : detailComponentKey === "apple-id" ? (
+                  <AppleIdDetails product={product as unknown as Product} />
+                ) : detailComponentKey === "giffgaff-sim" ? (
+                  <GiffgaffSimProductDetails product={product} />
+                ) : detailComponentKey === "one-nz" ? (
+                  <OneNzProductDetails product={product} />
+                ) : detailComponentKey === "haha-sim" ? (
+                  <HahaSimProductDetails product={product} />
+                ) : detailComponentKey === "lucky2" ? (
+                  <Lucky2ProductDetails product={product} />
+                ) : detailComponentKey === "t-mobile" ? (
+                  <TMobileProductDetails product={product} />
+                ) : detailComponentKey === "ultra-mobile" ? (
+                  <UltraMobileProductDetails product={product} />
+                ) : detailComponentKey === "air-mobile" ? (
+                  <AirMobileProductDetails product={product} />
+                ) : detailComponentKey === "enc-mobile" ? (
+                  <EncMobileProductDetails product={product} />
+                ) : detailComponentKey === "orange-sim" ? (
+                  <OrangeSimProductDetails product={product} />
+                ) : detailComponentKey === "vodafone-sim" ? (
+                  <VodafoneSimProductDetails product={product} />
+                ) : detailComponentKey === "movistar-sim" ? (
+                  <MovistarSimProductDetails product={product} />
+                ) : detailComponentKey === "rakuten-mobile" ? (
+                  <RakutenMobileProductDetails product={product} />
                 ) : (
                   <>
                     <Card>
@@ -632,13 +660,15 @@ function ProductDetailSsrFallback() {
   const skuCode = product.slug || product.id;
   const stock = Number(product.stock ?? 0);
   const soldOut = product.status === "sold_out" || stock <= 0;
+  const fallbackDeliveryCopy = resolvePublicDeliveryCopy({
+    deliveryType: product.delivery_type,
+    metadata: product.metadata,
+  });
   const deliveryText = isEn
-    ? product.delivery_type === "automatic"
-      ? "Instant Auto-Delivery"
-      : product.delivery_type === "shipping"
-        ? "Physical Shipping"
-        : "Manual Fulfillment"
-    : getDeliveryLabel(product.delivery_type);
+    ? fallbackDeliveryCopy.badgeEn
+    : product.delivery_type === "shipping"
+      ? fallbackDeliveryCopy.badgeZh
+      : getDeliveryLabel(product.delivery_type, product.metadata);
   const stockText = isEn
     ? soldOut
       ? "Out of Stock"
@@ -734,12 +764,8 @@ function ProductDetailSsrFallback() {
                 ? "Currently out of stock. You can review full product specifications on this page."
                 : "当前暂缺货，可先查看商品说明"
               : isEn
-                ? product.delivery_type === "shipping"
-                  ? "Supports USDT (BEP20 / TRC20), Alipay & WeChat Pay. Physical SIM ships within 48 hours."
-                  : "Supports USDT (BEP20 / TRC20), Alipay & WeChat Pay with instant automated fulfillment."
-                : product.delivery_type === "shipping"
-                  ? "实体卡下单后 48 小时内寄出，支持支付宝 / 微信 / USDT"
-                  : "支持支付宝 / 微信 / USDT（BEP20 / TRC20）自动发货"}
+                ? fallbackDeliveryCopy.purchaseCardNoteEn
+                : fallbackDeliveryCopy.purchaseCardNoteZh}
           </div>
         </CardContent>
       </Card>

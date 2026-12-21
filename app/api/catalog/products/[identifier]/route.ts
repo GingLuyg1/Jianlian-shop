@@ -173,6 +173,7 @@ export async function GET(
             id: String(row.id),
             parent_id: row.parent_id ? String(row.parent_id) : null,
             level: Number(row.level ?? 1),
+            slug: row.slug ? String(row.slug) : "",
             is_active: typeof row.is_active === "boolean" ? row.is_active : null,
           }))
         );

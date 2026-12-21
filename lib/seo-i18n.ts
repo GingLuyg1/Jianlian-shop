@@ -11,6 +11,7 @@ import {
   DEFAULT_STOREFRONT_USDT_RATE,
   normalizeUsdtCnyRate,
 } from "@/lib/i18n/storefront-currency";
+import { resolvePublicDeliveryCopy } from "@/lib/products/delivery-and-stock";
 
 function resolveSeoFallbackUsdtRate(override?: number | null): number {
   if (override !== null && override !== undefined && Number.isFinite(Number(override))) {
@@ -169,10 +170,19 @@ export function formatApproxUsdtHint(
   return `$${usd.toFixed(2)} USDT`;
 }
 
-export function buildEnglishProductSeoTitle(name: string, isSoldOut = false): string {
+export function buildEnglishProductSeoTitle(
+  name: string,
+  isSoldOut = false,
+  deliveryType?: string | null,
+  metadata?: unknown
+): string {
   const translated = translateSeoTextToEnglish(name) || name;
   const base = translated.replace(/\s*\(Out of Stock\)\s*$/i, "").trim();
-  const suffix = isSoldOut ? " (Out of Stock)" : " — USDT & Instant Delivery";
+  const hasExplicitDelivery = Boolean(deliveryType || metadata);
+  const deliverySuffix = hasExplicitDelivery
+    ? resolvePublicDeliveryCopy({ deliveryType, metadata }).enTitleSuffix
+    : " — USDT & Instant Delivery";
+  const suffix = isSoldOut ? " (Out of Stock)" : deliverySuffix;
   const combined = `${base}${suffix}`;
   return combined.length <= 140 ? combined : `${base.slice(0, 125).trim()}…`;
 }
@@ -184,18 +194,17 @@ export function buildEnglishProductSeoDescription(input: {
   categoryPath?: string;
   price?: number;
   deliveryType?: string | null;
+  metadata?: unknown;
   usdtRate?: number | null;
 }): string {
   const enName = translateSeoTextToEnglish(input.name) || input.name;
   const rawDesc = input.shortDescription || input.description || "";
   const enDesc = translateSeoTextToEnglish(rawDesc);
   const usdHint = formatApproxUsdtHint(input.price, input.usdtRate);
-  const deliveryLabel =
-    input.deliveryType === "shipping"
-      ? "Physical SIM ships within 48h"
-      : input.deliveryType === "manual"
-        ? "Fast Manual Fulfillment"
-        : "Instant Auto-Delivery";
+  const deliveryLabel = resolvePublicDeliveryCopy({
+    deliveryType: input.deliveryType,
+    metadata: input.metadata,
+  }).metaDeliveryLabelEn;
   const catText = input.categoryPath ? translateSeoTextToEnglish(input.categoryPath) : "";
 
   const parts = [

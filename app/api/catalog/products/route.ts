@@ -9,6 +9,7 @@ import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import {
   buildEffectiveCategoryVisibility,
   filterEffectivelyVisibleCategories,
+  isRetiredStorefrontProduct,
 } from "@/lib/catalog/effective-category-visibility.mjs";
 import {
   derivePublicCatalogSkuSummary,
@@ -237,6 +238,7 @@ export async function GET(request: Request) {
 
     const products = snapshot.allProducts.filter((product) => {
       if (!product.category_id) return false;
+      if (isRetiredStorefrontProduct(product)) return false;
       if (categoryVisibility.get(product.category_id) !== true) return false;
       if (categoryIdSet && !categoryIdSet.has(product.category_id)) return false;
       if (excludeId && product.id === excludeId) return false;

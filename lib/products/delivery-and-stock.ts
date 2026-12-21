@@ -100,6 +100,171 @@ export function getPublicDeliveryLabel(deliveryType?: string | null, metadata?: 
   return dashIndex >= 0 ? full.slice(0, dashIndex) : full;
 }
 
+export type PublicDeliveryKind = "shipping" | "manual" | "auto";
+
+export interface PublicDeliveryCopy {
+  kind: PublicDeliveryKind;
+  isPreorder: boolean;
+  badgeZh: string;
+  badgeEn: string;
+  metaSuffixZh: string;
+  metaDeliveryLabelEn: string;
+  enTitleSuffix: string;
+  ssrSummarySentenceZh: string;
+  ssrSummarySentenceEn: string;
+  purchaseCardNoteZh: string;
+  purchaseCardNoteEn: string;
+  fallbackDescriptionEn: string;
+  addonStandardLineZh: string;
+}
+
+export function normalizePublicDeliveryKind(input?: {
+  deliveryType?: string | null;
+  deliveryMethod?: string | null;
+  metadata?: unknown;
+}): { kind: PublicDeliveryKind; isPreorder: boolean } {
+  const metaMode = extractDeliveryModeFromMetadata(input?.metadata);
+  const rawType = String(input?.deliveryType ?? "").trim().toLowerCase();
+  const rawMethod = String(input?.deliveryMethod ?? "").trim().toLowerCase();
+  const isPreorder =
+    metaMode === "preorder_address" ||
+    metaMode === "preorder_email" ||
+    rawType === "preorder_address" ||
+    rawType === "preorder_email";
+
+  if (
+    metaMode === "shipping" ||
+    metaMode === "preorder_address" ||
+    rawType === "shipping" ||
+    rawType === "preorder_address" ||
+    rawType === "physical"
+  ) {
+    return { kind: "shipping", isPreorder };
+  }
+
+  if (
+    metaMode === "manual" ||
+    metaMode === "preorder_email" ||
+    rawType === "manual" ||
+    rawType === "preorder_email" ||
+    rawType === "hybrid"
+  ) {
+    return { kind: "manual", isPreorder };
+  }
+
+  if (
+    metaMode === "automatic" ||
+    metaMode === "automatic_digital_inventory" ||
+    rawType === "auto" ||
+    rawType === "automatic" ||
+    rawType === "automatic_digital_inventory"
+  ) {
+    return { kind: "auto", isPreorder: false };
+  }
+
+  if (rawMethod === "physical" || rawMethod === "shipping") {
+    return { kind: "shipping", isPreorder };
+  }
+  if (rawMethod === "hybrid" || rawMethod === "manual") {
+    return { kind: "manual", isPreorder };
+  }
+  if (rawMethod === "digital" || rawMethod === "auto" || rawMethod === "automatic") {
+    return { kind: "auto", isPreorder: false };
+  }
+
+  return { kind: "manual", isPreorder };
+}
+
+export function resolvePublicDeliveryCopy(input?: {
+  deliveryType?: string | null;
+  deliveryMethod?: string | null;
+  metadata?: unknown;
+}): PublicDeliveryCopy {
+  const { kind, isPreorder } = normalizePublicDeliveryKind(input);
+
+  if (kind === "shipping") {
+    return {
+      kind,
+      isPreorder,
+      badgeZh: isPreorder ? "预约物流发货" : "下单48小时内物流发货",
+      badgeEn: isPreorder ? "Pre-Order Physical Shipping" : "Ships within 48h",
+      metaSuffixZh: isPreorder
+        ? "实体物流预约寄送 · 支持支付宝/微信/USDT"
+        : "实体物流 48 小时内安排寄出 · 支持支付宝/微信/USDT",
+      metaDeliveryLabelEn: isPreorder
+        ? "Pre-order physical shipping"
+        : "Physical shipping within 48 hours",
+      enTitleSuffix: " — USDT & Tracked Shipping",
+      ssrSummarySentenceZh: isPreorder
+        ? "支付方式：支持支付宝、微信支付、USDT（BEP20 / TRC20），实体物流按预约排期安排寄出并提供自助查单。"
+        : "支付方式：支持支付宝、微信支付、USDT（BEP20 / TRC20），实体物流下单后 48 小时内安排寄出并提供自助查单。",
+      ssrSummarySentenceEn: isPreorder
+        ? "Payment methods: USDT (BEP20 / TRC20), Alipay, WeChat Pay. Pre-order physical shipping with self-service order tracking on Jianlian Shop."
+        : "Payment methods: USDT (BEP20 / TRC20), Alipay, WeChat Pay. Physical item ships within 48 hours on Jianlian Shop.",
+      purchaseCardNoteZh: isPreorder
+        ? "支持支付宝 / 微信 / USDT（BEP20 / TRC20），实体物流按预约排期安排寄出"
+        : "实体物流下单后 48 小时内安排寄出，支持支付宝 / 微信 / USDT（BEP20 / TRC20）",
+      purchaseCardNoteEn: isPreorder
+        ? "Supports USDT (BEP20 / TRC20), Alipay & WeChat Pay. Pre-order physical item ships by schedule."
+        : "Supports USDT (BEP20 / TRC20), Alipay & WeChat Pay. Physical item ships within 48 hours.",
+      fallbackDescriptionEn:
+        "Physical shipping within 48 hours on Jianlian Shop. Contact live support before ordering if you have any questions.",
+      addonStandardLineZh: "标准实体物流交付（下单后 48 小时内安排寄出），按商品基础价结算",
+    };
+  }
+
+  if (kind === "auto") {
+    return {
+      kind,
+      isPreorder: false,
+      badgeZh: "自动发货",
+      badgeEn: "Instant Auto-Delivery",
+      metaSuffixZh: "支持支付宝/微信/USDT 支付确认后自动发货",
+      metaDeliveryLabelEn: "Instant auto-delivery after payment",
+      enTitleSuffix: " — USDT & Instant Delivery",
+      ssrSummarySentenceZh:
+        "支付方式：支持支付宝、微信支付、USDT（BEP20 / TRC20），支付确认后自动发货与自助查单。",
+      ssrSummarySentenceEn:
+        "Payment methods: USDT (BEP20 / TRC20), Alipay, WeChat Pay. Instant automated fulfillment after payment confirmation on Jianlian Shop.",
+      purchaseCardNoteZh: "支持支付宝 / 微信 / USDT（BEP20 / TRC20），支付确认后自动发货",
+      purchaseCardNoteEn:
+        "Supports USDT (BEP20 / TRC20), Alipay & WeChat Pay with instant automated fulfillment.",
+      fallbackDescriptionEn:
+        "Instant automated digital delivery on Jianlian Shop. Contact live support before ordering if you have any questions.",
+      addonStandardLineZh: "标准自动发货 / 卡密交付，按商品基础价结算",
+    };
+  }
+
+  return {
+    kind: "manual",
+    isPreorder,
+    badgeZh: isPreorder ? "预约发货" : "人工发货",
+    badgeEn: isPreorder ? "Pre-Order Fulfillment" : "Manual Fulfillment",
+    metaSuffixZh: isPreorder
+      ? "预约人工履约 · 下单后按指引交付 · 支持支付宝/微信/USDT"
+      : "人工履约 · 下单后按指引交付 · 支持支付宝/微信/USDT",
+    metaDeliveryLabelEn: isPreorder
+      ? "Pre-order manual fulfillment"
+      : "Manual fulfillment following order instructions",
+    enTitleSuffix: " — USDT & Manual Fulfillment",
+    ssrSummarySentenceZh: isPreorder
+      ? "支付方式：支持支付宝、微信支付、USDT（BEP20 / TRC20），预约人工履约并按订单指引交付，支持自助查单。"
+      : "支付方式：支持支付宝、微信支付、USDT（BEP20 / TRC20），人工履约下单后按指引交付并支持自助查单。",
+    ssrSummarySentenceEn: isPreorder
+      ? "Payment methods: USDT (BEP20 / TRC20), Alipay, WeChat Pay. Pre-order manual fulfillment following order instructions on Jianlian Shop."
+      : "Payment methods: USDT (BEP20 / TRC20), Alipay, WeChat Pay. Manual fulfillment following order instructions on Jianlian Shop.",
+    purchaseCardNoteZh: isPreorder
+      ? "支持支付宝 / 微信 / USDT（BEP20 / TRC20），预约人工履约下单后按指引交付"
+      : "支持支付宝 / 微信 / USDT（BEP20 / TRC20），人工履约下单后按指引交付",
+    purchaseCardNoteEn: isPreorder
+      ? "Supports USDT (BEP20 / TRC20), Alipay & WeChat Pay with pre-order manual fulfillment."
+      : "Supports USDT (BEP20 / TRC20), Alipay & WeChat Pay with manual fulfillment following order instructions.",
+    fallbackDescriptionEn:
+      "Manual fulfillment on Jianlian Shop following order instructions. Contact live support before ordering if you have any questions.",
+    addonStandardLineZh: "标准人工履约交付（下单后按指引处理），按商品基础价结算",
+  };
+}
+
 export type PublicStockStatusCode = "preorder" | "abundant" | "tight" | "out";
 
 export interface PublicStockDisplay {
