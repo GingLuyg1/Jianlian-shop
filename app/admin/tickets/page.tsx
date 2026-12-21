@@ -3,44 +3,38 @@
 import { useTicketReceipts } from "@/hooks/use-ticket-receipts";
 import { isUnreadMessage, conversationKey, conversationMessages, groupConversations } from "@/lib/tickets/types";
 
-import React, { FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
+import React, { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
-  AlertCircle,
-  AlertTriangle,
-  ArrowRight,
   Bookmark,
-  Check,
   CheckCircle2,
-  ChevronRight,
   Clock,
-  Clock3,
   Copy,
   Download,
-  ExternalLink,
   FileSpreadsheet,
   FileText,
   Headphones,
-  Image as ImageIcon,
   Mail,
-  MessageCircle,
   MessageSquare,
+  PanelRightClose,
+  PanelRightOpen,
   Paperclip,
-  Plus,
   RefreshCw,
   Search,
   Send,
-  ShieldCheck,
-  Upload,
-  User,
   X,
-  Zap,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import AdminPageShell from "@/components/admin/AdminPageShell";
-import { AdminListSurface, AdminTableViewport } from "@/components/admin/v2/AdminList";
+import AdminEmptyState from "@/components/admin/AdminEmptyState";
+import { AdminListSurface } from "@/components/admin/v2/AdminList";
+import AdminStatusBadge from "@/components/admin/v2/AdminStatusBadge";
+import TicketCustomerContextPanel, {
+  getTicketPriorityTone,
+  getTicketStatusLabel,
+  getTicketStatusTone,
+} from "@/components/admin/tickets/TicketCustomerContextPanel";
 import ChatMessageContextMenu, { type ChatContextMenuState } from "@/components/support/ChatMessageContextMenu";
 import {
   ChatComposerReplyBar,
@@ -50,13 +44,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
 import {
   TICKET_TYPES,
   TICKET_PRIORITIES,
-  TICKET_STATUSES,
   TICKET_ALLOWED_ATTACHMENT_ACCEPT,
   TICKET_MAX_FILE_BYTES,
   classifyTicketFile,
@@ -70,8 +62,6 @@ import {
   type TicketMessage,
   type TicketMessageReplyQuote,
   type TicketStatus,
-  type TicketType,
-  type TicketPriority,
 } from "@/lib/tickets/types";
 
 type AdminTicketTab = "all" | "processing" | "completed" | "flagged";
@@ -85,8 +75,6 @@ function isSafeAdminTicketImageSrc(value: string): boolean {
     /^blob:/i.test(trimmed)
   );
 }
-
-const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 async function compressAdminTicketImage(rawDataUrl: string, mimeType: string, maxEdge = 1280): Promise<string> {
   if (mimeType === "image/gif" || rawDataUrl.length <= 350 * 1024) {
@@ -124,11 +112,13 @@ export default function AdminTicketsPage() {
     rawInitialTab === "processing" || rawInitialTab === "completed" || rawInitialTab === "flagged"
       ? rawInitialTab
       : "all";
+
   const [tickets, setTickets] = useState<TicketItem[]>([]);
   const [loadingTickets, setLoadingTickets] = useState(true);
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(initialUrlTicketId);
   const [activeTab, setActiveTab] = useState<AdminTicketTab>(initialTab);
   const [searchQuery, setSearchQuery] = useState(initialUrlQuery);
+  const [showContextPanel, setShowContextPanel] = useState(true);
 
   // 回复表单状态
   const [replyText, setReplyText] = useState("");
@@ -136,12 +126,14 @@ export default function AdminTicketsPage() {
   const [replyAttachments, setReplyAttachments] = useState<TicketAttachment[]>([]);
   const [replyTarget, setReplyTarget] = useState<TicketMessageReplyQuote | null>(null);
   const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
-  const [markAsCompleted, setMarkAsCompleted] = useState(true);
   const [submittingReply, setSubmittingReply] = useState(false);
   const [contextMenu, setContextMenu] = useState<ChatContextMenuState | null>(null);
   const [modifyingMsgId, setModifyingMsgId] = useState<string | null>(null);
+  const [previewImage, setPreviewImage] = useState<string | null>(null);
+
   const replyTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const highlightTimerRef = useRef<number | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
   const ticketsRef = useRef<TicketItem[]>([]);
   ticketsRef.current = tickets;
 
@@ -196,7 +188,6 @@ export default function AdminTicketsPage() {
     }
     const prevSnapshot = ticketsRef.current;
     setModifyingMsgId(messageId);
-    // Optimistic UI update (<16ms)
     setTickets((prev) =>
       prev.map((t) => {
         if (t.id !== ticketId) return t;
@@ -252,30 +243,6 @@ export default function AdminTicketsPage() {
       setModifyingMsgId((curr) => (curr === messageId ? null : curr));
     }
   }, []);
-  const [previewImage, setPreviewImage] = useState<string | null>(null);
-
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-  const tabBarRef = useRef<HTMLDivElement>(null);
-  const tabBtnRefs = useRef<Record<AdminTicketTab, HTMLButtonElement | null>>({
-    all: null,
-    processing: null,
-    completed: null,
-    flagged: null,
-  });
-  const [sliderStyle, setSliderStyle] = useState<{ left: number; width: number }>({ left: 4, width: 108 });
-  const [leftColWidth, setLeftColWidth] = useState<number>(384);
-
-  const updateTabGeometry = useCallback(() => {
-    const bar = tabBarRef.current;
-    const activeBtn = tabBtnRefs.current[activeTab];
-    if (bar && activeBtn) {
-      setSliderStyle({
-        left: activeBtn.offsetLeft,
-        width: activeBtn.offsetWidth,
-      });
-      setLeftColWidth(Math.max(320, Math.round(bar.getBoundingClientRect().width)));
-    }
-  }, [activeTab]);
 
   const loadingRef = useRef(false);
   const appliedParams = useRef<string | null>(null);
@@ -307,7 +274,6 @@ export default function AdminTicketsPage() {
     }
   }, []);
 
-  // 初始化从服务端数据库加载真实工单（电脑端与手机端实时同步，不再读取本地假数据）
   useEffect(() => {
     void loadTicketsFromServer();
   }, [loadTicketsFromServer]);
@@ -331,8 +297,10 @@ export default function AdminTicketsPage() {
 
   useEffect(() => {
     if (submittingReply || modifyingMsgId) return;
-    const refresh = () => { if (!document.hidden) void loadTicketsFromServer(true); };
-    // Egress guard: 20s polling (was 9s); visibilitychange still refreshes immediately.
+    const refresh = () => {
+      if (!document.hidden) void loadTicketsFromServer(true);
+    };
+    // Egress guard: 20s polling; visibilitychange refreshes immediately.
     const timer = window.setInterval(refresh, 20000);
     document.addEventListener("visibilitychange", refresh);
     return () => {
@@ -341,7 +309,6 @@ export default function AdminTicketsPage() {
     };
   }, [loadTicketsFromServer, submittingReply, modifyingMsgId]);
 
-  // 通知侧边栏和控制台刷新未处理徽章
   const syncAdminTicketsState = (newTickets: TicketItem[]) => {
     setTickets(newTickets);
     try {
@@ -349,7 +316,6 @@ export default function AdminTicketsPage() {
     } catch {}
   };
 
-  // 当前选中工单
   const currentTicket = useMemo(() => {
     return tickets.find((t) => t.id === selectedTicketId) || null;
   }, [tickets, selectedTicketId]);
@@ -359,6 +325,7 @@ export default function AdminTicketsPage() {
   const sources = useMemo(() => conversations.get(activeGroup) ?? [], [conversations, activeGroup]);
   const timeline = useMemo(() => conversationMessages(sources), [sources]);
   useTicketReceipts("admin", currentTicket?.id, tickets, setTickets, "mark_read");
+
   const followLatest = useRef(true);
   useEffect(() => {
     followLatest.current = true;
@@ -369,55 +336,47 @@ export default function AdminTicketsPage() {
     if (followLatest.current) messagesEndRef.current?.scrollIntoView({ block: "nearest" });
   }, [timeline.length]);
 
-  const selectSource = (ticket: TicketItem) => {
-    if (submittingReply || ticket.id === selectedTicketId) return;
-    if (replyText.trim() || replyImages.length || replyAttachments.length) {
-      toast.warning("请先发送或清空当前草稿，再切换回复对象");
-      return;
-    }
-    setContextMenu(null);
-    setSelectedTicketId(ticket.id);
-  };
+  const selectSource = useCallback(
+    (ticket: TicketItem) => {
+      if (submittingReply || ticket.id === selectedTicketId) return;
+      if (replyText.trim() || replyImages.length || replyAttachments.length) {
+        toast.warning("请先发送或清空当前草稿，再切换回复对象");
+        return;
+      }
+      setContextMenu(null);
+      setSelectedTicketId(ticket.id);
+    },
+    [replyAttachments.length, replyImages.length, replyText, selectedTicketId, submittingReply]
+  );
 
   const stats = useMemo(() => {
     const groups = Array.from(conversations.values());
     return {
       all: groups.length,
-      total: groups.length,
-      processing: groups.filter(group => group.some(t => t.status === "processing")).length,
-      completed: groups.filter(group => group.every(t => t.status === "completed")).length,
-      flagged: groups.filter(group => group.some(t => t.isFlagged)).length,
-      urgent: groups.filter(group => group.some(t => t.priority !== "normal")).length,
+      processing: groups.filter((group) => group.some((t) => t.status === "processing")).length,
+      completed: groups.filter((group) => group.every((t) => t.status === "completed")).length,
+      flagged: groups.filter((group) => group.some((t) => t.isFlagged)).length,
     };
   }, [conversations]);
 
-  useIsomorphicLayoutEffect(() => {
-    updateTabGeometry();
-    const bar = tabBarRef.current;
-    if (!bar || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(updateTabGeometry);
-    ro.observe(bar);
-    window.addEventListener("resize", updateTabGeometry);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener("resize", updateTabGeometry);
-    };
-  }, [updateTabGeometry, stats.all, stats.processing, stats.completed, stats.flagged]);
-
-  // 过滤工单
   const filteredTickets = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    return Array.from(conversations.values()).flatMap(group => {
-      const pending = group.some(ticket => ticket.status === "processing");
+    return Array.from(conversations.values()).flatMap((group) => {
+      const pending = group.some((ticket) => ticket.status === "processing");
       if ((activeTab === "completed" && pending) || (activeTab === "processing" && !pending)) return [];
-      const match = group.filter(ticket => (activeTab !== "flagged" || ticket.isFlagged)
-        && (!query || [ticket.id, ticket.email, ticket.title, ticket.orderNo].some(value => value?.toLowerCase().includes(query))));
-      const target = match.find(ticket => ticket.status === "processing") ?? match[0];
+      const match = group.filter(
+        (ticket) =>
+          (activeTab !== "flagged" || ticket.isFlagged) &&
+          (!query ||
+            [ticket.id, ticket.email, ticket.title, ticket.orderNo].some((value) =>
+              value?.toLowerCase().includes(query)
+            ))
+      );
+      const target = match.find((ticket) => ticket.status === "processing") ?? match[0];
       return target ? [target] : [];
     });
   }, [conversations, activeTab, searchQuery]);
 
-  // 时间格式化
   const getNowFormatted = () => {
     const d = new Date();
     const pad = (n: number) => n.toString().padStart(2, "0");
@@ -489,6 +448,12 @@ export default function AdminTicketsPage() {
     });
     e.target.value = "";
   };
+
+  const handleInsertQuickReply = useCallback((content: string) => {
+    setReplyText((prev) => (prev.trim() ? `${prev.trimEnd()}\n${content}` : content));
+    window.requestAnimationFrame(() => replyTextareaRef.current?.focus());
+    toast.success("已插入快捷回复模板");
+  }, []);
 
   // 发送官方答复后自动将工单显示为「已处理」（标记状态保持不变；客户再次回复会自动回到待处理）。
   const handleAdminReply = async (e: FormEvent) => {
@@ -580,7 +545,6 @@ export default function AdminTicketsPage() {
     }
   };
 
-  // 切换工单标记状态（用于收录进“标记”选项卡，实时同步服务端）
   const handleToggleFlag = async () => {
     if (!currentTicket) return;
     const nextFlag = !currentTicket.isFlagged;
@@ -608,7 +572,6 @@ export default function AdminTicketsPage() {
     }
   };
 
-  // 快速切换结单/处理中状态
   const handleToggleStatus = async () => {
     if (!currentTicket) return;
     const nextStatus: TicketStatus = currentTicket.status === "completed" ? "processing" : "completed";
@@ -636,689 +599,705 @@ export default function AdminTicketsPage() {
     }
   };
 
-  const handleCopy = (val: string, label: string) => {
+  const handleCopy = useCallback((val: string, label: string) => {
     navigator.clipboard?.writeText(val);
     toast.success(`已复制 ${label}`);
-  };
+  }, []);
+
+  const tabItems: ReadonlyArray<{
+    key: AdminTicketTab;
+    label: string;
+    count: number;
+    icon: typeof MessageSquare;
+    activeClass: string;
+  }> = [
+    { key: "all", label: "全部", count: stats.all, icon: MessageSquare, activeClass: "text-slate-950" },
+    { key: "processing", label: "待处理", count: stats.processing, icon: Clock, activeClass: "text-rose-700" },
+    { key: "completed", label: "已处理", count: stats.completed, icon: CheckCircle2, activeClass: "text-emerald-700" },
+    { key: "flagged", label: "标记", count: stats.flagged, icon: Bookmark, activeClass: "text-amber-700" },
+  ];
 
   return (
     <AdminPageShell
       variant="v2"
-      title="工单处理中心"
-      description="统一处理前台用户提交的订单售后、充值异常、账号咨询与接口对接工单，12 小时内快速答复并闭环解决。"
-    >
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
-        {/* 顶部 Tab 切换与搜索栏（带精确 DOM 测量的丝滑滑动指示器：全部工单 · 待处理 · 已解决 · 标记） */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 pb-3">
-          <div
-            ref={tabBarRef}
-            className="relative flex rounded-2xl bg-slate-100/90 p-1 border border-slate-200/80 shadow-2xs"
+      title="工单处理工作台"
+      description="三栏一体化客服工单中心：左栏会话筛选、中栏实时消息流与回复、右栏客户上下文与快捷话术"
+      actions={
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void loadTicketsFromServer()}
+            disabled={loadingTickets}
+            className="h-9 gap-1.5 rounded-xl bg-white/85 text-xs"
           >
-            {/* 动态平滑滑动的白色高光药丸背景指示器（按实际按钮宽度精确对齐） */}
-            <div
-              className="pointer-events-none absolute top-1 bottom-1 rounded-xl bg-white shadow-sm ring-1 ring-slate-200/70 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
-              style={{
-                left: `${sliderStyle.left}px`,
-                width: `${sliderStyle.width}px`,
-              }}
-            />
-
-            {/* 1. 全部工单 */}
-            <button
-              ref={(el) => { tabBtnRefs.current.all = el; }}
+            <RefreshCw className={cn("h-3.5 w-3.5", loadingTickets && "animate-spin")} />
+            <span>{loadingTickets ? "同步中..." : "刷新"}</span>
+          </Button>
+          {currentTicket ? (
+            <Button
               type="button"
-              onClick={() => setActiveTab("all")}
-              className={cn(
-                "relative z-10 flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-colors duration-200 cursor-pointer whitespace-nowrap",
-                activeTab === "all"
-                  ? "text-slate-900 font-black"
-                  : "text-slate-600 hover:text-slate-900"
-              )}
+              variant="outline"
+              size="sm"
+              onClick={() => setShowContextPanel((v) => !v)}
+              className="h-9 gap-1.5 rounded-xl bg-white/85 text-xs"
+              title={showContextPanel ? "收起右侧客户信息栏" : "展开右侧客户信息栏"}
             >
-              <MessageSquare className="h-3.5 w-3.5 shrink-0" />
-              <span>全部工单</span>
-              <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-slate-200 px-1.5 text-[10px] text-slate-700 font-mono font-bold">
-                {stats.all}
-              </span>
-            </button>
-
-            {/* 2. 待处理（红色） */}
-            <button
-              ref={(el) => { tabBtnRefs.current.processing = el; }}
-              type="button"
-              onClick={() => setActiveTab("processing")}
-              className={cn(
-                "relative z-10 flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-colors duration-200 cursor-pointer whitespace-nowrap",
-                activeTab === "processing"
-                  ? "text-red-600 font-black"
-                  : "text-slate-600 hover:text-red-600"
+              {showContextPanel ? (
+                <>
+                  <PanelRightClose className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">收起客户栏</span>
+                </>
+              ) : (
+                <>
+                  <PanelRightOpen className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">展开客户栏</span>
+                </>
               )}
-            >
-              <Clock className="h-3.5 w-3.5 shrink-0 text-red-500" />
-              <span>待处理</span>
-              <span
-                className={cn(
-                  "inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[10px] font-mono font-bold",
-                  stats.processing > 0 ? "bg-red-500 text-white" : "bg-slate-200 text-slate-600"
-                )}
-              >
-                {stats.processing}
-              </span>
-            </button>
-
-            {/* 3. 已解决（绿色） */}
-            <button
-              ref={(el) => { tabBtnRefs.current.completed = el; }}
-              type="button"
-              onClick={() => setActiveTab("completed")}
-              className={cn(
-                "relative z-10 flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-colors duration-200 cursor-pointer whitespace-nowrap",
-                activeTab === "completed"
-                  ? "text-emerald-600 font-black"
-                  : "text-slate-600 hover:text-emerald-600"
-              )}
-            >
-              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-              <span>已处理</span>
-              <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-emerald-100 text-emerald-700 px-1.5 text-[10px] font-mono font-bold">
-                {stats.completed}
-              </span>
-            </button>
-
-            {/* 4. 标记（黄色，始终预留数量位置并固定最小宽度，避免标记与取消标记跳动） */}
-            <button
-              ref={(el) => { tabBtnRefs.current.flagged = el; }}
-              type="button"
-              onClick={() => setActiveTab("flagged")}
-              className={cn(
-                "relative z-10 flex min-w-[92px] items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-colors duration-200 cursor-pointer whitespace-nowrap",
-                activeTab === "flagged"
-                  ? "text-amber-600 font-black"
-                  : "text-slate-600 hover:text-amber-600"
-              )}
-            >
-              <Bookmark className="h-3.5 w-3.5 shrink-0 text-amber-500" />
-              <span>标记</span>
-              <span
-                className={cn(
-                  "inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[10px] font-mono font-bold transition-colors",
-                  stats.flagged > 0 ? "bg-amber-500 text-white" : "bg-slate-200 text-slate-600"
-                )}
-              >
-                {stats.flagged}
-              </span>
-            </button>
-          </div>
-
-          {/* 搜索框 */}
-          <div className="relative w-72">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-            <Input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="搜索工单号 / 邮箱 / 标题"
-              className="h-9 rounded-xl border-slate-200/90 pl-9 pr-8 text-xs bg-white shadow-2xs"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery("")}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
+            </Button>
+          ) : null}
         </div>
-
-        {/* 主体两栏客服处理工作台（左侧宽度精确对齐顶部「标记」选项卡容器右边界，剩余空间全部给右侧内容框） */}
-        <AdminListSurface className="flex-1 min-h-[500px] flex flex-col p-0 overflow-hidden">
-          <div
-            style={{ ["--ticket-left-width" as string]: `${leftColWidth}px` }}
-            className="grid grid-cols-1 lg:grid-cols-[var(--ticket-left-width)_minmax(0,1fr)] flex-1 h-full min-h-[500px]"
-          >
-            {/* 左侧：工单列表栏 */}
-            <div className="border-r border-slate-100 flex flex-col h-full overflow-hidden bg-slate-50/40">
-              <div className="p-3 border-b border-slate-100 flex items-center justify-between text-xs font-bold text-slate-700 shrink-0">
-                <span>用户会话 ({filteredTickets.length})</span>
-                <button
-                  type="button"
-                  onClick={() => void loadTicketsFromServer()}
-                  disabled={loadingTickets}
-                  className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition-colors cursor-pointer disabled:opacity-50"
-                  title="刷新服务端工单列表"
-                >
-                  <RefreshCw className={cn("h-3 w-3", loadingTickets && "animate-spin")} />
-                  <span>{loadingTickets ? "同步中..." : "刷新"}</span>
-                </button>
+      }
+    >
+      <AdminListSurface className="min-h-0 flex-1 overflow-hidden p-0">
+        <div
+          data-testid="admin-tickets-workbench"
+          className={cn(
+            "grid h-full min-h-0 flex-1 grid-cols-1",
+            currentTicket && showContextPanel
+              ? "lg:grid-cols-[296px_minmax(0,1fr)] xl:grid-cols-[308px_minmax(0,1fr)_296px]"
+              : "lg:grid-cols-[308px_minmax(0,1fr)]"
+          )}
+        >
+          {/* 左栏：紧凑工单 / 会话列表（含状态筛选与搜索） */}
+          <div className="flex h-full min-h-0 flex-col overflow-hidden border-r border-slate-200/80 bg-slate-50/55">
+            <div className="shrink-0 space-y-2.5 border-b border-slate-200/80 bg-white/75 p-3">
+              {/* 状态筛选胶囊 */}
+              <div className="grid grid-cols-4 gap-1 rounded-xl border border-slate-200/80 bg-slate-100/80 p-1">
+                {tabItems.map((item) => {
+                  const active = activeTab === item.key;
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => setActiveTab(item.key)}
+                      className={cn(
+                        "flex flex-col items-center justify-center rounded-lg px-1 py-1.5 text-[11px] font-semibold transition-all cursor-pointer",
+                        active
+                          ? cn("bg-white shadow-2xs ring-1 ring-slate-200/80", item.activeClass)
+                          : "text-slate-500 hover:text-slate-900"
+                      )}
+                    >
+                      <span className="leading-tight">{item.label}</span>
+                      <span className="mt-0.5 font-mono text-[10px] opacity-80">{item.count}</span>
+                    </button>
+                  );
+                })}
               </div>
 
-              <div className="flex-1 overflow-y-auto divide-y divide-slate-100 p-2 space-y-1">
-                {loadingTickets && filteredTickets.length === 0 ? (
-                  <div className="flex h-64 flex-col items-center justify-center text-center p-4">
-                    <RefreshCw className="h-6 w-6 text-slate-300 mb-2 animate-spin" />
-                    <p className="text-xs font-semibold text-slate-500">正在同步服务端工单...</p>
-                  </div>
-                ) : filteredTickets.length === 0 ? (
-                  <div className="flex h-64 flex-col items-center justify-center text-center p-4">
-                    <Headphones className="h-8 w-8 text-slate-300 mb-2" />
-                    <p className="text-xs font-semibold text-slate-600">暂无匹配的工单</p>
-                  </div>
-                ) : (
-                  filteredTickets.map((t) => {
-                    const group = conversations.get(conversationKey(t)) ?? [t];
-                    const isSelected = activeGroup === conversationKey(t);
-                    const unread = group.reduce((sum, item) => sum + item.messages.filter(m => isUnreadMessage(m, "support")).length, 0);
-                    const typeObj = TICKET_TYPES.find((item) => item.value === t.type);
-                    const prioObj = TICKET_PRIORITIES.find((p) => p.value === t.priority);
-                    const statusObj = TICKET_STATUSES.find((s) => s.value === t.status);
+              {/* 搜索框 */}
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <Input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="搜索工单号 / 邮箱 / 标题 / 订单"
+                  className="h-8 rounded-xl border-slate-200/90 bg-white pl-8 pr-7 text-xs shadow-none"
+                />
+                {searchQuery ? (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                    aria-label="清空搜索"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                ) : null}
+              </div>
 
-                    return (
-                      <div
-                        key={t.id}
-                        onClick={() => selectSource(t)}
-                        className={cn(
-                          "cursor-pointer rounded-xl p-3 transition-all",
-                          isSelected
-                            ? "bg-white shadow-sm ring-1 ring-orange-200 border-l-4 border-l-primary"
-                            : "hover:bg-white/80"
-                        )}
-                      >
-                        <div className="flex items-center justify-between gap-1 mb-1">
-                          <span className="font-mono text-[11px] font-bold text-slate-900 truncate">
-                            {t.id}
-                          </span>
-                          <div className="flex items-center gap-1">
-                            {t.isFlagged && (
-                              <span className="rounded bg-amber-100 px-1.5 py-0.2 text-[10px] font-bold text-amber-800 border border-amber-300">
-                                标记
-                              </span>
-                            )}
-                            <span className={cn("rounded px-1.5 py-0.2 text-[10px] font-bold border", statusObj?.badgeClass)}>
-                              {statusObj?.label}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="text-xs font-bold text-slate-800 line-clamp-1 mb-1">
-                          {unread > 0 && <span className="mr-1 rounded bg-orange-100 px-1 text-orange-800">{unread} 未读</span>}
-                          {group.length > 1 && <span className="mr-1 text-slate-500">{group.length} 条工单 / 咨询</span>}
-                          {t.title}
-                        </div>
-
-                        <div className="flex items-center gap-1.5 text-[10px] text-slate-500 mb-1.5">
-                          <Mail className="h-3 w-3 text-slate-400 shrink-0" />
-                          <span className="truncate">{t.email}</span>
-                        </div>
-
-                        <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1 border-t border-slate-100/60">
-                          <span className="rounded bg-slate-100 px-1 py-0.2 text-slate-600 font-medium">
-                            {typeObj?.label}
-                          </span>
-                          <span className={cn("rounded px-1 py-0.2 font-semibold border", prioObj?.color)}>
-                            {prioObj?.label}
-                          </span>
-                          <span className="font-mono">{t.updatedAt.slice(5, 16)}</span>
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
+              <div className="flex items-center justify-between text-[11px] text-slate-500">
+                <span className="font-medium">会话列表 ({filteredTickets.length})</span>
+                <span className="text-[10px]">20s 自动同步</span>
               </div>
             </div>
 
-            {/* 右侧：工单详情与客服回复工作区 */}
-            <div className="min-w-0 flex flex-col h-full overflow-hidden bg-white">
-              {currentTicket ? (
-                <div
-                  onPaste={handlePasteImages}
-                  className="flex flex-col h-full overflow-hidden"
-                >
-                  {/* 工单头部状态栏 */}
-                  <div className="p-4 border-b border-slate-100 bg-slate-50/30 flex flex-wrap items-center justify-between gap-3 shrink-0">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-sm font-black text-slate-900">
-                          {currentTicket.id}
+            <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2">
+              {loadingTickets && filteredTickets.length === 0 ? (
+                <div className="flex h-56 flex-col items-center justify-center p-4 text-center">
+                  <RefreshCw className="mb-2 h-5 w-5 animate-spin text-slate-300" />
+                  <p className="text-xs font-medium text-slate-500">正在同步服务端工单…</p>
+                </div>
+              ) : filteredTickets.length === 0 ? (
+                <AdminEmptyState
+                  icon={<Headphones className="h-5 w-5" />}
+                  title="暂无匹配的工单"
+                  description="可切换状态标签或清空关键词重试"
+                  className="min-h-[220px] border-0 bg-transparent shadow-none"
+                />
+              ) : (
+                filteredTickets.map((t) => {
+                  const group = conversations.get(conversationKey(t)) ?? [t];
+                  const isSelected = activeGroup === conversationKey(t);
+                  const unread = group.reduce(
+                    (sum, item) => sum + item.messages.filter((m) => isUnreadMessage(m, "support")).length,
+                    0
+                  );
+                  const typeObj = TICKET_TYPES.find((item) => item.value === t.type);
+                  const prioObj = TICKET_PRIORITIES.find((p) => p.value === t.priority);
+
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => selectSource(t)}
+                      className={cn(
+                        "w-full rounded-xl border p-2.5 text-left transition-all cursor-pointer",
+                        isSelected
+                          ? "border-blue-300/90 bg-white shadow-sm ring-1 ring-blue-100"
+                          : "border-transparent bg-white/65 hover:border-slate-200 hover:bg-white"
+                      )}
+                    >
+                      <div className="mb-1 flex items-center justify-between gap-1.5">
+                        <span className="truncate font-mono text-[11px] font-bold text-slate-900">
+                          {t.id}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => handleCopy(currentTicket.id, "工单编号")}
-                          className="text-slate-400 hover:text-slate-600"
-                          title="复制工单号"
-                        >
-                          <Copy className="h-3.5 w-3.5" />
-                        </button>
-                        <span
-                          className={cn(
-                            "rounded-full border px-2 py-0.5 text-xs font-bold",
-                            TICKET_STATUSES.find((s) => s.value === currentTicket.status)?.badgeClass
-                          )}
-                        >
-                          {TICKET_STATUSES.find((s) => s.value === currentTicket.status)?.label}
-                        </span>
-                        {currentTicket.isFlagged && (
-                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800 border border-amber-300">
-                            已标记
-                          </span>
-                        )}
-                        {currentTicket.priority === "urgent" || currentTicket.priority === "emergency" ? (
-                          <span className="rounded bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700 border border-rose-200">
-                            加急件
-                          </span>
+                        <div className="flex shrink-0 items-center gap-1">
+                          {t.isFlagged ? (
+                            <AdminStatusBadge tone="warning" size="compact">
+                              标记
+                            </AdminStatusBadge>
+                          ) : null}
+                          <AdminStatusBadge tone={getTicketStatusTone(t.status)} size="compact">
+                            {getTicketStatusLabel(t.status)}
+                          </AdminStatusBadge>
+                        </div>
+                      </div>
+
+                      <div className="mb-1 flex items-center gap-1 text-xs font-semibold text-slate-800">
+                        {unread > 0 ? (
+                          <AdminStatusBadge tone="danger" size="compact">
+                            {unread} 未读
+                          </AdminStatusBadge>
                         ) : null}
+                        <span className="truncate">{t.title}</span>
                       </div>
 
-                      <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-500">
-                        <span>客户邮箱：<strong className="text-slate-800 font-mono">{currentTicket.email}</strong></span>
-                        {currentTicket.orderNo && (
-                          <span>关联订单：<strong className="text-slate-800 font-mono">{currentTicket.orderNo}</strong></span>
-                        )}
-                        <span>提交时间：{currentTicket.createdAt}</span>
+                      <div className="mb-1.5 flex items-center gap-1 text-[11px] text-slate-500">
+                        <Mail className="h-3 w-3 shrink-0 text-slate-400" />
+                        <span className="truncate">{t.email}</span>
                       </div>
-                    </div>
 
-                    <div className="flex items-center gap-2">
-                      <Button
+                      <div className="flex items-center justify-between gap-1 border-t border-slate-100 pt-1.5 text-[10px] text-slate-500">
+                        <div className="flex items-center gap-1 min-w-0">
+                          <span className="truncate rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-600">
+                            {typeObj?.label || t.type}
+                          </span>
+                          {t.priority !== "normal" ? (
+                            <AdminStatusBadge tone={getTicketPriorityTone(t.priority)} size="compact">
+                              {prioObj?.label || t.priority}
+                            </AdminStatusBadge>
+                          ) : null}
+                          {group.length > 1 ? (
+                            <span className="shrink-0 text-[10px] text-slate-400">{group.length}条</span>
+                          ) : null}
+                        </div>
+                        <span className="shrink-0 font-mono text-slate-400">{t.updatedAt.slice(5, 16)}</span>
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          {/* 中栏：会话消息气泡与固定底部回复框 */}
+          <div className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-white">
+            {currentTicket ? (
+              <div onPaste={handlePasteImages} className="flex h-full min-h-0 flex-col overflow-hidden">
+                {/* 会话顶栏 */}
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-slate-200/80 bg-slate-50/45 px-4 py-3">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-mono text-sm font-bold text-slate-950">{currentTicket.id}</span>
+                      <button
                         type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={handleToggleStatus}
-                        className={cn(
-                          "rounded-xl text-xs font-bold transition-all whitespace-nowrap",
-                          currentTicket.status === "completed"
-                            ? "border-slate-300 text-slate-700 hover:bg-slate-100"
-                            : "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-                        )}
+                        onClick={() => handleCopy(currentTicket.id, "工单编号")}
+                        className="rounded p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+                        title="复制工单号"
                       >
-                        {currentTicket.status === "completed" ? "恢复处理中" : "标记已处理"}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={handleToggleFlag}
-                        className={cn(
-                          "w-[104px] justify-center rounded-xl text-xs font-bold transition-all",
-                          currentTicket.isFlagged
-                            ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
-                            : "text-slate-700 hover:bg-slate-100"
-                        )}
-                      >
-                        <Bookmark className={cn("h-3.5 w-3.5 mr-1.5 shrink-0", currentTicket.isFlagged ? "fill-amber-500 text-amber-500" : "text-slate-400")} />
-                        <span>{currentTicket.isFlagged ? "取消标记" : "标记工单"}</span>
-                      </Button>
+                        <Copy className="h-3.5 w-3.5" />
+                      </button>
+                      <AdminStatusBadge tone={getTicketStatusTone(currentTicket.status)}>
+                        {getTicketStatusLabel(currentTicket.status)}
+                      </AdminStatusBadge>
+                      {currentTicket.isFlagged ? (
+                        <AdminStatusBadge tone="warning">已标记</AdminStatusBadge>
+                      ) : null}
+                      {currentTicket.priority === "urgent" || currentTicket.priority === "emergency" ? (
+                        <AdminStatusBadge tone={getTicketPriorityTone(currentTicket.priority)}>
+                          加急件
+                        </AdminStatusBadge>
+                      ) : null}
                     </div>
+                    <p className="truncate text-xs text-slate-600" title={currentTicket.title}>
+                      {currentTicket.title}
+                    </p>
                   </div>
 
-                  <label className="flex min-w-0 items-center gap-2 border-b px-4 py-2 text-xs text-slate-600">
-                    <span className="shrink-0 font-semibold">回复至</span>
-                    <select className="min-w-0 flex-1 rounded-lg border bg-white px-2 py-2" value={currentTicket.id}
-                      disabled={submittingReply} onChange={event => {
-                        const source = sources.find(item => item.id === event.target.value);
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleToggleStatus}
+                      className={cn(
+                        "h-8 rounded-xl text-xs font-semibold whitespace-nowrap",
+                        currentTicket.status === "completed"
+                          ? "border-slate-300 text-slate-700 hover:bg-slate-100"
+                          : "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                      )}
+                    >
+                      {currentTicket.status === "completed" ? "恢复处理中" : "标记已处理"}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleToggleFlag}
+                      className={cn(
+                        "h-8 rounded-xl text-xs font-semibold whitespace-nowrap",
+                        currentTicket.isFlagged
+                          ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                          : "text-slate-700 hover:bg-slate-100"
+                      )}
+                    >
+                      <Bookmark
+                        className={cn(
+                          "mr-1 h-3.5 w-3.5 shrink-0",
+                          currentTicket.isFlagged ? "fill-amber-500 text-amber-500" : "text-slate-400"
+                        )}
+                      />
+                      <span>{currentTicket.isFlagged ? "取消标记" : "标记工单"}</span>
+                    </Button>
+                  </div>
+                </div>
+
+                {/* 多工单合并会话切换条 */}
+                {sources.length > 1 ? (
+                  <label className="flex min-w-0 shrink-0 items-center gap-2 border-b border-slate-100 bg-blue-50/35 px-4 py-2 text-xs text-slate-600">
+                    <span className="shrink-0 font-semibold text-slate-700">当前回复目标</span>
+                    <select
+                      className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-400"
+                      value={currentTicket.id}
+                      disabled={submittingReply}
+                      onChange={(event) => {
+                        const source = sources.find((item) => item.id === event.target.value);
                         if (source) selectSource(source);
-                      }}>
-                      {sources.map(source => (
+                      }}
+                    >
+                      {sources.map((source) => (
                         <option key={source.id} value={source.id}>
-                          {source.channel === "live_chat" ? "在线咨询" : "工单"} · {source.id} · {source.title} {source.orderNo ?? ""}
+                          {source.channel === "live_chat" ? "在线咨询" : "工单"} · {source.id} · {source.title}{" "}
+                          {source.orderNo ?? ""}
                         </option>
                       ))}
                     </select>
                   </label>
-                  <div className="flex-1 overflow-x-hidden overflow-y-auto p-4 space-y-3.5 text-xs"
-                    onScroll={event => {
-                      const el = event.currentTarget;
-                      followLatest.current = el.scrollHeight - el.scrollTop - el.clientHeight < 90;
-                    }}>
-                    {/* 对话沟通历史 */}
-                    <div className="space-y-3 pt-2">
-                      <div className="flex items-center justify-between text-[11px] font-bold text-slate-400">
-                        <span>会话记录 · 按时间排列</span>
-                        <span className="font-normal text-slate-400">右键消息可复制、撤回或删除</span>
-                      </div>
-                      {timeline.map(({ ticket: source, message: msg }, index) => {
-                        const isSupport = msg.sender === "support";
-                        const isRecalled = Boolean(msg.recalled);
-                        const isDeletedByUser = Boolean(msg.deletedByUser);
-                        const displayContent = (isRecalled || isDeletedByUser)
-                          ? (msg.originalContent ?? msg.content ?? "")
-                          : (msg.content ?? "");
-                        const displayImages = (isRecalled || isDeletedByUser)
-                          ? (msg.originalImages ?? msg.images)
-                          : msg.images;
-                        const displayAttachments = (isRecalled || isDeletedByUser)
-                          ? (msg.originalAttachments ?? msg.attachments)
-                          : msg.attachments;
-                        const hasOriginalBody = Boolean(
-                          displayContent.trim() ||
-                            (displayImages && displayImages.length > 0) ||
-                            (displayAttachments && displayAttachments.length > 0)
-                        );
-                        const referencedRecalled = Boolean(
-                          msg.replyTo &&
-                            timeline.some(
-                              (entry) =>
-                                entry.message.id === msg.replyTo?.messageId && Boolean(entry.message.recalled)
-                            )
-                        );
-                        return (
-                          <div
-                            key={source.id + ":" + msg.id}
-                            data-admin-msg-id={msg.id}
-                            data-receipt-surface="admin"
-                            data-source-ticket={source.id}
-                            data-receipt-message={isUnreadMessage(msg, "support") ? msg.id : undefined}
-                            onContextMenu={(event) => {
-                              event.preventDefault();
-                              setContextMenu({
-                                x: event.clientX,
-                                y: event.clientY,
-                                ticketId: source.id,
-                                messageId: msg.id,
-                                content: displayContent,
-                                sender: msg.sender,
-                                senderName:
-                                  msg.sender === "support"
-                                    ? msg.senderName || "Jianlian 官方客服"
-                                    : msg.senderName || source.email || "客户",
-                                replyExcerpt: buildMessageReplyExcerpt(msg, 120),
-                                canReply: !isRecalled && !msg.id.startsWith("optimistic-"),
-                                canRecall: !isRecalled,
-                                canDelete: true,
-                                recalled: false,
-                              });
-                            }}
+                ) : null}
+
+                {/* 聊天气泡消息流 */}
+                <div
+                  className="min-h-0 flex-1 space-y-3.5 overflow-x-hidden overflow-y-auto px-4 py-3.5 text-xs"
+                  onScroll={(event) => {
+                    const el = event.currentTarget;
+                    followLatest.current = el.scrollHeight - el.scrollTop - el.clientHeight < 90;
+                  }}
+                >
+                  <div className="flex items-center justify-between text-[11px] text-slate-400">
+                    <span className="font-semibold">会话记录 · 按时间顺序</span>
+                    <span>右键消息可回复、复制、撤回或删除</span>
+                  </div>
+
+                  {timeline.map(({ ticket: source, message: msg }, index) => {
+                    const isSupport = msg.sender === "support";
+                    const isRecalled = Boolean(msg.recalled);
+                    const isDeletedByUser = Boolean(msg.deletedByUser);
+                    const displayContent =
+                      isRecalled || isDeletedByUser
+                        ? (msg.originalContent ?? msg.content ?? "")
+                        : (msg.content ?? "");
+                    const displayImages =
+                      isRecalled || isDeletedByUser ? (msg.originalImages ?? msg.images) : msg.images;
+                    const displayAttachments =
+                      isRecalled || isDeletedByUser
+                        ? (msg.originalAttachments ?? msg.attachments)
+                        : msg.attachments;
+                    const hasOriginalBody = Boolean(
+                      displayContent.trim() ||
+                        (displayImages && displayImages.length > 0) ||
+                        (displayAttachments && displayAttachments.length > 0)
+                    );
+                    const referencedRecalled = Boolean(
+                      msg.replyTo &&
+                        timeline.some(
+                          (entry) =>
+                            entry.message.id === msg.replyTo?.messageId && Boolean(entry.message.recalled)
+                        )
+                    );
+
+                    return (
+                      <div
+                        key={source.id + ":" + msg.id}
+                        data-admin-msg-id={msg.id}
+                        data-receipt-surface="admin"
+                        data-source-ticket={source.id}
+                        data-receipt-message={isUnreadMessage(msg, "support") ? msg.id : undefined}
+                        onContextMenu={(event) => {
+                          event.preventDefault();
+                          setContextMenu({
+                            x: event.clientX,
+                            y: event.clientY,
+                            ticketId: source.id,
+                            messageId: msg.id,
+                            content: displayContent,
+                            sender: msg.sender,
+                            senderName:
+                              msg.sender === "support"
+                                ? msg.senderName || "Jianlian 官方客服"
+                                : msg.senderName || source.email || "客户",
+                            replyExcerpt: buildMessageReplyExcerpt(msg, 120),
+                            canReply: !isRecalled && !msg.id.startsWith("optimistic-"),
+                            canRecall: !isRecalled,
+                            canDelete: true,
+                            recalled: false,
+                          });
+                        }}
+                        className={cn("group/msg flex flex-col", isSupport ? "items-end" : "items-start")}
+                      >
+                        {timeline[index - 1]?.ticket.id !== source.id ? (
+                          <button
+                            type="button"
+                            onClick={() => selectSource(source)}
                             className={cn(
-                              "group/msg flex flex-col",
-                              isSupport ? "items-end" : "items-start"
+                              "mb-2 max-w-full self-center break-all rounded-full border px-3 py-0.5 text-[11px] transition-colors cursor-pointer",
+                              source.id === currentTicket.id
+                                ? "border-blue-200 bg-blue-50/80 text-blue-800"
+                                : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
                             )}
                           >
-                            {timeline[index - 1]?.ticket.id !== source.id && (
-                              <button type="button" onClick={() => selectSource(source)}
-                                className={cn("mb-2 max-w-full self-center break-all rounded-lg border px-2 py-1 text-[11px]",
-                                  source.id === currentTicket.id ? "border-orange-200 bg-orange-50 text-orange-800" : "bg-white text-slate-600")}>
-                                {source.channel === "live_chat" ? "咨询" : "工单"} · {source.id} · {source.title}
-                                {source.orderNo && " · " + source.orderNo}
-                                {source.id === currentTicket.id ? " · 当前回复" : " · 切换回复"}
-                              </button>
-                            )}
-                            <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-400">
-                              <span className={cn("font-bold", isSupport ? "text-primary" : "text-slate-700")}>
-                                {isSupport ? "官方客服（我方）" : `客户（${msg.senderName}）`}
-                              </span>
-                              <span>{msg.createdAt}</span>
-                              {isSupport && !isRecalled && !msg.id.startsWith("msg-ack-") && (
-                                <span className="ml-auto pl-1 text-[11px] text-slate-600" title={msg.readAt}>
-                                  {msg.id.startsWith("optimistic-") ? "发送中" : msg.readAt ? "已读" : "未读"}
-                                </span>
-                              )}
-                              {isDeletedByUser ? (
-                                <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.2 text-[10px] font-bold text-rose-600">
-                                  客户已删除（留存原内容）
-                                </span>
-                              ) : isRecalled ? (
-                                <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.2 text-[10px] font-bold text-amber-700">
-                                  {msg.recalledBy === "support" ? "官方客服已撤回" : "客户已撤回（留存原内容）"}
-                                </span>
-                              ) : null}
-                            </div>
+                            {source.channel === "live_chat" ? "咨询" : "工单"} · {source.id} · {source.title}
+                            {source.orderNo ? ` · ${source.orderNo}` : ""}
+                            {source.id === currentTicket.id ? " · 当前回复" : " · 点击切换"}
+                          </button>
+                        ) : null}
 
-                            <div
-                              className={cn(
-                                "flex max-w-full items-center gap-1.5",
-                                isSupport ? "flex-row-reverse" : "flex-row"
-                              )}
-                            >
-                              <div
-                                title="右键可回复、复制、撤回或彻底删除此消息"
-                                className={cn(
-                                  "min-w-0 max-w-[85%] overflow-hidden rounded-2xl p-3.5 text-xs leading-relaxed shadow-2xs transition-all",
-                                  modifyingMsgId === msg.id && "opacity-60",
-                                  highlightedMsgId === msg.id && "ring-2 ring-[#df7334] ring-offset-2 ring-offset-white",
-                                  isDeletedByUser
-                                    ? "border border-dashed border-rose-300 bg-rose-50/55 text-slate-700 rounded-tl-xs"
-                                    : isRecalled
-                                      ? "border border-dashed border-amber-300 bg-amber-50/55 text-slate-700 rounded-tl-xs"
-                                      : isSupport
-                                        ? "bg-slate-900 text-white rounded-tr-xs"
-                                        : "border border-slate-200 bg-slate-50/90 text-slate-800 rounded-tl-xs"
-                                )}
-                              >
-                                {msg.replyTo && !isRecalled ? (
-                                  <ChatMessageReplyBubble
-                                    replyTo={msg.replyTo}
-                                    isSelfBubble={isSupport && !isDeletedByUser}
-                                    isOriginalRecalled={referencedRecalled}
-                                    onJumpToMessage={jumpToMessage}
-                                  />
+                        <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-400">
+                          <span className={cn("font-semibold", isSupport ? "text-blue-700" : "text-slate-700")}>
+                            {isSupport ? "官方客服（我方）" : `客户（${msg.senderName}）`}
+                          </span>
+                          <span>{msg.createdAt}</span>
+                          {isSupport && !isRecalled && !msg.id.startsWith("msg-ack-") ? (
+                            <span className="pl-1 text-[10px] text-slate-500" title={msg.readAt}>
+                              {msg.id.startsWith("optimistic-") ? "发送中" : msg.readAt ? "已读" : "未读"}
+                            </span>
+                          ) : null}
+                          {isDeletedByUser ? (
+                            <AdminStatusBadge tone="danger" size="compact">
+                              客户已删除（留存原内容）
+                            </AdminStatusBadge>
+                          ) : isRecalled ? (
+                            <AdminStatusBadge tone="warning" size="compact">
+                              {msg.recalledBy === "support" ? "官方客服已撤回" : "客户已撤回（留存原内容）"}
+                            </AdminStatusBadge>
+                          ) : null}
+                        </div>
+
+                        <div
+                          className={cn(
+                            "flex max-w-full items-center gap-1.5",
+                            isSupport ? "flex-row-reverse" : "flex-row"
+                          )}
+                        >
+                          <div
+                            title="右键可回复、复制、撤回或彻底删除此消息"
+                            className={cn(
+                              "min-w-0 max-w-[85%] overflow-hidden rounded-2xl p-3.5 text-xs leading-relaxed shadow-2xs transition-all",
+                              modifyingMsgId === msg.id && "opacity-60",
+                              highlightedMsgId === msg.id && "ring-2 ring-blue-500 ring-offset-2 ring-offset-white",
+                              isDeletedByUser
+                                ? "rounded-tl-xs border border-dashed border-rose-300 bg-rose-50/55 text-slate-700"
+                                : isRecalled
+                                  ? "rounded-tl-xs border border-dashed border-amber-300 bg-amber-50/55 text-slate-700"
+                                  : isSupport
+                                    ? "rounded-tr-xs bg-slate-900 text-white"
+                                    : "rounded-tl-xs border border-slate-200/90 bg-slate-50/90 text-slate-800"
+                            )}
+                          >
+                            {msg.replyTo && !isRecalled ? (
+                              <ChatMessageReplyBubble
+                                replyTo={msg.replyTo}
+                                isSelfBubble={isSupport && !isDeletedByUser}
+                                isOriginalRecalled={referencedRecalled}
+                                onJumpToMessage={jumpToMessage}
+                              />
+                            ) : null}
+                            {hasOriginalBody ? (
+                              <>
+                                {displayContent ? (
+                                  <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+                                    {displayContent}
+                                  </p>
                                 ) : null}
-                                {hasOriginalBody ? (
-                                <>
-                                  {displayContent ? (
-                                    <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
-                                      {displayContent}
-                                    </p>
-                                  ) : null}
-                                  {displayImages && displayImages.length > 0 && (
-                                    <div className="mt-2 flex flex-wrap gap-2">
-                                      {displayImages.filter(isSafeAdminTicketImageSrc).map((img, i) => (
-                                        <img
-                                          key={i}
-                                          src={img}
-                                          alt="截图"
-                                          referrerPolicy="no-referrer"
-                                          onClick={() => setPreviewImage(img)}
-                                          className="h-14 w-14 cursor-zoom-in rounded-lg object-cover border border-white/20"
-                                        />
-                                      ))}
-                                    </div>
-                                  )}
-                                  {displayAttachments && displayAttachments.length > 0 && (
-                                    <div className="mt-2 space-y-1.5">
-                                      {displayAttachments.map((att, i) => {
-                                        const excel = isExcelAttachment(att);
-                                        const sizeLabel = formatAttachmentSize(att.size);
-                                        return (
-                                          <a
+                                {displayImages && displayImages.length > 0 ? (
+                                  <div className="mt-2 flex flex-wrap gap-2">
+                                    {displayImages.filter(isSafeAdminTicketImageSrc).map((img, i) => (
+                                      <img
                                         key={i}
-                                        href={att.url}
-                                        download={att.name}
-                                        className={cn(
-                                          "flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors",
-                                          isSupport
-                                            ? "border-white/20 bg-white/10 text-white hover:bg-white/20"
-                                            : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
-                                        )}
-                                      >
-                                        {excel ? (
-                                          <FileSpreadsheet className={cn("h-3.5 w-3.5 shrink-0", isSupport ? "text-emerald-300" : "text-emerald-600")} />
-                                        ) : (
-                                          <FileText className="h-3.5 w-3.5 shrink-0" />
-                                        )}
-                                        <span className="truncate max-w-[200px]">{att.name}</span>
-                                        {sizeLabel && (
-                                          <span className={cn("text-[10px] shrink-0", isSupport ? "text-white/60" : "text-slate-400")}>
-                                            {sizeLabel}
-                                          </span>
-                                        )}
-                                        <Download className="ml-auto h-3 w-3 shrink-0 opacity-75" />
+                                        src={img}
+                                        alt="截图"
+                                        referrerPolicy="no-referrer"
+                                        onClick={() => setPreviewImage(img)}
+                                        className="h-14 w-14 cursor-zoom-in rounded-lg border border-white/20 object-cover"
+                                      />
+                                    ))}
+                                  </div>
+                                ) : null}
+                                {displayAttachments && displayAttachments.length > 0 ? (
+                                  <div className="mt-2 space-y-1.5">
+                                    {displayAttachments.map((att, i) => {
+                                      const excel = isExcelAttachment(att);
+                                      const sizeLabel = formatAttachmentSize(att.size);
+                                      return (
+                                        <a
+                                          key={i}
+                                          href={att.url}
+                                          download={att.name}
+                                          className={cn(
+                                            "flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors",
+                                            isSupport
+                                              ? "border-white/20 bg-white/10 text-white hover:bg-white/20"
+                                              : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                                          )}
+                                        >
+                                          {excel ? (
+                                            <FileSpreadsheet
+                                              className={cn(
+                                                "h-3.5 w-3.5 shrink-0",
+                                                isSupport ? "text-emerald-300" : "text-emerald-600"
+                                              )}
+                                            />
+                                          ) : (
+                                            <FileText className="h-3.5 w-3.5 shrink-0" />
+                                          )}
+                                          <span className="max-w-[200px] truncate">{att.name}</span>
+                                          {sizeLabel ? (
+                                            <span
+                                              className={cn(
+                                                "shrink-0 text-[10px]",
+                                                isSupport ? "text-white/60" : "text-slate-400"
+                                              )}
+                                            >
+                                              {sizeLabel}
+                                            </span>
+                                          ) : null}
+                                          <Download className="ml-auto h-3 w-3 shrink-0 opacity-75" />
                                         </a>
                                       );
                                     })}
                                   </div>
-                                  )}
-                                </>
-                              ) : (
-                                <p className="italic text-slate-400">
-                                  （早期撤回记录未留存原始内容）
-                                </p>
-                              )}
-                              </div>
-                              {!isRecalled && !msg.id.startsWith("optimistic-") ? (
-                                <ChatQuickReplyButton onClick={() => startReplyToMessage(msg, source.email)} />
-                              ) : null}
-                            </div>
-                          </div>
-                        );
-                      })}
-                      <div ref={messagesEndRef} />
-                    </div>
-                    <ChatMessageContextMenu
-                      menu={contextMenu}
-                      busy={Boolean(modifyingMsgId)}
-                      onClose={() => setContextMenu(null)}
-                      onReply={(item) => {
-                        setReplyTarget({
-                          messageId: item.messageId,
-                          sender: item.sender ?? "user",
-                          senderName: item.senderName || (item.sender === "support" ? "Jianlian 官方客服" : "客户"),
-                          excerpt: item.replyExcerpt || item.content.replace(/\s+/g, " ").trim().slice(0, 120) || "[消息]",
-                        });
-                        window.requestAnimationFrame(() => replyTextareaRef.current?.focus());
-                      }}
-                      onCopy={(content) => void handleCopyMessageContent(content)}
-                      onRecall={(ticketId, messageId) => void handleAdminMessageModify(ticketId, messageId, "recall")}
-                      onDelete={(ticketId, messageId) => void handleAdminMessageModify(ticketId, messageId, "delete")}
-                    />
-                  </div>
-
-                  {/* 官方答复输入底栏（支持 Ctrl+V 粘贴图片与上传图片/文件） */}
-                  <form
-                    onSubmit={handleAdminReply}
-                    className="p-3.5 border-t border-slate-100 bg-slate-50/40 shrink-0 space-y-2.5"
-                  >
-                    {replyTarget ? (
-                      <ChatComposerReplyBar
-                        replyTarget={replyTarget}
-                        onCancel={() => setReplyTarget(null)}
-                        className="mb-0"
-                      />
-                    ) : null}
-                    <Textarea
-                      ref={replyTextareaRef}
-                      rows={3}
-                      value={replyText}
-                      onChange={(e) => setReplyText(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Escape" && replyTarget) {
-                          e.preventDefault();
-                          setReplyTarget(null);
-                          return;
-                        }
-                        if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) {
-                          e.preventDefault();
-                          e.currentTarget.form?.requestSubmit();
-                        }
-                      }}
-                      placeholder="输入官方处理结果、答复方案或操作指引（支持直接 Ctrl+V 粘贴截图，或点击左下方添加图片/文件附件）..."
-                      className="rounded-xl border-slate-200 bg-white text-xs shadow-none resize-none"
-                    />
-
-                    {(replyImages.length > 0 || replyAttachments.length > 0) && (
-                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                        {replyImages.map((img, i) => (
-                          <div
-                            key={`img-${i}`}
-                            className="group relative h-12 w-12 overflow-hidden rounded-lg border border-orange-200 bg-white"
-                          >
-                            <img
-                              src={img}
-                              alt="待发图片"
-                              onClick={() => setPreviewImage(img)}
-                              className="h-full w-full cursor-zoom-in object-cover"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => setReplyImages((prev) => prev.filter((_, idx) => idx !== i))}
-                              className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/65 text-white hover:bg-black"
-                            >
-                              <X className="h-2.5 w-2.5" />
-                            </button>
-                          </div>
-                        ))}
-                        {replyAttachments.map((att, i) => (
-                          <div
-                            key={`att-${i}`}
-                            className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700"
-                          >
-                            {isExcelAttachment(att) ? (
-                              <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                                ) : null}
+                              </>
                             ) : (
-                              <FileText className="h-3.5 w-3.5 text-primary shrink-0" />
+                              <p className="italic text-slate-400">（早期撤回记录未留存原始内容）</p>
                             )}
-                            <span className="max-w-[160px] truncate">{att.name}</span>
-                            {att.size ? <span className="text-[10px] text-slate-400">{formatAttachmentSize(att.size)}</span> : null}
-                            <button
-                              type="button"
-                              onClick={() => setReplyAttachments((prev) => prev.filter((_, idx) => idx !== i))}
-                              className="ml-1 text-slate-400 hover:text-rose-600"
-                            >
-                              <X className="h-3 w-3" />
-                            </button>
                           </div>
-                        ))}
+                          {!isRecalled && !msg.id.startsWith("optimistic-") ? (
+                            <ChatQuickReplyButton onClick={() => startReplyToMessage(msg, source.email)} />
+                          ) : null}
+                        </div>
                       </div>
-                    )}
+                    );
+                  })}
+                  <div ref={messagesEndRef} />
 
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-3">
-                        <label
-                          title="支持 PNG/JPG/WEBP/GIF 图片及 Excel(.xlsx/.xls/.csv)、TXT、PDF 文件（单文件 ≤ 5MB）"
-                          className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-slate-600 hover:text-primary transition-colors"
+                  <ChatMessageContextMenu
+                    menu={contextMenu}
+                    busy={Boolean(modifyingMsgId)}
+                    onClose={() => setContextMenu(null)}
+                    onReply={(item) => {
+                      setReplyTarget({
+                        messageId: item.messageId,
+                        sender: item.sender ?? "user",
+                        senderName:
+                          item.senderName || (item.sender === "support" ? "Jianlian 官方客服" : "客户"),
+                        excerpt:
+                          item.replyExcerpt || item.content.replace(/\s+/g, " ").trim().slice(0, 120) || "[消息]",
+                      });
+                      window.requestAnimationFrame(() => replyTextareaRef.current?.focus());
+                    }}
+                    onCopy={(content) => void handleCopyMessageContent(content)}
+                    onRecall={(ticketId, messageId) => void handleAdminMessageModify(ticketId, messageId, "recall")}
+                    onDelete={(ticketId, messageId) => void handleAdminMessageModify(ticketId, messageId, "delete")}
+                  />
+                </div>
+
+                {/* 固定底部回复框（支持 Ctrl+V 粘贴截图与上传图片/文件） */}
+                <form
+                  onSubmit={handleAdminReply}
+                  className="shrink-0 space-y-2.5 border-t border-slate-200/80 bg-slate-50/55 p-3.5"
+                >
+                  {replyTarget ? (
+                    <ChatComposerReplyBar
+                      replyTarget={replyTarget}
+                      onCancel={() => setReplyTarget(null)}
+                      className="mb-0"
+                    />
+                  ) : null}
+                  <Textarea
+                    ref={replyTextareaRef}
+                    rows={3}
+                    value={replyText}
+                    onChange={(e) => setReplyText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape" && replyTarget) {
+                        e.preventDefault();
+                        setReplyTarget(null);
+                        return;
+                      }
+                      if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) {
+                        e.preventDefault();
+                        e.currentTarget.form?.requestSubmit();
+                      }
+                    }}
+                    placeholder="输入官方处理结果、答复方案或操作指引（支持 Ctrl+V 粘贴截图、Ctrl+Enter 快速发送，也可从右栏一键插入话术模板）…"
+                    className="resize-none rounded-xl border-slate-200/90 bg-white text-xs shadow-none"
+                  />
+
+                  {replyImages.length > 0 || replyAttachments.length > 0 ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {replyImages.map((img, i) => (
+                        <div
+                          key={`img-${i}`}
+                          className="group relative h-12 w-12 overflow-hidden rounded-lg border border-blue-200 bg-white"
                         >
-                          <Paperclip className="h-3.5 w-3.5" />
-                          <span>添加图片/Excel/TXT/PDF</span>
-                          <input
-                            type="file"
-                            multiple
-                            accept={TICKET_ALLOWED_ATTACHMENT_ACCEPT}
-                            onChange={handleAttachmentFiles}
-                            className="hidden"
+                          <img
+                            src={img}
+                            alt="待发图片"
+                            onClick={() => setPreviewImage(img)}
+                            className="h-full w-full cursor-zoom-in object-cover"
                           />
-                        </label>
-                        <span className="text-xs text-slate-500 font-medium">
-                          发送回复后工单将显示为<strong className="text-emerald-700 font-bold">「已处理」</strong>；标记逻辑保持不变，客户追问会自动回到待处理。
-                        </span>
-                      </div>
-
-                      <Button
-                        type="submit"
-                        disabled={
-                          submittingReply ||
-                          (!replyText.trim() && replyImages.length === 0 && replyAttachments.length === 0)
-                        }
-                        size="sm"
-                        className="gap-1.5 rounded-xl bg-primary text-white font-bold text-xs px-5 shadow-xs hover:bg-primary/90"
-                      >
-                        <Send className="h-3.5 w-3.5" />
-                        {submittingReply ? "发送中..." : "发送官方答复"}
-                      </Button>
+                          <button
+                            type="button"
+                            onClick={() => setReplyImages((prev) => prev.filter((_, idx) => idx !== i))}
+                            className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/65 text-white hover:bg-black"
+                          >
+                            <X className="h-2.5 w-2.5" />
+                          </button>
+                        </div>
+                      ))}
+                      {replyAttachments.map((att, i) => (
+                        <div
+                          key={`att-${i}`}
+                          className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700"
+                        >
+                          {isExcelAttachment(att) ? (
+                            <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                          ) : (
+                            <FileText className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+                          )}
+                          <span className="max-w-[160px] truncate">{att.name}</span>
+                          {att.size ? (
+                            <span className="text-[10px] text-slate-400">{formatAttachmentSize(att.size)}</span>
+                          ) : null}
+                          <button
+                            type="button"
+                            onClick={() => setReplyAttachments((prev) => prev.filter((_, idx) => idx !== i))}
+                            className="ml-1 text-slate-400 hover:text-rose-600"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ))}
                     </div>
-                  </form>
-                </div>
-              ) : (
-                <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-slate-400">
-                  <Headphones className="h-10 w-10 mb-2 text-slate-300" />
-                  <p className="text-xs font-semibold text-slate-600">请选择左侧工单进行查看与回复</p>
-                </div>
-              )}
-            </div>
+                  ) : null}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <label
+                        title="支持 PNG/JPG/WEBP/GIF 图片及 Excel(.xlsx/.xls/.csv)、TXT、PDF 文件（单文件 ≤ 5MB）"
+                        className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-slate-600 transition-colors hover:text-blue-700"
+                      >
+                        <Paperclip className="h-3.5 w-3.5" />
+                        <span>添加图片/Excel/TXT/PDF</span>
+                        <input
+                          type="file"
+                          multiple
+                          accept={TICKET_ALLOWED_ATTACHMENT_ACCEPT}
+                          onChange={handleAttachmentFiles}
+                          className="hidden"
+                        />
+                      </label>
+                      <span className="text-[11px] text-slate-500">
+                        发送回复后工单将显示为<strong className="font-semibold text-emerald-700">「已处理」</strong>；客户追问会自动回到待处理。
+                      </span>
+                    </div>
+
+                    <Button
+                      type="submit"
+                      disabled={
+                        submittingReply ||
+                        (!replyText.trim() && replyImages.length === 0 && replyAttachments.length === 0)
+                      }
+                      size="sm"
+                      className="gap-1.5 rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800"
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      {submittingReply ? "发送中..." : "发送官方答复"}
+                    </Button>
+                  </div>
+                </form>
+              </div>
+            ) : (
+              <div className="flex flex-1 items-center justify-center p-8">
+                <AdminEmptyState
+                  icon={<Headphones className="h-5 w-5" />}
+                  title="请选择左侧会话开始处理"
+                  description="选中工单后，中栏显示完整沟通时间线，右栏自动关联客户订单与快捷回复模板"
+                  className="max-w-md border-0 bg-transparent shadow-none"
+                />
+              </div>
+            )}
           </div>
-        </AdminListSurface>
-      </div>
+
+          {/* 右栏：客户信息、关联订单快跳、历史工单统计与快捷回复模板 */}
+          {currentTicket && showContextPanel ? (
+            <TicketCustomerContextPanel
+              currentTicket={currentTicket}
+              sources={sources}
+              allTickets={tickets}
+              onCopy={handleCopy}
+              onSelectTicket={selectSource}
+              onInsertQuickReply={handleInsertQuickReply}
+              className="hidden xl:flex"
+            />
+          ) : null}
+        </div>
+      </AdminListSurface>
 
       {/* 图片 Lightbox 预览 Modal */}
-      {previewImage && (
+      {previewImage ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm animate-fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
           onClick={() => setPreviewImage(null)}
         >
           <div className="relative max-h-[90vh] max-w-[90vw] overflow-hidden rounded-2xl bg-white p-2 shadow-2xl">
             <button
               type="button"
               onClick={() => setPreviewImage(null)}
-              className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black transition-colors"
+              className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white transition-colors hover:bg-black"
             >
               <X className="h-4 w-4" />
             </button>
@@ -1326,11 +1305,11 @@ export default function AdminTicketsPage() {
               src={previewImage}
               alt="大图预览"
               referrerPolicy="no-referrer"
-              className="max-h-[85vh] max-w-[85vw] object-contain rounded-xl"
+              className="max-h-[85vh] max-w-[85vw] rounded-xl object-contain"
             />
           </div>
         </div>
-      )}
+      ) : null}
     </AdminPageShell>
   );
 }
