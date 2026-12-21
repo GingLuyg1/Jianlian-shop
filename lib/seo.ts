@@ -41,6 +41,22 @@ function isSvgImageUrl(value: string) {
   return /\.svg$/i.test(clean);
 }
 
+export function resolveStructuredDataProductImage(
+  imageUrl: string | null | undefined,
+  product?: { slug?: string | null; name?: string | null },
+  locale: SeoLocale = "zh-CN"
+): string {
+  const trimmed = imageUrl?.trim() || "";
+  if (trimmed && !isSvgImageUrl(trimmed)) {
+    return absoluteUrl(trimmed);
+  }
+  const token = `${product?.slug ?? ""} ${product?.name ?? ""}`.toLowerCase();
+  if (token.includes("giffgaff")) {
+    return absoluteUrl("/assets/sim-uk-icon.png");
+  }
+  return absoluteUrl(resolveDefaultOgImage(locale));
+}
+
 export type SeoLocale = "zh-CN" | "en";
 
 export type SeoProductSku = {
@@ -584,7 +600,7 @@ export function productJsonLd(
     "@type": "Product",
     name: safeProductName,
     description: safeDescription,
-    image: [absoluteUrl(product.image_url || DEFAULT_OG_IMAGE)],
+    image: [resolveStructuredDataProductImage(product.image_url, product, locale)],
     sku: normalizeMerchantSku(product.slug, product.id),
     brand: {
       "@type": "Brand",

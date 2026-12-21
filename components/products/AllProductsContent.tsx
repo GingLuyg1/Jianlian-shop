@@ -28,6 +28,7 @@ import {
   computeProductSalesCount,
   getErrorText,
   mapPublicProductToProduct,
+  type PublicCatalogProductRow,
   type PublicCategory,
 } from "@/lib/supabase/public-catalog";
 import type { Product, ProductCategory } from "@/lib/types";
@@ -222,7 +223,19 @@ function buildPaginationItems(currentPage: number, totalPages: number): Array<nu
   return output;
 }
 
-export default function AllProductsContent() {
+export interface AllProductsContentProps {
+  initialCategories?: PublicCategory[];
+  initialProducts?: PublicCatalogProductRow[];
+  initialTotal?: number;
+  initialTotalPages?: number;
+}
+
+export default function AllProductsContent({
+  initialCategories,
+  initialProducts,
+  initialTotal,
+  initialTotalPages,
+}: AllProductsContentProps = {}) {
   const router = useRouter();
   const { settings } = usePublicSettings();
   const { isMobile } = useMobileStorefront();
@@ -250,19 +263,25 @@ export default function AllProductsContent() {
   }
   const initialCached = initialCachedRef.current;
   const initialRenderKey = "all-recommended-0--1";
+  const hasSsrSeed = !initialCached && Array.isArray(initialProducts) && initialProducts.length > 0;
+  const hasInitialData = Boolean(initialCached || hasSsrSeed);
 
   const [products, setProducts] = useState<Product[]>(() =>
     initialCached
       ? initialCached.products.map((row) =>
           mapPublicProductToProduct(row, inferProductCategoryFromRow(row), row.category_path || "全部商品")
         )
-      : []
+      : hasSsrSeed
+        ? initialProducts!.map((row) =>
+            mapPublicProductToProduct(row, inferProductCategoryFromRow(row), row.category_path || "全部商品")
+          )
+        : []
   );
-  const [total, setTotal] = useState(() => initialCached?.total ?? 0);
-  const [totalPages, setTotalPages] = useState(() => initialCached?.totalPages ?? 1);
-  const [loading, setLoading] = useState(() => !initialCached);
+  const [total, setTotal] = useState(() => initialCached?.total ?? (hasSsrSeed ? (initialTotal ?? initialProducts!.length) : 0));
+  const [totalPages, setTotalPages] = useState(() => initialCached?.totalPages ?? (hasSsrSeed ? (initialTotalPages ?? 1) : 1));
+  const [loading, setLoading] = useState(() => !hasInitialData);
   const [showOverlayLoader, setShowOverlayLoader] = useState(false);
-  const [loadedRenderKey, setLoadedRenderKey] = useState(() => (initialCached ? initialRenderKey : ""));
+  const [loadedRenderKey, setLoadedRenderKey] = useState(() => (hasInitialData ? initialRenderKey : ""));
   const [error, setError] = useState("");
   const [retryNonce, setRetryNonce] = useState(0);
   const [countHints, setCountHints] = useState<Record<string, number>>({});
@@ -292,7 +311,7 @@ export default function AllProductsContent() {
   // Strictly only show the four storefront catalog categories in Resource Center.
   // Never append legacy/non-catalog level-1 DB rows such as "账号充值" or "推广赚钱".
   const primaryCategories = useMemo<PublicCategory[]>(() => {
-    const rows = categorySnapshot.rows;
+    const rows = categorySnapshot.rows ?? (initialCategories && initialCategories.length > 0 ? initialCategories : null);
     if (!rows) return [];
     const seen = new Set<string>();
     const ordered: PublicCategory[] = [];
@@ -304,7 +323,7 @@ export default function AllProductsContent() {
       }
     }
     return ordered;
-  }, [categorySnapshot.rows]);
+  }, [categorySnapshot.rows, initialCategories]);
 
   const activeTabKey = primaryCategoryId || "__all__";
 
@@ -425,6 +444,7 @@ export default function AllProductsContent() {
     };
 
     const cached = peekPublicProductPage(query);
+    const hasCurrentSsrList = loadedRenderKey === currentKey && products.length > 0;
     if (cached) {
       const alreadyCommitted =
         lastCommittedRef.current?.key === currentKey &&
@@ -442,7 +462,7 @@ export default function AllProductsContent() {
         setError("");
         lastCommittedRef.current = { key: currentKey, result: cached };
       }
-    } else {
+    } else if (!hasCurrentSsrList) {
       lastCommittedRef.current = null;
       setLoading(true);
       setError("");
@@ -482,6 +502,11 @@ export default function AllProductsContent() {
           (loadError as { name?: string })?.name === "AbortError" ||
           reqId !== requestIdRef.current
         ) {
+          return;
+        }
+        // Keep already-rendered SSR products intact on transient client refresh failure
+        // so crawlers and visitors never see a false "商品读取失败" placeholder.
+        if (hasCurrentSsrList) {
           return;
         }
         lastCommittedRef.current = null;
@@ -879,7 +904,7 @@ export default function AllProductsContent() {
 
           {/* 商品滚动网格区 */}
           {error ? (
-            <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <div data-nosnippet className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
               {error}
               <button
                 type="button"
@@ -1039,6 +1064,19 @@ export default function AllProductsContent() {
                 const cleanDesc = stripProductSubcategoryPrefix(product.description);
                 const imageSrc = resolveProductImageSrc(product.imageUrl, product);
                 const displayName = formatStorefrontProductName(product.name, product);
+                const slugOrId =
+                  (typeof product.slug === "string" && product.slug.trim()) ||
+                  (typeof product.metadata?.slug === "string" && product.metadata.slug.trim()) ||
+                  product.id;
+                const productDetailHref = `/products/${encodeURIComponent(slugOrId)}`;
+                const handleProductAnchorClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
+                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+                    rememberProductCardPreview(product);
+                    return;
+                  }
+                  event.preventDefault();
+                  handleOpenProduct(product);
+                };
 
                 return (
                   <div
@@ -1048,10 +1086,10 @@ export default function AllProductsContent() {
                     style={!isMobile && index < 14 ? { animationDelay: `${Math.min(index * 24, 220)}ms` } : undefined}
                   >
                     {isMobile ? (
-                      <button
-                        type="button"
+                      <a
+                        href={productDetailHref}
                         data-testid="mobile-all-product-card"
-                        onClick={() => handleOpenProduct(product)}
+                        onClick={handleProductAnchorClick}
                         className="group flex w-full flex-col rounded-2xl border border-[#efe2d5] bg-white/95 px-3.5 py-3 text-left shadow-[0_4px_14px_-8px_rgba(91,62,38,0.18)] transition-all active:scale-[0.99]"
                       >
                         {/* 上半部：图标 + 整行舒展商品标题与简述 */}
@@ -1130,10 +1168,10 @@ export default function AllProductsContent() {
                             </>
                           ) : null}
                         </div>
-                      </button>
+                      </a>
                     ) : (
-                      <button
-                        type="button"
+                      <a
+                        href={productDetailHref}
                         onMouseEnter={() => {
                           setHoveredProductId(product.id);
                           rememberProductCardPreview(product);
@@ -1144,7 +1182,7 @@ export default function AllProductsContent() {
                           rememberProductCardPreview(product);
                         }}
                         onBlur={() => setHoveredProductId((prev) => (prev === product.id ? "" : prev))}
-                        onClick={() => handleOpenProduct(product)}
+                        onClick={handleProductAnchorClick}
                         className="group flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-white px-3.5 py-3 text-left transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-[1px] hover:border-orange-300/80 hover:shadow-[0_10px_24px_-14px_rgba(169,103,52,0.28)]"
                       >
                         <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -1216,7 +1254,7 @@ export default function AllProductsContent() {
                             </div>
                           ) : null}
                         </div>
-                      </button>
+                      </a>
                     )}
                   </div>
                 );

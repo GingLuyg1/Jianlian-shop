@@ -129,9 +129,9 @@ export default function EncMobileProductDetails({ product }: EncMobileProductDet
               <Cpu className="h-3.5 w-3.5" />
               <span>NATIVE US 5G TRIPLE-CUT HARDWARE</span>
             </div>
-            <h1 className="text-3xl font-black tracking-tight text-white sm:text-4xl">
+            <h2 className="text-3xl font-black tracking-tight text-white sm:text-4xl">
               Enc Mobile · 美国原生 5G 极客通讯终端
-            </h1>
+            </h2>
             <p className="max-w-2xl text-sm font-medium leading-relaxed text-slate-300">
               搭载正规美国三大运营商之首 T-Mobile 原生 5G 独立组网协议，纯血美国本土移动号段。
               专为极客架构师、出海开发者及跨境金融量身打造，彻底封堵风控拦截与虚拟号降权。

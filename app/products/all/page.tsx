@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 
 import AllProductsContent from "@/components/products/AllProductsContent";
 import { buildPageMetadata } from "@/lib/seo";
+import { loadAllProductsSsrData } from "@/lib/seo/catalog-ssr";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = buildPageMetadata({
   title: "全部商品",
@@ -11,6 +14,14 @@ export const metadata: Metadata = buildPageMetadata({
   alternatePaths: { zhPath: "/products/all", enPath: "/en/products/all" },
 });
 
-export default function AllProductsPage() {
-  return <AllProductsContent />;
+export default async function AllProductsPage() {
+  const ssrData = await loadAllProductsSsrData(1, 48);
+  return (
+    <AllProductsContent
+      initialCategories={ssrData.categories}
+      initialProducts={ssrData.products}
+      initialTotal={ssrData.total}
+      initialTotalPages={ssrData.totalPages}
+    />
+  );
 }
