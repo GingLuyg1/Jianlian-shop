@@ -6,6 +6,23 @@
 
 ---
 
+### [2026-12-21 任务 2 · 后台「用户行为分析」与「工单处理」双页重构（待部署上线）]
+- **分支 / 基线**：`feat/admin-behavior-tickets-redesign-20261221`（基于 `origin/main` `8fc88686dc70b9921944a794450300407fa1adda`）
+- **PR 创建链接**：`https://github.com/GingLuyg1/Jianlian-shop/compare/main...feat/admin-behavior-tickets-redesign-20261221?expand=1`
+- **子任务 2A · 后台「用户行为分析」**（`app/admin/behavior/page.tsx`、`components/admin/behavior/BehaviorCharts.tsx`）：
+  - 保持 `/api/admin/behavior` 接口契约与后端统计逻辑完全不变；
+  - 复用 `AdminPageShell`、`GlassCard`、`AdminEmptyState`、`AdminErrorState`、`AdminTableSkeleton` 及项目内置 `echarts`（`6.1.0`）；
+  - 重构为紧凑日期快捷筛选条 + 可收起「更多筛选」+ 可折叠「口径说明」面板、Liquid Glass KPI 四卡、ECharts 每日 UV/PV/会话渐变折线面积图、外部来源与设备类别横向条形图、访客/会话双视角转化漏斗可视化与对照卡片、可搜索可排序商品表现表（附转化率进度条）及匿名会话路径时间轴卡片。
+- **子任务 2B · 后台「工单处理」**（`app/admin/tickets/page.tsx`、`components/admin/tickets/TicketCustomerContextPanel.tsx`）：
+  - 升级为现代三栏工作台布局（`xl:grid-cols-[308px_minmax(0,1fr)_296px]`）：左栏紧凑会话列表（状态筛选胶囊 + 搜索）、中栏消息气泡与固定底部回复框、右栏客户信息面板（客户邮箱复制、关联订单快速跳转 `/admin/orders?search=<订单号或邮箱>`、历史工单统计与切换、一键插入常用快捷回复模板）；
+  - 全量统一使用 `AdminStatusBadge`，并 100% 保留回复、引用、撤回/删除、右键菜单、单次 `onPaste` 粘贴截图、附件上传（`TICKET_ALLOWED_ATTACHMENT_ACCEPT`）、安全图片校验（`isSafeAdminTicketImageSrc` + `no-referrer`）、标记已处理/标记工单与未读回执等全部既有能力。
+- **验证状态（待部署上线）**：
+  - 桌面 `1440px` 宽实测全部 6 个视图零错位零溢出（`docOverflow: false, shellOverflow: false, pageErrors: 0`），右栏快捷回复插入与 `/admin/orders?search=` 跳转链接验证通过；
+  - 截图目录：`C:/Users/27966/.gemini/antigravity/brain/f0946a91-d735-40ac-90d6-71c4aa84f533/scratch/screenshots/task2/`；
+  - 新增 `tests/unit/admin-behavior-and-tickets-redesign.test.mjs`，单测、`npm run test:contracts`、`npm run typecheck`、`npm run build` 全绿；未触碰 `lib/providers/fivesim/*`、`components/temp-phone/*`、SQL/Migration 与环境变量。
+
+---
+
 ### [2026-12-21 全球接码 5SIM RECEIVED 误判修复 + Muse 订单收尾]
 - **PR #183 正式上线与 Muse 订单闭环**：
   - 已先回收 VPS 冗余 Docker build cache 释放 `14.4GB` 空间，并通过 `scripts/production-release.sh`（`JIANLIAN_SMOKE_PORT=3003`）将 PR #183（`66c156066ec5`）正式发布上线，旧发布清理后仅保留当前与回滚两版；后台「用户管理」同邮箱游客/注册号已自动归并；
