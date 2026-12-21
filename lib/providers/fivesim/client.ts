@@ -196,7 +196,9 @@ export function normalizeFivesimStatus(
   if (upper === "CANCELED" || upper === "CANCELLED") return "canceled";
   if (upper === "TIMEOUT") return "timeout";
   if (upper === "BANNED") return "banned";
-  if (upper === "RECEIVED" || smsCount > 0) return "received";
+  // 5SIM "RECEIVED" means the number is assigned and waiting for SMS, not that an SMS arrived.
+  // Only a real SMS entry may move the activation to "received"; otherwise keep polling as pending.
+  if (smsCount > 0) return "received";
   return "pending";
 }
 
