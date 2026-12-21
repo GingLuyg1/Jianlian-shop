@@ -25,6 +25,7 @@ export type AdminMfaGateResult =
       message: string;
     };
 
+export function normalizePolicyPathname(pathname: string | null | undefined): string;
 export function extractHostHeaderHostname(raw: string | null | undefined): string;
 export function parseAdminHosts(rawAdminHost: string | null | undefined): string[];
 export function isAdminHostConfigured(env?: Record<string, string | undefined>): boolean;
@@ -51,3 +52,31 @@ export function evaluateAdminMfaGate(input: {
   kind: "page" | "api";
   mfaMode?: AdminMfaMode;
 }): AdminMfaGateResult;
+
+export type AuthoritativeMfaAssuranceLevel = {
+  currentLevel: "aal1" | "aal2" | null;
+  nextLevel: "aal1" | "aal2" | null;
+  error: unknown;
+};
+
+export function decodeJwtPayload(jwt: string | null | undefined): Record<string, unknown> | null;
+export function deriveAuthoritativeMfaAssuranceLevel(input: {
+  accessToken: string | null | undefined;
+  verifiedUser: { id?: string; factors?: Array<{ status?: string }> } | null | undefined;
+}): {
+  currentLevel: "aal1" | "aal2" | null;
+  nextLevel: "aal1" | "aal2" | null;
+  error: string | null;
+};
+export function resolveServerMfaAssuranceLevel(
+  supabase: {
+    auth: {
+      getSession: () => Promise<{ data?: { session?: { access_token?: string } | null } | null; error?: unknown }>;
+      getUser: (jwt?: string) => Promise<{
+        data?: { user?: { id?: string; factors?: Array<{ status?: string }> } | null } | null;
+        error?: unknown;
+      }>;
+    };
+  },
+  verifiedUser?: { id?: string; factors?: Array<{ status?: string }> } | null
+): Promise<AuthoritativeMfaAssuranceLevel>;

@@ -1,6 +1,6 @@
 ﻿import { NextRequest, NextResponse } from "next/server";
 
-import { getServerSuperAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { auditEmailAdminAction, summarizeEmailError } from "@/lib/email/jobs";
 import { getAllowedTemplateVariables, validateSafeEmailHtml, validateTemplateVariables } from "@/lib/email/templates";
@@ -13,7 +13,7 @@ function json(data: unknown, init?: ResponseInit) {
 
 async function requireSuperAdmin(request: Request) {
   const admin = await getServerSuperAdminContext();
-  if (!admin.ok) return { ok: false as const, response: json({ error: admin.message }, { status: admin.status }) };
+  if (!admin.ok) return { ok: false as const, response: adminAuthErrorResponse(admin) };
   const service = getSupabaseServiceRoleClient();
   if (!service) return { ok: false as const, response: json({ error: "后台服务未配置：缺少 SUPABASE_SERVICE_ROLE_KEY。" }, { status: 503 }) };
   return { ok: true as const, admin, service };

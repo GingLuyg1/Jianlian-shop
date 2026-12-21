@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { invalidateDashboardSummaryCache } from "@/lib/admin/dashboard-summary-cache";
 import { invalidateServerCache } from "@/lib/cache/server-memory-cache";
-import { getServerAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerAdminContext } from "@/lib/auth/require-admin";
 import { enforceAdminWriteGuard } from "@/lib/security/rate-limit";
 import {
   markTicketMessagesRead,
@@ -27,7 +27,7 @@ function toSafeTicketError(err: unknown, fallback: string) {
 export async function GET(request: Request) {
   const admin = await getServerAdminContext();
   if (!admin.ok) {
-    return NextResponse.json({ error: admin.message }, { status: admin.status });
+    return adminAuthErrorResponse(admin);
   }
 
   try {
@@ -46,7 +46,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const admin = await getServerAdminContext();
   if (!admin.ok) {
-    return NextResponse.json({ error: admin.message }, { status: admin.status });
+    return adminAuthErrorResponse(admin);
   }
 
   const guardError = enforceAdminWriteGuard(request, admin.user.id, "ticket_reply", 16 * 1024 * 1024);
@@ -101,7 +101,7 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   const admin = await getServerAdminContext();
   if (!admin.ok) {
-    return NextResponse.json({ error: admin.message }, { status: admin.status });
+    return adminAuthErrorResponse(admin);
   }
 
   const guardError = enforceAdminWriteGuard(request, admin.user.id, "ticket_update", 32 * 1024);

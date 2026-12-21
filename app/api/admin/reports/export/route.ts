@@ -1,7 +1,7 @@
 ﻿import { NextResponse } from "next/server";
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
-import { checkAdminModulePermission, getServerAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, checkAdminModulePermission, getServerAdminContext } from "@/lib/auth/require-admin";
 import { buildCsv, exportFileName, loadBusinessReport, normalizeReportError, normalizeReportRange } from "@/lib/reports/business-reports";
 import { checkRateLimit, getAdminRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -27,7 +27,7 @@ export async function GET(request: Request) {
   const admin = await getServerAdminContext();
   if (!admin.ok) {
     await writeAdminAuditLog({ request, action: "export_report_csv", module: "system", result: "denied", errorMessage: admin.message });
-    return NextResponse.json({ error: admin.message }, { status: admin.status });
+    return adminAuthErrorResponse(admin);
   }
 
   const rateLimit = checkRateLimit("admin_write", getAdminRateLimitKey(admin.user.id, "report_export"));

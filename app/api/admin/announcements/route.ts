@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
-import { getServerAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerAdminContext } from "@/lib/auth/require-admin";
 import { revalidateSiteSettingsCache } from "@/lib/cache/cache-tags";
 import { broadcastTelegramAnnouncement } from "@/lib/notifications/telegram";
 
@@ -34,7 +34,7 @@ function announcementError(error: unknown) {
 
 export async function GET() {
   const admin = await getServerAdminContext();
-  if (!admin.ok) return json({ error: admin.message }, admin.status);
+  if (!admin.ok) return adminAuthErrorResponse(admin);
   const { data, error } = await admin.supabase.from("announcements").select("id,title,content,announcement_type,is_enabled,starts_at,ends_at,sort_order,placement,created_at,updated_at").order("sort_order", { ascending: true }).order("created_at", { ascending: false });
   if (error) return json({ error: announcementError(error) }, 500);
   return json({ announcements: data ?? [] });
@@ -42,7 +42,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   const admin = await getServerAdminContext();
-  if (!admin.ok) return json({ error: admin.message }, admin.status);
+  if (!admin.ok) return adminAuthErrorResponse(admin);
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const action = cleanText(body?.action, 30);
   try {

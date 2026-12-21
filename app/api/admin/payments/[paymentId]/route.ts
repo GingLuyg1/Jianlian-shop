@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
-import { getServerAdminContext, getServerSuperAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerAdminContext, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import {
   adminOrderPaymentSelect,
   adminRechargeSelect,
@@ -63,7 +63,7 @@ export async function GET(request: Request, props: RouteContext) {
       result: "denied",
       errorMessage: admin.message,
     });
-    return NextResponse.json({ error: admin.message }, { status: admin.status });
+    return adminAuthErrorResponse(admin);
   }
 
   const source = new URL(request.url).searchParams.get("source") ?? "order_payments";
@@ -231,7 +231,7 @@ export async function PATCH(request: Request, props: RouteContext) {
       result: "denied",
       errorMessage: admin.message,
     });
-    return NextResponse.json({ error: admin.message }, { status: admin.status });
+    return adminAuthErrorResponse(admin);
   }
   const limit = checkRateLimit("admin_write", getAdminRateLimitKey(admin.user.id, "payment_patch"));
   if (!limit.allowed) return limit.response!;

@@ -2,7 +2,7 @@
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { invalidateDashboardSummaryCache } from "@/lib/admin/dashboard-summary-cache";
-import { checkAdminModulePermission, getServerAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, checkAdminModulePermission, getServerAdminContext } from "@/lib/auth/require-admin";
 import { sendOrderDeliveryEmail } from "@/lib/email/order-delivery-email";
 import { normalizeOrderItemDeliveryType } from "@/lib/orders/order-fulfillment-status";
 import { getOrderErrorMessage } from "@/lib/orders/order-queries";
@@ -55,7 +55,7 @@ export async function POST(request: Request, context: RouteContext) {
         result: "denied",
         errorMessage: admin.message,
       });
-      return json({ error: admin.message }, { status: admin.status });
+      return adminAuthErrorResponse(admin);
     }
     auditAdmin = { id: admin.user.id, email: admin.user.email };
     const deliveryPermission = checkAdminModulePermission(admin.adminAuthorization, "orders.delivery");

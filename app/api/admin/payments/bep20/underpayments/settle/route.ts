@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
-import { getServerSuperAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { getAdminBep20UnderpaymentPreview } from "@/lib/payments/bep20-underpayment-admin";
 import {
   mapAdminUnderpaymentAuthorizationFailure,
@@ -42,6 +42,9 @@ export async function POST(request: Request) {
   const startedAt = Date.now();
   const admin = await getServerSuperAdminContext();
   if (!admin.ok) {
+    if (admin.status === 404) {
+      return adminAuthErrorResponse(admin);
+    }
     await writeAdminAuditLog({
       request,
       action: "settle_bep20_underpayment_to_wallet",
@@ -50,6 +53,9 @@ export async function POST(request: Request) {
       result: "denied",
       errorMessage: admin.message,
     });
+    if (admin.code) {
+      return adminAuthErrorResponse(admin);
+    }
     const safe = mapAdminUnderpaymentAuthorizationFailure(admin.status, admin.message);
     return jsonFailure(safe.code, safe.message, safe.status);
   }

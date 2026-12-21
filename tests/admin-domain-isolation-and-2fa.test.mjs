@@ -4,13 +4,18 @@ import path from "node:path";
 import test from "node:test";
 
 import {
+  decodeJwtPayload,
+  deriveAuthoritativeMfaAssuranceLevel,
   evaluateAdminHostDecision,
   evaluateAdminMfaGate,
   extractHostHeaderHostname,
   isAdmin2FARequired,
   isAdminHostConfigured,
   isAdminHostRequest,
+  isStaticAssetPath,
+  normalizePolicyPathname,
   parseAdminHosts,
+  resolveServerMfaAssuranceLevel,
 } from "../lib/auth/admin-security-policy.mjs";
 
 import {
@@ -489,4 +494,358 @@ test("[Security Contracts] Dual rate limits, aal2 regenerate guard, zero bypass 
   assert.match(migration, /enable row level security/i);
   assert.match(migration, /revoke all on table public\.admin_mfa_recovery_codes from public, anon, authenticated/i);
   assert.match(migration, /where user_id = p_user_id[\s\S]*and code_hash = p_code_hash[\s\S]*and used_at is null/i);
+});
+
+function buildUnsignedTestJwt(payload) {
+  const b64url = (obj) =>
+    Buffer.from(JSON.stringify(obj), "utf8")
+      .toString("base64")
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_")
+      .replace(/=+$/g, "");
+  return `${b64url({ alg: "HS256", typ: "JWT" })}.${b64url(payload)}.sig`;
+}
+
+test("[P0-1] authoritative server MFA AAL resists forged cookie session.user.factors=[] downgrade", async () => {
+  const userId = "11111111-2222-3333-4444-555555555555";
+  const aal1Jwt = buildUnsignedTestJwt({ sub: userId, aal: "aal1", role: "authenticated" });
+  const aal2Jwt = buildUnsignedTestJwt({ sub: userId, aal: "aal2", role: "authenticated" });
+  const otherUserJwt = buildUnsignedTestJwt({ sub: "99999999-9999-9999-9999-999999999999", aal: "aal2" });
+
+  assert.equal(decodeJwtPayload(aal1Jwt)?.aal, "aal1");
+  assert.equal(decodeJwtPayload("not-a-jwt"), null);
+
+  // Authoritative Auth Server user has a verified TOTP factor,
+  // while attacker tampered unsigned cookie session.user.factors to []!
+  const authoritativeUserWithTotp = {
+    id: userId,
+    factors: [{ id: "totp-1", factor_type: "totp", status: "verified" }],
+  };
+  const mockSupabaseTamperedCookie = {
+    auth: {
+      async getSession() {
+        return {
+          data: {
+            session: {
+              access_token: aal1Jwt,
+              user: { id: userId, factors: [] }, // Tampered cookie!
+            },
+          },
+          error: null,
+        };
+      },
+      async getUser(jwt) {
+        assert.equal(jwt, aal1Jwt);
+        return { data: { user: authoritativeUserWithTotp }, error: null };
+      },
+    },
+  };
+
+  // Both with pre-verified authoritative user and without (fetches via getUser(accessToken)),
+  // server MUST derive aal1 -> aal2 and NEVER downgrade to aal1 -> aal1.
+  const resWithUser = await resolveServerMfaAssuranceLevel(
+    mockSupabaseTamperedCookie,
+    authoritativeUserWithTotp
+  );
+  assert.equal(resWithUser.error, null);
+  assert.equal(resWithUser.currentLevel, "aal1");
+  assert.equal(resWithUser.nextLevel, "aal2");
+
+  const resWithoutUser = await resolveServerMfaAssuranceLevel(mockSupabaseTamperedCookie);
+  assert.equal(resWithoutUser.error, null);
+  assert.equal(resWithoutUser.currentLevel, "aal1");
+  assert.equal(resWithoutUser.nextLevel, "aal2");
+
+  // Confirm gate blocks /admin/security and /api/admin/mfa/status under aal1 -> aal2
+  const securityPageGate = evaluateAdminMfaGate({
+    require2fa: true,
+    currentLevel: resWithUser.currentLevel,
+    nextLevel: resWithUser.nextLevel,
+    pathname: "/admin/security",
+    kind: "page",
+  });
+  assert.equal(securityPageGate.allowed, false);
+  assert.equal(securityPageGate.code, "MFA_REQUIRED");
+  assert.equal(securityPageGate.redirectTo, "/admin/mfa-verify");
+
+  // Unenrolled authoritative user (no verified factors) => aal1 -> aal1
+  const unenrolled = deriveAuthoritativeMfaAssuranceLevel({
+    accessToken: aal1Jwt,
+    verifiedUser: { id: userId, factors: [{ id: "totp-pending", status: "unverified" }] },
+  });
+  assert.equal(unenrolled.error, null);
+  assert.equal(unenrolled.currentLevel, "aal1");
+  assert.equal(unenrolled.nextLevel, "aal1");
+
+  // Verified aal2 token => aal2 -> aal2
+  const verified = deriveAuthoritativeMfaAssuranceLevel({
+    accessToken: aal2Jwt,
+    verifiedUser: authoritativeUserWithTotp,
+  });
+  assert.equal(verified.error, null);
+  assert.equal(verified.currentLevel, "aal2");
+  assert.equal(verified.nextLevel, "aal2");
+
+  // Subject mismatch / invalid AAL / missing access token => fail-closed
+  const subMismatch = deriveAuthoritativeMfaAssuranceLevel({
+    accessToken: otherUserJwt,
+    verifiedUser: authoritativeUserWithTotp,
+  });
+  assert.equal(subMismatch.currentLevel, null);
+  assert.equal(subMismatch.nextLevel, null);
+  assert.equal(subMismatch.error, "TOKEN_SUBJECT_MISMATCH");
+
+  const missingAal = deriveAuthoritativeMfaAssuranceLevel({
+    accessToken: buildUnsignedTestJwt({ sub: userId }),
+    verifiedUser: authoritativeUserWithTotp,
+  });
+  assert.equal(missingAal.currentLevel, null);
+  assert.equal(missingAal.nextLevel, null);
+  assert.equal(missingAal.error, "INVALID_AAL_CLAIM");
+
+  // Source contract: NEVER call no-arg supabase.auth.mfa.getAuthenticatorAssuranceLevel() on server
+  const mw = read("middleware.ts");
+  const reqAdmin = read("lib/auth/require-admin.ts");
+  assert.doesNotMatch(mw, /getAuthenticatorAssuranceLevel\s*\(\s*\)/, "middleware.ts must NEVER call no-arg getAuthenticatorAssuranceLevel()");
+  assert.doesNotMatch(reqAdmin, /getAuthenticatorAssuranceLevel\s*\(\s*\)/, "require-admin.ts must NEVER call no-arg getAuthenticatorAssuranceLevel()");
+  assert.match(mw, /resolveServerMfaAssuranceLevel\(supabase,\s*user\)/);
+  assert.match(reqAdmin, /resolveServerMfaAssuranceLevel\(supabase,\s*verifiedUser/);
+});
+
+test("[P0-2] static asset helper & middleware matcher never skip /admin/*, /api/*, or multi-segment .js/.png paths", () => {
+  // MUST return false for any /admin/*, /api/*, or multi-segment dynamic path even with static extension
+  for (const nonStatic of [
+    "/admin/users/anything.js",
+    "/ADMIN/users/anything.js",
+    "/admin/orders/report.css",
+    "/products/foo.png",
+    "/api/admin/users/a.js",
+    "/API/ADMIN/users/a.js",
+    "/api/orders/foo.webp",
+    "/account/avatar.png",
+    "/admin.js/evil",
+    "/favicon.ico/evil",
+  ]) {
+    assert.equal(isStaticAssetPath(nonStatic), false, `isStaticAssetPath(${nonStatic}) must be false`);
+  }
+
+  // Explicit static prefixes & root-level single-segment static files remain allowed
+  for (const validStatic of [
+    "/_next/static/chunks/main.js",
+    "/images/hero.png",
+    "/public/icon.svg",
+    "/assets/jianlian-brand-logo-96-v2.webp",
+    "/favicon.ico",
+    "/robots.txt",
+    "/sitemap.xml",
+    "/sw.js",
+    "/og-cover.png",
+  ]) {
+    assert.equal(isStaticAssetPath(validStatic), true, `isStaticAssetPath(${validStatic}) must be true`);
+  }
+
+  // Host isolation must block suffix-spoofed paths on both sides
+  const adminHostEnv = "admin.jianlian.shop";
+  assert.equal(
+    evaluateAdminHostDecision({ hostHeader: "www.jianlian.shop", pathname: "/admin/users/anything.js", adminHostEnv }).status,
+    404
+  );
+  assert.equal(
+    evaluateAdminHostDecision({ hostHeader: "www.jianlian.shop", pathname: "/api/admin/users/a.js", adminHostEnv }).status,
+    404
+  );
+  assert.equal(
+    evaluateAdminHostDecision({ hostHeader: "admin.jianlian.shop", pathname: "/products/foo.png", adminHostEnv }).status,
+    404
+  );
+
+  // Inspect actual middleware.ts config.matcher regex to guarantee these paths are NEVER skipped
+  const mw = read("middleware.ts");
+  assert.doesNotMatch(mw, /\.\*\\\\\.\(\?:js\|css/, "middleware matcher must NOT globally skip .*\\.(js|css|...)$");
+  const matcherMatch = mw.match(/matcher:\s*\[\s*"([^"]+)"\s*,?\s*\]/);
+  assert.ok(matcherMatch, "middleware.ts must export config.matcher");
+  const rawPattern = matcherMatch[1].replace(/\\\\/g, "\\");
+  const matcherRegex = new RegExp(`^${rawPattern}$`);
+
+  for (const mustRunMiddleware of [
+    "/admin/users/anything.js",
+    "/products/foo.png",
+    "/api/admin/users/a.js",
+    "/admin",
+    "/ADMIN/orders",
+    "/login/",
+    "/favicon.ico/bypass",
+  ]) {
+    assert.equal(
+      matcherRegex.test(mustRunMiddleware),
+      true,
+      `middleware matcher MUST match ${mustRunMiddleware} so Host guard & x-admin-pathname stripping always execute`
+    );
+  }
+
+  for (const maySkipMiddleware of [
+    "/_next/static/chunks/main.js",
+    "/images/banner.png",
+    "/public/demo.svg",
+    "/assets/logo.webp",
+    "/favicon.ico",
+    "/robots.txt",
+    "/sitemap.xml",
+  ]) {
+    assert.equal(
+      matcherRegex.test(maySkipMiddleware),
+      false,
+      `middleware matcher should skip static asset ${maySkipMiddleware}`
+    );
+  }
+});
+
+test("[P1-1] path case and trailing slash normalization across Host guard and MFA gate", () => {
+  assert.equal(normalizePolicyPathname("/"), "/");
+  assert.equal(normalizePolicyPathname("///"), "/");
+  assert.equal(normalizePolicyPathname("/ADMIN"), "/admin");
+  assert.equal(normalizePolicyPathname("/Admin/orders/"), "/admin/orders");
+  assert.equal(normalizePolicyPathname("/API/ADMIN/users/"), "/api/admin/users");
+  assert.equal(normalizePolicyPathname("/login/"), "/login");
+
+  const adminHostEnv = "admin.jianlian.shop";
+
+  // Non-ADMIN_HOST must 404 uppercase / mixed-case / trailing-slash / repeated-slash admin paths
+  for (const variant of ["/ADMIN", "/Admin/orders", "/Admin/orders/", "/API/ADMIN/users", "/API/ADMIN/users/", "//admin", "//api//admin/orders"]) {
+    const decision = evaluateAdminHostDecision({
+      hostHeader: "www.jianlian.shop",
+      pathname: variant,
+      adminHostEnv,
+    });
+    assert.equal(decision.action, "not_found", `Expected 404 on non-admin host for ${variant}`);
+    assert.equal(decision.status, 404);
+  }
+
+  // ADMIN_HOST must allow /login/ and uppercase/trailing-slash admin paths
+  for (const allowedVariant of ["/login/", "/LOGIN/", "/ADMIN/", "/Admin/Security/", "/API/ADMIN/MFA/STATUS/"]) {
+    const decision = evaluateAdminHostDecision({
+      hostHeader: "admin.jianlian.shop",
+      pathname: allowedVariant,
+      adminHostEnv,
+    });
+    assert.equal(decision.action, "allow", `Expected allow on admin host for ${allowedVariant}`);
+  }
+
+  // MFA gate whitelists also normalize case & trailing slash
+  assert.equal(
+    evaluateAdminMfaGate({
+      require2fa: true,
+      currentLevel: "aal1",
+      nextLevel: "aal1",
+      pathname: "/ADMIN/SECURITY/",
+      kind: "page",
+    }).allowed,
+    true
+  );
+  assert.equal(
+    evaluateAdminMfaGate({
+      require2fa: true,
+      currentLevel: "aal1",
+      nextLevel: "aal2",
+      pathname: "/Admin/Mfa-Verify/",
+      kind: "page",
+    }).allowed,
+    true
+  );
+  assert.equal(
+    evaluateAdminMfaGate({
+      require2fa: true,
+      currentLevel: "aal1",
+      nextLevel: "aal2",
+      pathname: "/API/ADMIN/MFA/RECOVERY/",
+      kind: "api",
+    }).allowed,
+    true
+  );
+});
+
+test("[P1-2 & P1-3] unified adminAuthErrorResponse across all /api/admin routes & ADMIN_HOST login isolation", () => {
+  const reqAdmin = read("lib/auth/require-admin.ts");
+  assert.match(reqAdmin, /export function adminAuthErrorResponse\(/);
+  assert.match(reqAdmin, /if \(failure\.status === 404\)\s*\{\s*return new NextResponse\(null,\s*\{\s*status:\s*404\s*\}\);/);
+
+  // Scan every app/api/admin/**/route.ts that calls getServer(Super)?AdminContext
+  const walk = (dir) => {
+    const out = [];
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) out.push(...walk(full));
+      else if (entry.name === "route.ts") out.push(full);
+    }
+    return out;
+  };
+  const adminRoutes = walk(path.join(root, "app", "api", "admin"));
+  let checkedRoutes = 0;
+  for (const full of adminRoutes) {
+    const src = fs.readFileSync(full, "utf8");
+    if (!/getServer(?:Super)?AdminContext/.test(src)) continue;
+    checkedRoutes += 1;
+    const rel = path.relative(root, full).replace(/\\/g, "/");
+    assert.match(src, /adminAuthErrorResponse/, `${rel} must use adminAuthErrorResponse to preserve MFA codes and empty-body 404`);
+    assert.doesNotMatch(
+      src,
+      /return\s+(?:NextResponse\.)?json\(\s*\{\s*error:\s*(?:admin|superAdmin)\.message\s*\}\s*,\s*\{\s*status:\s*(?:admin|superAdmin)\.status/,
+      `${rel} must not drop admin.code on auth error`
+    );
+  }
+  assert.ok(checkedRoutes >= 50, `Expected >= 50 admin routes checked, got ${checkedRoutes}`);
+
+  // P1-3: /login detects ADMIN_HOST from Host header and AuthScreen defaults to /admin while hiding C-end entry points
+  const loginPage = read("app/login/page.tsx");
+  assert.match(loginPage, /isAdminHostConfigured/);
+  assert.match(loginPage, /isAdminHostRequest\(hdrs\.get\("host"\)/);
+  assert.doesNotMatch(loginPage, /x-forwarded-host/i);
+  assert.match(loginPage, /isAdminHost=\{isAdminHost\}/);
+
+  const authScreen = read("components/auth/AuthScreen.tsx");
+  assert.match(authScreen, /isAdminHost\?:\s*boolean/);
+  assert.match(authScreen, /authenticatedAutoTarget/);
+  assert.match(authScreen, /resolvedAdminTarget/);
+  assert.match(authScreen, /\{!isAdminHost \?[\s\S]*?<AlternateLoginMethods/);
+});
+
+test("[P2-1 & P2-3] revokeWarning alert propagation and 3-source service_role check in migration RPCs", async () => {
+  // P2-1 runtime check: when revokeRemainingCodes fails, sendAlert receives revokeWarning: true
+  const { codes } = generateRecoveryCodeSet();
+  const capturedAlerts = [];
+  const outcome = await executeAdminMfaRecoveryUnbind({
+    userId: "user-admin-warn",
+    userEmail: "warn@example.com",
+    recoveryCode: codes[0],
+    consumeCode: async () => ({ consumedId: "rec-warn-1" }),
+    listFactors: async () => ({
+      factors: [{ id: "factor-totp-1", factor_type: "totp", status: "verified" }],
+    }),
+    deleteFactor: async () => ({}),
+    revokeRemainingCodes: async () => ({ revokedCount: 0, error: new Error("db_timeout") }),
+    writeAudit: async () => {},
+    sendAlert: async (payload) => {
+      capturedAlerts.push(payload);
+    },
+  });
+  assert.equal(outcome.ok, true);
+  assert.equal(outcome.revokeWarning, true);
+  assert.equal(capturedAlerts.length, 1);
+  assert.equal(capturedAlerts[0].revokeWarning, true);
+  assert.equal(capturedAlerts[0].failed, false);
+
+  const recoveryRoute = read("app/api/admin/mfa/recovery/route.ts");
+  assert.match(recoveryRoute, /revokeWarning/);
+  assert.match(recoveryRoute, /注意：剩余旧恢复码撤销失败，请立即在后台重新生成恢复码/);
+
+  // P2-3: All 3 RPCs in migration must check pg_catalog.current_setting + auth.role() 3-source guard
+  const migration = read("supabase/migrations/20261221140000_admin_mfa_recovery_codes.sql");
+  const threeSourceMatches = migration.match(
+    /pg_catalog\.current_setting\('role',\s*true\)\s*=\s*'service_role'\s+or\s+coalesce\(auth\.role\(\),\s*''\)\s*=\s*'service_role'\s+or\s+coalesce\(pg_catalog\.current_setting\('request\.jwt\.claim\.role',\s*true\),\s*''\)\s*=\s*'service_role'/g
+  );
+  assert.equal(
+    threeSourceMatches?.length ?? 0,
+    3,
+    "All 3 RPCs in admin_mfa_recovery_codes migration must use the 3-source service_role check"
+  );
 });

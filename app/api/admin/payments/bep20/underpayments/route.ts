@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { getServerSuperAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import {
   getAdminBep20UnderpaymentPreview,
   listAdminBep20Underpayments,
@@ -33,9 +33,17 @@ function safeReadError(error: unknown) {
 export async function GET(request: Request) {
   const admin = await getServerSuperAdminContext();
   if (!admin.ok) {
+    if (admin.status === 404) {
+      return adminAuthErrorResponse(admin);
+    }
     return NextResponse.json(
-      { success: false, code: "ADMIN_AUTH_REQUIRED", message: admin.message },
-      { status: admin.status },
+      {
+        success: false,
+        code: admin.code ?? "ADMIN_AUTH_REQUIRED",
+        message: admin.message,
+        error: admin.message,
+      },
+      { status: admin.status, headers: { "Cache-Control": "no-store" } },
     );
   }
 

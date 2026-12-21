@@ -2,7 +2,7 @@
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { isAuditIntegritySchemaMissing, verifyAuditRecordHash } from "@/lib/admin/audit-integrity";
-import { getServerSuperAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +24,7 @@ export async function GET(request: Request) {
       result: "denied",
       errorMessage: admin.message,
     });
-    return NextResponse.json({ error: admin.message }, { status: admin.status });
+    return adminAuthErrorResponse(admin);
   }
 
   

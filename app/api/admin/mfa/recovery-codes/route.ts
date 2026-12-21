@@ -5,7 +5,11 @@ import {
   ADMIN_MFA_RECOVERY_CODE_COUNT,
   generateRecoveryCodeSet,
 } from "@/lib/auth/admin-mfa-recovery-core.mjs";
-import { getAdminMfaAssuranceLevel, getServerAdminContext } from "@/lib/auth/require-admin";
+import {
+  adminAuthErrorResponse,
+  getAdminMfaAssuranceLevel,
+  getServerAdminContext,
+} from "@/lib/auth/require-admin";
 import {
   checkRateLimit,
   getAdminRateLimitKey,
@@ -34,13 +38,7 @@ function noStoreJson(body: unknown, status = 200) {
 export async function POST(request: Request) {
   const admin = await getServerAdminContext({ request, mfaMode: "allow_enroll" });
   if (!admin.ok) {
-    if (admin.status === 404) {
-      return new NextResponse(null, { status: 404 });
-    }
-    return noStoreJson(
-      { error: admin.message, ...(admin.code ? { code: admin.code } : {}) },
-      admin.status
-    );
+    return adminAuthErrorResponse(admin);
   }
 
   const ipRate = checkRateLimit("admin_mfa_codes_generate", getRequestSourceKey(request));
@@ -52,7 +50,7 @@ export async function POST(request: Request) {
   if (!userRate.allowed) return userRate.response!;
 
   const [aal, factorsResult] = await Promise.all([
-    getAdminMfaAssuranceLevel(admin.supabase),
+    getAdminMfaAssuranceLevel(admin.supabase, admin.user),
     admin.supabase.auth.mfa.listFactors(),
   ]);
 

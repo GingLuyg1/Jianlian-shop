@@ -56,6 +56,7 @@ type AuthMode = "login" | "register";
 
 type AuthScreenProps = {
   mode: AuthMode;
+  isAdminHost?: boolean;
 };
 
 async function getLoginRestrictionMessage(
@@ -82,17 +83,30 @@ async function getLoginRestrictionMessage(
   }
 }
 
-export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
+export default function AuthScreen({ mode: initialMode, isAdminHost = false }: AuthScreenProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  // 内部受控的当前登录/注册模式，平滑切换不刷新
-  const [currentMode, setCurrentMode] = useState<AuthMode>(initialMode);
-  const isRegister = currentMode === "register";
+  // 内部受控的当前登录/注册模式，平滑切换不刷新；后台独立域名下严禁切换到 C 端注册模式
+  const [currentMode, setCurrentMode] = useState<AuthMode>(isAdminHost ? "login" : initialMode);
+  const effectiveMode: AuthMode = isAdminHost ? "login" : currentMode;
+  const isRegister = effectiveMode === "register";
 
   const redirectTo = useMemo(
     () => getSafeInternalRedirect(searchParams?.get("redirect") ?? null),
     [searchParams]
+  );
+  const resolvedAdminTarget = useMemo(() => {
+    const normalized = redirectTo.toLowerCase();
+    return normalized === "/admin" || normalized.startsWith("/admin/") ? redirectTo : "/admin";
+  }, [redirectTo]);
+  const authenticatedAutoTarget = useMemo(
+    () => (isAdminHost ? resolvedAdminTarget : redirectTo === "/" ? "/account" : redirectTo),
+    [isAdminHost, redirectTo, resolvedAdminTarget]
+  );
+  const postLoginTarget = useMemo(
+    () => (isAdminHost ? resolvedAdminTarget : redirectTo || "/"),
+    [isAdminHost, redirectTo, resolvedAdminTarget]
   );
   const postSignupTarget = useMemo(
     () => (redirectTo && redirectTo !== "/" ? redirectTo : "/account"),
@@ -143,17 +157,21 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
     setLoginSuccess(true);
   };
 
-  // 当外部传入的 initialMode 变更时同步，并预热真实首页路由
+  // 当外部传入的 initialMode 变更时同步，并预热真实首页或后台路由
   useEffect(() => {
-    setCurrentMode(initialMode);
-  }, [initialMode]);
+    setCurrentMode(isAdminHost ? "login" : initialMode);
+  }, [initialMode, isAdminHost]);
 
   useEffect(() => {
     try {
-      router.prefetch("/");
-      if (redirectTo && redirectTo !== "/") router.prefetch(redirectTo);
+      if (isAdminHost) {
+        router.prefetch(resolvedAdminTarget);
+      } else {
+        router.prefetch("/");
+        if (redirectTo && redirectTo !== "/") router.prefetch(redirectTo);
+      }
     } catch {}
-  }, [redirectTo, router]);
+  }, [isAdminHost, redirectTo, resolvedAdminTarget, router]);
 
   useEffect(() => {
     if (otpCountdown <= 0) return;
@@ -319,6 +337,7 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
 
   // 模式切换平滑更新 URL，不刷新页面
   const switchMode = (nextMode: AuthMode) => {
+    if (isAdminHost && nextMode === "register") return;
     if (currentMode === nextMode) return;
     setCurrentMode(nextMode);
     setError("");
@@ -389,14 +408,14 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
           setError(restriction);
           return;
         }
-        router.replace(redirectTo === "/" ? "/account" : redirectTo);
+        router.replace(authenticatedAutoTarget);
       })
       .catch(() => undefined);
 
     return () => {
       active = false;
     };
-  }, [redirectTo, router]);
+  }, [authenticatedAutoTarget, router]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -585,16 +604,18 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
           setError(loginRestriction);
           return;
         }
-        void fetch("/api/auth/record-ip", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ eventType: "login" }),
-          keepalive: true,
-        }).catch(() => undefined);
+        if (!isAdminHost) {
+          void fetch("/api/auth/record-ip", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ eventType: "login" }),
+            keepalive: true,
+          }).catch(() => undefined);
+        }
       }
 
       triggerSuccessWithButtonRipple();
-      const targetUrl = redirectTo || "/";
+      const targetUrl = postLoginTarget;
       router.replace(targetUrl);
       // 防止 Next.js 客户端导航偶发被阻塞，若 450ms 后仍滞留登录页则安全直跳真实目标页
       window.setTimeout(() => {
@@ -620,14 +641,21 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
 
       <div className="relative mx-auto flex min-h-screen w-full max-w-6xl flex-col px-5 py-6">
         <div className="flex items-center justify-between gap-2">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2 rounded-full bg-white/80 px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm ring-1 ring-orange-200/60 backdrop-blur transition-all hover:scale-[1.02] hover:bg-white hover:text-primary"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            返回首页
-          </Link>
-          <StorefrontLocaleToggle variant="auth" />
+          {isAdminHost ? (
+            <div className="inline-flex items-center gap-2 rounded-full bg-white/80 px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm ring-1 ring-orange-200/60 backdrop-blur">
+              <LockKeyhole className="h-4 w-4 text-primary" />
+              管理后台安全入口
+            </div>
+          ) : (
+            <Link
+              href="/"
+              className="inline-flex items-center gap-2 rounded-full bg-white/80 px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm ring-1 ring-orange-200/60 backdrop-blur transition-all hover:scale-[1.02] hover:bg-white hover:text-primary"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              返回首页
+            </Link>
+          )}
+          {!isAdminHost ? <StorefrontLocaleToggle variant="auth" /> : null}
         </div>
 
         <div className="grid flex-1 items-center gap-8 py-8 lg:grid-cols-[minmax(0,1fr)_430px]">
@@ -687,7 +715,7 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
                 <div className="mt-3 min-h-[430px]">
                   <AnimatedCharacters
                     email={email}
-                    mode={currentMode}
+                    mode={effectiveMode}
                     isTyping={isTyping}
                     showPassword={showPassword}
                     passwordLength={password.length}
@@ -721,46 +749,53 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
                   </div>
                 </div>
 
-                {/* 增加平滑弹簧滑块指示动画的登录/注册 Tab */}
-                <div className="relative mb-6 flex rounded-2xl bg-slate-100/90 p-1">
-                  <div
-                    className={cn(
-                      "absolute top-1 bottom-1 w-[calc(50%-4px)] rounded-xl bg-white shadow-sm transition-transform duration-300 ease-out",
-                      isRegister
-                        ? "translate-x-[calc(100%+8px)]"
-                        : "translate-x-0"
-                    )}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => switchMode("login")}
-                    className={cn(
-                      "relative z-10 flex h-10 flex-1 items-center justify-center rounded-xl text-sm font-semibold transition-colors duration-200",
-                      !isRegister
-                        ? "text-primary"
-                        : "text-slate-500 hover:text-slate-700"
-                    )}
-                  >
-                    登录
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => switchMode("register")}
-                    className={cn(
-                      "relative z-10 flex h-10 flex-1 items-center justify-center rounded-xl text-sm font-semibold transition-colors duration-200",
-                      isRegister
-                        ? "text-primary"
-                        : "text-slate-500 hover:text-slate-700"
-                    )}
-                  >
-                    注册
-                  </button>
-                </div>
+                {/* 后台独立域名仅保留管理员邮箱登录，隐藏被 404 隔离的 C 端注册入口 */}
+                {!isAdminHost ? (
+                  <div className="relative mb-6 flex rounded-2xl bg-slate-100/90 p-1">
+                    <div
+                      className={cn(
+                        "absolute top-1 bottom-1 w-[calc(50%-4px)] rounded-xl bg-white shadow-sm transition-transform duration-300 ease-out",
+                        isRegister
+                          ? "translate-x-[calc(100%+8px)]"
+                          : "translate-x-0"
+                      )}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => switchMode("login")}
+                      className={cn(
+                        "relative z-10 flex h-10 flex-1 items-center justify-center rounded-xl text-sm font-semibold transition-colors duration-200",
+                        !isRegister
+                          ? "text-primary"
+                          : "text-slate-500 hover:text-slate-700"
+                      )}
+                    >
+                      登录
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => switchMode("register")}
+                      className={cn(
+                        "relative z-10 flex h-10 flex-1 items-center justify-center rounded-xl text-sm font-semibold transition-colors duration-200",
+                        isRegister
+                          ? "text-primary"
+                          : "text-slate-500 hover:text-slate-700"
+                      )}
+                    >
+                      注册
+                    </button>
+                  </div>
+                ) : null}
 
                 <div className="mb-5 transition-all duration-200">
                   <h2 className="text-2xl font-black text-slate-900">
-                    {isRegister ? "创建新账号" : "欢迎回来"}
+                    {isAdminHost ? "管理后台登录" : isRegister ? "创建新账号" : "欢迎回来"}
                   </h2>
+                  {isAdminHost ? (
+                    <p className="mt-1 text-xs text-slate-500">
+                      仅限已授权管理员使用邮箱与密码登录，登录后将按策略核验 2FA。
+                    </p>
+                  ) : null}
                 </div>
 
                 <>
@@ -917,25 +952,27 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
                               : PASSWORD_POLICY_DESCRIPTION}
                           </p>
                         ) : null}
-                        {/* 忘记密码移至密码右下角：使用双向平滑 Grid 高度折叠，避免登录<->注册切换时高度瞬跳 */}
-                        <div
-                          className={cn(
-                            "grid transition-all duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]",
-                            !isRegister
-                              ? "grid-rows-[1fr] opacity-100 pt-0.5"
-                              : "grid-rows-[0fr] opacity-0 pointer-events-none pt-0"
-                          )}
-                        >
-                          <div className="min-h-0 overflow-hidden flex justify-end">
-                            <Link
-                              href="/forgot-password"
-                              tabIndex={isRegister ? -1 : 0}
-                              className="text-xs font-medium text-slate-500 transition-colors hover:text-primary"
-                            >
-                              忘记密码？
-                            </Link>
+                        {/* 忘记密码移至密码右下角：后台独立域名隐藏 C 端忘记密码入口 */}
+                        {!isAdminHost ? (
+                          <div
+                            className={cn(
+                              "grid transition-all duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                              !isRegister
+                                ? "grid-rows-[1fr] opacity-100 pt-0.5"
+                                : "grid-rows-[0fr] opacity-0 pointer-events-none pt-0"
+                            )}
+                          >
+                            <div className="min-h-0 overflow-hidden flex justify-end">
+                              <Link
+                                href="/forgot-password"
+                                tabIndex={isRegister ? -1 : 0}
+                                className="text-xs font-medium text-slate-500 transition-colors hover:text-primary"
+                              >
+                                忘记密码？
+                              </Link>
+                            </div>
                           </div>
-                        </div>
+                        ) : null}
                       </div>
 
                       {/* 密码下方的注册附加项：邀请码与用户协议 */}
@@ -1088,17 +1125,19 @@ export default function AuthScreen({ mode: initialMode }: AuthScreenProps) {
                       </Button>
                     </form>
 
-                    {/* 谷歌登录紧跟在登录主按钮正下方 */}
-                    <div className="mt-3">
-                      <AlternateLoginMethods
-                        mode={currentMode}
-                        redirectTo={
-                          redirectTo === "/" ? "/account" : redirectTo
-                        }
-                        inviteCode={inviteCode}
-                        acceptedTerms={acceptedTerms}
-                      />
-                    </div>
+                    {/* 后台独立域名隐藏 C 端第三方 Google 登录按钮（/api/auth/google 在后台白名单外） */}
+                    {!isAdminHost ? (
+                      <div className="mt-3">
+                        <AlternateLoginMethods
+                          mode={effectiveMode}
+                          redirectTo={
+                            redirectTo === "/" ? "/account" : redirectTo
+                          }
+                          inviteCode={inviteCode}
+                          acceptedTerms={acceptedTerms}
+                        />
+                      </div>
+                    ) : null}
                   </>
               </div>
             </div>

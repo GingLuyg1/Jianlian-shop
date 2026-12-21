@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { invalidateDashboardSummaryCache } from "@/lib/admin/dashboard-summary-cache";
-import { getServerSuperAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { handleSnpayLatePaymentApproval } from "@/lib/recharges/snpay-late-payment-admin";
 import { checkRateLimit, getAdminRateLimitKey } from "@/lib/security/rate-limit";
 import {
@@ -34,10 +34,7 @@ export async function POST(request: Request, props: { params: Promise<{ recharge
         errorMessage: "过期付款人工入账需要超级管理员权限。",
       }).catch(() => undefined);
     }
-    return NextResponse.json(
-      { error: admin.message },
-      { status: admin.status },
-    );
+    return adminAuthErrorResponse(admin);
   }
   const limit = checkRateLimit("admin_write", getAdminRateLimitKey(admin.user.id, "recharge_actions"));
   if (!limit.allowed) return limit.response!;

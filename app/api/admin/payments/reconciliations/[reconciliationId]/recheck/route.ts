@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
-import { getServerSuperAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { isUuid } from "@/lib/business/business-ids";
 import { sanitizePaymentError } from "@/lib/payments/admin-payment-queries";
 import { runPaymentReconciliation } from "@/lib/payments/reconciliation-service";
@@ -35,7 +35,7 @@ export async function POST(request: Request, props: RouteContext) {
   const admin = await getServerSuperAdminContext();
   if (!admin.ok) {
     await writeAdminAuditLog({ request, action: "recheck_payment_reconciliation", module: "payments", targetType: "payment_reconciliation", targetId: params.reconciliationId, result: "denied", errorMessage: admin.message });
-    return NextResponse.json({ error: admin.message }, { status: admin.status });
+    return adminAuthErrorResponse(admin);
   }
   const auditAdmin = { id: admin.user.id, email: admin.user.email };
 

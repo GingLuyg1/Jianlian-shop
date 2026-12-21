@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { writeAdminAuditLog, writeRequiredAdminAuditLog } from "@/lib/admin/audit-log-service";
-import { getServerAdminContext, getServerSuperAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerAdminContext, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { deriveRechargeSettlementRate } from "@/lib/payments/recharge-rate.mjs";
 import { currentShanghaiDate, loadCurrentRechargeDailyRate, toPublicRechargeRate } from "@/lib/payments/recharge-rate-service";
 import { invalidateStorefrontUsdtRateCache } from "@/lib/payments/storefront-usdt-rate";
@@ -14,7 +14,7 @@ const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 export async function GET() {
   const admin = await getServerAdminContext();
-  if (!admin.ok) return NextResponse.json({ error: admin.message }, { status: admin.status });
+  if (!admin.ok) return adminAuthErrorResponse(admin);
   const service = getSupabaseServiceRoleClient();
   if (!service) return NextResponse.json({ error: "充值汇率服务不可用" }, { status: 503 });
   try {
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
       result: "denied",
       errorMessage: admin.message,
     });
-    return NextResponse.json({ error: admin.message }, { status: admin.status });
+    return adminAuthErrorResponse(admin);
   }
   const guardError = enforceAdminWriteGuard(request, admin.user.id, "recharge_rate_create", 16 * 1024);
   if (guardError) return guardError;

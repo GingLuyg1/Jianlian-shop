@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { invalidateDashboardSummaryCache } from "@/lib/admin/dashboard-summary-cache";
-import { getServerAdminContext, getServerSuperAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerAdminContext, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { isUuid } from "@/lib/business/business-ids";
 import { enrichReconciliationRows } from "@/lib/payments/reconciliation-account-enrichment";
 import { getReconciliationErrorMessage, isReconciliationSchemaMissing, normalizeReconciliationRows } from "@/lib/payments/reconciliation-service";
@@ -20,7 +20,7 @@ export async function GET(request: Request, props: RouteContext) {
   const admin = await getServerAdminContext();
   if (!admin.ok) {
     await writeAdminAuditLog({ request, action: "view_payment_reconciliation", module: "payments", targetType: "payment_reconciliation", targetId: params.reconciliationId, result: "denied", errorMessage: admin.message });
-    return NextResponse.json({ error: admin.message }, { status: admin.status });
+    return adminAuthErrorResponse(admin);
   }
 
   try {
@@ -42,7 +42,7 @@ export async function PATCH(request: Request, props: RouteContext) {
   const admin = await getServerSuperAdminContext();
   if (!admin.ok) {
     await writeAdminAuditLog({ request, action: "resolve_payment_reconciliation", module: "payments", targetType: "payment_reconciliation", targetId: params.reconciliationId, result: "denied", errorMessage: admin.message });
-    return NextResponse.json({ error: admin.message }, { status: admin.status });
+    return adminAuthErrorResponse(admin);
   }
   const auditAdmin = { id: admin.user.id, email: admin.user.email };
 

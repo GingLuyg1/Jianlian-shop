@@ -1,7 +1,7 @@
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 
-import { getServerSuperAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { syncBitrefillCostsAndRates } from "@/lib/providers/bitrefill/cost-sync-service";
 import { checkRateLimit, checkRequestSize, getUserRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -40,7 +40,7 @@ export async function GET(request: Request) {
   if (!isCron) {
     const admin = await getServerSuperAdminContext();
     if (!admin.ok) {
-      return json({ error: admin.message, code: "BITREFILL_ADMIN_REQUIRED", requestId }, admin.status);
+      return adminAuthErrorResponse(admin, { fallbackCode: "BITREFILL_ADMIN_REQUIRED", requestId });
     }
   }
   const service = getSupabaseServiceRoleClient();
@@ -81,7 +81,7 @@ export async function POST(request: Request) {
   const requestId = randomUUID();
   const admin = await getServerSuperAdminContext();
   if (!admin.ok) {
-    return json({ error: admin.message, code: "BITREFILL_ADMIN_REQUIRED", requestId }, admin.status);
+    return adminAuthErrorResponse(admin, { fallbackCode: "BITREFILL_ADMIN_REQUIRED", requestId });
   }
   const sizeError = checkRequestSize(request, 8 * 1024);
   if (sizeError) return sizeError;

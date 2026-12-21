@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { getServerSuperAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { getPersonalCatalogManager } from "@/lib/providers/bitrefill/catalog-server";
 
 export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const admin = await getServerSuperAdminContext();
   const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
-  if (!admin.ok) return NextResponse.json({ error: admin.message }, { status: admin.status, headers });
+  if (!admin.ok) return adminAuthErrorResponse(admin, { headers });
   try {
     const params = new URL(request.url).searchParams, manager = getPersonalCatalogManager();
     const body = params.has("productId") ? await manager.detail(params.get("productId")!) : await manager.list(Object.fromEntries(params));

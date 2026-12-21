@@ -3,7 +3,7 @@
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { runAdminGlobalSearch } from "@/lib/admin/global-search";
 import { maskBusinessKeyword, normalizeBusinessKeyword } from "@/lib/business/business-ids";
-import { getServerAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerAdminContext } from "@/lib/auth/require-admin";
 import { getTrustedClientIpOrUnknown } from "@/lib/security/client-ip";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
@@ -59,7 +59,7 @@ export async function GET(request: Request) {
       result: "denied",
       errorMessage: admin.message,
     });
-    return NextResponse.json({ error: admin.message }, { status: admin.status });
+    return adminAuthErrorResponse(admin);
   }
 
   const url = new URL(request.url);

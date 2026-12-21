@@ -56,8 +56,11 @@ as $$
 declare
   v_consumed_id uuid;
 begin
-  if current_setting('role', true) <> 'service_role'
-     and coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
+  if not (
+    pg_catalog.current_setting('role', true) = 'service_role'
+    or coalesce(auth.role(), '') = 'service_role'
+    or coalesce(pg_catalog.current_setting('request.jwt.claim.role', true), '') = 'service_role'
+  ) then
     raise exception 'ADMIN_MFA_RECOVERY_REQUIRES_SERVICE_ROLE' using errcode = '42501';
   end if;
 
@@ -94,8 +97,11 @@ declare
   v_distinct_count integer;
   v_inserted integer;
 begin
-  if current_setting('role', true) <> 'service_role'
-     and coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
+  if not (
+    pg_catalog.current_setting('role', true) = 'service_role'
+    or coalesce(auth.role(), '') = 'service_role'
+    or coalesce(pg_catalog.current_setting('request.jwt.claim.role', true), '') = 'service_role'
+  ) then
     raise exception 'ADMIN_MFA_RECOVERY_REQUIRES_SERVICE_ROLE' using errcode = '42501';
   end if;
 
@@ -144,8 +150,11 @@ as $$
 declare
   v_revoked integer;
 begin
-  if current_setting('role', true) <> 'service_role'
-     and coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
+  if not (
+    pg_catalog.current_setting('role', true) = 'service_role'
+    or coalesce(auth.role(), '') = 'service_role'
+    or coalesce(pg_catalog.current_setting('request.jwt.claim.role', true), '') = 'service_role'
+  ) then
     raise exception 'ADMIN_MFA_RECOVERY_REQUIRES_SERVICE_ROLE' using errcode = '42501';
   end if;
 

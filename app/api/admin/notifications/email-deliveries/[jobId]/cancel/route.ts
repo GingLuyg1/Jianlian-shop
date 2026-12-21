@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { getServerSuperAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { auditEmailAdminAction, summarizeEmailError } from "@/lib/email/jobs";
 import { checkRateLimit, getAdminRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -8,7 +8,7 @@ import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 export async function POST(request: NextRequest, props: { params: Promise<{ jobId: string }> }) {
   const params = await props.params;
   const admin = await getServerSuperAdminContext();
-  if (!admin.ok) return NextResponse.json({ error: admin.message }, { status: admin.status });
+  if (!admin.ok) return adminAuthErrorResponse(admin);
   const limit = checkRateLimit("admin_write", getAdminRateLimitKey(admin.user.id, "email_delivery_cancel"));
   if (!limit.allowed) return limit.response!;
   const service = getSupabaseServiceRoleClient();

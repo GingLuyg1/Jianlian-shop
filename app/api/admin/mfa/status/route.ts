@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 
-import { getAdminMfaAssuranceLevel, getServerAdminContext } from "@/lib/auth/require-admin";
+import {
+  adminAuthErrorResponse,
+  getAdminMfaAssuranceLevel,
+  getServerAdminContext,
+} from "@/lib/auth/require-admin";
 import { isAdmin2FARequired } from "@/lib/auth/admin-security-policy.mjs";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
@@ -16,17 +20,11 @@ function noStoreJson(body: unknown, status = 200) {
 export async function GET(request: Request) {
   const admin = await getServerAdminContext({ request, mfaMode: "allow_enroll" });
   if (!admin.ok) {
-    if (admin.status === 404) {
-      return new NextResponse(null, { status: 404 });
-    }
-    return noStoreJson(
-      { error: admin.message, ...(admin.code ? { code: admin.code } : {}) },
-      admin.status
-    );
+    return adminAuthErrorResponse(admin);
   }
 
   const [aal, factorsResult] = await Promise.all([
-    getAdminMfaAssuranceLevel(admin.supabase),
+    getAdminMfaAssuranceLevel(admin.supabase, admin.user),
     admin.supabase.auth.mfa.listFactors(),
   ]);
 

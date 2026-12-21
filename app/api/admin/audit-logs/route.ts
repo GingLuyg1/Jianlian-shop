@@ -1,7 +1,7 @@
 ﻿import { NextResponse } from "next/server";
 
 import { getAuditErrorMessage, sanitizeAuditValue } from "@/lib/admin/audit-log-service";
-import { getServerSuperAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { sanitizeMessage } from "@/lib/monitoring/logger";
 import { escapeIlikePattern } from "@/lib/security/postgrest-sanitize";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -49,7 +49,7 @@ function isAuditTableMissing(error: unknown) {
 export async function GET(request: Request) {
   const admin = await getServerSuperAdminContext();
   if (!admin.ok) {
-    return NextResponse.json({ error: admin.message }, { status: admin.status });
+    return adminAuthErrorResponse(admin);
   }
   
   const serviceClient = getSupabaseServiceRoleClient();

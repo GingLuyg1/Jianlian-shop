@@ -2,7 +2,7 @@
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { loadAdminOrderRelations } from "@/lib/admin/order-relations";
-import { getServerAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerAdminContext } from "@/lib/auth/require-admin";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +14,7 @@ type RouteContext = {
 export async function GET(_request: Request, context: RouteContext) {
   const admin = await getServerAdminContext();
   if (!admin.ok) {
-    return NextResponse.json({ error: admin.message }, { status: admin.status });
+    return adminAuthErrorResponse(admin);
   }
 
   const orderId = (await context.params).orderId;

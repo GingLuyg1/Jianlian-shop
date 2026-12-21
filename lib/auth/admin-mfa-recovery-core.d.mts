@@ -10,6 +10,7 @@ export type AdminMfaRecoveryUnbindResult =
       status: 200;
       deletedFactorCount: number;
       revokedRemainingCount: number;
+      revokeWarning: boolean;
       nextUrl: "/admin/security?setup=required";
     }
   | {
@@ -41,6 +42,7 @@ export function executeAdminMfaRecoveryUnbind(deps: {
   sendAlert?: (payload: {
     deletedFactorCount: number;
     revokedRemainingCount: number;
+    revokeWarning?: boolean;
     failed?: boolean;
     reason?: string;
   }) => Promise<unknown>;

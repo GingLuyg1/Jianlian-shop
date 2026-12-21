@@ -1,6 +1,6 @@
 ﻿import { NextResponse } from "next/server";
 
-import { getServerAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerAdminContext } from "@/lib/auth/require-admin";
 import { loadBusinessReport, normalizeReportError, normalizeReportRange } from "@/lib/reports/business-reports";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const admin = await getServerAdminContext();
-  if (!admin.ok) return NextResponse.json({ error: admin.message }, { status: admin.status });
+  if (!admin.ok) return adminAuthErrorResponse(admin);
 
   try {
     const url = new URL(request.url);

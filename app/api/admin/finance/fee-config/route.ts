@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { requireApiAdmin } from "@/lib/admin/api-auth";
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
-import { getServerSuperAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import {
   DEFAULT_FINANCE_CHANNEL_RULES,
   FINANCE_CHANNEL_ORDER,
@@ -34,7 +34,7 @@ export async function GET() {
 export async function POST(request: Request) {
   const admin = await getServerSuperAdminContext();
   if (!admin.ok) {
-    return NextResponse.json({ error: admin.message }, { status: admin.status });
+    return adminAuthErrorResponse(admin);
   }
 
   const guardError = enforceAdminWriteGuard(request, admin.user.id, "finance_fee_config", 32 * 1024);

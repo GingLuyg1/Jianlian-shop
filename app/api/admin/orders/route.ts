@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getServerAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerAdminContext } from "@/lib/auth/require-admin";
 import { getOrderErrorMessage, listAdminOrders } from "@/lib/orders/order-queries";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
@@ -11,7 +11,7 @@ export async function GET(request: Request) {
   try {
     const admin = await getServerAdminContext();
     if (!admin.ok) {
-      return NextResponse.json({ error: admin.message }, { status: admin.status });
+      return adminAuthErrorResponse(admin);
     }
 
     const url = new URL(request.url);

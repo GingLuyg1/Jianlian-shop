@@ -1,7 +1,7 @@
 ﻿import { NextResponse } from "next/server";
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
-import { getServerAdminContext, getServerSuperAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerAdminContext, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { revalidateLegalDocumentsCache } from "@/lib/cache/cache-tags";
 import { classifyLegalDatabaseError, getLegalConstraintSummary } from "@/lib/legal/legal-error.mjs";
 import { hashLegalContent } from "@/lib/legal/legal-service";
@@ -76,7 +76,7 @@ function logLegalFailure(input: {
 
 export async function GET(request: Request) {
   const admin = await getServerAdminContext();
-  if (!admin.ok) return json({ error: admin.message }, admin.status);
+  if (!admin.ok) return adminAuthErrorResponse(admin);
 
   try {
     const url = new URL(request.url);
@@ -100,7 +100,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const admin = await getServerSuperAdminContext();
-  if (!admin.ok) return json({ error: admin.message }, admin.status);
+  if (!admin.ok) return adminAuthErrorResponse(admin);
 
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
   const action = text(body?.action);

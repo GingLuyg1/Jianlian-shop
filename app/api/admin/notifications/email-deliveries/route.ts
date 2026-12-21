@@ -1,6 +1,6 @@
 ﻿import { NextRequest, NextResponse } from "next/server";
 
-import { getServerSuperAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { auditEmailAdminAction, summarizeEmailError } from "@/lib/email/jobs";
 import { getEmailProviderStatus } from "@/lib/email/provider";
@@ -15,7 +15,7 @@ function json(data: unknown, init?: ResponseInit) {
 
 async function requireSuperAdmin(request: Request) {
   const admin = await getServerSuperAdminContext();
-  if (!admin.ok) return { ok: false as const, response: json({ error: admin.message }, { status: admin.status }) };
+  if (!admin.ok) return { ok: false as const, response: adminAuthErrorResponse(admin) };
   const limit = checkRateLimit("admin_write", getAdminRateLimitKey(admin.user.id, "email_deliveries_read"));
   if (!limit.allowed) return { ok: false as const, response: limit.response! };
   const service = getSupabaseServiceRoleClient();

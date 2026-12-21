@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { invalidateDashboardSummaryCache } from "@/lib/admin/dashboard-summary-cache";
-import { checkAdminModulePermission, getServerAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, checkAdminModulePermission, getServerAdminContext } from "@/lib/auth/require-admin";
 import { deliverDigitalOrder, getDeliveryErrorMessage } from "@/lib/delivery/delivery-service";
 import { sendEmail } from "@/lib/email/provider";
 import { expireUnpaidOrder } from "@/lib/orders/order-expiration";
@@ -86,7 +86,7 @@ export async function PATCH(request: Request, context: RouteContext) {
         result: "denied",
         errorMessage: admin.message,
       });
-      return NextResponse.json({ error: admin.message }, { status: admin.status });
+      return adminAuthErrorResponse(admin);
     }
     auditAdmin = { id: admin.user.id, email: admin.user.email };
     const statusPermission = checkAdminModulePermission(admin.adminAuthorization, "orders.status");
@@ -317,7 +317,7 @@ export async function POST(request: Request, context: RouteContext) {
         result: "denied",
         errorMessage: admin.message,
       });
-      return NextResponse.json({ error: admin.message }, { status: admin.status });
+      return adminAuthErrorResponse(admin);
     }
     auditAdmin = { id: admin.user.id, email: admin.user.email };
     const deliveryPermission = checkAdminModulePermission(admin.adminAuthorization, "orders.delivery");

@@ -7,7 +7,9 @@ import {
   isAdminApiPath,
   isAdminPagePath,
   isStaticAssetPath,
+  normalizePolicyPathname,
   parseAdminHosts,
+  resolveServerMfaAssuranceLevel,
 } from "@/lib/auth/admin-security-policy.mjs";
 import { getSafeInternalRedirect } from "@/lib/auth/redirect";
 
@@ -137,16 +139,17 @@ async function isMaintenanceEnabled(supabase: ReturnType<typeof createServerClie
 
 export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
-  if (isBlockedProbePath(pathname)) {
+  const normalizedPathname = normalizePolicyPathname(pathname);
+  if (isBlockedProbePath(normalizedPathname)) {
     return new NextResponse(null, { status: 404 });
   }
-  if (isStaticAssetPath(pathname)) return NextResponse.next();
 
   // Host isolation guard (Spec v1.1 §4.1):
-  // Strictly reads request.headers.get("host") only; NEVER reads x-forwarded-host.
+  // Runs BEFORE any static-asset shortcut so /admin/*.js, /api/admin/*.js, and /products/*.png
+  // can NEVER bypass Host isolation. Strictly reads request.headers.get("host") only.
   const hostDecision = evaluateAdminHostDecision({
     hostHeader: request.headers.get("host"),
-    pathname,
+    pathname: normalizedPathname,
     adminHostEnv: process.env.ADMIN_HOST,
   });
 
@@ -159,12 +162,14 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(adminUrl, 302);
   }
 
-  const isAdminApi = isAdminApiPath(pathname);
-  const isAdminPage = isAdminPagePath(pathname);
+  if (isStaticAssetPath(normalizedPathname)) return NextResponse.next();
 
-  if (pathname.startsWith("/api/") && !isAdminApi) return NextResponse.next();
+  const isAdminApi = isAdminApiPath(normalizedPathname);
+  const isAdminPage = isAdminPagePath(normalizedPathname);
 
-  const forwardedHeaders = buildForwardedHeaders(request, pathname);
+  if (normalizedPathname.startsWith("/api/") && !isAdminApi) return NextResponse.next();
+
+  const forwardedHeaders = buildForwardedHeaders(request, normalizedPathname || pathname);
   let response = NextResponse.next({ request: { headers: forwardedHeaders } });
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -193,12 +198,12 @@ export async function middleware(request: NextRequest) {
       }
 
       if (isAdmin2FARequired(process.env)) {
-        const { data: aalData, error: aalError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+        const aal = await resolveServerMfaAssuranceLevel(supabase, user);
         const gate = evaluateAdminMfaGate({
           require2fa: true,
-          currentLevel: aalError ? null : aalData?.currentLevel,
-          nextLevel: aalError ? null : aalData?.nextLevel,
-          pathname,
+          currentLevel: aal.error ? null : aal.currentLevel,
+          nextLevel: aal.error ? null : aal.nextLevel,
+          pathname: normalizedPathname,
           kind: "api",
         });
         if (!gate.allowed) {
@@ -212,8 +217,8 @@ export async function middleware(request: NextRequest) {
       return response;
     }
 
-    // On ADMIN_HOST, if an authenticated user hits /login directly, redirect into /admin instead of storefront /account.
-    if (hostDecision.mode === "admin_host" && pathname === "/login") {
+    // On ADMIN_HOST, if an authenticated user hits /login (or /login/) directly, redirect into /admin instead of storefront /account.
+    if (hostDecision.mode === "admin_host" && normalizedPathname === "/login") {
       const {
         data: { user },
       } = await supabase.auth.getUser();
@@ -228,8 +233,8 @@ export async function middleware(request: NextRequest) {
     // Only the orders page shell is public so it can render its sign-in cover.
     // All order data APIs and every other protected account/admin route retain authentication.
     const requiresAuth =
-      pathname === "/account" ||
-      (pathname.startsWith("/account/") && pathname !== "/account/orders") ||
+      normalizedPathname === "/account" ||
+      (normalizedPathname.startsWith("/account/") && normalizedPathname !== "/account/orders") ||
       isAdminPage;
 
     if (requiresAuth) {
@@ -244,19 +249,19 @@ export async function middleware(request: NextRequest) {
       }
 
       if (isAdminPage && isAdmin2FARequired(process.env)) {
-        const { data: aalData, error: aalError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+        const aal = await resolveServerMfaAssuranceLevel(supabase, user);
         const gate = evaluateAdminMfaGate({
           require2fa: true,
-          currentLevel: aalError ? null : aalData?.currentLevel,
-          nextLevel: aalError ? null : aalData?.nextLevel,
-          pathname,
+          currentLevel: aal.error ? null : aal.currentLevel,
+          nextLevel: aal.error ? null : aal.nextLevel,
+          pathname: normalizedPathname,
           kind: "page",
         });
         if (!gate.allowed && gate.redirectTo) {
           const redirectUrl = new URL(gate.redirectTo, getPublicOrigin(request));
-          if (gate.redirectPath === "/admin/mfa-verify" && pathname !== "/admin/mfa-verify") {
+          if (gate.redirectPath === "/admin/mfa-verify" && normalizedPathname !== "/admin/mfa-verify") {
             const safeNext = getSafeInternalRedirect(`${pathname}${request.nextUrl.search}`, "/admin");
-            if (isAdminPagePath(safeNext) && safeNext !== "/admin/mfa-verify") {
+            if (isAdminPagePath(safeNext) && normalizePolicyPathname(safeNext) !== "/admin/mfa-verify") {
               redirectUrl.searchParams.set("next", safeNext);
             }
           }
@@ -265,7 +270,7 @@ export async function middleware(request: NextRequest) {
       }
     }
 
-    if (!isMaintenanceBypassPath(pathname) && (await isMaintenanceEnabled(supabase))) {
+    if (!isMaintenanceBypassPath(normalizedPathname) && (await isMaintenanceEnabled(supabase))) {
       const maintenanceUrl = new URL("/maintenance", getPublicOrigin(request));
       return NextResponse.redirect(maintenanceUrl);
     }
@@ -276,6 +281,6 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/|favicon.ico|robots.txt|sitemap.xml|images/|public/|assets/|.*\\.(?:js|css|svg|png|jpg|jpeg|gif|webp|ico|woff|woff2|ttf|otf)$).*)",
+    "/((?!_next/|images/|public/|assets/|(?:favicon\\.ico|robots\\.txt|sitemap\\.xml)$).*)",
   ],
 };

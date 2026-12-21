@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 
-import { getServerSuperAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { resolveStorefrontUsdtRate } from "@/lib/payments/storefront-usdt-rate";
 import { getPersonalCatalogManager } from "@/lib/providers/bitrefill/catalog-server";
 import type { CatalogProduct } from "@/lib/providers/bitrefill/catalog-management.mjs";
@@ -301,7 +301,7 @@ export async function GET(request: Request) {
   const requestId = randomUUID();
   const admin = await getServerSuperAdminContext();
   if (!admin.ok) {
-    return json({ error: admin.message, code: "BITREFILL_ADMIN_REQUIRED", requestId }, admin.status);
+    return adminAuthErrorResponse(admin, { fallbackCode: "BITREFILL_ADMIN_REQUIRED", requestId });
   }
 
   try {

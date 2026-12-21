@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { DASHBOARD_PAYMENT_CALLBACK_EXCEPTION_RESULTS } from "@/lib/admin/dashboard-payment-schema.mjs";
-import { getServerAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerAdminContext } from "@/lib/auth/require-admin";
 import { isPaymentSchemaMissing, sanitizePaymentError } from "@/lib/payments/admin-payment-queries";
 import { sanitizePostgrestFilterTerm } from "@/lib/security/postgrest-sanitize";
 
@@ -17,7 +17,7 @@ function boundedInteger(value: string | null, fallback: number, min: number, max
 
 export async function GET(request: Request) {
   const admin = await getServerAdminContext();
-  if (!admin.ok) return NextResponse.json({ error: admin.message }, { status: admin.status });
+  if (!admin.ok) return adminAuthErrorResponse(admin);
 
   const { searchParams } = new URL(request.url);
   const page = boundedInteger(searchParams.get("page"), 1, 1, 100000);

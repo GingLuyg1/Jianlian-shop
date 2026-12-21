@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { getServerAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerAdminContext } from "@/lib/auth/require-admin";
 import type { AdminPaymentReconciliation } from "@/lib/payments/admin-payment-types";
 import { enrichReconciliationRows } from "@/lib/payments/reconciliation-account-enrichment";
 import {
@@ -80,7 +80,7 @@ function buildSearchOrClause(search: string, matchedBusinessIds: string[]): stri
 
 export async function GET(request: Request) {
   const admin = await getServerAdminContext();
-  if (!admin.ok) return NextResponse.json({ error: admin.message }, { status: admin.status });
+  if (!admin.ok) return adminAuthErrorResponse(admin);
 
   const { searchParams } = new URL(request.url);
   const page = boundedListInteger(searchParams.get("page"), 1, 1, 100000);

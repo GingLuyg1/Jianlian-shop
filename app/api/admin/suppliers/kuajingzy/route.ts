@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 
-import { getServerSuperAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { notifySupplierInsufficientBalance } from "@/lib/providers/core/supplier-balance-alert";
 import { normalizeKuajingZyCatalog } from "@/lib/providers/kuajingzy/catalog-mapping.mjs";
 import { getKuajingZyReadonlyRuntime } from "@/lib/providers/kuajingzy/production-server";
@@ -81,7 +81,7 @@ export async function GET(request: Request) {
   const requestId = randomUUID();
   const admin = await getServerSuperAdminContext();
   if (!admin.ok) {
-    return json({ error: admin.message, code: "KUAJINGZY_ADMIN_REQUIRED", requestId }, admin.status);
+    return adminAuthErrorResponse(admin, { fallbackCode: "KUAJINGZY_ADMIN_REQUIRED", requestId });
   }
 
   try {

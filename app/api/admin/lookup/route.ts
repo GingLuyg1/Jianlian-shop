@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { runAdminLookup } from "@/lib/admin/lookup-service";
-import { getServerAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerAdminContext } from "@/lib/auth/require-admin";
 import { isUuid, maskBusinessKeyword, normalizeBusinessKeyword } from "@/lib/business/business-ids";
 import { checkRateLimit, getAdminRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -20,7 +20,7 @@ export async function GET(request: Request) {
       result: "denied",
       errorMessage: admin.message,
     });
-    return NextResponse.json({ error: admin.message }, { status: admin.status });
+    return adminAuthErrorResponse(admin);
   }
 
   const limit = checkRateLimit("admin_lookup", getAdminRateLimitKey(admin.user.id, "admin_lookup"));

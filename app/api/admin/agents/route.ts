@@ -5,7 +5,7 @@ import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { invalidateServerCache } from "@/lib/cache/server-memory-cache";
 import { extractMetadataCostCny } from "@/lib/admin/metadata-cost.mjs";
 import { isValidMerchantIpOrCidr } from "@/lib/auth/agent-v1-auth";
-import { getServerAdminContext, getServerSuperAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerAdminContext, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { sendAgentApprovalEmail } from "@/lib/email/agent-approval-email";
 import { resolveStorefrontUsdtRate } from "@/lib/payments/storefront-usdt-rate";
 import {
@@ -66,10 +66,7 @@ export async function GET(request: Request) {
     // Badge summary only returns pending count — regular admins are allowed, never any sensitive rows.
     const admin = await getServerAdminContext();
     if (!admin.ok) {
-      return NextResponse.json(
-        { error: admin.message },
-        { status: admin.status, headers: { "Cache-Control": "no-store" } }
-      );
+      return adminAuthErrorResponse(admin);
     }
     const service = getSupabaseServiceRoleClient() ?? admin.supabase;
     const { count, error } = await service
@@ -91,10 +88,7 @@ export async function GET(request: Request) {
   // Full agent profiles, IP whitelists, and supplier cost/profit metrics require super_admin.
   const superAdmin = await getServerSuperAdminContext();
   if (!superAdmin.ok) {
-    return NextResponse.json(
-      { error: superAdmin.message },
-      { status: superAdmin.status, headers: { "Cache-Control": "no-store" } }
-    );
+    return adminAuthErrorResponse(superAdmin);
   }
 
   const service = getSupabaseServiceRoleClient() ?? superAdmin.supabase;
@@ -365,7 +359,7 @@ function ordItemsOf(row: Record<string, unknown>): Array<Record<string, unknown>
 
 export async function POST(request: Request) {
   const admin = await getServerSuperAdminContext();
-  if (!admin.ok) return NextResponse.json({ error: admin.message }, { status: admin.status });
+  if (!admin.ok) return adminAuthErrorResponse(admin);
 
   const guardError = enforceAdminWriteGuard(request, admin.user.id, "agent_manage", 32 * 1024);
   if (guardError) return guardError;

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
-import { checkAdminModulePermission, getServerAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, checkAdminModulePermission, getServerAdminContext } from "@/lib/auth/require-admin";
 import {
   findExistingContentHashes,
   getInventoryImportErrorMessage,
@@ -78,7 +78,7 @@ export async function GET(request: Request) {
       result: "denied",
       errorMessage: admin.message,
     });
-    return jsonError(admin.message, admin.status);
+    return adminAuthErrorResponse(admin);
   }
 
   const mode = getSearchParam(request, "mode") || "summary";
@@ -228,7 +228,7 @@ export async function POST(request: Request) {
       result: "denied",
       errorMessage: admin.message,
     });
-    return jsonError(admin.message, admin.status);
+    return adminAuthErrorResponse(admin);
   }
   const importPermission = checkAdminModulePermission(admin.adminAuthorization, "inventory.write");
   if (!importPermission.ok) {
@@ -396,7 +396,7 @@ export async function PATCH(request: Request) {
       result: "denied",
       errorMessage: admin.message,
     });
-    return jsonError(admin.message, admin.status);
+    return adminAuthErrorResponse(admin);
   }
   const updatePermission = checkAdminModulePermission(admin.adminAuthorization, "inventory.write");
   if (!updatePermission.ok) {

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
-import { getServerAdminContext, getServerSuperAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerAdminContext, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { checkRateLimit, getAdminRateLimitKey } from "@/lib/security/rate-limit";
 import {
   readAdminSettings,
@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const admin = await getServerAdminContext();
   if (!admin.ok) {
-    return NextResponse.json({ error: admin.message }, { status: admin.status });
+    return adminAuthErrorResponse(admin);
   }
 
   const result = await readAdminSettings(admin.supabase);
@@ -49,7 +49,7 @@ export async function PATCH(request: Request) {
       result: "denied",
       errorMessage: admin.message,
     });
-    return NextResponse.json({ error: admin.message }, { status: admin.status });
+    return adminAuthErrorResponse(admin);
   }
 
   const limit = checkRateLimit("admin_write", getAdminRateLimitKey(admin.user.id, "site_settings_patch"));

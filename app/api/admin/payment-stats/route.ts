@@ -1,6 +1,6 @@
 ﻿import { NextResponse } from "next/server";
 
-import { getServerAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerAdminContext } from "@/lib/auth/require-admin";
 import { adminOrderPaymentSelect, adminRechargeSelect, isPaymentSchemaMissing, normalizeOrderPaymentRow, normalizeRechargeRow } from "@/lib/payments/admin-payment-queries";
 import type { AdminPaymentRecord } from "@/lib/payments/admin-payment-types";
 import { getShanghaiTodayStartIso, POSTGREST_PAGE_SIZE, selectAllPaginated } from "@/lib/supabase/paginated-select";
@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   const admin = await getServerAdminContext();
-  if (!admin.ok) return NextResponse.json({ error: admin.message }, { status: admin.status });
+  if (!admin.ok) return adminAuthErrorResponse(admin);
 
   const todayStartIso = getShanghaiTodayStartIso();
 

@@ -213,6 +213,11 @@ try {
       id uuid primary key,
       email text
     );
+
+    create or replace function auth.role() returns text language sql stable as $$
+      select nullif(pg_catalog.current_setting('request.jwt.claim.role', true), '');
+    $$;
+    grant execute on function auth.role() to anon, authenticated, service_role;
   `);
 
   // 2. Apply migration TWICE to verify strict idempotency

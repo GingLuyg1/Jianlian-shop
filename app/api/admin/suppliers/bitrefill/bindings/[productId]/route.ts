@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getServerSuperAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { getPersonalCatalogManager } from "@/lib/providers/bitrefill/catalog-server";
 import { saveBitrefillSkuBinding } from "@/lib/providers/core/admin-sku-binding.mjs";
@@ -29,7 +29,7 @@ export async function POST(request: Request, props: { params: Promise<{ productI
   const params = await props.params;
   const admin = await getServerSuperAdminContext();
   const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
-  if (!admin.ok) return NextResponse.json({ error: admin.message }, { status: admin.status, headers });
+  if (!admin.ok) return adminAuthErrorResponse(admin, { headers });
   const limit = checkRateLimit("admin_write", getAdminRateLimitKey(admin.user.id, "bitrefill_binding_write"));
   if (!limit.allowed) return limit.response!;
   if (!sameOrigin(request)) return NextResponse.json({ error: "同源管理请求必需" }, { status: 403, headers });

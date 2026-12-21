@@ -1,6 +1,6 @@
 ﻿import { NextResponse } from "next/server";
 
-import { getServerAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerAdminContext } from "@/lib/auth/require-admin";
 import { expireOverduePaymentsAndRecharges } from "@/lib/payments/expire-stale-records";
 import {
   adminRechargeSelect,
@@ -59,7 +59,7 @@ function mapStatusToRechargeStatuses(status: string): string[] | null {
 
 export async function GET(request: Request) {
   const admin = await getServerAdminContext();
-  if (!admin.ok) return NextResponse.json({ error: admin.message }, { status: admin.status });
+  if (!admin.ok) return adminAuthErrorResponse(admin);
 
   const { searchParams } = new URL(request.url);
   const page = parsePositiveInt(searchParams.get("page"), 1, 1, 10000);

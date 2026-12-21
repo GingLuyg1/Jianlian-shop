@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 
-import { getServerSuperAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { notifySupplierInsufficientBalance } from "@/lib/providers/core/supplier-balance-alert";
 import {
   createDidipifaClient,
@@ -25,7 +25,7 @@ export async function GET(request: Request) {
   const requestId = randomUUID();
   const admin = await getServerSuperAdminContext();
   if (!admin.ok) {
-    return json({ error: admin.message, code: "DIDIPIFA_ADMIN_REQUIRED", requestId }, admin.status);
+    return adminAuthErrorResponse(admin, { fallbackCode: "DIDIPIFA_ADMIN_REQUIRED", requestId });
   }
 
   const url = new URL(request.url);

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
-import { getServerSuperAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { syncProductDeliveryModeFromSkus } from "@/lib/products/sku-summary";
 import { checkRateLimit, getAdminRateLimitKey } from "@/lib/security/rate-limit";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -25,7 +25,7 @@ export async function POST(request: Request, context: Context) {
   const { productId } = await context.params;
   const requestId = randomUUID();
   const admin = await getServerSuperAdminContext();
-  if (!admin.ok) return json({ error: admin.message, code: "KUAJINGZY_ADMIN_REQUIRED", requestId }, admin.status);
+  if (!admin.ok) return adminAuthErrorResponse(admin, { fallbackCode: "KUAJINGZY_ADMIN_REQUIRED", requestId });
   const limit = checkRateLimit("admin_write", getAdminRateLimitKey(admin.user.id, "kuajingzy_binding_write"));
   if (!limit.allowed) return limit.response!;
   const service = getSupabaseServiceRoleClient();
@@ -200,7 +200,7 @@ export async function DELETE(request: Request, context: Context) {
   const { productId } = await context.params;
   const requestId = randomUUID();
   const admin = await getServerSuperAdminContext();
-  if (!admin.ok) return json({ error: admin.message, code: "KUAJINGZY_ADMIN_REQUIRED", requestId }, admin.status);
+  if (!admin.ok) return adminAuthErrorResponse(admin, { fallbackCode: "KUAJINGZY_ADMIN_REQUIRED", requestId });
   const limit = checkRateLimit("admin_write", getAdminRateLimitKey(admin.user.id, "kuajingzy_binding_write"));
   if (!limit.allowed) return limit.response!;
   const service = getSupabaseServiceRoleClient();

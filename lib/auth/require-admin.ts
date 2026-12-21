@@ -1,4 +1,5 @@
 ﻿import { headers } from "next/headers";
+import { NextResponse } from "next/server";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -8,6 +9,7 @@ import {
   isAdmin2FARequired,
   isAdminHostConfigured,
   isAdminHostRequest,
+  resolveServerMfaAssuranceLevel,
   type AdminMfaMode,
 } from "@/lib/auth/admin-security-policy.mjs";
 
@@ -79,35 +81,61 @@ export async function assertAdminHostAllowed(request?: Request): Promise<AdminAu
   return null;
 }
 
-export async function getAdminMfaAssuranceLevel(supabase: SupabaseClient): Promise<{
+/**
+ * Unified HTTP response builder for AdminAuthFailure in /api/admin/* Route Handlers:
+ * - 404 => empty body 404 (never leaks JSON admin fingerprint on non-ADMIN_HOST)
+ * - 403 with MFA code => preserves exact { error, code } (MFA_REQUIRED / MFA_ENROLL_REQUIRED)
+ * - Optional fallbackCode / requestId / extraHeaders for routes with custom contracts
+ */
+export function adminAuthErrorResponse(
+  failure: AdminAuthFailure,
+  options?: {
+    fallbackCode?: string;
+    requestId?: string;
+    headers?: Record<string, string>;
+  }
+): NextResponse {
+  if (failure.status === 404) {
+    return new NextResponse(null, { status: 404 });
+  }
+  const resolvedCode = failure.code ?? options?.fallbackCode;
+  return NextResponse.json(
+    {
+      error: failure.message,
+      ...(resolvedCode ? { code: resolvedCode } : {}),
+      ...(options?.requestId ? { requestId: options.requestId } : {}),
+    },
+    {
+      status: failure.status,
+      headers: {
+        "Cache-Control": "no-store",
+        ...(options?.headers ?? {}),
+      },
+    }
+  );
+}
+
+export async function getAdminMfaAssuranceLevel(
+  supabase: SupabaseClient,
+  verifiedUser?: User | null
+): Promise<{
   currentLevel: "aal1" | "aal2" | null;
   nextLevel: "aal1" | "aal2" | null;
   error: unknown;
 }> {
-  try {
-    const { data, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-    if (error || !data) {
-      return { currentLevel: null, nextLevel: null, error: error ?? new Error("AAL_UNAVAILABLE") };
-    }
-    return {
-      currentLevel: data.currentLevel === "aal2" ? "aal2" : data.currentLevel === "aal1" ? "aal1" : null,
-      nextLevel: data.nextLevel === "aal2" ? "aal2" : data.nextLevel === "aal1" ? "aal1" : null,
-      error: null,
-    };
-  } catch (error) {
-    return { currentLevel: null, nextLevel: null, error };
-  }
+  return resolveServerMfaAssuranceLevel(supabase, verifiedUser ?? null);
 }
 
 export async function assertAdminMfaAllowed(
   supabase: SupabaseClient,
-  mfaMode: AdminMfaMode = "enforce"
+  mfaMode: AdminMfaMode = "enforce",
+  verifiedUser?: User | null
 ): Promise<AdminAuthFailure | null> {
   if (mfaMode === "skip_mfa" || !isAdmin2FARequired(process.env)) {
     return null;
   }
 
-  const aal = await getAdminMfaAssuranceLevel(supabase);
+  const aal = await getAdminMfaAssuranceLevel(supabase, verifiedUser);
   const gate = evaluateAdminMfaGate({
     require2fa: true,
     currentLevel: aal.error ? null : aal.currentLevel,
@@ -195,7 +223,7 @@ export async function getServerAdminContext(options?: AdminAuthOptions): Promise
     }
   }
 
-  const mfaFailure = await assertAdminMfaAllowed(supabase, options?.mfaMode ?? "enforce");
+  const mfaFailure = await assertAdminMfaAllowed(supabase, options?.mfaMode ?? "enforce", user);
   if (mfaFailure) return mfaFailure;
 
   return { ok: true, supabase, user, profile: profile as AdminProfile, adminAuthorization: authorizationResult.authorization };
@@ -234,7 +262,7 @@ export async function getServerSuperAdminContext(options?: AdminAuthOptions): Pr
     return { ok: false, status: 403, message: "无超级管理员权限" };
   }
 
-  const mfaFailure = await assertAdminMfaAllowed(supabase, options?.mfaMode ?? "enforce");
+  const mfaFailure = await assertAdminMfaAllowed(supabase, options?.mfaMode ?? "enforce", user);
   if (mfaFailure) return mfaFailure;
 
   return { ok: true, supabase, user, profile: { role: "admin" }, adminAuthorization: result.authorization };

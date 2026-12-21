@@ -5,7 +5,11 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import AdminLayout from "@/components/admin/AdminLayout";
-import { evaluateAdminMfaGate, isAdmin2FARequired } from "@/lib/auth/admin-security-policy.mjs";
+import {
+  evaluateAdminMfaGate,
+  isAdmin2FARequired,
+  normalizePolicyPathname,
+} from "@/lib/auth/admin-security-policy.mjs";
 import { getAdminMfaAssuranceLevel, getServerAdminContext } from "@/lib/auth/require-admin";
 
 export const metadata: Metadata = {
@@ -39,16 +43,17 @@ export default async function Layout({ children }: { children: ReactNode }) {
     pathname = "";
   }
 
+  const normalizedPathname = normalizePolicyPathname(pathname) || "/admin";
   const require2fa = isAdmin2FARequired(process.env);
-  let mfaLockedShell = pathname === "/admin/mfa-verify";
+  let mfaLockedShell = normalizedPathname === "/admin/mfa-verify";
 
   if (require2fa) {
-    const aal = await getAdminMfaAssuranceLevel(admin.supabase);
+    const aal = await getAdminMfaAssuranceLevel(admin.supabase, admin.user);
     const gate = evaluateAdminMfaGate({
       require2fa: true,
       currentLevel: aal.error ? null : aal.currentLevel,
       nextLevel: aal.error ? null : aal.nextLevel,
-      pathname: pathname || "/admin",
+      pathname: normalizedPathname,
       kind: "page",
     });
 

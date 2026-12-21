@@ -131,7 +131,7 @@ export async function requireApiAdmin(options?: AdminAuthOptions) {
     }
   }
 
-  const mfaFailure = await assertAdminMfaAllowed(userContext.supabase, options?.mfaMode ?? "enforce");
+  const mfaFailure = await assertAdminMfaAllowed(userContext.supabase, options?.mfaMode ?? "enforce", userContext.user);
   if (mfaFailure) {
     return { ok: false as const, response: permissionError(mfaFailure.message, mfaFailure.status, mfaFailure.code) };
   }
@@ -161,7 +161,7 @@ export async function requireApiSuperAdmin(options?: AdminAuthOptions) {
     return { ok: false as const, response: permissionError("无超级管理员权限", 403) };
   }
 
-  const mfaFailure = await assertAdminMfaAllowed(userContext.supabase, options?.mfaMode ?? "enforce");
+  const mfaFailure = await assertAdminMfaAllowed(userContext.supabase, options?.mfaMode ?? "enforce", userContext.user);
   if (mfaFailure) {
     return { ok: false as const, response: permissionError(mfaFailure.message, mfaFailure.status, mfaFailure.code) };
   }

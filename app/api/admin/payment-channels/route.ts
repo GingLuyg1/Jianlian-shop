@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
-import { getServerAdminContext, getServerSuperAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerAdminContext, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { checkRateLimit, getAdminRateLimitKey } from "@/lib/security/rate-limit";
 import { isPaymentSchemaMissing } from "@/lib/payments/admin-payment-queries";
 import { filterActivePaymentChannels, isDeprecatedPaymentMethod, isDeprecatedPaymentProvider } from "@/lib/payments/payment-methods";
@@ -540,10 +540,7 @@ export async function GET() {
   const admin = await getServerAdminContext();
 
   if (!admin.ok) {
-    return NextResponse.json(
-      { error: admin.message },
-      { status: admin.status },
-    );
+    return adminAuthErrorResponse(admin);
   }
 
   try {
@@ -641,10 +638,7 @@ export async function PATCH(request: Request) {
       errorMessage: admin.message,
     });
 
-    return NextResponse.json(
-      { error: admin.message },
-      { status: admin.status },
-    );
+    return adminAuthErrorResponse(admin);
   }
 
   const limit = checkRateLimit("admin_write", getAdminRateLimitKey(admin.user.id, "payment_channels_patch"));

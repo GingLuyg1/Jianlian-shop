@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getServerSuperAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerSuperAdminContext } from "@/lib/auth/require-admin";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { readBitrefillFulfillment } from "@/lib/admin/bitrefill-fulfillment.mjs";
 
@@ -10,7 +10,7 @@ function json(body: unknown, status = 200) {
 export async function GET(request: Request) {
   // Least privilege: purchase costs and internal identifiers are super-admin only.
   const admin = await getServerSuperAdminContext();
-  if (!admin.ok) return json({ error: admin.message }, admin.status);
+  if (!admin.ok) return adminAuthErrorResponse(admin);
   const raw = new URL(request.url).searchParams.get("page") ?? "1";
   if (!/^[1-9]\d{0,3}$/.test(raw)) return json({ error: "页码无效" }, 400);
   const client = getSupabaseServiceRoleClient();

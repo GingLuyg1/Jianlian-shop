@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 
 import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
-import { getServerAdminContext } from "@/lib/auth/require-admin";
+import { adminAuthErrorResponse, getServerAdminContext } from "@/lib/auth/require-admin";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export async function GET(request: Request, props: { params: Promise<{ rechargeId: string }> }) {
   const params = await props.params;
   const admin = await getServerAdminContext();
-  if (!admin.ok) return NextResponse.json({ error: admin.message }, { status: admin.status });
+  if (!admin.ok) return adminAuthErrorResponse(admin);
   try {
     const { data: recharge, error } = await admin.supabase.from("account_recharges").select("id,recharge_no,user_id,user_email,provider,channel_code,channel_name,currency,network,amount,payable_amount,credited_amount,requested_cny_amount,expected_usdt_amount,actual_received_usdt,credited_cny_amount,settlement_currency,locked_market_rate,locked_settlement_rate,rate_effective_date,expires_at,status,review_mode,customer_note,user_note,payment_time,payer_account_summary,transaction_reference,proof_paths,submitted_at,reviewing_at,approved_at,rejected_at,cancelled_at,completed_at,reviewed_at,reviewed_by,review_reason,exception_type,error_summary,created_at,updated_at").eq("id", params.rechargeId).maybeSingle();
     if (error) throw error;
