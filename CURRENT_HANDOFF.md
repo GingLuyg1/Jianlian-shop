@@ -6,6 +6,27 @@
 
 ---
 
+### [2026-12-21 P1 `/products/sim-cards` 真 SSR + 商品 `<a>` 链接 + 选型/FAQ + 结构化数据与技术 SEO 修复（待部署上线）]
+- **分支 / 基线**：`feat/sim-cards-seo-20261221`（基于 `origin/main` `8fc88686dc70b9921944a794450300407fa1adda` 独立 worktree；**待审查合并，待部署上线**）。
+- **P1-1 `/products/sim-cards` 真 SSR 与精准 Meta**：
+  - 新增 `lib/seo/sim-cards-content.ts` 与 `lib/seo/catalog-ssr.ts`，`app/products/sim-cards/page.tsx` 改为 `force-dynamic` 服务端 SSR 输出精确 `<title>`、`<meta name="description">`、单一可见 `<h1>SIM 卡服务：国际 SIM 卡与海外话费充值</h1>`、首屏 1–2 行导购说明、左侧 12 国结构与服务端预取商品列表；
+  - 将 `useSearchParams()` 抽离至零渲染子组件 `CatalogSearchParamsSync`，确保主界面在 SSR 原始 HTML 中 0 挂起、同步直出唯一 `<h1>` 与全部商品链接；
+  - 国家筛选页商品数 `< 2` 或无匹配时自动输出 `noindex, follow` 且 `canonical` 指向 `/products/sim-cards`。
+- **P1-2 商品卡片可抓取**：
+  - `components/products/SupabaseMallContent.tsx` 与 `components/products/AllProductsContent.tsx` 移动端与桌面端商品卡片全部改为标准 `<a href="/products/...">` 锚点标签（普通左键保持原弹窗/快捷体验，爬虫/右键/中键直达商品详情页）。
+- **P1-3 静态可见「选型说明（3 条） & FAQ（5 条）」**：
+  - 新增 `components/products/SimCardsSeoFooterSection.tsx`（极简浅灰卡片，初始 HTML 可见），内容与 `FAQPage` JSON-LD 100% 同源一致。
+- **P1-4 结构化数据、实体卡描述、重复 H1、PNG 图片与 `/products/all` 排查**：
+  - `/products/sim-cards` 服务端输出 `BreadcrumbList` + `CollectionPage/ItemList`（真实价格与 URL）+ `FAQPage`（5 条）；
+  - `components/products/ProductSeoShell.tsx`、`lib/seo-i18n.ts`、`app/products/[id]/page.tsx` 修复 `delivery_type === "shipping"` 实体卡（含 `giffgaff-sim-blank`、`sim-haha`）误套「自动发货」问题，改为「实体卡下单后 48 小时内安排寄出」说明；
+  - 修复 `HahaSimProductDetails`、`EncMobileProductDetails`、`EuropeanSimProductDetails` 的重复 `<h1>`（改为 `<h2>`）；
+  - `lib/seo.ts` 新增 `resolveStructuredDataProductImage`，将 `giffgaff-sim-blank` 及所有 SVG 图片在 JSON-LD `Product.image` 中转为 PNG（`/assets/sim-uk-icon.png` / `/assets/og-cover-v2.png`）；
+  - `app/products/all/page.tsx` 改为服务端 SSR 预取首屏 48 个商品，客户端刷新偶发失败时保留已渲染 SSR 商品列表，错误块添加 `data-nosnippet`，杜绝 Google 抓到「商品读取失败」占位；
+  - 暂缓优化的数字账号类（如 `/products/tg-p964-5y`）仅完成只读状态清点（`robots.txt` 允许 `/products/`，`sitemap.xml` 含 `/products/digital-accounts` 及 150 个在售数字账号 URL，`tg-p964-5y` 当前为 308 跳转且不在 sitemap），未擅自加 `noindex`，待站长确认。
+- **本地验证**：P1 专项单测 **4/4 PASS**、`npm run test:contracts` **92/92 PASS**、`tsc --noEmit` **0 errors**、`npm run build` **PASS**、本地 `next start` 原始 SSR HTML 验收通过（`h1Count = 1`、5/5 FAQ 可见、`BreadcrumbList + CollectionPage + FAQPage` JSON-LD 完整、薄国家筛选页 `noindex, follow` + canonical 指向 `/products/sim-cards`）；**待部署上线**。
+
+---
+
 ### [2026-12-21 全球接码 5SIM RECEIVED 误判修复 + Muse 订单收尾]
 - **PR #183 正式上线与 Muse 订单闭环**：
   - 已先回收 VPS 冗余 Docker build cache 释放 `14.4GB` 空间，并通过 `scripts/production-release.sh`（`JIANLIAN_SMOKE_PORT=3003`）将 PR #183（`66c156066ec5`）正式发布上线，旧发布清理后仅保留当前与回滚两版；后台「用户管理」同邮箱游客/注册号已自动归并；

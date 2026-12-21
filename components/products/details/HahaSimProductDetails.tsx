@@ -66,9 +66,9 @@ export default function HahaSimProductDetails({ product }: HahaSimProductDetails
               <Sparkles className="h-3.5 w-3.5" />
               <span>永久 0 月租 · 终身养号保号神卡</span>
             </div>
-            <h1 className="text-3xl font-black tracking-tight text-slate-950 sm:text-4xl">
+            <h2 className="text-3xl font-black tracking-tight text-slate-950 sm:text-4xl">
               Haha SIM · 香港宽频 0 月租实体电话卡
-            </h1>
+            </h2>
             <p className="max-w-2xl text-sm font-medium leading-relaxed text-slate-600">
               香港顶级电信运营商（HKBN / 3HK）正规官方出品。不插卡不扣费，在中国大陆免费接收短信与验证码。
               每年仅需充值 10 港币即可无限顺延 365 天有效期，所充余额全部归您自由购买流量！

@@ -214,13 +214,19 @@ export async function generateLocalizedProductMetadata(
     });
   }
 
+  const isPhysicalShipping = product.delivery_type === "shipping";
   const usdHint = formatApproxUsdtHint(product.price, usdtRate);
   const title = `${product.name}${isSoldOut ? "（已售罄）" : ""}`;
   const rawDesc =
     product.short_description ||
     product.description ||
-    `${product.name} | ${SITE_NAME} 数字商品服务`;
-  const enrichedDesc = `${rawDesc}${categoryPath ? ` · ${categoryPath}` : ""} · 售价 ¥${Number(product.price ?? 0).toFixed(2)}${usdHint ? ` (${usdHint})` : ""} · 支持支付宝/微信/USDT 自动发货`;
+    `${product.name} | ${SITE_NAME} ${isPhysicalShipping ? "国际实体 SIM 卡服务" : "数字商品服务"}`;
+  const deliverySuffix = isPhysicalShipping
+    ? "实体卡下单后 48 小时内安排寄出 · 支持支付宝/微信/USDT"
+    : product.delivery_type === "manual"
+      ? "支持支付宝/微信/USDT · 专员人工处理交付"
+      : "支持支付宝/微信/USDT 自动发货";
+  const enrichedDesc = `${rawDesc}${categoryPath ? ` · ${categoryPath}` : ""} · 售价 ¥${Number(product.price ?? 0).toFixed(2)}${usdHint ? ` (${usdHint})` : ""} · ${deliverySuffix}`;
 
   return buildPageMetadata({
     title,
@@ -344,8 +350,8 @@ export async function ProductSeoLayoutShell(props: {
         <h2>{displayName}</h2>
         <p>
           {locale === "en"
-            ? `Catalog SKU: ${product.slug || product.id}. Category: ${displayCategory || "Digital Goods"}. Price: ${usdDisplay || `$${Number(product.price ?? 0).toFixed(2)}`} (USDT). Stock: ${stockCount > 0 ? `${stockCount} available` : "Currently out of stock"}. Payment methods: USDT (BEP20 / TRC20), Alipay, WeChat Pay. Instant automated fulfillment on Jianlian Shop.`
-            : `商品编号：${product.slug || product.id}。所属类目：${displayCategory || "数字商品服务"}。售价：¥${Number(product.price ?? 0).toFixed(2)}${usdHint ? `（约合 ${usdHint}，仅供参考）` : ""}。库存状态：${stockCount > 0 ? `现货 ${stockCount} 件` : "暂缺货"}。支付方式：支持支付宝、微信支付、USDT（BEP20 / TRC20）自动发货与自助查单。`}
+            ? `Catalog SKU: ${product.slug || product.id}. Category: ${displayCategory || "Digital Goods"}. Price: ${usdDisplay || `$${Number(product.price ?? 0).toFixed(2)}`} (USDT). Stock: ${stockCount > 0 ? `${stockCount} available` : "Currently out of stock"}. Payment methods: USDT (BEP20 / TRC20), Alipay, WeChat Pay. ${product.delivery_type === "shipping" ? "Physical SIM card ships within 48 hours on Jianlian Shop." : "Instant automated fulfillment on Jianlian Shop."}`
+            : `商品编号：${product.slug || product.id}。所属类目：${displayCategory || "数字商品服务"}。售价：¥${Number(product.price ?? 0).toFixed(2)}${usdHint ? `（约合 ${usdHint}，仅供参考）` : ""}。库存状态：${stockCount > 0 ? `现货 ${stockCount} 件` : "暂缺货"}。支付方式：支持支付宝、微信支付、USDT（BEP20 / TRC20），${product.delivery_type === "shipping" ? "实体卡下单后 48 小时内安排寄出并提供自助查单" : "支付确认后自动发货与自助查单"}。`}
         </p>
         {displayDesc ? <p>{displayDesc.slice(0, 1200)}</p> : null}
       </article>

@@ -730,8 +730,12 @@ function ProductDetailSsrFallback() {
                 ? "Currently out of stock. You can review full product specifications on this page."
                 : "当前暂缺货，可先查看商品说明"
               : isEn
-                ? "Supports USDT (BEP20 / TRC20), Alipay & WeChat Pay with instant automated fulfillment."
-                : "支持支付宝 / 微信 / USDT（BEP20 / TRC20）自动发货"}
+                ? product.delivery_type === "shipping"
+                  ? "Supports USDT (BEP20 / TRC20), Alipay & WeChat Pay. Physical SIM ships within 48 hours."
+                  : "Supports USDT (BEP20 / TRC20), Alipay & WeChat Pay with instant automated fulfillment."
+                : product.delivery_type === "shipping"
+                  ? "实体卡下单后 48 小时内寄出，支持支付宝 / 微信 / USDT"
+                  : "支持支付宝 / 微信 / USDT（BEP20 / TRC20）自动发货"}
           </div>
         </CardContent>
       </Card>

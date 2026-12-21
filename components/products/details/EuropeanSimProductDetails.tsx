@@ -98,9 +98,9 @@ export default function EuropeanSimProductDetails({ product }: EuropeanSimProduc
 
           {/* 通票标题与核心定位 */}
           <div className="space-y-3">
-            <h1 className="text-3xl font-black tracking-tight text-white sm:text-4xl">
+            <h2 className="text-3xl font-black tracking-tight text-white sm:text-4xl">
               欧洲通用 SIM · 申根 30+ 联盟国免漫游全景通票
-            </h1>
+            </h2>
             <p className="max-w-2xl text-sm font-medium leading-relaxed text-blue-100">
               覆盖英国、法国、德国、瑞士、意大利、西班牙等欧洲全境主流申根与非申根国家。
               跨境无感自动切网，无需在各国机场反复购买当地卡。出海商旅、自由行与留学生欧洲一卡全通！

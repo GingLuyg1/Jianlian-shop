@@ -192,7 +192,7 @@ export function buildEnglishProductSeoDescription(input: {
   const usdHint = formatApproxUsdtHint(input.price, input.usdtRate);
   const deliveryLabel =
     input.deliveryType === "shipping"
-      ? "Tracked Shipping"
+      ? "Physical SIM ships within 48h"
       : input.deliveryType === "manual"
         ? "Fast Manual Fulfillment"
         : "Instant Auto-Delivery";

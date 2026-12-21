@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, type CSSProperties, type RefObject, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, type CSSProperties, type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useIsomorphicLayoutEffect } from "@/hooks/use-isomorphic-layout-effect";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -63,6 +63,7 @@ import {
   mapPublicProductToProduct,
   normalizeText,
   type PublicCatalogConfig,
+  type PublicCatalogProductRow,
   type PublicCategory,
 } from "@/lib/supabase/public-catalog";
 import CategoryContentBoundary from "./CategoryContentBoundary";
@@ -100,6 +101,14 @@ export type SupabaseMallContentProps = PublicCatalogConfig & {
   fallbackTitle: string;
   fallbackCategories: StorefrontFallbackCategory[];
   hideSales?: boolean;
+  initialCategories?: PublicCategory[];
+  initialProducts?: PublicCatalogProductRow[];
+  initialTotal?: number;
+  initialSelectedCategorySlug?: string;
+  initialQueryParamValue?: string;
+  defaultHeadingOverride?: string;
+  defaultIntroText?: string;
+  bottomSeoNode?: ReactNode;
 };
 
 type DisplayCategory = PublicCategory & {
@@ -214,14 +223,17 @@ function useDelayedLoading(loading: boolean, delay = 140) {
   return phase;
 }
 
-export default function SupabaseMallContent({
-  ...props
-}: SupabaseMallContentProps) {
-  return (
-    <Suspense fallback={null}>
-      <SupabaseMallContentInner {...props} />
-    </Suspense>
-  );
+function CatalogSearchParamsSync({ onRouteSearchChange }: { onRouteSearchChange: (search: string) => void }) {
+  const searchParams = useSearchParams();
+  const routeSearch = searchParams.toString();
+  useEffect(() => {
+    onRouteSearchChange(routeSearch);
+  }, [onRouteSearchChange, routeSearch]);
+  return null;
+}
+
+export default function SupabaseMallContent(props: SupabaseMallContentProps) {
+  return <SupabaseMallContentInner {...props} />;
 }
 
 function SupabaseMallContentInner({
@@ -234,6 +246,14 @@ function SupabaseMallContentInner({
   routeBasePath,
   countRouteKey,
   hideSales = false,
+  initialCategories,
+  initialProducts,
+  initialTotal,
+  initialSelectedCategorySlug,
+  initialQueryParamValue,
+  defaultHeadingOverride,
+  defaultIntroText,
+  bottomSeoNode,
 }: SupabaseMallContentProps) {
   const effectiveRouteBasePath = routeBasePath || `/products/${productCategory}`;
   const effectiveCountRouteKey = countRouteKey || productCategory;
@@ -242,10 +262,19 @@ function SupabaseMallContentInner({
   const pendingRoute = useSyncExternalStore(subscribeCatalogRoutePending, getCatalogRoutePending, getServerCatalogRoutePending);
   const routeTargetBase = pendingRoute?.target ? pendingRoute.target.split("?")[0] : "";
   const routePending = pendingRoute?.source === pathname && routeTargetBase !== pathname ? pendingRoute : null;
-  const searchParams = useSearchParams();
-  const routeSearch = searchParams.toString();
+  const [routeSearch, setRouteSearch] = useState(() => {
+    if (initialQueryParamValue) {
+      const sp = new URLSearchParams();
+      sp.set(queryParam, initialQueryParamValue);
+      return sp.toString();
+    }
+    return "";
+  });
   const [localParams, setLocalParams] = useState(() => {
     const initial = new URLSearchParams(routeSearch);
+    if (!initial.get(queryParam) && initialQueryParamValue) {
+      initial.set(queryParam, initialQueryParamValue);
+    }
     const intended = consumeIntendedCatalogCategory(pathname);
     if (intended && !initial.get(intended.queryParam)) {
       initial.set(intended.queryParam, intended.slug);
@@ -271,6 +300,12 @@ function SupabaseMallContentInner({
     }
   }, [pathname]);
   const categorySnapshot = usePublicCategorySnapshot();
+  const effectiveCategoryRows = useMemo(
+    () =>
+      categorySnapshot.rows ??
+      (initialCategories && initialCategories.length > 0 ? initialCategories : null),
+    [categorySnapshot.rows, initialCategories]
+  );
   useSyncExternalStore(subscribePublicProductCounts, getPublicProductCountVersion, getServerPublicProductCountVersion);
   const handedOffFromCatalog = useRef(isRecentCatalogRouteHandoff(pathname)).current;
   const initialHydrationRef = useRef<{
@@ -278,12 +313,13 @@ function SupabaseMallContentInner({
     subcategory: string;
     queryKey: string;
     cachedPage: ReturnType<typeof peekPublicProductPage>;
+    seededFromSsr: boolean;
     products: Product[];
     total: number;
   } | null | undefined>(undefined);
 
   if (initialHydrationRef.current === undefined) {
-    const rows = categorySnapshot.rows;
+    const rows = effectiveCategoryRows;
     if (!rows) {
       initialHydrationRef.current = null;
     } else {
@@ -295,7 +331,7 @@ function SupabaseMallContentInner({
         const initialSecondary = getChildCategories(rows, initialPrimary.id).map((category) =>
           attachVisualToCategory(category, fallbackCategories)
         );
-        const initialRouteKey = localParams.get(queryParam) ?? "";
+        const initialRouteKey = localParams.get(queryParam) ?? initialSelectedCategorySlug ?? "";
         const initialFilters = readFilters(localParams);
         const initialSelected =
           initialSecondary.find((category) => matchCategoryByRouteKey(category, initialRouteKey)) ??
@@ -325,35 +361,49 @@ function SupabaseMallContentInner({
               pageSize: initialFilters.pageSize,
             })
           : undefined;
+        const canUseSsrProducts =
+          !initialCached &&
+          Array.isArray(initialProducts) &&
+          initialProducts.length > 0 &&
+          !initialFilters.search &&
+          initialFilters.page === 1 &&
+          (!initialSelectedCategorySlug ||
+            normalizeText(initialSelected.slug) === normalizeText(initialSelectedCategorySlug));
         initialHydrationRef.current = {
           selected: initialSelected,
           subcategory: initialSubcategory,
           queryKey: initialQueryKey,
           cachedPage: initialCached,
+          seededFromSsr: canUseSsrProducts,
           products: initialCached
             ? initialCached.products.map((row) =>
                 mapPublicProductToProduct(row, productCategory, row.category_path || initialSelected.name)
               )
-            : [],
-          total: initialCached?.total ?? 0,
+            : canUseSsrProducts
+              ? initialProducts!.map((row) =>
+                  mapPublicProductToProduct(row, productCategory, row.category_path || initialSelected.name)
+                )
+              : [],
+          total: initialCached?.total ?? (canUseSsrProducts ? (initialTotal ?? initialProducts!.length) : 0),
         };
       }
     }
   }
 
   const initialHydration = initialHydrationRef.current;
+  const hasInitialLoadedProducts = Boolean(initialHydration?.cachedPage || initialHydration?.seededFromSsr);
   const [activeCategory, setActiveCategory] = useState<DisplayCategory | null>(() => initialHydration?.selected ?? null);
   const [selectedCategoryId, setSelectedCategoryId] = useState(() => initialHydration?.selected.id ?? "");
   const [selectedSubcategory, setSelectedSubcategory] = useState(() => initialHydration?.subcategory ?? "");
   const [loadingCategoryId, setLoadingCategoryId] = useState("");
   const [products, setProducts] = useState<Product[]>(() => initialHydration?.products ?? []);
   const [total, setTotal] = useState(() => initialHydration?.total ?? 0);
-  const [draftSearch, setDraftSearch] = useState(searchParams.get("search") ?? "");
-  const [isLoadingProducts, setIsLoadingProducts] = useState(() => !initialHydration?.cachedPage);
+  const [draftSearch, setDraftSearch] = useState(() => localParams.get("search") ?? "");
+  const [isLoadingProducts, setIsLoadingProducts] = useState(() => !hasInitialLoadedProducts);
   const [productError, setProductError] = useState("");
-  const [loadedProductKey, setLoadedProductKey] = useState(() => (initialHydration?.cachedPage ? initialHydration.queryKey : ""));
-  const [loadedCategoryId, setLoadedCategoryId] = useState(() => (initialHydration?.cachedPage ? initialHydration.selected.id : ""));
-  const [countReadyKey, setCountReadyKey] = useState(() => (initialHydration?.cachedPage ? initialHydration.queryKey : ""));
+  const [loadedProductKey, setLoadedProductKey] = useState(() => (hasInitialLoadedProducts ? initialHydration!.queryKey : ""));
+  const [loadedCategoryId, setLoadedCategoryId] = useState(() => (hasInitialLoadedProducts ? initialHydration!.selected.id : ""));
+  const [countReadyKey, setCountReadyKey] = useState(() => (hasInitialLoadedProducts ? initialHydration!.queryKey : ""));
   const [retryNonce, setRetryNonce] = useState(0);
   const productListTopRef = useRef<HTMLDivElement | null>(null);
   const productRequestIdRef = useRef(0);
@@ -410,13 +460,13 @@ function SupabaseMallContentInner({
   // fresh route component must not render an empty local array before its
   // effect copies rows that are already available across routes.
   const secondaryCategories = useMemo(() => {
-    const rows = categorySnapshot.rows;
+    const rows = effectiveCategoryRows;
     if (!rows) return [];
     const primary = findPrimaryCategory(rows, config);
     return primary ? getChildCategories(rows, primary.id).map((category) => attachFallbackVisual(category)) : [];
-  }, [attachFallbackVisual, categorySnapshot.rows, config]);
+  }, [attachFallbackVisual, effectiveCategoryRows, config]);
 
-  const isLoadingSecondaryCategories = !categorySnapshot.rows && categorySnapshot.status !== "error";
+  const isLoadingSecondaryCategories = !effectiveCategoryRows && categorySnapshot.status !== "error";
   const activeCategoryPool = secondaryCategories;
   const hideSecondaryRail =
     !isLoadingSecondaryCategories &&
@@ -427,21 +477,21 @@ function SupabaseMallContentInner({
   // Avoid firing 14+ simultaneous category prefetches on mount; hover/focus
   // intent prefetch handles instant switching without saturating bandwidth.
   const pendingSecondaryCategories = useMemo(() => {
-    if (!routePending?.target || !categorySnapshot.rows) return null;
+    if (!routePending?.target || !effectiveCategoryRows) return null;
     const targetPath = routePending.target.split("?")[0];
-    const primary = findVisibleStorefrontPrimaryCategory(targetPath, categorySnapshot.rows);
-    return primary ? getChildCategories(categorySnapshot.rows, primary.id).map((category) => attachFallbackVisual(category, fallbackCategoriesByPath[targetPath] ?? [])) : null;
-  }, [attachFallbackVisual, categorySnapshot.rows, routePending?.target]);
+    const primary = findVisibleStorefrontPrimaryCategory(targetPath, effectiveCategoryRows);
+    return primary ? getChildCategories(effectiveCategoryRows, primary.id).map((category) => attachFallbackVisual(category, fallbackCategoriesByPath[targetPath] ?? [])) : null;
+  }, [attachFallbackVisual, effectiveCategoryRows, routePending?.target]);
   // A verified route's first child is available during render, before any
   // route-commit effect or product request. Never derive this from stale UI.
   const resolvedCategory = useMemo(() => {
-    if (!categorySnapshot.rows) return null;
-    const primary = findPrimaryCategory(categorySnapshot.rows, config);
+    if (!effectiveCategoryRows) return null;
+    const primary = findPrimaryCategory(effectiveCategoryRows, config);
     if (!primary) return null;
     const routeChoice = activeCategoryPool.find((category) => matchCategoryByRouteKey(category, routeCategoryKey));
     const currentChoice = activeCategoryPool.find((category) => category.id === activeCategory?.id);
     return routeChoice ?? currentChoice ?? secondaryCategories[0] ?? attachFallbackVisual(primary);
-  }, [activeCategory?.id, activeCategoryPool, attachFallbackVisual, categorySnapshot.rows, config, routeCategoryKey, secondaryCategories]);
+  }, [activeCategory?.id, activeCategoryPool, attachFallbackVisual, effectiveCategoryRows, config, routeCategoryKey, secondaryCategories]);
 
   const updateUrl = useCallback(
     (patch: Partial<FilterState> & { categorySlug?: string | null }) => {
@@ -482,6 +532,9 @@ function SupabaseMallContentInner({
   }, [filters.search]);
 
   useEffect(() => {
+    if (defaultHeadingOverride && (!routeCategoryKey || normalizeText(resolvedCategory?.slug ?? "") === normalizeText(initialSelectedCategorySlug ?? ""))) {
+      return;
+    }
     const baseTitle = fallbackTitle || primaryNames[0] || "商品分类";
     const subTitle = resolvedCategory?.name
       ? selectedSubcategory
@@ -489,7 +542,7 @@ function SupabaseMallContentInner({
         : `${resolvedCategory.name} · ${baseTitle}`
       : baseTitle;
     setRouteDocumentTitle(`${subTitle} | Jianlian Shop`);
-  }, [fallbackTitle, primaryNames, resolvedCategory?.name, selectedSubcategory]);
+  }, [defaultHeadingOverride, fallbackTitle, initialSelectedCategorySlug, primaryNames, resolvedCategory?.name, resolvedCategory?.slug, routeCategoryKey, selectedSubcategory]);
 
   useEffect(() => {
     if (productCategory === "sim-cards") {
@@ -623,6 +676,10 @@ function SupabaseMallContentInner({
         };
         const cachedPage = peekPublicProductPage(query);
         const cacheHit = Boolean(cachedPage);
+        const hasCurrentSsrData =
+          loadedProductKey === currentQueryKey &&
+          loadedCategoryId === resolvedCategoryId &&
+          products.length > 0;
         if (cachedPage) {
           rememberPublicProductCount(currentQueryKey, `${window.location.pathname}${window.location.search}`, resolvedCategoryId, cachedPage.products.length);
           const alreadyCommitted =
@@ -641,7 +698,7 @@ function SupabaseMallContentInner({
             setIsLoadingProducts(false);
             lastCommittedQueryRef.current = { key: currentQueryKey, result: cachedPage };
           }
-        } else {
+        } else if (!hasCurrentSsrData) {
           lastCommittedQueryRef.current = null;
           setIsLoadingProducts(true);
           setCountReadyKey("");
@@ -664,7 +721,7 @@ function SupabaseMallContentInner({
         // count and the secondary indicator first; paint matching placeholders
         // before mounting rows. No second count query or fixed delay is needed.
         setCountReadyKey(currentQueryKey);
-        if (!cacheHit && !countWasKnown && result.products.length > 0 && document.visibilityState === "visible") {
+        if (!cacheHit && !hasCurrentSsrData && !countWasKnown && result.products.length > 0 && document.visibilityState === "visible") {
           await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
           if (!mounted || requestId !== productRequestIdRef.current) return;
         }
@@ -679,6 +736,9 @@ function SupabaseMallContentInner({
         lastCommittedQueryRef.current = { key: currentQueryKey, result };
       } catch (loadError) {
         if (!mounted || requestId !== productRequestIdRef.current) return;
+        if (loadedProductKey === currentQueryKey && products.length > 0) {
+          return;
+        }
         lastCommittedQueryRef.current = null;
         forgetPublicProductCount(currentQueryKey);
         setProducts([]);
@@ -965,9 +1025,15 @@ function SupabaseMallContentInner({
   }, [resolvedCategory?.id, availableSubcategories]);
 
   const [quickCheckoutProduct, setQuickCheckoutProduct] = useState<string | null>(() => {
-    const initial = searchParams.get("p") || searchParams.get("product") || "";
+    const initial = localParams.get("p") || localParams.get("product") || "";
     return initial.trim() || null;
   });
+  useEffect(() => {
+    const requested = localParams.get("p") || localParams.get("product") || "";
+    if (requested.trim()) {
+      setQuickCheckoutProduct((current) => current || requested.trim());
+    }
+  }, [localParams]);
 
   // Prewarm only lightweight metadata in the background; avoid eagerly downloading the
   // heavy checkout bundle on list mount (LiquidGlassCheckoutModal loads it on demand).
@@ -1036,6 +1102,9 @@ function SupabaseMallContentInner({
 
   return (
     <PublicLayout mobileViewportLocked contentClassName={cn(mallContentClassName, isMobile && "!px-1.5 !pt-2 !pb-1 !overflow-hidden")}>
+      <Suspense fallback={null}>
+        <CatalogSearchParamsSync onRouteSearchChange={setRouteSearch} />
+      </Suspense>
       <CategoryContentBoundary hideSecondaryRail={hideSecondaryRail}>
         {!hideSecondaryRail ? (
           <CategoryPanel
@@ -1074,16 +1143,25 @@ function SupabaseMallContentInner({
         <ProductPanel
           pageRoute={effectiveRouteBasePath}
           activeCategory={resolvedCategory}
+          fallbackHeading={fallbackTitle}
+          headingOverride={
+            defaultHeadingOverride &&
+            (!routeCategoryKey || /sim\s*卡服务/i.test(resolvedCategory?.name ?? ""))
+              ? defaultHeadingOverride
+              : undefined
+          }
+          introText={defaultIntroText}
+          bottomSeoNode={bottomSeoNode}
           selectedSubcategory={effectiveSubcategory}
           availableSubcategories={availableSubcategories}
           onSelectSubcategory={handleSubcategoryToggle}
           currencySymbol={settings.currency_symbol}
           draftSearch={draftSearch}
           appliedSearch={filters.search}
-          error={categorySnapshot.status === "error" ? "商品分类读取失败，请稍后重试。" : productError}
+          error={!effectiveCategoryRows && categorySnapshot.status === "error" ? "商品分类读取失败，请稍后重试。" : productError}
           isLoading={
             isLoadingProducts ||
-            (!categorySnapshot.rows && categorySnapshot.status !== "error") ||
+            (!effectiveCategoryRows && categorySnapshot.status !== "error") ||
             Boolean(resolvedCategory && loadedProductKey !== productQueryKey)
           }
           loadedProductKey={loadedProductKey}
@@ -1751,6 +1829,10 @@ function CategoryButton({
 function ProductPanel({
   pageRoute,
   activeCategory,
+  fallbackHeading = "",
+  headingOverride,
+  introText,
+  bottomSeoNode,
   selectedSubcategory = "",
   availableSubcategories = [],
   onSelectSubcategory,
@@ -1781,6 +1863,10 @@ function ProductPanel({
 }: {
   pageRoute: string;
   activeCategory: DisplayCategory | null;
+  fallbackHeading?: string;
+  headingOverride?: string;
+  introText?: string;
+  bottomSeoNode?: ReactNode;
   selectedSubcategory?: string;
   availableSubcategories?: Array<{ name: string; slug: string; sort_order: number }>;
   onSelectSubcategory?: (subName: string) => void;
@@ -1933,13 +2019,20 @@ function ProductPanel({
         <div ref={productListTopRef} className={cn("mb-2 flex flex-col justify-between gap-2 sm:mb-3 sm:gap-3", !isMobile && "xl:flex-row xl:flex-wrap xl:items-start 2xl:flex-nowrap")}>
           <div className={cn("flex min-w-0 items-center justify-between gap-2", !isMobile && "xl:block xl:shrink-0")}>
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-              <h1 className={cn("min-h-6 min-w-0 break-words text-base font-bold leading-snug sm:min-h-7 sm:whitespace-nowrap sm:text-xl", resultReady && "catalog-title-enter")}>{activeCategory?.name || ""}</h1>
+              <h1 className={cn("min-h-6 min-w-0 break-words text-base font-bold leading-snug sm:min-h-7 sm:text-xl", !headingOverride && "sm:whitespace-nowrap", resultReady && "catalog-title-enter")}>
+                {headingOverride || activeCategory?.name || fallbackHeading}
+              </h1>
               {selectedSubcategory ? (
                 <span className="inline-flex max-w-full items-center truncate rounded-full border border-[#e6a679]/60 bg-[#fef0e4] px-2.5 py-0.5 text-xs font-bold text-[#c85e22]">
                   {selectedSubcategory}
                 </span>
               ) : null}
             </div>
+            {introText ? (
+              <p className="mt-1 max-w-[680px] line-clamp-2 text-xs leading-5 text-slate-600">
+                {introText}
+              </p>
+            ) : null}
             <div data-testid="catalog-product-result-bar" className={cn("flex min-h-4 shrink-0 items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground", !isMobile && "xl:mt-1.5 xl:gap-2")}>
               <span data-testid="catalog-product-result-dot" className="h-2.5 w-2.5 shrink-0 rounded-full bg-green-500" />
               <span className="whitespace-nowrap">
@@ -2110,7 +2203,7 @@ function ProductPanel({
           </div>
         ) : null}
         {error ? (
-          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <div data-nosnippet className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
             {error}
             <button type="button" className="ml-3 font-semibold underline" onClick={onRetry}>
               重试
@@ -2123,7 +2216,10 @@ function ProductPanel({
             />
           )
         ) : currentProducts.length === 0 ? (
-          <ProductEmptyState search={appliedSearch} onResetFilters={onResetFilters} />
+          <div className="min-h-0 flex-1 overflow-y-auto sidebar-scroll">
+            <ProductEmptyState search={appliedSearch} onResetFilters={onResetFilters} />
+            {bottomSeoNode}
+          </div>
         ) : (
           <div className={cn("relative min-h-[260px] flex-1 lg:min-h-0 lg:overflow-hidden", isMobile && "!min-h-0 !flex-1 !overflow-hidden")}>
             <div
@@ -2164,6 +2260,7 @@ function ProductPanel({
                   </div>
                 </div>
               ))}
+              {bottomSeoNode}
             </div>
           </div>
         )}
@@ -2226,15 +2323,19 @@ function ProductRow({ currencySymbol, product, showStock }: { currencySymbol: st
     ? `${currencySymbol}${minPrice.toFixed(2)} ~ ${currencySymbol}${maxPrice.toFixed(2)}`
     : `${currencySymbol}${product.price.toFixed(2)}`;
 
+  const productDetailHref = `/products/${encodeURIComponent(product.slug || product.id)}`;
+
   return (
-    <button
-      type="button"
+    <a
+      href={productDetailHref}
       data-catalog-card
-      onClick={() => {
+      onClick={(event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+        event.preventDefault();
         const href = checkoutHref(product.slug || product.id, typeof window !== "undefined" ? window.location.pathname + window.location.search : "");
         safeNavigate(router, href);
       }}
-      className={cn(compactProductRowClassName, selectionMotion.item, catalogMotion.card, "group")}
+      className={cn(compactProductRowClassName, selectionMotion.item, catalogMotion.card, "group block")}
     >
       <div className="flex h-full min-w-0 items-center gap-5">
         <img data-selection-icon src={imageSrc} alt={displayName} onError={(event) => setProductImageFallback(event.currentTarget)} className="h-12 w-12 shrink-0 rounded-xl bg-white object-cover" />
@@ -2262,7 +2363,7 @@ function ProductRow({ currencySymbol, product, showStock }: { currencySymbol: st
           {product.stockStatus === "out-of-stock" ? "暂无库存" : priceText}
         </div>
       </div>
-    </button>
+    </a>
   );
 }
 
@@ -2351,38 +2452,46 @@ function ProductRowCompact({ currencySymbol, product, category, showStock, hideS
     rememberProductCardPreview(product);
   };
 
-  const handleCardClick = (event?: React.MouseEvent) => {
-    onSelect();
-    rememberProductCardPreview(product);
-    const targetSlugOrId = product.slug || product.id;
-    const href = checkoutHref(
-      targetSlugOrId,
-      typeof window !== "undefined" ? window.location.pathname + window.location.search : ""
-    );
-    if (event && (event.metaKey || event.ctrlKey || event.shiftKey)) {
-      window.open(href, "_blank", "noopener,noreferrer");
+  const targetSlugOrId = product.slug || product.id;
+  const productDetailHref = `/products/${encodeURIComponent(targetSlugOrId)}`;
+
+  const handleCardClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (disabled) {
+      event.preventDefault();
       return;
     }
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+      rememberProductCardPreview(product);
+      return;
+    }
+    event.preventDefault();
+    onSelect();
+    rememberProductCardPreview(product);
     if (onOpenProduct) {
       onOpenProduct(targetSlugOrId, product);
       return;
     }
+    const href = checkoutHref(
+      targetSlugOrId,
+      typeof window !== "undefined" ? window.location.pathname + window.location.search : ""
+    );
     safeNavigate(router, href, category?.id);
   };
 
   if (isMobile) {
     return (
-      <button
-        type="button"
-        disabled={disabled}
+      <a
+        href={productDetailHref}
+        aria-disabled={disabled || undefined}
         data-catalog-card
         data-selected={selected ? "true" : undefined}
-        data-analytics-product={product.id} onClick={handleCardClick}
+        data-analytics-product={product.id}
+        onClick={handleCardClick}
         className={cn(
           compactProductRowClassName,
           selectionMotion.item,
           catalogMotion.card,
-          "group !h-auto !px-2.5 !py-2 shadow-[0_1px_6px_-2px_rgba(91,62,38,0.12)] rounded-xl"
+          "group block !h-auto !px-2.5 !py-2 shadow-[0_1px_6px_-2px_rgba(91,62,38,0.12)] rounded-xl"
         )}
       >
         <div className="flex min-w-0 items-center gap-2.5">
@@ -2425,22 +2534,23 @@ function ProductRowCompact({ currencySymbol, product, category, showStock, hideS
             </span>
           </div>
         </div>
-      </button>
+      </a>
     );
   }
 
   return (
-    <button
-      type="button"
-      disabled={disabled}
+    <a
+      href={productDetailHref}
+      aria-disabled={disabled || undefined}
       data-catalog-card
       data-selected={selected ? "true" : undefined}
       onMouseEnter={handleCardHover}
       onMouseLeave={() => setHovered(false)}
       onFocus={handleCardHover}
       onBlur={() => setHovered(false)}
-      data-analytics-product={product.id} onClick={handleCardClick}
-      className={cn(compactProductRowClassName, selectionMotion.item, catalogMotion.card, "group")}
+      data-analytics-product={product.id}
+      onClick={handleCardClick}
+      className={cn(compactProductRowClassName, selectionMotion.item, catalogMotion.card, "group block")}
     >
       <div className="flex h-full min-w-0 items-center gap-3 sm:gap-4">
         <CatalogProductIcon product={product} category={category} priority={priority} />
@@ -2495,7 +2605,7 @@ function ProductRowCompact({ currencySymbol, product, category, showStock, hideS
           ) : null}
         </div>
       </div>
-    </button>
+    </a>
   );
 }
 
