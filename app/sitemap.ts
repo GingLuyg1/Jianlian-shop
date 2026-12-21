@@ -24,6 +24,7 @@ const staticRoutes: Array<{
   { path: "/tools", enPath: "/en/tools", changeFrequency: "weekly", priority: 0.85 },
   { path: "/tutorials", enPath: "/en/tutorials", changeFrequency: "weekly", priority: 0.85 },
   { path: "/terms", changeFrequency: "weekly", priority: 0.4 },
+  { path: "/refund", changeFrequency: "weekly", priority: 0.4 },
   { path: "/privacy", changeFrequency: "weekly", priority: 0.4 },
 ];
 

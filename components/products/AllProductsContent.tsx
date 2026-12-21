@@ -1015,11 +1015,14 @@ export default function AllProductsContent() {
                 const stockDisplay = hasStock ? rawStockDisplay : getPublicStockDisplay(0, { metadata: product.metadata });
                 const minPrice = Number(product.metadata?.minPrice ?? product.price);
                 const maxPrice = Number(product.metadata?.maxPrice ?? product.price);
+                const matchedSkuPrice = Number(product.metadata?.matchedSkuPrice ?? 0);
                 const hasSkus = Boolean(product.metadata?.hasSkus);
                 const priceText =
-                  hasSkus && maxPrice > minPrice
-                    ? `${settings.currency_symbol}${minPrice.toFixed(2)} ~ ${settings.currency_symbol}${maxPrice.toFixed(2)}`
-                    : `${settings.currency_symbol}${product.price.toFixed(2)}`;
+                  Number.isFinite(matchedSkuPrice) && matchedSkuPrice > 0
+                    ? `${settings.currency_symbol}${matchedSkuPrice.toFixed(2)}`
+                    : hasSkus && maxPrice > minPrice
+                      ? `${settings.currency_symbol}${minPrice.toFixed(2)} ~ ${settings.currency_symbol}${maxPrice.toFixed(2)}`
+                      : `${settings.currency_symbol}${product.price.toFixed(2)}`;
                 const hideSalesBadge = isGiftCardTabActive || isGiftCardProductRow(product);
                 const rawSales = Number(product.metadata?.salesCount ?? 0);
                 const salesCount = hideSalesBadge

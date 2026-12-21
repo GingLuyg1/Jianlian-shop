@@ -43,6 +43,20 @@ function isSvgImageUrl(value: string) {
 
 export type SeoLocale = "zh-CN" | "en";
 
+export type SeoProductSku = {
+  id: string;
+  product_id: string;
+  sku_code: string | null;
+  sku_title: string | null;
+  price: number;
+  original_price: number | null;
+  stock: number;
+  status: string;
+  delivery_type: string | null;
+  image_url: string | null;
+  sort_order: number;
+};
+
 export type SeoProduct = {
   id: string;
   name: string;
@@ -61,6 +75,7 @@ export type SeoProduct = {
   category_id: string | null;
   effective_stock?: number;
   is_preorder?: boolean;
+  initial_skus?: SeoProductSku[];
 };
 
 export type SeoCategory = {
@@ -222,9 +237,11 @@ export const getSeoProduct = cache(async function getSeoProductImpl(identifier: 
       product.has_skus
         ? supabase
             .from("product_skus")
-            .select("status,stock,delivery_type,metadata")
+            .select("id,product_id,sku_code,sku_title,price,original_price,stock,status,delivery_type,image_url,sort_order,metadata")
             .eq("product_id", product.id)
-            .eq("status", "active")
+            .in("status", ["active", "sold_out"])
+            .order("sort_order", { ascending: true })
+            .order("created_at", { ascending: true })
         : Promise.resolve({ data: null, error: null }),
     ]);
 
@@ -254,8 +271,41 @@ export const getSeoProduct = cache(async function getSeoProductImpl(identifier: 
 
     let effectiveStock = Number(product.stock ?? 0);
     let isPreorder = isPreorderDeliveryMode(product.delivery_type, product.metadata);
+    let initialSkus: SeoProductSku[] = [];
     if (product.has_skus && Array.isArray(skuResult.data) && skuResult.data.length > 0) {
-      const activeSkus = skuResult.data as Array<{ stock?: number | null; delivery_type?: string | null; metadata?: unknown }>;
+      const visibleSkus = skuResult.data as Array<{
+        id?: string;
+        product_id?: string;
+        sku_code?: string | null;
+        sku_title?: string | null;
+        price?: number | string | null;
+        original_price?: number | string | null;
+        stock?: number | string | null;
+        status?: string | null;
+        delivery_type?: string | null;
+        image_url?: string | null;
+        sort_order?: number | string | null;
+        metadata?: unknown;
+      }>;
+      initialSkus = visibleSkus
+        .filter((row) => Boolean(row.id))
+        .map((row) => ({
+          id: String(row.id),
+          product_id: String(row.product_id || product.id),
+          sku_code: row.sku_code ? String(row.sku_code) : null,
+          sku_title: row.sku_title ? String(row.sku_title) : null,
+          price: Number.isFinite(Number(row.price)) ? Number(row.price) : Number(product.price ?? 0),
+          original_price:
+            row.original_price === null || row.original_price === undefined || !Number.isFinite(Number(row.original_price))
+              ? null
+              : Number(row.original_price),
+          stock: Number.isFinite(Number(row.stock)) ? Math.max(0, Math.trunc(Number(row.stock))) : 0,
+          status: row.status ? String(row.status) : "draft",
+          delivery_type: row.delivery_type ? String(row.delivery_type) : null,
+          image_url: row.image_url ? String(row.image_url) : null,
+          sort_order: Number.isFinite(Number(row.sort_order)) ? Number(row.sort_order) : 0,
+        }));
+      const activeSkus = visibleSkus.filter((row) => row.status === "active");
       effectiveStock = activeSkus.reduce((sum, row) => sum + Math.max(0, Number(row.stock ?? 0)), 0);
       if (activeSkus.some((row) => isPreorderDeliveryMode(row.delivery_type, row.metadata))) {
         isPreorder = true;
@@ -266,6 +316,7 @@ export const getSeoProduct = cache(async function getSeoProductImpl(identifier: 
       ...product,
       effective_stock: effectiveStock,
       is_preorder: isPreorder,
+      initial_skus: initialSkus,
     };
   });
 });

@@ -799,6 +799,7 @@ export default function FlagshipMobileHome({
           <span>© 2026 Jianlian.shop</span>
           <div className="flex items-center gap-3">
             <Link href="/terms" className="hover:text-[#241B15]">用户协议</Link>
+            <Link href="/refund" className="hover:text-[#241B15]">退款政策</Link>
             <Link href="/privacy" className="hover:text-[#241B15]">隐私政策</Link>
             <button type="button" onClick={() => openPublicSupport()} className="font-semibold text-[#B45328]">
               联系我们

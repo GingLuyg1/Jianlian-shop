@@ -2221,10 +2221,13 @@ function ProductRow({ currencySymbol, product, showStock }: { currencySymbol: st
   const displayName = formatStorefrontProductName(product.name, product);
   const minPrice = Number(product.metadata?.minPrice ?? product.price);
   const maxPrice = Number(product.metadata?.maxPrice ?? product.price);
+  const matchedSkuPrice = Number(product.metadata?.matchedSkuPrice ?? 0);
   const hasSkus = Boolean(product.metadata?.hasSkus);
-  const priceText = hasSkus && maxPrice > minPrice
-    ? `${currencySymbol}${minPrice.toFixed(2)} ~ ${currencySymbol}${maxPrice.toFixed(2)}`
-    : `${currencySymbol}${product.price.toFixed(2)}`;
+  const priceText = Number.isFinite(matchedSkuPrice) && matchedSkuPrice > 0
+    ? `${currencySymbol}${matchedSkuPrice.toFixed(2)}`
+    : hasSkus && maxPrice > minPrice
+      ? `${currencySymbol}${minPrice.toFixed(2)} ~ ${currencySymbol}${maxPrice.toFixed(2)}`
+      : `${currencySymbol}${product.price.toFixed(2)}`;
 
   return (
     <button
@@ -2331,13 +2334,16 @@ function ProductRowCompact({ currencySymbol, product, category, showStock, hideS
       });
   const minPrice = Number(product.metadata?.minPrice ?? product.price);
   const maxPrice = Number(product.metadata?.maxPrice ?? product.price);
+  const matchedSkuPrice = Number(product.metadata?.matchedSkuPrice ?? 0);
   const hasSkus = Boolean(product.metadata?.hasSkus);
   const rawStockDisplay = getPublicStockDisplay(stock, { metadata: product.metadata });
   const hasStock = rawStockDisplay.available && (product.stockStatus !== "out-of-stock" || rawStockDisplay.code === "preorder");
   const stockDisplay = hasStock ? rawStockDisplay : getPublicStockDisplay(0, { metadata: product.metadata });
-  const priceText = hasSkus && maxPrice > minPrice
-    ? `${currencySymbol}${minPrice.toFixed(2)} ~ ${currencySymbol}${maxPrice.toFixed(2)}`
-    : `${currencySymbol}${product.price.toFixed(2)}`;
+  const priceText = Number.isFinite(matchedSkuPrice) && matchedSkuPrice > 0
+    ? `${currencySymbol}${matchedSkuPrice.toFixed(2)}`
+    : hasSkus && maxPrice > minPrice
+      ? `${currencySymbol}${minPrice.toFixed(2)} ~ ${currencySymbol}${maxPrice.toFixed(2)}`
+      : `${currencySymbol}${product.price.toFixed(2)}`;
   const displayName = formatStorefrontProductName(product.name, {
     ...product,
     categoryLabel: product.categoryLabel || category?.name,

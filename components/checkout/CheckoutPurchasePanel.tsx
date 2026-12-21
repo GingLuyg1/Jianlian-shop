@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import Link from "next/link";
 import { Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -113,8 +114,11 @@ export function CheckoutPurchasePanel({
     handleApplyCoupon,
     balanceSubmissionBlockReason,
     orderConfigurationLocked,
+    checkoutFeeSummary,
     submitButtonLabel,
+    submitButtonDisabled,
     amountLabel,
+    submitAmountLabel,
     currentCheckoutUrl,
     rechargeReturnTo,
     handleSelectPaymentMethod,
@@ -136,13 +140,13 @@ export function CheckoutPurchasePanel({
       )}
     >
       <CardContent className={cn("flex h-full min-h-0 flex-col bg-white p-4", isMobile && "!bg-transparent !p-1")}>
-        <div className="flex min-h-0 flex-1 flex-col gap-3 px-1 -mx-1 py-0.5 lg:overflow-hidden">
+        <div className="flex min-h-0 flex-1 flex-col gap-3 px-1 -mx-1 py-0.5 lg:overflow-y-auto sidebar-scroll">
           {headerSlot ? <div className="shrink-0">{headerSlot}</div> : null}
           {noticeSlot ? <div className="shrink-0">{noticeSlot}</div> : null}
           {hasSku && skuOptions.length > 1 ? (
             <div
               data-testid="checkout-sku-scroll"
-              className="min-h-0 flex-initial overflow-y-auto px-1 py-1 -mx-1 pr-1.5 sidebar-scroll"
+              className="shrink-0 overflow-y-auto px-1 py-1 -mx-1 pr-1.5 sidebar-scroll lg:max-h-[168px]"
             >
               <SkuSelector
                 options={skuOptions}
@@ -153,7 +157,7 @@ export function CheckoutPurchasePanel({
             </div>
           ) : null}
 
-          <div className={cn("flex shrink-0 flex-col gap-3 px-1 -mx-1 py-0.5", !(hasSku && skuOptions.length > 1) && "min-h-0 lg:overflow-y-auto sidebar-scroll")}>
+          <div className="flex shrink-0 flex-col gap-3 px-1 -mx-1 py-0.5">
             <div className="shrink-0">
               <label className="mb-1 block text-xs font-medium">
                 <span className="text-red-500">*</span>联系邮箱
@@ -331,15 +335,18 @@ export function CheckoutPurchasePanel({
             isOnlineFiatChannel(paymentMethod) &&
             paymentLimitProfile &&
             (paymentLimitProfile.newAccountRestricted || paymentLimitProfile.blockFiatOrder) ? (
-              <div className="mt-1.5 flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1 text-[11px] text-slate-600">
-                <span className="truncate">
+              <div
+                data-testid="checkout-payment-limit-banner"
+                className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[11px] leading-4 text-slate-600"
+              >
+                <span className="min-w-0 flex-1 break-words">
                   {paymentLimitProfile.blockFiatOrder
                     ? "当前账号暂不支持法币在线支付"
                     : `${paymentLimitProfile.tierLabel} · 单笔上限 ¥${effectiveFiatSingleLimitCny}（不含手续费）`}
                 </span>
                 <button
                   type="button"
-                  className="shrink-0 font-medium text-primary hover:underline"
+                  className="shrink-0 whitespace-nowrap font-medium text-primary hover:underline"
                   onClick={() => {
                     setRiskDialogState({
                       kind: paymentLimitProfile.blockFiatOrder ? "fiat_blocked" : "new_account_risk",
@@ -400,10 +407,11 @@ export function CheckoutPurchasePanel({
             ) : null}
             {needsGuestTurnstile ? (
               <div
+                data-testid="checkout-guest-turnstile-wrapper"
                 className={
                   showGuestTurnstileCard
-                    ? "mt-1.5 overflow-hidden rounded-xl border border-orange-100/90 bg-orange-50/40 px-2.5 py-2"
-                    : "overflow-hidden"
+                    ? "mt-1.5 rounded-xl border border-orange-100/90 bg-orange-50/40 px-2 py-2"
+                    : "w-full min-w-0"
                 }
               >
                 {showGuestTurnstileCard ? (
@@ -418,7 +426,7 @@ export function CheckoutPurchasePanel({
                     )}
                   </div>
                 ) : null}
-                <div className={guestTurnstileToken && !showGuestTurnstileCard ? "hidden" : ""}>
+                <div className={guestTurnstileToken && !showGuestTurnstileCard ? "hidden" : "w-full min-w-0"}>
                   <TurnstileWidget
                     siteKey={guestTurnstileSiteKey}
                     appearance="interaction-only"
@@ -440,6 +448,19 @@ export function CheckoutPurchasePanel({
           </div>
 
           <div className="shrink-0 border-t border-border pt-2.5">
+            {checkoutFeeSummary ? (
+              <div
+                data-testid="checkout-fee-breakdown"
+                className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 rounded-lg border border-orange-100 bg-orange-50/60 px-2.5 py-1.5 text-[11px] leading-4 text-slate-700"
+              >
+                <span className="min-w-0">
+                  商品 ¥{checkoutFeeSummary.principal} + {checkoutFeeSummary.totalFeePercent}% 手续费约 ¥{checkoutFeeSummary.totalFeeEstimate}
+                </span>
+                <span className="shrink-0 font-semibold tabular-nums text-primary">
+                  应付约 ¥{checkoutFeeSummary.cashierTotalEstimate}
+                </span>
+              </div>
+            ) : null}
             <div data-testid="checkout-submit-controls" className="grid grid-cols-[110px_minmax(0,1fr)] items-center gap-2">
               <div className="flex h-10 items-center rounded-full border border-border bg-white">
                 <button
@@ -506,12 +527,21 @@ export function CheckoutPurchasePanel({
                 type="button"
                 className="h-10 min-w-0 rounded-full px-3 text-sm font-semibold"
                 onClick={handleSubmit}
-                disabled={productLoading || submitLoading || couponLoading || (Boolean(balanceSubmissionBlockReason) && balanceSubmissionBlockReason !== "BALANCE_INSUFFICIENT")}
+                disabled={submitButtonDisabled}
                 aria-describedby="checkout-submit-feedback"
               >
                 <span className="min-w-0 truncate">{submitButtonLabel}</span>
                 <span className="mx-2 h-4 w-px shrink-0 bg-white/50" />
-                <span className="shrink-0 text-base font-semibold tabular-nums">{amountLabel}</span>
+                <span
+                  className="shrink-0 text-base font-semibold tabular-nums"
+                  title={
+                    checkoutFeeSummary
+                      ? `商品本金 ${amountLabel}，含 ${checkoutFeeSummary.totalFeePercent}% 手续费预计实付 ${submitAmountLabel}`
+                      : undefined
+                  }
+                >
+                  {submitAmountLabel}
+                </span>
               </Button>
             </div>
           </div>
@@ -526,7 +556,17 @@ export function CheckoutPurchasePanel({
               className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
             />
             <div className="min-w-0">
-              <span className="block">我已阅读并同意用户协议、退款政策、</span>
+              <span className="block">
+                我已阅读并同意
+                <Link href="/terms" target="_blank" rel="noopener noreferrer" className="mx-0.5 text-primary hover:underline">
+                  用户协议
+                </Link>
+                、
+                <Link href="/refund" target="_blank" rel="noopener noreferrer" className="mx-0.5 text-primary hover:underline">
+                  退款政策
+                </Link>
+                、
+              </span>
               <span>交付规则与购买须知，确认订单无误。</span>{" "}
               <button
                 type="button"

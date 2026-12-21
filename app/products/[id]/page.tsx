@@ -156,6 +156,7 @@ function ProductDetailContent() {
   const checkout = useCheckoutState({
     productId: productIdentifier,
     initialProduct: initialSeo.product,
+    initialSkus: initialSeo.skus,
     initialCategories: initialSeo.categories,
     checkoutPath: productIdentifier
       ? `${isEnSsr ? "/en" : ""}/products/${encodeURIComponent(productIdentifier)}`

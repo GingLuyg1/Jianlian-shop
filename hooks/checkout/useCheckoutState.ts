@@ -54,6 +54,10 @@ import { peekPublicProductPreview, peekPublicProductPreviewFromStorage } from "@
 import { loadPublicRechargeChannels, peekPublicRechargeChannels } from "@/lib/catalog/public-recharge-channels";
 import { refreshPublicCategories } from "@/lib/catalog/public-category-snapshot";
 import {
+  resolveCheckoutFeeSummary,
+  resolveCheckoutPurchaseAvailability,
+} from "@/lib/checkout/stock-button-state.mjs";
+import {
   classifyCheckoutOrderResponse,
   classifyRetainedCheckoutOrder,
   createCheckoutSubmissionGuard,
@@ -86,6 +90,8 @@ export type UseCheckoutStateOptions = {
   productId?: string;
   /** 服务端 SSR 预取的商品行，避免首屏回退到 loading */
   initialProduct?: PublicProductRow | null;
+  /** 服务端 SSR 预取的公开 SKU 列表，确保首帧库存/价格/可买状态与客户端一致 */
+  initialSkus?: PublicProductSkuRow[];
   /** 服务端 SSR 预取的分类列表，供面包屑即时渲染 */
   initialCategories?: PublicCategory[];
   /** 若提供自定义页面路径（例如 `/products/${slug}`），余额不足去充值回跳将保留在此路径 */
@@ -122,7 +128,14 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
         : (searchParams.get("p") || searchParams.get("product") || "");
   const requestedSkuId = isModal ? "" : (searchParams.get("sku") ?? "");
   const initialProduct = options?.initialProduct ?? null;
+  const rawInitialSkus = options?.initialSkus;
+  const initialSkus = useMemo(
+    () => (Array.isArray(rawInitialSkus) ? rawInitialSkus : []),
+    [rawInitialSkus]
+  );
   const hasMatchedInitialProduct = matchesProductIdentifier(initialProduct, productId);
+  const hasReadyInitialCatalog =
+    hasMatchedInitialProduct && (!initialProduct?.has_skus || initialSkus.length > 0);
 
   useEffect(() => {
     setPortalMounted(true);
@@ -154,7 +167,7 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
   const [balanceShortfallNotice, setBalanceShortfallNotice] = useState(false);
   const [paymentChannels, setPaymentChannels] = useState<PaymentChannel[]>(() => peekPublicRechargeChannels() ?? []);
   const [paymentDropdownOpen, setPaymentDropdownOpen] = useState(false);
-  const [confirmed, setConfirmed] = useState(true);
+  const [confirmed, setConfirmed] = useState(false);
   const [couponCode, setCouponCode] = useState(() => (searchParams.get("coupon") || "").trim().toUpperCase());
   const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(null);
   const couponGeneration = useRef(0);
@@ -170,19 +183,23 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
   const [productRow, setProductRow] = useState<PublicProductRow | null>(() =>
     hasMatchedInitialProduct ? initialProduct : null
   );
-  const [productSkus, setProductSkus] = useState<PublicProductSkuRow[]>([]);
+  const [productSkus, setProductSkus] = useState<PublicProductSkuRow[]>(() =>
+    hasMatchedInitialProduct ? initialSkus : []
+  );
   const [availableAddons, setAvailableAddons] = useState<PublicProductValueAddedService[]>([]);
   const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>([]);
   const [skuError, setSkuError] = useState("");
   const [categories, setCategories] = useState<PublicCategory[]>(() => options?.initialCategories ?? []);
-  const [productLoading, setProductLoading] = useState(true);
+  const [productLoading, setProductLoading] = useState(() => !hasReadyInitialCatalog);
   const [productReadStatus, setProductReadStatus] = useState<ProductReadStatus>(() =>
     hasMatchedInitialProduct ? "ready" : "loading"
   );
   const [productReloadNonce, setProductReloadNonce] = useState(0);
-  const [detailReady, setDetailReady] = useState(false);
+  const [detailReady, setDetailReady] = useState(() => hasReadyInitialCatalog);
   const productRowRef = useRef<PublicProductRow | null>(productRow);
   productRowRef.current = productRow;
+  const productSkusRef = useRef<PublicProductSkuRow[]>(productSkus);
+  productSkusRef.current = productSkus;
   const reloadProduct = useCallback(() => {
     setProductReloadNonce((n) => n + 1);
   }, []);
@@ -264,6 +281,7 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
     if (prevProductIdRef.current === productId) return;
     prevProductIdRef.current = productId;
     setSelectedSkuId(requestedSkuId || "");
+    setConfirmed(false);
     setQuantity(1);
     setQuantityDraft("1");
     setMuseInviteCode("");
@@ -462,8 +480,13 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
     async function loadProduct() {
       const cachedPreview = peekPublicProductPreview(productId) || peekPublicProductPreviewFromStorage(productId);
       const hasHydratedProduct = matchesProductIdentifier(productRowRef.current, productId);
-      setDetailReady(false);
-      setProductLoading(true);
+      const hasHydratedSkus =
+        hasHydratedProduct &&
+        (!productRowRef.current?.has_skus || productSkusRef.current.length > 0);
+      if (!hasHydratedSkus) {
+        setDetailReady(false);
+        setProductLoading(true);
+      }
       if (!hasHydratedProduct) {
         setProductReadStatus("loading");
       }
@@ -472,9 +495,11 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
       if (cachedPreview) {
         setProductRow((current) => (matchesProductIdentifier(current, productId) ? current : cachedPreview));
       }
-      setProductSkus([]);
-      setAvailableAddons([]);
-      setSelectedAddonIds([]);
+      if (!hasHydratedProduct) {
+        setProductSkus([]);
+        setAvailableAddons([]);
+        setSelectedAddonIds([]);
+      }
 
       try {
         if (!productId.trim()) {
@@ -783,13 +808,26 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
     getPaymentMethodOption(paymentMethod)?.channelCodes.includes(channel.code)) ?? null;
   const selectedPaymentUnavailable = !ORDER_ENABLED_PAYMENT_METHODS.has(paymentMethod)
     || (paymentMethod !== "balance" && selectedPaymentChannel?.enabled !== true);
-  const isPurchasable = !productLoading && Boolean(product) && productRow?.status === "active" && (!hasSku || Boolean(selectedSku)) && (!selectedSku?.status || selectedSku.status === "active") && (isPreorderItem || effectiveStock > 0);
+  const purchaseAvailability = resolveCheckoutPurchaseAvailability({
+    productLoading,
+    product,
+    productRow,
+    hasSku,
+    skuCount: skuOptions.length,
+    selectedSku,
+    isPreorderItem,
+    effectiveStock,
+    skuError,
+  });
+  const isPurchasable = purchaseAvailability.isPurchasable;
   const unavailableMessage =
-    productRow?.status === "sold_out" || (!isPreorderItem && effectiveStock <= 0)
+    purchaseAvailability.state === "out_of_stock"
       ? "该商品已售罄"
-      : productRow?.status && productRow.status !== "active"
+      : purchaseAvailability.state === "inactive"
         ? "该商品目前不可购买"
-        : "";
+        : purchaseAvailability.state === "sku_unavailable"
+          ? "商品规格加载异常，请刷新重试"
+          : "";
   const unitPrice = product ? (hasSku ? selectedSku?.rmb ?? product.price : product.price) : 0;
   const addonsDisabledByQuantity = quantity > 1;
   useEffect(() => {
@@ -942,12 +980,20 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
     },
     [orderConfigurationLocked, quantity]
   );
+  const checkoutFeeSummary = useMemo(
+    () =>
+      resolveCheckoutFeeSummary({
+        paymentMethod,
+        principal: effectiveOrderAmount,
+      }),
+    [effectiveOrderAmount, paymentMethod]
+  );
   const submitButtonLabel = submitLoading
     ? "正在提交订单..."
     : pendingBalanceOrder
       ? "继续支付原订单"
       : !isPurchasable
-        ? "暂无库存"
+        ? purchaseAvailability.buttonLabel
         : !hasSelectedPaymentMethod
           ? "提交订单"
           : balanceSubmissionBlockReason === "BALANCE_INSUFFICIENT"
@@ -957,10 +1003,23 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
               : balanceSubmissionBlockReason
                 ? "余额未确认"
                 : "提交订单";
+  const submitButtonDisabled =
+    productLoading ||
+    submitLoading ||
+    couponLoading ||
+    (!pendingBalanceOrder && purchaseAvailability.buttonDisabled) ||
+    (Boolean(balanceSubmissionBlockReason) && balanceSubmissionBlockReason !== "BALANCE_INSUFFICIENT");
   const amountLabel = useMemo(() => {
     if (!product) return "";
     return `¥${effectiveOrderAmount.toFixed(2)}`;
   }, [effectiveOrderAmount, product]);
+  const submitAmountLabel = useMemo(() => {
+    if (!product) return "";
+    if (checkoutFeeSummary) {
+      return `¥${checkoutFeeSummary.cashierTotalEstimate}`;
+    }
+    return `¥${effectiveOrderAmount.toFixed(2)}`;
+  }, [checkoutFeeSummary, effectiveOrderAmount, product]);
   const checkoutPath = options?.checkoutPath;
   const currentCheckoutUrl = useMemo(() => {
     const params = new URLSearchParams();
@@ -1483,6 +1542,7 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
     selectedSku,
     hasSku,
     isPreorderItem,
+    purchaseAvailability,
     isPurchasable,
     effectiveStock,
     rawEffectiveDeliveryType,
@@ -1510,8 +1570,11 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
     handleApplyCoupon,
     balanceSubmissionBlockReason,
     orderConfigurationLocked,
+    checkoutFeeSummary,
     submitButtonLabel,
+    submitButtonDisabled,
     amountLabel,
+    submitAmountLabel,
     currentCheckoutUrl,
     rechargeReturnTo,
     handleSelectPaymentMethod,

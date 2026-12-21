@@ -2460,7 +2460,10 @@ export default function FlagshipHomeExperience({
               slug?: string;
               name?: string;
               price?: number;
+              has_skus?: boolean;
               min_price?: number;
+              max_price?: number;
+              matched_sku_price?: number | null;
             }>;
           };
         } | null) => {
@@ -2477,8 +2480,22 @@ export default function FlagshipHomeExperience({
             const title = condenseMarqueeTitle(rawName);
             if (!title || seenNames.has(title)) continue;
             seenNames.add(title);
-            const rawPrice = Number(item.min_price ?? item.price ?? 0);
-            const priceText = Number.isFinite(rawPrice) && rawPrice > 0 ? `¥${rawPrice.toFixed(2)}` : "现货";
+            const matchedPrice = Number(item.matched_sku_price ?? 0);
+            const minPrice = Number(item.min_price ?? item.price ?? 0);
+            const maxPrice = Number(item.max_price ?? item.price ?? 0);
+            const hasMultiPriceRange =
+              Boolean(item.has_skus) &&
+              Number.isFinite(minPrice) &&
+              Number.isFinite(maxPrice) &&
+              maxPrice > minPrice;
+            const priceText =
+              Number.isFinite(matchedPrice) && matchedPrice > 0
+                ? `¥${matchedPrice.toFixed(2)}`
+                : Number.isFinite(minPrice) && minPrice > 0
+                  ? hasMultiPriceRange
+                    ? `¥${minPrice.toFixed(2)} 起`
+                    : `¥${minPrice.toFixed(2)}`
+                  : "现货";
             mapped.push({
               id: slugOrId,
               name: title,
@@ -3964,6 +3981,9 @@ export default function FlagshipHomeExperience({
               </Link>
               <Link href="/terms" onClick={(e) => onNavigateClick(e, "/terms")} className="transition hover:text-[#241B15]">
                 用户协议
+              </Link>
+              <Link href="/refund" onClick={(e) => onNavigateClick(e, "/refund")} className="transition hover:text-[#241B15]">
+                退款政策
               </Link>
               <Link href="/privacy" onClick={(e) => onNavigateClick(e, "/privacy")} className="transition hover:text-[#241B15]">
                 隐私政策

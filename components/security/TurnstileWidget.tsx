@@ -156,6 +156,7 @@ export default function TurnstileWidget({
   action?: string;
   resetSignal?: number;
 }) {
+  const outerRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const widgetIdRef = useRef<string | null>(null);
   const onVerifyRef = useRef(onVerify);
@@ -166,6 +167,27 @@ export default function TurnstileWidget({
   const forceReloadNextRef = useRef(false);
   const [loadError, setLoadError] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
+  const [widgetScale, setWidgetScale] = useState(1);
+
+  useEffect(() => {
+    const outer = outerRef.current;
+    if (!outer) return;
+    const MIN_TURNSTILE_WIDTH = 300;
+    const updateScale = () => {
+      const width = outer.clientWidth;
+      if (width > 0 && width < MIN_TURNSTILE_WIDTH) {
+        const nextScale = Math.max(0.75, Math.min(1, Number((width / MIN_TURNSTILE_WIDTH).toFixed(4))));
+        setWidgetScale((prev) => (Math.abs(prev - nextScale) < 0.005 ? prev : nextScale));
+      } else {
+        setWidgetScale((prev) => (prev === 1 ? prev : 1));
+      }
+    };
+    updateScale();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(updateScale);
+    observer.observe(outer);
+    return () => observer.disconnect();
+  }, []);
 
   onVerifyRef.current = onVerify;
   onExpireRef.current = onExpire;
@@ -270,13 +292,38 @@ export default function TurnstileWidget({
   if (!siteKey) return null;
 
   const isSilentMode = appearance === "interaction-only" || appearance === "execute";
+  const isScaled = widgetScale < 0.999;
 
   return (
-    <div className={isSilentMode && !loadError ? "relative isolate w-full min-w-0 overflow-hidden" : "relative isolate w-full min-w-0 space-y-1.5 overflow-hidden"}>
+    <div
+      ref={outerRef}
+      data-testid="turnstile-widget-root"
+      className={isSilentMode && !loadError ? "relative isolate w-full min-w-0 overflow-hidden" : "relative isolate w-full min-w-0 space-y-1.5 overflow-hidden"}
+    >
       <div
-        ref={containerRef}
-        className={isSilentMode ? "w-full min-w-0 overflow-hidden rounded-lg" : "min-h-[65px] w-full min-w-0 overflow-hidden rounded-lg bg-white"}
-      />
+        className="w-full min-w-0 overflow-hidden"
+        style={
+          isScaled
+            ? {
+                height: `${Math.ceil(68 * widgetScale)}px`,
+              }
+            : undefined
+        }
+      >
+        <div
+          ref={containerRef}
+          className={isSilentMode ? "w-full min-w-0 rounded-lg" : "min-h-[65px] w-full min-w-0 rounded-lg bg-white"}
+          style={
+            isScaled
+              ? {
+                  width: "300px",
+                  transform: `scale(${widgetScale})`,
+                  transformOrigin: "left top",
+                }
+              : undefined
+          }
+        />
+      </div>
       {loadError ? (
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-amber-700">
           <span>Cloudflare 验证组件加载异常，请关闭广告拦截或手动重试。</span>
