@@ -70,7 +70,7 @@ function clampValue(value: number, min: number, max: number) {
 
 function getSafeVerticalBounds(viewportHeight: number) {
   const minTop = 72;
-  const maxTop = Math.max(minTop, viewportHeight - BUBBLE_SIZE - 24);
+  const maxTop = Math.max(minTop, viewportHeight - BUBBLE_SIZE - 44);
   return { minTop, maxTop };
 }
 
@@ -341,12 +341,13 @@ export default function LiveChatBubbleWidget({
     recentDropReveal;
 
   const dockedLeft = useMemo(() => {
+    const effectiveHiddenOffset = viewport.width <= 1120 ? 6 : DOCK_HIDDEN_OFFSET;
     if (dockSide === "left") {
-      return bubbleExpanded ? DOCK_REVEAL_INSET : -DOCK_HIDDEN_OFFSET;
+      return bubbleExpanded ? DOCK_REVEAL_INSET : -effectiveHiddenOffset;
     }
     return bubbleExpanded
       ? Math.max(DOCK_REVEAL_INSET, viewport.width - BUBBLE_SIZE - DOCK_REVEAL_INSET)
-      : viewport.width - BUBBLE_SIZE + DOCK_HIDDEN_OFFSET;
+      : viewport.width - BUBBLE_SIZE + effectiveHiddenOffset;
   }, [bubbleExpanded, dockSide, viewport.width]);
 
   const currentLeft = isDragging && dragPos ? dragPos.left : dockedLeft;

@@ -21,7 +21,7 @@ import {
   storefrontCategoryPaths,
 } from "@/lib/catalog/visible-storefront-category-routes";
 import { checkoutHref } from "@/lib/products/checkout-navigation";
-import { formatStorefrontProductName } from "@/lib/products/sim-brand-presentation";
+import { formatStorefrontProductName, resolveProductCardDescription } from "@/lib/products/sim-brand-presentation";
 import { prewarmSimCarrierIcons, prewarmStorefrontCategoryIcons } from "@/lib/catalog/storefront-icon-preloader";
 import { getPublicStockDisplay } from "@/lib/products/delivery-and-stock";
 import {
@@ -639,7 +639,7 @@ export default function AllProductsContent({
         data-testid="storefront-all-products"
         className={cn(
           "min-h-0 overflow-hidden !rounded-[26px] border-[#ead8c8] bg-transparent bg-[linear-gradient(155deg,rgba(255,255,255,0.52),rgba(255,250,245,0.48))] [contain:layout_style] shadow-[0_14px_40px_-20px_rgba(133,82,43,0.26),inset_0_1px_0_rgba(255,255,255,0.62)]",
-          !isMobile && "lg:mx-auto lg:h-[calc(100dvh-84px)] lg:w-[calc(100%-130px)] lg:max-w-[1680px]",
+          !isMobile && "lg:mx-auto lg:h-[calc(100dvh-84px)] lg:w-full xl:w-[calc(100%-130px)] lg:max-w-[1680px]",
           isMobile && "!h-auto !overflow-visible min-h-[calc(100dvh-72px)] !rounded-2xl"
         )}
       >
@@ -661,7 +661,7 @@ export default function AllProductsContent({
               </div>
 
               <div className={cn("flex flex-wrap items-center gap-2", isMobile && "w-full")}>
-                <div className={cn("relative w-full", !isMobile && "sm:w-80")}>
+                <div className={cn("relative w-full min-w-[200px]", !isMobile && "sm:w-64 xl:w-80")}>
                   <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-[#7d6355]" />
                   <MarqueePlaceholderInput
                     value={draftSearch}
@@ -730,15 +730,15 @@ export default function AllProductsContent({
                     aria-label="排序方式"
                     onClick={() => setSortMenuOpen((open) => !open)}
                     className={cn(
-                      "flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-all duration-200 sm:h-10",
+                      "flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-all duration-200 sm:h-10",
                       sortMenuOpen
                         ? "border-[#df7334] bg-[#fff3e8] text-[#c85e22] shadow-sm ring-2 ring-[#df7334]/15"
                         : "border-orange-200/90 bg-gradient-to-b from-[#fffaf5] to-[#fff2e6] text-[#c85e22] hover:border-[#df7334]/70 hover:shadow-xs"
                     )}
                   >
                     <ArrowUpDown className="h-3.5 w-3.5 shrink-0 text-[#df7334]" />
-                    <span className="hidden text-[#9a552b] sm:inline">排序：</span>
-                    <span className="font-bold">{currentSortOption.label}</span>
+                    <span className="hidden text-[#9a552b] xl:inline">排序：</span>
+                    <span className="whitespace-nowrap font-bold">{currentSortOption.label}</span>
                     <ChevronDown
                       className={cn(
                         "ml-0.5 h-3.5 w-3.5 shrink-0 text-[#c85e22]/80 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
@@ -1061,7 +1061,7 @@ export default function AllProductsContent({
                       explicitSales: rawSales > 0 ? rawSales : null,
                     });
                 const badge = extractCategoryBadge(product.categoryLabel);
-                const cleanDesc = stripProductSubcategoryPrefix(product.description);
+                const cleanDesc = stripProductSubcategoryPrefix(resolveProductCardDescription(product));
                 const imageSrc = resolveProductImageSrc(product.imageUrl, product);
                 const displayName = formatStorefrontProductName(product.name, product);
                 const slugOrId =
