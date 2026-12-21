@@ -57,6 +57,8 @@ export const HIGH_RISK_AUDIT_ACTIONS = new Set([
   "delete_category",
   "update_site_settings",
   "toggle_maintenance_mode",
+  "admin_mfa_recovery_unbind",
+  "admin_mfa_generate_recovery_codes",
 ]);
 
 export function isHighRiskAuditAction(action: string) {

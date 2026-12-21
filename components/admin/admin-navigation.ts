@@ -114,7 +114,7 @@ export const adminNavigationItems: readonly AdminNavigationItem[] = [
     key: "system",
     label: "系统运维",
     icon: AlertTriangle,
-    routePrefixes: ["/admin/system", "/admin/system-errors", "/admin/audit-logs"],
+    routePrefixes: ["/admin/system", "/admin/system-errors", "/admin/audit-logs", "/admin/security"],
     children: [
       { label: "生产看板", href: "/admin/system" },
       { label: "定时任务状态", href: "/admin/system/workers" },
@@ -124,6 +124,7 @@ export const adminNavigationItems: readonly AdminNavigationItem[] = [
       { label: "事务补偿", href: "/admin/system/compensations" },
       { label: "数据库状态", href: "/admin/system/database" },
       { label: "操作日志", href: "/admin/audit-logs" },
+      { label: "安全与 2FA", href: "/admin/security" },
     ],
   },
 ];

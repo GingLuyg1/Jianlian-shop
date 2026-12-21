@@ -3,6 +3,11 @@
 import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 
+import {
+  assertAdminHostAllowed,
+  assertAdminMfaAllowed,
+  type AdminAuthOptions,
+} from "@/lib/auth/require-admin";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
@@ -18,8 +23,22 @@ export type AdminAuthorization = {
   permissions: Record<string, unknown>;
 };
 
-function permissionError(message: string, status: 401 | 403 | 500 | 503) {
-  return NextResponse.json({ error: message, request_id: randomUUID() }, { status });
+function permissionError(
+  message: string,
+  status: 401 | 403 | 404 | 500 | 503,
+  code?: string
+) {
+  if (status === 404) {
+    return new NextResponse(null, { status: 404 });
+  }
+  return NextResponse.json(
+    {
+      error: message,
+      ...(code ? { code } : {}),
+      request_id: randomUUID(),
+    },
+    { status, headers: { "Cache-Control": "no-store" } }
+  );
 }
 
 export function isAdminProfile(profile: AdminProfile | null | undefined) {
@@ -69,7 +88,12 @@ export async function requireApiUser() {
   return { ok: true as const, supabase, user };
 }
 
-export async function requireApiAdmin() {
+export async function requireApiAdmin(options?: AdminAuthOptions) {
+  const hostFailure = await assertAdminHostAllowed(options?.request);
+  if (hostFailure) {
+    return { ok: false as const, response: permissionError(hostFailure.message, hostFailure.status, hostFailure.code) };
+  }
+
   const userContext = await requireApiUser();
   if (!userContext.ok) return userContext;
 
@@ -107,6 +131,11 @@ export async function requireApiAdmin() {
     }
   }
 
+  const mfaFailure = await assertAdminMfaAllowed(userContext.supabase, options?.mfaMode ?? "enforce");
+  if (mfaFailure) {
+    return { ok: false as const, response: permissionError(mfaFailure.message, mfaFailure.status, mfaFailure.code) };
+  }
+
   return {
     ok: true as const,
     supabase: userContext.supabase,
@@ -116,7 +145,12 @@ export async function requireApiAdmin() {
   };
 }
 
-export async function requireApiSuperAdmin() {
+export async function requireApiSuperAdmin(options?: AdminAuthOptions) {
+  const hostFailure = await assertAdminHostAllowed(options?.request);
+  if (hostFailure) {
+    return { ok: false as const, response: permissionError(hostFailure.message, hostFailure.status, hostFailure.code) };
+  }
+
   const userContext = await requireApiUser();
   if (!userContext.ok) return userContext;
   const result = await loadAdminAuthorization(userContext.supabase, userContext.user.id);
@@ -126,6 +160,12 @@ export async function requireApiSuperAdmin() {
   if (!result.authorization || result.authorization.status !== "active" || result.authorization.admin_level !== "super_admin") {
     return { ok: false as const, response: permissionError("无超级管理员权限", 403) };
   }
+
+  const mfaFailure = await assertAdminMfaAllowed(userContext.supabase, options?.mfaMode ?? "enforce");
+  if (mfaFailure) {
+    return { ok: false as const, response: permissionError(mfaFailure.message, mfaFailure.status, mfaFailure.code) };
+  }
+
   return {
     ok: true as const,
     supabase: userContext.supabase,

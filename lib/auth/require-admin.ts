@@ -1,17 +1,37 @@
-﻿import type { SupabaseClient, User } from "@supabase/supabase-js";
+﻿import { headers } from "next/headers";
+import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { hasAdminModulePermission, type AdminModulePermissionKey } from "@/lib/admin/admin-module-permissions.mjs";
+import {
+  evaluateAdminMfaGate,
+  isAdmin2FARequired,
+  isAdminHostConfigured,
+  isAdminHostRequest,
+  type AdminMfaMode,
+} from "@/lib/auth/admin-security-policy.mjs";
 
 type AdminProfile = {
   role?: string | null;
 };
 
-type AdminAuthorization = {
+export type AdminAuthorization = {
   user_id: string;
   admin_level: "admin" | "super_admin";
   status: "active" | "disabled";
   permissions: Record<string, unknown>;
+};
+
+export type AdminAuthOptions = {
+  request?: Request;
+  mfaMode?: AdminMfaMode;
+};
+
+export type AdminAuthFailure = {
+  ok: false;
+  status: 401 | 403 | 404 | 500;
+  code?: "NOT_FOUND" | "MFA_REQUIRED" | "MFA_ENROLL_REQUIRED";
+  message: string;
 };
 
 function isAdminProfile(profile: AdminProfile | null | undefined) {
@@ -24,6 +44,88 @@ function isMissingAdminUsersSchema(error: { code?: string; message?: string } | 
   if (code === "42P01" || code === "PGRST205") return true;
   const message = String(error.message ?? "");
   return /(?:relation|table) .*admin_users.* does not exist|Could not find the table .*admin_users.* in the schema cache/i.test(message);
+}
+
+/**
+ * Strictly inspect ONLY the Host header (never x-forwarded-host) to enforce ADMIN_HOST isolation.
+ * Returns null if allowed, or an AdminAuthFailure(404) if blocked.
+ */
+export async function assertAdminHostAllowed(request?: Request): Promise<AdminAuthFailure | null> {
+  if (!isAdminHostConfigured(process.env)) {
+    return null;
+  }
+
+  let hostHeader: string | null = null;
+  if (request) {
+    hostHeader = request.headers.get("host");
+  } else {
+    try {
+      const hdrs = await headers();
+      hostHeader = hdrs.get("host");
+    } catch {
+      hostHeader = null;
+    }
+  }
+
+  if (!isAdminHostRequest(hostHeader, process.env)) {
+    return {
+      ok: false,
+      status: 404,
+      code: "NOT_FOUND",
+      message: "Not Found",
+    };
+  }
+
+  return null;
+}
+
+export async function getAdminMfaAssuranceLevel(supabase: SupabaseClient): Promise<{
+  currentLevel: "aal1" | "aal2" | null;
+  nextLevel: "aal1" | "aal2" | null;
+  error: unknown;
+}> {
+  try {
+    const { data, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (error || !data) {
+      return { currentLevel: null, nextLevel: null, error: error ?? new Error("AAL_UNAVAILABLE") };
+    }
+    return {
+      currentLevel: data.currentLevel === "aal2" ? "aal2" : data.currentLevel === "aal1" ? "aal1" : null,
+      nextLevel: data.nextLevel === "aal2" ? "aal2" : data.nextLevel === "aal1" ? "aal1" : null,
+      error: null,
+    };
+  } catch (error) {
+    return { currentLevel: null, nextLevel: null, error };
+  }
+}
+
+export async function assertAdminMfaAllowed(
+  supabase: SupabaseClient,
+  mfaMode: AdminMfaMode = "enforce"
+): Promise<AdminAuthFailure | null> {
+  if (mfaMode === "skip_mfa" || !isAdmin2FARequired(process.env)) {
+    return null;
+  }
+
+  const aal = await getAdminMfaAssuranceLevel(supabase);
+  const gate = evaluateAdminMfaGate({
+    require2fa: true,
+    currentLevel: aal.error ? null : aal.currentLevel,
+    nextLevel: aal.error ? null : aal.nextLevel,
+    kind: "api",
+    mfaMode,
+  });
+
+  if (!gate.allowed) {
+    return {
+      ok: false,
+      status: 403,
+      code: gate.code,
+      message: gate.message,
+    };
+  }
+
+  return null;
 }
 
 async function loadAdminAuthorization(supabase: SupabaseClient, userId: string) {
@@ -42,10 +144,13 @@ async function loadAdminAuthorization(supabase: SupabaseClient, userId: string) 
   };
 }
 
-export async function getServerAdminContext(): Promise<
+export async function getServerAdminContext(options?: AdminAuthOptions): Promise<
   | { ok: true; supabase: SupabaseClient; user: User; profile: AdminProfile; adminAuthorization: AdminAuthorization | null }
-  | { ok: false; status: 401 | 403 | 500; message: string }
+  | AdminAuthFailure
 > {
+  const hostFailure = await assertAdminHostAllowed(options?.request);
+  if (hostFailure) return hostFailure;
+
   if (!hasSupabaseServerConfig()) {
     return { ok: false, status: 500, message: "Supabase 环境变量未配置" };
   }
@@ -90,6 +195,9 @@ export async function getServerAdminContext(): Promise<
     }
   }
 
+  const mfaFailure = await assertAdminMfaAllowed(supabase, options?.mfaMode ?? "enforce");
+  if (mfaFailure) return mfaFailure;
+
   return { ok: true, supabase, user, profile: profile as AdminProfile, adminAuthorization: authorizationResult.authorization };
 }
 
@@ -107,10 +215,13 @@ export function checkAdminModulePermission(
   return { ok: false, status: 403, message: ADMIN_MODULE_PERMISSION_DENIED_MESSAGE };
 }
 
-export async function getServerSuperAdminContext(): Promise<
+export async function getServerSuperAdminContext(options?: AdminAuthOptions): Promise<
   | { ok: true; supabase: SupabaseClient; user: User; profile: AdminProfile; adminAuthorization: AdminAuthorization }
-  | { ok: false; status: 401 | 403 | 500; message: string }
+  | AdminAuthFailure
 > {
+  const hostFailure = await assertAdminHostAllowed(options?.request);
+  if (hostFailure) return hostFailure;
+
   if (!hasSupabaseServerConfig()) return { ok: false, status: 500, message: "Supabase 环境变量未配置" };
   const supabase = getSupabaseServerClient();
   const { data: { user }, error } = await supabase.auth.getUser();
@@ -122,5 +233,9 @@ export async function getServerSuperAdminContext(): Promise<
   if (!result.authorization || result.authorization.status !== "active" || result.authorization.admin_level !== "super_admin") {
     return { ok: false, status: 403, message: "无超级管理员权限" };
   }
+
+  const mfaFailure = await assertAdminMfaAllowed(supabase, options?.mfaMode ?? "enforce");
+  if (mfaFailure) return mfaFailure;
+
   return { ok: true, supabase, user, profile: { role: "admin" }, adminAuthorization: result.authorization };
 }

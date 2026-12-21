@@ -1,5 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import {
+  evaluateAdminHostDecision,
+  evaluateAdminMfaGate,
+  isAdmin2FARequired,
+  isAdminApiPath,
+  isAdminPagePath,
+  isStaticAssetPath,
+  parseAdminHosts,
+} from "@/lib/auth/admin-security-policy.mjs";
+import { getSafeInternalRedirect } from "@/lib/auth/redirect";
 
 function isBlockedProbePath(pathname: string) {
   const lower = pathname.toLowerCase();
@@ -14,19 +24,6 @@ function isBlockedProbePath(pathname: string) {
     lower.startsWith("/phpmyadmin") ||
     lower.startsWith("/actuator") ||
     lower === "/xmlrpc.php"
-  );
-}
-
-function isStaticAssetPath(pathname: string) {
-  return (
-    pathname.startsWith("/_next/") ||
-    pathname.startsWith("/images/") ||
-    pathname.startsWith("/public/") ||
-    pathname.startsWith("/assets/") ||
-    pathname === "/favicon.ico" ||
-    pathname === "/robots.txt" ||
-    pathname === "/sitemap.xml" ||
-    /\.(?:js|css|svg|png|jpg|jpeg|gif|webp|ico|woff|woff2|ttf|otf)$/i.test(pathname)
   );
 }
 
@@ -49,37 +46,48 @@ function getSettingRawValue(row: { setting_value?: unknown } | undefined) {
   return value;
 }
 
-const TRUSTED_PUBLIC_HOSTS = new Set(
-  [
-    "www.jianlian.shop",
-    "jianlian.shop",
-    "localhost",
-    "127.0.0.1",
-    ...(process.env.NEXT_PUBLIC_SITE_URL
-      ? [(() => { try { return new URL(process.env.NEXT_PUBLIC_SITE_URL).host; } catch { return ""; } })()]
-      : []),
-    ...(process.env.SITE_URL
-      ? [(() => { try { return new URL(process.env.SITE_URL).host; } catch { return ""; } })()]
-      : []),
-  ].filter(Boolean)
-);
+function getTrustedPublicHosts() {
+  return new Set(
+    [
+      "www.jianlian.shop",
+      "jianlian.shop",
+      "localhost",
+      "127.0.0.1",
+      ...parseAdminHosts(process.env.ADMIN_HOST),
+      ...(process.env.NEXT_PUBLIC_SITE_URL
+        ? [(() => { try { return new URL(process.env.NEXT_PUBLIC_SITE_URL).host; } catch { return ""; } })()]
+        : []),
+      ...(process.env.SITE_URL
+        ? [(() => { try { return new URL(process.env.SITE_URL).host; } catch { return ""; } })()]
+        : []),
+    ]
+      .map((entry) => entry.trim().toLowerCase())
+      .filter(Boolean)
+  );
+}
 
 function isTrustedHost(host: string) {
   const normalized = host.trim().toLowerCase();
   if (!normalized || /[\s/@\\]/.test(normalized)) return false;
   const hostnameOnly = normalized.split(":")[0];
-  return TRUSTED_PUBLIC_HOSTS.has(normalized) || TRUSTED_PUBLIC_HOSTS.has(hostnameOnly);
+  const trusted = getTrustedPublicHosts();
+  return trusted.has(normalized) || trusted.has(hostnameOnly);
 }
 
+/**
+ * Strictly reads ONLY the Host header (never x-forwarded-host) to prevent Host spoofing.
+ */
 function getPublicOrigin(request: NextRequest) {
   const configuredSiteUrl = process.env.NEXT_PUBLIC_SITE_URL || process.env.SITE_URL;
-  const rawForwarded = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() || "";
   const rawHost = request.headers.get("host")?.split(",")[0]?.trim() || "";
-  const candidate = isTrustedHost(rawForwarded) ? rawForwarded : isTrustedHost(rawHost) ? rawHost : "";
+  const candidate = isTrustedHost(rawHost) ? rawHost : "";
   if (candidate && !candidate.startsWith("localhost") && !candidate.startsWith("127.0.0.1")) {
     const protoRaw = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
     const proto = protoRaw === "http" || protoRaw === "https" ? protoRaw : "https";
     return `${proto}://${candidate}`;
+  }
+  if (candidate && (candidate.startsWith("localhost") || candidate.startsWith("127.0.0.1"))) {
+    return `http://${candidate}`;
   }
   if (configuredSiteUrl) {
     try {
@@ -89,6 +97,14 @@ function getPublicOrigin(request: NextRequest) {
     }
   }
   return request.nextUrl.origin;
+}
+
+function buildForwardedHeaders(request: NextRequest, pathname: string) {
+  const nextHeaders = new Headers(request.headers);
+  // Strip any client-supplied internal header and stamp trusted pathname for app/admin/layout.tsx.
+  nextHeaders.delete("x-admin-pathname");
+  nextHeaders.set("x-admin-pathname", pathname);
+  return nextHeaders;
 }
 
 let maintenanceCache: { enabled: boolean; expiresAt: number } | null = null;
@@ -126,10 +142,30 @@ export async function middleware(request: NextRequest) {
   }
   if (isStaticAssetPath(pathname)) return NextResponse.next();
 
-  const isAdminApi = pathname === "/api/admin" || pathname.startsWith("/api/admin/");
+  // Host isolation guard (Spec v1.1 §4.1):
+  // Strictly reads request.headers.get("host") only; NEVER reads x-forwarded-host.
+  const hostDecision = evaluateAdminHostDecision({
+    hostHeader: request.headers.get("host"),
+    pathname,
+    adminHostEnv: process.env.ADMIN_HOST,
+  });
+
+  if (hostDecision.action === "not_found") {
+    return new NextResponse(null, { status: 404 });
+  }
+
+  if (hostDecision.action === "redirect_admin_root") {
+    const adminUrl = new URL("/admin", getPublicOrigin(request));
+    return NextResponse.redirect(adminUrl, 302);
+  }
+
+  const isAdminApi = isAdminApiPath(pathname);
+  const isAdminPage = isAdminPagePath(pathname);
+
   if (pathname.startsWith("/api/") && !isAdminApi) return NextResponse.next();
 
-  let response = NextResponse.next({ request: { headers: request.headers } });
+  const forwardedHeaders = buildForwardedHeaders(request, pathname);
+  let response = NextResponse.next({ request: { headers: forwardedHeaders } });
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -142,7 +178,7 @@ export async function middleware(request: NextRequest) {
         },
         setAll(cookiesToSet) {
           cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-          response = NextResponse.next({ request: { headers: request.headers } });
+          response = NextResponse.next({ request: { headers: forwardedHeaders } });
           cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
         },
       },
@@ -155,12 +191,47 @@ export async function middleware(request: NextRequest) {
       if (!user) {
         return NextResponse.json({ error: "请先登录" }, { status: 401 });
       }
+
+      if (isAdmin2FARequired(process.env)) {
+        const { data: aalData, error: aalError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+        const gate = evaluateAdminMfaGate({
+          require2fa: true,
+          currentLevel: aalError ? null : aalData?.currentLevel,
+          nextLevel: aalError ? null : aalData?.nextLevel,
+          pathname,
+          kind: "api",
+        });
+        if (!gate.allowed) {
+          return NextResponse.json(
+            { error: gate.message, code: gate.code },
+            { status: 403, headers: { "Cache-Control": "no-store" } }
+          );
+        }
+      }
+
+      return response;
+    }
+
+    // On ADMIN_HOST, if an authenticated user hits /login directly, redirect into /admin instead of storefront /account.
+    if (hostDecision.mode === "admin_host" && pathname === "/login") {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (user) {
+        const requested = getSafeInternalRedirect(request.nextUrl.searchParams.get("redirect"), "/admin");
+        const target = isAdminPagePath(requested) ? requested : "/admin";
+        return NextResponse.redirect(new URL(target, getPublicOrigin(request)), 302);
+      }
       return response;
     }
 
     // Only the orders page shell is public so it can render its sign-in cover.
     // All order data APIs and every other protected account/admin route retain authentication.
-    const requiresAuth = pathname === "/account" || (pathname.startsWith("/account/") && pathname !== "/account/orders") || pathname === "/admin" || pathname.startsWith("/admin/");
+    const requiresAuth =
+      pathname === "/account" ||
+      (pathname.startsWith("/account/") && pathname !== "/account/orders") ||
+      isAdminPage;
+
     if (requiresAuth) {
       const {
         data: { user },
@@ -170,6 +241,27 @@ export async function middleware(request: NextRequest) {
         const redirectTarget = `${pathname}${request.nextUrl.search}`;
         const loginUrl = new URL(`/login?redirect=${encodeURIComponent(redirectTarget)}`, getPublicOrigin(request));
         return NextResponse.redirect(loginUrl);
+      }
+
+      if (isAdminPage && isAdmin2FARequired(process.env)) {
+        const { data: aalData, error: aalError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+        const gate = evaluateAdminMfaGate({
+          require2fa: true,
+          currentLevel: aalError ? null : aalData?.currentLevel,
+          nextLevel: aalError ? null : aalData?.nextLevel,
+          pathname,
+          kind: "page",
+        });
+        if (!gate.allowed && gate.redirectTo) {
+          const redirectUrl = new URL(gate.redirectTo, getPublicOrigin(request));
+          if (gate.redirectPath === "/admin/mfa-verify" && pathname !== "/admin/mfa-verify") {
+            const safeNext = getSafeInternalRedirect(`${pathname}${request.nextUrl.search}`, "/admin");
+            if (isAdminPagePath(safeNext) && safeNext !== "/admin/mfa-verify") {
+              redirectUrl.searchParams.set("next", safeNext);
+            }
+          }
+          return NextResponse.redirect(redirectUrl, 302);
+        }
       }
     }
 

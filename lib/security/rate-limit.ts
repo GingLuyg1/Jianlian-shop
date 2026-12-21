@@ -37,7 +37,10 @@ export type RateLimitPolicyName =
   | "email_delivery_worker"
   | "temp_phone_reconcile"
   | "v1_merchant_api"
-  | "v1_auth_fail";
+  | "v1_auth_fail"
+  | "admin_mfa_recovery_ip"
+  | "admin_mfa_recovery_user"
+  | "admin_mfa_codes_generate";
 
 type RateLimitPolicy = {
   windowMs: number;
@@ -95,6 +98,9 @@ const RATE_LIMIT_POLICIES: Record<RateLimitPolicyName, RateLimitPolicy> = {
   temp_phone_reconcile: { windowMs: 60_000, max: 4, message: "全球接码巡检触发过于频繁，请稍后再试。" },
   v1_merchant_api: { windowMs: 60_000, max: 60, message: "Merchant API rate limit exceeded (60 requests/min)." },
   v1_auth_fail: { windowMs: 300_000, max: 15, message: "Too many failed authentication attempts. Please try again later." },
+  admin_mfa_recovery_ip: { windowMs: 900_000, max: 10, message: "恢复码验证尝试过于频繁，请 15 分钟后再试。" },
+  admin_mfa_recovery_user: { windowMs: 900_000, max: 5, message: "当前管理员账号恢复码尝试次数过多，请 15 分钟后再试。" },
+  admin_mfa_codes_generate: { windowMs: 600_000, max: 5, message: "恢复码生成操作过于频繁，请稍后再试。" },
 };
 
 const buckets = new Map<string, RateLimitEntry>();

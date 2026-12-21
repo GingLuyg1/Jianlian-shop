@@ -244,6 +244,8 @@ const detailLabels: Record<string, string> = {
   admin_reviewed: '管理员审核',
   export_generated: '生成数据导出包',
   deletion_completed: '完成账号匿名化注销',
+  admin_mfa_recovery_unbind: '使用恢复码解绑管理员 TOTP 2FA',
+  admin_mfa_generate_recovery_codes: '生成管理员一次性恢复码',
 };
 const riskActionLabels: Record<string, string> = {
   allow: '正常放行',

@@ -54,14 +54,24 @@ export function jsonResponse(body: unknown, status = 200) {
 export async function requireCatalogAdmin(requestId?: string) {
   const admin = await getServerAdminContext();
   if (!admin.ok) {
-    if (!requestId) {
-      return { ok: false as const, response: jsonResponse({ error: admin.message }, admin.status) };
+    if (admin.status === 404) {
+      return { ok: false as const, response: new NextResponse(null, { status: 404 }) };
     }
-    const code = admin.status === 401 ? "UNAUTHORIZED" : "FORBIDDEN";
+    if (!requestId) {
+      return {
+        ok: false as const,
+        response: jsonResponse(
+          { error: admin.message, ...(admin.code ? { code: admin.code } : {}) },
+          admin.status
+        ),
+      };
+    }
+    const code = admin.code ?? (admin.status === 401 ? "UNAUTHORIZED" : "FORBIDDEN");
     const response = jsonResponse(
       {
         success: false,
-        error: { code, message: admin.status === 401 ? "请先登录" : "权限不足", request_id: requestId },
+        code,
+        error: { code, message: admin.status === 401 ? "请先登录" : admin.message || "权限不足", request_id: requestId },
         request_id: requestId,
       },
       admin.status

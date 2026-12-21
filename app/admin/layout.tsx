@@ -1,10 +1,12 @@
 import { ReactNode } from "react";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import AdminLayout from "@/components/admin/AdminLayout";
-import { getServerAdminContext } from "@/lib/auth/require-admin";
+import { evaluateAdminMfaGate, isAdmin2FARequired } from "@/lib/auth/admin-security-policy.mjs";
+import { getAdminMfaAssuranceLevel, getServerAdminContext } from "@/lib/auth/require-admin";
 
 export const metadata: Metadata = {
   title: "后台管理",
@@ -16,14 +18,55 @@ export const metadata: Metadata = {
 };
 
 export default async function Layout({ children }: { children: ReactNode }) {
-  const admin = await getServerAdminContext();
+  const admin = await getServerAdminContext({ mfaMode: "skip_mfa" });
 
   if (!admin.ok) {
+    if (admin.status === 404) {
+      notFound();
+    }
     if (admin.status === 401) {
       redirect("/login?redirect=/admin");
     }
 
     return <AdminAccessDenied message={admin.message} />;
+  }
+
+  let pathname = "";
+  try {
+    const hdrs = await headers();
+    pathname = hdrs.get("x-admin-pathname") ?? "";
+  } catch {
+    pathname = "";
+  }
+
+  const require2fa = isAdmin2FARequired(process.env);
+  let mfaLockedShell = pathname === "/admin/mfa-verify";
+
+  if (require2fa) {
+    const aal = await getAdminMfaAssuranceLevel(admin.supabase);
+    const gate = evaluateAdminMfaGate({
+      require2fa: true,
+      currentLevel: aal.error ? null : aal.currentLevel,
+      nextLevel: aal.error ? null : aal.nextLevel,
+      pathname: pathname || "/admin",
+      kind: "page",
+    });
+
+    if (!gate.allowed && gate.redirectTo) {
+      redirect(gate.redirectTo);
+    }
+
+    if (aal.currentLevel !== "aal2") {
+      mfaLockedShell = true;
+    }
+  }
+
+  if (mfaLockedShell) {
+    return (
+      <div className="min-h-screen bg-slate-100 text-slate-900">
+        {children}
+      </div>
+    );
   }
 
   return <AdminLayout guard={false}>{children}</AdminLayout>;
