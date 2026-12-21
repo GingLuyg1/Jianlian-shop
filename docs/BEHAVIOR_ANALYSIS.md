@@ -17,6 +17,6 @@
 ## 上线与回滚
 
 1. 在独立测试库确认 page_visit_events.visit_date 为 timestamptz、orders 与 order_items、products、categories、product_skus 字段和 service_role 权限与迁移一致。核查现有 RLS，确认匿名与普通用户不能直写浏览表。核对用户告知、追踪同意和保留期要求。
-2. 由授权人员按顺序执行 `supabase/migrations/20261219090000_behavior.sql` 和 `supabase/migrations/20261221065245_behavior_service_role_acl.sql`。已执行首份迁移的环境只需补执行第二份。核对匿名和普通登录角色无法读取行为表或执行报表函数，应用服务角色仅可读取和追加行为事件、读取报表。数据库维护角色负责清理。启用 `pg_cron` 后核对 `prune-behavior` 每日在 03:17 调度。如果启用扩展晚于首份迁移，由数据库维护角色执行 `select cron.schedule('prune-behavior', '17 3 * * *', 'select public.prune_behavior()');`。清理范围为超过 90 天的新行为和 V3 浏览。检查调度执行记录、库容量和统计写入错误。
+2. 由授权人员按顺序执行 `supabase/migrations/20261219090000_behavior.sql`、`supabase/migrations/20261221065245_behavior_service_role_acl.sql` 和 `supabase/migrations/20261221070224_behavior_sequence_privileges.sql`。先核查各环境的实际对象和权限，只执行尚未应用的迁移。验证 anon 和 authenticated 对 behavior_events_id_seq 均无 USAGE、SELECT 和 UPDATE 权限。核对匿名和普通登录角色无法读取行为表或执行报表函数，应用服务角色仅可读取和追加行为事件、读取报表。数据库维护角色负责清理。启用 `pg_cron` 后核对 `prune-behavior` 每天按数据库 cron.timezone 的 03:17 调度。如果启用扩展晚于首份迁移，由数据库维护角色执行 `select cron.schedule('prune-behavior', '17 3 * * *', 'select public.prune_behavior()');`。清理范围为超过 90 天的新行为和 V3 浏览。检查调度执行记录、库容量和统计写入错误。
 3. 合成账号和商品走访客、管理员、无权限用户三条链路，模拟直接进入详情、正常支付、重复回调、未支付、退款及跨日付款。核对汇总不含客户标识，原财务、订单和交付结果一致。验收通过后另行批准生产迁移和应用发布。回滚时先回退应用，保留分析表和清理任务，不改动业务记录。
 4. 本地单元测试用 node --test tests/unit/behavior.test.mjs。数据库验收脚本只使用内存数据库，在临时目录安装 @electric-sql/pglite@0.6.3，将 tests/integration/behavior-db.mjs 复制到该目录，从仓库根目录运行该脚本。它不连接 Supabase，不能替代测试库权限和实际数据库结构验收。
