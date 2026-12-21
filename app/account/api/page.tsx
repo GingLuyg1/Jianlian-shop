@@ -426,21 +426,24 @@ export default function AccountApiPage() {
   const handleSubmitApplication = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!merchantName.trim()) {
-      toast.error("请输入商户/企业或个人主体名称");
+      toast.error("请填写您的承接网站 / 对接平台名称与网址");
       return;
     }
     if (!businessScenario.trim()) {
       toast.error("请描述您的业务对接场景");
       return;
     }
+    const ipsParsed = applyIps
+      .split(/[\n,;\s]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (ipsParsed.length === 0) {
+      toast.error("请至少填写 1 个拟加白的服务器公网 IP / CIDR");
+      return;
+    }
 
     setSubmittingApply(true);
     try {
-      const ipsParsed = applyIps
-        .split(/[\n,;\s]+/)
-        .map((s) => s.trim())
-        .filter(Boolean);
-
       const res = await fetch("/api/account/agent-api", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -715,14 +718,15 @@ export default function AccountApiPage() {
             <form onSubmit={handleSubmitApplication} className="w-full space-y-4">
               <div className="space-y-1.5">
                 <Label htmlFor="merchantName" className="text-xs font-semibold text-slate-700">
-                  商户/企业/个人主体名称 <span className="text-red-500">*</span>
+                  承接网站 / 对接平台（名称及网址） <span className="text-red-500">*</span>
                 </Label>
                 <Input
                   id="merchantName"
                   value={merchantName}
                   onChange={(e) => setMerchantName(e.target.value)}
-                  placeholder="例如：个人开发者 / 企业简称"
+                  placeholder="例如：XX 发卡网（https://your-shop.com）或对接站点域名"
                   className="h-11 rounded-xl bg-white text-sm"
+                  maxLength={160}
                   required
                 />
               </div>
@@ -743,7 +747,8 @@ export default function AccountApiPage() {
 
               <div className="space-y-1.5">
                 <Label htmlFor="applyIps" className="text-xs font-semibold text-slate-700">
-                  拟加白的服务器公网 IP / CIDR（选填，支持后续联系客服增删）
+                  拟加白的服务器公网 IP / CIDR <span className="text-red-500">*</span>
+                  <span className="ml-1 font-normal text-slate-500">（必填，支持后续联系客服增删）</span>
                 </Label>
                 <textarea
                   id="applyIps"
@@ -752,6 +757,7 @@ export default function AccountApiPage() {
                   onChange={(e) => setApplyIps(e.target.value)}
                   placeholder={"例如：203.0.113.10 或 203.0.113.0/24（每行一个；IPv4 支持 /8~/32，IPv6 支持单 IP 或 /128）"}
                   className="w-full rounded-xl border border-orange-200 bg-white p-3 font-mono text-xs text-slate-800 shadow-2xs focus:outline-none focus:ring-2 focus:ring-primary/40"
+                  required
                 />
               </div>
 

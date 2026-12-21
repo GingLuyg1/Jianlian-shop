@@ -782,7 +782,7 @@ export default function AdminAgentsPage() {
               <table className="w-full text-left text-xs">
                 <thead className={adminListTableHeadClass}>
                   <tr>
-                    <th className="px-4 py-3 font-semibold">商户主体 / 邮箱</th>
+                    <th className="px-4 py-3 font-semibold">承接网站 / 邮箱</th>
                     <th className="px-4 py-3 font-semibold">业务场景说明</th>
                     <th className="px-4 py-3 font-semibold">拟加白服务器 IP</th>
                     <th className="px-4 py-3 font-semibold">联系方式</th>
@@ -938,7 +938,7 @@ export default function AdminAgentsPage() {
               <table className="w-full text-left text-xs">
                 <thead className={adminListTableHeadClass}>
                   <tr>
-                    <th className="px-4 py-3 font-semibold">商户主体 / 邮箱</th>
+                    <th className="px-4 py-3 font-semibold">承接网站 / 邮箱</th>
                     <th className="px-4 py-3 font-semibold">商户 AppID</th>
                     <th className="px-4 py-3 font-semibold">业务场景说明</th>
                     <th className="px-4 py-3 font-semibold">已加白服务器 IP</th>

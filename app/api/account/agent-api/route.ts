@@ -244,7 +244,7 @@ export async function POST(request: Request) {
   }
 
   // Default action: submit API merchant application
-  const merchantName = String(body?.merchantName ?? "").trim().slice(0, 100);
+  const merchantName = String(body?.merchantName ?? "").trim().slice(0, 160);
   const businessScenario = String(body?.businessScenario ?? "").trim().slice(0, 1000);
   const contact = (String(body?.contact ?? "").trim() || email).slice(0, 120);
   const rawIps = Array.isArray(body?.serverIps)
@@ -254,6 +254,15 @@ export async function POST(request: Request) {
         .map((v) => v.trim())
         .filter(Boolean);
 
+  if (!merchantName) {
+    return NextResponse.json({ error: "请填写您的承接网站 / 对接平台名称与网址" }, { status: 400 });
+  }
+  if (!businessScenario) {
+    return NextResponse.json({ error: "请描述您的业务对接场景" }, { status: 400 });
+  }
+  if (rawIps.length === 0) {
+    return NextResponse.json({ error: "请至少填写 1 个拟加白的服务器公网 IP / CIDR" }, { status: 400 });
+  }
   if (rawIps.length > 20) {
     return NextResponse.json({ error: "单次最多填写 20 个服务器出口 IP" }, { status: 400 });
   }
@@ -270,13 +279,6 @@ export async function POST(request: Request) {
     );
   }
   const serverIps = Array.from(new Set(rawIps));
-
-  if (!merchantName) {
-    return NextResponse.json({ error: "请输入商户/企业或个人主体名称" }, { status: 400 });
-  }
-  if (!businessScenario) {
-    return NextResponse.json({ error: "请描述您的业务对接场景" }, { status: 400 });
-  }
 
   const { data: existingRows, error: checkErr } = await service
     .from("agent_applications")
