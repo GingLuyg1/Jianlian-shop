@@ -914,7 +914,7 @@ test("[JL-5] hub-client submitEcoAuditToHub narrows deterministic_reject strictl
 // 4. Supabase 90% Egress / Log Ingestion Hemostasis + 2 Small High-Value Fixes
 // ============================================================================
 
-test("[Egress] page-view skips getUser without sb- cookie, deduplicates in bounded LRU, and flushes in batches of 50", async () => {
+test("[Egress] page-view avoids auth and IP collection, deduplicates in bounded LRU, and flushes in batches of 50", async () => {
   const { createPageViewBuffer, hasSupabaseAuthCookie } = loadTs("lib/analytics/page-view-buffer.ts");
 
   assert.equal(hasSupabaseAuthCookie(new Request("https://www.jianlian.shop/api/analytics/page-view")), false);
@@ -972,9 +972,9 @@ test("[Egress] page-view skips getUser without sb- cookie, deduplicates in bound
   assert.equal(batches.length, 1);
   assert.equal(batches[0].length, 50);
 
-  // Verify route source uses hasSupabaseAuthCookie & pageViewBuffer and no DB duplicate SELECT
+  // Verify route source uses only anonymous keys & pageViewBuffer and no DB duplicate SELECT
   const pvRoute = readRel("app/api/analytics/page-view/route.ts");
-  assert.match(pvRoute, /hasSupabaseAuthCookie\(request\)/);
+  assert.doesNotMatch(pvRoute, /getUser|hasSupabaseAuthCookie|getTrustedClientIp/);
   assert.match(pvRoute, /pageViewBuffer\.enqueue/);
   assert.doesNotMatch(pvRoute, /\.from\("page_visit_events"\)\s*\.select/);
 });

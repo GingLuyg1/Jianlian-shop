@@ -1,83 +1,66 @@
 "use client";
 
 import { useEffect } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
-import {
-  createSafeUuid,
-  safeLocalStorageGet,
-  safeLocalStorageSet,
-  safeSessionStorageGet,
-  safeSessionStorageSet,
-} from "@/lib/browser/safe-storage";
+import { usePathname } from "next/navigation";
 
-const VISITOR_KEY = "jianlian_analytics_visitor";
-const SESSION_KEY = "jianlian_analytics_session";
-const LAST_EVENT_KEY = "jianlian_analytics_last_event";
-const SESSION_TTL_MS = 30 * 60 * 1000;
-const DEDUPE_BUCKET_MS = 2500;
-const EXCLUDED_PREFIXES = ["/admin", "/api", "/_next", "/assets", "/favicon", "/robots.txt", "/sitemap", "/health"];
-const EXCLUDED_EXTENSIONS = /\.(?:css|js|map|png|jpe?g|gif|svg|webp|ico|txt|xml|json)$/i;
-
-function getOrCreateStorageValue(key: string) {
-  const existing = safeLocalStorageGet(key);
-  if (existing) return existing;
-  const next = createSafeUuid();
-  safeLocalStorageSet(key, next);
-  return next;
-}
-
-function getOrCreateSessionKey() {
-  const now = Date.now();
-  const raw = safeLocalStorageGet(SESSION_KEY);
-  if (raw) {
-    try {
-      const parsed = JSON.parse(raw) as { id?: string; lastSeen?: number };
-      if (parsed.id && parsed.lastSeen && now - parsed.lastSeen < SESSION_TTL_MS) {
-        safeLocalStorageSet(SESSION_KEY, JSON.stringify({ id: parsed.id, lastSeen: now }));
-        return parsed.id;
-      }
-    } catch {
-      // Fall through and create a new session key.
-    }
-  }
-
-  const next = createSafeUuid();
-  safeLocalStorageSet(SESSION_KEY, JSON.stringify({ id: next, lastSeen: now }));
-  return next;
-}
-
+import { track } from "@/lib/analytics/client";
 export default function PageViewTracker() {
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-
+  const path = usePathname();
   useEffect(() => {
-    if (!pathname) return;
-    if (EXCLUDED_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))) return;
-    if (EXCLUDED_EXTENSIONS.test(pathname)) return;
-    if (document.visibilityState === "hidden") return;
-
-    const query = searchParams.toString();
-    const path = `${pathname}${query ? `?${query}` : ""}`;
-    const eventKey = `${path}:${Math.floor(Date.now() / DEDUPE_BUCKET_MS)}`;
-    if (safeSessionStorageGet(LAST_EVENT_KEY) === eventKey) return;
-    safeSessionStorageSet(LAST_EVENT_KEY, eventKey);
-
-    window
-      .fetch("/api/analytics/page-view", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          path,
-          referrer: document.referrer || "",
-          visitorKey: getOrCreateStorageValue(VISITOR_KEY),
-          sessionKey: getOrCreateSessionKey(),
+    if (!path || path.startsWith("/admin")) return;
+    const page = () => {
+      if (!document.hidden) {
+        track("page");
+        document.removeEventListener("visibilitychange", page);
+      }
+    };
+    document.addEventListener("visibilitychange", page);
+    page();
+    const seen = new Set<string>();
+    const selector = "[data-analytics-product]";
+    function id(el: Element) {
+      return el.getAttribute("data-analytics-product");
+    }
+    function click(e: MouseEvent) {
+      const el = e.target instanceof Element && e.target.closest(selector);
+      const key = el && id(el);
+      if (key) track("click", key);
+    }
+    document.addEventListener("click", click, true);
+    const io =
+      typeof IntersectionObserver === "undefined"
+        ? null
+        : new IntersectionObserver(
+            (entries) => {
+              for (const entry of entries) {
+                const key = id(entry.target);
+                if (entry.intersectionRatio >= 0.5 && key && !seen.has(key)) {
+                  seen.add(key);
+                  track("show", key);
+                }
+              }
+            },
+            { threshold: 0.5 },
+          );
+    const scan = (el: Element) => {
+      if (el.matches(selector)) io?.observe(el);
+      el.querySelectorAll(selector).forEach((node) => io?.observe(node));
+    };
+    scan(document.body);
+    const mo = new MutationObserver((records) =>
+      records.forEach((r) =>
+        r.addedNodes.forEach((n) => {
+          if (n instanceof Element) scan(n);
         }),
-        keepalive: true,
-      })
-      .catch(() => {
-        // Analytics must never block the storefront.
-      });
-  }, [pathname, searchParams]);
-
+      ),
+    );
+    mo.observe(document.body, { childList: true, subtree: true });
+    return () => {
+      mo.disconnect();
+      io?.disconnect();
+      document.removeEventListener("click", click, true);
+      document.removeEventListener("visibilitychange", page);
+    };
+  }, [path]);
   return null;
 }

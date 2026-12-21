@@ -1,5 +1,6 @@
 "use client";
 
+import { track, attributionHeaders } from "@/lib/analytics/client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
@@ -647,6 +648,13 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
     skuOptions[0];
   const hasSku = skuOptions.length > 0;
   const selectedDatabaseSkuId = selectedSku?.isDatabaseSku ? selectedSku.id : null;
+  const viewedProduct = useRef("");
+  useEffect(() => {
+    if (productRow?.id && viewedProduct.current !== productRow.id) {
+      viewedProduct.current = productRow.id;
+      track("detail", productRow.id, selectedDatabaseSkuId);
+    }
+  }, [productRow?.id, selectedDatabaseSkuId]);
   const effectiveStock = selectedSku?.isCompatibilityPlaceholder
     ? 0
     : selectedSku?.isDatabaseSku
@@ -1012,6 +1020,7 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
       toast.warning("请先核验优惠券或清空优惠码，再确认金额下单");
       return;
     }
+    track("buy", productRow.id, selectedDatabaseSkuId);
     if (hasSku && !selectedSku) {
       toast.warning("请选择 SKU");
       return;
@@ -1181,6 +1190,7 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
       const response = await fetchWithTimeout("/api/orders", {
         method: "POST",
         headers: {
+          ...attributionHeaders(),
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -1238,6 +1248,7 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
 
       const orderNo = result?.order?.order_no ?? result?.order_no ?? null;
       const responseClassification = classifyCheckoutOrderResponse(response.status, result);
+      if (responseClassification.kind === "existing_order_payment_error") track("payment_error", productRow.id, selectedDatabaseSkuId);
 
       if (!response.ok) {
         resetGuestTurnstileToken();
@@ -1428,7 +1439,10 @@ export function useCheckoutState(options?: UseCheckoutStateOptions) {
     legalDocuments,
     legalLoading,
     legalError,
-    setSelectedSkuId,
+    setSelectedSkuId: (id: string) => {
+      if (productRow) track("sku", productRow.id, id);
+      setSelectedSkuId(id);
+    },
     productRow,
     productSkus,
     selectedDatabaseSkuRow,

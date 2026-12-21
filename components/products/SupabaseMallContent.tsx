@@ -2140,7 +2140,7 @@ function ProductPanel({
               className={cn("relative min-h-0 space-y-2.5 px-1 py-1 lg:h-full lg:overflow-y-auto lg:px-1.5 lg:pr-2 lg:sidebar-scroll", !isMobile && "scroll-fade-y", isMobile && "!h-full !overflow-y-auto overscroll-y-contain touch-pan-y [-webkit-overflow-scrolling:touch] !px-0 !space-y-1.5 !pb-6")}
             >
               {currentProducts.map((product, index) => (
-                <div key={`${loadedProductKey || activeCategory?.id || "list"}-${product.id}`} data-wheel-item={product.id} className="catalog-wheel-item">
+                <div key={`${loadedProductKey || activeCategory?.id || "list"}-${product.id}`} data-analytics-product={product.id} data-wheel-item={product.id} className="catalog-wheel-item">
                   <div
                     className={!isMobile && index < 14 ? "catalog-enter-item" : undefined}
                     style={!isMobile && index < 14 ? { animationDelay: `${Math.min(index * 24, 196)}ms` } : undefined}
@@ -2377,7 +2377,7 @@ function ProductRowCompact({ currencySymbol, product, category, showStock, hideS
         disabled={disabled}
         data-catalog-card
         data-selected={selected ? "true" : undefined}
-        onClick={handleCardClick}
+        data-analytics-product={product.id} onClick={handleCardClick}
         className={cn(
           compactProductRowClassName,
           selectionMotion.item,
@@ -2439,7 +2439,7 @@ function ProductRowCompact({ currencySymbol, product, category, showStock, hideS
       onMouseLeave={() => setHovered(false)}
       onFocus={handleCardHover}
       onBlur={() => setHovered(false)}
-      onClick={handleCardClick}
+      data-analytics-product={product.id} onClick={handleCardClick}
       className={cn(compactProductRowClassName, selectionMotion.item, catalogMotion.card, "group")}
     >
       <div className="flex h-full min-w-0 items-center gap-3 sm:gap-4">
