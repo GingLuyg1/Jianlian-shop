@@ -348,3 +348,66 @@ test("[Docs Zero-Drift & OpenAPI] verifies zero production data leaks, valid JSO
   }
   assert.deepEqual(duplicates, [], `Duplicate keys found in api-otp-docs.ts: ${duplicates.join(", ")}`);
 });
+
+test("[Dujiao-Next Guide & Custom Boundaries] verifies live vs custom separation, bilingual Dujiao-Next guide, canonical signing spec, zero upstream leaks, and no unapproved order/upstream routes", () => {
+  const specSrc = read("lib/docs/api-v1-spec.ts");
+  const docsClient = read("components/docs/ApiDocsClient.tsx");
+  const llmsRoute = read("app/api-docs/llms.txt/route.ts");
+
+  // 1. Strict boundary: MUST NOT implement POST /api/v1/orders/create or /api/v1/upstream/* routes
+  assert.equal(
+    existsSync(path.join(ROOT, "app/api/v1/orders/create/route.ts")),
+    false,
+    "POST /api/v1/orders/create must NOT be implemented"
+  );
+  assert.equal(
+    existsSync(path.join(ROOT, "app/api/v1/upstream")),
+    false,
+    "/api/v1/upstream/* routes must NOT be implemented"
+  );
+
+  // 2. Clear separation between live public endpoints and custom-activated capabilities
+  assert.match(specSrc, /export const API_CUSTOM_ONBOARDING_STEPS/);
+  assert.match(specSrc, /export const API_POLLING_RECOMMENDATIONS/);
+  assert.match(specSrc, /官网提交 API 商户申请/);
+  assert.match(specSrc, /联系客服 TG/);
+  assert.match(docsClient, /已开放接口 · Live/);
+  assert.match(docsClient, /定制开通能力/);
+  assert.match(docsClient, /API_CUSTOM_ONBOARDING_STEPS/);
+  assert.match(docsClient, /API_POLLING_RECOMMENDATIONS/);
+
+  // 3. Bilingual Dujiao-Next / card-storefront guide: field mappings + canonical signing spec
+  assert.match(specSrc, /export const DUJIAO_NEXT_FIELD_MAPPINGS/);
+  assert.match(specSrc, /export const DUJIAO_NEXT_SIGNING_SPEC/);
+  assert.match(specSrc, /Dujiao-Next-Api-Key/);
+  assert.match(specSrc, /Dujiao-Next-Timestamp/);
+  assert.match(specSrc, /Dujiao-Next-Signature/);
+  assert.match(specSrc, /d41d8cd98f00b204e9800998ecf8427e/);
+  assert.match(specSrc, /METHOD.*\\n.*PATH.*\\n.*TIMESTAMP.*\\n.*body_md5/);
+  assert.match(specSrc, /\/api\/v1\/upstream\/callback/);
+  assert.match(specSrc, /timingSafeEqual/);
+  assert.match(specSrc, /Dujiao-Next \(独角兽\) \/ Card-Storefront Integration Guide/);
+
+  assert.match(docsClient, /id="dujiao-guide"/);
+  assert.match(docsClient, /data-testid="dujiao-lang-zh"/);
+  assert.match(docsClient, /data-testid="dujiao-lang-en"/);
+  assert.match(docsClient, /DUJIAO_NEXT_FIELD_MAPPINGS/);
+  assert.match(docsClient, /DUJIAO_NEXT_SIGNING_SPEC/);
+  assert.match(llmsRoute, /buildAiIntegrationMarkdown/);
+  assert.match(llmsRoute, /X-Api-Docs-Scope/);
+
+  // 4. Zero upstream supplier domains or brand names leaked in API docs / llms.txt
+  const forbiddenUpstreamPattern =
+    /bitrefill|xingxuan|星选|hanfolk|kuajing\.one|5mail|mailsapi|didipifa|5sim|大橘|嘀嘀批发|跨境资源/i;
+  for (const [label, src] of [
+    ["lib/docs/api-v1-spec.ts", specSrc],
+    ["components/docs/ApiDocsClient.tsx", docsClient],
+    ["app/api-docs/llms.txt/route.ts", llmsRoute],
+  ]) {
+    assert.doesNotMatch(
+      src,
+      forbiddenUpstreamPattern,
+      `${label} must NEVER leak upstream supplier domain or brand names`
+    );
+  }
+});
