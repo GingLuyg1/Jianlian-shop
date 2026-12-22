@@ -24,9 +24,9 @@ export const THIRD_PARTY_CARD_METHODS: Array<{
   fullRow?: boolean;
   isUsdtGroup?: boolean;
 }> = [
-  { code: "wechat_pay", shortLabel: "微信支付", feeTag: "（4.5%手续费）", isFree: false },
+  { code: "wechat_pay", shortLabel: "微信支付", feeTag: "（约4.55%手续费）", isFree: false },
   { code: "alipay", shortLabel: "支付宝", feeTag: "（3%手续费）", isFree: false },
-  { code: "alipay_invoice", shortLabel: "支付宝开票", feeTag: "（8%手续费）", isFree: false },
+  { code: "alipay_invoice", shortLabel: "支付宝开票", feeTag: "（约8.15%手续费）", isFree: false },
   { code: "usdt_bep20", shortLabel: "USDT", feeTag: "（无手续费 · BSC / TRC）", isFree: true, isUsdtGroup: true },
 ];
 

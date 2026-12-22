@@ -27,7 +27,7 @@ test("[P1-1] /products/sim-cards defines exact Title, Description, single H1, SS
   assert.match(page, /activeCount < 2/);
   assert.match(page, /index: false, follow: true/);
   assert.match(page, /path: "\/products\/sim-cards"/);
-  assert.match(page, /<SimCardsSeoFooterSection \/>/);
+  assert.doesNotMatch(page, /<SimCardsSeoFooterSection \/>/);
   assert.match(mall, /defaultHeadingOverride=\{heroH1\}/);
 });
 
@@ -42,25 +42,16 @@ test("[P1-2] /products/sim-cards and /products/all product cards use real <a hre
   assert.match(allProducts, /<a\s+href=\{productDetailHref\}\s+onMouseEnter=/);
 });
 
-test("[P1-3] /products/sim-cards footer section exposes 3 selection guide points & 5 FAQs matching FAQPage JSON-LD", () => {
+test("[P1-3] /products/sim-cards removes bottom selection guide / FAQ footer and hidden FAQPage JSON-LD while keeping BreadcrumbList + CollectionPage/ItemList", () => {
   const content = read("lib/seo/sim-cards-content.ts");
-  const footer = read("components/products/SimCardsSeoFooterSection.tsx");
+  const page = read("app/products/sim-cards/page.tsx");
 
-  assert.match(content, /SIM_CARDS_SELECTION_GUIDE/);
-  assert.match(content, /SIM_CARDS_FAQ_ITEMS/);
-  assert.match(content, /充值卡 PIN 付款后多久发货？/);
-  assert.match(content, /英国各运营商充值卡能否通用？/);
-  assert.match(content, /PIN 卡密与空白 SIM 卡有什么区别？/);
-  assert.match(content, /充值卡充不进去怎么办？/);
-  assert.match(content, /数字卡密是否支持无理由退换？/);
+  assert.doesNotMatch(page, /SimCardsSeoFooterSection/);
+  assert.doesNotMatch(page, /bottomSeoNode/);
   assert.match(content, /"@type": "BreadcrumbList"/);
   assert.match(content, /"@type": "CollectionPage"/);
   assert.match(content, /"@type": "ItemList"/);
-  assert.match(content, /"@type": "FAQPage"/);
-
-  assert.match(footer, /data-testid="sim-cards-seo-guide-faq"/);
-  assert.match(footer, /SIM_CARDS_SELECTION_GUIDE\.map/);
-  assert.match(footer, /SIM_CARDS_FAQ_ITEMS\.map/);
+  assert.doesNotMatch(content, /"@type": "FAQPage"/);
 });
 
 test("[P1-4] physical SIM meta description uses 48h shipping, duplicate H1 removed, SVG JSON-LD image replaced by PNG, and /products/all SSR avoids error placeholder", () => {
@@ -82,10 +73,12 @@ test("[P1-4] physical SIM meta description uses 48h shipping, duplicate H1 remov
   assert.doesNotMatch(enc, /<h1\b/);
   assert.doesNotMatch(eu, /<h1\b/);
 
-  // Product.image in JSON-LD avoids SVG and maps giffgaff to PNG
+  // Product.image in JSON-LD avoids SVG via 4-tier deterministic raster resolver (including giffgaff -> PNG)
+  const seoProductImage = read("lib/seo-product-image.mjs");
   assert.match(seo, /resolveStructuredDataProductImage/);
-  assert.match(seo, /\/assets\/sim-uk-icon\.png/);
-  assert.match(seo, /image: \[resolveStructuredDataProductImage\(product\.image_url, product, locale\)\]/);
+  assert.match(seo, /resolveStructuredDataProductImagePath/);
+  assert.match(seoProductImage, /\/assets\/sim-uk-icon\.png/);
+  assert.match(seo, /image: \[resolveStructuredDataProductImage\(product\.image_url, product, locale, categoryPath\)\]/);
 
   // /products/all SSR preloads products & guards against transient client refresh error placeholders
   assert.match(allPage, /export const dynamic = "force-dynamic"/);
