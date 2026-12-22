@@ -44,6 +44,8 @@ interface PublicLayoutProps {
   mobileNavigationUntilLg?: boolean;
   /** 旗舰首页自动隐藏侧边栏、顶部悬浮导航并隐藏固定底栏 */
   immersiveHome?: boolean;
+  /** 桌面端默认将左侧主导航收为抽屉模式，同时保留顶部公告栏与底部页脚（用于居中商品浮层页） */
+  drawerSidebar?: boolean;
   /** 移动端存在吸底购买栏（如 /api-otp、/temp-phone）时，为页脚预留底部安全留白防遮挡 */
   mobileFooterBottomInset?: boolean;
 }
@@ -55,6 +57,7 @@ export default function PublicLayout({
   mobileViewportLocked = false,
   mobileNavigationUntilLg = false,
   immersiveHome = false,
+  drawerSidebar = false,
   mobileFooterBottomInset = false,
 }: PublicLayoutProps) {
   const resolvedContentClassName = contentClassName
@@ -68,6 +71,7 @@ export default function PublicLayout({
           mobileViewportLocked={mobileViewportLocked}
           mobileNavigationUntilLg={mobileNavigationUntilLg}
           immersiveHome={immersiveHome}
+          drawerSidebar={drawerSidebar}
           mobileFooterBottomInset={mobileFooterBottomInset}
         >
           {children}
@@ -94,7 +98,7 @@ function resolveSupportTelegramUrl(value: string | undefined) {
   return /^https:\/\/[^\s]+$/i.test(trimmed) ? trimmed : SUPPORT_TELEGRAM_URL;
 }
 
-function PublicLayoutContent({ children, contentClassName, viewportLocked = false, mobileViewportLocked = false, mobileNavigationUntilLg = false, immersiveHome = false, mobileFooterBottomInset = false }: PublicLayoutProps) {
+function PublicLayoutContent({ children, contentClassName, viewportLocked = false, mobileViewportLocked = false, mobileNavigationUntilLg = false, immersiveHome = false, drawerSidebar = false, mobileFooterBottomInset = false }: PublicLayoutProps) {
   const [supportOpen, setSupportOpen] = useState(false);
   const [emailCopied, setEmailCopied] = useState(false);
   const [homeSidebarOpen, setHomeSidebarOpen] = useState(false);
@@ -140,7 +144,7 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
   }, []);
   const pathname = usePathname();
   const isHomeRoute = isHomeStorefrontPath(pathname);
-  const sidebarDrawerMode = isHomeRoute || immersiveHome;
+  const sidebarDrawerMode = isHomeRoute || immersiveHome || drawerSidebar;
   useEffect(() => {
     homeSidebarOpenRef.current = homeSidebarOpen;
     if (sidebarDrawerMode) {

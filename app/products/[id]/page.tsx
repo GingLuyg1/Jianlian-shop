@@ -1,18 +1,19 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import type { LucideIcon } from "lucide-react";
 import {
   AlertCircle,
-  ArrowLeft,
   Check,
   Headphones,
   PackageCheck,
   RefreshCw,
   Share2,
   ShieldCheck,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -50,8 +51,8 @@ import {
   resolveProductPageDetailComponentKey,
 } from "@/lib/products/detail-matchers";
 import OptionLoadingSpinner from "@/components/ui/OptionLoadingSpinner";
-import { publicMainPanelHeightClassName } from "@/components/layout/public-content";
 import { getPublicStockDisplay, resolvePublicDeliveryCopy } from "@/lib/products/delivery-and-stock";
+import { resolveProductDetailCloseHref } from "@/lib/products/product-detail-close-href.mjs";
 import { toPublicMerchantSku } from "@/lib/products/public-slug.mjs";
 import { usePublicSettings } from "@/components/settings/SettingsProvider";
 import { Button } from "@/components/ui/button";
@@ -158,8 +159,11 @@ function InfoItem({
 
 function ProductDetailLoadingCard({ isEn = false }: { isEn?: boolean }) {
   return (
-    <Card className="border-orange-100/90 bg-white/95 shadow-[0_14px_40px_-22px_rgba(133,82,43,0.2)]">
-      <CardContent className="flex min-h-[420px] items-center justify-center p-8">
+    <div
+      data-testid="product-detail-modal-card"
+      className="mx-auto w-full max-w-[1140px] rounded-[24px] border border-slate-200/80 bg-white shadow-[0_24px_80px_rgba(15,23,42,0.12)] lg:rounded-[28px]"
+    >
+      <div className="flex min-h-[420px] items-center justify-center p-8">
         <div className="flex flex-col items-center gap-3.5 rounded-2xl border border-orange-100/90 bg-white/95 px-9 py-7 shadow-[0_16px_40px_-18px_rgba(169,103,52,0.28)]">
           <OptionLoadingSpinner active size="lg" />
           <div className="text-center">
@@ -171,14 +175,13 @@ function ProductDetailLoadingCard({ isEn = false }: { isEn?: boolean }) {
             </div>
           </div>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }
 
 function ProductDetailContent() {
   const params = useParams();
-  const router = useRouter();
   const { settings } = usePublicSettings();
   const routeId = params?.id;
   const productIdentifier = Array.isArray(routeId) ? routeId[0] : (routeId ?? "");
@@ -274,7 +277,7 @@ function ProductDetailContent() {
 
   useEffect(() => {
     const el = detailScrollRef.current;
-    if (!el) {
+    if (!el || isMobile) {
       setDetailScrollEdges({ top: false, bottom: false });
       return;
     }
@@ -287,11 +290,13 @@ function ProductDetailContent() {
     el.addEventListener("scroll", updateEdges, { passive: true });
     const ro = new ResizeObserver(updateEdges);
     ro.observe(el);
+    const contentEl = el.firstElementChild;
+    if (contentEl) ro.observe(contentEl);
     return () => {
       el.removeEventListener("scroll", updateEdges);
       ro.disconnect();
     };
-  }, [product?.id, status]);
+  }, [product?.id, status, isMobile]);
 
   const rawCategoryPath = useMemo(
     () => getCategoryPath(categories, product?.category_id ?? null),
@@ -366,6 +371,23 @@ function ProductDetailContent() {
       : getDeliveryLabel(deliveryType, selectedSkuRow?.metadata ?? product?.metadata);
   const artworkProduct = displayProduct ?? checkoutProduct;
   const publicMerchantSku = product ? toPublicMerchantSku(product.slug, product.id) : "";
+  const closeCategoryHref = useMemo(
+    () =>
+      resolveProductDetailCloseHref({
+        rootCategorySlug,
+        product: product
+          ? {
+              id: product.id,
+              slug: product.slug,
+              name: product.name,
+              category: checkoutProduct?.category ?? null,
+              metadata: product.metadata,
+            }
+          : null,
+        locale: isEnSsr ? "en" : "zh-CN",
+      }),
+    [checkoutProduct?.category, isEnSsr, product, rootCategorySlug]
+  );
 
   const detailActionRow = (
     <div
@@ -391,16 +413,15 @@ function ProductDetailContent() {
           </>
         )}
       </button>
-      <button
-        type="button"
-        onClick={() => router.back()}
-        data-testid="product-detail-back-button"
-        className={modalStyles.shareActionBtn}
-        aria-label={isEnSsr ? "Back" : "返回上一页"}
+      <Link
+        href={closeCategoryHref}
+        data-testid="product-detail-close-button"
+        className={modalStyles.closeCircle}
+        aria-label={isEnSsr ? "Close and return to category" : "关闭并返回分类列表"}
+        title={isEnSsr ? "Close and return to category" : "关闭并返回分类列表"}
       >
-        <ArrowLeft className="h-3.5 w-3.5" />
-        <span>{isEnSsr ? "Back" : "返回上一页"}</span>
-      </button>
+        <X className="h-4 w-4" />
+      </Link>
     </div>
   );
 
@@ -420,11 +441,23 @@ function ProductDetailContent() {
   ) : null;
 
   return (
-    <PublicLayout contentClassName="max-w-none px-4 py-3 md:px-6">
+    <PublicLayout
+      drawerSidebar
+      mobileNavigationUntilLg
+      viewportLocked={!isMobile}
+      mobileFooterBottomInset
+      contentClassName={cn(
+        "max-w-none px-3 py-2.5 sm:px-4 lg:flex lg:h-full lg:min-h-0 lg:items-center lg:justify-center lg:px-6 lg:py-3",
+        isMobile && "!h-auto !overflow-visible"
+      )}
+    >
       <div
         data-testid="product-detail-shell"
         lang={isEnSsr ? "en" : "zh-CN"}
-        className="mx-auto w-full max-w-[1668px] overflow-visible"
+        className={cn(
+          "mx-auto flex w-full min-h-0 flex-1 items-center justify-center overflow-visible lg:h-full",
+          isMobile && "block pb-2"
+        )}
       >
         {status === "loading" ? (
           <ProductDetailLoadingCard isEn={isEnSsr} />
@@ -445,43 +478,49 @@ function ProductDetailContent() {
           />
         ) : (
           <div
-            data-testid="product-detail-grid"
+            data-testid="product-detail-modal-card"
             className={cn(
-              `page-turn-enter grid gap-5 overflow-visible md:min-h-0 md:overflow-hidden lg:grid-cols-[minmax(0,1fr)_386px] lg:items-stretch ${publicMainPanelHeightClassName}`,
-              isMobile && "pb-20"
+              "mx-auto w-full max-w-[1140px] rounded-[24px] border border-slate-200/80 bg-white shadow-[0_24px_80px_rgba(15,23,42,0.12)] lg:h-[min(calc(100dvh-112px),860px)] lg:max-h-[calc(100dvh-112px)] lg:overflow-hidden lg:rounded-[28px]",
+              isMobile && "overflow-visible rounded-[22px] shadow-[0_16px_44px_rgba(15,23,42,0.08)]"
             )}
           >
-            <div className="relative min-h-0 min-w-0 md:h-full md:overflow-hidden">
-              <div
-                aria-hidden="true"
-                data-testid="product-detail-scroll-fade-top"
-                className={cn(
-                  "pointer-events-none absolute inset-x-0 top-0 z-20 hidden h-10 bg-gradient-to-b from-[#fcf8f3] via-[#fcf8f3]/85 to-transparent transition-opacity duration-300 ease-out md:block",
-                  detailScrollEdges.top ? "opacity-100" : "opacity-0"
-                )}
-              />
-              <div
-                ref={detailScrollRef}
-                data-testid="product-detail-left"
-                data-scroll-fade-top={detailScrollEdges.top ? "true" : "false"}
-                data-scroll-fade-bottom={detailScrollEdges.bottom ? "true" : "false"}
-                className="detail-scroll-fade min-h-0 min-w-0 space-y-5 overflow-visible px-1 sidebar-scroll md:h-full md:overflow-x-hidden md:overflow-y-auto md:[scrollbar-gutter:stable_both-edges]"
-              >
-                <div className={cn("mb-1 flex w-full", !isMobile && "lg:hidden")}>
-                  {detailActionRow}
-                </div>
+            <div
+              data-testid="product-detail-grid"
+              className={cn(
+                "page-turn-enter grid grid-cols-1 overflow-visible lg:h-full lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_372px] lg:items-stretch lg:overflow-hidden",
+                isMobile && "pb-2"
+              )}
+            >
+              <div className="relative min-h-0 min-w-0 bg-white lg:h-full lg:overflow-hidden">
+                <div
+                  aria-hidden="true"
+                  data-testid="product-detail-scroll-fade-top"
+                  className={cn(
+                    "pointer-events-none absolute inset-x-0 top-0 z-20 hidden h-10 bg-gradient-to-b from-white via-white/90 to-transparent transition-opacity duration-300 ease-out lg:block",
+                    detailScrollEdges.top ? "opacity-100" : "opacity-0"
+                  )}
+                />
+                <div
+                  ref={detailScrollRef}
+                  data-testid="product-detail-left"
+                  data-scroll-fade-top={detailScrollEdges.top ? "true" : "false"}
+                  data-scroll-fade-bottom={detailScrollEdges.bottom ? "true" : "false"}
+                  className="detail-scroll-fade min-h-0 min-w-0 overflow-visible px-4 py-4 sm:px-6 sm:py-5 sidebar-scroll lg:h-full lg:overflow-x-hidden lg:overflow-y-auto lg:px-7 lg:py-6 lg:[scrollbar-gutter:stable_both-edges]"
+                >
+                  <div className="min-w-0 space-y-5">
+                    <div className={cn("mb-1 flex w-full", !isMobile && "lg:hidden")}>
+                      {detailActionRow}
+                    </div>
 
-                <Card className="border-orange-100/90 bg-white/95 shadow-[0_14px_40px_-22px_rgba(133,82,43,0.16)]">
-                  <CardContent className="p-4 sm:p-6">
                     <div
                       data-testid="product-detail-summary-header"
                       data-product-sku={publicMerchantSku}
                       className={cn(
-                        "grid gap-4 sm:gap-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:items-center",
+                        "grid gap-4 sm:gap-5 lg:grid-cols-[196px_minmax(0,1fr)] lg:items-center",
                         isMobile && "!grid-cols-1 !gap-3.5"
                       )}
                     >
-                      <div className="relative mx-auto aspect-square w-full max-w-[160px] self-center overflow-visible sm:max-w-[220px]">
+                      <div className="relative mx-auto aspect-square w-full max-w-[152px] self-center overflow-visible sm:max-w-[196px]">
                         {artworkProduct ? (
                           <ProductArtwork product={artworkProduct} />
                         ) : (
@@ -502,14 +541,14 @@ function ProductDetailContent() {
                           {displayTitle}
                         </h1>
                         {displayShortDescription ? (
-                          <p className="mt-2 w-full text-sm leading-relaxed text-muted-foreground sm:mt-3">
+                          <p className="mt-2 w-full text-sm leading-relaxed text-muted-foreground sm:mt-2.5">
                             {displayShortDescription}
                           </p>
                         ) : null}
 
                         <div
                           data-testid="product-detail-metrics-bar"
-                          className="mt-3.5 grid w-full grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)_minmax(0,1fr)] gap-2 rounded-xl border border-border bg-white p-2.5 sm:mt-5 sm:grid-cols-3 sm:gap-4 sm:p-5"
+                          className="mt-3.5 grid w-full grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)_minmax(0,1fr)] gap-2 rounded-xl border border-slate-200/90 bg-white p-2.5 sm:mt-4 sm:grid-cols-3 sm:gap-4 sm:p-4"
                         >
                           <DetailMetric
                             label={isEnSsr ? "Unit Price" : "商品单价"}
@@ -543,126 +582,132 @@ function ProductDetailContent() {
                         ) : null}
                       </div>
                     </div>
-                  </CardContent>
-                </Card>
 
-                {detailComponentKey === "sim-topup" ? (
-                  <SimTopupServiceProductDetails product={product} skus={skus} />
-                ) : detailComponentKey === "antigravity" ? (
-                  <AntigravityVerifyPassDetails product={product as unknown as Product} />
-                ) : detailComponentKey === "apple-gift-card" ? (
-                  <AppleGiftCardProductDetails product={product} skus={skus} />
-                ) : detailComponentKey === "brand-gift-card" ? (
-                  <BrandGiftCardProductDetails product={product} skus={skus} />
-                ) : detailComponentKey === "apple-id" ? (
-                  <AppleIdDetails product={product as unknown as Product} />
-                ) : detailComponentKey === "giffgaff-sim" ? (
-                  <GiffgaffSimProductDetails product={product} />
-                ) : detailComponentKey === "one-nz" ? (
-                  <OneNzProductDetails product={product} />
-                ) : detailComponentKey === "haha-sim" ? (
-                  <HahaSimProductDetails product={product} />
-                ) : detailComponentKey === "lucky2" ? (
-                  <Lucky2ProductDetails product={product} />
-                ) : detailComponentKey === "t-mobile" ? (
-                  <TMobileProductDetails product={product} />
-                ) : detailComponentKey === "ultra-mobile" ? (
-                  <UltraMobileProductDetails product={product} />
-                ) : detailComponentKey === "air-mobile" ? (
-                  <AirMobileProductDetails product={product} />
-                ) : detailComponentKey === "enc-mobile" ? (
-                  <EncMobileProductDetails product={product} />
-                ) : detailComponentKey === "orange-sim" ? (
-                  <OrangeSimProductDetails product={product} />
-                ) : detailComponentKey === "vodafone-sim" ? (
-                  <VodafoneSimProductDetails product={product} />
-                ) : detailComponentKey === "movistar-sim" ? (
-                  <MovistarSimProductDetails product={product} />
-                ) : detailComponentKey === "rakuten-mobile" ? (
-                  <RakutenMobileProductDetails product={product} />
-                ) : (
-                  <>
-                    <Card>
-                      <CardHeader>
-                        <CardTitle className="text-base">
-                          {isEnSsr ? "Product Details" : "商品说明"}
-                        </CardTitle>
-                      </CardHeader>
-                      <CardContent className="space-y-4 text-sm leading-7 text-muted-foreground">
-                        <p>{displayDescription}</p>
+                    <div
+                      data-testid="product-detail-body"
+                      className={cn("min-w-0 space-y-5", modalStyles.standaloneDetailSurface)}
+                    >
+                      {detailComponentKey === "sim-topup" ? (
+                        <SimTopupServiceProductDetails product={product} skus={skus} />
+                      ) : detailComponentKey === "antigravity" ? (
+                        <AntigravityVerifyPassDetails product={product as unknown as Product} />
+                      ) : detailComponentKey === "apple-gift-card" ? (
+                        <AppleGiftCardProductDetails product={product} skus={skus} />
+                      ) : detailComponentKey === "brand-gift-card" ? (
+                        <BrandGiftCardProductDetails product={product} skus={skus} />
+                      ) : detailComponentKey === "apple-id" ? (
+                        <AppleIdDetails product={product as unknown as Product} />
+                      ) : detailComponentKey === "giffgaff-sim" ? (
+                        <GiffgaffSimProductDetails product={product} />
+                      ) : detailComponentKey === "one-nz" ? (
+                        <OneNzProductDetails product={product} />
+                      ) : detailComponentKey === "haha-sim" ? (
+                        <HahaSimProductDetails product={product} />
+                      ) : detailComponentKey === "lucky2" ? (
+                        <Lucky2ProductDetails product={product} />
+                      ) : detailComponentKey === "t-mobile" ? (
+                        <TMobileProductDetails product={product} />
+                      ) : detailComponentKey === "ultra-mobile" ? (
+                        <UltraMobileProductDetails product={product} />
+                      ) : detailComponentKey === "air-mobile" ? (
+                        <AirMobileProductDetails product={product} />
+                      ) : detailComponentKey === "enc-mobile" ? (
+                        <EncMobileProductDetails product={product} />
+                      ) : detailComponentKey === "orange-sim" ? (
+                        <OrangeSimProductDetails product={product} />
+                      ) : detailComponentKey === "vodafone-sim" ? (
+                        <VodafoneSimProductDetails product={product} />
+                      ) : detailComponentKey === "movistar-sim" ? (
+                        <MovistarSimProductDetails product={product} />
+                      ) : detailComponentKey === "rakuten-mobile" ? (
+                        <RakutenMobileProductDetails product={product} />
+                      ) : (
+                        <>
+                          <Card>
+                            <CardHeader>
+                              <CardTitle className="text-base">
+                                {isEnSsr ? "Product Details" : "商品说明"}
+                              </CardTitle>
+                            </CardHeader>
+                            <CardContent className="space-y-4 text-sm leading-7 text-muted-foreground">
+                              <p>{displayDescription}</p>
 
-                        <div className="grid gap-3 sm:grid-cols-3">
-                          <InfoItem
-                            icon={ShieldCheck}
-                            title={isEnSsr ? "Verified & Compliant" : "安全合规"}
-                            desc={
-                              isEnSsr
-                                ? "Please verify product specifications before ordering. Non-defective digital items are non-refundable."
-                                : "下单前请核对商品用途，非商品问题不支持退换。"
-                            }
-                          />
-                          <InfoItem
-                            icon={PackageCheck}
-                            title={isEnSsr ? "Delivery Method" : "交付方式"}
-                            desc={displayDeliveryLabel}
-                          />
-                          <InfoItem
-                            icon={Headphones}
-                            title={isEnSsr ? "Live Support" : "售后支持"}
-                            desc={
-                              isEnSsr
-                                ? "Contact live support before ordering if you need assistance."
-                                : "有疑问请先联系在线客服确认。"
-                            }
-                          />
-                        </div>
-                      </CardContent>
-                    </Card>
+                              <div className="grid gap-3 sm:grid-cols-3">
+                                <InfoItem
+                                  icon={ShieldCheck}
+                                  title={isEnSsr ? "Verified & Compliant" : "安全合规"}
+                                  desc={
+                                    isEnSsr
+                                      ? "Please verify product specifications before ordering. Non-defective digital items are non-refundable."
+                                      : "下单前请核对商品用途，非商品问题不支持退换。"
+                                  }
+                                />
+                                <InfoItem
+                                  icon={PackageCheck}
+                                  title={isEnSsr ? "Delivery Method" : "交付方式"}
+                                  desc={displayDeliveryLabel}
+                                />
+                                <InfoItem
+                                  icon={Headphones}
+                                  title={isEnSsr ? "Live Support" : "售后支持"}
+                                  desc={
+                                    isEnSsr
+                                      ? "Contact live support before ordering if you need assistance."
+                                      : "有疑问请先联系在线客服确认。"
+                                  }
+                                />
+                              </div>
+                            </CardContent>
+                          </Card>
 
-                    <Card className="rounded-b-none">
-                      <CardHeader>
-                        <CardTitle className="text-base">
-                          {isEnSsr ? "Purchase Notes" : "购买须知"}
-                        </CardTitle>
-                      </CardHeader>
-                      <CardContent className="space-y-3 text-sm leading-7 text-muted-foreground">
-                        {isEnSsr ? (
-                          <>
-                            <p>1. Please confirm the product title, SKU option, stock status, and delivery method before checkout.</p>
-                            <p>2. Accounts, redemption codes, and digital items are single-use goods and cannot be refunded once delivered unless defective.</p>
-                            <p>3. Final stock, pricing, and SKU availability are validated server-side when creating your order.</p>
-                          </>
-                        ) : (
-                          <>
-                            <p>1. 下单前请确认商品名称、规格、库存状态和交付方式。</p>
-                            <p>2. 账号、卡密和数字交付类商品属于一次性商品，售出后不支持无理由退换。</p>
-                            <p>3. 商品库存、价格和 SKU 状态以服务端创建订单时重新校验结果为准。</p>
-                          </>
-                        )}
-                      </CardContent>
-                    </Card>
-                  </>
-                )}
+                          <Card className="rounded-b-none">
+                            <CardHeader>
+                              <CardTitle className="text-base">
+                                {isEnSsr ? "Purchase Notes" : "购买须知"}
+                              </CardTitle>
+                            </CardHeader>
+                            <CardContent className="space-y-3 text-sm leading-7 text-muted-foreground">
+                              {isEnSsr ? (
+                                <>
+                                  <p>1. Please confirm the product title, SKU option, stock status, and delivery method before checkout.</p>
+                                  <p>2. Accounts, redemption codes, and digital items are single-use goods and cannot be refunded once delivered unless defective.</p>
+                                  <p>3. Final stock, pricing, and SKU availability are validated server-side when creating your order.</p>
+                                </>
+                              ) : (
+                                <>
+                                  <p>1. 下单前请确认商品名称、规格、库存状态和交付方式。</p>
+                                  <p>2. 账号、卡密和数字交付类商品属于一次性商品，售出后不支持无理由退换。</p>
+                                  <p>3. 商品库存、价格和 SKU 状态以服务端创建订单时重新校验结果为准。</p>
+                                </>
+                              )}
+                            </CardContent>
+                          </Card>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <div
+                  aria-hidden="true"
+                  data-testid="product-detail-scroll-fade-bottom"
+                  className={cn(
+                    "pointer-events-none absolute inset-x-0 bottom-0 z-20 hidden h-12 bg-gradient-to-t from-white via-white/90 to-transparent transition-opacity duration-300 ease-out lg:block",
+                    detailScrollEdges.bottom ? "opacity-100" : "opacity-0"
+                  )}
+                />
               </div>
-              <div
-                aria-hidden="true"
-                data-testid="product-detail-scroll-fade-bottom"
-                className={cn(
-                  "pointer-events-none absolute inset-x-0 bottom-0 z-20 hidden h-12 bg-gradient-to-t from-[#fcf8f3] via-[#fcf8f3]/88 to-transparent transition-opacity duration-300 ease-out md:block",
-                  detailScrollEdges.bottom ? "opacity-100" : "opacity-0"
-                )}
-              />
-            </div>
 
-            <aside
-              className={cn(
-                "flex min-h-0 min-w-0 flex-col gap-2.5 overflow-visible md:h-full md:overflow-hidden",
-                isMobile && "hidden"
-              )}
-            >
-              <div className="hidden w-full shrink-0 lg:flex">{detailActionRow}</div>
-              <div className="flex min-h-0 flex-1 flex-col">{purchasePanelNode}</div>
-            </aside>
+              <aside
+                data-testid="product-detail-right-pane"
+                className={cn(
+                  "flex min-h-0 min-w-0 flex-col gap-2.5 border-slate-200/75 bg-[#f8f6f3]/90 p-3.5 lg:h-full lg:overflow-hidden lg:border-l lg:p-4",
+                  isMobile && "hidden"
+                )}
+              >
+                <div className="hidden w-full shrink-0 lg:flex">{detailActionRow}</div>
+                <div className="flex min-h-0 flex-1 flex-col">{purchasePanelNode}</div>
+              </aside>
+            </div>
           </div>
         )}
       </div>
@@ -739,81 +784,102 @@ function ProductDetailSsrFallback() {
       ? "Out of Stock"
       : "In Stock"
     : getStockLabel(stock, soldOut, product.metadata, product.delivery_type);
+  const rootCategorySlug = getRootCategorySlug(initialSeo.categories, product.category_id ?? null);
+  const closeCategoryHref = resolveProductDetailCloseHref({
+    rootCategorySlug,
+    product: {
+      id: product.id,
+      slug: product.slug,
+      name: product.name,
+      metadata: product.metadata,
+    },
+    locale: isEn ? "en" : "zh-CN",
+  });
 
   return (
     <div
       lang={isEn ? "en" : "zh-CN"}
       data-product-sku={skuCode}
-      className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_386px] lg:items-start"
+      data-testid="product-detail-modal-card"
+      className="mx-auto w-full max-w-[1140px] overflow-hidden rounded-[24px] border border-slate-200/80 bg-white shadow-[0_24px_80px_rgba(15,23,42,0.12)] lg:rounded-[28px]"
     >
-      <div className="space-y-5">
-        <Card className="border-orange-100/90 bg-white/95">
-          <CardContent className="p-4 sm:p-6">
-            <div className="grid gap-4 sm:gap-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:items-center">
-              <div className="mx-auto aspect-square w-full max-w-[160px] overflow-hidden rounded-[25%] bg-white ring-1 ring-inset ring-black/[0.08] shadow-md sm:max-w-[220px]">
-                <img
-                  src={product.image_url || PRODUCT_IMAGE_FALLBACK}
-                  alt={displayName}
-                  fetchPriority="high"
-                  className="h-full w-full object-cover"
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_372px] lg:items-stretch">
+        <div className="min-w-0 space-y-5 bg-white px-4 py-4 sm:px-6 sm:py-5 lg:px-7 lg:py-6">
+          <div className="grid gap-4 sm:gap-5 lg:grid-cols-[196px_minmax(0,1fr)] lg:items-center">
+            <div className="mx-auto aspect-square w-full max-w-[152px] overflow-hidden rounded-[25%] bg-white ring-1 ring-inset ring-black/[0.08] shadow-md sm:max-w-[196px]">
+              <img
+                src={product.image_url || PRODUCT_IMAGE_FALLBACK}
+                alt={displayName}
+                fetchPriority="high"
+                className="h-full w-full object-cover"
+              />
+            </div>
+            <div className="min-w-0">
+              <h1 className="break-words text-xl font-bold leading-snug text-slate-950 sm:text-2xl">
+                {displayName}
+              </h1>
+              {displayShortDesc ? (
+                <p className="mt-2 w-full text-sm leading-relaxed text-muted-foreground sm:mt-2.5">
+                  {displayShortDesc}
+                </p>
+              ) : null}
+              <div className="mt-3.5 grid w-full grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)_minmax(0,1fr)] gap-2 rounded-xl border border-slate-200/90 bg-white p-2.5 sm:mt-4 sm:grid-cols-3 sm:gap-4 sm:p-4">
+                <DetailMetric
+                  label={isEn ? "Unit Price" : "商品单价"}
+                  value={displayPrice}
+                  highlight
+                />
+                <DetailMetric
+                  label={isEn ? "Stock" : "商品库存"}
+                  value={stockText}
+                  success={!soldOut}
+                  danger={soldOut}
+                />
+                <DetailMetric
+                  label={isEn ? "Delivery" : "商品发货方式"}
+                  value={deliveryText}
                 />
               </div>
-              <div className="min-w-0">
-                <h1 className="break-words text-xl font-bold leading-snug text-slate-950 sm:text-2xl">
-                  {displayName}
-                </h1>
-                {displayShortDesc ? (
-                  <p className="mt-2 w-full text-sm leading-relaxed text-muted-foreground sm:mt-3">
-                    {displayShortDesc}
-                  </p>
-                ) : null}
-                <div className="mt-3.5 grid w-full grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)_minmax(0,1fr)] gap-2 rounded-xl border border-border bg-white p-2.5 sm:mt-5 sm:grid-cols-3 sm:gap-4 sm:p-5">
-                  <DetailMetric
-                    label={isEn ? "Unit Price" : "商品单价"}
-                    value={displayPrice}
-                    highlight
-                  />
-                  <DetailMetric
-                    label={isEn ? "Stock" : "商品库存"}
-                    value={stockText}
-                    success={!soldOut}
-                    danger={soldOut}
-                  />
-                  <DetailMetric
-                    label={isEn ? "Delivery" : "商品发货方式"}
-                    value={deliveryText}
-                  />
-                </div>
-              </div>
             </div>
-          </CardContent>
-        </Card>
-        {displayDescription ? (
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">{isEn ? "Product Details" : "商品说明"}</CardTitle>
-            </CardHeader>
-            <CardContent className="whitespace-pre-line text-sm leading-7 text-slate-700">
-              {displayDescription}
+          </div>
+          {displayDescription ? (
+            <Card className="border-slate-200/80 shadow-none">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base">{isEn ? "Product Details" : "商品说明"}</CardTitle>
+              </CardHeader>
+              <CardContent className="whitespace-pre-line text-sm leading-7 text-slate-700">
+                {displayDescription}
+              </CardContent>
+            </Card>
+          ) : null}
+        </div>
+        <aside className="flex flex-col gap-3 border-t border-slate-200/75 bg-[#f8f6f3]/90 p-4 lg:border-l lg:border-t-0">
+          <div className="flex items-center justify-end">
+            <Link
+              href={closeCategoryHref}
+              className={modalStyles.closeCircle}
+              aria-label={isEn ? "Close and return to category" : "关闭并返回分类列表"}
+            >
+              <X className="h-4 w-4" />
+            </Link>
+          </div>
+          <Card className="rounded-[24px] border-slate-200/80 bg-white">
+            <CardContent className="space-y-3 p-5">
+              <div className="text-base font-bold text-slate-900">{isEn ? "Order Summary" : "商品购买"}</div>
+              <div className="text-2xl font-black text-primary">{displayPrice}</div>
+              <div className="text-xs text-muted-foreground">
+                {soldOut
+                  ? isEn
+                    ? "Currently out of stock. You can review full product specifications on this page."
+                    : "当前暂缺货，可先查看商品说明"
+                  : isEn
+                    ? fallbackDeliveryCopy.purchaseCardNoteEn
+                    : fallbackDeliveryCopy.purchaseCardNoteZh}
+              </div>
             </CardContent>
           </Card>
-        ) : null}
+        </aside>
       </div>
-      <Card className="border-orange-100/90 bg-white/95">
-        <CardContent className="space-y-3 p-5">
-          <div className="text-base font-bold text-slate-900">{isEn ? "Order Summary" : "商品购买"}</div>
-          <div className="text-2xl font-black text-primary">{displayPrice}</div>
-          <div className="text-xs text-muted-foreground">
-            {soldOut
-              ? isEn
-                ? "Currently out of stock. You can review full product specifications on this page."
-                : "当前暂缺货，可先查看商品说明"
-              : isEn
-                ? fallbackDeliveryCopy.purchaseCardNoteEn
-                : fallbackDeliveryCopy.purchaseCardNoteZh}
-          </div>
-        </CardContent>
-      </Card>
     </div>
   );
 }
@@ -822,8 +888,13 @@ export default function ProductDetailPage() {
   return (
     <Suspense
       fallback={
-        <PublicLayout contentClassName="max-w-none px-4 py-3 md:px-6">
-          <div className="mx-auto w-full max-w-[1668px]">
+        <PublicLayout
+          drawerSidebar
+          mobileNavigationUntilLg
+          mobileFooterBottomInset
+          contentClassName="max-w-none px-3 py-2.5 sm:px-4 lg:flex lg:h-full lg:min-h-0 lg:items-center lg:justify-center lg:px-6 lg:py-3"
+        >
+          <div className="mx-auto flex w-full min-h-0 flex-1 items-center justify-center">
             <ProductDetailSsrFallback />
           </div>
         </PublicLayout>
@@ -848,8 +919,11 @@ function StateCard({
   onRetry?: () => void;
 }) {
   return (
-    <Card>
-      <CardContent className="p-8 text-center">
+    <div
+      data-testid="product-detail-modal-card"
+      className="mx-auto w-full max-w-[1140px] rounded-[24px] border border-slate-200/80 bg-white shadow-[0_24px_80px_rgba(15,23,42,0.12)] lg:rounded-[28px]"
+    >
+      <div className="p-8 text-center">
         <AlertCircle
           className={cn("mx-auto h-10 w-10", tone === "error" ? "text-red-500" : "text-amber-500")}
         />
@@ -866,7 +940,7 @@ function StateCard({
             {isEn ? "Home" : "返回首页"}
           </Button>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }

@@ -116,6 +116,37 @@
   background: transparent !important;
 }
 
+/* Standalone /products/[id] modal-style surface mirrors the checkout modal's
+ * seamless white-card left column: strip redundant outer white <section> chrome
+ * while preserving dark gradient Hero banners & rose/red warning callouts. */
+.standaloneDetailSurface :global(section:not([class*="text-white"]):not([class*="bg-gradient-"]):not([class*="bg-[#0"]):not([class*="bg-[#1"]):not([class*="bg-slate-9"]):not([class*="bg-zinc-9"])) {
+  border-color: transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+
+.standaloneDetailSurface :global(section:first-child > div:first-child) {
+  border-radius: 18px !important;
+  overflow: hidden !important;
+}
+
+.standaloneDetailSurface :global(section:first-child > div:nth-child(2)) {
+  background: transparent !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  padding-bottom: 0 !important;
+}
+
+.standaloneDetailSurface :global(section[class*="bg-red-"]),
+.standaloneDetailSurface :global(section[class*="bg-rose-"]) {
+  border-color: rgba(254, 202, 202, 0.8) !important;
+  background: rgba(254, 242, 242, 0.72) !important;
+  padding-left: 20px !important;
+  padding-right: 20px !important;
+}
+
 .shareActionBtn {
   display: inline-flex;
   align-items: center;
