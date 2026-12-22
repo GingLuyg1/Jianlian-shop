@@ -113,7 +113,7 @@ export function resolveSimTopupCarrier(product: SimTopupDetailProduct): SimTopup
   const isSimTopup =
     categoryId === SIM_SERVICE_CATEGORY_ID ||
     categorySlug === "balance" ||
-    /sim\s*卡服务|话费充值卡|pin\s*卡密|topup-pin|-pin-(united-kingdom|usa)/.test(combined) ||
+    /sim\s*卡服务|话费充值卡|pin\s*卡密|topup-pin|-pin-(united-kingdom|uk|gb|usa|us)(?:$|[^a-z])/.test(combined) ||
     (name.includes("充值") && /(giffgaff|vodafone|ee|three|lebara|lyca|t-mobile|at&t|atandt|verizon|simple mobile|red pocket)/i.test(combined));
 
   if (!isSimTopup) return null;

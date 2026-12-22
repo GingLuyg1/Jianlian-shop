@@ -102,11 +102,14 @@ type GuestLookupOrder = {
   paymentMethod?: string | null;
   deliveryStatus: string;
   subtotal?: number;
+  addonAmount?: number;
   discountAmount?: number;
   refundedAmount?: number;
   totalAmount: number;
   currency: string;
+  customerEmail?: string | null;
   paidAt?: string | null;
+  deliveredAt?: string | null;
   createdAt: string;
   updatedAt: string;
   items: Array<{
@@ -718,7 +721,14 @@ function MyOrdersContent() {
         throw new Error(payload?.error || "订单查询失败，请稍后重试");
       }
       setGuestInitialEmail(normalized);
-      setGuestInitialOrders(Array.isArray(payload?.orders) ? payload!.orders : []);
+      setGuestInitialOrders(
+        Array.isArray(payload?.orders)
+          ? payload!.orders.map((item) => ({
+              ...item,
+              customerEmail: item.customerEmail || normalized,
+            }))
+          : []
+      );
       setGuestOtpCode("");
       setQueryOpen(true);
     } catch (err) {
@@ -2252,7 +2262,13 @@ function OrderEmailQueryDialog({
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                onClick={() => onViewGuestOrder(order)}
+                                onClick={() =>
+                                  onViewGuestOrder(
+                                    queryEmail && !order.customerEmail
+                                      ? { ...order, customerEmail: queryEmail }
+                                      : order
+                                  )
+                                }
                               >
                                 查看详情
                               </Button>

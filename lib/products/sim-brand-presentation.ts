@@ -310,7 +310,7 @@ function resolveSimCountryPrefixes(target: SimBrandTarget): string[] | null {
 
   // Never strip country names from "SIM 卡服务" top-up PIN cards (mixed UK/US carriers under one tab)
   if (
-    /sim\s*卡服务|\bbalance\b|话费充值|pin\s*卡密|-pin-(united-kingdom|usa)/i.test(`${categoryText} ${rawName} ${slug}`) ||
+    /sim\s*卡服务|\bbalance\b|话费充值|pin\s*卡密|-pin-(united-kingdom|uk|gb|usa|us)(?:$|[^a-z])/i.test(`${categoryText} ${rawName} ${slug}`) ||
     slug.startsWith("bitrefill-")
   ) {
     return null;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, Copy, FileText, Printer, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
@@ -252,6 +252,7 @@ export function WhiteLabelReceiptModal({
 }) {
   const [copied, setCopied] = useState(false);
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
+  const printCleanupTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (typeof document !== "undefined") {
@@ -260,7 +261,16 @@ export function WhiteLabelReceiptModal({
   }, []);
 
   useEffect(() => {
-    if (!open) setCopied(false);
+    if (!open) {
+      setCopied(false);
+      if (printCleanupTimerRef.current !== null) {
+        window.clearTimeout(printCleanupTimerRef.current);
+        printCleanupTimerRef.current = null;
+      }
+      if (typeof document !== "undefined") {
+        document.documentElement.removeAttribute("data-jianlian-receipt-printing");
+      }
+    }
   }, [open]);
 
   const receipt = useMemo(() => {
@@ -274,13 +284,17 @@ export function WhiteLabelReceiptModal({
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const handleAfterPrint = () => {
+    const clearPrintFlag = () => {
+      if (printCleanupTimerRef.current !== null) {
+        window.clearTimeout(printCleanupTimerRef.current);
+        printCleanupTimerRef.current = null;
+      }
       document.documentElement.removeAttribute("data-jianlian-receipt-printing");
     };
-    window.addEventListener("afterprint", handleAfterPrint);
+    window.addEventListener("afterprint", clearPrintFlag);
     return () => {
-      window.removeEventListener("afterprint", handleAfterPrint);
-      document.documentElement.removeAttribute("data-jianlian-receipt-printing");
+      window.removeEventListener("afterprint", clearPrintFlag);
+      clearPrintFlag();
     };
   }, []);
 
@@ -301,14 +315,21 @@ export function WhiteLabelReceiptModal({
 
   function handlePrintReceipt() {
     if (typeof window === "undefined") return;
+    if (printCleanupTimerRef.current !== null) {
+      window.clearTimeout(printCleanupTimerRef.current);
+      printCleanupTimerRef.current = null;
+    }
     document.documentElement.setAttribute("data-jianlian-receipt-printing", "true");
     window.requestAnimationFrame(() => {
       try {
         window.print();
       } finally {
-        window.setTimeout(() => {
+        // Prefer `afterprint` + modal close/unmount for cleanup; keep a generous 10s fallback
+        // so asynchronous print preview sheets (e.g. iOS Safari) never lose print styles early.
+        printCleanupTimerRef.current = window.setTimeout(() => {
+          printCleanupTimerRef.current = null;
           document.documentElement.removeAttribute("data-jianlian-receipt-printing");
-        }, 500);
+        }, 10000);
       }
     });
   }

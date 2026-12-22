@@ -484,4 +484,152 @@ test("escapeReceiptHtml escapes XSS payloads and WhiteLabelReceiptModal uses saf
   assert.match(readRepoFile("app/account/orders/[orderNo]/page.tsx"), /WhiteLabelReceiptButton/);
   assert.match(readRepoFile("app/account/orders/page.tsx"), /WhiteLabelReceiptButton/);
   assert.match(readRepoFile("app/admin/orders/page.tsx"), /WhiteLabelReceiptButton/);
+  assert.match(modalSrc, /10000/);
+});
+
+test("[P1-1] useOrderPayment recognizes global-sms-verification for temp-phone workbench redirect and product links", () => {
+  const hookSrc = readRepoFile("hooks/payment/useOrderPayment.ts");
+  assert.match(hookSrc, /firstItem\?\.product_slug === "global-sms-verification"/);
+  assert.match(hookSrc, /String\(snap\?\.slug \?\? ""\) === "global-sms-verification"/);
+  assert.match(hookSrc, /global\[\\s-\]\?sms\[\\s-\]\?verification/);
+  assert.match(hookSrc, /toPublicProductSlug\(slugOrId\)/);
+});
+
+test("[P1-2] resolveCheckoutCategory + resolveGiftCardBrand accurately handle white-label gift card slugs without misclassifying as digital-accounts", () => {
+  const nav = loadPureTypeScript(new URL("../../lib/products/checkout-navigation.ts", import.meta.url));
+  const matchers = loadPureTypeScript(new URL("../../lib/products/detail-matchers.ts", import.meta.url));
+
+  const cases = [
+    { slug: "google-play-japan", name: "Google Play Japan", expectedBrand: "google_play" },
+    { slug: "xbox-currency-united-kingdom", name: "Xbox Currency UK", expectedBrand: "xbox" },
+    { slug: "steam-turkey", name: "Steam Turkey", expectedBrand: "steam" },
+    { slug: "twitch-usa", name: "Twitch USA", expectedBrand: "twitch" },
+    { slug: "apple-korea", name: "Apple Korea", expectedBrand: null },
+  ];
+
+  for (const item of cases) {
+    const category = nav.resolveCheckoutCategory({ slug: item.slug, name: item.name });
+    assert.equal(category, "gift-cards", `expected gift-cards for ${item.slug}, got ${category}`);
+    if (item.expectedBrand) {
+      assert.equal(
+        matchers.resolveGiftCardBrand({ slug: item.slug, name: item.name, category }),
+        item.expectedBrand,
+        `expected brand ${item.expectedBrand} for ${item.slug}`
+      );
+    }
+  }
+
+  // Account products remain digital-accounts
+  assert.equal(
+    nav.resolveCheckoutCategory({ slug: "apple-id-us", name: "Apple ID US" }),
+    "digital-accounts"
+  );
+  assert.equal(
+    nav.resolveCheckoutCategory({ slug: "dig-steam-acc", name: "Steam Account" }),
+    "digital-accounts"
+  );
+
+  // AppleGiftCardProductDetails & detail-matchers stay aligned on korea
+  const appleDetailsSrc = readRepoFile("components/products/details/AppleGiftCardProductDetails.tsx");
+  assert.match(appleDetailsSrc, /kr\|korea\|indonesia/);
+});
+
+test("[P1-3] SIM topup matchers cover short region suffixes (-pin-uk / -pin-gb / -pin-us) for ee-pin-uk and 3-pin-uk", () => {
+  const matchers = loadPureTypeScript(new URL("../../lib/products/detail-matchers.ts", import.meta.url));
+
+  for (const sample of [
+    { id: "sim-ee-uk", slug: "ee-pin-uk", name: "EE UK Top-Up", expectedCarrier: "ee-uk" },
+    { id: "sim-3-uk", slug: "3-pin-uk", name: "Three UK Top-Up", expectedCarrier: "three-uk" },
+    { id: "sim-ee-gb", slug: "ee-pin-gb", name: "EE GB Top-Up", expectedCarrier: "ee-uk" },
+    { id: "sim-att-us", slug: "at-t-pin-us", name: "AT&T US Top-Up", expectedCarrier: "att-us" },
+  ]) {
+    assert.equal(
+      matchers.resolveProductPageDetailComponentKey({
+        id: sample.id,
+        slug: sample.slug,
+        name: sample.name,
+        category: "sim-cards",
+      }),
+      "sim-topup",
+      `${sample.slug} should resolve to sim-topup`
+    );
+    assert.equal(
+      matchers.resolveSimTopupCarrier({ id: sample.id, slug: sample.slug, name: sample.name }),
+      sample.expectedCarrier,
+      `${sample.slug} should resolve carrier ${sample.expectedCarrier}`
+    );
+  }
+
+  assert.match(
+    readRepoFile("components/products/details/SimTopupServiceProductDetails.tsx"),
+    /-pin-\(united-kingdom\|uk\|gb\|usa\|us\)/
+  );
+  assert.match(
+    readRepoFile("lib/products/sim-brand-presentation.ts"),
+    /-pin-\(united-kingdom\|uk\|gb\|usa\|us\)/
+  );
+});
+
+test("[P1-4 & P2-6] Guest lookup receipt balances Subtotal + Protection Add-on = Total Paid, preserves deliveredAt & verified customerEmail, and strips 滴嘀批发", () => {
+  const querySvcSrc = readRepoFile("lib/orders/order-query-service.ts");
+  assert.match(querySvcSrc, /addon_amount/);
+  assert.match(querySvcSrc, /isValueAddedServiceSchemaMissing/);
+  assert.match(querySvcSrc, /addonAmount:\s*normalizeNumber\(row\.addon_amount\)/);
+  assert.match(querySvcSrc, /deliveredAt/);
+  assert.match(querySvcSrc, /verifiedEmail:\s*normalizedEmail/);
+
+  const ordersPageSrc = readRepoFile("app/account/orders/page.tsx");
+  assert.match(ordersPageSrc, /customerEmail:\s*item\.customerEmail \|\| normalized/);
+  assert.match(ordersPageSrc, /queryEmail && !order\.customerEmail/);
+
+  // Simulate PublicOrderLookupResult from email OTP lookup with addonAmount & deliveredAt
+  const guestLookupWithAddon = {
+    orderNo: "JL20261222ADDON",
+    status: "delivered",
+    paymentStatus: "paid",
+    paymentMethod: "wechat_pay",
+    deliveryStatus: "delivered",
+    subtotal: 200.0,
+    addonAmount: 19.9,
+    discountAmount: 0,
+    refundedAmount: 0,
+    totalAmount: 219.9,
+    currency: "CNY",
+    customerEmail: "verified-guest@example.com",
+    paidAt: "2026-12-22T03:00:00.000Z",
+    deliveredAt: "2026-12-22T03:00:18.000Z",
+    createdAt: "2026-12-22T02:59:10.000Z",
+    updatedAt: "2026-12-22T03:05:00.000Z",
+    items: [
+      {
+        productName: "滴嘀批发 Steam 美区充值卡",
+        productSlug: "steam-usa",
+        skuTitle: "30 USD",
+        skuCode: "JL-GC-STEAM-US-30",
+        quantity: 1,
+        unitPrice: 200.0,
+        lineTotal: 200.0,
+      },
+    ],
+  };
+
+  const receipt = buildWhiteLabelReceipt(guestLookupWithAddon, { now: new Date("2026-12-22T04:00:00.000Z") });
+  assert.equal(receipt.customerEmail, "verified-guest@example.com");
+  assert.equal(receipt.subtotal, "200.00");
+  assert.equal(receipt.addonAmount, "19.90");
+  assert.equal(receipt.totalPaid, "219.90");
+  assert.equal(
+    Number((Number(receipt.subtotal) + Number(receipt.addonAmount)).toFixed(2)),
+    Number(receipt.totalPaid),
+    "Subtotal + Protection Add-on must equal Total Paid"
+  );
+  // Uses exact deliveredAt instead of updatedAt
+  assert.equal(receipt.deliveredAtUtc, "2026-12-22 03:00:18 UTC");
+  assert.equal(receipt.paymentMethod, "WeChat Pay");
+
+  const plainText = formatWhiteLabelReceiptPlainText(receipt);
+  assert.match(plainText, /Protection Add-on:\s+19\.90 CNY/);
+  assert.match(plainText, /2026-12-22 03:00:18 UTC/);
+  assert.match(plainText, /verified-guest@example\.com/);
+  assert.doesNotMatch(plainText, /[滴嘀]{2}批发/);
 });

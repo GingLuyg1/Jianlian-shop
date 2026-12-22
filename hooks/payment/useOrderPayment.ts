@@ -13,6 +13,7 @@ import {
 } from "@/lib/orders/order-status";
 import type { OrderRecord } from "@/lib/orders/order-types";
 import { submitPaymentForm } from "@/lib/payments/submit-payment-form.mjs";
+import { toPublicProductSlug } from "@/lib/products/public-slug.mjs";
 import { fetchWithTimeout } from "@/lib/network/fetch-with-timeout";
 import {
   secondsLeft,
@@ -568,7 +569,9 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
         : null;
     return Boolean(
       firstItem?.product_slug === "temp-phone-5sim-service" ||
+        firstItem?.product_slug === "global-sms-verification" ||
         String(snap?.slug ?? "") === "temp-phone-5sim-service" ||
+        String(snap?.slug ?? "") === "global-sms-verification" ||
         String(binding?.supplier ?? "").trim() === "fivesim"
     );
   }, [firstItem?.product_slug, firstItem?.product_snapshot]);
@@ -630,7 +633,7 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
       .join(" ")
       .toLowerCase();
 
-    if (isTempPhoneOrder || /temp[\s-]?phone|5sim|全球接码|临时号码/.test(haystack)) {
+    if (isTempPhoneOrder || /temp[\s-]?phone|global[\s-]?sms[\s-]?verification|5sim|全球接码|临时号码/.test(haystack)) {
       return { detailHref: "/temp-phone", tutorial: null };
     }
 
@@ -638,7 +641,8 @@ export function useOrderPayment({ orderNo }: { orderNo: string }) {
       return { detailHref: "/api-otp", tutorial: null };
     }
 
-    const detailHref = slugOrId ? `/products/${encodeURIComponent(slugOrId)}` : null;
+    const publicSlugOrId = toPublicProductSlug(slugOrId) || slugOrId;
+    const detailHref = publicSlugOrId ? `/products/${encodeURIComponent(publicSlugOrId)}` : null;
 
     let tutorial: { href: string; label: string } | null = null;
     if (/apple[\s-]?id|苹果[\s-]?id|小火箭|shadowrocket|quantumult|itunes|app\s*store/.test(haystack)) {

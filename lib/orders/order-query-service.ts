@@ -3,6 +3,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
+import { isValueAddedServiceSchemaMissing } from "@/lib/addons/value-added-service";
 import { sanitizePublicSkuCode, toPublicProductSlug } from "@/lib/products/public-slug.mjs";
 
 export type PublicOrderDeliveryItem = {
@@ -22,11 +23,14 @@ export type PublicOrderLookupResult = {
   paymentMethod?: string | null;
   deliveryStatus: string;
   subtotal?: number;
+  addonAmount?: number;
   discountAmount?: number;
   refundedAmount?: number;
   totalAmount: number;
   currency: string;
+  customerEmail?: string | null;
   paidAt?: string | null;
+  deliveredAt?: string | null;
   createdAt: string;
   updatedAt: string;
   items: Array<{
@@ -42,6 +46,13 @@ export type PublicOrderLookupResult = {
 };
 
 const ORDER_LOOKUP_SELECT = `
+  id,order_no,status,payment_status,payment_method,subtotal,addon_amount,discount_amount,refunded_amount,total_amount,currency,paid_at,created_at,updated_at,
+  order_query_token_hash,order_query_token_expires_at,order_query_token_revoked_at,
+  order_items(product_name,product_slug,sku_title,sku_code,quantity,unit_price,line_total,delivery_status),
+  order_deliveries(delivery_status,delivered_at)
+`;
+
+const ORDER_LOOKUP_SELECT_LEGACY = `
   id,order_no,status,payment_status,payment_method,subtotal,discount_amount,refunded_amount,total_amount,currency,paid_at,created_at,updated_at,
   order_query_token_hash,order_query_token_expires_at,order_query_token_revoked_at,
   order_items(product_name,product_slug,sku_title,sku_code,quantity,unit_price,line_total,delivery_status),
@@ -49,6 +60,12 @@ const ORDER_LOOKUP_SELECT = `
 `;
 
 const ORDER_EMAIL_LOOKUP_SELECT = `
+  id,order_no,status,payment_status,payment_method,subtotal,addon_amount,discount_amount,refunded_amount,total_amount,currency,paid_at,created_at,updated_at,
+  order_items(product_name,product_slug,sku_title,sku_code,quantity,unit_price,line_total,delivery_status),
+  order_deliveries(delivery_status,delivered_at)
+`;
+
+const ORDER_EMAIL_LOOKUP_SELECT_LEGACY = `
   id,order_no,status,payment_status,payment_method,subtotal,discount_amount,refunded_amount,total_amount,currency,paid_at,created_at,updated_at,
   order_items(product_name,product_slug,sku_title,sku_code,quantity,unit_price,line_total,delivery_status),
   order_deliveries(delivery_status,delivered_at)
@@ -82,13 +99,21 @@ function normalizeNumber(value: unknown) {
   return Number.isFinite(amount) ? Math.round(amount * 100) / 100 : 0;
 }
 
-function normalizeOrder(row: Record<string, any>): PublicOrderLookupResult {
+function normalizeOrder(
+  row: Record<string, any>,
+  options: { verifiedEmail?: string | null } = {}
+): PublicOrderLookupResult {
   const items = Array.isArray(row.order_items) ? row.order_items : [];
   const deliveries = Array.isArray(row.order_deliveries) ? row.order_deliveries : [];
   const deliveryStatus =
     items.find((item: Record<string, unknown>) => item.delivery_status)?.delivery_status ??
     deliveries.find((item: Record<string, unknown>) => item.delivery_status)?.delivery_status ??
     "pending";
+  const deliveredTimestamps = deliveries
+    .map((d: Record<string, unknown>) => (typeof d?.delivered_at === "string" ? d.delivered_at.trim() : ""))
+    .filter((value: string) => Boolean(value) && !Number.isNaN(Date.parse(value)))
+    .sort((a: string, b: string) => Date.parse(b) - Date.parse(a));
+  const deliveredAt = deliveredTimestamps[0] ?? null;
 
   return {
     orderNo: String(row.order_no ?? ""),
@@ -97,11 +122,14 @@ function normalizeOrder(row: Record<string, any>): PublicOrderLookupResult {
     paymentMethod: row.payment_method ? String(row.payment_method) : null,
     deliveryStatus: String(deliveryStatus ?? "pending"),
     subtotal: normalizeNumber(row.subtotal),
+    addonAmount: normalizeNumber(row.addon_amount),
     discountAmount: normalizeNumber(row.discount_amount),
     refundedAmount: normalizeNumber(row.refunded_amount),
     totalAmount: normalizeNumber(row.total_amount),
     currency: String(row.currency ?? "CNY"),
+    ...(options.verifiedEmail ? { customerEmail: options.verifiedEmail } : {}),
     paidAt: row.paid_at ? String(row.paid_at) : null,
+    deliveredAt,
     createdAt: String(row.created_at ?? ""),
     updatedAt: String(row.updated_at ?? ""),
     items: items.map((item: Record<string, unknown>) => ({
@@ -128,11 +156,24 @@ export async function lookupGuestOrder(orderNo: string, token: string) {
     return { ok: false as const, reason: "unavailable" };
   }
 
-  const { data, error } = await service
+  const primary = await service
     .from("orders")
     .select(ORDER_LOOKUP_SELECT)
     .eq("order_no", normalizedOrderNo)
     .maybeSingle();
+
+  let data: Record<string, unknown> | null = primary.data as Record<string, unknown> | null;
+  let error = primary.error;
+
+  if (error && isValueAddedServiceSchemaMissing(error)) {
+    const fallback = await service
+      .from("orders")
+      .select(ORDER_LOOKUP_SELECT_LEGACY)
+      .eq("order_no", normalizedOrderNo)
+      .maybeSingle();
+    data = fallback.data as Record<string, unknown> | null;
+    error = fallback.error;
+  }
 
   if (error || !data) {
     return { ok: false as const, reason: "invalid" };
@@ -163,12 +204,26 @@ export async function lookupGuestOrdersByEmail(email: string) {
     return { ok: false as const, reason: "unavailable" };
   }
 
-  const { data, error } = await service
+  const primary = await service
     .from("orders")
     .select(ORDER_EMAIL_LOOKUP_SELECT)
     .eq("customer_email", normalizedEmail)
     .order("created_at", { ascending: false })
     .limit(20);
+
+  let data: Array<Record<string, unknown>> | null = primary.data as Array<Record<string, unknown>> | null;
+  let error = primary.error;
+
+  if (error && isValueAddedServiceSchemaMissing(error)) {
+    const fallback = await service
+      .from("orders")
+      .select(ORDER_EMAIL_LOOKUP_SELECT_LEGACY)
+      .eq("customer_email", normalizedEmail)
+      .order("created_at", { ascending: false })
+      .limit(20);
+    data = fallback.data as Array<Record<string, unknown>> | null;
+    error = fallback.error;
+  }
 
   if (error) {
     return { ok: false as const, reason: "unavailable" };
@@ -177,6 +232,6 @@ export async function lookupGuestOrdersByEmail(email: string) {
   const rows = Array.isArray(data) ? (data as Array<Record<string, any>>) : [];
   return {
     ok: true as const,
-    orders: rows.map((row) => normalizeOrder(row)),
+    orders: rows.map((row) => normalizeOrder(row, { verifiedEmail: normalizedEmail })),
   };
 }

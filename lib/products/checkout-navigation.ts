@@ -51,7 +51,16 @@ export function resolveCheckoutCategory(product: Evidence, source?: string | nul
   if (categories.includes(fromRoute as ProductCategory)) return fromRoute as ProductCategory;
   if (resolveRechargeProductFamily(product) !== "other") return "ai-membership";
   const slug = (product.slug ?? product.id ?? "").toLowerCase();
-  if (slug.startsWith("gift-") || slug.startsWith("bitrefill-") || /礼品卡|充值卡|gift\s*card/i.test(product.name)) {
+  const isAccountSlugOrName =
+    slug.startsWith("dig-") ||
+    slug.includes("apple-id") ||
+    /apple\s*id|苹果\s*id|成品号|白号|老号/i.test(product.name);
+  const isWhiteLabelGiftCardSlug =
+    !isAccountSlugOrName &&
+    /^(?:gift-|bitrefill-|google-play(?:-|$)|itunes(?:-|$)|app-store(?:-|$)|apple-(?:gift|card|store|us|usa|jp|japan|uk|gb|united-kingdom|ca|canada|au|australia|de|germany|fr|france|kr|korea|hk|hong-kong|tw|taiwan|sg|singapore|tr|turkey|in|india|nl|netherlands|es|spain|it|italy|br|brazil|mx|mexico|pl|poland|ch|switzerland|nz|new-zealand|indonesia|my|malaysia|th|thailand|vn|vietnam)(?:-|$)|xbox(?:-|$)|playstation(?:-|$)|psn(?:-|$)|nintendo(?:-|$)|amazon(?:-|$)|airbnb(?:-|$)|minecraft(?:-|$)|blizzard(?:-|$)|netflix(?:-|$)|steam-|twitch-)/i.test(
+      slug
+    );
+  if (isWhiteLabelGiftCardSlug || /礼品卡|充值卡|gift\s*card/i.test(product.name)) {
     if (!/giffgaff|话费|sim\s*卡/i.test(`${slug} ${product.name}`)) return "gift-cards";
   }
   if (slug.startsWith("sms-")) return "sms-code";
