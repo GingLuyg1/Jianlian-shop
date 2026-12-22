@@ -16,13 +16,15 @@ test("[Linkage-1] admin payment callbacks API accepts attention=all and UI omits
   assert.match(ui, /if \(attention === "failed"\) params\.set\("attention", "failed"\)/);
 });
 
-test("[Linkage-2] sidebar pending-badges uses REFUND_ACTIVE_STATUSES (requested) and refunds page dispatches badge refresh", () => {
+test("[Linkage-2] sidebar pending-badges uses REFUND_ACTIVE_STATUSES (requested), orders refund dispatches badge refresh, and refunds page is read-only", () => {
   const badges = readText("app/api/admin/pending-badges/route.ts");
   assert.match(badges, /REFUND_ACTIVE_STATUSES/);
   assert.doesNotMatch(badges, /\.in\("status",\s*\["pending"/);
 
+  const ordersPage = readText("app/admin/orders/page.tsx");
+  assert.match(ordersPage, /jianlian-admin-badges-updated/);
   const refundsPage = readText("app/admin/refunds/page.tsx");
-  assert.match(refundsPage, /jianlian-admin-badges-updated/);
+  assert.doesNotMatch(refundsPage, /method:\s*["']PATCH["']/);
 });
 
 test("[Linkage-3/4/5] dashboard summary aligns payment exceptions, callback/reconciliation predicates, and SKU effective_stock", () => {

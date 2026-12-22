@@ -88,8 +88,9 @@ test("refund and delivery routes close undelivered rows and invalidate dashboard
   assert.match(directRefund, /invalidateDashboardSummaryCache\(\)/);
 
   const refundReview = readText("app/api/admin/refunds/[refundId]/route.ts");
-  assert.match(refundReview, /closeUndeliveredRecordsForRefundedOrder/);
-  assert.match(refundReview, /invalidateDashboardSummaryCache\(\)/);
+  assert.match(refundReview, /LEGACY_REFUND_REVIEW_DISABLED/);
+  assert.match(refundReview, /status:\s*410/);
+  assert.doesNotMatch(refundReview, /super_admin_process_refund_request/);
 
   const deliverRoute = readText("app/api/admin/orders/[orderId]/items/[itemId]/deliver/route.ts");
   assert.match(deliverRoute, /invalidateDashboardSummaryCache\(\)/);

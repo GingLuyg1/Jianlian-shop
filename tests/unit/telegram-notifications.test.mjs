@@ -290,7 +290,7 @@ test("A-Bridge-B full-stack contract: all 5 events wired, private settings enfor
   assert.match(readSource("lib/delivery/delivery-service.ts"), /checkAndNotifyTelegramLowStockForOrder/);
   assert.match(readSource("app/api/tickets/route.ts"), /notifyTelegramNewTicket/);
   assert.match(readSource("app/api/admin/orders/[orderId]/refund/route.ts"), /notifyTelegramRefund/);
-  assert.match(readSource("app/api/admin/refunds/[refundId]/route.ts"), /notifyTelegramRefund/);
+  assert.match(readSource("app/api/admin/refunds/[refundId]/route.ts"), /LEGACY_REFUND_REVIEW_DISABLED/);
 
   // Verify all previous admin email alerts have been switched to Telegram Bot
   const payAlertSrc = readSource("lib/security/payment-security-alert.ts");

@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { businessTypeLabel, detailLabel, directionLabel, statusLabel } from "@/lib/admin/display-labels";
+import { getRefundReasonLabel, resolveRefundChannelDisplay } from "@/lib/refunds/refund-breakdown";
 
 import { loadOrderEvidence } from "@/lib/legal/legal-service";
 
@@ -54,10 +55,35 @@ export type OrderRelationsPaymentMeta = {
   provider: string | null;
 };
 
+export type OrderRelationRefundRecord = {
+  id: string;
+  refundNo: string;
+  status: string;
+  requestedAmount: number;
+  approvedAmount: number | null;
+  effectiveAmount: number;
+  currency: string;
+  refundMethod: string;
+  channelKey: string;
+  channelLabel: string;
+  reasonCode: string;
+  reasonLabel: string;
+  reasonDetail: string | null;
+  providerStatus: string | null;
+  providerRefundId: string | null;
+  reviewNote: string | null;
+  userVisibleNote: string | null;
+  createdAt: string | null;
+  reviewedAt: string | null;
+  completedAt: string | null;
+  failedAt: string | null;
+};
+
 export type OrderRelationsPayload = {
   orderId: string;
   orderNo: string;
   paymentMeta?: OrderRelationsPaymentMeta;
+  refundRecords?: OrderRelationRefundRecord[];
   groups: BusinessRelationGroup[];
   timeline: BusinessTimelineEvent[];
 };
@@ -143,7 +169,7 @@ export async function loadAdminOrderRelations(
   const orderResult = await safeQuery<Record<string, unknown>>(() =>
     supabase
       .from("orders")
-      .select("id,order_no,user_id,customer_email,total_amount,currency,status,payment_status,delivery_type,created_at,paid_at,processed_at,completed_at,cancelled_at,updated_at")
+      .select("id,order_no,user_id,customer_email,total_amount,addon_amount,refunded_amount,refund_status,payment_method,currency,status,payment_status,delivery_type,created_at,paid_at,processed_at,completed_at,cancelled_at,updated_at")
       .eq("id", orderId)
       .limit(1)
       .single()
@@ -218,7 +244,7 @@ export async function loadAdminOrderRelations(
     safeQuery<Record<string, unknown>>(() =>
       supabase
         .from("refund_requests")
-        .select("id,refund_no,order_id,payment_id,user_id,requested_amount,approved_amount,currency,status,reason_code,created_at,reviewed_at,completed_at,failed_at")
+        .select("id,refund_no,order_id,payment_id,user_id,requested_amount,approved_amount,currency,status,refund_method,provider_status,provider_refund_id,reason_code,reason_detail,review_note,user_visible_note,created_at,reviewed_at,completed_at,failed_at")
         .eq("order_id", orderId)
         .order("created_at", { ascending: false })
         .limit(20)
@@ -356,20 +382,63 @@ export async function loadAdminOrderRelations(
     });
   }
 
-  groups.push(group("refunds", refundsResult.rows.map((refund) => relationItem({
-    id: String(refund.id),
-    label: "退款申请",
-    businessNo: text(refund.refund_no),
-    summary: refund.reason_code ? statusLabel(refund.reason_code) : "退款申请",
-    status: text(refund.status),
-    amount: money(refund.approved_amount ?? refund.requested_amount, refund.currency),
-    createdAt: text(refund.created_at),
-    href: `/admin/refunds?search=${encodeURIComponent(text(refund.refund_no) ?? orderNo)}`,
+  const orderPaymentMethod = text(order.payment_method);
+  const refundRecords: OrderRelationRefundRecord[] = refundsResult.rows.map((refund) => {
+    const channel = resolveRefundChannelDisplay({
+      refund_method: refund.refund_method,
+      provider_status: refund.provider_status,
+      reason_code: refund.reason_code,
+      payment_method: orderPaymentMethod,
+    });
+    const requestedAmount = Number.isFinite(Number(refund.requested_amount)) ? Number(refund.requested_amount) : 0;
+    const approvedAmount =
+      refund.approved_amount === null || refund.approved_amount === undefined
+        ? null
+        : Number.isFinite(Number(refund.approved_amount))
+          ? Number(refund.approved_amount)
+          : null;
+    const effectiveAmount = approvedAmount ?? requestedAmount;
+    const reasonCode = text(refund.reason_code) ?? "other";
+    return {
+      id: String(refund.id),
+      refundNo: text(refund.refund_no) ?? String(refund.id),
+      status: text(refund.status) ?? "requested",
+      requestedAmount,
+      approvedAmount,
+      effectiveAmount,
+      currency: text(refund.currency) ?? text(order.currency) ?? "CNY",
+      refundMethod: text(refund.refund_method) ?? "balance",
+      channelKey: channel.key,
+      channelLabel: channel.label,
+      reasonCode,
+      reasonLabel: getRefundReasonLabel(reasonCode),
+      reasonDetail: text(refund.reason_detail),
+      providerStatus: text(refund.provider_status),
+      providerRefundId: text(refund.provider_refund_id),
+      reviewNote: text(refund.review_note),
+      userVisibleNote: text(refund.user_visible_note),
+      createdAt: text(refund.created_at),
+      reviewedAt: text(refund.reviewed_at),
+      completedAt: text(refund.completed_at),
+      failedAt: text(refund.failed_at),
+    };
+  });
+
+  groups.push(group("refunds", refundRecords.map((refund) => relationItem({
+    id: refund.id,
+    label: refund.channelLabel,
+    businessNo: refund.refundNo,
+    summary: `${refund.channelLabel} · ${refund.reasonLabel}`,
+    status: refund.status,
+    amount: money(refund.effectiveAmount, refund.currency),
+    createdAt: refund.createdAt,
+    href: `/admin/refunds?search=${encodeURIComponent(refund.refundNo || orderNo)}`,
   })), refundsResult.error));
   for (const refund of refundsResult.rows) {
     addEvent(events, { source: "退款", title: "退款申请", summary: text(refund.refund_no) ?? "退款申请", status: text(refund.status), occurredAt: text(refund.created_at) ?? "", href: `/admin/refunds?search=${encodeURIComponent(text(refund.refund_no) ?? orderNo)}` });
     if (text(refund.reviewed_at)) addEvent(events, { source: "退款", title: "退款审核", summary: text(refund.refund_no) ?? "退款审核", status: text(refund.status), occurredAt: text(refund.reviewed_at)!, href: `/admin/refunds?search=${encodeURIComponent(text(refund.refund_no) ?? orderNo)}` });
     if (text(refund.completed_at)) addEvent(events, { source: "退款", title: "退款完成", summary: text(refund.refund_no) ?? "退款完成", status: text(refund.status), occurredAt: text(refund.completed_at)!, href: `/admin/refunds?search=${encodeURIComponent(text(refund.refund_no) ?? orderNo)}` });
+    if (text(refund.failed_at)) addEvent(events, { source: "退款", title: "退款失败", summary: text(refund.refund_no) ?? "退款失败", status: text(refund.status), occurredAt: text(refund.failed_at)!, href: `/admin/refunds?search=${encodeURIComponent(text(refund.refund_no) ?? orderNo)}` });
   }
 
   if (isSuperAdmin) {
@@ -522,7 +591,7 @@ export async function loadAdminOrderRelations(
     .filter((event) => Boolean(event.occurredAt))
     .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
 
-  return { orderId: String(order.id), orderNo, paymentMeta, groups, timeline };
+  return { orderId: String(order.id), orderNo, paymentMeta, refundRecords, groups, timeline };
 }
 
 

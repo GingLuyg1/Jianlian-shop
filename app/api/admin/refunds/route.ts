@@ -7,8 +7,9 @@ import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { pickPreferredEmail } from "@/lib/admin/guest-email";
 import { boundedListInteger } from "@/lib/admin/list-pagination.mjs";
 import {
-  SUCCEEDED_REFUND_STATUSES,
-  summarizeRefundBreakdown,
+  getRefundReasonLabel,
+  resolveRefundChannelDisplay,
+  summarizeRefundLedgerStats,
 } from "@/lib/refunds/refund-breakdown";
 import { maskEmail, normalizeRefundError } from "@/lib/refunds/refund-utils";
 import { escapeIlikePattern, sanitizePostgrestFilterTerm } from "@/lib/security/postgrest-sanitize";
@@ -160,9 +161,40 @@ export async function GET(request: Request) {
   const to = from + pageSize - 1;
 
   try {
-    const matchingRefundIds = q ? await findRefundIdsForSearch(supabase, q) : null;
+    let matchingRefundIds = q ? await findRefundIdsForSearch(supabase, q) : null;
     if (matchingRefundIds && matchingRefundIds.length === 0) {
       return json({ refunds: [], total: 0, page, pageSize });
+    }
+
+    const summaryRes = await supabase
+      .from("refund_requests")
+      .select("id,status,refund_method,provider_status,reason_code,approved_amount,requested_amount,orders(payment_method)")
+      .limit(5000);
+    const summaryRows = summaryRes.error ? [] : ((summaryRes.data ?? []) as Row[]);
+    const summary = summarizeRefundLedgerStats(summaryRows);
+
+    const isDisplayChannelFilter =
+      channel === "alipay" || channel === "wechat" || channel === "usdt" || channel === "other";
+    if (isDisplayChannelFilter) {
+      const channelMatchedIds = summaryRows
+        .filter((row) => {
+          const resolved = resolveRefundChannelDisplay(row);
+          if (channel === "other") {
+            return resolved.key === "other" || resolved.key === "usdt";
+          }
+          return resolved.key === channel;
+        })
+        .map((row) => String(row.id ?? "").trim())
+        .filter(Boolean);
+      if (matchingRefundIds) {
+        const channelSet = new Set(channelMatchedIds);
+        matchingRefundIds = matchingRefundIds.filter((id) => channelSet.has(id));
+      } else {
+        matchingRefundIds = channelMatchedIds;
+      }
+      if (matchingRefundIds.length === 0) {
+        return json({ refunds: [], total: 0, page, pageSize, summary });
+      }
     }
 
     let query = supabase
@@ -171,25 +203,24 @@ export async function GET(request: Request) {
       .order("created_at", { ascending: false })
       .range(from, to);
 
-    if (status && status !== "all") query = query.eq("status", status);
-    if (channel && channel !== "all") query = query.eq("refund_method", channel);
+    if (status && status !== "all") {
+      if (status === "in_flight") {
+        query = query.in("status", ["requested", "reviewing", "approved", "processing"]);
+      } else if (status === "failed_or_rejected") {
+        query = query.in("status", ["failed", "rejected"]);
+      } else {
+        query = query.eq("status", status);
+      }
+    }
+    if (channel && channel !== "all" && !isDisplayChannelFilter) {
+      query = query.eq("refund_method", channel);
+    }
     if (start) query = query.gte("created_at", start);
     if (end) query = query.lte("created_at", end);
     if (matchingRefundIds) query = query.in("id", matchingRefundIds);
 
-    const [{ data, error, count }, summaryRes] = await Promise.all([
-      query,
-      supabase
-        .from("refund_requests")
-        .select("status,refund_method,provider_status,approved_amount,requested_amount,orders(payment_method)")
-        .in("status", [...SUCCEEDED_REFUND_STATUSES])
-        .limit(5000),
-    ]);
+    const { data, error, count } = await query;
     if (error) return refundReadError(error);
-
-    const summary = summarizeRefundBreakdown(
-      summaryRes.error ? [] : ((summaryRes.data ?? []) as Row[])
-    );
 
     const refundRows = (data ?? []) as Row[];
     const profilesById = await loadProfilesById(supabase, refundRows);
@@ -220,6 +251,13 @@ function normalizeAdminRefund(row: Row, profile: Row | null) {
   const approved = row.approved_amount == null ? null : money(row.approved_amount);
   const createdAt = text(row.created_at);
   const resolvedEmail = pickPreferredEmail(order?.customer_email, profile?.email) ?? "";
+  const channelDisplay = resolveRefundChannelDisplay({
+    refund_method: row.refund_method,
+    provider_status: row.provider_status,
+    reason_code: row.reason_code,
+    payment_method: order?.payment_method,
+  });
+  const reasonCode = String(row.reason_code ?? "other");
   return {
     id: String(row.id ?? ""),
     refundNo: String(row.refund_no ?? ""),
@@ -232,7 +270,10 @@ function normalizeAdminRefund(row: Row, profile: Row | null) {
     currency: String(row.currency ?? order?.currency ?? "CNY"),
     paymentMethod: String(order?.payment_method ?? "-"),
     refundMethod: String(row.refund_method ?? "balance"),
-    reasonCode: String(row.reason_code ?? "other"),
+    channelKey: channelDisplay.key,
+    channelLabel: channelDisplay.label,
+    reasonCode,
+    reasonLabel: getRefundReasonLabel(reasonCode),
     reasonDetail: text(row.reason_detail),
     contactInfo: text(row.contact_info),
     status: String(row.status ?? "requested"),

@@ -61,7 +61,7 @@ test("P1 confirm dialog, Chinese labels, responsive filter bars, and ticket URL 
   assert.doesNotMatch(ordersPage, /window\.prompt\(/);
 
   const refundsPage = read("app/admin/refunds/page.tsx");
-  assert.match(refundsPage, /AdminConfirmDialog/);
+  assert.doesNotMatch(refundsPage, /method:\s*["']PATCH["']/);
   assert.doesNotMatch(refundsPage, /window\.confirm\(/);
 
   const auditLogsPage = read("app/admin/audit-logs/page.tsx");

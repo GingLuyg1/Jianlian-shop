@@ -154,6 +154,39 @@ function resolveExternalChannel(rawChannel: unknown, paymentMethod: string | nul
   return "other";
 }
 
+function formatActiveRefundBlockError(activeRow: Record<string, unknown>, targetMethod: "balance" | "external"): string {
+  const refundNo = String(activeRow.refund_no ?? "").trim() || "处理中退款单";
+  const providerStatus = String(activeRow.provider_status ?? "").trim();
+  const reviewNote = typeof activeRow.review_note === "string" ? activeRow.review_note.trim() : "";
+  if (providerStatus === "balance_credited_ledger_pending") {
+    return `该订单已有余额已入账待核补流水的退款单 ${refundNo}，严禁重复${targetMethod === "balance" ? "退回余额" : "登记退款"}，请先核查财务流水。`;
+  }
+  if (providerStatus === "snpay_uncertain_query_required" || providerStatus.startsWith("snpay_")) {
+    const detail = reviewNote ? `（原因：${reviewNote.slice(0, 120)}）` : "";
+    return `该订单已有处理中/未确认的德云付退款单 ${refundNo}${detail}，为防重复退款已阻止继续${targetMethod === "balance" ? "退回余额" : "补录原路退回"}；请先核实德云付商户后台或点击「德云付一键原路退回」触发原单反查收敛状态。`;
+  }
+  return `该订单已有处理中的退款单 ${refundNo}，为防重复退款已阻止继续${targetMethod === "balance" ? "退回余额" : "补录退款"}，请先核实原退款单状态。`;
+}
+
+async function findActiveInFlightRefundForOrder(
+  reader: ReturnType<typeof getSupabaseServiceRoleClient> | { from: (table: string) => any } | null,
+  orderId: string
+): Promise<Record<string, unknown> | null> {
+  if (!reader) return null;
+  try {
+    const { data, error } = await reader
+      .from("refund_requests")
+      .select("id,refund_no,status,refund_method,provider_status,reason_code,review_note,approved_amount,requested_amount")
+      .eq("order_id", orderId)
+      .in("status", ["requested", "reviewing", "approved", "processing"])
+      .limit(1);
+    if (error || !Array.isArray(data) || data.length === 0) return null;
+    return data[0] as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
 export async function POST(request: Request, context: RouteContext) {
   const admin = await requireApiSuperAdmin();
   if (!admin.ok) return admin.response;
@@ -851,6 +884,37 @@ export async function POST(request: Request, context: RouteContext) {
         });
       }
 
+      // Guard against duplicate refund while an active in-flight (requested/reviewing/approved/processing) refund exists
+      const activeExternalBlock = await findActiveInFlightRefundForOrder(serviceClient, orderId);
+      if (activeExternalBlock) {
+        const blockMsg = formatActiveRefundBlockError(activeExternalBlock, "external");
+        await writeAdminAuditLog({
+          request,
+          admin: { id: admin.user.id, email: admin.user.email },
+          action: "order_external_refund_recorded",
+          module: "orders",
+          targetType: "order",
+          targetId: orderId,
+          targetLabel: String(orderRow.order_no ?? orderId),
+          result: "denied",
+          errorCode: "REFUND_ACTIVE_REQUEST_EXISTS",
+          errorMessage: blockMsg,
+          metadata: {
+            activeRefundNo: activeExternalBlock.refund_no ?? null,
+            activeStatus: activeExternalBlock.status ?? null,
+            activeProviderStatus: activeExternalBlock.provider_status ?? null,
+          },
+        });
+        return NextResponse.json(
+          {
+            error: blockMsg,
+            code: "REFUND_ACTIVE_REQUEST_EXISTS",
+            activeRefundNo: activeExternalBlock.refund_no ?? null,
+          },
+          { status: 409 }
+        );
+      }
+
       // Guard against duplicate provider_refund_id on another refund record
       if (providerRefundId) {
         const { data: dupProvider } = await serviceClient
@@ -1013,6 +1077,37 @@ export async function POST(request: Request, context: RouteContext) {
         result: resultObj,
         ...(audit.ok ? {} : { auditWarning: "外部原路退款已登记成功，但审计日志写入失败，请复核。" }),
       });
+    }
+
+    // Guard against double-refunding to user balance while an active in-flight refund exists
+    const activeBalanceBlock = await findActiveInFlightRefundForOrder(reader, orderId);
+    if (activeBalanceBlock) {
+      const blockMsg = formatActiveRefundBlockError(activeBalanceBlock, "balance");
+      await writeAdminAuditLog({
+        request,
+        admin: { id: admin.user.id, email: admin.user.email },
+        action: "order_direct_refund",
+        module: "orders",
+        targetType: "order",
+        targetId: orderId,
+        targetLabel: orderCapRow ? String((orderCapRow as Record<string, unknown>).order_no ?? orderId) : orderId,
+        result: "denied",
+        errorCode: "REFUND_ACTIVE_REQUEST_EXISTS",
+        errorMessage: blockMsg,
+        metadata: {
+          activeRefundNo: activeBalanceBlock.refund_no ?? null,
+          activeStatus: activeBalanceBlock.status ?? null,
+          activeProviderStatus: activeBalanceBlock.provider_status ?? null,
+        },
+      });
+      return NextResponse.json(
+        {
+          error: blockMsg,
+          code: "REFUND_ACTIVE_REQUEST_EXISTS",
+          activeRefundNo: activeBalanceBlock.refund_no ?? null,
+        },
+        { status: 409 }
+      );
     }
 
     const { data, error } = await admin.supabase.rpc("super_admin_direct_order_refund", {
