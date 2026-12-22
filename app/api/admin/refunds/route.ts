@@ -3,7 +3,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { requireApiSuperAdmin } from "@/lib/admin/api-auth";
-import { writeAdminAuditLog } from "@/lib/admin/audit-log-service";
 import { pickPreferredEmail } from "@/lib/admin/guest-email";
 import { boundedListInteger } from "@/lib/admin/list-pagination.mjs";
 import {
@@ -19,6 +18,8 @@ export const dynamic = "force-dynamic";
 
 type Row = Record<string, unknown>;
 const SEARCH_MATCH_LIMIT = 50;
+const CURSOR_BATCH_SIZE = 1000;
+const CURSOR_MAX_PAGES = 50;
 const SEARCH_TOO_BROAD_MESSAGE = "搜索结果过多，请输入更完整的退款单号、订单号或用户邮箱。";
 
 class RefundSearchTooBroadError extends Error {
@@ -32,7 +33,7 @@ function json(body: unknown, init?: ResponseInit) {
   return NextResponse.json(body, init);
 }
 
-async function requireSuperAdmin(request: Request) {
+async function requireSuperAdmin(_request: Request) {
   const admin = await requireApiSuperAdmin();
   if (!admin.ok) return admin;
   return admin;
@@ -142,6 +143,105 @@ async function loadProfilesById(supabase: SupabaseClient, rows: Row[]) {
   );
 }
 
+/**
+ * Fetches all refund_requests summary columns via 1000-row range pagination to avoid PostgREST's
+ * 1000-row default cap. Returns `{ ok: false }` on any query error so the caller never silently zeroes cards.
+ */
+async function loadAllRefundSummaryRows(
+  supabase: SupabaseClient
+): Promise<{ ok: true; rows: Row[] } | { ok: false }> {
+  const allRows: Row[] = [];
+  for (let pageIdx = 0; pageIdx < CURSOR_MAX_PAGES; pageIdx += 1) {
+    const batchFrom = pageIdx * CURSOR_BATCH_SIZE;
+    const batchTo = batchFrom + CURSOR_BATCH_SIZE - 1;
+    const { data, error } = await supabase
+      .from("refund_requests")
+      .select("id,status,refund_method,provider_status,reason_code,approved_amount,requested_amount,orders(payment_method)")
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(batchFrom, batchTo);
+    if (error) {
+      console.error("[Admin Refunds] summary cursor page failed", { pageIdx, message: error.message });
+      return { ok: false };
+    }
+    const batch = (data ?? []) as Row[];
+    allRows.push(...batch);
+    if (batch.length < CURSOR_BATCH_SIZE) {
+      break;
+    }
+  }
+  return { ok: true, rows: allRows };
+}
+
+function applyStatusFilter<T extends { eq: (col: string, val: string) => T; in: (col: string, vals: string[]) => T }>(
+  query: T,
+  status: string | undefined
+): T {
+  if (!status || status === "all") return query;
+  if (status === "in_flight") {
+    return query.in("status", ["requested", "reviewing", "approved", "processing"]);
+  }
+  if (status === "failed_or_rejected") {
+    return query.in("status", ["failed", "rejected"]);
+  }
+  return query.eq("status", status);
+}
+
+/**
+ * Loads display-channel filtered rows (alipay/wechat/usdt/other) via 1000-row range cursor over
+ * non-balance refunds, avoiding unbounded `.in("id", ...)` URLs that can trigger HTTP 414.
+ */
+async function loadDisplayChannelFilteredPage(
+  supabase: SupabaseClient,
+  options: {
+    channel: "alipay" | "wechat" | "usdt" | "other";
+    status?: string;
+    start?: string;
+    end?: string;
+    matchingRefundIds: string[] | null;
+    from: number;
+    to: number;
+  }
+): Promise<{ rows: Row[]; total: number; error: unknown | null }> {
+  const matched: Row[] = [];
+  for (let pageIdx = 0; pageIdx < CURSOR_MAX_PAGES; pageIdx += 1) {
+    const batchFrom = pageIdx * CURSOR_BATCH_SIZE;
+    const batchTo = batchFrom + CURSOR_BATCH_SIZE - 1;
+    let batchQuery = supabase
+      .from("refund_requests")
+      .select("*,orders(order_no,customer_email,total_amount,currency,status,payment_status,payment_method,delivery_type,created_at)")
+      .in("refund_method", ["external", "manual"])
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(batchFrom, batchTo);
+
+    batchQuery = applyStatusFilter(batchQuery, options.status);
+    if (options.start) batchQuery = batchQuery.gte("created_at", options.start);
+    if (options.end) batchQuery = batchQuery.lte("created_at", options.end);
+    if (options.matchingRefundIds) batchQuery = batchQuery.in("id", options.matchingRefundIds);
+
+    const { data, error } = await batchQuery;
+    if (error) return { rows: [], total: 0, error };
+    const batch = (data ?? []) as Row[];
+    for (const row of batch) {
+      const resolved = resolveRefundChannelDisplay(row);
+      const hits =
+        options.channel === "other"
+          ? resolved.key === "other" || resolved.key === "usdt"
+          : resolved.key === options.channel;
+      if (hits) matched.push(row);
+    }
+    if (batch.length < CURSOR_BATCH_SIZE) {
+      break;
+    }
+  }
+  return {
+    rows: matched.slice(options.from, options.to + 1),
+    total: matched.length,
+    error: null,
+  };
+}
+
 export async function GET(request: Request) {
   const admin = await requireSuperAdmin(request);
   if (!admin.ok) return admin.response;
@@ -161,68 +261,55 @@ export async function GET(request: Request) {
   const to = from + pageSize - 1;
 
   try {
-    let matchingRefundIds = q ? await findRefundIdsForSearch(supabase, q) : null;
-    if (matchingRefundIds && matchingRefundIds.length === 0) {
-      return json({ refunds: [], total: 0, page, pageSize });
-    }
+    const [matchingRefundIds, summaryResult] = await Promise.all([
+      q ? findRefundIdsForSearch(supabase, q) : Promise.resolve(null),
+      loadAllRefundSummaryRows(supabase),
+    ]);
+    const summary = summaryResult.ok ? summarizeRefundLedgerStats(summaryResult.rows) : null;
+    const summaryUnavailable = !summaryResult.ok;
 
-    const summaryRes = await supabase
-      .from("refund_requests")
-      .select("id,status,refund_method,provider_status,reason_code,approved_amount,requested_amount,orders(payment_method)")
-      .limit(5000);
-    const summaryRows = summaryRes.error ? [] : ((summaryRes.data ?? []) as Row[]);
-    const summary = summarizeRefundLedgerStats(summaryRows);
+    if (matchingRefundIds && matchingRefundIds.length === 0) {
+      return json({ refunds: [], total: 0, page, pageSize, summary, summaryUnavailable });
+    }
 
     const isDisplayChannelFilter =
       channel === "alipay" || channel === "wechat" || channel === "usdt" || channel === "other";
+
+    let refundRows: Row[];
+    let totalCount: number;
+
     if (isDisplayChannelFilter) {
-      const channelMatchedIds = summaryRows
-        .filter((row) => {
-          const resolved = resolveRefundChannelDisplay(row);
-          if (channel === "other") {
-            return resolved.key === "other" || resolved.key === "usdt";
-          }
-          return resolved.key === channel;
-        })
-        .map((row) => String(row.id ?? "").trim())
-        .filter(Boolean);
-      if (matchingRefundIds) {
-        const channelSet = new Set(channelMatchedIds);
-        matchingRefundIds = matchingRefundIds.filter((id) => channelSet.has(id));
-      } else {
-        matchingRefundIds = channelMatchedIds;
-      }
-      if (matchingRefundIds.length === 0) {
-        return json({ refunds: [], total: 0, page, pageSize, summary });
-      }
+      const channelPage = await loadDisplayChannelFilteredPage(supabase, {
+        channel,
+        status,
+        start,
+        end,
+        matchingRefundIds,
+        from,
+        to,
+      });
+      if (channelPage.error) return refundReadError(channelPage.error);
+      refundRows = channelPage.rows;
+      totalCount = channelPage.total;
+    } else {
+      let query = supabase
+        .from("refund_requests")
+        .select("*,orders(order_no,customer_email,total_amount,currency,status,payment_status,payment_method,delivery_type,created_at)", { count: "exact" })
+        .order("created_at", { ascending: false })
+        .range(from, to);
+
+      query = applyStatusFilter(query, status);
+      if (channel && channel !== "all") query = query.eq("refund_method", channel);
+      if (start) query = query.gte("created_at", start);
+      if (end) query = query.lte("created_at", end);
+      if (matchingRefundIds) query = query.in("id", matchingRefundIds);
+
+      const { data, error, count } = await query;
+      if (error) return refundReadError(error);
+      refundRows = (data ?? []) as Row[];
+      totalCount = count ?? refundRows.length;
     }
 
-    let query = supabase
-      .from("refund_requests")
-      .select("*,orders(order_no,customer_email,total_amount,currency,status,payment_status,payment_method,delivery_type,created_at)", { count: "exact" })
-      .order("created_at", { ascending: false })
-      .range(from, to);
-
-    if (status && status !== "all") {
-      if (status === "in_flight") {
-        query = query.in("status", ["requested", "reviewing", "approved", "processing"]);
-      } else if (status === "failed_or_rejected") {
-        query = query.in("status", ["failed", "rejected"]);
-      } else {
-        query = query.eq("status", status);
-      }
-    }
-    if (channel && channel !== "all" && !isDisplayChannelFilter) {
-      query = query.eq("refund_method", channel);
-    }
-    if (start) query = query.gte("created_at", start);
-    if (end) query = query.lte("created_at", end);
-    if (matchingRefundIds) query = query.in("id", matchingRefundIds);
-
-    const { data, error, count } = await query;
-    if (error) return refundReadError(error);
-
-    const refundRows = (data ?? []) as Row[];
     const profilesById = await loadProfilesById(supabase, refundRows);
     const rows = refundRows.map((row) => normalizeAdminRefund(
       row,
@@ -233,7 +320,7 @@ export async function GET(request: Request) {
       return true;
     });
 
-    return json({ refunds: rows, total: count ?? rows.length, page, pageSize, summary });
+    return json({ refunds: rows, total: totalCount, page, pageSize, summary, summaryUnavailable });
   } catch (error) {
     if (error instanceof RefundSearchTooBroadError) {
       return json({ error: SEARCH_TOO_BROAD_MESSAGE }, { status: 400 });

@@ -952,7 +952,8 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
       const nextOrder = {
         ...order,
         status: res.order_status ?? (fullyRefunded ? "refunded" : order.status),
-        payment_status: res.payment_status ?? (fullyRefunded ? "refunded" : order.payment_status),
+        payment_status: res.payment_status ?? (fullyRefunded ? "refunded" : "partially_refunded"),
+        refund_status: fullyRefunded ? "full" : "partial",
         refunded_amount: res.total_refunded ?? refundedAmount + roundedAmount,
         updated_at: new Date().toISOString(),
       } as OrderRecord;

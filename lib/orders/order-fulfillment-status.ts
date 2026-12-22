@@ -112,9 +112,17 @@ export function summarizeFulfillmentItems(
     const rawItemDelivered = Number(item.delivered_quantity ?? 0);
     const itemDeliveredQty = Number.isFinite(rawItemDelivered) && rawItemDelivered > 0 ? rawItemDelivered : 0;
     // A single merged supplier/manual delivery row can fulfill quantity > 1 (e.g. 30 cards in 1 row).
-    // Never let deliveredRows.length === 1 override a larger order_items.delivered_quantity.
+    // Never let deliveredRows.length === 1 override a larger order_items.delivered_quantity,
+    // and only apply the legacy delivered fallback when at least one delivered row exists and none are pending/processing.
+    const hasInProgressDelivery = itemDeliveries.some(
+      (delivery) => delivery.delivery_status === "pending" || delivery.delivery_status === "processing"
+    );
     const mergedDeliveredFallback =
-      fallbackStatus === "delivered" && !failedRow && itemDeliveredQty === 0
+      fallbackStatus === "delivered" &&
+      !failedRow &&
+      itemDeliveredQty === 0 &&
+      deliveredRows.length > 0 &&
+      !hasInProgressDelivery
         ? quantity
         : 0;
     const deliveredQuantity = deliveryType === "service"

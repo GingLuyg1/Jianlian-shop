@@ -168,11 +168,17 @@ function formatActiveRefundBlockError(activeRow: Record<string, unknown>, target
   return `该订单已有处理中的退款单 ${refundNo}，为防重复退款已阻止继续${targetMethod === "balance" ? "退回余额" : "补录退款"}，请先核实原退款单状态。`;
 }
 
+type ActiveInFlightCheckResult =
+  | { ok: true; active: Record<string, unknown> | null }
+  | { ok: false; error: string };
+
 async function findActiveInFlightRefundForOrder(
   reader: ReturnType<typeof getSupabaseServiceRoleClient> | { from: (table: string) => any } | null,
   orderId: string
-): Promise<Record<string, unknown> | null> {
-  if (!reader) return null;
+): Promise<ActiveInFlightCheckResult> {
+  if (!reader) {
+    return { ok: false, error: "ACTIVE_REFUND_READER_UNAVAILABLE" };
+  }
   try {
     const { data, error } = await reader
       .from("refund_requests")
@@ -180,10 +186,15 @@ async function findActiveInFlightRefundForOrder(
       .eq("order_id", orderId)
       .in("status", ["requested", "reviewing", "approved", "processing"])
       .limit(1);
-    if (error || !Array.isArray(data) || data.length === 0) return null;
-    return data[0] as Record<string, unknown>;
-  } catch {
-    return null;
+    if (error) {
+      return { ok: false, error: String(error.message || error.code || "ACTIVE_REFUND_QUERY_ERROR") };
+    }
+    return {
+      ok: true,
+      active: Array.isArray(data) && data.length > 0 ? (data[0] as Record<string, unknown>) : null,
+    };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
 }
 
@@ -554,12 +565,32 @@ export async function POST(request: Request, context: RouteContext) {
 
       // Step 0: If an in-flight SNPAY processing refund already exists on this order,
       // NEVER generate a new outRefundNo. Query SNPAY with the original refund_no to converge its state.
-      const { data: activeProcessingRows } = await serviceClient
+      const { data: activeProcessingRows, error: activeProcessingErr } = await serviceClient
         .from("refund_requests")
         .select("id,refund_no,approved_amount,status,provider_refund_id,provider_status,reason_code")
         .eq("order_id", orderId)
         .eq("status", "processing")
         .limit(1);
+
+      if (activeProcessingErr) {
+        const errMsg = "核查订单在途德云付退款状态失败，为防重复退款已阻止继续发起，请稍后重试。";
+        await writeAdminAuditLog({
+          request,
+          admin: { id: admin.user.id, email: admin.user.email },
+          action: "order_snpay_api_refund",
+          module: "orders",
+          targetType: "order",
+          targetId: orderId,
+          targetLabel: String(orderRow.order_no ?? orderId),
+          result: "failed",
+          errorCode: "REFUND_ACTIVE_CHECK_FAILED",
+          errorMessage: activeProcessingErr.message ?? errMsg,
+        });
+        return NextResponse.json(
+          { error: errMsg, code: "REFUND_ACTIVE_CHECK_FAILED" },
+          { status: 503 }
+        );
+      }
 
       const activeProcessing =
         Array.isArray(activeProcessingRows) && activeProcessingRows.length > 0
@@ -852,7 +883,10 @@ export async function POST(request: Request, context: RouteContext) {
       }
       const orderUserId = typeof orderRow.user_id === "string" && orderRow.user_id.trim() ? orderRow.user_id.trim() : null;
       if (!orderUserId) {
-        return NextResponse.json({ error: "该游客订单暂无关联账户 ID，请在「售后退款」或财务备注中登记。" }, { status: 400 });
+        return NextResponse.json(
+          { error: "该游客订单暂无关联账户 ID，请在订单详情中使用「补录原路退回」登记外部人工退款或补充财务备注。" },
+          { status: 400 }
+        );
       }
       const cap = computeOrderRefundableProductCap(orderRow);
       if (cap.remainingRefundable <= 0) {
@@ -863,31 +897,77 @@ export async function POST(request: Request, context: RouteContext) {
         return NextResponse.json({ error: `退款金额超出当前可退上限 ¥${cap.remainingRefundable.toFixed(2)}。` }, { status: 400 });
       }
 
-      // Idempotency check by client_request_id
-      const { data: existingRefund } = await serviceClient
+      // Idempotency check by client_request_id (strictly require succeeded + same order_id)
+      const { data: existingRefund, error: existingRefundErr } = await serviceClient
         .from("refund_requests")
-        .select("id,refund_no,approved_amount,status,provider_refund_id,provider_status")
+        .select("id,refund_no,order_id,approved_amount,status,provider_refund_id,provider_status")
         .eq("user_id", orderUserId)
         .eq("client_request_id", requestId)
         .maybeSingle();
-      if (existingRefund) {
-        return NextResponse.json({
-          ok: true,
-          result: {
-            ok: true,
-            idempotent: true,
-            refund_no: existingRefund.refund_no,
-            order_no: orderRow.order_no,
-            refund_amount: Number(existingRefund.approved_amount ?? refundAmount),
-            refund_method: "external",
-          },
+      if (existingRefundErr) {
+        const errMsg = "核查外部退款幂等状态失败，为防重复登记已阻止操作，请稍后重试。";
+        await writeAdminAuditLog({
+          request,
+          admin: { id: admin.user.id, email: admin.user.email },
+          action: "order_external_refund_recorded",
+          module: "orders",
+          targetType: "order",
+          targetId: orderId,
+          targetLabel: String(orderRow.order_no ?? orderId),
+          result: "failed",
+          errorCode: "REFUND_IDEMPOTENCY_CHECK_FAILED",
+          errorMessage: existingRefundErr.message ?? errMsg,
         });
+        return NextResponse.json(
+          { error: errMsg, code: "REFUND_IDEMPOTENCY_CHECK_FAILED" },
+          { status: 503 }
+        );
+      }
+      if (existingRefund) {
+        if (String(existingRefund.order_id ?? "") !== orderId) {
+          return NextResponse.json(
+            { error: "该退款请求幂等号已被其他订单占用，请刷新页面后重试。", code: "REFUND_REQUEST_ID_CONFLICT" },
+            { status: 409 }
+          );
+        }
+        if (existingRefund.status === "succeeded") {
+          return NextResponse.json({
+            ok: true,
+            result: {
+              ok: true,
+              idempotent: true,
+              refund_no: existingRefund.refund_no,
+              order_no: orderRow.order_no,
+              refund_amount: Number(existingRefund.approved_amount ?? refundAmount),
+              refund_method: "external",
+            },
+          });
+        }
       }
 
-      // Guard against duplicate refund while an active in-flight (requested/reviewing/approved/processing) refund exists
-      const activeExternalBlock = await findActiveInFlightRefundForOrder(serviceClient, orderId);
-      if (activeExternalBlock) {
-        const blockMsg = formatActiveRefundBlockError(activeExternalBlock, "external");
+      // Guard against duplicate refund while an active in-flight (requested/reviewing/approved/processing) refund exists (fail-closed)
+      const activeExternalCheck = await findActiveInFlightRefundForOrder(serviceClient, orderId);
+      if (!activeExternalCheck.ok) {
+        const errMsg = "核查订单在途退款状态失败，为防重复退款已阻止补录，请稍后重试。";
+        await writeAdminAuditLog({
+          request,
+          admin: { id: admin.user.id, email: admin.user.email },
+          action: "order_external_refund_recorded",
+          module: "orders",
+          targetType: "order",
+          targetId: orderId,
+          targetLabel: String(orderRow.order_no ?? orderId),
+          result: "failed",
+          errorCode: "REFUND_ACTIVE_CHECK_FAILED",
+          errorMessage: activeExternalCheck.error,
+        });
+        return NextResponse.json(
+          { error: errMsg, code: "REFUND_ACTIVE_CHECK_FAILED" },
+          { status: 503 }
+        );
+      }
+      if (activeExternalCheck.active) {
+        const blockMsg = formatActiveRefundBlockError(activeExternalCheck.active, "external");
         await writeAdminAuditLog({
           request,
           admin: { id: admin.user.id, email: admin.user.email },
@@ -900,16 +980,16 @@ export async function POST(request: Request, context: RouteContext) {
           errorCode: "REFUND_ACTIVE_REQUEST_EXISTS",
           errorMessage: blockMsg,
           metadata: {
-            activeRefundNo: activeExternalBlock.refund_no ?? null,
-            activeStatus: activeExternalBlock.status ?? null,
-            activeProviderStatus: activeExternalBlock.provider_status ?? null,
+            activeRefundNo: activeExternalCheck.active.refund_no ?? null,
+            activeStatus: activeExternalCheck.active.status ?? null,
+            activeProviderStatus: activeExternalCheck.active.provider_status ?? null,
           },
         });
         return NextResponse.json(
           {
             error: blockMsg,
             code: "REFUND_ACTIVE_REQUEST_EXISTS",
-            activeRefundNo: activeExternalBlock.refund_no ?? null,
+            activeRefundNo: activeExternalCheck.active.refund_no ?? null,
           },
           { status: 409 }
         );
@@ -1079,10 +1159,10 @@ export async function POST(request: Request, context: RouteContext) {
       });
     }
 
-    // Guard against double-refunding to user balance while an active in-flight refund exists
-    const activeBalanceBlock = await findActiveInFlightRefundForOrder(reader, orderId);
-    if (activeBalanceBlock) {
-      const blockMsg = formatActiveRefundBlockError(activeBalanceBlock, "balance");
+    // Step 1 (balance): Check idempotency by client_request_id BEFORE active-lock check so legitimate retries still return idempotent:true
+    const orderLabelForBalance = orderCapRow ? String((orderCapRow as Record<string, unknown>).order_no ?? orderId) : orderId;
+    if (!reader) {
+      const errMsg = "核查订单退款幂等状态失败，为防重复退款已阻止操作，请稍后重试。";
       await writeAdminAuditLog({
         request,
         admin: { id: admin.user.id, email: admin.user.email },
@@ -1090,21 +1170,168 @@ export async function POST(request: Request, context: RouteContext) {
         module: "orders",
         targetType: "order",
         targetId: orderId,
-        targetLabel: orderCapRow ? String((orderCapRow as Record<string, unknown>).order_no ?? orderId) : orderId,
+        targetLabel: orderLabelForBalance,
+        result: "failed",
+        errorCode: "REFUND_ACTIVE_CHECK_FAILED",
+        errorMessage: "BALANCE_REFUND_READER_UNAVAILABLE",
+      });
+      return NextResponse.json({ error: errMsg, code: "REFUND_ACTIVE_CHECK_FAILED" }, { status: 503 });
+    }
+
+    try {
+      const { data: existingBalRefund, error: existingBalRefundErr } = await reader
+        .from("refund_requests")
+        .select("id,refund_no,order_id,approved_amount,status,refund_method,currency")
+        .eq("client_request_id", requestId)
+        .maybeSingle();
+      if (existingBalRefundErr) {
+        const errMsg = "核查余额退款幂等状态失败，为防重复退款已阻止操作，请稍后重试。";
+        await writeAdminAuditLog({
+          request,
+          admin: { id: admin.user.id, email: admin.user.email },
+          action: "order_direct_refund",
+          module: "orders",
+          targetType: "order",
+          targetId: orderId,
+          targetLabel: orderLabelForBalance,
+          result: "failed",
+          errorCode: "REFUND_IDEMPOTENCY_CHECK_FAILED",
+          errorMessage: existingBalRefundErr.message ?? errMsg,
+        });
+        return NextResponse.json({ error: errMsg, code: "REFUND_IDEMPOTENCY_CHECK_FAILED" }, { status: 503 });
+      }
+      if (existingBalRefund) {
+        if (String(existingBalRefund.order_id ?? "") !== orderId) {
+          return NextResponse.json(
+            { error: "该退款请求幂等号已被其他订单占用，请刷新页面后重试。", code: "REFUND_REQUEST_ID_CONFLICT" },
+            { status: 409 }
+          );
+        }
+        if (existingBalRefund.status === "succeeded") {
+          return NextResponse.json({
+            ok: true,
+            result: {
+              ok: true,
+              idempotent: true,
+              refund_no: existingBalRefund.refund_no,
+              order_no: orderLabelForBalance,
+              refund_amount: Number(existingBalRefund.approved_amount ?? parsedAmount ?? 0),
+              refund_method: String(existingBalRefund.refund_method ?? "balance"),
+              currency: String(existingBalRefund.currency ?? "CNY"),
+            },
+          });
+        }
+      }
+
+      const { data: existingBalTx, error: existingBalTxErr } = await reader
+        .from("balance_transactions")
+        .select("id,transaction_no,amount,currency,metadata")
+        .eq("business_type", "refund")
+        .eq("business_id", requestId)
+        .eq("status", "completed")
+        .maybeSingle();
+      if (existingBalTxErr) {
+        const errMsg = "核查余额退款流水幂等状态失败，为防重复退款已阻止操作，请稍后重试。";
+        await writeAdminAuditLog({
+          request,
+          admin: { id: admin.user.id, email: admin.user.email },
+          action: "order_direct_refund",
+          module: "orders",
+          targetType: "order",
+          targetId: orderId,
+          targetLabel: orderLabelForBalance,
+          result: "failed",
+          errorCode: "REFUND_IDEMPOTENCY_CHECK_FAILED",
+          errorMessage: existingBalTxErr.message ?? errMsg,
+        });
+        return NextResponse.json({ error: errMsg, code: "REFUND_IDEMPOTENCY_CHECK_FAILED" }, { status: 503 });
+      }
+      if (existingBalTx) {
+        const meta =
+          existingBalTx.metadata && typeof existingBalTx.metadata === "object"
+            ? (existingBalTx.metadata as Record<string, unknown>)
+            : null;
+        if (meta?.order_id && String(meta.order_id) !== orderId) {
+          return NextResponse.json(
+            { error: "该退款请求幂等号已被其他订单占用，请刷新页面后重试。", code: "REFUND_REQUEST_ID_CONFLICT" },
+            { status: 409 }
+          );
+        }
+        return NextResponse.json({
+          ok: true,
+          result: {
+            ok: true,
+            idempotent: true,
+            transaction_no: existingBalTx.transaction_no,
+            order_no: orderLabelForBalance,
+            refund_amount: Number(existingBalTx.amount ?? parsedAmount ?? 0),
+            refund_method: "balance",
+            currency: String(existingBalTx.currency ?? "CNY"),
+          },
+        });
+      }
+    } catch (idempErr) {
+      const errMsg = "核查余额退款幂等状态异常，为防重复退款已阻止操作，请稍后重试。";
+      await writeAdminAuditLog({
+        request,
+        admin: { id: admin.user.id, email: admin.user.email },
+        action: "order_direct_refund",
+        module: "orders",
+        targetType: "order",
+        targetId: orderId,
+        targetLabel: orderLabelForBalance,
+        result: "failed",
+        errorCode: "REFUND_IDEMPOTENCY_CHECK_FAILED",
+        errorMessage: idempErr instanceof Error ? idempErr.message : String(idempErr),
+      });
+      return NextResponse.json({ error: errMsg, code: "REFUND_IDEMPOTENCY_CHECK_FAILED" }, { status: 503 });
+    }
+
+    // Step 2 (balance): Guard against double-refunding to user balance while an active in-flight refund exists (fail-closed)
+    const activeBalanceCheck = await findActiveInFlightRefundForOrder(reader, orderId);
+    if (!activeBalanceCheck.ok) {
+      const errMsg = "核查订单在途退款状态失败，为防重复退款已阻止退回余额，请稍后重试。";
+      await writeAdminAuditLog({
+        request,
+        admin: { id: admin.user.id, email: admin.user.email },
+        action: "order_direct_refund",
+        module: "orders",
+        targetType: "order",
+        targetId: orderId,
+        targetLabel: orderLabelForBalance,
+        result: "failed",
+        errorCode: "REFUND_ACTIVE_CHECK_FAILED",
+        errorMessage: activeBalanceCheck.error,
+      });
+      return NextResponse.json(
+        { error: errMsg, code: "REFUND_ACTIVE_CHECK_FAILED" },
+        { status: 503 }
+      );
+    }
+    if (activeBalanceCheck.active) {
+      const blockMsg = formatActiveRefundBlockError(activeBalanceCheck.active, "balance");
+      await writeAdminAuditLog({
+        request,
+        admin: { id: admin.user.id, email: admin.user.email },
+        action: "order_direct_refund",
+        module: "orders",
+        targetType: "order",
+        targetId: orderId,
+        targetLabel: orderLabelForBalance,
         result: "denied",
         errorCode: "REFUND_ACTIVE_REQUEST_EXISTS",
         errorMessage: blockMsg,
         metadata: {
-          activeRefundNo: activeBalanceBlock.refund_no ?? null,
-          activeStatus: activeBalanceBlock.status ?? null,
-          activeProviderStatus: activeBalanceBlock.provider_status ?? null,
+          activeRefundNo: activeBalanceCheck.active.refund_no ?? null,
+          activeStatus: activeBalanceCheck.active.status ?? null,
+          activeProviderStatus: activeBalanceCheck.active.provider_status ?? null,
         },
       });
       return NextResponse.json(
         {
           error: blockMsg,
           code: "REFUND_ACTIVE_REQUEST_EXISTS",
-          activeRefundNo: activeBalanceBlock.refund_no ?? null,
+          activeRefundNo: activeBalanceCheck.active.refund_no ?? null,
         },
         { status: 409 }
       );

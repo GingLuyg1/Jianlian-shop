@@ -82,9 +82,10 @@ export async function runSecurityV6HttpChecks({ sql, literal, ids }) {
     "next/server": nextJson, "@/lib/refunds/refund-utils": refundUtils, "@/lib/supabase/server": server,
   });
   const apiAuth = await loadSecurityTs("lib/admin/api-auth.ts", { "server-only": {}, crypto, "next/server": nextJson, "@/lib/supabase/server": server });
+  const rateLimit = { checkRateLimit: () => ({ allowed: true }), getAdminRateLimitKey: () => "mock-rl" };
   const adminRefund = await loadSecurityTs("app/api/admin/refunds/[refundId]/route.ts", {
     "next/server": nextJson, "@/lib/admin/api-auth": apiAuth, "@/lib/admin/audit-log-service": audit,
-    "@/lib/refunds/refund-utils": refundUtils, "@/lib/supabase/service-role": services,
+    "@/lib/refunds/refund-utils": refundUtils, "@/lib/security/rate-limit": rateLimit, "@/lib/supabase/service-role": services,
   });
   const request = (path) => new Request(`http://127.0.0.1${path}`);
   for (const user of [null, ids.user]) {
@@ -116,8 +117,10 @@ export async function runSecurityV6HttpChecks({ sql, literal, ids }) {
     check(`actual_manual_refund_denies_${user ?? "anon"}`, denied.status === (user ? 403 : 401) && rpcCalls === beforeRpc);
   }
   currentUser = ids.admin;
+  const beforeLegacyPatchRpc = rpcCalls;
   const manual = await adminRefund.PATCH(patchRequest(), context);
-  check("actual_super_admin_manual_processing_preserved", manual.status === 200 && (await manual.json()).result.status === "processing");
+  const manualBody = await manual.json();
+  check("actual_super_admin_legacy_refund_patch_disabled_410", manual.status === 410 && manualBody.code === "LEGACY_REFUND_REVIEW_DISABLED" && rpcCalls === beforeLegacyPatchRpc);
   const before = await sql("select count(*) from refund_requests"), beforeRpc = rpcCalls;
   for (const user of [null, ids.user, ids.admin]) {
     currentUser = user;

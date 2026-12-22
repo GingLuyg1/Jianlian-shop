@@ -110,6 +110,7 @@ export default function AdminRefundsPage() {
   const [status, setStatus] = useState(searchParams.get("status") ?? "all");
   const [channelFilter, setChannelFilter] = useState(searchParams.get("channel") ?? "all");
   const [refundSummary, setRefundSummary] = useState<RefundBreakdownSummary | null>(null);
+  const [summaryUnavailable, setSummaryUnavailable] = useState(false);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const pageSize = 50;
@@ -161,7 +162,10 @@ export default function AdminRefundsPage() {
       if (!response.ok) throw new Error(payload.error || "退款列表读取失败");
       setRefunds(Array.isArray(payload.refunds) ? payload.refunds : []);
       setTotal(listPagination(payload.total, page, pageSize).count);
-      if (payload.summary && typeof payload.summary === "object") {
+      if (payload.summaryUnavailable === true) {
+        setSummaryUnavailable(true);
+      } else if (payload.summary && typeof payload.summary === "object") {
+        setSummaryUnavailable(false);
         setRefundSummary(payload.summary);
       }
     } catch (err) {
@@ -237,6 +241,13 @@ export default function AdminRefundsPage() {
           lookupHref="/admin/lookup"
           className="mb-0"
         />
+
+        {summaryUnavailable ? (
+          <div className="flex shrink-0 items-center gap-2 rounded-xl border border-amber-300 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-900">
+            <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
+            <span>全站退款统计汇总暂时读取失败（下方卡片未做归零展示），请点击右上角「刷新」重试；当前明细列表仍可正常查看。</span>
+          </div>
+        ) : null}
 
         <div className="grid shrink-0 grid-cols-1 gap-2.5 sm:grid-cols-3">
           <button

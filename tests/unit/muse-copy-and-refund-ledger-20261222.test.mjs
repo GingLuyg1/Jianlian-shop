@@ -456,3 +456,408 @@ test("[Task 3] POST /api/admin/orders/[orderId]/refund blocks duplicate external
   assert.equal(balBody.code, "REFUND_ACTIVE_REQUEST_EXISTS");
   assert.equal(rpcCalled, false);
 });
+
+// ============================================================================
+// Round-2 Hardening Regressions (P0-1, P1-1, P1-2, P1-3, P2-5, P2-6, P2-7, P2-8)
+// ============================================================================
+
+test("[P0-1 Fail-Closed] active in-flight refund query error/throw returns 503 on external, balance, and snpay_api", async () => {
+  const orderId = "22222222-2222-4222-8222-222222222222";
+  const valueAddedService = loadTs("lib/addons/value-added-service.ts", {});
+
+  const makeRoute = (mode) => {
+    let rpcCalled = false;
+    let orderUpdated = false;
+    let snpayCalled = false;
+    const fakeService = {
+      from(table) {
+        let isActiveQuery = false;
+        const chain = {
+          select() { return chain; },
+          update() { orderUpdated = true; return chain; },
+          eq(col, val) {
+            if (table === "refund_requests" && col === "status" && val === "processing") {
+              isActiveQuery = true;
+            }
+            return chain;
+          },
+          in(col) {
+            if (table === "refund_requests" && col === "status") {
+              isActiveQuery = true;
+            }
+            return chain;
+          },
+          order() { return chain; },
+          limit() {
+            if (table === "refund_requests" && isActiveQuery) {
+              if (mode === "throw") {
+                return Promise.reject(new Error("DB_CONNECTION_RESET"));
+              }
+              return Promise.resolve({ data: null, error: { code: "08006", message: "connection lost" } });
+            }
+            if (table === "payment_sessions") {
+              return Promise.resolve({
+                data: [
+                  {
+                    id: "ps-1",
+                    session_no: "PS202612220001",
+                    provider: "snpay",
+                    channel_code: "alipay",
+                    status: "paid",
+                    provider_order_no: "TR202612220001",
+                    payable_amount: 84,
+                    currency: "CNY",
+                  },
+                ],
+                error: null,
+              });
+            }
+            return Promise.resolve({ data: [], error: null });
+          },
+          maybeSingle() {
+            if (table === "orders") {
+              return Promise.resolve({
+                data: {
+                  id: orderId,
+                  order_no: "JL202612220002",
+                  user_id: "usr-2",
+                  status: "completed",
+                  payment_status: "paid",
+                  payment_method: "alipay",
+                  currency: "CNY",
+                  total_amount: 84,
+                  addon_amount: 0,
+                  refunded_amount: 0,
+                  refund_status: "none",
+                },
+                error: null,
+              });
+            }
+            return Promise.resolve({ data: null, error: null });
+          },
+        };
+        return chain;
+      },
+    };
+
+    const mod = loadTs("app/api/admin/orders/[orderId]/refund/route.ts", {
+      "next/server": { NextResponse: { json: (body, init) => Response.json(body, init) } },
+      "@/lib/addons/value-added-service": valueAddedService,
+      "@/lib/admin/api-auth": {
+        requireApiSuperAdmin: async () => ({
+          ok: true,
+          user: { id: "super-1", email: "super@example.com" },
+          supabase: {
+            ...fakeService,
+            rpc: async () => {
+              rpcCalled = true;
+              return { data: {}, error: null };
+            },
+          },
+        }),
+      },
+      "@/lib/admin/audit-log-service": { writeAdminAuditLog: async () => ({ ok: true }) },
+      "@/lib/admin/dashboard-summary-cache": { invalidateDashboardSummaryCache: () => {} },
+      "@/lib/cache/server-memory-cache": { invalidateServerCache: () => {} },
+      "@/lib/orders/refund-closure": { closeUndeliveredRecordsForRefundedOrder: async () => {} },
+      "@/lib/notifications/telegram": { notifyTelegramRefund: async () => {} },
+      "@/lib/payments/providers/snpay": {
+        querySnpayRefund: async () => { snpayCalled = true; return {}; },
+        refundSnpayPayment: async () => { snpayCalled = true; return {}; },
+        SnpayProviderError: class SnpayProviderError extends Error {},
+      },
+      "@/lib/security/rate-limit": {
+        checkRateLimit: () => ({ allowed: true }),
+        getAdminRateLimitKey: () => "rl-key",
+      },
+      "@/lib/supabase/service-role": { getSupabaseServiceRoleClient: () => fakeService },
+    });
+
+    return { mod, getFlags: () => ({ rpcCalled, orderUpdated, snpayCalled }) };
+  };
+
+  for (const mode of ["error", "throw"]) {
+    const { mod, getFlags } = makeRoute(mode);
+
+    const extRes = await mod.POST(
+      new Request(`http://127.0.0.1/api/admin/orders/${orderId}/refund`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ amount: 42, reason: "fail-closed test", refundMethod: "external" }),
+      }),
+      { params: Promise.resolve({ orderId }) }
+    );
+    assert.equal(extRes.status, 503, `external (${mode}) must fail-closed with 503`);
+    assert.equal((await extRes.json()).code, "REFUND_ACTIVE_CHECK_FAILED");
+
+    const balRes = await mod.POST(
+      new Request(`http://127.0.0.1/api/admin/orders/${orderId}/refund`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ amount: 42, reason: "fail-closed test", refundMethod: "balance" }),
+      }),
+      { params: Promise.resolve({ orderId }) }
+    );
+    assert.equal(balRes.status, 503, `balance (${mode}) must fail-closed with 503`);
+    assert.equal((await balRes.json()).code, "REFUND_ACTIVE_CHECK_FAILED");
+
+    if (mode === "error") {
+      const snRes = await mod.POST(
+        new Request(`http://127.0.0.1/api/admin/orders/${orderId}/refund`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ amount: 42, reason: "fail-closed test", refundMethod: "snpay_api" }),
+        }),
+        { params: Promise.resolve({ orderId }) }
+      );
+      assert.equal(snRes.status, 503, "snpay_api must fail-closed with 503 on active check error");
+      assert.equal((await snRes.json()).code, "REFUND_ACTIVE_CHECK_FAILED");
+    }
+
+    assert.deepEqual(getFlags(), { rpcCalled: false, orderUpdated: false, snpayCalled: false });
+  }
+});
+
+test("[P1-1 Idempotency] balance retry with succeeded client_request_id succeeds even when another in-flight refund exists on the order", async () => {
+  const orderId = "33333333-3333-4333-8333-333333333333";
+  const valueAddedService = loadTs("lib/addons/value-added-service.ts", {});
+  let rpcCalled = false;
+
+  const fakeService = {
+    from(table) {
+      let queryClientReqId = null;
+      const chain = {
+        select() { return chain; },
+        eq(col, val) {
+          if (col === "client_request_id") queryClientReqId = val;
+          return chain;
+        },
+        in() { return chain; },
+        limit() {
+          // Another active processing refund exists on the same order
+          if (table === "refund_requests") {
+            return Promise.resolve({
+              data: [
+                {
+                  id: "rf-other-proc",
+                  refund_no: "RF_OTHER_PROC",
+                  status: "processing",
+                  provider_status: "snpay_uncertain_query_required",
+                },
+              ],
+              error: null,
+            });
+          }
+          return Promise.resolve({ data: [], error: null });
+        },
+        maybeSingle() {
+          if (table === "orders") {
+            return Promise.resolve({
+              data: {
+                id: orderId,
+                order_no: "JL202612220003",
+                user_id: "usr-3",
+                status: "completed",
+                payment_status: "partially_refunded",
+                payment_method: "alipay",
+                currency: "CNY",
+                total_amount: 100,
+                addon_amount: 0,
+                refunded_amount: 20,
+                refund_status: "partial",
+              },
+              error: null,
+            });
+          }
+          if (table === "refund_requests" && queryClientReqId === "REQ-IDEMP-OK") {
+            return Promise.resolve({
+              data: {
+                id: "rf-prev-ok",
+                refund_no: "RF_PREV_OK",
+                order_id: orderId,
+                approved_amount: 20,
+                status: "succeeded",
+                refund_method: "balance",
+                currency: "CNY",
+              },
+              error: null,
+            });
+          }
+          if (table === "refund_requests" && queryClientReqId === "REQ-OTHER-ORDER") {
+            return Promise.resolve({
+              data: {
+                id: "rf-other-ord",
+                refund_no: "RF_OTHER_ORD",
+                order_id: "99999999-9999-4999-8999-999999999999",
+                approved_amount: 20,
+                status: "succeeded",
+                refund_method: "balance",
+                currency: "CNY",
+              },
+              error: null,
+            });
+          }
+          return Promise.resolve({ data: null, error: null });
+        },
+      };
+      return chain;
+    },
+  };
+
+  const mod = loadTs("app/api/admin/orders/[orderId]/refund/route.ts", {
+    "next/server": { NextResponse: { json: (body, init) => Response.json(body, init) } },
+    "@/lib/addons/value-added-service": valueAddedService,
+    "@/lib/admin/api-auth": {
+      requireApiSuperAdmin: async () => ({
+        ok: true,
+        user: { id: "super-1", email: "super@example.com" },
+        supabase: {
+          ...fakeService,
+          rpc: async () => { rpcCalled = true; return { data: {}, error: null }; },
+        },
+      }),
+    },
+    "@/lib/admin/audit-log-service": { writeAdminAuditLog: async () => ({ ok: true }) },
+    "@/lib/admin/dashboard-summary-cache": { invalidateDashboardSummaryCache: () => {} },
+    "@/lib/cache/server-memory-cache": { invalidateServerCache: () => {} },
+    "@/lib/orders/refund-closure": { closeUndeliveredRecordsForRefundedOrder: async () => {} },
+    "@/lib/notifications/telegram": { notifyTelegramRefund: async () => {} },
+    "@/lib/payments/providers/snpay": {
+      querySnpayRefund: async () => ({}),
+      refundSnpayPayment: async () => ({}),
+      SnpayProviderError: class SnpayProviderError extends Error {},
+    },
+    "@/lib/security/rate-limit": {
+      checkRateLimit: () => ({ allowed: true }),
+      getAdminRateLimitKey: () => "rl-key",
+    },
+    "@/lib/supabase/service-role": { getSupabaseServiceRoleClient: () => fakeService },
+  });
+
+  // Legitimate idempotent retry returns 200 idempotent:true instead of being killed by the unrelated processing lock
+  const retryRes = await mod.POST(
+    new Request(`http://127.0.0.1/api/admin/orders/${orderId}/refund`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ amount: 20, reason: "retry", requestId: "REQ-IDEMP-OK", refundMethod: "balance" }),
+    }),
+    { params: Promise.resolve({ orderId }) }
+  );
+  assert.equal(retryRes.status, 200);
+  const retryBody = await retryRes.json();
+  assert.equal(retryBody.result.idempotent, true);
+  assert.equal(retryBody.result.refund_no, "RF_PREV_OK");
+  assert.equal(rpcCalled, false);
+
+  // Cross-order client_request_id returns 409 REFUND_REQUEST_ID_CONFLICT
+  const conflictRes = await mod.POST(
+    new Request(`http://127.0.0.1/api/admin/orders/${orderId}/refund`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ amount: 20, reason: "cross-order", requestId: "REQ-OTHER-ORDER", refundMethod: "balance" }),
+    }),
+    { params: Promise.resolve({ orderId }) }
+  );
+  assert.equal(conflictRes.status, 409);
+  assert.equal((await conflictRes.json()).code, "REFUND_REQUEST_ID_CONFLICT");
+});
+
+test("[P1-2 & P2-6] 4-bucket identity holds for 0-amount succeeded rows and integer-cent math avoids float drift", () => {
+  const stats = summarizeRefundLedgerStats([
+    { status: "succeeded", refund_method: "balance", approved_amount: 0.1 },
+    { status: "succeeded", refund_method: "balance", approved_amount: 0.2 },
+    { status: "succeeded", refund_method: "external", provider_status: "external_alipay_refunded", approved_amount: 0 },
+    { status: "processing", refund_method: "external", approved_amount: 0.1 },
+    { status: "requested", refund_method: "balance", requested_amount: 0.2 },
+    { status: "failed", refund_method: "external", requested_amount: 10 },
+    { status: "cancelled", refund_method: "balance", requested_amount: 5 },
+  ]);
+
+  assert.equal(stats.allRecordsCount, 7);
+  assert.equal(stats.succeededCount, 3, "0-amount succeeded row must still count toward succeededCount");
+  assert.equal(stats.succeededAmount, 0.3);
+  assert.equal(stats.balanceAmount, 0.3);
+  assert.equal(stats.inFlightAmount, 0.3);
+  assert.equal(
+    stats.succeededCount + stats.inFlightCount + stats.failedOrRejectedCount + stats.cancelledCount,
+    stats.allRecordsCount
+  );
+
+  // Integer-cent arithmetic in computeOrderRefundSummary
+  const floatSummary = computeOrderRefundSummary(
+    { total_amount: 0.3, addon_amount: 0, refunded_amount: 0, payment_status: "paid", status: "completed", currency: "CNY" },
+    [
+      { status: "succeeded", approvedAmount: 0.1 },
+      { status: "succeeded", approvedAmount: 0.2 },
+    ]
+  );
+  assert.equal(floatSummary.refundedAmount, 0.3);
+  assert.equal(floatSummary.netAmount, 0);
+  assert.equal(floatSummary.remainingRefundable, 0);
+  assert.equal(floatSummary.refundState, "full");
+});
+
+test("[P1-2 & P1-3 & P2-7/8] refunds route uses cursor pagination without .limit(5000) or unbounded channel .in(id), and runbook documents SNPay unlock", () => {
+  const refundsRoute = readRel("app/api/admin/refunds/route.ts");
+  assert.doesNotMatch(refundsRoute, /\.limit\(5000\)/, "must use 1000-row cursor pagination instead of .limit(5000)");
+  assert.doesNotMatch(refundsRoute, /channelMatchedIds/, "must not build unbounded channel ID arrays for .in('id', ...)");
+  assert.match(refundsRoute, /loadAllRefundSummaryRows/);
+  assert.match(refundsRoute, /loadDisplayChannelFilteredPage/);
+  assert.match(refundsRoute, /summaryUnavailable/);
+  assert.match(refundsRoute, /\.range\(batchFrom, batchTo\)/);
+
+  const orderRefundRoute = readRel("app/api/admin/orders/[orderId]/refund/route.ts");
+  assert.doesNotMatch(orderRefundRoute, /请在「售后退款」/);
+
+  const ordersPage = readRel("app/admin/orders/page.tsx");
+  assert.match(ordersPage, /refund_status:\s*fullyRefunded \? "full" : "partial"/);
+
+  const runbook = readRel("docs/refund-operation-runbook.md");
+  assert.match(runbook, /snpay_uncertain_query_required/);
+  assert.match(runbook, /and status = 'processing'/i);
+  assert.match(runbook, /and provider_status = 'snpay_uncertain_query_required'/i);
+  assert.match(runbook, /refund_status_logs/);
+});
+
+test("[P2-5] summarizeFulfillmentItems never marks delivered_quantity=0 with empty deliveries or pending deliveries as delivered", () => {
+  const { summarizeFulfillmentItems } = loadTs("lib/orders/order-fulfillment-status.ts", {});
+
+  // delivery_status='delivered', delivered_quantity=0, but NO delivered rows -> must NOT fabricate deliveredQuantity=30
+  const emptyDeliveryRes = summarizeFulfillmentItems(
+    [
+      {
+        id: "item-empty",
+        order_id: "ord-empty",
+        product_name: "卡密",
+        quantity: 30,
+        delivery_type: "auto_delivery",
+        delivery_status: "delivered",
+        delivered_quantity: 0,
+      },
+    ],
+    []
+  );
+  assert.equal(emptyDeliveryRes[0].deliveredQuantity, 0);
+  assert.equal(emptyDeliveryRes[0].pendingQuantity, 30);
+
+  // delivery_status='delivered', delivered_quantity=0, 1 delivered row + 1 pending row -> must NOT fabricate full quantity
+  const mixedPendingRes = summarizeFulfillmentItems(
+    [
+      {
+        id: "item-mixed",
+        order_id: "ord-mixed",
+        product_name: "卡密",
+        quantity: 30,
+        delivery_type: "auto_delivery",
+        delivery_status: "delivered",
+        delivered_quantity: 0,
+      },
+    ],
+    [
+      { id: "d1", order_id: "ord-mixed", order_item_id: "item-mixed", delivery_status: "delivered" },
+      { id: "d2", order_id: "ord-mixed", order_item_id: "item-mixed", delivery_status: "pending" },
+    ]
+  );
+  assert.equal(mixedPendingRes[0].deliveredQuantity, 1);
+  assert.equal(mixedPendingRes[0].pendingQuantity, 29);
+});
