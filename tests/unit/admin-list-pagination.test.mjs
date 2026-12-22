@@ -42,7 +42,7 @@ test('refund UI wires server total, resets filters and rejects stale request res
   assert.match(ui, /<AdminListPagination/);
   assert.match(ui, /setQuery\(event.target.value\); setPage\(1\)/);
   assert.match(ui, /setStatus\(event.target.value\); setPage\(1\)/);
-  assert.match(ui, /本页待审核/);
+  assert.match(ui, /处理中 \/ 待核实/);
   assert.match(ui, /记录总数未知/);
   assert.equal((ui.match(/version !== requestVersion.current/g) ?? []).length, 2);
   assert.match(ui, /version === requestVersion\.current(?:\s*&&\s*!controller\.signal\.aborted)?\)\s*setLoading\(false\)/);

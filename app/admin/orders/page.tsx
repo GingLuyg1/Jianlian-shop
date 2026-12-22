@@ -55,6 +55,8 @@ import {
   isShippingOrderRecord,
   parseOrderShippingInfo,
 } from "@/lib/orders/shipping-info";
+import { computeOrderRefundSummary } from "@/lib/orders/order-refund-display";
+import { REFUND_STATUS_LABELS } from "@/lib/refunds/refund-utils";
 import { getPaymentMethodLabel } from "@/lib/payments/payment-methods";
 import { cn } from "@/lib/utils";
 
@@ -88,6 +90,30 @@ type TimelineEvent = {
   href: string | null;
 };
 
+type OrderRelationRefundRecord = {
+  id: string;
+  refundNo: string;
+  status: string;
+  requestedAmount: number;
+  approvedAmount: number | null;
+  effectiveAmount: number;
+  currency: string;
+  refundMethod: string;
+  channelKey: string;
+  channelLabel: string;
+  reasonCode: string;
+  reasonLabel: string;
+  reasonDetail: string | null;
+  providerStatus: string | null;
+  providerRefundId: string | null;
+  reviewNote: string | null;
+  userVisibleNote: string | null;
+  createdAt: string | null;
+  reviewedAt: string | null;
+  completedAt: string | null;
+  failedAt: string | null;
+};
+
 type RelationsPayload = {
   orderId: string;
   orderNo: string;
@@ -96,9 +122,27 @@ type RelationsPayload = {
     paymentSessionNo: string | null;
     provider: string | null;
   };
+  refundRecords?: OrderRelationRefundRecord[];
   groups: RelationGroup[];
   timeline: TimelineEvent[];
 };
+
+function refundRecordStatusBadgeClass(status: string) {
+  if (status === "succeeded") return "border-emerald-200 bg-emerald-50 text-emerald-700";
+  if (["requested", "reviewing", "approved", "processing"].includes(status)) {
+    return "border-amber-200 bg-amber-50 text-amber-800";
+  }
+  if (["failed", "rejected"].includes(status)) return "border-rose-200 bg-rose-50 text-rose-700";
+  return "border-slate-200 bg-slate-50 text-slate-600";
+}
+
+function refundChannelBadgeClass(channelKey: string) {
+  if (channelKey === "balance") return "border-orange-200 bg-orange-50 text-orange-700";
+  if (channelKey === "alipay") return "border-sky-200 bg-sky-50 text-sky-700";
+  if (channelKey === "wechat") return "border-emerald-200 bg-emerald-50 text-emerald-700";
+  if (channelKey === "usdt") return "border-violet-200 bg-violet-50 text-violet-700";
+  return "border-slate-200 bg-slate-100 text-slate-700";
+}
 
 function formatMoney(value: number | string | null | undefined, currency = "CNY") {
   const n = Number(value ?? 0);
@@ -365,6 +409,7 @@ export default function AdminOrdersPage() {
               <option value="completed">已完成</option>
               <option value="expired">已过期</option>
               <option value="cancelled">已取消</option>
+              <option value="partially_refunded">部分退款</option>
               <option value="refunded">已退款</option>
               <option value="payment_failed">支付失败</option>
             </NativeSelect>
@@ -415,7 +460,13 @@ export default function AdminOrdersPage() {
                   orders.map((order) => {
                     const orderStatus = normalizeOrderStatus(order.status);
                     const payStatus = normalizePaymentStatus(order.payment_status);
-                    const combinedBadge = getCombinedOrderStatusBadge(orderStatus, payStatus);
+                    const refundSummary = computeOrderRefundSummary(order);
+                    const combinedBadge = getCombinedOrderStatusBadge(
+                      orderStatus,
+                      payStatus,
+                      order.refund_status ?? "",
+                      refundSummary.refundedAmount
+                    );
                     const itemSummary = order.order_items?.map((item) => `${item.product_name} x ${item.quantity}`).join("、") || "—";
                     const orderNoText = getOrderNo(order);
                     return (
@@ -448,9 +499,45 @@ export default function AdminOrdersPage() {
                             </div>
                           ) : null}
                         </td>
-                        <td className="whitespace-nowrap px-3 py-3 text-center font-semibold tabular-nums text-slate-950">{formatMoney(order.total_amount, order.currency)}</td>
+                        <td className="whitespace-nowrap px-3 py-3 text-center tabular-nums">
+                          <div
+                            className={cn(
+                              "font-semibold",
+                              refundSummary.refundState === "full"
+                                ? "text-slate-400 line-through"
+                                : "text-slate-950"
+                            )}
+                          >
+                            {formatMoney(order.total_amount, order.currency)}
+                          </div>
+                          {refundSummary.hasRefund ? (
+                            <div className="mt-1 flex flex-col items-center gap-0.5">
+                              <span
+                                className={cn(
+                                  "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1",
+                                  refundSummary.refundState === "full"
+                                    ? "bg-rose-50 text-rose-700 ring-rose-200/80"
+                                    : "bg-amber-50 text-amber-800 ring-amber-200/90"
+                                )}
+                              >
+                                {refundSummary.listRefundTag}
+                              </span>
+                              <span className="text-[11px] font-medium text-slate-600">
+                                实收净额 {formatMoney(refundSummary.netAmount, order.currency)}
+                              </span>
+                            </div>
+                          ) : null}
+                        </td>
                         <td className="whitespace-nowrap px-3 py-3 text-center">
-                          <AdminStatusBadge tone={combinedBadge.tone}>{combinedBadge.label}</AdminStatusBadge>
+                          <div className="flex flex-col items-center gap-0.5">
+                            <AdminStatusBadge tone={combinedBadge.tone}>{combinedBadge.label}</AdminStatusBadge>
+                            {refundSummary.refundState === "partial" && (orderStatus === "completed" || orderStatus === "delivered") ? (
+                              <span className="text-[10px] text-slate-500">原单{getOrderStatusLabel(orderStatus)}</span>
+                            ) : null}
+                            {refundSummary.refundState === "full" ? (
+                              <span className="text-[10px] text-rose-600">全额退款</span>
+                            ) : null}
+                          </div>
                         </td>
                         <td className="whitespace-nowrap px-3 py-3 text-center text-slate-600">{getDeliveryLabel(order.delivery_type)}</td>
                         <td className="whitespace-nowrap px-3 py-3 text-center text-xs text-slate-500">{formatDate(order.created_at)}</td>
@@ -765,21 +852,16 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
   }, [orderStatus]);
 
   const addonAmount = Number(order.addon_amount ?? 0);
-  const refundedAmount = useMemo(() => {
-    const refundItems = relations?.groups?.find((g) => g.key === "refunds")?.items ?? [];
-    const succeededSum = refundItems
-      .filter((item) => item.status === "succeeded")
-      .reduce((sum, item) => {
-        const parsed = Number(String(item.amount ?? "").replace(/[^0-9.-]/g, ""));
-        return sum + (Number.isFinite(parsed) ? parsed : 0);
-      }, 0);
-    if (succeededSum > 0) return succeededSum;
-    if (Number(order.refunded_amount ?? 0) > 0) return Number(order.refunded_amount ?? 0);
-    if (orderStatus === "refunded" || paymentStatus === "refunded") {
-      return Math.max(0, Number(order.total_amount ?? 0) - addonAmount);
-    }
-    return 0;
-  }, [addonAmount, order.refunded_amount, order.total_amount, orderStatus, paymentStatus, relations]);
+  const refundRecords = useMemo(() => relations?.refundRecords ?? [], [relations]);
+  const detailRefundSummary = useMemo(
+    () => computeOrderRefundSummary(order, refundRecords),
+    [order, refundRecords]
+  );
+  const refundedAmount = detailRefundSummary.refundedAmount;
+  const activeInFlightRefunds = useMemo(
+    () => refundRecords.filter((rec) => ["requested", "reviewing", "approved", "processing"].includes(rec.status)),
+    [refundRecords]
+  );
 
   const refundCap = useMemo(
     () =>
@@ -870,13 +952,15 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
       const nextOrder = {
         ...order,
         status: res.order_status ?? (fullyRefunded ? "refunded" : order.status),
-        payment_status: res.payment_status ?? (fullyRefunded ? "refunded" : order.payment_status),
+        payment_status: res.payment_status ?? (fullyRefunded ? "refunded" : "partially_refunded"),
+        refund_status: fullyRefunded ? "full" : "partial",
         refunded_amount: res.total_refunded ?? refundedAmount + roundedAmount,
         updated_at: new Date().toISOString(),
       } as OrderRecord;
       onUpdated(nextOrder);
       onRefresh();
       setRefundDialogOpen(false);
+      window.dispatchEvent(new Event("jianlian-admin-badges-updated"));
       if (refundMethodChoice === "snpay_api") {
         toast.success(
           `德云付原路退款 ${formatMoney(res.refund_amount ?? roundedAmount, order.currency)} 已成功${res.provider_refund_id ? `（平台退款单号 ${res.provider_refund_id}）` : ""}`
@@ -1142,7 +1226,36 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
               <InfoRow label="订单总额" value={formatMoney(order.total_amount, order.currency)} strong />
               <InfoRow label="支付方式" value={order.payment_method ? getPaymentMethodLabel(order.payment_method) : "—"} />
               <InfoRow label="实付金额" value={formatMoney(order.paid_at ? order.total_amount : 0, order.currency)} />
-              <InfoRow label="退款金额" value={formatMoney(refundedAmount, order.currency)} />
+              <InfoRow
+                label="已退款金额"
+                value={
+                  <span className={cn(refundedAmount > 0 ? "font-semibold text-rose-600" : "text-slate-700")}>
+                    {formatMoney(refundedAmount, order.currency)}
+                    {detailRefundSummary.refundState === "partial"
+                      ? "（部分退款）"
+                      : detailRefundSummary.refundState === "full"
+                        ? "（全额退款）"
+                        : ""}
+                  </span>
+                }
+              />
+              <InfoRow
+                label="实收净额"
+                value={<span className="font-semibold text-emerald-700">{formatMoney(detailRefundSummary.netAmount, order.currency)}</span>}
+              />
+              <InfoRow
+                label="剩余可退"
+                value={
+                  <span className="font-semibold text-slate-900">
+                    {formatMoney(refundableAmount, order.currency)}
+                    {refundCap.excludedAddonAmount > 0 ? (
+                      <span className="ml-1 text-xs font-normal text-amber-700">
+                        （已扣不可退增值费 {formatMoney(refundCap.excludedAddonAmount, order.currency)}）
+                      </span>
+                    ) : null}
+                  </span>
+                }
+              />
               {relations?.paymentMeta?.providerOrderNo ? (
                 <InfoRow
                   label="平台单号"
@@ -1181,6 +1294,161 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
               <InfoRow label="更新时间" value={formatDate(order.updated_at)} />
             </InfoCard>
           </div>
+
+          <Card className={cn(glass.liquidCard, "mt-4 rounded-2xl border-white/75")}>
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 px-4 py-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <CardTitle className="text-base text-slate-950">退款概览与本单退款记录</CardTitle>
+                {detailRefundSummary.refundState === "full" ? (
+                  <Badge variant="outline" className="border-rose-200 bg-rose-50 text-rose-700">全额退款</Badge>
+                ) : detailRefundSummary.refundState === "partial" ? (
+                  <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-800">部分退款</Badge>
+                ) : (
+                  <Badge variant="outline" className="border-slate-200 bg-slate-50 text-slate-600">未退款</Badge>
+                )}
+                {activeInFlightRefunds.length > 0 ? (
+                  <Badge variant="outline" className="border-orange-300 bg-orange-50 text-orange-800">
+                    处理中 {activeInFlightRefunds.length} 笔
+                  </Badge>
+                ) : null}
+              </div>
+              <Link
+                href={`/admin/refunds?search=${encodeURIComponent(getOrderNo(order))}`}
+                className="text-xs font-medium text-primary hover:underline"
+              >
+                在退款台账查看
+              </Link>
+            </CardHeader>
+            <CardContent className="space-y-3.5 px-4 pb-4">
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                <div className="rounded-xl border border-slate-200/80 bg-white/90 p-3">
+                  <div className="text-[11px] text-slate-500">订单总额</div>
+                  <div className="mt-1 text-base font-bold tabular-nums text-slate-950">
+                    {formatMoney(detailRefundSummary.totalAmount, order.currency)}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-rose-200/70 bg-rose-50/45 p-3">
+                  <div className="text-[11px] text-rose-700">已退款金额</div>
+                  <div className="mt-1 text-base font-bold tabular-nums text-rose-700">
+                    {formatMoney(detailRefundSummary.refundedAmount, order.currency)}
+                  </div>
+                  {detailRefundSummary.processingAmount > 0 ? (
+                    <div className="mt-0.5 text-[10px] text-amber-700">
+                      另有处理中 {formatMoney(detailRefundSummary.processingAmount, order.currency)}
+                    </div>
+                  ) : null}
+                </div>
+                <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/45 p-3">
+                  <div className="text-[11px] text-emerald-700">实收净额</div>
+                  <div className="mt-1 text-base font-bold tabular-nums text-emerald-700">
+                    {formatMoney(detailRefundSummary.netAmount, order.currency)}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-3">
+                  <div className="text-[11px] text-slate-600">剩余可退金额</div>
+                  <div className="mt-1 text-base font-bold tabular-nums text-slate-900">
+                    {formatMoney(refundableAmount, order.currency)}
+                  </div>
+                  {refundCap.excludedAddonAmount > 0 ? (
+                    <div className="mt-0.5 text-[10px] text-amber-700">
+                      不含增值费 {formatMoney(refundCap.excludedAddonAmount, order.currency)}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+
+              {activeInFlightRefunds.length > 0 ? (
+                <div className="rounded-xl border border-amber-300 bg-amber-50/85 p-3 text-xs text-amber-950">
+                  <div className="flex items-center gap-1.5 font-semibold text-amber-900">
+                    <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
+                    <span>当前存在 {activeInFlightRefunds.length} 笔处理中 / 待核实退款记录，系统已自动防止重复发起退款</span>
+                  </div>
+                  {activeInFlightRefunds.map((rec) => (
+                    <div key={rec.id} className="mt-1.5 rounded-lg bg-white/80 px-2.5 py-2 text-amber-950">
+                      <span className="font-mono font-semibold">{rec.refundNo}</span>
+                      <span className="mx-1.5 text-amber-700">·</span>
+                      <span>{rec.channelLabel}</span>
+                      <span className="mx-1.5 text-amber-700">·</span>
+                      <span className="font-semibold">{formatMoney(rec.effectiveAmount, rec.currency)}</span>
+                      {rec.reviewNote ? (
+                        <div className="mt-1 break-words text-[11px] leading-5 text-amber-900">
+                          核实说明：{rec.reviewNote}
+                        </div>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+
+              <div>
+                <div className="mb-2 flex items-center justify-between text-xs font-semibold text-slate-700">
+                  <span>本单退款记录（{refundRecords.length} 笔）</span>
+                  {relationsLoading ? <span className="font-normal text-slate-400">正在同步明细...</span> : null}
+                </div>
+                {relationsLoading && refundRecords.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-3 py-4 text-center text-xs text-slate-500">
+                    正在读取本单退款记录...
+                  </div>
+                ) : refundRecords.length > 0 ? (
+                  <div className="space-y-2">
+                    {refundRecords.map((rec) => (
+                      <div key={rec.id} className="rounded-xl border border-slate-200/80 bg-white p-3 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => void copyToClipboard(rec.refundNo, "退款单号")}
+                              className="inline-flex items-center gap-1 font-mono font-semibold text-slate-900 hover:text-primary"
+                              title="点击复制退款单号"
+                            >
+                              <span>{rec.refundNo}</span>
+                              <Copy className="h-3 w-3 text-slate-400" />
+                            </button>
+                            <Badge variant="outline" className={cn("text-[11px]", refundChannelBadgeClass(rec.channelKey))}>
+                              {rec.channelLabel}
+                            </Badge>
+                            <Badge variant="outline" className={cn("text-[11px]", refundRecordStatusBadgeClass(rec.status))}>
+                              {REFUND_STATUS_LABELS[rec.status as keyof typeof REFUND_STATUS_LABELS] ?? statusLabel(rec.status)}
+                            </Badge>
+                          </div>
+                          <div className="font-mono text-sm font-bold tabular-nums text-rose-700">
+                            {formatMoney(rec.effectiveAmount, rec.currency)}
+                          </div>
+                        </div>
+                        <div className="mt-2 grid gap-1.5 text-slate-600 sm:grid-cols-2">
+                          <div>
+                            <span className="text-slate-400">退款原因：</span>
+                            <span className="font-medium text-slate-800">{rec.reasonLabel}</span>
+                            {rec.reasonDetail ? <span className="text-slate-600">（{rec.reasonDetail}）</span> : null}
+                          </div>
+                          <div>
+                            <span className="text-slate-400">记录时间：</span>
+                            <span>{formatDate(rec.completedAt ?? rec.failedAt ?? rec.reviewedAt ?? rec.createdAt)}</span>
+                          </div>
+                          {rec.providerRefundId ? (
+                            <div className="sm:col-span-2">
+                              <span className="text-slate-400">渠道参考号：</span>
+                              <span className="font-mono text-slate-800">{rec.providerRefundId}</span>
+                            </div>
+                          ) : null}
+                          {rec.reviewNote ? (
+                            <div className="sm:col-span-2 rounded-lg bg-slate-50 px-2.5 py-1.5 leading-5 text-slate-700">
+                              <span className="font-medium text-slate-500">处理备注：</span>
+                              <span>{rec.reviewNote}</span>
+                            </div>
+                          ) : null}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-3 py-4 text-center text-xs text-slate-500">
+                    该订单暂无退款记录。
+                  </div>
+                )}
+              </div>
+            </CardContent>
+          </Card>
 
           <Card className={cn(glass.liquidCard, "mt-4 rounded-2xl border-white/75")}>
             <CardHeader className="px-4 py-3"><CardTitle className="text-base">订单商品</CardTitle></CardHeader>

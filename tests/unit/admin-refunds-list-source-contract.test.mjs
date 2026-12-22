@@ -36,7 +36,7 @@ test("refund search resolves related ids without cross-relation or filters", () 
 });
 
 test("refund search returns an empty page when no ids match", () => {
-  assert.match(route, /if \(matchingRefundIds && matchingRefundIds\.length === 0\) \{\s*return json\(\{ refunds: \[\], total: 0, page, pageSize \}\);/);
+  assert.match(route, /if \(matchingRefundIds && matchingRefundIds\.length === 0\) \{\s*return json\(\{ refunds: \[\], total: 0, page, pageSize, summary, summaryUnavailable \}\);/);
 });
 
 test("refund search fails explicitly before an id filter can grow too large", () => {

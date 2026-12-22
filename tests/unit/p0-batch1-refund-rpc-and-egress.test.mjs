@@ -1055,7 +1055,6 @@ test("[Egress / JL-3] settings/public & lib/settings/server use cookie-free stat
   for (const routePath of [
     "app/api/tickets/route.ts",
     "app/api/admin/tickets/route.ts",
-    "app/api/admin/refunds/[refundId]/route.ts",
     "app/api/admin/orders/[orderId]/refund/route.ts",
     "app/api/account/agent-api/route.ts",
     "app/api/admin/agents/route.ts",
@@ -1064,6 +1063,7 @@ test("[Egress / JL-3] settings/public & lib/settings/server use cookie-free stat
   ]) {
     assert.match(readRel(routePath), /invalidateServerCache\("admin_badges"\)/, `${routePath} must invalidate admin_badges`);
   }
+  assert.match(readRel("app/api/admin/refunds/[refundId]/route.ts"), /LEGACY_REFUND_REVIEW_DISABLED/);
 });
 
 test("[Egress] admin pending-badges caches 30s server-side and AdminSidebar pauses in background + throttles focus 30s", () => {

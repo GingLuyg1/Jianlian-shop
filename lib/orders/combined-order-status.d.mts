@@ -7,7 +7,9 @@ export type CombinedOrderStatusBadge = {
 
 export function getCombinedOrderStatusBadge(
   orderStatusRaw: string | null | undefined,
-  paymentStatusRaw: string | null | undefined
+  paymentStatusRaw: string | null | undefined,
+  refundStatusRaw?: string | null | undefined,
+  refundedAmountRaw?: number | string | null | undefined
 ): CombinedOrderStatusBadge;
 
 export function mapCombinedStatusFilterToParams(combinedValue: string): {

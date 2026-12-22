@@ -77,6 +77,32 @@ export default function MuseProductDetails({ product }: { product: Product }) {
           </div>
         </section>
 
+        <section className="rounded-2xl border border-rose-200/90 bg-gradient-to-br from-rose-50/90 via-white to-amber-50/45 p-4 sm:p-5">
+          <div className="rounded-xl border border-rose-200 bg-rose-50/90 px-3.5 py-2.5 text-xs leading-6 text-rose-900 sm:text-sm">
+            <span className="font-bold">🚨【重要声明】：</span>
+            <span>下单提交助力后，非产品本身问题概不退换！</span>
+          </div>
+
+          <div className="mt-3 rounded-xl border border-blue-200/80 bg-blue-50/60 px-3.5 py-3 text-xs leading-6 text-slate-800 sm:text-sm">
+            <div className="font-bold text-blue-900">【重要提醒】</div>
+            <p className="mt-1">
+              10亿一单，老号上限 30 单（310亿）、新注册号仅 3 单（40亿）即满！下单填写您的 6 位邀请码，支付后系统通过 API 全自动排队完成助力充值，支持在「我的订单」实时查询进度！
+            </p>
+          </div>
+
+          <div className="mt-3 rounded-xl border border-amber-200/85 bg-amber-50/75 px-3.5 py-3">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900 sm:text-sm">
+              <AlertTriangle className="h-4 w-4 text-amber-600" />
+              <span>【注意事项】</span>
+            </div>
+            <ul className="mt-1.5 space-y-1.5 text-xs leading-5 text-amber-950/90 sm:text-sm">
+              <li>• 拍前请查看账号剩余可邀请额度，超上限不退；</li>
+              <li>• 刷多少亿提前计算好，按单数刷；</li>
+              <li>• 只保证代刷数量，不保证封号，风控属于不可抗力，请找官方申诉勿找店家。</li>
+            </ul>
+          </div>
+        </section>
+
         <section className="rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5">
           <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
             <CheckCircle2 className="h-4 w-4 text-blue-600" />

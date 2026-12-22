@@ -103,19 +103,36 @@ export function summarizeFulfillmentItems(
   deliveries: OrderDeliveryRecord[] = []
 ): FulfillmentItemSummary[] {
   return items.map((item) => {
+    const quantity = Math.max(1, Number(item.quantity || 1));
     const deliveryType = normalizeOrderItemDeliveryType(item.delivery_type);
     const itemDeliveries = deliveries.filter((delivery) => delivery.order_item_id === item.id);
     const deliveredRows = itemDeliveries.filter((delivery) => delivery.delivery_status === "delivered");
     const failedRow = itemDeliveries.find((delivery) => delivery.delivery_status === "failed");
-    const deliveredQuantity = deliveryType === "service"
-      ? Number(item.quantity || 1)
-      : Math.min(Number(item.quantity || 1), deliveredRows.length || Number(item.delivered_quantity ?? 0));
     const fallbackStatus = normalizeOrderItemDeliveryStatus(item.delivery_status, deliveryType);
+    const rawItemDelivered = Number(item.delivered_quantity ?? 0);
+    const itemDeliveredQty = Number.isFinite(rawItemDelivered) && rawItemDelivered > 0 ? rawItemDelivered : 0;
+    // A single merged supplier/manual delivery row can fulfill quantity > 1 (e.g. 30 cards in 1 row).
+    // Never let deliveredRows.length === 1 override a larger order_items.delivered_quantity,
+    // and only apply the legacy delivered fallback when at least one delivered row exists and none are pending/processing.
+    const hasInProgressDelivery = itemDeliveries.some(
+      (delivery) => delivery.delivery_status === "pending" || delivery.delivery_status === "processing"
+    );
+    const mergedDeliveredFallback =
+      fallbackStatus === "delivered" &&
+      !failedRow &&
+      itemDeliveredQty === 0 &&
+      deliveredRows.length > 0 &&
+      !hasInProgressDelivery
+        ? quantity
+        : 0;
+    const deliveredQuantity = deliveryType === "service"
+      ? quantity
+      : Math.min(quantity, Math.max(itemDeliveredQty, deliveredRows.length, mergedDeliveredFallback));
     const deliveryStatus = failedRow
       ? "failed"
       : deliveryType === "service"
         ? "not_required"
-        : deliveredQuantity >= Number(item.quantity || 1)
+        : deliveredQuantity >= quantity
           ? "delivered"
           : fallbackStatus;
     const lastDelivery = deliveredRows[0] ?? itemDeliveries[0];
@@ -123,11 +140,11 @@ export function summarizeFulfillmentItems(
     return {
       itemId: item.id,
       productName: item.product_name,
-      quantity: Number(item.quantity || 1),
+      quantity,
       deliveryType,
       deliveryStatus,
       deliveredQuantity,
-      pendingQuantity: Math.max(Number(item.quantity || 1) - deliveredQuantity, 0),
+      pendingQuantity: Math.max(quantity - deliveredQuantity, 0),
       deliveredAt: item.delivery_completed_at ?? lastDelivery?.delivered_at ?? null,
       failureReason: item.delivery_failure_reason ?? failedRow?.failure_reason ?? null,
     };
