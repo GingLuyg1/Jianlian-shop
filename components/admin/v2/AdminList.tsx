@@ -38,7 +38,7 @@ export function AdminListStat({
 
 export function AdminListSurface({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <section className={cn(glass.surface, "flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-white/90 bg-[var(--admin-v2-surface)] shadow-none", className)}>
+    <section className={cn(glass.surface, "flex min-h-0 min-w-0 w-full max-w-full flex-1 flex-col overflow-hidden rounded-2xl border border-white/90 bg-[var(--admin-v2-surface)] shadow-none", className)}>
       {children}
     </section>
   );
@@ -57,8 +57,8 @@ export function AdminFilterBar({
 }) {
   const [expanded, setExpanded] = useState(false);
   return (
-    <div className={cn(glass.sharedFilters, "shrink-0 border-b border-[var(--admin-v2-border)] px-3 py-2.5 sm:px-4")}>
-      <div className={cn("grid items-center gap-2", className)}>
+    <div className={cn(glass.sharedFilters, "min-w-0 w-full shrink-0 border-b border-[var(--admin-v2-border)] px-3 py-2.5 sm:px-4")}>
+      <div className={cn("grid min-w-0 items-center gap-2", className)}>
         {children ?? primary}
         {advanced ? (
           <>
@@ -83,7 +83,7 @@ export function AdminFilterBar({
 export function AdminTableViewport({ children, className }: { children: ReactNode; className?: string }) {
   return <>
     <p className="shrink-0 border-b border-[var(--admin-v2-border)] px-3 py-2 text-xs text-[var(--admin-v2-text-muted)] md:hidden">宽表可左右滑动查看完整信息</p>
-    <div role="region" aria-label="数据表，可左右滑动" tabIndex={0} className={cn("min-h-0 flex-1 overflow-x-auto overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--admin-v2-primary)]", className)}>{children}</div>
+    <div role="region" aria-label="数据表，可左右滑动" tabIndex={0} className={cn("min-h-0 min-w-0 w-full max-w-full flex-1 overflow-x-auto overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--admin-v2-primary)]", className)}>{children}</div>
   </>;
 }
 

@@ -25,7 +25,7 @@ function AdminShell({ children }: AdminLayoutProps) {
         <Suspense fallback={<div className="h-[var(--admin-header-height)] shrink-0 border-b border-[var(--admin-v2-border)] bg-[var(--admin-v2-surface)]" />}>
           <AdminTopBar />
         </Suspense>
-        <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <main className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden">
           <Suspense fallback={<div className="flex flex-1 items-center justify-center text-xs text-slate-400">正在加载页面...</div>}>
             {children}
           </Suspense>

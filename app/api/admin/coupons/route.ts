@@ -56,18 +56,47 @@ export async function GET(request: Request) {
       query = query.eq("discount_amount", Number(discountFilter));
     }
     if (search) {
-      query = query.or(`code.ilike.%${search}%,name.ilike.%${search}%,batch_label.ilike.%${search}%`);
+      // Allow searching by coupon code / name / batch_label OR linked order_no
+      const matchedCouponIdsByOrder: string[] = [];
+      if (search.length >= 4) {
+        try {
+          const { data: orderHits } = await service
+            .from("orders")
+            .select("id")
+            .ilike("order_no", `%${search}%`)
+            .limit(30);
+          const matchedOrderIds = ((orderHits ?? []) as Array<{ id?: string }>)
+            .map((r) => r.id)
+            .filter((v): v is string => Boolean(v));
+          if (matchedOrderIds.length > 0) {
+            const { data: redHits } = await service
+              .from("coupon_redemptions")
+              .select("coupon_id")
+              .in("order_id", matchedOrderIds)
+              .limit(50);
+            for (const row of (redHits ?? []) as Array<{ coupon_id?: string }>) {
+              if (row.coupon_id) matchedCouponIdsByOrder.push(row.coupon_id);
+            }
+          }
+        } catch {
+          // Graceful degradation when order lookup fails
+        }
+      }
+      const orClauses = [`code.ilike.%${search}%`, `name.ilike.%${search}%`, `batch_label.ilike.%${search}%`];
+      if (matchedCouponIdsByOrder.length > 0) {
+        orClauses.push(`id.in.(${Array.from(new Set(matchedCouponIdsByOrder)).join(",")})`);
+      }
+      query = query.or(orClauses.join(","));
     }
 
-    const [listRes, statsRes, redemptionsRes] = await Promise.all([
+    const [listRes, statsRes, appliedStatsRes] = await Promise.all([
       query.range(from, to),
       service.from("coupons").select("status,discount_amount,used_count,batch_label").limit(5000),
       service
         .from("coupon_redemptions")
-        .select("coupon_id,order_id,discount_amount,status,created_at")
+        .select("discount_amount")
         .eq("status", "applied")
-        .order("created_at", { ascending: false })
-        .limit(2000),
+        .limit(5000),
     ]);
 
     if (listRes.error) {
@@ -90,11 +119,8 @@ export async function GET(request: Request) {
       used_count?: number;
       batch_label?: string | null;
     }>;
-    const redemptionRows = (redemptionsRes.data ?? []) as Array<{
-      coupon_id?: string;
-      order_id?: string;
+    const appliedStatRows = (appliedStatsRes.data ?? []) as Array<{
       discount_amount?: number | string;
-      created_at?: string;
     }>;
 
     const batchSet = new Set<string>();
@@ -112,34 +138,113 @@ export async function GET(request: Request) {
     }
 
     let totalDiscountGranted = 0;
-    const latestOrderByCoupon = new Map<string, string>();
-    for (const r of redemptionRows) {
+    for (const r of appliedStatRows) {
       totalDiscountGranted += Number(r.discount_amount ?? 0);
-      if (r.coupon_id && r.order_id && !latestOrderByCoupon.has(r.coupon_id)) {
-        latestOrderByCoupon.set(r.coupon_id, r.order_id);
+    }
+
+    const pageCouponRows = (listRes.data ?? []) as Array<Record<string, unknown>>;
+    const pageCouponIds = pageCouponRows.map((row) => String(row.id ?? "")).filter(Boolean);
+
+    type CouponRedemptionLink = {
+      id: string;
+      order_id: string;
+      order_no: string | null;
+      order_status: string | null;
+      payment_status: string | null;
+      discount_amount: number;
+      final_amount: number;
+      status: string;
+      created_at: string | null;
+      released_at: string | null;
+      anomaly: boolean;
+    };
+    const redemptionsByCoupon = new Map<string, CouponRedemptionLink[]>();
+
+    if (pageCouponIds.length > 0) {
+      const { data: pageRedemptions } = await service
+        .from("coupon_redemptions")
+        .select("id,coupon_id,order_id,discount_amount,final_amount,status,created_at,released_at")
+        .in("coupon_id", pageCouponIds)
+        .order("created_at", { ascending: false })
+        .limit(500);
+
+      const pageRedemptionRows = (pageRedemptions ?? []) as Array<{
+        id?: string;
+        coupon_id?: string;
+        order_id?: string;
+        discount_amount?: number | string;
+        final_amount?: number | string;
+        status?: string;
+        created_at?: string | null;
+        released_at?: string | null;
+      }>;
+
+      const orderIds = Array.from(
+        new Set(pageRedemptionRows.map((r) => r.order_id).filter((v): v is string => Boolean(v)))
+      );
+      const orderInfoById = new Map<
+        string,
+        { order_no: string; status: string | null; payment_status: string | null }
+      >();
+      if (orderIds.length > 0) {
+        const { data: orderRows } = await service
+          .from("orders")
+          .select("id,order_no,status,payment_status")
+          .in("id", orderIds);
+        for (const o of (orderRows ?? []) as Array<{
+          id?: string;
+          order_no?: string;
+          status?: string | null;
+          payment_status?: string | null;
+        }>) {
+          if (o.id && o.order_no) {
+            orderInfoById.set(o.id, {
+              order_no: o.order_no,
+              status: o.status ?? null,
+              payment_status: o.payment_status ?? null,
+            });
+          }
+        }
+      }
+
+      for (const r of pageRedemptionRows) {
+        if (!r.coupon_id || !r.order_id) continue;
+        const orderInfo = orderInfoById.get(r.order_id);
+        const payStatus = orderInfo?.payment_status ?? null;
+        const ordStatus = orderInfo?.status ?? null;
+        const isPaidOrder =
+          payStatus === "paid" ||
+          payStatus === "partially_refunded" ||
+          (ordStatus !== null && ["paid", "processing", "delivered", "completed"].includes(ordStatus));
+        const list = redemptionsByCoupon.get(r.coupon_id) ?? [];
+        list.push({
+          id: String(r.id ?? `${r.coupon_id}:${r.order_id}`),
+          order_id: r.order_id,
+          order_no: orderInfo?.order_no ?? null,
+          order_status: ordStatus,
+          payment_status: payStatus,
+          discount_amount: Number(r.discount_amount ?? 0),
+          final_amount: Number(r.final_amount ?? 0),
+          status: String(r.status ?? "applied"),
+          created_at: r.created_at ?? null,
+          released_at: r.released_at ?? null,
+          anomaly: Boolean(isPaidOrder && r.status === "released"),
+        });
+        redemptionsByCoupon.set(r.coupon_id, list);
       }
     }
 
-    const orderIds = Array.from(new Set(Array.from(latestOrderByCoupon.values()))).slice(0, 200);
-    const orderNoById = new Map<string, string>();
-    if (orderIds.length > 0) {
-      const { data: orderRows } = await service
-        .from("orders")
-        .select("id,order_no")
-        .in("id", orderIds);
-      for (const o of (orderRows ?? []) as Array<{ id?: string; order_no?: string }>) {
-        if (o.id && o.order_no) orderNoById.set(o.id, o.order_no);
-      }
-    }
-
-    const coupons = ((listRes.data ?? []) as Array<Record<string, unknown>>).map((row) => {
+    const coupons = pageCouponRows.map((row) => {
       const cid = String(row.id ?? "");
-      const oid = latestOrderByCoupon.get(cid);
+      const links = redemptionsByCoupon.get(cid) ?? [];
+      const primaryApplied = links.find((l) => l.status === "applied" && l.order_no);
+      const fallbackAny = links.find((l) => l.order_no);
       return {
         ...row,
         discount_amount: Number(row.discount_amount ?? 0),
         min_order_amount: Number(row.min_order_amount ?? 0),
-        last_order_no: oid ? orderNoById.get(oid) ?? null : null,
+        last_order_no: primaryApplied?.order_no ?? fallbackAny?.order_no ?? null,
+        redemptions: links.slice(0, 10),
       };
     });
 

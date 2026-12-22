@@ -79,6 +79,8 @@ export function AdminDetailDrawer({
   eyebrow,
   description,
   status,
+  headerExtra,
+  headerFooter,
   onClose,
   children,
   className,
@@ -87,6 +89,8 @@ export function AdminDetailDrawer({
   eyebrow?: ReactNode;
   description?: ReactNode;
   status?: ReactNode;
+  headerExtra?: ReactNode;
+  headerFooter?: ReactNode;
   onClose: () => void;
   children: ReactNode;
   className?: string;
@@ -111,20 +115,26 @@ export function AdminDetailDrawer({
             returnFocusRef.current?.focus();
           }}
         >
-          <header className="sticky top-0 z-10 flex shrink-0 flex-wrap items-start justify-between gap-3 border-b border-[var(--admin-v2-border)] bg-white px-4 py-3 sm:px-5">
-            <div className="min-w-0 flex-1">
-              {eyebrow ? <div className="text-xs leading-[18px] text-[var(--admin-v2-text-muted)]">{eyebrow}</div> : null}
-              <DialogPrimitive.Title className="mt-0.5 text-lg font-semibold leading-7 text-[var(--admin-v2-text-primary)] [overflow-wrap:anywhere]">{title}</DialogPrimitive.Title>
-              <DialogPrimitive.Description className={description ? "mt-1 text-xs leading-[18px] text-[var(--admin-v2-text-muted)] [overflow-wrap:anywhere]" : "sr-only"}>{description ?? "后台详情面板"}</DialogPrimitive.Description>
-              {status ? <div className="mt-2 flex flex-wrap gap-2">{status}</div> : null}
+          <header className="sticky top-0 z-10 flex shrink-0 flex-col gap-3 border-b border-[var(--admin-v2-border)] bg-white px-4 py-3 sm:px-5">
+            <div className="flex min-w-0 items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                {eyebrow ? <div className="text-xs leading-[18px] text-[var(--admin-v2-text-muted)]">{eyebrow}</div> : null}
+                <DialogPrimitive.Title className="mt-0.5 text-lg font-semibold leading-7 text-[var(--admin-v2-text-primary)] [overflow-wrap:anywhere]">{title}</DialogPrimitive.Title>
+                <DialogPrimitive.Description className={description ? "mt-1 text-xs leading-[18px] text-[var(--admin-v2-text-muted)] [overflow-wrap:anywhere]" : "sr-only"}>{description ?? "后台详情面板"}</DialogPrimitive.Description>
+                {status ? <div className="mt-2 flex flex-wrap items-center gap-1.5">{status}</div> : null}
+              </div>
+              <div className="flex shrink-0 items-start gap-2.5">
+                {headerExtra ? <div className="shrink-0">{headerExtra}</div> : null}
+                <DialogPrimitive.Close
+                  ref={closeButtonRef}
+                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--admin-v2-control-radius)] transition-colors hover:bg-[var(--admin-v2-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-v2-primary)] sm:h-9 sm:w-9"
+                  aria-label="关闭详情"
+                >
+                  <X className="h-4 w-4" />
+                </DialogPrimitive.Close>
+              </div>
             </div>
-            <DialogPrimitive.Close
-              ref={closeButtonRef}
-              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--admin-v2-control-radius)] transition-colors hover:bg-[var(--admin-v2-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-v2-primary)] sm:h-9 sm:w-9"
-              aria-label="关闭详情"
-            >
-              <X className="h-4 w-4" />
-            </DialogPrimitive.Close>
+            {headerFooter ? <div className="min-w-0 border-t border-slate-100 pt-2.5">{headerFooter}</div> : null}
           </header>
           <div data-admin-detail-scroll className="min-h-0 flex-1 overscroll-contain overflow-y-auto overflow-x-hidden bg-slate-50 p-4 sm:p-5">{children}</div>
         </DialogPrimitive.Content>

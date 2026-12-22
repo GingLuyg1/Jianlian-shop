@@ -12,7 +12,9 @@ export type RelationGroupKey =
   | "payment_sessions"
   | "payments"
   | "chain_payment_sessions"
+  | "coupons"
   | "refunds"
+  | "supplier_fulfillment"
   | "balance"
   | "inventory"
   | "deliveries"
@@ -79,10 +81,55 @@ export type OrderRelationRefundRecord = {
   failedAt: string | null;
 };
 
+export type OrderRelationCouponRedemption = {
+  id: string;
+  couponId: string;
+  couponCode: string;
+  originalAmount: number;
+  discountAmount: number;
+  finalAmount: number;
+  status: string;
+  createdAt: string | null;
+  releasedAt: string | null;
+};
+
+export type OrderRelationCouponMeta = {
+  id: string;
+  code: string;
+  name: string;
+  batchLabel: string | null;
+  discountType: string;
+  discountAmount: number;
+  minOrderAmount: number;
+  usedCount: number;
+  maxUses: number;
+  status: string;
+  expiresAt: string | null;
+};
+
+export type OrderRelationCouponDiagnostic = {
+  code: string;
+  level: "warning" | "error";
+  message: string;
+};
+
+export type OrderRelationCouponSummary = {
+  hasCoupon: boolean;
+  couponCode: string | null;
+  originalTotalAmount: number | null;
+  discountAmount: number;
+  finalTotalAmount: number;
+  redemptions: OrderRelationCouponRedemption[];
+  coupon: OrderRelationCouponMeta | null;
+  diagnostics: OrderRelationCouponDiagnostic[];
+  manageHref: string | null;
+};
+
 export type OrderRelationsPayload = {
   orderId: string;
   orderNo: string;
   paymentMeta?: OrderRelationsPaymentMeta;
+  couponSummary?: OrderRelationCouponSummary;
   refundRecords?: OrderRelationRefundRecord[];
   groups: BusinessRelationGroup[];
   timeline: BusinessTimelineEvent[];
@@ -94,7 +141,9 @@ const RELATION_LABELS: Record<RelationGroupKey, string> = {
   payment_sessions: "支付会话",
   payments: "成功支付记录",
   chain_payment_sessions: "链上支付会话",
+  coupons: "优惠券核销",
   refunds: "退款申请",
+  supplier_fulfillment: "供应商采购单",
   balance: "余额流水",
   inventory: "数字库存预留",
   deliveries: "交付记录",
@@ -127,14 +176,153 @@ function exactMoney(amount: unknown, currency: unknown) {
   return code === "CNY" ? `¥${value}` : `${value}${code ? ` ${code}` : ""}`;
 }
 
-async function safeQuery<T>(fn: () => any): Promise<{ rows: T[]; error?: string }> {
+function isOptionalTableMissing(error: unknown): boolean {
+  const err = error as { code?: unknown; message?: unknown } | null;
+  const textVal = `${String(err?.code ?? "")} ${String(err?.message ?? "")}`;
+  return /PGRST205|42P01|42703|PGRST204|schema cache|does not exist/i.test(textVal);
+}
+
+async function safeQuery<T>(
+  fn: () => any,
+  options: { ignoreSchemaMissing?: boolean } = {}
+): Promise<{ rows: T[]; error?: string }> {
   try {
     const { data, error } = await fn();
-    if (error) return { rows: [], error: "读取失败" };
+    if (error) {
+      if (options.ignoreSchemaMissing && isOptionalTableMissing(error)) {
+        return { rows: [] };
+      }
+      return { rows: [], error: "读取失败" };
+    }
     return { rows: data ? (Array.isArray(data) ? data : [data]) : [] };
   } catch {
     return { rows: [], error: "读取失败" };
   }
+}
+
+function toFiniteNumber(value: unknown, fallback = 0): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+export function buildOrderCouponSummary(input: {
+  order: Record<string, unknown>;
+  redemptionRows: Array<Record<string, unknown>>;
+  couponRow?: Record<string, unknown> | null;
+}): OrderRelationCouponSummary {
+  const { order, redemptionRows, couponRow } = input;
+  const orderCouponCode = text(order.coupon_code);
+  const orderDiscountAmount = toFiniteNumber(order.discount_amount, 0);
+  const orderTotalAmount = toFiniteNumber(order.total_amount, 0);
+  const orderOriginalAmount =
+    order.original_total_amount === null || order.original_total_amount === undefined
+      ? null
+      : toFiniteNumber(order.original_total_amount, orderTotalAmount);
+
+  const redemptions: OrderRelationCouponRedemption[] = redemptionRows.map((row) => ({
+    id: String(row.id ?? ""),
+    couponId: String(row.coupon_id ?? ""),
+    couponCode: text(row.coupon_code) ?? orderCouponCode ?? "",
+    originalAmount: toFiniteNumber(row.original_amount, orderOriginalAmount ?? orderTotalAmount),
+    discountAmount: toFiniteNumber(row.discount_amount, orderDiscountAmount),
+    finalAmount: toFiniteNumber(row.final_amount, orderTotalAmount),
+    status: text(row.status) ?? "applied",
+    createdAt: text(row.created_at),
+    releasedAt: text(row.released_at),
+  }));
+
+  const coupon: OrderRelationCouponMeta | null = couponRow
+    ? {
+        id: String(couponRow.id ?? ""),
+        code: text(couponRow.code) ?? "",
+        name: text(couponRow.name) ?? "优惠券",
+        batchLabel: text(couponRow.batch_label),
+        discountType: text(couponRow.discount_type) ?? "fixed",
+        discountAmount: toFiniteNumber(couponRow.discount_amount, 0),
+        minOrderAmount: toFiniteNumber(couponRow.min_order_amount, 0),
+        usedCount: Math.max(0, Math.trunc(toFiniteNumber(couponRow.used_count, 0))),
+        maxUses: Math.max(1, Math.trunc(toFiniteNumber(couponRow.max_uses, 1))),
+        status: text(couponRow.status) ?? "active",
+        expiresAt: text(couponRow.expires_at),
+      }
+    : null;
+
+  const latestRedemption = redemptions[0] ?? null;
+  const effectiveCode = orderCouponCode ?? latestRedemption?.couponCode ?? coupon?.code ?? null;
+  const effectiveDiscount = orderDiscountAmount > 0 ? orderDiscountAmount : latestRedemption?.discountAmount ?? 0;
+  const effectiveOriginal =
+    orderOriginalAmount ??
+    latestRedemption?.originalAmount ??
+    (effectiveDiscount > 0 ? Number((orderTotalAmount + effectiveDiscount).toFixed(2)) : null);
+  const hasCoupon = Boolean(effectiveCode || effectiveDiscount > 0 || redemptions.length > 0);
+
+  const diagnostics: OrderRelationCouponDiagnostic[] = [];
+  if (hasCoupon) {
+    const paymentStatus = text(order.payment_status) ?? "unpaid";
+    const orderStatus = text(order.status) ?? "pending_payment";
+    const isOrderPaid =
+      paymentStatus === "paid" ||
+      paymentStatus === "partially_refunded" ||
+      ["paid", "processing", "delivered", "completed"].includes(orderStatus);
+    const hasAppliedRedemption = redemptions.some((item) => item.status === "applied");
+    const hasReleasedRedemption = redemptions.some((item) => item.status === "released");
+
+    if (isOrderPaid && !hasAppliedRedemption && hasReleasedRedemption) {
+      diagnostics.push({
+        code: "PAID_ORDER_COUPON_RELEASED",
+        level: "error",
+        message: "异常提醒：订单已支付但核销记录为已释放（可能因超时释放与支付回调并发导致优惠券额度退回，请人工核对）",
+      });
+    }
+
+    if ((orderCouponCode || orderDiscountAmount > 0) && redemptions.length === 0) {
+      diagnostics.push({
+        code: "ORDER_COUPON_MISSING_REDEMPTION",
+        level: "warning",
+        message: "异常提醒：订单记录了优惠券或立减金额，但未找到对应的核销流水记录",
+      });
+    }
+
+    if (
+      orderCouponCode &&
+      latestRedemption?.couponCode &&
+      orderCouponCode.toUpperCase() !== latestRedemption.couponCode.toUpperCase()
+    ) {
+      diagnostics.push({
+        code: "COUPON_CODE_MISMATCH",
+        level: "warning",
+        message: `异常提醒：订单券码（${orderCouponCode}）与核销记录券码（${latestRedemption.couponCode}）不一致`,
+      });
+    }
+
+    if (effectiveCode && !coupon) {
+      diagnostics.push({
+        code: "COUPON_RECORD_NOT_FOUND",
+        level: "warning",
+        message: "提示：优惠券主表中未找到该券码元数据，请核查是否已被清理",
+      });
+    }
+
+    if (!isOrderPaid && ["cancelled", "expired"].includes(orderStatus) && hasAppliedRedemption) {
+      diagnostics.push({
+        code: "CLOSED_UNPAID_ORDER_COUPON_STILL_APPLIED",
+        level: "warning",
+        message: "提示：未支付订单已取消或过期，但优惠券核销记录仍处于已核销状态",
+      });
+    }
+  }
+
+  return {
+    hasCoupon,
+    couponCode: effectiveCode,
+    originalTotalAmount: effectiveOriginal,
+    discountAmount: effectiveDiscount,
+    finalTotalAmount: orderTotalAmount,
+    redemptions,
+    coupon,
+    diagnostics,
+    manageHref: effectiveCode ? `/admin/coupons?search=${encodeURIComponent(effectiveCode)}` : null,
+  };
 }
 
 function group(key: RelationGroupKey, items: BusinessRelationItem[], error?: string): BusinessRelationGroup {
@@ -166,14 +354,24 @@ export async function loadAdminOrderRelations(
 ): Promise<OrderRelationsPayload | null> {
   // Fail closed: only an explicit `true` unlocks super-admin-only fields.
   const isSuperAdmin = options.isSuperAdmin === true;
-  const orderResult = await safeQuery<Record<string, unknown>>(() =>
+  let orderResult = await safeQuery<Record<string, unknown>>(() =>
     supabase
       .from("orders")
-      .select("id,order_no,user_id,customer_email,total_amount,addon_amount,refunded_amount,refund_status,payment_method,currency,status,payment_status,delivery_type,created_at,paid_at,processed_at,completed_at,cancelled_at,updated_at")
+      .select("id,order_no,user_id,customer_email,subtotal,discount_amount,coupon_code,original_total_amount,total_amount,addon_amount,refunded_amount,refund_status,payment_method,currency,status,payment_status,delivery_type,created_at,paid_at,processed_at,completed_at,cancelled_at,updated_at")
       .eq("id", orderId)
       .limit(1)
       .single()
   );
+  if (orderResult.error || orderResult.rows.length === 0) {
+    orderResult = await safeQuery<Record<string, unknown>>(() =>
+      supabase
+        .from("orders")
+        .select("id,order_no,user_id,customer_email,subtotal,discount_amount,total_amount,addon_amount,refunded_amount,refund_status,payment_method,currency,status,payment_status,delivery_type,created_at,paid_at,processed_at,completed_at,cancelled_at,updated_at")
+        .eq("id", orderId)
+        .limit(1)
+        .single()
+    );
+  }
   const order = orderResult.rows[0];
   if (!order) return null;
 
@@ -201,7 +399,9 @@ export async function loadAdminOrderRelations(
     sessionsResult,
     paymentsResult,
     chainSessionsResult,
+    couponRedemptionsResult,
     refundsResult,
+    supplierFulfillmentResult,
     balanceResult,
     deliveriesResult,
     inventoryResult,
@@ -241,6 +441,16 @@ export async function loadAdminOrderRelations(
         .order("created_at", { ascending: false })
         .limit(20)
     ),
+    safeQuery<Record<string, unknown>>(
+      () =>
+        supabase
+          .from("coupon_redemptions")
+          .select("id,coupon_id,coupon_code,order_id,user_id,original_amount,discount_amount,final_amount,status,created_at,released_at")
+          .eq("order_id", orderId)
+          .order("created_at", { ascending: false })
+          .limit(10),
+      { ignoreSchemaMissing: true }
+    ),
     safeQuery<Record<string, unknown>>(() =>
       supabase
         .from("refund_requests")
@@ -248,6 +458,16 @@ export async function loadAdminOrderRelations(
         .eq("order_id", orderId)
         .order("created_at", { ascending: false })
         .limit(20)
+    ),
+    safeQuery<Record<string, unknown>>(
+      () =>
+        supabase
+          .from("supplier_fulfillment_requests")
+          .select("id,order_id,order_item_id,supplier,supplier_sku,request_id,status,retryable,provider_order_code,attempt_count,last_error_code,created_at,completed_at,updated_at")
+          .eq("order_id", orderId)
+          .order("created_at", { ascending: false })
+          .limit(20),
+      { ignoreSchemaMissing: true }
     ),
     isSuperAdmin
       ? safeQuery<Record<string, unknown>>(() =>
@@ -382,6 +602,101 @@ export async function loadAdminOrderRelations(
     });
   }
 
+  const couponIds = Array.from(
+    new Set(
+      couponRedemptionsResult.rows
+        .map((row) => text(row.coupon_id))
+        .filter((value): value is string => Boolean(value))
+    )
+  );
+  const orderCouponCode = text(order.coupon_code);
+  let couponRow: Record<string, unknown> | null = null;
+  if (couponIds.length > 0 || orderCouponCode) {
+    const couponMetaResult = await safeQuery<Record<string, unknown>>(
+      () => {
+        const q = supabase
+          .from("coupons")
+          .select("id,code,name,batch_label,discount_type,discount_amount,min_order_amount,used_count,max_uses,status,expires_at")
+          .limit(5);
+        if (couponIds.length > 0) {
+          return q.in("id", couponIds);
+        }
+        return q.eq("code", orderCouponCode!.toUpperCase());
+      },
+      { ignoreSchemaMissing: true }
+    );
+    couponRow = couponMetaResult.rows[0] ?? null;
+  }
+
+  const couponSummary = buildOrderCouponSummary({
+    order,
+    redemptionRows: couponRedemptionsResult.rows,
+    couponRow,
+  });
+
+  groups.push(
+    group(
+      "coupons",
+      couponSummary.redemptions.length > 0
+        ? couponSummary.redemptions.map((item) =>
+            relationItem({
+              id: item.id,
+              label: couponSummary.coupon?.name ?? "优惠券核销",
+              businessNo: item.couponCode,
+              summary: [
+                couponSummary.coupon?.name ? `${couponSummary.coupon.name}` : "优惠券抵扣",
+                `立减 ${money(item.discountAmount, order.currency) ?? "¥0.00"}`,
+                couponSummary.coupon?.batchLabel ? `批次 ${couponSummary.coupon.batchLabel}` : null,
+              ]
+                .filter(Boolean)
+                .join(" · "),
+              status: item.status,
+              amount: money(item.discountAmount, order.currency),
+              createdAt: item.releasedAt ?? item.createdAt,
+              href: item.couponCode ? `/admin/coupons?search=${encodeURIComponent(item.couponCode)}` : "/admin/coupons",
+            })
+          )
+        : couponSummary.couponCode
+          ? [
+              relationItem({
+                id: `order-coupon:${orderId}`,
+                label: couponSummary.coupon?.name ?? "订单优惠券",
+                businessNo: couponSummary.couponCode,
+                summary: `订单记录券码 ${couponSummary.couponCode}（未查到核销流水）`,
+                status: "missing",
+                amount: couponSummary.discountAmount > 0 ? money(couponSummary.discountAmount, order.currency) : null,
+                createdAt: text(order.created_at),
+                href: `/admin/coupons?search=${encodeURIComponent(couponSummary.couponCode)}`,
+              }),
+            ]
+          : [],
+      couponRedemptionsResult.error
+    )
+  );
+  for (const item of couponSummary.redemptions) {
+    const couponHref = item.couponCode ? `/admin/coupons?search=${encodeURIComponent(item.couponCode)}` : "/admin/coupons";
+    if (item.createdAt) {
+      addEvent(events, {
+        source: "优惠券",
+        title: "应用优惠券",
+        summary: `${item.couponCode} · 抵扣 ${money(item.discountAmount, order.currency) ?? "¥0.00"}`,
+        status: "applied",
+        occurredAt: item.createdAt,
+        href: couponHref,
+      });
+    }
+    if (item.releasedAt) {
+      addEvent(events, {
+        source: "优惠券",
+        title: "释放优惠券",
+        summary: `${item.couponCode} · 核销记录已释放`,
+        status: "released",
+        occurredAt: item.releasedAt,
+        href: couponHref,
+      });
+    }
+  }
+
   const orderPaymentMethod = text(order.payment_method);
   const refundRecords: OrderRelationRefundRecord[] = refundsResult.rows.map((refund) => {
     const channel = resolveRefundChannelDisplay({
@@ -439,6 +754,42 @@ export async function loadAdminOrderRelations(
     if (text(refund.reviewed_at)) addEvent(events, { source: "退款", title: "退款审核", summary: text(refund.refund_no) ?? "退款审核", status: text(refund.status), occurredAt: text(refund.reviewed_at)!, href: `/admin/refunds?search=${encodeURIComponent(text(refund.refund_no) ?? orderNo)}` });
     if (text(refund.completed_at)) addEvent(events, { source: "退款", title: "退款完成", summary: text(refund.refund_no) ?? "退款完成", status: text(refund.status), occurredAt: text(refund.completed_at)!, href: `/admin/refunds?search=${encodeURIComponent(text(refund.refund_no) ?? orderNo)}` });
     if (text(refund.failed_at)) addEvent(events, { source: "退款", title: "退款失败", summary: text(refund.refund_no) ?? "退款失败", status: text(refund.status), occurredAt: text(refund.failed_at)!, href: `/admin/refunds?search=${encodeURIComponent(text(refund.refund_no) ?? orderNo)}` });
+  }
+
+  groups.push(
+    group(
+      "supplier_fulfillment",
+      supplierFulfillmentResult.rows.map((req) =>
+        relationItem({
+          id: String(req.id),
+          label: "供应商采购单",
+          businessNo: text(req.provider_order_code) ?? text(req.request_id),
+          summary: [
+            req.supplier ? statusLabel(req.supplier) : "供应商采购",
+            text(req.supplier_sku) ? `SKU ${text(req.supplier_sku)}` : null,
+            Number(req.attempt_count ?? 0) > 0 ? `第 ${Number(req.attempt_count)} 次尝试` : null,
+            text(req.last_error_code) ? `异常 ${text(req.last_error_code)}` : null,
+          ]
+            .filter(Boolean)
+            .join(" / "),
+          status: text(req.status),
+          amount: null,
+          createdAt: text(req.completed_at) ?? text(req.updated_at) ?? text(req.created_at),
+          href: `/admin/supplier-fulfillment?search=${encodeURIComponent(orderNo)}`,
+        })
+      ),
+      supplierFulfillmentResult.error
+    )
+  );
+  for (const req of supplierFulfillmentResult.rows) {
+    addEvent(events, {
+      source: "供应商采购",
+      title: text(req.completed_at) ? "供应商采购完成" : "发起供应商采购",
+      summary: `${req.supplier ? statusLabel(req.supplier) : "供应商"} · ${text(req.provider_order_code) ?? text(req.request_id) ?? "采购单"}`,
+      status: text(req.status),
+      occurredAt: text(req.completed_at) ?? text(req.created_at) ?? "",
+      href: `/admin/supplier-fulfillment?search=${encodeURIComponent(orderNo)}`,
+    });
   }
 
   if (isSuperAdmin) {
@@ -553,6 +904,42 @@ export async function loadAdminOrderRelations(
     });
   }
 
+  groups.push(
+    group(
+      "supplier_fulfillment",
+      supplierFulfillmentResult.rows.map((req) =>
+        relationItem({
+          id: String(req.id),
+          label: "供应商采购单",
+          businessNo: text(req.provider_order_code) ?? text(req.request_id),
+          summary: [
+            req.supplier ? statusLabel(req.supplier) : "供应商采购",
+            text(req.supplier_sku) ? `SKU ${text(req.supplier_sku)}` : null,
+            Number(req.attempt_count ?? 0) > 0 ? `第 ${Number(req.attempt_count)} 次尝试` : null,
+            text(req.last_error_code) ? `异常 ${text(req.last_error_code)}` : null,
+          ]
+            .filter(Boolean)
+            .join(" / "),
+          status: text(req.status),
+          amount: null,
+          createdAt: text(req.completed_at) ?? text(req.updated_at) ?? text(req.created_at),
+          href: `/admin/supplier-fulfillment?search=${encodeURIComponent(orderNo)}`,
+        })
+      ),
+      supplierFulfillmentResult.error
+    )
+  );
+  for (const req of supplierFulfillmentResult.rows) {
+    addEvent(events, {
+      source: "供应商采购",
+      title: text(req.completed_at) ? "供应商采购完成" : "发起供应商采购",
+      summary: `${req.supplier ? statusLabel(req.supplier) : "供应商"} · ${text(req.provider_order_code) ?? text(req.request_id) ?? "采购单"}`,
+      status: text(req.status),
+      occurredAt: text(req.completed_at) ?? text(req.created_at) ?? "",
+      href: `/admin/supplier-fulfillment?search=${encodeURIComponent(orderNo)}`,
+    });
+  }
+
   if (isSuperAdmin) {
     groups.push(group("audit", auditResult.rows.map((log) => relationItem({
       id: String(log.id),
@@ -591,7 +978,7 @@ export async function loadAdminOrderRelations(
     .filter((event) => Boolean(event.occurredAt))
     .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
 
-  return { orderId: String(order.id), orderNo, paymentMeta, refundRecords, groups, timeline };
+  return { orderId: String(order.id), orderNo, paymentMeta, couponSummary, refundRecords, groups, timeline };
 }
 
 

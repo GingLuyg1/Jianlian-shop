@@ -94,6 +94,8 @@ export type OrderRecord = {
   subtotal: number;
   addon_amount?: number;
   discount_amount: number;
+  coupon_code?: string | null;
+  original_total_amount?: number | null;
   total_amount: number;
   paid_amount?: number | null;
   refund_status?: string | null;

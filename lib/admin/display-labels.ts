@@ -30,7 +30,7 @@ const statusLabels: Record<string, string> = {
   attention: '需要注意', no_source: '没有供货来源', denied: '已拒绝',
   published: '已发布', archived: '已归档', investigating: '正在调查', ignored: '已忽略',
   not_applicable: '不适用', underpaid: '付款不足', overpaid: '付款超额',
-  verified: '验证通过', accepted: '已接受', ok: '正常', success_idempotent: '此前已完成，无需重复处理',
+  verified: '验证通过', accepted: '已接受', applied: '已核销', released: '已释放', ok: '正常', success_idempotent: '此前已完成，无需重复处理',
   executed: '已执行', pending_confirmation: '等待确认', implemented: '已实现',
   high: '高风险', medium: '中风险', low: '低风险',
   warn: '警告', requested: '已申请', created: '已创建', pending_review: '待审核',

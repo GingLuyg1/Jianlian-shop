@@ -27,6 +27,13 @@ export async function GET(request: Request) {
         : rawHasAddons === "false" || rawHasAddons === "0"
           ? false
           : undefined;
+    const rawHasCoupon = url.searchParams.get("hasCoupon") ?? "";
+    const hasCoupon =
+      rawHasCoupon === "true" || rawHasCoupon === "1"
+        ? true
+        : rawHasCoupon === "false" || rawHasCoupon === "0"
+          ? false
+          : undefined;
     const startDate = url.searchParams.get("startDate") ?? "";
     const endDate = url.searchParams.get("endDate") ?? "";
     const sortBy = url.searchParams.get("sortBy") ?? "created_at";
@@ -50,6 +57,7 @@ export async function GET(request: Request) {
       paymentStatus: paymentStatus as never,
       deliveryType,
       hasAddons,
+      hasCoupon,
       startDate: startDate || undefined,
       endDate: endDate || undefined,
       sortBy: sortBy as never,

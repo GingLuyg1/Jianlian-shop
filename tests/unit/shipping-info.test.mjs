@@ -25,10 +25,10 @@ test("shipping-info module and admin/account logistics UI contract", () => {
   assert.match(adminOrderRoute, /templateCode:\s*"order_logistics_shipped"/);
   assert.match(adminOrderRoute, /admin_update_order_status/);
 
-  const adminOrdersPage = fs.readFileSync(
-    path.join(root, "app/admin/orders/page.tsx"),
-    "utf8"
-  );
+  const adminOrdersPage = [
+    fs.readFileSync(path.join(root, "app/admin/orders/page.tsx"), "utf8"),
+    fs.readFileSync(path.join(root, "components/admin/orders/AdminOrderDetailDrawer.tsx"), "utf8"),
+  ].join("\n");
   assert.match(adminOrdersPage, /物流收货与发货中心/);
   assert.match(adminOrdersPage, /一键复制打单信息/);
   assert.match(adminOrdersPage, /action:\s*"ship_logistics"/);

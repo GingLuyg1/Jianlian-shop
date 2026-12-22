@@ -56,7 +56,10 @@ test("P0 sensitive admin write routes enforce super_admin and write rate limits"
 
 test("P1 confirm dialog, Chinese labels, responsive filter bars, and ticket URL wrap", () => {
   assert.match(read("components/admin/v2/AdminConfirmDialog.tsx"), /export function AdminConfirmDialog/);
-  const ordersPage = read("app/admin/orders/page.tsx");
+  const ordersPage = [
+    read("app/admin/orders/page.tsx"),
+    read("components/admin/orders/AdminOrderDetailDrawer.tsx"),
+  ].join("\n");
   assert.match(ordersPage, /AdminConfirmDialog/);
   assert.doesNotMatch(ordersPage, /window\.prompt\(/);
 

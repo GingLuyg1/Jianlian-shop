@@ -1,10 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  AlertTriangle,
   Ban,
   CheckCircle2,
+  ChevronDown,
   Copy,
   Download,
   Loader2,
@@ -51,6 +54,20 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
+type CouponRedemptionLink = {
+  id: string;
+  order_id: string;
+  order_no: string | null;
+  order_status: string | null;
+  payment_status: string | null;
+  discount_amount: number;
+  final_amount: number;
+  status: string;
+  created_at: string | null;
+  released_at: string | null;
+  anomaly?: boolean;
+};
+
 type CouponItem = {
   id: string;
   code: string;
@@ -65,6 +82,7 @@ type CouponItem = {
   note: string | null;
   created_at: string;
   last_order_no?: string | null;
+  redemptions?: CouponRedemptionLink[];
 };
 
 type CouponSummary = {
@@ -102,6 +120,7 @@ function downloadTextFile(filename: string, content: string) {
 }
 
 export default function AdminCouponsPage() {
+  const searchParams = useSearchParams();
   const [coupons, setCoupons] = useState<CouponItem[]>([]);
   const [summary, setSummary] = useState<CouponSummary>({
     total: 0,
@@ -116,13 +135,26 @@ export default function AdminCouponsPage() {
   const [count, setCount] = useState(0);
   const [page, setPage] = useState(1);
   const pageSize = 30;
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [batchFilter, setBatchFilter] = useState("all");
-  const [discountFilter, setDiscountFilter] = useState("all");
+  const [search, setSearch] = useState(searchParams.get("search") ?? "");
+  const [statusFilter, setStatusFilter] = useState(searchParams.get("status") ?? "all");
+  const [batchFilter, setBatchFilter] = useState(searchParams.get("batch") ?? "all");
+  const [discountFilter, setDiscountFilter] = useState(searchParams.get("discount") ?? "all");
+  const [expandedRedemptions, setExpandedRedemptions] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const lastSearchParamsRef = useRef(searchParams.toString());
+
+  useEffect(() => {
+    const current = searchParams.toString();
+    if (current === lastSearchParamsRef.current) return;
+    lastSearchParamsRef.current = current;
+    setSearch(searchParams.get("search") ?? "");
+    setStatusFilter(searchParams.get("status") ?? "all");
+    setBatchFilter(searchParams.get("batch") ?? "all");
+    setDiscountFilter(searchParams.get("discount") ?? "all");
+    setPage(1);
+  }, [searchParams]);
 
   // Batch generation dialog state
   const [createOpen, setCreateOpen] = useState(false);
@@ -355,7 +387,7 @@ export default function AdminCouponsPage() {
         </div>
       }
     >
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+      <div className="flex min-h-0 min-w-0 w-full max-w-full flex-1 flex-col gap-3 overflow-hidden">
         <GlassOpsHintBanner
           title="优惠券核销口径"
           hint="优惠券仅抵扣商品本身售价，不抵扣不可退的增值服务费；如遇异常核销可在查单工作台按订单号核对。"
@@ -428,10 +460,10 @@ export default function AdminCouponsPage() {
         </div>
 
         {/* 主表格卡片 */}
-        <Card className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <Card className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden">
           <CardHeader className="shrink-0 border-b px-4 py-3">
             <div className="flex flex-wrap items-center gap-2">
-              <div className="relative min-w-[200px] flex-1 max-w-[280px]">
+              <div className="relative min-w-[200px] flex-1 max-w-[300px]">
                 <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                 <Input
                   value={search}
@@ -439,7 +471,7 @@ export default function AdminCouponsPage() {
                     setSearch(e.target.value);
                     setPage(1);
                   }}
-                  placeholder="搜索券码 / 名称 / 批次"
+                  placeholder="搜索券码 / 名称 / 批次 / 关联订单号"
                   className="h-9 pl-9 text-sm"
                 />
               </div>
@@ -559,16 +591,66 @@ export default function AdminCouponsPage() {
                             {item.used_count} / {item.max_uses}
                           </TableCell>
                           <TableCell className="whitespace-nowrap">
-                            {item.last_order_no ? (
-                              <Link
-                                href={`/admin/orders?search=${encodeURIComponent(item.last_order_no)}`}
-                                className="font-mono text-blue-600 hover:underline"
-                              >
-                                {item.last_order_no}
-                              </Link>
-                            ) : (
-                              <span className="text-slate-400">—</span>
-                            )}
+                            {(() => {
+                              const links = (item.redemptions ?? []).filter((r) => Boolean(r.order_no));
+                              if (links.length === 0) {
+                                return item.last_order_no ? (
+                                  <Link
+                                    href={`/admin/orders?search=${encodeURIComponent(item.last_order_no)}`}
+                                    className="font-mono text-blue-600 hover:underline"
+                                  >
+                                    {item.last_order_no}
+                                  </Link>
+                                ) : (
+                                  <span className="text-slate-400">—</span>
+                                );
+                              }
+                              const isExpanded = Boolean(expandedRedemptions[item.id]);
+                              const visibleLinks = isExpanded ? links : links.slice(0, 2);
+                              return (
+                                <div className="flex flex-col gap-1">
+                                  {visibleLinks.map((red) => (
+                                    <div key={red.id} className="inline-flex items-center gap-1.5">
+                                      <Link
+                                        href={`/admin/orders?search=${encodeURIComponent(red.order_no!)}`}
+                                        className="font-mono text-blue-600 hover:underline"
+                                      >
+                                        {red.order_no}
+                                      </Link>
+                                      {red.anomaly ? (
+                                        <span
+                                          title="异常：关联订单已支付但核销记录为已释放"
+                                          className="inline-flex items-center gap-0.5 rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 ring-1 ring-rose-200"
+                                        >
+                                          <AlertTriangle className="h-2.5 w-2.5" />
+                                          已付却释放
+                                        </span>
+                                      ) : red.status === "released" ? (
+                                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500">
+                                          已释放
+                                        </span>
+                                      ) : (
+                                        <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] text-emerald-700">
+                                          已核销
+                                        </span>
+                                      )}
+                                    </div>
+                                  ))}
+                                  {links.length > 2 ? (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setExpandedRedemptions((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
+                                      }
+                                      className="inline-flex w-fit items-center gap-0.5 text-[11px] font-medium text-slate-500 hover:text-slate-800"
+                                    >
+                                      <span>{isExpanded ? "收起" : `展开全部 ${links.length} 笔`}</span>
+                                      <ChevronDown className={cn("h-3 w-3 transition-transform", isExpanded && "rotate-180")} />
+                                    </button>
+                                  ) : null}
+                                </div>
+                              );
+                            })()}
                           </TableCell>
                           <TableCell className="whitespace-nowrap text-slate-500">
                             {formatDateTime(item.expires_at)}

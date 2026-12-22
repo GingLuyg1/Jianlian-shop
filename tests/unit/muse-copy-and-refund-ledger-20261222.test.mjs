@@ -190,7 +190,10 @@ test("[Task 2] summarizeFulfillmentItems fixes merged 1-row delivery for quantit
 });
 
 test("[Task 2] admin orders UI & order-relations expose refund overview and per-order refund records", () => {
-  const ordersPage = readRel("app/admin/orders/page.tsx");
+  const ordersPage = [
+    readRel("app/admin/orders/page.tsx"),
+    readRel("components/admin/orders/AdminOrderDetailDrawer.tsx"),
+  ].join("\n");
   const relationsSrc = readRel("lib/admin/order-relations.ts");
 
   assert.match(ordersPage, /computeOrderRefundSummary/);
@@ -808,7 +811,10 @@ test("[P1-2 & P1-3 & P2-7/8] refunds route uses cursor pagination without .limit
   const orderRefundRoute = readRel("app/api/admin/orders/[orderId]/refund/route.ts");
   assert.doesNotMatch(orderRefundRoute, /请在「售后退款」/);
 
-  const ordersPage = readRel("app/admin/orders/page.tsx");
+  const ordersPage = [
+    readRel("app/admin/orders/page.tsx"),
+    readRel("components/admin/orders/AdminOrderDetailDrawer.tsx"),
+  ].join("\n");
   assert.match(ordersPage, /refund_status:\s*fullyRefunded \? "full" : "partial"/);
 
   const runbook = readRel("docs/refund-operation-runbook.md");

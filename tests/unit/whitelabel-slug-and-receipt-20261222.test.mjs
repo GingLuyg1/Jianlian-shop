@@ -483,7 +483,10 @@ test("escapeReceiptHtml escapes XSS payloads and WhiteLabelReceiptModal uses saf
   assert.match(readRepoFile("app/order-success/page.tsx"), /WhiteLabelReceiptButton/);
   assert.match(readRepoFile("app/account/orders/[orderNo]/page.tsx"), /WhiteLabelReceiptButton/);
   assert.match(readRepoFile("app/account/orders/page.tsx"), /WhiteLabelReceiptButton/);
-  assert.match(readRepoFile("app/admin/orders/page.tsx"), /WhiteLabelReceiptButton/);
+  assert.match(
+    [readRepoFile("app/admin/orders/page.tsx"), readRepoFile("components/admin/orders/AdminOrderDetailDrawer.tsx")].join("\n"),
+    /WhiteLabelReceiptButton/
+  );
   assert.match(modalSrc, /10000/);
 });
 

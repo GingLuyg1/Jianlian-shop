@@ -222,7 +222,10 @@ test("[VAS-UI] 结算页默认关闭 Opt-in、单件自动清空禁用、展示�
   assert.match(read("app/order-success/page.tsx"), /<OrderAddonsSummaryCard/);
   assert.match(read("app/account/orders/[orderNo]/page.tsx"), /<OrderAddonsSummaryCard/);
   assert.match(read("app/account/orders/page.tsx"), /<OrderAddonsSummaryCard/);
-  assert.match(read("app/admin/orders/page.tsx"), /computeOrderRefundableProductCap/);
+  assert.match(
+    [read("app/admin/orders/page.tsx"), read("components/admin/orders/AdminOrderDetailDrawer.tsx")].join("\n"),
+    /computeOrderRefundableProductCap/
+  );
   assert.match(read("app/admin/products/page.tsx"), /AdminValueAddedServicesDialog/);
   assert.match(read("components/admin/products/AdminProductDialogs.tsx"), /AdminProductAddonsBindingSection/);
 });

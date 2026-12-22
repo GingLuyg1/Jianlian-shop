@@ -21,7 +21,10 @@ test("[Linkage-2] sidebar pending-badges uses REFUND_ACTIVE_STATUSES (requested)
   assert.match(badges, /REFUND_ACTIVE_STATUSES/);
   assert.doesNotMatch(badges, /\.in\("status",\s*\["pending"/);
 
-  const ordersPage = readText("app/admin/orders/page.tsx");
+  const ordersPage = [
+    readText("app/admin/orders/page.tsx"),
+    readText("components/admin/orders/AdminOrderDetailDrawer.tsx"),
+  ].join("\n");
   assert.match(ordersPage, /jianlian-admin-badges-updated/);
   const refundsPage = readText("app/admin/refunds/page.tsx");
   assert.doesNotMatch(refundsPage, /method:\s*["']PATCH["']/);

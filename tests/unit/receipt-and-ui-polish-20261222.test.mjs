@@ -252,8 +252,11 @@ test("[Req 3-5] Admin manual split override locks Line Total & Total Paid strict
     "Fulfilled as 4 × 250 JPY digital gift cards (Equivalent Total Face Value: 1,000 JPY)."
   );
 
-  // Security isolation: allowAdminSplitOverride is ONLY passed on admin orders page, NEVER on storefront/buyer pages
-  const adminOrders = readRepoFile("app/admin/orders/page.tsx");
+  // Security isolation: allowAdminSplitOverride is ONLY passed on admin orders surface, NEVER on storefront/buyer pages
+  const adminOrders = [
+    readRepoFile("app/admin/orders/page.tsx"),
+    readRepoFile("components/admin/orders/AdminOrderDetailDrawer.tsx"),
+  ].join("\n");
   assert.match(adminOrders, /allowAdminSplitOverride/);
 
   for (const buyerFile of [

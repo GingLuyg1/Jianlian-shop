@@ -51,7 +51,7 @@ const userOrderSelectLegacy = `
 `;
 
 const adminOrderSelect = `
-  id,order_no,user_id,status,payment_status,payment_method,subtotal,addon_amount,discount_amount,total_amount,refund_status,refunded_amount,currency,
+  id,order_no,user_id,status,payment_status,payment_method,subtotal,addon_amount,discount_amount,coupon_code,original_total_amount,total_amount,refund_status,refunded_amount,currency,
   customer_email,customer_name,customer_phone,shipping_address,customer_note,admin_note,delivery_type,
   fulfillment_status,paid_at,processed_at,completed_at,cancelled_at,created_at,updated_at,
   order_items(*),
@@ -70,7 +70,7 @@ const adminOrderSelectLegacy = `
 `;
 
 const adminAuthenticatedOrderSelect = `
-  id,order_no,user_id,status,payment_status,payment_method,subtotal,addon_amount,discount_amount,total_amount,refund_status,refunded_amount,currency,
+  id,order_no,user_id,status,payment_status,payment_method,subtotal,addon_amount,discount_amount,coupon_code,original_total_amount,total_amount,refund_status,refunded_amount,currency,
   customer_email,customer_name,customer_phone,shipping_address,customer_note,admin_note,delivery_type,
   fulfillment_status,paid_at,processed_at,completed_at,cancelled_at,created_at,updated_at,
   order_items(*),
@@ -282,6 +282,11 @@ export function normalizeOrder(row: Record<string, unknown>): OrderRecord {
     subtotal: normalizeNumber(row.subtotal),
     addon_amount: normalizeNumber(row.addon_amount, 0),
     discount_amount: normalizeNumber(row.discount_amount),
+    coupon_code: typeof row.coupon_code === "string" && row.coupon_code.trim() ? row.coupon_code.trim() : null,
+    original_total_amount:
+      row.original_total_amount === null || row.original_total_amount === undefined
+        ? null
+        : normalizeNumber(row.original_total_amount),
     total_amount: normalizeNumber(row.total_amount),
     refund_status: row.refund_status ? String(row.refund_status) : null,
     refunded_amount: row.refunded_amount === null || row.refunded_amount === undefined ? 0 : normalizeNumber(row.refunded_amount),
@@ -575,6 +580,13 @@ export async function getUserOrderByNo(
   return order;
 }
 
+function isAdminOrderExtendedSchemaMissing(error: { code?: string | null; message?: string | null } | null): boolean {
+  if (!error) return false;
+  if (isValueAddedServiceSchemaMissing(error)) return true;
+  const text = `${error.code ?? ""} ${error.message ?? ""}`;
+  return /coupon_code|original_total_amount|42703|PGRST204/i.test(text);
+}
+
 export async function listAdminOrders(
   supabase: SupabaseClient,
   options: {
@@ -584,6 +596,7 @@ export async function listAdminOrders(
     paymentStatus?: PaymentStatus | "all";
     deliveryType?: string;
     hasAddons?: boolean;
+    hasCoupon?: boolean;
     startDate?: string;
     endDate?: string;
     sortBy?: "created_at" | "updated_at" | "total_amount";
@@ -609,31 +622,45 @@ export async function listAdminOrders(
     ? rawSearch.slice(0, 120).replace(/[\\%*(),]/g, " ").replace(/\s+/g, " ").trim()
     : "";
 
-  // Also resolve orders by third-party payment platform order no. / payment session no. / payment no.
-  let matchedOrderIdsByPayment: string[] = [];
-  if (cleanAdminSearchTerm && cleanAdminSearchTerm.length >= 4 && !cleanAdminSearchTerm.includes("@")) {
+  // Also resolve orders by third-party payment platform order no. / payment session no. / payment no. / coupon redemption code
+  let matchedOrderIdsByRelated: string[] = [];
+  if (cleanAdminSearchTerm && cleanAdminSearchTerm.length >= 3 && !cleanAdminSearchTerm.includes("@")) {
     const likeTerm = `%${cleanAdminSearchTerm}%`;
-    const [sessionHits, paymentHits] = await Promise.all([
-      supabase
-        .from("payment_sessions")
-        .select("business_id")
-        .eq("business_type", "order")
-        .or(`provider_order_no.ilike.${likeTerm},provider_transaction_id.ilike.${likeTerm},session_no.ilike.${likeTerm}`)
-        .limit(50),
-      supabase
-        .from("order_payments")
-        .select("order_id")
-        .or(`provider_trade_no.ilike.${likeTerm},payment_no.ilike.${likeTerm}`)
-        .limit(50),
+    const [sessionHits, paymentHits, couponRedemptionHits] = await Promise.all([
+      cleanAdminSearchTerm.length >= 4
+        ? supabase
+            .from("payment_sessions")
+            .select("business_id")
+            .eq("business_type", "order")
+            .or(`provider_order_no.ilike.${likeTerm},provider_transaction_id.ilike.${likeTerm},session_no.ilike.${likeTerm}`)
+            .limit(50)
+        : Promise.resolve({ data: [] as Array<{ business_id?: string | null }> }),
+      cleanAdminSearchTerm.length >= 4
+        ? supabase
+            .from("order_payments")
+            .select("order_id")
+            .or(`provider_trade_no.ilike.${likeTerm},payment_no.ilike.${likeTerm}`)
+            .limit(50)
+        : Promise.resolve({ data: [] as Array<{ order_id?: string | null }> }),
+      Promise.resolve(
+        supabase
+          .from("coupon_redemptions")
+          .select("order_id")
+          .ilike("coupon_code", likeTerm)
+          .limit(50)
+      ).catch(() => ({ data: [] as Array<{ order_id?: string | null }> })),
     ]);
     const idSet = new Set<string>();
-    for (const row of (sessionHits.data ?? []) as Array<{ business_id?: string | null }>) {
+    for (const row of (sessionHits?.data ?? []) as Array<{ business_id?: string | null }>) {
       if (row.business_id) idSet.add(row.business_id);
     }
-    for (const row of (paymentHits.data ?? []) as Array<{ order_id?: string | null }>) {
+    for (const row of (paymentHits?.data ?? []) as Array<{ order_id?: string | null }>) {
       if (row.order_id) idSet.add(row.order_id);
     }
-    matchedOrderIdsByPayment = Array.from(idSet);
+    for (const row of (couponRedemptionHits?.data ?? []) as Array<{ order_id?: string | null }>) {
+      if (row.order_id) idSet.add(row.order_id);
+    }
+    matchedOrderIdsByRelated = Array.from(idSet);
   }
 
   const runAdminList = (legacyMode: boolean) => {
@@ -659,6 +686,15 @@ export async function listAdminOrders(
     }
     if (!legacyMode && typeof options.hasAddons === "boolean") {
       query = options.hasAddons ? query.gt("addon_amount", 0) : query.eq("addon_amount", 0);
+    }
+    if (typeof options.hasCoupon === "boolean") {
+      if (legacyMode) {
+        query = options.hasCoupon ? query.gt("discount_amount", 0) : query.eq("discount_amount", 0);
+      } else {
+        query = options.hasCoupon
+          ? query.not("coupon_code", "is", null).neq("coupon_code", "")
+          : query.is("coupon_code", null);
+      }
     }
     if (options.startDate) query = query.gte("created_at", options.startDate);
     if (options.endDate) query = query.lte("created_at", options.endDate);
@@ -692,8 +728,11 @@ export async function listAdminOrders(
         `order_no.ilike.%${cleanAdminSearchTerm}%`,
         `customer_email.ilike.%${cleanAdminSearchTerm}%`,
       ];
-      if (matchedOrderIdsByPayment.length > 0) {
-        orClauses.push(`id.in.(${matchedOrderIdsByPayment.join(",")})`);
+      if (!legacyMode) {
+        orClauses.push(`coupon_code.ilike.%${cleanAdminSearchTerm}%`);
+      }
+      if (matchedOrderIdsByRelated.length > 0) {
+        orClauses.push(`id.in.(${matchedOrderIdsByRelated.join(",")})`);
       }
       query = query.or(orClauses.join(","));
     }
@@ -704,7 +743,7 @@ export async function listAdminOrders(
   };
 
   let { data, error, count } = await runAdminList(false);
-  if (error && isValueAddedServiceSchemaMissing(error)) {
+  if (error && isAdminOrderExtendedSchemaMissing(error)) {
     if (options.hasAddons === true) {
       return { orders: [], count: 0 };
     }
