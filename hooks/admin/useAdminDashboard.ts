@@ -157,10 +157,17 @@ export function useAdminDashboard() {
 
   useEffect(() => {
     const schedule = computeNextDashboardRefreshDelayMs(data?.systemStatuses, Date.now());
+    let timer = 0;
     const refresh = (fromVisibility = false) => {
       if (document.visibilityState !== "visible") return;
-      if (Date.now() - lastRefreshTimeRef.current < 20_000) return;
       const now = Date.now();
+      const elapsed = now - lastRefreshTimeRef.current;
+      if (elapsed < 20_000) {
+        if (fromVisibility) return;
+        // Timer fired inside cooldown window: reschedule instead of silently dropping the one-shot timer.
+        timer = window.setTimeout(() => refresh(false), Math.max(1_000, 20_000 - elapsed + 500));
+        return;
+      }
       const oldestAge = (data?.systemStatuses ?? []).reduce((maxAge, row) => {
         if (!row.checkedAt) return maxAge;
         const parsed = Date.parse(row.checkedAt);
@@ -170,7 +177,7 @@ export function useAdminDashboard() {
       void loadDashboard(dateFilter.from, true, needsFresh);
     };
     // Keep foreground dashboard checks fresh before the 3-minute stale boundary while avoiding background polling.
-    const timer = window.setTimeout(() => refresh(false), schedule.delayMs);
+    timer = window.setTimeout(() => refresh(false), schedule.delayMs);
     const onVisibilityChange = () => refresh(true);
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {

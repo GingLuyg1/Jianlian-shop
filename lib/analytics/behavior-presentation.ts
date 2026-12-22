@@ -297,8 +297,10 @@ export function classifySessionAnomaly(
     }
     if (validTs) clientTimestamps.push(event.ts);
     if (event.k === "page") {
-      if (validTs) pageTimestamps.push(event.ts);
-      if (event.path) distinctPaths.add(event.path);
+      if (validTs) {
+        pageTimestamps.push(event.ts);
+        if (event.path) distinctPaths.add(event.path);
+      }
     } else {
       if (validTs) activeActionTimestamps.push(event.ts);
       if (DEEP_PRODUCT_ACTION_KINDS.has(event.k)) {

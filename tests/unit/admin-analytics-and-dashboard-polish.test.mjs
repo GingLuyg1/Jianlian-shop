@@ -307,4 +307,47 @@ test("dashboard product sales removes internal vertical scroll and behavior char
   assert.match(behaviorRoute, /behaviorWindowCache/);
   assert.match(behaviorRoute, /behaviorReportCache/);
   assert.match(behaviorRoute, /f\.get\("refresh"\)\s*===\s*"1"/);
+  assert.match(behaviorRoute, /encodeURIComponent\(f\.get\(k\)\s*\|\|\s*""\)/);
+});
+
+test("P1 regressions: consumed refreshToken semantics, non-deadlocking dashboard refresh timer, SSR hydration-safe tab init, and invalid timestamp guard", () => {
+  const behaviorPage = read("app/admin/behavior/page.tsx");
+  const dashboardHook = read("hooks/admin/useAdminDashboard.ts");
+
+  // P1-1: refreshToken must be consumed via ref rather than sticky refreshToken > 0
+  assert.match(behaviorPage, /lastHandledRefreshTokenRef\s*=\s*useRef\(0\)/);
+  assert.match(behaviorPage, /refreshToken !== lastHandledRefreshTokenRef\.current/);
+  assert.doesNotMatch(behaviorPage, /isManualRefresh\s*=\s*refreshToken\s*>\s*0/);
+
+  // P1-2: default minDelayMs >= 25_000 (strictly above 20s cooldown) and timer reschedules instead of dropping
+  const now = Date.parse("2026-12-21T15:00:00.000Z");
+  const nearlyStaleRows = [
+    {
+      label: "自动发货异常检查",
+      value: "正常",
+      checkedAt: new Date(now - 170_000).toISOString(),
+      lastSuccessAt: new Date(now - 170_000).toISOString(),
+    },
+  ];
+  const minSchedule = health.computeNextDashboardRefreshDelayMs(nearlyStaleRows, now);
+  assert.ok(minSchedule.delayMs >= 25_000, `expected minDelayMs >= 25000, got ${minSchedule.delayMs}`);
+  assert.equal(minSchedule.forceFresh, true);
+  assert.match(dashboardHook, /if \(fromVisibility\) return;/);
+  assert.match(dashboardHook, /window\.setTimeout\(\(\) => refresh\(false\)/);
+
+  // P1-3: tab initializes deterministically to 0 on SSR/client first frame and syncs ?tab= inside useEffect
+  assert.match(behaviorPage, /useState<number>\(0\)/);
+  assert.doesNotMatch(behaviorPage, /useState<number>\(resolveInitialTab\)/);
+  assert.match(behaviorPage, /useEffect\(\(\) => \{\s*const initial = resolveInitialTab\(\);/);
+
+  // P2-2: invalid timestamps must not inflate distinctPaths into false crawler flags
+  const invalidTsEvents = Array.from({ length: 10 }, (_, idx) => ({
+    ts: Number.NaN,
+    k: "page",
+    path: `/products/p${idx}`,
+  }));
+  const invalidResult = presentation.classifySessionAnomaly(invalidTsEvents);
+  assert.equal(invalidResult.level, "normal");
+  assert.equal(invalidResult.flagged, false);
+  assert.equal(invalidResult.metrics.distinctPaths, 0);
 });

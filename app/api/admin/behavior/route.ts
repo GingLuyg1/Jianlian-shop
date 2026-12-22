@@ -18,7 +18,7 @@ const behaviorReportCache = createKeyedTtlCache<ReturnType<typeof report>>({
 
 function buildReportCacheKey(lo: number, hi: number, f: URLSearchParams): string {
   const keys = ["entry", "source", "device", "category", "sku", "anomaly", "offset"] as const;
-  const parts = keys.map((k) => `${k}=${f.get(k) || ""}`);
+  const parts = keys.map((k) => `${k}=${encodeURIComponent(f.get(k) || "")}`);
   return `${lo}|${hi}|${parts.join("&")}`;
 }
 

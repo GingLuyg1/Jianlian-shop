@@ -44,7 +44,7 @@ export function computeNextDashboardRefreshDelayMs(
     refreshBeforeStaleMs?: number;
   }
 ): { delayMs: number; forceFresh: boolean } {
-  const minDelayMs = options?.minDelayMs ?? 15_000;
+  const minDelayMs = options?.minDelayMs ?? 25_000;
   const maxDelayMs = options?.maxDelayMs ?? 110_000;
   const refreshBeforeStaleMs = options?.refreshBeforeStaleMs ?? 35_000;
 

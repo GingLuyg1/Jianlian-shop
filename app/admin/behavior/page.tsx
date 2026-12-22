@@ -325,7 +325,7 @@ function SessionTimelineList({ entries }: { entries: readonly SessionTimelineEnt
 }
 
 export default function BehaviorPage() {
-  const [tab, setTab] = useState<number>(resolveInitialTab);
+  const [tab, setTab] = useState<number>(0);
   const [data, setData] = useState<Report>();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(true);
@@ -336,6 +336,13 @@ export default function BehaviorPage() {
 
   // 客户端会话级缓存：避免在 7 天 / 30 天与筛选项之间来回切换时重复等待网络往返
   const clientCacheRef = useRef<Map<string, { data: Report; cachedAt: number }>>(new Map());
+  // 消费型刷新令牌：避免点过一次刷新后，后续所有筛选/翻页永久带 refresh=1 穿透缓存
+  const lastHandledRefreshTokenRef = useRef(0);
+
+  useEffect(() => {
+    const initial = resolveInitialTab();
+    if (initial !== 0) setTab(initial);
+  }, []);
 
   // 商品表现表排序与搜索
   const [productQuery, setProductQuery] = useState("");
@@ -392,7 +399,8 @@ export default function BehaviorPage() {
 
   useEffect(() => {
     const queryStr = params.toString();
-    const isManualRefresh = refreshToken > 0;
+    const isManualRefresh = refreshToken !== lastHandledRefreshTokenRef.current;
+    lastHandledRefreshTokenRef.current = refreshToken;
     const cached = clientCacheRef.current.get(queryStr);
     if (!isManualRefresh && cached && Date.now() - cached.cachedAt < CLIENT_CACHE_TTL_MS) {
       setData(cached.data);
