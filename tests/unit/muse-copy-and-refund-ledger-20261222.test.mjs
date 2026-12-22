@@ -20,17 +20,16 @@ const readRel = (relPath) => fs.readFileSync(path.join(root, relPath), "utf8");
 // Task 1: Muse invite boost product details notice & redemption instructions
 // ============================================================================
 
-test("[Task 1] MuseProductDetails invite-boost branch renders owner declaration, xingxuan.si/muse link, notices, and preserves 3-step guide", () => {
+test("[Task 1] MuseProductDetails invite-boost branch renders owner API-boost declaration & notices without leaking upstream site", () => {
   const src = readRel("components/products/details/MuseProductDetails.tsx");
 
   assert.match(src, /🚨【重要声明】/);
-  assert.match(src, /卡密发出去不是产品本身问题，概不退换！/);
+  assert.match(src, /下单提交助力后，非产品本身问题概不退换！/);
   assert.match(src, /【重要提醒】/);
-  assert.match(src, /10亿一单，老号上限30单\(310亿\)、新注册号仅3单\(40亿\)即满！/);
-  assert.match(src, /href="https:\/\/xingxuan\.si\/muse"/);
-  assert.match(src, /target="_blank"/);
-  assert.match(src, /rel="noopener noreferrer"/);
-  assert.match(src, /输入您收到的卡密 \+ 您的 6 位邀请码，系统全自动排队完成充值，支持实时查询进度！/);
+  assert.match(src, /10亿一单，老号上限 30 单（310亿）、新注册号仅 3 单（40亿）即满！/);
+  assert.match(src, /下单填写您的 6 位邀请码，支付后系统通过 API 全自动排队完成助力充值，支持在「我的订单」实时查询进度！/);
+  assert.doesNotMatch(src, /xingxuan/i, "Must NEVER leak upstream domain or brand in public Muse product details");
+  assert.doesNotMatch(src, /打开官方全自动兑换网址|输入您收到的卡密/);
   assert.doesNotMatch(src, /，！/, "Should clean redundant punctuation '，！' into '！'");
   assert.match(src, /【注意事项】/);
   assert.match(src, /拍前请查看账号剩余可邀请额度，超上限不退；/);

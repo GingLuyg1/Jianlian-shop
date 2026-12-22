@@ -2,7 +2,6 @@
 
 import {
   CheckCircle2,
-  ExternalLink,
   KeyRound,
   ShieldCheck,
   Sparkles,
@@ -81,23 +80,13 @@ export default function MuseProductDetails({ product }: { product: Product }) {
         <section className="rounded-2xl border border-rose-200/90 bg-gradient-to-br from-rose-50/90 via-white to-amber-50/45 p-4 sm:p-5">
           <div className="rounded-xl border border-rose-200 bg-rose-50/90 px-3.5 py-2.5 text-xs leading-6 text-rose-900 sm:text-sm">
             <span className="font-bold">🚨【重要声明】：</span>
-            <span>卡密发出去不是产品本身问题，概不退换！</span>
+            <span>下单提交助力后，非产品本身问题概不退换！</span>
           </div>
 
           <div className="mt-3 rounded-xl border border-blue-200/80 bg-blue-50/60 px-3.5 py-3 text-xs leading-6 text-slate-800 sm:text-sm">
             <div className="font-bold text-blue-900">【重要提醒】</div>
             <p className="mt-1">
-              10亿一单，老号上限30单(310亿)、新注册号仅3单(40亿)即满！请打开官方全自动兑换网址：
-              <a
-                href="https://xingxuan.si/muse"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mx-1 inline-flex items-center gap-1 font-mono font-semibold text-blue-700 underline decoration-blue-400 underline-offset-2 hover:text-blue-900"
-              >
-                <span>https://xingxuan.si/muse</span>
-                <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-              </a>
-              ，输入您收到的卡密 + 您的 6 位邀请码，系统全自动排队完成充值，支持实时查询进度！
+              10亿一单，老号上限 30 单（310亿）、新注册号仅 3 单（40亿）即满！下单填写您的 6 位邀请码，支付后系统通过 API 全自动排队完成助力充值，支持在「我的订单」实时查询进度！
             </p>
           </div>
 
