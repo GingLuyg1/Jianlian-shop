@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { businessTypeLabel, detailLabel, directionLabel, statusLabel } from "@/lib/admin/display-labels";
+import { businessTypeLabel, detailLabel, directionLabel, statusLabel, supplierErrorCodeLabel } from "@/lib/admin/display-labels";
 import { getRefundReasonLabel, resolveRefundChannelDisplay } from "@/lib/refunds/refund-breakdown";
 
 import { loadOrderEvidence } from "@/lib/legal/legal-service";
@@ -203,6 +203,22 @@ async function safeQuery<T>(
 function toFiniteNumber(value: unknown, fallback = 0): number {
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
+}
+
+function normalizeSupplierRelationStatus(status: unknown, retryable?: unknown): string | null {
+  const raw = text(status);
+  if (!raw) return null;
+  const upper = raw.toUpperCase();
+  if (upper === "PENDING") return "pending";
+  if (upper === "PURCHASING") return "processing";
+  if (upper === "RECONCILIATION") return "reviewing";
+  if (upper === "FULFILLED") return "completed";
+  if (upper === "UNCERTAIN") return "uncertain";
+  if (upper === "NEEDS_INPUT") return "needs_input";
+  if (upper === "FAILED" || upper === "FAILED_VALIDATION") {
+    return retryable === true ? "retryable_failed" : "permanent_failed";
+  }
+  return raw;
 }
 
 export function buildOrderCouponSummary(input: {
@@ -759,8 +775,9 @@ export async function loadAdminOrderRelations(
   groups.push(
     group(
       "supplier_fulfillment",
-      supplierFulfillmentResult.rows.map((req) =>
-        relationItem({
+      supplierFulfillmentResult.rows.map((req) => {
+        const normalizedStatus = normalizeSupplierRelationStatus(req.status, req.retryable);
+        return relationItem({
           id: String(req.id),
           label: "供应商采购单",
           businessNo: text(req.provider_order_code) ?? text(req.request_id),
@@ -768,16 +785,16 @@ export async function loadAdminOrderRelations(
             req.supplier ? statusLabel(req.supplier) : "供应商采购",
             text(req.supplier_sku) ? `SKU ${text(req.supplier_sku)}` : null,
             Number(req.attempt_count ?? 0) > 0 ? `第 ${Number(req.attempt_count)} 次尝试` : null,
-            text(req.last_error_code) ? `异常 ${text(req.last_error_code)}` : null,
+            text(req.last_error_code) ? `异常：${supplierErrorCodeLabel(req.last_error_code)}` : null,
           ]
             .filter(Boolean)
             .join(" / "),
-          status: text(req.status),
+          status: normalizedStatus,
           amount: null,
           createdAt: text(req.completed_at) ?? text(req.updated_at) ?? text(req.created_at),
           href: `/admin/supplier-fulfillment?search=${encodeURIComponent(orderNo)}`,
-        })
-      ),
+        });
+      }),
       supplierFulfillmentResult.error
     )
   );
@@ -786,7 +803,7 @@ export async function loadAdminOrderRelations(
       source: "供应商采购",
       title: text(req.completed_at) ? "供应商采购完成" : "发起供应商采购",
       summary: `${req.supplier ? statusLabel(req.supplier) : "供应商"} · ${text(req.provider_order_code) ?? text(req.request_id) ?? "采购单"}`,
-      status: text(req.status),
+      status: normalizeSupplierRelationStatus(req.status, req.retryable),
       occurredAt: text(req.completed_at) ?? text(req.created_at) ?? "",
       href: `/admin/supplier-fulfillment?search=${encodeURIComponent(orderNo)}`,
     });
@@ -901,42 +918,6 @@ export async function loadAdminOrderRelations(
       status: text(event.source),
       occurredAt: text(event.created_at) ?? "",
       href: null,
-    });
-  }
-
-  groups.push(
-    group(
-      "supplier_fulfillment",
-      supplierFulfillmentResult.rows.map((req) =>
-        relationItem({
-          id: String(req.id),
-          label: "供应商采购单",
-          businessNo: text(req.provider_order_code) ?? text(req.request_id),
-          summary: [
-            req.supplier ? statusLabel(req.supplier) : "供应商采购",
-            text(req.supplier_sku) ? `SKU ${text(req.supplier_sku)}` : null,
-            Number(req.attempt_count ?? 0) > 0 ? `第 ${Number(req.attempt_count)} 次尝试` : null,
-            text(req.last_error_code) ? `异常 ${text(req.last_error_code)}` : null,
-          ]
-            .filter(Boolean)
-            .join(" / "),
-          status: text(req.status),
-          amount: null,
-          createdAt: text(req.completed_at) ?? text(req.updated_at) ?? text(req.created_at),
-          href: `/admin/supplier-fulfillment?search=${encodeURIComponent(orderNo)}`,
-        })
-      ),
-      supplierFulfillmentResult.error
-    )
-  );
-  for (const req of supplierFulfillmentResult.rows) {
-    addEvent(events, {
-      source: "供应商采购",
-      title: text(req.completed_at) ? "供应商采购完成" : "发起供应商采购",
-      summary: `${req.supplier ? statusLabel(req.supplier) : "供应商"} · ${text(req.provider_order_code) ?? text(req.request_id) ?? "采购单"}`,
-      status: text(req.status),
-      occurredAt: text(req.completed_at) ?? text(req.created_at) ?? "",
-      href: `/admin/supplier-fulfillment?search=${encodeURIComponent(orderNo)}`,
     });
   }
 

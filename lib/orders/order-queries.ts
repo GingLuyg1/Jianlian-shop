@@ -1,7 +1,7 @@
 ﻿import type { SupabaseClient } from "@supabase/supabase-js";
 import { humanizeErrorMessage } from "@/lib/errors/humanize-error.mjs";
 import { sanitizePublicSkuCode, toPublicProductSlug } from "@/lib/products/public-slug.mjs";
-import { escapeIlikePattern } from "@/lib/security/postgrest-sanitize";
+import { escapeIlikePattern, sanitizePostgrestSearchKeepUnderscore } from "@/lib/security/postgrest-sanitize";
 import {
   ACTIVE_DELIVERY_ATTENTION_ORDER_STATUSES,
   AUTO_DELIVERY_TYPES,
@@ -619,13 +619,15 @@ export async function listAdminOrders(
   const rawSearch = options.search?.trim() ?? "";
   const isUuidSearch = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawSearch);
   const cleanAdminSearchTerm = !isUuidSearch
-    ? rawSearch.slice(0, 120).replace(/[\\%*(),]/g, " ").replace(/\s+/g, " ").trim()
+    ? sanitizePostgrestSearchKeepUnderscore(rawSearch, 120)
     : "";
 
   // Also resolve orders by third-party payment platform order no. / payment session no. / payment no. / coupon redemption code
-  let matchedOrderIdsByRelated: string[] = [];
+  let matchedOrderIdsByPayment: string[] = [];
+  let matchedOrderIdsByCoupon: string[] = [];
   if (cleanAdminSearchTerm && cleanAdminSearchTerm.length >= 3 && !cleanAdminSearchTerm.includes("@")) {
     const likeTerm = `%${cleanAdminSearchTerm}%`;
+    const escapedIlikeTerm = `%${escapeIlikePattern(cleanAdminSearchTerm, 120)}%`;
     const [sessionHits, paymentHits, couponRedemptionHits] = await Promise.all([
       cleanAdminSearchTerm.length >= 4
         ? supabase
@@ -646,22 +648,26 @@ export async function listAdminOrders(
         supabase
           .from("coupon_redemptions")
           .select("order_id")
-          .ilike("coupon_code", likeTerm)
+          .ilike("coupon_code", escapedIlikeTerm)
           .limit(50)
       ).catch(() => ({ data: [] as Array<{ order_id?: string | null }> })),
     ]);
-    const idSet = new Set<string>();
+    const paymentIdSet = new Set<string>();
     for (const row of (sessionHits?.data ?? []) as Array<{ business_id?: string | null }>) {
-      if (row.business_id) idSet.add(row.business_id);
+      if (row.business_id) paymentIdSet.add(row.business_id);
     }
     for (const row of (paymentHits?.data ?? []) as Array<{ order_id?: string | null }>) {
-      if (row.order_id) idSet.add(row.order_id);
+      if (row.order_id) paymentIdSet.add(row.order_id);
     }
+    matchedOrderIdsByPayment = Array.from(paymentIdSet);
+
+    const couponIdSet = new Set<string>();
     for (const row of (couponRedemptionHits?.data ?? []) as Array<{ order_id?: string | null }>) {
-      if (row.order_id) idSet.add(row.order_id);
+      if (row.order_id) couponIdSet.add(row.order_id);
     }
-    matchedOrderIdsByRelated = Array.from(idSet);
+    matchedOrderIdsByCoupon = Array.from(couponIdSet);
   }
+  const matchedOrderIdsByRelated = Array.from(new Set([...matchedOrderIdsByPayment, ...matchedOrderIdsByCoupon]));
 
   const runAdminList = (legacyMode: boolean) => {
     const baseSelect = legacyMode
@@ -687,13 +693,15 @@ export async function listAdminOrders(
     if (!legacyMode && typeof options.hasAddons === "boolean") {
       query = options.hasAddons ? query.gt("addon_amount", 0) : query.eq("addon_amount", 0);
     }
+    let noCouponOrClause: string | null = null;
     if (typeof options.hasCoupon === "boolean") {
       if (legacyMode) {
         query = options.hasCoupon ? query.gt("discount_amount", 0) : query.eq("discount_amount", 0);
+      } else if (options.hasCoupon) {
+        query = query.not("coupon_code", "is", null).neq("coupon_code", "");
       } else {
-        query = options.hasCoupon
-          ? query.not("coupon_code", "is", null).neq("coupon_code", "")
-          : query.is("coupon_code", null);
+        // Match both NULL and empty-string coupon_code; combined with search via single top-level `.or(...)`
+        noCouponOrClause = "coupon_code.is.null,coupon_code.eq.";
       }
     }
     if (options.startDate) query = query.gte("created_at", options.startDate);
@@ -721,8 +729,9 @@ export async function listAdminOrders(
         .or(INVENTORY_SHORTAGE_POSTGREST_OR, { foreignTable: "attention_deliveries" });
     }
 
+    let searchOrClause: string | null = null;
     if (isUuidSearch) {
-      query = query.or(`id.eq.${rawSearch},user_id.eq.${rawSearch},order_no.ilike.%${rawSearch}%`);
+      searchOrClause = `id.eq.${rawSearch},user_id.eq.${rawSearch},order_no.ilike.%${rawSearch}%`;
     } else if (cleanAdminSearchTerm) {
       const orClauses = [
         `order_no.ilike.%${cleanAdminSearchTerm}%`,
@@ -734,7 +743,15 @@ export async function listAdminOrders(
       if (matchedOrderIdsByRelated.length > 0) {
         orClauses.push(`id.in.(${matchedOrderIdsByRelated.join(",")})`);
       }
-      query = query.or(orClauses.join(","));
+      searchOrClause = orClauses.join(",");
+    }
+
+    if (noCouponOrClause && searchOrClause) {
+      query = query.or(`and(or(${noCouponOrClause}),or(${searchOrClause}))`);
+    } else if (noCouponOrClause) {
+      query = query.or(noCouponOrClause);
+    } else if (searchOrClause) {
+      query = query.or(searchOrClause);
     }
 
     return query

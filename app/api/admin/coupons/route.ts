@@ -13,12 +13,22 @@ import {
   getAdminRateLimitKey,
   readBoundedJsonBody,
 } from "@/lib/security/rate-limit";
-import { sanitizePostgrestFilterTerm } from "@/lib/security/postgrest-sanitize";
+import { escapeIlikePattern, sanitizePostgrestSearchKeepUnderscore } from "@/lib/security/postgrest-sanitize";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
 
 const ALLOWED_STATUSES = new Set(["all", "active", "exhausted", "disabled"]);
+
+const IN_QUERY_CHUNK_SIZE = 100;
+
+function chunkArray<T>(items: T[], chunkSize = IN_QUERY_CHUNK_SIZE): T[][] {
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += chunkSize) {
+    chunks.push(items.slice(i, i + chunkSize));
+  }
+  return chunks;
+}
 
 function jsonError(message: string, status = 400, code?: string) {
   return NextResponse.json({ error: message, ...(code ? { code } : {}) }, { status });
@@ -32,7 +42,7 @@ export async function GET(request: Request) {
   if (!service) return jsonError("缺少服务端数据库权限配置", 503);
 
   const url = new URL(request.url);
-  const search = sanitizePostgrestFilterTerm(url.searchParams.get("search") ?? "", 80);
+  const search = sanitizePostgrestSearchKeepUnderscore(url.searchParams.get("search") ?? "", 80);
   const statusParam = (url.searchParams.get("status") ?? "all").trim();
   const status = ALLOWED_STATUSES.has(statusParam) ? statusParam : "all";
   const batch = (url.searchParams.get("batch") ?? "").trim().slice(0, 80);
@@ -60,10 +70,11 @@ export async function GET(request: Request) {
       const matchedCouponIdsByOrder: string[] = [];
       if (search.length >= 4) {
         try {
+          const escapedOrderPattern = `%${escapeIlikePattern(search, 80)}%`;
           const { data: orderHits } = await service
             .from("orders")
             .select("id")
-            .ilike("order_no", `%${search}%`)
+            .ilike("order_no", escapedOrderPattern)
             .limit(30);
           const matchedOrderIds = ((orderHits ?? []) as Array<{ id?: string }>)
             .map((r) => r.id)
@@ -83,6 +94,9 @@ export async function GET(request: Request) {
         }
       }
       const orClauses = [`code.ilike.%${search}%`, `name.ilike.%${search}%`, `batch_label.ilike.%${search}%`];
+      if (/^[A-Za-z0-9_-]{4,40}$/.test(search)) {
+        orClauses.unshift(`code.eq.${search.toUpperCase()}`);
+      }
       if (matchedCouponIdsByOrder.length > 0) {
         orClauses.push(`id.in.(${Array.from(new Set(matchedCouponIdsByOrder)).join(",")})`);
       }
@@ -161,14 +175,7 @@ export async function GET(request: Request) {
     const redemptionsByCoupon = new Map<string, CouponRedemptionLink[]>();
 
     if (pageCouponIds.length > 0) {
-      const { data: pageRedemptions } = await service
-        .from("coupon_redemptions")
-        .select("id,coupon_id,order_id,discount_amount,final_amount,status,created_at,released_at")
-        .in("coupon_id", pageCouponIds)
-        .order("created_at", { ascending: false })
-        .limit(500);
-
-      const pageRedemptionRows = (pageRedemptions ?? []) as Array<{
+      type RawPageRedemptionRow = {
         id?: string;
         coupon_id?: string;
         order_id?: string;
@@ -177,7 +184,21 @@ export async function GET(request: Request) {
         status?: string;
         created_at?: string | null;
         released_at?: string | null;
-      }>;
+      };
+      const redemptionChunkResults = await Promise.all(
+        chunkArray(pageCouponIds, IN_QUERY_CHUNK_SIZE).map((idChunk) =>
+          service
+            .from("coupon_redemptions")
+            .select("id,coupon_id,order_id,discount_amount,final_amount,status,created_at,released_at")
+            .in("coupon_id", idChunk)
+            .order("created_at", { ascending: false })
+            .limit(500)
+        )
+      );
+
+      const pageRedemptionRows = redemptionChunkResults
+        .flatMap((res) => (res.data ?? []) as RawPageRedemptionRow[])
+        .sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")));
 
       const orderIds = Array.from(
         new Set(pageRedemptionRows.map((r) => r.order_id).filter((v): v is string => Boolean(v)))
@@ -187,22 +208,28 @@ export async function GET(request: Request) {
         { order_no: string; status: string | null; payment_status: string | null }
       >();
       if (orderIds.length > 0) {
-        const { data: orderRows } = await service
-          .from("orders")
-          .select("id,order_no,status,payment_status")
-          .in("id", orderIds);
-        for (const o of (orderRows ?? []) as Array<{
-          id?: string;
-          order_no?: string;
-          status?: string | null;
-          payment_status?: string | null;
-        }>) {
-          if (o.id && o.order_no) {
-            orderInfoById.set(o.id, {
-              order_no: o.order_no,
-              status: o.status ?? null,
-              payment_status: o.payment_status ?? null,
-            });
+        const orderChunkResults = await Promise.all(
+          chunkArray(orderIds, IN_QUERY_CHUNK_SIZE).map((orderIdChunk) =>
+            service
+              .from("orders")
+              .select("id,order_no,status,payment_status")
+              .in("id", orderIdChunk)
+          )
+        );
+        for (const chunkRes of orderChunkResults) {
+          for (const o of (chunkRes.data ?? []) as Array<{
+            id?: string;
+            order_no?: string;
+            status?: string | null;
+            payment_status?: string | null;
+          }>) {
+            if (o.id && o.order_no) {
+              orderInfoById.set(o.id, {
+                order_no: o.order_no,
+                status: o.status ?? null,
+                payment_status: o.payment_status ?? null,
+              });
+            }
           }
         }
       }

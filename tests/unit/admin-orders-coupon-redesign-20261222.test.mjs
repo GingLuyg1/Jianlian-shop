@@ -227,11 +227,28 @@ test("[Req 2-2] listAdminOrders supports hasCoupon filtering, coupon_code search
   assert.match(orCall1[1], /coupon_code\.ilike\.%JL1-MDMF3-FQM97%/);
   assert.match(orCall1[1], /id\.in\.\(ord-coupon-1\)/);
 
-  // Case B: hasCoupon = false
+  // Case B: hasCoupon = false (handles NULL or empty string without conflicting with search)
   const { client: c2, ops: ops2 } = createFakeSupabase({ ordersData: [] });
   await listAdminOrders(c2, { hasCoupon: false });
   const ordersQuery2 = ops2.find((o) => o.table === "orders");
-  assert.ok(ordersQuery2.calls.some(([fn, col, val]) => fn === "is" && col === "coupon_code" && val === null));
+  const orCall2 = ordersQuery2.calls.find(([fn]) => fn === "or");
+  assert.ok(orCall2, "hasCoupon=false should filter null and empty-string coupon_code");
+  assert.equal(orCall2[1], "coupon_code.is.null,coupon_code.eq.");
+
+  // Case B2: hasCoupon = false COMBINED with search (single top-level .or with nested and(...))
+  const { client: c2b, ops: ops2b } = createFakeSupabase({ ordersData: [] });
+  await listAdminOrders(c2b, { hasCoupon: false, search: 'VIP_2026_10"(),foo' });
+  const ordersQuery2b = ops2b.find((o) => o.table === "orders");
+  const orCalls2b = ordersQuery2b.calls.filter(([fn]) => fn === "or");
+  assert.equal(orCalls2b.length, 1, "combined hasCoupon=false + search must issue a single .or() call");
+  assert.match(orCalls2b[0][1], /^and\(or\(coupon_code\.is\.null,coupon_code\.eq\.\),or\(/);
+  assert.match(orCalls2b[0][1], /VIP_2026_10 foo/);
+  assert.doesNotMatch(orCalls2b[0][1], /"/, "double quotes must be stripped from PostgREST .or() clauses");
+
+  // Case B3: sanitizePostgrestSearchKeepUnderscore strips quotes/delimiters while preserving underscore coupon codes
+  const sanitizeMod = loadTs("lib/security/postgrest-sanitize.ts", {});
+  assert.equal(sanitizeMod.sanitizePostgrestSearchKeepUnderscore('VIP_2026_10"(),*%\\'), "VIP_2026_10");
+  assert.equal(sanitizeMod.sanitizePostgrestFilterTerm('abc"(),_def'), "abc def");
 
   // Case C: legacy fallback when coupon_code column does not exist (42703)
   const { client: c3, ops: ops3 } = createFakeSupabase({
@@ -476,6 +493,16 @@ test("[Req 2-3] order-relations returns coupon metadata, redemptions, and flags 
   assert.ok(payload);
   assert.equal(payload.couponSummary?.couponCode, "JL1-MDMF3-FQM97");
   assert.ok(payload.couponSummary?.diagnostics.some((d) => d.code === "PAID_ORDER_COUPON_RELEASED"));
+
+  // P1-1 regression: every group key must be strictly unique and supplier_fulfillment appears exactly once
+  const groupKeys = payload.groups.map((g) => g.key);
+  assert.equal(new Set(groupKeys).size, groupKeys.length, `Duplicate relation group keys found: ${groupKeys.join(",")}`);
+  assert.equal(
+    groupKeys.filter((k) => k === "supplier_fulfillment").length,
+    1,
+    "supplier_fulfillment group must appear exactly once"
+  );
+
   const couponGroup = payload.groups.find((g) => g.key === "coupons");
   assert.ok(couponGroup && couponGroup.items.length === 1);
   assert.equal(couponGroup.items[0].href, "/admin/coupons?search=JL1-MDMF3-FQM97");
@@ -485,6 +512,53 @@ test("[Req 2-3] order-relations returns coupon metadata, redemptions, and flags 
   // Timeline records both apply & release events
   assert.ok(payload.timeline.some((e) => e.title === "应用优惠券"));
   assert.ok(payload.timeline.some((e) => e.title === "释放优惠券"));
+
+  // P2-2: supplier_fulfillment uppercase status & error code map to clean Chinese labels without 未识别状态
+  const displayLabels = loadTs("lib/admin/display-labels.ts", {});
+  const supplierPayload = await loadAdminOrderRelations(
+    {
+      from(table) {
+        const base = fakeSupabase.from(table);
+        if (table !== "supplier_fulfillment_requests") return base;
+        const chain = {
+          select() { return chain; },
+          eq() { return chain; },
+          order() { return chain; },
+          limit() {
+            return Promise.resolve({
+              data: [
+                {
+                  id: "sf-1",
+                  order_id: "ord-live-1",
+                  supplier: "bitrefill",
+                  supplier_sku: "gp-jp-1000",
+                  request_id: "REQ-SF-1",
+                  status: "FULFILLED",
+                  retryable: false,
+                  provider_order_code: "BFR-123",
+                  attempt_count: 1,
+                  last_error_code: "BITREFILL_OUT_OF_STOCK",
+                  created_at: "2026-12-09T07:36:15Z",
+                  completed_at: "2026-12-09T07:36:20Z",
+                },
+              ],
+              error: null,
+            });
+          },
+        };
+        return chain;
+      },
+    },
+    "ord-live-1",
+    { isSuperAdmin: false }
+  );
+  const sfGroup = supplierPayload.groups.find((g) => g.key === "supplier_fulfillment");
+  assert.equal(sfGroup.items.length, 1);
+  assert.equal(sfGroup.items[0].status, "completed");
+  assert.equal(displayLabels.statusLabel(sfGroup.items[0].status), "已完成");
+  assert.equal(displayLabels.statusLabel("FULFILLED"), "已完成");
+  assert.match(sfGroup.items[0].summary, /Bitrefill 商品缺货/);
+  assert.doesNotMatch(sfGroup.items[0].summary, /BITREFILL_OUT_OF_STOCK/);
 });
 
 // ============================================================================
@@ -517,6 +591,9 @@ test("[Req 1 & 2 & 3] UI source contracts enforce zero-overflow min-w-0 chain, b
   assert.match(couponsPage, /searchParams\.get\("search"\)/);
   assert.match(couponsPage, /\/admin\/orders\?search=\$\{encodeURIComponent\(/);
   assert.match(couponsApi, /redemptions:\s*links\.slice\(0,\s*10\)/);
+  assert.match(couponsApi, /sanitizePostgrestSearchKeepUnderscore/);
+  assert.match(couponsApi, /chunkArray\(/);
+  assert.match(couponsApi, /IN_QUERY_CHUNK_SIZE = 100/);
 
   // Req 3: Refactored AdminOrderDetailDrawer preserves all critical controls & security boundaries
   assert.match(ordersPage, /import AdminOrderDetailDrawer from "@\/components\/admin\/orders\/AdminOrderDetailDrawer"/);
@@ -529,7 +606,7 @@ test("[Req 1 & 2 & 3] UI source contracts enforce zero-overflow min-w-0 chain, b
   assert.match(drawer, /退回平台余额/);
   assert.match(drawer, /补录原路退回/);
   assert.match(drawer, /查看该用户/);
-  assert.match(drawer, /查看该用户全部订单/);
+  assert.match(drawer, /href=\{userOrdersHref\}[\s\S]{0,80}onClick=\{\(\) => onClose\(\)\}[\s\S]{0,400}查看该用户全部订单/);
   assert.match(drawer, /资金与优惠券对账/);
   assert.match(drawer, /AdminConfirmDialog/);
 });

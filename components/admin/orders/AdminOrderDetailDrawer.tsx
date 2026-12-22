@@ -1072,6 +1072,7 @@ export default function AdminOrderDetailDrawer(props: AdminOrderDetailDrawerProp
               {userOrdersHref ? (
                 <Link
                   href={userOrdersHref}
+                  onClick={() => onClose()}
                   className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-blue-200 hover:bg-blue-50/70 hover:text-blue-700"
                 >
                   <ShoppingBag className="h-3 w-3" />

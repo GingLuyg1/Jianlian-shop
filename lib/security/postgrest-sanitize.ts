@@ -1,12 +1,26 @@
 /**
  * Sanitizes user input for PostgREST `.or(...)` filter expressions so operators
- * like `,`, `(`, `)`, `*`, `\`, `%`, `_` cannot inject extra clauses or DoS wildcards.
+ * like `,`, `(`, `)`, `"`, `*`, `\`, `%`, `_` cannot inject extra clauses or DoS wildcards.
  */
 export function sanitizePostgrestFilterTerm(raw: string, maxLength = 120): string {
   return String(raw ?? "")
     .trim()
     .slice(0, maxLength)
-    .replace(/[\\%_*(),]/g, " ")
+    .replace(/[\\%_*(),"]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Sanitizes user input for PostgREST `.or(...)` search clauses while preserving
+ * legitimate underscore characters (e.g. coupon codes like `VIP_2026_10`, order/SKU identifiers).
+ * Strips PostgREST syntax delimiters `,`, `(`, `)`, `"`, `*`, `\`, `%` to prevent PGRST100 & injection.
+ */
+export function sanitizePostgrestSearchKeepUnderscore(raw: string, maxLength = 120): string {
+  return String(raw ?? "")
+    .trim()
+    .slice(0, maxLength)
+    .replace(/[\\%*(),"]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
