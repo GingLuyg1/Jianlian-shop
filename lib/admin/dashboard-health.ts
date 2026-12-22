@@ -24,11 +24,50 @@ type SeriesCheck = {
 };
 
 // Two missed 90-second refreshes. Age the displayed result even if a request hangs.
-const STALE_AFTER_MS = 180_000;
+export const DASHBOARD_STALE_AFTER_MS = 180_000;
+// Keep series cache TTL strictly below DASHBOARD_STALE_AFTER_MS so cached checks
+// never arrive already close to or past the 3-minute stale boundary.
+export const DASHBOARD_SERIES_CACHE_TTL_MS = 90_000;
+const STALE_AFTER_MS = DASHBOARD_STALE_AFTER_MS;
 
 export function currentDashboardStatus(row: SystemStatus, now: number): Status {
   if (!row.checkedAt) return row.value === "正常" ? "未知" : row.value;
   return now - Date.parse(row.checkedAt) >= STALE_AFTER_MS ? "已过期" : row.value;
+}
+
+export function computeNextDashboardRefreshDelayMs(
+  rows: readonly SystemStatus[] | null | undefined,
+  now: number,
+  options?: {
+    minDelayMs?: number;
+    maxDelayMs?: number;
+    refreshBeforeStaleMs?: number;
+  }
+): { delayMs: number; forceFresh: boolean } {
+  const minDelayMs = options?.minDelayMs ?? 15_000;
+  const maxDelayMs = options?.maxDelayMs ?? 110_000;
+  const refreshBeforeStaleMs = options?.refreshBeforeStaleMs ?? 35_000;
+
+  let oldestCheckedAt = Number.POSITIVE_INFINITY;
+  for (const row of rows ?? []) {
+    if (!row.checkedAt) continue;
+    const parsed = Date.parse(row.checkedAt);
+    if (Number.isFinite(parsed) && parsed < oldestCheckedAt) {
+      oldestCheckedAt = parsed;
+    }
+  }
+
+  if (!Number.isFinite(oldestCheckedAt)) {
+    return { delayMs: maxDelayMs, forceFresh: false };
+  }
+
+  const ageMs = Math.max(0, now - oldestCheckedAt);
+  const refreshTargetMs = STALE_AFTER_MS - refreshBeforeStaleMs;
+  const remainingMs = refreshTargetMs - ageMs;
+  const delayMs = Math.max(minDelayMs, Math.min(maxDelayMs, remainingMs));
+  // If the oldest check will exceed cache TTL when the refresh fires, request a fresh probe.
+  const forceFresh = ageMs + delayMs >= DASHBOARD_SERIES_CACHE_TTL_MS;
+  return { delayMs, forceFresh };
 }
 
 function check(...signals: unknown[]): Status {

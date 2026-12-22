@@ -122,7 +122,7 @@ export default function AdminDashboardPage() {
             </Card>
           </div>
 
-          <div className="dashboard-sales-grid grid shrink-0 min-h-[300px] min-w-0 grid-cols-1 items-stretch gap-4 xl:grid-cols-3 lg:gap-3">
+          <div className="dashboard-sales-grid grid shrink-0 min-h-[300px] min-w-0 grid-cols-1 items-start gap-4 xl:grid-cols-3 lg:gap-3">
             <DashboardProductSalesCard dashboard={dashboard} />
 
             <div className="space-y-4 xl:col-span-1">

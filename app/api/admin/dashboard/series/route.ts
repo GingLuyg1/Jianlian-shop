@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { requireApiAdmin } from "@/lib/admin/api-auth";
+import { DASHBOARD_SERIES_CACHE_TTL_MS } from "@/lib/admin/dashboard-health";
 import { createKeyedTtlCache } from "@/lib/cache/server-memory-cache";
 import {
   DASHBOARD_PAYMENT_CALLBACKS_SELECT,
@@ -19,8 +20,8 @@ const MAX_VISITS_ROWS = 50_000;
 
 const dashboardSeriesCache = createKeyedTtlCache<Record<string, unknown>>({
   // Egress guard: isolated in "dashboard_series" namespace so frequent summary invalidations
-  // (tickets/orders/refunds) never bust the 5-minute heavy series cache; ?refresh=1 still bypasses.
-  ttlMs: 300_000,
+  // never bust the series cache, while staying strictly below the 3-minute health stale window.
+  ttlMs: DASHBOARD_SERIES_CACHE_TTL_MS,
   maxEntries: 6,
   namespaces: ["dashboard_series"],
 });

@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
@@ -12,6 +14,7 @@ import {
   ChevronRight,
   Clock,
   Compass,
+  ExternalLink,
   Eye,
   Filter,
   GitBranch,
@@ -21,6 +24,7 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  ShieldAlert,
   ShoppingBag,
   SlidersHorizontal,
   Users,
@@ -39,16 +43,21 @@ import {
   type FunnelStepRow,
 } from "@/components/admin/behavior/BehaviorCharts";
 import { Button } from "@/components/ui/button";
+import {
+  translateBehaviorPath,
+  translateBehaviorPathSequence,
+  type SessionTimelineEntry,
+} from "@/lib/analytics/behavior-presentation";
 import type { report } from "@/lib/analytics/report";
 import { cn } from "@/lib/utils";
 
 type Report = ReturnType<typeof report>;
 
 const TABS = [
-  { id: 0, label: "流量概览", icon: BarChart3 },
-  { id: 1, label: "匿名访问路径", icon: GitBranch },
-  { id: 2, label: "转化漏斗", icon: Filter },
-  { id: 3, label: "商品表现", icon: ShoppingBag },
+  { id: 0, slug: "overview", label: "流量概览", icon: BarChart3 },
+  { id: 1, slug: "paths", label: "匿名访问路径", icon: GitBranch },
+  { id: 2, slug: "funnel", label: "转化漏斗", icon: Filter },
+  { id: 3, slug: "products", label: "商品表现", icon: ShoppingBag },
 ] as const;
 
 const DATE_PRESETS = [
@@ -66,7 +75,7 @@ const FILTER_FIELDS = {
   sku: "规格 SKU",
 } as const;
 
-type ProductSortKey = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+type ProductSortKey = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 8 | 10;
 
 const PRODUCT_COLUMNS: ReadonlyArray<{
   index: ProductSortKey;
@@ -75,16 +84,16 @@ const PRODUCT_COLUMNS: ReadonlyArray<{
 }> = [
   { index: 0, label: "商品", align: "left" },
   { index: 1, label: "分类", align: "left" },
-  { index: 2, label: "展示", align: "right" },
-  { index: 3, label: "点击", align: "right" },
-  { index: 4, label: "详情", align: "right" },
-  { index: 5, label: "选规格", align: "right" },
+  { index: 2, label: "列表曝光", align: "right" },
+  { index: 3, label: "列表点击", align: "right" },
+  { index: 4, label: "详情浏览", align: "right" },
+  { index: 5, label: "选择规格", align: "right" },
   { index: 6, label: "购买尝试", align: "right" },
-  { index: 7, label: "下单", align: "right" },
-  { index: 8, label: "支付订单", align: "right" },
-  { index: 9, label: "支付金额", align: "right" },
+  { index: 8, label: "成交单 / 金额", align: "right" },
   { index: 10, label: "详情转化", align: "right" },
 ];
+
+const CLIENT_CACHE_TTL_MS = 60_000;
 
 const getBeijingDate = (ago: number) =>
   new Date(Date.now() + 28800000 - ago * 86400000).toISOString().slice(0, 10);
@@ -96,19 +105,20 @@ function parsePercent(value: string | number): number {
   return Number.isFinite(n) ? n : -1;
 }
 
-function parseMoneySortable(value: string | number): number {
-  if (typeof value === "number") return Number.isFinite(value) ? value : -1;
-  const matches = value.match(/\d+(?:\.\d+)?/g);
-  if (!matches || !matches.length) return -1;
-  return matches.reduce((sum, item) => sum + Number(item), 0);
-}
-
 function formatDuration(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds <= 0) return "0 秒";
   if (seconds < 60) return `${seconds} 秒`;
   const mins = Math.floor(seconds / 60);
   const secs = seconds % 60;
   return secs > 0 ? `${mins} 分 ${secs} 秒` : `${mins} 分钟`;
+}
+
+function resolveInitialTab(): number {
+  if (typeof window === "undefined") return 0;
+  const raw = new URLSearchParams(window.location.search).get("tab");
+  if (!raw) return 0;
+  const matched = TABS.find((t) => t.slug === raw || String(t.id) === raw);
+  return matched ? matched.id : 0;
 }
 
 function FunnelPerspectiveCard({
@@ -200,14 +210,132 @@ function FunnelPerspectiveCard({
   );
 }
 
+function SessionTimelineList({ entries }: { entries: readonly SessionTimelineEntry[] }) {
+  const [expandedGroups, setExpandedGroups] = useState<Record<number, boolean>>({});
+
+  return (
+    <ol className="mt-3 space-y-2 border-l-2 border-blue-100 pl-4 text-xs">
+      {entries.map((entry, idx) => {
+        if (entry.type === "page") {
+          return (
+            <li key={`page-${idx}`} className="relative leading-5 text-slate-700">
+              <span
+                aria-hidden="true"
+                className="absolute -left-[21px] top-1.5 h-2 w-2 rounded-full border-2 border-blue-500 bg-white"
+              />
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-mono text-[11px] text-slate-400">{entry.time}</span>
+                <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700">
+                  访问页面
+                </span>
+                <span className="font-medium text-slate-900">{entry.pathLabel}</span>
+                <span className="font-mono text-[10px] text-slate-400">{entry.path}</span>
+              </div>
+            </li>
+          );
+        }
+
+        if (entry.type === "show_batch") {
+          const isOpen = Boolean(expandedGroups[idx]);
+          return (
+            <li key={`show-batch-${idx}`} className="relative leading-5 text-slate-600">
+              <span
+                aria-hidden="true"
+                className="absolute -left-[21px] top-1.5 h-2 w-2 rounded-full border-2 border-slate-300 bg-white"
+              />
+              <div className="rounded-xl border border-slate-200/80 bg-slate-50/75 px-2.5 py-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-mono text-[11px] text-slate-400">{entry.time}</span>
+                    <span className="rounded bg-slate-200/75 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                      列表曝光已折叠
+                    </span>
+                    <span className="text-slate-700">{entry.summary}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExpandedGroups((prev) => ({
+                        ...prev,
+                        [idx]: !prev[idx],
+                      }))
+                    }
+                    className="inline-flex items-center gap-0.5 text-[11px] font-medium text-blue-600 hover:text-blue-800 cursor-pointer"
+                  >
+                    <span>{isOpen ? "收起商品列表" : "展开查看"}</span>
+                    <ChevronDown className={cn("h-3 w-3 transition-transform", isOpen && "rotate-180")} />
+                  </button>
+                </div>
+
+                {isOpen ? (
+                  <div className="mt-2 flex flex-wrap gap-1.5 border-t border-slate-200/70 pt-2">
+                    {entry.items.map((item, itemIdx) => (
+                      <span
+                        key={`${item.title}-${itemIdx}`}
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-slate-700"
+                      >
+                        <span>{item.title}</span>
+                        {item.sku ? <span className="text-[10px] text-slate-400">({item.sku})</span> : null}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            </li>
+          );
+        }
+
+        const isConversion = entry.k === "buy" || entry.k === "order" || entry.k === "paid";
+        const isWarn = entry.k === "failed" || entry.k === "payment_error";
+        return (
+          <li key={`ev-${idx}`} className="relative leading-5 text-slate-700">
+            <span
+              aria-hidden="true"
+              className={cn(
+                "absolute -left-[21px] top-1.5 h-2 w-2 rounded-full border-2 bg-white",
+                isConversion
+                  ? "border-emerald-500"
+                  : isWarn
+                    ? "border-rose-500"
+                    : "border-orange-400"
+              )}
+            />
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="font-mono text-[11px] text-slate-400">{entry.time}</span>
+              <span
+                className={cn(
+                  "rounded px-1.5 py-0.5 text-[10px] font-semibold",
+                  isConversion
+                    ? "bg-emerald-50 text-emerald-700"
+                    : isWarn
+                      ? "bg-rose-50 text-rose-700"
+                      : "bg-orange-50 text-orange-700"
+                )}
+              >
+                {entry.label}
+              </span>
+              {entry.title ? <span className="font-medium text-slate-800">{entry.title}</span> : null}
+              {entry.sku ? <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500">{entry.sku}</span> : null}
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 export default function BehaviorPage() {
-  const [tab, setTab] = useState<number>(0);
+  const [tab, setTab] = useState<number>(resolveInitialTab);
   const [data, setData] = useState<Report>();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(true);
   const [showMoreFilters, setShowMoreFilters] = useState(false);
   const [showMethodology, setShowMethodology] = useState(false);
+  const [showDetailCharts, setShowDetailCharts] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
+
+  // 客户端会话级缓存：避免在 7 天 / 30 天与筛选项之间来回切换时重复等待网络往返
+  const clientCacheRef = useRef<Map<string, { data: Report; cachedAt: number }>>(new Map());
 
   // 商品表现表排序与搜索
   const [productQuery, setProductQuery] = useState("");
@@ -221,6 +349,7 @@ export default function BehaviorPage() {
   const offset = Math.max(0, Number(params.get("offset")) || 0);
   const currentFrom = params.get("from") || "";
   const currentTo = params.get("to") || "";
+  const currentAnomalyFilter = params.get("anomaly") || "";
 
   const activeAdvancedCount = useMemo(() => {
     let count = 0;
@@ -256,19 +385,45 @@ export default function BehaviorPage() {
     setParams(new URLSearchParams({ from: getBeijingDate(6), to: getBeijingDate(0) }));
   }, []);
 
+  const handleManualRefresh = useCallback(() => {
+    clientCacheRef.current.clear();
+    setRefreshToken((n) => n + 1);
+  }, []);
+
   useEffect(() => {
+    const queryStr = params.toString();
+    const isManualRefresh = refreshToken > 0;
+    const cached = clientCacheRef.current.get(queryStr);
+    if (!isManualRefresh && cached && Date.now() - cached.cachedAt < CLIENT_CACHE_TTL_MS) {
+      setData(cached.data);
+      setError("");
+      setPending(false);
+      return;
+    }
+
     const controller = new AbortController();
     setPending(true);
     setError("");
-    fetch("/api/admin/behavior?" + params.toString(), {
+    const requestParams = new URLSearchParams(params);
+    if (isManualRefresh) requestParams.set("refresh", "1");
+
+    fetch("/api/admin/behavior?" + requestParams.toString(), {
       signal: controller.signal,
       cache: "no-store",
     })
       .then((r) => r.json())
       .then((d) => {
         if (controller.signal.aborted) return;
-        if (d.error || !d.metrics) setError(d.error || "无访问权限");
-        else setData(d);
+        if (d.error || !d.metrics) {
+          setError(d.error || "无访问权限");
+        } else {
+          clientCacheRef.current.set(queryStr, { data: d, cachedAt: Date.now() });
+          if (clientCacheRef.current.size > 16) {
+            const oldestKey = clientCacheRef.current.keys().next().value;
+            if (oldestKey) clientCacheRef.current.delete(oldestKey);
+          }
+          setData(d);
+        }
       })
       .catch(() => {
         if (!controller.signal.aborted) setError("读取失败，请刷新重试");
@@ -288,7 +443,9 @@ export default function BehaviorPage() {
     }
   };
 
+  // 仅在商品表现视图计算排序，避免切换漏斗/概览时产生无意义重算
   const sortedProducts = useMemo(() => {
+    if (tab !== 3) return [];
     const rows = data?.products ?? [];
     const q = productQuery.trim().toLowerCase();
     const filtered = q
@@ -305,8 +462,6 @@ export default function BehaviorPage() {
       let cmp = 0;
       if (productSortKey === 0 || productSortKey === 1) {
         cmp = String(va ?? "").localeCompare(String(vb ?? ""), "zh-CN");
-      } else if (productSortKey === 9) {
-        cmp = parseMoneySortable(va) - parseMoneySortable(vb);
       } else if (productSortKey === 10) {
         cmp = parsePercent(va) - parsePercent(vb);
       } else {
@@ -316,7 +471,30 @@ export default function BehaviorPage() {
     });
 
     return filtered;
-  }, [data?.products, productQuery, productSortKey, productSortDir]);
+  }, [tab, data?.products, productQuery, productSortKey, productSortDir]);
+
+  const productFunnelSummary = useMemo(() => {
+    const rows = data?.products ?? [];
+    let totalShows = 0;
+    let totalClicks = 0;
+    let totalDetails = 0;
+    let totalPaid = 0;
+    let lowConvCount = 0;
+    for (const row of rows) {
+      const shows = Number(row[2] ?? 0);
+      const clicks = Number(row[3] ?? 0);
+      const details = Number(row[4] ?? 0);
+      const paid = Number(row[8] ?? 0);
+      totalShows += shows;
+      totalClicks += clicks;
+      totalDetails += details;
+      totalPaid += paid;
+      if (shows >= 20 && paid === 0) lowConvCount += 1;
+    }
+    const ctr = totalShows > 0 ? `${((totalClicks / totalShows) * 100).toFixed(1)}%` : "—";
+    const detailToPaid = totalDetails > 0 ? `${((totalPaid / totalDetails) * 100).toFixed(1)}%` : "—";
+    return { totalShows, totalClicks, totalDetails, totalPaid, ctr, detailToPaid, lowConvCount };
+  }, [data?.products]);
 
   const uv = Number(data?.metrics?.[0] ?? 0);
   const pv = Number(data?.metrics?.[1] ?? 0);
@@ -338,12 +516,19 @@ export default function BehaviorPage() {
   const pageSize = 25;
   const currentPage = Math.floor(offset / pageSize) + 1;
   const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / pageSize));
+  const anomalySummary = data?.anomalySummary ?? {
+    total: data?.total ?? 0,
+    flagged: 0,
+    highRisk: 0,
+    suspect: 0,
+    normal: data?.total ?? 0,
+  };
 
   return (
     <AdminPageShell
       variant="v2"
       title="用户行为分析"
-      description="匿名流量趋势、来源与设备分布、访客/会话双视角转化漏斗及商品转化表现"
+      description="匿名流量趋势、来源与设备融合分析、访客/会话双视角转化漏斗及中文会话轨迹洞察"
       actions={
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -362,7 +547,7 @@ export default function BehaviorPage() {
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => setRefreshToken((n) => n + 1)}
+            onClick={handleManualRefresh}
             disabled={pending}
             className="h-9 gap-1.5 rounded-xl bg-white/85 text-xs"
           >
@@ -484,7 +669,7 @@ export default function BehaviorPage() {
                     <option value="">全部</option>
                     {data?.options[key].map((opt) => (
                       <option key={opt} value={opt}>
-                        {opt}
+                        {key === "entry" ? `${translateBehaviorPath(opt).label} (${opt})` : opt}
                       </option>
                     ))}
                   </select>
@@ -509,12 +694,12 @@ export default function BehaviorPage() {
               <li>北京时间，按区间内首次浏览归因；「直接或站内」含来源缺失，不能直接判断是否自然流量。</li>
               <li>商品筛选保留接触该商品的整个会话，但商品表现指标仅统计匹配事件；历史无埋点浏览不进入漏斗，拦截、跨设备与跨日截断可能导致缺失。</li>
               <li>转化漏斗要求同一会话内依次到达，购买与订单匹配商品和规格，支付匹配原订单；仅跳步到达单独列示，不进入顺序转化率，区间外付款不计。</li>
-              <li>商品展示按页面卡片可见一半去重；未绑定规格的展示与点击不分摊至 SKU；详情转化按浏览详情后支付同商品会话占比，金额为确认支付总额（含后续退款）。</li>
+              <li>商品列表页同一秒内批量曝光事件会自动折叠归并，避免误判为异常高频；疑似爬虫/脚本识别仅基于真实切页频率与路径特征做只读标注，不自动封禁客户。</li>
             </ul>
           </GlassCard>
         ) : null}
 
-        {/* 视图切换胶囊导航 + 历史浏览轻量提示 */}
+        {/* 视图切换胶囊导航 + 非阻塞加载状态提示 */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <nav
             aria-label="用户行为分析视图切换"
@@ -538,20 +723,42 @@ export default function BehaviorPage() {
                 >
                   <Icon className="h-3.5 w-3.5" />
                   <span>{item.label}</span>
+                  {item.id === 1 && anomalySummary.flagged > 0 ? (
+                    <span
+                      className={cn(
+                        "rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums",
+                        active ? "bg-rose-500 text-white" : "bg-rose-100 text-rose-700"
+                      )}
+                    >
+                      {anomalySummary.flagged} 异常
+                    </span>
+                  ) : null}
                 </button>
               );
             })}
           </nav>
 
-          {data && (data.historical > 0 || data.missing > 0) ? (
-            <div className="flex items-center gap-2 rounded-xl border border-amber-200/80 bg-amber-50/75 px-3 py-1.5 text-xs text-amber-900">
-              <Clock className="h-3.5 w-3.5 shrink-0 text-amber-600" />
-              <span className="tabular-nums">
-                历史/设备未知浏览 <strong>{data.historical.toLocaleString("zh-CN")}</strong> 次（无会话标识{" "}
-                <strong>{data.missing.toLocaleString("zh-CN")}</strong> 次，仅计入 UV/PV）
-              </span>
-            </div>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-2">
+            {pending && data ? (
+              <div
+                role="status"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50/90 px-3 py-1.5 text-xs font-medium text-blue-700"
+              >
+                <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                <span>正在加载 {currentFrom} 至 {currentTo} 数据…</span>
+              </div>
+            ) : null}
+
+            {data && (data.historical > 0 || data.missing > 0) ? (
+              <div className="flex items-center gap-2 rounded-xl border border-amber-200/80 bg-amber-50/75 px-3 py-1.5 text-xs text-amber-900">
+                <Clock className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                <span className="tabular-nums">
+                  历史/设备未知浏览 <strong>{data.historical.toLocaleString("zh-CN")}</strong> 次（无会话标识{" "}
+                  <strong>{data.missing.toLocaleString("zh-CN")}</strong> 次，仅计入 UV/PV）
+                </span>
+              </div>
+            ) : null}
+          </div>
         </div>
 
         {/* 主体内容区：加载 / 错误 / 4 个分析视图 */}
@@ -574,11 +781,11 @@ export default function BehaviorPage() {
             <AdminErrorState
               title="行为分析数据读取失败"
               description={error}
-              onRetry={() => setRefreshToken((n) => n + 1)}
+              onRetry={handleManualRefresh}
             />
           </GlassCard>
         ) : data ? (
-          <>
+          <div className={cn("transition-opacity duration-150", pending && "opacity-70")}>
             {/* Tab 0：流量概览 */}
             {tab === 0 ? (
               <div className="space-y-4">
@@ -619,7 +826,10 @@ export default function BehaviorPage() {
                     <div className="text-2xl font-bold tracking-tight tabular-nums text-slate-950">
                       {sessionsCount.toLocaleString("zh-CN")}
                     </div>
-                    <div className="text-[11px] text-slate-500 tabular-nums">明细可查 {data.total.toLocaleString("zh-CN")} 条会话</div>
+                    <div className="text-[11px] text-slate-500 tabular-nums">
+                      明细可查 {anomalySummary.total.toLocaleString("zh-CN")} 条
+                      {anomalySummary.flagged > 0 ? ` · 含 ${anomalySummary.flagged} 条疑似异常` : ""}
+                    </div>
                   </GlassCard>
 
                   <GlassCard variant="elevated" interactive padding="md" className="space-y-1.5">
@@ -636,41 +846,54 @@ export default function BehaviorPage() {
                   </GlassCard>
                 </div>
 
-                {/* 每日 UV / PV / 会话趋势折线面积图 */}
-                <GlassCard padding="md">
-                  <BehaviorTrendChart rows={data.trend} />
+                {/* 每日流量趋势（已融合外部来源与设备分布切换、悬停详情和底部占比条） */}
+                <GlassCard padding="md" className="space-y-3">
+                  <BehaviorTrendChart
+                    rows={data.trend}
+                    sources={data.sources}
+                    devices={data.devices}
+                    dailySources={data.dailySources}
+                    dailyDevices={data.dailyDevices}
+                  />
+                  <div className="flex justify-end border-t border-slate-100 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowDetailCharts((v) => !v)}
+                      aria-expanded={showDetailCharts}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-blue-600 cursor-pointer"
+                    >
+                      <span>{showDetailCharts ? "收起来源与设备横向排行图" : "展开来源与设备横向排行图"}</span>
+                      <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", showDetailCharts && "rotate-180")} />
+                    </button>
+                  </div>
+                  {showDetailCharts ? (
+                    <div className="grid gap-4 border-t border-slate-100 pt-3 xl:grid-cols-2">
+                      <BehaviorHorizontalBarChart
+                        title="外部来源分布"
+                        subtitle="按区间内会话首次落地归因（Top 8）"
+                        rows={data.sources}
+                        color="#2563eb"
+                        accentColor="#60a5fa"
+                        emptyTitle="暂无外部来源记录"
+                      />
+                      <BehaviorHorizontalBarChart
+                        title="设备类别分布"
+                        subtitle="桌面 / 手机 / 平板会话占比"
+                        rows={data.devices}
+                        color="#f97316"
+                        accentColor="#fbbf24"
+                        emptyTitle="暂无设备分布记录"
+                      />
+                    </div>
+                  ) : null}
                 </GlassCard>
 
-                {/* 外部来源 & 设备分布横向条形图 */}
-                <div className="grid gap-4 xl:grid-cols-2">
-                  <GlassCard padding="md">
-                    <BehaviorHorizontalBarChart
-                      title="外部来源分布"
-                      subtitle="按区间内会话首次落地归因（Top 8）"
-                      rows={data.sources}
-                      color="#2563eb"
-                      accentColor="#60a5fa"
-                      emptyTitle="暂无外部来源记录"
-                    />
-                  </GlassCard>
-                  <GlassCard padding="md">
-                    <BehaviorHorizontalBarChart
-                      title="设备类别分布"
-                      subtitle="桌面 / 手机 / 平板会话占比"
-                      rows={data.devices}
-                      color="#f97316"
-                      accentColor="#fbbf24"
-                      emptyTitle="暂无设备分布记录"
-                    />
-                  </GlassCard>
-                </div>
-
-                {/* 首次入口页排行 */}
+                {/* 首次落地入口页排行（全中文大白话 + 浅灰原路径） */}
                 <GlassCard padding="md" className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <div>
                       <h3 className="text-sm font-semibold text-slate-900">首次落地入口页排行</h3>
-                      <p className="text-xs text-slate-500">用户进入站点的首个页面及对应会话量</p>
+                      <p className="text-xs text-slate-500">用户进入站点的首个页面（已翻译为中文页面名称，小字保留原始路径）</p>
                     </div>
                     <AdminStatusBadge tone="neutral" size="compact">
                       共 {data.entries.length} 个入口页
@@ -682,6 +905,7 @@ export default function BehaviorPage() {
                     <div className="grid gap-2 md:grid-cols-2">
                       {data.entries.slice(0, 12).map(([entryPath, count], idx) => {
                         const pct = Math.max(4, Math.round((Number(count) / maxEntryCount) * 100));
+                        const translated = translateBehaviorPath(entryPath);
                         return (
                           <div
                             key={entryPath}
@@ -692,9 +916,14 @@ export default function BehaviorPage() {
                                 <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-slate-100 font-mono text-[10px] font-bold text-slate-600">
                                   {idx + 1}
                                 </span>
-                                <span className="truncate font-mono text-slate-800" title={entryPath}>
-                                  {entryPath}
-                                </span>
+                                <div className="min-w-0">
+                                  <div className="truncate font-semibold text-slate-900" title={`${translated.label} (${entryPath})`}>
+                                    {translated.label}
+                                  </div>
+                                  <div className="truncate font-mono text-[10px] text-slate-400">
+                                    {entryPath}
+                                  </div>
+                                </div>
                               </div>
                               <span className="shrink-0 font-semibold tabular-nums text-slate-900">
                                 {Number(count).toLocaleString("zh-CN")} 会话
@@ -723,7 +952,7 @@ export default function BehaviorPage() {
                     <div className="flex items-center justify-between gap-2">
                       <div>
                         <h3 className="text-sm font-semibold text-slate-900">高频浏览路径</h3>
-                        <p className="text-xs text-slate-500">按完整页面访问轨迹聚合</p>
+                        <p className="text-xs text-slate-500">按完整页面访问轨迹聚合（已翻译为中文页面名称）</p>
                       </div>
                       <AdminStatusBadge tone="info" size="compact">
                         单页跳出率 {data.bounce}
@@ -735,12 +964,18 @@ export default function BehaviorPage() {
                       <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
                         {data.paths.slice(0, 15).map(([pathSeq, count]) => {
                           const pct = Math.max(4, Math.round((Number(count) / maxPathCount) * 100));
+                          const zhSeq = translateBehaviorPathSequence(pathSeq);
                           return (
                             <div key={pathSeq} className="rounded-xl border border-slate-200/75 bg-white/80 p-2.5">
                               <div className="flex items-start justify-between gap-2 text-xs">
-                                <span className="break-all font-mono text-[11px] leading-5 text-slate-800">
-                                  {pathSeq}
-                                </span>
+                                <div className="min-w-0 space-y-0.5">
+                                  <div className="break-words font-medium leading-5 text-slate-900">
+                                    {zhSeq}
+                                  </div>
+                                  <div className="break-all font-mono text-[10px] text-slate-400">
+                                    {pathSeq}
+                                  </div>
+                                </div>
                                 <span className="shrink-0 rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-blue-700">
                                   {Number(count).toLocaleString("zh-CN")}
                                 </span>
@@ -791,92 +1026,196 @@ export default function BehaviorPage() {
                   </GlassCard>
                 </div>
 
-                {/* 匿名会话路径明细卡片化 */}
+                {/* 匿名会话路径明细卡片化（中文化 + 折叠曝光 + 疑似爬虫/异常脚本一键筛选） */}
                 <GlassCard padding="md" className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="space-y-1">
                       <h3 className="text-sm font-semibold text-slate-900">
-                        匿名会话路径明细 · 共 {data.total.toLocaleString("zh-CN")} 次会话
+                        匿名会话路径明细 · 当前筛选 {data.total.toLocaleString("zh-CN")} 次会话
                       </h3>
-                      <p className="mt-0.5 text-xs text-slate-500">
-                        停留时长按首末客户端事件估算（单次事件为 0 秒，不含最后一页后续时间）
+                      <p className="text-xs text-slate-500">
+                        列表页同秒批量商品曝光已自动折叠；异常高频/疑似爬虫仅基于真实切页频率与路径特征作只读标记，不会自动封禁客户
                       </p>
                     </div>
-                    <div className="flex items-center gap-2 text-xs text-slate-600 tabular-nums">
-                      <span>
-                        第 {currentPage} / {totalPages} 页
-                      </span>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={offset <= 0}
-                        onClick={() => change("offset", String(Math.max(0, offset - pageSize)))}
-                        className="h-8 gap-1 rounded-xl px-2.5 text-xs"
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {/* 疑似脚本/爬虫一键筛选 */}
+                      <div
+                        role="group"
+                        aria-label="会话异常筛选"
+                        className="inline-flex items-center rounded-xl border border-slate-200/90 bg-slate-100/80 p-0.5 text-xs"
                       >
-                        <ChevronLeft className="h-3.5 w-3.5" />
-                        上一页
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={offset + pageSize >= data.total}
-                        onClick={() => change("offset", String(offset + pageSize))}
-                        className="h-8 gap-1 rounded-xl px-2.5 text-xs"
-                      >
-                        下一页
-                        <ChevronRight className="h-3.5 w-3.5" />
-                      </Button>
+                        {(
+                          [
+                            { value: "", label: `全部 (${anomalySummary.total})` },
+                            { value: "flagged", label: `疑似脚本/爬虫 (${anomalySummary.flagged})` },
+                            { value: "normal", label: `正常访客 (${anomalySummary.normal})` },
+                          ] as const
+                        ).map((opt) => {
+                          const active = currentAnomalyFilter === opt.value;
+                          return (
+                            <button
+                              key={opt.value || "all"}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => change("anomaly", opt.value)}
+                              className={cn(
+                                "rounded-lg px-2.5 py-1 text-xs font-medium transition-all cursor-pointer tabular-nums",
+                                active
+                                  ? opt.value === "flagged"
+                                    ? "bg-rose-600 text-white shadow-2xs"
+                                    : "bg-white text-slate-950 shadow-2xs ring-1 ring-slate-200/80"
+                                  : opt.value === "flagged" && anomalySummary.flagged > 0
+                                    ? "text-rose-700 hover:bg-rose-50"
+                                    : "text-slate-600 hover:text-slate-900"
+                              )}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex items-center gap-1.5 text-xs text-slate-600 tabular-nums">
+                        <span>
+                          第 {currentPage} / {totalPages} 页
+                        </span>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={offset <= 0}
+                          onClick={() => change("offset", String(Math.max(0, offset - pageSize)))}
+                          className="h-8 gap-1 rounded-xl px-2.5 text-xs"
+                        >
+                          <ChevronLeft className="h-3.5 w-3.5" />
+                          上一页
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={offset + pageSize >= data.total}
+                          onClick={() => change("offset", String(offset + pageSize))}
+                          className="h-8 gap-1 rounded-xl px-2.5 text-xs"
+                        >
+                          下一页
+                          <ChevronRight className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
                     </div>
                   </div>
 
                   {!data.details.length ? (
-                    <AdminEmptyState title="暂无匿名会话明细" description="尝试放宽筛选条件或扩大时间范围" />
+                    <AdminEmptyState
+                      title={currentAnomalyFilter === "flagged" ? "当前时段未发现疑似脚本/爬虫会话" : "暂无匿名会话明细"}
+                      description="尝试放宽筛选条件或扩大时间范围"
+                    />
                   ) : (
                     <div className="space-y-2.5">
-                      {data.details.map((session, i) => (
-                        <details
-                          key={`${session.start}-${i}`}
-                          className="group rounded-2xl border border-slate-200/80 bg-white/85 px-4 py-3 transition-colors open:border-blue-200/90 open:bg-white"
-                        >
-                          <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 text-xs">
-                            <div className="flex min-w-0 flex-wrap items-center gap-2">
-                              <span className="font-mono font-semibold text-slate-800">{session.start}</span>
-                              <AdminStatusBadge tone="info" size="compact">
-                                {session.source}
-                              </AdminStatusBadge>
-                              <AdminStatusBadge tone="neutral" size="compact">
-                                {session.device}
-                              </AdminStatusBadge>
-                              <span className="truncate font-mono text-[11px] text-slate-600">
-                                {session.entry} → {session.exit}
-                              </span>
-                            </div>
-                            <div className="flex shrink-0 items-center gap-2 tabular-nums text-slate-600">
-                              <span className="rounded-lg bg-slate-100 px-2 py-0.5 font-medium">
-                                {session.pv} 页
-                              </span>
-                              <span className="rounded-lg bg-orange-50 px-2 py-0.5 font-medium text-orange-800">
-                                约 {formatDuration(session.seconds)}
-                              </span>
-                              <ChevronDown className="h-3.5 w-3.5 text-slate-400 transition-transform group-open:rotate-180" />
-                            </div>
-                          </summary>
-
-                          <ol className="mt-3 space-y-2 border-l-2 border-blue-100 pl-4 text-xs">
-                            {session.steps.map((step, stepIdx) => (
-                              <li key={stepIdx} className="relative leading-5 text-slate-700">
+                      {data.details.map((session, i) => {
+                        const entryLabel = session.entryLabel || translateBehaviorPath(session.entry).label;
+                        const exitLabel = session.exitLabel || translateBehaviorPath(session.exit).label;
+                        const isHighRisk = session.anomaly?.level === "high_risk";
+                        const isSuspect = session.anomaly?.level === "suspect";
+                        const isFlagged = Boolean(session.anomaly?.flagged);
+                        return (
+                          <details
+                            key={`${session.start}-${i}`}
+                            className={cn(
+                              "group rounded-2xl border bg-white/85 px-4 py-3 transition-colors open:bg-white",
+                              isHighRisk
+                                ? "border-rose-200/90 open:border-rose-300"
+                                : isSuspect
+                                  ? "border-amber-200/90 open:border-amber-300"
+                                  : "border-slate-200/80 open:border-blue-200/90"
+                            )}
+                          >
+                            <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 text-xs">
+                              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                                <span className="font-mono font-semibold text-slate-800">{session.start}</span>
+                                <AdminStatusBadge tone="info" size="compact">
+                                  {session.source}
+                                </AdminStatusBadge>
+                                <AdminStatusBadge tone="neutral" size="compact">
+                                  {session.device}
+                                </AdminStatusBadge>
+                                {isFlagged ? (
+                                  <span
+                                    title={session.anomaly.reasons.join("；")}
+                                    className={cn(
+                                      "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                                      isHighRisk
+                                        ? "bg-rose-100 text-rose-700"
+                                        : "bg-amber-100 text-amber-800"
+                                    )}
+                                  >
+                                    {isHighRisk ? (
+                                      <ShieldAlert className="h-3 w-3" />
+                                    ) : (
+                                      <AlertTriangle className="h-3 w-3" />
+                                    )}
+                                    <span>{session.anomaly.label}</span>
+                                  </span>
+                                ) : null}
                                 <span
-                                  aria-hidden="true"
-                                  className="absolute -left-[21px] top-1.5 h-2 w-2 rounded-full border-2 border-blue-500 bg-white"
-                                />
-                                <span className="break-all font-mono text-[11px]">{step}</span>
-                              </li>
-                            ))}
-                          </ol>
-                        </details>
-                      ))}
+                                  className="truncate text-slate-800 font-medium"
+                                  title={`${entryLabel} (${session.entry}) → ${exitLabel} (${session.exit})`}
+                                >
+                                  {entryLabel} → {exitLabel}
+                                  <span className="ml-1.5 font-mono text-[10px] font-normal text-slate-400">
+                                    ({session.entry} → {session.exit})
+                                  </span>
+                                </span>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-2 tabular-nums text-slate-600">
+                                <span className="rounded-lg bg-slate-100 px-2 py-0.5 font-medium">
+                                  {session.pv} 页
+                                </span>
+                                <span className="rounded-lg bg-orange-50 px-2 py-0.5 font-medium text-orange-800">
+                                  约 {formatDuration(session.seconds)}
+                                </span>
+                                <ChevronDown className="h-3.5 w-3.5 text-slate-400 transition-transform group-open:rotate-180" />
+                              </div>
+                            </summary>
+
+                            {isFlagged && session.anomaly.reasons.length > 0 ? (
+                              <div
+                                className={cn(
+                                  "mt-3 rounded-xl border px-3 py-2 text-xs leading-5",
+                                  isHighRisk
+                                    ? "border-rose-200 bg-rose-50/75 text-rose-900"
+                                    : "border-amber-200 bg-amber-50/75 text-amber-900"
+                                )}
+                              >
+                                <div className="font-semibold">
+                                  {session.anomaly.label} · 判定依据（仅展示，未封禁）：
+                                </div>
+                                <div className="mt-0.5">
+                                  {session.anomaly.reasons.join("；")}
+                                  （真实切页 {session.anomaly.metrics.pageViews} 次 · 涉及 {session.anomaly.metrics.distinctPaths} 个路径 · 主动交互 {session.anomaly.metrics.activeActions} 次）
+                                </div>
+                              </div>
+                            ) : null}
+
+                            {Array.isArray(session.timeline) && session.timeline.length > 0 ? (
+                              <SessionTimelineList entries={session.timeline} />
+                            ) : (
+                              <ol className="mt-3 space-y-2 border-l-2 border-blue-100 pl-4 text-xs">
+                                {session.steps.map((step, stepIdx) => (
+                                  <li key={stepIdx} className="relative leading-5 text-slate-700">
+                                    <span
+                                      aria-hidden="true"
+                                      className="absolute -left-[21px] top-1.5 h-2 w-2 rounded-full border-2 border-blue-500 bg-white"
+                                    />
+                                    <span className="break-all font-mono text-[11px]">{step}</span>
+                                  </li>
+                                ))}
+                              </ol>
+                            )}
+                          </details>
+                        );
+                      })}
                     </div>
                   )}
                 </GlassCard>
@@ -906,117 +1245,174 @@ export default function BehaviorPage() {
               </div>
             ) : null}
 
-            {/* Tab 3：商品表现 */}
+            {/* Tab 3：商品表现（与经营数据「商品销售明细与排行」互补整合） */}
             {tab === 3 ? (
-              <GlassCard padding="md" className="space-y-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h3 className="text-sm font-semibold text-slate-900">
-                      商品全链路表现（{sortedProducts.length} 款）
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      点击任意列头可升降序排序；详情转化为浏览商品详情后完成同商品支付的会话占比
-                    </p>
+              <div className="space-y-4">
+                <GlassCard variant="subtle" padding="sm" className="flex flex-wrap items-center justify-between gap-2 border-blue-200/75 bg-blue-50/50 text-xs">
+                  <div className="text-slate-700">
+                    本视图聚焦<strong className="text-slate-900">商品行为漏斗（列表曝光 → 点击 → 详情 → 选规格 → 支付转化）</strong>；如需查看全量在售商品的售价、库存、销售排行与单品趋势，请前往统一入口：
                   </div>
-                  <div className="relative w-64">
-                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                    <input
-                      type="text"
-                      value={productQuery}
-                      onChange={(e) => setProductQuery(e.target.value)}
-                      placeholder="筛选商品名称或分类…"
-                      className="h-8 w-full rounded-xl border border-slate-200 bg-white pl-8 pr-3 text-xs text-slate-800 outline-none focus:border-blue-400"
-                    />
-                  </div>
+                  <Link
+                    href="/admin#product-sales"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 font-semibold text-white transition-colors hover:bg-blue-700"
+                  >
+                    <span>经营数据 · 商品销售明细与排行</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </Link>
+                </GlassCard>
+
+                <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+                  <GlassCard padding="sm" className="space-y-1">
+                    <div className="text-xs text-slate-500">列表总曝光</div>
+                    <div className="text-xl font-bold tabular-nums text-slate-900">
+                      {productFunnelSummary.totalShows.toLocaleString("zh-CN")}
+                    </div>
+                    <div className="text-[11px] text-slate-400">商品卡片可见去重曝光</div>
+                  </GlassCard>
+                  <GlassCard padding="sm" className="space-y-1">
+                    <div className="text-xs text-slate-500">曝光点击率 CTR</div>
+                    <div className="text-xl font-bold tabular-nums text-blue-700">
+                      {productFunnelSummary.ctr}
+                    </div>
+                    <div className="text-[11px] text-slate-400 tabular-nums">
+                      累计点击 {productFunnelSummary.totalClicks.toLocaleString("zh-CN")} 次
+                    </div>
+                  </GlassCard>
+                  <GlassCard padding="sm" className="space-y-1">
+                    <div className="text-xs text-slate-500">详情 → 支付转化率</div>
+                    <div className="text-xl font-bold tabular-nums text-emerald-700">
+                      {productFunnelSummary.detailToPaid}
+                    </div>
+                    <div className="text-[11px] text-slate-400 tabular-nums">
+                      支付 {productFunnelSummary.totalPaid} 单 / 详情 {productFunnelSummary.totalDetails} 次
+                    </div>
+                  </GlassCard>
+                  <GlassCard padding="sm" className="space-y-1">
+                    <div className="text-xs text-slate-500">高曝光零转化商品</div>
+                    <div className={cn("text-xl font-bold tabular-nums", productFunnelSummary.lowConvCount > 0 ? "text-amber-600" : "text-slate-900")}>
+                      {productFunnelSummary.lowConvCount} 款
+                    </div>
+                    <div className="text-[11px] text-slate-400">曝光 ≥ 20 次但尚未成交</div>
+                  </GlassCard>
                 </div>
 
-                {!sortedProducts.length ? (
-                  <AdminEmptyState
-                    icon={<Layers className="h-5 w-5" />}
-                    title="暂无商品表现记录"
-                    description="当前筛选条件或关键词下无匹配的商品行为数据"
-                  />
-                ) : (
-                  <div className="overflow-x-auto rounded-xl border border-slate-200/80 bg-white/90">
-                    <table className="w-full min-w-[980px] text-left text-xs tabular-nums">
-                      <thead className="bg-slate-50/95 text-slate-600">
-                        <tr className="border-b border-slate-200/80">
-                          {PRODUCT_COLUMNS.map((col) => {
-                            const active = productSortKey === col.index;
-                            return (
-                              <th
-                                key={col.index}
-                                className={cn(
-                                  "whitespace-nowrap px-3 py-2.5 font-semibold",
-                                  col.align === "right" && "text-right"
-                                )}
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() => handleProductSort(col.index)}
+                <GlassCard padding="md" className="space-y-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-semibold text-slate-900">
+                        商品行为转化漏斗明细（{sortedProducts.length} 款有行为商品）
+                      </h3>
+                      <p className="text-xs text-slate-500">
+                        点击列头升降序排序；已合并紧凑成交列，减少与经营数据商品明细表的列重复
+                      </p>
+                    </div>
+                    <div className="relative w-64">
+                      <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                      <input
+                        type="text"
+                        value={productQuery}
+                        onChange={(e) => setProductQuery(e.target.value)}
+                        placeholder="筛选商品名称或分类…"
+                        className="h-8 w-full rounded-xl border border-slate-200 bg-white pl-8 pr-3 text-xs text-slate-800 outline-none focus:border-blue-400"
+                      />
+                    </div>
+                  </div>
+
+                  {!sortedProducts.length ? (
+                    <AdminEmptyState
+                      icon={<Layers className="h-5 w-5" />}
+                      title="暂无商品行为转化记录"
+                      description="当前筛选条件或关键词下无匹配的商品行为埋点数据"
+                    />
+                  ) : (
+                    <div className="overflow-x-auto rounded-xl border border-slate-200/80 bg-white/90">
+                      <table className="w-full min-w-[860px] text-left text-xs tabular-nums">
+                        <thead className="bg-slate-50/95 text-slate-600">
+                          <tr className="border-b border-slate-200/80">
+                            {PRODUCT_COLUMNS.map((col) => {
+                              const active = productSortKey === col.index;
+                              return (
+                                <th
+                                  key={col.index}
                                   className={cn(
-                                    "inline-flex items-center gap-1 transition-colors hover:text-slate-950 cursor-pointer",
-                                    col.align === "right" && "flex-row-reverse",
-                                    active && "text-blue-700"
+                                    "whitespace-nowrap px-3 py-2.5 font-semibold",
+                                    col.align === "right" && "text-right"
                                   )}
                                 >
-                                  <span>{col.label}</span>
-                                  {active ? (
-                                    productSortDir === "asc" ? (
-                                      <ArrowUp className="h-3 w-3" />
+                                  <button
+                                    type="button"
+                                    onClick={() => handleProductSort(col.index)}
+                                    className={cn(
+                                      "inline-flex items-center gap-1 transition-colors hover:text-slate-950 cursor-pointer",
+                                      col.align === "right" && "flex-row-reverse",
+                                      active && "text-blue-700"
+                                    )}
+                                  >
+                                    <span>{col.label}</span>
+                                    {active ? (
+                                      productSortDir === "asc" ? (
+                                        <ArrowUp className="h-3 w-3" />
+                                      ) : (
+                                        <ArrowDown className="h-3 w-3" />
+                                      )
                                     ) : (
-                                      <ArrowDown className="h-3 w-3" />
-                                    )
-                                  ) : (
-                                    <ArrowUpDown className="h-3 w-3 opacity-40" />
-                                  )}
-                                </button>
-                              </th>
+                                      <ArrowUpDown className="h-3 w-3 opacity-40" />
+                                    )}
+                                  </button>
+                                </th>
+                              );
+                            })}
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {sortedProducts.map((row, idx) => {
+                            const shows = Number(row[2] ?? 0);
+                            const clicks = Number(row[3] ?? 0);
+                            const rowCtr = shows > 0 ? `${((clicks / shows) * 100).toFixed(1)}%` : "—";
+                            const convStr = String(row[10] ?? "—");
+                            const convNum = Math.max(0, Math.min(100, parsePercent(convStr)));
+                            return (
+                              <tr key={`${row[0]}-${idx}`} className="transition-colors hover:bg-blue-50/35">
+                                <td className="max-w-[220px] truncate px-3 py-2.5 font-medium text-slate-900" title={String(row[0])}>
+                                  {row[0]}
+                                </td>
+                                <td className="whitespace-nowrap px-3 py-2.5 text-slate-600">
+                                  <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px]">{row[1]}</span>
+                                </td>
+                                <td className="px-3 py-2.5 text-right text-slate-700">{row[2]}</td>
+                                <td className="px-3 py-2.5 text-right text-slate-700" title={`点击率 CTR ${rowCtr}`}>
+                                  <span>{row[3]}</span>
+                                  <span className="ml-1 text-[10px] text-slate-400">({rowCtr})</span>
+                                </td>
+                                <td className="px-3 py-2.5 text-right text-slate-700">{row[4]}</td>
+                                <td className="px-3 py-2.5 text-right text-slate-700">{row[5]}</td>
+                                <td className="px-3 py-2.5 text-right text-slate-700">{row[6]}</td>
+                                <td className="whitespace-nowrap px-3 py-2.5 text-right">
+                                  <span className="font-semibold text-emerald-700">{row[8]} 单</span>
+                                  <span className="ml-1.5 text-[11px] text-slate-500">{row[9]}</span>
+                                </td>
+                                <td className="w-[138px] px-3 py-2.5 text-right">
+                                  <div className="flex items-center justify-end gap-2">
+                                    <div className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-100">
+                                      <div
+                                        className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400"
+                                        style={{ width: `${convNum}%` }}
+                                      />
+                                    </div>
+                                    <span className="w-11 text-right font-semibold text-slate-800">{convStr}</span>
+                                  </div>
+                                </td>
+                              </tr>
                             );
                           })}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {sortedProducts.map((row, idx) => {
-                          const convStr = String(row[10] ?? "—");
-                          const convNum = Math.max(0, Math.min(100, parsePercent(convStr)));
-                          return (
-                            <tr key={`${row[0]}-${idx}`} className="transition-colors hover:bg-blue-50/35">
-                              <td className="max-w-[220px] truncate px-3 py-2.5 font-medium text-slate-900" title={String(row[0])}>
-                                {row[0]}
-                              </td>
-                              <td className="whitespace-nowrap px-3 py-2.5 text-slate-600">
-                                <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px]">{row[1]}</span>
-                              </td>
-                              <td className="px-3 py-2.5 text-right text-slate-700">{row[2]}</td>
-                              <td className="px-3 py-2.5 text-right text-slate-700">{row[3]}</td>
-                              <td className="px-3 py-2.5 text-right text-slate-700">{row[4]}</td>
-                              <td className="px-3 py-2.5 text-right text-slate-700">{row[5]}</td>
-                              <td className="px-3 py-2.5 text-right text-slate-700">{row[6]}</td>
-                              <td className="px-3 py-2.5 text-right font-medium text-slate-900">{row[7]}</td>
-                              <td className="px-3 py-2.5 text-right font-semibold text-emerald-700">{row[8]}</td>
-                              <td className="whitespace-nowrap px-3 py-2.5 text-right font-semibold text-slate-900">{row[9]}</td>
-                              <td className="w-[138px] px-3 py-2.5 text-right">
-                                <div className="flex items-center justify-end gap-2">
-                                  <div className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-100">
-                                    <div
-                                      className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400"
-                                      style={{ width: `${convNum}%` }}
-                                    />
-                                  </div>
-                                  <span className="w-11 text-right font-semibold text-slate-800">{convStr}</span>
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </GlassCard>
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </GlassCard>
+              </div>
             ) : null}
-          </>
+          </div>
         ) : null}
       </div>
     </AdminPageShell>

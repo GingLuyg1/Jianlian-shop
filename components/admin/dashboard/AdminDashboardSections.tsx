@@ -715,7 +715,7 @@ export function DashboardProductSalesCard({ dashboard }: { dashboard: AdminDashb
   } = dashboard;
 
   return (
-            <Card className="dashboard-panel dashboard-fixed-card flex h-full min-h-0 flex-col justify-between overflow-hidden border-[var(--admin-v2-border)] shadow-none xl:col-span-2">
+            <Card id="product-sales" className="dashboard-panel dashboard-fixed-card flex flex-col border-[var(--admin-v2-border)] shadow-none xl:col-span-2">
               <CardHeader className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between space-y-0">
                 <div>
                   <div className="flex items-center gap-2">
@@ -724,7 +724,7 @@ export function DashboardProductSalesCard({ dashboard }: { dashboard: AdminDashb
                       {periodLabel}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-500">跟随顶部时间筛选，多维度排序与翻页</p>
+                  <p className="text-xs text-slate-500">统一查看全量商品售价、销量、销售额、库存与点击转化，按分页自然展开</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <select
@@ -767,19 +767,22 @@ export function DashboardProductSalesCard({ dashboard }: { dashboard: AdminDashb
                     <option value={30}>30 条/页</option>
                     <option value={50}>50 条/页</option>
                   </select>
+                  <Link href="/admin/behavior?tab=products" className="text-xs font-medium text-orange-600 hover:underline">
+                    行为转化漏斗 →
+                  </Link>
                   <Link href="/admin/products" className="text-xs text-blue-600 hover:underline">
                     商品管理
                   </Link>
                 </div>
               </CardHeader>
-              <CardContent className="min-h-0 flex-1 flex flex-col justify-between overflow-auto px-4 pb-4 pt-0">
+              <CardContent className="flex flex-col gap-3 px-4 pb-4 pt-0">
                 {!data ? (
                   <div className="space-y-2">{Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-9 animate-pulse rounded bg-slate-100" />)}</div>
                 ) : allSortedProductRows.length === 0 ? (
                   <AdminEmptyState title="暂无商品数据" description="当前时段暂无在售或成交商品记录。" />
                 ) : (
                   <>
-                    <div className="flex-1 min-h-0 overflow-x-auto">
+                    <div className="w-full overflow-x-auto">
                       <Table>
                         <TableHeader>
                           <TableRow className="text-xs">

@@ -34,7 +34,7 @@ import {
   type DashboardFastSummary,
 } from "@/components/admin/dashboard/admin-dashboard-types";
 import { loadDashboardData } from "@/components/admin/dashboard/admin-dashboard-loader";
-import { retainLastSuccess } from "@/lib/admin/dashboard-health";
+import { computeNextDashboardRefreshDelayMs, DASHBOARD_SERIES_CACHE_TTL_MS, retainLastSuccess } from "@/lib/admin/dashboard-health";
 
 export function useAdminDashboard() {
   const [data, setData] = useState<DashboardData | null>(null);
@@ -113,7 +113,7 @@ export function useAdminDashboard() {
     }
   }, []);
 
-  const loadDashboard = useCallback(async (sinceDate?: Date, quiet = false) => {
+  const loadDashboard = useCallback(async (sinceDate?: Date, quiet = false, forceFreshOverride?: boolean) => {
     if (refreshInFlight.current) return;
     refreshInFlight.current = true;
     if (!quiet) setLoading(true);
@@ -128,13 +128,14 @@ export function useAdminDashboard() {
 
     // Fire fast server-side aggregated summary in parallel (30s cache) so top KPIs & todos render in 1-2s.
     const isManualRefresh = !quiet && Boolean(lastRefreshTimeRef.current);
+    const shouldForceRefresh = forceFreshOverride ?? isManualRefresh;
     void loadFastSummary(isManualRefresh);
     if (isManualRefresh) {
       setFinanceRefreshSeq((n) => n + 1);
     }
 
     try {
-      const nextData = await loadDashboardData(sinceDate, { forceRefresh: !quiet && Boolean(lastRefreshTimeRef.current) });
+      const nextData = await loadDashboardData(sinceDate, { forceRefresh: shouldForceRefresh });
       setData((previous) => ({
         ...nextData,
         systemStatuses: retainLastSuccess(nextData.systemStatuses, previous?.systemStatuses),
@@ -155,16 +156,28 @@ export function useAdminDashboard() {
   }, [loadDashboard]);
 
   useEffect(() => {
-    const refresh = () => {
+    const schedule = computeNextDashboardRefreshDelayMs(data?.systemStatuses, Date.now());
+    const refresh = (fromVisibility = false) => {
       if (document.visibilityState !== "visible") return;
       if (Date.now() - lastRefreshTimeRef.current < 20_000) return;
-      void loadDashboard(dateFilter.from, true);
+      const now = Date.now();
+      const oldestAge = (data?.systemStatuses ?? []).reduce((maxAge, row) => {
+        if (!row.checkedAt) return maxAge;
+        const parsed = Date.parse(row.checkedAt);
+        return Number.isFinite(parsed) ? Math.max(maxAge, now - parsed) : maxAge;
+      }, 0);
+      const needsFresh = schedule.forceFresh || oldestAge >= DASHBOARD_SERIES_CACHE_TTL_MS || (!fromVisibility && oldestAge >= 60_000);
+      void loadDashboard(dateFilter.from, true, needsFresh);
     };
-    // Egress guard: background auto-refresh every 5 minutes (manual refresh / tab focus still refresh sooner).
-    const timer = window.setInterval(refresh, 300_000);
-    document.addEventListener("visibilitychange", refresh);
-    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
-  }, [dateFilter.from, lastRefreshTimeRef, loadDashboard]);
+    // Keep foreground dashboard checks fresh before the 3-minute stale boundary while avoiding background polling.
+    const timer = window.setTimeout(() => refresh(false), schedule.delayMs);
+    const onVisibilityChange = () => refresh(true);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [data?.systemStatuses, dateFilter.from, lastRefreshTimeRef, loadDashboard]);
 
   const handleDateFilterChange = useCallback(
     (next: DashboardDateFilterValue) => {
