@@ -147,6 +147,68 @@
   padding-right: 20px !important;
 }
 
+/* P1-3: Container-query driven left summary header so narrow 1024px-1280px viewports
+ * or an expanded sidebar drawer gracefully stack artwork above title/metrics (<560px)
+ * and size artwork cleanly at 144px / 176px without cramping the 3-column metrics bar. */
+.standaloneLeftContainer {
+  container-type: inline-size;
+  container-name: product-detail-left;
+}
+
+.standaloneSummaryHeader {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.standaloneArtworkWrap {
+  max-width: 144px;
+}
+
+@container product-detail-left (min-width: 560px) {
+  .standaloneSummaryHeader {
+    grid-template-columns: 144px minmax(0, 1fr);
+    align-items: center;
+    gap: 1.25rem;
+  }
+
+  .standaloneArtworkWrap {
+    max-width: 144px;
+  }
+}
+
+@container product-detail-left (min-width: 660px) {
+  .standaloneSummaryHeader {
+    grid-template-columns: 176px minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+
+  .standaloneArtworkWrap {
+    max-width: 176px;
+  }
+}
+
+/* Allow long delivery copy (e.g. 下单48小时内物流发货) to wrap cleanly across 2 short lines
+ * inside the standalone 3-column white metrics card rather than truncating mid-phrase. */
+.standaloneMetricsBar :global(span.truncate) {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+/* P1-1: Short desktop viewports (<=760px height, e.g. 1366x768) unlock the fixed modal height
+ * so the whole page scrolls naturally and submit/agreement controls are never clipped. */
+@media (min-width: 1024px) and (max-height: 760px) {
+  .standaloneModalCard {
+    height: auto !important;
+    min-height: 600px !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+}
+
 .shareActionBtn {
   display: inline-flex;
   align-items: center;

@@ -301,7 +301,18 @@ export async function ProductSeoLayoutShell(props: {
   // render the interactive client shell so the browser can recover cleanly.
   if (productLookupFailed) {
     return (
-      <InitialProductProvider product={null} categories={toInitialPublicCategories(categories)}>
+      <InitialProductProvider
+        product={null}
+        categories={toInitialPublicCategories(categories)}
+        localizedSummary={{
+          locale,
+          name: "",
+          categoryPath: "",
+          shortDescription: "",
+          description: "",
+          priceText: "",
+        }}
+      >
         {children}
       </InitialProductProvider>
     );

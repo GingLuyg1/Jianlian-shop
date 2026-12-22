@@ -624,8 +624,10 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
         <footer
           data-testid="public-site-footer"
           className={cn(
-            "mt-auto w-full shrink-0 bg-transparent px-[var(--storefront-content-padding-x)] py-3 text-[11px] leading-none text-[#7d6c5e]/90 md:pointer-events-none md:fixed md:bottom-0 md:left-0 md:right-0 md:z-20 md:mt-0 md:flex md:h-[24px] md:w-auto md:items-center md:bg-transparent md:px-[var(--storefront-content-padding-x)] md:py-0",
-            mobileNavigationUntilLg ? "lg:left-[var(--storefront-main-offset)]" : "md:left-[var(--storefront-main-offset)]",
+            "mt-auto w-full shrink-0 bg-transparent px-[var(--storefront-content-padding-x)] py-3 text-[11px] leading-none text-[#7d6c5e]/90",
+            mobileNavigationUntilLg
+              ? "lg:pointer-events-none lg:fixed lg:bottom-0 lg:left-[var(--storefront-main-offset)] lg:right-0 lg:z-20 lg:mt-0 lg:flex lg:h-[24px] lg:w-auto lg:items-center lg:bg-transparent lg:px-[var(--storefront-content-padding-x)] lg:py-0"
+              : "md:pointer-events-none md:fixed md:bottom-0 md:left-[var(--storefront-main-offset)] md:right-0 md:z-20 md:mt-0 md:flex md:h-[24px] md:w-auto md:items-center md:bg-transparent md:px-[var(--storefront-content-padding-x)] md:py-0",
             isMobile && "mt-4 border-t border-orange-100/80 py-4 text-[11px]",
             isMobile && mobileFooterBottomInset && "pb-24",
             immersiveHome && "!hidden md:!hidden",
@@ -633,7 +635,8 @@ function PublicLayoutContent({ children, contentClassName, viewportLocked = fals
         >
           <div
             className={cn(
-              "mx-auto flex w-full max-w-[1540px] flex-wrap items-center justify-between gap-2 md:pointer-events-auto",
+              "mx-auto flex w-full max-w-[1540px] flex-wrap items-center justify-between gap-2",
+              mobileNavigationUntilLg ? "lg:pointer-events-auto" : "md:pointer-events-auto",
               !isMobile && "lg:w-[calc(100%-50px)] lg:max-w-[1490px]",
             )}
           >

@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, usePathname } from "next/navigation";
 import type { LucideIcon } from "lucide-react";
 import {
   AlertCircle,
@@ -51,7 +51,11 @@ import {
   resolveProductPageDetailComponentKey,
 } from "@/lib/products/detail-matchers";
 import OptionLoadingSpinner from "@/components/ui/OptionLoadingSpinner";
-import { getPublicStockDisplay, resolvePublicDeliveryCopy } from "@/lib/products/delivery-and-stock";
+import {
+  getPublicStockDisplay,
+  isPreorderDeliveryMode,
+  resolvePublicDeliveryCopy,
+} from "@/lib/products/delivery-and-stock";
 import { resolveProductDetailCloseHref } from "@/lib/products/product-detail-close-href.mjs";
 import { toPublicMerchantSku } from "@/lib/products/public-slug.mjs";
 import { usePublicSettings } from "@/components/settings/SettingsProvider";
@@ -161,7 +165,7 @@ function ProductDetailLoadingCard({ isEn = false }: { isEn?: boolean }) {
   return (
     <div
       data-testid="product-detail-modal-card"
-      className="mx-auto w-full max-w-[1140px] rounded-[24px] border border-slate-200/80 bg-white shadow-[0_24px_80px_rgba(15,23,42,0.12)] lg:rounded-[28px]"
+      className="mx-auto w-full max-w-[1220px] rounded-[24px] border border-slate-200/80 bg-white shadow-[0_24px_80px_rgba(15,23,42,0.12)] lg:rounded-[28px]"
     >
       <div className="flex min-h-[420px] items-center justify-center p-8">
         <div className="flex flex-col items-center gap-3.5 rounded-2xl border border-orange-100/90 bg-white/95 px-9 py-7 shadow-[0_16px_40px_-18px_rgba(169,103,52,0.28)]">
@@ -182,12 +186,15 @@ function ProductDetailLoadingCard({ isEn = false }: { isEn?: boolean }) {
 
 function ProductDetailContent() {
   const params = useParams();
+  const pathname = usePathname();
   const { settings } = usePublicSettings();
   const routeId = params?.id;
   const productIdentifier = Array.isArray(routeId) ? routeId[0] : (routeId ?? "");
   const initialSeo = useInitialSeoProduct();
   const localizedSummary = initialSeo.localizedSummary ?? null;
+  const isEnRoute = pathname === "/en" || Boolean(pathname?.startsWith("/en/"));
   const isEnSsr = localizedSummary?.locale === "en";
+  const isEnLocale = isEnSsr || isEnRoute;
   const initialStatus = initialSeo.product ? "ready" : "loading";
 
   const checkout = useCheckoutState({
@@ -240,6 +247,8 @@ function ProductDetailContent() {
     rechargeReturnTo,
     amountLimitDialogOpen,
     setAmountLimitDialogOpen,
+    bitrefillBulkDialogOpen,
+    setBitrefillBulkDialogOpen,
     setPaymentMethod,
     paymentLimitProfile,
     riskDialogState,
@@ -250,8 +259,24 @@ function ProductDetailContent() {
   const status = productReadStatus || initialStatus;
   const detailScrollRef = useRef<HTMLDivElement | null>(null);
   const [detailScrollEdges, setDetailScrollEdges] = useState({ top: false, bottom: false });
+  const [isShortDesktopViewport, setIsShortDesktopViewport] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
   const shareTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(max-height: 760px)");
+    const sync = () => setIsShortDesktopViewport(mq.matches);
+    sync();
+    if (typeof mq.addEventListener === "function") {
+      mq.addEventListener("change", sync);
+      return () => mq.removeEventListener("change", sync);
+    }
+    mq.addListener(sync);
+    return () => mq.removeListener(sync);
+  }, []);
+
+  const lockDesktopViewport = !isMobile && !isShortDesktopViewport;
 
   useEffect(() => {
     return () => {
@@ -269,15 +294,15 @@ function ProductDetailContent() {
         shareTimerRef.current = null;
         setShareCopied(false);
       }, 2200);
-      toast.success(isEnSsr ? "Product link copied" : "已复制商品分享链接");
+      toast.success(isEnLocale ? "Product link copied" : "已复制商品分享链接");
     } else {
-      toast.error(isEnSsr ? "Copy failed, please copy from address bar" : "复制失败，请手动复制浏览器地址栏链接");
+      toast.error(isEnLocale ? "Copy failed, please copy from address bar" : "复制失败，请手动复制浏览器地址栏链接");
     }
-  }, [isEnSsr]);
+  }, [isEnLocale]);
 
   useEffect(() => {
     const el = detailScrollRef.current;
-    if (!el || isMobile) {
+    if (!el || !lockDesktopViewport) {
       setDetailScrollEdges({ top: false, bottom: false });
       return;
     }
@@ -296,7 +321,7 @@ function ProductDetailContent() {
       el.removeEventListener("scroll", updateEdges);
       ro.disconnect();
     };
-  }, [product?.id, status, isMobile]);
+  }, [product?.id, status, lockDesktopViewport]);
 
   const rawCategoryPath = useMemo(
     () => getCategoryPath(categories, product?.category_id ?? null),
@@ -384,9 +409,9 @@ function ProductDetailContent() {
               metadata: product.metadata,
             }
           : null,
-        locale: isEnSsr ? "en" : "zh-CN",
+        locale: isEnLocale ? "en" : "zh-CN",
       }),
-    [checkoutProduct?.category, isEnSsr, product, rootCategorySlug]
+    [checkoutProduct?.category, isEnLocale, product, rootCategorySlug]
   );
 
   const detailActionRow = (
@@ -399,17 +424,17 @@ function ProductDetailContent() {
         onClick={() => void handleShareProduct()}
         data-testid="product-detail-share-button"
         className={modalStyles.shareActionBtn}
-        aria-label={isEnSsr ? "Share product link" : "分享商品链接"}
+        aria-label={isEnLocale ? "Share product link" : "分享商品链接"}
       >
         {shareCopied ? (
           <>
             <Check className="h-3.5 w-3.5 text-emerald-600" />
-            <span className="text-emerald-700">{isEnSsr ? "Link Copied" : "已复制链接"}</span>
+            <span className="text-emerald-700">{isEnLocale ? "Link Copied" : "已复制链接"}</span>
           </>
         ) : (
           <>
             <Share2 className="h-3.5 w-3.5" />
-            <span>{isEnSsr ? "Share" : "分享商品"}</span>
+            <span>{isEnLocale ? "Share" : "分享商品"}</span>
           </>
         )}
       </button>
@@ -417,8 +442,8 @@ function ProductDetailContent() {
         href={closeCategoryHref}
         data-testid="product-detail-close-button"
         className={modalStyles.closeCircle}
-        aria-label={isEnSsr ? "Close and return to category" : "关闭并返回分类列表"}
-        title={isEnSsr ? "Close and return to category" : "关闭并返回分类列表"}
+        aria-label={isEnLocale ? "Close and return to category" : "关闭并返回分类列表"}
+        title={isEnLocale ? "Close and return to category" : "关闭并返回分类列表"}
       >
         <X className="h-4 w-4" />
       </Link>
@@ -444,54 +469,66 @@ function ProductDetailContent() {
     <PublicLayout
       drawerSidebar
       mobileNavigationUntilLg
-      viewportLocked={!isMobile}
+      viewportLocked={lockDesktopViewport}
       mobileFooterBottomInset
       contentClassName={cn(
-        "max-w-none px-3 py-2.5 sm:px-4 lg:flex lg:h-full lg:min-h-0 lg:items-center lg:justify-center lg:px-6 lg:py-3",
+        "max-w-none px-3 py-2.5 sm:px-4 lg:flex lg:min-h-0 lg:items-center lg:justify-center lg:px-6 lg:py-2.5",
+        lockDesktopViewport ? "lg:h-full" : "lg:h-auto lg:overflow-visible lg:pb-10",
         isMobile && "!h-auto !overflow-visible"
       )}
     >
       <div
         data-testid="product-detail-shell"
-        lang={isEnSsr ? "en" : "zh-CN"}
+        lang={isEnLocale ? "en" : "zh-CN"}
         className={cn(
-          "mx-auto flex w-full min-h-0 flex-1 items-center justify-center overflow-visible lg:h-full",
+          "mx-auto flex w-full min-h-0 flex-1 items-center justify-center overflow-visible",
+          lockDesktopViewport ? "lg:h-full" : "lg:h-auto",
           isMobile && "block pb-2"
         )}
       >
         {status === "loading" ? (
-          <ProductDetailLoadingCard isEn={isEnSsr} />
+          <ProductDetailLoadingCard isEn={isEnLocale} />
         ) : status === "read_failed" ? (
           <StateCard
-            title={isEnSsr ? "Failed to Load Product" : "商品读取失败"}
-            description={readError || (isEnSsr ? "Unable to load product details. Please try again." : "商品读取失败，请重试")}
+            title={isEnLocale ? "Failed to Load Product" : "商品读取失败"}
+            description={readError || (isEnLocale ? "Unable to load product details. Please try again." : "商品读取失败，请重试")}
             tone="error"
-            isEn={isEnSsr}
+            isEn={isEnLocale}
             onRetry={reloadProduct}
           />
         ) : status === "not_found" || !product ? (
           <StateCard
-            title={isEnSsr ? "Product Not Found" : "商品不存在"}
-            description={isEnSsr ? "This product may have been removed or the link is no longer valid." : "当前商品可能已删除，或链接已失效。"}
+            title={isEnLocale ? "Product Not Found" : "商品不存在"}
+            description={isEnLocale ? "This product may have been removed or the link is no longer valid." : "当前商品可能已删除，或链接已失效。"}
             tone="warning"
-            isEn={isEnSsr}
+            isEn={isEnLocale}
           />
         ) : (
           <div
             data-testid="product-detail-modal-card"
             className={cn(
-              "mx-auto w-full max-w-[1140px] rounded-[24px] border border-slate-200/80 bg-white shadow-[0_24px_80px_rgba(15,23,42,0.12)] lg:h-[min(calc(100dvh-112px),860px)] lg:max-h-[calc(100dvh-112px)] lg:overflow-hidden lg:rounded-[28px]",
+              modalStyles.standaloneModalCard,
+              "mx-auto w-full max-w-[1220px] rounded-[24px] border border-slate-200/80 bg-white shadow-[0_24px_80px_rgba(15,23,42,0.12)] lg:rounded-[28px]",
+              lockDesktopViewport
+                ? "lg:h-[min(calc(100dvh-96px),860px)] lg:max-h-[calc(100dvh-96px)] lg:overflow-hidden"
+                : "lg:h-auto lg:min-h-[600px] lg:overflow-visible",
               isMobile && "overflow-visible rounded-[22px] shadow-[0_16px_44px_rgba(15,23,42,0.08)]"
             )}
           >
             <div
               data-testid="product-detail-grid"
               className={cn(
-                "page-turn-enter grid grid-cols-1 overflow-visible lg:h-full lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_372px] lg:items-stretch lg:overflow-hidden",
+                "page-turn-enter grid grid-cols-1 overflow-visible lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_372px] lg:items-stretch",
+                lockDesktopViewport ? "lg:h-full lg:overflow-hidden" : "lg:h-auto lg:overflow-visible",
                 isMobile && "pb-2"
               )}
             >
-              <div className="relative min-h-0 min-w-0 bg-white lg:h-full lg:overflow-hidden">
+              <div
+                className={cn(
+                  "relative min-h-0 min-w-0 bg-white",
+                  lockDesktopViewport ? "lg:h-full lg:overflow-hidden" : "lg:h-auto lg:overflow-visible"
+                )}
+              >
                 <div
                   aria-hidden="true"
                   data-testid="product-detail-scroll-fade-top"
@@ -505,7 +542,13 @@ function ProductDetailContent() {
                   data-testid="product-detail-left"
                   data-scroll-fade-top={detailScrollEdges.top ? "true" : "false"}
                   data-scroll-fade-bottom={detailScrollEdges.bottom ? "true" : "false"}
-                  className="detail-scroll-fade min-h-0 min-w-0 overflow-visible px-4 py-4 sm:px-6 sm:py-5 sidebar-scroll lg:h-full lg:overflow-x-hidden lg:overflow-y-auto lg:px-7 lg:py-6 lg:[scrollbar-gutter:stable_both-edges]"
+                  className={cn(
+                    modalStyles.standaloneLeftContainer,
+                    "detail-scroll-fade min-h-0 min-w-0 overflow-visible px-4 py-4 sm:px-6 sm:py-5 sidebar-scroll lg:px-7 lg:py-6",
+                    lockDesktopViewport
+                      ? "lg:h-full lg:overflow-x-hidden lg:overflow-y-auto lg:[scrollbar-gutter:stable_both-edges]"
+                      : "lg:h-auto lg:overflow-visible"
+                  )}
                 >
                   <div className="min-w-0 space-y-5">
                     <div className={cn("mb-1 flex w-full", !isMobile && "lg:hidden")}>
@@ -516,11 +559,16 @@ function ProductDetailContent() {
                       data-testid="product-detail-summary-header"
                       data-product-sku={publicMerchantSku}
                       className={cn(
-                        "grid gap-4 sm:gap-5 lg:grid-cols-[196px_minmax(0,1fr)] lg:items-center",
+                        modalStyles.standaloneSummaryHeader,
                         isMobile && "!grid-cols-1 !gap-3.5"
                       )}
                     >
-                      <div className="relative mx-auto aspect-square w-full max-w-[152px] self-center overflow-visible sm:max-w-[196px]">
+                      <div
+                        className={cn(
+                          modalStyles.standaloneArtworkWrap,
+                          "relative mx-auto aspect-square w-full self-center overflow-visible"
+                        )}
+                      >
                         {artworkProduct ? (
                           <ProductArtwork product={artworkProduct} />
                         ) : (
@@ -548,7 +596,10 @@ function ProductDetailContent() {
 
                         <div
                           data-testid="product-detail-metrics-bar"
-                          className="mt-3.5 grid w-full grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)_minmax(0,1fr)] gap-2 rounded-xl border border-slate-200/90 bg-white p-2.5 sm:mt-4 sm:grid-cols-3 sm:gap-4 sm:p-4"
+                          className={cn(
+                            modalStyles.standaloneMetricsBar,
+                            "mt-3.5 grid w-full grid-cols-[minmax(0,0.9fr)_minmax(0,0.85fr)_minmax(0,1.25fr)] gap-2 rounded-xl border border-slate-200/90 bg-white p-2.5 sm:mt-4 sm:gap-3.5 sm:p-4"
+                          )}
                         >
                           <DetailMetric
                             label={isEnSsr ? "Unit Price" : "商品单价"}
@@ -700,7 +751,10 @@ function ProductDetailContent() {
               <aside
                 data-testid="product-detail-right-pane"
                 className={cn(
-                  "flex min-h-0 min-w-0 flex-col gap-2.5 border-slate-200/75 bg-[#f8f6f3]/90 p-3.5 lg:h-full lg:overflow-hidden lg:border-l lg:p-4",
+                  "flex min-h-0 min-w-0 flex-col gap-2.5 border-slate-200/75 bg-[#f8f6f3]/90 p-3.5 sidebar-scroll lg:border-l lg:p-4",
+                  lockDesktopViewport
+                    ? "lg:h-full lg:overflow-x-hidden lg:overflow-y-auto"
+                    : "lg:h-auto lg:overflow-visible",
                   isMobile && "hidden"
                 )}
               >
@@ -744,6 +798,8 @@ function ProductDetailContent() {
         rechargeReturnTo={rechargeReturnTo}
         amountLimitDialogOpen={amountLimitDialogOpen}
         setAmountLimitDialogOpen={setAmountLimitDialogOpen}
+        bitrefillBulkDialogOpen={bitrefillBulkDialogOpen}
+        setBitrefillBulkDialogOpen={setBitrefillBulkDialogOpen}
         setPaymentMethod={setPaymentMethod}
         riskDialogState={riskDialogState}
         paymentLimitProfile={paymentLimitProfile}
@@ -756,20 +812,23 @@ function ProductDetailContent() {
 
 function ProductDetailSsrFallback() {
   const initialSeo = useInitialSeoProduct();
+  const pathname = usePathname();
+  const isEnRoute = pathname === "/en" || Boolean(pathname?.startsWith("/en/"));
   const product = initialSeo.product;
   if (!product) {
-    return <ProductDetailLoadingCard />;
+    return <ProductDetailLoadingCard isEn={isEnRoute} />;
   }
 
   const summary = initialSeo.localizedSummary;
-  const isEn = summary?.locale === "en";
+  const isEn = summary?.locale === "en" || isEnRoute;
   const displayName = summary?.name || product.name;
   const displayShortDesc = isEn ? summary?.shortDescription || "" : product.short_description || "";
   const displayPrice = summary?.priceText || formatPrice("¥", product.price);
   const displayDescription = summary?.description || product.description || "";
   const skuCode = toPublicMerchantSku(product.slug, product.id);
   const stock = Number(product.stock ?? 0);
-  const soldOut = product.status === "sold_out" || stock <= 0;
+  const isPreorder = isPreorderDeliveryMode(product.delivery_type, product.metadata);
+  const soldOut = product.status === "sold_out" || (!isPreorder && stock <= 0);
   const fallbackDeliveryCopy = resolvePublicDeliveryCopy({
     deliveryType: product.delivery_type,
     metadata: product.metadata,
@@ -782,7 +841,9 @@ function ProductDetailSsrFallback() {
   const stockText = isEn
     ? soldOut
       ? "Out of Stock"
-      : "In Stock"
+      : isPreorder
+        ? "Pre-Order"
+        : "In Stock"
     : getStockLabel(stock, soldOut, product.metadata, product.delivery_type);
   const rootCategorySlug = getRootCategorySlug(initialSeo.categories, product.category_id ?? null);
   const closeCategoryHref = resolveProductDetailCloseHref({
@@ -801,12 +862,25 @@ function ProductDetailSsrFallback() {
       lang={isEn ? "en" : "zh-CN"}
       data-product-sku={skuCode}
       data-testid="product-detail-modal-card"
-      className="mx-auto w-full max-w-[1140px] overflow-hidden rounded-[24px] border border-slate-200/80 bg-white shadow-[0_24px_80px_rgba(15,23,42,0.12)] lg:rounded-[28px]"
+      className={cn(
+        modalStyles.standaloneModalCard,
+        "mx-auto w-full max-w-[1220px] overflow-hidden rounded-[24px] border border-slate-200/80 bg-white shadow-[0_24px_80px_rgba(15,23,42,0.12)] lg:h-[min(calc(100dvh-96px),860px)] lg:max-h-[calc(100dvh-96px)] lg:rounded-[28px]"
+      )}
     >
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_372px] lg:items-stretch">
-        <div className="min-w-0 space-y-5 bg-white px-4 py-4 sm:px-6 sm:py-5 lg:px-7 lg:py-6">
-          <div className="grid gap-4 sm:gap-5 lg:grid-cols-[196px_minmax(0,1fr)] lg:items-center">
-            <div className="mx-auto aspect-square w-full max-w-[152px] overflow-hidden rounded-[25%] bg-white ring-1 ring-inset ring-black/[0.08] shadow-md sm:max-w-[196px]">
+      <div className="grid grid-cols-1 lg:h-full lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_372px] lg:items-stretch">
+        <div
+          className={cn(
+            modalStyles.standaloneLeftContainer,
+            "min-w-0 space-y-5 bg-white px-4 py-4 sm:px-6 sm:py-5 lg:h-full lg:overflow-y-auto lg:px-7 lg:py-6"
+          )}
+        >
+          <div className={modalStyles.standaloneSummaryHeader}>
+            <div
+              className={cn(
+                modalStyles.standaloneArtworkWrap,
+                "mx-auto aspect-square w-full overflow-hidden rounded-[25%] bg-white ring-1 ring-inset ring-black/[0.08] shadow-md"
+              )}
+            >
               <img
                 src={product.image_url || PRODUCT_IMAGE_FALLBACK}
                 alt={displayName}
@@ -823,7 +897,12 @@ function ProductDetailSsrFallback() {
                   {displayShortDesc}
                 </p>
               ) : null}
-              <div className="mt-3.5 grid w-full grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)_minmax(0,1fr)] gap-2 rounded-xl border border-slate-200/90 bg-white p-2.5 sm:mt-4 sm:grid-cols-3 sm:gap-4 sm:p-4">
+              <div
+                className={cn(
+                  modalStyles.standaloneMetricsBar,
+                  "mt-3.5 grid w-full grid-cols-[minmax(0,0.9fr)_minmax(0,0.85fr)_minmax(0,1.25fr)] gap-2 rounded-xl border border-slate-200/90 bg-white p-2.5 sm:mt-4 sm:gap-3.5 sm:p-4"
+                )}
+              >
                 <DetailMetric
                   label={isEn ? "Unit Price" : "商品单价"}
                   value={displayPrice}
@@ -853,7 +932,7 @@ function ProductDetailSsrFallback() {
             </Card>
           ) : null}
         </div>
-        <aside className="flex flex-col gap-3 border-t border-slate-200/75 bg-[#f8f6f3]/90 p-4 lg:border-l lg:border-t-0">
+        <aside className="flex flex-col gap-3 border-t border-slate-200/75 bg-[#f8f6f3]/90 p-4 lg:h-full lg:overflow-y-auto lg:border-l lg:border-t-0">
           <div className="flex items-center justify-end">
             <Link
               href={closeCategoryHref}
@@ -892,7 +971,7 @@ export default function ProductDetailPage() {
           drawerSidebar
           mobileNavigationUntilLg
           mobileFooterBottomInset
-          contentClassName="max-w-none px-3 py-2.5 sm:px-4 lg:flex lg:h-full lg:min-h-0 lg:items-center lg:justify-center lg:px-6 lg:py-3"
+          contentClassName="max-w-none px-3 py-2.5 sm:px-4 lg:flex lg:h-full lg:min-h-0 lg:items-center lg:justify-center lg:px-6 lg:py-2.5"
         >
           <div className="mx-auto flex w-full min-h-0 flex-1 items-center justify-center">
             <ProductDetailSsrFallback />
@@ -921,7 +1000,7 @@ function StateCard({
   return (
     <div
       data-testid="product-detail-modal-card"
-      className="mx-auto w-full max-w-[1140px] rounded-[24px] border border-slate-200/80 bg-white shadow-[0_24px_80px_rgba(15,23,42,0.12)] lg:rounded-[28px]"
+      className="mx-auto w-full max-w-[1220px] rounded-[24px] border border-slate-200/80 bg-white shadow-[0_24px_80px_rgba(15,23,42,0.12)] lg:rounded-[28px]"
     >
       <div className="p-8 text-center">
         <AlertCircle
