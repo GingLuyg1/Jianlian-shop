@@ -13,6 +13,14 @@ export function formatOnlinePaymentLimitMessage(
 export function isOnlineFiatChannel(channelOrMethod: unknown): boolean;
 export function expectedSiteFeeRateForChannel(channelOrMethod: unknown): number;
 export function expectedExternalCashierFeeRateForChannel(channelOrMethod: unknown): number;
+export function calculateEffectiveFeeRate(
+  siteFeeRate?: number,
+  externalFeeRate?: number
+): {
+  effectiveFeeRate: number;
+  effectiveFeePercent: number;
+  effectiveFeePercentLabel: string;
+};
 export function maxApiPayableForChannel(channelOrMethod: unknown, limitCny?: number): number;
 export function calculateSiteFeeBreakdown(principal: unknown, siteFeeRate?: number): {
   principal: string;
@@ -34,4 +42,6 @@ export function estimateExternalBuyerFee(value: unknown, siteFeeRate?: number, e
   apiPayable: string;
   creditPrincipal: string;
   siteFee: string;
+  effectiveFeeRate: number;
+  effectiveFeePercentLabel: string;
 } | null;

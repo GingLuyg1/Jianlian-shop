@@ -124,22 +124,38 @@ test("[P0-2] resolveMatchedSlugSkuPrice resolves each Giffgaff product's own SKU
   });
 });
 
-test("[P0-3] resolveCheckoutFeeSummary computes exact WeChat 4.5% / Alipay 3% / zero-fee channels without floating errors", () => {
-  const wechat = resolveCheckoutFeeSummary({ paymentMethod: "wechat_pay", principal: 68 });
-  assert.deepEqual(wechat, {
-    principal: "68.00",
-    totalFeePercent: 4.5,
-    totalFeeEstimate: "3.09",
-    cashierTotalEstimate: "71.09",
-  });
+test("[P0-3] resolveCheckoutFeeSummary computes exact WeChat 4.55% compound / Alipay 3% / invoice 8.15% / zero-fee channels without floating errors", () => {
+  const wechat68 = resolveCheckoutFeeSummary({ paymentMethod: "wechat_pay", principal: 68 });
+  assert.equal(wechat68.principal, "68.00");
+  assert.equal(wechat68.effectiveFeeRate, 0.04545);
+  assert.equal(wechat68.effectiveFeePercentLabel, "4.55%");
+  assert.equal(wechat68.totalFeePercent, 4.55);
+  assert.equal(wechat68.totalFeeEstimate, "3.09");
+  assert.equal(wechat68.cashierTotalEstimate, "71.09");
+
+  const wechat70 = resolveCheckoutFeeSummary({ paymentMethod: "wechat_pay", principal: 70 });
+  assert.equal(wechat70.principal, "70.00");
+  assert.equal(wechat70.effectiveFeeRate, 0.04545);
+  assert.equal(wechat70.effectiveFeePercentLabel, "4.55%");
+  assert.equal(wechat70.totalFeePercent, 4.55);
+  assert.equal(wechat70.totalFeeEstimate, "3.18");
+  assert.equal(wechat70.cashierTotalEstimate, "73.18");
 
   const alipay = resolveCheckoutFeeSummary({ paymentMethod: "alipay", principal: 100 });
-  assert.deepEqual(alipay, {
-    principal: "100.00",
-    totalFeePercent: 3,
-    totalFeeEstimate: "3.00",
-    cashierTotalEstimate: "103.00",
-  });
+  assert.equal(alipay.principal, "100.00");
+  assert.equal(alipay.effectiveFeeRate, 0.03);
+  assert.equal(alipay.effectiveFeePercentLabel, "3%");
+  assert.equal(alipay.totalFeePercent, 3);
+  assert.equal(alipay.totalFeeEstimate, "3.00");
+  assert.equal(alipay.cashierTotalEstimate, "103.00");
+
+  const invoice = resolveCheckoutFeeSummary({ paymentMethod: "alipay_invoice", principal: 100 });
+  assert.equal(invoice.principal, "100.00");
+  assert.equal(invoice.effectiveFeeRate, 0.0815);
+  assert.equal(invoice.effectiveFeePercentLabel, "8.15%");
+  assert.equal(invoice.totalFeePercent, 8.15);
+  assert.equal(invoice.totalFeeEstimate, "8.15");
+  assert.equal(invoice.cashierTotalEstimate, "108.15");
 
   assert.equal(resolveCheckoutFeeSummary({ paymentMethod: "balance", principal: 68 }), null);
   assert.equal(resolveCheckoutFeeSummary({ paymentMethod: "usdt_bep20", principal: 68 }), null);

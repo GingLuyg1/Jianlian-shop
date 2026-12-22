@@ -142,18 +142,5 @@ export function buildSimCardsJsonLd(input: {
     },
   };
 
-  const faqPage = {
-    "@context": "https://schema.org",
-    "@type": "FAQPage",
-    mainEntity: SIM_CARDS_FAQ_ITEMS.map((faq) => ({
-      "@type": "Question",
-      name: faq.question,
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: faq.answer,
-      },
-    })),
-  };
-
-  return [breadcrumbList, collectionPage, faqPage];
+  return [breadcrumbList, collectionPage];
 }

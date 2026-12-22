@@ -21,6 +21,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getOrderErrorMessage } from "@/lib/orders/order-queries";
+import {
+  calculateEffectiveFeeRate,
+  estimateExternalBuyerFee,
+  expectedExternalCashierFeeRateForChannel,
+  expectedSiteFeeRateForChannel,
+} from "@/lib/payments/online-payment-policy.mjs";
 import { getQrPayloadOpenAction } from "@/lib/payments/payment-artifact-presentation.mjs";
 import { submitPaymentForm } from "@/lib/payments/submit-payment-form.mjs";
 import { isRechargePastDue } from "@/lib/payments/recharge-expiry.mjs";
@@ -51,12 +57,16 @@ export function LocalAddressQr({ value, networkLabel = "USDT-BEP20" }: { value: 
 }
 
 function getGatewayChannelVisual(channelCode: string | null | undefined, channelName?: string | null) {
+  const siteFeeRate = expectedSiteFeeRateForChannel(channelCode);
+  const externalFeeRate = expectedExternalCashierFeeRateForChannel(channelCode);
+  const { effectiveFeeRate, effectiveFeePercentLabel } = calculateEffectiveFeeRate(siteFeeRate, externalFeeRate);
   if (channelCode === "alipay_invoice") {
     return {
       label: channelName || "支付宝开票",
       short: "票",
-      feePct: "约 8%",
-      totalRate: 0.08,
+      feePct: `综合约 ${effectiveFeePercentLabel}`,
+      feeBreakdown: `站内费 5% + 收银台费 3%，综合约 ${effectiveFeePercentLabel}`,
+      totalRate: effectiveFeeRate,
       accentBorder: "border-blue-500/80",
       badgeClass: "border-blue-200/80 bg-blue-50/85 text-blue-700",
       mobileHeadBg: "from-blue-50/85 via-white/70 to-white/60",
@@ -67,8 +77,9 @@ function getGatewayChannelVisual(channelCode: string | null | undefined, channel
     return {
       label: channelName || "支付宝",
       short: "支",
-      feePct: "约 3%",
-      totalRate: 0.03,
+      feePct: `约 ${effectiveFeePercentLabel}`,
+      feeBreakdown: `收银台费 ${effectiveFeePercentLabel}`,
+      totalRate: effectiveFeeRate,
       accentBorder: "border-[#1677ff]/80",
       badgeClass: "border-sky-200/80 bg-sky-50/85 text-[#1677ff]",
       mobileHeadBg: "from-sky-50/85 via-white/70 to-white/60",
@@ -78,8 +89,9 @@ function getGatewayChannelVisual(channelCode: string | null | undefined, channel
   return {
     label: channelName || "微信支付",
     short: "微",
-    feePct: "约 4.5%",
-    totalRate: 0.045,
+    feePct: `综合约 ${effectiveFeePercentLabel}`,
+    feeBreakdown: `站内费 1.5% + 收银台费 3%，综合约 ${effectiveFeePercentLabel}`,
+    totalRate: effectiveFeeRate,
     accentBorder: "border-[#07c160]/80",
     badgeClass: "border-emerald-200/80 bg-emerald-50/85 text-[#06994b]",
     mobileHeadBg: "from-emerald-50/85 via-white/70 to-white/60",
@@ -121,8 +133,16 @@ export function LiuhaoyiRechargePaymentPanel({
   const visual = getGatewayChannelVisual(channel, recharge.channelName);
   const principalNum = Number(recharge.requestedCnyAmount ?? recharge.requestedAmount ?? 0);
   const principalText = Number.isFinite(principalNum) ? principalNum.toFixed(2) : String(recharge.requestedAmount ?? "0.00");
-  const estimatedCustomerTotal = Number.isFinite(principalNum) && principalNum > 0
-    ? (principalNum * (1 + visual.totalRate)).toFixed(2)
+  const buyerFeeEstimate =
+    Number.isFinite(principalNum) && principalNum > 0
+      ? estimateExternalBuyerFee(
+          principalText,
+          expectedSiteFeeRateForChannel(channel),
+          expectedExternalCashierFeeRateForChannel(channel)
+        )
+      : null;
+  const estimatedCustomerTotal = buyerFeeEstimate
+    ? buyerFeeEstimate.cashierTotalEstimate
     : session
       ? session.payableAmount.toFixed(2)
       : principalText;

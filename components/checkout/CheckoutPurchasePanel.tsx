@@ -454,10 +454,13 @@ export function CheckoutPurchasePanel({
             {checkoutFeeSummary ? (
               <div
                 data-testid="checkout-fee-breakdown"
+                title={checkoutFeeSummary.breakdownLabel}
                 className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 rounded-lg border border-orange-100 bg-orange-50/60 px-2.5 py-1.5 text-[11px] leading-4 text-slate-700"
               >
                 <span className="min-w-0">
-                  商品 ¥{checkoutFeeSummary.principal} + {checkoutFeeSummary.totalFeePercent}% 手续费约 ¥{checkoutFeeSummary.totalFeeEstimate}
+                  {checkoutFeeSummary.siteFeeRate > 0 && checkoutFeeSummary.externalFeeRate > 0
+                    ? `商品 ¥${checkoutFeeSummary.principal} + 手续费（${checkoutFeeSummary.breakdownLabel}）约 ¥${checkoutFeeSummary.totalFeeEstimate}`
+                    : `商品 ¥${checkoutFeeSummary.principal} + ${checkoutFeeSummary.effectiveFeePercentLabel} 手续费约 ¥${checkoutFeeSummary.totalFeeEstimate}`}
                 </span>
                 <span className="shrink-0 font-semibold tabular-nums text-primary">
                   应付约 ¥{checkoutFeeSummary.cashierTotalEstimate}
@@ -539,7 +542,7 @@ export function CheckoutPurchasePanel({
                   className="shrink-0 text-base font-semibold tabular-nums"
                   title={
                     checkoutFeeSummary
-                      ? `商品本金 ${amountLabel}，含 ${checkoutFeeSummary.totalFeePercent}% 手续费预计实付 ${submitAmountLabel}`
+                      ? `商品本金 ${amountLabel}，含 ${checkoutFeeSummary.effectiveFeePercentLabel} 手续费预计实付 ${submitAmountLabel}`
                       : undefined
                   }
                 >

@@ -27,6 +27,11 @@ export function resolveCheckoutPurchaseAvailability(input?: {
 
 export type CheckoutFeeSummary = {
   principal: string;
+  siteFeeRate: number;
+  externalFeeRate: number;
+  effectiveFeeRate: number;
+  effectiveFeePercentLabel: string;
+  breakdownLabel: string;
   totalFeePercent: number;
   totalFeeEstimate: string;
   cashierTotalEstimate: string;

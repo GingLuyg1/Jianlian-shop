@@ -58,7 +58,7 @@ const CHANNEL_META: Record<
     iconBg: "bg-gradient-to-br from-[#07c160] to-[#059669]",
     badgeClass: "border-emerald-200/90 bg-emerald-50/85 text-emerald-800",
     mobileHeadBg: "from-emerald-50/90 via-white/75 to-white/60",
-    feeHint: "含微信通道费率 4.5%",
+    feeHint: "含微信通道综合费率约 4.55%",
     amount: "¥20.50",
     qrDemoValue: "https://www.jianlian.shop/payment?demo=wechat_standalone_preview",
     orderNo: "JL2026121318101899916",

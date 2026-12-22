@@ -35,6 +35,7 @@ import {
 import { cn } from "@/lib/utils";
 import { openPublicSupport } from "@/lib/support/open-public-support";
 import {
+  calculateEffectiveFeeRate,
   estimateExternalBuyerFee,
   expectedExternalCashierFeeRateForChannel,
   isOnlineCnyOverLimit,
@@ -96,7 +97,7 @@ const QUICK_RECHARGE_AMOUNTS = [20, 50, 100, 200, 500] as const;
 
 const CHANNEL_PRESENTATION = [
   { code: "alipay", name: "支付宝", description: "即时到账 · 3%", badge: "3% 费率", icon: "/assets/alipay-icon.jpg" },
-  { code: "wechat", name: "微信支付", description: "即时到账 · 4.5%", badge: "4.5% 费率", icon: "/assets/wechat-pay-icon.jpg" },
+  { code: "wechat", name: "微信支付", description: "即时到账 · 综合约 4.55%", badge: "约 4.55% 费率", icon: "/assets/wechat-pay-icon.jpg" },
   { code: "usdt_bep20", name: "USDT BEP20", description: "BSC 链 · 免手续费", badge: "免手续费", icon: "/assets/usdt-bep20-icon.jpg" },
   { code: "usdt_trc20", name: "USDT TRC20", description: "TRON 链 · 免手续费", badge: "免手续费", icon: "/assets/usdt-trc20-icon.jpg" },
 ] as const;
@@ -113,7 +114,7 @@ const MERGED_CHANNEL_GROUPS = [
   {
     key: "wechat",
     name: "微信支付",
-    description: "即时到账 · 4.5%",
+    description: "即时到账 · 综合约 4.55%",
     icon: "/assets/wechat-pay-icon.jpg",
     isUsdtGroup: false,
     codes: ["wechat"] as readonly PaymentChannelCode[],
@@ -188,7 +189,7 @@ export default function AccountRechargeContent() {
   const effectiveSingleLimitCny = paymentLimitProfile?.singleLimitCny ?? ONLINE_CNY_MAXIMUM;
   const maximumAmount = isFiatOnlineChannel ? effectiveSingleLimitCny : selectedChannel?.maximumAmount;
   const externalFeeRate = expectedExternalCashierFeeRateForChannel(selectedChannel?.code);
-  const totalFeePercent = Number((((selectedChannel?.feeRate ?? 0) + externalFeeRate) * 100).toFixed(2));
+  const effectiveFeeInfo = calculateEffectiveFeeRate(selectedChannel?.feeRate ?? 0, externalFeeRate);
   const maxPrincipalForCap = String(effectiveSingleLimitCny);
   const externalBuyerFee = selectedChannel && !isUsdtCnyRecharge && selectedChannel.currency === "CNY"
     && ["snpay", "liuhaoyi"].includes(selectedChannel.provider) && selectedChannel.providerExternalFeeDisclosure
@@ -523,10 +524,14 @@ export default function AccountRechargeContent() {
     }
   };
 
+  const selectedSiteFeeRate = selectedChannel?.feeRate ?? 0;
+  const effectiveFeePercentLabel = externalBuyerFee?.effectiveFeePercentLabel ?? effectiveFeeInfo.effectiveFeePercentLabel;
   const feeLabelText = isInvoiceChannel
-    ? "手续费（约 8%）"
+    ? "手续费（综合约 8.15%）"
     : externalBuyerFee
-      ? `手续费（约 ${totalFeePercent}%）`
+      ? selectedSiteFeeRate > 0 && externalFeeRate > 0
+        ? `手续费（综合约 ${effectiveFeePercentLabel}）`
+        : `手续费（约 ${effectiveFeePercentLabel}）`
       : "手续费";
 
   const returnBannerNode = returnTo ? (
@@ -878,7 +883,7 @@ export default function AccountRechargeContent() {
         <Notice icon={FileText} title="付款说明">收款页无法显示请关代理重试；二维码超限请重新获取。</Notice>
         <Notice icon={WalletCards} title="到账与异常">支付成功请等 1 分钟刷新；未到账请带截图联系客服。</Notice>
         <Notice icon={Coins} title="余额说明">余额仅限本站消费不可提现，充值前请核对登录邮箱。</Notice>
-        <Notice icon={Clock3} title="费用说明">支付宝 3% · 微信 4.5%（开票 8%）；USDT 免手续费。</Notice>
+        <Notice icon={Clock3} title="费用说明">支付宝 3% · 微信约 4.55%（站内 1.5%+收银台 3%，开票约 8.15%）；USDT 免手续费。</Notice>
       </div>
     </div>
   );

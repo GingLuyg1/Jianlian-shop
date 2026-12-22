@@ -121,7 +121,7 @@ async function mountPaymentPanel(h){
   const presentation = Object.fromEntries(
     "ArrowLeft Badge Button Check CheckCircle2 ExpiredRechargeNotice ExternalLink FiatPaymentSafetyNoticeModal Headphones Info Link LocalPaymentQr PaymentRemainingText RefreshCw ShieldCheck".split(" ").map(key => [key, () => null])
   );
-  const globals={...presentation,openPublicSupport:()=>null,cn:()=>"",formatDate:String,getStatusText:String,rechargeStatusLabel:String,...hooks,useExpiryFlag:()=>false,getGatewayChannelVisual:()=>({totalRate:0}),isRechargePastDue:()=>false,secondsLeft:()=>900,Loader2:()=>null,
+  const globals={...presentation,openPublicSupport:()=>null,cn:()=>"",formatDate:String,getStatusText:String,rechargeStatusLabel:String,...hooks,useExpiryFlag:()=>false,getGatewayChannelVisual:()=>({totalRate:0,feePct:"约 3%"}),estimateExternalBuyerFee:()=>null,expectedSiteFeeRateForChannel:()=>0,expectedExternalCashierFeeRateForChannel:()=>0.03,isRechargePastDue:()=>false,secondsLeft:()=>900,Loader2:()=>null,
     getOrderErrorMessage:(e,fallback)=>e instanceof Error&&e.message?e.message:fallback,
     fetch:mockFetch,fetchWithTimeout:mockFetch};
   const ui=loadTs("components/payment/PaymentQrWidgets.tsx",{"react/jsx-runtime":{jsx:(type,props)=>({type,props}),jsxs:(type,props)=>({type,props})}},

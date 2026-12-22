@@ -17,6 +17,11 @@ import {
   normalizeUsdtCnyRate,
 } from "@/lib/i18n/storefront-currency";
 import {
+  isSvgOrDataSvgImageUrl,
+  resolveSeoRasterImageForSvg,
+  resolveStructuredDataProductImagePath,
+} from "@/lib/seo-product-image.mjs";
+import {
   pickCanonicalActiveReplacement,
   stripTrailingRandomSlugSuffix,
   type CanonicalReplacementCandidate,
@@ -49,24 +54,22 @@ function resolveDefaultOgImage(locale: SeoLocale = "zh-CN") {
 }
 
 function isSvgImageUrl(value: string) {
-  const clean = value.trim().split(/[?#]/, 1)[0] ?? "";
-  return /\.svg$/i.test(clean);
+  return isSvgOrDataSvgImageUrl(value);
 }
 
 export function resolveStructuredDataProductImage(
   imageUrl: string | null | undefined,
-  product?: { slug?: string | null; name?: string | null },
-  locale: SeoLocale = "zh-CN"
+  product?: { slug?: string | null; name?: string | null; categoryPath?: string | null },
+  locale: SeoLocale = "zh-CN",
+  categoryPath = ""
 ): string {
-  const trimmed = imageUrl?.trim() || "";
-  if (trimmed && !isSvgImageUrl(trimmed)) {
-    return absoluteUrl(trimmed);
-  }
-  const token = `${product?.slug ?? ""} ${product?.name ?? ""}`.toLowerCase();
-  if (token.includes("giffgaff")) {
-    return absoluteUrl("/assets/sim-uk-icon.png");
-  }
-  return absoluteUrl(resolveDefaultOgImage(locale));
+  const resolvedPath = resolveStructuredDataProductImagePath(
+    imageUrl,
+    product,
+    locale,
+    categoryPath
+  );
+  return absoluteUrl(resolvedPath);
 }
 
 export type SeoLocale = "zh-CN" | "en";
@@ -145,10 +148,13 @@ export function buildPageMetadata(input: {
     !trimmedImage ||
     trimmedImage === DEFAULT_OG_IMAGE ||
     trimmedImage === DEFAULT_OG_IMAGE_EN ||
-    trimmedImage === LEGACY_DEFAULT_OG_IMAGE ||
-    isSvgImageUrl(trimmedImage)
+    trimmedImage === LEGACY_DEFAULT_OG_IMAGE
       ? defaultOgForLocale
-      : trimmedImage;
+      : isSvgImageUrl(trimmedImage)
+        ? resolveSeoRasterImageForSvg(trimmedImage) ?? defaultOgForLocale
+        : /^data:/i.test(trimmedImage)
+          ? defaultOgForLocale
+          : trimmedImage;
   const isDefaultOg =
     resolvedImagePath === DEFAULT_OG_IMAGE || resolvedImagePath === DEFAULT_OG_IMAGE_EN;
   const image = absoluteUrl(resolvedImagePath);
@@ -614,7 +620,7 @@ export function productJsonLd(
     "@type": "Product",
     name: safeProductName,
     description: safeDescription,
-    image: [resolveStructuredDataProductImage(product.image_url, product, locale)],
+    image: [resolveStructuredDataProductImage(product.image_url, product, locale, categoryPath)],
     sku: normalizeMerchantSku(product.slug, product.id),
     brand: {
       "@type": "Brand",
