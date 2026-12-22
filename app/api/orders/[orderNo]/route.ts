@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { syncSharedSkuCodeInventory } from "@/lib/products/sku-summary";
 
 import { getOrderErrorMessage, getUserOrderByNo } from "@/lib/orders/order-queries";
+import { loadAuthorizedOrderReceiptSplits } from "@/lib/orders/receipt-split-server";
 import { canUserCancelOrder } from "@/lib/orders/order-status";
 import type { OrderRecord } from "@/lib/orders/order-types";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
@@ -174,11 +175,15 @@ export async function GET(request: Request, context: RouteContext) {
       }
     }
 
-    const walletCredit = await getUserBep20UnderpaymentWalletCredit(order.id, user.id);
+    const [walletCredit, splitFulfillments] = await Promise.all([
+      getUserBep20UnderpaymentWalletCredit(order.id, user.id),
+      loadAuthorizedOrderReceiptSplits([order]),
+    ]);
     return NextResponse.json({
       order: {
         ...order,
         bep20_underpayment_wallet_credit: walletCredit,
+        receipt_split_fulfillment: splitFulfillments.get(String(order.id)) ?? null,
       },
     });
   } catch (error) {

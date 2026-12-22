@@ -11,6 +11,7 @@ import { freezeBitrefillOrderBinding } from "@/lib/providers/bitrefill/live-fulf
 import { checkOrderProductAvailability } from "@/lib/catalog/order-product-visibility.mjs";
 import { syncSharedSkuCodeInventory } from "@/lib/products/sku-summary";
 import { getOrderErrorMessage, listUserOrders } from "@/lib/orders/order-queries";
+import { loadAuthorizedOrderReceiptSplits } from "@/lib/orders/receipt-split-server";
 import { classifyBalancePaymentFailure } from "@/lib/orders/balance-payment-failure.mjs";
 import { payOrderWithBalance } from "@/lib/orders/balance-payment-service";
 import { recordOrderAgreementAcceptances, verifyCheckoutAgreements, type AgreementInput } from "@/lib/legal/legal-service";
@@ -296,13 +297,17 @@ export async function GET(request: Request) {
       skuSearch,
     });
 
-    const walletCredits = await getUserBep20UnderpaymentWalletCredits(
-      result.orders.map((order) => String(order.id)),
-      user.id,
-    );
+    const [walletCredits, splitFulfillments] = await Promise.all([
+      getUserBep20UnderpaymentWalletCredits(
+        result.orders.map((order) => String(order.id)),
+        user.id,
+      ),
+      loadAuthorizedOrderReceiptSplits(result.orders),
+    ]);
     const orders = result.orders.map((order) => ({
       ...order,
       bep20_underpayment_wallet_credit: walletCredits.get(String(order.id)) ?? null,
+      receipt_split_fulfillment: splitFulfillments.get(String(order.id)) ?? null,
     }));
 
     return NextResponse.json({ ...result, orders });

@@ -1543,6 +1543,7 @@ function AdminOrderDrawer(props: AdminOrderDrawerProps) {
                 <WhiteLabelReceiptButton
                   order={order}
                   label="英文电子收据 / Receipt"
+                  allowAdminSplitOverride
                   className="border-orange-200 bg-orange-50/70 text-orange-800 hover:bg-orange-100 hover:text-orange-900"
                 />
                 <Button size="sm" variant="ghost" disabled={working || relationsLoading} onClick={() => void loadRelations()}>

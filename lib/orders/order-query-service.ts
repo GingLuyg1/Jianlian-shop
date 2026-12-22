@@ -4,6 +4,10 @@ import { createHash, randomBytes, timingSafeEqual } from "crypto";
 
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { isValueAddedServiceSchemaMissing } from "@/lib/addons/value-added-service";
+import {
+  detectEquivalentSplitFulfillment,
+  type WhiteLabelReceiptSplitFulfillment,
+} from "@/lib/orders/white-label-receipt";
 import { sanitizePublicSkuCode, toPublicProductSlug } from "@/lib/products/public-slug.mjs";
 
 export type PublicOrderDeliveryItem = {
@@ -43,32 +47,33 @@ export type PublicOrderLookupResult = {
     lineTotal: number;
   }>;
   deliveries?: PublicOrderDeliveryItem[];
+  receiptSplitFulfillment?: WhiteLabelReceiptSplitFulfillment | null;
 };
 
 const ORDER_LOOKUP_SELECT = `
   id,order_no,status,payment_status,payment_method,subtotal,addon_amount,discount_amount,refunded_amount,total_amount,currency,paid_at,created_at,updated_at,
   order_query_token_hash,order_query_token_expires_at,order_query_token_revoked_at,
   order_items(product_name,product_slug,sku_title,sku_code,quantity,unit_price,line_total,delivery_status),
-  order_deliveries(delivery_status,delivered_at)
+  order_deliveries(delivery_status,delivered_at,delivery_note)
 `;
 
 const ORDER_LOOKUP_SELECT_LEGACY = `
   id,order_no,status,payment_status,payment_method,subtotal,discount_amount,refunded_amount,total_amount,currency,paid_at,created_at,updated_at,
   order_query_token_hash,order_query_token_expires_at,order_query_token_revoked_at,
   order_items(product_name,product_slug,sku_title,sku_code,quantity,unit_price,line_total,delivery_status),
-  order_deliveries(delivery_status,delivered_at)
+  order_deliveries(delivery_status,delivered_at,delivery_note)
 `;
 
 const ORDER_EMAIL_LOOKUP_SELECT = `
   id,order_no,status,payment_status,payment_method,subtotal,addon_amount,discount_amount,refunded_amount,total_amount,currency,paid_at,created_at,updated_at,
   order_items(product_name,product_slug,sku_title,sku_code,quantity,unit_price,line_total,delivery_status),
-  order_deliveries(delivery_status,delivered_at)
+  order_deliveries(delivery_status,delivered_at,delivery_note)
 `;
 
 const ORDER_EMAIL_LOOKUP_SELECT_LEGACY = `
   id,order_no,status,payment_status,payment_method,subtotal,discount_amount,refunded_amount,total_amount,currency,paid_at,created_at,updated_at,
   order_items(product_name,product_slug,sku_title,sku_code,quantity,unit_price,line_total,delivery_status),
-  order_deliveries(delivery_status,delivered_at)
+  order_deliveries(delivery_status,delivered_at,delivery_note)
 `;
 
 export function generateOrderQueryToken() {
@@ -115,6 +120,23 @@ function normalizeOrder(
     .sort((a: string, b: string) => Date.parse(b) - Date.parse(a));
   const deliveredAt = deliveredTimestamps[0] ?? null;
 
+  const normalizedItems = items.map((item: Record<string, unknown>) => ({
+    productName: String(item.product_name ?? "订单商品"),
+    productSlug: item.product_slug ? toPublicProductSlug(String(item.product_slug)) : null,
+    skuTitle: item.sku_title ? String(item.sku_title) : null,
+    skuCode: sanitizePublicSkuCode(item.sku_code ? String(item.sku_code) : null),
+    quantity: Number(item.quantity ?? 1),
+    unitPrice: normalizeNumber(item.unit_price),
+    lineTotal: normalizeNumber(item.line_total),
+  }));
+  const rawDeliveryNotes = deliveries
+    .map((d: Record<string, unknown>) => (typeof d?.delivery_note === "string" ? d.delivery_note.trim() : ""))
+    .filter(Boolean);
+  const receiptSplitFulfillment =
+    rawDeliveryNotes.length > 0
+      ? detectEquivalentSplitFulfillment({ items: normalizedItems }, rawDeliveryNotes)
+      : null;
+
   return {
     orderNo: String(row.order_no ?? ""),
     status: String(row.status ?? ""),
@@ -132,15 +154,8 @@ function normalizeOrder(
     deliveredAt,
     createdAt: String(row.created_at ?? ""),
     updatedAt: String(row.updated_at ?? ""),
-    items: items.map((item: Record<string, unknown>) => ({
-      productName: String(item.product_name ?? "订单商品"),
-      productSlug: item.product_slug ? toPublicProductSlug(String(item.product_slug)) : null,
-      skuTitle: item.sku_title ? String(item.sku_title) : null,
-      skuCode: sanitizePublicSkuCode(item.sku_code ? String(item.sku_code) : null),
-      quantity: Number(item.quantity ?? 1),
-      unitPrice: normalizeNumber(item.unit_price),
-      lineTotal: normalizeNumber(item.line_total),
-    })),
+    items: normalizedItems,
+    ...(receiptSplitFulfillment ? { receiptSplitFulfillment } : {}),
   };
 }
 

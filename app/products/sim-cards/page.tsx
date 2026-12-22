@@ -8,7 +8,6 @@ import {
   buildSimCardsJsonLd,
   SIM_CARDS_SEO_DESCRIPTION,
   SIM_CARDS_SEO_H1,
-  SIM_CARDS_SEO_INTRO,
   SIM_CARDS_SEO_TITLE,
 } from "@/lib/seo/sim-cards-content";
 
@@ -118,7 +117,6 @@ export default async function SimCardsPage({ searchParams }: SimCardsPageProps) 
         initialSelectedCategorySlug={ssrData.activeCategory?.slug ?? ""}
         initialCountryParam={countryParam}
         heroH1={SIM_CARDS_SEO_H1}
-        heroIntro={SIM_CARDS_SEO_INTRO}
         bottomSeoNode={<SimCardsSeoFooterSection />}
       />
     </>

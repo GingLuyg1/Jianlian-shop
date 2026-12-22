@@ -1,5 +1,6 @@
 ﻿import type { OrderStatus, PaymentStatus } from "./order-status";
 import type { OrderAddonRecord } from "@/lib/addons/value-added-service";
+import type { WhiteLabelReceiptSplitFulfillment } from "@/lib/orders/white-label-receipt";
 
 export type { OrderAddonRecord };
 
@@ -118,6 +119,7 @@ export type OrderRecord = {
   order_addons?: OrderAddonRecord[];
   order_status_logs?: OrderLogRecord[];
   order_deliveries?: OrderDeliveryRecord[];
+  receipt_split_fulfillment?: WhiteLabelReceiptSplitFulfillment | null;
   bep20_payment_state?: Bep20PaymentState;
   bep20_underpayment_wallet_credit?: Bep20UnderpaymentWalletCreditSummary | null;
 };

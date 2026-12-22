@@ -1,11 +1,15 @@
 export {
   buildWhiteLabelReceipt,
+  detectEquivalentSplitFulfillment,
   escapeReceiptHtml,
   formatUtcTimestamp,
   formatWhiteLabelReceiptPlainText,
   isOrderEligibleForWhiteLabelReceipt,
   normalizeReceiptItemNameToEnglish,
+  parseSplitFulfillmentCandidatesFromNote,
   RECEIPT_MERCHANT,
   type WhiteLabelReceipt,
   type WhiteLabelReceiptLineItem,
+  type WhiteLabelReceiptSplitFulfillment,
+  type WhiteLabelReceiptSplitOverride,
 } from "./white-label-receipt.mjs";

@@ -1,23 +1,28 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import type { LucideIcon } from "lucide-react";
 import {
   AlertCircle,
   ArrowLeft,
+  Check,
   Headphones,
   PackageCheck,
   RefreshCw,
+  Share2,
   ShieldCheck,
 } from "lucide-react";
+import { toast } from "sonner";
 
 import PublicLayout from "@/components/layout/PublicLayout";
 import { useInitialSeoProduct } from "@/components/products/InitialProductContext";
 import { CheckoutDialogs } from "@/components/checkout/CheckoutDialogs";
 import { CheckoutMobileDrawer } from "@/components/checkout/CheckoutMobileDrawer";
+import { DetailMetric, ProductArtwork } from "@/components/checkout/CheckoutProductWidgets";
 import { CheckoutPurchasePanel } from "@/components/checkout/CheckoutPurchasePanel";
+import modalStyles from "@/components/checkout/LiquidGlassCheckoutModal.module.css";
 import { useCheckoutState } from "@/hooks/checkout/useCheckoutState";
 
 const AirMobileProductDetails = dynamic(() => import("@/components/products/details/AirMobileProductDetails"));
@@ -49,7 +54,6 @@ import { publicMainPanelHeightClassName } from "@/components/layout/public-conte
 import { getPublicStockDisplay, resolvePublicDeliveryCopy } from "@/lib/products/delivery-and-stock";
 import { toPublicMerchantSku } from "@/lib/products/public-slug.mjs";
 import { usePublicSettings } from "@/components/settings/SettingsProvider";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -110,10 +114,28 @@ function getStockLabel(stock: number, soldOut: boolean, metadata?: unknown, deli
   return display.label;
 }
 
-function getStatusLabel(product: PublicProductRow, soldOut: boolean) {
-  if (product.status === FRONTEND_ACTIVE_PRODUCT_STATUS && !soldOut) return "可购买";
-  if (product.status === "sold_out" || soldOut) return "已售罄";
-  return "已下架";
+async function copyShareUrl(value: string): Promise<boolean> {
+  try {
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(value);
+      return true;
+    }
+  } catch {
+    // Fallback below
+  }
+  try {
+    const textarea = document.createElement("textarea");
+    textarea.value = value;
+    textarea.style.position = "fixed";
+    textarea.style.opacity = "0";
+    document.body.appendChild(textarea);
+    textarea.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(textarea);
+    return ok;
+  } catch {
+    return false;
+  }
 }
 
 function InfoItem({
@@ -225,6 +247,30 @@ function ProductDetailContent() {
   const status = productReadStatus || initialStatus;
   const detailScrollRef = useRef<HTMLDivElement | null>(null);
   const [detailScrollEdges, setDetailScrollEdges] = useState({ top: false, bottom: false });
+  const [shareCopied, setShareCopied] = useState(false);
+  const shareTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (shareTimerRef.current !== null) window.clearTimeout(shareTimerRef.current);
+    };
+  }, []);
+
+  const handleShareProduct = useCallback(async () => {
+    if (typeof window === "undefined") return;
+    const ok = await copyShareUrl(window.location.href);
+    if (ok) {
+      setShareCopied(true);
+      if (shareTimerRef.current !== null) window.clearTimeout(shareTimerRef.current);
+      shareTimerRef.current = window.setTimeout(() => {
+        shareTimerRef.current = null;
+        setShareCopied(false);
+      }, 2200);
+      toast.success(isEnSsr ? "Product link copied" : "已复制商品分享链接");
+    } else {
+      toast.error(isEnSsr ? "Copy failed, please copy from address bar" : "复制失败，请手动复制浏览器地址栏链接");
+    }
+  }, [isEnSsr]);
 
   useEffect(() => {
     const el = detailScrollRef.current;
@@ -251,11 +297,7 @@ function ProductDetailContent() {
     () => getCategoryPath(categories, product?.category_id ?? null),
     [categories, product?.category_id]
   );
-  const categoryPath = isEnSsr
-    ? localizedSummary?.categoryPath || (rawCategoryPath === "未分类" ? "Digital Goods" : rawCategoryPath)
-    : rawCategoryPath;
 
-  const originalPrice = selectedSkuRow ? selectedSkuRow.original_price : product?.original_price ?? null;
   const deliveryType = rawEffectiveDeliveryType || selectedSkuRow?.delivery_type || product?.delivery_type || "manual";
   const deliveryCopy = resolvePublicDeliveryCopy({
     deliveryType,
@@ -304,49 +346,69 @@ function ProductDetailContent() {
     isEnSsr && !selectedSkuRow && localizedSummary?.priceText
       ? localizedSummary.priceText
       : formatPrice(settings.currency_symbol, unitPrice);
-  const displayStockBadgeText = isEnSsr
+  const displayStockMetricText = isEnSsr
     ? productSoldOut
       ? "Out of Stock"
       : isPreorderItem
         ? "Pre-Order"
-        : `In Stock: ${effectiveStock}`
-    : `${getStockLabel(effectiveStock, productSoldOut, selectedSkuRow?.metadata ?? product?.metadata, deliveryType)}：${effectiveStock}`;
+        : "In Stock"
+    : settings.show_stock
+      ? getStockLabel(effectiveStock, productSoldOut, selectedSkuRow?.metadata ?? product?.metadata, deliveryType)
+      : productSoldOut
+        ? "暂无库存"
+        : isPreorderItem
+          ? "预售"
+          : "现货";
   const displayDeliveryLabel = isEnSsr
     ? deliveryCopy.badgeEn
     : deliveryType === "shipping"
-      ? deliveryCopy.badgeZh
+      ? "下单48小时内物流发货"
       : getDeliveryLabel(deliveryType, selectedSkuRow?.metadata ?? product?.metadata);
-  const displayStatusBadgeText = isEnSsr
-    ? product?.status === FRONTEND_ACTIVE_PRODUCT_STATUS && !productSoldOut
-      ? "Available"
-      : product?.status === "sold_out" || productSoldOut
-        ? "Out of Stock"
-        : "Unavailable"
-    : product
-      ? getStatusLabel(product, productSoldOut)
-      : "";
+  const artworkProduct = displayProduct ?? checkoutProduct;
+  const publicMerchantSku = product ? toPublicMerchantSku(product.slug, product.id) : "";
+
+  const detailActionRow = (
+    <div
+      data-testid="product-detail-right-actions"
+      className="flex w-full shrink-0 items-center justify-between gap-2"
+    >
+      <button
+        type="button"
+        onClick={() => void handleShareProduct()}
+        data-testid="product-detail-share-button"
+        className={modalStyles.shareActionBtn}
+        aria-label={isEnSsr ? "Share product link" : "分享商品链接"}
+      >
+        {shareCopied ? (
+          <>
+            <Check className="h-3.5 w-3.5 text-emerald-600" />
+            <span className="text-emerald-700">{isEnSsr ? "Link Copied" : "已复制链接"}</span>
+          </>
+        ) : (
+          <>
+            <Share2 className="h-3.5 w-3.5" />
+            <span>{isEnSsr ? "Share" : "分享商品"}</span>
+          </>
+        )}
+      </button>
+      <button
+        type="button"
+        onClick={() => router.back()}
+        data-testid="product-detail-back-button"
+        className={modalStyles.shareActionBtn}
+        aria-label={isEnSsr ? "Back" : "返回上一页"}
+      >
+        <ArrowLeft className="h-3.5 w-3.5" />
+        <span>{isEnSsr ? "Back" : "返回上一页"}</span>
+      </button>
+    </div>
+  );
 
   const purchasePanelNode = checkoutProduct ? (
     <CheckoutPurchasePanel
       checkout={checkout}
       product={checkoutProduct}
       testId="product-detail-purchase-card"
-      headerSlot={
-        !isMobile ? (
-          <div className="flex items-center justify-between gap-3 border-b border-orange-100/80 pb-2.5">
-            <div className="text-base font-bold text-slate-900">
-              {isEnSsr ? "Order Summary" : "商品购买"}
-            </div>
-            <button
-              type="button"
-              onClick={() => router.push(isEnSsr ? "/en" : "/")}
-              className="shrink-0 text-sm text-muted-foreground hover:text-primary"
-            >
-              {isEnSsr ? "Home" : "返回首页"}
-            </button>
-          </div>
-        ) : null
-      }
       noticeSlot={
         skuError ? (
           <div className="rounded-xl border border-amber-100 bg-amber-50 px-3 py-2 text-xs text-amber-700">
@@ -405,80 +467,81 @@ function ProductDetailContent() {
                 data-scroll-fade-bottom={detailScrollEdges.bottom ? "true" : "false"}
                 className="detail-scroll-fade min-h-0 min-w-0 space-y-5 overflow-visible px-1 sidebar-scroll md:h-full md:overflow-x-hidden md:overflow-y-auto md:[scrollbar-gutter:stable_both-edges]"
               >
-                <button
-                  type="button"
-                  onClick={() => router.back()}
-                  className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-primary"
-                >
-                  <ArrowLeft className="h-4 w-4" />
-                  {isEnSsr ? "Back" : "返回上一页"}
-                </button>
+                <div className={cn("mb-1 flex w-full", !isMobile && "lg:hidden")}>
+                  {detailActionRow}
+                </div>
 
-                <Card>
-                  <CardContent className="grid gap-4 p-4 sm:grid-cols-[240px_minmax(0,1fr)] sm:gap-5 sm:p-5">
-                    <div className="mx-auto aspect-square w-full max-w-[180px] overflow-hidden rounded-2xl border border-orange-100 bg-white sm:mx-0 sm:max-w-none">
-                      <img
-                        src={selectedSkuRow?.image_url || product.image_url || PRODUCT_IMAGE_FALLBACK}
-                        alt={displayTitle}
-                        fetchPriority="high"
-                        className="h-full w-full object-cover"
-                        onError={(event) => setProductImageFallback(event.currentTarget)}
-                      />
-                    </div>
-
-                    <div className="min-w-0">
-                      <div className="mb-2 text-xs text-muted-foreground">{categoryPath}</div>
-                      <h1 className="break-words text-2xl font-black leading-tight text-slate-950">
-                        {displayTitle}
-                      </h1>
-                      {displayShortDescription ? (
-                        <p className="mt-3 text-sm leading-6 text-muted-foreground">
-                          {displayShortDescription}
-                        </p>
-                      ) : null}
-
-                      <div className="mt-5 flex flex-wrap items-center gap-3">
-                        <span className="text-3xl font-black text-primary">
-                          {displayPriceText}
-                        </span>
-                        {!isEnSsr && settings.show_original_price && originalPrice ? (
-                          <span className="text-sm text-muted-foreground line-through">
-                            {formatPrice(settings.currency_symbol, originalPrice)}
-                          </span>
-                        ) : null}
-                        {settings.show_stock ? (
-                          <Badge
-                            variant="outline"
-                            className={cn(
-                              productSoldOut
-                                ? "border-slate-200 bg-slate-50 text-slate-500"
-                                : "border-green-200 bg-green-50 text-green-700"
-                            )}
-                          >
-                            {displayStockBadgeText}
-                          </Badge>
-                        ) : null}
-                        <Badge variant="outline" className="border-orange-200 bg-orange-50 font-semibold text-primary">
-                          {displayDeliveryLabel}
-                        </Badge>
-                        <Badge variant="outline" className="border-orange-200 bg-white text-primary">
-                          {displayStatusBadgeText}
-                        </Badge>
+                <Card className="border-orange-100/90 bg-white/95 shadow-[0_14px_40px_-22px_rgba(133,82,43,0.16)]">
+                  <CardContent className="p-4 sm:p-6">
+                    <div
+                      data-testid="product-detail-summary-header"
+                      data-product-sku={publicMerchantSku}
+                      className={cn(
+                        "grid gap-4 sm:gap-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:items-center",
+                        isMobile && "!grid-cols-1 !gap-3.5"
+                      )}
+                    >
+                      <div className="relative mx-auto aspect-square w-full max-w-[160px] self-center overflow-visible sm:max-w-[220px]">
+                        {artworkProduct ? (
+                          <ProductArtwork product={artworkProduct} />
+                        ) : (
+                          <div className="h-full w-full overflow-hidden rounded-[25%] bg-white ring-1 ring-inset ring-black/[0.08] shadow-md">
+                            <img
+                              src={selectedSkuRow?.image_url || product.image_url || PRODUCT_IMAGE_FALLBACK}
+                              alt={displayTitle}
+                              fetchPriority="high"
+                              className="h-full w-full object-cover"
+                              onError={(event) => setProductImageFallback(event.currentTarget)}
+                            />
+                          </div>
+                        )}
                       </div>
 
-                      {productInactive ? (
-                        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-700">
-                          {isEnSsr
-                            ? "This product is currently unavailable for purchase."
-                            : "商品已下架，暂不支持购买。"}
+                      <div className="min-w-0">
+                        <h1 className="break-words text-xl font-bold leading-snug text-slate-950 sm:text-2xl">
+                          {displayTitle}
+                        </h1>
+                        {displayShortDescription ? (
+                          <p className="mt-2 w-full text-sm leading-relaxed text-muted-foreground sm:mt-3">
+                            {displayShortDescription}
+                          </p>
+                        ) : null}
+
+                        <div
+                          data-testid="product-detail-metrics-bar"
+                          className="mt-3.5 grid w-full grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)_minmax(0,1fr)] gap-2 rounded-xl border border-border bg-white p-2.5 sm:mt-5 sm:grid-cols-3 sm:gap-4 sm:p-5"
+                        >
+                          <DetailMetric
+                            label={isEnSsr ? "Unit Price" : "商品单价"}
+                            value={displayPriceText}
+                            highlight
+                          />
+                          <DetailMetric
+                            label={isEnSsr ? "Stock" : "商品库存"}
+                            value={displayStockMetricText}
+                            success={!productSoldOut}
+                            danger={productSoldOut}
+                          />
+                          <DetailMetric
+                            label={isEnSsr ? "Delivery" : "商品发货方式"}
+                            value={displayDeliveryLabel}
+                          />
                         </div>
-                      ) : productSoldOut ? (
-                        <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
-                          {isEnSsr
-                            ? "Currently out of stock. You can review product details, but ordering is temporarily disabled."
-                            : "商品已售罄，可查看详情但暂不支持下单。"}
-                        </div>
-                      ) : null}
+
+                        {productInactive ? (
+                          <div className="mt-3.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-700">
+                            {isEnSsr
+                              ? "This product is currently unavailable for purchase."
+                              : "商品已下架，暂不支持购买。"}
+                          </div>
+                        ) : productSoldOut ? (
+                          <div className="mt-3.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
+                            {isEnSsr
+                              ? "Currently out of stock. You can review product details, but ordering is temporarily disabled."
+                              : "商品已售罄，可查看详情但暂不支持下单。"}
+                          </div>
+                        ) : null}
+                      </div>
                     </div>
                   </CardContent>
                 </Card>
@@ -593,10 +656,11 @@ function ProductDetailContent() {
 
             <aside
               className={cn(
-                "flex min-h-0 min-w-0 overflow-visible md:h-full md:overflow-hidden",
+                "flex min-h-0 min-w-0 flex-col gap-2.5 overflow-visible md:h-full md:overflow-hidden",
                 isMobile && "hidden"
               )}
             >
+              <div className="hidden w-full lg:flex">{detailActionRow}</div>
               {purchasePanelNode}
             </aside>
           </div>
@@ -655,7 +719,6 @@ function ProductDetailSsrFallback() {
   const summary = initialSeo.localizedSummary;
   const isEn = summary?.locale === "en";
   const displayName = summary?.name || product.name;
-  const categoryPath = summary?.categoryPath || getCategoryPath(initialSeo.categories, product.category_id ?? null);
   const displayPrice = summary?.priceText || formatPrice("¥", product.price);
   const displayDescription = summary?.description || product.description || "";
   const skuCode = toPublicMerchantSku(product.slug, product.id);
@@ -668,78 +731,58 @@ function ProductDetailSsrFallback() {
   const deliveryText = isEn
     ? fallbackDeliveryCopy.badgeEn
     : product.delivery_type === "shipping"
-      ? fallbackDeliveryCopy.badgeZh
+      ? "下单48小时内物流发货"
       : getDeliveryLabel(product.delivery_type, product.metadata);
   const stockText = isEn
     ? soldOut
       ? "Out of Stock"
-      : `${stock} In Stock`
+      : "In Stock"
     : getStockLabel(stock, soldOut, product.metadata, product.delivery_type);
 
   return (
-    <div lang={isEn ? "en" : "zh-CN"} className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_386px] lg:items-start">
+    <div
+      lang={isEn ? "en" : "zh-CN"}
+      data-product-sku={skuCode}
+      className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_386px] lg:items-start"
+    >
       <div className="space-y-5">
-        <Card>
-          <CardContent className="grid gap-4 p-4 sm:grid-cols-[240px_minmax(0,1fr)] sm:gap-5 sm:p-5">
-            <div className="mx-auto aspect-square w-full max-w-[180px] overflow-hidden rounded-2xl border border-orange-100 bg-white sm:mx-0 sm:max-w-none">
-              <img
-                src={product.image_url || PRODUCT_IMAGE_FALLBACK}
-                alt={displayName}
-                fetchPriority="high"
-                className="h-full w-full object-cover"
-              />
-            </div>
-            <div className="min-w-0">
-              <div className="mb-2 text-xs text-muted-foreground">
-                {categoryPath} · {isEn ? `SKU: ${skuCode}` : `编号：${skuCode}`}
+        <Card className="border-orange-100/90 bg-white/95">
+          <CardContent className="p-4 sm:p-6">
+            <div className="grid gap-4 sm:gap-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:items-center">
+              <div className="mx-auto aspect-square w-full max-w-[160px] overflow-hidden rounded-[25%] bg-white ring-1 ring-inset ring-black/[0.08] shadow-md sm:max-w-[220px]">
+                <img
+                  src={product.image_url || PRODUCT_IMAGE_FALLBACK}
+                  alt={displayName}
+                  fetchPriority="high"
+                  className="h-full w-full object-cover"
+                />
               </div>
-              <h1 className="break-words text-2xl font-black leading-tight text-slate-950">
-                {displayName}
-              </h1>
-              {!isEn && product.short_description ? (
-                <p className="mt-3 text-sm leading-6 text-muted-foreground">
-                  {product.short_description}
-                </p>
-              ) : null}
-              <div className="mt-5 flex flex-wrap items-center gap-3">
-                <span className="text-3xl font-black text-primary">
-                  {displayPrice}
-                </span>
-                {!isEn && product.original_price ? (
-                  <span className="text-sm text-muted-foreground line-through">
-                    {formatPrice("¥", product.original_price)}
-                  </span>
+              <div className="min-w-0">
+                <h1 className="break-words text-xl font-bold leading-snug text-slate-950 sm:text-2xl">
+                  {displayName}
+                </h1>
+                {!isEn && product.short_description ? (
+                  <p className="mt-2 w-full text-sm leading-relaxed text-muted-foreground sm:mt-3">
+                    {product.short_description}
+                  </p>
                 ) : null}
-                <Badge
-                  variant="outline"
-                  className={cn(
-                    soldOut
-                      ? "border-slate-200 bg-slate-50 text-slate-500"
-                      : "border-green-200 bg-green-50 text-green-700"
-                  )}
-                >
-                  {stockText}
-                </Badge>
-                <Badge variant="outline" className="border-orange-200 bg-orange-50 text-primary">
-                  {deliveryText}
-                </Badge>
-              </div>
-              <div className="mt-4 grid gap-2.5 sm:grid-cols-3">
-                <InfoItem
-                  icon={PackageCheck}
-                  title={isEn ? "Delivery" : "交付方式"}
-                  desc={deliveryText}
-                />
-                <InfoItem
-                  icon={ShieldCheck}
-                  title={isEn ? "Protected Order" : "安全保障"}
-                  desc={isEn ? "Order & delivery records saved automatically after payment" : "支付成功后自动留存订单与交付记录"}
-                />
-                <InfoItem
-                  icon={Headphones}
-                  title={isEn ? "Live Support" : "售后支持"}
-                  desc={isEn ? "Contact live support anytime with your Order No." : "遇到问题凭订单编号联系在线客服"}
-                />
+                <div className="mt-3.5 grid w-full grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)_minmax(0,1fr)] gap-2 rounded-xl border border-border bg-white p-2.5 sm:mt-5 sm:grid-cols-3 sm:gap-4 sm:p-5">
+                  <DetailMetric
+                    label={isEn ? "Unit Price" : "商品单价"}
+                    value={displayPrice}
+                    highlight
+                  />
+                  <DetailMetric
+                    label={isEn ? "Stock" : "商品库存"}
+                    value={stockText}
+                    success={!soldOut}
+                    danger={soldOut}
+                  />
+                  <DetailMetric
+                    label={isEn ? "Delivery" : "商品发货方式"}
+                    value={deliveryText}
+                  />
+                </div>
               </div>
             </div>
           </CardContent>

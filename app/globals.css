@@ -1135,8 +1135,18 @@ html[data-perf-tier="lite"] * {
 }
 
 @media print {
+  html[data-jianlian-receipt-printing="true"] body {
+    background: #ffffff !important;
+  }
+
   html[data-jianlian-receipt-printing="true"] body > *:not([data-jianlian-receipt-print-root="true"]) {
     display: none !important;
+  }
+
+  html[data-jianlian-receipt-printing="true"] [data-jianlian-receipt-print-root="true"],
+  html[data-jianlian-receipt-printing="true"] [data-jianlian-receipt-print-root="true"] * {
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
   }
 
   html[data-jianlian-receipt-printing="true"] [data-jianlian-receipt-print-root="true"] {
@@ -1149,5 +1159,72 @@ html[data-perf-tier="lite"] * {
     background: #ffffff !important;
     color: #0f172a !important;
     box-shadow: none !important;
+  }
+
+  /* High-contrast formal commercial invoice print styling: stays razor-sharp even
+     when the buyer leaves "Background graphics" unchecked in Chrome print dialog. */
+  html[data-jianlian-receipt-printing="true"] .receipt-document-sheet {
+    border: 1.5px solid #cbd5e1 !important;
+    border-radius: 10px !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  html[data-jianlian-receipt-printing="true"] .receipt-header-banner {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border-top: 4px solid #0f172a !important;
+    border-bottom: 2px solid #0f172a !important;
+  }
+
+  html[data-jianlian-receipt-printing="true"] .receipt-logo-badge {
+    background: #ffffff !important;
+    border: 1.5px solid #cbd5e1 !important;
+    box-shadow: none !important;
+  }
+
+  html[data-jianlian-receipt-printing="true"] .receipt-logo-primary {
+    stroke: #0f172a !important;
+  }
+
+  html[data-jianlian-receipt-printing="true"] .receipt-logo-accent-stroke {
+    stroke: #1d56d8 !important;
+  }
+
+  html[data-jianlian-receipt-printing="true"] .receipt-logo-accent-fill {
+    fill: #1d56d8 !important;
+  }
+
+  html[data-jianlian-receipt-printing="true"] .receipt-header-title {
+    color: #0f172a !important;
+  }
+
+  html[data-jianlian-receipt-printing="true"] .receipt-header-subtitle,
+  html[data-jianlian-receipt-printing="true"] .receipt-header-meta {
+    color: #334155 !important;
+  }
+
+  html[data-jianlian-receipt-printing="true"] .receipt-header-contact {
+    color: #1e293b !important;
+    border-top-color: #cbd5e1 !important;
+  }
+
+  html[data-jianlian-receipt-printing="true"] .receipt-status-stamp {
+    border-width: 2px !important;
+    font-weight: 800 !important;
+  }
+
+  html[data-jianlian-receipt-printing="true"] .receipt-block {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    border-color: #cbd5e1 !important;
+  }
+
+  html[data-jianlian-receipt-printing="true"] .receipt-footer-statement {
+    color: #1e293b !important;
+    border-top-color: #94a3b8 !important;
+    font-size: 12px !important;
+    line-height: 1.6 !important;
   }
 }

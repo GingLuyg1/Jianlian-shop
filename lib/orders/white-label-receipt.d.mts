@@ -1,8 +1,24 @@
+export type WhiteLabelReceiptSplitFulfillment = {
+  quantity: number;
+  unitValue: number;
+  currency: string;
+  unitDenomination: string;
+  totalValue: number;
+  totalDenomination: string;
+  source: "auto" | "manual";
+};
+
+export type WhiteLabelReceiptSplitOverride = {
+  quantity?: number;
+  unitDenomination?: string;
+};
+
 export type WhiteLabelReceiptLineItem = {
   itemName: string;
   productCode: string;
   quantity: number;
   unitPrice: string;
+  unitPriceAllocated: boolean;
   lineTotal: string;
 };
 
@@ -31,6 +47,13 @@ export type WhiteLabelReceipt = {
   deliveryStatus: "Delivered" | "Processing" | "Shipped";
   deliveredAtUtc: string | null;
   deliveryNotice: string;
+  fulfillmentDetail: string | null;
+  splitFulfillment: {
+    quantity: number;
+    unitDenomination: string;
+    totalDenomination: string | null;
+    source: "auto" | "manual";
+  } | null;
 };
 
 export declare const RECEIPT_MERCHANT: {
@@ -43,10 +66,27 @@ export declare function escapeReceiptHtml(value: unknown): string;
 
 export declare function formatUtcTimestamp(value: string | Date | null | undefined): string;
 
+export declare function parseSplitFulfillmentCandidatesFromNote(
+  note: string | null | undefined,
+  regionLabel?: string,
+  fallbackCurrency?: string
+): Array<{
+  quantity: number;
+  unitValue: number;
+  currency: string;
+  unitDenomination: string;
+}>;
+
+export declare function detectEquivalentSplitFulfillment(
+  order: Record<string, unknown>,
+  explicitNotes?: string[] | null
+): WhiteLabelReceiptSplitFulfillment | null;
+
 export declare function normalizeReceiptItemNameToEnglish(
   productName: string | null | undefined,
   skuTitle?: string | null | undefined,
-  productSlug?: string | null | undefined
+  productSlug?: string | null | undefined,
+  overrideDenomination?: string | null | undefined
 ): string;
 
 export declare function isOrderEligibleForWhiteLabelReceipt(
@@ -55,7 +95,10 @@ export declare function isOrderEligibleForWhiteLabelReceipt(
 
 export declare function buildWhiteLabelReceipt(
   order: Record<string, unknown>,
-  options?: { now?: Date | string }
+  options?: {
+    now?: Date | string;
+    splitOverride?: WhiteLabelReceiptSplitOverride | null;
+  }
 ): WhiteLabelReceipt;
 
 export declare function formatWhiteLabelReceiptPlainText(receipt: WhiteLabelReceipt): string;
