@@ -1,9 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { isGuestAuthUser } from "@/lib/auth/guest-user";
 import { getSafeInternalRedirect } from "@/lib/auth/redirect";
 import { getAuthSiteOrigin } from "@/lib/auth/site-origin";
+import { mergeSameEmailGuestsForVerifiedAccount } from "@/lib/orders/claim-guest-orders";
 import { recordUserNetworkAndEvaluateReferralSafe } from "@/lib/promotion/referral-commission-service";
 import { getClientIp } from "@/lib/security/rate-limit";
 import { getSupabaseServerClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
+import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import { GOOGLE_SIGNUP_COOKIE, readGoogleSignupIntent, isGoogleSignupAfterIntent } from "@/lib/auth/google-signup-intent";
 
 function finish(response: NextResponse) {
@@ -83,6 +86,20 @@ export async function GET(request: NextRequest) {
       clientIp: getClientIp(request),
       eventType: isFreshGoogleSignup ? "register" : "login",
     });
+
+    // Server-verified formal account with confirmed email: best-effort atomic merge
+    // of historical zero-balance same-email guest accounts (never blocks sign-in).
+    if (!isGuestAuthUser(user) && user.email && user.email_confirmed_at) {
+      const service = getSupabaseServiceRoleClient();
+      if (service) {
+        await mergeSameEmailGuestsForVerifiedAccount(service, {
+          userId: user.id,
+          email: user.email,
+          emailConfirmedAt: user.email_confirmed_at,
+          isGuest: false,
+        }).catch(() => undefined);
+      }
+    }
 
     return finish(NextResponse.redirect(new URL(next, siteOrigin)));
   } catch {

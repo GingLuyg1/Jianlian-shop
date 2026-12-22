@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { lookupAuthUserByEmail } from "@/lib/auth/auth-email-otp-service";
 import { validateRegistrationEmailServer } from "@/lib/auth/disposable-email-server";
 import { isGuestAuthUser } from "@/lib/auth/guest-user";
+import { mergeSameEmailGuestsForVerifiedAccount } from "@/lib/orders/claim-guest-orders";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleClient } from "@/lib/supabase/service-role";
 import {
@@ -126,6 +127,14 @@ export async function POST(request: Request) {
         .update({ email: newEmail, updated_at: nowIso })
         .eq("id", user.id);
     }
+
+    // Best-effort merge of historical zero-balance guest orders matching the newly OTP-verified email.
+    await mergeSameEmailGuestsForVerifiedAccount(service, {
+      userId: user.id,
+      email: newEmail,
+      emailConfirmedAt: nowIso,
+      isGuest: false,
+    }).catch(() => undefined);
 
     return NextResponse.json(
       {

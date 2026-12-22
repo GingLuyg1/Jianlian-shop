@@ -146,11 +146,12 @@ export async function POST(request: Request) {
         .then(() => undefined, () => undefined);
     }
 
-    // Auto-claim historical guest orders placed with this exact OTP-verified email so the user
-    // immediately sees prior guest purchases & credentials upon logging in.
+    // Atomically merge same-email zero-balance guest accounts & historical orders
+    // into this newly created OTP-verified formal account.
     const { claimedCount: claimedGuestOrders } = await claimGuestOrdersForVerifiedEmail(service, {
       userId,
       email,
+      emailConfirmedAt: created.user.email_confirmed_at ?? new Date().toISOString(),
     });
 
     // Check invite binding result if user provided an invite code; invalid invite code is NON-FATAL.

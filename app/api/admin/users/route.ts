@@ -377,14 +377,37 @@ type ProfilePageLoadInput = {
   rangeTo: number;
 };
 
+function isMissingMergedIntoColumnError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const e = error as { code?: unknown; message?: unknown; details?: unknown; hint?: unknown };
+  const text = [e.code, e.message, e.details, e.hint]
+    .filter((v): v is string => typeof v === "string")
+    .join(" ")
+    .toLowerCase();
+  return text.includes("merged_into_user_id") && (text.includes("42703") || text.includes("does not exist"));
+}
+
+async function runPagedProfileQueryWithMergeCompat(
+  supabase: any,
+  select: string,
+  input: ProfilePageLoadInput,
+  tier: "extended" | "core" | "legacy"
+) {
+  const withFilter = await runPagedProfileQuery(supabase, select, input, tier, true);
+  if (!withFilter.error || !isMissingMergedIntoColumnError(withFilter.error)) {
+    return withFilter;
+  }
+  return runPagedProfileQuery(supabase, select, input, tier, false);
+}
+
 async function loadPagedProfiles(supabase: any, input: ProfilePageLoadInput) {
-  const extended = await runPagedProfileQuery(supabase, ADMIN_USER_PROFILE_EXTENDED_SELECT, input, "extended");
+  const extended = await runPagedProfileQueryWithMergeCompat(supabase, ADMIN_USER_PROFILE_EXTENDED_SELECT, input, "extended");
   if (!extended.error) {
     return { ok: true as const, rows: extended.rows, totalCount: extended.totalCount, schemaReady: true };
   }
 
   if (classifyAdminUserProfileSchemaError(extended.error) === "optional_identity_missing") {
-    const core = await runPagedProfileQuery(supabase, ADMIN_USER_PROFILE_CORE_SELECT, input, "core");
+    const core = await runPagedProfileQueryWithMergeCompat(supabase, ADMIN_USER_PROFILE_CORE_SELECT, input, "core");
     if (!core.error) {
       return { ok: true as const, rows: core.rows, totalCount: core.totalCount, schemaReady: true };
     }
@@ -404,7 +427,7 @@ async function loadPagedProfiles(supabase: any, input: ProfilePageLoadInput) {
       error: "当前数据库缺少所选筛选或排序需要的用户管理字段。",
     };
   }
-  const legacy = await runPagedProfileQuery(supabase, ADMIN_USER_PROFILE_LEGACY_SELECT, input, "legacy");
+  const legacy = await runPagedProfileQueryWithMergeCompat(supabase, ADMIN_USER_PROFILE_LEGACY_SELECT, input, "legacy");
   if (!legacy.error) {
     return { ok: true as const, rows: legacy.rows, totalCount: legacy.totalCount, schemaReady: false };
   }
@@ -415,9 +438,15 @@ async function runPagedProfileQuery(
   supabase: any,
   select: string,
   input: ProfilePageLoadInput,
-  tier: "extended" | "core" | "legacy"
+  tier: "extended" | "core" | "legacy",
+  excludeMerged = true
 ) {
   let query = supabase.from("profiles").select(select, { count: "exact" });
+
+  // Hide absorbed zombie guest rows once merged into a formal registered account.
+  if (excludeMerged) {
+    query = query.is("merged_into_user_id", null);
+  }
 
   if (input.role !== "all") {
     query = query.eq("role", input.role);

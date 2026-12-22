@@ -4,28 +4,198 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { isSyntheticGuestEmail } from "@/lib/admin/guest-email";
 
 const SIMPLE_EMAIL_RE = /^[^\s@%\\]+@[^\s@%\\]+\.[^\s@%\\]+$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type GuestAccountMergeInput = {
+  userId: string;
+  email: string;
+  emailConfirmedAt?: string | null;
+  isGuest?: boolean;
+};
+
+export type GuestAccountMergeResult = {
+  ok: boolean;
+  usedRpc: boolean;
+  mergedGuests: number;
+  movedOrders: number;
+  claimedCount: number;
+  skippedWithBalanceCount: number;
+  skippedMixedEmailCount: number;
+  createdAtUpdated: boolean;
+};
+
+function emptyMergeResult(ok = false, usedRpc = false): GuestAccountMergeResult {
+  return {
+    ok,
+    usedRpc,
+    mergedGuests: 0,
+    movedOrders: 0,
+    claimedCount: 0,
+    skippedWithBalanceCount: 0,
+    skippedMixedEmailCount: 0,
+    createdAtUpdated: false,
+  };
+}
+
+function isMissingMergeRpcError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const e = error as { code?: unknown; message?: unknown; details?: unknown; hint?: unknown };
+  const code = typeof e.code === "string" ? e.code.trim().toUpperCase() : "";
+  if (code === "42883" || code === "PGRST202") return true;
+  const text = `${String(e.message ?? "")} ${String(e.details ?? "")} ${String(e.hint ?? "")}`.toLowerCase();
+  return text.includes("merge_same_email_guests_into_registered") &&
+    (text.includes("does not exist") || text.includes("could not find the function"));
+}
+
+function sanitizeErrorSummary(error: unknown): { code: string; message: string } {
+  if (!error || typeof error !== "object") {
+    return { code: "UNKNOWN", message: String(error ?? "").slice(0, 120) };
+  }
+  const e = error as { code?: unknown; message?: unknown };
+  return {
+    code: typeof e.code === "string" && e.code.trim() ? e.code.trim().slice(0, 32) : "UNKNOWN",
+    message: typeof e.message === "string" ? e.message.replace(/[^\s@]+@[^\s@]+/g, "[redacted-email]").slice(0, 160) : "",
+  };
+}
+
+function finiteNonNegativeInt(value: unknown): number {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 0 ? n : 0;
+}
 
 /**
- * Automatically associates historical guest orders matching an OTP-verified formal
- * email with the newly created formal account so customers who checked out as guests
- * and then registered with the same email immediately see their orders & codes.
+ * Atomically merges same-email zero-balance guest accounts and their orders/dependent
+ * records into a server-verified formal registered account via
+ * `public.merge_same_email_guests_into_registered(uuid, text)`.
  *
- * Security invariants:
- * - Caller MUST have already verified email ownership (e.g., consumed 6-digit register OTP).
- * - ONLY migrates orders whose current owner is null OR a synthetic `@guest.jianlian.shop` user.
- * - NEVER touches orders belonging to another formal user.
- * - Preserves valid `order_query_token_hash` so previously sent delivery short links keep working.
+ * Security invariants (OWASP):
+ * - Caller MUST only invoke after server-side confirmation of `email_confirmed_at`
+ *   (and the RPC re-verifies `auth.users.email_confirmed_at IS NOT NULL`, exact email
+ *   equality, `is_anonymous = false`, and non-admin regular user role).
+ * - Never throws or blocks user login/registration; failures only emit redacted logs.
+ * - Falls back to legacy order/delivery claim ONLY when the DB migration has not yet
+ *   been applied (`42883` / `PGRST202`).
+ */
+export async function mergeSameEmailGuestsForVerifiedAccount(
+  service: SupabaseClient | null | undefined,
+  input: GuestAccountMergeInput
+): Promise<GuestAccountMergeResult> {
+  if (!service) return emptyMergeResult(false, false);
+
+  const userId = String(input.userId ?? "").trim();
+  const normalizedEmail = String(input.email ?? "").trim().toLowerCase();
+
+  if (
+    input.isGuest === true ||
+    (input.emailConfirmedAt !== undefined && !String(input.emailConfirmedAt ?? "").trim()) ||
+    !UUID_RE.test(userId) ||
+    !normalizedEmail ||
+    normalizedEmail.length > 254 ||
+    !SIMPLE_EMAIL_RE.test(normalizedEmail) ||
+    isSyntheticGuestEmail(normalizedEmail)
+  ) {
+    return emptyMergeResult(false, false);
+  }
+
+  try {
+    const { data, error } = await service.rpc("merge_same_email_guests_into_registered", {
+      p_registered_user_id: userId,
+      p_verified_email: normalizedEmail,
+    });
+
+    if (!error) {
+      const payload = (data && typeof data === "object" && !Array.isArray(data)
+        ? data
+        : {}) as Record<string, unknown>;
+      const mergedGuests = finiteNonNegativeInt(payload.merged_guests);
+      const movedOrders = finiteNonNegativeInt(payload.moved_orders);
+      const skippedWithBalanceCount = Array.isArray(payload.skipped_with_balance)
+        ? payload.skipped_with_balance.length
+        : 0;
+      const skippedMixedEmailCount = Array.isArray(payload.skipped_mixed_email)
+        ? payload.skipped_mixed_email.length
+        : 0;
+      const createdAtUpdated = payload.created_at_updated === true;
+
+      if (mergedGuests > 0 || movedOrders > 0 || skippedWithBalanceCount > 0 || skippedMixedEmailCount > 0) {
+        console.info("[GuestAccountMerge] merge completed", {
+          userPrefix: userId.slice(0, 8),
+          mergedGuests,
+          movedOrders,
+          skippedWithBalanceCount,
+          skippedMixedEmailCount,
+          createdAtUpdated,
+        });
+      }
+
+      return {
+        ok: true,
+        usedRpc: true,
+        mergedGuests,
+        movedOrders,
+        claimedCount: movedOrders,
+        skippedWithBalanceCount,
+        skippedMixedEmailCount,
+        createdAtUpdated,
+      };
+    }
+
+    if (isMissingMergeRpcError(error)) {
+      const fallback = await claimGuestOrdersLegacyFallback(service, { userId, normalizedEmail });
+      return {
+        ok: true,
+        usedRpc: false,
+        mergedGuests: 0,
+        movedOrders: fallback.claimedCount,
+        claimedCount: fallback.claimedCount,
+        skippedWithBalanceCount: 0,
+        skippedMixedEmailCount: 0,
+        createdAtUpdated: false,
+      };
+    }
+
+    console.warn("[GuestAccountMerge] rpc merge skipped", {
+      userPrefix: userId.slice(0, 8),
+      ...sanitizeErrorSummary(error),
+    });
+    return emptyMergeResult(false, true);
+  } catch (err) {
+    console.warn("[GuestAccountMerge] unexpected merge error", {
+      userPrefix: userId.slice(0, 8),
+      ...sanitizeErrorSummary(err),
+    });
+    return emptyMergeResult(false, false);
+  }
+}
+
+/**
+ * Backward-compatible entry point used by registration completion and contract tests.
+ * Delegates to the atomic DB merge RPC with legacy fallback when migration is pending.
  */
 export async function claimGuestOrdersForVerifiedEmail(
   service: SupabaseClient,
-  input: { userId: string; email: string }
-): Promise<{ claimedCount: number }> {
-  const userId = String(input.userId ?? "").trim();
-  const normalizedEmail = String(input.email ?? "").trim().toLowerCase();
-  if (!userId || !normalizedEmail || !SIMPLE_EMAIL_RE.test(normalizedEmail) || isSyntheticGuestEmail(normalizedEmail)) {
-    return { claimedCount: 0 };
-  }
+  input: { userId: string; email: string; emailConfirmedAt?: string | null }
+): Promise<{ claimedCount: number; mergedGuests: number }> {
+  const result = await mergeSameEmailGuestsForVerifiedAccount(service, {
+    userId: input.userId,
+    email: input.email,
+    emailConfirmedAt: input.emailConfirmedAt,
+  });
+  return {
+    claimedCount: result.claimedCount,
+    mergedGuests: result.mergedGuests,
+  };
+}
 
+/**
+ * Legacy pre-migration fallback: ONLY runs if `merge_same_email_guests_into_registered`
+ * has not yet been deployed to the database.
+ */
+async function claimGuestOrdersLegacyFallback(
+  service: SupabaseClient,
+  input: { userId: string; normalizedEmail: string }
+): Promise<{ claimedCount: number }> {
+  const { userId, normalizedEmail } = input;
   try {
     const escapedEmail = normalizedEmail.replace(/[\\%_]/g, "\\$&");
     const { data: candidateOrders, error: ordersErr } = await service
@@ -57,13 +227,22 @@ export async function claimGuestOrdersForVerifiedEmail(
     if (ownerIds.length > 0) {
       const { data: ownerProfiles, error: profErr } = await service
         .from("profiles")
-        .select("id,email")
+        .select("id,email,role,balance,promotion_balance")
         .in("id", ownerIds);
       if (profErr) return { claimedCount: 0 };
-      for (const profile of (ownerProfiles ?? []) as Array<{ id?: unknown; email?: unknown }>) {
+      for (const profile of (ownerProfiles ?? []) as Array<{
+        id?: unknown;
+        email?: unknown;
+        role?: unknown;
+        balance?: unknown;
+        promotion_balance?: unknown;
+      }>) {
         const pid = String(profile.id ?? "").trim();
         const pEmail = String(profile.email ?? "").trim().toLowerCase();
-        if (pid && isSyntheticGuestEmail(pEmail)) {
+        const role = String(profile.role ?? "user").trim().toLowerCase();
+        const bal = Number(profile.balance ?? 0);
+        const promo = Number(profile.promotion_balance ?? 0);
+        if (pid && role === "user" && bal === 0 && promo === 0 && isSyntheticGuestEmail(pEmail)) {
           guestOwnerIds.add(pid);
         }
       }
@@ -103,10 +282,7 @@ export async function claimGuestOrdersForVerifiedEmail(
 
     return { claimedCount };
   } catch (err) {
-    console.warn(
-      "[ClaimGuestOrders] best-effort claim skipped:",
-      err instanceof Error ? err.message : String(err)
-    );
+    console.warn("[ClaimGuestOrders] legacy fallback skipped:", sanitizeErrorSummary(err));
     return { claimedCount: 0 };
   }
 }
